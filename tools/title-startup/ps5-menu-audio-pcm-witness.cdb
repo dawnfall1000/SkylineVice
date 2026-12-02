@@ -1,0 +1,27 @@
+$$ Load using $$><D:/SkylineVice/tools/title-startup/ps5-menu-audio-pcm-witness.cdb
+$$ Use a private normal-stage profile after retail and skylinevice_arena map, before continuing.
+$$ Set APS5_TRACE_AUDIOOUT2=1 before launch. This file does not run g at setup.
+$$ Reserves BP 4083/4084 and debugger scratch t0-t8. Does not write title data.
+$$ One title snapshot at call-site hit 128, then up to eight SDL3 queue returns to find a match.
+$$ The SDL3 chunk can hold earlier grains or priming silence. Do not equate it with the sampled grain.
+$$ Arena candidates are smh-empty and the checked release build respectively.
+$$ On rebuild, validate or update the return RVA in a private copy. The byte guard fails closed.
+r @$t8=0
+.for (r @$t7=0; @$t7<2; r @$t7=@$t7+1) {
+    .if (@$t7 = 0) { r @$t6=skylinevice_arena+0x25328c } .else { r @$t6=skylinevice_arena+0x2603cc }
+    .if ($vvalid(@$t6-0x0e,0x12)) {
+        .if ((dwo(@$t6-0x0e) = 0x4cd98948) and (dwo(@$t6-0x0a) = 0x8941f289) and (wo(@$t6-6) = 0xe8e8) and (dwo(@$t6) = 0x840fc084)) { r @$t8=@$t6 }
+    }
+}
+.if (@$t8 != 0) {
+    bp4084 @$t8 "r @$t0=@$t0+1; .if ((@al != 0) and (poi(@rsi+8) = @$t7)) { bc 4084; r @$t1=@r14; r @$t2=@ebp/4; .if ((@ebp > 0) and (@ebp <= 0x4000) and ((@ebp and 7) = 0)) { .if ($vvalid(@$t1,@ebp) = 0) { r @$t2=0 } } .else { r @$t2=0 }; .if (@$t2 != 0) { r @$t4=0; r @$t5=0; .for (r @$t3=0; @$t3<@$t2; r @$t3=@$t3+1) { r @$t6=dwo(@$t1+4*@$t3) and 0x7fffffff; .if (@$t6 >= 0x7f800000) { r @$t5=@$t5+1 } .elsif (@$t6 > @$t4) { r @$t4=@$t6 } }; .printf \"AUDIOOUT2_SDL3_ACCEPTED_PCM tid=%x context=%p stream=%p frames=%u abs_peak_bits=%08x nonfinite=%u\\n\", @$tid, @$t7, @rbx, @$t2/2, @$t4, @$t5 } .else { .printf \"AUDIOOUT2_SDL3_PCM_UNAVAILABLE context=%p bytes=%u\\n\", @$t7, @ebp } } .elsif (@$t0 >= 8) { bc 4084; .echo AUDIOOUT2_SDL3_PCM_NO_MATCH }; gc"
+    bd 4084
+    .printf "AUDIOOUT2_SDL3_WITNESS_SITE %p\n", @$t8
+} .else { .echo AUDIOOUT2_SDL3_WITNESS_SITE_UNVERIFIED }
+.if ((dwo(retail+0x08397811) = 0xbdf7cae8) and (by(retail+0x08397815) = 0)) {
+    bp4083 retail+0x08397811 0n128 "bc 4083; r @$t7=@rdi; r @$t0=dwo(retail+0x0aaf9814); .printf \"TITLE_AUDIO_ADVANCE_PCM hit=128 tid=%x context=%p owner=%p mode=%u\\n\", @$tid, @$t7, @r14, @$t0; .for (r @$t0=0; @$t0<4; r @$t0=@$t0+1) { r @$t2=0x200; .if (@$t0 = 0) { r @$t1=poi(@rbp-0x448); r @$t6=dwo(retail+0x0aaf9814); .if ((@$t6 = 0) or (@$t6 = 1) or (@$t6 = 0xb)) { .if (@$t1 != poi(@r14+0x3cd60)) { r @$t2=0 } } .else { r @$t2=0x800; .if (@$t1 != poi(@r14+0x3cd80)) { r @$t2=0 } } } .elsif (@$t0 = 1) { r @$t1=poi(@r14+0x3cd40); r @$t2=0; .if (dwo(@r14+0x3d114) != 0) { r @$t2=0x2400 } } .elsif (@$t0 = 2) { r @$t1=poi(@r14+0x3cd48); r @$t2=0x100 } .else { r @$t1=poi(@r14+0x3cd50) }; .if ((@$t2 != 0) and (@$t1 != 0) and $vvalid(@$t1,4*(@$t2+(@$t2=0)))) { r @$t4=0; r @$t5=0; .for (r @$t3=0; @$t3<@$t2; r @$t3=@$t3+1) { r @$t6=dwo(@$t1+4*@$t3) and 0x7fffffff; .if (@$t6 >= 0x7f800000) { r @$t5=@$t5+1 } .elsif (@$t6 > @$t4) { r @$t4=@$t6 } }; .printf \"TITLE_AUDIO_ADVANCE_PORT_PCM group=%u ptr=%p samples=%u abs_peak_bits=%08x nonfinite=%u\\n\", @$t0, @$t1, @$t2, @$t4, @$t5 } .else { .printf \"TITLE_AUDIO_ADVANCE_PORT_UNAVAILABLE group=%u ptr=%p samples=%u\\n\", @$t0, @$t1, @$t2 } }; r @$t0=0; .if (@$t8 != 0) { be 4084 }; gc"
+    .echo TITLE_AUDIO_WITNESS_ARMED (Advance groups: 0 bed, 1 objects, 2 pad speaker, 3 pad vibration/type-6)
+} .else {
+    .if (@$t8 != 0) { bc 4084 }
+    .echo TITLE_AUDIO_WITNESS_SITE_UNVERIFIED
+}

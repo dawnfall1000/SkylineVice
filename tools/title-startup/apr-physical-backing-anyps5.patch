@@ -1,0 +1,45 @@
+diff --git a/core/libs/prx/libkernel/Apr/src/Apr.cpp b/core/libs/prx/libkernel/Apr/src/Apr.cpp
+--- a/core/libs/prx/libkernel/Apr/src/Apr.cpp
++++ b/core/libs/prx/libkernel/Apr/src/Apr.cpp
+@@ -928,6 +928,41 @@
+ 
++#if defined(_WIN32) && defined(__GLIBCXX__)
++// The pinned MinGW provider exports this AMM pool instantiation as NID 9oGye2SxHg0.
++// Keep it emitted even when adding a bridge changes the optimizer's inlining.
++using SkylineViceAprPoolValue = std::pair<const std::uint64_t, std::uint64_t>;
++using SkylineViceAprPoolTree = std::_Rb_tree<std::uint64_t, SkylineViceAprPoolValue,
++    std::_Select1st<SkylineViceAprPoolValue>, std::less<std::uint64_t>, std::allocator<SkylineViceAprPoolValue>>;
++template SkylineViceAprPoolTree::insert_return_type
++    SkylineViceAprPoolTree::_M_reinsert_node_unique(SkylineViceAprPoolTree::node_type&&);
++#endif
++
+ extern "C" {
+ 
++#ifdef _WIN32
++// Host-only bridge. The caller owns a returned overlapped handle.
++// APR registry slots are append-only for the provider's lifetime.
++HANDLE skylinevice_open_registered_apr_backing_nid_no_patch(
++    std::uint32_t id, std::uint64_t expected_size) noexcept {
++    try {
++        const auto file = _findFile(id);
++        if (!file || file->archived || file->size != expected_size) return nullptr;
++        const auto path = _hostPath(file->path);
++        const auto handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
++            nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
++        if (handle == INVALID_HANDLE_VALUE) return nullptr;
++        LARGE_INTEGER size{};
++        if (GetFileType(handle) == FILE_TYPE_DISK && GetFileSizeEx(handle, &size)
++            && size.QuadPart >= 0 && static_cast<std::uint64_t>(size.QuadPart) == expected_size) {
++            return handle;
++        }
++        CloseHandle(handle);
++    } catch (...) {
++        return nullptr;
++    }
++    return nullptr;
++}
++#endif
++
+ int AmmGiveDirectMemory_nid_no_patch(std::int64_t searchStart, std::int64_t searchEnd, std::size_t size, std::size_t alignment, int usage, std::int64_t* offset) {
+     if (!offset || (usage != 0 && usage != 1)) return SCE_KERNEL_ERROR_EINVAL;
+     const int result = sceKernelAllocateDirectMemory(searchStart, searchEnd, size, alignment, 0, offset);

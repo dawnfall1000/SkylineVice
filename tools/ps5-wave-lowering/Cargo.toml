@@ -1,0 +1,8 @@
+[package]
+name = "ps5-wave-lowering-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ash = "0.38"

@@ -1,0 +1,78 @@
+--- a/tools/title-startup/attach_ps5_row181_mirror.py
++++ b/tools/title-startup/attach_ps5_row181_mirror.py
+@@ -243,26 +243,6 @@
+     for elf, original, site, source in _VIEWS:
+         factory(elf, original, _ROW, _VIEW, source, site + 5, site_arg=site)
+ 
+-    factory(0x0386E98C, "e8af7b35fe", _NESTED, _IMAGE,
+-            "4989d14889de4889ca418b8bd0000000", 0x0386E991,
+-            site_arg=0x0386E98C)
+-    factory(0x0386E9BD, "410fb6442413", _NESTED, _IMAGE_VIEW,
+-            "4889df4c89e6", 0x0386E9F4)
+-    factory(0x0386ED5A, "e841c65700", _NESTED, _IMAGE,
+-            "4989d14889de4c89ea4489c14531c0", 0x0386ED5F,
+-            site_arg=0x0386ED5A)
+-    for elf, original in _BUFFERS:
+-        # The structured and raw helpers pass the same logical inputs in
+-        # different stock registers and stack positions.
+-        args = "89fa89f1" if elf < 0x0386EB9B else "89d189f2"
+-        # mov r8,[r11 + guest stack offset]; mov rsi,rbx
+-        offset = "e0000000" if elf < 0x0386EB9B else "d0000000"
+-        args += "4d8b83" + offset + "4889de"
+-        factory(elf, original, _NESTED, _BUFFER, args, elf + 5, site_arg=elf)
+-    for elf, original in _BUFFER_VIEWS:
+-        factory(elf, original, _NESTED, _BUFFER_VIEW,
+-                "4989d04889fa4889de", elf + 5, site_arg=elf)
+-
+     # Keep the original assertion instruction and its fault address. Guard
+     # its resume jump so a native mandatory-null failure cannot enter a view.
+     for elf, original in (
+@@ -271,7 +251,6 @@
+         (0x064AEC6B, "e913ffffff"),
+     ):
+         guard(elf, original, chain=_ROW)
+-    guard(0x0386EE38, "e803f94002", chain=_NESTED)
+ 
+     for elf, original in (*_EFFECT_READS, *_RESOURCE_READS):
+         guard(elf, original, rip=True)
+--- a/tools/title-startup/attach_ps5_arena.py
++++ b/tools/title-startup/attach_ps5_arena.py
+@@ -47,6 +47,9 @@
+ from attach_ps5_row189_vfx_vbuffer import EXPORTS as ROW189_VFX_VBUFFER, install_row189_vfx_vbuffer
+ from attach_ps5_deferred_graph_records import EXPORTS as DEFERRED_GRAPH_RECORDS, install_deferred_graph_records
+ from attach_ps5_row181_mirror import EXPORTS as ROW181_MIRROR, install_row181_mirror
++from attach_ps5_row180_nested_subsurface import (
++    EXPORTS as ROW180_NESTED_SUBSURFACE, install_row180_nested_subsurface,
++)
+ from attach_ps5_row181_effects import EXPORTS as ROW181_EFFECTS, install_row181_effects
+ from attach_ps5_row181_frame_record import EXPORTS as ROW181_RECORDS, install_row181_frame_records
+ from attach_ps5_row179_avg_luminance import EXPORTS as ROW179_AVG_LUMINANCE, install_row179_avg_luminance
+@@ -492,7 +495,7 @@
+         + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
+         + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_SCALED_TARGETS
+         + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW189_VFX_VBUFFER
+-        + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
++        + ROW180_NESTED_SUBSURFACE + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
+         + TRANSIENT_TRANSITION + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
+     )
+     if observe_map_stream:
+@@ -4560,6 +4563,8 @@
+     app_retarget(site, original, thunk.base, b"\xe9")
+ 
+     install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarget)
++    install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
++                                     app_retarget, read_instructions)
+     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
+                                   app_retarget, read_instructions)
+     install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+--- a/tools/title-startup/arena-host/src/startup_targets.rs
++++ b/tools/title-startup/arena-host/src/startup_targets.rs
+@@ -1390,6 +1390,8 @@
+ 
+ #[path = "startup_mirror_targets.rs"]
+ pub(crate) mod startup_mirror_targets;
++#[path = "startup_row180_nested_subsurface.rs"]
++pub(crate) mod startup_row180_nested_subsurface;
+ #[allow(dead_code)] // Bound by the row 179 native startup and render cuts.
+ #[path = "startup_taa_resources.rs"]
+ pub(crate) mod startup_taa_resources;

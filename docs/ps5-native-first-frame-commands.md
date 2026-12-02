@@ -1,0 +1,28 @@
+# Native first-frame command owner
+
+`FrameCommands` supplies the active primary Vulkan command buffer needed at the engine frame-begin boundary. The owner uses the renderer's existing device and graphics queue. It selects one of three recording slots by the title frame epoch modulo 3, independent of the swapchain image and timing rings. Each successful begin advances the selected slot's generation, including when that recording is later aborted. [Retail frame-begin contract](ps5-startup-first-frame-recording.md) · [Vulkan command owner](../tools/title-startup/arena-host/src/startup_frame_commands.rs)
+
+## Integration API
+
+| API | Contract |
+|---|---|
+| `unsafe FrameCommands::new(&device, graphics_queue, graphics_family)` | Allocate one individually resettable pool, three primary command buffers and three fences. Pass handles belonging to the existing renderer and its actual graphics family. |
+| `begin(epoch) -> Result<Option<RecordingFrame>>` | Poll the selected slot's fence if necessary. A pending slot returns `Ok(None)` and keeps its generation. On success, the returned `key()` identifies the owner, epoch, slot and generation and `command_buffer()` is already recording outside a rendering scope. A second begin while active returns an error. |
+| `active() -> Option<RecordingFrame>` | Obtain the current recording for the renderer's command producers. A copied recording or raw handle is usable only through that generation's submit or abort. |
+| `unsafe submit(key, vk::SubmitInfo) -> Result<SubmittedFrame>` | Supply caller-owned waits, stage masks, signals and any supported synchronization extension chain. Pass zero command buffers. The owner ends the recording and submits its single command buffer and slot fence on the queue supplied at construction. The returned receipt identifies that actual submission. A Vulkan end, fence reset or submit error invalidates the recording and stops further begins on the owner. |
+| `is_complete(receipt) / wait_complete(receipt, timeout_ns) -> Result<bool>` | Poll or explicitly wait for a real submission. Completion remains queryable with its receipt after slot reuse. An elapsed wait reports false. The normal begin path never blocks for a busy slot. |
+| `unsafe abort(key) -> Result<()>` | Reset the active, unsubmitted command buffer and invalidate its recording token. No GPU submission or completion receipt is produced. Reject stale or foreign keys. A reset error closes the owner to further begins. |
+
+Use the renderer's existing queue serialization around `submit`, including uploads and any other host use of the same queue. Serialize outside recording calls with owner access, and finish recording and close all rendering scopes before submitting. Pass only valid semaphore references and extension chains for the device's enabled features. Keep the device live until the frame owner is gone. Keep semaphores and recorded resources live through their GPU uses and retire submitted resources against the returned receipt or an equivalent verified dependency. Put inter-resource barriers and any cross-queue dependencies in the caller's recording and synchronization. Fence completion covers command-slot reuse and the submitted GPU work.
+
+The frame owner only tracks its command storage and completion fences. The caller owns attachment layout/access state and title-side one-shot or ready publications. Apply or roll back tentative state when recording aborts or submission fails so an unsubmitted clear cannot consume a one-shot request. End the owner after finishing host recording, fulfilling submission waits and retiring the renderer's frame resources. `Drop` frees both pool and fences after waiting on any remaining submitted slots. A device-lost result permits teardown. An unexpected wait failure leaves the Vulkan objects allocated because work may still be pending. Per-frame operations use individual command-buffer reuse and slot fences.
+
+## Title and timing scope
+
+Use this owner after the real frame epoch and native owner have been established and before resuming the title's mode arbitration. It supplies recording readiness. Timing and phase timestamp publication, optional prior-slot GPU markers, pacing, title ready/once guards, the real submission site and resource-specific synchronization belong to the title integration. The standalone probe does not establish that title startup has recorded or submitted its first clear. [Frame-begin and prior-slot evidence](ps5-startup-first-frame-recording.md) · [Native clear recorder](ps5-native-clear-recorder.md)
+
+## Standalone GPU validation
+
+The Windows probe passed on a GeForce RTX 5080. It submits fills on a single graphics queue. A caller-supplied timeline wait blocks the first submission while the owner records and submits slots 1 and 2. Selecting slot 0 again reports busy until its real completion. The test verifies caller-supplied timeline signaling, wraps through slot 0, retires slot 1 on begin, aborts a recorded fill, rejects its stale token, then records and submits a replacement. Owner teardown waits for that final submission. Coherent GPU readback verifies the five submitted fills and the untouched word of the aborted command.
+
+Run the adjacent test with `cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml startup_frame_commands` after module registration. The standalone run used `rustc --edition 2024 --test` on this module with the workspace's built `ash` and `anyhow` libraries. The test uses Vulkan 1.2 timeline semaphores to make pending reuse deterministic. Production uses a normal graphics submission with an owner fence and accepts optional caller-provided semaphore synchronization.

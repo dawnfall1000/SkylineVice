@@ -1,0 +1,107 @@
+"""Install the row 180 BVH declarations at the original mandatory lookups."""
+
+import struct
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+
+_SYMBOLS = {
+    "skinning": b"skylinevice_prepare_startup_bvh_skinning",
+    "skinning_check": b"skylinevice_check_startup_bvh_skinning",
+    "callbacks": b"skylinevice_prepare_row180_bvh_callbacks",
+    "callbacks_native": b"skylinevice_row180_bvh_callbacks_native",
+}
+EXPORTS = tuple(_SYMBOLS.values())
+
+
+def install_row180_bvh(scene_code, scene_code_rva, export_iat_rva, app_retarget):
+    iats = {key: export_iat_rva(symbol) for key, symbol in _SYMBOLS.items()}
+
+    def install(elf, original, emit):
+        thunk = _Thunk(scene_code_rva + len(scene_code), _pe(elf), original, iats)
+        emit(thunk)
+        app_retarget(_pe(elf), original, thunk.base, b"\xe9")
+        scene_code.extend(thunk.finish())
+
+    def lane(thunk, index):
+        thunk.emit(b"\xbe" + struct.pack("<I", index))
+
+    def stock_lookup(thunk):
+        thunk.emit("50")
+        thunk.rel("488d05", thunk.site + 5)
+        thunk.emit("48870424")
+        thunk.rel("e9", _pe(0x03948FC0))
+
+    def skinning(elf, original, index, next_elf, next_name_rva):
+        def emit(thunk):
+            lane(thunk, index)
+            thunk.image()
+            thunk.call("skinning")
+            thunk.emit("83f801")
+            thunk.rel("0f87", "reject")
+            thunk.rel("0f82", "stock")
+            thunk.restore()
+            if index == 0:
+                thunk.emit("b3ff")
+            else:
+                thunk.rel("0fb605", 0x0BDC7CB9)
+                thunk.emit("3cff")
+                thunk.rel("0f84", "selector_miss")
+                thunk.emit("89c3")
+                thunk.rel("e9", "next_lookup")
+                thunk.at("selector_miss")
+                thunk.emit("88c3")
+                thunk.at("next_lookup")
+            thunk.rel("488d3d", next_name_rva)
+            thunk.emit("31f6")
+            thunk.resume(next_elf)
+            thunk.at("stock")
+            thunk.restore()
+            stock_lookup(thunk)
+
+        install(elf, original, emit)
+
+    skinning(0x064D3E26, "e8955147fd", 0, 0x064D3EBF, 0x09C70B76)
+    skinning(0x064D3EBF, "e8fc5047fd", 1, 0x064D3F43, 0x09C70B87)
+
+    def callbacks(thunk):
+        thunk.image()
+        thunk.call("callbacks")
+        thunk.emit("83f801")
+        thunk.rel("0f87", "reject")
+        thunk.rel("0f82", "stock")
+        thunk.restore()
+        thunk.emit("b101")
+        thunk.rel("488d3d", 0x0BDC7B30)
+        thunk.emit("be4d8382cfba01000000")
+        thunk.resume(0x064D421C)
+        thunk.at("stock")
+        thunk.restore()
+        stock_lookup(thunk)
+
+    install(0x064D41FD, "e8be4d47fd", callbacks)
+
+    def compute_guard(thunk, index):
+        lane(thunk, index)
+        thunk.image()
+        thunk.call("skinning_check")
+        thunk.emit("85c0")
+        thunk.rel("0f85", "reject")
+        thunk.restore()
+        thunk.replay(3, 7)
+
+    for elf, original, index in (
+        (0x063F5038, "488b0d692c9c05", 0),
+        (0x063F5235, "0fb735c8b39b05", 1),
+        (0x063F52EB, "0fb73514b39b05", 1),
+    ):
+        install(elf, original, lambda thunk: compute_guard(thunk, index))
+
+    def callback_guard(thunk):
+        thunk.test_mask("callbacks_native")
+        thunk.rel("0f85", "reject")
+        thunk.restore()
+        thunk.replay(3, 7)
+
+    install(0x01367394, "488b152509a50a", callback_guard)
+    install(0x01367933, "488b158603a50a", callback_guard)

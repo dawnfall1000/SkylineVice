@@ -1,0 +1,98 @@
+"""Install the three post-BVH completion labels and their lifetime edges."""
+
+import struct
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+_PREPARE = b"skylinevice_prepare_row180_bvh_marker"
+_MASK = b"skylinevice_row180_bvh_marker_mask"
+_RETIRE = b"skylinevice_retire_row180_bvh_marker"
+EXPORTS = (_PREPARE, _MASK, _RETIRE)
+
+_PUBLISH = (
+    (0x064D422D, "e88e4ba6fc"),
+    (0x064D4248, "e8734ba6fc"),
+    (0x064D4263, "e8584ba6fc"),
+)
+_READS = (
+    (0x03235BE0, "488b1d491fb808", 0),
+    (0x03236653, "488b1dd614b808", 0),
+    (0x032367AB, "4c8b258613b808", 1),
+    (0x032368D7, "488b356212b808", 1),
+    (0x06413814, "488b3d1d439a05", 1),
+    (0x082106C2, "4c8b257774ba03", 2),
+)
+_RETIREMENT = (
+    (0x063F1701, "488b3d30649c05", 1),
+    (0x063F1718, "488b3d11649c05", 0),
+    (0x063F1728, "488b3d11649c05", 2),
+)
+
+
+def install_row180_bvh_markers(scene_code, scene_code_rva, export_iat_rva,
+                               app_retarget, read_bytes):
+    base = scene_code_rva + len(scene_code)
+    iats = {
+        "prepare": export_iat_rva(_PREPARE),
+        "mask": export_iat_rva(_MASK),
+        "retire": export_iat_rva(_RETIRE),
+    }
+    fragment, patches = bytearray(), []
+
+    def check(elf, original):
+        blob = bytes.fromhex(original)
+        if read_bytes(_pe(elf), len(blob)) != blob:
+            raise ValueError(f"Unexpected row 180 BVH marker bytes at ELF {elf:#x}")
+
+    def begin(elf, original):
+        check(elf, original)
+        addr = base + len(fragment)
+        patches.append((_pe(elf), original, addr, b"\xe9"))
+        return _Thunk(addr, _pe(elf), original, iats)
+
+    check(0x02F38E9F, "488b055a60480b")
+    check(0x02F38EB9, "48c7041000000000")
+    for (elf, original), next_bytes in zip(_PUBLISH, (
+        "488d3dff388e05", "488d3dec388e05", "813d263c8e05ff170000",
+    ), strict=True):
+        check(elf + 5, next_bytes)
+        thunk = begin(elf, original)
+        thunk.emit("4189c889d189f24889fe")  # Shift cell, hash, kind and policy.
+        thunk.image()
+        thunk.call("prepare")
+        thunk.emit("83f801")
+        thunk.rel("0f87", "reject")
+        thunk.rel("0f82", "stock")
+        thunk.restore()
+        thunk.resume()
+        thunk.at("stock")
+        thunk.restore()
+        # Recreate CALL with the original title return PC and unchanged RAX.
+        thunk.emit("50")
+        thunk.rel("488d05", _pe(elf + 5))
+        thunk.emit("48870424")
+        thunk.rel("e9", _pe(0x02F38DC0))
+        fragment.extend(thunk.finish())
+
+    for elf, original, index in _READS:
+        thunk = begin(elf, original)
+        thunk.test_mask("mask", 1 << index)
+        thunk.rel("0f85", "reject")
+        thunk.restore()
+        thunk.replay(3, 7)
+        fragment.extend(thunk.finish())
+
+    for elf, original, index in _RETIREMENT:
+        thunk = begin(elf, original)
+        thunk.emit(b"\xbe" + struct.pack("<I", index))
+        thunk.image()
+        thunk.call("retire")
+        thunk.emit("83f801")
+        thunk.rel("0f87", "reject")
+        thunk.restore()
+        thunk.replay(3, 7)
+        fragment.extend(thunk.finish())
+
+    for patch in patches:
+        app_retarget(*patch)
+    scene_code.extend(fragment)

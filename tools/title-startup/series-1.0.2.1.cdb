@@ -1,0 +1,9 @@
+bp game_scarlett_master+0x55dd4f4 ".echo TITLE_TLS_CALLBACK_0; gc"
+bp game_scarlett_master+0x55e2ebc ".echo TITLE_TLS_CALLBACK_1; gc"
+bp game_scarlett_master+0x56a1ec8 ".echo TITLE_PE_ENTRY; gc"
+bp game_scarlett_master+0x5a91bd0 ".echo TITLE_WINMAIN; gc"
+bp game_scarlett_master+0x1e1cf60 ".echo TITLE_VM_INIT; gc"
+bp game_scarlett_master+0x19f4df0 ".echo TITLE_RENDER_INIT; k 12; .detach; q"
+bp ntdll!NtRaiseHardError ".if (@ecx == 0xc0000135) {.echo WINDOWS_LOADER_DLL_ERROR; du poi(poi(@r9)+8)}; gc"
+bl
+g

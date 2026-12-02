@@ -1,0 +1,493 @@
+//! Row 180's cold `+0x98` subsurface parameter bank at ELF `0386EE38`.
+//!
+//! `05C7E740 → 08541E80 → 05C7E880 → 02C16D50` makes three private
+//! `8 × 16` roots. No source copy or internal alias on this recipe. The
+//! guarded CPU path selects the title epoch modulo three (`0133E655..72`),
+//! obtains the backing at `0133E907` and writes all 128 bytes by `0133E264`.
+//! `064AB179..BC` selects by the same modulo rule (`0021EC00`) and caches
+//! the selected root in the constant-buffer table. No GPU use observed yet.
+
+use crate::renderer_memory::with_startup_device;
+use crate::startup_font_atlas::OwnedBuffer;
+use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use crate::startup_targets::startup_row180_nested_subsurface::skylinevice_row180_nested_subsurface_active;
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+
+const SLOT_COUNT: usize = 3;
+const SHELL_BYTES: usize = 0x40;
+const SHELL_FLAGS: usize = 0x18;
+const OWNER_CHILD: usize = 0x98;
+const ELEMENTS: usize = 8;
+const STRIDE: usize = 16;
+pub(crate) const BACKING_BYTES: usize = ELEMENTS * STRIDE;
+
+const FAILED: u32 = 0;
+const READY: u32 = 1;
+const TRAP: u32 = 2;
+
+struct Root {
+    buffer: OwnedBuffer,
+    written: Option<(u32, FrameGeneration)>,
+}
+
+struct Bank {
+    owner: usize,
+    shell: usize,
+    slots: [Arc<Root>; SLOT_COUNT],
+}
+
+// Kept for boot lifetime. Neither the legacy destructor nor a reload may
+// see the opaque native tokens. Later native teardown must quiesce writers.
+static BANK: Mutex<Option<Bank>> = Mutex::new(None);
+
+fn validate_recipe(args: [u32; 5]) -> Result<()> {
+    ensure!(
+        args == [0, ELEMENTS as u32, STRIDE as u32, 1, 4],
+        "unexpected cold subsurface bank args: {args:?}"
+    );
+    Ok(())
+}
+
+fn allocate_slots<T>(mut allocate: impl FnMut() -> Result<T>) -> Result<[T; SLOT_COUNT]> {
+    // The title shell is guarded, so defer publication until all three exist.
+    // Roll back successful callbacks in title slot order on refusal.
+    let first = allocate()?;
+    let second = allocate()?;
+    let third = match allocate() {
+        Ok(third) => third,
+        Err(error) => {
+            drop(first);
+            drop(second);
+            return Err(error);
+        }
+    };
+    Ok([first, second, third])
+}
+
+fn allocate() -> Result<[Arc<Root>; SLOT_COUNT]> {
+    with_startup_device(|instance, physical, device| {
+        // SAFETY: the renderer pool owns and pins this physical/logical device.
+        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        allocate_slots(|| {
+            // SAFETY: the memory properties correspond to this device. The title
+            // populates its uniform data later; leave these bytes undefined now.
+            let buffer = unsafe {
+                OwnedBuffer::allocate(
+                    device,
+                    &memory,
+                    BACKING_BYTES as u64,
+                    vk::BufferUsageFlags::UNIFORM_BUFFER,
+                    vk::MemoryPropertyFlags::HOST_VISIBLE,
+                )
+            }?;
+            Ok(Arc::new(Root {
+                buffer,
+                written: None,
+            }))
+        })
+    })
+}
+
+fn allocation_refused(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<vk::Result>().copied(),
+        Some(
+            vk::Result::ERROR_OUT_OF_HOST_MEMORY
+                | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
+                | vk::Result::ERROR_TOO_MANY_OBJECTS
+        )
+    )
+}
+
+unsafe fn prepare(
+    registry: &Mutex<Option<Bank>>,
+    guard: &AtomicU8,
+    owner: *const u8,
+    shell: *mut u8,
+    args: [u32; 5],
+    allocate: impl FnOnce() -> Result<[Arc<Root>; SLOT_COUNT]>,
+) -> Result<u32> {
+    validate_recipe(args)?;
+    ensure!(
+        !owner.is_null() && !shell.is_null() && shell.addr() % 16 == 0,
+        "bad cold subsurface bank address"
+    );
+    let mut registry = registry
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cold subsurface bank lock poisoned"))?;
+    ensure!(
+        registry.is_none(),
+        "cold subsurface bank reload requires native retirement"
+    );
+    // SAFETY: the checked detour supplies the live owner and exclusive shell.
+    unsafe {
+        ensure!(
+            owner.add(OWNER_CHILD).cast::<*mut u8>().read_unaligned() == shell,
+            "cold subsurface shell not published by this owner"
+        );
+        ensure!(
+            shell.cast::<[u8; SHELL_BYTES]>().read() == [0; SHELL_BYTES],
+            "cold subsurface shell is not zeroed"
+        );
+        // `08541E8E` writes the full flags word even on callback failure.
+        shell
+            .add(SHELL_FLAGS)
+            .cast::<u32>()
+            .write_unaligned(args[0]);
+    }
+    let slots = match allocate() {
+        Ok(slots) => slots,
+        Err(error) if allocation_refused(&error) => {
+            eprintln!("SkylineVice: row 180 nested subsurface bank allocation refused: {error:#}");
+            return Ok(FAILED);
+        }
+        Err(error) => return Err(error),
+    };
+    let tokens = slots.each_ref().map(|root| Arc::as_ptr(root).addr());
+    *registry = Some(Bank {
+        owner: owner.addr(),
+        shell: shell.addr(),
+        slots,
+    });
+    // Activate all existing row 180 reader/teardown guards before publishing
+    // any opaque pointers. The original owner+98 publication is not changed.
+    guard.store(1, Ordering::Release);
+    // SAFETY: this is the same exclusively writable 64-byte title shell.
+    unsafe { shell.cast::<[usize; SLOT_COUNT]>().write_unaligned(tokens) };
+    Ok(READY)
+}
+
+/// `0`/`1`: resume ELF `0386EE3D` with the returned AL; `2`: trap.
+/// Stock TLS admission at `0386ED93..B9` has already initialized the TLS
+/// handle, so the wrapper's AL=false check still enforces the stock failure.
+///
+/// # Safety
+/// Call only after checking owner ELF `0BF1FDB0` and ancestry `0386E859`,
+/// `0299784A` at the stock site. The owner must be readable through `+0x9F`;
+/// `shell` must be its newly published, exclusive writable 64-byte child.
+/// Args 1–6 are unchanged stock SysV registers; argument 7 is stock RBX.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_row180_nested_geometry(
+    shell: *mut u8,
+    selector: u32,
+    count: u32,
+    stride: u32,
+    mode: u32,
+    flags: u32,
+    owner: *const u8,
+) -> u32 {
+    // SAFETY: the caller contract is exactly the one required by prepare.
+    let result = std::panic::catch_unwind(|| unsafe {
+        prepare(
+            &BANK,
+            &skylinevice_row180_nested_subsurface_active,
+            owner,
+            shell,
+            [selector, count, stride, mode, flags],
+            allocate,
+        )
+    });
+    match result {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice: row 180 nested subsurface bank rejected: {error:#}");
+            TRAP
+        }
+        Err(_) => TRAP,
+    }
+}
+
+fn slot(title_epoch: u32) -> usize {
+    title_epoch as usize % SLOT_COUNT
+}
+
+impl Bank {
+    fn validate_owner(&self, owner: usize, shell: usize) -> Result<()> {
+        ensure!(
+            self.owner == owner && self.shell == shell,
+            "cold subsurface bank owner changed"
+        );
+        Ok(())
+    }
+
+    fn write(
+        &mut self,
+        title_epoch: u32,
+        frame: FrameGeneration,
+        bytes: &[u8; BACKING_BYTES],
+    ) -> Result<()> {
+        let root = Arc::get_mut(&mut self.slots[slot(title_epoch)])
+            .context("cold subsurface uniform slot still recording or in flight")?;
+        root.written = None;
+        // SAFETY: the only path that exposes a buffer binding retains its Arc
+        // through completion; uniqueness proves no recording or submit can use it.
+        unsafe { root.buffer.write_full(bytes)? };
+        root.written = Some((title_epoch, frame));
+        Ok(())
+    }
+
+    fn retain(
+        &self,
+        title_epoch: u32,
+        commands: &mut FrameCommands,
+        frame: FrameGeneration,
+    ) -> Result<vk::DescriptorBufferInfo> {
+        let root = &self.slots[slot(title_epoch)];
+        ensure!(
+            root.written == Some((title_epoch, frame)),
+            "cold subsurface uniform slot not written for this generation"
+        );
+        commands.retain(frame, root.clone())?;
+        Ok(vk::DescriptorBufferInfo::default()
+            .buffer(root.buffer.handle())
+            .range(BACKING_BYTES as u64))
+    }
+}
+
+/// Future native writer passes the complete stock payload and the exact
+/// title epoch used by `0133E633..655`, independent of the host frame slot.
+pub(crate) fn write_row180_nested_parameters(
+    owner: usize,
+    shell: usize,
+    title_epoch: u32,
+    frame: FrameGeneration,
+    bytes: &[u8; BACKING_BYTES],
+) -> Result<()> {
+    let mut registry = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cold subsurface bank lock poisoned"))?;
+    let bank = registry.as_mut().context("missing cold subsurface bank")?;
+    bank.validate_owner(owner, shell)?;
+    bank.write(title_epoch, frame, bytes)
+}
+
+/// Only bind to the exact recording passed here. This pins the selected
+/// slot through abort or queue retirement. Does not remove any title guards.
+pub(crate) fn retain_row180_nested_parameters(
+    owner: usize,
+    shell: usize,
+    title_epoch: u32,
+    commands: &mut FrameCommands,
+    frame: FrameGeneration,
+) -> Result<vk::DescriptorBufferInfo> {
+    let registry = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cold subsurface bank lock poisoned"))?;
+    let bank = registry.as_ref().context("missing cold subsurface bank")?;
+    bank.validate_owner(owner, shell)?;
+    bank.retain(title_epoch, commands, frame)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row180_nested_geometry_admission() {
+        assert_eq!(BACKING_BYTES, 128);
+        assert!(validate_recipe([0, 8, 16, 1, 4]).is_ok());
+        for (index, _) in [0, 8, 16, 1, 4].iter().enumerate() {
+            let mut changed = [0, 8, 16, 1, 4];
+            changed[index] ^= 1;
+            assert!(validate_recipe(changed).is_err());
+        }
+        assert_eq!([0, 1, 2, 3, 4, u32::MAX].map(slot), [0, 1, 2, 0, 1, 0]);
+    }
+
+    #[test]
+    fn row180_nested_geometry_rolls_back_every_failed_root() {
+        use std::cell::RefCell;
+        struct Root<'a>(usize, &'a RefCell<Vec<usize>>);
+        impl Drop for Root<'_> {
+            fn drop(&mut self) {
+                self.1.borrow_mut().push(self.0);
+            }
+        }
+        for fail in 0..SLOT_COUNT {
+            let dropped = RefCell::new(Vec::new());
+            let mut attempts = 0;
+            assert!(
+                allocate_slots(|| {
+                    let index = attempts;
+                    attempts += 1;
+                    ensure!(index != fail, "injected refusal");
+                    Ok(Root(index, &dropped))
+                })
+                .is_err()
+            );
+            assert_eq!(attempts, fail + 1);
+            assert_eq!(dropped.into_inner(), (0..fail).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn row180_nested_geometry_error_outcomes_keep_cpu_publication() -> Result<()> {
+        #[repr(align(16))]
+        struct Shell([u8; SHELL_BYTES]);
+        let mut shell = Shell([0; SHELL_BYTES]);
+        let child = shell.0.as_mut_ptr();
+        let mut owner = [0u8; OWNER_CHILD + 8];
+        let owner = owner.as_mut_ptr();
+        let args = [0, 8, 16, 1, 4];
+        let registry = Mutex::new(None);
+        let guard = AtomicU8::new(0);
+        let publish = unsafe { owner.add(OWNER_CHILD).cast::<*mut u8>() };
+        let refuse = || Err(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY.into());
+        unsafe {
+            assert!(prepare(&registry, &guard, owner, child, args, refuse).is_err());
+            publish.write_unaligned(child);
+            child.add(0x3f).write(1);
+            assert!(prepare(&registry, &guard, owner, child, args, refuse).is_err());
+            assert_eq!(child.add(0x3f).read(), 1);
+            child.add(0x3f).write(0);
+            assert_eq!(
+                prepare(&registry, &guard, owner, child, args, refuse)?,
+                FAILED
+            );
+            assert!(
+                prepare(&registry, &guard, owner, child, args, || {
+                    Err(vk::Result::ERROR_DEVICE_LOST.into())
+                })
+                .is_err()
+            );
+            assert_eq!(publish.read_unaligned(), child);
+            assert_eq!(child.cast::<[u8; SHELL_BYTES]>().read(), [0; SHELL_BYTES]);
+        }
+        assert!(registry.lock().unwrap().is_none());
+        assert_eq!(guard.load(Ordering::Acquire), 0);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "needs a Vulkan device and the process-global renderer pool"]
+    fn row180_nested_geometry_vulkan() -> Result<()> {
+        use crate::renderer_memory::{
+            create_startup_frame_commands, skylinevice_initialize_renderer_pool,
+        };
+        assert!(skylinevice_initialize_renderer_pool(256));
+        with_startup_device(|instance, physical, _| {
+            let properties = unsafe { instance.get_physical_device_properties(physical) };
+            eprintln!(
+                "cold nested geometry fixture on {}",
+                properties.device_name_as_c_str()?.to_string_lossy()
+            );
+            Ok(())
+        })?;
+        #[repr(align(16))]
+        struct Shell([u8; SHELL_BYTES]);
+        let mut child_mem = Shell([0; SHELL_BYTES]);
+        let child = child_mem.0.as_mut_ptr();
+        let mut owner_mem = [0u8; OWNER_CHILD + 8];
+        let owner = owner_mem.as_mut_ptr();
+        let tokens = unsafe {
+            owner
+                .add(OWNER_CHILD)
+                .cast::<*mut u8>()
+                .write_unaligned(child);
+            assert_eq!(
+                skylinevice_prepare_row180_nested_geometry(child, 0, 8, 16, 1, 5, owner),
+                TRAP
+            );
+            assert_eq!(
+                skylinevice_prepare_row180_nested_geometry(child, 0, 8, 16, 1, 4, owner),
+                READY
+            );
+            assert_eq!(
+                skylinevice_prepare_row180_nested_geometry(child, 0, 8, 16, 1, 4, owner),
+                TRAP
+            );
+            assert_eq!(
+                owner.add(OWNER_CHILD).cast::<*mut u8>().read_unaligned(),
+                child
+            );
+            assert_eq!(
+                child
+                    .add(SHELL_FLAGS)
+                    .cast::<[u8; SHELL_BYTES - SHELL_FLAGS]>()
+                    .read(),
+                [0; SHELL_BYTES - SHELL_FLAGS]
+            );
+            child.cast::<[usize; SLOT_COUNT]>().read_unaligned()
+        };
+        assert_eq!(
+            skylinevice_row180_nested_subsurface_active.load(Ordering::Acquire),
+            1
+        );
+        let mut commands = create_startup_frame_commands()?;
+        let mut buffers = Vec::new();
+        for title_epoch in 0..SLOT_COUNT as u32 {
+            // Deliberately use a different host frame slot than the title epoch.
+            let frame = commands
+                .begin(title_epoch + 1)?
+                .context("fixture frame busy")?
+                .key();
+            let write = |owner, shell, epoch| {
+                write_row180_nested_parameters(owner, shell, epoch, frame, &[0xA5; BACKING_BYTES])
+            };
+            let own = owner.addr();
+            let shell = child.addr();
+            assert!(write(own + 1, shell, title_epoch).is_err());
+            assert!(
+                retain_row180_nested_parameters(own, shell, title_epoch, &mut commands, frame)
+                    .is_err()
+            );
+            write(own, shell, title_epoch)?;
+            assert!(
+                retain_row180_nested_parameters(own, shell, title_epoch + 3, &mut commands, frame)
+                    .is_err()
+            );
+            let binding =
+                retain_row180_nested_parameters(own, shell, title_epoch, &mut commands, frame)?;
+            assert_eq!(binding.range, 128);
+            assert_ne!(binding.buffer, vk::Buffer::null());
+            assert!(!buffers.contains(&binding.buffer));
+            buffers.push(binding.buffer);
+            assert!(write(own, shell, title_epoch + 3).is_err());
+            if title_epoch == 0 {
+                unsafe { commands.abort(frame)? };
+            } else {
+                let submitted = unsafe { commands.submit(frame, vk::SubmitInfo::default())? };
+                assert!(write(own, shell, title_epoch + 3).is_err());
+                assert!(commands.wait_complete(submitted, u64::MAX)?);
+            }
+            let next = commands
+                .begin(title_epoch + 1)?
+                .context("retired fixture frame busy")?
+                .key();
+            assert_ne!(frame, next);
+            assert!(
+                retain_row180_nested_parameters(own, shell, title_epoch, &mut commands, next)
+                    .is_err()
+            );
+            write_row180_nested_parameters(
+                own,
+                shell,
+                title_epoch + 3,
+                next,
+                &[0x5A; BACKING_BYTES],
+            )?;
+            unsafe { commands.abort(next)? };
+        }
+        let mut registry = BANK.lock().unwrap();
+        let bank = registry.take().context("missing published fixture bank")?;
+        assert_eq!(
+            tokens,
+            bank.slots.each_ref().map(|root| Arc::as_ptr(root).addr())
+        );
+        for (i, &token) in tokens.iter().enumerate() {
+            assert_ne!(token, 0);
+            assert!(!tokens[..i].contains(&token));
+        }
+        // Test-only cleanup once all fixture recordings have retired.
+        unsafe {
+            child
+                .cast::<[usize; SLOT_COUNT]>()
+                .write_unaligned([0; SLOT_COUNT])
+        };
+        skylinevice_row180_nested_subsurface_active.store(0, Ordering::Release);
+        Ok(())
+    }
+}

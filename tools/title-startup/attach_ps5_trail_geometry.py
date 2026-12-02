@@ -1,0 +1,92 @@
+"""Original-call witnesses for the three TrailIntersect meshes."""
+
+import struct
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+_PREPARE = b"skylinevice_prepare_startup_trail_geometry"
+_RETIRE = b"skylinevice_retire_startup_trail_geometry"
+_NATIVE = b"skylinevice_startup_trail_geometry_native"
+EXPORTS = (_PREPARE, _RETIRE, _NATIVE)
+
+
+def install_trail_intersect_geometry(scene_code, scene_code_rva, export_iat_rva,
+                                     app_retarget, read_bytes):
+    iats = {key: export_iat_rva(name) for key, name in
+            (("prepare", _PREPARE), ("retire", _RETIRE), ("native", _NATIVE))}
+    fragment = bytearray()
+    patches = []
+    base = scene_code_rva + len(scene_code)
+
+    def verify(elf, original):
+        if read_bytes(_pe(elf), len(original) // 2).hex() != original:
+            raise ValueError(f"Unexpected TrailIntersect geometry bytes at ELF {elf:#x}")
+
+    def begin(elf, original):
+        verify(elf, original)
+        target = base + len(fragment)
+        patches.append((_pe(elf), original, target, b"\xe9"))
+        return _Thunk(target, _pe(elf), original, iats)
+
+    verify(0x02F3363E, "e81de9ceff")
+    verify(0x02C1F6BA, "0f8471010000")
+    verify(0x02C1F831, "cd410f0b")
+    for elf, original, indexed in (
+        (0x02C22327, "e874050000", False),
+        (0x02C2235B, "e8b0dbffff", True),
+        (0x02C224B0, "e8eb030000", False),
+        (0x02C224E2, "e829daffff", True),
+        (0x02C22834, "e867000000", False),
+        (0x02C22864, "e8a7d6ffff", True),
+    ):
+        t = begin(elf, original)
+        # R8 is the source descriptor, ECX stride, EDX count, ESI ELF cut.
+        t.emit("4989f0b902000000" if indexed else "4989d089f1")
+        t.emit("89fabe" + struct.pack("<I", elf).hex())
+        t.image()
+        t.call("prepare")
+        t.emit("85c0")
+        t.rel("0f84", "stock")
+        t.emit("83f801")
+        t.rel("0f84", "publish")
+        t.emit("83f803")
+        t.rel("0f85", "reject")
+        t.at("publish")
+        t.emit("31c0")
+        t.keep_result()
+        t.restore()
+        t.resume()
+        t.at("stock")
+        t.restore()
+        t.replay(1, 5)
+        fragment.extend(t.finish())
+
+    # These are the first stock vertex descriptor loads of both draw arms.
+    for elf, original in (
+        (0x0383D6BA, "488b05af066d08"),
+        (0x0383D7F1, "488b0580056d08"),
+        (0x0383D934, "488b0545046d08"),
+        (0x0383DB9F, "488b05ca016d08"),
+        (0x0383DCD7, "488b059a006d08"),
+        (0x0383DE0F, "488b056aff6c08"),
+    ):
+        t = begin(elf, original)
+        t.test_mask("native", 1)
+        t.rel("0f85", "reject")
+        t.restore()
+        t.replay(3, 7)
+        fragment.extend(t.finish())
+
+    # The preceding 064B3352 load remains available to the heat retire hook.
+    t = begin(0x064B3359, "e812247efa")
+    t.image()
+    t.call("retire")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.replay(1, 5)
+    fragment.extend(t.finish())
+
+    for patch in patches:
+        app_retarget(*patch)
+    scene_code.extend(fragment)

@@ -1,0 +1,18 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 1, std430) buffer Results { uint values[]; };
+layout(location = 0) rayPayloadEXT uint result;
+
+void main()
+{
+    uint i = gl_LaunchIDEXT.x;
+    const vec2 points[4] = vec2[](vec2(0.5, -0.5), vec2(-0.5, 0.5),
+                                  vec2(2.0, 0.5), vec2(0.5, -0.5));
+    vec3 origin = vec3(points[i].x, 2.0, points[i].y);
+    result = 0xffffffffu;
+    traceRayEXT(scene, gl_RayFlagsOpaqueEXT, i == 3u ? 2u : 1u, 0, 0, 0,
+                origin, 0.01, vec3(0, -1, 0), 10.0, 0);
+    values[i] = result;
+}

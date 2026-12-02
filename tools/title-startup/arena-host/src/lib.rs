@@ -1,0 +1,255 @@
+#![cfg(all(windows, target_arch = "x86_64"))]
+
+use std::ffi::{c_char, c_void};
+use std::sync::OnceLock;
+
+mod audio_out2;
+mod display;
+#[allow(dead_code)] // Only the startup control is admitted by the title.
+mod engine_streaming;
+#[allow(dead_code)] // Context readers after the legacy descriptor guard are untranslated.
+mod renderer_context;
+mod renderer_memory;
+pub mod startup_apr_bank;
+mod startup_bink;
+mod startup_blur_resources;
+mod startup_blurred_edges;
+mod startup_bloom;
+#[allow(dead_code)] // Callback rendering is behind the scene-target boundary.
+mod startup_callback_render;
+#[allow(dead_code)] // Some coverage and attachment variants remain guarded.
+mod startup_clear;
+mod startup_composition;
+mod startup_default_clear;
+mod startup_deadeye_targets;
+mod startup_decoration_resources;
+mod startup_default_tail;
+#[allow(dead_code)] // The general 2D batch API is retained for later producers.
+mod startup_default_textures;
+mod startup_texture_compression;
+mod startup_txd_layout;
+mod startup_txd_view;
+#[allow(dead_code)] // Sampled binding consumers are still guarded.
+mod startup_txd_views;
+#[allow(dead_code)] // Native stage and semantic consumers are still guarded.
+mod startup_effect_db;
+#[allow(dead_code)] // Retained reflection and side data await native shader consumers.
+mod startup_effect_readiness;
+mod startup_effect_semantics;
+mod startup_font_atlas;
+#[allow(dead_code)] // Footage binding consumes these recipes after startup.
+mod startup_footage;
+#[allow(dead_code)] // Submission and retirement consumers remain guarded.
+mod startup_frame_commands;
+mod startup_frame_capture;
+mod startup_job_im_resources;
+mod startup_slot_buffer;
+mod startup_curve_textures;
+mod startup_scene_default_colors;
+mod startup_frame_end_timing;
+#[allow(dead_code)] // Presentation is admitted only at the translated title frame-end.
+mod startup_frame_output;
+mod startup_im_resources;
+mod startup_input;
+mod startup_output;
+mod startup_scene_mips;
+#[allow(dead_code)] // Root update and bind producers remain guarded.
+mod startup_post_default_roots;
+mod startup_postfx_aces;
+mod startup_postfx_aces_volume;
+mod startup_postfx_history_pair;
+mod startup_row179_image_recipes;
+mod startup_row179_postfx;
+mod startup_row179_lens;
+#[allow(dead_code)] // The selected spline bake still needs its native recorder.
+mod startup_postfx_splines;
+mod startup_postfx_lut_resources;
+mod startup_presets;
+mod startup_qr_resources;
+mod startup_standard_rdp;
+mod startup_visibility_buffer;
+mod startup_map_effects;
+mod startup_lod_resources;
+mod startup_frame_record_buffer;
+mod startup_row180_arena_consumers;
+mod startup_row180_default_buffer;
+mod startup_row180_descriptor_banks;
+mod startup_row180_tiled_buffers;
+mod startup_row180_tiled_raw_buffers;
+mod startup_row180_subsurface_buffers;
+mod startup_row180_nested_geometry;
+mod startup_row180_semantic_fallback;
+mod startup_row180_uint16_three_lane;
+mod startup_row180_post_depth_mode7;
+mod startup_named_scope_registry;
+mod startup_row180_named_scopes;
+mod startup_row181_indices;
+mod startup_row189_vfx_vbuffer;
+mod startup_row180_render_family;
+mod startup_row180_rotating_banks;
+#[cfg(windows)]
+mod startup_depth_pyramid_companion;
+mod startup_row180_synthesized_buffers;
+mod startup_row180_mode2_buffers;
+mod startup_row180_bvh_markers;
+mod startup_deferred_graph_records;
+mod startup_row180_stride_two;
+mod startup_row180_record_operations;
+mod startup_mode2_geometry;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_geometry_rotation;
+#[allow(dead_code)] // Native consumers hold the buffer owners when their draws are translated.
+mod startup_renderer_default_geometry;
+mod startup_local_exposure_images;
+mod startup_claim_uimap;
+mod startup_weathering;
+mod startup_ped_skinning;
+mod startup_taa2;
+mod startup_screen_trail;
+#[allow(dead_code)] // The native weathering draw and teardown are still guarded.
+mod startup_weathering_volume;
+mod startup_map_banks;
+mod startup_map_states;
+mod startup_meshlet_tessellation;
+mod startup_preset_effect;
+mod startup_full_rotating_buffer;
+mod startup_full_zero_constant;
+mod startup_meshlet_resources;
+#[allow(dead_code)] // Recording and CPU mapping consumers remain guarded.
+mod startup_row189_shell;
+#[allow(dead_code)] // Installed by the combined particle startup and consumer cuts.
+mod startup_particle_state;
+mod startup_row189_resources;
+mod startup_projected_decals;
+mod startup_mode_two_uniforms;
+mod startup_mode_two_particles;
+mod startup_mode2_structured_bank;
+#[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
+mod startup_targets;
+mod startup_turbulent_displace;
+#[allow(dead_code)] // EntityMask recipes are consumed at the later ApplyFog draw.
+mod startup_entity_mask;
+mod startup_transient_a9_aa;
+#[allow(dead_code)] // Ordinary UI draws await the live renderer hook.
+mod startup_ui_draw;
+#[allow(dead_code)] // Installed only at a witnessed ordinary cache and draw cut.
+mod startup_ui_ingress;
+#[allow(dead_code)] // UI materials are selected by the ordered draw hook.
+mod startup_ui_material;
+#[allow(dead_code)] // Mesh cache publication belongs to the title producer.
+mod startup_ui_mesh;
+#[allow(dead_code)] // The regular UI prepass owns the mounted blit pair.
+mod startup_ui_prepass_shader;
+#[allow(dead_code)] // Allocation and GPU binding consumers remain behind the startup gate.
+mod streaming_memory;
+#[allow(dead_code)] // Title GPU consumers still need verified streaming layouts.
+mod stream_decode;
+#[allow(dead_code)] // Title GPU consumers still need verified streaming layouts.
+mod stream_upload;
+
+const BASE: usize = 0xFA00000000;
+const BYTES: usize = 20 * 1024 * 1024;
+const GRANULE: usize = 16 * 1024;
+const PAGE_READWRITE: u32 = 0x04;
+
+type Contains = unsafe extern "C" fn(*const c_void, usize) -> bool;
+type Claim = unsafe extern "C-unwind" fn(*const c_void, usize);
+type Commit = unsafe extern "C-unwind" fn(*mut c_void, usize, u32, usize);
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetModuleHandleA(name: *const c_char) -> *mut c_void;
+    fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
+}
+
+fn commit_engine_backing() -> usize {
+    // The matched Windows loader has already reserved this address space. Use
+    // its host range tracker for the claim and Windows placeholder transition.
+    unsafe {
+        let host = GetModuleHandleA(c"libc.prx".as_ptr());
+        if host.is_null() {
+            return 0;
+        }
+        let contains = GetProcAddress(host, c"yW6EkY1-BUI".as_ptr());
+        let claim = GetProcAddress(host, c"mg0dlzkFZtU".as_ptr());
+        let commit = GetProcAddress(host, c"zzm++CV28Xs".as_ptr());
+        if contains.is_null() || claim.is_null() || commit.is_null() {
+            return 0;
+        }
+        let contains = std::mem::transmute::<*const c_void, Contains>(contains);
+        let claim = std::mem::transmute::<*const c_void, Claim>(claim);
+        let commit = std::mem::transmute::<*const c_void, Commit>(commit);
+        let base = BASE as *mut c_void;
+        if !contains(base, BYTES) {
+            return 0;
+        }
+        claim(base, BYTES);
+        commit(base, BYTES, PAGE_READWRITE, GRANULE);
+    }
+    BASE
+}
+
+/// The title initializes and publishes its own allocator after this call.
+#[unsafe(no_mangle)]
+pub extern "sysv64-unwind" fn skylinevice_startup_arena_backing() -> *mut c_void {
+    static BACKING: OnceLock<usize> = OnceLock::new();
+    *BACKING.get_or_init(commit_engine_backing) as *mut c_void
+}
+
+/// Return an application-content error when both metadata files are absent.
+///
+/// # Safety
+/// The title must pass the original application's integer output pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64-unwind" fn skylinevice_read_app_parameter(
+    index: u32,
+    output: *mut i32,
+) -> i32 {
+    const CONTENT_NOT_FOUND: i32 = 0x80D90005_u32 as i32;
+    const CONTENT_UNAVAILABLE: i32 = 0x80D90001_u32 as i32;
+    const FILE_NOT_FOUND: i32 = 0x80020002_u32 as i32;
+    type Reachability = unsafe extern "sysv64-unwind" fn(*const c_char) -> i32;
+    type GetParameter = unsafe extern "sysv64-unwind" fn(u32, *mut i32) -> i32;
+
+    unsafe {
+        let content = GetModuleHandleA(c"libSceAppContent.prx".as_ptr());
+        if content.is_null() {
+            return CONTENT_UNAVAILABLE;
+        }
+        let parameter = GetProcAddress(content, c"99b82IKXpH4".as_ptr());
+        if parameter.is_null() {
+            return CONTENT_UNAVAILABLE;
+        }
+        let parameter = std::mem::transmute::<*const c_void, GetParameter>(parameter);
+        let kernel = GetModuleHandleA(c"libkernel.prx".as_ptr());
+        if !kernel.is_null() && (1..=4).contains(&index) && !output.is_null() {
+            let check = GetProcAddress(kernel, c"uWyW3v98sU4".as_ptr());
+            if !check.is_null() {
+                let check = std::mem::transmute::<*const c_void, Reachability>(check);
+                if check(c"/app0/sce_sys/param.json".as_ptr()) == FILE_NOT_FOUND
+                    && check(c"/app0/sce_sys/param.sfo".as_ptr()) == FILE_NOT_FOUND
+                {
+                    return CONTENT_NOT_FOUND;
+                }
+            }
+        }
+        parameter(index, output)
+    }
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[allow(dead_code)] // Typed recipes are lowered when their frame producer is attached.
+mod startup_deferred_cpu_recipes;
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_deferred_declarations;
+mod startup_deferred_tiled;
+mod startup_row180_completion;
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[allow(dead_code)] // Typed recipes are selected at the deferred tiled render producers.
+mod startup_deferred_tiled_cpu;
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
+mod startup_deferred_lighting_buffers;

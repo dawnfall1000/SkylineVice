@@ -1,0 +1,13 @@
+[package]
+name = "sdk-fingerprints"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+goblin = "0.10"
+iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "instr_info"] }
+sha2 = "0.10"

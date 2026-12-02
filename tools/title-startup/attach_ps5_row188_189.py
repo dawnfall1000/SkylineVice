@@ -1,0 +1,531 @@
+"""Opcode-checked producers for the two retail mode-two scheduler rows."""
+
+import struct
+
+from attach_ps5_txd_views import _RESTORE, _SAVE, _move
+from attach_ps5_row189_resources import PRODUCE, emit_row189_rotating_route
+
+
+_PE_SHIFT = 0x10000
+_SYMBOLS = {
+    "decals": "prepare_startup_projected_decals",
+    "decals_native": "startup_projected_decals_native",
+    "decals_retire": "retire_startup_projected_decals",
+    "hit_selector": "prepare_startup_decal_hit_selector",
+    "uniform": "prepare_startup_mode_two_uniform",
+    "uniform_native": "startup_mode_two_uniforms_native",
+    "uniform_retire": "retire_startup_mode_two_uniforms",
+    "effects": "prepare_startup_particle_effects",
+    "effects_native": "startup_particle_effects_native",
+    "reflection": "startup_particle_reflection",
+    "ordinals": "create_startup_particle_ordinals",
+    "ordinals_retire": "retire_startup_particle_ordinals",
+    "state_root": "create_startup_particle_state_root",
+    "state_view": "create_startup_particle_state_view",
+    "state_native": "startup_particle_state_native",
+    "state_retire": "retire_startup_particle_state",
+    "semantics": "publish_startup_particle_semantics",
+    "collision": "startup_particle_collision_selector",
+    "attach_tree": "publish_startup_particle_attach_tree",
+    "emit_semantic": "publish_startup_particle_emit_semantic",
+    "prerender": "prepare_startup_ptx_prerender",
+    "prerender_aux": "publish_startup_ptx_prerender_aux",
+    "prerender_native": "startup_ptx_prerender_native",
+    "geometry": "prepare_renderer_default_geometry",
+    "geometry_native": "renderer_default_geometry_is_native",
+    "geometry_retire": "retire_renderer_default_geometry",
+    "bank": "prepare_startup_mode_two_particle_bank",
+    "bank_native": "startup_mode_two_particle_bank_native",
+    "marker": "prepare_startup_mode_two_particle_marker",
+    "marker_mask": "startup_mode_two_particle_marker_mask",
+    "particles_retire": "retire_startup_mode_two_particles",
+    "shell": "create_startup_row189_shell",
+    "shell_map": "can_map_startup_row189_shell",
+    "shell_retire": "retire_startup_row189_shell",
+    "subbank": "prepare_startup_mode2_structured_bank",
+    "subbank_is_native": "is_startup_mode2_structured_shell",
+    "subbank_retire": "retire_startup_mode2_structured_bank",
+}
+_SYMBOLS = {key: ("skylinevice_" + suffix).encode() for key, suffix in _SYMBOLS.items()}
+EXPORTS = tuple(_SYMBOLS.values())
+
+
+def _pe(elf):
+    return elf + _PE_SHIFT
+
+
+class _Thunk:
+    def __init__(self, base, site, original, iats):
+        self.base = base
+        self.site = site
+        self.original = bytes.fromhex(original)
+        self.code = bytearray(_SAVE)
+        self.iats = iats
+        self.labels = {}
+        self.fixups = []
+
+    def emit(self, encoded):
+        self.code.extend(bytes.fromhex(encoded) if isinstance(encoded, str) else encoded)
+
+    def rel(self, opcode, target):
+        self.emit(opcode)
+        self.fixups.append((len(self.code), target))
+        self.emit(b"\0" * 4)
+
+    def at(self, label):
+        self.labels[label] = self.base + len(self.code)
+
+    def image(self):
+        self.rel("488d3d", 0)
+
+    def call(self, key):
+        self.emit("c5f877")  # vzeroupper after _SAVE preserves all original YMMs.
+        self.rel("ff15", self.iats[key])
+
+    def test_mask(self, key, mask=0xff):
+        self.rel("488b05", self.iats[key])
+        self.emit(bytes((0xf6, 0x00, mask)))
+
+    def restore(self):
+        self.emit(_RESTORE)
+
+    def keep_result(self, *, low_byte=False):
+        # _SAVE keeps the pre-alignment spill pointer at +0x200. Saved RAX
+        # is at +0x40 from that pointer.
+        self.emit("4c8b9c2400020000" + ("41884340" if low_byte else "49894340"))
+
+    def resume(self, elf=None):
+        target = self.site + len(self.original) if elf is None else _pe(elf)
+        self.rel("e9", target)
+
+    def replay(self, disp_offset=None, rip_end=None):
+        if disp_offset is None:
+            self.emit(self.original)
+        else:
+            displacement = struct.unpack_from("<i", self.original, disp_offset)[0]
+            trailing = rip_end - (disp_offset + 4)
+            self.rel(self.original[:disp_offset], self.site + rip_end + displacement - trailing)
+            self.emit(self.original[disp_offset + 4:])
+        self.resume()
+
+    def finish(self):
+        self.at("reject")
+        self.restore()
+        self.emit("0f0b")
+        for offset, target in self.fixups:
+            if isinstance(target, str):
+                target = self.labels[target]
+            struct.pack_into("<i", self.code, offset, target - self.base - offset - 4)
+        return self.code
+
+
+def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    """Append checked thunks without changing the original scheduler wrappers."""
+    iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
+    iats["row189_resources"] = export_iat_rva(PRODUCE)
+    fragment_rva = scene_code_rva + len(scene_code)
+    fragment = bytearray()
+    pending = []
+
+    def check(elf, original):
+        expected = bytes.fromhex(original)
+        if read_bytes(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected row 188/189 instructions at PE {_pe(elf):#x}")
+
+    def install(elf, original, build):
+        check(elf, original)
+        base = fragment_rva + len(fragment)
+        site = _pe(elf)
+        thunk = _Thunk(base, site, original, iats)
+        build(thunk)
+        fragment.extend(thunk.finish())
+        pending.append((site, original, base, b"\xe9"))
+
+    def publish(elf, original, key, *, setup="", rejoin=None, on_success="",
+                stock=None, relocate=None, required=False):
+        """A 0/1/2 publishing bridge with a stock continuation on zero."""
+        def build(t):
+            t.emit(setup)
+            t.image()
+            t.call(key)
+            t.emit("83f801")
+            t.rel("0f87", "reject")
+            t.rel("0f82", "reject" if required else "stock")
+            t.restore()
+            t.emit(on_success)
+            t.resume(rejoin)
+            if not required:
+                t.at("stock")
+                t.restore()
+                if stock is not None:
+                    stock(t)
+                elif relocate is not None:
+                    t.replay(*relocate)
+                else:
+                    t.replay()
+        install(elf, original, build)
+
+    def retire(elf, original, key, *, setup="", relocate=None, boolean=False):
+        def build(t):
+            t.emit(setup)
+            t.image()
+            t.call(key)
+            t.emit("84c0" if boolean else "83f801")
+            t.rel("0f84" if boolean else "0f87", "reject")
+            t.restore()
+            t.replay(*(relocate or ()))
+        install(elf, original, build)
+
+    def guard(elf, original, key, *, mask=0xff, relocate=None, stock=None,
+              matching_slots=None, candidate=None):
+        def build(t):
+            t.test_mask(key, mask)
+            if matching_slots is None:
+                t.rel("0f85", "reject")
+            else:
+                t.rel("0f84", "stock")
+                t.emit(_move("r10", candidate))
+                for slot in matching_slots:
+                    t.rel("488d05", _pe(slot))
+                    t.emit("4939c2")
+                    t.rel("0f84", "reject")
+            t.at("stock")
+            t.restore()
+            if stock is None:
+                t.replay(*(relocate or ()))
+            else:
+                stock(t)
+        install(elf, original, build)
+
+    # Row 188. Keep the scope entry and its original decrement at CA5.
+    check(0x03949ca5, "e8b62f35fe")
+    publish(0x03949c6f, "e84cf3ffff", "decals", setup="4889fe",
+            rejoin=0x03949ca5, relocate=(1, 5))
+    retire(0x041697f1, "c5fc110d2f6ec108", "decals_retire", relocate=(4, 8))
+    publish(0x03c5cb8b, "488b15963a1209", "hit_selector",
+            rejoin=0x03c5cbee, relocate=(3, 7))
+    for elf, original, relocate in (
+        (0x0318412f, "48833d3910f30900", (3, 8)),
+        (0x03182954, "4c8b35cddcbf09", (3, 7)),
+        (0x0299ef9e, "4c8b358b163e0a", (3, 7)),
+        (0x02f9224f, "488b0de2e3de09", (3, 7)),
+    ):
+        guard(elf, original, "decals_native", relocate=relocate)
+
+    # Row 189, conditional preset loop. Both native AL outcomes stay in the
+    # original shell append path. No upload is performed when the loop is empty.
+    def uniform(t):
+        t.emit("4889fe4c89c24c89f9")  # RSI=shell, RDX=source, RCX=ordinal
+        t.image()
+        t.call("uniform")
+        t.emit("83f801")
+        t.rel("0f87", "reject")
+        t.keep_result(low_byte=True)
+        t.restore()
+        t.resume()
+    install(0x02c20aa7, "e8c4e8ffff", uniform)
+    retire(0x081d86fd, "0fb705accaed04", "uniform_retire", relocate=(3, 7))
+    for elf, original in (
+        (0x00b85f36, "488b156bf2520c"),
+        (0x00bd212a, "488b0d77304e0c"),
+        (0x00bd349a, "4c8b05071d4e0c"),
+    ):
+        guard(elf, original, "uniform_native", relocate=(3, 7))
+
+    # Particle declarations, stock reflection and dependent CPU publications.
+    publish(0x02f3deae, "e80db1a000", "effects", setup="4c89f6",
+            rejoin=0x02f3df64, on_success="41bf1e000000", relocate=(1, 5))
+    publish(0x02f3df6e, "e80df3a5ff", "semantics", relocate=(1, 5))
+    publish(0x033e328a, "488b152f10390b", "attach_tree",
+            rejoin=0x033e32e2, relocate=(3, 7))
+    publish(0x0394fe90, "48833d3844e20a00", "emit_semantic",
+            rejoin=0x0394feaf, relocate=(3, 8))
+
+    def reflection(t):
+        t.image()
+        t.call("reflection")
+        t.emit("4883f801")
+        t.rel("0f84", "stock")
+        t.emit("4883f802")
+        t.rel("0f84", "reject")
+        t.keep_result()
+        t.restore()
+        t.resume(0x02c245a1)
+        t.at("stock")
+        t.restore()
+        t.replay(3, 7)
+    install(0x02c2458e, "488b052bfdb40b", reflection)
+
+    def collision(t):
+        t.image()
+        t.call("collision")
+        t.emit("85c0")
+        t.rel("0f84", "stock")
+        t.emit("3d00010000")
+        t.rel("0f82", "reject")
+        t.emit("3dff010000")
+        t.rel("0f87", "reject")
+        t.keep_result(low_byte=True)
+        t.restore()
+        t.resume(0x02f38a87)
+        t.at("stock")
+        t.restore()
+        t.replay()
+    install(0x02f38a4e, "0fb78af80c0000", collision)
+
+    publish(0x029a26d8, "e8e368fa00", "prerender", rejoin=0x029a2c12,
+            on_success="4531ff", relocate=(1, 5))
+    publish(0x029a2e47, "488d35783c420a", "prerender_aux",
+            rejoin=0x029a2e7b, relocate=(3, 7))
+    guard(0x0325849e, "488b052be5b609", "prerender_native", relocate=(3, 7))
+    publish(0x02f397ca, "e87160ceff", "geometry", required=True)
+    retire(0x081e41da, "488b3d278e5906", "geometry_retire", relocate=(3, 7))
+    for elf, original, register in (
+        (0x00b8613c, "488b11488b0f", "rcx"),
+        (0x00bd2270, "488b11498b4d00", "rcx"),
+        (0x00bd36a5, "488b124d8b06", "rdx"),
+    ):
+        guard(elf, original, "geometry_native", candidate=register,
+              matching_slots=(0x0e77d008, 0x0e77d010, 0x0e77d018))
+    guard(0x0012b77d, "4c8b3083bf7003000001", "geometry_native", candidate="rax",
+          matching_slots=(0x0e77d020, 0x0e77d028, 0x0e77d030))
+
+    def grid_stock(t):
+        t.emit("4c8b2cce")
+        t.rel("0f84", _pe(0x08d3aae5))
+        t.resume()
+    guard(0x08d3aaca, "4c8b2cce7415", "geometry_native", stock=grid_stock)
+
+    # The two null-source factories share the original internal callback.
+    # Check *both* return addresses before modifying argument registers.
+    check(0x0394ffac, "e8affb5eff4883c42084c0752a")
+    check(0x02f38aca, "e8c174a100")
+    check(0x039500d9, "e8b2feffff")
+
+    def shared_factory(t):
+        t.rel("488d05", _pe(0x0394ffb1))
+        t.emit("48394508")
+        t.rel("0f85", "stock")
+        t.emit("4c8b5d00")  # outer wrapper RBP
+        emit_row189_rotating_route(t)
+        t.rel("488d05", _pe(0x02f38acf))
+        t.emit("49394308")
+        t.rel("0f84", "bank")
+        t.rel("488d05", _pe(0x039500de))
+        t.emit("49394308")
+        t.rel("0f85", "stock")
+        t.emit("4883ec10")  # native arg 7/8, not the original factory's stack
+        t.rel("488d05", 0)
+        t.emit("48890424488b45b84889442408"
+               "4189f0488b75d88b55e08b4dcc448b4dc8")
+        # RDI=shell, RSI=parent, EDX=row, ECX=count, R8D=mode, R9D=stride.
+        # Save mode from the original ESI before replacing RSI with parent.
+        t.call("subbank")
+        t.emit("4883c410")
+        t.rel("e9", "result")
+        t.at("bank")
+        t.emit("89f24889fe8b4dcc448b45c84c8b4db8")
+        t.image()
+        t.call("bank")
+        t.at("result")
+        t.emit("83f801")
+        t.rel("0f87", "reject")
+        t.keep_result()
+        t.restore()
+        t.resume()
+        t.at("stock")
+        t.restore()
+        t.replay(1, 5)
+    install(0x02f3fc79, "e802226005", shared_factory)
+
+    # Separate 0x58 child created by 03950010, before the variable-bank loop.
+    def create_shell(t):
+        t.rel("488d05", _pe(0x0395004e))
+        t.emit("48394508")
+        t.rel("0f85", "stock")
+        t.emit("4889fe")
+        t.image()
+        t.call("shell")
+        t.emit("83f801")
+        t.rel("0f87", "reject")
+        t.rel("0f82", "failed")
+        t.restore()
+        t.emit("4883c420")
+        t.resume(0x03950490)
+        t.at("failed")
+        t.keep_result()
+        t.restore()
+        t.resume()
+        t.at("stock")
+        t.restore()
+        t.replay(1, 5)
+    install(0x039503cf, "e88cf75eff", create_shell)
+
+    def map_shell(t):
+        t.emit("4889fe")  # RSI = original RDI shell.
+        t.image()
+        t.call("shell_map")
+        t.emit("84c0")
+        t.rel("0f84", "reject")
+        t.restore()
+        t.emit("50")
+        t.rel("488d05", _pe(0x06203456))
+        t.emit("48870424")
+        t.rel("e9", _pe(0x0133e600))
+
+    install(0x06203451, "e8aab113fb", map_shell)
+    retire(0x08d2adf2, "e8c96f81ff", "shell_retire", setup="4889fe",
+           relocate=(1, 5), boolean=True)
+
+    def retire_subbank(t):
+        t.emit("4889df")
+        t.rel("488d35", 0)
+        t.call("subbank_retire")
+        t.emit("84c0")
+        t.rel("0f84", "reject")
+        t.restore()
+        t.replay()
+    install(0x08d2a674, "8a833c950200", retire_subbank)
+
+    def guard_subbank(elf, original, select_shell, relocation=None):
+        def build(t):
+            t.emit(select_shell)
+            t.rel("488d35", 0)
+            t.call("subbank_is_native")
+            t.emit("85c0")
+            t.rel("0f85", "reject")
+            t.restore()
+            t.replay(*(relocation or ()))
+        install(elf, original, build)
+
+    guard_subbank(0x062034a2, "e859b113fb", "", (1, 5))
+    for elf, original, select in (
+        (0x00b7e91f, "498b8658950200", "488b38"),
+        (0x00b864e2, "498b8658950200", "488b3cd8"),
+        (0x00bd247a, "488b8358950200", "4a8b3cf0"),
+        (0x00bd3a65, "498b842458950200", "4a8b3cf8"),
+        (0x08d224f0, "498b8658950200", "488b3cc8"),
+        (0x06f6ba6e, "498b842458950200", "4a8b3ce8"),
+        (0x06f6cea2, "498b842458950200", "4a8b3ce8"),
+    ):
+        guard_subbank(elf, original, original + select)
+
+    for elf, original in (
+        (0x02f38b63, "e858020000"),
+        (0x02f38b7e, "e83d020000"),
+        (0x02f38b9c, "e81f020000"),
+        (0x02f38bb7, "e804020000"),
+    ):
+        publish(elf, original, "marker", setup="4189c889d189f24889fe", required=True)
+    retire(0x081e3c1b, "488b1d6620c004", "particles_retire", relocate=(3, 7))
+
+    for elf, original, relocation in (
+        (0x06f6d428, "e8d3113dfa", (1, 5)),
+        (0x00bd22b1, "4c8b3dd039210c", (3, 7)),
+        (0x00bd3740, "4c8b254125210c", (3, 7)),
+        (0x08210fe9, "e812dc00f8", (1, 5)),
+        (0x08211032, "e8c9db00f8", (1, 5)),
+    ):
+        guard(elf, original, "bank_native", relocate=relocation)
+
+    def bank_bind_stock(t):
+        t.emit("458b6618")
+        t.rel("0f85", _pe(0x00b8849c))
+        t.resume()
+    guard(0x00b861eb, "458b66180f85a7220000", "bank_native", stock=bank_bind_stock)
+
+    for elf, original, mask, relocation in (
+        (0x08210871, "498b3e4c8dbc2488020000", 1, None),
+        (0x08212251, "488b5808488d842458030000", 2, None),
+        (0x0821259a, "498b7f08488d0dbb000000", 2, (7, 11)),
+        (0x036bec8c, "488b1d458d7009", 12, (3, 7)),
+        (0x0820ec7a, "498b7f08488d0dfb000000", 8, (7, 11)),
+    ):
+        guard(elf, original, "marker_mask", mask=mask, relocate=relocation)
+
+    publish(0x02c248ab, "e8c0aaffff", "ordinals",
+            setup="89d189f24889fe", on_success="b001", relocate=(1, 5))
+    retire(0x081e502a, "488b1daff45806", "ordinals_retire", relocate=(3, 7))
+
+    # Keep the original constructor and its bookkeeping stores. The native
+    # root/view identity lives in Rust and no guest handle is published.
+    def particle_state(elf, original, key):
+        def build(t):
+            # The SysV bridge validates the enclosing return and obtains the
+            # pre-call arguments and outgoing stack from the _SAVE spill.
+            t.emit("488b7508ba")
+            t.emit(struct.pack("<I", elf))
+            t.emit("488b8c2400020000")
+            t.image()
+            t.call(key)
+            t.emit("85c0")
+            t.rel("0f84", "stock")
+            if key == "state_view":
+                t.emit("83f804")
+                t.rel("0f84", "null_root")
+            t.emit("83f801")
+            t.rel("0f84", "publish_null")
+            t.emit("83f803")
+            t.rel("0f85", "reject")
+            t.at("publish_null")
+            t.emit("31c0")
+            t.keep_result()
+            t.restore()
+            t.resume()
+            t.at("stock")
+            t.restore()
+            t.replay(1, 5)
+            if key == "state_view":
+                t.at("null_root")
+                t.restore()
+                # The original factory diagnoses a null root at 0135E038.
+                # A view allocation failure, status 3, does not take this arm.
+                t.emit("bf00000000")
+                t.replay(1, 5)
+        install(elf, original, build)
+
+    check(0x02f3df69, "e8326869ff")
+    check(0x0135e038, "cd41e933fbffff")
+    for elf, original, key, successor in (
+        (0x025d47ef, "e8dc100000", "state_root", "4883c420"),
+        (0x025d4824, "e81793d8fe", "state_view", "c5f857c0"),
+        (0x025d4868, "e863100000", "state_root", "4883c420"),
+        (0x025d488c, "e8af92d8fe", "state_view", "c5f857c0"),
+    ):
+        check(elf + 5, successor)
+        particle_state(elf, original, key)
+
+    def retire_particle_state(elf, original):
+        def build(t):
+            t.emit("be")
+            t.emit(struct.pack("<I", elf))
+            t.image()
+            t.call("state_retire")
+            t.emit("85c0")
+            t.rel("0f85", "reject")
+            t.restore()
+            t.replay(3, 7)
+        install(elf, original, build)
+    retire_particle_state(0x081e46f1, "488b3df0035906")
+    retire_particle_state(0x081e47fd, "488b3dec025906")
+
+    for elf, original in (
+        (0x0021f0b4, "498b04c60fb75016"),
+        (0x0021f11d, "498b04c60fb75016"),
+        (0x08d2df2a, "488b14c1498b0b"),
+        (0x08d2e61f, "488b14c1498b02"),
+        (0x08d30b6b, "488b14c1498b08"),
+        (0x08d3173a, "488b34c1498b03"),
+        (0x08d336ff, "488b14c1498b00"),
+        (0x08d2e20f, "488b34c1488b03"),
+        (0x08d333ab, "488b34c1498b03"),
+        (0x08d335d6, "498b34c4488b81a8020000"),
+        (0x08d3360d, "498b14c4488b81d0000000"),
+    ):
+        guard(elf, original, "state_native", mask=3)
+
+    # The next 0xC800 x 0x0C root is a different resource family.
+
+    for patch in pending:
+        app_retarget(*patch)
+    scene_code.extend(fragment)

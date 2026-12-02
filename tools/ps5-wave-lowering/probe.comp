@@ -1,0 +1,47 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "wave64.glsl"
+
+layout(local_size_x = 1024, local_size_y = 1, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, std430) buffer Fixture {
+    uint words[];
+};
+
+const uint groups = 2u;
+const uint rounds = 2u;
+const uint waveCount = groups * rounds * 16u;
+const uint inputWords = 4u * waveCount;
+const uint laneWords = 11u;
+
+void main() {
+    uint index = wave64LocalIndex();
+    uint lane = wave64Lane();
+    for (uint round = 0u; round < rounds; ++round) {
+        uint wave = (round * groups + gl_WorkGroupID.x) * 16u + (index >> 6u);
+        uint inputBase = 4u * wave;
+        uvec2 execMask = uvec2(words[inputBase], words[inputBase + 1u]);
+        uvec2 compare = uvec2(words[inputBase + 2u], words[inputBase + 3u]);
+        uvec2 ballot = wave64Ballot(wave64Contains(compare, lane));
+        bool scc;
+        uvec2 saved = wave64AndSaveExec(execMask, ballot, scc);
+        uint rank = wave64ExclusiveRank(execMask, lane);
+        uint base = inputWords + (wave * 64u + lane) * laneWords;
+        words[base + 0u] = ballot.x;
+        words[base + 1u] = ballot.y;
+        words[base + 2u] = saved.x;
+        words[base + 3u] = saved.y;
+        words[base + 4u] = execMask.x;
+        words[base + 5u] = execMask.y;
+        words[base + 6u] = wave64Popcount(execMask);
+        words[base + 7u] = wave64MbcntLo(execMask.x, 0xfffffffdu, lane);
+        words[base + 8u] = wave64MbcntHi(execMask.y, 0xfffffffbu, lane);
+        words[base + 9u] = gl_SubgroupSize;
+        words[base + 10u] = uint(scc);
+
+        if (wave64Contains(execMask, lane)) {
+            uint compactBase = inputWords + waveCount * 64u * laneWords;
+            words[compactBase + wave * 64u + rank] = lane;
+        }
+    }
+}

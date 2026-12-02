@@ -1,0 +1,75 @@
+"""Checked row 180 rotation and binning FXDB declarations and consumers."""
+
+import struct
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+_SYMBOLS = {
+    "prepare": b"skylinevice_prepare_row180_binning",
+    "native": b"skylinevice_row180_binning_native",
+}
+EXPORTS = tuple(_SYMBOLS.values())
+
+
+def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retarget):
+    iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
+
+    def install(site, stock, emit):
+        base = scene_code_rva + len(scene_code)
+        thunk = _Thunk(base, _pe(site), stock, iats)
+        emit(thunk)
+        code = thunk.finish()
+        app_retarget(_pe(site), stock, base, b"\xe9")
+        scene_code.extend(code)
+
+    def prepare(site, stock, rejoin, *, binning=False):
+        def emit(thunk):
+            thunk.emit(b"\xbe" + struct.pack("<I", site))  # ESI = ELF call site
+            thunk.emit("0fb6d3")  # EDX = incoming BL
+            thunk.image()
+            thunk.call("prepare")
+            thunk.emit("83f801")
+            thunk.rel("0f82", "stock")
+            thunk.rel("0f84", "native")
+            if binning:
+                thunk.emit("83f803")
+                thunk.rel("0f85", "reject")
+                thunk.restore()
+                thunk.resume(rejoin)  # A missed technique leaves EBX untouched.
+            else:
+                thunk.rel("e9", "reject")
+            thunk.at("native")
+            thunk.restore()
+            if binning:
+                thunk.rel("0fb61d", _pe(0x0BDB7CE0))  # movzx EBX, selector
+            else:
+                thunk.emit("b3ff")  # 064D3F4F leaves BL at 0xff.
+            thunk.resume(rejoin)
+            thunk.at("stock")
+            thunk.restore()
+            # Keep the original required lookup's title return address.
+            thunk.emit("50")
+            thunk.rel("488d05", _pe(site + 5))
+            thunk.emit("48870424")
+            thunk.rel("e9", _pe(0x03948FC0))
+
+        install(site, stock, emit)
+
+    prepare(0x064D3F43, "e8785047fd", 0x064D3FB6)
+    prepare(0x064D3FC6, "e8f54f47fd", 0x064D41ED, binning=True)
+
+    def guard(site, stock, mask):
+        def emit(thunk):
+            thunk.test_mask("native", mask)
+            thunk.rel("0f85", "reject")
+            thunk.restore()
+            thunk.replay(3, 7)
+
+        install(site, stock, emit)
+
+    # Each selected load immediately commits to the legacy pass table.
+    guard(0x063F58D6, "488b05eb239c05", 1)
+    guard(0x001FCED1, "488b0500aebb0b", 2)
+    guard(0x06336FC2, "488b050f0da805", 2)
+    guard(0x06413CDC, "488b05f53f9a05", 2)
+    guard(0x06413FED, "488b05e43c9a05", 2)

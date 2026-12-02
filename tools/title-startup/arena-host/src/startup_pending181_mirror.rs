@@ -1,0 +1,367 @@
+//! Engine CPU publications for the startup callback at ELF 069A1160.
+
+use super::startup_full_effects::{FullEffectCatalog, full_effects};
+use super::{
+    DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
+    effect_bridge_result,
+};
+use crate::startup_effect_db::name_hash;
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_effect_semantics::SemanticId;
+use crate::startup_map_states::{MapColorKey, MapDepthStencilKey};
+use crate::startup_targets::startup_mirror_targets::mirror_view_header_format;
+use anyhow::{Context, Result, ensure};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+
+const IM_EFFECT: usize = 0x0bf1_1028;
+const MIRROR_EFFECT: usize = 0x0bf1_c688;
+const SELECTORS: [(u32, usize); 4] = [
+    (0x8e44_bf95, 0x0a92_c128),
+    (0x2e0a_6eb1, 0x0a93_1bf4),
+    (0x6359_cc58, 0x0a92_c129),
+    (0x6e41_3d11, 0x0a93_1bf5),
+];
+const SEMANTICS: [(u8, u32, usize); 9] = [
+    (3, 0xfbbc_74b0, 0x0bf1_c680),
+    (3, 0x8567_075a, 0x0bf1_c682),
+    (0, 0xf3b6_cac3, 0x0bf7_deb6),
+    (0, 0x2d20_27ea, 0x0bf7_deb0),
+    (0, 0x820a_9e39, 0x0bf7_deb2),
+    (0, 0x84dc_94b9, 0x0bf7_deb4),
+    (0, 0x4405_5162, 0x0bf7_deb8),
+    (0, 0x7b6a_a182, 0x0bf1_c6a2),
+    (1, 0x9517_d460, 0x0bf1_c6a0),
+];
+
+type ImPublication = (usize, Arc<EffectReadiness>);
+static IM: Mutex<Option<ImPublication>> = Mutex::new(None);
+static MIRROR: Mutex<Option<MirrorInputs>> = Mutex::new(None);
+
+#[unsafe(no_mangle)]
+pub static skylinevice_startup_pending181_mirror_native: AtomicU8 = AtomicU8::new(0);
+
+struct MirrorInputs {
+    image: usize,
+    generation: Arc<FullEffectCatalog>,
+    readiness: Arc<EffectReadiness>,
+    selectors: [u8; 4],
+    depth: [MapDepthStencilKey; 5],
+    color: MapColorKey,
+    _vertex_element: u32,
+    recipes: Option<ConfigurationSet>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Depth {
+    Default(DepthOnlyState),
+    Custom(MapDepthStencilKey),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Configuration {
+    pass: usize,
+    depth: Depth,
+    color: MapColorKey,
+    raster: RasterPreset,
+    color_formats: [u8; 2],
+    depth_format: u8,
+    primitive: u8,
+}
+
+struct ConfigurationSet {
+    formats: [u8; 5],
+    _configurations: Vec<Configuration>,
+    _outputs: Vec<(usize, usize)>,
+}
+
+fn depth_keys() -> [MapDepthStencilKey; 5] {
+    let first = [
+        0, 0, 2, 1, 7, 0, 1, 1, 1, 3, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
+    ];
+    let mut second = first;
+    second[..3].copy_from_slice(&[1, 1, 8]);
+    let mut third = second;
+    third[2] = 5;
+    let mut fourth = third;
+    fourth[..2].fill(0);
+    fourth[13] = 3;
+    let mut fifth = fourth;
+    fifth[9] = 6;
+    fifth[13] = 6;
+    [first, second, third, fourth, fifth].map(MapDepthStencilKey::from_engine_bytes)
+}
+
+fn color_key(custom: bool) -> MapColorKey {
+    let mut bytes = [0; 68];
+    for row in bytes[4..].chunks_exact_mut(8) {
+        row.copy_from_slice(&[0, 2, 1, 1, 2, 1, 1, 15]);
+    }
+    // ELF 0699C35E/367 loads this ordered key from the two retail literals.
+    if custom {
+        bytes[4..12].copy_from_slice(&[1, 2, 16, 1, 2, 1, 1, 7]);
+    }
+    MapColorKey::from_engine_bytes(bytes)
+}
+
+/// Stock fallback on 0, native rejoin at 0699BF19 on 1, invalid state on 2.
+/// The byte-checked hook supplies the mapped title image.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_im(image: *const u8) -> u32 {
+    effect_bridge_result("startup callback im", || {
+        ensure!(!image.is_null(), "missing title image");
+        if unsafe { image.add(IM_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+            return Ok(0);
+        }
+        let catalog = full_effects()?;
+        if !catalog.contains_effect("im") {
+            return Ok(0);
+        }
+        let readiness = catalog.prepare_effect("im")?;
+        ensure!(
+            std::ptr::eq(readiness.catalog(), catalog.effect_catalogs()[0]),
+            "im was not selected from the original generation"
+        );
+        let mut active = IM.lock().ok().context("startup im lock poisoned")?;
+        if let Some((previous_image, previous)) = &*active {
+            ensure!(
+                *previous_image == image.addr() && Arc::ptr_eq(previous, &readiness),
+                "startup im generation changed"
+            );
+        } else {
+            *active = Some((image.addr(), readiness));
+        }
+        Ok(1)
+    })
+    .unwrap_or(2)
+}
+
+impl MirrorInputs {
+    fn prepare(image: usize, generation: Arc<FullEffectCatalog>) -> Result<Self> {
+        let readiness = generation.prepare_effect("deferred_mirror")?;
+        let effect = readiness
+            .effect("deferred_mirror")
+            .context("missing mirror readiness")?;
+        let bytes = readiness.catalog().bytes();
+        let selectors = SELECTORS.map(|(hash, _)| {
+            effect
+                .techniques
+                .iter()
+                .find(|row| name_hash(&bytes[row.name.clone()]) == hash)
+                .map_or(0xff, |row| row.ordinal as u8)
+        });
+        ensure!(
+            std::ptr::eq(readiness.catalog(), generation.effect_catalogs()[1]),
+            "mirror was not selected from the full generation"
+        );
+        Ok(Self {
+            image,
+            generation,
+            readiness,
+            selectors,
+            depth: depth_keys(),
+            color: color_key(true),
+            _vertex_element: 0x300,
+            recipes: None,
+        })
+    }
+
+    fn configurations(&self, formats: [u8; 5]) -> Result<ConfigurationSet> {
+        let [
+            pre_depth,
+            shared_color,
+            classified_color,
+            post_depth,
+            postfx_color,
+        ] = formats;
+        let effect = self
+            .readiness
+            .effect("deferred_mirror")
+            .context("missing mirror effect")?;
+        // The classified state comes from ELF 0252C488..0252C4D8, not from
+        // the attachment or either of the two depth keys published here.
+        let classified_depth = MapDepthStencilKey::from_engine_bytes([
+            1, 0, 3, 0, 255, 255, 1, 1, 1, 8, 1, 1, 1, 8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1,
+        ]);
+        let mask_all = color_key(false);
+        let mut configurations = Vec::with_capacity(38);
+        let mut outputs = Vec::with_capacity(38);
+        let mut add = |group: usize,
+                       variation,
+                       destination,
+                       depth,
+                       color,
+                       raster: usize,
+                       colors,
+                       depth_format|
+         -> Result<()> {
+            let pass = effect
+                .pass(usize::from(self.selectors[group]), variation)
+                .context("missing selected deferred mirror graphics pass")?;
+            let record = &self.readiness.catalog().bytes()[pass.record.clone()];
+            ensure!(
+                matches!(
+                    pass.stages,
+                    PassStages::Graphics {
+                        fragment: Some(_),
+                        ..
+                    }
+                ) && record.len() == 24
+                    && record[0xa] & 15 == 0,
+                "deferred mirror pass needs an untranslated stage or override"
+            );
+            let key = Configuration {
+                pass: pass.ordinal,
+                depth,
+                color,
+                raster: RETAIL_RASTER_DEFAULTS[raster],
+                color_formats: colors,
+                depth_format,
+                primitive: 4,
+            };
+            let index = configurations
+                .iter()
+                .position(|old| *old == key)
+                .unwrap_or_else(|| {
+                    let index = configurations.len();
+                    configurations.push(key);
+                    index
+                });
+            outputs.push((destination, index));
+            Ok(())
+        };
+        let default_depth = |row: usize| Depth::Default(RETAIL_DEPTH_ONLY_DEFAULTS[row]);
+        for (variation, default) in [7, 6].into_iter().enumerate() {
+            add(
+                0,
+                variation,
+                0x0bf1_c690 + variation * 8,
+                default_depth(default),
+                mask_all,
+                0,
+                [0; 2],
+                pre_depth,
+            )?;
+        }
+        for variation in 0..30 {
+            add(
+                1,
+                variation,
+                0x0bf7_ddc0 + variation * 8,
+                Depth::Custom(classified_depth),
+                mask_all,
+                1,
+                [shared_color, classified_color],
+                pre_depth,
+            )?;
+        }
+        for (variation, color) in [mask_all, self.color].into_iter().enumerate() {
+            add(
+                2,
+                variation,
+                0x0bf1_c6b0 + variation * 8,
+                Depth::Custom(self.depth[3 + variation]),
+                color,
+                0,
+                [shared_color, 0],
+                post_depth,
+            )?;
+        }
+        for variation in 0..4 {
+            add(
+                3,
+                variation,
+                0x0bf7_dec0 + variation * 8,
+                default_depth(7),
+                mask_all,
+                1,
+                [postfx_color, 0],
+                0,
+            )?;
+        }
+        Ok(ConfigurationSet {
+            formats,
+            _configurations: configurations,
+            _outputs: outputs,
+        })
+    }
+}
+
+/// Stock fallback on 0, native rejoin at 0699C3AE on 1, invalid state on 2.
+/// The byte-checked hook supplies the mapped title image and publication cells.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror(image: *mut u8) -> u32 {
+    effect_bridge_result("startup deferred mirror declaration", || {
+        ensure!(!image.is_null(), "missing title image");
+        if unsafe { image.add(MIRROR_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+            return Ok(0);
+        }
+        let generation = full_effects()?;
+        if !generation.contains_effect("deferred_mirror") {
+            return Ok(0);
+        }
+        let mut active = MIRROR.lock().ok().context("mirror lock poisoned")?;
+        if let Some(previous) = &*active {
+            ensure!(
+                previous.image == image.addr() && Arc::ptr_eq(&previous.generation, &generation),
+                "mirror catalog generation changed"
+            );
+        } else {
+            *active = Some(MirrorInputs::prepare(image.addr(), generation)?);
+        }
+        let owner = active.as_ref().context("missing mirror owner")?;
+        for ((_, rva), selector) in SELECTORS.into_iter().zip(owner.selectors) {
+            unsafe { image.add(rva).write(selector) };
+        }
+        for (class, hash, rva) in SEMANTICS {
+            let id = owner.generation.semantics().lookup(class, hash);
+            unsafe {
+                image
+                    .add(rva)
+                    .cast::<u16>()
+                    .write_unaligned(id.map_or(0, SemanticId::value))
+            };
+        }
+        skylinevice_startup_pending181_mirror_native.store(1, Ordering::Release);
+        Ok(1)
+    })
+    .unwrap_or(2)
+}
+
+/// Stock fallback on 0, native rejoin at 0699C9FC on 1, invalid state on 2.
+/// The byte-checked hook supplies the mapped title image. Formats come
+/// from the original slots as validated by the native view owner.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror_recipes(
+    image: *const u8,
+) -> u32 {
+    effect_bridge_result("startup deferred mirror configurations", || {
+        ensure!(!image.is_null(), "missing title image");
+        if skylinevice_startup_pending181_mirror_native.load(Ordering::Acquire) == 0 {
+            return Ok(0);
+        }
+        let current = usize::from(unsafe { image.add(0x0bf7_dd91).read() });
+        ensure!(current < 2, "invalid deferred mirror color slot");
+        let mut formats = [0; 5];
+        for (format, slot) in formats.iter_mut().zip([
+            0x0bf6_dda8, 0x0bf0_c268, 0x0bf6_ddb8, 0x0bf0_c260,
+            0x0bf6_dd80 + current * 8,
+        ]) {
+            let token = unsafe { image.add(slot + 0x10000).cast::<usize>().read_unaligned() };
+            *format = mirror_view_header_format(slot, token)?;
+        }
+        let mut active = MIRROR.lock().ok().context("mirror lock poisoned")?;
+        let owner = active.as_mut().context("missing mirror owner")?;
+        ensure!(owner.image == image.addr(), "mirror image changed");
+        if owner.recipes.as_ref().is_none_or(|old| old.formats != formats) {
+            let recipes = owner.configurations(formats)?;
+            eprintln!(
+                "SkylineVice retained {} deferred mirror CPU configurations, view formats {formats:02x?}",
+                recipes._configurations.len()
+            );
+            owner.recipes = Some(recipes);
+        }
+        Ok(1)
+    })
+    .unwrap_or(2)
+}

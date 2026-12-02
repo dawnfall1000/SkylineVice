@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: Copyright (c) 2023-2025 The Khronos Group Inc.
+// SPDX-FileCopyrightText: Copyright (c) 2023 NVIDIA CORPORATION & AFFILIATES.
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+// Derived from Vulkan-ExtensionLayer's TileDecoder.glsl and ByteIO.glsl.
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+// Use the upstream workgroup-synchronized implementation on any subgroup size.
+#define SIMD_WIDTH 8
+#define NUM_THREADS 32
+#define GDEFLATE_HAVE_INT64
+
+layout(local_size_x = NUM_THREADS) in;
+layout(buffer_reference, buffer_reference_align = 4) readonly buffer BufferRef32 {
+    uint data[];
+};
+layout(buffer_reference, buffer_reference_align = 4) buffer BufferRef8 {
+    coherent uint8_t data[];
+};
+
+struct Tile {
+    uvec2 source;
+    uvec2 destination;
+    uint storedSize;
+    uint decodedSize;
+};
+layout(push_constant, std430) uniform Batch {
+    Tile tiles[5];
+} batch;
+
+BufferRef32 g_src;
+BufferRef8 g_dst;
+uint g_srcSize;
+uint g_dstSize;
+uint g_srcPos;
+uint g_dstPos;
+shared uint g_tmp[NUM_THREADS];
+
+uint Src_ReadAlignedDword(uint index) {
+    return index < g_srcSize / 4 ? g_src.data[index] : 0;
+}
+
+uint Dst_ReadByte(uint index) {
+    return index < g_dstSize ? uint(g_dst.data[index]) : 0;
+}
+
+void Dst_StoreByte(uint index, uint byte) {
+    if (index < g_dstSize) g_dst.data[index] = uint8_t(byte);
+}
+
+void SyncOutput() {
+    groupMemoryBarrier();
+    barrier();
+}
+
+#include "Utils.glsl"
+#include "GInflate.glsl"
+
+void main() {
+    Tile tile = batch.tiles[gl_WorkGroupID.x];
+    g_src = BufferRef32(tile.source);
+    g_dst = BufferRef8(tile.destination);
+    g_srcSize = tile.storedSize;
+    g_dstSize = tile.decodedSize;
+    g_srcPos = 0;
+    g_dstPos = 0;
+    DECOMPRESS_TILE();
+}

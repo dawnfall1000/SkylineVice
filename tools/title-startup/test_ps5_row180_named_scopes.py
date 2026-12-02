@@ -1,0 +1,280 @@
+"""Run exact detours with the real Rust owner in a synthetic Windows image."""
+
+import argparse
+import ctypes as C
+import mmap
+import struct
+from pathlib import Path
+
+import attach_ps5_row180_named_scopes as named
+from attach_ps5_row181_mirror import _Thunk
+from test_ps5_row180_nested_subsurface import readers
+
+PE = named._pe
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def run(elf, stage, dll):
+    scene, iat, entry, shells, trace = (0x10100000, 0x10110000, 0x10120000,
+                                         0x10130000, 0x10140000)
+    code, imports, patches = bytearray(), {}, {}
+
+    def read(rva, size):
+        data = elf(rva, size)
+        assert stage(rva, size) == data, f"stage differs at PE {rva:#x}"
+        return data
+
+    def patch(rva, original, target, opcode):
+        assert rva not in patches and opcode == b'\xe9'
+        patches[rva] = target, bytes.fromhex(original)
+
+    named.install_row180_named_scopes(code, scene,
+        lambda name: imports.setdefault(name, iat + 8 * len(imports)), patch, read)
+    assert len(patches) == 23
+    assert [stage(PE(addr), 1) for addr in (0x02533686, 0x025336A1)] == [b'\xe9'] * 2
+    for addr in patches:
+        def damaged(rva, size):
+            good = read(rva, size)
+            return bytes((good[0] ^ 1,)) + good[1:] if rva == addr else good
+        try:
+            named.install_row180_named_scopes(bytearray(), scene, imports.__getitem__,
+                                              lambda *_: (_ for _ in ()).throw(AssertionError()), damaged)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f'accepted damaged window {addr:#x}')
+
+    dll = C.WinDLL(str(dll))
+    mask = C.c_uint32.in_dll(dll, named._SYMBOLS['mask'].decode())
+    kernel = C.WinDLL('kernel32', use_last_error=True)
+    va = kernel.VirtualAlloc
+    va.argtypes = (C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong)
+    va.restype = C.c_void_p
+    vf = kernel.VirtualFree
+    vf.argtypes = (C.c_void_p, C.c_size_t, C.c_ulong)
+    vf.restype = C.c_int
+    base = va(None, 0x10142000, 0x2000, 0x40)
+    if not base:
+        raise C.WinError(C.get_last_error())
+
+    def put(rva, body):
+        body = bytes.fromhex(body) if isinstance(body, str) else bytes(body)
+        for page in range(rva & -0x1000, (rva + len(body) + 0xfff) & -0x1000, 0x1000):
+            if not va(base + page, 0x1000, 0x1000, 0x40):
+                raise C.WinError(C.get_last_error())
+        C.memmove(base + rva, body, len(body))
+
+    def copy(va, end):
+        put(PE(va), read(PE(va), end - va))
+
+    def memory(rva, fmt='<Q'):
+        return struct.unpack(fmt, C.string_at(base + rva, struct.calcsize(fmt)))
+
+    def value(rva, n, fmt='<Q'):
+        put(rva, struct.pack(fmt, n))
+
+    def run_at(rva, args=''):
+        t = _Thunk(entry)
+        # Save Win64 nonvolatiles used by the synthetic SysV guest. At an
+        # instruction (rather than a function entry) push a synthetic RET.
+        t.raw('5657535541544155415641574883ec28' + args)
+        t.rel('e8', rva)
+        t.raw('4883c428415f415e415d415c5d5b5f5ec3')
+        put(entry, t.code)
+        return C.CFUNCTYPE(C.c_uint64)(base + entry)()
+
+    trap_ty = C.WINFUNCTYPE(C.c_long, C.POINTER(C.c_void_p))
+    add_handler, remove_handler = kernel.AddVectoredExceptionHandler, kernel.RemoveVectoredExceptionHandler
+    add_handler.argtypes, add_handler.restype = (C.c_ulong, trap_ty), C.c_void_p
+    remove_handler.argtypes = (C.c_void_p,)
+    ends = sorted(addr for addr, _ in patches.values())[1:] + [scene + len(code)]
+    known_traps = dict(zip(sorted(addr for addr, _ in patches.values()), ends, strict=True))
+    expected = None
+    caught = []
+
+    @trap_ty
+    def handler(p):
+        record, context = p[:2]
+        pc = C.c_uint64.from_address(context + 0xf8)
+        if C.c_uint32.from_address(record).value != 0xc000001d or pc.value != expected:
+            return 0
+        caught.append(pc.value)
+        pc.value = base + entry + 0x400  # only synthetic callers with a guest RET
+        return -1
+
+    def trap_at(elf_site, rva=None, args=''):
+        nonlocal expected
+        expected = base + known_traps[patches[PE(elf_site)][0]] - 2
+        before = len(caught)
+        assert run_at(PE(elf_site) if rva is None else rva, args) == 0xdead
+        assert len(caught) == before + 1 and caught[-1] == expected
+        expected = None
+
+    token = add_handler(1, handler)
+    assert token
+    try:
+        put(entry + 0x400, 'b8adde0000c3')
+        put(scene, code)
+        for name, addr in imports.items():
+            address = C.addressof(mask) if name == named._SYMBOLS['mask'] else \
+                      C.cast(getattr(dll, name.decode()), C.c_void_p).value
+            value(addr, address)
+        project = C.CFUNCTYPE(C.c_uint32, C.c_uint64, C.c_uint64)(base + entry + 0x500)
+        t = _Thunk(entry + 0x500)
+        t.raw('56574883ec284889cf4889d6')
+        t.rel('ff15', imports[named._SYMBOLS['project']])
+        t.raw('4883c4285f5ec3')
+        put(entry + 0x500, t.code)
+
+        for start, end in ((0x02F38D00, 0x02F38D60), (0x0647CEB7, 0x0647CEED),
+                        (0x02F38E24, 0x02F38E61), (0x02F38EC5, 0x02F38EDE),
+                        (0x064DEDDA, 0x064DEFB5), (0x030F299B, 0x030F29BD),
+                        (0x0628A6C2, 0x0628A6D1), (0x0628A8F0, 0x0628A903),
+                        (0x01989163, 0x01989192),
+                        (0x000B4511, 0x000B4546), (0x044A42ED, 0x044A4307),
+                        (0x04F5135D, 0x04F5137B)):
+            copy(start, end)
+        for addr, (target, raw) in patches.items():
+            put(addr, b'\xe9' + struct.pack('<i', target - addr - 5) + b'\x90' * (len(raw) - 5))
+        put(PE(0x0647CEED), 'b8edce4706c3')
+        put(PE(0x064DEFB5), 'b8b5ef4d06c3')
+        put(PE(0x030F6000), 'b800600f03c3')
+        put(PE(0x0628A903), 'b803a92806c3')
+        put(PE(0x01989192), 'b892919801c3')
+        put(PE(0x000B4546), 'b846450b00c3')
+        put(PE(0x044A4320), 'b820434a04c3')
+        put(PE(0x04F513FC), 'b8fc13f504c3')
+        value(PE(0x0E3BEF00), 0)
+        value(PE(0x0E3BF110), 0x7766554433221100)
+        put(PE(0x0E63D8A8), b'\0' * 16)
+        cells = [PE(row[1]) for row in named._CTORS]
+        put(cells[0], b'\0' * 0x30)
+        put(shells, b'\0' * 0x400)
+        put(trace, b'\0' * 0x100)
+        for i in range(7):
+            value(shells + 0x80 * i + 0x50, 0xcafef00d)
+
+        # Stub only the allocator call: reproduce original constructor frame
+        # and four captures, then run original shell initialization and suffix.
+        t = _Thunk(PE(0x02F38DC0))
+        t.raw('554889e54157415641554154535089cb4189d74189f44989fe')
+        t.rel('488d05', cells[0])
+        t.raw('4889fa4829c248c1e204')  # (cell - cell0)*16 -> distinct shell
+        t.rel('488d05', shells)
+        t.raw('4801d0')
+        t.rel('e9', PE(0x02F38E24))
+        put(PE(0x02F38DC0), t.code)
+        # On an unrelated caller, check the exact replay of the freelist-head
+        # load and leave without invoking a stock GPU-address allocation.
+        t = _Thunk(PE(0x02F38E61))
+        t.raw('4889d0')
+        t.rel('e9', PE(0x02F38ECF))
+        put(PE(0x02F38E61), t.code)
+        for call in (0x02533686, 0x025336A1):
+            put(PE(call), elf(PE(call), 5))
+            put(PE(call + 5), 'c3')
+            args = '48bf' + struct.pack('<Q', base + cells[0]).hex()
+            assert run_at(PE(call), args) == 0x7766554433221100
+        assert mask.value == 0 and not any(memory(cell)[0] for cell in cells)
+
+        value(PE(0x0BF00080), 0xaaaa, '<H')
+        run_at(PE(0x02F38D00))
+        assert memory(PE(0x0BF00080), '<H') == (0,) and mask.value == 7
+        assert run_at(PE(0x0647CEB7)) == 0x0647CEED and mask.value == 31
+        live = [memory(cell)[0] for cell in cells]
+        assert len(set(live)) == 5
+        for i, (_, _, name, kind, policy, _) in enumerate(named._CTORS):
+            shell_rva = live[i] - base
+            assert memory(shell_rva + 8, '<I') == (name,)
+            assert memory(shell_rva + 0x48, '<BB') == (kind, policy)
+            assert memory(shell_rva + 0x50) == (0,)
+            assert project(base, live[i]) == 0x100 | i
+        assert project(base, base + shells + 0x380) == 0
+        assert memory(PE(0x0E3BF110)) == (0x7766554433221100,)
+
+        # Execute real absence predicates and stock sentinel exits, not a
+        # forced success shim. Then demand the first nonempty operation.
+        mask_global, hair_enable = PE(0x0E676600), PE(0x0BF032F6)
+        value(PE(0x0E676594), 0, '<I')
+        value(mask_global, 0xa5)
+        value(mask_global + 8, 0x5a)
+        assert run_at(PE(0x0628A6C2)) == 0x0628A903
+        assert memory(mask_global, '<QQ') == (0, 0)
+        value(hair_enable, 1, '<B')
+        assert run_at(PE(0x030F299B)) == 0x030F6000
+        value(mask_global, 4)
+        value(hair_enable, 0, '<B')
+        assert run_at(PE(0x030F299B)) == 0x030F6000
+        value(hair_enable, 1, '<B')
+        trap_at(0x030F29B6, PE(0x030F299B))
+        for addr, *_ in [*named._CONSUMERS, *named._NONEMPTY, named._RESET]:
+            trap_at(addr)
+        ctx = base + shells + 0x380
+        assert run_at(PE(0x000B4511), '48bf' + struct.pack('<Q', ctx).hex()) == 0x000B4546
+        value(shells + 0x380 + 0x28, live[0])
+        value(PE(0x0E3BF190), base + trace + 0x80)
+        trap_at(0x000B4528, PE(0x000B4511), '48bf' + struct.pack('<Q', ctx).hex())
+        assert memory(trace + 0x80) == (0,)
+        # A stock chain still appends its original byte index. This synthetic
+        # backing is only in the fixture; production never allocates one.
+        stock = base + shells + 0x300
+        stock_bank = base + trace + 0x200
+        value(shells + 0x380 + 0x28, stock)
+        value(shells + 0x300 + 0x50, stock_bank + 3 * 32)
+        put(trace + 0x200, b'\0' * 128)
+        value(PE(0x0E3BEF00), stock_bank)
+        assert run_at(PE(0x000B4511), '48bf' + struct.pack('<Q', ctx).hex()) == 0x000B4546
+        assert memory(trace + 0x80, '<B') == (3,)
+        assert memory(PE(0x0E3BF190)) == (base + trace + 0x81,)
+        value(PE(0x0E3BEF00), 0)
+        phase = PE(0x0E3BF1D0)
+        put(phase, b'\0' * 256)
+        # EAX=1 selects phase 1; YMM0 is the stock all-ones sentinel.
+        assert run_at(PE(0x01989163), 'b801000000c5fd76c0') == 0x01989192
+        assert memory(PE(0x0E3BF190)) == (base + phase + 128,)
+        assert C.string_at(base + phase, 256) == b'\0' * 128 + b'\xff' * 128
+        bptr = struct.pack('<Q', base + phase + 128).hex()
+        for start, cut, end, args in (
+            (0x044A42ED, 0x044A42FE, 0x044A4320, '48ba' + bptr + '31ff31f6'),
+            (0x04F5135D, 0x04F51372, 0x04F513FC, '48b9' + bptr + '31f631d2'),
+        ):
+            assert run_at(PE(start), args) == end
+            value(phase + 128, 0, '<B')
+            trap_at(cut, PE(start), args)
+            value(phase + 128, 0xff, '<B')
+
+        # Reject a linked shell before calling the guest destructor. Run the
+        # full stock retire block once quiescent and capture real call PCs.
+        value(live[0] - base + 0x28, live[1])
+        trap_at(0x064DEDDA)
+        assert mask.value == 31 and memory(cells[0]) == (live[0],)
+        value(live[0] - base + 0x28, 0)
+        t = _Thunk(PE(0x03E11690))
+        t.rel('4c8d15', trace)
+        t.raw('498b0249ff0248c1e0044c01d048897808488b0c2448894810c3')
+        put(PE(0x03E11690), t.code)
+        assert run_at(PE(0x064DEDDA)) == 0x064DEFB5
+        assert memory(trace) == (5,)
+        for i, (_, _, ordinal, guest_dtor_call) in enumerate(named._RETIRE):
+            assert memory(trace + 8 + 16 * i, '<QQ') == (live[ordinal], base + PE(guest_dtor_call + 5))
+        assert mask.value == 0 and not any(memory(cell)[0] for cell in cells)
+        assert not any(project(base, shell) for shell in live)
+        assert memory(PE(0x0E3BF110)) == (0x7766554433221100,)
+        print('23 cuts checked against ELF/stage; real five registrations, stock LOD routing, '
+              'empty predicates, named guards, CPU index projection and quiescent title frees passed')
+    finally:
+        remove_handler(token)
+        vf(base, 0, 0x8000)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('dll', type=Path, help='standalone Rust fixture DLL, built with rustc --crate-type cdylib')
+    parser.add_argument('--elf', type=Path, default=ROOT / '_decomp/ps5-retail/eboot.elf')
+    parser.add_argument('--stage', type=Path,
+                        default=ROOT / 'target/ps5-boot-native-menu-regular-ui-post-depth/retail.exe')
+    args = parser.parse_args()
+    with args.elf.open('rb') as f, args.stage.open('rb') as g, \
+         mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as e, \
+         mmap.mmap(g.fileno(), 0, access=mmap.ACCESS_READ) as p:
+        run(*readers(e, p), args.dll.resolve())

@@ -1,0 +1,17 @@
+[package]
+name = "skylinevice-arena-host"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "skylinevice_arena"
+crate-type = ["cdylib"]
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+ash = "0.38"
+gdeflate-sys = "=0.4.1"
+skylinevice-native-streaming = { path = "../../native-streaming" }
+skylinevice-render-capture = { path = "../../render-capture" }
+sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
+

@@ -1,0 +1,19 @@
+# Native startup font atlas
+
+The Vulkan upload accepts a borrowed, tightly packed 256×128 `R8_UNORM` pixel slice of exactly `0x8000` bytes. The engine entry point is the call at PS5 retail ELF `0x032FEF30`, after DDS parsing. The new module accepts native logical inputs. The bridge owns validation of the title-facing arguments and the decision to enable the call. [Producer evidence](ps5-post-ampr-context-producers.md)
+
+## Retail format and live gate
+
+The DDS header at `0x09E80950` has pixel format flags `0x40`, 8 bits per pixel, red mask `0xFF`, and zero green, blue and alpha masks. Those values select the legacy DDS parser branch at `0x085454BF..0x08545506`, which returns engine format `0x3D`. The atlas wrapper stores the format at `+0xF` and the font constructor selects the second text shader reference when that byte equals `0x3D` at `0x032FF58C`. This associates the embedded DDS header with the engine format. The later texture-view component mapping and sampled shader channel still require evidence. The Vulkan view uses identity swizzle, so the first sampled consumer must establish whether it should read red or apply a channel mapping.
+
+At the guarded `0x032FEF30` call (stock pinned PE RVA `0x0330EF30`), record the 14 bytes at RSI, and the pixel address and byte count from the R8 source record. Confirm format `0x3D`, dimensions 256×128, one layer and mip, 2D kind, single-sample mode, and layout/options consistent with a tight normalized single-channel input. Verify the source is readable for `0x8000` bytes and compare it with the original DDS pixel span or verify any parser conversion before mapping it to `R8_UNORM`. Capture on the normal title path before continuing into the original backing constructor. Keep the live hook gated until the mapping and source are verified. Resolve the sampled channel before enabling the sampled title consumer.
+
+## Ownership and ordering
+
+Call `AtlasUploadContext::upload` with the renderer's existing Vulkan 1.1+ device, physical device, graphics queue and queue family. The renderer serializes host access to that queue. The private transient pool belongs to this upload and needs no shared command-pool lock. The upload copies the borrowed bytes into host-visible staging before returning, flushes non-coherent storage when necessary, and submits a copy into an optimal device-local sampled image. A transfer-write to shader-read barrier puts the image in `SHADER_READ_ONLY_OPTIMAL` for subsequent same-queue use.
+
+The renderer retains `PendingFontAtlas` and calls `try_finish` during progress or completion handling. An unsignaled fence leaves the upload intact. When signaled, the function frees staging, the private pool and the fence, then yields the owning `FontAtlas` once. The normal path never waits for the queue or device to go idle. Dropping an in-flight upload before completion waits on its own fence for shutdown or error cleanup. The renderer keeps the device alive and holds the finished image/view until its last GPU reader retires.
+
+## Verification
+
+The module tests ran on a GeForce RTX 5080 with Vulkan driver 621.40. One test rejects unsupported formats, swapped dimensions, truncated pixels and padded rows. The GPU test submits a synthetic pattern, drops the caller's source, polls until staging retires, and copies back through a test-only transfer-source image usage to verify every byte. It also checks the view handle and exercises abandoned-upload cleanup. Run the tests through `cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml startup_font_atlas` once the integration registers the module. The standalone run compiled this module directly with `rustc --test` and the arena-host build's `ash` and `anyhow` libraries. This verifies Vulkan upload and readback. Live title reachability and first sampled use remain pending.

@@ -1,0 +1,243 @@
+//! Deferred base TAA2 targets from ELF 0386B639 and 0386B682.
+//!
+//! The 062E806F caller supplies the receiver. Its factory loads the live
+//! output dimensions at 0386B5A4..0386B5B3 and the full views are made at
+//! 0386B64A and 0386B693. The zero clear tuple is factory metadata.
+//! The first traced frame bindings use tracking calls 062EC465 / 062EC7E8,
+//! bind slots 062EC486 / 062EC809, then dispatch at 062EC649 / 062ECA4E.
+//! The copy out at 062ECB84..062ECB8A can escape that function. The planner
+//! records 91..A4, while a submitted frame must retain the backing through
+//! its fence. The first content writer and the escaped GPU use are unresolved.
+
+use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::renderer_memory::with_startup_device;
+use crate::startup_output::effect_bridge_result;
+use crate::startup_output::startup_transient_transition::{
+    TransientViews, publish_transient_texture, retire_transient_texture,
+};
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use std::sync::{Arc, Mutex};
+
+const CALLER_RVA: usize = 0x062f_8074;
+const FIRST_PASS: u16 = 0x91;
+const LAST_PASS: u16 = 0xa4;
+const SLOTS: [(usize, usize); 2] = [(0x58, 0x60), (0x70, 0x78)];
+
+struct NativeTarget {
+    sampled: OwnedImageView,
+    attachment: OwnedAttachment,
+}
+
+#[derive(Clone, Copy)]
+struct StockTarget {
+    root: usize,
+    sampled: usize,
+    backing: usize,
+    id: u16,
+}
+
+struct Pair {
+    image: usize,
+    receiver: usize,
+    targets: [Option<StockTarget>; 2],
+}
+
+static PAIR: Mutex<Option<Pair>> = Mutex::new(None);
+
+unsafe fn read<T: Copy>(base: usize, offset: usize) -> T {
+    unsafe { (base as *const u8).add(offset).cast::<T>().read_unaligned() }
+}
+
+unsafe fn stock_target(
+    receiver: usize,
+    (root_slot, sampled_slot): (usize, usize),
+) -> Result<Option<StockTarget>> {
+    let root = unsafe { read::<usize>(receiver, root_slot) };
+    let sampled = unsafe { read::<usize>(receiver, sampled_slot) };
+    if root == 0 || sampled == 0 {
+        return Ok(None);
+    }
+    let backing = unsafe { read::<usize>(root, 8) };
+    if backing == 0 || unsafe { read::<u16>(backing, 0x10) } != 0x0981 {
+        return Ok(None);
+    }
+    ensure!(
+        unsafe { read::<usize>(sampled, 8) } == backing,
+        "TAA2 base sampled view changed backing"
+    );
+    Ok(Some(StockTarget {
+        root,
+        sampled,
+        backing,
+        id: unsafe { read(backing, 0x12) },
+    }))
+}
+
+/// Realize the actual deferred roots and full sampled views after stock CPU
+/// publication. Zero preserves the absent pair, nondeferred route or a stock
+/// null. Two guards an unsupported native allocation.
+///
+/// # Safety
+/// Only the matched hook supplies the image, original return address, live
+/// receiver and initialized 14-byte factory description.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
+    image: *const u8,
+    receiver: usize,
+    caller: usize,
+    registration: usize,
+    description: *const [u8; 14],
+) -> u32 {
+    effect_bridge_result("publish TAA2 transient base targets", || {
+        if image.is_null() || caller.checked_sub(image.addr()) != Some(CALLER_RVA)
+            || registration == usize::MAX
+        {
+            return Ok(0);
+        }
+        ensure!(receiver != 0 && !description.is_null(), "missing TAA2 factory inputs");
+        let Some(first) = (unsafe { stock_target(receiver, SLOTS[0])? }) else {
+            return Ok(0);
+        };
+        let Some(second) = (unsafe { stock_target(receiver, SLOTS[1])? }) else {
+            return Ok(0);
+        };
+        ensure!(first.backing != second.backing
+            && matches!((first.id, second.id), (0x24, 0x25) | (0x25, 0x24)),
+            "unexpected TAA2 base transient IDs {:#x}/{:#x}", first.id, second.id);
+        let [w0, w1, h0, h1, fields @ ..] = unsafe { description.read() };
+        let width = u32::from(u16::from_le_bytes([w0, w1]));
+        let height = u32::from(u16::from_le_bytes([h0, h1]));
+        ensure!(fields == [1, 0, 1, 0x0a, 0xff, 0, 1, 0, 0, 0x10]
+            && width != 0 && height != 0
+            && unsafe { (read::<u32>(receiver, 0x4c), read::<u32>(receiver, 0x50)) } == (width, height),
+            "unsupported TAA2 descriptor or truncated output dimensions");
+
+        let spec = AttachmentSpec {
+            extent: vk::Extent2D { width, height },
+            format: vk::Format::R16G16B16A16_SFLOAT,
+            usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            samples: vk::SampleCountFlags::TYPE_1,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .level_count(1)
+                .layer_count(1),
+            clear: StartupClear::Color([0.0; 4]),
+        };
+        let mut state = PAIR.lock().ok().context("TAA2 base target lock poisoned")?;
+        ensure!(state.is_none(), "TAA2 base targets already published");
+        let (first_native, second_native) = with_startup_device(|instance, physical, device| {
+            let allocate = || unsafe {
+                let attachment = OwnedAttachment::create_with_view_usage(
+                    instance, physical, device, spec, vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                )?;
+                let sampled = OwnedImageView::create(&attachment, vk::ImageUsageFlags::SAMPLED)?;
+                Ok::<_, anyhow::Error>(Arc::new(NativeTarget { sampled, attachment }))
+            };
+            Ok((allocate()?, allocate()?))
+        })?;
+        let publish = |stock: StockTarget, native: Arc<NativeTarget>| unsafe {
+            publish_transient_texture(
+                image, stock.backing, FIRST_PASS, LAST_PASS, native.attachment.image,
+                TransientViews {
+                    sampled: Some(native.sampled.view), storage: None,
+                    attachment: Some(native.attachment.view),
+                },
+                native,
+            )
+        };
+        publish(first, first_native)?;
+        if let Err(error) = publish(second, second_native) {
+            retire_transient_texture(image, first.backing)?;
+            return Err(error);
+        }
+        *state = Some(Pair { image: image.addr(), receiver, targets: [Some(first), Some(second)] });
+        eprintln!("SkylineVice retained TAA2 transient base IDs {:#x}/{:#x}, {width}x{height}, {FIRST_PASS:#x}..={LAST_PASS:#x}", first.id, second.id);
+        Ok(1)
+    }).unwrap_or(2)
+}
+
+/// Retire the root in the slot about to be destroyed. Stock rotates these
+/// root/view pairs at ELF 062ECAAE. Recordings retain the planner's Arc.
+///
+/// # Safety
+/// The quiescent title cleanup passes the original receiver and root slot.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_retire_taa_transient_root(
+    image: *const u8,
+    receiver: usize,
+    slot: usize,
+) -> u32 {
+    effect_bridge_result("retire TAA2 transient base target", || {
+        let mut state = PAIR.lock().ok().context("TAA2 base target lock poisoned")?;
+        let Some(pair) = state
+            .as_mut()
+            .filter(|pair| pair.image == image.addr() && pair.receiver == receiver)
+        else {
+            return Ok(0);
+        };
+        ensure!(
+            SLOTS.iter().any(|&(root, _)| root == slot),
+            "wrong TAA2 retirement slot"
+        );
+        let root = unsafe { read::<usize>(receiver, slot) };
+        let (target, backing) = pair
+            .targets
+            .iter_mut()
+            .find_map(|entry| {
+                let stock = entry.as_ref()?;
+                (stock.root == root)
+                    .then_some(stock.backing)
+                    .map(|backing| (entry, backing))
+            })
+            .context("unexpected TAA2 base root at retirement")?;
+        retire_transient_texture(image, backing)?;
+        *target = None;
+        if pair.targets.iter().all(Option::is_none) {
+            *state = None;
+        }
+        Ok(1)
+    })
+    .unwrap_or(2)
+}
+
+/// Keep stock binding and publication from consuming the Vulkan-owned pair.
+///
+/// # Safety
+/// The matched frame cut supplies its stock receiver and exact slot.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_guard_taa_transient_use(
+    image: *const u8,
+    receiver: usize,
+    slot: usize,
+) -> u32 {
+    effect_bridge_result("guard TAA2 transient base use", || {
+        let state = PAIR.lock().ok().context("TAA2 base target lock poisoned")?;
+        let Some(pair) = state
+            .as_ref()
+            .filter(|pair| pair.image == image.addr() && pair.receiver == receiver)
+        else {
+            return Ok(0);
+        };
+        ensure!(
+            SLOTS
+                .iter()
+                .any(|&(root, sampled)| root == slot || sampled == slot),
+            "wrong TAA2 consumer slot"
+        );
+        let wrapper = unsafe { read::<usize>(receiver, slot) };
+        if let Some(target) = pair
+            .targets
+            .iter()
+            .flatten()
+            .find(|target| target.root == wrapper || target.sampled == wrapper)
+        {
+            anyhow::bail!(
+                "native TAA2 base consumer needed for transient {:#x} at receiver +{slot:x}",
+                target.id
+            );
+        }
+        anyhow::bail!("unexpected TAA2 base wrapper at use +{slot:x}");
+    })
+    .unwrap_or(2)
+}

@@ -1,0 +1,10 @@
+[package]
+name = "skylinevice"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+ash = "0.38"
+skylinevice-render-capture = { path = "tools/render-capture" }
+sdl3 = { version = "0.23", features = ["ash", "build-from-source-static"] }

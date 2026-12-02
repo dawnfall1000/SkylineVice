@@ -1,0 +1,56 @@
+#version 460
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_EXT_shader_16bit_storage : require
+
+// TriangleCollection pass 0, after classification and a successful heap reservation.
+// One Z group owns one batch. The classifier bitmap is supplied by the test.
+layout(local_size_x = 1024) in;
+layout(set = 0, binding = 0, std430) readonly buffer Input { uint words[]; };
+layout(set = 0, binding = 1, std430) writeonly buffer IndexHeap { uint16_t indices[]; };
+struct BatchResult {
+    uvec2 summary;
+    uint subgroupLane[1024];
+};
+layout(set = 0, binding = 2, std430) writeonly buffer Results { BatchResult result[]; };
+layout(push_constant) uniform Layout {
+    uint inputStrideWords;
+    uint outputStrideIndices;
+    uint payloadBytes;
+} pc;
+
+const uint bitmapWords = 66u; // Fixture capacity: 2112 triangles per batch.
+shared uint bitmap[bitmapWords];
+shared uint cursor;
+
+void main() {
+    uint lane = gl_LocalInvocationIndex;
+    uint batch = gl_WorkGroupID.z;
+    uint inputBase = batch * pc.inputStrideWords;
+    uint count = words[inputBase];
+    result[batch].subgroupLane[lane] = gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID;
+    if (lane < bitmapWords) bitmap[lane] = words[inputBase + 1u + lane];
+    if (lane == 0u) cursor = 0u;
+    barrier();
+
+    uint sourceBase = inputBase + 1u + bitmapWords;
+    uint payload = batch * pc.outputStrideIndices + (pc.payloadBytes >> 1u);
+    for (uint first = 0u; first < count; first += gl_WorkGroupSize.x) {
+        uint triangle = first + lane;
+        bool kept = triangle < count && (bitmap[triangle >> 5u] & (1u << (triangle & 31u))) != 0u;
+        uvec4 mask = subgroupBallot(kept);
+        uint total = subgroupBallotBitCount(mask);
+        uint rank = subgroupBallotExclusiveBitCount(mask);
+        uint base = 0u;
+        if (subgroupElect()) base = atomicAdd(cursor, total);
+        base = subgroupBroadcastFirst(base);
+        if (kept) {
+            uint src = sourceBase + 3u * triangle;
+            uint dst = payload + 3u * (base + rank);
+            for (uint component = 0u; component < 3u; ++component)
+                indices[dst + component] = uint16_t(words[src + component]);
+        }
+    }
+    barrier();
+    if (lane == 0u) result[batch].summary = uvec2(cursor, gl_SubgroupSize);
+}

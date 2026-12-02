@@ -1,0 +1,86 @@
+"""Byte-checked row 180 hair-only declaration and CPU recipe cuts."""
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+_SYMBOLS = {
+    "first_declaration": b"skylinevice_prepare_row180_hair_first_declaration",
+    "first_recipes": b"skylinevice_prepare_row180_hair_first_recipes",
+    "second": b"skylinevice_prepare_row180_hair_second",
+
+}
+EXPORTS = tuple(_SYMBOLS.values())
+
+
+def _original_call(t, target):
+    # The patch entered with JMP. Reconstruct the original return word while
+    # preserving incoming RAX, flags, and stack arguments exactly.
+    t.emit("50")
+    t.rel("488d05", t.site + 5)
+    t.emit("48870424")
+    t.rel("e9", _pe(target))
+
+
+def _bridge(t, key, continuation, original_call=None, success=None):
+    t.image()
+    t.call(key)
+    t.emit("83f801")
+    t.rel("0f87", "reject")
+    t.rel("0f82", "stock")
+    t.restore()
+    if success is not None:
+        success(t)
+    t.resume(continuation)
+    t.at("stock")
+    t.restore()
+    if original_call is None:
+        t.replay()
+    else:
+        _original_call(t, original_call)
+
+
+def _first_live_ins(t):
+    # D1AF clears R12D; AX carries the last binding into its original D273
+    # store. Preserve the state-descriptor intern call at D2B8 and D2EC store.
+    t.emit("4531e4")
+    t.rel("668b05", _pe(0x0BF03352))
+
+
+def _second_live_ins(t):
+    # Both original technique-count arms load the cookie pointer into R12.
+    # The discarded prewarm result in RAX has no continuation consumer.
+    t.rel("4c8b25", _pe(0x0A3E9FA8))
+
+
+def install_row180_hair_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    """Append both banks; the SMH installer owns the registry frontier."""
+    iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
+    specs = (
+        (0x0647CFF6, "e8c5bf4cfd", lambda t: _bridge(
+            t, "first_declaration", 0x0647D258, 0x03948FC0, _first_live_ins)),
+        (0x0647D328, "488bb1680c0000", lambda t: _bridge(
+            t, "first_recipes", 0x0647DEA8)),
+        (0x0647DEB1, "e80ab14cfd", lambda t: _bridge(
+            t, "second", 0x0647E175, 0x03948FC0, _second_live_ins)),
+
+    )
+    # Check all cuts and native continuations before changing the image.
+    for elf, stock in (*((site, stock) for site, stock, _ in specs),
+                       (0x0647D258, "c5fb1205806a8103"),
+                       (0x0647DEA8, "488d3d26587e0331f6"),
+                       (0x0647E175, "bff98b2283")):
+        expected = bytes.fromhex(stock)
+        if read_bytes(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected row 180 hair instructions at PE {_pe(elf):#x}")
+
+    base = scene_code_rva + len(scene_code)
+    fragment = bytearray()
+    pending = []
+    for elf, stock, build in specs:
+        address = base + len(fragment)
+        thunk = _Thunk(address, _pe(elf), stock, iats)
+        build(thunk)
+        fragment.extend(thunk.finish())
+        pending.append((_pe(elf), stock, address, b"\xe9"))
+    for args in pending:
+        app_retarget(*args)
+    scene_code.extend(fragment)

@@ -1,0 +1,78 @@
+$$ From the prepared stage directory, pass this profile to CDB with -c.
+$$ Example: $$>a<D:/SkylineVice/tools/title-startup/ps5-menu.cdb 0x8be148d 0x0
+$$ First arg is the next PE RVA after callback application begins, or 0 to omit.
+$$ Second arg is 1 to arm the scoped UI identity witness, or 0 to omit.
+$$ Requires the stage-local ps5-boundary-guards.cdb, which resumes from title entry.
+
+bp /1 retail+0x4376790 ".echo REACHED_PS5_ENTRY;$$><ps5-boundary-guards.cdb"
+
+$$ Existing boundary stops and diagnostics on error paths.
+bp retail+0x6f67a8f ".echo STARTUP_CONFIG_ASSERT;r;k;q"
+bp retail+0x8540c20 ".echo REACHED_LEGACY_PLANNER_GUARD;k;q"
+bp retail+0x85539a5 ".echo ENGINE_DEVICE_STAGE_FAILURE;u @rip L1;k;q"
+bp retail+0x85539b8 ".echo ENGINE_POST_DEVICE_RANGE_FAILURE;u @rip L1;k;q"
+bp retail+0x1329f00 ".echo UNEXPECTED_LEGACY_AGGREGATE_COMPUTE_ENTRY;u @rip L1;k;gc"
+bp retail+0x24b0420 ".echo UNEXPECTED_LEGACY_AGGREGATE_QUEUED_ENTRY;u @rip L1;k;gc"
+bp retail+0x132ac8f ".echo UNEXPECTED_LEGACY_DESCRIPTOR_REGISTER_SETUP;u @rip L1;k;gc"
+bp retail+0x132ad9f ".echo UNEXPECTED_LEGACY_DESCRIPTOR_SECOND_RECORD;u @rip L1;k;gc"
+bp retail+0x24b1815 ".echo UNEXPECTED_LEGACY_DESCRIPTOR_RECORD;u @rip L1;k;gc"
+bp retail+0x385c2be ".echo UNEXPECTED_LEGACY_STORAGE_COMPANION_READER;k;q"
+bp retail+0x3959ed0 ".echo UNEXPECTED_LEGACY_CLEAR_SHADER_LOADER;k;q"
+bp retail+0x8553bdb ".echo ENGINE_DEPTH_ONLY_DEFAULTS_FAILURE;u @rip L1;k;q"
+bp retail+0x8553de2 ".echo ENGINE_STARTUP_FIXED_DEFAULTS_FAILURE;u @rip L1;k;q"
+bp retail+0x85540ad ".echo ENGINE_STARTUP_SAMPLER_AND_BLEND_FAILURE;u @rip L1;k;q"
+bp retail+0x8553ca6 ".echo UNEXPECTED_LEGACY_STARTUP_DEPTH_INTERNER;k;q"
+bp retail+0x8553eb7 ".echo UNEXPECTED_LEGACY_STARTUP_RASTER_INTERNER;k;q"
+bp retail+0x8554028 ".echo UNEXPECTED_LEGACY_STARTUP_COLOR_INTERNER;k;q"
+bp retail+0x85540cc ".echo UNEXPECTED_LEGACY_STARTUP_OTHER_STATE_INTERNER;k;q"
+bp retail+0x199a2c7 ".echo UNEXPECTED_LEGACY_CLEAR_FROM_TARGET_PREPARE;u @rip L1;k;gc"
+bp retail+0x22fddae ".echo UNEXPECTED_LEGACY_CLEAR_FROM_STATE_PREPARE;u @rip L1;k;gc"
+bp retail+0x22fde80 ".echo UNEXPECTED_LEGACY_CLEAR_ENTRY;u @rip L1;k;gc"
+bp retail+0x253d281 ".echo UNEXPECTED_LEGACY_FORMAT_PAIR_SELECTOR;~.;r edx;dps @rbp L2;dq @rbp-b8 L1;u @rip L1;k;gc"
+bp retail+0x364d84d ".echo UNEXPECTED_LEGACY_ORDINARY_PAIR_BUNDLE;u @rip L1;k;gc"
+bp retail+0x364d984 ".echo UNEXPECTED_LEGACY_MULTIPLE_TARGET_PAIR_BUNDLE;u @rip L1;k;gc"
+bp retail+0x1356b4 ".echo UNEXPECTED_LEGACY_RANGE_RECORD;k;q"
+bp retail+0x64e3487 ".echo UNEXPECTED_LEGACY_RANGE_LAYOUT;k;q"
+bp retail+0x85543cc ".echo ENGINE_AMPR_FAILURE;u @rip L1;k;gc"
+bp retail+0x85543e5 ".echo ENGINE_POST_AMPR_DEFAULT_CACHE_FAILURE;u @rip L1;k;q"
+bp retail+0x8554408 ".echo ENGINE_STARTUP_CAMERA_PREPARATION_FAILURE;u @rip L1;k;q"
+bp retail+0x855420a ".echo ENGINE_STARTUP_TEXT_FAILURE;u @rip L1;k;q"
+bp retail+0x854f9bb ".echo ENGINE_CAMERA_TRAILING_RECORD_FAILURE;u @rip L1;db retail+0xe3e036c L1;k;q"
+bp retail+0x8554273 ".echo ENGINE_ATLAS_UPLOAD_FAILURE;u @rip L1;k;q"
+bp retail+0x8553e68 ".echo ENGINE_FONT_CPU_PARSE_FAILURE;u @rip L1;k;q"
+bp retail+0x8553ea0 ".echo ENGINE_FONT_PUBLICATION_FAILURE;u @rip L1;k;q"
+bp retail+0x855454d ".echo ENGINE_FRAME_TIMER_FAILURE;u @rip L1;k;q"
+bp retail+0x85546f6 ".echo ENGINE_UNPORTED_NONZERO_COMPLETION;dd retail+0xe3e0358 L1;dq retail+0xe3e0360 L1;u @rip L1;gc"
+bp retail+0x6f75717 ".echo ENGINE_APP_COMMAND_BANK_FAILURE;u @rip L1;dq retail+0xe6d4ac0 L1;k;gc"
+bp retail+0x6552c1d ".echo ENGINE_ARCHIVE_BACKING_FAILURE;u @rip L1;dq retail+0xe3cd420 L3;k;gc"
+bp retail+0x655739d ".echo ENGINE_EFFECT_DATABASE_ORIGINAL_FAILURE;r al;db retail+0xe402030 L1;u @rip L1;k;gc"
+bp retail+0x6f75831 ".echo ENGINE_IM_REFUSAL;u @rip L1;gc"
+bp retail+0x6f7586f ".echo ENGINE_DEFAULT_TEXTURE_REFUSAL;u @rip L1;gc"
+bp retail+0x1bd47b6 ".echo ENGINE_AUXILIARY_CAPABILITY_REFUSAL;u @rip L1;gc"
+bp retail+0x1bd4dad ".echo ENGINE_DEFAULT_TAIL_REFUSAL;u @rip L1;gc"
+bp retail+0x65573f6 ".echo ENGINE_EARLY_IM_REFUSAL;u @rip L1;gc"
+bp retail+0x3960617 ".echo ENGINE_POST_DEFAULT_ROOT_REFUSAL;u @rip L1;gc"
+bp retail+0x3960968 ".echo ENGINE_POST_DEFAULT_REFLECTION_REFUSAL;u @rip L1;gc"
+bp retail+0x5319a98 ".echo ENGINE_STARTUP_CALLBACK_FRAME_REQUIRED;~.;r rip;u @rip L1;k;q"
+bp retail+0x8527ca0 ".echo UNEXPECTED_LEGACY_AGC_DEVICE_ENTRY;k;q"
+
+$$ Preserve stock delivery of the known first-chance AV to the title handler.
+sxe -c ".echo ILLEGAL_INSTRUCTION_STOP;r rip;k;q" ii
+sxe -c ".if (@rip == retail+0x848c55a) {gn} .else {.echo ACCESS_VIOLATION_STOP;~.;r;dps @rbp L2;dps poi(@rbp) L2;dps poi(poi(@rbp)) L2;k;q}" -c2 ".echo SECOND_CHANCE_ACCESS_VIOLATION_STOP;~.;r;k;q" av
+
+$$ With both options off, arm only startup control and failure diagnostics.
+.if ((${$arg1} != 0) or (${$arg2} = 1)) {
+    r @$t14=0
+    bp /1 retail+0x53181f5 ".echo ENGINE_REGULAR_RENDER_CALLBACK_APPLY;~.;r edi;dps retail+0xe6c7018 L8;r @$t14=1;gc"
+    bp /1 retail+0x53181fa ".echo ENGINE_REGULAR_RENDER_CALLBACK_APPLY_RETURN;~.;dps retail+0xe6c7018 L8;gc"
+}
+
+$$ The shared worker dispatch also handles other callbacks.
+.if (${$arg1} = 0x8be137f) {
+    bp4094 retail+0x8be137f ".if ((@$t14 = 1) and $vvalid(@r12+0xa8,0x20)) { .if ((poi(@r12+0xa8) = retail+0x114c130) and (poi(@r12+0xc0) = retail+0x114c110)) { bc 4094;.echo ENGINE_REGULAR_RENDER_CALLBACK_INVOCATION;~.;dps @r12+0xa8 L4 } };gc"
+} .elsif (${$arg1} != 0) {
+    bp4094 retail+${$arg1} ".if (@$t14 = 1) { bc 4094;.echo ENGINE_MENU_NEXT_SITE;~.;r rip;r r12;r rax;u @rip L1;k 6 };gc"
+}
+.if (${$arg2} = 1) { $$>a<D:/SkylineVice/target/ps5-retail-ui-content-identity.cdb 0x0 }
+
+g

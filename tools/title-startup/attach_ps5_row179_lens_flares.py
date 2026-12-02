@@ -1,0 +1,131 @@
+"""Byte-checked row-179 lens-flare attachment."""
+
+import struct
+
+from attach_ps5_row181_mirror import _Thunk
+from attach_ps5_txd_views import _RESTORE, _SAVE
+
+
+_PE = 0x10000
+_GRAPHICS = b"skylinevice_prepare_startup_lens_flares"
+_COMPUTE = b"skylinevice_prepare_startup_lens_flares_compute"
+_WARMUP = b"skylinevice_publish_startup_lens_flares"
+_RETIRE = b"skylinevice_retire_startup_lens_flares"
+_GRAPHICS_NATIVE = b"skylinevice_startup_lens_flares_native"
+_COMPUTE_NATIVE = b"skylinevice_startup_lens_flares_compute_native"
+EXPORTS = (_GRAPHICS, _COMPUTE, _WARMUP, _RETIRE, _GRAPHICS_NATIVE, _COMPUTE_NATIVE)
+
+
+def install_row179_lens_flares(scene_code, scene_code_rva, export_iat_rva, app_retarget):
+    """Append relocatable startup call-site bridges for the native owners."""
+    iat = {name: export_iat_rva(name) for name in EXPORTS}
+
+    def install(elf, stock, emit):
+        thunk = _Thunk(scene_code_rva + len(scene_code))
+        emit(thunk, bytes.fromhex(stock))
+        app_retarget(elf + _PE, stock, thunk.base, b"\xe9")
+        scene_code.extend(thunk.code)
+
+    def replay(elf, thunk, original, *, rip=None):
+        if original[0] == 0xE8:
+            thunk.stock_call(elf, original)
+        else:
+            end = elf + _PE + len(original)
+            if rip is not None:
+                emit_rip(thunk, original, rip, end + struct.unpack_from("<i", original, rip)[0])
+            else:
+                thunk.code.extend(original)
+            thunk.rel("e9", end)
+
+    def emit_rip(thunk, original, offset, target):
+        instruction = len(thunk.code)
+        thunk.code.extend(original)
+        struct.pack_into("<i", thunk.code, instruction + offset,
+                         target - thunk.base - len(thunk.code))
+
+    def status_cut(elf, stock, symbol, rejoin, *, arguments="", scoped=False,
+                   live_out=None):
+        def emit(thunk, original):
+            thunk.code.extend(_SAVE)
+            thunk.raw(arguments)
+            thunk.rel("488d3d", 0)
+            thunk.rel("ff15", iat[symbol])
+            thunk.raw("83f801")
+            native = thunk.branch("0f84")
+            thunk.raw("85c074020f0b")
+            thunk.code.extend(_RESTORE)
+            replay(elf, thunk, original)
+            thunk.bind([native])
+            thunk.code.extend(_RESTORE)
+            if scoped:
+                thunk.rel("e8", 0x01C9CC60 + _PE)
+                thunk.raw("ff88000c0000")  # Balance the original work scope.
+            if live_out is not None:
+                live_out(thunk)
+            thunk.rel("e9", rejoin + _PE)
+
+        install(elf, stock, emit)
+
+    status_cut(0x062AA240, "e87bed69fd", _GRAPHICS, 0x062AA301, scoped=True,
+               live_out=lambda thunk: thunk.rel("668b05", 0x0BF1E746))
+    # 062AA35D remains the real stock call into the nested compute setup.
+    status_cut(0x02994D21, "e89a42fb00", _COMPUTE, 0x02995024, scoped=True)
+    # 025228C0 still invokes the sweep callback with its actual receiver.
+    status_cut(0x025259E1, "488b43080fb64b10", _WARMUP, 0x02525DB5,
+               arguments="4889de4489e24489f1",
+               live_out=lambda thunk: thunk.rel("488b0d", 0x0A3F9FA8))
+
+    def retire(thunk, original):
+        thunk.code.extend(_SAVE)
+        thunk.rel("488d3d", 0)
+        thunk.rel("ff15", iat[_RETIRE])
+        thunk.raw("83f80176020f0b")
+        thunk.code.extend(_RESTORE)
+        replay(0x064B3465, thunk, original, rip=3)
+
+    install(0x064B3465, "48833dbbb2a50500", retire)
+
+    def format_header(thunk, original):
+        thunk.raw("488d6424809c50")
+        thunk.rel("488b05", iat[_GRAPHICS_NATIVE])
+        thunk.raw("803800")
+        stock = [thunk.branch("0f84")]
+        thunk.rel("488d05", 0x0BF1E720)
+        thunk.raw("4839c3")
+        stock.append(thunk.branch("0f85"))
+        # Native recipes still require the real first target's stock header.
+        thunk.raw("4885c975020f0b")
+        thunk.raw("488b81880000004885c075020f0b")
+        thunk.raw("4883380075020f0b")
+        thunk.bind(stock)
+        thunk.raw("589d488da42480000000")
+        replay(0x025259B9, thunk, original)
+
+    install(0x025259B9, "488b8188000000", format_header)
+
+    def guard(elf, stock, owner, *, rip=None, phase=False):
+        def emit(thunk, original):
+            thunk.raw("488d6424809c50")  # Preserve the red zone, flags and RAX.
+            thunk.rel("488b05", iat[owner])
+            thunk.raw("803800")
+            allow = [thunk.branch("0f84")]
+            if phase:
+                end = elf + _PE + len(original)
+                emit_rip(thunk, original, rip, end + struct.unpack_from("<i", original, rip)[0])
+                allow.append(thunk.branch("0f85"))
+            thunk.raw("0f0b")
+            thunk.bind(allow)
+            thunk.raw("589d488da42480000000")
+            replay(elf, thunk, original, rip=rip)
+
+        install(elf, stock, emit)
+
+    guard(0x062AA3C0, "554889e54157", _GRAPHICS_NATIVE)
+    for elf, stock in (
+        (0x062AA7CF, "488b3d523fc605"),
+        (0x062AB063, "488b3dbe36c605"),
+        (0x062AE6EE, "488b3d3300c605"),
+        (0x062AED6C, "488b3db5f9c505"),
+    ):
+        guard(elf, stock, _GRAPHICS_NATIVE, rip=3)
+    guard(0x062AB526, "833db342120502", _COMPUTE_NATIVE, rip=2, phase=True)

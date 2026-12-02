@@ -1,0 +1,587 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use anyhow::{Context, Result, ensure};
+use ash::{Device, vk};
+use std::sync::Arc;
+
+const SLOT_COUNT: usize = 3;
+static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct FrameGeneration {
+    owner: u64,
+    epoch: u32,
+    slot: usize,
+    generation: u64,
+}
+
+impl FrameGeneration {
+    pub(crate) fn epoch(self) -> u32 {
+        self.epoch
+    }
+
+    pub(crate) fn slot(self) -> usize {
+        self.slot
+    }
+
+    pub(crate) fn generation(self) -> u64 {
+        self.generation
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RecordingFrame {
+    key: FrameGeneration,
+    command: vk::CommandBuffer,
+}
+
+impl RecordingFrame {
+    pub(crate) fn key(self) -> FrameGeneration {
+        self.key
+    }
+
+    /// Valid for recording until the owner submits or aborts this generation.
+    pub(crate) fn command_buffer(self) -> vk::CommandBuffer {
+        self.command
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SubmittedFrame(FrameGeneration);
+
+impl SubmittedFrame {
+    pub(crate) fn key(self) -> FrameGeneration {
+        self.0
+    }
+}
+
+#[derive(Default)]
+struct Slot {
+    command: vk::CommandBuffer,
+    fence: vk::Fence,
+    issued: u64,
+    completed: u64,
+    pending: Option<u64>,
+    retained: Vec<Arc<dyn Send + Sync>>,
+}
+
+/// One active recording and three reusable primary graphics command buffers.
+pub(crate) struct FrameCommands {
+    device: Device,
+    graphics_queue: vk::Queue,
+    owner: u64,
+    pool: vk::CommandPool,
+    slots: [Slot; SLOT_COUNT],
+    active: Option<RecordingFrame>,
+    poisoned: bool,
+}
+
+impl FrameCommands {
+    /// Uses the renderer's existing logical device and graphics queue.
+    ///
+    /// # Safety
+    /// The queue must belong to this live device and the given graphics queue
+    /// family. Keep the device alive through destruction of this owner and
+    /// fulfill all queue dependencies before dropping it.
+    pub(crate) unsafe fn new(
+        device: &Device,
+        graphics_queue: vk::Queue,
+        graphics_family: u32,
+    ) -> Result<Self> {
+        ensure!(
+            graphics_queue != vk::Queue::null(),
+            "missing frame graphics queue"
+        );
+        let owner = NEXT_OWNER
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| anyhow::anyhow!("frame command owner IDs exhausted"))?;
+        let mut frames = Self {
+            device: device.clone(),
+            graphics_queue,
+            owner,
+            pool: vk::CommandPool::null(),
+            slots: std::array::from_fn(|_| Slot::default()),
+            active: None,
+            poisoned: false,
+        };
+        unsafe {
+            frames.pool = device
+                .create_command_pool(
+                    &vk::CommandPoolCreateInfo::default()
+                        .queue_family_index(graphics_family)
+                        .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER),
+                    None,
+                )
+                .context("create frame command pool")?;
+            let commands = device
+                .allocate_command_buffers(
+                    &vk::CommandBufferAllocateInfo::default()
+                        .command_pool(frames.pool)
+                        .level(vk::CommandBufferLevel::PRIMARY)
+                        .command_buffer_count(SLOT_COUNT as u32),
+                )
+                .context("allocate frame command buffers")?;
+            for (slot, command) in frames.slots.iter_mut().zip(commands) {
+                slot.command = command;
+                slot.fence = device
+                    .create_fence(&vk::FenceCreateInfo::default(), None)
+                    .context("create frame completion fence")?;
+            }
+        }
+        Ok(frames)
+    }
+
+    /// Begins epoch % 3. Returns None if that slot's real submission is pending.
+    /// A busy slot leaves the active recording empty and consumes no generation.
+    pub(crate) fn begin(&mut self, epoch: u32) -> Result<Option<RecordingFrame>> {
+        ensure!(!self.poisoned, "frame command owner has failed");
+        ensure!(self.active.is_none(), "a frame is already recording");
+        let index = (epoch % SLOT_COUNT as u32) as usize;
+        if self.slots[index].pending.is_some() && !self.retire(index, None)? {
+            return Ok(None);
+        }
+        let slot = &mut self.slots[index];
+        let generation = slot
+            .issued
+            .checked_add(1)
+            .context("frame slot generations exhausted")?;
+        let begin = vk::CommandBufferBeginInfo::default()
+            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        if let Err(error) = unsafe { self.device.begin_command_buffer(slot.command, &begin) } {
+            self.poisoned = true;
+            return Err(error).context("begin frame command buffer");
+        }
+        slot.issued = generation;
+        let frame = RecordingFrame {
+            key: FrameGeneration {
+                owner: self.owner,
+                epoch,
+                slot: index,
+                generation,
+            },
+            command: slot.command,
+        };
+        self.active = Some(frame);
+        Ok(Some(frame))
+    }
+
+    pub(crate) fn active(&self) -> Option<RecordingFrame> {
+        self.active
+    }
+
+    /// Keep a producer's backing until the matching recording is aborted or
+    /// its own submission fence signals.
+    pub(crate) fn retain(
+        &mut self,
+        frame: FrameGeneration,
+        owner: Arc<dyn Send + Sync>,
+    ) -> Result<()> {
+        self.require_active(frame)?;
+        let retained = &mut self.slots[frame.slot].retained;
+        if !retained.iter().any(|known| Arc::ptr_eq(known, &owner)) {
+            retained.push(owner);
+        }
+        Ok(())
+    }
+
+    /// Discards an unsubmitted recording. Its token cannot be submitted later.
+    ///
+    /// # Safety
+    /// All host use of the command buffer, including any external recorders,
+    /// must be finished and synchronized with this call.
+    pub(crate) unsafe fn abort(&mut self, frame: FrameGeneration) -> Result<()> {
+        let recording = self.require_active(frame)?;
+        self.active = None;
+        if let Err(error) = unsafe {
+            self.device
+                .reset_command_buffer(recording.command, vk::CommandBufferResetFlags::empty())
+        } {
+            self.poisoned = true;
+            return Err(error).context("abort frame command buffer");
+        }
+        self.slots[frame.slot].retained.clear();
+        Ok(())
+    }
+
+    /// Ends and submits exactly the active primary command buffer. The caller
+    /// supplies the wait semaphores, stage masks, signals and optional pNext.
+    ///
+    /// # Safety
+    /// Serialize every host access to the graphics queue and command buffer.
+    /// Finish all rendering scopes and satisfy Vulkan submission, semaphore,
+    /// pNext and resource lifetime rules. Retain external submitted resources
+    /// through GPU completion, or register them with `retain`.
+    pub(crate) unsafe fn submit(
+        &mut self,
+        frame: FrameGeneration,
+        mut sync: vk::SubmitInfo<'_>,
+    ) -> Result<SubmittedFrame> {
+        let recording = self.require_active(frame)?;
+        ensure!(
+            sync.command_buffer_count == 0,
+            "frame submit accepts synchronization only"
+        );
+        let slot = &mut self.slots[frame.slot];
+        let submitted = unsafe {
+            (|| -> Result<()> {
+                self.device
+                    .end_command_buffer(recording.command)
+                    .context("end frame command buffer")?;
+                if slot.completed != 0 {
+                    self.device
+                        .reset_fences(&[slot.fence])
+                        .context("reset frame completion fence")?;
+                }
+                // Point into this stack frame only for the duration of queue_submit.
+                sync.command_buffer_count = 1;
+                sync.p_command_buffers = &recording.command;
+                self.device
+                    .queue_submit(self.graphics_queue, &[sync], slot.fence)
+                    .context("submit frame command buffer")
+            })()
+        };
+        self.active = None;
+        if submitted.is_err() {
+            self.poisoned = true;
+        }
+        submitted?;
+        slot.pending = Some(frame.generation);
+        Ok(SubmittedFrame(frame))
+    }
+
+    /// Polls only the fence that protects this slot, or uses a known retirement.
+    pub(crate) fn is_complete(&mut self, frame: SubmittedFrame) -> Result<bool> {
+        self.completed(frame, None)
+    }
+
+    /// Optional caller-driven wait. A timeout leaves the submission pending.
+    pub(crate) fn wait_complete(&mut self, frame: SubmittedFrame, timeout_ns: u64) -> Result<bool> {
+        self.completed(frame, Some(timeout_ns))
+    }
+
+    fn require_active(&self, key: FrameGeneration) -> Result<RecordingFrame> {
+        self.active
+            .filter(|frame| frame.key == key)
+            .context("stale or foreign frame recording")
+    }
+
+    fn completed(&mut self, frame: SubmittedFrame, timeout: Option<u64>) -> Result<bool> {
+        let key = frame.0;
+        ensure!(key.owner == self.owner, "foreign frame submission");
+        if self.slots[key.slot].completed >= key.generation {
+            return Ok(true);
+        }
+        ensure!(
+            self.slots[key.slot].pending == Some(key.generation),
+            "unknown frame submission"
+        );
+        self.retire(key.slot, timeout)
+    }
+
+    fn retire(&mut self, index: usize, timeout: Option<u64>) -> Result<bool> {
+        let slot = &mut self.slots[index];
+        let Some(generation) = slot.pending else {
+            return Ok(true);
+        };
+        let complete = match timeout {
+            Some(ns) => match unsafe { self.device.wait_for_fences(&[slot.fence], true, ns) } {
+                Ok(()) => true,
+                Err(vk::Result::TIMEOUT) => false,
+                Err(error) => return Err(error).context("wait for frame completion"),
+            },
+            None => unsafe { self.device.get_fence_status(slot.fence) }
+                .context("poll frame completion")?,
+        };
+        if complete {
+            slot.completed = generation;
+            slot.pending = None;
+            slot.retained.clear();
+        }
+        Ok(complete)
+    }
+}
+
+impl Drop for FrameCommands {
+    fn drop(&mut self) {
+        // Stack storage keeps teardown allocation-free, including partial initialization.
+        let mut fences = [vk::Fence::null(); SLOT_COUNT];
+        let mut count = 0;
+        for slot in &self.slots {
+            if slot.pending.is_some() {
+                fences[count] = slot.fence;
+                count += 1;
+            }
+        }
+        unsafe {
+            if count > 0 {
+                match self
+                    .device
+                    .wait_for_fences(&fences[..count], true, u64::MAX)
+                {
+                    Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST) => {}
+                    // Pending work could still execute. Leave the Vulkan
+                    // objects allocated on this exceptional path.
+                    Err(_) => {
+                        for slot in &mut self.slots {
+                            if slot.pending.is_some() {
+                                std::mem::forget(std::mem::take(&mut slot.retained));
+                            }
+                        }
+                        return;
+                    }
+                }
+            }
+            for slot in &self.slots {
+                if slot.fence != vk::Fence::null() {
+                    self.device.destroy_fence(slot.fence, None);
+                }
+            }
+            if self.pool != vk::CommandPool::null() {
+                self.device.destroy_command_pool(self.pool, None);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ash::Entry;
+
+    struct TestDevice {
+        _entry: Entry,
+        instance: ash::Instance,
+        device: Option<Device>,
+        buffer: vk::Buffer,
+        memory: vk::DeviceMemory,
+        timeline: vk::Semaphore,
+    }
+
+    impl Drop for TestDevice {
+        fn drop(&mut self) {
+            unsafe {
+                if let Some(device) = &self.device {
+                    if self.timeline != vk::Semaphore::null() {
+                        device.destroy_semaphore(self.timeline, None);
+                    }
+                    if self.buffer != vk::Buffer::null() {
+                        device.destroy_buffer(self.buffer, None);
+                    }
+                    if self.memory != vk::DeviceMemory::null() {
+                        device.free_memory(self.memory, None);
+                    }
+                    device.destroy_device(None);
+                }
+                self.instance.destroy_instance(None);
+            }
+        }
+    }
+
+    #[test]
+    fn graphics_submissions_retire_on_slot_rotation_and_abort_discards_commands() -> Result<()> {
+        unsafe {
+            let entry = Entry::load().context("load Vulkan for the GPU test")?;
+            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
+            let instance = entry.create_instance(
+                &vk::InstanceCreateInfo::default().application_info(&app),
+                None,
+            )?;
+            let mut gpu = TestDevice {
+                _entry: entry,
+                instance,
+                device: None,
+                buffer: vk::Buffer::null(),
+                memory: vk::DeviceMemory::null(),
+                timeline: vk::Semaphore::null(),
+            };
+            let (physical, family) = gpu
+                .instance
+                .enumerate_physical_devices()?
+                .into_iter()
+                .find_map(|physical| {
+                    let mut timeline = vk::PhysicalDeviceTimelineSemaphoreFeatures::default();
+                    let mut features =
+                        vk::PhysicalDeviceFeatures2::default().push_next(&mut timeline);
+                    gpu.instance
+                        .get_physical_device_features2(physical, &mut features);
+                    let properties = gpu.instance.get_physical_device_properties(physical);
+                    if properties.api_version < vk::API_VERSION_1_2
+                        || timeline.timeline_semaphore == vk::FALSE
+                    {
+                        return None;
+                    }
+                    let queues = gpu
+                        .instance
+                        .get_physical_device_queue_family_properties(physical);
+                    let family = queues.iter().position(|queue| {
+                        queue.queue_count != 0
+                            && queue.queue_flags.contains(vk::QueueFlags::GRAPHICS)
+                    })?;
+                    Some((physical, family as u32))
+                })
+                .context("GPU test requires Vulkan 1.2 graphics and timeline semaphores")?;
+            let priorities = [1.0];
+            let queues = [vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(family)
+                .queue_priorities(&priorities)];
+            let mut feature =
+                vk::PhysicalDeviceTimelineSemaphoreFeatures::default().timeline_semaphore(true);
+            gpu.device = Some(
+                gpu.instance.create_device(
+                    physical,
+                    &vk::DeviceCreateInfo::default()
+                        .queue_create_infos(&queues)
+                        .push_next(&mut feature),
+                    None,
+                )?,
+            );
+            let device = gpu.device.as_ref().unwrap();
+            let queue = device.get_device_queue(family, 0);
+            let properties = gpu.instance.get_physical_device_properties(physical);
+            eprintln!(
+                "frame command probe on {}",
+                properties.device_name_as_c_str()?.to_string_lossy()
+            );
+
+            const BYTE_COUNT: u64 = 24;
+            gpu.buffer = device.create_buffer(
+                &vk::BufferCreateInfo::default()
+                    .size(BYTE_COUNT)
+                    .usage(vk::BufferUsageFlags::TRANSFER_DST),
+                None,
+            )?;
+            let requirements = device.get_buffer_memory_requirements(gpu.buffer);
+            let memory = gpu.instance.get_physical_device_memory_properties(physical);
+            let flags =
+                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+            let memory_type = (0..memory.memory_type_count)
+                .find(|&index| {
+                    requirements.memory_type_bits & (1 << index) != 0
+                        && memory.memory_types[index as usize]
+                            .property_flags
+                            .contains(flags)
+                })
+                .context("find coherent test readback memory")?;
+            gpu.memory = device.allocate_memory(
+                &vk::MemoryAllocateInfo::default()
+                    .allocation_size(requirements.size)
+                    .memory_type_index(memory_type),
+                None,
+            )?;
+            device.bind_buffer_memory(gpu.buffer, gpu.memory, 0)?;
+            let ptr = device.map_memory(gpu.memory, 0, BYTE_COUNT, vk::MemoryMapFlags::empty())?;
+            std::ptr::write_bytes(ptr.cast::<u8>(), 0, BYTE_COUNT as usize);
+            device.unmap_memory(gpu.memory);
+            let mut timeline_type =
+                vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+            gpu.timeline = device.create_semaphore(
+                &vk::SemaphoreCreateInfo::default().push_next(&mut timeline_type),
+                None,
+            )?;
+            let mut frames = FrameCommands::new(device, queue, family)?;
+            let fill = |frame: RecordingFrame, word: u64, value: u32| {
+                let command = frame.command_buffer();
+                device.cmd_fill_buffer(command, gpu.buffer, word * 4, 4, value);
+                let barrier = vk::BufferMemoryBarrier::default()
+                    .buffer(gpu.buffer)
+                    .offset(word * 4)
+                    .size(4)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ);
+                device.cmd_pipeline_barrier(
+                    command,
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::PipelineStageFlags::HOST,
+                    vk::DependencyFlags::empty(),
+                    &[],
+                    &[barrier],
+                    &[],
+                );
+            };
+
+            let first = frames.begin(0)?.context("cold slot 0")?;
+            fill(first, 0, 0x1122_3300);
+            let semaphores = [gpu.timeline];
+            let wait_stages = [vk::PipelineStageFlags::ALL_COMMANDS];
+            let mut timeline = vk::TimelineSemaphoreSubmitInfo::default()
+                .wait_semaphore_values(&[1])
+                .signal_semaphore_values(&[2]);
+            let first_done = frames.submit(
+                first.key(),
+                vk::SubmitInfo::default()
+                    .wait_semaphores(&semaphores)
+                    .wait_dst_stage_mask(&wait_stages)
+                    .signal_semaphores(&semaphores)
+                    .push_next(&mut timeline),
+            )?;
+            // Release the queue gate before propagating test failures or dropping the owner.
+            let blocked = (|| -> Result<[SubmittedFrame; 2]> {
+                let two = frames.begin(1)?.context("cold slot 1")?;
+                let two_key = two.key();
+                ensure!(two_key.slot() == 1 && two_key.epoch() == 1 && two_key.generation() == 1);
+                ensure!(frames.active().map(RecordingFrame::key) == Some(two_key));
+                fill(two, 1, 0x1122_3301);
+                let two_done = frames.submit(two_key, vk::SubmitInfo::default())?;
+                let three = frames.begin(2)?.context("cold slot 2")?;
+                ensure!(three.key().slot() == 2 && three.key().generation() == 1);
+                fill(three, 2, 0x1122_3302);
+                let three_done = frames.submit(three.key(), vk::SubmitInfo::default())?;
+                ensure!(!frames.is_complete(first_done)? && !frames.wait_complete(first_done, 0)?);
+                ensure!(frames.begin(3)?.is_none() && frames.active().is_none());
+                Ok([two_done, three_done])
+            })();
+            device.signal_semaphore(
+                &vk::SemaphoreSignalInfo::default()
+                    .semaphore(gpu.timeline)
+                    .value(1),
+            )?;
+            let [two_done, three_done] = blocked?;
+            ensure!(frames.wait_complete(first_done, 5_000_000_000)?);
+            ensure!(device.get_semaphore_counter_value(gpu.timeline)? == 2);
+
+            let four = frames.begin(3)?.context("retired slot 0")?;
+            ensure!(four.key().slot() == 0 && four.key().generation() == 2);
+            ensure!(four.command_buffer() == first.command_buffer());
+            fill(four, 3, 0x1122_3303);
+            let four_done = frames.submit(four.key(), vk::SubmitInfo::default())?;
+            ensure!(frames.wait_complete(four_done, 5_000_000_000)?);
+            ensure!(frames.is_complete(first_done)? && frames.is_complete(three_done)?);
+
+            let abandoned = frames.begin(4)?.context("retired slot 1")?;
+            ensure!(frames.is_complete(two_done)?);
+            fill(abandoned, 4, 0xdead_beef);
+            frames.abort(abandoned.key())?;
+            ensure!(frames.active().is_none());
+            let replacement = frames.begin(4)?.context("aborted slot 1 reusable")?;
+            ensure!(replacement.key().generation() == 3 && replacement.key().slot() == 1);
+            ensure!(
+                frames
+                    .submit(abandoned.key(), vk::SubmitInfo::default())
+                    .is_err()
+            );
+            ensure!(frames.abort(abandoned.key()).is_err());
+            fill(replacement, 5, 0x1122_3305);
+            let last = frames.submit(replacement.key(), vk::SubmitInfo::default())?;
+            ensure!(last.key() == replacement.key());
+            // Teardown supplies the final fence wait before observing test output.
+            drop(frames);
+            let ptr = device.map_memory(gpu.memory, 0, BYTE_COUNT, vk::MemoryMapFlags::empty())?;
+            let words = std::array::from_fn::<_, 6, _>(|index| ptr.cast::<u32>().add(index).read());
+            device.unmap_memory(gpu.memory);
+            assert_eq!(
+                words,
+                [
+                    0x1122_3300,
+                    0x1122_3301,
+                    0x1122_3302,
+                    0x1122_3303,
+                    0,
+                    0x1122_3305
+                ]
+            );
+        }
+        Ok(())
+    }
+}

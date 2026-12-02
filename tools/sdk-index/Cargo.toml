@@ -1,0 +1,16 @@
+[package]
+name = "scarlett-sdk-index"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+csv = "1"
+goblin = "0.10"
+iced-x86 = { version = "1", default-features = false, features = ["std", "decoder", "instr_info"] }
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
+tempfile = "3"

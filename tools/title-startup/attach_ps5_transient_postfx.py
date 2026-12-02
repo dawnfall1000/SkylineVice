@@ -1,0 +1,94 @@
+"""Stock-byte-checked hooks for the mixed postfx texture bank."""
+
+from attach_ps5_row181_mirror import _Thunk
+from attach_ps5_txd_views import _RESTORE, _SAVE
+
+
+_PE_OFFSET = 0x10000
+_MODE_RVA = 0x0E394158
+_PUBLISH = b"skylinevice_publish_postfx_transient_bank"
+_RETIRE = b"skylinevice_retire_postfx_transient_bank"
+_GUARD = b"skylinevice_guard_postfx_transient_use"
+EXPORTS = (_PUBLISH, _RETIRE, _GUARD)
+
+# The only verified B9 pass entry. The conditional body at 018E58FD is the
+# next observation cut for ID 16, whose exact binding is still unverified.
+ID16_OBSERVATION = (0x018E58FD, "488db510f6ffff")
+
+
+def install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_retarget):
+    """Append native bank hooks without changing the original CPU factories."""
+    iat = {name: export_iat_rva(name) for name in EXPORTS}
+
+    def install(elf, original, build):
+        thunk = _Thunk(scene_code_rva + len(scene_code))
+        stock = bytes.fromhex(original)
+        build(thunk, stock)
+        app_retarget(elf + _PE_OFFSET, original, thunk.base, b"\xe9")
+        scene_code.extend(thunk.code)
+
+    def call(thunk, symbol, arguments):
+        thunk.code.extend(_SAVE)
+        thunk.raw(arguments)
+        thunk.rel("488d3d", 0)  # Actual relocated PE image base.
+        thunk.rel("ff15", iat[symbol])
+        thunk.raw("83f80174020f0b")
+        thunk.code.extend(_RESTORE)
+
+    def publish(elf, original, volumes):
+        def build(thunk, stock):
+            call(thunk, _PUBLISH, "4889de" + ("ba01000000" if volumes else "31d2"))
+            if stock[0] == 0xE8:
+                thunk.stock_call(elf, stock)
+            else:
+                thunk.code.extend(stock)
+                thunk.rel("e9", elf + _PE_OFFSET + len(stock))
+        install(elf, original, build)
+
+    publish(0x0274E676, "488dbb88970000", False)
+    publish(0x0274E68C, "e86f202500", True)
+    publish(0x06492441, "e83ae7adfd", False)
+
+    def mode_zero_branch(thunk):
+        # Preserve flags and the red zone at the original instruction.
+        thunk.raw("488d6424809c")
+        thunk.rel("803d", _MODE_RVA - 1)
+        thunk.raw("00")
+        branch = thunk.branch("0f84")
+        thunk.raw("9d488da42480000000")
+        return branch
+
+    def mode_zero_rejoin(thunk, branch):
+        skip = thunk.branch("e9")
+        thunk.bind([branch])
+        thunk.raw("9d488da42480000000")
+        thunk.bind([skip])
+
+    def recreate(thunk, stock):
+        cold = mode_zero_branch(thunk)
+        thunk.raw("0f0b")
+        thunk.bind([cold])
+        thunk.raw("9d488da42480000000")
+        thunk.stock_call(0x06492439, stock)
+
+    install(0x06492439, "e8c2853dfd", recreate)
+
+    def retire(thunk, stock):
+        call(thunk, _RETIRE, "4c89e6")  # Receiver in R12.
+        thunk.code.extend(stock)
+        thunk.rel("e9", 0x064B21B1 + _PE_OFFSET)
+
+    install(0x064B21A9, "498b9c24f0970000", retire)
+
+    for elf, stock, arguments in (
+        (0x062BAE96, "488b4308d0ea", "4889de"),  # Scratch after its effect/extent gates.
+        (0x06493D9E, "4d89c689d3", "4c89fe"),  # Scratch selected by the LUT recipe.
+        (0x0649288C, "498b56080fb74212", "4c89f6"),  # Selected LUT bake view.
+    ):
+        def guard(thunk, before):
+            cold = mode_zero_branch(thunk)
+            call(thunk, _GUARD, arguments)
+            mode_zero_rejoin(thunk, cold)
+            thunk.code.extend(before)
+            thunk.rel("e9", elf + _PE_OFFSET + len(before))
+        install(elf, stock, guard)
