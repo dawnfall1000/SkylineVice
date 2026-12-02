@@ -1,0 +1,70 @@
+"""Lower row-180 billboard default texture recipes without console indices."""
+
+import struct
+from attach_ps5_row188_189 import _Thunk, _pe
+
+EXPORTS = (b"skylinevice_apply_default_reader",)
+RECORD = (0x03508FDE, "488b151342270b488b5228488b5218482b150482280b48c1ea0589511c895120895124")
+ARRAYS = (0x03509A7B, "488b057637270b488b156f77280b488d356074a10831ff488b48284c8b41184929d049c1e805448904374883c7044881ff0050000075e431ff4c8b41184929d049c1e805448984be0050000048ffc74881ff0014000075e1")
+REFRESH = (0x011F5FAB, "4c897a18e84c4907ff")
+RETIRE = (0x0699EC2B, "488b3d76c35805")
+NONEMPTY = ((0x061ACD13, "488b05de045d08"), (0x061ACF6B, "488b3586025d08"),
+            (0x03234651, "c5f81005c768cf08"))
+WINDOWS = (RECORD, ARRAYS, REFRESH, RETIRE, *NONEMPTY)
+CHECKS = ((0x03509BA8, "4889057113a2084889057213a2084889153313a2084889056c13a208"),
+          (0x061ACF55, "8b0d39e0d7054885c90f8436030000"))
+
+
+def emit_reader(base, window, iat):
+    site, original = window
+    t = _Thunk(base, _pe(site), original, {"reader": iat})
+    if window == RECORD:
+        t.emit("4889ca89c1")  # record = RCX, ordinal = EAX
+    else:
+        t.emit("31d231c9")
+    t.emit(b"\xbe" + struct.pack("<I", site))
+    t.image()
+    t.call("reader")
+    t.emit("85c0")
+    t.rel("0f84", "stock")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    if window == ARRAYS:
+        # Stock uses the original (here absent) object in RAX when later
+        # copying three optional aliases. No guest handle is published.
+        t.emit("b800000000")
+    if window == REFRESH:
+        t.emit("4c897a18")  # preserve CPU source-descriptor store
+    t.resume()
+    t.at("stock")
+    t.restore()
+    if window == REFRESH:
+        t.emit("4c897a184153")  # replay store; temporarily save R11
+        t.rel("4c8d1d", _pe(0x011F5FB4))
+        t.emit("4c871c24")  # original guest return word, R11 restored
+        t.rel("e9", _pe(0x0026A900))
+    else:
+        rip_offsets = {RECORD: (3, 18), ARRAYS: (3, 10, 17)}.get(window, (len(t.original) - 4,))
+        start = 0
+        for disp in rip_offsets:
+            end = disp + 4
+            (rel,) = struct.unpack_from("<i", t.original, disp)
+            t.rel(t.original[start:disp], t.site + end + rel)
+            start = end
+        t.emit(t.original[start:])  # internal loop rel8s are unchanged
+        t.resume()
+    return t.finish()
+
+
+def install_default_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    for elf, original in (*WINDOWS, *CHECKS):
+        expected = bytes.fromhex(original)
+        if read_bytes(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected default reader bytes at ELF {elf:#x}")
+    iat = export_iat_rva(EXPORTS[0])
+    for window in WINDOWS:
+        elf, original = window
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(emit_reader(base, window, iat))
+        app_retarget(_pe(elf), original, base, b"\xe9")

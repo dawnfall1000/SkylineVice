@@ -1,10 +1,9 @@
 # One-boot execution-coverage capture around the existing boot runner.
 #
-# Runs a *derived copy* of target/run-menu-batch.ps1 (the original is not touched) in which the single
-# `& $cdb ...` launch is prefixed with DynamoRIO (`drrun -late -c svcov.dll ... --`). Only cdb and the
-# retail.exe it debugs run under DynamoRIO; the client is inert in cdb. Every other runner step and
-# argument is unchanged. Extra arguments are forwarded to the runner verbatim, e.g.
-#   powershell -File tools/title-startup/coverage-capture.ps1 -Batch cov1 -RegularUi -TraceStartupJoin
+# Runs a *derived copy* of target/run-menu-batch.ps1. Only cdb and the retail.exe it debugs run under
+# DynamoRIO; the client is inert in cdb. The derived runner also patches the staged CDB profile
+# so DR's handled first-chance faults do not abort the capture. The normal runner is not touched.
+#   pwsh -File tools/title-startup/coverage-capture.ps1 -Batch cov1 -RegularUi -TraceStartupJoin
 #
 # TTD (TTD.exe / tttracer.exe) needs administrator rights on this machine, so DynamoRIO is used.
 # Output: target/census/coverage/<Batch>/svcov.log.<pid>, then coverage_resolve.py writes
@@ -24,6 +23,10 @@ param(
     [switch]$Rets,                # also record returns
     [switch]$Build,               # (re)build the client first
     [switch]$Install,             # download DynamoRIO into -DrRoot if missing (about 470 MB download)
+    [switch]$Cdb,                 # old mode: run the title under cdb (software breakpoints do not survive DR's code cache)
+    [int]$TimeoutSec = 240,       # wall-clock limit for the no-debugger run
+    [string]$DirectExe,           # run this exe directly under drrun (e.g. the synthetic test), skipping the runner
+    [string[]]$DirectArgs = @(),
     [switch]$NoResolve,
     [switch]$NoJoin,              # resolve only; do not re-run census_join.py
     [string]$Bias = '0x10000',    # staged PE RVA minus ELF VA
@@ -70,16 +73,50 @@ if (-not $AllIndirect) {
 $retsArg = if ($Rets) { ' -rets' } else { '' }
 $prefix = "& '$($drrun.Replace('\', '/'))' -late -c '$($clientF.Replace('\', '/'))' -app $App$sitesArg$retsArg -out '$((Join-Path $out 'svcov.log').Replace('\', '/'))' -- "
 
-# Derive the runner: exactly one `& $cdb ` launch is prefixed; nothing else changes.
+$direct = (Join-Path $PSScriptRoot 'coverage/run-direct.ps1').Replace("'", "''")
+function DirectCall([string]$exe, [string]$log) {
+    $sa = if ($sitesArg) { " -Sites '" + (Join-Path $out 'sites.txt').Replace('\', '/') + "'" } else { '' }
+    "& '$direct' -DrRun '$($drrun.Replace('\', '/'))' -Client '$($clientF.Replace('\', '/'))' -Out '$((Join-Path $out 'svcov.log').Replace('\', '/'))' -App $App -Exe $exe -LogPath $log -TimeoutSec $TimeoutSec$sa$(if ($Rets) { ' -Rets' })"
+}
+if ($DirectExe) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $exeF = (Resolve-Path $DirectExe).Path
+    $ea = @(); if ($DirectArgs.Count) { $ea = @('-ExeArgs', ($DirectArgs -join ',')) }
+    $sa = @(); if ($sitesArg) { $sa = @('-Sites', (Join-Path $out 'sites.txt')) }
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'coverage/run-direct.ps1') -DrRun $drrun -Client $clientF -Out (Join-Path $out 'svcov.log') `
+        -App (Split-Path $exeF -Leaf) -Exe $exeF -LogPath (Join-Path $out 'run.log') -TimeoutSec $TimeoutSec @ea @sa
+    $rc = $LASTEXITCODE
+    Write-Output "direct exit=$rc elapsed=$([int]$sw.Elapsed.TotalSeconds)s capture=$out"
+    if (-not $NoResolve) {
+        py -3.12 (Join-Path $PSScriptRoot 'coverage_resolve.py') resolve (Join-Path $out 'svcov.log.*') --census-dir $censusF --bias $Bias --app (Split-Path $exeF -Leaf) --no-join
+    }
+    exit $rc
+}
+
+# Patch the generated profile immediately before the single CDB launch,
+# after the runner has inserted the selected failure snapshot and witnesses.
 $text = Get-Content -LiteralPath $runnerF -Raw
-$rx = [regex]'(?m)^(\s*)&\s+\$cdb\s'
+$rx = [regex]'(?m)^([ \t]*)&\s+\$cdb[ \t]+'
 if ($rx.Matches($text).Count -ne 1) { throw 'runner has no unique `& $cdb` launch; refusing to derive a coverage copy' }
-$derived = $rx.Replace($text, { param($m) $m.Groups[1].Value + $prefix + '$cdb ' })
+$patchAv = (Join-Path $PSScriptRoot 'coverage/patch-av.ps1').Replace("'", "''")
+$patchLine = "& '$patchAv' -ProfilePath (Join-Path (Get-Location) 'ps5-menu.cdb')"
+if ($Cdb) {
+    $derived = $rx.Replace($text, { param($m)
+        $indent = $m.Groups[1].Value
+        $indent + $patchLine + [Environment]::NewLine + $indent + $prefix + '$cdb '
+    })
+} else {
+    # Replace the whole cdb statement (one line) with a debugger-free drrun launch in the stage directory.
+    $line = [regex]'(?m)^([ \t]*)&\s+\$cdb[ \t].*$'
+    $derived = $line.Replace($text, { param($m)
+        $m.Groups[1].Value + (DirectCall '.\retail.exe' '"../ps5-menu-$Batch.log"')
+    })
+}
 $derivedF = Join-Path (Split-Path $runnerF) ((Split-Path $runnerF -Leaf) -replace '\.ps1$', '.coverage.ps1')
 Set-Content -LiteralPath $derivedF -Value $derived -Encoding UTF8
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $derivedF -Batch $Batch @RunnerArgs
+& pwsh -NoProfile -ExecutionPolicy Bypass -File $derivedF -Batch $Batch @RunnerArgs
 $rc = $LASTEXITCODE
 Write-Output "runner exit=$rc elapsed=$([int]$sw.Elapsed.TotalSeconds)s capture=$out"
 Remove-Item -LiteralPath $derivedF -Force -ErrorAction SilentlyContinue

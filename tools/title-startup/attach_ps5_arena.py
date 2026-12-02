@@ -5,6 +5,7 @@ import hashlib
 import struct
 from pathlib import Path
 
+from attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
 from attach_ps5_txd_scatter import EXPORT as TXD_SCATTER, install_txd_scatter
 from attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
 from attach_ps5_row180_default_buffer import EXPORTS as ROW180_DEFAULT_BUFFER, install_row180_default_buffer
@@ -105,6 +106,7 @@ from attach_ps5_prim_rawview import EXPORTS as PRIM_RAWVIEW, install_prim_rawvie
 from attach_ps5_prim_keyedtarget import EXPORTS as PRIM_KEYEDTARGET, install_prim_keyedtarget
 from attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily
 from attach_ps5_prim_misc import EXPORTS as PRIM_MISC, install_prim_misc
+from attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
 from attach_ps5_prim_menugaps import install_ordered_viewport_guard
 from attach_ps5_transient_transition import (
@@ -536,7 +538,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
         + PRIM_VIEWLISTS + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET
-        + PRIM_TEXFAMILY + PRIM_MISC + PRIM_AGCDIRECT
+        + PRIM_TEXFAMILY + PRIM_MISC + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4582,6 +4584,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     # misc + agcdirect: after the named-scope arms (handoff-prim-misc/agcdirect).
     install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_agcdirect(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_default_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
@@ -4607,6 +4610,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
                                  read_instructions)
     install_row180_rotating_banks(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                   read_instructions)
+    install_row180_gpu_scratch(scene_code, scene_code_rva, export_iat_rva, app_retarget,
+                               read_instructions)
     install_row180_arena_consumers(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                    read_instructions)
     install_mode2_geometry(scene_code, scene_code_rva, export_iat_rva, app_retarget)

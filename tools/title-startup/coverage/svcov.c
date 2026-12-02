@@ -4,7 +4,7 @@
  *   -sites <file> optional: hex main-module RVAs (one per line) of indirect sites to
  *                 instrument; default is every indirect call/jmp in the main module
  *   -rets         also record returns (off by default)
- * Records: M base size name | B rva size (translated block, i.e. entered) | I site_rva target_abs
+ * Records: M base size name | X code rip_abs rip_rva fault_addr access rsp in_main (exception delivered to app) | B rva size (translated block, i.e. entered) | I site_rva target_abs
  * Block coverage costs nothing at run time (recorded when DR builds the block).
  * Indirect sites cost one clean call each execution; use -sites to keep that small. */
 #include "dr_api.h"
@@ -83,6 +83,21 @@ static void on_load(void *dc, const module_data_t *m, bool loaded) {
     dr_mutex_lock(lock); wr(b, k); dr_mutex_unlock(lock);
 }
 
+static volatile int nexc;
+/* X code rip_rva|abs fault_addr(ExceptionInformation[1]) info0 rsp rva_is_main */
+static bool on_exception(void *dc, dr_exception_t *ex) {
+    if (out == INVALID_FILE || nexc >= 4096) return true;
+    nexc++;
+    ULONG_PTR i0 = ex->record->NumberParameters > 0 ? ex->record->ExceptionInformation[0] : 0;
+    ULONG_PTR i1 = ex->record->NumberParameters > 1 ? ex->record->ExceptionInformation[1] : 0;
+    app_pc pc = (app_pc)ex->mcontext->xip;
+    int inmain = pc >= mbase && pc < mbase + msize;
+    char b[256]; int n = dr_snprintf(b, sizeof b, "X %08X %016llX %08X %016llX %llX %016llX %d\n",
+        (uint32)ex->record->ExceptionCode, (unsigned long long)(ptr_uint_t)pc, inmain ? (uint32)(pc - mbase) : 0u,
+        (unsigned long long)i1, (unsigned long long)i0, (unsigned long long)ex->mcontext->xsp, inmain);
+    dr_mutex_lock(lock); wr(b, n); dr_mutex_unlock(lock);
+    return true;
+}
 DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
     const char *outp = "svcov.log", *sitep = NULL;
     const char *app = NULL;
@@ -124,5 +139,6 @@ DR_EXPORT void dr_client_main(client_id_t id, int argc, const char *argv[]) {
     dr_free_module_data(mm);
     drmgr_init();
     drmgr_register_module_load_event(on_load);
+    drmgr_register_exception_event(on_exception);
     drmgr_register_bb_instrumentation_event(on_bb_analysis, on_bb_insert, NULL);
 }

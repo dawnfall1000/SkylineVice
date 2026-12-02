@@ -45,8 +45,12 @@ def hx(v):
     return f'{v:08X}'
 
 
+EXC = []  # exception records (svcov 'X' lines), in log order
+
+
 def parse_logs(paths, app):
     blocks, pairs, mods, headers = [], set(), [], []
+    EXC.clear()
     for p in paths:
         with open(p, encoding='utf-8', errors='replace') as f:
             lines = f.read().splitlines()
@@ -65,6 +69,9 @@ def parse_logs(paths, app):
                     blocks.append((int(t[1], 16), int(t[2], 16)))
                 elif t[0] == 'I' and len(t) == 3:
                     pairs.add((int(t[1], 16), int(t[2], 16)))
+                elif t[0] == 'X' and len(t) == 8:
+                    EXC.append(dict(code=int(t[1], 16), rip=int(t[2], 16), rva=int(t[3], 16), addr=int(t[4], 16),
+                                    access=int(t[5], 16), rsp=int(t[6], 16), main=t[7] == '1'))
                 elif t[0] == 'M' and len(t) >= 4:
                     mods.append((int(t[1], 16), int(t[2], 16), ' '.join(t[3:])))
             except ValueError:
@@ -167,6 +174,10 @@ def main():
     observed = [s for s in usites if s in per_site]
     multi = sum(1 for s in per_site.values() if len(s) > 1)
     print(f'logs={len(paths)} blocks={len(blocks)} indirect_pairs={len(pairs)}')
+    print(f'exceptions logged={len(EXC)} (delivered to the app; the last one is the stop only if the process then ended)')
+    for e in EXC[-3:]:
+        where = f'ELF VA 0x{e["rva"] - a.bias:X} (RVA 0x{e["rva"]:X})' if e['main'] and e['rva'] >= a.bias else f'RVA 0x{e["rva"]:X}' if e['main'] else f'outside {a.app} abs 0x{e["rip"]:X}'
+        print(f'  last exception: code=0x{e["code"]:08X} {where} fault_addr=0x{e["addr"]:X} access={e["access"]} rsp=0x{e["rsp"]:X}')
     print(f'unresolved sites: total={len(usites)} block-executed={len(inst_exec)} target-observed={len(observed)} '
           f'multi-target={multi} executed-without-target={len(set(inst_exec) - set(observed))}')
     print(f'producers: total={len(prows)} executed={nexec} not-executed={len(prows) - nexec}')

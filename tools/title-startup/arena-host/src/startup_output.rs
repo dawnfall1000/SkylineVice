@@ -63,6 +63,8 @@ pub(crate) mod startup_regular_finish;
 // (target/handoff-prim-agcdirect.md). Child of startup_output for WORKER_CONTEXT.
 #[path = "startup_prim_agcdirect.rs"]
 mod startup_prim_agcdirect;
+#[path = "startup_default_readers.rs"]
+pub(crate) mod default_readers;
 #[path = "startup_regular_decoration_mode.rs"]
 mod startup_regular_decoration_mode;
 #[path = "startup_regular_ui.rs"]
@@ -332,7 +334,7 @@ struct ArchiveStartup {
     footage: Option<crate::startup_footage::FootageOwner>,
     im: Option<StartupIm>,
     auxiliary: Option<AuxiliaryStartup>,
-    default_textures: Vec<DefaultTexture>,
+    default_textures: Vec<Arc<DefaultTexture>>,
     default_tail: Option<StartupDefaultTail>,
     post_default_roots: Option<Arc<PostDefaultRoots>>,
 }
@@ -344,6 +346,7 @@ struct DefaultViewId {
 }
 
 struct StartupDefaultTail {
+    reader_state: default_readers::DefaultReaderState,
     prepared: DefaultTail<DefaultViewId>,
     vertex_slots: [(u32, usize); 5],
     color_slot: usize,
@@ -721,6 +724,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
                 mipmap.texel_step_offset
             );
             archive.default_tail = Some(StartupDefaultTail {
+                reader_state: default_readers::DefaultReaderState::new(image as usize),
                 prepared,
                 vertex_slots,
                 color_slot,
@@ -1560,7 +1564,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
                 view != vk::ImageView::null(),
                 "sampled-default view unavailable"
             );
-            archive.default_textures.push(texture);
+            archive.default_textures.push(Arc::new(texture));
             eprintln!(
                 "SkylineVice published sampled default {index} key {key:016x}, kind {}, {format:?}, {texel:02x?}, view {view:?}, after renderer queue fence ({byte_len} bytes, {} layer/depth units)",
                 spec.kind, spec.layers

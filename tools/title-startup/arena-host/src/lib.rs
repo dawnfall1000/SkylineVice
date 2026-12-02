@@ -111,6 +111,8 @@ mod startup_row181_indices;
 mod startup_row181_vertices;
 mod startup_row189_vfx_vbuffer;
 mod startup_row180_render_family;
+#[allow(dead_code)]
+mod startup_row180_gpu_scratch;
 mod startup_row180_rotating_banks;
 #[cfg(windows)]
 mod startup_depth_pyramid_companion;
