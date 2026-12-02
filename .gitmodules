@@ -1,3 +1,7 @@
 [submodule "_ref/AnyPS5"]
-	path = _ref/AnyPS5
+	path = external/AnyPS5
 	url = https://github.com/boykopovar/AnyPS5.git
+[submodule "_ref/ReScaleFrame"]
+	path = external/ReScaleFrame
+	url = https://github.com/KillerPixelCrew/ReScaleFrame.git
+	branch = rust/orchestrator-anomaly

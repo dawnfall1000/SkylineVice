@@ -33,7 +33,7 @@ Original packer output for this key, in little-endian dword order, is **`0000000
 | Compare | Encoded compare op NEVER. The binding selects whether comparison is enabled. AnyPS5's shader resource path sets this from the binding's `samplerDepthCompare`. |
 | Border and other switches | Transparent black, unused for repeat. No forced sRGB/degamma or nonseamless-cube flag. Raw perf-mip value 0x0 and perf-Z 0x0. |
 
-Use the native description directly. Keep sampler comparison enabled or disabled according to the proven sampling operation and preserve the encoded comparison function where needed. The startup recipe does not choose an image format or force shader transformation. [Pinned sampler decode](../_ref/AnyPS5/core/libs/prx/libSceAgcDriver/Graphics/src/GuestSamplerResource.cpp) · [Pinned shader resource binding](../_ref/AnyPS5/core/libs/prx/libSceAgcDriver/Graphics/src/ShaderResources.cpp)
+Use the native description directly. Keep sampler comparison enabled or disabled according to the proven sampling operation and preserve the encoded comparison function where needed. The startup recipe does not choose an image format or force shader transformation. [Pinned sampler decode](../external/AnyPS5/core/libs/prx/libSceAgcDriver/Graphics/src/GuestSamplerResource.cpp) · [Pinned shader resource binding](../external/AnyPS5/core/libs/prx/libSceAgcDriver/Graphics/src/ShaderResources.cpp)
 
 ## Real readers and adjacent state
 

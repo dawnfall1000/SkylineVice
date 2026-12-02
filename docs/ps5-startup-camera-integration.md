@@ -26,7 +26,7 @@ The next exact producer is the trailing record at ELF `0x0853F99D`. The branch w
 AnyPS5 pin `184c5100c16702818cf09639a47ff1b17024943a`. Stock PE SHA-256 `f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4`. Staged final PE SHA-256 `2747ef9f6b3a637125691690b0d01a85d0b2a2503f1456225838b29d20c40291`. The staged verifier resolves the patched calls and compares the preserved matrix implementation, stock CPU suffix and AMPR status bytes. All 15 release tests, formatting and strict Clippy passed.
 
 ```powershell
-git -C _ref/AnyPS5 rev-parse HEAD
+git -C external/AnyPS5 rev-parse HEAD
 cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
 cargo clippy --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host --all-targets -- -D warnings
 cargo build --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host

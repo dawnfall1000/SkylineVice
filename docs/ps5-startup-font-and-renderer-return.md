@@ -33,7 +33,7 @@ The next target at the normal return is the owner setup call and its real app vi
 AnyPS5 pin `184c5100c16702818cf09639a47ff1b17024943a`. Stock PE SHA-256 `f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4`. Final attached PE SHA-256 `d1b7c2864ae563ad0bf830231aa7499a7f61d93e1b7b14f45928a898101fdc1a`. The verifier checks the relocated font, timer and nested allocator calls, the original CPU parser and DDS release bytes, the original zero-count branch and cookie/RET, and the resident guards. All 17 release tests, formatting and strict Clippy passed.
 
 ```powershell
-git -C _ref/AnyPS5 rev-parse HEAD
+git -C external/AnyPS5 rev-parse HEAD
 cargo fmt --manifest-path tools/title-startup/arena-host/Cargo.toml --check
 cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
 cargo clippy --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host --all-targets -- -D warnings

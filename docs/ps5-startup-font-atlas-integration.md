@@ -35,7 +35,7 @@ The next separate renderer producer recovered statically is the frame-begin call
 AnyPS5 pin `184c5100c16702818cf09639a47ff1b17024943a`. Stock PE SHA-256 `f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4`. Final attached PE SHA-256 `2e881b2f92619c49caef0b619c01f813b09b2aa43c1da6e4a7f1d9a6b49a4825`. The byte verifier resolves each new import and handoff, compares the preserved camera guard/cookie and original parser paths, and verifies the local pixel span and resident guards. All 17 release tests, formatting and strict Clippy passed.
 
 ```powershell
-git -C _ref/AnyPS5 rev-parse HEAD
+git -C external/AnyPS5 rev-parse HEAD
 cargo fmt --manifest-path tools/title-startup/arena-host/Cargo.toml --check
 cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
 cargo clippy --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host --all-targets -- -D warnings

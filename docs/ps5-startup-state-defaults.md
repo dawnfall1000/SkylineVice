@@ -76,7 +76,7 @@ At this historical cut the next predecessor was the stencil key mutation at `0x0
 The AnyPS5 pin is `184c5100c16702818cf09639a47ff1b17024943a`. Stock PE SHA-256 is `f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4`. The verified patched PE SHA-256 is `827967a6d3c9240e97b6c5e88b6e37b75401964ab90ae2e90d1ba3179d9d5ae0`. Release tests passed 14/14, including refusal before recipe publication and duplicate refusal. Strict Clippy passed. The two independent CDB runs confirmed the AL=1 edge, real worker ownership, zero console IDs in the dumped slots, existing mode byte 1, null guest TLS context and the actual illegal instruction at the stencil boundary.
 
 ```powershell
-git -C _ref/AnyPS5 rev-parse HEAD
+git -C external/AnyPS5 rev-parse HEAD
 cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
 cargo clippy --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host --all-targets -- -D warnings
 cargo build --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
