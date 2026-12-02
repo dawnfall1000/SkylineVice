@@ -28,6 +28,9 @@ from attach_ps5_row180_late_effects import EXPORTS as ROW180_LATE_EFFECTS, insta
 from attach_ps5_row180_vehicle_effects import EXPORTS as ROW180_VEHICLE_EFFECTS, install_row180_vehicle_effects
 from attach_ps5_row180_rope import EXPORTS as ROW180_ROPE, install_row180_rope
 from attach_ps5_indirect_lighting import EXPORTS as INDIRECT_LIGHTING, install_indirect_lighting
+from attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
+from attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
+from attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
 from attach_ps5_deferred_frame_targets import EXPORTS as DEFERRED_FRAME_TARGETS, install_deferred_frame_targets
 from attach_ps5_deferred_cpu_recipes import EXPORTS as DEFERRED_CPU_RECIPES, install_deferred_cpu_recipes
@@ -55,6 +58,7 @@ from attach_ps5_row189_visibility_attachment import (
 from attach_ps5_deferred_graph_records import EXPORTS as DEFERRED_GRAPH_RECORDS, install_deferred_graph_records
 from attach_ps5_row181_mirror import EXPORTS as ROW181_MIRROR, install_row181_mirror
 from attach_ps5_row180_nested_subsurface import EXPORTS as ROW180_NESTED_SUBSURFACE, install_row180_nested_subsurface
+from attach_ps5_row180_ph_g4 import EXPORTS as ROW180_PH_G4, install_row180_ph_g4
 from attach_ps5_row180_subsurface_half_target import EXPORTS as ROW180_SUBSURFACE_HALF, install_row180_subsurface_half_target
 from attach_ps5_row180_compute_graph import EXPORTS as ROW180_COMPUTE_GRAPH, install_row180_compute_graph
 from attach_ps5_row180_hair_recipes import EXPORTS as ROW180_HAIR_RECIPES, install_row180_hair_recipes
@@ -511,13 +515,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         + ROW180_HAIR_GLOBAL_BUFFERS + ROW180_HAIR_KEY_BANKS
         + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED
         + ROW189_VFX_VBUFFER + ROW189_VISIBILITY_ATTACHMENT
-        + ROW180_NESTED_SUBSURFACE + ROW180_SUBSURFACE_HALF
+        + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
         + ROW180_POST_DEPTH_MODE7
         + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
-        + TRANSIENT_TRANSITION + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
+        + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4586,6 +4590,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
                                      app_retarget, read_instructions)
+    install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_subsurface_half_target(scene_code, scene_code_rva, export_iat_rva,
                                          app_retarget, read_instructions)
     install_row180_compute_graph(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4633,6 +4638,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row180_rope(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_indirect_lighting(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                               read_instructions)
+    install_row180_ph_g3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_deferred_frame_targets(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_cpu_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_tiled(scene_code, scene_code_rva, export_iat_rva, app_retarget,
@@ -4668,9 +4674,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_resources(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_decoration_frontiers(scene_code, scene_code_rva, app_retarget)
     install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_a9_aa(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_b2_b5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_retarget)

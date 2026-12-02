@@ -25,10 +25,43 @@ struct BoundScope {
     handle: ScopeHandle,
 }
 
+/// Compute-graph registrations that reach the same stock constructor from
+/// owner objects other than the five hair globals. `pair` links the two shells
+/// of one owner; `heap_offset` is the owner-relative cell for heap pairs and
+/// `static_cell` the image cell for the two global pairs.
+struct GraphEntry {
+    hash: u32,
+    kind: u8,
+    policy: u8,
+    pair: u8,
+    second: bool,
+    static_cell: Option<usize>,
+}
+
+const GRAPH: [GraphEntry; 6] = [
+    // 038701F0 compute_graph_ops: sub_2F38D60(obj, 59994470, 1EF94FC0).
+    GraphEntry { hash: 0x5999_4470, kind: 1, policy: 2, pair: 0, second: false, static_cell: None },
+    GraphEntry { hash: 0x1ef9_4fc0, kind: 2, policy: 1, pair: 0, second: true, static_cell: None },
+    // 02997010 ped_standard_head_cs: sub_2F38D60(obj, 5019564C, 60257299).
+    GraphEntry { hash: 0x5019_564c, kind: 1, policy: 2, pair: 1, second: false, static_cell: None },
+    GraphEntry { hash: 0x6025_7299, kind: 2, policy: 1, pair: 1, second: true, static_cell: None },
+    // 02F365B0 global pair BEFBC60/BEFBC68.
+    GraphEntry { hash: 0x56a2_2f7a, kind: 1, policy: 2, pair: 2, second: false, static_cell: Some(0x0befbc60) },
+    GraphEntry { hash: 0xf87e_20c3, kind: 2, policy: 1, pair: 2, second: true, static_cell: Some(0x0befbc68) },
+];
+
+struct GraphScope {
+    entry: usize,
+    cell: usize,
+    shell: usize,
+    handle: ScopeHandle,
+}
+
 struct Owner {
     image: usize,
     registry: NamedScopeRegistry,
     bindings: [Option<BoundScope>; CELLS.len()],
+    graph: Vec<GraphScope>,
 }
 
 static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
@@ -97,6 +130,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_named_scope(
                 image: image.addr(),
                 registry: NamedScopeRegistry::new()?,
                 bindings: [None; CELLS.len()],
+                graph: Vec::new(),
             });
         }
         let owner = state.as_mut().context("missing scope owner")?;
@@ -136,6 +170,102 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_named_scope(
     })
 }
 
+/// Compute-graph registration: same contract as the hair claim (null guest
+/// completion address, genuine hash, no stock pool, no CPU stand-in), for an
+/// owner whose caller ancestry the thunk already matched exactly. The cell is
+/// a static image cell, or for a heap pair the first shell's cell and then the
+/// adjacent `+8` cell of the same owner. 1 rejoins the stock publication.
+///
+/// # Safety
+/// As [`skylinevice_prepare_row180_named_scope`]; `cell` is the stock output
+/// cell (R14) in the constructor frame and is only read.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_row180_graph_scope(
+    image: *const u8,
+    cell: *const usize,
+    shell: *mut u8,
+    hash: u32,
+    kind: u32,
+    policy: u32,
+) -> u32 {
+    bridge("graph claim", || {
+        ensure!(!image.is_null(), "missing title image");
+        let entry = GRAPH
+            .iter()
+            .position(|e| e.hash == hash)
+            .context("unexpected graph registration hash")?;
+        let g = &GRAPH[entry];
+        ensure!(
+            (kind, policy) == (g.kind.into(), g.policy.into()),
+            "unexpected graph registration key"
+        );
+        ensure!(
+            !shell.is_null() && shell.addr() & 15 == 0,
+            "missing/misaligned title shell"
+        );
+        ensure!(
+            !cell.is_null() && cell.addr() & 7 == 0,
+            "missing/misaligned graph cell"
+        );
+        if let Some(rva) = g.static_cell {
+            ensure!(
+                image.addr().checked_add(PE_SHIFT + rva) == Some(cell.addr()),
+                "unexpected graph static cell"
+            );
+        }
+        // SAFETY: the caller maps the checked image globals and fresh title cell.
+        unsafe {
+            ensure!(cell.read() == 0, "graph cell already published");
+            ensure!(
+                image.add(STOCK_BACKING).cast::<usize>().read() == 0,
+                "stock completion backing is active; a mixed namespace is not implemented"
+            );
+        }
+        let mut state = OWNER.lock().ok().context("owner lock poisoned")?;
+        if state.is_none() {
+            *state = Some(Owner {
+                image: image.addr(),
+                registry: NamedScopeRegistry::new()?,
+                bindings: [None; CELLS.len()],
+                graph: Vec::new(),
+            });
+        }
+        let owner = state.as_mut().context("missing scope owner")?;
+        ensure!(owner.image == image.addr(), "title image changed");
+        ensure!(
+            owner.graph.iter().all(|b| b.entry != entry && b.shell != shell.addr() && b.cell != cell.addr()),
+            "repeated graph registration or aliased shell/cell"
+        );
+        ensure!(
+            owner.bindings.iter().flatten().all(|b| b.shell != shell.addr()),
+            "CPU shell aliased a hair registration"
+        );
+        if g.static_cell.is_none() {
+            let first = owner.graph.iter().find(|b| GRAPH[b.entry].pair == g.pair);
+            if g.second {
+                let first = first.context("second graph shell without its first")?;
+                ensure!(cell.addr() == first.cell + 8, "graph pair cells are not adjacent");
+            } else {
+                ensure!(first.is_none(), "first graph shell repeated");
+            }
+        } else if g.second {
+            ensure!(
+                owner.graph.iter().any(|b| GRAPH[b.entry].pair == g.pair),
+                "second graph shell without its first"
+            );
+        }
+        let key = ScopeKey { hash, kind: g.kind, policy: g.policy };
+        let handle = owner.registry.claim(key, Arc::new(()))?;
+        // SAFETY: disjoint fields in the fresh stock allocation, as the hair claim.
+        unsafe {
+            shell.add(8).cast::<u32>().write(hash);
+            shell.add(0x50).cast::<usize>().write(0);
+        }
+        owner.graph.push(GraphScope { entry, cell: cell.addr(), shell: shell.addr(), handle });
+        Ok(1)
+    })
+}
+
 /// Resolve a shell's exact live named identity under the same lock as retirement.
 /// A future recorder must retain its scope in FrameCommands before returning.
 pub(crate) fn with_row180_named_scope<T>(
@@ -148,15 +278,17 @@ pub(crate) fn with_row180_named_scope<T>(
         return Ok(None);
     };
     ensure!(owner.image == image, "title image changed");
-    let Some(binding) = owner
+    let handle = owner
         .bindings
         .iter()
         .flatten()
         .find(|entry| entry.shell == shell)
-    else {
+        .map(|b| b.handle)
+        .or_else(|| owner.graph.iter().find(|g| g.shell == shell).map(|g| g.handle));
+    let Some(handle) = handle else {
         return Ok(None);
     };
-    use_scope(&owner.registry, binding.handle).map(Some)
+    use_scope(&owner.registry, handle).map(Some)
 }
 
 /// Projection of the native ID, not a completion receipt. 0 is an unrelated
@@ -220,7 +352,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_named_scope(
         owner.registry.unlink(binding.handle)?;
         owner.bindings[index] = None;
         skylinevice_row180_named_scope_mask.fetch_and(!(1 << index), Ordering::Release);
-        if owner.bindings.iter().all(Option::is_none) {
+        if owner.bindings.iter().all(Option::is_none) && owner.graph.is_empty() {
             *state = None;
         }
         Ok(1)

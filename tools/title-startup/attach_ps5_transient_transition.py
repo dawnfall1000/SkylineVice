@@ -98,11 +98,9 @@ def install_transient_transition(scene_code, scene_code_rva, export_iat_rva,
          lambda t: _call_replay(t, "retire_pair", boolean=True, relocation=(3, 7))),
         # DB88 retries at D616, so this overwrite is only the first MOV.
         (0x0113D611, "bb03000000", lambda t: _call_replay(t, "fence")),
-        (0x0852FEF2, "e8290d0000", _planner_coverage),
         # Both hooks see the real backing after the title unlocks the list.
         (0x03E93563, "4889dfe835000000", _retire("rbx", (4, 8))),
         (0x08516C96, "498b45004c89ef", _retire("r13")),
-        (0x0852FAC6, "c6058b46e50500", _reset),
     )
     _install(cuts, _EXPORTS, scene_code, scene_code_rva, export_iat_rva,
              app_retarget, read_bytes)

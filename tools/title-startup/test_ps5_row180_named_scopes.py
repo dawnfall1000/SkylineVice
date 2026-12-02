@@ -260,6 +260,76 @@ def run(elf, stage, dll):
         assert mask.value == 0 and not any(memory(cell)[0] for cell in cells)
         assert not any(project(base, shell) for shell in live)
         assert memory(PE(0x0E3BF110)) == (0x7766554433221100,)
+        # Compute-graph ancestry: run the real 02F38D60 wrapper and the real
+        # constructor from owners whose frames/returns mirror 038701F0,
+        # 02997010 and 02F365B0. A different caller must replay stock.
+        def jc(op, at, target):
+            return bytes((op,)) + struct.pack('<i', target - (at + 5))
+
+        counter = trace + 0xe0
+        t = _Thunk(PE(0x02F38DC0))
+        t.raw('554889e54157415641554154535089cb4189d74189f44989fe')
+        t.rel('488d05', counter)
+        t.raw('488b1048810080000000')
+        t.rel('488d05', shells + 0x800)
+        t.raw('4801d0')
+        t.rel('e9', PE(0x02F38E24))
+        put(PE(0x02F38DC0), t.code)
+        put(counter, b'\0' * 8)
+        put(shells + 0x800, b'\0' * 0x400)
+        put(PE(0x02F38D60), read(PE(0x02F38D60), 0x55))
+        obj1, obj2 = shells + 0x600, shells + 0x640
+        put(shells + 0x600, b'\0' * 0x80)
+        for stub, obj, head, ret_site, tail in (
+            (entry + 0x600, obj1, 0x038715F5, 0x064D3DAC, 0x03871607),
+            (entry + 0x680, obj2, 0x029972E6, 0x064D7EFB, 0x029972F8),
+        ):
+            code_ = bytes.fromhex('554889e55348bb') + struct.pack('<Q', base + obj)
+            put(stub, code_ + jc(0xe9, stub + len(code_), PE(head)))
+            put(PE(head), read(PE(head), 0x12))
+            put(PE(tail), '5b5dc3')
+            put(PE(ret_site), jc(0xe8, PE(ret_site), stub))
+            put(PE(ret_site) + 5, 'b8efbe0000c3')
+
+        def graph_state(obj):
+            return memory(obj + 0x10)[0], memory(obj + 0x18)[0]
+
+        # Negative first: the same wrapper call from another return address.
+        neg = entry + 0x780
+        put(neg, jc(0xe8, neg, entry + 0x600) + b'\xc3')
+        value(PE(0x0E3BF110), 0x7766554433221100)
+        run_at(neg)
+        assert graph_state(obj1) == (0, 0) and mask.value == 0
+
+        for stub, obj, site, hashes in (
+            (entry + 0x600, obj1, 0x064D3DAC, (0x59994470, 0x1EF94FC0)),
+            (entry + 0x680, obj2, 0x064D7EFB, (0x5019564C, 0x60257299)),
+        ):
+            assert run_at(PE(site)) == 0xbeef
+            first, second = (c - base for c in graph_state(obj))
+            for shell, name, kind_policy in zip((first, second), hashes, ((1, 2), (2, 1))):
+                assert memory(shell + 8, '<I') == (name,)
+                assert memory(shell + 0x48, '<BB') == kind_policy
+                assert memory(shell + 0x50) == (0,)
+                assert project(base, base + shell) & 0x100
+            assert mask.value == 0
+        assert memory(PE(0x0E3BEF00)) == (0,) and memory(PE(0x0E3BF110)) == (0x7766554433221100,)
+
+        # 02F365B0 global pair: first shell via a real CALL, second via the real tail JMP.
+        put(PE(0x02F3690C), read(PE(0x02F3690C), 0x1b))
+        put(PE(0x02F36927), b'\x48\x8d\x3d' + struct.pack('<i', PE(0x0BEFBC68) - PE(0x02F36927) - 7)
+            + b'\xbe\xc3\x20\x7e\xf8\xba\x02\x00\x00\x00\xb9\x01\x00\x00\x00\x5d'
+            + jc(0xe9, PE(0x02F36927) + 23, PE(0x02F38DC0)))
+        stub = entry + 0x700
+        put(stub, '554889e5' + jc(0xe9, stub + 4, PE(0x02F3690C)).hex())
+        put(PE(0x0BEFBC60), b'\0' * 16)
+        put(PE(0x064D7EE7), jc(0xe8, PE(0x064D7EE7), stub))
+        put(PE(0x064D7EEC), 'b8efbe0000c3')
+        assert run_at(PE(0x064D7EE7)) == 0xbeef
+        first, second = memory(PE(0x0BEFBC60), '<QQ')
+        assert memory(first - base + 8, '<I') == (0x56A22F7A,) and memory(second - base + 8, '<I') == (0xF87E20C3,)
+        assert project(base, first) & 0x100 and project(base, second) & 0x100 and mask.value == 0
+        print('graph ancestry: 038701F0, 02997010 and 02F365B0 pairs claimed natively; foreign caller replayed stock')
         print('23 cuts checked against ELF/stage; real five registrations, stock LOD routing, '
               'empty predicates, named guards, CPU index projection and quiescent title frees passed')
     finally:

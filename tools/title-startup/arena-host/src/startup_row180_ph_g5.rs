@@ -1,0 +1,2371 @@
+//! Row 180 post-hair group G5: native owners for the late buffer/view banks
+//! and scaled targets that follow the hair tails (ledger items C15, C20, C22,
+//! C24, C25, C27; target/row180-post-hair-frontier.md).
+//!
+//! | item | producer cuts (ELF) | enclosing return word |
+//! |---|---|---|
+//! | C15 | 0637ECE3/ED1A/ED51 roots, ED85/EDA4/EDC3 raw views, EE24/EE43 structured views | 064D740F |
+//! | C20 | 025D3426/3458/3483 triple roots (025D3360), 0386A676/0386AC3D keyed targets | 02523D6F; 0386ABEA; 02523CE6 |
+//! | C22 | 014CCE3B 6000x48 structured root | 064D7FCB |
+//! | C24 | 06480424..06480656 six D16 targets, 025D3426/3458/3483 triple roots | 064D829E; 064806E6 |
+//! | C25 | 064D864B/8683/86B7 roots, 86F0/8718 aliases, 876A/87A3 loop roots, 880E seeded root | 064E8D2D |
+//! | C27 | 025D4533/45AE/467B/46FD roots, 4565/45D9/4604/46B4/472C/4751 views | 066FF1D6 |
+//!
+//! Every cut is the engine operation, not the console constructor: the SysV
+//! export receives the saved register frame of the detoured `call`, the
+//! original frame pointer, `rbx` (shell owner) and `r13` (loop index), and
+//! admits the call only when the enclosing return word, every register, every
+//! stack argument and the cold guest cell match the pinned recipe. Anything
+//! else replays stock with its original return word; a recognised caller with a
+//! changed recipe takes a focused UD2. Admitted resources live in a native
+//! registry keyed by (image, owner, ELF cell, index); the guest cells are left
+//! null. Native allocation failure stores the same null the failed stock factory
+//! returns and registers nothing, so the original null-root diagnostics run.
+//!
+//! Representation (Vulkan 1.3 spec chapters cited per type below): buffers are
+//! one `VkBuffer` per root; raw and structured full-range views are storage
+//! buffer ranges `(buffer, 0, count*stride)`, not texel views, because the
+//! element counts exceed the guaranteed `maxTexelBufferElements` (limits.md)
+//! and `{0, UINT_MAX, 0}` is the full-range recipe (descriptorsets.md,
+//! VUID-VkDescriptorBufferInfo-range-00341/00342 and
+//! VUID-VkWriteDescriptorSet-descriptorType-00333). Seeded roots use
+//! host-visible coherent memory and are written once before publication
+//! (memory.md, host access and coherency). Targets are 2D optimal-tiling
+//! images checked with `vkGetPhysicalDeviceImageFormatProperties`
+//! (resources.md, formats.md); D16 is a depth/sampled target.
+//!
+//! Observed vs static: nothing here has been observed in a boot. Every
+//! admission recipe below is static (retail ELF disassembly). First consumers
+//! of the owned cells are guarded by the installer (status export) and trap
+//! until lowered; the shell-embedded `025D3360` roots have no static cell, so
+//! their readers cannot be enumerated and are listed as residual.
+
+use crate::renderer_memory::with_startup_device;
+use crate::startup_font_atlas::OwnedBuffer;
+use anyhow::{Context, Result, bail, ensure};
+use ash::{Device, Instance, vk};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+const ELF_TO_PE: usize = 0x10000;
+/// Replay the stock call (original return word and stack arguments).
+pub const STOCK: u32 = 0;
+/// Native owner admitted; the stock store publishes null.
+pub const NATIVE: u32 = 1;
+/// Recognised caller, changed recipe or mixed ownership: focused UD2.
+pub const REFUSE: u32 = 2;
+/// Native allocation failed before any publication; stock stores null.
+pub const FAILED: u32 = 3;
+
+// Saved-register frame written by attach_ps5_txd_views._SAVE: the address in
+// [spill+0x200] points at the pushed R11; the original RSP is +0xD0.
+const F_R9: usize = 2;
+const F_R8: usize = 3;
+const F_RDI: usize = 4;
+const F_RSI: usize = 5;
+const F_RDX: usize = 6;
+const F_RCX: usize = 7;
+/// Original RSP is the frame address + 0xD0 (not a stored value).
+const F_SP_BYTES: u64 = 0xd0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Count {
+    Fixed(u32),
+    /// `mult * dword[cell]`, with the cell an ELF address of a title config dword.
+    GuestTimes(u32, u32),
+    /// Any non-zero count derived from title configuration.
+    Positive,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Seed {
+    /// RCX must be null.
+    None,
+    /// RCX is `{payload, size, backing=0}`; size must equal `exact`.
+    Exact(u32),
+    /// RCX is null or an inline-copy descriptor no larger than the buffer.
+    Optional,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct RootShape {
+    count: Count,
+    stride: u32,
+    kind: u32,
+    opts: u32,
+    r9: u32,
+    stack0: u64,
+    stack1: u64,
+    seed: Seed,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Extent {
+    Fixed(u16, u16),
+    Dynamic,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ImageShape {
+    key: u32,
+    usage: u64,
+    desc_tail: [u8; 10],
+    extent: Extent,
+    /// First clear dword must equal this (depth 1.0f) or be zero (color).
+    clear0: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Role {
+    Root(RootShape),
+    /// Array element root; cell is the array-base cell, index is R13.
+    Loop(RootShape),
+    /// Shell-embedded triple root of 025D3360: owner is RBX, cell is the slot.
+    Triple(RootShape),
+    View {
+        root: u32,
+        structured: bool,
+    },
+    Image(ImageShape),
+    /// 01BCBCD0 record-derived 128 x 1 texture seeded from a CPU stack buffer.
+    Texture,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    va: u32,
+    ret: u32,
+    cell: u32,
+    role: Role,
+}
+
+const fn shape(
+    count: Count,
+    stride: u32,
+    kind: u32,
+    opts: u32,
+    tag: (u64, u64),
+    seed: Seed,
+) -> RootShape {
+    RootShape {
+        count,
+        stride,
+        kind,
+        opts,
+        r9: 0,
+        stack0: tag.0,
+        stack1: tag.1,
+        seed,
+    }
+}
+
+const C15: u32 = 0x064D_740F;
+const C22: u32 = 0x064D_7FCB;
+const C25: u32 = 0x064E_8D2D;
+const C27: u32 = 0x066F_F1D6;
+const C20_TRIPLE: u32 = 0x0252_3D6F;
+const C24_TRIPLE: u32 = 0x0648_06E6;
+const C24_TARGETS: u32 = 0x064D_829E;
+const C20_WRAPPER: u32 = 0x0386_ABEA;
+const C20_DIRECT: u32 = 0x0252_3CE6;
+const C29_FIRST: u32 = 0x0409_0E38;
+const C29_SECOND: u32 = 0x0409_0E9B;
+
+const C15_FIRST: RootShape = shape(Count::Fixed(0x10), 4, 1, 0x90, (0xff, 0x2a), Seed::None);
+const C15_STREAM: RootShape = shape(Count::Fixed(0x1000), 4, 1, 0x88, (0xff, 0x2a), Seed::None);
+const C25_TAG: (u64, u64) = (0x2d, 0);
+const C27_UNSEEDED: RootShape = shape(Count::Fixed(0x4_0000), 4, 1, 0x88, (0xff, 0x2a), Seed::None);
+const C27_SEEDED: RootShape = shape(Count::Fixed(1), 4, 1, 0x88, (0xff, 0x2a), Seed::Exact(4));
+const C20_ROOT: RootShape = RootShape {
+    r9: 2,
+    ..shape(
+        Count::Fixed(0x1000),
+        1,
+        2,
+        0x88,
+        (0xff, 0x3e),
+        Seed::Exact(0x1000),
+    )
+};
+const C24_ROOT: RootShape = RootShape {
+    r9: 2,
+    ..shape(Count::Positive, 4, 2, 0x88, (0x2d, 0), Seed::None)
+};
+const D16: [u8; 10] = [1, 0, 1, 0x37, 0xff, 0, 1, 1, 0, 0];
+
+const fn target(cell_va: u32, va: u32) -> Row {
+    Row {
+        va,
+        ret: C24_TARGETS,
+        cell: cell_va,
+        role: Role::Image(ImageShape {
+            key: 0,
+            usage: 0x48,
+            desc_tail: D16,
+            extent: Extent::Dynamic,
+            clear0: 0x3f80_0000,
+        }),
+    }
+}
+
+const fn view(va: u32, ret: u32, cell: u32, root: u32, structured: bool) -> Row {
+    Row {
+        va,
+        ret,
+        cell,
+        role: Role::View { root, structured },
+    }
+}
+
+const fn root(va: u32, ret: u32, cell: u32, s: RootShape) -> Row {
+    Row {
+        va,
+        ret,
+        cell,
+        role: Role::Root(s),
+    }
+}
+
+const fn triple(va: u32, ret: u32, slot: u32, s: RootShape) -> Row {
+    Row {
+        va,
+        ret,
+        cell: slot,
+        role: Role::Triple(s),
+    }
+}
+
+const ROWS: &[Row] = &[
+    // C15: 0637DDB0 buffer subfamily. All three roots store over themselves
+    // (prior root = own cell) with stack (0xff, 0x2a); views use the
+    // {0, UINT_MAX, 0} recipe at rbp-0xc0 with RDX = 0.
+    root(0x0637_ECE3, C15, 0x0CDE_6ED8, C15_FIRST),
+    root(0x0637_ED1A, C15, 0x0CDE_6EE0, C15_STREAM),
+    root(0x0637_ED51, C15, 0x0CDE_6EE8, C15_STREAM),
+    view(0x0637_ED85, C15, 0x0CDE_6EF0, 0x0CDE_6ED8, false),
+    view(0x0637_EDA4, C15, 0x0CDE_6EF8, 0x0CDE_6EE0, false),
+    view(0x0637_EDC3, C15, 0x0CDE_6F00, 0x0CDE_6EE8, false),
+    // The two secondary views reach 014CCAA0 -> 014CA270 -> 014CA2B0 ->
+    // 014CA5DB (descriptor-pool capacity assertion) on the unavailable arm.
+    view(0x0637_EE24, C15, 0x0CDE_6F08, 0x0CDE_6EE0, true),
+    view(0x0637_EE43, C15, 0x0CDE_6F10, 0x0CDE_6EE8, true),
+    // C22: 014CCE00, unseeded 6000 x 48 structured backing, prior literal 0.
+    root(
+        0x014C_CE3B,
+        C22,
+        0x0C37_6C20,
+        shape(Count::Fixed(6000), 0x30, 1, 0x108, (0x2d, 0), Seed::None),
+    ),
+    // C25: inline in the row function; the second count is 3 * dword[0C62B9E0].
+    root(
+        0x064D_864B,
+        C25,
+        0x0C59_FE08,
+        shape(Count::Fixed(0x1_ADC0), 0x64, 1, 0x188, C25_TAG, Seed::None),
+    ),
+    root(
+        0x064D_8683,
+        C25,
+        0x0C59_FE10,
+        shape(
+            Count::GuestTimes(0x0C62_B9E0, 3),
+            0x4c,
+            1,
+            0x188,
+            C25_TAG,
+            Seed::None,
+        ),
+    ),
+    root(
+        0x064D_86B7,
+        C25,
+        0x0C59_FE18,
+        shape(Count::Fixed(0xffff), 0x40, 1, 0x108, C25_TAG, Seed::None),
+    ),
+    view(0x064D_86F0, C25, 0x0C59_FE20, 0x0C59_FE08, false),
+    view(0x064D_8718, C25, 0x0C59_FE28, 0x0C59_FE10, false),
+    Row {
+        va: 0x064D_876A,
+        ret: C25,
+        cell: 0x0C59_FDF8,
+        role: Role::Loop(shape(
+            Count::Fixed(0x104),
+            4,
+            1,
+            0x108,
+            C25_TAG,
+            Seed::Optional,
+        )),
+    },
+    Row {
+        va: 0x064D_87A3,
+        ret: C25,
+        cell: 0x0C59_FE00,
+        role: Role::Loop(shape(
+            Count::Fixed(0x100),
+            0x10,
+            1,
+            0x108,
+            C25_TAG,
+            Seed::Optional,
+        )),
+    },
+    root(
+        0x064D_880E,
+        C25,
+        0x0C59_FE30,
+        shape(Count::Fixed(1), 0x44, 1, 0x108, C25_TAG, Seed::Exact(0x44)),
+    ),
+    // C27: 025D4490 child; two seeded 4-byte roots, two 0x40000 x 4 roots.
+    root(0x025D_4533, C27, 0x0B3F_5A00, C27_SEEDED),
+    view(0x025D_4565, C27, 0x0B3F_59C0, 0x0B3F_5A00, false),
+    root(0x025D_45AE, C27, 0x0B3F_5980, C27_UNSEEDED),
+    view(0x025D_45D9, C27, 0x0B3F_5A10, 0x0B3F_5980, true),
+    view(0x025D_4604, C27, 0x0B3F_5A50, 0x0B3F_5980, false),
+    root(0x025D_467B, C27, 0x0B3F_5A08, C27_SEEDED),
+    view(0x025D_46B4, C27, 0x0B3F_59C8, 0x0B3F_5A08, false),
+    root(0x025D_46FD, C27, 0x0B3F_5988, C27_UNSEEDED),
+    view(0x025D_472C, C27, 0x0B3F_5A18, 0x0B3F_5988, true),
+    view(0x025D_4751, C27, 0x0B3F_5A58, 0x0B3F_5988, false),
+    // C20/C24: the three roots of 025D3360 (shell at RBX, slots 0..2). The
+    // views at 025D3512/3538/355E sit behind `test rdi, rdi` on the shell
+    // root, so with null roots they are skipped; the native triple owns the
+    // full-range views implicitly.
+    triple(0x025D_3426, C20_TRIPLE, 0, C20_ROOT),
+    triple(0x025D_3458, C20_TRIPLE, 1, C20_ROOT),
+    triple(0x025D_3483, C20_TRIPLE, 2, C20_ROOT),
+    triple(0x025D_3426, C24_TRIPLE, 0, C24_ROOT),
+    triple(0x025D_3458, C24_TRIPLE, 1, C24_ROOT),
+    triple(0x025D_3483, C24_TRIPLE, 2, C24_ROOT),
+    // C24: six D16 targets, slots 0BF03050..0BF03078.
+    target(0x0BF0_3050, 0x0648_0424),
+    target(0x0BF0_3058, 0x0648_048E),
+    target(0x0BF0_3060, 0x0648_0500),
+    target(0x0BF0_3068, 0x0648_0572),
+    target(0x0BF0_3070, 0x0648_05E4),
+    target(0x0BF0_3078, 0x0648_0656),
+    // C29: 04091160 builds one 128 x 1 default texture per record (format by
+    // record type), seeded with 0x1000/0x400/0x100 bytes of CPU data. The
+    // result is stored by 04090E10 into 0CC65B20 / 0CC65B30.
+    Row {
+        va: 0x0409_126F,
+        ret: C29_FIRST,
+        cell: 0x0CC6_5B20,
+        role: Role::Texture,
+    },
+    Row {
+        va: 0x0409_126F,
+        ret: C29_SECOND,
+        cell: 0x0CC6_5B30,
+        role: Role::Texture,
+    },
+    // C20: 0386AB80's two keyed 64x64 targets (D16 via the 0386A650 wrapper
+    // and R32_SFLOAT directly). The key 0x880038 selects the stock transient
+    // pool; native targets are independent images (inference).
+    Row {
+        va: 0x0386_A676,
+        ret: C20_WRAPPER,
+        cell: 0x0BE8_4900,
+        role: Role::Image(ImageShape {
+            key: 0x88_0038,
+            usage: 0x48,
+            desc_tail: [1, 0, 1, 0x37, 0xff, 0, 1, 1, 0, 2],
+            extent: Extent::Fixed(0x40, 0x40),
+            clear0: 0x3f80_0000,
+        }),
+    },
+    Row {
+        va: 0x0386_AC3D,
+        ret: C20_DIRECT,
+        cell: 0x0BE8_4908,
+        role: Role::Image(ImageShape {
+            key: 0x88_0038,
+            usage: 0x28,
+            desc_tail: [1, 0, 1, 0x29, 0xff, 0, 1, 0, 0, 0],
+            extent: Extent::Fixed(0x40, 0x40),
+            clear0: 0,
+        }),
+    },
+];
+
+/// ELF call sites cut by this owner (tests compare against the installer).
+pub fn cut_sites() -> Vec<u32> {
+    let mut sites: Vec<u32> = ROWS.iter().map(|row| row.va).collect();
+    sites.sort_unstable();
+    sites.dedup();
+    sites
+}
+
+// ---------------------------------------------------------------------------
+// Guest access
+// ---------------------------------------------------------------------------
+
+trait Guest {
+    fn read(&self, address: usize, out: &mut [u8]) -> Result<()>;
+
+    fn u64_at(&self, address: usize) -> Result<u64> {
+        let mut bytes = [0; 8];
+        self.read(address, &mut bytes)?;
+        Ok(u64::from_le_bytes(bytes))
+    }
+
+    fn u32_at(&self, address: usize) -> Result<u32> {
+        let mut bytes = [0; 4];
+        self.read(address, &mut bytes)?;
+        Ok(u32::from_le_bytes(bytes))
+    }
+
+    fn cell(&self, image: usize, elf: u32) -> Result<u64> {
+        self.u64_at(image + ELF_TO_PE + elf as usize)
+    }
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentProcess() -> isize;
+    fn ReadProcessMemory(
+        process: isize,
+        address: *const u8,
+        buffer: *mut u8,
+        len: usize,
+        read: *mut usize,
+    ) -> i32;
+}
+
+struct Process;
+
+#[cfg(windows)]
+impl Guest for Process {
+    fn read(&self, address: usize, out: &mut [u8]) -> Result<()> {
+        let mut read = 0;
+        // ReadProcessMemory checks readability; `out` is writable for its length.
+        let ok = unsafe {
+            ReadProcessMemory(
+                GetCurrentProcess(),
+                address as *const u8,
+                out.as_mut_ptr(),
+                out.len(),
+                &mut read,
+            )
+        };
+        ensure!(
+            ok != 0 && read == out.len(),
+            "unreadable G5 title span at {address:#x}"
+        );
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+impl Guest for Process {
+    fn read(&self, address: usize, out: &mut [u8]) -> Result<()> {
+        // Non-Windows hosts have no retail image; refuse rather than deref.
+        bail!(
+            "G5 guest read unsupported off Windows: {address:#x}+{}",
+            out.len()
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Resources
+// ---------------------------------------------------------------------------
+
+/// Backing store of one root. `buffer` is `None` only in device-less tests.
+pub(crate) struct Backing {
+    buffer: Option<OwnedBuffer>,
+    count: u32,
+    stride: u32,
+    range: vk::DeviceSize,
+    seeded: bool,
+}
+
+impl Backing {
+    pub(crate) fn buffer(&self) -> vk::Buffer {
+        self.buffer
+            .as_ref()
+            .map_or(vk::Buffer::null(), OwnedBuffer::handle)
+    }
+
+    pub(crate) fn geometry(&self) -> (u32, u32) {
+        (self.count, self.stride)
+    }
+
+    /// Full `{0, UINT_MAX, 0}` view as a storage-buffer range.
+    pub(crate) fn binding(&self) -> vk::DescriptorBufferInfo {
+        vk::DescriptorBufferInfo::default()
+            .buffer(self.buffer())
+            .offset(0)
+            .range(self.range)
+    }
+
+    pub(crate) fn seeded(&self) -> bool {
+        self.seeded
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ImageSpec {
+    width: u32,
+    height: u32,
+    format: u8,
+    usage: u64,
+    clear0: u32,
+    /// Sampled-only texture (C29) instead of a render/storage target.
+    sampled: bool,
+}
+
+/// One native target. Destroyed view-first on drop; frame leases keep the Arc
+/// through GPU use once a consumer is lowered.
+pub(crate) struct NativeImage {
+    /// CPU bytes of the stock seed that a lowered consumer must upload
+    /// (`vkCmdCopyBufferToImage`) before first sampling; `None` for targets.
+    pending_upload: Option<Vec<u8>>,
+    device: Option<Device>,
+    image: vk::Image,
+    memory: vk::DeviceMemory,
+    view: vk::ImageView,
+    spec: ImageSpec,
+}
+
+impl NativeImage {
+    pub(crate) fn view(&self) -> vk::ImageView {
+        self.view
+    }
+
+    pub(crate) fn image(&self) -> vk::Image {
+        self.image
+    }
+
+    pub(crate) fn extent(&self) -> vk::Extent2D {
+        vk::Extent2D {
+            width: self.spec.width,
+            height: self.spec.height,
+        }
+    }
+
+    pub(crate) fn format(&self) -> u8 {
+        self.spec.format
+    }
+
+    pub(crate) fn clear_first_dword(&self) -> u32 {
+        self.spec.clear0
+    }
+
+    pub(crate) fn pending_upload(&self) -> Option<&[u8]> {
+        self.pending_upload.as_deref()
+    }
+}
+
+impl Drop for NativeImage {
+    fn drop(&mut self) {
+        if let Some(device) = &self.device {
+            // SAFETY: handles were created on this device; a lowered consumer
+            // holds an Arc through GPU completion.
+            unsafe {
+                device.destroy_image_view(self.view, None);
+                device.destroy_image(self.image, None);
+                device.free_memory(self.memory, None);
+            }
+        }
+    }
+}
+
+enum Res {
+    Buffer(Arc<Backing>),
+    View {
+        backing: Arc<Backing>,
+        structured: bool,
+    },
+    Image(Arc<NativeImage>),
+}
+
+enum Entry {
+    Live(Res),
+    /// Retired: stays native for the status guard until recreated or cleared.
+    Tombstone,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Handle {
+    image: usize,
+    owner: usize,
+    cell: u32,
+    index: u32,
+}
+
+#[derive(Default)]
+pub(crate) struct Bank {
+    map: BTreeMap<Handle, Entry>,
+    /// View handle -> root handle, so a root recreation drops its views.
+    parents: BTreeMap<Handle, Handle>,
+}
+
+impl Bank {
+    fn cell_range(image: usize, cell: u32) -> std::ops::RangeInclusive<Handle> {
+        Handle {
+            image,
+            owner: 0,
+            cell,
+            index: 0,
+        }..=Handle {
+            image,
+            owner: 0,
+            cell,
+            index: u32::MAX,
+        }
+    }
+
+    fn owns_cell(&self, image: usize, cell: u32) -> bool {
+        self.map
+            .range(Self::cell_range(image, cell))
+            .next()
+            .is_some()
+    }
+
+    fn retire_cell(&mut self, image: usize, cell: u32) -> bool {
+        let handles: Vec<Handle> = self
+            .map
+            .range(Self::cell_range(image, cell))
+            .map(|(h, _)| *h)
+            .collect();
+        for handle in &handles {
+            self.map.insert(*handle, Entry::Tombstone);
+        }
+        !handles.is_empty()
+    }
+
+    fn drop_views_of(&mut self, root: Handle) {
+        let views: Vec<Handle> = self
+            .parents
+            .iter()
+            .filter(|(_, r)| **r == root)
+            .map(|(v, _)| *v)
+            .collect();
+        for view in views {
+            self.parents.remove(&view);
+            self.map.remove(&view);
+        }
+    }
+
+    fn insert_root(&mut self, handle: Handle, resource: Res) {
+        self.drop_views_of(handle);
+        self.map.insert(handle, Entry::Live(resource));
+    }
+
+    fn buffer_of(&self, handle: Handle) -> Option<Arc<Backing>> {
+        match self.map.get(&handle) {
+            Some(Entry::Live(Res::Buffer(backing))) => Some(backing.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.parents.clear();
+        self.map.clear();
+    }
+}
+
+static BANK: Mutex<Option<Bank>> = Mutex::new(None);
+
+fn with_bank<T>(work: impl FnOnce(&mut Bank) -> Result<T>) -> Result<T> {
+    let mut guard = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("G5 bank lock poisoned"))?;
+    work(guard.get_or_insert_with(Bank::default))
+}
+
+/// Lease lookups for future lowered consumers; never return guest objects.
+#[allow(dead_code)]
+pub(crate) fn acquire_buffer(image: usize, cell: u32, index: u32) -> Result<Option<Arc<Backing>>> {
+    with_bank(|bank| {
+        let h = Handle {
+            image,
+            owner: 0,
+            cell,
+            index,
+        };
+        Ok(match bank.map.get(&h) {
+            Some(Entry::Live(Res::Buffer(b))) | Some(Entry::Live(Res::View { backing: b, .. })) => {
+                Some(b.clone())
+            }
+            _ => None,
+        })
+    })
+}
+
+#[allow(dead_code)]
+pub(crate) fn acquire_image(image: usize, cell: u32) -> Result<Option<Arc<NativeImage>>> {
+    with_bank(|bank| {
+        Ok(
+            match bank.map.get(&Handle {
+                image,
+                owner: 0,
+                cell,
+                index: 0,
+            }) {
+                Some(Entry::Live(Res::Image(i))) => Some(i.clone()),
+                _ => None,
+            },
+        )
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Allocation (device) abstraction
+// ---------------------------------------------------------------------------
+
+trait Alloc {
+    fn buffer(&mut self, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>>;
+    fn image(&mut self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>>;
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Limits {
+    max_storage_buffer_range: u64,
+    max_memory_allocation_size: u64,
+    max_buffer_size: Option<u64>,
+}
+
+impl Limits {
+    fn query(instance: &Instance, physical: vk::PhysicalDevice) -> Self {
+        let mut maintenance3 = vk::PhysicalDeviceMaintenance3Properties::default();
+        let mut maintenance4 = vk::PhysicalDeviceMaintenance4Properties::default();
+        // SAFETY: physical belongs to instance.
+        let api = unsafe { instance.get_physical_device_properties(physical) }.api_version;
+        let has4 = vk::api_version_major(api) > 1 || vk::api_version_minor(api) >= 3;
+        let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut maintenance3);
+        if has4 {
+            properties = properties.push_next(&mut maintenance4);
+        }
+        // SAFETY: Vulkan 1.1 core query with valid chained output structs.
+        unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+        let max_storage_buffer_range =
+            u64::from(properties.properties.limits.max_storage_buffer_range);
+        Self {
+            max_storage_buffer_range,
+            max_memory_allocation_size: maintenance3.max_memory_allocation_size,
+            max_buffer_size: has4.then_some(maintenance4.max_buffer_size),
+        }
+    }
+
+    fn check(self, range: vk::DeviceSize) -> Result<()> {
+        ensure!(range != 0, "zero-sized G5 buffer");
+        ensure!(
+            range <= self.max_storage_buffer_range,
+            "G5 buffer {range:#x} bytes exceeds maxStorageBufferRange {:#x}",
+            self.max_storage_buffer_range
+        );
+        ensure!(
+            range <= self.max_memory_allocation_size,
+            "G5 buffer {range:#x} bytes exceeds maxMemoryAllocationSize {:#x}",
+            self.max_memory_allocation_size
+        );
+        if let Some(max) = self.max_buffer_size {
+            ensure!(
+                range <= max,
+                "G5 buffer {range:#x} bytes exceeds maxBufferSize {max:#x}"
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Engine format byte -> (Vulkan format, aspect, depth).
+fn format_of(byte: u8) -> Result<(vk::Format, vk::ImageAspectFlags, bool)> {
+    Ok(match byte {
+        0x37 => (vk::Format::D16_UNORM, vk::ImageAspectFlags::DEPTH, true),
+        0x29 => (vk::Format::R32_SFLOAT, vk::ImageAspectFlags::COLOR, false),
+        // Verified against startup_txd_view's base-table rows (0x0a/0x22/0x36).
+        0x0a => (
+            vk::Format::R16G16B16A16_SFLOAT,
+            vk::ImageAspectFlags::COLOR,
+            false,
+        ),
+        0x22 => (
+            vk::Format::R16G16_SFLOAT,
+            vk::ImageAspectFlags::COLOR,
+            false,
+        ),
+        0x36 => (vk::Format::R16_SFLOAT, vk::ImageAspectFlags::COLOR, false),
+        other => bail!("G5 image format {other:#x} has no verified Vulkan mapping"),
+    })
+}
+
+fn image_usage(depth: bool, sampled: bool, title_usage: u64) -> vk::ImageUsageFlags {
+    if sampled {
+        vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST
+    } else if depth {
+        vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED
+    } else if title_usage & 0x80 != 0 {
+        vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE
+    } else {
+        vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED
+    }
+}
+
+struct DeviceAlloc<'a> {
+    instance: &'a Instance,
+    physical: vk::PhysicalDevice,
+    device: &'a Device,
+}
+
+impl Alloc for DeviceAlloc<'_> {
+    fn buffer(&mut self, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
+        let range = u64::from(count) * u64::from(stride);
+        Limits::query(self.instance, self.physical).check(range)?;
+        // SAFETY: physical belongs to instance.
+        let memory = unsafe {
+            self.instance
+                .get_physical_device_memory_properties(self.physical)
+        };
+        let location = if seed.is_some() {
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT
+        } else {
+            vk::MemoryPropertyFlags::DEVICE_LOCAL
+        };
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            | vk::BufferUsageFlags::TRANSFER_SRC
+            | vk::BufferUsageFlags::TRANSFER_DST;
+        // SAFETY: nothing else can reference the new buffer.
+        let mut buffer =
+            unsafe { OwnedBuffer::allocate(self.device, &memory, range, usage, location) }
+                .context("G5 buffer allocation failed")?;
+        if let Some(bytes) = seed {
+            // Unmapped new storage has no in-flight users; written once before publication.
+            unsafe { buffer.write_prefix(bytes) }?;
+        }
+        Ok(Arc::new(Backing {
+            buffer: Some(buffer),
+            count,
+            stride,
+            range,
+            seeded: seed.is_some(),
+        }))
+    }
+
+    fn image(&mut self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>> {
+        let (format, aspect, depth) = format_of(spec.format)?;
+        let usage = image_usage(depth, spec.sampled, spec.usage);
+        let device = self.device;
+        // SAFETY: instance/physical/device belong to the live renderer pool.
+        unsafe {
+            let _supported = self
+                .instance
+                .get_physical_device_image_format_properties(
+                    self.physical,
+                    format,
+                    vk::ImageType::TYPE_2D,
+                    vk::ImageTiling::OPTIMAL,
+                    usage,
+                    vk::ImageCreateFlags::empty(),
+                )
+                .context("G5 target format/usage unsupported")?;
+            let info = vk::ImageCreateInfo::default()
+                .image_type(vk::ImageType::TYPE_2D)
+                .format(format)
+                .extent(vk::Extent3D {
+                    width: spec.width,
+                    height: spec.height,
+                    depth: 1,
+                })
+                .mip_levels(1)
+                .array_layers(1)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(usage)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                .initial_layout(vk::ImageLayout::UNDEFINED);
+            let image = device
+                .create_image(&info, None)
+                .context("create G5 target")?;
+            let requirements = device.get_image_memory_requirements(image);
+            let properties = self
+                .instance
+                .get_physical_device_memory_properties(self.physical);
+            let index = properties
+                .memory_types_as_slice()
+                .iter()
+                .enumerate()
+                .find(|(i, ty)| {
+                    requirements.memory_type_bits & (1 << i) != 0
+                        && ty
+                            .property_flags
+                            .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                })
+                .map(|(i, _)| i as u32);
+            let Some(index) = index else {
+                device.destroy_image(image, None);
+                bail!("no device-local memory type for G5 target");
+            };
+            let memory = match device.allocate_memory(
+                &vk::MemoryAllocateInfo::default()
+                    .allocation_size(requirements.size)
+                    .memory_type_index(index),
+                None,
+            ) {
+                Ok(memory) => memory,
+                Err(error) => {
+                    device.destroy_image(image, None);
+                    return Err(error).context("allocate G5 target memory");
+                }
+            };
+            if let Err(error) = device.bind_image_memory(image, memory, 0) {
+                device.free_memory(memory, None);
+                device.destroy_image(image, None);
+                return Err(error).context("bind G5 target memory");
+            }
+            let view = device.create_image_view(
+                &vk::ImageViewCreateInfo::default()
+                    .image(image)
+                    .view_type(vk::ImageViewType::TYPE_2D)
+                    .format(format)
+                    .subresource_range(
+                        vk::ImageSubresourceRange::default()
+                            .aspect_mask(aspect)
+                            .level_count(1)
+                            .layer_count(1),
+                    ),
+                None,
+            );
+            let view = match view {
+                Ok(view) => view,
+                Err(error) => {
+                    device.free_memory(memory, None);
+                    device.destroy_image(image, None);
+                    return Err(error).context("create G5 target view");
+                }
+            };
+            Ok(Arc::new(NativeImage {
+                pending_upload: upload.map(<[u8]>::to_vec),
+                device: Some(device.clone()),
+                image,
+                memory,
+                view,
+                spec,
+            }))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Admission
+// ---------------------------------------------------------------------------
+
+struct Regs {
+    rdi: u64,
+    rsi: u64,
+    rdx: u64,
+    rcx: u64,
+    r8: u64,
+    r9: u64,
+    sp: u64,
+    rbp: u64,
+    rbx: u64,
+    r13: u64,
+}
+
+/// A recognised cut whose recipe diverges is an error (UD2); an unrecognised
+/// caller is STOCK.
+fn decide<G: Guest, A: Alloc>(
+    bank: &mut Bank,
+    guest: &G,
+    alloc: &mut A,
+    image: usize,
+    va: u32,
+    regs: &Regs,
+) -> Result<u32> {
+    ensure!(image != 0, "missing title image for G5");
+    let ret_word = guest
+        .u64_at(regs.rbp as usize + 8)
+        .context("read enclosing return word")?;
+    let Some(ret) = (ret_word as usize).checked_sub(image + ELF_TO_PE) else {
+        return Ok(STOCK);
+    };
+    let Some(row) = ROWS
+        .iter()
+        .find(|row| row.va == va && row.ret as usize == ret)
+    else {
+        return Ok(STOCK);
+    };
+    ensure!(ROWS.iter().any(|r| r.va == va), "unknown G5 cut {va:#010x}");
+    match row.role {
+        Role::Root(shape) | Role::Loop(shape) | Role::Triple(shape) => {
+            decide_root(bank, guest, alloc, image, row, shape, regs)
+        }
+        Role::View { root, structured } => {
+            decide_view(bank, guest, alloc, image, row, root, structured, regs)
+        }
+        Role::Image(shape) => decide_image(bank, guest, alloc, image, row, shape, regs),
+        Role::Texture => decide_texture(bank, guest, alloc, image, row, regs),
+    }
+}
+
+fn stack<G: Guest>(guest: &G, regs: &Regs, slot: usize) -> Result<u64> {
+    guest.u64_at(regs.sp as usize + slot * 8)
+}
+
+fn require(condition: bool, what: &str, va: u32) -> Result<()> {
+    ensure!(condition, "G5 cut {va:#010x}: {what}");
+    Ok(())
+}
+
+fn decide_root<G: Guest, A: Alloc>(
+    bank: &mut Bank,
+    guest: &G,
+    alloc: &mut A,
+    image: usize,
+    row: &Row,
+    shape: RootShape,
+    regs: &Regs,
+) -> Result<u32> {
+    let va = row.va;
+    let (owner, cell, index) = match row.role {
+        Role::Root(_) => (0usize, row.cell, 0u32),
+        Role::Loop(_) => (
+            0,
+            row.cell,
+            u32::try_from(regs.r13).context("G5 loop index")?,
+        ),
+        Role::Triple(_) => (regs.rbx as usize, row.cell, 0),
+        _ => unreachable!(),
+    };
+    require(
+        owner != 0 || !matches!(row.role, Role::Triple(_)),
+        "missing shell owner",
+        va,
+    )?;
+    let handle = Handle {
+        image,
+        owner,
+        cell,
+        index,
+    };
+
+    // Cold guest storage. A non-null guest root means stock owns this slot.
+    let slot_value = match row.role {
+        Role::Root(_) => guest.cell(image, cell)?,
+        Role::Loop(_) => {
+            let array = guest.cell(image, cell)?;
+            require(array != 0, "loop array not allocated", va)?;
+            guest.u64_at(array as usize + 8 * index as usize)?
+        }
+        Role::Triple(_) => guest.u64_at(owner + 8 * cell as usize)?,
+        _ => unreachable!(),
+    };
+    let existing = bank.map.contains_key(&handle);
+    if slot_value != 0 {
+        require(!existing, "mixed native and stock ownership", va)?;
+        return Ok(STOCK);
+    }
+
+    let count = match shape.count {
+        Count::Fixed(n) => n,
+        Count::GuestTimes(config, mult) => {
+            let n = guest.u32_at(image + ELF_TO_PE + config as usize)?;
+            mult.checked_mul(n)
+                .context("G5 configured count overflow")?
+        }
+        Count::Positive => regs.rdi as u32,
+    };
+    // Recipe: every register and stack word of the stock call.
+    require(regs.rdi as u32 == count, "count", va)?;
+    require(regs.rsi as u32 == shape.stride, "stride", va)?;
+    require(regs.rdx as u32 == shape.kind, "kind", va)?;
+    require(regs.r8 as u32 == shape.opts, "options", va)?;
+    require(regs.r9 as u32 == shape.r9, "r9", va)?;
+    require(stack(guest, regs, 0)? == shape.stack0, "stack tag", va)?;
+    require(
+        stack(guest, regs, 1)? == shape.stack1,
+        "stack secondary",
+        va,
+    )?;
+    require(stack(guest, regs, 2)? == 0, "prior root", va)?;
+    if count == 0 {
+        // The stock factory rejects zero-sized buffers without touching the
+        // descriptor pools; keep that failure path.
+        return Ok(STOCK);
+    }
+    let total = u64::from(count) * u64::from(shape.stride);
+    let seed = read_seed(guest, regs.rcx, shape.seed, total, va)?;
+    if existing {
+        eprintln!("SkylineVice row 180 G5 recreate {va:#010x} cell {cell:#010x}");
+    }
+    match alloc.buffer(count, shape.stride, seed.as_deref()) {
+        Ok(backing) => {
+            bank.insert_root(handle, Res::Buffer(backing));
+            eprintln!(
+                "SkylineVice row 180 G5 root {va:#010x} cell {cell:#010x} index {index} bytes {total:#x}"
+            );
+            Ok(NATIVE)
+        }
+        Err(error) => {
+            bank.drop_views_of(handle);
+            bank.map.remove(&handle);
+            eprintln!("SkylineVice row 180 G5 root {va:#010x} native allocation failed: {error:#}");
+            Ok(FAILED)
+        }
+    }
+}
+
+fn read_seed<G: Guest>(
+    guest: &G,
+    rcx: u64,
+    seed: Seed,
+    total: u64,
+    va: u32,
+) -> Result<Option<Vec<u8>>> {
+    match seed {
+        Seed::None => {
+            require(rcx == 0, "unexpected seed descriptor", va)?;
+            Ok(None)
+        }
+        Seed::Exact(_) | Seed::Optional => {
+            if rcx == 0 {
+                require(
+                    matches!(seed, Seed::Optional),
+                    "missing seed descriptor",
+                    va,
+                )?;
+                return Ok(None);
+            }
+            let payload = guest.u64_at(rcx as usize)?;
+            let size = guest.u64_at(rcx as usize + 8)?;
+            let backing = guest.u64_at(rcx as usize + 0x10)?;
+            // A non-null backing makes the stock factory borrow title memory.
+            require(backing == 0, "seed descriptor borrows title memory", va)?;
+            if let Seed::Exact(expected) = seed {
+                require(size == u64::from(expected) && payload != 0, "seed size", va)?;
+            }
+            if payload == 0 || size == 0 {
+                // Stock skips the copy and leaves the storage untouched.
+                return Ok(None);
+            }
+            require(size <= total, "seed larger than buffer", va)?;
+            let mut bytes = vec![0; size as usize];
+            guest.read(payload as usize, &mut bytes)?;
+            Ok(Some(bytes))
+        }
+    }
+}
+
+fn decide_view<G: Guest, A: Alloc>(
+    bank: &mut Bank,
+    guest: &G,
+    _alloc: &mut A,
+    image: usize,
+    row: &Row,
+    root_cell: u32,
+    structured: bool,
+    regs: &Regs,
+) -> Result<u32> {
+    let va = row.va;
+    let root = Handle {
+        image,
+        owner: 0,
+        cell: root_cell,
+        index: 0,
+    };
+    let view = Handle {
+        image,
+        owner: 0,
+        cell: row.cell,
+        index: 0,
+    };
+    if !bank.map.contains_key(&root) {
+        // Stock root: the stock view path follows with its non-null root.
+        return Ok(STOCK);
+    }
+    let Some(backing) = bank.buffer_of(root) else {
+        // Tombstoned or failed root: the stock null-root diagnostic is the
+        // original continuation, never a fabricated view.
+        require(
+            guest.cell(image, row.cell)? == 0,
+            "view cell not null over retired root",
+            va,
+        )?;
+        return Ok(STOCK);
+    };
+    require(
+        regs.rdi == 0 && guest.cell(image, root_cell)? == 0,
+        "root cell not null",
+        va,
+    )?;
+    require(regs.rdx == 0, "prior alias", va)?;
+    require(guest.cell(image, row.cell)? == 0, "view cell not cold", va)?;
+    let mut recipe = [0u8; 12];
+    guest.read(regs.rsi as usize, &mut recipe)?;
+    require(
+        recipe == [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0],
+        "view recipe is not the full-range {0, UINT_MAX, 0}",
+        va,
+    )?;
+    bank.map.insert(
+        view,
+        Entry::Live(Res::View {
+            backing,
+            structured,
+        }),
+    );
+    bank.parents.insert(view, root);
+    eprintln!(
+        "SkylineVice row 180 G5 view {va:#010x} cell {:#010x} structured {structured}",
+        row.cell
+    );
+    Ok(NATIVE)
+}
+
+fn decide_image<G: Guest, A: Alloc>(
+    bank: &mut Bank,
+    guest: &G,
+    alloc: &mut A,
+    image: usize,
+    row: &Row,
+    shape: ImageShape,
+    regs: &Regs,
+) -> Result<u32> {
+    let va = row.va;
+    let handle = Handle {
+        image,
+        owner: 0,
+        cell: row.cell,
+        index: 0,
+    };
+    let existing = bank.map.contains_key(&handle);
+    if guest.cell(image, row.cell)? != 0 {
+        require(!existing, "mixed native and stock ownership", va)?;
+        return Ok(STOCK);
+    }
+    require(regs.rdi as u32 == shape.key, "target key", va)?;
+    require(regs.rsi == 0, "prior target", va)?;
+    require(
+        regs.r8 as u32 == 1 && regs.r9 as u32 == 0,
+        "target flags",
+        va,
+    )?;
+    require(stack(guest, regs, 0)? == shape.usage, "target usage", va)?;
+    require(
+        stack(guest, regs, 1)? == 0 && stack(guest, regs, 2)? == 0,
+        "target stack tail",
+        va,
+    )?;
+    require(
+        regs.rdx != 0 && regs.rcx != 0,
+        "missing target descriptors",
+        va,
+    )?;
+    let mut desc = [0u8; 14];
+    guest.read(regs.rdx as usize, &mut desc)?;
+    let mut clear = [0u8; 16];
+    guest.read(regs.rcx as usize, &mut clear)?;
+    require(desc[4..] == shape.desc_tail, "target descriptor recipe", va)?;
+    let width = u32::from(u16::from_le_bytes([desc[0], desc[1]]));
+    let height = u32::from(u16::from_le_bytes([desc[2], desc[3]]));
+    require(width != 0 && height != 0, "empty target", va)?;
+    if let Extent::Fixed(w, h) = shape.extent {
+        require(
+            width == u32::from(w) && height == u32::from(h),
+            "target extent",
+            va,
+        )?;
+    }
+    require(
+        u32::from_le_bytes(clear[0..4].try_into().unwrap()) == shape.clear0
+            && u32::from_le_bytes(clear[4..8].try_into().unwrap()) == 0,
+        "target clear recipe",
+        va,
+    )?;
+    let spec = ImageSpec {
+        width,
+        height,
+        format: desc[7],
+        usage: shape.usage,
+        clear0: shape.clear0,
+        sampled: false,
+    };
+    match alloc.image(spec, None) {
+        Ok(target) => {
+            bank.map.insert(handle, Entry::Live(Res::Image(target)));
+            eprintln!(
+                "SkylineVice row 180 G5 target {va:#010x} cell {:#010x} {width}x{height} fmt {:#x}",
+                row.cell, desc[7]
+            );
+            Ok(NATIVE)
+        }
+        Err(error) => {
+            bank.map.remove(&handle);
+            eprintln!(
+                "SkylineVice row 180 G5 target {va:#010x} native allocation failed: {error:#}"
+            );
+            Ok(FAILED)
+        }
+    }
+}
+
+/// 01BCBCD0 at 0409126F: `edi = 0, rsi = descriptor, edx = 0, rcx = inline
+/// source {payload, size, 0}, r8d = 8, r9d = 0`, stack (clear pointer, 0). The
+/// seed is the stack buffer filled by 064D9EB0 from the record, so the bytes are
+/// read, not assumed zero. Footprint is 128 x 1; the stock source is 4x/2x/1x
+/// larger than that footprint (inference: only the first level is sampled), so
+/// only the first `128 * texel` bytes are kept.
+fn decide_texture<G: Guest, A: Alloc>(
+    bank: &mut Bank,
+    guest: &G,
+    alloc: &mut A,
+    image: usize,
+    row: &Row,
+    regs: &Regs,
+) -> Result<u32> {
+    let va = row.va;
+    let handle = Handle {
+        image,
+        owner: 0,
+        cell: row.cell,
+        index: 0,
+    };
+    let existing = bank.map.contains_key(&handle);
+    if guest.cell(image, row.cell)? != 0 {
+        require(!existing, "mixed native and stock ownership", va)?;
+        return Ok(STOCK);
+    }
+    require(
+        regs.rdi as u32 == 0 && regs.rdx as u32 == 0,
+        "texture key/prior",
+        va,
+    )?;
+    require(
+        regs.r8 as u32 == 8 && regs.r9 as u32 == 0,
+        "texture flags",
+        va,
+    )?;
+    require(
+        regs.rsi != 0 && regs.rcx != 0,
+        "missing texture descriptors",
+        va,
+    )?;
+    require(stack(guest, regs, 1)? == 0, "texture stack tail", va)?;
+    let mut clear = [0u8; 16];
+    guest.read(stack(guest, regs, 0)? as usize, &mut clear)?;
+    require(clear == [0; 16], "texture clear recipe", va)?;
+    let mut desc = [0u8; 14];
+    guest.read(regs.rsi as usize, &mut desc)?;
+    require(
+        desc[0..4] == [0x80, 0, 1, 0]
+            && desc[4..7] == [1, 0, 0]
+            && desc[8..] == [0xff, 0, 1, 0, 0, 0],
+        "texture descriptor recipe",
+        va,
+    )?;
+    let format = desc[7];
+    let (texel, source) = match format {
+        0x0a => (8usize, 0x1000u64),
+        0x22 => (4, 0x400),
+        0x36 => (2, 0x100),
+        _ => bail!("G5 cut {va:#010x}: unsupported record texture format {format:#x}"),
+    };
+    let payload = guest.u64_at(regs.rcx as usize)?;
+    let size = guest.u64_at(regs.rcx as usize + 8)?;
+    let backing = guest.u64_at(regs.rcx as usize + 0x10)?;
+    require(
+        payload != 0 && size == source && backing == 0,
+        "texture seed descriptor",
+        va,
+    )?;
+    let mut bytes = vec![0u8; 128 * texel];
+    guest.read(payload as usize, &mut bytes)?;
+    let spec = ImageSpec {
+        width: 128,
+        height: 1,
+        format,
+        usage: 8,
+        clear0: 0,
+        sampled: true,
+    };
+    match alloc.image(spec, Some(&bytes)) {
+        Ok(texture) => {
+            bank.map.insert(handle, Entry::Live(Res::Image(texture)));
+            eprintln!(
+                "SkylineVice row 180 G5 record texture {va:#010x} cell {:#010x} fmt {format:#x}",
+                row.cell
+            );
+            Ok(NATIVE)
+        }
+        Err(error) => {
+            bank.map.remove(&handle);
+            eprintln!(
+                "SkylineVice row 180 G5 record texture {va:#010x} native allocation failed: {error:#}"
+            );
+            Ok(FAILED)
+        }
+    }
+}
+
+fn tri_state(op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
+    match work() {
+        Ok(result) => result,
+        Err(error) => {
+            eprintln!("SkylineVice row 180 G5 {op}: {error:#}");
+            REFUSE
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Exports
+// ---------------------------------------------------------------------------
+
+/// One producer cut. Returns STOCK (replay the stock call), NATIVE or FAILED
+/// (resume after the call with RAX = 0) or REFUSE (UD2).
+///
+/// # Safety
+/// `frame` is the saved-register frame of the detoured call (R11 at [0], R9 at
+/// +0x10, R8 +0x18, RDI +0x20, RSI +0x28, RDX +0x30, RCX +0x38, original RSP
+/// +0xD0). `rbp`, `rbx` and `r13` are the live values at the call. `image` is
+/// the retail PE base. Calls are serialized by the title producers.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_cut(
+    image: usize,
+    site: u32,
+    frame: *const u64,
+    rbp: usize,
+    rbx: usize,
+    r13: usize,
+) -> u32 {
+    tri_state(&format!("cut {site:#010x}"), || {
+        ensure!(!frame.is_null(), "null G5 frame");
+        // SAFETY: the shim passes its own saved-register frame (0xD8+ bytes).
+        let f = |i: usize| unsafe { *frame.add(i) };
+        let regs = Regs {
+            rdi: f(F_RDI),
+            rsi: f(F_RSI),
+            rdx: f(F_RDX),
+            rcx: f(F_RCX),
+            r8: f(F_R8),
+            r9: f(F_R9),
+            sp: 0,
+            rbp: rbp as u64,
+            rbx: rbx as u64,
+            r13: r13 as u64,
+        };
+        // The original RSP is the frame address + 0xD0, not a stored value.
+        let regs = Regs {
+            sp: frame as u64 + F_SP_BYTES,
+            ..regs
+        };
+        with_bank(|bank| {
+            let guest = Process;
+            match with_startup_device(|instance, physical, device| {
+                let mut alloc = DeviceAlloc {
+                    instance,
+                    physical,
+                    device,
+                };
+                decide(bank, &guest, &mut alloc, image, site, &regs)
+            }) {
+                Ok(result) => Ok(result),
+                // No renderer device yet: native allocation cannot run. Decide
+                // with an allocator that reports it, so admission errors still
+                // refuse and admitted calls take the original null path.
+                Err(_) => decide(bank, &guest, &mut NoDevice, image, site, &regs),
+            }
+        })
+    })
+}
+
+struct NoDevice;
+
+impl Alloc for NoDevice {
+    fn buffer(&mut self, _: u32, _: u32, _: Option<&[u8]>) -> Result<Arc<Backing>> {
+        bail!("no renderer device")
+    }
+
+    fn image(&mut self, _: ImageSpec, _: Option<&[u8]>) -> Result<Arc<NativeImage>> {
+        bail!("no renderer device")
+    }
+}
+
+/// Retire every native resource published into guest cell `cell` (all array
+/// indices for loop cells), at the stock teardown load of that cell. The load
+/// is replayed afterwards and reads the null the guest always held.
+///
+/// # Safety
+/// Pass the live PE base; serialized against the producers.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_retire(image: usize, cell: u32) -> u32 {
+    tri_state("retire", || {
+        ensure!(image != 0, "missing title image");
+        with_bank(|bank| {
+            Ok(if bank.retire_cell(image, cell) {
+                NATIVE
+            } else {
+                STOCK
+            })
+        })
+    })
+}
+
+/// Ownership guard for direct stock readers of a withheld cell. Pending,
+/// published and retired cells are all native so unported readers trap.
+///
+/// # Safety
+/// Pass the live PE base.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_status(image: usize, cell: u32) -> u32 {
+    tri_state("status", || {
+        ensure!(image != 0, "missing title image");
+        with_bank(|bank| {
+            Ok(if bank.owns_cell(image, cell) {
+                NATIVE
+            } else {
+                STOCK
+            })
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IMAGE: usize = 0x4000_0000;
+    const SP: u64 = 0x1000_0000;
+    const RBP: u64 = 0x2000_0000;
+    const DESC: u64 = 0x3000_0000;
+
+    #[derive(Default)]
+    struct Fake {
+        mem: BTreeMap<usize, u8>,
+    }
+
+    impl Fake {
+        fn put(&mut self, address: usize, bytes: &[u8]) {
+            for (i, b) in bytes.iter().enumerate() {
+                self.mem.insert(address + i, *b);
+            }
+        }
+
+        fn put64(&mut self, address: usize, value: u64) {
+            self.put(address, &value.to_le_bytes());
+        }
+
+        fn elf(&mut self, cell: u32, value: u64) {
+            self.put64(IMAGE + ELF_TO_PE + cell as usize, value);
+        }
+    }
+
+    impl Guest for Fake {
+        fn read(&self, address: usize, out: &mut [u8]) -> Result<()> {
+            for (i, slot) in out.iter_mut().enumerate() {
+                *slot = *self
+                    .mem
+                    .get(&(address + i))
+                    .context("unmapped fake guest byte")?;
+            }
+            Ok(())
+        }
+    }
+
+    struct Counting {
+        buffers: Vec<(u32, u32, Option<Vec<u8>>)>,
+        images: Vec<ImageSpec>,
+        fail: bool,
+    }
+
+    impl Alloc for Counting {
+        fn buffer(&mut self, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
+            ensure!(!self.fail, "injected allocation failure");
+            self.buffers.push((count, stride, seed.map(<[u8]>::to_vec)));
+            Ok(Arc::new(Backing {
+                buffer: None,
+                count,
+                stride,
+                range: u64::from(count) * u64::from(stride),
+                seeded: seed.is_some(),
+            }))
+        }
+
+        fn image(&mut self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>> {
+            ensure!(!self.fail, "injected allocation failure");
+            self.images.push(spec);
+            Ok(Arc::new(NativeImage {
+                pending_upload: upload.map(<[u8]>::to_vec),
+                device: None,
+                image: vk::Image::null(),
+                memory: vk::DeviceMemory::null(),
+                view: vk::ImageView::null(),
+                spec,
+            }))
+        }
+    }
+
+    fn counting() -> Counting {
+        Counting {
+            buffers: vec![],
+            images: vec![],
+            fail: false,
+        }
+    }
+
+    /// Build the registers and guest memory of the stock call for a row.
+    fn setup(row: &Row, count: u32) -> (Fake, Regs) {
+        let mut g = Fake::default();
+        g.put64(
+            RBP as usize + 8,
+            (IMAGE + ELF_TO_PE) as u64 + u64::from(row.ret),
+        );
+        let mut regs = Regs {
+            rdi: 0,
+            rsi: 0,
+            rdx: 0,
+            rcx: 0,
+            r8: 0,
+            r9: 0,
+            sp: SP,
+            rbp: RBP,
+            rbx: 0x5000_0000,
+            r13: 3,
+        };
+        g.put64(SP as usize + 16, 0);
+        match row.role {
+            Role::Root(s) | Role::Loop(s) | Role::Triple(s) => {
+                regs.rdi = u64::from(count);
+                regs.rsi = u64::from(s.stride);
+                regs.rdx = u64::from(s.kind);
+                regs.r8 = u64::from(s.opts);
+                regs.r9 = u64::from(s.r9);
+                g.put64(SP as usize, s.stack0);
+                g.put64(SP as usize + 8, s.stack1);
+                match row.role {
+                    Role::Root(_) => g.elf(row.cell, 0),
+                    Role::Loop(_) => {
+                        g.elf(row.cell, 0x6000_0000);
+                        g.put64(0x6000_0000 + 8 * 3, 0);
+                    }
+                    _ => g.put64(0x5000_0000 + 8 * row.cell as usize, 0),
+                }
+                match s.seed {
+                    Seed::None | Seed::Optional => {}
+                    Seed::Exact(size) => {
+                        regs.rcx = DESC;
+                        g.put64(DESC as usize, DESC + 0x100);
+                        g.put64(DESC as usize + 8, u64::from(size));
+                        g.put64(DESC as usize + 0x10, 0);
+                        g.put(DESC as usize + 0x100, &vec![0xAB; size as usize]);
+                    }
+                }
+            }
+            Role::View { root, .. } => {
+                regs.rsi = DESC;
+                g.put(
+                    DESC as usize,
+                    &[0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0],
+                );
+                g.elf(row.cell, 0);
+                g.elf(root, 0);
+            }
+            Role::Texture => {
+                // Formats cycle with the cell: 0x0a/0x1000 first, 0x22/0x400 second.
+                let (fmt, size) = if row.cell == 0x0CC6_5B20 {
+                    (0x0a, 0x1000u64)
+                } else {
+                    (0x22, 0x400)
+                };
+                regs.r8 = 8;
+                regs.rsi = DESC + 0x200;
+                regs.rcx = DESC + 0x300;
+                g.put64(SP as usize, DESC + 0x400);
+                g.put64(SP as usize + 8, 0);
+                g.put(DESC as usize + 0x400, &[0u8; 16]);
+                g.put(
+                    DESC as usize + 0x200,
+                    &[0x80, 0, 1, 0, 1, 0, 0, fmt, 0xff, 0, 1, 0, 0, 0],
+                );
+                g.put64(DESC as usize + 0x300, DESC + 0x1000);
+                g.put64(DESC as usize + 0x308, size);
+                g.put64(DESC as usize + 0x310, 0);
+                let data: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+                g.put(DESC as usize + 0x1000, &data);
+                g.elf(row.cell, 0);
+            }
+            Role::Image(s) => {
+                regs.rdi = u64::from(s.key);
+                regs.r8 = 1;
+                g.put64(SP as usize, s.usage);
+                g.put64(SP as usize + 8, 0);
+                regs.rdx = DESC;
+                regs.rcx = DESC + 0x40;
+                let (w, h) = match s.extent {
+                    Extent::Fixed(w, h) => (w, h),
+                    Extent::Dynamic => (640, 360),
+                };
+                let mut desc = Vec::new();
+                desc.extend_from_slice(&w.to_le_bytes());
+                desc.extend_from_slice(&h.to_le_bytes());
+                desc.extend_from_slice(&s.desc_tail);
+                g.put(DESC as usize, &desc);
+                let mut clear = [0u8; 16];
+                clear[0..4].copy_from_slice(&s.clear0.to_le_bytes());
+                g.put(DESC as usize + 0x40, &clear);
+                g.elf(row.cell, 0);
+            }
+        }
+        (g, regs)
+    }
+
+    fn row(va: u32, ret: u32) -> Row {
+        *ROWS
+            .iter()
+            .find(|r| r.va == va && r.ret == ret)
+            .expect("row")
+    }
+
+    #[test]
+    fn table_is_unique_and_views_have_roots() {
+        let mut seen = std::collections::BTreeSet::new();
+        for r in ROWS {
+            assert!(
+                seen.insert((r.va, r.ret)),
+                "duplicate {:#x}/{:#x}",
+                r.va,
+                r.ret
+            );
+            if let Role::View { root, .. } = r.role {
+                assert!(
+                    ROWS.iter().any(|p| matches!(p.role, Role::Root(_))
+                        && p.cell == root
+                        && p.ret == r.ret),
+                    "view {:#x} has no root",
+                    r.va
+                );
+            }
+        }
+        assert_eq!(ROWS.len(), 43);
+        // 39 distinct cut addresses: the three triple sites repeat per caller and
+        // the two C29 rows share 0409126F.
+        assert_eq!(cut_sites().len(), 39);
+    }
+
+    #[test]
+    fn every_root_view_and_image_row_admits_and_a_changed_recipe_refuses() {
+        for r in ROWS {
+            let count = match r.role {
+                Role::Root(RootShape {
+                    count: Count::Fixed(n),
+                    ..
+                })
+                | Role::Loop(RootShape {
+                    count: Count::Fixed(n),
+                    ..
+                })
+                | Role::Triple(RootShape {
+                    count: Count::Fixed(n),
+                    ..
+                }) => n,
+                Role::Root(RootShape {
+                    count: Count::GuestTimes(..),
+                    ..
+                }) => 12,
+                _ => 7,
+            };
+            let mut bank = Bank::default();
+            let mut alloc = counting();
+            // Views need their root first.
+            if let Role::View { root, .. } = r.role {
+                let parent = ROWS
+                    .iter()
+                    .find(|p| matches!(p.role, Role::Root(_)) && p.cell == root && p.ret == r.ret)
+                    .unwrap();
+                let (mut pg, pregs) = setup(
+                    parent,
+                    match parent.role {
+                        Role::Root(RootShape {
+                            count: Count::Fixed(n),
+                            ..
+                        }) => n,
+                        _ => 12,
+                    },
+                );
+                pg.elf(0x0C62_B9E0, 4);
+                assert_eq!(
+                    decide(&mut bank, &pg, &mut alloc, IMAGE, parent.va, &pregs).unwrap(),
+                    NATIVE
+                );
+            }
+            let (mut g, regs) = setup(r, count);
+            g.elf(0x0C62_B9E0, 4);
+            assert_eq!(
+                decide(&mut bank, &g, &mut alloc, IMAGE, r.va, &regs).unwrap(),
+                NATIVE,
+                "{:#x}",
+                r.va
+            );
+            // Wrong enclosing return word: stock.
+            g.put64(RBP as usize + 8, 0xdead_beef);
+            assert_eq!(
+                decide(
+                    &mut Bank::default(),
+                    &g,
+                    &mut counting(),
+                    IMAGE,
+                    r.va,
+                    &regs
+                )
+                .unwrap(),
+                STOCK
+            );
+        }
+    }
+
+    #[test]
+    fn root_recipe_mismatches_refuse() {
+        let r = row(0x0637_ECE3, C15);
+        let mut mutate: Vec<Box<dyn Fn(&mut Fake, &mut Regs)>> = vec![
+            Box::new(|_, regs| regs.rdi = 0x11),
+            Box::new(|_, regs| regs.rsi = 8),
+            Box::new(|_, regs| regs.rdx = 2),
+            Box::new(|_, regs| regs.r8 = 0x88),
+            Box::new(|_, regs| regs.r9 = 1),
+            Box::new(|_, regs| regs.rcx = 0x1234),
+            Box::new(|g, _| g.put64(SP as usize, 0x27)),
+            Box::new(|g, _| g.put64(SP as usize + 8, 0)),
+            Box::new(|g, _| g.put64(SP as usize + 16, 0xdead)),
+        ];
+        for (i, m) in mutate.drain(..).enumerate() {
+            let (mut g, mut regs) = setup(&r, 0x10);
+            m(&mut g, &mut regs);
+            let mut bank = Bank::default();
+            assert!(
+                decide(&mut bank, &g, &mut counting(), IMAGE, r.va, &regs).is_err(),
+                "mutation {i}"
+            );
+            assert!(bank.is_empty(), "mutation {i} must not register anything");
+        }
+    }
+
+    #[test]
+    fn occupied_cell_is_stock_failure_is_null_and_zero_count_is_stock() {
+        let r = row(0x014C_CE3B, C22);
+        let (mut g, regs) = setup(&r, 6000);
+        let mut bank = Bank::default();
+        g.elf(r.cell, 0x1234_5678);
+        assert_eq!(
+            decide(&mut bank, &g, &mut counting(), IMAGE, r.va, &regs).unwrap(),
+            STOCK
+        );
+        g.elf(r.cell, 0);
+        let mut failing = counting();
+        failing.fail = true;
+        assert_eq!(
+            decide(&mut bank, &g, &mut failing, IMAGE, r.va, &regs).unwrap(),
+            FAILED
+        );
+        assert!(bank.is_empty());
+        // Config-derived zero count (C25 second root) keeps the stock rejection.
+        let r2 = row(0x064D_8683, C25);
+        let (mut g2, mut regs2) = setup(&r2, 0);
+        g2.elf(0x0C62_B9E0, 0);
+        regs2.rdi = 0;
+        assert_eq!(
+            decide(&mut bank, &g2, &mut counting(), IMAGE, r2.va, &regs2).unwrap(),
+            STOCK
+        );
+        assert!(bank.is_empty());
+    }
+
+    #[test]
+    fn views_need_a_native_root_a_null_root_cell_and_the_full_range_recipe() {
+        let root = row(0x0637_ED1A, C15);
+        let v = row(0x0637_EE24, C15);
+        let mut bank = Bank::default();
+        let (gv, regs_v) = setup(&v, 0);
+        // No native root: stock continues (stock root, or the null-root diagnostic).
+        assert_eq!(
+            decide(&mut bank, &gv, &mut counting(), IMAGE, v.va, &regs_v).unwrap(),
+            STOCK
+        );
+        let (gr, regs_r) = setup(&root, 0x1000);
+        assert_eq!(
+            decide(&mut bank, &gr, &mut counting(), IMAGE, root.va, &regs_r).unwrap(),
+            NATIVE
+        );
+        assert_eq!(
+            decide(&mut bank, &gv, &mut counting(), IMAGE, v.va, &regs_v).unwrap(),
+            NATIVE
+        );
+        assert!(bank.owns_cell(IMAGE, 0x0CDE_6F08) && bank.owns_cell(IMAGE, 0x0CDE_6EE0));
+        // Partial recipes refuse.
+        let (mut gp, regs_p) = setup(&row(0x0637_EDA4, C15), 0);
+        gp.put(DESC as usize + 8, &[1, 0, 0, 0]);
+        assert!(decide(&mut bank, &gp, &mut counting(), IMAGE, 0x0637_EDA4, &regs_p).is_err());
+        // Root recreation drops its views.
+        assert_eq!(
+            decide(&mut bank, &gr, &mut counting(), IMAGE, root.va, &regs_r).unwrap(),
+            NATIVE
+        );
+        assert!(!bank.owns_cell(IMAGE, 0x0CDE_6F08));
+    }
+
+    #[test]
+    fn seeds_are_copied_borrowed_memory_refuses_and_loops_key_by_index() {
+        let r = row(0x064D_880E, C25);
+        let (mut g, regs) = setup(&r, 1);
+        let mut alloc = counting();
+        let mut bank = Bank::default();
+        assert_eq!(
+            decide(&mut bank, &g, &mut alloc, IMAGE, r.va, &regs).unwrap(),
+            NATIVE
+        );
+        assert_eq!(alloc.buffers[0].2.as_ref().unwrap(), &vec![0xAB; 0x44]);
+        g.put64(DESC as usize + 0x10, 0x9999);
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &g,
+                &mut counting(),
+                IMAGE,
+                r.va,
+                &regs
+            )
+            .is_err()
+        );
+        // Loop element roots: distinct indices coexist and retire together.
+        let l = row(0x064D_876A, C25);
+        let (mut gl, mut regs_l) = setup(&l, 0x104);
+        let mut bank = Bank::default();
+        for idx in [3u64, 4] {
+            regs_l.r13 = idx;
+            gl.put64(0x6000_0000 + 8 * idx as usize, 0);
+            assert_eq!(
+                decide(&mut bank, &gl, &mut counting(), IMAGE, l.va, &regs_l).unwrap(),
+                NATIVE
+            );
+        }
+        assert_eq!(bank.map.len(), 2);
+        assert!(bank.owns_cell(IMAGE, 0x0C59_FDF8));
+        assert!(bank.retire_cell(IMAGE, 0x0C59_FDF8));
+        assert!(
+            bank.owns_cell(IMAGE, 0x0C59_FDF8),
+            "tombstones keep readers trapped"
+        );
+        assert!(!bank.retire_cell(IMAGE, 0x0C59_FE00));
+    }
+
+    #[test]
+    fn triples_key_by_shell_and_slot_and_follow_the_caller_recipe() {
+        let t = row(0x025D_3426, C24_TRIPLE);
+        let (g, regs) = setup(&t, 4096);
+        let mut bank = Bank::default();
+        assert_eq!(
+            decide(&mut bank, &g, &mut counting(), IMAGE, t.va, &regs).unwrap(),
+            NATIVE
+        );
+        let other = Regs {
+            rbx: 0x5100_0000,
+            ..regs
+        };
+        let mut g2 = setup(&t, 4096).0;
+        g2.put64(0x5100_0000, 0);
+        assert_eq!(
+            decide(&mut bank, &g2, &mut counting(), IMAGE, t.va, &other).unwrap(),
+            NATIVE
+        );
+        assert_eq!(bank.map.len(), 2);
+        // Triples publish no ELF cell, so there is nothing for readers to test.
+        assert!(!bank.owns_cell(IMAGE, 0));
+        // The C20 recipe is rejected under the C24 return word and vice versa.
+        let c20 = row(0x025D_3426, C20_TRIPLE);
+        let (mut g3, regs3) = setup(&c20, 0x1000);
+        g3.put64(
+            RBP as usize + 8,
+            (IMAGE + ELF_TO_PE) as u64 + u64::from(C24_TRIPLE),
+        );
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &g3,
+                &mut counting(),
+                IMAGE,
+                c20.va,
+                &regs3
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn targets_check_descriptor_clear_extent_and_unknown_formats() {
+        let t = row(0x0648_0424, C24_TARGETS);
+        let (mut g, regs) = setup(&t, 0);
+        let mut alloc = counting();
+        let mut bank = Bank::default();
+        assert_eq!(
+            decide(&mut bank, &g, &mut alloc, IMAGE, t.va, &regs).unwrap(),
+            NATIVE
+        );
+        assert_eq!(
+            (
+                alloc.images[0].width,
+                alloc.images[0].height,
+                alloc.images[0].format
+            ),
+            (640, 360, 0x37)
+        );
+        // Changed clear value, descriptor byte or unmapped format refuse.
+        g.put(DESC as usize + 0x40, &[0, 0, 0, 0]);
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &g,
+                &mut counting(),
+                IMAGE,
+                t.va,
+                &regs
+            )
+            .is_err()
+        );
+        let w = row(0x0386_A676, C20_WRAPPER);
+        let (mut gw, regs_w) = setup(&w, 0);
+        gw.put(DESC as usize + 4 + 5, &[0x99]);
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &gw,
+                &mut counting(),
+                IMAGE,
+                w.va,
+                &regs_w
+            )
+            .is_err()
+        );
+        assert!(format_of(0x37).is_ok() && format_of(0x29).is_ok() && format_of(0x1a).is_err());
+        let d = row(0x0386_AC3D, C20_DIRECT);
+        let (gd, regs_d) = setup(&d, 0);
+        assert_eq!(
+            decide(
+                &mut Bank::default(),
+                &gd,
+                &mut counting(),
+                IMAGE,
+                d.va,
+                &regs_d
+            )
+            .unwrap(),
+            NATIVE
+        );
+    }
+
+    #[test]
+    fn record_textures_copy_their_cpu_seed_and_refuse_changed_recipes() {
+        let first = row(0x0409_126F, C29_FIRST);
+        let second = row(0x0409_126F, C29_SECOND);
+        let mut bank = Bank::default();
+        let mut alloc = counting();
+        for r in [first, second] {
+            let (g, regs) = setup(&r, 0);
+            assert_eq!(
+                decide(&mut bank, &g, &mut alloc, IMAGE, r.va, &regs).unwrap(),
+                NATIVE
+            );
+        }
+        assert_eq!(alloc.images.len(), 2);
+        assert_eq!(
+            (alloc.images[0].format, alloc.images[1].format),
+            (0x0a, 0x22)
+        );
+        assert!(
+            alloc
+                .images
+                .iter()
+                .all(|s| (s.width, s.height, s.sampled) == (128, 1, true))
+        );
+        let a = acquire_image_in(&bank, 0x0CC6_5B20).unwrap();
+        let b = acquire_image_in(&bank, 0x0CC6_5B30).unwrap();
+        assert_eq!(a.pending_upload().unwrap().len(), 128 * 8);
+        assert_eq!(b.pending_upload().unwrap().len(), 128 * 4);
+        assert_eq!(a.pending_upload().unwrap()[..4], [0, 1, 2, 3]);
+        // Changed descriptor, source size, backing or clear refuse; null stays stock.
+        let (mut g, regs) = setup(&first, 0);
+        g.put(DESC as usize + 0x200 + 7, &[0x1c]);
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &g,
+                &mut counting(),
+                IMAGE,
+                first.va,
+                &regs
+            )
+            .is_err()
+        );
+        let (mut g, regs) = setup(&first, 0);
+        g.put64(DESC as usize + 0x308, 0x2000);
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &g,
+                &mut counting(),
+                IMAGE,
+                first.va,
+                &regs
+            )
+            .is_err()
+        );
+        let (mut g, regs) = setup(&first, 0);
+        g.put64(DESC as usize + 0x310, 0x1234);
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &g,
+                &mut counting(),
+                IMAGE,
+                first.va,
+                &regs
+            )
+            .is_err()
+        );
+        let (mut g, regs) = setup(&first, 0);
+        g.put(DESC as usize + 0x400, &[1]);
+        assert!(
+            decide(
+                &mut Bank::default(),
+                &g,
+                &mut counting(),
+                IMAGE,
+                first.va,
+                &regs
+            )
+            .is_err()
+        );
+        let (mut g, regs) = setup(&first, 0);
+        g.elf(first.cell, 0x1111);
+        assert_eq!(
+            decide(
+                &mut Bank::default(),
+                &g,
+                &mut counting(),
+                IMAGE,
+                first.va,
+                &regs
+            )
+            .unwrap(),
+            STOCK
+        );
+        assert!(format_of(0x0a).is_ok() && format_of(0x22).is_ok() && format_of(0x36).is_ok());
+    }
+
+    #[test]
+    fn extern_status_and_retire_follow_the_registry() {
+        // Separate synthetic image id: the shared static is only touched here.
+        let image = 0x7000_0000usize;
+        unsafe {
+            assert_eq!(skylinevice_row180_ph_g5_status(image, 0x0C37_6C20), STOCK);
+            assert_eq!(skylinevice_row180_ph_g5_retire(image, 0x0C37_6C20), STOCK);
+            assert_eq!(skylinevice_row180_ph_g5_status(0, 1), REFUSE);
+        }
+        with_bank(|bank| {
+            bank.map.insert(
+                Handle {
+                    image,
+                    owner: 0,
+                    cell: 0x0C37_6C20,
+                    index: 0,
+                },
+                Entry::Live(Res::Buffer(Arc::new(Backing {
+                    buffer: None,
+                    count: 1,
+                    stride: 1,
+                    range: 1,
+                    seeded: false,
+                }))),
+            );
+            Ok(())
+        })
+        .unwrap();
+        unsafe {
+            assert_eq!(skylinevice_row180_ph_g5_status(image, 0x0C37_6C20), NATIVE);
+            assert_eq!(skylinevice_row180_ph_g5_retire(image, 0x0C37_6C20), NATIVE);
+            assert_eq!(skylinevice_row180_ph_g5_status(image, 0x0C37_6C20), NATIVE);
+        }
+        with_bank(|bank| {
+            bank.clear();
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn limits_follow_the_vulkan_buffer_range_rules() {
+        let minimum = Limits {
+            max_storage_buffer_range: 1 << 27,
+            max_memory_allocation_size: 1 << 30,
+            max_buffer_size: Some(1 << 30),
+        };
+        // Largest G5 buffer: C25 first root 0x1ADC0 * 0x64.
+        assert!(minimum.check(0x1_ADC0 * 0x64).is_ok());
+        assert!(minimum.check(0x4_0000 * 4).is_ok());
+        assert!(minimum.check(0).is_err());
+        assert!(minimum.check((1 << 27) + 1).is_err());
+    }
+
+    /// Real device: root, seeded root, full-range binding, D16 and R32F
+    /// targets through the production allocator and admission code.
+    #[test]
+    #[ignore = "needs a Vulkan device"]
+    fn vulkan_banks_and_targets() {
+        unsafe {
+            let entry = ash::Entry::load().unwrap();
+            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+            let instance = entry
+                .create_instance(
+                    &vk::InstanceCreateInfo::default().application_info(&app),
+                    None,
+                )
+                .unwrap();
+            let physical = instance.enumerate_physical_devices().unwrap()[0];
+            let name = instance
+                .get_physical_device_properties(physical)
+                .device_name_as_c_str()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            eprintln!("G5 Vulkan device: {name}");
+            let family = instance
+                .get_physical_device_queue_family_properties(physical)
+                .iter()
+                .position(|f| f.queue_flags.contains(vk::QueueFlags::COMPUTE))
+                .unwrap() as u32;
+            let priority = [1.0];
+            let queue = [vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(family)
+                .queue_priorities(&priority)];
+            let device = instance
+                .create_device(
+                    physical,
+                    &vk::DeviceCreateInfo::default().queue_create_infos(&queue),
+                    None,
+                )
+                .unwrap();
+            eprintln!("{:?}", Limits::query(&instance, physical));
+            let mut alloc = DeviceAlloc {
+                instance: &instance,
+                physical,
+                device: &device,
+            };
+            let mut bank = Bank::default();
+            // C25's largest root, a seeded C25 final root, a C27 view pair.
+            for (va, ret, count) in [
+                (0x064D_864Bu32, C25, 0x1_ADC0u32),
+                (0x064D_880E, C25, 1),
+                (0x025D_45AE, C27, 0x4_0000),
+            ] {
+                let r = row(va, ret);
+                let (g, regs) = setup(&r, count);
+                assert_eq!(
+                    decide(&mut bank, &g, &mut alloc, IMAGE, va, &regs).unwrap(),
+                    NATIVE
+                );
+            }
+            for va in [0x025D_45D9u32, 0x025D_4604] {
+                let r = row(va, C27);
+                let (g, regs) = setup(&r, 0);
+                assert_eq!(
+                    decide(&mut bank, &g, &mut alloc, IMAGE, va, &regs).unwrap(),
+                    NATIVE
+                );
+            }
+            let big = bank
+                .buffer_of(Handle {
+                    image: IMAGE,
+                    owner: 0,
+                    cell: 0x0C59_FE08,
+                    index: 0,
+                })
+                .unwrap();
+            assert_eq!(big.binding().range, 0x1_ADC0 * 0x64);
+            assert_ne!(big.buffer(), vk::Buffer::null());
+            let seeded = bank
+                .buffer_of(Handle {
+                    image: IMAGE,
+                    owner: 0,
+                    cell: 0x0C59_FE30,
+                    index: 0,
+                })
+                .unwrap();
+            assert!(seeded.seeded() && seeded.binding().range == 0x44);
+            // Targets.
+            for (va, ret) in [
+                (0x0648_0424u32, C24_TARGETS),
+                (0x0386_A676, C20_WRAPPER),
+                (0x0386_AC3D, C20_DIRECT),
+            ] {
+                let r = row(va, ret);
+                let (g, regs) = setup(&r, 0);
+                assert_eq!(
+                    decide(&mut bank, &g, &mut alloc, IMAGE, va, &regs).unwrap(),
+                    NATIVE
+                );
+            }
+            let c29 = row(0x0409_126F, C29_FIRST);
+            let (g, regs) = setup(&c29, 0);
+            assert_eq!(
+                decide(&mut bank, &g, &mut alloc, IMAGE, c29.va, &regs).unwrap(),
+                NATIVE
+            );
+            let lut = acquire_image_in(&bank, 0x0CC6_5B20).unwrap();
+            assert_eq!(
+                (lut.extent().width, lut.extent().height, lut.format()),
+                (128, 1, 0x0a)
+            );
+            assert_ne!(lut.view(), vk::ImageView::null());
+            assert_eq!(lut.pending_upload().unwrap().len(), 1024);
+            let d16 = acquire_image_in(&bank, 0x0BF0_3050).unwrap();
+            assert_eq!(
+                (d16.extent().width, d16.extent().height, d16.format()),
+                (640, 360, 0x37)
+            );
+            assert_ne!(d16.view(), vk::ImageView::null());
+            let f32t = acquire_image_in(&bank, 0x0BE8_4908).unwrap();
+            assert_eq!(f32t.extent().width, 64);
+            // Teardown: views and roots retire; a held lease survives.
+            let held = acquire_image_in(&bank, 0x0BF0_3050).unwrap();
+            for cell in [
+                0x0C59_FE08,
+                0x0C59_FE30,
+                0x0B3F_5980,
+                0x0B3F_5A10,
+                0x0B3F_5A50,
+                0x0BF0_3050,
+            ] {
+                assert!(bank.retire_cell(IMAGE, cell));
+            }
+            assert!(bank.retire_cell(IMAGE, 0x0CC6_5B20));
+            assert_ne!(held.view(), vk::ImageView::null());
+            drop(held);
+            drop(d16);
+            drop(f32t);
+            drop(lut);
+            drop(big);
+            drop(seeded);
+            bank.clear();
+            device.destroy_device(None);
+            instance.destroy_instance(None);
+        }
+    }
+
+    fn acquire_image_in(bank: &Bank, cell: u32) -> Option<Arc<NativeImage>> {
+        match bank.map.get(&Handle {
+            image: IMAGE,
+            owner: 0,
+            cell,
+            index: 0,
+        }) {
+            Some(Entry::Live(Res::Image(i))) => Some(i.clone()),
+            _ => None,
+        }
+    }
+}

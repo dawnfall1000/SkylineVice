@@ -73,6 +73,8 @@ mod startup_lod_resources;
 mod startup_frame_record_buffer;
 mod startup_row180_arena_consumers;
 mod startup_row180_default_buffer;
+mod startup_row180_ph_g3;
+mod startup_row180_ph_g5;
 mod startup_row180_descriptor_banks;
 mod startup_row180_tiled_buffers;
 mod startup_row180_tiled_raw_buffers;

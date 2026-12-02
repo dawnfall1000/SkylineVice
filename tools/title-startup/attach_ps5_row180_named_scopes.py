@@ -6,6 +6,7 @@ from attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {key: f"skylinevice_{symbol}".encode() for key, symbol in (
     ("prepare", "prepare_row180_named_scope"),
+    ("graph", "prepare_row180_graph_scope"),
     ("project", "project_row180_named_scope"),
     ("retire", "retire_row180_named_scope"),
     ("mask", "row180_named_scope_mask"),
@@ -21,6 +22,23 @@ _CTORS = (
     (0x0647CEB7, 0x0BF00088, 0x082D9447, 1, 2, 0x0647CED2),
     (0x0647CED2, 0x0BF00090, 0xE6338380, 2, 1, 0x0647CEED),
 )
+_GRAPH = (
+    # Compute-graph owners reaching the same constructor. Fields: constructor
+    # return PC, hash, kind, policy, wrapper-return word at [rbp+0x28] (first
+    # shell of a heap pair via the non-tail 02F38D98 call; else None), return
+    # of the owning function found by the rbp chain (None for static cells),
+    # frame hops from the constructor rbp to that owner's rbp, static cell.
+    # First shells: ctor rbp -> wrapper rbp -> owner rbp (2 hops). Second
+    # shells are the wrapper's tail JMP: ctor rbp is already the owner rbp's
+    # saved value (1 hop). The wrapper itself is the 02F38D60 two-shell helper.
+    (0x02F38D9D, 0x59994470, 1, 2, 0x03871607, 0x064D3DB1, 2, None),
+    (0x03871607, 0x1EF94FC0, 2, 1, None, 0x064D3DB1, 1, None),
+    (0x02F38D9D, 0x5019564C, 1, 2, 0x029972F8, 0x064D7F00, 2, None),
+    (0x029972F8, 0x60257299, 2, 1, None, 0x064D7F00, 1, None),
+    (0x02F36927, 0x56A22F7A, 1, 2, None, None, 0, 0x0BEFBC60),
+    (0x064D7EEC, 0xF87E20C3, 2, 1, None, None, 0, 0x0BEFBC68),
+)
+_GRAPH_WRAPPER = 0x02F38D60
 _CONSUMERS = (
     # These are recorder branch reads, not startup/menu availability tests.
     (0x001258B8, "488b3dc9a7dd0b", 3),  # ACb scope helper
@@ -68,8 +86,38 @@ def _init(t):
         t.rel("0f85", "reject")
         t.rel("e9", "native")
         t.at(f"next_{index}")
+    for index, (ret, _, _, _, parent, owner_ret, hops, cell) in enumerate(_GRAPH):
+        t.rel("488d05", _pe(ret))
+        t.emit("48394508")
+        t.rel("0f85", f"gnext_{index}")
+        if cell is not None:
+            t.rel("488d05", _pe(cell))
+            t.emit("4939c6")
+            t.rel("0f85", "reject")
+        else:
+            if parent is not None:
+                t.rel("488d05", _pe(parent))
+                t.emit("48394528")  # wrapper's return into the owner function
+                t.rel("0f85", f"gnext_{index}")
+            t.emit("488b45004885c0")  # RAX = wrapper rbp (2 hops) or owner rbp
+            t.rel("0f84", "reject")
+            if hops == 2:
+                t.emit("488b00")
+            t.rel("488d15", _pe(owner_ret))
+            t.emit("48395008")
+            t.rel("0f85", f"gnext_{index}")
+        t.rel("e9", "native_graph")
+        t.at(f"gnext_{index}")
     t.restore()
     t.replay(3, 7)  # Original freelist head load, including unrelated callers.
+    t.at("native_graph")
+    t.emit("4c89f64889ca4489e14589f84189d9")
+    t.image()
+    t.call("graph")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(0x02F38EC5)
     t.at("native")
     # RDI=image, RSI=cell, RDX=shell, ECX=hash, R8D=kind, R9D=policy.
     t.emit("4c89f64889ca4489e14589f84189d9")
@@ -158,6 +206,21 @@ def install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_
               + b"\xe8" + _i32(0x02F38DC0 - ret))
     for _, _, _, call in _RETIRE:
         check(call, b"\xe8" + _i32(0x03E11690 - call - 5))
+    ctor = 0x02F38DC0
+    for site, op, target in (
+        (0x02F38D98, 0xe8, ctor), (0x02F38DB0, 0xe9, ctor),  # 02F38D60 wrapper
+        (0x02F36922, 0xe8, ctor), (0x02F3695B, 0xe9, ctor),  # 02F365B0 globals
+        (0x03871602, 0xe8, _GRAPH_WRAPPER), (0x029972F3, 0xe8, _GRAPH_WRAPPER),
+        (0x064D3DAC, 0xe8, 0x038701F0), (0x064D7EFB, 0xe8, 0x02997010),
+        (0x064D7EE7, 0xe8, 0x02F365B0),
+    ):
+        check(site, bytes((op,)) + _i32(target - site - 5))
+    for elf, raw in (
+        (0x02F38D9D, "4c89f789de" + "ba02000000b901000000"),  # first/second wrapper shells
+        (0x02F38D60, "554889e5415653488d"),
+        (0x03871607, "488b3d3a8dc70a"),  # owner cell reads continue after both shells
+    ):
+        check(elf, raw)
     for elf, raw in (
         (0x02F38E57, "488911"),
         (0x02F38EC5, "4488794888594949890e4883c4085b415c415d415e415f5dc3"),
