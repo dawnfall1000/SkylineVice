@@ -1431,3 +1431,5 @@ pub(crate) mod startup_display_direct_suffix;
 pub(crate) mod startup_row180_hair_target_bank;
 #[path = "startup_row180_ph_g4.rs"]
 pub(crate) mod startup_row180_ph_g4;
+#[path = "startup_row180_ph_g1.rs"]
+pub(crate) mod startup_row180_ph_g1;

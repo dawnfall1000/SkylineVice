@@ -28,6 +28,7 @@ from attach_ps5_row180_late_effects import EXPORTS as ROW180_LATE_EFFECTS, insta
 from attach_ps5_row180_vehicle_effects import EXPORTS as ROW180_VEHICLE_EFFECTS, install_row180_vehicle_effects
 from attach_ps5_row180_rope import EXPORTS as ROW180_ROPE, install_row180_rope
 from attach_ps5_indirect_lighting import EXPORTS as INDIRECT_LIGHTING, install_indirect_lighting
+from attach_ps5_row180_ph_g2 import EXPORTS as ROW180_PH_G2, install_row180_ph_g2
 from attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
 from attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
 from attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
@@ -44,6 +45,7 @@ from attach_ps5_row180_descriptor_banks import EXPORTS as ROW180_DESCRIPTOR_BANK
 from attach_ps5_deferred_lighting_buffers import EXPORTS as DEFERRED_LIGHTING_BUFFERS, install_deferred_lighting_buffers
 from attach_ps5_row180_tiled_buffers import EXPORTS as ROW180_TILED_BUFFERS, install_row180_tiled_buffers
 from attach_ps5_row180_tiled_raw_buffers import EXPORTS as ROW180_TILED_RAW_BUFFERS, install_row180_tiled_raw_buffers
+from attach_ps5_row180_ph_g1 import EXPORTS as ROW180_PH_G1, install_row180_ph_g1
 from attach_ps5_row180_hair_global_buffers import EXPORTS as ROW180_HAIR_GLOBAL_BUFFERS, install_row180_hair_global_buffers
 from attach_ps5_row180_hair_key_banks import EXPORTS as ROW180_HAIR_KEY_BANKS, install_row180_hair_key_banks
 from attach_ps5_row180_scaled_targets import EXPORTS as ROW180_SCALED_TARGETS, install_row180_scaled_targets
@@ -511,11 +513,11 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         + DEFERRED_FRAME_TARGETS + DEFERRED_CPU_RECIPES + DEFERRED_TILED + DEFERRED_TILED_CPU
         + DEFERRED_GRAPH_RECORDS + ROW180_COMPLETION + DEFERRED_GBUFFER_FILL + DEFERRED_LIGHTING_TARGETS
         + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
-        + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_SCALED_TARGETS
+        + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_PH_G1 + ROW180_SCALED_TARGETS
         + ROW180_HAIR_GLOBAL_BUFFERS + ROW180_HAIR_KEY_BANKS
         + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED
         + ROW189_VFX_VBUFFER + ROW189_VISIBILITY_ATTACHMENT
-        + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5
+        + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5 + ROW180_PH_G2
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
         + ROW180_POST_DEPTH_MODE7
@@ -4655,6 +4657,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
                                  app_retarget, read_instructions)
     install_row180_tiled_raw_buffers(scene_code, scene_code_rva, export_iat_rva,
                                      app_retarget, read_instructions)
+    install_row180_ph_g1(scene_code, scene_code_rva, export_iat_rva, app_retarget,
+                         read_instructions, groups=("C01",))
     install_row180_hair_global_buffers(scene_code, scene_code_rva, export_iat_rva,
                                        app_retarget, read_instructions)
     install_row180_hair_key_banks(scene_code, scene_code_rva, export_iat_rva,
@@ -4675,6 +4679,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_resources(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_decoration_frontiers(scene_code, scene_code_rva, app_retarget)
     install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
