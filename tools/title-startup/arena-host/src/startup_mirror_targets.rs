@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 #[derive(Default)]
 struct MirrorTargets {
@@ -32,6 +33,27 @@ static CHILDREN: Mutex<MirrorChildren> = Mutex::new(MirrorChildren {
     buffer_views: BTreeMap::new(),
     buffers: BTreeMap::new(),
 });
+
+/// Nonzero once any native token keyed by the mirror `0xA0` owner (ELF cell
+/// `0BF6DD98`) may be published. The stage's owner-load guards at
+/// `036A126E`, `036BA715/29`, `036BBB49/5A/72` and the retirement guards at
+/// `0699E602`/`064AF26E` test it; it is stored before any token leaves Rust.
+#[unsafe(no_mangle)]
+pub static skylinevice_mirror_nested_bank_active: AtomicU8 = AtomicU8::new(0);
+
+/// Admission for the cold `+0x98` child at ELF `0386EE38`: the nested bank
+/// must already be keyed by this exact owner (`0386E98C` always runs first).
+pub(crate) fn mirror_nested_owner_published(owner: usize) -> Result<()> {
+    let children = CHILDREN
+        .lock()
+        .ok()
+        .context("mirror auxiliary lock poisoned")?;
+    ensure!(
+        owner != 0 && children.owner == owner,
+        "mirror cold child owner is not the published nested owner"
+    );
+    Ok(())
+}
 
 struct MirrorBuffer {
     buffer: OwnedBuffer,
@@ -429,6 +451,8 @@ impl MirrorChildren {
             "mirror auxiliary owner changed or requires retirement"
         );
         self.owner = owner;
+        // Fence legacy owner readers and teardown before a token is returned.
+        skylinevice_mirror_nested_bank_active.store(1, Ordering::Release);
         Ok(())
     }
 }

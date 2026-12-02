@@ -10,6 +10,13 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[path = "startup_transient_placement_plan.rs"]
+#[allow(dead_code)] // plan_non_aliasing is kept for initialized resources.
+pub(crate) mod placement_plan;
+#[path = "startup_row252_placement.rs"]
+#[allow(dead_code)] // Lookup API for row 189, hair tail A and deferred-view consumers.
+pub(crate) mod row252_placement;
+
 const MODE: usize = 0x0e39_4158;
 const REQUEST: usize = 0x0afb_ee19;
 const ADMISSION: usize = 0x0afb_edf0;

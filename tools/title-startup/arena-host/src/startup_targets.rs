@@ -1409,6 +1409,11 @@ pub(crate) mod startup_deferred_frame_targets;
 pub(crate) mod startup_deferred_lighting_targets;
 #[path = "startup_row180_scaled_targets.rs"]
 pub(crate) mod startup_row180_scaled_targets;
+#[allow(dead_code)] // The pass/placement consumers remain guarded.
+#[path = "startup_row189_visibility_attachment.rs"]
+pub(crate) mod startup_row189_visibility_attachment;
+#[path = "startup_row181_terrain_ped.rs"]
+pub(crate) mod startup_row181_terrain_ped;
 #[path = "startup_luminance_pyramid.rs"]
 pub(crate) mod startup_luminance_pyramid;
 #[path = "startup_freeze_frame.rs"]
@@ -1422,3 +1427,7 @@ pub(crate) mod startup_luminance_resources;
 #[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
 #[path = "startup_display_direct_suffix.rs"]
 pub(crate) mod startup_display_direct_suffix;
+#[path = "startup_row180_hair_target_bank.rs"]
+pub(crate) mod startup_row180_hair_target_bank;
+#[path = "startup_row180_ph_g4.rs"]
+pub(crate) mod startup_row180_ph_g4;

@@ -1,14 +1,16 @@
-//! Detached Vulkan owner for retail ELF 040B98F0, hair mode 1 only.
+//! Native Vulkan owner and null-slot ABI for retail ELF 040B98F0, mode 1.
 //!
-//! Evidence: docs/ps5-row180-hair-resource-tails.md §A and the stock PE
-//! instructions at ELF 040B9925–040B9C62. Not an installer or guest ABI.
-//! This bank has no GPU-facing accessor: creation does not establish a clear,
-//! first access, descriptor namespace, transient reuse, or a last-use receipt.
+//! Evidence: docs/ps5-row180-hair-resource-tails.md §A and target/hairA-consumers.md.
+//! The empty-frame +30 attach is a CPU recorder receipt, not a GPU binding or clear.
+//! No GPU commands may reference this bank until consumers retain its generation
+//! in FrameCommands through the actual last-use receipt.
 
 use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
 use crate::startup_font_atlas::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 pub(crate) const INITIAL_CALL: u32 = 0x0647_e376;
 pub(crate) const RECREATE_CALL: u32 = 0x0647_e963;
@@ -181,7 +183,7 @@ struct BufferAlias {
     // Full raw view {0, UINT_MAX, 0}, resolved to a byte range of this pair's
     // backing. It is not a typed VkBufferView or a second buffer allocation.
     request: [u32; 3],
-    bytes: vk::DeviceSize,
+    range: vk::DescriptorBufferInfo,
 }
 
 struct BufferTarget {
@@ -201,6 +203,24 @@ struct HairTargetBank {
     fixed8: BufferTarget,
 }
 
+impl Drop for HairTargetBank {
+    fn drop(&mut self) {
+        // Explicit aliases are retired before any root in this generation.
+        drop(self.full.alias.take());
+        drop(self.tiled.alias.take());
+    }
+}
+
+fn check_storage_image(spec: AttachmentSpec, features: vk::FormatFeatureFlags) -> Result<()> {
+    ensure!(
+        !spec.usage.contains(vk::ImageUsageFlags::STORAGE)
+            || features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE),
+        "format {:?} lacks optimal-tiling STORAGE_IMAGE support",
+        spec.format
+    );
+    Ok(())
+}
+
 impl HairTargetBank {
     /// # Safety
     /// `physical` belongs to `instance`; `device` was created for it and must
@@ -213,13 +233,22 @@ impl HairTargetBank {
     ) -> Result<Self> {
         // SAFETY: handles are paired and live by the caller's contract.
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
         let image = |plan: ImagePlan| -> Result<_> {
+            let spec = plan.spec();
+            if spec.usage.contains(vk::ImageUsageFlags::STORAGE) {
+                let format = unsafe {
+                    instance.get_physical_device_format_properties(physical, spec.format)
+                };
+                check_storage_image(spec, format.optimal_tiling_features)
+                    .with_context(|| format!("allocate hair image +{:02x}", plan.root))?;
+            }
             let root = unsafe {
                 OwnedAttachment::create_with_view_usage(
                     instance,
                     physical,
                     device,
-                    plan.spec(),
+                    spec,
                     vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT,
                 )
             }
@@ -238,6 +267,11 @@ impl HairTargetBank {
         };
         let buffer = |plan: BufferPlan| -> Result<_> {
             let bytes = plan.bytes();
+            ensure!(
+                bytes <= u64::from(limits.max_storage_buffer_range),
+                "hair buffer +{:02x} range {bytes:#x} exceeds maxStorageBufferRange",
+                plan.root
+            );
             // Allocation capability only, not a binding or proof that the
             // selected pass can use a storage-buffer descriptor. No seed data.
             let root = unsafe {
@@ -252,7 +286,9 @@ impl HairTargetBank {
             .with_context(|| format!("allocate hair buffer +{:02x}", plan.root))?;
             let alias = BufferAlias {
                 request: [0, u32::MAX, 0],
-                bytes,
+                range: vk::DescriptorBufferInfo::default()
+                    .buffer(root.handle())
+                    .range(bytes),
             };
             Ok(BufferTarget { alias, root, plan })
         };
@@ -293,7 +329,7 @@ pub(crate) enum HairTargetDisposition {
 /// No guest objects, frame recording or native recreation are exposed here.
 #[derive(Default)]
 pub(crate) struct HairTargetBankOwner {
-    native: Option<(usize, HairTargetBank)>,
+    native: Option<(usize, std::sync::Arc<HairTargetBank>)>,
 }
 
 impl HairTargetBankOwner {
@@ -334,18 +370,22 @@ impl HairTargetBankOwner {
             call.mode == 1 && call.ordinals == [0x20, 0x2c, 0x94],
             "row 180 hair target recipe mismatch"
         );
-        if call.site == RECREATE_CALL || self.native.is_some() {
-            bail!(
-                "row 180 hair target recreation is not lowered at {:08X}",
-                call.site
+        if let Some((owned_shell, _)) = &self.native {
+            ensure!(
+                call.site == RECREATE_CALL && *owned_shell == call.shell,
+                "duplicate or foreign hair target owner"
             );
-        }
-        if guest_slots.iter().any(|&slot| slot != 0) {
-            // Never replace a stock allocation or try to retire one here.
+            ensure!(
+                guest_slots == [0; 13],
+                "mixed guest/native hair target bank"
+            );
+        } else if guest_slots.iter().any(|&slot| slot != 0) {
             return Ok(HairTargetDisposition::Stock);
         }
+        // Detached registry transaction: the prior set remains live across every
+        // fallible operation. No guest descriptor, shell field or fence is implied.
         let bank = allocate(BankPlan::new(call.width, call.height)?)?;
-        self.native = Some((call.shell, bank));
+        self.native = Some((call.shell, std::sync::Arc::new(bank)));
         Ok(HairTargetDisposition::Native { mode: call.mode })
     }
 
@@ -360,6 +400,324 @@ impl HairTargetBankOwner {
             );
         }
         Ok(())
+    }
+}
+
+// Lock order: RendererPool -> LIVE. Admission reserves under LIVE, releases
+// it, then requests the device. Commit and renderer destruction both hold
+// the renderer lock before LIVE. No renderer calls happen from a reader.
+#[derive(Default)]
+struct LiveEntry {
+    owner: HairTargetBankOwner,
+    generation: u64,
+    device: Option<vk::Device>,
+    pending: bool,
+    retired: bool,
+    failure: Option<String>,
+    attached: BTreeMap<usize, AttachReceipt>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct AttachReceipt {
+    generation: u64,
+    slot: u8,
+    extent: [u16; 2],
+}
+
+impl LiveEntry {
+    fn bank(&self) -> Result<&HairTargetBank> {
+        if let Some(reason) = &self.failure {
+            bail!("BuildHairExtentResourceBank failed: {reason}");
+        }
+        ensure!(!self.pending, "BuildHairExtentResourceBank still pending");
+        ensure!(
+            !self.retired,
+            "BuildHairExtentResourceBank generation retired"
+        );
+        self.owner
+            .native
+            .as_ref()
+            .map(|(_, bank)| bank.as_ref())
+            .context("BuildHairExtentResourceBank generation missing")
+    }
+
+    fn record_attach(&mut self, context: usize) -> Result<()> {
+        let tiled = self.bank()?.tiled.plan;
+        ensure!(
+            context != 0,
+            "missing title recorder for native hair +30 attach"
+        );
+        let receipt = AttachReceipt {
+            generation: self.generation,
+            slot: tiled.root,
+            extent: tiled.extent,
+        };
+        self.attached.insert(context, receipt);
+        Ok(())
+    }
+}
+
+static LIVE: Mutex<BTreeMap<(usize, usize), LiveEntry>> = Mutex::new(BTreeMap::new());
+
+fn owner_key(image: usize, shell: usize) -> Option<(usize, usize)> {
+    (image != 0 && image.checked_add(SHELL_RVA) == Some(shell)).then_some((image, shell))
+}
+
+fn logged(site: u32, fallback: u64, run: impl FnOnce() -> Result<u64>) -> u64 {
+    match run() {
+        Ok(status) => status,
+        Err(err) => {
+            eprintln!("[arena] Row 180 hair extent bank ELF {site:08X}: {err:#}");
+            fallback
+        }
+    }
+}
+
+unsafe fn guest_snapshot(shell: *mut u8) -> [usize; GUEST_SLOTS.len()] {
+    GUEST_SLOTS.map(|offset| unsafe { shell.add(offset.into()).cast::<usize>().read_unaligned() })
+}
+
+/// The exact call/owner/recipe and cold guest cells admit the native path.
+/// 0 = stock, 1 = complete, 2 = recorded native allocation failure (void
+/// caller continuation), 3 = broken owned contract (producer UD2).
+///
+/// # Safety
+/// The installed thunk identifies the pinned mapped PE and serializes the
+/// stock guest shell writes with constructor/teardown execution.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_row180_hair_extent_bank(
+    image: usize,
+    return_pc: usize,
+    shell: *mut u8,
+    width: u32,
+    height: u32,
+    ordinal0: u32,
+    ordinal1: u32,
+    ordinal2: u32,
+    mode: u32,
+) -> u64 {
+    unsafe {
+        prepare_via(
+            image,
+            return_pc,
+            shell,
+            width,
+            height,
+            [ordinal0, ordinal1, ordinal2],
+            mode,
+            |allocate| crate::renderer_memory::with_startup_device(allocate),
+        )
+    }
+}
+
+type AllocateBank<'a> = dyn FnMut(&Instance, vk::PhysicalDevice, &Device) -> Result<()> + 'a;
+
+unsafe fn prepare_via(
+    image: usize,
+    return_pc: usize,
+    shell: *mut u8,
+    width: u32,
+    height: u32,
+    ordinals: [u32; 3],
+    mode: u32,
+    use_device: impl FnOnce(&mut AllocateBank<'_>) -> Result<()>,
+) -> u64 {
+    let Some(key) = owner_key(image, shell.addr()) else {
+        return 0;
+    };
+    let site = [INITIAL_CALL, RECREATE_CALL]
+        .into_iter()
+        .find(|&site| image.checked_add(0x10000 + site as usize + 5) == Some(return_pc));
+    logged(site.unwrap_or(INITIAL_CALL), 3, || {
+        let mut state = LIVE
+            .lock()
+            .map_err(|_| anyhow::anyhow!("hair owner lock poisoned"))?;
+        let existing = state.get(&key);
+        let owned = existing.is_some_and(|entry| !entry.retired);
+        if site.is_none() || ordinals != [0x20, 0x2c, 0x94] || mode != 1 {
+            ensure!(
+                existing.is_none(),
+                "rejected stock recipe/return for native-owned hair shell"
+            );
+            return Ok(0);
+        }
+        let site = site.unwrap();
+        let slots = unsafe { guest_snapshot(shell) };
+        if slots != [0; GUEST_SLOTS.len()] {
+            ensure!(existing.is_none(), "mixed guest/native hair target bank");
+            return Ok(0);
+        }
+        ensure!(
+            !existing.is_some_and(|entry| entry.pending),
+            "overlapping hair build"
+        );
+        ensure!(
+            !owned || site == RECREATE_CALL,
+            "duplicate initial hair build"
+        );
+        let entry = state.entry(key).or_default();
+        let generation = entry
+            .generation
+            .checked_add(1)
+            .context("hair generation exhausted")?;
+        entry.pending = true;
+        entry.retired = false;
+        drop(state);
+
+        // The original callee writes +7C before its first allocation and does
+        // not write the outgoing argument slot. Guest publications stay null.
+        unsafe { shell.add(0x7c).write(mode as u8) };
+        let call = HairTargetCall {
+            site,
+            image_base: image,
+            shell: shell.addr(),
+            width,
+            height,
+            ordinals,
+            mode: mode as u8,
+        };
+        let result = use_device(&mut |instance, physical, device| {
+            let mut state = LIVE
+                .lock()
+                .map_err(|_| anyhow::anyhow!("hair owner lock poisoned"))?;
+            let entry = state.get_mut(&key).context("missing reserved hair owner")?;
+            ensure!(entry.pending, "hair build lost admission");
+            ensure!(
+                entry
+                    .device
+                    .is_none_or(|previous| previous == device.handle()),
+                "hair renderer changed"
+            );
+            ensure!(
+                unsafe { entry.owner.prepare(call, slots, instance, physical, device) }?
+                    == HairTargetDisposition::Native { mode: 1 },
+                "admitted hair build returned stock"
+            );
+            entry.device = Some(device.handle());
+            entry.generation = generation;
+            entry.pending = false;
+            entry.retired = false;
+            entry.failure = None;
+            entry.attached.clear();
+            eprintln!(
+                "[arena] BuildHairExtentResourceBank ELF {site:08X}: native generation {generation}, {width}x{height}, 13 null guest slots"
+            );
+            Ok(())
+        });
+        if let Err(err) = result {
+            let mut state = LIVE
+                .lock()
+                .map_err(|_| anyhow::anyhow!("hair owner lock poisoned"))?;
+            let entry = state.get_mut(&key).context("missing failed hair owner")?;
+            entry.pending = false;
+            entry.failure = Some(format!("{err:#}"));
+            eprintln!(
+                "[arena] BuildHairExtentResourceBank ELF {site:08X}: {err:#}; keep null slots"
+            );
+            return Ok(2);
+        }
+        Ok(1)
+    })
+}
+
+fn with_owned(
+    image: usize,
+    shell: usize,
+    f: impl FnOnce(&mut LiveEntry) -> Result<u64>,
+) -> Result<u64> {
+    let Some(key) = owner_key(image, shell) else {
+        return Ok(0);
+    };
+    let mut state = LIVE
+        .lock()
+        .map_err(|_| anyhow::anyhow!("hair owner lock poisoned"))?;
+    state.get_mut(&key).map_or(Ok(0), f)
+}
+
+/// 0 = stock; 1 = failed/retired (UD2); bit 32 + packed H:W = native extent.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row180_hair_extent(image: usize, shell: usize) -> u64 {
+    logged(0x0628_aa0a, 1, || {
+        with_owned(image, shell, |entry| {
+            let [w, h] = entry.bank()?.full.plan.extent;
+            Ok(0x1_0000_0000 | (u64::from(h) << 16) | u64::from(w))
+        })
+    })
+}
+
+/// 0 = stock; 1 = native +30 CPU attach receipt; 2 = UD2.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_attach_row180_hair_extent_plane(
+    image: usize,
+    shell: usize,
+    context: usize,
+) -> u64 {
+    logged(0x011e_a1a8, 2, || {
+        with_owned(image, shell, |entry| {
+            entry.record_attach(context)?;
+            Ok(1)
+        })
+    })
+}
+
+/// 0 = unrelated/unclaimed; 1 = named guard trap (including failed owners).
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_guard_row180_hair_extent_bank(
+    image: usize,
+    shell: usize,
+    site: u32,
+) -> u64 {
+    logged(site, 1, || {
+        with_owned(image, shell, |entry| {
+            entry.bank()?;
+            bail!(
+                "unported reader of BuildHairExtentResourceBank generation {}",
+                entry.generation
+            )
+        })
+    })
+}
+
+/// Both 0 and 1 run the original null-tolerant destructor, 2 traps.
+/// # Safety
+/// Called from the pinned teardown with a still mapped, serialized shell.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_retire_row180_hair_extent_bank(
+    image: usize,
+    shell: *mut u8,
+) -> u64 {
+    logged(0x064d_edd5, 2, || {
+        with_owned(image, shell.addr(), |entry| {
+            ensure!(!entry.pending, "retirement overlaps hair build");
+            ensure!(
+                unsafe { guest_snapshot(shell) } == [0; GUEST_SLOTS.len()],
+                "mixed hair teardown"
+            );
+            // Only CPU metadata is recorded now, so there is no submitted GPU
+            // work. Future GPU users must hold a generation Arc in FrameCommands.
+            entry.attached.clear();
+            entry.device = None;
+            entry.retired = true;
+            entry.owner.native.take();
+            Ok(1)
+        })
+    })
+}
+
+/// Called by RendererPool::drop before destroying the device. No GPU work can
+/// reference the bank; future native bindings must add real receipt retention.
+pub(crate) fn release_device_hair_extent_banks(device: vk::Device) {
+    let mut state = LIVE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for entry in state
+        .values_mut()
+        .filter(|entry| entry.device == Some(device))
+    {
+        entry.attached.clear();
+        entry.device = None;
+        entry.retired = true;
+        entry.owner.native.take();
     }
 }
 
@@ -458,10 +816,7 @@ mod tests {
                 ..call
             },
             HairTargetCall { width: 0, ..call },
-            HairTargetCall {
-                site: RECREATE_CALL,
-                ..call
-            },
+            HairTargetCall { height: 0, ..call },
         ] {
             assert!(owner.prepare_with(invalid, [0; 13], untouched).is_err());
         }
@@ -473,6 +828,96 @@ mod tests {
         assert!(owner.native.is_none());
         owner.guard_stock_access(call.shell, 0x0647_e4a0)?;
         Ok(())
+    }
+
+    fn bridge_call(
+        site: u32,
+        shell: *mut u8,
+        w: u32,
+        h: u32,
+        use_device: impl FnOnce(&mut AllocateBank<'_>) -> Result<()>,
+    ) -> u64 {
+        let image = shell.addr() - SHELL_RVA;
+        unsafe {
+            prepare_via(
+                image,
+                image + site as usize + 0x10000 + 5,
+                shell,
+                w,
+                h,
+                [0x20, 0x2c, 0x94],
+                1,
+                use_device,
+            )
+        }
+    }
+
+    #[test]
+    fn admitted_bridge_failure_is_named_and_preserves_every_guest_slot() {
+        let mut storage = [0u64; 16];
+        let shell = storage.as_mut_ptr().cast::<u8>();
+        let image = shell.addr() - SHELL_RVA;
+        let pc = image + INITIAL_CALL as usize + 0x10005;
+        let invoke = |pc, mode| unsafe {
+            skylinevice_prepare_row180_hair_extent_bank(
+                image, pc, shell, 1921, 1081, 0x20, 0x2c, 0x94, mode,
+            )
+        };
+        assert_eq!(invoke(pc + 1, 1), 0);
+        assert_eq!(invoke(pc, 0), 0);
+        storage[3] = 123;
+        assert_eq!(invoke(pc, 1), 0);
+        assert_eq!(storage[3], 123);
+        storage[3] = 0;
+        storage[15] = 0x887766A544332211;
+        assert_eq!(
+            bridge_call(INITIAL_CALL, shell, 1921, 1081, |_| bail!(
+                "injected device failure"
+            )),
+            2
+        );
+        assert_eq!(storage[15], 0x8877660144332211);
+        assert_eq!(&storage[..13], &[0; 13]);
+        assert_eq!(skylinevice_row180_hair_extent(image, shell.addr()), 1);
+        assert_eq!(
+            skylinevice_attach_row180_hair_extent_plane(image, shell.addr(), 1),
+            2
+        );
+        assert_eq!(
+            skylinevice_guard_row180_hair_extent_bank(image, shell.addr(), 0x011e986c),
+            1
+        );
+        assert_eq!(
+            skylinevice_guard_row180_hair_extent_bank(image, shell.addr() + 8, 0x011e986c),
+            0
+        );
+        assert_eq!(invoke(pc, 0), 3);
+        let key = (image, shell.addr());
+        assert_eq!(
+            LIVE.lock().unwrap()[&key].failure.as_deref(),
+            Some("injected device failure")
+        );
+        assert_eq!(
+            unsafe { skylinevice_retire_row180_hair_extent_bank(image, shell) },
+            1
+        );
+        LIVE.lock().unwrap().remove(&key);
+    }
+
+    #[test]
+    fn r8_storage_requires_optimal_tiling_feature_only_when_requested() {
+        let plan = BankPlan::new(1921, 1081).unwrap();
+        let r8_color =
+            vk::FormatFeatureFlags::COLOR_ATTACHMENT | vk::FormatFeatureFlags::SAMPLED_IMAGE;
+        assert!(check_storage_image(plan.images[1].spec(), r8_color).is_err());
+        assert!(
+            check_storage_image(
+                plan.images[1].spec(),
+                r8_color | vk::FormatFeatureFlags::STORAGE_IMAGE
+            )
+            .is_ok()
+        );
+        assert!(check_storage_image(plan.images[2].spec(), r8_color).is_ok());
     }
 
     #[test]
@@ -518,12 +963,93 @@ mod tests {
                 physical,
                 &device,
                 props.limits.max_image_dimension2_d,
-            );
+            )
+            .and_then(|()| check_device_bridge(&instance, physical, &device));
+            // Even a failed fixture assertion must not destroy Vulkan before
+            // clearing this test's graph owners.
+            release_device_hair_extent_banks(device.handle());
             unsafe { device.destroy_device(None) };
             result
         })();
         unsafe { instance.destroy_instance(None) };
         result
+    }
+
+    fn check_device_bridge(
+        instance: &Instance,
+        physical: vk::PhysicalDevice,
+        device: &Device,
+    ) -> Result<()> {
+        let mut storage = [0u64; 16];
+        let shell = storage.as_mut_ptr().cast::<u8>();
+        let image = shell.addr() - SHELL_RVA;
+        let key = (image, shell.addr());
+        let use_device = |allocate: &mut AllocateBank<'_>| allocate(instance, physical, device);
+        let dims = || skylinevice_row180_hair_extent(image, shell.addr());
+        let recorder = 0xDEADBEEF;
+        ensure!(
+            bridge_call(INITIAL_CALL, shell, 1921, 1081, use_device) == 1,
+            "bridge allocate"
+        );
+        ensure!(
+            dims() == 0x1_0439_0781 && storage[15] == (1 << 32),
+            "bridge extent and mode"
+        );
+        ensure!(
+            skylinevice_attach_row180_hair_extent_plane(image, shell.addr(), recorder) == 1,
+            "attach receipt"
+        );
+        let first = {
+            let state = LIVE.lock().unwrap();
+            let entry = &state[&key];
+            ensure!(
+                entry.attached[&recorder]
+                    == (AttachReceipt {
+                        generation: 1,
+                        slot: 0x30,
+                        extent: [121, 68]
+                    }),
+                "wrong +30 receipt"
+            );
+            std::sync::Arc::downgrade(&entry.owner.native.as_ref().unwrap().1)
+        };
+        // Bad dimensions use the real planning path to fail without replacing
+        // the prior complete generation; readers may not treat it as success.
+        ensure!(
+            bridge_call(RECREATE_CALL, shell, 0, 39, use_device) == 2,
+            "failed recreate status"
+        );
+        ensure!(
+            dims() == 1 && first.strong_count() == 1,
+            "failed recreation leaked success or old bank"
+        );
+        ensure!(
+            bridge_call(RECREATE_CALL, shell, 75, 39, use_device) == 1,
+            "bridge recreate"
+        );
+        ensure!(
+            dims() == 0x1_0027_004B && first.strong_count() == 0,
+            "whole generation was not replaced"
+        );
+        let next = {
+            let state = LIVE.lock().unwrap();
+            let entry = &state[&key];
+            ensure!(
+                entry.generation == 2 && entry.attached.is_empty(),
+                "recreation kept stale receipt"
+            );
+            std::sync::Arc::downgrade(&entry.owner.native.as_ref().unwrap().1)
+        };
+        ensure!(
+            unsafe { skylinevice_retire_row180_hair_extent_bank(image, shell) } == 1,
+            "bridge retire"
+        );
+        ensure!(
+            next.strong_count() == 0 && dims() == 1 && storage[..13] == [0; 13],
+            "retirement did not drop null-slot bank"
+        );
+        LIVE.lock().unwrap().remove(&key);
+        Ok(())
     }
 
     fn check_device_bank(
@@ -596,7 +1122,7 @@ mod tests {
             4
         );
         assert_eq!(
-            buffers.map(|target| target.alias.bytes),
+            buffers.map(|target| target.alias.range.range),
             [2_093_344, 256, 32_912, 32]
         );
         assert_eq!(
@@ -614,7 +1140,7 @@ mod tests {
             assert!(owner.guard_stock_access(call.shell, site).is_err());
         }
         owner.guard_stock_access(call.shell + 0x100, 0x011e_a2a0)?;
-        for site in [RECREATE_CALL, INITIAL_CALL, 0x040b_98d4] {
+        for site in [INITIAL_CALL, 0x040b_98d4] {
             let second_call = HairTargetCall { site, ..call };
             assert!(
                 owner
@@ -626,6 +1152,32 @@ mod tests {
         }
         let (_, bank) = owner.native.as_ref().context("guard discarded the bank")?;
         assert_eq!(bank.segments.root.handle(), handles[0]);
+        let retained = bank.clone();
+        let recreate = HairTargetCall {
+            site: RECREATE_CALL,
+            width: 75,
+            height: 39,
+            ..call
+        };
+        assert!(
+            owner
+                .prepare_with(recreate, [0; 13], |_| bail!("allocation failure"))
+                .is_err()
+        );
+        assert!(
+            owner
+                .prepare_with(recreate, [1; 13], |_| panic!("mixed owner"))
+                .is_err()
+        );
+        assert!(std::sync::Arc::ptr_eq(
+            &retained,
+            &owner.native.as_ref().unwrap().1
+        ));
+        unsafe { owner.prepare(recreate, [0; 13], instance, physical, device) }?;
+        let next = &owner.native.as_ref().unwrap().1;
+        assert_eq!(next.full.plan.extent, [75, 39]);
+        assert_ne!(retained.full.root.image, next.full.root.image);
+        assert_eq!(retained.segments.root.handle(), handles[0]);
         Ok(())
     }
 }

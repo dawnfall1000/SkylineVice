@@ -16,8 +16,13 @@ _IMAGE = b"skylinevice_create_mirror_nested_image"
 _IMAGE_VIEW = b"skylinevice_create_mirror_nested_image_view"
 _BUFFER = b"skylinevice_create_mirror_nested_buffer"
 _BUFFER_VIEW = b"skylinevice_create_mirror_nested_buffer_view"
+# Host AtomicU8 set before any token keyed by the mirror 0xA0 owner leaves
+# Rust (nested images/buffers/aliases and the cold +0x98 geometry child).
+_NESTED_ACTIVE = b"skylinevice_mirror_nested_bank_active"
+_NESTED_GEOMETRY = b"skylinevice_prepare_mirror_nested_geometry"
 EXPORTS = (_IM, _EFFECT, _RECIPES, _ACTIVE, _ATTACHMENT, _VIEW,
-           _IMAGE, _IMAGE_VIEW, _BUFFER, _BUFFER_VIEW)
+           _IMAGE, _IMAGE_VIEW, _BUFFER, _BUFFER_VIEW,
+           _NESTED_ACTIVE, _NESTED_GEOMETRY)
 
 # Factory admission precedes the effect publication. Match the return chain.
 _ROW = (0x0699C0E3,)
@@ -78,6 +83,38 @@ _RESOURCE_READS = (
     (0x036B9A67, "4c8b353a438b08"), (0x036B9F1B, "488b1d9e238508"),
     (0x036B9FC1, "4c8b2dd83d8b08"),
 )
+
+
+# 064AE99A loads this cell; 064AEA2D stores the (possibly reused) 0xA0 owner
+# into it and 064AEA53 passes that same RDI to 0386E900, which keeps it in RBX.
+_MIRROR_OWNER_CELL = 0x0BF6DD98
+MIRROR_NESTED_ANCHORS = (
+    (0x064AE99A, "488b3df7f3ab05"),
+    (0x064AEA2D, "48893d64f3ab05"),
+    (0x064AEA53, "e8a8fe3bfd"),
+)
+
+# Every direct RIP load of the mirror owner outside its producer and the
+# already guarded teardown (0699E5F3 -> 0699E602). Static edges only:
+# 036A1281 -> 0133DEE0 (CPU writer of the +0x98 slots), 036BA71C -> 064AB0F0,
+# 036BA729.., 036BBB50 -> 064ABF40, 036BBB61 -> 064ACBD0 and
+# 036BBB94 -> 064AD440. Computed or aliased readers are not excluded.
+_OWNER_READS = (
+    (0x036A126E, "488b3d23cb8c08"), (0x036BA715, "488b3d7c368b08"),
+    (0x036BA729, "488b3d68368b08"), (0x036BBB49, "488b3d48228b08"),
+    (0x036BBB5A, "488b3d37228b08"), (0x036BBB72, "488b351f228b08"),
+)
+
+
+def mirror_nested_owner_or_trap(t):
+    """Fall through only when RBX is the non-null owner published at 064AEA2D.
+
+    Clobbers flags only. Shared 0386E900 cuts call this on the admitted
+    mirror ancestry (064AEA58, 0699C0E3) before any native call.
+    """
+    t.raw("4885db7409")  # test rbx, rbx; je trap
+    t.rel("483b1d", _MIRROR_OWNER_CELL + _BASE)  # cmp rbx, [rip+cell]
+    t.raw("74020f0b")
 
 
 class _Thunk:
@@ -177,19 +214,19 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
 
         install(elf, original, build)
 
-    def guard(elf, original, *, chain=None, rip=False):
+    def guard(elf, original, *, chain=None, rip=False, flags=(_ACTIVE,)):
         def build(t, before):
             # Preserve the title red zone, flags and scratch GPRs. The data
             # import points to the host owner's AtomicU8, not the flag value.
             t.raw("488d6424809c504152")
             if chain is None:
-                t.rel("488b05", iat[_ACTIVE])
-                t.raw("803800")
-                fallback = [t.branch("0f84")]
+                for flag in flags:
+                    t.rel("488b05", iat[flag])
+                    t.raw("80380074020f0b")
             else:
                 fallback = origin(t, chain)
-            t.raw("0f0b")
-            t.bind(fallback)
+                t.raw("0f0b")
+                t.bind(fallback)
             t.raw("415a589d488da42480000000")
             stock(t, elf, before, rip=rip)
 
@@ -261,5 +298,12 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
     # Until real GPU last-use is tracked, never clear their cells or call the
     # stock destructors for a native owner, including at reload.
     guard(0x0699DCB1, "488b1d68e55605", rip=True)
-    guard(0x0699E602, "e8a906b1ff")
-    guard(0x064AF26E, "e8ddecffff")
+    # The same destructor/reload also walks the nested owner's children,
+    # including the three cold +0x98 slots, so either native owner fences it.
+    guard(0x0699E602, "e8a906b1ff", flags=(_ACTIVE, _NESTED_ACTIVE))
+    guard(0x064AF26E, "e8ddecffff", flags=(_ACTIVE, _NESTED_ACTIVE))
+
+    # Owner-qualified read/write fence: no legacy consumer may load the
+    # mirror owner while its children are opaque native tokens.
+    for elf, original in _OWNER_READS:
+        guard(elf, original, rip=True, flags=(_NESTED_ACTIVE,))

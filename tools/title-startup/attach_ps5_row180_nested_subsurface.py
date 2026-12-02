@@ -1,6 +1,9 @@
 """Single detour owner for shared 0386E900 factories; row 180 has a separate bank."""
 
-from attach_ps5_row181_mirror import _BASE, _BUFFERS, _BUFFER_VIEWS, _NESTED, _Thunk
+from attach_ps5_row181_mirror import (
+    MIRROR_NESTED_ANCHORS, _BASE, _BUFFERS, _BUFFER_VIEWS, _NESTED,
+    _NESTED_GEOMETRY as _MIRROR_GEOMETRY, _Thunk, mirror_nested_owner_or_trap,
+)
 from attach_ps5_txd_views import _RESTORE, _SAVE
 
 _ROW = (0x0386E859, 0x0299784A)
@@ -10,7 +13,24 @@ _GEOMETRY = b"skylinevice_prepare_row180_nested_geometry"
 _KINDS = ("image", "image_view", "buffer", "buffer_view")
 _ROW_EXPORTS = {kind: f"skylinevice_create_row180_nested_{kind}".encode() for kind in _KINDS}
 _MIRROR_EXPORTS = {kind: f"skylinevice_create_mirror_nested_{kind}".encode() for kind in _KINDS}
-EXPORTS = (*_ROW_EXPORTS.values(), _ACTIVE, _GEOMETRY)
+# Third, separately keyed owner (row 180 post-hair G4 / C12): the heap 0xA0 shell
+# published at 0BF1FBA0 by 038693D0, entered through 03869A40 -> 038693D0 -> JMP
+# 0386E900 from 03869510 (caller 064D69D0). Additive: row 180 and mirror arms are
+# byte-for-byte the same instructions as before.
+_THIRD = (0x03869A45, 0x064D69D5)
+_THIRD_CELL = 0x0BF1FBA0
+_THIRD_ACTIVE = b"skylinevice_ph_g4_nested_bank_active"
+_THIRD_GEOMETRY = b"skylinevice_prepare_ph_g4_nested_geometry"
+_THIRD_EXPORTS = {kind: f"skylinevice_create_ph_g4_nested_{kind}".encode() for kind in _KINDS}
+_THIRD_ANCHORS = (
+    (0x038693E1, "488b3db8676b08"),   # rdi = [0BF1FBA0]
+    (0x03869469, "48893d30676b08"),   # [0BF1FBA0] = rdi
+    (0x0386948F, "e96c540000"),       # tail JMP 0386E900
+    (0x03869A40, "e88bf9ffff"),       # CALL 038693D0, return 03869A45
+    (0x064D69D0, "e83b2b39fd"),       # CALL 03869510, return 064D69D5
+)
+EXPORTS = (*_ROW_EXPORTS.values(), _ACTIVE, _GEOMETRY,
+           *_THIRD_EXPORTS.values(), _THIRD_ACTIVE, _THIRD_GEOMETRY)
 
 _ANCHORS = (
     (0x02997845, "e8866fed00"),  # parent return at 0299784A (a sibling detour)
@@ -55,6 +75,18 @@ def _owner(t):
     t.raw("4839c3")  # cmp rbx, rax
 
 
+def third_owner(t, to_stock):
+    """Ancestry matched; RBX must be the shell published at 0BF1FBA0.
+
+    A null shell (failed 0xA0 allocation) is the original failure path:
+    replay stock. Any other shell is a foreign owner on this ancestry: UD2.
+    """
+    t.raw("4885db")  # test rbx, rbx
+    to_stock.append(t.branch("0f84"))
+    t.rel("483b1d", _THIRD_CELL + _BASE)  # cmp rbx, [rip + cell]
+    t.raw("74020f0b")
+
+
 def _stock(t, site, original):
     if original[0] == 0xe8:
         t.stock_call(site, original)
@@ -72,6 +104,9 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
     mirror = {kind: export_iat_rva(name) for kind, name in _MIRROR_EXPORTS.items()}
     active = export_iat_rva(_ACTIVE)
     geometry = export_iat_rva(_GEOMETRY)
+    mirror_geometry = export_iat_rva(_MIRROR_GEOMETRY)
+    third = {kind: export_iat_rva(name) for kind, name in _THIRD_EXPORTS.items()}
+    third_geometry = export_iat_rva(_THIRD_GEOMETRY)
 
     def check(site, hex_bytes):
         original = bytes.fromhex(hex_bytes)
@@ -86,7 +121,7 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
         patches.append((site + _BASE, hex_bytes, t.base, b"\xe9"))
         fragment.extend(t.code)
 
-    def factory(site, hex_bytes, kind, args, rejoin=None, *, mirror_args=None):
+    def factory(site, hex_bytes, kind, args, rejoin=None, *, mirror_args=None, third_args=None):
         if rejoin is None:
             rejoin = site + 5
 
@@ -102,30 +137,44 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
                 t.code.extend(_RESTORE)
                 t.rel("e9", rejoin + _BASE)
 
+            null = []
+
+            def null_source():
+                # A missing root with no prior alias keeps the stock call and
+                # its 0135E038 assertion; applies to either owner's arm.
+                if kind == "buffer_view":
+                    t.raw("4885ff")  # source in original RDI
+                    nonnull = t.branch("0f85")
+                    t.raw("4885d274020f0b")  # never pass a possible native prior alias to stock
+                    null.append(t.branch("e9"))
+                    t.bind([nonnull])
+
             t.code.extend(_SAVE)
             other = _origin(t, _ROW)
             _owner(t)
             t.raw("74020f0b")  # correct ancestry but unexpected owner: reject
-            null = []
-            if kind == "buffer_view":
-                t.raw("4885ff")  # source in original RDI
-                nonnull = t.branch("0f85")
-                t.raw("4885d274020f0b")  # never pass a possible native prior alias to stock
-                null.append(t.branch("e9"))
-                t.bind([nonnull])
+            null_source()
             invoke(row[kind], args)
             t.bind(other)
             _owner(t)
             t.raw("75020f0b")  # this global must not hit a foreign caller's path
             stock = _origin(t, _NESTED)
+            mirror_nested_owner_or_trap(t)  # RBX == [0BF6DD98], published at 064AEA2D
+            null_source()
             invoke(mirror[kind], args if mirror_args is None else mirror_args)
-            t.bind(stock + null)
+            # Third owner: reached only when the mirror ancestry did not match.
+            t.bind(stock)
+            third_stock = _origin(t, _THIRD)
+            third_owner(t, third_stock)
+            null_source()
+            invoke(third[kind], args if third_args is None else third_args)
+            t.bind(third_stock + null)
             t.code.extend(_RESTORE)
             _stock(t, site, original)
 
         install(site, hex_bytes, build)
 
-    for site, hex_bytes in _ANCHORS:
+    for site, hex_bytes in (*_ANCHORS, *MIRROR_NESTED_ANCHORS, *_THIRD_ANCHORS):
         check(site, hex_bytes)
 
     factory(0x0386E98C, "e8af7b35fe", "image",
@@ -138,19 +187,17 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
         args += "4d8b83" + ("e0000000" if first_four else "d0000000") + "4889de"
         factory(site, original, "buffer", args)
     for site, original in _BUFFER_VIEWS:
-        # Row 180 passes previous in RCX per its four-argument SysV ABI.
-        # Keep the installed mirror marshalling unchanged for its own owner.
+        # Both exports are (site, owner, source, previous): the stock RDX
+        # previous alias is the fourth SysV argument, RCX. The mirror arm
+        # formerly left it in R8, which its four-argument export never reads.
+        # The third arm uses the equivalent 8B-form encodings (MOV RCX,RDX; MOV RDX,RDI;
+        # MOV RSI,RBX) so the mirror fixture's byte count of the 89-form stays exact.
         factory(site, original, "buffer_view", "4889d14889fa4889de",
-                mirror_args="4989d04889fa4889de")
+                third_args="488bca488bd7488bf3")
     factory(0x0386ED5A, "e841c65700", "image", "4989d14889de4c89ea4489c14531c0")
 
-    def cold(t, original):
-        # No writes to the CPU shell; the original path has already allocated,
-        # zeroed and stored it. Call the native producer only on the exact arm.
-        t.raw("488d6424809c504152")
-        other = _origin(t, _ROW)
-        _owner(t)
-        invalid = [t.branch("0f85")]
+    def admit_cold(t, export, check_owner):
+        invalid = check_owner()
         t.raw("4885ff")
         invalid.append(t.branch("0f84"))
         t.raw("4839bb98000000")  # [rbx+98] == child in RDI
@@ -166,19 +213,47 @@ def install_row180_nested_subsurface(scene_code, scene_code_rva, export_iat_rva,
         # Keep the six stock register arguments. The seventh sits below the
         # vector save area, with pre-CALL alignment still intact.
         t.raw("4883ec1048891c24")
-        t.rel("ff15", geometry)
+        t.rel("ff15", export)
         t.raw("4883c41083f80176020f0b")  # only false or true may resume
         t.raw("4c8b9c240002000049894340")
         t.code.extend(_RESTORE)
         t.rel("e9", 0x0386EE3D + _BASE)
         t.bind(invalid)
         t.raw("0f0b")  # changed ABI, pointer or shell
+
+    def cold(t, original):
+        # No writes to the CPU shell; the original path has already allocated,
+        # zeroed and stored it. Call a native producer only on an exact arm.
+        t.raw("488d6424809c504152")
+        other = _origin(t, _ROW)
+
+        def row_owner():
+            _owner(t)
+            return [t.branch("0f85")]
+
+        admit_cold(t, geometry, row_owner)
         t.bind(other)
         _owner(t)
         t.raw("75020f0b")
         stock = _origin(t, _NESTED)
-        t.raw("0f0b")  # original row-181 cold guard, unchanged admission
+
+        def mirror_owner():
+            mirror_nested_owner_or_trap(t)
+            return []
+
+        # Same admission and status contract, separate registry and export.
+        admit_cold(t, mirror_geometry, mirror_owner)
         t.bind(stock)
+        third_stock = _origin(t, _THIRD)
+        t.raw("4885db")  # null shell: original failure path
+        third_stock.append(t.branch("0f84"))
+
+        def third_cold_owner():
+            t.rel("483b1d", _THIRD_CELL + _BASE)  # RBX must be the published shell
+            return [t.branch("0f85")]
+
+        admit_cold(t, third_geometry, third_cold_owner)
+        t.bind(third_stock)
         t.raw("415a589d488da42480000000")
         _stock(t, 0x0386EE38, original)
 

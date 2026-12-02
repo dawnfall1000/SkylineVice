@@ -73,7 +73,9 @@ struct RendererPool {
     row180_descriptors: crate::startup_row180_descriptor_banks::ChildDescriptorBanks,
     row180_tiled_buffers: crate::startup_row180_tiled_buffers::TiledBuffers,
     row180_tiled_raw_buffers: crate::startup_row180_tiled_raw_buffers::TiledRawBuffers,
+    row180_hair_global_buffers: crate::startup_row180_hair_global_buffers::HairGlobalBuffers,
     row181_indices: crate::startup_row181_indices::IndexOwners,
+    row181_vertices: crate::startup_row181_vertices::VertexOwners,
     row189_vfx_vbuffer: crate::startup_row189_vfx_vbuffer::Banks,
     row180_compute_graph: startup_row180_compute_graph::Resources,
     row180_semantic_fallback: crate::startup_row180_semantic_fallback::Resources,
@@ -90,6 +92,8 @@ impl Drop for RendererPool {
             || !self.deferred_lighting_buffers.is_empty()
             || !self.row180_tiled_buffers.is_empty()
             || !self.row180_tiled_raw_buffers.is_empty()
+            || !self.row180_hair_global_buffers.is_empty()
+            || !self.row181_vertices.is_empty()
             || !self.row181_indices.is_empty() || !self.row189_vfx_vbuffer.is_empty()
         {
             // Recorded GPU work may still reference these renderer owners.
@@ -101,10 +105,13 @@ impl Drop for RendererPool {
             self.deferred_lighting_buffers.clear();
             self.row180_tiled_buffers.clear();
             self.row180_tiled_raw_buffers.clear();
+            self.row180_hair_global_buffers.clear();
             self.row181_indices.clear();
+            self.row181_vertices.clear();
             self.row189_vfx_vbuffer.clear();
         }
         self.row180_semantic_fallback.clear();
+        crate::startup_targets::startup_row180_hair_target_bank::release_device_hair_extent_banks(self.device.handle());
         // The diagnostic reserves memory ranges and stops before queue use.
         unsafe {
             self.device.destroy_semaphore(self.timeline, None);
@@ -210,7 +217,9 @@ impl RendererPool {
                             deferred_lighting_buffers: Default::default(),
                             row180_tiled_buffers: Default::default(),
                             row180_tiled_raw_buffers: Default::default(),
+                            row180_hair_global_buffers: Default::default(),
                             row181_indices: Default::default(),
+                            row181_vertices: Default::default(),
                             row189_vfx_vbuffer: Default::default(),
                             row180_compute_graph: Default::default(),
                             row180_semantic_fallback: Default::default(),
@@ -454,6 +463,21 @@ pub(crate) fn with_startup_row180_tiled_buffers<T>(
     work(&pool.owner.instance, pool.physical, &pool.device, &mut pool.row180_tiled_buffers).map(Some)
 }
 
+pub(crate) fn with_startup_row180_hair_global_buffers<T>(
+    work: impl FnOnce(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        &mut crate::startup_row180_hair_global_buffers::HairGlobalBuffers,
+    ) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut pool = RENDERER_POOL
+        .lock()
+        .map_err(|_| anyhow::anyhow!("renderer pool lock poisoned"))?;
+    let Some(pool) = pool.as_mut() else { return Ok(None) };
+    work(&pool.owner.instance, pool.physical, &pool.device, &mut pool.row180_hair_global_buffers).map(Some)
+}
+
 pub(crate) fn with_startup_row180_tiled_raw_buffers<T>(
     work: impl FnOnce(
         &Instance,
@@ -487,6 +511,22 @@ pub(crate) fn with_startup_row180_compute_graph<T>(
         .map_err(|_| anyhow::anyhow!("renderer pool lock poisoned"))?;
     let Some(pool) = pool.as_mut() else { return Ok(None) };
     work(&pool.owner.instance, pool.physical, &pool.device, &mut pool.row180_compute_graph).map(Some)
+}
+
+pub(crate) fn with_startup_row181_vertices<T>(
+    work: impl FnOnce(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        u32,
+        &mut crate::startup_row181_vertices::VertexOwners,
+    ) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut pool = RENDERER_POOL
+        .lock()
+        .map_err(|_| anyhow::anyhow!("renderer pool lock poisoned"))?;
+    let Some(pool) = pool.as_mut() else { return Ok(None) };
+    work(&pool.owner.instance, pool.physical, &pool.device, pool.family, &mut pool.row181_vertices).map(Some)
 }
 
 pub(crate) fn with_startup_row181_indices<T>(

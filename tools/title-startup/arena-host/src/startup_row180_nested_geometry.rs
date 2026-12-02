@@ -281,9 +281,276 @@ pub(crate) fn retain_row180_nested_parameters(
     bank.retain(title_epoch, commands, frame)
 }
 
+// ---- Row 181 mirror ancestry (`064AEA58`, `0699C0E3`) of the same cut ----
+//
+// The mirror owner is the heap `0xA0` object published at ELF `0BF6DD98` by
+// `064AEA2D`. It gets its own registry so both banks can coexist; nothing
+// here reads or writes row 180's `BANK` or its active flag. The mirror's own
+// selected consumer is unresolved: `036A1281 -> 0133DEE0` is a static edge
+// only, so the title-side owner loads stay fenced by
+// `skylinevice_mirror_nested_bank_active`.
+static MIRROR_BANK: Mutex<Option<Bank>> = Mutex::new(None);
+
+/// Mirror sibling of [`skylinevice_prepare_row180_nested_geometry`], same
+/// status contract: `0`/`1` resume ELF `0386EE3D` with that AL, `2` traps.
+///
+/// # Safety
+/// Call only after the stock site checked ancestry `064AEA58`, `0699C0E3`
+/// and `RBX == [image:0BF6DD98]`. The owner must be readable through `+0x9F`;
+/// `shell` must be its newly published, exclusive writable 64-byte child.
+/// Args 1–6 are unchanged stock SysV registers; argument 7 is stock RBX.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_mirror_nested_geometry(
+    shell: *mut u8,
+    selector: u32,
+    count: u32,
+    stride: u32,
+    mode: u32,
+    flags: u32,
+    owner: *const u8,
+) -> u32 {
+    use crate::startup_targets::startup_mirror_targets::{
+        mirror_nested_owner_published, skylinevice_mirror_nested_bank_active,
+    };
+    let result = std::panic::catch_unwind(|| {
+        mirror_nested_owner_published(owner.addr())?;
+        // SAFETY: the caller contract is exactly the one required by prepare.
+        unsafe {
+            prepare(
+                &MIRROR_BANK,
+                &skylinevice_mirror_nested_bank_active,
+                owner,
+                shell,
+                [selector, count, stride, mode, flags],
+                allocate,
+            )
+        }
+    });
+    match result {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice: mirror nested geometry bank rejected: {error:#}");
+            TRAP
+        }
+        Err(_) => TRAP,
+    }
+}
+
+fn owned<'a>(
+    registry: &'a mut Option<Bank>,
+    owner: usize,
+    shell: usize,
+) -> Result<&'a mut Bank> {
+    let bank = registry.as_mut().context("missing cold geometry bank")?;
+    bank.validate_owner(owner, shell)?;
+    Ok(bank)
+}
+
+/// Owner-qualified writer for the mirror bank; see the row 180 sibling.
+#[allow(dead_code)] // The mirror's selected CPU writer is still fenced.
+pub(crate) fn write_mirror_nested_parameters(
+    owner: usize,
+    shell: usize,
+    title_epoch: u32,
+    frame: FrameGeneration,
+    bytes: &[u8; BACKING_BYTES],
+) -> Result<()> {
+    let mut registry = MIRROR_BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("mirror cold geometry bank lock poisoned"))?;
+    owned(&mut registry, owner, shell)?.write(title_epoch, frame, bytes)
+}
+
+/// Owner-qualified reader for the mirror bank; pins the slot to `commands`.
+#[allow(dead_code)] // The mirror's selected GPU consumer is still fenced.
+pub(crate) fn retain_mirror_nested_parameters(
+    owner: usize,
+    shell: usize,
+    title_epoch: u32,
+    commands: &mut FrameCommands,
+    frame: FrameGeneration,
+) -> Result<vk::DescriptorBufferInfo> {
+    let mut registry = MIRROR_BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("mirror cold geometry bank lock poisoned"))?;
+    owned(&mut registry, owner, shell)?.retain(title_epoch, commands, frame)
+}
+
+fn retire_from(
+    registry: &Mutex<Option<Bank>>,
+    owner: usize,
+    shell: usize,
+    title_slots: [usize; SLOT_COUNT],
+) -> Result<[Arc<Root>; SLOT_COUNT]> {
+    let mut registry = registry
+        .lock()
+        .map_err(|_| anyhow::anyhow!("cold geometry bank lock poisoned"))?;
+    let bank = owned(&mut registry, owner, shell)?;
+    ensure!(
+        title_slots == bank.slots.each_ref().map(|root| Arc::as_ptr(root).addr()),
+        "cold geometry shell no longer holds this bank's tokens"
+    );
+    ensure!(
+        bank.slots.iter().all(|root| Arc::strong_count(root) == 1),
+        "cold geometry slot still recording or in flight"
+    );
+    Ok(registry.take().context("missing cold geometry bank")?.slots)
+}
+
+/// Owner-qualified retirement for a future native `064AECB0` replacement.
+/// Refuses a foreign owner/shell, changed tokens, or any slot still pinned by
+/// a recording or submit. On success the three shell slots are nulled before
+/// the roots drop; the shell and owner stay title-owned. The active flag is
+/// left set because the sibling nested children remain native.
+///
+/// # Safety
+/// `shell` must be the live, exclusively writable 64-byte title child.
+#[allow(dead_code)] // No native mirror teardown is wired; `0699E602` stays fenced.
+pub(crate) unsafe fn retire_mirror_nested_parameters(owner: usize, shell: *mut u8) -> Result<()> {
+    ensure!(!shell.is_null(), "null mirror cold geometry shell");
+    let slots = shell.cast::<[usize; SLOT_COUNT]>();
+    // SAFETY: guaranteed readable and writable by the caller.
+    let roots = retire_from(&MIRROR_BANK, owner, shell.addr(), unsafe {
+        slots.read_unaligned()
+    })?;
+    // SAFETY: as above; no token outlives its root.
+    unsafe { slots.write_unaligned([0; SLOT_COUNT]) };
+    drop(roots);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mirror_nested_geometry_is_separate_and_owner_qualified() -> Result<()> {
+        #[repr(align(16))]
+        struct Shell([u8; SHELL_BYTES]);
+        let mut shell = Shell([0; SHELL_BYTES]);
+        let child = shell.0.as_mut_ptr();
+        let mut owner_mem = [0u8; OWNER_CHILD + 8];
+        let owner = owner_mem.as_mut_ptr();
+        unsafe {
+            owner
+                .add(OWNER_CHILD)
+                .cast::<*mut u8>()
+                .write_unaligned(child);
+            // The export refuses an owner the mirror nested bank never keyed,
+            // before touching the shell or either registry.
+            assert_eq!(
+                skylinevice_prepare_mirror_nested_geometry(child, 0, 8, 16, 1, 4, owner),
+                TRAP
+            );
+            assert_eq!(child.cast::<[u8; SHELL_BYTES]>().read(), [0; SHELL_BYTES]);
+        }
+        assert!(MIRROR_BANK.lock().unwrap().is_none());
+        // Refusal through a private registry reports stock AL=false and
+        // leaves no bank; neither global registry nor guard is involved.
+        let registry = Mutex::new(None);
+        let guard = AtomicU8::new(0);
+        let refuse = || Err(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY.into());
+        assert_eq!(
+            unsafe { prepare(&registry, &guard, owner, child, [0, 8, 16, 1, 4], refuse)? },
+            FAILED
+        );
+        assert_eq!(guard.load(Ordering::Acquire), 0);
+        let (own, shell) = (owner.addr(), child.addr());
+        assert!(retire_from(&registry, own, shell, [0; SLOT_COUNT]).is_err());
+        assert!(owned(&mut registry.lock().unwrap(), own, shell).is_err());
+        assert!(unsafe { retire_mirror_nested_parameters(own, child) }.is_err());
+        assert!(unsafe { retire_mirror_nested_parameters(own, std::ptr::null_mut()) }.is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "needs a Vulkan device and the process-global renderer pool"]
+    fn mirror_nested_geometry_vulkan() -> Result<()> {
+        use crate::renderer_memory::{
+            create_startup_frame_commands, skylinevice_initialize_renderer_pool,
+        };
+        use crate::startup_targets::startup_mirror_targets::{
+            skylinevice_create_mirror_nested_buffer, skylinevice_mirror_nested_bank_active,
+        };
+        assert!(skylinevice_initialize_renderer_pool(256));
+        #[repr(align(16))]
+        struct Shell([u8; SHELL_BYTES]);
+        let mut child_mem = Shell([0; SHELL_BYTES]);
+        let child = child_mem.0.as_mut_ptr();
+        let mut owner_mem = [0u8; OWNER_CHILD + 8];
+        let owner = owner_mem.as_mut_ptr();
+        let (own, shell) = (owner.addr(), child.addr());
+        let row180_before = BANK.lock().unwrap().is_some();
+        let row180_flag = skylinevice_row180_nested_subsurface_active.load(Ordering::Acquire);
+        let tokens = unsafe {
+            owner
+                .add(OWNER_CHILD)
+                .cast::<*mut u8>()
+                .write_unaligned(child);
+            let prepare = |flags| {
+                skylinevice_prepare_mirror_nested_geometry(child, 0, 8, 16, 1, flags, owner)
+            };
+            // Not yet the keyed nested owner.
+            assert_eq!(prepare(4), TRAP);
+            assert_eq!(skylinevice_mirror_nested_bank_active.load(Ordering::Acquire), 0);
+            // A zero-sized stock request keys the owner without a resource.
+            assert_eq!(skylinevice_create_mirror_nested_buffer(0x0386_ea31, own, 0, 8, 0), 0);
+            assert_eq!(skylinevice_mirror_nested_bank_active.load(Ordering::Acquire), 1);
+            assert_eq!(prepare(5), TRAP);
+            assert_eq!(child.cast::<[u8; SHELL_BYTES]>().read(), [0; SHELL_BYTES]);
+            assert_eq!(prepare(4), READY);
+            assert_eq!(prepare(4), TRAP);
+            assert_eq!(
+                child
+                    .add(SHELL_FLAGS)
+                    .cast::<[u8; SHELL_BYTES - SHELL_FLAGS]>()
+                    .read(),
+                [0; SHELL_BYTES - SHELL_FLAGS]
+            );
+            child.cast::<[usize; SLOT_COUNT]>().read_unaligned()
+        };
+        for (i, &token) in tokens.iter().enumerate() {
+            assert_ne!(token, 0);
+            assert!(!tokens[..i].contains(&token));
+        }
+        // Row 180's singleton and flag are untouched, and its accessors do
+        // not resolve the mirror owner.
+        assert_eq!(BANK.lock().unwrap().is_some(), row180_before);
+        assert_eq!(
+            skylinevice_row180_nested_subsurface_active.load(Ordering::Acquire),
+            row180_flag
+        );
+        let mut commands = create_startup_frame_commands()?;
+        let frame = commands.begin(1)?.context("fixture frame busy")?.key();
+        let payload = [0xA5; BACKING_BYTES];
+        assert!(write_row180_nested_parameters(own, shell, 0, frame, &payload).is_err());
+        assert!(write_mirror_nested_parameters(own + 1, shell, 0, frame, &payload).is_err());
+        assert!(write_mirror_nested_parameters(own, shell + 16, 0, frame, &payload).is_err());
+        assert!(retain_mirror_nested_parameters(own, shell, 0, &mut commands, frame).is_err());
+        write_mirror_nested_parameters(own, shell, 0, frame, &payload)?;
+        assert!(retain_mirror_nested_parameters(own + 1, shell, 0, &mut commands, frame).is_err());
+        let binding = retain_mirror_nested_parameters(own, shell, 0, &mut commands, frame)?;
+        assert_eq!(binding.range, 128);
+        assert_ne!(binding.buffer, vk::Buffer::null());
+        // Leased: neither rewrite nor retirement may proceed.
+        assert!(write_mirror_nested_parameters(own, shell, 3, frame, &payload).is_err());
+        unsafe {
+            assert!(retire_mirror_nested_parameters(own, child).is_err());
+            assert_eq!(child.cast::<[usize; SLOT_COUNT]>().read_unaligned(), tokens);
+            commands.abort(frame)?;
+            assert!(retire_mirror_nested_parameters(own + 1, child).is_err());
+            // Changed title tokens are refused without dropping the roots.
+            child.cast::<usize>().write_unaligned(tokens[0] ^ 8);
+            assert!(retire_mirror_nested_parameters(own, child).is_err());
+            child.cast::<usize>().write_unaligned(tokens[0]);
+            retire_mirror_nested_parameters(own, child)?;
+            assert_eq!(child.cast::<[u8; SHELL_BYTES]>().read(), [0; SHELL_BYTES]);
+            assert!(retire_mirror_nested_parameters(own, child).is_err());
+        }
+        assert!(MIRROR_BANK.lock().unwrap().is_none());
+        assert_eq!(skylinevice_mirror_nested_bank_active.load(Ordering::Acquire), 1);
+        Ok(())
+    }
 
     #[test]
     fn row180_nested_geometry_admission() {

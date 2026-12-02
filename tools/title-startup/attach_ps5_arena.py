@@ -41,10 +41,17 @@ from attach_ps5_row180_descriptor_banks import EXPORTS as ROW180_DESCRIPTOR_BANK
 from attach_ps5_deferred_lighting_buffers import EXPORTS as DEFERRED_LIGHTING_BUFFERS, install_deferred_lighting_buffers
 from attach_ps5_row180_tiled_buffers import EXPORTS as ROW180_TILED_BUFFERS, install_row180_tiled_buffers
 from attach_ps5_row180_tiled_raw_buffers import EXPORTS as ROW180_TILED_RAW_BUFFERS, install_row180_tiled_raw_buffers
+from attach_ps5_row180_hair_global_buffers import EXPORTS as ROW180_HAIR_GLOBAL_BUFFERS, install_row180_hair_global_buffers
+from attach_ps5_row180_hair_key_banks import EXPORTS as ROW180_HAIR_KEY_BANKS, install_row180_hair_key_banks
 from attach_ps5_row180_scaled_targets import EXPORTS as ROW180_SCALED_TARGETS, install_row180_scaled_targets
 from attach_ps5_row180_subsurface_buffers import EXPORTS as ROW180_SUBSURFACE_BUFFERS, install_row180_subsurface_buffers
 from attach_ps5_row181_indices import EXPORTS as ROW181_INDICES, install_row181_indices
+from attach_ps5_row181_vertices import EXPORTS as ROW181_VERTICES, install_row181_vertices
+from attach_ps5_row181_terrain_ped import EXPORTS as ROW181_TERRAIN_PED, install_row181_terrain_ped
 from attach_ps5_row189_vfx_vbuffer import EXPORTS as ROW189_VFX_VBUFFER, install_row189_vfx_vbuffer
+from attach_ps5_row189_visibility_attachment import (
+    EXPORTS as ROW189_VISIBILITY_ATTACHMENT, install_row189_visibility_attachment,
+)
 from attach_ps5_deferred_graph_records import EXPORTS as DEFERRED_GRAPH_RECORDS, install_deferred_graph_records
 from attach_ps5_row181_mirror import EXPORTS as ROW181_MIRROR, install_row181_mirror
 from attach_ps5_row180_nested_subsurface import EXPORTS as ROW180_NESTED_SUBSURFACE, install_row180_nested_subsurface
@@ -56,6 +63,7 @@ from attach_ps5_row180_uint16_three_lane import EXPORTS as ROW180_UINT16_THREE_L
 from attach_ps5_row180_post_depth_mode7 import EXPORTS as ROW180_POST_DEPTH_MODE7, install_row180_post_depth_mode7
 from attach_ps5_row180_named_scopes import EXPORTS as ROW180_NAMED_SCOPES, install_row180_named_scopes
 from attach_ps5_row180_smh import EXPORTS as ROW180_SMH, install_row180_smh
+from attach_ps5_row180_hair_extent_bank import EXPORTS as ROW180_HAIR_EXTENT, install_row180_hair_extent_bank
 from attach_ps5_row181_effects import EXPORTS as ROW181_EFFECTS, install_row181_effects
 from attach_ps5_row181_frame_record import EXPORTS as ROW181_RECORDS, install_row181_frame_records
 from attach_ps5_row179_avg_luminance import EXPORTS as ROW179_AVG_LUMINANCE, install_row179_avg_luminance
@@ -500,12 +508,14 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         + DEFERRED_GRAPH_RECORDS + ROW180_COMPLETION + DEFERRED_GBUFFER_FILL + DEFERRED_LIGHTING_TARGETS
         + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
         + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_SCALED_TARGETS
-        + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW189_VFX_VBUFFER
+        + ROW180_HAIR_GLOBAL_BUFFERS + ROW180_HAIR_KEY_BANKS
+        + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED
+        + ROW189_VFX_VBUFFER + ROW189_VISIBILITY_ATTACHMENT
         + ROW180_NESTED_SUBSURFACE + ROW180_SUBSURFACE_HALF
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
         + ROW180_POST_DEPTH_MODE7
-        + ROW180_NAMED_SCOPES + ROW180_SMH
+        + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
         + TRANSIENT_TRANSITION + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
     )
@@ -4585,6 +4595,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row180_post_depth_mode7(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions)
     install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retarget)
@@ -4638,12 +4649,19 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
                                  app_retarget, read_instructions)
     install_row180_tiled_raw_buffers(scene_code, scene_code_rva, export_iat_rva,
                                      app_retarget, read_instructions)
+    install_row180_hair_global_buffers(scene_code, scene_code_rva, export_iat_rva,
+                                       app_retarget, read_instructions)
+    install_row180_hair_key_banks(scene_code, scene_code_rva, export_iat_rva,
+                                  app_retarget, read_instructions)
     install_row180_scaled_targets(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions)
     install_row180_subsurface_buffers(scene_code, scene_code_rva, export_iat_rva,
                                       app_retarget, read_instructions)
     install_row181_indices(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row181_vertices(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row181_terrain_ped(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_vfx_vbuffer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row189_visibility_attachment(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_deferred_graph_records(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                    read_instructions)
     install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
