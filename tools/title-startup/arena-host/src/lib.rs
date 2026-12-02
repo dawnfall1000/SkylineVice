@@ -89,6 +89,24 @@ mod startup_row180_uint16_three_lane;
 mod startup_row180_post_depth_mode7;
 mod startup_named_scope_registry;
 mod startup_row180_named_scopes;
+// Primitive owners (target/integ-prim-report.md). Shared engine-format table
+// first; viewlists before its producers; teardown order in retire_prim_owners.
+#[allow(dead_code)] // Depth/view-type helpers await their attachment owners.
+mod startup_prim_formats;
+#[allow(dead_code)] // Lanes/recipes are wired per producer as readers are lowered.
+mod startup_prim_viewlists;
+#[allow(dead_code)] // No retail route enrolled yet (handoff-prim-textureview.md).
+mod startup_prim_textureview;
+#[allow(dead_code)] // ADMISSIONS empty; reached through the raw-view dispatcher.
+mod startup_prim_typedgrid;
+#[allow(dead_code)] // acquire/status are the API for not-yet-lowered binders.
+mod startup_prim_rawview;
+#[allow(dead_code)]
+mod startup_prim_keyedtarget;
+#[allow(dead_code)]
+mod startup_prim_texfamily;
+#[allow(dead_code)]
+mod startup_prim_misc;
 mod startup_row181_indices;
 mod startup_row181_vertices;
 mod startup_row189_vfx_vbuffer;
@@ -260,3 +278,44 @@ mod startup_deferred_tiled_cpu;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
 mod startup_deferred_lighting_buffers;
+
+/// Root owners consulted by the raw-view primitive (`0135DB40`). Idempotent.
+fn register_prim_root_resolvers() -> anyhow::Result<()> {
+    startup_prim_rawview::register_root_resolver(prim_row252_root)
+}
+
+/// Row-252 placement as a raw-view root owner: a guest backing (`root`) that
+/// the placement owner placed as a native buffer. Pass-free lookup (stock
+/// view construction happens outside a pass); the clone is the lease.
+fn prim_row252_root(image: usize, root: usize) -> Option<startup_prim_rawview::RootBacking> {
+    use crate::startup_output::startup_transient_transition::row252_placement as p;
+    let t = p::find_placed_transient(image as *const u8, p::TransientKey::Guest { backing: root })
+        .ok()
+        .flatten()?;
+    let p::PlacedHandle::Buffer { buffer, size } = t.handle else {
+        return None;
+    };
+    Some(startup_prim_rawview::RootBacking {
+        buffer,
+        base: 0,
+        size,
+        generation: t.generation,
+        lease: std::sync::Arc::new(t),
+    })
+}
+
+/// Device teardown for the primitive owners, alias-before-root:
+/// raw views (aliases of row-252/typed-grid roots) -> texture views ->
+/// viewlists publications -> misc aliases/roots -> typed-grid aliases/roots ->
+/// keyed-target buffers -> texfamily records/state/backings.
+/// Called with the device idle; returns whether any owner held objects.
+fn retire_prim_owners(device: &ash::Device) -> bool {
+    let mut live = startup_prim_rawview::retire_device();
+    live |= startup_prim_textureview::retire_device();
+    live |= startup_prim_viewlists::retire_device();
+    live |= startup_prim_misc::retire_device(device);
+    live |= startup_prim_typedgrid::retire_device();
+    live |= startup_prim_keyedtarget::retire_device();
+    live |= startup_prim_texfamily::retire_device();
+    live
+}

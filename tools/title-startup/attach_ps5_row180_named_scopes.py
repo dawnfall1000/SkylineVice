@@ -10,6 +10,8 @@ _SYMBOLS = {key: f"skylinevice_{symbol}".encode() for key, symbol in (
     ("project", "project_row180_named_scope"),
     ("retire", "retire_row180_named_scope"),
     ("mask", "row180_named_scope_mask"),
+    ("generic", "prepare_row180_generic_scope"),
+    ("generic_retire", "retire_row180_generic_scope"),
 )}
 EXPORTS = tuple(_SYMBOLS.values())
 
@@ -70,6 +72,10 @@ _SCANS = (
     (0x04F51372, "4e8b04024939c0", "4885d2"),  # RDX = stock backing
 )
 _RESET = (0x063E7368, "4c8935098db105")
+# Entry of the shared stock shell destructor (lea rax,[A295D00]); every family
+# reaches it after its inline freelist push.
+_SHELL_DTOR = (0x03E11690, "488d0569464806")
+_FULL = 0x02F38EEC  # stock registry-full INT 41 (index >= 0x80)
 
 
 def _i32(value):
@@ -108,8 +114,25 @@ def _init(t):
             t.rel("0f85", f"gnext_{index}")
         t.rel("e9", "native_graph")
         t.at(f"gnext_{index}")
+    # Every other caller of the constructor: native regime only (stock backing
+    # null), observed key pairs only. 0 stock, 1 native, 2 trap, 3 registry full.
+    t.emit("4c89f64889ca4489e14589f84189d9")
+    t.image()
+    t.call("generic")
+    t.emit("83f801")
+    t.rel("0f84", "generic_ok")
+    t.emit("83f803")
+    t.rel("0f84", "generic_full")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
     t.restore()
-    t.replay(3, 7)  # Original freelist head load, including unrelated callers.
+    t.replay(3, 7)  # Original freelist head load: stock for a live stock namespace.
+    t.at("generic_ok")
+    t.restore()
+    t.resume(0x02F38EC5)
+    t.at("generic_full")
+    t.restore()
+    t.resume(_FULL)  # Original registry-full INT 41.
     t.at("native_graph")
     t.emit("4c89f64889ca4489e14589f84189d9")
     t.image()
@@ -127,6 +150,16 @@ def _init(t):
     t.rel("0f85", "reject")
     t.restore()
     t.resume(0x02F38EC5)  # Original kind/policy stores, cell store and RET.
+
+
+def _shell_retire(t):
+    t.emit("4889fe")  # RSI = shell being destroyed
+    t.image()
+    t.call("generic_retire")
+    t.emit("85c0")
+    t.rel("0f85", "reject")  # Still leased by a recorder: never free it.
+    t.restore()
+    t.replay(3, 7)
 
 
 def _project(t):
@@ -185,7 +218,8 @@ def _retire(t, ordinal, destructor_call):
 
 def install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
     """Append byte-checked thunks; leave the separate SMH registry owner untouched."""
-    specs = [(*_CTOR, _init), (*_PROJECT, _project), (*_RESET, lambda t: _guard(t, 0x1f))]
+    specs = [(*_CTOR, _init), (*_PROJECT, _project), (*_RESET, lambda t: _guard(t, 0x1f)),
+             (*_SHELL_DTOR, _shell_retire)]
     specs.extend((elf, raw, lambda t, i=i: _guard(t, 1 << i)) for elf, raw, i in _CONSUMERS)
     specs.extend((elf, raw, lambda t, offset=(3 if raw.startswith("48") else 2):
                   _guard(t, 0x1f, offset)) for elf, raw in _NONEMPTY)
@@ -223,6 +257,7 @@ def install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_
         check(elf, raw)
     for elf, raw in (
         (0x02F38E57, "488911"),
+        (_FULL, "cd41eb8e"),  # registry-full INT 41 (the stock failure path)
         (0x02F38EC5, "4488794888594949890e4883c4085b415c415d415e415f5dc3"),
         (0x02F38D55, "66c7052273fc0800005dc3"),  # both hair scalar bytes
         (0x030F299B, "48833d5d3c580b000f8457360000"),  # mask predicate

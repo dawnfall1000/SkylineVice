@@ -57,11 +57,21 @@ struct GraphScope {
     handle: ScopeHandle,
 }
 
+/// A registration from any other caller of the stock constructor (PED, water,
+/// geometry, ...). The title owns only the CPU shell; the identity lives in the
+/// native registry exactly as for the hair and compute-graph scopes.
+struct GenericScope {
+    cell: usize,
+    shell: usize,
+    handle: ScopeHandle,
+}
+
 struct Owner {
     image: usize,
     registry: NamedScopeRegistry,
     bindings: [Option<BoundScope>; CELLS.len()],
     graph: Vec<GraphScope>,
+    generic: Vec<GenericScope>,
 }
 
 static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
@@ -131,6 +141,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_named_scope(
                 registry: NamedScopeRegistry::new()?,
                 bindings: [None; CELLS.len()],
                 graph: Vec::new(),
+                generic: Vec::new(),
             });
         }
         let owner = state.as_mut().context("missing scope owner")?;
@@ -145,7 +156,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_named_scope(
                 .bindings
                 .iter()
                 .flatten()
-                .all(|b| b.shell != shell.addr()),
+                .all(|b| b.shell != shell.addr())
+                && owner.graph.iter().all(|g| g.shell != shell.addr())
+                && owner.generic.iter().all(|g| g.shell != shell.addr()),
             "CPU shell aliased another registration"
         );
         let key = ScopeKey {
@@ -228,6 +241,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_graph_scope(
                 registry: NamedScopeRegistry::new()?,
                 bindings: [None; CELLS.len()],
                 graph: Vec::new(),
+                generic: Vec::new(),
             });
         }
         let owner = state.as_mut().context("missing scope owner")?;
@@ -235,6 +249,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_graph_scope(
         ensure!(
             owner.graph.iter().all(|b| b.entry != entry && b.shell != shell.addr() && b.cell != cell.addr()),
             "repeated graph registration or aliased shell/cell"
+        );
+        ensure!(
+            owner.generic.iter().all(|b| b.shell != shell.addr()),
+            "CPU shell aliased a generic registration"
         );
         ensure!(
             owner.bindings.iter().flatten().all(|b| b.shell != shell.addr()),
@@ -284,7 +302,8 @@ pub(crate) fn with_row180_named_scope<T>(
         .flatten()
         .find(|entry| entry.shell == shell)
         .map(|b| b.handle)
-        .or_else(|| owner.graph.iter().find(|g| g.shell == shell).map(|g| g.handle));
+        .or_else(|| owner.graph.iter().find(|g| g.shell == shell).map(|g| g.handle))
+        .or_else(|| owner.generic.iter().find(|g| g.shell == shell).map(|g| g.handle));
     let Some(handle) = handle else {
         return Ok(None);
     };
@@ -352,9 +371,152 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_named_scope(
         owner.registry.unlink(binding.handle)?;
         owner.bindings[index] = None;
         skylinevice_row180_named_scope_mask.fetch_and(!(1 << index), Ordering::Release);
-        if owner.bindings.iter().all(Option::is_none) && owner.graph.is_empty() {
+        if owner.bindings.iter().all(Option::is_none)
+            && owner.graph.is_empty()
+            && owner.generic.is_empty()
+        {
             *state = None;
         }
         Ok(1)
+    })
+}
+
+/// Return values of the generic claim, read by the thunk.
+pub(crate) const GENERIC_STOCK: u32 = 0;
+pub(crate) const GENERIC_NATIVE: u32 = 1;
+pub(crate) const GENERIC_STOP: u32 = 2;
+pub(crate) const GENERIC_EXHAUSTED: u32 = 3;
+
+/// Observed constructor argument pairs over all 35 call sites of ELF
+/// 02F38DC0: (kind, policy) is (1,2), (2,1) or (2,2); nothing else is admitted.
+const GENERIC_KEYS: [(u8, u8); 3] = [(1, 2), (2, 1), (2, 2)];
+
+/// Generic claim for every caller of the stock constructor that is not one of
+/// the five hair or six compute-graph registrations. It runs at the same
+/// cut as the hair claim (after the 0x58-byte shell is initialised, before the
+/// stock freelist pop that precedes the null `RetailNamedRegistryRecordBacking`
+/// store). Contract: 0 replays stock (also when the stock backing is live, the
+/// shell is null, or the key is outside the observed set), 1 rejoins 02F38EC5
+/// with the real hash at shell+8 and a null completion address at shell+0x50,
+/// 2 traps, 3 takes the stock registry-full INT 41 (all 128 slots in use).
+///
+/// Readers of shell+0x50 (completion record polls) remain stock code. They are
+/// only reached through GPU-completion consumers and fault on the null address
+/// instead of reading a fabricated record; the five hair cells keep their
+/// mask-bit guards and their consumers stay fenced.
+///
+/// # Safety
+/// As [`skylinevice_prepare_row180_named_scope`]; `cell` is the stock output
+/// cell (R14) and is only checked for alignment.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_row180_generic_scope(
+    image: *const u8,
+    cell: *const usize,
+    shell: *mut u8,
+    hash: u32,
+    kind: u32,
+    policy: u32,
+) -> u32 {
+    bridge("generic claim", || {
+        ensure!(!image.is_null(), "missing title image");
+        let key = match (u8::try_from(kind), u8::try_from(policy)) {
+            (Ok(k), Ok(p)) if GENERIC_KEYS.contains(&(k, p)) => (k, p),
+            _ => return Ok(GENERIC_STOCK),
+        };
+        if shell.is_null() || shell.addr() & 15 != 0 || cell.is_null() || cell.addr() & 7 != 0 {
+            return Ok(GENERIC_STOCK);
+        }
+        // SAFETY: the checked image maps the stock backing cell.
+        if unsafe { image.add(STOCK_BACKING).cast::<usize>().read() } != 0 {
+            // A live stock namespace: the stock constructor is correct as-is.
+            return Ok(GENERIC_STOCK);
+        }
+        let mut state = OWNER.lock().ok().context("owner lock poisoned")?;
+        if state.is_none() {
+            *state = Some(Owner {
+                image: image.addr(),
+                registry: NamedScopeRegistry::new()?,
+                bindings: [None; CELLS.len()],
+                graph: Vec::new(),
+                generic: Vec::new(),
+            });
+        }
+        let owner = state.as_mut().context("missing scope owner")?;
+        ensure!(owner.image == image.addr(), "title image changed");
+        ensure!(
+            owner.bindings.iter().flatten().all(|b| b.shell != shell.addr())
+                && owner.graph.iter().all(|g| g.shell != shell.addr())
+                && owner.generic.iter().all(|g| g.shell != shell.addr()),
+            "CPU shell aliased another registration"
+        );
+        let handle = match owner.registry.claim(
+            ScopeKey { hash, kind: key.0, policy: key.1 },
+            Arc::new(()),
+        ) {
+            Ok(handle) => handle,
+            Err(_) => return Ok(GENERIC_EXHAUSTED),
+        };
+        // SAFETY: disjoint fields in the fresh stock allocation, as the hair claim.
+        unsafe {
+            shell.add(8).cast::<u32>().write(hash);
+            shell.add(0x50).cast::<usize>().write(0);
+        }
+        owner.generic.push(GenericScope { cell: cell.addr(), shell: shell.addr(), handle });
+        Ok(GENERIC_NATIVE)
+    })
+}
+
+/// Entry of the shared stock shell destructor (ELF 03E11690), which every
+/// family reaches after its inline freelist push (that push is harmless on a
+/// native shell: shell+0x50 and the stock backing are both null, so it only
+/// rewrites the unused stock freelist head). Retire a generic or compute-graph
+/// shell's native identity here, then let stock free the CPU memory. Returns 0
+/// to continue with the stock destructor (also for unrelated shells) and 2 to
+/// trap while a recorder still retains the scope.
+///
+/// # Safety
+/// `shell` is the title's live shell being destroyed under its serialized
+/// teardown, after recorder ingress for it has stopped.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_retire_row180_generic_scope(
+    image: *const u8,
+    shell: *mut u8,
+) -> u32 {
+    bridge("generic retire", || {
+        let mut state = OWNER.lock().ok().context("owner lock poisoned")?;
+        let Some(owner) = state.as_mut() else {
+            return Ok(0);
+        };
+        if owner.image != image.addr() {
+            return Ok(0);
+        }
+        let generic = owner.generic.iter().position(|g| g.shell == shell.addr());
+        let graph = owner.graph.iter().position(|g| g.shell == shell.addr());
+        let handle = match (generic, graph) {
+            (Some(i), _) => owner.generic[i].handle,
+            (None, Some(i)) => owner.graph[i].handle,
+            (None, None) => return Ok(0),
+        };
+        owner.registry.ensure_quiescent(handle)?;
+        // SAFETY: a registered shell is still mapped until the stock free below.
+        unsafe {
+            ensure!(
+                shell.add(0x50).cast::<usize>().read() == 0,
+                "native shell grew a completion address"
+            );
+        }
+        owner.registry.unlink(handle)?;
+        if let Some(i) = generic {
+            owner.generic.swap_remove(i);
+        } else if let Some(i) = graph {
+            owner.graph.swap_remove(i);
+        }
+        if owner.bindings.iter().all(Option::is_none)
+            && owner.graph.is_empty()
+            && owner.generic.is_empty()
+        {
+            *state = None;
+        }
+        Ok(0)
     })
 }

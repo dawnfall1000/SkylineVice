@@ -59,6 +59,10 @@ use std::time::{Duration, Instant};
 
 #[path = "startup_regular_finish.rs"]
 pub(crate) mod startup_regular_finish;
+// Primitive agcdirect: wrapper fence export + regular-frame rate change
+// (target/handoff-prim-agcdirect.md). Child of startup_output for WORKER_CONTEXT.
+#[path = "startup_prim_agcdirect.rs"]
+mod startup_prim_agcdirect;
 #[path = "startup_regular_decoration_mode.rs"]
 mod startup_regular_decoration_mode;
 #[path = "startup_regular_ui.rs"]

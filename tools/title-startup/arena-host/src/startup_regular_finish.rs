@@ -286,15 +286,9 @@ pub(crate) unsafe fn finish_written_primary(
             && word(0x0e3c_d3dc) == 0,
         "unported regular flip, instrumentation or deferred work"
     );
-    // Stock ELF 0x0852222F..2256 skips the rate setter on this arm.
-    ensure!(
-        word(0x0e3c_e220) == 33_333
-            && byte(0x0e3c_e228) != 2
-            && byte(0x0e7c_bb08) == 2
-            && word(0x0e3c_f2d4) == 2
-            && word(0x0e3c_f2d8) == 30,
-        "regular output left the armed steady-pacing arm"
-    );
+    // Stock ELF 0x0852221C..2254: steady arm skips the rate setter; request
+    // 2/FF with a changed committed rate arms the native 30 Hz change.
+    let pacing = unsafe { super::startup_prim_agcdirect::RegularPacing::read(image)? };
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular renderer owner")?;
         context.slot.cpu_state(owner)?;
@@ -397,6 +391,15 @@ pub(crate) unsafe fn finish_written_primary(
             output_generation,
             image_index,
         };
+        unsafe {
+            pacing.after_present(image, |rate, us, hz| {
+                let (output, _) = frame.submission.as_ref().context("missing primary receipt")?;
+                output
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .set_flip_rate(output_generation, rate, us, hz)
+            })?;
+        }
         unsafe { frame.advance_presented_frame(image)? };
         Ok(receipt)
     })

@@ -87,6 +87,11 @@ struct RendererPool {
 impl Drop for RendererPool {
     fn drop(&mut self) {
         drop(self.stream_upload.take());
+        // Primitive owners: aliases before roots (crate::retire_prim_owners).
+        // Their objects hold device clones, so they must die before the device.
+        // Wait first: recorded work may still use a primitive owner's alias.
+        let _ = unsafe { self.device.device_wait_idle() };
+        crate::retire_prim_owners(&self.device);
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.row180_compute_graph.clear();
         if self.stream_decoder.is_some() || self.ped_samplers.is_some()
@@ -1641,6 +1646,7 @@ pub extern "sysv64" fn skylinevice_initialize_renderer_pool(pages: u64) -> bool 
             );
         } else {
             *pool = Some(RendererPool::new(capacity)?);
+            crate::register_prim_root_resolvers()?;
         }
         Ok(())
     })();

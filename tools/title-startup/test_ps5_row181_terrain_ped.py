@@ -46,15 +46,15 @@ pub(crate) fn fixture(){
  let go=|id,op|unsafe{skylinevice_row181_terrain_ped(base,id,op,bp,sp)};
  for pass in 0..2 {
  if pass==1{assert!(crate::renderer_memory::skylinevice_initialize_renderer_pool(16));}
- for id in 0..5{frame.fill(0);spill.fill(0);put(bp,parent.as_mut_ptr() as usize);parent[1]=base+SHIFT+0x699d07b;put(bp+8,base+SHIFT+match id{0|1=>0x699d07b,2=>0x643d87d,_=>0x699d080});
- if id<2{let (d,s,p,c)=if id==0{(0x70,0xa0,0x74,0x60)}else{(0xb2,0x60,0xa4,0x70)};copy(bp-d,&DESC);copy(bp-p,&SEEDS[id].to_le_bytes());put(bp-s,bp-p);put(bp-s+8,4);spill[5]=bp-d;spill[7]=bp-s;spill[3]=8;spill[26]=bp-c;}else if id==2{spill[7]=bp-0xc6;spill[3]=bp-0x60;copy(bp-0xc6,&RAW);spill[26]=0x88;}else{spill[4]=[0x340003,0x360003][id-3];spill[5]=COUNTS[id-3] as usize;spill[6]=4;spill[7]=0x2a;spill[3]=0x88;spill[2]=0x27;}
+ for id in 0..7{frame.fill(0);spill.fill(0);put(bp,parent.as_mut_ptr() as usize);parent[1]=base+SHIFT+0x699d07b;put(bp+8,base+SHIFT+match id{0|1=>0x699d07b,2=>0x643d87d,5|6=>0x643d882,_=>0x699d080});
+ if id<2{let (d,s,p,c)=if id==0{(0x70,0xa0,0x74,0x60)}else{(0xb2,0x60,0xa4,0x70)};copy(bp-d,&DESC);copy(bp-p,&SEEDS[id].to_le_bytes());put(bp-s,bp-p);put(bp-s+8,4);spill[5]=bp-d;spill[7]=bp-s;spill[3]=8;spill[26]=bp-c;}else if id==2{spill[7]=bp-0xc6;spill[3]=bp-0x60;copy(bp-0xc6,&RAW);spill[26]=0x88;}else if id==5{spill[4]=0x280028;spill[5]=0x100000;spill[6]=4;spill[7]=0x2a;spill[3]=0x88;spill[2]=0xff;}else if id==6{spill[4]=8;spill[5]=4;spill[6]=1;spill[7]=0;spill[3]=0x90;spill[2]=0;spill[26]=0x27;spill[27]=0;spill[28]=0;}else{spill[4]=[0x340003,0x360003][id-3];spill[5]=COUNTS[id-3] as usize;spill[6]=4;spill[7]=0x2a;spill[3]=0x88;spill[2]=0x27;}
  let caller=word(bp+8);put(bp+8,caller+1);assert_eq!(go(id,0),0);put(bp+8,caller);
  put(base+SHIFT+CELLS[id][0],9);assert_eq!(go(id,0),0);put(base+SHIFT+CELLS[id][0],0);
  assert_eq!(go(id,0),if pass==0{3}else{1},"root {id}");assert_eq!(go(id,2),pass);
  if pass==0{continue}assert_eq!(go(id,0),2);
- if id>=2{spill[4]=0;spill[6]=0;if id==2{spill[5]=bp-0xa0;copy(bp-0xa0,&[2,0,0,0,0,0,0,0,15,0,0,0,0,0,0,0,255,15,0,0,0,0,0,0,0,0,0,0])}else{spill[5]=bp-0x48;copy(bp-0x48,&[0,0,0,0,255,255,255,255,0,0,0,0])}assert_eq!(go(id,1),1);let held=ped_alias(base,CELLS[id][1]); if id>=3 {let b=held.as_ref().unwrap().binding();assert_ne!(b.buffer,vk::Buffer::null());assert_eq!((b.offset,b.range),(0,u64::from(COUNTS[id-3])*4));}assert_eq!(go(id,4),2);assert_eq!(go(id,3),1);assert!(ped_alias(base,CELLS[id][1]).is_none());if let Some(v)=held{assert_ne!(v.binding().buffer,vk::Buffer::null())}}
+ if id>=2{spill[4]=0;spill[6]=0;if id==6{spill[26]=0;spill[27]=0;spill[28]=0;}if id==2{spill[5]=bp-0xa0;copy(bp-0xa0,&[2,0,0,0,0,0,0,0,15,0,0,0,0,0,0,0,255,15,0,0,0,0,0,0,0,0,0,0])}else{let d=if id>=5{bp-0x34}else{bp-0x48};spill[5]=d;copy(d,&[0,0,0,0,255,255,255,255,0,0,0,0])}assert_eq!(go(id,1),1);let held=ped_alias(base,CELLS[id][1]); if id>=3 {let b=held.as_ref().unwrap().binding();assert_ne!(b.buffer,vk::Buffer::null());assert_eq!((b.offset,b.range),(0,storage_bytes(id)));}assert_eq!(go(id,4),2);assert_eq!(go(id,3),1);assert!(ped_alias(base,CELLS[id][1]).is_none());if let Some(v)=held{assert_ne!(v.binding().buffer,vk::Buffer::null())}}
  let seed=seed_texture(base,CELLS[id][0]);assert_eq!(seed.is_some(),id<2);assert_eq!(go(id,4),1);assert_eq!(go(id,2),1);if let Some(s)=seed{assert_ne!(s.sampled_view(),vk::ImageView::null());assert!(seed_texture(base,CELLS[id][0]).is_none())}
- }}drain();for id in 0..5{assert_eq!(go(id,2),0)}println!("5 roots, 3 aliases: absent-device failure, caller/cell admission, GPU creation, duplicate refusal and ordered retirement passed");}
+ }}drain();for id in 0..5{assert_eq!(go(id,2),0)}println!("7 roots, 5 aliases: absent-device failure, caller/cell admission, GPU creation, duplicate refusal and ordered retirement passed");}
 '''
 
 def rust_fixture():
@@ -134,7 +134,7 @@ def execute_thunks(manifest, fragment):
                         code(spy,'31c083fe'+f'{owner:02x}'+'0f94c0c3');before=len(traps);C.CFUNCTYPE(C.c_uint64)(base+work)();assert len(traps)==before+1
                     put(spy,'31c0c3');before=len(traps);assert C.CFUNCTYPE(C.c_uint64)(base+work)()==0x66 and len(traps)==before
         finally:k.RemoveVectoredExceptionHandler(veh)
-        print('24 native x64 constructor routes passed;',len(traps),'native-reader UD2 witnesses; stock reader replay passed',flush=True)
+        print(len(CALLS)*3,'native x64 constructor routes passed;',len(traps),'native-reader UD2 witnesses; stock reader replay passed',flush=True)
     finally:assert k.VirtualFree(base,0,0x8000)
 
 if __name__=='__main__':

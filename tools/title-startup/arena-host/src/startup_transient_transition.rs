@@ -634,6 +634,19 @@ pub unsafe extern "sysv64" fn skylinevice_report_transient_planner_coverage(
                 first <= last && id != 0,
                 "transient pool {slot}, row {index}, node {ordinal}: backing {backing:#x} has invalid ID {id:04x} or passes {first:02x}..={last:02x}"
             );
+            // Keyed-target buffer rows (prim keyedtarget, 0386BC10) hold a
+            // native buffer lease; buffer placement is still unimplemented.
+            if kind & 1 == 1 && kind != 0x0981 {
+                if let Some((bid, bfirst, blast)) =
+                    crate::startup_prim_keyedtarget::transient_buffer_interval(image.addr(), backing)
+                {
+                    ensure!(
+                        bid == id && u32::from(bfirst) == first && u32::from(blast) == last,
+                        "transient pool {slot}, row {index}: keyed buffer {backing:#x} lease ID {bid:04x} passes {bfirst:02x}..={blast:02x} != {id:04x} {first:02x}..={last:02x}"
+                    );
+                    continue;
+                }
+            }
             let candidate = textures.get(&(image.addr(), backing));
             let texture = candidate
                 .filter(|texture| {
@@ -681,6 +694,9 @@ pub extern "sysv64" fn skylinevice_retire_unlinked_transient_texture(
     backing: usize,
 ) -> bool {
     effect_bridge("retire unlinked transient texture", || {
+        // Keyed-target owner first (its generation, buffer lease); both
+        // retirements are idempotent for backings the owner never published.
+        crate::startup_prim_keyedtarget::skylinevice_prim_keyedtarget_retire(image.addr(), backing);
         retire_transient_texture(image, backing)
     })
 }

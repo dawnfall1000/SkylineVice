@@ -97,6 +97,16 @@ from attach_ps5_regular_decoration import install_regular_decoration_frontiers
 from attach_ps5_regular_decoration_mode import EXPORTS as DECORATION_MODE, install_regular_decoration_mode
 from attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_transient_b2_b5
 from attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
+# Primitive owners (target/integ-prim-report.md). Install order matters; see below.
+from attach_ps5_prim_viewlists import EXPORTS as PRIM_VIEWLISTS, install_prim_viewlists
+from attach_ps5_prim_textureview import EXPORTS as PRIM_TEXTUREVIEW, install_prim_textureview
+from attach_ps5_prim_typedgrid import EXPORTS as PRIM_TYPEDGRID, install_prim_typedgrid
+from attach_ps5_prim_rawview import EXPORTS as PRIM_RAWVIEW, install_prim_rawview
+from attach_ps5_prim_keyedtarget import EXPORTS as PRIM_KEYEDTARGET, install_prim_keyedtarget
+from attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily
+from attach_ps5_prim_misc import EXPORTS as PRIM_MISC, install_prim_misc
+from attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
+from attach_ps5_prim_menugaps import install_ordered_viewport_guard
 from attach_ps5_transient_transition import (
     A9_AA_EXPORTS as TRANSIENT_A9_AA,
     EXPORTS as TRANSIENT_TRANSITION,
@@ -524,6 +534,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
+        # Primitive owners: appended last so earlier IAT ordinals are unchanged.
+        + PRIM_VIEWLISTS + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET
+        + PRIM_TEXFAMILY + PRIM_MISC + PRIM_AGCDIRECT
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4377,44 +4390,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
 
     # The ordered UI renderer has an actual viewport descriptor and no legacy
     # GPU context. Keep the CPU clipping setup and its later stock predicates.
-    site = 0x00522C2A
-    original = "c5f81181c0010000c6818002000001"
-    thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {
-        "viewport": export_iat_rva(b"skylinevice_publish_ordered_ui_viewport"),
-    })
-    thunk.emit("4885c9")
-    thunk.rel("0f85", "stock")
-    for return_rva, compare, next_frame in (
-        (0x018F4B82, "48394508", "4c8b5d00"),
-        (0x018F4960, "49394308", "4d8b1b"),
-    ):
-        thunk.rel("488d05", return_rva)
-        thunk.emit(compare)
-        thunk.rel("0f85", "reject")
-        thunk.emit(next_frame)
-    # All three ordered ranges use the same validated MovieView callback.
-    for return_rva in (0x031C6C44, 0x031C6D0E, 0x031C6D88):
-        thunk.rel("488d05", return_rva)
-        thunk.emit("49394308")
-        thunk.rel("0f84", "ordered_range")
-    thunk.rel("e9", "reject")
-    thunk.at("ordered_range")
-    thunk.emit("4d8b1b")
-    thunk.rel("488d05", 0x0114D11D)
-    thunk.emit("49394308")
-    thunk.rel("0f85", "reject")
-    thunk.emit("4889f24889de4889e1")  # Descriptor, receiver, low 16 bytes of saved YMM0.
-    thunk.image()
-    thunk.call("viewport")
-    thunk.emit("83f801")
-    thunk.rel("0f85", "reject")
-    thunk.restore()
-    thunk.resume()
-    thunk.at("stock")
-    thunk.restore()
-    thunk.replay()
-    scene_code.extend(thunk.finish())
-    app_retarget(site, original, thunk.base, b"\xe9")
+    # Widened ordered-UI viewport guard (prim menugaps, handoff-prim-menugaps.md §1);
+    # same Rust export skylinevice_publish_ordered_ui_viewport.
+    install_ordered_viewport_guard(scene_code, scene_code_rva, export_iat_rva, app_retarget)
 
     # Guard the selected content and target operations before they enter the
     # legacy renderer. The original clipping, cache, and selection stay live.
@@ -4601,6 +4579,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row180_uint16_three_lane(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_post_depth_mode7(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # misc + agcdirect: after the named-scope arms (handoff-prim-misc/agcdirect).
+    install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_prim_agcdirect(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
@@ -4671,6 +4652,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row181_vertices(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_terrain_ped(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_vfx_vbuffer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # texfamily: after vfx_vbuffer; 01BCBCD0 is hooked at entry+8 (ph_g5 anchors its first 8 bytes).
+    install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_visibility_attachment(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_deferred_graph_records(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                    read_instructions)
@@ -4679,11 +4662,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_resources(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # typed grid: after ph_g5, which byte-checks the 025D58D0/014CCAA0 prologues.
+    install_prim_typedgrid(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_decoration_frontiers(scene_code, scene_code_rva, app_retarget)
     install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_prim_viewlists(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_prim_textureview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_a9_aa(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_b2_b5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_retarget)
@@ -4864,6 +4851,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     jump(thunk, 0x084096F0)
     scene_code.extend(code)
     app_retarget(site, "e81bf2ffff", thunk, b"\xe8")
+
+    # Entry owners go last: earlier installers byte-check these prologues as
+    # anchors. keyedtarget after the last app_retarget; rawview LAST because
+    # ph_g5/typed-grid check the 0135DB40 prologue through read_instructions.
+    install_prim_keyedtarget(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_prim_rawview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     camera_guards = []
     for slot in range(6):

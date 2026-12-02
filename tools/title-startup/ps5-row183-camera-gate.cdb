@@ -1,0 +1,10 @@
+$$ Row 183 camera gate witness (WP-A of target/census/shard-rows182-188.md). One breakpoint.
+$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/title-startup/ps5-row183-camera-gate.cdb
+$$ PE RVA = ELF VA + 0x10000. Site ELF 0196A726 (PE 0x0197A726) is the TEST RBX,RBX that follows
+$$   0196A70C mov rax,fs:[0] / 0196A715 cmp [rax-20h],rdi / 0196A71C mov rbx,[rax-28h] / 0196A723 sete cl.
+$$ RAX is still the guest TLS pointer here; at 0196A730 (the JE) only AL has been overwritten (setne al; and al,cl).
+$$ Logs the active-camera slot TLS[-20h], the second slot TLS[-28h], this camera RDI, and the match flag CL.
+$$ MATCH=1 and TLS28!=0 means the stock path continues at 0196A752 (AGC-touching, row 183 WP-B). One line per hit, first 16 hits; disarm: bc 4070
+r @$t20=0
+bp4070 retail+0x0197a726 ".printf \"ROW183_CAMERA_GATE camera=%p tls_m20=%p tls_m28=%p match=%x tls=%p caller=%p\\n\", @rdi, poi(@rax-0x20), @rbx, @cl, @rax, poi(@rbp+8); r @$t20=@$t20+1; .if (@$t20 >= 0x10) { bc 4070 }; gc"
+.echo ROW183_CAMERA_GATE_ARMED

@@ -1,0 +1,12 @@
+$$ ScaleformStore movie-definition load witness (LoadRetailScaleformStoreMovieDefinition, ELF 08CF3FF0).
+$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/title-startup/ps5-scaleform-store-load.cdb
+$$ PE RVA = ELF VA + 0x10000. Static analysis cannot name the front-end movie key/slot: the key->slot dictionary
+$$ (E76B180/E76B190, E792428/E792438) is filled at run time from the mounted archive. This logs what is loaded.
+$$ Entry  08CF3FF0: RDI=store, ESI=packed handle (slot = ESI & 0x3FFFFF), RDX=ptr to {data ptr @+8, size @+0x20} source record.
+$$ 08CF40FB (after the sprintf of "memory:$ptr,size,0:str:%05d(%d)" into entry+0x14): R14=slot entry, R13=name buffer,
+$$   slot index = (R14 - [store+0x38]) / [store+0x40], global id = second %d of the str: name.
+$$ Join with ps5-menu-postgroup-witness.cdb (018E495B movie draw, 01A20123 first nonempty batch).
+$$ Breakpoint IDs 4071/4072. Disarm: bc 4071 4072
+bp4071 retail+0x08d03ff0 ".printf \"SCALEFORM_STORE_LOAD_ENTRY store=%p packed=%x slot=%x src=%p caller=%p\\n\", @rdi, @esi, (@esi & 0x3fffff), @rdx, poi(@rsp); .if ($vvalid(@rdx,8)) { .if ($vvalid(poi(@rdx),0x24)) { .printf \"SCALEFORM_STORE_LOAD_SOURCE data=%p size=%x\\n\", poi(poi(@rdx)+8), dwo(poi(@rdx)+0x20) } }; gc"
+bp4072 retail+0x08d040fb ".printf \"SCALEFORM_STORE_LOAD_NAME store=%p slot=%x entry=%p name=\", @rbx, ((@r14 - poi(@rbx+0x38)) / dwo(@rbx+0x40)), @r14; .if ($vvalid(@r13,1)) { .printf \"%ma\\n\", @r13 }; gc"
+.echo SCALEFORM_STORE_LOAD_ARMED

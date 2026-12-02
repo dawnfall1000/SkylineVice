@@ -312,6 +312,7 @@ pub(crate) enum NativeTransientDesc {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Enrollment {
+    serial: u64,
     slot: usize,
     desc: NativeTransientDesc,
     first_pass: u32,
@@ -337,6 +338,7 @@ struct ViewEntry {
 
 struct SlotPlacement {
     generation: u64,
+    native_enrollments: BTreeMap<TransientKey, Enrollment>,
     resources: BTreeMap<TransientKey, Entry>,
     views: BTreeMap<usize, ViewEntry>,
 }
@@ -378,6 +380,7 @@ type Placements = BTreeMap<usize, BTreeMap<usize, Arc<SlotPlacement>>>;
 static PLACEMENTS: Mutex<Placements> = Mutex::new(BTreeMap::new());
 static ENROLLED: Mutex<BTreeMap<(usize, TransientKey), Enrollment>> = Mutex::new(BTreeMap::new());
 static GENERATION: AtomicU64 = AtomicU64::new(1);
+static NEXT_ENROLLMENT: AtomicU64 = AtomicU64::new(1);
 
 fn placements() -> Result<std::sync::MutexGuard<'static, Placements>> {
     PLACEMENTS
@@ -418,24 +421,34 @@ pub(crate) fn enroll_native_transient(
         NativeTransientDesc::Buffer { size } => ensure!(size != 0, "empty native transient"),
     }
     let key = TransientKey::Native { cell, ordinal };
+    let mut enrolled = ENROLLED
+        .lock()
+        .ok()
+        .context("transient enrollment lock poisoned")?;
+    let tag = (image.addr(), key);
+    let serial = if let Some(known) = enrolled.get(&tag) {
+        known.serial
+    } else {
+        NEXT_ENROLLMENT
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .ok()
+            .context("native transient enrollment serial exhausted")?
+    };
     let enrollment = Enrollment {
+        serial,
         slot,
         desc,
         first_pass,
         last_pass,
     };
-    let mut enrolled = ENROLLED
-        .lock()
-        .ok()
-        .context("transient enrollment lock poisoned")?;
-    if let Some(known) = enrolled.get(&(image.addr(), key)) {
+    if let Some(known) = enrolled.get(&tag) {
         ensure!(
             *known == enrollment,
             "native transient {key:?} requires withdrawal before replacement"
         );
-        return Ok(());
+    } else {
+        enrolled.insert(tag, enrollment);
     }
-    enrolled.insert((image.addr(), key), enrollment);
     Ok(())
 }
 
@@ -445,6 +458,117 @@ pub(crate) fn withdraw_native_transient(image: *const u8, cell: usize, ordinal: 
         .ok()
         .context("transient enrollment lock poisoned")?
         .remove(&(image.addr(), TransientKey::Native { cell, ordinal }));
+    Ok(())
+}
+
+/// Build enrollment-only slots that stock's zero-physical-row branch never
+/// visits. The existing per-slot bridge owns every mixed/guest slot; this
+/// path must never replace a placement that contains a guest resource.
+pub(crate) fn place_native_only_slots(image: usize) -> u32 {
+    match build_native_only_slots(image) {
+        Ok(()) => STATUS_NATIVE,
+        Err(error) => {
+            eprintln!("SkylineVice transient native-only placement: {error:#}");
+            if error.downcast_ref::<AllocationFailure>().is_some() {
+                STATUS_ALLOCATION
+            } else {
+                STATUS_REJECT
+            }
+        }
+    }
+}
+
+fn build_native_only_slots(image: usize) -> Result<()> {
+    ensure!(image != 0, "missing title image");
+    let snapshot = || -> Result<BTreeMap<TransientKey, Enrollment>> {
+        let enrolled = ENROLLED
+            .lock()
+            .ok()
+            .context("transient enrollment lock poisoned")?;
+        Ok(enrolled
+            .iter()
+            .filter_map(|(&(base, key), &enrollment)| (base == image).then_some((key, enrollment)))
+            .collect())
+    };
+    let enrolled = snapshot()?;
+    let mut groups = BTreeMap::<usize, BTreeMap<TransientKey, Enrollment>>::new();
+    for (&key, &enrollment) in &enrolled {
+        groups
+            .entry(enrollment.slot)
+            .or_default()
+            .insert(key, enrollment);
+    }
+    if groups.is_empty() {
+        return Ok(());
+    }
+    let mut builds = Vec::new();
+    {
+        let registry = placements()?;
+        let current = registry.get(&image);
+        for (slot, group) in groups {
+            let old = current.and_then(|slots| slots.get(&slot));
+            if let Some(old) = old {
+                if old.native_enrollments == group {
+                    continue;
+                }
+                bail!(
+                    "slot {slot}: changed enrollment requires the original reset/replan boundary"
+                );
+            }
+            builds.push((slot, group));
+        }
+    }
+    // Do not hold the enrollment lock while entering the renderer device.
+    if builds.is_empty() {
+        return Ok(());
+    }
+    let built = with_startup_device(|instance, physical, device| unsafe {
+        builds
+            .into_iter()
+            .map(|(slot, group)| {
+                let sources = group
+                    .into_iter()
+                    .map(|(key, value)| (key, Source::Native(value)))
+                    .collect();
+                let new = build(
+                    instance,
+                    physical,
+                    device,
+                    sources,
+                    Vec::new(),
+                    &BTreeMap::new(),
+                )?;
+                Ok((slot, Arc::new(new.placement)))
+            })
+            .collect::<Result<Vec<_>>>()
+    })
+    .map_err(|error| {
+        if error.to_string().contains("missing renderer device") {
+            allocation(format!("{error:#}"))
+        } else {
+            error
+        }
+    })?;
+    let enroll_lock = ENROLLED
+        .lock()
+        .ok()
+        .context("transient enrollment lock poisoned")?;
+    ensure!(
+        enroll_lock
+            .iter()
+            .filter_map(|(&(base, key), &enrollment)| {
+                (base == image).then_some((key, enrollment))
+            })
+            .eq(enrolled.into_iter()),
+        "enrollments changed during native-only placement"
+    );
+    let mut registry = placements()?;
+    let slots = registry.entry(image).or_default();
+    ensure!(
+        built.iter().all(|(slot, _)| !slots.contains_key(slot)),
+        "native-only slots changed during the placement transaction"
+    );
+    slots.extend(built);
     Ok(())
 }
 
@@ -474,22 +598,52 @@ pub(crate) fn resolve_transient(
     key: TransientKey,
     pass: u32,
 ) -> Result<PlacedTransient> {
+    let placed = find_placed_transient(image, key)?
+        .with_context(|| format!("transient {key:?} has no native placement"))?;
+    ensure!(
+        (placed.first_pass..=placed.last_pass).contains(&pass),
+        "transient {key:?} used in pass {pass:#x} outside {:#x}..={:#x}",
+        placed.first_pass,
+        placed.last_pass
+    );
+    Ok(placed)
+}
+
+/// Pin the exact published generation when constructing an engine alias.
+/// Unlike a recording lookup, construction does not occur inside a pass.
+pub(crate) fn find_placed_transient(
+    image: *const u8,
+    key: TransientKey,
+) -> Result<Option<PlacedTransient>> {
+    let enrolled = match key {
+        TransientKey::Guest { .. } => None,
+        TransientKey::Native { .. } => Some(
+            ENROLLED
+                .lock()
+                .ok()
+                .context("transient enrollment lock poisoned")?,
+        ),
+    };
+    let enrollment = if let Some(enrolled) = enrolled.as_ref() {
+        let Some(&known) = enrolled.get(&(image.addr(), key)) else {
+            return Ok(None);
+        };
+        Some(known)
+    } else {
+        None
+    };
     let registry = placements()?;
-    let slots = registry
-        .get(&image.addr())
-        .context("no native transient placement for this title image")?;
-    for (&slot, placement) in slots {
-        if let Some(entry) = placement.resources.get(&key) {
-            ensure!(
-                (entry.first_pass..=entry.last_pass).contains(&pass),
-                "transient {key:?} used in pass {pass:#x} outside {:#x}..={:#x}",
-                entry.first_pass,
-                entry.last_pass
-            );
-            return Ok(entry_result(key, slot, placement, entry));
-        }
-    }
-    bail!("transient {key:?} has no native placement")
+    Ok(registry.get(&image.addr()).and_then(|slots| {
+        slots.iter().find_map(|(&slot, placement)| {
+            let entry = placement.resources.get(&key)?;
+            if enrollment
+                .is_some_and(|known| placement.native_enrollments.get(&key) != Some(&known))
+            {
+                return None;
+            }
+            Some(entry_result(key, slot, placement, entry))
+        })
+    }))
 }
 
 /// Resolve the backing behind a guest wrapper/root record (`wrapper+8`).
@@ -703,12 +857,12 @@ unsafe fn decode_rows(
 /// (retail `09E8DF08`/`09EC53F8`/`09EC57EC`, row 189), `0A` (half pair),
 /// `1A` (A9–AA bank).
 fn texture_format(code: u8) -> Option<vk::Format> {
-    match code {
-        0x03 => Some(vk::Format::R32G32B32A32_UINT),
-        0x0a => Some(vk::Format::R16G16B16A16_SFLOAT),
-        0x1a => Some(vk::Format::B10G11R11_UFLOAT_PACK32),
-        _ => None,
+    // Pure refactor onto the shared title table (handoff-prim-formats.md):
+    // keep the verified 03/0A/1A whitelist and the existing usage checks.
+    if !matches!(code, 0x03 | 0x0a | 0x1a) {
+        return None;
     }
+    crate::startup_prim_formats::engine_format_to_vk(code, 0).map(|m| m.format)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1013,6 +1167,13 @@ unsafe fn build(
     let max_allocation = maintenance3.max_memory_allocation_size;
     let memory_properties = unsafe { instance.get_physical_device_memory_properties(physical) };
 
+    let native_enrollments = sources
+        .iter()
+        .filter_map(|(key, source)| match source {
+            Source::Native(enrollment) => Some((*key, *enrollment)),
+            Source::Guest(_) => None,
+        })
+        .collect();
     let mut pending = Vec::with_capacity(sources.len());
     for (key, source) in sources {
         match source {
@@ -1485,6 +1646,7 @@ unsafe fn build(
     Ok(Built {
         placement: SlotPlacement {
             generation,
+            native_enrollments,
             resources,
             views,
         },

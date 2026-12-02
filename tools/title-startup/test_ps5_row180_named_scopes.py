@@ -30,7 +30,7 @@ def run(elf, stage, dll):
 
     named.install_row180_named_scopes(code, scene,
         lambda name: imports.setdefault(name, iat + 8 * len(imports)), patch, read)
-    assert len(patches) == 23
+    assert len(patches) == 24
     assert [stage(PE(addr), 1) for addr in (0x02533686, 0x025336A1)] == [b'\xe9'] * 2
     for addr in patches:
         def damaged(rva, size):
@@ -53,7 +53,7 @@ def run(elf, stage, dll):
     vf = kernel.VirtualFree
     vf.argtypes = (C.c_void_p, C.c_size_t, C.c_ulong)
     vf.restype = C.c_int
-    base = va(None, 0x10142000, 0x2000, 0x40)
+    base = va(None, 0x10160000, 0x2000, 0x40)
     if not base:
         raise C.WinError(C.get_last_error())
 
@@ -170,12 +170,16 @@ def run(elf, stage, dll):
         t.raw('4889d0')
         t.rel('e9', PE(0x02F38ECF))
         put(PE(0x02F38E61), t.code)
+        # A live stock namespace (backing present) keeps every unrelated caller on
+        # the exact stock path: the freelist-head load is replayed, nothing claims.
+        value(PE(0x0E3BEF00), base + trace + 0x200)
         for call in (0x02533686, 0x025336A1):
             put(PE(call), elf(PE(call), 5))
             put(PE(call + 5), 'c3')
             args = '48bf' + struct.pack('<Q', base + cells[0]).hex()
             assert run_at(PE(call), args) == 0x7766554433221100
         assert mask.value == 0 and not any(memory(cell)[0] for cell in cells)
+        value(PE(0x0E3BEF00), 0)
 
         value(PE(0x0BF00080), 0xaaaa, '<H')
         run_at(PE(0x02F38D00))
@@ -298,7 +302,9 @@ def run(elf, stage, dll):
         neg = entry + 0x780
         put(neg, jc(0xe8, neg, entry + 0x600) + b'\xc3')
         value(PE(0x0E3BF110), 0x7766554433221100)
+        value(PE(0x0E3BEF00), base + trace + 0x200)  # live stock namespace: stock replay
         run_at(neg)
+        value(PE(0x0E3BEF00), 0)
         assert graph_state(obj1) == (0, 0) and mask.value == 0
 
         for stub, obj, site, hashes in (
@@ -329,6 +335,123 @@ def run(elf, stage, dll):
         first, second = memory(PE(0x0BEFBC60), '<QQ')
         assert memory(first - base + 8, '<I') == (0x56A22F7A,) and memory(second - base + 8, '<I') == (0xF87E20C3,)
         assert project(base, first) & 0x100 and project(base, second) & 0x100 and mask.value == 0
+        # Generic admission: any other caller of the constructor in the native
+        # regime (stock backing null) and with an observed key pair is claimed.
+        big = 0x10150000
+        put(big, b'\0' * 0x80 * 160)
+        counter2 = trace + 0xf0
+        put(counter2, b'\0' * 8)
+        t = _Thunk(PE(0x02F38DC0))
+        t.raw('554889e54157415641554154535089cb4189d74189f44989fe')
+        t.rel('488d05', counter2)
+        t.raw('488b1048810080000000')
+        t.rel('488d05', big)
+        t.raw('4801d0')
+        t.rel('e9', PE(0x02F38E24))
+        put(PE(0x02F38DC0), t.code)
+        gcells = trace + 0x400
+        put(gcells, b'\0' * 0x400)
+
+        def ctor(cell_index, name, kind, policy):
+            args = ('48bf' + struct.pack('<Q', base + gcells + 8 * cell_index).hex()
+                    + 'be' + struct.pack('<I', name).hex() + 'ba' + struct.pack('<I', kind).hex()
+                    + 'b9' + struct.pack('<I', policy).hex())
+            return run_at(PE(0x02F38DC0), args)
+
+        # Unobserved key pair: stock replay (no claim, cell untouched).
+        assert ctor(0, 0x11111111, 1, 1) == 0x7766554433221100
+        assert memory(gcells)[0] == 0 and not project(base, base + big)
+        # A stock namespace appearing later also replays stock.
+        value(PE(0x0E3BEF00), base + trace + 0x200)
+        assert ctor(0, 0x22222222, 1, 2) == 0x7766554433221100 and memory(gcells)[0] == 0
+        value(PE(0x0E3BEF00), 0)
+        keys = ((0x2688A559, 1, 2), (0x0372E00C, 2, 1), (0xB5534D20, 2, 2))
+        generic = []
+        for i, (name, kind, policy) in enumerate(keys):
+            ctor(i, name, kind, policy)
+            shell = memory(gcells + 8 * i)[0]
+            assert shell and shell - base >= big
+            generic.append(shell)
+            assert memory(shell - base + 8, '<I') == (name,)
+            assert memory(shell - base + 0x48, '<BB') == (kind, policy)
+            assert memory(shell - base + 0x50) == (0,)
+            assert project(base, shell) & 0x100
+        assert len({project(base, shell) for shell in generic}) == 3 and mask.value == 0
+        assert memory(PE(0x0E3BEF00)) == (0,)
+
+        # Retire through the shared stock destructor entry: restore the real
+        # body (the earlier hair test recorded calls in its place), stub only
+        # the guest free, and keep the checked patch.
+        copy(0x03E11690, 0x03E116BF)
+        target, raw = patches[PE(0x03E11690)]
+        put(PE(0x03E11690), b'\xe9' + struct.pack('<i', target - PE(0x03E11690) - 5) + b'\x90' * (len(raw) - 5))
+        put(PE(0x03A4CA0), 'c3')
+
+        def dtor(shell):
+            return run_at(PE(0x03E11690), '48bf' + struct.pack('<Q', shell).hex())
+
+        dtor(base + shells + 0x7f0)  # unregistered shell: stock only
+        assert all(project(base, shell) for shell in generic)
+        # A shell that grew a completion address is never silently unlinked.
+        value(generic[0] - base + 0x50, 0xcafef00d)
+        trap_at(0x03E11690, PE(0x03E11690), '48bf' + struct.pack('<Q', generic[0]).hex())
+        value(generic[0] - base + 0x50, 0)
+        for shell in generic:
+            dtor(shell)
+            assert project(base, shell) == 0
+        # Compute-graph shells retire through the same entry.
+        for pair in ((obj1, ), (obj2, )):
+            for field in (0x10, 0x18):
+                shell = memory(pair[0] + field)[0]
+                assert project(base, shell) & 0x100
+                dtor(shell)
+                assert project(base, shell) == 0
+        # The two global graph shells are the only registrations left.
+        for cell in (PE(0x0BEFBC60), PE(0x0BEFBC68)):
+            shell = memory(cell)[0]
+            assert project(base, shell) & 0x100
+            dtor(shell)
+            assert project(base, shell) == 0
+
+        # Registry exhaustion takes the stock INT 41 (index >= 0x80) rather than
+        # fabricating a claim: 128 live scopes, then the next constructor traps.
+        claimed = 0
+        int41 = []
+        expected41 = base + PE(0x02F38EEC)
+
+        @trap_ty
+        def int41_handler(p):
+            record, context = p[:2]
+            pc = C.c_uint64.from_address(context + 0xf8)
+            if C.c_uint32.from_address(record).value in (0xc0000005, 0xc000001d) and pc.value == expected41:
+                int41.append(pc.value)
+                pc.value = base + PE(0x02F38ECF)  # stock epilogue; never publishes
+                return -1
+            return 0
+        token41 = add_handler(1, int41_handler)
+        try:
+            for i in range(128):
+                put(gcells + 8 * (i % 16), b'\0' * 8)
+                ctor(i % 16, 0x30000000 + i, 2, 1)
+                assert memory(gcells + 8 * (i % 16))[0]
+                claimed += 1
+            assert claimed == 128 and not int41
+            put(gcells, b'\0' * 8)
+            ctor(0, 0x30000080, 2, 1)
+            assert int41 == [expected41] and memory(gcells)[0] == 0
+        finally:
+            remove_handler(token41)
+        # Exact stock fallback happened before any extra claim; free one and retry.
+        victim = base + big + 0x80 * 10
+        assert project(base, victim) & 0x100
+        dtor(victim)
+        assert project(base, victim) == 0
+        put(gcells, b'\0' * 8)
+        ctor(0, 0x30000081, 2, 1)
+        assert project(base, memory(gcells)[0]) & 0x100
+        print('generic arm: any other caller claimed in the native regime (3 observed key pairs), '
+              'stock replay for a live backing or unobserved key, INT 41 on a full registry, '
+              'retire through the shared destructor entry (generic and compute-graph shells)')
         print('graph ancestry: 038701F0, 02997010 and 02F365B0 pairs claimed natively; foreign caller replayed stock')
         print('23 cuts checked against ELF/stage; real five registrations, stock LOD routing, '
               'empty predicates, named guards, CPU index projection and quiescent title frees passed')

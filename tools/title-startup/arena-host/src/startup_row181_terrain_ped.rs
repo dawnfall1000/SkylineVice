@@ -11,14 +11,22 @@ use std::{
     sync::{Arc, Mutex},
 };
 const SHIFT: usize = 0x10000;
-const CELLS: [[usize; 2]; 5] = [
+const CELLS: [[usize; 2]; 7] = [
     [0xc2fcf38, 0],
     [0xc2fcf48, 0],
     [0xc36ba40, 0xc36ba48],
     [0xbf03118, 0xbf03120],
     [0xbf03140, 0xbf03148],
+    // terrain_geometry (02996140): 4 MiB raw root/view and 32-byte root/view.
+    [0xbdcaa10, 0xbdcaa18],
+    [0xbdcaa20, 0xbdcaa28],
 ];
 const COUNTS: [u32; 2] = [0x640000, 0xc80000];
+/// Raw 32-bit-element counts by ordinal: PED (3, 4) then terrain_geometry (5, 6).
+const ELEMENTS: [u32; 4] = [0x640000, 0xc80000, 0x10_0000, 8];
+fn storage_bytes(id: usize) -> u64 {
+    u64::from(ELEMENTS[id - 3]) * 4
+}
 const SEEDS: [u32; 2] = [0xffff00ff, 0x0080e6e6];
 const DESC: [u8; 14] = [1, 0, 1, 0, 1, 0, 1, 0x1c, 0xff, 0, 1, 0, 0, 0];
 const RAW: [u8; 14] = [240, 0, 135, 0, 1, 0, 1, 0x2a, 0xff, 0, 1, 0, 0, 0x10];
@@ -52,6 +60,8 @@ pub(crate) fn ped_alias(image: usize, slot_elf: usize) -> Option<BufferView> {
     let id = match slot_elf {
         0xbf03120 => 3,
         0xbf03148 => 4,
+        0xbdcaa18 => 5,
+        0xbdcaa28 => 6,
         _ => return None,
     };
     let bank = BANK.lock().ok()?;
@@ -95,12 +105,13 @@ fn recipe(image: usize, id: usize, alias: bool, bp: usize, spill: usize) -> bool
     let expected = match id {
         0 | 1 => 0x699d07b,
         2 => 0x643d87d,
+        5 | 6 => 0x643d882,
         _ => 0x699d080,
     };
     if caller != image + SHIFT + expected {
         return false;
     }
-    if id == 2 && word(word(bp) + 8) != image + SHIFT + 0x699d07b {
+    if matches!(id, 2 | 5 | 6) && word(word(bp) + 8) != image + SHIFT + 0x699d07b {
         return false;
     }
     let reg = |offset: usize| word(spill + offset);
@@ -118,7 +129,8 @@ fn recipe(image: usize, id: usize, alias: bool, bp: usize, spill: usize) -> bool
                         0, 0, 0, 0,
                     ];
         }
-        return si == bp - 0x48 && bytes::<12>(si) == [0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0];
+        let descriptor = if id >= 5 { bp - 0x34 } else { bp - 0x48 };
+        return si == descriptor && bytes::<12>(si) == [0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0];
     }
     match id {
         0 | 1 => {
@@ -153,6 +165,28 @@ fn recipe(image: usize, id: usize, alias: bool, bp: usize, spill: usize) -> bool
                 && r9 == 0
                 && word(stack) == 0x88
                 && word(stack + 8) == 0
+        }
+        5 => {
+            // 0386BC10: owner argument (stack) is the cold cell's previous value.
+            di == 0x280028
+                && si == ELEMENTS[2] as usize
+                && dx == 4
+                && cx == 0x2a
+                && r8 == 0x88
+                && r9 == 0xff
+                && word(stack) == 0
+        }
+        6 => {
+            // 025D58D0: count 8, stride 4, flags 0x90 (kind 6, inferred); stack 0x27, 0, owner 0.
+            di == 8
+                && si == 4
+                && dx == 1
+                && cx == 0
+                && r8 == 0x90
+                && r9 == 0
+                && word(stack) == 0x27
+                && word(stack + 8) == 0
+                && word(stack + 16) == 0
         }
         _ => {
             di == [0x340003, 0x360003][id - 3]
@@ -346,16 +380,16 @@ fn root(id: usize, bp: usize) -> Result<Lease> {
                 instance, physical, device, spec,
             )?)));
         }
-        let count = COUNTS[id - 3];
+        let bytes = storage_bytes(id);
         let limits = instance.get_physical_device_properties(physical).limits;
         ensure!(
-            u64::from(count) * 4 <= u64::from(limits.max_storage_buffer_range),
+            bytes <= u64::from(limits.max_storage_buffer_range),
             "unsupported ped storage range"
         );
         Ok(Lease::Buffer(Arc::new(OwnedBuffer::allocate(
             device,
             &instance.get_physical_device_memory_properties(physical),
-            u64::from(count) * 4,
+            bytes,
             vk::BufferUsageFlags::STORAGE_BUFFER,
             vk::MemoryPropertyFlags::DEVICE_LOCAL,
         )?)))
@@ -371,7 +405,7 @@ fn alias(id: usize, root: &Lease) -> Result<Lease> {
             binding: vk::DescriptorBufferInfo::default()
                 .buffer(b.handle())
                 .offset(0)
-                .range(u64::from(COUNTS[id - 3]) * 4),
+                .range(storage_bytes(id)),
             _root: b.clone(),
         })),
         _ => anyhow::bail!("wrong alias owner"),
