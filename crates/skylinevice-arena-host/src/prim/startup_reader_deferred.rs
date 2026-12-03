@@ -14,10 +14,15 @@ const NATIVE: u32 = 1;
 const STOP: u32 = 2;
 
 // 22DF0 receives normalized 24-byte records (not the initial guest list).
-// Exact low-29-bit 0x40 is the address-independent global acquire path:
-// 23006 -> 230E7 -> 23127 (base=0,length=0, coherency 0x20), with the
-// local 0x40 bit removed at 23133. A zero mask emits no work.
+// Low-29-bit 0x20, 0x40 and 0x60 are the address-independent global acquire
+// path: 22EE5..22EF8 counts any record with bits 5/6, 23006 tests `r15b & 0x60`,
+// 230E7 maps bit 5 to the 0x20380 cache-action mask and bit 6 to GCR 0x20, and
+// 23127 issues one AcquireMem (base=0,length=0); 23133 then removes both bits
+// from the per-range acquire mask. The same proof backs bindblock's acquire
+// group (r24-g5 closes the gap that left 0x20/0x60 refused here as "unlowered").
+// A zero mask emits no work; every other flag is still refused.
 const BARRIER: u32 = 0x40;
+const ACQUIRE_MASK: u32 = 0x60;
 const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
 const OP_RECORD: u32 = 0x2000_0000;
@@ -175,10 +180,10 @@ unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
         let flags = unsafe { ((records + i * RECORD_STRIDE) as *const u32).read_unaligned() };
         let logical = flags & LOGICAL_MASK;
         ensure!(
-            flags & OP_RECORD == 0 && matches!(logical, 0 | BARRIER),
+            flags & OP_RECORD == 0 && matches!(logical, 0 | 0x20 | BARRIER | ACQUIRE_MASK),
             "unlowered deferred record {i}/{count}, header={flags:#010x}"
         );
-        barrier |= logical == BARRIER;
+        barrier |= logical != 0;
     }
     Ok(barrier)
 }

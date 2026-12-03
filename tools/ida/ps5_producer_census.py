@@ -195,6 +195,14 @@ def slot_for_operand(ea, n, ins):
     return r, -off if sign == '-' else off
 
 
+def _has_fixup(ea):
+    """IDA 9.x changed get_fixup() to take a fixup_data_t out-parameter."""
+    try:
+        return bool(ida_fixup.contains_fixups(ea, 8))
+    except Exception:
+        return False
+
+
 class Census:
     def __init__(self, repo, out, depth):
         self.out, self.depth = out, depth
@@ -250,7 +258,7 @@ class Census:
             val = int.from_bytes(data, 'little')
             if val and is_code(val):
                 return val, 'ELF pointer table'
-        if ida_fixup.get_fixup(slot) is not None:
+        if _has_fixup(slot):
             val = B.get_qword(slot)
             if val and is_code(val):
                 return val, 'IDA fixup'
