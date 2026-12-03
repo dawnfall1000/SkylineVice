@@ -154,6 +154,7 @@ from installers.prim.attach_ps5_reader_chokes import EXPORTS as READER_CHOKES, i
 from installers.prim.attach_ps5_reader_deferred import EXPORTS as READER_DEFERRED, install_reader_deferred
 from installers.sched.attach_ps5_row181_terrain_copy import EXPORTS as TERRAIN_COPY, install_row181_terrain_copy
 from installers.sched.attach_ps5_row181_terrain_compute import EXPORTS as TERRAIN_COMPUTE, install_row181_terrain_compute
+from installers.sched.attach_ps5_color_picker import EXPORTS as COLOR_PICKER, install_color_picker
 from installers.prim.attach_ps5_reader_draws import EXPORTS as READER_DRAWS, install_reader_draws
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
 from installers.rt.attach_ps5_scene_retire import EXPORTS as SCENE_RETIRE, install_scene_retire
@@ -615,7 +616,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + POSTGROUP
         + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS + CRENDERER_INIT
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
-        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
+        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + (ROW180_C26_READERS3 if arm_c26 else ())
         + (ROW180_POST_WEATHER if arm_c11_aliases else ())
         + (ROW180_P2_C11_CONT if arm_p2_c11_cont else ())
@@ -4961,6 +4962,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # The incumbent row-181 rest arm owns feedback setup (0354A3C7).
     install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, clear_only=True)
+    # ColorPicker native owner: console halves of the CS_Reduction / CS_SetPickedColors blocks.
+    # The pass-table guard at 02F31FDF asks the same owner (see attach_ps5_row180_passtables).
+    install_color_picker(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # SF typed publication can qualify native draw work; leave its taps detached.
     install_scene_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 

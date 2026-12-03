@@ -753,6 +753,8 @@ pub(crate) fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ImageUse {
     Sampled,
+    /// Sampled by a compute shader (e.g. the ColorPicker reduction).
+    ComputeSampled,
     Storage,
     ComputeStorageWrite,
     TransferSrc,
@@ -769,7 +771,7 @@ pub(crate) fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &Na
         bail!("native buffer used as an image");
     };
     let key = (image_base, vk::Handle::as_raw(*image));
-    let read = matches!(usage, ImageUse::Sampled | ImageUse::TransferSrc);
+    let read = matches!(usage, ImageUse::Sampled | ImageUse::ComputeSampled | ImageUse::TransferSrc);
     if with_state(|s| !s.images.contains_key(&key))? {
         if *role != ImageRole::Sampled {
             prepare_attachment(rec, image_base, binding)?;
@@ -782,6 +784,11 @@ pub(crate) fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &Na
         ImageUse::Sampled => Tracked {
             layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
             stage: vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            access: vk::AccessFlags2::SHADER_SAMPLED_READ,
+        },
+        ImageUse::ComputeSampled => Tracked {
+            layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
             access: vk::AccessFlags2::SHADER_SAMPLED_READ,
         },
         ImageUse::Storage => Tracked {

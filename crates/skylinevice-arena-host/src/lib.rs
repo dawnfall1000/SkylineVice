@@ -272,6 +272,8 @@ mod startup_row181_terrain_consumers;
 mod startup_row181_terrain_copy;
 #[path = "sched/startup_row181_terrain_compute.rs"]
 mod startup_row181_terrain_compute;
+#[path = "sched/startup_color_picker.rs"]
+mod startup_color_picker;
 #[path = "sched/startup_row189_rest.rs"]
 mod startup_row189_rest;
 #[path = "sched/startup_row180_c26.rs"]

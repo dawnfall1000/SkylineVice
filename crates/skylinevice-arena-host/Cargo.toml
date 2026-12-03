@@ -18,6 +18,7 @@ sv-effects = { path = "../sv-effects" }
 sv-frame = { path = "../sv-frame" }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }
+skylinevice-color-picker = { path = "../skylinevice-color-picker" }
 sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]

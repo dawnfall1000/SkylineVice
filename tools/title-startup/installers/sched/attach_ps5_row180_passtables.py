@@ -27,6 +27,7 @@ def passtables_recipe_iat(export_iat_rva):
     return lambda name: export_iat_rva(aliases.get(name, name))
 
 
+COLOR_ADMIT = b'skylinevice_color_picker_admit'
 INTERN = (0x025263C0, 0x0252DC90)
 BIND = 0x0197A7F0
 APPEND = 0x08541150
@@ -70,6 +71,9 @@ def install_row180_passtables(scene_code, scene_code_rva, export_iat_rva,
             raise ValueError(f'Unexpected row 180 pass-table bytes at ELF {elf:#010x}')
     iats = {key: export_iat_rva(name) for key, name in
             zip(('intern', 'effect', 'config'), EXPORTS[2:], strict=True)}
+    # ColorPicker's declaration load asks the native owner whether the owned effect is the
+    # verified decoded pair (0 = run the stock reader on it, else keep the focused trap).
+    iats['color'] = export_iat_rva(COLOR_ADMIT)
     emitted, patches = bytearray(), []
     for site, raw in WINDOWS.items():
         base = scene_code_rva + len(scene_code) + len(emitted)
@@ -98,7 +102,7 @@ def install_row180_passtables(scene_code, scene_code_rva, export_iat_rva,
         else:
             if site == COLOR:
                 t.emit('4889c6')  # guest RAX (effect) -> RSI
-            key = 'effect'       # APPEND already has the effect in RSI
+            key = 'color' if site == COLOR else 'effect'  # APPEND already has the effect in RSI
         t.image()
         t.call(key)
         if site in INTERN:

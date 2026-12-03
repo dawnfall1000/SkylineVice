@@ -15,6 +15,7 @@ default-members = ["."]
 members = [
     "crates/skylinevice-arena-host",
     "crates/skylinevice-render-capture",
+    "crates/skylinevice-color-picker",
     "crates/skylinevice-native-streaming",
     "crates/sv-core",
     "crates/sv-vkcore",

@@ -1,0 +1,438 @@
+//! Native owner of the engine's `ColorPicker` GPU colour table (ELF VAs; PE RVA =
+//! VA + 0x10000). See `target/handoff-survey-stop-r19-1a.md`.
+//!
+//! Replaces, at the engine producer, the console halves of:
+//! * `02F31FDF` - the pass-table guard of `SelectColorPickerComputeStages`
+//!   (`02F31F10`). [`skylinevice_color_picker_admit`] verifies the mounted
+//!   `CS_Reduction` / `CS_SetPickedColors` stage bytes (FNV-1a + workgroup + LDS)
+//!   and, when they are the decoded programs, lets the stock reader copy the
+//!   owned pass-table's native stage pointers into `0BED1A08/10`. Those cells are
+//!   never dereferenced as console stage layout (see below); anything else keeps
+//!   the focused trap.
+//! * `013182FD..01318766` in `01317B80` - request map/copy, bind, stage
+//!   compare (`[0BED1A08]+0xD0..F3`) and `920B80` dispatch of `CS_Reduction`.
+//! * `0131761D..01317B27` in `013175E0` - the same for `CS_SetPickedColors`
+//!   (stage `[0BED1A10]`).
+//!
+//! Stock CPU work is kept: the engine still fills the receiver's request arrays
+//! (`+34BC` records, `+39AC` requests) and the gates (`u8 +39A8`, `u16 +49AC`)
+//! run before the cut, so an empty queue never reaches native code and does
+//! exactly what stock does (nothing). Native code reads the receiver arrays,
+//! copies them to a fence-retained host-visible buffer, and records the two
+//! compute programs from `skylinevice-color-picker` against:
+//! * colour / depth: the native attachments behind the view records in
+//!   `0BED19F0 / 0BED19F8` (resolved by the shared reader choke);
+//! * table: the C17 typed root `0BED1A20` (device-local, 8964 dwords) owned by
+//!   the G4 typed-buffer owner (guest cells stay null).
+//!
+//! Every unresolved dependency is a focused STOP (trap) at the first
+//! unimplemented operation: no fabricated output, no replay of the console
+//! stage layout on a native stage pointer.
+#![cfg_attr(not(test), allow(dead_code))]
+
+use crate::startup_effect_db::name_hash;
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_reader_chokes::startup_reader_deferred::{DeferredRecorder, guest_thread_context};
+use crate::startup_reader_chokes::{self as chokes, ImageRole, ImageUse, NativeBinding};
+use crate::vk_buffers::OwnedBuffer;
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+use skylinevice_color_picker::owner::{Package, Pipelines, ReductionInputs, SetPickedInputs};
+use skylinevice_color_picker::{
+    MAX_REQUESTS, MAX_TILES, Program, RECORD_DWORDS, REDUCTION_STAGE, SET_PICKED_STAGE,
+    TABLE_DWORDS, verify_stage,
+};
+use std::sync::{Arc, Mutex, OnceLock};
+
+const SHIFT: usize = 0x10000;
+const STOCK: u32 = 0;
+const NATIVE: u32 = 1;
+const STOP: u32 = 2;
+
+pub(crate) const COLOR_GUARD: u32 = 0x02F3_1FDF;
+pub(crate) const REDUCTION_CUT: u32 = 0x0131_82FD;
+pub(crate) const REDUCTION_JOIN: u32 = 0x0131_8766;
+pub(crate) const SET_PICKED_CUT: u32 = 0x0131_761D;
+pub(crate) const SET_PICKED_JOIN: u32 = 0x0131_7B27;
+
+/// Effect cell written at `02F31F94` and read by `02F31FA6`.
+const EFFECT_CELL: usize = 0x0BED_1A00;
+const STAGE_REDUCTION: usize = 0x0BED_1A08;
+const STAGE_FIXED: usize = 0x0BED_1A10;
+const COLOR_VIEW: usize = 0x0BED_19F0;
+const DEPTH_VIEW: usize = 0x0BED_19F8;
+const TABLE_ROOT: usize = 0x0BED_1A20;
+const TABLE_ALIAS: usize = 0x0BED_1A28;
+const TECHNIQUE_PICKER: u32 = 0x9e33_354b;
+const NAME_HASH_COLOR_PICKER: u32 = 0x26b4_3b10;
+
+// Receiver (`RDI` of 01317B80 / 013175E0) and guest context offsets.
+const RECV_TILE_COUNT: usize = 0x39A8; // u8
+const RECV_TILE_RECORDS: usize = 0x34BC; // count * 36 bytes
+const RECV_REQUEST_COUNT: usize = 0x49AC; // u16
+const RECV_REQUESTS: usize = 0x39AC; // count * 8 bytes
+const CTX_WORK: usize = 0x12124; // u8, set by the stock dispatch path
+
+static RECORDER: OnceLock<DeferredRecorder> = OnceLock::new();
+static PIPELINES: Mutex<Option<(u64, Arc<Pipelines>)>> = Mutex::new(None);
+
+pub(crate) fn register_recorder(rec: DeferredRecorder) -> Result<()> {
+    RECORDER
+        .set(rec)
+        .map_err(|_| anyhow::anyhow!("duplicate ColorPicker recorder"))
+}
+
+unsafe fn get<T: Copy>(p: usize) -> T {
+    unsafe { (p as *const T).read_unaligned() }
+}
+unsafe fn cell<T: Copy>(image: usize, va: usize) -> T {
+    unsafe { get(image + SHIFT + va) }
+}
+
+/// Verified native stage identities of the owned ColorPicker pass table.
+struct Verified {
+    ready: Arc<EffectReadiness>,
+    /// `StageReadiness` addresses (what the owned table publishes in `+C60`).
+    stage_addresses: [usize; 2],
+}
+
+fn verify_effect(image: usize, effect: usize) -> Result<Verified> {
+    let (ready, _, _) = crate::startup_output::startup_row180_passtables::selected_pass(image, effect, 0, 0)
+        .context("ColorPicker effect is not an owned pass table")?;
+    let bytes = ready.catalog().bytes();
+    let entry = ready
+        .effect("ColorPicker")
+        .context("mounted catalog has no ColorPicker effect")?;
+    ensure!(
+        name_hash(&bytes[entry.name.clone()]) == NAME_HASH_COLOR_PICKER,
+        "ColorPicker effect name hash changed"
+    );
+    let [technique] = entry.techniques.as_slice() else {
+        bail!("ColorPicker has {} techniques", entry.techniques.len());
+    };
+    ensure!(
+        name_hash(&bytes[technique.name.clone()]) == TECHNIQUE_PICKER && technique.passes == (0..2),
+        "ColorPicker technique changed"
+    );
+    let mut stage_addresses = [0usize; 2];
+    for (variation, (want, expect)) in [
+        (REDUCTION_STAGE, Program::Reduction),
+        (SET_PICKED_STAGE, Program::SetPickedColors),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let pass = entry
+            .pass(0, variation)
+            .context("ColorPicker pass variation missing")?;
+        let PassStages::Compute(id) = pass.stages else {
+            bail!("ColorPicker variation {variation} is not compute");
+        };
+        let stage = ready.stage(id).context("ColorPicker stage missing")?;
+        let program = stage.program.as_ref().context("ColorPicker stage has no program")?;
+        let meta = program
+            .reflection
+            .compute
+            .as_ref()
+            .context("ColorPicker stage has no compute metadata")?;
+        ensure!(
+            bytes[stage.name.clone()] == *want.as_bytes(),
+            "ColorPicker stage {variation} renamed"
+        );
+        let got = verify_stage(want, &bytes[program.code.clone()], meta.workgroup, meta.lds_dwords)?;
+        ensure!(got == expect, "ColorPicker stage {variation} is the wrong program");
+        stage_addresses[variation] = std::ptr::from_ref(stage).addr();
+    }
+    Ok(Verified { ready, stage_addresses })
+}
+
+/// `02F31FDF`: nonzero keeps the focused trap. The thunk calls this only when
+/// the effect register is an owned pass table; 0 lets the stock reader run on
+/// it. Foreign (stock) effects never reach here.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_color_picker_admit(image: usize, effect: usize) -> u32 {
+    if crate::startup_output::startup_row180_passtables::skylinevice_row180_passtables_is_effect(image, effect) == 0 {
+        return 0;
+    }
+    match std::panic::catch_unwind(|| verify_effect(image, effect)) {
+        Ok(Ok(_)) => 0,
+        Ok(Err(error)) => {
+            eprintln!("[arena] ColorPicker admit refused: {error:#}");
+            1
+        }
+        Err(_) => {
+            eprintln!("[arena] ColorPicker admit panicked");
+            1
+        }
+    }
+}
+
+/// Keeps one dispatch's host buffer and descriptor package alive until the
+/// recording's fence.
+struct Holder {
+    _package: Package,
+    _requests: OwnedBuffer,
+}
+// SAFETY: Vulkan handles are externally synchronized by the single recording
+// owner; the holder is only dropped after the fence.
+unsafe impl Send for Holder {}
+unsafe impl Sync for Holder {}
+
+fn pipelines(device: &ash::Device) -> Result<Arc<Pipelines>> {
+    let key = vk::Handle::as_raw(device.handle());
+    let mut slot = PIPELINES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("ColorPicker pipeline lock poisoned"))?;
+    if let Some((owner, p)) = slot.as_ref() {
+        if *owner == key {
+            return Ok(Arc::clone(p));
+        }
+    }
+    let p = Pipelines::new(device)?;
+    *slot = Some((key, Arc::clone(&p)));
+    Ok(p)
+}
+
+struct Resolved {
+    color: Option<NativeBinding>,
+    depth: Option<NativeBinding>,
+    table: (vk::Buffer, vk::DeviceSize),
+}
+
+unsafe fn resolve_table(image: usize) -> Result<(vk::Buffer, vk::DeviceSize)> {
+    ensure!(
+        unsafe { cell::<usize>(image, TABLE_ROOT) } == 0 && unsafe { cell::<usize>(image, TABLE_ALIAS) } == 0,
+        "ColorPicker table root is a stock console root; its native owner is not active"
+    );
+    let (buffer, size) = crate::sched::startup_row180_ph_g4::c17_table_root(image)
+        .context("C17 typed table root has no native owner (0BED1A20)")?;
+    ensure!(
+        size == u64::from(TABLE_DWORDS) * 4,
+        "C17 table root is {size} bytes, expected {}",
+        u64::from(TABLE_DWORDS) * 4
+    );
+    Ok((buffer, size))
+}
+
+unsafe fn resolve_targets(image: usize, reduction: bool) -> Result<Resolved> {
+    let table = unsafe { resolve_table(image) }?;
+    if !reduction {
+        return Ok(Resolved { color: None, depth: None, table });
+    }
+    let attach = |va: usize, role: ImageRole| -> Result<NativeBinding> {
+        let view = unsafe { cell::<usize>(image, va) };
+        ensure!(view != 0, "ColorPicker view cell {va:#x} is null");
+        let binding = chokes::resolve_attachment(image, view).with_context(|| {
+            format!(
+                "ColorPicker target view {view:#x} ({va:#x}) has no native owner \
+                 (G4 keyed targets disarmed: SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET)"
+            )
+        })?;
+        let NativeBinding::Image { role: got, format, range, .. } = &binding else {
+            bail!("ColorPicker target {va:#x} resolved to a buffer");
+        };
+        ensure!(*got == role, "ColorPicker target {va:#x} has role {got:?}, expected {role:?}");
+        ensure!(
+            range.level_count == 1 || range.level_count == vk::REMAINING_MIP_LEVELS,
+            "ColorPicker target {va:#x} is not single level"
+        );
+        if role == ImageRole::Depth {
+            // Sampling needs a single-aspect view; a combined depth/stencil view is not sampleable.
+            ensure!(
+                matches!(*format, vk::Format::D32_SFLOAT | vk::Format::D16_UNORM | vk::Format::X8_D24_UNORM_PACK32),
+                "ColorPicker depth format {format:?} cannot be sampled depth-only"
+            );
+        }
+        Ok(binding)
+    };
+    Ok(Resolved {
+        color: Some(attach(COLOR_VIEW, ImageRole::Color)?),
+        depth: Some(attach(DEPTH_VIEW, ImageRole::Depth)?),
+        table,
+    })
+}
+
+fn request_buffer(bytes: &[u8]) -> Result<OwnedBuffer> {
+    crate::vk_device::with_startup_device(|instance, physical, device| {
+        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        let mut buffer = unsafe {
+            OwnedBuffer::allocate(
+                device,
+                &memory,
+                bytes.len().max(16) as u64,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            )
+        }?;
+        let mapped = unsafe { buffer.map_coherent() }?;
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), mapped, bytes.len()) };
+        Ok(buffer)
+    })
+}
+
+unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
+    let reduction = mode == 0;
+    ensure!(mode <= 1, "unknown ColorPicker mode {mode}");
+    let (count, stage_cell) = if reduction {
+        (u32::from(unsafe { get::<u8>(recv + RECV_TILE_COUNT) }), STAGE_REDUCTION)
+    } else {
+        (u32::from(unsafe { get::<u16>(recv + RECV_REQUEST_COUNT) }), STAGE_FIXED)
+    };
+    // The stock gate already rejected an empty queue; replay is exactly stock.
+    if count == 0 {
+        return Ok(STOCK);
+    }
+    ensure!(
+        count <= if reduction { MAX_TILES } else { MAX_REQUESTS },
+        "ColorPicker count {count} exceeds the engine limit"
+    );
+    let effect = unsafe { cell::<usize>(image, EFFECT_CELL) };
+    let verified = verify_effect(image, effect)?;
+    let want = verified.stage_addresses[usize::from(!reduction)];
+    let have = unsafe { cell::<usize>(image, stage_cell) };
+    // A console stage object here would be the stock layout: never replay it on
+    // a native pointer and never run native work for a pointer we did not publish.
+    ensure!(have == want, "stage cell {stage_cell:#x} = {have:#x}, native stage is {want:#x}");
+    let resolved = unsafe { resolve_targets(image, reduction) }?;
+    let (ctx, record): (usize, &DeferredRecorder) = {
+        let ctx = unsafe { guest_thread_context(image) }.1;
+        ensure!(ctx != 0, "no guest command context");
+        (ctx, RECORDER.get().context("ColorPicker has no active recorder")?)
+    };
+    let upload: Vec<u8> = if reduction {
+        let words = unsafe {
+            std::slice::from_raw_parts((recv + RECV_TILE_RECORDS) as *const u8, count as usize * RECORD_DWORDS * 4)
+        };
+        words.to_vec()
+    } else {
+        unsafe { std::slice::from_raw_parts((recv + RECV_REQUESTS) as *const u8, count as usize * 8) }.to_vec()
+    };
+    let requests = request_buffer(&upload)?;
+    let mut once = Some(requests);
+    let (table, table_size) = resolved.table;
+    ensure!(
+        record(image, ctx, &mut |rec| {
+            let requests = once.take().context("ColorPicker recorder repeated")?;
+            let pipes = pipelines(rec.device)?;
+            let table_info = vk::DescriptorBufferInfo::default().buffer(table).range(table_size);
+            let req_info = vk::DescriptorBufferInfo::default()
+                .buffer(requests.handle())
+                .range(upload.len() as u64);
+            if reduction {
+                let (Some(color), Some(depth)) = (&resolved.color, &resolved.depth) else {
+                    bail!("ColorPicker reduction has no targets");
+                };
+                chokes::use_image(rec, image, color, ImageUse::ComputeSampled)?;
+                chokes::use_image(rec, image, depth, ImageUse::ComputeSampled)?;
+                let (NativeBinding::Image { view: cv, .. }, NativeBinding::Image { view: dv, .. }) = (color, depth) else {
+                    bail!("ColorPicker target is not an image");
+                };
+                let inputs = ReductionInputs {
+                    depth: *dv,
+                    color: *cv,
+                    depth_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                    color_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                    records: req_info,
+                    table: table_info,
+                };
+                let package = pipes.reduction_package(&inputs)?;
+                pipes.record_reduction(rec.command, &package, &inputs, count)?;
+                (rec.retain)(Arc::new(Holder { _package: package, _requests: requests }))?;
+            } else {
+                let inputs = SetPickedInputs { requests: req_info, table: table_info };
+                let package = pipes.set_picked_package(&inputs)?;
+                pipes.record_set_picked(rec.command, &package, &inputs, count)?;
+                (rec.retain)(Arc::new(Holder { _package: package, _requests: requests }))?;
+            }
+            Ok(())
+        })?,
+        "ColorPicker has no owning recording"
+    );
+    unsafe { ((ctx + CTX_WORK) as *mut u8).write(1) };
+    Ok(NATIVE)
+}
+
+/// `mode` 0 = `CS_Reduction` block of `01317B80`, 1 = `CS_SetPickedColors`
+/// block of `013175E0`. `recv` is the picker receiver. 0 replays stock, 1 resumes
+/// at the join, 2 traps.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_color_picker_pass(image: usize, recv: usize, mode: u32) -> u32 {
+    match std::panic::catch_unwind(|| unsafe { route(image, recv, mode) }) {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            eprintln!("[arena] ColorPicker pass {mode}: {error:#}");
+            STOP
+        }
+        Err(_) => {
+            eprintln!("[arena] ColorPicker pass {mode} panicked");
+            STOP
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gates_and_empty_queue_replay_stock_without_touching_native_state() {
+        // A receiver with both counts zero must replay stock (what stock does with an
+        // empty queue) before any lookup, device or recorder is consulted.
+        let mut recv = vec![0u8; 0x5000];
+        let base = recv.as_mut_ptr() as usize;
+        for mode in [0u32, 1] {
+            let status = unsafe { skylinevice_color_picker_pass(0, base, mode) };
+            assert_eq!(status, STOCK, "mode {mode}");
+        }
+        // A bad mode is a focused stop, not a replay.
+        assert_eq!(unsafe { skylinevice_color_picker_pass(0, base, 7) }, STOP);
+    }
+
+    /// Verifies the committed FNV-1a/workgroup/LDS identities against the local dump, through the
+    /// same readiness path the owner uses, and that the owned pass table publishes the very stage
+    /// addresses `verify_effect` expects in `0BED1A08/10`.
+    #[test]
+    #[ignore = "requires the local retail shaders.rpf dump"]
+    fn mounted_stages_verify() -> Result<()> {
+        use crate::startup_effect_db::{MountedMember, decode_mode_one};
+        use std::io::{Read, Seek, SeekFrom};
+        let path = std::env::var("SKYLINEVICE_SHADERS_RPF").unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0e90_0dbf];
+        file.read_exact(&mut bytes)?;
+        let member = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember { expected_path: member, opened_path: member, logical_len: bytes.len(), extended_stages: false },
+            bytes,
+        )?);
+        let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, "ColorPicker")?);
+        let entry = ready.effect("ColorPicker").context("effect")?;
+        for (v, want) in [(0usize, REDUCTION_STAGE), (1, SET_PICKED_STAGE)] {
+            let PassStages::Compute(id) = entry.pass(0, v).context("pass")?.stages else { bail!("not compute") };
+            let stage = ready.stage(id).context("stage")?;
+            let program = stage.program.as_ref().context("program")?;
+            let meta = program.reflection.compute.as_ref().context("meta")?;
+            let got = verify_stage(want, &ready.catalog().bytes()[program.code.clone()], meta.workgroup, meta.lds_dwords)?;
+            assert_eq!(got, if v == 0 { Program::Reduction } else { Program::SetPickedColors });
+        }
+        // A one-byte change of the program must be refused.
+        let PassStages::Compute(id) = entry.pass(0, 0).unwrap().stages else { unreachable!() };
+        let program = ready.stage(id).unwrap().program.as_ref().unwrap();
+        let mut code = ready.catalog().bytes()[program.code.clone()].to_vec();
+        code[0x100] ^= 1;
+        let meta = program.reflection.compute.as_ref().unwrap();
+        assert!(verify_stage(REDUCTION_STAGE, &code, meta.workgroup, meta.lds_dwords).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn counts_above_the_engine_clamp_stop() {
+        let mut recv = vec![0u8; 0x5000];
+        recv[RECV_TILE_COUNT] = 36; // the engine clamps to 35 at 013182F5 before the cut
+        let base = recv.as_mut_ptr() as usize;
+        assert_eq!(unsafe { skylinevice_color_picker_pass(0, base, 0) }, STOP);
+        recv[RECV_REQUEST_COUNT..RECV_REQUEST_COUNT + 2].copy_from_slice(&513u16.to_le_bytes());
+        assert_eq!(unsafe { skylinevice_color_picker_pass(0, base, 1) }, STOP);
+    }
+}

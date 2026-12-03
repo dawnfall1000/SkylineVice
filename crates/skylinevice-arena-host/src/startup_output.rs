@@ -3712,6 +3712,7 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
         crate::startup_reader_chokes::startup_reader_deferred::register_recorder(deferred_recorder)?;
         crate::startup_row181_terrain_copy::register_recorder(deferred_recorder)?;
         crate::startup_row181_terrain_compute::register_recorder(deferred_recorder)?;
+        crate::startup_color_picker::register_recorder(deferred_recorder)?;
         crate::startup_reader_draws::register_uploader(crate::renderer_resources::frame_upload_slice)?;
         WORKER_CONTEXT.with_borrow_mut(|context| {
             // The replaced device path establishes the first empty deferred

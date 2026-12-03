@@ -662,6 +662,7 @@ dependencies = [
  "anyhow",
  "ash",
  "sdl3",
+ "skylinevice-color-picker",
  "skylinevice-native-streaming",
  "skylinevice-render-capture",
  "sv-av",
@@ -670,6 +671,14 @@ dependencies = [
  "sv-frame",
  "sv-stream-bridge",
  "sv-vkcore",
+]
+
+[[package]]
+name = "skylinevice-color-picker"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
 ]
 
 [[package]]

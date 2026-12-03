@@ -12,7 +12,8 @@
       "sv-stream-bridge",
       "sv-frame",
       "skylinevice-native-streaming",
-      "skylinevice-render-capture"
+      "skylinevice-render-capture",
+      "skylinevice-color-picker"
     ],
     "sv-core": [],
     "sv-av": [
@@ -42,6 +43,7 @@
       "skylinevice-render-capture"
     ],
     "skylinevice-native-streaming": [],
+    "skylinevice-color-picker": [],
     "skylinevice-render-capture": []
   }
 }

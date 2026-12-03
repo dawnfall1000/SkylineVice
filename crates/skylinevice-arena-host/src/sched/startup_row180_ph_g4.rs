@@ -1383,6 +1383,16 @@ static BUFFERS: Mutex<Buffers> = Mutex::new(Buffers {
     aliases: BTreeMap::new(),
 });
 
+/// Native C17 colour-table root (typed root `02F32192` = `0BED1A20`, 8964 dwords,
+/// device-local storage): handle and size for the ColorPicker compute owner. The
+/// root lives in the G4 registry until device retirement; callers must not keep
+/// the handle across it.
+pub(crate) fn c17_table_root(image: usize) -> Option<(vk::Buffer, u64)> {
+    let buffers = BUFFERS.lock().ok()?;
+    let root = buffers.roots.get(&(image, 0, 0x02F3_2192))?;
+    Some((root.buffer.handle(), root.size))
+}
+
 fn family_flag(family: Family) -> &'static AtomicU8 {
     match family {
         Family::C16 => &skylinevice_ph_g4_c16_buffers_active,
