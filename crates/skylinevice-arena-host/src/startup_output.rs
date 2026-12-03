@@ -2048,26 +2048,22 @@ impl StartupFirstFrame {
         Ok(output_generation)
     }
 
-    /// Publish the title's next epoch/slot and the stock deferred-release
-    /// marker (ELF 0x02DE7C8A..0x02DE7D2E). The caller runs the returned pump
-    /// after leaving the frame-owner borrow.
+    /// Publish the title's next epoch/slot (ELF 0x02DE7C8A..0x02DE7CB0).
+    /// The caller drains and appends the deferred-release marker in stock
+    /// order after leaving the frame-owner borrow.
     unsafe fn advance_presented_frame(&mut self, image: *mut u8) -> Result<DeferredReleases> {
         let (_, receipt) = self.submission.as_ref().context("missing primary receipt")?;
         ensure!(matches!(receipt.present(), Ok(PresentResult::Presented)) && self.next_frame.is_none(),
             "frame epoch requires a new successful presentation receipt");
         let submitted = receipt.submitted();
+        let releases = unsafe { DeferredReleases::new(image, submitted.key().epoch())? };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let (lock, unlock, ring_lock) = unsafe { frame_ring_lock(image) };
         unsafe { lock(ring_lock) };
         let frame_matches = word(0x0e7c_b964) == submitted.key().epoch()
             && word(0x0e7c_b968) == self.output_slot
             && word(0x0e7c_b96c) == self.output_count;
-        let releases = if frame_matches {
-            unsafe { DeferredReleases::push_marker(image) }
-        } else {
-            Err(anyhow::anyhow!("title epoch or output slot changed before frame advance"))
-        };
-        if releases.is_ok() {
+        if frame_matches {
             let next_slot = (self.output_slot + 1) % self.output_count;
             let next_epoch = submitted.key().epoch().wrapping_add(1);
             unsafe {
@@ -2077,10 +2073,10 @@ impl StartupFirstFrame {
             self.next_frame = Some((next_epoch, next_slot));
         }
         unsafe { unlock(ring_lock) };
-        let releases = releases?;
+        ensure!(frame_matches, "title epoch or output slot changed before frame advance");
         if trace_renderer_frame(submitted.key().epoch()) {
-            eprintln!("SkylineVice retained native completion {submitted:?}; advanced title epoch to {} and slot to {}/{}, deferred ring {}/{}",
-                word(0x0e7c_b964), word(0x0e7c_b968), self.output_count, word(0x0e3c_53a0), word(0x0e3c_53a4));
+            eprintln!("SkylineVice retained native completion {submitted:?}; advanced title epoch to {} and slot to {}/{}",
+                word(0x0e7c_b964), word(0x0e7c_b968), self.output_count);
         }
         Ok(releases)
     }
@@ -4682,13 +4678,19 @@ unsafe fn begin_owned_frame(
         byte(0x0e7c_bb13) == 0 && byte(0x0e7c_baac) == 0,
         "only the single-output mode-zero frame is admitted"
     );
-    ensure!(
-        byte(0x0e76_8040) == 0
-            && byte(0x0e3c_eb40) == 0
-            && byte(0x0e39_4158) == 0
-            && word(0x0e39_4150) & 0x00ff_ff00 == 0,
-        "unported frame profiling, resource lock or submission accounting is active"
-    );
+    let profile = byte(0x0e76_8040);
+    let latency = byte(0x0e3c_eb40);
+    ensure!(profile == 0 && latency == 0,
+        "unported frame profiling: E758040={profile:#x}, E3BEB40={latency:#x}, tag={:#x}, mode={:#x}",
+        qword(0x0abb_4020), byte(0x0e3c_e228));
+    let transient_mode = byte(0x0e39_4158);
+    ensure!(transient_mode == 0,
+        "unported frame resource lock or transient mode: E384158={transient_mode:#x}, E3D1F28={:#x}, E3D1F00={:#x}",
+        qword(0x0e3e_1f28), qword(0x0e3e_1f00));
+    let accounting = word(0x0e39_4150);
+    ensure!(accounting & 0x00ff_ff00 == 0,
+        "unported frame submission accounting: E384150={accounting:#010x}, E6B6668={:#x}",
+        word(0x0e6c_6668));
     ensure!(
         byte(0x0e7c_b960) == 0
             && (0x0e7c_bbbc..0x0e7c_bbc8).step_by(4).all(|rva| word(rva) == 0)
@@ -5861,7 +5863,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             unsafe { frame.advance_presented_frame(image) }
         })?;
         // Stock 0x02DE7CB0 deferred-release pump, outside the borrow.
-        unsafe { releases.run() };
+        unsafe { releases.run()? };
         Ok(())
     });
     if !finished {

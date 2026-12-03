@@ -36,6 +36,7 @@ const MUTATION_LOCK: usize = 0x0e3c_5340;
 const GATE: usize = 0x0e3c_5360;
 const WRITER_WAKE: usize = 0x0e3c_5370;
 const BUCKET_ALLOCATOR: usize = 0x0e7a_11b0;
+const RING_LOCK: usize = 0x0e3c_5380;
 const RING_CONSUMER: usize = 0x0e3c_53a0;
 const RING_PRODUCER: usize = 0x0e3c_53a4;
 const RING: usize = 0x0e3c_53b0;
@@ -188,8 +189,10 @@ pub(crate) unsafe fn promote_render_configurations(image: *mut u8) -> Result<u32
     // Cheap common case: nothing interned since the last frame end. Reading
     // the capacity without the lock is what stock 0x08522494 does after the
     // gate; a racing insert is promoted at the next frame end.
-    if unsafe { pending.read().capacity } == 0 {
-        return Ok(0);
+    if unsafe { pending.cast::<u32>().read() } == 0 {
+        let result = Ok(0);
+        trace_promotion(&result);
+        return result;
     }
     unsafe { acquire_writer(image, wait) };
     unsafe { lock(image.add(MUTATION_LOCK)) };
@@ -231,15 +234,21 @@ pub(crate) unsafe fn promote_render_configurations(image: *mut u8) -> Result<u32
     })();
     unsafe { unlock(image.add(MUTATION_LOCK)) };
     unsafe { release(image.add(GATE)) };
+    trace_promotion(&result);
+    result
+}
+
+fn trace_promotion(result: &Result<u32>) {
     if crate::startup_witness_trace::enabled() {
         static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let call = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
-        if call <= 16 || call.is_power_of_two() {
-            let outcome = match &result { Ok(n) => format!("promoted={n}"), Err(e) => format!("error={e:#}") };
-            crate::startup_witness_trace::emit("g1", 0x0852_239A, "render_config_promote", format_args!("call={call} {outcome}"));
+        if !matches!(result, Ok(0)) || call <= 4 || call.is_power_of_two() {
+            match result {
+                Ok(count) => crate::startup_witness_trace::emit("g1", 0x0852_239a, "render_config_promote", format_args!("call={call} promoted={count}")),
+                Err(error) => crate::startup_witness_trace::emit("g1", 0x0852_239a, "render_config_promote", format_args!("call={call} error={error:#}")),
+            }
         }
     }
-    result
 }
 
 /// The stock two-entry submit-stamp ring holds only drain markers (or never
@@ -253,70 +262,116 @@ pub(crate) unsafe fn stamp_ring_is_native(image: *const u8) -> bool {
         && [qword(STAMPS), qword(STAMPS + 8)].iter().all(|&s| s == 0 || s == u64::MAX)
 }
 
-/// The stock deferred-release pump that follows a native frame advance.
+/// Deferred CPU release after a genuine native presentation. The title still
+/// owns each object and its final-release ABI, including installed primitive
+/// destructor cuts. The renderer owns the previous frame's fence.
 #[must_use = "run the deferred release pump after leaving the frame owner borrow"]
 pub(crate) struct DeferredReleases {
     image: *mut u8,
+    epoch: u32,
+    lock: Lock,
+    unlock: Lock,
 }
 
 impl DeferredReleases {
-    /// Push the next frame marker under the ring lock (0x02DE7CEE..0x02DE7D2E).
-    /// The ring lock is held by the caller.
-    ///
-    /// # Safety
-    /// `image` is the pinned title image and the ring lock is held.
-    pub(crate) unsafe fn push_marker(image: *mut u8) -> Result<Self> {
-        let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        let consumer = word(RING_CONSUMER);
-        let producer = word(RING_PRODUCER);
-        ensure!(consumer <= RING_MASK && producer <= RING_MASK, "invalid deferred release ring cursors");
-        let next = (producer + 1) & RING_MASK;
-        // 0x02DE7D64 traps on overflow.
-        ensure!(next != consumer, "deferred release ring overflow: consumer {consumer}, producer {producer}");
-        unsafe {
-            image.add(RING_PRODUCER).cast::<u32>().write_unaligned(next);
-            image.add(RING + 8 * next as usize).cast::<u64>().write_unaligned(0);
-        }
-        Ok(Self { image })
+    /// Validate the two stock lock calls before publishing the successor.
+    /// The caller then releases its frame borrow before invoking `run`.
+    pub(crate) unsafe fn new(image: *mut u8, epoch: u32) -> Result<Self> {
+        Ok(Self {
+            image,
+            epoch,
+            lock: unsafe { stock(image, LOCK)? },
+            unlock: unsafe { stock(image, UNLOCK)? },
+        })
     }
 
-    /// Release the previous frame's queued engine objects through their stock
-    /// vtable slot 2 (0x02DE7CB0..0x02DE7CEC). Returns the release count.
+    /// Drain through the *previous* marker, then append this frame's marker
+    /// (ELF 0x02DE7CB0..0x02DE7D2E). In particular, work enqueued by a release
+    /// callback belongs before the new marker, not after it. Don't refuse a
+    /// full producer ring before draining the entries that would make room.
     ///
     /// # Safety
-    /// Run on the render thread after the frame advance, outside any native
-    /// frame-owner borrow; the previous native frame has completed.
-    pub(crate) unsafe fn run(self) -> u32 {
+    /// Run on the serialized title render callback after frame advance and
+    /// after the previous recording's native fence, outside the frame borrow.
+    pub(crate) unsafe fn run(self) -> Result<u32> {
         let image = self.image;
+        let lock = unsafe { image.add(RING_LOCK) };
         let consumer = unsafe { image.add(RING_CONSUMER).cast::<u32>() };
-        let mut released = 0;
-        loop {
-            let next = (unsafe { consumer.read_unaligned() }.wrapping_add(1)) & RING_MASK;
-            unsafe { consumer.write_unaligned(next) };
-            let object = unsafe { image.add(RING + 8 * next as usize).cast::<usize>().read_unaligned() };
-            if object == 0 {
-                if crate::startup_witness_trace::enabled() {
+        let producer = unsafe { image.add(RING_PRODUCER).cast::<u32>() };
+        let slot = |index: u32| unsafe { image.add(RING + 8 * index as usize).cast::<usize>() };
+        let witness = crate::startup_witness_trace::enabled();
+        for released in 0..RING_MASK {
+            // Enqueuers publish the producer index before the object word,
+            // under this lock. Read the slot and advance the cursor as a unit.
+            // No title callback runs with the ring lock held.
+            unsafe { (self.lock)(lock) };
+            let step: Result<_> = (|| {
+                let (read, write) = unsafe { (consumer.read(), producer.read()) };
+                ensure!(read <= RING_MASK && write <= RING_MASK && read != write,
+                    "invalid deferred release ring at epoch {}: consumer {read}, producer {write}", self.epoch);
+                let next = (read + 1) & RING_MASK;
+                let object = unsafe { slot(next).read() };
+                if object == 0 {
+                    let marker = (write + 1) & RING_MASK;
+                    ensure!(marker != next,
+                        "deferred release ring overflow at epoch {}: consumer {next}, producer {write}", self.epoch);
+                    unsafe {
+                        consumer.write(next);
+                        producer.write(marker);
+                        slot(marker).write(0);
+                    }
+                    Ok((next, marker, None))
+                } else {
+                    ensure!(next != write, "deferred release ring has no preceding frame marker at epoch {}: consumer {read}, producer {write}", self.epoch);
+                    let (vtable, target) = release_slot_two(image, object)?;
+                    unsafe { consumer.write(next) };
+                    Ok((next, write, Some((object, vtable, target))))
+                }
+            })();
+            unsafe { (self.unlock)(lock) };
+            let (read, write, entry) = step?;
+            let Some((object, vtable, target)) = entry else {
+                if witness {
                     static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                     let run = RUNS.fetch_add(1, Ordering::Relaxed) + 1;
                     if released != 0 || run <= 4 || run.is_power_of_two() {
-                        crate::startup_witness_trace::emit("g1", 0x02DE_7CB0, "deferred_release_run", format_args!("run={run} released={released}"));
+                        crate::startup_witness_trace::emit("g1", 0x02DE_7CB0, "deferred_release_run", format_args!(
+                            "run={run} released={released} epoch={} consumer={read:#x} producer={write:#x}", self.epoch));
                     }
                 }
-                return released;
-            }
-            let vtable = unsafe { (object as *const usize).read() };
-            let callback: Release = unsafe { std::mem::transmute::<usize, Release>((vtable as *const usize).add(2).read()) };
-            if crate::startup_witness_trace::enabled() && crate::startup_witness_trace::first("deferred_release_vtbl", vtable as u64) {
+                return Ok(released);
+            };
+            if witness && crate::startup_witness_trace::first("deferred_release_vtbl", vtable as u64) {
                 let base = image as usize;
+                let elf = crate::startup_witness_trace::elf_va;
                 crate::startup_witness_trace::emit("g1", 0x02DE_7CD6, "deferred_release_object", format_args!(
-                    "object={object:#x} vtable={:08X} slot2={:08X}",
-                    crate::startup_witness_trace::elf_va(base, vtable),
-                    crate::startup_witness_trace::elf_va(base, callback as usize)));
+                    "epoch={} consumer={read:#x} producer={write:#x} object={object:#x} vtable={:08X} slot2={:08X}",
+                    self.epoch, elf(base, vtable), elf(base, target)));
             }
+            let callback = unsafe { std::mem::transmute::<usize, Release>(target) };
             unsafe { callback(object) };
-            released += 1;
         }
+        anyhow::bail!("deferred release ring has no frame marker at epoch {}", self.epoch)
     }
+}
+
+/// Confirm the vptr and slot are readable and that slot 2 enters original
+/// retail text (possibly through its installed entry detour). This validates
+/// dispatch shape, not the class's GPU/resource lifetime contract.
+fn release_slot_two(image: *mut u8, object: usize) -> Result<(usize, usize)> {
+    use crate::startup_title_memory::read_title_memory;
+    fn read_pointer(address: usize) -> Result<usize> {
+        let mut bytes = [0; size_of::<usize>()];
+        read_title_memory(address as *const u8, &mut bytes)?;
+        Ok(usize::from_le_bytes(bytes))
+    }
+    let vtable = read_pointer(object)?;
+    let slot = vtable.checked_add(0x10).ok_or_else(|| anyhow::anyhow!("invalid deferred release vptr"))?;
+    let target = read_pointer(slot)?;
+    // Retail ELF's executable PT_LOAD: [0, 0x08f692dc), mapped at PE +0x10000.
+    ensure!(target.checked_sub(image as usize).is_some_and(|rva| (0x10000..0x08f7_92dc).contains(&rva)),
+        "deferred release object {object:#x}, vtable {vtable:#x}, slot-2 target {target:#x} outside retail code");
+    Ok((vtable, target))
 }
 
 #[cfg(test)]
