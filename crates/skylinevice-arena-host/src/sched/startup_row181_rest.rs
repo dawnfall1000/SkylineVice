@@ -332,10 +332,17 @@ pub(crate) fn terrain_grid_ranges(image: usize, shell: usize) -> Result<Option<[
     let state = GRIDS
         .lock()
         .map_err(|_| anyhow::anyhow!("grid lock poisoned"))?;
-    Ok(state
-        .get(&image)
-        .filter(|owner| owner.shell == shell)
-        .and_then(|owner| owner.aliases.clone()))
+    let Some(owner) = state.get(&image) else {
+        return Ok(None);
+    };
+    // Once native owns the roots, the CPU shell has console-null slots.
+    // Neither a changed shell nor an unpublished alias bank may replay stock.
+    ensure!(owner.shell == shell, "terrain grid live shell changed");
+    ensure!(
+        owner.aliases.is_some(),
+        "terrain grid aliases not published"
+    );
+    Ok(owner.aliases.clone())
 }
 
 /// At 025D33DE (after stock cleanup/TLS init) or 025D34E9 (valid TLS alias arm).

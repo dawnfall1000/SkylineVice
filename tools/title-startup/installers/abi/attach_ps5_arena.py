@@ -5020,8 +5020,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # r21-p7 state-flush entries 00129BB0/002EC680: after reader_draws, before keyedtarget.
     install_state_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    # The incumbent row-181 rest arm owns feedback setup (0354A3C7).
-    install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, clear_only=True)
+    # Terrain feedback setup and pending indirection clear share a recorder.
+    install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # ColorPicker native owner: console halves of the CS_Reduction / CS_SetPickedColors blocks.
     # The pass-table guard at 02F31FDF asks the same owner (see attach_ps5_row180_passtables).
     install_color_picker(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

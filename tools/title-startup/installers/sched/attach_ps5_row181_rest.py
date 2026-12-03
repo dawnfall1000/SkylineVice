@@ -108,7 +108,8 @@ GRID = (
 )
 GRID_CELL = 0x0C36BA50
 GRID_READS = (
-    (0x0354A3C7, "488b358216e208"), (0x0354A4B5, "4c8b059415e208"),
+    # The terrain compute owner handles the first feedback-setup read at A3C7.
+    (0x0354A4B5, "4c8b059415e208"),
     (0x0354A7E8, "488b356112e208"), (0x0354AE80, "488b35c90be208"),
     (0x0354AEFB, "4c8b3d4e0be208"), (0x0354AFF0, "4c8b35590ae208"),
     (0x0354B049, "4c8b35000ae208"),
