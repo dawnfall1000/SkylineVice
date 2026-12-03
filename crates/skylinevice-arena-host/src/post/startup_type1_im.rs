@@ -1,6 +1,5 @@
 //! CPU configurations owned by the type-1 post-effects callback at ELF 025292A0.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::DepthOnlyState;
 use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
@@ -86,11 +85,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
         ensure!(!image.is_null(), "missing guarded type-1 image");
         let stock =
             unsafe { read::<[usize; 2]>(image, LEGACY_CONFIGS) != [0; 2] || stock_im(image)? };
-        let mut archive = ARCHIVE_STARTUP
-            .lock()
-            .ok()
-            .context("archive owner lock poisoned")?;
-        let owner = archive.as_mut();
+        crate::startup_post_services::with_archive(|owner| {
         let effects = owner.as_ref().and_then(|owner| owner.composition.effects.as_ref());
         let mounted = effects.and_then(|effects| effects.readiness.effect("im"));
         if stock || mounted.is_none() {
@@ -103,7 +98,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
             );
             return Ok(0);
         }
-        let owner = owner.context("missing archive owner")?;
+        let mut owner = owner.context("missing archive owner")?;
         let effects = owner
             .composition.effects
             .as_ref()
@@ -214,6 +209,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
             configs,
         }));
         Ok(1)
+        })
     })
     .unwrap_or(2)
 }
@@ -223,10 +219,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_startup_type1_im_native(image: *const u8) -> u32 {
     effect_bridge_result("type-1 im consumer", || {
-        let archive = ARCHIVE_STARTUP
-            .lock()
-            .ok()
-            .context("archive owner lock poisoned")?;
+        crate::startup_post_services::with_archive(|archive| {
         let Some(binding) = archive
             .as_ref()
             .and_then(|owner| owner.composition.im.as_ref())
@@ -239,6 +232,7 @@ pub extern "sysv64" fn skylinevice_startup_type1_im_native(image: *const u8) -> 
             "type-1 im consumer image changed"
         );
         Ok(1)
+        })
     })
     .unwrap_or(2)
 }

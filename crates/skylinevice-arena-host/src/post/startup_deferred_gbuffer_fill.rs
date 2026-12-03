@@ -1,6 +1,5 @@
 //! Mounted declaration for the deferred-to-G-buffer initializer at 0299DD60.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_scene_registry::SCENE_ATTACHMENTS;
 use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
@@ -380,8 +379,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
         ensure!(unsafe { read_global::<usize>(image, STOCK_ROOT) } == 0
             && unsafe { read_global::<u8>(image, SELECTOR) } == declaration.selector,
             "G-buffer fill declaration publication changed");
-        let vertex_layout = {
-            let archive = ARCHIVE_STARTUP.lock().ok().context("startup archive lock poisoned")?;
+        let vertex_layout = crate::startup_post_services::with_archive(|archive| {
             let tail = archive.as_ref().and_then(|archive| archive.composition.default_tail.as_ref())
                 .context("missing G-buffer fill default vertex owner")?;
             let layout = tail.prepared.registrations().into_iter().find_map(|entry| match entry {
@@ -389,12 +387,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
                 _ => None,
             }).context("missing G-buffer fill vertex declaration")?;
             ensure!(layout.words == VERTEX_WORDS, "G-buffer fill vertex declaration changed");
-            Arc::new(VertexRecipe {
+            Ok(Arc::new(VertexRecipe {
                 words: layout.words,
                 attributes: layout.attributes.clone(),
                 minimum_strides: layout.minimum_strides,
-            })
-        };
+            }))
+        })?;
         let mut formats = [0; 5];
         for (index, root) in COLOR_ROOTS.into_iter().enumerate() {
             let format = unsafe { color_format(image, root) }?;

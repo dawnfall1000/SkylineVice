@@ -3,7 +3,6 @@
 use super::startup_job_footage::{
     JobFootage, job_footage_inputs, skylinevice_job_footage_native_receiver,
 };
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_im_archive::IM_POST_PRESENT_TECHNIQUES;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::DepthOnlyState;
@@ -88,11 +87,8 @@ fn key(
 
 impl JobFootageSweep {
     fn prepare(owner: &JobFootage, formats: &[[u8; 9]]) -> Result<Self> {
-        let archive = ARCHIVE_STARTUP
-            .lock()
-            .ok()
-            .context("archive owner lock poisoned")?;
-        let archive = archive.as_ref().context("missing archive owner")?;
+        crate::startup_post_services::with_archive(|archive| {
+        let archive = archive.context("missing archive owner")?;
         let initial = archive
             .composition.effects
             .as_ref()
@@ -224,6 +220,7 @@ impl JobFootageSweep {
             formats: matrix,
             terminal_im,
             _readiness: Arc::clone(&initial.readiness),
+        })
         })
     }
 }

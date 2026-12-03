@@ -1,7 +1,6 @@
 //! CPU keys from the BlurredEdges callback registered at ELF 0252276A.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_archive_mount::ArchiveStartup;
+use crate::startup_post_services::PostArchive;
 use crate::startup_im_archive::IM_POST_PRESENT_TECHNIQUES;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::DepthOnlyState;
@@ -95,7 +94,7 @@ fn make_keys(
 impl BlurredEdgesConfigurations {
     fn prepare(
         owner: &BlurredEdges,
-        archive: &ArchiveStartup,
+        archive: &PostArchive<'_>,
         selected_lane: usize,
     ) -> Result<Self> {
         let effect = owner
@@ -202,8 +201,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_blurred_edges_configurations(
             "unexpected BlurredEdges selector, legacy configuration, or legacy im owner"
         );
         let lane = usize::from(unsafe { image.add(FORMAT_LANE).read() } != 0);
-        let archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
-        let archive = archive.as_ref().context("missing archive owner")?;
+        crate::startup_post_services::with_archive(|archive| {
+        let archive = archive.context("missing archive owner")?;
         let mut published = owner.configurations.lock().ok().context("BlurredEdges configurations lock poisoned")?;
         if let Some(previous) = published.as_mut() {
             let effects = archive.composition.effects.as_ref().context("missing initial FXDB during warm BlurredEdges callback")?;
@@ -213,10 +212,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_blurred_edges_configurations(
             );
             previous.selected_lane = lane;
         } else {
-            *published = Some(BlurredEdgesConfigurations::prepare(&owner, archive, lane)?);
+            *published = Some(BlurredEdgesConfigurations::prepare(&owner, &archive, lane)?);
             eprintln!("SkylineVice retained eight BlurredEdges CPU keys and two im warmups, selected lane {lane}");
         }
         Ok(1)
+        })
     })
     .unwrap_or(2)
 }

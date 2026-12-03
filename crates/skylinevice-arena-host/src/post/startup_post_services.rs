@@ -7,8 +7,13 @@
 //! behaviour; each service is a thin forwarder of the previous direct call.
 
 use crate::startup_output::startup_deferred_gbuffer_fill::DeclarationSlot;
+use crate::startup_im_archive::StartupIm;
+use crate::startup_output::startup_alpha_resolve::AlphaResolveOwner;
 use anyhow::{Context, Result};
 use ash::{Device, Instance, vk};
+use sv_effects::startup_default_tail::DefaultTail;
+use sv_frame::startup_archive_facts::{DefaultViewId, StartupEffects};
+use crate::startup_footage::FootageOwner;
 use std::sync::{Arc, OnceLock};
 
 /// Maps the effect-layer `ColorRecipe` onto the vkcore color state constructor
@@ -50,7 +55,36 @@ pub(crate) type DeferredLightingBuffersWork<'a> = dyn FnMut(
     ) -> Result<()>
     + 'a;
 
+/// Default-tail facts post reads (the prim-side reader state stays arena-owned).
+pub(crate) struct PostDefaultTail<'a> {
+    pub(crate) prepared: &'a DefaultTail<DefaultViewId>,
+    pub(crate) vertex_slots: &'a [(u32, usize); 5],
+    pub(crate) color_slot: usize,
+    pub(crate) early_im_published: bool,
+}
+
+/// Disjoint borrows of the archive composition fields post reads or owns,
+/// valid while the arena holds the archive owner lock. Field names mirror
+/// `ArchiveComposition` so the post sites read as before.
+pub(crate) struct PostComposition<'a> {
+    pub(crate) effects: Option<&'a StartupEffects>,
+    pub(crate) full_effects: Option<Arc<FullEffectCatalog>>,
+    pub(crate) im: Option<&'a mut StartupIm>,
+    pub(crate) default_tail: Option<PostDefaultTail<'a>>,
+    pub(crate) footage: &'a mut Option<FootageOwner>,
+    pub(crate) alpha_resolve: &'a mut Option<Arc<AlphaResolveOwner>>,
+}
+
+pub(crate) struct PostArchive<'a> {
+    pub(crate) composition: PostComposition<'a>,
+}
+
+/// Runs `work` with the archive owner locked (as the sites did before);
+/// `None` = no archive bank. Only a poisoned lock is an error here.
+pub(crate) type ArchiveWork<'a> = dyn FnMut(Option<PostArchive<'_>>) -> Result<()> + 'a;
+
 pub(crate) struct PostServices {
+    pub(crate) with_archive: fn(&mut ArchiveWork<'_>) -> Result<()>,
     pub(crate) with_deferred_lighting: fn(&mut DeferredLightingWork<'_>) -> Result<Option<()>>,
     pub(crate) with_deferred_lighting_buffers:
         fn(&mut DeferredLightingBuffersWork<'_>) -> Result<Option<()>>,
@@ -110,6 +144,21 @@ pub(crate) fn with_startup_deferred_lighting_buffers<T>(
         Ok(())
     })?;
     Ok(ran.and_then(|()| out))
+}
+
+/// Locks the startup archive owner and lends post its view. Holding the lock
+/// for the closure matches the previous inline `ARCHIVE_STARTUP.lock()` sites.
+pub(crate) fn with_archive<R>(
+    work: impl FnOnce(Option<PostArchive<'_>>) -> Result<R>,
+) -> Result<R> {
+    let mut work = Some(work);
+    let mut out = None;
+    (services()?.with_archive)(&mut |archive| {
+        let work = work.take().context("archive work re-entered")?;
+        out = Some(work(archive)?);
+        Ok(())
+    })?;
+    out.context("archive work did not run")
 }
 
 pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {

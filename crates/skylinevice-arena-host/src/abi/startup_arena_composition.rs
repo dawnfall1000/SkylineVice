@@ -54,6 +54,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
     );
     crate::startup_post_vertex_layout::register(crate::startup_output::startup_row179_recipe_states::common_vertex_layout);
     crate::startup_post_services::register(crate::startup_post_services::PostServices {
+        with_archive: crate::startup_archive_mount::post_with_archive,
         with_deferred_lighting: crate::renderer_resources::post_with_deferred_lighting,
         with_deferred_lighting_buffers: crate::renderer_resources::post_with_deferred_lighting_buffers,
         full_effects: crate::startup_output::startup_full_effect_mount::post_full_effects,

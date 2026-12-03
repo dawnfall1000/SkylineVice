@@ -1,6 +1,5 @@
 //! CPU declarations and format-dependent recipes for row 180's alphaResolve.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_scene_registry::SCENE_ATTACHMENTS;
 use crate::startup_effect_db::name_hash;
@@ -138,8 +137,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve(image: *
         if unsafe { read::<usize>(image, STOCK_EFFECT) != 0 || registered_stock_effect(image)? } {
             return Ok(0);
         }
-        let mut archive = ARCHIVE_STARTUP.lock().ok().context("startup archive lock poisoned")?;
-        let Some(archive) = archive.as_mut() else { return Ok(0) };
+        crate::startup_post_services::with_archive(|archive| {
+        let Some(mut archive) = archive else { return Ok(0) };
         let Some(catalog) = archive.composition.full_effects.as_ref() else { return Ok(0) };
         if !catalog.contains_effect(EFFECT) {
             return Ok(0);
@@ -172,6 +171,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve(image: *
         }
         skylinevice_startup_alpha_resolve_native.store(1, Ordering::Release);
         Ok(1)
+        })
     }).unwrap_or(2)
 }
 
@@ -205,7 +205,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
         if unsafe { read::<usize>(image, STOCK_EFFECT) } != 0 {
             return Ok(0);
         }
-        let mut archive = ARCHIVE_STARTUP.lock().ok().context("startup archive lock poisoned")?;
+        crate::startup_post_services::with_archive(|mut archive| {
         let Some(owner) = archive.as_mut().and_then(|archive| archive.composition.alpha_resolve.as_mut()) else {
             return Ok(0);
         };
@@ -245,34 +245,36 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
         Arc::make_mut(owner).recipes = Some(recipes);
         eprintln!("SkylineVice retained three alphaResolve CPU recipes with formats {alpha_depth:02x}/{scene_depth:02x}/{motion:02x}");
         Ok(1)
+        })
     }).unwrap_or(2)
 }
 
 pub(super) fn alpha_resolve_inputs(image: usize) -> Option<Arc<AlphaResolveOwner>> {
-    let archive = ARCHIVE_STARTUP.lock().ok()?;
-    let owner = archive.as_ref()?.composition.alpha_resolve.as_ref()?;
-    (owner.image == image).then(|| Arc::clone(owner))
+    crate::startup_post_services::with_archive(|archive| {
+        let owner = archive.as_ref().and_then(|archive| archive.composition.alpha_resolve.as_ref());
+        Ok(owner.filter(|owner| owner.image == image).map(Arc::clone))
+    })
+    .ok()
+    .flatten()
 }
 
 /// Match the original renderer teardown preceding the adjacent depth release.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_startup_alpha_resolve(image: usize) -> u32 {
     effect_bridge_result("retire alphaResolve CPU owner", || {
-        let mut archive = ARCHIVE_STARTUP
-            .lock()
-            .ok()
-            .context("startup archive lock poisoned")?;
-        if let Some(archive) = archive.as_mut() {
+        crate::startup_post_services::with_archive(|archive| {
+        if let Some(mut archive) = archive {
             if let Some(owner) = archive.composition.alpha_resolve.as_ref() {
                 ensure!(
                     owner.image == image,
                     "alphaResolve retirement owner changed"
                 );
             }
-            archive.composition.alpha_resolve = None;
+            *archive.composition.alpha_resolve = None;
         }
         skylinevice_startup_alpha_resolve_native.store(0, Ordering::Release);
         Ok(1)
+        })
     })
     .unwrap_or(2)
 }

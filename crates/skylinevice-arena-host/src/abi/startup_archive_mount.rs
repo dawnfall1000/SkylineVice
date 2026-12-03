@@ -15,12 +15,45 @@ use crate::startup_output::{
     startup_full_im_views, startup_txd_im_recipes, startup_type1_im,
 };
 use std::sync::{Arc, Mutex};
+pub(crate) use sv_frame::startup_archive_facts::{DefaultViewId, StartupEffects};
 pub(crate) use crate::startup_im_archive::{
     IM_POST_PRESENT_SEMANTICS, IM_POST_PRESENT_TECHNIQUES, ImPostPresentBindings, StartupIm,
 };
 
 pub(crate) type ArchiveStartup = ArchiveStream<ArchiveComposition>;
 pub(crate) static ARCHIVE_STARTUP: ArchiveSlot<ArchiveComposition> = Mutex::new(None);
+
+/// Post's narrow view of the archive composition (see `startup_post_services`).
+pub(crate) fn post_with_archive(
+    work: &mut crate::startup_post_services::ArchiveWork<'_>,
+) -> anyhow::Result<()> {
+    use crate::startup_post_services::{PostArchive, PostComposition, PostDefaultTail};
+    let mut archive = ARCHIVE_STARTUP
+        .lock()
+        .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
+    let Some(archive) = archive.as_mut() else {
+        return work(None);
+    };
+    let c = &mut archive.composition;
+    let full_effects = c.full_effects.clone().map(|full| {
+        full as Arc<crate::startup_post_services::FullEffectCatalog>
+    });
+    work(Some(PostArchive {
+        composition: PostComposition {
+            effects: c.effects.as_ref(),
+            full_effects,
+            im: c.im.as_mut(),
+            default_tail: c.default_tail.as_ref().map(|tail| PostDefaultTail {
+                prepared: &tail.prepared,
+                vertex_slots: &tail.vertex_slots,
+                color_slot: tail.color_slot,
+                early_im_published: tail.early_im_published,
+            }),
+            footage: &mut c.footage,
+            alpha_resolve: &mut c.alpha_resolve,
+        },
+    }))
+}
 
 #[derive(Default)]
 pub(crate) struct ArchiveComposition {
@@ -40,11 +73,6 @@ pub(crate) struct ArchiveComposition {
     pub(crate) post_default_roots: Option<Arc<PostDefaultRoots>>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct DefaultViewId {
-    pub(crate) renderer: WorkerContextKey,
-    pub(crate) slot: usize,
-}
 
 pub(crate) struct StartupDefaultTail {
     pub(crate) reader_state: default_readers::DefaultReaderState,
@@ -54,11 +82,6 @@ pub(crate) struct StartupDefaultTail {
     pub(crate) early_im_published: bool,
 }
 
-pub(crate) struct StartupEffects {
-    pub(crate) renderer: WorkerContextKey,
-    pub(crate) semantics: EffectSemantics,
-    pub(crate) readiness: Arc<EffectReadiness>,
-}
 
 pub(crate) struct AuxiliaryStartup {
     pub(crate) semantics: [SemanticId; 4],

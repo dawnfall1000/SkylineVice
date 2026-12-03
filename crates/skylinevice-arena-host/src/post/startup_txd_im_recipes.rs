@@ -1,4 +1,3 @@
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_im_archive::IM_POST_PRESENT_TECHNIQUES;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::DepthOnlyState;
@@ -76,8 +75,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
 
         // This CPU job can run outside the render worker. Retain the mounted
         // init generation under the archive lock, without a renderer call.
-        let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive lock poisoned")?;
-        let archive = archive.as_mut().context("missing archive owner")?;
+        crate::startup_post_services::with_archive(|archive| {
+        let mut archive = archive.context("missing archive owner")?;
         let effects = archive.composition.effects.as_ref().context("missing init effect owner")?;
         let effect = effects.readiness.effect("im").context("missing mounted im effect")?;
         let im = archive.composition.im.as_mut().context("missing native im owner")?;
@@ -148,6 +147,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
         );
         owner.entries[slot] = Some(recipe);
         Ok(1)
+        })
     })
     .unwrap_or(2)
 }

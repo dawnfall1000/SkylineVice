@@ -1,4 +1,3 @@
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::ChannelWrites;
 use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
@@ -41,8 +40,8 @@ pub static skylinevice_full_im_views_native: AtomicU8 = AtomicU8::new(0);
 pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8) -> u32 {
     effect_bridge_result("full FXDB im views", || {
         ensure!(!image.is_null(), "missing full FXDB title image");
-        let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive lock poisoned")?;
-        let archive = archive.as_mut().context("missing archive owner")?;
+        crate::startup_post_services::with_archive(|archive| {
+        let mut archive = archive.context("missing archive owner")?;
         let effects = archive.composition.effects.as_ref().context("missing init effect owner")?;
         let Some(effect) = effects.readiness.effect("im") else {
             return Ok(0);
@@ -105,5 +104,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8
         });
         skylinevice_full_im_views_native.store(1, Ordering::Release);
         Ok(1)
+        })
     }).unwrap_or(2)
 }

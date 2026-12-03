@@ -4,6 +4,7 @@
 pub mod frame_primary;
 pub mod output_receipt;
 pub mod renderer_context;
+pub mod startup_archive_facts;
 pub mod startup_callback_render;
 pub mod startup_clear;
 pub mod startup_cmd_recorders;
