@@ -57,6 +57,12 @@ KEYED_SITES = (
     (0x0386B4FB, _KEY650),
 )
 
+# C16 bank teardown keeps the original call and its exact original return word.
+_MIP_RETIRE = (
+    (0x064E389A, "e8e160f6ff", "488d3d5e239a05"),
+    (0x064E38A6, "e8d560f6ff", "488d3d2a249a05"),
+)
+
 # Root constructors then aliases, with the owner key (guest RBX) passed for C16.
 ROOT_SITES = (
     (0x029964A1, _GRID, True), (0x02996501, _GRID, True), (0x029965A6, _GRID, True),
@@ -252,8 +258,14 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
     for site, hex_bytes, _ in _C17_FENCES:
         _site_check(read_bytes, site, bytes.fromhex(hex_bytes))
 
+    for site, expected, setup in _MIP_RETIRE:
+        _site_check(read_bytes, site - 7, bytes.fromhex(setup))
+        _site_check(read_bytes, site, bytes.fromhex(expected))
+
     for site, _ in KEYED_SITES:
         hook(site, read_bytes(site + _BASE, 5), _KEYED, owner=False)
+    for site, expected, _ in _MIP_RETIRE:
+        hook(site, bytes.fromhex(expected), _KEYED)
     for site, _, owner in ROOT_SITES:
         hook(site, read_bytes(site + _BASE, 5), _ROOT, owner=owner)
     for site, _, owner in ALIAS_SITES:

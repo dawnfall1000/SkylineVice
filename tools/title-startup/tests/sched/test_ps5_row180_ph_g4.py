@@ -77,7 +77,7 @@ def run(read_elf, read_stock, read_stage):
         raw = bytes.fromhex(original)
         assert read_elf(site + B, len(raw)) == raw == read_stock(site + B, len(raw))
     expected_own = len(g4.KEYED_SITES) + len(g4.ROOT_SITES) + len(g4.ALIAS_SITES) \
-        + len(g4._NESTED_FENCES) + len(g4._C17_FENCES) + len(g4._C16_FENCES)
+        + len(g4._NESTED_FENCES) + len(g4._C17_FENCES) + len(g4._C16_FENCES) + len(g4._MIP_RETIRE)
     assert len(own) == expected_own and len(g4.KEYED_SITES) == 42 and len(g4._C16_FENCES) == 40
     print(f"{len(patches)} non-overlapping cuts ({len(own)} G4) match the original ELF and the stock PE; "
           f"{len(bank._THIRD_ANCHORS)} third-owner anchors checked")
@@ -407,6 +407,14 @@ def run(read_elf, read_stock, read_stage):
                 assert result == TRAP and cont[0] == 0 and count == 1  # native ran, then UD2
         print("G4 hooks (keyed key/image/650, root C16/C17, alias): frame/RBP/site/owner marshalling, "
               "RAX from the native frame, stock replay with the original return word, UD2 on any other status")
+
+        # Both bank retirements preserve RDI and the exact stock return word.
+        for (site, _, _), bank in zip(g4._MIP_RETIRE, (0x0BE85BF8, 0x0BE85CD0)):
+            regs = (base + B + bank, 0x20, 0x30, 0x40, 0x50, 0x60)
+            result, cap, cont, count = execute(site, (0x1111, 0x2222), 0x4545, regs,
+                                               natives=((g4._KEYED, 1),), stock=0x3434)
+            assert count == 2 and result == 0x3434
+            assert cap[:6] == regs and cap[6] == cont[0] == base + B + site + 5
 
         # ---- fences ---------------------------------------------------------------------------
         def flags(nested=0, c16=0, c17=0):

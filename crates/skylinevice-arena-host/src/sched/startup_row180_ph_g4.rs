@@ -24,8 +24,9 @@ use crate::startup_targets::StartupClear;
 use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_device::with_startup_device;
 use crate::vk_buffers::OwnedBuffer;
-use crate::startup_output::startup_transient_transition::TransientViews;
-use crate::startup_output::startup_transient_transition::publish_transient_texture;
+use crate::startup_output::startup_transient_transition::{
+    G4MipViews, TransientViews, publish_transient_texture_with_g4_mips,
+};
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
@@ -744,16 +745,19 @@ fn engine_format(code: u8) -> Result<(vk::Format, bool, bool)> {
         0x1c => (vk::Format::R8G8B8A8_UNORM, false, false),
         0x1d => (vk::Format::R8G8B8A8_SRGB, false, false),
         0x22 => (vk::Format::R16G16_SFLOAT, false, false),
-        // 01BC74B0/01BC74FA descriptor byte 7 (`mov dword [rcx+6], 0xff2301`), flags 0x88;
-        // agrees with `vk_formats::engine_format_to_vk(0x23)`.
-        0x23 => (vk::Format::R16G16_UNORM, false, false),
+        // C16 mip banks use the shared color format table, like the row-252 views.
+        0x23 | 0x38 => (
+            sv_vkcore::vk_formats::engine_format_to_vk(code, 0)
+                .context("missing C16 G4 engine format")?.format,
+            false,
+            false,
+        ),
         0x28 => (vk::Format::D32_SFLOAT, true, false),
         0x29 => (vk::Format::R32_SFLOAT, false, false),
         0x2a => (vk::Format::R32_UINT, false, false),
         0x31 => (vk::Format::R8G8_UNORM, false, false),
         0x36 => (vk::Format::R16_SFLOAT, false, false),
         0x37 | 0x76 => (vk::Format::D16_UNORM, true, false),
-        0x38 => (vk::Format::R16_UNORM, false, false),
         0x39 => (vk::Format::R16_UINT, false, false),
         0x3d => (vk::Format::R8_UNORM, false, false),
         0x3e => (vk::Format::R8_UINT, false, false),
@@ -857,10 +861,12 @@ fn recipe_impl(
 /// Everything one published root keeps alive; the transient registry holds a
 /// clone of the `Arc` until retirement and recordings clone it until their fence.
 struct KeyedTarget {
-    #[allow(dead_code)]
-    attachment: OwnedAttachment,
+    // Rust drops fields in declaration order. Destroy the mip/auxiliary views
+    // before OwnedAttachment destroys the primary view and native image.
     #[allow(dead_code)]
     views: Vec<OwnedImageView>,
+    #[allow(dead_code)]
+    attachment: OwnedAttachment,
 }
 
 fn depth_aspects(recipe: &Recipe) -> (vk::ImageAspectFlags, vk::ImageAspectFlags) {
@@ -877,8 +883,15 @@ fn depth_aspects(recipe: &Recipe) -> (vk::ImageAspectFlags, vk::ImageAspectFlags
     }
 }
 
-fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, TransientViews)> {
+fn build_target(recipe: &Recipe, c16: bool) -> Result<(Arc<KeyedTarget>, vk::Image, TransientViews, Option<G4MipViews>)> {
     with_startup_device(|instance, physical, device| {
+        if c16 && recipe.mip_levels > 1 {
+            // vk_device enables this optional feature whenever supported. A
+            // VkImage format query alone does not establish shader capability.
+            let features = unsafe { instance.get_physical_device_features(physical) };
+            ensure!(features.shader_storage_image_extended_formats == vk::TRUE,
+                "C16 G4 typed storage writes need shaderStorageImageExtendedFormats");
+        }
         let (attachment_aspect, sampled_aspect) = depth_aspects(recipe);
         let attachment_usage = recipe.usage
             & (vk::ImageUsageFlags::COLOR_ATTACHMENT
@@ -985,6 +998,7 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
         let make = |format: vk::Format,
                     aspect: vk::ImageAspectFlags,
                     usage: vk::ImageUsageFlags,
+                    base_mip: u32,
                     levels: u32|
          -> Result<OwnedImageView> {
             let mut view_usage = vk::ImageViewUsageCreateInfo::default().usage(usage);
@@ -995,6 +1009,7 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
                 .subresource_range(
                     vk::ImageSubresourceRange::default()
                         .aspect_mask(aspect)
+                        .base_mip_level(base_mip)
                         .level_count(levels)
                         .layer_count(1),
                 )
@@ -1014,27 +1029,40 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
             view_format,
             sampled_aspect,
             vk::ImageUsageFlags::SAMPLED,
+            0,
             recipe.mip_levels, // sampled view spans the whole chain (the stock view is the chain)
         )?);
         let sampled = views[0].view;
+        let mut mip_handles = [vk::ImageView::null(); 8];
+        let count = if c16 { recipe.mip_levels } else { 1 };
         let storage = if recipe.usage.contains(vk::ImageUsageFlags::STORAGE) {
-            views.push(make(
-                view_format,
-                sampled_aspect,
-                vk::ImageUsageFlags::STORAGE,
-                1, // storage descriptors address one level; the title picks levels per view
-            )?);
-            Some(views[1].view)
+            ensure!(count as usize <= mip_handles.len(), "G4 storage mip bank overflow");
+            for (mip, handle) in mip_handles.iter_mut().take(count as usize).enumerate() {
+                let view = make(
+                    view_format,
+                    sampled_aspect,
+                    vk::ImageUsageFlags::STORAGE,
+                    mip as u32,
+                    1,
+                )?;
+                *handle = view.view;
+                views.push(view);
+            }
+            Some(mip_handles[0])
         } else {
             None
         };
+        let g4_mips = (c16 && count > 1 && storage.is_some()).then_some(G4MipViews {
+            levels: mip_handles,
+            count,
+        });
         let handles = TransientViews {
             sampled: Some(sampled),
             storage,
             attachment: (!attachment_usage.is_empty()).then_some(attachment.view),
         };
         let image = attachment.image;
-        Ok((Arc::new(KeyedTarget { attachment, views }), image, handles))
+        Ok((Arc::new(KeyedTarget { attachment, views }), image, handles, g4_mips))
     })
 }
 
@@ -1043,7 +1071,7 @@ struct Published {
     generation: u64,
 }
 
-static PUBLISHED: Mutex<BTreeMap<(usize, u32), Published>> = Mutex::new(BTreeMap::new());
+static PUBLISHED: Mutex<BTreeMap<(usize, u32, usize), Published>> = Mutex::new(BTreeMap::new());
 
 /// Validate the stock wrapper/backing/planner node like `startup_deferred_frame_targets`
 /// and return `(backing, id)`. Any mismatch means the stock object is not what
@@ -1086,13 +1114,19 @@ unsafe fn stock_backing(wrapper: usize, key: u32, recipe: &Recipe) -> Result<usi
     Ok(backing)
 }
 
-fn publish_keyed(image: usize, site: u32, wrapper: usize, key: u32, recipe: &Recipe) -> Result<()> {
+fn publish_keyed(image: usize, site: u32, bank: usize, wrapper: usize, key: u32, recipe: &Recipe) -> Result<()> {
     // SAFETY: wrapper is the live stock result of the factory that just returned.
     let backing = unsafe { stock_backing(wrapper, key, recipe) }?;
-    let mut published = PUBLISHED
-        .lock()
-        .map_err(|_| anyhow::anyhow!("G4 keyed registry poisoned"))?;
-    let slot = (image, site);
+    let slot = (image, site, bank);
+    let registry = || PUBLISHED.lock().map_err(|_| anyhow::anyhow!("G4 keyed registry poisoned"));
+    if registry()?.get(&slot).is_some_and(|old| old.backing == backing) {
+        return Ok(());
+    }
+    let c16 = matches!(site, 0x01bc_74b0 | 0x01bc_74fa | 0x01bc_787c);
+    // The title serializes construction with teardown. Do not hold PUBLISHED
+    // across renderer-pool acquisition or Vulkan allocation.
+    let (lease, vk_image, views, g4_mips) = build_target(recipe, c16)?;
+    let mut published = registry()?;
     let generation = match published.get(&slot) {
         Some(old) if old.backing == backing => return Ok(()),
         Some(old) => {
@@ -1103,10 +1137,9 @@ fn publish_keyed(image: usize, site: u32, wrapper: usize, key: u32, recipe: &Rec
         }
         None => 1,
     };
-    let (lease, vk_image, views) = build_target(recipe)?;
     // SAFETY: producer owns the handles through `lease` on the renderer device.
     unsafe {
-        publish_transient_texture(
+        publish_transient_texture_with_g4_mips(
             image as *const u8,
             backing,
             (key & 0xffff) as u16,
@@ -1114,6 +1147,7 @@ fn publish_keyed(image: usize, site: u32, wrapper: usize, key: u32, recipe: &Rec
             vk_image,
             views,
             lease,
+            g4_mips,
         )
     }?;
     published.insert(
@@ -1255,8 +1289,37 @@ unsafe fn admit_keyed(
     }
 }
 
+/// `01BC7390` serves two simultaneously live banks. Never evict the other
+/// call's texture just because it ran the same producer instruction.
+fn c16_bank(site: u32, caller: usize) -> usize {
+    if matches!(site, 0x01bc_74b0 | 0x01bc_74fa | 0x01bc_787c) {
+        caller
+    } else {
+        0
+    }
+}
+
 fn desc_ptr_null(value: u64) -> bool {
     value == 0
+}
+
+const C16_RETIRE: [(u32, usize, usize); 2] = [
+    (0x064e_389a, 0x0be8_5bf8, 0x02f2_f0b8),
+    (0x064e_38a6, 0x0be8_5cd0, 0x02f2_f0d8),
+];
+
+fn retire_c16_mip_bank(image: usize, caller: usize) -> Result<()> {
+    // Same lock order as keyed publication. Removing the registry reference
+    // does not invalidate placement/recording leases already handed out.
+    let mut published = PUBLISHED.lock().map_err(|_| anyhow::anyhow!("G4 keyed registry poisoned"))?;
+    for site in [0x01bc_74b0, 0x01bc_74fa, 0x01bc_787c] {
+        let key = (image, site, caller);
+        if let Some(old) = published.get(&key) {
+            retire_transient_texture(image as *const u8, old.backing)?;
+            published.remove(&key);
+        }
+    }
+    Ok(())
 }
 
 const COLOR_PICKER_TARGET_SITE: u32 = 0x0386_B3CB;
@@ -1274,6 +1337,22 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
     frame: usize,
     rbp: usize,
 ) -> u32 {
+    if let Some(&(_, bank, caller)) = C16_RETIRE.iter().find(|&&(cut, _, _)| cut == site) {
+        let result = std::panic::catch_unwind(|| {
+            // Checked call sites leave the inline bank pointer in RDI.
+            if unsafe { get::<usize>(frame, frame::RDI) } != image + PE + bank {
+                return STOCK;
+            }
+            match retire_c16_mip_bank(image, image + PE + caller) {
+                Ok(()) => STOCK, // keep stock unlink, free and exact continuation
+                Err(error) => {
+                    eprintln!("SkylineVice C16 mip bank teardown: {error:#}");
+                    REJECT
+                }
+            }
+        });
+        return result.unwrap_or(REJECT);
+    }
     // Creation of the exact 560x16 pair is verified, but the raster work
     // before CS_Reduction still lacks a verified native pipeline. A texture
     // allocation alone is not evidence that the sampled targets contain it.
@@ -1311,7 +1390,8 @@ unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_colo
             .write_unaligned(wrapper as u64);
         if wrapper != 0 {
             // A null stock result keeps the title's own diagnostic path.
-            if let Err(error) = publish_keyed(image, site, wrapper, key, &recipe) {
+            let bank = c16_bank(site, get(rbp, 8)); // admitted frame/return chain
+            if let Err(error) = publish_keyed(image, site, bank, wrapper, key, &recipe) {
                 eprintln!("SkylineVice row 180 G4 keyed {site:#010x} not published: {error:#}");
             }
         }
@@ -1938,6 +2018,14 @@ mod tests {
         );
     }
 
+    #[test]
+    fn c16_g4_publishers_keep_the_two_return_chains_separate() {
+        for site in [0x01bc_74b0, 0x01bc_74fa, 0x01bc_787c] {
+            assert_ne!(c16_bank(site, 0x02f2_f0b8), c16_bank(site, 0x02f2_f0d8));
+        }
+        assert_eq!(c16_bank(0x0386_9b94, 0x064d_69d5), 0);
+    }
+
     fn call_keyed(site: u32, rbp: usize, block: &mut Vec<u64>) -> u32 {
         unsafe { skylinevice_ph_g4_keyed_root(IMAGE, site, block.as_mut_ptr().addr(), rbp) }
     }
@@ -2252,7 +2340,7 @@ mod tests {
             (0x3d, 0xa8),
         ] {
             let recipe = recipe(desc(format, 64, 32), flags, [0; 4])?;
-            let (lease, image, views) = build_target(&recipe)?;
+            let (lease, image, views, _) = build_target(&recipe, false)?;
             assert!(image != vk::Image::null() && views.sampled.is_some());
             assert_eq!(
                 views.storage.is_some(),
@@ -2266,9 +2354,21 @@ mod tests {
             );
             drop(lease);
         }
+        for (engine, w, h, count) in [(0x23, 128, 512, 8), (0x38, 512, 2048, 3)] {
+            let mut description = desc(engine, w, h);
+            description[10] = count;
+            let recipe = recipe(description, 0x88, [0; 4])?;
+            let (lease, _, views, bank) = build_target(&recipe, true)?;
+            let bank = bank.context("missing C16 storage bank")?;
+            assert_eq!(bank.count, u32::from(count));
+            assert_eq!(views.storage, Some(bank.levels[0]));
+            assert_ne!(bank.levels[0], bank.levels[count as usize - 1]);
+            assert!(views.attachment.is_none());
+            drop(lease);
+        }
         let color_picker = [0x30, 2, 0x10, 0, 1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
         let recipe_cp = recipe_impl(color_picker, 0x28, [0; 4], true)?;
-        let (lease, image, views) = build_target(&recipe_cp)?;
+        let (lease, image, views, _) = build_target(&recipe_cp, false)?;
         assert_ne!(image, vk::Image::null());
         assert!(views.sampled.is_some() && views.attachment.is_some() && views.storage.is_none());
         drop(lease);
@@ -2278,23 +2378,23 @@ mod tests {
         assert_eq!(depth_cp.extent, recipe_cp.extent);
         assert_eq!(depth_cp.format, vk::Format::D16_UNORM);
         assert_eq!(depth_aspects(&depth_cp), (vk::ImageAspectFlags::DEPTH, vk::ImageAspectFlags::DEPTH));
-        let (lease, image, views) = build_target(&depth_cp)?;
+        let (lease, image, views, _) = build_target(&depth_cp, false)?;
         assert_ne!(image, vk::Image::null());
         assert!(views.sampled.is_some() && views.attachment.is_some() && views.storage.is_none());
         drop(lease);
         let key = 0x0034_0033;
         let stock = FakeStock::new(key, 0x0a, 16, 16);
         let recipe0 = recipe(desc(0x0a, 16, 16), 0x28, [0; 4])?;
-        publish_keyed(IMAGE, 0x0386_9b94, stock.address(), key, &recipe0)?;
-        publish_keyed(IMAGE, 0x0386_9b94, stock.address(), key, &recipe0)?; // same backing: no-op
+        publish_keyed(IMAGE, 0x0386_9b94, 0, stock.address(), key, &recipe0)?;
+        publish_keyed(IMAGE, 0x0386_9b94, 0, stock.address(), key, &recipe0)?; // same backing: no-op
         let second = FakeStock::new(key, 0x0a, 16, 16);
-        publish_keyed(IMAGE, 0x0386_9b94, second.address(), key, &recipe0)?; // retires the old one
+        publish_keyed(IMAGE, 0x0386_9b94, 0, second.address(), key, &recipe0)?; // retires the old one
         assert_eq!(
-            PUBLISHED.lock().unwrap()[&(IMAGE, 0x0386_9b94)].generation,
+            PUBLISHED.lock().unwrap()[&(IMAGE, 0x0386_9b94, 0)].generation,
             2
         );
         let bad = FakeStock::new(0x0035_0033, 0x0a, 16, 16);
-        assert!(publish_keyed(IMAGE, 0x0386_9bd2, bad.address(), key, &recipe0).is_err());
+        assert!(publish_keyed(IMAGE, 0x0386_9bd2, 0, bad.address(), key, &recipe0).is_err());
 
         c17_vulkan_lifetime()?;
 
