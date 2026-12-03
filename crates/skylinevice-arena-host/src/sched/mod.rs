@@ -1,6 +1,7 @@
 //! Scheduler-owned placement and target modules.
 
 pub(crate) mod effect_services;
+pub(crate) mod renderer_banks;
 
 #[allow(dead_code)]
 #[path = "startup_row252_placement.rs"]

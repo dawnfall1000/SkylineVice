@@ -3,7 +3,7 @@
 //! As in the tiled raw and render family owners, guest publications remain null.
 //! Unlike the small tiled views these are storage-buffer ranges, not texel views.
 
-use crate::renderer_resources::with_startup_row180_ph_g1;
+use crate::sched::renderer_banks::with_startup_row180_ph_g1;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};

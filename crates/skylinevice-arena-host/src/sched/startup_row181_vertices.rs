@@ -19,7 +19,7 @@
 //! buffer retire when that timeline value completes.
 
 use crate::{
-    renderer_resources::with_startup_row181_vertices,
+    sched::renderer_banks::with_startup_row181_vertices,
     vk_buffers::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
     startup_guard_log::effect_bridge_result,

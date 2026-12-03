@@ -27,7 +27,7 @@
 //! the TLS -1 skip remain stock; they are CPU invalidation, not a generation
 //! or completion epoch of these buffers.
 
-use crate::renderer_resources::with_startup_row180_hair_global_buffers;
+use crate::sched::renderer_banks::with_startup_row180_hair_global_buffers;
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Instance, vk};

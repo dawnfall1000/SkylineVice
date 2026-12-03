@@ -1,7 +1,7 @@
 //! Row 180 compute graph buffer ownership. No guest GPU descriptor is published.
 
 use super::{GRAPH, PE_SHIFT, skylinevice_row180_hair_graph_native};
-use crate::renderer_resources::with_startup_row180_compute_graph;
+use crate::sched::renderer_banks::with_startup_row180_compute_graph;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::sched::effect_services::full_effects;

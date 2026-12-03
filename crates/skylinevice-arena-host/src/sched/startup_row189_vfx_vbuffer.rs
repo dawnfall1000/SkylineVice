@@ -16,7 +16,7 @@
 //! lowered here; leaving the guest cell null must not silently skip them.
 
 use crate::{
-    renderer_resources::with_startup_row189_vfx_vbuffer, vk_buffers::OwnedBuffer,
+    sched::renderer_banks::with_startup_row189_vfx_vbuffer, vk_buffers::OwnedBuffer,
     startup_guard_log::effect_bridge_result,
 };
 use anyhow::{Context, Result, ensure};

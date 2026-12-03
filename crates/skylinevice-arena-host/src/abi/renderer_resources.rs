@@ -17,31 +17,26 @@ use crate::vk_upload_ring::UploadQueue;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use skylinevice_render_capture::{CaptureTarget, RenderDoc};
+use std::any::{Any, TypeId};
 use std::path::PathBuf;
+use crate::sched::renderer_banks::SchedResources;
 use std::sync::Arc;
 
 struct ArenaResources {
     atlas_capture: Option<PathBuf>,
     decode_plan: DevicePlan,
     stream_decoder: Option<Decoder>,
-    map_states: Option<Arc<crate::startup_map_states::MapStates>>,
+    scheduler: SchedResources,
     ped_samplers: Option<crate::startup_output::startup_ped_samplers::PedSamplerBank>,
     deferred_lighting: crate::startup_targets::startup_deferred_lighting_targets::ChildTargets,
-    row180_descriptors: crate::startup_row180_descriptor_banks::ChildDescriptorBanks,
-    row180_tiled_buffers: crate::startup_row180_tiled_buffers::TiledBuffers,
-    row180_tiled_raw_buffers: crate::startup_row180_tiled_raw_buffers::TiledRawBuffers,
-    row180_ph_g1: crate::startup_targets::startup_row180_ph_g1::PhG1Buffers,
-    row180_hair_global_buffers: crate::startup_row180_hair_global_buffers::HairGlobalBuffers,
-    row181_indices: crate::startup_row181_indices::IndexOwners,
-    row181_vertices: crate::startup_row181_vertices::VertexOwners,
-    row180_ph_g2: crate::startup_row180_ph_g2::G2Owners,
-    row189_vfx_vbuffer: crate::startup_row189_vfx_vbuffer::Banks,
-    row180_compute_graph: startup_row180_compute_graph::Resources,
-    row180_semantic_fallback: crate::startup_row180_semantic_fallback::Resources,
     deferred_lighting_buffers: crate::startup_deferred_lighting_buffers::Banks,
 }
 
 impl PoolResources for ArenaResources {
+    fn component_mut(&mut self, kind: TypeId) -> Option<&mut dyn Any> {
+        (kind == TypeId::of::<SchedResources>()).then_some(&mut self.scheduler)
+    }
+
     fn retire(&mut self, device: &Device) {
         // Submitters/waiters are quiescent; drop completion leases before producer roots.
         if let Err(error) = unsafe { crate::startup_cmd_recorders::release_engine_timelines() } {
@@ -49,38 +44,38 @@ impl PoolResources for ArenaResources {
         }
         crate::startup_arena_composition::retire_prim_owners(device);
         // Graph dispatch is guarded, so no queue work can reference these roots.
-        self.row180_compute_graph.clear();
+        self.scheduler.row180_compute_graph.clear();
         if self.stream_decoder.is_some()
             || self.ped_samplers.is_some()
             || !self.deferred_lighting.is_empty()
-            || !self.row180_descriptors.is_empty()
+            || !self.scheduler.row180_descriptors.is_empty()
             || !self.deferred_lighting_buffers.is_empty()
-            || !self.row180_tiled_buffers.is_empty()
-            || !self.row180_tiled_raw_buffers.is_empty()
-            || !self.row180_ph_g1.is_empty()
-            || !self.row180_hair_global_buffers.is_empty()
-            || !self.row181_vertices.is_empty()
-            || !self.row180_ph_g2.is_empty()
-            || !self.row181_indices.is_empty()
-            || !self.row189_vfx_vbuffer.is_empty()
+            || !self.scheduler.row180_tiled_buffers.is_empty()
+            || !self.scheduler.row180_tiled_raw_buffers.is_empty()
+            || !self.scheduler.row180_ph_g1.is_empty()
+            || !self.scheduler.row180_hair_global_buffers.is_empty()
+            || !self.scheduler.row181_vertices.is_empty()
+            || !self.scheduler.row180_ph_g2.is_empty()
+            || !self.scheduler.row181_indices.is_empty()
+            || !self.scheduler.row189_vfx_vbuffer.is_empty()
         {
             // Recorded GPU work may still reference these renderer owners.
             let _ = unsafe { device.device_wait_idle() };
             drop(self.stream_decoder.take());
             drop(self.ped_samplers.take());
             self.deferred_lighting.clear();
-            self.row180_descriptors.clear();
+            self.scheduler.row180_descriptors.clear();
             self.deferred_lighting_buffers.clear();
-            self.row180_tiled_buffers.clear();
-            self.row180_tiled_raw_buffers.clear();
-            self.row180_ph_g1.clear();
-            self.row180_hair_global_buffers.clear();
-            self.row181_indices.clear();
-            self.row181_vertices.clear();
-            self.row180_ph_g2.clear();
-            self.row189_vfx_vbuffer.clear();
+            self.scheduler.row180_tiled_buffers.clear();
+            self.scheduler.row180_tiled_raw_buffers.clear();
+            self.scheduler.row180_ph_g1.clear();
+            self.scheduler.row180_hair_global_buffers.clear();
+            self.scheduler.row181_indices.clear();
+            self.scheduler.row181_vertices.clear();
+            self.scheduler.row180_ph_g2.clear();
+            self.scheduler.row189_vfx_vbuffer.clear();
         }
-        self.row180_semantic_fallback.clear();
+        self.scheduler.row180_semantic_fallback.clear();
         crate::startup_targets::startup_row180_hair_target_bank::release_device_hair_extent_banks(
             device.handle(),
         );
@@ -131,21 +126,10 @@ fn open_renderer_pool(capacity: u64) -> Result<RendererPool> {
                 atlas_capture,
                 decode_plan,
                 stream_decoder: None,
-                map_states: None,
+                scheduler: SchedResources::default(),
                 ped_samplers: None,
                 deferred_lighting: Default::default(),
-                row180_descriptors: Default::default(),
                 deferred_lighting_buffers: Default::default(),
-                row180_tiled_buffers: Default::default(),
-                row180_tiled_raw_buffers: Default::default(),
-                row180_ph_g1: Default::default(),
-                row180_hair_global_buffers: Default::default(),
-                row181_indices: Default::default(),
-                row181_vertices: Default::default(),
-                row180_ph_g2: Default::default(),
-                row189_vfx_vbuffer: Default::default(),
-                row180_compute_graph: Default::default(),
-                row180_semantic_fallback: Default::default(),
             })
         },
     )
@@ -218,16 +202,6 @@ pub(crate) fn frame_upload_slice(
     })
 }
 
-/// Map initialization can run before the main thread has a renderer TLS context.
-pub(crate) fn with_startup_map_states<T>(
-    work: impl FnOnce(&mut Option<Arc<crate::startup_map_states::MapStates>>) -> Result<T>,
-) -> Result<T> {
-    let mut pool = lock_renderer_pool()?;
-    let pool = pool.as_mut().context("missing renderer pool")?;
-    let (_, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(&mut resources.map_states)
-}
-
 pub(crate) fn create_zero_camera_constants() -> Result<OwnedBuffer> {
     let pool = lock_renderer_pool()?;
     let pool = pool
@@ -287,28 +261,6 @@ pub(crate) fn with_startup_deferred_lighting<T>(
     .map(Some)
 }
 
-pub(crate) fn with_startup_row180_descriptor_banks<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row180_descriptor_banks::ChildDescriptorBanks,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_descriptors,
-    )
-    .map(Some)
-}
-
 pub(crate) fn with_startup_deferred_lighting_buffers<T>(
     work: impl FnOnce(
         &Instance,
@@ -327,230 +279,6 @@ pub(crate) fn with_startup_deferred_lighting_buffers<T>(
         pool.physical,
         &pool.device,
         &mut resources.deferred_lighting_buffers,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_tiled_buffers<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row180_tiled_buffers::TiledBuffers,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_tiled_buffers,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_hair_global_buffers<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row180_hair_global_buffers::HairGlobalBuffers,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_hair_global_buffers,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_tiled_raw_buffers<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row180_tiled_raw_buffers::TiledRawBuffers,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_tiled_raw_buffers,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_ph_g1<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_targets::startup_row180_ph_g1::PhG1Buffers,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_ph_g1,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_semantic_fallback<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row180_semantic_fallback::Resources,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_semantic_fallback,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_compute_graph<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut startup_row180_compute_graph::Resources,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row180_compute_graph,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row181_vertices<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        u32,
-        &mut crate::startup_row181_vertices::VertexOwners,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        pool.family,
-        &mut resources.row181_vertices,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row180_ph_g2<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        u32,
-        &mut crate::startup_row180_ph_g2::G2Owners,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        pool.family,
-        &mut resources.row180_ph_g2,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row181_indices<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row181_indices::IndexOwners,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row181_indices,
-    )
-    .map(Some)
-}
-
-pub(crate) fn with_startup_row189_vfx_vbuffer<T>(
-    work: impl FnOnce(
-        &Instance,
-        vk::PhysicalDevice,
-        &Device,
-        &mut crate::startup_row189_vfx_vbuffer::Banks,
-    ) -> Result<T>,
-) -> Result<Option<T>> {
-    let mut pool = lock_renderer_pool()?;
-    let Some(pool) = pool.as_mut() else {
-        return Ok(None);
-    };
-    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
-    work(
-        &pool.owner.instance,
-        pool.physical,
-        &pool.device,
-        &mut resources.row189_vfx_vbuffer,
     )
     .map(Some)
 }
@@ -683,4 +411,3 @@ pub extern "sysv64" fn skylinevice_initialize_renderer_pool(pages: u64) -> bool 
     }
     true
 }
-use crate::startup_output::startup_row180_hair_graph::startup_row180_compute_graph;
