@@ -678,6 +678,118 @@ fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shad
     Ok(set)
 }
 
+/// Engine-table values that fully determine one menu pipeline. The provider
+/// builds this from the live draw context; a render-configuration producer
+/// (interner time) can build the same from the interned tuple and call
+/// [`prebuild_pipeline`], so the first draw finds the pipeline already built.
+#[derive(Clone, Copy)]
+pub(crate) struct PrebuildSpec {
+    pub kind: Kind,
+    pub color: vk::Format,
+    pub depth: vk::Format,
+    /// Colour record bytes 4..12 (slot 0 recipe) and the context write mask nibble.
+    pub blend_slot: [u8; 8],
+    pub write_mask: u8,
+    pub depth_key: [u8; 24],
+    pub raster_key: [u8; 16],
+    /// Engine primitive code (5 strip, 4 list).
+    pub primitive: u8,
+    /// Interned vertex recipe record address (`ids.recipe`).
+    pub recipe: usize,
+    pub blend_constants: [u32; 4],
+    pub stencil_reference: u32,
+}
+
+/// The single derivation of a menu `PipelineKey` and its fixed-function state.
+///
+/// # Safety
+/// `spec.recipe` must be a live interned recipe record.
+unsafe fn key_from_spec(
+    spec: &PrebuildSpec,
+) -> Result<(PipelineKey, vk::PipelineColorBlendAttachmentState, vk::PipelineDepthStencilStateCreateInfo<'static>)> {
+    let kind = spec.kind;
+    let blend = blend_state(spec.blend_slot, spec.write_mask)?;
+    let depth = depth_stencil_state(spec.depth_key, spec.depth, spec.stencil_reference)?;
+    let cull = raster_cull(spec.raster_key)?;
+    let recipe = unsafe { read_recipe(spec.recipe)? };
+    let (position, stride) = match kind {
+        Kind::Im => {
+            ensure!(recipe.stride == 24 && recipe.rows.iter().map(|r| r[0]).collect::<Vec<_>>() == [0, 12, 16], "im recipe is not the interned {{pos @0, colour @12, uv @16}} stride-24 layout");
+            ((vk::Format::R32G32B32_SFLOAT, 0), 24)
+        }
+        _ => {
+            let mut positions = recipe.rows.iter().filter(|r| r[1] & 0xFF00 == 0x100);
+            let &[offset, code] = positions.next().context("Scaleform recipe lacks a position")?;
+            ensure!(positions.next().is_none(), "ambiguous Scaleform position field");
+            let (format, size, alignment) = match code {
+                0x162 => (vk::Format::R32G32_SFLOAT, 8, 4),
+                0x132 => (vk::Format::R16G16_SSCALED, 4, 2),
+                _ => bail!("unsupported Scaleform position code {code:#x}"),
+            };
+            ensure!(offset % alignment == 0 && recipe.stride % alignment == 0 && offset + size <= recipe.stride, "Scaleform position does not fit its stride");
+            ((format, offset), recipe.stride)
+        }
+    };
+    let topology = topology(spec.primitive, kind)?;
+    ensure!(kind != Kind::Im || topology == vk::PrimitiveTopology::TRIANGLE_STRIP, "im rectangle is a strip");
+    let key = PipelineKey {
+        kind,
+        color: spec.color,
+        depth: spec.depth,
+        blend: (spec.blend_slot, spec.write_mask),
+        depth_stencil: spec.depth_key,
+        cull,
+        topology,
+        stride,
+        position,
+        blend_constants: spec.blend_constants,
+        stencil_reference: spec.stencil_reference,
+    };
+    Ok((key, blend, depth))
+}
+
+/// Cached pipeline for `key`: build once (lowering was done at registration).
+fn ensure_pipeline(
+    state: &mut State,
+    device: &Device,
+    kind: Kind,
+    key: &PipelineKey,
+    blend: vk::PipelineColorBlendAttachmentState,
+    depth: &vk::PipelineDepthStencilStateCreateInfo<'_>,
+) -> Result<Arc<PipelineSet>> {
+    if let Some(set) = state.pipelines.get(key) {
+        return Ok(set.clone());
+    }
+    let shaders = match state.shaders.get(&kind) {
+        Some(shaders) => Arc::clone(shaders),
+        None => {
+            let shaders = Arc::new(lower(state, kind)?);
+            state.shaders.insert(kind, Arc::clone(&shaders));
+            shaders
+        }
+    };
+    let set = Arc::new(build_pipeline(device, kind, key, &shaders, blend, depth)?);
+    // Witness line: the live key space the prebuild must cover (c8 / w1 parse this).
+    eprintln!(
+        "[menu-providers] pipeline created kind={kind:?} color={:?} depth={:?} blend={:02x?}/{:#x} cull={:?} topo={:?} stride={} position={:?} stencil_ref={}",
+        key.color, key.depth, key.blend.0, key.blend.1, key.cull, key.topology, key.stride, key.position, key.stencil_reference
+    );
+    state.pipelines.insert(key.clone(), set.clone());
+    Ok(set)
+}
+
+/// Build the pipeline for `spec` ahead of its first draw. Idempotent; refuses the
+/// same unsupported states the provider would.
+///
+/// # Safety
+/// `spec.recipe` must be a live interned recipe record; `device` the draw device.
+pub(crate) unsafe fn prebuild_pipeline(device: &Device, spec: &PrebuildSpec) -> Result<()> {
+    let (key, blend, depth) = unsafe { key_from_spec(spec)? };
+    let mut guard = STATE.lock().ok().context("menu provider lock poisoned")?;
+    let state = guard.as_mut().context("menu providers are not registered")?;
+    ensure_pipeline(state, device, spec.kind, &key, blend, &depth).map(drop)
+}
+
 fn f32_bytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
@@ -698,62 +810,24 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
     // Slot 0 unless the independent-blend flag (key byte 1) selects another target; target 0 is slot 0 either way.
     let slot: [u8; 8] = color_key[4..12].try_into().unwrap();
     let write_mask = (unsafe { rd::<u64>(request.ctx + CTX_WRITE_MASK) } & 0xF) as u8;
-    let blend = blend_state(slot, write_mask)?;
     let stencil_reference = unsafe { rd::<u32>(request.ctx + CTX_STENCIL_REF) };
     let blend_constants: [u32; 4] = unsafe { rd(request.ctx + CTX_BLEND_CONSTANTS) };
-    let depth = depth_stencil_state(depth_key, request.depth_format, stencil_reference)?;
-    let cull = raster_cull(raster_key)?;
-    let recipe = unsafe { read_recipe(ids.recipe)? };
-    let (position, stride) = match kind {
-        Kind::Im => {
-            ensure!(recipe.stride == 24 && recipe.rows.iter().map(|r| r[0]).collect::<Vec<_>>() == [0, 12, 16], "im recipe is not the interned {{pos @0, colour @12, uv @16}} stride-24 layout");
-            ((vk::Format::R32G32B32_SFLOAT, 0), 24)
-        }
-        _ => {
-            let mut positions = recipe.rows.iter().filter(|r| r[1] & 0xFF00 == 0x100);
-            let &[offset, code] = positions.next().context("Scaleform recipe lacks a position")?;
-            ensure!(positions.next().is_none(), "ambiguous Scaleform position field");
-            let (format, size, alignment) = match code {
-                0x162 => (vk::Format::R32G32_SFLOAT, 8, 4),
-                0x132 => (vk::Format::R16G16_SSCALED, 4, 2),
-                _ => bail!("unsupported Scaleform position code {code:#x}"),
-            };
-            ensure!(offset % alignment == 0 && recipe.stride % alignment == 0 && offset + size <= recipe.stride, "Scaleform position does not fit its stride");
-            ((format, offset), recipe.stride)
-        }
-    };
-    let topo = topology(request.primitive, kind)?;
-    ensure!(kind != Kind::Im || topo == vk::PrimitiveTopology::TRIANGLE_STRIP, "im rectangle is a strip");
-    let (viewport, scissor) = unsafe { ctx_rectangles(request.ctx, request.extent)? };
-    let key = PipelineKey {
+    let spec = PrebuildSpec {
         kind,
         color: request.color_formats[0],
         depth: request.depth_format,
-        blend: (slot, write_mask),
-        depth_stencil: depth_key,
-        cull,
-        topology: topo,
-        stride,
-        position,
+        blend_slot: slot,
+        write_mask,
+        depth_key,
+        raster_key,
+        primitive: request.primitive,
+        recipe: ids.recipe,
         blend_constants,
         stencil_reference,
     };
-    let set = match state.pipelines.get(&key) {
-        Some(set) => set.clone(),
-        None => {
-            let shaders = match state.shaders.get(&kind) {
-                Some(shaders) => Arc::clone(shaders),
-                None => {
-                    let shaders = Arc::new(lower(state, kind)?);
-                    state.shaders.insert(kind, Arc::clone(&shaders));
-                    shaders
-                }
-            };
-            let set = Arc::new(build_pipeline(device, kind, &key, &shaders, blend, &depth)?);
-            state.pipelines.insert(key.clone(), set.clone());
-            set
-        }
-    };
+    let (key, blend, depth) = unsafe { key_from_spec(&spec)? };
+    let (viewport, scissor) = unsafe { ctx_rectangles(request.ctx, request.extent)? };
+    let set = ensure_pipeline(state, device, kind, &key, blend, &depth)?;
     // ---- slot mapping and constants
     let mut slots: Vec<(SlotKey, SlotTarget)> = Vec::new();
     let mut push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)> = Vec::new();
@@ -816,7 +890,7 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
             }
         }
     }
-    let vertices = unsafe { stream_zero(request.image, request.ctx, stride)? };
+    let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
     let lease: Lease = Arc::new((set.clone(), leases));
     Ok(Some(NativePipeline {
         pipeline: set.pipeline,

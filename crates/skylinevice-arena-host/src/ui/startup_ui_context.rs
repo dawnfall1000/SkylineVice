@@ -21,6 +21,7 @@ use crate::startup_ui_mesh::UiIndexedDraw;
 // === package 12b (composite/fallback; owner: startup_ui_composite.rs) ===
 #[path = "startup_ui_composite.rs"]
 mod composite;
+pub(crate) use composite::prebuild_fade_pipeline;
 // === end package 12b ===
 // === package 12c (temporary group target + typed surface restore; owner: startup_ui_restore.rs) ===
 #[path = "startup_ui_restore.rs"]

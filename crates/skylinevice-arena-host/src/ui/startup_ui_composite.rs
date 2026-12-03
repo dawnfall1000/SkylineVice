@@ -423,6 +423,26 @@ struct FadeBacking {
 
 static FADE_PIPELINE: Mutex<Option<(vk::Device, Arc<ProgressPipeline>)>> = Mutex::new(None);
 
+/// Build the fade pipeline before the first frame records it. The fade target
+/// is statically the selected RGBA8 single-sample scene color (the recorder
+/// refuses anything else), so the pipeline's only varying input is known.
+/// Idempotent per device.
+pub(crate) fn prebuild_fade_pipeline(
+    device: &Device,
+    readiness: &crate::startup_effect_readiness::EffectReadiness,
+) -> Result<()> {
+    let mut cache = FADE_PIPELINE
+        .lock()
+        .map_err(|_| anyhow::anyhow!("fade pipeline cache poisoned"))?;
+    if cache.as_ref().is_none_or(|(owner, _)| *owner != device.handle()) {
+        *cache = Some((
+            device.handle(),
+            Arc::new(build_fade_pipeline(device, readiness, vk::Format::R8G8B8A8_UNORM)?),
+        ));
+    }
+    Ok(())
+}
+
 /// Record one fade rectangle into the already-open load/store scope's color.
 ///
 /// # Safety
