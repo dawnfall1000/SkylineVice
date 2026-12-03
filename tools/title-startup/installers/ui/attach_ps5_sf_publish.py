@@ -16,7 +16,7 @@ if str(_SV_START) not in _SV_sys.path:
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_sf_publish",)
-# operation order is the ABI, not address order. None = replay an instruction window.
+# op IDs 7/8 belong to the cache owner. None = replay an instruction window.
 SITES = (
     (0x01A2043B, "e870340000", 0x01A238B0),  # material selector (ESI)
     (0x01A22184, "e877d4ffff", 0x01A1F600),  # normalized solid colour (RCX)
@@ -25,18 +25,26 @@ SITES = (
     (0x01A204F2, "e829280000", 0x01A22D20),  # texture wrapper (RDI)
     (0x01A21276, "e8b5cc66fe", 0x0008DF30),  # publish just for this draw
     (0x01A2127B, "4d8bbe18210100", None),    # clear unconsumed receipt and replay
+    (0x01A204F7, "410fb6cf498b4628", None),  # completed B slot (op 9)
 )
+OP_IDS = (0, 1, 2, 3, 4, 5, 6, 9)
 WINDOWS = tuple((va, raw) for va, raw, _ in SITES)
+ANCHORS = (
+    (0x005128DD, "e8bed65001"),           # viewport parent / return 005128E2
+    (0x00513FC3, "e8d8bf5001"),           # ordered parent / return 00513FC8
+    (0x01A22ECB, "4f8964fd40"),           # B slot publication
+    (0x01A22FCD, "49c7809800000000000000"), # consume the four authored words
+)
 
 
 def install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
-    for va, raw in WINDOWS:
+    for va, raw in WINDOWS + ANCHORS:
         if read_instructions(_pe(va), len(raw) // 2) != bytes.fromhex(raw):
             raise ValueError(f"Unexpected Scaleform publication window at ELF {va:#010x}")
     iats = {"bridge": export_iat_rva(EXPORTS[0])}
     fragment = bytearray()
     patches = []
-    for op, (va, raw, callee) in enumerate(SITES):
+    for op, (va, raw, callee) in zip(OP_IDS, SITES, strict=True):
         entry = scene_code_rva + len(scene_code) + len(fragment)
         t = _Thunk(entry, _pe(va), raw, iats)
         t.image()

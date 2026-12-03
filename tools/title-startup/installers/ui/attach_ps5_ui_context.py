@@ -215,7 +215,7 @@ def _exact_call(t, callee, *, ring_prologue=False):
     t.rel("488d05", t.site + 5)
     t.emit("48870424")
     if ring_prologue:
-        t.emit(RING_PROLOGUE)  # bypass only the independent public-entry guard
+        t.emit(RING_PROLOGUE)  # incumbent public entry independently byte-checks this window
         callee += len(bytes.fromhex(RING_PROLOGUE))
     t.rel("e9", callee + SHIFT)
 
@@ -290,11 +290,12 @@ LEGACY_FRONTIERS = (
     (0x0525227D, "e8be9af9fb", "rdi", 0x011EBD40),
 )
 
-# Opt-in CPU ring: stops on the original alternative dispatches before a
-# null-context call. For short indirect calls check/replay the preceding
+# Keep the ordinary CPU queue and preparation; stop at the first unserved
+# draw or alternative dispatch. For short indirect calls check/replay the preceding
 # setup bytes, preserving the exact original *call* and its return address.
 RING_FRONTIERS = (
     (0x00513E97, "498b3f488b55d0", None, None),  # retry prepare vcall
+    (0x00513FC3, "e8d8bf5001", 0x01A1FFA0, None),  # nonempty draw, not safe to enter material publication
     (0x00513F5E, "e8cd040000", 0x00514430, None),  # 64-byte state stack, NOT temporary-target creation
     (0x00514010, "e8db010000", 0x005141F0, None),  # transform record
     (0x00514075, "488b55d04889f7", None, None),  # arbitrary draw vcall
@@ -341,11 +342,19 @@ def build_frontier(base, row, *, ring=False):
 
 def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget, *,
                        live_ring=False, read_bytes=None):
-    """Install the context and checked edges, after the optional package 11 hooks."""
+    """Install context and checked edges, with optional guarded CPU ring traversal."""
     if live_ring:
-        if read_bytes is None or any(read_bytes(va + SHIFT, 1) != b"\xe9"
-                                     for va in (0x00513E8B, 0x00513FC3)):
-            raise ValueError("live ordered ring requires installed preparation and draw hooks")
+        anchors = ((0x00513D58, "415541545350"),  # first intact instructions after public entry cut
+                   (0x00512F0F, "48c78424c800000000000000"),  # caller zeros pair payload
+                   (0x00513D6E, "483948200f8590030000"),
+                   (0x00514108, "488d0d818bdc094839c8"),
+                   (0x00513E8B, "e810150000"))
+        if read_bytes is None:
+            raise ValueError("live ordered ring requires original byte checks")
+        for va, hex_bytes in anchors + tuple((va, sig) for va, sig, _, _ in RING_FRONTIERS):
+            value = bytes.fromhex(hex_bytes)
+            if read_bytes(va + SHIFT, len(value)) != value:
+                raise ValueError(f"unexpected ordered ring bytes at ELF {va:08X}")
     for row in CALLS:
         t = build_gate(scene_code_rva + len(scene_code), row, export_iat_rva(GATE), live_ring=live_ring)
         scene_code.extend(t.finish())

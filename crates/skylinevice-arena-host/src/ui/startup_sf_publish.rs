@@ -22,7 +22,9 @@ use crate::{
 };
 
 const SHIFT: usize = 0x10000;
-const CALLER: usize = 0x0051_3FC8;
+// Exact return PCs, not the sampled call's last byte. The first is
+// 005126D0's viewport path, the second is 00513D50's ordered ring.
+const CALLERS: [usize; 2] = [0x0051_28E2, 0x0051_3FC8];
 const HAL_FILTER: usize = 0x01A1_E6E0;
 const HAL_INDEXED: usize = 0x08CF_8080;
 const TEXTURE_VPTR: usize = 0x0A3E_5C50;
@@ -129,8 +131,16 @@ fn acquire_sampler(image: usize, control: u16, format: vk::Format) -> Result<Arc
 struct TextureBind {
     wrapper: usize,
     control: u16,
-    ordinal: usize,
     slot_word: u16,
+    published: Option<SampledPlane>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct SampledPlane {
+    backing: usize,
+    record: usize,
+    token: usize,
+    generation: u64,
 }
 
 struct Capture {
@@ -165,7 +175,8 @@ unsafe fn capture_selection(
     selector: u32,
 ) -> Option<Capture> {
     unsafe {
-        if rd::<usize>(frame + 8) != image + SHIFT + CALLER {
+        let parent = rd::<usize>(frame + 8).checked_sub(image)?.checked_sub(SHIFT)?;
+        if !CALLERS.contains(&parent) {
             return None;
         }
         let hal: usize = rd(frame - 0xB0);
@@ -220,33 +231,46 @@ unsafe fn capture_selection(
     }
 }
 
+// Observe the binder's completed CPU publication, including its already-bound
+// fast path. 01A22FCD consumes all four authored wrapper words before returning.
+unsafe fn sampled_plane(image: usize, ctx: usize, bind: &TextureBind) -> Option<SampledPlane> {
+    let wrapper = bind.wrapper;
+    unsafe {
+        if bind.slot_word == 0
+            || rd::<usize>(wrapper) != image + SHIFT + TEXTURE_VPTR
+            || rd::<u8>(wrapper + 0x45) != 1
+            || rd::<u64>(wrapper + 0x98) != 0
+        {
+            return None;
+        }
+        let plane: usize = rd(wrapper + 0x60);
+        let backing = (plane != 0).then(|| rd::<usize>(plane))?;
+        let record = (backing != 0).then(|| rd::<usize>(backing + 0x28))?;
+        if record == 0 || rd::<usize>(ctx + 0x40 + 8 * usize::from(bind.slot_word >> 2)) != record {
+            return None;
+        }
+        let token = rd(record + 0x18);
+        let generation = tex::resolve_backing(image, backing)?.generation;
+        Some(SampledPlane { backing, record, token, generation })
+    }
+}
+
 unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease)> {
     unsafe {
         let uv = c.uv.context("no first generated 2D texture matrix")?;
-        let TextureBind {
-            wrapper,
-            control,
-            ordinal,
-            slot_word,
-        } = *c.texture.as_ref().context("no matching texture wrapper bind")?;
+        let bind = c.texture.as_ref().context("no matching texture wrapper bind")?;
+        let TextureBind { wrapper, control, slot_word, .. } = *bind;
         ensure!(
-            rd::<usize>(c.fill + 0x20) == wrapper && rd::<u16>(c.fill + 0x18) == control
-                && rd::<u16>(wrapper + 0x98 + 2 * ordinal) == slot_word,
-            "fill or texture bind slot changed"
+            rd::<usize>(c.fill + 0x20) == wrapper && rd::<u16>(c.fill + 0x18) == control,
+            "Scaleform fill or sampler control changed"
         );
-        ensure!(
-            rd::<usize>(wrapper) == c.image + SHIFT + TEXTURE_VPTR && rd::<u8>(wrapper + 0x45) == 1,
-            "not a concrete single-plane Scaleform texture"
-        );
-        let plane: usize = rd(wrapper + 0x60);
-        ensure!(plane != 0, "missing Scaleform plane");
-        let backing: usize = rd(plane);
-        ensure!(backing != 0, "missing Scaleform plane backing");
-        let record: usize = rd(backing + 0x28);
-        ensure!(record != 0, "missing Scaleform sampled record");
+        let published = bind.published.context("Scaleform bind produced no native single-plane slot")?;
+        ensure!(sampled_plane(c.image, c.ctx, bind) == Some(published),
+            "Scaleform sampled slot changed after binding");
+        let SampledPlane { backing, record, token, generation } = published;
         let nb = tex::resolve_backing(c.image, backing)
-            .context("Scaleform backing is not live in texfamily")?;
-        let token: usize = rd(record + 0x18);
+            .filter(|b| b.generation == generation)
+            .context("Scaleform backing generation is no longer live in texfamily")?;
         let (image, owner_record, owner_backing, role, view, native, range) =
             tex::resolve_token(token).context("Scaleform sampled record is retired")?;
         ensure!(
@@ -403,7 +427,7 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
             // r23-p5: UI mesh-cache page mirror (frame = preserved R15 batch / unused).
             7 => crate::startup_ui_cache_mirror::publish_after_miss(image, regs, frame)?,
             8 => crate::startup_ui_cache_mirror::withdraw_on_retire(image, *regs.add(F_RDI))?,
-            1..=4 => CAPTURE.with_borrow_mut(|pending| {
+            1..=4 | 9 => CAPTURE.with_borrow_mut(|pending| {
                 let Some(c) = pending
                     .as_mut()
                     .filter(|c| c.image == image && c.frame == frame)
@@ -433,12 +457,17 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                             Some(TextureBind {
                                 wrapper,
                                 control: rd(c.fill + 0x18),
-                                ordinal,
                                 slot_word: rd(wrapper + 0x98 + 2 * ordinal),
+                                published: None,
                             })
                         } else {
                             None
                         };
+                    }
+                    (9, Kind::SfTex) => {
+                        if let Some(bind) = c.texture.as_mut() {
+                            bind.published = sampled_plane(image, c.ctx, bind);
+                        }
                     }
                     _ => {}
                 }
