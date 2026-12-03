@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 static NEXT_QUEUE_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UploadError {
+pub enum UploadError {
     Invalid(&'static str),
     Backpressure,
     Vulkan(vk::Result),
@@ -48,14 +48,14 @@ impl fmt::Display for UploadError {
 
 impl std::error::Error for UploadError {}
 
-pub(super) type Result<T> = std::result::Result<T, UploadError>;
+pub type Result<T> = std::result::Result<T, UploadError>;
 
 #[derive(Clone, Copy)]
-pub(crate) struct UploadLimits {
-    pub(crate) bytes: u64,
-    pub(crate) leases: usize,
-    pub(crate) batches: u32,
-    pub(crate) copies_per_batch: usize,
+pub struct UploadLimits {
+    pub bytes: u64,
+    pub leases: usize,
+    pub batches: u32,
+    pub copies_per_batch: usize,
 }
 
 struct FreeRanges {
@@ -91,12 +91,12 @@ impl Drop for Mapping {
 }
 
 #[derive(Clone)]
-pub(crate) struct UploadArena(Arc<Mapping>);
+pub struct UploadArena(Arc<Mapping>);
 
 impl UploadArena {
     /// Alignment applies to the Vulkan buffer offset. Windows buffered
     /// overlapped reads may write directly to the resulting pointer.
-    pub(crate) fn reserve(&self, bytes: usize, alignment: u64) -> Result<WriteLease> {
+    pub fn reserve(&self, bytes: usize, alignment: u64) -> Result<WriteLease> {
         let map = &self.0;
         if bytes == 0 || !alignment.is_power_of_two() {
             return Err(UploadError::Invalid("invalid staging length or alignment"));
@@ -169,8 +169,8 @@ impl Drop for Slice {
     }
 }
 
-pub(crate) struct WriteLease(Slice);
-pub(crate) struct FilledLease(Slice);
+pub struct WriteLease(Slice);
+pub struct FilledLease(Slice);
 
 impl fmt::Debug for WriteLease {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -180,18 +180,18 @@ impl fmt::Debug for WriteLease {
     }
 }
 impl WriteLease {
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.0.bytes
     }
 
     /// The pointer remains stable while this lease is owned. The caller must
     /// keep the lease in the operation until completion is reaped, including
     /// a failed or cancelled read, and must avoid concurrent pointer access.
-    pub(crate) fn as_mut_ptr(&mut self) -> *mut u8 {
+    pub fn as_mut_ptr(&mut self) -> *mut u8 {
         unsafe { self.0.map.base.as_ptr().add(self.0.start as usize) }
     }
 
-    pub(crate) fn fill(mut self, bytes: &[u8]) -> Result<FilledLease> {
+    pub fn fill(mut self, bytes: &[u8]) -> Result<FilledLease> {
         if bytes.len() != self.len() {
             return Err(UploadError::Invalid("staging write length mismatch"));
         }
@@ -202,19 +202,19 @@ impl WriteLease {
     /// # Safety
     /// All `len()` bytes must be initialized and all access through the
     /// pointer, including kernel writes, must have finished and been reaped.
-    pub(crate) unsafe fn assume_filled(self) -> FilledLease {
+    pub unsafe fn assume_filled(self) -> FilledLease {
         FilledLease(self.0)
     }
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct AccessScope {
-    pub(crate) stages: vk::PipelineStageFlags2,
-    pub(crate) access: vk::AccessFlags2,
+pub struct AccessScope {
+    pub stages: vk::PipelineStageFlags2,
+    pub access: vk::AccessFlags2,
 }
 
 impl AccessScope {
-    pub(crate) const NONE: Self = Self {
+    pub const NONE: Self = Self {
         stages: vk::PipelineStageFlags2::NONE,
         access: vk::AccessFlags2::NONE,
     };
@@ -222,36 +222,36 @@ impl AccessScope {
 
 /// Keeps the resource and its backing memory alive during the copy. A
 /// consumer must retain its own clone through that consumer's GPU last use.
-pub(crate) type DestinationOwner = Arc<dyn Send + Sync>;
+pub type DestinationOwner = Arc<dyn Send + Sync>;
 
-pub(crate) struct BufferTarget {
-    pub(crate) buffer: vk::Buffer,
-    pub(crate) capacity: u64,
-    pub(crate) offset: u64,
-    pub(crate) before: AccessScope,
-    pub(crate) after: AccessScope,
-    pub(crate) owner: DestinationOwner,
+pub struct BufferTarget {
+    pub buffer: vk::Buffer,
+    pub capacity: u64,
+    pub offset: u64,
+    pub before: AccessScope,
+    pub after: AccessScope,
+    pub owner: DestinationOwner,
 }
 
 /// One full, tightly packed color mip. 2D images may have consecutive
 /// array layers. 3D images always have one layer and shrink their mip depth.
-pub(crate) struct ImageTarget {
-    pub(crate) image: vk::Image,
-    pub(crate) format: vk::Format,
-    pub(crate) base_extent: vk::Extent3D,
-    pub(crate) mip_levels: u32,
-    pub(crate) array_layers: u32,
-    pub(crate) mip: u32,
-    pub(crate) first_layer: u32,
-    pub(crate) layer_count: u32,
-    pub(crate) old_layout: vk::ImageLayout,
-    pub(crate) new_layout: vk::ImageLayout,
-    pub(crate) before: AccessScope,
-    pub(crate) after: AccessScope,
-    pub(crate) owner: DestinationOwner,
+pub struct ImageTarget {
+    pub image: vk::Image,
+    pub format: vk::Format,
+    pub base_extent: vk::Extent3D,
+    pub mip_levels: u32,
+    pub array_layers: u32,
+    pub mip: u32,
+    pub first_layer: u32,
+    pub layer_count: u32,
+    pub old_layout: vk::ImageLayout,
+    pub new_layout: vk::ImageLayout,
+    pub before: AccessScope,
+    pub after: AccessScope,
+    pub owner: DestinationOwner,
 }
 
-pub(crate) enum UploadCopy {
+pub enum UploadCopy {
     Buffer(FilledLease, BufferTarget),
     Image(FilledLease, ImageTarget),
 }
@@ -282,14 +282,14 @@ impl UploadCopy {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct UploadPoint {
+pub struct UploadPoint {
     queue_id: u64,
     value: u64,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl UploadPoint {
-    pub(crate) fn value(self) -> u64 {
+    pub fn value(self) -> u64 {
         self.value
     }
 }
@@ -330,7 +330,7 @@ impl Barriers {
     }
 }
 
-pub(crate) struct UploadQueue {
+pub struct UploadQueue {
     arena: UploadArena,
     queue: vk::Queue,
     pool: vk::CommandPool,
@@ -352,7 +352,7 @@ impl UploadQueue {
     /// The device must enable Vulkan 1.3 synchronization2 and timeline
     /// semaphores. The queue is a live graphics queue from the given family
     /// and device. Externally serialize its use with other renderer operations.
-    pub(crate) unsafe fn new(
+    pub unsafe fn new(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
@@ -449,18 +449,18 @@ impl UploadQueue {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn timeline(&self) -> vk::Semaphore {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn timeline(&self) -> vk::Semaphore {
         self.timeline
     }
 
-    pub(crate) fn arena(&self) -> UploadArena {
+    pub fn arena(&self) -> UploadArena {
         self.arena.clone()
     }
 
     /// Return completed units to their staging and command budgets without
     /// waiting. Upload completion is independent of the destination's last use.
-    pub(crate) fn collect(&mut self) -> Result<()> {
+    pub fn collect(&mut self) -> Result<()> {
         if self.completed == self.submitted {
             return Ok(());
         }
@@ -476,7 +476,7 @@ impl UploadQueue {
 
     /// Wait for staging capacity backed by a real earlier submission.
     /// False means there is no outstanding upload that can free capacity.
-    pub(crate) fn wait_for_oldest(&mut self) -> Result<bool> {
+    pub fn wait_for_oldest(&mut self) -> Result<bool> {
         let Some(value) = self
             .flights
             .iter()
@@ -497,7 +497,7 @@ impl UploadQueue {
     }
 
     /// Compare a receipt against the last completion sampled by `collect`.
-    pub(crate) fn is_complete(&self, point: UploadPoint) -> bool {
+    pub fn is_complete(&self, point: UploadPoint) -> bool {
         point.queue_id == self.id && point.value <= self.completed
     }
 
@@ -512,7 +512,7 @@ impl UploadQueue {
     /// must not overlap inside this batch. The caller establishes relevant
     /// ownership, prior-use scopes, layouts and the future consumer scopes and
     /// retains destination ownership through all uses after this copy.
-    pub(crate) unsafe fn submit(&mut self, copies: &mut Vec<UploadCopy>) -> Result<UploadPoint> {
+    pub unsafe fn submit(&mut self, copies: &mut Vec<UploadCopy>) -> Result<UploadPoint> {
         if copies.is_empty() || copies.len() > self.copy_limit {
             return Err(UploadError::Invalid("invalid streaming upload batch size"));
         }
@@ -728,7 +728,7 @@ impl ImageTarget {
 
     /// The exact payload length and required staging-offset alignment for
     /// this mip and layer range. Compute these before issuing the read.
-    pub(crate) fn staging_layout(&self) -> Result<(usize, u64)> {
+    pub fn staging_layout(&self) -> Result<(usize, u64)> {
         let dimension = self
             .base_extent
             .width
@@ -752,7 +752,7 @@ impl ImageTarget {
     }
 }
 
-pub(super) fn image_mip_extent(base: vk::Extent3D, mip: u32) -> vk::Extent3D {
+pub fn image_mip_extent(base: vk::Extent3D, mip: u32) -> vk::Extent3D {
     let shrink = |dimension: u32| dimension.checked_shr(mip).unwrap_or(0).max(1);
     vk::Extent3D {
         width: shrink(base.width),
@@ -761,7 +761,7 @@ pub(super) fn image_mip_extent(base: vk::Extent3D, mip: u32) -> vk::Extent3D {
     }
 }
 
-pub(super) fn packed_image_layout(
+pub fn packed_image_layout(
     format: vk::Format,
     extent: vk::Extent3D,
     layers: u32,
@@ -780,7 +780,7 @@ pub(super) fn packed_image_layout(
     Ok((bytes, block_bytes))
 }
 
-pub(super) fn texel_block(format: vk::Format) -> Option<(u32, u32, u64)> {
+pub fn texel_block(format: vk::Format) -> Option<(u32, u32, u64)> {
     use vk::Format as F;
     Some(match format {
         F::R8_UNORM | F::R8_SNORM | F::R8_UINT | F::R8_SINT => (1, 1, 1),

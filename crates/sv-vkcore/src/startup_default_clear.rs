@@ -18,17 +18,17 @@ enum PixelProgram {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct ClearRecipe {
+pub struct ClearRecipe {
     pixel: PixelProgram,
     color_targets: u8,
 }
 
-pub(crate) struct DefaultClearRecipes {
+pub struct DefaultClearRecipes {
     recipes: [ClearRecipe; 11],
 }
 
 impl DefaultClearRecipes {
-    pub(crate) fn from_verified_retail() -> Self {
+    pub fn from_verified_retail() -> Self {
         use PixelProgram::*;
         // All rows share the fullscreen vertex stage. The pixel semantic is
         // part of the key even when programs have identical payload bytes.
@@ -53,17 +53,17 @@ impl DefaultClearRecipes {
         }
     }
 
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.recipes.len()
     }
 
-    pub(crate) fn ordinary(&self) -> ClearRecipe {
+    pub fn ordinary(&self) -> ClearRecipe {
         self.recipes[PixelProgram::Ordinary as usize]
     }
 
     // Both the clear draw and format prewarm select from engine format bytes.
     // The prewarm uses only the first format, with a single-slot mask.
-    pub(crate) fn select(&self, mask: u8, active: &[Option<u8>]) -> Option<ClearRecipe> {
+    pub fn select(&self, mask: u8, active: &[Option<u8>]) -> Option<ClearRecipe> {
         use PixelProgram::*;
         if active.len() > 8 {
             return None;

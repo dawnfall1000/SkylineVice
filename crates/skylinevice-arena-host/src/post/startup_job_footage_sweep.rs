@@ -76,11 +76,10 @@ fn key(
         stages: [vertex, fragment],
         depth,
         raster,
-        color: ColorRecipe {
+        color: crate::startup_output::startup_color_state_from_recipe(ColorRecipe {
             target_blend: [ColorBlend::Disabled; 8],
             target_write_mask: [0xf; 8],
-        }
-        .into(),
+        }),
         vertex_words,
         formats,
         flags,

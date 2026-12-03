@@ -56,8 +56,6 @@ mod startup_frame_pacing;
 mod startup_frame_projection;
 #[path = "frame/startup_frame_work.rs"]
 mod startup_frame_work;
-#[path = "vkcore/startup_vk_map_state_keys.rs"]
-mod startup_vk_map_state_keys;
 #[path = "sched/startup_sched_ambient_upload.rs"]
 mod startup_sched_ambient_upload;
 #[path = "sched/startup_sched_claim_uimap.rs"]
@@ -67,8 +65,6 @@ mod startup_sched_claim_uimap;
 mod startup_clear;
 #[path = "post/startup_composition.rs"]
 mod startup_composition;
-#[path = "frame/startup_default_clear.rs"]
-mod startup_default_clear;
 #[path = "vkcore/startup_deadeye_targets.rs"]
 mod startup_deadeye_targets;
 #[path = "post/startup_decoration_resources.rs"]
@@ -152,15 +148,11 @@ mod startup_post_vertex_layout;
 mod startup_scene_registry;
 #[path = "abi/startup_output_state.rs"]
 mod startup_output_state;
-#[path = "vkcore/startup_fixed_state_presets.rs"]
-mod startup_fixed_state_presets;
 #[path = "abi/startup_worker_context.rs"]
 mod startup_worker_context;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_upscale.rs"]
 mod startup_upscale;
-#[path = "vkcore/startup_scene_mips.rs"]
-mod startup_scene_mips;
 #[allow(dead_code)] // Root update and bind producers remain guarded.
 #[path = "sched/startup_post_default_roots.rs"]
 mod startup_post_default_roots;
@@ -481,21 +473,19 @@ mod stream_decode;
 #[allow(dead_code)] // Title GPU consumers still need verified streaming layouts.
 #[path = "stream/stream_upload.rs"]
 mod stream_upload;
-#[path = "vkcore/vk_buffers.rs"]
-mod vk_buffers;
-#[path = "vkcore/vk_device.rs"]
-mod vk_device;
-#[path = "vkcore/vk_formats.rs"]
-mod vk_formats;
-#[path = "vkcore/vk_targets.rs"]
-mod vk_targets;
-#[path = "vkcore/vk_upload.rs"]
-mod vk_upload;
-#[path = "vkcore/vk_upload_ring.rs"]
-mod vk_upload_ring;
 #[path = "ui/startup_ui_texture.rs"]
 mod startup_ui_texture;
 
+pub(crate) use sv_vkcore::startup_vk_map_state_keys;
+pub(crate) use sv_vkcore::startup_default_clear;
+pub(crate) use sv_vkcore::startup_fixed_state_presets;
+pub(crate) use sv_vkcore::startup_scene_mips;
+pub(crate) use sv_vkcore::vk_buffers;
+pub(crate) use sv_vkcore::vk_device;
+pub(crate) use sv_vkcore::vk_formats;
+pub(crate) use sv_vkcore::vk_targets;
+pub(crate) use sv_vkcore::vk_upload;
+pub(crate) use sv_vkcore::vk_upload_ring;
 pub(crate) use sv_core::startup_core_backing;
 pub(crate) use sv_core::startup_core_win32;
 pub(crate) use sv_core::startup_guard_log;

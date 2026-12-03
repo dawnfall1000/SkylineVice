@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use ash::{Device, vk};
 
-pub(crate) struct OwnedBuffer {
+pub struct OwnedBuffer {
     device: Device,
     buffer: vk::Buffer,
     memory: vk::DeviceMemory,
@@ -11,7 +11,7 @@ pub(crate) struct OwnedBuffer {
 }
 
 impl OwnedBuffer {
-    pub(crate) unsafe fn allocate(
+    pub unsafe fn allocate(
         device: &Device,
         memory: &vk::PhysicalDeviceMemoryProperties,
         size: vk::DeviceSize,
@@ -58,14 +58,14 @@ impl OwnedBuffer {
 
     /// # Safety
     /// The buffer must be unmapped and have no in-flight device reads or writes.
-    pub(crate) unsafe fn zero(&mut self) -> Result<()> {
+    pub unsafe fn zero(&mut self) -> Result<()> {
         let len = usize::try_from(self.size).context("renderer buffer is too large to zero")?;
         unsafe { self.initialize(|mapped| std::ptr::write_bytes(mapped, 0, len)) }
     }
 
     /// # Safety
     /// The buffer must be unmapped and have no in-flight device reads or writes.
-    pub(crate) unsafe fn write_full(&mut self, bytes: &[u8]) -> Result<()> {
+    pub unsafe fn write_full(&mut self, bytes: &[u8]) -> Result<()> {
         anyhow::ensure!(
             bytes.len() as u64 == self.size,
             "incorrect renderer buffer input size"
@@ -75,7 +75,7 @@ impl OwnedBuffer {
 
     /// # Safety
     /// The buffer must be unmapped and have no in-flight device reads or writes.
-    pub(crate) unsafe fn write_prefix(&mut self, bytes: &[u8]) -> Result<()> {
+    pub unsafe fn write_prefix(&mut self, bytes: &[u8]) -> Result<()> {
         anyhow::ensure!(
             bytes.len() as u64 <= self.size,
             "renderer buffer input exceeds allocation"
@@ -110,14 +110,14 @@ impl OwnedBuffer {
         }
     }
 
-    pub(crate) fn handle(&self) -> vk::Buffer {
+    pub fn handle(&self) -> vk::Buffer {
         self.buffer
     }
 
     /// # Safety
     /// This host-visible buffer must be unmapped and its GPU writes visible.
-    #[cfg(test)]
-    pub(crate) unsafe fn readback_matches(&self, expected: &[u8]) -> Result<bool> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub unsafe fn readback_matches(&self, expected: &[u8]) -> Result<bool> {
         anyhow::ensure!(
             expected.len() as u64 == self.size,
             "incorrect readback size"
@@ -146,7 +146,7 @@ impl OwnedBuffer {
 
     /// The caller must order all host and device accesses and keep the owner
     /// alive until the last use of the mapping.
-    pub(crate) unsafe fn map_coherent(&mut self) -> Result<*mut u8> {
+    pub unsafe fn map_coherent(&mut self) -> Result<*mut u8> {
         anyhow::ensure!(self.coherent, "renderer buffer is not host coherent");
         anyhow::ensure!(
             !self.persistently_mapped,
@@ -174,7 +174,7 @@ impl Drop for OwnedBuffer {
     }
 }
 
-pub(super) fn memory_type(
+pub fn memory_type(
     memory: &vk::PhysicalDeviceMemoryProperties,
     requirements: vk::MemoryRequirements,
     required: vk::MemoryPropertyFlags,

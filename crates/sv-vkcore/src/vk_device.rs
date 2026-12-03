@@ -9,12 +9,12 @@ use ash::{Device, Entry, Instance, khr, vk};
 
 use crate::vk_upload_ring::{UploadLimits, UploadQueue};
 
-pub(crate) const TITLE_PAGE_BYTES: u64 = 64 * 1024;
+pub const TITLE_PAGE_BYTES: u64 = 64 * 1024;
 static RENDERER_POOL: Mutex<Option<RendererPool>> = Mutex::new(None);
 
 /// The sole serialization point for renderer device, queue and owner access.
 /// Composition must not re-enter this lock from an operation borrowing the pool.
-pub(crate) fn lock_renderer_pool() -> Result<MutexGuard<'static, Option<RendererPool>>> {
+pub fn lock_renderer_pool() -> Result<MutexGuard<'static, Option<RendererPool>>> {
     RENDERER_POOL
         .lock()
         .map_err(|_| anyhow::anyhow!("renderer pool lock poisoned"))
@@ -22,12 +22,12 @@ pub(crate) fn lock_renderer_pool() -> Result<MutexGuard<'static, Option<Renderer
 
 /// Composition-owned resources live in the same slot and are retired before
 /// their device. The device layer never dispatches into those subsystems by name.
-pub(crate) trait PoolResources: Any + Send {
+pub trait PoolResources: Any + Send {
     fn retire(&mut self, device: &Device);
 }
 
 /// Additional Vulkan features supplied by the device consumer at probe time.
-pub(crate) struct DeviceExtras<P> {
+pub struct DeviceExtras<P> {
     pub plan: P,
     pub extensions: &'static [&'static CStr],
     pub apply_core_features:
@@ -38,16 +38,16 @@ pub(crate) struct DeviceExtras<P> {
 
 /// Presentation feature ABI is supplied by the output implementation until
 /// the pinned Vulkan bindings provide the extension directly.
-pub(crate) trait PresentTimingFeature:
+pub trait PresentTimingFeature:
     Default + vk::ExtendsPhysicalDeviceFeatures2 + vk::ExtendsDeviceCreateInfo
 {
     fn relative_time(&self) -> vk::Bool32;
     fn enable_relative_time(&mut self);
 }
 
-pub(crate) struct RendererInstance {
-    pub(crate) entry: Entry,
-    pub(crate) instance: Instance,
+pub struct RendererInstance {
+    pub entry: Entry,
+    pub instance: Instance,
     surface_capabilities2: bool,
 }
 
@@ -57,22 +57,22 @@ impl Drop for RendererInstance {
     }
 }
 
-pub(crate) struct DeviceServices {
-    pub(crate) device: Device,
+pub struct DeviceServices {
+    pub device: Device,
     memory: vk::DeviceMemory,
     timeline: vk::Semaphore,
-    pub(crate) capacity: u64,
-    pub(crate) startup_ranges: Option<[Range<vk::DeviceSize>; 2]>,
-    pub(crate) physical: vk::PhysicalDevice,
-    pub(crate) family: u32,
-    pub(crate) core_features: vk::PhysicalDeviceFeatures,
-    pub(crate) max_sampler_anisotropy: f32,
-    pub(crate) relative_present_timing: std::result::Result<(), &'static str>,
-    pub(crate) owner: RendererInstance,
-    pub(crate) upload_ring: Option<UploadQueue>,
+    pub capacity: u64,
+    pub startup_ranges: Option<[Range<vk::DeviceSize>; 2]>,
+    pub physical: vk::PhysicalDevice,
+    pub family: u32,
+    pub core_features: vk::PhysicalDeviceFeatures,
+    pub max_sampler_anisotropy: f32,
+    pub relative_present_timing: std::result::Result<(), &'static str>,
+    pub owner: RendererInstance,
+    pub upload_ring: Option<UploadQueue>,
 }
 
-pub(crate) struct RendererPool {
+pub struct RendererPool {
     services: DeviceServices,
     resources: Option<Box<dyn PoolResources>>,
 }
@@ -101,7 +101,7 @@ impl Drop for RendererPool {
 }
 
 impl DeviceServices {
-    pub(crate) fn ensure_upload_ring(&mut self) -> Result<()> {
+    pub fn ensure_upload_ring(&mut self) -> Result<()> {
         if self.upload_ring.is_none() {
             self.upload_ring = Some(unsafe {
                 UploadQueue::new(
@@ -124,12 +124,12 @@ impl DeviceServices {
 }
 
 impl RendererPool {
-    pub(crate) fn services_mut(&mut self) -> &mut DeviceServices {
+    pub fn services_mut(&mut self) -> &mut DeviceServices {
         &mut self.services
     }
 
     /// Check the composition owner without changing lock ownership or lifetime.
-    pub(crate) fn parts_mut<R: PoolResources>(&mut self) -> Result<(&mut DeviceServices, &mut R)> {
+    pub fn parts_mut<R: PoolResources>(&mut self) -> Result<(&mut DeviceServices, &mut R)> {
         let resources = self
             .resources
             .as_deref_mut()
@@ -140,7 +140,7 @@ impl RendererPool {
         Ok((&mut self.services, resources))
     }
 
-    pub(crate) fn new<P, F: PresentTimingFeature>(
+    pub fn new<P, F: PresentTimingFeature>(
         capacity: u64,
         probe: impl Fn(&Instance, vk::PhysicalDevice, u32) -> Result<DeviceExtras<P>>,
         install: impl Fn(&Device) -> Result<()>,
@@ -245,7 +245,7 @@ fn startup_ranges(first: u64, second: u64, capacity: u64) -> Result<[Range<vk::D
     Ok([0..first, first..end])
 }
 
-pub(crate) fn reserve_startup_ranges(first: u64, second: u64) -> Result<()> {
+pub fn reserve_startup_ranges(first: u64, second: u64) -> Result<()> {
     let mut pool = lock_renderer_pool()?;
     let pool = pool
         .as_mut()
@@ -266,7 +266,7 @@ pub(crate) fn reserve_startup_ranges(first: u64, second: u64) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn check_clear_configuration_formats(
+pub fn check_clear_configuration_formats(
     colors: &[vk::Format],
     depth: vk::Format,
 ) -> Result<()> {
@@ -297,7 +297,7 @@ pub(crate) fn check_clear_configuration_formats(
     Ok(())
 }
 
-pub(crate) fn with_startup_device<T>(
+pub fn with_startup_device<T>(
     work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>,
 ) -> Result<T> {
     let pool = lock_renderer_pool()?;

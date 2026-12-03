@@ -1,0 +1,17 @@
+[package]
+name = "sv-vkcore"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sv_vkcore"
+crate-type = ["rlib"]
+
+[features]
+# Deliberate test surface: exposes test-only inspection helpers to dependents' tests.
+test-support = []
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+ash = "0.38"
+sv-core = { path = "../sv-core" }
