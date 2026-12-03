@@ -29,11 +29,9 @@
 //! chain) return STOCK so `03868860`/`08543290` return null and the title's own INT 41
 //! assertions run (`03864D42..7C`, `038647F3`); a Vulkan failure is a focused stop.
 
-use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::vk_formats::{
-    EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk,
-};
+use crate::vk_device::with_startup_device;
+use crate::vk_formats::{EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::{
@@ -986,7 +984,6 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
             return Ok(STOCK);
         };
         ensure!(image == image_hint, "planner image base mismatch");
-        let mut all = banks()?;
         let cold = cells_cold(image)?;
         if !cold {
             return Ok(STOCK); // stock objects already published
@@ -1002,11 +999,21 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
         let Ok(plan) = plan(inputs) else {
             return Ok(STOCK); // the stock null return and INT 41 stay in charge
         };
-        let generation = next_generation()?;
-        let bank = with_startup_device(|instance, physical, device| {
-            build_bank(instance, physical, device, &plan, inputs, generation)
+        // The shared renderer lock may be held by a reader entering BANKS.
+        // Never nest renderer acquisition under BANKS. No guest calls in this closure.
+        let generation = with_startup_device(|instance, physical, device| {
+            let mut all = banks()?;
+            ensure!(
+                cells_cold(image)?,
+                "C26 guest cells changed during planning"
+            );
+            let generation = next_generation()?;
+            let bank = build_bank(instance, physical, device, &plan, inputs, generation)?;
+            let retired = all.insert(image, bank);
+            drop(all);
+            drop(retired);
+            Ok(generation)
         })?;
-        all.insert(image, bank); // replaces (and retires) any earlier native generation
         eprintln!(
             "SkylineVice row 180 C26 bank generation {generation}: quality {} size {size} levels {levels}, {} images {} views",
             inputs.quality as u8,
@@ -1021,8 +1028,8 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row180_c26_slice(image: usize, rbp: usize) -> u32 {
     bridge("slice", || {
-        let mut all = banks()?;
-        let Some(bank) = all.get_mut(&image) else {
+        let all = banks()?;
+        let Some(bank) = all.get(&image) else {
             return Ok(STOCK);
         };
         ensure!(cells_cold(image)?, "mixed stock/native C26 ownership");
@@ -1046,19 +1053,32 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_slice(image: usize, rbp: us
             index == u64::from(expect),
             "slice index {index} != {expect}"
         );
-        let parent = bank
-            .images
-            .get(&BANK_ROOT)
-            .context("slice without a probe array")?
-            .clone();
         let recipe = slice_recipes(bank.levels)
             .into_iter()
             .find(|(i, _)| *i == expect)
             .map(|(_, r)| r)
             .context("slice recipe")?;
-        let view =
-            with_startup_device(|_, _, device| unsafe { create_view(device, &parent, &recipe) })?;
-        bank.slices.insert(expect, Arc::new(view));
+        let generation = bank.generation;
+        drop(all);
+        with_startup_device(|_, _, device| {
+            let mut all = banks()?;
+            let bank = all
+                .get_mut(&image)
+                .context("C26 bank retired during slice build")?;
+            ensure!(
+                bank.generation == generation,
+                "C26 bank changed during slice build"
+            );
+            let parent = bank
+                .images
+                .get(&BANK_ROOT)
+                .context("slice without a probe array")?;
+            let view = unsafe { create_view(device, parent, &recipe) }?;
+            let retired = bank.slices.insert(expect, Arc::new(view));
+            drop(all);
+            drop(retired);
+            Ok(())
+        })?;
         Ok(NATIVE)
     })
 }
@@ -1437,11 +1457,26 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_guard(
         let Some(bank) = all.get(&image) else {
             return Ok(STOCK);
         };
-        if !owns(bank, cell as usize) {
+        let owner = owns(bank, cell as usize);
+        // These entries are past the stock nonempty gates, and unconditionally
+        // dereference or hand off a planner resource. An absent resource in a
+        // live native bank (e.g. quality mismatch) is not a stock alternative.
+        let choke = match (site, cell as usize) {
+            (0x02D7_419D | 0x0647_7D8D, LUT) => "LUT render-target setup",
+            (0x0647_2E5D, FACE_A) => "face render-target setup",
+            (0x0647_2F77, CUBE) => "cube render-target setup",
+            (0x0647_79A5, FACE_A) => "face descriptor bind builder",
+            (0x02D7_45F2, LUT) | (0x0647_668A | 0x0647_78FF, CUBE) => {
+                "image preparation / clear selection"
+            }
+            (0x0647_6516, SLICE_TABLE) => "required probe slice bind",
+            _ => "reader",
+        };
+        if !owner && choke == "reader" {
             return Ok(STOCK);
         }
         eprintln!(
-            "SkylineVice row 180 C26 reader {site:08X} (cell {cell:08X}) reached a native bank without a native consumer"
+            "SkylineVice row 180 C26 {choke} {site:08X} (cell {cell:08X}) reached a native bank without a native consumer"
         );
         Ok(REFUSE)
     })

@@ -67,6 +67,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
 pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     let mut live = startup_prim_rawview::retire_device();
     live |= startup_row180_c08_triple::retire_device();
+    live |= crate::startup_output::startup_row180_post_weather::retire_device();
     live |= startup_prim_textureview::retire_device();
     live |= startup_ui_deferred_views::retire_device();
     live |= startup_prim_viewlists::retire_device();

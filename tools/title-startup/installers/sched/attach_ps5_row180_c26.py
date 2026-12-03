@@ -64,7 +64,7 @@ ANCHORS = (
 # slice-table index (level*16 + probe); [rbp-0x60]/[rbp-0x68] the remaining probe count.
 FRAME = {"index": 0x58, "base": 0x50, "selector": 0x4C, "level": 0x48, "mips": 0x44, "layers": 0x3C}
 
-# Every remaining reader of the C26 cells (rel32 scan plus IDA xrefs): (site, load bytes,
+# Catalog of C26 cell reads (rel32 scan plus IDA xrefs): (site, load bytes,
 # disp offset). Teardown (06471FD0/06472240) is null-tested stock code behind the retire
 # cuts; 063E3860 only zeroes the CPU table.
 GUARDS = (
@@ -154,6 +154,24 @@ BINDS = (
     (0x06476AAA, 0x06476AAE + 3, ""),  # descriptor lives past the packed dimensions read
     (0x06476B40, 0x06476B4E, "4889c8"),
 )
+
+
+# Stock preparation / clear selection. Only defer a guard to the actual CALL
+# when the preceding cells are copied, not dereferenced. Preserve all stash
+# stores and the original return word on stock dispatch.
+PREPARE_CALLS = (
+    (0x02D745DB, "488b3d16ae980a4c897c241848c780e0ffffff00000000", 0x02D745F2, "e84935c1fe", 0x0D6FF3F8),
+    (0x06476683, "488b3de655a805", 0x0647668A, "e8b11451fb", 0x0BEFBC70),
+    (0x064778F8, "488b3d7143a805", 0x064778FF, "e83c0251fb", 0x0BEFBC70),
+)
+# Inputs consumed by the first target/bind builder in each straight-line
+# block. A bank allocates each group atomically; the first check dominates the
+# other loads. Verify every excluded byte window rather than layering hooks.
+COALESCED_GUARDS = frozenset((
+    0x06472E64, 0x06472E82, 0x06472E9C,  # face MRT/depth setup past the branch at 06472E57
+    0x06472F86,                          # cube/depth alternative
+    0x064779AC, 0x064779B3, 0x064779BA,  # face binding, alternate arm jumps past this block
+))
 
 
 def _build(scene_rva, export_iat_rva, read_bytes):
@@ -284,8 +302,11 @@ def _build(scene_rva, export_iat_rva, read_bytes):
 
     # The planner owns these guards when the C26 family is enabled together.
     from installers.sched.attach_ps5_row180_c26_planner import REPLACED_GUARDS
+    from installers.sched.attach_ps5_row180_c26_readers3 import REPLACED_GUARDS as REPLACED_READERS3
 
-    replaced = set(REPLACED_GUARDS) | {logical for logical, *_ in SCALARS} | {site for site, *_ in BINDS}
+    replaced = (REPLACED_GUARDS | REPLACED_READERS3 | COALESCED_GUARDS
+                | {logical for logical, *_ in SCALARS} | {site for site, *_ in BINDS}
+                | {site for site, *_ in PREPARE_CALLS})
     guards = {site: original for site, original, _ in GUARDS}
 
     def value_call(t, logical, op):
@@ -382,17 +403,29 @@ def _build(scene_rva, export_iat_rva, read_bytes):
         t.resume()
         code.extend(t.finish())
 
-    for site, original, disp in GUARDS:
-        if site in replaced:
-            continue
-        t = begin(site, original)
+    def guard_call(t, site, cell):
         t.emit(b"\xbe" + struct.pack("<I", site))
-        t.emit(b"\xba" + struct.pack("<I", cell_of(site, original, disp)))
+        t.emit(b"\xba" + struct.pack("<I", cell))
         t.image()
         t.call("guard")
         t.emit("85c0")
         t.rel("0f85", "reject")
         t.restore()
+
+    for prefix_at, prefix, site, original, cell in PREPARE_CALLS:
+        check(prefix_at, prefix)
+        assert prefix_at + len(bytes.fromhex(prefix)) == site
+        t = begin(site, original)
+        guard_call(t, site, cell)
+        stock_call(t, site, original)
+        code.extend(t.finish())
+    for site, original, disp in GUARDS:
+        if site in COALESCED_GUARDS:
+            check(site, original)
+        if site in replaced:
+            continue
+        t = begin(site, original)
+        guard_call(t, site, cell_of(site, original, disp))
         t.replay(disp, len(bytes.fromhex(original)))
         code.extend(t.finish())
     return patch, code
