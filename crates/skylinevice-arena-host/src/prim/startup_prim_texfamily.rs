@@ -591,6 +591,51 @@ type UploadLayout = fn(usize, vk::Image) -> Result<Option<vk::ImageLayout>>;
 type UploadPublish = fn(usize, vk::Image, Option<vk::ImageLayout>) -> Result<()>;
 static UPLOAD_OBSERVERS: OnceLock<(UploadLayout, UploadPublish)> = OnceLock::new();
 
+// The standalone primitive fixture can supply a CPU witness instead of a renderer queue.
+type InitialUpload = fn(usize, &Arc<NativeImage>, usize, usize) -> Result<()>;
+static INITIAL_UPLOAD: OnceLock<InitialUpload> = OnceLock::new();
+
+pub(crate) fn register_initial_upload(upload: InitialUpload) {
+    INITIAL_UPLOAD.get_or_init(|| upload);
+}
+
+const CURVE_TABLE_RETURN: usize = 0x03C5_847E;
+const CURVE_TABLE_ROWS: usize = 0x0D42_BCBC;
+
+// 03C582D0 stores sixteen RGBA half-float texels per row, then rounds the
+// allocated height to four rows. cfg+0/+8 is that CPU span; cfg+0x10 is
+// deliberately zero (the alternate *borrowed* backing, not initial data).
+fn curve_table_bytes(d: &Desc, rows: u32, length: usize) -> Option<usize> {
+    let rows = rows.checked_add(3)? & !3;
+    if !(1..=0x4000).contains(&rows)
+        || *d != (Desc { w: 16, h: rows as u16, cnt: 1, kind: 1, fmt: 0x0a,
+            tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 })
+    {
+        return None;
+    }
+    let bytes = rows as usize * 128;
+    (length == bytes).then_some(bytes)
+}
+
+#[cfg(test)]
+mod curve_table_upload_tests {
+    use super::*;
+
+    #[test]
+    fn checks_description_against_encoder_rows_and_exact_span() {
+        let d = Desc { w: 16, h: 8, cnt: 1, kind: 1, fmt: 0x0a,
+            tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert_eq!(curve_table_bytes(&d, 5, 1024), Some(1024));
+        assert_eq!(curve_table_bytes(&d, 8, 1024), Some(1024));
+        assert_eq!(curve_table_bytes(&d, 4, 1024), None);
+        assert_eq!(curve_table_bytes(&d, 5, 1023), None);
+        assert_eq!(curve_table_bytes(&d, 0, 0), None);
+        assert_eq!(curve_table_bytes(&d, u32::MAX, 1024), None);
+        assert_eq!(curve_table_bytes(&Desc { tile: 5, ..d }, 5, 1024), None);
+        assert_eq!(curve_table_bytes(&Desc { fmt: 0x1c, ..d }, 5, 1024), None);
+    }
+}
+
 pub(crate) fn register_upload_observers(layout: UploadLayout, publish: UploadPublish) {
     UPLOAD_OBSERVERS.get_or_init(|| (layout, publish));
 }
@@ -919,6 +964,8 @@ struct BackingArgs {
     existing: usize,
 }
 
+type CpuPixels = (usize, usize); // validated pointer and byte count
+
 /// Everything the stock constructor validates and the native owner creates before its first guest
 /// write (shared by the fresh arm and the in-place re-initialisation of an existing native backing).
 struct Prepared {
@@ -931,10 +978,10 @@ struct Prepared {
 
 /// Stock gates at the top of `01BC7E10` / `01BCBCD0` plus the Vulkan image and the optional inline
 /// sampled view (flag 8). `None` = take stock (stock returns NULL, or the input is not lowered).
-unsafe fn prepare_backing(image: usize, a: &BackingArgs) -> Result<Option<Prepared>> {
+unsafe fn prepare_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<Option<Prepared>> {
     unsafe {
-        // Replays: initial-data configuration, invalid description.
-        if a.cfg != 0 && !(rd::<u64>(a.cfg) == 0 && rd::<u64>(a.cfg + 16) == 0) {
+        // Nonempty cfg is never treated as an empty image for an unknown caller.
+        if pixels.is_none() && a.cfg != 0 && !(rd::<u64>(a.cfg) == 0 && rd::<u64>(a.cfg + 16) == 0) {
             return Ok(None);
         }
         let d = read_desc(a.desc);
@@ -963,6 +1010,10 @@ unsafe fn prepare_backing(image: usize, a: &BackingArgs) -> Result<Option<Prepar
             let r = ViewRange { view_type: vt, first_mip: req.first_mip, mips: req.mips.max(1), first_layer: fl, layers: nl };
             let Some((view, range)) = make_view(&native, r, Role::Sampled, None)? else { return Ok(None) };
             aux = Some((Role::Sampled, view, range, (16 * ty) | k4));
+        }
+        if let Some((source, bytes)) = pixels {
+            let upload = INITIAL_UPLOAD.get().context("native initial texture uploader unavailable")?;
+            upload(image, &native, source, bytes)?;
         }
         Ok(Some(Prepared { d, native, aux, elements, bpe }))
     }
@@ -999,13 +1050,24 @@ unsafe fn initial_states(image: usize, a: &BackingArgs, d: &Desc) -> Vec<u32> {
 }
 
 unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe { build_backing(image, a, None) }
+}
+
+unsafe fn build_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<(u32, usize)> {
     unsafe {
         if a.existing != 0 {
-            return reinit_backing(image, a);
+            return rebuild_backing(image, a, pixels);
         }
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels)? else { return Ok((STOCK, 0)) };
         let size = 96 + if a.flags & 8 != 0 { 32 } else { 0 };
-        let Some(p) = engine_alloc(image, size, 8) else { return Ok((STOCK, 0)) };
+        let Some(p) = engine_alloc(image, size, 8) else {
+            if pixels.is_some() {
+                if let Some((retire, _)) = RETIREMENT_OBSERVERS.get() {
+                    retire(image, 0, native.image); // upload submitted, shell not published
+                }
+            }
+            return Ok((STOCK, 0));
+        };
         std::ptr::write_bytes(p as *mut u8, 0, size);
         wr::<u64>(p, g(image, VT_BACKING) as u64);
         wr::<u16>(p + 60, 1);
@@ -1063,6 +1125,10 @@ unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> 
 /// image lives until the last lease drops. Anything not native (legacy backing, foreign inline view)
 /// or not lowered takes stock before any guest write, so stock still owns its failure paths.
 unsafe fn reinit_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe { rebuild_backing(image, a, None) }
+}
+
+unsafe fn rebuild_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<(u32, usize)> {
     unsafe {
         let p = a.existing;
         let Some(old) = resolve_backing(image, p) else { return Ok((STOCK, 0)) };
@@ -1076,7 +1142,7 @@ unsafe fn reinit_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> 
         if a.flags & 8 != 0 && inline == 0 {
             return Ok((STOCK, 0)); // stock dereferences the missing inline view; keep its behaviour
         }
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels)? else { return Ok((STOCK, 0)) };
         let refs: u16 = rd(p + 70);
         write_entry_fields(p, a, elements, bpe);
         wr::<u16>(p + 70, refs);
@@ -1562,6 +1628,39 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 };
                 if a.desc == 0 {
                     return Ok(STOCK);
+                }
+                if arg(frame, F_STACK_TAIL8 - 1) as usize == g(image, CURVE_TABLE_RETURN) {
+                    let native_old = a.existing != 0 && resolve_backing(image, a.existing).is_some();
+                    if a.existing != 0 && !native_old {
+                        return Ok(STOCK);
+                    }
+                    let pixels = if a.tag == 0 && a.flags == 8 && a.a3 == 0 && a.init_a5 == 0 && a.cfg != 0
+                        && rd::<u64>(a.cfg + 16) == 0
+                    {
+                        let source: usize = rd(a.cfg);
+                        let d = read_desc(a.desc);
+                        let rows: u32 = rd(g(image, CURVE_TABLE_ROWS));
+                        let length: usize = rd(a.cfg + 8);
+                        curve_table_bytes(&d, rows, length)
+                            .filter(|&bytes| source != 0 && source.checked_add(bytes).is_some())
+                            .map(|bytes| (source, bytes))
+                    } else {
+                        None
+                    };
+                    if let Some(pixels) = pixels {
+                        match build_backing(image, &a, Some(pixels)) {
+                            Ok((DONE, p)) => { rax(p); return Ok(DONE); }
+                            Err(e) => {
+                                eprintln!("texfamily CPU curve table upload: {e:#}");
+                                if native_old { return Ok(REJECT); }
+                                rax(0); // stock failed configuration returns NULL before publication
+                                return Ok(DONE);
+                            }
+                            Ok(_) => {}
+                        }
+                    }
+                    // A previously native shell cannot go through stock descriptor retirement.
+                    return Ok(if native_old { REJECT } else { STOCK });
                 }
                 let (st, p) = create_backing(image, &a)?;
                 if st == DONE {

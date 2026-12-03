@@ -49,7 +49,7 @@ def preflight(elf_path, images):
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
-        for e, w in edge.NORMALIZED_ANCHORS:
+        for e, w in edge.NORMALIZED_ANCHORS + edge.INITIAL_DATA_ANCHORS:
             expected = bytes.fromhex(w)
             assert read_elf(pe(e), len(expected)) == expected, hex(e)
             assert read_pe(pe(e), len(expected)) == expected, (hex(e), image_path)
@@ -107,6 +107,15 @@ mod vk_formats;
 mod startup_prim_texfamily;
 use startup_prim_texfamily::*;
 use ash::vk;
+
+fn initial_upload(_: usize, target: &std::sync::Arc<NativeImage>, source: usize, len: usize) -> anyhow::Result<()> {
+    anyhow::ensure!(target.format == vk::Format::R16G16B16A16_SFLOAT && target.extent.height == 4 && len == 512);
+    let pixels = unsafe { std::slice::from_raw_parts(source as *const u8, len) };
+    anyhow::ensure!(pixels[0] == 0x37 && pixels[511] == 0xd1, "fixture upload refusal");
+    Ok(())
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_arm_initial_upload() { register_initial_upload(initial_upload); }
 
 static mut CURSOR: usize = 0;
 static mut LIMIT: usize = 0;
@@ -736,6 +745,36 @@ def run_normalized_cpu(env, iats):
     print("normalized x64: real stock replay; mocked ABI success, original publication and reject", flush=True)
 
 
+def run_initial_data(env):
+    dll, _, base, g, put, q, _, _, _, u64, call, _, mark, heap = env
+    slot = g(0x0D42BEC0)
+    desc, cfg, pixels = 0x0B00_0000, 0x0B00_0100, 0x0B00_0200
+    put(g(0x0D42BCBC), struct.pack("<I", 3))
+    put(desc, struct.pack("<HHHBBBBBHB", 16, 4, 1, 1, 0x0A, 0, 0, 1, 0, 0))
+    put(cfg, struct.pack("<QQQ", base + pixels, 512, 0))
+    put(pixels, b"\x37" + bytes(510) + b"\xd1")
+    regs = dict(rdi=0, rsi=base + desc, rdx=0, rcx=base + cfg, r8=8)
+    dll.fixture_arm_initial_upload()
+    # The exact stock RIP-relative global store at the return, not a second store in Rust.
+    publish = bytes.fromhex("488905373a7d09")
+    assert call(0x01BCBCD0, regs, (0, 0)) == mark | 5
+    first = call(0x01BCBCD0, regs, (0, 0), ret_elf=0x03C5847E, rejoin=b"\x90" * 4 + publish)
+    assert first >= base + heap and first == u64(slot)
+    assert u64(first - base + 0x18) == 0
+    token = u64(first - base + 0x78)
+    assert dll.fixture_is_token(token) == 1
+    assert call(0x01BCBCD0, regs, (0, first), ret_elf=0x03C5847E) == first
+    assert token != u64(first - base + 0x78)
+    assert call(0x002F2630, dict(rdi=first)) == mark | 0x11
+    assert dll.fixture_backing(base, first, (C.c_uint64 * 2)()) == 0
+    q(cfg + 0x10, base + pixels)  # borrowed is not a CPU payload
+    assert call(0x01BCBCD0, regs, (0, 0), ret_elf=0x03C5847E) == mark | 5
+    q(cfg + 0x10, 0)
+    put(pixels + 511, b"\x00")
+    assert call(0x01BCBCD0, regs, (0, 0), ret_elf=0x03C5847E, rejoin=b"\x90" * 4 + publish) == 0
+    assert u64(slot) == 0  # same NULL publication and source cleanup continuation as stock
+
+
 def main():
     args = sys.argv[1:]
     cpu_only = "--cpu-only" in args
@@ -748,6 +787,7 @@ def main():
     if cpu_only:
         run_normalized_cpu(env, iats)
         return
+    run_initial_data(env)
     run_cases(env)
     run_retire_cases(env)
     run_gap_cases(env)

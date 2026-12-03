@@ -11,6 +11,9 @@ use crate::{
     startup_ui_deferred_views, startup_ui_texture,
 };
 
+#[path = "startup_texfamily_initial_upload.rs"]
+mod texfamily_initial_upload;
+
 /// The title initializes and publishes its own allocator after this call.
 #[unsafe(no_mangle)]
 pub extern "sysv64-unwind" fn skylinevice_startup_arena_backing() -> *mut std::ffi::c_void {
@@ -38,6 +41,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
             None => startup_reader_chokes::adopt_partial_upload(image, handle),
         },
     );
+    startup_prim_texfamily::register_initial_upload(texfamily_initial_upload::upload);
     startup_prim_texfamily::register_retirement_observers(
         |image, backing, vk_image| {
             startup_ui_texture::retire_backing(image, backing);
