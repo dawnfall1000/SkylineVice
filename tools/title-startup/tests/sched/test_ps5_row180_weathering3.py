@@ -25,7 +25,7 @@ import installers.sched.attach_ps5_row180_weathering as v1
 
 R13 = ROOT / 'target/wk-integ-r13/retail.exe'
 SMH = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
-OUT = ROOT / 'target/wk-stop-r13-1a'
+OUT = ROOT / 'target/wk-stop-r16-1a'
 OWN = (w.UPDATE, w.RETIRE, *w.READERS)          # windows no other round has patched
 V1_SPECS = (v1.DECLARE, v1.SECOND, v1.BUFFER, v1.RECIPE, *v1.SEM_WINDOWS)
 
@@ -111,6 +111,8 @@ class Rig:
             self.thunk[site] = (base, end)
             self.ud2.add(self.image + end - 2)
         self.pad = False
+        self.r14 = False                      # driver saves r14 (callee-saved) so a test may set it
+        self.emit(self.repaired + 0x80, bytes.fromhex('b8dec00000415e') + self.EPILOGUE())
         self.emit(self.repaired, bytes.fromhex('b8dec00000') + self.EPILOGUE())
         self.emit(self.repaired + 0x40, bytes.fromhex('b8dec00000') + self.EPILOGUE(True))
         self.sites = {}
@@ -160,11 +162,12 @@ class Rig:
     def EPILOGUE(pad=False):
         return (b'\x48\x83\xc4\x10' if pad else b'') + bytes.fromhex('415f5f5e5d5bc3')
 
-    def driver(self, site, n, *, extra='', pad=False):
+    def driver(self, site, n, *, extra='', pad=False, r14=None):
         start = self.ENTRY + 0x100 * n
         prefix = (bytes.fromhex('535556574157') + self.imm('48bb', self.image + self.LANE)
                   + self.imm('48bd', self.image + self.LANE + 0x200) + self.imm('48bf', 0xFEDCBA9988776655)
-                  + self.imm('49bf', 0x123405678) + bytes.fromhex(extra)
+                  + self.imm('49bf', 0x123405678) + (bytes.fromhex('4156' '49c7c6') + struct.pack('<i', r14) if r14 is not None else b'')
+                  + bytes.fromhex(extra)
                   + (bytes.fromhex('4883ec08' '6a00') if pad else b''))
         self.emit(start, prefix + self.rel('e9', start + len(prefix), site))
         return c.WINFUNCTYPE(c.c_uint64)(self.image + start)
@@ -176,7 +179,7 @@ class Rig:
             if c.c_uint32.from_address(info[0]).value != 0xC000001D or rip.value not in self.ud2:
                 return 0
             self.caught.append(rip.value)
-            rip.value = self.image + self.repaired + (0x40 if self.pad else 0)
+            rip.value = self.image + self.repaired + (0x80 if self.r14 else 0x40 if self.pad else 0)
             return -1
         self.h = handler
         self.cookie = self.k.AddVectoredExceptionHandler(1, handler)
@@ -264,7 +267,9 @@ def fixture():
         r.reset()
         site, _ = r.stage(w.RECIPE)                                    # site+7 = 0252F99A epilogue
         r.q(pe(0x0B3F4EB8)).value = 0x7B7B
-        gate = r.driver(site, 3)
+        r.emit(site + 7, bytes.fromhex('415e') + r.EPILOGUE())      # driver saved r14
+        r.r14 = True
+        gate = r.driver(site, 3, r14=0x40)
         r.q(lane + 0x70).value = 0
         assert gate() == 0x7B7B and r.calls('gate') == 0              # stock replay (rax = cell)
         r.q(lane + 0x70).value = img + snap
@@ -272,10 +277,21 @@ def fixture():
         assert gate() == 0x7B7B and r.calls('gate') == 1              # loop continues in stock
         assert [r.state('gate', o).value for o in (0, 8, 0x10, 0x18)] == [
             img, img + snap, img + lane, img + parent]
+        r.reset()
+        first = r.driver(site, 20, r14=0x40)           # r14 = 0x40: iteration 0
+        r.set_return('gate', 1)
+        assert first() == 0x7B7B and r.calls('gate') == 1
         r.set_return('gate', 2)
         before = caught()
-        assert gate() == 0xC0DE and caught() == before + 1
-        print('x64 recipe gate: stock replay, pass-through to the stock loop, focused stop')
+        assert first() == 0xC0DE and caught() == before + 1           # refusal on iteration 0 only
+        for n, r14 in enumerate((0x41, 0x7F, 0x140)):                 # iterations 1..63: stock body, no gate
+            r.reset()
+            r.set_return('gate', 2)
+            skip = r.driver(site, 21 + n, r14=r14)
+            before = caught()
+            assert skip() == 0x7B7B and r.calls('gate') == 0 and caught() == before
+        r.r14 = False
+        print('x64 recipe gate: stock replay, iteration-0-only gate, pass-through to the stock loop, focused stop')
 
         # ---------------- update 03160A1F
         r.reset()
@@ -324,15 +340,16 @@ def fixture():
 def scratch_attach():
     tools = ROOT / 'tools/title-startup'
     text = (tools / "installers/abi/attach_ps5_arena.py").read_text(encoding='utf-8')
-    assert 'install_row180_weathering2(' in text, 'tree does not carry weathering2 yet'
-    text = text.replace('attach_ps5_row180_weathering2 import', 'attach_ps5_row180_weathering3 import')
-    text = text.replace('install_row180_weathering2', 'install_row180_weathering3')
-    assert 'ROW180_WEATHERING2' in text
+    if 'install_row180_weathering3(' not in text:    # tree still on round 2: swap it in
+        assert 'install_row180_weathering2(' in text, 'tree carries neither weathering2 nor 3'
+        text = text.replace('attach_ps5_row180_weathering2 import', 'attach_ps5_row180_weathering3 import')
+        text = text.replace('install_row180_weathering2', 'install_row180_weathering3')
+    OUT.mkdir(parents=True, exist_ok=True)
     script = OUT / 'scratch_attach.py'
     script.write_text(text, encoding='utf-8')
     dest = OUT / 'retail-weathering3.exe'
     dest.unlink(missing_ok=True)
-    subprocess.run(['py', '-3.12', '-B', str(script), str(BASELINE), str(dest)], check=True,
+    subprocess.run([_SV_sys.executable, '-B', str(script), str(BASELINE), str(dest)], check=True,
                    cwd=ROOT, env={**os.environ, 'PYTHONPATH': str(tools)})
     sites = [(va, 1) for va, _ in w.WINDOWS]
     assert len({a for a, _ in sites}) == len(sites)

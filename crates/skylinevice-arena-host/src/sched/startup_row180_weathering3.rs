@@ -470,10 +470,10 @@ fn gate_inner(
         guest_u64(frame + 0x70)? == snapshot,
         "weathering snapshot is not in this frame"
     );
-    ensure!(
-        read::<{ BANK_SLOTS * 8 }>(image + SHIFT + BANK_CELL)? == [0; BANK_SLOTS * 8],
-        "stock weathering recipes already published"
-    );
+    // A published bank is not a refusal: the stock function can run more than once
+    // (per-frame job re-entry) and its loop rewrites every slot with the same cached
+    // interner records. The thunk only calls the gate on the loop's first iteration
+    // (`r14 == 0x40`), never at the loop head of the 63 later ones.
     let template = read::<0x20>(frame + 0x38)?;
     ensure!(
         template[8..16]
@@ -528,7 +528,8 @@ fn gate_inner(
     Ok(DONE)
 }
 
-/// `0252F993`: 1 = the stock loop may run under the interner owner.
+/// `0252F993` (first loop iteration only, `r14 == 0x40`): 1 = the stock loop may run
+/// under the interner owner.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row180_weathering3_gate(
     image: usize,
@@ -668,6 +669,22 @@ mod tests {
         })
         .is_err());
         assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn gate_accepts_an_already_published_bank() {
+        // Job re-entry: the stock loop rewrites the same slots, so a non-zero bank is not a stop.
+        let mut w = banked([1, 6]);
+        let (image, snapshot, frame, rbp) = arm(&mut w, true);
+        let effect = w.object.as_ptr().addr();
+        w.put(BANK_CELL, &[0xAB; BANK_SLOTS * 8]);
+        let mut n = 0;
+        let status = gate_body(image, snapshot, frame, rbp, effect, &mut |_| {
+            n += 1;
+            0x1000
+        })
+        .unwrap();
+        assert_eq!((status, n), (DONE, 130));
     }
 
     #[test]

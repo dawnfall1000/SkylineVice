@@ -157,10 +157,12 @@ def build(scene_code_rva, iats, scene_len=0):
     stock_call(t, BUFFER[0])
     fragment.extend(t.finish())
 
-    # 0252F993: gate, then the stock loop under the interner owner.
+    # 0252F993: gate on the first iteration only (r14=0x40 set at 0252F96C), then the stock loop.
     t = begin(RECIPE)
     t.emit('488b73704885f6')
     t.rel('0f84', 'stock')
+    t.emit('4983fe40')                       # cmp r14,0x40: 0252F993 is the loop head (64 iterations)
+    t.rel('0f85', 'stock')                   # only iteration 0 runs the gate
     t.emit('4889da4889e9')                   # RDX = frame, RCX = RBP
     t.image()
     t.call('gate')
