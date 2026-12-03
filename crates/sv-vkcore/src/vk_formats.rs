@@ -95,6 +95,12 @@ pub fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
         0x60 => (F::BC6H_SFLOAT_BLOCK, 16, 4),
         0x62 => (F::BC7_UNORM_BLOCK, 16, 4),
         0x63 => (F::BC7_SRGB_BLOCK, 16, 4),
+        // Retail ELF: 09E8E288 -> AGC 0x88 (decimal 136), route 0xF2E;
+        // 09EC55E0 -> layout 19, numeric type 0 (UNORM); 09EC581E
+        // describes one 1×1×1 texel with four 4-bit channels. 09E8DE08
+        // confirms 16 bits/texel; sampled switch 01343145 emits the same pair.
+        // This is the bit-exact sampled representation, not an attachment
+        // fallback (RTX 5080 does not expose COLOR_ATTACHMENT for it).
         0x73 => (F::B4G4R4A4_UNORM_PACK16, 2, 1),
         0x7f => (F::R4G4_UNORM_PACK8, 1, 1),
         _ => return None,
