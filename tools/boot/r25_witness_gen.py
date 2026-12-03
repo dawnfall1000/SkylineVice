@@ -656,7 +656,13 @@ class Emitter:
                         return self.emit_bp(w, x, tag, fields, budget, cond, start, "patch-start-of-site")
                     break
         if status == "inside-patch":
-            self.errors.append(f"{w.pkg} {site} {tag}: {va:08X} lies inside an installed patch; not armed")
+            msg = f"{w.pkg} {site} {tag}: {va:08X} lies inside an installed patch; not armed"
+            if role == "site":
+                self.errors.append(msg)
+            else:
+                # A return breakpoint behind a later installer's patch only loses its post-call
+                # fields; the call-site breakpoint itself stays armed. Report, do not abort the boot.
+                print("WARN " + msg)
             self.lines.append(f".echo R25W_NOT_ARMED {head} reason=inside-patch-at-generation")
             self.manifest.append([w.pkg, site, tag, f"{va:08X}", f"0x{va + PE_DELTA:x}", str(bid), role, str(budget),
                                   "inside-patch", "", ";".join(n for n, _, _ in fields), w.note])

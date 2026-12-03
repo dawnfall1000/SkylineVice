@@ -200,14 +200,14 @@ g10	00512F1B	ordered_primitive_ring	00512F1B	0x522f1b	4397	site	4	patch-start	t1
 g10	00512F1B	ordered_primitive_ring_ret	00512F20	0x522f20	4398	return	1	stock		rax	
 g10	0051373D	type_one_target_setup	0051373D	0x52373d	4399	site	2	patch-start	t16:2	rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18	
 g10	0051373D	type_one_target_setup_ret	00513742	0x523742	4400	return	1	stock		rax	
-g10	01A2043B	ui_material_selector	01A2043B	0x1a3043b	4401	site	12	stock	t16:3	rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18;selector	
+g10	01A2043B	ui_material_selector	01A2043B	0x1a3043b	4401	site	12	patch-start	t16:3	rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18;selector	
 g10	01A2043B	ui_material_selector_ret	01A20440	0x1a30440	4402	return	1	stock		rax	
-g10	01A204F2	ui_texture_bind	01A204F2	0x1a304f2	4403	site	6	stock	t16:4	rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18;ordinal;cx;wrap_0;wrap_8;wrap_10;wrap_18;wrap_20;wrap_28;wrap_30;wrap_38;wrap_40;wrap_48;wrap_50;wrap_58;wrap_60	
-g10	01A204F2	ui_texture_bind_ret	01A204F7	0x1a304f7	4404	return	1	stock		rax	
+g10	01A204F2	ui_texture_bind	01A204F2	0x1a304f2	4403	site	6	patch-start	t16:4	rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18;ordinal;cx;wrap_0;wrap_8;wrap_10;wrap_18;wrap_20;wrap_28;wrap_30;wrap_38;wrap_40;wrap_48;wrap_50;wrap_58;wrap_60	
+g10	01A204F2	ui_texture_bind_ret	01A204F7	0x1a304f7	4404	return	1	inside-patch		rax	
 g10	01A23A3B	ui_linked_pass_recipe	01A23A3B	0x1a33a3b	4405	site	4	stock	t16:5	recipe;r8;recipe_0;recipe_8;recipe_10;recipe_18	
 g10	01A22ECB	ui_sampled_plane_slot	01A22ECB	0x1a32ecb	4406	site	6	stock	t16:6	ctx;slot;rec	
-g10	01A21276	ui_draw	01A21276	0x1a31276	4407	site	3	stock	t16:7	rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18	
-g10	01A21276	ui_draw_ret	01A2127B	0x1a3127b	4408	return	1	stock		rax;r14;q12118	
+g10	01A21276	ui_draw	01A21276	0x1a31276	4407	site	3	patch-start	t16:7	rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18	
+g10	01A21276	ui_draw_ret	01A2127B	0x1a3127b	4408	return	1	inside-patch		rax;r14;q12118	
 g10	01A21290	ui_ref_exchange	01A21290	0x1a31290	4409	site	2	stock	t15:0	r12	
 g10	026386ED	store_request_v10	026386ED	0x26486ed	4410	site	1	stock		target_rva;rdi;rsi;rdx;rcx;r8;r9;s0;s8;s10;s18	
 g10	026386ED	store_request_v10_ret	026386F0	0x26486f0	4411	return	1	stock		rax	
