@@ -45,6 +45,21 @@ impl UiCore {
         }
     }
 
+    /// True while the Controls page waits for a button to bind (Escape then cancels the
+    /// capture instead of closing the panel).
+    pub fn controls_page(&mut self) -> &mut super::controls::Page {
+        &mut self.state.controls_page
+    }
+
+    pub fn capturing(&self) -> bool {
+        self.state.controls_page.capturing()
+    }
+
+    /// Show the Controls tab (fixtures, tests, and "open straight to controls").
+    pub fn show_controls_tab(&mut self) {
+        self.state.tab = super::panel::Tab::Controls;
+    }
+
     /// Points-to-pixels: display height over 1080 (1x..3x), times the panel size choice.
     pub fn pixels_per_point(settings: &Settings, display_height: f32) -> f32 {
         ((display_height / REFERENCE_HEIGHT).clamp(1.0, 3.0) * settings.basics.panel_size.factor())
@@ -100,6 +115,7 @@ impl UiCore {
                         modifiers: egui::Modifiers::NONE,
                     }),
                     InputEvent::Left => raw.events.push(Event::PointerGone),
+                    InputEvent::Key(_) => {}
                 }
             }
         }
@@ -247,6 +263,7 @@ mod tests {
             timing: &timing,
             gpu_timing_supported: true,
             hotkey: "F10",
+            controls: &super::super::controls::Feed::default(),
         };
         let mut out = DrawData::default();
         let request = FrameRequest {

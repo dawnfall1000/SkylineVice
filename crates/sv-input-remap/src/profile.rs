@@ -411,8 +411,20 @@ impl ProfileSet {
         }
     }
 
-    /// Profile for `scope`, created from the profile it would otherwise inherit.
+    /// Profile for `scope`, created on first use from the profile it would otherwise inherit
+    /// (device from its class override or the default, class from the default).
     pub fn profile_mut(&mut self, scope: &Scope, label: &str) -> &mut Profile {
+        self.ensure_profile(scope, label, DeviceClass::None)
+    }
+
+    /// As [`Self::profile_mut`]; `class` tells a new device profile which class override to
+    /// start from.
+    pub fn ensure_profile(
+        &mut self,
+        scope: &Scope,
+        label: &str,
+        class: DeviceClass,
+    ) -> &mut Profile {
         match scope {
             Scope::Default => &mut self.default,
             Scope::Class(c) => {
@@ -429,7 +441,11 @@ impl ProfileSet {
             }
             Scope::Device(key) => {
                 if !self.devices.iter().any(|e| e.key == *key) {
-                    let base = self.default.clone();
+                    let base = self
+                        .classes
+                        .iter()
+                        .find(|(k, _)| *k == class)
+                        .map_or_else(|| self.default.clone(), |(_, p)| p.clone());
                     self.devices.push(DeviceEntry {
                         key: key.clone(),
                         label: label.to_owned(),

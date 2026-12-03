@@ -14,7 +14,7 @@ const WHEEL_POINTS_PER_NOTCH: f32 = 40.0;
 
 /// One pointer fact in swapchain pixels, queued until the next egui frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum InputEvent {
+pub enum InputEvent {
     Moved([f32; 2]),
     Button {
         pos: [f32; 2],
@@ -23,6 +23,8 @@ pub(crate) enum InputEvent {
     },
     Wheel(f32),
     Left,
+    /// A key went down while the panel is open (SDL scancode), for the Controls page capture.
+    Key(u32),
 }
 
 #[derive(Default)]
@@ -37,6 +39,8 @@ pub(crate) struct OverlayInput {
     consumed: u8,
     pending: Vec<InputEvent>,
     toggled: bool,
+    /// The Controls page is waiting for a key: Escape cancels that, it does not close the panel.
+    capturing: bool,
 }
 
 const BUTTONS: [(u8, egui::PointerButton); 3] = [
@@ -48,6 +52,10 @@ const BUTTONS: [(u8, egui::PointerButton); 3] = [
 impl OverlayInput {
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    pub fn set_capturing(&mut self, capturing: bool) {
+        self.capturing = capturing;
     }
 
     pub fn take_toggled(&mut self) -> bool {
@@ -118,9 +126,24 @@ impl OverlayInput {
             } if is_toggle(*key) => true,
             Event::KeyDown {
                 keycode: Some(Keycode::Escape),
+                repeat,
                 ..
             } if self.open => {
-                self.set_open(false);
+                if self.capturing {
+                    if !*repeat {
+                        self.pending.push(InputEvent::Key(41));
+                    }
+                } else {
+                    self.set_open(false);
+                }
+                true
+            }
+            Event::KeyDown {
+                scancode: Some(scancode),
+                repeat: false,
+                ..
+            } if self.open => {
+                self.pending.push(InputEvent::Key(*scancode as i32 as u32));
                 true
             }
             Event::Window {

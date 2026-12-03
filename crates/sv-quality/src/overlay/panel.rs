@@ -11,6 +11,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 
+use super::controls;
 use super::model::{HostStats, Timing, format_bytes};
 use super::options::{Corner, CustomKind, HudDetail, PanelSize, Settings, Side};
 use super::theme::*;
@@ -23,15 +24,17 @@ pub(crate) enum Tab {
     Resources,
     Streaming,
     Settings,
+    Controls,
 }
 
 impl Tab {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Stats,
         Self::Startup,
         Self::Resources,
         Self::Streaming,
         Self::Settings,
+        Self::Controls,
     ];
     fn label(self) -> &'static str {
         match self {
@@ -40,6 +43,7 @@ impl Tab {
             Self::Resources => "Resources",
             Self::Streaming => "Streaming",
             Self::Settings => "Settings",
+            Self::Controls => "Controls",
         }
     }
     fn index(self) -> usize {
@@ -51,6 +55,7 @@ impl Tab {
 pub(crate) struct PanelState {
     pub tab: Tab,
     press_outside: bool,
+    pub controls_page: controls::Page,
 }
 
 /// Where the interactive parts ended up, in egui points. Fixtures use it to aim synthetic input.
@@ -59,7 +64,7 @@ pub struct Controls {
     pub sheet: Option<Rect>,
     pub close: Option<Rect>,
     /// One button per tab in `Stats, Startup, Resources, Streaming, Settings` order.
-    pub tabs: [Option<Rect>; 5],
+    pub tabs: [Option<Rect>; 6],
 }
 
 /// What the panel borrows from the overlay for one frame.
@@ -68,6 +73,7 @@ pub(crate) struct View<'a> {
     pub timing: &'a Timing,
     pub gpu_timing_supported: bool,
     pub hotkey: &'a str,
+    pub controls: &'a controls::Feed,
 }
 
 #[derive(Default)]
@@ -94,6 +100,20 @@ pub(crate) fn show(
     controls: &mut Controls,
 ) -> Outcome {
     let mut outcome = Outcome::default();
+    if !state.controls_page.capturing() {
+        // Controller shortcuts on every tab: L1/R1 switch tabs, Circle closes.
+        for event in &view.controls.nav {
+            let at = state.tab.index();
+            match event {
+                controls::NavEvent::TabPrev => {
+                    state.tab = Tab::ALL[(at + Tab::ALL.len() - 1) % Tab::ALL.len()];
+                }
+                controls::NavEvent::TabNext => state.tab = Tab::ALL[(at + 1) % Tab::ALL.len()],
+                controls::NavEvent::Back => outcome.close = true,
+                _ => {}
+            }
+        }
+    }
     let screen = ctx.content_rect().size();
     let sheet = sheet_rect(screen, settings);
 
@@ -159,6 +179,9 @@ pub(crate) fn show(
                                 Tab::Streaming => streaming_tab(ui, view),
                                 Tab::Settings => {
                                     outcome.settings_changed |= settings_tab(ui, settings, view);
+                                }
+                                Tab::Controls => {
+                                    controls::show(ui, &mut state.controls_page, view.controls);
                                 }
                             }
                             ui.add_space(12.0);
@@ -405,6 +428,18 @@ fn paint_tab_icon(painter: &Painter, tab: Tab, c: Pos2, color: Color32) {
                 ],
                 stroke,
             );
+        }
+        // A pad: rounded body, two stick circles and a D-pad cross.
+        Tab::Controls => {
+            painter.rect_stroke(
+                Rect::from_center_size(c + vec2(0.0, 1.0), vec2(26.0, 16.0)),
+                7.0,
+                stroke,
+                StrokeKind::Middle,
+            );
+            painter.circle_filled(c + vec2(-5.0, 1.0), 2.5, color);
+            painter.circle_filled(c + vec2(5.0, 1.0), 2.5, color);
+            painter.line_segment([c + vec2(-9.0, -3.0), c + vec2(-9.0, -3.0)], stroke);
         }
         // Two sliders.
         Tab::Settings => {

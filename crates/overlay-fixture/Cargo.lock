@@ -719,6 +719,7 @@ dependencies = [
  "egui",
  "png",
  "sdl3",
+ "sv-input-remap",
  "sv-quality",
 ]
 
@@ -729,6 +730,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
+name = "sv-input-remap"
+version = "0.1.0"
+
+[[package]]
 name = "sv-quality"
 version = "0.1.0"
 dependencies = [
@@ -736,6 +741,7 @@ dependencies = [
  "ash",
  "egui",
  "sdl3",
+ "sv-input-remap",
 ]
 
 [[package]]

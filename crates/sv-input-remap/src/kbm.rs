@@ -168,18 +168,19 @@ impl Default for KbmProfile {
 }
 
 impl KbmProfile {
-    /// Bind `scancode` to `target`, replacing the key's old binding and, for a plain button
-    /// target, any other key already bound to exactly that target.
+    /// Bind `scancode` to `target`. The key's old binding goes, and so does every other key or
+    /// mouse button that produced `target`: rebinding replaces, it does not add.
     pub fn bind_key(&mut self, scancode: u32, target: KbmTarget) {
         if is_reserved_key(scancode) {
             return;
         }
-        self.keys.retain(|(k, t)| *k != scancode && *t != target);
+        self.unbind(target);
+        self.keys.retain(|(k, _)| *k != scancode);
         self.keys.push((scancode, target));
     }
     pub fn bind_mouse(&mut self, button: u8, target: KbmTarget) {
-        self.mouse_buttons
-            .retain(|(b, t)| *b != button && *t != target);
+        self.unbind(target);
+        self.mouse_buttons.retain(|(b, _)| *b != button);
         self.mouse_buttons.push((button, target));
     }
     /// Nothing produces `target` any more.
