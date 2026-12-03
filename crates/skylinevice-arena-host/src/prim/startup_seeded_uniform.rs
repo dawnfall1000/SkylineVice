@@ -218,7 +218,13 @@ pub unsafe extern "sysv64" fn skylinevice_stage3_seeded_uniform(
             );
             Ok(STOCK)
         }),
-        1 | 2 => Ok(STOCK),
+        1 => {
+            // Base release of a non-shell record: a native grid root passed as
+            // `prior` to a stock constructor (025D594E) retires its lease here.
+            crate::startup_prim_grid_roots::retire(image, record);
+            Ok(STOCK)
+        }
+        2 => Ok(STOCK),
         _ => Err(anyhow::anyhow!("unknown seeded uniform operation")),
     };
     result.unwrap_or_else(|error| {

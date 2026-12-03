@@ -762,6 +762,11 @@ unsafe fn dispatch(image: usize, site: u32, s: Spill) -> u32 {
         .chain(INDIRECT_ADMISSIONS)
         .find(|r| r.site == site && r.return_elf as usize == rva)
     else {
+        // r22-p2: unclaimed 025D58D0 callers go to the shared grid-root owner
+        // (exact admitted return words only; everything else replays stock).
+        if site == ROOT {
+            return unsafe { crate::startup_prim_grid_roots::admit(image, rva as u32, s.0) };
+        }
         return STOCK;
     };
     let root = Cell {

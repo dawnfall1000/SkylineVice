@@ -256,6 +256,8 @@ mod startup_row180_c08_post;
 mod startup_prim_misc;
 #[path = "prim/startup_seeded_uniform.rs"]
 mod startup_seeded_uniform;
+#[path = "prim/startup_prim_grid_roots.rs"]
+mod startup_prim_grid_roots;
 #[path = "prim/startup_rawview_pool.rs"]
 mod startup_rawview_pool;
 #[path = "sched/startup_row180_next4.rs"]

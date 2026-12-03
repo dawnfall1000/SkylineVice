@@ -111,6 +111,8 @@ def exercise_thunks():
         except AssertionError as error:
             failures.append(error)
         hits.append(site)
+        if mode[0] == 3:  # r22-p2: owned root, the host wrote RAX into the saved slot
+            C.c_uint64.from_address(spill + 0x40).value = 0xcafe
         return mode[0]
 
     @vectored
@@ -158,14 +160,14 @@ def exercise_thunks():
             trap_sites.add(image + 0x100 + len(thunk) - 2)
             emit(0x100, thunk)
             emit(0x800, b'\xe9' + I32.pack(0x100 - 0x805) + b'\x90' * 3)
-            for status, expected in ((0, args[3] + args[7]), (1, 0), (2, 0xdead)):
+            for status, expected in ((0, args[3] + args[7]), (1, 0), (2, 0xdead), (3, 0xcafe)):
                 mode[0] = status
                 assert run() == expected, (hex(site), status)
-        assert len(hits) == 9 and not failures, (hits, failures)
+        assert len(hits) == 12 and not failures, (hits, failures)
     finally:
         k32.RemoveVectoredExceptionHandler(handle)
         assert k32.VirtualFree(image, 0, 0x8000)
-    print('x64 hooked entries: 9 calls; exact SysV spill, stock continuation, native return, focused stop', flush=True)
+    print('x64 hooked entries: 12 calls; exact SysV spill, stock continuation, native return, owned root (RAX), focused stop', flush=True)
 
 
 def exercise_lifecycle():
