@@ -156,6 +156,11 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
         if let Err(error) = terrain_compute::prebuild(&owner) {
             eprintln!("SkylineVice terrain pipeline prebuild refused: {error:#}");
         }
+        if let Err(error) = owner.prepare_effect("ambient_map").and_then(|readiness| {
+            crate::startup_ambient_compute::prepare(image.addr(), &readiness)
+        }) {
+            eprintln!("SkylineVice ambient pipeline prebuild refused: {error:#}");
+        }
         let wait_started = Instant::now();
         let _wait;
         let archive = ARCHIVE_STARTUP.lock();
@@ -182,9 +187,6 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             owner.semantics.counters(),
         );
         archive.composition.full_effects = Some(Arc::clone(&owner));
-        if let Ok(readiness) = owner.prepare_effect("ambient_map") {
-            let _ = crate::startup_ambient_compute::prepare(readiness);
-        }
         Ok(())
     });
     match result {
