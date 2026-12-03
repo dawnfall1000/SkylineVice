@@ -81,15 +81,18 @@ def gate_key(row):
     return row['root'], site(row['site_elf']), row['function'], row['condition']
 
 
-def source_rows(census):
+def gate_tables(census):
     tables = sorted(path for path in census.glob('r2[456]-gates-*.tsv')
                     if TABLE.fullmatch(path.name))
     if not tables:
         raise ValueError(f'{census}: no r24/r25/r26 gate tables')
-    has_c12 = any(path.name == 'r25-gates-c12.tsv' for path in tables)
+    if any(path.name == 'r25-gates-c12.tsv' for path in tables):
+        tables = [path for path in tables if path.name != 'r24-gates-g12.tsv']
+    return tables
+
+
+def source_rows(tables):
     for path in tables:
-        if has_c12 and path.name == 'r24-gates-g12.tsv':
-            continue
         for number, raw in read_rows(path):
             row = {key: raw.get(key, '') for key in COLS}
             row['source'] = path.name
@@ -97,7 +100,7 @@ def source_rows(census):
             row['reached_on_menu'] = row['reached_on_menu'].lower() or 'yes'
             if row['reached_on_menu'] not in ('yes', 'no'):
                 raise ValueError(f"{row['history']}: invalid reached_on_menu")
-            row['scope'] = ('probe' if row['pkg'] == 'w1' else
+            row['scope'] = ('probe' if row['pkg'] in ('w1', 's14') else
                             'candidate' if 'stock-cut-observed' in row['observed_or_static'] else
                             'gate')
             row['fix_status'] = status(row)
@@ -162,13 +165,13 @@ def reconcile(source, by_site, by_tag, decisions):
     batches = defaultdict(list)
     for row in source:
         row['prior_status'] = row['fix_status']
-        if row['scope'] == 'probe':
+        if row['pkg'] == 'w1':
             found = probe_matches(row, by_site, by_tag)
             usable = any(w['samples'] for w in found)
             row['witness_state'] = ('samples-captured' if usable else 'no-usable-sample')
             row['fix_status'] = 'closed' if usable else 'open'
             row['witness_evidence'] = evidence(found)
-        else:
+        elif row['scope'] != 'probe':
             batches[gate_key(row)].append(row)
     apply_decisions(source, by_tag, decisions)
     apply_known_supersessions(batches)
@@ -222,12 +225,12 @@ def main():
     args = parser.parse_args()
     master = args.master or args.census / 'r24-gates-master.tsv'
     by_site, by_tag = witness_index(args.witness or args.census / WITNESS)
-    source = list(source_rows(args.census))
+    tables = gate_tables(args.census)
+    source = list(source_rows(tables))
     rows = reconcile(source, by_site, by_tag, args.decisions)
     write_master(master, rows)
-    tables = sorted({row['source'] for row in source})
     print(f'{len(tables)} tables / {len(source)} source rows -> {len(rows)} rows in {master}')
-    print('r26 tables:', ', '.join(name for name in tables if name.startswith('r26-')) or 'none')
+    print('r26 tables:', ', '.join(p.name for p in tables if p.name.startswith('r26-')) or 'none')
     print('scope/status:', dict(sorted(Counter((r['scope'], r['fix_status']) for r in rows).items())))
     print('kind:', dict(sorted(Counter(r['kind'] for r in rows if r['scope'] != 'probe').items())))
     print('menu package\topen\twitness\tclosed\tcut-only open\tcut-only witness')
