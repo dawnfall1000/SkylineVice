@@ -1,6 +1,8 @@
 //! Root viewport published by the ordered movie update on the regular frame.
 
-use super::super::{WORKER_CONTEXT, effect_bridge_result, regular_frame_admitted};
+use super::startup_ui_host::WORKER_CONTEXT;
+use crate::startup_guard_log::{effect_bridge_result, trace_renderer_frame};
+use crate::startup_title_memory::regular_frame_admitted;
 use crate::startup_frame_commands::FrameGeneration;
 use anyhow::{Context, Result, ensure};
 
@@ -128,7 +130,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_ordered_ui_viewport(
                 receiver: receiver.addr(),
                 bounds,
             });
-            if first && super::super::trace_renderer_frame(ui.frame.epoch()) {
+            if first && trace_renderer_frame(ui.frame.epoch()) {
                 eprintln!(
                     "SkylineVice ordered UI root viewport {:?}: receiver {receiver:p}, bounds {bounds:?}",
                     ui.frame

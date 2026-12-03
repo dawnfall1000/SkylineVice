@@ -1,6 +1,6 @@
 //! Native APR reservations for stock batched RPF9 mounts.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use sv_stream_bridge::startup_archive_stream::ArchiveSlot;
 use crate::startup_apr_bank::{BankError, LaneToken, MAX_OPERATIONS, OperationReceipt};
 use sv_stream_bridge::startup_payload_reads::{
     BackendCounts, PayloadBatch, PayloadRead as Payload, PayloadStatus, StockRead,
@@ -31,8 +31,10 @@ fn valid_mount_scope(credits: u32, estimate: u64, flush: u32, wait: u32) -> bool
         && (estimate, flush, wait) == (BYTE_BUDGET, 1, 1)
 }
 
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_begin_startup_mount_payloads(
+/// Exported as `skylinevice_begin_startup_mount_payloads` by the arena wrapper, which
+/// supplies its archive slot.
+pub fn begin_startup_mount_payloads<S>(
+    archive_slot: &ArchiveSlot<S>,
     credits: u32,
     estimate: u64,
     flush: u32,
@@ -56,7 +58,7 @@ pub extern "sysv64" fn skylinevice_begin_startup_mount_payloads(
             }
             let (lane, device) = loop {
                 let (progress, epoch) = {
-                    let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+                    let Ok(mut owner) = archive_slot.lock() else {
                         return false;
                     };
                     let Some(owner) = owner.as_mut() else {
@@ -98,8 +100,8 @@ pub extern "sysv64" fn skylinevice_begin_startup_mount_payloads(
     .unwrap_or(false)
 }
 
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_startup_mount_payload_device() -> usize {
+/// Exported as `skylinevice_startup_mount_payload_device` by the arena wrapper.
+pub fn startup_mount_payload_device() -> usize {
     MOUNT_SCOPE.with(|slot| slot.borrow().as_ref().map_or(0, |scope| scope.device))
 }
 
@@ -109,8 +111,8 @@ pub extern "sysv64" fn skylinevice_startup_mount_payload_device() -> usize {
 /// # Safety
 /// The checked RPF9 constructor passes its physical archive descriptor and
 /// original mount destination, which stays writable through finish.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_append_startup_mount_payload(
+/// Exported as `skylinevice_append_startup_mount_payload` by the arena wrapper.
+pub unsafe fn append_startup_mount_payload(
     image: *const u8,
     file: *const u8,
     offset: u64,
@@ -172,9 +174,9 @@ pub unsafe extern "sysv64" fn skylinevice_append_startup_mount_payload(
     .unwrap_or(0)
 }
 
-fn finish(scope: Scope, wait: u32) -> i32 {
+fn finish<S>(archive_slot: &ArchiveSlot<S>, scope: Scope, wait: u32) -> i32 {
     let mut counts = BackendCounts::default();
-    let result = finish_reads(&scope, wait, &mut counts);
+    let result = finish_reads(archive_slot, &scope, wait, &mut counts);
     let summary = if result == 1 {
         "retired startup mount batch"
     } else {
@@ -193,12 +195,12 @@ fn finish(scope: Scope, wait: u32) -> i32 {
     result
 }
 
-fn finish_reads(scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
+fn finish_reads<S>(archive_slot: &ArchiveSlot<S>, scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
     let valid = !scope.invalid && wait == 1;
     let batch = PayloadBatch::open(valid, &scope.rows, scope.bytes);
     let mut statuses = Vec::with_capacity(scope.rows.len());
     let progress = {
-        let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+        let Ok(mut owner) = archive_slot.lock() else {
             return 0;
         };
         let Some(owner) = owner.as_mut() else {
@@ -252,7 +254,7 @@ fn finish_reads(scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
     loop {
         let epoch = progress.snapshot();
         {
-            let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+            let Ok(mut owner) = archive_slot.lock() else {
                 return 0;
             };
             let Some(owner) = owner.as_mut() else {
@@ -293,12 +295,12 @@ mod tests {
 
 /// Negative selects stock cleanup. One authorizes the original
 /// RPF9 parser and result publication only after the actual FIFO wait.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_finish_startup_mount_payloads(wait: u32) -> i32 {
+/// Exported as `skylinevice_finish_startup_mount_payloads` by the arena wrapper.
+pub fn finish_startup_mount_payloads<S>(archive_slot: &ArchiveSlot<S>, wait: u32) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         MOUNT_SCOPE
             .with(|slot| slot.borrow_mut().take())
-            .map_or(-1, |scope| finish(scope, wait))
+            .map_or(-1, |scope| finish(archive_slot, scope, wait))
     }))
     .unwrap_or(0)
 }

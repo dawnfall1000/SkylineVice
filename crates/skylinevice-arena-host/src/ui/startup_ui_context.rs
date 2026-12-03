@@ -6,7 +6,8 @@ use std::num::NonZeroUsize;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use super::super::{WORKER_CONTEXT, effect_bridge_result};
+use super::startup_ui_host::WORKER_CONTEXT;
+use crate::startup_guard_log::effect_bridge_result;
 use super::startup_ordered_ui_viewport::skylinevice_publish_ordered_ui_viewport;
 use crate::startup_regular_pass::{AttachmentAccess, RecordedRegularPass};
 use crate::startup_effect_readiness::EffectReadiness;
@@ -241,7 +242,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_context_gate(
                     && unsafe { receiver.add(0x9f00).read() } != 1,
                     "active target flush or non-full color mask (00513576), flags {flags:#x} mask {requested:#x}");
                 let token = ordered_ui_target(image.addr(), child_rbp)?;
-                super::with_startup_device(|_, _, device| {
+                crate::vk_device::with_startup_device(|_, _, device| {
                     WORKER_CONTEXT.with_borrow_mut(|context| {
                         let frame = context.first_frame.as_mut().context("missing ordered UI recording")?;
                         let active = frame.commands.active().context("missing active command buffer")?;

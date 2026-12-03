@@ -19,6 +19,7 @@ pub extern "sysv64-unwind" fn skylinevice_startup_arena_backing() -> *mut std::f
 
 /// Root owners consulted by the raw-view primitive (`0135DB40`). Idempotent.
 pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
+    crate::startup_ui_host_provider::register();
     startup_frame_work::register(startup_frame_work::FrameWork {
         decoration_owner: || {
             crate::startup_decoration_resources::skylinevice_decoration_resources_owner

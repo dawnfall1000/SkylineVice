@@ -1,18 +1,17 @@
 //! The ordinary regular callback's immediate rectangle and UI output prepare.
 
 use crate::startup_frame_projection::RegularProjectionActivation;
-use super::startup_regular_finish::RegularPrimaryWrite;
+use sv_frame::startup_regular_finish::RegularPrimaryWrite;
 use crate::vk_device::with_startup_device;
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_guard_log::effect_bridge;
 use crate::startup_fixed_state_presets::ChannelWrites;
-use crate::startup_worker_context::CameraStep;
-use crate::startup_worker_context::StartupWorkerBlend;
-use crate::startup_worker_context::WORKER_CONTEXT;
+use sv_frame::worker_defaults::{CameraStep, StartupWorkerBlend};
+use startup_ui_host::{WORKER_CONTEXT, with_effect_view};
 use crate::startup_title_memory::regular_frame_admitted;
-use super::with_effect_owner;
+use crate::startup_guard_log::trace_renderer_frame;
 use crate::startup_regular_pass::startup_regular_blit::{
-    RecordedRegularBlit, RegularBlitDraw, resolve_regular_blit, stock_regular_blit_inputs,
+    RecordedRegularBlit, RegularBlitDraw, stock_regular_blit_inputs,
 };
 use crate::startup_frame_commands::FrameGeneration;
 use crate::startup_ui_draw::{UiRetailBlend, UiRetailRaster};
@@ -20,6 +19,8 @@ use crate::startup_ui_prepass_shader::lower_blit_colour;
 use anyhow::{Context, ensure};
 use ash::vk;
 
+#[path = "startup_ui_host.rs"]
+pub(crate) mod startup_ui_host;
 #[path = "startup_ordered_ui_viewport.rs"]
 pub(crate) mod startup_ordered_ui_viewport;
 #[path = "startup_ui_context.rs"]
@@ -61,20 +62,21 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                 && unsafe { image.add(0x0a3f_9cc0).cast::<usize>().read_unaligned() } == 0,
             "regular UI prepass has a legacy or weak renderer override"
         );
-        let (selection, shaders) = with_effect_owner(|archive, owner| {
-            let effects = archive
-                .composition.effects
+        let (selection, shaders) = with_effect_view(true, |view| {
+            let owner = view.owner;
+            let effects = view
+                .effects
                 .as_ref()
                 .context("missing mounted effects")?;
-            let im = archive
-                .composition.im
+            let im = view
+                .im
                 .as_ref()
                 .context("missing mounted immediate effect")?;
             let bindings = im
                 .post_present
                 .as_ref()
                 .context("missing regular immediate bindings")?;
-            let selected = resolve_regular_blit(&effects.readiness, &effects.semantics)?;
+            let selected = view.blit.context("missing regular blit selection")??;
             ensure!(
                 effects.renderer == owner
                     && bindings.techniques[15] == Some(38)
@@ -107,7 +109,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                 anyhow::bail!("regular UI inherited an unhandled blend recipe");
             };
             ensure!(
-                inherited.raster == super::RETAIL_RASTER_DEFAULTS[0]
+                inherited.raster == crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS[0]
                     && mask.shared_writes == ChannelWrites::Rgba
                     && mask.requested[0] == ChannelWrites::Rgba,
                 "regular UI inherited a different raster or color recipe"
@@ -133,10 +135,9 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                 raster: UiRetailRaster([3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0]),
                 sample_mask: inherited.sample_mask as u32,
             };
-            let (output, _) = frame.primary.as_ref().context("missing regular output owner")?;
-            let renderer = output.lock().ok().context("regular output lock poisoned")?;
+            let output = frame.primary.context("missing regular output owner")?;
             let blit = unsafe {
-                renderer.regular_target_view().record_regular_blit(&frame.commands, pass, &memory, shaders.as_ref(), &draw)?
+                output.record_regular_blit(frame.commands, pass, &memory, shaders.as_ref(), &draw)?
             };
             ensure!(blit.as_ref().is_none_or(|recorded| recorded.frame == pass.frame),
                 "rectangle belongs to a different recording");
@@ -145,7 +146,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
             // outstanding primitive or stage-side binding after the draw.
             unsafe { stack.write(constants) };
             inherited.depth = depth_disabled;
-            frame.regular_ui = Some(RegularUiState {
+            *frame.regular_ui = Some(RegularUiState {
                 frame: pass.frame,
                 stack: stack.addr(),
                 _blit: blit,
@@ -156,7 +157,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                 primary_write: None,
                 projection_activation: None,
             });
-            if super::trace_renderer_frame(pass.frame.epoch()) {
+            if trace_renderer_frame(pass.frame.epoch()) {
                 eprintln!("SkylineVice regular UI prepass {:?}: mode 15, pass 0x26, draw {}, modifier {:#x}, viewport {:?}, scissor {:?}",
                     pass.frame, selection.draw_enabled(), selection.draw_modifier(), draw.viewport, draw.scissor);
             }
@@ -265,7 +266,7 @@ pub unsafe extern "sysv64" fn skylinevice_restore_regular_ui_attachments(
             frame.regular_snapshot = None;
             state.projection_activation = projection_activation;
             state.restored = true;
-            if super::trace_renderer_frame(state.frame.epoch()) {
+            if trace_renderer_frame(state.frame.epoch()) {
                 eprintln!(
                     "SkylineVice restored regular UI attachment and viewport state {:?}",
                     state.frame
@@ -294,22 +295,21 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_ui_output(
         ensure!(auxiliary_index <= 1, "invalid rotating UI auxiliary index");
         let one = unsafe { image.add(0x09c8_a2dc).cast::<u32>().read_unaligned() };
         ensure!(one == 1.0_f32.to_bits(), "unexpected UI output constants");
-        let (semantic, white) = with_effect_owner(|archive, owner| {
-            let effects = archive
-                .composition.effects
+        let (semantic, white) = with_effect_view(false, |view| {
+            let owner = view.owner;
+            let effects = view
+                .effects
                 .as_ref()
                 .context("missing mounted effects")?;
-            let im = archive.composition.im.as_ref().context("missing immediate effect")?;
+            let im = view.im.as_ref().context("missing immediate effect")?;
             let prepared = im
                 .post_present
                 .as_ref()
                 .context("missing immediate output semantics")?;
             let semantic = prepared.semantics[0].context("missing UI default image semantic")?;
-            let white = archive
-                .composition.default_textures
-                .first()
-                .context("missing default white texture")?
-                .sampled_view();
+            let white = view
+                .white
+                .context("missing default white texture")?;
             ensure!(
                 effects.renderer == owner
                     && semantic == im.semantic
@@ -332,7 +332,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_ui_output(
             }
             stack[0x2c..0x40].fill(0);
             state.output = Some((semantic, white));
-            if super::trace_renderer_frame(state.frame.epoch()) {
+            if trace_renderer_frame(state.frame.epoch()) {
                 eprintln!("SkylineVice regular UI output {:?}: white semantic {:#06x}, view {:?}, auxiliary row {}",
                     state.frame, semantic.value(), white, 1 - auxiliary_index);
             }

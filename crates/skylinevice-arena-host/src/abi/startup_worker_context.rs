@@ -4,9 +4,10 @@ use crate::renderer_context::{Extent, RendererContextSlot, Viewport, WorkerConte
 use crate::startup_default_clear::DefaultClearRecipes;
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_fixed_state_presets::{
-    BlendPreset, ColorMaskPreset, DepthOnlyState, RasterPreset, SamplerPreset,
+    DepthOnlyState, SamplerPreset,
     StartupClearConfigurations, StartupFixedDefaults, StartupSamplerAndBlend,
 };
+pub(crate) use sv_frame::worker_defaults::{CameraStep, StartupWorkerBlend, StartupWorkerDefaults};
 use crate::startup_font_atlas::{FontAtlas, PendingFontAtlas};
 use crate::startup_frame_commands::FrameCommands;
 use crate::startup_frame_end_timing::NoPairTimerState;
@@ -115,30 +116,6 @@ pub(crate) struct StartupCameraBindings {
     pub(crate) default: (SemanticId, vk::DescriptorBufferInfo),
     pub(crate) dirty_lanes: u64,
     pub(crate) regular_projection: Option<startup_regular_camera::RegularProjectionParameters>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum CameraStep {
-    First,
-    Temporary,
-    Refreshed,
-    Restored,
-}
-
-pub(crate) struct StartupWorkerDefaults {
-    pub(crate) blend: StartupWorkerBlend,
-    pub(crate) blend_constants: [f32; 4],
-    pub(crate) sample_mask: u64,
-    pub(crate) raster: RasterPreset,
-    pub(crate) depth: DepthOnlyState,
-    pub(crate) stencil_reference: u8,
-    pub(crate) dirty: u64,
-}
-
-#[derive(Debug)]
-pub(crate) enum StartupWorkerBlend {
-    Blend(BlendPreset),
-    ColorMask(ColorMaskPreset),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

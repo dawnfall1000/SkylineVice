@@ -34,10 +34,10 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 
-use super::super::super::{
-    WORKER_CONTEXT, effect_bridge_result, regular_frame_admitted, with_effect_owner,
-    with_startup_device,
-};
+use super::super::startup_ui_host::{WORKER_CONTEXT, with_effect_view};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_title_memory::regular_frame_admitted;
+use crate::vk_device::with_startup_device;
 use super::{record_load_scope, rendering_attachment, reuse_attachment};
 use crate::startup_regular_pass::AttachmentAccess;
 use crate::startup_callback_render::{
@@ -505,13 +505,13 @@ unsafe fn record_fade(image: *const u8) -> Result<()> {
     let memory = with_startup_device(|instance, physical, _| {
         Ok(unsafe { instance.get_physical_device_memory_properties(physical) })
     })?;
-    let readiness = with_effect_owner(|archive, owner| {
-        let effects = archive
-            .composition.effects
+    let readiness = with_effect_view(false, |view| {
+        let effects = view
+            .effects
             .as_ref()
             .context("missing mounted effects")?;
         ensure!(
-            effects.renderer == owner,
+            effects.renderer == view.owner,
             "effects belong to another renderer"
         );
         Ok(Arc::clone(&effects.readiness))

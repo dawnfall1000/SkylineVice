@@ -246,7 +246,7 @@ use startup_bink_script_effect::{BinkScriptEffect, BinkScriptOutputFormats};
 #[path = "post/startup_job_im.rs"]
 mod startup_job_im;
 #[path = "ui/startup_ui_registration.rs"]
-mod startup_ui_registration;
+pub(crate) mod startup_ui_registration;
 pub(crate) use crate::startup_stream_scratch::startup_class_zero;
 pub(crate) use sv_effects::startup_full_effects;
 #[path = "abi/startup_full_effect_mount.rs"]
@@ -317,7 +317,7 @@ fn intern_vertex_recipe(entries: &mut Vec<&'static [u32]>, words: &'static [u32]
     }
 }
 
-fn with_effect_owner<T>(
+pub(crate) fn with_effect_owner<T>(
     work: impl FnOnce(&mut ArchiveStartup, WorkerContextKey) -> Result<T>,
 ) -> Result<T> {
     let key = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {
