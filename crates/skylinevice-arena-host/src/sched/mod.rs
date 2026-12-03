@@ -1,5 +1,8 @@
 //! Scheduler-owned placement and target modules.
 
+#[allow(dead_code)] // InstanceCulling's GPU resource and completion edges are not lowered yet.
+pub(crate) mod startup_instance_culling;
+
 #[allow(dead_code)]
 #[path = "startup_row252_placement.rs"]
 pub(crate) mod row252_placement;
