@@ -5,7 +5,8 @@
 //! No GPU commands may reference this bank until consumers retain its generation
 //! in FrameCommands through the actual last-use receipt.
 
-use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};

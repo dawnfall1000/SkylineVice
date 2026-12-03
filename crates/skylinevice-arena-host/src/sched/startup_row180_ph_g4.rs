@@ -20,7 +20,8 @@
 //! Not covered (see `target/handoff-ph-g4.md`): keyed-zero (standalone) images,
 //! `025D3360` typed buffers, `014C9990` structured pairs, C19.
 
-use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_device::with_startup_device;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_output::startup_transient_transition::TransientViews;

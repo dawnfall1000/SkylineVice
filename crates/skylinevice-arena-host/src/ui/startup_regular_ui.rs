@@ -20,24 +20,21 @@ use crate::startup_ui_prepass_shader::lower_blit_colour;
 use anyhow::{Context, ensure};
 use ash::vk;
 
-#[path = "../abi/startup_arena_regular_composition.rs"]
-mod startup_arena_regular_composition;
-
 #[path = "startup_ordered_ui_viewport.rs"]
 pub(crate) mod startup_ordered_ui_viewport;
 #[path = "startup_ui_context.rs"]
 pub(crate) mod startup_ui_context;
 
 pub(crate) struct RegularUiState {
-    frame: FrameGeneration,
+    pub(super) frame: FrameGeneration,
     stack: usize,
     _blit: Option<RecordedRegularBlit>,
     output: Option<(SemanticId, vk::ImageView)>,
     ordered_viewports: [Option<startup_ordered_ui_viewport::OrderedUiViewport>; 2],
     ordered_content: startup_ui_context::OrderedUiContent,
-    restored: bool,
-    projection_activation: Option<RegularProjectionActivation>,
-    primary_write: Option<RegularPrimaryWrite>,
+    pub(super) restored: bool,
+    pub(super) projection_activation: Option<RegularProjectionActivation>,
+    pub(super) primary_write: Option<RegularPrimaryWrite>,
 }
 
 impl RegularUiState {

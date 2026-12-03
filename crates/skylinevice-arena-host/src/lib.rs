@@ -417,6 +417,37 @@ mod startup_mode_two_particles;
 #[path = "frame/startup_mode2_structured_bank.rs"]
 mod startup_mode2_structured_bank;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
+mod sched;
+#[path = "frame/startup_regular_targets.rs"]
+pub(crate) mod startup_regular_targets;
+#[allow(dead_code)] // Bound by the row 179 native startup and render cuts.
+#[path = "post/startup_taa_resources.rs"]
+pub(crate) mod startup_taa_resources;
+#[path = "post/startup_taa_transient_pair.rs"]
+mod startup_taa_transient_pair;
+#[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
+#[path = "post/startup_display_direct.rs"]
+pub(crate) mod startup_display_direct;
+#[path = "post/startup_display_context.rs"]
+pub(crate) mod startup_display_context;
+#[path = "post/startup_deferred_frame_targets.rs"]
+pub(crate) mod startup_deferred_frame_targets;
+#[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
+#[path = "post/startup_deferred_lighting_targets.rs"]
+pub(crate) mod startup_deferred_lighting_targets;
+#[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
+#[path = "post/startup_luminance_pyramid.rs"]
+pub(crate) mod startup_luminance_pyramid;
+#[path = "post/startup_freeze_frame.rs"]
+mod startup_freeze_frame;
+#[allow(dead_code)] // Individual consumers are attached at their engine producers.
+#[path = "post/startup_luminance_resources.rs"]
+pub(crate) mod startup_luminance_resources;
+#[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
+#[path = "post/startup_display_direct_suffix.rs"]
+pub(crate) mod startup_display_direct_suffix;
+
+#[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
 #[path = "vkcore/startup_targets.rs"]
 mod startup_targets;
 #[path = "effects/startup_turbulent_displace.rs"]

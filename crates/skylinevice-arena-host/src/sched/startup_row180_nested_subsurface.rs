@@ -1,7 +1,8 @@
 //! Cold native backing for the subsurface owner at ELF 0x0BF1FDB0.
 //! Guest stores own publication; tokens never enter an unported consumer or destructor.
 
-use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_device::with_startup_device;
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};

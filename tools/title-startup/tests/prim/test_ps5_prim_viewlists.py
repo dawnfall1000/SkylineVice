@@ -103,7 +103,7 @@ mod startup_row252_views;
 mod vk_formats;
 use startup_prim_viewlists::*;
 use startup_row252_views::*;
-use startup_output::startup_transient_transition::row252_placement::{
+use sched::row252_placement::{
     TransientKey, PlacedHandle, PlacedTransient, NativeTransientDesc, enroll_native_transient,
     withdraw_native_transient, find_placed_transient, retire_transient_placements,
 };
@@ -326,7 +326,7 @@ def compile_fixture():
                                   PLACEMENT_FIXTURE.index('\nuse ash::vk;\nuse anyhow::{Context, Result, ensure};')]
     replacements = {
         '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
-        '__LOCK__': extract('unsafe fn frame_ring_lock'),
+        '__LOCK__': extract('pub(crate) unsafe fn frame_ring_lock'),
         '__TRANSITION__': transition[start:end],
         '__FRAME__': (src / 'frame/startup_frame_commands.rs').as_posix(),
         '__PLAN__': (src / 'post/startup_transient_placement_plan.rs').as_posix(),

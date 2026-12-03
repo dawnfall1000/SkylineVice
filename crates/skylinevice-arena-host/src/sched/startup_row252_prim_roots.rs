@@ -1,6 +1,6 @@
 //! Scheduler-owned root resolution for the primitive view producers.
 
-use crate::startup_output::startup_transient_transition::row252_placement::{
+use crate::sched::row252_placement::{
     PlacedHandle, TransientKey, find_placed_transient,
 };
 use crate::startup_prim_textureview::{Backing, PlacedBacking, RouteBacking, Shape};

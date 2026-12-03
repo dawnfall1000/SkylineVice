@@ -18,7 +18,7 @@ use crate::startup_apr_bank::{
     AdmissionError, BankError, BankProgress, CompletionDependency, OperationFailure,
     OperationReceipt, StartupAprBank,
 };
-use crate::startup_core_win32 as kernel32;
+use sv_core::startup_core_win32 as kernel32;
 use crate::stream_decode::{CpuDecoder, GDeflateTile};
 
 const PENDING: u8 = 0;

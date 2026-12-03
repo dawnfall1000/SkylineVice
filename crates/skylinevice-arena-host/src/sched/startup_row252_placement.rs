@@ -46,8 +46,12 @@
 //! attachment, hair tail A keyed roots) enroll with `enroll_native_transient`
 //! before the slot drain and resolve by their owner cell.
 
-use super::placement_plan::{AliasRequest, PlanError, Request, plan_aliasing};
-use super::{PlannerPool, TEXTURES, TransientTexture, backing_id, read};
+use crate::startup_output::startup_transient_transition::placement_plan::{AliasRequest, PlanError, Request, plan_aliasing};
+use crate::startup_output::frame_ring_lock;
+use crate::startup_output::startup_transient_transition::{
+    PlannerPool, TEXTURES, TransientTexture, backing_id, read, resolve_transient_color_rebuild,
+};
+use crate::startup_title_memory::TitleLockOperation;
 use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_guard_log::effect_bridge_result;
@@ -993,7 +997,7 @@ fn buffer_recipe(first: u32, count: u32, typed: u32, shape: BufferShape) -> Resu
     })
 }
 
-struct ListGuard(super::super::TitleLockOperation, *mut u8);
+struct ListGuard(TitleLockOperation, *mut u8);
 
 impl Drop for ListGuard {
     fn drop(&mut self) {
@@ -1009,7 +1013,7 @@ unsafe fn decode_views(
     shapes: &BTreeMap<usize, (u16, u16, GuestShape)>,
     prebound: &BTreeMap<usize, TransientTexture>,
 ) -> Result<Vec<GuestView>> {
-    let (lock, unlock, _) = unsafe { super::super::frame_ring_lock(image.cast_mut()) };
+    let (lock, unlock, _) = unsafe { frame_ring_lock(image.cast_mut()) };
     let mut out = Vec::new();
     for (pool_rva, stride, role) in [
         (SAMPLED_VIEWS, DEFERRED_STRIDE, ViewRole::Sampled),
@@ -1109,7 +1113,7 @@ unsafe fn decode_views(
                     match prebound.get(&backing) {
                         Some(texture) => {
                             let rebuilt = unsafe {
-                                super::resolve_transient_color_rebuild(
+                                resolve_transient_color_rebuild(
                                     image,
                                     record as *const u8,
                                     current.add(0x18),

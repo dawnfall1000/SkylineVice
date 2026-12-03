@@ -1,6 +1,7 @@
 //! Engine-owned resource bank initialized by the SIL=0 luminance callback.
-use super::startup_luminance_pyramid::{AliasSource, publish_alias_source};
-use super::{AttachmentSpec, OwnedAttachment, StartupClear};
+use crate::startup_luminance_pyramid::{AliasSource, publish_alias_source};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment};
 use crate::vk_device::with_startup_device;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;

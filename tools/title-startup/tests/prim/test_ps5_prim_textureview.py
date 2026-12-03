@@ -162,28 +162,26 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use owner::*;
 static GPU: OnceLock<(Instance, vk::PhysicalDevice, Device)> = OnceLock::new();
-mod startup_output {
-    pub(crate) mod startup_transient_transition {
-        pub(crate) mod row252_placement {
-            use super::super::super::*;
-            pub(crate) const STATUS_NATIVE: u32 = 1;
-            pub(crate) const STATUS_ALLOCATION: u32 = 3;
-            pub(crate) fn place_native_only_slots(_: usize) -> u32 { STATUS_NATIVE }
-            pub(crate) fn retire_transient_placements(_: *const u8) -> Result<()> { Ok(()) }
-            #[derive(Clone, Copy)]
-            pub(crate) struct TransientKey;
-            #[derive(Clone, Copy)]
-            pub(crate) enum PlacedHandle {
-                Image { image:vk::Image, format:vk::Format, usage:vk::ImageUsageFlags, layers:u32, mip_levels:u32 },
-                Buffer { buffer:vk::Buffer, size:u64 },
-            }
-            pub(crate) enum NativeTransientDesc {
-                Image { format:vk::Format, extent:vk::Extent2D, layers:u32, mip_levels:u32 },
-            }
-            pub(crate) fn enroll_native_transient(_: *const u8, _:usize, _:usize, _:u16, _: NativeTransientDesc, _:u32, _:u32) -> Result<()> { Ok(()) }
-            pub(crate) struct PlacedTransient { pub slot:usize, pub generation:u64, pub handle:PlacedHandle }
-            pub(crate) fn find_placed_transient(_: *const u8, _: TransientKey) -> Result<Option<PlacedTransient>> { Ok(None) }
+mod sched {
+    pub(crate) mod row252_placement {
+        use super::super::*;
+        pub(crate) const STATUS_NATIVE: u32 = 1;
+        pub(crate) const STATUS_ALLOCATION: u32 = 3;
+        pub(crate) fn place_native_only_slots(_: usize) -> u32 { STATUS_NATIVE }
+        pub(crate) fn retire_transient_placements(_: *const u8) -> Result<()> { Ok(()) }
+        #[derive(Clone, Copy)]
+        pub(crate) struct TransientKey;
+        #[derive(Clone, Copy)]
+        pub(crate) enum PlacedHandle {
+            Image { image:vk::Image, format:vk::Format, usage:vk::ImageUsageFlags, layers:u32, mip_levels:u32 },
+            Buffer { buffer:vk::Buffer, size:u64 },
         }
+        pub(crate) enum NativeTransientDesc {
+            Image { format:vk::Format, extent:vk::Extent2D, layers:u32, mip_levels:u32 },
+        }
+        pub(crate) fn enroll_native_transient(_: *const u8, _:usize, _:usize, _:u16, _: NativeTransientDesc, _:u32, _:u32) -> Result<()> { Ok(()) }
+        pub(crate) struct PlacedTransient { pub slot:usize, pub generation:u64, pub handle:PlacedHandle }
+        pub(crate) fn find_placed_transient(_: *const u8, _: TransientKey) -> Result<Option<PlacedTransient>> { Ok(None) }
     }
 }
 mod vk_device {

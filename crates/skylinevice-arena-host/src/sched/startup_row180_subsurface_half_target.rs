@@ -11,7 +11,8 @@
 //! continue to execute with null shells; a failed root skips the alias call.
 //! Stock consumer loads are fenced until their render operations are ported.
 
-use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};
@@ -32,7 +33,7 @@ const NULL_RESULT: u32 = 3;
 pub(crate) struct SubsurfaceHalfRoot(OwnedAttachment);
 
 impl SubsurfaceHalfRoot {
-    pub(crate) fn binding(&self) -> super::AttachmentBinding<'_> {
+    pub(crate) fn binding(&self) -> crate::startup_targets::AttachmentBinding<'_> {
         self.0.spec.binding(&self.0.image, &self.0.view)
     }
 
@@ -52,7 +53,7 @@ pub(crate) struct SubsurfaceHalfAlias {
 }
 
 impl SubsurfaceHalfAlias {
-    pub(crate) fn binding(&self) -> super::AttachmentBinding<'_> {
+    pub(crate) fn binding(&self) -> crate::startup_targets::AttachmentBinding<'_> {
         self.root
             .0
             .spec
