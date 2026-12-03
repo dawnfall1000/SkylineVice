@@ -49,6 +49,14 @@ NORMALIZED_ANCHORS = (
     (0x03006318, "498b5f28e88f4abcfe488943184885c0750fcd41"),
 )
 
+# Cfg interpretation depends on this producer, not on the generic configure helper.
+INITIAL_DATA_ANCHORS = (
+    (0x03C58414, "488d758a488d4d98488d45c0c5f857c031ff31d241b8080000004531c9"
+                 "66c70610006644897e0241c1e70766c746040100c6460a01c74606010a0000"
+                 "66c7460b0000488919c6460d00c5f811004c897908c5f811411048c7411d00000000"
+                 "ff35483a7d0950e85238f7fd4883c410488905373a7d094885db74084889dfe80ac874fc"),
+)
+
 # Destructor retire cuts (static RELA/disassembly read of the original ELF; IDA-verified, not observed).
 # Native `skylinevice_prim_texfamily_free(image, frame, which, ptr)` drops the native records/backing,
 # then the stock window is replayed (stock frees memory). Every window is position independent and is
@@ -86,10 +94,10 @@ RETIRE_BYTES = tuple((r[0], r[2]) for r in RETIRES)
 
 def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying each entry window against the stock bytes."""
-    for elf, window in NORMALIZED_ANCHORS:
+    for elf, window in NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
-            raise ValueError(f"Unexpected normalized view caller bytes at ELF {elf:#010x}")
+            raise ValueError(f"Unexpected texfamily caller bytes at ELF {elf:#010x}")
     for elf, _, window, _, _ in ENTRIES:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
