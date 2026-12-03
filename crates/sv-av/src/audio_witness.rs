@@ -271,7 +271,7 @@ mod tests {
     fn peaks_apply_volume_per_channel_and_skip_nonfinite() {
         let pcm = [0.5_f32, -0.25, f32::NAN, 1.0];
         let (raw, scaled, bad) = peaks(4, 2, &[1.0, 0.0], |i| pcm[i]);
-        assert_eq!(raw, 0.5);
+        assert_eq!(raw, 1.0); // the 1.0 sample is on the muted channel: raw counts it, scaled does not
         assert_eq!(scaled, 0.5);
         assert_eq!(bad, 1);
         let (raw, scaled, _) = peaks(2, 2, &[0.0, 0.0], |i| pcm[i]);
