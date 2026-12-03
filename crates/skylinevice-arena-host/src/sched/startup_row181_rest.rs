@@ -46,6 +46,25 @@ unsafe fn guest<T: Copy>(image: usize, elf: usize) -> T {
     unsafe { ((image + SHIFT + elf) as *const T).read_unaligned() }
 }
 
+/// A stock owner exists when the effect cell is set or the recipe cell holds
+/// something other than a native configuration record. The native warmup hands
+/// the stock publication at `0643DBBB` a native record (interned by the shared
+/// `0252DC90` owners), so that cell is ours once it holds one.
+unsafe fn stock_terrain_cells(image: usize) -> bool {
+    unsafe {
+        guest::<usize>(image, TERRAIN_EFFECT_CELL) != 0
+            || (guest::<usize>(image, TERRAIN_RECIPE_CELL) != 0
+                && !native_recipe_record(image))
+    }
+}
+
+unsafe fn native_recipe_record(image: usize) -> bool {
+    let record = unsafe { guest::<usize>(image, TERRAIN_RECIPE_CELL) };
+    record != 0
+        && crate::startup_output::startup_row180_effect_hooks::configuration_inputs(image, record)
+            .is_some()
+}
+
 // 039490C1..0394917A uses open addressing on this exact key. A stock
 // hit must use the original lookup, including its null-payload assertion.
 unsafe fn stock_has_terrain_effect(image: usize) -> Result<bool> {
@@ -90,9 +109,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_terrain_lookup(
             "terrain effect lookup inputs changed"
         );
         let stock = unsafe {
-            guest::<usize>(image, TERRAIN_EFFECT_CELL) != 0
-                || guest::<usize>(image, TERRAIN_RECIPE_CELL) != 0
-                || stock_has_terrain_effect(image)?
+            stock_terrain_cells(image) || stock_has_terrain_effect(image)?
         };
         let full = if stock { None } else { full_effects().ok() };
         let mut owners = TERRAIN_EFFECTS
@@ -167,6 +184,57 @@ pub extern "sysv64" fn skylinevice_row181_rest_terrain_selectors(image: usize) -
     })
 }
 
+/// Stock-shaped native terrain effect object (`+C60` zeroed compute shells,
+/// `+C68` technique words, `+C70` pass rows, `+C78` typed pass handles, `+CF8`
+/// counts) for the reads of cell `0C36C290` that the native owner leaves null:
+/// `0354A58A/A982/AC29/BCC8/BD02`, `06445F7E` and the warmup's `0643DB84`.
+/// Returns 0 = no native terrain owner (stock replay), 1 = owner present but
+/// the object cannot be described (focused stop), else the object address.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row181_rest_terrain_object(image: usize) -> usize {
+    let owned = TERRAIN_EFFECTS
+        .lock()
+        .map(|owners| owners.contains_key(&image))
+        .unwrap_or(false);
+    if !owned {
+        return 0;
+    }
+    match crate::startup_output::startup_row180_effect_hooks::retain_effect_stubbed(
+        image,
+        TERRAIN_EFFECT,
+    ) {
+        Ok(object) if object > 1 => object,
+        Ok(_) => 1,
+        Err(error) => {
+            eprintln!("[arena] row 181 rest: native terrain effect object refused: {error:#}");
+            1
+        }
+    }
+}
+
+/// Reader of the recipe cell `0C36C2B0` (`0354BD12`). 0 = stock replay (no native
+/// owner, or the cell holds the native record the stock publication stored);
+/// 2 = native owner but the cell holds no native configuration record, which
+/// stock would read as null and fault.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row181_rest_terrain_record(image: usize) -> u32 {
+    report(|| {
+        let owned = TERRAIN_EFFECTS
+            .lock()
+            .ok()
+            .context("terrain effect lock poisoned")?
+            .contains_key(&image);
+        if !owned {
+            return Ok(0);
+        }
+        ensure!(
+            unsafe { native_recipe_record(image) },
+            "terrain recipe cell holds no native configuration record (warmup interner refused or not run)"
+        );
+        Ok(0)
+    })
+}
+
 fn terrain_recipe(pass: &PassReadiness, selector: u8, desc: [u8; 32]) -> Result<TerrainWarmup> {
     // 0252EB20 takes the default depth-id cell for +1F == 0. Stock
     // also supplies it in +12. +16 is written after the cut; the other
@@ -208,10 +276,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_terrain_warmup(
             return Ok(0);
         };
         ensure!(
-            unsafe {
-                guest::<usize>(image, TERRAIN_EFFECT_CELL) == 0
-                    && guest::<usize>(image, TERRAIN_RECIPE_CELL) == 0
-            },
+            unsafe { !stock_terrain_cells(image) },
             "terrain warmup overlaps stock owner"
         );
         let selector = unsafe { guest::<u8>(image, TERRAIN_SELECTORS) };
