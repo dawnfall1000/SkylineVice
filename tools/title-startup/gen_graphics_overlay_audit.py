@@ -125,6 +125,9 @@ CATALOG_HEADER = ('key page engine_group type min max step enum_labels parser_el
                   'base_value pro_value timing overlay_before live_admission limits_evidence binding_evidence '
                   'serializer_enum_labels apply_head_bytes published_state_pe_rva').split()
 LIVE_HEADER = 'live_class reader_elf_va live_choices live_evidence'.split()
+# live_class -> timing label (None keeps the catalog timing). All are Blocked rows.
+UNADMITTED = {'listener': 'Listener apply (not admitted)', 'renderer-init': 'Needs reload',
+              'reader-found': None, 'apply-snapshot': None, 'unresolved': None}
 
 
 def annotate_live(rows, elf):
@@ -139,6 +142,13 @@ def annotate_live(rows, elf):
             evidence = ('Previous candidate kept; no new live admission.' if a['apply_elf_va'] else
                         'Static holder/getter scan found no proven apply chain. Parser and CPU collection copy do not establish subsystem consumption.')
             yield [*row, scope, '', '', evidence]
+            continue
+        if override['live_class'] in UNADMITTED:
+            # Resolved-but-unadmitted classes keep the apply columns and never edit.
+            assert override['live_admission'] == 'Blocked' and not override['apply_elf_va'], a['key']
+            if UNADMITTED[override['live_class']]:
+                a['timing'] = UNADMITTED[override['live_class']]
+            yield [*(a[k] for k in CATALOG_HEADER), *(override[k] for k in LIVE_HEADER)]
             continue
         for k in ('apply_elf_va', 'live_admission'):
             a[k] = override[k]
