@@ -16,6 +16,7 @@ pub mod startup_frame_projection;
 pub mod startup_frame_record_buffer;
 pub mod startup_frame_work;
 pub mod startup_lane_tickets;
+pub mod startup_sync_contexts;
 pub mod startup_sync_owner;
 pub mod startup_mode2_structured_bank;
 pub mod startup_mode_two_uniforms;

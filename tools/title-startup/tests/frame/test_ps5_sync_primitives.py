@@ -41,6 +41,18 @@ def main():
     install_sync_primitives(scene, 0x5000_0000, lambda name: 0x3800,
                             lambda *a: log.append(a), read_bytes)
     assert len(log) == len(SITES) and len(scene) > 0
+    # r22-p4: installer kind codes must match the owner's K_* constants.
+    import re
+    from installers.frame import attach_ps5_sync_primitives as mod
+    src = (_S.parents[1] / "crates/sv-frame/src/startup_sync_owner.rs").read_text(encoding="utf-8")
+    for name in ("K_ACQUIRE", "K_EVENT", "K_RELEASE", "K_WAIT_REG_MEM", "K_WAIT_SAFE", "K_STALL",
+                 "K_SET_ENGINE", "K_EOP_ADDRESS", "K_EOP_DATA", "K_ACB_EVENT", "K_ACB_ACQUIRE",
+                 "K_ACB_WAIT_REG_MEM"):
+        rust = int(re.search(rf"pub const {name}: u32 = (\d+);", src).group(1))
+        assert getattr(mod, name) == rust, name
+    acb = {va: kind for va, _, kind, _ in SITES if kind >= 10}
+    assert acb[0x253BA5] == mod.K_ACB_EVENT and acb[0x253BC0] == mod.K_ACB_ACQUIRE
+    assert sum(1 for k in acb.values() if k == mod.K_ACB_WAIT_REG_MEM) == 4
     print(f"ok: {len(SITES)} sites, {len(scene)} thunk bytes")
 
 

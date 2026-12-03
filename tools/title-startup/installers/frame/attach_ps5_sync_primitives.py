@@ -22,9 +22,9 @@ thunk passes (image, saved-register frame, kind, site VA) to one export,
 handled it (RAX already in the saved frame), anything else the focused UD2.
 
 Install AFTER install_reader_deferred: it byte-checks 00023127.
+r22-p4 adds the ACB sites 00253BA5/00253BC0 and the four observed ACB waits.
 Not installed (see handoff): 0318CA69 (already guarded by another installer),
-01A1ABCF (a local call, not an import), ACB sites 00253BA5/00253BC0 (no native
-compute recording), 000B4911/08BC0FF7 (console-encoded spans stay behind the
+01A1ABCF (a local call, not an import), 000B4911/08BC0FF7 (console-encoded spans stay behind the
 command-recorder guard), 00001F76 (owned by row180_drain).
 """
 
@@ -34,6 +34,9 @@ EXPORTS = (b"skylinevice_sync_site",)
 
 K_ACQUIRE, K_EVENT, K_RELEASE, K_WAIT_REG_MEM, K_WAIT_SAFE = 1, 2, 3, 4, 5
 K_STALL, K_SET_ENGINE, K_EOP_ADDRESS, K_EOP_DATA = 6, 7, 8, 9
+# r22-p4: async-compute twins; native only once the ACB stream itself is lowered
+# (sv_frame::startup_sync_contexts::acb_native), stock replay until then.
+K_ACB_EVENT, K_ACB_ACQUIRE, K_ACB_WAIT_REG_MEM = 10, 11, 12
 
 # (ELF VA, stock bytes, kind, ELF VA of the import stub it calls)
 SITES = (
@@ -57,6 +60,14 @@ SITES = (
     (0x00023739, "e84257f408", K_SET_ENGINE, 0x08F68E80),
     (0x000B4759, "e80247eb08", K_EOP_ADDRESS, 0x08F68E60),
     (0x000B4764, "e80747eb08", K_EOP_DATA, 0x08F68E70),
+    # r22-p4: ACB sync inside 00253390 (scheduled-compute flush, called from 00B76890).
+    (0x00253BA5, "e82654d108", K_ACB_EVENT, 0x08F68FD0),
+    (0x00253BC0, "e8db53d108", K_ACB_ACQUIRE, 0x08F68FA0),
+    # r22-p4: ACB waits on the CPU/async-compute job labels (ref 0x1160/0x1161 in the x1 stall).
+    (0x00265D2C, "e8cf32d008", K_ACB_WAIT_REG_MEM, 0x08F69000),
+    (0x024A01BA, "e8418eac06", K_ACB_WAIT_REG_MEM, 0x08F69000),
+    (0x0315F053, "e8a89fe005", K_ACB_WAIT_REG_MEM, 0x08F69000),
+    (0x032366E1, "e81a29d305", K_ACB_WAIT_REG_MEM, 0x08F69000),
 )
 
 
