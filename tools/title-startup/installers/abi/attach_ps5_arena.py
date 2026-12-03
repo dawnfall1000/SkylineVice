@@ -73,6 +73,7 @@ from installers.sched.attach_ps5_row180_c26 import EXPORTS as ROW180_C26, instal
 from installers.sched.attach_ps5_row180_c26_planner import EXPORTS as ROW180_C26_PLANNER, install_row180_c26_planner
 from installers.sched.attach_ps5_row180_c26_readers3 import EXPORTS as ROW180_C26_READERS3, install_row180_c26_readers3
 from installers.sched.attach_ps5_row180_post_weather import EXPORTS as ROW180_POST_WEATHER, install_row180_post_weather
+from installers.sched.attach_ps5_row180_p2_c11_cont import EXPORTS as ROW180_P2_C11_CONT, install_row180_p2_c11_cont
 from installers.prim.attach_ps5_toolkit_ops import EXPORTS as TOOLKIT_OPS, install_toolkit_ops
 from installers.sched.attach_ps5_row180_c07c08 import EXPORTS_C09 as ROW180_C09, install_row180_c09_bind
 from installers.sched.attach_ps5_row180_next import EXPORTS as ROW180_NEXT, install_row180_next
@@ -276,7 +277,7 @@ def align_up(value, alignment):
 
 
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
-           arm_c11_aliases=False, arm_c26=False):
+           arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False):
     if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
         raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
 
@@ -614,6 +615,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + (ROW180_C26_READERS3 if arm_c26 else ())
         + (ROW180_POST_WEATHER if arm_c11_aliases else ())
+        + (ROW180_P2_C11_CONT if arm_p2_c11_cont else ())
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4940,6 +4942,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_tail(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_intern_alt(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_post_weather(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=arm_c11_aliases)
+    install_row180_p2_c11_cont(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=arm_p2_c11_cont)
     install_postgroup(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_postgroup_sites(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_postgroup_map(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5184,13 +5187,14 @@ def main():
     parser.add_argument("--observe-txd-descriptors", action="store_true")
     parser.add_argument("--observe-map-stream", action="store_true")
     parser.add_argument("--arm-c11-aliases", action="store_true", help="enable the four C11 alias routes")
+    parser.add_argument("--arm-p2-c11-cont", action="store_true", help="skip the readerless C11 continuation alias at 0386980E (needs the matching DLL)")
     parser.add_argument("--arm-c26", action="store_true", help="offline C26 planner + reader fixture; do not boot without the pass provider")
     args = parser.parse_args()
     result = attach(
         bytearray(args.input.read_bytes()),
         observe_txd_descriptors=args.observe_txd_descriptors,
         observe_map_stream=args.observe_map_stream,
-        arm_c11_aliases=args.arm_c11_aliases, arm_c26=args.arm_c26,
+        arm_c11_aliases=args.arm_c11_aliases, arm_c26=args.arm_c26, arm_p2_c11_cont=args.arm_p2_c11_cont,
     )
     with args.output.open("xb") as out:
         out.write(result)
