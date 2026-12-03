@@ -46,6 +46,7 @@ from installers.sched.attach_ps5_row180_rope import EXPORTS as ROW180_ROPE, inst
 from installers.post.attach_ps5_indirect_lighting import EXPORTS as INDIRECT_LIGHTING, install_indirect_lighting
 from installers.sched.attach_ps5_row180_ph_g2 import EXPORTS as ROW180_PH_G2, install_row180_ph_g2
 from installers.effects.attach_ps5_effect_registry import EXPORTS as EFFECT_REGISTRY, install_effect_registry
+from installers.effects.attach_ps5_effect_params import EXPORTS as EFFECT_PARAMS, install_effect_params
 from installers.sched.attach_ps5_row180_tailB import EXPORTS as ROW180_TAILB, install_row180_tailB
 from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEATHERING3, install_row180_weathering3
 from installers.sched.attach_ps5_row180_billboard_readers import EXPORTS as ROW180_BB_READERS, install_row180_billboard_readers
@@ -607,7 +608,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + POSTGROUP
         + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS + CRENDERER_INIT
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
-        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY
+        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4956,6 +4957,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     camera_guards = []
     for slot in range(6):
