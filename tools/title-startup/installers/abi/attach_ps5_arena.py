@@ -164,6 +164,7 @@ from installers.sched.attach_ps5_postgroup_sites import EXPORTS as POSTGROUP_SIT
 from installers.sched.attach_ps5_postgroup_map import EXPORTS as POSTGROUP_MAP, install_postgroup_map
 from installers.sched.attach_ps5_postgroup_p6_rows import EXPORTS as POSTGROUP_P6, install_postgroup_p6_rows
 from installers.prim.attach_ps5_prim_keyedtarget import EXPORTS as PRIM_KEYEDTARGET, install_prim_keyedtarget
+from installers.prim.attach_ps5_prim_keyedextra import EXPORTS as PRIM_KEYEDEXTRA, install_prim_keyedextra
 from installers.prim.attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily
 from installers.sched.attach_ps5_row180_c06c09 import install_row180_c06c09
 from installers.sched.attach_ps5_row180_c06c09_readers import install_row180_c06c09_readers
@@ -614,7 +615,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
-        + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + POSTGROUP
+        + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + POSTGROUP
         + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS + CRENDERER_INIT
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
         + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
@@ -4974,6 +4975,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # anchors. keyedtarget after the last app_retarget; rawview LAST because
     # ph_g5/typed-grid check the 0135DB40 prologue through read_instructions.
     install_prim_keyedtarget(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_prim_keyedextra(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_rawview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
