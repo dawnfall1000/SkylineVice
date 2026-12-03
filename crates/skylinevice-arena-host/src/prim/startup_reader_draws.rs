@@ -590,16 +590,27 @@ fn image_handle(binding: &NativeBinding) -> Option<vk::Image> {
 /// arguments after ctx: indexed (count, first index, vertex offset), auto
 /// (count, first vertex, -).
 pub(crate) unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32) -> Result<u32> {
-    unsafe { draw_primitive(image, op, ctx, a, b, c, 1, false) }
+    unsafe { draw_primitive(image, op, ctx, a, b, c, 1, false, false, 0) }
 }
 
 /// Shared draw owner for 00074A50 (count, instance count, offset).
 /// Keep the offset's unresolved UC register semantics out of the Native path.
 pub(crate) unsafe fn rectangle_entry(image: usize, ctx: usize, count: u32, instances: u32, offset: u32) -> Result<u32> {
-    unsafe { draw_primitive(image, OP_DRAW_AUTO, ctx, count, offset, 0, instances, true) }
+    unsafe { draw_primitive(image, OP_DRAW_AUTO, ctx, count, 0, 0, instances, true, true, offset) }
 }
 
-unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, rectangle: bool) -> Result<u32> {
+/// Retail direct auto (`0001F280`): no quad conversion or explicit UC write.
+pub(crate) unsafe fn direct_auto_entry(image: usize, ctx: usize, count: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, OP_DRAW_AUTO, ctx, count, 0, 0, 1, true, false, 0) }
+}
+
+/// Retail instanced indexed (`00300190`): count, instances, first index, UC.
+/// The final draw receives an index address, not a vertex-base adjustment.
+pub(crate) unsafe fn instanced_index_entry(image: usize, ctx: usize, count: u32, instances: u32, first_index: u32, uc: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, OP_DRAW_INDEXED, ctx, count, first_index, 0, instances, true, false, uc) }
+}
+
+unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, scoped: bool, rectangle: bool, uc: u32) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     let indexed = op == OP_DRAW_INDEXED;
     let primitive = unsafe { rd::<u8>(ctx + CTX_PRIMITIVE) };
@@ -645,7 +656,7 @@ unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
     } else {
         problems.push("no linked pass bound".into());
     }
-    let quads = !indexed && primitive == PRIMITIVE_QUADS;
+    let quads = !indexed && primitive == PRIMITIVE_QUADS && (!scoped || rectangle);
     let index_object = if indexed {
         Some(unsafe { rd::<usize>(ctx + CTX_INDEX_OBJECT) })
     } else if quads {
@@ -676,17 +687,35 @@ unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
         pending & CALLBACK_BITS == 0 || unsafe { rd::<usize>(ctx + CTX_CALLBACK) } == 0,
         "draw callback at ctx+121A0 is pending (not lowered)"
     );
-    // A native rectangle bypasses 00129BB0; do not skip its deferred drain.
-    ensure!(!rectangle || unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0, "rectangle draw has pending deferred renderer operations");
+    // These native entries bypass 00129BB0; do not skip its deferred drain.
+    ensure!(!scoped || unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0, "draw has pending deferred renderer operations");
+    ensure!(!scoped || rectangle || indexed || primitive != PRIMITIVE_QUADS,
+        "direct nonindexed quad topology is not lowered");
+    #[cfg(not(reader_chokes_fixture))]
+    let _scope = scoped.then(|| crate::startup_state_flush::enter_native_emitter(ctx));
     let enabled = unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } & DRAW_ENABLE != 0;
     if !enabled {
         // Stock emits no draw packet with these modifier bits clear.
         unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
         return Ok(NATIVE);
     }
-    ensure!(!rectangle || b == 0, "rectangle draw uses an unverified nonzero UC offset {b:#x}");
+    ensure!(uc == 0, "draw uses an unverified nonzero UC value {uc:#x}");
     let index_type = if indexed || quads {
-        Some(match if quads { 1 } else { unsafe { rd::<u8>(ctx + CTX_INDEX_SHIFT) } } {
+        Some(match if quads {
+            1
+        } else if scoped {
+            // FlushRetailPendingDrawState would derive 49064 from the engine
+            // index object when dirty. This native entry never writes that cache.
+            let object = index_object.context("missing index object")?;
+            ensure!(object != 0, "null index object");
+            match unsafe { rd::<u16>(object + 0x0c) } & 0x0fff {
+                2 => 1,
+                4 => 2,
+                element => bail!("unsupported index element {element}"),
+            }
+        } else {
+            unsafe { rd::<u8>(ctx + CTX_INDEX_SHIFT) }
+        } {
             1 => vk::IndexType::UINT16,
             2 => vk::IndexType::UINT32,
             shift => bail!("unsupported index size shift {shift}"),
@@ -704,6 +733,16 @@ unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
     } else {
         DrawCall::Auto { vertex_count: a, first_vertex: b, instances }
     };
+    if scoped {
+        if let (DrawCall::Indexed { first_index, index_count, .. }, Some(binding), Some(ty)) =
+            (call, index_binding.as_ref(), index_type)
+        {
+            let buffer = buffer_slice(binding, false)?;
+            let bytes = u64::from(if ty == vk::IndexType::UINT16 { 2u32 } else { 4u32 });
+            ensure!(buffer.offset % bytes == 0 && (u64::from(first_index) + u64::from(index_count)) * bytes <= buffer.range,
+                "indexed draw exceeds native buffer range");
+        }
+    }
     let targets = targets?;
     let mut color_formats = Vec::new();
     let mut extent: Option<vk::Extent2D> = None;
@@ -981,11 +1020,24 @@ fn subresource(sub: u32, img: &CopyImage) -> Result<Option<(u32, u32)>> {
     Ok(Some((sub % img.mips, (sub % per_plane) / img.mips)))
 }
 
-/// COPY entry. Native when both regions name native texture backings.
-pub(crate) unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize) -> Result<u32> {
+#[cfg(not(reader_chokes_fixture))]
+#[path = "startup_copy_transfer.rs"]
+mod copy_transfer;
+
+/// COPY entry. Check transfer-backed CPU/raw regions before the image-image arm.
+pub(crate) unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, caller: usize) -> Result<u32> {
     ensure!(ctx != 0 && dst != 0 && src != 0, "null copy argument");
     let d = unsafe { read_region(dst) };
     let s = unsafe { read_region(src) };
+    // Stock replay reaches the incumbent G2 interior arm at 0026AA1C for
+    // this return word. Do not steal it, even when operands have native roots.
+    if caller.checked_sub(image) == Some(PE_SHIFT + 0x011f_5fb4) {
+        return Ok(STOCK);
+    }
+    #[cfg(not(reader_chokes_fixture))]
+    if unsafe { copy_transfer::try_copy(image, ctx, dst, src, &d, &s)? } {
+        return Ok(NATIVE);
+    }
     // Src kind 1 = engine CPU bytes (0026A900 first arm); only the
     // destination object can be native then.
     let dst_native = if d.object != 0 { unsafe { owners::copy_image(image, d.object)? } } else { None };
@@ -1135,7 +1187,7 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx
     match op {
         OP_DRAW_INDEXED => bridge("DRAW-INDEXED 0008DF30", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
         OP_DRAW_AUTO => bridge("DRAW-AUTO 0006E830", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
-        OP_COPY => bridge("COPY 0026A900", || unsafe { copy_entry(image, ctx, a, b) }),
+        OP_COPY => bridge("COPY 0026A900", || unsafe { copy_entry(image, ctx, a, b, c) }),
         _ => {
             eprintln!("SkylineVice reader draw: unknown op {op:#x}");
             STOP

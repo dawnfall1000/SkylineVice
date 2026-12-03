@@ -14,6 +14,8 @@ const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const STOP: u32 = 2;
 const DRAW_RECTANGLE: u32 = 0x0007_4a50;
+const DRAW_DIRECT_AUTO: u32 = 0x0001_f280;
+const DRAW_INSTANCED_INDEX: u32 = 0x0030_0190;
 const DISPATCH: u32 = 0x0092_0b80;
 const COMPUTE_ENABLE: usize = 0x1e6a0;
 const COMPUTE_CALLBACK: usize = 0x121a0;
@@ -27,13 +29,14 @@ const PE_BIAS: usize = 0x10000;
 /// exact native bindings. Immutable sets (and their buffers/images) and the
 /// pipeline/layout must all be held alive by `lease` until GPU retirement.
 /// The producer owns barriers, descriptor compatibility, render-scope exit,
-/// and any push constants; this owner only records the final dispatch.
+/// and any push constants other than the verified eight-byte compute payload.
 #[allow(dead_code)] // called by the producer when its bind and pipeline owners are integrated
 pub(crate) struct PreparedCompute {
     pub(crate) pipeline: vk::Pipeline,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) descriptor_sets: Vec<vk::DescriptorSet>,
     pub(crate) max_groups: [u32; 3],
+    pub(crate) push_constants: Option<[u8; 8]>,
     pub(crate) generation: u64,
     pub(crate) lease: Lease,
 }
@@ -83,7 +86,7 @@ pub(crate) unsafe fn with_compute_pass<T>(
     Ok(body())
 }
 
-fn record_compute(rec: &mut Recording<'_>, pass: &PreparedCompute, groups: [u32; 3]) -> Result<()> {
+pub(crate) fn record_compute(rec: &mut Recording<'_>, pass: &PreparedCompute, groups: [u32; 3]) -> Result<()> {
     ensure!(
         pass.generation != 0 && pass.generation == rec.frame,
         "stale prepared compute generation"
@@ -125,6 +128,9 @@ fn record_compute(rec: &mut Recording<'_>, pass: &PreparedCompute, groups: [u32;
                 &[],
             );
         }
+        if let Some(params) = &pass.push_constants {
+            rec.device.cmd_push_constants(rec.command, pass.layout, vk::ShaderStageFlags::COMPUTE, 0, params);
+        }
         rec.device
             .cmd_dispatch(rec.command, groups[0], groups[1], groups[2]);
     }
@@ -159,7 +165,7 @@ unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
     Ok(NATIVE)
 }
 
-/// Shared SysV argument marshalling: (image, engine entry VA, context, a, b, c).
+/// Shared SysV marshalling: (image, ELF entry, ctx, RSI, RDX, RCX, R8).
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_menu_emit(
     image: usize,
@@ -168,10 +174,15 @@ pub unsafe extern "sysv64" fn skylinevice_menu_emit(
     a: u32,
     b: u32,
     c: u32,
+    d: u32,
 ) -> u32 {
     match std::panic::catch_unwind(|| match entry {
         DRAW_RECTANGLE => unsafe {
             crate::startup_reader_draws::rectangle_entry(image, ctx, a, b, c)
+        },
+        DRAW_DIRECT_AUTO => unsafe { crate::startup_reader_draws::direct_auto_entry(image, ctx, a) },
+        DRAW_INSTANCED_INDEX => unsafe {
+            crate::startup_reader_draws::instanced_index_entry(image, ctx, a, b, c, d)
         },
         DISPATCH => unsafe { dispatch(image, ctx, [a, b, c]) },
         _ => anyhow::bail!("unknown emitter entry {entry:#x}"),

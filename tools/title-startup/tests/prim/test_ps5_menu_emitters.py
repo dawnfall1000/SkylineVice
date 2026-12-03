@@ -1,4 +1,4 @@
-"""Validate byte windows and exercise both emitted x64 entry thunks (no title boot)."""
+"""Validate byte windows and exercise the emitted x64 entry thunks (no title boot)."""
 
 import argparse
 import ctypes as C
@@ -20,7 +20,7 @@ def preflight(root):
             read = lambda r, n: reader(data, r, n)
             scene, patches = bytearray(), []
             args = (0x0A000000, lambda _: 0x0A001000)
-            assert cut.install_menu_emitters(scene, *args, lambda *p: patches.append(p), read) == 2
+            assert cut.install_menu_emitters(scene, *args, lambda *p: patches.append(p), read) == len(cut.ENTRIES)
             assert [p[0] for p in patches] == [cut._pe(x) for x in cut.ENTRIES]
             for va, _ in windows:
                 spot = cut._pe(va)
@@ -34,7 +34,7 @@ def preflight(root):
                     assert not code and not writes
                 else:
                     raise AssertionError(f'accepted corrupt window {va:#x}')
-        print(f'{path.name}: both entry windows and all seven anchors checked')
+        print(f'{path.name}: {len(cut.ENTRIES)} entry windows and {len(cut.ANCHORS)} anchors checked')
 
 
 def run_x64():
@@ -76,29 +76,30 @@ def run_x64():
             # Replayed stock body saves the original four GPR arguments, then
             # undoes the original 8-byte prologue before the caller return.
             stock = bytearray()
-            for i, op in enumerate(('48893d', '488935', '488915', '48890d')):
+            for i, op in enumerate(('48893d', '488935', '488915', '48890d', '4c8905')):
                 stock += bytes.fromhex(op) + rel(CELL + 0x40 + i * 8, site + 8 + len(stock) + 7)
             put(site + 8, stock + bytes.fromhex('415e415f5db8a0000000c3'))
-            ctx, a, b, c = 0x1234567887654321, 21, 32, 43
+            ctx, a, b, c, d = 0x1234567887654321, 21, 32, 43, 54
             stub = bytearray.fromhex('5355565741544155415641574881ec58010000')
-            for mov, value in zip(('48bf', '48be', '48ba', '48b9', '48b8'), (ctx, a, b, c, 0x91)):
+            for mov, value in zip(('48bf', '48be', '48ba', '48b9', '49b8', '48b8'), (ctx, a, b, c, d, 0x91)):
                 stub += bytes.fromhex(mov) + q(value)
             stub += b'\xe8' + rel(site, WRAP + len(stub) + 5)
             put(WRAP, stub + bytes.fromhex('4881c458010000415f415e415d415c5f5e5d5bc3'))
             bridge = bytearray()
             for i, op in enumerate(('48893d', '488935', '488915', '48890d', '4c8905', '4c890d')):
                 bridge += bytes.fromhex(op) + rel(CELL + i * 8, BRIDGE + len(bridge) + 7)
+            bridge += bytes.fromhex("488b442408488905") + rel(CELL + 48, BRIDGE + len(bridge) + 12)
             for status, expected in ((0, 0xa0), (1, 0x91), (2, 0xd2)):
                 put(CELL, bytes(0x80))
                 put(BRIDGE, bridge + b'\xb8' + struct.pack('<I', status) + b'\xc3')
                 assert C.CFUNCTYPE(C.c_uint64)(base + WRAP)() == expected
-                assert struct.unpack('<6Q', C.string_at(base + CELL, 48)) == (base, entry, ctx, a, b, c)
-                assert struct.unpack('<4Q', C.string_at(base + CELL + 0x40, 32)) == ((ctx, a, b, c) if status == 0 else (0,) * 4)
-        assert len(traps) == 2
+                assert struct.unpack('<7Q', C.string_at(base + CELL, 56)) == (base, entry, ctx, a, b, c, d)
+                assert struct.unpack('<5Q', C.string_at(base + CELL + 0x40, 40)) == ((ctx, a, b, c, d) if status == 0 else (0,) * 5)
+        assert len(traps) == len(cut.ENTRIES)
     finally:
         api.RemoveVectoredExceptionHandler(token)
         api.VirtualFree(base, 0, 0x8000)
-    print('Both x64 cuts: exact bridge args, stock replay, native return, focused UD2')
+    print('All x64 cuts: exact bridge args, stock replay, native return, focused UD2')
 
 
 if __name__ == '__main__':

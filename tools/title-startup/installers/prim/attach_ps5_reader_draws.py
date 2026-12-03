@@ -60,6 +60,11 @@ ANCHORS = (
     (0x0006EA12, "4d8ba6d8210100"),          # ctx+121D8 linked pass
     (0x0006EDB0, "498b44f640"),              # A slot ctx+40
     (0x0026A945, "8b9f90e60100"),            # COPY deferred ops ctx+1E690
+    # 0026AA1C is byte-checked and patched earlier by the incumbent G2 installer.
+    (0x0026AF6E, "4903442410"),              # CPU DMA destination byte offset
+    (0x0026AF83, "e828e1cf08"),              # DMA producer
+    (0x0026B06F, "81e1f0ffff00"),            # raw dispatch 16-byte/24-bit range
+    (0x0026B0F6, "e835decf08"),              # raw dispatch
 )
 SYMBOLS = {"draw": b"skylinevice_reader_draw"}
 EXPORTS = tuple(SYMBOLS.values())
@@ -75,7 +80,10 @@ def entry_thunk(base, op, iats):
     t.emit("498b5320")          # rdx = ctx (rdi)
     t.emit("498b4b28")          # rcx = a   (rsi)
     t.emit("4d8b4330")          # r8  = b   (rdx)
-    t.emit("4d8b4b38")          # r9  = c   (rcx)
+    if op == OP_COPY:
+        t.emit("4d8b8bd0000000")  # r9 = original guest return word
+    else:
+        t.emit("4d8b4b38")        # r9 = c (rcx)
     t.emit(_mov_esi(op))
     t.image()
     t.call("draw")

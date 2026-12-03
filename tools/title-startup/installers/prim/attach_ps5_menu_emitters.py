@@ -4,7 +4,9 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 RECTANGLE = 0x00074A50
 DISPATCH = 0x00920B80
-ENTRIES = (RECTANGLE, DISPATCH)
+DIRECT_AUTO = 0x0001F280
+INSTANCED_INDEX = 0x00300190
+ENTRIES = (RECTANGLE, DISPATCH, DIRECT_AUTO, INSTANCED_INDEX)
 PROLOGUE = "554889e541574156"
 WINDOWS = tuple((va, PROLOGUE) for va in ENTRIES)
 ANCHORS = (
@@ -15,6 +17,10 @@ ANCHORS = (
     (0x00074DDB, "e86043ef08"),           # quad index path
     (0x00920C57, "458b8424a0e6010041f6c001750f"),  # compute-enable gate
     (0x00920C94, "e997826408"),           # stock dispatch tail jump
+    (0x0001F394, "e817a81000"),           # direct auto state flush
+    (0x0001F3E7, "e8449df408"),           # direct auto packet
+    (0x0030027E, "e82d99e2ff"),           # indexed state flush
+    (0x00300305, "e9368ec608"),           # indexed tail jump
 )
 EXPORTS = (b"skylinevice_menu_emit",)
 
@@ -28,7 +34,12 @@ def entry_thunk(base, entry, iat):
     t.emit("4d8b4b38")          # r9  = c (rcx)
     t.emit(b"\xbe" + entry.to_bytes(4, "little"))
     t.image()
+    t.emit("4883ec10")          # aligned stack argument area, separate from YMM spill
+    t.emit("4d8b4318")          # r8 = guest r8 (temporary; reload b below)
+    t.emit("4c890424")          # arg 7 = guest r8
+    t.emit("4d8b4330")          # r8 = b
     t.call("emit")
+    t.emit("4883c410")
     t.emit("83f801")
     t.rel("0f84", "native")
     t.emit("85c0")
