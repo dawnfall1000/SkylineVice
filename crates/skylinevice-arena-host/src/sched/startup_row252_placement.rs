@@ -164,6 +164,14 @@ pub(crate) enum PlacedView {
         range: vk::ImageSubresourceRange,
         components: vk::ComponentMapping,
     },
+    /// A C16 storage record, possibly the stock whole-chain companion.
+    /// A Vulkan storage image descriptor binds exactly one chosen level.
+    G4StorageMips {
+        bank: crate::startup_output::startup_transient_transition::G4MipViews,
+        format: vk::Format,
+        base_mip: u32,
+        mips: u32,
+    },
     /// Raw/structured alias as a storage-buffer range, not a texel view.
     Buffer {
         buffer: vk::Buffer,
@@ -323,6 +331,57 @@ pub(crate) struct PlacedTransientView {
     pub(crate) depth_planes: Option<DepthPlanes>,
     pub(crate) descriptor: NativeDescriptorId,
     pub(crate) backing: PlacedTransient,
+}
+
+impl PlacedView {
+    fn g4_storage_level(self, relative_mip: u32) -> Result<(vk::ImageView, vk::ImageSubresourceRange)> {
+        let Self::G4StorageMips { bank, base_mip, mips, .. } = self else {
+            bail!("not a C16 G4 storage record");
+        };
+        let mip = base_mip.checked_add(relative_mip).context("G4 storage mip overflow")?;
+        ensure!(relative_mip < mips && mip < bank.count, "C16 G4 storage mip outside view range");
+        let view = *bank.levels.get(mip as usize).context("G4 storage bank bounds")?;
+        ensure!(view != vk::ImageView::null(), "missing C16 G4 storage level");
+        Ok((view, single_color_range().base_mip_level(mip)))
+    }
+}
+
+impl PlacedTransientView {
+    /// Lower an engine write to an explicitly selected level of its storage view.
+    /// Return the exact subresource for the pass recorder's transition to GENERAL;
+    /// retain the placement (and its root/view bank) through the recording fence.
+    pub(crate) fn g4_storage_write(
+        &self,
+        title_image: *const u8,
+        relative_mip: u32,
+        commands: &mut FrameCommands,
+        frame: FrameGeneration,
+        pass: u32,
+    ) -> Result<(vk::Image, vk::ImageSubresourceRange, vk::DescriptorImageInfo)> {
+        ensure!(self.role == ViewRole::Storage, "G4 write requires a storage record");
+        let (view, range) = self.view.g4_storage_level(relative_mip)?;
+        let PlacedHandle::Image { image, usage, .. } = self.backing.handle else {
+            bail!("G4 write requires an image backing");
+        };
+        ensure!(usage.contains(vk::ImageUsageFlags::STORAGE), "G4 backing is not writable");
+        let TransientKey::Guest { backing } = self.backing.key else {
+            bail!("G4 write has no stock backing identity");
+        };
+        let PlacedView::G4StorageMips { bank, .. } = self.view else {
+            bail!("not a C16 G4 storage record");
+        };
+        let current = resolve_transient_view(title_image, self.view_record, pass)?;
+        ensure!(current.descriptor == self.descriptor && current.backing.key == self.backing.key,
+            "stale G4 placement generation");
+        let live = TEXTURES.lock().ok().context("transient texture owner lock poisoned")?
+            .get(&(title_image.addr(), backing))
+            .is_some_and(|texture| texture.image == image && texture.g4_mips == Some(bank));
+        ensure!(live, "retired G4 mip backing");
+        self.backing.retain_for_recording(commands, frame, pass)?;
+        Ok((image, range, vk::DescriptorImageInfo::default()
+            .image_view(view)
+            .image_layout(vk::ImageLayout::GENERAL)))
+    }
 }
 
 /// Native owners without a guest backing describe their resource here.
@@ -1410,6 +1469,10 @@ unsafe fn build(
                                     ensure!(texture.views.attachment.is_some() && texture.views.sampled.is_some(),
                                         "prebound depth image lacks the keyed-target depth contract");
                                     vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED
+                                } else if let Some(bank) = texture.g4_mips {
+                                    ensure!(row.usage & 0x80 != 0 && u32::from(shape.mips) == bank.count,
+                                        "prebound C16 G4 mip bank disagrees with its planner row");
+                                    vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE
                                 } else {
                                     vk::ImageUsageFlags::empty()
                                 },
@@ -1786,6 +1849,27 @@ unsafe fn build(
                     let texture = prebound
                         .get(&guest.backing)
                         .context("missing prebound lease")?;
+                    if let Some(bank) = texture.g4_mips {
+                        ensure!(
+                            mode == 0 && selector == 2 && base_layer == 0 && layers == 1
+                                && total_layers == 1 && mips != 0
+                                && base_mip.checked_add(mips).is_some_and(|end| end <= bank.count)
+                                && usage.contains(role_usage),
+                            "{key:?}: unsupported C16 G4 view recipe"
+                        );
+                        let view = if guest.role == ViewRole::Storage {
+                            PlacedView::G4StorageMips { bank, format, base_mip, mips }
+                        } else {
+                            // 01BCA490 recipes may select a span (including just
+                            // one level); never substitute the whole root view.
+                            unsafe {
+                                create_view(device, &mut owned, image, vk::ImageViewType::TYPE_2D,
+                                    format, range, role_usage, mapped.swizzle)?
+                            }
+                        };
+                        placed_views.insert(guest.record, (key, guest.role, view, depth_planes));
+                        continue;
+                    }
                     ensure!(
                         base_mip == 0
                             && base_layer == 0
@@ -2312,4 +2396,31 @@ pub unsafe extern "sysv64" fn skylinevice_reset_transient_placement(image: *cons
         Ok(u32::from(retire_transient_placements(image)?))
     })
     .unwrap_or(STATUS_REJECT)
+}
+
+#[cfg(test)]
+mod g4_mip_tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    #[test]
+    fn g4_storage_mip_binding_keeps_absolute_level_and_alias_bounds() {
+        for count in [3, 8] {
+            let bank = crate::startup_output::startup_transient_transition::G4MipViews {
+                levels: std::array::from_fn(|i| vk::ImageView::from_raw(i as u64 + 0x100)),
+                count,
+            };
+            let record = |base_mip, mips| PlacedView::G4StorageMips {
+                bank, format: vk::Format::R16_UNORM, base_mip, mips,
+            };
+            let last = count - 1;
+            for (record, relative) in [(record(last, 1), 0), (record(0, count), last)] {
+                let (view, range) = record.g4_storage_level(relative).unwrap();
+                assert_eq!(view, bank.levels[last as usize]);
+                assert_eq!((range.base_mip_level, range.level_count, range.layer_count), (last, 1, 1));
+            }
+            assert!(record(last, 1).g4_storage_level(1).is_err());
+            assert!(record(0, count).g4_storage_level(count).is_err());
+        }
+    }
 }

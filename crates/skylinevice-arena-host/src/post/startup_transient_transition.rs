@@ -27,6 +27,14 @@ pub(crate) struct TransientViews {
     pub(crate) attachment: Option<vk::ImageView>,
 }
 
+/// The C16 G4 roots have at most eight levels. Every non-null entry is a
+/// STORAGE-only view of that single absolute mip, owned by the texture lease.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct G4MipViews {
+    pub(crate) levels: [vk::ImageView; 8],
+    pub(crate) count: u32,
+}
+
 /// Keep a clone in the recording and in its submission until the fence completes.
 #[derive(Clone)]
 pub(crate) struct TransientTexture {
@@ -35,6 +43,7 @@ pub(crate) struct TransientTexture {
     pub(crate) last_pass: u16,
     pub(crate) image: vk::Image,
     pub(crate) views: TransientViews,
+    pub(crate) g4_mips: Option<G4MipViews>,
     pub(crate) lease: Arc<dyn Send + Sync>,
 }
 
@@ -78,7 +87,37 @@ pub(crate) unsafe fn publish_transient_texture(
     views: TransientViews,
     lease: Arc<dyn Send + Sync>,
 ) -> Result<()> {
+    unsafe {
+        publish_transient_texture_with_g4_mips(
+            image, backing, first_pass, last_pass, image_handle, views, lease, None,
+        )
+    }
+}
+
+/// Same contract as `publish_transient_texture`; `g4_mips` must be views of
+/// the supplied image at the indexed levels, all owned by `lease`.
+pub(crate) unsafe fn publish_transient_texture_with_g4_mips(
+    image: *const u8,
+    backing: usize,
+    first_pass: u16,
+    last_pass: u16,
+    image_handle: vk::Image,
+    views: TransientViews,
+    lease: Arc<dyn Send + Sync>,
+    g4_mips: Option<G4MipViews>,
+) -> Result<()> {
     let id = unsafe { backing_id(backing)? };
+    if let Some(bank) = g4_mips {
+        let count = bank.count as usize;
+        ensure!(
+            (2..=bank.levels.len()).contains(&count)
+                && views.storage == Some(bank.levels[0])
+                && views.sampled.is_some()
+                && views.attachment.is_none()
+                && bank.levels[..count].iter().all(|v| *v != vk::ImageView::null()),
+            "incomplete G4 storage mip publication"
+        );
+    }
     ensure!(
         !image.is_null() && first_pass <= last_pass && last_pass <= u8::MAX.into(),
         "invalid transient title image or pass lifetime"
@@ -105,6 +144,7 @@ pub(crate) unsafe fn publish_transient_texture(
                 && current.last_pass == last_pass
                 && current.image == image_handle
                 && current.views == views
+                && current.g4_mips == g4_mips
                 && Arc::ptr_eq(&current.lease, &lease),
             "transient ID {id:#x} requires retirement before replacement"
         );
@@ -124,6 +164,7 @@ pub(crate) unsafe fn publish_transient_texture(
             last_pass,
             image: image_handle,
             views,
+            g4_mips,
             lease,
         },
     );

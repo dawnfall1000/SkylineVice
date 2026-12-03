@@ -441,6 +441,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .depth_clamp(depth_clamp)
             .image_cube_array(features.features.image_cube_array != 0)
             .texture_compression_bc(features.features.texture_compression_bc != 0)
+            .shader_storage_image_extended_formats(
+                features.features.shader_storage_image_extended_formats == vk::TRUE,
+            )
             .sampler_anisotropy(features.features.sampler_anisotropy == vk::TRUE);
         if relative_present_timing.is_ok() && timing.relative_time() == vk::FALSE {
             relative_present_timing = Err("Vulkan device does not support presentAtRelativeTime");
