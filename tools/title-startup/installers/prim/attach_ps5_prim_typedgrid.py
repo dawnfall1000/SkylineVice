@@ -40,17 +40,23 @@ WINDOWS = ENTRY_WINDOWS + LIFECYCLE_WINDOWS
 
 
 def entry_thunk(base, site, resume, iat, original=PROLOGUE):
-    """SysV (image, ELF entry, spill*); 0 stock, 1 owned, else focused stop."""
+    """SysV (image, ELF entry, spill*); 0 stock, 1 owned (null result), 3 owned root
+    (RAX = the record the host wrote at spill+0x40, r22-p2), else focused stop."""
     t = _Thunk(base, resume - len(bytes.fromhex(original)), original, {"entry": iat})
     t.emit("488b942400020000")  # RDX = _SAVE spill pointer
     t.image()
     t.emit(b"\xbe" + site.to_bytes(4, "little"))
     t.call("entry")
+    t.emit("83f803")
+    t.rel("0f84", "owned_root")
     t.emit("83f801")
     t.rel("0f87", "reject")
     t.rel("0f82", "stock")
     t.restore()
     t.emit("31c0c3")  # Native identity is in the host registry, no guest object.
+    t.at("owned_root")
+    t.restore()       # RAX = host-published engine record; the stack is untouched at entry
+    t.emit("c3")
     t.at("stock")
     t.restore()
     t.replay()

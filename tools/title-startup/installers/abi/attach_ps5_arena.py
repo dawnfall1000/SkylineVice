@@ -183,6 +183,8 @@ from installers.sched.attach_ps5_row180_c08_lanes import EXPORTS as ROW180_C08_L
 from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
 from installers.prim.attach_ps5_prim_misc import EXPORTS as PRIM_MISC, install_prim_misc
 from installers.prim.attach_ps5_seeded_uniform import EXPORTS as SEEDED_UNIFORM, install_seeded_uniform
+from installers.prim.attach_ps5_seeded_uniform_guards import install_seeded_uniform_guards
+from installers.prim.attach_ps5_grid_roots import EXPORTS as GRID_ROOTS, install_grid_roots
 from installers.prim.attach_ps5_rawview_pool import EXPORTS as RAWVIEW_POOL, install_rawview_pool
 from installers.prim.attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
@@ -638,6 +640,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + SYNC_PRIMS
         + (INPUT_EXPORTS if arm_input else ())
         + (quality_live.EXPORT,)
+        + GRID_ROOTS  # r22-p2: appended last so earlier IAT ordinals are unchanged
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4995,7 +4998,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     verify_ui_batch_windows(read_instructions)
     install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_seeded_uniform(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=False)
+    # r22-p2: the stage-3 uniform owner is enabled together with guards on every
+    # stock F-table reader clone, and with the shared 025D58D0 grid-root owner
+    # (producer = typed-grid entry result 3, retirement = 002F0BE0 + 0330C590).
+    install_seeded_uniform(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=True)
+    install_seeded_uniform_guards(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_grid_roots(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_menu_emitters(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p7 state-flush entries 00129BB0/002EC680: after reader_draws, before keyedtarget.
     install_state_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
