@@ -37,7 +37,7 @@
 //! module's buffer registry. Stock results, including null failures, reach the
 //! caller unchanged. Existing per-callsite owners are excluded by exact return word.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_output::startup_transient_transition::{
     TransientViews, publish_transient_texture, retire_transient_texture,
 };
@@ -310,9 +310,9 @@ unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> O
 // Engine format → Vulkan (local shim of the central startup_prim_formats API)
 // ---------------------------------------------------------------------------
 
-/// Same signature and fields as `crate::startup_prim_formats::engine_format_to_vk`
+/// Same signature and fields as `crate::vk_formats::engine_format_to_vk`
 /// (target/prim-formats-api.md). Replace this module with
-/// `use crate::startup_prim_formats::{EngineVkFormat, engine_format_to_vk};`
+/// `use crate::vk_formats::{EngineVkFormat, engine_format_to_vk};`
 /// once it lands. Rows from target/census/row252-formats.tsv (table 09E8DF00),
 /// render-target subset only; `view_mode` 0 (default full view) only.
 mod formats_shim {
@@ -321,7 +321,7 @@ mod formats_shim {
     //! creates views without a component mapping, so codes whose title lane
     //! route is not identity (15/57/5B/41) are refused (stock path) instead
     //! of being sampled with swapped lanes.
-    pub(crate) use crate::startup_prim_formats::EngineVkFormat;
+    pub(crate) use crate::vk_formats::EngineVkFormat;
 
     const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x57, 0x5b, 0x76];
 
@@ -329,7 +329,7 @@ mod formats_shim {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
             return None;
         }
-        crate::startup_prim_formats::engine_format_to_vk(code, view_mode)
+        crate::vk_formats::engine_format_to_vk(code, view_mode)
             .filter(|m| {
                 let i = ash::vk::ComponentSwizzle::IDENTITY;
                 let c = m.swizzle;

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, Weak};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 
-use super::RENDERER_POOL;
+use crate::vk_device::lock_renderer_pool;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 
 const BANK_ALIGNMENT: u64 = 64 * 1024;
@@ -37,9 +37,7 @@ impl GeometryArena {
             .lock()
             .map_err(|_| anyhow::anyhow!("geometry arena registry poisoned"))?;
         ensure!(live.is_none(), "prior geometry arena is still owned");
-        let pool = RENDERER_POOL
-            .lock()
-            .map_err(|_| anyhow::anyhow!("renderer pool lock poisoned"))?;
+        let pool = lock_renderer_pool()?;
         let pool = pool
             .as_ref()
             .context("missing geometry arena renderer device")?;

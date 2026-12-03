@@ -40,8 +40,8 @@
 //! until lowered; the shell-embedded `025D3360` roots have no static cell, so
 //! their readers cannot be enumerated and are listed as residual.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;

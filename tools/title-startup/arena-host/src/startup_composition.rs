@@ -13,7 +13,7 @@
 //! (0,0), (0,1), (1,1). Primitive 0x11 links as rect-list. Lower the
 //! fourth corner from the three VS results for an ordinary Vulkan strip.
 //! The acquired view and the sampled source lease replace guest descriptors.
-use crate::renderer_memory::RecordedPrimary;
+use crate::frame_primary::RecordedPrimary;
 use crate::renderer_memory::startup_regular_pass::{RecordedRegularPass, RegularColorSample};
 use crate::startup_callback_render::{INPUT, LOCATION, OUTPUT, Op, PUSH_CONSTANT, Spirv};
 use crate::startup_default_tail::EarlyImUse;

@@ -4,7 +4,7 @@
 #[path = "startup_postfx_splines_fixture.rs"]
 mod fixture;
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};

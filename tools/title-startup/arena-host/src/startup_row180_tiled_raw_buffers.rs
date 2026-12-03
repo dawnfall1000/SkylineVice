@@ -3,8 +3,8 @@
 //! (optional), 041FE84A/041FE873, 041FF960/041FF988. These are allocation and
 //! initialization cuts, not the later compute or indirect consumers.
 
-use crate::renderer_memory::with_startup_row180_tiled_raw_buffers;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::renderer_resources::with_startup_row180_tiled_raw_buffers;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};

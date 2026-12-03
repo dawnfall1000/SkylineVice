@@ -1,8 +1,8 @@
 //! Row 180 compute graph buffer ownership. No guest GPU descriptor is published.
 
 use super::{GRAPH, PE_SHIFT, skylinevice_row180_hair_graph_native};
-use crate::renderer_memory::with_startup_row180_compute_graph;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::renderer_resources::with_startup_row180_compute_graph;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_output::{effect_bridge_result, startup_full_effects::full_effects};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
@@ -248,7 +248,7 @@ mod tests {
     #[test]
     #[ignore = "needs a Vulkan device and the process-global renderer pool"]
     fn row180_compute_graph_vulkan() -> Result<()> {
-        ensure!(crate::renderer_memory::skylinevice_initialize_renderer_pool(256));
+        ensure!(crate::renderer_resources::skylinevice_initialize_renderer_pool(256));
         with_startup_row180_compute_graph(|instance, physical, device, resources| {
             let properties = unsafe { instance.get_physical_device_properties(physical) };
             eprintln!(

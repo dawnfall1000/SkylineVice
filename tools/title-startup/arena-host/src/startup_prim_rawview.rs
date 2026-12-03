@@ -31,9 +31,9 @@
 //! that owner publishes by its alias cell/generation since its guest root is null.
 //! A null pointer alone must never trigger immediate native admission here.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_prim_formats::engine_format_to_vk;
+use crate::vk_formats::engine_format_to_vk;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::BTreeMap;

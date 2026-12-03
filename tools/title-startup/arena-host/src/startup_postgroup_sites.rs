@@ -2,7 +2,7 @@
 //! Uses the typed-grid allocator/range owner, never a second resource for the alias.
 
 use crate::{
-    renderer_memory::with_startup_device,
+    vk_device::with_startup_device,
     startup_prim_typedgrid::{Bank, Binding, Cell, Geometry, Recipe, ViewKind},
 };
 #[cfg(test)]
@@ -330,7 +330,7 @@ mod tests {
                 &vk::DeviceCreateInfo::default().queue_create_infos(&queue_info),
                 None,
             )?;
-            use crate::{startup_font_atlas::OwnedBuffer, startup_frame_commands::FrameCommands};
+            use crate::{vk_buffers::OwnedBuffer, startup_frame_commands::FrameCommands};
             // Deliberate ELF-offset sentinels verify the bridge uses the PE cells.
             let mut guest = vec![0usize; (SHIFT + (ROOT - ALIAS) as usize) / 8 + 1];
             guest[0] = usize::MAX;

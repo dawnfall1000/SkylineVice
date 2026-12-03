@@ -1,10 +1,10 @@
 //! Row 189 sky/ambient buffer producers and the vehicle interior depth-bounds
 //! state/warmup. Guest GPU publications remain null.
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_map_states::{MapColorKey, MapDepthStencilKey};
 use crate::startup_output::effect_bridge_result;
-use crate::startup_prim_formats::{EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk};
+use crate::vk_formats::{EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::{

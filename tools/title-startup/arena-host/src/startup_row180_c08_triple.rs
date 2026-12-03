@@ -1008,7 +1008,7 @@ mod tests {
     #[test]
     #[ignore = "needs a Vulkan device"]
     fn vulkan_gpu_written_ring_is_visible_through_the_host_mapping() {
-        use crate::startup_font_atlas::OwnedBuffer;
+        use crate::vk_buffers::OwnedBuffer;
         unsafe {
             let entry = ash::Entry::load().unwrap();
             let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);

@@ -1,8 +1,8 @@
 //! Row 180 initialized two-lane structured bank, ELF 064D8979 -> 0394FD20.
 //! Keep the stock CPU source and 0x40 shell; replace the descriptor-backed
 //! children at the engine wrapper. No native handle goes into guest slots.
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Result, ensure};
 use ash::vk;

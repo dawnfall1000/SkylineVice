@@ -4,7 +4,7 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 #![allow(dead_code)]
 
-mod renderer_memory {
+mod vk_device {
     use anyhow::{Context, Result};
     use ash::{Device, Entry, Instance, vk};
     use std::sync::OnceLock;
@@ -57,8 +57,8 @@ mod renderer_memory {
     }
 }
 
-#[path = "../src/startup_font_atlas.rs"]
-mod startup_font_atlas;
+#[path = "../src/vk_buffers.rs"]
+mod vk_buffers;
 #[path = "../src/startup_prim_misc.rs"]
 mod startup_prim_misc;
 #[path = "../src/startup_row180_c08_post.rs"]
@@ -98,7 +98,7 @@ pub extern "C" fn fixture_descriptor(image: usize, aux: usize, out: *mut u64) ->
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_read_back(buffer: u64, offset: u64, len: u64, out: *mut u8) -> u32 {
     use ash::vk::Handle;
-    let d = renderer_memory::dev();
+    let d = vk_device::dev();
     unsafe {
         let dev = &d.device;
         let staging = dev
@@ -166,7 +166,7 @@ pub extern "C" fn fixture_live_views(image: usize) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_device_name(out: *mut u8, cap: usize) -> usize {
-    let d = renderer_memory::dev();
+    let d = vk_device::dev();
     let props = unsafe { d.instance.get_physical_device_properties(d.physical) };
     let name = props.device_name_as_c_str().unwrap().to_bytes();
     let n = name.len().min(cap);

@@ -6,7 +6,7 @@ use super::{
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
 use crate::startup_effect_semantics::EffectSemantics;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_ui_draw::{UiRetailBlend, UiRetailRaster, ui_rectangles};
 use crate::startup_ui_prepass_shader::{
     BLIT_COLOUR_VERTEX_STRIDE, blit_colour_attributes, blit_colour_constants, blit_colour_range,

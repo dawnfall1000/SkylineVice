@@ -666,7 +666,7 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
             unsafe { cell::<u8>(image, PENDING) } == 1,
             "terrain clear pending byte changed"
         );
-        crate::renderer_memory::with_startup_device(|instance, physical, _| {
+        crate::vk_device::with_startup_device(|instance, physical, _| {
             let fp = unsafe {
                 instance.get_physical_device_format_properties(physical, vk::Format::R16_UINT)
             };

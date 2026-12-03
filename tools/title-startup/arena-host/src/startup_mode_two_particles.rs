@@ -1,7 +1,7 @@
 //! Mode-two particle draw storage and deferred renderer completion labels.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_lod_resources::LodMarkerRecipe as CompletionRecipe;
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Context, ensure};

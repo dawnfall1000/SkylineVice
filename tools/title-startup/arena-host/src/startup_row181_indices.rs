@@ -3,8 +3,8 @@
 //! represents the Vulkan backing.
 
 use crate::{
-    renderer_memory::with_startup_row181_indices,
-    startup_font_atlas::OwnedBuffer,
+    renderer_resources::with_startup_row181_indices,
+    vk_buffers::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
     startup_output::effect_bridge_result,
 };

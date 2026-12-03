@@ -3,12 +3,12 @@
 #[path = "startup_main_postfx_warmup.rs"]
 pub(crate) mod warmup;
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::SemanticId;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_output::{effect_bridge_result, startup_full_effects::full_effects};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};

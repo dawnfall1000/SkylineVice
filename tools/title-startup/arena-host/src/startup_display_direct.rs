@@ -4,7 +4,7 @@
 //! backing identity; they do not alias other display banks or stock pages.
 
 use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_output::effect_bridge_result;
 use crate::startup_output::startup_transient_transition::{
     TransientViews, publish_transient_texture, retire_transient_texture,

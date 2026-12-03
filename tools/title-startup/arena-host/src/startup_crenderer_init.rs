@@ -204,7 +204,7 @@ unsafe fn read_object(obj: usize) -> Option<KeyObject> {
 #[cfg(not(crenderer_init_fixture))]
 mod owner {
     use super::*;
-    use crate::renderer_memory::with_eager_texture_upload;
+    use crate::stream_upload::with_eager_texture_upload;
     use crate::startup_prim_misc as misc;
     use crate::stream_upload::{AccessScope, BufferTarget, DestinationOwner, UploadCopy, UploadPoint, UploadQueue};
     use ash::vk;

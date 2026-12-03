@@ -21,8 +21,8 @@
 //! `025D3360` typed buffers, `014C9990` structured pairs, C19.
 
 use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_output::startup_transient_transition::{
     TransientViews, publish_transient_texture, retire_transient_texture,
 };
@@ -1781,7 +1781,7 @@ mod tests {
     #[test]
     #[ignore = "needs a Vulkan device and the process-global renderer pool"]
     fn g4_vulkan() -> Result<()> {
-        ensure!(crate::renderer_memory::skylinevice_initialize_renderer_pool(256));
+        ensure!(crate::renderer_resources::skylinevice_initialize_renderer_pool(256));
         let mut owner_block = vec![0u8; 0xc0 + 16];
         let owner_ptr = ((owner_block.as_mut_ptr().addr() + 15) & !15) as *mut u8;
         let owner = owner_ptr.addr();

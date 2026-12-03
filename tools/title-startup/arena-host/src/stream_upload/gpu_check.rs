@@ -5,6 +5,7 @@ use std::ffi::CStr;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 struct Gpu {
@@ -216,13 +217,13 @@ impl Drop for TempArchive {
 
 fn read_into_lease(
     gpu: &Gpu,
-    reader: &mut IocpReader<WriteLease>,
+    reader: &mut IocpReader<ReadLease>,
     archive: &Archive,
     offset: u64,
     lease: WriteLease,
-) -> ReadCompletion<WriteLease> {
+) -> ReadCompletion<ReadLease> {
     let id = reader
-        .read_into(archive, offset, lease.len(), lease)
+        .read_into(archive, offset, lease.len(), ReadLease(lease))
         .unwrap();
     gpu.unreaped_read.set(true);
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -403,8 +404,8 @@ fn streaming_upload_gpu() {
         device
             .wait_semaphores(
                 &vk::SemaphoreWaitInfo::default()
-                    .semaphores(&[uploads.timeline])
-                    .values(&[uploaded.value]),
+                    .semaphores(&[uploads.timeline()])
+                    .values(&[uploaded.value()]),
                 u64::MAX,
             )
             .unwrap();

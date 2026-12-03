@@ -30,7 +30,7 @@ use std::sync::{LazyLock, Mutex};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::startup_prim_formats::engine_format_to_vk;
+use crate::vk_formats::engine_format_to_vk;
 
 pub(crate) const PE_SHIFT: usize = 0x10000;
 

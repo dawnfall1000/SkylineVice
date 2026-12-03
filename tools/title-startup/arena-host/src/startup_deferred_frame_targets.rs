@@ -1,7 +1,7 @@
 //! Deferred frame targets built by 0386AD90, independent of effect declarations.
 
 use super::{AttachmentBinding, AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_output::effect_bridge_result;
 use crate::startup_output::startup_transient_transition::{
     TransientViews, publish_transient_texture, retire_transient_texture,

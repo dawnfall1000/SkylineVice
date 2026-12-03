@@ -6,7 +6,7 @@
 //! in FrameCommands through the actual last-use receipt.
 
 use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
@@ -505,7 +505,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_hair_extent_bank(
             height,
             [ordinal0, ordinal1, ordinal2],
             mode,
-            |allocate| crate::renderer_memory::with_startup_device(allocate),
+            |allocate| crate::vk_device::with_startup_device(allocate),
         )
     }
 }

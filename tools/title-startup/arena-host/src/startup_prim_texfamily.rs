@@ -19,7 +19,7 @@ use ash::{Device, Instance, vk};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}};
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 
 pub(crate) const STOCK: u32 = 0;
 pub(crate) const DONE: u32 = 1;
@@ -69,14 +69,14 @@ unsafe fn wr<T: Copy>(p: usize, v: T) {
 }
 
 // ---------------------------------------------------------------- local format shim
-// Same signature as `crate::startup_prim_formats::engine_format_to_vk` (published in
+// Same signature as `crate::vk_formats::engine_format_to_vk` (published in
 // target/prim-formats-api.md). Replace this module by that `use` when it lands.
 pub(crate) mod formats {
     //! Integrated: the central title table (`crate::startup_prim_formats`),
     //! restricted to this owner's former non-block colour code set. Non-identity
     //! lane routes (15/57/5B/41/73/7F) are refused (stock replay), except the codes in
     //! `SWIZZLED_SAMPLED_CODES` (0x57), which sampled views serve with a component mapping.
-    pub(crate) use crate::startup_prim_formats::EngineVkFormat;
+    pub(crate) use crate::vk_formats::EngineVkFormat;
 
     const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x47, 0x55, 0x56, 0x57, 0x5b, 0x73, 0x76, 0x7f];
 
@@ -84,7 +84,7 @@ pub(crate) mod formats {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
             return None;
         }
-        crate::startup_prim_formats::engine_format_to_vk(code, view_mode)
+        crate::vk_formats::engine_format_to_vk(code, view_mode)
             .filter(|m| is_identity(m.swizzle))
     }
 
@@ -100,7 +100,7 @@ pub(crate) mod formats {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
             return None;
         }
-        crate::startup_prim_formats::engine_format_to_vk(code, view_mode)
+        crate::vk_formats::engine_format_to_vk(code, view_mode)
             .filter(|m| is_identity(m.swizzle) || SWIZZLED_SAMPLED_CODES.contains(&code))
     }
 

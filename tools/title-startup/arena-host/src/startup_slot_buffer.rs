@@ -1,7 +1,7 @@
 //! Byte-buffer owner for the engine slot table initialized at ELF 0x05C5B460.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::sync::Mutex;

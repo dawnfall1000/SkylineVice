@@ -54,7 +54,7 @@
 //! through [`reader_resolver`] (registered with the reader-choke owner, which the
 //! draw/copy chokes call) or [`skylinevice_rawview_pool_is_native`].
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_prim_misc::{
     Descriptor, Gpu, Layout, Object, Plan, Tables, ViewOwner, plan_buffer_view, plan_range_view,
 };
@@ -566,7 +566,7 @@ pub(crate) fn texel_view(
             return Ok(None);
         };
         let stride = u64::from(
-            crate::startup_prim_formats::engine_format_to_vk(code, 0)
+            crate::vk_formats::engine_format_to_vk(code, 0)
                 .context("typed alias format left the verified table")?
                 .bytes_per_block
                 .max(1),

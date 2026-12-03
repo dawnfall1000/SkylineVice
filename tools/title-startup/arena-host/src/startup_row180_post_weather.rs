@@ -132,7 +132,7 @@ unsafe fn publish(image: usize, route: Route, a: usize, b: usize, c: usize) -> R
         (texture.first_pass, texture.last_pass) == (PASS, PASS),
         "wrong C11 pass interval"
     );
-    let mapped = crate::startup_prim_formats::engine_format_to_vk(0x1c, 0)
+    let mapped = crate::vk_formats::engine_format_to_vk(0x1c, 0)
         .context("no verified C11 UNORM view format")?;
     ensure!(
         mapped.aspect == vk::ImageAspectFlags::COLOR,

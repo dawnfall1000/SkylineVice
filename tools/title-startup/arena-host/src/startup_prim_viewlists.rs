@@ -2,13 +2,13 @@
 //! native recipes run after placement and before the original ready store.
 //! No guest list nodes, console handles or descriptors are produced here.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_output::startup_transient_transition::row252_placement::{
     NativeTransientDesc, PlacedHandle, STATUS_ALLOCATION, STATUS_NATIVE, TransientKey,
     enroll_native_transient, find_placed_transient, place_native_only_slots,
     retire_transient_placements,
 };
-use crate::startup_prim_formats::engine_format_to_vk;
+use crate::vk_formats::engine_format_to_vk;
 use ash::vk;
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};

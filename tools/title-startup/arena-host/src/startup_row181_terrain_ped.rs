@@ -1,9 +1,10 @@
 //! Row 181 Cut C. Include as a child of startup_targets; native objects never
 //! enter guest cells. Reader refusal is not descriptor publication or GPU use.
 use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::renderer_memory::{with_job_im_upload, with_startup_device};
+use crate::renderer_resources::with_job_im_upload;
+use crate::vk_device::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::{

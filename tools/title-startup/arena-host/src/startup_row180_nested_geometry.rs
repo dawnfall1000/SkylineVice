@@ -7,8 +7,8 @@
 //! `064AB179..BC` selects by the same modulo rule (`0021EC00`) and caches
 //! the selected root in the constant-buffer table. No GPU use observed yet.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_targets::startup_row180_nested_subsurface::skylinevice_row180_nested_subsurface_active;
 use anyhow::{Context, Result, ensure};
@@ -466,7 +466,7 @@ mod tests {
     #[test]
     #[ignore = "needs a Vulkan device and the process-global renderer pool"]
     fn mirror_nested_geometry_vulkan() -> Result<()> {
-        use crate::renderer_memory::{
+        use crate::renderer_resources::{
             create_startup_frame_commands, skylinevice_initialize_renderer_pool,
         };
         use crate::startup_targets::startup_mirror_targets::{
@@ -631,7 +631,7 @@ mod tests {
     #[test]
     #[ignore = "needs a Vulkan device and the process-global renderer pool"]
     fn row180_nested_geometry_vulkan() -> Result<()> {
-        use crate::renderer_memory::{
+        use crate::renderer_resources::{
             create_startup_frame_commands, skylinevice_initialize_renderer_pool,
         };
         assert!(skylinevice_initialize_renderer_pool(256));

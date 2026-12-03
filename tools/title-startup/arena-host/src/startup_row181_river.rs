@@ -9,7 +9,7 @@
 //! engine mip count / first-use layout from the backing's own fields, retires alias before root
 //! (`retire_cell`, hook 069A0199 for the river), and lowers the console consumers that read the
 //! tile (CPU->GPU upload `03CF2A40`, see `capture_upload`). Native objects never enter guest cells.
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_prim_texfamily::{
     NativeBacking, NativeImage, publish_upload_layout, resolve_backing, resolve_view, tracked_upload_layout,
 };
@@ -42,7 +42,7 @@ pub(crate) fn tile_footprint(width: u32, height: u32, code: u8) -> Option<u64> {
     if matches!(code, 0x14 | 0x28 | 0x37 | 0x76) {
         return None;
     }
-    let f = crate::startup_prim_formats::engine_format_to_vk(code, 0)?;
+    let f = crate::vk_formats::engine_format_to_vk(code, 0)?;
     if f.block_extent.width != 1 || f.block_extent.height != 1 || f.block_extent.depth != 1 {
         return None;
     }

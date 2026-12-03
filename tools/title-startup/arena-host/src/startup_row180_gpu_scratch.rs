@@ -47,7 +47,7 @@
 //! a native acceleration-structure build scratch requires
 //! (spec: resources.md buffer usage; memory.md VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT).
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Result, ensure};
 use ash::{Device, Instance, vk};

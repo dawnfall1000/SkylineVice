@@ -1,8 +1,8 @@
 //! Row 181 water resources and terrain-geometry declaration. No guest GPU handles.
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_output::startup_full_effects::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
@@ -868,7 +868,7 @@ pub(crate) fn terrain_bc_root(image: usize, which: usize) -> Result<Option<BcRoo
         d.fmt == BC_ENGINE_FORMAT && d.kind == 1 && d.cnt == 1 && d.mips == 1 && d.samples == 0,
         "terrain BC root {which} shape changed"
     );
-    let mapped = crate::startup_prim_formats::engine_format_to_vk(d.fmt, 0).context("BC format table")?;
+    let mapped = crate::vk_formats::engine_format_to_vk(d.fmt, 0).context("BC format table")?;
     ensure!(
         native.image.format == mapped.format
             && mapped.block_extent.width == 4
@@ -1035,7 +1035,7 @@ unsafe fn create_atlas_image(
     device: &ash::Device,
     engine_usage: u16,
 ) -> Result<(AtlasImage, TransientViews)> {
-    let mapped = crate::startup_prim_formats::engine_format_to_vk(ATLAS_FORMAT, 0).context("atlas format")?;
+    let mapped = crate::vk_formats::engine_format_to_vk(ATLAS_FORMAT, 0).context("atlas format")?;
     let mut usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE
         | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC;
     let color = engine_usage & 0x20 != 0;

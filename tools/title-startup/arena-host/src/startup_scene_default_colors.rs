@@ -1,6 +1,6 @@
 //! Four sampled one-texel defaults from the parallel scene startup job.
 
-use crate::renderer_memory::upload_startup_sampled_batch;
+use crate::renderer_resources::upload_startup_sampled_batch;
 use crate::startup_default_textures::{
     DefaultTexture, SampledDefaultTextureInput, SampledDefaultTextureShape,
 };

@@ -6,7 +6,7 @@ use anyhow::{ensure, Result};
 use ash::{vk, Device};
 use std::sync::Arc;
 
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_reader_chokes::{NativeBinding, Recording};
 
 const A8_BYTES: u64 = 0x120;

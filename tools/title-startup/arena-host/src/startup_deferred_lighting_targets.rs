@@ -22,7 +22,7 @@
 //! the typed formats below once lowered; there is no guest wrapper or PSO.
 
 use super::{AttachmentBinding, AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::renderer_memory::with_startup_deferred_lighting;
+use crate::renderer_resources::with_startup_deferred_lighting;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
