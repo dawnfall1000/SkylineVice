@@ -13,6 +13,9 @@ use crate::startup_regular_blit_state::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex};
 
 const VERTEX_BYTES: usize = BLIT_COLOUR_VERTEX_STRIDE as usize;
 
@@ -145,8 +148,88 @@ pub struct RegularBlitDraw<'a> {
 #[must_use = "retain through the recorded frame's fence or successful command buffer reset"]
 pub struct RecordedRegularBlit {
     pub frame: FrameGeneration,
-    _pipeline: BlitPipeline,
+    _pipeline: Arc<BlitPipeline>,
     _vertices: OwnedBuffer,
+}
+
+/// Mode-15 pipelines keyed by everything `BlitPipeline::create` bakes in:
+/// device, target format, sample mask, the retail blend recipe and a digest of
+/// the lowered stage pair. The state is retail-constant on the menu path, so the
+/// first draw builds once and every later draw reuses the pipeline instead of
+/// compiling inside the frame. Recordings retain their `Arc` through the fence.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct BlitKey {
+    device: u64,
+    format: vk::Format,
+    sample_mask: u32,
+    blend: UiRetailBlend,
+    shaders: u64,
+}
+
+static BLIT_PIPELINES: Mutex<Option<HashMap<BlitKey, Arc<BlitPipeline>>>> = Mutex::new(None);
+
+fn shader_digest(shaders: RegularBlitShaders<'_>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for code in shaders {
+        code.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Drop the cached pipelines. Call while the device is idle, before destroying it.
+pub fn retire_blit_pipelines() -> bool {
+    BLIT_PIPELINES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .is_some_and(|m| !m.is_empty())
+}
+
+unsafe fn blit_pipeline(
+    device: &Device,
+    format: vk::Format,
+    shaders: RegularBlitShaders<'_>,
+    draw: &RegularBlitDraw<'_>,
+) -> Result<Arc<BlitPipeline>> {
+    use ash::vk::Handle;
+    let key = BlitKey {
+        device: device.handle().as_raw(),
+        format,
+        sample_mask: draw.sample_mask,
+        blend: draw.blend,
+        shaders: shader_digest(shaders),
+    };
+    if let Some(hit) = BLIT_PIPELINES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("mode-15 pipeline cache poisoned"))?
+        .as_ref()
+        .and_then(|m| m.get(&key))
+    {
+        return Ok(Arc::clone(hit));
+    }
+    // Build outside the lock; a racing builder's duplicate is dropped.
+    let built = Arc::new(unsafe { BlitPipeline::create(device, format, shaders, draw)? });
+    let mut guard = BLIT_PIPELINES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("mode-15 pipeline cache poisoned"))?;
+    Ok(Arc::clone(
+        guard.get_or_insert_with(HashMap::new).entry(key).or_insert(built),
+    ))
+}
+
+/// Build the mode-15 pipeline for the retail state before the first frame
+/// records it (shader pair from `resolve_regular_blit` lowering, live blend and
+/// sample-mask recipe from the context). Idempotent.
+///
+/// # Safety
+/// `device` must be the live device the recorder will use.
+pub unsafe fn prebuild_regular_blit(
+    device: &Device,
+    format: vk::Format,
+    shaders: RegularBlitShaders<'_>,
+    draw: &RegularBlitDraw<'_>,
+) -> Result<()> {
+    unsafe { blit_pipeline(device, format, shaders, draw) }.map(drop)
 }
 
 impl RegularTargetView<'_> {
@@ -200,7 +283,7 @@ impl RegularTargetView<'_> {
             draw.blend_constants.iter().all(|v| v.is_finite()),
             "invalid mode-15 blend constants"
         );
-        let pipeline = unsafe { BlitPipeline::create(self.device, target.format, shaders, draw)? };
+        let pipeline = unsafe { blit_pipeline(self.device, target.format, shaders, draw)? };
         let mut buffer = unsafe {
             OwnedBuffer::allocate(
                 self.device,

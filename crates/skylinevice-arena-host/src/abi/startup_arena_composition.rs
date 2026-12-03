@@ -98,6 +98,7 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= crate::startup_prim_keyedextra::retire_device();
     startup_targets::startup_row181_river::drain();
     live |= startup_prim_texfamily::retire_device();
+    live |= crate::startup_regular_pass::startup_regular_blit::retire_blit_pipelines();
     live
 }
 
