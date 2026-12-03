@@ -1,7 +1,7 @@
 //! CPU backing for the fixed resource arena initialized at retail ELF 08AAF360.
 
-use super::PAGE_BYTES;
-use crate::{GetModuleHandleA, GetProcAddress};
+use crate::PAGE_BYTES;
+use crate::startup_core_win32::{GetModuleHandleA, GetProcAddress};
 use std::ffi::c_void;
 use std::sync::Mutex;
 
@@ -45,8 +45,7 @@ fn host_backend() -> Option<FixedHostArena> {
 /// Returns the committed address, or zero for the producer's fatal edge.
 /// The title initializes and publishes all of its allocator tables after this
 /// returns.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_startup_resource_arena_backing(
+pub fn backing(
     bytes: usize,
     excluded_bytes: usize,
 ) -> usize {
@@ -79,8 +78,7 @@ pub extern "sysv64" fn skylinevice_startup_resource_arena_backing(
 
 /// Releases the exact range at the stock teardown after its consumers retire.
 /// Returns one only after the loader has restored and released the reservation.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_release_startup_resource_arena_backing(
+pub fn release_backing(
     base: usize,
     bytes: usize,
 ) -> u32 {

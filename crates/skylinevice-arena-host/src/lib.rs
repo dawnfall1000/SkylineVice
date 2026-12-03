@@ -1,8 +1,6 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 use std::ffi::{c_char, c_void};
-#[path = "core/startup_core_backing.rs"]
-mod startup_core_backing;
 #[path = "abi/startup_arena_composition.rs"]
 mod startup_arena_composition;
 #[path = "sched/startup_row180_smh_bridge.rs"]
@@ -51,8 +49,6 @@ mod startup_bloom;
 #[allow(dead_code)] // Callback rendering is behind the scene-target boundary.
 #[path = "frame/startup_callback_render.rs"]
 mod startup_callback_render;
-#[path = "core/startup_core_win32.rs"]
-mod startup_core_win32;
 #[path = "frame/startup_frame_pacing.rs"]
 mod startup_frame_pacing;
 #[path = "frame/startup_frame_projection.rs"]
@@ -129,10 +125,6 @@ mod startup_input;
 #[path = "abi/startup_eager_texture_host.rs"]
 mod startup_eager_texture_host;
 mod startup_output;
-#[path = "core/startup_title_memory.rs"]
-mod startup_title_memory;
-#[path = "core/startup_guard_log.rs"]
-mod startup_guard_log;
 #[path = "abi/startup_archive_mount.rs"]
 mod startup_archive_mount;
 #[path = "frame/startup_scene_registry.rs"]
@@ -458,7 +450,29 @@ mod vk_upload_ring;
 #[path = "ui/startup_ui_texture.rs"]
 mod startup_ui_texture;
 
-pub(crate) use startup_core_win32::{GetModuleHandleA, GetProcAddress};
+pub(crate) use sv_core::startup_core_backing;
+pub(crate) use sv_core::startup_core_win32;
+pub(crate) use sv_core::startup_guard_log;
+pub(crate) use sv_core::startup_title_memory;
+pub(crate) use sv_core::startup_core_win32::{GetModuleHandleA, GetProcAddress};
+
+/// Export facade: a cdylib only exports `no_mangle` symbols defined in this crate.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_startup_resource_arena_backing(
+    bytes: usize,
+    excluded_bytes: usize,
+) -> usize {
+    sv_core::startup_resource_arena::backing(bytes, excluded_bytes)
+}
+
+/// Releases the exact range at the stock teardown after its consumers retire.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_release_startup_resource_arena_backing(
+    base: usize,
+    bytes: usize,
+) -> u32 {
+    sv_core::startup_resource_arena::release_backing(base, bytes)
+}
 
 /// Return an application-content error when both metadata files are absent.
 ///
