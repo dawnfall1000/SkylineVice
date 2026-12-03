@@ -31,6 +31,7 @@ pub(crate) const WHICH_DEPTH_VIEW: u32 = 2; // 01BCA250
 pub(crate) const WHICH_STATE_BLOCK: u32 = 3; // 01BCB3A0
 pub(crate) const WHICH_AUX_COLOR_VIEW: u32 = 4; // 01BC71C0
 pub(crate) const WHICH_TEXTURE_BACKING: u32 = 5; // 01BCBCD0
+const WHICH_NORMALIZED_VIEW: u32 = 7; // 01BCADB0 (pool sink 01BCAE60)
 pub(crate) const WHICH_COLOR_BACKING: u32 = 6; // 01BC7E10
 
 const PE: usize = 0x10000;
@@ -1315,6 +1316,68 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
         Ok((DONE, rec))
     }
 }
+/// `0300631C` has already normalised the request and published the CPU
+/// header of `backing+0x28`'s inline record. Its return word `03006321`
+/// stores our result to the same record's +0x18. Other callers of 01BCADB0
+/// can store the return in other records; they must not alias this slot.
+unsafe fn normalized_inline_view(
+    image: usize, backing: usize, request: usize, mode: u32,
+) -> Result<(u32, usize)> {
+    let Some(bk) = resolve_backing(image, backing) else { return Ok((STOCK, 0)) };
+    // Native admission has committed. An unknown layout must not reach the
+    // legacy descriptor pool with a null console backing.
+    if request == 0 || mode != 0 || bk.image.depth || unsafe {
+        is_deferred(backing) || rd::<usize>(backing + 24) != 0 || read_desc(backing + 56) != bk.desc
+    } {
+        return Ok((REJECT, 0));
+    }
+    let rec = unsafe { rd::<usize>(backing + 40) };
+    if rec != backing + 96 || unsafe { rd::<usize>(rec + 8) } != backing {
+        return Ok((REJECT, 0));
+    }
+    let req = unsafe { read_req(request) };
+    let (ty, kind) = view_type_kind(&bk.desc, req.ty);
+    if req.b24 != 0 || req.fmt != bk.desc.fmt || req.first_mip != 0 ||
+        req.mips != bk.desc.mips as u32 || req.first_layer != 0 ||
+        req.layers != bk.desc.cnt as u32 || bk.desc.kind != 1 ||
+        unsafe { rd::<u8>(rec + 16) } != (16 * ty) | kind {
+        return Ok((REJECT, 0));
+    }
+    let token = unsafe { rd::<usize>(rec + 24) };
+    let current = with_bank(image, |bank| bank.records.get(&rec).map(|r|
+        r.backing == backing && r.role == Role::Sampled && r.token.generation == bk.generation &&
+        (&*r.token as *const Token as usize) == token && r.range.first_mip == 0 &&
+        r.range.mips == req.mips && r.range.first_layer == 0 && r.range.layers == req.layers));
+    match (current, token) {
+        (Some(true), _) => return Ok((DONE, token)), // idempotent on a prepared inline view
+        (None, 0) => {},                             // prior 01BCBAB0 release cleared the slot
+        _ => return Ok((REJECT, 0)),
+    }
+    let Some(view_type) = vk_view_type(ty) else { return Ok((REJECT, 0)) };
+    let range = ViewRange { view_type, first_mip: 0, mips: req.mips, first_layer: 0, layers: req.layers };
+    let Some((view, range)) = make_view(&bk.image, range, Role::Sampled, None)? else {
+        return Ok((REJECT, 0));
+    };
+    let token = new_token(Role::Sampled, backing, rec, view, bk.generation);
+    let value = &*token as *const Token as usize;
+    let mut pending = Some(Record { role: Role::Sampled, backing, view, image: bk.image.clone(), range, token });
+    let published = with_bank(image, |bank| {
+        if !bank.backings.get(&backing).is_some_and(|b| Arc::ptr_eq(b, &bk)) ||
+            bank.records.contains_key(&rec) {
+            return false;
+        }
+        if let Some(record) = pending.take() {
+            bank.records.insert(rec, record);
+            true
+        } else {
+            false
+        }
+    });
+    // Any rejected record is dropped after releasing BANKS.
+    // The guest continuation, not this bridge, stores the returned token at +0x18.
+    Ok(if published { (DONE, value) } else { (REJECT, 0) })
+}
+
 fn hi_nibble(lo: u32, hi: u16) -> u32 {
     let v = (hi as u64) << 32 | lo as u64;
     ((v >> 44) & 0xF) as u32
@@ -1527,6 +1590,25 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     rax(rec);
                 }
                 Ok(st)
+            }
+            WHICH_NORMALIZED_VIEW => {
+                // The caller, not the descriptor helper, identifies the publication slot.
+                if arg(frame, F_STACK - 1) as usize != g(image, 0x03006321) {
+                    return Ok(STOCK);
+                }
+                match normalized_inline_view(
+                    image, arg(frame, F_RDI) as usize, arg(frame, F_RSI) as usize,
+                    arg(frame, F_RDX) as u32,
+                ) {
+                    Ok((st, value)) => {
+                        if st == DONE { rax(value); }
+                        Ok(st)
+                    }
+                    Err(e) => {
+                        eprintln!("texfamily normalized inline view: {e:#}");
+                        Ok(REJECT)
+                    }
+                }
             }
             WHICH_STATE_BLOCK => {
                 let (b, mips, slices, flags) = (arg(frame, F_RDI) as usize, arg(frame, F_RSI) as u32, arg(frame, F_RDX) as u32, arg(frame, F_RCX) as u8);
