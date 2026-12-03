@@ -3498,20 +3498,31 @@ pub(crate) trait SkyResources {
     fn uav(&self) -> (vk::ImageView, vk::ImageLayout);
 }
 
-pub(crate) struct SkyPipe {
+pub(crate) struct SkyExecutable {
     device: Device,
-    module: vk::ShaderModule,
     set_layout: vk::DescriptorSetLayout,
     pub layout: vk::PipelineLayout,
     pub pipeline: vk::Pipeline,
     sampler: vk::Sampler,
-    pool: vk::DescriptorPool,
-    pub set: vk::DescriptorSet,
     pub pass: usize,
     pub workgroup: [u16; 3],
     pub bindings: Vec<BindingDesc>,
     pub inserted_barriers: usize,
     pub wave_gathers: usize,
+}
+
+pub(crate) struct SkyPipe {
+    executable: Arc<SkyExecutable>,
+    pool: vk::DescriptorPool,
+    pub set: vk::DescriptorSet,
+}
+
+impl std::ops::Deref for SkyPipe {
+    type Target = SkyExecutable;
+
+    fn deref(&self) -> &Self::Target {
+        &self.executable
+    }
 }
 
 impl SkyPipe {
@@ -3527,90 +3538,14 @@ impl SkyPipe {
         opt: LowerOptions,
         dispatch_base: bool,
     ) -> Result<Arc<Self>> {
-        ensure!(fnv(code) == spec.code_fnv, "{} code changed", spec.name);
-        let prog = decode(code)?;
-        let plan = plan(&prog)?;
-        let lowered = lower(&prog, &plan, spec, opt)?;
-        let mut pipe = SkyPipe {
-            device: device.clone(),
-            module: vk::ShaderModule::null(),
-            set_layout: vk::DescriptorSetLayout::null(),
-            layout: vk::PipelineLayout::null(),
-            pipeline: vk::Pipeline::null(),
-            sampler: vk::Sampler::null(),
-            pool: vk::DescriptorPool::null(),
-            set: vk::DescriptorSet::null(),
-            pass: spec.pass,
-            workgroup: spec.workgroup,
-            bindings: lowered.bindings.clone(),
-            inserted_barriers: lowered.inserted_barriers,
-            wave_gathers: lowered.wave_gathers,
-        };
+        let executable = unsafe { SkyExecutable::new(device, spec, code, opt, dispatch_base)? };
+        unsafe { Self::allocate(executable) }
+    }
+
+    /// Allocate a fresh writable set for a single recording on this device.
+    pub(super) unsafe fn allocate(executable: Arc<SkyExecutable>) -> Result<Arc<Self>> {
+        let mut pipe = Self { executable, pool: vk::DescriptorPool::null(), set: vk::DescriptorSet::null() };
         unsafe {
-            pipe.module = device
-                .create_shader_module(
-                    &vk::ShaderModuleCreateInfo::default().code(&lowered.spirv),
-                    None,
-                )
-                .context("create SkyClassified module")?;
-            // Plan-verified sampler: clamp-to-edge bilinear, level zero (`image_sample_lz`).
-            pipe.sampler = device.create_sampler(
-                &vk::SamplerCreateInfo::default()
-                    .mag_filter(vk::Filter::LINEAR)
-                    .min_filter(vk::Filter::LINEAR)
-                    .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
-                    .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                    .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                    .min_lod(0.0)
-                    .max_lod(0.0),
-                None,
-            )?;
-            let samplers = [pipe.sampler];
-            let slots: Vec<vk::DescriptorSetLayoutBinding> = pipe
-                .bindings
-                .iter()
-                .map(|d| {
-                    let b = vk::DescriptorSetLayoutBinding::default()
-                        .binding(d.binding)
-                        .descriptor_count(1)
-                        .stage_flags(vk::ShaderStageFlags::COMPUTE);
-                    match d.kind {
-                        BindingKind::List | BindingKind::Words { .. } => {
-                            b.descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-                        }
-                        BindingKind::Texture => b
-                            .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-                            .immutable_samplers(&samplers),
-                        BindingKind::Uav => b.descriptor_type(vk::DescriptorType::STORAGE_IMAGE),
-                    }
-                })
-                .collect();
-            pipe.set_layout = device.create_descriptor_set_layout(
-                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&slots),
-                None,
-            )?;
-            let layouts = [pipe.set_layout];
-            pipe.layout = device.create_pipeline_layout(
-                &vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts),
-                None,
-            )?;
-            let stage = vk::PipelineShaderStageCreateInfo::default()
-                .stage(vk::ShaderStageFlags::COMPUTE)
-                .module(pipe.module)
-                .name(c"main");
-            let flags = if dispatch_base {
-                vk::PipelineCreateFlags::DISPATCH_BASE
-            } else {
-                vk::PipelineCreateFlags::empty()
-            };
-            let info = vk::ComputePipelineCreateInfo::default()
-                .flags(flags)
-                .stage(stage)
-                .layout(pipe.layout);
-            pipe.pipeline = device
-                .create_compute_pipelines(vk::PipelineCache::null(), &[info], None)
-                .map_err(|(_, e)| anyhow::anyhow!("create SkyClassified pipeline: {e}"))?[0];
             let sizes = [
                 vk::DescriptorPoolSize::default()
                     .ty(vk::DescriptorType::STORAGE_BUFFER)
@@ -3622,13 +3557,14 @@ impl SkyPipe {
                     .ty(vk::DescriptorType::STORAGE_IMAGE)
                     .descriptor_count(1),
             ];
-            pipe.pool = device.create_descriptor_pool(
+            pipe.pool = pipe.device.create_descriptor_pool(
                 &vk::DescriptorPoolCreateInfo::default()
                     .max_sets(1)
                     .pool_sizes(&sizes),
                 None,
             )?;
-            pipe.set = device.allocate_descriptor_sets(
+            let layouts = [pipe.set_layout];
+            pipe.set = pipe.device.allocate_descriptor_sets(
                 &vk::DescriptorSetAllocateInfo::default()
                     .descriptor_pool(pipe.pool)
                     .set_layouts(&layouts),
@@ -3765,6 +3701,110 @@ impl Drop for SkyPipe {
             if self.pool != vk::DescriptorPool::null() {
                 self.device.destroy_descriptor_pool(self.pool, None);
             }
+        }
+    }
+}
+
+impl SkyExecutable {
+    /// Realize the verified mounted stage without allocating any writable descriptor set.
+    pub(super) unsafe fn new(
+        device: &Device,
+        spec: &SkySpec,
+        code: &[u8],
+        opt: LowerOptions,
+        dispatch_base: bool,
+    ) -> Result<Arc<Self>> {
+        ensure!(fnv(code) == spec.code_fnv, "{} code changed", spec.name);
+        let prog = decode(code)?;
+        let plan = plan(&prog)?;
+        let lowered = lower(&prog, &plan, spec, opt)?;
+        let mut pipe = Self {
+            device: device.clone(),
+            set_layout: vk::DescriptorSetLayout::null(),
+            layout: vk::PipelineLayout::null(),
+            pipeline: vk::Pipeline::null(),
+            sampler: vk::Sampler::null(),
+            pass: spec.pass,
+            workgroup: spec.workgroup,
+            bindings: lowered.bindings.clone(),
+            inserted_barriers: lowered.inserted_barriers,
+            wave_gathers: lowered.wave_gathers,
+        };
+        unsafe {
+            // Plan-verified sampler: clamp-to-edge bilinear, level zero (`image_sample_lz`).
+            pipe.sampler = device.create_sampler(
+                &vk::SamplerCreateInfo::default()
+                    .mag_filter(vk::Filter::LINEAR)
+                    .min_filter(vk::Filter::LINEAR)
+                    .mipmap_mode(vk::SamplerMipmapMode::NEAREST)
+                    .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                    .min_lod(0.0)
+                    .max_lod(0.0),
+                None,
+            )?;
+            let samplers = [pipe.sampler];
+            let slots: Vec<vk::DescriptorSetLayoutBinding> = pipe
+                .bindings
+                .iter()
+                .map(|d| {
+                    let b = vk::DescriptorSetLayoutBinding::default()
+                        .binding(d.binding)
+                        .descriptor_count(1)
+                        .stage_flags(vk::ShaderStageFlags::COMPUTE);
+                    match d.kind {
+                        BindingKind::List | BindingKind::Words { .. } => {
+                            b.descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                        }
+                        BindingKind::Texture => b
+                            .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+                            .immutable_samplers(&samplers),
+                        BindingKind::Uav => b.descriptor_type(vk::DescriptorType::STORAGE_IMAGE),
+                    }
+                })
+                .collect();
+            pipe.set_layout = device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&slots),
+                None,
+            )?;
+            let layouts = [pipe.set_layout];
+            pipe.layout = device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts),
+                None,
+            )?;
+            let module = device.create_shader_module(
+                &vk::ShaderModuleCreateInfo::default().code(&lowered.spirv), None,
+            ).context("create SkyClassified module")?;
+            let stage = vk::PipelineShaderStageCreateInfo::default()
+                .stage(vk::ShaderStageFlags::COMPUTE)
+                .module(module)
+                .name(c"main");
+            let flags = if dispatch_base {
+                vk::PipelineCreateFlags::DISPATCH_BASE
+            } else {
+                vk::PipelineCreateFlags::empty()
+            };
+            let info = vk::ComputePipelineCreateInfo::default()
+                .flags(flags)
+                .stage(stage)
+                .layout(pipe.layout);
+            let result = device.create_compute_pipelines(vk::PipelineCache::null(), &[info], None);
+            device.destroy_shader_module(module, None);
+            pipe.pipeline = result.map_err(|(partial, error)| {
+                for pipeline in partial {
+                    device.destroy_pipeline(pipeline, None);
+                }
+                error
+            }).context("create SkyClassified pipeline")?[0];
+        }
+        Ok(Arc::new(pipe))
+    }
+}
+
+impl Drop for SkyExecutable {
+    fn drop(&mut self) {
+        unsafe {
             if self.pipeline != vk::Pipeline::null() {
                 self.device.destroy_pipeline(self.pipeline, None);
             }
@@ -3777,9 +3817,6 @@ impl Drop for SkyPipe {
             }
             if self.sampler != vk::Sampler::null() {
                 self.device.destroy_sampler(self.sampler, None);
-            }
-            if self.module != vk::ShaderModule::null() {
-                self.device.destroy_shader_module(self.module, None);
             }
         }
     }
@@ -4227,6 +4264,24 @@ mod tests {
     }
 
     // ----- RTX 5080 dispatch ----------------------------------------------------------------
+
+    #[test]
+    #[ignore = "uses the user's mounted FXDB; opens a Vulkan device"]
+    fn prebuilt_sky_pipeline_uses_distinct_writable_sets() -> Result<()> {
+        let readiness = mounted().context("missing mounted FXDB")?;
+        let programs = resolve_sky(&readiness)?;
+        let g = unsafe { Gpu::new()? };
+        let exe = unsafe {
+            SkyExecutable::new(&g.device, &SKY_SPECS[0], programs.code[0], LowerOptions::default(), false)?
+        };
+        let a = unsafe { SkyPipe::allocate(Arc::clone(&exe))? };
+        let b = unsafe { SkyPipe::allocate(Arc::clone(&exe))? };
+        assert_eq!(a.pipeline, b.pipeline);
+        assert_ne!(a.set, b.set);
+        drop(exe);
+        assert_ne!(b.pipeline, vk::Pipeline::null());
+        Ok(())
+    }
 
     struct Gpu {
         _entry: ash::Entry,

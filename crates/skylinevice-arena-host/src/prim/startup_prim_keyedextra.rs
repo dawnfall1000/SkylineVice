@@ -96,7 +96,9 @@ unsafe fn read_combination(image: usize, record: usize, caller: u32) -> Option<S
         return None;
     }
     unsafe {
-        if get::<usize>(record, 0) != image + PE + COMBO_VTABLE_ELF || get::<u64>(record, 112) == 0 {
+        // 08515646 increments dword +0x70. The high dword at +0x74
+        // is the stage mask (see 08515220), not part of the refcount.
+        if get::<usize>(record, 0) != image + PE + COMBO_VTABLE_ELF || get::<u32>(record, 112) == 0 {
             return None;
         }
         let mut stages = [0usize; 5];
@@ -296,8 +298,8 @@ mod tests {
         mem[5] = 0x5555;
         mem[12] = 0x6666; // +96 state
         mem[13] = hash; // +104
-        mem[14] = 1; // +112 refcount
-        mem[15] = 0x0000_0003_0000_0000 | 0x0000_0000_0005_0000; // +116 flags (low dword), +120 tag
+        mem[14] = (5u64 << 32) | 1; // +0x70 refcount, +0x74 flags
+        mem[15] = 3; // +0x78 tag
         mem.as_ptr() as usize
     }
 
@@ -314,6 +316,13 @@ mod tests {
         let generation = live[0].generation;
         publish_combination(image, 0x0851_fc75, rec).unwrap();
         assert_eq!(stage_combinations(image)[0].generation, generation);
+        assert_eq!((live[0].stage_flags, live[0].stage_count_tag), (5, 3));
+        // A retired record can retain the stage mask, but must not be used.
+        mem[14] &= 0xffff_ffff_0000_0000;
+        assert!(stage_combinations(image).is_empty());
+        mem[14] |= 1;
+        publish_combination(image, 0x0851_fc75, rec).unwrap();
+        assert_ne!(stage_combinations(image)[0].generation, generation);
         // Record freed and reused with another hash: dropped on read.
         mem[13] = 0x99;
         assert!(stage_combinations(image).is_empty());
