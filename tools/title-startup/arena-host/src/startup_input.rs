@@ -11,7 +11,7 @@ use sdl3::keyboard::{Mod, Scancode};
 use sdl3::mouse::{MouseButton, MouseWheelDirection};
 use sdl3::video::Window;
 
-use crate::{GetModuleHandleA, GetProcAddress};
+use crate::startup_core_win32::{GetModuleHandleA, GetProcAddress};
 
 const PORTS: usize = 4;
 const AXES: [Axis; 6] = [

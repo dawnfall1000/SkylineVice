@@ -1,7 +1,7 @@
 //! Recording state for the two retail decoration dispatcher mode transitions.
 
 use super::{FrameGeneration, WORKER_CONTEXT, effect_bridge_result, regular_frame_admitted};
-use crate::startup_decoration_resources::skylinevice_decoration_resources_owner;
+use crate::startup_frame_work;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -102,7 +102,7 @@ pub unsafe extern "sysv64" fn skylinevice_select_regular_decoration_mode(
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         receiver_admission(
             qword(0x0bf8_1bd0),
-            skylinevice_decoration_resources_owner.load(Ordering::Acquire),
+            startup_frame_work::decoration_owner()?,
             qword(0x0a3f_9cc0),
             receiver,
         )?;

@@ -1482,47 +1482,6 @@ pub(crate) unsafe fn classify_pipe(
     Ok(pipe)
 }
 
-/// Bind the existing live A8 owner, rather than allocate a second Vulkan
-/// uniform for `D0B54A8`. The upload integration must provide the generation
-/// it just published from the CPU record at 03184BFE, not the cold factory ID.
-/// # Safety
-/// Same contract as `classify_pipe`. The inputs must describe the same frame.
-#[cfg(not(test))]
-pub(crate) unsafe fn classify_pipe_from_row189(
-    device: &Device,
-    memory: &vk::PhysicalDeviceMemoryProperties,
-    programs: &ArmPrograms<'_>,
-    pass: u8,
-    args: vk::DescriptorBufferInfo,
-    list: vk::DescriptorBufferInfo,
-    image: usize,
-    upload_generation: u64,
-    ambient_width: u32,
-    camera: ClassifyCameraOrigin,
-    table: ClassifyTableWords,
-) -> Result<Arc<ComputePipe>> {
-    let ambient = crate::startup_row189_rest::acquire(image, 0x0d0b_54a8)
-        .context("no ambient uniform D0B54A8 owner")?;
-    ensure!(
-        ambient.generation == upload_generation && ambient.binding().range == 0x120,
-        "Classify ambient uniform is not the expected upload generation"
-    );
-    unsafe {
-        classify_pipe(
-            device,
-            memory,
-            programs,
-            pass,
-            args,
-            list,
-            ambient.backing,
-            ambient_width,
-            camera,
-            table,
-        )
-    }
-}
-
 /// SkyClassified provider: implement on the immutable pipeline/set owner, with
 /// the list inline, output image, shared camera, ambient uniform and textures
 /// retained by that same owner. No fallible work after arm recording starts.
@@ -2144,7 +2103,6 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_args_access(image: usize) -> u
 static FORCE_NATIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 const LIVE_BYTES: usize = 0x120;
-const AMBIENT_CELL: u32 = 0x0D0B_54A8;
 /// `03184B3A..03184C03`: console access bookkeeping + the copy builder call
 /// that uploads the 0x120-byte payload of `[rbp-0x760]` into `D0B54A8`.
 pub(crate) const LIVE_UPLOAD: u32 = 0x0318_4B3A;
@@ -2199,18 +2157,13 @@ unsafe fn capture_live(image: usize, frame: usize) -> Result<()> {
     Ok(())
 }
 
-/// Detour at ELF `03184B3A`. 0 = stock (arm off or A8 is stock), 1 = payload
-/// captured, access bookkeeping and the upload call skipped (resume at
-/// `03184C03`), 2 = focused stop.
-///
-/// # Safety
-/// Called only from the installed thunk with the live image, the guest RBP of
-/// `03180380` and guest TLS (title TLS block + 0x1340).
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_ambient_live_upload(
+/// Capture the admitted upload using the scheduler’s current owner probe.
+/// The probe is called at the stock gate, before touching guest TLS/frame memory.
+pub(crate) unsafe fn capture_ambient_upload(
     image: usize,
     frame: usize,
     tls: usize,
+    has_ambient_owner: impl FnOnce(usize) -> bool,
 ) -> u32 {
     // A native row-189 A8 allocation alone does not opt into the ambient arm.
     // While the arm is off, replay the whole stock upload without touching TLS,
@@ -2225,8 +2178,7 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_live_upload(
     if image == 0 || frame == 0 || tls == 0 {
         return STOP;
     }
-    #[cfg(not(test))]
-    if crate::startup_row189_rest::acquire(image, AMBIENT_CELL as usize).is_none() {
+    if !has_ambient_owner(image) {
         return STOCK;
     }
     let result = std::panic::catch_unwind(|| unsafe {
@@ -2720,21 +2672,21 @@ mod tests {
         let tls = tls_block.as_mut_ptr() as usize + 0x80;
         put(tls - 0x28, &(ctx.as_mut_ptr() as usize).to_le_bytes());
         FORCE_NATIVE.store(false, Ordering::Relaxed);
-        assert_eq!(unsafe { skylinevice_ambient_live_upload(base, frame, tls) }, STOCK);
+        assert_eq!(unsafe { capture_ambient_upload(base, frame, tls, |_| true) }, STOCK);
         assert!(take_live(base).is_err());
         FORCE_NATIVE.store(true, Ordering::Relaxed);
         // Wrong width: the capture phase is refused (focused stop), nothing retained.
         put(frame - 0x760 + 0xc, &31u32.to_le_bytes());
-        assert_eq!(unsafe { skylinevice_ambient_live_upload(base, frame, tls) }, STOP);
+        assert_eq!(unsafe { capture_ambient_upload(base, frame, tls, |_| true) }, STOP);
         assert!(take_live(base).is_err());
         put(frame - 0x760 + 0xc, &32u32.to_le_bytes());
-        assert_eq!(unsafe { skylinevice_ambient_live_upload(base, frame, tls) }, NATIVE);
+        assert_eq!(unsafe { capture_ambient_upload(base, frame, tls, |_| true) }, NATIVE);
         assert_eq!(ctx[0x12124], 1, "stock dirty byte kept");
         assert_eq!(take_live(base).unwrap().as_slice(), payload.as_slice());
         assert!(take_live(base).is_err(), "one capture per upload");
         // No context: stop, never a null write.
         put(tls - 0x28, &0usize.to_le_bytes());
-        assert_eq!(unsafe { skylinevice_ambient_live_upload(base, frame, tls) }, STOP);
+        assert_eq!(unsafe { capture_ambient_upload(base, frame, tls, |_| true) }, STOP);
         FORCE_NATIVE.store(false, Ordering::Relaxed);
         clear_live();
         drop((image, object, descriptor, stack, ctx, tls_block));

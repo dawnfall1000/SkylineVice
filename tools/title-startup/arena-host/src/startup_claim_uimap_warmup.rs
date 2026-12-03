@@ -4,7 +4,7 @@ use super::{Color, Depth, FOG_DEPTH, FixedState, MapWarmupCache, RETAIL_RASTER_D
 use super::{effect_bridge_result, registered_vertex};
 use crate::startup_claim_uimap::{claim_uimap_inputs, skylinevice_startup_claim_uimap_native};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
-use crate::startup_map_states::{MapColorKey, MapDepthStencilKey};
+use crate::startup_vk_map_state_keys::{MapColorKey, MapDepthStencilKey};
 use anyhow::{Context, ensure};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
