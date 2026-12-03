@@ -1469,6 +1469,7 @@ pub extern "sysv64" fn skylinevice_initialize_archive_bank(
         crate::sched::effect_services::register(crate::sched::effect_services::EffectServices {
             full: startup_full_effect_mount::full_effects,
             readiness: startup_full_effect_mount::effect_readiness,
+            semantics: startup_effect_params::semantic_source,
         });
         let mut archive = ARCHIVE_STARTUP
             .lock()

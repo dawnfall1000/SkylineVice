@@ -5,6 +5,8 @@ use crate::startup_output::{
     startup_row180_passtables::{self, Slots as PassSlots},
 };
 use sv_effects::startup_effect_host::EffectHost;
+use sv_effects::startup_effect_params::{SemanticSource, build};
+pub(crate) use sv_effects::startup_effect_params::{ParameterLayout, SharedTable, layout, pass_block};
 use anyhow::{Context, Result};
 use std::sync::{Arc, OnceLock};
 use sv_effects::{startup_effect_readiness::EffectReadiness, startup_full_effects::FullEffectCatalog as Catalog};
@@ -12,6 +14,7 @@ use sv_effects::{startup_effect_readiness::EffectReadiness, startup_full_effects
 pub(crate) type FullEffectCatalog = Catalog<Slots>;
 
 pub(crate) struct EffectServices {
+    pub(crate) semantics: fn() -> Result<SemanticSource<FullEffectCatalog>>,
     pub(crate) full: fn() -> Result<Arc<FullEffectCatalog>>,
     pub(crate) readiness: fn(&str) -> Result<Arc<EffectReadiness>>,
 }
@@ -72,4 +75,44 @@ pub(crate) fn retain_effect_slots(
     slots: PassSlots<'_>,
 ) -> Result<usize> {
     startup_row180_passtables::retain_effect_slots_with(&SchedEffectHost, image, name, required, slots)
+}
+
+fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
+    let read = SERVICES.get().context("missing native archive bank")?.semantics;
+    read()
+}
+
+/// Build the layout for a retained effect. A refusal leaves `effect+0` null (the previous
+/// behaviour) and is reported; it never blocks the effect from being served.
+pub(crate) fn publish(
+    name: &str,
+    decl: &[u8],
+    passes: &[u8],
+    pass_count: u16,
+    side_flag: u8,
+    after_lists: u32,
+) -> Option<ParameterLayout> {
+    let source = match semantic_source() {
+        Ok(source) => source,
+        Err(error) => {
+            eprintln!("SkylineVice effect params '{name}': no semantic registry: {error:#}");
+            return None;
+        }
+    };
+    match build(
+        decl,
+        passes,
+        pass_count,
+        side_flag,
+        after_lists,
+        &|class, hash| source.id(class, hash),
+    ) {
+        Ok(layout) => Some(layout),
+        Err(error) => {
+            eprintln!(
+                "SkylineVice effect params '{name}': layout refused, effect+0 stays null: {error:#}"
+            );
+            None
+        }
+    }
 }
