@@ -1,3 +1,4 @@
+pub(crate) use sv_frame::frame_primary::frame_ring_lock;
 use crate::display::{WindowMode, window_mode};
 use crate::renderer_context::mode_zero::ModeZeroWorkerPool;
 use crate::renderer_context::{Extent, Viewport, WorkerContextKey};
@@ -81,7 +82,7 @@ use crate::startup_fixed_state_presets::{
     StartupUnlitDraw, clear_color_slots, intern_startup_color,
 };
 use crate::startup_title_memory::{
-    ReadTitleTick, SampleTitleTick, TitleLockOperation, app_title_mode, read_camera_float,
+    ReadTitleTick, SampleTitleTick, app_title_mode, read_camera_float,
     read_title_memory, regular_frame_admitted, title_path,
 };
 use crate::startup_worker_context::{
@@ -4405,16 +4406,6 @@ pub extern "sysv64" fn skylinevice_publish_startup_font(cpu: usize, wrapper: usi
 }
 
 
-pub(crate) unsafe fn frame_ring_lock(image: *mut u8) -> (TitleLockOperation, TitleLockOperation, *mut u8) {
-    // The pinned PE has the original recursive lock and unlock at these RVAs.
-    unsafe {
-        (
-            std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11050)),
-            std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11000)),
-            image.add(0x0e3c_5380),
-        )
-    }
-}
 
 unsafe fn initialize_frame_publication(image: *mut u8, slot_count: u32) -> Result<()> {
     let (lock, unlock, ring_lock) = unsafe { frame_ring_lock(image) };
