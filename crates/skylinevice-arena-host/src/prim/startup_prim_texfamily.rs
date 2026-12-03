@@ -1427,6 +1427,34 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
 /// target-view record for every subresource of colour backings too. For a colour-class native
 /// image that record keeps its stock CPU shape (vtable, backing reference, subresource bits) and
 /// carries a colour-attachment token; readers resolve the role from the token.
+/// Witness-only mirror of the STOCK arms of [`target_view`]: `(code, name, request)`. Reads only; the
+/// request dwords are `{mip, slice0, nslices, format}` as `target_view` reads them.
+unsafe fn target_view_stock_reason(image: usize, backing: usize, req_p: usize, depth: bool) -> (u8, &'static str, String) {
+    unsafe {
+        let req = format!("{}/{}/{}/{:#x}", rd::<u32>(req_p), rd::<u32>(req_p + 4), rd::<u32>(req_p + 8), rd::<u8>(req_p + 12));
+        if backing == 0 {
+            return (1, "null-backing", req);
+        }
+        if is_deferred(backing) {
+            return (2, "deferred-backing", req);
+        }
+        let Some(bk) = resolve_backing(image, backing) else { return (3, "backing-not-native", req) };
+        if depth != bk.image.depth {
+            return (4, "role-class-mismatch", req);
+        }
+        let (mut mip, mut s0, mut ns): (u32, u32, u32) = (rd(req_p), rd(req_p + 4), rd(req_p + 8));
+        let mut fmt: u8 = rd(req_p + 12);
+        let d = bk.desc;
+        let _ = view_bits(&d, &mut mip, &mut s0, &mut ns, &mut fmt);
+        if fmt != d.fmt {
+            return (5, "format-differs-from-backing", req);
+        }
+        if d.kind != 1 {
+            return (6, "not-2d", req);
+        }
+        (7, "existing-record-mismatch-or-alloc-or-view", req)
+    }
+}
 unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usize, depth: bool, multi_view: bool) -> Result<(u32, usize)> {
     unsafe {
         if backing == 0 || is_deferred(backing) {
@@ -1932,6 +1960,15 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 let (st, rec) = target_view(image, b, r, e, which == WHICH_DEPTH_VIEW, multi_view)?;
                 if st == DONE {
                     rax(rec);
+                } else if st == STOCK && crate::startup_witness_trace::enabled() {
+                    // r26-s11: 0386A7B4 (which 4) replayed stock in the r25 witness boot with no reason
+                    // recorded. Name why the native view declined, once per (which, caller, reason).
+                    let reason = target_view_stock_reason(image, b, r, which == WHICH_DEPTH_VIEW);
+                    let ret = crate::startup_witness_trace::elf_va(image, arg(frame, F_STACK - 1) as usize);
+                    if crate::startup_witness_trace::first("texfamily_view_stock", (u64::from(which) << 40) | (u64::from(ret) << 8) | reason.0 as u64) {
+                        crate::startup_witness_trace::emit("g7", ret, "texfamily_view_stock_reason", format_args!(
+                            "ret={ret:08X} which={which} reason={} backing={b:#x} req_mip_slice_n_fmt={}", reason.1, reason.2));
+                    }
                 }
                 Ok(st)
             }
@@ -1958,6 +1995,15 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 let (b, mips, slices, flags) = (arg(frame, F_RDI) as usize, arg(frame, F_RSI) as u32, arg(frame, F_RDX) as u32, arg(frame, F_RCX) as u8);
                 // Admitted only while the unported device init has not published the id freelist.
                 if b == 0 || rd::<u64>(g(image, REGISTRY_FREELIST)) != 0 {
+                    if crate::startup_witness_trace::enabled() {
+                        // r26-s11: the 0E3B51E0 freelist gate. Value and receiver at the first stock replay per caller.
+                        let ret = crate::startup_witness_trace::elf_va(image, arg(frame, F_STACK - 1) as usize);
+                        if crate::startup_witness_trace::first("texfamily_state_gate", u64::from(ret)) {
+                            crate::startup_witness_trace::emit("g7", ret, "texfamily_state_block_gate", format_args!(
+                                "ret={ret:08X} receiver={b:#x} freelist_0E3B51E0={:#x} mips={mips} slices={slices} flags={flags:#x}",
+                                rd::<u64>(g(image, REGISTRY_FREELIST))));
+                        }
+                    }
                     return Ok(STOCK);
                 }
                 let known = with_bank(image, |bank| bank.states.contains_key(&b));
