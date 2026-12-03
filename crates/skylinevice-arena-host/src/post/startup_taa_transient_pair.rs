@@ -103,9 +103,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
         let Some(second) = (unsafe { stock_target(receiver, SLOTS[1])? }) else {
             return Ok(0);
         };
-        ensure!(first.backing != second.backing
-            && matches!((first.id, second.id), (0x24, 0x25) | (0x25, 0x24)),
-            "unexpected TAA2 base transient IDs {:#x}/{:#x}", first.id, second.id);
+        // The factory identifies the pair by receiver slots and the shared
+        // backing of each root/view. The planner IDs come from stock registration
+        // order; the shared registry publishes the actual IDs, not fixed ordinals.
+        ensure!(first.backing != second.backing && first.id != second.id,
+            "aliased TAA2 base transient backings or IDs {:#x}/{:#x}", first.id, second.id);
         let [w0, w1, h0, h1, fields @ ..] = unsafe { description.read() };
         let width = u32::from(u16::from_le_bytes([w0, w1]));
         let height = u32::from(u16::from_le_bytes([h0, h1]));
@@ -114,9 +116,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
             && unsafe { (read::<u32>(receiver, 0x4c), read::<u32>(receiver, 0x50)) } == (width, height),
             "unsupported TAA2 descriptor or truncated output dimensions");
 
+        let format = crate::vk_formats::engine_format_to_vk(fields[3], 0)
+            .context("unsupported TAA2 descriptor format")?
+            .format;
         let spec = AttachmentSpec {
             extent: vk::Extent2D { width, height },
-            format: vk::Format::R16G16B16A16_SFLOAT,
+            format,
             usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
             samples: vk::SampleCountFlags::TYPE_1,
             range: vk::ImageSubresourceRange::default()
