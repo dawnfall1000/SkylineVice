@@ -1,0 +1,46 @@
+{
+  "database": "_decomp/ps5-retail/retail.i64",
+  "elf_sha256": "8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a",
+  "mapping": "PE RVA = ELF VA + 0x10000",
+  "applied": false,
+  "entries": [
+    {
+      "elf_va": "0x0847EC30",
+      "pe_rva": "0x0848EC30",
+      "name": "EngineHeapSlabMapReserveAllocateMap",
+      "expected_elf_head_hex": "554889e54157415653",
+      "action": "propose_name_preserve_existing_meaningful_name",
+      "evidence": "Reserve 0847EC6C at bump cell [0AAF1C00], size RBX; AllocateDirectMemory(0,GetDirectMemorySize,size,0x10000,11) 0847EC91; MapDirectMemory prot (16*kind&0x20)^0xF3 flags 0x400010 0847ECC2; bumps cell 0847ECD2. Callers 041C59F6/5C9C/5E91/609D inside 041C5820 (kind 1 or 4). Observed menu-x1: 5 slabs, 4.7 GiB."
+    },
+    {
+      "elf_va": "0x0AAF1C00",
+      "pe_rva": "0x0AB01C00",
+      "name": "EngineHeapSlabBumpCell",
+      "action": "propose_name_preserve_existing_meaningful_name",
+      "evidence": "qword read at 0847EC62, written at 0847ECD2 only; initial value 0x1000000000 (first observed slab base)."
+    },
+    {
+      "elf_va": "0x041C5820",
+      "pe_rva": "0x041D5820",
+      "name": "InitializeConfiguredHeapAllocatorTable",
+      "expected_elf_head_hex": "554889e5",
+      "action": "propose_name_preserve_existing_meaningful_name",
+      "evidence": "Calls EngineHeapSlabMapReserveAllocateMap four times (heap kinds 0..5 switch), publishes allocators into table E0EFA20/E0EF980 and RegisterAllocatorInOrderedList; once-guard byte AD94BB0. Inference: name by role."
+    },
+    {
+      "elf_va": "0x08F66A10",
+      "pe_rva": "0x08F76A10",
+      "name": "plt_sceKernelMapDirectMemory",
+      "action": "propose_name_preserve_existing_meaningful_name",
+      "evidence": "callers: 0655B06A, 0847ECC2, 08AAF402 (menu-x1 sampled; no others in the ELF)."
+    },
+    {
+      "elf_va": "0x0847EC62",
+      "pe_rva": "0x0848EC62",
+      "name": "EngineHeapSlabTripleWindow",
+      "expected_elf_head_hex": "488b05972f6702",
+      "action": "propose_name_preserve_existing_meaningful_name",
+      "evidence": "p11 detour window 0847EC62..0847ECCB (0x69 bytes) replaced by attach_ps5_heap_slab.py when wired."
+    }
+  ]
+}
