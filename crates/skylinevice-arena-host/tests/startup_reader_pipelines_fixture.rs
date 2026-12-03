@@ -16,10 +16,8 @@ mod startup_callback_render;
 mod startup_clear;
 #[path = "../src/frame/startup_frame_commands.rs"]
 mod startup_frame_commands;
-#[path = "../src/effects/startup_effect_db.rs"]
-mod startup_effect_db;
-#[path = "../src/effects/startup_effect_readiness.rs"]
-mod startup_effect_readiness;
+use sv_effects::startup_effect_db;
+use sv_effects::startup_effect_readiness;
 #[path = "../src/ui/startup_ui_material.rs"]
 mod startup_ui_material;
 #[path = "../src/prim/startup_reader_pipelines.rs"]

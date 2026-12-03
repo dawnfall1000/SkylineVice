@@ -6,10 +6,12 @@
     ],
     "skylinevice-arena-host": [
       "sv-core",
+      "sv-effects",
       "skylinevice-native-streaming",
       "skylinevice-render-capture"
     ],
     "sv-core": [],
+    "sv-effects": ["sv-core"],
     "skylinevice-native-streaming": [],
     "skylinevice-render-capture": []
   }

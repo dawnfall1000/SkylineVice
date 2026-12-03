@@ -207,8 +207,7 @@ pub(crate) mod startup_row180_next2;
 pub(crate) mod startup_row180_recipe_effects;
 #[path = "sched/startup_row180_passtables.rs"]
 pub(crate) mod startup_row180_passtables;
-#[path = "effects/startup_effect_registry.rs"]
-pub(crate) mod startup_effect_registry;
+pub(crate) use sv_effects::startup_effect_registry;
 #[path = "effects/startup_effect_params.rs"]
 pub(crate) mod startup_effect_params;
 #[path = "sched/startup_row180_tail.rs"]
@@ -247,8 +246,7 @@ mod startup_job_im;
 #[path = "ui/startup_ui_registration.rs"]
 mod startup_ui_registration;
 pub(crate) use crate::startup_stream_scratch::startup_class_zero;
-#[path = "effects/startup_full_effects.rs"]
-pub(crate) mod startup_full_effects;
+pub(crate) use sv_effects::startup_full_effects;
 #[path = "abi/startup_full_effect_mount.rs"]
 pub(crate) mod startup_full_effect_mount;
 #[path = "sched/startup_effect_producers_slots.rs"]

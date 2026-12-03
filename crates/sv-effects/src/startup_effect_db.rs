@@ -9,7 +9,7 @@ const FAMILY_COUNT: usize = 6;
 const SHARED_REFERENCE: u32 = 0x8000_0000;
 
 /// Evidence supplied by the caller that opened the title's mode-zero member.
-pub(crate) struct MountedMember<'a> {
+pub struct MountedMember<'a> {
     pub expected_path: &'a str,
     pub opened_path: &'a str,
     pub logical_len: usize,
@@ -17,7 +17,7 @@ pub(crate) struct MountedMember<'a> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct DecodeError {
+pub struct DecodeError {
     pub offset: usize,
     pub reason: &'static str,
 }
@@ -30,13 +30,13 @@ impl fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
-pub(crate) struct Program {
+pub struct Program {
     pub binary_type: u8,
     pub header: Range<usize>,
     pub code: Range<usize>,
 }
 
-pub(crate) struct Stage {
+pub struct Stage {
     pub name: Range<usize>,
     pub flags: u8,
     pub key: u64,
@@ -47,7 +47,7 @@ pub(crate) struct Stage {
     pub program: Option<Program>,
 }
 
-pub(crate) struct Effect {
+pub struct Effect {
     pub name: Range<usize>,
     pub body: Range<usize>,
     pub family_indices: [Vec<u32>; FAMILY_COUNT],
@@ -60,7 +60,7 @@ pub(crate) struct Effect {
     pub semantic_declarations: [Vec<SemanticDeclaration>; 2],
 }
 
-pub(crate) struct SemanticDeclaration {
+pub struct SemanticDeclaration {
     pub class: u8,
     pub hash: u32,
     pub alternate_hash: u32,
@@ -68,7 +68,7 @@ pub(crate) struct SemanticDeclaration {
     pub table_end: usize,
 }
 
-pub(crate) struct EffectCatalog {
+pub struct EffectCatalog {
     bytes: MemberBytes,
     effect_indices: BTreeMap<u32, usize>,
     pub effects: Vec<Effect>,
@@ -113,7 +113,7 @@ impl EffectCatalog {
             .then_some(effect)
     }
 
-    pub(crate) fn effect_by_hash(&self, key: u32) -> Option<(usize, &Effect)> {
+    pub fn effect_by_hash(&self, key: u32) -> Option<(usize, &Effect)> {
         let ordinal = *self.effect_indices.get(&key)?;
         Some((ordinal, &self.effects[ordinal]))
     }
@@ -195,7 +195,7 @@ fn fold_name_byte(byte: u8) -> u8 {
     }
 }
 
-pub(crate) fn name_hash(name: &[u8]) -> u32 {
+pub fn name_hash(name: &[u8]) -> u32 {
     let mut hash = 0u32;
     for &byte in name {
         hash = hash
@@ -374,7 +374,7 @@ fn effect(
     })
 }
 
-pub(crate) fn semantic_declarations(
+pub(super) fn semantic_declarations(
     bytes: &[u8],
     shared: &Range<usize>,
 ) -> Result<Vec<SemanticDeclaration>, DecodeError> {
@@ -406,7 +406,7 @@ pub(crate) fn semantic_declarations(
 
 /// Decode the loader-consumed records. The returned catalog does not publish renderer readiness
 /// or assign semantic IDs, which depend on the existing renderer registry.
-pub(crate) fn decode_mode_zero(
+pub fn decode_mode_zero(
     member: MountedMember<'_>,
     bytes: Arc<[u8]>,
 ) -> Result<EffectCatalog, DecodeError> {
@@ -432,7 +432,7 @@ pub(crate) fn decode_mode_zero(
     Ok(catalog)
 }
 
-pub(crate) fn decode_mode_one(
+pub fn decode_mode_one(
     member: MountedMember<'_>,
     bytes: Vec<u8>,
 ) -> Result<EffectCatalog, DecodeError> {

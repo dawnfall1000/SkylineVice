@@ -88,15 +88,11 @@ mod startup_txd_view;
 #[path = "prim/startup_txd_views.rs"]
 mod startup_txd_views;
 #[allow(dead_code)] // Native stage and semantic consumers are still guarded.
-#[path = "effects/startup_effect_db.rs"]
-mod startup_effect_db;
+use sv_effects::startup_effect_db;
 #[allow(dead_code)] // Retained reflection and side data await native shader consumers.
-#[path = "effects/startup_effect_readiness.rs"]
-mod startup_effect_readiness;
-#[path = "effects/startup_effect_semantics.rs"]
-mod startup_effect_semantics;
-#[path = "effects/startup_effect_host.rs"]
-mod startup_effect_host;
+use sv_effects::startup_effect_readiness;
+use sv_effects::startup_effect_semantics;
+use sv_effects::startup_effect_host;
 #[path = "ui/startup_font_atlas.rs"]
 mod startup_font_atlas;
 #[allow(dead_code)] // Footage binding consumes these recipes after startup.

@@ -36,7 +36,6 @@ import ctypes as c
 import mmap
 import os
 import re
-import shutil
 import struct
 import subprocess
 
@@ -47,9 +46,11 @@ from installers.effects.attach_ps5_effect_registry import ANCHORS, CHECKED, EXPO
 from installers.sched.attach_ps5_row188_189 import _pe
 from tests.prim.test_ps5_prim_agcdirect import ROOT, observations
 
-OUT = ROOT / 'target/wk-effreg'
-SRC = ROOT / 'crates/skylinevice-arena-host/src/effects/startup_effect_registry.rs'
-ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
+INPUT_ROOT = _SV_Path(os.environ.get('SKYLINEVICE_FIXTURE_ROOT', ROOT))
+OUT = _SV_Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'target/wk-effreg'))
+SRC = ROOT / 'crates/sv-effects/src/startup_effect_registry.rs'
+ADAPTER = ROOT / 'crates/skylinevice-arena-host/src/abi/startup_row180_effect_hooks.rs'
+ELF = INPUT_ROOT / '_decomp/ps5-retail/eboot.elf'
 ENTRY = 0x03948FC0
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
@@ -68,7 +69,7 @@ def _elf(va, n):
 def preflight():
     expected = {va: bytes.fromhex(h) for va, h in WINDOWS}
     for path, is_elf in IMAGES:
-        full = ROOT / path
+        full = INPUT_ROOT / path
         assert full.is_file(), path
         got = dict(zip(expected, observations(full, is_elf, [(va, len(b)) for va, b in expected.items()]),
                        strict=True))
@@ -78,7 +79,7 @@ def preflight():
         assert len(patches) == 1 and patches[0][0] == _pe(SITE[0]) and patches[0][3] == b'\xe9'
         print(f'{path}: miss-branch window + {len(CHECKED)} anchors identical; {len(scene)} thunk bytes')
     # The unwind target is already a TLS-rewrite JMP in the PE; never overwrite it.
-    pe_unwind = observations(ROOT / IMAGES[1][0], False, [(UNWIND, 9)])[0]
+    pe_unwind = observations(INPUT_ROOT / IMAGES[1][0], False, [(UNWIND, 9)])[0]
     assert pe_unwind[0] == 0xE9 and _elf(UNWIND, 9) == bytes.fromhex('64488b0c2500000000'), pe_unwind.hex()
     for bad, original in expected.items():
         for byte in {0, len(original) - 1}:
@@ -177,7 +178,7 @@ def callers():
                 if at + 5 <= len(raw) and va + at + 5 + struct.unpack_from('<i', raw, at + 1)[0] == ENTRY:
                     found.add(va + at)
                 at = raw.find(b'\xe8', at + 1)
-    with (ROOT / 'target/effect-registry-callers.tsv').open(encoding='utf-8', newline='') as f:
+    with (INPUT_ROOT / 'target/effect-registry-callers.tsv').open(encoding='utf-8', newline='') as f:
         rows = list(csv.DictReader(f, delimiter='\t'))
     tsv = {int(r['site'], 16) for r in rows}
     assert len(rows) == 197 == len(tsv)
@@ -190,10 +191,11 @@ def callers():
 
 def rust_table():
     text = SRC.read_text(encoding='utf-8')
-    assert 'skylinevice_effect_registry_lookup' in text and EXPORTS == (b'skylinevice_effect_registry_lookup',)
+    assert 'skylinevice_effect_registry_lookup' in ADAPTER.read_text(encoding='utf-8')
+    assert EXPORTS == (b'skylinevice_effect_registry_lookup',)
     assert re.search(r'MISS_BRANCH: u32 = 0x0394_91DA', text) and SITE[0] == 0x039491DA
     rust_names = set(re.findall(r'^\s+"([A-Za-z0-9_]+)",$', text[text.index('CALLER_NAMES'):], re.M))
-    with (ROOT / 'target/effect-registry-callers.tsv').open(encoding='utf-8', newline='') as f:
+    with (INPUT_ROOT / 'target/effect-registry-callers.tsv').open(encoding='utf-8', newline='') as f:
         names = {r['name'] for r in csv.DictReader(f, delimiter='\t')} - {'<dynamic>'}
     assert rust_names == names, (sorted(rust_names ^ names))
     print(f'Rust: export, miss site and {len(names)} caller names agree with the installer/TSV')
@@ -279,27 +281,11 @@ def fixture():
 def scratch_attach():
     source = (ROOT / 'tools/title-startup/installers/abi/attach_ps5_arena.py').read_text(encoding='utf-8')
 
-    def replace_one(before, after):
-        nonlocal source
-        assert source.count(before) == 1, before
-        source = source.replace(before, after, 1)
-
-    at = 'from installers.sched.attach_ps5_row180_tailB import'
-    replace_one(at, 'from installers.effects.attach_ps5_effect_registry import EXPORTS as EFFECT_REGISTRY, install_effect_registry\n' + at)
-    # Append last in both the IAT names and the install sequence (earlier ordinals and thunk
-    # displacements stay put), after whatever the tree currently ends with.
-    names_end = ('+ ROW180_WEATHERING2\n' if '+ ROW180_WEATHERING2\n' in source
-                 else '+ ROW180_TAIL + ROW180_C08_LANES\n')
-    replace_one(names_end, names_end.rstrip('\n') + ' + EFFECT_REGISTRY\n')
-    hook = '    install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n'
-    w2 = '    install_row180_weathering2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n'
-    hook = hook + w2 if hook + w2 in source else hook
-    replace_one(hook, hook + '    install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n')
     script = OUT / 'attach_scratch.py'
     script.write_text(source, encoding='utf-8')
     staged = OUT / 'retail-effreg.exe'
     staged.unlink(missing_ok=True)
-    subprocess.run(['py', '-3.12', '-B', str(script), str(ROOT / 'target/ps5-boot-current/retail.exe'), str(staged)],
+    subprocess.run(['py', '-3.12', '-B', str(script), str(INPUT_ROOT / 'target/ps5-boot-current/retail.exe'), str(staged)],
                    cwd=ROOT, check=True, env={**os.environ, 'PYTHONPATH': str(ROOT / 'tools/title-startup')})
     (data,) = observations(staged, False, [(SITE[0], 10)])
     assert data[0] == 0xE9 and data[5:] == b'\x90' * 5, data.hex()
@@ -307,28 +293,12 @@ def scratch_attach():
 
 
 def cargo_tests():
-    work = OUT / 'crate'
-    if work.exists():
-        shutil.rmtree(work)
-    shutil.copytree(ROOT / 'crates/skylinevice-arena-host', work, ignore=shutil.ignore_patterns('target'))
-    out = work / 'src/startup_output.rs'
-    text = out.read_text(encoding='utf-8').replace('\r\n', '\n')
-    module = '#[path = "effects/startup_effect_registry.rs"]\npub(crate) mod startup_effect_registry;'
-    anchor = '#[path = "sched/startup_row180_next.rs"]\npub(crate) mod startup_row180_next;'
-    assert anchor in text
-    if module not in text:
-        out.write_text(text.replace(anchor, anchor + '\n' + module, 1), encoding='utf-8')
-    manifest = (work / 'Cargo.toml').read_text(encoding='utf-8')
-    manifest = re.sub(r'path\s*=\s*"(\.\./[^"]*)"',
-                      lambda m: 'path = "' + (ROOT / 'crates/skylinevice-arena-host' / m.group(1)).resolve().as_posix() + '"',
-                      manifest)
-    (work / 'Cargo.toml').write_text(manifest, encoding='utf-8')
-    if (ROOT / 'Cargo.lock').exists():
-        shutil.copy(ROOT / 'Cargo.lock', work / 'Cargo.lock')
-    subprocess.run(['cargo', 'test', '--locked', '--release', '--manifest-path', str(work / 'Cargo.toml'),
-                    '--target-dir', str(OUT / 'cargo'), '--lib', 'startup_effect_registry', '--', '--test-threads=1',
-                    '--nocapture'], check=True,
-                   env={**os.environ, 'CARGO_BUILD_JOBS': '2', 'CMAKE_BUILD_PARALLEL_LEVEL': '1'})
+    env = {**os.environ, 'CARGO_BUILD_JOBS': '2', 'CMAKE_BUILD_PARALLEL_LEVEL': '1'}
+    for package, test_filter in [('sv-effects', 'startup_effect_registry'),
+                                 ('skylinevice-arena-host', 'startup_row180_effect_hooks')]:
+        subprocess.run(['cargo', 'test', '--locked', '--release', '-p', package,
+                        '--target-dir', str(OUT), '--lib', test_filter, '--',
+                        '--test-threads=1', '--nocapture'], check=True, cwd=ROOT, env=env)
 
 
 if __name__ == '__main__':
