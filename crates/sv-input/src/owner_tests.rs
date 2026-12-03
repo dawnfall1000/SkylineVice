@@ -172,6 +172,41 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     assert_eq!(read(0).unwrap().buttons, 0x2000 | 0x0200);
     assert_eq!(read_raw(0).unwrap(), raw);
 
+    let remap = sv_input_remap::global();
+    let original = remap.current();
+    remap.edit(|set| {
+        set.default
+            .buttons
+            .bind_output(mask::SQUARE, mask::CROSS, false);
+        set.default.buttons.unbind_output(mask::OPTIONS);
+    });
+    input.set_remap_transform(None);
+    pump(&mut input, &mut events);
+    assert_eq!(read_raw(0).unwrap().buttons & mask::CROSS, mask::CROSS);
+    assert_eq!(read(0).unwrap().buttons & mask::SQUARE, mask::SQUARE);
+    let chord = [
+        gp::SDL_GAMEPAD_BUTTON_LEFT_STICK,
+        gp::SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+        gp::SDL_GAMEPAD_BUTTON_START,
+    ];
+    for key in chord {
+        assert!(unsafe { joy::SDL_SetJoystickVirtualButton(j, key.0, true) });
+    }
+    pump(&mut input, &mut events);
+    assert!(remap.take_toggle_request());
+    assert_eq!(read(0).unwrap().buttons, 0); // before the menu has even opened
+    remap.set_overlay_open(true);
+    input.set_ui_capture(true);
+    assert_eq!(read(0).unwrap().connected, 1);
+    assert_eq!(read(0).unwrap().ly, 128);
+    assert!(read_raw(0).unwrap().buttons & mask::OPTIONS != 0);
+    remap.set_overlay_open(false);
+    input.set_ui_capture(false);
+    pump(&mut input, &mut events);
+    assert_eq!(read(0).unwrap().buttons, 0);
+    assert!(!remap.take_toggle_request());
+    remap.replace((*original).clone());
+
     drop(a);
     let c = Virtual::attach(0x0333, c"SV test pad C");
     pump(&mut input, &mut events);

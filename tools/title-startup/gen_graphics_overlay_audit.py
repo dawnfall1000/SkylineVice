@@ -119,6 +119,42 @@ def numeric(text):
     return text if re.fullmatch(r'-?\d+(\.\d+)?', text) else ''
 
 
+BINDINGS_FILE = Path(__file__).with_name('quality-knobs-live-bindings.tsv')
+CATALOG_HEADER = ('key page engine_group type min max step enum_labels parser_elf_va parser_pe_rva '
+                  'storage app_storage published_state_elf_va apply_elf_va apply_pe_rva base_override pro_override '
+                  'base_value pro_value timing overlay_before live_admission limits_evidence binding_evidence '
+                  'serializer_enum_labels apply_head_bytes published_state_pe_rva').split()
+LIVE_HEADER = 'live_class reader_elf_va live_choices live_evidence'.split()
+
+
+def annotate_live(rows, elf):
+    with BINDINGS_FILE.open(encoding='utf-8', newline='') as f:
+        live = {r['key']: r for r in csv.DictReader(f, delimiter='\t')}
+    for row in rows:
+        a = dict(zip(CATALOG_HEADER, row, strict=True))
+        override = live.pop(a['key'], None)
+        if override is None:
+            scope = {'Restart/reload': 'reload-candidate', 'Boot only': 'boot-candidate',
+                     'Needs engine apply': 'apply-candidate'}.get(a['timing'], 'unresolved')
+            evidence = ('Previous candidate kept; no new live admission.' if a['apply_elf_va'] else
+                        'Static holder/getter scan found no proven apply chain. Parser and CPU collection copy do not establish subsystem consumption.')
+            yield [*row, scope, '', '', evidence]
+            continue
+        for k in ('apply_elf_va', 'live_admission'):
+            a[k] = override[k]
+        if override['apply_elf_va']:
+            addr = int(a['apply_elf_va'], 16)
+            offset = elf.file_offset(addr, 8, flags=1)
+            a['apply_head_bytes'] = elf.data[offset:offset+8].hex()
+            a['apply_pe_rva'] = f'0x{addr + 0x10000:08X}'
+        a['timing'] = {'recurring': 'Recurring engine apply', 'reload': 'Needs reload',
+                       'specific': 'Needs specific apply'}[override['live_class']]
+        if override['live_admission'] == 'Admitted':
+            a['limits_evidence'] = override['live_evidence']
+        yield [*(a[k] for k in CATALOG_HEADER), *(override[k] for k in LIVE_HEADER)]
+    assert not live, f'live audit names absent from the source catalog: {live.keys()}'
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     for name in ('elf', 'scarlett', 'domain-a', 'domain-b', 'preset-rbf', 'rbf-decoder', 'out'):
@@ -235,11 +271,11 @@ def main():
                          apply, ';'.join(rvas), p0, p1, p0 or initial, p1 or initial, timing, 'No', 'Blocked',
                          source + '; no beyond-console edits admitted', (stock['evidence'] if stock else default), '|'.join(engine_names), ';'.join(heads), ';'.join(state_rvas) or '-'])
         assert len(rows) == len({row[0] for row in rows}) == 132
-    header = ('key page engine_group type min max step enum_labels parser_elf_va parser_pe_rva '
-              'storage app_storage published_state_elf_va apply_elf_va apply_pe_rva base_override pro_override '
-              'base_value pro_value timing overlay_before live_admission limits_evidence binding_evidence serializer_enum_labels').split()
+        rows = list(annotate_live(rows, elf))
     with args.out.open('w', encoding='utf-8', newline='') as f:
-        writer = csv.writer(f, delimiter='\t', lineterminator='\n'); writer.writerow(header); writer.writerows(rows)
+        writer = csv.writer(f, delimiter='\t', lineterminator='\n')
+        writer.writerow(CATALOG_HEADER + LIVE_HEADER)
+        writer.writerows(rows)
 
 
 if __name__ == '__main__':

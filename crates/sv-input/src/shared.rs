@@ -152,12 +152,31 @@ pub fn read_raw(port: i32) -> Option<SvPadState> {
     RAW.get(port as usize).map(Snapshot::read)
 }
 
+static CAPTURED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_captured(captured: bool) {
+    CAPTURED.store(captured, std::sync::atomic::Ordering::Release);
+}
+
+pub(crate) fn neutral_controls(pad: SvPadState) -> SvPadState {
+    SvPadState {
+        connected: pad.connected,
+        device_class: pad.device_class,
+        connect_generation: pad.connect_generation,
+        timestamp_us: pad.timestamp_us,
+        ..SvPadState::NEUTRAL
+    }
+}
+
 pub(crate) fn peek(port: i32) -> Option<SvPadState> {
     PUBLISHED.get(port as usize).map(Snapshot::read)
 }
 
 pub fn read(port: i32) -> Option<SvPadState> {
     let mut pad = peek(port)?;
+    if CAPTURED.load(std::sync::atomic::Ordering::Acquire) || sv_input_remap::global_is_open() {
+        return Some(neutral_controls(pad)); // includes replay/script input
+    }
     if port == 0 && (SCRIPT.get().is_some() || RECORD.get().is_some()) {
         let now = clock_us();
         let start = FIRST_READ

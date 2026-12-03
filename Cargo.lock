@@ -685,6 +685,8 @@ dependencies = [
  "sv-effects",
  "sv-frame",
  "sv-input",
+ "sv-input-remap",
+ "sv-quality",
  "sv-stream-bridge",
  "sv-vkcore",
 ]
@@ -761,7 +763,12 @@ version = "0.1.0"
 dependencies = [
  "crossbeam-queue",
  "sdl3",
+ "sv-input-remap",
 ]
+
+[[package]]
+name = "sv-input-remap"
+version = "0.1.0"
 
 [[package]]
 name = "sv-quality"
@@ -771,6 +778,7 @@ dependencies = [
  "ash",
  "egui",
  "sdl3",
+ "sv-input-remap",
 ]
 
 [[package]]

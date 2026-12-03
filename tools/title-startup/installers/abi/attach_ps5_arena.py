@@ -18,6 +18,7 @@ import hashlib
 import struct
 from pathlib import Path
 
+from installers.quality import attach_ps5_quality_live as quality_live
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
 from installers.stream.attach_ps5_txd_scatter import EXPORT as TXD_SCATTER, install_txd_scatter
 from installers.prim.attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
@@ -636,6 +637,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + STATE_FLUSH
         + SYNC_PRIMS
         + (INPUT_EXPORTS if arm_input else ())
+        + (quality_live.EXPORT,)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1474,9 +1476,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         emit_rip(base, b"\x4c\x8d\x15", target)
         code.extend(bytes.fromhex("4d395308" if indirect else "4c395508"))
 
+    quality_live.install(scene_code, scene_code_rva,
+                         va + iat + 8 * names.index(quality_live.EXPORT),
+                         read_instructions, app_retarget)
+
+    def recurring_or_b8(base, *, indirect=False, color=False):
+        app_parent(base, app_settings_return, indirect=indirect)
+        code.extend(b"\x74\x00")
+        native = len(code) - 1
+        app_parent(base, quality_live.UPDATE_RETURN, indirect=indirect)
+        reject_if(0x75)
+        quality_live.owner_guard(base, code, emit_rip, reject_if, color=color)
+        code[native] = len(code) - native - 1
+
     # Each scoped thunk retains the verified early updater's stock path.
     # A guest callback reaches the native branches only from the actual B8 frame.
-    ratio_thunk = 0x06557408
+    ratio_thunk = scene_code_rva + len(scene_code)
     code = bytearray(bytes.fromhex("31f6eb05be01000000"))
     app_failures = []
     native_ratio = []
@@ -1485,10 +1500,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         code.extend(b"\x74\x00")
         native_ratio.append(len(code) - 1)
     app_parent(ratio_thunk, early_settings_return)
-    reject_if(0x75)
+    code.extend(b"\x75\x00")
+    ratio_recurring = len(code) - 1
     code.extend(bytes.fromhex("85f6"))
     jump(ratio_thunk, 0x03A51C40, b"\x0f\x85")
     jump(ratio_thunk, 0x03A51AE0)
+    code[ratio_recurring] = len(code) - ratio_recurring - 1
+    app_parent(ratio_thunk, quality_live.UPDATE_RETURN)
+    reject_if(0x75)
+    quality_live.owner_guard(ratio_thunk, code, emit_rip, reject_if)
     for offset in native_ratio:
         code[offset] = len(code) - offset - 1
     code.extend(bytes.fromhex("4883ec08"))
@@ -1500,7 +1520,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     for offset in app_failures:
         code[offset] = len(code) - offset - 1
     code.extend(bytes.fromhex("cd410f0b"))
-    app_code_cave(ratio_thunk, 0x06557470)
+    scene_code.extend(code)
     for rva, original, axis_entry in (
         (0x06F88153, "e88899acfc", 0), (0x06F88160, "e8db9aacfc", 4),
         (0x03F83DF6, "e8e5dcacff", 0), (0x03F83E03, "e838deacff", 4),
@@ -1509,13 +1529,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     # Keep the stock traversal and original arguments after checking the B8
     # listener chain and the branch inputs of its four real callbacks.
-    listener_thunk = 0x03960658
+    listener_thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     app_failures = []
     app_parent(listener_thunk, early_settings_return)
     jump(listener_thunk, 0x02BBDF30, b"\x0f\x84")
-    app_parent(listener_thunk, app_settings_return)
-    reject_if(0x75)
+    recurring_or_b8(listener_thunk)
     code.extend(bytes.fromhex("5756524889d14889f24889fe"))
     emit_rip(listener_thunk, b"\x48\x8d\x3d", 0)
     emit_rip(listener_thunk, b"\xff\x15", va + iat + 312)
@@ -1525,10 +1544,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     for offset in app_failures:
         code[offset] = len(code) - offset - 1
     code.extend(bytes.fromhex("cd410f0b"))
-    app_code_cave(listener_thunk, 0x039606D3)
+    scene_code.extend(code)
     app_retarget(0x03F83CF2, "e839a2c3fe", listener_thunk, b"\xe8")
 
-    mode_cut = 0x06557470
+    mode_cut = scene_code_rva + len(scene_code)
     code = bytearray()
     app_failures = []
     app_parent(mode_cut, early_settings_return)
@@ -1538,8 +1557,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     jump(mode_cut, 0x03F83D5C, b"\x0f\x84")
     jump(mode_cut, 0x03F83CFC)
     code[b8_mode] = len(code) - b8_mode - 1
-    app_parent(mode_cut, app_settings_return)
-    reject_if(0x75)
+    recurring_or_b8(mode_cut)
     code.extend(bytes.fromhex("4584f6"))
     reject_if(0x75)
     code.extend(bytes.fromhex("4889de"))
@@ -1548,7 +1566,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("84c0"))
     reject_if(0x74)
     finish_archive_bridge(mode_cut, 0x03F83DB4)
-    app_code_cave(mode_cut, 0x065574D1)
+    scene_code.extend(code)
     app_retarget(0x03F83CF7, "4584f67460", mode_cut, b"\xe9")
     at = file_offset(0x03F83D5C, 0x58)
     if hashlib.sha256(data[at:at + 0x58]).hexdigest() != (
@@ -1556,7 +1574,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     ):
         raise ValueError("Unexpected original app mode validation window")
 
-    policy_thunk = 0x01BD4DF0
+    policy_thunk = scene_code_rva + len(scene_code)
     code = bytearray()
     app_failures = []
     app_parent(policy_thunk, 0x03F83E24)
@@ -1564,8 +1582,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     code.extend(bytes.fromhex("4c8b5d00"))
     app_parent(policy_thunk, early_settings_return, indirect=True)
     jump(policy_thunk, 0x03F81360, b"\x0f\x84")
-    app_parent(policy_thunk, app_settings_return, indirect=True)
-    reject_if(0x75)
+    recurring_or_b8(policy_thunk, indirect=True, color=True)
     code.extend(bytes.fromhex("4889de4883ec08"))
     emit_rip(policy_thunk, b"\x48\x8d\x3d", 0)
     emit_rip(policy_thunk, b"\xff\x15", va + iat + 304)
@@ -1575,7 +1592,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     for offset in app_failures:
         code[offset] = len(code) - offset - 1
     code.extend(bytes.fromhex("cd410f0b"))
-    app_code_cave(policy_thunk, 0x01BD4E60)
+    scene_code.extend(code)
     app_retarget(0x03F8126C, "e8ef000000", policy_thunk, b"\xe8")
 
     # The stock outer helper remains on the stack for both callers; identify

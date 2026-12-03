@@ -24,6 +24,7 @@ members = [
     "crates/sv-av",
     "crates/sv-quality",
     "crates/sv-input",
+    "crates/sv-input-remap",
     "crates/sv-rt",
     "crates/sv-stream-bridge",
 ]

@@ -45,6 +45,25 @@ impl UiCore {
         }
     }
 
+    /// True while the Controls page waits for a button to bind (Escape then cancels the
+    /// capture instead of closing the panel).
+    pub fn controls_page(&mut self) -> &mut super::controls::Page {
+        &mut self.state.controls_page
+    }
+
+    pub fn controls_active(&self) -> bool {
+        self.state.tab == super::panel::Tab::Controls
+    }
+
+    pub fn capturing(&self) -> bool {
+        self.state.controls_page.capturing()
+    }
+
+    /// Show the Controls tab (fixtures, tests, and "open straight to controls").
+    pub fn show_controls_tab(&mut self) {
+        self.state.tab = super::panel::Tab::Controls;
+    }
+
     /// Points-to-pixels: display height over 1080 (1x..3x), times the panel size choice.
     pub fn pixels_per_point(settings: &Settings, display_height: f32) -> f32 {
         ((display_height / REFERENCE_HEIGHT).clamp(1.0, 3.0) * settings.basics.panel_size.factor())
@@ -100,10 +119,11 @@ impl UiCore {
                         modifiers: egui::Modifiers::NONE,
                     }),
                     InputEvent::Key {
-                        key,
+                        key: Some(key),
                         modifiers,
                         pressed,
                         repeat,
+                        ..
                     } => {
                         raw.modifiers = modifiers;
                         raw.events.push(Event::Key {
@@ -115,6 +135,7 @@ impl UiCore {
                         });
                     }
                     InputEvent::Left => raw.events.push(Event::PointerGone),
+                    InputEvent::Key { .. } => {}
                 }
             }
         }
@@ -260,6 +281,7 @@ pub fn headless_graphics_pages() -> anyhow::Result<Vec<(&'static str, usize, usi
         timing: &timing,
         gpu_timing_supported: false,
         hotkey: "F10",
+        controls: &super::controls::Feed::default(),
     };
     let request = FrameRequest {
         display: [1280, 720],
@@ -327,6 +349,7 @@ mod tests {
             timing: &timing,
             gpu_timing_supported: true,
             hotkey: "F10",
+            controls: &super::super::controls::Feed::default(),
         };
         let mut out = DrawData::default();
         let request = FrameRequest {

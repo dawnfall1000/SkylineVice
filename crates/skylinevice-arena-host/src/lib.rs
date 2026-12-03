@@ -3,6 +3,8 @@
 use std::ffi::{c_char, c_void};
 #[path = "abi/startup_arena_composition.rs"]
 mod startup_arena_composition;
+#[path = "abi/startup_quality_live.rs"]
+mod startup_quality_live;
 #[path = "sched/startup_row180_smh_bridge.rs"]
 mod startup_row180_smh_bridge;
 #[path = "sched/startup_row252_views.rs"]
@@ -17,6 +19,8 @@ mod startup_prim_agcdirect;
 #[path = "av/sv_av_facade.rs"]
 mod sv_av_facade;
 pub(crate) use sv_av::display;
+// Remap C entries (`sv_input_remap_*`); linking the module keeps them in the DLL's export table.
+pub use sv_input_remap::ffi as sv_input_remap_ffi;
 #[allow(dead_code)] // Context readers after the legacy descriptor guard are untranslated.
 pub(crate) use sv_frame::renderer_context;
 pub(crate) use sv_frame::frame_primary;

@@ -43,6 +43,7 @@ impl Page {
 
 struct Knob {
     key: &'static str,
+    live: Option<&'static crate::live::Field>,
     page: Page,
     group: &'static str,
     #[cfg(test)]
@@ -81,11 +82,16 @@ static KNOBS: LazyLock<Vec<Knob>> = LazyLock::new(|| {
             let fields: Vec<_> = row.split('\t').collect();
             let base = fields[17].parse().ok();
             let pro = fields[18].parse().ok();
-            let mut choices: Vec<f64> = [base, pro].into_iter().flatten().collect();
+            let live = crate::live::FIELDS.iter().find(|f| f.key == fields[0]);
+            let mut choices: Vec<f64> = live.map_or_else(
+                || [base, pro].into_iter().flatten().collect(),
+                |f| f.choices.iter().map(|&v| f64::from(v)).collect(),
+            );
             choices.sort_by(f64::total_cmp);
             choices.dedup();
             Knob {
                 key: fields[0],
+                live,
                 page: Page::ALL
                     .into_iter()
                     .find(|p| p.label() == fields[1])
@@ -154,9 +160,50 @@ pub(super) struct GraphicsSettings {
     profile: Profile,
     reset_profile: Profile,
     overrides: BTreeMap<&'static str, f64>,
+    pub(super) retail: bool,
+    pub(super) status: &'static str,
+    changed: BTreeMap<&'static str, u32>,
 }
 
 impl GraphicsSettings {
+    pub(super) fn enable_retail(&mut self) {
+        self.retail = true;
+        self.status = "Waiting for the retail engine";
+        if self.requires_pro() {
+            self.stage_profile();
+        } else {
+            for field in crate::live::FIELDS {
+                if let Some(value) = self.overrides.get(field.key) {
+                    self.changed.insert(field.key, *value as u32);
+                }
+            }
+        }
+    }
+
+    fn requires_pro(&self) -> bool {
+        self.profile == Profile::PcMax
+            || self.profile == Profile::Custom && self.reset_profile == Profile::PcMax
+    }
+
+    fn stage_profile(&mut self) {
+        if !self.retail {
+            return;
+        }
+        self.changed.clear();
+        for knob in KNOBS.iter().filter(|k| k.live.is_some()) {
+            if let Some(value) = self.value(knob) {
+                self.changed.insert(knob.key, value as u32);
+            }
+        }
+    }
+
+    pub(super) fn live_request(&mut self) -> crate::live::Request {
+        crate::live::Request {
+            requires_pro: self.requires_pro(),
+            values: std::mem::take(&mut self.changed).into_iter().collect(),
+        }
+    }
+
     fn value(&self, knob: &Knob) -> Option<f64> {
         if self.profile == Profile::Custom {
             return self
@@ -187,7 +234,11 @@ impl GraphicsSettings {
     }
 
     fn edit(&mut self, knob: &Knob, value: f64) -> bool {
-        if !knob.choices.contains(&value) || self.value(knob) == Some(value) {
+        if (self.retail && knob.live.is_none())
+            || self.requires_pro()
+            || !knob.choices.contains(&value)
+            || self.value(knob) == Some(value)
+        {
             return false;
         }
         self.select(Profile::Custom);
@@ -195,6 +246,9 @@ impl GraphicsSettings {
             self.overrides.remove(knob.key);
         } else {
             self.overrides.insert(knob.key, value);
+        }
+        if self.retail {
+            self.changed.insert(knob.key, value as u32);
         }
         true
     }
@@ -258,21 +312,42 @@ pub(super) fn show(ui: &mut Ui, page: &mut Page, settings: &mut GraphicsSettings
     let mut dirty = false;
     ui.heading("Graphics quality");
     ui.label(
-        RichText::new("Preview • Settings are saved, not applied to retail.").color(AMBER_TEXT),
+        RichText::new(if settings.retail {
+            settings.status
+        } else {
+            "Preview • Settings are saved, not applied to retail."
+        })
+        .color(AMBER_TEXT),
     );
     ui.horizontal_wrapped(|ui| {
         for profile in Profile::ALL {
-            if button(ui, profile.label(), settings.profile == profile).clicked() {
-                dirty |= settings.select(profile);
+            let label = match (settings.retail, profile) {
+                (true, Profile::Ps5) => "PS5 values",
+                (true, Profile::Ps5Pro) => "PS5 Pro values",
+                _ => profile.label(),
+            };
+            if button(ui, label, settings.profile == profile).clicked() && settings.select(profile)
+            {
+                if profile != Profile::Custom {
+                    settings.stage_profile();
+                }
+                dirty = true;
             }
         }
-        if button(ui, "Reset to profile", false).clicked() {
-            dirty |= settings.reset();
+        if button(ui, "Reset to profile", false).clicked() && settings.reset() {
+            settings.stage_profile();
+            dirty = true;
         }
     });
-    if settings.profile == Profile::PcMax {
+    if settings.retail {
         ui.label(
-            RichText::new("PC Max keeps the PS5 Pro tier. No higher setting has been admitted.")
+            RichText::new("Only enabled rows apply live. The boot tier is not changed here.")
+                .color(MUTED),
+        );
+    }
+    if settings.requires_pro() {
+        ui.label(
+            RichText::new("PC Max requires a Pro-tier startup and never lowers Pro settings.")
                 .color(MUTED),
         );
     }
@@ -301,7 +376,10 @@ pub(super) fn show(ui: &mut Ui, page: &mut Page, settings: &mut GraphicsSettings
             ui.label(RichText::new(knob.timing).small().color(AMBER_TEXT))
                 .on_hover_text(knob.limits);
             let value = settings.value(knob);
-            if knob.choices.len() > 1 {
+            if knob.choices.len() > 1
+                && (!settings.retail || knob.live.is_some())
+                && !settings.requires_pro()
+            {
                 ui.horizontal_wrapped(|ui| {
                     for &candidate in &knob.choices {
                         if button(
@@ -359,6 +437,55 @@ mod tests {
             }
         }
         assert!(Page::ALL.iter().all(|p| KNOBS.iter().any(|k| k.page == *p)));
+    }
+
+    #[test]
+    fn live_catalog_matches_the_runtime_admission_table() {
+        let admitted: Vec<_> = CATALOG_TSV
+            .lines()
+            .skip(1)
+            .map(|r| r.split('\t').collect::<Vec<_>>())
+            .filter(|r| r[21] == "Admitted")
+            .collect();
+        assert_eq!(admitted.len(), crate::live::FIELDS.len());
+        for row in admitted {
+            let field = crate::live::FIELDS
+                .iter()
+                .find(|f| f.key == row[0])
+                .unwrap();
+            assert_eq!(
+                field.offset,
+                usize::from_str_radix(row[10].split("0x").nth(1).unwrap(), 16).unwrap()
+            );
+            assert_eq!(field.pro, row[18].parse::<u32>().unwrap());
+            assert_eq!(field.bytes, if row[3] == "bool" { 1 } else { 4 });
+            assert_eq!(
+                field.choices,
+                row[29]
+                    .split('|')
+                    .map(|c| c.parse::<u32>().unwrap())
+                    .collect::<Vec<_>>()
+            );
+        }
+        let mut settings = GraphicsSettings::default();
+        settings.enable_retail();
+        assert!(settings.live_request().values.is_empty());
+        let tree = KNOBS
+            .iter()
+            .find(|k| k.key == "advancedGraphics.treeQuality")
+            .unwrap();
+        assert!(settings.edit(tree, 3.0));
+        assert_eq!(settings.live_request().values, vec![(tree.key, 3)]);
+        assert!(settings.live_request().values.is_empty());
+        assert!(settings.select(Profile::PcMax));
+        settings.stage_profile();
+        assert!(!settings.edit(tree, 0.0));
+        let request = settings.live_request();
+        assert!(request.requires_pro);
+        assert_eq!(
+            request.validated().unwrap().len(),
+            crate::live::FIELDS.len()
+        );
     }
 
     #[test]

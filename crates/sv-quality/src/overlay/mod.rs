@@ -5,7 +5,8 @@
 //! Look and layout follow the ReScaleFrame overlay style (see [`theme`]); the content, model,
 //! panel, options and input are SkylineVice's own, and no RSF crate is linked.
 //!
-//! Self-contained: only `egui`, `ash`, `sdl3` and `anyhow`. Every path inside is relative
+//! Self-contained apart from the std-only `sv-input-remap` crate (Controls page): `egui`, `ash`,
+//! `sdl3` and `anyhow` otherwise. Every path inside is relative
 //! (`super::`), so the directory can be included as `mod overlay;` from any crate with those.
 //!
 //! ## Frame protocol
@@ -20,6 +21,8 @@
 //! garbage sweep: no layout, no uploads, no timestamps, no readbacks.
 
 mod graphics;
+pub mod controls;
+pub mod headless;
 mod input;
 pub mod model;
 pub mod options;
@@ -29,12 +32,14 @@ mod theme;
 mod ui;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use ash::{Device, Instance, vk};
+use sv_input_remap::SharedRemap;
 
-pub use input::HOTKEY_LABEL;
+pub use input::{HOTKEY_LABEL, InputEvent};
 pub use model::{
     HostStats, OwnerResources, PresentInfo, PresentMode, StartupProgress, StreamingStats, Timing,
 };
@@ -97,6 +102,11 @@ pub struct Overlay {
     first_record: Option<Instant>,
     last_ui: Option<Instant>,
     hint_dismissed: bool,
+    remap: Option<Arc<SharedRemap>>,
+    pad_nav: controls::PadNav,
+    controls_feed: controls::Feed,
+    /// Last open state pushed to the remap gate.
+    gate_open: bool,
 }
 
 impl Overlay {
@@ -138,10 +148,26 @@ impl Overlay {
             first_record: None,
             last_ui: None,
             hint_dismissed: false,
+            remap: None,
+            pad_nav: controls::PadNav::default(),
+            controls_feed: controls::Feed::default(),
+            gate_open: false,
         })
     }
 
     // ---- settings ----------------------------------------------------------------------
+
+    pub fn enable_retail_quality(&mut self) {
+        self.settings.graphics.enable_retail();
+    }
+
+    pub fn retail_quality_request(&mut self) -> crate::live::Request {
+        self.settings.graphics.live_request()
+    }
+
+    pub fn set_retail_quality_status(&mut self, status: &'static str) {
+        self.settings.graphics.status = status;
+    }
 
     pub fn settings(&self) -> &Settings {
         &self.settings
@@ -171,6 +197,7 @@ impl Overlay {
         if self.input.take_toggled() && self.input.is_open() {
             self.hint_dismissed = true;
         }
+        self.sync_gate();
         consumed
     }
 
@@ -185,12 +212,55 @@ impl Overlay {
             self.hint_dismissed = true;
         }
         let _ = self.input.take_toggled();
+        self.sync_gate();
     }
 
     /// Window size in SDL window coordinates (not pixels); scales mouse positions to swapchain
     /// pixels on high-DPI displays. Call at creation and on resize.
     pub fn set_window_logical_size(&mut self, width: f32, height: f32) {
         self.input.set_window_logical_size(width, height);
+    }
+
+    // ---- controller remap ----------------------------------------------------------------
+
+    /// Attach the input owner's remap handle: the Controls page edits it live, the reserved
+    /// L3+R3+Options chord opens and closes the panel, and while the panel is open the handle
+    /// keeps the title's pad neutral. A handle without a file path gets
+    /// `skylinevice-controls.toml` next to the overlay settings and is loaded from it.
+    pub fn attach_remap(&mut self, remap: Arc<SharedRemap>) {
+        if remap.path().is_none() {
+            if let Some(path) = sv_input_remap::toml::default_path(self.settings_path.as_deref()) {
+                remap.set_path(Some(path));
+                remap.reload();
+            }
+        }
+        self.gate_open = false;
+        remap.set_overlay_open(self.input.is_open());
+        self.remap = Some(remap);
+    }
+
+    /// Called by the shared pump after it samples physical controllers.
+    pub fn poll_controller_toggle(&mut self) {
+        if self.remap.as_ref().is_some_and(|remap| remap.take_toggle_request()) {
+            if self.ui.capturing() {
+                self.input.cancel_capture();
+            } else {
+                self.set_open(!self.input.is_open());
+            }
+        }
+    }
+
+    fn sync_gate(&mut self) {
+        let open = self.input.is_open();
+        if open != self.gate_open {
+            self.gate_open = open;
+            if let Some(remap) = &self.remap {
+                remap.set_overlay_open(open);
+            }
+            if !open {
+                self.pad_nav.reset();
+            }
+        }
     }
 
     // ---- statistics --------------------------------------------------------------------
@@ -258,6 +328,7 @@ impl Overlay {
         self.input
             .set_pixel_extent(target.extent.width, target.extent.height);
 
+        self.poll_controller_toggle();
         let open = self.input.is_open();
         let hint_age = now.duration_since(first);
         let hint_alpha = if self.settings.basics.startup_hint
@@ -278,11 +349,21 @@ impl Overlay {
                 .map_or(1.0 / 60.0, |last| now.duration_since(last).as_secs_f32());
             self.last_ui = Some(now);
             let events = self.input.take_events();
+            self.controls_feed = match (&self.remap, open) {
+                (Some(remap), true) => controls::build_feed(
+                    remap,
+                    &mut self.pad_nav,
+                    now.duration_since(first).as_secs_f64(),
+                    &events,
+                ),
+                _ => controls::Feed::default(),
+            };
             let view = View {
                 stats: &self.stats,
                 timing: &self.timing,
                 gpu_timing_supported: self.renderer.gpu_timing_supported(),
                 hotkey: HOTKEY_LABEL,
+                controls: &self.controls_feed,
             };
             let request = FrameRequest {
                 display: [target.extent.width, target.extent.height],
@@ -296,12 +377,15 @@ impl Overlay {
             let outcome = self
                 .ui
                 .run(&request, &events, &mut self.settings, &view, &mut self.draw);
+            self.input.set_capturing(self.ui.capturing());
+            self.input.set_controls_tab(self.ui.controls_active());
             if outcome.settings_changed {
                 self.settings.mark_dirty();
             }
             if outcome.close {
                 self.input.set_open(false);
                 let _ = self.input.take_toggled();
+                self.sync_gate();
             }
         } else {
             self.last_ui = None;
@@ -318,6 +402,13 @@ impl Overlay {
     }
 
     fn save_if_dirty(&mut self) {
+        if !self.input.is_open() {
+            if let Some(remap) = &self.remap {
+                if let Err(error) = remap.save_if_dirty() {
+                    eprintln!("SkylineVice overlay could not save controller profiles: {error}");
+                }
+            }
+        }
         if !self.settings.take_dirty() {
             return;
         }

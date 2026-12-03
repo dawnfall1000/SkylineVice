@@ -11,6 +11,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 
+use super::controls;
 use super::model::{HostStats, Timing, format_bytes};
 use super::options::{Corner, CustomKind, HudDetail, PanelSize, Settings, Side};
 use super::theme::*;
@@ -24,16 +25,18 @@ pub(crate) enum Tab {
     Streaming,
     Settings,
     Graphics,
+    Controls,
 }
 
 impl Tab {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Stats,
         Self::Startup,
         Self::Resources,
         Self::Streaming,
         Self::Settings,
         Self::Graphics,
+        Self::Controls,
     ];
     fn label(self) -> &'static str {
         match self {
@@ -43,6 +46,7 @@ impl Tab {
             Self::Streaming => "Streaming",
             Self::Settings => "Settings",
             Self::Graphics => "Graphics",
+            Self::Controls => "Controls",
         }
     }
     fn index(self) -> usize {
@@ -55,6 +59,7 @@ pub(crate) struct PanelState {
     pub tab: Tab,
     press_outside: bool,
     pub(super) graphics_page: super::graphics::Page,
+    pub controls_page: controls::Page,
 }
 
 /// Where the interactive parts ended up, in egui points. Fixtures use it to aim synthetic input.
@@ -72,6 +77,7 @@ pub(crate) struct View<'a> {
     pub timing: &'a Timing,
     pub gpu_timing_supported: bool,
     pub hotkey: &'a str,
+    pub controls: &'a controls::Feed,
 }
 
 #[derive(Default)]
@@ -98,13 +104,27 @@ pub(crate) fn show(
     controls: &mut Controls,
 ) -> Outcome {
     let mut outcome = Outcome::default();
-    let step = ctx.input_mut(|input| {
-        i32::from(input.consume_key(egui::Modifiers::NONE, egui::Key::PageDown))
-            - i32::from(input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp))
-    });
-    if step != 0 {
-        let len = Tab::ALL.len() as i32;
-        state.tab = Tab::ALL[(state.tab.index() as i32 + step).rem_euclid(len) as usize];
+    if !state.controls_page.capturing() {
+        let step = ctx.input_mut(|input| {
+            i32::from(input.consume_key(egui::Modifiers::NONE, egui::Key::PageDown))
+                - i32::from(input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp))
+        });
+        if step != 0 {
+            let len = Tab::ALL.len() as i32;
+            state.tab = Tab::ALL[(state.tab.index() as i32 + step).rem_euclid(len) as usize];
+        }
+        // Controller shortcuts on every tab: L1/R1 switch tabs, Circle closes.
+        for event in &view.controls.nav {
+            let at = state.tab.index();
+            match event {
+                controls::NavEvent::TabPrev => {
+                    state.tab = Tab::ALL[(at + Tab::ALL.len() - 1) % Tab::ALL.len()];
+                }
+                controls::NavEvent::TabNext => state.tab = Tab::ALL[(at + 1) % Tab::ALL.len()],
+                controls::NavEvent::Back => outcome.close = true,
+                _ => {}
+            }
+        }
     }
     let screen = ctx.content_rect().size();
     let sheet = sheet_rect(screen, settings);
@@ -151,7 +171,7 @@ pub(crate) fn show(
                 pos2(footer.left() + 18.0, footer.center().y),
                 Align2::LEFT_CENTER,
                 format!(
-                    "{} / Guide · Tab / D-pad · Page Up/Down / bumpers",
+                    "{} / L3+R3+Options · Tab / D-pad · Page Up/Down / bumpers",
                     view.hotkey
                 ),
                 FontId::proportional(12.5),
@@ -181,6 +201,9 @@ pub(crate) fn show(
                                 }
                                 Tab::Settings => {
                                     outcome.settings_changed |= settings_tab(ui, settings, view);
+                                }
+                                Tab::Controls => {
+                                    controls::show(ui, &mut state.controls_page, view.controls);
                                 }
                             }
                             ui.add_space(12.0);
@@ -430,6 +453,18 @@ fn paint_tab_icon(painter: &Painter, tab: Tab, c: Pos2, color: Color32) {
                 ],
                 stroke,
             );
+        }
+        // A pad: rounded body, two stick circles and a D-pad cross.
+        Tab::Controls => {
+            painter.rect_stroke(
+                Rect::from_center_size(c + vec2(0.0, 1.0), vec2(26.0, 16.0)),
+                7.0,
+                stroke,
+                StrokeKind::Middle,
+            );
+            painter.circle_filled(c + vec2(-5.0, 1.0), 2.5, color);
+            painter.circle_filled(c + vec2(5.0, 1.0), 2.5, color);
+            painter.line_segment([c + vec2(-9.0, -3.0), c + vec2(-9.0, -3.0)], stroke);
         }
         // Two sliders.
         Tab::Settings | Tab::Graphics => {
