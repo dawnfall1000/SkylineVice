@@ -71,7 +71,7 @@ use sv_effects::startup_effect_host;
 #[path = "ui/startup_font_atlas.rs"]
 mod startup_font_atlas;
 #[allow(dead_code)] // Footage binding consumes these recipes after startup.
-#[path = "vkcore/startup_footage.rs"]
+#[path = "post/startup_footage.rs"]
 mod startup_footage;
 #[allow(dead_code)] // Submission and retirement consumers remain guarded.
 pub(crate) use sv_frame::startup_frame_commands;

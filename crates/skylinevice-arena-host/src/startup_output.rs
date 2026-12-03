@@ -163,7 +163,7 @@ mod startup_job_footage;
 pub(crate) mod startup_alpha_resolve;
 #[path = "post/startup_job_footage_sweep.rs"]
 mod startup_job_footage_sweep;
-#[path = "effects/startup_distant_objects.rs"]
+#[path = "post/startup_distant_objects.rs"]
 pub(crate) mod startup_distant_objects;
 #[path = "post/startup_txd_im_recipes.rs"]
 pub(crate) mod startup_txd_im_recipes;
