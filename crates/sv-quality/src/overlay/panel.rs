@@ -23,15 +23,17 @@ pub(crate) enum Tab {
     Resources,
     Streaming,
     Settings,
+    Graphics,
 }
 
 impl Tab {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Stats,
         Self::Startup,
         Self::Resources,
         Self::Streaming,
         Self::Settings,
+        Self::Graphics,
     ];
     fn label(self) -> &'static str {
         match self {
@@ -40,6 +42,7 @@ impl Tab {
             Self::Resources => "Resources",
             Self::Streaming => "Streaming",
             Self::Settings => "Settings",
+            Self::Graphics => "Graphics",
         }
     }
     fn index(self) -> usize {
@@ -51,6 +54,7 @@ impl Tab {
 pub(crate) struct PanelState {
     pub tab: Tab,
     press_outside: bool,
+    pub(super) graphics_page: super::graphics::Page,
 }
 
 /// Where the interactive parts ended up, in egui points. Fixtures use it to aim synthetic input.
@@ -58,8 +62,8 @@ pub(crate) struct PanelState {
 pub struct Controls {
     pub sheet: Option<Rect>,
     pub close: Option<Rect>,
-    /// One button per tab in `Stats, Startup, Resources, Streaming, Settings` order.
-    pub tabs: [Option<Rect>; 5],
+    /// Button hit regions in tab order.
+    pub tabs: [Option<Rect>; Tab::ALL.len()],
 }
 
 /// What the panel borrows from the overlay for one frame.
@@ -94,6 +98,14 @@ pub(crate) fn show(
     controls: &mut Controls,
 ) -> Outcome {
     let mut outcome = Outcome::default();
+    let step = ctx.input_mut(|input| {
+        i32::from(input.consume_key(egui::Modifiers::NONE, egui::Key::PageDown))
+            - i32::from(input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp))
+    });
+    if step != 0 {
+        let len = Tab::ALL.len() as i32;
+        state.tab = Tab::ALL[(state.tab.index() as i32 + step).rem_euclid(len) as usize];
+    }
     let screen = ctx.content_rect().size();
     let sheet = sheet_rect(screen, settings);
 
@@ -138,7 +150,10 @@ pub(crate) fn show(
             painter.text(
                 pos2(footer.left() + 18.0, footer.center().y),
                 Align2::LEFT_CENTER,
-                format!("{} opens and closes. Tap outside to close.", view.hotkey),
+                format!(
+                    "{} / Guide · Tab / D-pad · Page Up/Down / bumpers",
+                    view.hotkey
+                ),
                 FontId::proportional(12.5),
                 MUTED,
             );
@@ -147,7 +162,7 @@ pub(crate) fn show(
                 let tab = state.tab;
                 ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                     egui::ScrollArea::vertical()
-                        .id_salt(tab)
+                        .id_salt((tab, (tab == Tab::Graphics).then_some(state.graphics_page)))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -157,6 +172,13 @@ pub(crate) fn show(
                                 Tab::Startup => startup_tab(ui, view),
                                 Tab::Resources => resources_tab(ui, view),
                                 Tab::Streaming => streaming_tab(ui, view),
+                                Tab::Graphics => {
+                                    outcome.settings_changed |= super::graphics::show(
+                                        ui,
+                                        &mut state.graphics_page,
+                                        &mut settings.graphics,
+                                    );
+                                }
                                 Tab::Settings => {
                                     outcome.settings_changed |= settings_tab(ui, settings, view);
                                 }
@@ -350,6 +372,9 @@ fn draw_rail(ui: &mut Ui, rail: Rect, state: &mut PanelState, controls: &mut Con
                     );
                     controls.tabs[tab.index()] =
                         Some(rect.intersect(ui.clip_rect())).filter(|rect| rect.is_positive());
+                    if response.has_focus() {
+                        response.scroll_to_me(None);
+                    }
                     if response.clicked() {
                         state.tab = tab;
                     }
@@ -407,7 +432,7 @@ fn paint_tab_icon(painter: &Painter, tab: Tab, c: Pos2, color: Color32) {
             );
         }
         // Two sliders.
-        Tab::Settings => {
+        Tab::Settings | Tab::Graphics => {
             for (dy, knob) in [(-5.0, -3.0), (5.0, 4.0)] {
                 painter.line_segment([c + vec2(-10.0, dy), c + vec2(10.0, dy)], stroke);
                 painter.circle_filled(c + vec2(knob, dy), 3.5, color);

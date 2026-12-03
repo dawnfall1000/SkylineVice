@@ -19,6 +19,7 @@
 //! With the panel closed, the FPS overlay off and the startup hint over, `record` is an empty
 //! garbage sweep: no layout, no uploads, no timestamps, no readbacks.
 
+mod graphics;
 mod input;
 pub mod model;
 pub mod options;
@@ -40,6 +41,8 @@ pub use model::{
 pub use options::{CustomOption, Settings};
 pub use panel::Controls;
 pub use renderer::{FrameTicket, OutputEncoding, Target};
+#[doc(hidden)]
+pub use ui::headless_graphics_pages;
 
 use panel::View;
 use renderer::{DrawData, OverlayRenderer};

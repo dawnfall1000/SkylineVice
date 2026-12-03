@@ -99,6 +99,21 @@ impl UiCore {
                         phase: egui::TouchPhase::Move,
                         modifiers: egui::Modifiers::NONE,
                     }),
+                    InputEvent::Key {
+                        key,
+                        modifiers,
+                        pressed,
+                        repeat,
+                    } => {
+                        raw.modifiers = modifiers;
+                        raw.events.push(Event::Key {
+                            key,
+                            physical_key: None,
+                            pressed,
+                            repeat,
+                            modifiers,
+                        });
+                    }
                     InputEvent::Left => raw.events.push(Event::PointerGone),
                 }
             }
@@ -230,11 +245,76 @@ fn sane(value: f32) -> f32 {
     if value.is_finite() { value } else { 0.0 }
 }
 
+/// Standalone overlay fixture entry: tessellate the actual Graphics tab without SDL/Vulkan.
+#[doc(hidden)]
+pub fn headless_graphics_pages() -> anyhow::Result<Vec<(&'static str, usize, usize)>> {
+    use super::{
+        graphics::Page,
+        model::{HostStats, Timing},
+        panel::Tab,
+    };
+    let stats = HostStats::default();
+    let timing = Timing::new(std::time::Instant::now());
+    let view = View {
+        stats: &stats,
+        timing: &timing,
+        gpu_timing_supported: false,
+        hotkey: "F10",
+    };
+    let request = FrameRequest {
+        display: [1280, 720],
+        delta_seconds: 1.0 / 60.0,
+        open: true,
+        hud: false,
+        hint_alpha: 0.0,
+        hint_text: "",
+        cursor_px: [0.0, 0.0],
+    };
+    let mut meshes = Vec::new();
+    for page in Page::ALL {
+        let mut core = UiCore::new();
+        core.state.tab = Tab::Graphics;
+        core.state.graphics_page = page;
+        let mut settings = Settings::default();
+        let mut out = DrawData::default();
+        for _ in 0..3 {
+            core.run(&request, &[], &mut settings, &view, &mut out);
+        }
+        anyhow::ensure!(
+            out.vertices.len() > 100 && !out.calls.is_empty(),
+            "{page:?}: no fixture mesh"
+        );
+        anyhow::ensure!(
+            out.calls.iter().all(
+                |c| c.index_offset + c.index_count <= out.indices.len() as u32
+                    && c.clip[0] + c.clip[2] <= 1280
+                    && c.clip[1] + c.clip[3] <= 720
+            ),
+            "{page:?}: invalid fixture mesh ranges"
+        );
+        let (vertices, indices) = (out.vertices.len(), out.indices.len());
+        anyhow::ensure!(
+            !meshes
+                .iter()
+                .any(|&(_, v, i)| v == vertices && i == indices),
+            "{page:?}: identical fixture mesh counts"
+        );
+        meshes.push((page.label(), vertices, indices));
+    }
+    Ok(meshes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::model::{HostStats, Timing};
     use super::*;
     use std::time::Instant;
+
+    #[test]
+    fn graphics_pages_produce_distinct_scissored_meshes() {
+        let pages = headless_graphics_pages().unwrap();
+        assert_eq!(pages.len(), 5);
+    }
 
     #[test]
     fn open_panel_produces_draws_and_a_font_atlas() {
