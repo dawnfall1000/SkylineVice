@@ -17,10 +17,10 @@ use super::sem::{self, Be, FCmp, SIn, ValuIn};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::{BTreeMap, HashMap};
 
-pub(crate) const PUSH_USER: u32 = 16;
+pub const PUSH_USER: u32 = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum BindKind {
+pub enum BindKind {
     /// read-only `uint[]` (scalar-load backing store of a region)
     Region,
     /// read/write `uint[]` (buffer descriptor target)
@@ -34,14 +34,14 @@ pub(crate) enum BindKind {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Binding {
+pub struct Binding {
     pub binding: u32,
     pub kind: BindKind,
     pub path: String,
 }
 
 #[derive(Debug)]
-pub(crate) struct Lowered {
+pub struct Lowered {
     pub spirv: Vec<u32>,
     pub bindings: Vec<Binding>,
     /// Push constant dwords: `[0, 16)` user SGPRs, then one stride per `Buffer` binding (in binding order),
@@ -175,7 +175,7 @@ fn str_words(text: &str) -> Vec<u32> {
 }
 
 /// The emitter. `V` of the `Be` impl is an SSA id of a 32-bit unsigned integer.
-pub(crate) struct Em {
+pub struct Em {
     next: u32,
     caps: Vec<u32>,
     ext: Vec<u32>,
@@ -1750,7 +1750,7 @@ impl Em {
 
 // ---------------------------------------------------------------------------------------------------------------
 
-pub(crate) fn lower(
+pub fn lower(
     prog: &Program,
     plan: &Plan,
     end_pc: u32,

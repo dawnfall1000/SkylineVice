@@ -12,7 +12,7 @@ use anyhow::{Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Origin {
+pub struct Origin {
     pub region: usize,
     pub byte: u32,
     /// Instruction index of the scalar load whose SGPR `soffset` (runtime value, uniform) indexes an array of
@@ -32,7 +32,7 @@ enum Sym {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Region {
+pub struct Region {
     /// (parent region, byte offset of the pointer in the parent). None for a root.
     pub parent: Option<(usize, u32)>,
     /// First user SGPR of a root region (pointer pair).
@@ -44,7 +44,7 @@ pub(crate) struct Region {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Site {
+pub enum Site {
     None,
     /// `s_load`: base region, byte offset.
     SLoad { region: usize, byte: u32, numeric: bool, soffset: Option<u32> },
@@ -56,13 +56,13 @@ pub(crate) enum Site {
     Flat { region: usize },
 }
 
-pub(crate) struct Block {
+pub struct Block {
     pub first: usize,
     pub last: usize,
     pub succ: Vec<usize>,
 }
 
-pub(crate) struct Plan {
+pub struct Plan {
     pub blocks: Vec<Block>,
     pub regions: Vec<Region>,
     pub sites: Vec<Site>,
@@ -71,27 +71,27 @@ pub(crate) struct Plan {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum SampSrc {
+pub enum SampSrc {
     /// Sampler words assembled in the shader from constants (static sampler).
     Const([u32; 4]),
     Desc(Origin),
 }
 
 impl Plan {
-    pub(crate) fn path(&self, r: usize) -> String {
+    pub fn path(&self, r: usize) -> String {
         match self.regions[r].parent {
             None => format!("USER[{}]", self.regions[r].user.unwrap_or(0)),
             Some((p, b)) if self.regions[r].buffer => format!("{}{{{:#x}}}", self.path(p), b),
             Some((p, b)) => format!("{}[{:#x}]", self.path(p), b),
         }
     }
-    pub(crate) fn origin_path(&self, o: Origin) -> String {
+    pub fn origin_path(&self, o: Origin) -> String {
         format!("{}+{:#x}{}", self.path(o.region), o.byte, if o.dyn_load.is_some() { "[]" } else { "" })
     }
 }
 
 /// SMEM dword count of a scalar load/buffer-load mnemonic.
-pub(crate) fn smem_dwords(name: &str) -> Option<u8> {
+pub fn smem_dwords(name: &str) -> Option<u8> {
     let t = name.strip_prefix("s_buffer_load_").or_else(|| name.strip_prefix("s_load_"))?;
     Some(match t {
         "dword" => 1,
@@ -103,7 +103,7 @@ pub(crate) fn smem_dwords(name: &str) -> Option<u8> {
     })
 }
 
-pub(crate) fn smem_fields(i: &Inst) -> (u32, u32, i32, u32) {
+pub fn smem_fields(i: &Inst) -> (u32, u32, i32, u32) {
     // (sbase sgpr, sdata sgpr, imm offset (signed 21 bit), soffset sgpr)
     let w = i.w[0];
     let sbase = (w & 0x3f) * 2;
@@ -113,13 +113,13 @@ pub(crate) fn smem_fields(i: &Inst) -> (u32, u32, i32, u32) {
     (sbase, sdata, off, soff)
 }
 
-pub(crate) fn mubuf_srsrc(i: &Inst) -> u32 {
+pub fn mubuf_srsrc(i: &Inst) -> u32 {
     ((i.w[1] >> 16) & 0x1f) * 4
 }
-pub(crate) fn mimg_srsrc(i: &Inst) -> u32 {
+pub fn mimg_srsrc(i: &Inst) -> u32 {
     ((i.w[1] >> 16) & 0x1f) * 4
 }
-pub(crate) fn mimg_ssamp(i: &Inst) -> u32 {
+pub fn mimg_ssamp(i: &Inst) -> u32 {
     ((i.w[1] >> 21) & 0x1f) * 4
 }
 
@@ -127,7 +127,7 @@ fn is_cbranch(n: &str) -> bool {
     n.starts_with("s_cbranch")
 }
 
-pub(crate) fn build_cfg(p: &Program, end_pc: u32) -> Vec<Block> {
+pub fn build_cfg(p: &Program, end_pc: u32) -> Vec<Block> {
     let n = p.ins.iter().take_while(|i| i.pc < end_pc).count();
     let mut leader = vec![false; n + 1];
     leader[0] = true;
@@ -185,7 +185,7 @@ fn join(a: &mut State, b: &State) -> bool {
 
 /// SGPRs written by `i` (first, count).
 /// `wave32`: lane masks (compare results, carries, EXEC) are one dword instead of a pair.
-pub(crate) fn sgpr_writes(i: &Inst, wave32: bool) -> Option<(u32, u32)> {
+pub fn sgpr_writes(i: &Inst, wave32: bool) -> Option<(u32, u32)> {
     let w = i.w[0];
     let m = if wave32 { 1 } else { 2 };
     match i.enc {
@@ -230,7 +230,7 @@ fn is_wide(name: &str) -> bool {
 }
 
 /// SGPR sources read as values by `i`.
-pub(crate) fn sgpr_reads(i: &Inst, out: &mut Vec<u32>) {
+pub fn sgpr_reads(i: &Inst, out: &mut Vec<u32>) {
     let w = i.w[0];
     let mut push = |r: u32, n: u32| {
         for k in 0..n {
@@ -409,7 +409,7 @@ enum Base {
     Region(usize),
 }
 
-pub(crate) fn plan(p: &Program, end_pc: u32, user_dwords: u32, wave32: bool) -> Result<Plan> {
+pub fn plan(p: &Program, end_pc: u32, user_dwords: u32, wave32: bool) -> Result<Plan> {
     let blocks = build_cfg(p, end_pc);
     let nb = blocks.len();
     let mut init = [Sym::Other; 128];
@@ -623,7 +623,7 @@ pub(crate) fn plan(p: &Program, end_pc: u32, user_dwords: u32, wave32: bool) -> 
 }
 
 /// Flat accesses the lowering implements: global loads with an SGPR base and a 32-bit VGPR offset.
-pub(crate) fn ensure_flat(i: &Inst) -> Result<()> {
+pub fn ensure_flat(i: &Inst) -> Result<()> {
     let seg = (i.w[0] >> 14) & 3;
     let saddr = (i.w[1] >> 16) & 0x7f;
     if !matches!(i.name, "flat_load_dword" | "flat_load_dwordx2" | "flat_load_dwordx3" | "flat_load_dwordx4") {
@@ -635,7 +635,7 @@ pub(crate) fn ensure_flat(i: &Inst) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn flat_dwords(name: &str) -> usize {
+pub fn flat_dwords(name: &str) -> usize {
     match name {
         "flat_load_dwordx2" => 2,
         "flat_load_dwordx3" => 3,
@@ -645,6 +645,6 @@ pub(crate) fn flat_dwords(name: &str) -> usize {
 }
 
 /// Signed byte offset of a global access (12-bit signed immediate on gfx10).
-pub(crate) fn flat_offset(i: &Inst) -> i32 {
+pub fn flat_offset(i: &Inst) -> i32 {
     (((i.w[0] & 0xfff) << 20) as i32) >> 20
 }

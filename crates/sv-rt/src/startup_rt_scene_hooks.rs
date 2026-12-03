@@ -7,7 +7,7 @@ use std::sync::Mutex;
 const PE_SHIFT: usize = 0x10000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Entry {
+pub enum Entry {
     Configure = 0x0136_6fc0,
     Geometry = 0x0640_60f0,
     Record = 0x063f_4480,
@@ -29,13 +29,13 @@ impl Entry {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Observation {
-    pub(crate) call_elf: usize,
+pub struct Observation {
+    pub call_elf: usize,
     /// Configure only: arg2 low 26 bits is the incoming primitive count;
     /// arg3 selects the refit path. Preserve the raw bits for other entries.
-    pub(crate) arg2: u32,
-    pub(crate) arg3: u32,
-    pub(crate) count: u64,
+    pub arg2: u32,
+    pub arg3: u32,
+    pub count: u64,
 }
 
 struct Owner {
@@ -51,10 +51,10 @@ static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
 /// Do not arm by address reuse or before the engine object is identified.
 /// Normal startup does not arm it. This scope grants no native producer ownership.
 #[must_use]
-pub(crate) struct ObservationScope(());
+pub struct ObservationScope(());
 
 impl ObservationScope {
-    pub(crate) fn arm(image: usize, entry: Entry, arg0: usize) -> Option<Self> {
+    pub fn arm(image: usize, entry: Entry, arg0: usize) -> Option<Self> {
         let mut slot = OWNER.try_lock().ok()?;
         if image == 0 || arg0 == 0 || slot.is_some() {
             return None;
@@ -68,7 +68,7 @@ impl ObservationScope {
         Some(Self(()))
     }
 
-    pub(crate) fn sample(&self) -> Option<Observation> {
+    pub fn sample(&self) -> Option<Observation> {
         OWNER.lock().ok()?.as_ref()?.sample
     }
 }

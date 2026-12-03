@@ -5,7 +5,7 @@
 //! They are Rec.709-weighted-luma, hash-sampled, tile-masked filters, so the lowered ISA (not the stand-in) is the
 //! denoiser. Roles are inferences from where the literal is used; `bits` are exact.
 
-pub(crate) struct IsaConstant {
+pub struct IsaConstant {
     pub bits: u32,
     pub role: &'static str,
     /// Number of literal uses across the 27 denoise programs / number of programs.
@@ -13,7 +13,7 @@ pub(crate) struct IsaConstant {
     pub programs: u32,
 }
 
-pub(crate) const ISA_CONSTANTS: &[IsaConstant] = &[
+pub const ISA_CONSTANTS: &[IsaConstant] = &[
     IsaConstant { bits: 0x3e59_999a, role: "luma weight R = 0.2125 (colour -> luminance; with G/B below)", uses: 137, programs: 25 },
     IsaConstant { bits: 0x3f37_2474, role: "luma weight G = 0.7154", uses: 137, programs: 25 },
     IsaConstant { bits: 0x3d93_a92a, role: "luma weight B = 0.0721", uses: 137, programs: 25 },
@@ -36,6 +36,6 @@ pub(crate) const ISA_CONSTANTS: &[IsaConstant] = &[
 ];
 
 /// Little-endian byte pattern of a literal, for searching a program image.
-pub(crate) fn literal_bytes(bits: u32) -> [u8; 4] {
+pub fn literal_bytes(bits: u32) -> [u8; 4] {
     bits.to_le_bytes()
 }

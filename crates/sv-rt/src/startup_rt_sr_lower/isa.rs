@@ -5,7 +5,7 @@ use anyhow::{Result, bail};
 use super::sem::{self, SIn, ValuIn};
 
 /// Mnemonic groups handled outside the backend-generic ALU tables.
-pub(crate) const WAVE_OPS: &[&str] = &[
+pub const WAVE_OPS: &[&str] = &[
     "v_cndmask_b32",
     "v_readlane_b32",
     "v_writelane_b32",
@@ -19,9 +19,9 @@ pub(crate) const WAVE_OPS: &[&str] = &[
 ];
 
 /// `v_movrels_b32` reads VGPR `src0 + M0`; M0 values beyond this window read 0 on both backends.
-pub(crate) const MOVREL_WINDOW: u32 = 64;
+pub const MOVREL_WINDOW: u32 = 64;
 
-pub(crate) const SOPP_OK: &[&str] = &[
+pub const SOPP_OK: &[&str] = &[
     "s_nop",
     "s_endpgm",
     "s_branch",
@@ -38,7 +38,7 @@ pub(crate) const SOPP_OK: &[&str] = &[
     "s_barrier",
 ];
 
-pub(crate) const MEM_OK: &[&str] = &[
+pub const MEM_OK: &[&str] = &[
     "buffer_load_format_x",
     "buffer_load_format_xyz",
     "buffer_store_format_x",
@@ -74,7 +74,7 @@ pub(crate) const MEM_OK: &[&str] = &[
 ];
 
 /// `Ok` when both backends implement `i`; otherwise the reason it is a blocker.
-pub(crate) fn op_support(i: &Inst) -> Result<(), String> {
+pub fn op_support(i: &Inst) -> Result<(), String> {
     let n = i.name;
     match i.enc {
         Enc::SOPP => {
@@ -132,7 +132,7 @@ pub(crate) fn op_support(i: &Inst) -> Result<(), String> {
 
 /// Resolved operand fields of a VALU instruction (any of VOP1/2/3/C, with SDWA folded in).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct VOp {
+pub struct VOp {
     pub src: [Src; 3],
     pub neg: u8,
     pub abs: u8,
@@ -154,7 +154,7 @@ pub(crate) struct VOp {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Dpp {
+pub struct Dpp {
     pub ctrl: u32,
     pub bound_ctrl: bool,
     pub fi: bool,
@@ -162,7 +162,7 @@ pub(crate) struct Dpp {
     pub bank_mask: u32,
 }
 
-pub(crate) fn vop_fields(i: &Inst) -> Result<VOp> {
+pub fn vop_fields(i: &Inst) -> Result<VOp> {
     let w = i.w[0];
     let mut o = VOp { src: [Src::K(0, 0); 3], neg: 0, abs: 0, clamp: false, omod: 0, dst: 0, sdst: None, opsel: 0, ssel: [6, 6], ssext: [false; 2], dsel: 6, dunused: 0, dpp: None };
     match i.enc {

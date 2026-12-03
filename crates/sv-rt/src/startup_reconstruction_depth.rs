@@ -1,12 +1,12 @@
 //! Native backing and view contracts for scene attachment 5 only.
 //! Allocation leaves both aspects undefined and records no GPU work.
 
-use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 
-pub(crate) const FORMAT: vk::Format = vk::Format::D32_SFLOAT_S8_UINT;
-pub(crate) const RETAIL_CLEAR: vk::ClearDepthStencilValue = vk::ClearDepthStencilValue {
+pub const FORMAT: vk::Format = vk::Format::D32_SFLOAT_S8_UINT;
+pub const RETAIL_CLEAR: vk::ClearDepthStencilValue = vk::ClearDepthStencilValue {
     depth: 0.0,
     stencil: 7,
 };
@@ -15,7 +15,7 @@ const BOTH: vk::ImageAspectFlags = vk::ImageAspectFlags::from_raw(
 );
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum AttachmentMode {
+pub enum AttachmentMode {
     Writable,
     ReadOnlyBoth,
     ReadOnlyDepth,
@@ -23,7 +23,7 @@ pub(crate) enum AttachmentMode {
 }
 
 impl AttachmentMode {
-    pub(crate) fn layout(self) -> vk::ImageLayout {
+    pub fn layout(self) -> vk::ImageLayout {
         match self {
             Self::Writable => vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
             Self::ReadOnlyBoth => vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
@@ -33,7 +33,7 @@ impl AttachmentMode {
     }
 
     /// The pass is responsible for matching pipeline writes, clears and stores to this mask.
-    pub(crate) fn writable_aspects(self) -> vk::ImageAspectFlags {
+    pub fn writable_aspects(self) -> vk::ImageAspectFlags {
         match self {
             Self::Writable => BOTH,
             Self::ReadOnlyBoth => vk::ImageAspectFlags::empty(),
@@ -44,14 +44,14 @@ impl AttachmentMode {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum DepthView {
+pub enum DepthView {
     DepthSample,
     StencilSample,
     Attachment(AttachmentMode),
 }
 
 impl DepthView {
-    pub(crate) fn range(self) -> vk::ImageSubresourceRange {
+    pub fn range(self) -> vk::ImageSubresourceRange {
         let aspect = match self {
             Self::DepthSample => vk::ImageAspectFlags::DEPTH,
             Self::StencilSample => vk::ImageAspectFlags::STENCIL,
@@ -87,7 +87,7 @@ const PUBLISHED_ALIASES: [DepthView; 4] = [
 /// # Safety
 /// This must be the Vulkan 1.1+ device for `physical`; it must outlive the
 /// returned owner. Retire all references before releasing the allocation.
-pub(super) unsafe fn create_primary(
+pub unsafe fn create_primary(
     instance: &Instance,
     physical: vk::PhysicalDevice,
     device: &Device,
@@ -115,7 +115,7 @@ pub(super) unsafe fn create_primary(
 /// Store before the primary in the containing owner so views are destroyed first.
 /// Publication tokens are addresses of the handle fields: keep this value in
 /// stable storage after publication, exactly like the existing scene owner.
-pub(crate) struct ReconstructionDepthViews {
+pub struct ReconstructionDepthViews {
     aliases: [OwnedImageView; 4],
     depth_sample: OwnedImageView,
 }
@@ -127,7 +127,7 @@ impl ReconstructionDepthViews {
     /// # Safety
     /// The primary must outlive the views, and the caller must retire GPU
     /// references before dropping the views or their primary.
-    pub(super) unsafe fn create(primary: &OwnedAttachment) -> Result<Self> {
+    pub unsafe fn create(primary: &OwnedAttachment) -> Result<Self> {
         ensure!(
             primary.spec.format == FORMAT
                 && primary.spec.range.aspect_mask == BOTH
@@ -165,13 +165,13 @@ impl ReconstructionDepthViews {
         })
     }
 
-    pub(crate) fn published_aliases(&self) -> [usize; 4] {
+    pub fn published_aliases(&self) -> [usize; 4] {
         self.aliases
             .each_ref()
             .map(|alias| std::ptr::from_ref(&alias.view).addr())
     }
 
-    pub(crate) fn view(&self, role: DepthView) -> Option<&vk::ImageView> {
+    pub fn view(&self, role: DepthView) -> Option<&vk::ImageView> {
         if role == DepthView::DepthSample {
             return Some(&self.depth_sample.view);
         }
@@ -186,13 +186,13 @@ impl ReconstructionDepthViews {
 /// a producer ran. Sampling here is ordered *after* attachment use, not a
 /// simultaneous attachment/sample feedback loop.
 #[derive(Clone, Copy)]
-pub(crate) enum DepthUse {
+pub enum DepthUse {
     Attachment(AttachmentMode),
     Sampled(vk::PipelineStageFlags2),
 }
 
 impl DepthUse {
-    pub(crate) fn layout(self) -> vk::ImageLayout {
+    pub fn layout(self) -> vk::ImageLayout {
         match self {
             Self::Attachment(mode) => mode.layout(),
             Self::Sampled(_) => vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
@@ -226,7 +226,7 @@ impl DepthUse {
 /// The caller must track producer execution/content validity independently,
 /// include any unsynchronized writes in its source scope, and use its own
 /// submission/ownership transfer for a different queue.
-pub(crate) fn depth_barrier(
+pub fn depth_barrier(
     image: vk::Image,
     previous: Option<DepthUse>,
     next: DepthUse,

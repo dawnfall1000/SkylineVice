@@ -3,7 +3,7 @@
 use crate::startup_rt_scene::{
     BakedTriangleAttributes, Geometry, GeometryKey, Mutability, Registry, SceneInstance, SceneKey,
 };
-use crate::stream_upload::{UploadLimits, UploadQueue};
+use sv_vkcore::vk_upload_ring::{UploadLimits, UploadQueue};
 use anyhow::{Context, Result, ensure};
 use ash::{Entry, khr, vk};
 

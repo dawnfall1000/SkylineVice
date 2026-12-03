@@ -38,14 +38,14 @@ use std::sync::{LazyLock, Mutex};
 // ------------------------------------------------------------------ passes
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum SrEffect {
+pub enum SrEffect {
     Tracing,
     Denoising,
 }
 
 /// How a pass is lowered on PC.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum SrClass {
+pub enum SrClass {
     /// Contains `image_bvh*_intersect_ray`: replaced by ray queries (native).
     Tracer,
     /// BVH builder / callback stage: never dispatched on PC.
@@ -60,7 +60,7 @@ pub(crate) enum SrClass {
 /// Verified identity of one SR compute program. `fnv` is FNV-1a 64 of the
 /// mounted code bytes (the payload itself is never shipped).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SrPass {
+pub struct SrPass {
     pub effect: SrEffect,
     pub pass: u32,
     pub stage: u32,
@@ -81,22 +81,22 @@ pub(crate) struct SrPass {
 /// Their roles document the geometry formats the scene owner must decode from
 /// engine data instead: meshlet triangles (CW/CCW) and 24-24-16 / 32-32-32
 /// packed vertices.
-pub(crate) const BUILDER_STAGES: [(u32, &str); 4] = [
+pub const BUILDER_STAGES: [(u32, &str); 4] = [
     (112, "TriangleShaderCallbackMeshlets_9dcd7ccd"),
     (113, "TriangleShaderCallbackMeshletsCcw_9dcd7ccd"),
     (115, "VertexShaderCallback323232_f09d4c78"),
     (114, "VertexShaderCallback242416_f09d4c78"),
 ];
 
-pub(crate) const SR_EFFECT_TRACING_ORDINAL: usize = 753;
-pub(crate) const SR_EFFECT_DENOISING_ORDINAL: usize = 755;
-pub(crate) const SR_TRACING_PASSES: usize = 44;
-pub(crate) const SR_DENOISING_COMPUTE_PASSES: usize = 27;
+pub const SR_EFFECT_TRACING_ORDINAL: usize = 753;
+pub const SR_EFFECT_DENOISING_ORDINAL: usize = 755;
+pub const SR_TRACING_PASSES: usize = 44;
+pub const SR_DENOISING_COMPUTE_PASSES: usize = 27;
 
 /// Engine recorders of the SR passes (retail ELF VAs, static; named in IDA only
 /// by the owner of the canonical database). Effect slots: tracing `0B3F4648`,
 /// denoising `0B3F4650`, selectors `0B3F4658/59/5A`.
-pub(crate) const ENGINE_RECORDERS: [(u32, &str); 8] = [
+pub const ENGINE_RECORDERS: [(u32, &str); 8] = [
     (0x0632_D750, "tracing: 3 compute dispatches + scheduled-item dispatch"),
     (0x0632_EAF0, "tracing: 1 compute dispatch group"),
     (0x0632_F110, "tracing: main raytrace recorder (4 scheduled dispatches, called from 06335820)"),
@@ -107,7 +107,7 @@ pub(crate) const ENGINE_RECORDERS: [(u32, &str); 8] = [
     (0x0633_3430, "denoising: tiled upscale draw (frame gate 06334519)"),
 ];
 
-pub(crate) static PASSES: [SrPass; 71] = [
+pub static PASSES: [SrPass; 71] = [
     SrPass { effect: SrEffect::Tracing, pass: 0, stage: 2539, name: "CS_Tiling_Clear_254d52f3_Wrapped", workgroup: [8, 8, 1], modifier: 0x1, lds_dwords: 0, srt_dwords: 8, code_len: 688, fnv: 0x9ba2dcd829027bad, bvh: [0, 0], class: SrClass::Compute },
     SrPass { effect: SrEffect::Tracing, pass: 1, stage: 2540, name: "CS_Tiling_Generate_Opaque_effbdcf7_Wrapped", workgroup: [8, 8, 1], modifier: 0x1, lds_dwords: 128, srt_dwords: 8, code_len: 3648, fnv: 0x3aae1c9648fca3cb, bvh: [0, 0], class: SrClass::Compute },
     SrPass { effect: SrEffect::Tracing, pass: 2, stage: 2541, name: "CS_Tiling_Generate_Alpha_effbdcf7_Wrapped", workgroup: [8, 8, 1], modifier: 0x1, lds_dwords: 128, srt_dwords: 4, code_len: 1216, fnv: 0x10c08275407dbe43, bvh: [0, 0], class: SrClass::Compute },
@@ -181,24 +181,24 @@ pub(crate) static PASSES: [SrPass; 71] = [
     SrPass { effect: SrEffect::Denoising, pass: 26, stage: 2616, name: "CS_BilateralBlurAndUpdateHistory_890a4ee5_Wrapped", workgroup: [8, 8, 1], modifier: 0x1, lds_dwords: 0, srt_dwords: 4, code_len: 2512, fnv: 0xc1ff24d5f3ba3f1d, bvh: [0, 0], class: SrClass::Denoise },
 ];
 
-pub(crate) fn passes_of(effect: SrEffect) -> impl Iterator<Item = &'static SrPass> {
+pub fn passes_of(effect: SrEffect) -> impl Iterator<Item = &'static SrPass> {
     PASSES.iter().filter(move |p| p.effect == effect)
 }
 
-pub(crate) fn tracers() -> impl Iterator<Item = &'static SrPass> {
+pub fn tracers() -> impl Iterator<Item = &'static SrPass> {
     PASSES.iter().filter(|p| p.class == SrClass::Tracer)
 }
 
 /// Which native trace kernel variant a tracer stage maps onto.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum TraceVariant {
+pub enum TraceVariant {
     /// 8x4x1 unbinned tracer.
     Grid8x4,
     /// 32x1x1 ray-binned and shadow tracers.
     Line32,
 }
 
-pub(crate) fn trace_variant(pass: &SrPass) -> Option<TraceVariant> {
+pub fn trace_variant(pass: &SrPass) -> Option<TraceVariant> {
     if pass.class != SrClass::Tracer {
         return None;
     }
@@ -210,7 +210,7 @@ pub(crate) fn trace_variant(pass: &SrPass) -> Option<TraceVariant> {
 }
 
 /// Shadow stages terminate on the first hit.
-pub(crate) fn is_shadow(pass: &SrPass) -> bool {
+pub fn is_shadow(pass: &SrPass) -> bool {
     pass.name.starts_with("CS_RaytraceShadows")
 }
 
@@ -221,7 +221,7 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 /// Check a locally mounted catalog against the table: names, ordinals and the
 /// code fingerprint of every SR compute stage. The ABI of every lowering below
 /// is only valid for exactly these programs.
-pub(crate) fn verify_catalog(catalog: &crate::startup_effect_db::EffectCatalog) -> Result<()> {
+pub fn verify_catalog(catalog: &sv_effects::startup_effect_db::EffectCatalog) -> Result<()> {
     for (name, effect) in [("sr_tracing", SrEffect::Tracing), ("sr_denoising", SrEffect::Denoising)] {
         let e = catalog.effect(name).with_context(|| format!("effect {name} absent"))?;
         let bytes = catalog.bytes();
@@ -257,7 +257,7 @@ pub(crate) fn verify_catalog(catalog: &crate::startup_effect_db::EffectCatalog) 
 // ------------------------------------------------------------ scene boundary
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct BufRange {
+pub struct BufRange {
     pub buffer: vk::Buffer,
     pub offset: u64,
     pub range: u64,
@@ -274,7 +274,7 @@ impl BufRange {
 /// `instance_table[instanceCustomIndex]` / `geometry_table[...]` are owned by the
 /// scene owner and indexed with the hit record, never decoded here.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RtSceneView {
+pub struct RtSceneView {
     pub generation: u64,
     pub tlas: vk::AccelerationStructureKHR,
     pub instance_table: BufRange,
@@ -282,7 +282,7 @@ pub(crate) struct RtSceneView {
     pub instance_count: u32,
 }
 
-pub(crate) trait RtScene: Send + Sync {
+pub trait RtScene: Send + Sync {
     /// `None` while the scene owner has no built TLAS for the current frame.
     fn view(&self) -> Option<RtSceneView>;
 }
@@ -291,7 +291,7 @@ impl RtSceneView {
     /// Build the view from the RT scene owner's `TraceScene` fields
     /// (`startup_rt_scene.rs`): `tlas`, `instances` (uvec4 per Vulkan InstanceId:
     /// custom id, material, geometry-table ordinal, flags) and `geometries`.
-    pub(crate) fn from_parts(
+    pub fn from_parts(
         generation: u64,
         tlas: vk::AccelerationStructureKHR,
         instances: vk::DescriptorBufferInfo,
@@ -310,7 +310,7 @@ impl RtSceneView {
 
 /// A hit with the scene owner's tables applied.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct ResolvedHit {
+pub struct ResolvedHit {
     pub custom_id: u32,
     pub material: u32,
     pub blas_ordinal: u32,
@@ -326,7 +326,7 @@ pub(crate) struct ResolvedHit {
 /// vertices, segment base]`; segment `geometries[segment base + GeometryIndex] =
 /// [remap base, count, opaque, 0]`, remap base `u32::MAX` = identity, else the
 /// source primitive is `geometries[remap base + prim / 4][prim % 4]`.
-pub(crate) fn resolve_hit(instances: &[[u32; 4]], geometries: &[[u32; 4]], hit: &Hit) -> Option<ResolvedHit> {
+pub fn resolve_hit(instances: &[[u32; 4]], geometries: &[[u32; 4]], hit: &Hit) -> Option<ResolvedHit> {
     if hit.kind & 1 == 0 {
         return None;
     }
@@ -344,24 +344,24 @@ pub(crate) fn resolve_hit(instances: &[[u32; 4]], geometries: &[[u32; 4]], hit: 
 
 // ----------------------------------------------------------------- kernels
 
-const TRACE_SPV: &[u8] = include_bytes!("../../shaders/rt/sr_trace_rayquery.spv");
-const DENOISE_SPV: &[u8] = include_bytes!("../../shaders/rt/sr_denoise_bilateral.spv");
+const TRACE_SPV: &[u8] = include_bytes!("../shaders/rt/sr_trace_rayquery.spv");
+const DENOISE_SPV: &[u8] = include_bytes!("../shaders/rt/sr_denoise_bilateral.spv");
 
 fn words(bytes: &[u8]) -> Vec<u32> {
     bytes.chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect()
 }
 
 /// Dword counts of the ray and hit records.
-pub(crate) const RAY_DWORDS: usize = 8;
-pub(crate) const HIT_DWORDS: usize = 8;
-pub(crate) const MISS_ID: u32 = u32::MAX;
+pub const RAY_DWORDS: usize = 8;
+pub const HIT_DWORDS: usize = 8;
+pub const MISS_ID: u32 = u32::MAX;
 
-pub(crate) const RAY_FLAG_OPAQUE: u32 = 0x01;
-pub(crate) const RAY_FLAG_TERMINATE_ON_FIRST_HIT: u32 = 0x04;
+pub const RAY_FLAG_OPAQUE: u32 = 0x01;
+pub const RAY_FLAG_TERMINATE_ON_FIRST_HIT: u32 = 0x04;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Ray {
+pub struct Ray {
     pub origin: [f32; 3],
     pub tmin: f32,
     pub direction: [f32; 3],
@@ -370,7 +370,7 @@ pub(crate) struct Ray {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Hit {
+pub struct Hit {
     pub t: f32,
     pub u: f32,
     pub v: f32,
@@ -393,7 +393,7 @@ struct TracePush {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct DenoiseParams {
+pub struct DenoiseParams {
     pub width: u32,
     pub height: u32,
     pub radius: i32,
@@ -405,7 +405,7 @@ pub(crate) struct DenoiseParams {
     pub temporal_alpha: f32,
 }
 
-pub(crate) struct DenoiseInputs {
+pub struct DenoiseInputs {
     pub color: BufRange,
     pub depth: BufRange,
     pub normal: BufRange,
@@ -414,7 +414,7 @@ pub(crate) struct DenoiseInputs {
 }
 
 /// Capabilities the tracer needs from the device the engine already owns.
-pub(crate) fn required_device_extensions() -> [&'static std::ffi::CStr; 3] {
+pub fn required_device_extensions() -> [&'static std::ffi::CStr; 3] {
     [
         ash::khr::acceleration_structure::NAME,
         ash::khr::ray_query::NAME,
@@ -422,7 +422,7 @@ pub(crate) fn required_device_extensions() -> [&'static std::ffi::CStr; 3] {
     ]
 }
 
-pub(crate) struct SrKernels {
+pub struct SrKernels {
     device: Device,
     trace_set: vk::DescriptorSetLayout,
     trace_layout: vk::PipelineLayout,
@@ -440,7 +440,7 @@ impl SrKernels {
     /// `device` must have been created with the extensions of
     /// [`required_device_extensions`] and the accelerationStructure, rayQuery and
     /// bufferDeviceAddress features enabled.
-    pub(crate) unsafe fn new(device: &Device) -> Result<Self> {
+    pub unsafe fn new(device: &Device) -> Result<Self> {
         unsafe {
             let storage = |binding| {
                 vk::DescriptorSetLayoutBinding::default()
@@ -548,7 +548,7 @@ impl SrKernels {
     ///
     /// # Safety
     /// No command buffer recorded through this object may still be pending.
-    pub(crate) unsafe fn reset_sets(&self) -> Result<()> {
+    pub unsafe fn reset_sets(&self) -> Result<()> {
         unsafe {
             self.device.reset_descriptor_pool(self.pool, vk::DescriptorPoolResetFlags::empty())?;
         }
@@ -562,7 +562,7 @@ impl SrKernels {
     /// # Safety
     /// `cb` must be recording; the buffers and TLAS stay alive until the GPU is
     /// done; `rays` must be visible to compute (barrier by the caller).
-    pub(crate) unsafe fn record_trace(
+    pub unsafe fn record_trace(
         &self,
         cb: vk::CommandBuffer,
         scene: &RtSceneView,
@@ -629,7 +629,7 @@ impl SrKernels {
 
     /// # Safety
     /// As [`Self::record_trace`].
-    pub(crate) unsafe fn record_denoise(
+    pub unsafe fn record_denoise(
         &self,
         cb: vk::CommandBuffer,
         inputs: &DenoiseInputs,
@@ -687,7 +687,7 @@ impl SrKernels {
     }
 
     /// Destroy the pipelines. # Safety: no pending work may use them.
-    pub(crate) unsafe fn destroy(&mut self) {
+    pub unsafe fn destroy(&mut self) {
         unsafe {
             self.device.destroy_descriptor_pool(self.pool, None);
             for p in self.trace {
@@ -706,7 +706,7 @@ impl SrKernels {
 ///
 /// # Safety
 /// `cb` must be recording.
-pub(crate) unsafe fn record_compute_barrier(device: &Device, cb: vk::CommandBuffer, next: vk::PipelineStageFlags) {
+pub unsafe fn record_compute_barrier(device: &Device, cb: vk::CommandBuffer, next: vk::PipelineStageFlags) {
     unsafe {
         let b = [vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_WRITE)
@@ -721,7 +721,7 @@ pub(crate) unsafe fn record_compute_barrier(device: &Device, cb: vk::CommandBuff
 ///
 /// # Safety
 /// `cb` must be recording; `image` must be in `old_layout`.
-pub(crate) unsafe fn record_publish_rgba32f(
+pub unsafe fn record_publish_rgba32f(
     device: &Device,
     cb: vk::CommandBuffer,
     src: BufRange,
@@ -780,7 +780,7 @@ pub(crate) unsafe fn record_publish_rgba32f(
 /// guest cell stays null/console-prepared; readers of the native target must
 /// resolve through this registry.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum OutputKind {
+pub enum OutputKind {
     Hits,
     ShadowHits,
     Denoised,
@@ -788,7 +788,7 @@ pub(crate) enum OutputKind {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Published {
+pub struct Published {
     pub range: BufRange,
     pub scene_generation: u64,
     /// Timeline value after which the storage may be reused.
@@ -797,18 +797,18 @@ pub(crate) struct Published {
 
 static OUTPUTS: LazyLock<Mutex<HashMap<(usize, usize, OutputKind), Published>>> = LazyLock::new(Default::default);
 
-pub(crate) fn publish(image: usize, object: usize, kind: OutputKind, value: Published) -> Result<()> {
+pub fn publish(image: usize, object: usize, kind: OutputKind, value: Published) -> Result<()> {
     ensure!(object != 0, "SR output needs an engine object");
     OUTPUTS.lock().map_err(|_| anyhow::anyhow!("SR output registry poisoned"))?.insert((image, object, kind), value);
     Ok(())
 }
 
-pub(crate) fn lookup(image: usize, object: usize, kind: OutputKind) -> Option<Published> {
+pub fn lookup(image: usize, object: usize, kind: OutputKind) -> Option<Published> {
     OUTPUTS.lock().ok()?.get(&(image, object, kind)).copied()
 }
 
 /// Drop every output whose GPU work has completed (`completed >= retire_after`).
-pub(crate) fn retire(completed: u64) -> usize {
+pub fn retire(completed: u64) -> usize {
     let Ok(mut map) = OUTPUTS.lock() else { return 0 };
     let before = map.len();
     map.retain(|_, v| v.retire_after > completed);
@@ -818,14 +818,14 @@ pub(crate) fn retire(completed: u64) -> usize {
 /// Admission gate for the SR frame cut (`06334519` and the six trace
 /// recorders): `true` only when a scene view exists, so the engine never takes a
 /// console BVH path. Stock replay remains the owner's decision when `false`.
-pub(crate) fn admit_frame(scene: &dyn RtScene) -> bool {
+pub fn admit_frame(scene: &dyn RtScene) -> bool {
     scene.view().is_some()
 }
 
 static SCENE: Mutex<Option<std::sync::Arc<dyn RtScene>>> = Mutex::new(None);
 
 /// The RT scene owner registers itself once its TLAS builder exists.
-pub(crate) fn set_scene(scene: Option<std::sync::Arc<dyn RtScene>>) {
+pub fn set_scene(scene: Option<std::sync::Arc<dyn RtScene>>) {
     if let Ok(mut slot) = SCENE.lock() {
         *slot = scene;
     }
@@ -853,10 +853,10 @@ fn unsupported(what: &str) -> Result<()> {
 // ---------------------------------------------------------------- reference
 
 /// CPU references used by the fixtures. They define the observable contract.
-pub(crate) mod reference {
+pub mod reference {
     use super::{Hit, MISS_ID, Ray};
 
-    pub(crate) struct Instance {
+    pub struct Instance {
         /// Row-major 3x4 object-to-world.
         pub transform: [[f32; 4]; 3],
         pub custom_index: u32,
@@ -864,7 +864,7 @@ pub(crate) mod reference {
         pub blas: usize,
     }
 
-    pub(crate) struct Blas {
+    pub struct Blas {
         pub triangles: Vec<[[f32; 3]; 3]>,
     }
 
@@ -905,7 +905,7 @@ pub(crate) mod reference {
 
     /// Closest hit of one ray; double-sided; t is parametrised by the world
     /// ray (object-space direction is not normalised, so t is preserved).
-    pub(crate) fn trace(blas: &[Blas], inst: &[Instance], ray: &Ray, first_hit_only: bool) -> Hit {
+    pub fn trace(blas: &[Blas], inst: &[Instance], ray: &Ray, first_hit_only: bool) -> Hit {
         let mut best = Hit { t: ray.tmax, u: 0.0, v: 0.0, instance_custom_index: MISS_ID, primitive: MISS_ID, geometry: MISS_ID, instance_id: MISS_ID, kind: 0 };
         for (instance_index, i) in inst.iter().enumerate() {
             let inv = invert_affine(&i.transform);
@@ -966,10 +966,10 @@ pub(crate) mod reference {
     /// tmin/tmax). The arithmetic is division free and uses separate rounded
     /// operations in a fixed order so that the GPU oracle kernel
     /// (`sr_node_test_oracle.comp`, `precise`) matches bit for bit.
-    pub(crate) mod rdna2 {
-        pub(crate) const MISS: [f32; 4] = [f32::INFINITY, 1.0, 0.0, 0.0];
+    pub mod rdna2 {
+        pub const MISS: [f32; 4] = [f32::INFINITY, 1.0, 0.0, 0.0];
 
-        pub(crate) fn triangle(v: [[f32; 3]; 3], o: [f32; 3], d: [f32; 3]) -> [f32; 4] {
+        pub fn triangle(v: [[f32; 3]; 3], o: [f32; 3], d: [f32; 3]) -> [f32; 4] {
             let mut kz = 0usize;
             if d[1].abs() > d[0].abs() {
                 kz = 1;
@@ -1018,19 +1018,19 @@ pub(crate) mod reference {
         }
 
         /// (t, I, J) of a hit result, `None` for a miss.
-        pub(crate) fn map(r: [f32; 4]) -> Option<(f32, f32, f32)> {
+        pub fn map(r: [f32; 4]) -> Option<(f32, f32, f32)> {
             (r[0].is_finite() && r[1] != 0.0).then(|| (r[0] / r[1], r[2] / r[1], r[3] / r[1]))
         }
     }
 
     /// Object-space ray of an instance (the traversal program transforms the
     /// ray into the bottom level before the node test).
-    pub(crate) fn object_ray(inst: &Instance, ray: &Ray) -> ([f32; 3], [f32; 3]) {
+    pub fn object_ray(inst: &Instance, ray: &Ray) -> ([f32; 3], [f32; 3]) {
         let inv = invert_affine(&inst.transform);
         (xform_point(&inv, ray.origin), xform_dir(&inv, ray.direction))
     }
 
-    pub(crate) struct DenoiseCase<'a> {
+    pub struct DenoiseCase<'a> {
         pub color: &'a [[f32; 4]],
         pub depth: &'a [f32],
         pub normal: &'a [[f32; 4]],
@@ -1045,7 +1045,7 @@ pub(crate) mod reference {
         pub temporal_alpha: f32,
     }
 
-    pub(crate) fn denoise(c: &DenoiseCase<'_>) -> Vec<[f32; 4]> {
+    pub fn denoise(c: &DenoiseCase<'_>) -> Vec<[f32; 4]> {
         let mut out = vec![[0.0; 4]; c.width * c.height];
         for y in 0..c.height as i32 {
             for x in 0..c.width as i32 {

@@ -6,14 +6,14 @@ use crate::startup_rt_scene::{Geometry, GeometryKey, Mutability};
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, HashSet};
 
-pub(crate) const IDENTITY: [[f32; 4]; 3] = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]];
+pub const IDENTITY: [[f32; 4]; 3] = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]];
 const MASK48: u64 = (1 << 48) - 1;
 const MAGIC: [u8; 8] = *b"PSR_BVHL";
 const CALL_RETURNS: [u64; 2] = [0x06405879, 0x064058D2]; // PE RVAs
 
 #[repr(u32)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Recorder {
+pub enum Recorder {
     Compute = 0x0286E940,
     Graphics = 0x08536DA0,
 }
@@ -30,9 +30,9 @@ thread_local! {
     static PROBE: std::cell::RefCell<Option<Probe>> = const { std::cell::RefCell::new(None) };
 }
 
-pub(crate) struct ProbeScope(std::marker::PhantomData<std::rc::Rc<()>>);
+pub struct ProbeScope(std::marker::PhantomData<std::rc::Rc<()>>);
 impl ProbeScope {
-    pub(crate) fn arm(
+    pub fn arm(
         image: u64,
         context: u64,
         recorder: Recorder,
@@ -60,7 +60,7 @@ impl ProbeScope {
             Ok(Self(std::marker::PhantomData))
         })
     }
-    pub(crate) fn totals(&self) -> Option<(u64, u64)> {
+    pub fn totals(&self) -> Option<(u64, u64)> {
         PROBE.with(|p| p.borrow().as_ref().map(|p| (p.samples, p.rows)))
     }
 }
@@ -71,7 +71,7 @@ impl Drop for ProbeScope {
 }
 
 #[unsafe(no_mangle)]
-pub(crate) extern "sysv64" fn skylinevice_observe_rt_build_batch(
+pub extern "sysv64" fn skylinevice_observe_rt_build_batch(
     image: u64,
     return_pc: u64,
     context: u64,
@@ -93,54 +93,54 @@ pub(crate) extern "sysv64" fn skylinevice_observe_rt_build_batch(
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Xyz {
+pub enum Xyz {
     Float32x3,
     Float16x4,
     Snorm16x4,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum IndexTriple {
+pub enum IndexTriple {
     U32,
     U16,
     U8,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct Raster<'a> {
-    pub(crate) vertices: &'a [u8],
-    pub(crate) vertex_offset: usize,
-    pub(crate) vertex_stride: usize,
-    pub(crate) vertex_count: u32,
-    pub(crate) xyz: Xyz,
+pub struct Raster<'a> {
+    pub vertices: &'a [u8],
+    pub vertex_offset: usize,
+    pub vertex_stride: usize,
+    pub vertex_count: u32,
+    pub xyz: Xyz,
     /// Lease is already narrowed to the descriptor's first index triple.
-    pub(crate) indices: &'a [u8],
-    pub(crate) index_triple_count: u32,
+    pub indices: &'a [u8],
+    pub index_triple_count: u32,
     /// Number of source PrimitiveIndex slots, independent of the IB lease length.
-    pub(crate) primitive_count: u32,
-    pub(crate) index: IndexTriple,
-    pub(crate) opaque: bool,
+    pub primitive_count: u32,
+    pub index: IndexTriple,
+    pub opaque: bool,
     /// Evaluated geometry-local transform, excluding the baked slot transform.
-    pub(crate) transform: [[f32; 4]; 3],
+    pub transform: [[f32; 4]; 3],
 }
 
 /// IDs must be engine geometry and local primitive ordinals, not fan/node IDs.
 /// `index_triple` is separately resolved against the verified VB/IB lease.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Primitive {
-    pub(crate) geometry: u32,
-    pub(crate) primitive: u32,
-    pub(crate) index_triple: u32,
-    pub(crate) opaque: bool,
+pub struct Primitive {
+    pub geometry: u32,
+    pub primitive: u32,
+    pub index_triple: u32,
+    pub opaque: bool,
 }
 
-pub(crate) trait BakedDecoder {
+pub trait BakedDecoder {
     /// `live` excludes PSR empty-kind entries. Preserve source IDs when
     /// deduplicating identical spatial aliases; don't strip sparse holes.
     fn decode(&self, packed: &[u8], live: &mut dyn FnMut(Primitive) -> Result<()>) -> Result<()>;
 }
 
-pub(crate) enum Input<'a> {
+pub enum Input<'a> {
     Baked {
         packed: &'a [u8],
         reservation: u64,
@@ -149,23 +149,23 @@ pub(crate) enum Input<'a> {
     Dynamic,
 }
 
-pub(crate) struct Row<'a> {
-    pub(crate) key: GeometryKey,
-    pub(crate) revision: u64,
-    pub(crate) material: u32,
-    pub(crate) raster: &'a [Raster<'a>],
-    pub(crate) input: Input<'a>,
+pub struct Row<'a> {
+    pub key: GeometryKey,
+    pub revision: u64,
+    pub material: u32,
+    pub raster: &'a [Raster<'a>],
+    pub input: Input<'a>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Observation {
-    pub(crate) baked: usize,
-    pub(crate) dynamic: usize,
-    pub(crate) geometries: usize,
-    pub(crate) formats: BTreeMap<(Xyz, IndexTriple), usize>,
+pub struct Observation {
+    pub baked: usize,
+    pub dynamic: usize,
+    pub geometries: usize,
+    pub formats: BTreeMap<(Xyz, IndexTriple), usize>,
 }
 
-pub(crate) fn observe(rows: &[Row<'_>]) -> Observation {
+pub fn observe(rows: &[Row<'_>]) -> Observation {
     let mut out = Observation::default();
     for r in rows {
         match r.input {
@@ -182,7 +182,7 @@ pub(crate) fn observe(rows: &[Row<'_>]) -> Observation {
 
 /// Validates the actual packed expansion contract. Never construct or write a
 /// synthetic header for unlowered PSR readers.
-pub(crate) fn baked_header(packed: &[u8], reservation: u64) -> Result<(u64, u32)> {
+pub fn baked_header(packed: &[u8], reservation: u64) -> Result<(u64, u32)> {
     ensure!(packed.get(..8) == Some(&MAGIC), "PSR_BVHL magic mismatch");
     let size = u64::from_le_bytes(read(packed, 0x10)?) & MASK48;
     let flags = u32::from_le_bytes(read(packed, 0x18)?);
@@ -197,13 +197,13 @@ pub(crate) fn baked_header(packed: &[u8], reservation: u64) -> Result<(u64, u32)
 /// reads. `native_size` must come from prebuild; completed compacted size is
 /// intentionally not an input. Title epoch/admission stays with the ABI owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SizeAnswer {
-    pub(crate) magic: [u8; 8],
-    pub(crate) flags: u32,
-    pub(crate) reservation: u64,
+pub struct SizeAnswer {
+    pub magic: [u8; 8],
+    pub flags: u32,
+    pub reservation: u64,
 }
 impl SizeAnswer {
-    pub(crate) fn new(native_size: u64, stock_floor: u64, verified_flags: u32) -> Result<Self> {
+    pub fn new(native_size: u64, stock_floor: u64, verified_flags: u32) -> Result<Self> {
         ensure!(native_size != 0, "missing native prebuild size");
         let reservation = native_size
             .max(stock_floor)
@@ -223,7 +223,7 @@ impl SizeAnswer {
 }
 
 #[derive(Debug)]
-pub(crate) struct Joined {
+pub struct Joined {
     key: GeometryKey,
     revision: u64,
     material: u32,
@@ -231,13 +231,13 @@ pub(crate) struct Joined {
     positions: Vec<[f32; 3]>,
     triangles: Vec<[u32; 3]>,
     /// One group for every engine geometry, including empty groups.
-    pub(crate) groups: Vec<(u32, bool)>,
+    pub groups: Vec<(u32, bool)>,
     /// One flag per ordered primitive slot, including inactive slots. For a
     /// mixed group it must be consumed by the native candidate path.
-    pub(crate) opacity: Vec<bool>,
+    pub opacity: Vec<bool>,
 }
 impl Joined {
-    pub(crate) fn geometry(&self) -> Geometry<'_> {
+    pub fn geometry(&self) -> Geometry<'_> {
         Geometry {
             key: self.key,
             revision: self.revision,
@@ -321,7 +321,7 @@ fn index(g: &Raster<'_>, n: u32) -> Result<[u32; 3]> {
 /// Proven ownership has to precede every read, including decoder invocation.
 /// A mixed batch is not partly replaced; the outer guest owner decides whether
 /// to replay stock or take the original owned failure continuation.
-pub(crate) fn join_batch(
+pub fn join_batch(
     rows: &[Row<'_>],
     claimed: &HashSet<GeometryKey>,
     decoder: &impl BakedDecoder,

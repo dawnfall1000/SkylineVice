@@ -8,7 +8,7 @@
 use anyhow::{Context, Result, bail, ensure};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) enum Enc {
+pub enum Enc {
     SOP1,
     SOP2,
     SOPK,
@@ -28,9 +28,9 @@ pub(crate) enum Enc {
     EXP,
 }
 
-pub(crate) const OPTAB: &[(Enc, u16, &str)] = include!("optab.inc");
+pub const OPTAB: &[(Enc, u16, &str)] = include!("optab.inc");
 
-pub(crate) fn mnemonic(enc: Enc, op: u16) -> Option<&'static str> {
+pub fn mnemonic(enc: Enc, op: u16) -> Option<&'static str> {
     OPTAB
         .iter()
         .find(|e| e.0 == enc && e.1 == op)
@@ -38,7 +38,7 @@ pub(crate) fn mnemonic(enc: Enc, op: u16) -> Option<&'static str> {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Inst {
+pub struct Inst {
     /// Byte offset in the program.
     pub pc: u32,
     pub enc: Enc,
@@ -49,11 +49,11 @@ pub(crate) struct Inst {
     pub nw: u8,
 }
 
-pub(crate) const SGPR_NULL: u32 = 125;
-pub(crate) const M0: u32 = 124;
+pub const SGPR_NULL: u32 = 125;
+pub const M0: u32 = 124;
 
 impl Inst {
-    pub(crate) fn lit(&self) -> Option<u32> {
+    pub fn lit(&self) -> Option<u32> {
         // Literal constant follows the instruction body (VOP3 carries it as the third dword).
         let body = match self.enc {
             Enc::VOP3 | Enc::VOP3P => 2,
@@ -73,7 +73,7 @@ impl Inst {
         }
     }
     /// DPP / SDWA / DPP8 control word following a VOP1/VOP2/VOPC body.
-    pub(crate) fn dpp_sdwa(&self) -> Option<(u32, u32)> {
+    pub fn dpp_sdwa(&self) -> Option<(u32, u32)> {
         match self.enc {
             Enc::VOP1 | Enc::VOP2 | Enc::VOPC => {
                 let s = self.w[0] & 0x1ff;
@@ -82,17 +82,17 @@ impl Inst {
             _ => None,
         }
     }
-    pub(crate) fn vop3_src_raw(&self, k: usize) -> u32 {
+    pub fn vop3_src_raw(&self, k: usize) -> u32 {
         (self.w[1] >> (9 * k)) & 0x1ff
     }
-    pub(crate) fn sdst7(&self) -> u32 {
+    pub fn sdst7(&self) -> u32 {
         (self.w[0] >> 16) & 0x7f
     }
-    pub(crate) fn simm16(&self) -> u32 {
+    pub fn simm16(&self) -> u32 {
         self.w[0] & 0xffff
     }
     /// Branch target (byte pc) of a SOPP branch.
-    pub(crate) fn branch_target(&self) -> u32 {
+    pub fn branch_target(&self) -> u32 {
         (self.pc as i64 + 4 + 4 * i64::from(self.w[0] as u16 as i16)) as u32
     }
 }
@@ -115,7 +115,7 @@ fn extra_words(w0: u32, w1: u32, enc: Enc, op: u32) -> usize {
 }
 
 /// Classify one instruction: (encoding, opcode field, dwords).
-pub(crate) fn classify(w: u32, w1: u32) -> Option<(Enc, u32, usize)> {
+pub fn classify(w: u32, w1: u32) -> Option<(Enc, u32, usize)> {
     let t9 = w >> 23;
     let (enc, op) = if t9 == 0x17d {
         (Enc::SOP1, (w >> 8) & 0xff)
@@ -158,7 +158,7 @@ pub(crate) fn classify(w: u32, w1: u32) -> Option<(Enc, u32, usize)> {
 
 /// Resolved scalar/vector source operand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Src {
+pub enum Src {
     /// SGPR index 0..=127 (106/107 vcc, 124 m0, 126/127 exec).
     S(u32),
     /// 32-bit constant (inline or literal). `hi` is the upper half when used in a 64-bit operand.
@@ -171,7 +171,7 @@ pub(crate) enum Src {
 }
 
 /// Decode a 9-bit source field (8-bit SALU fields are passed as is: bit 8 clear). `lit` is the literal dword.
-pub(crate) fn src9(raw: u32, lit: Option<u32>) -> Result<Src> {
+pub fn src9(raw: u32, lit: Option<u32>) -> Result<Src> {
     Ok(match raw {
         0..=105 | 106 | 107 | 124 | 126 | 127 => Src::S(raw),
         125 => Src::Null,
@@ -201,7 +201,7 @@ pub(crate) fn src9(raw: u32, lit: Option<u32>) -> Result<Src> {
     })
 }
 
-pub(crate) struct Program {
+pub struct Program {
     pub ins: Vec<Inst>,
     /// Byte length of the decoded code (up to and including the last reachable instruction; the
     /// linker-data trailer after the final `s_endpgm`/`s_branch` is not code).
@@ -209,7 +209,7 @@ pub(crate) struct Program {
 }
 
 impl Program {
-    pub(crate) fn index_of(&self, pc: u32) -> Option<usize> {
+    pub fn index_of(&self, pc: u32) -> Option<usize> {
         self.ins.binary_search_by_key(&pc, |i| i.pc).ok()
     }
 }
@@ -218,7 +218,7 @@ impl Program {
 /// table (the SR programs end with a trailer of padding/linker data after the last `s_endpgm`). Every
 /// instruction before that point must decode; the stop pc must come after the last `s_endpgm` and after every
 /// branch target (checked by `check_reach`).
-pub(crate) fn decode_program(code: &[u8]) -> Result<Program> {
+pub fn decode_program(code: &[u8]) -> Result<Program> {
     ensure!(code.len() % 4 == 0, "code length");
     let words: Vec<u32> = code
         .chunks_exact(4)
@@ -260,7 +260,7 @@ pub(crate) fn decode_program(code: &[u8]) -> Result<Program> {
 /// Reachability check on the decoded program: the linker-data trailer must start after the last reachable
 /// instruction, i.e. every branch target is an instruction boundary inside the decoded span, and the decoded span's
 /// final reachable instruction is `s_endpgm` or an unconditional `s_branch`.
-pub(crate) fn check_reach(p: &Program) -> Result<u32> {
+pub fn check_reach(p: &Program) -> Result<u32> {
     let mut seen = vec![false; p.ins.len()];
     let mut work = vec![0usize];
     let mut last = 0usize;

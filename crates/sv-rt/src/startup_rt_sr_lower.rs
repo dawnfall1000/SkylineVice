@@ -9,12 +9,12 @@
 use anyhow::{Result, ensure};
 
 /// FNV-1a64 over the program bytes (the catalog identity).
-pub(crate) fn fnv1a64(b: &[u8]) -> u64 {
+pub fn fnv1a64(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
 /// Decode, plan and lower one catalogued program. Refuses programs whose bytes do not match the catalog identity.
-pub(crate) fn lower_pass(code: &[u8], row: &catalog::SrPassRow) -> Result<spv::Lowered> {
+pub fn lower_pass(code: &[u8], row: &catalog::SrPassRow) -> Result<spv::Lowered> {
     ensure!(row.class.lowered(), "{} is not a lowered class ({:?})", row.name, row.class);
     ensure!(code.len() as u32 == row.len && fnv1a64(code) == row.fnv, "{}: program bytes do not match the catalog", row.name);
     let meta = row.meta();
@@ -24,23 +24,23 @@ pub(crate) fn lower_pass(code: &[u8], row: &catalog::SrPassRow) -> Result<spv::L
     spv::lower(&prog, &plan, end, &meta, &Default::default())
 }
 #[path = "startup_rt_sr_lower/decode.rs"]
-pub(crate) mod decode;
+pub mod decode;
 #[path = "startup_rt_sr_lower/catalog.rs"]
-pub(crate) mod catalog;
+pub mod catalog;
 #[path = "startup_rt_sr_lower/denoise_consts.rs"]
-pub(crate) mod denoise_consts;
+pub mod denoise_consts;
 #[path = "startup_rt_sr_lower/cpu.rs"]
-pub(crate) mod cpu;
+pub mod cpu;
 #[path = "startup_rt_sr_lower/isa.rs"]
-pub(crate) mod isa;
+pub mod isa;
 #[path = "startup_rt_sr_lower/interp.rs"]
-pub(crate) mod interp;
+pub mod interp;
 #[path = "startup_rt_sr_lower/plan.rs"]
-pub(crate) mod plan;
+pub mod plan;
 #[path = "startup_rt_sr_lower/sem.rs"]
-pub(crate) mod sem;
+pub mod sem;
 #[path = "startup_rt_sr_lower/spv.rs"]
-pub(crate) mod spv;
+pub mod spv;
 
 #[cfg(test)]
 mod tests {

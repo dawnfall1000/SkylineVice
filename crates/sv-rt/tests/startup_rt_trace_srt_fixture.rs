@@ -1,5 +1,4 @@
-#[path = "../src/rt/startup_rt_trace_srt.rs"]
-mod srt;
+use sv_rt::startup_rt_trace_srt as srt;
 use srt::*;
 
 #[test]

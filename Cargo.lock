@@ -727,6 +727,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sv-rt"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "sv-effects",
+ "sv-vkcore",
+]
+
+[[package]]
 name = "sv-vkcore"
 version = "0.1.0"
 dependencies = [

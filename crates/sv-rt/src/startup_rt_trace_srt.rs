@@ -2,10 +2,10 @@
 //! encoder. Native callers should take engine resources, not materialize these SRTs.
 #![allow(dead_code)] // Detached until the integrator connects a native consumer.
 
-pub(crate) const USE_THREAD_DIMENSIONS: u32 = 0x20;
+pub const USE_THREAD_DIMENSIONS: u32 = 0x20;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct DispatchDimensions {
+pub struct DispatchDimensions {
     pub groups: [u32; 3],
     /// A native shader must exclude invocations outside this limit, not just round up.
     pub thread_limit: Option<[u32; 3]>,
@@ -32,7 +32,7 @@ impl DispatchDimensions {
 
 /// The two binned selector bits are declaration globals 0B3F3DD6 and the low
 /// dword of 0B3F3DD8. At declaration both are one (passes 26/27).
-pub(crate) const fn reflection_trace_pass(
+pub const fn reflection_trace_pass(
     binned: bool,
     variant: bool,
     far: bool,
@@ -46,7 +46,7 @@ pub(crate) const fn reflection_trace_pass(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct StageUserData {
+pub struct StageUserData {
     pub workgroup: [u16; 3],
     pub user_sgprs: u8,
     pub srt_dwords: u8,
@@ -75,7 +75,7 @@ const HEADERS: [(usize, u8, u8, u16, [u8; 2]); 44] = [
     (2,6,6,0x8001,[0,0]), (3,9,9,0x8001,[0,0]), (3,9,9,0x8001,[0,0]), (0,7,7,1,[0,0]), // 40-43
 ];
 
-pub(crate) fn stage_user_data(pass: u8) -> Option<StageUserData> {
+pub fn stage_user_data(pass: u8) -> Option<StageUserData> {
     let &(wg, srt, user, modifier, bvh_ops) = HEADERS.get(usize::from(pass))?;
     Some(StageUserData {
         workgroup: WG[wg],
@@ -91,7 +91,7 @@ pub(crate) fn stage_user_data(pass: u8) -> Option<StageUserData> {
 /// A read-only structural view. Pointer pairs are opaque guest GPU words and
 /// are never read as host pointers. Pair names describe ISA access, not layouts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TracerUserData<'a> {
+pub struct TracerUserData<'a> {
     pub srt: &'a [u32],
     /// Observed scalar load of the scene-wide table pointer at byte +0xce8.
     pub scene_parent: u64,
@@ -118,7 +118,7 @@ impl<'a> TracerUserData<'a> {
 
 /// Byte offsets in the pass-local table rooted at s[4:5], not in the inline SRT.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TracerTable {
+pub struct TracerTable {
     pub primary_bvh: u16,
     pub other_bvh: Option<u16>,
     pub far_bvh: Option<u16>,
@@ -130,7 +130,7 @@ pub(crate) struct TracerTable {
     pub auxiliary_buffer_writes: &'static [u16],
 }
 
-pub(crate) const fn tracer_table(pass: u8) -> Option<TracerTable> {
+pub const fn tracer_table(pass: u8) -> Option<TracerTable> {
     let (bvh, other, far, bins, vbuffer, images, buffers): (_, _, _, _, _, &[u16], &[u16]) =
         match pass {
             18 | 19 => (
@@ -175,14 +175,14 @@ pub(crate) const fn tracer_table(pass: u8) -> Option<TracerTable> {
 
 /// The producer and consumer share coordinates but not descriptor offsets.
 /// Pass 17's pass-local table is rooted at s[2:3], unlike the trace shaders.
-pub(crate) const GENERATE_BINS_PREFIX_DESCRIPTOR: u16 = 0x10;
-pub(crate) const GENERATE_BINS_COUNT_UAV: u16 = 0x50;
-pub(crate) const GENERATE_BINS_COORD_UAV: u16 = 0x60;
-pub(crate) const RESOLVE_VBUFFER_INPUT: u16 = 0x30; // p36, rooted at s[4:5]
-pub(crate) const RESOLVE_VBUFFER_RGBA_UAV: u16 = 0xd0; // p36, rooted at s[4:5]
+pub const GENERATE_BINS_PREFIX_DESCRIPTOR: u16 = 0x10;
+pub const GENERATE_BINS_COUNT_UAV: u16 = 0x50;
+pub const GENERATE_BINS_COORD_UAV: u16 = 0x60;
+pub const RESOLVE_VBUFFER_INPUT: u16 = 0x30; // p36, rooted at s[4:5]
+pub const RESOLVE_VBUFFER_RGBA_UAV: u16 = 0xd0; // p36, rooted at s[4:5]
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TraceScalars {
+pub struct TraceScalars {
     pub mode: u32,
     pub scalar2: u32, // 1 for VBuffer, 100 for the shadow recorder; meaning unproven.
     pub branch_bit: bool,
@@ -197,7 +197,7 @@ impl TraceScalars {
 
 /// Pass 17's output (`v_lshl_or_b32` at +0x5fc) and the binned tracers' input.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct PixelCoord {
+pub struct PixelCoord {
     pub x: u16,
     pub y: u16,
 }
@@ -218,7 +218,7 @@ impl PixelCoord {
 /// One word per 32-ray workgroup. Pass 15 writes the chunk table; passes 20–27
 /// and 30/31 index it by workgroup X and fetch coordinates at `base + lane`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct RayBinChunk {
+pub struct RayBinChunk {
     pub base: u32,
     pub lanes: u8,
 }
@@ -240,10 +240,10 @@ impl RayBinChunk {
 /// One stock three-dword VBuffer store branch, not a complete native hit codec.
 /// See pass 18 +0x5c44..+0x5d24. Miss and escape branches are distinct.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct VBufferWords(pub [u32; 3]);
+pub struct VBufferWords(pub [u32; 3]);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct VBufferFields {
+pub struct VBufferFields {
     pub f16_or_status: u16,
     pub flag0: bool,
     pub quantized0: u16,
@@ -275,14 +275,14 @@ impl VBufferWords {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum PassSelection {
+pub enum PassSelection {
     Fixed(u8),
     Range(u8, u8),
     MaterialEffect,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ArgumentOffset {
+pub enum ArgumentOffset {
     Zero,
     /// Choose bytes 0/64 or 32/96 (second 32-byte slot in each extent).
     ExtentClass {
@@ -305,7 +305,7 @@ impl ArgumentOffset {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum DispatchSource {
+pub enum DispatchSource {
     ScheduledGroups,
     Indirect {
         elf_cell: u32,
@@ -319,7 +319,7 @@ pub(crate) enum DispatchSource {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct RecorderSite {
+pub struct RecorderSite {
     pub recorder: u32,
     pub dispatch_call: u32,
     pub passes: PassSelection,
@@ -365,7 +365,7 @@ const fn site(
 
 /// ELF VAs. `scalar_count` describes the preceding stock writer, not active SGPRs.
 #[rustfmt::skip]
-pub(crate) const RECORDER_SITES: &[RecorderSite] = &[
+pub const RECORDER_SITES: &[RecorderSite] = &[
     site(0x0632d750,0x0632dd8b,Fixed(0),Some(4),ScheduledGroups),
     site(0x0632d750,0x0632de46,Fixed(0),Some(4),ScheduledGroups),
     site(0x0632d750,0x0632ea09,Range(1,3),Some(4),ScheduledGroups),
@@ -389,7 +389,7 @@ pub(crate) const RECORDER_SITES: &[RecorderSite] = &[
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct EngineSemantic {
+pub struct EngineSemantic {
     pub id_cell: u32,
     pub hash: u32,
     pub class: u8,
@@ -398,7 +398,7 @@ pub(crate) struct EngineSemantic {
 /// Producer paths confirmed by CPU stores. The hash identifies the binding,
 /// not a unique SRT offset, resource type, or meaning in every shader variant.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum EngineSource {
+pub enum EngineSource {
     Cell(u32),
     ModeCell(u32),
     SceneRootArray(u32),
@@ -406,7 +406,7 @@ pub(crate) enum EngineSource {
 }
 use EngineSource::*;
 #[rustfmt::skip]
-pub(crate) const ENGINE_BINDINGS: &[(EngineSemantic, EngineSource)] = &[
+pub const ENGINE_BINDINGS: &[(EngineSemantic, EngineSource)] = &[
     (EngineSemantic { id_cell: 0x0bdb05f0, hash: 0x4c24f4e0, class: 0 }, SceneRootArray(0x08)),
     (EngineSemantic { id_cell: 0x0bdb05f2, hash: 0x7a032465, class: 0 }, SceneRootArray(0x08)),
     (EngineSemantic { id_cell: 0x0bed1a6c, hash: 0xe670e259, class: 0 }, SceneRootArray(0x08)),

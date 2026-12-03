@@ -1,0 +1,26 @@
+{
+  "_comment": "Wave 2 subset of arch-policy.json (Wave 1b + sv-rt; arena is NOT allowed to depend on sv-rt: dormant): only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row.",
+  "packages": {
+    "skylinevice": [
+      "skylinevice-render-capture"
+    ],
+    "skylinevice-arena-host": [
+      "sv-core",
+      "sv-av",
+      "sv-effects",
+      "sv-vkcore",
+      "skylinevice-native-streaming",
+      "skylinevice-render-capture"
+    ],
+    "sv-core": [],
+    "sv-av": ["sv-core"],
+    "sv-quality": [],
+    "sv-rt": ["sv-effects", "sv-vkcore"],
+    "sv-effects": ["sv-core"],
+    "sv-vkcore": [
+      "sv-core"
+    ],
+    "skylinevice-native-streaming": [],
+    "skylinevice-render-capture": []
+  }
+}

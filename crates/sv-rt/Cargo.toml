@@ -1,0 +1,26 @@
+[package]
+name = "sv-rt"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sv_rt"
+crate-type = ["rlib"]
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+ash = "0.38"
+sv-vkcore = { path = "../sv-vkcore" }
+sv-effects = { path = "../sv-effects" }
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
+sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }
+
+# GPU fixtures with their own `main` (RTX 5080; run serially). Local-dump/FXDB inputs are optional and skip when absent.
+[[test]]
+name = "startup_rt_sr_lower_fixture"
+harness = false
+
+[[test]]
+name = "startup_rt_trace_fixture"
+harness = false
