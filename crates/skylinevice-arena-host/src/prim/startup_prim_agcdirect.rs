@@ -130,9 +130,9 @@ mod tests {
             put(0x0e3c_e220, 33_333);
             put(0x0e3c_f2d4, 17);
             image.add(0x0e7c_bb08).write(0xff);
-            assert_eq!(RegularPacing::read(image).unwrap(), RegularPacing::Arm30Hz);
+            assert_eq!(RegularPacing::read(image).unwrap(), RegularPacing::ARM_30HZ);
             assert!(
-                RegularPacing::Arm30Hz
+                RegularPacing::ARM_30HZ
                     .after_present(image, |rate, us, hz| {
                         assert_eq!((rate, us, hz), (2, 33_333, 60));
                         assert_eq!(word(0x0e3c_f2d4), 17);
@@ -144,7 +144,7 @@ mod tests {
             );
             assert_eq!(word(0x0e3c_f2d4), 17);
             assert_eq!(word(0x0e3c_f2d0), 0);
-            RegularPacing::Arm30Hz
+            RegularPacing::ARM_30HZ
                 .after_present(image, |_, _, _| Ok(()))
                 .unwrap();
             assert_eq!(word(0x0e3c_f2d4), 2);
@@ -156,7 +156,14 @@ mod tests {
             RegularPacing::Unchanged
                 .after_present(image, |_, _, _| panic!("steady reset"))
                 .unwrap();
+            // Mode 2 is the stock interval-count arm (0x085222CF), not a refusal.
             image.add(0x0e3c_e228).write(2);
+            put(0x0e3c_f2d8, 0);
+            assert!(matches!(
+                RegularPacing::read(image).unwrap(),
+                RegularPacing::Arm(arm) if arm.mode_two.is_some_and(|two| two.intervals == 2)
+            ));
+            put(0x0e3c_e220, 0);
             assert!(RegularPacing::read(image).is_err());
         }
     }

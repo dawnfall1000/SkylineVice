@@ -11,6 +11,12 @@ use crate::startup_frame_pacing::RegularPacing;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 
+/// Native owner of the stock frame end's console-free deferred work
+/// (render-configuration promotion, deferred release ring, stamp ring).
+#[path = "startup_frame_end_deferred.rs"]
+pub(crate) mod frame_end_deferred;
+use frame_end_deferred::{DeferredReleases, promote_render_configurations, stamp_ring_is_native};
+
 struct RegularTimingDone(FrameGeneration);
 
 /// Lower the admitted ordinary wrapper's call at ELF 0x01A1E599 through the
@@ -122,8 +128,10 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                 Ok((key, second, write))
             })?;
             let timing = unsafe { finish_no_pair_timing(image, key, second, tick)? };
-            let receipt = unsafe { finish_written_primary(image, timing, write)? };
+            let (receipt, releases) = unsafe { finish_written_primary(image, timing, write)? };
             receipt.trace();
+            // Stock 0x02DE7CB0 pump, outside every frame-owner borrow.
+            unsafe { releases.run() };
             Ok(())
     }) {
         FinishDisposition::Presented => true,
@@ -221,7 +229,7 @@ unsafe fn finish_written_primary(
     image: *mut u8,
     timing: RegularTimingDone,
     write: RegularPrimaryWrite,
-) -> Result<RegularPresentReceipt> {
+) -> Result<(RegularPresentReceipt, DeferredReleases)> {
     ensure!(
         unsafe { regular_frame_admitted(image) },
         "no regular frame admission"
@@ -233,17 +241,24 @@ unsafe fn finish_written_primary(
     let byte = |rva| unsafe { image.add(rva).read() };
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
+    // Secondary output (0E7BBAAC), the stock recording-ready byte (0E7BB960,
+    // set only by the replaced stock begin 01989506) and stock pacing
+    // instrumentation (0E3BEB40, set only by the replaced device init
+    // 0851C3A6) stay off under the native owner.
     ensure!(
-        byte(0x0e7c_baac) == 0
-            && byte(0x0e7c_b960) == 0
-            && byte(0x0e3c_eb40) == 0
-            && word(0x0e3c_5328) == 0
-            && word(0x0e3c_532c) == 0
-            && word(0x0e3c_5360) == 0
-            && word(0x0e3c_d3d8) == 0
-            && word(0x0e3c_d3dc) == 0,
-        "unported regular flip, instrumentation or deferred work"
+        byte(0x0e7c_baac) == 0 && byte(0x0e7c_b960) == 0 && byte(0x0e3c_eb40) == 0,
+        "unported secondary flip or stock frame instrumentation"
     );
+    // Stock drains (0113D5B5/0113E135/064DAAD3/0852FA75) push only -1 into
+    // the two-entry submit-stamp ring; a real stamp needs stock completion.
+    ensure!(
+        unsafe { stamp_ring_is_native(image) },
+        "stock submit stamp outstanding: retired {}, pushed {}",
+        word(0x0e3c_d3d8),
+        word(0x0e3c_d3dc)
+    );
+    // Stock 0852239A..085226CF: promote pending render configurations.
+    unsafe { promote_render_configurations(image)? };
     // Stock ELF 0x0852221C..2254: steady arm skips the rate setter; request
     // 2/FF with a changed committed rate arms the native 30 Hz change.
     let pacing = unsafe { RegularPacing::read(image)? };
@@ -302,7 +317,7 @@ unsafe fn finish_written_primary(
                     .set_flip_rate(output_generation, rate, us, hz)
             })?;
         }
-        unsafe { frame.advance_presented_frame(image)? };
-        Ok(receipt)
+        let releases = unsafe { frame.advance_presented_frame(image)? };
+        Ok((receipt, releases))
     })
 }

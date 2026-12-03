@@ -93,6 +93,9 @@ use crate::startup_worker_context::{
 
 #[path = "abi/startup_regular_finish_facade.rs"]
 pub(crate) mod startup_regular_finish;
+use startup_regular_finish::frame_end_deferred::{
+    DeferredReleases, promote_render_configurations, stamp_ring_is_native,
+};
 // Primitive agcdirect: wrapper fence export + regular-frame rate change
 // (target/handoff-prim-agcdirect.md). Child of startup_output for WORKER_CONTEXT.
 #[path = "abi/startup_frame_agcdirect_shim.rs"]
@@ -2023,47 +2026,41 @@ impl StartupFirstFrame {
         Ok(output_generation)
     }
 
-    /// Publish the title's next epoch/slot only on its verified empty ring arm.
-    unsafe fn advance_presented_frame(&mut self, image: *mut u8) -> Result<()> {
+    /// Publish the title's next epoch/slot and the stock deferred-release
+    /// marker (ELF 0x02DE7C8A..0x02DE7D2E). The caller runs the returned pump
+    /// after leaving the frame-owner borrow.
+    unsafe fn advance_presented_frame(&mut self, image: *mut u8) -> Result<DeferredReleases> {
         let (_, receipt) = self.submission.as_ref().context("missing primary receipt")?;
         ensure!(matches!(receipt.present(), Ok(PresentResult::Presented)) && self.next_frame.is_none(),
             "frame epoch requires a new successful presentation receipt");
         let submitted = receipt.submitted();
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
         let (lock, unlock, ring_lock) = unsafe { frame_ring_lock(image) };
         unsafe { lock(ring_lock) };
-        let consumer = word(0x0e3c_53a0);
-        let producer = word(0x0e3c_53a4);
-        let next_consumer = consumer.wrapping_add(1) & 0xfff;
-        let next_producer = producer.wrapping_add(1) & 0xfff;
-        let ring_empty = consumer < 4096 && producer < 4096
-            && next_consumer != next_producer
-            && qword(0x0e3c_53b0 + 8 * next_consumer as usize) == 0
-            && qword(0x0e3c_53b0 + 8 * next_producer as usize) == 0;
         let frame_matches = word(0x0e7c_b964) == submitted.key().epoch()
             && word(0x0e7c_b968) == self.output_slot
             && word(0x0e7c_b96c) == self.output_count;
-        if ring_empty && frame_matches {
+        let releases = if frame_matches {
+            unsafe { DeferredReleases::push_marker(image) }
+        } else {
+            Err(anyhow::anyhow!("title epoch or output slot changed before frame advance"))
+        };
+        if releases.is_ok() {
             let next_slot = (self.output_slot + 1) % self.output_count;
             let next_epoch = submitted.key().epoch().wrapping_add(1);
             unsafe {
                 image.add(0x0e7c_b964).cast::<u32>().write_unaligned(next_epoch);
                 image.add(0x0e7c_b968).cast::<u32>().write_unaligned(next_slot);
-                image.add(0x0e3c_53a0).cast::<u32>().write_unaligned(next_consumer);
-                image.add(0x0e3c_53a4).cast::<u32>().write_unaligned(next_producer);
-                image.add(0x0e3c_53b0 + 8 * next_producer as usize).cast::<u64>().write_unaligned(0);
             }
             self.next_frame = Some((next_epoch, next_slot));
         }
         unsafe { unlock(ring_lock) };
-        ensure!(frame_matches, "title epoch or output slot changed before frame advance");
-        ensure!(ring_empty, "unsupported deferred callback or ring collision: consumer {consumer}, producer {producer}");
+        let releases = releases?;
         if trace_renderer_frame(submitted.key().epoch()) {
-            eprintln!("SkylineVice retained native completion {submitted:?}; advanced title epoch to {} and slot to {}/{}, deferred ring {next_consumer}/{next_producer}",
-                word(0x0e7c_b964), word(0x0e7c_b968), self.output_count);
+            eprintln!("SkylineVice retained native completion {submitted:?}; advanced title epoch to {} and slot to {}/{}, deferred ring {}/{}",
+                word(0x0e7c_b964), word(0x0e7c_b968), self.output_count, word(0x0e3c_53a0), word(0x0e3c_53a4));
         }
-        Ok(())
+        Ok(releases)
     }
 }
 
@@ -5723,7 +5720,9 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             "legacy timing records require a supported GPU timing path"
         );
         let scale = TickScale::from_bits(word(0x0e76_8098))?;
-        WORKER_CONTEXT.with_borrow_mut(|context| {
+        // Stock 0852239A..085226CF, outside the frame-owner borrow.
+        unsafe { promote_render_configurations(image)? };
+        let releases = WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("missing frame-end owner")?;
             context.slot.cpu_state(owner)?;
             let frame = context.first_frame.as_mut().context("missing first frame")?;
@@ -5748,10 +5747,8 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
                 frame.output_count == word(0x0e7c_b96c)
                     && frame.output_count == word(0x0e7c_bac4) && frame.output_count > 0
                     && byte(0x0e3c_eb40) == 0
-                    && word(0x0e3c_5328) == 0 && word(0x0e3c_532c) == 0
-                    && word(0x0e3c_5360) == 0
-                    && word(0x0e3c_d3d8) == 0 && word(0x0e3c_d3dc) == 0,
-                "unported post-submit instrumentation, cleanup, or console completion is active"
+                    && unsafe { stamp_ring_is_native(image) },
+                "unported post-submit instrumentation or console completion is active"
             );
             let defaults = frame.worker_defaults.as_mut().context("missing pending defaults")?;
             ensure!(defaults.stencil_reference == 0xff, "worker stencil reference changed");
@@ -5825,7 +5822,10 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             eprintln!("SkylineVice armed native pacing after present: period {period}, frequency {frequency}, rate {rate}");
 
             unsafe { frame.advance_presented_frame(image) }
-        })
+        })?;
+        // Stock 0x02DE7CB0 deferred-release pump, outside the borrow.
+        unsafe { releases.run() };
+        Ok(())
     });
     if !finished {
         abort_unsubmitted_frame_end();
