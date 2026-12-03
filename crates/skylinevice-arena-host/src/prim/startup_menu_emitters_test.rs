@@ -105,7 +105,8 @@ fn shared_direct_encoder_validates_each_axis_and_push_alignment() {
     op.push = &[0; 6];
     assert!(op.validate(command, [1; 3]).is_err());
     op.push = &[];
-    op.sets = &[vk::DescriptorSet::null()];
+    let null_sets = [vk::DescriptorSet::null()];
+    op.sets = &null_sets;
     assert!(op.validate(command, [1; 3]).is_err());
 }
 

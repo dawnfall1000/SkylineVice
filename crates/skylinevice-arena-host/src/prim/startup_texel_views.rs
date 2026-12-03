@@ -314,8 +314,9 @@ mod tests {
 
     #[test]
     fn window_starts_after_the_shader_bias_and_keeps_whole_texels() {
-        // storage range aligned down to 16, shader offset 8: the texel view starts at the real element.
-        assert_eq!(plan_window(0, 8, 28, 4, 16, 1 << 27), Some((8, 20)));
+        // storage range aligned down, shader offset 8: the texel view starts at the real element
+        // (an 8-byte start needs minTexelBufferOffsetAlignment <= 8; 16 is refused below).
+        assert_eq!(plan_window(0, 8, 28, 4, 4, 1 << 27), Some((8, 20)));
         // 21 bytes of range leave 5 elements, trailing byte dropped.
         assert_eq!(plan_window(0, 0, 21, 4, 1, 1 << 27), Some((0, 20)));
     }

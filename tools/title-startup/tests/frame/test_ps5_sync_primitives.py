@@ -43,7 +43,8 @@ def main():
         return observations(ref, False, [(rva - 0x10000, n)])[0]
     install_sync_primitives(scene, 0x5000_0000, lambda name: 0x3800,
                             lambda *a: log.append(a), read_bytes)
-    assert len(log) == len(SITES) and len(scene) > 0
+    from installers.frame import attach_ps5_acb_sites as _acb  # r23-p3 appends the ACB stream + encoder entry
+    assert len(log) == len(SITES) + len(_acb.ACB_SITES) + 1 and len(scene) > 0, (len(log), len(SITES))
     # r22-p4: installer kind codes must match the owner's K_* constants.
     import re
     from installers.frame import attach_ps5_sync_primitives as mod
