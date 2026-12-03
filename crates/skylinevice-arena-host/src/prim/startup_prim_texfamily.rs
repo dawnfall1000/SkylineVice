@@ -1561,6 +1561,39 @@ fn caller_admitted(image: usize, frame: *mut u64, which: u32) -> bool {
     elf < 0x08F6_A000 && EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_err()
 }
 
+/// These producers pass a borrowing contract to ConfigureRetailTextureBackingAndLayout
+/// (`01BCC4E0`, cfg+0x10), not a CPU upload (cfg+0). The contract belongs to the
+/// producer even if its handle resolves to NULL. Do not let a failed resolution
+/// fall through to the generic empty-native-image arm.
+fn is_borrowed_texture_caller(ret: usize) -> bool {
+    matches!(ret, 0x03005995 | 0x03FB04DF | 0x081A249D | 0x08D4E9FD)
+}
+
+fn borrowed_texture_status(native_shell: bool) -> u32 {
+    // Foreign/fresh shells still use stock (including its original failure continuations).
+    // A native shell cannot be sent through stock backing/descriptor retirement.
+    if native_shell { REJECT } else { STOCK }
+}
+
+#[cfg(test)]
+mod borrowed_texture_tests {
+    use super::*;
+
+    #[test]
+    fn producer_contract_does_not_depend_on_the_pointer_or_on_an_adjacent_site() {
+        for ret in [0x03005995, 0x03FB04DF, 0x081A249D, 0x08D4E9FD] {
+            assert!(is_borrowed_texture_caller(ret));
+            assert!(!is_borrowed_texture_caller(ret - 5));
+            assert!(!is_borrowed_texture_caller(ret + 1));
+        }
+        assert!(!is_borrowed_texture_caller(CURVE_TABLE_RETURN));
+        // Direct slab reconfigure enters 01BCC4E0 without passing this hook.
+        assert!(!is_borrowed_texture_caller(0x03006263));
+        assert_eq!(borrowed_texture_status(false), STOCK);
+        assert_eq!(borrowed_texture_status(true), REJECT);
+    }
+}
+
 fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
     unsafe {
         if !caller_admitted(image, frame, which) {
@@ -1626,10 +1659,16 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     ptr32: 0,
                     existing: arg(frame, F_STACK_TAIL8 + 1) as usize,
                 };
+                let ret = arg(frame, F_STACK_TAIL8 - 1) as usize - g(image, 0);
+                if is_borrowed_texture_caller(ret) {
+                    return Ok(borrowed_texture_status(
+                        a.existing != 0 && resolve_backing(image, a.existing).is_some(),
+                    ));
+                }
                 if a.desc == 0 {
                     return Ok(STOCK);
                 }
-                if arg(frame, F_STACK_TAIL8 - 1) as usize == g(image, CURVE_TABLE_RETURN) {
+                if ret == CURVE_TABLE_RETURN {
                     let native_old = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if a.existing != 0 && !native_old {
                         return Ok(STOCK);

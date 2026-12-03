@@ -57,6 +57,21 @@ INITIAL_DATA_ANCHORS = (
                  "ff35483a7d0950e85238f7fd4883c410488905373a7d094885db74084889dfe80ac874fc"),
 )
 
+# Shared constructor return addresses used to keep borrowed backing on the stock arm.
+# Direct slab configuration and all five nested exits are cross-checks, not patch sites.
+BORROWED_CFG_ANCHORS = (
+    (0x03005982, "488d8d70ffffff6a00488d45b050e83b63bcfe"),
+    (0x03006259, "4180674ff0e87d62bcfe84c00f84c3000000"),
+    (0x03FB04D3, "6a00488d45c050e8f1b7c1fd4883c41049894720"),
+    (0x081A248E, "6a00488d8570ffffff50e83398a2f94883c4104989442420"),
+    (0x08D4E9F5, "6a0050e8d3d2e7f8488b7d28488b4d304883c41049894618"),
+    (0x064A0893, "e898e08a02"),
+    (0x064A09F0, "e83bdf8a02"),
+    (0x064A0B57, "e8d4dd8a02"),
+    (0x064A0CBE, "e86ddc8a02"),
+    (0x064A0E1D, "e80edb8a02"),
+)
+
 # Destructor retire cuts (static RELA/disassembly read of the original ELF; IDA-verified, not observed).
 # Native `skylinevice_prim_texfamily_free(image, frame, which, ptr)` drops the native records/backing,
 # then the stock window is replayed (stock frees memory). Every window is position independent and is
@@ -94,7 +109,7 @@ RETIRE_BYTES = tuple((r[0], r[2]) for r in RETIRES)
 
 def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying each entry window against the stock bytes."""
-    for elf, window in NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS:
+    for elf, window in NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS + BORROWED_CFG_ANCHORS:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected texfamily caller bytes at ELF {elf:#010x}")

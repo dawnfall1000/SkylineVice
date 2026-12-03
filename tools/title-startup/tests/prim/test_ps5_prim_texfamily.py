@@ -49,7 +49,7 @@ def preflight(elf_path, images):
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
-        for e, w in edge.NORMALIZED_ANCHORS + edge.INITIAL_DATA_ANCHORS:
+        for e, w in edge.NORMALIZED_ANCHORS + edge.INITIAL_DATA_ANCHORS + edge.BORROWED_CFG_ANCHORS:
             expected = bytes.fromhex(w)
             assert read_elf(pe(e), len(expected)) == expected, hex(e)
             assert read_pe(pe(e), len(expected)) == expected, (hex(e), image_path)
@@ -775,6 +775,20 @@ def run_initial_data(env):
     assert u64(slot) == 0  # same NULL publication and source cleanup continuation as stock
 
 
+def run_borrowed_cfg(env):
+    _, _, base, _, put, _, _, _, _, _, call, traps, mark, _ = env
+    desc, cfg, source = 0x0B00_0000, 0x0B00_0100, 0x0B00_0200
+    # Valid shape deliberately admissible on the generic immediate-image arm.
+    put(desc, struct.pack("<HHHBBBBBHB", 16, 4, 1, 1, 0x0A, 0, 0, 1, 0, 0))
+    regs = dict(rdi=0, rsi=base + desc, rdx=2, rcx=base + cfg, r8=0x108, r9=1)
+    before = len(traps)
+    for pointer in (0, base + source):
+        put(cfg, struct.pack("<QQQQQ", 0, 0, pointer, 512, 0))
+        for ret in (0x03005995, 0x03FB04DF, 0x081A249D, 0x08D4E9FD):
+            assert call(0x01BCBCD0, regs, (0, 0), ret_elf=ret) == mark | 5
+    assert len(traps) == before
+
+
 def main():
     args = sys.argv[1:]
     cpu_only = "--cpu-only" in args
@@ -784,6 +798,7 @@ def main():
     scene, iats, patches = preflight(elf, [baseline, *staged])
     dll = compile_fixture()
     env = execute(scene, iats, patches, dll, init_vulkan=not cpu_only)
+    run_borrowed_cfg(env)
     if cpu_only:
         run_normalized_cpu(env, iats)
         return
