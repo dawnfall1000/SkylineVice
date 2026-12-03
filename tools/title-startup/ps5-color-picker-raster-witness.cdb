@@ -1,0 +1,10 @@
+$$ One-shot path witnesses. ELF VA + 0x10000 = retail PE RVA.
+$$ Material query and each draw lane can have different receivers or targets.
+.echo COLOR_PICKER_P9_WITNESS_ARMED
+bp /1 retail+0x01327dff ".printf \"CP_RASTER_SELECT tid=%x ctx=%p color=%p depth=%p mask=%x\\n\", @$tid, @rdi, poi(retail+0x0bee19f0), poi(retail+0x0bee19f8), @esi; gc"
+bp /1 retail+0x01329283 ".if ($vvalid(@rax+0x48,8)) { .printf \"CP_RASTER_QUERY tid=%x receiver=%p vtbl=%p callee=%p\\n\", @$tid, @rdi, @rax, poi(@rax+0x48) }; gc"
+bp /1 retail+0x01329351 ".if ($vvalid(@rax+0x30,8)) { .printf \"CP_RASTER_DRAW_0 tid=%x receiver=%p args=%p callee=%p\\n\", @$tid, @rdi, @rsi, poi(@rax+0x30) }; gc"
+bp /1 retail+0x013294f8 ".if ($vvalid(@rax+0x30,8)) { .printf \"CP_RASTER_DRAW_3 tid=%x receiver=%p args=%p callee=%p\\n\", @$tid, @rdi, @rsi, poi(@rax+0x30) }; gc"
+bp /1 retail+0x0132964b ".if ($vvalid(@rax+0x30,8)) { .printf \"CP_RASTER_DRAW_2 tid=%x receiver=%p args=%p callee=%p\\n\", @$tid, @rdi, @rsi, poi(@rax+0x30) }; gc"
+bp /1 retail+0x013282fd ".if ($vvalid(@rdi+0x39a8,1)) { .printf \"CP_REDUCTION tid=%x receiver=%p tiles=%u color=%p depth=%p\\n\", @$tid, @rdi, by(@rdi+0x39a8), poi(retail+0x0bee19f0), poi(retail+0x0bee19f8) }; gc"
+bp /1 retail+0x013494fe ".printf \"CP_TABLE_BIND tid=%x semantic=%x\\n\", @$tid, wo(retail+0x0c046ad4); k 6; gc"

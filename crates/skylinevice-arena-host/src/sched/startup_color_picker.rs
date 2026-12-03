@@ -215,40 +215,62 @@ unsafe fn resolve_table(image: usize) -> Result<Arc<crate::sched::startup_row180
     Ok(root)
 }
 
+const REDUCTION_EXTENT: vk::Extent3D = vk::Extent3D {
+    width: MAX_TILES * skylinevice_color_picker::TILE as u32,
+    height: skylinevice_color_picker::TILE as u32,
+    depth: 1,
+};
+
+fn validate_reduction_view(
+    va: usize,
+    role: ImageRole,
+    format: vk::Format,
+    extent: vk::Extent3D,
+    usage: vk::ImageUsageFlags,
+    range: vk::ImageSubresourceRange,
+) -> Result<()> {
+    // The verified pair (0386B3CB / 0386B3FF) is one sRGB mip and one D16 mip.
+    // An otherwise compatible UNORM alias silently feeds encoded RGB to the mean.
+    let (want, aspect) = match (va, role) {
+        (COLOR_VIEW, ImageRole::Color) => (vk::Format::R8G8B8A8_SRGB, vk::ImageAspectFlags::COLOR),
+        (DEPTH_VIEW, ImageRole::Depth) => (vk::Format::D16_UNORM, vk::ImageAspectFlags::DEPTH),
+        _ => bail!("ColorPicker target {va:#x} has unexpected role {role:?}"),
+    };
+    ensure!(format == want, "ColorPicker target {va:#x} has format {format:?}, expected {want:?}");
+    ensure!(extent == REDUCTION_EXTENT, "ColorPicker target {va:#x} has unexpected extent {extent:?}");
+    ensure!(usage.contains(vk::ImageUsageFlags::SAMPLED), "ColorPicker target {va:#x} is not sampleable");
+    ensure!(
+        range.aspect_mask == aspect && range.base_mip_level == 0 && range.base_array_layer == 0
+            && matches!(range.level_count, 1 | vk::REMAINING_MIP_LEVELS)
+            && matches!(range.layer_count, 1 | vk::REMAINING_ARRAY_LAYERS),
+        "ColorPicker target {va:#x} has unexpected subresources {range:?}"
+    );
+    Ok(())
+}
+
 unsafe fn resolve_targets(image: usize, reduction: bool) -> Result<Resolved> {
     let table = unsafe { resolve_table(image) }?;
     if !reduction {
         return Ok(Resolved { color: None, depth: None, table });
     }
-    let attach = |va: usize, role: ImageRole| -> Result<NativeBinding> {
+    let attach = |va: usize| -> Result<NativeBinding> {
         let view = unsafe { cell::<usize>(image, va) };
         ensure!(view != 0, "ColorPicker view cell {va:#x} is null");
         let binding = chokes::resolve_attachment(image, view).with_context(|| {
             format!(
                 "ColorPicker target view {view:#x} ({va:#x}) has no native owner \
-                 (G4 keyed targets disarmed: SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET)"
+                 (check SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET and target publication)"
             )
         })?;
-        let NativeBinding::Image { role: got, format, range, .. } = &binding else {
+        let NativeBinding::Image { role: got, format, extent, usage, range, .. } = &binding else {
             bail!("ColorPicker target {va:#x} resolved to a buffer");
         };
-        ensure!(*got == role, "ColorPicker target {va:#x} has role {got:?}, expected {role:?}");
-        ensure!(
-            range.level_count == 1 || range.level_count == vk::REMAINING_MIP_LEVELS,
-            "ColorPicker target {va:#x} is not single level"
-        );
-        if role == ImageRole::Depth {
-            // Sampling needs a single-aspect view; a combined depth/stencil view is not sampleable.
-            ensure!(
-                matches!(*format, vk::Format::D32_SFLOAT | vk::Format::D16_UNORM | vk::Format::X8_D24_UNORM_PACK32),
-                "ColorPicker depth format {format:?} cannot be sampled depth-only"
-            );
-        }
+        validate_reduction_view(va, *got, *format, *extent, *usage, *range)?;
         Ok(binding)
     };
     Ok(Resolved {
-        color: Some(attach(COLOR_VIEW, ImageRole::Color)?),
-        depth: Some(attach(DEPTH_VIEW, ImageRole::Depth)?),
+        color: Some(attach(COLOR_VIEW)?),
+        depth: Some(attach(DEPTH_VIEW)?),
         table,
     })
 }
@@ -324,11 +346,23 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
                 let (Some(color), Some(depth)) = (&resolved.color, &resolved.depth) else {
                     bail!("ColorPicker reduction has no targets");
                 };
-                chokes::use_image(rec, image, color, ImageUse::ComputeSampled)?;
-                chokes::use_image(rec, image, depth, ImageUse::ComputeSampled)?;
-                let (NativeBinding::Image { view: cv, .. }, NativeBinding::Image { view: dv, .. }) = (color, depth) else {
+                let (
+                    NativeBinding::Image { image: ci, view: cv, .. },
+                    NativeBinding::Image { image: di, view: dv, .. },
+                ) = (color, depth) else {
                     bail!("ColorPicker target is not an image");
                 };
+                // Do not let use_image's lazy attachment initialization stand in
+                // for the title's preceding clear/raster pass. Tracking is only
+                // a necessary condition, not proof the raster draw was lowered.
+                for target in [*ci, *di] {
+                    ensure!(
+                        chokes::tracked_upload_layout(image, target)?.is_some(),
+                        "ColorPicker target {target:?} has no tracked attachment producer"
+                    );
+                }
+                chokes::use_image(rec, image, color, ImageUse::ComputeSampled)?;
+                chokes::use_image(rec, image, depth, ImageUse::ComputeSampled)?;
                 let inputs = ReductionInputs {
                     depth: *dv,
                     color: *cv,
@@ -375,6 +409,25 @@ pub unsafe extern "sysv64" fn skylinevice_color_picker_pass(image: usize, recv: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reduction_requires_the_retail_image_views() -> Result<()> {
+        let color = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
+        let depth = color.aspect_mask(vk::ImageAspectFlags::DEPTH);
+        let extent = REDUCTION_EXTENT;
+        let sampled = vk::ImageUsageFlags::SAMPLED;
+        let srgb = vk::Format::R8G8B8A8_SRGB;
+        let d16 = vk::Format::D16_UNORM;
+        validate_reduction_view(COLOR_VIEW, ImageRole::Color, srgb, extent, sampled, color)?;
+        validate_reduction_view(DEPTH_VIEW, ImageRole::Depth, d16, extent, sampled, depth)?;
+        assert!(validate_reduction_view(COLOR_VIEW, ImageRole::Color, vk::Format::R8G8B8A8_UNORM, extent, sampled, color).is_err());
+        assert!(validate_reduction_view(DEPTH_VIEW, ImageRole::Depth, d16, extent, sampled, color).is_err());
+        assert!(validate_reduction_view(COLOR_VIEW, ImageRole::Color, srgb, vk::Extent3D { width: 544, ..extent }, sampled, color).is_err());
+        assert!(validate_reduction_view(COLOR_VIEW, ImageRole::Color, srgb, extent, vk::ImageUsageFlags::COLOR_ATTACHMENT, color).is_err());
+        assert!(validate_reduction_view(COLOR_VIEW, ImageRole::Color, srgb, extent, sampled, color.base_mip_level(1)).is_err());
+        Ok(())
+    }
 
     #[test]
     fn gates_and_empty_queue_replay_stock_without_touching_native_state() {
