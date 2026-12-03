@@ -3811,7 +3811,7 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
     true
 }
 
-fn deferred_recorder(image: usize, ctx: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+pub(crate) fn deferred_recorder(image: usize, ctx: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
     use crate::startup_reader_chokes::startup_reader_deferred as deferred;
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("deferred operation not on the renderer worker")?;

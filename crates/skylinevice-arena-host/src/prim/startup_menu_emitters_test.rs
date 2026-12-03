@@ -23,6 +23,15 @@ unsafe extern "system" fn sets(
     CALLS.with_borrow_mut(|calls| calls.push([first, count, dynamic]));
 }
 
+unsafe extern "system" fn push(
+    _: vk::CommandBuffer, _: vk::PipelineLayout, stages: vk::ShaderStageFlags,
+    offset: u32, size: u32, values: *const c_void,
+) {
+    assert_eq!((stages, offset, size), (vk::ShaderStageFlags::COMPUTE, 0, 8));
+    let words = values.cast::<u32>();
+    CALLS.with_borrow_mut(|calls| calls.push([12, unsafe { words.read_unaligned() }, unsafe { words.add(1).read_unaligned() }]));
+}
+
 unsafe extern "system" fn issue(_: vk::CommandBuffer, x: u32, y: u32, z: u32) {
     CALLS.with_borrow_mut(|calls| calls.push([x, y, z]));
 }
@@ -35,6 +44,7 @@ fn recording_binds_and_dispatches_only_after_validation_and_retention() {
                 match name.to_bytes() {
                     b"vkCmdBindPipeline" => bind as *const c_void,
                     b"vkCmdBindDescriptorSets" => sets as *const c_void,
+                    b"vkCmdPushConstants" => push as *const c_void,
                     b"vkCmdDispatch" => issue as *const c_void,
                     _ => std::ptr::null(),
                 }
@@ -60,6 +70,7 @@ fn recording_binds_and_dispatches_only_after_validation_and_retention() {
         layout: vk::PipelineLayout::from_raw(4),
         descriptor_sets: vec![vk::DescriptorSet::from_raw(5)],
         max_groups: [256, 64, 16],
+        push_constants: Some([9, 0, 0, 0, 7, 0, 0, 0]),
         generation: 10,
         lease: Arc::new(()),
     };
@@ -69,7 +80,7 @@ fn recording_binds_and_dispatches_only_after_validation_and_retention() {
     CALLS.with_borrow(|calls| assert!(calls.is_empty()));
     record_compute(&mut rec, &pass, [9, 8, 7]).unwrap();
     CALLS.with_borrow(|calls| {
-        assert_eq!(&calls[..], &[[7, 0, 0], [11, 0, 0], [0, 1, 0], [9, 8, 7]])
+        assert_eq!(&calls[..], &[[7, 0, 0], [11, 0, 0], [0, 1, 0], [12, 9, 7], [9, 8, 7]])
     });
     assert_eq!(retained.len(), 1);
     assert!(Arc::ptr_eq(&retained[0], &pass.lease));
@@ -77,13 +88,14 @@ fn recording_binds_and_dispatches_only_after_validation_and_retention() {
 
 #[test]
 fn unclaimed_dispatch_never_reads_guest_memory_and_scope_unwinds() {
-    let status = |image, ctx| unsafe { skylinevice_menu_emit(image, DISPATCH, ctx, 9, 8, 7) };
+    let status = |image, ctx| unsafe { skylinevice_menu_emit(image, DISPATCH, ctx, 9, 8, 7, 0) };
     assert_eq!(status(1, 2), STOCK);
     let pass = Arc::new(PreparedCompute {
         pipeline: vk::Pipeline::null(),
         layout: vk::PipelineLayout::null(),
         descriptor_sets: Vec::new(),
         max_groups: [1; 3],
+        push_constants: None,
         generation: 1,
         lease: Arc::new(()),
     });

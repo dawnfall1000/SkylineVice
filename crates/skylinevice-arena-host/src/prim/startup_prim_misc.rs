@@ -27,7 +27,7 @@
 //! "Buffer Views").
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
@@ -344,7 +344,7 @@ pub(crate) struct Gpu<'a> {
 
 struct Root {
     generation: u64,
-    buffer: OwnedBuffer,
+    buffer: Arc<OwnedBuffer>,
     size: u64,
     aliases: usize,
 }
@@ -462,7 +462,7 @@ impl ViewOwner {
                 }
                 self.roots.insert(
                     obj_addr,
-                    Root { generation, buffer, size: logical, aliases: 0 },
+                    Root { generation, buffer: Arc::new(buffer), size: logical, aliases: 0 },
                 );
             }
             self.roots.get_mut(&obj_addr).context("root")?.aliases += 1;
@@ -493,7 +493,7 @@ impl ViewOwner {
     pub(crate) unsafe fn refresh(&mut self, obj_addr: usize, backing: &[u8]) -> Result<()> {
         let root = self.roots.get_mut(&obj_addr).context("no native root for this object")?;
         ensure!(backing.len() as u64 == root.size, "backing length changed");
-        unsafe { root.buffer.write_prefix(backing) }
+        unsafe { Arc::get_mut(&mut root.buffer).context("buffer retained by an active copy")?.write_prefix(backing) }
     }
 
     /// Lazily create the texel view of a typed alias (VkBufferView, UNIFORM
@@ -832,6 +832,16 @@ pub(crate) fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descrip
         Some(owner) if owner.image == image && owner.views.contains_key(&aux) => Ok(Some(owner.descriptor(aux)?)),
         _ => Ok(None),
     }
+}
+
+/// Actual whole backing of a copy endpoint, not a possibly clipped alias.
+/// The owned buffer is created with both transfer usage bits. Return an Arc so
+/// GPU work continues pinning the exact allocation if the object is recycled.
+pub(crate) fn copy_root(image: usize, object: usize) -> Result<Option<(Arc<OwnedBuffer>, u64)>> {
+    let state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
+    Ok(state.as_ref().filter(|o| o.image == image).and_then(|owner| {
+        owner.roots.get(&object).map(|root| (root.buffer.clone(), root.size))
+    }))
 }
 
 /// Device teardown (renderer pool drop, device idle, pool lock held: do not

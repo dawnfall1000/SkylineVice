@@ -320,10 +320,10 @@ struct Bank {
 }
 
 impl Bank {
-    fn new(device: &Device, p: Programs, clear_count: u32) -> Result<Self> {
-        let setup = Arc::new(Pipeline::new(device, p.setup, 0)?);
+    fn new(device: &Device, p: Programs, clear_count: u32, max_groups: [u32; 3]) -> Result<Self> {
+        let setup = Arc::new(Pipeline::new(device, p.setup, 0, max_groups)?);
         let clear = (1..=clear_count)
-            .map(|mips| Pipeline::new(device, p.clear, mips).map(Arc::new))
+            .map(|mips| Pipeline::new(device, p.clear, mips, max_groups).map(Arc::new))
             .collect::<Result<_>>()?;
         Ok(Self { setup, clear })
     }
@@ -367,7 +367,7 @@ pub(crate) fn prebuild(
         } else {
             0
         };
-        let bank = Bank::new(device, programs, clear_count)?;
+        let bank = Bank::new(device, programs, clear_count, limits.max_compute_work_group_count)?;
         let mut slot = PIPELINES
             .lock()
             .ok()
@@ -390,6 +390,7 @@ struct Pipeline {
     set_layout: vk::DescriptorSetLayout,
     layout: vk::PipelineLayout,
     pipeline: vk::Pipeline,
+    max_groups: [u32; 3],
 }
 
 impl Drop for Pipeline {
@@ -404,7 +405,7 @@ impl Drop for Pipeline {
 }
 
 impl Pipeline {
-    fn new(device: &Device, wg: [u16; 3], clear_mips: u32) -> Result<Self> {
+    fn new(device: &Device, wg: [u16; 3], clear_mips: u32, max_groups: [u32; 3]) -> Result<Self> {
         let (ty, count) = if clear_mips == 0 {
             (vk::DescriptorType::STORAGE_BUFFER, 2)
         } else {
@@ -417,6 +418,7 @@ impl Pipeline {
             set_layout: vk::DescriptorSetLayout::null(),
             layout: vk::PipelineLayout::null(),
             pipeline: vk::Pipeline::null(),
+            max_groups,
         };
         let bindings: Vec<_> = (0..count)
             .map(|i| {
@@ -545,34 +547,22 @@ impl Dispatch {
         }
         Ok(a)
     }
-    fn issue(&self, rec: &Recording<'_>, side: u32, groups: [u32; 3]) {
-        unsafe {
-            rec.device.cmd_bind_pipeline(
-                rec.command,
-                vk::PipelineBindPoint::COMPUTE,
-                self.program.pipeline,
-            );
-            rec.device.cmd_bind_descriptor_sets(
-                rec.command,
-                vk::PipelineBindPoint::COMPUTE,
-                self.program.layout,
-                0,
-                &[self.set],
-                &[],
-            );
-            let mut params = [0; 8];
-            params[..4].copy_from_slice(&side.to_ne_bytes());
-            params[4..].copy_from_slice(&groups[2].to_ne_bytes());
-            rec.device.cmd_push_constants(
-                rec.command,
-                self.program.layout,
-                vk::ShaderStageFlags::COMPUTE,
-                0,
-                &params,
-            );
-            rec.device
-                .cmd_dispatch(rec.command, groups[0], groups[1], groups[2]);
-        }
+    fn issue(self: &Arc<Self>, rec: &mut Recording<'_>, side: u32, groups: [u32; 3]) -> Result<()> {
+        use crate::startup_menu_emitters::{PreparedCompute, record_compute};
+        let mut params = [0; 8];
+        params[..4].copy_from_slice(&side.to_ne_bytes());
+        params[4..].copy_from_slice(&groups[2].to_ne_bytes());
+        let pass = PreparedCompute {
+            pipeline: self.program.pipeline,
+            layout: self.program.layout,
+            descriptor_sets: vec![self.set],
+            max_groups: self.program.max_groups,
+            generation: rec.frame,
+            push_constants: Some(params),
+            lease: self.clone(),
+        };
+        // Already on the producer's recorder: never reopen the worker borrow.
+        record_compute(rec, &pass, groups)
     }
 }
 
@@ -645,9 +635,8 @@ fn record_setup(
         })
         .collect();
     unsafe { rec.device.update_descriptor_sets(&writes, &[]) };
-    (rec.retain)(package.clone())?;
     barrier(rec, &buffers, true);
-    package.issue(rec, side, [side / 8 + 1, side / 8 + 1, mips]);
+    package.issue(rec, side, [side / 8 + 1, side / 8 + 1, mips])?;
     barrier(rec, &buffers, false);
     Ok(())
 }
@@ -700,7 +689,7 @@ fn record_clear(rec: &mut Recording<'_>, base: usize, page: PagedImage) -> Resul
         lease: package.clone(),
     };
     chokes::use_image(rec, base, &binding, ImageUse::ComputeStorageWrite)?;
-    package.issue(rec, side, [side / 8, side / 8, mips]);
+    package.issue(rec, side, [side / 8, side / 8, mips])?;
     Ok(())
 }
 
@@ -958,7 +947,7 @@ mod prebuild_tests {
                 )?
             };
             let result = (|| -> Result<()> {
-                let bank = Bank::new(&device, programs, MAX_MIPS)?;
+                let bank = Bank::new(&device, programs, MAX_MIPS, limits.max_compute_work_group_count)?;
                 assert_eq!(bank.get(&device, 0)?.ty, vk::DescriptorType::STORAGE_BUFFER);
                 for mip in 1..=MAX_MIPS {
                     let a = bank.get(&device, mip)?;
