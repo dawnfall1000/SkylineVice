@@ -56,7 +56,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
     crate::startup_post_services::register(crate::startup_post_services::PostServices {
         full_effects: crate::startup_output::startup_full_effect_mount::post_full_effects,
         mounted_full_effects: crate::startup_output::startup_full_effect_mount::post_mounted_full_effects,
-        scene_read_only_depth_format: crate::startup_output::startup_scene_read_only_depth_format,
+        complete_transient_handoff: crate::startup_worker_context::complete_regular_transient_handoff,
     });
     startup_sched_reader_hooks::register();
     startup_prim_keyedtarget::register_texture_retirement(retire_keyed_texture);

@@ -10,6 +10,18 @@ use crate::startup_output::startup_deferred_gbuffer_fill::DeclarationSlot;
 use anyhow::{Context, Result};
 use std::sync::{Arc, OnceLock};
 
+/// Maps the effect-layer `ColorRecipe` onto the vkcore color state constructor
+/// (pure; lives with post because only post, sched and the arena compose both crates).
+pub(crate) fn startup_color_state_from_recipe(
+    recipe: sv_effects::startup_default_tail::ColorRecipe,
+) -> sv_vkcore::startup_fixed_state_presets::StartupColorState {
+    use sv_effects::startup_default_tail::ColorBlend;
+    sv_vkcore::startup_fixed_state_presets::StartupColorState::from_destination_alpha_add(
+        recipe.target_blend.map(|blend| blend == ColorBlend::DestinationAlphaAdd),
+        recipe.target_write_mask,
+    )
+}
+
 /// Producer-owned declaration storage that post reads off the published full
 /// effect catalog. The arena's slot bag implements it; post never names it.
 pub(crate) trait PostSlots: Send + Sync {
@@ -26,8 +38,9 @@ pub(crate) struct PostServices {
     /// Same lookup, but a missing archive bank or unpublished catalog is `None`
     /// (only a poisoned archive lock is an error).
     pub(crate) mounted_full_effects: fn() -> Result<Option<Arc<FullEffectCatalog>>>,
-    /// Row-wide scene read-only depth alias format for a publication address.
-    pub(crate) scene_read_only_depth_format: fn(usize) -> Result<Option<u8>>,
+    /// Regular-frame half of the transient handoff (touches the worker frame
+    /// owner, which is composition state): ring traversal check + cursor adopt.
+    pub(crate) complete_transient_handoff: unsafe fn(*const u8) -> Result<()>,
 }
 
 static SERVICES: OnceLock<PostServices> = OnceLock::new();
@@ -44,10 +57,13 @@ pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {
     (services()?.full_effects)()
 }
 
+/// # Safety
+/// `image` is the base of the pinned PE image.
+pub(crate) unsafe fn complete_regular_transient_handoff(image: *const u8) -> Result<()> {
+    unsafe { (services()?.complete_transient_handoff)(image) }
+}
+
 pub(crate) fn mounted_full_effects() -> Result<Option<Arc<FullEffectCatalog>>> {
     (services()?.mounted_full_effects)()
 }
 
-pub(crate) fn scene_read_only_depth_format(publication: usize) -> Result<Option<u8>> {
-    (services()?.scene_read_only_depth_format)(publication)
-}

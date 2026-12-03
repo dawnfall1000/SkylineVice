@@ -14,6 +14,7 @@ pub mod startup_frame_end_timing;
 pub mod startup_frame_pacing;
 pub mod startup_frame_projection;
 pub mod startup_frame_record_buffer;
+pub mod startup_frame_ring_lock;
 pub mod startup_frame_work;
 pub mod startup_lane_tickets;
 pub mod startup_mode2_structured_bank;

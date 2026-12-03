@@ -299,13 +299,7 @@ use crate::startup_job_im_resources::{JobImTextures, create_job_im_textures};
 
 
 
-/// Maps the effect-layer `ColorRecipe` onto the vkcore color state constructor.
-pub(crate) fn startup_color_state_from_recipe(recipe: ColorRecipe) -> StartupColorState {
-    StartupColorState::from_destination_alpha_add(
-        recipe.target_blend.map(|blend| blend == ColorBlend::DestinationAlphaAdd),
-        recipe.target_write_mask,
-    )
-}
+pub(crate) use crate::startup_post_services::startup_color_state_from_recipe;
 
 fn intern_vertex_recipe(entries: &mut Vec<&'static [u32]>, words: &'static [u32]) -> usize {
     if let Some(slot) = entries.iter().position(|stored| *stored == words) {
@@ -1900,7 +1894,7 @@ fn begin_timed_recording(
 
 
 impl StartupFirstFrame {
-    fn flush_scheduler_handoff(&mut self, owner: WorkerContextKey) -> Result<()> {
+    pub(crate) fn flush_scheduler_handoff(&mut self, owner: WorkerContextKey) -> Result<()> {
         ensure!(self.owner == owner, "scheduler handoff changed renderer owner");
         ensure!(self.commands.active().is_none() && self.primary.is_none(),
             "scheduler handoff has an unfinished recording");
@@ -3005,16 +2999,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_depth_aliases(
     .unwrap_or(usize::MAX)
 }
 
-pub(crate) fn startup_scene_read_only_depth_format(publication: usize) -> Result<Option<u8>> {
-    let aliases = SCENE_DEPTH_ALIASES.lock().ok().context("scene depth alias lock poisoned")?;
-    if aliases[1] == 0 {
-        return Ok(None);
-    }
-    ensure!(publication == aliases[1], "scene read-only depth alias publication changed");
-    // 0423901A sets the descriptor format byte to zero. 01BCA3E0
-    // copies that byte to the engine header used by CPU recipe keys.
-    Ok(Some(0))
-}
+pub(crate) use sv_frame::startup_scene_registry::startup_scene_read_only_depth_format;
 
 /// Copies the six CPU-produced extent/reciprocal/dispatch records at
 /// ELF 0x042381AC. The legacy binding at 0x030741B2 is guarded.
@@ -3578,7 +3563,15 @@ pub unsafe extern "sysv64" fn skylinevice_app_sdr_policy(
             unsafe { image.add(0x0e7c_bbb4).read() } == 0,
             "unsupported existing app color-policy transition"
         );
-        startup_postfx_lut_bake::publish_sdr_mode(image, output)?;
+        startup_postfx_lut_bake::publish_sdr_mode(
+            image,
+            startup_postfx_lut_bake::SdrOutputFacts {
+                format: output.format,
+                color_space: output.color_space,
+                title_mode: output.title_mode,
+                generation: output.generation,
+            },
+        )?;
         eprintln!("SkylineVice verified the active SDR surface for the stock app policy writes");
         Ok(())
     })
@@ -4405,16 +4398,7 @@ pub extern "sysv64" fn skylinevice_publish_startup_font(cpu: usize, wrapper: usi
 }
 
 
-pub(crate) unsafe fn frame_ring_lock(image: *mut u8) -> (TitleLockOperation, TitleLockOperation, *mut u8) {
-    // The pinned PE has the original recursive lock and unlock at these RVAs.
-    unsafe {
-        (
-            std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11050)),
-            std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11000)),
-            image.add(0x0e3c_5380),
-        )
-    }
-}
+pub(crate) use sv_frame::startup_frame_ring_lock::frame_ring_lock;
 
 unsafe fn initialize_frame_publication(image: *mut u8, slot_count: u32) -> Result<()> {
     let (lock, unlock, ring_lock) = unsafe { frame_ring_lock(image) };

@@ -121,7 +121,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
             pass: pass.record.clone(),
             stages: [*vertex, *fragment],
             vertex_slot,
-            color: crate::startup_output::startup_color_state_from_recipe(ColorRecipe {
+            color: crate::startup_post_services::startup_color_state_from_recipe(ColorRecipe {
                 target_blend: [ColorBlend::Disabled; 8],
                 target_write_mask: [0xf; 8],
             }),

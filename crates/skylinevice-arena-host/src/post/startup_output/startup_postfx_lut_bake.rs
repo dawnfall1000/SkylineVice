@@ -2,7 +2,14 @@
 
 use super::startup_postfx_lut::{PostfxLutInputs, postfx_lut_inputs};
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output_state::AppOutputFacts;
+/// The fields of the app's output facts that the LUT bake policy reads.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SdrOutputFacts {
+    pub(crate) format: vk::Format,
+    pub(crate) color_space: vk::ColorSpaceKHR,
+    pub(crate) title_mode: [u32; 2],
+    pub(crate) generation: u64,
+}
 use crate::startup_title_memory::app_title_mode;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
@@ -12,10 +19,10 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};
 
-static SDR_MODE: Mutex<Option<(usize, AppOutputFacts)>> = Mutex::new(None);
+static SDR_MODE: Mutex<Option<(usize, SdrOutputFacts)>> = Mutex::new(None);
 static BAKE_CONTEXT: Mutex<Option<(usize, usize, LutBakeContext)>> = Mutex::new(None);
 
-pub(super) fn publish_sdr_mode(image: *const u8, output: AppOutputFacts) -> Result<()> {
+pub(super) fn publish_sdr_mode(image: *const u8, output: SdrOutputFacts) -> Result<()> {
     ensure!(
         output.format == vk::Format::R8G8B8A8_UNORM
             && output.color_space == vk::ColorSpaceKHR::SRGB_NONLINEAR,

@@ -81,7 +81,7 @@ fn make_keys(
         pass: pass.ordinal,
         stages: [vertex, fragment],
         vertex_words,
-        color: crate::startup_output::startup_color_state_from_recipe(ColorRecipe {
+        color: crate::startup_post_services::startup_color_state_from_recipe(ColorRecipe {
             target_blend: [ColorBlend::Disabled; 8],
             target_write_mask: [0xf; 8],
         }),
