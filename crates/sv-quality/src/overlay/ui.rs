@@ -172,8 +172,12 @@ impl UiCore {
         });
         let ppp = output.pixels_per_point;
         collect_textures(output.textures_delta, out);
-        let primitives = self.context.tessellate(output.shapes, ppp);
-        collect_primitives(&primitives, ppp, request.display, out);
+        // A close action can arrive while building the panel. Keep its texture delta
+        // for the next open, but do not composite the geometry of the closing frame.
+        if !outcome.close {
+            let primitives = self.context.tessellate(output.shapes, ppp);
+            collect_primitives(&primitives, ppp, request.display, out);
+        }
         outcome
     }
 }
@@ -370,5 +374,17 @@ mod tests {
             assert!(call.clip[0] + call.clip[2] <= 1280 && call.clip[1] + call.clip[3] <= 720);
         }
         assert!(core.controls.tabs.iter().all(Option::is_some));
+
+        let close = super::super::controls::Feed {
+            nav: vec![super::super::controls::NavEvent::Back],
+            ..Default::default()
+        };
+        let view = View {
+            controls: &close,
+            ..view
+        };
+        let outcome = core.run(&request, &[], &mut settings, &view, &mut out);
+        assert!(outcome.close);
+        assert!(out.calls.is_empty(), "closing frame emitted geometry");
     }
 }

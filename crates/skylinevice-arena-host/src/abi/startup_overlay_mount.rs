@@ -35,6 +35,7 @@ pub(super) struct MountedOverlay {
 impl MountedOverlay {
     pub(super) unsafe fn new(vk: VulkanContext<'_>, output: OutputDesc) -> Result<Self> {
         let mut overlay = unsafe { Overlay::new(vk, output, None)? };
+        overlay.require_open_panel();
         overlay.attach_remap(sv_input_remap::global().clone());
         crate::startup_quality_live::mount_ui(&mut overlay);
         Ok(Self {

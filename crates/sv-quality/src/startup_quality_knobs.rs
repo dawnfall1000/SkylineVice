@@ -1420,7 +1420,7 @@ mod tests {
                      graphics.hairQuality\t0x5C\tenum32\t0 (ctor retained by checked override)\t0x03F73560\t\t\tverified\tx\n\
                      graphics.particleQuality\t0x6C\tenum32\t1080\t0x08D37CC0\t\t\tverified\ty\n\
                      graphics.textureQuality\t0x80\tenum32\t0\t\t\t\tinferred\tz\n";
-        let sites = "site\telf_va\tbytes\tstatus\tevidence\nsettings_vtable\t0x0A91D248\t\tverified\tt\nsettings_apply_master\t\t\tunverified\tt\n";
+        let sites = "site\telf_va\tbytes\tstatus\tevidence\nsettings_vtable\t0x0A91D248\t\tverified\tt\nsettings_apply_master\t0x03F73560\t554889e5\tunverified\tt\n";
         let pro = "knob\tpro_value\tstatus\tevidence\nadvancedGraphics.bvhQuality\t2\tverified\tt\nx\t1\tunverified\tt\n";
         let t = Ps5Table::parse(knobs, sites, pro).unwrap();
         let hair = knob("graphics.hairQuality").unwrap();

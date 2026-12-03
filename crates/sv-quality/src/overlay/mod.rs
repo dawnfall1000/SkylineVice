@@ -102,6 +102,7 @@ pub struct Overlay {
     first_record: Option<Instant>,
     last_ui: Option<Instant>,
     hint_dismissed: bool,
+    require_open_panel: bool,
     remap: Option<Arc<SharedRemap>>,
     pad_nav: controls::PadNav,
     controls_feed: controls::Feed,
@@ -148,6 +149,7 @@ impl Overlay {
             first_record: None,
             last_ui: None,
             hint_dismissed: false,
+            require_open_panel: false,
             remap: None,
             pad_nav: controls::PadNav::default(),
             controls_feed: controls::Feed::default(),
@@ -156,6 +158,11 @@ impl Overlay {
     }
 
     // ---- settings ----------------------------------------------------------------------
+
+    /// On a mounted title attachment, the HUD and hint must not draw while closed.
+    pub fn require_open_panel(&mut self) {
+        self.require_open_panel = true;
+    }
 
     pub fn enable_retail_quality(&mut self) {
         self.settings.graphics.enable_retail();
@@ -268,7 +275,7 @@ impl Overlay {
     /// True when statistics are on screen, i.e. when building a [`HostStats`] is worth the
     /// host's time. Poll before gathering counters.
     pub fn wants_stats(&self) -> bool {
-        self.input.is_open() || self.settings.basics.hud
+        self.input.is_open() || (!self.require_open_panel && self.settings.basics.hud)
     }
 
     /// Replace the host statistics snapshot (call at ~2 Hz while `wants_stats()`).
@@ -331,7 +338,8 @@ impl Overlay {
         self.poll_controller_toggle();
         let open = self.input.is_open();
         let hint_age = now.duration_since(first);
-        let hint_alpha = if self.settings.basics.startup_hint
+        let hint_alpha = if !self.require_open_panel
+            && self.settings.basics.startup_hint
             && !self.hint_dismissed
             && !open
             && hint_age < HINT_DURATION
@@ -341,7 +349,7 @@ impl Overlay {
         } else {
             0.0
         };
-        let hud = self.settings.basics.hud;
+        let hud = self.settings.basics.hud && (open || !self.require_open_panel);
 
         if open || hud || hint_alpha > 0.0 {
             let delta = self

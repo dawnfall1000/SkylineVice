@@ -91,26 +91,37 @@ class KnobTables(unittest.TestCase):
             if k:
                 self.assertIn(r["type"], TYPE_FOR_KIND[k["kind"]], r["knob"])
 
-    def test_console_defaults_inside_range_or_ignored(self):
-        # The Rust side ignores an out-of-range console default (falls back to the Scarlett value);
-        # make the list of such rows visible so a census fix is not missed.
-        odd = []
-        for r in self.rows:
-            k = self.scarlett.get(r["knob"])
+    def test_console_defaults_vs_editable_ranges(self):
+        # The Scarlett bounds describe ordinary selectors, not every PS5 field encoding.
+        # Retail ELF 03F714A5 writes 4 to collection+0x88. The reconciler at 03F71680
+        # expands presets 0..2; with 4 it reads the child values and preserves 4 if mixed.
+        # Custom is a stock aggregate state, not another preset or a verified writable row.
+        rows = {r["knob"]: r for r in self.rows}
+        water = rows["graphics.waterQuality"]
+        self.assertEqual((int(water["ps5_member_offset"], 0), water["console_default"]), (0x88, "4"))
+        self.assertEqual(water["confidence"], "inferred")
+        presets = self.scarlett[water["knob"]]
+        self.assertEqual((presets["min"], presets["max"]), (0, 2))
+        for key, r in rows.items():
+            if key == water["knob"]:
+                continue
+            k = self.scarlett.get(key)
             m = re.match(r"\s*(-?\d+(?:\.\d+)?)", r["console_default"] or "")
-            if k and m and not (k["min"] <= float(m[1]) <= k["max"]):
-                odd.append(r["knob"])
-        print("console default outside engine range (ignored by Rust):", odd)
+            if k and m:
+                self.assertLessEqual(k["min"], float(m[1]), key)
+                self.assertLessEqual(float(m[1]), k["max"], key)
 
     def test_only_verified_rows_reach_the_apply_path(self):
         text = (SRC / "startup_quality_knobs.rs").read_text(encoding="utf-8")
         self.assertIn("(b.verified && b.offset.is_some()", text)
         self.assertIn("Decline::Ps5Unverified", text)
-        # No site is a patch address until verified; unverified sites carry no ELF VA admitted.
+        # Observed ELF bytes are evidence, not admission. The Rust lookup requires
+        # both verified status and an address; retain the forensic bytes in the TSV.
+        self.assertIn('verified: r[3] == "verified" && parse_u32(r[1]).is_some()', text)
+        self.assertIn('self.sites.get(name).filter(|s| s.verified)', text)
         sites = tsv(SRC / "startup_quality_knobs_ps5_sites.tsv")
-        for s in sites:
-            if s["status"] != "verified":
-                self.assertEqual(s["bytes"], "", s["site"])
+        self.assertEqual({s["site"] for s in sites if s["status"] == "verified"},
+                         {"settings_object_size"})
 
     def test_every_knob_has_a_dependency_or_none(self):
         for key, k in self.scarlett.items():
