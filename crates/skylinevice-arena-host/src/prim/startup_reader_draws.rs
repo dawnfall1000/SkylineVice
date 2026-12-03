@@ -1168,7 +1168,7 @@ mod copy_transfer;
 
 #[cfg(not(reader_chokes_fixture))]
 #[path = "startup_mipgen.rs"]
-mod mipgen;
+pub(crate) mod mipgen;
 
 /// COPY entry. Check transfer-backed CPU/raw regions before the image-image arm.
 pub(crate) unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, caller: usize) -> Result<u32> {

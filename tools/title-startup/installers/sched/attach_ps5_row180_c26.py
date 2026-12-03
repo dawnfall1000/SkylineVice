@@ -416,8 +416,21 @@ def _build(scene_rva, export_iat_rva, read_bytes):
         check(prefix_at, prefix)
         assert prefix_at + len(bytes.fromhex(prefix)) == site
         t = begin(site, original)
-        guard_call(t, site, cell)
+        # r28-u7: guard status 3 = the native bank generated the mip chain; skip the stock
+        # `call 01987B40` (its rdi cell is null for a bank-owned image).
+        t.emit(b"\xbe" + struct.pack("<I", site))
+        t.emit(b"\xba" + struct.pack("<I", cell))
+        t.image()
+        t.call("guard")
+        t.emit("83f803")
+        t.rel("0f84", "mipped")
+        t.emit("85c0")
+        t.rel("0f85", "reject")
+        t.restore()
         stock_call(t, site, original)
+        t.at("mipped")
+        t.restore()
+        t.resume()
         code.extend(t.finish())
     for site, original, disp in GUARDS:
         if site in COALESCED_GUARDS:
