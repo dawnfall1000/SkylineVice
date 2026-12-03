@@ -909,9 +909,9 @@ pub(crate) unsafe fn create_buffer(
 // Stock backing validation (planner node written by 040D4180 / 0386BC10)
 // ---------------------------------------------------------------------------
 
-/// Returns `(id, first, last)` after checking the tag-2 transient node that links
+/// Returns the live ID after checking the tag-2 transient node that links
 /// the backing (`+0x30`) to its pass interval.
-unsafe fn planner_node(backing: usize, key: u32) -> Result<u16> {
+pub(crate) unsafe fn planner_node(backing: usize, key: u32) -> Result<u16> {
     ensure!(
         backing != 0 && backing % 8 == 0,
         "missing or unaligned stock backing"
