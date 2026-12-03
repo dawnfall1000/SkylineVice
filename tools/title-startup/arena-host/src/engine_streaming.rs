@@ -31,17 +31,28 @@ pub struct MountedArchive {
     handle: Archive,
 }
 
+/// Loader lookup for the provider bridge. Declared locally so this module
+/// depends on no sibling system; the signatures match the host shims.
+mod kernel32 {
+    use std::ffi::{c_char, c_void};
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        pub(super) fn GetModuleHandleA(name: *const c_char) -> *mut c_void;
+        pub(super) fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
+    }
+}
+
 /// Open the provider's actual loose APR backing. Supply both fields from the
 /// same live mounted source and retain its generation through consumption.
 /// The returned file is freshly opened with FILE_FLAG_OVERLAPPED.
 pub(crate) fn open_registered_apr_file(file_id: u32, bytes: u64) -> io::Result<std::fs::File> {
     type OpenRegistered = unsafe extern "system" fn(u32, u64) -> *mut std::ffi::c_void;
-    let provider = unsafe { crate::GetModuleHandleA(c"libkernel.prx".as_ptr()) };
+    let provider = unsafe { kernel32::GetModuleHandleA(c"libkernel.prx".as_ptr()) };
     if provider.is_null() {
         return Err(io::Error::other("missing APR provider"));
     }
     let symbol = unsafe {
-        crate::GetProcAddress(
+        kernel32::GetProcAddress(
             provider,
             c"skylinevice_open_registered_apr_backing_nid_no_patch".as_ptr(),
         )

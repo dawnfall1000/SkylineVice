@@ -8,8 +8,9 @@
 //! stock code interprets it as a console view.
 
 use crate::stream_upload::{
-    EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip, realize_eager_texture,
+    EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip,
 };
+use crate::startup_eager_texture_host::realize_eager_texture;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::HashMap;

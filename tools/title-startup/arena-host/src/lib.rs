@@ -71,6 +71,7 @@ mod startup_frame_end_timing;
 mod startup_frame_output;
 mod startup_im_resources;
 mod startup_input;
+mod startup_eager_texture_host;
 mod startup_output;
 mod startup_title_memory;
 mod startup_guard_log;
