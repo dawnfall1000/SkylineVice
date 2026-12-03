@@ -53,6 +53,12 @@ const GUARDS: [u32; 13] = [
     0x0252_387c,
     0x0253_1119,
 ];
+/// The recipe reader (`mov rsi,[D069C00]; test; jz 025311EF`) and its later copy through
+/// 025234E0. With a native owner the guest cell stays null, so stock would skip the
+/// visibility pass registrations at 0253118F/025311DE. The installer instead selects
+/// the registration arm (RSI=1) and emulates 025234E0 for a null-equivalent view
+/// (+0x13 is zero, recipe +0xC at 085170EC), which never dereferences RSI.
+const RECIPE_EMULATED: [u32; 2] = [0x0253_10f1, 0x0253_1119];
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const REJECT: u32 = 2;
@@ -347,7 +353,16 @@ pub extern "sysv64" fn skylinevice_guard_startup_row189_visibility_attachment(
         let state = OWNER
             .lock()
             .map_err(|_| anyhow::anyhow!("visibility owner lock poisoned"))?;
-        if state.as_ref().is_some_and(|owner| owner.image == image) {
+        if let Some(owner) = state.as_ref().filter(|owner| owner.image == image) {
+            if RECIPE_EMULATED.contains(&site) {
+                ensure!(
+                    unsafe { guest_cell(image)? } == 0,
+                    "mixed visibility ownership at recipe registration"
+                );
+                // A zero-extent (empty) owner leaves the stock null cell: stock replay
+                // already skips this block exactly as the original does.
+                return Ok(if owner.key.is_some() { NATIVE } else { STOCK });
+            }
             // Full-range view +0x13 is zero (recipe +0xC at 085170EC).
             // 025234E0 yields the same zero for a null first view and still
             // reads the stock companion. Preserve 025238A0 verbatim, not a

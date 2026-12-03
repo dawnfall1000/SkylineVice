@@ -44,6 +44,8 @@ _REGISTRATIONS = (
     (0x0252387C, "e81f000000", 0x025238A0),  # optional registration branch
     (0x02531119, "e8c223ffff", 0x025234E0),  # later recipe copy
 )
+_RECIPE_READER = 0x025310F1  # reader whose null result skips the pass registrations
+_RECIPE_COPY = 0x02531119    # later recipe copy through 025234E0
 _CHECKS = (
     # Do not check the preceding CALL retargeted by the VFX buffer installer.
     (0x025235E8, "4881c710040000e83c9e3401"),
@@ -93,10 +95,15 @@ def install_row189_visibility_attachment(scene_code, scene_code_rva, export_iat_
         patches.append((_pe(site), stock, entry, opcode))
         return _Thunk(entry, _pe(site), stock, iats)
 
-    def guarded(t, site):
+    def guarded(t, site, emulate=False):
         t.emit(b"\xbe" + struct.pack("<I", site))
         t.image()
         t.call("guard")
+        if emulate:
+            # r24-g5: status 1 = the native owner is active; the caller emulates the
+            # stock null-view behavior (see _EMULATED) instead of trapping.
+            t.emit("83f801")
+            t.rel("0f84", "emulate")
         t.emit("85c0")
         t.rel("0f85", "reject")
         t.restore()
@@ -147,14 +154,32 @@ def install_row189_visibility_attachment(scene_code, scene_code_rva, export_iat_
 
     for site, stock in _READERS:
         t = begin(site, stock, b"\xe9")
-        guarded(t, site)
+        emulate = site == _RECIPE_READER
+        guarded(t, site, emulate)
         t.replay(3, 7)
+        if emulate:
+            # 025310F1 `mov rsi,[D069C00]; test rsi,rsi; jz 025311EF`: with the native
+            # owner the guest cell stays null, so skipping would silently drop the
+            # visibility pass registrations at 0253118F/025311DE. RSI=1 only selects the
+            # registration arm; _RECIPE_COPY below never dereferences it.
+            t.at("emulate")
+            t.restore()
+            t.emit("be01000000")  # mov esi, 1
+            t.resume()
         fragment.extend(t.finish())
 
     for site, stock, target in _REGISTRATIONS:
         t = begin(site, stock)
-        guarded(t, site)
+        emulate = site == _RECIPE_COPY
+        guarded(t, site, emulate)
         t.resume(target)
+        if emulate:
+            # 025234E0(out=RDI, view=RSI, ref=RDX) with a null-equivalent first view: out.q=0
+            # (view +0x13 is zero, 085170EC), out.w=ref[+0x13] when ref is nonnull. Its
+            # transient 8-byte allocate/free pair has no other effect.
+            t.at("emulate")
+            t.restore()
+            t.emit("48c7070000000066c747080000" "4885d27406" "8a4a13" "884f08" "c3")
         fragment.extend(t.finish())
 
     t = begin(*_RELEASE)

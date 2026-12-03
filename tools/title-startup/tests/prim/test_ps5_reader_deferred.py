@@ -287,6 +287,7 @@ def run_thunks(dll_path):
         assert deferred(ctx, [0x40, 0]) == 1
         for op in range(7):
             assert deferred(ctx, [0x40, 0x20000000 | op]) == 2
+        assert deferred(ctx, [0x20]) == 1 and deferred(ctx, [0x60, 0x20]) == 1  # r24-g5: acquire-only 0x20/0x60
         assert deferred(ctx, [0x1040]) == 2
         assert clear(backing, 0x410000) == 2
         assert clear(backing, 0x210000, ctx + 8) == 2
