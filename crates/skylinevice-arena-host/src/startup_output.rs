@@ -1971,13 +1971,24 @@ impl StartupFirstFrame {
         }
     }
 
-    fn retire_previous_frame(&mut self, output: &SharedOutput) -> Result<bool> {
-        let (submitted_output, receipt) = self.submission.as_ref().context("missing preceding frame receipt")?;
-        ensure!(Arc::ptr_eq(submitted_output, output), "frame output owner changed");
-        ensure!(matches!(receipt.present(), Ok(PresentResult::Presented)), "primary output requires recovery");
-        // The current lowered producers share backing across recordings. WSI
-        // synchronization stays in the output owner and retires on reuse.
-        self.commands.is_complete(receipt.submitted())
+    /// Returns the exact predecessor that is still in flight, if any.
+    fn poll_regular_predecessor(
+        &mut self, output: &SharedOutput, epoch: u32,
+    ) -> Result<Option<FrameGeneration>> {
+        let (submitted_output, receipt) = self.submission.as_ref()
+            .context("regular frame has no preceding submit/present receipt")?;
+        ensure!(Arc::ptr_eq(submitted_output, output), "regular frame output owner changed");
+        ensure!(matches!(receipt.present(), Ok(PresentResult::Presented)),
+            "preceding primary output requires recovery: {:?}", receipt.present());
+        let submitted = receipt.submitted();
+        let key = submitted.key();
+        ensure!(key.epoch().wrapping_add(1) == epoch,
+            "regular frame epoch {epoch} does not follow receipt {key:?}");
+        // Unlike the stock two-entry stamp ring, these native producers reuse
+        // backing across adjacent recordings. Poll the exact prior queue
+        // submission, without holding title admission in a blocking wait.
+        // Presentation resources are independently retired by the WSI owner.
+        Ok((!self.commands.is_complete(submitted)?).then_some(key))
     }
 
     fn reset_frame_state(&mut self, output_slot: u32, scissor: vk::Rect2D, timing_indices: [i32; 3]) {
@@ -4615,12 +4626,16 @@ pub unsafe extern "sysv64" fn skylinevice_begin_regular_frame(
     .unwrap_or(-1)
 }
 
-/// Report each refusal reason once per requested epoch on its callback thread.
-fn log_begin_decline(epoch: u32, reason: &'static str) {
+/// Keep ordinary fence back-pressure quiet unless per-frame tracing is on.
+/// The logged predecessor is the actual polled receipt, not the next bank.
+fn log_begin_decline(epoch: u32, predecessor: Option<FrameGeneration>, reason: &'static str) {
+    if !trace_renderer_frame(epoch) {
+        return;
+    }
     thread_local! {
         static SEEN: std::cell::RefCell<(Option<u32>, Vec<&'static str>)> =
             const { std::cell::RefCell::new((None, Vec::new())) };
-    }
+    };
     let first = SEEN.with_borrow_mut(|(current_epoch, reasons)| {
         if *current_epoch != Some(epoch) {
             *current_epoch = Some(epoch);
@@ -4634,8 +4649,7 @@ fn log_begin_decline(epoch: u32, reason: &'static str) {
         }
     });
     if first {
-        let bank = epoch % 3;
-        eprintln!("SkylineVice regular frame begin declined: epoch {epoch}, bank {bank}: {reason}");
+        eprintln!("SkylineVice regular frame begin busy: requested epoch {epoch}: {reason}; predecessor {predecessor:?}");
     }
 }
 
@@ -4695,22 +4709,28 @@ unsafe fn begin_owned_frame(
         ensure!(timer.pair.is_none(), "prior native GPU timing work exists");
 
         let mut initial = None;
-        let mut capture = None;
+        let mut capture_output = None;
         let frame = if regular {
             let frame = context.first_frame.as_mut().context("callback thread has no native recording owner")?;
-            ensure!(
-                frame.owner == owner && frame.timing_owner == timing_owner
-                    && frame.output_count == output.title_target_count
-                    && frame.next_frame == Some((epoch, output_slot))
-                    && frame.primary.is_none() && frame.commands.active().is_none(),
-                "regular frame owner or title epoch/slot changed"
-            );
+            ensure!(frame.owner == owner && frame.timing_owner == timing_owner
+                    && frame.output_count == output.title_target_count,
+                "regular frame/callback renderer ownership changed");
+            ensure!(frame.primary.is_none() && frame.commands.active().is_none(),
+                "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
+            let expected = frame.next_frame.with_context(|| {
+                let last = frame.submission.as_ref().map(|(_, receipt)|
+                    (receipt.submitted().key(), receipt.present()));
+                format!("regular begin for {epoch}/{output_slot} has no successor publication from frame end (abandoned or not advanced); last receipt {last:?}")
+            })?;
+            ensure!(expected == (epoch, output_slot),
+                "regular begin requested title epoch/slot {epoch}/{output_slot}, expected {}/{}",
+                expected.0, expected.1);
             let primary = context.primary_output.as_ref().context("missing prior output owner")?;
-            if !frame.retire_previous_frame(primary)? {
-                log_begin_decline(epoch, "previous frame fence unsignalled");
+            if let Some(predecessor) = frame.poll_regular_predecessor(primary, epoch)? {
+                log_begin_decline(epoch, Some(predecessor), "previous frame fence unsignalled");
                 return Ok(false);
             }
-            capture = RendererOutput::begin_frame_capture(primary, epoch);
+            capture_output = Some(primary);
             frame
         } else {
             ensure!(context.first_frame.is_none() && epoch == 0 && output_slot == 0,
@@ -4760,11 +4780,11 @@ unsafe fn begin_owned_frame(
                 }
             })?
         else {
-            log_begin_decline(epoch, "recording bank still pending");
+            log_begin_decline(epoch, None, "recording bank still pending");
             return Ok(false);
         };
         frame.reset_frame_state(output_slot, scissor, timing_indices);
-        frame.frame_capture = capture;
+        frame.frame_capture = capture_output.and_then(|primary| RendererOutput::begin_frame_capture(primary, epoch));
         let key = record.key();
         let frame_image = image as usize;
         let (tls, guest_ctx) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(frame_image) };
@@ -4811,12 +4831,12 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
                     qword(0x0a3f_9cc0) == 0 && word(0x0e40_5374) != 0x29a5_ee15,
                     "unported frame marker or weak callback is enabled"
                 );
+                // With no transition request the status bit is a stock CPU
+                // publication at 0318CA8F. Even when set, D712 only mutates
+                // transition state for request 4 and always rejoins CA9D.
                 let pair = 0x0e7c_b7a0 + 0x10 * (record.key().epoch() as usize & 1);
                 ensure!(
-                    (byte(0x0e0f_8eb8) | byte(0x0e0f_8eb9)) & 1 == 0
-                        && word(0x0e7c_b5b0) == 0
-                        && qword(pair) == 0
-                        && qword(pair + 8) == 0,
+                    word(0x0e7c_b5b0) == 0 && qword(pair) == 0 && qword(pair + 8) == 0,
                     "unported scheduler transition or epoch resource is pending"
                 );
                 return Ok(());
