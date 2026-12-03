@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "_decomp/knobs/out/knob_table.md"
-OUT = ROOT / "crates/skylinevice-arena-host/src/quality/startup_quality_knobs_table.inc.rs"
+OUT = ROOT / "crates/sv-quality/src/startup_quality_knobs_table.inc.rs"
 
 SKIP_GROUPS = {"Display and HDR", "World simulation (not graphics)"}
 # Resolution/AA group members that are not quality knobs for the PC model.

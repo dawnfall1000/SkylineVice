@@ -5,9 +5,7 @@
 //!
 //!   cargo run --release --target-dir D:/SkylineVice/target/wk-overlay -- [--interactive]
 
-#[path = "../../title-startup/arena-host/src/overlay/mod.rs"]
-#[allow(dead_code)]
-mod overlay;
+use sv_quality::overlay;
 
 use std::ffi::CString;
 use std::path::PathBuf;

@@ -1,5 +1,5 @@
 {
-  "_comment": "Wave 1b subset (adds sv-av); Wave 1a subset of arch-policy.json: only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row.",
+  "_comment": "Wave 1b subset (adds sv-av, sv-quality); Wave 1a subset of arch-policy.json: only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row.",
   "packages": {
     "skylinevice": [
       "skylinevice-render-capture"
@@ -12,6 +12,7 @@
     ],
     "sv-core": [],
     "sv-av": ["sv-core"],
+    "sv-quality": [],
     "skylinevice-native-streaming": [],
     "skylinevice-render-capture": []
   }
