@@ -96,7 +96,7 @@ pub(crate) mod startup_regular_finish;
 // (target/handoff-prim-agcdirect.md). Child of startup_output for WORKER_CONTEXT.
 #[path = "abi/startup_frame_agcdirect_shim.rs"]
 mod startup_prim_agcdirect;
-#[path = "prim/startup_default_readers.rs"]
+#[path = "abi/startup_default_readers_host.rs"]
 pub(crate) mod default_readers;
 #[path = "abi/startup_regular_decoration_mode_facade.rs"]
 pub(crate) mod startup_regular_decoration_mode;

@@ -47,8 +47,9 @@ import hashlib
 from tests.prim.test_ps5_prim_typedgrid import pe_bytes
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes
 
+from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
+
 ROOT = _SV_ROOT
-DEPS = ROOT / 'target/arena-host/release/deps'
 OUT = ROOT / 'target/wk-pipelines'
 SRC = ROOT / 'crates/skylinevice-arena-host/src'
 FXDB = ROOT / 'target/ps5-fxdb-mounted-input.bin'
@@ -265,16 +266,7 @@ def audit_and_census(dll, check):
 
 
 def build_dll():
-    OUT.mkdir(parents=True, exist_ok=True)
-    cmd = ['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-           '--cfg', 'reader_chokes_fixture', '--crate-name', 'reader_pipelines_fixture',
-           str(SRC.parent / 'tests/startup_reader_pipelines_fixture.rs'),
-           '--extern', f'ash={DEPS / "libash-1a73d902eb6b27d5.rlib"}',
-           '--extern', f'anyhow={DEPS / "libanyhow-f75d33db06c286de.rlib"}',
-           '-L', f'dependency={DEPS}', '--out-dir', str(OUT)]
-    subprocess.run(cmd, check=True)
-    return OUT / 'reader_pipelines_fixture.dll'
-
+    return build_probe(ROOT, OUT, "reader_pipelines_fixture", arena_fixture(ROOT, "reader_pipelines"))
 
 def f32(*v):
     return struct.pack('<%df' % len(v), *v)

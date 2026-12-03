@@ -26,12 +26,10 @@ import tempfile
 import installers.prim.attach_ps5_prim_textureview as edge
 from tests.sched.test_ps5_row180_nested_subsurface import readers
 
+from tests.prim.prim_fixture_cargo import build_code
+
 ROOT = _SV_ROOT
 TOOLS = _SV_START
-SRC = _SV_ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_textureview.rs"
-FORMATS = (_SV_ROOT / "crates/sv-vkcore/src/vk_formats.rs")
-VIEWLISTS = (_SV_ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_viewlists.rs")
-DEPS = ROOT / "target/arena-host/release/deps"
 SCRATCH = Path.home() / "AppData/Local/hermes/cache/scratch"
 BASELINE = ROOT / "target/ps5-boot-current/retail.exe"
 PREVIOUS = ROOT / "target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe"
@@ -146,15 +144,13 @@ def x64(scene, patch, sibling):
 
 RUST = r'''
 #![allow(dead_code)]
-#[path = "__FORMATS__"]
-mod vk_formats;
-#[path = "__VIEWLISTS__"]
-mod startup_prim_viewlists;
+use sv_prim::startup_prim_viewlists;
+use sv_frame::startup_frame_commands;
+use sv_vkcore::{vk_device, vk_formats};
 #[path = "__ROW252_VIEWS__"]
 mod startup_row252_views;
 use startup_prim_viewlists as lists;
-#[path = "__OWNER__"]
-mod owner;
+use sv_prim::startup_prim_textureview as owner;
 use anyhow::{Context, Result};
 use ash::{Entry, Instance, Device, vk};
 use std::ffi::CStr;
@@ -184,32 +180,6 @@ mod sched {
         pub(crate) fn find_placed_transient(_: *const u8, _: TransientKey) -> Result<Option<PlacedTransient>> { Ok(None) }
     }
 }
-mod vk_device {
-    use super::*;
-    pub(crate) fn with_startup_device<T>(f: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>) -> Result<T> {
-        let (i, p, d) = GPU.get().context("missing device")?;
-        f(i, *p, d)
-    }
-}
-mod startup_frame_commands {
-    use super::*;
-    pub(crate) struct FrameGeneration;
-    #[derive(Default)]
-    pub(crate) struct FrameCommands(pub Vec<Arc<dyn Send + Sync>>);
-    impl FrameCommands {
-        pub(crate) fn retain(&mut self, _: FrameGeneration, lease: Arc<dyn Send + Sync>) -> Result<()> {
-            self.0.push(lease);
-            Ok(())
-        }
-    }
-}
-// Standalone fixture drives the generic route owner; texfamily has its own fixture.
-mod startup_prim_texfamily {
-    pub(crate) const DONE: u32 = 1;
-    pub(crate) unsafe fn is_native_immediate(_: usize, _: usize) -> bool { false }
-    pub(crate) unsafe fn texture_view_of_native(_: usize, _: usize, _: usize, _: usize)
-        -> anyhow::Result<(u32, usize)> { anyhow::bail!("unclaimed fixture backing") }
-}
 struct Lease(Device, vk::Image, vk::DeviceMemory, Arc<AtomicUsize>);
 impl Drop for Lease {
     fn drop(&mut self) {
@@ -238,6 +208,10 @@ fn main() -> Result<()> {
     let qs = [vk::DeviceQueueCreateInfo::default().queue_family_index(q as u32).queue_priorities(&[1.0])];
     let d = unsafe { i.create_device(p, &vk::DeviceCreateInfo::default().queue_create_infos(&qs), None)? };
     assert!(GPU.set((i.clone(), p, d.clone())).is_ok());
+    sv_prim::register_fixture_device(|| {
+        let (i, p, d) = GPU.get().unwrap();
+        (i, *p, d)
+    });
     let format = vk::Format::R8G8B8A8_UNORM;
     let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE;
     let shape = Shape { engine_format: 0x1c, mips: 3, layers: 2, force_array: false };
@@ -324,8 +298,10 @@ fn main() -> Result<()> {
     assert_eq!(lists::skylinevice_begin_viewlists(key(2).image), 0);
     assert_eq!(startup_row252_views::skylinevice_finish_viewlists(key(2).image), 0);
     assert_ne!(resolve(key(2))?.unwrap().view, stored.view);
-    let mut frame = startup_frame_commands::FrameCommands::default();
-    stored.retain_for_recording(&mut frame, startup_frame_commands::FrameGeneration)?;
+    let queue = unsafe { d.get_device_queue(q as u32, 0) };
+    let mut frame = unsafe { startup_frame_commands::FrameCommands::new(&d, queue, q as u32) }?;
+    let generation = frame.begin(0)?.context("fixture frame slot")?.key();
+    stored.retain_for_recording(&mut frame, generation)?;
     let mut guest = first;
     assert!(matches!(acquire_publication(key(1).image, 2, guest), Err(_)));
     assert!(Arc::ptr_eq(&updated, &acquire_publication(key(1).image, 1, guest)?.unwrap().unwrap()));
@@ -354,17 +330,11 @@ fn main() -> Result<()> {
 
 
 def vulkan(scratch):
-    rs, exe = scratch / "textureview.rs", scratch / "textureview.exe"
-    rs.write_text(RUST.replace("__OWNER__", SRC.as_posix())
-                  .replace("__FORMATS__", FORMATS.as_posix())
-                  .replace("__VIEWLISTS__", VIEWLISTS.as_posix())
-                  .replace("__ROW252_VIEWS__", (_SV_ROOT / "crates/skylinevice-arena-host/src/sched/startup_row252_views.rs").as_posix()), encoding="utf-8")
-    subprocess.run(["rustc", "--edition=2024", str(rs), "-o", str(exe),
-                    "-L", f"dependency={DEPS}", "--extern", f"ash={DEPS / 'libash-1a73d902eb6b27d5.rlib'}",
-                    "--extern", f"anyhow={DEPS / 'libanyhow-f75d33db06c286de.rlib'}"], check=True)
+    views = _SV_ROOT / 'crates/skylinevice-arena-host/src/sched/startup_row252_views.rs'
+    exe = build_code(_SV_ROOT, scratch, 'textureview_fixture',
+                     RUST.replace('__ROW252_VIEWS__', views.as_posix()), kind='bin')
     env = dict(os.environ, VK_LOADER_LAYERS_DISABLE="~implicit~")
     subprocess.run([str(exe)], env=env, check=True, timeout=60)
-
 
 def integrated(scratch):
     source = (TOOLS / "installers/abi/attach_ps5_arena.py").read_text(encoding="utf-8")

@@ -7,10 +7,18 @@
 //! Binding and teardown must resolve it through this registry before any
 //! stock code interprets it as a console view.
 
-use crate::stream_upload::{
+use sv_stream_bridge::stream_upload::{
     EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip,
 };
-use crate::startup_eager_texture_host::realize_eager_texture;
+use std::sync::OnceLock;
+
+type EagerRealizer = fn(EagerTextureDesc, &[EagerTextureMip<'_>]) -> Result<EagerTexture>;
+static EAGER_REALIZER: OnceLock<EagerRealizer> = OnceLock::new();
+
+/// Install the arena's renderer upload adapter before title texture realization.
+pub fn register_eager_realizer(realize: EagerRealizer) {
+    EAGER_REALIZER.get_or_init(|| realize);
+}
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::HashMap;
@@ -18,31 +26,31 @@ use std::num::NonZeroUsize;
 use std::sync::{Arc, LazyLock, Mutex};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TxdDictionaryIdentity {
-    pub(crate) object: NonZeroUsize,
-    pub(crate) stream_id: u32,
-    pub(crate) order: u64,
+pub struct TxdDictionaryIdentity {
+    pub object: NonZeroUsize,
+    pub stream_id: u32,
+    pub order: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TxdViewIdentity {
-    pub(crate) dictionary: TxdDictionaryIdentity,
-    pub(crate) texture: NonZeroUsize,
-    pub(crate) auxiliary: NonZeroUsize,
+pub struct TxdViewIdentity {
+    pub dictionary: TxdDictionaryIdentity,
+    pub texture: NonZeroUsize,
+    pub auxiliary: NonZeroUsize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TxdViewToken(pub(crate) NonZeroUsize);
+pub struct TxdViewToken(pub NonZeroUsize);
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct TxdViewDescription {
-    pub(crate) format: vk::Format,
-    pub(crate) components: vk::ComponentMapping,
-    pub(crate) extent: vk::Extent3D,
-    pub(crate) mip_levels: u32,
-    pub(crate) array_layers: u32,
-    pub(crate) view_type: vk::ImageViewType,
-    pub(crate) range: vk::ImageSubresourceRange,
+pub struct TxdViewDescription {
+    pub format: vk::Format,
+    pub components: vk::ComponentMapping,
+    pub extent: vk::Extent3D,
+    pub mip_levels: u32,
+    pub array_layers: u32,
+    pub view_type: vk::ImageViewType,
+    pub range: vk::ImageSubresourceRange,
 }
 
 impl TxdViewDescription {
@@ -102,18 +110,18 @@ struct NativeView<V> {
 
 /// Keep this lease through the last GPU submission that uses the view. The
 /// resource owns both Vulkan objects and carries the upload dependency.
-pub(crate) struct TxdViewLease<V>(Arc<NativeView<V>>);
+pub struct TxdViewLease<V>(Arc<NativeView<V>>);
 
 impl<V> TxdViewLease<V> {
-    pub(crate) fn view(&self) -> vk::ImageView {
+    pub fn view(&self) -> vk::ImageView {
         self.0.view
     }
 
-    pub(crate) fn description(&self) -> TxdViewDescription {
+    pub fn description(&self) -> TxdViewDescription {
         self.0.description
     }
 
-    pub(crate) fn resource(&self) -> &V {
+    pub fn resource(&self) -> &V {
         &self.0.resource
     }
 }
@@ -128,7 +136,7 @@ struct Entry<V> {
     state: State<V>,
 }
 
-pub(crate) struct TxdViewRegistry<V> {
+pub struct TxdViewRegistry<V> {
     entries: Mutex<RegistryEntries<V>>,
 }
 
@@ -156,7 +164,7 @@ impl<V> TxdViewRegistry<V> {
     /// The caller orders this call and its stock pointer store against title
     /// teardown. The callback runs without the registry lock. It must own the
     /// successful view, its backing, and pending upload until completion.
-    pub(crate) fn create_eager(
+    pub fn create_eager(
         &self,
         identity: TxdViewIdentity,
         description: TxdViewDescription,
@@ -224,7 +232,7 @@ impl<V> TxdViewRegistry<V> {
         }
     }
 
-    pub(crate) fn acquire(
+    pub fn acquire(
         &self,
         identity: TxdViewIdentity,
         token: TxdViewToken,
@@ -236,7 +244,7 @@ impl<V> TxdViewRegistry<V> {
 
     /// Call on the last title reference or a verified owner replacement.
     /// Existing recording/submission leases keep the old resource alive.
-    pub(crate) fn retire(&self, identity: TxdViewIdentity, token: TxdViewToken) -> bool {
+    pub fn retire(&self, identity: TxdViewIdentity, token: TxdViewToken) -> bool {
         let retired = {
             let Ok(mut entries) = self.entries.lock() else {
                 return false;
@@ -257,7 +265,7 @@ impl<V> TxdViewRegistry<V> {
     /// Withdraw a partially created dictionary or a fully unreferenced
     /// generation. The caller clears the corresponding title slots first
     /// and preserves any title references that outlive the dictionary.
-    pub(crate) fn retire_dictionary(&self, identity: TxdDictionaryIdentity) -> Result<usize> {
+    pub fn retire_dictionary(&self, identity: TxdDictionaryIdentity) -> Result<usize> {
         let retired: Vec<_> = {
             let mut entries = self.entries.lock().map_err(|_| registry_poisoned())?;
             entries
@@ -286,12 +294,12 @@ fn registry_poisoned() -> anyhow::Error {
     anyhow::anyhow!("native TXD registry lock is poisoned")
 }
 
-pub(crate) static STARTUP_TXD_VIEWS: LazyLock<TxdViewRegistry<EagerTexture>> =
+pub static STARTUP_TXD_VIEWS: LazyLock<TxdViewRegistry<EagerTexture>> =
     LazyLock::new(TxdViewRegistry::default);
 
 /// Create the full default view selected by the stock range normalizer.
 /// The upload helper owns its staging and dependency once it submits.
-pub(crate) fn create_startup_txd_view(
+pub fn create_startup_txd_view(
     identity: TxdViewIdentity,
     description: EagerTextureDesc,
     range: vk::ImageSubresourceRange,
@@ -321,7 +329,8 @@ pub(crate) fn create_startup_txd_view(
         range,
     };
     STARTUP_TXD_VIEWS.create_eager(identity, view, || {
-        let resource = realize_eager_texture(description, mips)?;
+        let realize = EAGER_REALIZER.get().context("missing eager texture renderer")?;
+        let resource = realize(description, mips)?;
         Ok((resource.view(), resource))
     })
 }
@@ -330,7 +339,6 @@ pub(crate) fn create_startup_txd_view(
 /// -1 for inconsistent or stale native state. Read (0) supports token-only
 /// guards. Retire (1) withdraws a matching record at its stock last use.
 /// Replacement (2) checks the previous record without modifying it.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_txd_view_edge(
     texture: usize,
     auxiliary: usize,
@@ -341,7 +349,7 @@ pub extern "sysv64" fn skylinevice_txd_view_edge(
 }
 
 impl<V> TxdViewRegistry<V> {
-    pub(crate) fn edge(
+    pub fn edge(
         &self,
         texture: usize,
         auxiliary: usize,

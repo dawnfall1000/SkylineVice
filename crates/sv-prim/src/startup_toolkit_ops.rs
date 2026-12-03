@@ -25,14 +25,14 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub(crate) const STOCK: u32 = 0;
-pub(crate) const NATIVE: u32 = 1;
-pub(crate) const STOP: u32 = 2;
+pub const STOCK: u32 = 0;
+pub const NATIVE: u32 = 1;
+pub const STOP: u32 = 2;
 
 // ------------------------------------------------------------------ catalog
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Class {
+pub enum Class {
     /// (a) metadata only: barrier / no-op / layout transition on PC.
     Metadata,
     /// (b) real data work: clear / fill / copy / blit or a small compute.
@@ -42,14 +42,14 @@ pub(crate) enum Class {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Reach {
+pub enum Reach {
     /// Referenced by engine code outside the bank constructor.
     Live,
     /// Only the bank constructor (0x1340/0x1F5E) and its cell stores reference it.
     Dead,
 }
 
-pub(crate) struct Program {
+pub struct Program {
     pub name: &'static str,
     /// Cell holding the program object pointer (ELF VA).
     pub cell: u32,
@@ -65,7 +65,7 @@ macro_rules! prog {
     };
 }
 
-pub(crate) const PROGRAMS: [Program; 62] = [
+pub const PROGRAMS: [Program; 62] = [
     prog!("cs_set_uint_c", 0x0E7C1EA8, Data, Live, "fill_dwords"),
     prog!("cs_set_uint4_c", 0x0E7C1EB0, Data, Live, "fill_dwords"),
     prog!("cs_set_uint_mask_c", 0x0E7C1EB8, Data, Live, "fill_dwords(mask)=refused; metadata bits no-op"),
@@ -130,7 +130,7 @@ pub(crate) const PROGRAMS: [Program; 62] = [
     prog!("pix_clear_unorm16_abgr_p", 0x0E7C2090, Data, Dead, "default_clear_draw"),
 ];
 
-pub(crate) fn program_by_cell(cell: u32) -> Option<&'static Program> {
+pub fn program_by_cell(cell: u32) -> Option<&'static Program> {
     PROGRAMS.iter().find(|p| p.cell == cell)
 }
 
@@ -138,7 +138,7 @@ pub(crate) fn program_by_cell(cell: u32) -> Option<&'static Program> {
 
 /// Outcome of one lowered operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Lowered {
+pub enum Lowered {
     /// Nothing to do on a native image: the reason names the missing metadata.
     NoOp(&'static str),
     /// A memory dependency stands in for the metadata fixup.
@@ -153,7 +153,7 @@ static RECORDED: AtomicU64 = AtomicU64::new(0);
 static REFUSED: AtomicU64 = AtomicU64::new(0);
 
 /// (no-ops, barriers, recorded, refused) since the last call.
-pub(crate) fn take_stats() -> (u64, u64, u64, u64) {
+pub fn take_stats() -> (u64, u64, u64, u64) {
     (
         NOOPS.swap(0, Ordering::Relaxed),
         BARRIERS.swap(0, Ordering::Relaxed),
@@ -178,7 +178,7 @@ fn count(result: Result<Lowered>) -> Result<Lowered> {
 /// (ELF 0x000227E0) and the colour materializer (0x001945B0) call
 /// `lower_metadata` where they would dispatch these programs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MetadataOp {
+pub enum MetadataOp {
     /// cs_htile_fixup_c (decoder 0x00038166, gated by state flag bit 29).
     HtileFixup,
     /// cs_htile_his_fixup_c (decoder 0x00036EAD).
@@ -201,7 +201,7 @@ pub(crate) enum MetadataOp {
 /// not exist on native images, so the image content is already logical: the
 /// operation is a no-op, plus a conservative same-queue memory barrier for the
 /// fixups that sit between a clear and its first reader.
-pub(crate) fn lower_metadata(rec: Option<&mut Recording<'_>>, op: MetadataOp, target: Option<&NativeBinding>) -> Result<Lowered> {
+pub fn lower_metadata(rec: Option<&mut Recording<'_>>, op: MetadataOp, target: Option<&NativeBinding>) -> Result<Lowered> {
     count((|| {
         let reason = match op {
             MetadataOp::HtileFixup | MetadataOp::HtileHisFixup => {
@@ -243,7 +243,7 @@ fn memory_barrier(rec: &mut Recording<'_>) {
 
 /// A native buffer range (a storage-buffer alias, not a texel view).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct BufferRange {
+pub struct BufferRange {
     pub buffer: vk::Buffer,
     pub offset: vk::DeviceSize,
     pub size: vk::DeviceSize,
@@ -270,7 +270,7 @@ fn buffer_barrier(rec: &mut Recording<'_>, buffer: vk::Buffer, offset: u64, size
 /// pattern repeated with period `pattern.len()` (cell 0xE7C1EA8..0xE7C1EC0 and
 /// the cs_memset_* family). `mask != 0` (the `*_mask_c` programs) is a
 /// read-modify-write of metadata bits and is refused here.
-pub(crate) fn fill_dwords(
+pub fn fill_dwords(
     rec: &mut Recording<'_>,
     dst: &BufferRange,
     count_dwords: u64,
@@ -310,7 +310,7 @@ pub(crate) fn fill_dwords(
 }
 
 /// cs_copybuffer_c (statically dead in this title; included for completeness).
-pub(crate) fn copy_buffer(rec: &mut Recording<'_>, src: &BufferRange, dst: &BufferRange, size: u64) -> Result<Lowered> {
+pub fn copy_buffer(rec: &mut Recording<'_>, src: &BufferRange, dst: &BufferRange, size: u64) -> Result<Lowered> {
     count((|| {
         ensure!(size <= src.size && size <= dst.size, "copy exceeds a range");
         ensure!(src.buffer != dst.buffer || src.offset + size <= dst.offset || dst.offset + size <= src.offset, "overlapping copy");
@@ -331,14 +331,14 @@ pub(crate) fn copy_buffer(rec: &mut Recording<'_>, src: &BufferRange, dst: &Buff
 
 /// Typed clear payload; the member must match the native format's numeric class.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum ClearBits {
+pub enum ClearBits {
     Float([f32; 4]),
     Uint([u32; 4]),
     Sint([i32; 4]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Numeric {
+pub enum Numeric {
     Float,
     Uint,
     Sint,
@@ -346,7 +346,7 @@ pub(crate) enum Numeric {
 
 /// Numeric class of a native colour format (by name; the table the title's
 /// engine formats map onto is `vk_formats`).
-pub(crate) fn numeric_class(format: vk::Format) -> Numeric {
+pub fn numeric_class(format: vk::Format) -> Numeric {
     let name = format!("{format:?}");
     if name.contains("UINT") {
         Numeric::Uint
@@ -386,7 +386,7 @@ fn clear_value(bits: ClearBits) -> vk::ClearColorValue {
 
 /// Where a request is clipped: mips/layers are relative to the native view range.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Subresources {
+pub struct Subresources {
     pub first_mip: u32,
     pub last_mip: u32,
     pub first_layer: u32,
@@ -397,7 +397,7 @@ pub(crate) struct Subresources {
 /// lowering of cs_cleartexture{1d,2d,3d}_c and cs_cleartexture2d_frag0_c (a
 /// Vulkan clear covers every sample). The image is left in
 /// TRANSFER_DST_OPTIMAL for the reader-choke tracker.
-pub(crate) fn clear_image_range(
+pub fn clear_image_range(
     rec: &mut Recording<'_>,
     image_base: usize,
     binding: &NativeBinding,
@@ -450,7 +450,7 @@ pub(crate) fn clear_image_range(
 /// equal `frag0` clear of the same image on the same recording; otherwise they
 /// are refused (their operands cannot be proven equal).
 #[derive(Default)]
-pub(crate) struct FragmentLedger {
+pub struct FragmentLedger {
     last: Option<(vk::Image, Subresources, [u32; 4])>,
 }
 
@@ -463,7 +463,7 @@ fn bits_words(bits: ClearBits) -> [u32; 4] {
 }
 
 impl FragmentLedger {
-    pub(crate) fn frag0(
+    pub fn frag0(
         &mut self,
         rec: &mut Recording<'_>,
         image_base: usize,
@@ -478,7 +478,7 @@ impl FragmentLedger {
         Ok(lowered)
     }
 
-    pub(crate) fn extra_fragments(&mut self, binding: &NativeBinding, sub: Subresources, bits: ClearBits) -> Result<Lowered> {
+    pub fn extra_fragments(&mut self, binding: &NativeBinding, sub: Subresources, bits: ClearBits) -> Result<Lowered> {
         count((|| {
             let NativeBinding::Image { image, .. } = binding else { bail!("fragment clear of a buffer") };
             match self.last {
@@ -493,7 +493,7 @@ impl FragmentLedger {
 
 /// cs_copytexture*_c / cs_copyrawtexture*_c with identical formats
 /// (statically dead in this title; the f2s/f2u/s2f/u2f variants are not lowered).
-pub(crate) fn copy_image_raw(
+pub fn copy_image_raw(
     rec: &mut Recording<'_>,
     image_base: usize,
     src: &NativeBinding,
@@ -543,7 +543,7 @@ pub(crate) fn copy_image_raw(
 /// = bits [21,31], first mip = bits [0,3], mip count = bits [16,19]; the final
 /// indices are inclusive (first + count - 1). Static reading of the doc'd
 /// extraction at 0x0002DD8D..0x0002DDA0; not witnessed on a nonempty record.
-pub(crate) fn normalize_selection(word: u32) -> Result<Subresources> {
+pub fn normalize_selection(word: u32) -> Result<Subresources> {
     let first_layer = (word >> 5) & 0x7ff;
     let layers = (word >> 21) & 0x7ff;
     let first_mip = word & 0xf;
@@ -565,7 +565,7 @@ pub(crate) fn normalize_selection(word: u32) -> Result<Subresources> {
 /// the frag0/frag23 EQAA split) has no native counterpart and lowers to
 /// nothing. Integer formats are refused: their logical value is the packed
 /// tuple of 08F263F0, which this entry does not carry.
-pub(crate) fn lower_materialize(
+pub fn lower_materialize(
     rec: &mut Recording<'_>,
     image_base: usize,
     binding: &NativeBinding,
@@ -584,14 +584,14 @@ pub(crate) fn lower_materialize(
 /// Toolkit dispatch the decoder or the materializer would make. `lower_op`
 /// is the only entry; unsupported combinations return `Err` (the caller takes
 /// its focused trap, never a fabricated success).
-pub(crate) enum ToolkitOp<'a> {
+pub enum ToolkitOp<'a> {
     Metadata { op: MetadataOp, target: Option<&'a NativeBinding> },
     Fill { dst: BufferRange, count_dwords: u64, pattern: &'a [u32], mask: u32 },
     ClearTexture { binding: &'a NativeBinding, sub: Subresources, bits: ClearBits },
     CopyBuffer { src: BufferRange, dst: BufferRange, size: u64 },
 }
 
-pub(crate) fn lower_op(rec: &mut Recording<'_>, image_base: usize, op: ToolkitOp<'_>) -> Result<Lowered> {
+pub fn lower_op(rec: &mut Recording<'_>, image_base: usize, op: ToolkitOp<'_>) -> Result<Lowered> {
     match op {
         ToolkitOp::Metadata { op, target } => lower_metadata(Some(rec), op, target),
         ToolkitOp::Fill { dst, count_dwords, pattern, mask } => fill_dwords(rec, &dst, count_dwords, pattern, mask),
@@ -605,7 +605,7 @@ pub(crate) fn lower_op(rec: &mut Recording<'_>, image_base: usize, op: ToolkitOp
 /// Engine format bytes (view + 0x13) and the pixel program the stock draw
 /// selects for them (ELF 0x022EDE80 switch; docs/ps5-default-clear-pipelines.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PixelKind {
+pub enum PixelKind {
     Int32,
     Uint32,
     Uint64,
@@ -621,7 +621,7 @@ pub(crate) enum PixelKind {
 /// Same selection as `startup_default_clear::DefaultClearRecipes::select`
 /// (cross-checked by the fixture). `formats[i]` is the engine format byte of
 /// bound colour slot `i`, `None` when the slot is empty.
-pub(crate) fn pixel_kind(mask: u8, formats: &[Option<u8>]) -> Option<PixelKind> {
+pub fn pixel_kind(mask: u8, formats: &[Option<u8>]) -> Option<PixelKind> {
     if formats.len() > 8 {
         return None;
     }
@@ -654,7 +654,7 @@ pub(crate) fn pixel_kind(mask: u8, formats: &[Option<u8>]) -> Option<PixelKind> 
 
 /// `v_cvt_pkrtz_f16_f32` followed by widening: the ordinary/Multi4 pixel
 /// programs export through two FP16 round-toward-zero packs.
-pub(crate) fn f16_rtz(x: f32) -> f32 {
+pub fn f16_rtz(x: f32) -> f32 {
     let bits = x.to_bits();
     let sign = bits & 0x8000_0000;
     let abs = bits & 0x7fff_ffff;
@@ -680,7 +680,7 @@ pub(crate) fn f16_rtz(x: f32) -> f32 {
 /// The clear payload one selected slot receives from the four raw carriers.
 /// Err = the stock pixel program's conversion is not reproduced for this
 /// (program, native format) pair; the caller stops rather than guess.
-pub(crate) fn carriers_to_bits(kind: PixelKind, format: vk::Format, carriers: [u32; 4]) -> Result<ClearBits> {
+pub fn carriers_to_bits(kind: PixelKind, format: vk::Format, carriers: [u32; 4]) -> Result<ClearBits> {
     let class = numeric_class(format);
     let lanes = match format {
         vk::Format::R32_UINT | vk::Format::R32_SINT | vk::Format::R32_SFLOAT => 1,
@@ -726,11 +726,11 @@ const VIEW_FORMAT_BYTE: usize = 0x13;
 const MAX_COLOR: usize = 8;
 /// PE image RVA = ELF VA + 0x10000. The four 16-bit state ids are written by the
 /// title's startup (ClearStencil/ClearDepthWriteStencil/ClearDepthTest/ClearDisabled).
-pub(crate) const PE_SHIFT: usize = 0x10000;
-pub(crate) const ID_STENCIL: usize = 0x0E39_2A54;
-pub(crate) const ID_DEPTH_WRITE_STENCIL: usize = 0x0E76_93E0;
-pub(crate) const ID_DEPTH_TEST: usize = 0x0E39_2A4E;
-pub(crate) const ID_DISABLED: usize = 0x0E7B_B7C0;
+pub const PE_SHIFT: usize = 0x10000;
+pub const ID_STENCIL: usize = 0x0E39_2A54;
+pub const ID_DEPTH_WRITE_STENCIL: usize = 0x0E76_93E0;
+pub const ID_DEPTH_TEST: usize = 0x0E39_2A4E;
+pub const ID_DISABLED: usize = 0x0E7B_B7C0;
 
 unsafe fn rd<T: Copy>(p: usize) -> T {
     unsafe { (p as *const T).read_unaligned() }
@@ -739,12 +739,12 @@ unsafe fn rd<T: Copy>(p: usize) -> T {
 /// Which aspects the stock clear draw writes, from the depth/stencil state id
 /// the caller installed (ClearRetailBoundRenderTargets / PrepareSelectedRenderTargets).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct DepthStencilWrites {
+pub struct DepthStencilWrites {
     pub depth: bool,
     pub stencil: bool,
 }
 
-pub(crate) fn writes_of_state(state: u16, stencil_id: u16, depth_stencil_id: u16, depth_test_id: u16, disabled_id: u16) -> Option<DepthStencilWrites> {
+pub fn writes_of_state(state: u16, stencil_id: u16, depth_stencil_id: u16, depth_test_id: u16, disabled_id: u16) -> Option<DepthStencilWrites> {
     if state == depth_stencil_id {
         Some(DepthStencilWrites { depth: true, stencil: true })
     } else if state == depth_test_id {
@@ -760,7 +760,7 @@ pub(crate) fn writes_of_state(state: u16, stencil_id: u16, depth_stencil_id: u16
 
 /// Inputs of one RecordDefaultClearDraw call.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct DefaultClear {
+pub struct DefaultClear {
     pub mask: u32,
     pub carriers: [u32; 4],
     pub depth: f32,
@@ -775,7 +775,7 @@ pub(crate) struct DefaultClear {
 /// viewport/scissor, which the callers set to the full target immediately
 /// before (BindRetailRenderTargetBacking: UpdateRetailViewportMatrices;
 /// unverified at runtime).
-pub(crate) fn lower_default_clear(
+pub fn lower_default_clear(
     rec: &mut Recording<'_>,
     image_base: usize,
     clear: &DefaultClear,
@@ -859,7 +859,7 @@ struct Saved {
 /// # Safety
 /// `image` is the guest image base; `saved` the thunk's register block; the
 /// guest context, view records and carriers are readable guest memory.
-pub(crate) unsafe fn default_clear_draw(image: usize, saved: *const u64, depth: f32) -> Result<u32> {
+pub unsafe fn default_clear_draw(image: usize, saved: *const u64, depth: f32) -> Result<u32> {
     let s = unsafe { &*(saved as *const Saved) };
     let ctx = s.rdi as usize;
     ensure!(ctx != 0, "null renderer context");
@@ -942,7 +942,6 @@ fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
 ///
 /// # Safety
 /// See `default_clear_draw`.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_toolkit_default_clear(image: usize, saved: *const u64, depth: f32) -> u32 {
     bridge("default clear", || unsafe { default_clear_draw(image, saved, depth) })
 }

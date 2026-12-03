@@ -44,9 +44,10 @@ import installers.prim.attach_ps5_state_registry as mod
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 from tests.prim.test_ps5_prim_misc import Elf, Image
 
+from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
+
 ROOT = _SV_ROOT
 PE = mod._pe
-DEPS = ROOT / 'target/wk-pr2/release/deps'
 
 COLOR_BASE, DEPTH_BASE, RASTER_BASE = 0x0E3877F0, 0x0E3851E0, 0x0E384990
 TABLE_CELL = 0x0E3BECD0
@@ -102,18 +103,8 @@ def install(read_bytes):
 
 
 def build_dll(out):
-    deps = {p: next(DEPS.glob(p)) for p in ('libash-1a73d902eb6b27d5.rlib', 'libanyhow-f75d33db06c286de.rlib')}
-    cmd = ['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-           '--crate-name', 'state_registry_fixture',
-           str(ROOT / 'crates/skylinevice-arena-host/tests/startup_state_registry_fixture.rs'),
-           '--extern', f'ash={deps["libash-1a73d902eb6b27d5.rlib"]}',
-           '--extern', f'anyhow={deps["libanyhow-f75d33db06c286de.rlib"]}',
-           '-L', f'dependency={DEPS}', '--out-dir', str(out)]
-    subprocess.run(cmd, check=True)
-    return Path(out) / 'state_registry_fixture.dll'
+    return build_probe(ROOT, out, "state_registry_fixture", arena_fixture(ROOT, "state_registry"))
 
-
-# ---- engine key builders -----------------------------------------------------------------------
 def color_key(b0, independent, slots, tail=0):
     """slots: 8 tuples (enable, csrc, cdst, cop, asrc, adst, aop, mask)."""
     key = bytearray(68)

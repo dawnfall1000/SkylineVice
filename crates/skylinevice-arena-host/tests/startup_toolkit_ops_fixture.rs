@@ -4,11 +4,12 @@
 //! tools/title-startup/test_ps5_toolkit_ops.py (ctypes + emitted x64 thunks).
 #![allow(dead_code, clippy::missing_safety_doc)]
 
-#[path = "../src/prim/startup_reader_chokes.rs"]
-mod startup_reader_chokes;
+#[path = "../src/abi/startup_prim_exports.rs"]
+mod startup_prim_exports;
+
+use sv_prim::startup_reader_chokes;
 use sv_vkcore::startup_default_clear;
-#[path = "../src/prim/startup_toolkit_ops.rs"]
-mod startup_toolkit_ops;
+use sv_prim::startup_toolkit_ops;
 
 use anyhow::{Context, Result};
 use ash::{Device, Entry, Instance, vk};
@@ -124,6 +125,7 @@ fn status(result: Result<()>) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_setup(name: *mut u8, len: usize) -> u32 {
+    sv_prim::startup_reader_chokes::fixture::enable();
     match setup() {
         Ok(n) => {
             let k = n.len().min(len);
@@ -230,7 +232,7 @@ pub extern "C" fn fixture_add_image(image_base: usize, record: usize, format: i3
             clear: None,
             lease,
         };
-        chokes::owners::FIXTURE.lock().unwrap().push((image_base, record, binding));
+        chokes::fixture::FIXTURE.lock().unwrap().push((image_base, record, binding));
         Ok(gpu.images.len() as i64 - 1)
     })();
     r.unwrap_or_else(|e| {

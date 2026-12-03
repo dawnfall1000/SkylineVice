@@ -54,7 +54,7 @@
 //! through [`reader_resolver`] (registered with the reader-choke owner, which the
 //! draw/copy chokes call) or [`skylinevice_rawview_pool_is_native`].
 
-use crate::vk_device::with_startup_device;
+use crate::device_service::with_startup_device;
 use crate::startup_prim_misc::{
     Descriptor, Gpu, Layout, Object, Plan, Tables, ViewOwner, plan_buffer_view, plan_range_view,
 };
@@ -63,9 +63,9 @@ use ash::{Device, vk};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
-pub(crate) const PE_SHIFT: usize = 0x10000;
+pub const PE_SHIFT: usize = 0x10000;
 /// ELF VA of `RetailTextureSampledAuxiliaryVtable` (the vtable stock stores into the aux record).
-pub(crate) const AUX_VTABLE: usize = 0x0A39_8DE0;
+pub const AUX_VTABLE: usize = 0x0A39_8DE0;
 const CONVERSION_TABLE: usize = 0x09EC_51A0;
 const ALIAS_TABLE: usize = 0x09EC_5760;
 const BITS_TABLE: usize = 0x09E8_DC40;
@@ -75,11 +75,11 @@ const CONVERSION_LEN: usize = 0xB7;
 const ALIAS_ROWS: usize = 0x3D;
 const BITS_LEN: usize = 0x7F;
 
-pub(crate) const STOCK: u32 = 0;
-pub(crate) const NATIVE: u32 = 1;
-pub(crate) const STOP: u32 = 2;
+pub const STOCK: u32 = 0;
+pub const NATIVE: u32 = 1;
+pub const STOP: u32 = 2;
 /// The stock descriptor validation fails: the thunk takes the original INT 41.
-pub(crate) const FAILURE: u32 = 3;
+pub const FAILURE: u32 = 3;
 
 // ------------------------------------------------------------ guest tables
 
@@ -178,7 +178,7 @@ fn logical_bytes(object: &Object) -> Result<u64> {
 
 /// Stock `{first, count}` of the inlined whole-root view (`01357E72..01357EA8`,
 /// `01357176..`): 32-bit arithmetic exactly as emitted. `None` = empty root.
-pub(crate) fn whole_root_range(count: u32, stride: u32) -> Option<(u32, u32)> {
+pub fn whole_root_range(count: u32, stride: u32) -> Option<(u32, u32)> {
     let size = count.wrapping_mul(stride);
     if size == 0 {
         return None;
@@ -408,7 +408,6 @@ fn array_plan(object: &Object) -> Result<Option<Plan>> {
 ///
 /// # Safety
 /// `obj` is the root being placed; `image` the live PE base.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_rawview_pool_place(
     image: *const u8,
     obj: *const u8,
@@ -436,7 +435,6 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_place(
 ///
 /// # Safety
 /// As [`skylinevice_rawview_pool_place`].
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_rawview_pool_array(
     image: *const u8,
     obj: *const u8,
@@ -463,7 +461,6 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_array(
 ///
 /// # Safety
 /// `range` is the readable clipped pair stock reads.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_rawview_pool_index(
     image: *const u8,
     aux: *const u8,
@@ -505,7 +502,6 @@ fn retire_if_mine(image: *const u8, aux: *const u8) -> Result<u32> {
 
 /// Reader guard: 1 when `aux` carries a native alias of this owner (its `+0x18`
 /// is null by design), else 0.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_rawview_pool_is_native(image: *const u8, aux: *const u8) -> u32 {
     live_descriptor(image.addr(), aux.addr())
         .ok()
@@ -518,7 +514,6 @@ pub extern "sysv64" fn skylinevice_rawview_pool_is_native(image: *const u8, aux:
 ///
 /// # Safety
 /// `aux` is the auxiliary record being destroyed under serialized teardown.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_rawview_pool_retire(
     image: *const u8,
     aux: *const u8,
@@ -542,7 +537,7 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_retire(
 }
 
 /// The alias a recorder resolves from an auxiliary record; None when `aux` is not ours.
-pub(crate) fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
+pub fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
     Ok(with_pool(image, |pool| Ok(pool.owner.descriptor(aux).ok()))?.flatten())
 }
 
@@ -550,7 +545,7 @@ pub(crate) fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descrip
 /// when the alias is not typed, the root is unbacked, the format lacks
 /// `UNIFORM_TEXEL_BUFFER` or the element count exceeds `maxTexelBufferElements`:
 /// the storage-buffer range from [`live_descriptor`] stays the binding.
-pub(crate) fn texel_view(
+pub fn texel_view(
     gpu: &Gpu<'_>,
     image: usize,
     aux: usize,
@@ -566,7 +561,7 @@ pub(crate) fn texel_view(
             return Ok(None);
         };
         let stride = u64::from(
-            crate::vk_formats::engine_format_to_vk(code, 0)
+            sv_vkcore::vk_formats::engine_format_to_vk(code, 0)
                 .context("typed alias format left the verified table")?
                 .bytes_per_block
                 .max(1),
@@ -598,7 +593,7 @@ pub(crate) fn texel_view(
 }
 
 /// Run `work` on the owner (retain/release a lease, refresh a root).
-pub(crate) fn with_owner<T>(
+pub fn with_owner<T>(
     image: usize,
     work: impl FnOnce(&mut ViewOwner) -> Result<T>,
 ) -> Result<Option<T>> {
@@ -610,7 +605,7 @@ pub(crate) fn with_owner<T>(
 ///
 /// # Safety
 /// No in-flight device read of the root; `obj` is the live root.
-pub(crate) unsafe fn refresh(image: usize, obj: *const u8) -> Result<bool> {
+pub unsafe fn refresh(image: usize, obj: *const u8) -> Result<bool> {
     // SAFETY: caller contract.
     let object = unsafe {
         Object {
@@ -629,7 +624,7 @@ pub(crate) unsafe fn refresh(image: usize, obj: *const u8) -> Result<bool> {
 
 /// Device teardown (renderer pool drop, pool lock held by the caller: do not
 /// call `with_startup_device`). Texel views, then aliases, then roots.
-pub(crate) fn retire_device(device: &Device) -> bool {
+pub fn retire_device(device: &Device) -> bool {
     let mut state = POOL.lock().unwrap_or_else(|e| e.into_inner());
     let Some(mut pool) = state.take() else {
         return false;
@@ -657,7 +652,7 @@ impl Drop for PoolLease {
 /// `minStorageBufferOffsetAlignment` (VUID-VkWriteDescriptorSet-descriptorType-00328)
 /// and the shader adds `shader_offset` bytes to reach the first element.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct StorageRange {
+pub struct StorageRange {
     pub offset: u64,
     pub range: u64,
     pub shader_offset: u32,
@@ -666,7 +661,7 @@ pub(crate) struct StorageRange {
 /// Align a byte window `[offset, offset + len)` of a buffer to the device's
 /// storage-buffer rules. `None` when the window is empty or the aligned range
 /// exceeds `maxStorageBufferRange` (the caller then takes its failure path).
-pub(crate) fn storage_range(
+pub fn storage_range(
     offset: u64,
     len: u64,
     min_alignment: u64,
@@ -689,7 +684,7 @@ pub(crate) fn storage_range(
 /// Reader-choke adapter: register once with
 /// `startup_reader_chokes::register_resolver(startup_rawview_pool::reader_resolver)`.
 /// The binding is an aligned storage-buffer range plus `shader_offset`.
-pub(crate) fn reader_resolver(
+pub fn reader_resolver(
     image: usize,
     record: usize,
 ) -> Option<crate::startup_reader_chokes::NativeBinding> {

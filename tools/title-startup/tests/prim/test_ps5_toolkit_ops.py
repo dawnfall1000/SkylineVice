@@ -32,8 +32,9 @@ import installers.prim.attach_ps5_toolkit_ops as mod
 from installers.sched.attach_ps5_row188_189 import _pe
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
+from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
+
 ROOT = _SV_ROOT
-DEPS = ROOT / 'target/arena-host/release/deps'
 OUT = ROOT / 'target/wk-pr5'
 # The SMH stage PE carries survey UD2 stop traps (0f0b9090) over the same three sites, so it is not a baseline.
 STAGES = ('ps5-boot-current',)
@@ -96,16 +97,7 @@ def preflight():
 
 
 def build_dll():
-    OUT.mkdir(parents=True, exist_ok=True)
-    cmd = ['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-           '--cfg', 'reader_chokes_fixture', '--crate-name', 'toolkit_ops_fixture',
-           str(ROOT / 'crates/skylinevice-arena-host/tests/startup_toolkit_ops_fixture.rs'),
-           '--extern', f'ash={DEPS / "libash-1a73d902eb6b27d5.rlib"}',
-           '--extern', f'anyhow={DEPS / "libanyhow-f75d33db06c286de.rlib"}',
-           '-L', f'dependency={DEPS}', '--out-dir', str(OUT / 'fx')]
-    subprocess.run(cmd, check=True)
-    return OUT / 'fx/toolkit_ops_fixture.dll'
-
+    return build_probe(ROOT, OUT / 'fx', 'toolkit_ops_fixture', arena_fixture(ROOT, 'toolkit_ops'))
 
 def catalog(dll):
     """62 programs from the Rust table vs the IDA-derived catalog and xrefs."""

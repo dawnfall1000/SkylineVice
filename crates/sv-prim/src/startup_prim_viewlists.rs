@@ -148,7 +148,7 @@ static REGISTRY: Mutex<BTreeMap<usize, Image>> = Mutex::new(BTreeMap::new());
 
 /// Device teardown: drop every publication and its lease (after the alias
 /// producers that also hold them, before the roots they alias).
-pub(crate) fn retire_device() -> bool {
+pub fn retire_device() -> bool {
     let mut registry = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
     let live = registry.values().any(|image| !image.entries.is_empty());
     let drained = std::mem::take(&mut *registry);
@@ -468,7 +468,7 @@ fn begin(image: usize) -> Result<(), ViewError> {
     Ok(())
 }
 
-pub(crate) fn finish(image_id: usize, place: impl FnOnce(usize) -> Result<(), ViewError>) -> Result<(), ViewError> {
+pub fn finish(image_id: usize, place: impl FnOnce(usize) -> Result<(), ViewError>) -> Result<(), ViewError> {
     let mut pending = {
         let mut registry = REGISTRY.lock().map_err(|_| ViewError::Registry)?;
         let image = registry.get_mut(&image_id).ok_or(ViewError::Missing)?;
@@ -523,7 +523,7 @@ pub(crate) fn finish(image_id: usize, place: impl FnOnce(usize) -> Result<(), Vi
 
 /// Reset transient residence, not the logical declaration. Stock reset
 /// can call the job again without calling the producers; recipes must survive.
-pub(crate) fn invalidate(image_id: usize, retire: impl FnOnce(usize) -> Result<(), ViewError>) -> Result<(), ViewError> {
+pub fn invalidate(image_id: usize, retire: impl FnOnce(usize) -> Result<(), ViewError>) -> Result<(), ViewError> {
     if image_id == 0 {
         return Err(ViewError::Invalid);
     }
@@ -560,7 +560,7 @@ pub(crate) fn invalidate(image_id: usize, retire: impl FnOnce(usize) -> Result<(
     retired.map(|_| ())
 }
 
-pub(crate) fn bridge(operation: &str, result: Result<(), ViewError>) -> u32 {
+pub fn bridge(operation: &str, result: Result<(), ViewError>) -> u32 {
     match result {
         Ok(()) => 0,
         Err(error) => {
@@ -574,7 +574,6 @@ pub(crate) fn bridge(operation: &str, result: Result<(), ViewError>) -> u32 {
     }
 }
 
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_begin_viewlists(image: usize) -> u32 {
     bridge("begin", begin(image))
 }

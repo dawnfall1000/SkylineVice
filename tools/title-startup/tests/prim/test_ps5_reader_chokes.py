@@ -31,8 +31,9 @@ import capstone
 import installers.prim.attach_ps5_reader_chokes as mod
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
+from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
+
 ROOT = _SV_ROOT
-DEPS = ROOT / 'target/arena-host/release/deps'
 OUT = ROOT / 'target/wk-reader-chokes'
 STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
 U64, I32 = struct.Struct('<Q'), struct.Struct('<i')
@@ -101,16 +102,7 @@ def preflight():
 
 
 def build_dll():
-    OUT.mkdir(parents=True, exist_ok=True)
-    cmd = ['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-           '--cfg', 'reader_chokes_fixture', '--crate-name', 'reader_chokes_fixture',
-           str(ROOT / 'crates/skylinevice-arena-host/tests/startup_reader_chokes_fixture.rs'),
-           '--extern', f'ash={DEPS / "libash-1a73d902eb6b27d5.rlib"}',
-           '--extern', f'anyhow={DEPS / "libanyhow-f75d33db06c286de.rlib"}',
-           '-L', f'dependency={DEPS}', '--out-dir', str(OUT)]
-    subprocess.run(cmd, check=True)
-    return OUT / 'reader_chokes_fixture.dll'
-
+    return build_probe(ROOT, OUT, "reader_chokes_fixture", arena_fixture(ROOT, "reader_chokes"))
 
 def run_thunks(dll_path):
     k = C.WinDLL('kernel32', use_last_error=True)

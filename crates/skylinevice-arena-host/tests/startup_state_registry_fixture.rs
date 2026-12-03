@@ -9,8 +9,7 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 #![allow(dead_code)]
 
-#[path = "../src/prim/startup_state_registry.rs"]
-mod startup_state_registry;
+use sv_prim::startup_state_registry;
 
 use ash::{Device, Entry, Instance, vk};
 use startup_state_registry as reg;
@@ -882,4 +881,50 @@ pub extern "C" fn fixture_vk_pipeline(
             -1
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_intern(
+    image: *const u8,
+    key: *const u8,
+    kind: u32,
+) -> u32 {
+    unsafe { reg::skylinevice_state_registry_intern(image, key, kind) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
+    image: *const u8,
+    key: *const u8,
+    slot: u32,
+) -> u32 {
+    unsafe { reg::skylinevice_state_registry_pack_sampler(image, key, slot) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_state_registry_sampler_is_native(
+    image: *const u8,
+    slot: u32,
+) -> u32 {
+    reg::skylinevice_state_registry_sampler_is_native(image, slot)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_record(
+    image: *const u8,
+    key: *const u8,
+    record: *mut u8,
+    kind: u32,
+    id: u32,
+) -> u32 {
+    unsafe { reg::skylinevice_state_registry_record(image, key, record, kind, id) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_state_is_native(
+    image: *const u8,
+    kind: u32,
+    id: u32,
+) -> u32 {
+    unsafe { reg::skylinevice_state_registry_state_is_native(image, kind, id) }
 }

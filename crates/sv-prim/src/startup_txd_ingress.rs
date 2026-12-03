@@ -1,10 +1,10 @@
 //! Title boundary for the TxdStore relocation callback and its eager sampled views.
 
-use crate::startup_stream_scratch::startup_txd_pins::{PinnedDictionary, pin_dictionary};
-use crate::startup_txd_layout::{TxdLayout, TxdSourceDesc, plan_txd_layout};
+use sv_stream_bridge::startup_stream_scratch::startup_txd_pins::{PinnedDictionary, pin_dictionary};
+use sv_stream_bridge::startup_txd_layout::{TxdLayout, TxdSourceDesc, plan_txd_layout};
 use crate::startup_txd_view::{TxdSampledView, resolve_txd_sampled_view};
 use crate::startup_txd_views::{TxdDictionaryIdentity, TxdViewIdentity, create_startup_txd_view};
-use crate::stream_upload::{EagerTextureDesc, EagerTextureKind, EagerTextureMip};
+use sv_stream_bridge::stream_upload::{EagerTextureDesc, EagerTextureKind, EagerTextureMip};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::cell::RefCell;
@@ -101,7 +101,6 @@ unsafe fn open_dictionary(
 /// # Safety
 /// The byte-checked bridge passes the live image, RDI, R15 and RDX. Stock
 /// ordering must place the callback after the completed mounted-read receipt.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
     image: *const u8,
     store: *const u8,
@@ -129,7 +128,6 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_txd_views(
 
 /// Leave the scope after the original store callback and before its result
 /// is published. A failed or incomplete generation cannot proceed.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_finish_startup_txd_views() -> i32 {
     let Some(scope) = DICTIONARY.with_borrow_mut(Option::take) else {
         return 0;
@@ -201,7 +199,6 @@ fn recipe(scope: &DictionaryScope, image: *const u8, texture: &[u8; 0x60]) -> Re
 ///
 /// # Safety
 /// The bridge supplies the genuine texture and stock stack request.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_check_startup_txd_backing(
     image: *const u8,
     texture: *const u8,
@@ -364,7 +361,6 @@ unsafe fn create(
 /// # Safety
 /// The checked call supplies the current image, relocated title texture,
 /// and the stock normalized stack request (original RDI and RSI).
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_create_startup_txd_view(
     image: *const u8,
     texture: *const u8,

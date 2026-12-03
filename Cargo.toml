@@ -20,6 +20,7 @@ members = [
     "crates/sv-vkcore",
     "crates/sv-effects",
     "crates/sv-frame",
+    "crates/sv-prim",
     "crates/sv-av",
     "crates/sv-quality",
     "crates/sv-rt",

@@ -3,7 +3,7 @@
 
 use super::{ImageRole, Lease};
 use super::{Recording, Tracked, attachment_state, transition};
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use ash::vk::Handle;
@@ -22,14 +22,14 @@ const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
 const OP_RECORD: u32 = 0x2000_0000;
 
-pub(crate) type DeferredRecorder =
+pub type DeferredRecorder =
     fn(usize, usize, &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool>;
 static DEFERRED_RECORDER: std::sync::OnceLock<DeferredRecorder> = std::sync::OnceLock::new();
 
 /// The recorder must explicitly own `(image, guest context)` and provide an
 /// active primary graphics recording outside all render scopes. Return false
 /// only for a positively stock context; error for an inactive native owner.
-pub(crate) fn register_recorder(recorder: DeferredRecorder) -> Result<()> {
+pub fn register_recorder(recorder: DeferredRecorder) -> Result<()> {
     DEFERRED_RECORDER
         .set(recorder)
         .map_err(|_| anyhow::anyhow!("deferred recorder already registered"))
@@ -38,7 +38,7 @@ pub(crate) fn register_recorder(recorder: DeferredRecorder) -> Result<()> {
 /// Identity captured by the worker at frame begin, never inferred from the
 /// first deferred call. A null guest slot is not a wildcard or a stock route.
 #[derive(Clone, Copy)]
-pub(crate) struct FrameIdentity {
+pub struct FrameIdentity {
     image: usize,
     guest_tls: usize,
     guest_ctx: usize,
@@ -46,7 +46,7 @@ pub(crate) struct FrameIdentity {
 }
 
 impl FrameIdentity {
-    pub(crate) fn new(
+    pub fn new(
         image: usize,
         guest_tls: usize,
         guest_ctx: usize,
@@ -65,8 +65,7 @@ impl FrameIdentity {
 /// Translated retail reads use GS:[58] → TLS[index] + 0x1340 for FS:[0].
 /// SAFETY: `image` is the current mapped retail PE and this is its callback
 /// thread. Call only with the worker's independently checked image base.
-#[cfg(not(reader_deferred_fixture))]
-pub(crate) unsafe fn guest_thread_context(image: usize) -> (usize, usize) {
+pub unsafe fn guest_thread_context(image: usize) -> (usize, usize) {
     let blocks: usize;
     unsafe {
         core::arch::asm!("mov {}, gs:[0x58]", out(reg) blocks, options(nostack, readonly, preserves_flags));
@@ -89,7 +88,7 @@ pub(crate) unsafe fn guest_thread_context(image: usize) -> (usize, usize) {
 /// mutable borrow; never call this from inside one or let a scope span guest
 /// code. No independent submit, queue lookup or CPU wait.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn record_on_frame(
+pub fn record_on_frame(
     commands: &mut FrameCommands,
     device: &ash::Device,
     owner: FrameIdentity,
@@ -193,8 +192,9 @@ struct DepthRoot {
     lease: Lease,
 }
 
-#[cfg(not(reader_deferred_fixture))]
 unsafe fn resolve_depth_root(image: usize, backing: usize) -> Option<DepthRoot> {
+    #[cfg(feature = "fixture-support")]
+    if let Some(root) = fixture_depth_root(image, backing) { return Some(root); }
     let root = crate::startup_prim_texfamily::resolve_backing(image, backing)?;
     // The title owns the live CPU backing until this call returns. Only
     // the flags written by TexFamily itself are read after the owner lookup.
@@ -210,12 +210,12 @@ unsafe fn resolve_depth_root(image: usize, backing: usize) -> Option<DepthRoot> 
     })
 }
 
-#[cfg(reader_deferred_fixture)]
+#[cfg(feature = "fixture-support")]
 static TEST_ROOT: std::sync::Mutex<Option<((usize, usize), DepthRoot)>> =
     std::sync::Mutex::new(None);
 
-#[cfg(reader_deferred_fixture)]
-unsafe fn resolve_depth_root(image: usize, backing: usize) -> Option<DepthRoot> {
+#[cfg(feature = "fixture-support")]
+fn fixture_depth_root(image: usize, backing: usize) -> Option<DepthRoot> {
     let roots = TEST_ROOT.lock().ok()?;
     let (key, root) = roots.as_ref()?;
     (*key == (image, backing)).then(|| DepthRoot {
@@ -224,8 +224,8 @@ unsafe fn resolve_depth_root(image: usize, backing: usize) -> Option<DepthRoot> 
     })
 }
 
-#[cfg(reader_deferred_fixture)]
-pub(crate) fn fixture_root(image: usize, backing: usize, vk_image: vk::Image, lease: Lease) {
+#[cfg(feature = "fixture-support")]
+pub fn fixture_root(image: usize, backing: usize, vk_image: vk::Image, lease: Lease) {
     *TEST_ROOT.lock().unwrap() = Some((
         (image, backing),
         DepthRoot {
@@ -288,7 +288,6 @@ fn status(site: u32, work: impl FnOnce() -> Result<u32>) -> u32 {
 /// SAFETY: Called only by the 22DF0 thunk. `records` points to the stock
 /// decoder's stack-owned normalized array. A present recorder must refuse
 /// foreign contexts/queues and calls inside an open rendering scope.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
     image: usize,
     dcb: usize,
@@ -309,7 +308,6 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
 
 /// SAFETY: Called only after 08534F70 drains its existing list. `backing` is
 /// the stock engine pointer, which is not dereferenced before owner admission.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_deferred_depth_clear(
     image: usize,
     ctx: usize,

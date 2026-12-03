@@ -40,12 +40,12 @@ use std::sync::Mutex;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 
-pub(crate) const PE_SHIFT: usize = 0x10000;
+pub const PE_SHIFT: usize = 0x10000;
 
 /// Native statuses a thunk maps to a continuation.
-pub(crate) const STOCK: u32 = 0;
-pub(crate) const NATIVE: u32 = 1;
-pub(crate) const STOP: u32 = 2;
+pub const STOCK: u32 = 0;
+pub const NATIVE: u32 = 1;
+pub const STOP: u32 = 2;
 
 // ---------------------------------------------------------------------------
 // Guest layout (ELF VAs; the image maps VA + PE_SHIFT)
@@ -54,7 +54,7 @@ pub(crate) const STOP: u32 = 2;
 /// One stock interner table (header at `base`: u32 capacity, u32 count, hash
 /// table pointer at +8, record pointers `+0x10+8*id`).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Interner {
+pub struct Interner {
     pub base: usize,
     /// Offset of the verbatim key copy of id 0 (written on a miss only).
     pub key_off: usize,
@@ -64,21 +64,21 @@ pub(crate) struct Interner {
     pub ids: usize,
 }
 
-pub(crate) const COLOR: Interner = Interner {
+pub const COLOR: Interner = Interner {
     base: 0x0E38_77F0,
     key_off: 0x1812,
     key_len: 68,
     refcount_off: 0x1010,
     ids: 512,
 };
-pub(crate) const DEPTH: Interner = Interner {
+pub const DEPTH: Interner = Interner {
     base: 0x0E38_51E0,
     key_off: 0x0CBA,
     key_len: 24,
     refcount_off: 0x0880,
     ids: 270,
 };
-pub(crate) const RASTER: Interner = Interner {
+pub const RASTER: Interner = Interner {
     base: 0x0E38_4990,
     key_off: 0x036C,
     key_len: 16,
@@ -87,30 +87,30 @@ pub(crate) const RASTER: Interner = Interner {
 };
 
 /// `SamplerDescriptorCpuTable`: pointer to the 0x800-byte console S# table.
-pub(crate) const SAMPLER_TABLE_CELL: usize = 0x0E3B_ECD0;
+pub const SAMPLER_TABLE_CELL: usize = 0x0E3B_ECD0;
 /// 16-byte descriptors in the stock table (0x800 bytes).
-pub(crate) const SAMPLER_SLOTS: u32 = 0x80;
+pub const SAMPLER_SLOTS: u32 = 0x80;
 /// Title constant pool read by the packer at `0394D453` (`flags >> 7` index).
-pub(crate) const REDUCTION_TABLE: usize = 0x09AB_D970;
+pub const REDUCTION_TABLE: usize = 0x09AB_D970;
 
 const KIND_COLOR: u32 = 0;
 const KIND_DEPTH: u32 = 1;
 const KIND_RASTER: u32 = 2;
 
-pub(crate) type ColorKey = [u8; 68];
-pub(crate) type DepthKey = [u8; 24];
-pub(crate) type RasterKey = [u8; 16];
-pub(crate) type SamplerKey = [u8; 36];
+pub type ColorKey = [u8; 68];
+pub type DepthKey = [u8; 24];
+pub type RasterKey = [u8; 16];
+pub type SamplerKey = [u8; 36];
 
 // ---------------------------------------------------------------------------
 // Shared startup descriptions: the existing renderer publication remains the
 // owner; these helpers do not allocate another slot, record, or Vulkan object.
-pub(crate) const DEFAULT_SAMPLER_KEY: SamplerKey = [
+pub const DEFAULT_SAMPLER_KEY: SamplerKey = [
     0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0x40, 0x41,
 ];
 
-pub(crate) fn default_sampler() -> (SamplerSpec, f32) {
+pub fn default_sampler() -> (SamplerSpec, f32) {
     let spec = SamplerSpec::from_key(&DEFAULT_SAMPLER_KEY, &|index| {
         assert_eq!(index, 0);
         0
@@ -123,11 +123,11 @@ pub(crate) fn default_sampler() -> (SamplerSpec, f32) {
 
 /// The stock key preserves eight channel requests even though the hardware
 /// packet broadcasts slot zero when the independent-target bit is clear.
-pub(crate) fn default_color_requests(mask: u8) -> [bool; 8] {
+pub fn default_color_requests(mask: u8) -> [bool; 8] {
     std::array::from_fn(|slot| mask & (1 << slot) != 0)
 }
 
-pub(crate) fn default_blends() -> [AttachmentBlend; 12] {
+pub fn default_blends() -> [AttachmentBlend; 12] {
     // Slot-zero bytes of the twelve original calls at 08544104..085442CB.
     // Other slots are irrelevant to effective state (independent byte zero).
     static BLENDS: std::sync::OnceLock<[AttachmentBlend; 12]> = std::sync::OnceLock::new();
@@ -164,7 +164,7 @@ pub(crate) fn default_blends() -> [AttachmentBlend; 12] {
 /// Engine compare code, used by the depth, stencil and sampler keys. The stock
 /// packers compute `(code-2) < 7 ? code-1 : 0` into the hardware enumeration
 /// NEVER, LESS, EQUAL, LEQUAL, GREATER, NOTEQUAL, GEQUAL, ALWAYS.
-pub(crate) fn compare_op(code: u8) -> vk::CompareOp {
+pub fn compare_op(code: u8) -> vk::CompareOp {
     use vk::CompareOp as C;
     if code.wrapping_sub(2) < 7 {
         [
@@ -186,14 +186,14 @@ pub(crate) fn compare_op(code: u8) -> vk::CompareOp {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct BlendEq {
+pub struct BlendEq {
     pub src: vk::BlendFactor,
     pub dst: vk::BlendFactor,
     pub op: vk::BlendOp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct AttachmentBlend {
+pub struct AttachmentBlend {
     pub color: BlendEq,
     pub alpha: BlendEq,
 }
@@ -201,7 +201,7 @@ pub(crate) struct AttachmentBlend {
 /// Same shape as `startup_output::StartupColorState` so the published startup
 /// defaults can be adopted field for field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct ColorBlendState {
+pub struct ColorBlendState {
     /// Key `+1`: nonzero selects per-target data, zero broadcasts target 0.
     pub independent_targets: bool,
     pub blends: [Option<AttachmentBlend>; 8],
@@ -271,7 +271,7 @@ impl ColorBlendState {
     /// Decode the 68-byte engine key. Slot `k` lives at `+4+8k`: `[0]` blend
     /// enable (==1), `[1..=3]` colour src/dst/op, `[4..=6]` alpha src/dst/op,
     /// `[7]` write mask.
-    pub(crate) fn from_key(key: &ColorKey) -> Result<Self> {
+    pub fn from_key(key: &ColorKey) -> Result<Self> {
         let independent = key[1] != 0;
         let slot_bytes =
             |slot: usize| -> &[u8] { &key[4 + 8 * (if independent { slot } else { 0 })..][..8] };
@@ -313,7 +313,7 @@ impl ColorBlendState {
     }
 
     /// Vulkan attachment state for target `slot`.
-    pub(crate) fn attachment(&self, slot: usize) -> vk::PipelineColorBlendAttachmentState {
+    pub fn attachment(&self, slot: usize) -> vk::PipelineColorBlendAttachmentState {
         let state = vk::PipelineColorBlendAttachmentState::default().color_write_mask(
             vk::ColorComponentFlags::from_raw(u32::from(self.masks[slot])),
         );
@@ -336,7 +336,7 @@ impl ColorBlendState {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct StencilFace {
+pub struct StencilFace {
     pub fail: vk::StencilOp,
     pub pass: vk::StencilOp,
     pub depth_fail: vk::StencilOp,
@@ -349,7 +349,7 @@ pub(crate) struct StencilFace {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct DepthStencilState {
+pub struct DepthStencilState {
     pub depth_test: bool,
     pub depth_write: bool,
     pub depth_compare: vk::CompareOp,
@@ -382,7 +382,7 @@ fn stencil_op(code: u8) -> vk::StencilOp {
 }
 
 impl DepthStencilState {
-    pub(crate) fn from_key(key: &DepthKey) -> Result<Self> {
+    pub fn from_key(key: &DepthKey) -> Result<Self> {
         ensure!(
             key[0] <= 1 && key[1] <= 1 && key[3] <= 1 && key[14] <= 1 && key[15] <= 1,
             "depth/stencil flag byte is not boolean; stock would add it into neighbouring bits"
@@ -418,7 +418,7 @@ impl DepthStencilState {
 
     /// Vulkan description. The stencil reference is dynamic (set per draw), so
     /// it is zero here; the ADD/SUB operand is only representable as 1.
-    pub(crate) fn to_vk(&self) -> Result<vk::PipelineDepthStencilStateCreateInfo<'static>> {
+    pub fn to_vk(&self) -> Result<vk::PipelineDepthStencilStateCreateInfo<'static>> {
         let face = |f: &StencilFace| -> Result<vk::StencilOpState> {
             let uses_operand = [f.fail, f.pass, f.depth_fail].iter().any(|op| {
                 matches!(
@@ -467,7 +467,7 @@ impl DepthStencilState {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct RasterState {
+pub struct RasterState {
     pub polygon_mode: vk::PolygonMode,
     pub cull_mode: vk::CullModeFlags,
     /// Console FACE bit: key `+2 == 1` is counter-clockwise (hardware FACE 0).
@@ -491,7 +491,7 @@ pub(crate) struct RasterState {
 }
 
 impl RasterState {
-    pub(crate) fn from_key(key: &RasterKey) -> Result<Self> {
+    pub fn from_key(key: &RasterKey) -> Result<Self> {
         let slope = f32::from_le_bytes(key[8..12].try_into().unwrap());
         let clamp = f32::from_le_bytes(key[4..8].try_into().unwrap());
         Ok(Self {
@@ -520,11 +520,11 @@ impl RasterState {
         })
     }
 
-    pub(crate) fn bias_enabled(&self) -> bool {
+    pub fn bias_enabled(&self) -> bool {
         self.force_bias || f32::from_bits(self.bias_slope_bits) != 0.0
     }
 
-    pub(crate) fn to_vk(&self) -> vk::PipelineRasterizationStateCreateInfo<'static> {
+    pub fn to_vk(&self) -> vk::PipelineRasterizationStateCreateInfo<'static> {
         vk::PipelineRasterizationStateCreateInfo::default()
             .depth_clamp_enable(self.depth_clamp)
             .rasterizer_discard_enable(false)
@@ -544,7 +544,7 @@ impl RasterState {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Border {
+pub enum Border {
     TransparentBlack,
     OpaqueBlack,
     OpaqueWhite,
@@ -553,7 +553,7 @@ pub(crate) enum Border {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct SamplerSpec {
+pub struct SamplerSpec {
     pub mag: vk::Filter,
     pub min: vk::Filter,
     pub mipmap: vk::SamplerMipmapMode,
@@ -567,7 +567,7 @@ pub(crate) struct SamplerSpec {
     pub reduction: vk::SamplerReductionMode,
 }
 
-pub(crate) const SAMPLER_MAX_LOD: f32 = 4095.0 / 256.0;
+pub const SAMPLER_MAX_LOD: f32 = 4095.0 / 256.0;
 
 fn engine_address_mode(code: u8) -> Result<vk::SamplerAddressMode> {
     use vk::SamplerAddressMode as A;
@@ -590,7 +590,7 @@ impl SamplerSpec {
     /// reduction mode through `reduction_table`), `+12` border RGBA f32x4.
     /// `+0` (slot tag), `+0x1c` and `+0x20` are identity only: the packer never
     /// reads the last two and the LOD range is fixed at 0..4095/256.
-    pub(crate) fn from_key(
+    pub fn from_key(
         key: &SamplerKey,
         reduction_table: &dyn Fn(usize) -> u32,
     ) -> Result<Self> {
@@ -692,14 +692,14 @@ impl SamplerSpec {
         })
     }
 
-    pub(crate) fn mip_lod_bias(&self) -> f32 {
+    pub fn mip_lod_bias(&self) -> f32 {
         f32::from(self.lod_bias_sixteenths) / 16.0
     }
 }
 
 /// What the device the sampler is created on actually enabled.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct SamplerCaps {
+pub struct SamplerCaps {
     /// `Some(maxSamplerAnisotropy)` when `samplerAnisotropy` is enabled.
     pub anisotropy: Option<f32>,
     /// `maxSamplerLodBias` from the selected physical device.
@@ -714,7 +714,7 @@ pub(crate) struct SamplerCaps {
 
 /// Create the Vulkan sampler for `spec`. Requirements the device lacks fail
 /// here (Vulkan spec, `VkSamplerCreateInfo` valid usage); nothing is approximated.
-pub(crate) fn create_sampler(
+pub fn create_sampler(
     device: &Device,
     caps: &SamplerCaps,
     spec: &SamplerSpec,
@@ -902,7 +902,7 @@ fn entry_state<T: Copy>(entry: &Entry<T>) -> Result<T> {
 ///
 /// # Safety
 /// `image` must be the title image.
-pub(crate) unsafe fn color_state(image: usize, id: u32) -> Result<Option<ColorBlendState>> {
+pub unsafe fn color_state(image: usize, id: u32) -> Result<Option<ColorBlendState>> {
     let Some(key) = (unsafe { live_key::<68>(image, COLOR, id) }) else {
         return Ok(None);
     };
@@ -916,7 +916,7 @@ pub(crate) unsafe fn color_state(image: usize, id: u32) -> Result<Option<ColorBl
 ///
 /// # Safety
 /// `image` must be the title image.
-pub(crate) unsafe fn depth_state(image: usize, id: u32) -> Result<Option<DepthStencilState>> {
+pub unsafe fn depth_state(image: usize, id: u32) -> Result<Option<DepthStencilState>> {
     let Some(key) = (unsafe { live_key::<24>(image, DEPTH, id) }) else {
         return Ok(None);
     };
@@ -933,7 +933,7 @@ pub(crate) unsafe fn depth_state(image: usize, id: u32) -> Result<Option<DepthSt
 ///
 /// # Safety
 /// `image` must be the title image.
-pub(crate) unsafe fn raster_state(image: usize, id: u32) -> Result<Option<RasterState>> {
+pub unsafe fn raster_state(image: usize, id: u32) -> Result<Option<RasterState>> {
     let Some(key) = (unsafe { live_key::<16>(image, RASTER, id) }) else {
         return Ok(None);
     };
@@ -954,7 +954,7 @@ fn observe_color_once(registry: &mut Registry, key: &ColorKey) {
 }
 
 /// Native sampler description of console slot `slot`, as last packed.
-pub(crate) fn sampler_spec(image: usize, slot: u32) -> Result<Option<SamplerSpec>> {
+pub fn sampler_spec(image: usize, slot: u32) -> Result<Option<SamplerSpec>> {
     with_registry(image, |r| match r.slots.get(&slot) {
         None => Ok(None),
         Some(s) => s.spec.clone().map(Some).map_err(|e| anyhow::anyhow!("{e}")),
@@ -964,7 +964,7 @@ pub(crate) fn sampler_spec(image: usize, slot: u32) -> Result<Option<SamplerSpec
 /// Vulkan sampler of engine slot `slot`. The binding, not the packed compare
 /// bits, determines whether the shader performs depth comparison. Dedup is by
 /// the effective description (including compare use) and the Vulkan device.
-pub(crate) fn sampler_for_slot(
+pub fn sampler_for_slot(
     device: &Device,
     caps: &SamplerCaps,
     image: usize,
@@ -990,7 +990,7 @@ pub(crate) fn sampler_for_slot(
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Stats {
+pub struct Stats {
     pub colors: usize,
     pub depths: usize,
     pub rasters: usize,
@@ -1000,7 +1000,7 @@ pub(crate) struct Stats {
     pub observed: u64,
 }
 
-pub(crate) fn stats(image: usize) -> Stats {
+pub fn stats(image: usize) -> Stats {
     with_registry(image, |r| {
         let mut specs: Vec<&SamplerSpec> = r
             .slots
@@ -1026,7 +1026,7 @@ pub(crate) fn stats(image: usize) -> Stats {
 
 /// Device teardown (device idle): destroy the samplers, drop every record.
 /// Returns whether the registry held anything.
-pub(crate) fn retire_device(device: &Device) -> bool {
+pub fn retire_device(device: &Device) -> bool {
     let mut guard = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
     use ash::vk::Handle;
     let Some(registry) = guard.as_mut() else {
@@ -1060,7 +1060,6 @@ pub(crate) fn retire_device(device: &Device) -> bool {
 /// # Safety
 /// `image` is the title image; `key` is the interner's `rdi` (readable for the
 /// key size of `kind`).
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_state_registry_intern(
     image: *const u8,
     key: *const u8,
@@ -1092,7 +1091,7 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_intern(
 /// The claim lasts until the renderer has quiesced and the registry is retired.
 /// # Safety
 /// Every route that would use the absent descriptor table must be native or guarded.
-pub(crate) unsafe fn claim_sampler_table(image: usize) -> Result<()> {
+pub unsafe fn claim_sampler_table(image: usize) -> Result<()> {
     ensure!(image != 0, "missing title image");
     with_registry(image, |r| {
         r.sampler_owner = true;
@@ -1107,7 +1106,6 @@ pub(crate) unsafe fn claim_sampler_table(image: usize) -> Result<()> {
 ///
 /// # Safety
 /// `image` is the title image; `key` points at the 36-byte description.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
     image: *const u8,
     key: *const u8,
@@ -1144,7 +1142,6 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
 
 /// Reader guard for consumers of `SamplerDescriptorCpuTable[slot]`: 1 when the
 /// slot is owned by the registry, 0 otherwise.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_state_registry_sampler_is_native(
     image: *const u8,
     slot: u32,
@@ -1163,7 +1160,7 @@ pub extern "sysv64" fn skylinevice_state_registry_sampler_is_native(
 /// # Safety
 /// The renderer owner must have replaced or guarded all console-image readers
 /// for the lifetime of the live interner caches. Observe-only is the default.
-pub(crate) unsafe fn claim_draw_records(image: usize) -> Result<()> {
+pub unsafe fn claim_draw_records(image: usize) -> Result<()> {
     ensure!(image != 0, "missing title image");
     with_registry(image, |r| {
         r.draw_owner = true;
@@ -1176,7 +1173,6 @@ pub(crate) unsafe fn claim_draw_records(image: usize) -> Result<()> {
 /// # Safety
 /// `key` is the current title key, and `record` is a fresh writable title record
 /// (48 bytes for depth, 96 otherwise) or null on the stock failure branch.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_state_registry_record(
     image: *const u8,
     key: *const u8,
@@ -1253,7 +1249,6 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_record(
 ///
 /// # Safety
 /// `image` must be the title image.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_state_registry_state_is_native(
     image: *const u8,
     kind: u32,

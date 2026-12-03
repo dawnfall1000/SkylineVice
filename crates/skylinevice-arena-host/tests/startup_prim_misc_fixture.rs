@@ -57,9 +57,10 @@ mod vk_device {
     }
 }
 
-use sv_vkcore::vk_buffers;
-#[path = "../src/prim/startup_prim_misc.rs"]
-mod startup_prim_misc;
+#[path = "../src/abi/startup_prim_exports.rs"]
+mod startup_prim_exports;
+
+use sv_prim::startup_prim_misc;
 
 use ash::vk;
 use startup_prim_misc::{Layout, live_descriptor};
@@ -163,6 +164,10 @@ pub extern "C" fn fixture_live_views(image: usize) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_device_name(out: *mut u8, cap: usize) -> usize {
+    sv_prim::register_fixture_device(|| {
+        let d = vk_device::dev();
+        (&d.instance, d.physical, &d.device)
+    });
     let d = vk_device::dev();
     let props = unsafe { d.instance.get_physical_device_properties(d.physical) };
     let name = props.device_name_as_c_str().unwrap().to_bytes();

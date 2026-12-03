@@ -26,8 +26,10 @@ import installers.prim.attach_ps5_prim_viewlists as edge
 from tests.sched.test_ps5_row180_nested_subsurface import readers
 from tests.sched.test_ps5_row252_placement import FIXTURE as PLACEMENT_FIXTURE, assemble
 
+from tests.prim.prim_fixture_cargo import build_code
+
 ROOT = _SV_ROOT
-SRC = ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_viewlists.rs"
+ARENA_SRC = ROOT / "crates/skylinevice-arena-host/src"
 OUT = ROOT / "target/wk-prim-viewlists"
 DEPS = ROOT / "target/arena-host/release/deps"
 ASH = DEPS / "libash-1a73d902eb6b27d5.rlib"
@@ -95,8 +97,10 @@ def combined():
 FIXTURE = r'''
 #![allow(dead_code, unused_imports)]
 __PLACEMENT__
-#[path = "__SRC__"]
-mod startup_prim_viewlists;
+#[path = "__EXPORTS__"]
+mod startup_prim_exports;
+use sv_prim::startup_prim_viewlists;
+use sv_core::startup_guard_log;
 #[path = "__ROW252_VIEWS__"]
 mod startup_row252_views;
 #[path = "__FORMATS__"]
@@ -313,8 +317,7 @@ pub extern "system" fn fixture_retire(image: usize) {
 
 def compile_fixture():
     OUT.mkdir(parents=True, exist_ok=True)
-    code, dll = OUT / 'fixture.rs', OUT / 'viewlists_fixture.dll'
-    src = SRC.parent
+    src = ARENA_SRC
     transition = (src / 'post/startup_transient_transition.rs').read_text(encoding='utf-8')
     start = transition.index('#[derive(Clone, Copy, PartialEq, Eq)]\npub(crate) struct TransientViews')
     end = transition.index('unsafe fn inspect_color_rebuilds')
@@ -325,25 +328,21 @@ def compile_fixture():
     placement = PLACEMENT_FIXTURE[PLACEMENT_FIXTURE.index('mod startup_output {'):
                                   PLACEMENT_FIXTURE.index('\nuse ash::vk;\nuse anyhow::{Context, Result, ensure};')]
     replacements = {
-        '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
+        '__BRIDGE__': 'pub(crate) use sv_core::startup_guard_log::effect_bridge_result;',
         '__LOCK__': extract('pub(crate) unsafe fn frame_ring_lock'),
         '__TRANSITION__': transition[start:end],
         '__FRAME__': (src.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix(),
         '__PLAN__': (src / 'post/startup_transient_placement_plan.rs').as_posix(),
         '__OWNER__': (src / 'sched/startup_row252_placement.rs').as_posix(),
         '__FORMATS__': (ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix(),
-        '__SRC__': SRC.as_posix(),
+        '__EXPORTS__': (ROOT / 'crates/skylinevice-arena-host/src/abi/startup_prim_exports.rs').as_posix(),
         '__ROW252_VIEWS__': (_SV_ROOT / "crates/skylinevice-arena-host/src/sched/startup_row252_views.rs").as_posix(),
     }
     placement = placement.replace('#[path = "__FORMATS__"]\nmod vk_formats;', '')
     build = FIXTURE.replace('__PLACEMENT__', placement)
     for placeholder, replacement in replacements.items():
         build = build.replace(placeholder, replacement)
-    code.write_text(build, encoding='utf-8')
-    subprocess.run(['rustc', '--edition=2024', '--crate-type=cdylib', '-O', str(code),
-                    '-L', f'dependency={DEPS}', '--extern', f'ash={ASH}',
-                    '--extern', f'anyhow={DEPS / "libanyhow-f75d33db06c286de.rlib"}', '-o', str(dll)], check=True)
-    return dll
+    return build_code(ROOT, OUT, 'viewlists_fixture', build)
 
 
 def execute(scene, iats, patches, dll_path):

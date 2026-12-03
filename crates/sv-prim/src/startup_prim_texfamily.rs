@@ -19,19 +19,19 @@ use ash::{Device, Instance, vk};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}};
 
-use crate::vk_device::with_startup_device;
+use crate::device_service::with_startup_device;
 
-pub(crate) const STOCK: u32 = 0;
-pub(crate) const DONE: u32 = 1;
-pub(crate) const REJECT: u32 = 2;
+pub const STOCK: u32 = 0;
+pub const DONE: u32 = 1;
+pub const REJECT: u32 = 2;
 
-pub(crate) const WHICH_ROOT: u32 = 0; // 01BC6540
-pub(crate) const WHICH_SAMPLED_VIEW: u32 = 1; // 01BCA490
-pub(crate) const WHICH_DEPTH_VIEW: u32 = 2; // 01BCA250
-pub(crate) const WHICH_STATE_BLOCK: u32 = 3; // 01BCB3A0
-pub(crate) const WHICH_AUX_COLOR_VIEW: u32 = 4; // 01BC71C0
-pub(crate) const WHICH_TEXTURE_BACKING: u32 = 5; // 01BCBCD0
-pub(crate) const WHICH_COLOR_BACKING: u32 = 6; // 01BC7E10
+pub const WHICH_ROOT: u32 = 0; // 01BC6540
+pub const WHICH_SAMPLED_VIEW: u32 = 1; // 01BCA490
+pub const WHICH_DEPTH_VIEW: u32 = 2; // 01BCA250
+pub const WHICH_STATE_BLOCK: u32 = 3; // 01BCB3A0
+pub const WHICH_AUX_COLOR_VIEW: u32 = 4; // 01BC71C0
+pub const WHICH_TEXTURE_BACKING: u32 = 5; // 01BCBCD0
+pub const WHICH_COLOR_BACKING: u32 = 6; // 01BC7E10
 
 const PE: usize = 0x10000;
 const VT_BACKING: usize = 0x0A39_8C50;
@@ -44,7 +44,7 @@ const ALLOCATOR_CELL: usize = 0x0E79_11A8;
 const FORMAT_BITS: usize = 0x09E8_DC40; // dword per engine format-1
 const STATE_TABLE: usize = 0x09E8_0880; // dword per resource state kind
 const REGISTRY_FREELIST: usize = 0x0E3B_51E0; // qword; null until unported device init runs
-pub(crate) const TOKEN_MAGIC: u32 = 0x3146_5854; // "TXF1"
+pub const TOKEN_MAGIC: u32 = 0x3146_5854; // "TXF1"
 
 // Saved-register frame written by the shared thunk prologue (`_SAVE`), qword indices.
 const F_R9: usize = 2;
@@ -69,22 +69,22 @@ unsafe fn wr<T: Copy>(p: usize, v: T) {
 }
 
 // ---------------------------------------------------------------- local format shim
-// Same signature as `crate::vk_formats::engine_format_to_vk` (published in
+// Same signature as `sv_vkcore::vk_formats::engine_format_to_vk` (published in
 // target/prim-formats-api.md). Replace this module by that `use` when it lands.
-pub(crate) mod formats {
-    //! Integrated: the central title table (`crate::vk_formats`),
+pub mod formats {
+    //! Integrated: the central title table (`sv_vkcore::vk_formats`),
     //! restricted to this owner's former non-block colour code set. Non-identity
     //! lane routes (15/57/5B/41/73/7F) are refused (stock replay), except the codes in
     //! `SWIZZLED_SAMPLED_CODES` (0x57), which sampled views serve with a component mapping.
-    pub(crate) use crate::vk_formats::EngineVkFormat;
+    pub use sv_vkcore::vk_formats::EngineVkFormat;
 
     const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x47, 0x55, 0x56, 0x57, 0x5b, 0x73, 0x76, 0x7f];
 
-    pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
+    pub fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
             return None;
         }
-        crate::vk_formats::engine_format_to_vk(code, view_mode)
+        sv_vkcore::vk_formats::engine_format_to_vk(code, view_mode)
             .filter(|m| is_identity(m.swizzle))
     }
 
@@ -96,20 +96,20 @@ pub(crate) mod formats {
     const SWIZZLED_SAMPLED_CODES: &[u8] = &[0x57];
 
     /// Mapping-aware table lookup used by the image and view builders of this owner.
-    pub(crate) fn engine_format_to_vk_mapped(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
+    pub fn engine_format_to_vk_mapped(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
             return None;
         }
-        crate::vk_formats::engine_format_to_vk(code, view_mode)
+        sv_vkcore::vk_formats::engine_format_to_vk(code, view_mode)
             .filter(|m| is_identity(m.swizzle) || SWIZZLED_SAMPLED_CODES.contains(&code))
     }
 
-    pub(crate) fn is_identity(c: ash::vk::ComponentMapping) -> bool {
+    pub fn is_identity(c: ash::vk::ComponentMapping) -> bool {
         let i = ash::vk::ComponentSwizzle::IDENTITY;
         [c.r, c.g, c.b, c.a] == [i; 4]
     }
 
-    pub(crate) fn same_swizzle(a: ash::vk::ComponentMapping, b: ash::vk::ComponentMapping) -> bool {
+    pub fn same_swizzle(a: ash::vk::ComponentMapping, b: ash::vk::ComponentMapping) -> bool {
         [a.r, a.g, a.b, a.a] == [b.r, b.g, b.b, b.a]
     }
 }
@@ -117,7 +117,7 @@ use formats::{engine_format_to_vk_mapped, is_identity, same_swizzle};
 
 // ---------------------------------------------------------------- pure engine math
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Desc {
+pub struct Desc {
     pub w: u16,
     pub h: u16,
     pub cnt: u16, // depth for kind 3, array/face count otherwise
@@ -130,7 +130,7 @@ pub(crate) struct Desc {
     pub f13: u8,
 }
 
-pub(crate) unsafe fn read_desc(p: usize) -> Desc {
+pub unsafe fn read_desc(p: usize) -> Desc {
     unsafe {
         Desc {
             w: rd(p),
@@ -153,7 +153,7 @@ fn in_gate_set(fmt: u8) -> bool {
 }
 
 /// Stock admission at 01BC7E10+0x2D / 01BCBCD0+0x2D: false = the stock function returns NULL.
-pub(crate) fn desc_valid(d: &Desc) -> bool {
+pub fn desc_valid(d: &Desc) -> bool {
     if d.w == 0 || d.h == 0 {
         return false;
     }
@@ -167,7 +167,7 @@ pub(crate) fn desc_valid(d: &Desc) -> bool {
 }
 
 /// Inferred: engine formats the title uses as depth planes when the render-target gate bit is set.
-pub(crate) fn is_depth_class(d: &Desc) -> bool {
+pub fn is_depth_class(d: &Desc) -> bool {
     matches!(d.fmt, 20 | 40 | 55 | 118) && d.f13 & 2 != 0
 }
 
@@ -183,7 +183,7 @@ fn depth_vk(fmt: u8) -> Option<vk::Format> {
 /// 1BCABF0 NormalizeTextureViewRequest. `req` = u32 words (+4 mip, +8 mips, +12 layer, +16 layers)
 /// and bytes +24/+25/+26 as `[u8; 28]` little endian; returns (bits lo, bits hi).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ViewReq {
+pub struct ViewReq {
     pub w0: u32,
     pub first_mip: u32,
     pub mips: u32,
@@ -194,7 +194,7 @@ pub(crate) struct ViewReq {
     pub ty: u8,
     pub fmt: u8,
 }
-pub(crate) unsafe fn read_req(p: usize) -> ViewReq {
+pub unsafe fn read_req(p: usize) -> ViewReq {
     unsafe {
         ViewReq {
             w0: rd(p),
@@ -209,7 +209,7 @@ pub(crate) unsafe fn read_req(p: usize) -> ViewReq {
         }
     }
 }
-pub(crate) unsafe fn write_req(p: usize, r: &ViewReq) {
+pub unsafe fn write_req(p: usize, r: &ViewReq) {
     unsafe {
         wr(p + 4, r.first_mip);
         wr(p + 8, r.mips);
@@ -219,7 +219,7 @@ pub(crate) unsafe fn write_req(p: usize, r: &ViewReq) {
     }
 }
 
-pub(crate) fn normalize_view_request(d: &Desc, r: &mut ViewReq) -> (u32, u16) {
+pub fn normalize_view_request(d: &Desc, r: &mut ViewReq) -> (u32, u16) {
     let v3 = d.mips as u32;
     let mut v2 = r.first_mip;
     if v2 >= v3 {
@@ -280,7 +280,7 @@ fn depth_flag(fmt: u8) -> u32 {
 }
 
 /// 8517230: subresource bits for a render-target / depth view request (mutates the request).
-pub(crate) fn view_bits(d: &Desc, mip: &mut u32, slice0: &mut u32, nslices: &mut u32, fmt: &mut u8) -> (u32, u16) {
+pub fn view_bits(d: &Desc, mip: &mut u32, slice0: &mut u32, nslices: &mut u32, fmt: &mut u8) -> (u32, u16) {
     let v3 = d.mips as u32;
     let mut v2 = *mip;
     if v2 >= v3 {
@@ -311,7 +311,7 @@ pub(crate) fn view_bits(d: &Desc, mip: &mut u32, slice0: &mut u32, nslices: &mut
 }
 
 /// Root record bits written by 01BC6540's immediate arm (+24 lo, +28 hi, +18 flag byte).
-pub(crate) fn root_bits(d: &Desc) -> (u32, u16, u8) {
+pub fn root_bits(d: &Desc) -> (u32, u16, u8) {
     let mips = d.mips as u32;
     let flag = if mips == 0 { 0xFFu8 } else { 0 };
     let v51: u32 = if d.kind != 3 { d.cnt as u32 } else { 1 };
@@ -326,7 +326,7 @@ pub(crate) fn root_bits(d: &Desc) -> (u32, u16, u8) {
 }
 
 /// View type byte pair `(type, kind4)` written to record +16 (01BCA490 switch).
-pub(crate) fn view_type_kind(d: &Desc, req_ty: u8) -> (u8, u8) {
+pub fn view_type_kind(d: &Desc, req_ty: u8) -> (u8, u8) {
     let force_array = d.f13 & 0x80 != 0;
     let msaa = d.samples != 0;
     if req_ty != 0 {
@@ -369,7 +369,7 @@ fn is_block_compressed(fmt: u8) -> bool {
 
 /// Texel count of the linear mip chain (what stock stores at backing+8 as bytes/bytes-per-element,
 /// but computed without the console tiling size). Inferred substitute; see handoff.
-pub(crate) fn linear_elements(d: &Desc) -> Option<u64> {
+pub fn linear_elements(d: &Desc) -> Option<u64> {
     let mut total = 0u64;
     let block = if is_block_compressed(d.fmt) { 4 } else { 1 };
     for m in 0..d.mips as u32 {
@@ -383,14 +383,14 @@ pub(crate) fn linear_elements(d: &Desc) -> Option<u64> {
 }
 
 /// bytes per element exactly as InitializeTargetResourceRegistryEntry derives it from `09E8DC40`.
-pub(crate) fn bytes_per_element(fmt: u8, table_entry: u32) -> u32 {
+pub fn bytes_per_element(fmt: u8, table_entry: u32) -> u32 {
     let a = fmt.wrapping_sub(70);
     let b = fmt.wrapping_sub(94);
     if a < 15 || (b <= 30 && (2013265983u32 >> b) & 1 == 1) { 2 * table_entry } else { table_entry >> 3 }
 }
 
 // ---------------------------------------------------------------- native resources
-pub(crate) struct NativeImage {
+pub struct NativeImage {
     dev: Device,
     pub image: vk::Image,
     memory: vk::DeviceMemory,
@@ -418,13 +418,13 @@ impl Drop for NativeImage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Role {
+pub enum Role {
     Sampled,
     DepthAttachment,
     ColorAttachment,
 }
 
-pub(crate) struct ViewRange {
+pub struct ViewRange {
     pub view_type: vk::ImageViewType,
     pub first_mip: u32,
     pub mips: u32,
@@ -432,7 +432,7 @@ pub(crate) struct ViewRange {
     pub layers: u32,
 }
 
-pub(crate) struct NativeBacking {
+pub struct NativeBacking {
     pub image: Arc<NativeImage>,
     pub desc: Desc,
     pub generation: u64,
@@ -441,7 +441,7 @@ pub(crate) struct NativeBacking {
 
 /// Native replacement of the 01BCB3A0 per-subresource state block: one dword per mip*slice,
 /// initial value `STATE_TABLE[kind] | 0x10000000` exactly as the stock fill loop writes it.
-pub(crate) struct StateBlock {
+pub struct StateBlock {
     pub states: Vec<u32>,
     pub generation: u64,
 }
@@ -457,7 +457,7 @@ impl Drop for Token {
 }
 
 #[repr(C, align(16))]
-pub(crate) struct Token {
+pub struct Token {
     pub magic: u32,
     pub role: u32,
     pub generation: u64,
@@ -468,7 +468,7 @@ pub(crate) struct Token {
     pub pad: u64,
 }
 
-pub(crate) struct Record {
+pub struct Record {
     pub role: Role,
     pub backing: usize,
     pub view: vk::ImageView,
@@ -493,11 +493,11 @@ fn with_bank<T>(image: usize, f: impl FnOnce(&mut Bank) -> T) -> T {
     f(g.get_or_insert_with(HashMap::new).entry(image).or_default())
 }
 
-pub(crate) fn resolve_backing(image: usize, backing: usize) -> Option<Arc<NativeBacking>> {
+pub fn resolve_backing(image: usize, backing: usize) -> Option<Arc<NativeBacking>> {
     with_bank(image, |b| b.backings.get(&backing).cloned())
 }
 /// Lookup for native consumers: the Vulkan view behind a guest view record (`+24` token owner).
-pub(crate) fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
+pub fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
     with_bank(image, |b| {
         b.records.get(&record).map(|r| {
             let aspect = if r.role == Role::DepthAttachment || r.image.depth {
@@ -522,13 +522,13 @@ pub(crate) fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::Ima
 }
 /// Token-keyed lookup for native consumers that only hold the guest `+24` token (AGC bind /
 /// SetRenderTarget providers, the txd reader guards): returns (image base, record, backing, view).
-pub(crate) fn resolve_token(token: usize) -> Option<(usize, usize, usize, Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
+pub fn resolve_token(token: usize) -> Option<(usize, usize, usize, Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
     let (image, record, backing) = owner_of_token(token)?;
     let (role, view, img, range) = resolve_view(image, record)?;
     Some((image, record, backing, role, view, img, range))
 }
 /// (image base, record address, backing address) owning a live native token, else None.
-pub(crate) fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
+pub fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
     if token == 0 || token & 15 != 0 {
         return None;
     }
@@ -546,7 +546,7 @@ pub(crate) fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
 /// apply); Some(1) = live native token matching (backing, record) (op 1 retires record + backing);
 /// Some(-1) = stale/inconsistent (focused trap). Reads (op 0) answer 1, which the guard thunk
 /// turns into the focused UD2 until a native binder is wired through `resolve_token`.
-pub(crate) fn txd_guard(texture: usize, auxiliary: usize, token: usize, operation: u32) -> Option<i32> {
+pub fn txd_guard(texture: usize, auxiliary: usize, token: usize, operation: u32) -> Option<i32> {
     let token_only = texture == 0 && auxiliary == 0;
     match owner_of_token(token) {
         Some((image, rec, backing)) => {
@@ -566,10 +566,10 @@ pub(crate) fn txd_guard(texture: usize, auxiliary: usize, token: usize, operatio
         None => RETIRED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&token)).then_some(if operation == 1 { 1 } else { -1 }),
     }
 }
-pub(crate) fn resolve_state(image: usize, backing: usize) -> Option<Vec<u32>> {
+pub fn resolve_state(image: usize, backing: usize) -> Option<Vec<u32>> {
     with_bank(image, |b| b.states.get(&backing).map(|s| s.states.clone()))
 }
-pub(crate) fn is_token(ptr: usize) -> bool {
+pub fn is_token(ptr: usize) -> bool {
     ptr != 0 && unsafe { rd::<u32>(ptr) } == TOKEN_MAGIC
 }
 
@@ -578,7 +578,7 @@ pub(crate) fn is_token(ptr: usize) -> bool {
 type RetirementObservers = (fn(usize, usize, vk::Image), fn(usize));
 static RETIREMENT_OBSERVERS: OnceLock<RetirementObservers> = OnceLock::new();
 
-pub(crate) fn register_retirement_observers(
+pub fn register_retirement_observers(
     backing: fn(usize, usize, vk::Image),
     image: fn(usize),
 ) {
@@ -590,22 +590,22 @@ type UploadLayout = fn(usize, vk::Image) -> Result<Option<vk::ImageLayout>>;
 type UploadPublish = fn(usize, vk::Image, Option<vk::ImageLayout>) -> Result<()>;
 static UPLOAD_OBSERVERS: OnceLock<(UploadLayout, UploadPublish)> = OnceLock::new();
 
-pub(crate) fn register_upload_observers(layout: UploadLayout, publish: UploadPublish) {
+pub fn register_upload_observers(layout: UploadLayout, publish: UploadPublish) {
     UPLOAD_OBSERVERS.get_or_init(|| (layout, publish));
 }
 
-pub(crate) fn tracked_upload_layout(image: usize, handle: vk::Image) -> Result<Option<vk::ImageLayout>> {
+pub fn tracked_upload_layout(image: usize, handle: vk::Image) -> Result<Option<vk::ImageLayout>> {
     UPLOAD_OBSERVERS.get().map_or(Ok(None), |(layout, _)| layout(image, handle))
 }
 
 /// The producer ended a same-queue transfer write. `None` means it wrote only
 /// part of the image, so whole-image reader transitions are not valid yet.
-pub(crate) fn publish_upload_layout(image: usize, handle: vk::Image, layout: Option<vk::ImageLayout>) -> Result<()> {
+pub fn publish_upload_layout(image: usize, handle: vk::Image, layout: Option<vk::ImageLayout>) -> Result<()> {
     UPLOAD_OBSERVERS.get().map_or(Ok(()), |(_, publish)| publish(image, handle, layout))
 }
 
 /// Retire views before roots; the Vulkan objects die when the last `Arc` lease is dropped.
-pub(crate) fn retire_backing(image: usize, backing: usize) -> bool {
+pub fn retire_backing(image: usize, backing: usize) -> bool {
     let removed = with_bank(image, |b| {
         b.records.retain(|_, r| r.backing != backing);
         b.states.remove(&backing);
@@ -616,10 +616,10 @@ pub(crate) fn retire_backing(image: usize, backing: usize) -> bool {
     }
     removed.is_some()
 }
-pub(crate) fn retire_record(image: usize, record: usize) -> bool {
+pub fn retire_record(image: usize, record: usize) -> bool {
     with_bank(image, |b| b.records.remove(&record).is_some())
 }
-pub(crate) fn retire_all(image: usize) {
+pub fn retire_all(image: usize) {
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         retire(image);
     }
@@ -635,7 +635,7 @@ pub(crate) fn retire_all(image: usize) {
 }
 
 /// Device teardown: every image, records before state blocks before backings.
-pub(crate) fn retire_device() -> bool {
+pub fn retire_device() -> bool {
     let Some(mut m) = BANKS.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
     if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
         for &image in m.keys() {
@@ -871,7 +871,7 @@ unsafe fn tag2_entry(backing: usize) -> Option<usize> {
 
 /// Stock arm test shared by 01BCA490 / 01BCA250 / 01BC71C0: deferred iff `+16` bit 2 is clear and a
 /// tag-2 entry exists whose `+17 != 0xFF`.
-pub(crate) unsafe fn is_deferred(backing: usize) -> bool {
+pub unsafe fn is_deferred(backing: usize) -> bool {
     unsafe {
         if rd::<u8>(backing + 16) & 4 != 0 {
             return false;
@@ -1168,7 +1168,7 @@ unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usi
 ///
 /// # Safety
 /// `backing`, `req_p` (28-byte request) and `existing` are the stock arguments.
-pub(crate) unsafe fn texture_view_of_native(image: usize, backing: usize, req_p: usize, existing: usize) -> Result<(u32, usize)> {
+pub unsafe fn texture_view_of_native(image: usize, backing: usize, req_p: usize, existing: usize) -> Result<(u32, usize)> {
     unsafe { view_record(image, backing, req_p, existing, VT_TEXTURE_VIEW, true) }
 }
 
@@ -1176,7 +1176,7 @@ pub(crate) unsafe fn texture_view_of_native(image: usize, backing: usize, req_p:
 ///
 /// # Safety
 /// `backing` is a guest pointer or null.
-pub(crate) unsafe fn is_native_immediate(image: usize, backing: usize) -> bool {
+pub unsafe fn is_native_immediate(image: usize, backing: usize) -> bool {
     backing != 0 && resolve_backing(image, backing).is_some() && unsafe { !is_deferred(backing) }
 }
 
@@ -1558,7 +1558,6 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
 ///
 /// # Safety
 /// `image` is the mapped retail image and `frame` the live saved-register frame.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *mut u64, which: u32) -> u32 {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(image, frame, which))) {
         Ok(Ok(s)) => s,
@@ -1574,7 +1573,6 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *m
 ///
 /// # Safety
 /// `image` is the mapped retail image.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_retire(image: usize, backing: usize) -> u32 {
     if backing == 0 {
         retire_all(image);
@@ -1588,7 +1586,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_retire(image: usize, ba
 /// `+0x18` word is a native token (live and owned by `record`, or retired). A live token retires its
 /// record; either way the stock pool release (bounds test -> INT41 on a non-pool word) must be
 /// skipped and the stock tail `[record+0x18] = 0` run instead. Never dereferences the token.
-pub(crate) fn release_guard(image: usize, record: usize, token: usize) -> bool {
+pub fn release_guard(image: usize, record: usize, token: usize) -> bool {
     if token == 0 || token & 15 != 0 {
         return false;
     }
@@ -1611,7 +1609,6 @@ pub(crate) fn release_guard(image: usize, record: usize, token: usize) -> bool {
 ///
 /// # Safety
 /// `image` is the mapped retail image; for `which == 2` `ptr` is a readable guest record.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _frame: *mut u64, which: u32, ptr: usize) -> u32 {
     std::panic::catch_unwind(|| match which {
         0 => {

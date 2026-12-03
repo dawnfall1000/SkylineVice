@@ -11,8 +11,9 @@ mod startup_row252_views;
 mod startup_row252_prim_roots;
 #[path = "sched/startup_sched_reader_hooks.rs"]
 mod startup_sched_reader_hooks;
-#[path = "prim/startup_prim_agcdirect.rs"]
-mod startup_prim_agcdirect;
+#[path = "abi/startup_prim_exports.rs"]
+mod startup_prim_exports;
+pub(crate) use sv_prim::startup_prim_agcdirect;
 
 #[path = "av/sv_av_facade.rs"]
 mod sv_av_facade;
@@ -60,11 +61,8 @@ mod startup_default_tail;
 mod startup_default_textures;
 #[path = "post/startup_texture_compression.rs"]
 mod startup_texture_compression;
-#[path = "prim/startup_txd_view.rs"]
-mod startup_txd_view;
-#[allow(dead_code)] // Sampled binding consumers are still guarded.
-#[path = "prim/startup_txd_views.rs"]
-mod startup_txd_views;
+pub(crate) use sv_prim::startup_txd_view;
+pub(crate) use sv_prim::startup_txd_views;
 #[allow(dead_code)] // Native stage and semantic consumers are still guarded.
 use sv_effects::startup_effect_db;
 #[allow(dead_code)] // Retained reflection and side data await native shader consumers.
@@ -96,8 +94,7 @@ pub(crate) use sv_av::startup_input;
 #[path = "abi/startup_eager_texture_host.rs"]
 mod startup_eager_texture_host;
 mod startup_output;
-#[path = "prim/startup_txd_ingress.rs"]
-mod startup_txd_ingress;
+pub(crate) use sv_prim::startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
 mod startup_stream_entry;
 #[path = "abi/startup_scene_retire_facade.rs"]
@@ -192,19 +189,13 @@ mod startup_row180_named_scopes;
 mod startup_postgroup;
 #[path = "sched/startup_postgroup_map.rs"]
 mod startup_postgroup_map;
-#[allow(dead_code)] // Lanes/recipes are wired per producer as readers are lowered.
-#[path = "prim/startup_prim_viewlists.rs"]
-mod startup_prim_viewlists;
+pub(crate) use sv_prim::startup_prim_viewlists;
 #[path = "ui/startup_ui_deferred_views.rs"]
 mod startup_ui_deferred_views;
 #[path = "ui/startup_ui_shader_fuse.rs"]
 mod startup_ui_shader_fuse;
-#[allow(dead_code)] // No retail route enrolled yet (handoff-prim-textureview.md).
-#[path = "prim/startup_prim_textureview.rs"]
-mod startup_prim_textureview;
-#[allow(dead_code)] // ADMISSIONS empty; reached through the raw-view dispatcher.
-#[path = "prim/startup_prim_typedgrid.rs"]
-mod startup_prim_typedgrid;
+pub(crate) use sv_prim::startup_prim_textureview;
+pub(crate) use sv_prim::startup_prim_typedgrid;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_ambient_compute.rs"]
 mod startup_ambient_compute;
@@ -213,20 +204,13 @@ mod startup_ambient_compute;
 mod startup_ambient_sky;
 #[path = "sched/startup_postgroup_sites.rs"]
 mod startup_postgroup_sites;
-#[allow(dead_code)] // acquire/status are the API for not-yet-lowered binders.
-#[path = "prim/startup_prim_rawview.rs"]
-mod startup_prim_rawview;
+pub(crate) use sv_prim::startup_prim_rawview;
 #[cfg(all(windows, target_arch = "x86_64"))]
-#[path = "prim/startup_prim_bindreaders.rs"]
-mod startup_prim_bindreaders;
-#[allow(dead_code)]
-#[path = "prim/startup_prim_keyedtarget.rs"]
-mod startup_prim_keyedtarget;
+pub(crate) use sv_prim::startup_prim_bindreaders;
+pub(crate) use sv_prim::startup_prim_keyedtarget;
 #[path = "sched/startup_row180_c07c08.rs"]
 mod startup_row180_c07c08;
-#[allow(dead_code)]
-#[path = "prim/startup_prim_texfamily.rs"]
-mod startup_prim_texfamily;
+pub(crate) use sv_prim::startup_prim_texfamily;
 #[allow(dead_code)] // C06–C09 census only; strict TexFamily admission stays detached.
 #[path = "sched/startup_row180_c06c09.rs"]
 mod startup_row180_c06c09;
@@ -238,18 +222,13 @@ mod startup_row180_c08_readers;
 mod startup_row180_c08_triple;
 #[path = "sched/startup_row180_c08_post.rs"]
 mod startup_row180_c08_post;
-#[allow(dead_code)]
-#[path = "prim/startup_prim_misc.rs"]
-mod startup_prim_misc;
-#[path = "prim/startup_rawview_pool.rs"]
-mod startup_rawview_pool;
+pub(crate) use sv_prim::startup_prim_misc;
+pub(crate) use sv_prim::startup_rawview_pool;
 #[path = "sched/startup_row180_next4.rs"]
 mod startup_row180_next4;
 mod startup_crenderer_init;
-#[path = "prim/startup_reader_chokes.rs"]
-mod startup_reader_chokes;
-#[path = "prim/startup_reader_draws.rs"]
-mod startup_reader_draws;
+pub(crate) use sv_prim::startup_reader_chokes;
+pub(crate) use sv_prim::startup_reader_draws;
 #[path = "ui/startup_menu_providers.rs"]
 mod startup_ui_menu_graphics;
 mod startup_menu_providers {
@@ -273,8 +252,7 @@ mod startup_row180_c26;
 #[path = "sched/startup_row180_c26_planner.rs"]
 mod startup_row180_c26_planner;
 #[cfg(all(windows, target_arch = "x86_64"))]
-#[path = "prim/startup_toolkit_ops.rs"]
-mod startup_toolkit_ops;
+pub(crate) use sv_prim::startup_toolkit_ops;
 #[path = "sched/startup_row180_tailA.rs"]
 mod startup_row180_tail_a;
 #[cfg(all(windows, target_arch = "x86_64"))]

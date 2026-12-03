@@ -16,9 +16,11 @@ sv-vkcore = { path = "../sv-vkcore" }
 sv-stream-bridge = { path = "../sv-stream-bridge" }
 sv-effects = { path = "../sv-effects" }
 sv-frame = { path = "../sv-frame" }
+sv-prim = { path = "../sv-prim" }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }
 sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
+sv-prim = { path = "../sv-prim", features = ["fixture-support"] }
 sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }
