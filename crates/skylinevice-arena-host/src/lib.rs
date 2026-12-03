@@ -17,9 +17,6 @@ mod startup_prim_agcdirect;
 #[path = "av/sv_av_facade.rs"]
 mod sv_av_facade;
 pub(crate) use sv_av::display;
-#[allow(dead_code)] // Only the startup control is admitted by the title.
-#[path = "stream/engine_streaming.rs"]
-mod engine_streaming;
 #[allow(dead_code)] // Context readers after the legacy descriptor guard are untranslated.
 #[path = "frame/renderer_context.rs"]
 mod renderer_context;
@@ -34,8 +31,6 @@ mod startup_geometry_arena;
 mod renderer_output;
 #[path = "abi/renderer_resources.rs"]
 mod renderer_resources;
-#[path = "stream/startup_apr_bank.rs"]
-pub mod startup_apr_bank;
 #[path = "ui/startup_bink.rs"]
 mod startup_bink;
 #[path = "post/startup_blur_resources.rs"]
@@ -73,8 +68,6 @@ mod startup_default_tail;
 mod startup_default_textures;
 #[path = "post/startup_texture_compression.rs"]
 mod startup_texture_compression;
-#[path = "stream/startup_txd_layout.rs"]
-mod startup_txd_layout;
 #[path = "prim/startup_txd_view.rs"]
 mod startup_txd_view;
 #[allow(dead_code)] // Sampled binding consumers are still guarded.
@@ -114,16 +107,6 @@ pub(crate) use sv_av::startup_input;
 #[path = "abi/startup_eager_texture_host.rs"]
 mod startup_eager_texture_host;
 mod startup_output;
-#[path = "stream/startup_archive_stream.rs"]
-mod startup_archive_stream;
-#[path = "stream/startup_full_effect_io.rs"]
-mod startup_full_effect_io;
-#[path = "stream/startup_header_reads.rs"]
-mod startup_header_reads;
-#[path = "stream/startup_stream_scratch.rs"]
-mod startup_stream_scratch;
-#[path = "stream/startup_texture_io.rs"]
-mod startup_texture_io;
 #[path = "prim/startup_txd_ingress.rs"]
 mod startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
@@ -456,18 +439,21 @@ mod startup_ui_mesh;
 #[allow(dead_code)] // The regular UI prepass owns the mounted blit pair.
 #[path = "ui/startup_ui_prepass_shader.rs"]
 mod startup_ui_prepass_shader;
-#[allow(dead_code)] // Allocation and GPU binding consumers remain behind the startup gate.
-#[path = "stream/streaming_memory.rs"]
-mod streaming_memory;
-#[allow(dead_code)] // Title GPU consumers still need verified streaming layouts.
-#[path = "stream/stream_decode.rs"]
-mod stream_decode;
-#[allow(dead_code)] // Title GPU consumers still need verified streaming layouts.
-#[path = "stream/stream_upload.rs"]
-mod stream_upload;
 #[path = "ui/startup_ui_texture.rs"]
 mod startup_ui_texture;
 
+// Stream owner: sv-stream-bridge, re-exported under the former module paths.
+pub(crate) use sv_stream_bridge::engine_streaming;
+pub use sv_stream_bridge::startup_apr_bank;
+pub(crate) use sv_stream_bridge::startup_archive_stream;
+pub(crate) use sv_stream_bridge::startup_full_effect_io;
+pub(crate) use sv_stream_bridge::startup_header_reads;
+pub(crate) use sv_stream_bridge::startup_stream_scratch;
+pub(crate) use sv_stream_bridge::startup_texture_io;
+pub(crate) use sv_stream_bridge::startup_txd_layout;
+pub(crate) use sv_stream_bridge::stream_decode;
+pub(crate) use sv_stream_bridge::stream_upload;
+pub(crate) use sv_stream_bridge::streaming_memory;
 pub(crate) use sv_vkcore::startup_vk_map_state_keys;
 pub(crate) use sv_vkcore::startup_default_clear;
 pub(crate) use sv_vkcore::startup_fixed_state_presets;

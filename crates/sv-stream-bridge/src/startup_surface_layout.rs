@@ -9,7 +9,7 @@ use std::{
 type Result<T> = std::result::Result<T, &'static str>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SourceDesc {
+pub struct SourceDesc {
     pub extent: [u32; 2],
     pub layers: u32,
     pub levels: u32,
@@ -24,7 +24,7 @@ pub(crate) struct SourceDesc {
 
 /// Modes emitted by the static scalar branch at ELF 002198DE, plus the
 /// explicit byte override. This does not imply the recipe is stream-backed.
-pub(crate) fn engine_mode(kind: u8, explicit: u8, flags: u16, usage: u8) -> u8 {
+pub fn engine_mode(kind: u8, explicit: u8, flags: u16, usage: u8) -> u8 {
     match (flags & 0x1000 != 0, explicit, kind) {
         (true, _, _) => 9,
         (false, mode, _) if mode != 255 => mode,
@@ -38,7 +38,7 @@ pub(crate) fn engine_mode(kind: u8, explicit: u8, flags: u16, usage: u8) -> u8 {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Mip {
+pub struct Mip {
     pub extent: [u32; 2],
     pub elements: [u32; 2],
     pub source_offset: u64,
@@ -51,7 +51,7 @@ pub(crate) struct Mip {
 }
 
 #[derive(Debug)]
-pub(crate) struct SurfaceLayout {
+pub struct SurfaceLayout {
     pub desc: SourceDesc,
     pub levels: Vec<Mip>,
     pub size: u64,
@@ -81,7 +81,7 @@ impl SurfaceLayout {
     /// Thin 2D and arrays, one fragment, archive's reverse mip order. Refuse
     /// unknown footprints even when width/height/mode look valid. Footprint
     /// equality is necessary, not proof of the offset/pipe-XOR convention.
-    pub(crate) fn plan(desc: SourceDesc) -> Result<Self> {
+    pub fn plan(desc: SourceDesc) -> Result<Self> {
         if !matches!(desc.block_bytes, 1 | 2 | 4 | 8 | 16)
             || !matches!(desc.block_texels, [1, 1] | [4, 4])
             || desc.extent.iter().any(|&v| !(1..=16384).contains(&v))
@@ -210,7 +210,7 @@ impl SurfaceLayout {
         base + (block << self.log_tile_bytes) + u64::from(inner)
     }
 
-    pub(crate) fn detile(
+    pub fn detile(
         &self,
         level: u32,
         layer: u32,
@@ -240,7 +240,7 @@ impl SurfaceLayout {
         Ok(())
     }
 
-    pub(crate) fn detile_layers(
+    pub fn detile_layers(
         &self,
         level: u32,
         first: u32,
@@ -270,7 +270,7 @@ impl SurfaceLayout {
     /// 32 dwords / 128 bytes, matching the companion compute shader. The
     /// fixture and upload caller bind a whole footprint and a 4-byte-rounded
     /// destination for ONE mip and layer. Words beyond tight_bytes are zero.
-    pub(crate) fn gpu_push(&self, level: u32, layer: u32) -> Result<[u32; 32]> {
+    pub fn gpu_push(&self, level: u32, layer: u32) -> Result<[u32; 32]> {
         let mip = self
             .levels
             .get(level as usize)
@@ -306,7 +306,7 @@ impl SurfaceLayout {
 /// Caller supplies the native backing owner's identity and its generation.
 /// Scratch description pointers from 00219770 are not stable keys.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct SurfaceKey {
+pub struct SurfaceKey {
     pub image: usize,
     pub backing: usize,
     pub generation: u64,
@@ -317,7 +317,7 @@ fn registry() -> &'static Mutex<Registry> {
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub(crate) fn publish(key: SurfaceKey, layout: SurfaceLayout) -> Result<Arc<SurfaceLayout>> {
+pub fn publish(key: SurfaceKey, layout: SurfaceLayout) -> Result<Arc<SurfaceLayout>> {
     if key.image == 0 || key.backing == 0 {
         return Err("invalid surface identity");
     }
@@ -331,13 +331,13 @@ pub(crate) fn publish(key: SurfaceKey, layout: SurfaceLayout) -> Result<Arc<Surf
     Ok(layout)
 }
 
-pub(crate) fn resolve(key: SurfaceKey) -> Option<Arc<SurfaceLayout>> {
+pub fn resolve(key: SurfaceKey) -> Option<Arc<SurfaceLayout>> {
     let store = registry().lock().ok()?;
     let (generation, layout) = store.get(&(key.image, key.backing))?;
     (*generation == key.generation).then(|| layout.clone())
 }
 
-pub(crate) fn retire(key: SurfaceKey) -> bool {
+pub fn retire(key: SurfaceKey) -> bool {
     let Ok(mut store) = registry().lock() else {
         return false;
     };
@@ -354,7 +354,7 @@ pub(crate) fn retire(key: SurfaceKey) -> bool {
 
 /// Verified source block geometry for startup TXD base format codes, before
 /// any view routing. This does not select or reinterpret a Vulkan format.
-pub(crate) fn txd_storage_geometry(hw_format: u8) -> Option<(u32, [u32; 2])> {
+pub fn txd_storage_geometry(hw_format: u8) -> Option<(u32, [u32; 2])> {
     Some(match hw_format {
         0x01 => (1, [1, 1]),
         0x07 | 0x0d | 0x0e => (2, [1, 1]),
@@ -368,13 +368,13 @@ pub(crate) fn txd_storage_geometry(hw_format: u8) -> Option<(u32, [u32; 2])> {
 
 /// The scoped ingress owner uses this guard only until it has packed source
 /// bytes into an independently owned staging payload (or returned an error).
-pub(crate) struct SourceLease {
+pub struct SourceLease {
     key: SurfaceKey,
-    pub(crate) plan: Arc<SurfaceLayout>,
+    pub plan: Arc<SurfaceLayout>,
 }
 
 impl SourceLease {
-    pub(crate) fn new(key: SurfaceKey, plan: SurfaceLayout) -> Result<Self> {
+    pub fn new(key: SurfaceKey, plan: SurfaceLayout) -> Result<Self> {
         Ok(Self {
             key,
             plan: publish(key, plan)?,
@@ -388,11 +388,11 @@ impl Drop for SourceLease {
     }
 }
 
-/// SysV bridge at ELF 002198C1. The stock builder has already read the
+/// SysV bridge at ELF 002198C1 (dormant: no arena export wrapper is mounted; a future
+/// `skylinevice_surface_select_mode` wrapper belongs in the arena facade). The stock builder has already read the
 /// same 14-byte record; the continuation publishes ECX at description +0x30.
 #[cfg(all(windows, target_arch = "x86_64"))]
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_surface_select_mode(record: *const u8, usage: u8) -> u32 {
+pub unsafe extern "sysv64" fn surface_select_mode(record: *const u8, usage: u8) -> u32 {
     unsafe {
         u32::from(engine_mode(
             *record.add(6),
@@ -403,14 +403,14 @@ pub unsafe extern "sysv64" fn skylinevice_surface_select_mode(record: *const u8,
     }
 }
 
-pub(crate) const DETILE_SPIRV: &[u8] = include_bytes!("startup_surface_detile.spv");
+pub const DETILE_SPIRV: &[u8] = include_bytes!("startup_surface_detile.spv");
 
 /// Record the data-parallel kernel against the caller's already-bound pipeline
 /// and source/destination descriptor ranges. The caller must enforce storage
 /// range limits, layout/layer validity, and publish the compute-to-transfer
 /// barrier before using the destination as a Vulkan image upload source.
 #[cfg(all(windows, target_arch = "x86_64"))]
-pub(crate) unsafe fn record_detile(
+pub unsafe fn record_detile(
     device: &ash::Device,
     cmd: ash::vk::CommandBuffer,
     pipeline_layout: ash::vk::PipelineLayout,

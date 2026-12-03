@@ -661,13 +661,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ash",
- "gdeflate-sys",
  "sdl3",
  "skylinevice-native-streaming",
  "skylinevice-render-capture",
  "sv-av",
  "sv-core",
  "sv-effects",
+ "sv-stream-bridge",
  "sv-vkcore",
 ]
 
@@ -724,6 +724,18 @@ dependencies = [
  "ash",
  "egui",
  "sdl3",
+]
+
+[[package]]
+name = "sv-stream-bridge"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "gdeflate-sys",
+ "skylinevice-native-streaming",
+ "sv-core",
+ "sv-vkcore",
 ]
 
 [[package]]

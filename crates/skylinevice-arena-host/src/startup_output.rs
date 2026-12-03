@@ -38,7 +38,7 @@ use crate::startup_targets::{
     StartupClear, TitleAttachmentDesc,
 };
 use crate::streaming_memory::{
-    Access, INIT_OK, INIT_PANICKED, NativeGpuBinding, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
+    Access, INIT_OK, INIT_PANICKED, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
     RangeRequest,
 };
 use crate::vk_buffers::OwnedBuffer;
@@ -48,7 +48,6 @@ use crate::vk_device::{
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk::{self, Handle};
 use std::cell::RefCell;
-use std::convert::Infallible;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::Ordering;
@@ -1870,14 +1869,6 @@ pub extern "sysv64" fn skylinevice_retire_archive_backing() -> bool {
         );
         Ok(())
     })
-}
-
-// GPU allocation is unavailable during the bounded initialization. An
-// uninhabited binding type cannot publish an unbacked GPU reservation.
-unsafe impl NativeGpuBinding for Infallible {
-    fn bound_bytes(&self) -> u64 {
-        match *self {}
-    }
 }
 
 thread_local! {

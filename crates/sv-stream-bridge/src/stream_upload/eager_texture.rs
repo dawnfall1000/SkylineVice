@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum EagerTextureKind {
+pub enum EagerTextureKind {
     D2,
     D2Array,
     Cube,
@@ -15,33 +15,33 @@ pub(crate) enum EagerTextureKind {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct EagerTextureDesc {
-    pub(crate) format: vk::Format,
-    pub(crate) components: vk::ComponentMapping,
-    pub(crate) kind: EagerTextureKind,
-    pub(crate) extent: vk::Extent3D,
-    pub(crate) array_layers: u32,
-    pub(crate) mip_levels: u32,
+pub struct EagerTextureDesc {
+    pub format: vk::Format,
+    pub components: vk::ComponentMapping,
+    pub kind: EagerTextureKind,
+    pub extent: vk::Extent3D,
+    pub array_layers: u32,
+    pub mip_levels: u32,
 }
 
 /// One full mip in Vulkan buffer-copy order. Each 2D layer is contiguous,
 /// and 3D copies have one array layer and consecutive depth slices.
-pub(crate) struct EagerTextureMip<'a> {
-    pub(crate) extent: vk::Extent3D,
-    pub(crate) bytes: &'a [u8],
+pub struct EagerTextureMip<'a> {
+    pub extent: vk::Extent3D,
+    pub bytes: &'a [u8],
 }
 
 /// Device-local sampled image created by the host. The owner keeps the image
 /// and view alive; the upload and the consumer each hold a clone.
-pub(crate) struct EagerImageParts {
-    pub(crate) owner: DestinationOwner,
-    pub(crate) image: vk::Image,
-    pub(crate) view: vk::ImageView,
+pub struct EagerImageParts {
+    pub owner: DestinationOwner,
+    pub image: vk::Image,
+    pub view: vk::ImageView,
 }
 
 /// Device services injected by the renderer side, so stream-bridge depends on
 /// no renderer or default-texture module.
-pub(crate) trait EagerTextureHost {
+pub trait EagerTextureHost {
     /// Run eager allocation and upload under the renderer queue lock.
     fn with_upload<T>(
         &self,
@@ -65,7 +65,7 @@ pub(crate) trait EagerTextureHost {
     ) -> Result<EagerImageParts>;
 }
 
-pub(crate) struct EagerTexture {
+pub struct EagerTexture {
     _owner: DestinationOwner,
     image: vk::Image,
     view: vk::ImageView,
@@ -73,15 +73,15 @@ pub(crate) struct EagerTexture {
 }
 
 impl EagerTexture {
-    pub(crate) fn image(&self) -> vk::Image {
+    pub fn image(&self) -> vk::Image {
         self.image
     }
 
-    pub(crate) fn view(&self) -> vk::ImageView {
+    pub fn view(&self) -> vk::ImageView {
         self.view
     }
 
-    pub(crate) fn upload_point(&self) -> UploadPoint {
+    pub fn upload_point(&self) -> UploadPoint {
         self.upload_point
     }
 }
@@ -132,7 +132,7 @@ impl EagerTextureDesc {
 /// image reference until the copy timeline reaches the returned point.
 /// The consumer retains this owner through its own GPU last use and submits
 /// those commands on the renderer's graphics queue after this upload.
-pub(crate) fn realize_eager_texture<H: EagerTextureHost>(
+pub fn realize_eager_texture<H: EagerTextureHost>(
     host: &H,
     description: EagerTextureDesc,
     mips: &[EagerTextureMip<'_>],
@@ -141,7 +141,7 @@ pub(crate) fn realize_eager_texture<H: EagerTextureHost>(
 }
 
 /// Upload a sampled texture also used as a color attachment by a later producer.
-pub(crate) fn realize_eager_texture_with_usage<H: EagerTextureHost>(
+pub fn realize_eager_texture_with_usage<H: EagerTextureHost>(
     host: &H,
     description: EagerTextureDesc,
     mips: &[EagerTextureMip<'_>],

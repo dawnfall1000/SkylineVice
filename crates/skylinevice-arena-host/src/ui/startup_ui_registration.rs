@@ -1,32 +1,14 @@
 //! Native APR reservations for stock batched RPF9 mounts.
 
 use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::engine_streaming::open_registered_apr_file;
-use crate::startup_apr_bank::{
-    BankError, CompletionDependency, LaneToken, MAX_OPERATIONS, OperationFailure, OperationReceipt,
+use crate::startup_apr_bank::{BankError, LaneToken, MAX_OPERATIONS, OperationReceipt};
+use sv_stream_bridge::startup_payload_reads::{
+    BackendCounts, PayloadBatch, PayloadRead as Payload, PayloadStatus, StockRead,
 };
-use skylinevice_native_streaming::{Archive, IocpReader, Limits, ReadOutcome, RequestId};
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::task::Poll;
 
 const BYTE_BUDGET: u64 = 0x1000_0000;
-const PENDING: u8 = 0;
-const COMPLETE: u8 = 1;
-const FAILED: u8 = 2;
-
-type StockRead = unsafe extern "sysv64-unwind" fn(u32, *mut u8, u64, u64) -> bool;
-
-struct Payload {
-    stock: StockRead,
-    file_id: u32,
-    backing_bytes: u64,
-    offset: u64,
-    destination: *mut u8,
-    bytes: u32,
-}
 
 struct Scope {
     lane: LaneToken,
@@ -35,20 +17,6 @@ struct Scope {
     bytes: u64,
     invalid: bool,
     rows: Vec<Payload>,
-}
-
-struct Receipt(Arc<AtomicU8>);
-
-// IOCP owns host staging through reaping. A successful receipt becomes
-// observable only after publication into the original mount destination.
-unsafe impl CompletionDependency for Receipt {
-    fn poll_completion(&mut self) -> Poll<Result<(), OperationFailure>> {
-        match self.0.load(Ordering::Acquire) {
-            PENDING => Poll::Pending,
-            COMPLETE => Poll::Ready(Ok(())),
-            _ => Poll::Ready(Err(OperationFailure(1))),
-        }
-    }
 }
 
 thread_local! {
@@ -204,142 +172,6 @@ pub unsafe extern "sysv64" fn skylinevice_append_startup_mount_payload(
     .unwrap_or(0)
 }
 
-type Backing = (u32, u64, Option<Archive>);
-
-fn resolve_backing(
-    reader: &IocpReader<Vec<u8>>,
-    archives: &mut Vec<Backing>,
-    row: &Payload,
-) -> Option<Archive> {
-    if let Some((_, _, archive)) = archives
-        .iter()
-        .find(|(id, size, _)| (*id, *size) == (row.file_id, row.backing_bytes))
-    {
-        return archive.clone();
-    }
-    let archive = open_registered_apr_file(row.file_id, row.backing_bytes)
-        .and_then(|file| unsafe { reader.register_overlapped(file) })
-        .ok();
-    archives.push((row.file_id, row.backing_bytes, archive.clone()));
-    archive
-}
-
-fn read_stock(row: &Payload) -> bool {
-    catch_unwind(AssertUnwindSafe(|| unsafe {
-        (row.stock)(
-            row.file_id,
-            row.destination,
-            row.offset,
-            u64::from(row.bytes),
-        )
-    }))
-    .unwrap_or(false)
-}
-
-#[derive(Default)]
-struct BackendCounts {
-    iocp: usize,
-    provider: usize,
-}
-
-fn perform_reads(
-    mut reader: Option<IocpReader<Vec<u8>>>,
-    rows: &[Payload],
-    backings: &[Option<Archive>],
-    statuses: &[Arc<AtomicU8>],
-    counts: &mut BackendCounts,
-) -> Result<bool, ()> {
-    let trace_rows = std::env::var_os("SKYLINEVICE_TRACE_STARTUP_HEADER_ROWS").is_some();
-    let mut pending = Vec::<(RequestId, usize)>::with_capacity(rows.len());
-    for (index, ((row, archive), status)) in rows.iter().zip(backings).zip(statuses).enumerate() {
-        let (Some(reader), Some(archive)) = (reader.as_mut(), archive) else {
-            counts.provider += 1;
-            let success = read_stock(row);
-            status.store(if success { COMPLETE } else { FAILED }, Ordering::Release);
-            if trace_rows || !success {
-                eprintln!(
-                    "SkylineVice startup mount provider APR file {} offset {:#x} bytes {:#x} success {success}",
-                    row.file_id, row.offset, row.bytes
-                );
-            }
-            continue;
-        };
-        counts.iocp += 1;
-        let mut staging = Vec::new();
-        if staging.try_reserve_exact(row.bytes as usize).is_err() {
-            eprintln!(
-                "SkylineVice startup mount IOCP staging failed for APR file {} offset {:#x} bytes {:#x}",
-                row.file_id, row.offset, row.bytes
-            );
-            status.store(FAILED, Ordering::Release);
-            continue;
-        }
-        staging.resize(row.bytes as usize, 0);
-        match reader.read_into(archive, row.offset, row.bytes as usize, staging) {
-            Ok(id) => pending.push((id, index)),
-            Err(error) => {
-                eprintln!(
-                    "SkylineVice startup mount IOCP submission failed: {}",
-                    error.error
-                );
-                status.store(FAILED, Ordering::Release);
-            }
-        }
-    }
-
-    if let Some(reader) = reader.as_mut() {
-        while !pending.is_empty() {
-            let completion = match reader.wait_completion() {
-                Ok(Some(completion)) => completion,
-                Ok(None) => {
-                    eprintln!("SkylineVice startup mount IOCP ended with pending reads");
-                    break;
-                }
-                Err(error) => {
-                    eprintln!("SkylineVice startup mount IOCP reap failed: {error}");
-                    break;
-                }
-            };
-            let Some(position) = pending.iter().position(|&(id, _)| id == completion.id) else {
-                eprintln!("SkylineVice startup mount IOCP returned an unknown receipt");
-                break;
-            };
-            let (_, index) = pending.swap_remove(position);
-            let row = &rows[index];
-            let success = matches!(completion.outcome, ReadOutcome::Complete)
-                && completion.offset == row.offset
-                && completion.requested == row.bytes
-                && completion.transferred == row.bytes
-                && completion.destination.len() == row.bytes as usize;
-            if success {
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        completion.destination.as_ptr(),
-                        row.destination,
-                        row.bytes as usize,
-                    );
-                }
-            }
-            statuses[index].store(if success { COMPLETE } else { FAILED }, Ordering::Release);
-            if trace_rows || !success {
-                eprintln!(
-                    "SkylineVice startup mount IOCP APR file {} offset {:#x} bytes {:#x} transferred {:#x} outcome {:?}",
-                    row.file_id, row.offset, row.bytes, completion.transferred, completion.outcome
-                );
-            }
-        }
-    }
-
-    // The port worker keeps unreaped file and staging allocations. A
-    // lost completion leaves that receipt pending and closes admission.
-    if !pending.is_empty() {
-        return Err(());
-    }
-    Ok(statuses
-        .iter()
-        .all(|status| status.load(Ordering::Acquire) == COMPLETE))
-}
-
 fn finish(scope: Scope, wait: u32) -> i32 {
     let mut counts = BackendCounts::default();
     let result = finish_reads(&scope, wait, &mut counts);
@@ -363,25 +195,7 @@ fn finish(scope: Scope, wait: u32) -> i32 {
 
 fn finish_reads(scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
     let valid = !scope.invalid && wait == 1;
-    let reader = if valid && !scope.rows.is_empty() {
-        IocpReader::new(Limits {
-            max_requests: scope.rows.len(),
-            max_bytes: scope.bytes as usize,
-        })
-        .ok()
-    } else {
-        None
-    };
-    let mut archives = Vec::with_capacity(scope.rows.len());
-    let backings: Vec<_> = scope
-        .rows
-        .iter()
-        .map(|row| {
-            reader
-                .as_ref()
-                .and_then(|reader| resolve_backing(reader, &mut archives, row))
-        })
-        .collect();
+    let batch = PayloadBatch::open(valid, &scope.rows, scope.bytes);
     let mut statuses = Vec::with_capacity(scope.rows.len());
     let progress = {
         let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
@@ -396,10 +210,10 @@ fn finish_reads(scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
             return i32::from(valid && cancelled);
         }
         for row in &scope.rows {
-            let status = Arc::new(AtomicU8::new(PENDING));
+            let status = PayloadStatus::new();
             let admitted = bank.admit_operation(scope.lane, u64::from(row.bytes), |key| {
                 let receipt = unsafe {
-                    OperationReceipt::registered(key, Box::new(Receipt(Arc::clone(&status))))
+                    OperationReceipt::registered(key, Box::new(status.receipt()))
                 };
                 Ok::<_, std::convert::Infallible>((receipt, ()))
             });
@@ -420,7 +234,7 @@ fn finish_reads(scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
     };
 
     let success = if statuses.len() == scope.rows.len() {
-        match perform_reads(reader, &scope.rows, &backings, &statuses, counts) {
+        match batch.perform(&scope.rows, &statuses, counts) {
             Ok(success) => success,
             Err(()) => {
                 progress.fail_source();
@@ -429,7 +243,7 @@ fn finish_reads(scope: &Scope, wait: u32, counts: &mut BackendCounts) -> i32 {
         }
     } else {
         for status in &statuses {
-            status.store(FAILED, Ordering::Release);
+            status.fail();
         }
         false
     };

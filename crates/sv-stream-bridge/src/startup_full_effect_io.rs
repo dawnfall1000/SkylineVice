@@ -1,5 +1,5 @@
 use crate::startup_archive_stream::{ArchiveSlot, MOUNTED_EFFECT_READ};
-use crate::startup_title_memory::title_path;
+use sv_core::startup_title_memory::title_path;
 use crate::engine_streaming::{
     Codec, CpuDestination, EngineStreaming, Layout, MountedArchive, ReadRequest, ReadStatus,
 };
@@ -50,7 +50,7 @@ impl Drop for ReadScope {
 
 /// Borrowed view of the stock mode-one member. Its caller owns the live
 /// guest stream and its path locals, and closes the stream after the read.
-pub(crate) struct MountedEffectReader {
+pub struct MountedEffectReader {
     stream: *const usize,
     opened: *const u8,
     basename: *const u8,
@@ -61,7 +61,7 @@ impl MountedEffectReader {
     /// # Safety
     /// The pinned loader's guest stream, vtable and path spans must remain
     /// valid for every read of this handle, including during guest reentry.
-    pub(crate) unsafe fn new(
+    pub unsafe fn new(
         stream: *const usize,
         opened: *const u8,
         basename: *const u8,
@@ -71,7 +71,7 @@ impl MountedEffectReader {
     }
 
     /// The raw read leaf may reenter Rust. Do not hold the archive or renderer lock.
-    pub(crate) fn read(&self, length: i32) -> Result<Vec<u8>> {
+    pub fn read(&self, length: i32) -> Result<Vec<u8>> {
         let Self { stream, opened, basename, expected_vtable } = *self;
         type ReadMember = unsafe extern "sysv64-unwind" fn(usize, usize, *mut u8, u32) -> i32;
 
@@ -267,7 +267,7 @@ fn open_effect_archive(
 
 /// # Safety
 /// The ABI adapter supplies the verified live physical read arguments.
-pub(crate) unsafe fn read_mounted_startup_effect<S>(
+pub unsafe fn read_mounted_startup_effect<S>(
     archive_slot: &ArchiveSlot<S>,
     file_id: u32,
     destination: *mut u8,

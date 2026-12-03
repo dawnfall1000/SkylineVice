@@ -12,7 +12,7 @@ use crate::streaming_memory::{
 
 const MIN_LANES: usize = 2;
 const MAX_LANES: usize = 16;
-pub(crate) const MAX_OPERATIONS: usize = 0xfff;
+pub const MAX_OPERATIONS: usize = 0xfff;
 static LAST_BANK_ID: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -143,35 +143,35 @@ pub struct RetiredLane {
 }
 
 #[derive(Default, Debug)]
-pub(crate) struct BankProgress {
+pub struct BankProgress {
     epoch: Mutex<u64>,
     changed: Condvar,
     source_failed: AtomicBool,
 }
 
 impl BankProgress {
-    pub(crate) fn snapshot(&self) -> u64 {
+    pub fn snapshot(&self) -> u64 {
         *self.epoch.lock().unwrap_or_else(|error| error.into_inner())
     }
 
-    pub(crate) fn notify(&self) {
+    pub fn notify(&self) {
         let mut epoch = self.epoch.lock().unwrap_or_else(|error| error.into_inner());
         *epoch = epoch.wrapping_add(1);
         self.changed.notify_all();
     }
 
-    pub(crate) fn wait(&self, before: u64) {
+    pub fn wait(&self, before: u64) {
         let epoch = self.epoch.lock().unwrap_or_else(|error| error.into_inner());
         drop(self.changed.wait_while(epoch, |epoch| *epoch == before));
     }
 
-    pub(crate) fn source_failed(&self) -> bool {
+    pub fn source_failed(&self) -> bool {
         self.source_failed.load(Ordering::Acquire)
     }
 
     /// The completion source failed without proof that its requests retired.
     /// Wake waiters so they can fail without recycling the affected lanes.
-    pub(crate) fn fail_source(&self) {
+    pub fn fail_source(&self) {
         self.source_failed.store(true, Ordering::Release);
         self.notify();
     }
@@ -274,17 +274,17 @@ impl StartupAprBank {
         self.completed_serial
     }
 
-    pub(crate) fn identity(&self) -> u64 {
+    pub fn identity(&self) -> u64 {
         self.id
     }
 
-    pub(crate) fn progress(&self) -> Arc<BankProgress> {
+    pub fn progress(&self) -> Arc<BankProgress> {
         Arc::clone(&self.progress)
     }
 
     /// Advance the shared FIFO through this serial. Front ends keep their
     /// own destinations, errors and byte charges until they consume them.
-    pub(crate) fn advance_completed_through(&mut self, serial: u64) -> bool {
+    pub fn advance_completed_through(&mut self, serial: u64) -> bool {
         while let Some(&next) = self.in_flight.front() {
             if self.lanes[next].serial > serial || self.retire_completed().is_none() {
                 break;
@@ -293,19 +293,19 @@ impl StartupAprBank {
         self.completed_serial >= serial
     }
 
-    pub(crate) fn head_needs_current_producer(&self) -> bool {
+    pub fn head_needs_current_producer(&self) -> bool {
         self.in_flight
             .front()
             .is_some_and(|&index| self.lanes[index].producer == Some(thread::current().id()))
     }
 
-    pub(crate) fn active_is_current_producer(&self) -> bool {
+    pub fn active_is_current_producer(&self) -> bool {
         self.active
             .is_some_and(|lane| self.lanes[lane.index].producer == Some(thread::current().id()))
     }
 
     /// Reclaim terminal predecessors only when a free lane is needed.
-    pub(crate) fn reserve_shared_lane(&mut self) -> Result<LaneToken, BankError> {
+    pub fn reserve_shared_lane(&mut self) -> Result<LaneToken, BankError> {
         if self.active.is_none() && self.in_flight.len() == self.lanes.len() {
             self.retire_completed();
         }

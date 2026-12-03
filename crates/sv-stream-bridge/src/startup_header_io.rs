@@ -17,14 +17,14 @@ enum Row {
 }
 
 #[derive(Default)]
-pub(super) struct BatchReport {
+pub struct BatchReport {
     pub published: usize,
     pub native: usize,
     pub error: Option<String>,
     pub unreaped: bool,
 }
 
-pub(super) fn read(rows: &[HeaderRead], trace_rows: bool) -> BatchReport {
+pub fn read(rows: &[HeaderRead], trace_rows: bool) -> BatchReport {
     // Keep the existing provider for small calls and when the native port
     // cannot be initialized before any request is admitted.
     let reader = if rows.len() > 16 {

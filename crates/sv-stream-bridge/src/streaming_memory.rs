@@ -133,6 +133,14 @@ pub unsafe trait NativeGpuBinding: Send {
     fn bound_bytes(&self) -> u64;
 }
 
+// GPU allocation is unavailable during the bounded initialization. An
+// uninhabited binding type cannot publish an unbacked GPU reservation.
+unsafe impl NativeGpuBinding for std::convert::Infallible {
+    fn bound_bytes(&self) -> u64 {
+        match *self {}
+    }
+}
+
 pub struct StreamingMemory<B> {
     entries: Vec<Entry<B>>,
     next_id: u64,
@@ -297,7 +305,7 @@ impl<B: NativeGpuBinding> StreamingMemory<B> {
     /// # Safety
     /// No guest pointer, I/O, or GPU operation may reference this range. Use
     /// retire and collect_completed for ranges tracked by external consumers.
-    pub(crate) unsafe fn release_unborrowed_cpu(
+    pub unsafe fn release_unborrowed_cpu(
         &mut self,
         reservation: Reservation,
     ) -> Result<(), MemoryError> {
@@ -369,7 +377,7 @@ impl<B: NativeGpuBinding> StreamingMemory<B> {
         self.entries.is_empty()
     }
 
-    pub(crate) fn completed_frontier(&self) -> Completion {
+    pub fn completed_frontier(&self) -> Completion {
         self.completed
     }
 

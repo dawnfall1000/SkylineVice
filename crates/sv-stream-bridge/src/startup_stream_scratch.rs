@@ -29,7 +29,7 @@ const RESOURCE_CLASS: u64 = 0x6000_0000;
 const RESOURCE_CLASS_END: u64 = 0x7000_0000;
 
 #[path = "startup_txd_pins.rs"]
-pub(crate) mod startup_txd_pins;
+pub mod startup_txd_pins;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScratchClass {
@@ -220,10 +220,10 @@ static LEASES: LazyLock<Mutex<ScratchLeases>> =
     LazyLock::new(|| Mutex::new(ScratchLeases::default()));
 
 #[path = "startup_class_zero.rs"]
-pub(crate) mod startup_class_zero;
+pub mod startup_class_zero;
 
 /// Exclusive writer for a checked subrange of one committed reservation.
-pub(crate) struct ScratchReadLease {
+pub struct ScratchReadLease {
     base: usize,
     reservation: Reservation,
     destination: NonNull<u8>,
@@ -264,7 +264,7 @@ impl Drop for ScratchReadLease {
 /// destination. The title must keep the node stable during validation and
 /// keep all CPU/GPU access and release ordered behind the read receipt,
 /// including cancellation and failure.
-pub(crate) unsafe fn pin_scratch_read(
+pub unsafe fn pin_scratch_read(
     node: *const u8,
     destination: usize,
     bytes: usize,
@@ -572,8 +572,7 @@ unsafe fn primary_scratch_allocator(image: *const u8, nodes: &[*const u8]) -> Op
 
 /// # Safety
 /// From 08AE51A5, pass the checked image and live R15/RCX primary pool nodes.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_begin_startup_scratch_exchange(
+pub unsafe extern "sysv64" fn begin_startup_scratch_exchange(
     image: *const u8,
     left: *const u8,
     right: *const u8,
@@ -608,8 +607,7 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_scratch_exchange(
 
 /// # Safety
 /// From 08AE523D, pass the same pointers after executing the stock exchange.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_finish_startup_scratch_exchange(
+pub unsafe extern "sysv64" fn finish_startup_scratch_exchange(
     image: *const u8,
     left: *const u8,
     right: *const u8,
@@ -705,7 +703,7 @@ fn trace_admission(
 /// # Safety
 /// The checked call site passes the current image and the worker-owned pool
 /// after it has built the allocator and release pointer lists.
-pub(crate) unsafe fn begin_startup_stream_scratch<S>(
+pub unsafe fn begin_startup_stream_scratch<S>(
     archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     pool: *const u8,
@@ -997,7 +995,7 @@ fn record_scratch<T, S>(
 ///
 /// # Safety
 /// The bridge passes the original allocator and owning node at 08AE1991.
-pub(crate) unsafe fn alloc_startup_stream_scratch<S>(
+pub unsafe fn alloc_startup_stream_scratch<S>(
     archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     allocator: *mut u8,
@@ -1187,8 +1185,7 @@ fn release_scratch(
 /// # Safety
 /// The bridge supplies the current worker-owned node from the relocation call
 /// at 08AE5506, before its descriptor set can move to another owner.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_startup_resource_staging(node: *const u8) -> i32 {
+pub unsafe extern "sysv64" fn startup_resource_staging(node: *const u8) -> i32 {
     if node.is_null() {
         return -1;
     }
@@ -1229,7 +1226,7 @@ pub unsafe extern "sysv64" fn skylinevice_startup_resource_staging(node: *const 
 /// # Safety
 /// The original scratch release caller supplies its node and its last-use
 /// address. Native pointers can only retire through this callback.
-pub(crate) unsafe fn release_startup_stream_scratch<S>(
+pub unsafe fn release_startup_stream_scratch<S>(
     archive_slot: &ArchiveSlot<S>,
     allocator: *const u8,
     address: usize,
@@ -1287,7 +1284,7 @@ pub(crate) unsafe fn release_startup_stream_scratch<S>(
 
 /// Complete the nonblocking operation scope and let the stock worker
 /// continue selecting file work, parsing results and signaling its waiters.
-pub(crate) fn finish_startup_stream_scratch<S>(
+pub fn finish_startup_stream_scratch<S>(
     archive_slot: &ArchiveSlot<S>,
 ) -> i32 {
     let Some(scope) = SCOPE.with_borrow_mut(Option::take) else {
@@ -1336,7 +1333,7 @@ pub(crate) fn finish_startup_stream_scratch<S>(
 /// # Safety
 /// The alternate worker at 08AE118B owns `pool` and its rebuilt stage-seven
 /// list for the duration of this call. `image` is the loaded title image.
-pub(crate) unsafe fn startup_scratch_stage_seven<S>(
+pub unsafe fn startup_scratch_stage_seven<S>(
     archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     pool: *const u8,
@@ -1481,7 +1478,7 @@ pub(crate) unsafe fn startup_scratch_stage_seven<S>(
 ///
 /// # Safety
 /// At 08AE12E1, the alternate worker owns the live node and current row.
-pub(crate) unsafe fn startup_scratch_promote_small_row<S>(
+pub unsafe fn startup_scratch_promote_small_row<S>(
     archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     node: *const u8,

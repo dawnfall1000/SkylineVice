@@ -357,7 +357,7 @@ mod tests {
 /// The referenced title tables, node and job must stay valid through
 /// validation. The caller owns destination writes and publishes the original
 /// completion only on success.
-pub(crate) unsafe fn read_startup_texture_scatter<S>(
+pub unsafe fn read_startup_texture_scatter<S>(
     archive_slot: &ArchiveSlot<S>,
     node: *const u8,
     file: *const u8,

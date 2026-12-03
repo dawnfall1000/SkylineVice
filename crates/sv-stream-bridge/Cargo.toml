@@ -1,0 +1,21 @@
+[package]
+name = "sv-stream-bridge"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sv_stream_bridge"
+crate-type = ["rlib"]
+
+# Local edges: sv-core, sv-vkcore, skylinevice-native-streaming only.
+# gdeflate-sys pin is identical to the former arena manifest pin.
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+ash = "0.38"
+gdeflate-sys = "=0.4.1"
+skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
+sv-core = { path = "../sv-core" }
+sv-vkcore = { path = "../sv-vkcore" }
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
+sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }

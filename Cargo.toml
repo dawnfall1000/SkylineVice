@@ -21,6 +21,7 @@ members = [
     "crates/sv-effects",
     "crates/sv-av",
     "crates/sv-quality",
+    "crates/sv-stream-bridge",
 ]
 exclude = [
     "crates/skylinevice-bvh-convert",

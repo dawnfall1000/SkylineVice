@@ -226,7 +226,7 @@ pub extern "system" fn fixture_retire_backing(base: usize, backing: usize) { sta
 
 def compile_fixture():
     OUT.mkdir(parents=True, exist_ok=True)
-    stream = (SRC / "stream/stream_upload.rs").read_text(encoding="utf-8")
+    stream = (ROOT / "crates/sv-stream-bridge/src/stream_upload.rs").read_text(encoding="utf-8")
     cut = stream.index('#[path = "stream_upload/eager_texture.rs"]')
     # eager_texture needs the renderer/default-texture modules; it is not part of this path.
     (OUT / "stream/stream_upload.rs").write_text(stream[:cut], encoding="utf-8")
