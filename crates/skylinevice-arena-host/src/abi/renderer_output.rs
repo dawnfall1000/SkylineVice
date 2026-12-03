@@ -166,8 +166,13 @@ impl RendererOutput {
             generation == self.generation,
             "flip-rate output generation changed"
         );
+        // r28-u9: the stock arm (0852221C..0852235A) takes the title's own
+        // period and request for every steady change, so the host honours
+        // any decoded rate 0..=4 (VideoOut rate-1, floored) whose period lies
+        // in 7.1..120 Hz instead of only the first pinned 30 Hz tuple. The
+        // period, not the request, drives the relative-timing interval.
         ensure!(
-            (rate, interval_us, logical_hz) == (2, 33_333, 60),
+            logical_hz == 60 && rate <= 4 && (8_000..=140_000).contains(&interval_us),
             "unverified retail flip rate {rate}, interval {interval_us} us, logical basis {logical_hz} Hz"
         );
         let stages = self
