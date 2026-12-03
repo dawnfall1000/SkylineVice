@@ -51,7 +51,15 @@ struct Tables {
     pairs: Box<[usize]>,
     hashes: Box<[u32]>,
     graphics: Box<[Option<GraphicsStages>]>,
+    /// Zeroed stock-sized stage shells when `+C60` compute entries are stubbed
+    /// (see `Tables::stub_compute_stages`); empty otherwise.
+    stubs: Box<[[u64; STAGE_STUB_QWORDS]]>,
 }
+
+/// Bytes `0..0x100` of a stock compute stage object: the retail stage compare in
+/// the compute-stage setup reads `[stage+0xD0..0xE8]` (pointers) and the bytes
+/// `+0xF0..0xF3`, and treats a null pointer as "differs".
+const STAGE_STUB_QWORDS: usize = 0x100 / 8;
 
 /// Variations a stock reader dereferences, by technique hash. Unlisted variations
 /// (for example a compute pass whose `+C78` entry stock never reads) are not required
@@ -177,6 +185,7 @@ impl Tables {
             pairs: pairs.into_boxed_slice(),
             hashes,
             graphics: graphics.into_boxed_slice(),
+            stubs: Box::default(),
         };
         for (family, list) in tables.stages.iter().enumerate() {
             tables.object[(0xC38 + family * 8) / 8] = list.as_ptr().addr() as u64;
@@ -220,6 +229,22 @@ impl Tables {
 
     fn address(&self) -> usize {
         self.object.as_ptr().addr()
+    }
+
+    /// Replace every non-null `+C60` compute entry by a distinct zeroed stage
+    /// shell. The retail compute-stage setup (`0354A9E5..AAF1` and its siblings)
+    /// dereferences `[stage+0xD0]` of both the context's current stage and the
+    /// selected one; a Rust `Stage` has no such layout. A null `+0xD0` makes the
+    /// stock compare take its "differs" arm (all stage groups dirty), the
+    /// conservative answer for a native stage. Consumers resolve the compute
+    /// pass through the row, never through this pointer.
+    fn stub_compute_stages(&mut self) {
+        let live = self.stages[COMPUTE].iter().filter(|&&p| p != 0).count();
+        self.stubs = vec![[0u64; STAGE_STUB_QWORDS]; live].into_boxed_slice();
+        let mut next = self.stubs.iter();
+        for slot in self.stages[COMPUTE].iter_mut().filter(|p| **p != 0) {
+            *slot = next.next().expect("one shell per live stage").as_ptr().addr();
+        }
     }
 
     fn find(&self, selector: usize, variation: usize) -> Option<&PassReadiness> {
@@ -374,6 +399,28 @@ pub(crate) fn retain_effect_slots_with(
     required: &[(u32, usize)],
     slots: Slots<'_>,
 ) -> Result<usize> {
+    retain_inner(host, image, name, required, slots, false)
+}
+
+/// `retain_effect_slots_with` for an effect whose compute stages the title selects
+/// through `+C60` and whose setup walks the stage object (terrain). The `+C60`
+/// compute entries are zeroed shells, never Rust stage addresses.
+pub(crate) fn retain_effect_stubbed_with(
+    host: &dyn EffectHost,
+    image: usize,
+    name: &'static str,
+) -> Result<usize> {
+    retain_inner(host, image, name, &[], &[], true)
+}
+
+fn retain_inner(
+    host: &dyn EffectHost,
+    image: usize,
+    name: &'static str,
+    required: &[(u32, usize)],
+    slots: Slots<'_>,
+    stub_compute: bool,
+) -> Result<usize> {
     ensure!(image != 0, "missing title image");
     {
         let registry = OWNER
@@ -382,10 +429,17 @@ pub(crate) fn retain_effect_slots_with(
         if let Some(tables) = registry.effects.get(&(image, name)) {
             tables.check(required)?;
             tables.check_slots(slots)?;
+            ensure!(
+                !stub_compute || !tables.stubs.is_empty() || tables.stages[COMPUTE].iter().all(|&p| p == 0),
+                "effect `{name}` was retained without stubbed compute stages"
+            );
             return Ok(tables.address());
         }
     }
-    let candidate = Tables::build(host.readiness(name)?, name, required, slots)?;
+    let mut candidate = Tables::build(host.readiness(name)?, name, required, slots)?;
+    if stub_compute {
+        candidate.stub_compute_stages();
+    }
     let mut registry = OWNER
         .lock()
         .map_err(|_| anyhow::anyhow!("pass table owner poisoned"))?;

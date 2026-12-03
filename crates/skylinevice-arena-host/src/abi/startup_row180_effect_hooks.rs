@@ -56,6 +56,13 @@ pub(crate) fn retain_effect_slots(
     startup_row180_passtables::retain_effect_slots_with(&ArenaEffectHost, image, name, required, slots)
 }
 
+/// Effect object whose `+C60` compute entries are zeroed stage shells (terrain
+/// compute-stage setup walks the stage object). See
+/// `startup_row180_passtables::retain_effect_stubbed_with`.
+pub(crate) fn retain_effect_stubbed(image: usize, name: &'static str) -> Result<usize> {
+    startup_row180_passtables::retain_effect_stubbed_with(&ArenaEffectHost, image, name)
+}
+
 /// Copy the first published key for a known record without dereferencing any
 /// guest pointer. Consumers must select the actual pass row independently.
 pub(crate) fn configuration_inputs(image: usize, address: usize) -> Option<[u8; 32]> {
