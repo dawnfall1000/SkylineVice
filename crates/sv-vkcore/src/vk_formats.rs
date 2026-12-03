@@ -213,6 +213,209 @@ pub fn engine_view_type_to_vk(
     }
 }
 
+// ---------------------------------------------------------------------------
+// Per-usage fallbacks (r20-b). Evidence: RTX 5080 probe
+// (`tests/vk_formats_usage_probe.rs`, driver 621.40) and the GPU round trips in
+// `tests/vk_formats_fallback.rs`.
+// ---------------------------------------------------------------------------
+
+/// How faithfully a fallback reproduces the engine format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FallbackFidelity {
+    /// Every engine texel value maps to exactly one fallback texel value and back.
+    BitExact,
+    /// Wider storage; the engine's narrower grid is imposed by quantising every
+    /// WRITE with `quantise_bits` (`quantise_unorm`). Values already on the grid
+    /// are represented exactly (4-bit: `k/15 == (17k)/255`). Hardware blending
+    /// against the narrow destination is not reproduced.
+    QuantisedOnWrite,
+    /// Representable range/precision differs; documented, not proven equal.
+    Approximate,
+}
+
+/// A native image format used instead of the engine's row for a usage set.
+#[derive(Clone, Copy, Debug)]
+pub struct UsageFallback {
+    pub format: vk::Format,
+    /// Component mapping of the SAMPLED view of the fallback image. Attachment
+    /// and storage views are identity: the writer uses the fallback's lane order.
+    pub sampled_swizzle: vk::ComponentMapping,
+    pub bytes_per_block: u32,
+    /// Per-channel bit width the engine format keeps (0 = full width). Writers
+    /// apply `quantise_unorm(bits, v)` to the shader output / clear value.
+    pub quantise_bits: [u8; 4],
+    pub fidelity: FallbackFidelity,
+    /// Use the fallback for these usages EVEN IF the device supports the engine
+    /// format (a native view would write Vulkan lane order, not the title route).
+    pub forced_for: vk::ImageUsageFlags,
+    pub evidence: &'static str,
+}
+
+const ID: vk::ComponentMapping = vk::ComponentMapping {
+    r: vk::ComponentSwizzle::IDENTITY,
+    g: vk::ComponentSwizzle::IDENTITY,
+    b: vk::ComponentSwizzle::IDENTITY,
+    a: vk::ComponentSwizzle::IDENTITY,
+};
+
+/// Fallback rows, first match wins. Verified on the RTX 5080 by the usage probe
+/// (every row's format passes the usages it replaces) and the fixture suite.
+pub fn usage_fallbacks(code: u8) -> &'static [UsageFallback] {
+    use vk::Format as F;
+    const NONE: vk::ImageUsageFlags = vk::ImageUsageFlags::empty();
+    const CA_ST: vk::ImageUsageFlags =
+        vk::ImageUsageFlags::from_raw(vk::ImageUsageFlags::COLOR_ATTACHMENT.as_raw() | vk::ImageUsageFlags::STORAGE.as_raw());
+    static R73: [UsageFallback; 1] = [UsageFallback {
+        format: F::R8G8B8A8_UNORM,
+        sampled_swizzle: ID, // title route F2E already yields logical RGBA == R8G8B8A8 lanes
+        bytes_per_block: 4,
+        quantise_bits: [4, 4, 4, 4],
+        fidelity: FallbackFidelity::QuantisedOnWrite,
+        forced_for: CA_ST,
+        evidence: "B4G4R4A4/R4G4B4A4/A4R4G4B4/A4B4G4R4 (all four, 4444 feature bits on) and 5551 variants lack COLOR_ATTACHMENT+STORAGE on RTX 5080 (opt 0x1d401); only A1R5G5B5 renders (1 alpha bit, rejected). Title writes logical RGBA via route F2E; a 4444 attachment would write Vulkan lane order. 255/15=17 so every 4-bit level is exact in UNORM8.",
+    }];
+    static R7F: [UsageFallback; 1] = [UsageFallback {
+        format: F::R8G8_UNORM,
+        sampled_swizzle: vk::ComponentMapping {
+            r: vk::ComponentSwizzle::G,
+            g: vk::ComponentSwizzle::G,
+            b: vk::ComponentSwizzle::G,
+            a: vk::ComponentSwizzle::R,
+        },
+        bytes_per_block: 2,
+        quantise_bits: [4, 4, 0, 0],
+        fidelity: FallbackFidelity::QuantisedOnWrite,
+        forced_for: CA_ST,
+        evidence: "R4G4_UNORM_PACK8 lacks COLOR_ATTACHMENT+STORAGE on RTX 5080; writer lane order not yet proven for a census caller (no 0x7F const in row252-formats-reachable.tsv), so not admitted by any owner.",
+    }];
+    static R16: [UsageFallback; 1] = [UsageFallback {
+        format: F::R16G16B16A16_SNORM,
+        sampled_swizzle: ID,
+        bytes_per_block: 8,
+        quantise_bits: [10, 10, 10, 2],
+        fidelity: FallbackFidelity::QuantisedOnWrite,
+        forced_for: NONE,
+        evidence: "A2B10G10R10_SNORM_PACK32 has no features at all on RTX 5080 (usage probe); no census caller const-selects 0x16 (hole in row252 reachable).",
+    }];
+    static R06: [UsageFallback; 1] = [UsageFallback {
+        format: F::R32G32B32A32_SFLOAT,
+        sampled_swizzle: ID,
+        bytes_per_block: 16,
+        quantise_bits: [0; 4],
+        fidelity: FallbackFidelity::BitExact,
+        forced_for: NONE,
+        evidence: "R32G32B32_SFLOAT has no features on RTX 5080; 4-lane sibling passes sampled/color/storage. Texel pitch is 16, not 12: raw uploads must be repacked. Alpha reads 1 under identity only if written 1.",
+    }];
+    static R07: [UsageFallback; 1] = [UsageFallback { format: F::R32G32B32A32_UINT, ..R06[0] }];
+    static R08: [UsageFallback; 1] = [UsageFallback { format: F::R32G32B32A32_SINT, ..R06[0] }];
+    static R43: [UsageFallback; 1] = [UsageFallback {
+        format: F::R16G16B16A16_SFLOAT,
+        sampled_swizzle: ID,
+        bytes_per_block: 8,
+        quantise_bits: [0; 4],
+        fidelity: FallbackFidelity::Approximate,
+        forced_for: NONE,
+        evidence: "E5B9G9R9_UFLOAT lacks COLOR_ATTACHMENT/STORAGE on RTX 5080; fp16 holds 10 mantissa bits (>9) but narrower exponent range than RGB9E5; no census caller const-selects 0x43.",
+    }];
+    match code {
+        0x73 => &R73,
+        0x7f => &R7F,
+        0x16 => &R16,
+        0x06 => &R06,
+        0x07 => &R07,
+        0x08 => &R08,
+        0x43 => &R43,
+        _ => &[],
+    }
+}
+
+/// Storage-view sibling of the SAME image (mutable-format, same size class) for
+/// formats whose own row lacks STORAGE_IMAGE on the RTX 5080 but that the owner
+/// keeps as the image format for sampling/attachment. Shader writes raw bits.
+pub fn storage_sibling(code: u8) -> Option<(vk::Format, &'static str)> {
+    use vk::Format as F;
+    Some(match code {
+        0x1d | 0x5b => (F::R8G8B8A8_UNORM, "sRGB storage via UNORM view; 32-bit compat class; probe: 1D storage=0"),
+        0x55 | 0x56 => (F::R16_UINT, "raw 16-bit store; compat class 16-bit; probe: 55/56 storage=0, R16_UINT storage=1"),
+        _ => return None,
+    })
+}
+
+/// Round to the nearest representable level of an `bits`-wide UNORM channel.
+/// `bits == 0` means full width (identity).
+pub fn quantise_unorm(bits: u8, v: f32) -> f32 {
+    if bits == 0 {
+        return v;
+    }
+    let max = ((1u32 << bits) - 1) as f32;
+    ((v.clamp(0.0, 1.0) * max) + 0.5).floor() / max
+}
+
+/// UNORM8 storage word of a value on a `bits`-wide grid (exact for bits 1,2,4,8).
+pub fn unorm8_of_level(bits: u8, level: u32) -> u8 {
+    let max = (1u32 << bits) - 1;
+    ((level * 255 + max / 2) / max) as u8
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct EngineUsageFormat {
+    pub format: vk::Format,
+    pub sampled_swizzle: vk::ComponentMapping,
+    pub bytes_per_block: u32,
+    pub quantise_bits: [u8; 4],
+    /// `None` when the engine's own row is used.
+    pub fallback: Option<UsageFallback>,
+    pub base: EngineVkFormat,
+}
+
+/// One decision point for "which native format for this engine format and this
+/// whole image usage set". `features` returns optimal-tiling features of a
+/// format on the device. A forced or needed fallback must itself pass the usage;
+/// there is no silent substitution beyond these rows.
+pub fn engine_format_for_usage(
+    code: u8,
+    usage: vk::ImageUsageFlags,
+    features: impl Fn(vk::Format) -> vk::FormatFeatureFlags,
+) -> Result<EngineUsageFormat, EngineFormatError> {
+    let base = engine_format_to_vk(code, 0).ok_or(EngineFormatError::IncompatibleAspectUsage)?;
+    let native = base.check_optimal_features(features(base.format), usage, vk::FormatFeatureFlags::empty());
+    let rows = usage_fallbacks(code);
+    let forced = rows.iter().any(|r| usage.intersects(r.forced_for));
+    if native.is_ok() && !forced {
+        return Ok(EngineUsageFormat {
+            format: base.format,
+            sampled_swizzle: base.swizzle,
+            bytes_per_block: base.bytes_per_block,
+            quantise_bits: [0; 4],
+            fallback: None,
+            base,
+        });
+    }
+    let mut last = native.err().unwrap_or(EngineFormatError::NonIdentityComponents);
+    for row in rows {
+        let substitute = EngineVkFormat {
+            format: row.format,
+            swizzle: ID,
+            bytes_per_block: row.bytes_per_block,
+            ..base
+        };
+        match substitute.check_optimal_features(features(row.format), usage, vk::FormatFeatureFlags::empty()) {
+            Ok(()) => {
+                return Ok(EngineUsageFormat {
+                    format: row.format,
+                    sampled_swizzle: row.sampled_swizzle,
+                    bytes_per_block: row.bytes_per_block,
+                    quantise_bits: row.quantise_bits,
+                    fallback: Some(*row),
+                    base,
+                })
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EngineFormatError {
     MissingOptimalFeatures(vk::FormatFeatureFlags),
