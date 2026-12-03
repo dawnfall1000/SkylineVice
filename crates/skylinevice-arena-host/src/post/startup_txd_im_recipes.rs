@@ -121,10 +121,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
             pass: pass.record.clone(),
             stages: [*vertex, *fragment],
             vertex_slot,
-            color: ColorRecipe {
+            color: crate::startup_output::startup_color_state_from_recipe(ColorRecipe {
                 target_blend: [ColorBlend::Disabled; 8],
                 target_write_mask: [0xf; 8],
-            }.into(),
+            }),
             depth: RETAIL_DEPTH_ONLY_DEFAULTS[6],
             raster: RETAIL_RASTER_DEFAULTS[0],
             attachment_formats,

@@ -5,19 +5,19 @@ use ash::vk;
 /// Exact engine color key. Slot zero contains the shared equation unless
 /// independent targets are enabled. Lower against the attachment contract at draw.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct MapColorKey([u8; 68]);
+pub struct MapColorKey([u8; 68]);
 
 /// Exact engine depth/stencil key, including both faces and the producer's masks.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct MapDepthStencilKey([u8; 24]);
+pub struct MapDepthStencilKey([u8; 24]);
 
 impl MapColorKey {
-    pub(crate) const fn from_engine_bytes(bytes: [u8; 68]) -> Self {
+    pub const fn from_engine_bytes(bytes: [u8; 68]) -> Self {
         Self(bytes)
     }
 
     /// State before the draw's attachment/channel and shader-export masks.
-    pub(crate) fn attachment(&self, slot: usize) -> Option<vk::PipelineColorBlendAttachmentState> {
+    pub fn attachment(&self, slot: usize) -> Option<vk::PipelineColorBlendAttachmentState> {
         if slot >= 8 {
             return None;
         }
@@ -67,13 +67,13 @@ fn blend_op(code: u8) -> Option<vk::BlendOp> {
 }
 
 impl MapDepthStencilKey {
-    pub(crate) const fn from_engine_bytes(bytes: [u8; 24]) -> Self {
+    pub const fn from_engine_bytes(bytes: [u8; 24]) -> Self {
         Self(bytes)
     }
 
     /// All six map presets use the same stencil state on both faces. The
     /// draw supplies the actual test reference separately from the recipe.
-    pub(crate) fn state(
+    pub fn state(
         &self,
         reference: u8,
     ) -> Option<vk::PipelineDepthStencilStateCreateInfo<'static>> {

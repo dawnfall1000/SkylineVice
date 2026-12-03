@@ -1,9 +1,7 @@
 #![allow(dead_code)]
-#[path = "../src/vkcore/vk_formats.rs"]
-mod vk_formats;
 
 use ash::vk;
-use vk_formats::*;
+use sv_vkcore::vk_formats::*;
 use vk::{FormatFeatureFlags as F, ImageUsageFlags as U};
 
 #[test]

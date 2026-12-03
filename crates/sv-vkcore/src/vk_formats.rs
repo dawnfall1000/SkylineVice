@@ -6,17 +6,17 @@
 use ash::vk;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct EngineVkFormat {
-    pub(crate) format: vk::Format,
+pub struct EngineVkFormat {
+    pub format: vk::Format,
     /// Type for a single-layer 2D recipe. For inherited/override dimensions,
     /// use `engine_view_type_to_vk` with the actual backing and view shape.
-    pub(crate) view_type: vk::ImageViewType,
-    pub(crate) aspect: vk::ImageAspectFlags,
-    pub(crate) swizzle: vk::ComponentMapping,
+    pub view_type: vk::ImageViewType,
+    pub aspect: vk::ImageAspectFlags,
+    pub swizzle: vk::ComponentMapping,
     /// Vulkan block bytes, not backing allocation stride or console plane pitch.
-    pub(crate) bytes_per_block: u32,
-    pub(crate) block_extent: vk::Extent3D,
-    pub(crate) required_features: vk::FormatFeatureFlags,
+    pub bytes_per_block: u32,
+    pub block_extent: vk::Extent3D,
+    pub required_features: vk::FormatFeatureFlags,
 }
 
 /// The ordinary path (mode 0) uses the base table's default routing. This is
@@ -24,7 +24,7 @@ pub(crate) struct EngineVkFormat {
 /// existing VkImage with a different VkFormat. Resolve format inheritance and
 /// prove image/view compatibility in the caller. Mode 1 and 2 require a real
 /// depth/stencil producer and plane; metadata modes 3..6 are not image views.
-pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
+pub fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
     use vk::{ComponentSwizzle as S, Format as F};
     if view_mode != 0 {
         return match (view_mode, code) {
@@ -131,7 +131,7 @@ pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFor
 /// The 0x3D case at 0134319C substitutes 0x204 for selector 2, otherwise
 /// forwards the entire selector as the route. Admit only the proven R001
 /// route, including an explicit request for the same route.
-pub(crate) fn sampled_recipe_format_to_vk(code: u8, selector: u32) -> Option<EngineVkFormat> {
+pub fn sampled_recipe_format_to_vk(code: u8, selector: u32) -> Option<EngineVkFormat> {
     if code == 0x3d && !matches!(selector, 2 | 0x204) {
         return None;
     }
@@ -140,7 +140,7 @@ pub(crate) fn sampled_recipe_format_to_vk(code: u8, selector: u32) -> Option<Eng
 
 /// Use only on the proven depth-attachment producer role, never infer from a
 /// scalar color-plane alias. A real depth view belongs to this same VkImage.
-pub(crate) fn engine_depth_attachment_to_vk(code: u8) -> Option<EngineVkFormat> {
+pub fn engine_depth_attachment_to_vk(code: u8) -> Option<EngineVkFormat> {
     depth_format(code, false, true)
 }
 
@@ -184,7 +184,7 @@ fn depth_format(code: u8, stencil: bool, attachment: bool) -> Option<EngineVkFor
 /// count selected by the view: slicing one layer does not change the type of
 /// an inherited array view. Owners validate selected bounds/face alignment,
 /// image flags and sample count before using these non-MSAA types.
-pub(crate) fn engine_view_type_to_vk(
+pub fn engine_view_type_to_vk(
     dimension: u8,
     backing_dimension: u8,
     backing_layers: u32,
@@ -208,7 +208,7 @@ pub(crate) fn engine_view_type_to_vk(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EngineFormatError {
+pub enum EngineFormatError {
     MissingOptimalFeatures(vk::FormatFeatureFlags),
     IncompatibleAspectUsage,
     NonIdentityComponents,
@@ -237,7 +237,7 @@ impl EngineVkFormat {
     /// Use VkImageViewUsageCreateInfo for a sampled-only view of a multi-use
     /// image where appropriate. Set blit/filter/atomic feature bits explicitly
     /// in `extra` iff the operation needs them. No fallback is supplied here.
-    pub(crate) fn check_optimal_features(
+    pub fn check_optimal_features(
         self,
         available: vk::FormatFeatureFlags,
         usage: vk::ImageUsageFlags,

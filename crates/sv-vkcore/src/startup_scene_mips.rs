@@ -20,7 +20,7 @@ const IMAGE_USAGE: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
 /// views on that backing. 0x03074F54 and 0x03075028 consume writable entries
 /// by mip. Vulkan exposes the full sampled chain and single-mip views of
 /// both roles on the same image.
-pub(crate) struct SceneMipChain {
+pub struct SceneMipChain {
     device: Device,
     output_generation: u64,
     shape: SceneMipShape,
@@ -33,7 +33,7 @@ pub(crate) struct SceneMipChain {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SceneMipShape {
+pub struct SceneMipShape {
     pub extent: vk::Extent2D,
     pub format: vk::Format,
     pub levels: usize,
@@ -48,7 +48,7 @@ impl SceneMipChain {
     /// device and must outlive the owner. The caller serializes access, tracks
     /// layouts and dependencies per subresource, and retires all GPU references
     /// before removing or dropping the owner.
-    pub(crate) unsafe fn get_or_create<'owner>(
+    pub unsafe fn get_or_create<'owner>(
         owner: &'owner mut Option<Box<Self>>,
         instance: &Instance,
         physical: vk::PhysicalDevice,
@@ -86,7 +86,7 @@ impl SceneMipChain {
 
     /// Dedicated packed display root from ELF 03868F2D. Stock creates one
     /// attachment and writable view per mip in addition to the sampled chain.
-    pub(crate) unsafe fn create_display_chain(
+    pub unsafe fn create_display_chain(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
@@ -112,7 +112,7 @@ impl SceneMipChain {
 
     /// The depth pyramid has a mandatory sampled chain and nullable
     /// per-mip sampled and writable aliases.
-    pub(crate) unsafe fn create_depth_pyramid(
+    pub unsafe fn create_depth_pyramid(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
@@ -278,23 +278,23 @@ impl SceneMipChain {
         unsafe { self.device.create_image_view(&view, None) }
     }
 
-    pub(crate) fn image(&self) -> vk::Image {
+    pub fn image(&self) -> vk::Image {
         self.image
     }
 
-    pub(crate) fn sampled_chain(&self) -> &vk::ImageView {
+    pub fn sampled_chain(&self) -> &vk::ImageView {
         &self.sampled_chain
     }
 
-    pub(crate) fn sampled_mips(&self) -> &[vk::ImageView] {
+    pub fn sampled_mips(&self) -> &[vk::ImageView] {
         &self.sampled_mips[..self.shape.levels]
     }
 
-    pub(crate) fn storage_mips(&self) -> &[vk::ImageView] {
+    pub fn storage_mips(&self) -> &[vk::ImageView] {
         &self.storage_mips[..self.shape.levels]
     }
 
-    pub(crate) fn display_attachments(&self) -> &[vk::ImageView] {
+    pub fn display_attachments(&self) -> &[vk::ImageView] {
         &self.attachment_mips[..self.shape.levels]
     }
 }

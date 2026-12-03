@@ -12,7 +12,10 @@ anyhow = "1"
 ash = "0.38"
 gdeflate-sys = "=0.4.1"
 sv-core = { path = "../sv-core" }
+sv-vkcore = { path = "../sv-vkcore" }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }
 sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
 
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
+sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }

@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum StartupClear {
+pub enum StartupClear {
     Color([f32; 4]),
     UintColor([u32; 4]),
     Depth(f32),
@@ -10,7 +10,7 @@ pub(crate) enum StartupClear {
 
 impl StartupClear {
     /// The pass selects whether and when to consume this value.
-    pub(crate) fn as_vulkan(self) -> vk::ClearValue {
+    pub fn as_vulkan(self) -> vk::ClearValue {
         match self {
             Self::Color(float32) => vk::ClearValue {
                 color: vk::ClearColorValue { float32 },
@@ -26,17 +26,17 @@ impl StartupClear {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct AttachmentSpec {
-    pub(crate) extent: vk::Extent2D,
-    pub(crate) format: vk::Format,
-    pub(crate) usage: vk::ImageUsageFlags,
-    pub(crate) samples: vk::SampleCountFlags,
-    pub(crate) range: vk::ImageSubresourceRange,
-    pub(crate) clear: StartupClear,
+pub struct AttachmentSpec {
+    pub extent: vk::Extent2D,
+    pub format: vk::Format,
+    pub usage: vk::ImageUsageFlags,
+    pub samples: vk::SampleCountFlags,
+    pub range: vk::ImageSubresourceRange,
+    pub clear: StartupClear,
 }
 
 /// The renderer retains the owner through completion of any GPU use.
-pub(crate) struct AttachmentBinding<'a> {
+pub struct AttachmentBinding<'a> {
     pub image: &'a vk::Image,
     pub view: &'a vk::ImageView,
     pub extent: vk::Extent2D,
@@ -46,13 +46,13 @@ pub(crate) struct AttachmentBinding<'a> {
     pub clear: StartupClear,
 }
 
-pub(crate) struct OwnedImageView {
-    pub(crate) device: Device,
-    pub(crate) view: vk::ImageView,
+pub struct OwnedImageView {
+    pub device: Device,
+    pub view: vk::ImageView,
 }
 
 impl OwnedImageView {
-    pub(crate) unsafe fn create(
+    pub unsafe fn create(
         attachment: &OwnedAttachment,
         usage: vk::ImageUsageFlags,
     ) -> Result<Self> {
@@ -69,16 +69,16 @@ impl Drop for OwnedImageView {
     }
 }
 
-pub(crate) struct OwnedAttachment {
-    pub(crate) device: Device,
-    pub(crate) spec: AttachmentSpec,
-    pub(crate) image: vk::Image,
+pub struct OwnedAttachment {
+    pub device: Device,
+    pub spec: AttachmentSpec,
+    pub image: vk::Image,
     memory: vk::DeviceMemory,
-    pub(crate) view: vk::ImageView,
+    pub view: vk::ImageView,
 }
 
 impl OwnedAttachment {
-    pub(crate) unsafe fn create(
+    pub unsafe fn create(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
@@ -87,7 +87,7 @@ impl OwnedAttachment {
         unsafe { Self::create_with_view_usage(instance, physical, device, spec, spec.usage) }
     }
 
-    pub(crate) unsafe fn create_with_view_usage(
+    pub unsafe fn create_with_view_usage(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
@@ -117,7 +117,7 @@ impl OwnedAttachment {
         }
     }
 
-    pub(crate) unsafe fn allocate(
+    pub unsafe fn allocate(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
@@ -185,14 +185,14 @@ impl OwnedAttachment {
         }
     }
 
-    pub(crate) unsafe fn create_view(
+    pub unsafe fn create_view(
         &self,
         usage: vk::ImageUsageFlags,
     ) -> ash::prelude::VkResult<vk::ImageView> {
         unsafe { self.create_view_with_format(self.spec.format, usage) }
     }
 
-    pub(crate) unsafe fn create_view_with_format(
+    pub unsafe fn create_view_with_format(
         &self,
         format: vk::Format,
         usage: vk::ImageUsageFlags,
@@ -219,7 +219,7 @@ impl Drop for OwnedAttachment {
 }
 
 impl AttachmentSpec {
-    pub(crate) fn image_info(self) -> vk::ImageCreateInfo<'static> {
+    pub fn image_info(self) -> vk::ImageCreateInfo<'static> {
         vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(self.format)
@@ -239,7 +239,7 @@ impl AttachmentSpec {
 }
 
 impl AttachmentSpec {
-    pub(crate) fn binding<'a>(
+    pub fn binding<'a>(
         self,
         image: &'a vk::Image,
         view: &'a vk::ImageView,

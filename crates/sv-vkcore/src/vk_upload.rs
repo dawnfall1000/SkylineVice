@@ -4,7 +4,7 @@ use ash::{Device, Instance, vk};
 use crate::vk_buffers::{OwnedBuffer, memory_type};
 
 /// Existing device and the graphics queue that will sample the uploaded image.
-pub(crate) struct ImageUploadContext<'a> {
+pub struct ImageUploadContext<'a> {
     pub instance: &'a Instance,
     pub physical_device: vk::PhysicalDevice,
     pub device: &'a Device,
@@ -21,7 +21,7 @@ impl ImageUploadContext<'_> {
     /// Keep the device alive until the pending upload and any resulting image
     /// have been dropped. Queue consumers on this same queue and retire all
     /// their GPU references before dropping the finished image.
-    pub(crate) unsafe fn upload_r8(
+    pub unsafe fn upload_r8(
         &self,
         extent: vk::Extent2D,
         pixels: &[u8],
@@ -155,7 +155,7 @@ impl ImageUploadContext<'_> {
     }
 }
 
-pub(crate) struct PendingSampledImage {
+pub struct PendingSampledImage {
     atlas: Option<SampledImage>,
     staging: Option<OwnedBuffer>,
     pool: vk::CommandPool,
@@ -165,7 +165,7 @@ pub(crate) struct PendingSampledImage {
 
 impl PendingSampledImage {
     /// Wait only for a requested diagnostic capture, leaving ordinary retirement to the owner.
-    pub(crate) fn wait(&self, timeout_ns: u64) -> Result<()> {
+    pub fn wait(&self, timeout_ns: u64) -> Result<()> {
         let atlas = self.atlas.as_ref().context("missing sampled image")?;
         unsafe {
             atlas
@@ -176,7 +176,7 @@ impl PendingSampledImage {
     }
 
     /// Poll once. A signaled fence retires staging and yields the image once.
-    pub(crate) fn try_finish(&mut self) -> Result<Option<SampledImage>> {
+    pub fn try_finish(&mut self) -> Result<Option<SampledImage>> {
         let Some(atlas) = &self.atlas else {
             return Ok(None);
         };
@@ -189,8 +189,8 @@ impl PendingSampledImage {
         Ok(self.atlas.take())
     }
 
-    #[cfg(test)]
-    pub(crate) fn is_retired(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn is_retired(&self) -> bool {
         self.staging.is_none() && self.pool == vk::CommandPool::null()
     }
 
@@ -227,7 +227,7 @@ impl Drop for PendingSampledImage {
 }
 
 /// Owns the sampled image and view. The renderer retains it through last use.
-pub(crate) struct SampledImage {
+pub struct SampledImage {
     device: Device,
     image: vk::Image,
     memory: vk::DeviceMemory,
@@ -235,12 +235,12 @@ pub(crate) struct SampledImage {
 }
 
 impl SampledImage {
-    #[cfg(test)]
-    pub(crate) fn image(&self) -> vk::Image {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn image(&self) -> vk::Image {
         self.image
     }
 
-    pub(crate) fn sampled_view(&self) -> vk::ImageView {
+    pub fn sampled_view(&self) -> vk::ImageView {
         self.view
     }
 
@@ -322,7 +322,7 @@ fn color_range() -> vk::ImageSubresourceRange {
         .layer_count(1)
 }
 
-pub(super) fn image_barrier(image: vk::Image) -> vk::ImageMemoryBarrier<'static> {
+pub fn image_barrier(image: vk::Image) -> vk::ImageMemoryBarrier<'static> {
     vk::ImageMemoryBarrier::default()
         .image(image)
         .subresource_range(color_range())
@@ -330,7 +330,7 @@ pub(super) fn image_barrier(image: vk::Image) -> vk::ImageMemoryBarrier<'static>
         .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
 }
 
-pub(super) fn copy_region(extent: vk::Extent3D) -> vk::BufferImageCopy {
+pub fn copy_region(extent: vk::Extent3D) -> vk::BufferImageCopy {
     vk::BufferImageCopy::default()
         .image_extent(extent)
         .image_subresource(

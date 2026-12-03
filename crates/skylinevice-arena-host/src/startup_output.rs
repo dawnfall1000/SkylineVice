@@ -12,6 +12,7 @@ use crate::startup_bink::{
 };
 use crate::startup_default_clear::DefaultClearRecipes;
 use crate::startup_default_tail::{
+    ColorBlend, ColorRecipe,
     DefaultTail, PublishedDefaultTextures, RecipeRegistration, TAIL_TEXTURE_SOURCES,
     TailTextureShape,
 };
@@ -299,6 +300,14 @@ use crate::startup_job_im_resources::{JobImTextures, create_job_im_textures};
 
 
 
+/// Maps the effect-layer `ColorRecipe` onto the vkcore color state constructor.
+pub(crate) fn startup_color_state_from_recipe(recipe: ColorRecipe) -> StartupColorState {
+    StartupColorState::from_destination_alpha_add(
+        recipe.target_blend.map(|blend| blend == ColorBlend::DestinationAlphaAdd),
+        recipe.target_write_mask,
+    )
+}
+
 fn intern_vertex_recipe(entries: &mut Vec<&'static [u32]>, words: &'static [u32]) -> usize {
     if let Some(slot) = entries.iter().position(|stored| *stored == words) {
         slot
@@ -564,7 +573,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
                             count += 1;
                         }
                         RecipeRegistration::RetainedColor(recipe) => {
-                            color_slot = intern_startup_color(cache, recipe.into());
+                            color_slot = intern_startup_color(cache, startup_color_state_from_recipe(recipe));
                         }
                     }
                 }

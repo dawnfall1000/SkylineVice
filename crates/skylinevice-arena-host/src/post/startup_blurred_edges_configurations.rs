@@ -81,11 +81,10 @@ fn make_keys(
         pass: pass.ordinal,
         stages: [vertex, fragment],
         vertex_words,
-        color: ColorRecipe {
+        color: crate::startup_output::startup_color_state_from_recipe(ColorRecipe {
             target_blend: [ColorBlend::Disabled; 8],
             target_write_mask: [0xf; 8],
-        }
-        .into(),
+        }),
         depth: RETAIL_DEPTH_ONLY_DEFAULTS[6],
         raster: RETAIL_RASTER_DEFAULTS[1],
         color_format,

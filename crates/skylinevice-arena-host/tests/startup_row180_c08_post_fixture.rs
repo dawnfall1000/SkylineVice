@@ -57,8 +57,7 @@ mod vk_device {
     }
 }
 
-#[path = "../src/vkcore/vk_buffers.rs"]
-mod vk_buffers;
+use sv_vkcore::vk_buffers;
 #[path = "../src/prim/startup_prim_misc.rs"]
 mod startup_prim_misc;
 #[path = "../src/sched/startup_row180_c08_post.rs"]
