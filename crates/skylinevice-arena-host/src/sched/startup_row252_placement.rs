@@ -170,6 +170,16 @@ pub(crate) enum PlacedView {
         offset: vk::DeviceSize,
         range: vk::DeviceSize,
     },
+    /// Typed texel-format alias (`VkBufferView`, uniform-texel role) over the placed buffer.
+    /// Owned by the placement generation; the byte range stays valid as a storage fallback
+    /// for consumers that bind the buffer directly.
+    Texel {
+        buffer: vk::Buffer,
+        view: vk::BufferView,
+        format: vk::Format,
+        offset: vk::DeviceSize,
+        range: vk::DeviceSize,
+    },
 }
 
 /// Clone per consumer; retain `lease` in each recording until its fence.
@@ -369,6 +379,7 @@ struct SlotPlacement {
 struct OwnedResources {
     device: ash::Device,
     views: Vec<vk::ImageView>,
+    buffer_views: Vec<vk::BufferView>,
     images: Vec<vk::Image>,
     buffers: Vec<vk::Buffer>,
     memory: Vec<vk::DeviceMemory>,
@@ -381,6 +392,9 @@ impl Drop for OwnedResources {
         unsafe {
             for &view in &self.views {
                 self.device.destroy_image_view(view, None);
+            }
+            for &view in &self.buffer_views {
+                self.device.destroy_buffer_view(view, None);
             }
             for &image in &self.images {
                 self.device.destroy_image(image, None);
@@ -928,6 +942,13 @@ enum ViewRecipe {
         count: u32,
         stride: u32,
     },
+    /// Typed texel-format view of a sampled buffer (the 014CA270 typed lane), byte range.
+    Texel {
+        format: vk::Format,
+        offset: u32,
+        len: u32,
+        elem: u32,
+    },
     Attachment,
     DepthAttachment {
         mip: u32,
@@ -1186,7 +1207,7 @@ unsafe fn decode_views(
                             stride: buffer.stride,
                             kind_word: unsafe { read(backing as *const u8, 0x10) },
                         };
-                        let (first, count, stride) = unsafe {
+                        let lowered = unsafe {
                             crate::startup_prim_misc::with_guest_tables(image, |tables| {
                                 crate::sched::row252_bufview::lower_sampled_buffer_view(
                                     &desc, first, count, typed, tables,
@@ -1194,16 +1215,15 @@ unsafe fn decode_views(
                             })
                         }
                         .with_context(context)?;
-                        out.push(GuestView {
-                            role,
-                            record,
-                            backing,
-                            recipe: ViewRecipe::Buffer {
-                                first,
-                                count,
-                                stride,
-                            },
-                        });
+                        let recipe = match lowered {
+                            crate::sched::row252_bufview::Lowered::Bytes((first, count, stride)) => {
+                                ViewRecipe::Buffer { first, count, stride }
+                            }
+                            crate::sched::row252_bufview::Lowered::Texel { format, offset, len, elem } => {
+                                ViewRecipe::Texel { format, offset, len, elem }
+                            }
+                        };
+                        out.push(GuestView { role, record, backing, recipe });
                         continue;
                     }
                     if role == ViewRole::Storage && !typed_kind && usage & 0x80 == 0 {
@@ -1319,6 +1339,7 @@ unsafe fn build(
     let mut owned = OwnedResources {
         device: device.clone(),
         views: Vec::new(),
+        buffer_views: Vec::new(),
         images: Vec::new(),
         buffers: Vec::new(),
         memory: Vec::new(),
@@ -1644,6 +1665,63 @@ unsafe fn build(
                     buffer,
                     offset,
                     range,
+                }
+            }
+            (
+                ViewRecipe::Texel {
+                    format,
+                    offset,
+                    len,
+                    elem,
+                },
+                PlacedHandle::Buffer { buffer, size },
+                _,
+            ) => {
+                let (offset, range) = (u64::from(offset), u64::from(len));
+                ensure!(
+                    offset + range <= size,
+                    "{key:?} texel buffer view {offset:#x}+{range:#x} exceeds {size:#x}"
+                );
+                if range > u64::from(limits.max_storage_buffer_range) {
+                    return Err(allocation(format!(
+                        "storage range {range:#x} exceeds maxStorageBufferRange {:#x}",
+                        limits.max_storage_buffer_range
+                    )));
+                }
+                let features =
+                    unsafe { instance.get_physical_device_format_properties(physical, format) }
+                        .buffer_features;
+                let elements = range / u64::from(elem.max(1));
+                let alignment = limits.min_texel_buffer_offset_alignment.max(1);
+                // The placed buffer is created with both texel usages; when the format, the
+                // element count or the offset alignment cannot back a VkBufferView, keep the
+                // storage byte range (the rawview owner's fallback, same contract).
+                if features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER)
+                    && elements <= u64::from(limits.max_texel_buffer_elements)
+                    && offset % alignment == 0
+                {
+                    let info = vk::BufferViewCreateInfo::default()
+                        .buffer(buffer)
+                        .format(format)
+                        .offset(offset)
+                        .range(range);
+                    // SAFETY: `buffer` is bound to its placed memory and owned by `owned`.
+                    let created = unsafe { device.create_buffer_view(&info, None) }
+                        .map_err(|error| allocation(format!("vkCreateBufferView {key:?}: {error}")))?;
+                    owned.buffer_views.push(created);
+                    PlacedView::Texel {
+                        buffer,
+                        view: created,
+                        format,
+                        offset,
+                        range,
+                    }
+                } else {
+                    PlacedView::Buffer {
+                        buffer,
+                        offset,
+                        range,
+                    }
                 }
             }
             (
@@ -2059,6 +2137,8 @@ unsafe fn create_pending(
                 .size(size)
                 .usage(
                     vk::BufferUsageFlags::STORAGE_BUFFER
+                        | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
+                        | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
                         | vk::BufferUsageFlags::TRANSFER_SRC
                         | vk::BufferUsageFlags::TRANSFER_DST,
                 )
