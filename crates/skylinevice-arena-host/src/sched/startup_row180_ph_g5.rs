@@ -167,6 +167,9 @@ const C20_TRIPLE: u32 = 0x0252_3D6F;
 const C24_TRIPLE: u32 = 0x0648_06E6;
 /// C08 builder `063263F0`: `call 025D3360` at 063294F8, enclosing return word 063294FD.
 const C08_TRIPLE: u32 = 0x0632_94FD;
+/// C16 cascade-lighting owner builder `02996430` (`ConfigureRetailCascadeLightingFromSettings`
+/// helper): `call 025D3360` at 02996A72, enclosing return word 02996A77. r17 survey 1 stop.
+const C16_TRIPLE: u32 = 0x0299_6A77;
 const C24_TARGETS: u32 = 0x064D_829E;
 const C20_WRAPPER: u32 = 0x0386_ABEA;
 const C20_DIRECT: u32 = 0x0252_3CE6;
@@ -195,6 +198,14 @@ const C20_ROOT: RootShape = RootShape {
 const C08_ROOT: RootShape = RootShape {
     r9: 2,
     ..shape(Count::Fixed(0x2000), 8, 2, 0x88, (0x2d, 0), Seed::Exact(0x1_0000))
+};
+/// C16 scalar ring (`02996430`, shell at owner+0xB0, owner cell `0BE846A8`): three 1 x 4-byte typed
+/// roots seeded with the stack float `1.0f` (`{&1.0f, 4, backing 0}` at `rbp-0x58`), call shape
+/// `esi 2, edx 1, ecx 4, r8d 2, r9 &desc, stack 2/0xff/0x29/0` (inner roots see
+/// `r8d 0x88, r9d 2, stack 0xff/0x29/prior 0`).
+const C16_ROOT: RootShape = RootShape {
+    r9: 2,
+    ..shape(Count::Fixed(1), 4, 2, 0x88, (0xff, 0x29), Seed::Exact(4))
 };
 const C24_ROOT: RootShape = RootShape {
     r9: 2,
@@ -346,6 +357,9 @@ const ROWS: &[Row] = &[
     triple(0x025D_3426, C24_TRIPLE, 0, C24_ROOT),
     triple(0x025D_3458, C24_TRIPLE, 1, C24_ROOT),
     triple(0x025D_3483, C24_TRIPLE, 2, C24_ROOT),
+    triple(0x025D_3426, C16_TRIPLE, 0, C16_ROOT),
+    triple(0x025D_3458, C16_TRIPLE, 1, C16_ROOT),
+    triple(0x025D_3483, C16_TRIPLE, 2, C16_ROOT),
     triple(0x025D_3426, C08_TRIPLE, 0, C08_ROOT),
     triple(0x025D_3458, C08_TRIPLE, 1, C08_ROOT),
     triple(0x025D_3483, C08_TRIPLE, 2, C08_ROOT),
@@ -1801,7 +1815,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(ROWS.len(), 46);
+        assert_eq!(ROWS.len(), 49);
         // 39 distinct cut addresses: the three triple sites repeat per caller and
         // the two C29 rows share 0409126F.
         assert_eq!(cut_sites().len(), 39);
@@ -2051,6 +2065,47 @@ mod tests {
                 &regs3
             )
             .is_err()
+        );
+    }
+
+    /// r17 survey 1 stop: the C16 cascade-lighting scalar ring (`02996A72 -> 025D3360`, return word
+    /// 02996A77) is the fourth admitted caller of the shared triple primitive. Admitted by recipe,
+    /// refused on a changed recipe (focused UD2 upstream), stock for any other return word.
+    #[test]
+    fn c16_cascade_scalar_triple_is_admitted_by_its_own_return_word() {
+        let mut bank = Bank::default();
+        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
+            let r = row(va, C16_TRIPLE);
+            assert!(matches!(r.role, Role::Triple(s) if s.count == Count::Fixed(1) && s.stride == 4));
+            assert_eq!(r.cell as usize, slot);
+            let (g, regs) = setup(&r, 1);
+            assert_eq!(
+                decide(&mut bank, &g, &mut counting(), IMAGE, va, &regs).unwrap(),
+                NATIVE
+            );
+            // Changed count, stride or seed size: recognised caller with a changed recipe.
+            let (g2, mut bad) = setup(&r, 1);
+            bad.rdi = 2;
+            assert!(decide(&mut Bank::default(), &g2, &mut counting(), IMAGE, va, &bad).is_err());
+            let (mut g3, regs3) = setup(&r, 1);
+            g3.put64(DESC as usize + 8, 8);
+            assert!(decide(&mut Bank::default(), &g3, &mut counting(), IMAGE, va, &regs3).is_err());
+            // Another enclosing return word is not this caller: stock replay.
+            let (mut g4, regs4) = setup(&r, 1);
+            g4.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + 0x0299_6A78);
+            assert_eq!(
+                decide(&mut Bank::default(), &g4, &mut counting(), IMAGE, va, &regs4).unwrap(),
+                STOCK
+            );
+        }
+        assert_eq!(bank.map.len(), 3);
+        // A non-null guest root means stock owns the slot.
+        let r = row(0x025D_3426, C16_TRIPLE);
+        let (mut g, regs) = setup(&r, 1);
+        g.put64(0x5000_0000, 0x7000_0000);
+        assert_eq!(
+            decide(&mut Bank::default(), &g, &mut counting(), IMAGE, r.va, &regs).unwrap(),
+            STOCK
         );
     }
 
