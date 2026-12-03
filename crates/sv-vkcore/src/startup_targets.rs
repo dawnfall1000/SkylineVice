@@ -896,6 +896,19 @@ impl PrimaryOutputTarget {
         self.spec.usage
     }
 
+    /// Prefer the title's buffering depth where possible, but Vulkan owns the
+    /// physical image count. The engine ordinal is a frame input, not an image index.
+    pub fn swapchain_image_request(&self, caps: &vk::SurfaceCapabilitiesKHR) -> Result<u32> {
+        let min = caps.min_image_count;
+        let max = caps.max_image_count;
+        ensure!(
+            min != 0 && (max == 0 || max >= min),
+            "invalid surface image count bounds"
+        );
+        let preferred = min.max(self.title_slot_count);
+        Ok(if max == 0 { preferred } else { preferred.min(max) })
+    }
+
     /// Validate the parameters used by the output owner's successful creation.
     pub fn check_swapchain(&self, info: &vk::SwapchainCreateInfoKHR<'_>) -> Result<()> {
         ensure!(
@@ -929,10 +942,6 @@ impl PrimaryOutputTarget {
         ensure!(
             title_slot < self.title_slot_count,
             "title primary output slot is out of range"
-        );
-        ensure!(
-            images.len() >= self.title_slot_count as usize,
-            "swapchain has fewer images than the title's slot count"
         );
         ensure!(
             images.len() == views.len(),
@@ -1006,6 +1015,22 @@ mod tests {
             .image_array_layers(1)
             .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT);
         primary.check_swapchain(&compatible)?;
+        let caps = vk::SurfaceCapabilitiesKHR::default().min_image_count(1);
+        assert_eq!(primary.swapchain_image_request(&caps)?, 2);
+        assert_eq!(primary.swapchain_image_request(&caps.max_image_count(1))?, 1);
+        assert_eq!(primary.swapchain_image_request(&caps.min_image_count(3))?, 3);
+        assert!(primary.swapchain_image_request(&caps.min_image_count(2).max_image_count(1)).is_err());
+        use ash::vk::Handle as _;
+        let image = [vk::Image::from_raw(1)];
+        let view = [vk::ImageView::from_raw(2)];
+        // These stand-ins are only borrowed and compared, never sent to Vulkan.
+        unsafe {
+            let binding = primary.bind_acquired(&compatible, &image, &view, 1, 0)?;
+            assert_eq!(binding.image, &image[0]);
+            assert_eq!(binding.view, &view[0]);
+            assert!(primary.bind_acquired(&compatible, &image, &view, 2, 0).is_err());
+            assert!(primary.bind_acquired(&compatible, &image, &view, 1, 1).is_err());
+        }
         assert!(
             primary
                 .check_swapchain(&compatible.image_format(vk::Format::B8G8R8A8_UNORM))

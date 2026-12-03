@@ -278,8 +278,8 @@ impl FrameOutput {
             "missing output swapchain"
         );
         ensure!(
-            config.title_slot_count != 0 && config.title_slot_count as usize <= config.image_count,
-            "title output slots do not fit the swapchain"
+            config.title_slot_count != 0 && config.image_count != 0,
+            "output requires title slots and native swapchain images"
         );
         let owner = NEXT_OWNER
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
@@ -852,6 +852,11 @@ mod tests {
                 None,
             )?;
             let images = loader.get_swapchain_images(wsi.swapchain)?;
+            // Deliberately use a valid engine ordinal outside the native image range.
+            let last_title_slot = u32::try_from(images.len())?;
+            let title_slot_count = last_title_slot
+                .checked_add(1)
+                .context("slot count overflow")?;
             let mut commands = FrameCommands::new(device, queue, family)?;
             let mut output = FrameOutput::new(
                 device,
@@ -860,7 +865,7 @@ mod tests {
                 OutputGeneration {
                     swapchain: wsi.swapchain,
                     image_count: images.len(),
-                    title_slot_count: 2,
+                    title_slot_count,
                     generation: 7,
                     present_completion: PresentCompletion::Maintenance1,
                 },
@@ -884,11 +889,12 @@ mod tests {
                     };
                     let key = recording.key();
                     ensure!(key.epoch() == epoch && key.generation() == u64::from(epoch / 3 + 1));
-                    ensure!(output.acquire(&mut commands, key, 2, 0).is_err());
+                    ensure!(output.acquire(&mut commands, key, title_slot_count, 0).is_err());
                     ensure!(output.acquire(&mut commands, key, 0, u64::MAX).is_err());
+                    let title_slot = if epoch % 2 == 0 { last_title_slot } else { 0 };
                     let acquired = loop {
                         pump.poll_iter().for_each(drop);
-                        match output.acquire(&mut commands, key, 1 - epoch % 2, 1_000_000)? {
+                        match output.acquire(&mut commands, key, title_slot, 1_000_000)? {
                             AcquireResult::Acquired(acquired) => break acquired,
                             AcquireResult::Busy
                             | AcquireResult::NotReady
@@ -903,7 +909,7 @@ mod tests {
                         );
                     };
                     let index = acquired.image_index() as usize;
-                    ensure!(acquired.generation() == 7 && acquired.title_slot() == 1 - epoch % 2);
+                    ensure!(acquired.generation() == 7 && acquired.title_slot() == title_slot);
                     ensure!(!acquired.suboptimal());
                     ensure!(
                         output.present(acquired).is_err(),

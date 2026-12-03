@@ -694,12 +694,7 @@ pub(crate) fn create_output(
             caps.supported_usage_flags.contains(usage),
             "the SDL surface does not support requested {usage:?} usage"
         );
-        let title_target_count = output._primary.title_slot_count();
-        let count = caps.min_image_count.max(title_target_count);
-        ensure!(
-            caps.max_image_count == 0 || count <= caps.max_image_count,
-            "the SDL surface cannot support {title_target_count} requested targets"
-        );
+        let count = output._primary.swapchain_image_request(&caps)?;
         let timing_flag = timing_stages.map_or_else(
             |_| vk::SwapchainCreateFlagsKHR::empty(),
             |_| present_timing::SWAPCHAIN_FLAG,
