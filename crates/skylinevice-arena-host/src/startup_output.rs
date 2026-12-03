@@ -1997,7 +1997,9 @@ impl StartupFirstFrame {
         // backing across adjacent recordings. Poll the exact prior queue
         // submission, without holding title admission in a blocking wait.
         // Presentation resources are independently retired by the WSI owner.
-        Ok((!self.commands.is_complete(submitted)?).then_some(key))
+        let complete = self.commands.is_complete(submitted)?;
+        crate::startup_witness_trace::regular_predecessor_poll(epoch, key, complete);
+        Ok((!complete).then_some(key))
     }
 
     fn reset_frame_state(&mut self, output_slot: u32, scissor: vk::Rect2D, timing_indices: [i32; 3]) {
