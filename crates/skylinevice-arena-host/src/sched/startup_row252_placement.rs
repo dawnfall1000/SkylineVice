@@ -1177,7 +1177,34 @@ unsafe fn decode_views(
                 (_, GuestShape::Buffer(buffer)) => {
                     let typed_kind = kind & KIND_MASK == TYPED_BUFFER_KIND;
                     if role == ViewRole::Sampled && !typed_kind {
-                        bail!("{}: buffer view 014CA270 is not lowered", context());
+                        // Stock `call 014CA270` (08530402): validate and pop a legacy V# slot.
+                        // Native: same validation, byte range over the native buffer.
+                        let [first, count] = unsafe { read::<[u32; 2]>(current, 0x34) };
+                        let typed: u32 = unsafe { read(current, 0x3c) };
+                        let desc = crate::sched::row252_bufview::BufferDesc {
+                            elements: buffer.elements,
+                            stride: buffer.stride,
+                            kind_word: unsafe { read(backing as *const u8, 0x10) },
+                        };
+                        let (first, count, stride) = unsafe {
+                            crate::startup_prim_misc::with_guest_tables(image, |tables| {
+                                crate::sched::row252_bufview::lower_sampled_buffer_view(
+                                    &desc, first, count, typed, tables,
+                                )
+                            })
+                        }
+                        .with_context(context)?;
+                        out.push(GuestView {
+                            role,
+                            record,
+                            backing,
+                            recipe: ViewRecipe::Buffer {
+                                first,
+                                count,
+                                stride,
+                            },
+                        });
+                        continue;
                     }
                     if role == ViewRole::Storage && !typed_kind && usage & 0x80 == 0 {
                         continue; // stock 08530932 skips the record

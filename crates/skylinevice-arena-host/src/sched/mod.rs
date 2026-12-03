@@ -4,6 +4,9 @@
 #[path = "startup_row252_placement.rs"]
 pub(crate) mod row252_placement;
 
+#[path = "startup_row252_bufview.rs"]
+pub(crate) mod row252_bufview;
+
 #[path = "startup_row180_nested_subsurface.rs"]
 pub(crate) mod startup_row180_nested_subsurface;
 #[path = "startup_row180_subsurface_half_target.rs"]
