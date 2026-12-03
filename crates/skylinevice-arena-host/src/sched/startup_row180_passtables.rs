@@ -612,6 +612,118 @@ mod tests {
         Ok(())
     }
 
+    /// Replays the stock reader at ELF `02F31FAD..02F32025` (the ColorPicker
+    /// declaration, `sub_2F31F10`) over the published object bytes only:
+    /// technique count `+CF8`, hash array `+C80`, word table `+C68`, pass rows
+    /// `+C70` (24 bytes, stage ordinal at byte 5) and compute stage list `+C60`.
+    /// Returns the two values stock stores to `0BED1A08` and `0BED1A10`.
+    fn stock_color_picker_reader(object: &[u64; 0x1000 / 8]) -> Option<(usize, usize)> {
+        const SELECTOR: u32 = 0x9e33_354b;
+        let count = (object[0xcf8 / 8] & 0xffff) as usize;
+        if count == 0 {
+            return None;
+        }
+        // SAFETY: every pointer was published by `Tables::build` from boxes
+        // that the same `Tables` keeps alive for the duration of the test.
+        unsafe {
+            let hashes = object[0xc80 / 8] as *const u32;
+            let technique = (0..count).find(|&i| hashes.add(i).read() == SELECTOR)?;
+            if technique == 0xff {
+                return None;
+            }
+            let words = object[0xc68 / 8] as *const u32;
+            let rows = object[0xc70 / 8] as *const u8;
+            let stages = object[0xc60 / 8] as *const usize;
+            let first = ((words.add(technique).read() >> 15) & 0x1ff) as usize;
+            let stage = |pass: usize| stages.add(usize::from(rows.add(pass * 24 + 5).read())).read();
+            Some((stage(first), stage(first + 1)))
+        }
+    }
+
+    /// What the title-visible fields of a registry-served effect must satisfy for
+    /// the stock readers at `+C60/+C68/+C70/+C80/+CF8` to run unmodified. This is
+    /// the shape contract; whether the stage values may be dereferenced as console
+    /// stage objects is a separate question (they may not: see the handoff).
+    fn assert_stock_reader_shape(tables: &Tables, name: &str) {
+        let object = &tables.object;
+        let count = (object[0xcf8 / 8] & 0xffff) as usize;
+        let passes = ((object[0xcf8 / 8] >> 16) & 0xffff) as usize;
+        assert_eq!(count, tables.hashes.len(), "{name}: +CF8 technique count");
+        assert_eq!(passes, tables.rows.len(), "{name}: +CF8 pass count");
+        assert_eq!(object[0xc80 / 8] as usize, tables.hashes.as_ptr().addr(), "{name}: +C80");
+        assert_eq!(object[0xc68 / 8] as usize, tables.words.as_ptr().addr(), "{name}: +C68");
+        assert_eq!(object[0xc70 / 8] as usize, tables.pass_block.as_ptr().addr(), "{name}: +C70");
+        assert_eq!(object[0xc60 / 8] as usize, tables.stages[5].as_ptr().addr(), "{name}: +C60");
+        assert_eq!(tables.stages[5][0], 0, "{name}: ordinal zero is the null selector");
+        let e = tables.ready.effect(name).expect("effect");
+        for pass in &e.passes {
+            // The row bytes the reader indexes with agree with the typed pass.
+            let row = &tables.rows[pass.ordinal];
+            if let PassStages::Compute(id) = pass.stages {
+                let want = tables
+                    .ready
+                    .stage(id)
+                    .filter(|stage| stage.program.is_some())
+                    .map_or(0, |stage| std::ptr::from_ref(stage).addr());
+                assert_eq!(
+                    tables.stages[5][usize::from(row[5])],
+                    want,
+                    "{name}: pass {} compute stage",
+                    pass.ordinal
+                );
+                assert_eq!(tables.pairs[pass.ordinal], 0, "{name}: compute pass has no pair");
+            } else {
+                assert_ne!(tables.pairs[pass.ordinal], 0, "{name}: graphics pass handle");
+            }
+        }
+    }
+
+    /// Every field the stock ColorPicker declaration reads is populated on the owned
+    /// object, so the original reader would run to completion. Registry-served
+    /// effects share this builder: check a spread of them, not one arm.
+    #[test]
+    fn passtables_owned_object_satisfies_stock_reader_for_served_effects() -> Result<()> {
+        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
+            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0E90_0DBF];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?);
+        for name in ["ColorPicker", "sr_denoising", "weathering", "cascadeshadows_rendering"] {
+            let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, name)?);
+            let tables = Tables::new(Arc::clone(&ready), name, &[])?;
+            assert_stock_reader_shape(&tables, name);
+            if name != "ColorPicker" {
+                continue;
+            }
+            let selected = tables.hashes.iter().position(|&h| h == 0x9e33_354b).unwrap();
+            let (first, second) = stock_color_picker_reader(&tables.object)
+                .expect("stock reader completes over the owned object");
+            for (variation, got) in [first, second].into_iter().enumerate() {
+                let pass = tables.find(selected, variation).unwrap();
+                let PassStages::Compute(id) = pass.stages else {
+                    panic!("ColorPicker selected passes are compute")
+                };
+                assert_ne!(got, 0, "variation {variation}: stage slot is never null");
+                assert_eq!(got, std::ptr::from_ref(ready.stage(id).unwrap()).addr());
+            }
+            // The two selected passes are the first two of the technique, so the
+            // reader's `start`/`start + 1` indexing matches `find(selected, 0/1)`.
+            assert_eq!(first == second, false, "two distinct compute stages");
+        }
+        Ok(())
+    }
+
     #[test]
     fn passtables_cache_key_and_record() {
         let mut registry = Registry::default();
