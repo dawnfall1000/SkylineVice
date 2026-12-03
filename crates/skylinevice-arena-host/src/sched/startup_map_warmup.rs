@@ -11,7 +11,7 @@ use crate::startup_fixed_state_presets::RETAIL_STENCIL_DEFAULTS;
 use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
 use crate::startup_fixed_state_presets::StencilPreset;
 use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::sched::effect_services::full_effects;
 use super::{startup_map_warmup_selection::prepare_hd_buildings, startup_map_warmup_selection::select_technique_row};
 use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};

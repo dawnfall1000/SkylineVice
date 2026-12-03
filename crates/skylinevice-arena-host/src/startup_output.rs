@@ -82,7 +82,7 @@ use crate::startup_fixed_state_presets::{
     StartupUnlitDraw, clear_color_slots, intern_startup_color,
 };
 use crate::startup_title_memory::{
-    ReadTitleTick, SampleTitleTick, app_title_mode, read_camera_float,
+    ReadTitleTick, SampleTitleTick, TitleLockOperation, app_title_mode, read_camera_float,
     read_title_memory, regular_frame_admitted, title_path,
 };
 use crate::startup_worker_context::{
@@ -1460,6 +1460,10 @@ pub extern "sysv64" fn skylinevice_initialize_archive_bank(
             (units, paired, priority, reserved) == (0x1000, 1, 2, 0),
             "unexpected title archive bank request {units:#x}/{paired}/{priority}/{reserved}"
         );
+        crate::sched::effect_services::register(crate::sched::effect_services::EffectServices {
+            full: startup_full_effect_mount::full_effects,
+            readiness: startup_full_effect_mount::effect_readiness,
+        });
         let mut archive = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;

@@ -4,8 +4,8 @@ use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::sched::effect_services::FullEffectCatalog;
+use crate::sched::effect_services::full_effects;
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
