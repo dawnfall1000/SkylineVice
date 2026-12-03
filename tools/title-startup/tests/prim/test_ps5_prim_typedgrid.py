@@ -247,15 +247,24 @@ def exercise_lifecycle():
 def run_rust(scratch, vulkan):
     arena = ROOT / 'crates/skylinevice-arena-host/src'
     dep = ROOT / 'target/arena-host/release/deps'
-    refs = {name: json.dumps((arena / f'{name}.rs').as_posix()) for name in (
-        'startup_font_atlas', 'startup_frame_commands', 'startup_prim_typedgrid') }
+    refs = {
+        'vk_buffers': ROOT / 'crates/sv-vkcore/src/vk_buffers.rs',
+        'startup_frame_commands': ROOT / 'crates/sv-frame/src/startup_frame_commands.rs',
+        'startup_prim_typedgrid': arena / 'prim/startup_prim_typedgrid.rs',
+    }
     fixture = '''#![allow(dead_code)]
-mod renderer_memory {
+mod vk_device {
     pub(crate) fn with_startup_device<T>(
         _: impl FnOnce(&ash::Instance, ash::vk::PhysicalDevice, &ash::Device) -> anyhow::Result<T>,
     ) -> anyhow::Result<T> { anyhow::bail!("renderer entry routing is not installed in the fixture") }
 }
-''' + ''.join(f'#[path = {path}]\nmod {name};\n' for name, path in refs.items())
+mod startup_prim_grid_roots {
+    pub(crate) unsafe fn admit(_: usize, _: u32, _: *const u8) -> u32 {
+        panic!("shared grid-root admission is not part of this fixture")
+    }
+}
+''' + ''.join(f'#[path = {json.dumps(path.as_posix())}]\nmod {name};\n' for name, path in refs.items())
+    scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='typedgrid-', dir=scratch) as out:
         source, binary = Path(out, 'fixture.rs'), Path(out, 'fixture.exe')
         source.write_text(fixture, encoding='utf-8')

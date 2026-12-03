@@ -482,19 +482,16 @@ mod tests {
             for i in 0..13 {
                 cell(image, LAST_STAMP + i * 8).store(join(i, 0), Ordering::Release);
             }
+            // Stock sub_70 reads the aggregate retired cursor for lanes 8–12
+            // (0xBF..0xFD), not the zero-initialized physical label array.
+            // Exercise the ticket owner directly: its retail hook is not armed.
             let mut out = 0xffff;
-            assert_eq!(
-                frame_completion_query(image, join(8, 0), &mut out),
-                2
-            );
-            assert_eq!(out, 0xffff);
+            assert_eq!(frame_completion_query(image, join(7, 0), &mut out), 1);
+            assert_eq!(out, 1);
+            assert!(resolve(image, join(8, 0), false).is_err());
             let first = enter(image, 8, 0)?;
             assert_eq!(first.logical_stamp(), join(8, 0));
-            assert_eq!(
-                frame_completion_query(image, first.logical_stamp(), &mut out),
-                1
-            );
-            assert_eq!(out, 0);
+            assert_eq!(resolve(image, first.logical_stamp(), false)?, None);
             let second = enter(image, 8, 1)?;
             assert_eq!(second.logical_stamp(), join(8, 1));
             let host = ash::Entry::load()?;
@@ -642,26 +639,17 @@ mod tests {
                 cell(image, LAST_STAMP + 8 * 8).load(Ordering::Acquire),
                 join(8, 1)
             );
-            assert_eq!(
-                frame_completion_query(image, join(8, 1), &mut out),
-                1
-            );
-            assert_eq!(out, 0);
+            assert_eq!(resolve(image, join(8, 0), false)?, None);
+            assert_eq!(resolve(image, join(8, 1), false)?, None);
             let address = image as usize;
             let worker = std::thread::spawn(move || {
-                let (mut value, mut status) = (u64::MAX, 0);
-                status +=
-                    frame_completion_wait(address as *const u8, join(8, 1), &mut value);
-                (status, value)
+                resolve(address as *const u8, join(8, 1), true)
             });
             device
                 .signal_semaphore(&vk::SemaphoreSignalInfo::default().semaphore(gate).value(1))?;
-            assert_eq!(worker.join().unwrap(), (1, 1));
-            assert_eq!(
-                frame_completion_wait(image, join(8, 0), &mut out),
-                1
-            );
-            assert_eq!(out, 1); // cursor, not a physical counter or a delta
+            assert_eq!(worker.join().unwrap()?, Some(1));
+            // Querying the older ticket still returns the untagged retired cursor.
+            assert_eq!(resolve(image, join(8, 0), true)?, Some(1));
             let ptr = device.map_memory(memory, 0, 4, vk::MemoryMapFlags::empty())?;
             assert_eq!(ptr.cast::<u32>().read(), 0x1337cafe);
             device.unmap_memory(memory);
