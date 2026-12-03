@@ -590,6 +590,16 @@ fn image_handle(binding: &NativeBinding) -> Option<vk::Image> {
 /// arguments after ctx: indexed (count, first index, vertex offset), auto
 /// (count, first vertex, -).
 pub(crate) unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, op, ctx, a, b, c, 1, false) }
+}
+
+/// Shared draw owner for 00074A50 (count, instance count, offset).
+/// Keep the offset's unresolved UC register semantics out of the Native path.
+pub(crate) unsafe fn rectangle_entry(image: usize, ctx: usize, count: u32, instances: u32, offset: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, OP_DRAW_AUTO, ctx, count, offset, 0, instances, true) }
+}
+
+unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, rectangle: bool) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     let indexed = op == OP_DRAW_INDEXED;
     let primitive = unsafe { rd::<u8>(ctx + CTX_PRIMITIVE) };
@@ -666,12 +676,15 @@ pub(crate) unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u3
         pending & CALLBACK_BITS == 0 || unsafe { rd::<usize>(ctx + CTX_CALLBACK) } == 0,
         "draw callback at ctx+121A0 is pending (not lowered)"
     );
+    // A native rectangle bypasses 00129BB0; do not skip its deferred drain.
+    ensure!(!rectangle || unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0, "rectangle draw has pending deferred renderer operations");
     let enabled = unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } & DRAW_ENABLE != 0;
-    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
     if !enabled {
         // Stock emits no draw packet with these modifier bits clear.
+        unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
         return Ok(NATIVE);
     }
+    ensure!(!rectangle || b == 0, "rectangle draw uses an unverified nonzero UC offset {b:#x}");
     let index_type = if indexed || quads {
         Some(match if quads { 1 } else { unsafe { rd::<u8>(ctx + CTX_INDEX_SHIFT) } } {
             1 => vk::IndexType::UINT16,
@@ -685,11 +698,11 @@ pub(crate) unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u3
     // native quad index object must be 16-bit (its stock DrawIndex uses the
     // context index size, so require a native owner for that object).
     let call = if indexed {
-        DrawCall::Indexed { index_count: a, first_index: b, vertex_offset: c as i32, instances: 1 }
+        DrawCall::Indexed { index_count: a, first_index: b, vertex_offset: c as i32, instances }
     } else if quads {
-        DrawCall::Indexed { index_count: (6 * a) >> 2, first_index: 0, vertex_offset: b as i32, instances: 1 }
+        DrawCall::Indexed { index_count: a.wrapping_mul(6) >> 2, first_index: 0, vertex_offset: b as i32, instances }
     } else {
-        DrawCall::Auto { vertex_count: a, first_vertex: b, instances: 1 }
+        DrawCall::Auto { vertex_count: a, first_vertex: b, instances }
     };
     let targets = targets?;
     let mut color_formats = Vec::new();
@@ -746,6 +759,7 @@ pub(crate) unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u3
         let _extent = unsafe { record_draw(rec, image, ctx, &built)? };
         Ok(())
     })?;
+    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
     Ok(NATIVE)
 }
 
