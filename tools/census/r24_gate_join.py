@@ -45,7 +45,20 @@ class AttributedImage(census_join.TrackedImage):
 census_join.TrackedImage = AttributedImage
 
 FIELDS = ('pkg root site_elf function kind owner condition stock_evidence '
-          'observed_or_static fix_status note').split()
+          'observed_or_static fix_status note reached_on_menu').split()
+PKG = 'c12'
+# observed_or_static values whose site or replaced cut has a menu-x1 stock hit. Everything else
+# (static-guard, static-stock-trap, source-candidate, static-owner-refusal) is only installed
+# bytes or lexical source: absence of a hit is not unreachability, but merge_gates.py must not
+# count it as a menu-path gate until a boot witness reaches it.
+REACHED = {'stock-observed-site', 'stock-report-attributed', 'source-candidate-stock-cut-observed',
+           'static-guard-stock-cut-observed', 'stock-trap-site-observed', 'native-log-observed'}
+# Roots that are scheduler-pool rows (never observed on the main/frame thread in menu-x1).
+ROW_ROOT = re.compile(r'^row\d+:')
+FIRST_ANCHOR = 'counted_startup_group_kick'
+WITNESS = ('witness: root tie unresolved by thread/tick evidence; r25 boot must log tid+ticks at the '
+           'competing root entries (row callback 064E8D28/069A1164/025D3700, scheduler 0449C0F1, pump '
+           '0449A460 / 0318C870) or a >=0x800-byte stack at this sample so the return before the shared tail is visible; ')
 SCOPES = ('skylinevice-arena-host', 'sv-frame', 'sv-effects', 'sv-quality')
 ADDRESS = re.compile(r'(?<![\da-f])(?:0x)?([\da-f]{5,8})(?![\da-f])', re.I)
 FRAME = re.compile(r'^([0-9A-F]{8})(?:[^@]*@([0-9A-F]{8}))?')
@@ -99,8 +112,9 @@ def short(text):
 
 
 def row(root, site, function, kind, owner, condition, evidence, status, resolution, note):
-    return dict(zip(FIELDS, ('g12', root, loc(site) if site else '', function, kind,
-                            owner, short(condition), short(evidence), status, resolution, short(note)),
+    return dict(zip(FIELDS, (PKG, root, loc(site) if site else '', function, kind,
+                            owner, short(condition), short(evidence), status, resolution, short(note),
+                            'yes' if status in REACHED else 'no'),
                     strict=True))
 
 
@@ -210,6 +224,71 @@ class Walk:
         return f'root-unknown:{entry["root"] or entry["producer_va"]}', 'root unknown', 'no expanded root route'
 
 
+def nested_label(labels):
+    """update:pump*/skeleton:* labels of one mode are one nested invocation, not competitors."""
+    chains = [l for l in labels if l.startswith(('update:', 'skeleton:'))]
+    if len(chains) != len(labels) or len(labels) < 2:
+        return None
+    modes = {m[1] for l in labels if (m := re.search(r'(?:pump-init-|mode 0x|modes? )(\w+)', l))}
+    pumps = [l for l in labels if l.startswith('update:')]
+    if len(pumps) == 1 and len(modes) <= 1 or (len(pumps) == 1 and 'modes 4+8' in ' '.join(labels)):
+        return ' > '.join(sorted(labels, key=lambda l: (not l.startswith('update:'), l)))
+    return None
+
+
+def resolve_roots(tree, roots, anchor_ticks):
+    """Tie-break competing oldest_visible roots with observed evidence only.
+
+    Eliminate: (E1) scheduler-pool row roots when the sample precedes the first scheduler anchor;
+    (E2) row roots on a thread where no row root of any kind is observed in the unambiguous
+    samples (main/frame thread). Then (E3) merge same-mode update-pump/skeleton layers as one
+    nested invocation, and (E4) pick the candidate that brackets the sample on its own thread:
+    the nearest unambiguous samples before and after on that thread name the same candidate with
+    no other root between them. Anything else stays ambiguous with the witness spelled out.
+    """
+    seen = defaultdict(list)
+    row_threads = set()
+    for n, entry in tree:
+        label, status, _ = roots[n]
+        if status != 'root ambiguous' and not label.startswith(('root-unknown', 'root-ambiguous')):
+            seen[entry['thread']].append((int(entry['first_ticks'] or 0), label, n))
+            if ROW_ROOT.match(label) or label.startswith('scheduler-row:'):
+                row_threads.add(entry['thread'])
+    for samples in seen.values():
+        samples.sort()
+    out = {}
+    for n, entry in tree:
+        label, status, proof = roots[n]
+        if status != 'root ambiguous':
+            continue
+        match = re.search(r'roots=(.*?); ', proof)
+        cands = [c.strip() for c in match[1].split(' / ')] if match else []
+        ticks, thread = int(entry['first_ticks'] or 0), entry['thread']
+        steps = []
+        if ticks < anchor_ticks and any(ROW_ROOT.match(c) for c in cands):
+            cands = [c for c in cands if not ROW_ROOT.match(c)]
+            steps.append('E1 before first scheduler anchor')
+        if thread not in row_threads and any(ROW_ROOT.match(c) for c in cands) \
+                and any(not ROW_ROOT.match(c) for c in cands):
+            cands = [c for c in cands if not ROW_ROOT.match(c)]
+            steps.append(f'E2 thread {thread} hosts no scheduler row root in menu-x1')
+        if len(cands) > 1 and (merged := nested_label(cands)):
+            cands = [merged]
+            steps.append('E3 same-mode pump/skeleton layers are one nested invocation')
+        if len(cands) > 1:
+            samples = seen.get(thread, [])
+            before = [s for s in samples if s[0] <= ticks]
+            after = [s for s in samples if s[0] >= ticks]
+            if before and after and before[-1][1] == after[0][1] and before[-1][1] in cands:
+                cands = [before[-1][1]]
+                steps.append(f'E4 same-thread samples tree:{before[-1][2]}/{after[0][2]} bracket it')
+        if len(cands) == 1 and steps:
+            out[n] = (cands[0], 'resolved: ' + '; '.join(steps), proof)
+        elif steps:
+            out[n] = (label, 'root ambiguous', f'after {"; ".join(steps)}: {" / ".join(cands)}; ' + proof)
+    return out
+
+
 class Menu:
     def __init__(self, target, stage):
         self.tree = list(tsv(target / 'census/menu-path-tree.tsv'))
@@ -232,6 +311,12 @@ class Menu:
             site = va(entry['producer_va'])
             self.by_site[site].append(n)
             self.roots[n] = self.walk.root(entry)
+        anchors = [int(r['ticks']) for _, r in tsv(target / 'rendermap/menu-x1/report/scheduler-anchors.tsv')
+                   if r['name'] == FIRST_ANCHOR and r['ticks']]
+        self.resolved = resolve_roots(self.tree, self.roots, min(anchors, default=0))
+        self.roots.update(self.resolved)
+        for n, entry in self.tree:
+            site = va(entry['producer_va'])
             if entry['evidence'] in ('svtr-cfi-caller', 'svtr-exact-site'):
                 chain = frames(entry['call_chain'])
                 for (callee, _), (fn, ret) in zip(chain, chain[1:]):
@@ -327,6 +412,7 @@ def menu_rows(menu, stage, by_site):
         yield row(root, site, entry['primitive'], kind, install.owner if install else '', condition,
                   menu.evidence(n, entry), 'stock-observed-site' if entry['evidence'].startswith('svtr-') else
                   'stock-report-attributed', 'open',
+                  f'{WITNESS if status == "root ambiguous" else ""}'
                   f'input root {entry["root_kind"]}:{entry["root"]}; {status}: {proof}; '
                   f'{entry["path"]}; {"; ".join(details)}')
     if seen != set(menu.first) or not set(menu.work) <= seen:
@@ -561,7 +647,7 @@ def main():
     records.extend(stock_trap_rows(menu, stage))
     records.extend(source_rows(menu, by_bridge))
     records.extend(known_rows(menu, args.target))
-    out = args.target / 'census/r24-gates-g12.tsv'
+    out = args.target / f'census/r25-gates-{PKG}.tsv'
     tmp = out.with_suffix('.tmp')
     with tmp.open('w', encoding='utf-8', newline='') as stream:
         writer = csv.DictWriter(stream, FIELDS, delimiter='\t', lineterminator='\n')
@@ -571,6 +657,8 @@ def main():
     print(f'baseline sha256={stage.old_sha}; staged sha256={stage.stage_sha}; cuts={len(installs)}')
     print(f'{out}: {len(records)}; {dict(Counter((r["kind"], r["fix_status"]) for r in records))}')
     print('root attribution:', dict(Counter((r['root_kind'], menu.roots[n][1]) for n, r in menu.tree)))
+    print('resolved roots:', len(menu.resolved), dict(Counter(v[1].split(';')[0][:40] for v in menu.resolved.values())))
+    print('reached_on_menu:', dict(Counter(r['reached_on_menu'] for r in records)))
     print('row types:', dict(Counter(r['observed_or_static'] for r in records)))
 
 
