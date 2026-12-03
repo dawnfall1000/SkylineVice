@@ -213,6 +213,8 @@ pub(crate) mod startup_row180_next2;
 pub(crate) mod startup_row180_recipe_effects;
 #[path = "sched/startup_row180_passtables.rs"]
 pub(crate) mod startup_row180_passtables;
+#[path = "sched/startup_row180_p3_bind.rs"]
+mod startup_row180_p3_bind;
 pub(crate) use sv_effects::startup_effect_registry;
 #[path = "effects/startup_effect_params.rs"]
 pub(crate) mod startup_effect_params;
