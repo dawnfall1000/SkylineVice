@@ -26,6 +26,8 @@ WINDOWS = (
 ANCHORS = (
     (0x000227E0, '554889e5'),  # original caller word at [RBP+8]
     (0x00022802, '48897b78'),  # incoming DCB saved at [RBX+78]
+    (0x00022861, '48895340'),  # raw record count at [RBX+40]
+    (0x00022886, '4889b310040000'),  # raw records at [RBX+410]
     (0x00022DE7, '4585db0f8474eb0000'),  # normalized count and empty edge
     (0x00022E08, 'b90a010000'),  # bit-10 extraction control
     (0x00022E57, 'b808010000'),  # bit-8 extraction control
@@ -66,6 +68,7 @@ def emit_thunk(base, site, original, iats):
         t.emit('4c89fa')  # RDX = normalized record array
         t.emit('4c8b9c2400020000418b0b')  # ECX = saved r11d (normalized count)
         t.emit('4c8b4508')  # R8 = original ProcessDeferredRendererOperations return PC
+        t.emit('4989d9')  # R9 = stock decoder locals (witness only)
         key, done, displacement = 'deferred', DEFERRED_EXIT, 5
     elif site == CLEAR:
         t.emit('488bb5a8f9ffff')  # RSI = ctx
