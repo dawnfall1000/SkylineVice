@@ -1,7 +1,7 @@
 //! Device-backed resources from the decoration_blend startup owner.
 
 use crate::vk_device::with_startup_device;
-use crate::startup_default_textures::DefaultTexture;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};

@@ -10,14 +10,14 @@ const SEMANTIC_ROW_BYTES: usize = 0x18;
 const NESTED_MIPMAP_HASH: u32 = 0xbc63_a397;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum TailTextureShape {
+pub enum TailTextureShape {
     D1,
     D2,
     D2ArraySix,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TailTextureSource {
+pub struct TailTextureSource {
     pub backing_global: u32,
     pub consumer_global: u32,
     pub shape: TailTextureShape,
@@ -25,7 +25,7 @@ pub(crate) struct TailTextureSource {
 }
 
 /// Ordered by the original borrowed-view store followed by the six heap-index stores.
-pub(crate) const TAIL_TEXTURE_SOURCES: [TailTextureSource; 7] = [
+pub const TAIL_TEXTURE_SOURCES: [TailTextureSource; 7] = [
     TailTextureSource {
         backing_global: 0x0e3d_1cb0,
         consumer_global: 0x0e3d_1cd0,
@@ -72,7 +72,7 @@ pub(crate) const TAIL_TEXTURE_SOURCES: [TailTextureSource; 7] = [
 
 /// Values are real view owners or stable handles into a retained native resource owner.
 /// The lookup must verify renderer/generation, completed upload, and the requested shape.
-pub(crate) struct PublishedDefaultTextures<T>([T; 7]);
+pub struct PublishedDefaultTextures<T>([T; 7]);
 
 impl<T> PublishedDefaultTextures<T> {
     pub fn from_owner(mut lookup: impl FnMut(TailTextureSource) -> Option<T>) -> Result<Self> {
@@ -96,7 +96,7 @@ impl<T> PublishedDefaultTextures<T> {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct TechniqueLink {
+pub struct TechniqueLink {
     pub technique: usize,
     pub pass: usize,
     pub row: Range<usize>,
@@ -105,13 +105,13 @@ pub(crate) struct TechniqueLink {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct SemanticLink {
+pub struct SemanticLink {
     pub id: SemanticId,
     pub declaration: Range<usize>,
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct MipmapInputs {
+pub struct MipmapInputs {
     pub techniques: [TechniqueLink; 2],
     pub semantics: [SemanticLink; 3],
     /// Optional nested declaration under semantics[2], without reinterpretation.
@@ -121,7 +121,7 @@ pub(crate) struct MipmapInputs {
     pub parent_value: u16,
 }
 
-pub(crate) const EARLY_IM_SEMANTIC_HASHES: [u32; 7] = [
+pub const EARLY_IM_SEMANTIC_HASHES: [u32; 7] = [
     0x4fa5_d763,
     0x6e87_25e4,
     0x0048_742c,
@@ -132,7 +132,7 @@ pub(crate) const EARLY_IM_SEMANTIC_HASHES: [u32; 7] = [
 ];
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct EarlyImUse {
+pub struct EarlyImUse {
     pub effect_ordinal: usize,
     pub techniques: [TechniqueLink; 2],
     /// Retail stores zero for numeric registry misses in these seven slots.
@@ -140,7 +140,7 @@ pub(crate) struct EarlyImUse {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum VertexFormat {
+pub enum VertexFormat {
     Rgba32Float,
     Rgb32Float,
     Rg32Float,
@@ -148,7 +148,7 @@ pub(crate) enum VertexFormat {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct VertexAttribute {
+pub struct VertexAttribute {
     pub semantic: u8,
     pub semantic_index: u8,
     pub binding: u8,
@@ -157,7 +157,7 @@ pub(crate) struct VertexAttribute {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct VertexRecipe {
+pub struct VertexRecipe {
     /// The exact key used to share identity with the earlier native im interner.
     pub words: &'static [u32],
     pub attributes: Vec<VertexAttribute>,
@@ -206,14 +206,14 @@ fn vertex_recipe(words: &'static [u32]) -> Result<VertexRecipe> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ColorBlend {
+pub enum ColorBlend {
     Disabled,
     /// Both equations use source * (1 - destination alpha) + destination * destination alpha.
     DestinationAlphaAdd,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct ColorRecipe {
+pub struct ColorRecipe {
     pub target_blend: [ColorBlend; 8],
     pub target_write_mask: [u8; 8],
 }
@@ -239,7 +239,7 @@ impl ColorRecipe {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum RecipeRegistration<'a> {
+pub enum RecipeRegistration<'a> {
     Vertex {
         destination: u32,
         key: &'a VertexRecipe,
@@ -247,7 +247,7 @@ pub(crate) enum RecipeRegistration<'a> {
     RetainedColor(ColorRecipe),
 }
 
-pub(crate) struct DefaultTail<T> {
+pub struct DefaultTail<T> {
     pub effect_ordinal: usize,
     pub textures: PublishedDefaultTextures<T>,
     pub mipmap: MipmapInputs,

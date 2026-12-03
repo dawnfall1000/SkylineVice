@@ -7,4 +7,5 @@ pub mod startup_effect_params;
 pub mod startup_effect_readiness;
 pub mod startup_effect_registry;
 pub mod startup_effect_semantics;
+pub mod startup_default_tail;
 pub mod startup_full_effects;

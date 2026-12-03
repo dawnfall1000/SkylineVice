@@ -11,7 +11,7 @@ use crate::startup_fixed_state_presets::StartupColorState;
 use crate::startup_effect_db::name_hash;
 use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_blurred_edges::{BlurredEdges, blurred_edges};
-use crate::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
+use sv_effects::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
 use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
