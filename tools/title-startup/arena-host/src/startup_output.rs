@@ -169,6 +169,8 @@ pub(crate) mod startup_row180_recipe_effects;
 pub(crate) mod startup_row180_passtables;
 #[path = "startup_effect_registry.rs"]
 pub(crate) mod startup_effect_registry;
+#[path = "startup_effect_params.rs"]
+pub(crate) mod startup_effect_params;
 #[path = "startup_row180_tail.rs"]
 mod startup_row180_tail;
 #[path = "startup_row180_weathering.rs"]

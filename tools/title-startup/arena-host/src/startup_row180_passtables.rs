@@ -7,6 +7,7 @@ use super::{
         skylinevice_row180_recipe_effect_declare, skylinevice_row180_recipe_effect_load,
     },
 };
+use super::startup_effect_params::{self, ParameterLayout};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
@@ -34,6 +35,10 @@ struct Tables {
     stages: [Box<[usize]>; COMPUTE + 1],
     words: Box<[u32]>,
     rows: Box<[[u8; 24]]>,
+    /// The stock `+C70` image: pass rows followed by the per-pass list region.
+    pass_block: Box<[u8]>,
+    /// `effect+0`: CPU parameter layout (see `startup_effect_params`).
+    params: Option<ParameterLayout>,
     pairs: Box<[usize]>,
     hashes: Box<[u32]>,
     graphics: Box<[Option<GraphicsStages>]>,
@@ -137,6 +142,8 @@ impl Tables {
             rows.push(row);
         }
         let effect = e.ordinal;
+        let layout = startup_effect_params::layout(bytes, src)?;
+        let pass_block = startup_effect_params::pass_block(bytes, src, &layout);
         let mut tables = Self {
             object: Box::new([0; 0x1000 / 8]),
             ready: Arc::clone(&ready),
@@ -144,6 +151,8 @@ impl Tables {
             stages,
             words,
             rows: rows.into_boxed_slice(),
+            pass_block,
+            params: None,
             pairs: pairs.into_boxed_slice(),
             hashes,
             graphics: graphics.into_boxed_slice(),
@@ -152,13 +161,37 @@ impl Tables {
             tables.object[(0xC38 + family * 8) / 8] = list.as_ptr().addr() as u64;
         }
         tables.object[0xC68 / 8] = tables.words.as_ptr().addr() as u64;
-        tables.object[0xC70 / 8] = tables.rows.as_ptr().addr() as u64;
+        tables.object[0xC70 / 8] = tables.pass_block.as_ptr().addr() as u64;
         tables.object[0xC78 / 8] = tables.pairs.as_ptr().addr() as u64;
         tables.object[0xC80 / 8] = tables.hashes.as_ptr().addr() as u64;
         tables.object[0xC98 / 8] = bytes[src.parameters.clone()].as_ptr().addr() as u64;
         tables.object[0xCF8 / 8] = u64::from(u16::try_from(e.techniques.len())?)
             | (u64::from(u16::try_from(e.passes.len())?) << 16)
             | (u64::from(u8::try_from(tables.stages[0].len())?) << 32);
+        tables.object[0xC88 / 8] = bytes[layout.primary.clone()].as_ptr().addr() as u64;
+        tables.object[0xC90 / 8] = match &layout.shared {
+            startup_effect_params::SharedTable::Reference => {
+                bytes[db.shared_block.clone()].as_ptr().addr() as u64
+            }
+            startup_effect_params::SharedTable::Inline(range) => {
+                bytes[range.clone()].as_ptr().addr() as u64
+            }
+            startup_effect_params::SharedTable::Empty => 0,
+        };
+        tables.object[0xCF8 / 8] |= u64::from(layout.side_flag) << 40;
+        tables.params = startup_effect_params::publish(
+            name,
+            &bytes[layout.primary.clone()],
+            &tables.pass_block,
+            u16::try_from(e.passes.len())?,
+            layout.side_flag,
+            // Stock lays +C78 right behind the list region; the layout builder reads its
+            // first dword when the last pass has no fifth list.
+            tables.pairs.first().map_or(0, |&pair| pair as u32),
+        );
+        if let Some(params) = &tables.params {
+            tables.object[0] = params.address() as u64;
+        }
         tables.check(required)?;
         tables.check_slots(slots)?;
         Ok(tables)
@@ -505,7 +538,7 @@ mod tests {
         );
         assert_eq!(
             tables.object[0xc70 / 8] as usize,
-            tables.rows.as_ptr().addr()
+            tables.pass_block.as_ptr().addr()
         );
         assert_eq!(
             tables.object[0xc78 / 8] as usize,

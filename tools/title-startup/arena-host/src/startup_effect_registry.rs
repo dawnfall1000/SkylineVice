@@ -181,6 +181,22 @@ pub(crate) fn serve(
     Ok(object)
 }
 
+/// Serve a literal effect name for an engine caller that probes the registry inline (no
+/// `RequireRetailRegisteredShaderEffect` call, so the miss thunk never sees it). Same
+/// verdicts, objects and logging as the miss branch; 0 keeps the stock null.
+pub(crate) fn serve_literal(image: usize, name: &str, caller_elf: usize) -> Result<usize> {
+    let mut raw = name.as_bytes().to_vec();
+    raw.push(0);
+    serve(
+        &Mounted,
+        image,
+        &raw,
+        0,
+        name_hash(name.as_bytes()),
+        image + PE_SHIFT + caller_elf,
+    )
+}
+
 /// # Safety
 /// `name` is null or a readable guest string (the engine's own `RDI`).
 unsafe fn read_name(name: *const u8) -> Vec<u8> {
