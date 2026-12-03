@@ -1,0 +1,153 @@
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_archive_mount::IM_POST_PRESENT_TECHNIQUES;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::StartupColorState;
+use crate::startup_effect_db::name_hash;
+use crate::startup_fixed_state_presets::RasterPreset;
+use crate::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
+use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use anyhow::{Context, ensure};
+use std::{ops::Range, sync::Arc};
+
+const LEGACY_IM_RVA: usize = 0x0bf2_b100;
+const VERTEX_DESTINATION: u32 = 0x0e7b_b878;
+const VERTEX_WORDS: &[u32] = &[0x0000_0300, 0x6001_8e06, 0x7002_0807];
+const ATTACHMENTS: [u8; 9] = [0x1c, 0, 0, 0, 0, 0, 0, 0, 0];
+
+#[derive(Debug, Eq, PartialEq)]
+struct TxdImRecipe {
+    selector: u32,
+    technique: Range<usize>,
+    pass: Range<usize>,
+    stages: [StageId; 2],
+    vertex_slot: usize,
+    color: StartupColorState,
+    depth: DepthOnlyState,
+    raster: RasterPreset,
+    attachment_formats: [u8; 9],
+    engine_flags: u16,
+}
+
+pub(crate) struct TxdImRecipes {
+    readiness: Arc<EffectReadiness>,
+    entries: [Option<TxdImRecipe>; 2],
+}
+
+/// 0 replays the stock call for a legacy effect, 1 returns to the stock
+/// continuation after caching a native CPU recipe, and 2 diagnoses a
+/// missing or inconsistent native input. Both stock return values are dead.
+///
+/// # Safety
+/// The guarded sites at ELF 065978F9 and 0659791B supply the original
+/// SysV arguments plus the relocated image in R8. Its legacy im cell
+/// and the nine bytes at `formats` must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
+    selector: u32,
+    formats: *const u8,
+    legacy_vertex: usize,
+    raster_id: u32,
+    image: *const u8,
+    packed_state: f32,
+) -> u32 {
+    effect_bridge_result("startup TXD im recipe", || {
+        ensure!(!image.is_null(), "missing guarded retail image");
+        if unsafe { image.add(LEGACY_IM_RVA).cast::<usize>().read_unaligned() } != 0 {
+            return Ok(0);
+        }
+
+        let (slot, technique_ordinal, fragment_ordinal) = match selector {
+            1 => (0, 24, 10),
+            9 => (1, 32, 27),
+            _ => anyhow::bail!("unexpected TXD im selector {selector}"),
+        };
+        ensure!(!formats.is_null(), "missing TXD im attachment formats");
+        let attachment_formats = unsafe { formats.cast::<[u8; 9]>().read_unaligned() };
+        ensure!(attachment_formats == ATTACHMENTS, "TXD im attachment formats changed");
+        // The native default owners leave the legacy IDs cold. Use their
+        // logical inputs as selected by the stock loads at 065978A3..B8.
+        ensure!(
+            legacy_vertex == 0 && raster_id as u8 == 0 && packed_state.to_bits() == 0,
+            "unexpected legacy TXD im fixed-state IDs"
+        );
+
+        // This CPU job can run outside the render worker. Retain the mounted
+        // init generation under the archive lock, without a renderer call.
+        let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive lock poisoned")?;
+        let archive = archive.as_mut().context("missing archive owner")?;
+        let effects = archive.effects.as_ref().context("missing init effect owner")?;
+        let effect = effects.readiness.effect("im").context("missing mounted im effect")?;
+        let im = archive.im.as_mut().context("missing native im owner")?;
+        let bindings = im.post_present.as_ref().context("missing post-present im selectors")?;
+        ensure!(effect.ordinal == im.ordinal, "im owner generation changed");
+        let selected = bindings.techniques[selector as usize]
+            .context("TXD im selector is the stock FF miss")?;
+        let technique = effect.techniques.get(selected).context("invalid TXD im selector")?;
+        let bytes = effects.readiness.catalog().bytes();
+        ensure!(
+            selected == technique_ordinal
+                && name_hash(&bytes[technique.name.clone()])
+                    == IM_POST_PRESENT_TECHNIQUES[selector as usize],
+            "mounted TXD im technique changed"
+        );
+        let pass = effect.pass(selected, 0).context("missing TXD im first pass")?;
+        let PassStages::Graphics { vertex, fragment: Some(fragment), .. } = &pass.stages else {
+            anyhow::bail!("TXD im first pass has no complete graphics stage pair");
+        };
+        ensure!(
+            *vertex == (StageId { family: 0, ordinal: 4 })
+                && *fragment == (StageId { family: 1, ordinal: fragment_ordinal }),
+            "mounted TXD im stage pair changed"
+        );
+        let tail = archive.default_tail.as_ref().context("missing default vertex owner")?;
+        let vertex_slot = tail.vertex_slots.iter().find_map(|&(destination, slot)| {
+            (destination == VERTEX_DESTINATION).then_some(slot)
+        }).context("missing TXD im vertex slot")?;
+        ensure!(
+            im.recipes.get(vertex_slot).copied() == Some(VERTEX_WORDS)
+                && tail.prepared.registrations().iter().any(|entry| matches!(
+                    entry,
+                    RecipeRegistration::Vertex { destination, key }
+                        if *destination == VERTEX_DESTINATION && key.words == VERTEX_WORDS
+                )),
+            "TXD im vertex declaration changed"
+        );
+        let recipe = TxdImRecipe {
+            selector,
+            technique: technique.name.clone(),
+            pass: pass.record.clone(),
+            stages: [*vertex, *fragment],
+            vertex_slot,
+            color: ColorRecipe {
+                target_blend: [ColorBlend::Disabled; 8],
+                target_write_mask: [0xf; 8],
+            }.into(),
+            depth: RETAIL_DEPTH_ONLY_DEFAULTS[6],
+            raster: RETAIL_RASTER_DEFAULTS[0],
+            attachment_formats,
+            // Stock cache key bytes at +0x15 and +0x16. Backend topology
+            // and draw state are settled by the actual draw producer.
+            engine_flags: 0x1100,
+        };
+
+        let owner = im.txd_recipes.get_or_insert_with(|| TxdImRecipes {
+            readiness: Arc::clone(&effects.readiness),
+            entries: [None, None],
+        });
+        ensure!(Arc::ptr_eq(&owner.readiness, &effects.readiness), "TXD im catalog changed");
+        if let Some(previous) = &owner.entries[slot] {
+            ensure!(*previous == recipe, "TXD im recipe changed before retirement");
+            return Ok(1);
+        }
+        eprintln!(
+            "SkylineVice retained native TXD im recipe selector {selector}, technique {selected}, pass {} span {:#x?}, stages {:?}, vertex slot {vertex_slot}",
+            pass.ordinal, recipe.pass, recipe.stages
+        );
+        owner.entries[slot] = Some(recipe);
+        Ok(1)
+    })
+    .unwrap_or(2)
+}

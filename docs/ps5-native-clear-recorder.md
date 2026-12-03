@@ -1,6 +1,6 @@
 # Native startup clear recorder
 
-`record_full_attachment_clear` records a Vulkan dynamic-rendering scope with `loadOp=CLEAR` and `storeOp=STORE` for one color view, one depth view, or both. It records into an existing graphics command buffer. Attachment owners and the renderer command stream supply lifetimes, layouts, ordering and synchronization. [Source](../tools/title-startup/arena-host/src/startup_clear.rs) · [Vulkan render pass rules](https://docs.vulkan.org/spec/latest/chapters/renderpass.html)
+`record_full_attachment_clear` records a Vulkan dynamic-rendering scope with `loadOp=CLEAR` and `storeOp=STORE` for one color view, one depth view, or both. It records into an existing graphics command buffer. Attachment owners and the renderer command stream supply lifetimes, layouts, ordering and synchronization. [Source](../crates/skylinevice-arena-host/src/frame/startup_clear.rs) · [Vulkan render pass rules](https://docs.vulkan.org/spec/latest/chapters/renderpass.html)
 
 ## Supported title contract
 
@@ -34,7 +34,7 @@ Run from the repository root in PowerShell with Rust, a Vulkan 1.3 loader and a 
 ```powershell
 $clearProbe = Join-Path ([System.IO.Path]::GetTempPath()) ('skylinevice-startup-clear-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $clearProbe | Out-Null
-$clearSource = (Resolve-Path tools/title-startup/arena-host/src/startup_clear.rs).Path.Replace('\','/')
+$clearSource = (Resolve-Path crates/skylinevice-arena-host/src/frame/startup_clear.rs).Path.Replace('\','/')
 @(
   '[package]'
   'name = "skylinevice-startup-clear-validation"'

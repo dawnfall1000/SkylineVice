@@ -7,7 +7,7 @@ RenderDoc 1.46 captured the real title-driven Helvetica atlas transfer on an NVI
 Use the pinned AnyPS5 providers at revision `184c5100c16702818cf09639a47ff1b17024943a` and the existing semantic stage with its local `app0` and `libs` junctions. The input semantic PE SHA-256 is `CB2333B497BE2CCF269B3A4C51CD4599D8717BFE332D3A5970906B3A3B705CAB`. The capture runs used a byte-identical copy. Run from the repository root in PowerShell.
 
 ```powershell
-cargo build --locked --release --manifest-path tools/title-startup/arena-host/Cargo.toml --target-dir target/arena-host
+cargo build --locked --release --manifest-path crates/skylinevice-arena-host/Cargo.toml --target-dir target/arena-host
 if ($LASTEXITCODE -ne 0) { throw 'arena-host build failed' }
 
 $source = (Resolve-Path target/ps5-boot-native-fxdb-semantic-final).Path

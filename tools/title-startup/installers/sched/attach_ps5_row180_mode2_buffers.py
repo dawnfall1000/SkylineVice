@@ -1,0 +1,338 @@
+"""Install the checked mode-two buffer group in row 180."""
+
+from pathlib import Path as _SV_Path
+import sys as _SV_sys
+_SV_START = next((p / "tools/title-startup"
+                  for p in _SV_Path(__file__).resolve().parents
+                  if (p / "tools/title-startup/installers").is_dir()), None)
+if _SV_START is None:  # standalone scratch copy with PYTHONPATH
+    _SV_START = next(_SV_Path(p).resolve() for p in _SV_sys.path
+                     if (_SV_Path(p) / "installers").is_dir())
+_SV_ROOT = _SV_START.parents[1]
+if str(_SV_START) not in _SV_sys.path:
+    _SV_sys.path.insert(0, str(_SV_START))
+
+
+import struct
+
+from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
+from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+
+_PREPARE = b"skylinevice_prepare_row180_mode2_buffer"
+
+_RETIRE = b"skylinevice_retire_row180_mode2_buffer"
+_CHECK = b"skylinevice_check_row180_mode2_buffer_read"
+EXPORTS = (_PREPARE, _RETIRE, _CHECK)
+
+_FACTORIES = (
+    (0x0252C0B0, "e81b980a004883c420488b15c8ea4709488d5d9048b900000000ffffffff4889c748890530321d0b", 0),
+    (0x0252C0E2, "e8591ae3fe4889059aea4709", 1),
+    (0x0252C11C, "e86fd8f9fe4883c420488905bc311d0b", 2),
+    (0x0252C160, "e82bd8f9fe4883c420488905b0e94709", 3),
+    (0x0252C19A, "e8f1d7f9fe4883c4204889057ee94709", 4),
+    (0x0252C1CE, "e8bdd7f9fe4883c42048890532311d0b", 5),
+    (0x0252C202, "e8c9960a004883c420488b15aeec47094c8d759049bf00000000ffffffff4889c74889058eec4709", 6),
+    (0x0252C234, "e80719e3fe48890580ec4709", 7),
+    (0x0252C264, "e827d7f9fe4883c42048890554ec4709", 8),
+    (0x0252C298, "e833960a004883c420488b1520e947094889c74c89f64d893e488905f81ca409", 9),
+    (0x0252C2BC, "e87f18e3fe488d8d68ffffffc5f857c0c4c17c114614c4c17c1106488905eae84709", 10),
+    (0x0252C326, "e8a5950a004883c420488b1532ea47094c8dbd5cffffff49be00000000ffffffff4889c74889050fea4709", 11),
+    (0x0252C35B, "e8e017e3fe48890501ea4709", 12),
+    (0x0252C393, "e838950a004883c420488b15d5e947094889c74c89fe4d8937488905bde94709", 13),
+    (0x0252C3B7, "e88417e3fe488905b5e94709", 14),
+    (0x0252C3F1, "e8da940a004883c420488b154fe94709488db55cffffff4889c74d89374889052be94709", 15),
+    (0x0252C419, "e82217e3fe4889052be94709", 16),
+    (0x0252C44D, "e87e940a004883c420488b15d3e84709488d4d904889c7488905b5e84709", 17),
+    (0x0252C479, "e8c216e3fe488905abe84709", 18),
+)
+
+_RETIREMENT = (
+    (0x063D28F8, "488b3d09ca3207", 0),
+    (0x063D289A, "488b1de7825d05", 1),
+    (0x063D2914, "488b3dcdc93207", 2),
+    (0x063D2930, "488b3de9815d05", 3),
+    (0x063D294C, "488b3dd5815d05", 4),
+    (0x063D2968, "488b3da1c93207", 5),
+    (0x063D29E2, "488b3dcf845d05", 6),
+    (0x063D2984, "488b1d35855d05", 7),
+    (0x063D29FE, "488b3dc3845d05", 8),
+    (0x063D2A78, "488b3d31b5b905", 9),
+    (0x063D2A1A, "488b1da7815d05", 10),
+    (0x063D2AF2, "488b3d67825d05", 11),
+    (0x063D2A94, "488b1dcd825d05", 12),
+    (0x063D121E, "488b3d4b9b5d05", 13),
+    (0x063D11C0, "488b1db19b5d05", 14),
+    (0x063D14F7, "488b3d42985d05", 15),
+    (0x063D1489, "488b1dc0985d05", 16),
+    (0x063D165F, "488b3dba965d05", 17),
+    (0x063D15F1, "488b1d38975d05", 18),
+)
+
+_READS = (
+    (0x0021FD7D, "488b3584f54d0d", 0),
+    (0x00929875, "488b058c5add0c", 0),
+    (0x0092B24A, "488b0db740dd0c", 0),
+    (0x0092B8BF, "488b0d423add0c", 0),
+    (0x0092C3A1, "488b0d602fdd0c", 0),
+    (0x0164E069, "488b0598120b0c", 0),
+    (0x01888DDC, "488b0d2565e70b", 0),
+    (0x02349E94, "488b056d543b0b", 0),
+    (0x062C9D6D, "488b3594554307", 0),
+    (0x0648E8E7, "488b0d1a0a2707", 0),
+    (0x0648FBE0, "488b0521f72607", 0),
+    (0x06490F93, "488b0d6ee32607", 0),
+    (0x064911C8, "488b0d39e12607", 0),
+    (0x06491FD4, "488b0d2dd32607", 0),
+    (0x02E3A5FD, "488b158405b708", 1),
+    (0x02E3A70B, "4c8b357604b708", 1),
+    (0x062F898E, "4c8b25f3216b05", 1),
+    (0x0021F853, "488b358efa4d0d", 2),
+    (0x00929895, "488b054c5add0c", 2),
+    (0x0164E492, "488b054f0e0b0c", 2),
+    (0x02349EB4, "488b052d543b0b", 2),
+    (0x062C9BE9, "488b35f8564307", 2),
+    (0x062F7B99, "488b1548774007", 2),
+    (0x062F7C60, "488b0581764007", 2),
+    (0x062F7DB6, "488b152b754007", 2),
+    (0x0648FC00, "488b05e1f62607", 2),
+    (0x062F7BE6, "488b15332f6b05", 3),
+    (0x062F7CD4, "488b05452e6b05", 3),
+    (0x062F7DF3, "488b15262d6b05", 3),
+    (0x062FCE7C, "488b0d9ddc6a05", 3),
+    (0x062F7C23, "488b15fe2e6b05", 4),
+    (0x062F7D48, "488b05d92d6b05", 4),
+    (0x062F7E30, "488b15f12c6b05", 4),
+    (0x062F8D46, "488b0ddb1d6b05", 4),
+    (0x0021FDAC, "488b055df54d0d", 5),
+    (0x0092B243, "488b05c640dd0c", 5),
+    (0x0092B8B8, "488b05513add0c", 5),
+    (0x0092C39A, "488b056f2fdd0c", 5),
+    (0x01888DD5, "488b053465e70b", 5),
+    (0x063D2FC0, "488b1549c33207", 5),
+    (0x063D2FFC, "488b150dc33207", 5),
+    (0x063D3127, "488b15e2c13207", 5),
+    (0x063D315E, "488b15abc13207", 5),
+    (0x0648E8E0, "488b05290a2707", 5),
+    (0x06490F8C, "488b057de32607", 5),
+    (0x064911C1, "488b0548e12607", 5),
+    (0x06491FCD, "488b053cd32607", 5),
+    (0x063D306B, "488b15567e5d05", 8),
+    (0x063D30A7, "4c8b351a7e5d05", 8),
+    (0x063D31B0, "488b15117d5d05", 8),
+    (0x063D31E7, "488b15da7c5d05", 8),
+    (0x036A765B, "488b154e698c08", 9),
+    (0x036B4283, "488b15269d8b08", 9),
+    (0x036B656A, "488b153f7a8b08", 9),
+    (0x063D4A76, "488b153395b905", 9),
+    (0x063D4B9C, "488b350d94b905", 9),
+    (0x063D4D1D, "488b358c92b905", 9),
+    (0x063D4DFC, "488b35ad91b905", 9),
+    (0x063D4F84, "488b352590b905", 9),
+    (0x063D5115, "488b35948eb905", 9),
+    (0x063D529E, "488b350b8db905", 9),
+    (0x063D5436, "488b35738bb905", 9),
+    (0x063D55BF, "488b35ea89b905", 9),
+    (0x064ADA63, "488b354605ac05", 9),
+    (0x064ADADB, "488b35ce04ac05", 9),
+    (0x064ADB4E, "488b355b04ac05", 9),
+    (0x064ADBC0, "488b35e903ac05", 9),
+    (0x036A67AA, "488b0517443008", 10),
+    (0x036A67F1, "488b05d0433008", 10),
+    (0x036A78E2, "2e488b0dde323008", 10),
+    (0x0091B401, "488b0560f9080b", 12),
+    (0x0091B82B, "2e488b0d35f5080b", 12),
+    (0x02F908CC, "488b0595a4a108", 12),
+    (0x02F90914, "488b054da4a108", 12),
+    (0x02F914FF, "488b056298a108", 12),
+    (0x02F91546, "488b051b98a108", 12),
+    (0x063D3E26, "488b053b6f5d05", 12),
+    (0x063D3E6D, "488b05f46e5d05", 12),
+    (0x063D4221, "488b05406b5d05", 12),
+    (0x063D4268, "488b05f96a5d05", 12),
+    (0x063D43B3, "488b05ae695d05", 12),
+    (0x063D43FA, "488b0567695d05", 12),
+)
+
+# Only the first member of these indexed stock arrays is owned here.
+# The final two fields describe relocation of an instruction in the replay.
+_INDEXED = (
+    (0x0091B3DC, "488d355df9080b", 15, "4885c0", 3, 7),
+    (0x0091C906, "488d1533e4080b", 15, "4885c0", 3, 7),
+    (0x009289E2, "488d355723080b", 15, "4885c0", 3, 7),
+    (0x02E39C1D, "488d0d1c11b708", 15, "4885c0", 3, 7),
+    (0x02F46B4C, "488d0ded41a608", 15, "4885c0", 3, 7),
+    (0x02F46B57, "488d0dc241a608", 17, "4885c0", 3, 7),
+    (0x02F90324, "488b0cc148894db0", 15, "4885c0", None, None),
+    (0x062F89AD, "488b0cca488b1558216b05", 18, "4885c9", 7, 11),
+    (0x062FA8D5, "488d1574046b05", 16, "4885c9", 3, 7),
+    (0x062FA8DC, "488d3d5d046b05", 15, "4885c9", 3, 7),
+    (0x062FA8E3, "488d3536046b05", 17, "4885c9", 3, 7),
+    (0x063D3CCF, "4c8b34c14c8b3cc6", 15, "4885c0", None, None),
+)
+
+# Indexed recreation of members 15/16 (B9AAD40/50) and 17/18 (B9AAD20/30).
+# Only replace the calls. Keep the prior-slot loads, argument setup, stack
+# adjustment, full-range view recipe stores and original result stores.
+_RECREATION = (
+    (0x041FF328, "e8a3653dfe", 15),
+    (0x041FF34F, "e8ece715fd", 16),
+    (0x041FF771, "e85a613dfe", 17),
+    (0x041FF798, "e8a3e315fd", 18),
+)
+_RECREATION_ROOT_ARGS = "bf80010000be08000000ba0100000031c941b8880000004531c943ff34ef41566a2d"
+_RECREATION_VIEW_ARGS = "4889c7488d73604c896360448973684b8b14ef"
+_RECREATION_ANCHORS = (
+    (0x041FF2F5, "4531ed8943084883ec084c8d3d3aba7a07" + _RECREATION_ROOT_ARGS),
+    (0x041FF32D, "4883c4204b8904ef4c8d3d14ba7a07" + _RECREATION_VIEW_ARGS),
+    (0x041FF354, "4b8904ef"),
+    (0x041FF744, "4883ec084c8d3dd1b57a07" + _RECREATION_ROOT_ARGS),
+    (0x041FF776, "4883c4204b8904ef4c8d3dabb57a07" + _RECREATION_VIEW_ARGS),
+    (0x041FF79D, "837b0c004b8904ef0f84ed000000"),
+    (0x0135DB69, "4885ff0f84c6040000"),  # Null root branches to stock INT41.
+)
+
+# At these dereferences RCX holds the slot actually chosen by the stock cmov.
+_SELECTED = (
+    (0x02D47B89, "4c8b21488b98d8ffffff"),
+    (0x02E39CA3, "4c8b21b901000000"),
+    (0x063D459B, "4c8b39488b98d8ffffff"),
+)
+_VIEWS = (1, 7, 10, 12, 14, 16, 18)
+
+
+def install_row180_mode2_buffers(scene_code, scene_code_rva, export_iat_rva,
+                                  app_retarget, read_bytes):
+    base = scene_code_rva + len(scene_code)
+    iats = {
+        "prepare": export_iat_rva(_PREPARE),
+
+        "retire": export_iat_rva(_RETIRE),
+        "check": export_iat_rva(_CHECK),
+    }
+    fragment, patches = bytearray(), []
+
+    def check(site, original):
+        blob = bytes.fromhex(original)
+        if read_bytes(_pe(site), len(blob)) != blob:
+            raise ValueError(f"Unexpected row 180 mode-two buffer bytes at ELF {site:#x}")
+
+    def begin(site, original, index):
+        check(site, original)
+        addr = base + len(fragment)
+        patches.append((_pe(site), original, addr, b"\xe9"))
+        thunk = _Thunk(addr, _pe(site), original, iats)
+        thunk.emit(b"\xbe" + struct.pack("<I", index))
+        return thunk
+
+    check(0x064D3CC4, "e8578005fc")
+    check(0x0252BD20, "554889e541574156")
+    check(0x0135E038, "cd41e933fbffff")
+    for site, original in _RECREATION_ANCHORS:
+        check(site, original)
+    for site, window, index in _FACTORIES:
+        check(site + 5, window[10:])
+        thunk = begin(site, window[:10], index)
+        thunk.emit("488b9424000200004889e9")  # RDX = saved args, RCX = original RBP.
+        thunk.image()
+        thunk.call("prepare")
+        thunk.emit("85c0")
+        thunk.rel("0f84", "stock")
+        if index in _VIEWS:
+            thunk.emit("83f804")
+            thunk.rel("0f84", "stock")  # Stock null-root INT41.
+        thunk.emit("83f801")
+        thunk.rel("0f84", "sidecar")
+        thunk.emit("83f803")
+        thunk.rel("0f85", "reject")
+        thunk.at("sidecar")
+        thunk.emit("31c0")
+        thunk.keep_result()
+        thunk.restore()
+        thunk.resume()
+        thunk.at("stock")
+        thunk.restore()
+        thunk.replay(1, 5)
+        fragment.extend(thunk.finish())
+
+    for site, original, index in _RECREATION:
+        thunk = begin(site, original, index)
+        thunk.emit("4d85ed")  # Only the index-zero cells can have native owners.
+        thunk.rel("0f85", "stock")
+        # Same SysV spill layout as prepare: root stack args start at saved
+        # +0xd0, and a view's live full-range recipe pointer is at saved +0x28.
+        thunk.emit("488b9424000200004889e9")  # RDX = saved args, RCX = original RBP.
+        thunk.emit(b"\x48\xbe" + struct.pack("<Q", (site << 32) | index))
+        thunk.image()
+        thunk.call("prepare")
+        thunk.emit("85c0")
+        thunk.rel("0f84", "stock")  # Unowned: replay with original arguments.
+        if index in _VIEWS:
+            thunk.emit("83f804")
+            thunk.rel("0f84", "stock")  # Null root: let the stock factory diagnose it.
+        thunk.emit("83f801")
+        thunk.rel("0f84", "sidecar")
+        thunk.emit("83f803")
+        thunk.rel("0f85", "reject")
+        thunk.at("sidecar")
+        thunk.restore()
+        thunk.emit("b800000000")  # RAX = null for the untouched stock publication.
+        thunk.resume()
+        thunk.at("stock")
+        thunk.restore()
+        # A relocated CALL would expose a different return address. Enter
+        # stock with its original return word, live registers and stack args.
+        stock = _StockCall(thunk.base + len(thunk.code))
+        stock.stock_call(site, thunk.original)
+        thunk.emit(stock.code)
+        fragment.extend(thunk.finish())
+
+    for cuts, symbol in ((_RETIREMENT, "retire"), (_READS, "check")):
+        for site, original, index in cuts:
+            thunk = begin(site, original, index)
+            if symbol == "check":
+                thunk.emit(b"\xba" + struct.pack("<I", site))
+            thunk.image()
+            thunk.call(symbol)
+            thunk.emit("84c0")
+            thunk.rel("0f84", "reject")
+            thunk.restore()
+            thunk.replay(len(bytes.fromhex(original)) - 4, len(bytes.fromhex(original)))
+            fragment.extend(thunk.finish())
+
+    for site, original, index, predicate, disp_offset, rip_end in _INDEXED:
+        thunk = begin(site, original, index)
+        thunk.emit(predicate)
+        thunk.rel("0f85", "stock")
+        thunk.emit(b"\xba" + struct.pack("<I", site))
+        thunk.image()
+        thunk.call("check")
+        thunk.emit("84c0")
+        thunk.rel("0f84", "reject")
+        thunk.at("stock")
+        thunk.restore()
+        thunk.replay(disp_offset, rip_end)
+        fragment.extend(thunk.finish())
+
+    for site, original in _SELECTED:
+        thunk = begin(site, original, 12)
+        thunk.rel("4c8d1d", _pe(0x0B9AAD68))
+        thunk.emit("4c39d9")  # CMP RCX, R11.
+        thunk.rel("0f84", "check")
+        thunk.rel("4c8d1d", _pe(0x0B9AAD78))
+        thunk.emit("4c39d9")
+        thunk.rel("0f85", "stock")
+        thunk.emit("be0e000000")  # ESI = member index 14.
+        thunk.at("check")
+        thunk.emit(b"\xba" + struct.pack("<I", site))
+        thunk.image()
+        thunk.call("check")
+        thunk.emit("84c0")
+        thunk.rel("0f84", "reject")
+        thunk.at("stock")
+        thunk.restore()
+        thunk.replay()
+        fragment.extend(thunk.finish())
+
+    for patch in patches:
+        app_retarget(*patch)
+    scene_code.extend(fragment)

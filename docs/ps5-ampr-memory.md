@@ -4,7 +4,7 @@ The renderer's AMPR stage at ELF VA `0x08544375` creates a process-wide streamin
 
 ## Position after the native device cut
 
-The current attachment replaces the device call at ELF VA `0x0854399C` and leaves a diagnostic stop at `0x085439A7`, PE RVA `0x085539A7`. The current device result alone cannot reach AMPR. Native default publications and the CPU defaults island precede this stage in the retail order. The island checks the C++ guard at `0x0E0EF090`. Its cold path calls guard acquire and release and enters `0x08544375` through branches at `0x08544A79` and `0x08544A8B`. The hot path falls through. Two later streaming wrappers at `0x083FA64B` and `0x083FFAE0` read that same guard before entering memory helpers. Treat it as a title guard, with AMPR readiness held separately in the native owner. [Attachment](../tools/title-startup/attach_ps5_arena.py)
+The current attachment replaces the device call at ELF VA `0x0854399C` and leaves a diagnostic stop at `0x085439A7`, PE RVA `0x085539A7`. The current device result alone cannot reach AMPR. Native default publications and the CPU defaults island precede this stage in the retail order. The island checks the C++ guard at `0x0E0EF090`. Its cold path calls guard acquire and release and enters `0x08544375` through branches at `0x08544A79` and `0x08544A8B`. The hot path falls through. Two later streaming wrappers at `0x083FA64B` and `0x083FFAE0` read that same guard before entering memory helpers. Treat it as a title guard, with AMPR readiness held separately in the native owner. [Attachment](../tools/title-startup/installers/abi/attach_ps5_arena.py)
 
 The following sequence comes from the retail executable.
 
@@ -38,7 +38,7 @@ The pinned AnyPS5 revision `184c5100c16702818cf09639a47ff1b17024943a` supplies k
 
 ## Native streaming owner
 
-[`streaming_memory.rs`](../tools/title-startup/arena-host/src/streaming_memory.rs) implements the standalone owner. `StartupStreamingMemory<B>::initialize(budget_bytes)` registers an empty owner. A successful instance retains its budget and rejects subsequent init calls. It allocates Windows memory only when a consumer publishes a concrete CPU reservation.
+[`streaming_memory.rs`](../crates/skylinevice-arena-host/src/stream/streaming_memory.rs) implements the standalone owner. `StartupStreamingMemory<B>::initialize(budget_bytes)` registers an empty owner. A successful instance retains its budget and rejects subsequent init calls. It allocates Windows memory only when a consumer publishes a concrete CPU reservation.
 
 | Operation | Contract |
 |---|---|
@@ -61,7 +61,7 @@ Run the standalone suite on x86-64 Windows from the repository root.
 
 ```powershell
 $amprHarness = Join-Path $env:TEMP 'skyline-streaming-memory-test.exe'
-rustc --edition 2024 --test tools/title-startup/arena-host/src/streaming_memory.rs -o $amprHarness
+rustc --edition 2024 --test crates/skylinevice-arena-host/src/stream/streaming_memory.rs -o $amprHarness
 if ($LASTEXITCODE -eq 0) { & $amprHarness }
 ```
 

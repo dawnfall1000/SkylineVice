@@ -6,5 +6,22 @@ edition = "2024"
 [dependencies]
 anyhow = "1"
 ash = "0.38"
-skylinevice-render-capture = { path = "tools/render-capture" }
+skylinevice-render-capture = { path = "crates/skylinevice-render-capture" }
 sdl3 = { version = "0.23", features = ["ash", "build-from-source-static"] }
+
+[workspace]
+resolver = "3"
+default-members = ["."]
+members = [
+    "crates/skylinevice-arena-host",
+    "crates/skylinevice-render-capture",
+    "crates/skylinevice-native-streaming",
+]
+exclude = [
+    "crates/skylinevice-bvh-convert",
+    "crates/overlay-fixture",
+    "crates/ps5-shader-input",
+    "crates/ps5-wave-lowering",
+    "crates/sdk-fingerprints",
+    "crates/sdk-index",
+]

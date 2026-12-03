@@ -1,0 +1,247 @@
+"""Row 180 weathering, round 3 (ELF VAs; PE RVA = VA + 0x10000).
+
+Replaces ``install_row180_weathering2`` (never stack it with v1/v2: the declaration,
+second-selector, seed, recipe and 42 semantic windows are the same bytes).
+
+* ``0252F389`` declaration: v1 snapshot + the retained CPU effect, stored into
+  ``0B3F4EB8`` where the stock store at ``0252F38E`` would put the registry object.
+* ``0252F803`` seeded vertex buffer ``02C1F370``: native host-visible vertex buffer
+  (same bytes the stock call would copy from the stack span).
+* ``0252F993`` recipe loop: **not replaced**. The gate pre-validates the 130 interns
+  through the render-configuration interner; the stock loop then runs unchanged.
+* ``03160A1F`` per-frame update ``026A900`` and ``0633A1FE`` shell destructor
+  ``0330C590`` for the native shell.
+* Eight direct loads of ``0B3F4EB8`` get owner-qualified focused traps.
+"""
+
+from pathlib import Path as _SV_Path
+import sys as _SV_sys
+_SV_START = next((p / "tools/title-startup"
+                  for p in _SV_Path(__file__).resolve().parents
+                  if (p / "tools/title-startup/installers").is_dir()), None)
+if _SV_START is None:  # standalone scratch copy with PYTHONPATH
+    _SV_START = next(_SV_Path(p).resolve() for p in _SV_sys.path
+                     if (_SV_Path(p) / "installers").is_dir())
+_SV_ROOT = _SV_START.parents[1]
+if str(_SV_START) not in _SV_sys.path:
+    _SV_sys.path.insert(0, str(_SV_START))
+
+import hashlib
+
+from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
+from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.sched.attach_ps5_row180_weathering import (
+    ANCHORS as V1_ANCHORS, BUFFER, CALLS, DECLARE, RECIPE, SECOND, SEM_WINDOWS, _BODY,
+)
+
+EXPORTS = (
+    b'skylinevice_drop_row180_weathering',
+    b'skylinevice_prepare_row180_weathering3',
+    b'skylinevice_row180_weathering3_effect',
+    b'skylinevice_row180_weathering3_seed',
+    b'skylinevice_row180_weathering3_gate',
+    b'skylinevice_row180_weathering3_update',
+    b'skylinevice_row180_weathering3_retire',
+    b'skylinevice_row180_weathering3_reader',
+)
+_KEYS = ('drop', 'prepare', 'effect', 'seed', 'gate', 'update', 'retire', 'reader')
+
+UPDATE = (0x03160A1F, 'e8dc9e10fd')   # call 026A900 (full-range type-1 update of the shell)
+RETIRE = (0x0633A1FE, 'e88d23fdfc')   # call 0330C590 (shell destructor)
+READERS = (                           # mov reg,[0B3F4EB8]; each 7 bytes, rip-relative at +3
+    (0x0134F1F6, '488b1dbb5c0a0a'), (0x0134F3F4, '488b1dbd5a0a0a'),
+    (0x0315DCFC, '488b05b5712908'), (0x0633AF55, '488b055c9f0b05'),
+    (0x0633BFE2, '488b05cf8e0b05'), (0x0633C3E5, '488b3dcc8a0b05'),
+    (0x0633C8E8, '488b05c9850b05'), (0x0633D99A, '488b0517750b05'),
+)
+WINDOWS = (DECLARE, SECOND, BUFFER, RECIPE, *SEM_WINDOWS, UPDATE, RETIRE, *READERS)
+ANCHORS = (
+    *V1_ANCHORS,
+    (0x0633D9AE, '488d0deb750b05'),   # bank 0B3F4FA0 reader behind 0633D99A (covered by it)
+)
+# 026A900's own entry is owned by startup_reader_draws (COPY), so it is not an anchor here:
+# the UPDATE cut sits at its call site and replays the stock call into that entry cut.
+
+
+def validate(read):
+    for va, hex_bytes in (*WINDOWS, *ANCHORS):
+        expected = bytes.fromhex(hex_bytes)
+        if read(_pe(va), len(expected)) != expected:
+            raise ValueError(f'Weathering3 original bytes differ at ELF {va:08X}')
+    lo, hi, digest = _BODY
+    if hashlib.sha256(read(_pe(lo), hi - lo)).hexdigest() != digest:
+        raise ValueError(f'Weathering3 body mismatch at ELF {lo:08X}')
+
+
+def build(scene_code_rva, iats, scene_len=0):
+    """Return (fragment, patches) for a code section that will start at
+    ``scene_code_rva + scene_len``. Pure: used by the installer and the fixture."""
+    fragment, patches = bytearray(), []
+
+    def begin(spec, saved=True):
+        va, raw = spec
+        base = scene_code_rva + scene_len + len(fragment)
+        patches.append((_pe(va), raw, base, b'\xe9'))
+        t = _Thunk(base, _pe(va), raw, iats)
+        if not saved:
+            t.code.clear()
+        return t
+
+    def stock_call(t, site):
+        s = _StockCall(t.base + len(t.code))
+        s.stock_call(site, t.original)
+        t.emit(s.code)
+
+    # 0252F389: v1 declaration + retained CPU effect published like the stock store.
+    t = begin(DECLARE)
+    t.emit('4889f24889fe488b4d08')           # RDX=flags, RSI=name, RCX=parent return
+    t.image()
+    t.call('prepare')
+    t.emit('488943704885c0')                 # lane-local [rbx+70] = snapshot (0 on refusal)
+    t.rel('0f84', 'stock')
+    t.image()
+    t.call('effect')                         # RAX = owned CPU effect object
+    t.emit('4885c0')
+    t.rel('0f84', 'reject')
+    t.keep_result()
+    t.restore()
+    t.rel('488905', _pe(0x0B3F4EB8))         # the stock store at 0252F38E
+    t.emit('488b43708a10')                   # selector 0 in DL
+    t.rel('8815', _pe(0x0B3F4EC0))
+    t.emit('8a5001')                         # selector 1; stock 0252F3E3 stores DL
+    t.resume(0x0252F3DC)
+    t.at('stock')
+    t.restore()
+    stock_call(t, DECLARE[0])
+    fragment.extend(t.finish())
+
+    # 0252F83C: second selector pair (v1).
+    t = begin(SECOND, saved=False)
+    t.emit('9c48837b7000')
+    t.rel('0f84', 'stock')
+    t.emit('9d')
+    t.rel('668905', _pe(0x0B3F55DC))
+    t.emit('4189c6488b43708a5002')
+    t.rel('8815', _pe(0x0B3F54B8))
+    t.emit('8a5003')
+    t.resume(0x0252F894)
+    t.at('stock')
+    t.emit('9d')
+    t.replay(3, 7)
+    fragment.extend(t.finish())
+
+    # 0252F803: seeded vertex buffer.
+    t = begin(BUFFER)
+    t.emit('488b73704885f6')                 # RSI = lane snapshot
+    t.rel('0f84', 'stock')
+    t.emit('488b9424000200004889e9')         # RDX = frozen spill, RCX = RBP
+    t.image()
+    t.call('seed')
+    t.emit('83f801')
+    t.rel('0f84', 'native')
+    t.emit('83f803')
+    t.rel('0f84', 'false')                   # allocation failure: the stock call returns false
+    t.rel('e9', 'reject')
+    t.at('false')
+    t.emit('31c0')
+    t.keep_result(low_byte=True)
+    t.restore()
+    t.resume()
+    t.at('native')
+    t.emit('b001')
+    t.keep_result(low_byte=True)
+    t.restore()
+    t.resume()
+    t.at('stock')
+    t.restore()
+    stock_call(t, BUFFER[0])
+    fragment.extend(t.finish())
+
+    # 0252F993: gate, then the stock loop under the interner owner.
+    t = begin(RECIPE)
+    t.emit('488b73704885f6')
+    t.rel('0f84', 'stock')
+    t.emit('4889da4889e9')                   # RDX = frame, RCX = RBP
+    t.image()
+    t.call('gate')
+    t.emit('83f801')
+    t.rel('0f85', 'reject')
+    t.at('stock')
+    t.restore()
+    t.replay(3, 7)
+    fragment.extend(t.finish())
+
+    # Last semantic lookup drops the snapshot (v1).
+    def drop(t):
+        t.emit('488b7b7048c7437000000000')
+        t.call('drop')
+
+    for index, spec in enumerate(SEM_WINDOWS):
+        last = index == len(SEM_WINDOWS) - 1
+        t = begin(spec, saved=last)
+        if not last:
+            t.emit('9c50')
+        t.emit('488b43704885c0')
+        t.rel('0f84', 'stock')
+        t.emit(b'\x0f\xb7\x40' + bytes([4 + 2 * index]))
+        if last:
+            t.keep_result()
+            drop(t)
+            t.restore()
+        else:
+            t.emit('488d6424089d')
+        t.resume()
+        t.at('stock')
+        if last:
+            t.restore()
+        else:
+            t.emit('589d')
+        stock_call(t, spec[0])
+        fragment.extend(t.finish())
+
+    # 03160A1F: update of the native shell, otherwise stock 026A900.
+    t = begin(UPDATE)
+    t.image()                                # RSI/RDX are the stock descriptors
+    t.call('update')
+    t.emit('85c0')
+    t.rel('0f84', 'stock')
+    t.emit('83f801')
+    t.rel('0f85', 'reject')
+    t.restore()
+    t.resume()
+    t.at('stock')
+    t.restore()
+    stock_call(t, UPDATE[0])
+    fragment.extend(t.finish())
+
+    # 0633A1FE: retire the native owner, then the stock destructor (null +0x18 safe).
+    t = begin(RETIRE)
+    t.emit('4889fe')                         # RSI = shell
+    t.image()
+    t.call('retire')
+    t.restore()
+    stock_call(t, RETIRE[0])
+    fragment.extend(t.finish())
+
+    # Eight direct readers of the effect cell.
+    for spec in READERS:
+        t = begin(spec)
+        t.rel('488d35', _pe(spec[0]))        # RSI = address of this site
+        t.image()
+        t.call('reader')
+        t.emit('83f802')
+        t.rel('0f84', 'reject')
+        t.restore()
+        t.replay(3, 7)
+        fragment.extend(t.finish())
+    return fragment, patches
+
+
+def install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    """Use in place of (never in addition to) install_row180_weathering/2."""
+    validate(read_bytes)
+    iats = dict(zip(_KEYS, map(export_iat_rva, EXPORTS), strict=True))
+    fragment, patches = build(scene_code_rva, iats, len(scene_code))
+    for patch in patches:
+        app_retarget(*patch)
+    scene_code.extend(fragment)

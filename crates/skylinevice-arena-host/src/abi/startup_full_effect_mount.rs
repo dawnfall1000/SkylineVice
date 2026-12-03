@@ -1,0 +1,208 @@
+//! Archive/arena composition of the full-FXDB publication (ELF 0x0654D2A0).
+//! Adapts the title archive reader to `effects::MemberSource`, owns the
+//! `ARCHIVE_STARTUP` lookups and the post-publication ambient-compute hook.
+//! The CPU catalog itself lives in `startup_full_effects`.
+use super::{
+    read_full_effect_member, startup_effect_producers_slots::Slots,
+    startup_full_effects as catalog,
+};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_title_memory::title_path;
+use crate::startup_effect_host::MemberSource;
+use crate::startup_effect_readiness::EffectReadiness;
+use anyhow::{Context, Result, ensure};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+pub(crate) type FullEffectCatalog = catalog::FullEffectCatalog<Slots>;
+
+// Declare before the lock guard so diagnostics run after it has been released.
+struct ArchiveLockWait {
+    phase: &'static str,
+    elapsed: Duration,
+}
+
+impl Drop for ArchiveLockWait {
+    fn drop(&mut self) {
+        if self.elapsed > Duration::from_secs(1) {
+            eprintln!(
+                "SkylineVice FXDB timing archive_lock phase={} tid={:?} wait_us={}",
+                self.phase,
+                std::thread::current().id(),
+                self.elapsed.as_micros(),
+            );
+        }
+    }
+}
+
+const MODE_ONE_READY: usize = 0x0E40_2031;
+const PENDING_STOCK_SHADER_COPIES: usize = 0x0E3E_0358;
+const EXTENDED_STAGES: usize = 0x0E7D_2180;
+
+/// Raw guest stream view the retail reader consumes at the mode-one cut.
+struct StreamMember {
+    stream: *const usize,
+    opened: *const u8,
+    basename: *const u8,
+    expected_vtable: usize,
+}
+
+impl MemberSource for StreamMember {
+    fn read_member(&self, logical_len: i32) -> Result<Vec<u8>> {
+        unsafe {
+            read_full_effect_member(
+                self.stream,
+                self.opened,
+                self.basename,
+                logical_len,
+                self.expected_vtable,
+            )
+        }
+    }
+}
+
+pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {
+    let archive = ARCHIVE_STARTUP
+        .lock()
+        .ok()
+        .context("archive owner lock poisoned")?;
+    let archive = archive.as_ref().context("missing native archive bank")?;
+    archive
+        .full_effects
+        .as_ref()
+        .cloned()
+        .context("missing mounted full FXDB owner")
+}
+
+/// Effect readiness for a CPU owner that can run before the mode-one full FXDB
+/// is mounted. The startup worker publishes the row-180 unlit `im` state while
+/// the full catalog is still loading on another thread; `im` lives in the
+/// init FXDB, whose readiness is the same `Arc` the full catalog later reuses
+/// (`prepare_effect` and `prepare` both pin it). Names the init FXDB does not
+/// carry still require the full owner and keep failing until it is mounted.
+pub(crate) fn effect_readiness(name: &str) -> Result<Arc<EffectReadiness>> {
+    let (initial, full) = {
+        let archive = ARCHIVE_STARTUP
+            .lock()
+            .ok()
+            .context("archive owner lock poisoned")?;
+        let archive = archive.as_ref().context("missing native archive bank")?;
+        (
+            archive.effects.as_ref().map(|init| Arc::clone(&init.readiness)),
+            archive.full_effects.as_ref().cloned(),
+        )
+    };
+    catalog::select_readiness(initial.as_ref(), full.as_deref(), name)
+}
+
+/// # Safety
+/// Called only at the pinned mode-one read cut. All guest spans and the
+/// mounted stream must satisfy the original loader's checked ABI.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
+    image: *const u8,
+    stream: *const usize,
+    opened: *const u8,
+    basename: *const u8,
+    length: i32,
+    expected_vtable: usize,
+) -> bool {
+    let result = std::panic::catch_unwind(|| -> Result<()> {
+        ensure!(
+            expected_vtable.checked_sub(0x0A3E_CA50) == Some(image.addr()),
+            "unexpected full FXDB image"
+        );
+        let cold = || unsafe {
+            (*image.add(MODE_ONE_READY).cast::<AtomicU8>()).load(Ordering::Acquire) == 0
+                && (*image.add(PENDING_STOCK_SHADER_COPIES).cast::<AtomicU32>())
+                    .load(Ordering::Acquire)
+                    == 0
+        };
+        ensure!(
+            cold(),
+            "full FXDB already ready or stock shader copies pending"
+        );
+        let tid = std::thread::current().id();
+        let extended = unsafe { image.add(EXTENDED_STAGES).read() } & 1 != 0;
+        let (initial, semantics) = {
+            let wait_started = Instant::now();
+            let _wait;
+            let archive = ARCHIVE_STARTUP.lock();
+            _wait = ArchiveLockWait {
+                phase: "seed",
+                elapsed: wait_started.elapsed(),
+            };
+            let archive = archive.ok().context("archive owner lock poisoned")?;
+            let archive = archive.as_ref().context("missing native archive bank")?;
+            ensure!(
+                archive.full_effects.is_none(),
+                "full FXDB already published"
+            );
+            let init = archive
+                .effects
+                .as_ref()
+                .context("missing init FXDB seed owner")?;
+            (Arc::clone(&init.readiness), init.semantics.clone())
+        };
+        let basename_string = unsafe { title_path(basename, 0x40) }?;
+        let expected = format!("platform:/shaders/v2/fxdb/{basename_string}.fxdb");
+        let opened_string = unsafe { title_path(opened, 0x100) }?;
+        let source = StreamMember {
+            stream,
+            opened,
+            basename,
+            expected_vtable,
+        };
+        let catalog = catalog::read_and_decode(&source, &expected, &opened_string, length, extended)?;
+        eprintln!("SkylineVice FXDB timing prepare_start tid={tid:?}");
+        let prepare_started = Instant::now();
+        let owner = FullEffectCatalog::prepare(initial, catalog, semantics, extended);
+        eprintln!(
+            "SkylineVice FXDB timing prepare_end tid={tid:?} elapsed_us={} ok={}",
+            prepare_started.elapsed().as_micros(),
+            owner.is_ok(),
+        );
+        let owner = owner?;
+        let wait_started = Instant::now();
+        let _wait;
+        let archive = ARCHIVE_STARTUP.lock();
+        _wait = ArchiveLockWait {
+            phase: "publish",
+            elapsed: wait_started.elapsed(),
+        };
+        let mut archive = archive.ok().context("archive owner lock poisoned")?;
+        let archive = archive.as_mut().context("missing native archive bank")?;
+        let init = archive
+            .effects
+            .as_ref()
+            .context("missing init FXDB seed owner")?;
+        ensure!(
+            cold()
+                && archive.full_effects.is_none()
+                && Arc::ptr_eq(&init.readiness, &owner.initial),
+            "full FXDB publication lost its init owner or late readiness gate"
+        );
+        eprintln!(
+            "SkylineVice published {} mounted full FXDB effects, family counts {:?}, merged semantic counters {:?}, extended={extended}",
+            owner.catalog.effects.len(),
+            owner.catalog.stages.each_ref().map(Vec::len),
+            owner.semantics.counters(),
+        );
+        let owner = Arc::new(owner);
+        archive.full_effects = Some(Arc::clone(&owner));
+        if let Ok(readiness) = owner.prepare_effect("ambient_map") {
+            let _ = crate::startup_ambient_compute::prepare(readiness);
+        }
+        Ok(())
+    });
+    match result {
+        Ok(Ok(())) => true,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice full FXDB publication refused: {error:#}");
+            false
+        }
+        Err(_) => false,
+    }
+}
+

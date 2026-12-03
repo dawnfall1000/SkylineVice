@@ -46,7 +46,7 @@ These are static consumer edges, apart from the two observed null reads by the d
 
 ### Typed Rust integration
 
-The bridge owns one persistent `RendererContextSlot` for the startup renderer and adds the module to its host crate. Context installation and CPU defaults are distinct operations. The module uses title dimensions and native view extents and does not expose a guest ABI object. [Rust implementation](../tools/title-startup/arena-host/src/renderer_context.rs)
+The bridge owns one persistent `RendererContextSlot` for the startup renderer and adds the module to its host crate. Context installation and CPU defaults are distinct operations. The module uses title dimensions and native view extents and does not expose a guest ABI object. [Rust implementation](../crates/skylinevice-arena-host/src/frame/renderer_context.rs)
 
 | Bridge stage | Call and inputs |
 |---|---|

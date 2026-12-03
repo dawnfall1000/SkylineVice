@@ -23,10 +23,10 @@ The full `im` bind and recipes at ELF `0x065473D2`, the distinct cold aggregate 
 Build and stage the same pinned PE and providers using the [staging procedure](ps5-startup-fxdb-runtime.md) with the current attachment and CDB scripts. The final stage here is `target/ps5-boot-native-fxdb-semantic-final`. Its PE SHA-256 is `cb2333b497be2ccf269b3a4c51cd4599d8717bfe332d3a5970906b3a3b705cab`. Use the source and build flags below from the repository root.
 
 ```powershell
-py -3.12 -m py_compile tools/title-startup/attach_ps5_arena.py
-cargo fmt --manifest-path tools/title-startup/arena-host/Cargo.toml -- --check
-cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
-cargo clippy --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --all-targets --target-dir target/arena-host -- -D warnings
+py -3.12 -m py_compile tools/title-startup/installers/abi/attach_ps5_arena.py
+cargo fmt --manifest-path crates/skylinevice-arena-host/Cargo.toml -- --check
+cargo test --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host
+cargo clippy --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --all-targets --target-dir target/arena-host -- -D warnings
 $normal = (Resolve-Path tools/title-startup/ps5-native.cdb).Path
 $bad = Join-Path (Get-Location) 'target/ps5-native-fxdb-semantic-noncold.cdb'
 (Get-Content $normal -Raw).Replace(

@@ -5,6 +5,19 @@ Requires Capstone for inspecting the installed x64 detours and witness sites.
 The current arena installer runs in memory against the untouched baseline.
 """
 
+from pathlib import Path as _SV_Path
+import sys as _SV_sys
+_SV_START = next((p / "tools/title-startup"
+                  for p in _SV_Path(__file__).resolve().parents
+                  if (p / "tools/title-startup/installers").is_dir()), None)
+if _SV_START is None:  # standalone scratch copy with PYTHONPATH
+    _SV_START = next(_SV_Path(p).resolve() for p in _SV_sys.path
+                     if (_SV_Path(p) / "installers").is_dir())
+_SV_ROOT = _SV_START.parents[1]
+if str(_SV_START) not in _SV_sys.path:
+    _SV_sys.path.insert(0, str(_SV_START))
+
+
 import argparse
 from bisect import bisect_right
 from collections import Counter, defaultdict
@@ -184,7 +197,7 @@ class TrackedImage(bytearray):
 
 class Stage:
     def __init__(self, repo):
-        from attach_ps5_arena import attach
+        from installers.abi.attach_ps5_arena import attach
         self.input = repo/'target/ps5-boot-current/retail.exe'
         self.old = Pe(self.input.read_bytes())
         data = TrackedImage(self.old.data, self.old)
@@ -530,14 +543,14 @@ def indirect_rows(shards, stage, warnings, observed_targets=None):
 def nearest(row, repo):
     if row['nearest_module']:
         return row['nearest_module']
-    root = repo/'tools/title-startup/arena-host/src'
+    root = repo/'crates/skylinevice-arena-host/src'
     # Use operation-specific templates, not a generic renderer path.
-    candidates = ((r'0135DB40|025D58D0|0386BC10|014CCAA0|014C9990|raw.buffer|typed.buffer','startup_row180_tiled_raw_buffers.rs'),
-                  (r'01BC9780|08516FE0|0386A690|target.view|texture.view','startup_deferred_frame_targets.rs'),
-                  (r'01BCBCD0|01BC6540|texture.backing','startup_ui_material.rs' if 'menuui' in row['shard'] else 'startup_txd_view.rs'),
-                  (r'02C16D50|02C1F370|vertex|index.upload','startup_geometry_arena.rs'),
-                  (r'videoout|present|submit','startup_regular_targets.rs'),
-                  (r'audioout2','audio_out2.rs'), (r'02F38DC0|marker|completion','startup_row180_completion.rs'))
+    candidates = ((r'0135DB40|025D58D0|0386BC10|014CCAA0|014C9990|raw.buffer|typed.buffer','sched/startup_row180_tiled_raw_buffers.rs'),
+                  (r'01BC9780|08516FE0|0386A690|target.view|texture.view','post/startup_deferred_frame_targets.rs'),
+                  (r'01BCBCD0|01BC6540|texture.backing','ui/startup_ui_material.rs' if 'menuui' in row['shard'] else 'prim/startup_txd_view.rs'),
+                  (r'02C16D50|02C1F370|vertex|index.upload','effects/startup_geometry_arena.rs'),
+                  (r'videoout|present|submit','frame/startup_regular_targets.rs'),
+                  (r'audioout2','av/audio_out2.rs'), (r'02F38DC0|marker|completion','sched/startup_row180_completion.rs'))
     shape = row['sink']+' '+row['kind']+' '+row['agc_import']
     for pat,name in candidates:
         if re.search(pat,shape,re.I) and (paths := sorted(root.rglob(name))):

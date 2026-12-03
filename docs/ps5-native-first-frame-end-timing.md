@@ -1,6 +1,6 @@
 # Native first-frame end timing
 
-The native component implements the scalar timing operations for the first frame with no GPU timing pair. It accepts actual ticks, the current calibrated scale, and previous timing values. The component owns the native elapsed ring and exposes the ordered writes for the caller. The title bridge owns timing reads and publications, verifies the renderer and frame identity, and decides whether the no-pair branch is eligible. [Rust component](../tools/title-startup/arena-host/src/startup_frame_end_timing.rs) · [Worker-to-frame-end boundary](ps5-primary-to-submit-continuation.md)
+The native component implements the scalar timing operations for the first frame with no GPU timing pair. It accepts actual ticks, the current calibrated scale, and previous timing values. The component owns the native elapsed ring and exposes the ordered writes for the caller. The title bridge owns timing reads and publications, verifies the renderer and frame identity, and decides whether the no-pair branch is eligible. [Rust component](../crates/skylinevice-arena-host/src/frame/startup_frame_end_timing.rs) · [Worker-to-frame-end boundary](ps5-primary-to-submit-continuation.md)
 
 The timing ingress capture at `0x06F64C5D` saw worker `+0x10=0x00003D4348C9437F`, worker `+0x1C=+0`, a zero time-publication global, and three zero phase smoother words. Its calibrated binary32 scale at ELF `0x0E758098` was `0x3464762E`. A separate normal replay recorded the genuine full primary color clear and stopped at `0x06F64CFC`, with real owner tick, worker interval still zero and scale `0x346475FA`. Read the active calibrated scale for the current process. The two captures precede the end timing operations. [Timing ingress snapshot](../target/ps5-native-primary-camera-timing-coordinator.log) · [Live title clear](../target/ps5-native-primary-clear-coordinator.log)
 
@@ -46,7 +46,7 @@ The staged traps at `0x01A1DA0F` and `0x01A1DC91` are already beyond the first g
 Run the module as an isolated Rust test crate from the repository root.
 
 ```powershell
-rustc --edition 2024 --test -D warnings tools/title-startup/arena-host/src/startup_frame_end_timing.rs -o target/ps5-frame-end-timing-test.exe
+rustc --edition 2024 --test -D warnings crates/skylinevice-arena-host/src/frame/startup_frame_end_timing.rs -o target/ps5-frame-end-timing-test.exe
 & target/ps5-frame-end-timing-test.exe
 ```
 

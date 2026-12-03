@@ -50,7 +50,7 @@ foreach ($probe in $negative) {
 }
 Pop-Location
 py -3.12 target/ps5-verify-app-settings-runtime.py
-$manifest = 'tools/title-startup/arena-host/Cargo.toml'
+$manifest = 'crates/skylinevice-arena-host/Cargo.toml'
 cargo test --locked --release --manifest-path $manifest --target-dir target/arena-host
 cargo clippy --locked --release --all-targets --manifest-path $manifest --target-dir target/arena-host -- -D warnings
 ~~~

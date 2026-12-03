@@ -1,6 +1,6 @@
 # Native CPU readiness for the startup effect database
 
-`EffectReadiness::build(Arc<EffectCatalog>, extended_stages)` validates the mounted catalog as a single CPU owner. It returns an owner only after validating every materialized stage and every effect's pass links. Errors carry the first failing member-relative offset. The owner retains the catalog's byte storage after stream close. It creates no graphics device, shader module, pipeline, or console-stage handle. [Readiness decoder](../tools/title-startup/arena-host/src/startup_effect_readiness.rs) · [Retail import, readiness and render boundaries](ps5-fxdb-stage-readiness.md)
+`EffectReadiness::build(Arc<EffectCatalog>, extended_stages)` validates the mounted catalog as a single CPU owner. It returns an owner only after validating every materialized stage and every effect's pass links. Errors carry the first failing member-relative offset. The owner retains the catalog's byte storage after stream close. It creates no graphics device, shader module, pipeline, or console-stage handle. [Readiness decoder](../crates/skylinevice-arena-host/src/effects/startup_effect_readiness.rs) · [Retail import, readiness and render boundaries](ps5-fxdb-stage-readiness.md)
 
 ## Integration boundary
 

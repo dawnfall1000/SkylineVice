@@ -29,9 +29,9 @@ New-Item -ItemType Directory $stage | Out-Null
 foreach ($dir in 'app0','libs') {
     New-Item -ItemType Junction -Path (Join-Path $stage $dir) -Target (Join-Path $baseline $dir) | Out-Null
 }
-cargo build --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
+cargo build --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host
 Copy-Item target/arena-host/release/skylinevice_arena.dll $stage
-py -3.12 tools/title-startup/attach_ps5_arena.py target/ps5-boot-current/retail.exe "$stage/retail.exe"
+py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py target/ps5-boot-current/retail.exe "$stage/retail.exe"
 py -3.12 tools/title-startup/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe "$stage/ps5-boundary-guards.cdb"
 $script = (Resolve-Path tools/title-startup/ps5-native.cdb).Path
 $bad = Join-Path $stage 'bad-app-vtable.cdb'

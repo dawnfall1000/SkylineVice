@@ -1,0 +1,78 @@
+"""Byte-checked retail same-backing texture view entry; no caller rewrites."""
+
+from pathlib import Path as _SV_Path
+import sys as _SV_sys
+_SV_START = next((p / "tools/title-startup"
+                  for p in _SV_Path(__file__).resolve().parents
+                  if (p / "tools/title-startup/installers").is_dir()), None)
+if _SV_START is None:  # standalone scratch copy with PYTHONPATH
+    _SV_START = next(_SV_Path(p).resolve() for p in _SV_sys.path
+                     if (_SV_Path(p) / "installers").is_dir())
+_SV_ROOT = _SV_START.parents[1]
+if str(_SV_START) not in _SV_sys.path:
+    _SV_sys.path.insert(0, str(_SV_START))
+
+
+from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+
+EXPORTS = (b"skylinevice_prim_textureview",)
+ENTRY = (0x01BC9780, "554889e54157")  # whole instructions through push r15
+CUTS = (ENTRY,)
+GUARD_SLOT = 0x0A3E9FA8
+NULL_RESULT = 0x01BC9E69
+ANCHORS = (
+    (0x01BC9786, "415641554154534883ec38"),  # remaining frame setup
+    (0x01BC9794, "488b350d088208"),  # stock stack-canary slot
+    (0x01BC97A1, "488b06488945d04885ff0f84fa030000"),
+    (0x01BC9BAB, "cd41"),  # null backing: reached only by stock replay
+    (NULL_RESULT, "4531e4e949feffff"),  # freed-record NULL path
+    (0x01BC9CBA, "488b03483b45d00f857a0100004c89e04883c4385b415c415d415e415f5dc3"),
+    (0x01BC9700, "554889e5534883ec28"),  # sibling is a CPU request adapter
+    (0x01BC9755, "488b7f08488d75d0e81e000000"),  # it enters the same hook
+    (0x09AB0C60, "02000000000000000f00000000000000"),  # sibling request seed
+    (0x01BC992E, "488b0ddb85800c"),  # native queue replaces only this texture branch
+    (0x01BC9CA5, "e806110000"),  # immediate AGC descriptor build
+    (0x08530747, "4c8b35c217ea05"),  # row 252 deferred-list drain
+)
+
+
+def install_prim_textureview(scene_code, scene_code_rva, export_iat_rva,
+                             app_retarget, read_instructions):
+    """Stock for unmatched provenance, original NULL epilogue for failed creation."""
+    for elf, stock in CUTS + ANCHORS:
+        raw = bytes.fromhex(stock)
+        if read_instructions(_pe(elf), len(raw)) != raw:
+            raise ValueError(f"Unexpected texture-view bytes at ELF {elf:#010x}")
+    elf, stock = ENTRY
+    target = scene_code_rva + len(scene_code)
+    t = _Thunk(target, _pe(elf), stock, {"entry": export_iat_rva(EXPORTS[0])})
+    # _SAVE: 0x80 red zone + 10 pushed qwords = 0xd0. Read untouched
+    # guest return address, not the native bridge's synthetic return address.
+    t.emit("4c8b9c24000200004d8b83d0000000")  # R8=[saved_sp+0xd0]
+    t.emit("4889d14889f24889fe")  # RCX=old, RDX=request, RSI=backing
+    t.image()
+    t.call("entry")
+    t.emit("4885c0")
+    t.rel("0f84", "stock")
+    t.emit("4883f801")
+    t.rel("0f84", "null")
+    t.emit("4883f802")
+    t.rel("0f84", "reject")
+    t.keep_result()
+    t.restore()
+    t.emit("c3")
+    t.at("stock")
+    t.restore()
+    t.replay()
+    t.at("null")
+    t.restore()
+    # Establish the original frame and canary expected by 01BC9E69/CBA.
+    # The native owner already unwound its allocations; no title allocation
+    # exists for 01BC9E64 to free. Never enter the legacy descriptor pool.
+    t.emit(stock + "415641554154534883ec38")
+    t.rel("488b1d", _pe(GUARD_SLOT))
+    t.emit("488b03488945d0")
+    t.resume(NULL_RESULT)
+    code = t.finish()
+    app_retarget(_pe(elf), stock, target, b"\xe9")
+    scene_code.extend(code)

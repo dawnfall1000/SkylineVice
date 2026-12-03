@@ -51,7 +51,7 @@ These are source-level descriptions. This investigation ran no fixture or game p
 Run the built Rust index CLI from the workspace root.
 
 ```powershell
-tools/sdk-index/target/debug/scarlett-sdk-index.exe query evidence/scarlett-sdk.sqlite method IASetIndexBuffer
+crates/sdk-index/target/debug/scarlett-sdk-index.exe query evidence/scarlett-sdk.sqlite method IASetIndexBuffer
 ```
 
 In the observed output the declaration is `D3D12GraphicsCommandList, IASetIndexBuffer, 0x178, d3d12_xs.h, 18823`. Graphics row 136 and memory row 110 both return `site_rva=0x328b8`, `site_va=0x1400328b8` and `producer_rva=0x32520`. Both byte guards report `matches PE`. Here the index's producer field names the state flush containing the call. Follow the selected object back to the data producer at `0x15ebff0`.

@@ -61,7 +61,7 @@ The shutdown loop polls and recycles the two original worker event handles after
 
 ## Rust handoff
 
-The implementation is `renderer_context::mode_zero`. The bridge keeps one synchronized `ModeZeroWorkerPool` for the live bank. Hold its lock only for state access. The title's job execution, waits, joins, and destruction of any returned recorder occur outside this lock. [Mode-zero Rust owner](../tools/title-startup/arena-host/src/renderer_mode_zero.rs) · [Native Vulkan command lifetime](../tools/title-startup/arena-host/src/startup_frame_commands.rs)
+The implementation is `renderer_context::mode_zero`. The bridge keeps one synchronized `ModeZeroWorkerPool` for the live bank. Hold its lock only for state access. The title's job execution, waits, joins, and destruction of any returned recorder occur outside this lock. [Mode-zero Rust owner](../crates/skylinevice-arena-host/src/frame/renderer_mode_zero.rs) · [Native Vulkan command lifetime](../crates/skylinevice-arena-host/src/frame/startup_frame_commands.rs)
 
 1. Construct `ModeZeroWorkerPool::new(relocated_bank)` on the actual scheduler and use `reserve_mode(ordinal, record, mode)`. Retain each native `ModeZeroWorkerKey`. This stage changes only CPU ownership. GPU producers create recorders when needed.
 2. Call `attach(ordinal, record)` on the actual child after the original TLS role writes. It binds the primary and any selected companion to that child and rejects duplicate or stale ownership. Leave the guest `-0x28/-0x3F0` pointer slots unpublished in the typed path. TLS role, ordinal, event behavior and verified request-owner publication retain their title meaning.

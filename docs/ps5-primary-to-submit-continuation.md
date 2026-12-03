@@ -4,11 +4,11 @@
 
 The post-present stage returned to the original worker at ELF `0x06F65258`. The same boot produced a Vulkan submission receipt and `Presented` for frame generation 1, armed relative FIFO pacing for rate 2 at 33,333 µs, and advanced the title epoch from 0 to 1 and logical slot from 0 to 1 of 2. Pacing was armed for subsequent presentation. The run did not reach a second frame to measure its cadence. [Combined post-present replay](../target/ps5-post-present-seeded.log)
 
-The replaced device setup publishes the title slot count from the initialized output configuration at the equivalent of `0x0851C485` and seeds the first empty deferred CPU bucket from `0x0851C422–0x0851C46A` under the stock lock. The initial replay reached pacing with both ring indices zero and refused the `0x02DE7D07` collision. With the setup producer integrated, the frame-end owner retains the native submission receipt and advances the consumer and producer to 1 and 2 under the same lock. The stock worker then runs `0x06F6525A → 0x002EDA50` with both deferred roots null. [Initial ring refusal](../target/ps5-post-present.log) · [Output publication and frame end](../tools/title-startup/arena-host/src/startup_output.rs)
+The replaced device setup publishes the title slot count from the initialized output configuration at the equivalent of `0x0851C485` and seeds the first empty deferred CPU bucket from `0x0851C422–0x0851C46A` under the stock lock. The initial replay reached pacing with both ring indices zero and refused the `0x02DE7D07` collision. With the setup producer integrated, the frame-end owner retains the native submission receipt and advances the consumer and producer to 1 and 2 under the same lock. The stock worker then runs `0x06F6525A → 0x002EDA50` with both deferred roots null. [Initial ring refusal](../target/ps5-post-present.log) · [Output publication and frame end](../crates/skylinevice-arena-host/src/startup_output.rs)
 
 The seeded replay stopped in the next stock call, `0x06F6525F → 0x03946310`. Its `im` lookup through `0x03948FC0` formatted the missing-registration diagnostic at `0x039491F9` and stopped on `int 41h` at `0x039491FE`. [Seeded replay](../target/ps5-post-present-seeded.log)
 
-The native suffix now resolves the mounted `im` effect on the owning startup worker. The original producer searches ordered technique hashes in the effect's `+0xC80` table and stores 31 byte selectors at `0x0BF1B110..0x0BF1B12E`. Its nine calls to `0x0299ADE0` look up semantic IDs by class and hash. The Rust owner hashes the ordered validated names, resolves the same keys through the semantic registry, and retains the result with the startup effect. Absent technique and semantic entries retain their respective stock missing values (`FF` and zero at the scalar boundary). The replay resolved all 31 technique selectors and eight semantic IDs. Class 0 key `0xE58B21E9` is absent from the mounted member and resolved to zero. A missing effect remains an explicit startup failure. [Native binding](../tools/title-startup/arena-host/src/startup_output.rs) · [Normal boot receipt](../target/ps5-post-present-im.log)
+The native suffix now resolves the mounted `im` effect on the owning startup worker. The original producer searches ordered technique hashes in the effect's `+0xC80` table and stores 31 byte selectors at `0x0BF1B110..0x0BF1B12E`. Its nine calls to `0x0299ADE0` look up semantic IDs by class and hash. The Rust owner hashes the ordered validated names, resolves the same keys through the semantic registry, and retains the result with the startup effect. Absent technique and semantic entries retain their respective stock missing values (`FF` and zero at the scalar boundary). The replay resolved all 31 technique selectors and eight semantic IDs. Class 0 key `0xE58B21E9` is absent from the mounted member and resolved to zero. A missing effect remains an explicit startup failure. [Native binding](../crates/skylinevice-arena-host/src/startup_output.rs) · [Normal boot receipt](../target/ps5-post-present-im.log)
 
 The stock blit paths at `0x011EC99D` and `0x0252BC92` use the selector table. The first path reads the effect at `0x011ECC9C` and passes it with the selector to `0x011DE090`. The second extracts the pass index from the selected technique word at `0x0252BCC8` and reads the linked pass at `0x0252BCCE`. The draw-blit path at `0x064FE9F0` loads the same effect and selects `gtadrawblit_do` at `0x064FEA07/0x064FEA2F`. These consumers still need native pass and state binding before execution. [Retail pass and recipe contract](ps5-fxdb-stage-readiness.md)
 
@@ -27,7 +27,7 @@ The immutable first-present baseline computes frequency 30 and rate 2 from the l
 Run from the repository root with the pinned stock conversion and extracted `app0` and provider directories. Run the three cases sequentially.
 
 ```powershell
-cargo build --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
+cargo build --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host
 $stage = Join-Path (Get-Location) 'target/ps5-boot-native-present-replay'
 $input = (Resolve-Path target/ps5-boot-current/retail.exe).Path
 $baseline = (Resolve-Path target/ps5-boot-retired-aggregate).Path
@@ -36,7 +36,7 @@ foreach ($dir in 'app0','libs') {
     New-Item -ItemType Junction -Path (Join-Path $stage $dir) -Target (Join-Path $baseline $dir) | Out-Null
 }
 Copy-Item target/arena-host/release/skylinevice_arena.dll $stage
-py -3.12 tools/title-startup/attach_ps5_arena.py $input (Join-Path $stage 'retail.exe')
+py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py $input (Join-Path $stage 'retail.exe')
 py -3.12 tools/title-startup/generate_ps5_cdb_guards.py $input (Join-Path $stage 'ps5-boundary-guards.cdb')
 Copy-Item tools/title-startup/ps5-native.cdb (Join-Path $stage 'ps5-present.cdb')
 $positive = Get-Content (Join-Path $stage 'ps5-present.cdb')

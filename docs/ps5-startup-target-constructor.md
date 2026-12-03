@@ -1,6 +1,6 @@
 # Native startup attachment constructor
 
-`startup_targets.rs` implements the engine attachment constructor candidate for the 1×1 auxiliary color/depth pair and the compatibility and binding path for the primary swapchain output. The normal title device call now validates the primary description through this module before creating the Vulkan output and companion views. The auxiliary pair still needs its live title call site. [Implementation](../tools/title-startup/arena-host/src/startup_targets.rs) · [Retail resource evidence](ps5-startup-target-resources.md)
+`startup_targets.rs` implements the engine attachment constructor candidate for the 1×1 auxiliary color/depth pair and the compatibility and binding path for the primary swapchain output. The normal title device call now validates the primary description through this module before creating the Vulkan output and companion views. The auxiliary pair still needs its live title call site. [Implementation](../crates/skylinevice-arena-host/src/vkcore/startup_targets.rs) · [Retail resource evidence](ps5-startup-target-resources.md)
 
 ## Resource contract
 
@@ -41,7 +41,7 @@ Run this PowerShell block from the repository root with Rust, the Vulkan loader 
 ```powershell
 $startupTargetProbe = Join-Path ([System.IO.Path]::GetTempPath()) ('skylinevice-startup-targets-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $startupTargetProbe | Out-Null
-$startupTargetSource = (Resolve-Path tools/title-startup/arena-host/src/startup_targets.rs).Path.Replace('\','/')
+$startupTargetSource = (Resolve-Path crates/skylinevice-arena-host/src/vkcore/startup_targets.rs).Path.Replace('\','/')
 @(
   '[package]'
   'name = "skylinevice-startup-target-validation"'

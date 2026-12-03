@@ -39,12 +39,12 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 foreach ($dir in 'app0','libs') {
     New-Item -ItemType Junction -Path "$stage/$dir" -Target "$assets/$dir" | Out-Null
 }
-$manifest = 'tools/title-startup/arena-host/Cargo.toml'
+$manifest = 'crates/skylinevice-arena-host/Cargo.toml'
 cargo test --locked --release --manifest-path $manifest --target-dir target/arena-host
 cargo clippy --locked --release --all-targets --manifest-path $manifest --target-dir target/arena-host -- -D warnings
 cargo build --locked --release --manifest-path $manifest --target-dir target/arena-host
 Copy-Item target/arena-host/release/skylinevice_arena.dll $stage
-py -3.12 tools/title-startup/attach_ps5_arena.py target/ps5-boot-current/retail.exe "$stage/retail.exe"
+py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py target/ps5-boot-current/retail.exe "$stage/retail.exe"
 py -3.12 tools/title-startup/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe "$stage/ps5-boundary-guards.cdb"
 
 $script = "$root/tools/title-startup/ps5-native.cdb"

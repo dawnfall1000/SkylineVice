@@ -1,0 +1,2204 @@
+//! Row 252: native transient placement for one planner slot.
+//!
+//! Replaces the stock per-slot body of the drain `0852FE10` from its planner
+//! call `0852FEF2 -> 08530C20` up to the slot loop continuation `08530BC3`.
+//! All addresses are retail ELF VAs; constants below are PE RVAs (+0x10000).
+//!
+//! Stock slot body (static, `0852FE10`):
+//! 1. `0852FEB4..FEE3` copies node+0x10 pointers of physical pool `0E3D1F00`
+//!    into 0x18-stride scratch under the pool lock and calls the planner with
+//!    `RDI=slot, RSI=scratch, RDX=count` (nonempty only, `0852FE83`).
+//! 2. `08530C20` sizes each row (`03819340` for textures; count*stride
+//!    rounded to 16/32 for buffers), checks the peak live size against
+//!    `[0E3D1F20] << 16`, reserves one VA range (`08F669E0`, stored in
+//!    `[0E3D1F38][slot]`, size in `[0E3D1F40][slot]`), and sweeps the
+//!    inclusive pass intervals (node+0x20/+0x24): each row maps 64 KiB pages
+//!    from the physical page table `0E3D1F50` on its first pass and returns
+//!    them after its last (`0853101A..08531499`). Textures bind through
+//!    `01BCC4E0`, buffers publish backing+0x18. It marks the backing's tag-2
+//!    entry materialized (+0x10 = 1, `0853130C`) and records the alias set
+//!    (backings sharing pages) in a replacement tag-2 entry (`085314C6..`).
+//!    Returns the peak; NULL asserts at `0852FEFC`.
+//! 3. `0852FEFE..0853012F` reads backing+0x12 at `0852FF57`, indexes the
+//!    legacy descriptor table `0E7BBC58`, and invalidates its records.
+//! 4. `08530137..0853073E` drains deferred views in `0E3D1F08` (texture
+//!    `01BCADB0` edx=0, typed buffer V# from pool `0E3BEC80`, other
+//!    `014CA270`); `08530747..08530B34` drains `0E3D1F10` (texture
+//!    `01BCADB0` edx=1, typed `025D1FC0/025D21D0`, raw `0135E150`).
+//! 5. `08530B3C..08530BBE` rebuilds final views in `0E3D1F18`
+//!    (`08517A80`, `08517340`, `01BC9F70`).
+//!
+//! Native contract: decode the same rows and queued views, create native
+//! Vulkan resources, place them with lifetime-aware aliasing on shared
+//! `VkDeviceMemory` (`plan_aliasing`), bind, create every queued view, then
+//! publish one placement generation to the native registry. No guest write:
+//! no VA reservation, page map, backing data, tag-2 flag/alias entry, legacy
+//! descriptor table record, or view descriptor. Existing native leases
+//! (`TEXTURES`) are carried as prebound and never re-bound. Unsupported
+//! rows or views reject before anything is published.
+//!
+//! Lookup API for later native consumers: `resolve_transient` by
+//! `TransientKey` (guest backing or native owner cell), `resolve_transient_wrapper`
+//! for a guest wrapper (`wrapper+8` backing), and `resolve_transient_view`
+//! for a queued view record (node+0x10). Each result carries the native
+//! handle, view, descriptor identity, alias set and a lease to retain per
+//! recording. Native owners without a guest backing (row 189 visibility
+//! attachment, hair tail A keyed roots) enroll with `enroll_native_transient`
+//! before the slot drain and resolve by their owner cell.
+
+use super::placement_plan::{AliasRequest, PlanError, Request, plan_aliasing};
+use super::{PlannerPool, TEXTURES, TransientTexture, backing_id, read};
+use crate::vk_device::with_startup_device;
+use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::vk_formats::{
+    EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk, sampled_recipe_format_to_vk,
+};
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+const PHYSICAL_POOLS: usize = 0x0e3e_1f00;
+const SAMPLED_VIEWS: usize = 0x0e3e_1f08;
+const STORAGE_VIEWS: usize = 0x0e3e_1f10;
+const FINAL_VIEWS: usize = 0x0e3e_1f18;
+const PHYSICAL_CAPACITIES: usize = 0x0e7c_bb30;
+const VIEW_CAPACITIES: usize = 0x0e7c_bb38;
+// Node strides from the pool initializers 03E0FAA0 (0x30), 03E0FD90 (0x40,
+// shared by 1F08/1F10) and 03E0FEA0 (0x28).
+const PHYSICAL_STRIDE: usize = 0x30;
+const DEFERRED_STRIDE: usize = 0x40;
+const FINAL_STRIDE: usize = 0x28;
+const KIND_MASK: u16 = 0x1f80;
+const TEXTURE_KIND: u16 = 0x0980;
+const TYPED_BUFFER_KIND: u16 = 0x1600;
+
+pub(crate) const STATUS_NATIVE: u32 = 1;
+pub(crate) const STATUS_REJECT: u32 = 2;
+pub(crate) const STATUS_ALLOCATION: u32 = 3;
+
+/// Native allocation or device-limit failure. Takes the stock planner's
+/// NULL-result assertion class (`0852FEFC`), never a fabricated success.
+#[derive(Debug)]
+struct AllocationFailure(String);
+
+impl std::fmt::Display for AllocationFailure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "native transient allocation failed: {}", self.0)
+    }
+}
+
+impl std::error::Error for AllocationFailure {}
+
+fn allocation(message: String) -> anyhow::Error {
+    anyhow::Error::new(AllocationFailure(message))
+}
+
+/// Identity of a placed transient resource.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TransientKey {
+    /// Guest backing descriptor (node+0x10 value, kind/ID at +0x10/+0x12).
+    Guest { backing: usize },
+    /// Native owner without a guest backing: owner ELF cell plus ordinal.
+    Native { cell: usize, ordinal: u16 },
+}
+
+/// Native replacement of the legacy `0E7BBC58` descriptor identity.
+/// Valid only for its placement generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct NativeDescriptorId {
+    pub(crate) generation: u64,
+    pub(crate) ordinal: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlacedHandle {
+    Image {
+        image: vk::Image,
+        format: vk::Format,
+        extent: vk::Extent2D,
+        layers: u32,
+        mip_levels: u32,
+        usage: vk::ImageUsageFlags,
+    },
+    Buffer {
+        buffer: vk::Buffer,
+        size: vk::DeviceSize,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Residence {
+    /// Bound into placement block `block` at `offset`; may alias others.
+    Placed {
+        memory: vk::DeviceMemory,
+        block: usize,
+        offset: vk::DeviceSize,
+        size: vk::DeviceSize,
+    },
+    /// Existing native lease from an earlier producer; never re-bound.
+    Prebound,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ViewRole {
+    /// `0E3D1F08` texture/typed views (stock `01BCADB0` edx=0, V#).
+    Sampled,
+    /// `0E3D1F10` views (stock `01BCADB0` edx=1, `025D1FC0/21D0`, `0135E150`).
+    Storage,
+    /// `0E3D1F18` color or depth attachment rebuild (`08517340`/`08517A80`).
+    Attachment,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PlacedView {
+    Image {
+        view: vk::ImageView,
+        format: vk::Format,
+        range: vk::ImageSubresourceRange,
+        components: vk::ComponentMapping,
+    },
+    /// Raw/structured alias as a storage-buffer range, not a texel view.
+    Buffer {
+        buffer: vk::Buffer,
+        offset: vk::DeviceSize,
+        range: vk::DeviceSize,
+    },
+}
+
+/// Clone per consumer; retain `lease` in each recording until its fence.
+#[derive(Clone)]
+pub(crate) struct PlacedTransient {
+    pub(crate) key: TransientKey,
+    pub(crate) slot: usize,
+    pub(crate) generation: u64,
+    pub(crate) descriptor: NativeDescriptorId,
+    pub(crate) first_pass: u32,
+    pub(crate) last_pass: u32,
+    pub(crate) handle: PlacedHandle,
+    pub(crate) residence: Residence,
+    /// Resources sharing memory with disjoint pass intervals.
+    pub(crate) aliases: Vec<TransientKey>,
+    lease: Arc<dyn Send + Sync>,
+}
+
+impl std::fmt::Debug for PlacedTransient {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("PlacedTransient")
+            .field("key", &self.key)
+            .field("slot", &self.slot)
+            .field("generation", &self.generation)
+            .field("descriptor", &self.descriptor)
+            .field("passes", &(self.first_pass, self.last_pass))
+            .field("handle", &self.handle)
+            .field("residence", &self.residence)
+            .field("aliases", &self.aliases)
+            .finish()
+    }
+}
+
+impl PlacedTransient {
+    /// True if another resource shares this memory. Its contents are then
+    /// undefined at every first use in a frame (resources.md 11956–11976).
+    pub(crate) fn must_discard(&self) -> bool {
+        !self.aliases.is_empty()
+    }
+
+    /// Call before the first recorded use in `pass`; the lease outlives the
+    /// recording's fence, so memory and aliases retire on the frame timeline.
+    pub(crate) fn retain_for_recording(
+        &self,
+        commands: &mut FrameCommands,
+        frame: FrameGeneration,
+        pass: u32,
+    ) -> Result<()> {
+        ensure!(
+            (self.first_pass..=self.last_pass).contains(&pass),
+            "transient {:?} recorded in pass {pass:#x} outside {:#x}..={:#x}",
+            self.key,
+            self.first_pass,
+            self.last_pass
+        );
+        commands.retain(frame, Arc::clone(&self.lease))
+    }
+
+    /// First-use barrier for this frame. An aliased image starts from
+    /// UNDEFINED; the source scope is every earlier command on the queue
+    /// (synchronization.md: first scope includes prior submission order),
+    /// covering the previous alias in this frame and the previous frame's
+    /// later aliases. Single graphics queue only; cross-queue use needs a
+    /// semaphore instead.
+    pub(crate) fn first_use_image_barrier(
+        &self,
+        dst_stage: vk::PipelineStageFlags2,
+        dst_access: vk::AccessFlags2,
+        new_layout: vk::ImageLayout,
+        current_layout: vk::ImageLayout,
+    ) -> Result<vk::ImageMemoryBarrier2<'static>> {
+        let PlacedHandle::Image {
+            image,
+            format,
+            mip_levels,
+            layers,
+            ..
+        } = self.handle
+        else {
+            bail!("transient {:?} is not an image", self.key);
+        };
+        let format_aspect = image_aspects(format);
+        Ok(vk::ImageMemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+            .dst_stage_mask(dst_stage)
+            .dst_access_mask(dst_access)
+            .old_layout(if self.must_discard() {
+                vk::ImageLayout::UNDEFINED
+            } else {
+                current_layout
+            })
+            .new_layout(new_layout)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .image(image)
+            .subresource_range(
+                vk::ImageSubresourceRange::default()
+                    .aspect_mask(format_aspect)
+                    .level_count(mip_levels)
+                    .layer_count(layers),
+            ))
+    }
+
+    /// First-use buffer barrier; the whole buffer overlaps the aliased range.
+    pub(crate) fn first_use_buffer_barrier(
+        &self,
+        dst_stage: vk::PipelineStageFlags2,
+        dst_access: vk::AccessFlags2,
+    ) -> Result<vk::BufferMemoryBarrier2<'static>> {
+        let PlacedHandle::Buffer { buffer, size } = self.handle else {
+            bail!("transient {:?} is not a buffer", self.key);
+        };
+        Ok(vk::BufferMemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+            .dst_stage_mask(dst_stage)
+            .dst_access_mask(dst_access)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .buffer(buffer)
+            .offset(0)
+            .size(size))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct DepthPlanes {
+    pub(crate) depth: PlacedView,
+    pub(crate) stencil: Option<PlacedView>,
+    /// F18 recipe +0xd/+0xe suppress the respective write addresses.
+    pub(crate) depth_read_only: bool,
+    pub(crate) stencil_read_only: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PlacedTransientView {
+    pub(crate) view_record: usize,
+    pub(crate) role: ViewRole,
+    pub(crate) view: PlacedView,
+    pub(crate) depth_planes: Option<DepthPlanes>,
+    pub(crate) descriptor: NativeDescriptorId,
+    pub(crate) backing: PlacedTransient,
+}
+
+/// Native owners without a guest backing describe their resource here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NativeTransientDesc {
+    Image {
+        format: vk::Format,
+        extent: vk::Extent2D,
+        layers: u32,
+        mip_levels: u32,
+    },
+    Buffer {
+        size: vk::DeviceSize,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Enrollment {
+    serial: u64,
+    slot: usize,
+    desc: NativeTransientDesc,
+    first_pass: u32,
+    last_pass: u32,
+}
+
+struct Entry {
+    descriptor: NativeDescriptorId,
+    first_pass: u32,
+    last_pass: u32,
+    handle: PlacedHandle,
+    residence: Residence,
+    aliases: Vec<TransientKey>,
+    lease: Arc<dyn Send + Sync>,
+}
+
+struct ViewEntry {
+    backing: TransientKey,
+    role: ViewRole,
+    view: PlacedView,
+    depth_planes: Option<DepthPlanes>,
+    descriptor: NativeDescriptorId,
+}
+
+struct SlotPlacement {
+    generation: u64,
+    native_enrollments: BTreeMap<TransientKey, Enrollment>,
+    resources: BTreeMap<TransientKey, Entry>,
+    views: BTreeMap<usize, ViewEntry>,
+}
+
+/// Owns every Vulkan object created by one placement generation. Dropped
+/// after the registry and every recording release it: views (aliases)
+/// first, then images/buffers (roots), then the shared memory.
+struct OwnedResources {
+    device: ash::Device,
+    views: Vec<vk::ImageView>,
+    images: Vec<vk::Image>,
+    buffers: Vec<vk::Buffer>,
+    memory: Vec<vk::DeviceMemory>,
+}
+
+impl Drop for OwnedResources {
+    fn drop(&mut self) {
+        // SAFETY: every handle was created on `device` by this generation and
+        // the last lease (registry or recording fence) has been released.
+        unsafe {
+            for &view in &self.views {
+                self.device.destroy_image_view(view, None);
+            }
+            for &image in &self.images {
+                self.device.destroy_image(image, None);
+            }
+            for &buffer in &self.buffers {
+                self.device.destroy_buffer(buffer, None);
+            }
+            for &memory in &self.memory {
+                self.device.free_memory(memory, None);
+            }
+        }
+    }
+}
+
+type Placements = BTreeMap<usize, BTreeMap<usize, Arc<SlotPlacement>>>;
+
+static PLACEMENTS: Mutex<Placements> = Mutex::new(BTreeMap::new());
+static ENROLLED: Mutex<BTreeMap<(usize, TransientKey), Enrollment>> = Mutex::new(BTreeMap::new());
+static GENERATION: AtomicU64 = AtomicU64::new(1);
+static NEXT_ENROLLMENT: AtomicU64 = AtomicU64::new(1);
+
+fn placements() -> Result<std::sync::MutexGuard<'static, Placements>> {
+    PLACEMENTS
+        .lock()
+        .ok()
+        .context("transient placement registry lock poisoned")
+}
+
+/// Enroll a native-only transient for the next drain of `slot`. The owner
+/// must withdraw it before its own teardown.
+pub(crate) fn enroll_native_transient(
+    image: *const u8,
+    slot: usize,
+    cell: usize,
+    ordinal: u16,
+    desc: NativeTransientDesc,
+    first_pass: u32,
+    last_pass: u32,
+) -> Result<()> {
+    ensure!(
+        !image.is_null() && first_pass <= last_pass,
+        "invalid native transient enrollment"
+    );
+    match desc {
+        NativeTransientDesc::Image {
+            format,
+            extent,
+            layers,
+            mip_levels,
+        } => ensure!(
+            format != vk::Format::UNDEFINED
+                && extent.width != 0
+                && extent.height != 0
+                && layers != 0
+                && mip_levels != 0,
+            "invalid native transient image"
+        ),
+        NativeTransientDesc::Buffer { size } => ensure!(size != 0, "empty native transient"),
+    }
+    let key = TransientKey::Native { cell, ordinal };
+    let mut enrolled = ENROLLED
+        .lock()
+        .ok()
+        .context("transient enrollment lock poisoned")?;
+    let tag = (image.addr(), key);
+    let serial = if let Some(known) = enrolled.get(&tag) {
+        known.serial
+    } else {
+        NEXT_ENROLLMENT
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .ok()
+            .context("native transient enrollment serial exhausted")?
+    };
+    let enrollment = Enrollment {
+        serial,
+        slot,
+        desc,
+        first_pass,
+        last_pass,
+    };
+    if let Some(known) = enrolled.get(&tag) {
+        ensure!(
+            *known == enrollment,
+            "native transient {key:?} requires withdrawal before replacement"
+        );
+    } else {
+        enrolled.insert(tag, enrollment);
+    }
+    Ok(())
+}
+
+pub(crate) fn withdraw_native_transient(image: *const u8, cell: usize, ordinal: u16) -> Result<()> {
+    ENROLLED
+        .lock()
+        .ok()
+        .context("transient enrollment lock poisoned")?
+        .remove(&(image.addr(), TransientKey::Native { cell, ordinal }));
+    Ok(())
+}
+
+/// Build enrollment-only slots that stock's zero-physical-row branch never
+/// visits. The existing per-slot bridge owns every mixed/guest slot; this
+/// path must never replace a placement that contains a guest resource.
+pub(crate) fn place_native_only_slots(image: usize) -> u32 {
+    match build_native_only_slots(image) {
+        Ok(()) => STATUS_NATIVE,
+        Err(error) => {
+            eprintln!("SkylineVice transient native-only placement: {error:#}");
+            if error.downcast_ref::<AllocationFailure>().is_some() {
+                STATUS_ALLOCATION
+            } else {
+                STATUS_REJECT
+            }
+        }
+    }
+}
+
+fn build_native_only_slots(image: usize) -> Result<()> {
+    ensure!(image != 0, "missing title image");
+    let snapshot = || -> Result<BTreeMap<TransientKey, Enrollment>> {
+        let enrolled = ENROLLED
+            .lock()
+            .ok()
+            .context("transient enrollment lock poisoned")?;
+        Ok(enrolled
+            .iter()
+            .filter_map(|(&(base, key), &enrollment)| (base == image).then_some((key, enrollment)))
+            .collect())
+    };
+    let enrolled = snapshot()?;
+    let mut groups = BTreeMap::<usize, BTreeMap<TransientKey, Enrollment>>::new();
+    for (&key, &enrollment) in &enrolled {
+        groups
+            .entry(enrollment.slot)
+            .or_default()
+            .insert(key, enrollment);
+    }
+    if groups.is_empty() {
+        return Ok(());
+    }
+    let mut builds = Vec::new();
+    {
+        let registry = placements()?;
+        let current = registry.get(&image);
+        for (slot, group) in groups {
+            let old = current.and_then(|slots| slots.get(&slot));
+            if let Some(old) = old {
+                if old.native_enrollments == group {
+                    continue;
+                }
+                bail!(
+                    "slot {slot}: changed enrollment requires the original reset/replan boundary"
+                );
+            }
+            builds.push((slot, group));
+        }
+    }
+    // Do not hold the enrollment lock while entering the renderer device.
+    if builds.is_empty() {
+        return Ok(());
+    }
+    let built = with_startup_device(|instance, physical, device| unsafe {
+        builds
+            .into_iter()
+            .map(|(slot, group)| {
+                let sources = group
+                    .into_iter()
+                    .map(|(key, value)| (key, Source::Native(value)))
+                    .collect();
+                let new = build(
+                    instance,
+                    physical,
+                    device,
+                    sources,
+                    Vec::new(),
+                    &BTreeMap::new(),
+                )?;
+                Ok((slot, Arc::new(new.placement)))
+            })
+            .collect::<Result<Vec<_>>>()
+    })
+    .map_err(|error| {
+        if error.to_string().contains("missing renderer device") {
+            allocation(format!("{error:#}"))
+        } else {
+            error
+        }
+    })?;
+    let enroll_lock = ENROLLED
+        .lock()
+        .ok()
+        .context("transient enrollment lock poisoned")?;
+    ensure!(
+        enroll_lock
+            .iter()
+            .filter_map(|(&(base, key), &enrollment)| {
+                (base == image).then_some((key, enrollment))
+            })
+            .eq(enrolled.into_iter()),
+        "enrollments changed during native-only placement"
+    );
+    let mut registry = placements()?;
+    let slots = registry.entry(image).or_default();
+    ensure!(
+        built.iter().all(|(slot, _)| !slots.contains_key(slot)),
+        "native-only slots changed during the placement transaction"
+    );
+    slots.extend(built);
+    Ok(())
+}
+
+fn entry_result(
+    key: TransientKey,
+    slot: usize,
+    placement: &SlotPlacement,
+    entry: &Entry,
+) -> PlacedTransient {
+    PlacedTransient {
+        key,
+        slot,
+        generation: placement.generation,
+        descriptor: entry.descriptor,
+        first_pass: entry.first_pass,
+        last_pass: entry.last_pass,
+        handle: entry.handle,
+        residence: entry.residence,
+        aliases: entry.aliases.clone(),
+        lease: Arc::clone(&entry.lease),
+    }
+}
+
+/// Resolve a placed transient by key for a consumer running in `pass`.
+pub(crate) fn resolve_transient(
+    image: *const u8,
+    key: TransientKey,
+    pass: u32,
+) -> Result<PlacedTransient> {
+    let placed = find_placed_transient(image, key)?
+        .with_context(|| format!("transient {key:?} has no native placement"))?;
+    ensure!(
+        (placed.first_pass..=placed.last_pass).contains(&pass),
+        "transient {key:?} used in pass {pass:#x} outside {:#x}..={:#x}",
+        placed.first_pass,
+        placed.last_pass
+    );
+    Ok(placed)
+}
+
+/// Pin the exact published generation when constructing an engine alias.
+/// Unlike a recording lookup, construction does not occur inside a pass.
+pub(crate) fn find_placed_transient(
+    image: *const u8,
+    key: TransientKey,
+) -> Result<Option<PlacedTransient>> {
+    let enrolled = match key {
+        TransientKey::Guest { .. } => None,
+        TransientKey::Native { .. } => Some(
+            ENROLLED
+                .lock()
+                .ok()
+                .context("transient enrollment lock poisoned")?,
+        ),
+    };
+    let enrollment = if let Some(enrolled) = enrolled.as_ref() {
+        let Some(&known) = enrolled.get(&(image.addr(), key)) else {
+            return Ok(None);
+        };
+        Some(known)
+    } else {
+        None
+    };
+    let registry = placements()?;
+    Ok(registry.get(&image.addr()).and_then(|slots| {
+        slots.iter().find_map(|(&slot, placement)| {
+            let entry = placement.resources.get(&key)?;
+            if enrollment
+                .is_some_and(|known| placement.native_enrollments.get(&key) != Some(&known))
+            {
+                return None;
+            }
+            Some(entry_result(key, slot, placement, entry))
+        })
+    }))
+}
+
+/// Resolve the backing behind a guest wrapper/root record (`wrapper+8`).
+///
+/// # Safety
+/// `wrapper` is a live title view or root record.
+pub(crate) unsafe fn resolve_transient_wrapper(
+    image: *const u8,
+    wrapper: *const u8,
+    pass: u32,
+) -> Result<PlacedTransient> {
+    ensure!(!wrapper.is_null(), "missing transient wrapper");
+    let backing: usize = unsafe { read(wrapper, 8) };
+    ensure!(backing != 0, "transient wrapper has no backing");
+    resolve_transient(image, TransientKey::Guest { backing }, pass)
+}
+
+/// Resolve a deferred or final view materialized by the native drain.
+/// `view_record` is the queued node's +0x10 value.
+pub(crate) fn resolve_transient_view(
+    image: *const u8,
+    view_record: usize,
+    pass: u32,
+) -> Result<PlacedTransientView> {
+    let registry = placements()?;
+    let slots = registry
+        .get(&image.addr())
+        .context("no native transient placement for this title image")?;
+    let (&slot, placement, view) = slots
+        .iter()
+        .find_map(|(slot, placement)| Some((slot, placement, placement.views.get(&view_record)?)))
+        .with_context(|| {
+            format!("view record {view_record:#x} was not materialized by a native drain")
+        })?;
+    let entry = placement
+        .resources
+        .get(&view.backing)
+        .context("view lost its backing")?;
+    ensure!(
+        (entry.first_pass..=entry.last_pass).contains(&pass),
+        "view {view_record:#x} outside backing pass range"
+    );
+    Ok(PlacedTransientView {
+        view_record,
+        role: view.role,
+        view: view.view,
+        depth_planes: view.depth_planes.clone(),
+        descriptor: view.descriptor,
+        backing: entry_result(view.backing, slot, placement, entry),
+    })
+}
+
+/// Retire all generations of `image`. In-flight recordings keep their leases.
+pub(crate) fn retire_transient_placements(image: *const u8) -> Result<bool> {
+    let retired = placements()?.remove(&image.addr());
+    let any = retired.as_ref().is_some_and(|slots| !slots.is_empty());
+    drop(retired);
+    Ok(any)
+}
+
+// ---------------------------------------------------------------- guest
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TextureShape {
+    width: u16,
+    height: u16,
+    layers: u16,
+    dimension: u8,
+    format: u8,
+    samples: u8,
+    mips: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct BufferShape {
+    elements: u32,
+    stride: u32,
+    size: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GuestShape {
+    Texture(TextureShape),
+    Buffer(BufferShape),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct GuestRow {
+    backing: usize,
+    kind: u16,
+    id: u16,
+    usage: u16,
+    first: u32,
+    last: u32,
+    shape: GuestShape,
+}
+
+/// Stock buffer size rule (08530CD0..08530CF1): count*stride, plus 16 when
+/// usage bit 4 is set, rounded to 16 or 32 bytes.
+fn stock_buffer_size(elements: u32, stride: u32, usage: u16) -> Option<u64> {
+    let extra = u64::from(usage & 0x10);
+    let raw = u64::from(elements).checked_mul(u64::from(stride))?;
+    let mask = 0xf | extra;
+    Some((raw + extra + 0xf) & !mask)
+}
+
+unsafe fn tag_two_entry(backing: usize) -> Option<usize> {
+    let mut entry: usize = unsafe { read(backing as *const u8, 0x30) };
+    for _ in 0..64 {
+        if entry == 0 {
+            return None;
+        }
+        let link: usize = unsafe { read(entry as *const u8, 0) };
+        if link & 7 == 2 {
+            return Some(entry);
+        }
+        entry = link & !7;
+    }
+    None
+}
+
+/// # Safety
+/// The stock drain has collected `count` live records under its lock and
+/// still owns the slot lists (`0852FEE8`).
+unsafe fn decode_rows(
+    image: *const u8,
+    slot: usize,
+    rows: *const [usize; 3],
+    count: usize,
+) -> Result<Vec<GuestRow>> {
+    ensure!(
+        !image.is_null() && !rows.is_null() && count != 0,
+        "missing stock transient planner input (pool {slot}, count {count})"
+    );
+    let pool = unsafe {
+        PlannerPool::read(
+            image,
+            slot,
+            PHYSICAL_POOLS,
+            PHYSICAL_CAPACITIES,
+            PHYSICAL_STRIDE,
+        )?
+    };
+    ensure!(
+        count == unsafe { pool.count()? },
+        "transient pool {slot} changed during scratch collection (count {count})"
+    );
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::with_capacity(count);
+    for index in 0..count {
+        // Only the first scratch word is initialized before 08530C20.
+        let record = unsafe { rows.add(index).cast::<*const u8>().read_unaligned() };
+        let node = record.addr().wrapping_sub(0x10);
+        let ordinal = pool
+            .ordinal(node)
+            .filter(|ordinal| seen.insert(*ordinal))
+            .with_context(|| {
+                format!("transient pool {slot}, row {index}: invalid or repeated node {record:p}")
+            })?;
+        let backing: usize = unsafe { read(record, 0) };
+        ensure!(
+            backing != 0,
+            "transient pool {slot}, row {index}, node {ordinal}: missing stock backing"
+        );
+        let pointer = backing as *const u8;
+        let [kind, id] = unsafe { read::<[u16; 2]>(pointer, 0x10) };
+        let usage: u16 = unsafe { read(pointer, 0x0e) };
+        let [first, last] = unsafe { read::<[u32; 2]>(record, 0x10) };
+        ensure!(
+            first <= last && id != 0,
+            "transient pool {slot}, row {index}: backing {backing:#x} ID {id:04x} passes {first:#x}..={last:#x}"
+        );
+        ensure!(
+            unsafe { tag_two_entry(backing) } == Some(node + 0x18),
+            "transient pool {slot}, row {index}: backing {backing:#x} tag-2 entry is not node {node:#x}+0x18"
+        );
+        let shape = if kind & KIND_MASK == TEXTURE_KIND {
+            let [width, height, layers] = unsafe { read::<[u16; 3]>(pointer, 0x38) };
+            GuestShape::Texture(TextureShape {
+                width,
+                height,
+                layers,
+                dimension: unsafe { read(pointer, 0x3e) },
+                format: unsafe { read(pointer, 0x3f) },
+                samples: unsafe { read(pointer, 0x41) },
+                mips: unsafe { read(pointer, 0x42) },
+            })
+        } else {
+            let elements: u32 = unsafe { read(pointer, 0x08) };
+            let stride = u32::from(unsafe { read::<u16>(pointer, 0x0c) } & 0xfff);
+            let size = stock_buffer_size(elements, stride, usage)
+                .filter(|&size| size != 0)
+                .with_context(|| {
+                    format!("transient pool {slot}, row {index}: buffer {backing:#x} {elements}x{stride} has no storage")
+                })?;
+            GuestShape::Buffer(BufferShape {
+                elements,
+                stride,
+                size,
+            })
+        };
+        out.push(GuestRow {
+            backing,
+            kind,
+            id,
+            usage,
+            first,
+            last,
+            shape,
+        });
+    }
+    Ok(out)
+}
+
+fn image_aspects(format: vk::Format) -> vk::ImageAspectFlags {
+    use vk::{Format as F, ImageAspectFlags as A};
+    match format {
+        F::D16_UNORM | F::X8_D24_UNORM_PACK32 | F::D32_SFLOAT => A::DEPTH,
+        F::S8_UINT => A::STENCIL,
+        F::D16_UNORM_S8_UINT | F::D24_UNORM_S8_UINT | F::D32_SFLOAT_S8_UINT => {
+            A::DEPTH | A::STENCIL
+        }
+        _ => A::COLOR,
+    }
+}
+
+fn texture_format(code: u8, usage: u16) -> Option<EngineVkFormat> {
+    if usage & 0x40 != 0 {
+        // Same engine-role boundary as keyedtarget, not inferred from code alone.
+        return if usage & 0xa0 == 0 {
+            engine_depth_attachment_to_vk(code)
+        } else {
+            None
+        };
+    }
+    // 0x14 reserves a 64-bit engine stride. Its color-table row describes
+    // only the R32 plane; without the depth role the full backing is unproven.
+    if code == 0x14 {
+        return None;
+    }
+    let mapped = engine_format_to_vk(code, 0)?;
+    (mapped.block_extent.width == 1 && mapped.block_extent.height == 1).then_some(mapped)
+}
+
+fn identity(components: vk::ComponentMapping) -> bool {
+    [components.r, components.g, components.b, components.a] == [vk::ComponentSwizzle::IDENTITY; 4]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ViewRecipe {
+    Texture {
+        base_mip: u32,
+        mips: u32,
+        base_layer: u32,
+        layers: u32,
+        mode: u8,
+        selector: u32,
+        route_override: u8,
+    },
+    Buffer {
+        first: u32,
+        count: u32,
+        stride: u32,
+    },
+    Attachment,
+    DepthAttachment {
+        mip: u32,
+        first_layer: u32,
+        layers: u32,
+        depth_read_only: bool,
+        stencil_read_only: bool,
+    },
+    /// Final rebuild of a prebound color target, resolved under the list
+    /// lock through the existing owner (`resolve_transient_color_rebuild`)
+    /// or its published attachment view.
+    PreboundColor {
+        view: vk::ImageView,
+        format: vk::Format,
+    },
+}
+
+#[derive(Clone, Copy, Debug)]
+struct GuestView {
+    role: ViewRole,
+    record: usize,
+    backing: usize,
+    recipe: ViewRecipe,
+}
+
+/// Clamp a texture view the way `085301A1..0853021E` does, for 2D backings
+/// and the default view dimension only.
+fn texture_recipe(fields: &[u8; 0x1c], shape: TextureShape) -> Result<ViewRecipe> {
+    let word = |at: usize| u32::from_le_bytes(fields[at..at + 4].try_into().unwrap());
+    let (mode, dimension, format) = (fields[0x18], fields[0x19], fields[0x1a]);
+    ensure!(
+        mode <= 2 && dimension == 0 && (format == 0 || format == shape.format),
+        "texture view mode {mode:#x} dimension {dimension:#x} format {format:#x} is not lowered (backing format {:#x})",
+        shape.format
+    );
+    let mips = u32::from(shape.mips);
+    let layers = u32::from(shape.layers);
+    ensure!(mips != 0 && layers != 0, "view over empty texture");
+    let base_mip = word(4).min(mips - 1);
+    let base_layer = word(0xc).min(layers - 1);
+    Ok(ViewRecipe::Texture {
+        base_mip,
+        mips: word(8).min(mips - base_mip),
+        base_layer,
+        layers: word(0x10).min(layers - base_layer),
+        mode,
+        selector: word(0),
+        route_override: fields[0x1b],
+    })
+}
+
+/// Clamp an element range the way `085302CB..0853030A` does.
+fn buffer_recipe(first: u32, count: u32, typed: u32, shape: BufferShape) -> Result<ViewRecipe> {
+    ensure!(
+        typed == 0,
+        "typed buffer view format {typed:#x} is not lowered"
+    );
+    ensure!(shape.stride != 0, "buffer view over zero stride");
+    let total = shape.elements;
+    ensure!(total != 0, "buffer view over empty buffer");
+    let first = if first >= total { total - 1 } else { first };
+    let count = count.min(total - first);
+    Ok(ViewRecipe::Buffer {
+        first,
+        count,
+        stride: shape.stride,
+    })
+}
+
+struct ListGuard(super::super::TitleLockOperation, *mut u8);
+
+impl Drop for ListGuard {
+    fn drop(&mut self) {
+        unsafe { (self.0)(self.1) }
+    }
+}
+
+/// # Safety
+/// Called from the drain thread at `0852FEF2`; all queued nodes are live.
+unsafe fn decode_views(
+    image: *const u8,
+    slot: usize,
+    shapes: &BTreeMap<usize, (u16, u16, GuestShape)>,
+    prebound: &BTreeMap<usize, TransientTexture>,
+) -> Result<Vec<GuestView>> {
+    let (lock, unlock, _) = unsafe { super::super::frame_ring_lock(image.cast_mut()) };
+    let mut out = Vec::new();
+    for (pool_rva, stride, role) in [
+        (SAMPLED_VIEWS, DEFERRED_STRIDE, ViewRole::Sampled),
+        (STORAGE_VIEWS, DEFERRED_STRIDE, ViewRole::Storage),
+        (FINAL_VIEWS, FINAL_STRIDE, ViewRole::Attachment),
+    ] {
+        let pool = unsafe { PlannerPool::read(image, slot, pool_rva, VIEW_CAPACITIES, stride)? };
+        let list = pool.address;
+        unsafe { lock(list) };
+        let _held = ListGuard(unlock, list);
+        let count = unsafe { pool.count()? };
+        let sentinel = list.addr() + 0x28;
+        let mut node: usize = unsafe { read(list, 0x30) };
+        for index in 0..count {
+            ensure!(
+                pool.ordinal(node).is_some(),
+                "view pool {pool_rva:#x} slot {slot} entry {index}: node {node:#x} outside its slab"
+            );
+            let current = node as *const u8;
+            node = unsafe { read(current, 8) };
+            let record: usize = unsafe { read(current, 0x10) };
+            ensure!(
+                record != 0,
+                "view pool {pool_rva:#x} entry {index}: missing view record"
+            );
+            let backing: usize = unsafe { read(record as *const u8, 8) };
+            let context = || {
+                format!("slot {slot} {role:?} view {index} record {record:#x} backing {backing:#x}")
+            };
+            let &(kind, usage, shape) = shapes.get(&backing).with_context(|| {
+                format!("{}: backing is not a placed row of this slot", context())
+            })?;
+            let recipe = match (role, shape) {
+                (ViewRole::Attachment, GuestShape::Texture(texture)) => {
+                    let flags: u8 = unsafe { read(record as *const u8, 0x12) };
+                    if flags & 1 == 0 && usage & 0x40 != 0 {
+                        ensure!(
+                            flags & 0x80 == 0,
+                            "{}: alternate F18 rebuild 01BC9F70 is not lowered",
+                            context()
+                        );
+                        let [mip, first_layer, layers] = unsafe { read::<[u32; 3]>(current, 0x18) };
+                        let [format, ro_depth, ro_stencil] =
+                            unsafe { read::<[u8; 3]>(current, 0x24) };
+                        ensure!(
+                            mip < u32::from(texture.mips)
+                                && layers != 0
+                                && first_layer
+                                    .checked_add(layers)
+                                    .is_some_and(|end| end <= u32::from(texture.layers))
+                                && ro_depth <= 1
+                                && ro_stencil <= 1,
+                            "{}: unsupported F18 depth range or access flags",
+                            context()
+                        );
+                        let mapped = texture_format(texture.format, usage).ok_or_else(|| {
+                            allocation(format!(
+                                "{}: unsupported F18 depth backing format {:#x}",
+                                context(),
+                                texture.format
+                            ))
+                        })?;
+                        ensure!(
+                            format == 0
+                                || engine_depth_attachment_to_vk(format)
+                                    .is_some_and(|explicit| explicit.format == mapped.format),
+                            "{}: F18 depth format override {format:#x} does not match the backing",
+                            context()
+                        );
+                        out.push(GuestView {
+                            role,
+                            record,
+                            backing,
+                            recipe: ViewRecipe::DepthAttachment {
+                                mip,
+                                first_layer,
+                                layers,
+                                depth_read_only: ro_depth != 0,
+                                stencil_read_only: ro_stencil != 0,
+                            },
+                        });
+                        continue;
+                    }
+                    if usage & 0x20 == 0 {
+                        continue; // stock 08530B98 skips the record
+                    }
+                    let fields = unsafe { read::<[u32; 3]>(current, 0x18) };
+                    let format: u8 = unsafe { read(current, 0x18 + 0x0c) };
+                    ensure!(
+                        fields == [0, 0, 1]
+                            && format == texture.format
+                            && texture.layers == 1
+                            && texture.mips == 1,
+                        "{}: color rebuild recipe {fields:?} format {format:#x} is not a full single-subresource view",
+                        context()
+                    );
+                    match prebound.get(&backing) {
+                        Some(texture) => {
+                            let rebuilt = unsafe {
+                                super::resolve_transient_color_rebuild(
+                                    image,
+                                    record as *const u8,
+                                    current.add(0x18),
+                                )
+                            };
+                            match rebuilt {
+                                Ok(color) => ViewRecipe::PreboundColor {
+                                    view: color.view,
+                                    format: color.format,
+                                },
+                                Err(_) => ViewRecipe::PreboundColor {
+                                    view: texture.views.attachment.with_context(|| {
+                                        format!(
+                                            "{}: prebound target has no attachment view",
+                                            context()
+                                        )
+                                    })?,
+                                    format: texture_format(format, usage)
+                                        .with_context(context)?
+                                        .format,
+                                },
+                            }
+                        }
+                        None => ViewRecipe::Attachment,
+                    }
+                }
+                (ViewRole::Attachment, GuestShape::Buffer(_)) => {
+                    bail!("{}: final rebuild over a buffer backing", context())
+                }
+                (_, GuestShape::Texture(texture)) => {
+                    let fields = unsafe { read::<[u8; 0x1c]>(current, 0x18) };
+                    let recipe = texture_recipe(&fields, texture).with_context(context)?;
+                    let ViewRecipe::Texture {
+                        mode,
+                        selector,
+                        route_override,
+                        ..
+                    } = recipe
+                    else {
+                        unreachable!()
+                    };
+                    // 08516E77 only overrides the route if both bytes are set.
+                    let alternate: u8 = unsafe { read(backing as *const u8, 0x4b) };
+                    if route_override == 1 && alternate != 0 {
+                        return Err(allocation(format!(
+                            "{}: unlowered recipe route override {alternate:#x}",
+                            context()
+                        )));
+                    }
+                    if mode == 0
+                        && texture.format == 0x3d
+                        && sampled_recipe_format_to_vk(texture.format, selector).is_none()
+                    {
+                        return Err(allocation(format!(
+                            "{}: 0x3D recipe selector {selector:#x} has no proven native route",
+                            context()
+                        )));
+                    }
+                    recipe
+                }
+                (_, GuestShape::Buffer(buffer)) => {
+                    let typed_kind = kind & KIND_MASK == TYPED_BUFFER_KIND;
+                    if role == ViewRole::Sampled && !typed_kind {
+                        bail!("{}: buffer view 014CA270 is not lowered", context());
+                    }
+                    if role == ViewRole::Storage && !typed_kind && usage & 0x80 == 0 {
+                        continue; // stock 08530932 skips the record
+                    }
+                    let [first, count] = unsafe { read::<[u32; 2]>(current, 0x34) };
+                    let typed: u32 = unsafe { read(current, 0x3c) };
+                    buffer_recipe(first, count, typed, buffer).with_context(context)?
+                }
+            };
+            out.push(GuestView {
+                role,
+                record,
+                backing,
+                recipe,
+            });
+        }
+        ensure!(
+            node == sentinel,
+            "view pool {pool_rva:#x} slot {slot} list exceeded its count"
+        );
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------- native
+
+enum Source {
+    Guest(GuestRow),
+    Native(Enrollment),
+}
+
+struct Pending {
+    key: TransientKey,
+    first: u32,
+    last: u32,
+    kind: PendingKind,
+}
+
+enum PendingKind {
+    Prebound {
+        texture: TransientTexture,
+        format: vk::Format,
+        shape: TextureShape,
+        usage: vk::ImageUsageFlags,
+    },
+    Image {
+        image: vk::Image,
+        format: vk::Format,
+        extent: vk::Extent2D,
+        layers: u32,
+        mips: u32,
+        usage: vk::ImageUsageFlags,
+        requirements: vk::MemoryRequirements,
+        dedicated: bool,
+    },
+    Buffer {
+        buffer: vk::Buffer,
+        size: u64,
+        requirements: vk::MemoryRequirements,
+        dedicated: bool,
+    },
+}
+
+fn image_usage(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    format: vk::Format,
+) -> Result<vk::ImageUsageFlags> {
+    let features = unsafe { instance.get_physical_device_format_properties(physical, format) }
+        .optimal_tiling_features;
+    let depth = image_aspects(format) != vk::ImageAspectFlags::COLOR;
+    let mut required = vk::FormatFeatureFlags::SAMPLED_IMAGE;
+    if depth {
+        required |= vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT;
+    }
+    if !features.contains(required) {
+        return Err(allocation(format!(
+            "{format:?} lacks optimal {:?}",
+            required & !features
+        )));
+    }
+    let mut usage = vk::ImageUsageFlags::SAMPLED
+        | vk::ImageUsageFlags::TRANSFER_SRC
+        | vk::ImageUsageFlags::TRANSFER_DST;
+    if depth {
+        return Ok(usage | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT);
+    }
+    if features.contains(vk::FormatFeatureFlags::COLOR_ATTACHMENT) {
+        usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT;
+    }
+    if features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE) {
+        usage |= vk::ImageUsageFlags::STORAGE;
+    }
+    Ok(usage)
+}
+
+struct Built {
+    placement: SlotPlacement,
+    owned: Arc<OwnedResources>,
+}
+
+#[allow(clippy::too_many_lines)]
+unsafe fn build(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    device: &ash::Device,
+    sources: Vec<(TransientKey, Source)>,
+    views: Vec<GuestView>,
+    prebound: &BTreeMap<usize, TransientTexture>,
+) -> Result<Built> {
+    let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+    let mut owned = OwnedResources {
+        device: device.clone(),
+        views: Vec::new(),
+        images: Vec::new(),
+        buffers: Vec::new(),
+        memory: Vec::new(),
+    };
+    let mut maintenance3 = vk::PhysicalDeviceMaintenance3Properties::default();
+    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut maintenance3);
+    unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+    let limits = properties.properties.limits;
+    let max_allocation = maintenance3.max_memory_allocation_size;
+    let memory_properties = unsafe { instance.get_physical_device_memory_properties(physical) };
+
+    let native_enrollments = sources
+        .iter()
+        .filter_map(|(key, source)| match source {
+            Source::Native(enrollment) => Some((*key, *enrollment)),
+            Source::Guest(_) => None,
+        })
+        .collect();
+    let mut pending = Vec::with_capacity(sources.len());
+    let mut guest_codes = BTreeMap::new();
+    for (key, source) in sources {
+        match source {
+            Source::Guest(row) => {
+                match row.shape {
+                    GuestShape::Texture(shape) => {
+                        let mapped = texture_format(shape.format, row.usage).ok_or_else(|| {
+                        allocation(format!(
+                            "transient backing {:#x} ID {:04x}: engine format {:#x} has no native format for this backing role; refused through the planner failure path",
+                            row.backing, row.id, shape.format
+                        ))
+                    })?;
+                        ensure!(
+                            shape.dimension == 1
+                                && shape.samples == 0
+                                && shape.width != 0
+                                && shape.height != 0
+                                && shape.layers != 0
+                                && shape.mips != 0,
+                            "transient backing {:#x} ID {:04x}: unsupported texture shape {shape:?}",
+                            row.backing,
+                            row.id
+                        );
+                        let format = mapped.format;
+                        guest_codes.insert(key, shape.format);
+                        if let Some(texture) = prebound.get(&row.backing) {
+                            ensure!(
+                                texture.id == row.id
+                                    && u32::from(texture.first_pass) == row.first
+                                    && u32::from(texture.last_pass) == row.last,
+                                "transient ID {:04x}: prebound lease passes {:#x}..={:#x} differ from row {:#x}..={:#x}",
+                                row.id,
+                                texture.first_pass,
+                                texture.last_pass,
+                                row.first,
+                                row.last
+                            );
+                            pending.push(Pending {
+                            key,
+                            first: row.first,
+                            last: row.last,
+                            kind: PendingKind::Prebound {
+                                texture: texture.clone(),
+                                format,
+                                shape,
+                                // The keyed-target depth publisher creates exactly these usages.
+                                usage: if row.usage & 0x40 != 0 {
+                                    image_usage(instance, physical, format)?;
+                                    ensure!(texture.views.attachment.is_some() && texture.views.sampled.is_some(),
+                                        "prebound depth image lacks the keyed-target depth contract");
+                                    vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED
+                                } else {
+                                    vk::ImageUsageFlags::empty()
+                                },
+                            },
+                        });
+                            continue;
+                        }
+                        let desc = NativeTransientDesc::Image {
+                            format,
+                            extent: vk::Extent2D {
+                                width: u32::from(shape.width),
+                                height: u32::from(shape.height),
+                            },
+                            layers: u32::from(shape.layers),
+                            mip_levels: u32::from(shape.mips),
+                        };
+                        pending.push(unsafe {
+                            create_pending(
+                                instance, physical, device, &mut owned, key, desc, row.first,
+                                row.last,
+                            )?
+                        });
+                    }
+                    GuestShape::Buffer(shape) => {
+                        let desc = NativeTransientDesc::Buffer { size: shape.size };
+                        pending.push(unsafe {
+                            create_pending(
+                                instance, physical, device, &mut owned, key, desc, row.first,
+                                row.last,
+                            )?
+                        });
+                    }
+                }
+            }
+            Source::Native(enrollment) => pending.push(unsafe {
+                create_pending(
+                    instance,
+                    physical,
+                    device,
+                    &mut owned,
+                    key,
+                    enrollment.desc,
+                    enrollment.first_pass,
+                    enrollment.last_pass,
+                )?
+            }),
+        }
+    }
+
+    // Plan only the resources created here; prebound leases keep their memory.
+    let strict = |flags: vk::MemoryPropertyFlags| {
+        flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+            && !flags.intersects(
+                vk::MemoryPropertyFlags::HOST_VISIBLE
+                    | vk::MemoryPropertyFlags::PROTECTED
+                    | vk::MemoryPropertyFlags::LAZILY_ALLOCATED,
+            )
+    };
+    let loose = |flags: vk::MemoryPropertyFlags| {
+        flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+            && !flags.intersects(
+                vk::MemoryPropertyFlags::PROTECTED | vk::MemoryPropertyFlags::LAZILY_ALLOCATED,
+            )
+    };
+    let mask = |test: &dyn Fn(vk::MemoryPropertyFlags) -> bool| {
+        (0..memory_properties.memory_type_count).fold(0u32, |mask, index| {
+            if test(memory_properties.memory_types[index as usize].property_flags) {
+                mask | (1 << index)
+            } else {
+                mask
+            }
+        })
+    };
+    let budget = (0..memory_properties.memory_heap_count)
+        .map(|index| memory_properties.memory_heaps[index as usize])
+        .filter(|heap| heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+        .map(|heap| heap.size)
+        .max()
+        .unwrap_or(0);
+    let mut planned_rows = Vec::new();
+    let mut requests = Vec::new();
+    for (row, item) in pending.iter().enumerate() {
+        let (requirements, dedicated) = match &item.kind {
+            PendingKind::Prebound { .. } => continue,
+            PendingKind::Image {
+                requirements,
+                dedicated,
+                ..
+            }
+            | PendingKind::Buffer {
+                requirements,
+                dedicated,
+                ..
+            } => (*requirements, *dedicated),
+        };
+        planned_rows.push(row);
+        requests.push(AliasRequest {
+            request: Request {
+                size: requirements.size,
+                alignment: requirements.alignment,
+                memory_type_bits: requirements.memory_type_bits,
+                dedicated,
+                first_pass: item.first,
+                last_pass: item.last,
+            },
+            may_alias: true,
+        });
+    }
+    let granularity = limits.buffer_image_granularity.max(1);
+    let plan = match plan_aliasing(&requests, mask(&strict), granularity, budget) {
+        Err(PlanError::NoMemoryType(_)) => {
+            plan_aliasing(&requests, mask(&loose), granularity, budget)
+        }
+        other => other,
+    }
+    .map_err(|error| match error {
+        PlanError::BudgetExceeded(_) | PlanError::Overflow(_) => allocation(error.to_string()),
+        other => anyhow::anyhow!(other),
+    })?;
+    let mut memories = Vec::with_capacity(plan.blocks.len());
+    for (index, block) in plan.blocks.iter().enumerate() {
+        if block.size > max_allocation {
+            return Err(allocation(format!(
+                "block {index} {:#x} bytes exceeds maxMemoryAllocationSize {max_allocation:#x}",
+                block.size
+            )));
+        }
+        let mut dedicated_info = vk::MemoryDedicatedAllocateInfo::default();
+        if let Some(row) = block.dedicated_row {
+            match pending[planned_rows[row]].kind {
+                PendingKind::Image { image, .. } => dedicated_info = dedicated_info.image(image),
+                PendingKind::Buffer { buffer, .. } => {
+                    dedicated_info = dedicated_info.buffer(buffer)
+                }
+                PendingKind::Prebound { .. } => unreachable!(),
+            }
+        }
+        let mut info = vk::MemoryAllocateInfo::default()
+            .allocation_size(block.size)
+            .memory_type_index(block.memory_type_index);
+        if block.dedicated_row.is_some() {
+            info = info.push_next(&mut dedicated_info);
+        }
+        let memory = unsafe { device.allocate_memory(&info, None) }.map_err(|error| {
+            allocation(format!(
+                "vkAllocateMemory block {index} {:#x} bytes: {error}",
+                block.size
+            ))
+        })?;
+        owned.memory.push(memory);
+        memories.push(memory);
+    }
+    let mut residences = vec![Residence::Prebound; pending.len()];
+    for (planned, &row) in planned_rows.iter().enumerate() {
+        let binding = &plan.bindings[planned];
+        let memory = memories[binding.block];
+        let size = requests[planned].request.size;
+        match pending[row].kind {
+            PendingKind::Image { image, .. } => unsafe {
+                device.bind_image_memory(image, memory, binding.offset)
+            },
+            PendingKind::Buffer { buffer, .. } => unsafe {
+                device.bind_buffer_memory(buffer, memory, binding.offset)
+            },
+            PendingKind::Prebound { .. } => unreachable!(),
+        }
+        .map_err(|error| allocation(format!("bind {:?}: {error}", pending[row].key)))?;
+        residences[row] = Residence::Placed {
+            memory,
+            block: binding.block,
+            offset: binding.offset,
+            size,
+        };
+    }
+
+    let handles: BTreeMap<TransientKey, (PlacedHandle, Residence)> = pending
+        .iter()
+        .zip(&residences)
+        .map(|(item, &residence)| {
+            let handle = match &item.kind {
+                PendingKind::Prebound {
+                    texture,
+                    format,
+                    shape,
+                    usage,
+                } => PlacedHandle::Image {
+                    image: texture.image,
+                    format: *format,
+                    extent: vk::Extent2D {
+                        width: u32::from(shape.width),
+                        height: u32::from(shape.height),
+                    },
+                    layers: u32::from(shape.layers),
+                    mip_levels: u32::from(shape.mips),
+                    usage: *usage,
+                },
+                PendingKind::Image {
+                    image,
+                    format,
+                    extent,
+                    layers,
+                    mips,
+                    usage,
+                    ..
+                } => PlacedHandle::Image {
+                    image: *image,
+                    format: *format,
+                    extent: *extent,
+                    layers: *layers,
+                    mip_levels: *mips,
+                    usage: *usage,
+                },
+                PendingKind::Buffer { buffer, size, .. } => PlacedHandle::Buffer {
+                    buffer: *buffer,
+                    size: *size,
+                },
+            };
+            (item.key, (handle, residence))
+        })
+        .collect();
+
+    // Views need bound memory; create them all before publication.
+    let mut placed_views = BTreeMap::new();
+    for guest in views {
+        let mut depth_planes = None;
+        let key = TransientKey::Guest {
+            backing: guest.backing,
+        };
+        let &(handle, residence) = handles.get(&key).context("queued view lost its backing")?;
+        let view = match (guest.recipe, handle, residence) {
+            (
+                ViewRecipe::Buffer {
+                    first,
+                    count,
+                    stride,
+                },
+                PlacedHandle::Buffer { buffer, size },
+                _,
+            ) => {
+                let offset = u64::from(first) * u64::from(stride);
+                let range = u64::from(count) * u64::from(stride);
+                ensure!(
+                    offset + range <= size,
+                    "{key:?} buffer view {offset:#x}+{range:#x} exceeds {size:#x}"
+                );
+                if range > u64::from(limits.max_storage_buffer_range) {
+                    return Err(allocation(format!(
+                        "storage range {range:#x} exceeds maxStorageBufferRange {:#x}",
+                        limits.max_storage_buffer_range
+                    )));
+                }
+                PlacedView::Buffer {
+                    buffer,
+                    offset,
+                    range,
+                }
+            }
+            (
+                ViewRecipe::Texture {
+                    base_mip,
+                    mips,
+                    base_layer,
+                    layers,
+                    mode,
+                    selector,
+                    route_override: _,
+                },
+                PlacedHandle::Image {
+                    image,
+                    format,
+                    layers: total_layers,
+                    mip_levels,
+                    usage,
+                    ..
+                },
+                residence,
+            ) => {
+                let code = guest_codes[&key];
+                let depth = image_aspects(format) != vk::ImageAspectFlags::COLOR;
+                let mapped = if depth {
+                    // Mode 0 for 28/37 is a scalar color encoding of the same depth plane.
+                    // 14/76 use the stock special plane builders, not a byte-compatible
+                    // interleaved color reinterpretation.
+                    match (mode, code) {
+                        (0, 0x28 | 0x37) | (1, _) => engine_format_to_vk(code, 1),
+                        (2, _) => engine_format_to_vk(code, 2),
+                        _ => None,
+                    }
+                } else if mode == 0 {
+                    sampled_recipe_format_to_vk(code, selector)
+                } else {
+                    None
+                }
+                .filter(|recipe| recipe.format == format)
+                .ok_or_else(|| {
+                    allocation(format!(
+                        "{key:?}: format {code:#x} mode {mode:#x} has no compatible native view"
+                    ))
+                })?;
+                let range = vk::ImageSubresourceRange::default()
+                    .aspect_mask(mapped.aspect)
+                    .base_mip_level(base_mip)
+                    .level_count(mips)
+                    .base_array_layer(base_layer)
+                    .layer_count(layers);
+                let role_usage = if guest.role == ViewRole::Storage {
+                    vk::ImageUsageFlags::STORAGE
+                } else {
+                    vk::ImageUsageFlags::SAMPLED
+                };
+                if guest.role == ViewRole::Storage && (depth || !identity(mapped.swizzle)) {
+                    return Err(allocation(format!(
+                        "{key:?}: depth/non-identity storage view has no exact native mapping"
+                    )));
+                }
+                if residence == Residence::Prebound && !depth {
+                    let texture = prebound
+                        .get(&guest.backing)
+                        .context("missing prebound lease")?;
+                    ensure!(
+                        base_mip == 0
+                            && base_layer == 0
+                            && mips == mip_levels
+                            && layers == total_layers,
+                        "prebound transient ID {:04x} partial {:?} view is not lowered",
+                        texture.id,
+                        guest.role
+                    );
+                    let existing = if guest.role == ViewRole::Storage {
+                        texture.views.storage
+                    } else {
+                        texture.views.sampled
+                    };
+                    PlacedView::Image {
+                        view: existing.with_context(|| {
+                            format!(
+                                "prebound transient ID {:04x} has no {:?} view",
+                                texture.id, guest.role
+                            )
+                        })?,
+                        format,
+                        range,
+                        components: mapped.swizzle,
+                    }
+                } else {
+                    if !usage.contains(role_usage) {
+                        return Err(allocation(format!(
+                            "{key:?} format {format:?} lacks {role_usage:?} for {:?}",
+                            guest.role
+                        )));
+                    }
+                    unsafe {
+                        create_view(
+                            device,
+                            &mut owned,
+                            image,
+                            view_type(total_layers),
+                            format,
+                            range,
+                            role_usage,
+                            mapped.swizzle,
+                        )?
+                    }
+                }
+            }
+            (
+                ViewRecipe::DepthAttachment {
+                    mip,
+                    first_layer,
+                    layers,
+                    depth_read_only,
+                    stencil_read_only,
+                },
+                PlacedHandle::Image {
+                    image,
+                    format,
+                    usage,
+                    ..
+                },
+                _,
+            ) => {
+                let aspects = image_aspects(format);
+                ensure!(
+                    usage.contains(
+                        vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
+                            | vk::ImageUsageFlags::SAMPLED
+                    ) && aspects.contains(vk::ImageAspectFlags::DEPTH),
+                    "{key:?}: F18 expects a sampled depth attachment"
+                );
+                let range = vk::ImageSubresourceRange::default()
+                    .aspect_mask(aspects)
+                    .base_mip_level(mip)
+                    .level_count(1)
+                    .base_array_layer(first_layer)
+                    .layer_count(layers);
+                let mut make = |aspect, usage| unsafe {
+                    create_view(
+                        device,
+                        &mut owned,
+                        image,
+                        view_type(layers),
+                        format,
+                        range.aspect_mask(aspect),
+                        usage,
+                        vk::ComponentMapping::default(),
+                    )
+                };
+                let attachment = make(aspects, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)?;
+                let depth = make(vk::ImageAspectFlags::DEPTH, vk::ImageUsageFlags::SAMPLED)?;
+                let stencil = aspects
+                    .contains(vk::ImageAspectFlags::STENCIL)
+                    .then(|| make(vk::ImageAspectFlags::STENCIL, vk::ImageUsageFlags::SAMPLED))
+                    .transpose()?;
+                depth_planes = Some(DepthPlanes {
+                    depth,
+                    stencil,
+                    depth_read_only,
+                    stencil_read_only,
+                });
+                attachment
+            }
+            (ViewRecipe::PreboundColor { view, format }, _, Residence::Prebound) => {
+                PlacedView::Image {
+                    view,
+                    format,
+                    range: single_color_range(),
+                    components: vk::ComponentMapping::default(),
+                }
+            }
+            (
+                ViewRecipe::Attachment,
+                PlacedHandle::Image {
+                    image,
+                    format,
+                    usage,
+                    ..
+                },
+                Residence::Placed { .. },
+            ) => {
+                let mapped = engine_format_to_vk(guest_codes[&key], 0)
+                    .context("missing color attachment format")?;
+                if !usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+                    || !identity(mapped.swizzle)
+                {
+                    return Err(allocation(format!(
+                        "{key:?}: format {format:?} has no exact native color attachment route"
+                    )));
+                }
+                unsafe {
+                    create_view(
+                        device,
+                        &mut owned,
+                        image,
+                        vk::ImageViewType::TYPE_2D,
+                        format,
+                        single_color_range(),
+                        vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                        vk::ComponentMapping::default(),
+                    )?
+                }
+            }
+            (recipe, handle, _) => {
+                bail!("view recipe {recipe:?} does not match backing {handle:?}")
+            }
+        };
+        placed_views.insert(guest.record, (key, guest.role, view, depth_planes));
+    }
+
+    // Publish: every created object now belongs to one shared owner.
+    // Owned may hold newly rebuilt views of prebound images. Keep ALL their
+    // roots until after those views have been destroyed, even when a consumer
+    // only pins a different resource in this placement generation.
+    let owned = Arc::new(owned);
+    let lease: Arc<dyn Send + Sync> = Arc::new((
+        Arc::clone(&owned),
+        prebound
+            .values()
+            .map(|texture| Arc::clone(&texture.lease))
+            .collect::<Vec<_>>(),
+    ));
+    let mut ordinal = 0u32;
+    let mut next_descriptor = || {
+        ordinal += 1;
+        NativeDescriptorId {
+            generation,
+            ordinal,
+        }
+    };
+    let mut resources = BTreeMap::new();
+    for (row, item) in pending.iter().enumerate() {
+        let aliases = planned_rows
+            .iter()
+            .position(|&planned| planned == row)
+            .map(|planned| {
+                plan.aliases[planned]
+                    .iter()
+                    .map(|&other| pending[planned_rows[other]].key)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (handle, residence) = handles[&item.key];
+        resources.insert(
+            item.key,
+            Entry {
+                descriptor: next_descriptor(),
+                first_pass: item.first,
+                last_pass: item.last,
+                handle,
+                residence,
+                aliases,
+                lease: Arc::clone(&lease),
+            },
+        );
+    }
+    let views = placed_views
+        .into_iter()
+        .map(|(record, (backing, role, view, depth_planes))| {
+            (
+                record,
+                ViewEntry {
+                    backing,
+                    role,
+                    view,
+                    depth_planes,
+                    descriptor: next_descriptor(),
+                },
+            )
+        })
+        .collect();
+    Ok(Built {
+        placement: SlotPlacement {
+            generation,
+            native_enrollments,
+            resources,
+            views,
+        },
+        owned,
+    })
+}
+
+fn view_type(layers: u32) -> vk::ImageViewType {
+    if layers > 1 {
+        vk::ImageViewType::TYPE_2D_ARRAY
+    } else {
+        vk::ImageViewType::TYPE_2D
+    }
+}
+
+unsafe fn create_view(
+    device: &ash::Device,
+    owned: &mut OwnedResources,
+    image: vk::Image,
+    view_type: vk::ImageViewType,
+    format: vk::Format,
+    range: vk::ImageSubresourceRange,
+    usage: vk::ImageUsageFlags,
+    components: vk::ComponentMapping,
+) -> Result<PlacedView> {
+    // View usage restricts the superset image usage (resources.md 6664–6689).
+    let mut view_usage = vk::ImageViewUsageCreateInfo::default().usage(usage);
+    let info = vk::ImageViewCreateInfo::default()
+        .image(image)
+        .view_type(view_type)
+        .format(format)
+        .components(components)
+        .subresource_range(range)
+        .push_next(&mut view_usage);
+    let view = unsafe { device.create_image_view(&info, None) }
+        .map_err(|error| allocation(format!("vkCreateImageView: {error}")))?;
+    owned.views.push(view);
+    Ok(PlacedView::Image {
+        view,
+        format,
+        range,
+        components,
+    })
+}
+
+fn single_color_range() -> vk::ImageSubresourceRange {
+    vk::ImageSubresourceRange::default()
+        .aspect_mask(vk::ImageAspectFlags::COLOR)
+        .level_count(1)
+        .layer_count(1)
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn create_pending(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    device: &ash::Device,
+    owned: &mut OwnedResources,
+    key: TransientKey,
+    desc: NativeTransientDesc,
+    first: u32,
+    last: u32,
+) -> Result<Pending> {
+    let mut dedicated = vk::MemoryDedicatedRequirements::default();
+    let kind = match desc {
+        NativeTransientDesc::Image {
+            format,
+            extent,
+            layers,
+            mip_levels,
+        } => {
+            let usage = image_usage(instance, physical, format)?;
+            // ALIAS_BIT is not set: aliases never reinterpret each other's
+            // contents; they discard via UNDEFINED (resources.md 11970–11976).
+            let limits = unsafe {
+                instance.get_physical_device_image_format_properties(
+                    physical,
+                    format,
+                    vk::ImageType::TYPE_2D,
+                    vk::ImageTiling::OPTIMAL,
+                    usage,
+                    vk::ImageCreateFlags::empty(),
+                )
+            }
+            .map_err(|error| allocation(format!("{format:?} {usage:?} unsupported: {error}")))?;
+            if extent.width > limits.max_extent.width
+                || extent.height > limits.max_extent.height
+                || layers > limits.max_array_layers
+                || mip_levels > limits.max_mip_levels
+            {
+                return Err(allocation(format!(
+                    "{key:?} {}x{} layers {layers} mips {mip_levels} exceeds {format:?} limits",
+                    extent.width, extent.height
+                )));
+            }
+            let info = vk::ImageCreateInfo::default()
+                .image_type(vk::ImageType::TYPE_2D)
+                .format(format)
+                .extent(vk::Extent3D {
+                    width: extent.width,
+                    height: extent.height,
+                    depth: 1,
+                })
+                .mip_levels(mip_levels)
+                .array_layers(layers)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(usage)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                .initial_layout(vk::ImageLayout::UNDEFINED);
+            let image = unsafe { device.create_image(&info, None) }
+                .map_err(|error| allocation(format!("vkCreateImage {key:?}: {error}")))?;
+            owned.images.push(image);
+            let mut requirements = vk::MemoryRequirements2::default().push_next(&mut dedicated);
+            unsafe {
+                device.get_image_memory_requirements2(
+                    &vk::ImageMemoryRequirementsInfo2::default().image(image),
+                    &mut requirements,
+                )
+            };
+            let requirements = requirements.memory_requirements;
+            PendingKind::Image {
+                image,
+                format,
+                extent,
+                layers,
+                mips: mip_levels,
+                usage,
+                requirements,
+                dedicated: dedicated.requires_dedicated_allocation != 0,
+            }
+        }
+        NativeTransientDesc::Buffer { size } => {
+            let info = vk::BufferCreateInfo::default()
+                .size(size)
+                .usage(
+                    vk::BufferUsageFlags::STORAGE_BUFFER
+                        | vk::BufferUsageFlags::TRANSFER_SRC
+                        | vk::BufferUsageFlags::TRANSFER_DST,
+                )
+                .sharing_mode(vk::SharingMode::EXCLUSIVE);
+            let buffer = unsafe { device.create_buffer(&info, None) }
+                .map_err(|error| allocation(format!("vkCreateBuffer {key:?}: {error}")))?;
+            owned.buffers.push(buffer);
+            let mut requirements = vk::MemoryRequirements2::default().push_next(&mut dedicated);
+            unsafe {
+                device.get_buffer_memory_requirements2(
+                    &vk::BufferMemoryRequirementsInfo2::default().buffer(buffer),
+                    &mut requirements,
+                )
+            };
+            let requirements = requirements.memory_requirements;
+            PendingKind::Buffer {
+                buffer,
+                size,
+                requirements,
+                dedicated: dedicated.requires_dedicated_allocation != 0,
+            }
+        }
+    };
+    Ok(Pending {
+        key,
+        first,
+        last,
+        kind,
+    })
+}
+
+/// # Safety
+/// See `skylinevice_place_transient_slot`.
+unsafe fn place_slot(
+    image: *const u8,
+    slot: usize,
+    rows: *const [usize; 3],
+    count: usize,
+) -> Result<()> {
+    let guest = unsafe { decode_rows(image, slot, rows, count)? };
+    let prebound: BTreeMap<usize, TransientTexture> = {
+        let textures = TEXTURES
+            .lock()
+            .ok()
+            .context("transient texture owner lock poisoned")?;
+        guest
+            .iter()
+            .filter_map(|row| {
+                textures
+                    .get(&(image.addr(), row.backing))
+                    .map(|texture| (row.backing, texture.clone()))
+            })
+            .collect()
+    };
+    for row in &guest {
+        if prebound.contains_key(&row.backing) {
+            ensure!(
+                row.kind == 0x0981 && unsafe { backing_id(row.backing)? } == row.id,
+                "prebound transient {:#x} kind {:04x} changed",
+                row.backing,
+                row.kind
+            );
+        }
+    }
+    let shapes: BTreeMap<usize, (u16, u16, GuestShape)> = guest
+        .iter()
+        .map(|row| (row.backing, (row.kind, row.usage, row.shape)))
+        .collect();
+    let views = unsafe { decode_views(image, slot, &shapes, &prebound)? };
+    let mut sources: Vec<(TransientKey, Source)> = guest
+        .iter()
+        .map(|row| {
+            (
+                TransientKey::Guest {
+                    backing: row.backing,
+                },
+                Source::Guest(*row),
+            )
+        })
+        .collect();
+    sources.extend(
+        ENROLLED
+            .lock()
+            .ok()
+            .context("transient enrollment lock poisoned")?
+            .iter()
+            .filter(|((owner, _), enrollment)| *owner == image.addr() && enrollment.slot == slot)
+            .map(|(&(_, key), &enrollment)| (key, Source::Native(enrollment))),
+    );
+    let built = with_startup_device(|instance, physical, device| unsafe {
+        build(instance, physical, device, sources, views, &prebound)
+    })
+    .map_err(|error| {
+        if error.downcast_ref::<AllocationFailure>().is_some()
+            || error.to_string().contains("missing renderer device")
+        {
+            allocation(format!("{error:#}"))
+        } else {
+            error
+        }
+    })?;
+    let Built { placement, owned } = built;
+    let summary = (
+        placement.generation,
+        placement.resources.len(),
+        placement.views.len(),
+        placement
+            .resources
+            .values()
+            .filter(|entry| !entry.aliases.is_empty())
+            .count(),
+    );
+    drop(owned); // entries and views hold the remaining leases
+    let previous = placements()?
+        .entry(image.addr())
+        .or_default()
+        .insert(slot, Arc::new(placement));
+    if previous.is_some() {
+        eprintln!("SkylineVice transient slot {slot}: superseded prior native placement");
+    }
+    eprintln!(
+        "SkylineVice transient slot {slot}: native placement generation {} with {} resources, {} views, {} aliased",
+        summary.0, summary.1, summary.2, summary.3
+    );
+    Ok(())
+}
+
+/// Planner call site `0852FEF2`. Replaces the call to `08530C20` and the
+/// remaining stock slot body; status 1 rejoins `08530BC3`.
+///
+/// Returns 1 (native placement published), 2 (reject: unsupported or
+/// inconsistent input, focused UD2), or 3 (native allocation/device failure:
+/// stock planner-NULL assertion class `0852FEFC`).
+///
+/// # Safety
+/// `image` is the mapped PE base. `rows` holds `count` 24-byte scratch records
+/// collected by the stock drain; the slot lists stay owned by the drain.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_place_transient_slot(
+    image: *const u8,
+    slot: usize,
+    rows: *const [usize; 3],
+    count: usize,
+) -> u32 {
+    effect_bridge_result("transient placement", || {
+        match unsafe { place_slot(image, slot, rows, count) } {
+            Ok(()) => Ok(STATUS_NATIVE),
+            Err(error) if error.downcast_ref::<AllocationFailure>().is_some() => {
+                eprintln!("SkylineVice transient placement slot {slot} failed: {error:#}");
+                Ok(STATUS_ALLOCATION)
+            }
+            Err(error) => Err(error),
+        }
+    })
+    .unwrap_or(STATUS_REJECT)
+}
+
+/// Reset guard `0852FAC6` in `0852FA50` (ResetTransientRendererMappings).
+/// Retires every native generation of `image`; recordings keep their
+/// leases until their fences. The stock teardown that follows only touches
+/// guest nodes that native placement left unchanged.
+///
+/// Returns 0 (none live), 1 (retired), 2 (error).
+///
+/// # Safety
+/// `image` is the mapped PE base.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reset_transient_placement(image: *const u8) -> u32 {
+    effect_bridge_result("transient placement reset", || {
+        ensure!(!image.is_null(), "missing title image");
+        Ok(u32::from(retire_transient_placements(image)?))
+    })
+    .unwrap_or(STATUS_REJECT)
+}

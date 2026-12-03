@@ -1,0 +1,79 @@
+"""Guard unlowered row 180 ripple/puddle runtime consumers in PS5 retail.
+
+The SysV export takes (image base, exact engine child), not a console image
+wrapper or a recipe pointer. Zero preserves the stock path. A native owner or
+an ownership error traps at the guard; no native pass is implemented here.
+"""
+
+from pathlib import Path as _SV_Path
+import sys as _SV_sys
+_SV_START = next((p / "tools/title-startup"
+                  for p in _SV_Path(__file__).resolve().parents
+                  if (p / "tools/title-startup/installers").is_dir()), None)
+if _SV_START is None:  # standalone scratch copy with PYTHONPATH
+    _SV_START = next(_SV_Path(p).resolve() for p in _SV_sys.path
+                     if (_SV_Path(p) / "installers").is_dir())
+_SV_ROOT = _SV_START.parents[1]
+if str(_SV_START) not in _SV_sys.path:
+    _SV_sys.path.insert(0, str(_SV_START))
+
+
+from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.prim.attach_ps5_txd_views import _move
+
+_STATUS = b"skylinevice_deferred_lighting_runtime_status"
+EXPORTS = (_STATUS,)
+
+# ELF VA, original complete instruction, verified child register before it.
+# 019853C1 takes r15 from [r15+0x90], with r15 loaded from D7000F0 at
+# 019850C7. The three other paths load [global D7000F0's value+0x90]
+# into rdx (0093FBD1), rcx (0633BB87), and rax (06F6855A).
+_GUARDS = (
+    (0x01985672, "498b87e87f0000", "r15"),  # +7FE8, conditional first pass
+    (0x01985AA3, "498b8728800000", "r15"),  # +8028, including 01985A4C bypass
+    (0x01986165, "498b9f30800000", "r15"),  # +8030, conditional third pass
+    (0x0093FBD8, "488b82e87f0000", "rdx"),  # first of three sampled loads
+    (0x0633BB8E, "488b91e87f0000", "rcx"),  # first of two sampled loads
+    (0x06F68569, "488b80e87f0000", "rax"),  # before [rax+8], flags live
+)
+
+# Other recovered consumers stay unpatched. Each guard above tests ownership
+# of the entire child (not a single slot), and the title keeps the same child
+# through these branches:
+#   01985672 -> 01985799 (498b8f20800000), 019859F6 (41ffb700800000),
+#               and the first mip call at 01985A41.
+#   01985AA3 -> 01985D31 (41ffb708800000), 01985DFC (498b8f18800000),
+#               the second mip call at 01986435, and 01986597 (498b8728800000),
+#               019865F0 (498b8f30800000), 01986664 (498b8f28800000).
+#               In particular, 0198615F can bypass 01986165 via 0198642E;
+#               the suffix must not rely on the conditional third-pass guard.
+#   01986165 -> 019863EA (41ffb710800000), the third-pass recipe push.
+#   0093FBD8 -> 0093FBDF (488b8a28800000), 0093FBE6 (488b9230800000),
+#               before the branch at 0093FBF0 and all three [wrapper+8] loads.
+#   0633BB8E -> 0633BB95 (488b8928800000), before either [wrapper+8] load.
+# The viewport mismatch branches re-enter *after* their respective root checks,
+# and must remain dominated if these entry guards are moved during lowering.
+
+
+def install_deferred_lighting_runtime(scene_code, scene_code_rva, export_iat_rva, app_retarget):
+    """Append checked guard thunks; creation, CPU recipes and release are separate."""
+    iats = {"status": export_iat_rva(_STATUS)}
+    for elf, stock, child in _GUARDS:
+        base = scene_code_rva + len(scene_code)
+        site = _pe(elf)
+        thunk = _Thunk(base, site, stock, iats)
+        # _Thunk saves volatile guest GPRs, flags, MXCSR and all YMMs, and
+        # aligns the stack without overwriting the guest red zone. Copy the
+        # child before loading the image base (notably when the child is RAX).
+        thunk.emit(_move("rsi", child))
+        thunk.image()
+        thunk.call("status")
+        thunk.emit("85c0")  # test eax,eax: only 0 allows stock execution.
+        thunk.rel("0f85", "reject")
+        thunk.restore()
+        # All six stolen instructions are base+disp32 loads with no RIP
+        # operands or branches. Replay unchanged, then jump to site+7.
+        thunk.replay()
+        code = thunk.finish()  # Nonzero path restores state before its UD2.
+        app_retarget(site, stock, base, b"\xe9")
+        scene_code.extend(code)

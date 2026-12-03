@@ -8,7 +8,7 @@ From the repository root, build the standalone executable and run each mode in P
 
 ```powershell
 cargo build --locked
-$tool = './tools/render-capture/Invoke-Capture.ps1'
+$tool = './crates/skylinevice-render-capture/Invoke-Capture.ps1'
 $raster = & $tool -Mode Frame
 $offscreen = & $tool -Mode Offscreen
 
