@@ -1,42 +1,25 @@
-//! Fixed CPU backing and loader range-tracker contract.
+//! Fixed CPU backing for the startup arena at retail ELF 0655AFE0.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-use crate::startup_core_win32::{GetModuleHandleA, GetProcAddress};
-
 const BASE: usize = 0xFA00000000;
 const BYTES: usize = 20 * 1024 * 1024;
-const GRANULE: usize = 16 * 1024;
-const PAGE_READWRITE: u32 = 0x04;
-
-type Contains = unsafe extern "C" fn(*const c_void, usize) -> bool;
-type Claim = unsafe extern "C-unwind" fn(*const c_void, usize);
-type Commit = unsafe extern "C-unwind" fn(*mut c_void, usize, u32, usize);
 
 fn commit_engine_backing() -> usize {
-    // The matched Windows loader has already reserved this address space. Use
-    // its host range tracker for the claim and Windows placeholder transition.
-    unsafe {
-        let host = GetModuleHandleA(c"libc.prx".as_ptr());
-        if host.is_null() {
-            return 0;
-        }
-        let contains = GetProcAddress(host, c"yW6EkY1-BUI".as_ptr());
-        let claim = GetProcAddress(host, c"mg0dlzkFZtU".as_ptr());
-        let commit = GetProcAddress(host, c"zzm++CV28Xs".as_ptr());
-        if contains.is_null() || claim.is_null() || commit.is_null() {
-            return 0;
-        }
-        let contains = std::mem::transmute::<*const c_void, Contains>(contains);
-        let claim = std::mem::transmute::<*const c_void, Claim>(claim);
-        let commit = std::mem::transmute::<*const c_void, Commit>(commit);
-        let base = BASE as *mut c_void;
-        if !contains(base, BYTES) {
-            return 0;
-        }
-        claim(base, BYTES);
-        commit(base, BYTES, PAGE_READWRITE, GRANULE);
+    // Use the same checked loader transaction as the other CPU arenas. The
+    // bridge contains C++ exceptions and restores the placeholder on failure
+    // where possible. Do not separately mark the range used from Rust.
+    let Some(host) = crate::startup_resource_arena::host_backend() else {
+        eprintln!("SkylineVice startup arena requires the checked fixed host mapper");
+        return 0;
+    };
+    let status = unsafe { host(BASE as *mut c_void, BYTES, false) };
+    if status != 0 {
+        eprintln!(
+            "SkylineVice startup arena host mapping failed at {BASE:#x}+{BYTES:#x}: {status}"
+        );
+        return 0;
     }
     BASE
 }

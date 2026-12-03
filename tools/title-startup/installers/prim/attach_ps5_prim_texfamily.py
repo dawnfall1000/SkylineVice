@@ -60,6 +60,7 @@ INITIAL_DATA_ANCHORS = (
 # Shared constructor return addresses used to keep borrowed backing on the stock arm.
 # Direct slab configuration and all five nested exits are cross-checks, not patch sites.
 BORROWED_CFG_ANCHORS = (
+    (0x0184DDFB, "415250e8cdde37004883c4104889c748897b404885ff745c"),
     (0x03005982, "488d8d70ffffff6a00488d45b050e83b63bcfe"),
     (0x03006259, "4180674ff0e87d62bcfe84c00f84c3000000"),
     (0x03FB04D3, "6a00488d45c050e8f1b7c1fd4883c41049894720"),
