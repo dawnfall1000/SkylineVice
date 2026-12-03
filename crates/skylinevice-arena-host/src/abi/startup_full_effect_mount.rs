@@ -2,6 +2,7 @@
 //! Adapts the title archive reader to `effects::MemberSource`, owns the
 //! `ARCHIVE_STARTUP` lookups and the post-publication ambient-compute hook.
 //! The CPU catalog itself lives in `startup_full_effects`.
+use crate::startup_row181_terrain_compute as terrain_compute;
 use super::{
     startup_effect_producers_slots::Slots,
     startup_full_effects as catalog,
@@ -148,7 +149,13 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             prepare_started.elapsed().as_micros(),
             owner.is_ok(),
         );
-        let owner = owner?;
+        let owner = Arc::new(owner?);
+        // Prebuild this independently optional producer without holding the
+        // archive lock. A refusal remains a localized native terrain miss,
+        // not an unrelated full-catalog loader failure.
+        if let Err(error) = terrain_compute::prebuild(&owner) {
+            eprintln!("SkylineVice terrain pipeline prebuild refused: {error:#}");
+        }
         let wait_started = Instant::now();
         let _wait;
         let archive = ARCHIVE_STARTUP.lock();
@@ -174,7 +181,6 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             owner.catalog.stages.each_ref().map(Vec::len),
             owner.semantics.counters(),
         );
-        let owner = Arc::new(owner);
         archive.composition.full_effects = Some(Arc::clone(&owner));
         if let Ok(readiness) = owner.prepare_effect("ambient_map") {
             let _ = crate::startup_ambient_compute::prepare(readiness);

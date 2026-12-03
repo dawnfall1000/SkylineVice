@@ -10,7 +10,7 @@ use crate::startup_row181_rest::{self as terrain, PagedImage};
 use crate::startup_row181_terrain_copy::page_table_descriptor;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const SHIFT: usize = 0x10000;
 const PENDING: usize = 0x0c36_c2c0;
@@ -29,7 +29,7 @@ const DEFER: u32 = 3;
 const STOP: u32 = 2;
 
 static RECORDER: OnceLock<DeferredRecorder> = OnceLock::new();
-static PROGRAMS: OnceLock<Programs> = OnceLock::new();
+static PIPELINES: Mutex<Option<Bank>> = Mutex::new(None);
 pub(crate) fn register_recorder(rec: DeferredRecorder) -> Result<()> {
     RECORDER
         .set(rec)
@@ -44,10 +44,10 @@ struct Programs {
 
 /// Lower only the exact mounted variants whose instruction effects were decoded.
 /// The generated SPIR-V is not shipped with the runtime or taken from an SDK.
-pub(crate) fn register_programs(
+fn select_programs(
     virtual_texture: &EffectReadiness,
     indirection: &EffectReadiness,
-) -> Result<()> {
+) -> Result<Programs> {
     let resolve = |db: &EffectReadiness,
                    effect,
                    hash,
@@ -96,7 +96,7 @@ pub(crate) fn register_programs(
         );
         Ok(meta.workgroup)
     };
-    let p = Programs {
+    Ok(Programs {
         setup: resolve(
             virtual_texture,
             "terrain_virtual_texture",
@@ -113,9 +113,7 @@ pub(crate) fn register_programs(
             "terrain_indirection_texture:CS_ClearIndirection_4ae24fe1_Wrapped",
             0x253e_892c_bac9_6fee,
         )?,
-    };
-    let _ = PROGRAMS.set(p); // idempotent for the same two verified programs
-    Ok(())
+    })
 }
 
 // A small specialized SPIR-V emitter. Ops are SPIR-V core opcodes; output is
@@ -182,7 +180,7 @@ impl Spv {
     }
 }
 
-fn lower(clear: bool, side: u32, mips: u32, wg: [u16; 3]) -> Vec<u32> {
+fn lower(clear_mips: u32, wg: [u16; 3]) -> Vec<u32> {
     let mut s = Spv {
         top: vec![],
         ann: vec![],
@@ -191,7 +189,7 @@ fn lower(clear: bool, side: u32, mips: u32, wg: [u16; 3]) -> Vec<u32> {
         next: 1,
     };
     op(&mut s.top, 17, &[1]); // Shader
-    if clear {
+    if clear_mips != 0 {
         op(&mut s.top, 17, &[49]);
     } // StorageImageExtendedFormats (R16ui)
     op(&mut s.top, 14, &[0, 1]); // Logical GLSL450
@@ -219,15 +217,23 @@ fn lower(clear: bool, side: u32, mips: u32, wg: [u16; 3]) -> Vec<u32> {
         ],
     );
     let zero = s.constant(uint, 0);
-    let strong_side = s.constant(uint, side);
+    let params = s.decl(30, &[uint, uint]);
+    op(&mut s.ann, 71, &[params, 2]); // Block
+    op(&mut s.ann, 72, &[params, 0, 35, 0]); // Offset
+    op(&mut s.ann, 72, &[params, 1, 35, 4]);
+    let push = s.decl(32, &[9, params]); // PushConstant
+    let push_uint = s.decl(32, &[9, uint]);
+    let push = s.variable(push, 9);
     op(&mut s.body, 54, &[void, entry, 0, fun]);
     let block = s.id();
     op(&mut s.body, 248, &[block]);
+    let side_ptr = s.value(65, push_uint, &[push, zero]);
+    let strong_side = s.value(61, uint, &[side_ptr]);
     let xyz = s.value(61, v3, &[gid]);
     let x = s.value(81, uint, &[xyz, 0]);
     let y = s.value(81, uint, &[xyz, 1]);
     let z = s.value(81, uint, &[xyz, 2]);
-    if clear {
+    if clear_mips != 0 {
         let img = s.decl(25, &[uint, 1, 0, 0, 0, 2, 38]); // 2D R16ui storage image
         let p_img = s.decl(32, &[0, img]);
         let fifteen = s.constant(uint, 15);
@@ -235,9 +241,9 @@ fn lower(clear: bool, side: u32, mips: u32, wg: [u16; 3]) -> Vec<u32> {
         let coord = s.value(80, v2, &[x, y]);
         // Retail constants are (0,0,side,0). The offsets divided by 2^z
         // are zero; nonzero offsets belong to other variations, not this cut.
-        for mip in 0..mips {
+        for mip in 0..clear_mips {
             let index = s.constant(uint, mip);
-            let extent = s.constant(uint, side >> mip);
+            let extent = s.value(194, uint, &[strong_side, index]);
             let view = s.descriptor(p_img, 0, mip);
             op(&mut s.ann, 71, &[view, 25]); // NonReadable
             let mip_eq = s.value(170, bool_t, &[z, index]);
@@ -263,7 +269,9 @@ fn lower(clear: bool, side: u32, mips: u32, wg: [u16; 3]) -> Vec<u32> {
         let three = s.constant(uint, 3);
         let two = s.constant(uint, 2);
         let grid_index = s.constant(uint, 511);
-        let mip_count = s.constant(uint, mips);
+        let one = s.constant(uint, 1);
+        let mips_ptr = s.value(65, push_uint, &[push, one]);
+        let mip_count = s.value(61, uint, &[mips_ptr]);
         let xyz_zero = s.value(170, bool_t, &[z, zero]);
         let x_zero = s.value(170, bool_t, &[x, zero]);
         let y_zero = s.value(170, bool_t, &[y, zero]);
@@ -304,30 +312,179 @@ fn lower(clear: bool, side: u32, mips: u32, wg: [u16; 3]) -> Vec<u32> {
     out
 }
 
-// The command's fence owns the descriptor sets, views and their image root.
-// A fresh package avoids descriptor updates to a previous submission in flight.
-struct Dispatch {
+/// A device-local bank of immutable pipelines. Descriptor sets and image views
+/// remain per dispatch and retain the selected pipeline through the fence.
+struct Bank {
+    setup: Arc<Pipeline>,
+    clear: Vec<Arc<Pipeline>>,
+}
+
+impl Bank {
+    fn new(device: &Device, p: Programs, clear_count: u32) -> Result<Self> {
+        let setup = Arc::new(Pipeline::new(device, p.setup, 0)?);
+        let clear = (1..=clear_count)
+            .map(|mips| Pipeline::new(device, p.clear, mips).map(Arc::new))
+            .collect::<Result<_>>()?;
+        Ok(Self { setup, clear })
+    }
+
+    fn get(&self, device: &Device, clear_mips: u32) -> Result<Arc<Pipeline>> {
+        ensure!(
+            self.setup.device.handle() == device.handle(),
+            "terrain pipeline device changed"
+        );
+        if clear_mips == 0 {
+            Ok(self.setup.clone())
+        } else {
+            self.clear
+                .get(clear_mips as usize - 1)
+                .cloned()
+                .context("missing prebuilt terrain clear mip-count variant")
+        }
+    }
+}
+
+pub(crate) fn prebuild(
+    catalog: &crate::startup_output::startup_full_effect_mount::FullEffectCatalog,
+) -> Result<()> {
+    let setup = catalog.prepare_effect("terrain_virtual_texture")?;
+    let clear = catalog.prepare_effect("terrain_indirection_texture")?;
+    let programs = select_programs(&setup, &clear)?;
+    // Keep the device alive during compile/publication; no archive or frame
+    // lock is held. PIPELINES is acquired only after the driver calls return.
+    crate::vk_device::with_startup_device(|instance, physical, device| {
+        let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
+        let format = unsafe {
+            instance.get_physical_device_format_properties(physical, vk::Format::R16_UINT)
+        };
+        let clear_count = if format
+            .optimal_tiling_features
+            .contains(vk::FormatFeatureFlags::STORAGE_IMAGE)
+        {
+            MAX_MIPS
+                .min(limits.max_per_stage_descriptor_storage_images)
+                .min(limits.max_descriptor_set_storage_images)
+        } else {
+            0
+        };
+        let bank = Bank::new(device, programs, clear_count)?;
+        let mut slot = PIPELINES
+            .lock()
+            .ok()
+            .context("terrain pipelines poisoned")?;
+        ensure!(slot.is_none(), "terrain pipelines already prebuilt");
+        *slot = Some(bank);
+        Ok(())
+    })
+}
+
+pub(crate) fn retire_device() -> bool {
+    let bank = PIPELINES.lock().unwrap_or_else(|e| e.into_inner()).take();
+    bank.is_some()
+}
+
+struct Pipeline {
     device: Device,
-    view: Vec<vk::ImageView>,
-    shader: vk::ShaderModule,
+    ty: vk::DescriptorType,
+    count: u32,
     set_layout: vk::DescriptorSetLayout,
     layout: vk::PipelineLayout,
-    pool: vk::DescriptorPool,
     pipeline: vk::Pipeline,
+}
+
+impl Drop for Pipeline {
+    fn drop(&mut self) {
+        unsafe {
+            self.device.destroy_pipeline(self.pipeline, None);
+            self.device.destroy_pipeline_layout(self.layout, None);
+            self.device
+                .destroy_descriptor_set_layout(self.set_layout, None);
+        }
+    }
+}
+
+impl Pipeline {
+    fn new(device: &Device, wg: [u16; 3], clear_mips: u32) -> Result<Self> {
+        let (ty, count) = if clear_mips == 0 {
+            (vk::DescriptorType::STORAGE_BUFFER, 2)
+        } else {
+            (vk::DescriptorType::STORAGE_IMAGE, clear_mips)
+        };
+        let mut p = Self {
+            device: device.clone(),
+            ty,
+            count,
+            set_layout: vk::DescriptorSetLayout::null(),
+            layout: vk::PipelineLayout::null(),
+            pipeline: vk::Pipeline::null(),
+        };
+        let bindings: Vec<_> = (0..count)
+            .map(|i| {
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(i)
+                    .descriptor_type(ty)
+                    .descriptor_count(1)
+                    .stage_flags(vk::ShaderStageFlags::COMPUTE)
+            })
+            .collect();
+        unsafe {
+            p.set_layout = device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+                None,
+            )?;
+            let layouts = [p.set_layout];
+            let ranges = [vk::PushConstantRange::default()
+                .stage_flags(vk::ShaderStageFlags::COMPUTE)
+                .size(8)];
+            p.layout = device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default()
+                    .set_layouts(&layouts)
+                    .push_constant_ranges(&ranges),
+                None,
+            )?;
+            let code = lower(clear_mips, wg);
+            let shader = device
+                .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&code), None)?;
+            let stage = vk::PipelineShaderStageCreateInfo::default()
+                .stage(vk::ShaderStageFlags::COMPUTE)
+                .module(shader)
+                .name(c"main");
+            let result = device.create_compute_pipelines(
+                vk::PipelineCache::null(),
+                &[vk::ComputePipelineCreateInfo::default()
+                    .stage(stage)
+                    .layout(p.layout)],
+                None,
+            );
+            device.destroy_shader_module(shader, None);
+            p.pipeline = match result {
+                Ok(v) => v[0],
+                Err((partial, e)) => {
+                    for pipeline in partial {
+                        device.destroy_pipeline(pipeline, None);
+                    }
+                    return Err(e.into());
+                }
+            };
+        }
+        Ok(p)
+    }
+}
+
+struct Dispatch {
+    view: Vec<vk::ImageView>,
+    program: Arc<Pipeline>,
+    pool: vk::DescriptorPool,
     set: vk::DescriptorSet,
     _paged: Option<PagedImage>,
 }
 impl Drop for Dispatch {
     fn drop(&mut self) {
         unsafe {
-            self.device.destroy_pipeline(self.pipeline, None);
-            self.device.destroy_descriptor_pool(self.pool, None);
-            self.device.destroy_pipeline_layout(self.layout, None);
-            self.device
-                .destroy_descriptor_set_layout(self.set_layout, None);
-            self.device.destroy_shader_module(self.shader, None);
+            let device = &self.program.device;
+            device.destroy_descriptor_pool(self.pool, None);
             for view in self.view.drain(..) {
-                self.device.destroy_image_view(view, None);
+                device.destroy_image_view(view, None);
             }
         }
     }
@@ -340,25 +497,23 @@ fn color(mip: u32) -> vk::ImageSubresourceRange {
         .layer_count(1)
 }
 impl Dispatch {
-    fn new(
-        device: &Device,
-        paged: Option<PagedImage>,
-        side: u32,
-        mips: u32,
-        wg: [u16; 3],
-    ) -> Result<Self> {
+    fn new(device: &Device, paged: Option<PagedImage>) -> Result<Self> {
+        let mips = paged.as_ref().map_or(0, |p| p.mips);
+        let program = PIPELINES
+            .lock()
+            .ok()
+            .context("terrain pipelines poisoned")?
+            .as_ref()
+            .context("terrain pipelines not prebuilt at FXDB mount")?
+            .get(device, mips)?;
         let mut a = Self {
-            device: device.clone(),
             view: vec![],
-            shader: vk::ShaderModule::null(),
-            set_layout: vk::DescriptorSetLayout::null(),
-            layout: vk::PipelineLayout::null(),
+            program,
             pool: vk::DescriptorPool::null(),
-            pipeline: vk::Pipeline::null(),
             set: vk::DescriptorSet::null(),
             _paged: paged,
         };
-        let (ty, count) = if let Some(page) = &a._paged {
+        if let Some(page) = &a._paged {
             for i in 0..mips {
                 let mut usage =
                     vk::ImageViewUsageCreateInfo::default().usage(vk::ImageUsageFlags::STORAGE);
@@ -370,35 +525,12 @@ impl Dispatch {
                     .push_next(&mut usage);
                 a.view.push(unsafe { device.create_image_view(&ci, None) }?);
             }
-            (vk::DescriptorType::STORAGE_IMAGE, mips)
-        } else {
-            (vk::DescriptorType::STORAGE_BUFFER, 2)
-        };
-        let code = lower(!a.view.is_empty(), side, mips, wg);
-        let bindings: Vec<_> = (0..count)
-            .map(|i| {
-                vk::DescriptorSetLayoutBinding::default()
-                    .binding(i)
-                    .descriptor_type(ty)
-                    .descriptor_count(1)
-                    .stage_flags(vk::ShaderStageFlags::COMPUTE)
-            })
-            .collect();
+        }
+        let sizes = [vk::DescriptorPoolSize::default()
+            .ty(a.program.ty)
+            .descriptor_count(a.program.count)];
+        let layouts = [a.program.set_layout];
         unsafe {
-            a.shader = device
-                .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&code), None)?;
-            a.set_layout = device.create_descriptor_set_layout(
-                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
-                None,
-            )?;
-            let layouts = [a.set_layout];
-            a.layout = device.create_pipeline_layout(
-                &vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts),
-                None,
-            )?;
-            let sizes = [vk::DescriptorPoolSize::default()
-                .ty(ty)
-                .descriptor_count(count)];
             a.pool = device.create_descriptor_pool(
                 &vk::DescriptorPoolCreateInfo::default()
                     .max_sets(1)
@@ -410,42 +542,33 @@ impl Dispatch {
                     .descriptor_pool(a.pool)
                     .set_layouts(&layouts),
             )?[0];
-            let stage = vk::PipelineShaderStageCreateInfo::default()
-                .stage(vk::ShaderStageFlags::COMPUTE)
-                .module(a.shader)
-                .name(c"main");
-            a.pipeline = match device.create_compute_pipelines(
-                vk::PipelineCache::null(),
-                &[vk::ComputePipelineCreateInfo::default()
-                    .stage(stage)
-                    .layout(a.layout)],
-                None,
-            ) {
-                Ok(v) => v[0],
-                Err((partial, e)) => {
-                    for p in partial {
-                        device.destroy_pipeline(p, None);
-                    }
-                    return Err(e.into());
-                }
-            };
         }
         Ok(a)
     }
-    fn issue(&self, rec: &Recording<'_>, groups: [u32; 3]) {
+    fn issue(&self, rec: &Recording<'_>, side: u32, groups: [u32; 3]) {
         unsafe {
             rec.device.cmd_bind_pipeline(
                 rec.command,
                 vk::PipelineBindPoint::COMPUTE,
-                self.pipeline,
+                self.program.pipeline,
             );
             rec.device.cmd_bind_descriptor_sets(
                 rec.command,
                 vk::PipelineBindPoint::COMPUTE,
-                self.layout,
+                self.program.layout,
                 0,
                 &[self.set],
                 &[],
+            );
+            let mut params = [0; 8];
+            params[..4].copy_from_slice(&side.to_ne_bytes());
+            params[4..].copy_from_slice(&groups[2].to_ne_bytes());
+            rec.device.cmd_push_constants(
+                rec.command,
+                self.program.layout,
+                vk::ShaderStageFlags::COMPUTE,
+                0,
+                &params,
             );
             rec.device
                 .cmd_dispatch(rec.command, groups[0], groups[1], groups[2]);
@@ -499,7 +622,6 @@ fn record_setup(
     buffers: [vk::DescriptorBufferInfo; 2],
     side: u32,
     mips: u32,
-    wg: [u16; 3],
 ) -> Result<()> {
     ensure!(
         !rec.dynamic_rendering
@@ -510,7 +632,7 @@ fn record_setup(
             && buffers[1].range >= 2048,
         "invalid terrain setup recording"
     );
-    let package = Arc::new(Dispatch::new(rec.device, None, side, mips, wg)?);
+    let package = Arc::new(Dispatch::new(rec.device, None)?);
     let writes: Vec<_> = buffers
         .iter()
         .enumerate()
@@ -525,16 +647,11 @@ fn record_setup(
     unsafe { rec.device.update_descriptor_sets(&writes, &[]) };
     (rec.retain)(package.clone())?;
     barrier(rec, &buffers, true);
-    package.issue(rec, [side / 8 + 1, side / 8 + 1, mips]);
+    package.issue(rec, side, [side / 8 + 1, side / 8 + 1, mips]);
     barrier(rec, &buffers, false);
     Ok(())
 }
-fn record_clear(
-    rec: &mut Recording<'_>,
-    base: usize,
-    page: PagedImage,
-    wg: [u16; 3],
-) -> Result<()> {
+fn record_clear(rec: &mut Recording<'_>, base: usize, page: PagedImage) -> Result<()> {
     let (image, side, mips) = (page.image, page.side, page.mips);
     ensure!(
         !rec.dynamic_rendering
@@ -544,7 +661,7 @@ fn record_clear(
             && side >> (mips - 1) != 0,
         "invalid terrain clear recording"
     );
-    let package = Arc::new(Dispatch::new(rec.device, Some(page), side, mips, wg)?);
+    let package = Arc::new(Dispatch::new(rec.device, Some(page))?);
     let infos: Vec<_> = package
         .view
         .iter()
@@ -583,7 +700,7 @@ fn record_clear(
         lease: package.clone(),
     };
     chokes::use_image(rec, base, &binding, ImageUse::ComputeStorageWrite)?;
-    package.issue(rec, [side / 8, side / 8, mips]);
+    package.issue(rec, side, [side / 8, side / 8, mips]);
     Ok(())
 }
 
@@ -649,15 +766,6 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
         ctx != 0 && unsafe { get::<u32>(ctx + 0x1e690) } == 0,
         "terrain compute has pending deferred work or no guest context"
     );
-    if PROGRAMS.get().is_none() {
-        let db = crate::startup_output::startup_full_effect_mount::full_effects()?;
-        let virtual_texture = db.prepare_effect("terrain_virtual_texture")?;
-        let indirection = db.prepare_effect("terrain_indirection_texture")?;
-        register_programs(&virtual_texture, &indirection)?;
-    }
-    let programs = PROGRAMS
-        .get()
-        .context("terrain compute mounted shader not verified")?;
     let record = RECORDER
         .get()
         .context("terrain compute has no active recorder")?;
@@ -666,26 +774,12 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
             unsafe { cell::<u8>(image, PENDING) } == 1,
             "terrain clear pending byte changed"
         );
-        crate::vk_device::with_startup_device(|instance, physical, _| {
-            let fp = unsafe {
-                instance.get_physical_device_format_properties(physical, vk::Format::R16_UINT)
-            };
-            // StorageImageExtendedFormats is a core SPIR-V capability in Vulkan;
-            // the device feature guarantees a format set but is not an enable bit.
-            ensure!(
-                fp.optimal_tiling_features
-                    .contains(vk::FormatFeatureFlags::STORAGE_IMAGE),
-                "R16_UINT storage write unsupported"
-            );
-            Ok(())
-        })?;
         let mut once = Some(page);
         ensure!(
             record(image, ctx, &mut |rec| record_clear(
                 rec,
                 image,
                 once.take().context("clear recorder repeated")?,
-                programs.clear
             ))?,
             "terrain clear has no owning recording"
         );
@@ -752,7 +846,7 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
                 }
                 (rec.retain)(hold)?;
                 (rec.retain)(Arc::new(counter.clone()))?;
-                record_setup(rec, [info, counter.binding()], side, mips, programs.setup)?;
+                record_setup(rec, [info, counter.binding()], side, mips)?;
                 // A7E8..A856 repeats BA50 access bookkeeping; the buffer
                 // barrier already supplies its ordering on this command stream.
                 grid_slot(rotation, unsafe { cell::<u32>(image, 0x0e7b_b964) }, slots);
@@ -789,5 +883,96 @@ pub unsafe extern "sysv64" fn skylinevice_row181_terrain_compute(
             }
             if nonempty_setup { STOP } else { DEFER }
         }
+    }
+}
+
+#[cfg(test)]
+mod prebuild_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires a Vulkan device and the local retail shaders.rpf"]
+    fn creates_verified_terrain_bank_before_lookup() -> Result<()> {
+        use crate::startup_effect_db::{MountedMember, decode_mode_one};
+        use std::io::{Read, Seek, SeekFrom};
+        let path = std::env::var_os("SKYLINEVICE_SHADERS_RPF")
+            .unwrap_or_else(|| "G:/GTAVIPS5/shaders.rpf".into());
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0e90_0dbf];
+        file.read_exact(&mut bytes)?;
+        let p = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember {
+                expected_path: p,
+                opened_path: p,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?);
+        let setup =
+            EffectReadiness::build_for_effect(db.clone(), false, "terrain_virtual_texture")?;
+        let clear = EffectReadiness::build_for_effect(db, false, "terrain_indirection_texture")?;
+        let programs = select_programs(&setup, &clear)?;
+        let entry = unsafe { ash::Entry::load()? };
+        let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+        let instance = unsafe {
+            entry.create_instance(
+                &vk::InstanceCreateInfo::default().application_info(&app),
+                None,
+            )?
+        };
+        let result = (|| -> Result<()> {
+            let (physical, family) = unsafe { instance.enumerate_physical_devices()? }
+                .into_iter()
+                .find_map(|p| {
+                    let format = unsafe {
+                        instance.get_physical_device_format_properties(p, vk::Format::R16_UINT)
+                    };
+                    let limits = unsafe { instance.get_physical_device_properties(p) }.limits;
+                    if !format
+                        .optimal_tiling_features
+                        .contains(vk::FormatFeatureFlags::STORAGE_IMAGE)
+                        || limits.max_per_stage_descriptor_storage_images < MAX_MIPS
+                        || limits.max_descriptor_set_storage_images < MAX_MIPS
+                    {
+                        return None;
+                    }
+                    unsafe { instance.get_physical_device_queue_family_properties(p) }
+                        .iter()
+                        .position(|q| {
+                            q.queue_count > 0 && q.queue_flags.contains(vk::QueueFlags::COMPUTE)
+                        })
+                        .map(|i| (p, i as u32))
+                })
+                .context("no device supports all terrain mip variants")?;
+            let queues = [vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(family)
+                .queue_priorities(&[1.0])];
+            let device = unsafe {
+                instance.create_device(
+                    physical,
+                    &vk::DeviceCreateInfo::default().queue_create_infos(&queues),
+                    None,
+                )?
+            };
+            let result = (|| -> Result<()> {
+                let bank = Bank::new(&device, programs, MAX_MIPS)?;
+                assert_eq!(bank.get(&device, 0)?.ty, vk::DescriptorType::STORAGE_BUFFER);
+                for mip in 1..=MAX_MIPS {
+                    let a = bank.get(&device, mip)?;
+                    assert_eq!(a.ty, vk::DescriptorType::STORAGE_IMAGE);
+                    assert_eq!(a.count, mip);
+                    assert!(Arc::ptr_eq(&a, &bank.get(&device, mip)?));
+                }
+                assert!(bank.get(&device, MAX_MIPS + 1).is_err());
+                Ok(())
+            })();
+            unsafe { device.destroy_device(None) };
+            result
+        })();
+        unsafe { instance.destroy_instance(None) };
+        result
     }
 }

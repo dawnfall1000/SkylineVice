@@ -76,17 +76,14 @@ impl RendererOutput {
         })
     }
 
-    /// Lazily realize the immutable mounted im selection for this output.
-    /// Supply the same published effect and technique throughout this output's
-    /// lifetime. Frame receipts retain the pipeline independently of this cache.
-    pub(crate) fn composition_pipeline(
+    /// Compile the mounted im selection before the early-im producer publishes.
+    /// A frame receipt retains the pipeline independently of this output.
+    pub(crate) fn prebuild_composition(
         &mut self,
         readiness: &EffectReadiness,
         early_im: &EarlyImUse,
-    ) -> Result<Arc<CompositionPipeline>> {
-        if let Some(pipeline) = &self.composition {
-            return Ok(Arc::clone(pipeline));
-        }
+    ) -> Result<()> {
+        ensure!(self.composition.is_none(), "composition pipeline already prebuilt");
         let pipeline = unsafe {
             CompositionPipeline::new(
                 &self.device,
@@ -96,8 +93,12 @@ impl RendererOutput {
                 self.max_sampler_anisotropy,
             )?
         };
-        self.composition = Some(Arc::clone(&pipeline));
-        Ok(pipeline)
+        self.composition = Some(pipeline);
+        Ok(())
+    }
+
+    pub(crate) fn composition_pipeline(&self) -> Result<Arc<CompositionPipeline>> {
+        self.composition.as_ref().cloned().context("missing prebuilt composition pipeline")
     }
 
     pub(crate) fn generation(&self) -> u64 {

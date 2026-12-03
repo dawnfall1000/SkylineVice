@@ -184,7 +184,7 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                     bindings.regular_projection = Some(parameters);
                     bindings.dirty_lanes |= NATIVE_PARAMETER_DIRTY;
                 }
-                let mut renderer = output.lock().ok().context("regular output lock poisoned")?;
+                let renderer = output.lock().ok().context("regular output lock poisoned")?;
                 let (extent, _, _) = renderer.settings();
                 let area = vk::Rect2D {
                     offset: vk::Offset2D::default(),
@@ -209,8 +209,7 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                     extent,
                     area,
                 )?;
-                let pipeline =
-                    renderer.composition_pipeline(&effects.readiness, &tail.prepared.early_im)?;
+                let pipeline = renderer.composition_pipeline()?;
                 let sample = unsafe {
                     renderer.regular_target_view().prepare_regular_color_sampling(&frame.commands, pass, color)?
                 };
