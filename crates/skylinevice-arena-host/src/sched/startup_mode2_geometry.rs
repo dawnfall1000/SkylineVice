@@ -4,7 +4,7 @@
 use crate::startup_geometry_arena::{GeometryArena, RangeBank};
 use crate::startup_geometry_rotation::GeometryRotation;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_class_zero::verify_class_zero;
+use sv_stream_bridge::startup_stream_scratch::startup_class_zero::verify_class_zero;
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 

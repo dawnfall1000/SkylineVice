@@ -122,7 +122,7 @@ mod startup_map_warmup;
 pub(crate) mod startup_lod_lights_effect;
 #[path = "post/startup_lod_lights_configs.rs"]
 mod startup_lod_lights_configs;
-#[path = "effects/startup_trail_intersect.rs"]
+#[path = "sched/startup_trail_intersect.rs"]
 mod startup_trail_intersect;
 #[path = "effects/startup_output/startup_trail_geometry.rs"]
 pub(crate) mod startup_trail_geometry;
@@ -134,7 +134,7 @@ mod startup_indirect_lighting;
 mod startup_indirect_lighting_resources;
 #[path = "sched/startup_pending181_mirror.rs"]
 mod startup_pending181_mirror;
-#[path = "effects/startup_particle_effects.rs"]
+#[path = "sched/startup_particle_effects.rs"]
 mod startup_particle_effects;
 pub(crate) use startup_particle_effects::skylinevice_startup_particle_effects_native;
 #[allow(dead_code)] // The particle draw consumes the table on its native path.

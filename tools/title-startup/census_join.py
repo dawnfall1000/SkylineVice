@@ -548,7 +548,7 @@ def nearest(row, repo):
     candidates = ((r'0135DB40|025D58D0|0386BC10|014CCAA0|014C9990|raw.buffer|typed.buffer','sched/startup_row180_tiled_raw_buffers.rs'),
                   (r'01BC9780|08516FE0|0386A690|target.view|texture.view','post/startup_deferred_frame_targets.rs'),
                   (r'01BCBCD0|01BC6540|texture.backing','ui/startup_ui_material.rs' if 'menuui' in row['shard'] else 'prim/startup_txd_view.rs'),
-                  (r'02C16D50|02C1F370|vertex|index.upload','effects/startup_geometry_arena.rs'),
+                  (r'02C16D50|02C1F370|vertex|index.upload','sched/startup_geometry_arena.rs'),
                   (r'videoout|present|submit','frame/startup_regular_targets.rs'),
                   (r'audioout2','av/audio_out2.rs'), (r'02F38DC0|marker|completion','sched/startup_row180_completion.rs'))
     shape = row['sink']+' '+row['kind']+' '+row['agc_import']
