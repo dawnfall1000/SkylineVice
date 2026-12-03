@@ -138,19 +138,6 @@ def main() -> int:
     not_armed: dict[tuple, str] = {}
     armed_marker = False
     for path in logs:
-        text = path.read_text(encoding="utf-8", errors="replace")
-        for raw in text.splitlines():
-            if raw.strip() == "R25W_WITNESS_ARMED":
-                armed_marker = True
-            m = NOT_ARMED.search(raw)
-            if m and ".echo" not in raw[:m.start()]:
-                not_armed[(m.group(1), m.group(2).upper(), m.group(3))] = m.group(4).strip()
-                continue
-            m = LINE.search(raw)
-            # CDB's `bl` prints the breakpoint's literal command, including
-            # an R25W format string. That is not an executed breakpoint. Do
-            # not require column 0: native stderr can interleave with R25W.
-            if m and ".printf" not in raw[:m.start()]:
         data = path.read_bytes()
         if data.startswith((b"\xff\xfe", b"\xfe\xff")):
             encoding = "utf-16"
