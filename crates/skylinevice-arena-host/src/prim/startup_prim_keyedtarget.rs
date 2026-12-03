@@ -332,7 +332,7 @@ mod formats_shim {
     //! of being sampled with swapped lanes.
     pub(crate) use crate::vk_formats::EngineVkFormat;
 
-    const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x57, 0x5b, 0x76];
+    const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x57, 0x5b, 0x73, 0x76];
 
     pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
@@ -342,7 +342,12 @@ mod formats_shim {
             .filter(|m| {
                 let i = ash::vk::ComponentSwizzle::IDENTITY;
                 let c = m.swizzle;
+                // 0x73 (B4G4R4A4) has a swizzled sampled row but is always lowered
+                // through the shared per-usage fallback (`usage_fallbacks`, r20-b):
+                // the native packed format has no colour-attachment support on the
+                // RTX 5080 and would write Vulkan lane order, not the title route.
                 [c.r, c.g, c.b, c.a] == [i; 4]
+                    || (code == 0x73 && !crate::vk_formats::usage_fallbacks(code).is_empty())
             })
     }
 }
@@ -447,6 +452,11 @@ struct VkRecipe {
     attachment_aspect: vk::ImageAspectFlags,
     sampled_aspect: vk::ImageAspectFlags,
     features: vk::FormatFeatureFlags,
+    /// Sampled-view component mapping (identity except for a swizzled fallback row).
+    sampled_swizzle: vk::ComponentMapping,
+    /// Per-channel grid the engine format keeps when the image is a wider
+    /// stand-in (`[0; 4]` = none). Writers must quantise with `vk_formats::quantise_unorm`.
+    quantise_bits: [u8; 4],
 }
 
 fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
@@ -545,6 +555,8 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         attachment_aspect,
         sampled_aspect,
         features,
+        sampled_swizzle: vk::ComponentMapping::default(),
+        quantise_bits: [0; 4],
     })
 }
 
@@ -580,6 +592,10 @@ pub(crate) struct NativeTexture {
     memory: vk::DeviceMemory,
     views: Vec<vk::ImageView>,
     handles: KeyedViews,
+    /// See `VkRecipe::quantise_bits`; `[0; 4]` when the image has the engine's own grid.
+    pub(crate) quantise_bits: [u8; 4],
+    /// Format of the native image (the engine row, or its per-usage fallback).
+    pub(crate) format: vk::Format,
 }
 
 impl Drop for NativeTexture {
@@ -607,8 +623,26 @@ pub(crate) unsafe fn create_texture(
     device: &Device,
     recipe: &TextureRecipe,
 ) -> Result<NativeTexture> {
-    let vkr = vk_recipe(recipe)?;
+    let mut vkr = vk_recipe(recipe)?;
     unsafe {
+        // Per-usage fallback from the shared vk_formats table (r20-b): only a row
+        // that the table marks as a fallback replaces the engine row; every other
+        // format keeps the path below untouched.
+        if !recipe.depth() {
+            if let Ok(chosen) = crate::vk_formats::engine_format_for_usage(
+                recipe.engine_format,
+                vkr.usage,
+                |f| instance.get_physical_device_format_properties(physical, f).optimal_tiling_features,
+            ) {
+                if chosen.fallback.is_some() {
+                    vkr.format = chosen.format;
+                    vkr.sampled_swizzle = chosen.sampled_swizzle;
+                    vkr.quantise_bits = chosen.quantise_bits;
+                    // Storage on the wide stand-in is native (no sRGB sibling needed).
+                    vkr.storage_format = vkr.storage_format.map(|_| chosen.format);
+                }
+            }
+        }
         let features = instance
             .get_physical_device_format_properties(physical, vkr.format)
             .optimal_tiling_features;
@@ -700,6 +734,8 @@ pub(crate) unsafe fn create_texture(
                 storage: None,
                 attachment: None,
             },
+            quantise_bits: vkr.quantise_bits,
+            format: vkr.format,
         };
         let requirements = device.get_image_memory_requirements(texture.image);
         let memory = instance.get_physical_device_memory_properties(physical);
@@ -722,6 +758,7 @@ pub(crate) unsafe fn create_texture(
             .context("bind keyed image memory")?;
         let make = |texture: &mut NativeTexture,
                     format: vk::Format,
+                    swizzle: vk::ComponentMapping,
                     aspect: vk::ImageAspectFlags,
                     usage: vk::ImageUsageFlags,
                     mips: u32|
@@ -731,6 +768,7 @@ pub(crate) unsafe fn create_texture(
                 .image(texture.image)
                 .view_type(vkr.view_type)
                 .format(format)
+                .components(swizzle)
                 .subresource_range(
                     vk::ImageSubresourceRange::default()
                         .aspect_mask(aspect)
@@ -747,6 +785,7 @@ pub(crate) unsafe fn create_texture(
         let sampled = make(
             &mut texture,
             vkr.format,
+            vkr.sampled_swizzle,
             vkr.sampled_aspect,
             vk::ImageUsageFlags::SAMPLED,
             vkr.mips,
@@ -756,6 +795,7 @@ pub(crate) unsafe fn create_texture(
             Some(format) => Some(make(
                 &mut texture,
                 format,
+                vk::ComponentMapping::default(),
                 vkr.sampled_aspect,
                 vk::ImageUsageFlags::STORAGE,
                 1,
@@ -771,6 +811,7 @@ pub(crate) unsafe fn create_texture(
             Some(make(
                 &mut texture,
                 vkr.format,
+                vk::ComponentMapping::default(),
                 vkr.attachment_aspect,
                 attachment_usage,
                 1,
@@ -1390,6 +1431,55 @@ mod tests {
             );
             assert_eq!(base_caller(image, TEXTURE_ENTRY, 0x1234, 0), None); // host caller
         }
+    }
+
+    #[test]
+    fn caller_041eb2f5_is_admitted_with_the_packed_4444_target() {
+        let image = 0x1_0000_0000usize;
+        unsafe {
+            assert_eq!(
+                base_caller(image, TEXTURE_ENTRY, image + PE + 0x041e_b2f5, 0),
+                Some(0x041e_b2f5)
+            );
+        }
+        // Recipe as written at 041EB2AF..2B3 (2D, format 0x73, 1 mip) with flags 0x28.
+        let d = desc(480, 270, 1, 1, 0x73, 1);
+        let recipe = TextureRecipe::from_backing(d, backing_with(d), 0x28).unwrap();
+        assert!(engine_format_to_vk(0x73, 0).is_some(), "owner shim admits 0x73");
+        let v = vk_recipe(&recipe).unwrap();
+        assert_eq!(v.format, vk::Format::B4G4R4A4_UNORM_PACK16); // engine row; fallback is chosen against the device
+        assert!(v.usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT));
+        // No other packed or non-identity row slipped through the filter.
+        for code in [0x55u8, 0x56, 0x7f, 0x15] {
+            assert!(engine_format_to_vk(code, 0).is_none(), "{code:#x}");
+        }
+    }
+
+    #[test]
+    fn device_lowers_0x73_attachment_through_the_shared_fallback() -> Result<()> {
+        let t = test_device()?;
+        let d = desc(480, 270, 1, 1, 0x73, 1);
+        let recipe = TextureRecipe::from_backing(d, backing_with(d), 0x28)?;
+        let texture = unsafe { create_texture(&t.instance, t.physical, &t.device, &recipe) }
+            .context("0x73 sampled+color target")?;
+        let native = unsafe {
+            t.instance.get_physical_device_format_properties(t.physical, vk::Format::B4G4R4A4_UNORM_PACK16)
+        }
+        .optimal_tiling_features
+        .contains(vk::FormatFeatureFlags::COLOR_ATTACHMENT);
+        eprintln!("0x73: native 4444 colour attachment={native}, image format {:?}", texture.format);
+        // Forced wide stand-in whether or not the device renders 4444 (lane order).
+        assert_eq!(texture.format, vk::Format::R8G8B8A8_UNORM);
+        assert_eq!(texture.quantise_bits, [4; 4]);
+        assert!(texture.handles.sampled.is_some() && texture.handles.attachment.is_some());
+        assert!(texture.handles.storage.is_none());
+        drop(texture);
+        // Sampled-only 0x73 (usage without 0x20) keeps the bit-exact packed row.
+        let sampled = unsafe { create_texture(&t.instance, t.physical, &t.device, &TextureRecipe::from_backing(d, backing_with(d), 0x08)?) }?;
+        assert_eq!(sampled.format, vk::Format::B4G4R4A4_UNORM_PACK16);
+        assert_eq!(sampled.quantise_bits, [0; 4]);
+        unsafe { t.device.device_wait_idle()? };
+        Ok(())
     }
 
     fn desc(w: u16, h: u16, layers: u16, dim: u8, fmt: u8, mips: u8) -> [u8; 14] {
