@@ -36,8 +36,13 @@ pub enum InputEvent {
 
 impl InputEvent {
     pub fn binding_key(scancode: u32) -> Self {
-        Self::Key { key: None, scancode: Some(scancode), modifiers: egui::Modifiers::NONE,
-            pressed: true, repeat: false }
+        Self::Key {
+            key: None,
+            scancode: Some(scancode),
+            modifiers: egui::Modifiers::NONE,
+            pressed: true,
+            repeat: false,
+        }
     }
 }
 
@@ -68,6 +73,10 @@ const BUTTONS: [(u8, egui::PointerButton); 3] = [
 impl OverlayInput {
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    pub fn cancel_capture(&mut self) {
+        self.pending.push(InputEvent::binding_key(41)); // SDL scancode Escape
     }
 
     pub fn set_capturing(&mut self, capturing: bool) {
@@ -219,11 +228,22 @@ impl OverlayInput {
                 }
                 self.open
             }
-            Event::KeyDown { keycode, scancode, keymod, repeat, .. } if self.open => {
+            Event::KeyDown {
+                keycode,
+                scancode,
+                keymod,
+                repeat,
+                ..
+            } if self.open => {
                 self.keyboard(*keycode, scancode.map(|s| s as u32), *keymod, true, *repeat);
                 true
             }
-            Event::KeyUp { keycode, scancode, keymod, .. } if self.open => {
+            Event::KeyUp {
+                keycode,
+                scancode,
+                keymod,
+                ..
+            } if self.open => {
                 self.keyboard(*keycode, scancode.map(|s| s as u32), *keymod, false, false);
                 true
             }
@@ -257,7 +277,14 @@ impl OverlayInput {
         }
     }
 
-    fn keyboard(&mut self, key: Option<Keycode>, scancode: Option<u32>, mods: Mod, pressed: bool, repeat: bool) {
+    fn keyboard(
+        &mut self,
+        key: Option<Keycode>,
+        scancode: Option<u32>,
+        mods: Mod,
+        pressed: bool,
+        repeat: bool,
+    ) {
         let key = match key.unwrap_or(Keycode::Escape) {
             Keycode::Tab => Some(egui::Key::Tab),
             Keycode::Return | Keycode::KpEnter => Some(egui::Key::Enter),
@@ -357,13 +384,16 @@ mod tests {
         assert_eq!(
             input.take_events(),
             [true, false].map(|pressed| InputEvent::Key {
-                key: egui::Key::Tab,
+                key: Some(egui::Key::Tab),
+                scancode: None,
                 modifiers: egui::Modifiers::SHIFT,
                 pressed,
                 repeat: false,
             })
         );
         assert!(input.handle_event(&down(Pad::East)));
+        assert!(input.is_open()); // pad back is handled by the raw remap feed
+        assert!(input.handle_event(&key_down(Keycode::Escape)));
         assert!(!input.is_open());
         assert!(input.handle_event(&up(Pad::DPadUp)));
         assert!(input.handle_event(&up(Pad::East)));

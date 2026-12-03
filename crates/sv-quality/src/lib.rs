@@ -4,5 +4,6 @@
 //! `startup_quality_knobs_overlay`'s `super::overlay` / `super::startup_quality_knobs`
 //! paths resolve unchanged.
 pub mod overlay;
+pub mod live;
 pub mod startup_quality_knobs;
 pub mod startup_quality_knobs_overlay;

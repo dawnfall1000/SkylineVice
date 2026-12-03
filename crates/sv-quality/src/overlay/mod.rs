@@ -157,6 +157,18 @@ impl Overlay {
 
     // ---- settings ----------------------------------------------------------------------
 
+    pub fn enable_retail_quality(&mut self) {
+        self.settings.graphics.enable_retail();
+    }
+
+    pub fn retail_quality_request(&mut self) -> crate::live::Request {
+        self.settings.graphics.live_request()
+    }
+
+    pub fn set_retail_quality_status(&mut self, status: &'static str) {
+        self.settings.graphics.status = status;
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -225,6 +237,17 @@ impl Overlay {
         self.gate_open = false;
         remap.set_overlay_open(self.input.is_open());
         self.remap = Some(remap);
+    }
+
+    /// Called by the shared pump after it samples physical controllers.
+    pub fn poll_controller_toggle(&mut self) {
+        if self.remap.as_ref().is_some_and(|remap| remap.take_toggle_request()) {
+            if self.ui.capturing() {
+                self.input.cancel_capture();
+            } else {
+                self.set_open(!self.input.is_open());
+            }
+        }
     }
 
     fn sync_gate(&mut self) {
@@ -305,17 +328,7 @@ impl Overlay {
         self.input
             .set_pixel_extent(target.extent.width, target.extent.height);
 
-        if let Some(remap) = &self.remap {
-            // The reserved chord works on the raw device state; no profile can remap it away.
-            // While a binding capture runs it cancels the capture instead.
-            if remap.take_toggle_request() && !self.ui.capturing() {
-                let now_open = !self.input.is_open();
-                self.input.set_open(now_open);
-                let _ = self.input.take_toggled();
-                self.hint_dismissed |= now_open;
-            }
-        }
-        self.sync_gate();
+        self.poll_controller_toggle();
         let open = self.input.is_open();
         let hint_age = now.duration_since(first);
         let hint_alpha = if self.settings.basics.startup_hint
@@ -336,7 +349,6 @@ impl Overlay {
                 .map_or(1.0 / 60.0, |last| now.duration_since(last).as_secs_f32());
             self.last_ui = Some(now);
             let events = self.input.take_events();
-            self.input.set_capturing(self.ui.capturing());
             self.controls_feed = match (&self.remap, open) {
                 (Some(remap), true) => controls::build_feed(
                     remap,
@@ -365,6 +377,8 @@ impl Overlay {
             let outcome = self
                 .ui
                 .run(&request, &events, &mut self.settings, &view, &mut self.draw);
+            self.input.set_capturing(self.ui.capturing());
+            self.input.set_controls_tab(self.ui.controls_active());
             if outcome.settings_changed {
                 self.settings.mark_dirty();
             }

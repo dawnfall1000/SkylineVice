@@ -24,7 +24,7 @@ pub use profile::{
     ButtonMap, Chord, DeviceClass, DeviceId, Lightbar, Profile, ProfileSet, Scope, StickConfig,
     TriggerConfig,
 };
-pub use shared::{DeviceInfo, DeviceSnapshot, PORTS, SharedRemap, global};
+pub use shared::{DeviceInfo, DeviceSnapshot, PORTS, SharedRemap, global, global_is_open};
 
 /// One port's pad state in the engine's own units. Everything the remap touches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

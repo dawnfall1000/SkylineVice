@@ -188,6 +188,17 @@ impl SharedRemap {
         pad: Option<&PadSample>,
         kbm: Option<&PadSample>,
     ) -> PadSample {
+        self.process_with_source(port, pad, pad, kbm)
+    }
+
+    /// Keep the reserved chord and the snapshot on the unmodified physical source.
+    pub fn process_with_source(
+        &self,
+        port: usize,
+        pad: Option<&PadSample>,
+        source: Option<&PadSample>,
+        kbm: Option<&PadSample>,
+    ) -> PadSample {
         let set = self.current();
         let mut slots = lock(&self.slots);
         let Some(slot) = slots.get_mut(port) else {
@@ -198,11 +209,12 @@ impl SharedRemap {
             slot.snap.raw = *raw;
             let (profile, scope) = set.resolve(&slot.snap.info.id, slot.snap.info.class);
             slot.snap.scope = Some(scope);
-            merged = transform::apply(profile, raw);
+            merged = transform::apply(profile, source.unwrap_or(raw));
             // The reserved chord looks at the raw buttons, never the remapped ones.
             let held = raw.buttons & btn::OVERLAY_CHORD == btn::OVERLAY_CHORD;
             if held && !slot.chord_held {
                 self.toggle.store(true, Ordering::Release);
+                slot.latched = true; // never publish the raw toggle press before the window observes it
             }
             slot.chord_held = held;
         } else {
@@ -272,16 +284,26 @@ impl SharedRemap {
         transform::lightbar_color(&self.profile_of(port), game)
     }
 
-    /// Scale the strength fields of a DualSense effect blob (offsets in sv-input's layout).
+    /// Profile strength for a transport with packed rather than byte-aligned fields.
+    pub fn trigger_strength(&self, port: usize) -> f32 {
+        self.profile_of(port).trigger_effect
+    }
+
     pub fn scale_trigger_effect(&self, port: usize, effect: &mut [u8], strength_offsets: &[usize]) {
         transform::scale_effect_bytes(&self.profile_of(port), effect, strength_offsets);
     }
 }
 
+static GLOBAL: std::sync::OnceLock<Arc<SharedRemap>> = std::sync::OnceLock::new();
+
+/// Query on a guest reader thread without initializing the profile, taking a lock or doing I/O.
+pub fn global_is_open() -> bool {
+    GLOBAL.get().is_some_and(|handle| handle.overlay_open())
+}
+
 /// The process-wide instance sv-input, the overlay and the C entries share. Loaded on first use
 /// from `skylinevice-controls.toml` beside the executable (identity when absent).
 pub fn global() -> &'static Arc<SharedRemap> {
-    static GLOBAL: std::sync::OnceLock<Arc<SharedRemap>> = std::sync::OnceLock::new();
     GLOBAL.get_or_init(|| match toml::default_path(None) {
         Some(path) => Arc::new(SharedRemap::load(path)),
         None => Arc::new(SharedRemap::default()),

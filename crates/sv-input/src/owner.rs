@@ -1,11 +1,10 @@
+use sv_input_remap::{DeviceClass, DeviceId, DeviceInfo, KbmState, PadSample};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sdl3::event::{Event, WindowEvent};
 use sdl3::gamepad::{Axis, Button, Gamepad, GamepadType};
 use sdl3::joystick::JoystickId;
-use sdl3::keyboard::Scancode;
-use sdl3::mouse::{MouseButton, MouseWheelDirection};
 use sdl3::sensor::SensorType;
 
 use crate::{
@@ -286,107 +285,67 @@ impl Motion {
     }
 }
 
-#[derive(Default)]
-struct Desktop {
-    keys: Vec<Scancode>,
-    buttons: u32,
-    wheel: u32,
-    motion: [f32; 2],
-}
-impl Desktop {
-    fn event(&mut self, event: &Event) {
-        match *event {
-            Event::KeyDown {
-                scancode: Some(key),
-                repeat: false,
-                ..
-            } => {
-                if !self.keys.contains(&key) {
-                    self.keys.push(key);
-                }
+fn kbm_event(kbm: &mut KbmState, event: &Event) {
+    match *event {
+        Event::KeyDown { scancode: Some(key), repeat: false, .. } => kbm.key(key as u32, true),
+        Event::KeyUp { scancode: Some(key), .. } => kbm.key(key as u32, false),
+        Event::MouseMotion { xrel, yrel, .. } => kbm.mouse_motion(xrel, yrel),
+        Event::MouseButtonDown { mouse_btn, .. } | Event::MouseButtonUp { mouse_btn, .. } => {
+            let button = mouse_btn as u8; // SDL's numbered mouse buttons (1..=5)
+            if (1..=5).contains(&button) {
+                kbm.mouse_button(button, matches!(event, Event::MouseButtonDown { .. }));
             }
-            Event::KeyUp {
-                scancode: Some(key),
-                ..
-            } => self.keys.retain(|&k| k != key),
-            Event::MouseButtonDown { mouse_btn, .. } => self.buttons |= mouse_button(mouse_btn),
-            Event::MouseButtonUp { mouse_btn, .. } => self.buttons &= !mouse_button(mouse_btn),
-            Event::MouseWheel { y, direction, .. } => {
-                let y = if direction == MouseWheelDirection::Flipped {
-                    -y
-                } else {
-                    y
-                };
-                if y > 0.0 {
-                    self.wheel |= mask::UP;
-                } else if y < 0.0 {
-                    self.wheel |= mask::DOWN;
-                }
-            }
-            Event::MouseMotion { xrel, yrel, .. } => {
-                self.motion[0] += xrel;
-                self.motion[1] += yrel;
-            }
-            _ => {}
         }
+        _ => {}
     }
+}
 
-    fn apply(&self, s: &mut SvPadState) {
-        use Scancode::*;
-        let keys = [
-            (Return, mask::CROSS),
-            (Space, mask::CROSS),
-            (Escape, mask::OPTIONS),
-            (Backspace, mask::TOUCHPAD),
-            (I, mask::TRIANGLE),
-            (C, mask::CIRCLE),
-            (Q, mask::L1),
-            (E, mask::R1),
-            (R, mask::L2),
-            (LShift, mask::L3),
-            (LCtrl, mask::R3),
-            (Up, mask::UP),
-            (Down, mask::DOWN),
-            (Left, mask::LEFT),
-            (Right, mask::RIGHT),
-        ];
-        let pressed = |k| self.keys.contains(&k);
-        let mut buttons = self.buttons | self.wheel;
-        for (key, bit) in keys {
-            if pressed(key) {
-                buttons |= bit;
-            }
-        }
-        s.press(buttons);
-        let axis = |negative, positive, real| match (pressed(negative), pressed(positive)) {
-            (true, false) => 0,
-            (false, true) => 255,
-            _ => real,
-        };
-        s.lx = axis(A, D, s.lx);
-        s.ly = axis(W, S, s.ly);
-        let aim = |delta: f32, gamepad| {
-            let mouse = (128.0 + delta * 8.0).clamp(0.0, 255.0) as u8;
-            if mouse.abs_diff(128) > gamepad {
-                Some(mouse)
-            } else {
-                None
-            }
-        };
-        if let Some(mouse) = aim(self.motion[0], s.rx.abs_diff(128)) {
-            s.rx = mouse;
-        }
-        if let Some(mouse) = aim(self.motion[1], s.ry.abs_diff(128)) {
-            s.ry = mouse;
-        }
+fn remap_device(id: &DeviceIdentity) -> DeviceInfo {
+    DeviceInfo {
+        id: DeviceId { guid: id.guid.clone(), serial: id.serial.clone().unwrap_or_default() },
+        class: DeviceClass::from_u8(id.class),
+        name: id.name.clone(),
     }
 }
-fn mouse_button(button: MouseButton) -> u32 {
-    match button {
-        MouseButton::Left => mask::SQUARE,
-        MouseButton::Right => mask::R2,
-        MouseButton::X1 => mask::L2,
-        _ => 0,
+
+fn pad_sample(state: SvPadState) -> PadSample {
+    PadSample { buttons: state.buttons, lx: state.lx, ly: state.ly, rx: state.rx, ry: state.ry,
+        l2: state.l2, r2: state.r2 }
+}
+
+// Strength in SDL's Sony payload is packed, not byte-aligned for zone modes.
+// The v2 encoder in guest.rs establishes these exact modes and offsets.
+fn scale_effect(blob: &mut [u8; shared::EFFECT_SIZE], scale: f32) {
+    if scale >= 1.0 { return; }
+    let scaled = |force: u32| ((force as f32 * scale).round() as u32).min(8);
+    for (enabled, at) in [(0x04, 10), (0x08, 21)] {
+        if blob[0] & enabled == 0 { continue; }
+        let effect = &mut blob[at..at + 11];
+        let disable = match effect[0] {
+            _ if scale == 0.0 => true,
+            0x25 => {
+                let force = scaled(u32::from(effect[3] & 7) + 1);
+                effect[3] = force.saturating_sub(1) as u8;
+                force == 0
+            }
+            0x21 | 0x26 => {
+                let mut flags = u16::from_le_bytes([effect[1], effect[2]]);
+                let old = u32::from_le_bytes(effect[3..7].try_into().unwrap());
+                let mut new = 0;
+                for zone in 0..10 {
+                    if flags & (1 << zone) != 0 {
+                        let force = scaled(((old >> (3 * zone)) & 7) + 1);
+                        if force == 0 { flags &= !(1 << zone); }
+                        else { new |= (force - 1) << (3 * zone); }
+                    }
+                }
+                effect[1..3].copy_from_slice(&flags.to_le_bytes());
+                effect[3..7].copy_from_slice(&new.to_le_bytes());
+                flags == 0
+            }
+            _ => false, // opaque v1 effects: no inferred strength field
+        };
+        if disable { effect.fill(0); effect[0] = 5; }
     }
 }
 
@@ -404,7 +363,9 @@ pub struct InputOwner {
     raw: [SvPadState; PORTS],
     published: [SvPadState; PORTS],
     generation: [u64; PORTS],
-    desktop: Desktop,
+    desktop: KbmState,
+    sampled_kbm: Option<PadSample>,
+    last_pump_us: u64,
     keyboard: bool,
     fallback: bool,
     window: Option<u32>,
@@ -465,7 +426,9 @@ impl InputOwner {
             generation: std::array::from_fn(|p| {
                 shared::read_raw(p as i32).map_or(0, |s| s.connect_generation)
             }),
-            desktop: Desktop::default(),
+            desktop: KbmState::default(),
+            sampled_kbm: None,
+            last_pump_us: shared::clock_us(),
             keyboard,
             fallback,
             window: None,
@@ -482,6 +445,16 @@ impl InputOwner {
     pub fn set_window(&mut self, window: &sdl3::video::Window) {
         self.window = Some(window.id());
         self.focused = window.has_input_focus();
+    }
+
+    /// Freeze guest controls without disconnecting devices. The raw snapshot
+    /// remains available to the overlay and device lifecycle still runs.
+    pub fn set_ui_capture(&mut self, captured: bool) {
+        if captured {
+            self.desktop.clear();
+            self.sampled_kbm = None;
+        }
+        shared::set_captured(captured && !self.closed);
     }
 
     pub fn set_remap_transform(&mut self, remap: Option<RemapTransform>) {
@@ -515,6 +488,7 @@ impl InputOwner {
                 self.ordered.retain(|&id| id != which);
                 if let Some(port) = self.port(which) {
                     self.pads[port] = None;
+                    sv_input_remap::global().set_device(port, None);
                     self.bindings.remove(port);
                     self.bind_waiting();
                     self.publish();
@@ -537,7 +511,8 @@ impl InputOwner {
             } if Some(window_id) == self.window => match win_event {
                 WindowEvent::FocusLost => {
                     self.focused = false;
-                    self.desktop = Desktop::default();
+                    self.desktop.clear();
+            self.sampled_kbm = None;
                 }
                 WindowEvent::FocusGained => self.focused = true,
                 WindowEvent::CloseRequested => self.close(),
@@ -549,9 +524,10 @@ impl InputOwner {
                 && event.get_window_id() == self.window =>
             {
                 if desktop_captured {
-                    self.desktop = Desktop::default();
+                    self.desktop.clear();
+            self.sampled_kbm = None;
                 } else {
-                    self.desktop.event(event);
+                    kbm_event(&mut self.desktop, event);
                 }
             }
             _ => {}
@@ -591,6 +567,7 @@ impl InputOwner {
                     let _ = handle.sensor_set_enabled(sensor, true);
                 }
             }
+            sv_input_remap::global().set_device(port, Some(remap_device(&identity)));
             self.pads[port] = Some(Device {
                 id,
                 identity,
@@ -633,9 +610,15 @@ impl InputOwner {
                 state.connected = 1;
                 state.device_class = 5;
             }
-            if port == 0 && self.keyboard && self.focused {
-                self.desktop.apply(&mut state);
-            }
+            let raw_pad = (raw.connected != 0).then(|| pad_sample(raw));
+            let kbm = (port == 0).then_some(self.sampled_kbm).flatten();
+            let map_source = raw_pad.map(|_| pad_sample(state));
+            let remapped = sv_input_remap::global().process_with_source(
+                port, raw_pad.as_ref(), map_source.as_ref(), kbm.as_ref(),
+            );
+            state.buttons = remapped.buttons;
+            (state.lx, state.ly, state.rx, state.ry) = (remapped.lx, remapped.ly, remapped.rx, remapped.ry);
+            (state.l2, state.r2) = (remapped.l2, remapped.r2);
             state.timestamp_us = self.published[port].timestamp_us;
             if state != self.published[port] || self.raw[port].timestamp_us != raw.timestamp_us {
                 state.timestamp_us = now;
@@ -657,19 +640,21 @@ impl InputOwner {
             return;
         }
         // A Sony serial may become available only after enhanced BT reports.
-        for pad in self.pads.iter_mut().flatten() {
+        for (port, pad) in self.pads.iter_mut().enumerate().filter_map(|(p, d)| d.as_mut().map(|d| (p, d))) {
             if pad.identity.serial.is_none() {
                 pad.identity.serial = pad.handle.serial_number().filter(|v| !v.is_empty());
                 self.bindings.known[pad.history]
                     .0
                     .serial
                     .clone_from(&pad.identity.serial);
+                if pad.identity.serial.is_some() { sv_input_remap::global().set_device(port, Some(remap_device(&pad.identity))); }
             }
         }
-        self.publish();
-        self.desktop.motion = [0.0; 2];
-        self.desktop.wheel = 0;
         let now = shared::clock_us();
+        let dt = (now.saturating_sub(self.last_pump_us) as f32 * 0.000001).max(0.001);
+        self.last_pump_us = now;
+        self.sampled_kbm = (self.keyboard && self.focused).then(|| self.desktop.sample(&sv_input_remap::global().current().kbm, dt));
+        self.publish();
         for _ in 0..256 {
             let Some(output) = shared::next_output() else {
                 break;
@@ -677,7 +662,22 @@ impl InputOwner {
             if output.generation == self.generation[output.port]
                 && let Some(pad) = &mut self.pads[output.port]
             {
-                pad.command(output.command, now);
+                let remap = sv_input_remap::global();
+                let command = match output.command {
+                    Command::Vibration(large, small) => {
+                        let (large, small) = remap.scale_vibration(output.port, large, small);
+                        Command::Vibration(large, small)
+                    }
+                    Command::Lightbar(r, g, b) => {
+                        let [r, g, b] = remap.lightbar(output.port, [r, g, b]);
+                        Command::Lightbar(r, g, b)
+                    }
+                    Command::Trigger(mut effect) => {
+                        scale_effect(&mut effect, remap.trigger_strength(output.port));
+                        Command::Trigger(effect)
+                    }
+                };
+                pad.command(command, now);
             }
         }
         for pad in self.pads.iter_mut().flatten() {
@@ -702,9 +702,12 @@ impl InputOwner {
             return;
         }
         self.closed = true;
-        self.desktop = Desktop::default();
+        self.desktop.clear();
+            self.sampled_kbm = None;
         self.pads = std::array::from_fn(|_| None);
+        for port in 0..PORTS { sv_input_remap::global().set_device(port, None); }
         self.publish();
+        shared::set_captured(false);
         self.drain_record();
     }
 }

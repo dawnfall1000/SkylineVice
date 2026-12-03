@@ -24,6 +24,10 @@ use std::sync::{Arc, Mutex};
 
 use crate::frame_primary::{PrimarySubmission, RecordedPrimary};
 use crate::vk_device::lock_renderer_pool;
+use sv_quality::overlay::{OutputDesc, Overlay, Target, VulkanContext};
+#[path = "startup_overlay_mount.rs"]
+mod startup_overlay_mount;
+use startup_overlay_mount::MountedOverlay;
 
 static NEXT_OUTPUT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -51,12 +55,17 @@ pub(crate) struct RendererOutput {
     frame_output: Option<FrameOutput>,
     capture_window: Option<TitleFrameCaptureWindow>,
     composition: Option<Arc<CompositionPipeline>>,
+    overlay: Option<MountedOverlay>,
     sampler_anisotropy_enabled: bool,
     max_sampler_anisotropy: f32,
     relative_present_timing: std::result::Result<vk::Flags, &'static str>,
 }
 
 impl RendererOutput {
+    pub(crate) fn overlay_input(&mut self) -> Option<&mut Overlay> {
+        self.overlay.as_mut()?.input()
+    }
+
     /// Fetch the existing HWND and instance only for the selected diagnostic epoch.
     pub(crate) fn begin_frame_capture(
         output: &Mutex<Self>,
@@ -446,6 +455,14 @@ impl RendererOutput {
                 primary.access == vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
                 "recorded primary does not have the expected color attachment access"
             );
+            let (extent, _, _) = self.settings();
+            // The final title store is already recorded; LOAD composites onto this
+            // exact acquired image and leaves its attachment layout unchanged.
+            let overlay_recorded = if let Some(overlay) = self.overlay.as_mut() {
+                unsafe { overlay.record(commands, frame.command_buffer(), &Target {
+                    image: primary.image, view: primary.view, extent, layout: primary.layout,
+                })? }
+            } else { false };
             let output = self
                 .frame_output
                 .as_mut()
@@ -473,11 +490,15 @@ impl RendererOutput {
                     vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
                     Some(title_image),
                 )?;
+                if overlay_recorded && let Some(overlay) = self.overlay.as_mut() {
+                    overlay.submitted(submitted);
+                }
                 let present = output.present(lease);
                 Ok(PrimarySubmission::new(submitted, present))
             }
         })();
         if result.is_err() {
+            if let Some(overlay) = self.overlay.as_mut() { overlay.fail(); }
             self.abandon_primary_after_error(commands, lease);
         }
         result
@@ -532,6 +553,7 @@ impl Drop for RendererOutput {
         }
         drop(self.frame_output.take());
         unsafe {
+            if let Some(mut overlay) = self.overlay.take() { overlay.destroy(); }
             for view in self.views.drain(..).chain(self.companion_views.drain(..)) {
                 self.device.destroy_image_view(view, None);
             }
@@ -578,6 +600,7 @@ pub(crate) fn create_output(
             frame_output: None,
             capture_window: TitleFrameCaptureWindow::from_window(window),
             composition: None,
+            overlay: None,
             sampler_anisotropy_enabled: pool.core_features.sampler_anisotropy == vk::TRUE,
             max_sampler_anisotropy: pool.max_sampler_anisotropy,
             relative_present_timing: Err("swapchain timing has not been queried"),
@@ -755,6 +778,13 @@ pub(crate) fn create_output(
             output.companion_views.len(),
             pool.family
         );
+        let desc = OutputDesc { format: output.settings().1, color_space: output.color_space, paper_white_nits: 203.0 };
+        match MountedOverlay::new(VulkanContext {
+            instance, physical_device: pool.physical, device: &pool.device, queue_family: pool.family,
+        }, desc) {
+            Ok(mount) => output.overlay = Some(mount),
+            Err(error) => eprintln!("SkylineVice overlay unavailable: {error:#}"),
+        }
         Ok(output)
     }
 }

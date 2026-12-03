@@ -75,6 +75,7 @@ pub struct StartupDesktop {
     window_id: u32,
     focused: bool,
     closed: bool,
+    ui_capture: bool,
     mouse_remainder: [f32; 2],
 }
 
@@ -92,12 +93,20 @@ impl StartupDesktop {
             window_id: window.id(),
             focused: window.has_input_focus(),
             closed: false,
+            ui_capture: false,
             mouse_remainder: [0.0; 2],
         };
         if input.focused {
             input.connect_desktop();
         }
         input
+    }
+
+    pub fn set_ui_capture(&mut self, capture: bool) {
+        if capture && !self.ui_capture {
+            self.reset_desktop(false);
+        }
+        self.ui_capture = capture;
     }
 
     pub fn handle_event(&mut self, event: &Event) {
@@ -121,7 +130,7 @@ impl StartupDesktop {
                 WindowEvent::CloseRequested => self.close(),
                 _ => {}
             },
-            _ if self.focused
+            _ if self.focused && !self.ui_capture
                 && event.get_window_id() == Some(self.window_id)
                 && !self.modal.is_some_and(|query| unsafe { query() }) =>
             {
@@ -247,7 +256,7 @@ impl StartupDesktop {
     /// Call after draining this window's events. SDL owns event pumping.
     pub fn finish_pump(&mut self, window: &Window) {
         let mouse_wanted =
-            self.focused && !self.closed && self.mouse_open.is_some_and(|query| unsafe { query() });
+            self.focused && !self.closed && !self.ui_capture && self.mouse_open.is_some_and(|query| unsafe { query() });
         unsafe {
             use sdl3::sys::mouse::{
                 SDL_GetWindowRelativeMouseMode, SDL_SetWindowRelativeMouseMode,

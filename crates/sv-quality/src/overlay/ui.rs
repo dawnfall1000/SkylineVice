@@ -52,7 +52,7 @@ impl UiCore {
     }
 
     pub fn controls_active(&self) -> bool {
-        self.state.tab == Tab::Controls
+        self.state.tab == super::panel::Tab::Controls
     }
 
     pub fn capturing(&self) -> bool {
@@ -281,6 +281,7 @@ pub fn headless_graphics_pages() -> anyhow::Result<Vec<(&'static str, usize, usi
         timing: &timing,
         gpu_timing_supported: false,
         hotkey: "F10",
+        controls: &super::controls::Feed::default(),
     };
     let request = FrameRequest {
         display: [1280, 720],

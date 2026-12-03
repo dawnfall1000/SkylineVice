@@ -3311,17 +3311,40 @@ impl StartupOutput {
     }
 
     fn pump_events(&mut self) {
+        use sdl3::event::Event;
+        let window_id = self._window.id();
+        let (width, height) = self._window.size();
+        let mut output = self._output.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(overlay) = output.overlay_input() {
+            overlay.set_window_logical_size(width as f32, height as f32);
+        }
         for event in self.events.poll_iter() {
-            // Overlay consumers can inspect this same event before deciding
-            // whether its desktop controls should enter the virtual pad.
-            self.input.handle_event(&event, false);
-            if matches!(event, sdl3::event::Event::Quit { .. }) {
+            let mut captured = false;
+            let mut open = false;
+            if let Some(overlay) = output.overlay_input() {
+                if event.get_window_id().is_none_or(|id| id == window_id) {
+                    captured = overlay.handle_event(&event);
+                }
+                open = overlay.is_open();
+            }
+            // Capture before publishing any hotplug-triggered pad sample.
+            // Lifecycle events still reach both owners when controls are captured.
+            self.input.set_ui_capture(open);
+            self.desktop.set_ui_capture(open);
+            self.input.handle_event(&event, open || captured);
+            if matches!(event, Event::Quit { .. }) {
                 self.desktop.close();
-            } else {
+            } else if !captured || matches!(event, Event::Window { .. }) {
                 self.desktop.handle_event(&event);
             }
         }
         self.input.finish_pump();
+        let open = output.overlay_input().is_some_and(|overlay| {
+            overlay.poll_controller_toggle();
+            overlay.is_open()
+        });
+        self.input.set_ui_capture(open);
+        self.desktop.set_ui_capture(open);
         self.desktop.finish_pump(&self._window);
     }
 
@@ -3467,6 +3490,10 @@ fn app_output() -> Result<AppOutputFacts> {
 }
 
 
+fn guarded_app_output(image: *const u8) -> Result<AppOutputFacts> {
+    app_output().or_else(|error| crate::startup_quality_live::recurring_facts(image).ok_or(error))
+}
+
 /// # Safety
 /// The pointer must be the current guarded title image on the renderer worker.
 #[unsafe(no_mangle)]
@@ -3523,7 +3550,7 @@ pub unsafe extern "sysv64" fn skylinevice_app_primary_extent(image: *const u8) -
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_app_ratio_axis(image: *const u8, axis: u32) -> u32 {
     let result = catch_unwind(|| -> Result<u32> {
-        let output = app_output()?;
+        let output = guarded_app_output(image)?;
         ensure!(
             unsafe { app_title_mode(image) } == output.title_mode,
             "title display policy changed before computing app ratio"
@@ -3563,7 +3590,7 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
     new: *const u8,
 ) -> bool {
     effect_bridge("app listeners", || {
-        app_output()?;
+        guarded_app_output(image)?;
         let address = |rva| image.wrapping_add(rva) as usize;
         let nodes = [0x0afa_2318, 0x0afa_23c0, 0x0afa_2468, 0x0afb_9020].map(address);
         let receivers = [0x0afa_22a0, 0x0afa_2348, 0x0afa_23f0, 0x0af1_8880].map(address);
@@ -3604,7 +3631,7 @@ pub unsafe extern "sysv64" fn skylinevice_app_retain_mode(
     app: *const u8,
 ) -> bool {
     effect_bridge("app mode", || {
-        let output = app_output()?;
+        let output = guarded_app_output(image)?;
         let word = |offset| unsafe { app.add(offset).cast::<u32>().read_unaligned() };
         let requested = [word(0xe00), word(0xe04)];
         ensure!(
@@ -3631,6 +3658,7 @@ pub unsafe extern "sysv64" fn skylinevice_app_retain_mode(
                     == image.wrapping_add(0x01d3_b6b0),
             "unverified app settings virtual owner"
         );
+        crate::startup_quality_live::publish_owner(image, app, output);
         eprintln!(
             "SkylineVice retained active SDL display {} and Vulkan output for the unchanged title mode {:?}",
             output.mode.display, requested
@@ -3647,7 +3675,7 @@ pub unsafe extern "sysv64" fn skylinevice_app_sdr_policy(
     color: *const u8,
 ) -> bool {
     effect_bridge("app color policy", || {
-        let output = app_output()?;
+        let output = guarded_app_output(image)?;
         ensure!(
             unsafe { color.add(0x1c).read() } == 0,
             "unsupported app HDR request"
