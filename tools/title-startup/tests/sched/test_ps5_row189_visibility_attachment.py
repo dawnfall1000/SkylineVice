@@ -83,7 +83,7 @@ def compile_fixture(extra='', *, tag='visibility_fixture'):
                                   PLACEMENT_FIXTURE.index('\nmod vk_device {')]
     for key, text in {
         '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
-        '__LOCK__': extract('unsafe fn frame_ring_lock'),
+        '__LOCK__': extract('pub(crate) unsafe fn frame_ring_lock'),
         '__TRANSITION__': transition[start:end],
         '__PLAN__': (SRC / 'post/startup_transient_placement_plan.rs').as_posix(),
         '__OWNER__': (SRC / 'sched/startup_row252_placement.rs').as_posix(),
@@ -143,7 +143,7 @@ mod vk_device {
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn fixture_extent(base: usize) -> u64 {
-    use startup_output::startup_transient_transition::row252_placement::*;
+    use sched::row252_placement::*;
     use startup_prim_viewlists::ViewLane;
     let key = TransientKey::Native { cell: 0x0d069c00, ordinal: 0 };
     let Some(root) = find_placed_transient(base as *const u8, key).unwrap() else { return 0; };

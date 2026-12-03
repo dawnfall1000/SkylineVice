@@ -16,7 +16,8 @@
 //! The stock recreation tears down preceding backing storage at 0x01BC7EBC;
 //! 0x063D1D1B and 0x063D1D82 retire aliases before roots at teardown.
 
-use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};

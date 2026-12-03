@@ -125,7 +125,7 @@ mod startup_output {
     use anyhow::Result;
     use std::panic::catch_unwind;
     __BRIDGE__
-    type TitleLockOperation = unsafe extern "sysv64" fn(*mut u8);
+    use crate::startup_title_memory::TitleLockOperation;
     __LOCK__
     pub(crate) mod startup_transient_transition {
         use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
@@ -137,9 +137,14 @@ mod startup_output {
         __TRANSITION__
         #[path = "__PLAN__"]
         pub(crate) mod placement_plan;
-        #[path = "__OWNER__"]
-        pub(crate) mod row252_placement;
     }
+}
+mod startup_title_memory {
+    pub(crate) type TitleLockOperation = unsafe extern "sysv64" fn(*mut u8);
+}
+mod sched {
+    #[path = "__OWNER__"]
+    pub(crate) mod row252_placement;
 }
 #[path = "__FRAME__"]
 mod startup_frame_commands;
@@ -184,7 +189,7 @@ mod vk_device {
 }
 use ash::vk;
 use anyhow::{Context, Result, ensure};
-use startup_output::startup_transient_transition::row252_placement::*;
+use sched::row252_placement::*;
 
 fn guest(backing: usize) -> TransientKey { TransientKey::Guest { backing } }
 
@@ -392,7 +397,7 @@ def compile_fixture():
     output = (SRC / "startup_output.rs").read_text(encoding="utf-8")
     b0 = output.index("pub(super) fn effect_bridge_result")
     bridge = output[b0:output.index("\n}", b0) + 2]
-    l0 = output.index("unsafe fn frame_ring_lock")
+    l0 = output.index("pub(crate) unsafe fn frame_ring_lock")
     lock = output[l0:output.index("\n}", l0) + 2]
     text = (FIXTURE.replace("__BRIDGE__", bridge).replace("__LOCK__", lock)
             .replace("__TRANSITION__", transition_text[start:stop])

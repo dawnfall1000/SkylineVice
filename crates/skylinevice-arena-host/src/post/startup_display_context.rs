@@ -1,6 +1,7 @@
 //! Six context targets from 03FD0D08 -> 03869E00 and their three stock aliases.
 
-use super::{AttachmentBinding, AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::{AttachmentBinding, StartupClear};
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_device::with_startup_device;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_output::startup_transient_transition::TransientViews;

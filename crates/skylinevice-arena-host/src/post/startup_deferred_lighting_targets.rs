@@ -21,7 +21,8 @@
 //! own refs. The stock CPU recipe reader at 0x02529A9A–0x02529ABA must use
 //! the typed formats below once lowered; there is no guest wrapper or PSO.
 
-use super::{AttachmentBinding, AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::{AttachmentBinding, StartupClear};
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::renderer_resources::with_startup_deferred_lighting;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_guard_log::effect_bridge_result;

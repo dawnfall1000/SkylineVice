@@ -1,6 +1,6 @@
 //! Arena bridge for regular UI output composition.
 
-use super::super::{
+use super::{
     CameraStep, StartupCameraBindings, WORKER_CONTEXT, effect_bridge, read_camera_float,
     regular_frame_admitted, with_effect_owner,
 };
@@ -175,7 +175,7 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                 );
                 if let Some(activation) = state.projection_activation.take() {
                     let parameters = unsafe { activation.capture(image, tls) }?;
-                    if super::super::trace_renderer_frame(state.frame.epoch()) {
+                    if super::trace_renderer_frame(state.frame.epoch()) {
                         eprintln!(
                             "SkylineVice retained regular camera parameters {:?}, {} bytes and phase 11 mask {:#x}",
                             state.frame, parameters.bytes.len(), parameters.phase_masks[11],
@@ -232,7 +232,7 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                 state.primary_write = Some(write);
                 cameras.active = Some(camera);
                 frame.camera = Some(bindings);
-                if super::super::trace_renderer_frame(state.frame.epoch()) {
+                if super::trace_renderer_frame(state.frame.epoch()) {
                     eprintln!(
                         "SkylineVice composited regular color {color:#x} into primary slot {} for {:?}",
                         frame.output_slot, state.frame

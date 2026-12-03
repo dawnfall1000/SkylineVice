@@ -3,14 +3,9 @@
 //! fixed state, vertices and selection of the live constant source.
 
 use anyhow::{Context, Result, bail, ensure};
-use ash::vk;
 
 use crate::startup_callback_render::{INPUT, LOCATION, OUTPUT, Op, PUSH_CONSTANT, Spirv};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
-
-pub(crate) use crate::startup_regular_blit_state::{
-    BLIT_COLOUR_VERTEX_STRIDE, blit_colour_attributes, blit_colour_constants, blit_colour_range,
-};
 
 /// Produce `[vertex, fragment]` SPIR-V from the actual mounted shader pair.
 /// The fragment stage uses no descriptors. Its original SRT pointer resolves

@@ -100,6 +100,8 @@ mod startup_prim_agcdirect;
 pub(crate) mod default_readers;
 #[path = "frame/startup_regular_decoration_mode.rs"]
 pub(crate) mod startup_regular_decoration_mode;
+#[path = "abi/startup_arena_regular_composition.rs"]
+mod startup_arena_regular_composition;
 #[path = "ui/startup_regular_ui.rs"]
 pub(crate) mod startup_regular_ui;
 #[path = "sched/startup_regular_camera.rs"]
@@ -263,13 +265,13 @@ mod startup_ptx_prerender;
 mod startup_taa_utilities;
 #[path = "post/startup_output/startup_transient_b2_b5.rs"]
 pub(crate) mod startup_transient_b2_b5;
-#[path = "frame/startup_output/startup_nested_display_bank.rs"]
+#[path = "post/startup_nested_display_bank.rs"]
 pub(crate) mod startup_nested_display_bank;
 #[path = "frame/startup_output/startup_nested_display_buffers.rs"]
 pub(crate) mod startup_nested_display_buffers;
 #[path = "frame/startup_output/startup_nested_display_grid_buffers.rs"]
 pub(crate) mod startup_nested_display_grid_buffers;
-#[path = "frame/startup_output/startup_nested_display_dimensions.rs"]
+#[path = "post/startup_nested_display_dimensions.rs"]
 pub(crate) mod startup_nested_display_dimensions;
 #[path = "sched/startup_row179_recipe_states.rs"]
 pub(crate) mod startup_row179_recipe_states;
@@ -4405,7 +4407,7 @@ pub extern "sysv64" fn skylinevice_publish_startup_font(cpu: usize, wrapper: usi
 }
 
 
-unsafe fn frame_ring_lock(image: *mut u8) -> (TitleLockOperation, TitleLockOperation, *mut u8) {
+pub(crate) unsafe fn frame_ring_lock(image: *mut u8) -> (TitleLockOperation, TitleLockOperation, *mut u8) {
     // The pinned PE has the original recursive lock and unlock at these RVAs.
     unsafe {
         (

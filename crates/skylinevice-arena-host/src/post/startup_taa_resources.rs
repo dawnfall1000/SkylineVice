@@ -6,7 +6,8 @@
 //! Neither uniform's constructor supplies defined initial bytes: its source
 //! points to newly reserved stack scratch without any intervening stores.
 
-use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::vk_device::with_startup_device;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;

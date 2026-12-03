@@ -1,6 +1,7 @@
 //! FreezeFrame's mounted CPU state and capture attachment, before draw lowering.
 
-use super::{AttachmentSpec, OwnedAttachment, StartupClear};
+use crate::startup_targets::StartupClear;
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment};
 use crate::vk_device::with_startup_device;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};

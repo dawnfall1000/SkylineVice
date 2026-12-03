@@ -5,9 +5,8 @@ use crate::startup_frame_commands::{FrameCommands, SubmittedFrame};
 use anyhow::{Error, Result, ensure};
 use ash::{Device, Instance, vk};
 
-use super::{
-    AttachmentBinding, AttachmentSpec, OwnedAttachment, StartupClear, TitleAttachmentDesc,
-};
+use crate::startup_targets::{AttachmentBinding, StartupClear, TitleAttachmentDesc};
+use crate::vk_targets::{AttachmentSpec, OwnedAttachment};
 
 /// Zero-key target factories in the retail regular-callback handoff.
 #[derive(Clone, Copy, Debug)]

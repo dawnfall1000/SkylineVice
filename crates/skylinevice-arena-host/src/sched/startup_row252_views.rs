@@ -1,7 +1,7 @@
 //! Row-252 placement policy and adapters for the primitive view registries.
 
 use crate::vk_device::with_startup_device;
-use crate::startup_output::startup_transient_transition::row252_placement::{
+use crate::sched::row252_placement::{
     NativeTransientDesc, PlacedHandle, STATUS_ALLOCATION, STATUS_NATIVE, TransientKey,
     enroll_native_transient, find_placed_transient, place_native_only_slots,
     retire_transient_placements,

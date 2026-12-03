@@ -15,9 +15,6 @@ use std::sync::{Arc, Mutex};
 #[path = "startup_transient_placement_plan.rs"]
 #[allow(dead_code)] // plan_non_aliasing is kept for initialized resources.
 pub(crate) mod placement_plan;
-#[path = "../sched/startup_row252_placement.rs"]
-#[allow(dead_code)] // Lookup API for row 189, hair tail A and deferred-view consumers.
-pub(crate) mod row252_placement;
 
 const MODE: usize = 0x0e39_4158;
 const REQUEST: usize = 0x0afb_ee19;
@@ -38,7 +35,7 @@ pub(crate) struct TransientTexture {
     pub(crate) last_pass: u16,
     pub(crate) image: vk::Image,
     pub(crate) views: TransientViews,
-    lease: Arc<dyn Send + Sync>,
+    pub(crate) lease: Arc<dyn Send + Sync>,
 }
 
 impl TransientTexture {
@@ -66,7 +63,7 @@ pub(crate) struct TransientColorView {
     pub(crate) range: vk::ImageSubresourceRange,
 }
 
-static TEXTURES: Mutex<BTreeMap<(usize, usize), TransientTexture>> = Mutex::new(BTreeMap::new());
+pub(crate) static TEXTURES: Mutex<BTreeMap<(usize, usize), TransientTexture>> = Mutex::new(BTreeMap::new());
 
 /// # Safety
 /// The real title registration supplies a live backing descriptor with an
@@ -169,7 +166,7 @@ pub(crate) unsafe fn acquire_transient_texture(
     Ok(texture.clone())
 }
 
-unsafe fn backing_id(backing: usize) -> Result<u16> {
+pub(crate) unsafe fn backing_id(backing: usize) -> Result<u16> {
     ensure!(backing != 0, "missing stock transient backing");
     let fields = unsafe {
         (backing as *const u8)
@@ -184,7 +181,7 @@ unsafe fn backing_id(backing: usize) -> Result<u16> {
     Ok(fields[1])
 }
 
-unsafe fn read<T: Copy>(base: *const u8, offset: usize) -> T {
+pub(crate) unsafe fn read<T: Copy>(base: *const u8, offset: usize) -> T {
     unsafe { base.add(offset).cast::<T>().read_unaligned() }
 }
 
@@ -274,15 +271,15 @@ pub(crate) unsafe fn resolve_transient_color_rebuild(
 const PLANNER_ACTIVE_POOLS: usize = 0x0e3e_1f28;
 const PLANNER_ALLOCATED_POOLS: usize = 0x0e3e_1f30;
 
-struct PlannerPool {
-    address: *mut u8,
+pub(crate) struct PlannerPool {
+    pub(crate) address: *mut u8,
     slab: usize,
     capacity: usize,
     stride: usize,
 }
 
 impl PlannerPool {
-    unsafe fn read(
+    pub(crate) unsafe fn read(
         image: *const u8,
         slot: usize,
         pool_rva: usize,
@@ -319,13 +316,13 @@ impl PlannerPool {
         })
     }
 
-    fn ordinal(&self, node: usize) -> Option<usize> {
+    pub(crate) fn ordinal(&self, node: usize) -> Option<usize> {
         let offset = node.checked_sub(self.slab)?;
         let ordinal = offset / self.stride;
         (offset.is_multiple_of(self.stride) && ordinal < self.capacity).then_some(ordinal)
     }
 
-    unsafe fn count(&self) -> Result<usize> {
+    pub(crate) unsafe fn count(&self) -> Result<usize> {
         let count = unsafe { read(self.address, 0x40) };
         ensure!(
             count <= self.capacity,
