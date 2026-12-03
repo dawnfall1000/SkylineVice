@@ -1,7 +1,7 @@
 //! CPU graphics-configuration warmup after the map Fog/GPS initializer.
 
 use super::{
-    ARCHIVE_STARTUP, Color, Depth, FixedState, MapWarmupCache, RETAIL_DEPTH_ONLY_DEFAULTS,
+    Color, Depth, FixedState, MapWarmupCache, RETAIL_DEPTH_ONLY_DEFAULTS,
     RETAIL_RASTER_DEFAULTS, attachments, effect_bridge_result, registered_vertex,
 };
 use crate::startup_effect_readiness::EffectReadiness;
@@ -36,27 +36,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_diagnostic(image: 
             return Ok(0);
         }
 
-        let (ready, technique) = {
-            let archive = ARCHIVE_STARTUP
-                .lock()
-                .ok()
-                .context("archive lock poisoned")?;
-            let archive = archive.as_ref().context("missing archive owner")?;
-            let effects = archive.composition.effects.as_ref().context("missing FXDB owner")?;
-            let im = archive.composition.im.as_ref().context("missing im owner")?;
-            let tail = archive
-                .composition.default_tail
-                .as_ref()
-                .context("missing default tail")?;
-            ensure!(tail.early_im_published, "early im is not published");
-            let link = &tail.prepared.early_im.techniques[0];
-            ensure!(
-                tail.prepared.early_im.effect_ordinal == im.ordinal
-                    && (link.technique, link.pass) == im.techniques[0],
-                "early im default technique identity changed"
-            );
-            (Arc::clone(&effects.readiness), im.techniques[0])
-        };
+        let (ready, technique) = crate::sched::archive_services::diagnostic_im()?;
         let vertex = registered_vertex()?;
         let effect = ready.effect("im").context("missing im effect")?;
         let selected = ready

@@ -112,3 +112,95 @@ pub(crate) struct AnimImgFilterBindings {
     pub(crate) technique: Option<u8>,
     pub(crate) semantics: [Option<SemanticId>; 7],
 }
+
+use anyhow::{Context, Result, ensure};
+use crate::startup_default_tail::RecipeRegistration;
+
+pub(crate) fn registered_vertex(destination: u32, words: &[u32]) -> Result<usize> {
+    let archive = ARCHIVE_STARTUP
+        .lock()
+        .ok()
+        .context("archive lock poisoned")?;
+    let archive = archive.as_ref().context("missing archive owner")?;
+    let tail = archive
+        .composition.default_tail
+        .as_ref()
+        .context("missing default vertex owner")?;
+    let im = archive.composition.im.as_ref().context("missing im vertex owner")?;
+    let slot = tail
+        .vertex_slots
+        .iter()
+        .find_map(|&(address, slot)| (address == destination).then_some(slot))
+        .context("missing map rectangle vertex declaration")?;
+    ensure!(
+        im.recipes.get(slot).copied() == Some(words)
+            && tail.prepared.registrations().iter().any(|entry| matches!(
+                entry,
+                RecipeRegistration::Vertex { destination: address, key }
+                    if *address == destination && key.words == words
+            )),
+        "map rectangle declaration changed"
+    );
+    Ok(slot)
+}
+pub(crate) fn diagnostic_im() -> Result<(Arc<EffectReadiness>, (usize, usize))> {
+    let archive = ARCHIVE_STARTUP
+        .lock()
+        .ok()
+        .context("archive lock poisoned")?;
+    let archive = archive.as_ref().context("missing archive owner")?;
+    let effects = archive.composition.effects.as_ref().context("missing FXDB owner")?;
+    let im = archive.composition.im.as_ref().context("missing im owner")?;
+    let tail = archive
+        .composition.default_tail
+        .as_ref()
+        .context("missing default tail")?;
+    ensure!(tail.early_im_published, "early im is not published");
+    let link = &tail.prepared.early_im.techniques[0];
+    ensure!(
+        tail.prepared.early_im.effect_ordinal == im.ordinal
+            && (link.technique, link.pass) == im.techniques[0],
+        "early im default technique identity changed"
+    );
+    Ok((Arc::clone(&effects.readiness), im.techniques[0]))
+}
+
+pub(crate) fn fog_vertex(words: &[u32]) -> Result<usize> {
+    let archive = ARCHIVE_STARTUP
+        .lock()
+        .ok()
+        .context("archive lock poisoned")?;
+    let im = archive
+        .as_ref()
+        .and_then(|owner| owner.composition.im.as_ref())
+        .context("missing im vertex owner")?;
+    im.recipes
+        .iter()
+        .position(|&candidate| candidate == words)
+        .context("missing fog vertex declaration")
+}
+
+pub(crate) fn verify_early_im(readiness: &Arc<EffectReadiness>, ordinal: usize) -> Result<()> {
+    let archive = ARCHIVE_STARTUP
+        .lock()
+        .ok()
+        .context("archive owner lock poisoned")?;
+    let archive = archive.as_ref().context("missing archive owner")?;
+    let im = archive.composition.im.as_ref().context("missing initial im owner")?;
+    let effects = archive
+        .composition.effects
+        .as_ref()
+        .context("missing mounted init owner")?;
+    let tail = archive
+        .composition.default_tail
+        .as_ref()
+        .context("missing default-tail owner")?;
+    ensure!(
+        tail.early_im_published
+            && Arc::ptr_eq(readiness, &effects.readiness)
+            && im.ordinal == ordinal
+            && tail.prepared.early_im.effect_ordinal == ordinal,
+        "late im does not match the mounted early owner"
+    );
+    Ok(())
+}

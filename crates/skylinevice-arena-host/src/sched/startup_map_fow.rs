@@ -1,7 +1,7 @@
 //! Main-thread fog-of-war declarations and CPU configuration warmup.
 
 use super::{
-    ARCHIVE_STARTUP, Color, Depth, FixedState, Program, RETAIL_DEPTH_ONLY_DEFAULTS,
+    Color, Depth, FixedState, Program, RETAIL_DEPTH_ONLY_DEFAULTS,
     RETAIL_RASTER_DEFAULTS, Side, StartupSamplerAndBlend, VertexDeclaration, WARMUP,
     effect_bridge_result, full_effects, intern,
 };
@@ -171,20 +171,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_fow_recipes(image:
         let [first, second] = plans;
         let programs = [first?, second?];
         let rect_vertex = super::registered_vertex()?;
-        let fog_vertex = {
-            let archive = ARCHIVE_STARTUP
-                .lock()
-                .ok()
-                .context("archive lock poisoned")?;
-            let im = archive
-                .as_ref()
-                .and_then(|owner| owner.composition.im.as_ref())
-                .context("missing im vertex owner")?;
-            im.recipes
-                .iter()
-                .position(|&words| words == VERTEX_WORDS)
-                .context("missing fog vertex declaration")?
-        };
+        let fog_vertex = crate::sched::archive_services::fog_vertex(VERTEX_WORDS)?;
         let attachments = [0x3d, 0x18, 0x57].map(|format| super::attachments(format, 0, 0));
         let blend = StartupSamplerAndBlend::new().blends;
         let states = [(0, 0), (0, 1), (1, 0)].map(|(color, raster)| FixedState {

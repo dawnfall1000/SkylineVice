@@ -1,5 +1,6 @@
 //! Scheduler-owned placement and target modules.
 
+pub(crate) mod archive_services;
 pub(crate) mod effect_services;
 pub(crate) mod renderer_banks;
 

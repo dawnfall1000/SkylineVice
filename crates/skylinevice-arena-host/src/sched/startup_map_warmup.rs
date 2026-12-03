@@ -1,7 +1,6 @@
 //! CPU render-configuration warmup after the original map stream request.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_default_tail::RecipeRegistration;
+use crate::sched::archive_services;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::BlendPreset;
 use crate::startup_fixed_state_presets::DepthOnlyState;
@@ -277,32 +276,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_warmup(image: *con
     .unwrap_or(2)
 }
 
+
 fn registered_vertex() -> Result<usize> {
-    let archive = ARCHIVE_STARTUP
-        .lock()
-        .ok()
-        .context("archive lock poisoned")?;
-    let archive = archive.as_ref().context("missing archive owner")?;
-    let tail = archive
-        .composition.default_tail
-        .as_ref()
-        .context("missing default vertex owner")?;
-    let im = archive.composition.im.as_ref().context("missing im vertex owner")?;
-    let slot = tail
-        .vertex_slots
-        .iter()
-        .find_map(|&(destination, slot)| (destination == DEFAULT_VERTEX).then_some(slot))
-        .context("missing map rectangle vertex declaration")?;
-    ensure!(
-        im.recipes.get(slot).copied() == Some(DEFAULT_VERTEX_WORDS)
-            && tail.prepared.registrations().iter().any(|entry| matches!(
-                entry,
-                RecipeRegistration::Vertex { destination, key }
-                    if *destination == DEFAULT_VERTEX && key.words == DEFAULT_VERTEX_WORDS
-            )),
-        "map rectangle declaration changed"
-    );
-    Ok(slot)
+    archive_services::registered_vertex(DEFAULT_VERTEX, DEFAULT_VERTEX_WORDS)
 }
 
 impl MapWarmupCache {
