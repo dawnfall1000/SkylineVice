@@ -17,7 +17,7 @@
 use anyhow::{Context, Result, bail};
 use ash::{Device, Instance, vk};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
+use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}};
 
 use crate::renderer_memory::with_startup_device;
 
@@ -39,6 +39,7 @@ const VT_ROOT: usize = 0x0A39_8DB8;
 const VT_DEPTH: usize = 0x0A39_8D78;
 const VT_COLOR: usize = 0x0A39_8CF8;
 const VT_VIEW: usize = 0x0A39_8DE0;
+const VT_TEXTURE_VIEW: usize = 0x0A29_5F50; // 01BC9780 record vtable
 const ALLOCATOR_CELL: usize = 0x0E79_11A8;
 const FORMAT_BITS: usize = 0x09E8_DC40; // dword per engine format-1
 const STATE_TABLE: usize = 0x09E8_0880; // dword per resource state kind
@@ -72,26 +73,47 @@ unsafe fn wr<T: Copy>(p: usize, v: T) {
 // target/prim-formats-api.md). Replace this module by that `use` when it lands.
 pub(crate) mod formats {
     //! Integrated: the central title table (`crate::startup_prim_formats`),
-    //! restricted to this owner's former non-block colour code set. Views are
-    //! created without a component mapping, so codes whose title lane route is
-    //! not identity (15/57/5B/41/73/7F) are refused (stock replay).
+    //! restricted to this owner's former non-block colour code set. Non-identity
+    //! lane routes (15/57/5B/41/73/7F) are refused (stock replay), except the codes in
+    //! `SWIZZLED_SAMPLED_CODES` (0x57), which sampled views serve with a component mapping.
     pub(crate) use crate::startup_prim_formats::EngineVkFormat;
 
-    const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x55, 0x56, 0x57, 0x5b, 0x73, 0x76, 0x7f];
+    const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x16, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x47, 0x55, 0x56, 0x57, 0x5b, 0x73, 0x76, 0x7f];
 
     pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
             return None;
         }
         crate::startup_prim_formats::engine_format_to_vk(code, view_mode)
-            .filter(|m| {
-                let i = ash::vk::ComponentSwizzle::IDENTITY;
-                let c = m.swizzle;
-                [c.r, c.g, c.b, c.a] == [i; 4]
-            })
+            .filter(|m| is_identity(m.swizzle))
+    }
+
+    /// Title lane routes that are a pure channel permutation of an identity-class Vulkan format.
+    /// Images of these codes are served only through *component-mapped sampled views* (the
+    /// mapping is the shared-table swizzle); attachment/storage views of them are refused
+    /// (stock replay). 0x57 = BGRA8 lane route (C08 `06327FEC`, stop r7-1a). 15/5B/41/73/7F keep
+    /// being refused until a caller needs them and their readers are proven.
+    const SWIZZLED_SAMPLED_CODES: &[u8] = &[0x57];
+
+    /// Mapping-aware table lookup used by the image and view builders of this owner.
+    pub(crate) fn engine_format_to_vk_mapped(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
+        if view_mode != 0 || !OWNER_CODES.contains(&code) {
+            return None;
+        }
+        crate::startup_prim_formats::engine_format_to_vk(code, view_mode)
+            .filter(|m| is_identity(m.swizzle) || SWIZZLED_SAMPLED_CODES.contains(&code))
+    }
+
+    pub(crate) fn is_identity(c: ash::vk::ComponentMapping) -> bool {
+        let i = ash::vk::ComponentSwizzle::IDENTITY;
+        [c.r, c.g, c.b, c.a] == [i; 4]
+    }
+
+    pub(crate) fn same_swizzle(a: ash::vk::ComponentMapping, b: ash::vk::ComponentMapping) -> bool {
+        [a.r, a.g, a.b, a.a] == [b.r, b.g, b.b, b.a]
     }
 }
-use formats::engine_format_to_vk;
+use formats::{engine_format_to_vk_mapped, is_identity, same_swizzle};
 
 // ---------------------------------------------------------------- pure engine math
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -340,13 +362,19 @@ fn mip_chain(w: u32, h: u32, d: u32) -> u32 {
     32 - w.max(h).max(d).max(1).leading_zeros()
 }
 
+/// BC formats whose title element is one 4x4 block (09E8DC40 entry 4 or 8 => 8 or 16 bytes).
+fn is_block_compressed(fmt: u8) -> bool {
+    matches!(fmt, 0x47 | 0x48 | 0x4a | 0x4b | 0x4d | 0x4e | 0x50 | 0x51 | 0x53 | 0x54 | 0x5f | 0x60 | 0x62 | 0x63)
+}
+
 /// Texel count of the linear mip chain (what stock stores at backing+8 as bytes/bytes-per-element,
 /// but computed without the console tiling size). Inferred substitute; see handoff.
 pub(crate) fn linear_elements(d: &Desc) -> Option<u64> {
     let mut total = 0u64;
+    let block = if is_block_compressed(d.fmt) { 4 } else { 1 };
     for m in 0..d.mips as u32 {
-        let w = (d.w as u64 >> m).max(1);
-        let h = (d.h as u64 >> m).max(1);
+        let w = (d.w as u64 >> m).max(1).div_ceil(block);
+        let h = (d.h as u64 >> m).max(1).div_ceil(block);
         let z = if d.kind == 3 { (d.cnt as u64 >> m).max(1) } else { 1 };
         total = total.checked_add(w.checked_mul(h)?.checked_mul(z)?)?;
     }
@@ -372,6 +400,9 @@ pub(crate) struct NativeImage {
     pub layers: u32,
     pub depth: bool,
     pub usage: vk::ImageUsageFlags,
+    /// Title lane route of the engine format as a component mapping (identity for most codes).
+    /// Applied to sampled views only.
+    pub swizzle: vk::ComponentMapping,
     views: Mutex<Vec<vk::ImageView>>,
 }
 impl Drop for NativeImage {
@@ -413,6 +444,16 @@ pub(crate) struct NativeBacking {
 pub(crate) struct StateBlock {
     pub states: Vec<u32>,
     pub generation: u64,
+}
+
+static RETIRED: Mutex<Option<std::collections::HashSet<usize>>> = Mutex::new(None);
+
+impl Drop for Token {
+    fn drop(&mut self) {
+        if let Ok(mut g) = RETIRED.lock() {
+            g.get_or_insert_with(Default::default).insert(self as *const Token as usize);
+        }
+    }
 }
 
 #[repr(C, align(16))]
@@ -479,6 +520,52 @@ pub(crate) fn resolve_view(image: usize, record: usize) -> Option<(Role, vk::Ima
         })
     })
 }
+/// Token-keyed lookup for native consumers that only hold the guest `+24` token (AGC bind /
+/// SetRenderTarget providers, the txd reader guards): returns (image base, record, backing, view).
+pub(crate) fn resolve_token(token: usize) -> Option<(usize, usize, usize, Role, vk::ImageView, Arc<NativeImage>, vk::ImageSubresourceRange)> {
+    let (image, record, backing) = owner_of_token(token)?;
+    let (role, view, img, range) = resolve_view(image, record)?;
+    Some((image, record, backing, role, view, img, range))
+}
+/// (image base, record address, backing address) owning a live native token, else None.
+pub(crate) fn owner_of_token(token: usize) -> Option<(usize, usize, usize)> {
+    if token == 0 || token & 15 != 0 {
+        return None;
+    }
+    let g = BANKS.lock().unwrap_or_else(|e| e.into_inner());
+    for (&image, bank) in g.as_ref()?.iter() {
+        for (&rec, r) in bank.records.iter() {
+            if &*r.token as *const Token as usize == token {
+                return Some((image, rec, r.backing));
+            }
+        }
+    }
+    None
+}
+/// Guard contract for `skylinevice_txd_view_edge`: None = not a texfamily token (txd/stock rules
+/// apply); Some(1) = live native token matching (backing, record) (op 1 retires record + backing);
+/// Some(-1) = stale/inconsistent (focused trap). Reads (op 0) answer 1, which the guard thunk
+/// turns into the focused UD2 until a native binder is wired through `resolve_token`.
+pub(crate) fn txd_guard(texture: usize, auxiliary: usize, token: usize, operation: u32) -> Option<i32> {
+    let token_only = texture == 0 && auxiliary == 0;
+    match owner_of_token(token) {
+        Some((image, rec, backing)) => {
+            if !token_only && (texture != backing || auxiliary != rec) {
+                return Some(-1);
+            }
+            if operation == 1 {
+                retire_record(image, rec);
+                retire_backing(image, backing);
+            }
+            Some(1)
+        }
+        // Retired native tokens stay recognised (address set, never dereferenced) so a stale
+        // reader traps instead of reading freed host memory as a console T#.
+        // At the destructor (op 1) the cut at 002F2490 may already have retired the backing, so a
+        // retired token only asks the stock body to skip its pool release (answer 1).
+        None => RETIRED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&token)).then_some(if operation == 1 { 1 } else { -1 }),
+    }
+}
 pub(crate) fn resolve_state(image: usize, backing: usize) -> Option<Vec<u32>> {
     with_bank(image, |b| b.states.get(&backing).map(|s| s.states.clone()))
 }
@@ -486,18 +573,56 @@ pub(crate) fn is_token(ptr: usize) -> bool {
     ptr != 0 && unsafe { rd::<u32>(ptr) } == TOKEN_MAGIC
 }
 
+// Shared-crate owners invalidate upload and binding state; isolated fixtures
+// can exercise this registry without pulling in the frame and UI modules.
+type RetirementObservers = (fn(usize, usize, vk::Image), fn(usize));
+static RETIREMENT_OBSERVERS: OnceLock<RetirementObservers> = OnceLock::new();
+
+pub(crate) fn register_retirement_observers(
+    backing: fn(usize, usize, vk::Image),
+    image: fn(usize),
+) {
+    RETIREMENT_OBSERVERS.get_or_init(|| (backing, image));
+}
+
+// Upload owners share the reader's layout ledger, without requiring it in standalone fixtures.
+type UploadLayout = fn(usize, vk::Image) -> Result<Option<vk::ImageLayout>>;
+type UploadPublish = fn(usize, vk::Image, Option<vk::ImageLayout>) -> Result<()>;
+static UPLOAD_OBSERVERS: OnceLock<(UploadLayout, UploadPublish)> = OnceLock::new();
+
+pub(crate) fn register_upload_observers(layout: UploadLayout, publish: UploadPublish) {
+    UPLOAD_OBSERVERS.get_or_init(|| (layout, publish));
+}
+
+pub(crate) fn tracked_upload_layout(image: usize, handle: vk::Image) -> Result<Option<vk::ImageLayout>> {
+    UPLOAD_OBSERVERS.get().map_or(Ok(None), |(layout, _)| layout(image, handle))
+}
+
+/// The producer ended a same-queue transfer write. `None` means it wrote only
+/// part of the image, so whole-image reader transitions are not valid yet.
+pub(crate) fn publish_upload_layout(image: usize, handle: vk::Image, layout: Option<vk::ImageLayout>) -> Result<()> {
+    UPLOAD_OBSERVERS.get().map_or(Ok(()), |(_, publish)| publish(image, handle, layout))
+}
+
 /// Retire views before roots; the Vulkan objects die when the last `Arc` lease is dropped.
 pub(crate) fn retire_backing(image: usize, backing: usize) -> bool {
-    with_bank(image, |b| {
+    let removed = with_bank(image, |b| {
         b.records.retain(|_, r| r.backing != backing);
         b.states.remove(&backing);
-        b.backings.remove(&backing).is_some()
-    })
+        b.backings.remove(&backing)
+    });
+    if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
+        retire(image, backing, native.image.image);
+    }
+    removed.is_some()
 }
 pub(crate) fn retire_record(image: usize, record: usize) -> bool {
     with_bank(image, |b| b.records.remove(&record).is_some())
 }
 pub(crate) fn retire_all(image: usize) {
+    if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
+        retire(image);
+    }
     let mut g = BANKS.lock().unwrap();
     if let Some(m) = g.as_mut() {
         if let Some(b) = m.get_mut(&image) {
@@ -511,8 +636,12 @@ pub(crate) fn retire_all(image: usize) {
 
 /// Device teardown: every image, records before state blocks before backings.
 pub(crate) fn retire_device() -> bool {
-    let mut g = BANKS.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(m) = g.as_mut() else { return false };
+    let Some(mut m) = BANKS.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
+    if let Some((_, retire)) = RETIREMENT_OBSERVERS.get() {
+        for &image in m.keys() {
+            retire(image);
+        }
+    }
     let live = m.values().any(|b| !b.records.is_empty() || !b.states.is_empty() || !b.backings.is_empty());
     for b in m.values_mut() {
         b.records.clear();
@@ -541,14 +670,14 @@ fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
         return Ok(None);
     }
     let depth = is_depth_class(d);
-    let format = if depth {
+    let (format, swizzle) = if depth {
         match depth_vk(d.fmt) {
-            Some(f) => f,
+            Some(f) => (f, vk::ComponentMapping::default()),
             None => return Ok(None),
         }
     } else {
-        match engine_format_to_vk(d.fmt, 0) {
-            Some(f) => f.format,
+        match engine_format_to_vk_mapped(d.fmt, 0) {
+            Some(f) => (f.format, f.swizzle),
             None => return Ok(None),
         }
     };
@@ -642,6 +771,7 @@ fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
             layers,
             depth,
             usage,
+            swizzle,
             views: Mutex::new(Vec::new()),
         }))
     })
@@ -664,6 +794,11 @@ fn make_view(img: &Arc<NativeImage>, r: ViewRange, role: Role, fmt_override: Opt
     let format = fmt_override.unwrap_or(img.format);
     if format != img.format {
         return Ok(None); // reinterpreting views need MUTABLE_FORMAT; not proven for any caller
+    }
+    // A non-identity lane route exists only as a sampled-view component mapping; attachment
+    // views cannot carry one, so those keep the stock path.
+    if !is_identity(img.swizzle) && role != Role::Sampled {
+        return Ok(None);
     }
     let sampled_depth = img.depth && role == Role::Sampled;
     let aspect = if img.depth {
@@ -688,7 +823,12 @@ fn make_view(img: &Arc<NativeImage>, r: ViewRange, role: Role, fmt_override: Opt
     };
     let view = unsafe {
         img.dev.create_image_view(
-            &vk::ImageViewCreateInfo::default().image(img.image).view_type(r.view_type).format(format).subresource_range(range),
+            &vk::ImageViewCreateInfo::default()
+                .image(img.image)
+                .view_type(r.view_type)
+                .format(format)
+                .components(if role == Role::Sampled { img.swizzle } else { vk::ComponentMapping::default() })
+                .subresource_range(range),
             None,
         )?
     };
@@ -745,7 +885,7 @@ pub(crate) unsafe fn is_deferred(backing: usize) -> bool {
 
 fn new_token(role: Role, backing: usize, record: usize, view: vk::ImageView, generation: u64) -> Box<Token> {
     use ash::vk::Handle;
-    Box::new(Token {
+    let t = Box::new(Token {
         magic: TOKEN_MAGIC,
         role: role as u32,
         generation,
@@ -754,10 +894,17 @@ fn new_token(role: Role, backing: usize, record: usize, view: vk::ImageView, gen
         view: view.as_raw(),
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         pad: 0,
-    })
+    });
+    if let Ok(mut g) = RETIRED.lock() {
+        if let Some(set) = g.as_mut() {
+            set.remove(&(&*t as *const Token as usize));
+        }
+    }
+    t
 }
 
 // ---------------------------------------------------------------- backing construction
+#[derive(Clone, Copy)]
 struct BackingArgs {
     tag: usize,
     desc: usize,
@@ -771,40 +918,92 @@ struct BackingArgs {
     existing: usize,
 }
 
-unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+/// Everything the stock constructor validates and the native owner creates before its first guest
+/// write (shared by the fresh arm and the in-place re-initialisation of an existing native backing).
+struct Prepared {
+    d: Desc,
+    native: Arc<NativeImage>,
+    aux: Option<(Role, vk::ImageView, ViewRange, u8)>,
+    elements: u64,
+    bpe: u32,
+}
+
+/// Stock gates at the top of `01BC7E10` / `01BCBCD0` plus the Vulkan image and the optional inline
+/// sampled view (flag 8). `None` = take stock (stock returns NULL, or the input is not lowered).
+unsafe fn prepare_backing(image: usize, a: &BackingArgs) -> Result<Option<Prepared>> {
     unsafe {
-        // Replays: legacy re-initialisation, initial-data configuration, invalid description.
-        if a.existing != 0 || a.cfg != 0 {
-            return Ok((STOCK, 0));
+        // Replays: initial-data configuration, invalid description.
+        if a.cfg != 0 && !(rd::<u64>(a.cfg) == 0 && rd::<u64>(a.cfg + 16) == 0) {
+            return Ok(None);
         }
         let d = read_desc(a.desc);
         if !desc_valid(&d) {
-            return Ok((STOCK, 0)); // stock returns NULL for the same input
+            return Ok(None); // stock returns NULL for the same input
         }
         if a.flags & 0x60 != 0 && a.clear == 0 {
-            return Ok((STOCK, 0)); // stock dereferences the clear colour; keep its behaviour
+            return Ok(None); // stock dereferences the clear colour; keep its behaviour
         }
         let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
         let bpe = bytes_per_element(d.fmt, table_entry);
         let (Some(elements), true) = (linear_elements(&d), d.fmt != 0 && bpe != 0) else {
-            return Ok((STOCK, 0));
+            return Ok(None);
         };
-        let Some(native) = make_image(&d)? else { return Ok((STOCK, 0)) };
+        let Some(native) = make_image(&d)? else { return Ok(None) };
         let native = Arc::new(native);
-        let size = 96 + if a.flags & 8 != 0 { 32 } else { 0 };
         // Inline sampled view (flag 8): validated and created before any guest write.
         let mut aux: Option<(Role, vk::ImageView, ViewRange, u8)> = None;
         if a.flags & 8 != 0 {
             let mut req = ViewReq { w0: a.plus76 as u32, first_mip: 0, mips: 0xF, first_layer: 0, layers: 0xFFF, w5: 0, b24: matches!(d.fmt, 20 | 36 | 55 | 118) as u8, ty: 0, fmt: 0 };
             normalize_view_request(&d, &mut req);
             let (ty, k4) = view_type_kind(&d, 0);
-            let Some(vt) = vk_view_type(ty) else { return Ok((STOCK, 0)) };
+            let Some(vt) = vk_view_type(ty) else { return Ok(None) };
             let scale = if matches!(vt, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) { 6 } else { 1 };
             let (fl, nl) = if vt == vk::ImageViewType::TYPE_3D { (0, 1) } else { (req.first_layer * scale, req.layers.max(1) * scale) };
             let r = ViewRange { view_type: vt, first_mip: req.first_mip, mips: req.mips.max(1), first_layer: fl, layers: nl };
-            let Some((view, range)) = make_view(&native, r, Role::Sampled, None)? else { return Ok((STOCK, 0)) };
+            let Some((view, range)) = make_view(&native, r, Role::Sampled, None)? else { return Ok(None) };
             aux = Some((Role::Sampled, view, range, (16 * ty) | k4));
         }
+        Ok(Some(Prepared { d, native, aux, elements, bpe }))
+    }
+}
+
+/// `InitializeTargetResourceRegistryEntry` (`01BCC370`), CPU part. Read-modify-write fields use the
+/// record's current words, so the same code serves a fresh record and an existing one.
+unsafe fn write_entry_fields(p: usize, a: &BackingArgs, elements: u64, bpe: u32) {
+    unsafe {
+        // stock: byte size / bytes-per-element == texel count (linear chain here, see `linear_elements`)
+        wr::<u32>(p + 8, elements as u32);
+        let w12: u16 = rd(p + 12);
+        wr::<u16>(p + 12, bpe as u16 | (w12 & 0xF000));
+        wr::<u16>(p + 14, a.flags as u16);
+        let w16: u16 = rd(p + 16);
+        wr::<u16>(p + 16, (w16 & 0x8040).wrapping_add((a.a3 & 3) as u16 | ((8 * a.init_a5 as u16) & 0x18)).wrapping_add(2432));
+        wr::<u32>(p + 20, 0);
+        wr::<u16>(p + 76, a.plus76);
+        wr::<u64>(p + 56, rd(a.desc));
+        wr::<u64>(p + 62, rd(a.desc + 6));
+        wr::<u16>(p + 70, 1);
+        let w79: u8 = rd(p + 79);
+        wr::<u8>(p + 79, ((a.init_a5 & 2 != 0) as u8) | (w79 & 0xF0));
+    }
+}
+
+/// Per-subresource state block (the `01BCB3A0` contents) for a freshly (re)initialised backing.
+unsafe fn initial_states(image: usize, a: &BackingArgs, d: &Desc) -> Vec<u32> {
+    unsafe {
+        let initial: u32 = rd::<u32>(g(image, STATE_TABLE) + 4 * state_kind(a.flags as u8) as usize) | 0x1000_0000;
+        let slices = if d.kind == 3 { 1 } else { d.cnt.max(1) as usize };
+        vec![initial; d.mips as usize * slices]
+    }
+}
+
+unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe {
+        if a.existing != 0 {
+            return reinit_backing(image, a);
+        }
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a)? else { return Ok((STOCK, 0)) };
+        let size = 96 + if a.flags & 8 != 0 { 32 } else { 0 };
         let Some(p) = engine_alloc(image, size, 8) else { return Ok((STOCK, 0)) };
         std::ptr::write_bytes(p as *mut u8, 0, size);
         wr::<u64>(p, g(image, VT_BACKING) as u64);
@@ -821,31 +1020,14 @@ unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> 
             wr::<u64>(p + 48, n as u64);
         }
         wr::<u32>(p + 72, if a.ptr32 != 0 { rd(a.ptr32) } else { 0 });
-        // InitializeTargetResourceRegistryEntry, CPU part
-        // stock: byte size / bytes-per-element == texel count (linear chain here, see `linear_elements`)
-        wr::<u32>(p + 8, elements as u32);
-        let w12: u16 = rd(p + 12);
-        wr::<u16>(p + 12, bpe as u16 | (w12 & 0xF000));
-        wr::<u16>(p + 14, a.flags as u16);
-        let w16: u16 = rd(p + 16);
-        wr::<u16>(p + 16, (w16 & 0x8040).wrapping_add((a.a3 & 3) as u16 | ((8 * a.init_a5 as u16) & 0x18)).wrapping_add(2432));
-        wr::<u32>(p + 20, 0);
-        wr::<u16>(p + 76, a.plus76);
-        wr::<u64>(p + 56, rd(a.desc));
-        wr::<u64>(p + 62, rd(a.desc + 6));
-        wr::<u16>(p + 70, 1);
-        let w79: u8 = rd(p + 79);
-        wr::<u8>(p + 79, ((a.init_a5 & 2 != 0) as u8) | (w79 & 0xF0));
+        write_entry_fields(p, a, elements, bpe);
         let mut clear = [0f32; 4];
         if a.flags & 0x60 != 0 {
             clear = rd(a.clear);
         }
         let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
         let backing = Arc::new(NativeBacking { image: native.clone(), desc: d, generation, clear });
-        // per-subresource state block (01BCB3A0 contents)
-        let initial: u32 = rd::<u32>(g(image, STATE_TABLE) + 4 * state_kind(a.flags as u8) as usize) | 0x1000_0000;
-        let slices = if d.kind == 3 { 1 } else { d.cnt.max(1) as usize };
-        let states = vec![initial; d.mips as usize * slices];
+        let states = initial_states(image, a, &d);
         let aux_record = aux.map(|(role, view, range, tk)| {
             let rec = p + 96;
             wr::<u64>(rec, g(image, VT_VIEW) as u64);
@@ -866,6 +1048,74 @@ unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> 
                 b.records.insert(rec, r);
             }
         });
+        Ok((DONE, p))
+    }
+}
+
+/// Stock `01BC7E10` existing-backing arm (`a11 != 0`), for a backing this owner created: the same
+/// backing object is re-described in place. Stock order: remember `+70`, release the inline view's
+/// descriptor (`01BCBAB0(+40)`), skip the console storage/registry release (native `+24`/`+18` are
+/// 0), re-run `InitializeTargetResourceRegistryEntry`, restore `+70`, then re-describe the inline
+/// view when flag 8 is set. The tag list (`+48`) and `+72` are not touched by the arm. The native
+/// image, state block and inline-view token are replaced; view records of the old image stay in the
+/// bank (stale, as stock descriptors would) until their owner rebuilds them in place, and the old
+/// image lives until the last lease drops. Anything not native (legacy backing, foreign inline view)
+/// or not lowered takes stock before any guest write, so stock still owns its failure paths.
+unsafe fn reinit_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe {
+        let p = a.existing;
+        let Some(old) = resolve_backing(image, p) else { return Ok((STOCK, 0)) };
+        if p & 7 != 0 || rd::<u64>(p) != g(image, VT_BACKING) as u64 {
+            return Ok((STOCK, 0));
+        }
+        let inline: usize = rd(p + 40);
+        if inline != 0 && !(inline == p + 96 && with_bank(image, |b| b.records.contains_key(&inline))) {
+            return Ok((STOCK, 0)); // not this owner's inline view
+        }
+        if a.flags & 8 != 0 && inline == 0 {
+            return Ok((STOCK, 0)); // stock dereferences the missing inline view; keep its behaviour
+        }
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a)? else { return Ok((STOCK, 0)) };
+        let refs: u16 = rd(p + 70);
+        write_entry_fields(p, a, elements, bpe);
+        wr::<u16>(p + 70, refs);
+        let mut clear = [0f32; 4];
+        if a.flags & 0x60 != 0 {
+            clear = rd(a.clear);
+        }
+        let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+        let backing = Arc::new(NativeBacking { image: native.clone(), desc: d, generation, clear });
+        let states = initial_states(image, a, &d);
+        let mut new_record = None;
+        if inline != 0 {
+            // 01BCBAB0(+40): the old descriptor is released and `[view+0x18]` zeroed.
+            wr::<u64>(inline + 24, 0);
+            if let Some((role, view, range, tk)) = aux {
+                wr::<u64>(inline + 8, p as u64);
+                wr::<u8>(inline + 16, tk);
+                wr::<u32>(inline + 18, u32::MAX);
+                wr::<u16>(inline + 22, u16::MAX);
+                let tok = new_token(role, p, inline, view, generation);
+                wr::<u64>(inline + 24, &*tok as *const Token as u64);
+                new_record = Some(Record { role, backing: p, view, image: native.clone(), range, token: tok });
+            }
+        }
+        with_bank(image, |b| {
+            b.backings.insert(p, backing);
+            b.states.insert(p, StateBlock { states, generation });
+            match new_record {
+                Some(r) => {
+                    b.records.insert(inline, r);
+                }
+                None if inline != 0 => {
+                    b.records.remove(&inline);
+                }
+                None => {}
+            }
+        });
+        if let Some((retire, _)) = RETIREMENT_OBSERVERS.get() {
+            retire(image, p, old.image.image);
+        }
         Ok((DONE, p))
     }
 }
@@ -906,6 +1156,31 @@ unsafe fn init_header(rec: usize, vt: usize, w18: u16) {
 }
 
 unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usize) -> Result<(u32, usize)> {
+    unsafe { view_record(image, backing, req_p, existing, VT_VIEW, false) }
+}
+
+/// 01BC9780 ConstructTextureViewOfExistingBacking for a backing this owner
+/// created natively. Its immediate arm is the 01BCA490 record (same +8/+16/
+/// +18/+22 fields from the same type switch and 01BCABF0 normalisation) with
+/// vtable 0A295F50 and the inferred type written back to request +25; +24 is
+/// this owner's token instead of the 01BCADB0 pool descriptor. STOCK means
+/// "not a native immediate backing" or "not lowered" (caller decides).
+///
+/// # Safety
+/// `backing`, `req_p` (28-byte request) and `existing` are the stock arguments.
+pub(crate) unsafe fn texture_view_of_native(image: usize, backing: usize, req_p: usize, existing: usize) -> Result<(u32, usize)> {
+    unsafe { view_record(image, backing, req_p, existing, VT_TEXTURE_VIEW, true) }
+}
+
+/// True if `backing` is a live backing of this owner on the immediate arm.
+///
+/// # Safety
+/// `backing` is a guest pointer or null.
+pub(crate) unsafe fn is_native_immediate(image: usize, backing: usize) -> bool {
+    backing != 0 && resolve_backing(image, backing).is_some() && unsafe { !is_deferred(backing) }
+}
+
+unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usize, vt_elf: usize, write_type: bool) -> Result<(u32, usize)> {
     unsafe {
         if backing == 0 || is_deferred(backing) {
             return Ok((STOCK, 0));
@@ -916,7 +1191,7 @@ unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usi
         let (ty, k4) = view_type_kind(&d, req.ty);
         let Some(vt) = vk_view_type(ty) else { return Ok((STOCK, 0)) };
         if existing != 0 {
-            if rd::<u64>(existing) != g(image, VT_VIEW) as u64 {
+            if rd::<u64>(existing) != g(image, vt_elf) as u64 {
                 return Ok((STOCK, 0));
             }
             let old: usize = rd(existing + 24);
@@ -929,9 +1204,10 @@ unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usi
         let fmt_override = if req.fmt == 0 || req.fmt == d.fmt {
             None
         } else {
-            match engine_format_to_vk(req.fmt, 0) {
-                Some(f) => Some(f.format),
-                None => return Ok((STOCK, 0)),
+            match engine_format_to_vk_mapped(req.fmt, 0) {
+                // a reinterpreting request must carry the image's own lane route
+                Some(f) if same_swizzle(f.swizzle, bk.image.swizzle) => Some(f.format),
+                _ => return Ok((STOCK, 0)),
             }
         };
         let scale = if matches!(vt, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) { 6 } else { 1 };
@@ -942,9 +1218,9 @@ unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usi
             existing
         } else {
             let Some(rec) = engine_alloc(image, 32, 16) else { return Ok((STOCK, 0)) };
-            wr::<u64>(rec, g(image, VT_VIEW) as u64);
+            wr::<u64>(rec, g(image, vt_elf) as u64);
             wr::<u64>(rec + 8, 0);
-            wr::<u16>(rec + 16, 532);
+            wr::<u16>(rec + 16, if write_type { 788 } else { 532 }); // stock seeds 0x0314 / 0x0214
             wr::<u32>(rec + 18, u32::MAX);
             wr::<u16>(rec + 22, u16::MAX);
             wr::<u64>(rec + 24, 0);
@@ -953,6 +1229,9 @@ unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usi
         // stock writes the mutated (clamped) request back
         req = work;
         write_req(req_p, &req);
+        if write_type && req.ty == 0 {
+            wr::<u8>(req_p + 25, ty); // 01BC9780 stores the inferred dimension in the request
+        }
         wr::<u64>(rec + 8, backing as u64);
         wr::<u8>(rec + 16, (16 * ty) | k4);
         wr::<u32>(rec + 18, lo);
@@ -1049,10 +1328,43 @@ unsafe fn write_target_request(p: usize, mip: u32, s0: u32, ns: u32, fmt: u8) {
     }
 }
 
+/// `01BC6540` key==0 with an existing root (`a3 != 0`): stock re-describes the root's backing in
+/// place (`CreateColorTargetBacking(..., existing = root+8)`), leaves the root's backing reference
+/// alone (same object) and recomputes the root bits from the new description. Roots or backings
+/// that are not this owner's (legacy roots, retargeting to a different backing) take stock.
+unsafe fn root_reinit(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe {
+        let root = a.existing;
+        if root & 7 != 0 || rd::<u64>(root) != g(image, VT_ROOT) as u64 {
+            return Ok((STOCK, 0));
+        }
+        let backing: usize = rd(root + 8);
+        if backing == 0 || resolve_backing(image, backing).is_none() {
+            return Ok((STOCK, 0));
+        }
+        let ba = BackingArgs { existing: backing, ..*a };
+        let (st, _) = reinit_backing(image, &ba)?;
+        if st != DONE {
+            return Ok((st, 0));
+        }
+        let d = read_desc(a.desc);
+        let (lo, hi, flag) = root_bits(&d);
+        wr::<u32>(root + 24, lo);
+        wr::<u16>(root + 28, hi);
+        let b: u8 = rd(root + 18);
+        wr::<u8>(root + 18, (flag & 0x1E) | (b & 0xE1));
+        wr::<u8>(root + 19, d.fmt);
+        Ok((DONE, root))
+    }
+}
+
 unsafe fn root_record(image: usize, a: &BackingArgs, key: u32) -> Result<(u32, usize)> {
     unsafe {
-        if key != 0 || a.existing != 0 {
-            return Ok((STOCK, 0)); // transient arm and root re-targeting stay guest bookkeeping
+        if key != 0 {
+            return Ok((STOCK, 0)); // transient arm stays guest bookkeeping
+        }
+        if a.existing != 0 {
+            return root_reinit(image, a);
         }
         let (st, backing) = create_backing(image, a)?;
         if st != DONE {
@@ -1086,6 +1398,8 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
 /// integrated stage, or an arm thunk returning into the retail word) keep
 /// their stock contract; the primitive replays stock for them. ELF return VAs,
 /// sorted; generated from the integrated PE vs ps5-boot-current.
+/// 04249131 / 062FF19D / 041EA6E4 (former row-180 G3 frontiers, removed): the
+/// indirect-lighting banks now reach this owner for those calls.
 const EXISTING_ARM_RETURNS: &[u32] = &[
     0x00AC3A28, 0x01BC4466, 0x01BC44A6, 0x01BC44F0, 0x01BC4530, 0x01BC4577,
     0x01BC45BB, 0x01BC4606, 0x01BC464A, 0x01BC4695, 0x01BC46D9, 0x01BC4719,
@@ -1097,13 +1411,13 @@ const EXISTING_ARM_RETURNS: &[u32] = &[
     0x029A25F3, 0x029A2647, 0x02F2E1EF, 0x02F2E2C8, 0x02F2E369, 0x02F2E443,
     0x02F2E578, 0x02F2E61C, 0x02F2E6C3, 0x02F2E76A, 0x02F2E811, 0x02F2E9F5,
     0x02F2EAC2, 0x02F2EBF3, 0x02F2EDC7, 0x02F2EE6B, 0x032FEF35, 0x03869A0B,
-    0x0386BA4C, 0x0386E991, 0x0408F83B, 0x04091274, 0x041EA6E4, 0x041FFD70,
+    0x0386BA4C, 0x0386E991, 0x0408F83B, 0x04091274, 0x041FFD70,
     0x041FFF60, 0x04236D08, 0x04236D39, 0x04236F8A, 0x04237047, 0x042371DC,
     0x04237299, 0x04237438, 0x042374F2, 0x04237DF8, 0x04237E29, 0x04238604,
     0x0423863B, 0x042386AF, 0x0423876C, 0x042388FB, 0x042389A7, 0x042389E9,
     0x04238FF2, 0x0423902F, 0x04239054, 0x0423907A, 0x04239482, 0x04239519,
     0x042395B4, 0x042397B4, 0x0423999D, 0x04239B6C, 0x04239C2E, 0x04239E0F,
-    0x04249131, 0x062B7295, 0x062B748D, 0x062FF19D, 0x0643D7C7, 0x0643D851,
+    0x062B7295, 0x062B748D, 0x0643D7C7, 0x0643D851,
     0x0643DA2F, 0x064AE926, 0x064AEAF9, 0x064EF62E, 0x08B89402, 0x08B89437,
 ];
 
@@ -1268,4 +1582,48 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_retire(image: usize, ba
     } else {
         retire_backing(image, backing) as u32
     }
+}
+
+/// 01BCBAB0 (descriptor release of a record that is being re-initialised): true when the record's
+/// `+0x18` word is a native token (live and owned by `record`, or retired). A live token retires its
+/// record; either way the stock pool release (bounds test -> INT41 on a non-pool word) must be
+/// skipped and the stock tail `[record+0x18] = 0` run instead. Never dereferences the token.
+pub(crate) fn release_guard(image: usize, record: usize, token: usize) -> bool {
+    if token == 0 || token & 15 != 0 {
+        return false;
+    }
+    let live = with_bank(image, |b| b.records.get(&record).is_some_and(|r| &*r.token as *const Token as usize == token));
+    if live {
+        return retire_record(image, record);
+    }
+    RETIRED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|set| set.contains(&token))
+}
+
+/// Destructor retire cuts (EXISTING stock bodies replayed afterwards, which free the memory).
+/// which 0: the 32/168/1056-byte sized-free entries 003A4C90 / 03645520 / 0306AA20, `ptr` = the
+/// record being freed. which 1: the shared backing destructor body (002F2630 entry, covering the
+/// deleting destructor 002F2490, the slot-0 thunk 0854E9F0 and the devirtualised `call 2F2630; free`
+/// sequences) and the five inlined copies of that body (2EF1A0 x2, C8C3A0, C94A80, 626C080), `ptr` =
+/// the backing; its records, state block and backing are retired. which 2: 01BCBAB0+0xA, `ptr` = the
+/// record whose `+0x18` descriptor word is released; returns 1 when that word is a native token and
+/// the stock pool release must be skipped (DONE jumps to 01BCBB6B), else 0. All others return 0
+/// (replay the stock window).
+///
+/// # Safety
+/// `image` is the mapped retail image; for `which == 2` `ptr` is a readable guest record.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _frame: *mut u64, which: u32, ptr: usize) -> u32 {
+    std::panic::catch_unwind(|| match which {
+        0 => {
+            retire_record(image, ptr);
+            0
+        }
+        1 => {
+            retire_backing(image, ptr);
+            0
+        }
+        2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
+        _ => 0,
+    })
+    .unwrap_or(0)
 }

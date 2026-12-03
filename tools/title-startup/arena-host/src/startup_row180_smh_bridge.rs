@@ -184,6 +184,38 @@ pub unsafe extern "sysv64" fn skylinevice_row180_smh_empty_capacity(image: *cons
     .unwrap_or(u64::MAX)
 }
 
+/// Value half of a draw-effect map entry (`025244F0` returns `slot + 8`): the effect pointer,
+/// a flags word and, at `+0xC`, the technique selector byte.
+#[repr(C)]
+struct DrawEntry {
+    effect: u64,
+    flags: u32,
+    selector: u8,
+    pad: [u8; 3],
+}
+
+/// Stock treats a null effect (and selector `0xFF`) as "nothing to warm" at `02524450` /
+/// `025244AB`; this is the only entry the cold registry can publish.
+static COLD_DRAW_ENTRY: DrawEntry = DrawEntry { effect: 0, flags: 0, selector: 0xFF, pad: [0; 3] };
+
+/// `smh_draw_%d` effect map lookup (`025244F0`) at the two warm-only call sites `02524448` and
+/// `025244A3`. The stock map at `0E6766B8/C0` is filled only by the stock registry initializer
+/// (`03947E20`); the cold native registry replaces that call, so the map stays empty
+/// (capacity 0) and stock dereferences the null result. Returns the cold entry only for an
+/// empty map under the native owner; 0 = replay the stock lookup (never reached with an
+/// unowned or populated map).
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row180_smh_draw_entry(capacity: u32) -> usize {
+    cold_draw_entry(skylinevice_row180_smh_native.load(Ordering::Acquire) != 0, capacity)
+}
+
+fn cold_draw_entry(native: bool, capacity: u32) -> usize {
+    if capacity != 0 || !native {
+        return 0;
+    }
+    std::ptr::from_ref(&COLD_DRAW_ENTRY).addr()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,4 +284,15 @@ mod tests {
         assert_eq!(empty_capacity(&pool, 0), Ok(1));
         Ok(())
     }
+    #[test]
+    fn cold_draw_entry_is_owner_and_empty_map_qualified() {
+        assert_eq!(cold_draw_entry(false, 0), 0);
+        assert_eq!(cold_draw_entry(true, 16), 0);
+        let entry = cold_draw_entry(true, 0);
+        assert_ne!(entry, 0);
+        let bytes = unsafe { std::slice::from_raw_parts(entry as *const u8, 16) };
+        assert_eq!(bytes[..8], [0; 8]);
+        assert_eq!(bytes[0xC], 0xFF);
+    }
+
 }

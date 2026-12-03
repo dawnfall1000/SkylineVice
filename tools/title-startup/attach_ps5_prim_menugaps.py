@@ -32,6 +32,7 @@ exactly as before. The stock replay (RCX != 0) and the continuation at
 """
 
 from attach_ps5_row188_189 import _Thunk
+from attach_ps5_ui_context import BEGIN, emit_begin
 
 SITE = 0x00522C2A
 ORIGINAL = "c5f81181c0010000c6818002000001"
@@ -69,7 +70,7 @@ def _pe(elf):
     return elf + _PE
 
 
-def build_ordered_viewport_thunk(base, viewport_iat):
+def build_ordered_viewport_thunk(base, viewport_iat, *, ui_context=False):
     """Return the finished `_Thunk` for the 00512C2A window."""
     t = _Thunk(base, SITE, ORIGINAL, {"viewport": viewport_iat})
     t.emit("4885c9")  # legacy receiver present: stock store
@@ -106,9 +107,12 @@ def build_ordered_viewport_thunk(base, viewport_iat):
     t.at("ordered_range")
     t.emit("4d8b1b")  # r11 = 031B6BA0 frame
     match(ROOT_RETURN)
-    t.emit("4889f24889de4889e1")  # Descriptor, receiver, low 16 bytes of saved YMM0.
-    t.image()
-    t.call("viewport")
+    if ui_context:
+        emit_begin(t)
+    else:
+        t.emit("4889f24889de4889e1")  # Descriptor, receiver, low 16 bytes of saved YMM0.
+        t.image()
+        t.call("viewport")
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
@@ -119,8 +123,11 @@ def build_ordered_viewport_thunk(base, viewport_iat):
     return t
 
 
-def install_ordered_viewport_guard(scene_code, scene_code_rva, export_iat_rva, app_retarget):
-    """Drop-in replacement for the inline 00522C2A block in attach_ps5_arena.py."""
-    thunk = build_ordered_viewport_thunk(scene_code_rva + len(scene_code), export_iat_rva(EXPORT))
+def install_ordered_viewport_guard(scene_code, scene_code_rva, export_iat_rva, app_retarget, *, ui_context=False):
+    """Keep the old viewport-only mode unless the ordered content owner is installed."""
+    thunk = build_ordered_viewport_thunk(
+        scene_code_rva + len(scene_code), export_iat_rva(BEGIN if ui_context else EXPORT),
+        ui_context=ui_context,
+    )
     scene_code.extend(thunk.finish())
     app_retarget(SITE, ORIGINAL, thunk.base, b"\xe9")

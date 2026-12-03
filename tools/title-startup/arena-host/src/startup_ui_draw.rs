@@ -8,11 +8,478 @@ use ash::{Device, Instance, vk};
 
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame, SubmittedFrame};
+use crate::startup_prim_texfamily::{Role, resolve_backing, resolve_token};
+use crate::startup_ui_ingress::{UiBatchKey, UiBoundTexture, UiGuestRead, UiPreparedBatch};
+use crate::startup_ui_material::UiTransformRows;
 use crate::startup_ui_material::{
     UiMaterial, UiMaterialBindings, UiMaterialInput, UiMaterialPipeline, lower_ui_program,
     resolve_ui_material,
 };
-use crate::startup_ui_mesh::{UiIndexedDraw, UiMeshCacheEntry, UiMeshFrame, UiVertexLayout};
+use crate::startup_ui_mesh::{
+    UiCacheTicket, UiIndexedDraw, UiMeshCacheEntry, UiMeshFrame, UiVertexLayout, guest_word,
+};
+
+/// Inputs from the original ordinary prepared-primitive dispatch and its
+/// selected material/draw producers. Do not populate from defaults or packet
+/// decoding. `key.renderer` is the enclosing ring receiver; `hal` is the
+/// RDI from [ring+0xFD0] at 00513FA8, checked separately.
+pub(crate) struct UiDirectDispatch {
+    pub key: UiBatchKey,
+    pub image: usize,
+    pub hal: NonZeroUsize,
+    pub primitive: NonZeroUsize,
+    pub first_batch: NonZeroUsize,
+    pub end_batch: usize,
+    /// Target of the +0x18 method comparison at 00513F2A.
+    pub record_method: usize,
+    /// ESI chosen at 01A2043B, after selector computation.
+    pub selector: u32,
+    /// RDI passed to 01A22D20 at 01A204F2, for the single-texture branch.
+    pub sampled_wrapper: Option<NonZeroUsize>,
+}
+
+/// Binding surface for the selected active frame. The actual context must
+/// validate frame/target identity and retain leases through the fence/reset.
+pub(crate) struct UiSelectedDraw<'a, G> {
+    pub guest: &'a G,
+    pub key: UiBatchKey,
+    pub prepared: &'a UiPreparedBatch,
+    pub state: UiDrawState<'a>,
+    pub selector: u32,
+    pub position: UiTransformRows,
+    pub texture: Option<UiBoundTexture>,
+    pub sampled_record: Option<NonZeroUsize>,
+    pub indices: UiIndexedDraw,
+}
+
+impl<G: UiGuestRead> UiSelectedDraw<'_, G> {
+    /// `ctx` and `slot` come from the reader owner for this draw. Use the
+    /// retained slot table only; do not infer a table from a null legacy
+    /// context or populate the guest context to force admission.
+    pub(crate) fn reader_slot_record(&self, ctx: NonZeroUsize, slot: u16) -> Result<NonZeroUsize> {
+        let expected = self.sampled_record.context("UI draw has no sampled slot")?;
+        let offset = 0x40 + usize::from(slot) * size_of::<usize>();
+        let actual = usize::from_le_bytes(guest_word(self.guest, ctx.get(), offset)?);
+        ensure!(
+            actual == expected.get(),
+            "selected UI slot disagrees with the retained plane"
+        );
+        Ok(expected)
+    }
+}
+
+// Expand at the reader owner once its module is integrated. It retains the
+// returned NativeBinding while inside the generic begin_rendering scope.
+macro_rules! resolve_ordered_ui_slot {
+    ($chokes:path, $draw:expr, $image:expr, $ctx:expr, $slot:expr) => {{
+        use $chokes as chokes;
+        let draw = $draw;
+        draw.reader_slot_record($ctx, $slot).and_then(|record| {
+            let binding = chokes::resolve_binding($image, record.get())?
+                .ok_or_else(|| anyhow::anyhow!("ordered UI slot is not native"))?;
+            if let (
+                Some(texture),
+                chokes::NativeBinding::Image {
+                    role: chokes::ImageRole::Sampled,
+                    image,
+                    view,
+                    ..
+                },
+            ) = (&draw.texture, &binding)
+            {
+                if *image == texture.view.image && *view == texture.view.view {
+                    return Ok(binding);
+                }
+            }
+            Err(anyhow::anyhow!(
+                "ordered UI slot resolved to another native resource"
+            ))
+        })
+    }};
+}
+#[allow(unused_imports)]
+pub(crate) use resolve_ordered_ui_slot;
+
+// Existing context-recorder binding. It opens its own attachment scope, so
+// never expand this inside reader_chokes::begin_rendering. Once the generic
+// reader owns the scope, pass UiSelectedDraw to its scope-free record path.
+macro_rules! record_ordered_ui_batch {
+    ($context:path, $dispatch:expr, $guest:expr, $ticket:expr, $state:expr, $position:expr,
+     $plane:expr, $child_rbp:expr, $device:expr, $instance:expr, $physical:expr, $readiness:expr) => {{
+        use $context as ui_context;
+        let dispatch = $dispatch;
+        dispatch
+            .select($guest, $ticket, $state, $position, $plane)
+            .and_then(|draw| {
+                // Caller supplies the recorder's device/command-buffer/lifetime contract.
+                ui_context::record_prepared_ordered_draw(
+                    dispatch.image,
+                    $child_rbp,
+                    $device,
+                    $instance,
+                    $physical,
+                    $readiness,
+                    ui_context::OrderedPreparedDraw {
+                        guest: draw.guest,
+                        key: draw.key,
+                        prepared: draw.prepared,
+                        state: draw.state,
+                        selector: draw.selector,
+                        position: draw.position,
+                        texture: draw.texture,
+                        indices: draw.indices,
+                    },
+                )
+            })
+    }};
+}
+#[allow(unused_imports)]
+pub(crate) use record_ordered_ui_batch;
+
+/// The selected `startup_ui_texture` owner supplies this receipt for the
+/// sole sampled plane, after making its upload visible on the active frame.
+/// The view metadata and sampler are from that owner, never a default.
+pub(crate) struct UiPlaneReceipt {
+    pub wrapper: NonZeroUsize,
+    pub backing: NonZeroUsize,
+    pub view_record: NonZeroUsize,
+    pub token: NonZeroUsize,
+    pub generation: u64,
+    pub fill_control: u16,
+    pub uv: UiTransformRows,
+    pub sampled: UiSampledView,
+}
+
+impl UiPlaneReceipt {
+    fn resolve(self, title_image: usize) -> Result<UiBoundTexture> {
+        let (image, record, backing, role, view, native, range) =
+            resolve_token(self.token.get())
+                .context("selected UI sampled token is no longer live")?;
+        let owner = resolve_backing(image, backing).context("selected UI backing is retired")?;
+        ensure!(
+            image == title_image
+                && record == self.view_record.get()
+                && backing == self.backing.get()
+                && role == Role::Sampled
+                && owner.generation == self.generation
+                && Arc::ptr_eq(&owner.image, &native)
+                && native.usage.contains(vk::ImageUsageFlags::SAMPLED)
+                && range.aspect_mask == vk::ImageAspectFlags::COLOR
+                && range.layer_count == 1
+                && self.sampled.title_texture == self.wrapper
+                && self.sampled.image == native.image
+                && self.sampled.view == view,
+            "UI sampled plane identity changed or resolves to an attachment alias"
+        );
+        let mut sampled = self.sampled;
+        sampled.keep_alive = Arc::new((sampled.keep_alive, native));
+        Ok(UiBoundTexture {
+            fill_control: self.fill_control,
+            view: Arc::new(sampled),
+            uv: self.uv,
+        })
+    }
+}
+
+/// The stock successor at 01A2127B chooses a CPU tail or a legacy
+/// poll/rollover. Do not fabricate its command word when no ring exists.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum UiCommandContinuation {
+    CpuCacheTail,
+    LegacyRollover,
+    LegacyPoll,
+}
+
+impl UiCommandContinuation {
+    pub(crate) fn inspect(
+        guest: &impl UiGuestRead,
+        image: usize,
+        ctx: NonZeroUsize,
+    ) -> Result<Self> {
+        let dword = |base, offset| guest_word(guest, base, offset).map(u32::from_le_bytes);
+        let ctx = ctx.get();
+        let header = usize::from_le_bytes(guest_word(guest, ctx, 0x12118)?);
+        ensure!(header != 0, "UI legacy command continuation has no header");
+        let flags = dword(header, 0)?;
+        if flags & 0x0c00_0000 != 0 {
+            return Ok(Self::CpuCacheTail);
+        }
+        let limit = dword(image, 0x0abb_4028)? >> 1;
+        if (flags >> 8) & 0xff <= limit {
+            let capacity = dword(ctx, 0x12138)?;
+            let tail = dword(ctx, 0x1213c)?;
+            let head = dword(ctx, 0x12140)?;
+            let used = head
+                .wrapping_sub(tail)
+                .wrapping_add(if head < tail { capacity } else { 0 });
+            if used <= capacity >> 1 {
+                return Ok(Self::CpuCacheTail);
+            }
+        }
+        Ok(if flags & 0x0e00_0000 == 0x0200_0000 {
+            Self::LegacyRollover
+        } else {
+            Self::LegacyPoll
+        })
+    }
+}
+
+impl UiDirectDispatch {
+    /// Validate the alternate, exact 01A21276 reader route. This is not the
+    /// earlier ordered recorder's `HAL+5C & 0x28 == 8` branch.
+    pub(crate) fn select_reader<'a, G: UiGuestRead>(
+        &self,
+        guest: &'a G,
+        ticket: &'a UiCacheTicket,
+        state: UiDrawState<'a>,
+        position: UiTransformRows,
+        plane: Option<UiPlaneReceipt>,
+        ctx: NonZeroUsize,
+        count: u32,
+        first: u32,
+        base_vertex: i32,
+    ) -> Result<UiSelectedDraw<'a, G>> {
+        self.check_dispatch(guest, 0x28)?;
+        let word = |base, offset| guest_word(guest, base, offset).map(usize::from_le_bytes);
+        let dword = |base, offset| guest_word(guest, base, offset).map(u32::from_le_bytes);
+        ensure!(
+            word(self.hal.get(), 0x9ba0)? == ctx.get()
+                && dword(self.key.batch.get(), 0x48)? == 1
+                && dword(ctx.get(), 0x49068)? & 0xe000_0000 != 0
+                && base_vertex == 0,
+            "UI reader does not match the live one-mesh indexed call"
+        );
+        ticket.check_linked_publication(guest, self.key)?;
+        ensure!(
+            UiCommandContinuation::inspect(guest, self.image, ctx)?
+                == UiCommandContinuation::CpuCacheTail,
+            "UI indexed continuation needs legacy poll/rollover"
+        );
+        let selected = self.select_material(guest, ticket, state, position, plane)?;
+        ensure!(
+            selected.indices.index_count == count
+                && selected.indices.first_index_in_storage == u64::from(first),
+            "UI indexed arguments disagree with the published cache range"
+        );
+        ensure!(
+            selected
+                .prepared
+                .geometry()
+                .indexed_lease(&selected.indices)?
+                .is_some(),
+            "UI prepared cache has no native mesh lease"
+        );
+        Ok(selected)
+    }
+    pub(crate) fn select<'a, G: UiGuestRead>(
+        &self,
+        guest: &'a G,
+        ticket: &'a UiCacheTicket,
+        state: UiDrawState<'a>,
+        position: UiTransformRows,
+        plane: Option<UiPlaneReceipt>,
+    ) -> Result<UiSelectedDraw<'a, G>> {
+        self.check_selected(guest)?;
+        self.select_material(guest, ticket, state, position, plane)
+    }
+
+    fn select_material<'a, G: UiGuestRead>(
+        &self,
+        guest: &'a G,
+        ticket: &'a UiCacheTicket,
+        state: UiDrawState<'a>,
+        position: UiTransformRows,
+        plane: Option<UiPlaneReceipt>,
+    ) -> Result<UiSelectedDraw<'a, G>> {
+        ticket.check_publication(guest, self.key)?;
+        let sampled_record = plane.as_ref().map(|plane| plane.view_record);
+        let texture = plane.map(|plane| plane.resolve(self.image)).transpose()?;
+        let fill = usize::from_le_bytes(guest_word(guest, self.primitive.get(), 0x18)?);
+        ensure!(fill != 0, "missing prepared UI fill");
+        let fill_kind = u32::from_le_bytes(guest_word(guest, fill, 0x10)?);
+        match (
+            fill_kind,
+            self.selector,
+            self.sampled_wrapper,
+            texture.as_ref(),
+        ) {
+            (2, 0x800000, None, None) if state.title_texture.is_none() => {}
+            (5, 1, Some(wrapper), Some(binding)) => {
+                ensure!(
+                    usize::from_le_bytes(guest_word(guest, fill, 0x20)?) == wrapper.get()
+                        && binding.view.title_texture == wrapper
+                        && state.title_texture == Some(wrapper)
+                        && u16::from_le_bytes(guest_word(guest, fill, 0x18)?)
+                            == binding.fill_control,
+                    "selected UI wrapper, sampler control or retained view changed"
+                );
+            }
+            _ => bail!("unresolved ordinary prepared UI material at 01A2043B/01A204F2"),
+        }
+        let indices = ticket.direct_indices(guest)?;
+        Ok(UiSelectedDraw {
+            guest,
+            key: self.key,
+            prepared: &ticket.prepared,
+            state,
+            selector: self.selector,
+            position,
+            texture,
+            sampled_record,
+            indices,
+        })
+    }
+
+    fn check_selected(&self, guest: &impl UiGuestRead) -> Result<()> {
+        self.check_dispatch(guest, 8)
+    }
+
+    fn check_dispatch(&self, guest: &impl UiGuestRead, hal_flags: u32) -> Result<()> {
+        let word = |base, offset| guest_word(guest, base, offset).map(usize::from_le_bytes);
+        let dword = |base, offset| guest_word(guest, base, offset).map(u32::from_le_bytes);
+        let ring = self.key.renderer.get();
+        let hal = self.hal.get();
+        let batch = self.key.batch.get();
+        let method = |rva| {
+            self.image
+                .checked_add(rva)
+                .context("UI method address overflow")
+        };
+        // Exact single-node range only, so success cannot drop a sibling.
+        ensure!(
+            self.image != 0
+                && self.record_method == method(0x08ee_7980)?
+                && dword(ring, 0x1000)? == 0
+                && word(ring, 0xfd0)? == hal
+                && self.first_batch.get() == batch
+                && self.end_batch != batch
+                && word(batch, 8)? == self.end_batch
+                && word(batch, 0x40)? == self.primitive.get(),
+            "not the selected single-batch ordinary UI dispatch at 00513FC3"
+        );
+        let vtable = word(hal, 0)?;
+        ensure!(
+            vtable != 0
+                && word(vtable, 0x118)? == method(0x01a2_e6e0)?
+                && word(vtable, 0x380)? == method(0x08d0_8080)?
+                && dword(hal, 0x5c)? & 0x28 == hal_flags
+                && dword(self.primitive.get(), 0x40)? != 0
+                && dword(batch, 0x28)? != 2,
+            "not the nonempty ordinary direct UI draw branch at 01A21276"
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+
+    #[test]
+    fn command_header_and_wrapped_watermarks_select_stock_successor() -> Result<()> {
+        #[derive(Default)]
+        struct Fields(HashMap<usize, Vec<u8>>);
+        impl UiGuestRead for Fields {
+            fn copy(&self, address: usize, target: &mut [u8]) -> Result<()> {
+                let bytes = self.0.get(&address).context("unmapped test field")?;
+                ensure!(target.len() == bytes.len());
+                target.copy_from_slice(bytes);
+                Ok(())
+            }
+        }
+        use UiCommandContinuation::*;
+        let ctx = NonZeroUsize::new(0x10_0000).unwrap();
+        let image = 0x2000_0000;
+        let header = 0x3_0000usize;
+        let mut fields = Fields::default();
+        assert!(UiCommandContinuation::inspect(&fields, image, ctx).is_err());
+        fields
+            .0
+            .insert(ctx.get() + 0x12118, header.to_le_bytes().to_vec());
+        for (flags, tail, head, expected) in [
+            (0x0400_ff00u32, 0, 50, CpuCacheTail),
+            (0x0200_0a00, 60, 28, CpuCacheTail),
+            (0x0200_0a00, 60, 29, LegacyRollover),
+            (0x0200_0b00, 0, 0, LegacyRollover),
+            (0x0000_0b00, 0, 0, LegacyPoll),
+        ] {
+            for (addr, value) in [
+                (header, flags),
+                (image + 0x0abb_4028, 20),
+                (ctx.get() + 0x12138, 64),
+                (ctx.get() + 0x1213c, tail),
+                (ctx.get() + 0x12140, head),
+            ] {
+                fields.0.insert(addr, value.to_le_bytes().to_vec());
+            }
+            assert_eq!(
+                UiCommandContinuation::inspect(&fields, image, ctx)?,
+                expected
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn direct_batch_requires_selected_hal_and_single_nonempty_range() -> Result<()> {
+        #[derive(Default)]
+        struct Fields(HashMap<usize, Vec<u8>>);
+        impl UiGuestRead for Fields {
+            fn copy(&self, address: usize, target: &mut [u8]) -> Result<()> {
+                let bytes = self.0.get(&address).context("unmapped test field")?;
+                ensure!(target.len() == bytes.len());
+                target.copy_from_slice(bytes);
+                Ok(())
+            }
+        }
+        let nz = |value| NonZeroUsize::new(value).unwrap();
+        let mut d = UiDirectDispatch {
+            key: UiBatchKey {
+                renderer: nz(0x10000),
+                capture: nz(0x20000),
+                batch: nz(0x30000),
+                cache_generation: nz(1),
+            },
+            image: 0x1000000,
+            hal: nz(0x40000),
+            primitive: nz(0x50000),
+            first_batch: nz(0x30000),
+            end_batch: 0x70000,
+            record_method: 0x1000000 + 0x08ee_7980,
+            selector: 0x800000,
+            sampled_wrapper: None,
+        };
+        let mut fields = Fields::default();
+        for (addr, value) in [
+            (0x10fd0, 0x40000),
+            (0x30008, 0x70000),
+            (0x30040, 0x50000),
+            (0x40000, 0x60000),
+            (0x60118, d.image + 0x01a2_e6e0),
+            (0x60380, d.image + 0x08d0_8080),
+        ] {
+            fields.0.insert(addr, value.to_le_bytes().to_vec());
+        }
+        for (addr, value) in [(0x11000, 0u32), (0x4005c, 8), (0x50040, 1), (0x30028, 1)] {
+            fields.0.insert(addr, value.to_le_bytes().to_vec());
+        }
+        d.check_selected(&fields)?;
+        d.end_batch = 0x80000;
+        assert!(d.check_selected(&fields).is_err());
+        d.end_batch = 0x70000;
+        for (addr, value) in [(0x11000, 1u32), (0x4005c, 0x28), (0x50040, 0), (0x30028, 2)] {
+            let before = fields.0.insert(addr, value.to_le_bytes().to_vec()).unwrap();
+            assert!(
+                d.check_selected(&fields).is_err(),
+                "accepted site field {addr:#x}"
+            );
+            fields.0.insert(addr, before);
+        }
+        fields.0.remove(&0x60380);
+        assert!(d.check_selected(&fields).is_err());
+        Ok(())
+    }
+}
 
 /// Recipe at batch +0x30. Read stride at +0 and the terminated offset/code
 /// array through +8, as 0x0222a6f0 does. `fetch_format` is the matched live
@@ -231,7 +698,7 @@ pub(crate) struct UiSampledView {
     pub float_sampled: bool,
     pub unnormalized_coordinates: bool,
     pub compare_sampler: bool,
-    pub keep_alive: Arc<dyn Any>,
+    pub keep_alive: Arc<dyn Send + Sync>,
 }
 
 pub(crate) struct UiDrawState<'a> {
@@ -541,7 +1008,11 @@ type SampledKey = (
 pub(crate) struct UiDrawFrame {
     meshes: UiMeshFrame,
     descriptors: HashMap<SampledKey, SampledSet>,
-    resources: Vec<(Arc<Pipeline>, Arc<UiPassTargets>)>,
+    resources: Vec<(
+        Arc<Pipeline>,
+        Arc<UiPassTargets>,
+        Option<Arc<UiSampledView>>,
+    )>,
 }
 
 impl UiDrawFrame {
@@ -692,7 +1163,7 @@ impl UiDrawFrame {
             sample_mask: state.sample_mask,
         };
         let pipeline = unsafe { pipelines.prepare(key, &material, &vertex, blend, &depth) }?;
-        let descriptor = if let Some(view) = sampled {
+        let descriptor = if let Some(view) = sampled.as_ref() {
             let key = (
                 pipeline.sampler_layout,
                 view.view,
@@ -705,7 +1176,7 @@ impl UiDrawFrame {
             let entry = match self.descriptors.entry(key) {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::hash_map::Entry::Vacant(entry) => {
-                    entry.insert(unsafe { SampledSet::create(&pipeline, view) }?)
+                    entry.insert(unsafe { SampledSet::create(&pipeline, Arc::clone(view)) }?)
                 }
             };
             Some(entry.set)
@@ -715,8 +1186,11 @@ impl UiDrawFrame {
         self.resources
             .try_reserve(1)
             .context("retain UI draw resources")?;
-        self.resources.push((pipeline, targets));
-        let (pipeline, _) = self.resources.last().unwrap();
+        self.resources.push((pipeline, targets, sampled));
+        let (pipeline, _, _) = self
+            .resources
+            .last()
+            .context("missing retained UI pipeline")?;
         let result = unsafe {
             self.meshes.record_indexed_with(
                 commands,

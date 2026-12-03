@@ -1,4 +1,5 @@
 //! Row 180 post-hair C01, C05, C23: unseeded roots and full-range storage aliases.
+//! C23 also owns its eight startup/empty-frame reader records (see `c23_read`).
 //! As in the tiled raw and render family owners, guest publications remain null.
 //! Unlike the small tiled views these are storage-buffer ranges, not texel views.
 
@@ -72,6 +73,7 @@ pub(crate) struct PhG1Buffers {
     generation: u64,
     c01_forwarded: BTreeMap<usize, C01Selection>,
     c01_reads: BTreeMap<(usize, u32, usize), C01Read>,
+    c23_reads: BTreeMap<(usize, u32, usize), C23Read>,
 }
 
 impl PhG1Buffers {
@@ -81,6 +83,7 @@ impl PhG1Buffers {
 
     /// Pool shutdown drains frame leases before destroying the active device.
     pub(crate) fn clear(&mut self) {
+        self.c23_reads.clear();
         self.c01_reads.clear();
         self.c01_forwarded.clear();
         self.pairs.clear();
@@ -303,6 +306,11 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_ph_g1(
                     pair.root.take();
                 }
                 _ => anyhow::bail!("unknown teardown part"),
+            }
+            if index == 3 || index == 4 {
+                // Records of the retired root's old generation; recordings keep their Arc.
+                bank.c23_reads
+                    .retain(|(owner, site, _), _| *owner != image || c23_site(*site).map(|s| s.0) != Some(index));
             }
             if index < 2 {
                 // Drop only requests for the retired lane. Actual recordings
@@ -634,6 +642,141 @@ pub(crate) fn acquire_c01_read(
             "retired C01 generation"
         );
         Ok(Some((read, resource.clone())))
+    })?
+    .flatten())
+}
+
+// ---------------------------------------------------------------------------
+// C23 readers (roots 0D6634B0 / 0D6634B8). Guest publications stay null, so the
+// eight stock readers outside the producer/retire/nonempty guards are replaced
+// by generation-qualified records. See attach_ps5_row180_ph_g1_readers._C23.
+
+const C23_RECORD_LIMIT: usize = 512;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum C23Operation {
+    /// sub_23CC20: access mode 0x81 over the whole 48-bit range; the engine's own
+    /// no-resource arm (`test rdx,rdx; jz`) is replayed with a null view.
+    Access { mode: u8 },
+    /// sub_925430: bind the root's embedded view at a per-thread semantic slot.
+    /// `context` is the title's thread context (identity only).
+    SemanticBind { semantic: u16 },
+    /// sub_6405850: opaque stock enumeration callback `(context, callback)`.
+    StateEnumeration { recorder: usize, callback: usize },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct C23Read {
+    /// 3 = root 0D6634B0 (0x60000 x 16), 4 = root 0D6634B8 (0x18040 x 16).
+    pub(crate) pair: u32,
+    pub(crate) generation: u64,
+    pub(crate) operation: C23Operation,
+    pub(crate) count: u32,
+    pub(crate) stride: u32,
+    pub(crate) range: u64,
+    /// Number of times this edge ran against this generation.
+    pub(crate) hits: u64,
+}
+
+/// (pair index, kind: 0 access, 1 semantic bind, 2 enumeration)
+fn c23_site(site: u32) -> Option<(u32, u8)> {
+    Some(match site {
+        0x0023_CC3F => (3, 0),
+        0x0023_CCD6 => (4, 0),
+        0x0092_545B | 0x0092_557B => (3, 1),
+        0x0092_54CC | 0x0092_55E5 => (4, 1),
+        0x0640_5B51 => (3, 2),
+        0x0640_5B80 => (4, 2),
+        _ => return None,
+    })
+}
+
+impl PhG1Buffers {
+    fn c23_read(&mut self, image: usize, site: u32, context: usize, arg: usize) -> Result<u32> {
+        ensure!(image != 0, "missing title image");
+        let (pair_index, kind) = c23_site(site).context("unknown C23 reader site")?;
+        let (key, slots, _) = cells(image, pair_index)?;
+        let Some(pair) = self.pairs.get(&key) else {
+            return Ok(STOCK);
+        };
+        ensure!(cold(image, slots)?, "mixed stock/native C23 ownership");
+        let Some(root) = pair.root.as_ref() else {
+            // After retirement stock sees the cleared (null) cell again. Only the
+            // access arm has a null path; the others would dereference it.
+            ensure!(kind == 0 && !pair.failed, "C23 reader {site:08X} after retirement");
+            return Ok(STOCK);
+        };
+        let operation = match kind {
+            0 => C23Operation::Access { mode: 0x81 },
+            1 => {
+                let semantic = u16::try_from(arg).context("semantic id out of range")?;
+                ensure!(semantic != 0, "unbound semantic reached the bind arm");
+                C23Operation::SemanticBind { semantic }
+            }
+            _ => C23Operation::StateEnumeration {
+                recorder: arg,
+                callback: context,
+            },
+        };
+        let record_context = if kind == 2 { 0 } else { context };
+        let k = (image, site, record_context);
+        ensure!(
+            self.c23_reads.len() < C23_RECORD_LIMIT || self.c23_reads.contains_key(&k),
+            "native C23 recorder is full"
+        );
+        let entry = self.c23_reads.entry(k).or_insert(C23Read {
+            pair: pair_index,
+            generation: root.generation,
+            operation,
+            count: root.count,
+            stride: root.stride,
+            range: root.range,
+            hits: 0,
+        });
+        if entry.generation != root.generation {
+            entry.generation = root.generation;
+            entry.hits = 0;
+        }
+        entry.operation = operation;
+        entry.hits = entry.hits.saturating_add(1);
+        Ok(NATIVE)
+    }
+}
+
+/// `(image, site, context, arg)`: 0 stock (cells are real), 1 native record taken,
+/// 2 refuse. Context/arg are the site-specific words of the installer table.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_read_c23_row180_ph_g1(
+    image: usize,
+    site: u32,
+    context: usize,
+    arg: usize,
+) -> u32 {
+    bridge(site, "C23 reader", || {
+        Ok(with_startup_row180_ph_g1(|_, _, _, bank| {
+            bank.c23_read(image, site, context, arg)
+        })?
+        .unwrap_or(STOCK))
+    })
+}
+
+/// The command owner resolves a recorded C23 edge and must retain the lease until
+/// its recording completes.
+pub(crate) fn acquire_c23_read(
+    image: usize,
+    site: u32,
+    context: usize,
+) -> Result<Option<(C23Read, Arc<PhG1Buffer>)>> {
+    Ok(with_startup_row180_ph_g1(|_, _, _, bank| {
+        let Some(&read) = bank.c23_reads.get(&(image, site, context)) else {
+            return Ok(None);
+        };
+        let (key, slots, _) = cells(image, read.pair)?;
+        let pair = bank.pairs.get(&key).context("missing C23 read's pair")?;
+        ensure!(cold(image, slots)?, "mixed stock/native C23 descriptor use");
+        let root = pair.root.as_ref().context("retired C23 root")?;
+        ensure!(root.generation == read.generation, "retired C23 generation");
+        Ok(Some((read, root.clone())))
     })?
     .flatten())
 }

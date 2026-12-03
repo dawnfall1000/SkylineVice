@@ -695,6 +695,11 @@ def main():
                    help='observed_producers.tsv from coverage_resolve.py (default: CENSUS_DIR/observed_producers.tsv if present)')
     p.add_argument('--observed-indirect',type=Path,default=None,
                    help='observed_indirect.tsv from coverage_resolve.py (default: CENSUS_DIR/observed_indirect.tsv if present)')
+    p.add_argument('--indirect-candidates',type=Path,nargs='?',const=True,default=None,
+                   help='add static CHA candidate edges from indirect-candidates.tsv (default CENSUS_DIR/indirect-candidates.tsv; '
+                        'build it with indirect_candidates.py) and write indirect-candidate-reach.tsv: producers reachable '
+                        'from the roots only through those edges')
+    p.add_argument('--cha-facts',type=Path,default=None,help='IDA CHA facts dir (default CENSUS_DIR/cha)')
     p.add_argument('--walker-input',action='append',default=[],metavar='SHARD=DIR',
                    help='merge optional generic IDA walker raw output under a known shard name')
     args=p.parse_args()
@@ -741,7 +746,17 @@ def main():
     atomic_text(folder/'unresolved_indirect.tsv',tsv_text(INDIRECT,indirect))
     atomic_text(folder/'indirect-witness.cdb',script)
     atomic_text(folder/'census.md',markdown)
-    print(json.dumps(dict(producers=len(rows),native=count['native'],guarded=count['guarded'],uncovered=count['uncovered'],
+    cha_new=None
+    if args.indirect_candidates is not None:
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        import indirect_candidates as ic
+        cpath=folder/'indirect-candidates.tsv' if args.indirect_candidates is True else args.indirect_candidates
+        res,nroots,n0,n1=ic.reach_report(folder,args.cha_facts or folder/'cha',cpath,rows)
+        cols='producer_va function shard kind coverage hops direct_hops first_candidate_site'.split()
+        atomic_text(folder/'indirect-candidate-reach.tsv',tsv_text(cols,res))
+        cha_new=dict(roots=nroots,funcs_direct=n0,funcs_with_candidates=n1,producers_newly_reachable=len(res),
+                     uncovered=sum(1 for r in res if r['coverage']=='uncovered'))
+    print(json.dumps(dict(cha=cha_new,producers=len(rows),native=count['native'],guarded=count['guarded'],uncovered=count['uncovered'],
               unresolved=len(indirect),observed_sites=len(observed_targets),armed=len(indirect)-len(skipped),packages=packages,triage=deferred,missing=missing,warnings=warnings)))
     return int(args.strict and bool(missing or warnings))
 

@@ -1,0 +1,42 @@
+// Native compute denoiser shaped after sr_denoising CS_SpatialFilter /
+// CS_BilateralBlur / CS_UpdateHistory (8x8x1 workgroups, Wave64 in the title;
+// no subgroup operations are used so the 32-lane run is bit-for-bit
+// workgroup-equivalent). Joint bilateral over depth, normal and colour with an
+// optional temporal blend into a history buffer.
+#version 460
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(set = 0, binding = 0, std430) readonly buffer Color { vec4 color[]; };
+layout(set = 0, binding = 1, std430) readonly buffer Depth { float depth[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Normal { vec4 normal[]; };
+layout(set = 0, binding = 3, std430) readonly buffer History { vec4 history[]; };
+layout(set = 0, binding = 4, std430) writeonly buffer Out { vec4 outColor[]; };
+layout(push_constant) uniform Params {
+    uint width; uint height; int radius; int step;
+    float sigmaDepth; float normalPower; float sigmaColor; float temporalAlpha; // alpha 1 = no history
+} pc;
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= int(pc.width) || p.y >= int(pc.height)) return;
+    uint ip = uint(p.y) * pc.width + uint(p.x);
+    vec4 c0 = color[ip];
+    float z0 = depth[ip];
+    vec3 n0 = normal[ip].xyz;
+    vec4 acc = vec4(0.0);
+    float wsum = 0.0;
+    for (int dy = -pc.radius; dy <= pc.radius; ++dy) {
+        for (int dx = -pc.radius; dx <= pc.radius; ++dx) {
+            ivec2 q = p + ivec2(dx, dy) * pc.step;
+            if (q.x < 0 || q.y < 0 || q.x >= int(pc.width) || q.y >= int(pc.height)) continue;
+            uint iq = uint(q.y) * pc.width + uint(q.x);
+            float dz = (depth[iq] - z0) / pc.sigmaDepth;
+            vec3 dc = color[iq].rgb - c0.rgb;
+            float w = exp(-0.5 * float(dx * dx + dy * dy)) * exp(-dz * dz)
+                    * pow(max(dot(n0, normal[iq].xyz), 0.0), pc.normalPower)
+                    * exp(-dot(dc, dc) / (pc.sigmaColor * pc.sigmaColor));
+            acc += w * color[iq];
+            wsum += w;
+        }
+    }
+    vec4 filtered = acc / wsum;
+    outColor[ip] = mix(history[ip], filtered, pc.temporalAlpha);
+}

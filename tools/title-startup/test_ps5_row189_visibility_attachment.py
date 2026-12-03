@@ -10,6 +10,7 @@ import sys
 
 import attach_ps5_row189_visibility_attachment as edge
 from test_ps5_row180_nested_subsurface import readers
+from test_ps5_row252_placement import FIXTURE as PLACEMENT_FIXTURE
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "tools/title-startup/arena-host/src"
@@ -57,28 +58,33 @@ def preflight():
     return out
 
 
-def compile_fixture():
-    text = (SRC / 'startup_targets.rs').read_text(encoding='utf-8')
-    p = lambda a, b: text[text.index(a):text.index(b, text.index(a))]
-    # Use the actual image/view allocator, spec, and borrowed binding from the arena.
-    start = text.index('    fn binding<')
-    stop = text.index('\n}', text.index('pub(crate) struct AttachmentBinding', start)) + 2
-    helpers = p('use anyhow', '/// Fields decoded') + p('#[derive(Clone, Copy, Debug)]', '    fn binding<') + text[start:stop]
-    helpers += '\n' + p('struct OwnedImageView {', 'pub(crate) struct PrimaryOutputTarget {')
+def compile_fixture(extra='', *, tag='visibility_fixture'):
+    transition = (SRC / 'startup_transient_transition.rs').read_text(encoding='utf-8')
+    start = transition.index('#[derive(Clone, Copy, PartialEq, Eq)]\npub(crate) struct TransientViews')
+    end = transition.index('unsafe fn inspect_color_rebuilds')
     output = (SRC / 'startup_output.rs').read_text(encoding='utf-8')
-    start = output.index('pub(super) fn effect_bridge_result')
-    stop = output.index('\n}', start) + 2
+    def extract(fn):
+        start = output.index(fn)
+        return output[start:output.index('\n}', start) + 2]
+    placement = PLACEMENT_FIXTURE[PLACEMENT_FIXTURE.index('mod startup_output {'):
+                                  PLACEMENT_FIXTURE.index('\nmod renderer_memory {')]
+    for key, text in {
+        '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
+        '__LOCK__': extract('unsafe fn frame_ring_lock'),
+        '__TRANSITION__': transition[start:end],
+        '__PLAN__': (SRC / 'startup_transient_placement_plan.rs').as_posix(),
+        '__OWNER__': (SRC / 'startup_row252_placement.rs').as_posix(),
+        '__FORMATS__': (SRC / 'startup_prim_formats.rs').as_posix(),
+        '__FRAME__': (SRC / 'startup_frame_commands.rs').as_posix(),
+    }.items():
+        placement = placement.replace(key, text)
     fixture = r'''
 #![allow(dead_code)]
-mod startup_output {
-    use anyhow::Result;
-    use std::panic::catch_unwind;
-    __BRIDGE__
-}
+__PLACEMENT__
 #[path = "__OWNER__"]
 mod owner;
-#[path = "__FRAME__"]
-mod startup_frame_commands;
+#[path = "__LISTS__"]
+mod startup_prim_viewlists;
 mod renderer_memory {
     use anyhow::{Context, Result};
     use ash::{Device, Instance, Entry, vk};
@@ -122,23 +128,33 @@ mod renderer_memory {
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn fixture_extent(base: usize) -> u64 {
-    owner::acquire(base).unwrap().map_or(0, |target| {
-        let binding = target.attachment();
-        assert_eq!(binding.format, vk::Format::R32G32B32A32_UINT);
-        assert_ne!(target.sampled_view(), target.storage_view());
-        assert_ne!(target.sampled_view(), *binding.view);
-        assert_ne!(target.storage_view(), *binding.view);
-        assert_eq!(owner::VisibilityAttachment::PASS_SPAN, (46, 46));
-        (u64::from(binding.extent.width) << 32) | u64::from(binding.extent.height)
-    })
+    use startup_output::startup_transient_transition::row252_placement::*;
+    use startup_prim_viewlists::ViewLane;
+    let key = TransientKey::Native { cell: 0x0d069c00, ordinal: 0 };
+    let Some(root) = find_placed_transient(base as *const u8, key).unwrap() else { return 0; };
+    let PlacedHandle::Image { extent, .. } = root.handle else { unreachable!() };
+    for lane in [ViewLane::List08, ViewLane::List10, ViewLane::List18] {
+        assert!(owner::resolve_view(base, lane).unwrap().is_some());
+    }
+    u64::from(extent.width) << 32 | u64::from(extent.height)
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_place(base: usize) -> u32 {
+    use startup_prim_viewlists::*;
+    assert_eq!(skylinevice_begin_viewlists(base), 0);
+    skylinevice_finish_viewlists(base)
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_reset(base: usize) -> u32 {
+    startup_prim_viewlists::skylinevice_invalidate_viewlists(base)
 }
 '''
-    fixture = (fixture.replace('__BRIDGE__', output[start:stop])
+    fixture = (fixture.replace('__PLACEMENT__', placement)
                .replace('__OWNER__', (SRC/'startup_row189_visibility_attachment.rs').as_posix())
-               .replace('__FRAME__', (SRC/'startup_frame_commands.rs').as_posix()))
+               .replace('__LISTS__', (SRC/'startup_prim_viewlists.rs').as_posix()))
     OUT.mkdir(parents=True, exist_ok=True)
-    rs, dll = OUT/'visibility_fixture.rs', OUT/'visibility_fixture.dll'
-    rs.write_text(fixture + helpers, encoding='utf-8')
+    rs, dll = OUT / (tag + '.rs'), OUT / (tag + '.dll')
+    rs.write_text(fixture + extra, encoding='utf-8')
     subprocess.run(['rustc', '--edition=2024', '--crate-type=cdylib', '-C', 'panic=abort', str(rs),
         '-L', f'dependency={DEPS}', '--extern', f'ash={DEPS}/libash-383b86b7fc98fc80.rlib',
         '--extern', f'anyhow={DEPS}/libanyhow-28f17ab0ff55bab7.rlib', '-o', str(dll)], check=True)
@@ -147,8 +163,10 @@ pub extern "system" fn fixture_extent(base: usize) -> u64 {
 
 def execute(scene, iats, patches, dll):
     dll = C.WinDLL(str(dll))
-    dll.fixture_extent.argtypes = [C.c_size_t]
-    dll.fixture_extent.restype = C.c_uint64
+    for name in ('extent', 'place', 'reset'):
+        fn = getattr(dll, 'fixture_' + name)
+        fn.argtypes = [C.c_size_t]
+        fn.restype = C.c_uint64 if name == 'extent' else C.c_uint32
     k = C.WinDLL('kernel32', use_last_error=True)
     k.VirtualAlloc.argtypes = C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong
     k.VirtualAlloc.restype = C.c_void_p
@@ -272,7 +290,7 @@ def execute(scene, iats, patches, dll):
         trap_witness((0xC0000005, b'\xcd\x41'), lambda: produce(37,19))  # provider absent, real bridge
         assert number(CELL) == 0 and dll.fixture_extent(base) == 0
         assert produce(0,19) == 0 and number(CELL) == 0 and dll.fixture_extent(base) == 0
-        trap_witness((0xC000001D, b'\x0f\x0b'), lambda: run(reader_entry))
+        assert run(reader_entry) == 0
         assert run(retire_entry) == 0
         max_width = dll.fixture_init()
         assert max_width > 0
@@ -280,19 +298,31 @@ def execute(scene, iats, patches, dll):
             trap_witness((0xC0000005, b'\xcd\x41'), lambda: produce(max_width+1, 1))
             assert number(CELL) == 0 and dll.fixture_extent(base) == 0
         assert produce(37,19) == 0 and number(CELL) == 0
+        assert dll.fixture_extent(base) == 0  # pending, not an eager image
+        assert dll.fixture_place(base) == 0
         assert dll.fixture_extent(base) == (37<<32)|19
         assert dll.fixture_extent(base+0x1000) == 0
         trap_witness((0xC000001D, b'\x0f\x0b'), lambda: produce(37,19))
-        trap_witness((0xC000001D, b'\x0f\x0b'), lambda: run(reader_entry))
+        assert run(reader_entry) == 0
+        # Exact caller continuation and untouched args are verified with a
+        # stand-in for the stock CPU shader enumeration, not a bypass.
+        first = edge._pe(0x025238A0)
+        put(first, '488b0424c3')  # return the real stock caller word
+        put(edge._pe(0x025234E0), '488b0424c3')
         for i, (site, _, _) in enumerate(edge._REGISTRATIONS):
             entry = WORK+0xa00+i*0x20
-            # The guard traps before the registration call. Its RET returns to this fixture.
             put(edge._pe(site)+5, 'c3')
             put(entry, assemble(entry, ('e9', edge._pe(site))))
-            trap_witness((0xC000001D, b'\x0f\x0b'), lambda: run(entry))
+            if site == 0x02531119:
+                trap_witness((0xC000001D, b'\x0f\x0b'), lambda: run(entry))
+            else:
+                assert run(entry) == base + edge._pe(site) + 5
         assert run(retire_entry) == 0 and number(CELL) == 0 and dll.fixture_extent(base) == 0
-        assert produce(29,13) == 0 and dll.fixture_extent(base) == (29<<32)|13
+        assert dll.fixture_reset(base) == 0
+        assert produce(29,13) == 0 and dll.fixture_extent(base) == 0
+        assert dll.fixture_place(base) == 0 and dll.fixture_extent(base) == (29<<32)|13
         assert run(retire_entry) == 0 and dll.fixture_extent(base) == 0
+        assert dll.fixture_reset(base) == 0
         dll.fixture_shutdown()
     finally:
         assert k.RemoveVectoredExceptionHandler(veh)

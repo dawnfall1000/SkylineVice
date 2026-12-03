@@ -1,0 +1,55 @@
+// Native replacement for the console BVH walk of the SR tracer passes
+// (sr_tracing CS_RaytraceVBuffer_* / CS_RaytraceShadows_*). One ray query per
+// invocation against the native TLAS. No subgroup operations are used, so the
+// kernel is identical for the title's Wave32 (dispatch modifier 0x8001) and
+// Wave64 (0x0001) variants; the original workgroup is kept through
+// specialization constants 0 and 1 (8x4 for the unbinned tracer, 32x1 for the
+// ray-binned and shadow tracers).
+#version 460
+#extension GL_EXT_ray_query : require
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
+layout(set = 0, binding = 0) uniform accelerationStructureEXT tlas;
+// 8 dwords per ray: origin.xyz, tmin, direction.xyz, tmax (float bits).
+layout(set = 0, binding = 1, std430) readonly buffer Rays { uint rays[]; };
+// 8 dwords per ray: t, u, v, instanceCustomIndex (~0 on miss), primitive,
+// geometry, instanceId, kind (0 miss; bit 0 triangle hit, bit 1 front face).
+layout(set = 0, binding = 2, std430) writeonly buffer Hits { uint hits[]; };
+layout(push_constant) uniform Params {
+    uint width;   // invocations per row of the dispatch grid
+    uint count;   // number of rays
+    uint flags;   // gl_RayFlags*; bit 0x4 (terminate on first hit) for shadows
+    uint cullMask;
+} pc;
+void main() {
+    uint i = gl_GlobalInvocationID.y * pc.width + gl_GlobalInvocationID.x;
+    if (gl_GlobalInvocationID.x >= pc.width || i >= pc.count) return;
+    uint b = i * 8u;
+    vec3 o = vec3(uintBitsToFloat(rays[b]), uintBitsToFloat(rays[b + 1u]), uintBitsToFloat(rays[b + 2u]));
+    float tmin = uintBitsToFloat(rays[b + 3u]);
+    vec3 d = vec3(uintBitsToFloat(rays[b + 4u]), uintBitsToFloat(rays[b + 5u]), uintBitsToFloat(rays[b + 6u]));
+    float tmax = uintBitsToFloat(rays[b + 7u]);
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, tlas, pc.flags, pc.cullMask, o, tmin, d, tmax);
+    // Non-opaque candidates are confirmed here; the engine alpha-test hook
+    // replaces this branch when the geometry table carries cutout materials.
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT)
+            rayQueryConfirmIntersectionEXT(rq);
+    }
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+        hits[b] = floatBitsToUint(tmax);
+        hits[b + 1u] = 0u; hits[b + 2u] = 0u;
+        hits[b + 3u] = 0xffffffffu; hits[b + 4u] = 0xffffffffu; hits[b + 5u] = 0xffffffffu;
+        hits[b + 6u] = 0xffffffffu; hits[b + 7u] = 0u;
+    } else {
+        vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
+        hits[b] = floatBitsToUint(rayQueryGetIntersectionTEXT(rq, true));
+        hits[b + 1u] = floatBitsToUint(bary.x);
+        hits[b + 2u] = floatBitsToUint(bary.y);
+        hits[b + 3u] = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true));
+        hits[b + 4u] = uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true));
+        hits[b + 5u] = uint(rayQueryGetIntersectionGeometryIndexEXT(rq, true));
+        hits[b + 6u] = uint(rayQueryGetIntersectionInstanceIdEXT(rq, true));
+        hits[b + 7u] = 1u | (rayQueryGetIntersectionFrontFaceEXT(rq, true) ? 2u : 0u);
+    }
+}

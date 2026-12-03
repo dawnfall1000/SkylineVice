@@ -1,0 +1,214 @@
+--- a/core/libs/prx/libSceAudioOut/src/AudioOut.cpp
++++ b/core/libs/prx/libSceAudioOut/src/AudioOut.cpp
+@@ -30,6 +30,13 @@
+ #include "AudioOut2PadMix.hpp"
+ #include "prx/libScePad/include/PadState.hpp"
+ #include "prx/libScePad/include/PadRumbleIntensity.hpp"
++
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
+ 
+ static constexpr int PORT_TYPE_MAIN = 0;
+ static constexpr int PORT_TYPE_BGM = 1;
+@@ -159,6 +166,103 @@
+     return true;
+ }
+ 
++static constexpr SDL_AudioDeviceID BRIDGE_DEVICE_FLAG = 0x40000000u;
++
++#ifdef _WIN32
++namespace {
++
++struct Sdl3Bridge {
++    std::uint32_t (*open)(std::uint32_t, std::uint32_t, std::uint32_t) = nullptr;
++    int (*put)(std::uint32_t, const void*, std::uint32_t) = nullptr;
++    int (*queued)(std::uint32_t) = nullptr;
++    int (*clear)(std::uint32_t) = nullptr;
++    int (*running)(std::uint32_t) = nullptr;
++    void (*close)(std::uint32_t) = nullptr;
++};
++
++const Sdl3Bridge* sdl3Bridge() {
++    static std::atomic<const Sdl3Bridge*> cached{nullptr};
++    if (const Sdl3Bridge* known = cached.load()) return known;
++    if (std::getenv("ANYPS5_AUDIO_DEVICE") != nullptr) return nullptr;
++    const HMODULE host = GetModuleHandleA("skylinevice_arena.dll");
++    if (host == nullptr) return nullptr;
++    static std::mutex initializationMutex;
++    std::lock_guard lock(initializationMutex);
++    if (const Sdl3Bridge* known = cached.load()) return known;
++    static Sdl3Bridge bridge;
++    Sdl3Bridge found;
++    found.open = reinterpret_cast<decltype(found.open)>(reinterpret_cast<void*>(GetProcAddress(host, "skylinevice_audio_out_open")));
++    found.put = reinterpret_cast<decltype(found.put)>(reinterpret_cast<void*>(GetProcAddress(host, "skylinevice_audio_out_put")));
++    found.queued = reinterpret_cast<decltype(found.queued)>(reinterpret_cast<void*>(GetProcAddress(host, "skylinevice_audio_out_queued")));
++    found.clear = reinterpret_cast<decltype(found.clear)>(reinterpret_cast<void*>(GetProcAddress(host, "skylinevice_audio_out_clear")));
++    found.running = reinterpret_cast<decltype(found.running)>(reinterpret_cast<void*>(GetProcAddress(host, "skylinevice_audio_out_running")));
++    found.close = reinterpret_cast<decltype(found.close)>(reinterpret_cast<void*>(GetProcAddress(host, "skylinevice_audio_out_close")));
++    if (found.open == nullptr || found.put == nullptr || found.queued == nullptr || found.clear == nullptr || found.running == nullptr || found.close == nullptr) return nullptr;
++    bridge = found;
++    cached.store(&bridge);
++    return &bridge;
++}
++
++}
++#endif
++
++static bool bridgeAvailable() {
++#ifdef _WIN32
++    return sdl3Bridge() != nullptr;
++#else
++    return false;
++#endif
++}
++
++static bool bridgeDevice(SDL_AudioDeviceID device) {
++    return (device & BRIDGE_DEVICE_FLAG) != 0;
++}
++
++static std::uint32_t deviceQueuedBytes(SDL_AudioDeviceID device) {
++#ifdef _WIN32
++    if (bridgeDevice(device)) {
++        const Sdl3Bridge* bridge = sdl3Bridge();
++        const int queued = bridge != nullptr ? bridge->queued(device & ~BRIDGE_DEVICE_FLAG) : -1;
++        return queued > 0 ? static_cast<std::uint32_t>(queued) : 0;
++    }
++#endif
++    return SDL_GetQueuedAudioSize(device);
++}
++
++static void clearDeviceQueue(SDL_AudioDeviceID device) {
++#ifdef _WIN32
++    if (bridgeDevice(device)) {
++        if (const Sdl3Bridge* bridge = sdl3Bridge()) bridge->clear(device & ~BRIDGE_DEVICE_FLAG);
++        return;
++    }
++#endif
++    SDL_ClearQueuedAudio(device);
++}
++
++static bool queueDevice(SDL_AudioDeviceID device, const void* data, std::uint32_t size) {
++#ifdef _WIN32
++    if (bridgeDevice(device)) {
++        const Sdl3Bridge* bridge = sdl3Bridge();
++        return bridge != nullptr && bridge->put(device & ~BRIDGE_DEVICE_FLAG, data, size) == 1;
++    }
++#endif
++    return SDL_QueueAudio(device, data, size) >= 0;
++}
++
++static std::string queueFailure(SDL_AudioDeviceID device) {
++    return bridgeDevice(device) ? std::string("SDL3 audio stream put failed") : std::string("SDL_QueueAudio: ") + SDL_GetError();
++}
++
++static bool deviceStopped(SDL_AudioDeviceID device) {
++#ifdef _WIN32
++    if (bridgeDevice(device)) {
++        const Sdl3Bridge* bridge = sdl3Bridge();
++        return bridge == nullptr || bridge->running(device & ~BRIDGE_DEVICE_FLAG) == 0;
++    }
++#endif
++    return SDL_GetAudioDeviceStatus(device) == SDL_AUDIO_STOPPED;
++}
++
+ static const char* selectedOutputDevice(const char* requested) {
+     if (requested == nullptr || *requested == '\0') return nullptr;
+     const int count = SDL_GetNumAudioDevices(0);
+@@ -186,6 +290,20 @@
+ }
+ 
+ static SDL_AudioDeviceID openOutputDevice(const DeviceSettings& settings, SDL_AudioSpec& obtained) {
++#ifdef _WIN32
++    if (const Sdl3Bridge* bridge = sdl3Bridge()) {
++        const std::uint32_t port = bridge->open(settings.freq, static_cast<std::uint32_t>(settings.channels), formatIsFloat(settings.format) ? 1u : 0u);
++        if (port != 0) {
++            obtained = {};
++            obtained.freq = static_cast<int>(settings.freq);
++            obtained.format = sdlFormat(settings.format);
++            obtained.channels = static_cast<Uint8>(settings.channels);
++            obtained.samples = static_cast<Uint16>(settings.samplesNum);
++            return BRIDGE_DEVICE_FLAG | port;
++        }
++    }
++#endif
++    if (InitializeSdlAudio_nid_no_patch() < 0) return 0;
+     if (SdlAudioReportsNoOutputEndpoint(SDL_GetCurrentAudioDriver(), SDL_GetNumAudioDevices(0))) return 0;
+     SDL_AudioSpec desired{};
+     desired.freq = static_cast<int>(settings.freq);
+@@ -199,7 +317,7 @@
+ }
+ 
+ static bool openDevice(Port& port) {
+-    if (!ensureSdlAudio()) return false;
++    if (!bridgeAvailable() && !ensureSdlAudio()) return false;
+     SDL_AudioSpec obtained{};
+     port.device = openOutputDevice(deviceSettings(port), obtained);
+     if (port.device == 0) return false;
+@@ -232,6 +350,12 @@
+ }
+ 
+ static void closeHostDevice(SDL_AudioDeviceID device) {
++#ifdef _WIN32
++    if (bridgeDevice(device)) {
++        if (const Sdl3Bridge* bridge = sdl3Bridge()) bridge->close(device & ~BRIDGE_DEVICE_FLAG);
++        return;
++    }
++#endif
+     if (device != 0 && SDL_WasInit(SDL_INIT_AUDIO) != 0) {
+         SDL_ClearQueuedAudio(device);
+         SDL_CloseAudioDevice(device);
+@@ -270,7 +394,7 @@
+     if (port.device == 0) {
+         if (port.nextDeviceRetry == 0 || sceKernelGetProcessTime() < port.nextDeviceRetry) return;
+     } else {
+-        if (SDL_GetAudioDeviceStatus(port.device) != SDL_AUDIO_STOPPED) return;
++        if (!deviceStopped(port.device)) return;
+         if (port.type == PORT_TYPE_VIBRATION) {
+             closeDevice(port);
+         } else {
+@@ -288,7 +412,7 @@
+         }
+         return;
+     }
+-    if (!ensureSdlAudio()) {
++    if (!bridgeAvailable() && !ensureSdlAudio()) {
+         port.nextDeviceRetry = sceKernelGetProcessTime() + DEVICE_RETRY_US;
+         closeHostDevice(stopped);
+         return;
+@@ -389,9 +513,9 @@
+ static void queueAudio(Port& port, const void* data, std::unique_lock<std::mutex>& lock) {
+     if (data == nullptr) {
+         const std::uint64_t waitStart = sceKernelGetProcessTime();
+-        while (SDL_GetQueuedAudioSize(port.device) > 0) {
++        while (deviceQueuedBytes(port.device) > 0) {
+             if (sceKernelGetProcessTime() - waitStart > DRAIN_TIMEOUT_US) {
+-                SDL_ClearQueuedAudio(port.device);
++                clearDeviceQueue(port.device);
+                 break;
+             }
+             sleepUs(lock, DRAIN_SLEEP_US);
+@@ -424,16 +548,16 @@
+     const std::uint32_t minQueued = queueSize * std::clamp(buffers, 2u, 16u);
+     const std::uint64_t waitStart = sceKernelGetProcessTime();
+ 
+-    while (SDL_GetQueuedAudioSize(port.device) > minQueued) {
++    while (deviceQueuedBytes(port.device) > minQueued) {
+         if (sceKernelGetProcessTime() - waitStart > DRAIN_TIMEOUT_US) {
+-            SDL_ClearQueuedAudio(port.device);
++            clearDeviceQueue(port.device);
+             break;
+         }
+         sleepUs(lock, DRAIN_SLEEP_US);
+     }
+ 
+-    if (SDL_QueueAudio(port.device, queueData, queueSize) < 0) {
+-        throw std::runtime_error(std::string("SDL_QueueAudio: ") + SDL_GetError());
++    if (!queueDevice(port.device, queueData, queueSize)) {
++        throw std::runtime_error(queueFailure(port.device));
+     }
+     // APS5_LOG_OUT("device=%u type=%d bytes=%u queued=%u", port.device, port.type, queueSize, SDL_GetQueuedAudioSize(port.device));
+ }

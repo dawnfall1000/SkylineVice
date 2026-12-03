@@ -50,12 +50,20 @@ def transition_cuts():
 def preflight():
     elf = (ROOT / "_decomp/ps5-retail/eboot.elf").read_bytes()
     windows = (*edge.ANCHORS, *edge.CUTS)
+    stock_recipe_edges = (
+        (0x08530B78, "f6c20175184189c84183e040740f84d2781b4883c618e8ed6efeff"),
+        (0x08517AC7, "448a660d448a760e"),  # F18 depth/stencil write disables
+        (0x08516D84, "458b070fb6d04889dfe8de29d0f7"),  # recipe dword -> format helper
+        (0x0134319C, "83fe02b8040200000f45c648c1e02048ffc0c3"),
+    )
     # Exact windows must not overlap each other or the remaining transition cuts.
     spans = sorted((site, site + len(stock) // 2) for site, stock in windows)
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))
     claimed = transition_cuts()
-    assert set(claimed) >= {site for site, _ in edge.CUTS}, "transfer source changed"
-    remaining = {s: b for s, b in claimed.items() if s not in dict(edge.CUTS)}
+    # The transition installer already handed 0852FEF2/0852FAC6 to this installer:
+    # it must not still claim them (one detour per RVA).
+    assert not set(claimed) & {site for site, _ in edge.CUTS}, "transition installer still claims row 252 cuts"
+    remaining = dict(claimed)
     for site, stock in windows:
         for other, data in remaining.items():
             assert other + len(data) // 2 <= site or site + len(stock) // 2 <= other, hex(other)
@@ -66,6 +74,9 @@ def preflight():
         for site, stock in windows:
             assert read_elf(pe(site), len(stock) // 2) == bytes.fromhex(stock), hex(site)
         if stage == "ps5-boot-current":
+            for site, stock in stock_recipe_edges:
+                for reader in (read_elf, read_pe):
+                    assert reader(pe(site), len(stock) // 2).hex() == stock, hex(site)
             read = read_pe
         else:
             # Staged PE: the transition installer owns both cuts today.
@@ -90,7 +101,7 @@ def preflight():
             out = scene, iats, patches
     assert len(out[1]) == 2 and len(out[2]) == 2
     print(f"{len(windows)} windows match ELF and baseline; staged PE anchors match and "
-          f"both cuts carry the transition installer's JMP; {len(remaining)} remaining "
+          f"both cuts carry a JMP; {len(remaining)} remaining "
           f"transition cuts do not overlap; {len(out[0])} thunk bytes", flush=True)
     return out
 
@@ -119,6 +130,8 @@ mod startup_output {
 }
 #[path = "__FRAME__"]
 mod startup_frame_commands;
+#[path = "__FORMATS__"]
+mod startup_prim_formats;
 mod renderer_memory {
     use anyhow::{Context, Result};
     use ash::{Device, Entry, Instance, vk};
@@ -278,6 +291,81 @@ pub extern "system" fn fixture_verify(base: usize, b: *const [usize; 5], v: *con
     verify(base, unsafe { *b }, unsafe { *v }).map(|_| 1).unwrap_or_else(|e| { eprintln!("verify: {e:#}"); 0 })
 }
 #[unsafe(no_mangle)]
+pub extern "system" fn fixture_sampled(base: usize, record: usize, code: u32) -> u32 {
+    use vk::{ComponentSwizzle as S, Format as F};
+    let target = match code {
+        0x3d => (F::R8_UNORM, [S::IDENTITY; 4]),
+        0x41 => (F::R8_UNORM, [S::ZERO, S::ZERO, S::ZERO, S::R]),
+        0x57 => (F::R8G8B8A8_UNORM, [S::B, S::G, S::R, S::A]),
+        0x73 => (F::B4G4R4A4_UNORM_PACK16, [S::G, S::R, S::A, S::B]),
+        0x7f => (F::R4G4_UNORM_PACK8, [S::G, S::G, S::G, S::R]),
+        _ => return 0,
+    };
+    let Ok(result) = resolve_transient_view(base as *const u8, record, 0x10) else { return 0; };
+    (result.role == ViewRole::Sampled && matches!(result.view,
+        PlacedView::Image { view, format, range, components } if view != vk::ImageView::null()
+            && format == target.0 && range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && [components.r, components.g, components.b, components.a] == target.1)) as u32
+}
+
+fn verify_depth(base: usize, record: usize, sampled: usize, stencil: usize, code: u32) -> Result<()> {
+    use vk::{Format as F, ImageAspectFlags as A, ImageUsageFlags as U};
+    let image = base as *const u8;
+    let (format, aspect) = match code {
+        0x14 => (F::D32_SFLOAT_S8_UINT, A::DEPTH | A::STENCIL),
+        0x28 => (F::D32_SFLOAT, A::DEPTH),
+        0x37 | 0x76 => (F::D16_UNORM, A::DEPTH),
+        _ => anyhow::bail!("unknown fixture format"),
+    };
+    let check = |view, expected| -> Result<_> {
+        match view {
+            PlacedView::Image { view, format: f, range, .. } if view != vk::ImageView::null()
+                && f == format && range.aspect_mask == expected && range.level_count == 1 && range.layer_count == 1 => Ok(view),
+            other => anyhow::bail!("wrong plane: {other:?}"),
+        }
+    };
+    let final_view = resolve_transient_view(image, record, 0x10)?;
+    ensure!(final_view.role == ViewRole::Attachment && final_view.descriptor.generation == final_view.backing.generation);
+    let attachment = check(final_view.view, aspect)?;
+    let planes = final_view.depth_planes.context("missing F18 planes")?;
+    ensure!(planes.depth_read_only && !planes.stencil_read_only);
+    let depth = check(planes.depth, A::DEPTH)?;
+    ensure!(attachment != depth);
+    check(resolve_transient_view(image, sampled, 0x10)?.view, A::DEPTH)?;
+    if aspect.contains(A::STENCIL) {
+        ensure!(check(planes.stencil.context("missing stencil plane")?, A::STENCIL)? != depth);
+        check(resolve_transient_view(image, stencil, 0x10)?.view, A::STENCIL)?;
+    } else { ensure!(planes.stencil.is_none()); }
+    let PlacedHandle::Image { image, format: backing_format, usage, .. } = final_view.backing.handle else { anyhow::bail!("depth image") };
+    ensure!(backing_format == format && usage.contains(U::DEPTH_STENCIL_ATTACHMENT | U::SAMPLED) && !usage.intersects(U::STORAGE | U::COLOR_ATTACHMENT));
+    let barrier = final_view.backing.first_use_image_barrier(vk::PipelineStageFlags2::CLEAR,
+        vk::AccessFlags2::TRANSFER_WRITE, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::UNDEFINED)?;
+    ensure!(barrier.subresource_range.aspect_mask == aspect);
+    let d = renderer_memory::DEVICE.lock().unwrap();
+    let v = d.as_ref().context("missing device")?;
+    unsafe {
+        let pool = v.dev.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(v.family), None)?;
+        let cmd = v.dev.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(pool).command_buffer_count(1))?[0];
+        v.dev.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default())?;
+        v.dev.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().image_memory_barriers(&[barrier]));
+        v.dev.cmd_clear_depth_stencil_image(cmd, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            &vk::ClearDepthStencilValue { depth: 0.75, stencil: 0x23 }, &[barrier.subresource_range]);
+        v.dev.end_command_buffer(cmd)?;
+        let queue = v.dev.get_device_queue(v.family, 0);
+        v.dev.queue_submit(queue, &[vk::SubmitInfo::default().command_buffers(&[cmd])], vk::Fence::null())?;
+        v.dev.queue_wait_idle(queue)?;
+        v.dev.destroy_command_pool(pool, None);
+    }
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_depth(base: usize, record: usize, sampled: usize, stencil: usize, code: u32) -> u32 {
+    verify_depth(base, record, sampled, stencil, code).map(|_| 1)
+        .unwrap_or_else(|e| { eprintln!("verify depth: {e:#}"); 0 })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn fixture_live(base: usize, backing: usize) -> u32 {
     resolve_transient(base as *const u8, guest(backing), 0x10).is_ok() as u32
 }
@@ -297,6 +385,7 @@ def compile_fixture():
             .replace("__TRANSITION__", transition_text[start:stop])
             .replace("__PLAN__", (SRC / "startup_transient_placement_plan.rs").as_posix())
             .replace("__OWNER__", (SRC / "startup_row252_placement.rs").as_posix())
+            .replace("__FORMATS__", (SRC / "startup_prim_formats.rs").as_posix())
             .replace("__FRAME__", (SRC / "startup_frame_commands.rs").as_posix()))
     OUT.mkdir(parents=True, exist_ok=True)
     rs, dll = OUT / "placement_fixture.rs", OUT / "placement_fixture.dll"
@@ -317,6 +406,8 @@ def execute(scene, iats, patches, dll_path):
     dll = C.WinDLL(str(dll_path))
     for name in ("fixture_prebound", "fixture_live"):
         getattr(dll, name).argtypes = [C.c_size_t, C.c_size_t]
+    dll.fixture_sampled.argtypes = [C.c_size_t, C.c_size_t, C.c_uint32]
+    dll.fixture_depth.argtypes = [C.c_size_t] * 4 + [C.c_uint32]
     dll.fixture_enroll.argtypes = [C.c_size_t]
     dll.fixture_verify.argtypes = [C.c_size_t, C.c_void_p, C.c_void_p]
     dll.fixture_init.restype = C.c_uint64
@@ -411,6 +502,10 @@ def execute(scene, iats, patches, dll_path):
         q(ACTIVE, 1)
         q(ALLOCATED, 1)
         put(MODE, b"\x01")
+        # Stop1 resolves rebuilds by title root publication, not registry ID.
+        # These scene banks are mapped but empty in this generic prebound case.
+        put(0x0BF2A4F0, bytes(2 * 8))
+        put(0x0C074608, bytes(7 * 8))
         put(0x11050, "c3")
         put(0x11000, "c3")
         q(PHYS_POOLS, base + WORK + 0x2000)
@@ -489,18 +584,58 @@ def execute(scene, iats, patches, dll_path):
         assert dll.fixture_enroll(base) == 1
         # Count changed between collection and the call: reject.
         trap(UD2, lambda: place(len(rows) - 1))
-        # Unverified engine format: focused reject, nothing published.
-        rows = good_rows()
-        backing(tb, 0x0981, 0x32, 0x20, w=64, h=32, fmt=0x77)
-        setup(rows, good_views())
-        trap(UD2, lambda: place(len(rows)))
-        assert dll.fixture_live(base, base + ta) == 0
-        rows = good_rows()
-        # Final rebuild 08517A80 (usage 0x40, flags bit 0 clear) is not lowered.
-        bad = good_views()
-        backing(ta, 0x0981, 0x31, 0x60, w=64, h=32, fmt=0x0a)
-        setup(rows, (bad[0], bad[1], [view(fa, ta, flags=0, recipe=struct.pack("<IIIB", 0, 0, 1, 0x0a))]))
-        trap(UD2, lambda: place(len(rows)))
+        # Unknown/BC formats and a non-identity storage route take the stock
+        # NULL-planner assertion with nothing published.
+        for refused in (0x77, 0x41, 0x4D):
+            rows = good_rows()
+            backing(tb, 0x0981, 0x32, 0x20, w=64, h=32, fmt=refused)
+            setup(rows, good_views())
+            trap(INT41, lambda: place(len(rows)))
+            assert dll.fixture_live(base, base + ta) == 0
+        # Newly mapped boot formats (1C RGBA8, 22 RG16F, 2A R32_UINT, 39 R16_UINT) place.
+        for accepted in (0x1C, 0x22, 0x2A, 0x39, 0x3E):
+            rows = good_rows()
+            backing(tb, 0x0981, 0x32, 0x20, w=64, h=32, fmt=accepted)
+            setup(rows, good_views())
+            assert place(len(rows)) == 0x1111, hex(accepted)
+            assert dll.fixture_live(base, base + ta) == 1
+            assert run(reset_stub) == 0x2201
+        def sampled_recipe(selector=0, mode=0, route_override=0):
+            return struct.pack("<IIIII4xBBBB", selector, 0, 1, 0, 1, mode, 0, 0, route_override)
+
+        for fmt, selector in ((0x41, 0), (0x57, 0), (0x73, 0), (0x7F, 0), (0x3D, 2), (0x3D, 0x204)):
+            backing(ta, 0x0981, 0x31, 0, w=64, h=32, fmt=fmt)
+            setup([(ta, 0x10, 0x12)], ([view(sa, ta, recipe=sampled_recipe(selector))], [], []))
+            assert place(1) == 0x1111, (fmt, selector)
+            assert dll.fixture_sampled(base, base + sa, fmt) == 1
+            assert run(reset_stub) == 0x2201
+
+        for selector, override, alternate in ((0, 0, 0), (3, 0, 0), (0x10204, 0, 0), (2, 1, 0x57)):
+            backing(ta, 0x0981, 0x31, 0, w=64, h=32, fmt=0x3D)
+            put(ta + 0x4B, bytes([alternate]))
+            setup([(ta, 0x10, 0x12)], ([view(sa, ta, recipe=sampled_recipe(selector, route_override=override))], [], []))
+            trap(INT41, lambda: place(1))
+            assert dll.fixture_live(base, base + ta) == 0
+
+        for fmt in (0x14, 0x28, 0x37, 0x76):
+            backing(ta, 0x0981, 0x31, 0x40, w=64, h=32, fmt=fmt)
+            sampled = [view(sa, ta, recipe=sampled_recipe(mode=1))]
+            if fmt == 0x14:
+                sampled.append(view(sc, ta, recipe=sampled_recipe(mode=2)))
+            final = struct.pack("<IIIBBB", 0, 0, 1, fmt, 1, 0)
+            setup([(ta, 0x10, 0x12)], (sampled, [], [view(fa, ta, recipe=final)]))
+            assert place(1) == 0x1111, hex(fmt)
+            assert dll.fixture_depth(base, base + fa, base + sa, base + sc, fmt) == 1
+            assert run(reset_stub) == 0x2201
+            assert dll.fixture_live(base, base + ta) == 0
+
+        # Keep the separate F18 01BC9F70 path guarded; a stencil request over
+        # D16 cannot be silently replaced by its depth view.
+        backing(ta, 0x0981, 0x31, 0x40, w=64, h=32, fmt=0x37)
+        setup([(ta, 0x10, 0x12)], ([], [], [view(fa, ta, flags=0x80)]))
+        trap(UD2, lambda: place(1))
+        setup([(ta, 0x10, 0x12)], ([view(sc, ta, recipe=sampled_recipe(mode=2))], [], []))
+        trap(INT41, lambda: place(1))
         rows = good_rows()
         setup(rows, good_views())
         assert place(len(rows)) == 0x1111, "native placement must rejoin 08530BC3"
@@ -520,9 +655,9 @@ def execute(scene, iats, patches, dll_path):
     finally:
         assert k.RemoveVectoredExceptionHandler(veh)
         assert k.VirtualFree(base, 0, 0x8000)
-    print("Executed emitted x64: no-renderer INT 41, count/format/final-rebuild rejects, native "
-          "placement with aliasing + views + prebound + native enrollment on the real device, "
-          "first-use barriers submitted, reset flag/store replay, retire and re-drain", flush=True)
+    print("Executed emitted x64 on RTX 5080: stock failure classes, 3D selector guard, "
+          "four sampled swizzles, four depth formats with F18 planes and GPU clears, "
+          "aliasing, prebound/native enrollments, reset and re-drain", flush=True)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 const BANK_RVA: usize = 0x0c07_4600;
 const FIRST_PASS: u16 = 0xa9;
 const LAST_PASS: u16 = 0xaa;
+#[cfg(test)]
 const FIRST_ID: u16 = 0x0c;
 const COUNT: usize = 7;
 
@@ -53,11 +54,16 @@ unsafe fn inspect_bank(bank: usize) -> Result<[StockTexture; COUNT]> {
             "missing original A9–AA attachment at +{slot:#x}"
         );
         let backing = unsafe { read::<usize>(wrapper, 8) };
-        let id = FIRST_ID + index as u16;
+        // The registry ID is a free-list index (01BCB3A0), not a fixed slot:
+        // require a real nonzero ID that no earlier bank member carries.
+        let id = if backing == 0 { 0 } else { unsafe { read::<u16>(backing, 0x12) } };
         ensure!(
             backing != 0
                 && unsafe { read::<u16>(backing, 0x10) } == 0x0981
-                && unsafe { read::<u16>(backing, 0x12) } == id,
+                && id != 0
+                && stocks
+                    .iter()
+                    .all(|known: &StockTexture| unsafe { read::<u16>(known.backing, 0x12) } != id),
             "unexpected original A9–AA backing for ID {id:#x}"
         );
         let link = unsafe { read::<usize>(backing, 0x30) };
@@ -123,8 +129,7 @@ unsafe fn inspect_bank(bank: usize) -> Result<[StockTexture; COUNT]> {
                     width: source.width >> shift,
                     height: source.height >> shift,
                 },
-            "unexpected A9–AA geometry at record {:#x}",
-            FIRST_ID + index as u16
+            "unexpected A9–AA geometry at record {index}"
         );
     }
     stocks

@@ -12,7 +12,10 @@ deferred-view destroyer 08521AA0 (ELF VAs; PE RVA = VA + 0x10000).
           skylinevice_prim_rawview_late: 1 -> return the view, 3 -> destroy it
           through stock 08521AA0 and return null (original failure value);
      anything else -> focused UD2.
-08521AA0 entry: skylinevice_prim_rawview_retire before stock unlink/free.
+  3. Immediate stock construction reaches 0135DC79 after clamp: the separate
+     call thunk resolves a native root, returns true/false into the original
+     continuation, or tail-calls the exact stock descriptor builder.
+08521AA0 and 01BCBAB0: unpublish native identity before stock unlink/release.
 """
 
 from attach_ps5_row188_189 import _Thunk, _pe
@@ -21,7 +24,11 @@ from attach_ps5_txd_views import _RESTORE, _SAVE
 RAW = 0x0135DB40
 DESTROY = 0x08521AA0
 PROLOGUE = "554889e541574156"  # push rbp; mov rbp,rsp; push r15; push r14
-WINDOWS = ((RAW, PROLOGUE), (DESTROY, PROLOGUE))
+RELEASE = 0x01BCBAB0
+IMMEDIATE = 0x0135DC79
+DESCRIPTOR = 0x0135E150
+IMMEDIATE_CALL = "e8d2040000"
+WINDOWS = ((RAW, PROLOGUE), (DESTROY, PROLOGUE), (RELEASE, PROLOGUE), (IMMEDIATE, IMMEDIATE_CALL))
 # Check-only anchors: stock record/queue/drain edges this contract relies on.
 ANCHORS = (
     (0x0135DB69, "4885ff0f84c6040000"),          # null root -> 0135E038
@@ -37,10 +44,11 @@ SYMBOLS = {
     "grid": b"skylinevice_prim_typedgrid_entry",
     "entry": b"skylinevice_prim_rawview_entry",
     "late": b"skylinevice_prim_rawview_late",
+    "immediate": b"skylinevice_prim_rawview_immediate",
     "retire": b"skylinevice_prim_rawview_retire",
 }
 STATUS_EXPORT = b"skylinevice_prim_rawview_status"  # reader guards (Rust/IAT)
-EXPORTS = (SYMBOLS["entry"], SYMBOLS["late"], SYMBOLS["retire"], STATUS_EXPORT)
+EXPORTS = (SYMBOLS["entry"], SYMBOLS["late"], SYMBOLS["immediate"], SYMBOLS["retire"], STATUS_EXPORT)
 
 SPILL = "488b{reg}2400020000"  # mov reg, [rsp+0x200] (_SAVE spill pointer)
 
@@ -110,9 +118,32 @@ def retire_thunk(base, site, iats):
     return t.finish()
 
 
+def immediate_thunk(base, site, descriptor, iats):
+    """Preserve the exact stock caller return for unclaimed descriptor calls."""
+    t = _Thunk(base, site, IMMEDIATE_CALL, iats)
+    t.emit("4889d14889f24889fe")  # RCX recipe, RDX root, RSI view
+    t.image()
+    t.call("immediate")
+    t.emit("85c0")
+    t.rel("0f84", "stock")
+    t.emit("83f801")
+    t.rel("0f84", "success")
+    t.emit("83f803")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.emit("31c0c3")  # stock TEST AL takes 0135E05D free/null
+    t.at("success")
+    t.restore()
+    t.emit("b801000000c3")
+    t.at("stock")
+    t.restore()
+    t.rel("e9", descriptor)  # real callee returns to 0135DC7E
+    return t.finish()
+
+
 def install_prim_rawview(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                          read_bytes, *, typed_grid=True):
-    """Install both detours; all byte checks precede any retarget."""
+    """Install the checked detours; all byte checks precede any retarget."""
     def check(elf, original):
         expected = bytes.fromhex(original)
         if read_bytes(_pe(elf), len(expected)) != expected:
@@ -130,6 +161,12 @@ def install_prim_rawview(scene_code, scene_code_rva, export_iat_rva, app_retarge
     address = scene_code_rva + len(scene_code) + len(code)
     code.extend(retire_thunk(address, _pe(DESTROY), iats))
     patches.append((_pe(DESTROY), PROLOGUE, address, b"\xe9"))
+    address = scene_code_rva + len(scene_code) + len(code)
+    code.extend(retire_thunk(address, _pe(RELEASE), iats))
+    patches.append((_pe(RELEASE), PROLOGUE, address, b"\xe9"))
+    address = scene_code_rva + len(scene_code) + len(code)
+    code.extend(immediate_thunk(address, _pe(IMMEDIATE), _pe(DESCRIPTOR), iats))
+    patches.append((_pe(IMMEDIATE), IMMEDIATE_CALL, address, b"\xe8"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(code)

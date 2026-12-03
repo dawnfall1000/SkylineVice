@@ -1,0 +1,41 @@
+#version 450
+// One invocation owns one whole destination dword (no byte-store races).
+layout(local_size_x = 64) in;
+layout(set=0, binding=0, std430) readonly buffer Source { uint words[]; } src;
+layout(set=0, binding=1, std430) writeonly buffer Target { uint words[]; } dst;
+layout(push_constant, std430) uniform Params {
+    uint rows[16];
+    uint columns, byte_count, element_bytes, base, pitch;
+    uint tile_width, tile_height, tiles_per_row, tile_log;
+    uint origin_x, origin_y, slice, base_xor;
+    uint word_start, unused_0, unused_1;
+} p;
+
+uint storage_address(uint i) {
+    uint x = i % p.columns, y = i / p.columns;
+    if (p.tile_log == 0) return p.base + y * p.pitch + x * p.element_bytes;
+    uint vec = ((x + p.origin_x) & 4095u) | (((y + p.origin_y) & 4095u) << 12u) | p.slice;
+    uint slot = p.base_xor;
+    for (uint i = 0; i < p.tile_log; ++i)
+        slot ^= (uint(bitCount(vec & p.rows[i])) & 1u) << i;
+    uint macro_index = y / p.tile_height * p.tiles_per_row + x / p.tile_width;
+    return p.base + (macro_index << p.tile_log) + slot;
+}
+
+void main() {
+    uint word = p.word_start + gl_GlobalInvocationID.x;
+    if (word >= (p.byte_count + 3u) / 4u) return;
+    uint byte_index = word * 4;
+    if (p.element_bytes >= 4u) {
+        uint address = storage_address(byte_index / p.element_bytes) + byte_index % p.element_bytes;
+        dst.words[word] = src.words[address / 4u];
+    } else {
+        uint result = 0;
+        for (uint b = 0; b < 4u && byte_index + b < p.byte_count; ++b) {
+            uint index = byte_index + b;
+            uint address = storage_address(index / p.element_bytes) + index % p.element_bytes;
+            result |= ((src.words[address / 4u] >> ((address & 3u) * 8u)) & 255u) << (b * 8u);
+        }
+        dst.words[word] = result;
+    }
+}

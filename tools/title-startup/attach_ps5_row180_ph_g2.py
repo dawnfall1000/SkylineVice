@@ -8,6 +8,7 @@ null/false result (only when a caller has such a continuation), 3 traps.
 import struct
 
 from attach_ps5_row181_mirror import _Thunk as _StockCall
+from attach_ps5_row181_rest import GRID_EXPORT, emit_row181_grid_route
 from attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_ph_g2",)
@@ -120,9 +121,11 @@ ANCHORS = (
 )
 
 
-def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes, *, row181_grid=False):
     base, fragment, patches = scene_code_rva + len(scene_code), bytearray(), []
     iats = {"bridge": export_iat_rva(EXPORTS[0])}
+    if row181_grid:
+        iats["row181_grid"] = export_iat_rva(GRID_EXPORT)
     for site, raw in ANCHORS:
         if read_bytes(_pe(site), len(raw) // 2).hex() != raw:
             raise ValueError(f"Unexpected row 180 post-hair G2 caller at ELF {site:08x}")
@@ -134,6 +137,11 @@ def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarge
         address = base + len(fragment)
         patches.append((_pe(site), raw, address, b"\xe9"))
         t = _Thunk(address, _pe(site), raw, iats)
+        if row181_grid:
+            if site == 0x025D33DE:
+                emit_row181_grid_route(t, 0, 0x025D3490)
+            elif site == 0x025D34E9:
+                emit_row181_grid_route(t, 1, 0x025D356B)
         t.image()
         t.emit(b"\xbe" + struct.pack("<I", site))
         # RSI=site; RDX=RBP; RCX=_SAVE spill; R8=RBX; R9=R15.

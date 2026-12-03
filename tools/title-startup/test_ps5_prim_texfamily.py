@@ -22,15 +22,16 @@ ANYHOW = DEPS / "libanyhow-f75d33db06c286de.rlib"
 pe = lambda elf: elf + 0x10000
 SCENE, IAT, WORK = 0x10010000, 0x10020000, 0x10030000
 HEAD = "554889e54157"
+EXTRA = {"r12": b"\x49\xbc", "r13": b"\x49\xbd", "r14": b"\x49\xbe", "r15": b"\x49\xbf"}
 
 
 def preflight(elf_path, images):
     elf = Path(elf_path).read_bytes()
-    spans = sorted((e, e + len(w) // 2) for e, _, w, _, _ in edge.ENTRIES)
+    spans = sorted([(e, e + len(w) // 2) for e, _, w, _, _ in edge.ENTRIES] + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.RETIRES])
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
     for image_path in images:
         read_elf, read_pe = readers(elf, Path(image_path).read_bytes())
-        for e, _, w, _, _ in edge.ENTRIES:
+        for e, _, w, *_ in edge.ENTRIES + edge.RETIRES:
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
@@ -44,8 +45,8 @@ def preflight(elf_path, images):
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_prim_texfamily(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 7 and len(iats) == 1
-    print(f"7 windows (6 bytes; 01BCBCD0 at entry+8, 5 bytes) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
+    assert len(patches) == 17 and len(iats) == 2
+    print(f"17 windows (7 entry + 10 retire: 3 sized frees, 2F2630 entry, 5 inlined body copies, 01BCBABA release) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -161,7 +162,15 @@ pub extern "system" fn fixture_backing(base: usize, backing: usize, out: *mut u6
     }
 }
 #[unsafe(no_mangle)]
+pub extern "system" fn fixture_guard(tex: usize, aux: usize, token: usize, op: u32) -> i32 { txd_guard(tex, aux, token, op).unwrap_or(2) }
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_resolve_token(token: usize, out: *mut u64) -> u32 {
+    match resolve_token(token) { Some((img, rec, bk, role, ..)) => unsafe { *out = img as u64; *out.add(1) = rec as u64; *out.add(2) = bk as u64; role as u32 + 1 }, None => 0 }
+}
+#[unsafe(no_mangle)]
 pub extern "system" fn fixture_is_token(p: usize) -> u32 { is_token(p) as u32 }
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_release_guard(base: usize, rec: usize, token: usize) -> u32 { release_guard(base, rec, token) as u32 }
 #[unsafe(no_mangle)]
 pub extern "system" fn fixture_retire(base: usize, backing: usize) -> u32 { unsafe { skylinevice_prim_texfamily_retire(base, backing) } }
 """
@@ -185,7 +194,11 @@ def execute(scene, iats, patches, dll_path):
     dll.fixture_state.argtypes = [C.c_size_t, C.c_size_t, C.c_void_p]
     dll.fixture_backing.argtypes = [C.c_size_t, C.c_size_t, C.c_void_p]
     dll.fixture_is_token.argtypes = [C.c_size_t]
+    dll.fixture_release_guard.argtypes = [C.c_size_t, C.c_size_t, C.c_size_t]
     dll.fixture_retire.argtypes = [C.c_size_t, C.c_size_t]
+    dll.fixture_guard.argtypes = [C.c_size_t, C.c_size_t, C.c_size_t, C.c_uint32]
+    dll.fixture_guard.restype = C.c_int32
+    dll.fixture_resolve_token.argtypes = [C.c_size_t, C.c_void_p]
     dll.fixture_fail_alloc.argtypes = [C.c_uint32]
     bad = dll.fixture_pure()
     assert bad == 0, f"pure engine math mismatches: {bad:#x}"
@@ -223,6 +236,9 @@ def execute(scene, iats, patches, dll_path):
     export = k.GetProcAddress(dll._handle, b"skylinevice_prim_texfamily")
     assert export
     q(iats[edge.EXPORT], export)
+    free_export = k.GetProcAddress(dll._handle, b"skylinevice_prim_texfamily_free")
+    assert free_export
+    q(iats[edge.EXPORT_FREE], free_export)
     STOCK_MARK = 0x57C0
     for elf, which, window, _, _ in edge.ENTRIES:
         rva = pe(elf)
@@ -237,6 +253,12 @@ def execute(scene, iats, patches, dll_path):
         put(rva, bytes.fromhex(HEAD))
         put(rva + 6, bytes.fromhex("415f5d") + marker)  # stock body: pop r15; pop rbp; marker
         put(rva, b"\xe9" + struct.pack("<i", patches[rva] - rva - 5) + b"\x90")
+    for elf, which, window, _, _, done in edge.RETIRES:
+        rva, n = pe(elf), len(window) // 2
+        put(rva, bytes.fromhex(window) + (bytes.fromhex("415f5d") if window == HEAD else b"") + b"\xb8" + struct.pack("<I", STOCK_MARK | 0x10 | which) + b"\xc3")
+        put(rva, b"\xe9" + struct.pack("<i", patches[rva] - rva - 5))
+        if done is not None:  # DONE continuation (stock tail the guard jumps to)
+            put(pe(done[1]), b"\xb8" + struct.pack("<I", STOCK_MARK | 0x20 | which) + b"\xc3")
     traps = []
     handler_type = C.WINFUNCTYPE(C.c_long, C.POINTER(C.c_void_p))
     @handler_type
@@ -259,16 +281,22 @@ def execute(scene, iats, patches, dll_path):
         a = WORK + 0x400 if host else codepos[0]
         if ret_elf is not None:
             # place the stub so its CALL returns exactly to ELF `ret_elf`
-            body = 8 + 15 * len(stack) + 60
+            body = 31 + 15 * len(stack) + 10 * (6 + sum(k in regs for k in EXTRA))
             a = pe(ret_elf) - body - 5
-        code = bytearray(b"\x55\x48\x89\xe5\x48\x83\xec\x30")
+        # push rbp; mov rbp,rsp; sub rsp,0x600; save rbx,r12-r15 (windows hold inlined stock instructions)
+        code = bytearray(b"\x55\x48\x89\xe5\x48\x81\xec\x00\x06\x00\x00\x48\x89\x5d\xf8\x4c\x89\x65\xf0\x4c\x89\x6d\xe8\x4c\x89\x75\xe0\x4c\x89\x7d\xd8")
         for i, v in enumerate(stack):
             code += b"\x48\xb8" + struct.pack("<Q", v) + b"\x48\x89\x44\x24" + bytes([8 * i])
         for name, op in (("rdi", b"\x48\xbf"), ("rsi", b"\x48\xbe"), ("rdx", b"\x48\xba"), ("rcx", b"\x48\xb9"), ("r8", b"\x49\xb8"), ("r9", b"\x49\xb9")):
             code += op + struct.pack("<Q", regs.get(name, 0))
+        if "rbx" in regs:
+            code += b"\x48\xbb" + struct.pack("<Q", regs["rbx"])
+        for name, op in EXTRA.items():
+            if name in regs:
+                code += op + struct.pack("<Q", regs[name])
         if ret_elf is not None:
             assert a + len(code) + 5 == pe(ret_elf), "stub layout"
-        code += b"\xe8" + struct.pack("<i", pe(elf) - (a + len(code)) - 5) + b"\xc9\xc3"
+        code += b"\xe8" + struct.pack("<i", pe(elf) - (a + len(code)) - 5) + b"\x48\x8b\x5d\xf8\x4c\x8b\x65\xf0\x4c\x8b\x6d\xe8\x4c\x8b\x75\xe0\x4c\x8b\x7d\xd8\xc9\xc3"
         put(a, code)
         if ret_elf is None and not host:
             codepos[0] = (a + len(code) + 0x20) & ~0xF
@@ -351,7 +379,16 @@ def run_cases(env):
     assert call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC + 0x100), rdx=1, rcx=0, r8=8, r9=0), (0, 0)) == MARK | 5, "invalid description returns stock NULL path"
     put(DESC + 0x120, desc(64, 64, 1, 1, 0x1B, 1))
     assert call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC + 0x120), rdx=1, rcx=0, r8=8, r9=0), (0, 0)) == MARK | 5, "format with no native mapping"
-    assert call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0xDEAD, r8=8, r9=0), (0, 0)) == MARK | 5, "initial-data config arg"
+    cfg = 0x0B02_0000
+    put(cfg, bytes(0x25))
+    cfg_args = dict(rdi=0, rsi=B(DESC), rdx=1, rcx=B(cfg), r8=8, r9=0)
+    empty_cfg_backing = call(0x01BCBCD0, cfg_args, (0, 0))
+    assert empty_cfg_backing >= base + heap and empty_cfg_backing != MARK | 5
+    assert dll.fixture_retire(base, empty_cfg_backing) == 1
+    for offset in (0, 16):
+        q(cfg + offset, B(CLR))
+        assert call(0x01BCBCD0, cfg_args, (0, 0)) == MARK | 5, "initial/explicit data must replay stock"
+        q(cfg + offset, 0)
     dll.fixture_fail_alloc(1)
     assert call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0, r8=8, r9=0), (0, 0)) == MARK | 5, "allocator failure -> stock failure path"
     dll.fixture_fail_alloc(0)
@@ -408,12 +445,236 @@ def run_cases(env):
     assert not traps, traps
 
 
+def run_retire_cases(env):
+    dll, k, base, G, put, q, u8, u16, u32, u64, call, traps, MARK, heap = env
+    B = lambda r: base + r
+    DESC, CLR, REQ = 0x0B10_0000, 0x0B10_0100, 0x0B10_0200
+    desc = lambda w, h, cnt, kind, fmt, mips, f11=0, f13=0: struct.pack("<HHHBBBBBHB", w, h, cnt, kind, fmt, 0, 0, mips, f11, f13)
+    put(DESC, desc(64, 64, 1, 1, 28, 3))
+    put(DESC + 0x40, desc(64, 64, 1, 1, 20, 1, 1, 2))
+    put(CLR, struct.pack("<4f", 0, 0, 0, 1))
+    info = (C.c_uint64 * 8)()
+    b = call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0, r8=0x8, r9=0), (0, 0))
+    inline = u64(b - base + 40)
+    tok = u64(inline - base + 24)
+    assert dll.fixture_is_token(tok) == 1
+    out = (C.c_uint64 * 4)()
+    assert dll.fixture_resolve_token(tok, out) == 1 and out[1] == inline and out[2] == b and out[0] == base, list(out)
+    # reader guard (op 0): token-only and (backing, record) -> 1 (focused trap in the thunk); mismatch -> -1
+    assert dll.fixture_guard(0, 0, tok, 0) == 1 and dll.fixture_guard(b, inline, tok, 0) == 1
+    assert dll.fixture_guard(b + 8, inline, tok, 0) == -1 and dll.fixture_guard(b, inline + 8, tok, 0) == -1
+    assert dll.fixture_guard(b, inline, 0x0B10_0300, 0) == 2, "unowned word falls through to the txd/stock rules"
+    # depth + colour records and the sampled-view record, freed through the three sized-free entries
+    db = call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC + 0x40), rdx=1, rcx=0, r8=0x20, r9=0), (B(CLR), 0))
+    put(REQ, struct.pack("<IIIB", 0, 0, 1, 20) + b"\x01\x00\x00")
+    dv = call(0x01BCA250, dict(rdi=db, rsi=B(REQ), rdx=0))
+    put(REQ, struct.pack("<IIIB", 2, 0, 1, 0) + b"\0\0\0")
+    cv = call(0x01BC71C0, dict(rdi=b, rsi=B(REQ), rdx=0))
+    put(REQ, struct.pack("<IIIB", 0, 0, 1, 28) + b"\0\0\0")
+    sv = call(0x01BCA490, dict(rdi=b, rsi=B(REQ), rdx=0))
+    for rec in (dv, cv, sv):
+        assert rec >= base + heap and dll.fixture_info(base, rec, info) != 0, hex(rec)
+    assert call(0x03645520, dict(rdi=dv)) == MARK | 0x10 and dll.fixture_info(base, dv, info) == 0
+    assert call(0x0306AA20, dict(rdi=cv)) == MARK | 0x10 and dll.fixture_info(base, cv, info) == 0
+    assert call(0x003A4C90, dict(rdi=sv)) == MARK | 0x10 and dll.fixture_info(base, sv, info) == 0
+    assert call(0x003A4C90, dict(rdi=0x0B10_0400)) == MARK | 0x10, "unknown pointer: replay only"
+    assert dll.fixture_backing(base, b, out) == 1 and dll.fixture_backing(base, db, out) == 1, "records die before backings"
+    # backing destructor: txd release guard (op 1) retires the inline view and the backing, then
+    # the stale token is recognised (-1) and never reaches a stock T# read
+    assert dll.fixture_guard(b, inline, tok, 1) == 1
+    assert dll.fixture_backing(base, b, out) == 0 and dll.fixture_info(base, inline, info) == 0
+    assert dll.fixture_guard(b, inline, tok, 0) == -1 and dll.fixture_guard(0, 0, tok, 0) == -1
+    assert dll.fixture_guard(b, inline, tok, 1) == 1, "destructor after an earlier retire skips the pool release"
+    # 002F2630 entry cut (every route of the shared backing destructor body) retires the backing and
+    # its records before the stock body runs
+    assert call(0x002F2630, dict(rdi=db)) == MARK | 0x11
+    assert dll.fixture_backing(base, db, out) == 0 and dll.fixture_info(base, db, info) == 0
+    dll.fixture_retire(base, 0)
+    assert not traps, traps
+    print("retire cuts 003A4C90/03645520/0306AA20/002F2630 + txd guard op 0/1 (resolve_token, stale = -1): pass", flush=True)
+
+
+def run_gap_cases(env):
+    """Retirement gaps: backing without inline view, direct-free routes, inlined body copies, the
+    inline-view destructor tail and the 01BCBAB0 release."""
+    dll, k, base, G, put, q, u8, u16, u32, u64, call, traps, MARK, heap = env
+    B = lambda r: base + r
+    DESC, CLR, REQ = 0x0B20_0000, 0x0B20_0100, 0x0B20_0200
+    put(DESC, struct.pack("<HHHBBBBBHB", 64, 64, 1, 1, 28, 0, 0, 3, 0, 0))
+    info, out = (C.c_uint64 * 8)(), (C.c_uint64 * 4)()
+    # (1) backing WITHOUT inline view (flags 0): complete destructor / direct body callers retire it
+    b0 = call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0, r8=0x0, r9=0), (0, 0))
+    assert b0 >= base + heap and u64(b0 - base + 40) == 0, "no inline view"
+    assert dll.fixture_backing(base, b0, out) == 1
+    assert call(0x002F2630, dict(rdi=b0)) == MARK | 0x11
+    assert dll.fixture_backing(base, b0, out) == 0 and dll.fixture_state(base, b0, C.byref(C.c_uint32())) == 0
+    assert call(0x002F2630, dict(rdi=0x0B20_0900)) == MARK | 0x11, "unknown object: replay only"
+    # (2) the five inlined copies of the body retire through their own object register
+    for elf, reg in ((0x002EF2FB, "r14"), (0x002EF718, "r15"), (0x00C8E5C8, "r15"), (0x00C94B85, "r14"), (0x0626D2B1, "rbx")):
+        b = call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0, r8=0x8, r9=0), (0, 0))
+        inline = u64(b - base + 40)
+        assert dll.fixture_backing(base, b, out) == 1 and dll.fixture_info(base, inline, info) == 1
+        assert call(elf, {reg: b}) == MARK | 0x11, hex(elf)
+        assert dll.fixture_backing(base, b, out) == 0 and dll.fixture_info(base, inline, info) == 0, hex(elf)
+    # (3) inline-view destructor tail (002F2738+): flag byte +0x11 bit 1 selects slot 1 (the 003A4C90
+    # sized free, cut above), the record header is guest data, and the token word is only ever
+    # compared against the stock pools by 002F267E, which `txd_guard` answers first.
+    b = call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0, r8=0x8, r9=0), (0, 0))
+    inline = u64(b - base + 40)
+    tok = u64(inline - base + 24)
+    assert u8(inline - base + 17) & 2, "002F2738 takes the slot-1 arm"
+    assert call(0x002F2630, dict(rdi=b)) == MARK | 0x11          # cut runs before the body
+    assert dll.fixture_guard(b, inline, tok, 1) == 1, "002F267E: retired token -> skip pool release"
+    assert dll.fixture_guard(0, 0, tok, 0) == -1, "reads of a retired token never reach a T# read"
+    assert call(0x003A4C90, dict(rdi=inline)) == MARK | 0x10, "slot-1 free of the (already retired) record"
+    # (4) 01BCBAB0: a re-initialised record whose +0x18 is a native token skips the pool release
+    b = call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0, r8=0x8, r9=0), (0, 0))
+    put(REQ, struct.pack("<IIIIIIBBB", 0, 1, 2, 0, 1, 0, 0, 0, 0) + b"\0")
+    sv = call(0x01BCA490, dict(rdi=b, rsi=B(REQ), rdx=0))
+    tok = u64(sv - base + 24)
+    assert dll.fixture_is_token(tok) == 1 and dll.fixture_info(base, sv, info) == 1
+    assert dll.fixture_release_guard(base, sv + 8, tok) == 0, "token owned by another record"
+    assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x22, "native token: DONE jumps to the stock tail"
+    assert dll.fixture_info(base, sv, info) == 0 and dll.fixture_backing(base, b, out) == 1, "record retired, backing kept"
+    assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x22, "retired token word is still skipped"
+    q(sv - base + 24, 0x0B20_0500)  # a console pool descriptor word
+    assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x12, "stock word replays the stock release"
+    q(sv - base + 24, 0)
+    assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x12, "empty word replays stock"
+    dll.fixture_retire(base, 0)
+    assert not traps, traps
+    print("gap cuts: no-inline-view backing, 5 inlined body copies, unknown object replay, inline-view dtor tail contract, 01BCBAB0 token skip: pass", flush=True)
+
+
+REG = {"rax": 0, "rcx": 1, "rdx": 2, "rbx": 3, "rbp": 5, "rsi": 6, "rdi": 7, "r8": 8, "r9": 9, "r12": 12, "r13": 13, "r14": 14, "r15": 15}
+SAVED = ("rbx", "rbp", "rsi", "r12", "r13", "r14", "r15")  # callee-saved in the stock contract
+
+
+def run_chain_cases(env, patches, read_elf):
+    """Chained thunks in 01BCBAB0: the raw-view hook's entry window (01BCBAB0..B8, retire thunk of
+    attach_ps5_prim_rawview) replays into 01BCBAB8 `push rbx; push rax`, then the texfamily cut
+    (01BCBABA..C4). Both emitted thunks run against a byte-exact stock function body; every outcome is
+    compared register-for-register with the same body unpatched at another address."""
+    import attach_ps5_prim_rawview as raw
+    dll, k, base, G, put, q, u8, u16, u32, u64, call, traps, MARK, heap = env
+    B = lambda r: base + r
+    FN, MODEL = pe(0x01BCBAB0), 0x0C00_0000
+    head, tail = read_elf(FN, 0x1A), read_elf(pe(0x01BCBB6B), 0x13)
+    assert head.hex() == "554889e54157415653504c8b77184889fb4d85f60f84a1000000", head.hex()
+    assert tail.hex() == "48c7431800000000" + "4883c4085b415e415f5dc3", tail.hex()
+    assert pe(0x01BCBB6B) - FN == 0xBB and pe(0x01BCBABA) - FN == 0xA and pe(0x01BCBAC4) - FN == 0x14
+
+    def layout(at):  # stock body: B0..CA head, rest arm (marks cell, clobbers rax/rcx) at CA, tail at BB6B
+        rest = b"\xff\x05" + struct.pack("<i", (at + 0x80) - (at + 0x1A + 6)) + b"\xb8\x34\x12\x00\x00\x48\xc7\xc1\x77\x00\x00\x00"
+        rest += b"\xe9" + struct.pack("<i", (at + 0xBB) - (at + 0x1A + len(rest) + 5))
+        put(at, head + rest)
+        put(at + 0x80, b"\0" * 8)
+        put(at + 0xBB, tail)
+    layout(FN)
+    layout(MODEL)
+    # rawview retire thunk, emitted by its installer, with a sysv stub as the native `retire` export
+    STUB, SIAT, CELL, RAWT = WORK + 0x2000, WORK + 0x2100, WORK + 0x2200, WORK + 0x3000
+    # eax = [status]; inc [count]; [last_rsi] = rsi; [last_rdi] = rdi; ret
+    stub = b"\x8b\x05" + struct.pack("<i", CELL - (STUB + 6))
+    stub += b"\xff\x05" + struct.pack("<i", CELL + 8 - (STUB + len(stub) + 6))
+    stub += b"\x48\x89\x35" + struct.pack("<i", CELL + 16 - (STUB + len(stub) + 7))
+    stub += b"\x48\x89\x3d" + struct.pack("<i", CELL + 24 - (STUB + len(stub) + 7)) + b"\xc3"
+    put(STUB, stub)
+    q(SIAT, B(STUB))
+    thunk = raw.retire_thunk(RAWT, FN, {"retire": SIAT})
+    assert len(thunk) < 0x1000
+    put(RAWT, bytes(thunk))
+    put(FN, b"\xe9" + struct.pack("<i", RAWT - FN - 5) + b"\x90" * 3)           # raw-view window
+    put(FN + 0xA, b"\xe9" + struct.pack("<i", patches[FN + 0xA] - (FN + 0xA) - 5) + b"\x90" * 5)  # texfamily cut
+    # harness: save the Windows-callee-saved set, load sentinels, call, capture, restore
+    CODE, RES = WORK + 0x2400, WORK + 0x2800
+    sent = {r: 0x1100_0000_0000_0000 * (1 + i % 7) + 0x0123_4567_0000 + i for i, r in enumerate(REG)}
+
+    def harness(fn, rec):
+        c = bytearray()
+
+        def mov_imm(r, v):
+            c.extend(bytes([0x48 | (r >= 8), 0xB8 + (r & 7)]) + struct.pack("<Q", v))
+
+        def store(r, slot):
+            c.extend(bytes([0x48 | 4 * (r >= 8), 0x89, 0x05 | ((r & 7) << 3)]) + struct.pack("<i", RES + 8 * slot - (CODE + len(c) + 7)))
+        for r in (5, 3, 12, 13, 14, 15, 6, 7):
+            c.extend(bytes([0x41, 0x50 + (r & 7)]) if r >= 8 else bytes([0x50 + r]))
+        c.extend(b"\x48\x83\xec\x08")
+        for n, r in REG.items():
+            mov_imm(r, rec if n == "rdi" else sent[n])
+        c.extend(b"\x48\x89\xe0")        # mov rax, rsp
+        store(0, 20)                     # rsp before call
+        mov_imm(0, sent["rax"])
+        c.extend(b"\xe8" + struct.pack("<i", fn - (CODE + len(c)) - 5))
+        for i, n in enumerate(REG):
+            store(REG[n], i)
+        c.extend(b"\x48\x89\xe0")
+        store(0, 21)                     # rsp after call
+        c.extend(b"\x48\x83\xc4\x08")
+        for r in (7, 6, 15, 14, 13, 12, 3, 5):
+            c.extend(bytes([0x41, 0x58 + (r & 7)]) if r >= 8 else bytes([0x58 + r]))
+        c.extend(b"\xc3")
+        put(CODE, c)
+        return C.CFUNCTYPE(C.c_uint64)(base + CODE)
+
+    def run(fn, rec, word, status, cell_of):
+        q(rec + 0x18, word)
+        put(CELL, struct.pack("<IIQQ", status, 0, 0, 0))
+        put(cell_of, b"\0" * 8)
+        harness(fn, B(rec))()
+        res = {n: u64(RES + 8 * i) for i, n in enumerate(REG)}
+        assert u64(RES + 8 * 20) == u64(RES + 8 * 21), "rsp not restored"
+        for n in SAVED:
+            assert res[n] == sent[n], (n, hex(res[n]))
+        assert res["rdi"] == B(rec) and res["rdx"] == sent["rdx"]
+        return res, u32(cell_of), u32(CELL + 8), u64(CELL + 16), u64(rec + 0x18)
+    REC, POOL = 0x0B30_0000, 0x0B30_0500
+    put(REC, b"\0" * 0x40)
+    # (A) stock records: word 0 and a console pool word, raw-view stub status 0 and 1 (owned view)
+    for word, rest in ((0, 0), (B(POOL), 1)):
+        for status in (0, 1):
+            got = run(FN, REC, word, status, FN + 0x80)
+            want = run(MODEL, REC, word, 0, MODEL + 0x80)
+            assert got[0] == want[0] and got[1] == want[1] == rest and got[4] == want[4], (word, status, got, want)
+            assert got[2] == 1 and got[3] == B(REC), "raw-view retire runs once on the record, before the texfamily cut"
+    print("chain: stock word 0 / pool word x raw-view status 0/1 -> both thunks replay stock, registers+stack+return match", flush=True)
+    # (B) native texfamily token: record descriptor of a sampled view of a native backing
+    DESC, RQ = 0x0B30_1000, 0x0B30_1100
+    put(DESC, struct.pack("<HHHBBBBBHB", 64, 64, 1, 1, 28, 0, 0, 3, 0, 0))
+    b = call(0x01BCBCD0, dict(rdi=0, rsi=B(DESC), rdx=1, rcx=0, r8=0x8, r9=0), (0, 0))
+    put(RQ, struct.pack("<IIIIIIBBB", 0, 1, 2, 0, 1, 0, 0, 0, 0) + b"\0")
+    info, out = (C.c_uint64 * 8)(), (C.c_uint64 * 4)()
+    want = run(MODEL, REC, 0, 0, MODEL + 0x80)   # stock tail with the word already clear
+    sv = call(0x01BCA490, dict(rdi=b, rsi=B(RQ), rdx=0))
+    tok = u64(sv - base + 24)
+    assert dll.fixture_is_token(tok) == 1 and dll.fixture_info(base, sv, info) == 1
+    rec = sv - base
+    for live in (True, False):                   # live token, then the retired token word
+        got = run(FN, rec, tok, 0, FN + 0x80)
+        assert {n: v for n, v in got[0].items() if n != "rdi"} == {n: v for n, v in want[0].items() if n != "rdi"} and got[1] == 0 and got[4] == 0, ("token: pool release skipped, [+0x18] cleared, stock tail regs", {n: (hex(got[0][n]), hex(want[0][n])) for n in REG if got[0][n] != want[0][n]}, got[1:], want[1:])
+        assert got[2] == 1 and got[3] == sv
+        assert dll.fixture_info(base, sv, info) == 0 and dll.fixture_backing(base, b, out) == 1, "record retired, backing kept"
+    print("chain: live and retired texfamily token -> pool release skipped to 01BCBB6B, tail+registers match stock tail", flush=True)
+    # (C) native raw-view view: retire stub reports 1; its +0x18 is not a texfamily token -> stock release
+    for word in (0, B(POOL)):
+        got = run(FN, REC, word, 1, FN + 0x80)
+        want = run(MODEL, REC, word, 0, MODEL + 0x80)
+        assert got[0] == want[0] and got[1] == want[1] and got[4] == want[4] == 0 and got[2] == 1, (word, got, want)
+    dll.fixture_retire(base, 0)
+    assert not traps, traps
+    print("chain: native raw-view view (status 1) then texfamily replay -> stock continuation exact", flush=True)
+
+
 def main():
     elf, baseline, *staged = sys.argv[1:]
     scene, iats, patches = preflight(elf, [baseline, *staged])
     dll = compile_fixture()
     env = execute(scene, iats, patches, dll)
     run_cases(env)
+    run_retire_cases(env)
+    run_gap_cases(env)
+    run_chain_cases(env, patches, readers(Path(elf).read_bytes(), Path(baseline).read_bytes())[0])
     env[0].fixture_shutdown()
     print("texfamily: all checks passed", flush=True)
 

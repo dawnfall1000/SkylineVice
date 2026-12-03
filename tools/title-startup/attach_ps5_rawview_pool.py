@@ -1,0 +1,236 @@
+"""Native owner of the raw-view pool 0E3BEC80 consumers 01356D80, 01357CF0 and
+01375960 (ELF VAs; PE RVA = VA + 0x10000).
+
+Four byte-checked cuts, none per caller. Each replaces only the console half
+(the pool pop plus the V# words); the CPU object fix-up, the auxiliary record
+and every other stock instruction stay:
+
+* ``01357E72`` inside 01357CF0 (placement of one buffer root): the block that
+  pops a slot of 0E3BEC80 and encodes the view. 1 skips to ``013582B5`` (the
+  stock epilogue join), 3 takes the stock INT 41 at ``01358007`` (stock
+  descriptor validation failure), 0 replays the two displaced instructions.
+* ``0135712D`` inside 01356D80 (placement of a bank of roots, one raw
+  byte view per root): same block shape. 1 skips to ``0135723B``, 3 takes the
+  stock pool assertion at ``01357C38``.
+* ``01375960`` entry (index-buffer view, RDI=aux RSI=root RDX=&{first,count});
+  its direct callers are 01375740 (call 01375859, owned by prim_misc, which
+  intercepts first) and 084E59A0 (call 084E5A2A). 1 returns, 0 replays.
+* ``002F2734`` in the shared root destructor 02F2630 (vtable 0A295CD0 slot 0):
+  retire the alias before stock frees the auxiliary record. It sits directly
+  behind the prim_misc cut at 002F272C (that cut returns "not mine" for these
+  records, replays its store and falls into this window).
+
+Status 2 from the Rust owner traps (UD2). Install this LAST: prim_misc
+byte-checks the whole body of 01375960 and the 002F2734 anchor.
+"""
+
+import hashlib
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+_SYMBOLS = {
+    "place": b"skylinevice_rawview_pool_place",
+    "array": b"skylinevice_rawview_pool_array",
+    "index": b"skylinevice_rawview_pool_index",
+    "retire": b"skylinevice_rawview_pool_retire",
+}
+# Reader guard (a plain export for IAT consumers): 1 when aux carries a native alias.
+IS_NATIVE = b"skylinevice_rawview_pool_is_native"
+EXPORTS = tuple(_SYMBOLS.values()) + (IS_NATIVE,)
+
+PLACE = 0x01357E72  # inside 01357CF0
+PLACE_ORIGINAL = "0fb7730c8b4308"  # movzx esi,[rbx+0Ch]; mov eax,[rbx+8]
+PLACE_JOIN = 0x013582B5  # mov rax,[r14]; jmp epilogue (stock success join)
+PLACE_FAIL = 0x01358007  # stock INT 41 (descriptor validation failure)
+ARRAY = 0x0135712D  # inside 01356D80
+ARRAY_ORIGINAL = "410fb7750c"  # movzx esi,[r13+0Ch]
+ARRAY_JOIN = 0x0135723B  # lea rax,[A3DB230]: stock continuation after the block
+ARRAY_FAIL = 0x01357C38  # stock pool-exhaustion INT 41 + UD2
+INDEX = 0x01375960
+INDEX_PROLOGUE = "554889e541574156"
+RETIRE = 0x002F2734  # inside 02F2630, behind the prim_misc store cut at 002F272C
+RETIRE_ORIGINAL = "4c8b732841f6461102"  # mov r14,[rbx+28h]; test byte [r14+11h],2
+
+WINDOWS = (
+    (PLACE, PLACE_ORIGINAL),
+    (ARRAY, ARRAY_ORIGINAL),
+    (INDEX, INDEX_PROLOGUE),
+    (RETIRE, RETIRE_ORIGINAL),
+)
+
+# Stock edges the contract relies on (check-only).
+ANCHORS = (
+    (0x01357E62, "488b4b284889034885c90f8443040000"),  # rcx=[rbx+28h]; [rbx]=vt; test rcx; jz join
+    (PLACE_JOIN, "498b06e956fdffff"),
+    (PLACE_FAIL, "cd41488b05"),
+    (0x01357C38, "cd410f0b"),
+    (0x0135711C, "498b4d28498945004885c90f840e010000"),  # rcx=[r13+28h]; [r13]=vt; test; jz join
+    (ARRAY_JOIN, "488d05ee3f0809"),
+    (0x01357EE9, "4c8b2d906d060d"),  # 01357CF0 pool-table base read
+    (0x013571AB, "4c8b25ce7a060d"),  # 01356D80 pool-table base read
+    (0x013759AD, "488b1dcc92040d"),  # 01375960 pool-table base read
+    (0x002F2734 + 9, "498b06"),
+    (0x084E5A2A, "e831ffe8f8"),  # call 01375960 in the index constructor 084E59A0
+    (0x0137585E, "4c89f85b41"),  # after the prim_misc-owned call at 01375859
+    # direct callers of 01357CF0 / 01356D80 (every one reaches the cuts)
+    (0x0135674F, "e89c150000"),
+    (0x01357579, "e872070000"),
+    (0x064A871B, "e8d0f5eafa"),
+    (0x084E3297, "e8544ae7f8"),
+    (0x08BB9C39, "e8b2e079f8"),
+    (0x01356A3B, "e840030000"),
+    (0x084E30E1, "e89a3ce7f8"),
+    (0x084E33A7, "e8d439e7f8"),
+)
+# The 18 INT 41 sites of the three bodies (stock assertions that stay reachable).
+INT41_SITES = (
+    0x01356DD3, 0x013576A4, 0x013576AD, 0x013576B6, 0x013576BF, 0x013576C8, 0x013576D1,
+    0x013576E5, 0x0135771F, 0x01357728, 0x01357C38, 0x01357D62, 0x01357DC5, 0x01358007,
+    0x013580E5, 0x013582D8, 0x0135830F, 0x01375AD4,
+)
+ANCHORS += tuple((va, "cd41") for va in INT41_SITES if va not in (0x01357C38, 0x01358007))
+
+# Whole stock bodies the Rust port mirrors (ELF SHA-256 prefixes).
+BODIES = (
+    (0x01357CF0, 0x01358319, "70ca0bcc70002ce0"),  # 01357CF0 root placement
+    (0x01375960, 0x01375ADD, "2c58ff28f91399d4"),  # 01375960 index view (same pin as prim_misc)
+)
+# 01356D80 reads the guest TLS (`mov reg, fs:0`, 9 bytes) at 26 sites that the staged PE replaces
+# with a 5-byte jmp to its TLS shim plus nops. Everything else must be byte-identical.
+MASKED_BODY = (0x01356D80, 0x01357CEC, "fc4643872fd32104")
+TLS_SITES = (
+    0x01356E1F, 0x01356EDD, 0x01356FB9, 0x013572BB, 0x013572F9, 0x013573A5, 0x01357415,
+    0x0135748E, 0x0135776D, 0x01357793, 0x0135780A, 0x0135783F, 0x01357880, 0x013578EE,
+    0x01357936, 0x01357960, 0x013579D6, 0x01357A0E, 0x01357A2A, 0x01357AA5, 0x01357AC1,
+    0x01357B40, 0x01357B58, 0x01357BD7, 0x01357C08, 0x01357CB8,
+)
+
+
+def masked_body(body):
+    """01356D80 with each TLS window zeroed; None if a window is neither stock nor a shim jmp."""
+    lo = MASKED_BODY[0]
+    out = bytearray(body)
+    for site in TLS_SITES:
+        at = site - lo
+        if out[at] not in (0x64, 0xE9):
+            return None
+        out[at:at + 9] = bytes(9)
+    return bytes(out)
+# Title tables read at runtime (identity pinned by head bytes), shared with prim_misc.
+TABLES = (
+    (0x09EC51A0, "000000000000000001000000"),
+    (0x09EC5760, "000000000000000000000001"),
+    (0x09E8DC40, "800000008000000080000000"),
+)
+
+
+def _place_thunk(base, iats):
+    t = _Thunk(base, _pe(PLACE), PLACE_ORIGINAL, iats)
+    t.emit("4889de")  # mov rsi,rbx  (root)
+    t.image()
+    t.call("place")
+    t.emit("83f803")
+    t.rel("0f87", "reject")  # > 3
+    t.rel("0f84", "failure")  # 3
+    t.emit("83f801")
+    t.rel("0f84", "served")
+    t.emit("85c0")
+    t.rel("0f85", "reject")  # 2
+    t.restore()
+    t.replay()  # 0: displaced instructions, continue the stock block
+    t.at("served")
+    t.restore()
+    t.resume(PLACE_JOIN)
+    t.at("failure")
+    t.restore()
+    t.resume(PLACE_FAIL)
+    return t.finish()
+
+
+def _array_thunk(base, iats):
+    t = _Thunk(base, _pe(ARRAY), ARRAY_ORIGINAL, iats)
+    t.emit("4c89ee")  # mov rsi,r13  (root)
+    t.image()
+    t.call("array")
+    t.emit("83f803")
+    t.rel("0f87", "reject")
+    t.rel("0f84", "failure")
+    t.emit("83f801")
+    t.rel("0f84", "served")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.replay()
+    t.at("served")
+    t.restore()
+    t.resume(ARRAY_JOIN)
+    t.at("failure")
+    t.restore()
+    t.resume(ARRAY_FAIL)
+    return t.finish()
+
+
+def _index_thunk(base, iats):
+    t = _Thunk(base, _pe(INDEX), INDEX_PROLOGUE, iats)
+    # RDI=aux RSI=root RDX=range  ->  RDI=image RSI=aux RDX=root RCX=range
+    t.emit("4889d1")  # mov rcx,rdx
+    t.emit("4889f2")  # mov rdx,rsi
+    t.emit("4889fe")  # mov rsi,rdi
+    t.image()
+    t.call("index")
+    t.emit("83f801")
+    t.rel("0f84", "served")
+    t.emit("85c0")
+    t.rel("0f85", "reject")  # 2 or more
+    t.restore()
+    t.replay()  # 0: original prologue, stock body (its pool assertion stays reachable)
+    t.at("served")
+    t.restore()
+    t.emit("31c0c3")  # void return; callers ignore RAX
+    return t.finish()
+
+
+def _retire_thunk(base, iats):
+    t = _Thunk(base, _pe(RETIRE), RETIRE_ORIGINAL, iats)
+    t.emit("4c89ee")  # mov rsi,r13  (aux)
+    t.image()
+    t.call("retire")
+    t.emit("83f801")
+    t.rel("0f87", "reject")  # 2: leased alias or error
+    t.restore()
+    t.replay()  # 0 not ours / 1 retired: stock frees the record
+    return t.finish()
+
+
+def install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    """Append checked thunks. All byte checks precede any retarget."""
+
+    def check(elf, original):
+        expected = bytes.fromhex(original)
+        if read_bytes(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected raw-view pool bytes at ELF {elf:#010x}")
+
+    for elf, original in WINDOWS + ANCHORS + TABLES:
+        check(elf, original)
+    for lo, hi, digest in BODIES:
+        if hashlib.sha256(read_bytes(_pe(lo), hi - lo)).hexdigest()[:16] != digest:
+            raise ValueError(f"Unexpected raw-view pool body {lo:#010x}")
+    lo, hi, digest = MASKED_BODY
+    masked = masked_body(read_bytes(_pe(lo), hi - lo))
+    if masked is None or hashlib.sha256(masked).hexdigest()[:16] != digest:
+        raise ValueError(f"Unexpected raw-view pool body {lo:#010x}")
+    iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
+    code, patches = bytearray(), []
+    for site, original, build in (
+        (PLACE, PLACE_ORIGINAL, _place_thunk),
+        (ARRAY, ARRAY_ORIGINAL, _array_thunk),
+        (INDEX, INDEX_PROLOGUE, _index_thunk),
+        (RETIRE, RETIRE_ORIGINAL, _retire_thunk),
+    ):
+        address = scene_code_rva + len(scene_code) + len(code)
+        code.extend(build(address, iats))
+        patches.append((_pe(site), original, address, b"\xe9"))
+    for patch in patches:
+        app_retarget(*patch)
+    scene_code.extend(code)
+    return len(patches)

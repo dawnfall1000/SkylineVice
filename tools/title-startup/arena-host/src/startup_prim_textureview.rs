@@ -3,6 +3,9 @@
 //! No AGC descriptor or legacy 0E3D1F10 list node is allocated or written.
 //! Admission is explicit: the producer must provide a native backing and the
 //! calling path must use resolve() instead of the console descriptor field.
+//! Unrouted calls on a backing created natively by the texfamily owner are
+//! served by that owner's view record (token at +0x18); stock cannot describe
+//! a backing without console data, so an unlowered request traps instead.
 
 use crate::renderer_memory::with_startup_device;
 use crate::startup_output::startup_transient_transition::row252_placement::{
@@ -481,12 +484,53 @@ pub(crate) fn resolve(key: ViewKey) -> Result<Option<Arc<NativeView>>> {
     }
 }
 
+// Identify the full generation from an exact engine publication, without
+// dereferencing the candidate CPU pointer. A native pointer in the wrong
+// cell is never a stock operand (in particular, not a guest heap object).
+fn publication_key(image: usize, cell: usize, record: usize) -> Result<Option<ViewKey>> {
+    if record == 0 {
+        return Ok(None);
+    }
+    let state = STATE.lock().map_err(|_| anyhow::anyhow!("texture-view owner poisoned"))?;
+    let Some((&key, _)) = state.as_ref().and_then(|s| {
+        s.views.iter().find(|(_, view)| std::ptr::from_ref(&*view.cpu) as usize == record)
+    }) else {
+        return Ok(None);
+    };
+    ensure!((key.image, key.cell) == (image, cell), "native texture publication in wrong cell");
+    Ok(Some(key))
+}
+
+/// Outer None is a stock operand; Some(None) is a native pending publication.
+/// The owned result carries the backing through use; a caller must retain it
+/// with the actual recording, not cache its Vulkan handle alone.
+pub(crate) fn acquire_publication(
+    image: usize, cell: usize, record: usize,
+) -> Result<Option<Option<Arc<NativeView>>>> {
+    let _mutation = MUTATION.lock().map_err(|_| anyhow::anyhow!("texture-view mutation lock poisoned"))?;
+    publication_key(image, cell, record)?.map(resolve).transpose()
+}
+
+/// The engine must serialize accesses to this publication with its teardown.
+/// Only an exact native identity is cleared; stock runs unchanged otherwise.
+pub(crate) fn retire_publication(image: usize, cell: usize, record: &mut usize) -> Result<bool> {
+    let _mutation = MUTATION.lock().map_err(|_| anyhow::anyhow!("texture-view mutation lock poisoned"))?;
+    let Some(key) = publication_key(image, cell, *record)? else { return Ok(false); };
+    ensure!(retire_locked(key)?, "native texture publication disappeared during teardown");
+    *record = 0;
+    Ok(true)
+}
+
 /// Unpublish a route/record before retiring the backing. Clones held by a
 /// command recording or submission keep both view and backing live.
 pub(crate) fn retire(key: ViewKey) -> Result<bool> {
     let _mutation = MUTATION
         .lock()
         .map_err(|_| anyhow::anyhow!("texture-view mutation lock poisoned"))?;
+    retire_locked(key)
+}
+
+fn retire_locked(key: ViewKey) -> Result<bool> {
     if STATE
         .lock()
         .map_err(|_| anyhow::anyhow!("texture-view owner poisoned"))?
@@ -546,12 +590,38 @@ unsafe fn entry(
 ) -> Result<usize> {
     let tag = (image, return_word, guest_backing);
     // Normal stock callers need no mutation gate or pointer dereference.
-    if STATE
-        .lock()
-        .map_err(|_| anyhow::anyhow!("texture-view owner poisoned"))?
-        .as_ref()
-        .is_none_or(|s| !s.routes.contains_key(&tag))
-    {
+    let matched = {
+        let state = STATE.lock().map_err(|_| anyhow::anyhow!("texture-view owner poisoned"))?;
+        let matched = state.as_ref().is_some_and(|s| s.routes.contains_key(&tag));
+        if !matched && old != 0 {
+            // Stock reuses/frees `old` on a new route. A host allocation may
+            // never escape via a different guest backing or return address.
+            ensure!(!state.as_ref().is_some_and(|s| s.views.iter().any(|(key, view)| {
+                key.image == image && view.cpu.0.as_ptr().addr() == old
+            })), "native texture-view prior on an unqualified route");
+        }
+        matched
+    };
+    if !matched {
+        // A backing the texfamily owner created natively has no console data,
+        // registry id or pool: the stock immediate arm cannot describe it.
+        // Its view is that owner's record (same CPU fields, token at +0x18).
+        if unsafe { crate::startup_prim_texfamily::is_native_immediate(image, guest_backing) } {
+            ensure!(!request.is_null(), "texture-view request missing");
+            let (status, record) = unsafe {
+                crate::startup_prim_texfamily::texture_view_of_native(
+                    image,
+                    guest_backing,
+                    request as usize,
+                    old,
+                )
+            }?;
+            ensure!(
+                status == crate::startup_prim_texfamily::DONE && record > NATIVE_FRONTIER,
+                "view of native texfamily backing {guest_backing:#x} not lowered"
+            );
+            return Ok(record);
+        }
         return Ok(STOCK);
     }
     let _mutation = MUTATION

@@ -373,6 +373,12 @@ pub(crate) struct UiPreparedBatch {
     mesh: UiMeshCacheEntry,
 }
 
+impl UiPreparedBatch {
+    pub(crate) fn geometry(&self) -> &UiMeshCacheEntry {
+        &self.mesh
+    }
+}
+
 /// From the native texture owner's identity and sampler selection, using the
 /// actual fill +0x18 control word. The owner resolves the original six slots.
 pub(crate) struct UiBoundTexture {

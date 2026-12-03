@@ -20,6 +20,8 @@ use std::num::NonZeroUsize;
 
 #[path = "startup_ordered_ui_viewport.rs"]
 pub(crate) mod startup_ordered_ui_viewport;
+#[path = "startup_ui_context.rs"]
+pub(crate) mod startup_ui_context;
 
 pub(super) struct RegularUiState {
     frame: FrameGeneration,
@@ -27,6 +29,7 @@ pub(super) struct RegularUiState {
     _blit: Option<RecordedRegularBlit>,
     output: Option<(SemanticId, vk::ImageView)>,
     ordered_viewports: [Option<startup_ordered_ui_viewport::OrderedUiViewport>; 2],
+    ordered_content: startup_ui_context::OrderedUiContent,
     restored: bool,
     projection_activation: Option<RegularProjectionActivation>,
     primary_write: Option<RegularPrimaryWrite>,
@@ -146,6 +149,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                 _blit: blit,
                 output: None,
                 ordered_viewports: [None; 2],
+                ordered_content: startup_ui_context::OrderedUiContent::default(),
                 restored: false,
                 primary_write: None,
                 projection_activation: None,

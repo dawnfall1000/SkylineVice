@@ -5,7 +5,7 @@ use crate::{renderer_memory::with_startup_device, startup_font_atlas::OwnedBuffe
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, LazyLock, Mutex},
 };
 
@@ -146,6 +146,7 @@ fn resolve(geometry: Geometry, mut recipe: Recipe, kind: ViewKind) -> Result<(Re
 
 struct Backing {
     buffer: OwnedBuffer,
+    usage: vk::BufferUsageFlags,
     geometry: Geometry,
     alignment: u64,
     inline: Option<Range>,
@@ -163,12 +164,50 @@ pub(crate) struct Identity {
     pub generation: u64,
 }
 
+/// Logical access identity and element span, captured with the same binding
+/// lease. Use the root identity to correlate hazards across alias and inline
+/// views; publication identity distinguishes the two views. Neither is a
+/// legacy descriptor-table index or a title context-slot generation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct AccessSpan {
+    pub(crate) publication: Identity,
+    pub(crate) root: Identity,
+    pub(crate) first: u64,
+    pub(crate) count: u64,
+}
+
 pub(crate) struct Binding {
     backing: Arc<Backing>,
+    publication: Identity,
+    root: Identity,
     pub range: Range,
 }
 
 impl Binding {
+    pub(crate) fn access(&self) -> AccessSpan {
+        let stride = u64::from(self.range.stride);
+        AccessSpan {
+            publication: self.publication,
+            root: self.root,
+            first: self.range.offset / stride,
+            count: self.range.bytes / stride,
+        }
+    }
+
+    pub(crate) fn retain_for_recording(
+        &self,
+        commands: &mut crate::startup_frame_commands::FrameCommands,
+        frame: crate::startup_frame_commands::FrameGeneration,
+    ) -> Result<()> {
+        commands.retain(frame, self.backing.clone())
+    }
+
+    pub(crate) fn buffer_size_and_usage(&self) -> (u64, vk::BufferUsageFlags) {
+        (
+            u64::from(self.backing.geometry.count) * u64::from(self.backing.geometry.stride),
+            self.backing.usage,
+        )
+    }
     pub(crate) fn geometry(&self) -> Geometry {
         self.backing.geometry
     }
@@ -200,6 +239,8 @@ pub(crate) struct Bank {
     roots: BTreeMap<Cell, Root>,
     aliases: BTreeMap<Cell, Alias>,
     epoch: u64,
+    direct_images: BTreeSet<usize>,
+    indirect_images: BTreeSet<usize>,
 }
 
 impl Bank {
@@ -227,7 +268,55 @@ impl Bank {
         physical: vk::PhysicalDevice,
         device: &Device,
     ) -> Result<Identity> {
+        unsafe {
+            self.create_with_indirect(cell, geometry, source, instance, physical, device, false)
+        }
+    }
+
+    unsafe fn create_with_indirect(
+        &mut self,
+        cell: Cell,
+        geometry: Geometry,
+        source: Option<&[u8]>,
+        instance: &Instance,
+        physical: vk::PhysicalDevice,
+        device: &Device,
+        indirect: bool,
+    ) -> Result<Identity> {
         let bytes = geometry.byte_len()?;
+        let mut usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            | vk::BufferUsageFlags::TRANSFER_SRC
+            | vk::BufferUsageFlags::TRANSFER_DST;
+        if indirect {
+            ensure!(
+                cell.elf == DIRECT_ARGS_ROOT && geometry == ARGS_GEOMETRY && source.is_none(),
+                "indirect usage is reserved for the exact ambient args admission"
+            );
+            // DispatchIndirect itself needs no optional draw-indirect feature.
+            // The producer/consumer barrier for this arm uses core synchronization2.
+            let mut sync2 = vk::PhysicalDeviceSynchronization2Features::default();
+            let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut sync2);
+            unsafe { instance.get_physical_device_features2(physical, &mut features) };
+            ensure!(
+                sync2.synchronization2 == vk::TRUE,
+                "ambient args need synchronization2"
+            );
+            let mut maintenance = vk::PhysicalDeviceMaintenance4Properties::default();
+            let mut properties =
+                vk::PhysicalDeviceProperties2::default().push_next(&mut maintenance);
+            unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+            let limits = properties.properties.limits;
+            ensure!(
+                properties.properties.api_version >= vk::API_VERSION_1_3
+                    && bytes <= maintenance.max_buffer_size
+                    && limits.max_compute_work_group_invocations >= 64
+                    && limits.max_compute_work_group_size[0] >= 8
+                    && limits.max_compute_work_group_size[1] >= 8
+                    && limits.max_compute_work_group_count.iter().all(|&n| n >= 1),
+                "ambient args exceed native buffer/compute capabilities"
+            );
+            usage |= vk::BufferUsageFlags::INDIRECT_BUFFER;
+        }
         ensure!(
             geometry.kind == 1
                 && geometry.mode == 0
@@ -274,17 +363,7 @@ impl Bank {
         } else {
             vk::MemoryPropertyFlags::DEVICE_LOCAL
         };
-        let mut buffer = unsafe {
-            OwnedBuffer::allocate(
-                device,
-                &memory,
-                bytes,
-                vk::BufferUsageFlags::STORAGE_BUFFER
-                    | vk::BufferUsageFlags::TRANSFER_SRC
-                    | vk::BufferUsageFlags::TRANSFER_DST,
-                location,
-            )?
-        };
+        let mut buffer = unsafe { OwnedBuffer::allocate(device, &memory, bytes, usage, location)? };
         if let Some(src) = source {
             unsafe { buffer.write_prefix(src)? };
         }
@@ -294,6 +373,7 @@ impl Bank {
                 id,
                 backing: Arc::new(Backing {
                     buffer,
+                    usage,
                     geometry,
                     alignment: limits.min_storage_buffer_offset_alignment.max(1),
                     inline,
@@ -355,6 +435,8 @@ impl Bank {
             })?;
             return Some(Binding {
                 backing: root.backing.clone(),
+                publication: root.id,
+                root: root.id,
                 range,
             });
         }
@@ -365,6 +447,8 @@ impl Bank {
             .filter(|r| r.id == alias.root)?;
         Some(Binding {
             backing: root.backing.clone(),
+            publication: alias.id,
+            root: root.id,
             range: alias.range,
         })
     }
@@ -399,6 +483,8 @@ pub(crate) fn retire(id: Identity) -> Result<()> {
 pub(crate) fn retire_device() -> bool {
     let mut bank = BANK.lock().unwrap_or_else(|e| e.into_inner());
     let live = !bank.aliases.is_empty() || !bank.roots.is_empty();
+    bank.direct_images.clear();
+    bank.indirect_images.clear();
     bank.aliases.clear();
     bank.roots.clear();
     live
@@ -413,7 +499,232 @@ struct Admission {
     root: u32,
     alias: Option<u32>,
 }
-const ADMISSIONS: &[Admission] = &[];
+const DIRECT_ROOT: u32 = 0x0D0B5510;
+const DIRECT_ALIAS: u32 = 0x0D0B5538;
+const DIRECT_ARGS_ROOT: u32 = 0x0D0B5518;
+const DIRECT_ARGS_ALIAS: u32 = 0x0D0B5540;
+const ARGS_GEOMETRY: Geometry = Geometry {
+    count: 16,
+    stride: 4,
+    kind: 1,
+    mode: 0,
+    flags: 0x90,
+    selector: 0x27,
+};
+const DIRECT_ADMISSIONS: &[Admission] = &[
+    Admission {
+        site: ROOT,
+        return_elf: 0x01BC5021,
+        root: DIRECT_ROOT,
+        alias: Some(DIRECT_ALIAS),
+    },
+    Admission {
+        site: RAW,
+        return_elf: 0x01BC508A,
+        root: DIRECT_ROOT,
+        alias: Some(DIRECT_ALIAS),
+    },
+];
+const INDIRECT_ADMISSIONS: &[Admission] = &[
+    Admission {
+        site: ROOT,
+        return_elf: 0x01BC5059,
+        root: DIRECT_ARGS_ROOT,
+        alias: Some(DIRECT_ARGS_ALIAS),
+    },
+    Admission {
+        site: RAW,
+        return_elf: 0x01BC50AA,
+        root: DIRECT_ARGS_ROOT,
+        alias: Some(DIRECT_ARGS_ALIAS),
+    },
+];
+
+/// Opt into the first direct pair only. No startup code calls this yet.
+///
+/// # Safety
+/// Call during renderer startup, before the stock producer can run. Both entry
+/// hooks, the direct lifecycle windows, and every reader of the exact root and
+/// alias cells must be installed. The installed readers must consume acquired
+/// native bindings, not the null guest publications. `image` must stay mapped
+/// through title/device teardown.
+pub(crate) unsafe fn qualify_direct_pair(image: usize) -> Result<()> {
+    ensure!(image != 0, "missing title image");
+    ensure!(
+        !unsafe {
+            guest_occupied(Cell {
+                image,
+                elf: DIRECT_ROOT,
+            })
+        } && !unsafe {
+            guest_occupied(Cell {
+                image,
+                elf: DIRECT_ALIAS,
+            })
+        },
+        "direct grid slots are not cold"
+    );
+    BANK.lock()
+        .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?
+        .direct_images
+        .insert(image);
+    Ok(())
+}
+
+/// Acquire the current exact operand and its lease under one bank lock. A
+/// caller must separately select the actual bind/dispatch operation and retain
+/// this backing through GPU completion.
+pub(crate) fn direct_binding(image: usize, inline: bool) -> Result<Option<Binding>> {
+    let bank = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
+    let (root, alias) = unsafe { direct_identities(&bank, image)? };
+    ensure!(
+        inline || root.is_none() || alias.is_some(),
+        "direct grid alias is not yet published"
+    );
+    let selected = if inline { root } else { alias };
+    let Some(id) = selected else { return Ok(None) };
+    Ok(Some(
+        bank.lookup(id)
+            .context("direct grid binding lost its generation")?,
+    ))
+}
+
+/// Opt into the args sibling only after every args reader is native or guarded.
+/// The startup device must have core synchronization2 enabled. No caller yet.
+/// # Safety
+/// Same image/lifetime contract as `qualify_direct_pair`. In particular the
+/// early `02D759CC` access bookkeeping must not dereference the null guest view.
+pub(crate) unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
+    ensure!(image != 0, "missing title image");
+    let mut bank = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
+    ensure!(
+        bank.direct_images.contains(&image),
+        "qualify ambient list pair first"
+    );
+    ensure!(
+        [DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS]
+            .into_iter()
+            .all(|elf| {
+                let cell = Cell { image, elf };
+                bank.identity(cell).is_none() && !unsafe { guest_occupied(cell) }
+            }),
+        "indirect grid slots are not cold"
+    );
+    bank.indirect_images.insert(image);
+    Ok(())
+}
+
+/// The entire ambient arm must be opted in before its A8 upload can be replaced.
+pub(crate) fn ambient_arm_admitted(image: usize) -> bool {
+    BANK.lock().is_ok_and(|bank| {
+        bank.direct_images.contains(&image) && bank.indirect_images.contains(&image)
+    })
+}
+
+/// Acquire the exact full raw view of the ambient dispatch-args backing.
+pub(crate) fn direct_args_binding(image: usize) -> Result<Option<Binding>> {
+    let bank = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
+    let (root, alias) =
+        unsafe { direct_identities_for(&bank, image, DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS)? };
+    ensure!(
+        root.is_none() || alias.is_some(),
+        "ambient args alias is not yet published"
+    );
+    alias
+        .map(|id| bank.lookup(id).context("ambient args lost its generation"))
+        .transpose()
+}
+
+unsafe fn guest_occupied(cell: Cell) -> bool {
+    unsafe { ((cell.image + SHIFT + cell.elf as usize) as *const usize).read_unaligned() != 0 }
+}
+
+unsafe fn direct_identities(
+    bank: &Bank,
+    image: usize,
+) -> Result<(Option<Identity>, Option<Identity>)> {
+    unsafe { direct_identities_for(bank, image, DIRECT_ROOT, DIRECT_ALIAS) }
+}
+
+unsafe fn direct_identities_for(
+    bank: &Bank,
+    image: usize,
+    root_elf: u32,
+    alias_elf: u32,
+) -> Result<(Option<Identity>, Option<Identity>)> {
+    let root = Cell {
+        image,
+        elf: root_elf,
+    };
+    let alias = Cell {
+        image,
+        elf: alias_elf,
+    };
+    let (root_id, alias_id) = (bank.identity(root), bank.identity(alias));
+    if root_id.is_some() || alias_id.is_some() {
+        ensure!(
+            !unsafe { guest_occupied(root) } && !unsafe { guest_occupied(alias) },
+            "mixed native and stock direct grid cells"
+        );
+        ensure!(root_id.is_some(), "direct grid alias outlived its root");
+    }
+    Ok((root_id, alias_id))
+}
+
+fn direct_lifecycle(bank: &mut Bank, image: usize, site: u32) -> Result<u32> {
+    let (root, alias) = unsafe { direct_identities(bank, image)? };
+    let (args_root, args_alias) = if bank.indirect_images.contains(&image) {
+        unsafe { direct_identities_for(bank, image, DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS)? }
+    } else {
+        (None, None)
+    };
+    match site {
+        0x01BC4FDB => {
+            return Ok(if root.is_some() || args_root.is_some() {
+                NATIVE
+            } else {
+                STOCK
+            });
+        }
+        0x01BC55DE | 0x062F3A02 => {
+            for id in [alias, args_alias].into_iter().flatten() {
+                bank.retire(id)?;
+            }
+        }
+        0x01BC5606 | 0x062F3AA8 => {
+            for id in [root, args_root].into_iter().flatten() {
+                bank.retire(id)?;
+            }
+        }
+        0x03C627DD => {
+            for id in [alias, args_alias, root, args_root].into_iter().flatten() {
+                bank.retire(id)?;
+            }
+        }
+        _ => bail!("unknown direct grid lifecycle site {site:#x}"),
+    }
+    Ok(STOCK) // Re-execute the original loads or stores. Null guest releases are stock no-ops.
+}
+
+/// # Safety
+/// Called only at the checked inline windows, with the live PE base.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_lifecycle(image: usize, site: u32) -> u32 {
+    let result = BANK
+        .lock()
+        .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))
+        .and_then(|mut bank| direct_lifecycle(&mut bank, image, site));
+    result.unwrap_or_else(|e| {
+        eprintln!("SkylineVice direct grid lifecycle at {site:#x}: {e:#}");
+        STOP
+    })
+}
 
 // Layout imposed by attach_ps5_txd_views._SAVE, not a guest object layout.
 struct Spill(*const u8);
@@ -433,21 +744,22 @@ pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_entry(
     site: u32,
     spill: *const u8,
 ) -> u32 {
-    if image == 0 || spill.is_null() || ADMISSIONS.is_empty() {
+    if image == 0 || spill.is_null() {
         return STOCK;
     }
-    unsafe { dispatch(image, site, Spill(spill), ADMISSIONS) }
+    unsafe { dispatch(image, site, Spill(spill)) }
 }
 
-unsafe fn dispatch(image: usize, site: u32, s: Spill, admissions: &[Admission]) -> u32 {
+unsafe fn dispatch(image: usize, site: u32, s: Spill) -> u32 {
     let Some(rva) = (unsafe { s.word(0xd0) })
         .checked_sub(image)
         .and_then(|r| r.checked_sub(SHIFT))
     else {
         return STOCK;
     };
-    let Some(rule) = admissions
+    let Some(rule) = DIRECT_ADMISSIONS
         .iter()
+        .chain(INDIRECT_ADMISSIONS)
         .find(|r| r.site == site && r.return_elf as usize == rva)
     else {
         return STOCK;
@@ -456,10 +768,25 @@ unsafe fn dispatch(image: usize, site: u32, s: Spill, admissions: &[Admission]) 
         image,
         elf: rule.root,
     };
+    let enabled = |bank: &Bank| {
+        if rule.root == DIRECT_ARGS_ROOT {
+            bank.indirect_images.contains(&image)
+        } else {
+            bank.direct_images.contains(&image)
+        }
+    };
+    match BANK.lock() {
+        Ok(bank) if !enabled(&bank) => return STOCK,
+        Ok(_) => {}
+        Err(_) => return STOP,
+    }
     with_startup_device(|instance, physical, device| {
         let mut bank = BANK
             .lock()
             .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
+        if !enabled(&bank) {
+            return Ok(STOCK);
+        }
         unsafe { dispatch_in(&mut bank, root, *rule, s, instance, physical, device) }
     })
     .unwrap_or_else(|e| {
@@ -479,9 +806,9 @@ unsafe fn dispatch_in(
 ) -> Result<u32> {
     let image = root.image;
     let site = rule.site;
-    let occupied = |cell: Cell| unsafe {
-        ((image + SHIFT + cell.elf as usize) as *const usize).read_unaligned() != 0
-    };
+    let occupied = |cell: Cell| unsafe { guest_occupied(cell) };
+    let direct = rule.root == DIRECT_ROOT;
+    let indirect = rule.root == DIRECT_ARGS_ROOT;
     let current = bank.identity(root);
     let a = |offset| unsafe { s.word(offset) };
     if site == ROOT {
@@ -489,7 +816,11 @@ unsafe fn dispatch_in(
         if current.is_some() {
             return Ok(STOP);
         }
-        if occupied(root) || a(0xe8) != 0 || a(0x38) != 0 {
+        if occupied(root)
+            || a(0xe8) != 0
+            || a(0x38) != 0
+            || rule.alias.is_some_and(|elf| occupied(Cell { image, elf }))
+        {
             return Ok(STOCK);
         }
         let format = a(0xd8) as u8;
@@ -505,12 +836,38 @@ unsafe fn dispatch_in(
                 format
             }) & 0x3f,
         };
+        if direct
+            && (
+                a(0x28) as u32,
+                a(0x30) as u32,
+                a(0x18) as u32,
+                a(0x10) as u32,
+                a(0xd8) as u8,
+                a(0xe0) as u8,
+            ) != (4, 1, 0x88, 0, 0xff, 0x2a)
+        {
+            return Ok(STOCK);
+        }
+        if indirect
+            && (geometry != ARGS_GEOMETRY
+                || a(0x20) != 16
+                || a(0x28) != 4
+                || a(0x30) != 1
+                || a(0x18) != 0x90
+                || a(0x10) != 0
+                || a(0xd8) != 0x27
+                || a(0xe0) != 0)
+        {
+            return Ok(STOCK);
+        }
         if geometry.byte_len().is_err() {
             return Ok(STOCK);
         }
         ensure!(a(0x18) <= u16::MAX as usize, "unknown grid option bits");
         // On an uncommitted allocation failure the real stock factory still owns diagnostics.
-        match unsafe { bank.create(root, geometry, None, instance, physical, device) } {
+        match unsafe {
+            bank.create_with_indirect(root, geometry, None, instance, physical, device, indirect)
+        } {
             Ok(_) => Ok(NATIVE),
             Err(e)
                 if matches!(
@@ -543,6 +900,16 @@ unsafe fn dispatch_in(
         }
         let pointer = a(0x28) as *mut Recipe;
         let recipe = unsafe { pointer.read_unaligned() };
+        if (direct || indirect)
+            && recipe
+                != (Recipe {
+                    first: 0,
+                    count: u32::MAX,
+                    selector: 0,
+                })
+        {
+            return Ok(STOP); // Claimed native root; stock cannot accept the null pointer.
+        }
         let (_, adjusted) = bank.alias(root_id, cell, recipe, kind, instance, physical)?;
         // Write only the out fields the original clamp changed.
         unsafe {
@@ -650,9 +1017,12 @@ mod tests {
             let queues = [vk::DeviceQueueCreateInfo::default()
                 .queue_family_index(family)
                 .queue_priorities(&[1.0])];
+            let mut vk13 = vk::PhysicalDeviceVulkan13Features::default().synchronization2(true);
             let device = inst.create_device(
                 physical,
-                &vk::DeviceCreateInfo::default().queue_create_infos(&queues),
+                &vk::DeviceCreateInfo::default()
+                    .queue_create_infos(&queues)
+                    .push_next(&mut vk13),
                 None,
             )?;
             let mut bank = Bank::default();
@@ -740,6 +1110,185 @@ mod tests {
             assert!(bank.retire(root).is_err());
             bank.retire(next)?;
             drop(lease); // No GPU commands were submitted in this allocation fixture.
+
+            // Use the real entry rules/cell addresses, with decoys at the ELF
+            // offsets, and drive the exact lifecycle with a real Vulkan buffer.
+            let mut mapped = vec![0usize; (SHIFT + DIRECT_ARGS_ALIAS as usize) / 8 + 1];
+            mapped[DIRECT_ROOT as usize / 8] = usize::MAX;
+            mapped[DIRECT_ALIAS as usize / 8] = usize::MAX;
+            let image = mapped.as_ptr() as usize;
+            let root_cell = Cell {
+                image,
+                elf: DIRECT_ROOT,
+            };
+            let alias_cell = Cell {
+                image,
+                elf: DIRECT_ALIAS,
+            };
+            let mut recipe = Recipe {
+                first: 0,
+                count: u32::MAX,
+                selector: 0,
+            };
+            let mut root_args = [0usize; 0xf0 / 8];
+            root_args[0x20 / 8] = 16;
+            root_args[0x28 / 8] = 4;
+            root_args[0x30 / 8] = 1;
+            root_args[0x18 / 8] = 0x88;
+            root_args[0xd8 / 8] = 0xff;
+            root_args[0xe0 / 8] = 0x2a;
+            root_args[0xd0 / 8] = image + SHIFT + 0x01BC5021;
+            let mut alias_args = [0usize; 0xf0 / 8];
+            alias_args[0x28 / 8] = (&mut recipe as *mut Recipe) as usize;
+            alias_args[0xd0 / 8] = image + SHIFT + 0x01BC508A;
+            assert_eq!(
+                skylinevice_prim_typedgrid_entry(image, ROOT, root_args.as_ptr().cast()),
+                STOCK
+            );
+            let root_rule = DIRECT_ADMISSIONS[0];
+            let alias_rule = DIRECT_ADMISSIONS[1];
+            let run = |bank: &mut Bank, rule, args: &[usize]| {
+                dispatch_in(
+                    bank,
+                    root_cell,
+                    rule,
+                    Spill(args.as_ptr().cast()),
+                    &inst,
+                    physical,
+                    &device,
+                )
+            };
+            assert_eq!(run(&mut bank, alias_rule, &alias_args)?, STOCK);
+            assert_eq!(run(&mut bank, root_rule, &root_args)?, NATIVE);
+            assert_eq!(direct_lifecycle(&mut bank, image, 0x01BC4FDB)?, NATIVE);
+            assert_eq!(run(&mut bank, alias_rule, &alias_args)?, NATIVE);
+            assert_eq!(recipe.count, 16);
+            let first = bank.identity(root_cell).unwrap();
+            let alias = bank.identity(alias_cell).unwrap();
+            let binding = bank.lookup(alias).unwrap();
+            assert_eq!(binding.descriptor().range, 64);
+            let access = binding.access();
+            let inline = bank.lookup(first).unwrap();
+            assert_eq!(
+                (access.publication, access.root, access.first, access.count),
+                (alias, first, 0, 16)
+            );
+            assert_eq!(inline.access().root, access.root);
+            assert_eq!(inline.access().publication, first);
+            let weak = Arc::downgrade(&binding.backing);
+            let queue = device.get_device_queue(family, 0);
+            let mut frames =
+                crate::startup_frame_commands::FrameCommands::new(&device, queue, family)?;
+            let frame = frames.begin(0)?.context("fixture frame slot busy")?;
+            binding.retain_for_recording(&mut frames, frame.key())?;
+            device.cmd_fill_buffer(
+                frame.command_buffer(),
+                binding.descriptor().buffer,
+                0,
+                64,
+                0x9a1d,
+            );
+            let submitted = frames.submit(frame.key(), vk::SubmitInfo::default())?;
+            drop((binding, inline));
+            assert!(direct_lifecycle(&mut bank, image, 0x01BC5606).is_err());
+            for site in [0x01BC55DE, 0x01BC5606] {
+                assert_eq!(direct_lifecycle(&mut bank, image, site)?, STOCK);
+            }
+            assert!(
+                weak.upgrade().is_some(),
+                "retired grid still owned by pending frame"
+            );
+            assert!(frames.wait_complete(submitted, 10_000_000_000)?);
+            assert!(
+                weak.upgrade().is_none(),
+                "grid backing released after GPU fence"
+            );
+            drop(frames);
+            for sites in [[0x062F3A02, 0x062F3AA8].as_slice(), [0x03C627DD].as_slice()] {
+                assert_eq!(run(&mut bank, root_rule, &root_args)?, NATIVE);
+                assert_ne!(bank.identity(root_cell), Some(first));
+                let again = Recipe {
+                    first: 0,
+                    count: u32::MAX,
+                    selector: 0,
+                };
+                (alias_args[0x28 / 8] as *mut Recipe).write(again);
+                assert_eq!(run(&mut bank, alias_rule, &alias_args)?, NATIVE);
+                for &site in sites {
+                    assert_eq!(direct_lifecycle(&mut bank, image, site)?, STOCK);
+                }
+                assert!(bank.identity(root_cell).is_none() && bank.identity(alias_cell).is_none());
+            }
+            assert_eq!(direct_lifecycle(&mut bank, image, 0x01BC4FDB)?, STOCK);
+
+            let indirect_cell = Cell {
+                image,
+                elf: DIRECT_ARGS_ROOT,
+            };
+            let indirect_view = Cell {
+                image,
+                elf: DIRECT_ARGS_ALIAS,
+            };
+            let mut args_spill = root_args;
+            args_spill[0x18 / 8] = 0x90;
+            args_spill[0xd8 / 8] = 0x27;
+            args_spill[0xe0 / 8] = 0;
+            args_spill[0xd0 / 8] = image + SHIFT + 0x01BC5059;
+            let mut view_spill = alias_args;
+            view_spill[0xd0 / 8] = image + SHIFT + 0x01BC50AA;
+            assert_eq!(
+                skylinevice_prim_typedgrid_entry(image, ROOT, args_spill.as_ptr().cast()),
+                STOCK
+            );
+            let call = |bank: &mut Bank, rule, spill: &[usize]| {
+                dispatch_in(
+                    bank,
+                    indirect_cell,
+                    rule,
+                    Spill(spill.as_ptr().cast()),
+                    &inst,
+                    physical,
+                    &device,
+                )
+            };
+            let mut invalid = args_spill;
+            invalid[0x20 / 8] = 15;
+            assert_eq!(call(&mut bank, INDIRECT_ADMISSIONS[0], &invalid)?, STOCK);
+            assert_eq!(
+                call(&mut bank, INDIRECT_ADMISSIONS[0], &args_spill)?,
+                NATIVE
+            );
+            (view_spill[0x28 / 8] as *mut Recipe).write(Recipe {
+                first: 0,
+                count: u32::MAX,
+                selector: 0,
+            });
+            assert_eq!(
+                call(&mut bank, INDIRECT_ADMISSIONS[1], &view_spill)?,
+                NATIVE
+            );
+            let id = bank.identity(indirect_view).context("ambient args alias")?;
+            let indirect = bank.lookup(id).context("ambient args binding")?;
+            assert_eq!(indirect.descriptor().range, 64);
+            assert_eq!(indirect.descriptor().offset, 0);
+            assert!(
+                indirect
+                    .buffer_size_and_usage()
+                    .1
+                    .contains(vk::BufferUsageFlags::INDIRECT_BUFFER)
+            );
+            assert_eq!(indirect.geometry(), ARGS_GEOMETRY);
+            bank.indirect_images.insert(image);
+            for site in [0x01BC55DE, 0x01BC5606] {
+                assert_eq!(direct_lifecycle(&mut bank, image, site)?, STOCK);
+            }
+            assert!(
+                bank.identity(indirect_cell).is_none() && bank.identity(indirect_view).is_none()
+            );
+            drop(indirect);
+            eprintln!(
+                "ambient args: exact factory recipes, 64-byte indirect-capable alias, stock unqualified, retirement verified"
+            );
             device.destroy_device(None);
             inst.destroy_instance(None);
         }

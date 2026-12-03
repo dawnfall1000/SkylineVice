@@ -348,6 +348,12 @@ impl<V> TxdViewRegistry<V> {
         operation: u32,
     ) -> i32 {
         let token_only = texture == 0 && auxiliary == 0 && operation == 0;
+        // texfamily tokens (tag "TXF1") are owned by startup_prim_texfamily, not by this registry.
+        if operation <= 2 {
+            if let Some(r) = crate::startup_prim_texfamily::txd_guard(texture, auxiliary, token, operation) {
+                return r;
+            }
+        }
         if operation > 2 || (!token_only && (texture == 0 || auxiliary == 0)) {
             return -1;
         }

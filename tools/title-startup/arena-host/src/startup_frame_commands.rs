@@ -584,4 +584,76 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn eight_consecutive_begin_submit_poll_cycles_never_stall() -> Result<()> {
+        unsafe {
+            let entry = Entry::load().context("load Vulkan for the GPU test")?;
+            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
+            let instance = entry.create_instance(
+                &vk::InstanceCreateInfo::default().application_info(&app),
+                None,
+            )?;
+            let mut gpu = TestDevice {
+                _entry: entry,
+                instance,
+                device: None,
+                buffer: vk::Buffer::null(),
+                memory: vk::DeviceMemory::null(),
+                timeline: vk::Semaphore::null(),
+            };
+            let mut devices = gpu.instance.enumerate_physical_devices()?;
+            devices.sort_by_key(|p| {
+                gpu.instance.get_physical_device_properties(*p).device_type
+                    != vk::PhysicalDeviceType::DISCRETE_GPU
+            });
+            let (physical, family) = devices
+                .into_iter()
+                .find_map(|p| {
+                    let family = gpu
+                        .instance
+                        .get_physical_device_queue_family_properties(p)
+                        .iter()
+                        .position(|q| q.queue_flags.contains(vk::QueueFlags::GRAPHICS))?;
+                    Some((p, family as u32))
+                })
+                .context("GPU test requires a graphics queue")?;
+            let priorities = [1.0];
+            let queues = [vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(family)
+                .queue_priorities(&priorities)];
+            gpu.device = Some(gpu.instance.create_device(
+                physical,
+                &vk::DeviceCreateInfo::default().queue_create_infos(&queues),
+                None,
+            )?);
+            let device = gpu.device.as_ref().unwrap();
+            let queue = device.get_device_queue(family, 0);
+            let mut frames = FrameCommands::new(device, queue, family)?;
+            // The owner's shape: begin(epoch) needs the previous receipt
+            // complete, then submits; the previous receipt is polled, never waited.
+            let mut previous: Option<SubmittedFrame> = None;
+            for epoch in 0..8u32 {
+                if let Some(receipt) = previous {
+                    let mut done = false;
+                    for _ in 0..5_000 {
+                        if frames.is_complete(receipt)? {
+                            done = true;
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    ensure!(done, "epoch {epoch}: previous fence never signalled");
+                }
+                let frame = frames
+                    .begin(epoch)?
+                    .with_context(|| format!("epoch {epoch}: bank still pending"))?;
+                ensure!(frame.key().slot() == (epoch % 3) as usize);
+                ensure!(frame.key().generation() == u64::from(epoch / 3) + 1);
+                previous = Some(frames.submit(frame.key(), vk::SubmitInfo::default())?);
+            }
+            ensure!(frames.wait_complete(previous.unwrap(), 5_000_000_000)?);
+        }
+        Ok(())
+    }
 }

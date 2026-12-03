@@ -1414,6 +1414,8 @@ pub(crate) mod startup_row180_scaled_targets;
 pub(crate) mod startup_row189_visibility_attachment;
 #[path = "startup_row181_terrain_ped.rs"]
 pub(crate) mod startup_row181_terrain_ped;
+#[path = "startup_row181_river.rs"]
+pub(crate) mod startup_row181_river;
 #[path = "startup_luminance_pyramid.rs"]
 pub(crate) mod startup_luminance_pyramid;
 #[path = "startup_freeze_frame.rs"]

@@ -1,0 +1,661 @@
+//! Native CPU FXDB tables and render-configuration identities. These are not
+//! console stage/pair objects or callable retail render-configuration records.
+//! Install the typed-reader guards before publishing any of these tables.
+use super::{
+    startup_full_effects::effect_readiness,
+    startup_row180_recipe_effects::{
+        skylinevice_row180_recipe_effect_declare, skylinevice_row180_recipe_effect_load,
+    },
+};
+use crate::startup_effect_db::name_hash;
+use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};
+use anyhow::{Context, Result, ensure};
+use std::collections::{BTreeMap, HashMap, hash_map::DefaultHasher};
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex};
+
+const COMPUTE: usize = 5;
+
+#[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
+enum StageIdentity {
+    Packaged(std::num::NonZeroU64),
+    // Retail may derive a hash if no packaged identity is usable. Do not
+    // collapse unrelated zero-key stage programs into the same native entry.
+    Local { catalog: usize, stage: StageId },
+}
+
+#[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
+struct GraphicsStages([Option<StageIdentity>; COMPUTE]);
+
+struct Tables {
+    object: Box<[u64; 0x1000 / 8]>,
+    ready: Arc<EffectReadiness>,
+    effect: usize,
+    stages: [Box<[usize]>; COMPUTE + 1],
+    words: Box<[u32]>,
+    rows: Box<[[u8; 24]]>,
+    pairs: Box<[usize]>,
+    hashes: Box<[u32]>,
+    graphics: Box<[Option<GraphicsStages>]>,
+}
+
+/// Variations a stock reader dereferences, by technique hash. Unlisted variations
+/// (for example a compute pass whose `+C78` entry stock never reads) are not required
+/// to be graphics passes.
+pub(crate) type Slots<'a> = &'a [(u32, &'a [usize])];
+
+impl Tables {
+    fn new(ready: Arc<EffectReadiness>, name: &str, required: &[(u32, usize)]) -> Result<Self> {
+        Self::build(ready, name, required, &[])
+    }
+
+    fn build(
+        ready: Arc<EffectReadiness>,
+        name: &str,
+        required: &[(u32, usize)],
+        slots: Slots<'_>,
+    ) -> Result<Self> {
+        let db = ready.catalog();
+        let bytes = db.bytes();
+        let src = db.effect(name).context("missing FXDB effect")?;
+        let e = ready.effect(name).context("no validated FXDB effect")?;
+        let mut stages = std::array::from_fn(|_| <Box<[usize]>>::default());
+        for (f, dst) in stages.iter_mut().enumerate() {
+            let mut array = vec![0]; // Ordinal zero is always the null selector.
+            for &id in &e.local_stages[f] {
+                let stage = ready.stage(id).context("missing effect-local stage")?;
+                array.push(if stage.program.is_some() {
+                    std::ptr::from_ref(stage).addr()
+                } else {
+                    0
+                });
+            }
+            *dst = array.into_boxed_slice();
+        }
+        let words: Box<[_]> = e.techniques.iter().map(|t| t.word).collect();
+        let hashes: Box<[_]> = e
+            .techniques
+            .iter()
+            .map(|t| name_hash(&bytes[t.name.clone()]))
+            .collect();
+        for (i, t) in e.techniques.iter().enumerate() {
+            let start = ((words[i] >> 15) & 0x1ff) as usize;
+            let count = (words[i] >> 24) as usize;
+            ensure!(
+                t.ordinal == i
+                    && t.passes == (start..start + count)
+                    && t.passes.end <= e.passes.len(),
+                "bad technique range"
+            );
+        }
+        for &(hash, variations) in required {
+            let selector = hashes
+                .iter()
+                .position(|&x| x == hash)
+                .context("required technique absent")?;
+            ensure!(
+                selector < 255 && e.techniques[selector].passes.len() >= variations,
+                "required pass range unavailable"
+            );
+        }
+        let stage_key = |id: StageId| {
+            let raw = db.stages[id.family as usize][id.ordinal as usize].key;
+            std::num::NonZeroU64::new(raw).map_or(
+                StageIdentity::Local {
+                    catalog: std::ptr::from_ref(db).addr(),
+                    stage: id,
+                },
+                StageIdentity::Packaged,
+            )
+        };
+        let mut pairs = Vec::new();
+        let mut rows = Vec::new();
+        let mut graphics = Vec::new();
+        for (i, pass) in e.passes.iter().enumerate() {
+            ensure!(pass.ordinal == i, "sparse FXDB pass ordinals");
+            let row: [u8; 24] = bytes[pass.record.clone()].try_into()?;
+            let combo = match pass.stages {
+                PassStages::Compute(_) => None,
+                PassStages::Graphics {
+                    vertex, fragment, ..
+                } => Some(GraphicsStages([
+                    Some(stage_key(vertex)),
+                    fragment.map(stage_key),
+                    None,
+                    None,
+                    None,
+                ])),
+            };
+            // Exactly as stock, compute resolves via row byte 5 and +C60, not
+            // +C78. Graphics entries are typed pass handles (not AGC pairs).
+            pairs.push(if combo.is_some() {
+                std::ptr::from_ref(pass).addr()
+            } else {
+                0
+            });
+            graphics.push(combo);
+            rows.push(row);
+        }
+        let effect = e.ordinal;
+        let mut tables = Self {
+            object: Box::new([0; 0x1000 / 8]),
+            ready: Arc::clone(&ready),
+            effect,
+            stages,
+            words,
+            rows: rows.into_boxed_slice(),
+            pairs: pairs.into_boxed_slice(),
+            hashes,
+            graphics: graphics.into_boxed_slice(),
+        };
+        for (family, list) in tables.stages.iter().enumerate() {
+            tables.object[(0xC38 + family * 8) / 8] = list.as_ptr().addr() as u64;
+        }
+        tables.object[0xC68 / 8] = tables.words.as_ptr().addr() as u64;
+        tables.object[0xC70 / 8] = tables.rows.as_ptr().addr() as u64;
+        tables.object[0xC78 / 8] = tables.pairs.as_ptr().addr() as u64;
+        tables.object[0xC80 / 8] = tables.hashes.as_ptr().addr() as u64;
+        tables.object[0xC98 / 8] = bytes[src.parameters.clone()].as_ptr().addr() as u64;
+        tables.object[0xCF8 / 8] = u64::from(u16::try_from(e.techniques.len())?)
+            | (u64::from(u16::try_from(e.passes.len())?) << 16)
+            | (u64::from(u8::try_from(tables.stages[0].len())?) << 32);
+        tables.check(required)?;
+        tables.check_slots(slots)?;
+        Ok(tables)
+    }
+
+    fn address(&self) -> usize {
+        self.object.as_ptr().addr()
+    }
+
+    fn find(&self, selector: usize, variation: usize) -> Option<&PassReadiness> {
+        let e = self
+            .ready
+            .effects()
+            .iter()
+            .find(|e| e.ordinal == self.effect)?;
+        e.pass(selector, variation)
+    }
+
+    /// Exactly the listed variations must exist and carry a graphics pass handle.
+    fn check_slots(&self, slots: Slots<'_>) -> Result<()> {
+        for &(hash, variations) in slots {
+            let i = self
+                .hashes
+                .iter()
+                .position(|&x| x == hash)
+                .context("required technique absent")?;
+            ensure!(i < 255, "required technique selector unavailable");
+            let start = ((self.words[i] >> 15) & 0x1ff) as usize;
+            let count = usize::from(self.words[i].to_le_bytes()[3]);
+            for &v in variations {
+                ensure!(v < count, "required variation {v} unavailable in {hash:08x}");
+                ensure!(
+                    self.pairs.get(start + v).is_some_and(|&p| p != 0),
+                    "configuration recipe requires a graphics pass: {hash:08x} variation {v} is not graphics"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn check(&self, required: &[(u32, usize)]) -> Result<()> {
+        for &(hash, count) in required {
+            let i = self
+                .hashes
+                .iter()
+                .position(|&x| x == hash)
+                .context("required technique absent")?;
+            ensure!(
+                i < 255 && (1..=usize::from(self.words[i].to_le_bytes()[3])).contains(&count),
+                "required variations unavailable"
+            );
+            let start = ((self.words[i] >> 15) & 0x1ff) as usize;
+            ensure!(
+                self.pairs[start..start + count].iter().all(|&p| p != 0),
+                "configuration recipe requires a graphics pass"
+            );
+        }
+        Ok(())
+    }
+}
+
+#[derive(Eq, PartialEq, Hash, Debug)]
+struct ConfigKey {
+    image: usize,
+    stages: GraphicsStages,
+    color: u16,
+    depth: Option<u16>,
+    raster: u8,
+    state_21: u8,
+    state_22: u8,
+    attachments: [u8; 9],
+}
+
+impl ConfigKey {
+    fn new(image: usize, stages: GraphicsStages, input: &[u8; 32]) -> Option<Self> {
+        // 0252EB20 can incorporate vertex input identity/remaps when a PS is
+        // present. That branch has not been lowered; do not intern by address.
+        if input[8..16] != [0; 8] {
+            return None;
+        }
+        Some(Self {
+            image,
+            stages,
+            color: u16::from_le_bytes([input[16], input[17]]),
+            depth: (input[31] != 0).then(|| u16::from_le_bytes([input[18], input[19]])),
+            raster: input[20],
+            state_21: input[21] & 0x7f,
+            state_22: input[22],
+            attachments: input[23..32].try_into().expect("fixed attachment extent"),
+        })
+    }
+}
+
+/// Allocation shape matches the stock record's data span. +0 is intentionally
+/// not a guest vtable; +0x28 is a *native* structural-key fingerprint.
+#[repr(C, align(16))]
+struct NativeConfiguration {
+    discriminator: u64,
+    payload: [u8; 32],
+    fingerprint: u64,
+}
+
+#[derive(Default)]
+struct Registry {
+    effects: BTreeMap<(usize, &'static str), Tables>,
+    passes: HashMap<(usize, usize), GraphicsStages>,
+    configurations: HashMap<ConfigKey, Box<NativeConfiguration>>,
+    config_addresses: HashMap<(usize, usize), [u8; 32]>,
+}
+
+impl Registry {
+    fn insert_effect(&mut self, image: usize, name: &'static str, tables: Tables) -> usize {
+        let address = tables.address();
+        for (&pass, &combo) in tables.pairs.iter().zip(&tables.graphics) {
+            if let Some(combo) = combo {
+                self.passes.insert((image, pass), combo);
+            }
+        }
+        self.effects.insert((image, name), tables);
+        address
+    }
+
+    fn intern(&mut self, image: usize, stages: GraphicsStages, input: [u8; 32]) -> usize {
+        let Some(key) = ConfigKey::new(image, stages, &input) else {
+            return 1;
+        };
+        let record = self.configurations.entry(key).or_insert_with_key(|key| {
+            let mut h = DefaultHasher::new();
+            key.hash(&mut h);
+            let mut payload = input;
+            payload[21] |= 0x80;
+            Box::new(NativeConfiguration {
+                discriminator: 0,
+                payload,
+                fingerprint: h.finish(),
+            })
+        });
+        let address = std::ptr::from_ref(record.as_ref()).addr();
+        self.config_addresses
+            .entry((image, address))
+            .or_insert(record.payload);
+        address
+    }
+}
+
+// Like recipe_effects' public bridges, these are title-lifetime CPU leases.
+// Construction and interning happen before publication under one owner lock.
+static OWNER: std::sync::LazyLock<Mutex<Registry>> =
+    std::sync::LazyLock::new(|| Mutex::new(Registry::default()));
+
+pub(crate) fn retain_effect(
+    image: usize,
+    name: &'static str,
+    required: &[(u32, usize)],
+) -> Result<usize> {
+    retain_effect_slots(image, name, required, &[])
+}
+
+/// `retain_effect` where `slots` lists the variations the stock reader dereferences;
+/// `required` keeps its all-graphics contract for `0..count`.
+pub(crate) fn retain_effect_slots(
+    image: usize,
+    name: &'static str,
+    required: &[(u32, usize)],
+    slots: Slots<'_>,
+) -> Result<usize> {
+    ensure!(image != 0, "missing title image");
+    {
+        let registry = OWNER
+            .lock()
+            .map_err(|_| anyhow::anyhow!("pass table owner poisoned"))?;
+        if let Some(tables) = registry.effects.get(&(image, name)) {
+            tables.check(required)?;
+            tables.check_slots(slots)?;
+            return Ok(tables.address());
+        }
+    }
+    let candidate = Tables::build(effect_readiness(name)?, name, required, slots)?;
+    let mut registry = OWNER
+        .lock()
+        .map_err(|_| anyhow::anyhow!("pass table owner poisoned"))?;
+    if let Some(tables) = registry.effects.get(&(image, name)) {
+        tables.check(required)?;
+        tables.check_slots(slots)?;
+        return Ok(tables.address());
+    }
+    super::startup_row180_intern_alt::register_effect(image, candidate.address(), Arc::clone(&candidate.ready), name)?;
+    Ok(registry.insert_effect(image, name, candidate))
+}
+
+/// Native consumers resolve the selected pass separately from the interned
+/// identity: distinct pass rows can share a stage combination/configuration.
+pub(crate) fn selected_pass(
+    image: usize,
+    effect: usize,
+    selector: usize,
+    variation: usize,
+) -> Option<(Arc<EffectReadiness>, usize, usize)> {
+    let owner = OWNER.lock().ok()?;
+    let tables = owner
+        .effects
+        .iter()
+        .find(|((base, _), t)| *base == image && t.address() == effect)?
+        .1;
+    Some((
+        Arc::clone(&tables.ready),
+        tables.effect,
+        tables.find(selector, variation)?.ordinal,
+    ))
+}
+
+/// Copy the first published key for a known record without dereferencing any
+/// guest pointer. Consumers must select the actual pass row independently.
+pub(crate) fn configuration_inputs(image: usize, address: usize) -> Option<[u8; 32]> {
+    if let Some(raw) = super::startup_row180_intern_alt::configuration_inputs(image, address) {
+        return Some(raw);
+    }
+    OWNER
+        .lock()
+        .ok()?
+        .config_addresses
+        .get(&(image, address))
+        .copied()
+}
+
+/// Called only at the two original SysV interner entries. The readable key
+/// pointer is part of their stock contract. Unowned keys are never changed.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_row180_passtables_intern(
+    image: usize,
+    key: *const u8,
+) -> usize {
+    if image == 0 || key.is_null() {
+        return 0;
+    }
+    let mut owner = OWNER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let pass = unsafe { key.cast::<usize>().read_unaligned() };
+    let Some(&stages) = owner.passes.get(&(image, pass)) else {
+        return 0;
+    };
+    let raw = unsafe { key.cast::<[u8; 32]>().read_unaligned() };
+    owner.intern(image, stages, raw)
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row180_passtables_is_effect(image: usize, effect: usize) -> u32 {
+    u32::from(OWNER.lock().is_ok_and(|owner| {
+        owner
+            .effects
+            .iter()
+            .any(|((base, _), tables)| *base == image && tables.address() == effect)
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row180_passtables_is_config(image: usize, config: usize) -> u32 {
+    u32::from(
+        OWNER
+            .lock()
+            .is_ok_and(|owner| owner.config_addresses.contains_key(&(image, config))),
+    )
+}
+// Reuse the recipe owner's exact caller/literal/selector admission. If table
+// promotion fails, return its existing guarded object/result, not stock with
+// an already-native selection. The new object is distinct from its guard set.
+fn upgrade_sr(image: usize, old: usize) -> usize {
+    if old <= 1 {
+        return old;
+    }
+    match std::panic::catch_unwind(|| retain_effect(image, "sr_denoising", &[(0xc849_fe51, 8)])) {
+        Ok(Ok(new)) => new,
+        Ok(Err(err)) => {
+            eprintln!("SkylineVice row 180 pass tables sr_denoising: {err:#}");
+            old
+        }
+        Err(_) => old,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_row180_passtables_declare(
+    image: usize,
+    name: *const u8,
+    flags: usize,
+    ret: usize,
+) -> usize {
+    upgrade_sr(image, unsafe {
+        skylinevice_row180_recipe_effect_declare(image, name, flags, ret)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row180_passtables_load(image: usize) -> usize {
+    upgrade_sr(image, skylinevice_row180_recipe_effect_load(image))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::startup_effect_db::{MountedMember, decode_mode_one};
+    use std::io::{Read, Seek, SeekFrom};
+
+    #[test]
+    fn passtables_mounted_sr_denoising_and_color_picker() -> Result<()> {
+        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
+            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0E90_0DBF];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?);
+        let sr = "sr_denoising";
+        let ready = Arc::new(EffectReadiness::build_for_effect(
+            Arc::clone(&db),
+            false,
+            sr,
+        )?);
+        let tables = Tables::new(Arc::clone(&ready), sr, &[(0xc849_fe51, 8)])?;
+        let e = db.effect(sr).unwrap();
+        assert_eq!(
+            tables.object[0xc98 / 8] as usize,
+            db.bytes()[e.parameters.clone()].as_ptr().addr()
+        );
+        assert_eq!((tables.words[1] >> 15) & 0x1ff, 27);
+        assert_eq!(tables.hashes[1], 0xc849_fe51);
+        assert_eq!(
+            tables.object[0xc60 / 8] as usize,
+            tables.stages[5].as_ptr().addr()
+        );
+        assert_eq!(
+            tables.object[0xc68 / 8] as usize,
+            tables.words.as_ptr().addr()
+        );
+        assert_eq!(
+            tables.object[0xc70 / 8] as usize,
+            tables.rows.as_ptr().addr()
+        );
+        assert_eq!(
+            tables.object[0xc78 / 8] as usize,
+            tables.pairs.as_ptr().addr()
+        );
+        assert_eq!(tables.object[0xcf8 / 8] & 0xffffffff, 2 | (35 << 16));
+        assert!(Tables::new(ready, sr, &[(0xc849_fe51, 9)]).is_err());
+        let mut addresses = Vec::new();
+        for i in 0..8 {
+            let pass = tables.find(1, i).unwrap();
+            assert_eq!(pass.ordinal, 27 + i);
+            assert_eq!(tables.pairs[pass.ordinal], std::ptr::from_ref(pass).addr());
+            assert_eq!(tables.rows[pass.ordinal], db.bytes()[pass.record.clone()]);
+            addresses.push(tables.pairs[pass.ordinal]);
+        }
+        let image = 0x140000000;
+        let effect = OWNER.lock().unwrap().insert_effect(image, sr, tables);
+        assert_eq!(selected_pass(image, effect, 1, 7).unwrap().2, 34);
+        assert!(selected_pass(image, effect, 1, 8).is_none());
+        assert_eq!(skylinevice_row180_passtables_is_effect(image, effect), 1);
+        assert_eq!(
+            skylinevice_row180_passtables_is_effect(image, effect + 8),
+            0
+        );
+        for pass in addresses {
+            let mut input = [0; 32];
+            input[..8].copy_from_slice(&pass.to_le_bytes());
+            input[22] = 4;
+            input[31] = 0x37;
+            let result = unsafe { skylinevice_row180_passtables_intern(image, input.as_ptr()) };
+            assert!(result > 1);
+            assert_eq!(result, unsafe {
+                skylinevice_row180_passtables_intern(image, input.as_ptr())
+            });
+            assert_eq!(skylinevice_row180_passtables_is_config(image, result), 1);
+            assert_eq!(configuration_inputs(image, result).unwrap()[22], 4);
+            assert_eq!(
+                skylinevice_row180_passtables_is_config(image + 1, result),
+                0
+            );
+            assert_eq!(
+                unsafe { skylinevice_row180_passtables_intern(image + 1, input.as_ptr()) },
+                0
+            );
+            input[8] = 1;
+            assert_eq!(
+                unsafe { skylinevice_row180_passtables_intern(image, input.as_ptr()) },
+                1
+            );
+        }
+        let name = "ColorPicker";
+        let ready = Arc::new(EffectReadiness::build_for_effect(db, false, name)?);
+        let tables = Tables::new(Arc::clone(&ready), name, &[])?;
+        let selector = tables
+            .hashes
+            .iter()
+            .position(|&h| h == 0x9e33_354b)
+            .unwrap();
+        for i in 0..2 {
+            let pass = tables.find(selector, i).unwrap();
+            let row = &tables.rows[pass.ordinal];
+            let PassStages::Compute(id) = pass.stages else {
+                panic!("expected a compute pass")
+            };
+            assert_eq!(tables.pairs[pass.ordinal], 0);
+            assert_eq!(
+                tables.stages[5][row[5] as usize],
+                std::ptr::from_ref(ready.stage(id).unwrap()).addr()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn passtables_mounted_weathering_aux_slots_are_graphics_only_where_stock_reads() -> Result<()> {
+        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
+            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0E90_0DBF];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?);
+        let name = "weathering";
+        let ready = Arc::new(EffectReadiness::build_for_effect(db, false, name)?);
+        // The old all-graphics 0..3 contract refuses: variation 0 of 4E39B2C1 is compute.
+        let err = Tables::new(Arc::clone(&ready), name, &[(0x4e39_b2c1, 3)])
+            .err()
+            .expect("variation 0 is compute")
+            .to_string();
+        assert!(err.contains("requires a graphics pass"), "{err}");
+        let bank: Vec<usize> = (0..128).collect();
+        let slots: Slots<'_> = &[(0xdd28_cdc9, &bank), (0x4e39_b2c1, &[1, 2])];
+        let tables = Tables::build(Arc::clone(&ready), name, &[], slots)?;
+        let aux = tables.hashes.iter().position(|&h| h == 0x4e39_b2c1).unwrap();
+        let first = ((tables.words[aux] >> 15) & 0x1ff) as usize;
+        assert_eq!(tables.pairs[first], 0, "variation 0 stays a null +C78 entry");
+        assert!(tables.pairs[first + 1] != 0 && tables.pairs[first + 2] != 0);
+        let kinds: Vec<bool> = (0..6).map(|v| tables.pairs[first + v] != 0).collect();
+        assert_eq!(kinds, [false, true, true, false, false, false]);
+        // Exactly the listed variations are checked.
+        for bad in [&[0usize][..], &[3], &[6]] {
+            assert!(
+                Tables::build(Arc::clone(&ready), name, &[], &[(0x4e39_b2c1, bad)]).is_err(),
+                "{bad:?}"
+            );
+        }
+        assert!(Tables::build(ready, name, &[], &[(0x4e39_b2c1, &[1, 2]), (0xdead_beef, &[0])]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn passtables_cache_key_and_record() {
+        let mut registry = Registry::default();
+        let p = |n| std::num::NonZeroU64::new(n).map(StageIdentity::Packaged);
+        let stage = GraphicsStages([p(6), p(7), None, None, None]);
+        let mut raw = [0u8; 32];
+        raw[0] = 0x12;
+        let first = registry.intern(1, stage, raw);
+        assert_eq!(size_of::<NativeConfiguration>(), 0x30);
+        assert_eq!(first & 15, 0);
+        let record = registry.configurations.values().next().unwrap();
+        assert_eq!(record.payload[0], 0x12);
+        assert_eq!(record.payload[21], 0x80);
+        raw[0] = 0x13; // Another pass row that references the same stage pair.
+        raw[18] = 0x33; // Disabled depth format ignores the supplied depth ID.
+        raw[21] = 0x80; // Already-seen marker not part of the key.
+        assert_eq!(registry.intern(1, stage, raw), first);
+        assert_ne!(registry.intern(2, stage, raw), first);
+        for offset in [16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] {
+            raw[offset] ^= 0x1;
+            assert_ne!(registry.intern(1, stage, raw), first, "key byte {offset}");
+            raw[offset] ^= 0x1;
+        }
+        let mut enabled = raw;
+        enabled[31] = 0x37;
+        let with_depth = registry.intern(1, stage, enabled);
+        enabled[18] ^= 0x1;
+        assert_ne!(registry.intern(1, stage, enabled), with_depth);
+        assert_ne!(
+            registry.intern(1, GraphicsStages([p(6), p(8), None, None, None]), raw),
+            first
+        );
+    }
+}

@@ -190,6 +190,13 @@ mod startup_frame_commands {
         }
     }
 }
+// Standalone fixture drives the generic route owner; texfamily has its own fixture.
+mod startup_prim_texfamily {
+    pub(crate) const DONE: u32 = 1;
+    pub(crate) unsafe fn is_native_immediate(_: usize, _: usize) -> bool { false }
+    pub(crate) unsafe fn texture_view_of_native(_: usize, _: usize, _: usize, _: usize)
+        -> anyhow::Result<(u32, usize)> { anyhow::bail!("unclaimed fixture backing") }
+}
 struct Lease(Device, vk::Image, vk::DeviceMemory, Arc<AtomicUsize>);
 impl Drop for Lease {
     fn drop(&mut self) {
@@ -263,6 +270,7 @@ fn main() -> Result<()> {
     assert_eq!(prior.range.level_count, 3);
     let mut wrong = request(0, 1, 0); wrong[24] = 2;
     assert_eq!(call(1, &mut wrong, first), 2);
+    assert_eq!(call(100, &mut wrong, first), 2); // host record must not escape to stock reuse
     assert!(Arc::ptr_eq(&prior, &resolve(key(1))?.unwrap()));
     assert_eq!(call(1, &mut request(1, 1, 1), 0xDEAD), 2);
     assert_eq!(call(1, &mut request(1, 1, 1), first), first);
@@ -305,7 +313,21 @@ fn main() -> Result<()> {
     assert_ne!(resolve(key(2))?.unwrap().view, stored.view);
     let mut frame = startup_frame_commands::FrameCommands::default();
     stored.retain_for_recording(&mut frame, startup_frame_commands::FrameGeneration)?;
-    for n in 1..=3 { assert!(retire(key(n))?); assert!(resolve(key(n))?.is_none()); }
+    let mut guest = first;
+    assert!(matches!(acquire_publication(key(1).image, 2, guest), Err(_)));
+    assert!(Arc::ptr_eq(&updated, &acquire_publication(key(1).image, 1, guest)?.unwrap().unwrap()));
+    assert!(!retire_publication(key(1).image, 1, &mut 0xDEADusize)?);
+    assert!(retire_publication(key(1).image, 2, &mut guest).is_err());
+    assert_eq!(guest, first);
+    assert!(retire_publication(key(1).image, 1, &mut guest)?);
+    assert_eq!(guest, 0);
+    assert!(resolve(key(1))?.is_none());
+    for (n, mut publication) in [(2, second), (3, third)] {
+        assert!(retire_publication(key(n).image, n, &mut publication)?);
+        assert_eq!(publication, 0);
+        assert!(resolve(key(n))?.is_none());
+        assert!(lists::resolve(lists::ViewLane::List10, lk(n)).is_err());
+    }
     *placement.lock().unwrap() = None;
     drop((backing, prior, updated, stored, late, late_replaced));
     assert_eq!(dropped.load(Ordering::SeqCst), 0);

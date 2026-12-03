@@ -41,7 +41,7 @@ def elf_bytes(data, va, n):
 
 
 def check_windows(elf_path, pe_paths):
-    windows = (*mod.ENTRY_WINDOWS, (mod.RAW, mod.PROLOGUE))
+    windows = (*mod.WINDOWS, (mod.RAW, mod.PROLOGUE))
     with elf_path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as elf:
         for va, hex_bytes in windows:
             expected = bytes.fromhex(hex_bytes)
@@ -53,9 +53,9 @@ def check_windows(elf_path, pe_paths):
                 assert pe_bytes(pe, va + 0x10000, len(expected)) == expected, (path, hex(va))
             record = []
             assert mod.install_prim_typedgrid(bytearray(), 0x20000000, lambda _: 0x30000000,
-                                             lambda *args: record.append(args), lambda r, n: pe_bytes(pe, r, n)) == 2
-            assert [v[0] for v in record] == [va + 0x10000 for va, _ in mod.ENTRY_WINDOWS]
-            for wrong, _ in mod.ENTRY_WINDOWS:
+                                             lambda *args: record.append(args), lambda r, n: pe_bytes(pe, r, n)) == len(mod.WINDOWS)
+            assert [v[0] for v in record] == [va + 0x10000 for va, _ in mod.WINDOWS]
+            for wrong, _ in mod.WINDOWS:
                 def corrupt(r, n):
                     if r == wrong + 0x10000:
                         return b'\xcc' * n
@@ -155,10 +155,85 @@ def exercise_thunks():
     print('x64 hooked entries: 9 calls; exact SysV spill, stock continuation, native return, focused stop', flush=True)
 
 
+def exercise_lifecycle():
+    k32 = C.WinDLL('kernel32', use_last_error=True)
+    k32.VirtualAlloc.argtypes = [C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong]
+    k32.VirtualAlloc.restype = C.c_void_p
+    k32.VirtualFree.argtypes = [C.c_void_p, C.c_size_t, C.c_ulong]
+    # Reserve the original RVAs, commit only the used pages; no retail code runs.
+    image = k32.VirtualAlloc(None, 0x0D0D0000, 0x2000, 0x40)
+    assert image
+    mode, failures, hits = [0], [], []
+    cell, cold, rebuild = 0x0D0C5510, mod.RECREATE + 0x10000 + 14, 0x01BD55DE
+    bridge = C.WINFUNCTYPE(C.c_uint32, C.c_size_t, C.c_uint32)
+
+    @bridge
+    def callback(base, site):
+        if base != image or site not in dict(mod.LIFECYCLE_WINDOWS):
+            failures.append((base, site))
+        hits.append(site)
+        return mode[0]
+
+    def emit(off, code):
+        for page in range(off & ~0xfff, (off + len(code) + 0xfff) & ~0xfff, 0x1000):
+            assert k32.VirtualAlloc(image + page, 0x1000, 0x1000, 0x40) == image + page
+        C.memmove(image + off, bytes(code), len(code))
+
+    try:
+        address = C.cast(callback, C.c_void_p).value
+        emit(0x1900, bytes.fromhex('89f24889f94883ec2848b8') + U64.pack(address)
+             + bytes.fromhex('ffd04883c428c3'))
+        emit(0x1950, U64.pack(image + 0x1900))
+        emit(cold, bytes.fromhex('b801000000c3'))
+        emit(rebuild, bytes.fromhex('b802000000c3'))
+        emit(cell, U64.pack(0))
+        emit(0x1000, mod.lifecycle_thunk(0x1000, mod.RECREATE, 0x1950,
+                                       dict(mod.LIFECYCLE_WINDOWS)[mod.RECREATE]))
+        run = C.WINFUNCTYPE(C.c_uint32)(image + 0x1000)
+        assert run() == 1
+        emit(cell, U64.pack(7))
+        assert run() == 2
+        emit(cell, U64.pack(0))
+        mode[0] = 1
+        assert run() == 2
+        mode[0] = 0
+        for va, original in mod.LIFECYCLE_WINDOWS[1:]:
+            site = va + 0x10000
+            n = len(bytes.fromhex(original))
+            disp = I32.unpack_from(bytes.fromhex(original), n - 4)[0]
+            slot = site + n + disp
+            if va == 0x03C627DD:
+                # Preserve the live XMM0 across the bridge, then replay its write.
+                emit(slot, b'\xff' * 16)
+                emit(site + n, bytes.fromhex('c3'))
+                emit(0x800, bytes.fromhex('c5f857c0e9') + I32.pack(0x1000 - 0x809))
+                result = C.WINFUNCTYPE(None)(image + 0x800)
+            else:
+                emit(slot, U64.pack(0x12345678))
+                if va == 0x062F3A02:
+                    emit(0x800, bytes.fromhex('53e8') + I32.pack(0x1000 - 0x806) + bytes.fromhex('5bc3'))
+                    emit(site + n, bytes.fromhex('4889d8c3'))  # RBX, preserved by wrapper
+                else:
+                    emit(0x800, bytes.fromhex('57e8') + I32.pack(0x1000 - 0x806) + bytes.fromhex('5fc3'))
+                    emit(site + n, bytes.fromhex('4889f8c3'))  # RDI, preserved by wrapper
+                result = C.WINFUNCTYPE(C.c_uint64)(image + 0x800)
+            emit(0x1000, mod.lifecycle_thunk(0x1000, va, 0x1950, original))
+            value = result()
+            if va == 0x03C627DD:
+                assert C.string_at(image + slot, 16) == bytes(16)
+            else:
+                assert value == 0x12345678
+        assert not failures and len(hits) == 8, (failures, hits)
+    finally:
+        assert k32.VirtualFree(image, 0, 0x8000)
+    print('x64 lifecycle: 8 calls; cold, stock rebuild, native rebuild and relocated loads/store', flush=True)
+
+
 def run_rust(scratch, vulkan):
     arena = ROOT / 'tools/title-startup/arena-host/src'
     dep = ROOT / 'target/arena-host/release/deps'
-    refs = {name: json.dumps((arena / f'{name}.rs').as_posix()) for name in ('startup_font_atlas', 'startup_prim_typedgrid')}
+    refs = {name: json.dumps((arena / f'{name}.rs').as_posix()) for name in (
+        'startup_font_atlas', 'startup_frame_commands', 'startup_prim_typedgrid') }
     fixture = '''#![allow(dead_code)]
 mod renderer_memory {
     pub(crate) fn with_startup_device<T>(
@@ -185,6 +260,7 @@ def main():
     check_windows(ROOT / '_decomp/ps5-retail/eboot.elf', [ROOT / f'target/{stage}/retail.exe' for stage in (
         'ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')])
     exercise_thunks()
+    exercise_lifecycle()
     run_rust(args.scratch, args.vulkan)
 
 

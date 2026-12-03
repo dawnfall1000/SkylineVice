@@ -31,9 +31,10 @@ def check_windows():
             patches, scene = [], bytearray()
             iat = lambda name: 0x30000000 + 8 * sorted(mod.SYMBOLS.values()).index(name)
             assert mod.install_prim_rawview(scene, 0x20000000, iat,
-                                            lambda *p: patches.append(p), read) == 2
-            assert [p[0] for p in patches] == [mod.RAW + 0x10000, mod.DESTROY + 0x10000]
-            assert all(p[3] == b'\xe9' and 0x20000000 <= p[2] < 0x20000000 + len(scene) for p in patches)
+                                            lambda *p: patches.append(p), read) == len(mod.WINDOWS)
+            assert [p[0] for p in patches] == [va + 0x10000 for va, _ in mod.WINDOWS]
+            assert all(p[3] == (b'\xe8' if p[0] == mod.IMMEDIATE + 0x10000 else b'\xe9')
+                       and 0x20000000 <= p[2] < 0x20000000 + len(scene) for p in patches)
             for wrong, hexb in mod.WINDOWS + mod.ANCHORS:
                 def corrupt(r, n, wrong=wrong):
                     data = bytearray(read(r, n))
@@ -191,6 +192,51 @@ def exercise_thunks():
             calls.clear()
             assert caller(SITE2, ARGS) == expected and calls == ['retire']
             cases += 1
+        seen_immediate = []
+
+        @C.WINFUNCTYPE(C.c_uint32, C.c_size_t, C.c_size_t, C.c_size_t, C.c_size_t)
+        def immediate(base, view_arg, root_arg, recipe_arg):
+            seen_immediate.append((base, view_arg, root_arg, recipe_arg))
+            return status['immediate']
+
+        emit(0x1140, bytes.fromhex('4989c94989d04889f24889f94883ec2848b8')
+             + U64.pack(C.cast(immediate, C.c_void_p).value) + bytes.fromhex('ffd04883c428c3'))
+        emit(IAT + 32, U64.pack(image + 0x1140))
+        iats['immediate'] = IAT + 32
+        th = mod.immediate_thunk(0x6000, 0x1200, 0x1280, iats)
+        emit(0x6000, th)
+        emit(0x1280, bytes.fromhex('488b0424c3'))  # stock result = stock caller word
+        traps.add(image + 0x6000 + len(th) - 2)
+        for s in (0, 1, 3, 2):
+            status['immediate'] = s
+            value = caller(0x6000, ARGS)
+            assert value == {0: ret_word[0], 1: 1, 3: 0, 2: 0xdead}[s]
+            assert seen_immediate[-1] == (image, *ARGS)
+            cases += 1
+        # Execute the unmodified stock selector-0 clamp body, swapping only its
+        # CALL at 0135DC79. The bridge observes the real request writeback.
+        original = (ROOT / '_decomp/ps5-retail/eboot.elf')
+        start = 0x0135DC16
+        with original.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as elf:
+            clamp = elf_bytes(elf, start, mod.IMMEDIATE - start)
+        caller_at = 0x1700
+        prologue = bytes.fromhex('41574156534989f74989fe4889d3')  # R15=root, R14=view, RBX=recipe
+        call_at = caller_at + len(prologue) + len(clamp)
+        emit(caller_at, prologue + clamp + b'\xe8' + I32.pack(0x6000 - (call_at + 5))
+             + bytes.fromhex('5b415e415fc3'))
+        status['immediate'] = 1
+        heap = (C.c_uint64 * 24)()
+        base = C.addressof(heap)
+        view_addr, root_addr, request_addr = base, base + 64, base + 128
+        C.c_uint32.from_address(root_addr + 8).value = 0x100
+        C.c_uint16.from_address(root_addr + 12).value = 4
+        request = (C.c_uint32 * 3).from_address(request_addr)
+        for first, count, clamped in ((0, 0xffffffff, 0x100), (3, 0x200, 0xfd)):
+            request[:] = (first, count, 0)
+            assert caller(caller_at, [view_addr, root_addr, request_addr]) == 1
+            assert list(request) == [first, clamped, 0]
+            assert seen_immediate[-1] == (image, view_addr, root_addr, request_addr)
+            cases += 1
         assert not failures, failures
     finally:
         k.RemoveVectoredExceptionHandler(handle)
@@ -269,6 +315,9 @@ fn rtx5080_late_views_ranges_and_retirement() {
         // Typed kind-3 root, 0x40000 x 4 B, deferred slot 3, unmaterialized.
         set_root(0x40000, 4, 3 << 7, 0, 3); set_recipe(0x101, 0x100, 0x2a); set_spill(0); set_view(root);
         assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0, "unclaimed root stays stock");
+        w64(spill + 0x20, 1);
+        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0, "unclaimed root is not dereferenced");
+        w64(spill + 0x20, root as u64);
         let size = 0x40000u64 * 4;
         let buffer = startup_font_atlas::OwnedBuffer::allocate(&device, &memory, size,
             vk::BufferUsageFlags::STORAGE_BUFFER, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap();
@@ -319,13 +368,27 @@ fn rtx5080_late_views_ranges_and_retirement() {
         BACKING.lock().unwrap().as_mut().unwrap().1.generation = 8;
         assert!(acquire(image, view).unwrap().is_none());
         assert_eq!(skylinevice_prim_rawview_retire(image, view), 1);
-        // Claimed root on the immediate or stock-materialized arm stops.
+        // Stock allocates the immediate record and clamps before the native cut.
         set_root(0x100, 4, (3 << 7) | 4, 0, 3);
-        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 2);
+        set_recipe(3, 0x200, 0x2a);
+        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0);
+        set_recipe(3, 0xfd, 0x2a); // the exact post-stock-clamp input at 0135DC79
+        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 1);
+        let immediate = acquire(image, view).unwrap().unwrap();
+        assert_eq!((immediate.backing_generation, immediate.shape.offset, immediate.shape.range), (8, 12, 0x3f4));
+        assert_eq!(immediate.buffer, handle);
+        assert_eq!(*(view.wrapping_add(0x18) as *const u64), 0);
+        assert_eq!(skylinevice_prim_rawview_retire(image, view), 1);
+        drop(immediate);
+        set_recipe(0, 0, 0x2a);
+        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 3);
+        assert!(acquire(image, view).unwrap().is_none());
         set_root(0x100, 4, 3 << 7, 1, 3);
         assert_eq!(skylinevice_prim_rawview_entry(image, spill), 2);
         set_root(0x100, 4, 3 << 7, 0, 0xff);
-        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 2);
+        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0);
+        *BACKING.lock().unwrap() = None;
+        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 0);
         // Null root keeps the stock assertion.
         w64(spill + 0x20, 0); assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0);
         drop(raw);

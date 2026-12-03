@@ -208,20 +208,21 @@ pub(crate) unsafe fn resolve_transient_color_rebuild(
     );
     let backing: usize = unsafe { read(wrapper, 8) };
     let id = unsafe { backing_id(backing)? };
-    let (root, engine_format, format, lifetime) = match id {
-        0x0a..=0x0b => (
-            HALF_PAIR_FIRST_ROOT + usize::from(id - 0x0a) * 8,
-            0x0a,
-            vk::Format::R16G16B16A16_SFLOAT,
-            (0x87, 0x88),
-        ),
-        0x0c..=0x12 => (
-            A9_AA_FIRST_ROOT + usize::from(id - 0x0c) * 8,
-            0x1a,
-            vk::Format::B10G11R11_UFLOAT_PACK32,
-            (0xa9, 0xaa),
-        ),
-        _ => anyhow::bail!("unresolved color view rebuild for transient ID {id:02x}"),
+    // The registry ID at backing+0x12 is a free-list index (01BCB3A0) and
+    // depends on allocation and retirement order, so identity comes from the
+    // title's own root cell that holds this wrapper, never from the ID value.
+    let in_bank = |first: usize, count: usize| {
+        (0..count).find_map(|index| {
+            (unsafe { read::<usize>(image, first + index * 8) } == wrapper.addr())
+                .then_some(first + index * 8)
+        })
+    };
+    let (root, engine_format, format, lifetime) = if let Some(root) = in_bank(HALF_PAIR_FIRST_ROOT, 2) {
+        (root, 0x0a, vk::Format::R16G16B16A16_SFLOAT, (0x87, 0x88))
+    } else if let Some(root) = in_bank(A9_AA_FIRST_ROOT, 7) {
+        (root, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32, (0xa9, 0xaa))
+    } else {
+        anyhow::bail!("unresolved color view rebuild for transient ID {id:02x}")
     };
     ensure!(
         unsafe { read::<usize>(image, root) } == wrapper.addr(),
@@ -445,11 +446,9 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
             return Ok(());
         }
         let backing = unsafe { ((wrapper + 8) as *const usize).read_unaligned() };
-        let id = unsafe { backing_id(backing)? };
-        ensure!(
-            usize::from(id) == 0x0a + index,
-            "scene transient ID changed"
-        );
+        // Registry IDs are allocation-order dependent; `backing_id` checks the
+        // 0x0981 kind and a nonzero ID, and the registry rejects duplicates.
+        let _ = unsafe { backing_id(backing)? };
         if TEXTURES
             .lock()
             .ok()
@@ -699,4 +698,74 @@ pub extern "sysv64" fn skylinevice_retire_unlinked_transient_texture(
         crate::startup_prim_keyedtarget::skylinevice_prim_keyedtarget_retire(image.addr(), backing);
         retire_transient_texture(image, backing)
     })
+}
+
+#[cfg(test)]
+mod survey_stop1_tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    const IMAGE_BYTES: usize = 0x0d70_ac00;
+
+    unsafe fn put<T: Copy>(base: *mut u8, offset: usize, value: T) {
+        unsafe { base.add(offset).cast::<T>().write_unaligned(value) }
+    }
+
+    /// Registry IDs are free-list indexes, so a half-pair backing with any
+    /// nonzero ID (3 here, not 0x0a/0x0b) must be admitted by its root cell.
+    #[test]
+    fn color_rebuild_resolves_half_pair_by_root_cell_not_registry_id() {
+        let mut memory = vec![0_u8; IMAGE_BYTES];
+        let image = memory.as_mut_ptr();
+        let mut backing = [0_usize; 16];
+        let mut wrapper = [0_usize; 4];
+        let recipe = [0_u32, 0, 1, 0x0a];
+        unsafe {
+            let b = backing.as_mut_ptr().cast::<u8>();
+            put(b, 0x0e, 0x28_u16);
+            put(b, 0x10, [0x0981_u16, 3]);
+            put(b, 0x3c, 1_u16);
+            put(b, 0x3e, [1_u8, 0x0a]);
+            put(b, 0x42, 1_u8);
+            let w = wrapper.as_mut_ptr().cast::<u8>();
+            put(w, 8, b.addr());
+            // Ordinal 1 of the half pair (second stock store at ELF 04236C74).
+            put(image, HALF_PAIR_FIRST_ROOT + 8, w.addr());
+            let recipe_bytes = {
+                let mut raw = [0_u8; 13];
+                raw[..12].copy_from_slice(
+                    &recipe[..3]
+                        .iter()
+                        .flat_map(|word| word.to_le_bytes())
+                        .collect::<Vec<_>>(),
+                );
+                raw[12] = 0x0a;
+                raw
+            };
+            publish_transient_texture(
+                image,
+                b.addr(),
+                0x87,
+                0x88,
+                vk::Image::from_raw(7),
+                TransientViews {
+                    sampled: None,
+                    storage: None,
+                    attachment: Some(vk::ImageView::from_raw(9)),
+                },
+                Arc::new(()),
+            )
+            .unwrap();
+            let view =
+                resolve_transient_color_rebuild(image, w, recipe_bytes.as_ptr()).unwrap();
+            assert_eq!(view.texture.id, 3);
+            assert_eq!(view.format, vk::Format::R16G16B16A16_SFLOAT);
+            assert_eq!(view.view, vk::ImageView::from_raw(9));
+
+            // A wrapper that no root cell owns is still refused.
+            put(image, HALF_PAIR_FIRST_ROOT + 8, 0_usize);
+            assert!(resolve_transient_color_rebuild(image, w, recipe_bytes.as_ptr()).is_err());
+            retire_transient_texture(image, b.addr()).unwrap();
+        }
+    }
 }

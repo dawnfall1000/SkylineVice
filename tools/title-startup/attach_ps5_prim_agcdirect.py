@@ -1,11 +1,23 @@
 """Fence two unported operations at the retail regular-frame CPU wrapper."""
 
+import struct
+
 from attach_ps5_row188_189 import _Thunk, _pe
 
-EXPORTS = (b"skylinevice_guard_agcdirect_wrapper",)
+EXPORTS = (b"skylinevice_guard_agcdirect_wrapper", b"skylinevice_guard_agcdirect_cleanup")
 WEAK = (0x01A1E52E, "48833d8ab79c08000f858d000000")
 CLEANUP = (0x01A1E57A, "488b3d6ff45609")
-WINDOWS = (WEAK, CLEANUP)
+# Sibling load for the second call (01A1E58D). It sits at the 01A1E581 call's return PC.
+CLEANUP2 = (0x01A1E586, "488b3d6bf45609")
+CLEANUP_WINDOWS = (CLEANUP, CLEANUP2)
+WINDOWS = (WEAK, CLEANUP, CLEANUP2)
+# Installed set. The frame-completion package retired the unconditional
+# 01A1E57A fence (target/handoff-frame-completion.md): 01A1E5E0 is CPU engine
+# scheduler deactivation with no AGC/VideoOut/Ampr import. The cleanup windows
+# are now installed as *root classifiers* (target/handoff-frame-cleanup.md):
+# stock replays for a live root, and a null AF8D9F0 behind a live AF8D9F8 (stock
+# would fault at [0+5Ch]) or an implausible pointer stops at a focused UD2.
+INSTALLED = (WEAK, CLEANUP, CLEANUP2)
 
 
 def emit_guard(base, window, iat):
@@ -20,6 +32,9 @@ def emit_guard(base, window, iat):
         t.rel("0f84", _pe(0x01A1E53C))
         t.emit(save)
     t.image()
+    if window in CLEANUP_WINDOWS:
+        # which = 0 for AF8D9F0 -> call 01A1E581, 1 for AF8D9F8 -> call 01A1E58D.
+        t.emit(b"\xbe" + struct.pack("<I", CLEANUP_WINDOWS.index(window)))
     t.call("guard")
     t.emit("84c0")
     t.rel("0f84", "reject")
@@ -38,9 +53,9 @@ def install_prim_agcdirect(scene_code, scene_code_rva, export_iat_rva, app_retar
         expected = bytes.fromhex(original)
         if read_bytes(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected agcdirect wrapper bytes at ELF {elf:#x}")
-    iat = export_iat_rva(EXPORTS[0])
-    for window in WINDOWS:
+    iats = {WEAK: export_iat_rva(EXPORTS[0]), CLEANUP: export_iat_rva(EXPORTS[1]), CLEANUP2: export_iat_rva(EXPORTS[1])}
+    for window in INSTALLED:
         elf, original = window
         base = scene_code_rva + len(scene_code)
-        scene_code.extend(emit_guard(base, window, iat))
+        scene_code.extend(emit_guard(base, window, iats[window]))
         app_retarget(_pe(elf), original, base, b"\xe9")

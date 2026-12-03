@@ -157,6 +157,32 @@ mod startup_row180_effects;
 pub(crate) mod startup_deferred_gbuffer_fill;
 #[path = "startup_row180_hair_graph.rs"]
 pub(crate) mod startup_row180_hair_graph;
+#[path = "startup_row180_tailB.rs"]
+pub(crate) mod startup_row180_tailB;
+#[path = "startup_row180_next.rs"]
+pub(crate) mod startup_row180_next;
+#[path = "startup_row180_next2.rs"]
+pub(crate) mod startup_row180_next2;
+#[path = "startup_row180_recipe_effects.rs"]
+pub(crate) mod startup_row180_recipe_effects;
+#[path = "startup_row180_passtables.rs"]
+pub(crate) mod startup_row180_passtables;
+#[path = "startup_effect_registry.rs"]
+pub(crate) mod startup_effect_registry;
+#[path = "startup_row180_tail.rs"]
+mod startup_row180_tail;
+#[path = "startup_row180_weathering.rs"]
+pub(crate) mod startup_row180_weathering;
+#[path = "startup_row180_weathering2.rs"]
+pub(crate) mod startup_row180_weathering2;
+#[path = "startup_row180_weathering3.rs"]
+pub(crate) mod startup_row180_weathering3;
+#[path = "startup_row180_late_im.rs"]
+pub(crate) mod startup_row180_late_im;
+#[path = "startup_row180_intern_alt.rs"]
+pub(crate) mod startup_row180_intern_alt;
+#[path = "startup_row180_billboard_readers.rs"]
+pub(crate) mod startup_row180_billboard_readers;
 #[path = "startup_row180_hair_recipes.rs"]
 mod startup_row180_hair_recipes;
 #[path = "startup_bvh_skinning.rs"]
@@ -190,6 +216,10 @@ mod startup_texture_io;
 pub(crate) use startup_full_effect_io::read_full_effect_member;
 #[path = "startup_full_effects.rs"]
 pub(crate) mod startup_full_effects;
+#[path = "startup_scene_retire.rs"]
+mod startup_scene_retire;
+#[path = "startup_row180_c08_lanes.rs"]
+mod startup_row180_c08_lanes;
 #[path = "startup_ptx_prerender.rs"]
 mod startup_ptx_prerender;
 #[path = "startup_taa_utilities.rs"]
@@ -2001,10 +2031,20 @@ pub unsafe extern "sysv64" fn skylinevice_publish_effect_semantics(image: *const
             readiness.effects().len(),
             std::array::from_fn::<_, 6, _>(|family| catalog.stages[family].len())
         );
+        let readiness = Arc::new(readiness);
+        crate::startup_menu_providers::register_menu_providers(readiness.clone())?;
+        startup_regular_ui::startup_ui_context::register_restore_provider(
+            startup_regular_ui::startup_ui_context::RestoreProvider {
+                readiness: readiness.clone(),
+                // The exact position producer and linked pass state are not lowered.
+                position_rows: |_| None,
+                pass_state: |_| -> Option<startup_regular_ui::startup_ui_context::RestoreState> { None },
+            },
+        )?;
         archive.effects = Some(StartupEffects {
             renderer: renderer_key,
             semantics,
-            readiness: Arc::new(readiness),
+            readiness,
         });
         Ok(())
     });
@@ -2188,6 +2228,7 @@ fn begin_timed_recording(
 }
 
 struct StartupFirstFrame {
+    deferred_identity: Option<(usize, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity)>,
     commands: FrameCommands,
     owner: WorkerContextKey,
     timing_owner: NonZeroUsize,
@@ -2266,6 +2307,7 @@ impl StartupFirstFrame {
         self.output_slot = output_slot;
         self.timing_indices = timing_indices;
         self.pending_scissor = scissor;
+        crate::startup_ambient_compute::clear_live();
         self.constants = None;
         self.roots = None;
         self.primary_prepare_pending = false;
@@ -2283,7 +2325,7 @@ impl StartupFirstFrame {
         self.sample_zero_pixels = 0xf;
     }
 
-    fn submit_selected_primary(&mut self) -> Result<u64> {
+    fn submit_selected_primary(&mut self, image: *mut u8) -> Result<u64> {
         let (output, primary) = self.primary.take().context("missing selected primary lease")?;
         self.next_frame = None;
         let image_index = primary.lease.image_index();
@@ -2291,7 +2333,7 @@ impl StartupFirstFrame {
         let primary_image = primary.image;
         let result = unsafe {
             output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-                .submit_and_present_primary(&mut self.commands, primary)
+                .submit_and_present_primary(&mut self.commands, primary, image)
         }?;
         let presented = matches!(result.present, Ok(PresentResult::Presented));
         let submitted = result.submitted;
@@ -4356,6 +4398,12 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
             config.worker, width, height, config.refresh_hz, config.title_target_count
         );
         request_output(config)?;
+        crate::startup_reader_chokes::register_recorder(reader_recorder)?;
+        crate::startup_reader_chokes::register_resolver(crate::startup_rawview_pool::reader_resolver)?;
+        crate::startup_reader_chokes::startup_reader_deferred::register_recorder(deferred_recorder)?;
+        crate::startup_row181_terrain_copy::register_recorder(deferred_recorder)?;
+        crate::startup_row181_terrain_compute::register_recorder(deferred_recorder)?;
+        crate::startup_reader_draws::register_uploader(crate::renderer_memory::frame_upload_slice)?;
         WORKER_CONTEXT.with_borrow_mut(|context| {
             // The replaced device path establishes the first empty deferred
             // bucket (0851C422–0851C46A) and the title slot count (0851C485).
@@ -4364,7 +4412,9 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
             unsafe { initialize_frame_publication(image, config.title_target_count) }?;
             let key = context.slot.install(config.worker, title_owner)?;
             context.binding = Some((key, Extent::new(width, height)?));
+            unsafe { crate::startup_cmd_recorders::initialize_engine_stamps(image) }?;
             context.primary_format = Some(config.attachment.format);
+            crate::startup_frame_completion::publish_native_primary_output(config.attachment.format);
             eprintln!(
                 "SkylineVice installed native renderer context {key:?} on {:?}",
                 config.worker
@@ -4378,6 +4428,37 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
         return false;
     }
     true
+}
+
+fn deferred_recorder(image: usize, ctx: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+    use crate::startup_reader_chokes::startup_reader_deferred as deferred;
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let (owner, _) = context.binding.context("deferred operation not on the renderer worker")?;
+        context.slot.cpu_state(owner)?;
+        let frame = context.first_frame.as_mut().context("no native deferred frame")?;
+        ensure!(frame.owner == owner, "deferred worker owner changed");
+        let (frame_image, identity) = frame.deferred_identity.context("unbound deferred frame")?;
+        ensure!(frame_image == image, "foreign deferred image");
+        // All primary render scopes are synchronous within this same exclusive
+        // WORKER_CONTEXT borrow and cannot cross a guest continuation.
+        let (tls, live_ctx) = unsafe { deferred::guest_thread_context(frame_image) };
+        let device = crate::renderer_memory::with_startup_device(|_, _, d| Ok(d.clone()))?;
+        deferred::record_on_frame(&mut frame.commands, &device, identity, image, ctx, tls, live_ctx, false, work)
+    })
+}
+
+fn reader_recorder(_image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
+    let device = crate::renderer_memory::with_startup_device(|_, _, d| Ok(d.clone()))?;
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let Some(frame) = context.first_frame.as_mut() else { return Ok(false) };
+        let Some(active) = frame.commands.active() else { return Ok(false) };
+        let key = active.key();
+        let commands = &mut frame.commands;
+        let mut retain = |lease| commands.retain(key, lease);
+        work(&mut crate::startup_reader_chokes::Recording { device: &device, command: active.command_buffer(),
+            frame: key.generation(), dynamic_rendering: true, retain: &mut retain })?;
+        Ok(true)
+    })
 }
 
 /// Reserve native backing for the two engine renderer arenas after output is ready.
@@ -5185,6 +5266,30 @@ pub unsafe extern "sysv64" fn skylinevice_begin_regular_frame(
     .unwrap_or(-1)
 }
 
+/// Report each refusal reason once per requested epoch on its callback thread.
+fn log_begin_decline(epoch: u32, reason: &'static str) {
+    thread_local! {
+        static SEEN: std::cell::RefCell<(Option<u32>, Vec<&'static str>)> =
+            const { std::cell::RefCell::new((None, Vec::new())) };
+    }
+    let first = SEEN.with_borrow_mut(|(current_epoch, reasons)| {
+        if *current_epoch != Some(epoch) {
+            *current_epoch = Some(epoch);
+            reasons.clear();
+        }
+        if reasons.contains(&reason) {
+            false
+        } else {
+            reasons.push(reason);
+            true
+        }
+    });
+    if first {
+        let bank = epoch % 3;
+        eprintln!("SkylineVice regular frame begin declined: epoch {epoch}, bank {bank}: {reason}");
+    }
+}
+
 unsafe fn begin_owned_frame(
     image: *mut u8,
     timing_owner: usize,
@@ -5253,6 +5358,7 @@ unsafe fn begin_owned_frame(
             );
             let primary = context.primary_output.as_ref().context("missing prior output owner")?;
             if !frame.retire_previous_frame(primary)? {
+                log_begin_decline(epoch, "previous frame fence unsignalled");
                 return Ok(false);
             }
             capture = RendererOutput::begin_frame_capture(primary, epoch);
@@ -5261,6 +5367,7 @@ unsafe fn begin_owned_frame(
             ensure!(context.first_frame.is_none() && epoch == 0 && output_slot == 0,
                 "startup frame requires the initial epoch and output slot");
             initial.insert(StartupFirstFrame {
+                deferred_identity: None,
                 commands: create_startup_frame_commands()?,
                 owner,
                 timing_owner,
@@ -5304,11 +5411,15 @@ unsafe fn begin_owned_frame(
                 }
             })?
         else {
+            log_begin_decline(epoch, "recording bank still pending");
             return Ok(false);
         };
         frame.reset_frame_state(output_slot, scissor, timing_indices);
         frame.frame_capture = capture;
         let key = record.key();
+        let frame_image = image as usize;
+        let (tls, guest_ctx) = unsafe { crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(frame_image) };
+        frame.deferred_identity = Some((frame_image, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity::new(frame_image, tls, guest_ctx, key)));
         if trace_renderer_frame(key.epoch()) {
             eprintln!(
                 "SkylineVice began Vulkan frame on {:?}, timing owner {:#x}: epoch {}, recording bank {}, generation {}, command {:?}, output slot {}/{}, timing indices {:?}, first tick {:?}, pending scissor {:?}",
@@ -6336,7 +6447,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             eprintln!("SkylineVice finished no-pair timing for {:?}, worker {prefix:?}, early {early:?}, elapsed {writes:?}",
                 recording.key());
 
-            let output_generation = frame.submit_selected_primary()?;
+            let output_generation = frame.submit_selected_primary(image)?;
 
             let period = word(0x0e3c_e220) as i32;
             let requested = u32::from(byte(0x0e7c_bb08));

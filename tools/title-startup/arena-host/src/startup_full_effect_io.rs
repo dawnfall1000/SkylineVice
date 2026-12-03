@@ -21,6 +21,21 @@ thread_local! {
     static FULL_READ: RefCell<Option<JobRead>> = const { RefCell::new(None) };
 }
 
+/// Zero-initialised read destination. `alloc_zeroed` takes fresh zero pages
+/// from the OS lazily, where `resize` would write every byte (0.4 s for the
+/// 0xE900DBF member in an unoptimised build) before the title overwrites it.
+fn zeroed_buffer(length: usize) -> Result<Vec<u8>> {
+    let layout = std::alloc::Layout::array::<u8>(length)?;
+    ensure!(layout.size() != 0, "empty full FXDB buffer");
+    // SAFETY: non-zero size; a u8 allocation with this layout is exactly what
+    // Vec<u8> frees with, and all `length` bytes are initialised to zero.
+    unsafe {
+        let ptr = std::alloc::alloc_zeroed(layout);
+        ensure!(!ptr.is_null(), "full FXDB buffer allocation failed");
+        Ok(Vec::from_raw_parts(ptr, length, length))
+    }
+}
+
 struct ReadScope;
 
 impl Drop for ReadScope {
@@ -79,9 +94,7 @@ pub(crate) unsafe fn read_full_effect_member(
     let slot = unsafe { (vtable as *const usize).add(0x58 / 8).read() };
     ensure!(slot == image + 0x01CB5AD0, "unexpected full FXDB read slot");
     let read: ReadMember = unsafe { std::mem::transmute(slot) };
-    let mut buffer = Vec::new();
-    buffer.try_reserve_exact(length)?;
-    buffer.resize(length, 0);
+    let mut buffer = zeroed_buffer(length)?;
     let destination = buffer.as_mut_ptr();
     FULL_READ.with(|slot| -> Result<()> {
         let mut slot = slot.borrow_mut();
@@ -224,4 +237,25 @@ fn restore_destination(bytes: Vec<u8>) {
             job.bytes = Some(bytes);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::zeroed_buffer;
+
+    #[test]
+    fn zeroed_buffer_matches_the_resized_vector() {
+        for length in [1usize, 7, 4096, (1 << 20) + 3] {
+            let mut fast = zeroed_buffer(length).unwrap();
+            let mut slow = Vec::new();
+            slow.try_reserve_exact(length).unwrap();
+            slow.resize(length, 0);
+            assert_eq!(fast, slow);
+            assert_eq!((fast.len(), fast.capacity()), (length, length));
+            fast[length - 1] = 0xA5;
+            slow[length - 1] = 0xA5;
+            assert_eq!(fast, slow);
+        }
+        assert!(zeroed_buffer(0).is_err());
+    }
 }

@@ -1,0 +1,356 @@
+//! Logical deferred range and depth-clear cuts. Included as a child of
+//! startup_reader_chokes so both users publish to the same image state tracker.
+
+use super::{ImageRole, Lease};
+use super::{Recording, Tracked, attachment_state, transition};
+use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+use ash::vk::Handle;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+const STOCK: u32 = 0;
+const NATIVE: u32 = 1;
+const STOP: u32 = 2;
+
+// 22DF0 receives normalized 24-byte records (not the initial guest list).
+// Exact low-29-bit 0x40 is the address-independent global acquire path:
+// 23006 -> 230E7 -> 23127 (base=0,length=0, coherency 0x20), with the
+// local 0x40 bit removed at 23133. A zero mask emits no work.
+const BARRIER: u32 = 0x40;
+const RECORD_STRIDE: usize = 0x18;
+const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
+const OP_RECORD: u32 = 0x2000_0000;
+
+pub(crate) type DeferredRecorder =
+    fn(usize, usize, &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool>;
+static DEFERRED_RECORDER: std::sync::OnceLock<DeferredRecorder> = std::sync::OnceLock::new();
+
+/// The recorder must explicitly own `(image, guest context)` and provide an
+/// active primary graphics recording outside all render scopes. Return false
+/// only for a positively stock context; error for an inactive native owner.
+pub(crate) fn register_recorder(recorder: DeferredRecorder) -> Result<()> {
+    DEFERRED_RECORDER
+        .set(recorder)
+        .map_err(|_| anyhow::anyhow!("deferred recorder already registered"))
+}
+
+/// Identity captured by the worker at frame begin, never inferred from the
+/// first deferred call. A null guest slot is not a wildcard or a stock route.
+#[derive(Clone, Copy)]
+pub(crate) struct FrameIdentity {
+    image: usize,
+    guest_tls: usize,
+    guest_ctx: usize,
+    generation: FrameGeneration,
+}
+
+impl FrameIdentity {
+    pub(crate) fn new(
+        image: usize,
+        guest_tls: usize,
+        guest_ctx: usize,
+        generation: FrameGeneration,
+    ) -> Self {
+        Self {
+            image,
+            guest_tls,
+            guest_ctx,
+            generation,
+        }
+    }
+}
+
+/// The PE TLS directory owns the loader-assigned index at RVA 0x0F621028.
+/// Translated retail reads use GS:[58] → TLS[index] + 0x1340 for FS:[0].
+/// SAFETY: `image` is the current mapped retail PE and this is its callback
+/// thread. Call only with the worker's independently checked image base.
+#[cfg(not(reader_deferred_fixture))]
+pub(crate) unsafe fn guest_thread_context(image: usize) -> (usize, usize) {
+    let blocks: usize;
+    unsafe {
+        core::arch::asm!("mov {}, gs:[0x58]", out(reg) blocks, options(nostack, readonly, preserves_flags));
+    }
+    if blocks == 0 {
+        return (0, 0);
+    }
+    let index = unsafe { ((image + 0x0F621028) as *const u32).read_unaligned() };
+    let block = unsafe { (blocks as *const usize).add(index as usize).read() };
+    if block == 0 {
+        return (0, 0);
+    }
+    let tls = block + 0x1340;
+    let ctx = unsafe { ((tls - 0x28) as *const usize).read_unaligned() };
+    (tls, ctx)
+}
+
+/// Record only on the owning primary, outside a render scope. In the current
+/// frame owner all native render scopes are synchronous under the worker's
+/// mutable borrow; never call this from inside one or let a scope span guest
+/// code. No independent submit, queue lookup or CPU wait.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_on_frame(
+    commands: &mut FrameCommands,
+    device: &ash::Device,
+    owner: FrameIdentity,
+    image: usize,
+    ctx: usize,
+    live_tls: usize,
+    live_ctx: usize,
+    rendering_open: bool,
+    work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>,
+) -> Result<bool> {
+    ensure!(
+        owner.image == image && image != 0,
+        "foreign deferred image {image:#x}"
+    );
+    ensure!(
+        owner.guest_tls != 0 && owner.guest_tls == live_tls,
+        "foreign or unbound deferred guest TLS {live_tls:#x}"
+    );
+    ensure!(
+        ctx != 0 && ctx == owner.guest_ctx && ctx == live_ctx,
+        "deferred ctx {ctx:#x} is not frame TLS context (captured={:#x}, live={live_ctx:#x})",
+        owner.guest_ctx
+    );
+    ensure!(!rendering_open, "deferred operation inside rendering");
+    let active = commands.active().context("inactive deferred frame")?;
+    let key = active.key();
+    ensure!(key == owner.generation, "stale deferred frame generation");
+    let mut retain = |lease| commands.retain(key, lease);
+    work(&mut Recording {
+        device,
+        command: active.command_buffer(),
+        frame: key.generation(),
+        dynamic_rendering: false,
+        retain: &mut retain,
+    })?;
+    Ok(true)
+}
+
+fn record(
+    image: usize,
+    ctx: usize,
+    work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>,
+) -> Result<bool> {
+    DEFERRED_RECORDER
+        .get()
+        .context("deferred recorder not installed")?(image, ctx, work)
+}
+
+fn memory_barrier(rec: &mut Recording<'_>) {
+    // Same queue and active recording. A dependency, not a CPU wait or a
+    // substitute for a label/queue-family ownership transfer.
+    let barrier = vk::MemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE);
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(
+            rec.command,
+            &vk::DependencyInfo::default().memory_barriers(&[barrier]),
+        );
+    }
+}
+
+/// The stock caller groups records by the top two header bits. No typed opcode
+/// or extra flag is translated here: the whole group must be barrier-only.
+unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
+    ensure!(
+        records != 0 && count != 0,
+        "bad normalized deferred record span"
+    );
+    let len = (count as usize)
+        .checked_mul(RECORD_STRIDE)
+        .context("record span overflow")?;
+    ensure!(
+        records.checked_add(len).is_some(),
+        "record pointer overflow"
+    );
+    let mut barrier = false;
+    for i in 0..count as usize {
+        // SAFETY: stock normalization owns `count` records at the site; only
+        // the first dword of each record is read, and may be unaligned.
+        let flags = unsafe { ((records + i * RECORD_STRIDE) as *const u32).read_unaligned() };
+        let logical = flags & LOGICAL_MASK;
+        ensure!(
+            flags & OP_RECORD == 0 && matches!(logical, 0 | BARRIER),
+            "unlowered deferred record {i}/{count}, header={flags:#010x}"
+        );
+        barrier |= logical == BARRIER;
+    }
+    Ok(barrier)
+}
+
+struct DepthRoot {
+    image: vk::Image,
+    format: vk::Format,
+    usage: vk::ImageUsageFlags,
+    mips: u32,
+    layers: u32,
+    depth: Option<f32>,
+    lease: Lease,
+}
+
+#[cfg(not(reader_deferred_fixture))]
+unsafe fn resolve_depth_root(image: usize, backing: usize) -> Option<DepthRoot> {
+    let root = crate::startup_prim_texfamily::resolve_backing(image, backing)?;
+    // The title owns the live CPU backing until this call returns. Only
+    // the flags written by TexFamily itself are read after the owner lookup.
+    let flags = unsafe { ((backing + 0x0e) as *const u16).read_unaligned() };
+    Some(DepthRoot {
+        image: root.image.image,
+        format: root.image.format,
+        usage: root.image.usage,
+        mips: root.image.mips,
+        layers: root.image.layers,
+        depth: (flags & 0x60 != 0).then_some(root.clear[0]),
+        lease: root,
+    })
+}
+
+#[cfg(reader_deferred_fixture)]
+static TEST_ROOT: std::sync::Mutex<Option<((usize, usize), DepthRoot)>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(reader_deferred_fixture)]
+unsafe fn resolve_depth_root(image: usize, backing: usize) -> Option<DepthRoot> {
+    let roots = TEST_ROOT.lock().ok()?;
+    let (key, root) = roots.as_ref()?;
+    (*key == (image, backing)).then(|| DepthRoot {
+        lease: root.lease.clone(),
+        ..*root
+    })
+}
+
+#[cfg(reader_deferred_fixture)]
+pub(crate) fn fixture_root(image: usize, backing: usize, vk_image: vk::Image, lease: Lease) {
+    *TEST_ROOT.lock().unwrap() = Some((
+        (image, backing),
+        DepthRoot {
+            image: vk_image,
+            format: vk::Format::D32_SFLOAT,
+            usage: vk::ImageUsageFlags::TRANSFER_DST
+                | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+            mips: 1,
+            layers: 1,
+            depth: Some(0.375),
+            lease,
+        },
+    ));
+}
+
+fn record_depth(rec: &mut Recording<'_>, image: usize, root: &DepthRoot, depth: f32) -> Result<()> {
+    let aspect = vk::ImageAspectFlags::DEPTH;
+    let key = (image, root.image.as_raw());
+    let transfer = Tracked {
+        layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        stage: vk::PipelineStageFlags2::CLEAR,
+        access: vk::AccessFlags2::TRANSFER_WRITE,
+    };
+    (rec.retain)(root.lease.clone())?;
+    transition(rec, key, root.image, aspect, false, transfer)?;
+    let range = vk::ImageSubresourceRange::default()
+        .aspect_mask(aspect)
+        .level_count(1)
+        .layer_count(1);
+    unsafe {
+        rec.device.cmd_clear_depth_stencil_image(
+            rec.command,
+            root.image,
+            transfer.layout,
+            &vk::ClearDepthStencilValue { depth, stencil: 0 },
+            &[range],
+        );
+    }
+    transition(
+        rec,
+        key,
+        root.image,
+        aspect,
+        false,
+        attachment_state(ImageRole::Depth),
+    )
+}
+
+fn status(site: u32, work: impl FnOnce() -> Result<u32>) -> u32 {
+    match catch_unwind(AssertUnwindSafe(work)) {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => {
+            eprintln!("[arena-host] deferred reader {site:08X}: {error:#}");
+            STOP
+        }
+        Err(_) => STOP,
+    }
+}
+
+/// SAFETY: Called only by the 22DF0 thunk. `records` points to the stock
+/// decoder's stack-owned normalized array. A present recorder must refuse
+/// foreign contexts/queues and calls inside an open rendering scope.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
+    image: usize,
+    dcb: usize,
+    records: usize,
+    count: u32,
+) -> u32 {
+    status(0x00022DF0, || {
+        ensure!(dcb >= 0x12610, "invalid deferred DCB pointer");
+        let active = record(image, dcb - 0x12610, &mut |rec| {
+            if unsafe { barrier_group(records, count)? } {
+                memory_barrier(rec);
+            }
+            Ok(())
+        })?;
+        Ok(if active { NATIVE } else { STOCK })
+    })
+}
+
+/// SAFETY: Called only after 08534F70 drains its existing list. `backing` is
+/// the stock engine pointer, which is not dereferenced before owner admission.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_deferred_depth_clear(
+    image: usize,
+    ctx: usize,
+    backing: usize,
+    packed: u32,
+) -> u32 {
+    status(0x08535088, || {
+        let Some(root) = (unsafe { resolve_depth_root(image, backing) }) else {
+            return Ok(STOCK);
+        };
+        ensure!(ctx != 0, "null graphics clear context");
+        // Original jumps to the CPU invalidation on zero mip count. Do not
+        // run its descriptor setup on a native backing for that no-op case.
+        if packed & 0xF0000 == 0 {
+            return Ok(NATIVE);
+        }
+        // First layer=0, one mip and one layer. Bit 20 is not part of the
+        // range in this function (085351BA..08535247). No stencil plane,
+        // multisample, partial target, or 3D interpretation is admitted.
+        ensure!(
+            matches!(packed, 0x210000 | 0x310000) && root.mips == 1 && root.layers == 1,
+            "unlowered graphics clear range {packed:#010x} for backing {backing:#x}"
+        );
+        ensure!(
+            matches!(root.format, vk::Format::D16_UNORM | vk::Format::D32_SFLOAT),
+            "unlowered graphics clear format {:?}",
+            root.format
+        );
+        let depth = root
+            .depth
+            .context("native backing has no explicit creation clear")?;
+        ensure!(
+            root.usage.contains(vk::ImageUsageFlags::TRANSFER_DST) && (0.0..=1.0).contains(&depth),
+            "invalid native depth clear usage/value"
+        );
+        ensure!(
+            record(image, ctx, &mut |rec| record_depth(
+                rec, image, &root, depth
+            ))?,
+            "native clear on stock recording context {ctx:#x}"
+        );
+        Ok(NATIVE)
+    })
+}

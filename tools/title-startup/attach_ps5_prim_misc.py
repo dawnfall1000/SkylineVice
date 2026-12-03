@@ -31,6 +31,7 @@ EXPORTS = tuple(_SYMBOLS.values())
 
 # (ELF VA, stock bytes). The call/window start the detour replaces.
 _STRUCTURED_CALL = (0x014C9BB4, "e8b7060000")  # call 014CA270, rdi=aux rsi=obj rdx=range
+_STRUCTURED_SIBLING_CALL = (0x014C9F40, "e82b030000")  # same ABI in the LUT path
 _READ_VIEW = (0x02C1F6AE, "8b05ecf5790b")  # mov eax,[0E3BECA0]: pool head of the read view
 _RANGE_CALL = (0x01375859, "e802010000")  # call 01375960, rdi=aux rsi=obj rdx=range
 _RETIRE = (0x002F272C, "49c7451800000000")  # mov qword [r13+18h],0 (r13 = aux)
@@ -38,6 +39,7 @@ _RETIRE = (0x002F272C, "49c7451800000000")  # mov qword [r13+18h],0 (r13 = aux)
 # Resume points and stock failure anchors that must not move.
 _ANCHORS = (
     (0x014C9BB9, "84c00f84080100"),  # test al,al; jz 014C9CC9
+    (0x014C9F45, "84c00f8464020000"),  # sibling LUT view: test al,al; jz 014CA1B1
     (0x014C9CC9, "cd41e9f1"),  # stock structured-view INT 41 (kept reachable)
     (0x02C1F761, "4d897e28e92efcff"),  # mov [r14+28h],r15; jmp epilogue
     (0x02C1F6BA, "0f8471010000"),  # pool-empty assert arm of the replaced window
@@ -126,6 +128,7 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
 
     specs = (
         (*_STRUCTURED_CALL, _call_cut("view")),
+        (*_STRUCTURED_SIBLING_CALL, _call_cut("view")),
         (*_READ_VIEW, _read_view),
         (*_RANGE_CALL, _call_cut("range")),
         (*_RETIRE, _retire),

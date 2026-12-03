@@ -4,7 +4,7 @@
 //! and material state for the selected pass.
 
 use std::mem::size_of;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
@@ -12,6 +12,107 @@ use ash::{Device, vk};
 
 use crate::startup_font_atlas::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame, SubmittedFrame};
+use crate::startup_ui_ingress::{UiBatchKey, UiGuestRead, UiPreparedBatch};
+
+pub(super) fn guest_word<const N: usize>(
+    guest: &impl UiGuestRead,
+    base: usize,
+    offset: usize,
+) -> Result<[u8; N]> {
+    let mut bytes = [0; N];
+    let address = base
+        .checked_add(offset)
+        .context("UI record address overflow")?;
+    guest.copy(address, &mut bytes)?;
+    Ok(bytes)
+}
+
+/// The stock cache owner retains this ticket, not the guest +0x20 cell.
+/// Drop on eviction/replacement/destruction; frame recording retains its own
+/// Vulkan lease. Never publish a substitute guest cache entry.
+pub(crate) struct UiCacheTicket {
+    pub(super) key: UiBatchKey,
+    entry: NonZeroUsize,
+    pub(super) prepared: Arc<UiPreparedBatch>,
+}
+
+impl UiCacheTicket {
+    /// Call after the original cache publication (or a hit on the same
+    /// generation), not merely after a successful conversion.
+    pub(crate) fn retain(
+        guest: &impl UiGuestRead,
+        key: UiBatchKey,
+        entry: NonZeroUsize,
+        prepared: Arc<UiPreparedBatch>,
+    ) -> Result<Self> {
+        let ticket = Self {
+            key,
+            entry,
+            prepared,
+        };
+        ticket.check_publication(guest, key)?;
+        Ok(ticket)
+    }
+
+    pub(super) fn check_publication(
+        &self,
+        guest: &impl UiGuestRead,
+        current: UiBatchKey,
+    ) -> Result<()> {
+        ensure!(current == self.key, "foreign or retired UI cache ticket");
+        ensure!(
+            usize::from_le_bytes(guest_word(guest, current.batch.get(), 0x20)?) == self.entry.get(),
+            "UI cache publication changed"
+        );
+        Ok(())
+    }
+
+    /// Require completed stock publication, not just the +20 store. Both
+    /// cache hit (5169C3) and successful miss (2FE2714) insert batch+10
+    /// between the entry's association sentinel and its previous tail.
+    /// A later hit can move the tail; the node must still have reciprocal links.
+    pub(super) fn check_linked_publication(
+        &self,
+        guest: &impl UiGuestRead,
+        current: UiBatchKey,
+    ) -> Result<()> {
+        self.check_publication(guest, current)?;
+        let batch = current.batch.get();
+        let word = |p, o| guest_word(guest, p, o).map(usize::from_le_bytes);
+        let prev = word(batch, 0x10)?;
+        let next = word(batch, 0x18)?;
+        let node = batch.checked_add(0x10).context("UI cache node overflow")?;
+        ensure!(
+            prev != 0
+                && next != 0
+                && prev != usize::MAX
+                && next != usize::MAX
+                && prev != node
+                && next != node
+                && word(prev, 8)? == node
+                && word(next, 0)? == node,
+            "UI cache association links not published"
+        );
+        Ok(())
+    }
+
+    /// Resolve the selected ordinary draw's stock allocation-relative range
+    /// from the retained entry (01A21239..47), not a PS5 packet/address.
+    pub(super) fn direct_indices(&self, guest: &impl UiGuestRead) -> Result<UiIndexedDraw> {
+        let offset = u64::from_le_bytes(guest_word(guest, self.entry.get(), 0x80)?);
+        let count = u32::from_le_bytes(guest_word(guest, self.entry.get(), 0x5c)?);
+        ensure!(
+            offset % 2 == 0 && count != 0,
+            "empty or misaligned UI cache range"
+        );
+        Ok(UiIndexedDraw {
+            first_index_in_storage: offset / 2,
+            cache_index_byte_offset: offset,
+            index_count: count,
+            instances: UiDrawInstances::Single,
+        })
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct UiMeshCounts {
@@ -133,6 +234,66 @@ impl UiMeshCacheEntry {
             })),
         })
     }
+    /// Extract the Vulkan vertex/index lease for the generic indexed recorder.
+    /// Both offsets are relative to the compact native allocation, not the
+    /// PS5 cache. `None` is only the stock zero-count or zero-instance path.
+    pub(crate) fn indexed_lease(&self, draw: &UiIndexedDraw) -> Result<Option<UiIndexedLease>> {
+        ensure!(
+            draw.cache_index_byte_offset % 2 == 0,
+            "misaligned UI cache index offset"
+        );
+        let first_index = draw
+            .first_index_in_storage
+            .checked_sub(draw.cache_index_byte_offset / 2)
+            .and_then(|v| u32::try_from(v).ok())
+            .context("UI draw starts outside its cached index span")?;
+        ensure!(
+            first_index <= self.counts.index_count
+                && draw.index_count <= self.counts.index_count - first_index,
+            "UI draw exceeds its cached index span"
+        );
+        let instance_count = match draw.instances {
+            UiDrawInstances::Single => 1,
+            UiDrawInstances::Instanced(count) => count,
+        };
+        if draw.index_count == 0 || instance_count == 0 {
+            return Ok(None);
+        }
+        let storage = self
+            .storage
+            .as_ref()
+            .context("missing indexed UI storage")?
+            .clone();
+        Ok(Some(UiIndexedLease {
+            storage,
+            first_index,
+            index_count: draw.index_count,
+            instance_count,
+            vertex_stride: self.counts.vertex_stride,
+        }))
+    }
+}
+
+/// The generic reader must retain `keep_alive()` on the matching recording
+/// and use UINT16, vertex/base-instance zero, vertex buffer offset zero.
+pub(crate) struct UiIndexedLease {
+    storage: Arc<UiMeshStorage>,
+    pub first_index: u32,
+    pub index_count: u32,
+    pub instance_count: u32,
+    pub vertex_stride: NonZeroU32,
+}
+
+impl UiIndexedLease {
+    pub(crate) fn buffer(&self) -> vk::Buffer {
+        self.storage.buffer.handle()
+    }
+    pub(crate) fn index_offset(&self) -> vk::DeviceSize {
+        self.storage.index_offset
+    }
+    pub(crate) fn keep_alive(&self) -> Arc<dyn Send + Sync> {
+        self.storage.clone()
+    }
 }
 
 /// The caller uses the same descriptions to build the supplied VkPipeline.
@@ -213,29 +374,11 @@ impl UiMeshFrame {
                 .is_some_and(|active| active.key() == self.frame.key()),
             "UI mesh recording is not the active frame"
         );
-        ensure!(
-            draw.cache_index_byte_offset % 2 == 0,
-            "misaligned UI cache index offset"
-        );
-        let first_index = draw
-            .first_index_in_storage
-            .checked_sub(draw.cache_index_byte_offset / 2)
-            .and_then(|v| u32::try_from(v).ok())
-            .context("UI draw starts outside its cached index span")?;
-        ensure!(
-            first_index <= mesh.counts.index_count
-                && draw.index_count <= mesh.counts.index_count - first_index,
-            "UI draw exceeds its cached index span"
-        );
-        let instance_count = match draw.instances {
-            UiDrawInstances::Single => 1,
-            UiDrawInstances::Instanced(count) => count,
-        };
-        if draw.index_count == 0 || instance_count == 0 {
+        let Some(lease) = mesh.indexed_lease(&draw)? else {
             return Ok(());
-        }
+        };
         ensure!(
-            layout.binding.stride == mesh.counts.vertex_stride.get()
+            layout.binding.stride == lease.vertex_stride.get()
                 && layout.binding.input_rate == vk::VertexInputRate::VERTEX
                 && layout
                     .attributes
@@ -247,17 +390,14 @@ impl UiMeshFrame {
             pipeline != vk::Pipeline::null(),
             "missing UI graphics pipeline"
         );
-        let storage = mesh
-            .storage
-            .as_ref()
-            .context("missing indexed UI storage")?;
         self.storage
             .try_reserve(1)
             .context("retain UI frame geometry")?;
-        self.storage.push(Arc::clone(storage));
+        self.storage.push(Arc::clone(&lease.storage));
 
+        let storage = &lease.storage;
         let command = self.frame.command_buffer();
-        let buffer = storage.buffer.handle();
+        let buffer = lease.buffer();
         unsafe {
             storage
                 .device
@@ -272,16 +412,16 @@ impl UiMeshFrame {
             storage.device.cmd_bind_index_buffer(
                 command,
                 buffer,
-                storage.index_offset,
+                lease.index_offset(),
                 vk::IndexType::UINT16,
             );
             // Both stock branches use zero draw-relative vertex and instance
             // base. The dedicated native allocation already starts at this mesh.
             storage.device.cmd_draw_indexed(
                 command,
-                draw.index_count,
-                instance_count,
-                first_index,
+                lease.index_count,
+                lease.instance_count,
+                lease.first_index,
                 0,
                 0,
             );
@@ -303,5 +443,38 @@ impl UiMeshFrame {
         }
         self.storage.clear();
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+
+    #[test]
+    fn live_index_range_cannot_wrap_or_escape_compact_mesh() -> Result<()> {
+        let mesh = UiMeshCacheEntry {
+            counts: UiMeshCounts {
+                vertex_stride: NonZeroU32::new(8).unwrap(),
+                vertex_count: 3,
+                index_count: 3,
+            },
+            storage: None,
+        };
+        let mut draw = UiIndexedDraw {
+            first_index_in_storage: 0x401,
+            cache_index_byte_offset: 0x800,
+            index_count: 0,
+            instances: UiDrawInstances::Single,
+        };
+        assert!(mesh.indexed_lease(&draw)?.is_none());
+        draw.index_count = 3;
+        assert!(mesh.indexed_lease(&draw).is_err());
+        draw.first_index_in_storage = 0x3ff;
+        draw.index_count = 1;
+        assert!(mesh.indexed_lease(&draw).is_err());
+        draw.first_index_in_storage = 0x400;
+        draw.cache_index_byte_offset = 0x801;
+        assert!(mesh.indexed_lease(&draw).is_err());
+        Ok(())
     }
 }

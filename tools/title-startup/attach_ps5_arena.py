@@ -26,11 +26,19 @@ from attach_ps5_row180_render_family import EXPORTS as ROW180_RENDER_FAMILY, ins
 from attach_ps5_row180_rotating_banks import EXPORTS as ROW180_ROTATING_BANKS, install_row180_rotating_banks
 from attach_ps5_row180_stride_two import EXPORTS as ROW180_STRIDE_TWO, install_row180_stride_two
 from attach_ps5_row180_late_effects import EXPORTS as ROW180_LATE_EFFECTS, install_row180_late_effects
+from attach_ps5_row180_late_im import EXPORTS as ROW180_LATE_IM, install_row180_late_im
+from attach_ps5_row180_intern_alt import EXPORTS as ROW180_INTERN_ALT, install_row180_intern_alt, intern_alt_passtables_iat, loads_only_retarget, readers_only_retarget
 from attach_ps5_row180_vehicle_effects import EXPORTS as ROW180_VEHICLE_EFFECTS, install_row180_vehicle_effects
 from attach_ps5_row180_rope import EXPORTS as ROW180_ROPE, install_row180_rope
 from attach_ps5_indirect_lighting import EXPORTS as INDIRECT_LIGHTING, install_indirect_lighting
 from attach_ps5_row180_ph_g2 import EXPORTS as ROW180_PH_G2, install_row180_ph_g2
+from attach_ps5_effect_registry import EXPORTS as EFFECT_REGISTRY, install_effect_registry
+from attach_ps5_row180_tailB import EXPORTS as ROW180_TAILB, install_row180_tailB
+from attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEATHERING3, install_row180_weathering3
+from attach_ps5_row180_billboard_readers import EXPORTS as ROW180_BB_READERS, install_row180_billboard_readers
+from attach_ps5_row180_tailA import EXPORTS as ROW180_TAIL_A, install_row180_tail_a
 from attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
+from attach_ps5_row180_c08fix import install_row180_c08fix
 from attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
 from attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
@@ -47,6 +55,18 @@ from attach_ps5_deferred_lighting_buffers import EXPORTS as DEFERRED_LIGHTING_BU
 from attach_ps5_row180_tiled_buffers import EXPORTS as ROW180_TILED_BUFFERS, install_row180_tiled_buffers
 from attach_ps5_row180_tiled_raw_buffers import EXPORTS as ROW180_TILED_RAW_BUFFERS, install_row180_tiled_raw_buffers
 from attach_ps5_row180_ph_g1 import EXPORTS as ROW180_PH_G1, install_row180_ph_g1
+from attach_ps5_row180_c26 import EXPORTS as ROW180_C26, install_row180_c26
+from attach_ps5_row180_c26_planner import EXPORTS as ROW180_C26_PLANNER, install_row180_c26_planner
+from attach_ps5_toolkit_ops import EXPORTS as TOOLKIT_OPS, install_toolkit_ops
+from attach_ps5_row180_c07c08 import EXPORTS_C09 as ROW180_C09, install_row180_c09_bind
+from attach_ps5_row180_next import EXPORTS as ROW180_NEXT, install_row180_next
+from attach_ps5_row180_next2 import EXPORTS as ROW180_NEXT2, install_row180_next2
+from attach_ps5_row180_recipe_effects import EXPORTS as ROW180_RECIPE_EFFECTS, install_row180_recipe_effects
+from attach_ps5_row180_next4 import EXPORTS as ROW180_NEXT4, install_row180_next4
+from attach_ps5_row180_passtables import EXPORTS as ROW180_PASSTABLES, install_row180_passtables, passtables_recipe_iat
+from attach_ps5_row180_tail import (
+    EXPORTS as ROW180_TAIL, install_row180_tail, preflight_publication, replace_row180_tail_unlit,
+)
 from attach_ps5_row180_hair_global_buffers import EXPORTS as ROW180_HAIR_GLOBAL_BUFFERS, install_row180_hair_global_buffers
 from attach_ps5_row180_hair_key_banks import EXPORTS as ROW180_HAIR_KEY_BANKS, install_row180_hair_key_banks
 from attach_ps5_row180_scaled_targets import EXPORTS as ROW180_SCALED_TARGETS, install_row180_scaled_targets
@@ -54,7 +74,12 @@ from attach_ps5_row180_subsurface_buffers import EXPORTS as ROW180_SUBSURFACE_BU
 from attach_ps5_row181_indices import EXPORTS as ROW181_INDICES, install_row181_indices
 from attach_ps5_row181_vertices import EXPORTS as ROW181_VERTICES, install_row181_vertices
 from attach_ps5_row181_terrain_ped import EXPORTS as ROW181_TERRAIN_PED, install_row181_terrain_ped
+from attach_ps5_row181_rest import EXPORTS as ROW181_REST, install_row181_rest
+from attach_ps5_row181_terrain_consumers import EXPORTS as ROW181_TERRAIN_CONSUMERS, install_row181_terrain_consumers
+from attach_ps5_row181_river import EXPORTS as ROW181_RIVER, install_row181_river
 from attach_ps5_row189_vfx_vbuffer import EXPORTS as ROW189_VFX_VBUFFER, install_row189_vfx_vbuffer
+from attach_ps5_row189_rest import EXPORTS as ROW189_REST, install_row189_rest
+from attach_ps5_row189_readers import EXPORTS as ROW189_READERS, install_row189_readers
 from attach_ps5_row189_visibility_attachment import (
     EXPORTS as ROW189_VISIBILITY_ATTACHMENT, install_row189_visibility_attachment,
 )
@@ -70,6 +95,7 @@ from attach_ps5_row180_uint16_three_lane import EXPORTS as ROW180_UINT16_THREE_L
 from attach_ps5_row180_post_depth_mode7 import EXPORTS as ROW180_POST_DEPTH_MODE7, install_row180_post_depth_mode7
 from attach_ps5_row180_named_scopes import EXPORTS as ROW180_NAMED_SCOPES, install_row180_named_scopes
 from attach_ps5_row180_smh import EXPORTS as ROW180_SMH, install_row180_smh
+from attach_ps5_row180_smh_draw_entry import EXPORTS as ROW180_SMH_DRAW, install_row180_smh_draw_entry
 from attach_ps5_row180_hair_extent_bank import EXPORTS as ROW180_HAIR_EXTENT, install_row180_hair_extent_bank
 from attach_ps5_row181_effects import EXPORTS as ROW181_EFFECTS, install_row181_effects
 from attach_ps5_row181_frame_record import EXPORTS as ROW181_RECORDS, install_row181_frame_records
@@ -100,15 +126,42 @@ from attach_ps5_transient_b2_b5 import EXPORTS as TRANSIENT_B2_B5, install_trans
 from attach_ps5_transient_postfx import EXPORTS as TRANSIENT_POSTFX, install_transient_postfx
 # Primitive owners (target/integ-prim-report.md). Install order matters; see below.
 from attach_ps5_prim_viewlists import EXPORTS as PRIM_VIEWLISTS, install_prim_viewlists
+from attach_ps5_ui_shader_fuse import EXPORTS as UI_SHADER_FUSE, install_ui_shader_fuse
 from attach_ps5_prim_textureview import EXPORTS as PRIM_TEXTUREVIEW, install_prim_textureview
 from attach_ps5_prim_typedgrid import EXPORTS as PRIM_TYPEDGRID, install_prim_typedgrid
 from attach_ps5_prim_rawview import EXPORTS as PRIM_RAWVIEW, install_prim_rawview
+from attach_ps5_prim_bindreaders import EXPORTS as PRIM_BINDREADERS, install_prim_bindreaders
+from attach_ps5_reader_chokes import EXPORTS as READER_CHOKES, install_reader_chokes
+from attach_ps5_reader_deferred import EXPORTS as READER_DEFERRED, install_reader_deferred
+from attach_ps5_row181_terrain_copy import EXPORTS as TERRAIN_COPY, install_row181_terrain_copy
+from attach_ps5_row181_terrain_compute import EXPORTS as TERRAIN_COMPUTE, install_row181_terrain_compute
+from attach_ps5_reader_draws import EXPORTS as READER_DRAWS, install_reader_draws
+from attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
+from attach_ps5_scene_retire import EXPORTS as SCENE_RETIRE, install_scene_retire
+from attach_ps5_postgroup import EXPORTS as POSTGROUP, install_postgroup
+from attach_ps5_postgroup_sites import EXPORTS as POSTGROUP_SITES, install_postgroup_sites
+from attach_ps5_postgroup_map import EXPORTS as POSTGROUP_MAP, install_postgroup_map
 from attach_ps5_prim_keyedtarget import EXPORTS as PRIM_KEYEDTARGET, install_prim_keyedtarget
 from attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily
+from attach_ps5_row180_c06c09 import install_row180_c06c09
+from attach_ps5_row180_c06c09_readers import install_row180_c06c09_readers
+from attach_ps5_row180_c08_readers import install_row180_c08_readers
+from attach_ps5_row180_c08_triple import EXPORTS as ROW180_C08_TRIPLE, install_row180_c08_triple
+from attach_ps5_row180_c08_post import EXPORTS as ROW180_C08_POST, install_row180_c08_post
+from attach_ps5_row180_c08_lanes import EXPORTS as ROW180_C08_LANES, install_row180_c08_lanes
+from attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
 from attach_ps5_prim_misc import EXPORTS as PRIM_MISC, install_prim_misc
+from attach_ps5_rawview_pool import EXPORTS as RAWVIEW_POOL, install_rawview_pool
 from attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
+from attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
+from attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion
+from attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders
+# Available to fixtures; not added to names or run in the retail attach.
+from attach_ps5_lane_tickets import install_lane_tickets
 from attach_ps5_prim_menugaps import install_ordered_viewport_guard
+from attach_ps5_ui_context import EXPORTS as UI_CONTEXT, install_ui_context
+from attach_ps5_ui_batches import verify_ui_batch_windows
 from attach_ps5_transient_transition import (
     A9_AA_EXPORTS as TRANSIENT_A9_AA,
     EXPORTS as TRANSIENT_TRANSITION,
@@ -475,6 +528,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         b"skylinevice_retire_startup_local_exposure",
         b"skylinevice_startup_local_exposure_owns_declaration",
         b"skylinevice_publish_ordered_ui_viewport",
+        *UI_CONTEXT,
         b"skylinevice_prepare_startup_type1_im",
         b"skylinevice_startup_type1_im_native",
         b"skylinevice_prepare_startup_trail_intersect_warmup",
@@ -520,25 +574,27 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         + ROW180_MODE2_BUFFERS + ROW180_SYNTHESIZED_BUFFERS + ROW180_PED_METADATA + ROW180_ARENA_CONSUMERS
         + MODE2_GEOMETRY + GEOMETRY_ROTATION + ROW180_STRIDE_TWO + DEPTH_PYRAMID_COMPANION
         + ROW180_PED_SAMPLERS + ROW180_PED_SAMPLER_READERS + ROW180_RENDER_FAMILY + ROW180_ROTATING_BANKS
-        + ROW180_LATE_EFFECTS + ROW180_VEHICLE_EFFECTS + ROW180_ROPE + INDIRECT_LIGHTING
+        + ROW180_LATE_EFFECTS + ROW180_LATE_IM + ROW180_INTERN_ALT + ROW180_NEXT4 + ROW180_VEHICLE_EFFECTS + ROW180_ROPE + INDIRECT_LIGHTING
         + tuple(name for group in row180_effect_groups for name in ROW180_EFFECT_EXPORTS[group])
         + DEFERRED_FRAME_TARGETS + DEFERRED_CPU_RECIPES + DEFERRED_TILED + DEFERRED_TILED_CPU
         + DEFERRED_GRAPH_RECORDS + ROW180_COMPLETION + DEFERRED_GBUFFER_FILL + DEFERRED_LIGHTING_TARGETS
         + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
         + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_PH_G1 + ROW180_SCALED_TARGETS
         + ROW180_HAIR_GLOBAL_BUFFERS + ROW180_HAIR_KEY_BANKS
-        + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED
-        + ROW189_VFX_VBUFFER + ROW189_VISIBILITY_ATTACHMENT
-        + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5 + ROW180_PH_G2
+        + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED + ROW181_REST + ROW181_TERRAIN_CONSUMERS + ROW181_RIVER
+        + ROW189_VFX_VBUFFER + ROW189_VISIBILITY_ATTACHMENT + ROW189_REST + ROW189_READERS
+        + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5 + ROW180_PH_G2 + ROW180_TAILB + ROW180_BB_READERS
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
         + ROW180_SEMANTIC_FALLBACK + ROW180_UINT16_THREE_LANE
         + ROW180_POST_DEPTH_MODE7
-        + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_HAIR_EXTENT
+        + ROW180_NAMED_SCOPES + ROW180_SMH + ROW180_SMH_DRAW + ROW180_HAIR_EXTENT
         + ROW181_MIRROR + ROW181_EFFECTS + ROW181_RECORDS + ROW188_189 + ROW189_RESOURCES
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
-        + PRIM_VIEWLISTS + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET
-        + PRIM_TEXFAMILY + PRIM_MISC + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS
+        + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + POSTGROUP
+        + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS + CRENDERER_INIT
+        + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
+        + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -1714,20 +1770,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     app_code_cave(post_semaphore_colors, 0x06F74F40)
     app_retarget(0x06305AD0, "e8fb82b1fd", post_semaphore_colors, b"\xe8")
 
-    # Retain the CPU pool and free-list setup preceding the first state
-    # registration. The native owner resolves im and stores its own bindings.
-    unlit_states = 0x02F46BFC
-    unlit_epilogue = 0x02F46CF7
-    code = bytearray()
-    emit_rip(unlit_states, b"\xff\x15", va + iat + 8 * names.index(
-        b"skylinevice_bind_startup_unlit_draw"
-    ))
-    code.extend(bytes.fromhex("84c075020f0b"))
-    jump(unlit_states, unlit_epilogue)
-    replace_instructions(
-        unlit_states, unlit_epilogue,
-        "f2d89847b1c8137eeb11eae1de284ed547bfde2d8969bba6f325ee2c2f1eaab7", code,
-    )
+    # Keep CPU pool/free-list setup; the exact unlit owner also publishes im.
+    preflight_publication(read_instructions)
+    replace_row180_tail_unlit(replace_instructions, lambda n: va + iat + 8 * names.index(n))
 
     # Keep the stock CPU record and its allocation, including the preceding
     # save of RBX. Replace the six authored sampler registrations and ID stores.
@@ -4394,26 +4439,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     # GPU context. Keep the CPU clipping setup and its later stock predicates.
     # Widened ordered-UI viewport guard (prim menugaps, handoff-prim-menugaps.md §1);
     # same Rust export skylinevice_publish_ordered_ui_viewport.
-    install_ordered_viewport_guard(scene_code, scene_code_rva, export_iat_rva, app_retarget)
-
-    # Guard the selected content and target operations before they enter the
-    # legacy renderer. The original clipping, cache, and selection stay live.
-    for site, original, context_check, relocation in (
-        (0x00522F1B, "e8300e0000", "4883bb5802000000", (1, 5)),
-        (0x00523576, "e825e9ffff", "4883bba09b000000", (1, 5)),
-        (0x0052373D, "e8bed5ffff", "4883bb5802000000", (1, 5)),
-    ):
-        thunk = _Thunk(scene_code_rva + len(scene_code), site, original, {})
-        thunk.rel("488d05", 0x018F4B82)
-        thunk.emit("48394508")
-        thunk.rel("0f85", "stock")
-        thunk.emit(context_check)
-        thunk.rel("0f84", "reject")
-        thunk.at("stock")
-        thunk.restore()
-        thunk.replay(*relocation)
-        scene_code.extend(thunk.finish())
-        app_retarget(site, original, thunk.base, b"\xe9")
+    install_ordered_viewport_guard(scene_code, scene_code_rva, export_iat_rva, app_retarget, ui_context=True)
+    install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget)
 
     # This one stock sentinel returns before touching the ring when bit 3 is
     # clear. Require the exact ordered caller and pair before running it.
@@ -4583,9 +4610,13 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row180_named_scopes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # misc + agcdirect: after the named-scope arms (handoff-prim-misc/agcdirect).
     install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_crenderer_init(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_agcdirect(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_default_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_smh_draw_entry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_hair_extent_bank(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
                                   app_retarget, read_instructions)
@@ -4621,12 +4652,15 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
                              read_instructions)
     install_depth_pyramid_companion(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    install_row180_late_im(scene_code, scene_code_rva, export_iat_rva, loads_only_retarget(app_retarget), read_instructions)
     install_row180_vehicle_effects(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                    read_instructions)
     install_row180_rope(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_indirect_lighting(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                               read_instructions)
     install_row180_ph_g3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_c08fix(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)  # byte checks only
+    install_row180_c09_bind(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_deferred_frame_targets(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_cpu_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_tiled(scene_code, scene_code_rva, export_iat_rva, app_retarget,
@@ -4644,7 +4678,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row180_tiled_raw_buffers(scene_code, scene_code_rva, export_iat_rva,
                                      app_retarget, read_instructions)
     install_row180_ph_g1(scene_code, scene_code_rva, export_iat_rva, app_retarget,
-                         read_instructions, groups=("C01",))
+                         read_instructions, groups=("C01", "C23"))
+    install_row180_c26(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=False)
+    install_row180_c26_planner(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=False)
     install_row180_hair_global_buffers(scene_code, scene_code_rva, export_iat_rva,
                                        app_retarget, read_instructions)
     install_row180_hair_key_banks(scene_code, scene_code_rva, export_iat_rva,
@@ -4656,10 +4692,19 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row181_indices(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_vertices(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_terrain_ped(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row181_terrain_consumers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row181_river(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_vfx_vbuffer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # texfamily: after vfx_vbuffer; 01BCBCD0 is hooked at entry+8 (ph_g5 anchors its first 8 bytes).
     install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_c06c09(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)  # byte checks only
+    install_row180_c06c09_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)  # byte checks only
+    install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_visibility_attachment(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # Vehicle paths replay stock unless the Rust opt-in and reader gate both admit.
+    install_row189_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row189_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_deferred_graph_records(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                    read_instructions)
     install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4667,14 +4712,21 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_resources(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_c08_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_c08_triple(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_c08_lanes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # typed grid: after ph_g5, which byte-checks the 025D58D0/014CCAA0 prologues.
     install_prim_typedgrid(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, row181_grid=True)
+    install_row180_tailB(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_billboard_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_decoration_frontiers(scene_code, scene_code_rva, app_retarget)
     install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_viewlists(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_ui_shader_fuse(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_textureview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_a9_aa(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_transient_b2_b5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4857,11 +4909,40 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
     scene_code.extend(code)
     app_retarget(site, "e81bf2ffff", thunk, b"\xe8")
 
+    # Independent late windows precede the entry owners so rawview stays last.
+    install_row180_tail_a(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_next(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_next2(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # Indirect-lighting has already checked the original SR declaration span.
+    install_row180_recipe_effects(scene_code, scene_code_rva, passtables_recipe_iat(export_iat_rva), app_retarget, read_instructions)
+    install_row180_next4(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=False)
+    install_row180_passtables(scene_code, scene_code_rva, intern_alt_passtables_iat(export_iat_rva), readers_only_retarget(app_retarget), read_instructions)
+    install_row180_tail(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_intern_alt(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_postgroup(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_postgroup_sites(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_postgroup_map(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_reader_deferred(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_toolkit_ops(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_prim_bindreaders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    verify_ui_batch_windows(read_instructions)
+    install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # The incumbent row-181 rest arm owns feedback setup (0354A3C7).
+    install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, clear_only=True)
+    # SF typed publication can qualify native draw work; leave its taps detached.
+    install_scene_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+
     # Entry owners go last: earlier installers byte-check these prologues as
     # anchors. keyedtarget after the last app_retarget; rawview LAST because
     # ph_g5/typed-grid check the 0135DB40 prologue through read_instructions.
     install_prim_keyedtarget(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_rawview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 
     camera_guards = []
     for slot in range(6):
@@ -4894,19 +4975,16 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         (0x064F03AD, bytes.fromhex("488b3da431a205")),  # dimension constant retirement
         (0x011EC50E, bytes.fromhex("488b3d3bdfd30a")),  # sampled depth attachment consumer
         (0x011EC51D, bytes.fromhex("4c8b3d2cdfd30a")),
-        (0x064F6DC5, bytes.fromhex("488b1d4436a305")),  # full-size tail group retirement
         (0x011F1F84, bytes.fromhex("4c8b3d9d84d30a")),  # reconstruction depth bind
         (0x002184EB, bytes.fromhex("488b053e1fd10b")),  # R32F range record
         (0x0316E9B0, bytes.fromhex("488b1589badb08")),  # mip 0 writable binding
         (0x0316EA0A, bytes.fromhex("488b1537badb08")),  # mip 1 writable binding
-        (0x064F71B1, bytes.fromhex("488b1d8832a305")),  # two-mip legacy retirement
         (0x011ECB9B, bytes.fromhex("488b1dc6d8d30a")),  # whole bitfield view consumer
         (0x01203673, bytes.fromhex("488b15e66dd20a")),  # bitfield backing consumer
         (0x0120EEA4, bytes.fromhex("488b15b5b5d10a")),
         (0x0633F1A4, bytes.fromhex("488b0db5b2be05")),
         (0x0645CC00, bytes.fromhex("488b1559d8ac05")),
         (0x0648A06F, bytes.fromhex("488b15ea03aa05")),
-        (0x064F7485, bytes.fromhex("488b1ddc2fa305")),  # bitfield retirement
         (0x0650DEC1, bytes.fromhex("488b1da0c5a105")),
         (0x00218482, bytes.fromhex("488b055721d10b")),  # small R32F range record
         (0x011EEA7F, bytes.fromhex("488b057abbd30a")),  # RGBA8 scene attachment bind
@@ -4915,7 +4993,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         (0x0020D28E, bytes.fromhex("488b0523d94f0d")),  # depth-only read-only variant
         (0x011FB79A, bytes.fromhex("488d055fedd20a")),  # stencil-only read-only variant
         (0x08D3EAE1, bytes.fromhex("488b1dd0c09c04")),  # sampled depth/backing pair
-        (0x064F78BC, bytes.fromhex("488b3d35332107")),  # depth alias retirement
         (0x002183F2, bytes.fromhex("488b057f20d10b")),  # tile resource ranges
         (0x00218422, bytes.fromhex("488b055f20d10b")),
         (0x00218452, bytes.fromhex("488b054f20d10b")),
@@ -4955,7 +5032,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         (0x03850E47, bytes.fromhex("488d1582956d08")),  # half-size primary records
         (0x03850E55, bytes.fromhex("488d3d64956d08")),  # third sampled record
         (0x06439F44, bytes.fromhex("488d158504af05")),  # half-size primary record binding
-        (0x064F8074, bytes.fromhex("488b1d3523a305")),  # first half-size legacy release
         (0x0093FE51, bytes.fromhex("488b0db0a55e0b")),  # packed scene writable record
         (0x00941DBF, bytes.fromhex("488b0d3a865e0b")),  # packed scene sampled target
         (0x08554784, bytes.fromhex("e9d928560790909090")),  # nested allocator TLS initialization
@@ -5046,9 +5122,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False):
         (0x0854FD0E, bytes.fromhex("e928fdffff")),  # resumed legacy allocation failure
         (0x0473C9CF, bytes.fromhex("e8cc21e103")),  # other camera initializer caller
         (0x0197BC75, bytes.fromhex("48c745d000000000")),  # constructor renderer branch
-        (0x0199A2C7, bytes.fromhex("e8b43b9600")),
-        (0x022FDDAE, bytes.fromhex("e8cd000000")),
-        (0x022FDE80, bytes.fromhex("554889e5")),
+        # The Toolkit owner verifies both stock callers (0x0199A2C7,
+        # 0x022FDDAE) and owns the shared entry at 0x022FDE80.
         (0x0253D281, bytes.fromhex("488d0d707fe80b")),
         (0x0364D84D, bytes.fromhex("488b3d7cb9120b")),
         (0x0364D984, bytes.fromhex("488b3d45b8120b")),

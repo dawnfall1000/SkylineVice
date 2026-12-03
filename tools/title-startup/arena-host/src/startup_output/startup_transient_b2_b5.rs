@@ -104,11 +104,10 @@ pub unsafe extern "sysv64" fn skylinevice_publish_b2_b5_transient_attachment(
                 && (key != FIXED_KEY || (extent.width, extent.height) == (0x03e2, 0x0270)),
             "B2–B5 factory extent changed"
         );
-        let (backing, id, recipe) = unsafe { check_publication(entry, wrapper) }?;
-        ensure!(
-            factory == recipe.factory_elf,
-            "B2–B5 factory and stock identity differ"
-        );
+        // Identity is the title's own (hash key, factory) pair. The backing's
+        // registry ID is a free-list index from 01BCB3A0 and depends on
+        // allocation and retirement order, so it is not part of the identity.
+        let (backing, id, recipe) = unsafe { check_publication(entry, wrapper, factory) }?;
         if depth {
             let sampled_backing = unsafe { sampled.add(8).cast::<*const u8>().read_unaligned() };
             ensure!(
@@ -153,8 +152,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_b2_b5_transient_attachment(
             )
         }?;
         eprintln!(
-            "SkylineVice retained B2–B5 transient {id:02x} {}x{}",
-            extent.width, extent.height
+            "SkylineVice retained B2–B5 transient {:02x} (stock ID {id:02x}) {}x{}",
+            recipe.ordinal, extent.width, extent.height
         );
         Ok(())
     })
@@ -231,6 +230,8 @@ pub(crate) unsafe fn scene_tail_override(
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RecordRecipe {
+    /// 1-based position in the title's record order. Not the registry ID.
+    pub ordinal: u8,
     pub key: u32,
     pub factory_elf: u32,
     // Offset from the start of the hash entry, including the bucket tag area.
@@ -243,6 +244,7 @@ pub(crate) struct RecordRecipe {
 }
 
 const fn recipe(
+    ordinal: u8,
     fixed: bool,
     factory_elf: u32,
     entry_offset: u8,
@@ -250,6 +252,7 @@ const fn recipe(
     geometry: [u8; 3],
 ) -> RecordRecipe {
     RecordRecipe {
+        ordinal,
         key: if fixed { FIXED_KEY } else { DYNAMIC_KEY },
         factory_elf,
         entry_offset,
@@ -262,17 +265,28 @@ const fn recipe(
 }
 
 const RECORDS: [RecordRecipe; 9] = [
-    recipe(true, 0x0532_d7f5, 0x18, [0xb2, 0xb3], [0x57, 0xa8, 3]),
-    recipe(true, 0x0532_d82a, 0x40, [0xb3, 0xb3], [0x57, 0x28, 0]),
-    recipe(true, 0x0532_d8e0, 0x30, [0xb2, 0xb3], [0x14, 0x48, 2]),
-    recipe(true, 0x0532_d96c, 0x48, [0xb3, 0xb3], [0x57, 0x28, 3]),
-    recipe(false, 0x0532_d7f5, 0x18, [0xb4, 0xb5], [0x57, 0xa8, 3]),
-    recipe(false, 0x0532_d82a, 0x40, [0xb5, 0xb5], [0x57, 0x28, 0]),
-    recipe(false, 0x0532_d873, 0x20, [0xb4, 0xb5], [0x57, 0x28, 0]),
-    recipe(false, 0x0532_d8e0, 0x30, [0xb4, 0xb5], [0x14, 0x48, 2]),
-    recipe(false, 0x0532_d96c, 0x48, [0xb5, 0xb5], [0x57, 0x28, 3]),
+    recipe(1, true, 0x0532_d7f5, 0x18, [0xb2, 0xb3], [0x57, 0xa8, 3]),
+    recipe(2, true, 0x0532_d82a, 0x40, [0xb3, 0xb3], [0x57, 0x28, 0]),
+    recipe(3, true, 0x0532_d8e0, 0x30, [0xb2, 0xb3], [0x14, 0x48, 2]),
+    recipe(4, true, 0x0532_d96c, 0x48, [0xb3, 0xb3], [0x57, 0x28, 3]),
+    recipe(5, false, 0x0532_d7f5, 0x18, [0xb4, 0xb5], [0x57, 0xa8, 3]),
+    recipe(6, false, 0x0532_d82a, 0x40, [0xb5, 0xb5], [0x57, 0x28, 0]),
+    recipe(7, false, 0x0532_d873, 0x20, [0xb4, 0xb5], [0x57, 0x28, 0]),
+    recipe(8, false, 0x0532_d8e0, 0x30, [0xb4, 0xb5], [0x14, 0x48, 2]),
+    recipe(9, false, 0x0532_d96c, 0x48, [0xb5, 0xb5], [0x57, 0x28, 3]),
 ];
 
+/// Resolve a record by the title's hash key and factory ELF address.
+pub(crate) fn recipe_for(key: u32, factory_elf: u32) -> Option<&'static RecordRecipe> {
+    RECORDS
+        .iter()
+        .find(|recipe| recipe.key == key && recipe.factory_elf == factory_elf)
+}
+
+/// Validate a planner record whose identity is already known to be the
+/// 1-based record ordinal. Registry IDs are allocation-order dependent and
+/// must be translated to an ordinal through the stock entry first.
+///
 /// Validate the mode-one planner's observed record identity and span before
 /// reporting a missing native owner. The spans are inclusive and come from
 /// the actual title list. In particular a B5-only record stays distinct from a
@@ -320,9 +334,9 @@ pub(crate) unsafe fn publish_record(
     wrapper: *const u8,
     owner: NativeRecord,
 ) -> Result<()> {
-    let (backing, id, recipe) = unsafe { check_publication(entry, wrapper) }?;
+    let (backing, id, recipe) = unsafe { check_publication(entry, wrapper, factory_elf) }?;
     ensure!(
-        factory_elf == recipe.factory_elf && owner.backing == backing.addr(),
+        owner.backing == backing.addr(),
         "stock transient {id:#x} native owner disagrees with the producer"
     );
     let [width, height, layers] = unsafe { backing.add(0x38).cast::<[u16; 3]>().read_unaligned() };
@@ -338,7 +352,7 @@ pub(crate) unsafe fn publish_record(
             && owner.engine_format == recipe.engine_format,
         "stock transient {id:#x} native geometry differs from the backing"
     );
-    match id {
+    match recipe.ordinal {
         1 | 5 | 7 => ensure!(
             owner.views.attachment.is_some(),
             "stock transient {id:#x} has no attachment for the particle context"
@@ -347,7 +361,7 @@ pub(crate) unsafe fn publish_record(
             owner.views.attachment.is_some() && owner.views.sampled.is_some(),
             "stock transient {id:#x} requires separate attachment and sampled views"
         ),
-        _ => unreachable!("checked publication admits IDs 01 through 09"),
+        _ => unreachable!("record table has nine ordinals"),
     }
     unsafe {
         publish_transient_texture(
@@ -365,6 +379,7 @@ pub(crate) unsafe fn publish_record(
 unsafe fn check_publication(
     entry: *const u8,
     wrapper: *const u8,
+    factory_elf: u32,
 ) -> Result<(*const u8, u16, &'static RecordRecipe)> {
     ensure!(
         !entry.is_null() && !wrapper.is_null(),
@@ -373,12 +388,10 @@ unsafe fn check_publication(
     let backing = unsafe { wrapper.add(8).cast::<*const u8>().read_unaligned() };
     ensure!(!backing.is_null(), "missing stock transient backing");
     let [kind, id] = unsafe { backing.add(0x10).cast::<[u16; 2]>().read_unaligned() };
-    ensure!(kind == 0x0981, "unexpected stock transient kind");
-    let recipe = id
-        .checked_sub(1)
-        .and_then(|index| RECORDS.get(usize::from(index)))
-        .context("unexpected stock transient identity")?;
+    ensure!(kind == 0x0981 && id != 0, "unexpected stock transient kind");
     let key = unsafe { entry.cast::<u32>().read_unaligned() };
+    let recipe = recipe_for(key, factory_elf)
+        .with_context(|| format!("unexpected stock transient identity {key:#x}/{factory_elf:#x}"))?;
     let slot = unsafe {
         entry
             .add(usize::from(recipe.entry_offset - 0x10))
@@ -390,4 +403,95 @@ unsafe fn check_publication(
         "stock transient {id:#x} entry changed"
     );
     Ok((backing, id, recipe))
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    #[test]
+    fn fixed_companion_resolves_by_factory_not_allocator_id_four() {
+        let mut backing = [0u8; 0x48];
+        backing[0x0e..0x10].copy_from_slice(&0x28u16.to_le_bytes());
+        backing[0x10..0x12].copy_from_slice(&0x0981u16.to_le_bytes());
+        backing[0x12..0x14].copy_from_slice(&4u16.to_le_bytes());
+        let fields = [0xe2, 3, 0x70, 2, 1, 0, 1, 0x57, 0xff, 0, 1, 1, 0, 0];
+        backing[0x38..0x46].copy_from_slice(&fields);
+        let mut wrapper = [0usize; 3];
+        wrapper[1] = backing.as_ptr().addr();
+        let wrapper = wrapper.as_ptr().cast::<u8>();
+        let mut entry = [0usize; 8];
+        entry[0] = FIXED_KEY as usize;
+        entry[6] = wrapper.addr(); // entry+0x30: companion; entry+0x38 is distinct.
+        let (_, id, recipe) = unsafe {
+            check_publication(entry.as_ptr().cast(), wrapper, COMPANION_FACTORY)
+        }
+        .unwrap();
+        assert_eq!(id, 4);
+        assert_eq!(recipe.factory_elf, COMPANION_FACTORY);
+        assert_eq!((recipe.first_pass, recipe.last_pass), (0xb3, 0xb3));
+    }
+
+    #[test]
+    fn fixed_optional_null_store_does_not_read_factory_description() {
+        let key = FIXED_KEY;
+        let accepted = unsafe {
+            // ELF 0532D83E/848 skips the factory and passes null to the
+            // common store at 0532D889. No descriptor/clear read is needed.
+            skylinevice_publish_b2_b5_transient_attachment(
+                std::ptr::null(),
+                std::ptr::from_ref(&key).cast(),
+                std::ptr::null(),
+                OPTIONAL_FACTORY as usize,
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+        };
+        assert!(accepted);
+    }
+}
+
+#[cfg(test)]
+mod survey_stop_r3_1_tests {
+    use super::*;
+
+    #[test]
+    fn recipes_resolve_by_key_and_factory_with_unique_ordinals() {
+        let mut seen = [false; 10];
+        for recipe in &RECORDS {
+            let found = recipe_for(recipe.key, recipe.factory_elf).unwrap();
+            assert_eq!(found.ordinal, recipe.ordinal);
+            assert!(!std::mem::replace(&mut seen[usize::from(recipe.ordinal)], true));
+        }
+        assert!(recipe_for(FIXED_KEY, OPTIONAL_FACTORY).is_none());
+        assert!(recipe_for(0, COLOR_FACTORY).is_none());
+    }
+
+    #[test]
+    fn companion_publication_accepts_any_nonzero_registry_id() {
+        // Stop r3-1: the companion of the fixed record got stock ID 4.
+        for stock_id in [2u16, 4, 0x11] {
+            let mut backing = [0u8; 0x40];
+            backing[0x10..0x12].copy_from_slice(&0x0981u16.to_le_bytes());
+            backing[0x12..0x14].copy_from_slice(&stock_id.to_le_bytes());
+            let mut wrapper = [0u8; 0x10];
+            wrapper[8..16].copy_from_slice(&(backing.as_ptr() as usize).to_le_bytes());
+            let mut entry = [0u8; 0x60];
+            entry[..4].copy_from_slice(&FIXED_KEY.to_le_bytes());
+            // R15 - 8 is the entry; the companion slot is R15 + 0x28.
+            entry[0x30..0x38].copy_from_slice(&(wrapper.as_ptr() as usize).to_le_bytes());
+            let (b, id, recipe) = unsafe {
+                check_publication(entry.as_ptr(), wrapper.as_ptr(), COMPANION_FACTORY)
+            }
+            .unwrap();
+            assert_eq!((b, id, recipe.ordinal), (backing.as_ptr(), stock_id, 2));
+            // Wrong factory, wrong slot or zero ID still fail.
+            assert!(unsafe { check_publication(entry.as_ptr(), wrapper.as_ptr(), DEPTH_FACTORY) }.is_err());
+            backing[0x12..0x14].fill(0);
+            assert!(unsafe {
+                check_publication(entry.as_ptr(), wrapper.as_ptr(), COMPANION_FACTORY)
+            }
+            .is_err());
+        }
+    }
 }

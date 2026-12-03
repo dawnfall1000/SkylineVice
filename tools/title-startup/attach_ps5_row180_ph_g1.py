@@ -1,7 +1,10 @@
 """Row-180 post-hair G1 exact producer, alias, retirement and gated-reader cuts.
 
 C01 owns its embedded and explicit views through the CPU state recorder.
-C05 and C23 still require companion reader coverage and remain disabled.
+C23 builds its own eight startup/empty-frame reader cuts (access, semantic bind,
+state enumeration; see attach_ps5_row180_ph_g1_readers._C23) and keeps the four
+nonempty-work guards as focused traps. C05 still requires companion reader
+coverage and remains disabled.
 A nonzero semantic, mode bit or feature flag is not an occupancy gate.
 """
 
@@ -9,10 +12,10 @@ import struct
 
 from attach_ps5_row181_mirror import _Thunk as _StockCall
 from attach_ps5_row188_189 import _Thunk, _pe
-from attach_ps5_row180_ph_g1_readers import build_c01_readers
+from attach_ps5_row180_ph_g1_readers import build_c01_readers, build_c23_readers
 
 _SYMBOLS = {op: f"skylinevice_{op}_row180_ph_g1".encode()
-            for op in ("prepare", "publish", "retire", "status", "read")}
+            for op in ("prepare", "publish", "retire", "status", "read", "read_c23")}
 EXPORTS = tuple(_SYMBOLS.values())
 
 # root and alias CALL VAs/bytes; (count, stride, format), alias descriptor RBP disp.
@@ -215,16 +218,21 @@ def _build(scene_rva, export_iat_rva, read_bytes, groups):
         missing = REQUIRED_READER_CUTS["C01"] - covered
         if missing:
             raise ValueError(f"C01 reader compiler omitted {sorted(missing)}")
+    if "C23" in groups:
+        covered = build_c23_readers(begin, check, code, _pe)
+        missing = REQUIRED_READER_CUTS["C23"] - covered
+        if missing:
+            raise ValueError(f"C23 reader compiler omitted {sorted(missing)}")
     return patch, code
 
 
 def install_row180_ph_g1(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                          read_bytes, *, groups=(), lowered_reads=()):
-    """C01 builds its own reader cuts; other groups still require real receipts."""
+    """C01 and C23 build their own reader cuts; other groups need real receipts."""
     groups = tuple(dict.fromkeys(groups))
     lowered_reads = frozenset(lowered_reads)
     for group in groups:
-        if group == "C01":
+        if group in ("C01", "C23"):
             continue
         missing = REQUIRED_READER_CUTS[group] - lowered_reads
         if missing:

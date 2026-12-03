@@ -481,6 +481,7 @@ impl FrameOutput {
         commands: &mut FrameCommands,
         acquired: AcquiredOutput,
         first_access: vk::PipelineStageFlags,
+        title_image: Option<*mut u8>,
     ) -> Result<SubmittedFrame> {
         let lease = self.lease(acquired)?;
         ensure!(
@@ -501,11 +502,21 @@ impl FrameOutput {
         let wait = [slot.available];
         let stages = [first_access];
         let signal = [self.images[acquired.image_index as usize].rendered];
-        let sync = vk::SubmitInfo::default()
-            .wait_semaphores(&wait)
-            .wait_dst_stage_mask(&stages)
-            .signal_semaphores(&signal);
-        let submitted = match unsafe { commands.submit(acquired.frame, sync) } {
+        let accepted = unsafe {
+            if let Some(image) = title_image {
+                crate::startup_cmd_recorders::submit_engine_lane(
+                    image, 0,
+                    crate::startup_cmd_recorders::BinarySync {
+                        waits: &wait, stages: &stages, signals: &signal,
+                    },
+                    |sync| commands.submit(acquired.frame, sync),
+                )
+            } else {
+                commands.submit(acquired.frame, vk::SubmitInfo::default()
+                    .wait_semaphores(&wait).wait_dst_stage_mask(&stages).signal_semaphores(&signal))
+            }
+        };
+        let submitted = match accepted {
             Ok(submitted) => submitted,
             Err(error) => {
                 self.closed = true;
@@ -959,7 +970,7 @@ mod tests {
                     }
                     ensure!(
                         output
-                            .submit(&mut commands, acquired, vk::PipelineStageFlags::empty())
+                            .submit(&mut commands, acquired, vk::PipelineStageFlags::empty(), None)
                             .is_err()
                     );
                     if seen[index] {
@@ -1016,7 +1027,7 @@ mod tests {
                         &[present],
                     );
                     let receipt =
-                        output.submit(&mut commands, acquired, vk::PipelineStageFlags::TRANSFER)?;
+                        output.submit(&mut commands, acquired, vk::PipelineStageFlags::TRANSFER, None)?;
                     ensure!(receipt.key() == key);
                     ensure!(output.present(acquired)? == PresentResult::Presented);
                     ensure!(output.present(acquired).is_err());

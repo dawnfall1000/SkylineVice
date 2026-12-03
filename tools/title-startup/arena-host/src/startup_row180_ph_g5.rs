@@ -165,6 +165,8 @@ const C25: u32 = 0x064E_8D2D;
 const C27: u32 = 0x066F_F1D6;
 const C20_TRIPLE: u32 = 0x0252_3D6F;
 const C24_TRIPLE: u32 = 0x0648_06E6;
+/// C08 builder `063263F0`: `call 025D3360` at 063294F8, enclosing return word 063294FD.
+const C08_TRIPLE: u32 = 0x0632_94FD;
 const C24_TARGETS: u32 = 0x064D_829E;
 const C20_WRAPPER: u32 = 0x0386_ABEA;
 const C20_DIRECT: u32 = 0x0252_3CE6;
@@ -186,6 +188,13 @@ const C20_ROOT: RootShape = RootShape {
         (0xff, 0x3e),
         Seed::Exact(0x1000),
     )
+};
+/// C08 per-frame dynamic triple (`0B3F4630` shell): 0x2000 x 8-byte typed roots seeded with the
+/// builder's zero-filled 0x10000-byte span (`memset` at 0632942D, descriptor `{r14, 0x10000}` at
+/// 06329432/06329439); call shape `esi 2, edx 0x2000, ecx 8, r8d 2, r9 &desc, stack 2/0x2d/0/0`.
+const C08_ROOT: RootShape = RootShape {
+    r9: 2,
+    ..shape(Count::Fixed(0x2000), 8, 2, 0x88, (0x2d, 0), Seed::Exact(0x1_0000))
 };
 const C24_ROOT: RootShape = RootShape {
     r9: 2,
@@ -337,6 +346,9 @@ const ROWS: &[Row] = &[
     triple(0x025D_3426, C24_TRIPLE, 0, C24_ROOT),
     triple(0x025D_3458, C24_TRIPLE, 1, C24_ROOT),
     triple(0x025D_3483, C24_TRIPLE, 2, C24_ROOT),
+    triple(0x025D_3426, C08_TRIPLE, 0, C08_ROOT),
+    triple(0x025D_3458, C08_TRIPLE, 1, C08_ROOT),
+    triple(0x025D_3483, C08_TRIPLE, 2, C08_ROOT),
     // C24: six D16 targets, slots 0BF03050..0BF03078.
     target(0x0BF0_3050, 0x0648_0424),
     target(0x0BF0_3058, 0x0648_048E),
@@ -479,6 +491,9 @@ pub(crate) struct Backing {
     stride: u32,
     range: vk::DeviceSize,
     seeded: bool,
+    /// Persistent host mapping of a seeded (HOST_VISIBLE | HOST_COHERENT) buffer, 0 otherwise.
+    /// Valid while this `Backing` is alive: `OwnedBuffer` unmaps on drop.
+    host: usize,
 }
 
 impl Backing {
@@ -502,6 +517,11 @@ impl Backing {
 
     pub(crate) fn seeded(&self) -> bool {
         self.seeded
+    }
+
+    /// Host address of the coherent mapping (0 for device-local or fixture buffers).
+    pub(crate) fn host_ptr(&self) -> usize {
+        self.host
     }
 }
 
@@ -716,6 +736,37 @@ pub(crate) fn acquire_image(image: usize, cell: u32) -> Result<Option<Arc<Native
     })
 }
 
+/// Native slot `slot` (0..=2) of the shell-embedded `025D3360` triple owned by `shell`, for the C08
+/// native ring service (`startup_row180_c08_triple`). `None` for stock, tombstoned or failed roots.
+#[allow(dead_code)]
+pub(crate) fn acquire_triple_slot(
+    image: usize,
+    shell: usize,
+    slot: u32,
+) -> Result<Option<crate::startup_row180_c08_triple::TripleSlot>> {
+    with_bank(|bank| {
+        let h = Handle {
+            image,
+            owner: shell,
+            cell: slot,
+            index: 0,
+        };
+        Ok(match bank.map.get(&h) {
+            Some(Entry::Live(Res::Buffer(b))) if b.host != 0 && b.seeded => {
+                Some(crate::startup_row180_c08_triple::TripleSlot {
+                    buffer: b.buffer(),
+                    host: b.host,
+                    size: b.range,
+                    count: b.count,
+                    stride: b.stride,
+                    lease: b.clone(),
+                })
+            }
+            _ => None,
+        })
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Allocation (device) abstraction
 // ---------------------------------------------------------------------------
@@ -836,9 +887,13 @@ impl Alloc for DeviceAlloc<'_> {
         let mut buffer =
             unsafe { OwnedBuffer::allocate(self.device, &memory, range, usage, location) }
                 .context("G5 buffer allocation failed")?;
+        let mut host = 0;
         if let Some(bytes) = seed {
             // Unmapped new storage has no in-flight users; written once before publication.
             unsafe { buffer.write_prefix(bytes) }?;
+            // Seeded roots are the CPU-visible class (coherent by construction above). The one
+            // persistent mapping is what a CPU consumer of GPU-written entries reads (C08 ring).
+            host = unsafe { buffer.map_coherent() }.context("map seeded G5 buffer")? as usize;
         }
         Ok(Arc::new(Backing {
             buffer: Some(buffer),
@@ -846,6 +901,7 @@ impl Alloc for DeviceAlloc<'_> {
             stride,
             range,
             seeded: seed.is_some(),
+            host,
         }))
     }
 
@@ -1586,6 +1642,7 @@ mod tests {
                 stride,
                 range: u64::from(count) * u64::from(stride),
                 seeded: seed.is_some(),
+                host: 0,
             }))
         }
 
@@ -1744,7 +1801,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(ROWS.len(), 43);
+        assert_eq!(ROWS.len(), 46);
         // 39 distinct cut addresses: the three triple sites repeat per caller and
         // the two C29 rows share 0409126F.
         assert_eq!(cut_sites().len(), 39);
@@ -2181,6 +2238,7 @@ mod tests {
                     stride: 1,
                     range: 1,
                     seeded: false,
+                    host: 0,
                 }))),
             );
             Ok(())
@@ -2210,6 +2268,84 @@ mod tests {
         assert!(minimum.check(0x4_0000 * 4).is_ok());
         assert!(minimum.check(0).is_err());
         assert!(minimum.check((1 << 27) + 1).is_err());
+    }
+
+    /// C08 `063294F8` dynamic triple (0x2000 x 8 roots, 0x10000-byte zero seed) through the
+    /// production allocator: three native roots keyed by (shell, slot); another return word, a
+    /// changed count and a changed seed size are refused or replay stock.
+    #[test]
+    #[ignore = "needs a Vulkan device"]
+    fn vulkan_c08_triple() {
+        unsafe {
+            let entry = ash::Entry::load().unwrap();
+            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+            let instance = entry
+                .create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)
+                .unwrap();
+            let physical = instance.enumerate_physical_devices().unwrap()[0];
+            let family = instance
+                .get_physical_device_queue_family_properties(physical)
+                .iter()
+                .position(|f| f.queue_flags.contains(vk::QueueFlags::COMPUTE))
+                .unwrap() as u32;
+            let priority = [1.0];
+            let queue = [vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(family)
+                .queue_priorities(&priority)];
+            let device = instance
+                .create_device(physical, &vk::DeviceCreateInfo::default().queue_create_infos(&queue), None)
+                .unwrap();
+            let mut alloc = DeviceAlloc { instance: &instance, physical, device: &device };
+            let mut bank = Bank::default();
+            for va in [0x025D_3426u32, 0x025D_3458, 0x025D_3483] {
+                let r = row(va, C08_TRIPLE);
+                let (g, regs) = setup(&r, 0x2000);
+                assert_eq!(decide(&mut bank, &g, &mut alloc, IMAGE, va, &regs).unwrap(), NATIVE);
+            }
+            assert_eq!(bank.map.len(), 3);
+            // The C08 native ring service leases the slots through the global bank: persistent
+            // coherent mappings, zero seed, 0x2000 x 8 bytes, one distinct buffer per slot.
+            let shell = 0x5000_0000usize;
+            with_bank(|global| {
+                std::mem::swap(global, &mut bank);
+                Ok(())
+            })
+            .unwrap();
+            let mut seen = Vec::new();
+            for slot in 0..3u32 {
+                let s = acquire_triple_slot(IMAGE, shell, slot).unwrap().expect("native triple slot");
+                assert!(s.host != 0 && s.size == 0x1_0000 && (s.count, s.stride) == (0x2000, 8));
+                // the test guest's seed payload (0xAB) is visible through the persistent mapping
+                let bytes = unsafe { std::slice::from_raw_parts(s.host as *const u8, 0x1_0000) };
+                assert!(bytes.iter().all(|b| *b == 0xAB));
+                seen.push(s.buffer);
+            }
+            seen.dedup();
+            assert_eq!(seen.len(), 3);
+            assert!(acquire_triple_slot(IMAGE, shell, 3).unwrap().is_none());
+            assert!(acquire_triple_slot(IMAGE, shell + 8, 0).unwrap().is_none());
+            assert!(acquire_triple_slot(IMAGE + 1, shell, 0).unwrap().is_none());
+            with_bank(|global| {
+                std::mem::swap(global, &mut bank);
+                Ok(())
+            })
+            .unwrap();
+            // Another enclosing return word is not this caller: stock replay.
+            let r = row(0x025D_3426, C08_TRIPLE);
+            let (mut g, regs) = setup(&r, 0x2000);
+            g.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + 0x0632_94FE);
+            assert_eq!(decide(&mut Bank::default(), &g, &mut alloc, IMAGE, r.va, &regs).unwrap(), STOCK);
+            // Changed count and changed seed size are refused (focused UD2 upstream).
+            let (g, mut regs) = setup(&r, 0x2001);
+            regs.rdi = 0x2001;
+            assert!(decide(&mut Bank::default(), &g, &mut alloc, IMAGE, r.va, &regs).is_err());
+            let (mut g, regs) = setup(&r, 0x2000);
+            g.put64(DESC as usize + 8, 0x1_0001);
+            assert!(decide(&mut Bank::default(), &g, &mut alloc, IMAGE, r.va, &regs).is_err());
+            drop(bank);
+            device.destroy_device(None);
+            instance.destroy_instance(None);
+        }
     }
 
     /// Real device: root, seeded root, full-range binding, D16 and R32F

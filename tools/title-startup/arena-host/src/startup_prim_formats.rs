@@ -105,7 +105,9 @@ pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFor
     let components = match code {
         0x15 | 0x57 | 0x5b => [S::B, S::G, S::R, S::A],
         0x41 => [S::ZERO, S::ZERO, S::ZERO, S::R],
-        0x73 => [S::G, S::B, S::A, S::R],
+        // AGC 0x88 lanes start at bits [0,4,8,12] (Vk [A,R,G,B]).
+        // Title route 0xF2E selects AGC [2,1,0,3].
+        0x73 => [S::G, S::R, S::A, S::B],
         0x7f => [S::G, S::G, S::G, S::R],
         _ => [S::IDENTITY; 4],
     };
@@ -123,6 +125,17 @@ pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFor
         },
         required_features: vk::FormatFeatureFlags::SAMPLED_IMAGE,
     })
+}
+
+/// Ordinary recipe route (`08516D84` → `00219817` → `01342F90`).
+/// The 0x3D case at 0134319C substitutes 0x204 for selector 2, otherwise
+/// forwards the entire selector as the route. Admit only the proven R001
+/// route, including an explicit request for the same route.
+pub(crate) fn sampled_recipe_format_to_vk(code: u8, selector: u32) -> Option<EngineVkFormat> {
+    if code == 0x3d && !matches!(selector, 2 | 0x204) {
+        return None;
+    }
+    engine_format_to_vk(code, 0)
 }
 
 /// Use only on the proven depth-attachment producer role, never infer from a

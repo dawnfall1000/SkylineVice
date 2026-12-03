@@ -1,0 +1,11 @@
+$$ Include from the survey-only staged profile before its final g.
+$$ Load the JS next to this file (runner copies both into the stage).
+$$ The watchdog break captures scheduler state and thread snapshots synchronously before q.
+$$ The JS setup arms at most one default frame-input hit. It does not poll the live frame loop.
+.scriptload ps5-survey.js
+sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .elsif (@$t19 = 2) {gn} .else {q}" -c2 "r @$t19=0;dx @$ps5Survey(1);q" ii
+sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .elsif (@$t19 = 2) {gn} .else {q}" -c2 "r @$t19=0;dx @$ps5Survey(1);.if (@$t19 = 1) {gh} .else {q}" av
+sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .else {q}" 0xc0000096
+sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .else {q}" -c2 "r @$t19=0;dx @$ps5Survey(1);.if (@$t19 = 1) {gh} .else {q}" 0xc0000409
+sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .else {q}" bpe
+dx @$ps5SurveyReady(@$tpid)

@@ -1,5 +1,9 @@
 //! Engine startup for the mounted postfx_splines declaration and spline LUTs.
 
+#[cfg(test)]
+#[path = "startup_postfx_splines_fixture.rs"]
+mod fixture;
+
 use crate::renderer_memory::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::name_hash;
@@ -134,7 +138,32 @@ fn allocation_refused(error: &anyhow::Error) -> bool {
     )
 }
 
-fn create_lut() -> Result<Option<Arc<SplineLut>>> {
+type DeviceKey = (vk::Instance, vk::PhysicalDevice, vk::Device);
+
+#[derive(Default)]
+struct LutDeviceProperties {
+    cached: Option<(DeviceKey, vk::PhysicalDeviceMemoryProperties)>,
+}
+
+impl LutDeviceProperties {
+    fn memory(
+        &mut self,
+        key: DeviceKey,
+        query: impl FnOnce() -> Result<vk::PhysicalDeviceMemoryProperties>,
+    ) -> Result<vk::PhysicalDeviceMemoryProperties> {
+        if let Some((cached_key, memory)) = &self.cached
+            && *cached_key == key
+        {
+            return Ok(*memory);
+        }
+        // Static format and memory-type properties, not the current heap budget.
+        let memory = query()?;
+        self.cached = Some((key, memory));
+        Ok(memory)
+    }
+}
+
+fn create_lut(properties: &mut LutDeviceProperties) -> Result<Option<Arc<SplineLut>>> {
     with_startup_device(|instance, physical, device| {
         // ELF 03F70956 supplies engine shape 0, format 5 -> 0x29, 0x1000
         // texels, one mip, flags 0x88, and no existing image or source bytes.
@@ -149,22 +178,25 @@ fn create_lut() -> Result<Option<Arc<SplineLut>>> {
             .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE)
             .sharing_mode(vk::SharingMode::EXCLUSIVE)
             .initial_layout(vk::ImageLayout::UNDEFINED);
-        let limits = unsafe {
-            instance.get_physical_device_image_format_properties(
-                physical,
-                image_info.format,
-                image_info.image_type,
-                image_info.tiling,
-                image_info.usage,
-                image_info.flags,
-            )
-        }
-        .context("unsupported spline LUT format")?;
-        ensure!(
-            limits.max_extent.width >= WIDTH,
-            "spline LUT exceeds device width"
-        );
-        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        let key = (instance.handle(), physical, device.handle());
+        let memory = properties.memory(key, || {
+            let limits = unsafe {
+                instance.get_physical_device_image_format_properties(
+                    physical,
+                    image_info.format,
+                    image_info.image_type,
+                    image_info.tiling,
+                    image_info.usage,
+                    image_info.flags,
+                )
+            }
+            .context("unsupported spline LUT format")?;
+            ensure!(
+                limits.max_extent.width >= WIDTH,
+                "spline LUT exceeds device width"
+            );
+            Ok(unsafe { instance.get_physical_device_memory_properties(physical) })
+        })?;
         let view_info = vk::ImageViewCreateInfo::default()
             .view_type(vk::ImageViewType::TYPE_1D)
             .format(image_info.format)
@@ -200,6 +232,7 @@ struct Owner {
     image: usize,
     root: usize,
     declaration: Option<Declaration>,
+    lut_device: LutDeviceProperties,
     luts: BTreeMap<usize, Option<Arc<SplineLut>>>,
 }
 
@@ -211,6 +244,7 @@ fn owner_for(slot: &mut Option<Owner>, image: usize, root: usize) -> Result<&mut
         image,
         root,
         declaration: None,
+        lut_device: LutDeviceProperties::default(),
         luts: BTreeMap::new(),
     });
     ensure!(
@@ -298,7 +332,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_spline_lut(
                 "spline LUT shell contains a stock GPU object"
             );
         }
-        let lut = create_lut()?;
+        let lut = create_lut(&mut owner.lut_device)?;
         // Preserve the CPU stores from 03F70AF2..03F70B3D. The real image
         // and writable alias stay in the native owner.
         unsafe {

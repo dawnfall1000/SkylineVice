@@ -73,6 +73,30 @@ fn all_128_modes_and_selectors_match_retail_census() {
 }
 
 #[test]
+fn transient_sampled_recipe_uses_the_actual_3d_selector() {
+    use vk::{ComponentSwizzle as S, Format as F};
+    let default = sampled_recipe_format_to_vk(0x3d, 2).unwrap();
+    assert_eq!(default.format, F::R8_UNORM);
+    assert_eq!(
+        [
+            default.swizzle.r,
+            default.swizzle.g,
+            default.swizzle.b,
+            default.swizzle.a
+        ],
+        [S::IDENTITY; 4]
+    );
+    assert!(sampled_recipe_format_to_vk(0x3d, 0x204).is_some());
+    for selector in [0, 1, 3, 0x1_0204, u32::MAX] {
+        assert!(sampled_recipe_format_to_vk(0x3d, selector).is_none());
+    }
+    assert_eq!(
+        sampled_recipe_format_to_vk(0x57, 0).unwrap().swizzle.r,
+        S::B
+    );
+}
+
+#[test]
 fn lane_plane_shape_and_hard_rejections() {
     use vk::{ComponentSwizzle as S, ImageAspectFlags as A, ImageViewType as V};
     for (code, lanes) in [
@@ -85,7 +109,7 @@ fn lane_plane_shape_and_hard_rejections() {
         (0x57, [S::B, S::G, S::R, S::A]),
         (0x5b, [S::B, S::G, S::R, S::A]),
         (0x41, [S::ZERO, S::ZERO, S::ZERO, S::R]),
-        (0x73, [S::G, S::B, S::A, S::R]),
+        (0x73, [S::G, S::R, S::A, S::B]),
         (0x7f, [S::G, S::G, S::G, S::R]),
     ] {
         let m = engine_format_to_vk(code, 0).unwrap().swizzle;

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::Instant;
 
 const DIRECTORY: &str = "platform:/shaders/v2/fxdb/";
 const FAMILY_COUNT: usize = 6;
@@ -409,7 +410,7 @@ pub(crate) fn decode_mode_zero(
     member: MountedMember<'_>,
     bytes: Arc<[u8]>,
 ) -> Result<EffectCatalog, DecodeError> {
-    let catalog = decode_member(member, MemberBytes::Shared(bytes), true)?;
+    let catalog = decode_member(member, MemberBytes::Shared(bytes), true, None)?;
     let Some(im) = catalog.effect("im") else {
         return Err(DecodeError {
             offset: catalog.parsed_len,
@@ -435,14 +436,41 @@ pub(crate) fn decode_mode_one(
     member: MountedMember<'_>,
     bytes: Vec<u8>,
 ) -> Result<EffectCatalog, DecodeError> {
-    decode_member(member, MemberBytes::Owned(bytes), false)
+    let bytes_len = bytes.len();
+    let tid = std::thread::current().id();
+    eprintln!(
+        "SkylineVice FXDB timing parse_start tid={tid:?} bytes={bytes_len:#x} extended={}",
+        member.extended_stages,
+    );
+    let started = Instant::now();
+    let result = decode_member(member, MemberBytes::Owned(bytes), false, Some(started));
+    let at = match &result {
+        Ok(catalog) => catalog.parsed_len,
+        Err(error) => error.offset,
+    };
+    eprintln!(
+        "SkylineVice FXDB timing parse_end tid={tid:?} bytes={bytes_len:#x} at={at:#x} elapsed_us={} ok={}",
+        started.elapsed().as_micros(),
+        result.is_ok(),
+    );
+    result
 }
 
 fn decode_member(
     member: MountedMember<'_>,
     storage: MemberBytes,
     init: bool,
+    trace_start: Option<Instant>,
 ) -> Result<EffectCatalog, DecodeError> {
+    let checkpoint = |phase: &str, at: usize, records: usize| {
+        if let Some(started) = trace_start {
+            eprintln!(
+                "SkylineVice FXDB timing parse_phase tid={:?} phase={phase} at={at:#x} records={records} elapsed_us={}",
+                std::thread::current().id(),
+                started.elapsed().as_micros(),
+            );
+        }
+    };
     let bytes = storage.as_ref();
     let mut reader = Reader { bytes, at: 0 };
     let valid_path = member
@@ -492,6 +520,7 @@ fn decode_member(
     }
     let shared_block = reader.sized()?;
     let declarations = semantic_declarations(bytes, &shared_block)?;
+    checkpoint("shared_done", reader.at, side_records.len());
     let mut stages = std::array::from_fn(|_| Vec::new());
     for (family, list) in stages.iter_mut().enumerate() {
         let count = reader.count(0xa2)?;
@@ -501,7 +530,9 @@ fn decode_member(
             list.push(stage(&mut reader, family, member.extended_stages)?);
         }
     }
+    checkpoint("stages_done", reader.at, stages.iter().map(Vec::len).sum());
     let count = reader.count(6)?;
+    checkpoint("effects_start", reader.at, count);
     let mut effect_indices = BTreeMap::new();
     let mut effects = Vec::new();
     effects
@@ -601,6 +632,97 @@ mod tests {
             },
             Arc::from(bytes),
         )
+    }
+
+    #[test]
+    #[ignore = "requires the locally mounted retail shaders.rpf and about 1 GiB RAM"]
+    fn full_fxdb_parse_under_cpu_load() {
+        use std::hint::black_box;
+        use std::io::{Read, Seek};
+        use std::sync::Barrier;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::thread;
+
+        // The row-92 IOCP receipt and the ambient-compute fixture identify this raw member.
+        const ARCHIVE: &str = "G:/GTAVIPS5/shaders.rpf";
+        const OFFSET: u64 = 0x40000;
+        const SIZE: usize = 0x0E90_0DBF;
+        const MEMBER: &str = "platform:/shaders/v2/fxdb/sga_ps5_final.fxdb";
+        const PARSERS: usize = 4;
+        const PER_PARSER: usize = 5;
+        let path = std::env::var_os("SKYLINEVICE_SHADERS_RPF").unwrap_or_else(|| ARCHIVE.into());
+        let mut file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("open {path:?}: {e}"));
+        file.seek(std::io::SeekFrom::Start(OFFSET)).unwrap();
+        let mut bytes = vec![0; SIZE];
+        file.read_exact(&mut bytes).unwrap();
+        let mut buffers: Vec<_> = (0..PARSERS - 1).map(|_| bytes.clone()).collect();
+        buffers.push(bytes);
+        let load = std::env::var("SKYLINEVICE_FXDB_LOAD_THREADS").map_or_else(
+            |_| thread::available_parallelism().unwrap().get().min(64),
+            |value| value.parse::<usize>().unwrap(),
+        );
+        assert!(load <= 64);
+        let ready = Barrier::new(load + PARSERS + 1);
+        let stop = AtomicBool::new(false);
+        let timings = thread::scope(|scope| {
+            for i in 0..load {
+                let (ready, stop) = (&ready, &stop);
+                scope.spawn(move || {
+                    ready.wait();
+                    let mut x = i as u64 + 1;
+                    while !stop.load(Ordering::Relaxed) {
+                        for _ in 0..4096 {
+                            x = black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+                        }
+                    }
+                });
+            }
+            let parsers: Vec<_> = buffers
+                .into_iter()
+                .map(|mut bytes| {
+                    let ready = &ready;
+                    scope.spawn(move || {
+                        ready.wait();
+                        std::array::from_fn::<_, PER_PARSER, _>(|_| {
+                            let started = Instant::now();
+                            let catalog = decode_mode_one(
+                                MountedMember {
+                                    expected_path: MEMBER,
+                                    opened_path: MEMBER,
+                                    logical_len: SIZE,
+                                    extended_stages: false,
+                                },
+                                std::mem::take(&mut bytes),
+                            )
+                            .unwrap();
+                            let elapsed = started.elapsed();
+                            assert_eq!(catalog.effects.len(), 912);
+                            assert_eq!(catalog.bytes()[catalog.parsed_len..], [1, 0, 0, 0, 0]);
+                            assert!(catalog.effect("ambient_map").is_some());
+                            let MemberBytes::Owned(allocation) = catalog.bytes else {
+                                panic!("mode one did not retain the owned allocation");
+                            };
+                            bytes = allocation;
+                            elapsed
+                        })
+                    })
+                })
+                .collect();
+            ready.wait();
+            // Stop the load threads before propagating a parser panic.
+            let results: Vec<_> = parsers.into_iter().map(|p| p.join()).collect();
+            stop.store(true, Ordering::Relaxed);
+            results
+        });
+        let mut timings: Vec<_> = timings.into_iter().flat_map(|x| x.unwrap()).collect();
+        assert_eq!(timings.len(), 20);
+        timings.sort_unstable();
+        eprintln!(
+            "FXDB fixture: parses={} parsers={PARSERS} load_threads={load} bytes={SIZE:#x} min_us={} max_us={}",
+            timings.len(),
+            timings[0].as_micros(),
+            timings.last().unwrap().as_micros(),
+        );
     }
 
     #[test]

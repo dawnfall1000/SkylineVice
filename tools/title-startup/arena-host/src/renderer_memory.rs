@@ -91,6 +91,10 @@ impl Drop for RendererPool {
         // Their objects hold device clones, so they must die before the device.
         // Wait first: recorded work may still use a primitive owner's alias.
         let _ = unsafe { self.device.device_wait_idle() };
+        // Submitters/waiters are quiescent; drop completion leases before producer roots.
+        if let Err(error) = unsafe { crate::startup_cmd_recorders::release_engine_timelines() } {
+            eprintln!("SkylineVice release engine completion timelines: {error:#}");
+        }
         crate::retire_prim_owners(&self.device);
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.row180_compute_graph.clear();
@@ -279,6 +283,37 @@ pub(crate) fn with_eager_texture_upload<T>(
         &pool.owner.instance, pool.physical, &pool.device, pool.core_features,
         pool.stream_upload.as_mut().unwrap(),
     )
+}
+
+/// Reader draw constants are uploaded inside the active frame's recorder.
+/// The draw records the returned lease with its own submission, not the upload queue.
+pub(crate) fn frame_upload_slice(
+    _image: usize,
+    bytes: &[u8],
+    usage: vk::BufferUsageFlags,
+) -> Result<crate::startup_reader_draws::BufferSlice> {
+    use crate::startup_font_atlas::OwnedBuffer;
+    use crate::startup_reader_draws::BufferSlice;
+
+    ensure!(!bytes.is_empty(), "empty reader draw upload");
+    with_startup_device(|instance, physical, device| unsafe {
+        let properties = instance.get_physical_device_properties(physical);
+        let range = bytes.len() as vk::DeviceSize;
+        if usage.contains(vk::BufferUsageFlags::UNIFORM_BUFFER) {
+            ensure!(range <= u64::from(properties.limits.max_uniform_buffer_range),
+                "reader draw upload exceeds uniform buffer range");
+        }
+        if usage.contains(vk::BufferUsageFlags::STORAGE_BUFFER) {
+            ensure!(range <= u64::from(properties.limits.max_storage_buffer_range),
+                "reader draw upload exceeds storage buffer range");
+        }
+        let memory = instance.get_physical_device_memory_properties(physical);
+        let mut buffer = OwnedBuffer::allocate(
+            device, &memory, range, usage, vk::MemoryPropertyFlags::HOST_VISIBLE,
+        )?;
+        buffer.write_full(bytes)?;
+        Ok(BufferSlice { buffer: buffer.handle(), offset: 0, range, lease: Arc::new(buffer) })
+    })
 }
 
 /// Map initialization can run before the main thread has a renderer TLS context.
@@ -899,6 +934,12 @@ unsafe fn try_open_pool(
                         return Err(error).context("create renderer timeline");
                     }
                 };
+                if let Err(error) = crate::startup_frame_completion::install_completion_timelines(&device) {
+                    device.destroy_semaphore(timeline, None);
+                    device.free_memory(memory, None);
+                    device.destroy_device(None);
+                    return Err(error).context("install engine completion timelines");
+                }
                 eprintln!(
                     "SkylineVice Vulkan renderer pool: {capacity} bytes on {name}, type {index}"
                 );
@@ -1333,6 +1374,7 @@ impl RendererOutput {
         &mut self,
         commands: &mut FrameCommands,
         primary: RecordedPrimary,
+        title_image: *mut u8,
     ) -> Result<PrimarySubmission> {
         let lease = primary.lease;
         let result = (|| {
@@ -1365,7 +1407,7 @@ impl RendererOutput {
                     &vk::DependencyInfo::default().image_memory_barriers(&[barrier]),
                 );
                 let submitted =
-                    output.submit(commands, lease, vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)?;
+                    output.submit(commands, lease, vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT, Some(title_image))?;
                 let present = output.present(lease);
                 Ok(PrimarySubmission { submitted, present })
             }

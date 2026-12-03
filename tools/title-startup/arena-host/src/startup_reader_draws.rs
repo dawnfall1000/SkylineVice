@@ -1,0 +1,1107 @@
+//! Lowered draw and copy readers (target/handoff-reader-draws.md).
+//!
+//! ELF VAs; PE RVA = VA + 0x10000. `startup_reader_chokes` stops every native
+//! view that reaches the ten descriptor copies inside the draw/copy emitters
+//! with a focused UD2. This module moves the cut up to the engine operations
+//! themselves, where their inputs still carry engine meaning:
+//!
+//! * `DRAW-INDEXED` `0008DF30(ctx, index_count, first_index, vertex_offset)`.
+//! * `DRAW-AUTO`    `0006E830(ctx, vertex_count, first_vertex)`; engine
+//!   primitive 0x13 (ctx+1222D) expands quads through the global quad index
+//!   object `0E3CF370` (6 indices per 4 vertices).
+//! * `COPY`         `0026A900(ctx, dst_region, src_region)`.
+//!
+//! Each entry (8-byte prologue) classifies the bound state through the primitive
+//! owners (`reader_chokes::resolve_binding`: texfamily token, rawview
+//! `acquire`, misc `live_descriptor`, registered resolvers). Only pointer
+//! identity is used for owner matching; console words are never read.
+//!
+//! * Everything stock -> 0, the stock body replays unchanged (its descriptor
+//!   reads stay guarded by reader_chokes).
+//! * Native targets / views / index object, and every other input native or
+//!   engine CPU data -> the operation is recorded natively on the active
+//!   recording and the thunk returns to the caller (1). A draw is recorded
+//!   inside `reader_chokes::begin_rendering`; a copy is a transfer outside any
+//!   rendering scope (Vulkan forbids copies inside one).
+//! * Mixed stock/native inputs, unresolved views, or an engine branch that is
+//!   not lowered (draw callback, pending deferred ops, unmapped shader slot,
+//!   untracked image read) -> focused UD2 (2).
+//!
+//! The native draw skips only console packaging: dirty bits at ctx+0x20 stay
+//! pending (the next stock draw re-emits them), register caches (ctx+4905C,
+//! +49060) and legacy-storage refcounts are untouched, so they still describe
+//! the console stream. The engine-visible "work recorded" byte ctx+0x12124 is
+//! set as the stock body sets it unconditionally (0008E063 / 0006E967).
+//!
+//! Status protocol: 0 stock, 1 native, 2 focused stop.
+
+#![allow(unexpected_cfgs, dead_code)]
+
+use anyhow::{Context, Result, bail, ensure};
+use ash::{Device, vk};
+use std::sync::{Arc, Mutex};
+
+use crate::startup_reader_chokes as chokes;
+use chokes::{ImageRole, ImageUse, Lease, NativeBinding, Recording};
+
+pub(crate) const STOCK: u32 = 0;
+pub(crate) const NATIVE: u32 = 1;
+pub(crate) const STOP: u32 = 2;
+
+pub(crate) const OP_DRAW_INDEXED: u32 = 0x0008_DF30;
+pub(crate) const OP_DRAW_AUTO: u32 = 0x0006_E830;
+pub(crate) const OP_COPY: u32 = 0x0026_A900;
+
+const PE_SHIFT: usize = 0x10000;
+
+// ---- renderer context (static, ELF disassembly of 0008DF30 / 0006E830)
+/// Pending dirty qword merged at entry (0008DF6E) with this mask (xmmword 09AB6820).
+const CTX_DIRTY: usize = 0x20;
+const CTX_DIRTY_MERGED: usize = 0x123B0;
+const DIRTY_MASK: u64 = 0x0000_03FF_FFFD_FFFF;
+/// Bits that call the context callback at ctx+121A0 (0008DF64..DFA5).
+const CALLBACK_BITS: u64 = 0x0000_0300_0000_0000;
+const CTX_CALLBACK: usize = 0x121A0;
+/// Slot tables: A/B at ctx+0x40 (0008E4A0, 0008EA4A), C/D at ctx+0x39C0
+/// (0008EA9A, 0008EAEA), F at ctx+0x5540 (0008EB20). Pending CPU constant
+/// sizes: A at ctx+0x6200 (0008E4E4), F at ctx+0x7080 (0008EB66).
+const CTX_SLOTS_AB: usize = 0x40;
+const CTX_SLOTS_CD: usize = 0x39C0;
+const CTX_SLOTS_F: usize = 0x5540;
+const CTX_PENDING_A: usize = 0x6200;
+const CTX_PENDING_F: usize = 0x7080;
+const SLOT_COUNT: usize = 0x800; // 11-bit slot index
+/// Linked pass and colour recipe installed by 011DE090.
+const CTX_PASS: usize = 0x121D8;
+const CTX_RECIPE: usize = 0x125D8;
+const CTX_WORK: usize = 0x12124;
+/// Engine primitive code (0006E98E; 0x13 = quad list).
+const CTX_PRIMITIVE: usize = 0x1222D;
+const PRIMITIVE_QUADS: u8 = 0x13;
+/// Index object (its +18 is the stock index address, 0008E0A8) and the index
+/// size shift applied to first_index (0008E0A0).
+const CTX_INDEX_OBJECT: usize = 0x124C8;
+const CTX_INDEX_SHIFT: usize = 0x49064;
+/// Draw modifier: the stock emits the draw only if bits 29..31 are set (0008E090).
+const CTX_DRAW_MODIFIER: usize = 0x49068;
+const DRAW_ENABLE: u64 = 0xE000_0000;
+/// Deferred renderer operations 0026A900 processes first (0026A945).
+const CTX_DEFERRED: usize = 0x1E690;
+/// Global quad index object read by the 0x13 arm of 0006E830.
+const QUAD_INDEX_CELL: usize = 0x0E3C_F370;
+// ---- linked pass (0008E124 r13 = pass; 0008E406 table = [pass+0x30+8*stage])
+const PASS_TABLES: usize = 0x30;
+const PASS_STAGE_BYTES: usize = 0x50;
+const STAGES: usize = 4;
+const TABLE_COUNTS: usize = 0x0A; // A,B,C,D at +A..+D, F at +F
+const TABLE_UNUSED_E: usize = 0x0E;
+const TABLE_ENTRIES: usize = 0x18;
+// ---- copy region records (0026A900 a2/a3)
+const REGION_KIND: usize = 0x00;
+const REGION_OBJECT: usize = 0x08;
+const REGION_BOX: usize = 0x20; // x0 y0 z0 x1 y1 z1 (u32)
+const REGION_SUBRESOURCE: usize = 0x38; // -1 = all, else mip + mips*(slice + slices*plane)
+const OBJECT_KIND: usize = 0x10; // u16; (& 0x1F80) == 0x980 = texture backing
+const OBJECT_VIEW: usize = 0x28;
+const BACKING_FLAGS: usize = 0x0E;
+
+unsafe fn rd<T: Copy>(p: usize) -> T {
+    unsafe { (p as *const T).read_unaligned() }
+}
+
+// --------------------------------------------------------------- pass slots
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Table {
+    /// 16-byte buffer descriptors at ctx+0x40; may carry pending CPU constants.
+    A,
+    /// 32-byte image descriptors at ctx+0x40.
+    B,
+    /// 16-byte buffer descriptors at ctx+0x39C0.
+    C,
+    /// 32-byte image descriptors at ctx+0x39C0.
+    D,
+    /// 8-byte buffer addresses at ctx+0x5540; may carry pending CPU constants.
+    F,
+}
+
+/// One entry of a linked pass resource table: stage, table, ctx slot and the
+/// shader user-data dword it feeds (bits 16..25).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct SlotKey {
+    pub stage: u8,
+    pub table: Table,
+    pub slot: u16,
+    pub dword: u16,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum SlotView {
+    /// Null slot (the stock writes a zero descriptor).
+    Null,
+    Native(NativeBinding),
+    /// Engine CPU constants pending upload (pointer, size) — engine meaning, no console words.
+    Cpu { ptr: usize, len: usize },
+}
+
+enum Classified {
+    Stock,
+    Unresolved(String),
+    View(SlotView),
+}
+
+/// The pass resource entries, in the stock consumption order (A,B,C,D,F per
+/// stage whose stage byte is not 0xFF).
+pub(crate) unsafe fn pass_slots(pass: usize) -> Result<Vec<SlotKey>> {
+    ensure!(pass != 0, "no linked pass bound at ctx+121D8");
+    let mut out = Vec::new();
+    for stage in 0..STAGES {
+        if unsafe { rd::<u8>(pass + PASS_STAGE_BYTES + stage) } == 0xFF {
+            continue;
+        }
+        let table = unsafe { rd::<usize>(pass + PASS_TABLES + 8 * stage) };
+        ensure!(table != 0, "stage {stage} has no resource table");
+        ensure!(
+            unsafe { rd::<u8>(table + TABLE_UNUSED_E) } == 0,
+            "stage {stage} table +0E count is not consumed by the stock emitter"
+        );
+        let mut cursor = table + TABLE_ENTRIES;
+        for (field, kind) in [(0usize, Table::A), (1, Table::B), (2, Table::C), (3, Table::D), (5, Table::F)] {
+            let count = unsafe { rd::<u8>(table + TABLE_COUNTS + field) };
+            for _ in 0..count {
+                let word = unsafe { rd::<u32>(cursor) };
+                cursor += 4;
+                out.push(SlotKey {
+                    stage: stage as u8,
+                    table: kind,
+                    slot: (word & 0x7FF) as u16,
+                    dword: ((word >> 16) & 0x3FF) as u16,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+unsafe fn classify_record(image: usize, record: usize) -> Classified {
+    if record == 0 {
+        return Classified::View(SlotView::Null);
+    }
+    match chokes::resolve_binding(image, record) {
+        Ok(Some(binding)) => Classified::View(SlotView::Native(binding)),
+        Ok(None) => Classified::Stock,
+        Err(error) => Classified::Unresolved(format!("{error:#}")),
+    }
+}
+
+unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
+    let slot = key.slot as usize;
+    let (table, pending) = match key.table {
+        Table::A => (CTX_SLOTS_AB, Some(CTX_PENDING_A)),
+        Table::B => (CTX_SLOTS_AB, None),
+        Table::C | Table::D => (CTX_SLOTS_CD, None),
+        Table::F => (CTX_SLOTS_F, Some(CTX_PENDING_F)),
+    };
+    let word = unsafe { rd::<usize>(ctx + table + 8 * slot) };
+    if let Some(sizes) = pending {
+        // 0008E4E4/0008EB66: a nonzero pending size means the slot holds the
+        // CPU source of constants the stock copies into the ring. It is not
+        // a view record and must not be resolved as one.
+        let len = unsafe { rd::<u16>(ctx + sizes + 2 * slot) } as usize;
+        if len != 0 {
+            return if word == 0 {
+                Classified::Unresolved("pending constants without a source".into())
+            } else {
+                Classified::View(SlotView::Cpu { ptr: word, len })
+            };
+        }
+    }
+    if key.table == Table::F && word == 0 {
+        // 0008EB28: a null F slot binds the stock global default address.
+        return Classified::Stock;
+    }
+    unsafe { classify_record(image, word) }
+}
+
+// ------------------------------------------------------- pipeline providers
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DrawCall {
+    Indexed { index_count: u32, first_index: u32, vertex_offset: i32, instances: u32 },
+    Auto { vertex_count: u32, first_vertex: u32, instances: u32 },
+}
+
+/// Everything a provider needs to choose its lowered pipeline.
+pub(crate) struct PipelineRequest<'a> {
+    pub image: usize,
+    pub ctx: usize,
+    /// Linked pass at ctx+121D8 and colour recipe at ctx+125D8 (pointer identity).
+    pub pass: usize,
+    pub recipe: usize,
+    /// Engine primitive code at ctx+1222D.
+    pub primitive: u8,
+    pub call: DrawCall,
+    pub index_type: Option<vk::IndexType>,
+    /// Attachment formats by colour slot (UNDEFINED = unbound) and depth.
+    pub color_formats: &'a [vk::Format],
+    pub depth_format: vk::Format,
+    pub extent: vk::Extent2D,
+    pub slots: &'a [(SlotKey, SlotView)],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SlotTarget {
+    Descriptor {
+        set: u32,
+        binding: u32,
+        ty: vk::DescriptorType,
+        sampler: vk::Sampler,
+        /// The shader adds the owner's `shader_offset` itself.
+        shader_offset_ok: bool,
+    },
+    Vertex { binding: u32 },
+    /// Bound by the engine but not read by the lowered program.
+    Unused,
+}
+
+/// A pipeline lowered for one pass/recipe/attachment set. The provider owns
+/// the handles; `lease` keeps them alive until the recording's fence.
+pub(crate) struct NativePipeline {
+    pub pipeline: vk::Pipeline,
+    pub layout: vk::PipelineLayout,
+    pub set_layouts: Vec<vk::DescriptorSetLayout>,
+    pub slots: Vec<(SlotKey, SlotTarget)>,
+    pub viewport: vk::Viewport,
+    pub scissor: vk::Rect2D,
+    pub push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>,
+    pub lease: Lease,
+    /// Provider-owned vertex streams (engine vertex table), bound after the slot vertices.
+    pub extra_vertex: Vec<(u32, BufferSlice)>,
+}
+
+/// Ok(None) = "not my pass". Providers match the bound pass by identity, e.g.
+/// with [`bound_pass_is`] against their retained effect.
+pub(crate) type PipelineProvider = fn(&PipelineRequest<'_>, &Device) -> Result<Option<NativePipeline>>;
+static PROVIDERS: Mutex<Vec<PipelineProvider>> = Mutex::new(Vec::new());
+
+pub(crate) fn register_pipeline_provider(provider: PipelineProvider) -> Result<()> {
+    let mut all = PROVIDERS.lock().ok().context("reader draw provider lock poisoned")?;
+    if !all.iter().any(|known| *known as usize == provider as usize) {
+        all.push(provider);
+    }
+    Ok(())
+}
+
+/// Whether `pass` is the linked pass the retained `effect` publishes for
+/// technique `selector` and `variation` (effect +C68 technique words, bits
+/// 15..23 = base pass; +C78 pass owners; +CF8 technique count; 011DE090).
+pub(crate) unsafe fn bound_pass_is(effect: usize, selector: usize, variation: usize, pass: usize) -> bool {
+    if effect == 0 || pass == 0 {
+        return false;
+    }
+    unsafe {
+        let count = rd::<u16>(effect + 0xCF8) as usize;
+        let techniques = rd::<usize>(effect + 0xC68);
+        let objects = rd::<usize>(effect + 0xC78);
+        if selector >= count || techniques == 0 || objects == 0 {
+            return false;
+        }
+        let base = ((rd::<u32>(techniques + 4 * selector) >> 15) & 0x1FF) as usize;
+        rd::<usize>(objects + 8 * (base + variation)) == pass
+    }
+}
+
+// ----------------------------------------------------------------- uploads
+
+#[derive(Clone)]
+pub(crate) struct BufferSlice {
+    pub buffer: vk::Buffer,
+    pub offset: vk::DeviceSize,
+    pub range: vk::DeviceSize,
+    pub lease: Lease,
+}
+
+/// Frame-owned host-visible upload (persistently mapped slice, retired on the
+/// recording's timeline). Returns a slice holding exactly `bytes`.
+pub(crate) type Uploader = fn(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferSlice>;
+static UPLOADER: Mutex<Option<Uploader>> = Mutex::new(None);
+
+pub(crate) fn register_uploader(uploader: Uploader) -> Result<()> {
+    *UPLOADER.lock().ok().context("reader draw uploader lock poisoned")? = Some(uploader);
+    Ok(())
+}
+
+pub(crate) fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferSlice> {
+    let uploader = UPLOADER
+        .lock()
+        .ok()
+        .context("reader draw uploader lock poisoned")?
+        .context("no native upload owner registered for engine CPU constants")?;
+    uploader(image, bytes, usage)
+}
+
+// ------------------------------------------------------- generic draw record
+
+#[derive(Clone)]
+pub(crate) enum DescriptorResource {
+    Image { binding: NativeBinding, layout_use: ImageUse },
+    Buffer(BufferSlice),
+}
+
+#[derive(Clone)]
+pub(crate) struct DescriptorWrite {
+    pub set: u32,
+    pub binding: u32,
+    pub ty: vk::DescriptorType,
+    pub sampler: vk::Sampler,
+    pub resource: DescriptorResource,
+}
+
+/// One native draw. The UI prepared-batch owner fills this from its own
+/// mesh/material owners and calls [`record_in_scope`] inside its scope, or
+/// [`record_draw`] to get the generic `begin_rendering` scope.
+pub(crate) struct NativeDraw {
+    pub pipeline: vk::Pipeline,
+    pub layout: vk::PipelineLayout,
+    pub set_layouts: Vec<vk::DescriptorSetLayout>,
+    pub descriptors: Vec<DescriptorWrite>,
+    /// Vertex buffers by binding number.
+    pub vertex: Vec<(u32, BufferSlice)>,
+    pub index: Option<(BufferSlice, vk::IndexType)>,
+    pub call: DrawCall,
+    pub viewport: vk::Viewport,
+    pub scissor: vk::Rect2D,
+    pub push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>,
+    pub leases: Vec<Lease>,
+}
+
+struct PoolLease {
+    device: Device,
+    pool: vk::DescriptorPool,
+}
+impl Drop for PoolLease {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_descriptor_pool(self.pool, None) };
+    }
+}
+
+/// Barriers for everything the draw reads, recorded before any rendering
+/// scope: image layouts through the reader_chokes tracker, and one memory
+/// dependency from earlier GPU writes to vertex/index/shader buffer reads.
+pub(crate) unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
+    for write in &draw.descriptors {
+        if let DescriptorResource::Image { binding, layout_use } = &write.resource {
+            chokes::use_image(rec, image, binding, *layout_use)?;
+        }
+    }
+    let buffers = !draw.vertex.is_empty()
+        || draw.index.is_some()
+        || draw.descriptors.iter().any(|w| matches!(w.resource, DescriptorResource::Buffer(_)));
+    if buffers {
+        let barrier = vk::MemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+            .dst_stage_mask(
+                vk::PipelineStageFlags2::VERTEX_INPUT
+                    | vk::PipelineStageFlags2::VERTEX_SHADER
+                    | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            )
+            .dst_access_mask(
+                vk::AccessFlags2::VERTEX_ATTRIBUTE_READ
+                    | vk::AccessFlags2::INDEX_READ
+                    | vk::AccessFlags2::UNIFORM_READ
+                    | vk::AccessFlags2::SHADER_STORAGE_READ,
+            );
+        unsafe {
+            rec.device
+                .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().memory_barriers(&[barrier]));
+        }
+    }
+    Ok(())
+}
+
+/// Scope-free draw: binds and draws inside the caller's rendering scope.
+/// Image layouts must already be prepared ([`prepare_reads`]).
+pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Result<()> {
+    let device = rec.device;
+    for lease in &draw.leases {
+        (rec.retain)(lease.clone())?;
+    }
+    // Descriptor sets: one pool per draw, retired with the recording.
+    let mut sets = Vec::new();
+    if !draw.set_layouts.is_empty() {
+        let mut sizes: Vec<vk::DescriptorPoolSize> = Vec::new();
+        for write in &draw.descriptors {
+            match sizes.iter_mut().find(|s| s.ty == write.ty) {
+                Some(size) => size.descriptor_count += 1,
+                None => sizes.push(vk::DescriptorPoolSize { ty: write.ty, descriptor_count: 1 }),
+            }
+        }
+        if sizes.is_empty() {
+            sizes.push(vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER, descriptor_count: 1 });
+        }
+        let pool = unsafe {
+            device.create_descriptor_pool(
+                &vk::DescriptorPoolCreateInfo::default()
+                    .max_sets(draw.set_layouts.len() as u32)
+                    .pool_sizes(&sizes),
+                None,
+            )?
+        };
+        (rec.retain)(Arc::new(PoolLease { device: device.clone(), pool }))?;
+        sets = unsafe {
+            device.allocate_descriptor_sets(
+                &vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(pool)
+                    .set_layouts(&draw.set_layouts),
+            )?
+        };
+        let mut images = Vec::new();
+        let mut buffers = Vec::new();
+        for write in &draw.descriptors {
+            ensure!((write.set as usize) < sets.len(), "descriptor set {} outside the layout", write.set);
+            match &write.resource {
+                DescriptorResource::Image { binding, layout_use } => {
+                    let NativeBinding::Image { view, lease, .. } = binding else { bail!("buffer in an image descriptor") };
+                    (rec.retain)(lease.clone())?;
+                    let layout = match layout_use {
+                        ImageUse::Storage => vk::ImageLayout::GENERAL,
+                        _ => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                    };
+                    images.push((write, vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout }));
+                }
+                DescriptorResource::Buffer(slice) => {
+                    (rec.retain)(slice.lease.clone())?;
+                    buffers.push((write, vk::DescriptorBufferInfo { buffer: slice.buffer, offset: slice.offset, range: slice.range }));
+                }
+            }
+        }
+        let mut writes = Vec::new();
+        for (write, info) in &images {
+            writes.push(
+                vk::WriteDescriptorSet::default()
+                    .dst_set(sets[write.set as usize])
+                    .dst_binding(write.binding)
+                    .descriptor_type(write.ty)
+                    .image_info(std::slice::from_ref(info)),
+            );
+        }
+        for (write, info) in &buffers {
+            writes.push(
+                vk::WriteDescriptorSet::default()
+                    .dst_set(sets[write.set as usize])
+                    .dst_binding(write.binding)
+                    .descriptor_type(write.ty)
+                    .buffer_info(std::slice::from_ref(info)),
+            );
+        }
+        unsafe { device.update_descriptor_sets(&writes, &[]) };
+    }
+    unsafe {
+        let cb = rec.command;
+        device.cmd_bind_pipeline(cb, vk::PipelineBindPoint::GRAPHICS, draw.pipeline);
+        device.cmd_set_viewport(cb, 0, &[draw.viewport]);
+        device.cmd_set_scissor(cb, 0, &[draw.scissor]);
+        if !sets.is_empty() {
+            device.cmd_bind_descriptor_sets(cb, vk::PipelineBindPoint::GRAPHICS, draw.layout, 0, &sets, &[]);
+        }
+        for (stages, offset, bytes) in &draw.push {
+            device.cmd_push_constants(cb, draw.layout, *stages, *offset, bytes);
+        }
+        for (binding, slice) in &draw.vertex {
+            (rec.retain)(slice.lease.clone())?;
+            device.cmd_bind_vertex_buffers(cb, *binding, &[slice.buffer], &[slice.offset]);
+        }
+        match draw.call {
+            DrawCall::Indexed { index_count, first_index, vertex_offset, instances } => {
+                let (slice, ty) = draw.index.as_ref().context("indexed draw without an index buffer")?;
+                (rec.retain)(slice.lease.clone())?;
+                device.cmd_bind_index_buffer(cb, slice.buffer, slice.offset, *ty);
+                device.cmd_draw_indexed(cb, index_count, instances, first_index, vertex_offset, 0);
+            }
+            DrawCall::Auto { vertex_count, first_vertex, instances } => {
+                device.cmd_draw(cb, vertex_count, instances, first_vertex, 0);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Full draw over ctx's live native targets: read barriers, the generic
+/// LOAD/STORE `begin_rendering` scope, the draw, end of scope.
+pub(crate) unsafe fn record_draw(rec: &mut Recording<'_>, image: usize, ctx: usize, draw: &NativeDraw) -> Result<vk::Extent2D> {
+    unsafe {
+        prepare_reads(rec, image, draw)?;
+        let extent = chokes::begin_rendering(rec, image, ctx)?;
+        let result = record_in_scope(rec, draw);
+        rec.device.cmd_end_rendering(rec.command);
+        result.map(|()| extent)
+    }
+}
+
+// -------------------------------------------------------- ctx-driven draws
+
+fn buffer_slice(binding: &NativeBinding, shader_offset_ok: bool) -> Result<BufferSlice> {
+    let NativeBinding::Buffer { buffer, offset, range, shader_offset, lease, .. } = binding else {
+        bail!("image bound where the lowered program reads a buffer");
+    };
+    ensure!(
+        *shader_offset == 0 || shader_offset_ok,
+        "native buffer needs shader offset {shader_offset} that the lowered program does not apply"
+    );
+    Ok(BufferSlice { buffer: *buffer, offset: *offset, range: *range, lease: lease.clone() })
+}
+
+unsafe fn cpu_bytes(ptr: usize, len: usize) -> Vec<u8> {
+    unsafe { std::slice::from_raw_parts(ptr as *const u8, len).to_vec() }
+}
+
+fn image_handle(binding: &NativeBinding) -> Option<vk::Image> {
+    match binding {
+        NativeBinding::Image { image, .. } => Some(*image),
+        _ => None,
+    }
+}
+
+/// Classify and, when native, record a draw. `a`,`b`,`c` are the stock
+/// arguments after ctx: indexed (count, first index, vertex offset), auto
+/// (count, first vertex, -).
+pub(crate) unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32) -> Result<u32> {
+    ensure!(ctx != 0, "null renderer context");
+    let indexed = op == OP_DRAW_INDEXED;
+    let primitive = unsafe { rd::<u8>(ctx + CTX_PRIMITIVE) };
+    // ---- classification (pointer identity only)
+    let mut native_needed = false;
+    let mut problems: Vec<String> = Vec::new();
+    let targets = unsafe { chokes::current_targets(image, ctx) };
+    let target_state = match &targets {
+        Ok(t) => {
+            let any = t.color.iter().any(Option::is_some) || t.depth.is_some();
+            native_needed |= any;
+            any
+        }
+        Err(error) => {
+            // All-stock sets bail with "stock console target"; mixed sets
+            // also bail. Distinguish by probing for any native slot.
+            let msg = format!("{error:#}");
+            if unsafe { any_native_target(image, ctx) } {
+                native_needed = true;
+                problems.push(format!("attachments: {msg}"));
+            }
+            false
+        }
+    };
+    let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
+    let mut slots = Vec::new();
+    if pass != 0 {
+        match unsafe { pass_slots(pass) } {
+            Ok(keys) => {
+                for key in keys {
+                    match unsafe { classify_slot(image, ctx, key) } {
+                        Classified::Stock => problems.push(format!("{key:?} is a stock console view")),
+                        Classified::Unresolved(why) => problems.push(format!("{key:?}: {why}")),
+                        Classified::View(view) => {
+                            native_needed |= matches!(view, SlotView::Native(_));
+                            slots.push((key, view));
+                        }
+                    }
+                }
+            }
+            Err(error) => problems.push(format!("pass tables: {error:#}")),
+        }
+    } else {
+        problems.push("no linked pass bound".into());
+    }
+    let quads = !indexed && primitive == PRIMITIVE_QUADS;
+    let index_object = if indexed {
+        Some(unsafe { rd::<usize>(ctx + CTX_INDEX_OBJECT) })
+    } else if quads {
+        Some(unsafe { rd::<usize>(image + PE_SHIFT + QUAD_INDEX_CELL) })
+    } else {
+        None
+    };
+    let mut index_binding = None;
+    if let Some(object) = index_object {
+        match unsafe { classify_record(image, object) } {
+            Classified::View(SlotView::Native(binding)) => {
+                native_needed = true;
+                index_binding = Some(binding);
+            }
+            Classified::View(_) => problems.push("null index object".into()),
+            Classified::Stock => problems.push("stock console index object".into()),
+            Classified::Unresolved(why) => problems.push(format!("index object: {why}")),
+        }
+    }
+    if !native_needed {
+        return Ok(STOCK);
+    }
+    ensure!(target_state, "native draw without a fully native attachment set: {problems:?}");
+    ensure!(problems.is_empty(), "native draw with stock/unresolved inputs: {problems:?}");
+    // ---- engine branches the native path must honour
+    let pending = (unsafe { rd::<u64>(ctx + CTX_DIRTY) } & DIRTY_MASK) | unsafe { rd::<u64>(ctx + CTX_DIRTY_MERGED) };
+    ensure!(
+        pending & CALLBACK_BITS == 0 || unsafe { rd::<usize>(ctx + CTX_CALLBACK) } == 0,
+        "draw callback at ctx+121A0 is pending (not lowered)"
+    );
+    let enabled = unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } & DRAW_ENABLE != 0;
+    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    if !enabled {
+        // Stock emits no draw packet with these modifier bits clear.
+        return Ok(NATIVE);
+    }
+    let index_type = if indexed || quads {
+        Some(match if quads { 1 } else { unsafe { rd::<u8>(ctx + CTX_INDEX_SHIFT) } } {
+            1 => vk::IndexType::UINT16,
+            2 => vk::IndexType::UINT32,
+            shift => bail!("unsupported index size shift {shift}"),
+        })
+    } else {
+        None
+    };
+    // DRAW-AUTO quads: the 0x13 arm reads the quad object directly; the
+    // native quad index object must be 16-bit (its stock DrawIndex uses the
+    // context index size, so require a native owner for that object).
+    let call = if indexed {
+        DrawCall::Indexed { index_count: a, first_index: b, vertex_offset: c as i32, instances: 1 }
+    } else if quads {
+        DrawCall::Indexed { index_count: (6 * a) >> 2, first_index: 0, vertex_offset: b as i32, instances: 1 }
+    } else {
+        DrawCall::Auto { vertex_count: a, first_vertex: b, instances: 1 }
+    };
+    let targets = targets?;
+    let mut color_formats = Vec::new();
+    let mut extent: Option<vk::Extent2D> = None;
+    let mut fit = |binding: &NativeBinding| {
+        if let NativeBinding::Image { extent: e, range, .. } = binding {
+            let mip = range.base_mip_level;
+            let here = vk::Extent2D { width: (e.width >> mip).max(1), height: (e.height >> mip).max(1) };
+            extent = Some(extent.map_or(here, |x| vk::Extent2D { width: x.width.min(here.width), height: x.height.min(here.height) }));
+        }
+    };
+    for slot in &targets.color {
+        match slot {
+            Some((_, binding @ NativeBinding::Image { format, .. })) => {
+                color_formats.push(*format);
+                fit(binding);
+            }
+            _ => color_formats.push(vk::Format::UNDEFINED),
+        }
+    }
+    while color_formats.last() == Some(&vk::Format::UNDEFINED) {
+        color_formats.pop();
+    }
+    let depth_format = match &targets.depth {
+        Some((_, binding @ NativeBinding::Image { format, .. })) => {
+            fit(binding);
+            *format
+        }
+        _ => vk::Format::UNDEFINED,
+    };
+    let attachment_images: Vec<vk::Image> = targets
+        .color
+        .iter()
+        .flatten()
+        .chain(targets.depth.iter())
+        .filter_map(|(_, b)| image_handle(b))
+        .collect();
+    let request = PipelineRequest {
+        image,
+        ctx,
+        pass,
+        recipe: unsafe { rd::<usize>(ctx + CTX_RECIPE) },
+        primitive,
+        call,
+        index_type,
+        color_formats: &color_formats,
+        depth_format,
+        extent: extent.context("no bound native attachment")?,
+        slots: &slots,
+    };
+    chokes::with_recording(image, &mut |rec| {
+        let pipeline = select_pipeline(&request, rec.device)?;
+        let built = unsafe { build_draw(image, &request, pipeline, index_binding.clone(), &attachment_images) }?;
+        let _extent = unsafe { record_draw(rec, image, ctx, &built)? };
+        Ok(())
+    })?;
+    Ok(NATIVE)
+}
+
+unsafe fn any_native_target(image: usize, ctx: usize) -> bool {
+    const CTX_COLOR_VIEWS: usize = 0x124D0;
+    const CTX_DEPTH_VIEW: usize = 0x12510;
+    const CTX_COLOR_COUNT: usize = 0x1251C;
+    let count = (unsafe { rd::<u32>(ctx + CTX_COLOR_COUNT) } as usize).min(8);
+    let views = (0..count)
+        .map(|slot| unsafe { rd::<usize>(ctx + CTX_COLOR_VIEWS + 8 * slot) })
+        .chain(std::iter::once(unsafe { rd::<usize>(ctx + CTX_DEPTH_VIEW) }));
+    views.filter(|&v| v != 0).any(|view| chokes::resolve_attachment(image, view).is_some())
+}
+
+fn select_pipeline(request: &PipelineRequest<'_>, device: &Device) -> Result<NativePipeline> {
+    let providers = PROVIDERS.lock().ok().context("reader draw provider lock poisoned")?.clone();
+    for provider in providers {
+        if let Some(pipeline) = provider(request, device)? {
+            return Ok(pipeline);
+        }
+    }
+    bail!(
+        "no lowered pipeline for linked pass {:#x} recipe {:#x} primitive {:#x}",
+        request.pass,
+        request.recipe,
+        request.primitive
+    )
+}
+
+unsafe fn build_draw(
+    image: usize,
+    request: &PipelineRequest<'_>,
+    pipeline: NativePipeline,
+    index: Option<NativeBinding>,
+    attachments: &[vk::Image],
+) -> Result<NativeDraw> {
+    let mut draw = NativeDraw {
+        pipeline: pipeline.pipeline,
+        layout: pipeline.layout,
+        set_layouts: pipeline.set_layouts.clone(),
+        descriptors: Vec::new(),
+        vertex: Vec::new(),
+        index: None,
+        call: request.call,
+        viewport: pipeline.viewport,
+        scissor: pipeline.scissor,
+        push: pipeline.push.clone(),
+        leases: vec![pipeline.lease.clone()],
+    };
+    draw.vertex.extend(pipeline.extra_vertex.iter().cloned());
+    for (key, view) in request.slots {
+        let target = pipeline
+            .slots
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, t)| *t)
+            .with_context(|| format!("lowered pipeline does not map bound slot {key:?}"))?;
+        match (target, view) {
+            (SlotTarget::Unused, _) => {}
+            (_, SlotView::Null) => bail!("{key:?}: null slot read by the lowered program (no null descriptors)"),
+            (SlotTarget::Vertex { binding }, SlotView::Native(b)) => draw.vertex.push((binding, buffer_slice(b, false)?)),
+            (SlotTarget::Vertex { binding }, SlotView::Cpu { ptr, len }) => {
+                let bytes = unsafe { cpu_bytes(*ptr, *len) };
+                draw.vertex.push((binding, upload(image, &bytes, vk::BufferUsageFlags::VERTEX_BUFFER)?));
+            }
+            (SlotTarget::Descriptor { set, binding, ty, sampler, shader_offset_ok }, view) => {
+                let resource = match (ty, view) {
+                    (
+                        vk::DescriptorType::UNIFORM_BUFFER | vk::DescriptorType::STORAGE_BUFFER,
+                        SlotView::Native(b),
+                    ) => DescriptorResource::Buffer(buffer_slice(b, shader_offset_ok)?),
+                    (vk::DescriptorType::UNIFORM_BUFFER | vk::DescriptorType::STORAGE_BUFFER, SlotView::Cpu { ptr, len }) => {
+                        let usage = if ty == vk::DescriptorType::UNIFORM_BUFFER {
+                            vk::BufferUsageFlags::UNIFORM_BUFFER
+                        } else {
+                            vk::BufferUsageFlags::STORAGE_BUFFER
+                        };
+                        let bytes = unsafe { cpu_bytes(*ptr, *len) };
+                        DescriptorResource::Buffer(upload(image, &bytes, usage)?)
+                    }
+                    (
+                        vk::DescriptorType::SAMPLED_IMAGE
+                        | vk::DescriptorType::COMBINED_IMAGE_SAMPLER
+                        | vk::DescriptorType::STORAGE_IMAGE,
+                        SlotView::Native(b @ NativeBinding::Image { image: handle, .. }),
+                    ) => {
+                        ensure!(
+                            !attachments.contains(handle),
+                            "{key:?}: image is also a bound attachment (feedback loop)"
+                        );
+                        ensure!(
+                            ty != vk::DescriptorType::COMBINED_IMAGE_SAMPLER || sampler != vk::Sampler::null(),
+                            "{key:?}: combined sampler without the owner's sampler"
+                        );
+                        let layout_use = if ty == vk::DescriptorType::STORAGE_IMAGE { ImageUse::Storage } else { ImageUse::Sampled };
+                        DescriptorResource::Image { binding: b.clone(), layout_use }
+                    }
+                    (ty, view) => bail!("{key:?}: {view:?} cannot back descriptor {ty:?}"),
+                };
+                draw.descriptors.push(DescriptorWrite { set, binding, ty, sampler, resource });
+            }
+        }
+    }
+    if let Some(binding) = index {
+        let ty = request.index_type.context("index object without an index type")?;
+        draw.index = Some((buffer_slice(&binding, false)?, ty));
+    }
+    Ok(draw)
+}
+
+// ------------------------------------------------------------------- copy
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Region {
+    pub kind: u32,
+    pub object: usize,
+    pub bounds: [u32; 6],
+    pub subresource: u32,
+}
+
+pub(crate) unsafe fn read_region(record: usize) -> Region {
+    unsafe {
+        Region {
+            kind: rd(record + REGION_KIND),
+            object: rd(record + REGION_OBJECT),
+            bounds: std::array::from_fn(|i| rd(record + REGION_BOX + 4 * i)),
+            subresource: rd(record + REGION_SUBRESOURCE),
+        }
+    }
+}
+
+/// Native image behind a copy object (texture backing), by identity.
+#[derive(Clone)]
+pub(crate) struct CopyImage {
+    pub binding: NativeBinding,
+    pub mips: u32,
+    pub layers: u32,
+    pub volume: bool,
+}
+
+#[cfg(not(reader_chokes_fixture))]
+mod owners {
+    use super::*;
+    use crate::startup_prim_texfamily as texfamily;
+
+    /// Texfamily backing by pointer identity, else a registered owner of the
+    /// backing's view record (+0x28).
+    pub(super) unsafe fn copy_image(image: usize, object: usize) -> Result<Option<CopyImage>> {
+        if let Some(backing) = texfamily::resolve_backing(image, object) {
+            let img = &backing.image;
+            let aspect = if img.depth { vk::ImageAspectFlags::DEPTH } else { vk::ImageAspectFlags::COLOR };
+            let flags = unsafe { rd::<u16>(object + BACKING_FLAGS) };
+            let role = if img.usage.contains(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT) {
+                ImageRole::Depth
+            } else if img.usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+                ImageRole::Color
+            } else {
+                ImageRole::Sampled
+            };
+            return Ok(Some(CopyImage {
+                binding: NativeBinding::Image {
+                    owner: "texfamily",
+                    role,
+                    image: img.image,
+                    view: vk::ImageView::null(),
+                    format: img.format,
+                    extent: img.extent,
+                    usage: img.usage,
+                    range: vk::ImageSubresourceRange {
+                        aspect_mask: aspect,
+                        base_mip_level: 0,
+                        level_count: img.mips,
+                        base_array_layer: 0,
+                        layer_count: img.layers,
+                    },
+                    clear: (flags & 0x60 != 0).then_some(backing.clear),
+                    lease: img.clone(),
+                },
+                mips: img.mips,
+                layers: img.layers,
+                volume: backing.desc.kind == 3,
+            }));
+        }
+        let view = unsafe { rd::<usize>(object + OBJECT_VIEW) };
+        if view == 0 {
+            return Ok(None);
+        }
+        Ok(match chokes::resolve_binding(image, view)? {
+            Some(binding @ NativeBinding::Image { range, extent, .. }) => Some(CopyImage {
+                mips: range.level_count,
+                layers: range.layer_count,
+                volume: extent.depth > 1,
+                binding,
+            }),
+            Some(_) => bail!("copy texture object {object:#x} resolves to a native buffer"),
+            None => None,
+        })
+    }
+}
+
+#[cfg(reader_chokes_fixture)]
+pub(crate) mod owners {
+    use super::*;
+    pub(crate) static COPY_IMAGES: Mutex<Vec<(usize, usize, CopyImage)>> = Mutex::new(Vec::new());
+    pub(super) unsafe fn copy_image(image: usize, object: usize) -> Result<Option<CopyImage>> {
+        let all = COPY_IMAGES.lock().ok().context("fixture lock")?;
+        Ok(all.iter().find(|(i, o, _)| *i == image && *o == object).map(|(_, _, c)| c.clone()))
+    }
+}
+
+fn subresource(sub: u32, img: &CopyImage) -> Result<Option<(u32, u32)>> {
+    if sub == u32::MAX {
+        return Ok(None);
+    }
+    let slices = if img.volume { 1 } else { img.layers };
+    let per_plane = img.mips * slices;
+    ensure!(per_plane != 0, "copy image without subresources");
+    ensure!(sub / per_plane == 0, "copy of plane {} (multi-plane not lowered)", sub / per_plane);
+    Ok(Some((sub % img.mips, (sub % per_plane) / img.mips)))
+}
+
+/// COPY entry. Native when both regions name native texture backings.
+pub(crate) unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize) -> Result<u32> {
+    ensure!(ctx != 0 && dst != 0 && src != 0, "null copy argument");
+    let d = unsafe { read_region(dst) };
+    let s = unsafe { read_region(src) };
+    // Src kind 1 = engine CPU bytes (0026A900 first arm); only the
+    // destination object can be native then.
+    let dst_native = if d.object != 0 { unsafe { owners::copy_image(image, d.object)? } } else { None };
+    let src_native = if s.kind != 1 && s.object != 0 { unsafe { owners::copy_image(image, s.object)? } } else { None };
+    if dst_native.is_none() && src_native.is_none() {
+        // Buffer objects owned by rawview/misc behind +0x28 also count.
+        for (region, what) in [(&d, "destination"), (&s, "source")] {
+            if region.object != 0 && !(what == "source" && s.kind == 1) {
+                let view = unsafe { rd::<usize>(region.object + OBJECT_VIEW) };
+                if view != 0 {
+                    if let Ok(Some(NativeBinding::Buffer { .. })) = chokes::resolve_binding(image, view) {
+                        bail!("copy {what} is a native buffer object (buffer copies not lowered here)");
+                    }
+                }
+            }
+        }
+        return Ok(STOCK);
+    }
+    ensure!(s.kind != 1, "CPU-source copy into a native texture is not lowered");
+    let (Some(di), Some(si)) = (dst_native, src_native) else {
+        bail!("mixed stock/native texture copy");
+    };
+    ensure!(
+        unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0,
+        "native copy with pending deferred renderer operations (0026A945 runs them first)"
+    );
+    let NativeBinding::Image { image: dst_img, format: dst_fmt, extent: dst_ext, range: dst_range, .. } = &di.binding else {
+        unreachable!()
+    };
+    let NativeBinding::Image { image: src_img, format: src_fmt, extent: src_ext, range: src_range, .. } = &si.binding else {
+        unreachable!()
+    };
+    ensure!(dst_img != src_img, "copy within one native image is not lowered");
+    ensure!(dst_fmt == src_fmt, "native copy {src_fmt:?} -> {dst_fmt:?} needs the stock format conversion");
+    let aspect = dst_range.aspect_mask;
+    ensure!(aspect == src_range.aspect_mask, "copy between colour and depth aspects");
+    let mut regions = Vec::new();
+    let full = |b: &[u32; 6]| b[3] == b[0] && b[4] == b[1] && b[2] == b[5];
+    match (subresource(d.subresource, &di)?, subresource(s.subresource, &si)?) {
+        (None, None) => {
+            ensure!(full(&d.bounds) && full(&s.bounds), "partial box over all subresources");
+            ensure!(
+                di.mips == si.mips && di.layers == si.layers && dst_ext == src_ext,
+                "whole-resource copy between differently shaped images"
+            );
+            for mip in 0..di.mips {
+                let extent = vk::Extent3D {
+                    width: (dst_ext.width >> mip).max(1),
+                    height: (dst_ext.height >> mip).max(1),
+                    depth: (dst_ext.depth >> mip).max(1),
+                };
+                let layers = |_: ()| vk::ImageSubresourceLayers {
+                    aspect_mask: aspect,
+                    mip_level: mip,
+                    base_array_layer: 0,
+                    layer_count: if di.volume { 1 } else { di.layers },
+                };
+                regions.push(
+                    vk::ImageCopy::default()
+                        .src_subresource(layers(()))
+                        .dst_subresource(layers(()))
+                        .extent(extent),
+                );
+            }
+        }
+        (Some((dmip, dlayer)), Some((smip, slayer))) => {
+            let level = |e: &vk::Extent3D, mip: u32| vk::Extent3D {
+                width: (e.width >> mip).max(1),
+                height: (e.height >> mip).max(1),
+                depth: (e.depth >> mip).max(1),
+            };
+            let span = |b: &[u32; 6], whole: vk::Extent3D, volume: bool| -> Result<(vk::Offset3D, vk::Extent3D)> {
+                if full(b) {
+                    return Ok((vk::Offset3D::default(), whole));
+                }
+                ensure!(b[3] > b[0] && b[4] > b[1], "empty or inverted copy box {b:?}");
+                let depth = if volume { b[5].saturating_sub(b[2]).max(1) } else { 1 };
+                ensure!(volume || (b[2] == 0 && b[5] <= 1), "slice range in a 2D copy box {b:?}");
+                Ok((
+                    vk::Offset3D { x: b[0] as i32, y: b[1] as i32, z: if volume { b[2] as i32 } else { 0 } },
+                    vk::Extent3D { width: b[3] - b[0], height: b[4] - b[1], depth },
+                ))
+            };
+            let (doff, dext) = span(&d.bounds, level(dst_ext, dmip), di.volume)?;
+            let (soff, sext) = span(&s.bounds, level(src_ext, smip), si.volume)?;
+            ensure!(dext == sext, "scaled copy {sext:?} -> {dext:?} is not lowered");
+            let inside = |o: vk::Offset3D, e: vk::Extent3D, w: vk::Extent3D| {
+                o.x as u32 + e.width <= w.width && o.y as u32 + e.height <= w.height && o.z as u32 + e.depth <= w.depth
+            };
+            ensure!(
+                inside(doff, dext, level(dst_ext, dmip)) && inside(soff, sext, level(src_ext, smip)),
+                "copy box outside the subresource"
+            );
+            ensure!(dmip < di.mips && smip < si.mips, "copy mip outside the native image");
+            regions.push(
+                vk::ImageCopy::default()
+                    .src_subresource(vk::ImageSubresourceLayers { aspect_mask: aspect, mip_level: smip, base_array_layer: slayer, layer_count: 1 })
+                    .src_offset(soff)
+                    .dst_subresource(vk::ImageSubresourceLayers { aspect_mask: aspect, mip_level: dmip, base_array_layer: dlayer, layer_count: 1 })
+                    .dst_offset(doff)
+                    .extent(dext),
+            );
+        }
+        _ => bail!("copy between one subresource and all subresources"),
+    }
+    let (dst_binding, src_binding) = (di.binding.clone(), si.binding.clone());
+    let (dst_img, src_img) = (*dst_img, *src_img);
+    chokes::with_recording(image, &mut |rec| {
+        chokes::use_image(rec, image, &src_binding, ImageUse::TransferSrc)?;
+        chokes::use_image(rec, image, &dst_binding, ImageUse::TransferDst)?;
+        unsafe {
+            rec.device.cmd_copy_image(
+                rec.command,
+                src_img,
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                dst_img,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                &regions,
+            );
+        }
+        Ok(())
+    })?;
+    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    Ok(NATIVE)
+}
+
+// ---------------------------------------------------------------- exports
+
+fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice reader draw {name} stop: {error:#}");
+            STOP
+        }
+        Err(_) => {
+            eprintln!("SkylineVice reader draw {name} panicked");
+            STOP
+        }
+    }
+}
+
+/// Entry bridge for 0008DF30 / 0006E830 / 0026A900. `op` is the entry VA.
+/// Draws: (ctx, a, b, c) = stock (rdi, esi, edx, ecx). Copy: (ctx, dst, src).
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx: usize, a: usize, b: usize, c: usize) -> u32 {
+    match op {
+        OP_DRAW_INDEXED => bridge("DRAW-INDEXED 0008DF30", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
+        OP_DRAW_AUTO => bridge("DRAW-AUTO 0006E830", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
+        OP_COPY => bridge("COPY 0026A900", || unsafe { copy_entry(image, ctx, a, b) }),
+        _ => {
+            eprintln!("SkylineVice reader draw: unknown op {op:#x}");
+            STOP
+        }
+    }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "bvh-convert"
+version = "0.1.0"
+edition = "2021"
+description = "PS5 baked BVH4 (zbdr, PSR_BVHL) resource parser and neutral-format writer (prototype, standalone)"
+
+[dependencies]
+miniz_oxide = "0.8"
+
+[workspace]

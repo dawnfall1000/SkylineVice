@@ -370,7 +370,7 @@ fn require_fingerprint(bytes: &[u8], expected: u64, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn lower_program(readiness: &EffectReadiness) -> Result<[Vec<u32>; 2]> {
+pub(crate) fn lower_program(readiness: &EffectReadiness) -> Result<[Vec<u32>; 2]> {
     let bytes = readiness.catalog().bytes();
     let im = readiness
         .effect("im")

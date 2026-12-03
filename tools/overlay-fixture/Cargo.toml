@@ -1,0 +1,15 @@
+[package]
+name = "skylinevice-overlay-fixture"
+version = "0.1.0"
+edition = "2024"
+
+# Standalone: not part of the arena-host or root workspaces. Build with
+#   cargo build --release --target-dir D:/SkylineVice/target/wk-overlay
+[workspace]
+
+[dependencies]
+anyhow = "1"
+ash = "0.38"
+egui = "=0.35.0"
+png = "0.18"
+sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }

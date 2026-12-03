@@ -318,6 +318,7 @@ def compile_fixture():
         '__FORMATS__': (src / 'startup_prim_formats.rs').as_posix(),
         '__SRC__': SRC.as_posix(),
     }
+    placement = placement.replace('#[path = "__FORMATS__"]\nmod startup_prim_formats;', '')
     build = FIXTURE.replace('__PLACEMENT__', placement)
     for placeholder, replacement in replacements.items():
         build = build.replace(placeholder, replacement)

@@ -4,6 +4,7 @@ use std::ffi::{c_char, c_void};
 use std::sync::OnceLock;
 
 mod audio_out2;
+mod startup_audioout_adapter;
 mod display;
 #[allow(dead_code)] // Only the startup control is admitted by the title.
 mod engine_streaming;
@@ -52,6 +53,8 @@ mod startup_frame_output;
 mod startup_im_resources;
 mod startup_input;
 mod startup_output;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_upscale;
 mod startup_scene_mips;
 #[allow(dead_code)] // Root update and bind producers remain guarded.
 mod startup_post_default_roots;
@@ -76,6 +79,7 @@ mod startup_row180_default_buffer;
 
 mod startup_row180_ph_g2;
 mod startup_row180_ph_g3;
+mod startup_row180_c08fix;
 mod startup_row180_ph_g5;
 mod startup_row180_descriptor_banks;
 mod startup_row180_tiled_buffers;
@@ -93,20 +97,65 @@ mod startup_row180_named_scopes;
 // first; viewlists before its producers; teardown order in retire_prim_owners.
 #[allow(dead_code)] // Depth/view-type helpers await their attachment owners.
 mod startup_prim_formats;
+mod startup_postgroup;
+mod startup_postgroup_map;
 #[allow(dead_code)] // Lanes/recipes are wired per producer as readers are lowered.
 mod startup_prim_viewlists;
+mod startup_ui_deferred_views;
+mod startup_ui_shader_fuse;
 #[allow(dead_code)] // No retail route enrolled yet (handoff-prim-textureview.md).
 mod startup_prim_textureview;
 #[allow(dead_code)] // ADMISSIONS empty; reached through the raw-view dispatcher.
 mod startup_prim_typedgrid;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_ambient_compute;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_ambient_sky;
+mod startup_postgroup_sites;
 #[allow(dead_code)] // acquire/status are the API for not-yet-lowered binders.
 mod startup_prim_rawview;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_prim_bindreaders;
 #[allow(dead_code)]
 mod startup_prim_keyedtarget;
+mod startup_row180_c07c08;
 #[allow(dead_code)]
 mod startup_prim_texfamily;
+#[allow(dead_code)] // C06–C09 census only; strict TexFamily admission stays detached.
+mod startup_row180_c06c09;
+mod startup_row180_c06c09_readers;
+mod startup_row180_c08_readers;
+mod startup_row180_c08_triple;
+mod startup_row180_c08_post;
 #[allow(dead_code)]
 mod startup_prim_misc;
+mod startup_rawview_pool;
+mod startup_row180_next4;
+mod startup_crenderer_init;
+mod startup_reader_chokes;
+mod startup_reader_draws;
+mod startup_menu_providers;
+// Compiled for fixtures/export; the typed publisher is not installed in retail.
+mod startup_sf_publish;
+mod startup_row181_rest;
+mod startup_row181_terrain_consumers;
+mod startup_row181_terrain_copy;
+mod startup_row181_terrain_compute;
+mod startup_row189_rest;
+mod startup_row180_c26;
+mod startup_row180_c26_planner;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_toolkit_ops;
+#[path = "startup_row180_tailA.rs"]
+mod startup_row180_tail_a;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_frame_completion;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod startup_cmd_recorders;
+// Compiled for fixtures/export; the retail lane entry remains with cmd_recorders.
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[allow(dead_code)]
+mod startup_lane_tickets;
 mod startup_row181_indices;
 mod startup_row181_vertices;
 mod startup_row189_vfx_vbuffer;
@@ -173,6 +222,7 @@ mod streaming_memory;
 mod stream_decode;
 #[allow(dead_code)] // Title GPU consumers still need verified streaming layouts.
 mod stream_upload;
+mod startup_ui_texture;
 
 const BASE: usize = 0xFA00000000;
 const BYTES: usize = 20 * 1024 * 1024;
@@ -283,13 +333,45 @@ mod startup_deferred_lighting_buffers;
 
 /// Root owners consulted by the raw-view primitive (`0135DB40`). Idempotent.
 fn register_prim_root_resolvers() -> anyhow::Result<()> {
-    startup_prim_rawview::register_root_resolver(prim_row252_root)
+    startup_prim_texfamily::register_upload_observers(
+        startup_reader_chokes::tracked_upload_layout,
+        |image, handle, layout| match layout {
+            Some(layout) => startup_reader_chokes::adopt_layout(
+                image, handle, layout,
+                ash::vk::PipelineStageFlags2::ALL_TRANSFER,
+                ash::vk::AccessFlags2::TRANSFER_WRITE,
+            ),
+            None => startup_reader_chokes::adopt_partial_upload(image, handle),
+        },
+    );
+    startup_prim_texfamily::register_retirement_observers(
+        |image, backing, vk_image| {
+            startup_ui_texture::retire_backing(image, backing);
+            if let Err(error) = startup_reader_chokes::forget_vk_image(image, vk_image) {
+                eprintln!("SkylineVice retire reader image layout: {error:#}");
+            }
+        },
+        |image| {
+            if let Err(error) = startup_reader_chokes::retire_image(image) {
+                eprintln!("SkylineVice retire reader image state: {error:#}");
+            }
+            startup_ui_texture::retire_all(image);
+        },
+    );
+    startup_prim_rawview::register_root_resolver(prim_row252_root)?;
+    startup_row181_rest::register_terrain_root_resolver()
 }
 
 /// Row-252 placement as a raw-view root owner: a guest backing (`root`) that
 /// the placement owner placed as a native buffer. Pass-free lookup (stock
 /// view construction happens outside a pass); the clone is the lease.
 fn prim_row252_root(image: usize, root: usize) -> Option<startup_prim_rawview::RootBacking> {
+    if unsafe { startup_row181_terrain_consumers::is_page_table_root(image, root) } {
+        return None; // BA58 is validated and claimed only by the specialized terrain resolver.
+    }
+    if let Some(keyed) = startup_row180_c07c08::keyed_buffer_root(image, root) {
+        return Some(keyed);
+    }
     use crate::startup_output::startup_transient_transition::row252_placement as p;
     let t = p::find_placed_transient(image as *const u8, p::TransientKey::Guest { backing: root })
         .ok()
@@ -313,11 +395,25 @@ fn prim_row252_root(image: usize, root: usize) -> Option<startup_prim_rawview::R
 /// Called with the device idle; returns whether any owner held objects.
 fn retire_prim_owners(device: &ash::Device) -> bool {
     let mut live = startup_prim_rawview::retire_device();
+    live |= startup_row180_c08_triple::retire_device();
     live |= startup_prim_textureview::retire_device();
+    live |= startup_ui_deferred_views::retire_device();
     live |= startup_prim_viewlists::retire_device();
+    live |= startup_targets::startup_row189_visibility_attachment::retire_device();
+    live |= startup_row189_rest::retire_device();
     live |= startup_prim_misc::retire_device(device);
+    live |= startup_rawview_pool::retire_device(device);
+    live |= startup_row180_next4::retire_device();
+    live |= startup_menu_providers::retire_device();
+    live |= startup_ambient_compute::retire_device();
     live |= startup_prim_typedgrid::retire_device();
+    live |= startup_postgroup_sites::retire_device();
+    live |= startup_row180_tail_a::retire_device();
+    live |= startup_row180_c26::retire_device();
+    live |= startup_row180_c26_planner::retire_device();
+    live |= startup_row181_rest::retire_terrain_pages();
     live |= startup_prim_keyedtarget::retire_device();
+    startup_targets::startup_row181_river::drain();
     live |= startup_prim_texfamily::retire_device();
     live
 }

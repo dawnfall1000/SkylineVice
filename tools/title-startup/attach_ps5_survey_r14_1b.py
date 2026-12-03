@@ -1,0 +1,46 @@
+"""Diagnostic frontier for trailmapRender's unlowered parameter-wrapper constructor.
+
+This does not replace the constructor. It stops before the stock consumer reads
+an owned pass-table shell as a fully constructed console effect. Other callers
+and stock effects replay the original call, including its guest return word.
+"""
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+EXPORTS = (b"skylinevice_row180_passtables_is_effect",)  # existing IAT ordinal
+SITE = 0x03948ED5
+RETURN = 0x0637E44B
+CTOR = 0x03949320
+WINDOWS = (
+    (SITE, "e846040000"),
+    (0x03948ECD, "4c89f74889de31d2"),  # wrapper, effect, mode=0
+    (0x0637E438, "488d3d53578d03488905d2490a05e8e5a95cfd"),
+    (0x09C53B92, "747261696c6d617072656e64657200"),  # trailmaprender
+    (0x03949343, "488b1680b830f5ffff000fb74a06"),  # effect+0 -> header+6
+)
+
+
+def install_survey_r14_1b(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
+    for elf, stock in WINDOWS:
+        raw = bytes.fromhex(stock)
+        if read_instructions(_pe(elf), len(raw)) != raw:
+            raise ValueError(f"Unexpected trailmapRender parameter wrapper bytes at ELF {elf:#010x}")
+    base = scene_code_rva + len(scene_code)
+    stock = WINDOWS[0][1]
+    t = _Thunk(base, _pe(SITE), stock, {"owned": export_iat_rva(EXPORTS[0])})
+    t.rel("488d05", _pe(RETURN))  # lea rax,[rip+expected wrapper caller return]
+    t.emit("48394508")           # cmp [rbp+8],rax
+    t.rel("0f85", "stock")       # other wrapper loads are not this diagnosis
+    t.image()                     # rdi = image; rsi = original effect
+    t.call("owned")
+    t.emit("85c0")               # test eax,eax
+    t.rel("0f85", "reject")
+    t.at("stock")
+    t.restore()
+    t.emit("50")                 # push rax
+    t.rel("488d05", _pe(SITE + 5))
+    t.emit("48870424")           # xchg [rsp], rax: original return PC, original RAX
+    t.rel("e9", _pe(CTOR))
+    code = t.finish()
+    app_retarget(_pe(SITE), stock, base, b"\xe9")
+    scene_code.extend(code)

@@ -58,8 +58,8 @@ class Elf:
 
 
 def windows():
-    wins = [(elf, bytes.fromhex(raw)) for elf, raw, _ in (
-        (*mod._STRUCTURED_CALL, 0), (*mod._READ_VIEW, 0), (*mod._RANGE_CALL, 0), (*mod._RETIRE, 0))]
+    wins = [(elf, bytes.fromhex(raw)) for elf, raw in (
+        mod._STRUCTURED_CALL, mod._STRUCTURED_SIBLING_CALL, mod._READ_VIEW, mod._RANGE_CALL, mod._RETIRE)]
     wins += [(elf, bytes.fromhex(raw)) for elf, raw in mod._ANCHORS]
     wins += [(elf, bytes.fromhex(raw)) for elf, raw in mod._TABLES]
     return wins
@@ -114,8 +114,9 @@ def run(elf, baseline, stage, dll_path):
           'in ELF, baseline PE and staged PE (TXD jump at 002F267E tolerated in the stage)')
     for name, image in (('baseline', baseline), ('stage', stage)):
         code, imports, patches = install(image.read)
-        assert len(patches) == 4 and set(imports) == set(mod.EXPORTS), imports
-        print(f'installer on {name} PE: 4 cuts, {len(code)} thunk bytes')
+        assert len(patches) == 5 and PE(mod._STRUCTURED_SIBLING_CALL[0]) in patches
+        assert set(imports) == set(mod.EXPORTS), imports
+        print(f'installer on {name} PE: {len(patches)} cuts, {len(code)} thunk bytes')
     code, imports, patches = install(baseline.read)
     # Every damaged byte of every window and anchor is rejected before any retarget.
     for va, raw in windows() + [(lo, b'') for lo, _hi, _d in mod._BODIES]:

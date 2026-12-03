@@ -298,8 +298,10 @@ unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> O
                 .ok()
                 .map(|_| outer)
         }
-        TEXTURE_ENTRY => TEXTURE_RETURNS.binary_search(&elf).ok().map(|_| elf),
-        BUFFER_ENTRY => BUFFER_RETURNS.binary_search(&elf).ok().map(|_| elf),
+        // 0386AD90's eight extras already publish through the deferred-frame bank at 0386B19A.
+        // Only the disjoint C08 return may use the keyed texture fallback here.
+        TEXTURE_ENTRY => TEXTURE_RETURNS.binary_search(&elf).ok().map(|_| elf).or_else(|| (elf == 0x0632_6E9A && crate::startup_output::startup_row180_next2::extra_texture_return(elf)).then_some(elf)),
+        BUFFER_ENTRY => BUFFER_RETURNS.binary_search(&elf).ok().map(|_| elf).or_else(|| crate::startup_output::startup_row180_next2::extra_buffer_return(elf).then_some(elf)),
         _ => None,
     }
 }

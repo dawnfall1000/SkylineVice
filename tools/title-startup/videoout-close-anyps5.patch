@@ -1,0 +1,35 @@
+--- a/core/libs/prx/libSceVideoOut/src/Output.cpp
++++ b/core/libs/prx/libSceVideoOut/src/Output.cpp
+@@ -1,6 +1,7 @@
+ #include "prx/libSceVideoOut/include/VideoOut.hpp"
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <charconv>
+ #include <cmath>
+ #include <cerrno>
+@@ -126,6 +127,8 @@
+     }
+ }
+ 
++static std::atomic<bool> g_videoOutEverOpened{false};
++
+ extern "C" {
+ 
+ int APS5_VABI sceVideoOutOpen(int userId, int busType, int index, const void* param) try {
+@@ -142,12 +145,15 @@
+     }
+     const int handle = VideoOutDriver::Get().Open(busType);
+     if (handle < 0) return VIDEO_OUT_ERROR_RESOURCE_BUSY;
++    g_videoOutEverOpened.store(true);
+     return handle;
+ } catch (const ProcessShutdown&) {
+     LibcAwaitExit_nid_postfix();
+ }
+ 
+ int APS5_VABI sceVideoOutClose(int handle) try {
++    if (handle <= 0 || handle >= VIDEO_OUT_NUM_MAX || !g_videoOutEverOpened.load()) return VIDEO_OUT_ERROR_INVALID_HANDLE;
++    if (!VideoOutDriver::Get().HasConfig(handle)) return VIDEO_OUT_ERROR_INVALID_HANDLE;
+     return VideoOutDriver::Get().Close(handle) ? 0 : VIDEO_OUT_ERROR_INVALID_HANDLE;
+ } catch (const ProcessShutdown&) {
+     LibcAwaitExit_nid_postfix();

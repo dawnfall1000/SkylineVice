@@ -363,7 +363,7 @@ pub(crate) unsafe fn finish_written_primary(
             }
         }
         let capture = frame.frame_capture.take();
-        let output_generation = frame.submit_selected_primary();
+        let output_generation = frame.submit_selected_primary(image);
         if let Some(capture) = capture
             && frame.submission.as_ref().is_some_and(|(_, receipt)| {
                 receipt.submitted.key() == write.frame

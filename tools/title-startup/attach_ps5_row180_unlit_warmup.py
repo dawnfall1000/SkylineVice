@@ -1,0 +1,86 @@
+"""Row 180's unlit effect publication and exact warm / frame consumers."""
+import struct
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+PUBLISH = 0x02F36BFC
+PUBLISH_END = 0x02F36CF7
+PUBLISH_DIGEST = 'f2d89847b1c8137eeb11eae1de284ed547bfde2d8969bba6f325ee2c2f1eaab7'
+WARM = 0x064D8A69
+FRAME_BIND = 0x036B7DE5
+EXPORTS = tuple(b'skylinevice_row180_unlit_' + n for n in (b'publish', b'warm', b'is_native'))
+WINDOWS = {WARM: 'e8e2860602', FRAME_BIND: 'e8a662b2fd'}
+ANCHORS = {
+    0x06F653B3: 'e88817fdfb',
+    0x064E8D28: 'e8639dfeff',
+    0x064D8A38: '488b35e96d8d050fb615ea6d8d054c8b058394ef07',
+    0x064D8A6E: '4d8b7c2408418b742404488d95c0fbffff4c89e94c89ffe8168506024d85ff',
+    0x036B7DB8: '4c8b35697a6f08',
+    0x036B7DD2: '0fb615577a6f084c89f731c9488bb0d8ffffff',
+    0x011DE090: '4c8b87680c0000',
+    0x08541184: '488bbe980c0000',
+    0x02C1EC02: '488905c7327b0b',
+}
+
+
+def emit_unlit_publication(export_iat_rva):
+    """Use in place of (not layered on) the existing inline unlit-state arm."""
+    code = bytearray()
+
+    def rel(op, target):
+        code.extend(bytes.fromhex(op))
+        code.extend(struct.pack('<i', target - (_pe(PUBLISH) + len(code) + 4)))
+
+    rel('488d3d', 0)                              # RDI: mapped title base
+    code.extend(bytes.fromhex('488b7508'))        # RSI: original producer return
+    rel('ff15', export_iat_rva(EXPORTS[0]))
+    code.extend(bytes.fromhex('84c075020f0b'))    # existing native-owner failure
+    rel('e9', _pe(PUBLISH_END))
+    return code
+
+
+def install_row180_unlit_warmup(scene_code, scene_code_rva, export_iat_rva,
+                                app_retarget, read_instructions):
+    for elf, raw in (WINDOWS | ANCHORS).items():
+        expected = bytes.fromhex(raw)
+        if read_instructions(_pe(elf), len(expected)) != expected:
+            raise ValueError(f'Unexpected unlit warmup bytes at ELF {elf:#010x}')
+    iats = {key: export_iat_rva(name) for key, name in zip(('warm', 'frame'), EXPORTS[1:], strict=True)}
+    pending, blob = [], bytearray()
+    for elf, raw in WINDOWS.items():
+        base = scene_code_rva + len(scene_code) + len(blob)
+        t = _Thunk(base, _pe(elf), raw, iats)
+        if elf == WARM:
+            # RDI replaced with image; original RSI effect, EDX selector,
+            # ECX topology and R8 layout. R9 carries the exact worker return.
+            t.emit('4d85c9')
+            t.rel('0f85', 'reject')
+            t.emit('4c8b4d08')
+            t.image()
+            t.call('warm')
+            t.emit('85c0')
+            t.rel('0f84', 'stock')
+            t.emit('83f801')
+            t.rel('0f85', 'reject')
+            t.restore()
+            t.emit('41bf00000000')               # no guest temporary rows to free
+            t.resume(0x064D8A8A)                 # preserve both original list frees
+            stock = 0x08541150
+        else:
+            t.emit('4889fe')                     # classify exact bound effect
+            t.image()
+            t.call('frame')
+            t.emit('85c0')
+            t.rel('0f85', 'reject')              # no native renderer for this batch
+            stock = 0x011DE090
+        t.at('stock')
+        t.restore()
+        t.emit('50')
+        t.rel('488d05', _pe(elf + 5))
+        t.emit('48870424')                       # exact stock return word, RAX intact
+        t.rel('e9', _pe(stock))
+        blob.extend(t.finish())
+        pending.append((_pe(elf), raw, base, b'\xe9'))
+    for patch in pending:
+        app_retarget(*patch)
+    scene_code.extend(blob)

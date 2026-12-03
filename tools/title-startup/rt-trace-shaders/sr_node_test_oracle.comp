@@ -1,0 +1,60 @@
+// VALIDATION ORACLE ONLY (never dispatched by the title path): the RDNA2
+// triangle-node result of image_bvh_intersect_ray (numerator and denominator of
+// the hit distance, numerators of the barycentrics of the input triangle's
+// second and third vertices) as a division-free watertight test. Every
+// operation is `precise`, so the CPU reference in startup_rt_trace.rs
+// (reference::rdna2::triangle) must match bit for bit. Ratios, not scales, are
+// what the console shaders consume; hardware rounding and scale are unknown.
+#version 460
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Cases { float cases[]; };   // 16 floats: v0 v1 v2 origin dir, pad
+layout(set = 0, binding = 1, std430) writeonly buffer Results { float results[]; }; // 4 floats
+layout(push_constant) uniform P { uint count; } pc;
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.count) return;
+    uint b = i * 16u;
+    precise vec3 v0 = vec3(cases[b], cases[b+1u], cases[b+2u]);
+    precise vec3 v1 = vec3(cases[b+3u], cases[b+4u], cases[b+5u]);
+    precise vec3 v2 = vec3(cases[b+6u], cases[b+7u], cases[b+8u]);
+    precise vec3 o = vec3(cases[b+9u], cases[b+10u], cases[b+11u]);
+    precise vec3 d = vec3(cases[b+12u], cases[b+13u], cases[b+14u]);
+    int kz = 0;
+    if (abs(d.y) > abs(d.x)) kz = 1;
+    if (abs(d.z) > abs(d[kz])) kz = 2;
+    int kx = kz + 1; if (kx == 3) kx = 0;
+    int ky = kx + 1; if (ky == 3) ky = 0;
+    if (d[kz] < 0.0) { int t = kx; kx = ky; ky = t; }
+    precise float dz = d[kz];
+    precise float sx = d[kx];
+    precise float sy = d[ky];
+    precise vec3 a = v0 - o;
+    precise vec3 bb = v1 - o;
+    precise vec3 c = v2 - o;
+    precise float ax = a[kx] * dz;  precise float ax2 = sx * a[kz];  precise float axp = ax - ax2;
+    precise float ay = a[ky] * dz;  precise float ay2 = sy * a[kz];  precise float ayp = ay - ay2;
+    precise float bx = bb[kx] * dz; precise float bx2 = sx * bb[kz]; precise float bxp = bx - bx2;
+    precise float by = bb[ky] * dz; precise float by2 = sy * bb[kz]; precise float byp = by - by2;
+    precise float cx = c[kx] * dz;  precise float cx2 = sx * c[kz];  precise float cxp = cx - cx2;
+    precise float cy = c[ky] * dz;  precise float cy2 = sy * c[kz];  precise float cyp = cy - cy2;
+    precise float u1 = cxp * byp; precise float u2 = cyp * bxp; precise float U = u1 - u2;
+    precise float v1_ = axp * cyp; precise float v2_ = ayp * cxp; precise float V = v1_ - v2_;
+    precise float w1 = bxp * ayp; precise float w2 = byp * axp; precise float W = w1 - w2;
+    vec4 r = vec4(1.0 / 0.0, 1.0, 0.0, 0.0);
+    bool anyNeg = (U < 0.0) || (V < 0.0) || (W < 0.0);
+    bool anyPos = (U > 0.0) || (V > 0.0) || (W > 0.0);
+    precise float uv = U + V;
+    precise float det = uv + W;
+    if (!(anyNeg && anyPos) && det != 0.0) {
+        precise float t1 = U * a[kz]; precise float t2 = V * bb[kz]; precise float t3 = W * c[kz];
+        precise float t12 = t1 + t2; precise float tnum = t12 + t3;
+        // |dz| keeps the denominator's sign equal to the winding sign; the
+        // matching sign of dz moves into the distance numerator (exact negation).
+        precise float adz = abs(dz);
+        precise float tnum2 = (dz < 0.0) ? -tnum : tnum;
+        precise float tden = det * adz;
+        precise float un = V * adz; precise float vn = W * adz;
+        r = vec4(tnum2, tden, un, vn);
+    }
+    results[i * 4u] = r.x; results[i * 4u + 1u] = r.y; results[i * 4u + 2u] = r.z; results[i * 4u + 3u] = r.w;
+}

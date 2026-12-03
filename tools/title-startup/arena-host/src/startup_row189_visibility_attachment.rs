@@ -1,20 +1,42 @@
 //! Row 189 keyed visibility image, retail ELF 0386D4B3. The stock wrapper
 //! computes the extent (including any provider override) before our cut.
-//! Keep the same null guest cells + native leases as the scaled target owner.
-//! Unlike the mirrored deferred targets, there is no stock backing/node to
-//! enroll with the existing placement guard. Keep that frontier explicit.
+//! The guest cells stay null. Row 252 owns the backing and viewlists owns
+//! the deferred views; no eager duplicate backing is allocated.
 
-use super::{AttachmentBinding, AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
 use crate::renderer_memory::with_startup_device;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_output::effect_bridge_result;
+use crate::startup_output::{
+    effect_bridge_result,
+    startup_transient_transition::row252_placement::{
+        PlacedHandle, PlacedTransient, TransientKey, find_placed_transient,
+        withdraw_native_transient,
+    },
+};
+use crate::startup_prim_formats::engine_format_to_vk;
+use crate::startup_prim_viewlists::{
+    self as views, FreshTexture2D, OwnerKey, ResidentView, ViewBinding, ViewError, ViewInput,
+    ViewKey, ViewLane, ViewRecord,
+};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
 
 const SHIFT: usize = 0x10000;
 const CALLER_RVA: usize = 0x0252_35f4 + SHIFT;
-const CELL_RVA: usize = 0x0d06_9c00 + SHIFT;
+const CELL: usize = 0x0d06_9c00;
+const CELL_RVA: usize = CELL + SHIFT;
+const PASS: u32 = 0x2e;
+const ORDINAL: u16 = 0;
+const REGISTRATIONS: [u32; 5] = [
+    0x0252_3727,
+    0x0252_3735,
+    0x0252_37a5,
+    0x0252_37ee,
+    0x0252_387c,
+];
+static GENERATION: AtomicU64 = AtomicU64::new(1);
 const OPTIONS: [u8; 10] = [1, 0, 1, 3, 0xff, 0, 1, 0, 0, 0x13];
 const GUARDS: [u32; 13] = [
     0x011d_8be6,
@@ -37,99 +59,201 @@ const REJECT: u32 = 2;
 const EMPTY: u32 = 3;
 const ALLOCATION_FAILURE: u32 = 4;
 
-pub(crate) struct VisibilityAttachment {
-    // The full-range views must be dropped before the image and its memory.
-    sampled: OwnedImageView,
-    storage: OwnedImageView,
-    root: OwnedAttachment,
+struct Owner {
+    image: usize,
+    key: Option<OwnerKey>, // None = stock zero extent, no enrollment.
+}
+static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
+
+struct PlacedViewLease {
+    device: ash::Device,
+    view: vk::ImageView,
+    _root: PlacedTransient,
+}
+impl Drop for PlacedViewLease {
+    fn drop(&mut self) {
+        unsafe { self.device.destroy_image_view(self.view, None) };
+    }
 }
 
-impl VisibilityAttachment {
-    /// Both ordinals are 0x2e (packed key 0x002e002e). Not a placement receipt.
-    pub(crate) const PASS_SPAN: (u16, u16) = (0x2e, 0x2e);
-
-    fn create(extent: vk::Extent2D) -> Result<Arc<Self>> {
-        with_startup_device(|instance, physical, device| {
-            let color = vk::ImageUsageFlags::COLOR_ATTACHMENT;
-            let sampled = vk::ImageUsageFlags::SAMPLED;
-            let storage = vk::ImageUsageFlags::STORAGE;
-            // Engine 03 -> AGC 4B, RGBA routing, layout 14 / UINT class 4.
-            let format = vk::Format::R32G32B32A32_UINT;
-            let required = vk::FormatFeatureFlags::COLOR_ATTACHMENT
-                | vk::FormatFeatureFlags::SAMPLED_IMAGE
-                | vk::FormatFeatureFlags::STORAGE_IMAGE;
-            // SAFETY: the pool lends the associated live physical device.
-            let supported =
-                unsafe { instance.get_physical_device_format_properties(physical, format) }
-                    .optimal_tiling_features;
-            ensure!(
-                supported.contains(required),
-                "visibility {format:?} optimal-tiling features missing {:?}",
-                required & !supported
-            );
-            let spec = AttachmentSpec {
-                extent,
-                format,
-                usage: color | sampled | storage,
-                samples: vk::SampleCountFlags::TYPE_1,
-                range: vk::ImageSubresourceRange::default()
+fn materialize(
+    image: usize,
+    usage: vk::ImageUsageFlags,
+    layout: vk::ImageLayout,
+) -> Result<ResidentView, ViewError> {
+    let root = find_placed_transient(
+        image as *const u8,
+        TransientKey::Native {
+            cell: CELL,
+            ordinal: ORDINAL,
+        },
+    )
+    .map_err(|_| ViewError::Registry)?
+    .ok_or(ViewError::NotReady)?;
+    let PlacedHandle::Image {
+        image,
+        format,
+        usage: flags,
+        ..
+    } = root.handle
+    else {
+        return Err(ViewError::Invalid);
+    };
+    if !flags.contains(usage) {
+        return Err(ViewError::Invalid);
+    }
+    let lease = with_startup_device(|_, _, device| {
+        let mut restriction = vk::ImageViewUsageCreateInfo::default().usage(usage);
+        let info = vk::ImageViewCreateInfo::default()
+            .image(image)
+            .format(format)
+            .view_type(vk::ImageViewType::TYPE_2D)
+            .subresource_range(
+                vk::ImageSubresourceRange::default()
                     .aspect_mask(vk::ImageAspectFlags::COLOR)
                     .level_count(1)
                     .layer_count(1),
-                // Metadata only; first writer decides load/clear and transitions.
-                clear: StartupClear::UintColor([0; 4]),
-            };
-            // SAFETY: the renderer lends the live Vulkan device under its lock.
-            let root = unsafe {
-                OwnedAttachment::create_with_view_usage(instance, physical, device, spec, color)
-            }?;
-            let sampled = unsafe { OwnedImageView::create(&root, sampled) }?;
-            let storage = unsafe { OwnedImageView::create(&root, storage) }?;
-            Ok(Arc::new(Self {
-                sampled,
-                storage,
-                root,
-            }))
-        })
-    }
-
-    pub(crate) fn attachment(&self) -> AttachmentBinding<'_> {
-        self.root.spec.binding(&self.root.image, &self.root.view)
-    }
-
-    pub(crate) fn sampled_view(&self) -> vk::ImageView {
-        self.sampled.view
-    }
-
-    pub(crate) fn storage_view(&self) -> vk::ImageView {
-        self.storage.view
-    }
-
-    pub(crate) fn retain_for_recording(
-        self: &Arc<Self>,
-        commands: &mut FrameCommands,
-        frame: FrameGeneration,
-    ) -> Result<()> {
-        commands.retain(frame, Arc::clone(self) as Arc<dyn Send + Sync>)
-    }
+            )
+            .push_next(&mut restriction);
+        let view = unsafe { device.create_image_view(&info, None) }?;
+        Ok(Arc::new(PlacedViewLease {
+            device: device.clone(),
+            view,
+            _root: root,
+        }))
+    })
+    .map_err(|_| ViewError::RebuildFailed)?;
+    // These are binding layouts, not a transition receipt. The draw owns the barrier.
+    Ok(ResidentView {
+        binding: ViewBinding::Image {
+            view: lease.view,
+            layout,
+        },
+        lease,
+    })
 }
 
-struct Owner {
-    image: usize,
-    // None is an admitted zero-extent result, not a successfully created image.
-    target: Option<Arc<VisibilityAttachment>>,
-}
-
-static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
-
-pub(crate) fn acquire(image: usize) -> Result<Option<Arc<VisibilityAttachment>>> {
+pub(crate) fn resolve_view(image: usize, lane: ViewLane) -> Result<Option<Arc<ResidentView>>> {
     let state = OWNER
         .lock()
-        .map_err(|_| anyhow::anyhow!("visibility owner lock poisoned"))?;
-    Ok(state
+        .ok()
+        .context("visibility owner lock poisoned")?;
+    let Some(key) = state
         .as_ref()
-        .filter(|owner| owner.image == image)
-        .and_then(|owner| owner.target.clone()))
+        .filter(|o| o.image == image)
+        .and_then(|o| o.key)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(views::resolve(
+        lane,
+        ViewKey {
+            owner: key,
+            slot: 0,
+        },
+    )?))
+}
+
+/// Device teardown runs after viewlists drains and the device is idle.
+pub(crate) fn retire_device() -> bool {
+    let mut state = OWNER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(owner) = state.take() else {
+        return false;
+    };
+    if owner.key.is_none() {
+        return false;
+    }
+    if let Err(error) = withdraw_native_transient(owner.image as *const u8, CELL, ORDINAL) {
+        eprintln!("SkylineVice visibility device teardown: {error:#}");
+    }
+    true
+}
+
+fn enroll(image: usize, extent: vk::Extent2D) -> Result<OwnerKey> {
+    let key = OwnerKey {
+        image,
+        cell: CELL as u64,
+        generation: GENERATION
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |x| x.checked_add(1))
+            .ok()
+            .context("visibility generation exhausted")?,
+    };
+    let mapped = engine_format_to_vk(3, 0).context("visibility engine format 03")?;
+    let required = vk::FormatFeatureFlags::COLOR_ATTACHMENT
+        | vk::FormatFeatureFlags::SAMPLED_IMAGE
+        | vk::FormatFeatureFlags::STORAGE_IMAGE;
+    let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
+        | vk::ImageUsageFlags::SAMPLED
+        | vk::ImageUsageFlags::STORAGE
+        | vk::ImageUsageFlags::TRANSFER_SRC
+        | vk::ImageUsageFlags::TRANSFER_DST;
+    with_startup_device(|instance, physical, _| {
+        let features =
+            unsafe { instance.get_physical_device_format_properties(physical, mapped.format) };
+        ensure!(
+            features.optimal_tiling_features.contains(required),
+            "visibility format features unavailable"
+        );
+        let props = unsafe {
+            instance.get_physical_device_image_format_properties(
+                physical,
+                mapped.format,
+                vk::ImageType::TYPE_2D,
+                vk::ImageTiling::OPTIMAL,
+                usage,
+                vk::ImageCreateFlags::empty(),
+            )
+        }?;
+        ensure!(
+            extent.width <= props.max_extent.width && extent.height <= props.max_extent.height,
+            "visibility extent exceeds Vulkan limits"
+        );
+        Ok(())
+    })?;
+    // 040D4467 enqueues to physical slot zero. 002e002e gives inclusive pass limits.
+    views::enroll_fresh_texture(
+        image,
+        CELL,
+        ORDINAL,
+        FreshTexture2D {
+            engine_format: 3,
+            extent,
+            layers: 1,
+            mip_levels: 1,
+            first_pass: PASS,
+            last_pass: PASS,
+        },
+    )?;
+    let records = [
+        (
+            ViewLane::List08,
+            vk::ImageUsageFlags::SAMPLED,
+            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        ),
+        (
+            ViewLane::List10,
+            vk::ImageUsageFlags::STORAGE,
+            vk::ImageLayout::GENERAL,
+        ),
+        (
+            ViewLane::List18,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT,
+            vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        ),
+    ]
+    .map(|(lane, usage, layout)| ViewRecord {
+        lane,
+        key: ViewKey {
+            owner: key,
+            slot: 0,
+        },
+        input: ViewInput::Deferred(Arc::new(move || materialize(image, usage, layout))),
+    });
+    if let Err(error) = views::publish_batch(records.into()) {
+        withdraw_native_transient(image as *const u8, CELL, ORDINAL)?;
+        return Err(error.into());
+    }
+    Ok(key)
 }
 
 unsafe fn guest_cell(image: usize) -> Result<usize> {
@@ -164,12 +288,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_visibility_atta
             return Ok(STOCK);
         }
         let guest = unsafe { guest_cell(image)? };
-        {
-            let state = OWNER
-                .lock()
-                .map_err(|_| anyhow::anyhow!("visibility owner lock poisoned"))?;
-            ensure!(state.is_none(), "duplicate or mixed visibility ownership");
-        }
+        let mut state = OWNER
+            .lock()
+            .ok()
+            .context("visibility owner lock poisoned")?;
+        ensure!(state.is_none(), "duplicate or mixed visibility ownership");
         if guest != 0 || prior != 0 {
             return Ok(STOCK);
         }
@@ -187,11 +310,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_visibility_atta
             width: u16::from_le_bytes([desc[0], desc[1]]).into(),
             height: u16::from_le_bytes([desc[2], desc[3]]).into(),
         };
-        let (target, status) = if extent.width == 0 || extent.height == 0 {
+        let (key, status) = if extent.width == 0 || extent.height == 0 {
             (None, EMPTY)
         } else {
-            match VisibilityAttachment::create(extent) {
-                Ok(target) => (Some(target), NATIVE),
+            match enroll(image, extent) {
+                Ok(key) => (Some(key), NATIVE),
                 Err(error) => {
                     eprintln!(
                         "SkylineVice row 189 visibility attachment allocation failed: {error:#}"
@@ -200,14 +323,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_visibility_atta
                 }
             }
         };
-        let mut state = OWNER
-            .lock()
-            .map_err(|_| anyhow::anyhow!("visibility owner lock poisoned"))?;
-        ensure!(
-            state.is_none() && unsafe { guest_cell(image)? } == 0,
-            "visibility ownership changed during prepare"
-        );
-        *state = Some(Owner { image, target });
+        *state = Some(Owner { image, key });
         eprintln!(
             "SkylineVice row 189 visibility attachment {}x{}, status {status}, placement pending",
             extent.width, extent.height
@@ -231,10 +347,21 @@ pub extern "sysv64" fn skylinevice_guard_startup_row189_visibility_attachment(
         let state = OWNER
             .lock()
             .map_err(|_| anyhow::anyhow!("visibility owner lock poisoned"))?;
-        ensure!(
-            !state.as_ref().is_some_and(|owner| owner.image == image),
-            "visibility consumer {site:#x} requires native lowering"
-        );
+        if state.as_ref().is_some_and(|owner| owner.image == image) {
+            // Full-range view +0x13 is zero (recipe +0xC at 085170EC).
+            // 025234E0 yields the same zero for a null first view and still
+            // reads the stock companion. Preserve 025238A0 verbatim, not a
+            // fake registration result. The later pointer-presence test
+            // at 025310F1 is NOT equivalent and keeps its guard.
+            ensure!(
+                REGISTRATIONS.contains(&site),
+                "visibility consumer {site:#x} requires native lowering"
+            );
+            ensure!(
+                unsafe { guest_cell(image)? } == 0,
+                "mixed visibility ownership at registration"
+            );
+        }
         Ok(STOCK)
     })
     .unwrap_or(REJECT)
@@ -261,7 +388,11 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_row189_visibility_attac
             prior == 0 && unsafe { guest_cell(image)? } == 0,
             "mixed visibility ownership at release"
         );
-        drop(state.take());
+        if let Some(key) = state.as_ref().and_then(|o| o.key) {
+            views::retire(key)?;
+            withdraw_native_transient(image as *const u8, CELL, ORDINAL)?;
+        }
+        *state = None;
         Ok(NATIVE)
     })
     .unwrap_or(REJECT)

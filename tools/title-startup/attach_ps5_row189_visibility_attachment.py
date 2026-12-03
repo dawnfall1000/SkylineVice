@@ -46,6 +46,12 @@ _CHECKS = (
     (0x085170EC, "8a430c41884713"),  # recipe +C to guest alias +13
     (0x040D4884, "cd41"),
     (0x0252351D, "418a4f1341880e"),
+    (0x02523518, "4d85ff7407"),  # null first view preserves zero in the pack
+    (0x025239CB, "e8a06b0000488b43604885c074054c89ffffd0"),
+    (0x025239F9, "e8a2d50106"),  # preserve stock variant-cache warmup
+    (0x0252A608, "ff5350"),       # callback may populate the live record
+    (0x000012D0, "c3"),           # initializer, not an assertion about writeback
+    (0x040D4467, "4c8b3d92da2f0a"),  # row-252 physical slot zero
     (0x081D87A9, "488b3d5014e904"),  # original VFX retire rejoin (not its hook)
     (0x081D87B5, "48891d4414e904"),
     (0x039CED5A, "66f00fc15f10"),

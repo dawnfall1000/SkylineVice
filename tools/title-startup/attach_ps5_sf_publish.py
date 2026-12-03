@@ -1,0 +1,48 @@
+"""Typed Scaleform taps in the ordinary prepared-batch route (ELF VAs)."""
+
+from attach_ps5_row188_189 import _Thunk, _pe
+
+EXPORTS = (b"skylinevice_sf_publish",)
+# operation order is the ABI, not address order. None = replay an instruction window.
+SITES = (
+    (0x01A2043B, "e870340000", 0x01A238B0),  # material selector (ESI)
+    (0x01A22184, "e877d4ffff", 0x01A1F600),  # normalized solid colour (RCX)
+    (0x01A206D7, "488b0f488b5118", None),    # 2D clip rows in the parent scratch
+    (0x01A20BC4, "488b0f488b5118", None),    # generated UV rows in the same scratch
+    (0x01A204F2, "e829280000", 0x01A22D20),  # texture wrapper (RDI)
+    (0x01A21276, "e8b5cc66fe", 0x0008DF30),  # publish just for this draw
+    (0x01A2127B, "4d8bbe18210100", None),    # clear unconsumed receipt and replay
+)
+WINDOWS = tuple((va, raw) for va, raw, _ in SITES)
+
+
+def install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
+    for va, raw in WINDOWS:
+        if read_instructions(_pe(va), len(raw) // 2) != bytes.fromhex(raw):
+            raise ValueError(f"Unexpected Scaleform publication window at ELF {va:#010x}")
+    iats = {"bridge": export_iat_rva(EXPORTS[0])}
+    fragment = bytearray()
+    patches = []
+    for op, (va, raw, callee) in enumerate(SITES):
+        entry = scene_code_rva + len(scene_code) + len(fragment)
+        t = _Thunk(entry, _pe(va), raw, iats)
+        t.image()
+        t.emit(b"\xbe" + op.to_bytes(4, "little"))   # ESI = operation
+        t.emit("488b9424000200004889e9")             # RDX = saved frame; RCX = title RBP
+        t.call("bridge")
+        t.restore()
+        if callee is None:
+            t.replay()
+        else:
+            # Replay the CALL as a tail transfer with the exact original guest
+            # return word; callees still see the original stack args and RAX.
+            t.emit("50")
+            t.rel("488d05", _pe(va) + 5)
+            t.emit("48870424")
+            t.rel("e9", _pe(callee))
+        fragment.extend(t.finish())
+        patches.append((_pe(va), raw, entry, b"\xe9"))
+    for patch in patches:
+        app_retarget(*patch)
+    scene_code.extend(fragment)
+    return len(patches)

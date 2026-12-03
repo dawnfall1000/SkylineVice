@@ -182,3 +182,75 @@ def build_c01_readers(begin, check, code, pe):
         t.replay()
         code.extend(t.finish())
     return frozenset(_WINDOWS) | _CACHE.keys()
+
+
+# ---------------------------------------------------------------------------
+# C23 (0D6634B0/B8 roots, 0x60000 x 16 and 0x18040 x 16 storage ranges).
+#
+# These are the only readers of the two root cells outside the producer, the
+# retirement and the two nonempty-work guards (whole-image IDA xref list of
+# 0D6634B0/B8/C0/C8 plus the rel32 scan in test_ps5_row180_ph_g1.py). All eight
+# execute without any frame work, so each is lowered natively:
+#   access   sub_23CC20 (0023CC3F/0023CCD6): `test rdx,rdx; jz` is the engine's
+#            own no-resource path; the native record keeps the access mode 0x81
+#            over the whole range and replays that null test.
+#   bind     sub_925430: writes root+0x28 (embedded view) into the per-thread
+#            semantic table slot (semantic id = u16 at 0D6634A8/AA). The
+#            native record keeps (context, semantic, lane/generation) and
+#            skips to the engine's own "slot already current" continuation, so
+#            neither the dirty mask nor the console view table is touched.
+#   enumerate sub_6405850 (06405B51/06405B80): the stock callback pair
+#            ([rbx], [rbx+8]) is opaque; the native record keeps its identity
+#            and execution rejoins where the stock call returns.
+# (site) -> (pair index, stock load, kind, native continuation ELF)
+_C23 = {
+    0x0023CC3F: (3, "488b156a68420d", "access", None),
+    0x0023CCD6: (4, "488b15db67420d", "access", None),
+    0x0092545B: (3, "488b154ee0d30c", "bind_tls28", 0x009254A8),
+    0x009254CC: (4, "488b15e5dfd30c", "bind_tls28", 0x00925519),
+    0x0092557B: (3, "488b0d2edfd30c", "bind_rbx", 0x009255C1),
+    0x009255E5: (4, "488b15ccded30c", "bind_tls3f0", 0x00925632),
+    0x06405B51: (3, "488b3558d92507", "enumerate", 0x06405B80),
+    0x06405B80: (4, "488b3531d92507", "enumerate", 0x06405BAF),
+}
+# Continuations the native arms jump to (checked, not patched).
+_C23_RESUME = {
+    0x009254A8: "48833d1048ac0900", 0x00925519: "48833d4748ac0900",
+    0x009255C1: "48833d9f47ac0900", 0x00925632: "5b415e5dc3",
+    0x06405B80: "488b3531d9250748", 0x06405BAF: "4889dfe8b941e1f9",
+    0x0023CC46: "4885d2", 0x0023CCDD: "4885d2", 0x00925470: "488b4a28",
+}
+_C23_ARGS = {
+    "access": "",
+    "bind_tls28": "4c8b51d8" "4889c1" "4c89d2",        # r10=[rcx-28h]; rcx=rax; rdx=r10
+    "bind_rbx": "4889c1" "4889da",                       # rcx=rax; rdx=rbx
+    "bind_tls3f0": "4c8b9110fcffff" "4889c1" "4c89d2",   # r10=[rcx-3F0h]
+    "enumerate": "488b5308" "488b0b",                    # rdx=[rbx+8]; rcx=[rbx]
+}
+
+
+def build_c23_readers(begin, check, code, pe):
+    for site, expected in _C23_RESUME.items():
+        check(site, expected)
+    for site, (pair, original, kind, resume) in _C23.items():
+        check(site, original)
+        t = begin(site, original)
+        t.emit(_C23_ARGS[kind])
+        t.emit(b"\xbe" + struct.pack("<I", site))
+        t.image()
+        t.call("read_c23")
+        t.emit("85c0")
+        t.rel("0f84", "stock")
+        t.emit("83f801")
+        t.rel("0f85", "reject")
+        t.restore()
+        if kind == "access":
+            t.emit("31d2")  # the stock null arm: flags come from the next TEST
+            t.resume()
+        else:
+            t.resume(resume)
+        t.at("stock")
+        t.restore()
+        t.replay(3, 7)
+        code.extend(t.finish())
+    return frozenset(_C23)

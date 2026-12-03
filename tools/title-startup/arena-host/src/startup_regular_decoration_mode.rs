@@ -48,6 +48,36 @@ impl DecorationMode {
     }
 }
 
+/// Receiver identity for the two renderer-mode transitions (`11F5120`, selector 1/2).
+///
+/// The stock helper only flushes the renderer's deferred operations and rewinds/jumps the
+/// console DCB; it never reads the decoration manager's atlas, colour or depth slots, so the
+/// native replacement needs the manager identity and lock, not prepared device resources.
+/// The colour/depth preparation (`64AAB50`, scheduler jobs `369E580` / `6459850`) is a different
+/// scheduler row and can still be pending at the first regular frame: observed in r4-survey2
+/// (epoch 0x1f5), where "regular decoration mode refused" precedes "initialized five decoration
+/// depth groups". Resource readiness stays enforced at its consumers (the `02BC3BA0` draw guard,
+/// the `064B0782` depth guard and `decoration_depths`), so an unprepared owner (0) is admitted
+/// here, while an owner that belongs to a different receiver, a different title root, or a live
+/// weak hook is still refused through the original focused trap.
+pub(super) fn receiver_admission(
+    title_root: usize,
+    resources_owner: usize,
+    weak_hook: usize,
+    receiver: usize,
+) -> Result<()> {
+    ensure!(
+        title_root == receiver,
+        "decoration mode receiver is not the title's decoration manager"
+    );
+    ensure!(
+        resources_owner == receiver || resources_owner == 0,
+        "decoration mode resources belong to another receiver"
+    );
+    ensure!(weak_hook == 0, "decoration mode weak hook changed");
+    Ok(())
+}
+
 /// # Safety
 /// The byte-checked hook at ELF 0x02BB3CD4 or 0x02BB791B supplies the
 /// mapped image and the original arguments, from the 0x0113C964 caller.
@@ -70,12 +100,12 @@ pub unsafe extern "sysv64" fn skylinevice_select_regular_decoration_mode(
         );
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        ensure!(
-            qword(0x0bf8_1bd0) == receiver
-                && skylinevice_decoration_resources_owner.load(Ordering::Acquire) == receiver
-                && qword(0x0a3f_9cc0) == 0,
-            "decoration mode receiver or weak hook changed"
-        );
+        receiver_admission(
+            qword(0x0bf8_1bd0),
+            skylinevice_decoration_resources_owner.load(Ordering::Acquire),
+            qword(0x0a3f_9cc0),
+            receiver,
+        )?;
         let lock = unsafe { AtomicU8::from_ptr((receiver + 0x694) as *mut u8) };
         ensure!(
             lock.load(Ordering::Acquire) == 1,
@@ -115,4 +145,26 @@ pub unsafe extern "sysv64" fn skylinevice_select_regular_decoration_mode(
         })
     })
     .unwrap_or(2)
+}
+
+#[cfg(test)]
+mod survey_stop_r4_2a_tests {
+    use super::*;
+
+    const RECEIVER: usize = 0x10_0460_0000;
+
+    #[test]
+    fn unprepared_resources_do_not_refuse_the_mode_transition() {
+        // r4-survey2 first regular frame: manager published, colour/depth job still pending.
+        assert!(receiver_admission(RECEIVER, 0, 0, RECEIVER).is_ok());
+        assert!(receiver_admission(RECEIVER, RECEIVER, 0, RECEIVER).is_ok());
+    }
+
+    #[test]
+    fn foreign_owner_root_or_weak_hook_still_refuses() {
+        assert!(receiver_admission(RECEIVER, RECEIVER + 0x6a0, 0, RECEIVER).is_err());
+        assert!(receiver_admission(0, 0, 0, RECEIVER).is_err());
+        assert!(receiver_admission(RECEIVER + 0x6a0, RECEIVER, 0, RECEIVER).is_err());
+        assert!(receiver_admission(RECEIVER, RECEIVER, 1, RECEIVER).is_err());
+    }
 }

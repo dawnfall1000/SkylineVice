@@ -19,16 +19,17 @@
 //!   The `0852FE10` drain (`0853093B -> 0135E150`) materializes it later;
 //!   `08521AA0` unlinks and destroys a deferred view.
 //!
-//! Native cut: the primitive entry. Its inputs are engine meaning (root
-//! geometry count/stride/kind, element range, engine selector); the console
-//! work starts in `0135E150` (pool slot + descriptor words). This module owns
-//! the late-view case: a deferred view of a backing that a native placement
-//! has already published (the stock drain will not run for it again). The
-//! stock constructor still builds and queues the guest CPU record (engine
-//! state, same lifetime and teardown as stock); the native descriptor
-//! replacement is a storage-buffer range keyed by (image, view record,
-//! placement generation). Guest view+0x18 stays null; no pool slot or
-//! descriptor words are written. Unclaimed roots replay stock unchanged.
+//! Native cuts: classify at the primitive entry on engine root/range/selector
+//! ownership. For immediate views, replay through the guest allocator, reuse
+//! and clamp, then replace the one descriptor call at `0135DC79`. For a
+//! deferred view of an already natively placed backing (stock drain will not
+//! run again), stock still builds and queues the guest CPU record. Both publish
+//! a storage-buffer range keyed by (image, view record, backing generation).
+//! Guest view+0x18 stays null; no pool slot or descriptor words are written.
+//! Unclaimed roots replay stock unchanged.
+//! The shared entry thunk gives the exact typed-grid immediate pair first refusal:
+//! that owner publishes by its alias cell/generation since its guest root is null.
+//! A null pointer alone must never trigger immediate native admission here.
 
 use crate::renderer_memory::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
@@ -51,8 +52,8 @@ const WIDTH_SELECTOR_KINDS: u64 = 0x3080_0008_0000;
 pub(crate) const STATUS_STOCK: u32 = 0;
 pub(crate) const STATUS_NATIVE: u32 = 1;
 pub(crate) const STATUS_STOP: u32 = 2;
-/// Native allocation/device-limit failure: the shim takes the stock failure
-/// result (destroy the deferred view through `08521AA0`, return null).
+/// Native range/device-limit failure: immediate rejoins the stock free/null
+/// branch; deferred destroys through `08521AA0` and returns null.
 pub(crate) const STATUS_FAILURE: u32 = 3;
 /// Entry only: run stock as a subroutine, then publish the late view.
 pub(crate) const STATUS_LATE: u32 = 4;
@@ -402,7 +403,10 @@ pub(crate) fn acquire(image: usize, view_record: usize) -> Result<Option<Arc<Nat
         return Ok(None);
     };
     let live = resolve_root(image, view.root)?;
-    if live.is_none_or(|b| b.generation != view.backing_generation) {
+    // A keyed planner record may be freed and reallocated at the same guest
+    // address with its generation counter restarted. The old view holds the
+    // old VkBuffer alive, so a different handle cannot be the same allocation.
+    if live.is_none_or(|b| b.generation != view.backing_generation || b.buffer != view.buffer) {
         return Ok(None);
     }
     ensure!(
@@ -458,19 +462,22 @@ fn entry(image: usize, root: usize, recipe_at: usize, prior: usize) -> Result<u3
         ensure!(!prior_native, "null root with a native prior view");
         return Ok(STATUS_STOCK);
     }
-    let claimed = resolve_root(image, root)?;
-    let schedule = schedule(root)?;
-    let result = match (schedule, &claimed) {
-        (_, None) => STATUS_STOCK,
-        (Schedule::Deferred { materialized: false, .. }, Some(_)) => {
-            Recipe::read(recipe_at)?; // recipe must be readable before stock clamps it
-            STATUS_LATE
-        }
-        (Schedule::Deferred { materialized: true, .. }, Some(_)) => {
-            bail!("root {root:#x} is native-owned but its tag-2 entry is stock-materialized")
-        }
-        (Schedule::Immediate, Some(_)) => {
-            bail!("native root {root:#x} on the immediate (console pool) arm is not lowered")
+    let result = if resolve_root(image, root)?.is_none() {
+        // Stock owns this root and its validation/assert order. In particular,
+        // do not walk a guest tag chain just because the common entry was hit.
+        STATUS_STOCK
+    } else {
+        match schedule(root)? {
+            Schedule::Deferred { materialized: false, .. } => {
+                Recipe::read(recipe_at)?; // recipe must be readable before stock clamps it
+                STATUS_LATE
+            }
+            Schedule::Deferred { materialized: true, .. } => {
+                bail!("root {root:#x} is native-owned but its tag-2 entry is stock-materialized")
+            }
+            // Keep the real guest allocator, reuse/release and 32-bit clamp.
+            // The checked call at 0135DC79 owns the descriptor substitution.
+            Schedule::Immediate => STATUS_STOCK,
         }
     };
     if prior_native {
@@ -480,13 +487,35 @@ fn entry(image: usize, root: usize, recipe_at: usize, prior: usize) -> Result<u3
 }
 
 fn late(image: usize, view: usize, root: usize, recipe_at: usize) -> Result<u32> {
-    ensure!(
-        guest_view_matches(image, view, root)?,
-        "stock deferred arm returned an unexpected view record"
-    );
     let Some(backing) = resolve_root(image, root)? else {
         bail!("native root {root:#x} vanished during the stock constructor");
     };
+    publish(image, view, root, recipe_at, backing)
+}
+
+/// # Safety
+/// Invoked at the checked immediate descriptor call with the original
+/// guest-allocated view, engine root and already clamped writable recipe.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_rawview_immediate(
+    image: usize,
+    view: usize,
+    root: usize,
+    recipe_at: usize,
+) -> u32 {
+    status("immediate", || {
+        let Some(backing) = resolve_root(image, root)? else {
+            return Ok(STATUS_STOCK);
+        };
+        publish(image, view, root, recipe_at, backing)
+    })
+}
+
+fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: RootBacking) -> Result<u32> {
+    ensure!(
+        guest_view_matches(image, view, root)?,
+        "stock raw arm returned an unexpected view record"
+    );
     let recipe = Recipe::read(recipe_at)?; // clamped in place by stock
     let geometry = RootGeometry::read(root)?;
     let shape = shape(image, geometry, recipe)?;
@@ -497,16 +526,18 @@ fn late(image: usize, view: usize, root: usize, recipe_at: usize) -> Result<u32>
     let built = with_startup_device(|instance, physical, _device| {
         // SAFETY: physical belongs to instance.
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
-        if shape.range == 0
-            || shape.range > u64::from(limits.max_storage_buffer_range)
-            || backing.base + end > backing.size
-        {
+        let Some(absolute_end) = backing.base.checked_add(end) else { return Ok(None); };
+        if shape.range == 0 || absolute_end > backing.size {
             return Ok(None);
         }
-        let absolute = backing.base + shape.offset;
+        let absolute = absolute_end - shape.range;
         let align = limits.min_storage_buffer_offset_alignment.max(1);
         let offset = absolute / align * align;
-        Ok(Some((offset, (absolute - offset) as u32)))
+        let shader_offset = absolute - offset;
+        if absolute_end - offset > u64::from(limits.max_storage_buffer_range) {
+            return Ok(None);
+        }
+        Ok(u32::try_from(shader_offset).ok().map(|bias| (offset, bias)))
     });
     let (offset, shader_offset) = match built {
         Ok(Some(v)) => v,

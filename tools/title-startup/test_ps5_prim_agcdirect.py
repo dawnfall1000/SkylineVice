@@ -6,7 +6,7 @@ import mmap
 import struct
 from pathlib import Path
 
-from attach_ps5_prim_agcdirect import CLEANUP, WEAK, WINDOWS, emit_guard
+from attach_ps5_prim_agcdirect import CLEANUP, CLEANUP2, INSTALLED, WEAK, WINDOWS, emit_guard
 from attach_ps5_row188_189 import _pe
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,11 +60,15 @@ def preflight():
         assert op[0] == 0xe8
         return int(r['producer_va'], 16)+5+int.from_bytes(op[1:5], 'little', signed=True)
     classified = [(int(r['producer_va'], 16), target(r)) for r in agc]
-    assert (len(agc), len(frame)) == (34, 28)
-    assert len({r['producer_va'] for r in agc+frame}) == 62
-    assert sum(dst in boundary for _, dst in classified) == 7
-    assert sum(dst == 0x03948FC0 for _, dst in classified) == 27
-    print('census: 62 distinct specified rows; AGC label = 7 actual imports + 27 CPU effect calls')
+    # Coverage changes as producers gain owners. Test the classification and
+    # disjointness, not a stale uncovered-row total for one census revision.
+    assert frame and classified
+    assert len({r['producer_va'] for r in agc+frame}) == len(agc) + len(frame)
+    imports = sum(dst in boundary for _, dst in classified)
+    effect_calls = sum(dst == 0x03948FC0 for _, dst in classified)
+    assert 0 < imports < len(agc) and imports + effect_calls == len(agc)
+    print(f'census: {len(agc) + len(frame)} distinct uncovered rows; '
+          f'AGC label = {imports} actual imports + {effect_calls} CPU effect calls')
 
 
 def fixture():
@@ -83,20 +87,30 @@ def fixture():
     def run(rva):
         return c.WINFUNCTYPE(c.c_uint64)(image+rva)()
     entry, weak, cleanup, iat, mock = 0x10000, 0x12000, 0x14000, 0x16000, 0x18000
-    weak_code, clean_code = emit_guard(weak, WEAK, iat), emit_guard(cleanup, CLEANUP, iat)
-    assert weak_code.endswith(b'\x0f\x0b') and clean_code.endswith(b'\x0f\x0b')
+    entry2, cleanup2, iat2, state = 0x1a000, 0x1c000, 0x1e000, 0x20000
+    weak_code = emit_guard(weak, WEAK, iat)
+    clean_code, clean2_code = emit_guard(cleanup, CLEANUP, iat), emit_guard(cleanup2, CLEANUP2, iat)
+    assert all(x.endswith(b'\x0f\x0b') for x in (weak_code, clean_code, clean2_code))
+    # Cleanup thunks pass `which` in ESI (0: AF8D9F0/01A1E581, 1: AF8D9F8/01A1E58D).
+    assert b'\xbe\x00\x00\x00\x00' in clean_code and b'\xbe\x01\x00\x00\x00' in clean2_code
     emit(weak, weak_code)
     emit(cleanup, clean_code)
+    emit(cleanup2, clean2_code)
     emit(iat, struct.pack('<Q', image+mock), 0x04)
     emit(_pe(0x01A1E53C), bytes.fromhex('b8001100000f94c0c3'))  # preserve/observe ZF
     emit(_pe(0x01A1E5C9), bytes.fromhex('b8002200000f95c0c3'))
     emit(_pe(0x01A1E581), bytes.fromhex('4889f85fc3'))  # observe replayed RDI, restore Windows ABI
+    emit(_pe(0x01A1E58D), bytes.fromhex('4889f85fc3'))
     emit(_pe(0x0AF8D9F0), struct.pack('<Q', 0x76543210), 0x04)
+    emit(_pe(0x0AF8D9F8), struct.pack('<Q', 0x00fedcba), 0x04)
     emit(entry, bytes.fromhex('57e9') + struct.pack('<i', cleanup-entry-6))
+    emit(entry2, bytes.fromhex('57e9') + struct.pack('<i', cleanup2-entry2-6))
     emit(entry+0x100, bytes.fromhex('b844000000c3'))
     emit(entry+0x200, bytes.fromhex('5fb855000000c3'))
+    emit(entry2+0x200, bytes.fromhex('5fb866000000c3'))
     traps = {image+weak+len(weak_code)-2: entry+0x100,
-             image+cleanup+len(clean_code)-2: entry+0x200}
+             image+cleanup+len(clean_code)-2: entry+0x200,
+             image+cleanup2+len(clean2_code)-2: entry2+0x200}
     hits = []
 
     @c.WINFUNCTYPE(c.c_long, c.POINTER(c.c_void_p))
@@ -117,15 +131,28 @@ def fixture():
         emit(_pe(0x0a3e9cc0), bytes(8), 0x04)
         assert run(weak) == 0x1101 and not hits
         emit(_pe(0x0a3e9cc0), b'\x01', 0x04)
-        assert run(weak) == 0x44 and run(entry) == 0x55 and len(hits) == 2
+        assert run(weak) == 0x44 and run(entry) == 0x55 and run(entry2) == 0x66 and len(hits) == 3
         emit(mock, bytes.fromhex('31c0b001c3'))
-        assert run(weak) == 0x2201 and run(entry) == 0x76543210 and len(hits) == 2
+        assert run(weak) == 0x2201 and run(entry) == 0x76543210 and run(entry2) == 0x00fedcba and len(hits) == 3
+        # `which` reaches the export in ESI and RDI carries the image base. The
+        # mock records both, then accepts.
+        emit(state, bytes(16), 0x04)
+        # mov rax,imm64; mov [rax],rdi; mov [rax+8],esi; mov al,1; ret
+        emit(mock, bytes.fromhex('48b8') + struct.pack('<Q', image+state) +
+             bytes.fromhex('488938897008b001c3'))
+        assert run(entry) == 0x76543210 and run(entry2) == 0x00fedcba
+        assert c.c_uint64.from_address(image+state).value == image
+        assert c.c_uint32.from_address(image+state+8).value == 1  # last call was entry2 (which=1)
+        assert run(entry) == 0x76543210
+        assert c.c_uint32.from_address(image+state+8).value == 0
+        assert len(hits) == 3
     finally:
         k32.RemoveVectoredExceptionHandler(cookie)
         k32.VirtualFree(image, 0, 0x8000)
-    print('x64: dormant weak arm, live and cleanup stock replay, and exact native UD2s verified')
+    print('x64: weak arm, both cleanup loads (which=0/1) stock replay and exact native UD2s verified')
 
 
 if __name__ == '__main__':
+    assert INSTALLED == (WEAK, CLEANUP, CLEANUP2)
     preflight()
     fixture()

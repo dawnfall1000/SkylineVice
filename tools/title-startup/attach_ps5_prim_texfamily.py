@@ -12,7 +12,8 @@ anything else REJECT (focused UD2).
 from attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORT = b"skylinevice_prim_texfamily"
-EXPORTS = (EXPORT,)
+EXPORT_FREE = b"skylinevice_prim_texfamily_free"
+EXPORTS = (EXPORT, EXPORT_FREE)
 
 _HEAD = "554889e54157"
 
@@ -30,6 +31,40 @@ ENTRIES = (
     (0x01BC7E10, 6, _HEAD, "", "colour-target backing constructor"),
 )
 
+# Destructor retire cuts (static RELA/disassembly read of the original ELF; IDA-verified, not observed).
+# Native `skylinevice_prim_texfamily_free(image, frame, which, ptr)` drops the native records/backing,
+# then the stock window is replayed (stock frees memory). Every window is position independent and is
+# only ever entered at its first byte (IDA: no xref lands inside any window).
+#   which 0: sized frees reached through vtable slot 1 of root/view (003A4C90, 32 B), depth
+#            (03645520, 168 B), colour (0306AA20, 1056 B) records; `mov esi,size` window, ptr=rdi.
+#   which 1: backing retire, ptr=the backing (records, state block, backing). Cut at the ENTRY of the
+#            shared backing destructor body 002F2630, which is what every route runs: the deleting
+#            destructor 002F2490 (slot 1 of A398C50), the complete destructor slot 0 0854E9F0 (a bare
+#            `jmp 2F2630`), the devirtualised `call 2F2630; mov esi,N; call 3A4CA0` frees
+#            (08541FD0, 002EDA50, 00C87990, 084E4DA0, ...), the tail jumps of 0330C590 and every
+#            direct caller of the body. (002F24B5, after the call inside 2F2490, is not usable: the
+#            baseline PE already carries the generic `mov rax,fs:0` rewrite there.) The five INLINED
+#            copies of the body (they store vtable A295CD0 themselves and never call 2F2630) are cut
+#            at their `mov reg,[obj+28h]` load with the object register as ptr:
+#            2EF1A0 (r14 at 2EF2FB, r15 at 2EF718), C8C3A0 (r15, devirtualised on slot1==2F2490),
+#            C94A80 (r14, menu-path skeleton walk), 626C080 (rbx).
+#   which 2: 01BCBAB0+0xA (the record descriptor release of the raw-view hook at the entry; the
+#            first eight bytes stay stock for it). When `[record+0x18]` is a native token the pool
+#            release (INT41 on a non-pool word) is skipped: DONE = `mov rbx,rdi; jmp 01BCBB6B`.
+RETIRES = (
+    (0x003A4C90, 0, "be20000000", "4889f9", "record free, 32 B (root/sampled view)", None),
+    (0x03645520, 0, "bea8000000", "4889f9", "depth record free, 168 B", None),
+    (0x0306AA20, 0, "be20040000", "4889f9", "colour record free, 1056 B", None),
+    (0x002F2630, 1, "554889e54157", "4889f9", "shared backing destructor body entry (all routes)", None),
+    (0x002EF2FB, 1, "4d8b7e284d85ff", "4c89f1", "inlined body copy in 002EF1A0 (r14)", None),
+    (0x002EF718, 1, "4d8b67284c897db8", "4c89f9", "inlined body copy in 002EF1A0 (r15)", None),
+    (0x00C8E5C8, 1, "498b57284885d2", "4c89f9", "inlined body copy in 00C8C3A0 (r15)", None),
+    (0x00C94B85, 1, "4d8b6e284d85ed", "4c89f1", "inlined body copy in 00C94A80 (r14)", None),
+    (0x0626D2B1, 1, "4c8b73284c89ada8fbffff", "4889d9", "inlined body copy in 0626C080 (rbx)", None),
+    (0x01BCBABA, 2, "4c8b77184889fb4d85f6", "4889f9", "record descriptor release 01BCBAB0 (token skip)", ("4889fb", 0x01BCBB6B)),
+)
+RETIRE_BYTES = tuple((r[0], r[2]) for r in RETIRES)
+
 
 def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying each entry window against the stock bytes."""
@@ -37,7 +72,11 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected texfamily entry bytes at ELF {elf:#010x}")
-    iats = {"native": export_iat_rva(EXPORT)}
+    for elf, _, window, _, _, _ in RETIRES:
+        expected = bytes.fromhex(window)
+        if read_instructions(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected texfamily retire bytes at ELF {elf:#010x}")
+    iats = {"native": export_iat_rva(EXPORT), "free": export_iat_rva(EXPORT_FREE)}
     base = scene_code_rva + len(scene_code)
     fragment, patches = bytearray(), []
     for elf, which, window, unwind, _ in ENTRIES:
@@ -57,6 +96,26 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.at("stock")
         thunk.restore()
         thunk.replay()                       # original six bytes, resume at entry+6
+        fragment.extend(thunk.finish())
+    for elf, which, window, ptr_move, _, done in RETIRES:
+        site, entry = _pe(elf), base + len(fragment)
+        thunk = _Thunk(entry, site, window, iats)
+        patches.append((site, window, entry, b"\xe9"))
+        thunk.emit(ptr_move)                 # RCX = freed pointer / backing (before RDI = image)
+        thunk.image()
+        thunk.emit("488bb42400020000")
+        thunk.emit(b"\xba" + which.to_bytes(4, "little"))
+        thunk.call("free")
+        if done is not None:
+            pre, target = done
+            thunk.emit("85c0")
+            thunk.rel("0f84", "stock")       # 0 = replay the stock window
+            thunk.restore()
+            thunk.emit(pre)                  # 1 = native token: stock tail without the pool release
+            thunk.rel("e9", _pe(target))
+            thunk.at("stock")
+        thunk.restore()
+        thunk.replay()
         fragment.extend(thunk.finish())
     for patch in patches:
         app_retarget(*patch)

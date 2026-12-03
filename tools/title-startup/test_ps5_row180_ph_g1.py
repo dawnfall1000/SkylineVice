@@ -9,6 +9,8 @@ import struct
 import subprocess
 
 import attach_ps5_row180_ph_g1 as g1
+from attach_ps5_row180_ph_g1_readers import _C23
+g1._C23 = _C23
 
 REPO = Path(__file__).resolve().parents[2]
 SCENE = 0x20000000
@@ -53,19 +55,26 @@ def preflight(out):
              REPO / "target/ps5-boot-current/retail.exe",
              REPO / "target/ps5-boot-native-menu-graph-g345/retail.exe")
     iat = lambda name: 0x30000000 + 8 * g1.EXPORTS.index(name)
-    built = []
+    built, built23 = [], []
     for path, factory in zip(files, (elf_reader, pe_reader, pe_reader), strict=True):
         with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:
             read = factory(blob)
             result = g1._build(SCENE, iat, read, ("C01",))
             built.append(result)
+            both = g1._build(SCENE, iat, read, ("C01", "C23"))
+            built23.append(both)
+            staged23 = []
+            scene23 = bytearray()
+            assert g1.install_row180_ph_g1(scene23, SCENE, iat, lambda *p: staged23.append(p),
+                read, groups=("C01", "C23")) == len(both[0])
+            assert (staged23, scene23) == both
             scene, staged_patches = bytearray(), []
             assert g1.install_row180_ph_g1(scene, SCENE, iat, lambda *_: None, read) == 0
             assert not scene
             assert g1.install_row180_ph_g1(scene, SCENE, iat,
                 lambda *p: staged_patches.append(p), read, groups=("C01",)) == len(result[0])
             assert (staged_patches, scene) == result
-            for group in ("C05", "C23"):
+            for group in ("C05",):
                 try:
                     g1.install_row180_ph_g1(scene, SCENE, iat, lambda *_: None, read, groups=(group,))
                 except ValueError as exc:
@@ -91,6 +100,8 @@ def preflight(out):
                         raise AssertionError("corrupt producer, replay or cache window accepted")
                     assert not frag and not patched
     assert built[0] == built[1] == built[2]
+    assert built23[0] == built23[1] == built23[2]
+    check_c23(built23[0], out)
     patches, code = built[0]
     ranges = sorted((rva - 0x10000, rva - 0x10000 + len(bytes.fromhex(stock)))
                     for rva, stock, _, _ in patches)
@@ -104,6 +115,115 @@ def preflight(out):
         for start, end in ranges], indent=2) + "\n")
     print(f"{len(code)} emitted bytes, no overlaps, corrupt bytes and missing readers refused", flush=True)
     execute_x64(patches, code, iat)
+    execute_c23(*built23[0], iat)
+
+
+C23_SITES = (0x0023CC3F, 0x0023CCD6, 0x0092545B, 0x009254CC, 0x0092557B, 0x009255E5,
+             0x06405B51, 0x06405B80)
+
+
+def check_c23(result, out):
+    """C23 adds 20 disjoint windows: 4 producer, 4 teardown, 4 nonempty guards, 8 readers."""
+    patches, code = result
+    ranges = sorted((rva - 0x10000, rva - 0x10000 + len(bytes.fromhex(stock)))
+                    for rva, stock, _, _ in patches)
+    assert len(patches) == 43 + 20, len(patches)
+    assert all(left[1] <= right[0] for left, right in zip(ranges, ranges[1:]))
+    sites = {rva - 0x10000 for rva, *_ in patches}
+    assert set(C23_SITES) <= sites
+    for site in (0x064D812B, 0x064D815E, 0x064D8197, 0x064D81BB, 0x064E8764, 0x064E87B7,
+                 0x064E8806, 0x064E8812, 0x06F6F859, 0x06F6F8DA, 0x06F6FDF4, 0x06F6FE75):
+        assert site in sites, hex(site)
+    (out / "fixture-thunks-c23.bin").write_bytes(code)
+    (out / "patch-windows-c23.json").write_text(json.dumps([
+        dict(elf_start=f"{a:08X}", elf_end_exclusive=f"{b:08X}") for a, b in ranges],
+        indent=2) + "\n")
+    print(f"C23: {len(patches)} windows ({len(code)} emitted bytes), no overlaps", flush=True)
+
+
+def execute_c23(patches, code, iat):
+    """Run the eight C23 reader thunks (not the title) with a stub owner."""
+    import ctypes as c
+
+    k = c.WinDLL("kernel32", use_last_error=True)
+    k.VirtualAlloc.argtypes = [c.c_void_p, c.c_size_t, c.c_uint32, c.c_uint32]
+    k.VirtualAlloc.restype = c.c_void_p
+    k.VirtualFree.argtypes = [c.c_void_p, c.c_size_t, c.c_uint32]
+    k.VirtualFree.restype = c.c_int
+    image = k.VirtualAlloc(None, 0x30001000, 0x2000, 4)
+    assert image
+    entry, bridge = 0x10000, 0x10200
+    addr = lambda rva: struct.pack("<Q", image + rva)
+
+    def put(rva, data):
+        page = rva & ~4095
+        assert k.VirtualAlloc(image + page, rva - page + len(data), 0x1000, 0x40)
+        c.memmove(image + rva, bytes(data), len(data))
+
+    def jump(rva, dest):
+        return b"\xe9" + struct.pack("<i", dest - rva - 5)
+
+    table = {site: (g1._C23[site][2], g1._C23[site][3]) for site in C23_SITES}
+    try:
+        put(SCENE, code)
+        read_stub = bridge + 0x80 * g1.EXPORTS.index(g1._SYMBOLS["read_c23"])
+        put(iat(g1._SYMBOLS["read_c23"]), addr(read_stub))
+        invoke = c.WINFUNCTYPE(c.c_uint64)(image + entry)
+        abi = b"\x48\xb8" + addr(0)
+        for site, (kind, resume) in table.items():
+            for patch_rva, stock, dest, _ in patches:
+                if patch_rva == g1._pe(site):
+                    window = len(bytes.fromhex(stock))
+                    put(patch_rva, jump(patch_rva, dest).ljust(window, b"\x90"))
+                    break
+            else:
+                raise AssertionError(hex(site))
+            cell = 0x0D6634B0 if g1._C23[site][0] == 3 else 0x0D6634B8
+            put(g1._pe(cell), struct.pack("<Q", 0xFEEDFACE))
+            after = g1._pe(site) + 7
+            reg = (bytes.fromhex(g1._C23[site][1])[2] >> 3) & 7   # destination of the stock load
+            put(after, bytes((0x48, 0x89, 0xC0 | (reg << 3), 0xC3)))  # stock: rax = loaded value
+            if resume is not None:
+                put(g1._pe(resume), bytes.fromhex("b877000000c3"))  # native continuation
+            tls = 0x20000
+            put(tls, b"\x00" * 0x1000)
+            put(tls - 0x28, struct.pack("<Q", 0x4321))
+            put(tls - 0x3F0, struct.pack("<Q", 0x4321))
+            registers = {
+                "access": b"",
+                "bind_tls28": b"\x48\xb9" + addr(tls) + b"\xb8\x55\x66\x00\x00",
+                "bind_tls3f0": b"\x48\xb9" + addr(tls + 0x3F0 - 0x3F0 + 0x0) + b"\xb8\x55\x66\x00\x00",
+                "bind_rbx": b"\x48\xbb\x21\x43\x00\x00\x00\x00\x00\x00\xb8\x55\x66\x00\x00",
+                "enumerate": b"",
+            }[kind]
+            if kind == "bind_tls3f0":
+                registers = b"\x48\xb9" + addr(tls + 0x3F0 - 0x3F0 + 0) + b"\xb8\x55\x66\x00\x00"
+            compares = ["4839c7", f"81fe{struct.pack('<I', site).hex()}"]
+            if kind.startswith("bind"):
+                compares += ["4881fa21430000", "4881f955660000"]
+            enumerate_setup = b""
+            if kind == "enumerate":
+                # rbx -> {recorder, callback}
+                put(0x21000, struct.pack("<QQ", 0x1111, 0x2222))
+                enumerate_setup = b"\x48\xbb" + addr(0x21000)
+                compares += ["4881fa22220000", "4881f911110000"]
+            for status, expect_native in ((1, True), (0, False)):
+                stub = bytearray(abi)
+                for compare in compares:
+                    stub += bytes.fromhex(compare + "7406b8ff000000c3")
+                put(read_stub, bytes(stub) + b"\xb8" + struct.pack("<I", status) + b"\xc3")
+                payload = enumerate_setup + registers
+                put(entry, payload + jump(entry + len(payload), g1._pe(site)))
+                got = invoke()
+                low = got & 0xFFFFFFFF
+                if expect_native:
+                    expected = 0x77 if resume is not None else 0
+                else:
+                    expected = 0xFEEDFACE
+                assert low == expected, (hex(site), kind, status, hex(low))
+    finally:
+        assert k.VirtualFree(image, 0, 0x8000)
+    print("actual x64: eight C23 reader thunks, native continuation and stock replay", flush=True)
 
 
 def execute_x64(patches, code, iat):
@@ -285,6 +405,48 @@ fn real_device_production_retirement_and_stock_fallback() {
             assert!(acquire(image, alias).unwrap().is_none());
             held.push(lease);
         }
+    }
+    // C23: readers record against the live root, stay stock for cold cells and
+    // refuse once retired (except the null-safe access arm).
+    unsafe {
+        for lane in [3u32, 4] {
+            assert_eq!(skylinevice_prepare_row180_ph_g1(image, lane), 1);
+            assert_eq!(skylinevice_publish_row180_ph_g1(image, lane), 1);
+        }
+        let read = skylinevice_read_c23_row180_ph_g1;
+        assert_eq!(read(image, 0x0023CC3F, 0, 0), 1);
+        assert_eq!(read(image, 0x0092545B, 0x1234, 0x6655), 1);
+        assert_eq!(read(image, 0x0092557B, 0x5678, 0x6655), 1);
+        assert_eq!(read(image, 0x009255E5, 0x5678, 0x6656), 1);
+        assert_eq!(read(image, 0x06405B80, 0xCA11, 0xC7C7), 1);
+        assert_eq!(read(image, 0x0092545B, 0x1234, 0), 2); // unbound semantic never reaches the arm
+        assert_eq!(read(image, 0x00123456, 0, 0), 2);
+        let (access, a) = acquire_c23_read(image, 0x0023CC3F, 0).unwrap().unwrap();
+        assert_eq!(access.operation, C23Operation::Access { mode: 0x81 });
+        assert_eq!((access.pair, access.count, access.stride, access.range), (3, 0x60000, 16, 0x600000));
+        let (bind, b) = acquire_c23_read(image, 0x0092545B, 0x1234).unwrap().unwrap();
+        assert_eq!(bind.operation, C23Operation::SemanticBind { semantic: 0x6655 });
+        let (enumeration, e) = acquire_c23_read(image, 0x06405B80, 0).unwrap().unwrap();
+        assert_eq!(enumeration.operation,
+                   C23Operation::StateEnumeration { recorder: 0xC7C7, callback: 0xCA11 });
+        assert_eq!((enumeration.pair, enumeration.range), (4, 0x180400));
+        assert_ne!(a.descriptor().buffer, e.descriptor().buffer);
+        assert_eq!(b.descriptor().buffer, a.descriptor().buffer);
+        assert_eq!(access.hits, 1);
+        assert_eq!(read(image, 0x0023CC3F, 0, 0), 1);
+        assert_eq!(acquire_c23_read(image, 0x0023CC3F, 0).unwrap().unwrap().0.hits, 2);
+        guest[0x0D6634B0 + 0x10000] = 77;
+        assert_eq!(read(image, 0x0023CC3F, 0, 0), 2); // mixed ownership refuses
+        guest[0x0D6634B0 + 0x10000] = 0;
+        for lane in [3u32, 4] {
+            assert_eq!(skylinevice_retire_row180_ph_g1(image, lane, 0), 1);
+            assert_eq!(skylinevice_retire_row180_ph_g1(image, lane, 1), 1);
+        }
+        assert!(acquire_c23_read(image, 0x0023CC3F, 0).unwrap().is_none());
+        assert_eq!(read(image, 0x0023CC3F, 0, 0), 0); // null-safe arm replays stock
+        assert_eq!(read(image, 0x0092545B, 0x1234, 0x6655), 2); // others would dereference null
+        drop((a, b, e));
+        println!("C23 reader records, generation retirement and refusals");
     }
     // Rebuild both C01 lanes; the forwarded selection is its own snapshot,
     // not an alias for the mutable current lane or the explicit alias binding.

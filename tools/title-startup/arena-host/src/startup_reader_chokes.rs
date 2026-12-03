@@ -1,0 +1,892 @@
+//! Reader choke points for the empty and menu frame (target/census/readers.md).
+//!
+//! ELF VAs; PE RVA = VA + 0x10000. The primitive owners (texfamily, rawview,
+//! misc, keyedtarget, textureview) leave the console slots null or put a
+//! host token where the stock readers expect console words. This module is the
+//! single place where those readers meet native resources:
+//!
+//! * `SELECT`  `01989580` PrepareSelectedRenderTargets entry. For every
+//!   selected native colour slot (mask ESI, count ctx+1251C, views ctx+124D0)
+//!   and the native depth view (ctx+12510, gated by DL like the stock depth
+//!   arm), record the first-use initialisation of the Vulkan image (creation
+//!   clear colour when the backing requested one, otherwise an UNDEFINED
+//!   transition) and move it to its attachment layout on the active recording.
+//!   The stock body then continues: native backings carry no console metadata
+//!   (+5A/+5C stay zero because 01BCC4E0 never ran), so its fast-clear
+//!   materialisation and clear-state DMA arms skip them, and id 0 skips the
+//!   registry bookkeeping.
+//! * `MATERIALIZE` `01989C88` / `0002DDBC` -> `001945B0`. Console fast-clear
+//!   expansion. A native record here contradicts the gate above (or is a
+//!   deferred clear op copied from a native view), so it is a focused stop.
+//! * `RT-COLOR` `0012A4D5` / `RT-DEPTH` `0012A541` (inside 00129BB0 dirty bit
+//!   0x400000). Native attachment: skip `sceAgcDcbSetCxRegistersIndirect`
+//!   (the "register list" would be a TXF1 token) and publish the attachment to
+//!   the native attachment service. Stock views pack unchanged.
+//! * Descriptor reads in `0006E830` (DRAW-AUTO), `0008DF30` (DRAW-INDEXED) and
+//!   `0026A900` (COPY): resolve the slot's view through the primitive owners.
+//!   Stock views replay. Native views are recorded as typed bindings and stop:
+//!   the draw/copy operations themselves are not lowered yet, and copying a
+//!   host token (or a null +18) as a T#/V# is never valid.
+//!
+//! Status protocol for every bridge: 0 stock, 1 native, 2 focused stop.
+
+#![allow(unexpected_cfgs, dead_code)]
+
+use anyhow::{Context, Result, bail, ensure};
+use ash::{Device, vk};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+pub(crate) const STOCK: u32 = 0;
+pub(crate) const NATIVE: u32 = 1;
+pub(crate) const STOP: u32 = 2;
+
+pub(crate) const SITE_SELECT: u32 = 0x0198_9580;
+pub(crate) const SITE_MATERIALIZE: u32 = 0x0198_9C88;
+pub(crate) const SITE_DEFERRED_CLEAR: u32 = 0x0002_DDBC;
+pub(crate) const SITE_RT_COLOR: u32 = 0x0012_A4D5;
+pub(crate) const SITE_RT_DEPTH: u32 = 0x0012_A541;
+/// Descriptor read sites: (ELF VA, choke, copy bytes).
+pub(crate) const READ_SITES: [(u32, &str, u8); 10] = [
+    (0x0006_EDC7, "DRAW-AUTO", 16),
+    (0x0006_F320, "DRAW-AUTO", 32),
+    (0x0006_F370, "DRAW-AUTO", 16),
+    (0x0006_F3C0, "DRAW-AUTO", 32),
+    (0x0008_E4B7, "DRAW-INDEXED", 16),
+    (0x0008_EA20, "DRAW-INDEXED", 32),
+    (0x0008_EA70, "DRAW-INDEXED", 16),
+    (0x0008_EAC0, "DRAW-INDEXED", 32),
+    (0x0026_B877, "COPY", 32),
+    (0x0026_BA64, "COPY", 32),
+];
+
+const CTX_COLOR_VIEWS: usize = 0x124D0;
+const CTX_DEPTH_VIEW: usize = 0x12510;
+const CTX_COLOR_COUNT: usize = 0x1251C;
+const MAX_COLOR: usize = 8; // 124D0..12510
+const VIEW_DESCRIPTOR: usize = 0x18; // sampled/buffer view: T#/V# pointer
+const VIEW_BODY: usize = 0x20; // colour/depth attachment: register record
+const BACKING_FLAGS: usize = 0x0E; // u16; 0x60 = creation clear requested
+const TXF1: u32 = 0x3146_5854;
+
+pub(crate) type Lease = Arc<dyn Send + Sync>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ImageRole {
+    Sampled,
+    Color,
+    Depth,
+}
+
+#[derive(Clone)]
+pub(crate) enum NativeBinding {
+    Image {
+        owner: &'static str,
+        role: ImageRole,
+        image: vk::Image,
+        view: vk::ImageView,
+        format: vk::Format,
+        extent: vk::Extent3D,
+        usage: vk::ImageUsageFlags,
+        range: vk::ImageSubresourceRange,
+        /// Creation clear value when the backing requested one (flags & 0x60).
+        clear: Option<[f32; 4]>,
+        lease: Lease,
+    },
+    Buffer {
+        owner: &'static str,
+        buffer: vk::Buffer,
+        offset: vk::DeviceSize,
+        range: vk::DeviceSize,
+        shader_offset: u32,
+        format: Option<vk::Format>,
+        lease: Lease,
+    },
+}
+
+impl std::fmt::Debug for NativeBinding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Image { owner, role, image, format, range, .. } => write!(
+                f,
+                "{owner} {role:?} image {image:?} {format:?} mips {}+{} layers {}+{}",
+                range.base_mip_level, range.level_count, range.base_array_layer, range.layer_count
+            ),
+            Self::Buffer { owner, buffer, offset, range, shader_offset, .. } => write!(
+                f,
+                "{owner} buffer {buffer:?} [{offset:#x}+{range:#x}] shader offset {shader_offset}"
+            ),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) enum Probe {
+    Stock,
+    Native(NativeBinding),
+    Unresolved(&'static str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TokenState {
+    None,
+    Live,
+    Retired,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Field {
+    Descriptor,
+    Body,
+}
+
+unsafe fn rd<T: Copy>(p: usize) -> T {
+    unsafe { (p as *const T).read_unaligned() }
+}
+
+// ------------------------------------------------------------------ sources
+
+/// Extra owners (keyedtarget wrappers, textureview routes) plug in here.
+pub(crate) type Resolver = fn(image: usize, record: usize) -> Option<NativeBinding>;
+static RESOLVERS: Mutex<Vec<Resolver>> = Mutex::new(Vec::new());
+
+pub(crate) fn register_resolver(resolver: Resolver) -> Result<()> {
+    let mut all = RESOLVERS.lock().ok().context("reader resolver lock poisoned")?;
+    if !all.iter().any(|known| *known as usize == resolver as usize) {
+        all.push(resolver);
+    }
+    Ok(())
+}
+
+#[cfg(not(reader_chokes_fixture))]
+mod owners {
+    use super::*;
+    use crate::{
+        startup_prim_misc as misc, startup_prim_rawview as rawview, startup_prim_texfamily as texfamily,
+    };
+
+    struct MiscLease {
+        image: usize,
+        aux: usize,
+    }
+    impl Drop for MiscLease {
+        fn drop(&mut self) {
+            let _ = misc::with_owner(self.image, |owner| owner.release(self.aux));
+        }
+    }
+
+    /// Pointer-identity classification of a texfamily token (never dereferenced).
+    pub(super) fn token_state(word: usize) -> TokenState {
+        match texfamily::txd_guard(0, 0, word, 0) {
+            None => TokenState::None,
+            Some(-1) => TokenState::Retired,
+            Some(_) => TokenState::Live,
+        }
+    }
+
+    pub(super) fn probe(image: usize, record: usize, field: Field) -> Result<Option<NativeBinding>> {
+        // Texfamily: resolve the native token the record carries (+0x20 body
+        // word of colour/depth records, +0x18 of sampled views) through the
+        // owner's token registry; console descriptor words are never read.
+        let offset = if field == Field::Body { VIEW_BODY } else { VIEW_DESCRIPTOR };
+        let token = unsafe { rd::<usize>(record + offset) };
+        if let Some((owner_image, owner_record, backing, role, view, img, range)) =
+            texfamily::resolve_token(token)
+        {
+            ensure!(
+                owner_image == image && owner_record == record,
+                "TXF1 token {token:#x} belongs to record {owner_record:#x}, read through {record:#x}"
+            );
+            let clear = texfamily::resolve_backing(image, backing).and_then(|b| {
+                (unsafe { rd::<u16>(backing + BACKING_FLAGS) } & 0x60 != 0).then_some(b.clear)
+            });
+            let role = match role {
+                texfamily::Role::Sampled => ImageRole::Sampled,
+                texfamily::Role::ColorAttachment => ImageRole::Color,
+                texfamily::Role::DepthAttachment => ImageRole::Depth,
+            };
+            return Ok(Some(NativeBinding::Image {
+                owner: "texfamily",
+                role,
+                image: img.image,
+                view,
+                format: img.format,
+                extent: img.extent,
+                usage: img.usage,
+                range,
+                clear,
+                lease: img.clone(),
+            }));
+        }
+        if let Some(raw) = rawview::acquire(image, record)? {
+            let format = match raw.shape.class {
+                rawview::ViewClass::Typed { format, .. } => Some(format),
+                _ => None,
+            };
+            return Ok(Some(NativeBinding::Buffer {
+                owner: "rawview",
+                buffer: raw.buffer,
+                offset: raw.offset,
+                range: raw.range,
+                shader_offset: raw.shader_offset,
+                format,
+                lease: raw.clone(),
+            }));
+        }
+        if misc::live_descriptor(image, record)?.is_some() {
+            let descriptor = misc::with_owner(image, |owner| owner.retain(record))?
+                .context("misc owner vanished during retain")?;
+            let lease: Lease = Arc::new(MiscLease { image, aux: record });
+            let buffer = descriptor.buffer.context("misc alias without a root buffer")?;
+            return Ok(Some(NativeBinding::Buffer {
+                owner: "misc",
+                buffer,
+                offset: descriptor.offset,
+                range: descriptor.range,
+                shader_offset: 0,
+                format: descriptor.format,
+                lease,
+            }));
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(reader_chokes_fixture)]
+pub(crate) mod owners {
+    use super::*;
+    pub(crate) static FIXTURE: Mutex<Vec<(usize, usize, NativeBinding)>> = Mutex::new(Vec::new());
+    /// Fixture tokens live in test-owned memory: TXF1 magic = retired token.
+    pub(super) fn token_state(word: usize) -> TokenState {
+        if word != 0 && word % 16 == 0 && unsafe { rd::<u32>(word) } == TXF1 {
+            TokenState::Retired
+        } else {
+            TokenState::None
+        }
+    }
+    pub(super) fn probe(image: usize, record: usize, _field: Field) -> Result<Option<NativeBinding>> {
+        let all = FIXTURE.lock().ok().context("fixture lock")?;
+        Ok(all.iter().find(|(i, r, _)| *i == image && *r == record).map(|(_, _, b)| b.clone()))
+    }
+}
+
+fn probe(image: usize, record: usize, field: Field) -> Result<Probe> {
+    ensure!(record != 0, "null view record");
+    #[cfg(not(reader_chokes_fixture))]
+    if let Some(binding) = crate::startup_row180_c26::resolve_reader_token(image, record)? {
+        return Ok(Probe::Native(binding));
+    }
+    #[cfg(not(reader_chokes_fixture))]
+    if field == Field::Descriptor {
+        if let Some(binding) = unsafe { crate::startup_prim_bindreaders::terrain_binding(image, record)? } {
+            return Ok(Probe::Native(binding));
+        }
+    }
+    if let Some(binding) = owners::probe(image, record, field)? {
+        return Ok(Probe::Native(binding));
+    }
+    let resolvers = RESOLVERS.lock().ok().context("reader resolver lock poisoned")?.clone();
+    for resolver in resolvers {
+        if let Some(binding) = resolver(image, record) {
+            return Ok(Probe::Native(binding));
+        }
+    }
+    let offset = if field == Field::Descriptor { VIEW_DESCRIPTOR } else { VIEW_BODY };
+    let word = unsafe { rd::<usize>(record + offset) };
+    if field == Field::Body {
+        // A stock body is the packed register record itself, not a pointer:
+        // never dereference it. Live texfamily tokens were matched by address
+        // in owners::probe (owner_of_token compares pointers only).
+        let _ = word;
+        return Ok(Probe::Stock);
+    }
+    if word == 0 {
+        return Ok(Probe::Unresolved("view record has null +18 and no native owner"));
+    }
+    if owners::token_state(word) != TokenState::None {
+        return Ok(Probe::Unresolved("view +18 is a TXF1 token without a live owner record"));
+    }
+    Ok(Probe::Stock)
+}
+
+/// Native binding behind a guest view record, for the lowered draw/copy owners.
+pub(crate) fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
+    Ok(match probe(image, record, Field::Descriptor)? {
+        Probe::Native(binding) => Some(binding),
+        Probe::Stock => None,
+        Probe::Unresolved(why) => bail!("view {record:#x}: {why}"),
+    })
+}
+
+// ----------------------------------------------------------------- recorder
+
+/// The active ordered graphics recording, supplied by the frame owner.
+pub(crate) struct Recording<'a> {
+    pub device: &'a Device,
+    pub command: vk::CommandBuffer,
+    /// Recording generation (FrameGeneration::generation()).
+    pub frame: u64,
+    pub dynamic_rendering: bool,
+    /// Keep a resource alive until this recording's fence (FrameCommands::retain).
+    pub retain: &'a mut dyn FnMut(Lease) -> Result<()>,
+}
+
+/// Runs `work` on the active recording of `image`. Ok(false) = no recording.
+pub(crate) type RecorderFn =
+    fn(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool>;
+static RECORDER: Mutex<Option<RecorderFn>> = Mutex::new(None);
+
+pub(crate) fn register_recorder(recorder: RecorderFn) -> Result<()> {
+    *RECORDER.lock().ok().context("reader recorder lock poisoned")? = Some(recorder);
+    Ok(())
+}
+
+pub(crate) fn with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<()> {
+    let recorder = RECORDER
+        .lock()
+        .ok()
+        .context("reader recorder lock poisoned")?
+        .context("no native recorder registered for reader choke points")?;
+    ensure!(recorder(image, work)?, "no active native recording");
+    Ok(())
+}
+
+// -------------------------------------------------------- image state
+
+#[derive(Clone, Copy, Debug)]
+struct Tracked {
+    layout: vk::ImageLayout,
+    stage: vk::PipelineStageFlags2,
+    access: vk::AccessFlags2,
+}
+
+#[derive(Default)]
+struct State {
+    /// Whole-image layout per (image base, VkImage). Absent = never written.
+    images: HashMap<(usize, u64), Tracked>,
+    partial_uploads: HashSet<(usize, u64)>,
+    /// Native attachments published by RT-EMIT per (image base, ctx).
+    targets: HashMap<(usize, usize), Targets>,
+    unlowered: Vec<UnloweredRead>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Targets {
+    pub color: [Option<(usize, NativeBinding)>; MAX_COLOR],
+    pub depth: Option<(usize, NativeBinding)>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct UnloweredRead {
+    pub site: u32,
+    pub view: usize,
+    pub binding: Option<NativeBinding>,
+    pub reason: &'static str,
+}
+
+static STATE: Mutex<Option<State>> = Mutex::new(None);
+
+fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> Result<T> {
+    let mut guard = STATE.lock().ok().context("reader choke state poisoned")?;
+    Ok(f(guard.get_or_insert_with(State::default)))
+}
+
+fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
+    match format {
+        vk::Format::D16_UNORM | vk::Format::D32_SFLOAT | vk::Format::X8_D24_UNORM_PACK32 => vk::ImageAspectFlags::DEPTH,
+        vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT => {
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+        }
+        vk::Format::S8_UINT => vk::ImageAspectFlags::STENCIL,
+        _ => vk::ImageAspectFlags::COLOR,
+    }
+}
+
+/// Float clear values are only exact for float/normalised formats. Integer
+/// and sRGB formats need the title's PackClearColorForFormat semantics.
+pub(crate) fn float_clear_supported(format: vk::Format) -> bool {
+    let raw = format.as_raw();
+    let name = format!("{format:?}");
+    raw != 0 && !name.contains("UINT") && !name.contains("SINT") && !name.contains("SRGB")
+        && !name.contains("SCALED")
+}
+
+fn transition(
+    rec: &mut Recording<'_>,
+    state_key: (usize, u64),
+    image: vk::Image,
+    aspect: vk::ImageAspectFlags,
+    discard: bool,
+    to: Tracked,
+) -> Result<()> {
+    let from = with_state(|s| {
+        ensure!(!s.partial_uploads.contains(&state_key), "native image has a partial subresource upload");
+        Ok::<_, anyhow::Error>(s.images.get(&state_key).copied())
+    })??;
+    let (old, src_stage, src_access) = match from {
+        _ if discard => (vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::ALL_COMMANDS, vk::AccessFlags2::NONE),
+        Some(t) => (t.layout, t.stage, t.access),
+        None => (vk::ImageLayout::UNDEFINED, vk::PipelineStageFlags2::TOP_OF_PIPE, vk::AccessFlags2::NONE),
+    };
+    let barrier = vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(src_stage)
+        .src_access_mask(src_access)
+        .dst_stage_mask(to.stage)
+        .dst_access_mask(to.access)
+        .old_layout(old)
+        .new_layout(to.layout)
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .image(image)
+        .subresource_range(vk::ImageSubresourceRange {
+            aspect_mask: aspect,
+            base_mip_level: 0,
+            level_count: vk::REMAINING_MIP_LEVELS,
+            base_array_layer: 0,
+            layer_count: vk::REMAINING_ARRAY_LAYERS,
+        });
+    unsafe {
+        rec.device
+            .cmd_pipeline_barrier2(rec.command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier]));
+    }
+    with_state(|s| s.images.insert(state_key, to))?;
+    Ok(())
+}
+
+fn attachment_state(role: ImageRole) -> Tracked {
+    match role {
+        ImageRole::Depth => Tracked {
+            layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            stage: vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
+            access: vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
+        },
+        _ => Tracked {
+            layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+            stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+            access: vk::AccessFlags2::COLOR_ATTACHMENT_READ | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+        },
+    }
+}
+
+/// First use of a native attachment on the active recording: creation clear
+/// (or discard) of the whole image, then the attachment layout. Later
+/// selections only re-establish the attachment layout.
+fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding) -> Result<()> {
+    let NativeBinding::Image { role, image, format, usage, clear, lease, .. } = binding else {
+        bail!("buffer bound as attachment");
+    };
+    ensure!(*role != ImageRole::Sampled, "sampled view selected as attachment");
+    let key = (image_base, vk::Handle::as_raw(*image));
+    let aspect = aspect_of(*format);
+    let first = with_state(|s| !s.images.contains_key(&key))?;
+    (rec.retain)(lease.clone())?;
+    if first {
+        if let Some(value) = clear {
+            ensure!(usage.contains(vk::ImageUsageFlags::TRANSFER_DST), "native target lacks TRANSFER_DST for its creation clear");
+            let range = vk::ImageSubresourceRange {
+                aspect_mask: aspect,
+                base_mip_level: 0,
+                level_count: vk::REMAINING_MIP_LEVELS,
+                base_array_layer: 0,
+                layer_count: vk::REMAINING_ARRAY_LAYERS,
+            };
+            let dst = Tracked {
+                layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                stage: vk::PipelineStageFlags2::CLEAR,
+                access: vk::AccessFlags2::TRANSFER_WRITE,
+            };
+            transition(rec, key, *image, aspect, true, dst)?;
+            unsafe {
+                if aspect.contains(vk::ImageAspectFlags::COLOR) {
+                    ensure!(float_clear_supported(*format), "creation clear of {format:?} needs the title's packed clear conversion");
+                    rec.device.cmd_clear_color_image(
+                        rec.command,
+                        *image,
+                        dst.layout,
+                        &vk::ClearColorValue { float32: *value },
+                        &[range],
+                    );
+                } else {
+                    rec.device.cmd_clear_depth_stencil_image(
+                        rec.command,
+                        *image,
+                        dst.layout,
+                        &vk::ClearDepthStencilValue { depth: value[0], stencil: 0 },
+                        &[range],
+                    );
+                }
+            }
+            return transition(rec, key, *image, aspect, false, attachment_state(*role));
+        }
+        return transition(rec, key, *image, aspect, true, attachment_state(*role));
+    }
+    let want = attachment_state(*role);
+    let current = with_state(|s| s.images.get(&key).copied())?.context("tracked image vanished")?;
+    if current.layout != want.layout {
+        transition(rec, key, *image, aspect, false, want)?;
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------- operations
+
+/// SELECT: returns STOCK after native preparation, STOP on an unresolved or
+/// unrecordable native slot.
+pub(crate) unsafe fn select_targets(image: usize, ctx: usize, mask: u32, depth_arm: bool) -> Result<u32> {
+    ensure!(ctx != 0, "null renderer context");
+    let count = (unsafe { rd::<u32>(ctx + CTX_COLOR_COUNT) } as usize).min(MAX_COLOR);
+    let mut native = Vec::new();
+    for slot in 0..count {
+        if mask & (1 << slot) == 0 {
+            continue;
+        }
+        let view = unsafe { rd::<usize>(ctx + CTX_COLOR_VIEWS + 8 * slot) };
+        if view == 0 {
+            continue;
+        }
+        match probe(image, view, Field::Body)? {
+            Probe::Stock => {}
+            Probe::Native(binding) => native.push(binding),
+            Probe::Unresolved(why) => bail!("colour slot {slot} view {view:#x}: {why}"),
+        }
+    }
+    if depth_arm {
+        let view = unsafe { rd::<usize>(ctx + CTX_DEPTH_VIEW) };
+        if view != 0 {
+            match probe(image, view, Field::Body)? {
+                Probe::Stock => {}
+                Probe::Native(binding) => native.push(binding),
+                Probe::Unresolved(why) => bail!("depth view {view:#x}: {why}"),
+            }
+        }
+    }
+    if native.is_empty() {
+        return Ok(STOCK);
+    }
+    with_recording(image, &mut |rec| {
+        for binding in &native {
+            prepare_attachment(rec, image, binding)?;
+        }
+        Ok(())
+    })?;
+    Ok(STOCK)
+}
+
+/// RT-EMIT colour/depth case. `slot` 0xFF = depth.
+pub(crate) unsafe fn emit_target(image: usize, site: u32, view: usize, slot: u32, ctx: usize) -> Result<u32> {
+    let depth = site == SITE_RT_DEPTH;
+    ensure!(depth == (slot == 0xFF) && (depth || (slot as usize) < MAX_COLOR), "bad RT-EMIT slot {slot}");
+    match probe(image, view, Field::Body)? {
+        Probe::Stock => {
+            with_state(|s| {
+                if let Some(t) = s.targets.get_mut(&(image, ctx)) {
+                    if depth { t.depth = None } else { t.color[slot as usize] = None }
+                }
+            })?;
+            Ok(STOCK)
+        }
+        Probe::Unresolved(why) => bail!("RT-EMIT view {view:#x}: {why}"),
+        Probe::Native(binding) => {
+            let NativeBinding::Image { role, .. } = &binding else { bail!("buffer view in attachment slot") };
+            ensure!(*role == if depth { ImageRole::Depth } else { ImageRole::Color }, "attachment role {role:?} in {} slot", if depth { "depth" } else { "colour" });
+            with_state(|s| {
+                let t = s.targets.entry((image, ctx)).or_default();
+                if depth { t.depth = Some((view, binding)) } else { t.color[slot as usize] = Some((view, binding)) }
+            })?;
+            Ok(NATIVE)
+        }
+    }
+}
+
+/// Live attachment set of `ctx` (stock unbinds and count changes included).
+/// Err if a selected slot is stock: mixed console/native passes are not recordable.
+pub(crate) unsafe fn current_targets(image: usize, ctx: usize) -> Result<Targets> {
+    let mut targets = Targets::default();
+    let count = (unsafe { rd::<u32>(ctx + CTX_COLOR_COUNT) } as usize).min(MAX_COLOR);
+    for slot in 0..count {
+        let view = unsafe { rd::<usize>(ctx + CTX_COLOR_VIEWS + 8 * slot) };
+        if view == 0 {
+            continue;
+        }
+        match probe(image, view, Field::Body)? {
+            Probe::Native(b) => targets.color[slot] = Some((view, b)),
+            Probe::Stock => bail!("colour slot {slot} is a stock console target"),
+            Probe::Unresolved(why) => bail!("colour slot {slot}: {why}"),
+        }
+    }
+    let view = unsafe { rd::<usize>(ctx + CTX_DEPTH_VIEW) };
+    if view != 0 {
+        match probe(image, view, Field::Body)? {
+            Probe::Native(b) => targets.depth = Some((view, b)),
+            Probe::Stock => bail!("depth is a stock console target"),
+            Probe::Unresolved(why) => bail!("depth: {why}"),
+        }
+    }
+    Ok(targets)
+}
+
+/// Opens a LOAD/STORE dynamic rendering scope over the live native targets.
+/// The caller records its draws and calls `cmd_end_rendering`.
+pub(crate) unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize) -> Result<vk::Extent2D> {
+    ensure!(rec.dynamic_rendering, "dynamic rendering unavailable");
+    let targets = unsafe { current_targets(image, ctx)? };
+    let mut colors = Vec::new();
+    let mut extent: Option<vk::Extent2D> = None;
+    let mut layers = 1;
+    let mut fit = |b: &NativeBinding| -> Result<()> {
+        let NativeBinding::Image { extent: e, range, .. } = b else { bail!("buffer attachment") };
+        let mip = range.base_mip_level;
+        let here = vk::Extent2D { width: (e.width >> mip).max(1), height: (e.height >> mip).max(1) };
+        extent = Some(extent.map_or(here, |x| vk::Extent2D { width: x.width.min(here.width), height: x.height.min(here.height) }));
+        layers = range.layer_count;
+        Ok(())
+    };
+    for (_, b) in targets.color.iter().flatten() {
+        fit(b)?;
+    }
+    if let Some((_, b)) = &targets.depth {
+        fit(b)?;
+    }
+    let extent = extent.context("no bound native attachment")?;
+    for slot in 0..MAX_COLOR {
+        let info = match &targets.color[slot] {
+            Some((_, b)) => {
+                prepare_attachment(rec, image, b)?;
+                let NativeBinding::Image { view, .. } = b else { unreachable!() };
+                vk::RenderingAttachmentInfo::default()
+                    .image_view(*view)
+                    .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                    .load_op(vk::AttachmentLoadOp::LOAD)
+                    .store_op(vk::AttachmentStoreOp::STORE)
+            }
+            None => vk::RenderingAttachmentInfo::default(),
+        };
+        colors.push(info);
+    }
+    while colors.last().is_some_and(|c| c.image_view == vk::ImageView::null()) {
+        colors.pop();
+    }
+    let depth = match &targets.depth {
+        Some((_, b)) => {
+            prepare_attachment(rec, image, b)?;
+            let NativeBinding::Image { view, .. } = b else { unreachable!() };
+            Some(vk::RenderingAttachmentInfo::default()
+                .image_view(*view)
+                .image_layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+                .load_op(vk::AttachmentLoadOp::LOAD)
+                .store_op(vk::AttachmentStoreOp::STORE))
+        }
+        None => None,
+    };
+    let mut info = vk::RenderingInfo::default()
+        .render_area(vk::Rect2D { offset: vk::Offset2D::default(), extent })
+        .layer_count(layers)
+        .color_attachments(&colors);
+    if let Some(depth) = depth.as_ref() {
+        info = info.depth_attachment(depth);
+    }
+    unsafe { rec.device.cmd_begin_rendering(rec.command, &info) };
+    Ok(extent)
+}
+
+/// MATERIALIZE guard: `record` is the stock register record (view+20 or the
+/// deferred op's copy).
+pub(crate) unsafe fn materialize(image: usize, site: u32, record: usize) -> Result<u32> {
+    ensure!(record != 0, "null clear record");
+    if site == SITE_MATERIALIZE {
+        return match probe(image, record - VIEW_BODY, Field::Body)? {
+            Probe::Stock => Ok(STOCK),
+            Probe::Native(_) => bail!("native target selected for console fast-clear materialization (metadata fields must be zero)"),
+            Probe::Unresolved(why) => bail!("materialize: {why}"),
+        };
+    }
+    ensure!(site == SITE_DEFERRED_CLEAR, "unknown clear site {site:#x}");
+    // The deferred op holds a copy of the register record. Only a pointer
+    // equal to a live texfamily token identifies a native body (no deref).
+    let word = unsafe { rd::<usize>(record) };
+    if owners::token_state(word) != TokenState::None {
+        bail!("deferred clear op carries a native TXF1 attachment body (deferred op not lowered)");
+    }
+    Ok(STOCK)
+}
+
+/// Descriptor read guard (DRAW-AUTO / DRAW-INDEXED / COPY).
+pub(crate) unsafe fn read_view(image: usize, site: u32, view: usize) -> Result<u32> {
+    ensure!(READ_SITES.iter().any(|s| s.0 == site), "unknown read site {site:#x}");
+    let (binding, reason) = match probe(image, view, Field::Descriptor)? {
+        Probe::Stock => return Ok(STOCK),
+        Probe::Native(b) => (Some(b), "native view reached a console descriptor copy; draw/copy op not lowered"),
+        Probe::Unresolved(why) => (None, why),
+    };
+    with_state(|s| s.unlowered.push(UnloweredRead { site, view, binding: binding.clone(), reason }))?;
+    bail!("{reason}: site {site:#010x} view {view:#x} {binding:?}")
+}
+
+pub(crate) fn take_unlowered(_image: usize) -> Result<Vec<UnloweredRead>> {
+    with_state(|s| std::mem::take(&mut s.unlowered))
+}
+
+/// Forget layouts/targets of `image` (device or image teardown).
+pub(crate) fn retire_image(image: usize) -> Result<()> {
+    with_state(|s| {
+        s.images.retain(|k, _| k.0 != image);
+        s.partial_uploads.retain(|k| k.0 != image);
+        s.targets.retain(|k, _| k.0 != image);
+    })
+}
+
+/// A retired VkImage must not keep a stale layout if its handle is reused.
+pub(crate) fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
+    with_state(|s| {
+        let key = (image, vk::Handle::as_raw(vk_image));
+        s.images.remove(&key);
+        s.partial_uploads.remove(&key);
+    })
+}
+
+// ------------------------------------------------ draw/copy owner interface
+
+/// Non-attachment uses by the lowered draw/copy owner (startup_reader_draws).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ImageUse {
+    Sampled,
+    Storage,
+    ComputeStorageWrite,
+    TransferSrc,
+    TransferDst,
+}
+
+/// Puts a native image in the layout `usage` needs on the active recording,
+/// ordered after its last tracked use. A never-tracked attachment first gets
+/// its first-use initialisation (creation clear or discard); a read of an image
+/// that no tracked producer wrote is refused (its producer must `adopt_layout`).
+/// Record outside any rendering scope.
+pub(crate) fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
+    let NativeBinding::Image { role, image, format, lease, .. } = binding else {
+        bail!("native buffer used as an image");
+    };
+    let key = (image_base, vk::Handle::as_raw(*image));
+    let read = matches!(usage, ImageUse::Sampled | ImageUse::TransferSrc);
+    if with_state(|s| !s.images.contains_key(&key))? {
+        if *role != ImageRole::Sampled {
+            prepare_attachment(rec, image_base, binding)?;
+        } else {
+            ensure!(!read, "native image {image:?} read before any tracked producer wrote it");
+        }
+    }
+    (rec.retain)(lease.clone())?;
+    let to = match usage {
+        ImageUse::Sampled => Tracked {
+            layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            stage: vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            access: vk::AccessFlags2::SHADER_SAMPLED_READ,
+        },
+        ImageUse::Storage => Tracked {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        },
+        ImageUse::ComputeStorageWrite => Tracked {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        },
+        ImageUse::TransferSrc => Tracked {
+            layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            stage: vk::PipelineStageFlags2::COPY,
+            access: vk::AccessFlags2::TRANSFER_READ,
+        },
+        ImageUse::TransferDst => Tracked {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::COPY,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        },
+    };
+    let current = with_state(|s| s.images.get(&key).copied())?;
+    match current {
+        // Read after read in the same layout: no hazard, keep the producer's state.
+        Some(t) if read && t.layout == to.layout && !t.access.intersects(WRITES) => Ok(()),
+        Some(_) => transition(rec, key, *image, aspect_of(*format), false, to),
+        None => transition(rec, key, *image, aspect_of(*format), true, to),
+    }
+}
+
+const WRITES: vk::AccessFlags2 = vk::AccessFlags2::from_raw(
+    vk::AccessFlags2::SHADER_STORAGE_WRITE.as_raw()
+        | vk::AccessFlags2::TRANSFER_WRITE.as_raw()
+        | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE.as_raw()
+        | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE.as_raw()
+        | vk::AccessFlags2::MEMORY_WRITE.as_raw(),
+);
+
+/// A producer outside this tracker (e.g. a texture upload owner) left
+/// `vk_image` in `layout` after a write at `stage`/`access` on the same queue.
+pub(crate) fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLayout, stage: vk::PipelineStageFlags2, access: vk::AccessFlags2) -> Result<()> {
+    with_state(|s| {
+        let key = (image_base, vk::Handle::as_raw(vk_image));
+        s.partial_uploads.remove(&key);
+        s.images.insert(key, Tracked { layout, stage, access });
+    })
+}
+
+/// Eager uploads may update subresources independently. Do not invent a whole-image layout.
+pub(crate) fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Result<()> {
+    with_state(|s| {
+        let key = (image_base, vk::Handle::as_raw(vk_image));
+        s.images.remove(&key);
+        s.partial_uploads.insert(key);
+    })
+}
+
+pub(crate) fn tracked_upload_layout(image_base: usize, vk_image: vk::Image) -> Result<Option<vk::ImageLayout>> {
+    with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).map(|t| t.layout))
+}
+
+/// Native attachment behind a colour/depth view record (+0x20 body token), by identity.
+pub(crate) fn resolve_attachment(image: usize, view: usize) -> Option<NativeBinding> {
+    match probe(image, view, Field::Body) {
+        Ok(Probe::Native(binding)) => Some(binding),
+        _ => None,
+    }
+}
+
+// --------------------------------------------------------------- exports
+
+fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice reader choke {name} stop: {error:#}");
+            STOP
+        }
+        Err(_) => {
+            eprintln!("SkylineVice reader choke {name} panicked");
+            STOP
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_select(image: usize, ctx: usize, mask: u32, depth: u32) -> u32 {
+    bridge("SELECT 01989580", || unsafe { select_targets(image, ctx, mask, depth & 0xFF != 0) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_target(image: usize, site: u32, view: usize, slot: u32, ctx: usize) -> u32 {
+    bridge("RT-EMIT 00129BB0", || unsafe { emit_target(image, site, view, slot, ctx) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_materialize(image: usize, site: u32, record: usize) -> u32 {
+    bridge("MATERIALIZE 001945B0", || unsafe { materialize(image, site, record) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_read(image: usize, site: u32, view: usize) -> u32 {
+    bridge("READ", || unsafe { read_view(image, site, view) })
+}
+
+#[cfg(not(reader_chokes_fixture))]
+#[path = "startup_reader_deferred.rs"]
+pub(crate) mod startup_reader_deferred;
+
