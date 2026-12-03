@@ -224,6 +224,9 @@ mod startup_prim_bindreaders;
 #[allow(dead_code)]
 #[path = "prim/startup_prim_keyedtarget.rs"]
 mod startup_prim_keyedtarget;
+#[allow(dead_code)]
+#[path = "prim/startup_prim_keyedextra.rs"]
+mod startup_prim_keyedextra;
 #[path = "sched/startup_row180_c07c08.rs"]
 mod startup_row180_c07c08;
 #[allow(dead_code)]

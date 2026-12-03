@@ -1074,13 +1074,13 @@ pub(crate) fn retire_device() -> bool {
 // Publication after the stock factory returned
 // ---------------------------------------------------------------------------
 
-struct TextureCall {
-    key: u32,
-    prior: usize,
-    desc: usize,
+pub(crate) struct TextureCall {
+    pub(crate) key: u32,
+    pub(crate) prior: usize,
+    pub(crate) desc: usize,
 }
 
-fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
+pub(crate) fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
     ensure!(wrapper % 8 == 0, "unaligned stock wrapper");
     let backing: usize = unsafe { get(wrapper, 8) };
     let id = unsafe { planner_node(backing, call.key) }?;
