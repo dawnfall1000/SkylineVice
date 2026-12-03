@@ -23,6 +23,8 @@ handled it (RAX already in the saved frame), anything else the focused UD2.
 
 Install AFTER install_reader_deferred: it byte-checks 00023127.
 r22-p4 adds the ACB sites 00253BA5/00253BC0 and the four observed ACB waits.
+r23-p3 appends the rest of the ACB stream and the 0634E710 encoder entry
+(attach_ps5_acb_sites.py).
 Not installed (see handoff): 0318CA69 (already guarded by another installer),
 01A1ABCF (a local call, not an import), 000B4911/08BC0FF7 (console-encoded spans stay behind the
 command-recorder guard), 00001F76 (owned by row180_drain).
@@ -91,6 +93,9 @@ def emit_site(base, site, iat):
 
 
 def install_sync_primitives(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    from installers.frame import attach_ps5_acb_sites as acb  # r23-p3
+
+    acb.check_acb_sites(read_bytes)
     for elf, original, _, _ in SITES:
         expected = bytes.fromhex(original)
         if read_bytes(_pe(elf), len(expected)) != expected:
@@ -100,3 +105,11 @@ def install_sync_primitives(scene_code, scene_code_rva, export_iat_rva, app_reta
         base = scene_code_rva + len(scene_code)
         scene_code.extend(emit_site(base, site, iat))
         app_retarget(_pe(site[0]), site[1], base, b"\xe9")
+    # r23-p3: the rest of the ACB stream and the scheduled-dispatch encoder entry.
+    for site in acb.ACB_SITES:
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(emit_site(base, site, iat))
+        app_retarget(_pe(site[0]), site[1], base, b"\xe9")
+    base = scene_code_rva + len(scene_code)
+    scene_code.extend(acb.emit_encoder_entry(base, iat))
+    app_retarget(_pe(acb.ENCODER_ENTRY), acb.ENCODER_PROLOGUE, base, b"\xe9")

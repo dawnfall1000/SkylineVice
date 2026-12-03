@@ -459,8 +459,12 @@ impl FrameOutput {
         if let Some(image) = title_image {
             let command = commands.active().map(|active| active.command_buffer());
             if let Some(command) = command {
+                // r23-p3: replayed ACB compute passes keep their resources
+                // through the frame's own retention list.
+                let frame = acquired.frame();
+                let mut retain = |owner: std::sync::Arc<dyn Send + Sync>| commands.retain(frame, owner);
                 if let Err(error) = unsafe {
-                    crate::startup_sync_owner::prepare_primary_submit(image, &self.device, command)
+                    crate::startup_sync_owner::prepare_primary_submit(image, &self.device, command, &mut retain)
                 } {
                     sv_frame::startup_sync_owner::on_primary_aborted();
                     self.closed = true;
