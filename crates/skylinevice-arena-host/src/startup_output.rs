@@ -621,11 +621,13 @@ pub unsafe extern "sysv64" fn skylinevice_publish_early_im(image: *const u8) -> 
             unsafe { image.add(0x0e7c_b868).cast::<u64>().read_unaligned() } == 0,
             "noncold early im guest owner"
         );
-        with_effect_owner(|archive, owner| {
+        let (key, readiness, early) = with_effect_owner(|archive, owner| {
+            let effects = archive.composition.effects.as_ref().context("missing early im readiness")?;
+            ensure!(effects.renderer == owner, "early im effect owner changed");
             let im = archive.composition.im.as_ref().context("missing im owner")?;
             let tail = archive
                 .composition.default_tail
-                .as_mut()
+                .as_ref()
                 .context("missing default tail")?;
             ensure!(!tail.early_im_published, "early im already published");
             let prepared = &tail.prepared;
@@ -662,10 +664,22 @@ pub unsafe extern "sysv64" fn skylinevice_publish_early_im(image: *const u8) -> 
                 );
                 Ok(())
             })?;
+            Ok((owner, Arc::clone(&effects.readiness), early.clone()))
+        })?;
+        let output = WORKER_CONTEXT.with_borrow(|context| {
+            context.primary_output.clone().context("missing early im output")
+        })?;
+        // No archive, renderer-pool, or frame lock during Vulkan pipeline creation.
+        output.lock().ok().context("early im output lock poisoned")?
+            .prebuild_composition(&readiness, &early)?;
+        with_effect_owner(|archive, owner| {
+            let tail = archive.composition.default_tail.as_mut().context("missing default tail")?;
+            ensure!(key == owner && !tail.early_im_published && tail.prepared.early_im == early,
+                "early im publication changed during prebuild");
             eprintln!(
                 "SkylineVice published native early im on {owner:?}: effect {}, technique/pass {:?}, semantics {:04x?}",
-                im.ordinal,
-                im.techniques,
+                early.effect_ordinal,
+                early.techniques.each_ref().map(|link| (link.technique, link.pass)),
                 early.semantics.map(|id| id.map_or(0, SemanticId::value))
             );
             tail.early_im_published = true;
