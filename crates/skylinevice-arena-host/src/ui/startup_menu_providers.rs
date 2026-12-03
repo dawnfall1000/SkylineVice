@@ -157,6 +157,9 @@ struct State {
     sf_effects: Option<[usize; 2]>,
     pipelines: HashMap<PipelineKey, Arc<PipelineSet>>,
     constants: HashMap<usize, SfDraw>,
+    /// Lowered stage pairs per menu pass, filled at registration so the first
+    /// draw never lowers SPIR-V inside the frame.
+    shaders: HashMap<Kind, Arc<Shaders>>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -177,15 +180,34 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
         ordinal("scaleform_shaders_base", "SF_TexTG")?,
         ordinal("im", "default_pos_cpv")?,
     ];
-    *STATE.lock().ok().context("menu provider lock poisoned")? = Some(State {
-        menu_programs: MenuPrograms::prepare(&readiness).ok(),
+    let menu_programs = match MenuPrograms::prepare(&readiness) {
+        Ok(programs) => Some(programs),
+        Err(error) => {
+            eprintln!("[menu-providers] fused menu programs unavailable ({error:#}); lowering each pass from the mounted catalog");
+            None
+        }
+    };
+    let mut state = State {
+        menu_programs,
         readiness,
         ordinals,
         hal: 0,
         sf_effects: None,
         pipelines: HashMap::new(),
         constants: HashMap::new(),
-    });
+        shaders: HashMap::new(),
+    };
+    // Lower every claimed pass now (device-free CPU work). A failure is the
+    // same refusal the first draw would hit, so surface it at startup.
+    for kind in [Kind::SfSolid, Kind::SfTex, Kind::Im] {
+        match lower(&state, kind) {
+            Ok(shaders) => {
+                state.shaders.insert(kind, Arc::new(shaders));
+            }
+            Err(error) => eprintln!("[menu-providers] {kind:?} prelowering failed: {error:#}"),
+        }
+    }
+    *STATE.lock().ok().context("menu provider lock poisoned")? = Some(state);
     draws::register_pipeline_provider(menu_provider)
 }
 
@@ -719,7 +741,14 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
     let set = match state.pipelines.get(&key) {
         Some(set) => set.clone(),
         None => {
-            let shaders = lower(state, kind)?;
+            let shaders = match state.shaders.get(&kind) {
+                Some(shaders) => Arc::clone(shaders),
+                None => {
+                    let shaders = Arc::new(lower(state, kind)?);
+                    state.shaders.insert(kind, Arc::clone(&shaders));
+                    shaders
+                }
+            };
             let set = Arc::new(build_pipeline(device, kind, &key, &shaders, blend, &depth)?);
             state.pipelines.insert(key.clone(), set.clone());
             set

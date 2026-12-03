@@ -816,12 +816,24 @@ pub(crate) fn register_reader_pipelines(readiness: Arc<EffectReadiness>, subgrou
         program_pair(&readiness, claim.effect, claim.technique, 0)
             .with_context(|| format!("mounted catalog lacks {}/{}", claim.effect, claim.technique))?;
     }
+    // Lower and audit every claimed program now (device-free CPU work) so the
+    // first draw only builds the Vulkan pipeline for its render state.
+    let variant = Variant { subgroup_size };
+    let mut lowered = HashMap::new();
+    for claim in &CLAIMS {
+        match lower_pair(&readiness, claim.program, variant) {
+            Ok(l) => {
+                lowered.insert((claim.program, variant), Arc::new(l));
+            }
+            Err(error) => eprintln!("[reader-pipelines] {:?} prelowering failed: {error:#}", claim.program),
+        }
+    }
     *STATE.lock().ok().context("reader pipeline lock poisoned")? = Some(State {
         readiness,
-        variant: Variant { subgroup_size },
+        variant,
         hal: 0,
         explicit_effects: HashMap::new(),
-        lowered: HashMap::new(),
+        lowered,
         layouts: HashMap::new(),
         pipelines: HashMap::new(),
         constants: HashMap::new(),
