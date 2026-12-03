@@ -2,7 +2,7 @@
 
 use super::startup_blur_recipes::{BlurConfigurationSet, build_decoration_blur_configs};
 use super::startup_decoration_effect::decoration_blend_inputs;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::startup_post_services::full_effects;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::DepthOnlyState;
 use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;

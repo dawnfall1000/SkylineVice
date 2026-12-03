@@ -5,7 +5,7 @@ use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_scene_registry::SCENE_ATTACHMENTS;
 use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
 use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::startup_post_services::full_effects;
 use sv_effects::startup_default_tail::{RecipeRegistration, VertexRecipe};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
@@ -97,7 +97,7 @@ struct Publication {
 }
 
 #[derive(Default)]
-pub(super) struct DeclarationSlot(Mutex<Option<Publication>>);
+pub(crate) struct DeclarationSlot(Mutex<Option<Publication>>);
 
 impl Drop for DeclarationSlot {
     fn drop(&mut self) {
@@ -121,7 +121,7 @@ pub(crate) fn deferred_gbuffer_fill(image: usize) -> Result<Option<Arc<DeferredG
     }
     let full = full_effects()?;
     let slot = full
-        .deferred_gbuffer_fill
+        .deferred_gbuffer_fill()
         .0
         .lock()
         .ok()
@@ -158,15 +158,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
             );
             return Ok(0);
         }
-        let full = ARCHIVE_STARTUP
-            .lock()
-            .ok()
-            .context("startup archive lock poisoned")?
-            .as_ref()
-            .and_then(|archive| archive.composition.full_effects.clone());
-        let Some(full) = full else { return Ok(0) };
+        let Some(full) = crate::startup_post_services::mounted_full_effects()? else { return Ok(0) };
         let mut slot = full
-            .deferred_gbuffer_fill
+            .deferred_gbuffer_fill()
             .0
             .lock()
             .ok()
@@ -249,7 +243,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_gbuffer_fill_bindings
         }
         let full = full_effects()?;
         let mut slot = full
-            .deferred_gbuffer_fill
+            .deferred_gbuffer_fill()
             .0
             .lock()
             .ok()
@@ -352,7 +346,7 @@ pub(crate) fn deferred_gbuffer_fill_recipe(
     };
     let full = full_effects()?;
     let slot = full
-        .deferred_gbuffer_fill
+        .deferred_gbuffer_fill()
         .0
         .lock()
         .ok()
@@ -436,7 +430,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
         // The second stock key zeroes its depth-format byte (062F6C17).
         let recipes = [make(0, first_formats, first_blend, depth_format)?, make(1, second_formats, second_blend, 0)?];
         let full = full_effects()?;
-        let mut slot = full.deferred_gbuffer_fill.0.lock().ok().context("G-buffer fill declaration lock poisoned")?;
+        let mut slot = full.deferred_gbuffer_fill().0.lock().ok().context("G-buffer fill declaration lock poisoned")?;
         let owner = slot.as_mut().filter(|owner| owner.bindings_published
             && Arc::ptr_eq(&owner.declaration, &declaration)).context("G-buffer fill recipe generation changed")?;
         ensure!(STOCK_RECIPES.into_iter().all(|cell| unsafe { read_global::<usize>(image, cell) } == 0),

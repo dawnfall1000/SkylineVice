@@ -2,7 +2,7 @@
 
 use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
+use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_vertex_layout::{Row179VertexLayout, common_vertex_layout};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};
@@ -127,8 +127,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
         ensure!(!image.is_null() && key == KEY, "invalid MotionBlur producer operands");
         let ready = unsafe { (*image.add(FULL_READY).cast::<AtomicU8>()).load(Ordering::Acquire) };
         let generation = if stock_hit == 0 && ready == 1 {
-            let archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
-            archive.as_ref().and_then(|archive| archive.composition.full_effects.as_ref()).cloned()
+            crate::startup_post_services::mounted_full_effects()?
         } else {
             None
         };

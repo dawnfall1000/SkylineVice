@@ -4,7 +4,7 @@ use crate::startup_deferred_cpu_recipes::{FixedDescriptor, PipelineState};
 use crate::startup_deferred_tiled::{DeferredTiled, deferred_tiled};
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_scene_read_only_depth_format;
+use crate::startup_post_services::scene_read_only_depth_format as startup_scene_read_only_depth_format;
 use anyhow::{Context, Result, ensure};
 use std::collections::BTreeMap;
 use std::ops::Range;

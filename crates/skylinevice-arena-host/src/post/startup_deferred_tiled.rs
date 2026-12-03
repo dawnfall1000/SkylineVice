@@ -4,8 +4,8 @@ use crate::startup_deferred_declarations::{stock_cache_has_selected_key, techniq
 use crate::startup_effect_db::{Effect, EffectCatalog, name_hash};
 use crate::startup_effect_semantics::EffectSemantics;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::startup_post_services::FullEffectCatalog;
+use crate::startup_post_services::full_effects;
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 

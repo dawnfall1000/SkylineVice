@@ -37,7 +37,7 @@ impl ReadinessCache {
     }
 }
 
-pub struct FullEffectCatalog<S> {
+pub struct FullEffectCatalog<S: ?Sized> {
     pub initial: Arc<EffectReadiness>,
     pub catalog: Arc<EffectCatalog>,
     pub semantics: EffectSemantics,
@@ -49,14 +49,14 @@ pub struct FullEffectCatalog<S> {
     slots: S,
 }
 
-impl<S> Deref for FullEffectCatalog<S> {
+impl<S: ?Sized> Deref for FullEffectCatalog<S> {
     type Target = S;
     fn deref(&self) -> &S {
         &self.slots
     }
 }
 
-impl<S> AsRef<EffectSemantics> for FullEffectCatalog<S> {
+impl<S: ?Sized> AsRef<EffectSemantics> for FullEffectCatalog<S> {
     fn as_ref(&self) -> &EffectSemantics {
         &self.semantics
     }
@@ -103,6 +103,11 @@ impl<S: Default> FullEffectCatalog<S> {
         })
     }
 
+}
+
+// Everything below is independent of the producer slot bag, so owners may view
+// the published catalog through an unsized `dyn` slot trait (struct-tail unsizing).
+impl<S: ?Sized> FullEffectCatalog<S> {
     pub fn full_catalog(&self) -> Arc<EffectCatalog> {
         Arc::clone(&self.catalog)
     }
@@ -170,7 +175,7 @@ pub fn read_and_decode(
     Ok(catalog)
 }
 
-pub fn select_readiness<S: Default>(
+pub fn select_readiness<S: ?Sized>(
     initial: Option<&Arc<EffectReadiness>>,
     full: Option<&FullEffectCatalog<S>>,
     name: &str,
