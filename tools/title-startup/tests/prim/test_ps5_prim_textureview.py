@@ -353,6 +353,27 @@ fn main() -> Result<()> {
 '''
 
 
+def late_thunk_structure():
+    """Offline (no execution): the LATE arm exists, runs stock as a subroutine and resumes at 01BC9786."""
+    windows = dict(edge.CUTS + edge.ANCHORS)
+    scene, patches = bytearray(), []
+    iats = {edge.EXPORTS[0]: 0x0B101000, edge.EXPORTS[1]: 0x0B101008, edge.EXPORTS[2]: 0x0B101010}
+    edge.install_prim_textureview(scene, SCENE, lambda name: iats[name],
+                                  lambda *p: patches.append(p),
+                                  lambda rva, size: bytes.fromhex(windows[rva - 0x10000])[:size])
+    assert len(patches) == 1
+    code = bytes(scene)
+    assert code.count(bytes.fromhex("4883f803")) == 1, "one LATE compare"
+    at = code.index(bytes.fromhex("575652"))
+    assert code[at + 3] == 0xe8 and code[at + 8:at + 11] == bytes.fromhex("5a5e5f")
+    stock_body = code.index(bytes.fromhex(edge.ENTRY[1] + "e9"))
+    rel = struct.unpack_from("<i", code, stock_body + 7)[0]
+    assert SCENE + stock_body + 11 + rel == pe(edge.ENTRY_RESUME), "stock body resumes at 01BC9786"
+    assert bytes.fromhex(windows[edge.ENTRY_RESUME]).startswith(bytes.fromhex("41564155")), "resume anchor is the stock frame setup"
+    # the call into the owner's late export goes through its own IAT slot
+    print("late arm thunk structure ok", flush=True)
+
+
 def vulkan(scratch):
     rs, exe = scratch / "textureview.rs", scratch / "textureview.exe"
     rs.write_text(RUST.replace("__OWNER__", SRC.as_posix())
