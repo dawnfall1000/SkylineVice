@@ -1,7 +1,7 @@
 //! Immediate-effect (`im`) state that the startup archive composition retains for
 //! the post producers. Relocated from the arena archive mount: these are post
 //! types; the arena composition only stores them.
-use crate::startup_effect_semantics::SemanticId;
+use sv_effects::startup_effect_semantics::SemanticId;
 use crate::startup_im_resources::ImStartupResources;
 use crate::startup_output::{startup_full_im_views, startup_txd_im_recipes, startup_type1_im};
 use std::sync::Arc;

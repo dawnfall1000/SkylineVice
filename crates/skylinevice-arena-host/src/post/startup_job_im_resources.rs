@@ -1,4 +1,4 @@
-use crate::vk_upload::ImageUploadContext;
+use sv_vkcore::vk_upload::ImageUploadContext;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::Arc;

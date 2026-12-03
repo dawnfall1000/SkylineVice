@@ -1,11 +1,11 @@
 //! Native ownership for the four indirect-lighting startup buffers.
 
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_title_memory::read_title_memory;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_core::startup_title_memory::read_title_memory;
 use super::startup_indirect_lighting::selectors_are_native;
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use sv_vkcore::vk_device::with_startup_device;
+use sv_vkcore::vk_buffers::OwnedBuffer;
+use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};

@@ -1,10 +1,10 @@
 //! Row 179's receiver-local and nested TAA2 effect declarations.
 
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages};
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_vk_map_state_keys::MapDepthStencilKey;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages};
+use sv_effects::startup_effect_semantics::SemanticId;
+use sv_vkcore::startup_vk_map_state_keys::MapDepthStencilKey;
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_services::full_effects;
 use crate::startup_ui_draw::UiRetailRaster;

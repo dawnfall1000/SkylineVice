@@ -1,10 +1,10 @@
 //! Mounted deferred declarations at the retail lookup group ELF 03949AF9.
 //! Pass selection and rendering belong to the subsequent engine producers.
 
-use crate::startup_effect_db::{Effect, EffectCatalog, name_hash};
-use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry};
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_effects::startup_effect_db::{Effect, EffectCatalog, name_hash};
+use sv_effects::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry};
+use sv_effects::startup_effect_semantics::SemanticId;
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_services::full_effects;
 use anyhow::{Context, Result, ensure};
@@ -149,7 +149,7 @@ fn prepare(
             Err(error)
                 if name == "shadowmask_bvh8"
                     && error
-                        .downcast_ref::<crate::startup_effect_db::DecodeError>()
+                        .downcast_ref::<sv_effects::startup_effect_db::DecodeError>()
                         .is_some_and(|error| {
                             error.reason == "unsupported shader target or embedded code pointer"
                         }) =>

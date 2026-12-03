@@ -1,10 +1,11 @@
 //! Native ownership for admitted late transient texture registrations.
 
-use crate::startup_guard_log::effect_bridge;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::vk_device::with_startup_device;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};
+use sv_core::startup_guard_log::effect_bridge;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_device::with_startup_device;
+use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
+use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
+use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;

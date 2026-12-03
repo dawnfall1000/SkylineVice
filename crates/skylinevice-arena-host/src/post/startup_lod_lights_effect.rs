@@ -1,9 +1,9 @@
 //! CPU declaration for the LOD-light startup cache at ELF 0x02532233.
 
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::EffectReadiness;
+use sv_effects::startup_effect_semantics::SemanticId;
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_services::full_effects;
 use anyhow::{Context, Result, ensure};

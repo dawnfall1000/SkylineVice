@@ -1,11 +1,11 @@
 //! CPU publications in the retail BlurFilters initializer.
 
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_effect_db::name_hash;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_effects::startup_effect_db::name_hash;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_services::full_effects;
-use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_effect_semantics::SemanticId;
+use sv_effects::startup_effect_readiness::EffectReadiness;
+use sv_effects::startup_effect_semantics::SemanticId;
 use anyhow::{Context, Result, ensure};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering};

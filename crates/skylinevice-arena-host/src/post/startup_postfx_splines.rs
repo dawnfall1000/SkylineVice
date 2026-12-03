@@ -4,12 +4,12 @@
 #[path = "startup_postfx_splines_fixture.rs"]
 mod fixture;
 
-use crate::vk_device::with_startup_device;
+use sv_vkcore::vk_device::with_startup_device;
 use sv_vkcore::startup_default_textures::DefaultTexture;
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
-use crate::startup_guard_log::effect_bridge_result;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_effects::startup_effect_semantics::{EffectSemantics, SemanticId};
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};

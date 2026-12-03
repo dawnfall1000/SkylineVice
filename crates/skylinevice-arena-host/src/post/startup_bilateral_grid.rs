@@ -1,10 +1,10 @@
 //! Row 179's independent BilateralGrid declaration at ELF 02995887.
 
-use crate::startup_guard_log::effect_bridge_result;
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::full_effects;
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
-use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
+use sv_effects::startup_effect_semantics::{EffectSemantics, SemanticId};
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};

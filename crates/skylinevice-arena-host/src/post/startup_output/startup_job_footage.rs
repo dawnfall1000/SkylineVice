@@ -1,8 +1,8 @@
 //! Footage state for the dynamically allocated row-179 post-effects owner.
 
-use crate::startup_guard_log::effect_bridge_result;
+use sv_core::startup_guard_log::effect_bridge_result;
 use super::startup_job_footage_sweep::JobFootageSweep;
-use crate::startup_effect_readiness::EffectReadiness;
+use sv_effects::startup_effect_readiness::EffectReadiness;
 use crate::startup_footage::FootageOwner;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -1,10 +1,11 @@
 //! Device-backed resources from the decoration_blend startup owner.
 
-use crate::vk_device::with_startup_device;
+use sv_vkcore::vk_device::with_startup_device;
 use sv_vkcore::startup_default_textures::DefaultTexture;
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};
+use sv_vkcore::vk_buffers::OwnedBuffer;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
+use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::sync::atomic::{AtomicUsize, Ordering};

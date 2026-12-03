@@ -1,17 +1,17 @@
 //! CPU effect, binding and graphics configuration for the QR startup job.
 
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_fixed_state_presets::BlendPreset;
-use crate::startup_fixed_state_presets::DepthOnlyState;
-use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
-use crate::startup_effect_db::name_hash;
-use crate::startup_fixed_state_presets::RasterPreset;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_fixed_state_presets::BlendPreset;
+use sv_vkcore::startup_fixed_state_presets::DepthOnlyState;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::StartupSamplerAndBlend;
+use sv_effects::startup_effect_db::name_hash;
+use sv_vkcore::startup_fixed_state_presets::RasterPreset;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_services::full_effects;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
-use crate::startup_effect_semantics::SemanticId;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
+use sv_effects::startup_effect_semantics::SemanticId;
 use anyhow::{Context, ensure};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering};

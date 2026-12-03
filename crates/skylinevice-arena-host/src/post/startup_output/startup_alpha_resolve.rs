@@ -1,10 +1,10 @@
 //! CPU declarations and format-dependent recipes for row 180's alphaResolve.
 
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_scene_registry::SCENE_ATTACHMENTS;
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_targets::startup_deferred_frame_targets::deferred_frame_target;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_frame::startup_scene_registry::SCENE_ATTACHMENTS;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use crate::startup_deferred_frame_targets::deferred_frame_target;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};

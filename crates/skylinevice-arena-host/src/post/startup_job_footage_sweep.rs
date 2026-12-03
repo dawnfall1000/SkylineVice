@@ -4,15 +4,15 @@ use super::startup_job_footage::{
     JobFootage, job_footage_inputs, skylinevice_job_footage_native_receiver,
 };
 use crate::startup_im_archive::IM_POST_PRESENT_TECHNIQUES;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_fixed_state_presets::DepthOnlyState;
-use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_fixed_state_presets::StartupColorState;
-use crate::startup_effect_db::name_hash;
-use crate::startup_fixed_state_presets::RasterPreset;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_fixed_state_presets::DepthOnlyState;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::StartupColorState;
+use sv_effects::startup_effect_db::name_hash;
+use sv_vkcore::startup_fixed_state_presets::RasterPreset;
 use sv_effects::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
-use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

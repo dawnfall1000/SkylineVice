@@ -1,10 +1,10 @@
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_fixed_state_presets::ChannelWrites;
-use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_effect_db::name_hash;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_fixed_state_presets::ChannelWrites;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_effects::startup_effect_db::name_hash;
 use super::startup_bink_script_effect::BINK_SCRIPT_VERTEX_WORDS;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, ensure};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};

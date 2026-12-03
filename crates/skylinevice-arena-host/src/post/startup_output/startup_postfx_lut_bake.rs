@@ -1,7 +1,7 @@
 //! CPU inputs of retail 0x03F70B80, called by the admitted postfx startup job.
 
 use super::startup_postfx_lut::{PostfxLutInputs, postfx_lut_inputs};
-use crate::startup_guard_log::effect_bridge_result;
+use sv_core::startup_guard_log::effect_bridge_result;
 /// The fields of the app's output facts that the LUT bake policy reads.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SdrOutputFacts {
@@ -10,10 +10,10 @@ pub(crate) struct SdrOutputFacts {
     pub(crate) title_mode: [u32; 2],
     pub(crate) generation: u64,
 }
-use crate::startup_title_memory::app_title_mode;
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_effect_semantics::SemanticId;
+use sv_core::startup_title_memory::app_title_mode;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_effects::startup_effect_semantics::SemanticId;
 use crate::startup_postfx_lut_resources::{LutVolume, LutVolumeSpec, create_lut_volume};
 use anyhow::{Context, Result, ensure};
 use ash::vk;

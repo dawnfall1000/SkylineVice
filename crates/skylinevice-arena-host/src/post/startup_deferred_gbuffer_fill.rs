@@ -1,15 +1,15 @@
 //! Mounted declaration for the deferred-to-G-buffer initializer at 0299DD60.
 
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_scene_registry::SCENE_ATTACHMENTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_fixed_state_presets::RasterPreset;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_frame::startup_scene_registry::SCENE_ATTACHMENTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RasterPreset;
 use crate::startup_post_services::full_effects;
 use sv_effects::startup_default_tail::{RecipeRegistration, VertexRecipe};
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_targets::startup_deferred_frame_targets::deferred_frame_target;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
+use sv_effects::startup_effect_semantics::SemanticId;
+use crate::startup_deferred_frame_targets::deferred_frame_target;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};

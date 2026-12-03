@@ -1,8 +1,8 @@
 //! CPU effect and first-pass stage cache for retail texture compression.
 
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_guard_log::effect_bridge_result;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_services::full_effects;
 use anyhow::{Context, Result, ensure};

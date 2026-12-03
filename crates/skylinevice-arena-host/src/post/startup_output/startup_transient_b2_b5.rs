@@ -1,14 +1,13 @@
 //! Nine transient records produced by ELF 0532D630 for the B2–B5 passes.
 //! Realize the established attachment outputs at the original factory stores.
 
-use crate::startup_scene_registry::SCENE_TARGETS;
-use crate::startup_guard_log::effect_bridge;
+use sv_frame::startup_scene_registry::SCENE_TARGETS;
+use sv_core::startup_guard_log::effect_bridge;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::publish_transient_texture;
-use crate::vk_device::with_startup_device;
-use crate::startup_targets::{
-    AttachmentBinding, SceneAttachment, SceneTargetBatch, TransientSampledView,
-};
+use sv_vkcore::vk_device::with_startup_device;
+use sv_vkcore::startup_targets::{SceneAttachment, SceneTargetBatch, TransientSampledView};
+use sv_vkcore::vk_targets::AttachmentBinding;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::Arc;

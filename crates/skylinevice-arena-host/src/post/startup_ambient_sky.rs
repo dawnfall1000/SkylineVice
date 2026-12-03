@@ -3817,9 +3817,9 @@ pub(crate) struct SkyPrograms<'a> {
 /// Resolve the four programs from the retained `ambient_map` effect and verify layout, workgroup,
 /// LDS, binding records, header and code. Any other mount is refused.
 pub(crate) fn resolve_sky(
-    readiness: &crate::startup_effect_readiness::EffectReadiness,
+    readiness: &sv_effects::startup_effect_readiness::EffectReadiness,
 ) -> Result<SkyPrograms<'_>> {
-    use crate::startup_effect_readiness::{PassStages, SideSource};
+    use sv_effects::startup_effect_readiness::{PassStages, SideSource};
     let bytes = readiness.catalog().bytes();
     let effect = readiness
         .effect("ambient_map")
@@ -3914,8 +3914,8 @@ pub(crate) fn lower_program(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::startup_effect_db::{MountedMember, decode_mode_one};
-    use crate::startup_effect_readiness::EffectReadiness;
+    use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+    use sv_effects::startup_effect_readiness::EffectReadiness;
     use std::io::{Read, Seek, SeekFrom};
 
     const DUMP: &str = "G:/GTAVIPS5/shaders.rpf";

@@ -1,7 +1,7 @@
 //! Native mode-2 startup job owner for the mounted `im` registration.
 
 use sv_effects::startup_default_tail::{ColorBlend, ColorRecipe};
-use crate::startup_effect_readiness::{EffectReadiness, PassReadiness};
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassReadiness};
 use crate::startup_job_im_resources::{JOB_IM_DESCRIPTION, JOB_IM_SOURCE_BYTES};
 use anyhow::{Context, Result, ensure};
 use std::fmt;

@@ -3,10 +3,10 @@
 //! Vulkan images use the existing renderer's allocator and are keyed by the
 //! backing identity; they do not alias other display banks or stock pages.
 
-use crate::startup_targets::StartupClear;
-use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
-use crate::vk_device::with_startup_device;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_targets::StartupClear;
+use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
+use sv_vkcore::vk_device::with_startup_device;
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::publish_transient_texture;
 use crate::startup_output::startup_transient_transition::retire_transient_texture;

@@ -1,11 +1,12 @@
 //! Native realizations of the seven existing A9–AA transient backing records.
 
-use crate::vk_device::with_startup_device;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_device::with_startup_device;
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::publish_transient_texture;
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
-use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};
+use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
+use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};

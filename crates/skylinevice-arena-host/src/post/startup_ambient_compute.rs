@@ -24,9 +24,9 @@
 use crate::startup_ambient_sky::{
     self as sky, BindingDesc, BindingKind, LowerOptions, SKY_SPECS, SkyPipe, SkyResources, SkySpec,
 };
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource};
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, SideSource};
+use sv_vkcore::vk_buffers::OwnedBuffer;
+use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_prim_typedgrid::{self as grid, Binding, Cell};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
@@ -1121,7 +1121,7 @@ pub(crate) struct ComputePipe {
     pool: vk::DescriptorPool,
     pub set: vk::DescriptorSet,
     bindings: Box<[vk::DescriptorType]>,
-    constants: Vec<Arc<crate::vk_buffers::OwnedBuffer>>,
+    constants: Vec<Arc<sv_vkcore::vk_buffers::OwnedBuffer>>,
     classify_budget: Option<ClassifyBudget>,
 }
 
@@ -1150,7 +1150,7 @@ impl ComputePipe {
         device: &Device,
         spirv: &[u32],
         bindings: &[vk::DescriptorType],
-        constants: Vec<Arc<crate::vk_buffers::OwnedBuffer>>,
+        constants: Vec<Arc<sv_vkcore::vk_buffers::OwnedBuffer>>,
     ) -> Result<Arc<Self>> {
         let mut pipe = Self {
             device: device.clone(),
@@ -1393,12 +1393,12 @@ pub(crate) unsafe fn classify_pipe(
     pass: u8,
     args: vk::DescriptorBufferInfo,
     list: vk::DescriptorBufferInfo,
-    ambient: Arc<crate::vk_buffers::OwnedBuffer>,
+    ambient: Arc<sv_vkcore::vk_buffers::OwnedBuffer>,
     ambient_width: u32,
     camera: ClassifyCameraOrigin,
     table: ClassifyTableWords,
 ) -> Result<Arc<ComputePipe>> {
-    use crate::vk_buffers::OwnedBuffer;
+    use sv_vkcore::vk_buffers::OwnedBuffer;
     let index = match pass {
         7 => 1,
         8 => 2,
@@ -1988,12 +1988,12 @@ pub(crate) unsafe fn submit_on_lane(
     lane: usize,
     commands: &mut FrameCommands,
     generation: FrameGeneration,
-) -> Result<crate::startup_frame_commands::SubmittedFrame> {
+) -> Result<sv_frame::startup_frame_commands::SubmittedFrame> {
     unsafe {
-        crate::startup_cmd_recorders::submit_engine_lane(
+        sv_frame::startup_cmd_recorders::submit_engine_lane(
             image,
             lane,
-            crate::startup_cmd_recorders::BinarySync::default(),
+            sv_frame::startup_cmd_recorders::BinarySync::default(),
             commands, generation,
         )
     }
@@ -2242,7 +2242,7 @@ struct ArmInputs {
     payload: [u8; LIVE_BYTES],
     camera: ClassifyCameraOrigin,
     table: ClassifyTableWords,
-    luminance: Arc<crate::startup_targets::startup_luminance_resources::LuminanceBuffer>,
+    luminance: Arc<crate::startup_luminance_resources::LuminanceBuffer>,
     frame_row_728: u32,
     block_words: [u32; 3],
 }
@@ -2281,7 +2281,7 @@ unsafe fn arm_inputs(image: usize, tls: usize) -> Result<ArmInputs> {
     // table+0x60: the average-luminance ring element the frame binder chose.
     let ring = unsafe { rd::<u32>(image + SHIFT + 0x0BF0_3ABC) } as usize;
     ensure!(ring < 2, "luminance ring index {ring} out of range");
-    let luminance = crate::startup_targets::startup_luminance_resources::luminance_buffer(
+    let luminance = crate::startup_luminance_resources::luminance_buffer(
         image,
         0x38 + 8 * ring,
     )?
@@ -2379,7 +2379,7 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
         bail!("ambient Sky images resolved to buffers");
     };
     let engine_format = |code: u8| {
-        crate::vk_formats::engine_format_to_vk(code, 0)
+        sv_vkcore::vk_formats::engine_format_to_vk(code, 0)
             .map(|f| f.format)
             .with_context(|| format!("engine format {code:#x} has no Vulkan mapping"))
     };
@@ -2403,7 +2403,7 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
         classified: [Arc<dyn SkyClassified>; 2],
         group_limits: [u32; 3],
     }
-    let built = crate::vk_device::with_startup_device(|instance, physical, device| {
+    let built = sv_vkcore::vk_device::with_startup_device(|instance, physical, device| {
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
         let mut a8 = unsafe {
@@ -2572,8 +2572,8 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_grid_arm(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::startup_effect_db::{MountedMember, decode_mode_one};
-    use crate::vk_buffers::OwnedBuffer;
+    use sv_effects::startup_effect_db::{MountedMember, decode_mode_one};
+    use sv_vkcore::vk_buffers::OwnedBuffer;
     use crate::startup_prim_typedgrid::{Bank, Geometry, Recipe, ViewKind};
     use std::io::{Read, Seek, SeekFrom};
 
@@ -3467,7 +3467,7 @@ mod tests {
         let stamp = u64::from_le_bytes(stand_in[0x0e3c_ed08..0x0e3c_ed10].try_into().unwrap());
         assert!(frames.wait_complete(submitted, 10_000_000_000)?);
         assert_eq!(
-            crate::startup_frame_completion::query_completion(stamp)?,
+            sv_frame::startup_frame_completion::query_completion(stamp)?,
             Some(true),
             "ledger timeline signalled by the submission"
         );
@@ -3621,18 +3621,18 @@ mod tests {
                 None,
             )?;
             let result = (|| -> Result<()> {
-                crate::startup_frame_completion::install_completion_timelines(&device)?;
+                sv_frame::startup_frame_completion::install_completion_timelines(&device)?;
                 let queue = device.get_device_queue(family, 0);
                 let mut frames = FrameCommands::new(&device, queue, family)?;
                 // A stand-in title image with stock-initialized stamps; lane 1's
                 // published stamp persists across both runs (the ledger is process-wide).
                 let mut stand_in = vec![0u8; 0x0e3d_0000];
-                crate::startup_cmd_recorders::initialize_engine_stamps(stand_in.as_mut_ptr())?;
+                sv_frame::startup_cmd_recorders::initialize_engine_stamps(stand_in.as_mut_ptr())?;
                 for classifier in [0usize, 1] {
                     whole_arm(&device, &inst, physical, &mut frames, &mut stand_in, &programs, &sky_programs, classifier)?;
                 }
                 drop(frames);
-                crate::startup_cmd_recorders::release_engine_timelines()?;
+                sv_frame::startup_cmd_recorders::release_engine_timelines()?;
                 Ok(())
             })();
             device.device_wait_idle()?;
@@ -3760,7 +3760,7 @@ mod tests {
                 second.write(&[list_inline.descriptor(), out_info])?;
                 let weak_clear = Arc::downgrade(&clear);
 
-                crate::startup_frame_completion::install_completion_timelines(&device)?;
+                sv_frame::startup_frame_completion::install_completion_timelines(&device)?;
                 let queue = device.get_device_queue(family, 0);
                 let mut frames = FrameCommands::new(&device, queue, family)?;
                 let frame = frames.begin(0)?.context("fixture frame")?;
@@ -3805,7 +3805,7 @@ mod tests {
                 let submitted = submit_on_lane(fake.as_mut_ptr(), 0, &mut frames, frame.key())?;
                 let stamp = u64::from_le_bytes(fake[0x0e3c_ed00..0x0e3c_ed08].try_into().unwrap());
                 assert!(frames.wait_complete(submitted, 10_000_000_000)?);
-                let done = crate::startup_frame_completion::query_completion(stamp)?;
+                let done = sv_frame::startup_frame_completion::query_completion(stamp)?;
                 assert_eq!(
                     done,
                     Some(true),
@@ -3841,7 +3841,7 @@ mod tests {
                 bank.retire(alias)?;
                 bank.retire(root)?;
                 drop(frames);
-                crate::startup_cmd_recorders::release_engine_timelines()?;
+                sv_frame::startup_cmd_recorders::release_engine_timelines()?;
                 drop(cells);
                 Ok(())
             })();
