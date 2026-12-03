@@ -160,7 +160,7 @@ pub(crate) enum Schedule {
     Deferred { slot: u8, materialized: bool },
 }
 
-fn schedule(root: usize) -> Result<Schedule> {
+pub(crate) fn schedule(root: usize) -> Result<Schedule> {
     if u8_at(root + 0x10)? & 4 != 0 {
         return Ok(Schedule::Immediate);
     }
@@ -440,6 +440,8 @@ pub(crate) fn retire_device() -> bool {
     let mut reg = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
     let live = !reg.views.is_empty();
     reg.views.clear();
+    drop(reg);
+    let live = crate::startup_prim_textureview_late::retire_device() | live;
     live
 }
 
@@ -569,10 +571,10 @@ fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: Ro
 }
 
 fn retire(image: usize, view: usize) -> Result<u32> {
-    Ok(match registry()?.views.remove(&(image, view)) {
-        Some(_) => STATUS_NATIVE,
-        None => STATUS_STOCK,
-    })
+    // 08521AA0 is shared by raw and texture deferred views.
+    let texture = crate::startup_prim_textureview_late::retire(image, view);
+    let raw = registry()?.views.remove(&(image, view)).is_some();
+    Ok(if raw || texture { STATUS_NATIVE } else { STATUS_STOCK })
 }
 
 fn status(op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {

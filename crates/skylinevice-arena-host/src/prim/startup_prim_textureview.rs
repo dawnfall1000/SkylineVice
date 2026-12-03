@@ -20,6 +20,8 @@ const VIEW_VTABLE_RVA: usize = 0x0a295f50 + PE_SHIFT;
 const STOCK: usize = 0;
 const STOCK_NULL_EPILOGUE: usize = 1;
 const NATIVE_FRONTIER: usize = 2;
+/// Entry result: run stock as a subroutine, then `skylinevice_prim_textureview_late`.
+pub(crate) const LATE: usize = 3;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct ViewKey {
@@ -64,7 +66,7 @@ pub(crate) enum Role {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Recipe {
+pub(crate) struct Recipe {
     dimension: u8,
     first_mip: u32,
     mips: u32,
@@ -75,7 +77,7 @@ struct Recipe {
     packed_extent: u16,
 }
 
-fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) -> Result<Recipe> {
+pub(crate) fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) -> Result<Recipe> {
     let word = |at: usize| u32::from_le_bytes([req[at], req[at + 1], req[at + 2], req[at + 3]]);
     // 08516CB0: depth/stencil modes, alternate format routing and dimension
     // overrides beyond color 2D require their own consumer/backing contracts.
@@ -170,7 +172,7 @@ impl NativeView {
     }
 }
 
-fn create(
+pub(crate) fn create(
     instance: &Instance,
     physical: vk::PhysicalDevice,
     device: &Device,
@@ -577,6 +579,11 @@ unsafe fn entry(
                 "view of native texfamily backing {guest_backing:#x} not lowered"
             );
             return Ok(record);
+        }
+        // A transient root natively placed by row 252: stock builds and queues the
+        // guest record, the late arm publishes the native view beside it.
+        if unsafe { crate::startup_prim_textureview_late::classify(image, guest_backing, request, old) }? {
+            return Ok(LATE);
         }
         return Ok(STOCK);
     }

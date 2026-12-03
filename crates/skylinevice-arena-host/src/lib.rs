@@ -206,6 +206,8 @@ mod startup_ui_shader_fuse;
 #[allow(dead_code)] // No retail route enrolled yet (handoff-prim-textureview.md).
 #[path = "prim/startup_prim_textureview.rs"]
 mod startup_prim_textureview;
+#[path = "prim/startup_prim_textureview_late.rs"]
+mod startup_prim_textureview_late;
 #[allow(dead_code)] // ADMISSIONS empty; reached through the raw-view dispatcher.
 #[path = "prim/startup_prim_typedgrid.rs"]
 mod startup_prim_typedgrid;
