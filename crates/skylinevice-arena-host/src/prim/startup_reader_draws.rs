@@ -51,6 +51,9 @@ pub(crate) const STOP: u32 = 2;
 pub(crate) const OP_DRAW_INDEXED: u32 = 0x0008_DF30;
 pub(crate) const OP_DRAW_AUTO: u32 = 0x0006_E830;
 pub(crate) const OP_COPY: u32 = 0x0026_A900;
+/// Mip generation (r27-t3): compute arm / library arm, both `(wrapper, first source mip)`.
+pub(crate) const OP_MIPGEN_IM: u32 = 0x0198_7BE0;
+pub(crate) const OP_MIPGEN_LIB: u32 = 0x0854_0930;
 
 const PE_SHIFT: usize = 0x10000;
 
@@ -1163,6 +1166,10 @@ fn subresource(sub: u32, img: &CopyImage) -> Result<Option<(u32, u32)>> {
 #[path = "startup_copy_transfer.rs"]
 mod copy_transfer;
 
+#[cfg(not(reader_chokes_fixture))]
+#[path = "startup_mipgen.rs"]
+mod mipgen;
+
 /// COPY entry. Check transfer-backed CPU/raw regions before the image-image arm.
 pub(crate) unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, caller: usize) -> Result<u32> {
     ensure!(ctx != 0 && dst != 0 && src != 0, "null copy argument");
@@ -1327,6 +1334,9 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx
         OP_DRAW_INDEXED => bridge("DRAW-INDEXED 0008DF30", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
         OP_DRAW_AUTO => bridge("DRAW-AUTO 0006E830", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
         OP_COPY => bridge("COPY 0026A900", || unsafe { copy_entry(image, ctx, a, b, c) }),
+        // ctx = wrapper (stock rdi), a = first source mip (stock esi).
+        #[cfg(not(reader_chokes_fixture))]
+        OP_MIPGEN_IM | OP_MIPGEN_LIB => bridge("MIPGEN 01987BE0/08540930", || unsafe { mipgen::mipgen_entry(image, ctx, a as u32) }),
         _ => {
             eprintln!("SkylineVice reader draw: unknown op {op:#x}");
             STOP

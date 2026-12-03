@@ -169,7 +169,7 @@ def run(dll_path):
         put(site, (opcode + I32.pack(target - site - 5)).ljust(len(exp), b'\x90'))
 
     read = lambda r, n: C.string_at(base + r, n)
-    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 3
+    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 5
     put(SCENE, scene)
     LANDING = LAND
     put(LAND, bytes.fromhex('b8adde0000c3'))

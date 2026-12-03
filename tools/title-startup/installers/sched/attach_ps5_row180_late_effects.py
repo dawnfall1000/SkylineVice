@@ -197,13 +197,17 @@ def install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_
             (0x03163380, "488b052172db08"),
         ):
             guard(elf, stock, 1)
-        # 01987B40 (GenerateMips) and 02BB7418 select the im compute arm and then
-        # use the stock effect object: focused stops until a native mip owner exists.
+        # 01987B40 (GenerateMips) and 02BB7418 read the im root only as the
+        # "compute arm present" flag. r27-t3: the arms they select, 01987BE0 (compute)
+        # and 08540930 (library), are now served by the native mip-generation owner
+        # (startup_mipgen.rs, cuts in attach_ps5_reader_draws.py), so the flag is
+        # lowered to "present" exactly like 03868823; unclaimed (stock) textures
+        # replay the stock arm through the same entries.
         for elf, stock in (
             (0x01987B40, "48833d602a590a00"),
             (0x02BB7418, "48833d8831360900"),
         ):
-            guard(elf, stock, 1, reloc=8)
+            presence(elf, stock, 1)
         # r26-s1: the shared keyed target entries 03868800 and 03DEB340 read the im
         # root only to choose the usage word (0xA8/0x88 with the mip-capable bit when
         # im exists). The r25 witness stopped here (row 180, 038648A0 -> 03868800, LUT

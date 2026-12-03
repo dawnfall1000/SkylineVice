@@ -36,7 +36,9 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 PROLOGUE = "554889e541574156"
 OP_DRAW_INDEXED, OP_DRAW_AUTO, OP_COPY = 0x0008DF30, 0x0006E830, 0x0026A900
-ENTRIES = (OP_DRAW_INDEXED, OP_DRAW_AUTO, OP_COPY)
+# r27-t3: both mip-generation arms take (wrapper, first mip) like the draw ops' (ctx, a).
+OP_MIPGEN_IM, OP_MIPGEN_LIB = 0x01987BE0, 0x08540930
+ENTRIES = (OP_DRAW_INDEXED, OP_DRAW_AUTO, OP_COPY, OP_MIPGEN_IM, OP_MIPGEN_LIB)
 WINDOWS = tuple((va, PROLOGUE) for va in ENTRIES)
 # Check-only anchors: the stock edges the native contract relies on.
 ANCHORS = (

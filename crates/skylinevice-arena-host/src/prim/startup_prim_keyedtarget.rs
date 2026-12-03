@@ -493,6 +493,11 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
         features |= vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT;
     }
+    if recipe.mips > 1 {
+        // The native mip-generation owner (startup_mipgen.rs) blits level N-1 -> N.
+        usage |= vk::ImageUsageFlags::TRANSFER_SRC;
+        features |= vk::FormatFeatureFlags::TRANSFER_SRC;
+    }
     let mut storage_format = None;
     if recipe.usage & 0x80 != 0 {
         ensure!(!recipe.depth(), "storage depth root not lowered");

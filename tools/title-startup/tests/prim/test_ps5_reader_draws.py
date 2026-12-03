@@ -83,7 +83,7 @@ def preflight():
             scene, patches = bytearray(), []
             iat = lambda name: 0x30000000 + 8 * list(mod.EXPORTS).index(name)
             n = mod.install_reader_draws(scene, 0x20000000, iat, lambda *p: patches.append(p), read)
-            assert n == len(mod.WINDOWS) == 3, n
+            assert n == len(mod.WINDOWS) == 5, n
             for wrong, raw in mod.WINDOWS + mod.ANCHORS:
                 def corrupt(r, k, wrong=wrong):
                     data = bytearray(read(r, k))
@@ -97,7 +97,7 @@ def preflight():
                     assert not rec and not frag
                 else:
                     raise AssertionError(f'corrupt byte at {wrong:#x} admitted')
-        print(f'{stage}: 3 windows + {len(mod.ANCHORS)} anchors match, {len(scene)} thunk bytes, '
+        print(f'{stage}: 5 windows + {len(mod.ANCHORS)} anchors match, {len(scene)} thunk bytes, '
               f'every corrupted window/anchor refused', flush=True)
 
 
@@ -156,7 +156,7 @@ def run_thunks(dll_path):
         put(site, (opcode + I32.pack(target - site - 5)).ljust(len(exp), b'\x90'))
 
     read = lambda r, n: C.string_at(base + r, n)
-    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 3
+    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 5
     put(SCENE, scene)
 
     CELLS = DATA + 0xF0000
