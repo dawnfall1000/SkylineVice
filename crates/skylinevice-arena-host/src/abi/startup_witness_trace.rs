@@ -10,10 +10,13 @@
 //! site checks [`enabled`] first, so the normal frame path pays one relaxed
 //! load. Lines are formatted before the single write so that concurrent
 //! stderr writers (providers, CDB) cannot split them.
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::time::Instant;
+use sv_frame::startup_frame_commands::FrameGeneration;
 
 /// First N calls across all title threads, without locking or growing a set.
 /// Once the budget is used, sampling costs only relaxed loads.
@@ -63,7 +66,9 @@ pub(crate) unsafe fn regular_begin(image: *const u8, status: i32) {
         0x0113_C928,
         "regular_begin_result",
         format_args!(
-            "tid={tid:x} hit={hit:x} phase=owner_return status={status} w7BBAAC={:x} w7BB960={:x} w3BEB40={:x} w3B5328={:x} w3B532C={:x} w3B5360={:x} w3BD3D8={:x} w3BD3DC={:x}",
+            "tid={tid:x} hit={hit:x} phase=owner_return status={status} sample_limit={budget} requested_epoch={} title_slot={} w7BBAAC={:x} w7BB960={:x} w3BEB40={:x} w3B5328={:x} w3B532C={:x} w3B5360={:x} w3BD3D8={:x} w3BD3DC={:x}",
+            word(0x0e7c_b964),
+            word(0x0e7c_b968),
             word(0x0e7c_baac),
             word(0x0e7c_b960),
             word(0x0e3c_eb40),
@@ -74,6 +79,43 @@ pub(crate) unsafe fn regular_begin(image: *const u8, status: i32) {
             word(0x0e3c_d3dc),
         ),
     );
+}
+
+/// Report first pending and eventual completion for the same recording receipt.
+/// No extra Vulkan query or poll delay; repeated misses only bump a TLS counter.
+pub(crate) fn regular_predecessor_poll(epoch: u32, key: FrameGeneration, complete: bool) {
+    if !enabled() {
+        return;
+    }
+    thread_local! {
+        static PENDING: Cell<Option<(FrameGeneration, Instant, u32)>> = const { Cell::new(None) };
+    }
+    let event = PENDING.with(|pending| match (pending.take(), complete) {
+        (Some((previous, since, polls)), true) if previous == key => {
+            Some(("retired", polls, since.elapsed().as_micros()))
+        }
+        (_, true) => None,
+        (Some((previous, since, polls)), false) if previous == key => {
+            pending.set(Some((key, since, polls.saturating_add(1))));
+            None
+        }
+        (_, false) => {
+            pending.set(Some((key, Instant::now(), 1)));
+            Some(("pending", 1, 0))
+        }
+    });
+    if let Some((result, busy_polls, observed_wait_us)) = event {
+        let tid = tid();
+        emit(
+            "t2",
+            0x0198_86AF,
+            "regular_predecessor_fence",
+            format_args!(
+                "tid={tid:x} requested_epoch={epoch} predecessor_epoch={} bank={} generation={} result={result} busy_polls={busy_polls} observed_wait_us={observed_wait_us}",
+                key.epoch(), key.slot(), key.generation(),
+            ),
+        );
+    }
 }
 
 pub(crate) fn heap_slab_claim(hint: usize, bytes: usize, kind: u32) -> Option<(u32, u32)> {

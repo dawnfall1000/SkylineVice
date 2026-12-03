@@ -240,7 +240,8 @@ def main() -> int:
     print(f"game states seen: {states}")
     print(f"regular begin AL sequence: {begins}")
     if decisions:
-        print(f"regular begin native decisions (before stock tail): {decisions}")
+        counts = {s: decisions.count(s) for s in dict.fromkeys(decisions)}
+        print(f"regular begin native samples (independent status caps; not a frame sequence): {counts}")
     if not armed_marker:
         print("WARNING: R25W_WITNESS_ARMED not seen; the profile did not load completely", file=sys.stderr)
     return 0
