@@ -220,11 +220,9 @@ pub(crate) fn retire(image: usize, alias: usize, backing: usize) -> Result<bool>
     Ok(old.is_some())
 }
 
-/// Reconcile the stock shaped root at the exact access/teardown sites. The
-/// access procedure only marks an AGC descriptor in its hazard table; its
-/// register-null arm skips that operation. No guest GPU command or CPU output
-/// is suppressed. A later real Vulkan use must still record its own barrier.
-unsafe fn at_alias_cell(image: usize, route: Route, root: usize, retiring: bool) -> Result<u32> {
+/// Resolve one alias only after reconciling its CPU root and live placement.
+/// No registry lock is held while looking up placement or dropping a lease.
+unsafe fn live_alias(image: usize, route: Route, retiring_root: Option<usize>) -> Result<Option<Alias>> {
     ensure!(image != 0, "missing title image");
     let key = (image, route.alias);
     let snapshot = {
@@ -232,7 +230,7 @@ unsafe fn at_alias_cell(image: usize, route: Route, root: usize, retiring: bool)
         aliases.get(&key).cloned()
     };
     let Some(record) = snapshot else {
-        return Ok(STOCK);
+        return Ok(None);
     };
     ensure!(
         unsafe { get::<usize>(image, route.alias + PE) } == 0,
@@ -240,22 +238,54 @@ unsafe fn at_alias_cell(image: usize, route: Route, root: usize, retiring: bool)
     );
     let current_root = unsafe { get::<usize>(image, route.root + PE) };
     ensure!(
-        current_root != 0 && (!retiring || root == current_root),
+        current_root != 0 && retiring_root.is_none_or(|root| root == current_root),
         "C11 live root changed"
     );
     let backing = unsafe { get::<usize>(current_root, 8) };
     ensure!(backing == record.backing, "C11 backing changed");
-    if retiring {
-        ensure!(
-            retire(image, route.alias, backing)?,
-            "C11 alias retired twice"
-        );
-    } else {
+    if retiring_root.is_none() {
         let current = unsafe { acquire_transient_texture(image as *const u8, backing, PASS) }?;
         ensure!(
-            std::sync::Arc::ptr_eq(&current.lease, &record.texture.lease),
+            current.image == record.texture.image
+                && current.views.sampled == Some(record.view)
+                && std::sync::Arc::ptr_eq(&current.lease, &record.texture.lease),
             "C11 stale placement"
         );
+    }
+    Ok(Some(record))
+}
+
+/// Native recorder ingress in the exact stock alias-load order at 0650872B..40.
+/// `None` is an unclaimed slot, not a null native binding. The recorder must
+/// order the real access against the image's producer, with its actual layout.
+/// Context 0x3D is the stock recorder selection, not the placement pass 0x32.
+///
+/// # Safety
+/// Call only for the selected 065086E0 renderer operation while the title's
+/// mapped image and published roots are live and serialized against teardown.
+#[allow(dead_code)] // The 065086E0 weathering recorder still needs to call this.
+pub(crate) unsafe fn acquire_weathering_accesses(
+    image: usize,
+    commands: &mut crate::startup_frame_commands::FrameCommands,
+    frame: crate::startup_frame_commands::FrameGeneration,
+) -> Result<[Option<Alias>; ROUTES.len()]> {
+    let mut aliases = std::array::from_fn(|_| None);
+    for (slot, route) in aliases.iter_mut().zip(ROUTES) {
+        *slot = unsafe { live_alias(image, route, None) }?;
+    }
+    for alias in aliases.iter().flatten() {
+        alias.texture.retain_for_recording(commands, frame, PASS)?;
+    }
+    Ok(aliases)
+}
+
+/// The stock read shim verifies identity; it does not record Vulkan access.
+unsafe fn at_alias_cell(image: usize, route: Route, root: usize, retiring: bool) -> Result<u32> {
+    let Some(record) = (unsafe { live_alias(image, route, retiring.then_some(root)) })? else {
+        return Ok(STOCK);
+    };
+    if retiring {
+        ensure!(retire(image, route.alias, record.backing)?, "C11 alias retired twice");
     }
     Ok(DONE)
 }
