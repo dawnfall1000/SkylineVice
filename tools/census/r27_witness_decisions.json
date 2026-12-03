@@ -1,0 +1,71 @@
+[
+  {
+    "source": "r25-gates-c10.tsv",
+    "site_elf": "0649C4EB",
+    "function": "OpenDecorationAuxiliaryFile",
+    "condition": "Do not infer graphics reach or mark stock-safe without selected target.",
+    "status": "closed",
+    "kind": "stock-safe",
+    "witness": [
+      ["g4", "0649C4EB", "decoration_open_aux_file", "target_rva=000000000395e8d0"],
+      ["g4", "0649C4EB", "decoration_open_aux_file_ret", "rax=ffffffffffffffff"]
+    ],
+    "note": "The r26 witness again resolves the exact optional file-service edge to ELF 0394E8D0 and returns -1, taking 0649C964. This does not resolve errno or prove the successful-file path or the hook at 0649C983."
+  },
+  {
+    "source": "r25-gates-c10.tsv",
+    "site_elf": "0649D81C",
+    "function": "AllocateDecorationStartupStorage",
+    "condition": "Do not infer graphics reach or mark stock-safe without selected target.",
+    "status": "closed",
+    "kind": "stock-safe",
+    "witness": [
+      ["g4", "0649D81C", "decoration_alloc_storage", "target_rva=000000000079b340 rdi=000000000e4efb40 rsi=0000000000000038 rdx=0000000000000008"],
+      ["g4", "0649D81C", "decoration_alloc_storage_ret", "rax=0000001013bd02c0"]
+    ],
+    "note": "The r26 witness returns a different non-null address for the same 0x38-byte, 8-aligned CPU allocation (ELF 0078B340 -> 0004FA10). Covers this allocation only."
+  },
+  {
+    "source": "r25-gates-c10.tsv",
+    "site_elf": "0649DAEC",
+    "function": "AllocateDecorationBlendManager",
+    "condition": "Do not infer graphics reach or mark stock-safe without selected target.",
+    "status": "closed",
+    "kind": "stock-safe",
+    "witness": [
+      ["g4", "0649DAEC", "decoration_alloc_blend_manager", "target_rva=000000000079b340 rdi=000000000e4efb40 rsi=00000000000006a0 rdx=0000000000000010"],
+      ["g4", "0649DAEC", "decoration_alloc_blend_manager_ret", "rax=000000101381a4e0"]
+    ],
+    "note": "The r26 witness returns a different non-null address for the same 0x6A0-byte, 16-aligned CPU allocation (ELF 0078B340 -> 000F1E00). This does not classify the manager constructor or renderer publications."
+  },
+  {
+    "source": "r24-gates-g8.tsv",
+    "site_elf": "064B1A24",
+    "function": "Install HDR listener slot +E0",
+    "condition": "global receiver nonnull; app vtable slot +E0",
+    "status": "open",
+    "witness": [["g8", "064B1A24", "hdr_listener_e0", "target_rva=0000000002bbe2d0"]],
+    "note": "This outer sample alone proves ELF 02BAE2D0, not the delegate. The newer s7 classification supplies the separate static node-to-064B05E0 proof and takes precedence."
+  },
+  {
+    "source": "r24-gates-g8.tsv",
+    "site_elf": "064B1A73",
+    "function": "Second renderer listener slot +E0",
+    "condition": "global receiver nonnull; app vtable slot +E0",
+    "status": "open",
+    "witness": [
+      ["g8", "064B1A73", "renderer_listener_e0", "target_rva=0000000002bbe2d0"],
+      ["g8", "064B1A73", "renderer_listener_e0_ret", "rax=0000000006220430"]
+    ],
+    "note": "Outer target alone cannot classify the delegate. The returned tail target corroborates s7's static node-to-05E20430 proof; its newer full classification takes precedence."
+  },
+  {
+    "source": "r24-gates-g2.tsv",
+    "site_elf": "0524F7DF",
+    "function": "WarmSchedulerOnceAndCleanup",
+    "condition": "enable 1 and once cold, live cleanup flag or nonempty listeners",
+    "status": "open",
+    "witness": [["g2", "0524F7DF", "warm_scheduler_once", "bAF08870=1 bAFA9500=1 qAF8D9F0=0000000000000000 qAF8D9F8=0000000000000000 qAF09C40=0000000000000000"]],
+    "note": "The r26 witness is again warm and empty. The later s2 disposition covers that case; this does not prove cold or occupied alternates."
+  }
+]
