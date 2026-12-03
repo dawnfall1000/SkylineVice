@@ -95,6 +95,8 @@ mod startup_im_resources;
 pub(crate) use sv_av::startup_input;
 #[path = "abi/startup_eager_texture_host.rs"]
 mod startup_eager_texture_host;
+#[path = "abi/input.rs"]
+mod input_abi;
 mod startup_output;
 #[path = "prim/startup_txd_ingress.rs"]
 mod startup_txd_ingress;

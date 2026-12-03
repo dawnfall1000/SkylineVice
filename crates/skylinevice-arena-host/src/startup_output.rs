@@ -26,7 +26,8 @@ use crate::startup_frame_output::PresentResult;
 use crate::startup_im_resources::{
     IM_POSITION_RECIPE, IM_PRECEDING_RECIPES, ImStartupResources, ImVertexRecipe,
 };
-use crate::startup_input::StartupInput;
+use crate::startup_input::StartupDesktop;
+use sv_input::InputOwner;
 use crate::startup_post_default_roots::{PostDefaultRoot, PostDefaultRoots};
 use crate::startup_regular_pass::{RegularColorClear, RegularPassSelection, SelectedRegularTarget};
 use crate::startup_scene_mips::{SceneMipChain, SceneMipShape};
@@ -3258,7 +3259,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_target(
 
 struct StartupOutput {
     _config: OutputConfig,
-    input: StartupInput,
+    input: InputOwner,
+    desktop: StartupDesktop,
     _output: SharedOutput,
     _window: sdl3::video::Window,
     initial_mode: WindowMode,
@@ -3275,6 +3277,7 @@ impl StartupOutput {
             config.secondary_enabled,
         )?;
         let sdl = sdl3::init()?;
+        let mut input = InputOwner::new(&sdl).map_err(anyhow::Error::msg)?;
         let video = sdl.video()?;
         let extent = primary.extent();
         let mut window = video.window("SkylineVice", extent.width, extent.height);
@@ -3291,11 +3294,13 @@ impl StartupOutput {
         let initial_mode = window_mode(&window)?;
         ensure!(initial_mode.display == display.to_ll().0, "startup window is on a different display");
         let events = sdl.event_pump()?;
+        input.set_window(&window);
         let output = create_output(&window, primary)?;
-        let input = StartupInput::new(&sdl, &window)?;
+        let desktop = StartupDesktop::new(&window);
         Ok(Self {
             _config: config,
             input,
+            desktop,
             _output: Arc::new(Mutex::new(output)),
             _window: window,
             initial_mode,
@@ -3307,13 +3312,17 @@ impl StartupOutput {
 
     fn pump_events(&mut self) {
         for event in self.events.poll_iter() {
+            // Overlay consumers can inspect this same event before deciding
+            // whether its desktop controls should enter the virtual pad.
+            self.input.handle_event(&event, false);
             if matches!(event, sdl3::event::Event::Quit { .. }) {
-                self.input.close();
-            } else if let Err(error) = self.input.handle_event(&event) {
-                eprintln!("SkylineVice SDL3 input event failed: {error:#}");
+                self.desktop.close();
+            } else {
+                self.desktop.handle_event(&event);
             }
         }
-        self.input.finish_pump(&self._window);
+        self.input.finish_pump();
+        self.desktop.finish_pump(&self._window);
     }
 
     fn app_output_facts(&self) -> Result<AppOutputFacts> {
@@ -3347,6 +3356,7 @@ impl StartupOutput {
 impl Drop for StartupOutput {
     fn drop(&mut self) {
         self.input.close();
+        self.desktop.close();
     }
 }
 
