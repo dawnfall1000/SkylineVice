@@ -1,7 +1,6 @@
 use anyhow::{Result, ensure};
 use ash::vk;
 
-#[allow(unused_imports)] // Compatibility for callers owned by parallel changes.
 use crate::vk_buffers::OwnedBuffer;
 use crate::vk_upload::{ImageUploadContext, PendingSampledImage, SampledImage};
 

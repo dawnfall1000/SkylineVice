@@ -47,7 +47,7 @@ impl PoolResources for ArenaResources {
         if let Err(error) = unsafe { crate::startup_cmd_recorders::release_engine_timelines() } {
             eprintln!("SkylineVice release engine completion timelines: {error:#}");
         }
-        crate::retire_prim_owners(device);
+        crate::startup_arena_composition::retire_prim_owners(device);
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.row180_compute_graph.clear();
         if self.stream_decoder.is_some()
@@ -673,7 +673,7 @@ pub extern "sysv64" fn skylinevice_initialize_renderer_pool(pages: u64) -> bool 
             );
         } else {
             *pool = Some(open_renderer_pool(capacity)?);
-            crate::register_prim_root_resolvers()?;
+            crate::startup_arena_composition::register_prim_root_resolvers()?;
         }
         Ok(())
     })();

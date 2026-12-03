@@ -1,7 +1,7 @@
 use crate::vk_device::with_startup_device;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::Mutex;

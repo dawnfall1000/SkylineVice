@@ -3,7 +3,7 @@
 //! In particular this does not replace the generic FXDB effect loader.
 
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_catalog_access::FullEffectCatalog;
+use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
 use crate::startup_ui_material::{
     UiFill, UiMaterialBranch, UiMaterialInput, UiTransformRows, lower_ui_program,
     resolve_ui_material,
@@ -164,7 +164,7 @@ mod tests {
                     unsafe { device.destroy_shader_module(module, None) };
                 }
                 use crate::startup_default_textures::DefaultTexture;
-                let format = crate::startup_prim_formats::engine_format_to_vk(0x1C, 0)
+                let format = crate::vk_formats::engine_format_to_vk(0x1C, 0)
                     .context("map retail color format")?
                     .format;
                 let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;

@@ -100,7 +100,7 @@ mod startup_prim_viewlists;
 #[path = "__ROW252_VIEWS__"]
 mod startup_row252_views;
 #[path = "__FORMATS__"]
-mod startup_prim_formats;
+mod vk_formats;
 use startup_prim_viewlists::*;
 use startup_row252_views::*;
 use startup_output::startup_transient_transition::row252_placement::{
@@ -205,7 +205,7 @@ fn late_record(image: usize) -> ViewRecord {
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn fixture_prepare(image: usize) {
-    assert_ne!(renderer_memory::fixture_init(), 0);
+    assert_ne!(vk_device::fixture_init(), 0);
     let shape = FreshTexture2D { engine_format: 0x1C, extent: vk::Extent2D { width: 32, height: 16 },
         layers: 2, mip_levels: 2, first_pass: 0x10, last_pass: 0x12 };
     assert_eq!(enroll_fresh_texture(image, 0x11223, 2, FreshTexture2D { engine_format: 0x77, ..shape }), Err(ViewError::Invalid));
@@ -306,7 +306,7 @@ pub extern "system" fn fixture_retire(image: usize) {
     assert!(matches!(find_placed_transient(image as *const u8, BUFFER_KEY), Ok(None)));  // ABA reuse must not bind stale placement
     withdraw_native_transient(image as *const u8, 0x11223, 1).unwrap();
     retire_transient_placements(image as *const u8).unwrap();
-    renderer_memory::fixture_shutdown();
+    vk_device::fixture_shutdown();
 }
 '''
 
@@ -331,11 +331,11 @@ def compile_fixture():
         '__FRAME__': (src / 'frame/startup_frame_commands.rs').as_posix(),
         '__PLAN__': (src / 'post/startup_transient_placement_plan.rs').as_posix(),
         '__OWNER__': (src / 'sched/startup_row252_placement.rs').as_posix(),
-        '__FORMATS__': (src / 'vkcore/startup_prim_formats.rs').as_posix(),
+        '__FORMATS__': (src / 'vkcore/vk_formats.rs').as_posix(),
         '__SRC__': SRC.as_posix(),
         '__ROW252_VIEWS__': (_SV_ROOT / "crates/skylinevice-arena-host/src/sched/startup_row252_views.rs").as_posix(),
     }
-    placement = placement.replace('#[path = "__FORMATS__"]\nmod startup_prim_formats;', '')
+    placement = placement.replace('#[path = "__FORMATS__"]\nmod vk_formats;', '')
     build = FIXTURE.replace('__PLACEMENT__', placement)
     for placeholder, replacement in replacements.items():
         build = build.replace(placeholder, replacement)

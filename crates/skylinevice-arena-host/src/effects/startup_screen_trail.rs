@@ -5,7 +5,7 @@ use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_map_states::MapDepthStencilKey;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_ui_draw::UiRetailRaster;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};

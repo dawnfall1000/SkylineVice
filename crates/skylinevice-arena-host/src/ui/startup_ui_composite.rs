@@ -39,7 +39,7 @@ use super::super::super::{
     with_startup_device,
 };
 use super::{record_load_scope, rendering_attachment, reuse_attachment};
-use crate::renderer_memory::startup_regular_pass::AttachmentAccess;
+use crate::startup_regular_pass::AttachmentAccess;
 use crate::startup_callback_render::{
     PROGRESS_VERTEX_BYTES, PROGRESS_VERTEX_COUNT, ProgressPipeline, ProgressState,
     ProgressTransforms, ProgressVertices,

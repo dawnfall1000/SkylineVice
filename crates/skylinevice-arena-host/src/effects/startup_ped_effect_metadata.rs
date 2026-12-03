@@ -1,7 +1,7 @@
 //! CPU annotations for the row 180 ped/weapon name-to-key map.
 
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_effect_db::name_hash;
 use anyhow::{Context, Result, bail, ensure};
 use std::ffi::CStr;

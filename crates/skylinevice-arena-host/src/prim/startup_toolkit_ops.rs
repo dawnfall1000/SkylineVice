@@ -345,7 +345,7 @@ pub(crate) enum Numeric {
 }
 
 /// Numeric class of a native colour format (by name; the table the title's
-/// engine formats map onto is `startup_prim_formats`).
+/// engine formats map onto is `vk_formats`).
 pub(crate) fn numeric_class(format: vk::Format) -> Numeric {
     let name = format!("{format:?}");
     if name.contains("UINT") {

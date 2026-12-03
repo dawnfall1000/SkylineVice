@@ -7,7 +7,7 @@ mod startup_row180_smh_pool;
 #[path = "startup_row180_smh_registry.rs"]
 mod startup_row180_smh_registry;
 
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use startup_row180_smh_pool::{SmhInstancePool, SmhPoolError};

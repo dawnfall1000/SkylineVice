@@ -72,7 +72,7 @@ unsafe fn wr<T: Copy>(p: usize, v: T) {
 // Same signature as `crate::vk_formats::engine_format_to_vk` (published in
 // target/prim-formats-api.md). Replace this module by that `use` when it lands.
 pub(crate) mod formats {
-    //! Integrated: the central title table (`crate::startup_prim_formats`),
+    //! Integrated: the central title table (`crate::vk_formats`),
     //! restricted to this owner's former non-block colour code set. Non-identity
     //! lane routes (15/57/5B/41/73/7F) are refused (stock replay), except the codes in
     //! `SWIZZLED_SAMPLED_CODES` (0x57), which sampled views serve with a component mapping.

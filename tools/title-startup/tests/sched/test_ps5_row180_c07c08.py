@@ -192,7 +192,7 @@ fn keyed_buffer_and_rawview_share_one_allocation() -> anyhow::Result<()> { unsaf
     let q = i.get_physical_device_queue_family_properties(p).iter().position(|f| f.queue_count > 0).unwrap() as u32;
     let queue = [vk::DeviceQueueCreateInfo::default().queue_family_index(q).queue_priorities(&[1.0])];
     let d = i.create_device(p, &vk::DeviceCreateInfo::default().queue_create_infos(&queue), None)?;
-    *renderer_memory::GPU.lock().unwrap() = Some((i.clone(), p, d.clone()));
+    *vk_device::GPU.lock().unwrap() = Some((i.clone(), p, d.clone()));
     raw::register_root_resolver(resolve)?;
     let image = 0x7_0000_0000usize;
     let w64 = |p: usize, n: usize| (p as *mut usize).write_unaligned(n);
@@ -238,7 +238,7 @@ fn keyed_buffer_and_rawview_share_one_allocation() -> anyhow::Result<()> { unsaf
     assert!(raw::acquire(image, view)?.is_none() && resolve(image, root).is_none());
     assert_ne!(alias.buffer, vk::Buffer::null());
     drop((alias, backing));
-    *renderer_memory::GPU.lock().unwrap() = None;
+    *vk_device::GPU.lock().unwrap() = None;
     d.destroy_device(None);
     i.destroy_instance(None);
     Ok(())
@@ -248,9 +248,9 @@ fn keyed_buffer_and_rawview_share_one_allocation() -> anyhow::Result<()> { unsaf
 
 def keyed_vulkan():
     torch = rawview.FIXTURE
-    for token, name in (('ALLOC', 'startup_font_atlas'), ('FRAME', 'startup_frame_commands'),
-                        ('OWNER', 'startup_prim_rawview'), ('FORMATS', 'startup_prim_formats')):
-        torch = torch.replace('@' + token + '@', json.dumps((SRC / (name + '.rs')).as_posix()))
+    for token, path in (('ALLOC', 'ui/startup_font_atlas.rs'), ('FRAME', 'frame/startup_frame_commands.rs'),
+                        ('OWNER', 'prim/startup_prim_rawview.rs'), ('FORMATS', 'vkcore/vk_formats.rs')):
+        torch = torch.replace('@' + token + '@', json.dumps((SRC / path).as_posix()))
     for mod in ('startup_prim_keyedtarget', 'startup_row180_c07c08'):
         torch += f'\n#[path = {json.dumps((SRC / (mod + ".rs")).as_posix())}] mod {mod};\n'
     source, binary = OUT / 'keyed_fixture.rs', OUT / 'keyed_fixture.exe'

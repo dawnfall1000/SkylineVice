@@ -4,8 +4,8 @@
 
 use crate::startup_default_textures::DefaultTexture as MountedTexture;
 use crate::startup_output::default_readers::{SampledDefaultSource, acquire_sampled_default};
-use crate::startup_transient_access::TransientTexture;
-use crate::startup_transient_access::acquire_transient_texture;
+use crate::startup_output::startup_transient_transition::TransientTexture;
+use crate::startup_output::startup_transient_transition::acquire_transient_texture;
 use crate::startup_prim_rawview as rawview;
 use crate::startup_prim_texfamily as tex;
 use crate::startup_reader_chokes::{ImageRole, NativeBinding};

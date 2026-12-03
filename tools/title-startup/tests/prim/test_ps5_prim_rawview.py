@@ -267,8 +267,8 @@ mod startup_frame_commands;
 #[path = @OWNER@]
 mod owner;
 #[path = @FORMATS@]
-mod startup_prim_formats;
-mod renderer_memory {
+mod vk_formats;
+mod vk_device {
     use ash::{vk, Device, Instance};
     pub(crate) static GPU: std::sync::Mutex<Option<(Instance, vk::PhysicalDevice, Device)>> = std::sync::Mutex::new(None);
     pub(crate) fn with_startup_device<T>(work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> anyhow::Result<T>) -> anyhow::Result<T> {
@@ -301,7 +301,7 @@ fn rtx5080_late_views_ranges_and_retirement() {
     let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
     let device = unsafe { inst.create_device(phys, &vk::DeviceCreateInfo::default().queue_create_infos(&queues), None).unwrap() };
     let memory = unsafe { inst.get_physical_device_memory_properties(phys) };
-    *renderer_memory::GPU.lock().unwrap() = Some((inst.clone(), phys, device.clone()));
+    *vk_device::GPU.lock().unwrap() = Some((inst.clone(), phys, device.clone()));
 
     // PE-shaped guest: bit-width table at PE 09E9DC40, decoy at the ELF VA.
     let mut guest = vec![0u8; 0x09E9_E000];
@@ -410,7 +410,7 @@ fn rtx5080_late_views_ranges_and_retirement() {
         assert!(frames.wait_complete(submitted, 10_000_000_000).unwrap());
         assert!(weak.upgrade().is_none(), "backing released after the fence");
         drop(frames);
-        *renderer_memory::GPU.lock().unwrap() = None;
+        *vk_device::GPU.lock().unwrap() = None;
         device.destroy_device(None);
         inst.destroy_instance(None);
     }
@@ -425,7 +425,7 @@ def run_rust(out):
     text = (FIXTURE.replace('@ALLOC@', json.dumps((src / 'ui/startup_font_atlas.rs').as_posix()))
             .replace('@FRAME@', json.dumps((src / 'frame/startup_frame_commands.rs').as_posix()))
             .replace('@OWNER@', json.dumps((src / 'prim/startup_prim_rawview.rs').as_posix()))
-            .replace('@FORMATS@', json.dumps((src / 'vkcore/startup_prim_formats.rs').as_posix())))
+            .replace('@FORMATS@', json.dumps((src / 'vkcore/vk_formats.rs').as_posix())))
     source, binary = out / 'fixture.rs', out / 'fixture.exe'
     source.write_text(text, encoding='utf-8')
     subprocess.run(['rustc', '--edition=2024', '--test', str(source), '-o', str(binary),

@@ -242,8 +242,8 @@ def fixture_lifecycle_thunks():
 def rust_tests(scratch, vulkan):
     arena = ROOT / 'crates/skylinevice-arena-host/src'
     deps = ROOT / 'target/arena-host/release/deps'
-    refs = ('startup_postgroup', 'startup_default_textures', 'startup_font_atlas',
-            'startup_prim_formats', 'stream_upload')
+    refs = ('sched/startup_postgroup.rs', 'effects/startup_default_textures.rs', 'ui/startup_font_atlas.rs',
+            'vkcore/vk_formats.rs', 'stream/stream_upload.rs')
     fixture = '''#![allow(dead_code, unused_imports)]
 mod renderer_memory {
     pub(crate) fn with_eager_texture_upload<T>(
@@ -252,7 +252,7 @@ mod renderer_memory {
             -> anyhow::Result<T>,
     ) -> anyhow::Result<T> { anyhow::bail!("game renderer not started in the fixture") }
 }
-''' + ''.join(f'#[path = "{(arena / (name + ".rs")).as_posix()}"]\nmod {name};\n' for name in refs)
+''' + ''.join(f'#[path = "{(arena / name).as_posix()}"]\nmod {Path(name).stem};\n' for name in refs)
     with tempfile.TemporaryDirectory(prefix='postgroup-tests-', dir=scratch) as out:
         source, binary = Path(out, 'fixture.rs'), Path(out, 'fixture.exe')
         source.write_text(fixture, encoding='utf-8')

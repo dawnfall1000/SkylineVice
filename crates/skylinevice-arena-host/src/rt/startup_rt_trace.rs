@@ -717,7 +717,7 @@ pub(crate) unsafe fn record_compute_barrier(device: &Device, cb: vk::CommandBuff
 
 /// Publish a tightly packed RGBA32F result into the engine's native target
 /// image (R32G32B32A32_SFLOAT only; other target formats go through the shared
-/// format table in `startup_prim_formats.rs` and a format-specific kernel).
+/// format table in `vk_formats.rs` and a format-specific kernel).
 ///
 /// # Safety
 /// `cb` must be recording; `image` must be in `old_layout`.

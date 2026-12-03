@@ -8,7 +8,7 @@ use crate::startup_worker_context::WORKER_CONTEXT;
 use crate::startup_title_memory::SampleTitleTick;
 use crate::startup_title_memory::regular_frame_admitted;
 use super::abort_unsubmitted_frame_end;
-use crate::renderer_memory::startup_regular_pass::RegularColorSample;
+use crate::startup_regular_pass::RegularColorSample;
 use crate::startup_frame_commands::SubmittedFrame;
 use crate::startup_frame_output::PresentResult;
 use crate::startup_frame_pacing::RegularPacing;

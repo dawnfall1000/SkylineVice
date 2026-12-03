@@ -1,8 +1,8 @@
 //! Row 180 post-hair geometry. Native records are side-owned by the renderer;
 //! no GPU backing, Vulkan token or invented console handle is returned to ELF.
-use crate::startup_transient_access::TransientViews;
-use crate::startup_transient_access::publish_transient_texture;
-use crate::startup_transient_access::retire_transient_texture;
+use crate::startup_output::startup_transient_transition::TransientViews;
+use crate::startup_output::startup_transient_transition::publish_transient_texture;
+use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use crate::{
     renderer_resources::with_startup_row180_ph_g2, vk_buffers::OwnedBuffer,
     startup_guard_log::effect_bridge_result,

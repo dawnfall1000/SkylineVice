@@ -1,7 +1,7 @@
 //! Engine layout for the two mapped geometry banks used by mode-two startup.
 //! The checked title splice supplies real mapped bases to the stock CPU loop.
 
-use crate::renderer_memory::startup_geometry_arena::{GeometryArena, RangeBank};
+use crate::startup_geometry_arena::{GeometryArena, RangeBank};
 use crate::startup_geometry_rotation::GeometryRotation;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_output::startup_class_zero::verify_class_zero;

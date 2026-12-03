@@ -315,7 +315,7 @@ RUST_FIXTURE = r'''
     assert_eq!(call(), 3); // no renderer: no publication
     assert!(water_upload(base).unwrap().is_none());
     assert_eq!(word(shell + 8), 0);
-    assert!(renderer_memory::skylinevice_initialize_renderer_pool(16));
+    assert!(crate::renderer_resources::skylinevice_initialize_renderer_pool(16));
     keyed_terrain_fixture(base);
     terrain_pages_fixture(base);
     assert_eq!(call(), 1);
@@ -429,7 +429,7 @@ T3_FIXTURE = r'''
         assert_eq!(bc_blocks(4224, 4224), (1056, 1056));
         assert_eq!(bc_blocks(5808, 5808), (1452, 1452));
         assert_eq!(bc_chain_blocks(5, 3, 3, 1), Some(2 * 1 + 1 + 1)); // 5x3 -> 2x1 blocks, 2x1 -> 1, 1x1 -> 1
-        let mapped = crate::startup_prim_formats::engine_format_to_vk(0x47, 0).unwrap();
+        let mapped = crate::vk_formats::engine_format_to_vk(0x47, 0).unwrap();
         assert_eq!((mapped.format, mapped.bytes_per_block, mapped.block_extent.width), (vk::Format::BC1_RGBA_UNORM_BLOCK, 8, 4));
         let (instance_bc, supported) = with_startup_device(|instance, physical, _| unsafe {
             let features = instance.get_physical_device_features(physical);

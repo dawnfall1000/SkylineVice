@@ -58,7 +58,7 @@ pub(crate) fn fixture(){
  let copy=|p:usize,s:&[u8]|unsafe{std::ptr::copy_nonoverlapping(s.as_ptr(),p as *mut u8,s.len())};
  let go=|id,op|unsafe{skylinevice_row181_terrain_ped(base,id,op,bp,sp)};
  for pass in 0..2 {
- if pass==1{assert!(crate::renderer_memory::skylinevice_initialize_renderer_pool(16));}
+ if pass==1{assert!(crate::renderer_resources::skylinevice_initialize_renderer_pool(16));}
  for id in 0..7{frame.fill(0);spill.fill(0);put(bp,parent.as_mut_ptr() as usize);parent[1]=base+SHIFT+0x699d07b;put(bp+8,base+SHIFT+match id{0|1=>0x699d07b,2=>0x643d87d,5|6=>0x643d882,_=>0x699d080});
  if id<2{let (d,s,p,c)=if id==0{(0x70,0xa0,0x74,0x60)}else{(0xb2,0x60,0xa4,0x70)};copy(bp-d,&DESC);copy(bp-p,&SEEDS[id].to_le_bytes());put(bp-s,bp-p);put(bp-s+8,4);spill[5]=bp-d;spill[7]=bp-s;spill[3]=8;spill[26]=bp-c;}else if id==2{spill[7]=bp-0xc6;spill[3]=bp-0x60;copy(bp-0xc6,&RAW);spill[26]=0x88;}else if id==5{spill[4]=0x280028;spill[5]=0x100000;spill[6]=4;spill[7]=0x2a;spill[3]=0x88;spill[2]=0xff;}else if id==6{spill[4]=8;spill[5]=4;spill[6]=1;spill[7]=0;spill[3]=0x90;spill[2]=0;spill[26]=0x27;spill[27]=0;spill[28]=0;}else{spill[4]=[0x340003,0x360003][id-3];spill[5]=COUNTS[id-3] as usize;spill[6]=4;spill[7]=0x2a;spill[3]=0x88;spill[2]=0x27;}
  let caller=word(bp+8);put(bp+8,caller+1);assert_eq!(go(id,0),0);put(bp+8,caller);

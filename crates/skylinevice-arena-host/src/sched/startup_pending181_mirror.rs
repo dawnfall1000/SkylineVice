@@ -1,7 +1,7 @@
 //! Engine CPU publications for the startup callback at ELF 069A1160.
 
-use crate::startup_catalog_access::FullEffectCatalog;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::DepthOnlyState;
 use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;

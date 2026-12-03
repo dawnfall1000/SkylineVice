@@ -16,8 +16,6 @@ mod startup_sched_reader_hooks;
 #[path = "prim/startup_prim_agcdirect.rs"]
 mod startup_prim_agcdirect;
 
-pub(crate) use startup_arena_composition::{register_prim_root_resolvers, retire_prim_owners};
-
 #[path = "av/audio_out2.rs"]
 mod audio_out2;
 #[path = "av/startup_audioout_adapter.rs"]
@@ -32,8 +30,11 @@ mod engine_streaming;
 mod renderer_context;
 #[path = "frame/frame_primary.rs"]
 mod frame_primary;
-#[path = "vkcore/renderer_memory.rs"]
-mod renderer_memory;
+#[allow(dead_code)] // Installed after the live regular callback selection is captured.
+#[path = "frame/startup_regular_pass.rs"]
+mod startup_regular_pass;
+#[path = "effects/startup_geometry_arena.rs"]
+mod startup_geometry_arena;
 #[path = "abi/renderer_output.rs"]
 mod renderer_output;
 #[path = "abi/renderer_resources.rs"]
@@ -143,10 +144,6 @@ mod startup_output_state;
 mod startup_fixed_state_presets;
 #[path = "abi/startup_worker_context.rs"]
 mod startup_worker_context;
-#[path = "abi/startup_catalog_access.rs"]
-mod startup_catalog_access;
-#[path = "post/startup_transient_access.rs"]
-mod startup_transient_access;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_upscale.rs"]
 mod startup_upscale;
@@ -226,8 +223,6 @@ mod startup_row180_named_scopes;
 // Primitive owners (target/integ-prim-report.md). Shared engine-format table
 // first; viewlists before its producers; teardown order in retire_prim_owners.
 #[allow(dead_code)] // Depth/view-type helpers await their attachment owners.
-#[path = "vkcore/startup_prim_formats.rs"]
-mod startup_prim_formats;
 #[path = "sched/startup_postgroup.rs"]
 mod startup_postgroup;
 #[path = "sched/startup_postgroup_map.rs"]

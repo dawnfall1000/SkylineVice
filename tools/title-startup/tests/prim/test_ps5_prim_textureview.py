@@ -29,7 +29,7 @@ from tests.sched.test_ps5_row180_nested_subsurface import readers
 ROOT = _SV_ROOT
 TOOLS = _SV_START
 SRC = _SV_ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_textureview.rs"
-FORMATS = (_SV_ROOT / "crates/skylinevice-arena-host/src/vkcore/startup_prim_formats.rs")
+FORMATS = (_SV_ROOT / "crates/skylinevice-arena-host/src/vkcore/vk_formats.rs")
 VIEWLISTS = (_SV_ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_viewlists.rs")
 DEPS = ROOT / "target/arena-host/release/deps"
 SCRATCH = Path.home() / "AppData/Local/hermes/cache/scratch"
@@ -147,7 +147,7 @@ def x64(scene, patch, sibling):
 RUST = r'''
 #![allow(dead_code)]
 #[path = "__FORMATS__"]
-mod startup_prim_formats;
+mod vk_formats;
 #[path = "__VIEWLISTS__"]
 mod startup_prim_viewlists;
 #[path = "__ROW252_VIEWS__"]
@@ -186,7 +186,7 @@ mod startup_output {
         }
     }
 }
-mod renderer_memory {
+mod vk_device {
     use super::*;
     pub(crate) fn with_startup_device<T>(f: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>) -> Result<T> {
         let (i, p, d) = GPU.get().context("missing device")?;
@@ -419,7 +419,7 @@ def cargo(scratch):
     text = lib.read_text(encoding="utf-8")
     assert text.count("mod startup_txd_view;") == 1
     modules = "\n".join("#[allow(dead_code)]\nmod " + name + ";" for name in (
-        "startup_prim_formats", "startup_prim_viewlists", "startup_prim_textureview"
+        "vk_formats", "startup_prim_viewlists", "startup_prim_textureview"
     ) if f"mod {name};" not in text)
     lib.write_text(text.replace("mod startup_txd_view;", "mod startup_txd_view;\n" + modules), encoding="utf-8")
     subprocess.run(["cargo", "build", "--locked", "--manifest-path", str(manifest),

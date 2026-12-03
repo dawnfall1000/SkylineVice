@@ -4,7 +4,7 @@ use super::{GRAPH, PE_SHIFT, skylinevice_row180_hair_graph_native};
 use crate::renderer_resources::with_startup_row180_compute_graph;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::sync::atomic::Ordering;

@@ -15,7 +15,7 @@
 //!    an address and a span resolved by `02C21360`). It refuses overlapping
 //!    claims by different owners so no native image can silently alias another
 //!    owner's storage.
-//! 4. A Vulkan realisation of a recipe (format through `startup_prim_formats`,
+//! 4. A Vulkan realisation of a recipe (format through `vk_formats`,
 //!    optimal-tiling features queried first) used by the admission owner.
 //!
 //! No console pool, descriptor word or legacy table is written, and no recipe

@@ -65,7 +65,7 @@ def preflight(elf_path, images):
 
 FIXTURE = r"""
 #![allow(dead_code, unused_imports)]
-mod renderer_memory {
+mod vk_device {
     use anyhow::{Context, Result};
     use ash::{Device, Entry, Instance, vk};
     use std::sync::Mutex;
@@ -97,7 +97,7 @@ mod renderer_memory {
     }
 }
 #[path = "__FORMATS__"]
-mod startup_prim_formats;
+mod vk_formats;
 #[path = "__OWNER__"]
 mod startup_prim_texfamily;
 use startup_prim_texfamily::*;
@@ -192,7 +192,7 @@ pub extern "system" fn fixture_retire(base: usize, backing: usize) -> u32 { unsa
 def compile_fixture():
     OUT.mkdir(parents=True, exist_ok=True)
     rs, dll = OUT / "texfamily_fixture.rs", OUT / "texfamily_fixture.dll"
-    rs.write_text(FIXTURE.replace("__OWNER__", (SRC / "prim/startup_prim_texfamily.rs").as_posix()).replace("__FORMATS__", (SRC / "vkcore/startup_prim_formats.rs").as_posix()), encoding="utf-8")
+    rs.write_text(FIXTURE.replace("__OWNER__", (SRC / "prim/startup_prim_texfamily.rs").as_posix()).replace("__FORMATS__", (SRC / "vkcore/vk_formats.rs").as_posix()), encoding="utf-8")
     subprocess.run(["rustc", "--edition=2024", "--crate-type=cdylib", "-C", "panic=unwind", "-O", str(rs),
                     "-L", f"dependency={DEPS}", "--extern", f"ash={ASH}", "--extern", f"anyhow={ANYHOW}",
                     "-o", str(dll)], check=True)

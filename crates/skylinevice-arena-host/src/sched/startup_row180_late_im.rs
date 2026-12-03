@@ -16,7 +16,7 @@
 //! A descriptor carrying a native pass pointer must never reach the stock intern
 //! `0252DC90` (`InternRenderConfigurationAlternateEntry`): the guard answers 1 and
 //! the thunk takes a focused UD2 until a native intern owner exists.
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness};
 use anyhow::{Context, Result, ensure};

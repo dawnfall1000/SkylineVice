@@ -1,7 +1,7 @@
 //! Standalone CPU render-state recipes owned by the row-179 post-effects job.
 
-use crate::startup_catalog_access::FullEffectCatalog;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_fixed_state_presets::raster_preset;

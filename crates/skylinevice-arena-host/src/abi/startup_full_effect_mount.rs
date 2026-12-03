@@ -3,7 +3,7 @@
 //! `ARCHIVE_STARTUP` lookups and the post-publication ambient-compute hook.
 //! The CPU catalog itself lives in `startup_full_effects`.
 use super::{
-    read_full_effect_member, startup_effect_producers_slots::Slots,
+    startup_effect_producers_slots::Slots, startup_full_effect_io::read_full_effect_member,
     startup_full_effects as catalog,
 };
 use crate::startup_archive_mount::ARCHIVE_STARTUP;

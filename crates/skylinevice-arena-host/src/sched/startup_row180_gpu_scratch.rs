@@ -180,7 +180,7 @@ fn device_local_type(memory: &vk::PhysicalDeviceMemoryProperties, bits: u32) -> 
 }
 
 /// # Safety
-/// `device` must belong to `physical` on `instance`; renderer_memory enables
+/// `device` must belong to `physical` on `instance`; `vk_device` enables
 /// bufferDeviceAddress exactly when the physical device supports it.
 pub(crate) unsafe fn create_scratch(
     instance: &Instance,

@@ -1,6 +1,6 @@
 //! Bounds for the original archive copy and freelist writes into the mode-two arena.
 
-use crate::renderer_memory::startup_geometry_arena::RangeBank;
+use crate::startup_geometry_arena::RangeBank;
 use crate::startup_mode2_geometry::mode2_geometry;
 use std::mem::size_of;
 use std::ptr;

@@ -144,8 +144,8 @@ mod startup_output {
 #[path = "__FRAME__"]
 mod startup_frame_commands;
 #[path = "__FORMATS__"]
-mod startup_prim_formats;
-mod renderer_memory {
+mod vk_formats;
+mod vk_device {
     use anyhow::{Context, Result};
     use ash::{Device, Entry, Instance, vk};
     use std::sync::Mutex;
@@ -227,7 +227,7 @@ fn verify(base: usize, b: [usize; 5], v: [usize; 5]) -> Result<()> {
 }
 
 fn gpu(a: &PlacedTransient, b: &PlacedTransient, c: &PlacedTransient) -> Result<()> {
-    let d = renderer_memory::DEVICE.lock().unwrap();
+    let d = vk_device::DEVICE.lock().unwrap();
     let v = d.as_ref().context("device")?;
     let dev = &v.dev;
     unsafe {
@@ -266,7 +266,7 @@ impl Drop for Prebound {
 }
 
 fn prebound(base: usize, backing: usize) -> Result<()> {
-    let target = renderer_memory::with_startup_device(|inst, physical, dev| unsafe {
+    let target = vk_device::with_startup_device(|inst, physical, dev| unsafe {
         let image = dev.create_image(&vk::ImageCreateInfo::default().image_type(vk::ImageType::TYPE_2D)
             .format(vk::Format::R16G16B16A16_SFLOAT).extent(vk::Extent3D { width: 16, height: 16, depth: 1 })
             .mip_levels(1).array_layers(1).samples(vk::SampleCountFlags::TYPE_1).tiling(vk::ImageTiling::OPTIMAL)
@@ -354,7 +354,7 @@ fn verify_depth(base: usize, record: usize, sampled: usize, stencil: usize, code
     let barrier = final_view.backing.first_use_image_barrier(vk::PipelineStageFlags2::CLEAR,
         vk::AccessFlags2::TRANSFER_WRITE, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::UNDEFINED)?;
     ensure!(barrier.subresource_range.aspect_mask == aspect);
-    let d = renderer_memory::DEVICE.lock().unwrap();
+    let d = vk_device::DEVICE.lock().unwrap();
     let v = d.as_ref().context("missing device")?;
     unsafe {
         let pool = v.dev.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(v.family), None)?;
@@ -398,7 +398,7 @@ def compile_fixture():
             .replace("__TRANSITION__", transition_text[start:stop])
             .replace("__PLAN__", (SRC / "post/startup_transient_placement_plan.rs").as_posix())
             .replace("__OWNER__", (SRC / "sched/startup_row252_placement.rs").as_posix())
-            .replace("__FORMATS__", (SRC / "vkcore/startup_prim_formats.rs").as_posix())
+            .replace("__FORMATS__", (SRC / "vkcore/vk_formats.rs").as_posix())
             .replace("__FRAME__", (SRC / "frame/startup_frame_commands.rs").as_posix()))
     OUT.mkdir(parents=True, exist_ok=True)
     rs, dll = OUT / "placement_fixture.rs", OUT / "placement_fixture.dll"

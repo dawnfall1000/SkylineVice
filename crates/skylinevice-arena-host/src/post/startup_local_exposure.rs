@@ -8,7 +8,7 @@ use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
 use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
 use crate::startup_fixed_state_presets::StartupColorState;
 use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::SemanticId;

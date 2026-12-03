@@ -316,7 +316,7 @@ unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extr
 }
 
 // ---------------------------------------------------------------------------
-// Engine format → Vulkan (local shim of the central startup_prim_formats API)
+// Engine format → Vulkan (local shim of the central vk_formats API)
 // ---------------------------------------------------------------------------
 
 /// Same signature and fields as `crate::vk_formats::engine_format_to_vk`
@@ -325,7 +325,7 @@ unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extr
 /// once it lands. Rows from target/census/row252-formats.tsv (table 09E8DF00),
 /// render-target subset only; `view_mode` 0 (default full view) only.
 mod formats_shim {
-    //! Integrated: the central title table (`crate::startup_prim_formats`),
+    //! Integrated: the central title table (`crate::vk_formats`),
     //! restricted to this owner's verified render-target code set. This owner
     //! creates views without a component mapping, so codes whose title lane
     //! route is not identity (15/57/5B/41) are refused (stock path) instead

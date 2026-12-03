@@ -5,11 +5,11 @@
 
 use crate::vk_device::with_startup_device;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_transient_access::row252_placement::PlacedHandle;
-use crate::startup_transient_access::row252_placement::PlacedTransient;
-use crate::startup_transient_access::row252_placement::TransientKey;
-use crate::startup_transient_access::row252_placement::find_placed_transient;
-use crate::startup_transient_access::row252_placement::withdraw_native_transient;
+use crate::startup_output::startup_transient_transition::row252_placement::PlacedHandle;
+use crate::startup_output::startup_transient_transition::row252_placement::PlacedTransient;
+use crate::startup_output::startup_transient_transition::row252_placement::TransientKey;
+use crate::startup_output::startup_transient_transition::row252_placement::find_placed_transient;
+use crate::startup_output::startup_transient_transition::row252_placement::withdraw_native_transient;
 use crate::vk_formats::engine_format_to_vk;
 use crate::startup_row252_views::{FreshTexture2D, enroll_fresh_texture};
 use crate::startup_prim_viewlists::{

@@ -72,7 +72,7 @@ use super::{
     OrderedUiContent, record_attachment_scope, record_load_scope, rendering_attachment,
     reuse_attachment,
 };
-use crate::renderer_memory::startup_regular_pass::{AttachmentAccess, RecordedRegularPass};
+use crate::startup_regular_pass::{AttachmentAccess, RecordedRegularPass};
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame};
 use crate::startup_ui_draw::{

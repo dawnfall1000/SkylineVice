@@ -18,6 +18,7 @@ use crate::startup_apr_bank::{
     AdmissionError, BankError, BankProgress, CompletionDependency, OperationFailure,
     OperationReceipt, StartupAprBank,
 };
+use crate::startup_core_win32 as kernel32;
 use crate::stream_decode::{CpuDecoder, GDeflateTile};
 
 const PENDING: u8 = 0;
@@ -29,17 +30,6 @@ pub struct MountedArchive {
     pub file_id: u32,
     bytes: u64,
     handle: Archive,
-}
-
-/// Loader lookup for the provider bridge. Declared locally so this module
-/// depends on no sibling system; the signatures match the host shims.
-mod kernel32 {
-    use std::ffi::{c_char, c_void};
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        pub(super) fn GetModuleHandleA(name: *const c_char) -> *mut c_void;
-        pub(super) fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
-    }
 }
 
 /// Open the provider's actual loose APR backing. Supply both fields from the

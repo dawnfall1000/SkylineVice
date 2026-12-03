@@ -10,7 +10,7 @@ use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::SemanticId;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::ffi::CStr;

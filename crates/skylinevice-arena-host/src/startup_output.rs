@@ -1,31 +1,27 @@
 use crate::display::{WindowMode, window_mode};
-use crate::engine_streaming::{Codec, CpuDestination, EngineStreaming, Layout, MountedArchive, ReadRequest, ReadStatus};
-use crate::renderer_context::mode_zero::{ModeZeroWorkerKey, ModeZeroWorkerPool};
-use crate::renderer_memory::startup_regular_pass::{
-    RecordedRegularPass, RegularColorClear, RegularPassSelection, SelectedRegularTarget,
+use crate::engine_streaming::{
+    Codec, CpuDestination, EngineStreaming, Layout, MountedArchive, ReadRequest, ReadStatus,
 };
-use crate::renderer_context::{Extent, RendererContextSlot, Viewport, WorkerContextKey};
-use crate::frame_primary::{RecordedPrimary, PrimarySubmission};
+use crate::renderer_context::mode_zero::ModeZeroWorkerPool;
+use crate::renderer_context::{Extent, Viewport, WorkerContextKey};
 use crate::renderer_output::{RendererOutput, create_output};
-use crate::vk_device::{check_clear_configuration_formats, reserve_startup_ranges, with_startup_device};
-use crate::renderer_resources::{create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas, upload_startup_default_texture};
+use crate::renderer_resources::{
+    create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas,
+    upload_startup_default_texture,
+};
 use crate::startup_apr_bank::StartupAprBank;
-use crate::startup_bink::{BinkEffect, BinkPassViews, VERTEX_RECIPE_DESTINATION, VERTEX_RECIPE_WORDS};
-use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};
+use crate::startup_bink::{
+    BinkEffect, BinkPassViews, VERTEX_RECIPE_DESTINATION, VERTEX_RECIPE_WORDS,
+};
+use crate::startup_default_clear::DefaultClearRecipes;
 use crate::startup_default_tail::{
-    ColorBlend, ColorRecipe, DefaultTail, PublishedDefaultTextures, RecipeRegistration,
-    TAIL_TEXTURE_SOURCES, TailTextureShape,
+    DefaultTail, PublishedDefaultTextures, RecipeRegistration, TAIL_TEXTURE_SOURCES,
+    TailTextureShape,
 };
-use crate::startup_default_textures::{
-    DefaultTexture, SampledDefaultTextureInput, SampledDefaultTextureShape,
-};
-use crate::startup_effect_db::{EffectCatalog, MountedMember, decode_mode_zero, name_hash};
+use crate::startup_default_textures::{SampledDefaultTextureInput, SampledDefaultTextureShape};
+use crate::startup_effect_db::{MountedMember, decode_mode_zero, name_hash};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
-use crate::startup_effect_semantics::{
-    CLASS_LIMITS, EffectSemantics, SemanticId, prepare_effect_semantics,
-};
-use crate::startup_font_atlas::{FontAtlas, PendingFontAtlas};
-use crate::vk_buffers::OwnedBuffer;
+use crate::startup_effect_semantics::{CLASS_LIMITS, SemanticId, prepare_effect_semantics};
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration, RecordingFrame};
 use crate::startup_frame_end_timing::{NoPairTimerState, TickScale, calculate_worker_interval};
 use crate::startup_frame_output::PresentResult;
@@ -34,17 +30,22 @@ use crate::startup_im_resources::{
 };
 use crate::startup_input::StartupInput;
 use crate::startup_post_default_roots::{PostDefaultRoot, PostDefaultRoots};
+use crate::startup_regular_pass::{RegularColorClear, RegularPassSelection, SelectedRegularTarget};
 use crate::startup_scene_mips::{SceneMipChain, SceneMipShape};
+use crate::startup_targets::startup_regular_targets::{
+    RegularTargetPreparation, RegularTargetSite, prepare_regular_target,
+};
 use crate::startup_targets::{
     AuxiliaryTargets, PrimaryOutputTarget, SceneAttachment, SceneColorTarget, SceneTargetBatch,
     StartupClear, TitleAttachmentDesc,
 };
-use crate::startup_targets::startup_regular_targets::{
-    RegularTarget, RegularTargetPreparation, RegularTargetSite, prepare_regular_target,
-};
 use crate::streaming_memory::{
     Access, INIT_OK, INIT_PANICKED, NativeGpuBinding, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
-    RangeRequest, Reservation, StartupStreamingMemory,
+    RangeRequest,
+};
+use crate::vk_buffers::OwnedBuffer;
+use crate::vk_device::{
+    check_clear_configuration_formats, reserve_startup_ranges, with_startup_device,
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk::{self, Handle};
@@ -53,20 +54,43 @@ use std::cell::RefCell;
 use std::convert::Infallible;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub(crate) use crate::startup_title_memory::{read_title_memory};
-pub(crate) use crate::startup_guard_log::{effect_bridge, effect_bridge_result, trace_renderer_frame};
-pub(crate) use crate::startup_archive_mount::{ARCHIVE_STARTUP, AnimImgFilterBindings, ArchiveStartup, AuxiliaryStartup, DefaultViewId, IM_POST_PRESENT_SEMANTICS, IM_POST_PRESENT_TECHNIQUES, ImPostPresentBindings, MOUNTED_EFFECT_READ, MountedEffectStream, STARTUP_ARCHIVE_BYTES, STREAMING_MEMORY, StartupDefaultTail, StartupEffects, StartupIm};
-pub(crate) use crate::startup_scene_registry::{PublishedSceneAttachment, PublishedSceneColor, PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES, SCENE_DIMENSIONS, SCENE_DIMENSION_BYTES, SCENE_MIPS, SCENE_RW_MIPS, SCENE_STORAGE, SCENE_TARGETS, SceneColorPublication};
-pub(crate) use crate::startup_output_state::{APP_OUTPUT_READY, APP_OUTPUT_REQUEST, AppOutputFacts, AppOutputRequest, OUTPUT_READY, OUTPUT_REQUEST, OutputConfig, REGULAR_CONTEXT_KEY, REGULAR_CONTEXT_POOL, Request, SharedOutput};
+use crate::startup_archive_mount::{
+    ARCHIVE_STARTUP, AnimImgFilterBindings, ArchiveStartup, AuxiliaryStartup, DefaultViewId,
+    IM_POST_PRESENT_SEMANTICS, IM_POST_PRESENT_TECHNIQUES, ImPostPresentBindings,
+    MOUNTED_EFFECT_READ, MountedEffectStream, STARTUP_ARCHIVE_BYTES, STREAMING_MEMORY,
+    StartupDefaultTail, StartupEffects, StartupIm,
+};
+use crate::startup_guard_log::{effect_bridge, effect_bridge_result, trace_renderer_frame};
+use crate::startup_output_state::{
+    APP_OUTPUT_READY, APP_OUTPUT_REQUEST, AppOutputFacts, AppOutputRequest, OUTPUT_READY,
+    OUTPUT_REQUEST, OutputConfig, REGULAR_CONTEXT_KEY, REGULAR_CONTEXT_POOL, Request, SharedOutput,
+};
+use crate::startup_scene_registry::{
+    PublishedSceneAttachment, PublishedSceneColor, PublishedSceneDimensions, PublishedSceneStorage,
+    PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES,
+    SCENE_DIMENSION_BYTES, SCENE_DIMENSIONS, SCENE_MIPS, SCENE_RW_MIPS, SCENE_STORAGE,
+    SCENE_TARGETS, SceneColorPublication, scene_extent,
+};
 
-pub(crate) use crate::startup_fixed_state_presets::{BlendEquation, BlendPreset, ChannelWrites, ClearConfiguration, ColorMaskPreset, DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RETAIL_STENCIL_DEFAULTS, RasterPreset, SamplerPreset, StartupClearConfigurations, StartupColorState, StartupFixedDefaults, StartupSamplerAndBlend, StartupUnlitDraw, StencilPreset, clear_color_slots, intern_startup_color, raster_preset, stencil_preset};
-pub(crate) use crate::startup_worker_context::{AtlasState, CameraStep, FontState, PostDefaultContext, StartupCamera, StartupCameraBindings, StartupFirstFrame, StartupFrameConstants, StartupFrameRoots, StartupFrameTimer, StartupText, StartupWorkerBlend, StartupWorkerDefaults, TextTechnique, WORKER_CONTEXT, WorkerStartupContext};
-pub(crate) use crate::startup_title_memory::{ReadTitleTick, SampleTitleTick, TitleLockOperation, app_title_mode, read_camera_float, regular_frame_admitted, title_path};
-pub(crate) use crate::startup_scene_registry::{scene_extent};
+use crate::startup_fixed_state_presets::{
+    BlendEquation, BlendPreset, ChannelWrites, ClearConfiguration, DepthOnlyState,
+    RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset, SamplerPreset,
+    StartupClearConfigurations, StartupColorState, StartupFixedDefaults, StartupSamplerAndBlend,
+    StartupUnlitDraw, clear_color_slots, intern_startup_color,
+};
+use crate::startup_title_memory::{
+    ReadTitleTick, SampleTitleTick, TitleLockOperation, app_title_mode, read_camera_float,
+    read_title_memory, regular_frame_admitted, title_path,
+};
+use crate::startup_worker_context::{
+    AtlasState, CameraStep, FontState, PostDefaultContext, StartupCamera, StartupCameraBindings,
+    StartupFirstFrame, StartupFrameConstants, StartupFrameRoots, StartupFrameTimer, StartupText,
+    StartupWorkerBlend, StartupWorkerDefaults, TextTechnique, WORKER_CONTEXT,
+};
 
 #[path = "frame/startup_regular_finish.rs"]
 pub(crate) mod startup_regular_finish;
@@ -233,7 +257,7 @@ mod startup_stream_scratch;
 pub(crate) use startup_stream_scratch::startup_class_zero;
 #[path = "stream/startup_texture_io.rs"]
 mod startup_texture_io;
-pub(crate) use startup_full_effect_io::read_full_effect_member;
+
 #[path = "effects/startup_full_effects.rs"]
 pub(crate) mod startup_full_effects;
 #[path = "abi/startup_full_effect_mount.rs"]

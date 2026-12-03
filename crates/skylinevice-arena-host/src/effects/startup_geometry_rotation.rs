@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, Weak};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 
-use crate::renderer_memory::startup_geometry_arena::{
+use crate::startup_geometry_arena::{
     CpuGeometryAccess, GeometryArena, GeometrySlice, GeometrySlot, GeometrySlotGeneration,
     RangeBank,
 };

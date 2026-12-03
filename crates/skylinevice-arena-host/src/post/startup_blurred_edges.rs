@@ -4,7 +4,7 @@ use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_output::startup_blurred_edges_configurations::BlurredEdgesConfigurations;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use anyhow::{Context, Result, bail, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};

@@ -5,7 +5,7 @@
 
 use crate::startup_guard_log::effect_bridge;
 use crate::startup_worker_context::WORKER_CONTEXT;
-use crate::startup_catalog_access::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use crate::startup_title_memory::regular_frame_admitted;
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
 use anyhow::{Context, Result, ensure};

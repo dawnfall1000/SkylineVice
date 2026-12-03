@@ -3,8 +3,8 @@
 
 use crate::startup_scene_registry::SCENE_TARGETS;
 use crate::startup_guard_log::effect_bridge;
-use crate::startup_transient_access::TransientViews;
-use crate::startup_transient_access::publish_transient_texture;
+use crate::startup_output::startup_transient_transition::TransientViews;
+use crate::startup_output::startup_transient_transition::publish_transient_texture;
 use crate::vk_device::with_startup_device;
 use crate::startup_targets::{
     AttachmentBinding, SceneAttachment, SceneTargetBatch, TransientSampledView,

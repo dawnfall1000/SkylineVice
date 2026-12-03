@@ -80,14 +80,14 @@ def compile_fixture(extra='', *, tag='visibility_fixture'):
         start = output.index(fn)
         return output[start:output.index('\n}', start) + 2]
     placement = PLACEMENT_FIXTURE[PLACEMENT_FIXTURE.index('mod startup_output {'):
-                                  PLACEMENT_FIXTURE.index('\nmod renderer_memory {')]
+                                  PLACEMENT_FIXTURE.index('\nmod vk_device {')]
     for key, text in {
         '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
         '__LOCK__': extract('unsafe fn frame_ring_lock'),
         '__TRANSITION__': transition[start:end],
         '__PLAN__': (SRC / 'post/startup_transient_placement_plan.rs').as_posix(),
         '__OWNER__': (SRC / 'sched/startup_row252_placement.rs').as_posix(),
-        '__FORMATS__': (SRC / 'vkcore/startup_prim_formats.rs').as_posix(),
+        '__FORMATS__': (SRC / 'vkcore/vk_formats.rs').as_posix(),
         '__FRAME__': (SRC / 'frame/startup_frame_commands.rs').as_posix(),
     }.items():
         placement = placement.replace(key, text)
@@ -100,7 +100,7 @@ mod owner;
 mod startup_prim_viewlists;
 #[path = "__ROW252_VIEWS__"]
 mod startup_row252_views;
-mod renderer_memory {
+mod vk_device {
     use anyhow::{Context, Result};
     use ash::{Device, Instance, Entry, vk};
     use std::sync::Mutex;

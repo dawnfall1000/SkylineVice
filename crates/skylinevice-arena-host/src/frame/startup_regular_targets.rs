@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use crate::renderer_memory::startup_regular_pass::AttachmentAccess;
+use crate::startup_regular_pass::AttachmentAccess;
 use crate::startup_frame_commands::{FrameCommands, SubmittedFrame};
 use anyhow::{Error, Result, ensure};
 use ash::{Device, Instance, vk};

@@ -12,7 +12,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::renderer_memory::startup_regular_pass::RecordedRegularPass;
+use crate::startup_regular_pass::RecordedRegularPass;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame, SubmittedFrame};
 use crate::startup_ui_draw::{

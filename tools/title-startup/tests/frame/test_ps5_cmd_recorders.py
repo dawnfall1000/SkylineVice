@@ -20,7 +20,6 @@ if str(_SV_START) not in _SV_sys.path:
 import argparse
 import ctypes as c
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -207,95 +206,14 @@ def gpu(scratch):
 
 
 def build(scratch):
-    """Compile the handoff's lane-0 wiring without editing shared sources."""
-    crate = scratch / 'arena-host'
-    shutil.copytree(SRC, crate / 'src')
-    manifest = (_SV_ROOT / "crates/skylinevice-arena-host/Cargo.toml").read_text(encoding='utf-8')
-    manifest = manifest.replace('../../native-streaming', (ROOT / 'crates/skylinevice-native-streaming').as_posix())
-    manifest = manifest.replace('../../render-capture', (ROOT / 'crates/skylinevice-render-capture').as_posix())
-    (crate / 'Cargo.toml').write_text(manifest, encoding='utf-8')
-    shutil.copyfile(_SV_ROOT / "Cargo.lock", crate / 'Cargo.lock')
-
-    def edit(file, transform):
-        path = crate / 'src' / file
-        path.write_text(transform(path.read_text(encoding='utf-8')), encoding='utf-8')
-
-    def register(text):
-        for name in ('startup_frame_completion', 'startup_cmd_recorders'):
-            if f'mod {name};' not in text:
-                text += f'\n#[cfg(all(windows, target_arch = "x86_64"))]\nmod {name};\n'
-        return text
-
-    def pool(text):
-        anchor = '                eprintln!(\n                    "SkylineVice Vulkan renderer pool:'
-        text = replace_once(text, anchor, '''                if let Err(error) = crate::startup_frame_completion::install_completion_timelines(&device) {
-                    device.destroy_semaphore(timeline, None);
-                    device.free_memory(memory, None);
-                    device.destroy_device(None);
-                    return Err(error).context("install engine completion timelines");
-                }
-''' + anchor)
-        anchor = '        // The diagnostic reserves memory ranges and stops before queue use.'
-        text = replace_once(text, anchor, '''        // All title submitters and waiters must be quiescent at pool teardown.
-        if let Err(error) = unsafe { crate::startup_cmd_recorders::release_engine_timelines() } {
-            eprintln!("SkylineVice release engine completion timelines: {error:#}");
-        }
-''' + anchor)
-        text = replace_once(text, '    ) -> Result<PrimarySubmission> {', '        title_image: *mut u8,\n    ) -> Result<PrimarySubmission> {')
-        return replace_once(text, 'output.submit(commands, lease, vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)?',
-                            'output.submit(commands, lease, vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT, Some(title_image))?')
-
-    def output_submit(text):
-        text = replace_once(text, '        first_access: vk::PipelineStageFlags,\n',
-                            '        first_access: vk::PipelineStageFlags,\n        title_image: Option<*mut u8>,\n')
-        old = '''        let sync = vk::SubmitInfo::default()
-            .wait_semaphores(&wait)
-            .wait_dst_stage_mask(&stages)
-            .signal_semaphores(&signal);
-        let submitted = match unsafe { commands.submit(acquired.frame, sync) } {'''
-        new = '''        let accepted = unsafe {
-            if let Some(image) = title_image {
-                crate::startup_cmd_recorders::submit_engine_lane(
-                    image, 0,
-                    crate::startup_cmd_recorders::BinarySync {
-                        waits: &wait, stages: &stages, signals: &signal,
-                    },
-                    |sync| commands.submit(acquired.frame, sync),
-                )
-            } else {
-                commands.submit(acquired.frame, vk::SubmitInfo::default()
-                    .wait_semaphores(&wait).wait_dst_stage_mask(&stages).signal_semaphores(&signal))
-            }
-        };
-        let submitted = match accepted {'''
-        text = replace_once(text, old, new)
-        for stage in ('empty()', 'TRANSFER'):
-            text = replace_once(text, f'.submit(&mut commands, acquired, vk::PipelineStageFlags::{stage})',
-                                f'.submit(&mut commands, acquired, vk::PipelineStageFlags::{stage}, None)')
-        return text
-
-    def output(text):
-        pub = '            context.primary_format = Some(config.attachment.format);\n'
-        if 'startup_frame_completion::publish_native_primary_output' not in text:
-            text = replace_once(text, pub, pub + '            crate::startup_frame_completion::publish_native_primary_output(config.attachment.format);\n')
-        return (replace_once(text, pub, '            unsafe { crate::startup_cmd_recorders::initialize_engine_stamps(image) }?;\n' + pub)
-                    .replace('submit_selected_primary(&mut self)', 'submit_selected_primary(&mut self, image: *mut u8)')
-                    .replace('submit_selected_primary()', 'submit_selected_primary(image)')
-                    .replace('submit_and_present_primary(&mut self.commands, primary)', 'submit_and_present_primary(&mut self.commands, primary, image)'))
-
-    edit('lib.rs', register)
-    edit('frame/startup_frame_completion.rs', patch_ledger)
-    edit('vkcore/renderer_memory.rs', pool)
-    edit('startup_frame_output.rs', output_submit)
-    edit('startup_output.rs', output)
-    edit('frame/startup_regular_finish.rs', lambda text: replace_once(text, 'submit_selected_primary()', 'submit_selected_primary(image)'))
-    target = ROOT / 'target/wk-cmd-recorders/build'
-    subprocess.run(['cargo', 'build', '--locked', '--release', '--manifest-path', str(crate / 'Cargo.toml'),
-                    '--target-dir', str(target)], check=True)
+    """Compile the integrated lane-0 wiring with a private build directory."""
+    target = scratch / 'build'
+    subprocess.run(['cargo', 'build', '--locked', '--release', '-p', 'skylinevice-arena-host',
+                    '--target-dir', str(target)], check=True, cwd=ROOT)
     dll = target / 'release/skylinevice_arena.dll'
     exports = subprocess.check_output(['llvm-readobj', '--coff-exports', str(dll)], text=True)
     assert 'Name: skylinevice_cmd_recorder_guard' in exports
-    print('scratch configured build and export:', dll)
+    print('integrated build contains skylinevice_cmd_recorder_guard')
 
 
 def main():

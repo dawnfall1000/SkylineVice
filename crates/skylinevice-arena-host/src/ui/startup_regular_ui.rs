@@ -11,7 +11,7 @@ use crate::startup_worker_context::StartupWorkerBlend;
 use crate::startup_worker_context::WORKER_CONTEXT;
 use crate::startup_title_memory::regular_frame_admitted;
 use super::with_effect_owner;
-use crate::renderer_memory::startup_regular_pass::startup_regular_blit::{
+use crate::startup_regular_pass::startup_regular_blit::{
     RecordedRegularBlit, RegularBlitDraw, resolve_regular_blit, stock_regular_blit_inputs,
 };
 use crate::startup_frame_commands::FrameGeneration;

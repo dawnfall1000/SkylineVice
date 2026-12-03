@@ -8,7 +8,7 @@ use ash::{Device, Instance, vk};
 
 use super::super::{WORKER_CONTEXT, effect_bridge_result};
 use super::startup_ordered_ui_viewport::skylinevice_publish_ordered_ui_viewport;
-use crate::renderer_memory::startup_regular_pass::{AttachmentAccess, RecordedRegularPass};
+use crate::startup_regular_pass::{AttachmentAccess, RecordedRegularPass};
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration, RecordingFrame};
 use crate::startup_ui_draw::{UiDrawPipelines, UiDrawState, UiPassTargets};

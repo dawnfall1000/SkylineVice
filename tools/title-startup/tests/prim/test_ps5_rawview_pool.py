@@ -125,7 +125,7 @@ FIXTURE = r'''
 #![cfg(all(windows, target_arch = "x86_64"))]
 #![allow(dead_code, unused)]
 
-mod renderer_memory {
+mod vk_device {
     use anyhow::{Context, Result};
     use ash::{vk, Device, Entry, Instance};
     use std::sync::OnceLock;
@@ -168,7 +168,7 @@ mod startup_reader_chokes {
 #[path = @ATLAS@]
 mod startup_font_atlas;
 #[path = @FORMATS@]
-mod startup_prim_formats;
+mod vk_formats;
 #[path = @MISC@]
 mod startup_prim_misc;
 #[path = @OWNER@]
@@ -197,7 +197,7 @@ pub extern "C" fn fixture_descriptor(image: usize, aux: usize, out: *mut u64) ->
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_read_back(buffer: u64, offset: u64, len: u64, out: *mut u8) -> u32 {
-    let d = renderer_memory::dev();
+    let d = vk_device::dev();
     unsafe {
         let dev = &d.device;
         let staging = dev.create_buffer(&vk::BufferCreateInfo::default().size(len).usage(vk::BufferUsageFlags::TRANSFER_DST), None).unwrap();
@@ -256,7 +256,7 @@ pub extern "C" fn fixture_drop_leases(image: usize, aux: usize) -> u32 {
 /// Texel view handle of a typed alias (0 when refused).
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_texel(image: usize, aux: usize) -> u64 {
-    let d = renderer_memory::dev();
+    let d = vk_device::dev();
     let gpu = startup_prim_misc::Gpu { instance: &d.instance, physical: d.physical, device: &d.device };
     startup_rawview_pool::texel_view(&gpu, image, aux).ok().flatten().map_or(0, |v| v.as_raw())
 }
@@ -280,7 +280,7 @@ pub extern "C" fn fixture_refresh(image: usize, obj: usize) -> u32 {
 /// [0] minStorageBufferOffsetAlignment, [1] maxStorageBufferRange, [2] nonCoherentAtomSize, [3] maxTexelBufferElements.
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_limits(out: *mut u64) {
-    let d = renderer_memory::dev();
+    let d = vk_device::dev();
     let l = unsafe { d.instance.get_physical_device_properties(d.physical) }.limits;
     let w = [l.min_storage_buffer_offset_alignment, u64::from(l.max_storage_buffer_range), l.non_coherent_atom_size, u64::from(l.max_texel_buffer_elements)];
     unsafe { std::ptr::copy_nonoverlapping(w.as_ptr(), out, 4) };
@@ -298,7 +298,7 @@ pub extern "C" fn fixture_live_views(image: usize) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_device_name(out: *mut u8, cap: usize) -> usize {
-    let d = renderer_memory::dev();
+    let d = vk_device::dev();
     let props = unsafe { d.instance.get_physical_device_properties(d.physical) };
     let name = props.device_name_as_c_str().unwrap().to_bytes();
     let n = name.len().min(cap);
@@ -308,7 +308,7 @@ pub extern "C" fn fixture_device_name(out: *mut u8, cap: usize) -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_retire_device() -> u32 {
-    let d = renderer_memory::dev();
+    let d = vk_device::dev();
     u32::from(startup_rawview_pool::retire_device(&d.device))
 }
 '''
@@ -318,7 +318,7 @@ def build_dll(out):
     out.mkdir(parents=True, exist_ok=True)
     deps = {p: next(DEPS.glob(p)) for p in ('libash-1a73d902eb6b27d5.rlib', 'libanyhow-f75d33db06c286de.rlib')}
     text = (FIXTURE.replace('@ATLAS@', json.dumps((SRC / 'ui/startup_font_atlas.rs').as_posix()))
-            .replace('@FORMATS@', json.dumps((SRC / 'vkcore/startup_prim_formats.rs').as_posix()))
+            .replace('@FORMATS@', json.dumps((SRC / 'vkcore/vk_formats.rs').as_posix()))
             .replace('@MISC@', json.dumps((SRC / 'prim/startup_prim_misc.rs').as_posix()))
             .replace('@OWNER@', json.dumps((SRC / 'prim/startup_rawview_pool.rs').as_posix())))
     source = out / 'rawview_pool_fixture.rs'

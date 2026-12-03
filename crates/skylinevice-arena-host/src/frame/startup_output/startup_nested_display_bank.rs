@@ -1,8 +1,8 @@
 //! Native image ownership for four global roots selected by ELF 03868C30.
 
-use crate::startup_transient_access::TransientViews;
-use crate::startup_transient_access::publish_transient_texture;
-use crate::startup_transient_access::retire_transient_texture;
+use crate::startup_output::startup_transient_transition::TransientViews;
+use crate::startup_output::startup_transient_transition::publish_transient_texture;
+use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use crate::startup_guard_log::effect_bridge;
 use crate::startup_scene_registry::scene_extent;
 use crate::vk_device::with_startup_device;

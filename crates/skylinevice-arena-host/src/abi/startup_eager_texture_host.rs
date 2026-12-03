@@ -1,7 +1,7 @@
 //! Renderer-side host for eager TxdStore texture uploads. stream-bridge owns the
 //! upload and layout logic (`stream_upload::realize_eager_texture*`); this
 //! adapter supplies the renderer queue lock and the device-local sampled image,
-//! so the stream layer imports neither `renderer_memory` nor default textures.
+//! so the stream layer imports neither Vulkan device setup nor default textures.
 
 use crate::stream_upload::with_eager_texture_upload;
 use crate::startup_default_textures::DefaultTexture;

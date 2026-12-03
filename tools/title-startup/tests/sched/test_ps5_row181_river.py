@@ -361,7 +361,7 @@ pub(crate) fn fixture() {
     let vt = Box::leak(Box::new([fx_alloc as usize]));
     let obj = Box::leak(Box::new([vt.as_ptr() as usize]));
     put64(g(0x0e79_11a8), obj.as_ptr() as usize);
-    assert!(crate::renderer_memory::skylinevice_initialize_renderer_pool(16));
+    assert!(crate::renderer_resources::skylinevice_initialize_renderer_pool(16));
 
     // 062C5FB0 -> 0386A690(key 0) -> 01BC7E10 -> 01BC71C0 -> [cell]; 01BC9780 -> [cell+8].
     // Returns Err(status) when texfamily/textureview declines (stock/console path).
@@ -506,7 +506,7 @@ pub(crate) fn fixture() {
     let pat: Vec<u8> = (0..8192usize).map(|i| (i * 7 + 3) as u8).collect();
     assert_eq!(go(2, backing[0], pat.as_ptr() as usize), 1, "tracked tile: stock copy skipped");
     assert_eq!(go(2, 0xdead0, pat.as_ptr() as usize), 0, "unknown backing replays stock");
-    let mut fc = crate::renderer_memory::create_startup_frame_commands().unwrap();
+    let mut fc = crate::renderer_resources::create_startup_frame_commands().unwrap();
     let run = |fc: &mut crate::startup_frame_commands::FrameCommands, epoch: u32,
                work: &dyn Fn(vk::CommandBuffer) -> Vec<Arc<Staging>>| {
         let frame = fc.begin(epoch).unwrap().unwrap();
