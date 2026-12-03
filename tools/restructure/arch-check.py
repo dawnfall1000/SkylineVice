@@ -8,8 +8,8 @@ Usage (from the repo root):
   py -3.12 -B tools/restructure/arch-check.py [--root .] [--policy P] [--dll D]
 
 Policy JSON: {"packages": {name: [allowed path deps]}} (a flat {name: [...]}
-map is accepted too). `arch-policy-w1.json` (default) covers the crates that
-exist after Wave 1a; `arch-policy.json` is the full target DAG. The export
+map is accepted too). `arch-policy-w2.json` (default) covers the current
+workspace; `arch-policy.json` is the full target DAG. The export
 baseline `arch-exports.tsv` is refreshed with `arch_exports_refresh.py`.
 `include*!(concat!(env!("OUT_DIR"), "/literal"))` resolves inside the
 package's own build output and is accepted when the literal has no `..`.
@@ -136,7 +136,7 @@ def export_errors(dll, baseline):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--root',type=Path,default=REPO)
-    ap.add_argument('--policy',type=Path,default=DEFAULT/'arch-policy-w1.json')
+    ap.add_argument('--policy',type=Path,default=DEFAULT/'arch-policy-w2.json')
     ap.add_argument('--exports',type=Path,default=DEFAULT/'arch-exports.tsv')
     ap.add_argument('--dll',type=Path)
     args=ap.parse_args()

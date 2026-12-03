@@ -1,7 +1,7 @@
 "use strict";
 
 // After retail is mapped, before resuming the unchanged normal scheduler:
-//   .scriptload D:/SkylineVice/tools/title-startup/ps5-row252-placement-witness.js
+//   .scriptload D:/SkylineVice/tools/boot/ps5-row252-placement-witness.js
 //   dx @$row252Placement("check")
 // Only arm if CHECK reports ok=true and two hardware slots are free (bl):
 //   ba4252 e 1 retail+0x0853fef2 "dx @$row252Placement(\"input\"); gc"

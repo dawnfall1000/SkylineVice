@@ -179,26 +179,26 @@ tools/title-startup/attach_ps5_ui_context.py	ui	installer	title-startup/installe
 tools/title-startup/attach_ps5_ui_shader_fuse.py	ui	installer	title-startup/installers/ui/attach_ps5_ui_shader_fuse.py	attach_ps5_arena,test_ps5_ui_shader_fuse	-
 tools/title-startup/attach_ps5_ui_texture.py	ui	installer	title-startup/installers/ui/attach_ps5_ui_texture.py	attach_ps5_arena,test_ps5_ui_texture	-
 tools/title-startup/attach_ps5_upload_owner.py	vkcore	installer	title-startup/installers/vkcore/attach_ps5_upload_owner.py	test_ps5_upload_owner	Generic GPU upload ownership; keep stream-to-GPU policy in stream.
-tools/title-startup/capture-window.ps1	boot-tooling	tool	title-startup/tools/boot-tooling/capture-window.ps1		-
-tools/title-startup/census_join.py	boot-tooling	tool	title-startup/tools/boot-tooling/census_join.py		-
+tools/boot/capture-window.ps1	boot-tooling	tool	tools/boot/capture-window.ps1		-
+tools/census/census_join.py	boot-tooling	tool	tools/census/census_join.py		-
 tools/title-startup/coverage/build.ps1	boot-tooling	tool	title-startup/coverage/build.ps1		-
 tools/title-startup/coverage/patch-av.ps1	boot-tooling	tool	title-startup/coverage/patch-av.ps1		-
 tools/title-startup/coverage/run-direct.ps1	boot-tooling	tool	title-startup/coverage/run-direct.ps1		-
 tools/title-startup/coverage/test-survey.ps1	boot-tooling	tool	title-startup/coverage/test-survey.ps1		-
-tools/title-startup/coverage-capture.ps1	boot-tooling	tool	title-startup/tools/boot-tooling/coverage-capture.ps1		-
-tools/title-startup/coverage_resolve.py	boot-tooling	tool	title-startup/tools/boot-tooling/coverage_resolve.py		-
-tools/title-startup/elf_global_writers.py	boot-tooling	tool	title-startup/tools/boot-tooling/elf_global_writers.py		-
-tools/title-startup/gen_quality_knob_table.py	quality	tool	title-startup/tools/quality/gen_quality_knob_table.py		-
-tools/title-startup/generate_ps5_cdb_guards.py	boot-tooling	tool	title-startup/tools/boot-tooling/generate_ps5_cdb_guards.py		-
-tools/title-startup/indirect_candidates.py	boot-tooling	tool	title-startup/tools/boot-tooling/indirect_candidates.py	census_join,indirect_refine,indirect_refine_report	-
-tools/title-startup/indirect_refine.py	boot-tooling	tool	title-startup/tools/boot-tooling/indirect_refine.py	indirect_refine_report	-
-tools/title-startup/indirect_refine_report.py	boot-tooling	tool	title-startup/tools/boot-tooling/indirect_refine_report.py		-
-tools/title-startup/merge_ps5_quality_knobs.py	quality	tool	title-startup/tools/quality/merge_ps5_quality_knobs.py		-
-tools/title-startup/postgroup_map_ledger.py	sched	tool	title-startup/tools/sched/postgroup_map_ledger.py		-
-tools/title-startup/ps5-survey-run.ps1	boot-tooling	tool	title-startup/tools/boot-tooling/ps5-survey-run.ps1		-
-tools/title-startup/ps5-survey-test-cheap.ps1	boot-tooling	tool	title-startup/tools/boot-tooling/ps5-survey-test-cheap.ps1		-
-tools/title-startup/ps5_rt_isa_scan.py	rt	tool	title-startup/tools/rt/ps5_rt_isa_scan.py		-
-tools/title-startup/ps5_rt_srt_scan.py	rt	tool	title-startup/tools/rt/ps5_rt_srt_scan.py	test_ps5_rt_trace_srt	-
+tools/boot/coverage-capture.ps1	boot-tooling	tool	tools/boot/coverage-capture.ps1		-
+tools/census/coverage_resolve.py	boot-tooling	tool	tools/census/coverage_resolve.py		-
+tools/census/elf_global_writers.py	boot-tooling	tool	tools/census/elf_global_writers.py		-
+tools/quality/gen_quality_knob_table.py	quality	tool	tools/quality/gen_quality_knob_table.py		-
+tools/census/generate_ps5_cdb_guards.py	boot-tooling	tool	tools/census/generate_ps5_cdb_guards.py		-
+tools/census/indirect_candidates.py	boot-tooling	tool	tools/census/indirect_candidates.py	census_join,indirect_refine,indirect_refine_report	-
+tools/census/indirect_refine.py	boot-tooling	tool	tools/census/indirect_refine.py	indirect_refine_report	-
+tools/census/indirect_refine_report.py	boot-tooling	tool	tools/census/indirect_refine_report.py		-
+tools/quality/merge_ps5_quality_knobs.py	quality	tool	tools/quality/merge_ps5_quality_knobs.py		-
+tools/census/postgroup_map_ledger.py	sched	tool	tools/census/postgroup_map_ledger.py		-
+tools/boot/ps5-survey-run.ps1	boot-tooling	tool	tools/boot/ps5-survey-run.ps1		-
+tools/boot/ps5-survey-test-cheap.ps1	boot-tooling	tool	tools/boot/ps5-survey-test-cheap.ps1		-
+tools/census/ps5_rt_isa_scan.py	rt	tool	tools/census/ps5_rt_isa_scan.py		-
+tools/census/ps5_rt_srt_scan.py	rt	tool	tools/census/ps5_rt_srt_scan.py	test_ps5_rt_trace_srt	-
 tools/title-startup/test_ps5_ambient_compute.py	post	test	title-startup/tests/post/test_ps5_ambient_compute.py		-
 tools/title-startup/test_ps5_ambient_readers.py	post	test	title-startup/tests/post/test_ps5_ambient_readers.py		-
 tools/title-startup/test_ps5_ambient_sky.py	post	test	title-startup/tests/post/test_ps5_ambient_sky.py		-

@@ -41,7 +41,7 @@ On the positive guard the recording and lease remain active. On lease failure th
 ~~~powershell
 $stage = (Resolve-Path target/ps5-boot-native-primary-clear-final).Path
 $cdb = 'C:/Program Files/WindowsApps/Microsoft.WinDbg_1.2611.4001.0_x64__8wekyb3d8bbwe/amd64/cdb.exe'
-$normal = (Resolve-Path tools/title-startup/ps5-native.cdb).Path
+$normal = (Resolve-Path tools/boot/ps5-native.cdb).Path
 $focused = (Resolve-Path target/ps5-primary-camera-focused.cdb).Path
 $negative = Get-ChildItem target/ps5-primary-clear-bad-*.cdb
 Push-Location $stage

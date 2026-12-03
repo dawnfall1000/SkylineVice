@@ -1,5 +1,5 @@
 $$ PS5 retail reader choke-point witness. Source once at the initial loaded-module break.
-$$   $$<D:/SkylineVice/tools/title-startup/ps5-reader-witness.cdb
+$$   $$<D:/SkylineVice/tools/boot/ps5-reader-witness.cdb
 $$ Then resume with g or load the normal ps5-menu profile which resumes on its own.
 $$ Do not source twice during the same run. Cancel with bc 4300-4346.
 $$ READER_HIT is a first entry or pre-instruction stop, not proof of admission or a draw.

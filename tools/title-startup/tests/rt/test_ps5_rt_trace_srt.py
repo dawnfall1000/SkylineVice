@@ -20,6 +20,7 @@ import struct
 import subprocess
 import unittest
 
+_SV_sys.path.insert(0, str(_SV_ROOT / 'tools/census'))
 import ps5_rt_srt_scan as scan
 
 HERE = _SV_START

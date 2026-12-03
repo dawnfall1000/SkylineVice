@@ -1,6 +1,6 @@
 """Join PS5 retail census shards; generate a byte-gated CDB witness (does not boot).
 
-Usage: py -3.12 tools/title-startup/census_join.py [--census-dir DIR] [--strict]
+Usage: py -3.12 tools/census/census_join.py [--census-dir DIR] [--strict]
 Requires Capstone for inspecting the installed x64 detours and witness sites.
 The current arena installer runs in memory against the untouched baseline.
 """
@@ -428,7 +428,7 @@ def read_observed_tsv(path):
 
 def observed_map(repo, producers_path=None):
     out = defaultdict(list)
-    # Execution coverage (tools/title-startup/coverage_resolve.py): producer entry/site executed.
+    # Execution coverage (tools/census/coverage_resolve.py): producer entry/site executed.
     for r in read_observed_tsv(producers_path):
         try:
             if r.get('executed') == '1':

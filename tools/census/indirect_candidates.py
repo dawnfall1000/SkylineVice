@@ -3,7 +3,7 @@
 Facts come from tools/ida/ps5_indirect_cha.py (run headless on a private IDB copy; copy its output dir to
 target/census/cha/). Usage:
 
-    py -3 tools/title-startup/indirect_candidates.py [--census-dir target/census] [--facts DIR]
+    py -3 tools/census/indirect_candidates.py [--census-dir target/census] [--facts DIR]
 
 Writes indirect-candidates.tsv / indirect-candidates.md in the census dir.  census_join.py imports
 ``load_candidates``/``reach_report`` from here (--indirect-candidates) to add the candidate edges to the walk and

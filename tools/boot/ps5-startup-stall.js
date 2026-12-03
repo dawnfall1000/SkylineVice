@@ -1,6 +1,6 @@
 "use strict";
 
-// CDB: .scriptload D:/SkylineVice/tools/title-startup/ps5-startup-stall.js
+// CDB: .scriptload D:/SkylineVice/tools/boot/ps5-startup-stall.js
 //      dx @$startupStallSnapshot()    // or pass the observed scheduler VA
 // Read-only snapshot for the pinned retail PE. All title constants are RVAs.
 const waitCall = 0x08aec8c5;

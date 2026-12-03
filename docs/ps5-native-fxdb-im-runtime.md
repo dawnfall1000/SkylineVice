@@ -42,10 +42,10 @@ cargo clippy --locked --release --all-targets --manifest-path $manifest --target
 cargo build --locked --release --manifest-path $manifest --target-dir target/arena-host
 Copy-Item target/arena-host/release/skylinevice_arena.dll $stage
 py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py target/ps5-boot-current/retail.exe "$stage/retail.exe"
-py -3.12 tools/title-startup/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe "$stage/ps5-boundary-guards.cdb"
+py -3.12 tools/census/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe "$stage/ps5-boundary-guards.cdb"
 py -3.12 target/ps5-verify-fxdb-im-runtime.py "$stage/retail.exe"
 
-$script = "$root/tools/title-startup/ps5-native.cdb"
+$script = "$root/tools/boot/ps5-native.cdb"
 $cdb = 'C:/Program Files/WindowsApps/Microsoft.WinDbg_1.2611.4001.0_x64__8wekyb3d8bbwe/amd64/cdb.exe'
 $negative = (Get-Content $script -Raw).Replace('sxe -c ".echo ILLEGAL_INSTRUCTION_STOP', 'sxd -c2 ".echo TITLE_ASSERT_EXECUTED;r rip;u @rip L1;q" av' + [Environment]::NewLine + 'sxe -c ".echo ILLEGAL_INSTRUCTION_STOP')
 $negative.Replace('.echo ENGINE_EFFECT_DATABASE_BUFFERED;', '.echo INJECT_BAD_IM_PASS_SIDE_RECORD;eb poi(@r15+10)+17d271 fe;.echo ENGINE_EFFECT_DATABASE_BUFFERED;') | Set-Content "$stage/bad-pass.cdb"

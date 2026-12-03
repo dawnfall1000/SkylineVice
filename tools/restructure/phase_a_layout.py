@@ -356,7 +356,7 @@ def main():
     edits = {}
     for p in sorted(paths):
         q = live.get(p, p)
-        if p.suffix == '.rs' and (p.is_relative_to(OLD) or p == START / 'test_ps5_row180_smh_bridge.rs'):
+        if p.suffix == '.rs' and (p.is_relative_to(OLD) or p.name == 'test_ps5_row180_smh_bridge.rs'):
             before = read(p)
             after = rust_paths(before.replace('\r\n', '\n'), p, q, mapping, available)
         elif p.suffix in TEXT and not p.is_relative_to(P('tools/restructure')):

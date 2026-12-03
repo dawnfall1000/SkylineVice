@@ -131,7 +131,7 @@ FINDINGS = {
     0x851C9A1: ("psr_register_driver_owner", bytes.fromhex("e8eac4a40085c04c"),
                 "Original AGC resource owner registration with the string sce::Psr."),
     0x851C9A8: ("psr_load_registration_code_column", bytes.fromhex("4c8d3dd1499f014c"),
-                "Loads the first registration's code field; each entry begins 0x10 earlier and has stride 0x18. Verify entries and addends with tools/ps5-psr-catalog.py."),
+                "Loads the first registration's code field; each entry begins 0x10 earlier and has stride 0x18. Verify entries and addends with tools/census/ps5-psr-catalog.py."),
     0x851C9AF: ("psr_load_registered_shader_objects", bytes.fromhex("4c8d2dda572a064c"),
                 "Loads the output pointer-table address at ELF VA 0x0E7C2190."),
     0x851C9B6: ("psr_load_registration_name_offsets", bytes.fromhex("4c8d3503aa9a010f"),

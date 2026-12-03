@@ -1,4 +1,4 @@
-$$ Load with $$><D:/SkylineVice/tools/title-startup/ps5-menu-audio-source-witness.cdb
+$$ Load with $$><D:/SkylineVice/tools/boot/ps5-menu-audio-source-witness.cdb
 $$ from the private stage's normal profile, after retail is mapped and before its final g.
 $$ Run normal 0x0 0x0 with APS5_TRACE_AUDIOOUT2=1. This file does not resume the initial stop.
 $$ All reported sites are PE RVAs (retail ELF VA + 0x10000). No title-state writes or forced returns.

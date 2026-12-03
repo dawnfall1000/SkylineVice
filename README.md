@@ -42,7 +42,9 @@ $env:APS5_TRACE_AUDIOOUT2 = '1'
 cdb.exe -c '$$>a<ps5-menu.cdb 0x0 0x0' .\retail.exe
 ```
 
-The stage-local profile lets normal startup continue and reports failures through the boundary guards. [Menu debugger profile source](tools/title-startup/ps5-menu.cdb)
+The tracked [menu boot runner](tools/boot/run-menu-batch.ps1) prepares a fresh stage from the repository root.
+
+The stage-local profile lets normal startup continue and reports failures through the boundary guards. [Menu debugger profile source](tools/boot/ps5-menu.cdb)
 
 ## Contributing
 

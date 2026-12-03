@@ -1,5 +1,5 @@
 $$ Row 183 camera gate witness (WP-A of target/census/shard-rows182-188.md). One breakpoint.
-$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/title-startup/ps5-row183-camera-gate.cdb
+$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/boot/ps5-row183-camera-gate.cdb
 $$ PE RVA = ELF VA + 0x10000. Site ELF 0196A726 (PE 0x0197A726) is the TEST RBX,RBX that follows
 $$   0196A70C mov rax,fs:[0] / 0196A715 cmp [rax-20h],rdi / 0196A71C mov rbx,[rax-28h] / 0196A723 sete cl.
 $$ RAX is still the guest TLS pointer here; at 0196A730 (the JE) only AL has been overwritten (setne al; and al,cl).

@@ -1,5 +1,5 @@
 $$ ScaleformStore movie-definition load witness (LoadRetailScaleformStoreMovieDefinition, ELF 08CF3FF0).
-$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/title-startup/ps5-scaleform-store-load.cdb
+$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/boot/ps5-scaleform-store-load.cdb
 $$ PE RVA = ELF VA + 0x10000. Static analysis cannot name the front-end movie key/slot: the key->slot dictionary
 $$ (E76B180/E76B190, E792428/E792438) is filled at run time from the mounted archive. This logs what is loaded.
 $$ Entry  08CF3FF0: RDI=store, ESI=packed handle (slot = ESI & 0x3FFFFF), RDX=ptr to {data ptr @+8, size @+0x20} source record.

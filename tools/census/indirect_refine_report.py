@@ -1,6 +1,6 @@
 """Reports for indirect_refine.py (analysis only).
 
-    py -3 tools/title-startup/indirect_refine_report.py [--census-dir target/census]
+    py -3 tools/census/indirect_refine_report.py [--census-dir target/census]
 
 Reads indirect-candidates.tsv (with the refined_* columns), writes
   - the 'Refined receiver types' section of indirect-candidates.md

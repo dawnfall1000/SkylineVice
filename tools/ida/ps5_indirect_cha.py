@@ -3,7 +3,7 @@
 idat -A -L<log> -S"<this.py> <unresolved_indirect.tsv> <out-dir>" <private-copy.i64>
 Writes into <out-dir>: vtables.json, funcs.tsv, edges.tsv, stores.json, sites.json.
 Run only on a disposable IDB copy; nothing is written to the IDB.
-Join with tools/title-startup/indirect_candidates.py.
+Join with tools/census/indirect_candidates.py.
 """
 import collections
 import csv

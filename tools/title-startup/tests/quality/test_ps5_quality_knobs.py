@@ -68,7 +68,7 @@ class KnobTables(unittest.TestCase):
         if not census:
             self.skipTest("no census inputs")
         embedded = {r["knob"]: r for r in self.rows}
-        self.assertEqual(set(embedded), set(census), "run merge_ps5_quality_knobs.py")
+        self.assertEqual(set(embedded), set(census), "run tools/quality/merge_ps5_quality_knobs.py")
         for key, r in census.items():
             self.assertEqual((embedded[key]["ps5_member_offset"], embedded[key]["confidence"]),
                              (r["ps5_member_offset"], r["confidence"]), key)
