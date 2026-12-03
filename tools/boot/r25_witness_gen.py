@@ -147,8 +147,6 @@ EXTRA_AUTO = [
     ("g6", [0x0299DC8F], "seeded_river_texture"),
     ("g6", [0x0354A982, 0x0354AC29, 0x0354AE80, 0x0354AEFB, 0x0354AFF0, 0x0354B049, 0x0354BCC8, 0x0354BD02,
             0x0354BD12], "terrain_unported_recipe_read"),
-    ("g6", [0x0354AB6F, 0x0354AE19, 0x0354D139, 0x0354DB7B, 0x0354DE05, 0x0354DFAD, 0x0354E54F],
-     "terrain_later_dispatch"),
     ("g6", [0x03745721, 0x03745CA4], "terrain_warmup_copy"),
     ("g6", [0x05B9A335], "ped_late_setup"),
     ("g6", [0x0608ACE8], "config_seeded_buffers"),
@@ -158,8 +156,6 @@ EXTRA_AUTO = [
     ("g6", [0x0650DA4B], "water_secondary_group"),
     ("g6", [0x0699CB1C], "shared_asset_init"),
     ("g6", [0x080F9CEB], "config_resource_materialization"),
-    # r26 s5: stock menu-x1 runs 03745CE0 (texture compression/mip compute) 31x; no installer, args unwitnessed.
-    ("g6", [0x03745CE0, 0x03745536, 0x03745F32, 0x037460BB, 0x03746167, 0x02BB7577], "terrain_compression_dispatch"),
     ("g9", [0x0006E9BB, 0x00129898, 0x001298DA, 0x001298EB, 0x0012AE03, 0x0012AEF8, 0x0012AF76],
      "state_flush_emitter_site"),
     ("g9", [0x01BC7313], "aux_color_view_inner"),
@@ -181,6 +177,87 @@ EXTRA_AUTO = [
              0x062E9B7B, 0x062E9BDC, 0x062E9C0C, 0x062E9C6D, 0x062E9CC3, 0x062E9D24, 0x062E9D8F, 0x062E9DF0,
              0x062E9E20, 0x062E9E81], "resource_primitive_caller"),
 ]
+
+
+def terrain_witnesses() -> list[W]:
+    """Cold/bounded terrain inputs; metadata, not evidence of GPU completion."""
+    def ctx(base):
+        return [q("stage", f"poi({base}+0x10)"), d("recorder_mode", f"by({base}+0x1e690)"),
+                d("record_enabled", f"by({base}+0x1e6a0)")]
+
+    def copy_boxes():
+        return [q("dst_backing", "poi(@rsi+8)"), q("src_backing", "poi(@rdx+8)"),
+                *dump("dst_box", "@rsi+0x20", 3), d("dst_mip", "dwo(@rsi+0x38)"),
+                *dump("src_box", "@rdx+0x20", 3), d("src_mip", "dwo(@rdx+0x38)")]
+
+    key = [q("key", "@rdi"), *dump("key", "@rdi", 4), d("selector", f"by({G(0x0C36C298)})")]
+    # Bounds are the stock table's allocated slot counts. Only read state slots
+    # on the interner path that has already established the final key pointer.
+    color = f"wo(@rdi+0x10)"
+    depth = f"wo({G(0x0E7BB7C0)})"
+    raster = f"by(@rdi+0x14)"
+    for name, table, selector, index_mask in (
+        ("color", 0x0E3877F0, color, 0x1ff), ("depth", 0x0E3851E0, depth, 0x1ff),
+        ("raster", 0x0E384990, raster, 0xff),
+    ):
+        limit = {"color": 512, "depth": 270, "raster": 78}[name]
+        # If the ID is out of range, take the base slot solely for debugger
+        # safety; the unmasked ID remains in key/def_depth and is authoritative.
+        slot = f"{G(table + 0x10)}+8*(({selector} & 0x{index_mask:x})*({selector} < 0n{limit}))"
+        key.append(q(name + "_state", f"poi({slot})"))
+    key.append(d("def_depth", depth))
+
+    witnesses = [
+        W("g6", 0x0643DBA3, "terrain_interner_vertex_decl", fields=[
+            q("decl", "@rcx"), d("layout_flag", "by(@rcx+0x55)"), q("layout_identity", "poi(@rcx+0x60)"),
+        ], cond="@rcx != 0", expect="mov qword ptr [rdi], rax"),
+        W("g6", 0x0643DBAE, "terrain_interner_key", fields=key, post=True,
+          expect="call 0x252dc90", note="key0/8/10/18 cover all 32 consumed bytes; return precedes DBBB publication"),
+    ]
+    for site in (0x0354AB6F, 0x0354AE19, 0x0354D139, 0x0354DB7B, 0x0354DE05, 0x0354DFAD, 0x0354E54F):
+        copy = site == 0x0354D139
+        fields = copy_boxes() if copy else ctx("@rdi") + cells(
+            ("job", 0x0C36B9E8, "q"), ("page_shape", 0x0C36C2B8, "q"),
+            ("sel", 0x0C36C298, "d"), ("page", 0x0C36C2D0, "q"),
+        )
+        witnesses.append(W("g6", site, "terrain_later_dispatch", "call", fields,
+                           expect="call 0x26a900" if copy else "call 0x920b80"))
+
+    # Both callers are independently armed: the first may be the decoration
+    # loop rather than terrain warmup. Job extraction is identical at entry.
+    job = [d("shape", "dwo(@rdi)"), d("job_fmt", "by(@rdi+7)"), d("recipe", "dwo(@rdi+0x10)"),
+           q("dst", "poi(@rdi+0x18)"), *dump("dst_alt", "@rdi+0x20", 3), q("mip_views", "poi(@rdi+0x38)"),
+           d("job_flags", "wo(@rdi+0x58)"), *dump("record", "@rsi", 3)]
+    for site in (0x03745CE0, 0x03745536, 0x02BB7577):
+        entry = site == 0x03745CE0
+        args = [q(r, f"@{r}") for r in ("rdi", "rsi", "rdx", "rcx")] + [q("caller_rva", "poi(@rsp)-retail")]
+        witnesses.append(W("g6", site, "terrain_compression_dispatch", "at" if entry else "call",
+                           (args if entry else []) + job, expect="push rbp" if entry else "call 0x3745ce0"))
+    witnesses.append(W("g6", 0x03745F66, "terrain_compression_stage_slot", fields=[
+        q("slot_rva", "@rdx-retail"), q("stage", "poi(@rdx)"), d("recipe", "dwo(@rbx+0x10)"),
+        d("fast_bc1", "by(@rbx+0x59)"), q("job", "@rbx"),
+    ], expect="mov rcx, qword ptr [rdx]"))
+    details = (
+        (0x03745D36, "shape_decode", "call 0x264050", [q("src_shape", "poi(@rdx+0x38)")]),
+        (0x03745ED7, "pre_transition", "call 0x23f890", []),
+        (0x03745F32, "constants", "call 0x9308d0", dump("const", G(0x0E7992F8), 2)),
+        (0x037460BB, "src_bind", "call 0x92e0d0", [q("src_alias", "@r14"), q("src_base", "poi(@r14+8)")]),
+        (0x03746167, "dispatch", "call 0x920b80", ctx("@rdi") + [q("job", "@rbx"),
+         q("dst_alias", "poi(@rbp-0xd8)"), d("mip", "dwo(@rbp-0xb4)")]),
+        (0x03746314, "rollover", "call 0x11f7180", [q("job", "@rbx"),
+         q("span", "poi(@rdi+0x12118)"), d("span_flags", "dwo(@r14)"),
+         d("limit", "dwo(@rdi+0x12138)"), d("used", "dwo(@rdi+0x12140)")]),
+        (0x037461FD, "post_transition", "call 0x23f890", []),
+        (0x03746245, "copy_transition", "call 0x23f890", []),
+        (0x037462BE, "result_copy", "call 0x26a900", copy_boxes()),
+    )
+    witnesses.extend(W("g6", site, f"terrain_compression_{tag}", "call", fields, expect=expect)
+                     for site, tag, expect, fields in details)
+    witnesses.extend(W("g6", site, "terrain_warmup_access", "call", post=False, expect="call 0x23f890")
+                     for site in (0x0374545B, 0x037454B9, 0x03745517))
+    witnesses.extend(W("g6", site, "terrain_warmup_surface_copy", "call", copy_boxes(), expect="call 0x26a900")
+                     for site in (0x0374589D, 0x03745981))
+    return witnesses
 
 
 def spec() -> list[W]:
@@ -303,6 +380,8 @@ def spec() -> list[W]:
         fields=cells(("qC36C2D0", 0x0C36C2D0, "q"), ("qC36C2C0", 0x0C36C2C0, "q"))))
     a(W("g6", 0x0354D615, "terrain_indirection_clear", "call", expect="call 0x920b80",
         fields=cells(("qC36C2D0", 0x0C36C2D0, "q"), ("qC36C2C0", 0x0C36C2C0, "q"), ("qC36B9E8", 0x0C36B9E8, "q"))))
+    for witness in terrain_witnesses():
+        a(witness)
     # ---------------------------------------------------------------- g7 post-group lifecycle
     a(W("g7", 0x0449A4A3, "game_state", "change", budget=32, expect="cmp r14d, 0x10",
         fields=[d("state", "@r14d")]))
