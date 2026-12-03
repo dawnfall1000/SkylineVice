@@ -20,7 +20,7 @@ import subprocess
 
 from installers.sched.attach_ps5_row188_189 import _pe
 from installers.sched.attach_ps5_row180_passtables import (
-    ANCHORS, APPEND, BIND, COLOR, EXPORTS, INTERN, SR_BIND_INPUT, SR_EFFECT_CELL, SR_EFFECT_READS, WINDOWS,
+    ANCHORS, APPEND, BIND, COLOR, COLOR_ADMIT, EXPORTS, INTERN, SR_BIND_INPUT, SR_EFFECT_CELL, SR_EFFECT_READS, WINDOWS,
     install_row180_passtables as install, passtables_recipe_iat,
 )
 from installers.sched.attach_ps5_row180_recipe_effects import EXPORTS as RECIPE_EXPORTS, _rel32
@@ -31,6 +31,7 @@ BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 SOURCE = ROOT / 'tools/title-startup/installers/abi/attach_ps5_arena.py'
 ALL = {**WINDOWS, **ANCHORS}
+FIXTURE_IMPORTS = (*EXPORTS, COLOR_ADMIT)
 
 
 def synth(scene, iats, raw=ALL):
@@ -44,7 +45,7 @@ def preflight():
     for path, is_elf in ((ELF, True), (BASELINE, False)):
         got = observations(path, is_elf, [(va, len(raw)) for va, raw in ALL.items()])
         assert got == list(ALL.values()), [(hex(v), a.hex(), b.hex()) for v, a, b in zip(ALL, got, ALL.values()) if a != b]
-    iats = {name: 0x10010000 + i * 8 for i, name in enumerate(EXPORTS)}
+    iats = {name: 0x10010000 + i * 8 for i, name in enumerate(FIXTURE_IMPORTS)}
     for va, raw in ALL.items():
         for index in {0, len(raw)-1}:
             mutated = bytearray(raw)
@@ -103,12 +104,12 @@ def fixture():
     handler = k32.AddVectoredExceptionHandler(1, catch)
     assert handler
     try:
-        selectors = {key: iat + idx * 8 for idx, key in enumerate(EXPORTS)}
+        selectors = {key: iat + idx * 8 for idx, key in enumerate(FIXTURE_IMPORTS)}
         code, patches = synth(scene, selectors)
         emit(scene, code)
-        emit(iat, b''.join(u64(reserve + mock + idx * 0x100) for idx in range(len(EXPORTS))), 4)
+        emit(iat, b''.join(u64(reserve + mock + idx * 0x100) for idx in range(len(FIXTURE_IMPORTS))), 4)
         emit(state, b'\0' * 64, 4)
-        for idx in range(2, 5):
+        for idx in range(2, len(FIXTURE_IMPORTS)):
             emit(mock + idx * 0x100, b'\x48\xb8' + u64(reserve + state)
                  + bytes.fromhex('48893848897008488b4010c3'))
         for n, (rva, original, target, opcode) in enumerate(patches):
@@ -202,8 +203,12 @@ def scratch_attach():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--attach', action='store_true')
+    parser.add_argument('--elf', type=_SV_Path, default=ELF)
+    parser.add_argument('--baseline', type=_SV_Path, default=BASELINE)
     args = parser.parse_args()
+    ELF, BASELINE = args.elf, args.baseline
     preflight()
     fixture()
+    print('Pass-table fixture: stock continuations, COLOR admission, and focused rejects passed')
     if args.attach:
         scratch_attach()

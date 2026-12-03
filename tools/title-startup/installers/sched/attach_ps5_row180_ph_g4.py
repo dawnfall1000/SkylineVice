@@ -32,10 +32,10 @@ _KEYED = b"skylinevice_ph_g4_keyed_root"
 _ROOT = b"skylinevice_ph_g4_buffer_root"
 _ALIAS = b"skylinevice_ph_g4_buffer_alias"
 _C16_FLAG = b"skylinevice_ph_g4_c16_buffers_active"
-_C17_FLAG = b"skylinevice_ph_g4_c17_buffers_active"
+_C17_FENCE = b"skylinevice_ph_g4_c17_fence"
 # Defined by the shared nested installer's extension; imported by name only.
 _NESTED_FLAG = b"skylinevice_ph_g4_nested_bank_active"
-EXPORTS = (_KEYED, _ROOT, _ALIAS, _C16_FLAG, _C17_FLAG)
+EXPORTS = (_KEYED, _ROOT, _ALIAS, _C16_FLAG, _C17_FENCE)
 
 _KEY, _IMAGE, _KEY650 = 0x0386A690, 0x01BC6540, 0x0386A650
 _GRID, _RAW, _RAW2 = 0x025D58D0, 0x0135DB40, 0x014CCAA0
@@ -94,13 +94,32 @@ _NESTED_FENCES = (
     (0x06508FC1, "488b3dd86ba105"), (0x06508FD2, "488b3dc76ba105"),
     (0x06508FEA, "488b35af6ba105"),
 )
+# C17 uses the same fence owner and one native operation dispatcher. Each
+# entry gives the original instruction and the join once that operation is
+# handled without a console descriptor. 0136ED71 tests *presence*, not a wait.
 _C17_FENCES = (
-    (0x0021AAD1, "488b05486fcb0b"), (0x0131888F, "488b058a91bb0a"),
-    (0x013394FE, "488b051b85b90a"), (0x064575CF, "48833d49a4a70500"),
-    (0x0645762C, "488b3deda3a705"),                       # BED1A20
+    (0x0021AAD1, "488b05486fcb0b", 0x0021AB0B),
+    (0x0131888F, "488b058a91bb0a", 0x013188F7),
+    (0x013394FE, "488b051b85b90a", 0x01339666),
+    (0x0136ED71, "48833daf2cb60a00", 0x0136ED7F),
+    (0x064575CF, "48833d49a4a70500", 0x06457648),
+    (0x064575D9, "4c8b3548a4a705", 0x06457648),
+    (0x0645762C, "488b3deda3a705", 0x06457648),
+)
+# The two ColorPicker producer cuts dominate these console accesses. Leave
+# the original instructions for stock replay; the native pass already does
+# the storage-buffer bind, barriers and dispatch before these blocks.
+_C17_FOLDED = (
     (0x01317741, "488b05e0a2bb0a"), (0x013177C3, "488b0d5ea2bb0a"),
     (0x0131854D, "488b05d494bb0a"), (0x013185D8, "488b0d4994bb0a"),
-    (0x0136ED71, "48833daf2cb60a00"), (0x064575D9, "4c8b3548a4a705"),   # BED1A28
+)
+_C17_ANCHORS = (
+    (0x0021AAF8, "0f84220f0000"), (0x0021AB09, "ffd04d8bbeb8f30100"),
+    (0x013188E3, "41b88300000031f6c6872421010001e8996ff2fe48833dc9130d0900"),
+    (0x0133950D, "440fb73dbfd5cf0a"), (0x01339666, "4883c4085b415c415d415e415f5dc3"),
+    (0x0136ED79, "0f841a0600004d85f6"), (0x0136F399, "4d85f6"),
+    (0x064575D7, "746f"), (0x06457633, "e838e183fa31c0488905dfa3a705488905e0a3a705"),
+    (0x06457648, "6683bb9a34000000"),
 )
 # 0BE846A8: the 0x130-byte owner whose heap fields hold the C16 roots/aliases.
 _C16_FENCES = tuple((site, bytes_) for site, bytes_ in (
@@ -188,12 +207,25 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.stock_call(site, original)
         finish(t, patch)
 
-    def fence(site, original, flag_iat):
+    def fence(site, original, flag_iat=None, join=None):
         t, patch = begin(site, original)
-        t.raw("488d6424809c50")                    # keep the red zone, save flags and RAX
-        t.rel("488b05", flag_iat)
-        t.raw("80380074020f0b")                    # active: focused trap
-        t.raw("589d488da42480000000")
+        if join is None:
+            t.raw("488d6424809c50")                # keep the red zone, save flags and RAX
+            t.rel("488b05", flag_iat)
+            t.raw("80380074020f0b")                # other owners retain their focused guard
+            t.raw("589d488da42480000000")
+        else:
+            t.code.extend(_SAVE)
+            t.rel("488d3d", 0)                     # RDI = mapped title image
+            t.raw("be" + struct.pack("<I", site).hex())  # ESI = ELF site
+            t.rel("ff15", iat[_C17_FENCE])
+            t.raw("83f801")
+            stock = t.branch("0f84")                # STOCK: replay the original instruction
+            t.raw("85c074020f0b")                  # unexpected native errors never replay stock
+            t.code.extend(_RESTORE)
+            t.rel("e9", join + _BASE)
+            t.bind([stock])
+            t.code.extend(_RESTORE)
         _reloc_rip(t, original, site)
         t.rel("e9", site + _BASE + len(original))
         finish(t, patch)
@@ -214,9 +246,11 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
         for site, callee, _ in table:
             if _call_target(site, read_bytes(site + _BASE, 5)) != callee:
                 raise ValueError(f"row 180 G4 buffer site {site:#010x} calls another target")
-    for table in (_NESTED_FENCES, _C17_FENCES, _C16_FENCES):
+    for table in (_NESTED_FENCES, _C17_FOLDED, _C17_ANCHORS, _C16_FENCES):
         for site, hex_bytes in table:
             _site_check(read_bytes, site, bytes.fromhex(hex_bytes))
+    for site, hex_bytes, _ in _C17_FENCES:
+        _site_check(read_bytes, site, bytes.fromhex(hex_bytes))
 
     for site, _ in KEYED_SITES:
         hook(site, read_bytes(site + _BASE, 5), _KEYED, owner=False)
@@ -227,8 +261,8 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
 
     for site, hex_bytes in _NESTED_FENCES:
         fence(site, bytes.fromhex(hex_bytes), nested_flag)
-    for site, hex_bytes in _C17_FENCES:
-        fence(site, bytes.fromhex(hex_bytes), iat[_C17_FLAG])
+    for site, hex_bytes, join in _C17_FENCES:
+        fence(site, bytes.fromhex(hex_bytes), join=join)
     for site, hex_bytes in _C16_FENCES:
         fence(site, bytes.fromhex(hex_bytes), iat[_C16_FLAG])
 

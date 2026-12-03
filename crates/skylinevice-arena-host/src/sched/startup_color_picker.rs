@@ -196,22 +196,23 @@ fn pipelines(device: &ash::Device) -> Result<Arc<Pipelines>> {
 struct Resolved {
     color: Option<NativeBinding>,
     depth: Option<NativeBinding>,
-    table: (vk::Buffer, vk::DeviceSize),
+    table: Arc<crate::sched::startup_row180_ph_g4::BufferRoot>,
 }
 
-unsafe fn resolve_table(image: usize) -> Result<(vk::Buffer, vk::DeviceSize)> {
+unsafe fn resolve_table(image: usize) -> Result<Arc<crate::sched::startup_row180_ph_g4::BufferRoot>> {
     ensure!(
         unsafe { cell::<usize>(image, TABLE_ROOT) } == 0 && unsafe { cell::<usize>(image, TABLE_ALIAS) } == 0,
         "ColorPicker table root is a stock console root; its native owner is not active"
     );
-    let (buffer, size) = crate::sched::startup_row180_ph_g4::c17_table_root(image)
+    let root = crate::sched::startup_row180_ph_g4::c17_table_root(image)?
         .context("C17 typed table root has no native owner (0BED1A20)")?;
+    let size = root.size;
     ensure!(
         size == u64::from(TABLE_DWORDS) * 4,
         "C17 table root is {size} bytes, expected {}",
         u64::from(TABLE_DWORDS) * 4
     );
-    Ok((buffer, size))
+    Ok(root)
 }
 
 unsafe fn resolve_targets(image: usize, reduction: bool) -> Result<Resolved> {
@@ -309,9 +310,10 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
     };
     let requests = request_buffer(&upload)?;
     let mut once = Some(requests);
-    let (table, table_size) = resolved.table;
+    let (table, table_size) = (resolved.table.handle(), resolved.table.size);
     ensure!(
         record(image, ctx, &mut |rec| {
+            (rec.retain)(resolved.table.clone())?;
             let requests = once.take().context("ColorPicker recorder repeated")?;
             let pipes = pipelines(rec.device)?;
             let table_info = vk::DescriptorBufferInfo::default().buffer(table).range(table_size);

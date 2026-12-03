@@ -93,22 +93,29 @@ def run(read_elf, read_stock, read_stage):
     if read_stage is not None:
         # Informational: the previously staged image must not already own any G4 cut.
         staged = [site for site in (s for s, _ in g4.KEYED_SITES) if read_stage(site + B, 1) != b"\xe8"]
-        fences = [s for s, _ in (*g4._NESTED_FENCES, *g4._C17_FENCES, *g4._C16_FENCES)
-                  if read_stage(s + B, 1) == b"\xe9"]
+        fences = [entry[0] for entry in (*g4._NESTED_FENCES, *g4._C17_FENCES, *g4._C16_FENCES)
+                  if read_stage(entry[0] + B, 1) == b"\xe9"]
         print(f"staged PE: {len(staged)} keyed cuts and {len(fences)} fences already patched (expect 0/0)")
         assert not staged and not fences
 
     # Static: every fence relocates its RIP-relative operand to the original cell.
-    for site, hex_bytes in (*g4._NESTED_FENCES, *g4._C17_FENCES, *g4._C16_FENCES):
+    for site, hex_bytes, *native in (*g4._NESTED_FENCES, *g4._C17_FENCES, *g4._C16_FENCES):
         original = bytes.fromhex(hex_bytes)
         target, _ = own[site + B]
-        thunk = bytes(scene[target - scene_rva:target - scene_rva + 36 + len(original)])
-        at = 31  # 7 save + 7 flag load + 7 test/trap + 10 restore, then the relocated instruction
+        at = 31  # save + flag load + test/trap + restore, then the relocated instruction
+        if native:
+            next_thunk = min((entry[0] for entry in own.values() if entry[0] > target), default=scene_end)
+            at = next_thunk - target - len(original) - 5
+        thunk = bytes(scene[target - scene_rva:target - scene_rva + at + 5 + len(original)])
         assert thunk[at:at + 3] == original[:3] and thunk[-5] == 0xE9
         got = struct.unpack_from("<i", thunk, at + 3)[0]
         want = site + len(original) + struct.unpack("<i", original[3:7])[0] + B
         assert target + at + 7 + len(original[7:]) + got == want, f"fence {site:#x} cell moved"
         assert thunk[at + 7:at + len(original)] == original[7:]
+    for site, signature in (*g4._C17_FOLDED, *g4._C17_ANCHORS):
+        raw = bytes.fromhex(signature)
+        assert read_elf(site + B, len(raw)) == raw == read_stock(site + B, len(raw))
+        assert site + B not in patches
     for site, hex_bytes in g4._C16_FENCES:
         d = bytes.fromhex(hex_bytes)
         assert site + 7 + struct.unpack("<i", d[3:7])[0] == g4._C16_OWNER_CELL, hex(site)
@@ -162,6 +169,9 @@ def run(read_elf, read_stock, read_stage):
         t.raw("4c8d15f9ffffff")
         t.rel("4c8d1d", cont_cap)
         t.raw("4d891349897b0849897310498953184989" "4b204d8943284d894b3049895b3849894340")
+        t.raw("9c415b")  # record original flags without changing them
+        t.rel("4c891d", cont_cap + 0x48)
+        t.rel("4c8935", cont_cap + 0x50)  # R14: teardown alias load destination
         t.raw("ff642438")
         put(rva, t.code)
 
@@ -180,7 +190,7 @@ def run(read_elf, read_stock, read_stage):
         continuation((site + len(original) if resume is None else resume) + B)
         entry = reg_rva + 0x2000
         t = _Thunk(entry)
-        t.raw("55535657415441554883ec68")
+        t.raw("555356574154415541564883ec60")
         t.raw("488d6c2440488d44245048894500")
         for ret, offset in zip(chain, ("48", "58"), strict=False):
             t.rel("488d05", ret + B)
@@ -198,10 +208,11 @@ def run(read_elf, read_stock, read_stage):
         t.rel("488d05", exit_rva)
         t.raw("4889442438")
         t.rel("488925", saved_rsp)
+        t.raw("4d89e639c0")  # R14 = R12; ZF=1 before entering the fence
         t.rel("e9", target)
         assert len(t.code) < 0x180
         put(entry, t.code)
-        put(exit_rva, bytes.fromhex("4883c468415d415c5f5e5b5dc3"))
+        put(exit_rva, bytes.fromhex("4883c460415e415d415c5f5e5b5dc3"))
         result = C.CFUNCTYPE(C.c_uint64)(base + entry)()
         return result, peek(call_cap, 9), peek(cont_cap, 9), peek(calls, 1)[0]
 
@@ -401,15 +412,11 @@ def run(read_elf, read_stock, read_stage):
         def flags(nested=0, c16=0, c17=0):
             put(flags_rva, bytes((nested, c16, c17)))
 
-        for index, (table, name) in enumerate(((g4._NESTED_FENCES, bank._THIRD_ACTIVE),
-                                               (g4._C16_FENCES, g4._C16_FLAG),
-                                               (g4._C17_FENCES, g4._C17_FLAG))):
+        for index, name in enumerate((bank._THIRD_ACTIVE, g4._C16_FLAG)):
             put(iats[name], struct.pack("<Q", base + flags_rva + index))
-        # Re-point after execute()'s stubs wrote nothing here.
-        sample = [g4._NESTED_FENCES[0], g4._C16_FENCES[0], g4._C17_FENCES[0], g4._C17_FENCES[3]]
-        for site, hex_bytes in (*g4._NESTED_FENCES, *g4._C16_FENCES, *g4._C17_FENCES):
+        for site, hex_bytes in (*g4._NESTED_FENCES, *g4._C16_FENCES):
             original = bytes.fromhex(hex_bytes)
-            index = 0 if (site, hex_bytes) in g4._NESTED_FENCES else (1 if (site, hex_bytes) in g4._C16_FENCES else 2)
+            index = int((site, hex_bytes) in g4._C16_FENCES)
             cell = site + len(original) + struct.unpack("<i", original[3:7])[0]
             put(cell + B, struct.pack("<Q", 0xC0DE_0000 + site))
             flags()
@@ -428,8 +435,43 @@ def run(read_elf, read_stock, read_stage):
             _, _, cont, count = execute(site, (0, 0), 0x4242, (1, 2, 3, 4, 5, 6))
             assert count == 0 and cont[0] == base + site + B + len(original)
         flags()
-        print(f"{len(g4._NESTED_FENCES) + len(g4._C16_FENCES) + len(g4._C17_FENCES)} fences: "
-              "stock load when clear, UD2 when their own family is native, silent for other families")
+        print(f"{len(g4._NESTED_FENCES) + len(g4._C16_FENCES)} legacy fences unchanged")
+
+        protect = kernel.VirtualProtect
+        protect.argtypes = (C.c_void_p, C.c_size_t, C.c_ulong, C.POINTER(C.c_ulong))
+        regs = (0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6)
+        for site, hex_bytes, join in g4._C17_FENCES:
+            original = bytes.fromhex(hex_bytes)
+            cell = site + len(original) + struct.unpack("<i", original[3:7])[0] + B
+            marker = 0xC0DE_0000 + site
+            put(cell, struct.pack("<Q", marker))
+            _, cap, cont, count = execute(site, (0, 0), 0x4242, regs, natives=((g4._C17_FENCE, 1),))
+            assert count == 1 and cap[:2] == (base, site) and cap[8] % 16 == 8
+            assert cont[0] == base + site + B + len(original)
+            if original[1] == 0x83:
+                assert peek(cont_cap + 0x48, 1)[0] & 0x40 == 0
+                put(cell, b"\0" * 8)
+                execute(site, (0, 0), 0x4242, regs, natives=((g4._C17_FENCE, 1),))
+                assert peek(cont_cap + 0x48, 1)[0] & 0x40
+            elif site == 0x064575D9:
+                assert peek(cont_cap + 0x50, 1)[0] == marker
+            elif site == 0x0645762C:
+                assert cont[1] == marker
+            else:
+                assert cont[8] == marker
+            prev = C.c_ulong()
+            assert protect(base + cell, 8, 1, C.byref(prev))  # console storage inaccessible on native path
+            try:
+                result, cap, cont, count = execute(site, (0, 0), 0x4242, regs, resume=join,
+                                                   natives=((g4._C17_FENCE, 0),))
+                assert count == 1 and cap[:2] == (base, site)
+                assert cont == (base + join + B, *regs, 0x4242, base + exit_rva)
+                assert peek(cont_cap + 0x48, 2)[0] & 0x40
+                assert peek(cont_cap + 0x50, 1)[0] == 0x123
+            finally:
+                assert protect(base + cell, 8, prev.value, C.byref(prev))
+        print("7 C17 fence thunks: stock replays MOV/CMP, native joins with console cells inaccessible; "
+              "4 folded producer sites left stock and byte-checked")
         assert first_trap_ok(trapped, shared_begin)
         print(f"{len(trapped)} intentional UD2 stops at {len(set(trapped))} distinct thunk addresses; "
               "no unexpected fault")

@@ -52,6 +52,15 @@ class ColorPickerOwner(unittest.TestCase):
         stub = self.read(0x01318FA7 + 0x10000, 12)
         self.assertEqual(0x01318FA7 + 12 + struct.unpack('<i', stub[8:])[0], cut.REDUCTION[0])
 
+    def test_g4_folded_fences_are_in_superseded_console_arms(self):
+        from installers.sched.attach_ps5_row180_ph_g4 import _C17_FOLDED
+        for va, hex_bytes in _C17_FOLDED:
+            with self.subTest(va=hex(va)):
+                expected = bytes.fromhex(hex_bytes)
+                self.assertEqual(self.read(va + 0x10000, len(expected)), expected)
+                owners = [site for site, _, _, join in cut.WINDOWS if site < va < join]
+                self.assertEqual(owners, [cut.SET_PICKED[0] if va < 0x01317B27 else cut.REDUCTION[0]])
+
     def test_installer_thunks(self):
         n, code, patches = self.run_install()
         self.assertEqual(n, 2)
