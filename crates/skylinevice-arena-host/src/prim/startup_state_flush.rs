@@ -58,7 +58,7 @@
 
 use std::cell::RefCell;
 use std::marker::PhantomData;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 pub(crate) const STOCK: u32 = 0;
 pub(crate) const NATIVE: u32 = 1;
@@ -167,12 +167,58 @@ fn count(status: u32) {
     };
 }
 
+/// Linked pass the shader-resource builder dereferences unconditionally
+/// (`mov r12,[rdi+121D8h]` at `002EC68E`, then `[r12+54h]`, `[r12+50h+n]`).
+pub(crate) const CTX_PASS: usize = 0x121D8;
+
+/// `fn(image, pass) -> bool`: whether `pass` is a native pass identity
+/// (registered by the shared configuration-bind owner `startup_config_bind`).
+/// Stored as an address so this module stays std-only for its fixture DLL.
+static NATIVE_PASS_PROBE: AtomicUsize = AtomicUsize::new(0);
+
+pub(crate) fn register_native_pass_probe(probe: fn(usize, usize) -> bool) {
+    NATIVE_PASS_PROBE.store(probe as usize, Ordering::Release);
+}
+
+fn native_pass(image: usize, pass: usize) -> bool {
+    let probe = NATIVE_PASS_PROBE.load(Ordering::Acquire);
+    if probe == 0 || pass == 0 {
+        return false;
+    }
+    let probe: fn(usize, usize) -> bool = unsafe { std::mem::transmute(probe) };
+    probe(image, pass)
+}
+
+/// Outside a native emitter scope the stock bind builder would walk the
+/// linked pass's stage tables. A native pass identity has none: stop here
+/// with the identity instead of letting the stock body read past it.
+pub(crate) fn stock_walk_of_native_pass(site: u32, ctx: usize, pass: usize, native: bool) -> Result<(), String> {
+    if site == SITE_SH_BIND && native {
+        return Err(format!(
+            "stock shader-resource builder {site:#010x} on native linked pass {pass:#x} (ctx {ctx:#x}+121D8): no native emitter owns this draw"
+        ));
+    }
+    Ok(())
+}
+
 /// Entry bridge. `site` is the entry VA, `ctx` the renderer context (`rdi` of
 /// both entries), `dirty` the entry's dirty mask (`rsi`; reported on a stop).
 pub(crate) unsafe fn state_flush_entry(site: u32, ctx: usize, dirty: u64) -> u32 {
+    unsafe { state_flush_entry_for(0, site, ctx, dirty) }
+}
+
+/// [`state_flush_entry`] with the title image, so a stock walk of a native
+/// linked pass becomes a focused stop.
+pub(crate) unsafe fn state_flush_entry_for(image: usize, site: u32, ctx: usize, dirty: u64) -> u32 {
     let status = std::panic::catch_unwind(|| {
         let read = |address: usize| unsafe { (address as *const u32).read_unaligned() };
-        decide(site, ctx, in_native_emitter(ctx), &read)
+        let in_scope = in_native_emitter(ctx);
+        let status = decide(site, ctx, in_scope, &read)?;
+        if status == STOCK && image != 0 && ctx != 0 {
+            let pass = unsafe { ((ctx + CTX_PASS) as *const usize).read_unaligned() };
+            stock_walk_of_native_pass(site, ctx, pass, native_pass(image, pass))?;
+        }
+        Ok::<u32, String>(status)
     });
     let status = match status {
         Ok(Ok(status)) => status,
@@ -200,12 +246,12 @@ pub(crate) unsafe fn state_flush_entry(site: u32, ctx: usize, dirty: u64) -> u32
 /// Thunk ABI: `(image, site, ctx, dirty)` in SysV registers.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_state_flush_choke(
-    _image: usize,
+    image: usize,
     site: u32,
     ctx: usize,
     dirty: u64,
 ) -> u32 {
-    unsafe { state_flush_entry(site, ctx, dirty) }
+    unsafe { state_flush_entry_for(image, site, ctx, dirty) }
 }
 
 #[cfg(test)]
@@ -285,5 +331,17 @@ mod tests {
             after.stop >= before.stop + 2,
             "other tests stop concurrently"
         );
+    }
+
+    #[test]
+    fn stock_builder_never_walks_a_native_linked_pass() {
+        assert!(stock_walk_of_native_pass(SITE_SH_BIND, 8, 0x1000, true).is_err());
+        assert!(stock_walk_of_native_pass(SITE_SH_BIND, 8, 0x1000, false).is_ok());
+        // The flush entry itself does not read the pass; its tail jump re-enters
+        // the builder thunk, which carries the gate.
+        assert!(stock_walk_of_native_pass(SITE_FLUSH, 8, 0x1000, true).is_ok());
+        // Without an image the entry keeps the original stock contract.
+        let (_m, ctx) = ctx_with_deferred(0);
+        assert_eq!(unsafe { state_flush_entry_for(0, SITE_SH_BIND, ctx, 0) }, STOCK);
     }
 }

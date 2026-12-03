@@ -452,6 +452,16 @@ pub unsafe extern "sysv64" fn skylinevice_row180_passtables_intern(
     owner.intern(image, stages, raw)
 }
 
+/// Stage-combination identity of an owned `+C78` pass handle (nonzero), or
+/// `None` when `pass` is not one. See `startup_config_bind` (ELF `0197A7F0`).
+pub(crate) fn native_pass_key(image: usize, pass: usize) -> Option<u64> {
+    let owner = OWNER.lock().ok()?;
+    let stages = owner.passes.get(&(image, pass))?;
+    let mut h = DefaultHasher::new();
+    stages.hash(&mut h);
+    Some(h.finish().max(1))
+}
+
 /// Name an owned effect object was registered under (no guest dereference).
 pub(crate) fn owned_effect_name(image: usize, effect: usize) -> Option<&'static str> {
     let owner = OWNER.lock().ok()?;

@@ -156,8 +156,17 @@ def fixture():
             continuation_result = {COLOR: 0xCCDD, SR_BIND_INPUT: 0x5566, **dict.fromkeys(SR_EFFECT_READS, 0xFADE)}
             assert invoke() == continuation_result.get(elf, guest_ret)
             assert q(reserve + state).value == reserve
-            assert q(reserve + state + 8).value == want
-            result.value = 1
+            if elf == BIND:
+                # The shared bind owner receives the _SAVE block, whose saved RCX
+                # (+0x38) is the record; it was live on the guest stack.
+                spill = q(reserve + state + 8).value
+                assert spill and spill % 8 == 0 and spill != want
+                result.value = 1  # native: registers restored, straight back to the caller
+                assert invoke() == c.addressof(effect)
+                result.value = 2
+            else:
+                assert q(reserve + state + 8).value == want
+                result.value = 1
             assert invoke() == 0xBAD
             if elf in SR_EFFECT_READS:
                 cell = q(reserve + _pe(SR_EFFECT_CELL))
