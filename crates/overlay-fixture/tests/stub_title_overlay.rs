@@ -27,5 +27,21 @@ fn mounted_overlay_composites_only_over_covered_stub_pixels() {
         .filter(|(overlay, original)| overlay != original)
         .count();
     assert!(changed > 100 && changed < (width * height) as usize);
-    assert_eq!(&title.pixels[..4], &stock[..4]);
+    // (0, 0) isn't uncovered: it is the open overlay's synthetic cursor tip.
+    assert_ne!(&title.pixels[..4], &stock[..4]);
+    let far_corner = ((width - 1) * 4) as usize;
+    assert_eq!(
+        &title.pixels[far_corner..far_corner + 4],
+        &stock[far_corner..far_corner + 4],
+    );
+    // Verify panel coverage separately from the cursor, well inside the sheet.
+    let sheet = ((32 * width + 32) * 4) as usize;
+    assert_ne!(&title.pixels[sheet..sheet + 4], &stock[sheet..sheet + 4]);
+
+    ui.closed = true;
+    ui.frame(1.0 / 60.0, &[]);
+    assert!(ui.draw().calls.is_empty());
+    let mut next = Canvas::new(width, height).with_textures_of(&title);
+    next.draw(ui.draw());
+    assert!(next.pixels == stock, "closed overlay changed the title frame");
 }

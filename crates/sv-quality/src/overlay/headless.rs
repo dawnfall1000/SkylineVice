@@ -27,7 +27,7 @@ pub struct Headless {
     display: [u32; 2],
     time: f64,
     pub cursor: [f32; 2],
-    /// Set when the page asked to close the panel (Circle on the pad).
+    /// Whether the panel is closed; also set by the panel's own close action.
     pub closed: bool,
 }
 
@@ -65,7 +65,7 @@ impl Headless {
         let request = FrameRequest {
             display: self.display,
             delta_seconds: dt,
-            open: true,
+            open: !self.closed,
             hud: false,
             hint_alpha: 0.0,
             hint_text: "",
