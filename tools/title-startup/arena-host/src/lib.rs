@@ -53,6 +53,15 @@ mod startup_frame_output;
 mod startup_im_resources;
 mod startup_input;
 mod startup_output;
+mod startup_title_memory;
+mod startup_guard_log;
+mod startup_archive_mount;
+mod startup_scene_registry;
+mod startup_output_state;
+mod startup_fixed_state_presets;
+mod startup_worker_context;
+mod startup_catalog_access;
+mod startup_transient_access;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod startup_upscale;
 mod startup_scene_mips;

@@ -14,7 +14,7 @@ pub(super) struct RegularProjectionActivation {
 }
 
 #[derive(Debug)]
-pub(super) struct RegularProjectionParameters {
+pub(crate) struct RegularProjectionParameters {
     pub(super) bytes: [u8; 0x120],
     pub(super) phase_masks: [u32; 15],
 }

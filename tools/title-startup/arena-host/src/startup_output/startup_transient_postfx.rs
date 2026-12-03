@@ -1,10 +1,11 @@
 //! Value and ownership checks for the mixed postfx planner bank, IDs 0x13–0x23.
 
-use super::effect_bridge_result;
-use super::startup_transient_transition::{
-    TransientTexture, TransientViews, acquire_transient_texture, publish_transient_texture,
-    retire_transient_texture,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_transient_access::TransientTexture;
+use crate::startup_transient_access::TransientViews;
+use crate::startup_transient_access::acquire_transient_texture;
+use crate::startup_transient_access::publish_transient_texture;
+use crate::startup_transient_access::retire_transient_texture;
 use crate::renderer_memory::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use crate::startup_postfx_lut_resources::{LutVolumeSpec, create_lut_volume};

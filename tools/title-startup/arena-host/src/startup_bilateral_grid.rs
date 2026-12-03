@@ -1,6 +1,7 @@
 //! Row 179's independent BilateralGrid declaration at ELF 02995887.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::full_effects;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};

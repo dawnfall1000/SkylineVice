@@ -4,13 +4,12 @@
 //! the deferred views; no eager duplicate backing is allocated.
 
 use crate::renderer_memory::with_startup_device;
-use crate::startup_output::{
-    effect_bridge_result,
-    startup_transient_transition::row252_placement::{
-        PlacedHandle, PlacedTransient, TransientKey, find_placed_transient,
-        withdraw_native_transient,
-    },
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_transient_access::row252_placement::PlacedHandle;
+use crate::startup_transient_access::row252_placement::PlacedTransient;
+use crate::startup_transient_access::row252_placement::TransientKey;
+use crate::startup_transient_access::row252_placement::find_placed_transient;
+use crate::startup_transient_access::row252_placement::withdraw_native_transient;
 use crate::startup_prim_formats::engine_format_to_vk;
 use crate::startup_prim_viewlists::{
     self as views, FreshTexture2D, OwnerKey, ResidentView, ViewBinding, ViewError, ViewInput,

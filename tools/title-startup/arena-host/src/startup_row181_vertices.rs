@@ -22,7 +22,7 @@ use crate::{
     renderer_memory::with_startup_row181_vertices,
     startup_font_atlas::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
-    startup_output::effect_bridge_result,
+    startup_guard_log::effect_bridge_result,
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::{

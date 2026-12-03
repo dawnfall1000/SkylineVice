@@ -3,7 +3,7 @@
 //! In particular this does not replace the generic FXDB effect loader.
 
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_output::startup_full_effects::FullEffectCatalog;
+use crate::startup_catalog_access::FullEffectCatalog;
 use crate::startup_ui_material::{
     UiFill, UiMaterialBranch, UiMaterialInput, UiTransformRows, lower_ui_program,
     resolve_ui_material,

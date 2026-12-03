@@ -7,7 +7,7 @@
 
 use crate::renderer_memory::with_startup_device;
 use crate::startup_font_atlas::OwnedBuffer;
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::atomic::{AtomicU32, Ordering};

@@ -1,8 +1,7 @@
 //! TrailIntersect static geometry built in retail ELF 02C21F60.
 
-use super::{
-    effect_bridge_result, startup_trail_intersect::skylinevice_startup_trail_intersect_native,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use super::startup_trail_intersect::skylinevice_startup_trail_intersect_native;
 use crate::{
     renderer_memory::with_startup_device,
     startup_font_atlas::OwnedBuffer,

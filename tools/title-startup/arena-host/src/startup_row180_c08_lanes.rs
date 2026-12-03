@@ -16,7 +16,8 @@
 //! depth owner: stock replay, original failure path. `usize::MAX` = bridge refusal: focused `ud2`. Otherwise the
 //! result carries the two stock inputs: `NATIVE | mip << 32 | height << 16 | width`.
 
-use super::{SCENE_ATTACHMENTS, effect_bridge_result};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_scene_registry::SCENE_ATTACHMENTS;
 use anyhow::{Context, Result, ensure};
 
 /// `SCENE_ATTACHMENTS` index of the reconstruction depth attachment (`0424_85FF`, format 0x14, usage 0x148).

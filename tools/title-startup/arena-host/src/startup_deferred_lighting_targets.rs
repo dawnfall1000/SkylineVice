@@ -24,7 +24,7 @@
 use super::{AttachmentBinding, AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
 use crate::renderer_memory::with_startup_deferred_lighting;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;

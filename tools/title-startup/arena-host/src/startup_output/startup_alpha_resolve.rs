@@ -1,6 +1,9 @@
 //! CPU declarations and format-dependent recipes for row 180's alphaResolve.
 
-use super::{ARCHIVE_STARTUP, SCENE_ATTACHMENTS, effect_bridge_result, name_hash};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_scene_registry::SCENE_ATTACHMENTS;
+use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_targets::startup_deferred_frame_targets::deferred_frame_target;
 use anyhow::{Context, Result, ensure};
@@ -76,7 +79,7 @@ pub(super) struct GraphicsRecipe {
 }
 
 #[derive(Clone)]
-pub(super) struct AlphaResolveOwner {
+pub(crate) struct AlphaResolveOwner {
     image: usize,
     pub(super) readiness: Arc<EffectReadiness>,
     pub(super) selectors: [u8; SELECTORS.len()],

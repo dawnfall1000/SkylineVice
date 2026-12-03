@@ -1,10 +1,9 @@
 //! The optional MotionBlur declaration at retail ELF 0299D149.
 
-use super::{
-    ARCHIVE_STARTUP, effect_bridge_result,
-    startup_full_effects::FullEffectCatalog,
-    startup_row179_recipe_states::{Row179VertexLayout, common_vertex_layout},
-};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::FullEffectCatalog;
+use super::{startup_row179_recipe_states::Row179VertexLayout, startup_row179_recipe_states::common_vertex_layout};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::SemanticId;

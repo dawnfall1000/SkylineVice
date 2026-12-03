@@ -1,7 +1,10 @@
-use super::{
-    ARCHIVE_STARTUP, ChannelWrites, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS,
-    effect_bridge_result, name_hash, startup_bink_script_effect::BINK_SCRIPT_VERTEX_WORDS,
-};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::ChannelWrites;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_effect_db::name_hash;
+use super::startup_bink_script_effect::BINK_SCRIPT_VERTEX_WORDS;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, ensure};
 use std::sync::Arc;
@@ -22,7 +25,7 @@ struct ImViewRecipe {
     flags: u8,
 }
 
-pub(super) struct FullImViews {
+pub(crate) struct FullImViews {
     _readiness: Arc<EffectReadiness>,
     _recipes: [ImViewRecipe; 3],
     _source_semantic: u16,

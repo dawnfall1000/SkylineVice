@@ -1,9 +1,14 @@
 //! CPU configurations owned by the type-1 post-effects callback at ELF 025292A0.
 
-use super::{
-    ARCHIVE_STARTUP, DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS,
-    RasterPreset, StartupColorState, StartupSamplerAndBlend, effect_bridge_result, name_hash,
-};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::StartupColorState;
+use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
+use crate::startup_effect_db::name_hash;
+use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
 use std::{ops::Range, sync::Arc};
@@ -28,7 +33,7 @@ struct Configuration {
     format: u8,
 }
 
-pub(super) struct Type1Im {
+pub(crate) struct Type1Im {
     image: usize,
     readiness: Arc<EffectReadiness>,
     technique: usize,

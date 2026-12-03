@@ -1,7 +1,8 @@
 //! CPU layout for recipe-loop FXDB declarations. A +C78 entry points to a
 //! native PassReadiness, never to a retail pass/AGC object. The recipe call
 //! guard MUST be installed with any declaration or load redirect.
-use super::{startup_full_effects::full_effects, startup_indirect_lighting::selectors_are_native};
+use crate::startup_catalog_access::full_effects;
+use super::startup_indirect_lighting::selectors_are_native;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness};
 use anyhow::{Context, Result, ensure};

@@ -2,13 +2,18 @@
 //!
 //! Mount as a child of `startup_output`; reuse its unlit effect owner. No
 //! additional effect object, Vulkan resource or GPU completion is published.
-use super::{
-    DepthOnlyState, RasterPreset, StartupColorState, WORKER_CONTEXT, effect_bridge_result,
-    skylinevice_bind_startup_unlit_draw, startup_full_effects, startup_row180_passtables,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::StartupColorState;
+use crate::startup_worker_context::WORKER_CONTEXT;
+use crate::startup_fixed_state_presets::RasterPreset;
+use crate::startup_catalog_access::startup_full_effects;
+use super::{skylinevice_bind_startup_unlit_draw, startup_row180_passtables};
 
 #[cfg(test)]
-use super::{RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS};
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+#[cfg(test)]
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
 
 #[path = "startup_row180_unlit_warmup.rs"]
 mod unlit;

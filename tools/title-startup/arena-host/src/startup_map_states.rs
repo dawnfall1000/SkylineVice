@@ -2,7 +2,7 @@
 use crate::renderer_memory::with_startup_map_states;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_map_effects::{MapEffect, map_effect};
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::Arc;

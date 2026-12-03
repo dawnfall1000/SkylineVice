@@ -3,7 +3,7 @@ use crate::startup_deferred_declarations::{
     DeferredDeclarations, DeferredEffect, deferred_declarations,
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness};
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

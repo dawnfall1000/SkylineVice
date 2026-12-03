@@ -1,6 +1,8 @@
 //! Native ownership for admitted late transient texture registrations.
 
-use super::{WORKER_CONTEXT, effect_bridge, effect_bridge_result};
+use crate::startup_guard_log::effect_bridge;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_worker_context::WORKER_CONTEXT;
 use crate::renderer_memory::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};

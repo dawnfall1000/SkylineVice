@@ -1,10 +1,13 @@
 //! CPU render configurations selected by the BlurFilters worker callback.
 
 use super::startup_blur_effect::{BlurRecipeInputs, blur_recipe_inputs};
-use super::{
-    DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
-    StartupColorState, StartupSamplerAndBlend, effect_bridge_result,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::StartupColorState;
+use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
+use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};

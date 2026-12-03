@@ -2,10 +2,12 @@
 
 use super::startup_distant_objects::{DistantObjectsInputs, distant_objects_inputs};
 use super::startup_lod_lights_effect::lod_lights_inputs;
-use super::{
-    DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
-    SCENE_ATTACHMENTS, effect_bridge_result,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_scene_registry::SCENE_ATTACHMENTS;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::SemanticId;
 use crate::startup_map_states::{MapColorKey, MapDepthStencilKey};

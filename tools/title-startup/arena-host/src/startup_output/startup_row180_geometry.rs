@@ -1,6 +1,6 @@
 //! Four authored mesh builders reached from the row 180 initializer.
 
-use super::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use crate::{
     renderer_memory::with_startup_device,
     startup_font_atlas::OwnedBuffer,

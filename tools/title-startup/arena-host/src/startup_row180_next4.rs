@@ -3,7 +3,7 @@
 //! children at the engine wrapper. No native handle goes into guest slots.
 use crate::renderer_memory::with_startup_device;
 use crate::startup_font_atlas::OwnedBuffer;
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;

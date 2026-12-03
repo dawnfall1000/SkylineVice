@@ -1,10 +1,12 @@
 //! Engine CPU publications for the startup callback at ELF 069A1160.
 
-use super::startup_full_effects::{FullEffectCatalog, full_effects};
-use super::{
-    DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
-    effect_bridge_result,
-};
+use crate::startup_catalog_access::FullEffectCatalog;
+use crate::startup_catalog_access::full_effects;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::SemanticId;

@@ -1,10 +1,9 @@
 //! Full-FXDB default shader registration and scalar semantic publication.
 
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_output::{
-    effect_bridge_result,
-    startup_full_effects::{FullEffectCatalog, full_effects},
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::FullEffectCatalog;
+use crate::startup_catalog_access::full_effects;
 use anyhow::{Context, ensure};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU8, Ordering};

@@ -2,7 +2,8 @@ use super::{
     PARTICLE_STATE_COUNT, PARTICLE_STATE_STRIDE, ParticleStateBanks, ParticleStateRoot,
     ParticleStateView,
 };
-use crate::startup_output::{effect_bridge_result, skylinevice_startup_particle_effects_native};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_output::skylinevice_startup_particle_effects_native;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};

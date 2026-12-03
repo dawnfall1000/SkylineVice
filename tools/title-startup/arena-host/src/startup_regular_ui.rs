@@ -2,11 +2,17 @@
 
 use super::startup_regular_camera::{NATIVE_PARAMETER_DIRTY, RegularProjectionActivation};
 use super::startup_regular_finish::RegularPrimaryWrite;
-use super::{
-    CameraStep, ChannelWrites, SemanticId, StartupCameraBindings, StartupWorkerBlend,
-    WORKER_CONTEXT, effect_bridge, read_camera_float, regular_frame_admitted, with_effect_owner,
-    with_startup_device,
-};
+use crate::renderer_memory::with_startup_device;
+use crate::startup_effect_semantics::SemanticId;
+use crate::startup_guard_log::effect_bridge;
+use crate::startup_fixed_state_presets::ChannelWrites;
+use crate::startup_worker_context::CameraStep;
+use crate::startup_worker_context::StartupCameraBindings;
+use crate::startup_worker_context::StartupWorkerBlend;
+use crate::startup_worker_context::WORKER_CONTEXT;
+use crate::startup_title_memory::read_camera_float;
+use crate::startup_title_memory::regular_frame_admitted;
+use super::with_effect_owner;
 use crate::renderer_memory::startup_regular_pass::startup_regular_blit::{
     RecordedRegularBlit, RegularBlitDraw, resolve_regular_blit, stock_regular_blit_inputs,
 };
@@ -23,7 +29,7 @@ pub(crate) mod startup_ordered_ui_viewport;
 #[path = "startup_ui_context.rs"]
 pub(crate) mod startup_ui_context;
 
-pub(super) struct RegularUiState {
+pub(crate) struct RegularUiState {
     frame: FrameGeneration,
     stack: usize,
     _blit: Option<RecordedRegularBlit>,

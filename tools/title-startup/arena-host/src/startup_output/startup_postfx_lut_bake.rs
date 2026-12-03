@@ -1,7 +1,9 @@
 //! CPU inputs of retail 0x03F70B80, called by the admitted postfx startup job.
 
 use super::startup_postfx_lut::{PostfxLutInputs, postfx_lut_inputs};
-use super::{AppOutputFacts, app_title_mode, effect_bridge_result};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_output_state::AppOutputFacts;
+use crate::startup_title_memory::app_title_mode;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::SemanticId;

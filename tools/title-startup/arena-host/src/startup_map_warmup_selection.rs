@@ -2,7 +2,7 @@
 
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_output::startup_full_effects::FullEffectCatalog;
+use crate::startup_catalog_access::FullEffectCatalog;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 

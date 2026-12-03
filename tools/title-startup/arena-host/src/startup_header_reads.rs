@@ -1,6 +1,6 @@
 //! Native ownership for the synchronous mounted startup header-read scope.
 
-use super::ARCHIVE_STARTUP;
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_apr_bank::{
     BankError, CompletionDependency, LaneToken, MAX_OPERATIONS, OperationFailure, OperationReceipt,
 };

@@ -1,7 +1,10 @@
 //! Standalone CPU render-state recipes owned by the row-179 post-effects job.
 
-use super::startup_full_effects::{FullEffectCatalog, full_effects};
-use super::{RasterPreset, effect_bridge_result, raster_preset};
+use crate::startup_catalog_access::FullEffectCatalog;
+use crate::startup_catalog_access::full_effects;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::RasterPreset;
+use crate::startup_fixed_state_presets::raster_preset;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};

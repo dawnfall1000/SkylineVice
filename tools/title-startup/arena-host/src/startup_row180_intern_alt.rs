@@ -1,6 +1,6 @@
 //! CPU owner for the shared retail render-configuration namespace. No AGC
 //! objects, cache mutations, Vulkan allocation or draw publication occur here.
-use super::read_title_memory;
+use crate::startup_title_memory::read_title_memory;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use anyhow::{Context, Result, ensure};
 use std::alloc::{Layout, alloc};

@@ -8,7 +8,7 @@ mod startup_row180_smh_pool;
 mod startup_row180_smh_registry;
 
 use super::full_effects;
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use startup_row180_smh_pool::{SmhInstancePool, SmhPoolError};
 use startup_row180_smh_registry::SmhRegistry;
