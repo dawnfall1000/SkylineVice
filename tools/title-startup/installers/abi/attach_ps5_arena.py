@@ -57,6 +57,7 @@ from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, in
 from installers.sched.attach_ps5_row180_c08fix import install_row180_c08fix
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
+from installers.abi.attach_ps5_startup_arena import export_names as memory_owner_exports, install_memory_owners
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
 from installers.vkcore.attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
 from installers.post.attach_ps5_deferred_frame_targets import EXPORTS as DEFERRED_FRAME_TARGETS, install_deferred_frame_targets
@@ -292,7 +293,8 @@ def align_up(value, alignment):
 
 
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
-           arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=False):
+           arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=False,
+           arm_heap_slab=False, arm_startup_arena=False):
     if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
         raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
 
@@ -637,6 +639,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + STATE_FLUSH
         + SYNC_PRIMS
         + (INPUT_EXPORTS if arm_input else ())
+        + memory_owner_exports(arm_heap_slab)
         + (quality_live.EXPORT,)
     )
     if observe_map_stream:
@@ -4786,6 +4789,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_memory_owners(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions,
+                          arm_startup_arena=arm_startup_arena, arm_heap_slab=arm_heap_slab)
     install_prim_viewlists(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ui_shader_fuse(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_textureview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5244,6 +5249,8 @@ def main():
     parser.add_argument("--arm-p2-c11-cont", action="store_true", help="skip the readerless C11 continuation alias at 0386980E (needs the matching DLL)")
     parser.add_argument("--arm-p5-shadowzcm", action="store_true", help="diagnose the row-local shadowZCM warmup frontier; no native success arm")
     parser.add_argument("--arm-input", action="store_true", help="route the engine pad layer and its user feed to the sv_input_* exports (ABI v2); needs the matching DLL")
+    parser.add_argument("--arm-heap-slab", action="store_true", help="native host slabs for the engine heap allocator 0847EC30 (needs the matching DLL and the loader fixed host mapper)")
+    parser.add_argument("--arm-startup-arena", action="store_true", help="native backing for the 20 MiB startup arena 0655AFE0 (skylinevice_startup_arena_backing)")
     parser.add_argument("--arm-c26", action="store_true", help="offline C26 planner + reader fixture; do not boot without the pass provider")
     args = parser.parse_args()
     result = attach(
@@ -5252,6 +5259,7 @@ def main():
         observe_map_stream=args.observe_map_stream,
         arm_c11_aliases=args.arm_c11_aliases, arm_c26=args.arm_c26, arm_p2_c11_cont=args.arm_p2_c11_cont,
         arm_p5_shadowzcm=args.arm_p5_shadowzcm, arm_input=args.arm_input,
+        arm_heap_slab=args.arm_heap_slab, arm_startup_arena=args.arm_startup_arena,
     )
     with args.output.open("xb") as out:
         out.write(result)
