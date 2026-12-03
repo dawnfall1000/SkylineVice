@@ -158,6 +158,12 @@ from installers.sched.attach_ps5_row181_terrain_compute import EXPORTS as TERRAI
 from installers.sched.attach_ps5_color_picker import EXPORTS as COLOR_PICKER, install_color_picker
 from installers.prim.attach_ps5_reader_draws import EXPORTS as READER_DRAWS, install_reader_draws
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
+from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
+from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
+from installers.frame.attach_ps5_third_finish import install_third_finish
+# r21-p11 engine heap-slab owner (0847EC30): imported for fixtures, NOT wired. Its handoff
+# says wire only on a boot that can confirm the loader's fixed host mapper accepts the range.
+from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab  # noqa: F401
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
 from installers.rt.attach_ps5_scene_retire import EXPORTS as SCENE_RETIRE, install_scene_retire
 from installers.sched.attach_ps5_postgroup import EXPORTS as POSTGROUP, install_postgroup
@@ -626,8 +632,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (ROW180_POST_WEATHER if arm_c11_aliases else ())
         + (ROW180_P2_C11_CONT if arm_p2_c11_cont else ())
         + (ROW180_P5_SHADOWZCM if arm_p5_shadowzcm else ())
-        + (INPUT_EXPORTS if arm_input else ())
         + SEEDED_UNIFORM
+        + STATE_FLUSH
+        + SYNC_PRIMS
+        + (INPUT_EXPORTS if arm_input else ())
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4645,6 +4653,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_crenderer_init(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_agcdirect(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r21-p15: third copy of the regular frame-finish tail (06F705E0), existing exports only.
+    install_third_finish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_frame_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_default_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4961,6 +4971,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_postgroup_p6_rows(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_deferred(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r21-p9 sync call sites: after reader_deferred (it byte-checks 00023127) and frame_completion.
+    install_sync_primitives(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_toolkit_ops(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_bindreaders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -4968,6 +4980,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_seeded_uniform(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=False)
     install_menu_emitters(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r21-p7 state-flush entries 00129BB0/002EC680: after reader_draws, before keyedtarget.
+    install_state_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # The incumbent row-181 rest arm owns feedback setup (0354A3C7).
     install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, clear_only=True)

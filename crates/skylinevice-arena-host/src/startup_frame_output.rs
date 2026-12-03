@@ -473,8 +473,17 @@ impl FrameOutput {
             }
         };
         let submitted = match accepted {
-            Ok(submitted) => submitted,
+            Ok(submitted) => {
+                // r21-p9: bind the sync owner's recorded labels to the lane-0 stamp just published.
+                if let Some(image) = title_image {
+                    unsafe { crate::startup_sync_owner::skylinevice_sync_primary_submitted(image) };
+                }
+                submitted
+            }
             Err(error) => {
+                if title_image.is_some() {
+                    sv_frame::startup_sync_owner::on_primary_aborted();
+                }
                 self.closed = true;
                 return Err(error).context("submit acquired output");
             }
