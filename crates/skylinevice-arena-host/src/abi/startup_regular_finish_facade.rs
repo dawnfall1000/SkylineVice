@@ -131,7 +131,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
             let (receipt, releases) = unsafe { finish_written_primary(image, timing, write)? };
             receipt.trace();
             // Stock 0x02DE7CB0 pump, outside every frame-owner borrow.
-            unsafe { releases.run() };
+            unsafe { releases.run()? };
             Ok(())
     }) {
         FinishDisposition::Presented => true,
@@ -259,9 +259,12 @@ unsafe fn finish_written_primary(
     );
     // Stock 0852239A..085226CF: promote pending render configurations.
     unsafe { promote_render_configurations(image)? };
-    // Stock ELF 0x0852221C..2254: steady arm skips the rate setter; request
-    // 2/FF with a changed committed rate arms the native 30 Hz change.
+    // Stock ELF 0x0852221C..2254: steady arm skips the rate setter.
     let pacing = unsafe { RegularPacing::read(image)? };
+    let pacing_witness = (matches!(pacing, RegularPacing::Arm(_))
+        && crate::startup_witness_trace::enabled()).then(|| {
+        (byte(0x0e7c_bb08), word(0x0e3c_f2d4), word(0x0e3c_f2d8), byte(0x0e3c_e228))
+    });
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular renderer owner")?;
         context.slot.cpu_state(owner)?;
@@ -311,10 +314,17 @@ unsafe fn finish_written_primary(
         unsafe {
             pacing.after_present(image, |rate, us, hz| {
                 let (output, _) = frame.submission.as_ref().context("missing primary receipt")?;
-                output
+                let result = output
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
-                    .set_flip_rate(output_generation, rate, us, hz)
+                    .set_flip_rate(output_generation, rate, us, hz);
+                if let Some((request, committed_rate, committed_hz, mode)) = pacing_witness {
+                    let host = result.as_ref().map_or_else(|error| format!("{error:#}"), |_| "ok".into());
+                    crate::startup_witness_trace::emit("c1", 0x0852_232e, "regular_flip_rate", format_args!(
+                        "epoch={} output={output_generation} request={request:#x} committed_rate={committed_rate} committed_hz={committed_hz} mode={mode} rate={rate} videoout_rate={} period_us={us} logical_hz={hz} host={host}",
+                        key.epoch(), rate.saturating_sub(1)));
+                }
+                result
             })?;
         }
         let releases = unsafe { frame.advance_presented_frame(image)? };
