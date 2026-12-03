@@ -4,7 +4,7 @@ use super::startup_transient_transition::{
     TransientViews, publish_transient_texture, retire_transient_texture,
 };
 use super::{effect_bridge, scene_extent};
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_targets::SceneAttachment;
 use anyhow::{Context, Result, ensure};
 use ash::vk;

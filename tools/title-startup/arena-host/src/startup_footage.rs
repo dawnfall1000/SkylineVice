@@ -1,10 +1,10 @@
 //! Engine-owned state and typed buffer view for the mounted footage effect.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry};
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 

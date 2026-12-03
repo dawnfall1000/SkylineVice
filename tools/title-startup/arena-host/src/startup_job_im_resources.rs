@@ -1,4 +1,4 @@
-use crate::startup_font_atlas::AtlasUploadContext;
+use crate::vk_upload::ImageUploadContext;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::Arc;
@@ -146,7 +146,7 @@ impl Drop for JobImTexture {
 /// access to the graphics queue. Retain the returned owner through every GPU
 /// use. Consumers must track the actual access and layout after each use.
 pub(crate) unsafe fn create_job_im_textures(
-    context: &AtlasUploadContext<'_>,
+    context: &ImageUploadContext<'_>,
     description: [u8; 14],
     source: &[u8],
 ) -> Result<Option<Arc<JobImTextures>>> {
@@ -237,7 +237,7 @@ struct InitCommands<'a> {
 }
 
 impl<'a> InitCommands<'a> {
-    unsafe fn create(context: &AtlasUploadContext<'a>) -> Result<Self> {
+    unsafe fn create(context: &ImageUploadContext<'a>) -> Result<Self> {
         let device = context.device;
         let pool = unsafe {
             device.create_command_pool(

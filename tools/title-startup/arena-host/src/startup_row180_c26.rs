@@ -29,9 +29,9 @@
 //! chain) return STOCK so `03868860`/`08543290` return null and the title's own INT 41
 //! assertions run (`03864D42..7C`, `038647F3`); a Vulkan failure is a focused stop.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_prim_formats::{
+use crate::vk_formats::{
     EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk,
 };
 use anyhow::{Context, Result, bail, ensure};

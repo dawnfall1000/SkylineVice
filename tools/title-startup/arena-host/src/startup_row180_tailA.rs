@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use crate::{renderer_memory::with_startup_device, startup_font_atlas::OwnedBuffer};
+use crate::{vk_device::with_startup_device, vk_buffers::OwnedBuffer};
 use anyhow::{Result, ensure};
 use ash::{Device, Instance, vk};
 

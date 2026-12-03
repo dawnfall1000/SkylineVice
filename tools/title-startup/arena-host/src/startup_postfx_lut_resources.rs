@@ -1,6 +1,6 @@
 //! Device-backed volumes allocated by the postfx LUT startup producer.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};

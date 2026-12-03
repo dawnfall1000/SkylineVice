@@ -8,8 +8,8 @@
 
 use super::effect_bridge_result;
 use super::startup_particle_effects::skylinevice_startup_particle_effects_native;
-use crate::renderer_memory::with_eager_texture_upload;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::stream_upload::with_eager_texture_upload;
+use crate::vk_buffers::OwnedBuffer;
 use crate::stream_upload::{AccessScope, BufferTarget, UploadCopy, UploadPoint};
 use anyhow::{Context, Result, ensure};
 use ash::vk;

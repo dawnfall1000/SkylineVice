@@ -10,7 +10,10 @@ mod display;
 mod engine_streaming;
 #[allow(dead_code)] // Context readers after the legacy descriptor guard are untranslated.
 mod renderer_context;
+mod frame_primary;
 mod renderer_memory;
+mod renderer_output;
+mod renderer_resources;
 pub mod startup_apr_bank;
 mod startup_bink;
 mod startup_blur_resources;
@@ -222,6 +225,12 @@ mod streaming_memory;
 mod stream_decode;
 #[allow(dead_code)] // Title GPU consumers still need verified streaming layouts.
 mod stream_upload;
+mod vk_buffers;
+mod vk_device;
+mod vk_formats;
+mod vk_targets;
+mod vk_upload;
+mod vk_upload_ring;
 mod startup_ui_texture;
 
 const BASE: usize = 0xFA00000000;

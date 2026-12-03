@@ -3,7 +3,7 @@
 //! The 0x104 arm has no auxiliary view, but may allocate a legacy registry
 //! ID and addressable backing. Neither belongs in the native vertex binding.
 use super::read_title_memory;
-use crate::{renderer_memory::with_startup_device, startup_font_atlas::OwnedBuffer};
+use crate::{vk_device::with_startup_device, vk_buffers::OwnedBuffer};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};
@@ -17,7 +17,7 @@ pub(crate) fn deferred_frame_formats(
     physical: vk::PhysicalDevice,
     code: u8,
 ) -> Result<(vk::Format, vk::Format)> {
-    use crate::startup_prim_formats::engine_format_to_vk;
+    use crate::vk_formats::engine_format_to_vk;
     use vk::FormatFeatureFlags as Feature;
     ensure!(
         matches!(code, 0x1c | 0x1d | 0x22),

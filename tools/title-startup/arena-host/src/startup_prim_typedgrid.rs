@@ -1,7 +1,7 @@
 //! Native buffer/range owner for the engine geometry at retail ELF 025D58D0.
 //! No retail call site is admitted until its guest readers and teardown are lowered.
 
-use crate::{renderer_memory::with_startup_device, startup_font_atlas::OwnedBuffer};
+use crate::{vk_device::with_startup_device, vk_buffers::OwnedBuffer};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::{

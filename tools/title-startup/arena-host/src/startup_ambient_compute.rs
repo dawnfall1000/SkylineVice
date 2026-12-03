@@ -25,7 +25,7 @@ use crate::startup_ambient_sky::{
     self as sky, BindingDesc, BindingKind, LowerOptions, SKY_SPECS, SkyPipe, SkyResources, SkySpec,
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource};
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_prim_typedgrid::{self as grid, Binding, Cell};
 use anyhow::{Context, Result, bail, ensure};
@@ -1121,7 +1121,7 @@ pub(crate) struct ComputePipe {
     pool: vk::DescriptorPool,
     pub set: vk::DescriptorSet,
     bindings: Box<[vk::DescriptorType]>,
-    constants: Vec<Arc<crate::startup_font_atlas::OwnedBuffer>>,
+    constants: Vec<Arc<crate::vk_buffers::OwnedBuffer>>,
     classify_budget: Option<ClassifyBudget>,
 }
 
@@ -1150,7 +1150,7 @@ impl ComputePipe {
         device: &Device,
         spirv: &[u32],
         bindings: &[vk::DescriptorType],
-        constants: Vec<Arc<crate::startup_font_atlas::OwnedBuffer>>,
+        constants: Vec<Arc<crate::vk_buffers::OwnedBuffer>>,
     ) -> Result<Arc<Self>> {
         let mut pipe = Self {
             device: device.clone(),
@@ -1393,12 +1393,12 @@ pub(crate) unsafe fn classify_pipe(
     pass: u8,
     args: vk::DescriptorBufferInfo,
     list: vk::DescriptorBufferInfo,
-    ambient: Arc<crate::startup_font_atlas::OwnedBuffer>,
+    ambient: Arc<crate::vk_buffers::OwnedBuffer>,
     ambient_width: u32,
     camera: ClassifyCameraOrigin,
     table: ClassifyTableWords,
 ) -> Result<Arc<ComputePipe>> {
-    use crate::startup_font_atlas::OwnedBuffer;
+    use crate::vk_buffers::OwnedBuffer;
     let index = match pass {
         7 => 1,
         8 => 2,
@@ -2427,7 +2427,7 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
         bail!("ambient Sky images resolved to buffers");
     };
     let engine_format = |code: u8| {
-        crate::startup_prim_formats::engine_format_to_vk(code, 0)
+        crate::vk_formats::engine_format_to_vk(code, 0)
             .map(|f| f.format)
             .with_context(|| format!("engine format {code:#x} has no Vulkan mapping"))
     };
@@ -2451,7 +2451,7 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
         classified: [Arc<dyn SkyClassified>; 2],
         group_limits: [u32; 3],
     }
-    let built = crate::renderer_memory::with_startup_device(|instance, physical, device| {
+    let built = crate::vk_device::with_startup_device(|instance, physical, device| {
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
         let mut a8 = unsafe {
@@ -2621,7 +2621,7 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_grid_arm(
 mod tests {
     use super::*;
     use crate::startup_effect_db::{MountedMember, decode_mode_one};
-    use crate::startup_font_atlas::OwnedBuffer;
+    use crate::vk_buffers::OwnedBuffer;
     use crate::startup_prim_typedgrid::{Bank, Geometry, Recipe, ViewKind};
     use std::io::{Read, Seek, SeekFrom};
 

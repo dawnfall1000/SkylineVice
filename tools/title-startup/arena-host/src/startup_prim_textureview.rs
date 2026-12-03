@@ -7,11 +7,11 @@
 //! served by that owner's view record (token at +0x18); stock cannot describe
 //! a backing without console data, so an unlowered request traps instead.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_output::startup_transient_transition::row252_placement::{
     PlacedHandle, TransientKey, find_placed_transient,
 };
-use crate::startup_prim_formats::{engine_format_to_vk, engine_view_type_to_vk};
+use crate::vk_formats::{engine_format_to_vk, engine_view_type_to_vk};
 use crate::startup_prim_viewlists as lists;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};

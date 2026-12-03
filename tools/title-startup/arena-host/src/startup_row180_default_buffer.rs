@@ -1,7 +1,7 @@
 //! The row 180 global default structured binding.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};
 use ash::vk;

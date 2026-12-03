@@ -3,7 +3,7 @@
 //! The guest cells stay null. Row 252 owns the backing and viewlists owns
 //! the deferred views; no eager duplicate backing is allocated.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_output::{
     effect_bridge_result,
     startup_transient_transition::row252_placement::{
@@ -11,7 +11,7 @@ use crate::startup_output::{
         withdraw_native_transient,
     },
 };
-use crate::startup_prim_formats::engine_format_to_vk;
+use crate::vk_formats::engine_format_to_vk;
 use crate::startup_prim_viewlists::{
     self as views, FreshTexture2D, OwnerKey, ResidentView, ViewBinding, ViewError, ViewInput,
     ViewKey, ViewLane, ViewRecord,

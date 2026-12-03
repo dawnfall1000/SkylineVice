@@ -2,8 +2,8 @@
 
 use super::effect_bridge_result;
 use crate::{
-    renderer_memory::with_startup_device,
-    startup_font_atlas::OwnedBuffer,
+    vk_device::with_startup_device,
+    vk_buffers::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
 };
 use anyhow::{Context, Result, ensure};

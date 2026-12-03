@@ -5,7 +5,7 @@ use super::startup_transient_transition::{
     TransientTexture, TransientViews, acquire_transient_texture, publish_transient_texture,
     retire_transient_texture,
 };
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use crate::startup_postfx_lut_resources::{LutVolumeSpec, create_lut_volume};
 use anyhow::{Context, Result, ensure};

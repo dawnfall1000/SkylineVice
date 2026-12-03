@@ -5,7 +5,7 @@ use std::{ptr, sync::Mutex};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 
 const SHIFT: usize = 0x10000;
 const DEST: u32 = 0x08b893fd;

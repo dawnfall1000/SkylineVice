@@ -15,8 +15,8 @@
 //! are static use sites. Command scheduling and content initialization follow
 //! the native particle passes that use them.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::Arc;

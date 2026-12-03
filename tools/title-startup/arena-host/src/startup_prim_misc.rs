@@ -32,8 +32,8 @@ use std::sync::Mutex;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 
 const PE_SHIFT: usize = 0x10000;
 

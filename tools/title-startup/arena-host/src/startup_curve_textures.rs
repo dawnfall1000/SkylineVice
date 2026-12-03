@@ -1,4 +1,4 @@
-use crate::renderer_memory::upload_startup_default_texture;
+use crate::renderer_resources::upload_startup_default_texture;
 use crate::startup_default_textures::{
     DefaultTexture, SampledDefaultTextureInput, SampledDefaultTextureShape,
 };

@@ -6,8 +6,8 @@
 //! The remaining six have a null source record. No constructor initializes
 //! content. Dedicated native storage preserves independent buffer identity.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_meshlet_tessellation::skylinevice_startup_meshlet_tessellation_is_native;
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Context, Result, ensure};

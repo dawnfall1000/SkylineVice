@@ -1,8 +1,8 @@
 //! Device-backed structured buffers produced by the deferred lighting warmup.
 
-use crate::renderer_memory::with_startup_deferred_lighting_buffers;
+use crate::renderer_resources::with_startup_deferred_lighting_buffers;
 use crate::startup_deferred_declarations::deferred_declarations;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::vk;

@@ -19,8 +19,8 @@
 //! buffer retire when that timeline value completes.
 
 use crate::{
-    renderer_memory::with_startup_row181_vertices,
-    startup_font_atlas::OwnedBuffer,
+    renderer_resources::with_startup_row181_vertices,
+    vk_buffers::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
     startup_output::effect_bridge_result,
 };
@@ -770,7 +770,7 @@ mod tests {
     #[test]
     #[ignore = "needs a Vulkan 1.3 device"]
     fn row181_vertices_vulkan() -> Result<()> {
-        assert!(crate::renderer_memory::skylinevice_initialize_renderer_pool(256));
+        assert!(crate::renderer_resources::skylinevice_initialize_renderer_pool(256));
         // Lazily zeroed pages; only the record table and vtable are touched.
         let mut fake = vec![0u8; PE_SHIFT + FIRST_RECORD + 0x200];
         let image = fake.as_mut_ptr().addr();

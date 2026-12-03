@@ -1,9 +1,9 @@
 #![allow(dead_code)]
-#[path = "../src/startup_prim_formats.rs"]
-mod startup_prim_formats;
+#[path = "../src/vk_formats.rs"]
+mod vk_formats;
 
 use ash::vk;
-use startup_prim_formats::*;
+use vk_formats::*;
 use vk::{FormatFeatureFlags as F, ImageUsageFlags as U};
 
 #[test]

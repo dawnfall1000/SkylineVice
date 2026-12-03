@@ -2,7 +2,7 @@ use super::{
     AccessScope, ImageTarget, UploadCopy, UploadError, UploadPoint, image_mip_extent,
     packed_image_layout, texel_block,
 };
-use crate::renderer_memory::with_eager_texture_upload;
+use crate::stream_upload::with_eager_texture_upload;
 use crate::startup_default_textures::DefaultTexture;
 use anyhow::{Context, Result, ensure};
 use ash::vk;

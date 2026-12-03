@@ -413,7 +413,7 @@ pub(crate) unsafe fn try_copy(image: usize, ctx: usize, dst: usize, src: usize) 
         "CPU upload with pending deferred renderer operations"
     );
     let (rows, copy, alignment) = unsafe { decode(object, dst, src, target)? };
-    let staging = Arc::new(crate::renderer_memory::with_eager_texture_upload(
+    let staging = Arc::new(crate::stream_upload::with_eager_texture_upload(
         |_, _, _, _, queue| unsafe { rows.stage(&queue.arena(), alignment) },
     )?);
     chokes::with_recording(image, &mut |rec| {

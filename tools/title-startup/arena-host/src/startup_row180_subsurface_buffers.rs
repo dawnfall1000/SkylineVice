@@ -13,8 +13,9 @@
 //! are later than some of these loads. This module does not lower those passes.
 
 use crate::{
-    renderer_memory::{with_eager_texture_upload, with_startup_device},
-    startup_font_atlas::OwnedBuffer,
+    stream_upload::with_eager_texture_upload,
+    vk_device::with_startup_device,
+    vk_buffers::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
     startup_output::effect_bridge_result,
     stream_upload::{AccessScope, BufferTarget, UploadCopy, UploadPoint},
@@ -509,7 +510,7 @@ mod tests {
     #[test]
     #[ignore = "requires the local retail ELF and a Vulkan 1.3 adapter; no title execution"]
     fn retail_requests_create_distinct_vulkan_backings() -> Result<()> {
-        use crate::renderer_memory::skylinevice_initialize_renderer_pool;
+        use crate::renderer_resources::skylinevice_initialize_renderer_pool;
         use std::io::{Read, Seek};
 
         let elf = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

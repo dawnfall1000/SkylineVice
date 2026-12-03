@@ -2,8 +2,8 @@
 //! Guest stores own publication; tokens never enter an unported consumer or destructor.
 
 use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeMap;
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     #[ignore = "needs a Vulkan device and the process-global renderer pool"]
     fn row180_nested_subsurface_vulkan() -> Result<()> {
-        ensure!(crate::renderer_memory::skylinevice_initialize_renderer_pool(256));
+        ensure!(crate::renderer_resources::skylinevice_initialize_renderer_pool(256));
         with_startup_device(|instance, physical, _| {
             let properties = unsafe { instance.get_physical_device_properties(physical) };
             eprintln!(

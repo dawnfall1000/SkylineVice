@@ -1,7 +1,7 @@
 //! Device-owned sampler cache for the four row 180 ped material selections.
 
 use super::effect_bridge_result;
-use crate::renderer_memory::with_startup_ped_sampler_bank;
+use crate::renderer_resources::with_startup_ped_sampler_bank;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeSet;

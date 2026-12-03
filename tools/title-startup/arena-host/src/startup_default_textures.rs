@@ -1,4 +1,4 @@
-use crate::startup_font_atlas::AtlasUploadContext;
+use crate::vk_upload::ImageUploadContext;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 
@@ -36,7 +36,7 @@ pub(crate) struct SampledDefaultTextureInput<'a> {
 /// upload and images are destroyed. Use the images on this queue and retire all
 /// GPU uses before drop.
 pub(crate) unsafe fn upload_default_textures(
-    context: &AtlasUploadContext<'_>,
+    context: &ImageUploadContext<'_>,
     inputs: &[DefaultTextureInput<'_>],
 ) -> Result<PendingDefaultTextures> {
     let inputs: Vec<_> = inputs
@@ -63,7 +63,7 @@ pub(crate) unsafe fn upload_default_textures(
 /// images are destroyed. Use the images on this queue and retire all GPU uses
 /// before drop.
 pub(crate) unsafe fn upload_sampled_default_textures(
-    context: &AtlasUploadContext<'_>,
+    context: &ImageUploadContext<'_>,
     inputs: &[SampledDefaultTextureInput<'_>],
 ) -> Result<PendingDefaultTextures> {
     unsafe { upload_sampled_default_textures_with_cube_arrays(context, inputs, false) }
@@ -76,7 +76,7 @@ pub(crate) unsafe fn upload_sampled_default_textures(
 /// `upload_sampled_default_textures` apply. If `image_cube_array_enabled` is true,
 /// `context.device` must have been created with `imageCubeArray` enabled.
 pub(crate) unsafe fn upload_sampled_default_textures_with_cube_arrays(
-    context: &AtlasUploadContext<'_>,
+    context: &ImageUploadContext<'_>,
     inputs: &[SampledDefaultTextureInput<'_>],
     image_cube_array_enabled: bool,
 ) -> Result<PendingDefaultTextures> {
@@ -203,7 +203,7 @@ impl SampledDefaultTextureInput<'_> {
 }
 
 unsafe fn upload(
-    context: &AtlasUploadContext<'_>,
+    context: &ImageUploadContext<'_>,
     inputs: &[SampledDefaultTextureInput<'_>],
     image_cube_array_enabled: bool,
     extra_usage: vk::ImageUsageFlags,
@@ -869,7 +869,7 @@ mod tests {
             )?;
             let device = &test.device;
             let graphics_queue = device.get_device_queue(graphics_family, 0);
-            let context = AtlasUploadContext {
+            let context = ImageUploadContext {
                 instance: &instance.0,
                 physical_device,
                 device,

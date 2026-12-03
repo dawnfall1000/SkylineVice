@@ -1,0 +1,558 @@
+//! Single renderer device, queue lock, capabilities and pool lifetime.
+use std::any::Any;
+use std::ffi::CStr;
+use std::ops::{Deref, Range};
+use std::sync::{Mutex, MutexGuard};
+
+use anyhow::{Context, Result, ensure};
+use ash::{Device, Entry, Instance, khr, vk};
+
+use crate::vk_upload_ring::{UploadLimits, UploadQueue};
+
+pub(crate) const TITLE_PAGE_BYTES: u64 = 64 * 1024;
+static RENDERER_POOL: Mutex<Option<RendererPool>> = Mutex::new(None);
+
+/// The sole serialization point for renderer device, queue and owner access.
+/// Composition must not re-enter this lock from an operation borrowing the pool.
+pub(crate) fn lock_renderer_pool() -> Result<MutexGuard<'static, Option<RendererPool>>> {
+    RENDERER_POOL
+        .lock()
+        .map_err(|_| anyhow::anyhow!("renderer pool lock poisoned"))
+}
+
+/// Composition-owned resources live in the same slot and are retired before
+/// their device. The device layer never dispatches into those subsystems by name.
+pub(crate) trait PoolResources: Any + Send {
+    fn retire(&mut self, device: &Device);
+}
+
+/// Additional Vulkan features supplied by the device consumer at probe time.
+pub(crate) struct DeviceExtras<P> {
+    pub plan: P,
+    pub extensions: &'static [&'static CStr],
+    pub apply_core_features:
+        fn(&P, &mut vk::PhysicalDeviceFeatures, &mut vk::PhysicalDeviceVulkan12Features<'_>),
+    pub decompression: Option<vk::PhysicalDeviceMemoryDecompressionFeaturesNV<'static>>,
+    pub maintenance5: Option<vk::PhysicalDeviceMaintenance5FeaturesKHR<'static>>,
+}
+
+/// Presentation feature ABI is supplied by the output implementation until
+/// the pinned Vulkan bindings provide the extension directly.
+pub(crate) trait PresentTimingFeature:
+    Default + vk::ExtendsPhysicalDeviceFeatures2 + vk::ExtendsDeviceCreateInfo
+{
+    fn relative_time(&self) -> vk::Bool32;
+    fn enable_relative_time(&mut self);
+}
+
+pub(crate) struct RendererInstance {
+    pub(crate) entry: Entry,
+    pub(crate) instance: Instance,
+    surface_capabilities2: bool,
+}
+
+impl Drop for RendererInstance {
+    fn drop(&mut self) {
+        unsafe { self.instance.destroy_instance(None) };
+    }
+}
+
+pub(crate) struct DeviceServices {
+    pub(crate) device: Device,
+    memory: vk::DeviceMemory,
+    timeline: vk::Semaphore,
+    pub(crate) capacity: u64,
+    pub(crate) startup_ranges: Option<[Range<vk::DeviceSize>; 2]>,
+    pub(crate) physical: vk::PhysicalDevice,
+    pub(crate) family: u32,
+    pub(crate) core_features: vk::PhysicalDeviceFeatures,
+    pub(crate) max_sampler_anisotropy: f32,
+    pub(crate) relative_present_timing: std::result::Result<(), &'static str>,
+    pub(crate) owner: RendererInstance,
+    pub(crate) upload_ring: Option<UploadQueue>,
+}
+
+pub(crate) struct RendererPool {
+    services: DeviceServices,
+    resources: Option<Box<dyn PoolResources>>,
+}
+
+impl Deref for RendererPool {
+    type Target = DeviceServices;
+
+    fn deref(&self) -> &Self::Target {
+        &self.services
+    }
+}
+
+impl Drop for RendererPool {
+    fn drop(&mut self) {
+        drop(self.services.upload_ring.take());
+        let _ = unsafe { self.device.device_wait_idle() };
+        if let Some(mut resources) = self.resources.take() {
+            resources.retire(&self.device);
+        }
+        unsafe {
+            self.device.destroy_semaphore(self.timeline, None);
+            self.device.free_memory(self.memory, None);
+            self.device.destroy_device(None);
+        }
+    }
+}
+
+impl DeviceServices {
+    pub(crate) fn ensure_upload_ring(&mut self) -> Result<()> {
+        if self.upload_ring.is_none() {
+            self.upload_ring = Some(unsafe {
+                UploadQueue::new(
+                    &self.owner.instance,
+                    self.physical,
+                    &self.device,
+                    self.device.get_device_queue(self.family, 0),
+                    self.family,
+                    UploadLimits {
+                        bytes: 32 * 1024 * 1024,
+                        leases: 128,
+                        batches: 8,
+                        copies_per_batch: 32,
+                    },
+                )
+            }?);
+        }
+        Ok(())
+    }
+}
+
+impl RendererPool {
+    pub(crate) fn services_mut(&mut self) -> &mut DeviceServices {
+        &mut self.services
+    }
+
+    /// Check the composition owner without changing lock ownership or lifetime.
+    pub(crate) fn parts_mut<R: PoolResources>(&mut self) -> Result<(&mut DeviceServices, &mut R)> {
+        let resources = self
+            .resources
+            .as_deref_mut()
+            .context("missing renderer resources")?;
+        let resources = (resources as &mut dyn Any)
+            .downcast_mut()
+            .context("wrong renderer resource owner")?;
+        Ok((&mut self.services, resources))
+    }
+
+    pub(crate) fn new<P, F: PresentTimingFeature>(
+        capacity: u64,
+        probe: impl Fn(&Instance, vk::PhysicalDevice, u32) -> Result<DeviceExtras<P>>,
+        install: impl Fn(&Device) -> Result<()>,
+        make_resources: impl FnOnce(P) -> Box<dyn PoolResources>,
+    ) -> Result<Self> {
+        unsafe {
+            let entry = Entry::load().context("load Vulkan")?;
+            let app = vk::ApplicationInfo::default()
+                .application_name(c"SkylineVice")
+                .api_version(vk::API_VERSION_1_3);
+            let mut extensions = vec![
+                khr::surface::NAME.as_ptr(),
+                khr::win32_surface::NAME.as_ptr(),
+            ];
+            let surface_capabilities2 = entry
+                .enumerate_instance_extension_properties(None)?
+                .iter()
+                .any(|extension| {
+                    extension.extension_name_as_c_str() == Ok(khr::get_surface_capabilities2::NAME)
+                });
+            if surface_capabilities2 {
+                extensions.push(khr::get_surface_capabilities2::NAME.as_ptr());
+            }
+            let instance = entry
+                .create_instance(
+                    &vk::InstanceCreateInfo::default()
+                        .application_info(&app)
+                        .enabled_extension_names(&extensions),
+                    None,
+                )
+                .context("create renderer Vulkan instance")?;
+            let owner = RendererInstance {
+                entry,
+                instance,
+                surface_capabilities2,
+            };
+            let mut candidates = owner.instance.enumerate_physical_devices()?;
+            candidates.sort_by_key(|&physical| {
+                owner
+                    .instance
+                    .get_physical_device_properties(physical)
+                    .device_type
+                    != vk::PhysicalDeviceType::DISCRETE_GPU
+            });
+
+            let mut errors = Vec::new();
+            for physical in candidates {
+                match try_open_pool::<P, F>(&owner, physical, capacity, &probe, &install) {
+                    Ok((
+                        device,
+                        family,
+                        memory,
+                        timeline,
+                        core_features,
+                        max_sampler_anisotropy,
+                        relative_present_timing,
+                        device_plan,
+                    )) => {
+                        return Ok(Self {
+                            services: DeviceServices {
+                                device,
+                                memory,
+                                timeline,
+                                capacity,
+                                startup_ranges: None,
+                                physical,
+                                family,
+                                core_features,
+                                max_sampler_anisotropy,
+                                relative_present_timing,
+                                owner,
+                                upload_ring: None,
+                            },
+                            resources: Some(make_resources(device_plan)),
+                        });
+                    }
+                    Err(error) => errors.push(error.to_string()),
+                }
+            }
+            anyhow::bail!(
+                "no Vulkan device could back the renderer pool: {}",
+                errors.join(", ")
+            );
+        }
+    }
+}
+
+fn startup_ranges(first: u64, second: u64, capacity: u64) -> Result<[Range<vk::DeviceSize>; 2]> {
+    let first = first
+        .checked_next_multiple_of(TITLE_PAGE_BYTES)
+        .context("first range size overflow")?;
+    let second = second
+        .checked_next_multiple_of(TITLE_PAGE_BYTES)
+        .context("second range size overflow")?;
+    let end = first
+        .checked_add(second)
+        .context("renderer ranges overflow")?;
+    ensure!(
+        end <= capacity,
+        "renderer ranges need {end:#x} bytes from a {capacity:#x}-byte pool"
+    );
+    Ok([0..first, first..end])
+}
+
+pub(crate) fn reserve_startup_ranges(first: u64, second: u64) -> Result<()> {
+    let mut pool = lock_renderer_pool()?;
+    let pool = pool
+        .as_mut()
+        .context("Vulkan renderer device is unavailable")?;
+    ensure!(
+        pool.startup_ranges.is_none(),
+        "renderer ranges already reserved"
+    );
+    // The title publishes two adjacent arena ranges after its console ring.
+    // The native pool starts these at offset zero. Each future bind must
+    // check its resource's Vulkan memory requirements against its own range.
+    let ranges = startup_ranges(first, second, pool.capacity)?;
+    eprintln!(
+        "SkylineVice native device-local startup ranges: [{:#x}, {:#x}) and [{:#x}, {:#x})",
+        ranges[0].start, ranges[0].end, ranges[1].start, ranges[1].end
+    );
+    pool.services.startup_ranges = Some(ranges);
+    Ok(())
+}
+
+pub(crate) fn check_clear_configuration_formats(
+    colors: &[vk::Format],
+    depth: vk::Format,
+) -> Result<()> {
+    let pool = lock_renderer_pool()?;
+    let pool = pool
+        .as_ref()
+        .context("Vulkan renderer device is unavailable")?;
+    ensure!(
+        pool.core_features.depth_clamp != 0,
+        "Vulkan device lacks depth clamp for the title clear raster"
+    );
+    let features = |format| unsafe {
+        pool.owner
+            .instance
+            .get_physical_device_format_properties(pool.physical, format)
+            .optimal_tiling_features
+    };
+    for &format in colors {
+        ensure!(
+            features(format).contains(vk::FormatFeatureFlags::COLOR_ATTACHMENT),
+            "Vulkan format {format:?} lacks optimal color attachment support"
+        );
+    }
+    ensure!(
+        features(depth).contains(vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT),
+        "Vulkan format {depth:?} lacks optimal depth attachment support"
+    );
+    Ok(())
+}
+
+pub(crate) fn with_startup_device<T>(
+    work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>,
+) -> Result<T> {
+    let pool = lock_renderer_pool()?;
+    let pool = pool.as_ref().context("missing renderer device")?;
+    work(&pool.owner.instance, pool.physical, &pool.device)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TITLE_PAGE_BYTES, startup_ranges};
+
+    #[test]
+    fn rounds_both_banks_and_rejects_overflow_or_overcommit() {
+        let page = TITLE_PAGE_BYTES;
+        assert_eq!(
+            startup_ranges(1, page + 1, 3 * page).unwrap(),
+            [0..page, page..3 * page]
+        );
+        assert!(startup_ranges(1, page + 1, 3 * page - 1).is_err());
+        assert!(startup_ranges(u64::MAX, 1, u64::MAX).is_err());
+        assert!(startup_ranges(u64::MAX - (page - 1), page, u64::MAX).is_err());
+    }
+}
+
+unsafe fn try_open_pool<P, F: PresentTimingFeature>(
+    owner: &RendererInstance,
+    physical: vk::PhysicalDevice,
+    capacity: u64,
+    probe: &impl Fn(&Instance, vk::PhysicalDevice, u32) -> Result<DeviceExtras<P>>,
+    install: &impl Fn(&Device) -> Result<()>,
+) -> Result<(
+    Device,
+    u32,
+    vk::DeviceMemory,
+    vk::Semaphore,
+    vk::PhysicalDeviceFeatures,
+    f32,
+    std::result::Result<(), &'static str>,
+    P,
+)> {
+    unsafe {
+        let instance = &owner.instance;
+        let mut maintenance = vk::PhysicalDeviceMaintenance3Properties::default();
+        let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut maintenance);
+        instance.get_physical_device_properties2(physical, &mut properties);
+        let properties = properties.properties;
+        let name = CStr::from_ptr(properties.device_name.as_ptr()).to_string_lossy();
+        ensure!(
+            properties.api_version >= vk::API_VERSION_1_3,
+            "{name} lacks Vulkan 1.3"
+        );
+        ensure!(
+            capacity <= maintenance.max_memory_allocation_size,
+            "{name} allocation limit is below the requested pool size"
+        );
+        let win32_surface = khr::win32_surface::Instance::new(&owner.entry, instance);
+        let family = instance
+            .get_physical_device_queue_family_properties(physical)
+            .iter()
+            .enumerate()
+            .find(|&(index, q)| {
+                q.queue_count != 0
+                    && q.queue_flags
+                        .contains(vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE)
+                    && win32_surface
+                        .get_physical_device_win32_presentation_support(physical, index as u32)
+            })
+            .map(|(index, _)| index as u32)
+            .with_context(|| {
+                format!("{name} has no graphics, compute, and Windows presentation queue")
+            })?;
+        let memory = instance.get_physical_device_memory_properties(physical);
+        let (index, _) = memory.memory_types[..memory.memory_type_count as usize]
+            .iter()
+            .enumerate()
+            .filter(|(_, ty)| {
+                ty.property_flags
+                    .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                    && !ty.property_flags.intersects(
+                        vk::MemoryPropertyFlags::PROTECTED
+                            | vk::MemoryPropertyFlags::LAZILY_ALLOCATED,
+                    )
+                    && memory.memory_heaps[ty.heap_index as usize].size >= capacity
+            })
+            .min_by_key(|(_, ty)| {
+                ty.property_flags
+                    .contains(vk::MemoryPropertyFlags::HOST_VISIBLE)
+            })
+            .with_context(|| format!("{name} has no device-local memory type for the pool"))?;
+        let queues = [vk::DeviceQueueCreateInfo::default()
+            .queue_family_index(family)
+            .queue_priorities(&[1.0])];
+        let extensions = instance.enumerate_device_extension_properties(physical)?;
+        let supports = |name| {
+            extensions
+                .iter()
+                .any(|e| e.extension_name_as_c_str() == Ok(name))
+        };
+        let ray_extensions = [
+            khr::acceleration_structure::NAME,
+            khr::ray_tracing_pipeline::NAME,
+            khr::deferred_host_operations::NAME,
+        ];
+        let ray_candidate = ray_extensions.iter().copied().all(supports);
+        let timing_extensions = [
+            c"VK_EXT_present_timing",
+            c"VK_KHR_present_id2",
+            khr::calibrated_timestamps::NAME,
+        ];
+        let mut relative_present_timing = if !owner.surface_capabilities2 {
+            Err("Vulkan instance lacks VK_KHR_get_surface_capabilities2")
+        } else if !extensions.iter().any(|extension| {
+            extension.extension_name_as_c_str() == Ok(timing_extensions[0])
+                && extension.spec_version >= 3
+        }) {
+            Err("Vulkan device lacks VK_EXT_present_timing revision 3")
+        } else if !timing_extensions[1..].iter().copied().all(supports) {
+            Err("VK_EXT_present_timing needs VK_KHR_present_id2 and VK_KHR_calibrated_timestamps")
+        } else {
+            Ok(())
+        };
+        let mut v12 = vk::PhysicalDeviceVulkan12Features::default();
+        let mut v13 = vk::PhysicalDeviceVulkan13Features::default();
+        let mut acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
+        let mut ray_pipeline = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default();
+        let mut timing = F::default();
+        let mut features = vk::PhysicalDeviceFeatures2::default()
+            .push_next(&mut v12)
+            .push_next(&mut v13);
+        if ray_candidate {
+            features = features
+                .push_next(&mut acceleration)
+                .push_next(&mut ray_pipeline);
+        }
+        if relative_present_timing.is_ok() {
+            features = features.push_next(&mut timing);
+        }
+        instance.get_physical_device_features2(physical, &mut features);
+        let depth_clamp = features.features.depth_clamp != 0;
+        let mut core_features = vk::PhysicalDeviceFeatures::default()
+            .depth_clamp(depth_clamp)
+            .image_cube_array(features.features.image_cube_array != 0)
+            .texture_compression_bc(features.features.texture_compression_bc != 0)
+            .sampler_anisotropy(features.features.sampler_anisotropy == vk::TRUE);
+        if relative_present_timing.is_ok() && timing.relative_time() == vk::FALSE {
+            relative_present_timing = Err("Vulkan device does not support presentAtRelativeTime");
+        }
+        ensure!(
+            v12.timeline_semaphore != 0 && v13.synchronization2 != 0,
+            "{name} lacks timeline semaphores or synchronization2"
+        );
+        ensure!(v13.dynamic_rendering != 0, "{name} lacks dynamic rendering");
+        let buffer_address = v12.buffer_device_address != 0;
+        let ray_enabled = ray_candidate
+            && buffer_address
+            && acceleration.acceleration_structure != 0
+            && ray_pipeline.ray_tracing_pipeline != 0;
+        let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
+            .timeline_semaphore(true)
+            .buffer_device_address(buffer_address);
+        let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
+            .synchronization2(true)
+            .dynamic_rendering(true);
+        let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        let mut extras = probe(instance, physical, family)?;
+        device_extensions.extend(extras.extensions.iter().map(|name| name.as_ptr()));
+        (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
+        if ray_enabled {
+            device_extensions.extend(ray_extensions.iter().map(|name| name.as_ptr()));
+        }
+        if relative_present_timing.is_ok() {
+            device_extensions.extend(timing_extensions.iter().map(|name| name.as_ptr()));
+        }
+        let mut enable_timing = F::default();
+        enable_timing.enable_relative_time();
+        let mut enable_acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
+            .acceleration_structure(true);
+        let mut enable_ray =
+            vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default().ray_tracing_pipeline(true);
+        let mut device_info = vk::DeviceCreateInfo::default()
+            .queue_create_infos(&queues)
+            .enabled_extension_names(&device_extensions)
+            .enabled_features(&core_features)
+            .push_next(&mut enabled12)
+            .push_next(&mut enabled13);
+        if let Some(features) = extras.decompression.as_mut() {
+            device_info = device_info.push_next(features);
+        }
+        if let Some(features) = extras.maintenance5.as_mut() {
+            device_info = device_info.push_next(features);
+        }
+        if ray_enabled {
+            device_info = device_info
+                .push_next(&mut enable_acceleration)
+                .push_next(&mut enable_ray);
+        }
+        if relative_present_timing.is_ok() {
+            device_info = device_info.push_next(&mut enable_timing);
+        }
+        let device = instance
+            .create_device(physical, &device_info, None)
+            .with_context(|| format!("create Vulkan device on {name}"))?;
+        let mut address_flags =
+            vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+        let mut info = vk::MemoryAllocateInfo::default()
+            .allocation_size(capacity)
+            .memory_type_index(index as u32);
+        if buffer_address {
+            info = info.push_next(&mut address_flags);
+        }
+        match device.allocate_memory(&info, None) {
+            Ok(memory) => {
+                let mut timeline_info = vk::SemaphoreTypeCreateInfo::default()
+                    .semaphore_type(vk::SemaphoreType::TIMELINE);
+                let timeline = match device.create_semaphore(
+                    &vk::SemaphoreCreateInfo::default().push_next(&mut timeline_info),
+                    None,
+                ) {
+                    Ok(timeline) => timeline,
+                    Err(error) => {
+                        device.free_memory(memory, None);
+                        device.destroy_device(None);
+                        return Err(error).context("create renderer timeline");
+                    }
+                };
+                if let Err(error) = install(&device) {
+                    device.destroy_semaphore(timeline, None);
+                    device.free_memory(memory, None);
+                    device.destroy_device(None);
+                    return Err(error).context("install engine completion timelines");
+                }
+                eprintln!(
+                    "SkylineVice Vulkan renderer pool: {capacity} bytes on {name}, type {index}"
+                );
+                eprintln!(
+                    "SkylineVice Vulkan queue features: timeline, synchronization2, dynamic rendering, ray tracing {ray_enabled}, buffer device address {buffer_address}, sampler anisotropy {} (limit {}x)",
+                    core_features.sampler_anisotropy == vk::TRUE,
+                    properties.limits.max_sampler_anisotropy,
+                );
+                Ok((
+                    device,
+                    family,
+                    memory,
+                    timeline,
+                    core_features,
+                    properties.limits.max_sampler_anisotropy,
+                    relative_present_timing,
+                    extras.plan,
+                ))
+            }
+            Err(error) => {
+                device.destroy_device(None);
+                Err(error)
+                    .with_context(|| format!("{name} could not allocate renderer pool memory"))
+            }
+        }
+    }
+}

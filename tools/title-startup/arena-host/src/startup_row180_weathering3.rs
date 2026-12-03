@@ -52,7 +52,7 @@ use super::{
         skylinevice_drop_row180_weathering, skylinevice_prepare_row180_weathering,
     },
 };
-use crate::{renderer_memory::with_startup_device, startup_font_atlas::OwnedBuffer};
+use crate::{vk_device::with_startup_device, vk_buffers::OwnedBuffer};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::{

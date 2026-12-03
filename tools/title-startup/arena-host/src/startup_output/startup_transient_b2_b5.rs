@@ -4,7 +4,7 @@
 use super::SCENE_TARGETS;
 use super::effect_bridge;
 use super::startup_transient_transition::{TransientViews, publish_transient_texture};
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_targets::{
     AttachmentBinding, SceneAttachment, SceneTargetBatch, TransientSampledView,
 };

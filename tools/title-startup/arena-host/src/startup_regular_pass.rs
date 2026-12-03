@@ -1,9 +1,9 @@
 //! Engine attachment operations on the ordinary retail regular callback arm.
 
-use super::{
-    ClearAttachment, ClearCoverage, ClearRecording, ClearValue, FrameCommands, FrameGeneration,
-    RecordedPrimary, RendererOutput, record_full_attachment_clear,
-};
+use crate::frame_primary::RecordedPrimary;
+use crate::renderer_output::RendererOutput;
+use crate::startup_clear::{ClearAttachment, ClearCoverage, ClearRecording, ClearValue, record_full_attachment_clear};
+use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_frame_commands::SubmittedFrame;
 use crate::startup_targets::startup_regular_targets::RegularTarget;
 use anyhow::{Context, Result, ensure};

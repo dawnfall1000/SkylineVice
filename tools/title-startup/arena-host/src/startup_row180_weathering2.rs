@@ -7,10 +7,10 @@ use super::{
     },
 };
 use crate::{
-    renderer_memory::with_startup_device,
+    vk_device::with_startup_device,
     startup_effect_db::name_hash,
     startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages},
-    startup_font_atlas::OwnedBuffer,
+    vk_buffers::OwnedBuffer,
 };
 use anyhow::{Context, Result, ensure};
 use ash::vk;

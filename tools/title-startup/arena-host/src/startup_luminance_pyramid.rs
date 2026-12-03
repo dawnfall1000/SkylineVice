@@ -1,7 +1,7 @@
 //! Native resources at the stock row-179 luminance pyramid and alias cuts.
 
 use super::{AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::vk;

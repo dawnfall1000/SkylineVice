@@ -8,9 +8,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::renderer_memory::with_eager_texture_upload;
+use crate::stream_upload::with_eager_texture_upload;
 use crate::startup_default_textures::DefaultTexture;
-use crate::startup_prim_formats::engine_format_to_vk;
+use crate::vk_formats::engine_format_to_vk;
 use crate::stream_upload::{AccessScope, ImageTarget, UploadCopy, UploadPoint, UploadQueue};
 
 const PE_SHIFT: usize = 0x10000;

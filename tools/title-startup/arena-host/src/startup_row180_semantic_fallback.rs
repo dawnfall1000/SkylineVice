@@ -1,8 +1,8 @@
 // Immutable five-vector constant at retail ELF 029945E4. No guest backing,
 // buffer view, descriptor, or cache publication is manufactured.
 
-use crate::renderer_memory::with_startup_row180_semantic_fallback;
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::renderer_resources::with_startup_row180_semantic_fallback;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};
 use ash::vk;

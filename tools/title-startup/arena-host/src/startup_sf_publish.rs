@@ -77,7 +77,7 @@ fn sampler_info(control: u16) -> (u8, vk::SamplerCreateInfo<'static>) {
 fn acquire_sampler(image: usize, control: u16, format: vk::Format) -> Result<Arc<Sampler>> {
     let (idx, info) = sampler_info(control);
     let expected_device =
-        crate::renderer_memory::with_startup_device(|instance, physical, device| {
+        crate::vk_device::with_startup_device(|instance, physical, device| {
             let properties =
                 unsafe { instance.get_physical_device_format_properties(physical, format) };
             let mut required = vk::FormatFeatureFlags::SAMPLED_IMAGE;

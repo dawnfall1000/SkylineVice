@@ -1,6 +1,6 @@
 //! Device-local grid and luminance images produced by LocalExposure.
 
-use crate::renderer_memory::with_startup_device;
+use crate::vk_device::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
