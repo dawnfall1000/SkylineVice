@@ -18,6 +18,52 @@ use crate::startup_callback_render::{
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, Reflection, StageId};
 
+/// CPU identity only. None of these selectors shares the shader IO of
+/// SF_Solid or SF_TexTG; finding a pass is not permission to record a draw.
+#[derive(Clone, Copy)]
+pub(crate) struct MenuTechnique {
+    pub selector: u32,
+    pub material_row: u16,
+    pub hal_effect_row: u8,
+    pub effect: &'static str,
+    pub technique: &'static str,
+    pub ordinal: usize,
+    pub stages: [u32; 2],
+}
+
+// 09EB9368 material-row keys, joined to the original init member's actual
+// technique/pass arrays (target/census/r24-g10-materials.py).
+pub(crate) const MENU_TECHNIQUES: [MenuTechnique; 3] = [
+    MenuTechnique { selector: 0x1005, material_row: 32, hal_effect_row: 0,
+        effect: "scaleform_shaders_base", technique: "SF_VertexEAlpha", ordinal: 32,
+        stages: [54, 119] },
+    MenuTechnique { selector: 0x100e, material_row: 232, hal_effect_row: 2,
+        effect: "scaleform_shaders_base2", technique: "SF_BatchVertexCxformEAlpha", ordinal: 32,
+        stages: [106, 127] },
+    MenuTechnique { selector: 0x40006, material_row: 16, hal_effect_row: 0,
+        effect: "scaleform_shaders_base", technique: "SF_TexTGCxformEAlphaDither", ordinal: 16,
+        stages: [48, 103] },
+];
+
+impl MenuTechnique {
+    pub(crate) fn resolve(self, readiness: &EffectReadiness) -> Result<[StageId; 2]> {
+        let effect = readiness.effect(self.effect).context("Scaleform effect absent")?;
+        let technique = readiness.technique(effect, self.technique).context("Scaleform technique absent")?;
+        ensure!(technique.ordinal == self.ordinal, "Scaleform technique ordinal changed");
+        let pass = effect.pass(self.ordinal, 0).context("Scaleform first pass absent")?;
+        let PassStages::Graphics { vertex, fragment: Some(fragment), .. } = &pass.stages else {
+            bail!("Scaleform first pass is not a VS/PS pair");
+        };
+        let expected = [StageId { family: 0, ordinal: self.stages[0] },
+                        StageId { family: 1, ordinal: self.stages[1] }];
+        ensure!(pass.ordinal == self.ordinal && [*vertex, *fragment] == expected,
+            "Scaleform first pass or stage identity changed");
+        ensure!(expected.iter().all(|&id| readiness.stage(id).and_then(|stage| stage.program.as_ref()).is_some()),
+            "Scaleform stage has no mounted program");
+        Ok(expected)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum UiMaterialBranch {
     Ordinary,

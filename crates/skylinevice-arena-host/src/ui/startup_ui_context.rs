@@ -37,9 +37,8 @@ const PARENT_RETURN_RVA: usize = 0x018f_4b82;
 const RING_BYPASS_METHOD_RVA: usize = 0x0a2e_cc90;
 const RING_ORDINARY_METHOD_RVA: usize = 0x0002_1550;
 
-// Status 3 enters the checked CPU ring driver, not the public entry guard.
-// This status is actionable only with package 11's preparation and draw hooks
-// and the alternative dispatch stops installed together.
+// Status 3 enters the stock CPU ring driver. The installer must also pin
+// the shared cache publisher and guard unserved draw/alternative dispatches.
 fn ordered_ring_status(image: usize, flags: u32, method: usize, has_payload: bool) -> Result<u32> {
     if ring_proven_empty(image, flags, method, has_payload) {
         return Ok(1);

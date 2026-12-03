@@ -19,7 +19,6 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 import argparse
-import os
 from pathlib import Path
 import struct
 import subprocess
@@ -110,27 +109,16 @@ def preflight():
 
 def attach():
     original = HERE / "installers/abi/attach_ps5_arena.py"
-    code = original.read_text(encoding='utf-8')
-    code = replace(code, 'from installers.prim.attach_ps5_reader_draws import',
-        'from installers.ui.attach_ps5_sf_publish import EXPORTS as SF_PUBLISH, install_sf_publish\nfrom attach_ps5_reader_draws import')
-    code = replace(code, ' + READER_DRAWS + SCENE_RETIRE', ' + READER_DRAWS + SCENE_RETIRE + SF_PUBLISH')
-    line = '    install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)'
-    code = replace(code, line, line + '\n    install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)')
     baseline = PES['ps5-boot-current']
     exe = OUT / 'sf-publish-retail.exe'
-    script = OUT / 'attach_integrated.py'
-    script.write_text(code, encoding='utf-8')
-    env = {**os.environ, 'PYTHONPATH': str(HERE)}
-    runner = 'import sys; _,p,*sys.argv=sys.argv; f=sys.argv[0]; exec(compile(open(p, encoding="utf-8").read(), f, "exec"), {"__file__":f,"__name__":"__main__"})'
     try:
-        subprocess.run([sys.executable, '-c', runner, str(script), str(original), str(baseline), str(exe)],
-                       check=True, cwd=ROOT, env=env)
+        subprocess.run([sys.executable, str(original), str(baseline), str(exe),
+                        '--arm-startup-arena', '--arm-input'], check=True, cwd=ROOT)
         read = pe_reader(exe)
         assert all(read(va, 1) == b'\xe9' for va, _ in sf.WINDOWS)
         print('Full scratch attach: all taps installed after existing window checks', flush=True)
     finally:
         exe.unlink(missing_ok=True)
-        script.unlink(missing_ok=True)
 
 
 FIXTURE_OWNERS = '''
@@ -211,7 +199,7 @@ def build_dll():
 
 
 INSTALL_FIXTURE = '''
-    for va, raw in sf.WINDOWS:
+    for va, raw in sf.WINDOWS + sf.ANCHORS:
         commit(PE(va), len(raw)//2 + 8)
         put(PE(va), bytes.fromhex(raw))
     for va, raw, callee in sf.SITES:
@@ -219,10 +207,12 @@ INSTALL_FIXTURE = '''
             commit(PE(callee), 32)
             # Assert the original guest return word is on the stack, then return.
             addr = PE(callee)
+            # 01A22FCD clears the four authored words before returning.
+            effects = bytes.fromhex('48c7879800000000000000') if va == 0x01A204F2 else b''
             put(addr, bytes.fromhex('488d05') + I32.pack(PE(va)+5-addr-7)
-                + bytes.fromhex('483904247401ccc3'))
+                + bytes.fromhex('483904247401cc') + effects + b'\\xc3')
     for va, raw, _ in sf.SITES:
-        if va != 0x01A21276 and va != 0x01A2127B:
+        if va not in (0x01A21276, 0x01A2127B, 0x01A204F2):
             put(PE(va) + len(raw)//2, b'\\xc3')
     put(PE(0x01A21282), b'\\xc3')
     sym = sf.EXPORTS[0]
@@ -266,7 +256,7 @@ PUBLISH_FIXTURE = '''
                 writeptr(MANAGER, 0 if sampler is False else base+PE(0x0A3E59A8))
                 putp(FILL+0x18, struct.pack('<H', 0x0102 if sampler is True else sampler))
                 putp(WRAP+0x9A, struct.pack('<H', (SL_B << 2) | 1))
-                call(PE(0x01A204F2), {'rbp': FRAME, 'rdi': WRAP, 'rsi': 1})
+                call(PE(0x01A204F2), {'rbp': FRAME, 'rdi': WRAP, 'r14': WRAP, 'rsi': 1})
             else:
                 putp(FRAME-0x70, f32(*rgba))
                 call(PE(0x01A22184), {'rbp': FRAME, 'rdi': HAL+0x1248, 'rdx': 8, 'rcx': FRAME-0x70})

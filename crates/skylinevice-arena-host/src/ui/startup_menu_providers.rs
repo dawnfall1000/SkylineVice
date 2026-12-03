@@ -180,6 +180,12 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
         ordinal("scaleform_shaders_base", "SF_TexTG")?,
         ordinal("im", "default_pos_cpv")?,
     ];
+    for material in crate::startup_ui_material::MENU_TECHNIQUES {
+        if let Err(error) = material.resolve(&readiness) {
+            eprintln!("[menu-providers] selector {:#x} (material {}, HAL row {}) {}/{}: {error:#}",
+                material.selector, material.material_row, material.hal_effect_row, material.effect, material.technique);
+        }
+    }
     let menu_programs = match MenuPrograms::prepare(&readiness) {
         Ok(programs) => Some(programs),
         Err(error) => {

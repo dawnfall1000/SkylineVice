@@ -196,6 +196,7 @@ from installers.frame.attach_ps5_lane_tickets import install_lane_tickets
 from installers.ui.attach_ps5_prim_menugaps import install_ordered_viewport_guard
 from installers.ui.attach_ps5_ui_context import EXPORTS as UI_CONTEXT, install_ui_context
 from installers.ui.attach_ps5_ui_batches import verify_ui_batch_windows
+from installers.ui.attach_ps5_sf_publish import install_sf_publish
 from installers.ui.attach_ps5_ui_cache_publish import EXPORT as UI_CACHE_PUBLISH_EXPORT, install_ui_cache_publish
 from installers.post.attach_ps5_transient_transition import (
     A9_AA_EXPORTS as TRANSIENT_A9_AA,
@@ -4509,7 +4510,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # Widened ordered-UI viewport guard (prim menugaps, handoff-prim-menugaps.md §1);
     # same Rust export skylinevice_publish_ordered_ui_viewport.
     install_ordered_viewport_guard(scene_code, scene_code_rva, export_iat_rva, app_retarget, ui_context=True)
-    install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget)
 
     # This one stock sentinel returns before touching the ring when bit 3 is
     # clear. Require the exact ordered caller and pair before running it.
@@ -5008,6 +5008,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     verify_ui_batch_windows(read_instructions)
     install_ui_cache_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
+                       live_ring=True, read_bytes=read_instructions)
     install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r22-p2: the stage-3 uniform owner is enabled together with guards on every
     # stock F-table reader clone, and with the shared 025D58D0 grid-root owner
