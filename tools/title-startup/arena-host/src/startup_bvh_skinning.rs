@@ -1,6 +1,7 @@
 //! Mode-two row 180 BVH skinning declarations. Dispatch inputs remain engine-owned.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use super::startup_full_effects::full_effects;
+use crate::startup_guard::effect_bridge_result;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::SemanticId;

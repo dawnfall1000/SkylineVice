@@ -2,8 +2,8 @@
 
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use crate::startup_guard::effect_bridge_result;
 use crate::startup_output::{
-    effect_bridge_result,
     startup_full_effects::{FullEffectCatalog, full_effects},
 };
 use anyhow::{Context, Result, ensure};

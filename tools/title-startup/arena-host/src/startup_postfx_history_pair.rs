@@ -2,9 +2,9 @@
 
 use crate::startup_output::effect_bridge_result;
 use crate::stream_upload::{
-    EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip,
-    realize_eager_texture_with_usage,
+    EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip
 };
+use crate::startup_eager_texture_host::realize_eager_texture_with_usage;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};

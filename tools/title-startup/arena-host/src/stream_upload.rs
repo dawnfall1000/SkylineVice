@@ -1004,6 +1004,6 @@ mod gpu_check;
 #[path = "stream_upload/eager_texture.rs"]
 mod eager_texture;
 pub(crate) use eager_texture::{
-    EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip, realize_eager_texture,
-    realize_eager_texture_with_usage,
+    EagerImageParts, EagerTexture, EagerTextureDesc, EagerTextureHost, EagerTextureKind,
+    EagerTextureMip, realize_eager_texture, realize_eager_texture_with_usage,
 };

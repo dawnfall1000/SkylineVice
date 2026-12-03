@@ -478,22 +478,7 @@ fn effect_bridge(stage: &str, work: impl FnOnce() -> Result<()> + std::panic::Un
     effect_bridge_result(stage, work).is_some()
 }
 
-pub(super) fn effect_bridge_result<T>(
-    stage: &str,
-    work: impl FnOnce() -> Result<T> + std::panic::UnwindSafe,
-) -> Option<T> {
-    match catch_unwind(work) {
-        Ok(Ok(value)) => Some(value),
-        Ok(Err(error)) => {
-            eprintln!("SkylineVice {stage} refused: {error:#}");
-            None
-        }
-        Err(_) => {
-            eprintln!("SkylineVice {stage} panicked");
-            None
-        }
-    }
-}
+pub(super) use crate::startup_guard::effect_bridge_result;
 
 const POST_DEFAULT_CPU_TABLES: [(usize, usize); 7] = [
     (0x0c04_21b0, 0x280),

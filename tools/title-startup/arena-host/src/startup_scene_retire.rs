@@ -1,8 +1,8 @@
 //! Scene-target teardown at the engine's logical publication groups.
 use super::{
     SCENE_ATTACHMENTS, SCENE_DEPTH_ALIASES, SCENE_RW_MIPS, SCENE_STORAGE, SCENE_TARGETS,
-    effect_bridge_result,
 };
+use crate::startup_guard::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 
 // ELF publication cells, in native alias-before-root unpublish order.
