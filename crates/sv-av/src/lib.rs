@@ -5,6 +5,7 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 pub mod audio_out2;
+pub mod audio_witness;
 pub mod display;
 pub mod startup_audioout_adapter;
 pub mod startup_input;

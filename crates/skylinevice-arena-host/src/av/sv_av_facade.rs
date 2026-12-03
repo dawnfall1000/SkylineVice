@@ -24,6 +24,25 @@ pub unsafe extern "C" fn skylinevice_audio_out2_close(handle: *mut c_void) {
     unsafe { audio_out2::skylinevice_audio_out2_close(handle) }
 }
 
+/// Provider-side hook for the title PCM witness (`SKYLINEVICE_TRACE_WITNESS=1`). Resolved by
+/// name from the AudioOut2 mixer (`audio-out2-port-witness-anyps5.patch`); read-only.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn skylinevice_audio_out2_witness_port(
+    port: u32,
+    port_type: u32,
+    channels: u32,
+    int16: u32,
+    frames: u32,
+    data: *const c_void,
+    volume: *const f32,
+) {
+    unsafe {
+        sv_av::audio_witness::skylinevice_audio_out2_witness_port(
+            port, port_type, channels, int16, frames, data, volume,
+        )
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out_open(
     frequency: u32,
