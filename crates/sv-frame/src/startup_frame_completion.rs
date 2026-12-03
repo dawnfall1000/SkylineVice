@@ -29,6 +29,7 @@ use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use crate::startup_sync_owner::{PAUSE_LIMIT, PauseGuard, WAIT_SLICE, describe_stamp, pump_labels};
 
 pub const LANES: usize = 16;
 /// E3BED00 holds 13 published lanes (0851A0E1..0851A0F9).
@@ -408,17 +409,46 @@ pub unsafe fn frame_completion_wait(
                 }
             };
             // Wait outside the lock so native submitters can make progress.
+            // Bounded slices: the engine watchdog (30 s pump heartbeat) is
+            // paused through its own guard cell while the GPU timeline is
+            // pending, for at most PAUSE_LIMIT, so a hung GPU still ends in the
+            // engine's kill with a diagnostic here instead of a silent hang.
+            // The retire chain is RetireRetailFrameResultAndAdvance 0852235D
+            // -> 02DE7C20 -> 00255CC0.
             let semaphores = [gate.0];
             let values = [gate.1];
-            unsafe {
-                device.wait_semaphores(
-                    &vk::SemaphoreWaitInfo::default()
-                        .semaphores(&semaphores)
-                        .values(&values),
-                    u64::MAX,
-                )
+            let started = std::time::Instant::now();
+            let mut pause = unsafe { PauseGuard::new(image, PAUSE_LIMIT) };
+            let mut logged = 0u64;
+            loop {
+                match unsafe {
+                    device.wait_semaphores(
+                        &vk::SemaphoreWaitInfo::default()
+                            .semaphores(&semaphores)
+                            .values(&values),
+                        WAIT_SLICE.as_nanos() as u64,
+                    )
+                } {
+                    Ok(()) => break,
+                    Err(vk::Result::TIMEOUT) => {
+                        let paused = pause.tick();
+                        let secs = started.elapsed().as_secs();
+                        if secs >= 2 && secs / 5 >= logged {
+                            logged = secs / 5 + 1;
+                            eprintln!(
+                                "SkylineVice frame wait on {} pending for {secs}s (engine watchdog {})",
+                                describe_stamp(stamp),
+                                if paused { "paused" } else { "NOT paused" }
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        return Err(error).context("wait for completion timeline");
+                    }
+                }
             }
-            .context("wait for completion timeline")?;
+            drop(pause);
+            let _ = pump_labels();
         }
     })
 }
