@@ -216,21 +216,9 @@ pub unsafe extern "sysv64" fn skylinevice_guard_taa_transient_use(
     image: *const u8,
     receiver: usize,
     slot: usize,
+    site: u32,
 ) -> u32 {
-    if crate::startup_witness_trace::enabled()
-        && crate::startup_witness_trace::first("taa2_transient_use", slot as u64)
-    {
-        let site = match slot {
-            0x60 => 0x062E_BB6D,
-            0x78 => 0x062E_C6DE,
-            _ => 0x062E_CB84, // +58 is shared by 062ECB84 and 062ECBB8
-        };
-        let wrapper = if receiver != 0 { unsafe { read::<usize>(receiver, slot) } } else { 0 };
-        crate::startup_witness_trace::emit("g8", site, "taa2_transient_consumer", format_args!(
-            "slot={slot:#x} receiver={receiver:#x} wrapper={wrapper:#x} mode={}",
-            if image.is_null() { 0xff } else { unsafe { read::<u8>(image.addr(), 0x0e39_4158) } }));
-    }
-    effect_bridge_result("guard TAA2 transient base use", || {
+    let result = effect_bridge_result("guard TAA2 transient base use", || {
         let state = PAIR.lock().ok().context("TAA2 base target lock poisoned")?;
         let Some(pair) = state
             .as_ref()
@@ -258,5 +246,16 @@ pub unsafe extern "sysv64" fn skylinevice_guard_taa_transient_use(
         }
         anyhow::bail!("unexpected TAA2 base wrapper at use +{slot:x}");
     })
-    .unwrap_or(2)
+    .unwrap_or(2);
+    if crate::startup_witness_trace::enabled()
+        && crate::startup_witness_trace::first("taa2_transient_use", (u64::from(site) << 32) | u64::from(result))
+    {
+        let slot_valid = SLOTS.iter().any(|&(root, sampled)| root == slot || sampled == slot);
+        let wrapper = if receiver != 0 && slot_valid { unsafe { read::<usize>(receiver, slot) } } else { 0 };
+        let other_root = if receiver != 0 && site == 0x062E_CB84 { unsafe { read::<usize>(receiver, 0x70) } } else { 0 };
+        crate::startup_witness_trace::emit("g8", site, "taa2_transient_consumer", format_args!(
+            "slot={slot:#x} receiver={receiver:#x} wrapper={wrapper:#x} other_root={other_root:#x} mode={} status={result}",
+            if image.is_null() { 0xff } else { unsafe { read::<u8>(image.addr(), 0x0e39_4158) } }));
+    }
+    result
 }

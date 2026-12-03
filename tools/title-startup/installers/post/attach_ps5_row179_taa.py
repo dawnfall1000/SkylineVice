@@ -167,6 +167,8 @@ def install_row179_taa(scene_code, scene_code_rva, export_iat_rva, app_retarget)
         def emit(t):
             t.emit(_move("rsi", receiver))
             t.emit(b"\xba" + struct.pack("<I", slot))
+            if symbol == "transient_use_guard":
+                t.emit(b"\xb9" + struct.pack("<I", elf))  # ECX: original reader, not the shared slot.
             t.image()
             t.call(symbol)
             t.emit("83f801")

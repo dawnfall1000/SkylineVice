@@ -15,8 +15,8 @@
 //!    `key -> record` into the shared cache (growing it through
 //!    `GrowRenderConfigurationBuckets` 0x0252EEB0 at the 75% load point),
 //!    clears and frees the pending table through the bucket allocator
-//!    0x0E7911B0, then releases both. Unclaimed (stock-replayed) interns on the
-//!    menu path therefore leave a non-zero pending capacity at every frame end.
+//!    0x0E7911B0, then releases both. Unclaimed stock interns can leave a
+//!    non-zero pending capacity; empty frames must not invent promotions.
 //! 2. **Deferred release ring** (0x02DE7CB0..0x02DE7D2E). Engine objects whose
 //!    last reference drops during a frame are queued at the producer cursor
 //!    0x0E3B53A4 of the 4096-entry ring 0x0E3B53B0 (lock 0x0E3B5380). Each
@@ -26,7 +26,7 @@
 //!    `0x0E3BD3C0[2]`, retire cursor 0x0E3BD3D8 and push cursor 0x0E3BD3DC.
 //!    Native frames carry no console submit stamp; only stock drains
 //!    (0x0113D5B5, 0x0113E135, 0x064DAAD3, 0x0852FA75) push the `-1` marker.
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
 // PE RVAs (ELF VA + 0x10000).
@@ -323,7 +323,12 @@ impl DeferredReleases {
                     Ok((next, marker, None))
                 } else {
                     ensure!(next != write, "deferred release ring has no preceding frame marker at epoch {}: consumer {read}, producer {write}", self.epoch);
-                    let (vtable, target) = release_slot_two(image, object)?;
+                    let (vtable, target) = release_slot_two(image, object).with_context(|| {
+                        format!(
+                            "deferred release epoch {} cursor {next:#x}/{write:#x} object {object:#x}",
+                            self.epoch,
+                        )
+                    })?;
                     unsafe { consumer.write(next) };
                     Ok((next, write, Some((object, vtable, target))))
                 }
@@ -341,7 +346,10 @@ impl DeferredReleases {
                 }
                 return Ok(released);
             };
-            if witness && crate::startup_witness_trace::first("deferred_release_vtbl", vtable as u64) {
+            if witness && crate::startup_witness_trace::first(
+                "deferred_release_vtbl_target",
+                crate::startup_witness_trace::key_of(&format!("{vtable:x}:{target:x}")),
+            ) {
                 let base = image as usize;
                 let elf = crate::startup_witness_trace::elf_va;
                 crate::startup_witness_trace::emit("g1", 0x02DE_7CD6, "deferred_release_object", format_args!(

@@ -79,6 +79,9 @@ def install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_ret
 
     def recreate(thunk, stock):
         cold = mode_zero_branch(thunk)
+        # The nonzero-mode recreate is still guarded. Report the exact cut
+        # and receiver before the guard refuses; keep the cold stock call.
+        call(thunk, _GUARD, "4889deba39244906")  # RSI = RBX, EDX = ELF site.
         thunk.raw("0f0b")
         thunk.bind([cold])
         thunk.raw("9d488da42480000000")
@@ -100,7 +103,7 @@ def install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_ret
     ):
         def guard(thunk, before):
             cold = mode_zero_branch(thunk)
-            call(thunk, _GUARD, arguments)
+            call(thunk, _GUARD, arguments + "ba" + elf.to_bytes(4, "little").hex())
             mode_zero_rejoin(thunk, cold)
             thunk.code.extend(before)
             thunk.rel("e9", elf + _PE_OFFSET + len(before))

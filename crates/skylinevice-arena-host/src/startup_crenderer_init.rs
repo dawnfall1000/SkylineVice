@@ -367,10 +367,14 @@ pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
                 Admission::Stop(reason) => format!("stop:{reason}"),
                 Admission::Native { .. } => "native".to_string(),
             };
-            if crate::startup_witness_trace::first("crenderer_key_transfer", crate::startup_witness_trace::key_of(&format!("{pending}{outcome}"))) {
+            let trigger = unsafe { (guest(image, 0x0BF1_3920)? as *const u8).read() };
+            if crate::startup_witness_trace::first(
+                "crenderer_key_transfer",
+                crate::startup_witness_trace::key_of(&format!("{trigger}:{pending}:{outcome}")),
+            ) {
                 crate::startup_witness_trace::emit("g8", 0x06F6_C49B, "crenderer_key_upload", format_args!(
-                    "ctx_pending={pending:#x} cell={cell:#x} dst_obj={:#x} aux={:#x} outcome={outcome}",
-                    records.dst_obj, object.as_ref().map_or(0, |o| o.aux)));
+                    "trigger={trigger:#x} ctx={ctx:#x} ctx_pending={pending:#x} cell={cell:#x} dst_obj={:#x} src_ptr={:#x} aux={:#x} outcome={outcome}",
+                    records.dst_obj, records.src_ptr, object.as_ref().map_or(0, |o| o.aux)));
             }
         }
         match admission {
