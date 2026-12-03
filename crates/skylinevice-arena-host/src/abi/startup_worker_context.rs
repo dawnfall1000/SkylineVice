@@ -42,6 +42,12 @@ pub(crate) struct WorkerStartupContext {
     pub(crate) post_default: Option<PostDefaultContext>,
     pub(crate) app_output: Option<AppOutputFacts>,
     pub(crate) primary_output: Option<SharedOutput>,
+    /// Early im publishes before the app output exists; its composition prebuild waits here
+    /// until the primary output is created, and runs before the first frame can record.
+    pub(crate) pending_composition: Option<(
+        Arc<crate::startup_effect_readiness::EffectReadiness>,
+        crate::startup_default_tail::EarlyImUse,
+    )>,
     pub(crate) clear_configurations: Option<StartupClearConfigurations>,
     pub(crate) camera_preparation: Option<StartupCamera>,
     pub(crate) text: Option<StartupText>,

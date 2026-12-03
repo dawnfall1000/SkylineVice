@@ -667,12 +667,20 @@ pub unsafe extern "sysv64" fn skylinevice_publish_early_im(image: *const u8) -> 
             })?;
             Ok((owner, Arc::clone(&effects.readiness), early.clone()))
         })?;
-        let output = WORKER_CONTEXT.with_borrow(|context| {
-            context.primary_output.clone().context("missing early im output")
-        })?;
-        // No archive, renderer-pool, or frame lock during Vulkan pipeline creation.
-        output.lock().ok().context("early im output lock poisoned")?
-            .prebuild_composition(&readiness, &early)?;
+        let output = WORKER_CONTEXT.with_borrow(|context| context.primary_output.clone());
+        match output {
+            // No archive, renderer-pool, or frame lock during Vulkan pipeline creation.
+            Some(output) => output
+                .lock()
+                .ok()
+                .context("early im output lock poisoned")?
+                .prebuild_composition(&readiness, &early)?,
+            // Stock order publishes early im before the app primary extent creates the output;
+            // the prebuild runs there, before any frame records.
+            None => WORKER_CONTEXT.with_borrow_mut(|context| {
+                context.pending_composition = Some((Arc::clone(&readiness), early.clone()));
+            }),
+        }
         with_effect_owner(|archive, owner| {
             let tail = archive.composition.default_tail.as_mut().context("missing default tail")?;
             ensure!(key == owner && !tail.early_im_published && tail.prepared.early_im == early,
@@ -3543,6 +3551,17 @@ pub unsafe extern "sysv64" fn skylinevice_app_primary_extent(image: *const u8) -
             output.color_space,
             output.title_mode,
         );
+        let pending = WORKER_CONTEXT.with_borrow_mut(|context| context.pending_composition.take());
+        if let Some((readiness, early)) = pending {
+            // No archive, renderer-pool, or frame lock during Vulkan pipeline creation.
+            primary_output
+                .lock()
+                .ok()
+                .context("app primary output lock poisoned")?
+                .prebuild_composition(&readiness, &early)
+                .context("deferred early im composition prebuild")?;
+            eprintln!("SkylineVice prebuilt the deferred early im composition pipeline at app output creation");
+        }
         WORKER_CONTEXT.with_borrow_mut(|context| {
             context.app_output = Some(output);
             context.primary_output = Some(primary_output);
