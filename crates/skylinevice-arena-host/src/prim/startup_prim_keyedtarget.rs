@@ -1240,6 +1240,13 @@ pub(crate) unsafe fn entry_bridge(
     let reg = |at: usize| unsafe { get::<u64>(spill, at) };
     let Some(caller) = (unsafe { admitted_caller(image, entry, reg(spill::RET) as usize, rbp, hooks.extra_caller) })
     else {
+        if crate::startup_witness_trace::enabled() {
+            let ret = crate::startup_witness_trace::elf_va(image, reg(spill::RET) as usize);
+            if crate::startup_witness_trace::first("keyedtarget_unadmitted", (u64::from(entry) << 32) | u64::from(ret)) {
+                crate::startup_witness_trace::emit("g9", ret, "keyedtarget_unadmitted_return",
+                    format_args!("ret={ret:08X} entry={entry:08X} key={:#x}", reg(spill::RDI)));
+            }
+        }
         return STOCK;
     };
     let key = reg(spill::RDI) as u32;

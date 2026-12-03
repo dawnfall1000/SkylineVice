@@ -697,6 +697,12 @@ fn build_pipeline(
     blend: vk::PipelineColorBlendAttachmentState,
     depth: &vk::PipelineDepthStencilStateCreateInfo<'_>,
 ) -> Result<PipelineSet> {
+    if crate::startup_witness_trace::enabled() {
+        let text = format!("{key:?}");
+        if crate::startup_witness_trace::first("reader_pipeline_key", crate::startup_witness_trace::key_of(&text)) {
+            crate::startup_witness_trace::emit("g11", 0, "reader_pipeline_key", format_args!("key={text}"));
+        }
+    }
     let state = &key.state;
     unsafe {
         let vs = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&lowered.spirv[0]), None)?;

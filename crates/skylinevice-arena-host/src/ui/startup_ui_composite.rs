@@ -392,6 +392,9 @@ pub(crate) fn build_fade_pipeline(
     readiness: &crate::startup_effect_readiness::EffectReadiness,
     format: vk::Format,
 ) -> Result<ProgressPipeline> {
+    if crate::startup_witness_trace::enabled() && crate::startup_witness_trace::first("fade_pipeline_format", format.as_raw() as u64) {
+        crate::startup_witness_trace::emit("g11", 0, "fade_pipeline_format", format_args!("format={format:?}"));
+    }
     let attachment = [fade_blend_attachment()];
     let blend = fade_pipeline_state(&attachment);
     // Raster preset 1: fill, no culling, no depth clamp (startup_output RETAIL_RASTER_DEFAULTS[1]).

@@ -1853,7 +1853,17 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *mut u64, which: u32) -> u32 {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(image, frame, which))) {
-        Ok(Ok(s)) => s,
+        Ok(Ok(s)) => {
+            if s == STOCK && crate::startup_witness_trace::enabled() {
+                let slot = if which == WHICH_TEXTURE_BACKING { F_STACK_TAIL8 - 1 } else { F_STACK - 1 };
+                let ret = crate::startup_witness_trace::elf_va(image, unsafe { arg(frame, slot) } as usize);
+                if crate::startup_witness_trace::first("texfamily_stock", (u64::from(which) << 32) | u64::from(ret)) {
+                    crate::startup_witness_trace::emit("g9", ret, "texfamily_stock_return", format_args!(
+                        "ret={ret:08X} which={which} caller_admitted={}", caller_admitted(image, frame, which) as u8));
+                }
+            }
+            s
+        }
         Ok(Err(e)) => {
             eprintln!("texfamily({which}): {e:#}");
             STOCK

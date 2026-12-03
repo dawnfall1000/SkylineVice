@@ -231,6 +231,14 @@ pub(crate) unsafe fn promote_render_configurations(image: *mut u8) -> Result<u32
     })();
     unsafe { unlock(image.add(MUTATION_LOCK)) };
     unsafe { release(image.add(GATE)) };
+    if crate::startup_witness_trace::enabled() {
+        static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let call = CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+        if call <= 16 || call.is_power_of_two() {
+            let outcome = match &result { Ok(n) => format!("promoted={n}"), Err(e) => format!("error={e:#}") };
+            crate::startup_witness_trace::emit("g1", 0x0852_239A, "render_config_promote", format_args!("call={call} {outcome}"));
+        }
+    }
     result
 }
 
@@ -287,10 +295,24 @@ impl DeferredReleases {
             unsafe { consumer.write_unaligned(next) };
             let object = unsafe { image.add(RING + 8 * next as usize).cast::<usize>().read_unaligned() };
             if object == 0 {
+                if crate::startup_witness_trace::enabled() {
+                    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    let run = RUNS.fetch_add(1, Ordering::Relaxed) + 1;
+                    if released != 0 || run <= 4 || run.is_power_of_two() {
+                        crate::startup_witness_trace::emit("g1", 0x02DE_7CB0, "deferred_release_run", format_args!("run={run} released={released}"));
+                    }
+                }
                 return released;
             }
             let vtable = unsafe { (object as *const usize).read() };
             let callback: Release = unsafe { std::mem::transmute::<usize, Release>((vtable as *const usize).add(2).read()) };
+            if crate::startup_witness_trace::enabled() && crate::startup_witness_trace::first("deferred_release_vtbl", vtable as u64) {
+                let base = image as usize;
+                crate::startup_witness_trace::emit("g1", 0x02DE_7CD6, "deferred_release_object", format_args!(
+                    "object={object:#x} vtable={:08X} slot2={:08X}",
+                    crate::startup_witness_trace::elf_va(base, vtable),
+                    crate::startup_witness_trace::elf_va(base, callback as usize)));
+            }
             unsafe { callback(object) };
             released += 1;
         }

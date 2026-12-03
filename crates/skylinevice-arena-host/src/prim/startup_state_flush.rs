@@ -186,6 +186,14 @@ pub(crate) unsafe fn state_flush_entry(site: u32, ctx: usize, dirty: u64) -> u32
         }
     };
     count(status);
+    if status == STOCK && crate::startup_witness_trace::enabled() {
+        let stock = C_STOCK.load(Ordering::Relaxed);
+        if stock.is_power_of_two() || crate::startup_witness_trace::first("state_flush_stock_site", u64::from(site)) {
+            crate::startup_witness_trace::emit("g9", site, "state_flush_stock", format_args!(
+                "ctx={ctx:#x} dirty={dirty:#x} stock={stock} native={} stop={}",
+                C_NATIVE.load(Ordering::Relaxed), C_STOP.load(Ordering::Relaxed)));
+        }
+    }
     status
 }
 

@@ -208,6 +208,16 @@ unsafe fn blit_pipeline(
         return Ok(Arc::clone(hit));
     }
     // Build outside the lock; a racing builder's duplicate is dropped.
+    // Round-25 witness (diagnostic, SKYLINEVICE_TRACE_WITNESS=1): the live key that
+    // a prebuild_regular_blit caller must reproduce. Cache misses only.
+    if std::env::var_os("SKYLINEVICE_TRACE_WITNESS").is_some_and(|v| v == "1") {
+        use std::io::Write;
+        let line = format!(
+            "R25W pkg=g11 site=00000000 tag=regular_blit_pipeline_key src=native key=format={:?} sample_mask={:#x} blend_slot={:02x?} blend_mask={:#x} shaders={:#x}\n",
+            key.format, key.sample_mask, key.blend.slot, key.blend.context_mask, key.shaders
+        );
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
+    }
     let built = Arc::new(unsafe { BlitPipeline::create(device, format, shaders, draw)? });
     let mut guard = BLIT_PIPELINES
         .lock()

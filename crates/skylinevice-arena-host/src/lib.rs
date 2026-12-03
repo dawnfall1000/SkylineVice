@@ -3,6 +3,8 @@
 use std::ffi::{c_char, c_void};
 #[path = "abi/startup_arena_composition.rs"]
 mod startup_arena_composition;
+#[path = "abi/startup_witness_trace.rs"]
+mod startup_witness_trace;
 #[path = "abi/startup_quality_live.rs"]
 mod startup_quality_live;
 #[path = "sched/startup_row180_smh_bridge.rs"]

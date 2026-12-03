@@ -685,6 +685,16 @@ impl UiDrawPipelines {
         if let Some(entry) = self.entries.get(&key) {
             return Ok(Arc::clone(entry));
         }
+        if crate::startup_witness_trace::enabled() {
+            let text = format!(
+                "textured={} stride={} position={:?} blend_slot={:02x?} blend_mask={:#x} depth_stencil={:02x?} cull={:?} topology={:?} formats={:?} samples={:?} sample_mask={:#x}",
+                key.textured, key.stride, key.position, key.blend.slot, key.blend.context_mask, key.depth_stencil.0,
+                key.cull, key.topology, key.formats, key.samples, key.sample_mask
+            );
+            if crate::startup_witness_trace::first("ui_draw_pipeline_key", crate::startup_witness_trace::key_of(&text)) {
+                crate::startup_witness_trace::emit("g11", 0, "ui_draw_pipeline_key", format_args!("key={text}"));
+            }
+        }
         let device = &self.device;
         let mut result = Pipeline {
             device: device.clone(),

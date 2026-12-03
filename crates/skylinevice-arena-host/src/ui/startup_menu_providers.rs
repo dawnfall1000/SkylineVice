@@ -131,7 +131,7 @@ impl Drop for PipelineSet {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 struct PipelineKey {
     kind: Kind,
     color: vk::Format,
@@ -575,6 +575,12 @@ fn lower(state: &State, kind: Kind) -> Result<Shaders> {
 }
 
 fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shaders, blend: vk::PipelineColorBlendAttachmentState, depth: &vk::PipelineDepthStencilStateCreateInfo<'_>) -> Result<PipelineSet> {
+    if crate::startup_witness_trace::enabled() {
+        let text = format!("{key:?}");
+        if crate::startup_witness_trace::first("menu_pipeline_key", crate::startup_witness_trace::key_of(&text)) {
+            crate::startup_witness_trace::emit("g11", 0, "menu_pipeline_key", format_args!("key={text}"));
+        }
+    }
     let mut set = PipelineSet {
         device: device.clone(),
         pipeline: vk::Pipeline::null(),

@@ -1,0 +1,781 @@
+#!/usr/bin/env python3
+"""Generate tools/boot/r25-witness.cdb and its manifest from one witness spec.
+
+Diagnostic only (round 25, package w1). Every site is an original ELF virtual
+address. PE RVA = ELF VA + 0x10000. The generator:
+
+* decodes the instruction at each site from eboot.elf (capstone) and checks the
+  optional expected mnemonic/operand text, so a typo cannot land a breakpoint
+  inside an instruction;
+* optionally classifies each site against an attached (staged) PE as
+  ``stock`` (instruction bytes identical to the ELF), ``patch-start`` (bytes
+  differ, previous byte unchanged, first byte E9/E8/FF/CC) or ``inside-patch``
+  (refused: a breakpoint there would split an installer's jump);
+* emits a runtime byte guard per site, so a different staged PE leaves the site
+  unarmed (``R25W_NOT_ARMED``) instead of corrupting a patch;
+* guards every memory read with ``$vvalid`` (nested by dereference depth), so a
+  bad pointer prints ``unreadable=N`` and the breakpoint still resumes (a failed
+  expression would otherwise stop the command before ``gc`` and hang the boot).
+
+Usage:
+  py -3.12 -I tools/boot/r25_witness_gen.py --elf D:/SkylineVice/_decomp/ps5-retail/eboot.elf \
+      [--pe <attached retail.exe>] [--out tools/boot/r25-witness.cdb] \
+      [--manifest tools/boot/r25-witness-manifest.tsv]
+
+Reserved by the generated script: breakpoint IDs 4200-4999, pseudo-registers
+$t0-$t13 and $t15-$t18 ($t14 belongs to ps5-menu.cdb, $t19 to ps5-survey.cdb).
+Do not combine it with ps5-menu-postgroup-witness.cdb, menu-milestone-witness.cdb,
+deferred-witness.cdb or the pad/audio witness files: it already carries their
+relevant sites and would collide on addresses and registers.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import struct
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+PE_DELTA = 0x10000
+BP_FIRST = 4200
+BP_LAST = 4998  # 4999 is the title PCM witness
+# $t0..$t6 are scratch for the title PCM loop (copied from ps5-menu-audio-pcm-witness.cdb).
+COUNTER_REGS = ["t7", "t8", "t9", "t10", "t11", "t12", "t13", "t15", "t16", "t17", "t18"]
+
+
+# --------------------------------------------------------------------------- spec
+@dataclass
+class W:
+    pkg: str
+    site: int
+    tag: str
+    kind: str = "at"  # at | call | hit | change
+    fields: list = field(default_factory=list)  # (name, masm expr, fmt 'p'|'x')
+    budget: int = 1
+    cond: str | None = None
+    post: bool | None = None  # call: also break on the return address (default True)
+    post_fields: list = field(default_factory=list)
+    expect: str | None = None  # substring of "mnemonic op_str"
+    note: str = ""
+    raw_cmd: str | None = None  # fully custom command (already escaped for the bp string)
+
+
+def G(va: int) -> str:
+    """Absolute address of an ELF VA in the staged image."""
+    return f"retail+0x{va + PE_DELTA:x}"
+
+
+def q(name, expr):
+    return (name, expr, "p")
+
+
+def d(name, expr):
+    return (name, expr, "x")
+
+
+def dump(prefix, base, count, step=8):
+    return [(f"{prefix}{i * step:x}", f"poi({base}+0x{i * step:x})", "p") for i in range(count)]
+
+
+def cells(*pairs):
+    """Global qwords/dwords: ('name', va, 'q'|'d')."""
+    out = []
+    for name, va, kind in pairs:
+        out.append((name, f"poi({G(va)})" if kind == "q" else f"dwo({G(va)})", "p" if kind == "q" else "x"))
+    return out
+
+
+FRAME_WORDS = cells(
+    ("w7BBAAC", 0x0E7BBAAC, "d"), ("w7BB960", 0x0E7BB960, "d"), ("w3BEB40", 0x0E3BEB40, "d"),
+    ("w3B5328", 0x0E3B5328, "d"), ("w3B532C", 0x0E3B532C, "d"), ("w3B5360", 0x0E3B5360, "d"),
+    ("w3BD3D8", 0x0E3BD3D8, "d"), ("w3BD3DC", 0x0E3BD3DC, "d"),
+)
+
+VFX_VBUFFER_SITES = [0x002F0F98, 0x002F1472, 0x0092161E, 0x020784B0, 0x02078521, 0x020814FD,
+                     0x023FDEFE, 0x064904D1, 0x02F9266D, 0x02F93028, 0x031D8AD6, 0x031D98FA, 0x06F6DAF2]
+VISIBILITY_SITES = [0x011D8BE6, 0x011DC21F, 0x011DC7E3, 0x011EC4B9, 0x02F921E7, 0x02F92362]
+SKY_SITES = [0x03C56F71, 0x03C57B90, 0x03C62835, 0x081D80BC, 0x081D80EE]
+SKELETON_BRANCHES = [0x03C5E896, 0x03C5E89D, 0x03C5E8C0, 0x03C5E8DC, 0x03C5EEFA, 0x03C5EF01, 0x03C5EF12,
+                     0x03C5EF50, 0x03C5EF5E, 0x03C5EF7A, 0x03C5EF81, 0x03C5EFA2, 0x03C5EFCC, 0x03C5EFD1,
+                     0x03C5F069]
+KEYED_040C3AA0 = [0x040C3B2F, 0x040C3B6C, 0x040C3BCD, 0x040C3C82, 0x040C3D37, 0x040C3DEC, 0x040C3E9E]
+AUX_014C9990 = [0x033126E8, 0x014CC721, 0x03C58288, 0x0394FC19, 0x0394FC6F]
+DEFERRED_PACKETS = [
+    (0x000284C2, "CX", 5), (0x00028928, "SH", 5), (0x00028948, "CX", 5), (0x00028984, "CX", 5),
+    (0x00028AD1, "UC", 5), (0x00028C20, "UC", 5), (0x00028D28, "draw", 5), (0x00028D55, "CX", 5),
+    (0x00028DC2, "CX", 5), (0x00028E25, "UC", 5), (0x0002B8E5, "CX", 3), (0x0002BD9B, "SH", 3),
+    (0x0002BDBB, "CX", 3), (0x0002BDE6, "SH", 3), (0x0002BE08, "CX", 3), (0x0002BE47, "CX", 3),
+    (0x0002BF0D, "UC", 3), (0x0002C04E, "UC", 3), (0x0002C134, "CX", 3), (0x0002C1B3, "CX", 3),
+    (0x0002C300, "UC", 3), (0x0002C387, "draw", 3), (0x0002DDBC, "materialize", 0), (0x0002E9DB, "CX", 6),
+    (0x0002EE8B, "SH", 6), (0x0002EEAB, "CX", 6), (0x0002EED6, "SH", 6), (0x0002EEF8, "CX", 6),
+    (0x0002EF8E, "UC", 6), (0x0002F0CF, "UC", 6), (0x0002F136, "CX", 6), (0x0002F238, "CX", 6),
+    (0x0002F295, "CX", 6), (0x0002F39D, "UC", 6), (0x0002F420, "draw", 6), (0x000382E7, "dispatch", 4),
+    (0x00038443, "dispatch", 4), (0x00040911, "SH", 2), (0x00040933, "CX", 2), (0x0004098A, "dispatch", 2),
+]
+# g14 caller rows (observed stock callers of the shared resource primitives). Generic call capture.
+G14_CALLS = [
+    0x011C2FC3, 0x014C6028, 0x014C78B8, 0x014C97A0, 0x014C98E0, 0x014C9BB4, 0x01A1B2F9, 0x01BC3EC4,
+    0x01BC668C, 0x01BC8981, 0x01BC975D, 0x025235BE, 0x025236D8, 0x025D3195, 0x025D3512, 0x025D3538,
+    0x025D355E, 0x025D3777, 0x025D37A1, 0x025D3D62, 0x025D3DB9, 0x025D5616, 0x025D5890, 0x025DB757,
+    0x025DB79F, 0x02994039, 0x0299406B, 0x029A01C6, 0x029A1F97, 0x029A22F8, 0x02BC008A, 0x02BC0C3A,
+    0x02C16F8E, 0x02C20281, 0x02C20AA7, 0x03113EC7, 0x03113FEB, 0x031140D7, 0x03305304, 0x03305734,
+    0x03305EE4, 0x03307868, 0x033E55CD, 0x033E5672, 0x03945CEB, 0x0394EDEC, 0x03950ACB, 0x03951228,
+    0x0395142E, 0x039514E9, 0x039515C4, 0x039545AE, 0x0398B28C, 0x03F70A87, 0x03F70AE8, 0x062E998B,
+    0x062E99EC, 0x08521A45, 0x08530402,
+]
+
+
+# Remaining open r24 witness rows (pkg, ELF sites, tag) captured generically.
+EXTRA_AUTO = [
+    ("g3", [0x064D89A6], "row180_shadowzcm_draw"),
+    ("g3", [0x064D8997], "row180_c28_billboards"),
+    ("g3", [0x064D740A], "row180_c15"),
+    ("g3", [0x064D7DD3], "row180_cascades"),
+    ("g3", [0x0650872B], "c11_alias_reader"),
+    ("g3", [0x02F38D1A, 0x02F38D35, 0x02F38D50, 0x0647CECD, 0x0647CEE8, 0x02F38D98, 0x02F38DB0, 0x02F36922,
+            0x02F3695B], "completion_record_shell_caller"),
+    ("g5", [0x00090804, 0x000908C4, 0x0009091D, 0x000909C5, 0x00090B38, 0x00090B42, 0x0196DAF4],
+     "transient_shader_constant_record"),
+    ("g5", [0x03709C18, 0x03C653D0], "pmt_material_load"),
+    ("g6", [0x0093F1E3], "meshlet_first_view_read"),
+    ("g6", [0x0131ACFC], "meshlet_cull_indirect"),
+    ("g6", [0x02993FB4], "meshlet_catalog_admission"),
+    ("g6", [0x02994262], "meshlet_resource_admission"),
+    ("g6", [0x0654D2A0], "terrain_prebuild_mount"),
+    ("g6", [0x0299DC8F], "seeded_river_texture"),
+    ("g6", [0x0354A982, 0x0354AC29, 0x0354AE80, 0x0354AEFB, 0x0354AFF0, 0x0354B049, 0x0354BCC8, 0x0354BD02,
+            0x0354BD12], "terrain_unported_recipe_read"),
+    ("g6", [0x0354AB6F, 0x0354AE19, 0x0354D139, 0x0354DB7B, 0x0354DE05, 0x0354DFAD, 0x0354E54F],
+     "terrain_later_dispatch"),
+    ("g6", [0x03745721, 0x03745CA4], "terrain_warmup_copy"),
+    ("g6", [0x05B9A335], "ped_late_setup"),
+    ("g6", [0x0608ACE8], "config_seeded_buffers"),
+    ("g6", [0x0608B345], "stream_owned_warmup"),
+    ("g6", [0x0650CC2D], "water_view_bank"),
+    ("g6", [0x0650CF76], "water_effect_resources"),
+    ("g6", [0x0650DA4B], "water_secondary_group"),
+    ("g6", [0x0699CB1C], "shared_asset_init"),
+    ("g6", [0x080F9CEB], "config_resource_materialization"),
+    ("g9", [0x0006E9BB, 0x00129898, 0x001298DA, 0x001298EB, 0x0012AE03, 0x0012AEF8, 0x0012AF76],
+     "state_flush_emitter_site"),
+    ("g9", [0x01BC7313], "aux_color_view_inner"),
+    ("g9", [0x025D59FD, 0x02C1F3F5], "texfamily_state_block_caller"),
+    ("g9", [0x03005990], "borrowed_page_texture"),
+    ("g9", [0x001945B0], "materialize_color_target_clear"),
+    ("g9", [0x025D58D0], "typed_grid_entry"),
+    ("g10", [0x0008E046], "ui_generic_draw_flush"),
+    ("g10", [0x00CD1604], "streaming_pool_arm"),
+    ("g10", [0x02D6A3DB], "known_root_alias"),
+    ("g11", [0x00001394, 0x000013C4, 0x00001405, 0x0000142E, 0x0000145B, 0x0000148C, 0x000014BD, 0x000014EE],
+     "device_builtin_shader_create"),
+    ("g11", [0x08514DC0], "intern_shader_stage_combination"),
+    ("g14", [0x00C82637, 0x00C82A04, 0x01357C38, 0x0135830F, 0x0135E49C, 0x01375AD4, 0x014CA5DB, 0x01BCB387,
+             0x01BCB390, 0x02C1F831, 0x02F38EEC, 0x0847ECFF, 0x08530C13], "pool_empty_or_pop_guard"),
+    ("g14", [0x029940CD, 0x029940F1, 0x02994150, 0x02994174, 0x029941E3, 0x029942B8, 0x02994310, 0x0299436E,
+             0x029943C6, 0x0299441E, 0x029A23FB, 0x029A24B8, 0x029A250F, 0x029A256A, 0x029A25EE, 0x029A2642,
+             0x0386A926, 0x040C3C27, 0x040C3CDC, 0x040C3D91, 0x040C3E46, 0x040C3EEF, 0x062E9A19, 0x062E9A82,
+             0x062E9B7B, 0x062E9BDC, 0x062E9C0C, 0x062E9C6D, 0x062E9CC3, 0x062E9D24, 0x062E9D8F, 0x062E9DF0,
+             0x062E9E20, 0x062E9E81], "resource_primitive_caller"),
+]
+
+
+def spec() -> list[W]:
+    s: list[W] = []
+    a = s.append
+    # ---------------------------------------------------------------- g1/g2 frame begin and end
+    a(W("g2", 0x0113C928, "regular_begin_result", budget=24, expect="test al, al",
+        fields=[d("al", "@al")] + FRAME_WORDS,
+        note="AL at 0113C928 per regular callback; frame-end refusal words BAAC/B960/EB40/5328/532C/5360/D3D8/D3DC"))
+    a(W("g2", 0x019889BF, "weak_renderer_ctx_hook", expect="call 0",
+        fields=cells(("cellA3E9CC0", 0x0A3E9CC0, "q"))))
+    a(W("g2", 0x06F684EA, "alternate_frame_setup_caller", "call", expect="call 0x318c870",
+        fields=[q("ret0", "poi(@rsp)-retail")]))
+    a(W("g2", 0x01988913, "pending_prior_timestamp", expect="cmp byte ptr [r15 + 0xc], 1",
+        fields=[q("ctx", "@r15"), d("c0C", "by(@r15+0xc)")] + dump("r15_", "@r15", 12)))
+    a(W("g2", 0x01988A1C, "packed_submission_accounting", expect="lock cmpxchg",
+        fields=[d("eax", "@eax"), d("ecx", "@ecx")] + cells(("w384150", 0x0E384150, "d"), ("w6B6668", 0x0E6B6668, "d"))))
+    a(W("g2", 0x01988A8B, "begin_latency_cpu_record", expect="mov rdi, qword ptr [rip",
+        fields=cells(("w758040", 0x0E758040, "d"), ("w3BEB40", 0x0E3BEB40, "d"), ("wABA4020", 0x0ABA4020, "d"))))
+    a(W("g2", 0x01988B39, "latency_tag_assertion_int41", expect="int 0x41",
+        fields=cells(("wABA4020", 0x0ABA4020, "d"), ("w3BEB40", 0x0E3BEB40, "d"))))
+    a(W("g2", 0x08521D23, "pacing_gpu_timestamp", "call", expect="call 0x8f68f40",
+        fields=cells(("w3BEB40", 0x0E3BEB40, "d"))))
+    a(W("g2", 0x019893E3, "begin_resource_lock_sweep", "call", expect="call 0x1050",
+        fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q")) + dump("lock_", G(0x0E3D1F00), 5)))
+    a(W("g2", 0x0198873E, "aux_targets_once", expect="mov rax, qword ptr fs:[0]",
+        fields=cells(("w3F1F60", 0x0E3F1F60, "d"), ("q3D1CD8", 0x0E3D1CD8, "q"), ("q3D1CE0", 0x0E3D1CE0, "q"))))
+    a(W("g2", 0x0318D74E, "scheduler_transition", expect="cmp eax, 3",
+        fields=[d("eax", "@eax")] + cells(("w7BB610", 0x0E7BB610, "d"), ("w7BB5B0", 0x0E7BB5B0, "d"),
+                                          ("w7BB5B4", 0x0E7BB5B4, "d"), ("w7BB5B8", 0x0E7BB5B8, "d"))))
+    a(W("g2", 0x08D57CC0, "release_retired_epoch_pair", "call", expect="call 0x39ced50",
+        fields=dump("pair_", G(0x0E7BB7A0), 4)))
+    a(W("g2", 0x0524F7DF, "warm_scheduler_once", expect="mov al, byte ptr [rip",
+        fields=cells(("bAF08870", 0x0AF08870, "d"), ("bAFA9500", 0x0AFA9500, "d"), ("qAF8D9F0", 0x0AF8D9F0, "q"),
+                     ("qAF8D9F8", 0x0AF8D9F8, "q"), ("qAF09C40", 0x0AF09C40, "q"))))
+    a(W("g2", 0x027520BD, "scheduler_request_clock_rows", expect="xchg byte ptr [rdi + 0x8a25a], al",
+        fields=[q("owner", "@rdi"), d("al", "@al"), q("o8A258", "poi(@rdi+0x8a258)")]))
+    a(W("g2", 0x0318D693, "pending_frame_compute", expect="mov rcx, qword ptr fs:[0]",
+        fields=[q("rax", "@rax"), q("rdx", "@rdx"), q("r13", "@r13")] + cells(("w6B6FEC", 0x0E6B6FEC, "d"))))
+    a(W("g2", 0x0318D908, "selected_late_frame_copy", expect="add r14, rax",
+        fields=[q("r14", "@r14"), q("rax", "@rax")] + cells(("wBF02F8C", 0x0BF02F8C, "d"), ("qBF02F58", 0x0BF02F58, "q"))))
+    a(W("g2", 0x0318D8D9, "pop_frame_progress_marker", expect="mov rcx, qword ptr [rbp - 0xd8]",
+        fields=cells(("w3F5374", 0x0E3F5374, "d"))))
+    a(W("g2", 0x02DE7D64, "deferred_cpu_ring_collision_int41", expect="int 0x41",
+        fields=cells(("w3BD3D8", 0x0E3BD3D8, "d"), ("w3BD3DC", 0x0E3BD3DC, "d"))))
+    a(W("g2", 0x02DE7CD6, "deferred_cpu_ring_callback", "call", budget=8, expect="call qword ptr [rax + 0x10]",
+        fields=[q("obj", "@rdi"), q("vptr_rva", "poi(@rdi)-retail")]))
+    # ---------------------------------------------------------------- g3 row 180 disarmed cuts
+    a(W("g3", 0x064D8979, "next4_call", "call", expect="call 0x394fd20",
+        post_fields=cells(("qC62BA98", 0x0C62BA98, "q"))))
+    a(W("g3", 0x0394FFAC, "next4_inner_alloc", "call", expect="call 0x2f3fb60",
+        post_fields=[d("al", "@al")]))
+    a(W("g3", 0x03864662, "c26_planner", "call", expect="call 0x3864800",
+        post_fields=cells(("qD6FF3F8", 0x0D6FF3F8, "q"))))
+    a(W("g3", 0x0642E807, "shadowzcm_wrapper", expect="mov r14, qword ptr [rax]",
+        fields=[q("rax", "@rax"), q("wrapper", "poi(@rax)")]))
+    a(W("g3", 0x0650871D, "c11_alias_reader_first", expect="mov rax, qword ptr [rip",
+        fields=[q("rsi", "@rsi"), q("rdi", "@rdi")]))
+    a(W("g3", 0x064D6A16, "row180_03819340", "call", expect="call 0x3819340"))
+    a(W("g3", 0x0633D99A, "weathering_reader_first", expect="mov rax, qword ptr [rip",
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rbx", "@rbx")]))
+    # ---------------------------------------------------------------- g4 rows 176/178
+    a(W("g4", 0x018E58FD, "b9_conditional_pass", expect="lea rsi, [rbp - 0x9f0]",
+        fields=[d("flags621", "by(@rbp-0x621)"), q("r12", "@r12")]))
+    a(W("g4", 0x062BAE96, "bind_postfx_scratch", expect="mov rax, qword ptr [rbx + 8]",
+        fields=[q("rbx", "@rbx"), q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx")] + dump("rbx_", "@rbx", 4)))
+    a(W("g4", 0x06493D9E, "bind_selected_postfx_recipe", expect="mov r14, r8",
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("r8", "@r8")]))
+    a(W("g4", 0x0649288C, "bind_postfx_bake_view", expect="mov rdx, qword ptr [r14 + 8]",
+        fields=[q("r14", "@r14"), q("view", "poi(@r14+8)")]))
+    a(W("g4", 0x06492439, "recreate_postfx_scratch", "call", expect="call 0x386aa00"))
+    a(W("g4", 0x0394DB16, "decoration_deferred_uv_providers", expect="mov dword ptr [r13 + 8], 0x150101",
+        fields=[q("r13", "@r13")] + dump("r13_", "@r13", 6)))
+    for site, tag, exp in [(0x0649D81C, "decoration_alloc_storage", "call qword ptr [rax]"),
+                           (0x0649DAEC, "decoration_alloc_blend_manager", "call qword ptr [rax]"),
+                           (0x0649C4EB, "decoration_open_aux_file", "call qword ptr [rax + 0x120]"),
+                           (0x0649DCDE, "decoration_settings_provider", "call rax"),
+                           (0x0649AFBE, "decoration_optional_chunk", "call qword ptr [rax + 0x10]"),
+                           (0x0649B06F, "decoration_optional_chunk_tail", "call qword ptr [rax + 0x10]")]:
+        a(W("g4", site, tag, "call", expect=exp))
+    a(W("g4", 0x03F70C00, "hdr_lut_capability", "call", expect="call 0x3f71360"))
+    # ---------------------------------------------------------------- g5 deferred ops (deferred-witness.cdb)
+    a(W("g5", 0x019886AF, "deferred_frame_input", fields=[q("gate", "@rcx")], note="survey-shared one-shot"))
+    a(W("g5", 0x01A21439, "deferred_menu_rollover", "call", expect="call 0x11f7180",
+        fields=[q("hal", "@r12"), q("ctx", "@rdi"), d("count", "dwo(@rdi+0x1e690)")]))
+    a(W("g5", 0x0645A4C6, "deferred_mirror_frontier",
+        fields=[q("ctx", "@r14")] + cells(("qBF1C260", 0x0BF1C260, "q"))))
+    a(W("g5", 0x011F7180, "deferred_rollover_entry", budget=6,
+        fields=[q("ctx", "@rdi"), q("caller", "poi(@rsp)-retail"), d("count", "dwo(@rdi+0x1e690)")]))
+    a(W("g5", 0x08534F70, "deferred_graphics_clear",
+        fields=[q("ctx", "@rdi"), q("caller", "poi(@rsp)-retail"), d("count", "dwo(@rdi+0x1e690)")]))
+    a(W("g5", 0x0026A900, "deferred_copy_entry",
+        fields=[q("ctx", "@rdi"), q("caller", "poi(@rsp)-retail"), d("count", "dwo(@rdi+0x1e690)")]))
+    a(W("g5", 0x00022DF0, "deferred_normalized", budget=16,
+        fields=[d("count", "@r11d"), q("grp", "@r15"), q("rdi", "@rdi"), q("rsi", "@rsi")] + dump("grp_", "@r15", 4)))
+    # Packet endpoints (DEFERRED_PACKETS) are kept for reference but not armed: the r24 gates need the
+    # normalized group words and tid/ctx pairs, which the sites above capture.
+    for va in VFX_VBUFFER_SITES:
+        a(W("g5", va, "vfx_vbuffer_consumer_hit", fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
+    for va in VISIBILITY_SITES:
+        a(W("g5", va, "visibility_consumer_hit", fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
+    for va in SKY_SITES:
+        a(W("g5", va, "sky_ambient_operand_hit", fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx")]))
+    a(W("g5", 0x03C64EC3, "pmt_entry_94", expect="cmp dword ptr [rbx + 0x94], -1",
+        fields=[q("entry", "@rbx"), d("e94", "dwo(@rbx+0x94)")]))
+    # ---------------------------------------------------------------- g6 rows 92/181
+    for site, tag, exp in [(0x0654D8E6, "row92_alloc_vcall", "call qword ptr [rax + 0x10]"),
+                           (0x0654D9E7, "row92_late_alloc_vcall", "call qword ptr [rax + 0x10]"),
+                           (0x0654DA43, "row92_progress_slot_a0", "call qword ptr [rax + 0xa0]"),
+                           (0x0654DA73, "row92_temp_callback", "call qword ptr [rax]"),
+                           (0x0654DA94, "row92_callback_58", "call qword ptr [r8 + 0x58]")]:
+        a(W("g6", site, tag, "call", expect=exp))
+    a(W("g6", 0x0654E6F2, "sps1_preset_row", "call", expect="call 0x3948fc0",
+        fields=[q("row", "@r15"), q("name", "poi(@rbp-0x180)"), q("selector", "poi(@rbp-0x200)")]))
+    a(W("g6", 0x00573507, "index_member_dispatch", expect="jmp rax",
+        fields=[q("target_rva", "@rax-retail"), q("rdi", "@rdi")]))
+    a(W("g6", 0x059AD9B5, "optional_mode0_worker", expect="jmp 0xa6be20",
+        fields=[d("edi", "@edi")] + cells(("qB073EC8", 0x0B073EC8, "q"))))
+    a(W("g6", 0x0354A781, "terrain_feedback_setup", "call", expect="call 0x920b80",
+        fields=cells(("qC36C2D0", 0x0C36C2D0, "q"), ("qC36C2C0", 0x0C36C2C0, "q"))))
+    a(W("g6", 0x0354D615, "terrain_indirection_clear", "call", expect="call 0x920b80",
+        fields=cells(("qC36C2D0", 0x0C36C2D0, "q"), ("qC36C2C0", 0x0C36C2C0, "q"), ("qC36B9E8", 0x0C36B9E8, "q"))))
+    # ---------------------------------------------------------------- g7 post-group lifecycle
+    a(W("g7", 0x0449A4A3, "game_state", "change", budget=32, expect="cmp r14d, 0x10",
+        fields=[d("state", "@r14d")]))
+    a(W("g7", 0x018497D1, "pump_gate_byte", budget=4, expect="test al, al", fields=[d("al", "@al"), q("r13", "@r13")]))
+    a(W("g7", 0x061786C1, "gate_06178690", budget=4, expect="vucomiss xmm2, xmm1",
+        fields=[q("rsi", "@rsi"), d("f98_f32", "dwo(@rsi+0x98)"), q("q248", "poi(@rsi+0x248)")]))
+    a(W("g7", 0x01848C99, "handshake_polarity", expect="cmp byte ptr [rip",
+        fields=cells(("bAFAD5F4", 0x0AFAD5F4, "d"), ("qDCECDE8", 0x0DCECDE8, "q")) +
+        [d("owner_1b3", f"by(poi({G(0x0DCECDE8)})+0x1b3)")]))
+    a(W("g7", 0x0386A8FE, "keyedtarget_planner_enqueue", "call", expect="call 0x40d4180"))
+    a(W("g7", 0x040D479B, "texfamily_state_block_040D", "call", expect="call 0x1bcb3a0"))
+    for va in AUX_014C9990:
+        a(W("g7", va, "prim_misc_aux_caller", "call", expect="call 0x14c9990"))
+    a(W("g7", 0x0184DAF0, "frame_textures_entry", fields=[q("rdi", "@rdi"), q("caller", "poi(@rsp)-retail")]))
+    # ---------------------------------------------------------------- g8 pump / skeleton
+    a(W("g8", 0x02C248AB, "particle_ordinal_factory", "call"))
+    a(W("g8", 0x0386B69D, "taa2_immediate_selection", expect="je",
+        fields=[q("rbx", "@rbx"), q("r15", "@r15")] + cells(("w384158", 0x0E384158, "d"))))
+    for va, off in [(0x062EBB6D, 0x60), (0x062EC6DE, 0x78), (0x062ECB84, 0x58), (0x062ECBB8, 0x58)]:
+        a(W("g8", va, "taa2_transient_consumer", fields=[q("recv", "@r14"), q("slot", f"poi(@r14+0x{off:x})")]))
+    a(W("g8", 0x064B1A24, "hdr_listener_e0", "call", expect="call qword ptr [rax + 0xe0]"))
+    a(W("g8", 0x064B1A73, "renderer_listener_e0", "call", expect="call qword ptr [rax + 0xe0]"))
+    a(W("g8", 0x03229F2F, "mode8_parser_frontier", "call", expect="call rax"))
+    a(W("g8", 0x011B34CE, "mode8_parser_frontier", "call", expect="call qword ptr [r14]"))
+    a(W("g8", 0x011B6024, "mode8_parser_frontier", "call", expect="call qword ptr [r13 + 0x60]"))
+    a(W("g8", 0x06F6C49B, "crenderer_key_upload", "call", expect="call 0x26a900",
+        fields=cells(("bBF13920", 0x0BF13920, "d")) + [d("pending", "dwo(@rdi+0x1e690)")]))
+    a(W("g8", 0x0275054C, "particle_mode8_setup_resource", "call", expect="call 0x1bcbcd0"))
+    a(W("g8", 0x044A31F8, "recreate_output_bank", "call", expect="call 0x851deb0"))
+    a(W("g8", 0x03C5E790, "skeleton_init_mode", budget=4, expect="push rbp", fields=[d("edi", "@edi"), q("caller", "poi(@rsp)-retail")]))
+    for va in SKELETON_BRANCHES:
+        a(W("g8", va, "skeleton_branch_taken", "call", post=False))
+    # ---------------------------------------------------------------- g9 frame path
+    a(W("g9", 0x01A1E581, "cleanup_roots", "call", expect="call 0x1a1e5e0",
+        fields=cells(("qAF8D9F0", 0x0AF8D9F0, "q"), ("qAF8D9F8", 0x0AF8D9F8, "q"))))
+    for va in KEYED_040C3AA0:
+        a(W("g9", va, "keyedtarget_040C3AA0_return", "call", expect="call 0x386a690"))
+    a(W("g9", 0x041FDD03, "keyedtarget_storage_depth_caller", "call", expect="call 0x386a690"))
+    a(W("g9", 0x0184DE42, "aux_color_view_0184DE42", "call", expect="call 0x1bc71c0"))
+    a(W("g9", 0x0386A7B4, "aux_color_view_0386A7B4", "call", expect="call 0x1bc71c0"))
+    for va in (0x064EF65F, 0x064EF695, 0x064EF6CF):
+        a(W("g9", va, "texture_backing_064EF4E0", "call"))
+    a(W("g9", 0x002EDACE, "borrowed_stream_head", expect="mov rdi, qword ptr [rip",
+        fields=cells(("head", 0x0E376318, "q")) + [q("h80", f"poi(poi({G(0x0E376318)})+0x80)"),
+                                                    d("h88", f"dwo(poi({G(0x0E376318)})+0x88)"),
+                                                    d("h8C", f"dwo(poi({G(0x0E376318)})+0x8c)")]))
+    a(W("g9", 0x002EDAD5, "borrowed_stream_materialize", "call", expect="call 0x3004da0"))
+    # ---------------------------------------------------------------- g10 menu UI
+    a(W("g10", 0x00512C2A, "ordered_viewport", budget=2, expect="vmovups xmmword ptr [rcx + 0x1c0], xmm0",
+        fields=[q("rcx", "@rcx"), q("caller", "poi(@rsp)-retail")]))
+    a(W("g10", 0x00512F1B, "ordered_primitive_ring", "call", budget=4, expect="call 0x513d50"))
+    a(W("g10", 0x0051373D, "type_one_target_setup", "call", budget=2, expect="call 0x510d00"))
+    a(W("g10", 0x01A2043B, "ui_material_selector", "call", budget=12, expect="call 0x1a238b0",
+        fields=[d("selector", "@esi")]))
+    a(W("g10", 0x01A204F2, "ui_texture_bind", "call", budget=6, expect="call 0x1a22d20",
+        fields=[d("ordinal", "@esi"), d("cx", "@cx")] + dump("wrap_", "@rdi", 13)))
+    a(W("g10", 0x01A23A3B, "ui_linked_pass_recipe", budget=4, expect="movzx edx, byte ptr [r15 + 8]",
+        fields=[q("recipe", "@r15"), d("r8", "by(@r15+8)")] + dump("recipe_", "@r15", 4)))
+    a(W("g10", 0x01A22ECB, "ui_sampled_plane_slot", budget=6, expect="mov qword ptr [r13 + r15*8 + 0x40], r12",
+        fields=[q("ctx", "@r13"), q("slot", "@r15"), q("rec", "@r12")]))
+    a(W("g10", 0x01A21276, "ui_draw", "call", budget=3, expect="call 0x8df30",
+        post_fields=[q("r14", "@r14"), q("q12118", "poi(@r14+0x12118)")]))
+    a(W("g10", 0x01A21290, "ui_ref_exchange", budget=2, expect="mov rax, qword ptr [r12]", fields=[q("r12", "@r12")]))
+    a(W("g10", 0x026386ED, "store_request_v10", "call", expect="call qword ptr [rax + 0x10]"))
+    a(W("g10", 0x026386FF, "store_request_v18", "call", expect="call qword ptr [rax + 0x18]"))
+    a(W("g10", 0x026388C9, "store_streaming_service", "call", expect="call 0x21d14a0",
+        fields=[q("ret0", "poi(@rsp)-retail")]))
+    a(W("g10", 0x02FE24FB, "scaleform_mesh_source_v20", "call", expect="call qword ptr [rax + 0x20]"))
+    a(W("g10", 0x0297A200, "scaleform_cache_page_retire", expect="push rbp",
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("caller", "poi(@rsp)-retail")]))
+    # ---------------------------------------------------------------- g11 pipelines
+    a(W("g11", 0x024A26A3, "instance_culling_dispatch", "call", budget=4, expect="call qword ptr [rax + 0x168]",
+        fields=cells(("sel0BF6EC50", 0x0BF6EC50, "d")) + [d("sel54", f"by({G(0x0BF6EC54)})")]))
+    # ---------------------------------------------------------------- g13 pad
+    a(W("g13", 0x08422402, "title_pad_read", budget=6, expect="mov eax, esi",
+        cond="(@eax = 0) and $vvalid(@rbx+0x5b0,4) and $vvalid(@rbp-0xa0,8)",
+        fields=[d("connected", "dwo(@rbx+0x5b0)"), d("buttons", "dwo(@rbp-0xa0)"), d("sticks", "dwo(@rbp-0x9c)")]))
+    # ---------------------------------------------------------------- g14 memory and backing
+    for va in G14_CALLS:
+        a(W("g14", va, "resource_primitive_caller", "call"))
+    a(W("g14", 0x0847EC62, "heap_slab_claim", budget=4, expect="mov rax, qword ptr [rip",
+        fields=[q("rbx", "@rbx"), d("r14d", "@r14d")] + cells(("qAAF1C00", 0x0AAF1C00, "q"))))
+    a(W("g14", 0x0847ECCB, "heap_slab_rejoin", budget=4, expect="mov rax, qword ptr [rbp - 0x28]",
+        fields=[q("ptr", "poi(@rbp-0x28)")]))
+    a(W("g14", 0x00C82A60, "alternate_material_prepack", expect="push rbp",
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("caller", "poi(@rsp)-retail")]))
+    a(W("g14", 0x00C83EE6, "alternate_material_alias", "call", expect="call 0xc81bd0"))
+    a(W("g14", 0x011F7771, "rollover_span_submit", "call", expect="call 0xb44e0",
+        fields=[q("ctx28", "poi(@rdi+0x28)")]))
+    a(W("g14", 0x000B493C, "legacy_descriptor_table_read", expect="mov rcx, qword ptr [rip",
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
+    a(W("g14", 0x08D4E9F8, "shared_owner_storage", "call", expect="call 0x1bcbcd0"))
+    a(W("g14", 0x08D4EACE, "shared_storage_sampled_view", "call", expect="call 0x1bca490"))
+    a(W("g14", 0x03FB04DA, "bink_plane_backing", "call", expect="call 0x1bcbcd0"))
+    a(W("g14", 0x081A2498, "bink_plane_backing", "call", expect="call 0x1bcbcd0"))
+    a(W("g14", 0x03718DEC, "bink_plane_writer", expect="mov rcx, qword ptr [r14 + 0xb0]",
+        fields=[q("r14", "@r14"), q("b0", "poi(@r14+0xb0)")]))
+    a(W("g14", 0x089E0B6F, "bink_plane_consumer", expect="cmp byte ptr [r13 + 0x201], 1",
+        fields=[q("r13", "@r13"), d("b201", "by(@r13+0x201)")]))
+    a(W("g14", 0x0300625E, "borrowed_slab_configure", "call", expect="call 0x1bcc4e0"))
+    a(W("g14", 0x0300631C, "borrowed_normalized_view", "call", expect="call 0x1bcadb0"))
+    a(W("g14", 0x030068B2, "donor_alias_release", "call", expect="call 0x1bcbab0"))
+    a(W("g14", 0x03006A6B, "surviving_cache_residency", expect="mov r8, qword ptr [rbx]",
+        fields=[q("rbx", "@rbx"), q("r8", "poi(@rbx)")]))
+    a(W("g14", 0x0184DDFE, "borrowed_owner_frame_texture", "call", expect="call 0x1bcbcd0"))
+    # ---------------------------------------------------------------- second batch: remaining open witness rows
+    # Generic capture: a call site logs arguments/target and its return; any other site logs registers.
+    for pkg, sites, tag in EXTRA_AUTO:
+        for va in sites:
+            a(W(pkg, va, tag, "auto"))
+    a(W("g3", 0x064D8988, "c26_outer", "call", expect="call 0x3863e50",
+        post_fields=cells(("qD6FF3F8", 0x0D6FF3F8, "q"))))
+    return s
+
+
+# ------------------------------------------------------------------- ELF / PE access
+class Elf:
+    def __init__(self, path: Path):
+        self.b = path.read_bytes()
+        phoff, = struct.unpack_from("<Q", self.b, 0x20)
+        ent, num = struct.unpack_from("<HH", self.b, 0x36)
+        self.segs = []
+        for i in range(num):
+            t, fl, off, va, pa, fsz, msz, al = struct.unpack_from("<IIQQQQQQ", self.b, phoff + i * ent)
+            if t == 1:
+                self.segs.append((va, off, fsz, fl))
+
+    def read(self, va: int, n: int) -> bytes | None:
+        for v, o, fs, fl in self.segs:
+            if v <= va and va + n <= v + fs:
+                return self.b[o + va - v:o + va - v + n]
+        return None
+
+
+class Pe:
+    def __init__(self, path: Path):
+        self.b = path.read_bytes()
+        pe = struct.unpack_from("<I", self.b, 0x3C)[0]
+        nsec, = struct.unpack_from("<H", self.b, pe + 6)
+        opt, = struct.unpack_from("<H", self.b, pe + 20)
+        first = pe + 24 + opt
+        self.secs = []
+        for i in range(nsec):
+            vsz, va, rsz, raw = struct.unpack_from("<IIII", self.b, first + i * 40 + 8)
+            self.secs.append((va, max(vsz, rsz), raw, rsz))
+
+    def read(self, rva: int, n: int) -> bytes | None:
+        for va, size, raw, rsz in self.secs:
+            if va <= rva and rva + n <= va + rsz:
+                return self.b[raw + rva - va:raw + rva - va + n]
+        return None
+
+
+def decode(elf: Elf, va: int):
+    import capstone  # noqa: PLC0415
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    code = elf.read(va, 16)
+    if code is None:
+        return None
+    for ins in md.disasm(code, va):
+        return ins
+    return None
+
+
+# ------------------------------------------------------------------- MASM helpers
+MEMFN = re.compile(r"\b(poi|qwo|dwo|wo|by)\(")
+SIZES = {"poi": 8, "qwo": 8, "dwo": 4, "wo": 2, "by": 1}
+
+
+def mem_reads(expr: str):
+    """Yield (fn, inner, depth) for each memory function call in expr."""
+    out = []
+
+    def walk(text, depth):
+        i = 0
+        while True:
+            m = MEMFN.search(text, i)
+            if not m:
+                return
+            start = m.end()
+            level, j = 1, start
+            while level:
+                if text[j] == "(":
+                    level += 1
+                elif text[j] == ")":
+                    level -= 1
+                j += 1
+            inner = text[start:j - 1]
+            walk(inner, depth + 1)
+            out.append((m.group(1), inner, depth))
+            i = j
+    walk(expr, 0)
+    return out
+
+
+def guard_levels(exprs):
+    """Group $vvalid checks by nesting so each level only dereferences validated memory."""
+    levels: dict[int, list[str]] = {}
+    for e in exprs:
+        reads = mem_reads(e)
+        if not reads:
+            continue
+        maxd = max(r[2] for r in reads)
+        for fn, inner, depth in reads:
+            # A read at depth k (inside k other reads) must be validated first.
+            lvl = maxd - depth
+            chk = f"$vvalid({inner},{SIZES[fn]})"
+            levels.setdefault(lvl, [])
+            if chk not in levels[lvl]:
+                levels[lvl].append(chk)
+    return [levels[k] for k in sorted(levels)]
+
+
+def indirect_target(ins) -> str | None:
+    op = ins.op_str
+    if ins.mnemonic not in ("call", "jmp"):
+        return None
+    if re.fullmatch(r"0x[0-9a-f]+", op):
+        return None
+    if re.fullmatch(r"r\w+", op):
+        return f"@{op}-retail"
+    m = re.fullmatch(r"qword ptr \[(r\w+)(?: \+ (0x[0-9a-f]+|\d+))?\]", op)
+    if m:
+        off = m.group(2) or "0"
+        return f"poi(@{m.group(1)}+{off})-retail"
+    m = re.fullmatch(r"qword ptr \[rip \+ (0x[0-9a-f]+)\]", op)
+    if m:
+        return f"poi({G(ins.address + ins.size + int(m.group(1), 16))})-retail"
+    return None
+
+
+def esc(s: str) -> str:
+    return s.replace('"', '\\"')
+
+
+# ------------------------------------------------------------------- emission
+class Emitter:
+    def __init__(self, elf: Elf, pe: Pe | None):
+        self.elf, self.pe = elf, pe
+        self.next_id = BP_FIRST
+        self.regs = list(COUNTER_REGS)
+        self.lines: list[str] = []
+        self.manifest: list[list[str]] = []
+        self.errors: list[str] = []
+        self.used: dict[int, tuple[str, str]] = {}
+        self.slot_reg: str | None = None
+        self.slot_k = 0
+
+    def bp_id(self) -> int:
+        n = self.next_id
+        self.next_id += 1
+        if n > BP_LAST:
+            raise SystemExit("breakpoint ID range 4200-4998 exhausted")
+        return n
+
+    def reg(self, what: str) -> str:
+        """A whole pseudo-register (change detection state)."""
+        if not self.regs:
+            raise SystemExit(f"no pseudo-register left for {what}")
+        return self.regs.pop()
+
+    def counter(self, what: str):
+        """An 8-bit hit counter packed into a shared pseudo-register: (read expr, increment cmd)."""
+        if self.slot_reg is None or self.slot_k == 8:
+            self.slot_reg = self.reg(what)
+            self.slot_k = 0
+            self.lines.append(f"r @${self.slot_reg}=0")
+        r, k = self.slot_reg, self.slot_k
+        self.slot_k += 1
+        return f"((@${r} >> 0n{8 * k}) & 0xff)", f"r @${r}=@${r}+0x{1 << (8 * k):x}", f"{r}:{k}"
+
+    def classify(self, va: int, size: int):
+        stock = self.elf.read(va, size)
+        if self.pe is None:
+            return "unchecked", stock
+        cur = self.pe.read(va + PE_DELTA, size)
+        prev_e = self.elf.read(va - 1, 1)
+        prev_p = self.pe.read(va + PE_DELTA - 1, 1)
+        if cur == stock:
+            return "stock", stock
+        if prev_e == prev_p and cur and cur[0] in (0xE9, 0xE8, 0xFF, 0xCC, 0x0F):
+            return "patch-start", cur
+        return "inside-patch", cur
+
+    @staticmethod
+    def byte_check(addr: str, data: bytes) -> str:
+        parts, i = [], 0
+        n = min(len(data), 8)
+        while i < n:
+            if n - i >= 4:
+                parts.append(f"(dwo({addr}+{i}) = 0x{struct.unpack_from('<I', data, i)[0]:08x})")
+                i += 4
+            elif n - i >= 2:
+                parts.append(f"(wo({addr}+{i}) = 0x{struct.unpack_from('<H', data, i)[0]:04x})")
+                i += 2
+            else:
+                parts.append(f"(by({addr}+{i}) = 0x{data[i]:02x})")
+                i += 1
+        return " and ".join(parts)
+
+    def printf(self, head: str, fields) -> str:
+        """head: 'pkg=.. site=.. tag=..'; returns escaped .printf chain ending in newline."""
+        fmts = ["tid=%x"]
+        args = ["@$tid"]
+        for name, expr, f in fields:
+            fmts.append(f"{name}=%{'p' if f == 'p' else 'x'}")
+            args.append(expr)
+        chunks = []
+        first = True
+        for k in range(0, len(fmts), 8):
+            fs, ar = fmts[k:k + 8], args[k:k + 8]
+            text = ("R25W " + head + " " if first else " ") + " ".join(fs)
+            last = k + 8 >= len(fmts)
+            if last:
+                text += "\\\\n"
+            chunks.append(f'.printf \\"{text}\\", ' + ", ".join(ar))
+            first = False
+        return "; ".join(chunks)
+
+    def guarded(self, head: str, fields) -> str:
+        levels = guard_levels([e for _, e, _ in fields])
+        body = self.printf(head, fields)
+        for depth in reversed(range(len(levels))):
+            cond = " and ".join(levels[depth])
+            body = (f".if ({cond}) {{ {body} }} .else {{ .printf \\\"R25W {head} tid=%x unreadable={depth + 1}\\\\n\\\", @$tid }}")
+        return body
+
+    def emit_bp(self, w: W, va: int, tag: str, fields, budget: int, cond: str | None, ins, role: str):
+        size = ins.size if ins is not None else 1
+        if va in self.used:
+            # One breakpoint per address: a second definition would replace the first.
+            other = self.used[va]
+            self.manifest.append([w.pkg, f"{w.site:08X}", tag, f"{va:08X}", f"0x{va + PE_DELTA:x}", other[0], role,
+                                  str(budget), f"shared-address:{other[1]}", "", "", w.note])
+            return
+        status, armed_bytes = self.classify(va, size)
+        stock = self.elf.read(va, size)
+        site = f"{w.site:08X}"
+        head = f"pkg={w.pkg} site={site} tag={tag}" + (f" at={va:08X}" if va != w.site else "")
+        bid = self.bp_id()
+        addr = G(va)
+        self.used[va] = (str(bid), f"{w.pkg}/{site}/{tag}")
+        if status == "inside-patch" and self.pe is not None and role == "site":
+            # Break at the installer's jump instead: it replaced the instruction run containing the site,
+            # so the guest state there is the stock state on entry to that run.
+            for back in range(1, 24):
+                x = va - back
+                if (self.pe.read(x + PE_DELTA, 1) != self.elf.read(x, 1)
+                        and self.pe.read(x + PE_DELTA - 1, 1) == self.elf.read(x - 1, 1)):
+                    start = decode(self.elf, x)
+                    if start is not None and x + start.size <= va:
+                        self.next_id -= 1
+                        del self.used[va]
+                        return self.emit_bp(w, x, tag, fields, budget, cond, start, "patch-start-of-site")
+                    break
+        if status == "inside-patch":
+            self.errors.append(f"{w.pkg} {site} {tag}: {va:08X} lies inside an installed patch; not armed")
+            self.lines.append(f".echo R25W_NOT_ARMED {head} reason=inside-patch-at-generation")
+            self.manifest.append([w.pkg, site, tag, f"{va:08X}", f"0x{va + PE_DELTA:x}", str(bid), role, str(budget),
+                                  "inside-patch", "", ";".join(n for n, _, _ in fields), w.note])
+            return
+        checks = [self.byte_check(addr, stock)]
+        if status == "patch-start" and armed_bytes != stock:
+            checks.append(self.byte_check(addr, armed_bytes))
+        check = " or ".join(f"({c})" for c in checks)
+        reg = None
+        if w.kind == "change" and role == "site":
+            cnt, inc, reg = self.counter(f"{w.pkg} {tag}")
+            sreg = self.reg(f"{w.pkg} {tag} state")
+            reg += f",{sreg}"
+            expr = fields[0][1]
+            self.lines.append(f"r @${sreg}=0xffffffff")
+            log = self.guarded(head, [("hit", cnt, "x")] + fields)
+            cmd = (f".if ({expr} != @${sreg}) {{ .if ({cnt} < 0n{budget}) {{ {inc}; r @${sreg}={expr}; "
+                   f"{log} }} .else {{ bc {bid} }} }}; gc")
+        elif budget > 1:
+            if budget > 255:
+                raise SystemExit(f"budget {budget} exceeds an 8-bit counter")
+            cnt, inc, reg = self.counter(f"{w.pkg} {tag}")
+            log = self.guarded(head, [("hit", cnt, "x")] + fields)
+            inner = f".if ({cnt} < 0n{budget}) {{ {inc}; {log} }} .else {{ bc {bid} }}"
+            cmd = (f".if ({cond}) {{ {inner} }}; gc" if cond else f"{inner}; gc")
+        else:
+            log = self.guarded(head, fields)
+            cmd = (f".if ({cond}) {{ {log}; bc {bid} }}; gc" if cond else f"{log}; bc {bid}; gc")
+        if va == 0x019886AF:
+            # The survey runner rewrites exactly this one-shot form to share its frame hook.
+            bp = f'bp /1 {addr} "{self.guarded(head, fields)}; gc"'
+        else:
+            bp = f'bp{bid} {addr} "{cmd}"'
+        self.lines.append(f".if ({check}) {{")
+        self.lines.append(f"    {bp}")
+        self.lines.append(f"}} .else {{ .echo R25W_NOT_ARMED {head} reason=bytes }}")
+        self.manifest.append([w.pkg, site, tag, f"{va:08X}", f"0x{va + PE_DELTA:x}", str(bid), role, str(budget),
+                              status, reg or "", ";".join(n for n, _, _ in fields), w.note])
+
+    def add(self, w: W):
+        ins = decode(self.elf, w.site)
+        if ins is None:
+            self.errors.append(f"{w.pkg} {w.site:08X} {w.tag}: cannot decode")
+            return
+        text = f"{ins.mnemonic} {ins.op_str}"
+        if w.expect and w.expect not in text:
+            self.errors.append(f"{w.pkg} {w.site:08X} {w.tag}: expected '{w.expect}', found '{text}'")
+            return
+        fields = list(w.fields)
+        if w.kind == "auto":
+            if ins.mnemonic in ("call", "jmp"):
+                w.kind = "call"
+            else:
+                w.kind = "at"
+                fields = [q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"),
+                          q("rax", "@rax"), q("rbx", "@rbx"), q("ret0", "poi(@rsp)-retail")] + fields
+        if w.kind == "call":
+            if ins.mnemonic not in ("call", "jmp"):
+                self.errors.append(f"{w.pkg} {w.site:08X} {w.tag}: kind=call on '{text}'")
+                return
+            tgt = indirect_target(ins)
+            base = [q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("r8", "@r8"),
+                    q("r9", "@r9")]
+            if tgt:
+                base.insert(0, q("target_rva", tgt))
+            stack = [q(f"s{i * 8:x}", f"poi(@rsp+0x{i * 8:x})") for i in range(4)]
+            fields = base + stack + fields
+        self.emit_bp(w, w.site, w.tag, fields, w.budget, w.cond, ins, "site")
+        post = w.post if w.post is not None else (w.kind == "call" and ins.mnemonic == "call")
+        if post:
+            ret = w.site + ins.size
+            rins = decode(self.elf, ret)
+            pf = [q("rax", "@rax")] + list(w.post_fields)
+            self.emit_bp(w, ret, w.tag + "_ret", pf, 1, None, rins, "return")
+
+
+PCM_BLOCK = r'''$$ g13: title PCM (copied from ps5-menu-audio-pcm-witness.cdb, title side only; scratch $t0-$t6).
+.if ((dwo(retail+0x08397811) = 0xbdf7cae8) and (by(retail+0x08397815) = 0)) {
+    bp4999 retail+0x08397811 0n128 "bc 4999; r @$t6=@rdi; r @$t0=dwo(retail+0x0aaf9814); .printf \"R25W pkg=g13 site=08387811 tag=title_audio_advance_pcm tid=%x context=%p owner=%p mode=%x\\n\", @$tid, @$t6, @r14, @$t0; .for (r @$t0=0; @$t0<4; r @$t0=@$t0+1) { r @$t2=0x200; .if (@$t0 = 0) { r @$t1=poi(@rbp-0x448); r @$t5=dwo(retail+0x0aaf9814); .if ((@$t5 = 0) or (@$t5 = 1) or (@$t5 = 0xb)) { .if (@$t1 != poi(@r14+0x3cd60)) { r @$t2=0 } } .else { r @$t2=0x800; .if (@$t1 != poi(@r14+0x3cd80)) { r @$t2=0 } } } .elsif (@$t0 = 1) { r @$t1=poi(@r14+0x3cd40); r @$t2=0; .if (dwo(@r14+0x3d114) != 0) { r @$t2=0x2400 } } .elsif (@$t0 = 2) { r @$t1=poi(@r14+0x3cd48); r @$t2=0x100 } .else { r @$t1=poi(@r14+0x3cd50) }; .if ((@$t2 != 0) and (@$t1 != 0) and $vvalid(@$t1,4*(@$t2+(@$t2=0)))) { r @$t4=0; r @$t5=0; .for (r @$t3=0; @$t3<@$t2; r @$t3=@$t3+1) { r @$t6=dwo(@$t1+4*@$t3) and 0x7fffffff; .if (@$t6 >= 0x7f800000) { r @$t5=@$t5+1 } .elsif (@$t6 > @$t4) { r @$t4=@$t6 } }; .printf \"R25W pkg=g13 site=08387811 tag=title_audio_port_pcm tid=%x group=%x ptr=%p samples=%x abs_peak_bits=%x nonfinite=%x\\n\", @$tid, @$t0, @$t1, @$t2, @$t4, @$t5 } .else { .printf \"R25W pkg=g13 site=08387811 tag=title_audio_port_pcm tid=%x group=%x ptr=%p samples=%x unavailable=1\\n\", @$tid, @$t0, @$t1, @$t2 } }; r @$t0=0; gc"
+} .else { .echo R25W_NOT_ARMED pkg=g13 site=08387811 tag=title_audio_advance_pcm reason=bytes }
+'''
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--elf", type=Path, default=Path("D:/SkylineVice/_decomp/ps5-retail/eboot.elf"))
+    ap.add_argument("--pe", type=Path, help="attached retail.exe to classify sites against")
+    here = Path(__file__).resolve().parent
+    ap.add_argument("--out", type=Path, default=here / "r25-witness.cdb")
+    ap.add_argument("--manifest", type=Path, default=here / "r25-witness-manifest.tsv")
+    args = ap.parse_args()
+    em = Emitter(Elf(args.elf), Pe(args.pe) if args.pe else None)
+    specs = spec()
+    for w in specs:
+        em.add(w)
+    header = [
+        "$$ R25 w1 witness boot profile (generated by tools/boot/r25_witness_gen.py; do not edit by hand).",
+        "$$ Diagnostic only: every value printed is a live witness for an r24 open gate, not a fix.",
+        "$$ Load with run-menu-batch -ExtraCdb <this file>. Sites are ELF VA + 0x10000 (retail+RVA).",
+        "$$ Each site is armed only if the staged PE holds the bytes seen at generation (stock or patch start).",
+        "$$ Output lines: 'R25W pkg=.. site=<ELF VA> tag=.. tid=.. k=v ...' parsed by tools/boot/r25_witness_parse.py.",
+        "$$ Reserves BP IDs 4200-4999 and $t0-$t13, $t15-$t18. Not combinable with the postgroup, milestone,",
+        "$$ deferred, pad or audio-pcm witness files (shared addresses/registers). Cancel: bc 4200-4999",
+        f"$$ Generated from {len(specs)} witness specs, {len(em.manifest)} breakpoints.",
+        "",
+    ]
+    body = header + em.lines + ["", PCM_BLOCK.rstrip(), "", ".echo R25W_WITNESS_ARMED"]
+    args.out.write_text("\r\n".join(body) + "\r\n", encoding="ascii")
+    cols = ["pkg", "site_elf", "tag", "bp_elf", "bp_rva", "bp_id", "role", "budget", "generation_status",
+            "counter", "fields", "note"]
+    args.manifest.write_text("\n".join("\t".join(r) for r in [cols] + em.manifest) + "\n", encoding="utf-8")
+    statuses: dict[str, int] = {}
+    for r in em.manifest:
+        statuses[r[8]] = statuses.get(r[8], 0) + 1
+    print(f"wrote {args.out} ({len(em.manifest)} breakpoints; {statuses}); counters left {em.regs}")
+    for e in em.errors:
+        print("ERROR", e)
+    return 1 if em.errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
