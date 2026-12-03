@@ -1,82 +1,26 @@
-//! Mounted startup archive owner: the archive bank, streaming memory and the mounted-effect stream state.
-#![allow(unused_imports)]
-use crate::display::{WindowMode, window_mode};
-use crate::engine_streaming::{Codec, CpuDestination, EngineStreaming, Layout, MountedArchive, ReadRequest, ReadStatus};
-use crate::renderer_context::mode_zero::{ModeZeroWorkerKey, ModeZeroWorkerPool};
-use crate::renderer_memory::startup_regular_pass::{
-    RecordedRegularPass, RegularColorClear, RegularPassSelection, SelectedRegularTarget,
-};
-use crate::renderer_context::{Extent, RendererContextSlot, Viewport, WorkerContextKey};
-use crate::frame_primary::{RecordedPrimary, PrimarySubmission};
-use crate::renderer_output::{RendererOutput, create_output};
-use crate::vk_device::{check_clear_configuration_formats, reserve_startup_ranges, with_startup_device};
-use crate::renderer_resources::{create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas, upload_startup_default_texture};
-use crate::startup_apr_bank::StartupAprBank;
-use crate::startup_bink::{BinkEffect, BinkPassViews, VERTEX_RECIPE_DESTINATION, VERTEX_RECIPE_WORDS};
-use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};
-use crate::startup_default_tail::{
-    ColorBlend, ColorRecipe, DefaultTail, PublishedDefaultTextures, RecipeRegistration,
-    TAIL_TEXTURE_SOURCES, TailTextureShape,
-};
-use crate::startup_default_textures::{
-    DefaultTexture, SampledDefaultTextureInput, SampledDefaultTextureShape,
-};
-use crate::startup_effect_db::{EffectCatalog, MountedMember, decode_mode_zero, name_hash};
-use crate::startup_effect_readiness::{EffectReadiness, PassStages};
-use crate::startup_effect_semantics::{
-    CLASS_LIMITS, EffectSemantics, SemanticId, prepare_effect_semantics,
-};
-use crate::startup_font_atlas::{FontAtlas, PendingFontAtlas};
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration, RecordingFrame};
-use crate::startup_frame_end_timing::{NoPairTimerState, TickScale, calculate_worker_interval};
-use crate::startup_frame_output::PresentResult;
-use crate::startup_im_resources::{
-    IM_POSITION_RECIPE, IM_PRECEDING_RECIPES, ImStartupResources, ImVertexRecipe,
-};
-use crate::startup_input::StartupInput;
-use crate::startup_post_default_roots::{PostDefaultRoot, PostDefaultRoots};
-use crate::startup_scene_mips::{SceneMipChain, SceneMipShape};
-use crate::startup_targets::{
-    AuxiliaryTargets, PrimaryOutputTarget, SceneAttachment, SceneColorTarget, SceneTargetBatch,
-    StartupClear, TitleAttachmentDesc,
-};
-use crate::startup_targets::startup_regular_targets::{
-    RegularTarget, RegularTargetPreparation, RegularTargetSite, prepare_regular_target,
-};
-use crate::streaming_memory::{
-    Access, INIT_OK, INIT_PANICKED, NativeGpuBinding, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
-    RangeRequest, Reservation, StartupStreamingMemory,
-};
+//! Arena publication sidecar for the startup archive stream.
+use crate::renderer_context::WorkerContextKey;
+use crate::startup_archive_stream::{ArchiveSlot, ArchiveStream};
+use crate::startup_bink::{BinkEffect, BinkPassViews};
+use crate::startup_default_tail::DefaultTail;
+use crate::startup_default_textures::DefaultTexture;
+use crate::startup_effect_db::EffectCatalog;
+use crate::startup_effect_readiness::EffectReadiness;
+use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
+use crate::startup_im_resources::ImStartupResources;
+use crate::startup_post_default_roots::PostDefaultRoots;
+use crate::startup_targets::{AuxiliaryTargets, TitleAttachmentDesc};
 use crate::startup_output::{
-    default_readers, startup_alpha_resolve, startup_full_effects, startup_full_im_views,
-    startup_txd_im_recipes, startup_type1_im, startup_bink_script_effect::BinkScriptEffect,
+    default_readers, startup_alpha_resolve, startup_bink_script_effect::BinkScriptEffect,
+    startup_full_im_views, startup_txd_im_recipes, startup_type1_im,
 };
-use anyhow::{Context, Result, bail, ensure};
-use ash::vk::{self, Handle};
-use skylinevice_native_streaming::{Limits, ReadOutcome};
-use std::cell::RefCell;
-use std::convert::Infallible;
-use std::num::NonZeroUsize;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
 
-pub(crate) static STREAMING_MEMORY: Mutex<StartupStreamingMemory<Infallible>> =
-    Mutex::new(StartupStreamingMemory::new());
+pub(crate) type ArchiveStartup = ArchiveStream<ArchiveComposition>;
+pub(crate) static ARCHIVE_STARTUP: ArchiveSlot<ArchiveComposition> = Mutex::new(None);
 
-pub(crate) static ARCHIVE_STARTUP: Mutex<Option<ArchiveStartup>> = Mutex::new(None);
-
-pub(crate) struct ArchiveStartup {
-    pub(crate) device: NonZeroUsize,
-    pub(crate) worker: std::thread::ThreadId,
-    pub(crate) bank: StartupAprBank,
-    // The pinned cold publication lends no CPU view or raw slab address.
-    // Mounted reads and catalogs allocate their own destinations.
-    pub(crate) backing: Option<Reservation>,
-    pub(crate) mounted: Option<MountedEffectStream>,
-    pub(crate) native_fxdb_archive: Option<(EngineStreaming, MountedArchive)>,
+#[derive(Default)]
+pub(crate) struct ArchiveComposition {
     pub(crate) catalog: Option<(Arc<EffectCatalog>, bool)>,
     pub(crate) effects: Option<StartupEffects>,
     pub(crate) full_effects: Option<Arc<crate::startup_output::startup_full_effect_mount::FullEffectCatalog>>,
@@ -168,16 +112,3 @@ pub(crate) struct AnimImgFilterBindings {
     pub(crate) technique: Option<u8>,
     pub(crate) semantics: [Option<SemanticId>; 7],
 }
-
-pub(crate) struct MountedEffectStream {
-    pub(crate) stream: usize,
-    pub(crate) device: usize,
-    pub(crate) handle: usize,
-    pub(crate) expected_path: String,
-    pub(crate) opened_path: String,
-    pub(crate) logical_len: usize,
-}
-
-pub(crate) static MOUNTED_EFFECT_READ: AtomicBool = AtomicBool::new(false);
-
-pub(crate) const STARTUP_ARCHIVE_BYTES: u64 = 0x1900_0000;

@@ -128,7 +128,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
         let ready = unsafe { (*image.add(FULL_READY).cast::<AtomicU8>()).load(Ordering::Acquire) };
         let generation = if stock_hit == 0 && ready == 1 {
             let archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
-            archive.as_ref().and_then(|archive| archive.full_effects.as_ref()).cloned()
+            archive.as_ref().and_then(|archive| archive.composition.full_effects.as_ref()).cloned()
         } else {
             None
         };

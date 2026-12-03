@@ -42,10 +42,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_diagnostic(image: 
                 .ok()
                 .context("archive lock poisoned")?;
             let archive = archive.as_ref().context("missing archive owner")?;
-            let effects = archive.effects.as_ref().context("missing FXDB owner")?;
-            let im = archive.im.as_ref().context("missing im owner")?;
+            let effects = archive.composition.effects.as_ref().context("missing FXDB owner")?;
+            let im = archive.composition.im.as_ref().context("missing im owner")?;
             let tail = archive
-                .default_tail
+                .composition.default_tail
                 .as_ref()
                 .context("missing default tail")?;
             ensure!(tail.early_im_published, "early im is not published");

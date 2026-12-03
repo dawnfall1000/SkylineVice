@@ -108,9 +108,9 @@ impl BlurredEdgesConfigurations {
             .map(|selector| make_keys(&owner.readiness, effect, selector, None, 0x0400));
         let effect_keys = [downsample?, upsample?, zoom?, copy?];
 
-        let effects = archive.effects.as_ref().context("missing initial FXDB")?;
+        let effects = archive.composition.effects.as_ref().context("missing initial FXDB")?;
         let im = archive
-            .im
+            .composition.im
             .as_ref()
             .context("missing native immediate effect")?;
         let post = im
@@ -133,7 +133,7 @@ impl BlurredEdgesConfigurations {
             "immediate selection changed for BlurredEdges warmup"
         );
         let tail = archive
-            .default_tail
+            .composition.default_tail
             .as_ref()
             .context("missing default vertex declarations")?;
         let (_, slot) = tail
@@ -207,7 +207,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_blurred_edges_configurations(
         let archive = archive.as_ref().context("missing archive owner")?;
         let mut published = owner.configurations.lock().ok().context("BlurredEdges configurations lock poisoned")?;
         if let Some(previous) = published.as_mut() {
-            let effects = archive.effects.as_ref().context("missing initial FXDB during warm BlurredEdges callback")?;
+            let effects = archive.composition.effects.as_ref().context("missing initial FXDB during warm BlurredEdges callback")?;
             ensure!(
                 Arc::ptr_eq(&previous.immediate_readiness, &effects.readiness),
                 "immediate generation changed before BlurredEdges retirement"

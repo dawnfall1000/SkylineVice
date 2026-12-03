@@ -43,11 +43,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8
         ensure!(!image.is_null(), "missing full FXDB title image");
         let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive lock poisoned")?;
         let archive = archive.as_mut().context("missing archive owner")?;
-        let effects = archive.effects.as_ref().context("missing init effect owner")?;
+        let effects = archive.composition.effects.as_ref().context("missing init effect owner")?;
         let Some(effect) = effects.readiness.effect("im") else {
             return Ok(0);
         };
-        let im = archive.im.as_mut().context("missing immediate effect owner")?;
+        let im = archive.composition.im.as_mut().context("missing immediate effect owner")?;
         ensure!(
             effect.ordinal == im.ordinal && im.full_views.is_none(),
             "unexpected full FXDB immediate view owner"

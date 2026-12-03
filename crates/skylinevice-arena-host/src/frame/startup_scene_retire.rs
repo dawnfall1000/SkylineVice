@@ -220,11 +220,12 @@ mod tests {
 
     #[test]
     fn scene_retire_rtx_5080() -> Result<()> {
-        use super::super::{
-            OwnedBuffer, PublishedSceneAttachment, PublishedSceneStorage, PublishedSceneTarget,
-            SceneAttachment, SceneMipChain, SceneMipShape, SceneTargetBatch, StartupClear,
-            TitleAttachmentDesc,
+        use crate::startup_scene_mips::{SceneMipChain, SceneMipShape};
+        use crate::startup_scene_registry::{
+            PublishedSceneAttachment, PublishedSceneStorage, PublishedSceneTarget,
         };
+        use crate::startup_targets::{SceneAttachment, SceneTargetBatch, StartupClear, TitleAttachmentDesc};
+        use crate::vk_buffers::OwnedBuffer;
         use ash::vk;
         use std::{ffi::CStr, ptr, sync::Arc};
 

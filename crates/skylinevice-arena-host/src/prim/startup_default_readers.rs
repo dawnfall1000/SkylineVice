@@ -52,11 +52,11 @@ pub(crate) fn acquire_sampled_default(
 ) -> Option<Arc<DefaultTexture>> {
     let guard = ARCHIVE_STARTUP.lock().ok()?;
     let archive = guard.as_ref()?;
-    let tail = archive.default_tail.as_ref()?;
+    let tail = archive.composition.default_tail.as_ref()?;
     if tail.reader_state.image != image {
         return None;
     }
-    let renderer = archive.effects.as_ref()?.renderer;
+    let renderer = archive.composition.effects.as_ref()?.renderer;
     let slot = match source {
         SampledDefaultSource::Backing(elf) => SAMPLED_DEFAULTS
             .iter()
@@ -69,7 +69,7 @@ pub(crate) fn acquire_sampled_default(
             id.slot
         }
     };
-    archive.default_textures.get(slot).cloned()
+    archive.composition.default_textures.get(slot).cloned()
 }
 
 #[allow(dead_code)] // Recording still needs to lower C28's nonempty draw/compute.
@@ -89,7 +89,7 @@ pub(crate) fn acquire_billboard_default(
 ) -> Option<Arc<DefaultTexture>> {
     let guard = ARCHIVE_STARTUP.lock().ok()?;
     let archive = guard.as_ref()?;
-    let tail = archive.default_tail.as_ref()?;
+    let tail = archive.composition.default_tail.as_ref()?;
     let state = &tail.reader_state;
     if state.image != image {
         return None;
@@ -109,10 +109,10 @@ pub(crate) fn acquire_billboard_default(
         BillboardDefault::FallbackTexture { lane } if lane < 3 => state.billboard_defaults?,
         _ => return None,
     };
-    if id.renderer != archive.effects.as_ref()?.renderer {
+    if id.renderer != archive.composition.effects.as_ref()?.renderer {
         return None;
     }
-    archive.default_textures.get(id.slot).cloned()
+    archive.composition.default_textures.get(id.slot).cloned()
 }
 
 unsafe fn guest<T: Copy>(image: usize, elf: usize) -> T {
@@ -143,7 +143,7 @@ pub unsafe extern "sysv64" fn skylinevice_apply_default_reader(
         if site == C28_RETIRE {
             if let Some(tail) = guard
                 .as_mut()
-                .and_then(|archive| archive.default_tail.as_mut())
+                .and_then(|archive| archive.composition.default_tail.as_mut())
             {
                 let state = &mut tail.reader_state;
                 if state.image == image {
@@ -158,7 +158,7 @@ pub unsafe extern "sysv64" fn skylinevice_apply_default_reader(
             ensure!(stock != 0, "default texture has no owner");
             return Ok(STOCK);
         };
-        let Some(tail) = archive.default_tail.as_mut() else {
+        let Some(tail) = archive.composition.default_tail.as_mut() else {
             ensure!(stock != 0, "default tail has not published");
             return Ok(STOCK);
         };
@@ -175,14 +175,14 @@ pub unsafe extern "sysv64" fn skylinevice_apply_default_reader(
             .context("missing transparent-black native identity")?;
         ensure!(
             archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .is_some_and(|effects| effects.renderer == id.renderer)
                 && SAMPLED_DEFAULTS
                     .get(id.slot)
                     .is_some_and(|spec| spec.guest_slot == PE_SHIFT + TRANSPARENT_BLACK)
                 && archive
-                    .default_textures
+                    .composition.default_textures
                     .get(id.slot)
                     .is_some_and(|texture| texture.sampled_view() != vk::ImageView::null()),
             "stale transparent-black identity"

@@ -572,11 +572,11 @@ pub(crate) fn semantic_source() -> Result<SemanticSource> {
         .ok()
         .context("archive owner lock poisoned")?;
     let archive = archive.as_ref().context("missing native archive bank")?;
-    if let Some(full) = &archive.full_effects {
+    if let Some(full) = &archive.composition.full_effects {
         return Ok(SemanticSource::Full(Arc::clone(full)));
     }
     let init = archive
-        .effects
+        .composition.effects
         .as_ref()
         .context("missing init FXDB seed owner")?;
     Ok(SemanticSource::Init(init.semantics.clone()))

@@ -66,11 +66,11 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
         );
         let (selection, shaders) = with_effect_owner(|archive, owner| {
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing mounted effects")?;
             let im = archive
-                .im
+                .composition.im
                 .as_ref()
                 .context("missing mounted immediate effect")?;
             let bindings = im
@@ -299,17 +299,17 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_ui_output(
         ensure!(one == 1.0_f32.to_bits(), "unexpected UI output constants");
         let (semantic, white) = with_effect_owner(|archive, owner| {
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing mounted effects")?;
-            let im = archive.im.as_ref().context("missing immediate effect")?;
+            let im = archive.composition.im.as_ref().context("missing immediate effect")?;
             let prepared = im
                 .post_present
                 .as_ref()
                 .context("missing immediate output semantics")?;
             let semantic = prepared.semantics[0].context("missing UI default image semantic")?;
             let white = archive
-                .default_textures
+                .composition.default_textures
                 .first()
                 .context("missing default white texture")?
                 .sampled_view();

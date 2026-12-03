@@ -81,7 +81,7 @@ mod startup_default_tail;
 #[allow(dead_code)] // The general 2D batch API is retained for later producers.
 #[path = "effects/startup_default_textures.rs"]
 mod startup_default_textures;
-#[path = "stream/startup_texture_compression.rs"]
+#[path = "post/startup_texture_compression.rs"]
 mod startup_texture_compression;
 #[path = "stream/startup_txd_layout.rs"]
 mod startup_txd_layout;
@@ -133,6 +133,22 @@ mod startup_output;
 mod startup_title_memory;
 #[path = "core/startup_guard_log.rs"]
 mod startup_guard_log;
+#[path = "stream/startup_archive_stream.rs"]
+mod startup_archive_stream;
+#[path = "stream/startup_full_effect_io.rs"]
+mod startup_full_effect_io;
+#[path = "stream/startup_header_reads.rs"]
+mod startup_header_reads;
+#[path = "stream/startup_stream_scratch.rs"]
+mod startup_stream_scratch;
+#[path = "stream/startup_texture_io.rs"]
+mod startup_texture_io;
+#[path = "prim/startup_txd_ingress.rs"]
+mod startup_txd_ingress;
+#[path = "abi/startup_stream_entry.rs"]
+mod startup_stream_entry;
+#[path = "frame/startup_scene_retire.rs"]
+mod startup_scene_retire;
 #[path = "abi/startup_archive_mount.rs"]
 mod startup_archive_mount;
 #[path = "frame/startup_scene_registry.rs"]

@@ -91,13 +91,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
             .ok()
             .context("archive owner lock poisoned")?;
         let owner = archive.as_mut();
-        let effects = owner.as_ref().and_then(|owner| owner.effects.as_ref());
+        let effects = owner.as_ref().and_then(|owner| owner.composition.effects.as_ref());
         let mounted = effects.and_then(|effects| effects.readiness.effect("im"));
         if stock || mounted.is_none() {
             ensure!(
                 owner
                     .as_ref()
-                    .and_then(|owner| owner.im.as_ref())
+                    .and_then(|owner| owner.composition.im.as_ref())
                     .is_none_or(|im| im.type1_recipes.is_none()),
                 "type-1 im stock/native ownership conflict"
             );
@@ -105,16 +105,16 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_type1_im(image: *const
         }
         let owner = owner.context("missing archive owner")?;
         let effects = owner
-            .effects
+            .composition.effects
             .as_ref()
             .context("missing mounted init owner")?;
         let effect = effects
             .readiness
             .effect("im")
             .context("missing mounted im effect")?;
-        let im = owner.im.as_mut().context("missing native im owner")?;
+        let im = owner.composition.im.as_mut().context("missing native im owner")?;
         let tail = owner
-            .default_tail
+            .composition.default_tail
             .as_ref()
             .context("missing early im publication")?;
         ensure!(
@@ -229,7 +229,7 @@ pub extern "sysv64" fn skylinevice_startup_type1_im_native(image: *const u8) -> 
             .context("archive owner lock poisoned")?;
         let Some(binding) = archive
             .as_ref()
-            .and_then(|owner| owner.im.as_ref())
+            .and_then(|owner| owner.composition.im.as_ref())
             .and_then(|im| im.type1_recipes.as_ref())
         else {
             return Ok(0);
