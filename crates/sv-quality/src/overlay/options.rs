@@ -197,6 +197,7 @@ impl Default for Basics {
 #[derive(Default)]
 pub struct Settings {
     pub basics: Basics,
+    pub(super) graphics: super::graphics::GraphicsSettings,
     custom: Vec<CustomOption>,
     changes: Vec<(usize, i32)>,
     saved_custom: Vec<(String, i32)>,
@@ -305,6 +306,7 @@ impl Settings {
                 "panel_size" => b.panel_size = PanelSize::parse(value).unwrap_or(b.panel_size),
                 "panel_side" => b.panel_side = Side::parse(value).unwrap_or(b.panel_side),
                 _ => {
+                    settings.graphics.read_option(key, value);
                     if let Some(name) = key.strip_prefix("custom.") {
                         let number = match value {
                             "true" => Some(1),
@@ -338,6 +340,7 @@ impl Settings {
         for option in &self.custom {
             let _ = writeln!(out, "custom.{} = {}", option.key, option.value);
         }
+        self.graphics.write_options(&mut out);
         // Keep saved values of options not registered this run.
         for (key, value) in &self.saved_custom {
             if !self.custom.iter().any(|option| option.key == *key) {

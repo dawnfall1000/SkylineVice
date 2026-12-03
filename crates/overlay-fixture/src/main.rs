@@ -24,6 +24,12 @@ const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
 
 fn main() -> Result<()> {
+    if std::env::args().any(|arg| arg == "--headless-graphics") {
+        for (page, vertices, indices) in overlay::headless_graphics_pages()? {
+            println!("{page}: {vertices} vertices, {indices} indices");
+        }
+        return Ok(());
+    }
     let interactive = std::env::args().any(|a| a == "--interactive");
     let out_dir = PathBuf::from("D:/SkylineVice/target/wk-overlay");
     std::fs::create_dir_all(&out_dir)?;

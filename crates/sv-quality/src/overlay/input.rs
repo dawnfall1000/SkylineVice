@@ -5,7 +5,9 @@
 //! them; while it is closed every event passes through untouched except the toggle keys.
 
 use sdl3::event::{Event, WindowEvent};
-use sdl3::keyboard::Keycode;
+use sdl3::gamepad::Button as Pad;
+use sdl3::joystick::JoystickId;
+use sdl3::keyboard::{Keycode, Mod};
 use sdl3::mouse::MouseButton;
 
 pub const HOTKEY_LABEL: &str = "F10";
@@ -22,6 +24,12 @@ pub(crate) enum InputEvent {
         pressed: bool,
     },
     Wheel(f32),
+    Key {
+        key: egui::Key,
+        modifiers: egui::Modifiers,
+        pressed: bool,
+        repeat: bool,
+    },
     Left,
 }
 
@@ -37,6 +45,7 @@ pub(crate) struct OverlayInput {
     consumed: u8,
     pending: Vec<InputEvent>,
     toggled: bool,
+    pad_consumed: Vec<(JoystickId, Pad)>,
 }
 
 const BUTTONS: [(u8, egui::PointerButton); 3] = [
@@ -184,8 +193,98 @@ impl OverlayInput {
                 }
                 self.open
             }
-            Event::KeyDown { .. } | Event::KeyUp { .. } => self.open,
+            Event::KeyDown {
+                keycode: Some(key),
+                keymod,
+                repeat,
+                ..
+            } if self.open => {
+                self.keyboard(*key, *keymod, true, *repeat);
+                true
+            }
+            Event::KeyUp {
+                keycode: Some(key),
+                keymod,
+                ..
+            } if self.open => {
+                self.keyboard(*key, *keymod, false, false);
+                true
+            }
+            Event::GamepadButtonDown { which, button, .. }
+                if *button == Pad::Guide || self.open =>
+            {
+                if !self.pad_consumed.contains(&(*which, *button)) {
+                    self.pad_consumed.push((*which, *button));
+                }
+                match button {
+                    Pad::Guide => self.set_open(!self.open),
+                    Pad::East => self.set_open(false),
+                    Pad::LeftShoulder => self.pulse(egui::Key::PageUp, false),
+                    Pad::RightShoulder => self.pulse(egui::Key::PageDown, false),
+                    Pad::DPadUp | Pad::DPadLeft => self.pulse(egui::Key::Tab, true),
+                    Pad::DPadDown | Pad::DPadRight => self.pulse(egui::Key::Tab, false),
+                    Pad::South => self.pulse(egui::Key::Enter, false),
+                    _ => {}
+                }
+                true
+            }
+            Event::GamepadButtonUp { which, button, .. } => {
+                let old = self.pad_consumed.len();
+                self.pad_consumed.retain(|pair| *pair != (*which, *button));
+                old != self.pad_consumed.len()
+            }
+            Event::GamepadRemoved { which, .. } => {
+                self.pad_consumed.retain(|(pad, _)| pad != which);
+                false
+            }
+            Event::GamepadAxisMotion { .. } | Event::KeyDown { .. } | Event::KeyUp { .. } => {
+                self.open
+            }
             _ => false,
+        }
+    }
+
+    fn keyboard(&mut self, key: Keycode, mods: Mod, pressed: bool, repeat: bool) {
+        let key = match key {
+            Keycode::Tab => egui::Key::Tab,
+            Keycode::Return | Keycode::KpEnter => egui::Key::Enter,
+            Keycode::Space => egui::Key::Space,
+            Keycode::Left => egui::Key::ArrowLeft,
+            Keycode::Right => egui::Key::ArrowRight,
+            Keycode::Up => egui::Key::ArrowUp,
+            Keycode::Down => egui::Key::ArrowDown,
+            Keycode::PageUp => egui::Key::PageUp,
+            Keycode::PageDown => egui::Key::PageDown,
+            _ => return,
+        };
+        let ctrl = mods.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD);
+        let modifiers = egui::Modifiers {
+            shift: mods.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD),
+            alt: mods.intersects(Mod::LALTMOD | Mod::RALTMOD),
+            ctrl,
+            command: ctrl,
+            ..Default::default()
+        };
+        self.pending.push(InputEvent::Key {
+            key,
+            modifiers,
+            pressed,
+            repeat,
+        });
+    }
+
+    fn pulse(&mut self, key: egui::Key, shift: bool) {
+        let modifiers = egui::Modifiers {
+            shift,
+            ..Default::default()
+        };
+        for pressed in [true, false] {
+            self.pending.push(InputEvent::Key {
+                key,
+                modifiers,
+                pressed,
+                repeat: false,
+            });
         }
     }
 }
@@ -218,6 +317,42 @@ mod tests {
             which: 0,
             raw: 0,
         }
+    }
+
+    #[test]
+    fn gamepad_navigation_and_release_ownership() {
+        let mut input = OverlayInput::default();
+        let which = JoystickId::new(1);
+        let down = |button| Event::GamepadButtonDown {
+            timestamp: 0,
+            which,
+            button,
+        };
+        let up = |button| Event::GamepadButtonUp {
+            timestamp: 0,
+            which,
+            button,
+        };
+        assert!(!input.handle_event(&down(Pad::DPadDown)));
+        assert!(input.handle_event(&down(Pad::Guide)));
+        assert!(input.handle_event(&up(Pad::Guide)));
+        assert!(input.is_open());
+        input.take_events();
+        assert!(input.handle_event(&down(Pad::DPadUp)));
+        assert_eq!(
+            input.take_events(),
+            [true, false].map(|pressed| InputEvent::Key {
+                key: egui::Key::Tab,
+                modifiers: egui::Modifiers::SHIFT,
+                pressed,
+                repeat: false,
+            })
+        );
+        assert!(input.handle_event(&down(Pad::East)));
+        assert!(!input.is_open());
+        assert!(input.handle_event(&up(Pad::DPadUp)));
+        assert!(input.handle_event(&up(Pad::East)));
+        assert!(!input.handle_event(&up(Pad::South)));
     }
 
     #[test]
