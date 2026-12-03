@@ -14,7 +14,7 @@ WITNESS = 'r25-witness-values-r25-witness.tsv'
 DECISIONS = Path(__file__).with_name('r26_witness_decisions.json')
 COLS = ('pkg root site_elf function kind owner condition stock_evidence '
         'observed_or_static fix_status note reached_on_menu source scope '
-        'history prior_status witness_state witness_evidence').split()
+        'history prior_status source_kind witness_state witness_evidence').split()
 TABLE = re.compile(r'r(24|25|26)-gates-([gcws]\d+)\.tsv\Z')
 HEX = re.compile(r'(?:0x)?[0-9a-f]{1,8}\Z', re.I)
 PLACEHOLDER = re.compile(r'%[-+ #0-9.*hlLI]*(?:[pxXdius]|\\[rn])|unreadable=', re.I)
@@ -103,7 +103,10 @@ def source_rows(tables):
             row['scope'] = ('probe' if row['pkg'] in ('w1', 's14') else
                             'candidate' if 'stock-cut-observed' in row['observed_or_static'] else
                             'gate')
+            row['source_kind'] = row['kind']
             row['fix_status'] = status(row)
+            if row['source_kind'] == 'guarded->native':
+                row['kind'] = 'native' if row['fix_status'] == 'closed' else 'guarded'
             yield row
 
 
@@ -178,12 +181,12 @@ def reconcile(source, by_site, by_tag, decisions):
 
     rank = {'open': 0, 'witness': 1, 'closed': 2, 'offmenu': 3}
     result = []
-    for versions in batches.values():
+    for key, versions in batches.items():
         # Across rounds the latest named classification wins. In the same round,
         # retain the most conservative classification for contradictory evidence.
         latest = max(row['source'][:3] for row in versions)
         current = [row for row in versions if row['source'].startswith(latest)]
-        row = min(current, key=lambda x: rank[x['fix_status']])
+        row = min(current, key=lambda r: (rank[r['fix_status']], gate_key(r) != key))
         pkgs = {r['pkg'] for r in versions}
         matches = [w for pkg in sorted(pkgs)
                    for w in by_site[pkg, site(row['site_elf'])]]
