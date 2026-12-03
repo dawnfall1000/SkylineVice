@@ -139,14 +139,17 @@ def main() -> int:
     for path in logs:
         text = path.read_text(encoding="utf-8", errors="replace")
         for raw in text.splitlines():
-            if "R25W_WITNESS_ARMED" in raw:
+            if raw.strip() == "R25W_WITNESS_ARMED":
                 armed_marker = True
             m = NOT_ARMED.search(raw)
-            if m:
+            if m and ".echo" not in raw[:m.start()]:
                 not_armed[(m.group(1), m.group(2).upper(), m.group(3))] = m.group(4).strip()
                 continue
             m = LINE.search(raw)
-            if m:
+            # CDB's `bl` prints the breakpoint's literal command, including
+            # an R25W format string. That is not an executed breakpoint. Do
+            # not require column 0: native stderr can interleave with R25W.
+            if m and ".printf" not in raw[:m.start()]:
                 key = (m.group(1), m.group(2).upper(), m.group(3))
                 hits.setdefault(key, []).append(parse_fields(m.group(4)))
 

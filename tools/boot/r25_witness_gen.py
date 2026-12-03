@@ -379,32 +379,55 @@ def spec() -> list[W]:
         fields=[d("connected", "dwo(@rbx+0x5b0)"), d("buttons", "dwo(@rbp-0xa0)"), d("sticks", "dwo(@rbp-0x9c)")]))
     # ---------------------------------------------------------------- g14 memory and backing
     for va in G14_CALLS:
-        a(W("g14", va, "resource_primitive_caller", "call"))
+        fields, post_fields = [], []
+        if va == 0x014C9BB4:
+            # This cut is shared by distinct scheduler roots. A single AL=1
+            # cannot close all of them without the 014C9990 caller/recipe.
+            fields = [q("factory_return", "poi(@rbp+8)-retail"),
+                      q("source", "poi(@rbp-0x50)"),
+                      d("first", "dwo(@rdx)"), d("count", "dwo(@rdx+4)"),
+                      d("kind", "dwo(@rdx+8)")]
+            post_fields = [q("factory_return", "poi(@rbp+8)-retail"),
+                           q("aux_slot", "poi(poi(@rbx+0x28)+0x18)")]
+        a(W("g14", va, "resource_primitive_caller", "call", fields=fields, post_fields=post_fields,
+            budget=4 if va == 0x014C9BB4 else 1))
     a(W("g14", 0x0847EC62, "heap_slab_claim", budget=4, expect="mov rax, qword ptr [rip",
         fields=[q("rbx", "@rbx"), d("r14d", "@r14d")] + cells(("qAAF1C00", 0x0AAF1C00, "q"))))
     a(W("g14", 0x0847ECCB, "heap_slab_rejoin", budget=4, expect="mov rax, qword ptr [rbp - 0x28]",
         fields=[q("ptr", "poi(@rbp-0x28)")]))
     a(W("g14", 0x00C82A60, "alternate_material_prepack", expect="push rbp",
-        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("caller", "poi(@rsp)-retail")]))
-    a(W("g14", 0x00C83EE6, "alternate_material_alias", "call", expect="call 0xc81bd0"))
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"),
+                q("caller", "poi(@rsp)-retail"), q("material_word", "poi(@rdi)")]))
+    a(W("g14", 0x00C83EE6, "alternate_material_alias", "call", expect="call 0xc81bd0",
+        post_fields=[d("index_word", "dwo(@r12)")]))
     a(W("g14", 0x011F7771, "rollover_span_submit", "call", expect="call 0xb44e0",
         fields=[q("ctx28", "poi(@rdi+0x28)")]))
+    # The null-head arm bypasses projection. On the nonempty path observe the
+    # actual node and its slot field before subtraction of the legacy pool base.
+    a(W("g14", 0x000B4528, "rollover_completion_node", expect="mov esi, dword ptr [rax + 0x50]",
+        fields=[q("ctx", "@rdi"), q("head", "poi(@rdi+0x28)"), q("node", "@rax"),
+                q("node50", "poi(@rax+0x50)"), q("pool_base", "@rdx")]))
     a(W("g14", 0x000B493C, "legacy_descriptor_table_read", expect="mov rcx, qword ptr [rip",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
-    a(W("g14", 0x08D4E9F8, "shared_owner_storage", "call", expect="call 0x1bcbcd0"))
+    a(W("g14", 0x08D4E9F8, "shared_owner_storage", "call", expect="call 0x1bcbcd0",
+        fields=dump("cfg", "@rcx", 4)))
     a(W("g14", 0x08D4EACE, "shared_storage_sampled_view", "call", expect="call 0x1bca490"))
-    a(W("g14", 0x03FB04DA, "bink_plane_backing", "call", expect="call 0x1bcbcd0"))
-    a(W("g14", 0x081A2498, "bink_plane_backing", "call", expect="call 0x1bcbcd0"))
+    a(W("g14", 0x03FB04DA, "bink_plane_backing", "call", expect="call 0x1bcbcd0",
+        fields=dump("cfg", "@rcx", 4)))
+    a(W("g14", 0x081A2498, "bink_plane_backing", "call", expect="call 0x1bcbcd0",
+        fields=dump("cfg", "@rcx", 4)))
     a(W("g14", 0x03718DEC, "bink_plane_writer", expect="mov rcx, qword ptr [r14 + 0xb0]",
         fields=[q("r14", "@r14"), q("b0", "poi(@r14+0xb0)")]))
     a(W("g14", 0x089E0B6F, "bink_plane_consumer", expect="cmp byte ptr [r13 + 0x201], 1",
         fields=[q("r13", "@r13"), d("b201", "by(@r13+0x201)")]))
-    a(W("g14", 0x0300625E, "borrowed_slab_configure", "call", expect="call 0x1bcc4e0"))
+    a(W("g14", 0x0300625E, "borrowed_slab_configure", "call", expect="call 0x1bcc4e0",
+        fields=dump("cfg", "@rsi", 4)))
     a(W("g14", 0x0300631C, "borrowed_normalized_view", "call", expect="call 0x1bcadb0"))
     a(W("g14", 0x030068B2, "donor_alias_release", "call", expect="call 0x1bcbab0"))
     a(W("g14", 0x03006A6B, "surviving_cache_residency", expect="mov r8, qword ptr [rbx]",
         fields=[q("rbx", "@rbx"), q("r8", "poi(@rbx)")]))
-    a(W("g14", 0x0184DDFE, "borrowed_owner_frame_texture", "call", expect="call 0x1bcbcd0"))
+    a(W("g14", 0x0184DDFE, "borrowed_owner_frame_texture", "call", expect="call 0x1bcbcd0",
+        fields=dump("cfg", "@rcx", 6)))
     # ---------------------------------------------------------------- second batch: remaining open witness rows
     # Generic capture: a call site logs arguments/target and its return; any other site logs registers.
     for pkg, sites, tag in EXTRA_AUTO:
