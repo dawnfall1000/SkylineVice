@@ -1262,6 +1262,20 @@ fn desc_ptr_null(value: u64) -> bool {
 const COLOR_PICKER_TARGET_SITE: u32 = 0x0386_B3CB;
 const COLOR_PICKER_TARGET_KEY: u32 = 0x000D_000C;
 
+/// Default for `SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET` when unset. Stays `false`
+/// until the title's own raster writes (0131810A -> 013191B0 receiver vslot +30)
+/// and the final FAC22BE4 graphics consumer are witnessed on the native recorder
+/// (see target/handoff-r23-p9.md). `"1"` forces on and `"0"` forces off.
+const COLOR_PICKER_TARGET_DEFAULT: bool = false;
+
+fn color_picker_target_armed(value: Option<&std::ffi::OsStr>) -> bool {
+    match value {
+        Some(v) if v == "1" => true,
+        Some(v) if v == "0" => false,
+        _ => COLOR_PICKER_TARGET_DEFAULT,
+    }
+}
+
 /// Entry for every keyed inline site. `rbp` is the unchanged guest frame pointer.
 ///
 /// # Safety
@@ -1278,7 +1292,7 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
     // before CS_Reduction still lacks a verified native pipeline. A texture
     // allocation alone is not evidence that the sampled targets contain it.
     let arm_color_picker = site == COLOR_PICKER_TARGET_SITE
-        && std::env::var_os("SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET").is_some_and(|v| v == "1");
+        && color_picker_target_armed(std::env::var_os("SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET").as_deref());
     unsafe { keyed_root(image, site, frame, rbp, arm_color_picker) }
 }
 
