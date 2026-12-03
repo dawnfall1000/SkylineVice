@@ -17,6 +17,9 @@ pub(crate) fn register() {
             return Ok(Some(binding));
         }
         if field == startup_reader_chokes::Field::Descriptor {
+            if let Some(binding) = crate::startup_seeded_uniform::resolve(image, record)? {
+                return Ok(Some(binding));
+            }
             return unsafe { startup_row181_terrain_consumers::binding(image, record) };
         }
         Ok(None)

@@ -172,6 +172,7 @@ from installers.sched.attach_ps5_row180_c08_post import EXPORTS as ROW180_C08_PO
 from installers.sched.attach_ps5_row180_c08_lanes import EXPORTS as ROW180_C08_LANES, install_row180_c08_lanes
 from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
 from installers.prim.attach_ps5_prim_misc import EXPORTS as PRIM_MISC, install_prim_misc
+from installers.prim.attach_ps5_seeded_uniform import EXPORTS as SEEDED_UNIFORM, install_seeded_uniform
 from installers.prim.attach_ps5_rawview_pool import EXPORTS as RAWVIEW_POOL, install_rawview_pool
 from installers.prim.attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
@@ -621,6 +622,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (ROW180_POST_WEATHER if arm_c11_aliases else ())
         + (ROW180_P2_C11_CONT if arm_p2_c11_cont else ())
         + (ROW180_P5_SHADOWZCM if arm_p5_shadowzcm else ())
+        + SEEDED_UNIFORM
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4959,6 +4961,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     verify_ui_batch_windows(read_instructions)
     install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_seeded_uniform(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=False)
     install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # The incumbent row-181 rest arm owns feedback setup (0354A3C7).
     install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, clear_only=True)
