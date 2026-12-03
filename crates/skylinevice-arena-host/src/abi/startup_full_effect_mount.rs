@@ -50,6 +50,30 @@ impl MemberSource for StreamMember {
     }
 }
 
+impl crate::startup_post_services::PostSlots for Slots {
+    fn deferred_gbuffer_fill(&self) -> &crate::startup_output::startup_deferred_gbuffer_fill::DeclarationSlot {
+        &self.deferred_gbuffer_fill
+    }
+}
+
+/// Post's view of the same published catalog (unsized slot bag).
+pub(crate) fn post_full_effects() -> Result<Arc<crate::startup_post_services::FullEffectCatalog>> {
+    Ok(full_effects()?)
+}
+
+/// `None` when the archive bank or catalog is unpublished; only a poisoned lock errs.
+pub(crate) fn post_mounted_full_effects()
+-> Result<Option<Arc<crate::startup_post_services::FullEffectCatalog>>> {
+    let archive = ARCHIVE_STARTUP
+        .lock()
+        .ok()
+        .context("archive owner lock poisoned")?;
+    Ok(archive
+        .as_ref()
+        .and_then(|archive| archive.composition.full_effects.clone())
+        .map(|full| full as Arc<crate::startup_post_services::FullEffectCatalog>))
+}
+
 pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {
     let archive = ARCHIVE_STARTUP
         .lock()

@@ -1,10 +1,10 @@
 //! CPU preparation for the row 181 silhouettelayer declaration at ELF 0699CB9E.
 
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_full_effect_mount::full_effects;
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassReadiness};
-use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
+use sv_core::startup_guard_log::effect_bridge_result;
+use crate::startup_post_services::full_effects;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassReadiness};
+use crate::startup_post_services::FullEffectCatalog;
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 

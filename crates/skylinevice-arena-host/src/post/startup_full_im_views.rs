@@ -1,11 +1,10 @@
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_fixed_state_presets::ChannelWrites;
-use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_effect_db::name_hash;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_fixed_state_presets::ChannelWrites;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_effects::startup_effect_db::name_hash;
 use super::startup_bink_script_effect::BINK_SCRIPT_VERTEX_WORDS;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, ensure};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -18,8 +17,8 @@ struct ImViewRecipe {
     pass: usize,
     stages: [StageId; 2],
     vertex_words: [u32; 3],
-    depth: super::DepthOnlyState,
-    raster: super::RasterPreset,
+    depth: sv_vkcore::startup_fixed_state_presets::DepthOnlyState,
+    raster: sv_vkcore::startup_fixed_state_presets::RasterPreset,
     color_writes: [ChannelWrites; 8],
     primitive_word: u16,
     flags: u8,
@@ -41,8 +40,8 @@ pub static skylinevice_full_im_views_native: AtomicU8 = AtomicU8::new(0);
 pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8) -> u32 {
     effect_bridge_result("full FXDB im views", || {
         ensure!(!image.is_null(), "missing full FXDB title image");
-        let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive lock poisoned")?;
-        let archive = archive.as_mut().context("missing archive owner")?;
+        crate::startup_post_services::with_archive(|archive| {
+        let mut archive = archive.context("missing archive owner")?;
         let effects = archive.composition.effects.as_ref().context("missing init effect owner")?;
         let Some(effect) = effects.readiness.effect("im") else {
             return Ok(0);
@@ -105,5 +104,6 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8
         });
         skylinevice_full_im_views_native.store(1, Ordering::Release);
         Ok(1)
+        })
     }).unwrap_or(2)
 }

@@ -13,11 +13,8 @@ const C28_ACTIVE_BILLBOARDS: usize = 0x0bf2_af94;
 pub const C28_COLD_WORDS: usize = 2 * 0x1400;
 const C28_RETIRE: u32 = 0x0699_ec2b;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct DefaultViewId {
-    pub renderer: WorkerContextKey,
-    pub slot: usize,
-}
+/// Single owner: `sv_frame::startup_archive_facts` (shared with post).
+pub use sv_frame::startup_archive_facts::DefaultViewId;
 
 /// The archive owns and locks these borrows. Prim owns the reader state and
 /// consumes the published identity without exposing the texture catalog.

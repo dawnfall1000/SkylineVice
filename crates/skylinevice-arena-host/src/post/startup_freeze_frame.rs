@@ -1,15 +1,15 @@
 //! FreezeFrame's mounted CPU state and capture attachment, before draw lowering.
 
-use crate::startup_targets::StartupClear;
-use crate::vk_targets::{AttachmentSpec, OwnedAttachment};
-use crate::vk_device::with_startup_device;
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages};
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_vk_map_state_keys::MapColorKey;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use sv_vkcore::vk_targets::StartupClear;
+use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment};
+use sv_vkcore::vk_device::with_startup_device;
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages};
+use sv_effects::startup_effect_semantics::SemanticId;
+use sv_vkcore::startup_vk_map_state_keys::MapColorKey;
+use sv_core::startup_guard_log::effect_bridge_result;
+use crate::startup_post_services::FullEffectCatalog;
+use crate::startup_post_services::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};

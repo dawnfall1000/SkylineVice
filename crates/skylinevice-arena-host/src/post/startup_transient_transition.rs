@@ -1,11 +1,11 @@
 //! Native ownership for admitted late transient texture registrations.
 
-use crate::startup_guard_log::effect_bridge;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_worker_context::WORKER_CONTEXT;
-use crate::vk_device::with_startup_device;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};
+use sv_core::startup_guard_log::effect_bridge;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_device::with_startup_device;
+use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
+use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
+use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
@@ -342,8 +342,8 @@ unsafe fn inspect_color_rebuilds(
     // at 08530B61. Multiple view records may refer to a single backing.
     let pool = unsafe { PlannerPool::read(image, slot, 0x0e3e_1f18, 0x0e7c_bb38, 0x28)? };
     let list = pool.address;
-    let (lock, unlock, _) = unsafe { super::frame_ring_lock(image.cast_mut()) };
-    struct HeldList(super::TitleLockOperation, *mut u8);
+    let (lock, unlock, _) = unsafe { sv_frame::startup_frame_ring_lock::frame_ring_lock(image.cast_mut()) };
+    struct HeldList(sv_core::startup_title_memory::TitleLockOperation, *mut u8);
     impl Drop for HeldList {
         fn drop(&mut self) {
             unsafe { (self.0)(self.1) }
@@ -457,7 +457,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
             return Ok(());
         }
         let fields = unsafe { description.read_unaligned() };
-        let extent = super::scene_extent(&fields);
+        let extent = sv_frame::startup_scene_registry::scene_extent(&fields);
         let [width, height] = unsafe { image.add(0x0d70_abb0).cast::<[i32; 2]>().read_unaligned() };
         ensure!(
             width > 1
@@ -550,37 +550,7 @@ pub unsafe extern "sysv64" fn skylinevice_quiesce_regular_transient_handoff(
                 && admission.load(Ordering::Acquire) == 2,
             "unexpected transient render handoff state"
         );
-        WORKER_CONTEXT.with_borrow_mut(|context| {
-            let (owner, _) = context.binding.context("missing regular renderer owner")?;
-            context.slot.cpu_state(owner)?;
-            let frame = context
-                .first_frame
-                .as_mut()
-                .context("missing regular frame owner")?;
-            let timing = unsafe { image.add(0x0e6c_70a8).cast::<usize>().read_unaligned() };
-            ensure!(
-                timing == frame.timing_owner.get(),
-                "transient handoff timing owner changed"
-            );
-            let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-            let count = word(0x0e7c_b96c);
-            let stock_epoch = word(0x0e7c_b964);
-            let stock_slot = word(0x0e7c_b968);
-            let (next_epoch, next_slot) = frame.next_frame.context("missing next regular frame")?;
-            // The stock handoff retires one empty receipt per output slot
-            // at ELF 0x0113D5B5. Each advances the logical title cursor.
-            ensure!(
-                count != 0
-                    && count == frame.output_count
-                    && stock_slot < count
-                    && stock_slot == next_slot
-                    && stock_epoch == next_epoch.wrapping_add(count),
-                "transient handoff did not complete the stock output ring traversal"
-            );
-            frame.flush_scheduler_handoff(owner)?;
-            frame.next_frame = Some((stock_epoch, stock_slot));
-            Ok(())
-        })?;
+        unsafe { crate::startup_post_services::complete_regular_transient_handoff(image) }?;
         Ok(1)
     })
     .unwrap_or(2)

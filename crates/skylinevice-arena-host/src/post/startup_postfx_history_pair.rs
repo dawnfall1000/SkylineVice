@@ -1,10 +1,10 @@
 //! One-texel postfx history images, their retained aliases and title retirement.
 
-use crate::startup_guard_log::effect_bridge_result;
-use crate::stream_upload::{
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_stream_bridge::stream_upload::{
     EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip
 };
-use crate::startup_eager_texture_host::realize_eager_texture_with_usage;
+use sv_stream_bridge::startup_eager_texture_host::realize_eager_texture_with_usage;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};

@@ -1,9 +1,8 @@
 //! Footage state for the dynamically allocated row-179 post-effects owner.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_core::startup_guard_log::effect_bridge_result;
 use super::startup_job_footage_sweep::JobFootageSweep;
-use crate::startup_effect_readiness::EffectReadiness;
+use sv_effects::startup_effect_readiness::EffectReadiness;
 use crate::startup_footage::FootageOwner;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -44,11 +43,8 @@ unsafe fn check_receiver(image: *const u8, receiver: *const u8) -> Result<()> {
 
 #[allow(dead_code)]
 pub(crate) fn job_footage_inputs(image: usize, receiver: usize) -> Result<Arc<JobFootage>> {
-    let archive = ARCHIVE_STARTUP
-        .lock()
-        .ok()
-        .context("archive owner lock poisoned")?;
-    let archive = archive.as_ref().context("missing native archive bank")?;
+    crate::startup_post_services::with_archive(|archive| {
+    let archive = archive.context("missing native archive bank")?;
     let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
     let regular = archive
         .composition.footage
@@ -66,6 +62,7 @@ pub(crate) fn job_footage_inputs(image: usize, receiver: usize) -> Result<Arc<Jo
         "job footage owner or mounted generation changed"
     );
     Ok(Arc::clone(owner))
+    })
 }
 
 /// Byte-checked shared prologue with return 0x064C0FBD only.
@@ -78,10 +75,7 @@ pub unsafe extern "sysv64" fn skylinevice_probe_job_footage(
 ) -> u32 {
     effect_bridge_result("warm row-179 footage", || {
         unsafe { check_receiver(image, receiver)? };
-        let archive = ARCHIVE_STARTUP
-            .lock()
-            .ok()
-            .context("archive owner lock poisoned")?;
+        crate::startup_post_services::with_archive(|archive| {
         let slot = JOB_FOOTAGE
             .lock()
             .ok()
@@ -89,7 +83,7 @@ pub unsafe extern "sysv64" fn skylinevice_probe_job_footage(
         let Some(owner) = slot.as_ref() else {
             return Ok(STOCK);
         };
-        let archive = archive.as_ref().context("missing native archive bank")?;
+        let archive = archive.context("missing native archive bank")?;
         let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         let regular = archive
             .composition.footage
@@ -109,6 +103,7 @@ pub unsafe extern "sysv64" fn skylinevice_probe_job_footage(
             );
         }
         Ok(NATIVE)
+        })
     })
     .unwrap_or(GUARD)
 }
@@ -123,8 +118,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_footage(
 ) -> u32 {
     effect_bridge_result("row-179 postfx_footage", || {
         unsafe { check_receiver(image, receiver)? };
-        let archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
-        let archive = archive.as_ref().context("missing native archive bank")?;
+        crate::startup_post_services::with_archive(|archive| {
+        let archive = archive.context("missing native archive bank")?;
         let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         let Some(effect) = effects.readiness.effect("postfx_footage") else { return Ok(STOCK); };
         let regular = archive.composition.footage.as_ref().context("missing regular footage facts")?;
@@ -143,6 +138,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_footage(
             readiness: Arc::clone(&effects.readiness), footage, sweep: Mutex::new(None) }));
         skylinevice_job_footage_native_receiver.store(receiver.addr(), Ordering::Release);
         Ok(NATIVE)
+        })
     }).unwrap_or(GUARD)
 }
 

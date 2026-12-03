@@ -13,14 +13,14 @@
 //! (0,0), (0,1), (1,1). Primitive 0x11 links as rect-list. Lower the
 //! fourth corner from the three VS results for an ordinary Vulkan strip.
 //! The acquired view and the sampled source lease replace guest descriptors.
-use crate::frame_primary::RecordedPrimary;
-use crate::startup_regular_pass::{RecordedRegularPass, RegularColorSample};
-use crate::startup_callback_render::{INPUT, LOCATION, OUTPUT, Op, PUSH_CONSTANT, Spirv};
-use crate::startup_default_tail::EarlyImUse;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
-use crate::startup_frame_commands::RecordingFrame;
-use crate::startup_output::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
-use crate::startup_targets::startup_regular_targets::RegularTarget;
+use sv_frame::frame_primary::RecordedPrimary;
+use sv_frame::startup_regular_pass::{RecordedRegularPass, RegularColorSample};
+use sv_frame::startup_callback_render::{INPUT, LOCATION, OUTPUT, Op, PUSH_CONSTANT, Spirv};
+use sv_effects::startup_default_tail::EarlyImUse;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
+use sv_frame::startup_frame_commands::RecordingFrame;
+use sv_frame::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
+use sv_frame::startup_regular_targets::RegularTarget;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex};

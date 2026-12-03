@@ -265,6 +265,22 @@ pub(crate) fn with_startup_ped_sampler_bank<T>(
     work(&pool.device, &mut resources.ped_samplers).map(Some)
 }
 
+pub(crate) fn post_with_deferred_lighting(
+    work: &mut crate::startup_post_services::DeferredLightingWork<'_>,
+) -> Result<Option<()>> {
+    with_startup_deferred_lighting(|instance, physical, device, targets| {
+        work(instance, physical, device, targets)
+    })
+}
+
+pub(crate) fn post_with_deferred_lighting_buffers(
+    work: &mut crate::startup_post_services::DeferredLightingBuffersWork<'_>,
+) -> Result<Option<()>> {
+    with_startup_deferred_lighting_buffers(|instance, physical, device, banks| {
+        work(instance, physical, device, banks)
+    })
+}
+
 pub(crate) fn with_startup_deferred_lighting<T>(
     work: impl FnOnce(
         &Instance,

@@ -54,11 +54,8 @@ mod startup_composition;
 mod startup_deadeye_targets;
 #[path = "post/startup_decoration_resources.rs"]
 mod startup_decoration_resources;
-#[path = "effects/startup_default_tail.rs"]
-mod startup_default_tail;
-#[allow(dead_code)] // The general 2D batch API is retained for later producers.
-#[path = "effects/startup_default_textures.rs"]
-mod startup_default_textures;
+use sv_effects::startup_default_tail;
+use sv_vkcore::startup_default_textures;
 #[path = "post/startup_texture_compression.rs"]
 mod startup_texture_compression;
 pub(crate) use sv_prim::startup_txd_view;
@@ -72,7 +69,7 @@ use sv_effects::startup_effect_host;
 #[path = "ui/startup_font_atlas.rs"]
 mod startup_font_atlas;
 #[allow(dead_code)] // Footage binding consumes these recipes after startup.
-#[path = "vkcore/startup_footage.rs"]
+#[path = "post/startup_footage.rs"]
 mod startup_footage;
 #[allow(dead_code)] // Submission and retirement consumers remain guarded.
 pub(crate) use sv_frame::startup_frame_commands;
@@ -91,8 +88,7 @@ mod startup_frame_output;
 #[path = "post/startup_im_resources.rs"]
 mod startup_im_resources;
 pub(crate) use sv_av::startup_input;
-#[path = "abi/startup_eager_texture_host.rs"]
-mod startup_eager_texture_host;
+use sv_stream_bridge::startup_eager_texture_host;
 mod startup_output;
 pub(crate) use sv_prim::startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
@@ -108,6 +104,10 @@ mod startup_mount_payload_exports;
 pub(crate) use sv_frame::startup_regular_blit_state;
 #[path = "post/startup_post_vertex_layout.rs"]
 mod startup_post_vertex_layout;
+#[path = "post/startup_post_services.rs"]
+mod startup_post_services;
+#[path = "post/startup_im_archive.rs"]
+mod startup_im_archive;
 pub(crate) use sv_frame::startup_scene_registry;
 #[path = "abi/startup_output_state.rs"]
 mod startup_output_state;

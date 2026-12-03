@@ -1,14 +1,14 @@
 //! CPU render configurations selected by the BlurFilters worker callback.
 
 use super::startup_blur_effect::{BlurRecipeInputs, blur_recipe_inputs};
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_fixed_state_presets::DepthOnlyState;
-use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_fixed_state_presets::StartupColorState;
-use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
-use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_fixed_state_presets::DepthOnlyState;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::StartupColorState;
+use sv_vkcore::startup_fixed_state_presets::StartupSamplerAndBlend;
+use sv_vkcore::startup_fixed_state_presets::RasterPreset;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};

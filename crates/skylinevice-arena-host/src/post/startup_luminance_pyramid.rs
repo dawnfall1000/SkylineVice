@@ -1,9 +1,9 @@
 //! Native resources at the stock row-179 luminance pyramid and alias cuts.
 
-use crate::startup_targets::StartupClear;
-use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
-use crate::vk_device::with_startup_device;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_targets::StartupClear;
+use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
+use sv_vkcore::vk_device::with_startup_device;
+use sv_core::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;

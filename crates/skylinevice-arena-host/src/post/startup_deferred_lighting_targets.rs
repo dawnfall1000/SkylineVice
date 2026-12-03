@@ -21,11 +21,11 @@
 //! own refs. The stock CPU recipe reader at 0x02529A9A–0x02529ABA must use
 //! the typed formats below once lowered; there is no guest wrapper or PSO.
 
-use crate::startup_targets::{AttachmentBinding, StartupClear};
-use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
-use crate::renderer_resources::with_startup_deferred_lighting;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_targets::{AttachmentBinding, StartupClear};
+use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
+use crate::startup_post_services::with_startup_deferred_lighting;
+use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
+use sv_core::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;

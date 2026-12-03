@@ -2,9 +2,9 @@
 
 use crate::startup_deferred_cpu_recipes::{FixedDescriptor, PipelineState};
 use crate::startup_deferred_tiled::{DeferredTiled, deferred_tiled};
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_scene_read_only_depth_format;
+use sv_effects::startup_effect_semantics::SemanticId;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_frame::startup_scene_registry::startup_scene_read_only_depth_format;
 use anyhow::{Context, Result, ensure};
 use std::collections::BTreeMap;
 use std::ops::Range;

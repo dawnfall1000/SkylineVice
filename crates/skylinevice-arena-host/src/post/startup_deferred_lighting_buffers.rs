@@ -1,9 +1,9 @@
 //! Device-backed structured buffers produced by the deferred lighting warmup.
 
-use crate::renderer_resources::with_startup_deferred_lighting_buffers;
+use crate::startup_post_services::with_startup_deferred_lighting_buffers;
 use crate::startup_deferred_declarations::deferred_declarations;
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_buffers::OwnedBuffer;
+use sv_core::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;

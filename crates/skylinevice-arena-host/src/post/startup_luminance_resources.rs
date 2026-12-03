@@ -1,14 +1,14 @@
 //! Engine-owned resource bank initialized by the SIL=0 luminance callback.
 use crate::startup_luminance_pyramid::{AliasSource, publish_alias_source};
-use crate::startup_targets::StartupClear;
-use crate::vk_targets::{AttachmentSpec, OwnedAttachment};
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::stream_upload::{
+use sv_vkcore::vk_targets::StartupClear;
+use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment};
+use sv_vkcore::vk_device::with_startup_device;
+use sv_vkcore::vk_buffers::OwnedBuffer;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_stream_bridge::stream_upload::{
     EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip
 };
-use crate::startup_eager_texture_host::realize_eager_texture_with_usage;
+use sv_stream_bridge::startup_eager_texture_host::realize_eager_texture_with_usage;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeMap;

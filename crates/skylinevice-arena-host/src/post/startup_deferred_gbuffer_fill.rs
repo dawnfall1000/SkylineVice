@@ -1,16 +1,15 @@
 //! Mounted declaration for the deferred-to-G-buffer initializer at 0299DD60.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_scene_registry::SCENE_ATTACHMENTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_output::startup_full_effect_mount::full_effects;
-use crate::startup_default_tail::{RecipeRegistration, VertexRecipe};
-use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_targets::startup_deferred_frame_targets::deferred_frame_target;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_frame::startup_scene_registry::SCENE_ATTACHMENTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RasterPreset;
+use crate::startup_post_services::full_effects;
+use sv_effects::startup_default_tail::{RecipeRegistration, VertexRecipe};
+use sv_effects::startup_effect_db::name_hash;
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
+use sv_effects::startup_effect_semantics::SemanticId;
+use crate::startup_deferred_frame_targets::deferred_frame_target;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -97,7 +96,7 @@ struct Publication {
 }
 
 #[derive(Default)]
-pub(super) struct DeclarationSlot(Mutex<Option<Publication>>);
+pub(crate) struct DeclarationSlot(Mutex<Option<Publication>>);
 
 impl Drop for DeclarationSlot {
     fn drop(&mut self) {
@@ -121,7 +120,7 @@ pub(crate) fn deferred_gbuffer_fill(image: usize) -> Result<Option<Arc<DeferredG
     }
     let full = full_effects()?;
     let slot = full
-        .deferred_gbuffer_fill
+        .deferred_gbuffer_fill()
         .0
         .lock()
         .ok()
@@ -158,15 +157,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
             );
             return Ok(0);
         }
-        let full = ARCHIVE_STARTUP
-            .lock()
-            .ok()
-            .context("startup archive lock poisoned")?
-            .as_ref()
-            .and_then(|archive| archive.composition.full_effects.clone());
-        let Some(full) = full else { return Ok(0) };
+        let Some(full) = crate::startup_post_services::mounted_full_effects()? else { return Ok(0) };
         let mut slot = full
-            .deferred_gbuffer_fill
+            .deferred_gbuffer_fill()
             .0
             .lock()
             .ok()
@@ -249,7 +242,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_gbuffer_fill_bindings
         }
         let full = full_effects()?;
         let mut slot = full
-            .deferred_gbuffer_fill
+            .deferred_gbuffer_fill()
             .0
             .lock()
             .ok()
@@ -352,7 +345,7 @@ pub(crate) fn deferred_gbuffer_fill_recipe(
     };
     let full = full_effects()?;
     let slot = full
-        .deferred_gbuffer_fill
+        .deferred_gbuffer_fill()
         .0
         .lock()
         .ok()
@@ -386,8 +379,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
         ensure!(unsafe { read_global::<usize>(image, STOCK_ROOT) } == 0
             && unsafe { read_global::<u8>(image, SELECTOR) } == declaration.selector,
             "G-buffer fill declaration publication changed");
-        let vertex_layout = {
-            let archive = ARCHIVE_STARTUP.lock().ok().context("startup archive lock poisoned")?;
+        let vertex_layout = crate::startup_post_services::with_archive(|archive| {
             let tail = archive.as_ref().and_then(|archive| archive.composition.default_tail.as_ref())
                 .context("missing G-buffer fill default vertex owner")?;
             let layout = tail.prepared.registrations().into_iter().find_map(|entry| match entry {
@@ -395,12 +387,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
                 _ => None,
             }).context("missing G-buffer fill vertex declaration")?;
             ensure!(layout.words == VERTEX_WORDS, "G-buffer fill vertex declaration changed");
-            Arc::new(VertexRecipe {
+            Ok(Arc::new(VertexRecipe {
                 words: layout.words,
                 attributes: layout.attributes.clone(),
                 minimum_strides: layout.minimum_strides,
-            })
-        };
+            }))
+        })?;
         let mut formats = [0; 5];
         for (index, root) in COLOR_ROOTS.into_iter().enumerate() {
             let format = unsafe { color_format(image, root) }?;
@@ -436,7 +428,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
         // The second stock key zeroes its depth-format byte (062F6C17).
         let recipes = [make(0, first_formats, first_blend, depth_format)?, make(1, second_formats, second_blend, 0)?];
         let full = full_effects()?;
-        let mut slot = full.deferred_gbuffer_fill.0.lock().ok().context("G-buffer fill declaration lock poisoned")?;
+        let mut slot = full.deferred_gbuffer_fill().0.lock().ok().context("G-buffer fill declaration lock poisoned")?;
         let owner = slot.as_mut().filter(|owner| owner.bindings_published
             && Arc::ptr_eq(&owner.declaration, &declaration)).context("G-buffer fill recipe generation changed")?;
         ensure!(STOCK_RECIPES.into_iter().all(|cell| unsafe { read_global::<usize>(image, cell) } == 0),

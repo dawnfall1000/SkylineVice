@@ -1,9 +1,10 @@
 //! Native QR generation buffer and color targets from ELF 03023600.
 
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};
+use sv_vkcore::vk_device::with_startup_device;
+use sv_vkcore::vk_buffers::OwnedBuffer;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
+use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex};

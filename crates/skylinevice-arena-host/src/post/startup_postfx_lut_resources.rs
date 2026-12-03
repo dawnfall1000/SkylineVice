@@ -1,7 +1,7 @@
 //! Device-backed volumes allocated by the postfx LUT startup producer.
 
-use crate::vk_device::with_startup_device;
-use crate::startup_default_textures::DefaultTexture;
+use sv_vkcore::vk_device::with_startup_device;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::Arc;

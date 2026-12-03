@@ -160,3 +160,44 @@ impl StartupFirstFrame {
         }
     }
 }
+
+/// Completes the regular-frame side of the transient render handoff: checks the
+/// stock output ring traversal against the native frame owner and adopts the
+/// stock cursor. Moved here from post, which must not name `WORKER_CONTEXT`.
+///
+/// # Safety
+/// `image` is the base of the pinned PE image.
+pub(crate) unsafe fn complete_regular_transient_handoff(image: *const u8) -> anyhow::Result<()> {
+    use anyhow::{Context, ensure};
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let (owner, _) = context.binding.context("missing regular renderer owner")?;
+        context.slot.cpu_state(owner)?;
+        let frame = context
+            .first_frame
+            .as_mut()
+            .context("missing regular frame owner")?;
+        let timing = unsafe { image.add(0x0e6c_70a8).cast::<usize>().read_unaligned() };
+        ensure!(
+            timing == frame.timing_owner.get(),
+            "transient handoff timing owner changed"
+        );
+        let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+        let count = word(0x0e7c_b96c);
+        let stock_epoch = word(0x0e7c_b964);
+        let stock_slot = word(0x0e7c_b968);
+        let (next_epoch, next_slot) = frame.next_frame.context("missing next regular frame")?;
+        // The stock handoff retires one empty receipt per output slot
+        // at ELF 0x0113D5B5. Each advances the logical title cursor.
+        ensure!(
+            count != 0
+                && count == frame.output_count
+                && stock_slot < count
+                && stock_slot == next_slot
+                && stock_epoch == next_epoch.wrapping_add(count),
+            "transient handoff did not complete the stock output ring traversal"
+        );
+        frame.flush_scheduler_handoff(owner)?;
+        frame.next_frame = Some((stock_epoch, stock_slot));
+        Ok(())
+    })
+}

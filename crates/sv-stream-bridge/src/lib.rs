@@ -7,6 +7,7 @@
 pub mod engine_streaming;
 pub mod startup_apr_bank;
 pub mod startup_archive_stream;
+pub mod startup_eager_texture_host;
 pub mod startup_full_effect_io;
 pub mod startup_header_reads;
 pub mod startup_payload_reads;

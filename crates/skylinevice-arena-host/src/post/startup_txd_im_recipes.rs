@@ -1,14 +1,13 @@
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_archive_mount::IM_POST_PRESENT_TECHNIQUES;
-use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_fixed_state_presets::DepthOnlyState;
-use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
-use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
-use crate::startup_fixed_state_presets::StartupColorState;
-use crate::startup_effect_db::name_hash;
-use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use crate::startup_im_archive::IM_POST_PRESENT_TECHNIQUES;
+use sv_core::startup_guard_log::effect_bridge_result;
+use sv_vkcore::startup_fixed_state_presets::DepthOnlyState;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use sv_vkcore::startup_fixed_state_presets::StartupColorState;
+use sv_effects::startup_effect_db::name_hash;
+use sv_vkcore::startup_fixed_state_presets::RasterPreset;
+use sv_effects::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
+use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, ensure};
 use std::{ops::Range, sync::Arc};
 
@@ -76,8 +75,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
 
         // This CPU job can run outside the render worker. Retain the mounted
         // init generation under the archive lock, without a renderer call.
-        let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive lock poisoned")?;
-        let archive = archive.as_mut().context("missing archive owner")?;
+        crate::startup_post_services::with_archive(|archive| {
+        let mut archive = archive.context("missing archive owner")?;
         let effects = archive.composition.effects.as_ref().context("missing init effect owner")?;
         let effect = effects.readiness.effect("im").context("missing mounted im effect")?;
         let im = archive.composition.im.as_mut().context("missing native im owner")?;
@@ -121,7 +120,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
             pass: pass.record.clone(),
             stages: [*vertex, *fragment],
             vertex_slot,
-            color: crate::startup_output::startup_color_state_from_recipe(ColorRecipe {
+            color: crate::startup_post_services::startup_color_state_from_recipe(ColorRecipe {
                 target_blend: [ColorBlend::Disabled; 8],
                 target_write_mask: [0xf; 8],
             }),
@@ -148,6 +147,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
         );
         owner.entries[slot] = Some(recipe);
         Ok(1)
+        })
     })
     .unwrap_or(2)
 }

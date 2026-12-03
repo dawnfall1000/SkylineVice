@@ -1,6 +1,6 @@
 //! The 64³ ACES output owned by ELF 0x0BF0E628.
 
-use crate::startup_guard_log::effect_bridge_result;
+use sv_core::startup_guard_log::effect_bridge_result;
 use crate::startup_postfx_lut_resources::{LutVolume, LutVolumeSpec, create_lut_volume};
 use anyhow::ensure;
 use std::sync::atomic::{AtomicU32, Ordering};

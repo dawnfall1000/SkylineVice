@@ -1,8 +1,8 @@
 //! Source-backed storage from the BlurFilters startup owner and its job tail.
 
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
-use crate::startup_guard_log::effect_bridge_result;
+use sv_vkcore::vk_device::with_startup_device;
+use sv_vkcore::vk_buffers::OwnedBuffer;
+use sv_core::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::atomic::{AtomicU8, Ordering};
