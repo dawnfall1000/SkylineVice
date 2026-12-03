@@ -6,7 +6,7 @@ use std::{any::Any, collections::HashMap, num::NonZeroUsize, sync::Arc};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::startup_effect_readiness::EffectReadiness;
+use crate::startup_effect_readiness::{EffectReadiness, StageId};
 use crate::startup_sf_publish::continuation::UiCommandContinuation;
 pub(crate) use crate::startup_regular_blit_state::{UiRetailBlend, UiRetailRaster, ui_rectangles};
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame, SubmittedFrame};
@@ -631,6 +631,9 @@ impl UiDrawState<'_> {
 
 #[derive(Eq, Hash, PartialEq)]
 struct PipelineKey {
+    // Several Scaleform techniques share the same texture binding mode but
+    // need different shader stages and potentially different push layouts.
+    stages: [StageId; 2],
     textured: bool,
     stride: u32,
     position: (vk::Format, u32),
@@ -687,8 +690,8 @@ impl UiDrawPipelines {
         }
         if crate::startup_witness_trace::enabled() {
             let text = format!(
-                "textured={} stride={} position={:?} blend_slot={:02x?} blend_mask={:#x} depth_stencil={:02x?} cull={:?} topology={:?} formats={:?} samples={:?} sample_mask={:#x}",
-                key.textured, key.stride, key.position, key.blend.slot, key.blend.context_mask, key.depth_stencil.0,
+                "stages={:?} textured={} stride={} position={:?} blend_slot={:02x?} blend_mask={:#x} depth_stencil={:02x?} cull={:?} topology={:?} formats={:?} samples={:?} sample_mask={:#x}",
+                key.stages, key.textured, key.stride, key.position, key.blend.slot, key.blend.context_mask, key.depth_stencil.0,
                 key.cull, key.topology, key.formats, key.samples, key.sample_mask
             );
             if crate::startup_witness_trace::first("ui_draw_pipeline_key", crate::startup_witness_trace::key_of(&text)) {
@@ -987,6 +990,7 @@ impl UiDrawFrame {
             attributes: &attributes,
         };
         let key = PipelineKey {
+            stages: [material.program.vertex.id, material.program.fragment.id],
             textured: sampled.is_some(),
             stride: state.vertex.stride,
             position: (format, offset),
