@@ -1091,10 +1091,21 @@ pub(crate) struct TextureCall {
 pub(crate) fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
     ensure!(wrapper % 8 == 0, "unaligned stock wrapper");
     let backing: usize = unsafe { get(wrapper, 8) };
-    let id = unsafe { planner_node(backing, call.key) }?;
-    let (desc, fields, usage, kind) = unsafe {
+    let desc = unsafe { get::<[u8; 14]>(call.desc, 0) };
+    ensure!(
+        unsafe { get::<u8>(wrapper, 0x13) } == desc[7],
+        "wrapper format differs from the description"
+    );
+    publish_backing(image, caller, call.key, call.prior, desc, backing, hooks, retire_texture)
+}
+
+/// Native storage for one stock transient texture backing (`040D4180` tag-2
+/// arm). Shared by the `0386A690` factory and the `01BC6540` root factory:
+/// both queue the same planner node and differ only in the wrapper they build.
+fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8; 14], backing: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
+    let id = unsafe { planner_node(backing, key) }?;
+    let (fields, usage, kind) = unsafe {
         (
-            get::<[u8; 14]>(call.desc, 0),
             get::<[u8; 0x48]>(backing, 0),
             get::<u16>(backing, 0x0e),
             get::<u16>(backing, 0x10),
@@ -1104,10 +1115,6 @@ pub(crate) fn publish_texture(image: usize, caller: u32, call: &TextureCall, wra
         kind == 0x0981,
         "backing kind {kind:#x} is not a transient texture"
     );
-    ensure!(
-        unsafe { get::<u8>(wrapper, 0x13) } == desc[7],
-        "wrapper format differs from the description"
-    );
     let recipe = TextureRecipe::from_backing(desc, fields, usage)?;
     let mut owned = TEXTURES
         .lock()
@@ -1115,10 +1122,10 @@ pub(crate) fn publish_texture(image: usize, caller: u32, call: &TextureCall, wra
         .context("keyed texture registry poisoned")?;
     let generation = match owned.get(&(image, backing)) {
         Some(old) => old.generation + 1,
-        None if call.prior != 0 => {
+        None if prior != 0 => {
             bail!(
                 "prior wrapper {:#x} reuses backing {backing:#x} this owner never published",
-                call.prior
+                prior
             )
         }
         None => 1,
@@ -1136,8 +1143,8 @@ pub(crate) fn publish_texture(image: usize, caller: u32, call: &TextureCall, wra
         (hooks.publish_texture)(
             image,
             backing,
-            (call.key & 0xffff) as u16,
-            (call.key >> 16) as u16,
+            (key & 0xffff) as u16,
+            (key >> 16) as u16,
             handle,
             views,
             lease,
@@ -1345,6 +1352,88 @@ fn report(what: &str, caller: u32, result: std::thread::Result<Result<()>>) {
             "SkylineVice keyedtarget {what} for caller {caller:#010x} panicked; left stock"
         ),
     }
+}
+
+/// ELF of the instruction after `call 040D4180` in the `01BC6540` root factory's
+/// keyed (`key != 0`) arm (`add rsp,0x20; test byte [rax+0x10],4`, 8 bytes).
+/// Mid-function hook; the keyed arm is the only way to reach it.
+pub(crate) const ROOT_PUBLISH_SITE: u32 = 0x01bc_6691;
+
+/// Pass interval of the tag-2 planner node `040D4180` linked to `backing`,
+/// rebuilt as the factory key (`last << 16 | first`). The root factory consumes
+/// its key register before this hook, so the node is the only carrier.
+unsafe fn node_key(backing: usize) -> Result<u32> {
+    ensure!(backing != 0 && backing % 8 == 0, "missing or unaligned stock backing");
+    unsafe {
+        let link: usize = get(backing, 0x30);
+        ensure!(
+            link > 0x18 && link % 8 == 0 && get::<usize>(link, 0) & 7 == 2,
+            "backing has no tag-2 planner node"
+        );
+        let node = link - 0x18;
+        let (first, last) = (get::<u32>(node, 0x20), get::<u32>(node, 0x24));
+        ensure!(first <= 0xffff && last <= 0xffff, "planner interval {first:#x}..={last:#x} exceeds 16 bits");
+        Ok((last << 16) | first)
+    }
+}
+
+/// Native storage for the transient backing of a keyed `01BC6540` root, the
+/// producer the `0386A690` owner does not see (the root factory calls the
+/// planner `040D4180` itself). Runs after the stock planner call and never
+/// changes stock state: the planner node, wrapper record and queued view
+/// requests stay the engine's; this only adds the Vulkan image under the
+/// backing identity so the planner drain finds a native producer.
+///
+/// Callers owned by an existing per-callsite arm (texfamily
+/// `EXISTING_ARM_RETURNS`, host and scene-code return words) keep their own
+/// publication and are skipped here, so no backing is published twice.
+///
+/// `prior` is the live `RBX` (the caller's existing wrapper, 0 for a fresh
+/// root), `rbp` the factory's own frame. Always returns 0: stock continues.
+///
+/// # Safety
+/// `spill` is the live `_SAVE` block of the checked thunk (guest RAX = the
+/// stock backing at `spill::RAX`); `rbp` is the `01BC6540` frame.
+pub(crate) unsafe fn root_publish_bridge(
+    image: usize,
+    spill: usize,
+    prior: usize,
+    rbp: usize,
+    hooks: &KeyedHooks,
+    retire_texture: fn(usize, usize) -> Result<()>,
+) -> u32 {
+    if image == 0 || spill == 0 || rbp == 0 || rbp % 8 != 0 {
+        return STOCK;
+    }
+    let ret: usize = unsafe { get(rbp, 8) };
+    if !crate::startup_prim_texfamily::return_admitted(image, ret) {
+        return STOCK;
+    }
+    let caller = (ret - image - PE) as u32;
+    let backing = unsafe { get::<u64>(spill, spill::RAX) } as usize;
+    let key = unsafe { node_key(backing) };
+    let result = std::panic::catch_unwind(|| -> Result<()> {
+        let key = key?;
+        let desc = unsafe { get::<[u8; 14]>(backing, 0x38) };
+        publish_backing(image, caller, key, prior, desc, backing, hooks, retire_texture)
+    });
+    if crate::startup_witness_trace::enabled()
+        && crate::startup_witness_trace::first("keyedroot_publish", u64::from(caller))
+    {
+        let state = match &result {
+            Ok(Ok(())) => "published".to_string(),
+            Ok(Err(e)) => format!("left_stock({e:#})"),
+            Err(_) => "panicked".to_string(),
+        };
+        crate::startup_witness_trace::emit(
+            "g9",
+            caller,
+            "keyedroot_publish",
+            format_args!("ret={caller:08X} backing={backing:#x} prior={prior:#x} {state}"),
+        );
+    }
+    report("root texture", caller, result);
+    STOCK
 }
 
 #[allow(dead_code)]

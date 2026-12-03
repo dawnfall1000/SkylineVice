@@ -1670,7 +1670,12 @@ const EXISTING_ARM_RETURNS: &[u32] = &[
 /// are existing-owner replays and take stock.
 fn caller_admitted(image: usize, frame: *mut u64, which: u32) -> bool {
     let slot = if which == WHICH_TEXTURE_BACKING { F_STACK_TAIL8 - 1 } else { F_STACK - 1 };
-    let ret = unsafe { *frame.add(slot) } as usize;
+    return_admitted(image, unsafe { *frame.add(slot) } as usize)
+}
+
+/// Same rule for a bare return word (the keyed-root publication hook reads it
+/// from the `01BC6540` frame instead of a saved-register frame).
+pub(crate) fn return_admitted(image: usize, ret: usize) -> bool {
     let Some(elf) = ret.checked_sub(image + PE) else { return false };
     // ELF text (.elf0) is 0..08F6A000; thunk/host return words are outside.
     elf < 0x08F6_A000 && EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_err()
@@ -1987,8 +1992,21 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *m
                 let slot = if which == WHICH_TEXTURE_BACKING { F_STACK_TAIL8 - 1 } else { F_STACK - 1 };
                 let ret = crate::startup_witness_trace::elf_va(image, unsafe { arg(frame, slot) } as usize);
                 if crate::startup_witness_trace::first("texfamily_stock", (u64::from(which) << 32) | u64::from(ret)) {
+                    // Why the owner declined, so the next boot needs no static guess:
+                    // roots carry the factory key (non-zero = transient queue arm, published
+                    // by the keyed-root hook), views carry whether their backing is in this
+                    // owner's bank (false = queue arm of a transient backing), state blocks
+                    // carry the id freelist word that gates the native arm.
+                    let detail = match which {
+                        WHICH_ROOT => format!(" key={:#x}", unsafe { arg(frame, F_RDI) } as u32),
+                        WHICH_SAMPLED_VIEW | WHICH_DEPTH_VIEW | WHICH_AUX_COLOR_VIEW => format!(
+                            " backing_native={}",
+                            resolve_backing(image, unsafe { arg(frame, F_RDI) } as usize).is_some() as u8),
+                        WHICH_STATE_BLOCK => format!(" freelist={:#x}", unsafe { rd::<u64>(g(image, REGISTRY_FREELIST)) }),
+                        _ => String::new(),
+                    };
                     crate::startup_witness_trace::emit("g9", ret, "texfamily_stock_return", format_args!(
-                        "ret={ret:08X} which={which} caller_admitted={}", caller_admitted(image, frame, which) as u8));
+                        "ret={ret:08X} which={which} caller_admitted={}{detail}", caller_admitted(image, frame, which) as u8));
                 }
             }
             s
