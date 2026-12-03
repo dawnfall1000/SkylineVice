@@ -23,11 +23,25 @@ enum StageIdentity {
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
 struct GraphicsStages([Option<StageIdentity>; COMPUTE]);
 
+/// Native `+C78` graphics pass handle. Stock readers treat a non-null `+C78` entry as a
+/// linked pass and test `[pass+8] != 0` before interning its render configuration
+/// (`0642EEEE`, `02524DCD`). Rust struct layout is unspecified, so a bare readiness
+/// record made that test depend on the compiler. This handle pins it: `+0` ordinal,
+/// `+8` nonzero marker (never a guest pointer; the interner owner resolves the pass by
+/// the handle's address and nothing dereferences `+8`).
+#[repr(C)]
+pub(crate) struct PassHandle {
+    pub ordinal: usize,
+    pub linked: usize,
+}
+
 struct Tables {
     object: Box<[u64; 0x1000 / 8]>,
     ready: Arc<EffectReadiness>,
     effect: usize,
     stages: [Box<[usize]>; COMPUTE + 1],
+    /// Typed `+C78` pass handles (see [`PassHandle`]); `pairs` holds their addresses.
+    handles: Box<[PassHandle]>,
     words: Box<[u32]>,
     rows: Box<[[u8; 24]]>,
     /// The stock `+C70` image: pass rows followed by the per-pass list region.
@@ -108,7 +122,7 @@ impl Tables {
                 StageIdentity::Packaged,
             )
         };
-        let mut pairs = Vec::new();
+        let mut handles = Vec::with_capacity(e.passes.len());
         let mut rows = Vec::new();
         let mut graphics = Vec::new();
         for (i, pass) in e.passes.iter().enumerate() {
@@ -128,14 +142,25 @@ impl Tables {
             };
             // Exactly as stock, compute resolves via row byte 5 and +C60, not
             // +C78. Graphics entries are typed pass handles (not AGC pairs).
-            pairs.push(if combo.is_some() {
-                std::ptr::from_ref(pass).addr()
-            } else {
-                0
+            handles.push(PassHandle {
+                ordinal: i,
+                linked: 1,
             });
             graphics.push(combo);
             rows.push(row);
         }
+        let handles = handles.into_boxed_slice();
+        let pairs: Vec<usize> = handles
+            .iter()
+            .zip(&graphics)
+            .map(|(handle, combo)| {
+                if combo.is_some() {
+                    std::ptr::from_ref(handle).addr()
+                } else {
+                    0
+                }
+            })
+            .collect();
         let effect = e.ordinal;
         let layout = startup_effect_params::layout(bytes, src)?;
         let pass_block = startup_effect_params::pass_block(bytes, src, &layout);
@@ -144,6 +169,7 @@ impl Tables {
             ready: Arc::clone(&ready),
             effect,
             stages,
+            handles,
             words,
             rows: rows.into_boxed_slice(),
             pass_block,
@@ -426,6 +452,16 @@ pub unsafe extern "sysv64" fn skylinevice_row180_passtables_intern(
     owner.intern(image, stages, raw)
 }
 
+/// Name an owned effect object was registered under (no guest dereference).
+pub(crate) fn owned_effect_name(image: usize, effect: usize) -> Option<&'static str> {
+    let owner = OWNER.lock().ok()?;
+    owner
+        .effects
+        .iter()
+        .find(|((base, _), t)| *base == image && t.address() == effect)
+        .map(|((_, name), _)| *name)
+}
+
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_passtables_is_effect(image: usize, effect: usize) -> u32 {
     u32::from(OWNER.lock().is_ok_and(|owner| {
@@ -504,7 +540,11 @@ mod tests {
         for i in 0..8 {
             let pass = tables.find(1, i).unwrap();
             assert_eq!(pass.ordinal, 27 + i);
-            assert_eq!(tables.pairs[pass.ordinal], std::ptr::from_ref(pass).addr());
+            assert_eq!(
+                tables.pairs[pass.ordinal],
+                std::ptr::from_ref(&tables.handles[pass.ordinal]).addr()
+            );
+            assert_eq!(tables.handles[pass.ordinal].linked, 1);
             assert_eq!(tables.rows[pass.ordinal], db.bytes()[pass.record.clone()]);
             addresses.push(tables.pairs[pass.ordinal]);
         }
