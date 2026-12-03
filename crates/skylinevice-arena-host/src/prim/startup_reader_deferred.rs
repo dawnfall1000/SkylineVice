@@ -18,11 +18,15 @@ const STOP: u32 = 2;
 // path: 22EE5..22EF8 counts any record with bits 5/6, 23006 tests `r15b & 0x60`,
 // 230E7 maps bit 5 to the 0x20380 cache-action mask and bit 6 to GCR 0x20, and
 // 23127 issues one AcquireMem (base=0,length=0); 23133 then removes both bits
-// from the per-range acquire mask. The same proof backs bindblock's acquire
-// group (r24-g5 closes the gap that left 0x20/0x60 refused here as "unlowered").
-// A zero mask emits no work; every other flag is still refused.
-const BARRIER: u32 = 0x40;
+// from the per-range acquire mask. Bits 8/10 (22EC1/22ECD) request
+// EventWrite + ReleaseMem/WaitRegMem on the *same* DCB. The release writes
+// the incremented DCB-local sequence (+78) to the DCB-local label (+70),
+// and its adjacent wait consumes that exact address and value (22FA4..23002).
+// For groups with no other work the event is a same-queue dependency, not
+// presentation-acquire, an external semaphore, or a label visible to the CPU.
 const ACQUIRE_MASK: u32 = 0x60;
+const LOCAL_EVENT_MASK: u32 = (1 << 8) | (1 << 10);
+const RANGE_BARRIER_MASK: u32 = ACQUIRE_MASK | LOCAL_EVENT_MASK;
 const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
 const OP_RECORD: u32 = 0x2000_0000;
@@ -159,8 +163,8 @@ fn memory_barrier(rec: &mut Recording<'_>) {
     }
 }
 
-/// The stock caller groups records by the top two header bits. No typed opcode
-/// or extra flag is translated here: the whole group must be barrier-only.
+/// Validate the entire normalized span before emitting anything. A range-only
+/// dependency may be coalesced because there is no intervening typed GPU work.
 unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
     ensure!(
         records != 0 && count != 0,
@@ -178,10 +182,20 @@ unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
         // SAFETY: stock normalization owns `count` records at the site; only
         // the first dword of each record is read, and may be unaligned.
         let flags = unsafe { ((records + i * RECORD_STRIDE) as *const u32).read_unaligned() };
+        if flags & OP_RECORD != 0 {
+            // The prepass skips all typed records (22E74); 236A0 skips low
+            // bytes >6 without reading either operand or mutating state.
+            let opcode = flags as u8;
+            ensure!(
+                opcode > 6,
+                "unlowered deferred typed op {opcode} at {i}/{count}, header={flags:#010x}"
+            );
+            continue;
+        }
         let logical = flags & LOGICAL_MASK;
         ensure!(
-            flags & OP_RECORD == 0 && matches!(logical, 0 | 0x20 | BARRIER | ACQUIRE_MASK),
-            "unlowered deferred record {i}/{count}, header={flags:#010x}"
+            logical & !RANGE_BARRIER_MASK == 0,
+            "unlowered deferred range {i}/{count}, header={flags:#010x}"
         );
         barrier |= logical != 0;
     }
