@@ -1,5 +1,5 @@
 {
-  "_comment": "Wave 2 subset of arch-policy.json (Wave 1b + sv-rt + sv-stream-bridge; arena is NOT allowed to depend on sv-rt: dormant): only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row.",
+  "_comment": "Wave 2 subset of arch-policy.json (Wave 1b + sv-rt + sv-stream-bridge + sv-frame; arena is NOT allowed to depend on sv-rt: dormant): only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row.",
   "packages": {
     "skylinevice": [
       "skylinevice-render-capture"
@@ -10,14 +10,22 @@
       "sv-effects",
       "sv-vkcore",
       "sv-stream-bridge",
+      "sv-frame",
       "skylinevice-native-streaming",
       "skylinevice-render-capture"
     ],
     "sv-core": [],
-    "sv-av": ["sv-core"],
+    "sv-av": [
+      "sv-core"
+    ],
     "sv-quality": [],
-    "sv-rt": ["sv-effects", "sv-vkcore"],
-    "sv-effects": ["sv-core"],
+    "sv-rt": [
+      "sv-effects",
+      "sv-vkcore"
+    ],
+    "sv-effects": [
+      "sv-core"
+    ],
     "sv-vkcore": [
       "sv-core"
     ],
@@ -25,6 +33,13 @@
       "sv-core",
       "sv-vkcore",
       "skylinevice-native-streaming"
+    ],
+    "sv-frame": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-effects",
+      "sv-av",
+      "skylinevice-render-capture"
     ],
     "skylinevice-native-streaming": [],
     "skylinevice-render-capture": []

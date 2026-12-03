@@ -171,3 +171,15 @@ pub(crate) enum AtlasState {
 thread_local! {
     pub(crate) static WORKER_CONTEXT: RefCell<WorkerStartupContext> = RefCell::new(WorkerStartupContext::default());
 }
+
+impl StartupFirstFrame {
+    pub(crate) fn recording_snapshot(&self, bound_owner: WorkerContextKey,
+        key: sv_frame::FrameGeneration) -> sv_frame::worker_recording::WorkerRecording {
+        sv_frame::worker_recording::WorkerRecording {
+            bound_owner, frame_owner: self.owner, key, output_slot: self.output_slot,
+            next_frame: self.next_frame, mode: self.mode,
+            has_constants: self.constants.is_some(), has_roots: self.roots.is_some(),
+            has_primary: self.primary.is_some(), has_regular_pass: self.regular_pass.is_some(),
+        }
+    }
+}

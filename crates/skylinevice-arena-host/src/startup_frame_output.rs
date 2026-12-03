@@ -1,3 +1,4 @@
+pub(crate) use sv_frame::output_receipt::{AcquiredOutput, PresentResult};
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -198,52 +199,12 @@ pub(crate) struct OutputGeneration {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct AcquiredOutput {
-    owner: u64,
-    frame: FrameGeneration,
-    generation: u64,
-    title_slot: u32,
-    image_index: u32,
-    suboptimal: bool,
-    old_layout: vk::ImageLayout,
-}
-
-impl AcquiredOutput {
-    pub(crate) fn frame(self) -> FrameGeneration {
-        self.frame
-    }
-
-    pub(crate) fn generation(self) -> u64 {
-        self.generation
-    }
-    pub(crate) fn title_slot(self) -> u32 {
-        self.title_slot
-    }
-    pub(crate) fn image_index(self) -> u32 {
-        self.image_index
-    }
-    pub(crate) fn suboptimal(self) -> bool {
-        self.suboptimal
-    }
-    pub(crate) fn old_layout(self) -> vk::ImageLayout {
-        self.old_layout
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AcquireResult {
     Acquired(AcquiredOutput),
     Busy,
     NotReady,
     Timeout,
     Recreate,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PresentResult {
-    Presented,
-    Suboptimal,
-    OutOfDate,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -449,19 +410,14 @@ impl FrameOutput {
             self.closed = true;
             anyhow::bail!("acquired image index is outside the swapchain");
         };
-        let acquired = AcquiredOutput {
-            owner: self.owner,
-            frame,
-            generation: self.config.generation,
-            title_slot,
-            image_index,
-            suboptimal,
-            old_layout: if image.presented {
+        let acquired = AcquiredOutput::from_acquire(
+            self.owner, frame, self.config.generation, title_slot, image_index, suboptimal,
+            if image.presented {
                 vk::ImageLayout::PRESENT_SRC_KHR
             } else {
                 vk::ImageLayout::UNDEFINED
             },
-        };
+        );
         self.active = Some(Lease {
             acquired,
             submitted: false,
@@ -495,13 +451,13 @@ impl FrameOutput {
         ensure!(
             commands
                 .active()
-                .is_some_and(|active| active.key() == acquired.frame),
+                .is_some_and(|active| active.key() == acquired.frame()),
             "output submit requires the matching frame recording"
         );
-        let slot = &mut self.slots[acquired.frame.slot()];
+        let slot = &mut self.slots[acquired.frame().slot()];
         let wait = [slot.available];
         let stages = [first_access];
-        let signal = [self.images[acquired.image_index as usize].rendered];
+        let signal = [self.images[acquired.image_index() as usize].rendered];
         let accepted = unsafe {
             if let Some(image) = title_image {
                 crate::startup_cmd_recorders::submit_engine_lane(
@@ -509,10 +465,10 @@ impl FrameOutput {
                     crate::startup_cmd_recorders::BinarySync {
                         waits: &wait, stages: &stages, signals: &signal,
                     },
-                    |sync| commands.submit(acquired.frame, sync),
+                    commands, acquired.frame(),
                 )
             } else {
-                commands.submit(acquired.frame, vk::SubmitInfo::default()
+                commands.submit(acquired.frame(), vk::SubmitInfo::default()
                     .wait_semaphores(&wait).wait_dst_stage_mask(&stages).signal_semaphores(&signal))
             }
         };
@@ -539,11 +495,11 @@ impl FrameOutput {
             !self.closed && lease.submitted,
             "output is not submitted for presentation"
         );
-        let slot = &mut self.slots[acquired.frame.slot()];
-        let image = &mut self.images[acquired.image_index as usize];
+        let slot = &mut self.slots[acquired.frame().slot()];
+        let image = &mut self.images[acquired.image_index() as usize];
         let wait = [image.rendered];
         let swapchains = [self.config.swapchain];
-        let indices = [acquired.image_index];
+        let indices = [acquired.image_index()];
         let mut info = vk::PresentInfoKHR::default()
             .wait_semaphores(&wait)
             .swapchains(&swapchains)
@@ -571,7 +527,7 @@ impl FrameOutput {
                 } else {
                     slot.present_pending = true;
                 }
-                if suboptimal || acquired.suboptimal {
+                if suboptimal || acquired.suboptimal() {
                     self.closed = true;
                     Ok(PresentResult::Suboptimal)
                 } else {

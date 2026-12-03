@@ -136,7 +136,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
             let (output, _) = frame.primary.as_ref().context("missing regular output owner")?;
             let renderer = output.lock().ok().context("regular output lock poisoned")?;
             let blit = unsafe {
-                renderer.record_regular_blit(&frame.commands, pass, &memory, shaders.as_ref(), &draw)?
+                renderer.regular_target_view().record_regular_blit(&frame.commands, pass, &memory, shaders.as_ref(), &draw)?
             };
             ensure!(blit.as_ref().is_none_or(|recorded| recorded.frame == pass.frame),
                 "rectangle belongs to a different recording");

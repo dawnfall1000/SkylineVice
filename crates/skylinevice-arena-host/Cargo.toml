@@ -15,6 +15,7 @@ sv-core = { path = "../sv-core" }
 sv-vkcore = { path = "../sv-vkcore" }
 sv-stream-bridge = { path = "../sv-stream-bridge" }
 sv-effects = { path = "../sv-effects" }
+sv-frame = { path = "../sv-frame" }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }
 sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }

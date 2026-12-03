@@ -1,0 +1,308 @@
+//! Arena composition for the regular finish phases. Owns worker TLS and WSI calls.
+pub(crate) use sv_frame::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
+use sv_frame::startup_regular_finish::{FinishDisposition, FinishTarget, RegularPresentReceipt, finish_regular_frame};
+use crate::startup_frame_commands::FrameGeneration;
+use crate::startup_frame_end_timing::{TickScale, calculate_worker_interval};
+use crate::startup_worker_context::WORKER_CONTEXT;
+use crate::startup_title_memory::{SampleTitleTick, regular_frame_admitted};
+use super::abort_unsubmitted_frame_end;
+use crate::startup_frame_output::PresentResult;
+use crate::startup_frame_pacing::RegularPacing;
+use anyhow::{Context, Result, ensure};
+use std::sync::Arc;
+
+struct RegularTimingDone(FrameGeneration);
+
+/// Lower the admitted ordinary wrapper's call at ELF 0x01A1E599 through the
+/// end of the flip producer. The caller retains the wrapper and release tail.
+///
+/// # Safety
+/// Use only with the matched regular callback, after its terminal primary
+/// draw and the wrapper's CPU prefix and scheduler branch. Pass the original
+/// timing owner and the pinned stock clock. A false result stops at the guard.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
+    image: *mut u8,
+    timing_owner: usize,
+    tick: SampleTitleTick,
+) -> bool {
+    match finish_regular_frame(|progress| {
+            ensure!(
+                unsafe { regular_frame_admitted(image) },
+                "no regular frame admission"
+            );
+            let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+            let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+            ensure!(
+                timing_owner != 0 && qword(0x0e6c_70a8) == timing_owner,
+                "regular finish timing owner changed"
+            );
+            ensure!(
+                qword(0x0a3f_9cc0) == 0
+                    && qword(0x0e40_1f50) == 0
+                    && word(0x0e3c_5298) == u32::MAX
+                    && qword(0x0e3c_52a0) == 0
+                    && (0x0e7c_bbbc..0x0e7c_bbc8)
+                        .step_by(4)
+                        .all(|rva| word(rva) == 0)
+                    && (0x0e7c_bbc8..0x0e7c_bc08)
+                        .step_by(8)
+                        .all(|rva| qword(rva) == 0),
+                "unported regular frame-end callback or GPU timing records"
+            );
+            let scale = TickScale::from_bits(word(0x0e76_8098))?;
+            let (key, second, write) = WORKER_CONTEXT.with_borrow_mut(|context| -> Result<_> {
+                let (owner, _) = context.binding.context("missing regular renderer owner")?;
+                context.slot.cpu_state(owner)?;
+                let recipes = context
+                    .depth_only_defaults
+                    .as_ref()
+                    .context("missing regular depth recipes")?;
+                let timer = context
+                    .timer
+                    .as_ref()
+                    .context("missing regular frame timer")?;
+                ensure!(timer.pair.is_none(), "regular frame has native GPU timing");
+                let frame = context
+                    .first_frame
+                    .as_mut()
+                    .context("missing regular frame")?;
+                let key = frame
+                    .commands
+                    .active()
+                    .context("missing regular recording")?
+                    .key();
+                progress.admit_recording(frame.recording_snapshot(owner, key),
+                    frame.timing_owner.get(), timing_owner,
+                    (word(0x0e7c_b964), word(0x0e7c_b968)))?;
+                let ui = frame
+                    .regular_ui
+                    .as_mut()
+                    .context("missing regular UI state")?;
+                let defaults = frame
+                    .regular_inherited_defaults
+                    .as_mut()
+                    .context("missing regular graphics state")?;
+                let timing = timing_owner as *mut u8;
+                let start = unsafe { timing.add(0x10).cast::<u64>().read_unaligned() };
+                let interval = unsafe { timing.add(0x1c).cast::<f32>() };
+                let old = unsafe { interval.read_unaligned() };
+                ensure!(
+                    start != 0 && old.is_finite() && old >= 0.0,
+                    "invalid regular worker timing input"
+                );
+                let write = ui
+                    .take_primary_write()
+                    .context("missing terminal regular primary draw")?;
+                ensure!(
+                    write.frame == key,
+                    "terminal write belongs to another regular frame"
+                );
+
+                frame.mode = Some(0xc0);
+                // Stock 0x01A1D7FD..D861, using both real clock samples.
+                let first = unsafe { tick() };
+                unsafe { image.add(0x0e0f_75d0).cast::<u64>().write_unaligned(first) };
+                let second = unsafe { tick() };
+                let prefix = calculate_worker_interval(scale, start, first, second, old)?;
+                unsafe { interval.write_unaligned(prefix.interval) };
+
+                // Stock 0x01A1D87D and D940 use the disabled preset and then
+                // the first depth-only preset. Both reference writes request FF.
+                for recipe in [recipes[6], recipes[0]] {
+                    if defaults.depth != recipe {
+                        defaults.depth = recipe;
+                        defaults.dirty |= 1 << 20;
+                    }
+                    if defaults.stencil_reference != 0xff {
+                        defaults.stencil_reference = 0xff;
+                        defaults.dirty |= 1 << 25;
+                    }
+                }
+                Ok((key, second, write))
+            })?;
+            let timing = unsafe { finish_no_pair_timing(image, key, second, tick)? };
+            let receipt = unsafe { finish_written_primary(image, timing, write)? };
+            receipt.trace();
+            Ok(())
+    }) {
+        FinishDisposition::Presented => true,
+        FinishDisposition::Refused => false,
+        FinishDisposition::AbortUnsubmitted => {
+            abort_unsubmitted_frame_end();
+            false
+        }
+    }
+}
+
+/// Commit the shared scalar suffix for the no-pair regular frame-end branch.
+///
+/// # Safety
+/// The caller has preserved the worker timing prefix and pending state through
+/// ELF 0x01A1DA03 and supplies its genuine second worker tick and clock. The
+/// image and admission must belong to this invocation on the renderer thread.
+unsafe fn finish_no_pair_timing(
+    image: *mut u8,
+    frame_key: FrameGeneration,
+    worker_second_tick: u64,
+    tick: SampleTitleTick,
+) -> Result<RegularTimingDone> {
+    ensure!(
+        unsafe { regular_frame_admitted(image) },
+        "no regular frame admission"
+    );
+    let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+    let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
+    ensure!(
+        qword(0x0e40_1f50) == 0,
+        "regular frame has legacy GPU timing"
+    );
+    let scale = TickScale::from_bits(word(0x0e76_8098))?;
+    let smoothers = [0x0e40_1f64, 0x0e40_1f68, 0x0e40_1f6c];
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let (owner, _) = context.binding.context("missing regular renderer owner")?;
+        context.slot.cpu_state(owner)?;
+        let frame = context
+            .first_frame
+            .as_ref()
+            .context("missing regular frame")?;
+        ensure!(
+            frame.owner == owner
+                && qword(0x0e6c_70a8) == frame.timing_owner.get() as u64
+                && frame
+                    .commands
+                    .active()
+                    .is_some_and(|active| active.key() == frame_key),
+            "regular timing owner changed"
+        );
+        let timer = context
+            .timer
+            .as_mut()
+            .context("missing regular frame timer")?;
+        ensure!(
+            timer.pair.is_none(),
+            "regular frame has a native GPU timing pair"
+        );
+        let pending = timer.no_pair.begin_end(
+            scale,
+            worker_second_tick,
+            unsafe { tick() },
+            smoothers.map(|rva| f32::from_bits(word(rva))),
+        )?;
+        let early = pending.early_writes();
+        unsafe {
+            image
+                .add(0x0e0f_75d0)
+                .cast::<u64>()
+                .write_unaligned(early.stamp)
+        };
+        timer.gpu_intervals = early.gpu_intervals;
+        let late = pending.finish(unsafe { tick() })?;
+        let writes = late.writes();
+        late.commit();
+        for (rva, value) in smoothers.into_iter().zip(writes.phase_smoothers) {
+            unsafe { image.add(rva).cast::<f32>().write_unaligned(value) };
+        }
+        Ok(RegularTimingDone(frame_key))
+    })
+}
+
+/// Finish the verified single-output steady-pacing arm with an actual write
+/// to the active primary lease. Returns before the caller's stock release.
+///
+/// # Safety
+/// The terminal producer recorded the declared direct write or sampled draw
+/// on this command buffer, including its access transitions, and closed its
+/// graphics scope. The preliminary primary clear is insufficient. The caller
+/// preserves the frame-end prefix, shared timing, deferred work and remaining
+/// CPU tail, and calls only at the verified flip producer on the owner thread.
+/// If a validation fails before submit, abort the recording before any reuse.
+unsafe fn finish_written_primary(
+    image: *mut u8,
+    timing: RegularTimingDone,
+    write: RegularPrimaryWrite,
+) -> Result<RegularPresentReceipt> {
+    ensure!(
+        unsafe { regular_frame_admitted(image) },
+        "no regular frame admission"
+    );
+    ensure!(
+        timing.0 == write.frame,
+        "regular timing belongs to another frame"
+    );
+    let byte = |rva| unsafe { image.add(rva).read() };
+    let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+    let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
+    ensure!(
+        byte(0x0e7c_baac) == 0
+            && byte(0x0e7c_b960) == 0
+            && byte(0x0e3c_eb40) == 0
+            && word(0x0e3c_5328) == 0
+            && word(0x0e3c_532c) == 0
+            && word(0x0e3c_5360) == 0
+            && word(0x0e3c_d3d8) == 0
+            && word(0x0e3c_d3dc) == 0,
+        "unported regular flip, instrumentation or deferred work"
+    );
+    // Stock ELF 0x0852221C..2254: steady arm skips the rate setter; request
+    // 2/FF with a changed committed rate arms the native 30 Hz change.
+    let pacing = unsafe { RegularPacing::read(image)? };
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let (owner, _) = context.binding.context("missing regular renderer owner")?;
+        context.slot.cpu_state(owner)?;
+        let frame = context
+            .first_frame
+            .as_mut()
+            .context("missing regular frame")?;
+        let (output, primary) = frame
+            .primary
+            .as_ref()
+            .context("missing regular primary lease")?;
+        let pass = frame
+            .regular_pass
+            .as_ref()
+            .context("missing regular attachment record")?;
+        let active = frame.commands.active().context("regular finish does not match the recorded primary lease")?;
+        let key = write.frame;
+        let (image_index, backing) = FinishTarget {
+            frame: frame.recording_snapshot(owner, active.key()),
+            timing_owner: frame.timing_owner.get(),
+            output_count: frame.output_count,
+            primary, pass,
+            is_bound_output: context.primary_output.as_ref().is_some_and(|known| Arc::ptr_eq(known, output)),
+            has_output_backing: frame.regular_output_backing.is_some(),
+        }.validate(write, qword(0x0e6c_70a8), (word(0x0e7c_b964), word(0x0e7c_b968)),
+            [word(0x0e7c_b96c), word(0x0e7c_bac4)])?;
+        frame.regular_output_backing = backing;
+        let capture = frame.frame_capture.take();
+        let output_generation = frame.submit_selected_primary(image);
+        if let Some(capture) = capture
+            && frame.submission.as_ref().is_some_and(|(_, receipt)| {
+                receipt.submitted().key() == key
+                    && matches!(
+                        receipt.present(),
+                        Ok(PresentResult::Presented | PresentResult::Suboptimal)
+                    )
+            })
+        {
+            capture.finish(key.epoch());
+        }
+        let output_generation = output_generation?;
+        let (_, receipt) = frame
+            .submission
+            .as_ref()
+            .context("missing regular presentation receipt")?;
+        let receipt = RegularPresentReceipt::read(receipt, output_generation, image_index)?;
+        unsafe {
+            pacing.after_present(image, |rate, us, hz| {
+                let (output, _) = frame.submission.as_ref().context("missing primary receipt")?;
+                output
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .set_flip_rate(output_generation, rate, us, hz)
+            })?;
+        }
+        unsafe { frame.advance_presented_frame(image)? };
+        Ok(receipt)
+    })
+}

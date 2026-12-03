@@ -1994,7 +1994,7 @@ pub(crate) unsafe fn submit_on_lane(
             image,
             lane,
             crate::startup_cmd_recorders::BinarySync::default(),
-            |sync| commands.submit(generation, sync),
+            commands, generation,
         )
     }
 }
@@ -3467,7 +3467,7 @@ mod tests {
         let stamp = u64::from_le_bytes(stand_in[0x0e3c_ed08..0x0e3c_ed10].try_into().unwrap());
         assert!(frames.wait_complete(submitted, 10_000_000_000)?);
         assert_eq!(
-            crate::startup_frame_completion::with_ledger(|l| l.is_complete(stamp))?,
+            crate::startup_frame_completion::query_completion(stamp)?,
             Some(true),
             "ledger timeline signalled by the submission"
         );
@@ -3805,7 +3805,7 @@ mod tests {
                 let submitted = submit_on_lane(fake.as_mut_ptr(), 0, &mut frames, frame.key())?;
                 let stamp = u64::from_le_bytes(fake[0x0e3c_ed00..0x0e3c_ed08].try_into().unwrap());
                 assert!(frames.wait_complete(submitted, 10_000_000_000)?);
-                let done = crate::startup_frame_completion::with_ledger(|l| l.is_complete(stamp))?;
+                let done = crate::startup_frame_completion::query_completion(stamp)?;
                 assert_eq!(
                     done,
                     Some(true),

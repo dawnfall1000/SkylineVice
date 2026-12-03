@@ -94,7 +94,7 @@ def build_pr3_fixture():
     (OUT / 'chokes.rs').write_text(chokes + f'\n#[path = "{(src / "prim/startup_reader_deferred.rs").as_posix()}"]\npub(crate) mod startup_reader_deferred;\n', encoding='utf8')
     test = (root / 'tests/startup_reader_chokes_fixture.rs').read_text(encoding='utf8')
     test = test.replace('../src/prim/startup_reader_chokes.rs', 'chokes.rs')
-    (OUT / 'pr3_fixture.rs').write_text(test + f'\n#[path = "{(src / "frame/startup_frame_commands.rs").as_posix()}"] mod startup_frame_commands;\n' + fixture.FIXTURE, encoding='utf8')
+    (OUT / 'pr3_fixture.rs').write_text(test + f'\n#[path = "{(src.parents[1] / "sv-frame/src/startup_frame_commands.rs").as_posix()}"] mod startup_frame_commands;\n' + fixture.FIXTURE, encoding='utf8')
     deps = fixture.DEPS
     external = []
     for name, pin in [('ash', '1a73d902eb6b27d5'), ('anyhow', 'f75d33db06c286de')]:

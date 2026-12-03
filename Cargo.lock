@@ -667,6 +667,7 @@ dependencies = [
  "sv-av",
  "sv-core",
  "sv-effects",
+ "sv-frame",
  "sv-stream-bridge",
  "sv-vkcore",
 ]
@@ -714,6 +715,19 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "sv-core",
+]
+
+[[package]]
+name = "sv-frame"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "sdl3",
+ "skylinevice-render-capture",
+ "sv-core",
+ "sv-effects",
+ "sv-vkcore",
 ]
 
 [[package]]

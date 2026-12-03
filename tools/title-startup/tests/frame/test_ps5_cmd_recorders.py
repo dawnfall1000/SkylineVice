@@ -34,37 +34,8 @@ from tests.prim.test_ps5_prim_agcdirect import observations
 HERE = _SV_START
 ROOT = HERE.parents[1]
 SCRATCH = Path('C:/Users/n1ght/AppData/Local/hermes/cache/scratch')
-SRC = _SV_ROOT / "crates/skylinevice-arena-host/src"
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
 STAGED = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
-
-# Integration snippet for impl CompletionLedger; used only on the scratch copy.
-LEDGER_METHOD = '''    /// Allocate the next in-order engine counter only when the queue accepts it.
-    /// Call under with_ledger, inside the native queue/producer sequencer.
-    pub(crate) fn submit_gpu_after<T>(
-        &mut self,
-        previous: u64,
-        submit: impl FnOnce(GpuStamp) -> Result<T>,
-    ) -> Result<(GpuStamp, T)> {
-        let (lane, counter) = split(previous);
-        ensure!(lane < LANES, "invalid completion lane {lane}");
-        let semaphore = self.gpu.as_ref().context("completion timelines not installed")?.timelines[lane];
-        self.refresh()?;
-        let state = self.lane(lane)?;
-        ensure!(counter == state.issued,
-            "lane {lane} engine counter {counter:#x} differs from ledger {:#x}", state.issued);
-        let value = counter + 1;
-        ensure!(value <= COUNTER_MASK, "lane {lane} counter exhausted");
-        state.gpu.try_reserve(1)?;
-        let stamp = GpuStamp { stamp: join(lane, value), semaphore, value };
-        let result = submit(stamp)?;
-        state.issued = value;
-        state.gpu.push_back(value);
-        Ok((stamp, result))
-    }
-
-'''
-
 
 def replace_once(text, old, new):
     assert text.count(old) == 1, old
@@ -182,27 +153,11 @@ def attach(scratch):
     print('scratch integrated attach:', out)
 
 
-def patch_ledger(source):
-    if 'fn submit_gpu_after<' in source:
-        return source
-    anchor = '    /// A GPU stamp that was never submitted can never signal; later stamps on\n'
-    return replace_once(source, anchor, LEDGER_METHOD + anchor)
-
 
 def gpu(scratch):
-    deps = ROOT / 'target/arena-host/release/deps'
-    ledger = scratch / 'frame/startup_frame_completion.rs'
-    ledger.write_text(patch_ledger((SRC / ledger.name).read_text(encoding='utf-8')), encoding='utf-8')
-    wrapper = scratch / 'cmdrec_fixture.rs'
-    wrapper.write_text('\n'.join(f'#[path = "{path.as_posix()}"] mod {path.stem};' for path in (
-        SRC / 'frame/startup_frame_commands.rs', ledger, SRC / 'frame/startup_cmd_recorders.rs',
-    )), encoding='utf-8')
-    exe = scratch / 'cmdrec_fixture.exe'
-    subprocess.run(['rustc', '--edition=2024', '--test', '-A', 'dead_code', '-L', f'dependency={deps}',
-                    '--extern', f'ash={deps / "libash-1a73d902eb6b27d5.rlib"}',
-                    '--extern', f'anyhow={deps / "libanyhow-f75d33db06c286de.rlib"}',
-                    '-o', str(exe), str(wrapper)], check=True)
-    subprocess.run([str(exe), '--test-threads=1', '--nocapture'], check=True)
+    subprocess.run(['cargo', 'test', '--locked', '--release', '-p', 'sv-frame',
+                    '--target-dir', str(scratch / 'build'), 'cmd_recorders', '--',
+                    '--test-threads=1', '--nocapture'], check=True, cwd=_SV_ROOT)
 
 
 def build(scratch):

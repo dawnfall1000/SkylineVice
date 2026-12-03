@@ -212,7 +212,7 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                 let pipeline =
                     renderer.composition_pipeline(&effects.readiness, &tail.prepared.early_im)?;
                 let sample = unsafe {
-                    renderer.prepare_regular_color_sampling(&frame.commands, pass, color)?
+                    renderer.regular_target_view().prepare_regular_color_sampling(&frame.commands, pass, color)?
                 };
                 let input = CompositionInput {
                     alternate_path: false,

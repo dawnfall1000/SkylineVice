@@ -173,7 +173,7 @@ def build_dll():
         chokes = (src / 'prim/startup_reader_chokes.rs').read_text(encoding='utf8')
         (p / 'chokes.rs').write_text(chokes + f'\n#[path = "{(src / "prim/startup_reader_deferred.rs").as_posix()}"]\npub(crate) mod startup_reader_deferred;\n', encoding='utf8')
         fixture = (src.parent / 'tests/startup_reader_chokes_fixture.rs').read_text(encoding='utf8')
-        frame_commands = (src / 'frame/startup_frame_commands.rs').as_posix()
+        frame_commands = (src.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix()
         (p / 'fixture.rs').write_text(fixture.replace('../src/prim/startup_reader_chokes.rs', 'chokes.rs')
             + f'\n#[path = "{frame_commands}"] mod startup_frame_commands;\n' + FIXTURE, encoding='utf8')
         subprocess.run(['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
