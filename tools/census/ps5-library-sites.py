@@ -9,7 +9,7 @@ from pathlib import Path
 
 from iced_x86 import Decoder, FlowControl
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "external/AnyPS5/tools"))
 import nid_names
 

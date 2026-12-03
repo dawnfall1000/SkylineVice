@@ -1,4 +1,4 @@
-$$ Load using $$><D:/SkylineVice/tools/title-startup/ps5-menu-audio-pcm-witness.cdb
+$$ Load using $$><D:/SkylineVice/tools/boot/ps5-menu-audio-pcm-witness.cdb
 $$ Use a private normal-stage profile after retail and skylinevice_arena map, before continuing.
 $$ Set APS5_TRACE_AUDIOOUT2=1 before launch. This file does not run g at setup.
 $$ Reserves BP 4083/4084 and debugger scratch t0-t8. Does not write title data.

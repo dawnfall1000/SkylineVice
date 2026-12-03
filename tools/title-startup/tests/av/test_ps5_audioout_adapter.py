@@ -44,8 +44,8 @@ GXX = Path("C:/msys64/ucrt64/bin/g++.exe")
 AUDIO = "core/libs/prx/libSceAudioOut/src/AudioOut.cpp"
 VIDEO = "core/libs/prx/libSceVideoOut/src/Output.cpp"
 PATCHES = {
-    AUDIO: REPO / "tools/title-startup/audio-out-sdl3-anyps5.patch",
-    VIDEO: REPO / "tools/title-startup/videoout-close-anyps5.patch",
+    AUDIO: REPO / "tools/providers/audio-out-sdl3-anyps5.patch",
+    VIDEO: REPO / "tools/providers/videoout-close-anyps5.patch",
 }
 
 failures = []

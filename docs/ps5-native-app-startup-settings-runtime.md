@@ -41,7 +41,7 @@ From the repository root, with the local dump and pinned stage providers:
 ~~~powershell
 $stage = (Resolve-Path target/ps5-boot-native-app-settings-final).Path
 $cdb = 'C:/Program Files/WindowsApps/Microsoft.WinDbg_1.2611.4001.0_x64__8wekyb3d8bbwe/amd64/cdb.exe'
-$normal = (Resolve-Path tools/title-startup/ps5-native.cdb).Path
+$normal = (Resolve-Path tools/boot/ps5-native.cdb).Path
 $negative = Get-ChildItem target/ps5-app-settings-bad-*.cdb
 Push-Location $stage
 & $cdb -cf $normal .\retail.exe *> ../ps5-native-app-settings-final.log

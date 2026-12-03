@@ -1,0 +1,18 @@
+$$ Observe the first selected MovieView in the normal ordered call chain.
+$$ Capture only the mounted ScaleformStore slot identified by that MovieView.
+.if ($vvalid(retail+0x08d040f6,5)) {
+    .if ((dwo(retail+0x08d040f6)=0xbe5965e8) and (by(retail+0x08d040fa)=0xf7)) {
+        bp4103 retail+0x08d040f6 ".if ((@rbx=retail+0x0e77b108) and (@r8d=0x4cd0d) and (@r9d=0)) {.if ((dwo(@rbx+8)=0x103b73) and (@r14=poi(@rbx+0x38)+0n49*dwo(@rbx+0x40))) {bc 4103;.echo ENGINE_ORDERED_UI_MOUNTED_SOURCE;r r14;r rcx;r r8d;r @$t0=poi(retail+0x0e7d3600)+4*0x103ba4;.if ($vvalid(@$t0,4)) {dd @$t0 L1};.if ($vvalid(@rcx,0x40)) {db @rcx L40}}};gc"
+    }
+}
+.if ($vvalid(retail+0x018f495b,5)) {
+    .if ((dwo(retail+0x018f495b)=0x0000f0e8) and (by(retail+0x018f495f)=0)) {
+        bp4101 retail+0x018f495b ".if ($vvalid(@rbp-0x18,0x28)) {.if (poi(@rbp+8)=retail+0x031c6c44) {.if ($vvalid(poi(@rbp)+8,8)) {.if (poi(poi(@rbp)+8)=retail+0x0114d11d) {bc 4101;.echo ENGINE_ORDERED_UI_MOVIE;r r12d;r rdi;r rcx;dd retail+0x0e7cb964 L1;dq @rbp-0x18 L2;r @$t0=poi(@rbp-0x10);r @$t1=poi(@rbp-0x18);.if ((@$t0<3) and (@r12d<dwo(retail+0x0afba0d8+4*@$t0)) and $vvalid(@$t1,0x30)) {dq @$t1 L6;r @$t2=poi(@$t1+0x18);.if ($vvalid(@$t2+0x50,8)) {r @$t2=poi(@$t2+0x50);.if ($vvalid(@$t2+0x60,8)) {r @$t2=poi(@$t2+0x60);.if ($vvalid(@$t2+0x18,8)) {r @$t2=poi(@$t2+0x18);.if ($vvalid(@$t2+0x40,8)) {r @$t2=poi(@$t2+0x40);.if ($vvalid(@$t2+0x48,8)) {r @$t2=(poi(@$t2+0x48) and 0xfffffffffffffffc)+0xc;.if ($vvalid(@$t2,0x80)) {.echo ENGINE_ORDERED_UI_MOVIE_NAME;da @$t2 L80} .else {.echo ORDERED_UI_MOVIE_NAME_UNREADABLE}}}}}}}}}}};gc"
+    }
+}
+$$ Observe the rejoined CPU clipping state after a real scoped viewport publication.
+.if ($vvalid(retail+0x00522c39,4)) {
+    .if (dwo(retail+0x00522c39)=0x28598b45) {
+        bp4102 retail+0x00522c39 ".if ((@rcx=0) and $vvalid(@rbp+8,8)) {.if (poi(@rbp+8)=retail+0x018f4b82) {bc 4102;.echo ENGINE_ORDERED_UI_AFTER_VIEWPORT;r rbx;r rsi;r r9;r xmm0;.if ($vvalid(@r9,0x2c)) {dd @r9 Lb};.if ($vvalid(@rbx+0x5c,8)) {dd @rbx+0x5c L2};.if ($vvalid(@rbx+0x1a8,0x10)) {dq @rbx+0x1a8 L2};.if ($vvalid(@rbx+0x1f0,8)) {dq @rbx+0x1f0 L1};.if ($vvalid(@rbx+0x258,8)) {dq @rbx+0x258 L1};.if ($vvalid(@rbx+0x9ba0,8)) {dq @rbx+0x9ba0 L1};dq @rsp+0x60 L1;dq @rsp+0x18 L1;r @$t0=poi(@rsp+0x18);.if ($vvalid(@$t0+0x70,0x10)) {dq @$t0+0x70 L2;r @$t1=poi(@$t0+0x70);.if ($vvalid(@$t1,0x30)) {dq @$t1 L6;r @$t2=poi(@$t1+0x18);.if ($vvalid(@$t2,8)) {r @$t3=poi(@$t2);.if ($vvalid(@$t3+0x30,8)) {dps @$t3+0x30 L1}}}}}};gc"
+    }
+}

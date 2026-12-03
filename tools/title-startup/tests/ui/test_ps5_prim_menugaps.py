@@ -105,7 +105,7 @@ def preflight():
             assert op[0] == 0xE8 and site + 5 + struct.unpack_from("<i", op, 1)[0] == sink, (name, hex(site))
     # The CDB files must reference exactly the sites checked above.
     for fname, sites in CDB_SITES.items():
-        text = (HERE / fname).read_text()
+        text = (ROOT / 'tools/boot' / fname).read_text()
         found = {int(m, 16) - SHIFT for m in re.findall(r"retail\+0x([0-9a-f]+)", text)}
         listed = {va for va, _ in sites}
         data_cells = {0x0C161A18, 0x0C161A1C}  # table C161A00 entry 1 fields read by the loader gate

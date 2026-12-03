@@ -1,5 +1,5 @@
 $$ Row 180 conditional loader producers under 064D7DCE (RunRetailModeTwoGeometryInitializer -> 0226D8B0(1,1)).
-$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/title-startup/ps5-row180-loader-gate.cdb
+$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/boot/ps5-row180-loader-gate.cdb
 $$ PE RVA = ELF VA + 0x10000. 0226D8B0(id=EDI, sync=SIL) resolves texture slot `id` of table C161A00 (24-byte entries)
 $$ with key qword [9C85180+8*id]; id 1 key = 8AEE074C8AE1DE08. The synchronous drain (0226D9C8 -> 06F25920 -> 021D14A0)
 $$ runs ONLY when the key is found in the run-time dictionary E792428/E792438 with slot != 3FFFFF. Otherwise the slot

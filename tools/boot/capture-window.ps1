@@ -19,13 +19,13 @@
 
 .EXAMPLE
   # Wait for the first present after a nonempty UI draw, wait 5 s, capture.
-  pwsh tools/title-startup/capture-window.ps1 -ProcessName retail `
+  pwsh tools/boot/capture-window.ps1 -ProcessName retail `
       -MarkerLog target/ps5-menu-r4.log -MarkerPattern 'MENU_PRESENT_AFTER_UI_DRAW' `
       -DelaySeconds 5 -OutPath target/menu-capture/r4.png
 
 .EXAMPLE
   # Runner usage: start in the background right after launching cdb.
-  Start-Process pwsh -ArgumentList '-NoProfile','-File','tools/title-startup/capture-window.ps1',
+  Start-Process pwsh -ArgumentList '-NoProfile','-File','tools/boot/capture-window.ps1',
       '-ProcessName','retail','-MarkerLog','target/ps5-menu-r4.log','-DelaySeconds','5',
       '-Count','3','-IntervalSeconds','5','-OutPath','target/menu-capture/r4.png'
 

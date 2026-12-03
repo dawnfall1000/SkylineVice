@@ -3,7 +3,7 @@ param(
     [string[]]$Cases = @('bad-witness', 'stall', 'stall-many', 'stall-progress', 'stall-min', 'stall-max', 'stall-partial', 'highav', 'mixed', 'limit', 'xav', 'tls', 'continue', 'cap', 'break')
 )
 $ErrorActionPreference = 'Stop'
-$tools = Split-Path $PSScriptRoot -Parent
+$tools = Join-Path $PSScriptRoot '../../boot'
 $root = (Resolve-Path (Join-Path $tools '../..')).Path
 $stage = Join-Path $root 'target/wk-survey-boot'
 New-Item -ItemType Directory -Force $stage | Out-Null

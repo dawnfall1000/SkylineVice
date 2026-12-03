@@ -54,7 +54,7 @@ Final stage under `target/ps5-boot-native-frame-primary-input-final`. Retail PE 
 ~~~powershell
 $stage = (Resolve-Path target/ps5-boot-native-frame-primary-input-final).Path
 $cdb = 'C:/Program Files/WindowsApps/Microsoft.WinDbg_1.2611.4001.0_x64__8wekyb3d8bbwe/amd64/cdb.exe'
-$normal = (Resolve-Path tools/title-startup/ps5-native.cdb).Path
+$normal = (Resolve-Path tools/boot/ps5-native.cdb).Path
 $negative = Get-ChildItem target/ps5-frame-primary-input-bad-*.cdb
 Push-Location $stage
 & $cdb -cf $normal .\retail.exe *> ../ps5-native-frame-primary-input-final.log

@@ -27,7 +27,7 @@ py -3.12 -m py_compile tools/title-startup/installers/abi/attach_ps5_arena.py
 cargo fmt --manifest-path crates/skylinevice-arena-host/Cargo.toml -- --check
 cargo test --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host
 cargo clippy --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --all-targets --target-dir target/arena-host -- -D warnings
-$normal = (Resolve-Path tools/title-startup/ps5-native.cdb).Path
+$normal = (Resolve-Path tools/boot/ps5-native.cdb).Path
 $bad = Join-Path (Get-Location) 'target/ps5-native-fxdb-semantic-noncold.cdb'
 (Get-Content $normal -Raw).Replace(
     'ENGINE_EFFECT_SEMANTIC_SEEDS;dw retail+0xe3a2ae0 L4;',

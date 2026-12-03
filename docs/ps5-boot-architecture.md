@@ -104,7 +104,7 @@ Run from the repository root with CMake, Ninja, MinGW-w64, and Python available 
 git submodule update --init --recursive -- external/AnyPS5
 if ($LASTEXITCODE) { throw 'AnyPS5 checkout failed' }
 $env:PATH = 'C:\msys64\ucrt64\bin;' + $env:PATH
-$providerBridge = (Resolve-Path tools/title-startup/anyps5-windows-providers.cmake).Path
+$providerBridge = (Resolve-Path tools/providers/anyps5-windows-providers.cmake).Path
 cmake -S external/AnyPS5 -B target/anyps5-current-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ "-DCMAKE_PROJECT_Relinker_INCLUDE:FILEPATH=$providerBridge"
 if ($LASTEXITCODE) { throw 'AnyPS5 configuration failed' }
 cmake --build target/anyps5-current-full --target libs relinker --parallel
@@ -143,10 +143,10 @@ New-Item -ItemType Directory -Force target/ps5-boot-current-native | Out-Null
 Copy-Item target/arena-host/release/skylinevice_arena.dll target/ps5-boot-current-native
 py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py target/ps5-boot-current/retail.exe target/ps5-boot-current-native/retail.exe
 if ($LASTEXITCODE) { throw 'Arena attachment failed' }
-py -3.12 tools/title-startup/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe target/ps5-boot-current-native/ps5-boundary-guards.cdb
+py -3.12 tools/census/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe target/ps5-boot-current-native/ps5-boundary-guards.cdb
 if ($LASTEXITCODE) { throw 'Debugger guard generation failed' }
 ```
 
-The CDB command file runs from the diagnostic executable's directory. It installs the generated guards at retail entry. The guards use the retail executable's own import thunks and report a stack before entering a selected graphics or memory import. They cover calls through those title thunks. Calls from other modules and direct calls through an import slot require separate tracing. [Native startup debugger commands](../tools/title-startup/ps5-native.cdb)
+The CDB command file runs from the diagnostic executable's directory. It installs the generated guards at retail entry. The guards use the retail executable's own import thunks and report a stack before entering a selected graphics or memory import. They cover calls through those title thunks. Calls from other modules and direct calls through an import slot require separate tracing. [Native startup debugger commands](../tools/boot/ps5-native.cdb)
 
 The AnyPS5 pin is `184c5100c16702818cf09639a47ff1b17024943a`. The current stock PE has Windows entry RVA `0x0FD72000` and retail entry RVA `0x04376790`, verified by matching 56 bytes at ELF VA `0x04366790`. Use the stock PE for the guest-stack and first-boundary checkpoints, and the staged native diagnostic for the Rust arena and renderer checkpoints. The initial local capture precedes provider staging and documents the older missing-provider failure. [Stock stack commands](../target/ps5-current-stack-bounds.cdb) · [Stock boundary trace](../target/ps5-run-current-unmodified.log) · [Historical local capture](../target/ps5-boot-debug.log)

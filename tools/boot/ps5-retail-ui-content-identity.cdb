@@ -1,0 +1,63 @@
+$$ Arm with $$>a<ps5-retail-ui-content-identity.cdb 0x0 after retail loads
+$$ Requires MASM expressions and free breakpoint ID 4095 and consumer address
+$$ Hit handler uses debugger scratch registers t15 through t19
+.if (${$arg1} = 0x0) {
+    .for (r @$t19=0; @$t19<1; r @$t19=@$t19+1) {
+        .if ($vvalid(retail+0x018f4a50,0x8) = 0) { .echo UI_MOVIE_PROBE_NOT_ARMED consumer-unmapped; .break }
+        .if (qwo(retail+0x018f4a50) != 0x56415741e5894855) { .echo UI_MOVIE_PROBE_NOT_ARMED consumer-bytes; .break }
+        .if (($vvalid(retail+0x08d03f42,0x29) = 0) or ($vvalid(retail+0x031c77b5,0x7) = 0) or ($vvalid(retail+0x0114d118,0x5) = 0)) { .echo UI_MOVIE_PROBE_NOT_ARMED caller-unmapped; .break }
+        .if ((dwo(retail+0x08d03f42) != 0xbf0b09e8) or (by(retail+0x08d03f46) != 0xf8) or (dwo(retail+0x08d03f66) != 0xbf0ae5e8) or (by(retail+0x08d03f6a) != 0xf8)) { .echo UI_MOVIE_PROBE_NOT_ARMED submission-call-bytes; .break }
+        .if ((wo(retail+0x031c77b5) != 0xf631) or (dwo(retail+0x031c77b7) != 0xb3c684e8) or (by(retail+0x031c77bb) != 0x05) or (dwo(retail+0x0114d118) != 0x079a83e8) or (by(retail+0x0114d11c) != 0x02)) { .echo UI_MOVIE_PROBE_NOT_ARMED regular-call-bytes; .break }
+        bp4095 retail+0x018f4a50 "$$>a<ps5-retail-ui-content-identity.cdb 0x1"
+        .echo UI_MOVIE_PROBE_ARMED
+    }
+}
+.if (${$arg1} = 0x1) {
+    .for (r @$t19=0; @$t19<1; r @$t19=@$t19+1) {
+        $$ The stock capture caller allocates 0x30 bytes below RBP before CALL
+        .if ((@rsp+0x38 != @rbp) or (@rsi != @rbp-0x30) or (@rcx = 0) or (@rcx != @rax)) { .break }
+        .if ($vvalid(@rsp,0x8) = 0) { .break }
+        r @$t15=poi(@rsp)
+        .if ((@$t15 != retail+0x08d03f47) and (@$t15 != retail+0x08d03f6b)) { .break }
+        .if ($vvalid(@rbp,0x10) = 0) { .break }
+        .if (poi(@rbp+0x8) != retail+0x031c77bc) { .break }
+        $$ The regular UI pass uses five pushes and 0x198 bytes of locals
+        r @$t16=poi(@rbp)
+        .if ((@$t16 != @rbp+0x1d0) or ($vvalid(@$t16+0x8,0x8) = 0)) { .break }
+        .if (poi(@$t16+0x8) != retail+0x0114d11d) { .break }
+        .if (($vvalid(retail+0x0afa2a60,0x8) = 0) or ($vvalid(@r12,0xd4) = 0)) { .break }
+        .if ((poi(retail+0x0afa2a60) != @r12) or ((by(@r12+0xcc) and 0x10) = 0) or (dwo(@r12+0xd0) != 1)) { .break }
+        $$ R14 is the instance the stock caller advanced and passed to capture
+        .if ((@r14 = 0) or (poi(@r12+0xc0) != @r14)) { .break }
+        .if (($vvalid(retail+0x0e77f4d8,0x8) = 0) or ($vvalid(@rdi,0x18) = 0)) { .break }
+        r @$t16=poi(retail+0x0e77f4d8)
+        .if ($vvalid(@$t16,0xe0) = 0) { .break }
+        .if ((poi(@$t16+0xd0) != @rdi) and (poi(@$t16+0xd8) != @rdi)) { .break }
+
+        bc 4095
+        .printf "UI_MOVIE_WITNESS tid=%x return_rva=%x control=%p owner=%p request_key=%08x packed_handle=%08x movie=%p fresh_capture=%p\n", @$tid, @$t15-retail, @r12, @rdi, dwo(@r12+0xb0), dwo(@r12+0xb4), @r14, @rcx
+        .if ($vvalid(retail+0x0e7cb964,0x8)) { .printf "UI_MOVIE_FRAME title_epoch=%u primary_slot=%u\n", dwo(retail+0x0e7cb964), dwo(retail+0x0e7cb968) } .else { .echo UI_MOVIE_FRAME unreadable }
+
+        .for (r @$t18=0; @$t18<1; r @$t18=@$t18+1) {
+            .if ($vvalid(@r14,0x58) = 0) { .echo UI_MOVIE_ASSET unreadable movie+0x50; .break }
+            r @$t17=poi(@r14+0x50)
+            .if ($vvalid(@$t17,0x68) = 0) { .echo UI_MOVIE_ASSET unreadable definition+0x60; .break }
+            .printf "UI_MOVIE_DEFINITION ptr=%p\n", @$t17
+            r @$t17=poi(@$t17+0x60)
+            .if ($vvalid(@$t17,0x20) = 0) { .echo UI_MOVIE_ASSET unreadable definition-link+0x18; .break }
+            r @$t17=poi(@$t17+0x18)
+            .if ($vvalid(@$t17,0x48) = 0) { .echo UI_MOVIE_ASSET unreadable definition-link+0x40; .break }
+            r @$t17=poi(@$t17+0x40)
+            .if ($vvalid(@$t17,0x74) = 0) { .echo UI_MOVIE_ASSET unreadable movie-data+0x48; .break }
+            r @$t17=poi(@$t17+0x48) and 0xfffffffffffffffc
+            .if ($vvalid(@$t17,0xd) = 0) { .echo UI_MOVIE_ASSET unreadable string-header; .break }
+            r @$t17=@$t17+0xc
+            .for (r @$t16=0; @$t16<0x80; r @$t16=@$t16+1) {
+                .if ($vvalid(@$t17+@$t16,1) = 0) { .echo UI_MOVIE_ASSET unreadable name-byte; .break }
+                .if (by(@$t17+@$t16) = 0) { .printf "UI_MOVIE_ASSET name=\"%ma\"\n", @$t17; .break }
+            }
+            .if (@$t16 = 0x80) { .echo UI_MOVIE_ASSET unterminated within 128 bytes }
+        }
+    }
+    gc
+}

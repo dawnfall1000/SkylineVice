@@ -1,7 +1,7 @@
 $$ Post-startup-group witness for the retail initial thread and the first menu asset.
 $$ Arm at the title-entry break or after an interactive break-in, before resuming:
-$$   $$>a<D:/SkylineVice/tools/title-startup/ps5-menu-postgroup-witness.cdb 0x0   (arm only)
-$$   $$>a<D:/SkylineVice/tools/title-startup/ps5-menu-postgroup-witness.cdb 0x1   (arm, then g)
+$$   $$>a<D:/SkylineVice/tools/boot/ps5-menu-postgroup-witness.cdb 0x0   (arm only)
+$$   $$>a<D:/SkylineVice/tools/boot/ps5-menu-postgroup-witness.cdb 0x1   (arm, then g)
 $$ ps5-menu.cdb ends with g, so source this profile first or from a break-in.
 $$ All sites are original instructions. PE RVA = retail ELF VA + 0x10000.
 $$ Each site is armed only if the staged PE still has the original ELF bytes.

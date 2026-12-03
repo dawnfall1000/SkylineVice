@@ -28,7 +28,7 @@ class Stage(TypedDict):
 
 ROOT = Path(__file__).resolve().parents[2]
 RPF = Path('G:/GTAVIPS5/shaders.rpf')
-_spec = importlib.util.spec_from_file_location('ps5_rt_isa_scan', ROOT / 'tools/title-startup/ps5_rt_isa_scan.py')
+_spec = importlib.util.spec_from_file_location('ps5_rt_isa_scan', ROOT / 'tools/census/ps5_rt_isa_scan.py')
 isam = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(isam)
 

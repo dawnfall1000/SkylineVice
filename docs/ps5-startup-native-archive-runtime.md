@@ -30,7 +30,7 @@ Use the stage procedure in the [earlier runtime report](ps5-startup-fxdb-runtime
 Derive the two negative scripts from `ps5-native.cdb` with these replacements before running the staged PE.
 
 ```powershell
-$source = Get-Content tools/title-startup/ps5-native.cdb -Raw
+$source = Get-Content tools/boot/ps5-native.cdb -Raw
 $source.Replace(
     'ENGINE_DATABASE_PREPARATION_BACKING;r rdi;',
     'INJECT_WRONG_BACKING_MODE;r esi=2; .echo ENGINE_DATABASE_PREPARATION_BACKING;r rdi;'

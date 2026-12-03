@@ -18,7 +18,7 @@ The provider captures grains from the guest ports, folds the bed and object mix 
 
 ## Integrate and verify
 
-Use the normal arena Cargo build and the Windows AnyPS5 configure command with the repository's CMake include. The include applies the AudioOut2 bridge to a copy of the pinned provider sources in the build tree. Stage `target/arena-host/release/skylinevice_arena.dll` beside the retail executable and `target/anyps5-current-full/core/libs/libs/libSceAudioOut.prx` in that boot's `libs` directory. [Windows build and staging](ps5-boot-architecture.md#reproduce-the-converted-image) · [Provider build include](../tools/title-startup/anyps5-windows-providers.cmake) · [Rust endpoint](../crates/skylinevice-arena-host/src/av/audio_out2.rs)
+Use the normal arena Cargo build and the Windows AnyPS5 configure command with the repository's CMake include. The include applies the AudioOut2 bridge to a copy of the pinned provider sources in the build tree. Stage `target/arena-host/release/skylinevice_arena.dll` beside the retail executable and `target/anyps5-current-full/core/libs/libs/libSceAudioOut.prx` in that boot's `libs` directory. [Windows build and staging](ps5-boot-architecture.md#reproduce-the-converted-image) · [Provider build include](../tools/providers/anyps5-windows-providers.cmake) · [Rust endpoint](../crates/skylinevice-arena-host/src/av/audio_out2.rs)
 
 The arena prepares and retains SDL audio on the initial title thread at the normal display probe. The provider opens a paused endpoint at context creation, publishes its handle to the callback, then resumes it. It destroys the endpoint outside the context lock before freeing the callback context. If the SDL owner exits first, SDL joins the callbacks and releases device streams before the provider can close the retained callback handles. The existing provider fallback is used if the host or SDL3 endpoint is unavailable.
 
@@ -35,7 +35,7 @@ The `smh-empty` boot opened SDL3 and reached AudioOut2 Advance and Push. At 127 
 Set `APS5_TRACE_AUDIOOUT2=1`. In the **private** normal `0x0 0x0` stage profile, insert this before its final `g`, after both `retail` and `skylinevice_arena` are mapped:
 
 ```text
-$$><D:/SkylineVice/tools/title-startup/ps5-menu-audio-pcm-witness.cdb
+$$><D:/SkylineVice/tools/boot/ps5-menu-audio-pcm-witness.cdb
 ```
 
 Use this instead of the upstream ring/source witness for the same run (both reserve breakpoint 4083). The diagnostic reserves breakpoints 4083–4084 and debugger scratch `t0`–`t8`. It changes no title data or audio routing. Debugger stops can perturb timing; do not use this capture for underrun or latency measurements.

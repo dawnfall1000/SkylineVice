@@ -1,9 +1,9 @@
 """Resolve a svcov (DynamoRIO) capture to retail ELF VAs for the PS5 census.
 
-  py -3.12 tools/title-startup/coverage_resolve.py sites   [--out FILE]
+  py -3.12 tools/census/coverage_resolve.py sites   [--out FILE]
       Write the main-module RVAs (ELF VA + 0x10000) of target/census/unresolved_indirect.tsv,
       one hex RVA per line, for the client's -sites option.
-  py -3.12 tools/title-startup/coverage_resolve.py resolve LOG_GLOB [--no-join]
+  py -3.12 tools/census/coverage_resolve.py resolve LOG_GLOB [--no-join]
       Read svcov logs (records: H header, M module, B rva size, I site_rva target_abs), write
       target/census/observed_indirect.tsv (site, target, kind, module, offset) and
       target/census/observed_producers.tsv, then re-run census_join.py.
@@ -183,7 +183,7 @@ def main():
     print(f'producers: total={len(prows)} executed={nexec} not-executed={len(prows) - nexec}')
     if a.no_join:
         return 0
-    cmd = [*a.join_python, str(REPO / 'tools/title-startup/census_join.py'), '--census-dir', str(cdir)]
+    cmd = [*a.join_python, str(REPO / 'tools/census/census_join.py'), '--census-dir', str(cdir)]
     print('+', ' '.join(cmd))
     return subprocess.call(cmd)
 

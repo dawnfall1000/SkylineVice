@@ -1,5 +1,5 @@
 $$ From the prepared stage directory, pass this profile to CDB with -c.
-$$ Example: $$>a<D:/SkylineVice/tools/title-startup/ps5-menu.cdb 0x8be148d 0x0
+$$ Example: $$>a<D:/SkylineVice/tools/boot/ps5-menu.cdb 0x8be148d 0x0
 $$ First arg is the next PE RVA after callback application begins, or 0 to omit.
 $$ Second arg is 1 to arm the scoped UI identity witness, or 0 to omit.
 $$ Requires the stage-local ps5-boundary-guards.cdb, which resumes from title entry.
@@ -73,6 +73,6 @@ $$ The shared worker dispatch also handles other callbacks.
 } .elsif (${$arg1} != 0) {
     bp4094 retail+${$arg1} ".if (@$t14 = 1) { bc 4094;.echo ENGINE_MENU_NEXT_SITE;~.;r rip;r r12;r rax;u @rip L1;k 6 };gc"
 }
-.if (${$arg2} = 1) { $$>a<D:/SkylineVice/target/ps5-retail-ui-content-identity.cdb 0x0 }
+.if (${$arg2} = 1) { $$>a<ps5-retail-ui-content-identity.cdb 0x0 }
 
 g

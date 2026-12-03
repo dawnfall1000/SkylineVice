@@ -39,9 +39,9 @@ cargo clippy --locked --release --all-targets --manifest-path $manifest --target
 cargo build --locked --release --manifest-path $manifest --target-dir target/arena-host
 Copy-Item target/arena-host/release/skylinevice_arena.dll $stage
 py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py target/ps5-boot-current/retail.exe "$stage/retail.exe"
-py -3.12 tools/title-startup/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe "$stage/ps5-boundary-guards.cdb"
+py -3.12 tools/census/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe "$stage/ps5-boundary-guards.cdb"
 
-$script = "$root/tools/title-startup/ps5-native.cdb"
+$script = "$root/tools/boot/ps5-native.cdb"
 $cdb = 'C:/Program Files/WindowsApps/Microsoft.WinDbg_1.2611.4001.0_x64__8wekyb3d8bbwe/amd64/cdb.exe'
 Push-Location $stage
 try {

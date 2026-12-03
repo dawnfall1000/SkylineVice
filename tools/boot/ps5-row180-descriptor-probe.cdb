@@ -1,4 +1,4 @@
-$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/title-startup/ps5-row180-descriptor-probe.cdb
+$$ Load after retail is mapped and before startup resumes: $$><D:/SkylineVice/tools/boot/ps5-row180-descriptor-probe.cdb
 $$ For ps5-menu.cdb, insert that command on its own line before the final g.
 $$ PS5 retail PE RVAs = ELF VAs + 0x10000. Pairs are exact call/continuation sites.
 $$ Uses debugger-only t18 (TID) / t19 (outer RBP) and breakpoint IDs 4060-4067.

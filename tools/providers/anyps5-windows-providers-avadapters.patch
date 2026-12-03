@@ -1,5 +1,5 @@
---- a/tools/title-startup/anyps5-windows-providers.cmake
-+++ b/tools/title-startup/anyps5-windows-providers.cmake
+--- a/tools/providers/anyps5-windows-providers.cmake
++++ b/tools/providers/anyps5-windows-providers.cmake
 @@ -9,7 +9,8 @@
      set(overlay "${CMAKE_BINARY_DIR}/skylinevice-provider-src")
      set(overlay_src "${overlay}/${provider_rel}")

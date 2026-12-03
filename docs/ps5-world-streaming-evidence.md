@@ -35,11 +35,11 @@ Once normal startup supports both endpoints, use the same pinned build and setti
 
 ## Optional pass-11 probe
 
-Use the existing normal CDB command file for `target/ps5-boot-native-startup-scene-final-pass11`. In a local copy, insert these commands immediately before the final `g`. Keep the staged boundary guards and the `ENGINE_EFFECT_DATABASE_OPEN`, `READ` and `BUFFERED` breakpoints for the FXDB control. [Collector](../tools/title-startup/ps5-world-streaming-probe.js) · [Debugger JavaScript](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/javascript-debugger-scripting)
+Use the existing normal CDB command file for `target/ps5-boot-native-startup-scene-final-pass11`. In a local copy, insert these commands immediately before the final `g`. Keep the staged boundary guards and the `ENGINE_EFFECT_DATABASE_OPEN`, `READ` and `BUFFERED` breakpoints for the FXDB control. [Collector](../tools/boot/ps5-world-streaming-probe.js) · [Debugger JavaScript](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/javascript-debugger-scripting)
 
 ```text
 .load jsprovider
-.scriptload D:\SkylineVice\tools\title-startup\ps5-world-streaming-probe.js
+.scriptload D:\SkylineVice\tools\boot\ps5-world-streaming-probe.js
 dx @$installWorldStreamingProbe()
 ```
 

@@ -37,8 +37,8 @@ foreach ($dir in 'app0','libs') {
 }
 Copy-Item target/arena-host/release/skylinevice_arena.dll $stage
 py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py $input (Join-Path $stage 'retail.exe')
-py -3.12 tools/title-startup/generate_ps5_cdb_guards.py $input (Join-Path $stage 'ps5-boundary-guards.cdb')
-Copy-Item tools/title-startup/ps5-native.cdb (Join-Path $stage 'ps5-present.cdb')
+py -3.12 tools/census/generate_ps5_cdb_guards.py $input (Join-Path $stage 'ps5-boundary-guards.cdb')
+Copy-Item tools/boot/ps5-native.cdb (Join-Path $stage 'ps5-present.cdb')
 $positive = Get-Content (Join-Path $stage 'ps5-present.cdb')
 $positive -replace '^(bp retail\+0x6f751df .*);gc"$', '$1;eb poi(retail+0xe3e0378)+716 0;gc"' |
     Set-Content -Encoding ascii (Join-Path $stage 'ps5-present-bad-temporary.cdb')
