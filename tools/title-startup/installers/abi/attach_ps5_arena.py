@@ -49,6 +49,7 @@ from installers.sched.attach_ps5_row180_ph_g2 import EXPORTS as ROW180_PH_G2, in
 from installers.effects.attach_ps5_effect_registry import EXPORTS as EFFECT_REGISTRY, install_effect_registry
 from installers.effects.attach_ps5_effect_params import EXPORTS as EFFECT_PARAMS, install_effect_params
 from installers.effects.attach_ps5_effect_probe import EXPORTS as EFFECT_PROBE, install_effect_probe
+from installers.effects.attach_ps5_shadow_blit_readers import EXPORTS as SHADOW_BLIT_READERS, install_shadow_blit_readers
 from installers.sched.attach_ps5_row180_p1_settings import install_row180_p1_settings
 from installers.sched.attach_ps5_row180_tailB import EXPORTS as ROW180_TAILB, install_row180_tailB
 from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEATHERING3, install_row180_weathering3
@@ -642,6 +643,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + STATE_FLUSH
         + SYNC_PRIMS
         + EFFECT_PROBE
+        + SHADOW_BLIT_READERS
         + (INPUT_EXPORTS if arm_input else ())
         + memory_owner_exports(arm_heap_slab)
         + (quality_live.EXPORT,)
@@ -5035,6 +5037,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Direct effect-set probe 025D00E0: one miss-tail owner for the enrolled unguarded callers.
     install_effect_probe(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # shadowSmartBlit draw-time readers (0BE49930): gate on the owned effect, stock otherwise.
+    install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_p1_settings(scene_code, scene_code_rva, app_retarget, read_instructions, enable=True)
     install_row180_p5_shadowzcm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=arm_p5_shadowzcm)
     if arm_input:
