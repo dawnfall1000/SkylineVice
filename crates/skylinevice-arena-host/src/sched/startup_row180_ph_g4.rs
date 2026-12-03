@@ -721,6 +721,14 @@ struct Recipe {
     usage: vk::ImageUsageFlags,
     clear: StartupClear,
     mutable_srgb: bool,
+    /// Descriptor byte 10 (`mov byte [rcx+0xa], N` at 01BC748C/01BC785B): the engine's mip count,
+    /// stored by the stock descriptor copy at backing `+0x42`. Level 0 is `width x height`.
+    mip_levels: u32,
+}
+
+/// Full mip chain length of a 2D extent.
+fn full_chain(width: u32, height: u32) -> u32 {
+    32 - width.max(height).max(1).leading_zeros()
 }
 
 /// Engine format → Vulkan. Only formats already established in this repo
@@ -736,6 +744,9 @@ fn engine_format(code: u8) -> Result<(vk::Format, bool, bool)> {
         0x1c => (vk::Format::R8G8B8A8_UNORM, false, false),
         0x1d => (vk::Format::R8G8B8A8_SRGB, false, false),
         0x22 => (vk::Format::R16G16_SFLOAT, false, false),
+        // 01BC74B0/01BC74FA descriptor byte 7 (`mov dword [rcx+6], 0xff2301`), flags 0x88;
+        // agrees with `vk_formats::engine_format_to_vk(0x23)`.
+        0x23 => (vk::Format::R16G16_UNORM, false, false),
         0x28 => (vk::Format::D32_SFLOAT, true, false),
         0x29 => (vk::Format::R32_SFLOAT, false, false),
         0x2a => (vk::Format::R32_UINT, false, false),
@@ -787,7 +798,15 @@ fn recipe_impl(
     color_picker_zero_selector: bool,
 ) -> Result<Recipe> {
     let word = |at: usize| u32::from(u16::from_le_bytes([desc[at], desc[at + 1]]));
-    let single_level = desc[4..11] == [1, 0, 1, desc[7], 0xff, 0, 1];
+    // `[w, h, 1 (depth), 1 (kind), fmt, 0xff (last level), 0, mips, ..]`. Byte 10 is the mip
+    // count (01BC7390 builds 8 levels for the 01BC74B0/74FA pair and 3 for 01BC787C); the old
+    // single-level form is `mips == 1`.
+    let mips = u32::from(desc[10]);
+    let single_level = desc[4..7] == [1, 0, 1]
+        && desc[8] == 0xff
+        && desc[9] == 0
+        && mips >= 1
+        && mips <= full_chain(word(0), word(2));
     let color_picker = color_picker_zero_selector
         && desc[4..] == [1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
     ensure!(
@@ -796,6 +815,18 @@ fn recipe_impl(
     );
     let (format, depth, stencil) = engine_format(desc[7])?;
     let usage = engine_usage(flags, desc[7], depth)?;
+    // A mip chain is only built for sampled/storage images: attachment views, clears and the
+    // transient color rebuild (`resolve_transient_color_rebuild`) are single-level contracts.
+    ensure!(
+        mips == 1
+            || (!depth
+                && !usage.intersects(
+                    vk::ImageUsageFlags::COLOR_ATTACHMENT
+                        | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
+                )
+                && desc[7] != 0x1d),
+        "G4 mip chain {mips} on an attachment, depth or sRGB root {desc:02x?}"
+    );
     let floats = clear.map(f32::from_bits);
     let clear = if depth {
         StartupClear::Depth(floats[0])
@@ -819,6 +850,7 @@ fn recipe_impl(
         usage,
         clear,
         mutable_srgb: desc[7] == 0x1d && flags & 0x80 != 0,
+        mip_levels: mips,
     })
 }
 
@@ -858,7 +890,7 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
             samples: vk::SampleCountFlags::TYPE_1,
             range: vk::ImageSubresourceRange::default()
                 .aspect_mask(attachment_aspect)
-                .level_count(1)
+                .level_count(recipe.mip_levels)
                 .layer_count(1),
             clear: recipe.clear,
         };
@@ -891,7 +923,11 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
             }
             .context("G4 sRGB root with its UNORM view")?;
             let mut image_formats = vk::ImageFormatListCreateInfo::default().view_formats(&formats);
-            let info = spec.image_info().flags(flags).push_next(&mut image_formats);
+            let info = spec
+                .image_info()
+                .mip_levels(recipe.mip_levels)
+                .flags(flags)
+                .push_next(&mut image_formats);
             unsafe {
                 OwnedAttachment::allocate(
                     instance,
@@ -901,6 +937,38 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
                     primary_usage,
                     &info,
                     properties.image_format_properties,
+                )
+            }?
+        } else if recipe.mip_levels > 1 {
+            // `AttachmentSpec::image_info` is single level; the chain is the only difference.
+            let properties = unsafe {
+                instance.get_physical_device_image_format_properties(
+                    physical,
+                    spec.format,
+                    vk::ImageType::TYPE_2D,
+                    vk::ImageTiling::OPTIMAL,
+                    spec.usage,
+                    vk::ImageCreateFlags::empty(),
+                )
+            }
+            .context("G4 mip chain format support")?;
+            ensure!(
+                properties.max_mip_levels >= recipe.mip_levels,
+                "G4 format {:?} supports {} mip levels, need {}",
+                spec.format,
+                properties.max_mip_levels,
+                recipe.mip_levels
+            );
+            let info = spec.image_info().mip_levels(recipe.mip_levels);
+            unsafe {
+                OwnedAttachment::allocate(
+                    instance,
+                    physical,
+                    device,
+                    spec,
+                    primary_usage,
+                    &info,
+                    properties,
                 )
             }?
         } else {
@@ -916,7 +984,8 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
         };
         let make = |format: vk::Format,
                     aspect: vk::ImageAspectFlags,
-                    usage: vk::ImageUsageFlags|
+                    usage: vk::ImageUsageFlags,
+                    levels: u32|
          -> Result<OwnedImageView> {
             let mut view_usage = vk::ImageViewUsageCreateInfo::default().usage(usage);
             let info = vk::ImageViewCreateInfo::default()
@@ -926,7 +995,7 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
                 .subresource_range(
                     vk::ImageSubresourceRange::default()
                         .aspect_mask(aspect)
-                        .level_count(1)
+                        .level_count(levels)
                         .layer_count(1),
                 )
                 .push_next(&mut view_usage);
@@ -945,6 +1014,7 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
             view_format,
             sampled_aspect,
             vk::ImageUsageFlags::SAMPLED,
+            recipe.mip_levels, // sampled view spans the whole chain (the stock view is the chain)
         )?);
         let sampled = views[0].view;
         let storage = if recipe.usage.contains(vk::ImageUsageFlags::STORAGE) {
@@ -952,6 +1022,7 @@ fn build_target(recipe: &Recipe) -> Result<(Arc<KeyedTarget>, vk::Image, Transie
                 view_format,
                 sampled_aspect,
                 vk::ImageUsageFlags::STORAGE,
+                1, // storage descriptors address one level; the title picks levels per view
             )?);
             Some(views[1].view)
         } else {
@@ -1006,6 +1077,7 @@ unsafe fn stock_backing(wrapper: usize, key: u32, recipe: &Recipe) -> Result<usi
             get::<u16>(backing, 0x38) as u32 == recipe.extent.width
                 && get::<u16>(backing, 0x3a) as u32 == recipe.extent.height
                 && get::<u16>(backing, 0x3c) == 1
+                && get::<u8>(backing, 0x42) as u32 == recipe.mip_levels
                 && get::<[u8; 2]>(backing, 0x3e) == [1, recipe.engine_format]
                 && get::<u8>(wrapper, 0x13) == recipe.engine_format,
             "G4 backing geometry/format differs"
@@ -1829,8 +1901,25 @@ mod tests {
         let uint = recipe(desc(0x2a, 8, 8), 0x88, [0; 4]).unwrap();
         assert!(matches!(uint.clear, StartupClear::UintColor(_)));
         let mut bad = desc(0x1c, 8, 8);
-        bad[10] = 2; // one mip only
+        bad[10] = 2; // a chain on a color attachment is refused
         assert!(recipe(bad, 0x28, [0; 4]).is_err());
+        // r21 menu1 shapes: 01BC74B0/74FA (128x512 R16G16_UNORM, 8 levels, flags 0x88) and
+        // 01BC787C (512x2048 R16_UNORM, 3 levels, flags 0x88); also the 256x1024 / 256x... tiers.
+        let chain = |w: u16, h: u16, format: u8, levels: u8| {
+            let mut d = desc(format, w, h);
+            d[10] = levels;
+            d
+        };
+        let pair = recipe(chain(0x80, 0x200, 0x23, 8), 0x88, [0; 4]).unwrap();
+        assert_eq!((pair.mip_levels, pair.format), (8, vk::Format::R16G16_UNORM));
+        assert!(pair.usage.contains(vk::ImageUsageFlags::STORAGE) && !pair.mutable_srgb);
+        let wide = recipe(chain(0x200, 0x800, 0x38, 3), 0x88, [0; 4]).unwrap();
+        assert_eq!((wide.mip_levels, wide.format), (3, vk::Format::R16_UNORM));
+        assert!(recipe(chain(0x100, 0x400, 0x23, 8), 0x88, [0; 4]).is_ok());
+        assert_eq!(full_chain(0x80, 0x200), 10);
+        assert!(recipe(chain(0x80, 0x200, 0x23, 11), 0x88, [0; 4]).is_err()); // longer than the chain
+        assert!(recipe(chain(0x80, 0x200, 0x23, 0), 0x88, [0; 4]).is_err());
+        assert!(recipe(chain(0x80, 0x200, 0x1d, 2), 0x88, [0; 4]).is_err()); // sRGB chain unported
         assert!(recipe(desc(0x1c, 0, 8), 0x28, [0; 4]).is_err());
     }
 
