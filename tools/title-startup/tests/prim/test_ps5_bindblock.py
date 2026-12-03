@@ -29,6 +29,8 @@ import installers.prim.attach_ps5_reader_deferred as incumbent
 import tests.prim.test_ps5_reader_deferred as fixture
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
+from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
+
 ROOT = _SV_ROOT
 OUT = ROOT / 'target/wk-pr3'
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
@@ -71,42 +73,26 @@ def preflight():
 
 
 def build_dll():
-    # Reuse the incumbent fixture's real renderer, depth-clear root, and
-    # FrameCommands lifecycle; append only the separate PR3 probes.
-    src = ROOT / 'crates/skylinevice-arena-host/src/prim/startup_bindblock.rs'
+    # Share the device and frame setup, but link the same owners as the arena.
     device = ROOT / 'tools/title-startup/fixtures/bindblock_device.rs'
-    fixture.OUT = OUT
-    fixture.DEPS = OUT / 'release/deps'
-    fixture.FIXTURE = fixture.FIXTURE.replace(
+    probes = fixture.FIXTURE.replace(
         'chokes::startup_reader_deferred::register_recorder(deferred_recorder)?;',
         'chokes::startup_reader_deferred::register_recorder(deferred_recorder)?;\n'
-        'startup_bindblock::register_recorder(deferred_recorder)?;') + (
-        '\nuse crate::chokes as startup_reader_chokes;\n'
-        f'#[path = "{src.as_posix()}"] mod startup_bindblock;\n'
-        f'include!("{device.as_posix()}");\n')
-    return build_pr3_fixture()
+        'startup_bindblock::register_recorder(deferred_recorder)?;')
+    extra = f"""
+use sv_frame::startup_frame_commands;
+use sv_prim::startup_bindblock;
+include!(r"{device.as_posix()}");
 
-
-def build_pr3_fixture():
-    root = ROOT / 'crates/skylinevice-arena-host'
-    src = root / 'src'
-    chokes = (src / 'prim/startup_reader_chokes.rs').read_text(encoding='utf8')
-    (OUT / 'chokes.rs').write_text(chokes + f'\n#[path = "{(src / "prim/startup_reader_deferred.rs").as_posix()}"]\npub(crate) mod startup_reader_deferred;\n', encoding='utf8')
-    test = (root / 'tests/startup_reader_chokes_fixture.rs').read_text(encoding='utf8')
-    test = test.replace('../src/prim/startup_reader_chokes.rs', 'chokes.rs')
-    (OUT / 'pr3_fixture.rs').write_text(test + f'\n#[path = "{(src.parents[1] / "sv-frame/src/startup_frame_commands.rs").as_posix()}"] mod startup_frame_commands;\n' + fixture.FIXTURE, encoding='utf8')
-    deps = fixture.DEPS
-    external = []
-    for name, pin in [('ash', '1a73d902eb6b27d5'), ('anyhow', 'f75d33db06c286de')]:
-        exact = deps / f'lib{name}-{pin}.rlib'
-        libs = [exact] if exact.is_file() else list(deps.glob(f'lib{name}-*.rlib'))
-        assert len(libs) == 1, libs
-        external += ['--extern', f'{name}={libs[0]}']
-    dll = OUT / 'pr3_fixture.dll'
-    subprocess.run(['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-                    '--cfg', 'reader_chokes_fixture', '--cfg', 'reader_deferred_fixture', str(OUT / 'pr3_fixture.rs'),
-                    '-L', f'dependency={deps}', *external, '-o', str(dll)], check=True)
-    return dll
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_bindblock_deferred(
+    image: usize, dcb: usize, records: usize, count: u32,
+) -> u32 {{
+    unsafe {{ startup_bindblock::skylinevice_bindblock_deferred(image, dcb, records, count) }}
+}}
+"""
+    return build_probe(ROOT, OUT, 'pr3_fixture', arena_fixture(ROOT, 'reader_chokes'),
+                       append=probes + extra)
 
 
 def run_thunks(dll_path):

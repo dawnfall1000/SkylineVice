@@ -1,0 +1,17 @@
+[package]
+name = "sv-prim"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+fixture-support = []
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+ash = "0.38"
+sv-frame = { path = "../sv-frame" }
+sv-stream-bridge = { path = "../sv-stream-bridge" }
+sv-vkcore = { path = "../sv-vkcore" }
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
+sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }

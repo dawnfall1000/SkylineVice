@@ -7,8 +7,8 @@
 //! served by that owner's view record (token at +0x18); stock cannot describe
 //! a backing without console data, so an unlowered request traps instead.
 
-use crate::vk_device::with_startup_device;
-use crate::vk_formats::{engine_format_to_vk, engine_view_type_to_vk};
+use crate::device_service::with_startup_device;
+use sv_vkcore::vk_formats::{engine_format_to_vk, engine_view_type_to_vk};
 use crate::startup_prim_viewlists as lists;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
@@ -22,32 +22,32 @@ const STOCK_NULL_EPILOGUE: usize = 1;
 const NATIVE_FRONTIER: usize = 2;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct ViewKey {
-    pub(crate) image: usize,
-    pub(crate) cell: usize,
-    pub(crate) generation: u64,
+pub struct ViewKey {
+    pub image: usize,
+    pub cell: usize,
+    pub generation: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Shape {
-    pub(crate) engine_format: u8,
-    pub(crate) mips: u8,
-    pub(crate) layers: u16,
-    pub(crate) force_array: bool,
+pub struct Shape {
+    pub engine_format: u8,
+    pub mips: u8,
+    pub layers: u16,
+    pub force_array: bool,
 }
 
 #[derive(Clone)]
-pub(crate) struct Backing {
-    pub(crate) image: vk::Image,
-    pub(crate) format: vk::Format,
-    pub(crate) usage: vk::ImageUsageFlags,
-    pub(crate) shape: Shape,
+pub struct Backing {
+    pub image: vk::Image,
+    pub format: vk::Format,
+    pub usage: vk::ImageUsageFlags,
+    pub shape: Shape,
     /// Lease on the actual image/allocation, not a handle-only copy.
-    pub(crate) lease: Arc<dyn Send + Sync>,
+    pub lease: Arc<dyn Send + Sync>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Schedule {
+pub enum Schedule {
     Immediate,
     /// The tag-2 slot in backing+0x30 chain; queued even if already placed.
     Deferred(u8),
@@ -58,7 +58,7 @@ pub(crate) enum Schedule {
 /// console encoding establishes a shader store. Storage must be verified by
 /// the pass owner and the root must have been created with that usage.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Role {
+pub enum Role {
     Sampled,
     Storage,
 }
@@ -144,11 +144,11 @@ fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) -> Result<Rec
     })
 }
 
-pub(crate) struct NativeView {
-    pub(crate) view: vk::ImageView,
-    pub(crate) image: vk::Image,
-    pub(crate) range: vk::ImageSubresourceRange,
-    pub(crate) format: vk::Format,
+pub struct NativeView {
+    pub view: vk::ImageView,
+    pub image: vk::Image,
+    pub range: vk::ImageSubresourceRange,
+    pub format: vk::Format,
     device: Device,
     _backing: Backing,
 }
@@ -161,10 +161,10 @@ impl Drop for NativeView {
 }
 
 impl NativeView {
-    pub(crate) fn retain_for_recording(
+    pub fn retain_for_recording(
         self: &Arc<Self>,
-        commands: &mut crate::startup_frame_commands::FrameCommands,
-        frame: crate::startup_frame_commands::FrameGeneration,
+        commands: &mut sv_frame::startup_frame_commands::FrameCommands,
+        frame: sv_frame::startup_frame_commands::FrameGeneration,
     ) -> Result<()> {
         commands.retain(frame, self.clone())
     }
@@ -234,27 +234,27 @@ fn create(
 /// Route registration is owned by a lowered engine caller, not by the hook.
 /// The identity includes the untouched SysV return word (absolute PE VA).
 #[derive(Clone)]
-pub(crate) struct EntryRoute {
-    pub(crate) key: ViewKey,
-    pub(crate) return_word: usize,
-    pub(crate) guest_backing: usize,
-    pub(crate) shape: Shape,
-    pub(crate) schedule: Schedule,
-    pub(crate) role: Role,
-    pub(crate) backing: RouteBacking,
+pub struct EntryRoute {
+    pub key: ViewKey,
+    pub return_word: usize,
+    pub guest_backing: usize,
+    pub shape: Shape,
+    pub schedule: Schedule,
+    pub role: Role,
+    pub backing: RouteBacking,
 }
 
 #[derive(Clone)]
-pub(crate) enum RouteBacking {
+pub enum RouteBacking {
     Immediate(Backing),
     /// Query the producer's current placement. None means it has not yet
     /// placed or has been reset. Never resolve a stock console GPU address.
     Deferred(Arc<dyn Fn() -> Result<Option<PlacedBacking>> + Send + Sync>),
 }
 
-pub(crate) struct PlacedBacking {
-    pub(crate) placement_generation: u64,
-    pub(crate) backing: Backing,
+pub struct PlacedBacking {
+    pub placement_generation: u64,
+    pub backing: Backing,
 }
 
 // A real CPU record with stock-readable fields. +0x18 is NULL in the stock
@@ -280,7 +280,7 @@ static MUTATION: Mutex<()> = Mutex::new(());
 
 /// Device teardown: drop routes and records (alias views) before the viewlists
 /// publications and the roots they alias. In-flight clones keep their objects.
-pub(crate) fn retire_device() -> bool {
+pub fn retire_device() -> bool {
     let _mutation = MUTATION.lock().unwrap_or_else(|e| e.into_inner());
     let taken = STATE.lock().unwrap_or_else(|e| e.into_inner()).take();
     let live = taken.as_ref().is_some_and(|s| !s.views.is_empty() || !s.routes.is_empty());
@@ -297,7 +297,7 @@ pub(crate) fn retire_device() -> bool {
 /// shared with another viewlists publisher. The raw constructor request is
 /// live, writable and serialized with teardown. Root lookup must not re-enter
 /// the texture-view mutation path.
-pub(crate) unsafe fn register_route(route: EntryRoute) -> Result<()> {
+pub unsafe fn register_route(route: EntryRoute) -> Result<()> {
     let _mutation = MUTATION
         .lock()
         .map_err(|_| anyhow::anyhow!("texture-view mutation lock poisoned"))?;
@@ -413,7 +413,7 @@ impl QueuedView {
 /// Resolve a real image view, not the CPU prefix's missing console field.
 /// Deferred consumers use the shared List10 publication; a late alias
 /// registered against an already placed root is immediately resident.
-pub(crate) fn resolve(key: ViewKey) -> Result<Option<Arc<NativeView>>> {
+pub fn resolve(key: ViewKey) -> Result<Option<Arc<NativeView>>> {
     let queued = {
         let state = STATE
             .lock()
@@ -460,7 +460,7 @@ fn publication_key(image: usize, cell: usize, record: usize) -> Result<Option<Vi
 /// Outer None is a stock operand; Some(None) is a native pending publication.
 /// The owned result carries the backing through use; a caller must retain it
 /// with the actual recording, not cache its Vulkan handle alone.
-pub(crate) fn acquire_publication(
+pub fn acquire_publication(
     image: usize, cell: usize, record: usize,
 ) -> Result<Option<Option<Arc<NativeView>>>> {
     let _mutation = MUTATION.lock().map_err(|_| anyhow::anyhow!("texture-view mutation lock poisoned"))?;
@@ -469,7 +469,7 @@ pub(crate) fn acquire_publication(
 
 /// The engine must serialize accesses to this publication with its teardown.
 /// Only an exact native identity is cleared; stock runs unchanged otherwise.
-pub(crate) fn retire_publication(image: usize, cell: usize, record: &mut usize) -> Result<bool> {
+pub fn retire_publication(image: usize, cell: usize, record: &mut usize) -> Result<bool> {
     let _mutation = MUTATION.lock().map_err(|_| anyhow::anyhow!("texture-view mutation lock poisoned"))?;
     let Some(key) = publication_key(image, cell, *record)? else { return Ok(false); };
     ensure!(retire_locked(key)?, "native texture publication disappeared during teardown");
@@ -479,7 +479,7 @@ pub(crate) fn retire_publication(image: usize, cell: usize, record: &mut usize) 
 
 /// Unpublish a route/record before retiring the backing. Clones held by a
 /// command recording or submission keep both view and backing live.
-pub(crate) fn retire(key: ViewKey) -> Result<bool> {
+pub fn retire(key: ViewKey) -> Result<bool> {
     let _mutation = MUTATION
         .lock()
         .map_err(|_| anyhow::anyhow!("texture-view mutation lock poisoned"))?;
@@ -520,7 +520,6 @@ fn retire_locked(key: ViewKey) -> Result<bool> {
 /// On native failure no newly built record survives; on unsupported input no
 /// existing record or request is mutated. Serialize admitted mutation with
 /// retirement and never call the producer or device with STATE held.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_textureview(
     image: usize,
     guest_backing: usize,

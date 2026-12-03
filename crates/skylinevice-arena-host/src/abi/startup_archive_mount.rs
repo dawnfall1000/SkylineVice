@@ -37,11 +37,7 @@ pub(crate) struct ArchiveComposition {
     pub(crate) post_default_roots: Option<Arc<PostDefaultRoots>>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct DefaultViewId {
-    pub(crate) renderer: WorkerContextKey,
-    pub(crate) slot: usize,
-}
+pub(crate) use sv_prim::startup_default_readers::DefaultViewId;
 
 pub(crate) struct StartupDefaultTail {
     pub(crate) reader_state: default_readers::DefaultReaderState,

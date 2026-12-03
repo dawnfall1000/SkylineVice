@@ -1,7 +1,8 @@
 //! Native buffer/range owner for the engine geometry at retail ELF 025D58D0.
 //! No retail call site is admitted until its guest readers and teardown are lowered.
 
-use crate::{vk_device::with_startup_device, vk_buffers::OwnedBuffer};
+use crate::device_service::with_startup_device;
+use sv_vkcore::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::{
@@ -18,7 +19,7 @@ const NATIVE: u32 = 1;
 const STOP: u32 = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Geometry {
+pub struct Geometry {
     pub count: u32,
     pub stride: u32,
     pub flags: u16,
@@ -61,7 +62,7 @@ fn format(code: u8) -> Result<Option<(vk::Format, u32)>> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ViewKind {
+pub enum ViewKind {
     Raw,
     Sampled,
 }
@@ -89,14 +90,14 @@ fn check_format(
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C)]
-pub(crate) struct Recipe {
+pub struct Recipe {
     pub first: u32,
     pub count: u32,
     pub selector: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Range {
+pub struct Range {
     pub offset: u64,
     pub bytes: u64,
     pub format: Option<vk::Format>,
@@ -153,13 +154,13 @@ struct Backing {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Cell {
+pub struct Cell {
     pub image: usize,
     pub elf: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Identity {
+pub struct Identity {
     pub cell: Cell,
     pub generation: u64,
 }
@@ -169,14 +170,14 @@ pub(crate) struct Identity {
 /// views; publication identity distinguishes the two views. Neither is a
 /// legacy descriptor-table index or a title context-slot generation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct AccessSpan {
-    pub(crate) publication: Identity,
-    pub(crate) root: Identity,
-    pub(crate) first: u64,
-    pub(crate) count: u64,
+pub struct AccessSpan {
+    pub publication: Identity,
+    pub root: Identity,
+    pub first: u64,
+    pub count: u64,
 }
 
-pub(crate) struct Binding {
+pub struct Binding {
     backing: Arc<Backing>,
     publication: Identity,
     root: Identity,
@@ -184,7 +185,7 @@ pub(crate) struct Binding {
 }
 
 impl Binding {
-    pub(crate) fn access(&self) -> AccessSpan {
+    pub fn access(&self) -> AccessSpan {
         let stride = u64::from(self.range.stride);
         AccessSpan {
             publication: self.publication,
@@ -194,24 +195,24 @@ impl Binding {
         }
     }
 
-    pub(crate) fn retain_for_recording(
+    pub fn retain_for_recording(
         &self,
-        commands: &mut crate::startup_frame_commands::FrameCommands,
-        frame: crate::startup_frame_commands::FrameGeneration,
+        commands: &mut sv_frame::startup_frame_commands::FrameCommands,
+        frame: sv_frame::startup_frame_commands::FrameGeneration,
     ) -> Result<()> {
         commands.retain(frame, self.backing.clone())
     }
 
-    pub(crate) fn buffer_size_and_usage(&self) -> (u64, vk::BufferUsageFlags) {
+    pub fn buffer_size_and_usage(&self) -> (u64, vk::BufferUsageFlags) {
         (
             u64::from(self.backing.geometry.count) * u64::from(self.backing.geometry.stride),
             self.backing.usage,
         )
     }
-    pub(crate) fn geometry(&self) -> Geometry {
+    pub fn geometry(&self) -> Geometry {
         self.backing.geometry
     }
-    pub(crate) fn descriptor(&self) -> vk::DescriptorBufferInfo {
+    pub fn descriptor(&self) -> vk::DescriptorBufferInfo {
         vk::DescriptorBufferInfo::default()
             .buffer(self.backing.buffer.handle())
             .offset(self.range.offset)
@@ -219,7 +220,7 @@ impl Binding {
     }
     /// Keep this lease in the frame's GPU-retirement set until last use, not
     /// merely until the title releases the alias or root cell.
-    pub(crate) fn into_frame_lease(self) -> Arc<dyn std::any::Any + Send + Sync> {
+    pub fn into_frame_lease(self) -> Arc<dyn std::any::Any + Send + Sync> {
         self.backing
     }
 }
@@ -235,7 +236,7 @@ struct Alias {
 }
 
 #[derive(Default)]
-pub(crate) struct Bank {
+pub struct Bank {
     roots: BTreeMap<Cell, Root>,
     aliases: BTreeMap<Cell, Alias>,
     epoch: u64,
@@ -259,7 +260,7 @@ impl Bank {
         })
     }
 
-    pub(crate) unsafe fn create(
+    pub unsafe fn create(
         &mut self,
         cell: Cell,
         geometry: Geometry,
@@ -383,7 +384,7 @@ impl Bank {
         Ok(id)
     }
 
-    pub(crate) fn alias(
+    pub fn alias(
         &mut self,
         root: Identity,
         cell: Cell,
@@ -411,14 +412,14 @@ impl Bank {
         Ok((id, recipe))
     }
 
-    pub(crate) fn identity(&self, cell: Cell) -> Option<Identity> {
+    pub fn identity(&self, cell: Cell) -> Option<Identity> {
         self.roots
             .get(&cell)
             .map(|p| p.id)
             .or_else(|| self.aliases.get(&cell).map(|p| p.id))
     }
 
-    pub(crate) fn lookup(&self, id: Identity) -> Option<Binding> {
+    pub fn lookup(&self, id: Identity) -> Option<Binding> {
         if let Some(root) = self.roots.get(&id.cell).filter(|r| r.id == id) {
             let range = root.backing.inline.or_else(|| {
                 resolve(
@@ -453,7 +454,7 @@ impl Bank {
         })
     }
 
-    pub(crate) fn retire(&mut self, id: Identity) -> Result<()> {
+    pub fn retire(&mut self, id: Identity) -> Result<()> {
         ensure!(self.identity(id.cell) == Some(id), "stale grid retirement");
         ensure!(
             !self.aliases.values().any(|a| a.root == id),
@@ -467,20 +468,20 @@ impl Bank {
 
 static BANK: LazyLock<Mutex<Bank>> = LazyLock::new(|| Mutex::new(Bank::default()));
 
-pub(crate) fn lookup(id: Identity) -> Option<Binding> {
+pub fn lookup(id: Identity) -> Option<Binding> {
     BANK.lock().ok()?.lookup(id)
 }
-pub(crate) fn identity(cell: Cell) -> Option<Identity> {
+pub fn identity(cell: Cell) -> Option<Identity> {
     BANK.lock().ok()?.identity(cell)
 }
-pub(crate) fn retire(id: Identity) -> Result<()> {
+pub fn retire(id: Identity) -> Result<()> {
     BANK.lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?
         .retire(id)
 }
 
 /// Device teardown: aliases before roots; outstanding frame leases persist.
-pub(crate) fn retire_device() -> bool {
+pub fn retire_device() -> bool {
     let mut bank = BANK.lock().unwrap_or_else(|e| e.into_inner());
     let live = !bank.aliases.is_empty() || !bank.roots.is_empty();
     bank.direct_images.clear();
@@ -548,7 +549,7 @@ const INDIRECT_ADMISSIONS: &[Admission] = &[
 /// alias cells must be installed. The installed readers must consume acquired
 /// native bindings, not the null guest publications. `image` must stay mapped
 /// through title/device teardown.
-pub(crate) unsafe fn qualify_direct_pair(image: usize) -> Result<()> {
+pub unsafe fn qualify_direct_pair(image: usize) -> Result<()> {
     ensure!(image != 0, "missing title image");
     ensure!(
         !unsafe {
@@ -574,7 +575,7 @@ pub(crate) unsafe fn qualify_direct_pair(image: usize) -> Result<()> {
 /// Acquire the current exact operand and its lease under one bank lock. A
 /// caller must separately select the actual bind/dispatch operation and retain
 /// this backing through GPU completion.
-pub(crate) fn direct_binding(image: usize, inline: bool) -> Result<Option<Binding>> {
+pub fn direct_binding(image: usize, inline: bool) -> Result<Option<Binding>> {
     let bank = BANK
         .lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
@@ -596,7 +597,7 @@ pub(crate) fn direct_binding(image: usize, inline: bool) -> Result<Option<Bindin
 /// # Safety
 /// Same image/lifetime contract as `qualify_direct_pair`. In particular the
 /// early `02D759CC` access bookkeeping must not dereference the null guest view.
-pub(crate) unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
+pub unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
     ensure!(image != 0, "missing title image");
     let mut bank = BANK
         .lock()
@@ -619,14 +620,14 @@ pub(crate) unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
 }
 
 /// The entire ambient arm must be opted in before its A8 upload can be replaced.
-pub(crate) fn ambient_arm_admitted(image: usize) -> bool {
+pub fn ambient_arm_admitted(image: usize) -> bool {
     BANK.lock().is_ok_and(|bank| {
         bank.direct_images.contains(&image) && bank.indirect_images.contains(&image)
     })
 }
 
 /// Acquire the exact full raw view of the ambient dispatch-args backing.
-pub(crate) fn direct_args_binding(image: usize) -> Result<Option<Binding>> {
+pub fn direct_args_binding(image: usize) -> Result<Option<Binding>> {
     let bank = BANK
         .lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
@@ -714,7 +715,6 @@ fn direct_lifecycle(bank: &mut Bank, image: usize, site: u32) -> Result<u32> {
 
 /// # Safety
 /// Called only at the checked inline windows, with the live PE base.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_lifecycle(image: usize, site: u32) -> u32 {
     let result = BANK
         .lock()
@@ -738,7 +738,6 @@ impl Spill {
 /// before deciding whether its other native families or stock own the arguments.
 /// # Safety
 /// Called only from the entry shim with its live spill and mapped retail image.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_entry(
     image: usize,
     site: u32,
@@ -1178,7 +1177,7 @@ mod tests {
             let weak = Arc::downgrade(&binding.backing);
             let queue = device.get_device_queue(family, 0);
             let mut frames =
-                crate::startup_frame_commands::FrameCommands::new(&device, queue, family)?;
+                sv_frame::startup_frame_commands::FrameCommands::new(&device, queue, family)?;
             let frame = frames.begin(0)?.context("fixture frame slot busy")?;
             binding.retain_for_recording(&mut frames, frame.key())?;
             device.cmd_fill_buffer(

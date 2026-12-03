@@ -11,6 +11,7 @@
       "sv-vkcore",
       "sv-stream-bridge",
       "sv-frame",
+      "sv-prim",
       "skylinevice-native-streaming",
       "skylinevice-render-capture"
     ],
@@ -28,6 +29,12 @@
     ],
     "sv-vkcore": [
       "sv-core"
+    ],
+    "sv-prim": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-frame",
+      "sv-stream-bridge"
     ],
     "sv-stream-bridge": [
       "sv-core",

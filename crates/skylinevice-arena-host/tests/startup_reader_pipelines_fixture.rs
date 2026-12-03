@@ -6,10 +6,11 @@
 //! on a real Vulkan device.
 #![allow(dead_code, clippy::missing_safety_doc, unexpected_cfgs)]
 
-#[path = "../src/prim/startup_reader_chokes.rs"]
-mod startup_reader_chokes;
-#[path = "../src/prim/startup_reader_draws.rs"]
-mod startup_reader_draws;
+#[path = "../src/abi/startup_prim_exports.rs"]
+mod startup_prim_exports;
+
+use sv_prim::startup_reader_chokes;
+use sv_prim::startup_reader_draws;
 use sv_frame::startup_callback_render;
 use sv_frame::startup_clear;
 use sv_frame::startup_frame_commands;
@@ -17,7 +18,7 @@ use sv_effects::startup_effect_db;
 use sv_effects::startup_effect_readiness;
 #[path = "../src/ui/startup_ui_material.rs"]
 mod startup_ui_material;
-#[path = "../src/prim/startup_reader_pipelines.rs"]
+#[path = "support/startup_reader_pipelines.rs"]
 mod startup_reader_pipelines;
 
 use anyhow::{Context, Result, ensure};
@@ -289,12 +290,12 @@ fn add_native(image_base: usize, record: usize, kind: u32, aux: usize, bytes: &[
             let index = create_image(gpu, vk::Format::R32G32B32A32_SFLOAT)?;
             let clear = (kind == 0).then_some([0.25, 0.5, 0.75, 1.0]);
             let b = binding_for(gpu, index, ImageRole::Color, clear);
-            startup_reader_chokes::owners::FIXTURE.lock().unwrap().push((image_base, record, b));
+            startup_reader_chokes::fixture::FIXTURE.lock().unwrap().push((image_base, record, b));
             Ok(index)
         }
         2 => {
             let b = binding_for(gpu, aux, ImageRole::Sampled, None);
-            startup_reader_chokes::owners::FIXTURE.lock().unwrap().push((image_base, record, b));
+            startup_reader_chokes::fixture::FIXTURE.lock().unwrap().push((image_base, record, b));
             Ok(aux)
         }
         3 => {
@@ -312,13 +313,13 @@ fn add_native(image_base: usize, record: usize, kind: u32, aux: usize, bytes: &[
                 format: None,
                 lease,
             };
-            startup_reader_chokes::owners::FIXTURE.lock().unwrap().push((image_base, record, b));
+            startup_reader_chokes::fixture::FIXTURE.lock().unwrap().push((image_base, record, b));
             Ok(0)
         }
         4 | 5 => {
             let role = if kind == 4 { ImageRole::Color } else { ImageRole::Sampled };
             let b = binding_for(gpu, aux, role, None);
-            draws::owners::COPY_IMAGES.lock().unwrap().push((
+            draws::fixture::COPY_IMAGES.lock().unwrap().push((
                 image_base,
                 record,
                 draws::CopyImage { binding: b, mips: 1, layers: 1, volume: false },
@@ -428,6 +429,7 @@ fn status(result: Result<()>) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_setup(name: *mut u8, len: usize) -> u32 {
+    sv_prim::startup_reader_chokes::fixture::enable();
     match setup() {
         Ok(n) => {
             let bytes = n.as_bytes();

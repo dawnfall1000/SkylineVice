@@ -1,0 +1,152 @@
+//! Engine defaults borrowed by the billboard initializer. AGC descriptor
+//! numbers and GPU addresses never escape into the native recipe.
+
+use anyhow::{Result, ensure};
+use std::collections::BTreeSet;
+use sv_frame::renderer_context::WorkerContextKey;
+
+pub const PE_SHIFT: usize = 0x10000;
+pub const TRANSPARENT_BLACK: usize = 0x0e77_d1f8;
+pub const TRANSPARENT_BLACK_VIEW: u32 = 0x0e3d_1cc4;
+const C28_RECORDS: usize = 0x0bf2_afa0;
+const C28_ACTIVE_BILLBOARDS: usize = 0x0bf2_af94;
+pub const C28_COLD_WORDS: usize = 2 * 0x1400;
+const C28_RETIRE: u32 = 0x0699_ec2b;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DefaultViewId {
+    pub renderer: WorkerContextKey,
+    pub slot: usize,
+}
+
+/// The archive owns and locks these borrows. Prim owns the reader state and
+/// consumes the published identity without exposing the texture catalog.
+pub trait DefaultSampledViews {
+    fn reader_state(&mut self) -> &mut DefaultReaderState;
+    fn transparent_black(&self) -> Result<DefaultViewId>;
+}
+
+pub struct DefaultReaderState {
+    image: usize,
+    // CPU records can move when the title grows the bank. Use its ordinal,
+    // never the initial storage address, to identify the three sampled lanes.
+    billboard_records: BTreeSet<u32>,
+    billboard_defaults: Option<DefaultViewId>,
+}
+
+impl DefaultReaderState {
+    pub fn matches_image(&self, image: usize) -> bool {
+        self.image == image
+    }
+    pub fn contains_record(&self, ordinal: u32) -> bool {
+        self.billboard_records.contains(&ordinal)
+    }
+    pub fn billboard_defaults(&self) -> Option<DefaultViewId> {
+        self.billboard_defaults
+    }
+
+    pub fn new(image: usize) -> Self {
+        Self {
+            image,
+            billboard_records: BTreeSet::new(),
+            billboard_defaults: None,
+        }
+    }
+}
+
+unsafe fn guest<T: Copy>(image: usize, elf: usize) -> T {
+    unsafe { ((image + PE_SHIFT + elf) as *const T).read_unaligned() }
+}
+
+const STOCK: u32 = 0;
+const NATIVE: u32 = 1;
+const REJECT: u32 = 2;
+
+/// 0: replay stock; 1: native CPU recipe or unchanged empty refresh;
+/// 2: invalid owner/input, or a separately gated, unported nonempty reader.
+/// `site` is the original ELF VA. `record`/`ordinal` are live RCX/EAX only
+/// at the row-180 per-record seeding edge.
+/// # Safety
+/// `image` must be a live title image; the original guest bank fields must be readable.
+pub unsafe fn apply_default_reader(
+    image: usize,
+    site: u32,
+    record: usize,
+    ordinal: u32,
+    with_views: impl FnOnce(
+        &mut dyn FnMut(bool, Option<&mut dyn DefaultSampledViews>) -> Result<u32>,
+    ) -> Result<u32>,
+) -> u32 {
+    let apply = || -> Result<u32> {
+        ensure!(image != 0, "missing image");
+        let stock = unsafe { guest::<usize>(image, TRANSPARENT_BLACK) };
+        with_views(&mut |has_archive, views| {
+            if site == C28_RETIRE {
+                if let Some(views) = views {
+                    let state = views.reader_state();
+                    if state.matches_image(image) {
+                        ensure!(stock == 0, "mixed stock/native billboard retirement");
+                        state.billboard_records.clear();
+                        state.billboard_defaults = None;
+                    }
+                }
+                return Ok(STOCK); // Keep the CPU record releases and free.
+            }
+            if !has_archive {
+                ensure!(stock != 0, "default texture has no owner");
+                return Ok(STOCK);
+            }
+            let Some(views) = views else {
+                ensure!(stock != 0, "default tail has not published");
+                return Ok(STOCK);
+            };
+            if !views.reader_state().matches_image(image) {
+                ensure!(stock != 0, "foreign image has no stock default");
+                return Ok(STOCK);
+            }
+            ensure!(stock == 0, "mixed stock/native transparent-black ownership");
+            let id = views.transparent_black()?;
+            let state = views.reader_state();
+            match site {
+                0x0350_8fde => {
+                    let capacity = unsafe { guest::<u32>(image, C28_RECORDS) };
+                    let count = unsafe { guest::<u32>(image, C28_RECORDS + 4) };
+                    let base = unsafe { guest::<usize>(image, C28_RECORDS + 8) };
+                    ensure!(
+                        base != 0
+                            && ordinal < capacity
+                            && ordinal.checked_add(1) == Some(count)
+                            && base.checked_add(ordinal as usize * 0x38) == Some(record),
+                        "billboard record does not match the engine bank"
+                    );
+                    state.billboard_records.insert(ordinal);
+                }
+                0x0350_9a7b => state.billboard_defaults = Some(id),
+                0x011f_5fab => {
+                    ensure!(
+                        state.billboard_defaults == Some(id),
+                        "missing billboard cold fallback"
+                    );
+                    // 061ACF55 gates the only identified writer of the rotating
+                    // legacy arrays. No live entries => no descriptor-index copy.
+                    ensure!(
+                        unsafe { guest::<u32>(image, C28_ACTIVE_BILLBOARDS) } == 0,
+                        "nonempty billboard refresh is not lowered"
+                    );
+                }
+                0x061a_cd13 | 0x061a_cf6b | 0x0323_4651 => {
+                    anyhow::bail!("nonempty billboard descriptor consumer is not lowered")
+                }
+                _ => anyhow::bail!("unrecognized default reader"),
+            }
+            Ok(NATIVE)
+        })
+    };
+    match apply() {
+        Ok(status) => status,
+        Err(error) => {
+            eprintln!("SkylineVice default reader {site:08x}: {error:#}");
+            REJECT
+        }
+    }
+}

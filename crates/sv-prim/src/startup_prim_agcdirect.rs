@@ -18,7 +18,7 @@ static CLEANUP_LAST_VTABLES: [std::sync::atomic::AtomicUsize; 2] = [
 ];
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub(super) enum CleanupRoot {
+pub enum CleanupRoot {
     /// Stock would fault at `[0 + 0x5C]`; stop at the focused trap instead.
     NullWhileLive,
     /// Not a plausible engine pointer.
@@ -30,7 +30,7 @@ pub(super) enum CleanupRoot {
 
 /// `first` selects the AF8D9F0 call (01A1E581); otherwise AF8D9F8 (01A1E58D).
 /// Pure so it is testable without a title image.
-pub(super) fn classify_cleanup_root(root: usize, image_base: usize, vtable_of: impl Fn(usize) -> usize) -> CleanupRoot {
+pub fn classify_cleanup_root(root: usize, image_base: usize, vtable_of: impl Fn(usize) -> usize) -> CleanupRoot {
     if root == 0 {
         return CleanupRoot::NullWhileLive;
     }
@@ -48,7 +48,6 @@ pub(super) fn classify_cleanup_root(root: usize, image_base: usize, vtable_of: i
 /// reaches no AGC/VideoOut/Ampr import and its retirement is frame-count
 /// deferred. A null root is *not* a no-op in stock (it faults), so it traps
 /// here with a diagnostic instead.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_guard_agcdirect_cleanup(image: *const u8, which: u32) -> bool {
     use std::sync::atomic::Ordering::Relaxed;
     if image.is_null() || which > 1 {
@@ -81,7 +80,7 @@ pub extern "sysv64" fn skylinevice_guard_agcdirect_cleanup(image: *const u8, whi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::startup_frame_pacing::RegularPacing;
+    use sv_frame::startup_frame_pacing::RegularPacing;
 
     #[test]
     fn cleanup_roots_null_invalid_live() {

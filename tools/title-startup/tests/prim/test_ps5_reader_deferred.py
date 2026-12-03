@@ -26,9 +26,10 @@ import capstone
 import installers.prim.attach_ps5_reader_deferred as mod
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
+from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
+
 ROOT = _SV_ROOT
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
-DEPS = ROOT / 'target/arena-host/release/deps'
 OUT = ROOT / 'target/wk-reader-deferred2'
 PE = lambda va: va + 0x10000
 I32 = struct.Struct('<i')
@@ -167,22 +168,8 @@ pub extern "C" fn fixture_deferred_install(image: usize, backing: usize) -> i64 
 
 
 def build_dll():
-    with tempfile.TemporaryDirectory(prefix='reader-deferred-', dir=OUT) as temp:
-        p = Path(temp)
-        src = ROOT / 'crates/skylinevice-arena-host/src'
-        chokes = (src / 'prim/startup_reader_chokes.rs').read_text(encoding='utf8')
-        (p / 'chokes.rs').write_text(chokes + f'\n#[path = "{(src / "prim/startup_reader_deferred.rs").as_posix()}"]\npub(crate) mod startup_reader_deferred;\n', encoding='utf8')
-        fixture = (src.parent / 'tests/startup_reader_chokes_fixture.rs').read_text(encoding='utf8')
-        frame_commands = (src.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix()
-        (p / 'fixture.rs').write_text(fixture.replace('../src/prim/startup_reader_chokes.rs', 'chokes.rs')
-            + f'\n#[path = "{frame_commands}"] mod startup_frame_commands;\n' + FIXTURE, encoding='utf8')
-        subprocess.run(['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-            '--cfg', 'reader_chokes_fixture', '--cfg', 'reader_deferred_fixture', '--crate-name', 'reader_deferred_fixture',
-            str(p / 'fixture.rs'), '--extern', f'ash={DEPS / "libash-1a73d902eb6b27d5.rlib"}',
-            '--extern', f'anyhow={DEPS / "libanyhow-f75d33db06c286de.rlib"}', '-L', f'dependency={DEPS}',
-            '--out-dir', str(OUT)], check=True)
-    return OUT / 'reader_deferred_fixture.dll'
-
+    return build_probe(ROOT, OUT, 'reader_deferred_fixture', arena_fixture(ROOT, 'reader_chokes'),
+                       append='use sv_frame::startup_frame_commands;\n' + FIXTURE)
 
 def run_thunks(dll_path):
     k = C.WinDLL('kernel32', use_last_error=True)

@@ -37,27 +37,27 @@
 //! module's buffer registry. Stock results, including null failures, reach the
 //! caller unchanged. Existing per-callsite owners are excluded by exact return word.
 
-use crate::vk_device::with_startup_device;
+use crate::device_service::with_startup_device;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy)]
-pub(crate) struct KeyedViews {
-    pub(crate) sampled: Option<vk::ImageView>,
-    pub(crate) storage: Option<vk::ImageView>,
-    pub(crate) attachment: Option<vk::ImageView>,
+pub struct KeyedViews {
+    pub sampled: Option<vk::ImageView>,
+    pub storage: Option<vk::ImageView>,
+    pub attachment: Option<vk::ImageView>,
 }
 
-pub(crate) struct KeyedHooks {
-    pub(crate) extra_caller: fn(u32, u32) -> bool,
-    pub(crate) publish_texture: unsafe fn(usize, usize, u16, u16, vk::Image, KeyedViews, Arc<dyn Send + Sync>) -> Result<()>,
+pub struct KeyedHooks {
+    pub extra_caller: fn(u32, u32) -> bool,
+    pub publish_texture: unsafe fn(usize, usize, u16, u16, vk::Image, KeyedViews, Arc<dyn Send + Sync>) -> Result<()>,
 }
 
 const PE: usize = 0x10000;
-pub(crate) const TEXTURE_ENTRY: u32 = 0x0386_a690;
-pub(crate) const BUFFER_ENTRY: u32 = 0x0386_bc10;
+pub const TEXTURE_ENTRY: u32 = 0x0386_a690;
+pub const BUFFER_ENTRY: u32 = 0x0386_bc10;
 /// Return word of the `0386A676` call inside the `0386A650` wrapper.
 const KEY650_RETURN: u32 = 0x0386_a67b;
 
@@ -319,26 +319,26 @@ unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extr
 // Engine format → Vulkan (local shim of the central vk_formats API)
 // ---------------------------------------------------------------------------
 
-/// Same signature and fields as `crate::vk_formats::engine_format_to_vk`
+/// Same signature and fields as `sv_vkcore::vk_formats::engine_format_to_vk`
 /// (target/prim-formats-api.md). Replace this module with
-/// `use crate::vk_formats::{EngineVkFormat, engine_format_to_vk};`
+/// `use sv_vkcore::vk_formats::{EngineVkFormat, engine_format_to_vk};`
 /// once it lands. Rows from target/census/row252-formats.tsv (table 09E8DF00),
 /// render-target subset only; `view_mode` 0 (default full view) only.
 mod formats_shim {
-    //! Integrated: the central title table (`crate::vk_formats`),
+    //! Integrated: the central title table (`sv_vkcore::vk_formats`),
     //! restricted to this owner's verified render-target code set. This owner
     //! creates views without a component mapping, so codes whose title lane
     //! route is not identity (15/57/5B/41) are refused (stock path) instead
     //! of being sampled with swapped lanes.
-    pub(crate) use crate::vk_formats::EngineVkFormat;
+    pub use sv_vkcore::vk_formats::EngineVkFormat;
 
     const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x57, 0x5b, 0x76];
 
-    pub(crate) fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
+    pub fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
             return None;
         }
-        crate::vk_formats::engine_format_to_vk(code, view_mode)
+        sv_vkcore::vk_formats::engine_format_to_vk(code, view_mode)
             .filter(|m| {
                 let i = ash::vk::ComponentSwizzle::IDENTITY;
                 let c = m.swizzle;
@@ -366,7 +366,7 @@ fn depth_format(code: u8) -> Option<(vk::Format, bool)> {
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct TextureRecipe {
+pub struct TextureRecipe {
     pub width: u32,
     pub height: u32,
     /// Array layers (2D) or depth (3D), backing `+0x3C`.
@@ -387,7 +387,7 @@ const KNOWN_USAGE: u16 = 0x1e8;
 impl TextureRecipe {
     /// `desc` is the 14-byte engine description the caller passed; the copy at
     /// backing `+0x38` must equal it (`InitializeTargetResourceRegistryEntry`).
-    pub(crate) fn from_backing(desc: [u8; 14], backing: [u8; 0x48], usage: u16) -> Result<Self> {
+    pub fn from_backing(desc: [u8; 14], backing: [u8; 0x48], usage: u16) -> Result<Self> {
         ensure!(
             backing[0x38..0x46] == desc,
             "backing description differs from the caller's"
@@ -574,7 +574,7 @@ fn memory_type(
 
 /// Everything one published texture keeps alive. The transient registry holds a
 /// clone of the `Arc` until retirement; recordings clone it until their fence.
-pub(crate) struct NativeTexture {
+pub struct NativeTexture {
     device: Device,
     image: vk::Image,
     memory: vk::DeviceMemory,
@@ -601,7 +601,7 @@ impl Drop for NativeTexture {
 /// Create the device-local image and its sampled / storage / attachment views.
 /// Format features and image limits are checked before creation; a refusal is
 /// an error, never a substituted format.
-pub(crate) unsafe fn create_texture(
+pub unsafe fn create_texture(
     instance: &Instance,
     physical: vk::PhysicalDevice,
     device: &Device,
@@ -787,7 +787,7 @@ pub(crate) unsafe fn create_texture(
 
 /// Native storage for one transient buffer backing: a device-local
 /// storage-buffer range (offset 0, full size). No texel view is created.
-pub(crate) struct NativeBuffer {
+pub struct NativeBuffer {
     device: Device,
     buffer: vk::Buffer,
     memory: vk::DeviceMemory,
@@ -807,7 +807,7 @@ impl Drop for NativeBuffer {
     }
 }
 
-pub(crate) unsafe fn create_buffer(
+pub unsafe fn create_buffer(
     instance: &Instance,
     physical: vk::PhysicalDevice,
     device: &Device,
@@ -910,14 +910,14 @@ static TEXTURES: Mutex<BTreeMap<(usize, usize), Generation>> = Mutex::new(BTreeM
 /// Keep a clone in the recording and in its submission until the fence completes.
 #[derive(Clone)]
 #[allow(dead_code)] // Consumer API for the planner drain and lowered passes.
-pub(crate) struct TransientBuffer {
-    pub(crate) id: u16,
-    pub(crate) first_pass: u16,
-    pub(crate) last_pass: u16,
-    pub(crate) buffer: vk::Buffer,
-    pub(crate) size: vk::DeviceSize,
-    pub(crate) engine_format: u8,
-    pub(crate) stride: u32,
+pub struct TransientBuffer {
+    pub id: u16,
+    pub first_pass: u16,
+    pub last_pass: u16,
+    pub buffer: vk::Buffer,
+    pub size: vk::DeviceSize,
+    pub engine_format: u8,
+    pub stride: u32,
     caller: u32,
     generation: u64,
     lease: Arc<NativeBuffer>,
@@ -926,7 +926,7 @@ pub(crate) struct TransientBuffer {
 #[allow(dead_code)]
 impl TransientBuffer {
     /// Storage-buffer range for a descriptor (offset 0, whole allocation).
-    pub(crate) fn range(&self) -> vk::DescriptorBufferInfo {
+    pub fn range(&self) -> vk::DescriptorBufferInfo {
         vk::DescriptorBufferInfo {
             buffer: self.buffer,
             offset: 0,
@@ -934,7 +934,7 @@ impl TransientBuffer {
         }
     }
 
-    pub(crate) fn lease(&self) -> Arc<dyn Send + Sync> {
+    pub fn lease(&self) -> Arc<dyn Send + Sync> {
         self.lease.clone()
     }
 }
@@ -944,7 +944,7 @@ static BUFFERS: Mutex<BTreeMap<(usize, usize), TransientBuffer>> = Mutex::new(BT
 #[allow(dead_code)]
 /// Lookup for the planner drain / lowered consumers (the buffer counterpart of
 /// `acquire_transient_texture`). `pass` must lie in the recorded interval.
-pub(crate) fn acquire_transient_buffer(
+pub fn acquire_transient_buffer(
     image: usize,
     backing: usize,
     pass: u16,
@@ -969,7 +969,7 @@ pub(crate) fn acquire_transient_buffer(
 #[allow(dead_code)]
 /// `(id, first, last)` of a published buffer backing, for the coverage report
 /// at `08530C20` (`skylinevice_report_transient_planner_coverage`).
-pub(crate) fn transient_buffer_interval(image: usize, backing: usize) -> Option<(u16, u16, u16)> {
+pub fn transient_buffer_interval(image: usize, backing: usize) -> Option<(u16, u16, u16)> {
     let buffers = BUFFERS.lock().ok()?;
     buffers
         .get(&(image, backing))
@@ -979,14 +979,13 @@ pub(crate) fn transient_buffer_interval(image: usize, backing: usize) -> Option<
 type TextureRetirement = fn(usize, usize) -> Result<()>;
 static RETIRE_TEXTURE: std::sync::OnceLock<TextureRetirement> = std::sync::OnceLock::new();
 
-pub(crate) fn register_texture_retirement(retire: TextureRetirement) {
+pub fn register_texture_retirement(retire: TextureRetirement) {
     RETIRE_TEXTURE.get_or_init(|| retire);
 }
 
 /// Retire native storage for a backing the stock planner just unlinked
 /// (chain from the existing `skylinevice_retire_unlinked_transient_texture` site).
 /// Textures leave the shared registry; GPU users keep their lease clones.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_prim_keyedtarget_retire(image: usize, backing: usize) -> bool {
     std::panic::catch_unwind(|| {
         retire(image, backing, |image, backing| {
@@ -1020,7 +1019,7 @@ fn retire(image: usize, backing: usize, retire_texture: fn(usize, usize) -> Resu
 /// Device teardown: drop the native buffer owners and texture generations.
 /// Texture handles themselves live in the shared transient registry, which
 /// retires with its placement owner.
-pub(crate) fn retire_device() -> bool {
+pub fn retire_device() -> bool {
     let mut buffers = BUFFERS.lock().unwrap_or_else(|e| e.into_inner());
     let mut textures = TEXTURES.lock().unwrap_or_else(|e| e.into_inner());
     let live = !buffers.is_empty() || !textures.is_empty();
@@ -1183,7 +1182,7 @@ type BufferFn = unsafe extern "sysv64" fn(u32, u32, u32, u32, u32, u32, u64) -> 
 /// # Safety
 /// `spill` is the live `_SAVE` block of the checked thunk, `trampoline` the
 /// emitted original-prologue continuation, `image` the mapped retail image.
-pub(crate) unsafe fn entry_bridge(
+pub unsafe fn entry_bridge(
     image: usize,
     entry: u32,
     spill: usize,

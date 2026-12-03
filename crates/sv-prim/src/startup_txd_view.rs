@@ -2,9 +2,9 @@ use anyhow::{Result, bail, ensure};
 use ash::vk;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct TxdSampledView {
-    pub(crate) format: vk::Format,
-    pub(crate) components: vk::ComponentMapping,
+pub struct TxdSampledView {
+    pub format: vk::Format,
+    pub components: vk::ComponentMapping,
 }
 
 /// Default sampled view emitted by the mounted retail TxdStore loader.
@@ -13,7 +13,7 @@ pub(crate) struct TxdSampledView {
 /// default selector at +0x4c. The caller must establish the stock default
 /// view path with no override. This maps the texel encoding and sampled
 /// channels. The image owner validates the actual device and subresources.
-pub(crate) fn resolve_txd_sampled_view(
+pub fn resolve_txd_sampled_view(
     engine_format: u8,
     texture_flags: u16,
     selector: u16,

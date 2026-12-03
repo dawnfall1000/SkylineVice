@@ -32,8 +32,8 @@ use std::sync::Mutex;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
+use crate::device_service::with_startup_device;
+use sv_vkcore::vk_buffers::OwnedBuffer;
 
 const PE_SHIFT: usize = 0x10000;
 
@@ -49,13 +49,13 @@ const ALIAS_ROWS: usize = 0x3D;
 const BITS_LEN: usize = 0x7F;
 
 /// Native statuses. A thunk maps 0 to the original stock instruction.
-pub(crate) const STOCK: u32 = 0;
-pub(crate) const NATIVE: u32 = 1;
-pub(crate) const STOP: u32 = 2;
+pub const STOCK: u32 = 0;
+pub const NATIVE: u32 = 1;
+pub const STOP: u32 = 2;
 
 /// CPU fields of the engine buffer object (the `014C9990`/`02C1F370` object).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Object {
+pub struct Object {
     /// `+0x08` element count.
     pub count: u32,
     /// `+0x0C & 0xFFF` stride in bytes.
@@ -75,7 +75,7 @@ impl Object {
 
 /// How the engine describes the view; the descriptor words are not reproduced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Layout {
+pub enum Layout {
     Structured,
     Raw,
     /// Engine format code (09E8DF00 row) and its AGC view-format id.
@@ -83,7 +83,7 @@ pub(crate) enum Layout {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Plan {
+pub struct Plan {
     pub layout: Layout,
     pub byte_offset: u64,
     pub byte_len: u64,
@@ -93,7 +93,7 @@ pub(crate) struct Plan {
 }
 
 /// The title tables and pure format functions used by the stock validation.
-pub(crate) struct Tables<'a> {
+pub struct Tables<'a> {
     pub conversion: &'a [u64],
     pub alias: &'a [u8],
     pub bits: &'a [u32],
@@ -124,7 +124,7 @@ impl Tables<'_> {
 
 /// Port of the validation in ELF 014CA270 (`sub_14CA270(aux, obj, range)`).
 /// `Ok(None)` is the stock failure (the caller's INT 41 path stays reachable).
-pub(crate) fn plan_buffer_view(obj: &Object, range: [u32; 3], t: &Tables<'_>) -> Result<Option<Plan>> {
+pub fn plan_buffer_view(obj: &Object, range: [u32; 3], t: &Tables<'_>) -> Result<Option<Plan>> {
     let [first, count, fmt_override] = range;
     let kind_word = obj.kind_word;
     let v5 = kind_word & 0x1F80;
@@ -245,7 +245,7 @@ pub(crate) fn plan_buffer_view(obj: &Object, range: [u32; 3], t: &Tables<'_>) ->
 
 /// Flag-0 read view of 02C1F370 (`PublishColdRetailImReadView`): the whole
 /// logical backing, element stride `stride`. A zero-sized object has no view.
-pub(crate) fn plan_read_view(obj: &Object) -> Option<Plan> {
+pub fn plan_read_view(obj: &Object) -> Option<Plan> {
     let bytes = obj.logical_bytes()?;
     if bytes == 0 || obj.backing == 0 {
         return None;
@@ -255,7 +255,7 @@ pub(crate) fn plan_read_view(obj: &Object) -> Option<Plan> {
 
 /// Flag-2 range view of 01375960: `range = [first, count, _]` elements over
 /// the backing; the AGC id follows the stride (2 -> 0xB, 4 -> 0x14, else 5).
-pub(crate) fn plan_range_view(obj: &Object, range: [u32; 3]) -> Option<Plan> {
+pub fn plan_range_view(obj: &Object, range: [u32; 3]) -> Option<Plan> {
     let stride = obj.stride;
     if stride == 0 {
         return None;
@@ -276,7 +276,7 @@ pub(crate) fn plan_range_view(obj: &Object, range: [u32; 3]) -> Option<Plan> {
 
 /// Vulkan format for a typed buffer-view engine format code, or None when the
 /// code is a selector/hole in the title tables (or has no Vulkan equivalent).
-pub(crate) fn engine_format_to_vk(code: u8) -> Option<vk::Format> {
+pub fn engine_format_to_vk(code: u8) -> Option<vk::Format> {
     use vk::Format as F;
     Some(match code {
         0x02 => F::R32G32B32A32_SFLOAT,
@@ -336,7 +336,7 @@ pub(crate) fn engine_format_to_vk(code: u8) -> Option<vk::Format> {
 // Registry and Vulkan resources
 // ---------------------------------------------------------------------------
 
-pub(crate) struct Gpu<'a> {
+pub struct Gpu<'a> {
     pub instance: &'a Instance,
     pub physical: vk::PhysicalDevice,
     pub device: &'a Device,
@@ -360,7 +360,7 @@ struct View {
 
 /// A bound alias as the future recorder sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Descriptor {
+pub struct Descriptor {
     pub buffer: Option<vk::Buffer>,
     pub offset: u64,
     pub range: u64,
@@ -369,7 +369,7 @@ pub(crate) struct Descriptor {
     pub generation: u64,
 }
 
-pub(crate) struct ViewOwner {
+pub struct ViewOwner {
     image: usize,
     next_generation: u64,
     roots: BTreeMap<usize, Root>,
@@ -390,11 +390,11 @@ fn is_exhaustion(error: &anyhow::Error) -> bool {
 }
 
 impl ViewOwner {
-    pub(crate) fn new(image: usize) -> Self {
+    pub fn new(image: usize) -> Self {
         Self { image, next_generation: 1, roots: BTreeMap::new(), views: BTreeMap::new() }
     }
 
-    pub(crate) fn live_views(&self) -> usize {
+    pub fn live_views(&self) -> usize {
         self.views.len()
     }
 
@@ -404,7 +404,7 @@ impl ViewOwner {
     /// # Safety
     /// `backing` is the object's current CPU backing for its logical size and
     /// stays valid until the call returns; no device work reads the new root.
-    pub(crate) unsafe fn bind(
+    pub unsafe fn bind(
         &mut self,
         gpu: &Gpu<'_>,
         aux: usize,
@@ -472,7 +472,7 @@ impl ViewOwner {
         Ok(self.descriptor(aux)?)
     }
 
-    pub(crate) fn descriptor(&self, aux: usize) -> Result<Descriptor> {
+    pub fn descriptor(&self, aux: usize) -> Result<Descriptor> {
         let view = self.views.get(&aux).context("no native alias for this auxiliary view")?;
         let buffer = self.roots.get(&view.obj).map(|root| root.buffer.handle());
         Ok(Descriptor {
@@ -491,7 +491,7 @@ impl ViewOwner {
     ///
     /// # Safety
     /// No in-flight device read of the root; `backing` is the live CPU backing.
-    pub(crate) unsafe fn refresh(&mut self, obj_addr: usize, backing: &[u8]) -> Result<()> {
+    pub unsafe fn refresh(&mut self, obj_addr: usize, backing: &[u8]) -> Result<()> {
         let root = self.roots.get_mut(&obj_addr).context("no native root for this object")?;
         ensure!(backing.len() as u64 == root.size, "backing length changed");
         unsafe { root.buffer.write_prefix(backing) }
@@ -503,7 +503,7 @@ impl ViewOwner {
     ///
     /// # Safety
     /// `gpu` is the device that created the root.
-    pub(crate) unsafe fn typed_buffer_view(&mut self, gpu: &Gpu<'_>, aux: usize) -> Result<Option<vk::BufferView>> {
+    pub unsafe fn typed_buffer_view(&mut self, gpu: &Gpu<'_>, aux: usize) -> Result<Option<vk::BufferView>> {
         let view = self.views.get_mut(&aux).context("no native alias")?;
         let Layout::Typed { .. } = view.plan.layout else {
             return Ok(None);
@@ -534,13 +534,13 @@ impl ViewOwner {
     }
 
     /// A recorder holds the alias until its submission completes.
-    pub(crate) fn retain(&mut self, aux: usize) -> Result<Descriptor> {
+    pub fn retain(&mut self, aux: usize) -> Result<Descriptor> {
         let view = self.views.get_mut(&aux).context("no native alias")?;
         view.leases += 1;
         self.descriptor(aux)
     }
 
-    pub(crate) fn release(&mut self, aux: usize) -> Result<()> {
+    pub fn release(&mut self, aux: usize) -> Result<()> {
         let view = self.views.get_mut(&aux).context("no native alias")?;
         ensure!(view.leases > 0, "alias lease underflow");
         view.leases -= 1;
@@ -554,7 +554,7 @@ impl ViewOwner {
     /// # Safety
     /// `gpu` is the device that created the resources; the GPU last-use of a
     /// leased alias is the lease release, so leased aliases are refused.
-    pub(crate) unsafe fn retire(&mut self, gpu: Option<&Gpu<'_>>, aux: usize) -> Result<bool> {
+    pub unsafe fn retire(&mut self, gpu: Option<&Gpu<'_>>, aux: usize) -> Result<bool> {
         let Some(view) = self.views.get(&aux) else {
             return Ok(false);
         };
@@ -680,7 +680,6 @@ fn finish_bind(
 ///
 /// # Safety
 /// Arguments are the stock registers at the checked cut; `range` is readable.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_view(
     image: *const u8,
     aux: *const u8,
@@ -703,7 +702,6 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_view(
 ///
 /// # Safety
 /// As [`skylinevice_prim_misc_bind_view`].
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_read_view(
     image: *const u8,
     aux: *const u8,
@@ -723,7 +721,6 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_read_view(
 ///
 /// # Safety
 /// As [`skylinevice_prim_misc_bind_view`].
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_range_view(
     image: *const u8,
     aux: *const u8,
@@ -746,7 +743,6 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_range_view(
 /// # Safety
 /// `aux` is the auxiliary view being destroyed under the engine's serialized
 /// teardown; the recorder has stopped issuing it.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_misc_retire(image: *const u8, aux: *const u8) -> u32 {
     bridge("retire", || {
         // Lock order is renderer pool, then owner (as in the bind path): decide
@@ -784,7 +780,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_retire(image: *const u8, aux
 /// The alias a recorder resolves from an auxiliary view; None when `aux` is not
 /// a native alias of this image. Keep the owner lock short: call
 /// [`ViewOwner::retain`] through [`with_owner`] to hold the alias for a submission.
-pub(crate) fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
+pub fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
     let state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
     match state.as_ref() {
         Some(owner) if owner.image == image && owner.views.contains_key(&aux) => Ok(Some(owner.descriptor(aux)?)),
@@ -794,7 +790,7 @@ pub(crate) fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descrip
 
 /// Device teardown (renderer pool drop, device idle, pool lock held: do not
 /// call `with_startup_device`). Texel views, then aliases, then roots.
-pub(crate) fn retire_device(device: &ash::Device) -> bool {
+pub fn retire_device(device: &ash::Device) -> bool {
     let mut state = OWNER.lock().unwrap_or_else(|e| e.into_inner());
     let Some(mut owner) = state.take() else { return false };
     for view in owner.views.values_mut() {
@@ -808,7 +804,7 @@ pub(crate) fn retire_device(device: &ash::Device) -> bool {
 }
 
 /// Run `work` on the owner (e.g. retain/release a lease, refresh a root).
-pub(crate) fn with_owner<T>(image: usize, work: impl FnOnce(&mut ViewOwner) -> Result<T>) -> Result<Option<T>> {
+pub fn with_owner<T>(image: usize, work: impl FnOnce(&mut ViewOwner) -> Result<T>) -> Result<Option<T>> {
     let mut state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
     match state.as_mut() {
         Some(owner) if owner.image == image => work(owner).map(Some),
@@ -819,7 +815,6 @@ pub(crate) fn with_owner<T>(image: usize, work: impl FnOnce(&mut ViewOwner) -> R
 /// Reader guard: 1 when `aux` carries a native alias (its `+0x18` is null by
 /// design), 0 otherwise. Stock readers of `[aux+0x18]` use this to decide
 /// between the native action and a focused trap.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_prim_misc_is_native(image: *const u8, aux: *const u8) -> u32 {
     OWNER
         .lock()

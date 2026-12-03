@@ -26,6 +26,8 @@ import tempfile
 import installers.prim.attach_ps5_prim_rawview as mod
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
+from tests.prim.prim_fixture_cargo import build_code
+
 ROOT = _SV_ROOT
 U64, U32, I32 = struct.Struct('<Q'), struct.Struct('<I'), struct.Struct('<i')
 STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
@@ -260,23 +262,10 @@ def exercise_thunks():
 
 FIXTURE = r'''
 #![allow(dead_code)]
-#[path = @ALLOC@]
-mod startup_font_atlas;
-#[path = @FRAME@]
-mod startup_frame_commands;
-#[path = @OWNER@]
-mod owner;
-#[path = @FORMATS@]
-mod vk_formats;
-mod vk_device {
-    use ash::{vk, Device, Instance};
-    pub(crate) static GPU: std::sync::Mutex<Option<(Instance, vk::PhysicalDevice, Device)>> = std::sync::Mutex::new(None);
-    pub(crate) fn with_startup_device<T>(work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> anyhow::Result<T>) -> anyhow::Result<T> {
-        let g = GPU.lock().unwrap();
-        let (i, p, d) = g.as_ref().ok_or_else(|| anyhow::anyhow!("no device"))?;
-        work(i, *p, d)
-    }
-}
+use sv_vkcore::vk_buffers as startup_font_atlas;
+use sv_frame::startup_frame_commands;
+use sv_prim::startup_prim_rawview as owner;
+static GPU: std::sync::OnceLock<(ash::Instance, vk::PhysicalDevice, ash::Device)> = std::sync::OnceLock::new();
 use ash::{vk, Entry};
 use owner::*;
 use std::sync::{Arc, Mutex};
@@ -301,7 +290,11 @@ fn rtx5080_late_views_ranges_and_retirement() {
     let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
     let device = unsafe { inst.create_device(phys, &vk::DeviceCreateInfo::default().queue_create_infos(&queues), None).unwrap() };
     let memory = unsafe { inst.get_physical_device_memory_properties(phys) };
-    *vk_device::GPU.lock().unwrap() = Some((inst.clone(), phys, device.clone()));
+    assert!(GPU.set((inst.clone(), phys, device.clone())).is_ok());
+    sv_prim::register_fixture_device(|| {
+        let (i, p, d) = GPU.get().unwrap();
+        (i, *p, d)
+    });
 
     // PE-shaped guest: bit-width table at PE 09E9DC40, decoy at the ELF VA.
     let mut guest = vec![0u8; 0x09E9_E000];
@@ -410,7 +403,6 @@ fn rtx5080_late_views_ranges_and_retirement() {
         assert!(frames.wait_complete(submitted, 10_000_000_000).unwrap());
         assert!(weak.upgrade().is_none(), "backing released after the fence");
         drop(frames);
-        *vk_device::GPU.lock().unwrap() = None;
         device.destroy_device(None);
         inst.destroy_instance(None);
     }
@@ -420,21 +412,9 @@ fn rtx5080_late_views_ranges_and_retirement() {
 
 
 def run_rust(out):
-    src = ROOT / 'crates/skylinevice-arena-host/src'
-    deps = ROOT / 'target/arena-host/release/deps'
-    text = (FIXTURE.replace('@ALLOC@', json.dumps((src / 'ui/startup_font_atlas.rs').as_posix()))
-            .replace('@FRAME@', json.dumps((src.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix()))
-            .replace('@OWNER@', json.dumps((src / 'prim/startup_prim_rawview.rs').as_posix()))
-            .replace('@FORMATS@', json.dumps((ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix())))
-    source, binary = out / 'fixture.rs', out / 'fixture.exe'
-    source.write_text(text, encoding='utf-8')
-    subprocess.run(['rustc', '--edition=2024', '--test', str(source), '-o', str(binary),
-                    '-L', f'dependency={deps}',
-                    '--extern', f'ash={deps / "libash-1a73d902eb6b27d5.rlib"}',
-                    '--extern', f'anyhow={deps / "libanyhow-f75d33db06c286de.rlib"}'], check=True)
+    binary = build_code(ROOT, out, 'prim_rawview_fixture', FIXTURE, kind='test')
     subprocess.run([str(binary), '--nocapture', '--test-threads=1'], check=True, timeout=120,
                    env={**os.environ, 'VK_LOADER_LAYERS_DISABLE': '~implicit~'})
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

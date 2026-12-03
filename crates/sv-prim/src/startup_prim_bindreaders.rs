@@ -17,7 +17,6 @@ fn address(image: usize, elf: usize) -> Result<usize> {
 /// Only the checked retail inline windows may call this, with the live PE
 /// image and stock shell. The engine teardown serializes accesses to the
 /// exact writable publication cell. No other owner offset is touched.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_bindreaders_retire(
     image: usize,
     site: u32,

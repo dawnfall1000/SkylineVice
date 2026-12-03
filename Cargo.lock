@@ -668,6 +668,7 @@ dependencies = [
  "sv-core",
  "sv-effects",
  "sv-frame",
+ "sv-prim",
  "sv-stream-bridge",
  "sv-vkcore",
 ]
@@ -727,6 +728,17 @@ dependencies = [
  "skylinevice-render-capture",
  "sv-core",
  "sv-effects",
+ "sv-vkcore",
+]
+
+[[package]]
+name = "sv-prim"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "sv-frame",
+ "sv-stream-bridge",
  "sv-vkcore",
 ]
 

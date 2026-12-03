@@ -41,6 +41,8 @@ import installers.prim.attach_ps5_rawview_pool as mod
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 from tests.prim.test_ps5_prim_misc import Elf, Image
 
+from tests.prim.prim_fixture_cargo import build_code
+
 ROOT = _SV_ROOT
 PE = mod._pe
 DEPS = ROOT / 'target/arena-host/release/deps'
@@ -149,30 +151,11 @@ mod vk_device {
             Dev { entry, instance, physical, device }
         })
     }
-    pub(crate) fn with_startup_device<T>(work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>) -> Result<T> {
-        let d = dev();
-        work(&d.instance, d.physical, &d.device).context("fixture device")
-    }
 }
 
-mod startup_reader_chokes {
-    use ash::vk;
-    use std::sync::Arc;
-    pub(crate) type Lease = Arc<dyn Send + Sync>;
-    pub(crate) enum NativeBinding {
-        Buffer { owner: &'static str, buffer: vk::Buffer, offset: vk::DeviceSize, range: vk::DeviceSize,
-                 shader_offset: u32, format: Option<vk::Format>, lease: Lease },
-    }
-}
-
-#[path = @ATLAS@]
-mod startup_font_atlas;
-#[path = @FORMATS@]
-mod vk_formats;
-#[path = @MISC@]
-mod startup_prim_misc;
-#[path = @OWNER@]
-mod startup_rawview_pool;
+#[path = "__EXPORTS__"]
+mod startup_prim_exports;
+use sv_prim::{startup_prim_misc, startup_rawview_pool, startup_reader_chokes};
 
 use ash::vk::{self, Handle};
 use std::sync::Mutex;
@@ -235,7 +218,7 @@ static LEASES: Mutex<Vec<(usize, usize, startup_reader_chokes::NativeBinding)>> 
 pub extern "C" fn fixture_resolve(image: usize, aux: usize, out: *mut u64) -> u32 {
     match startup_rawview_pool::reader_resolver(image, aux) {
         Some(binding) => {
-            let startup_reader_chokes::NativeBinding::Buffer { buffer, offset, range, shader_offset, format, .. } = &binding;
+            let startup_reader_chokes::NativeBinding::Buffer { buffer, offset, range, shader_offset, format, .. } = &binding else { return 0 };
             let words = [buffer.as_raw(), *offset, *range, u64::from(*shader_offset), format.map_or(0, |f| f.as_raw() as u64)];
             unsafe { std::ptr::copy_nonoverlapping(words.as_ptr(), out, words.len()) };
             LEASES.lock().unwrap().push((image, aux, binding));
@@ -298,6 +281,10 @@ pub extern "C" fn fixture_live_views(image: usize) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn fixture_device_name(out: *mut u8, cap: usize) -> usize {
+    sv_prim::register_fixture_device(|| {
+        let d = vk_device::dev();
+        (&d.instance, d.physical, &d.device)
+    });
     let d = vk_device::dev();
     let props = unsafe { d.instance.get_physical_device_properties(d.physical) };
     let name = props.device_name_as_c_str().unwrap().to_bytes();
@@ -315,33 +302,11 @@ pub extern "C" fn fixture_retire_device() -> u32 {
 
 
 def build_dll(out):
-    out.mkdir(parents=True, exist_ok=True)
-    deps = {p: next(DEPS.glob(p)) for p in ('libash-1a73d902eb6b27d5.rlib', 'libanyhow-f75d33db06c286de.rlib')}
-    text = (FIXTURE.replace('@ATLAS@', json.dumps((SRC / 'ui/startup_font_atlas.rs').as_posix()))
-            .replace('@FORMATS@', json.dumps((ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix()))
-            .replace('@MISC@', json.dumps((SRC / 'prim/startup_prim_misc.rs').as_posix()))
-            .replace('@OWNER@', json.dumps((SRC / 'prim/startup_rawview_pool.rs').as_posix())))
-    source = out / 'rawview_pool_fixture.rs'
-    source.write_text(text, encoding='utf-8')
-    subprocess.run(['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-                    '--crate-name', 'rawview_pool_fixture', str(source),
-                    '--extern', f'ash={deps["libash-1a73d902eb6b27d5.rlib"]}',
-                    '--extern', f'anyhow={deps["libanyhow-f75d33db06c286de.rlib"]}',
-                    '-L', f'dependency={DEPS}', '--out-dir', str(out)], check=True)
-    # The pure-logic unit tests of the owner (whole-root arithmetic, storage range alignment).
-    subprocess.run(['rustc', '--edition', '2024', '--test', '-C', 'opt-level=1',
-                    '--crate-name', 'rawview_pool_unit', str(source),
-                    '--extern', f'ash={deps["libash-1a73d902eb6b27d5.rlib"]}',
-                    '--extern', f'anyhow={deps["libanyhow-f75d33db06c286de.rlib"]}',
-                    '-L', f'dependency={DEPS}', '-o', str(out / 'rawview_pool_unit.exe')], check=True,
-                   env={**os.environ, 'CARGO_MANIFEST_DIR': str(SRC.parent)})  # prim_misc tests read it
-    result = subprocess.run([str(out / 'rawview_pool_unit.exe'), 'startup_rawview_pool', '--test-threads=1'],
-                            capture_output=True, text=True, check=True)
-    print([l for l in result.stdout.splitlines() if l.startswith('test ') or 'test result' in l])
-    return out / 'rawview_pool_fixture.dll'
-
-
-# ------------------------------------------------------------------ guest harness
+    dll = build_code(ROOT, out, 'rawview_pool_fixture', FIXTURE.replace('__EXPORTS__', (ROOT / 'crates/skylinevice-arena-host/src/abi/startup_prim_exports.rs').as_posix()))
+    subprocess.run(['cargo', 'test', '--offline', '--locked', '--release', '-p', 'sv-prim',
+                    'startup_rawview_pool', '--', '--test-threads=1'], cwd=ROOT, check=True,
+                   env={**os.environ, 'CARGO_TARGET_DIR': os.environ.get('CARGO_TARGET_DIR', str(out / 'cargo-target'))})
+    return dll
 
 def run(elf, baseline, stage, dll_path):
     check_installer(elf, baseline, stage)

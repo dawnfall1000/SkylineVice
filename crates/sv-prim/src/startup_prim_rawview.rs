@@ -31,32 +31,32 @@
 //! that owner publishes by its alias cell/generation since its guest root is null.
 //! A null pointer alone must never trigger immediate native admission here.
 
-use crate::vk_device::with_startup_device;
-use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::vk_formats::engine_format_to_vk;
+use crate::device_service::with_startup_device;
+use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
+use sv_vkcore::vk_formats::engine_format_to_vk;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-pub(crate) const ELF_TO_PE: usize = 0x10000;
-pub(crate) const RAW_VIEW_ENTRY: u32 = 0x0135_DB40;
-pub(crate) const DEFERRED_VIEW_DESTROY: u32 = 0x0852_1AA0;
+pub const ELF_TO_PE: usize = 0x10000;
+pub const RAW_VIEW_ENTRY: u32 = 0x0135_DB40;
+pub const DEFERRED_VIEW_DESTROY: u32 = 0x0852_1AA0;
 const VIEW_VTABLE_ELF: usize = 0x0a29_5f50;
 const BITS_PER_FORMAT_ELF: usize = 0x09e8_dc40;
 const VIEW_TYPE_RAW: u8 = 0x14;
 /// Root kinds whose explicit selector is a byte width (bitset 0x308000080000).
 const WIDTH_SELECTOR_KINDS: u64 = 0x3080_0008_0000;
 
-pub(crate) const STATUS_STOCK: u32 = 0;
-pub(crate) const STATUS_NATIVE: u32 = 1;
-pub(crate) const STATUS_STOP: u32 = 2;
+pub const STATUS_STOCK: u32 = 0;
+pub const STATUS_NATIVE: u32 = 1;
+pub const STATUS_STOP: u32 = 2;
 /// Native range/device-limit failure: immediate rejoins the stock free/null
 /// branch; deferred destroys through `08521AA0` and returns null.
-pub(crate) const STATUS_FAILURE: u32 = 3;
+pub const STATUS_FAILURE: u32 = 3;
 /// Entry only: run stock as a subroutine, then publish the late view.
-pub(crate) const STATUS_LATE: u32 = 4;
+pub const STATUS_LATE: u32 = 4;
 
 // ------------------------------------------------------------ guest reads
 
@@ -105,10 +105,10 @@ fn u64_at(a: usize) -> Result<u64> {
 
 /// Engine root (buffer backing) fields read by the stock constructor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct RootGeometry {
-    pub(crate) count: u32,
-    pub(crate) stride: u32,
-    pub(crate) flags: u16,
+pub struct RootGeometry {
+    pub count: u32,
+    pub stride: u32,
+    pub flags: u16,
 }
 
 impl RootGeometry {
@@ -136,10 +136,10 @@ impl RootGeometry {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C)]
-pub(crate) struct Recipe {
-    pub(crate) first: u32,
-    pub(crate) count: u32,
-    pub(crate) selector: u32,
+pub struct Recipe {
+    pub first: u32,
+    pub count: u32,
+    pub selector: u32,
 }
 
 impl Recipe {
@@ -154,7 +154,7 @@ impl Recipe {
 
 /// Tag-2 transient entry of root+0x30 (stock walk at `0135DCA9`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Schedule {
+pub enum Schedule {
     Immediate,
     /// Deferred list slot (entry +0x11) and materialized flag (entry +0x10 == 1).
     Deferred { slot: u8, materialized: bool },
@@ -190,7 +190,7 @@ fn schedule(root: usize) -> Result<Schedule> {
 /// Shader-side interpretation of the range. Buffers are storage-buffer
 /// ranges, never `VkBufferView` texel views.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ViewClass {
+pub enum ViewClass {
     /// Byte-addressed (stock descriptor stride 1, record type 3).
     Raw,
     /// Structured elements of `stride` bytes (root kind 0x2C/0x2D).
@@ -204,13 +204,13 @@ pub(crate) enum ViewClass {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct ViewShape {
+pub struct ViewShape {
     /// Byte offset of the first element from the root data base.
-    pub(crate) offset: u64,
+    pub offset: u64,
     /// Byte length addressed by the stock descriptor (records x stride).
-    pub(crate) range: u64,
-    pub(crate) records: u32,
-    pub(crate) class: ViewClass,
+    pub range: u64,
+    pub records: u32,
+    pub class: ViewClass,
 }
 
 fn bits_per_element(image: usize, selector: u32) -> Result<u32> {
@@ -235,7 +235,7 @@ fn element_width(image: usize, root: RootGeometry, selector: u32) -> Result<u32>
 
 /// Mirrors `0135E150` geometry and `0135FE50` record/stride fields. The input
 /// recipe is the already clamped one (stock clamps before both arms).
-pub(crate) fn shape(image: usize, root: RootGeometry, recipe: Recipe) -> Result<ViewShape> {
+pub fn shape(image: usize, root: RootGeometry, recipe: Recipe) -> Result<ViewShape> {
     let width = element_width(image, root, recipe.selector)?;
     let shift = if root.is_raw_byte_kind() { 2 } else { 0 };
     // Stock computes the element offset in 32 bits (`shlx r12d`/`imul r12d`).
@@ -307,48 +307,48 @@ pub(crate) fn shape(image: usize, root: RootGeometry, recipe: Recipe) -> Result<
 
 /// Native storage behind a guest root, published by its placement/root owner.
 #[derive(Clone)]
-pub(crate) struct RootBacking {
-    pub(crate) buffer: vk::Buffer,
+pub struct RootBacking {
+    pub buffer: vk::Buffer,
     /// Byte offset of root data inside `buffer`.
-    pub(crate) base: vk::DeviceSize,
-    pub(crate) size: vk::DeviceSize,
+    pub base: vk::DeviceSize,
+    pub size: vk::DeviceSize,
     /// Owner generation (e.g. row 252 placement generation).
-    pub(crate) generation: u64,
+    pub generation: u64,
     /// Lease on the real buffer/memory; retained per recording until its fence.
-    pub(crate) lease: Arc<dyn Send + Sync>,
+    pub lease: Arc<dyn Send + Sync>,
 }
 
 /// `(image, guest root) -> backing`. Registered by root owners; `None`
 /// means "not mine" (stock keeps the root).
-pub(crate) type RootResolver = fn(usize, usize) -> Option<RootBacking>;
+pub type RootResolver = fn(usize, usize) -> Option<RootBacking>;
 
 /// Native replacement of a pool slot + 16-byte descriptor.
-pub(crate) struct NativeRawView {
-    pub(crate) image: usize,
-    pub(crate) view_record: usize,
-    pub(crate) root: usize,
-    pub(crate) generation: u64,
-    pub(crate) backing_generation: u64,
-    pub(crate) recipe: Recipe,
-    pub(crate) shape: ViewShape,
-    pub(crate) buffer: vk::Buffer,
+pub struct NativeRawView {
+    pub image: usize,
+    pub view_record: usize,
+    pub root: usize,
+    pub generation: u64,
+    pub backing_generation: u64,
+    pub recipe: Recipe,
+    pub shape: ViewShape,
+    pub buffer: vk::Buffer,
     /// Aligned descriptor offset; `shader_offset` bytes must be added in the
     /// shader when the stock offset is not `minStorageBufferOffsetAlignment`-aligned.
-    pub(crate) offset: vk::DeviceSize,
-    pub(crate) shader_offset: u32,
-    pub(crate) range: vk::DeviceSize,
+    pub offset: vk::DeviceSize,
+    pub shader_offset: u32,
+    pub range: vk::DeviceSize,
     lease: Arc<dyn Send + Sync>,
 }
 
 impl NativeRawView {
-    pub(crate) fn descriptor(&self) -> vk::DescriptorBufferInfo {
+    pub fn descriptor(&self) -> vk::DescriptorBufferInfo {
         vk::DescriptorBufferInfo::default()
             .buffer(self.buffer)
             .offset(self.offset)
             .range(self.range)
     }
     /// Keep the backing alive through the recording's GPU completion.
-    pub(crate) fn retain_for_recording(
+    pub fn retain_for_recording(
         &self,
         commands: &mut FrameCommands,
         frame: FrameGeneration,
@@ -376,7 +376,7 @@ fn registry() -> Result<std::sync::MutexGuard<'static, Registry>> {
 }
 
 /// Register a native root owner (idempotent).
-pub(crate) fn register_root_resolver(resolver: RootResolver) -> Result<()> {
+pub fn register_root_resolver(resolver: RootResolver) -> Result<()> {
     let mut reg = registry()?;
     if !reg.resolvers.iter().any(|r| std::ptr::fn_addr_eq(*r, resolver)) {
         reg.resolvers.push(resolver);
@@ -398,7 +398,7 @@ fn resolve_root(image: usize, root: usize) -> Result<Option<RootBacking>> {
 
 /// Lease of the native view for a guest view record; `None` if not native or
 /// if its backing generation was replaced (the newer owner then resolves it).
-pub(crate) fn acquire(image: usize, view_record: usize) -> Result<Option<Arc<NativeRawView>>> {
+pub fn acquire(image: usize, view_record: usize) -> Result<Option<Arc<NativeRawView>>> {
     let Some(view) = registry()?.views.get(&(image, view_record)).cloned() else {
         return Ok(None);
     };
@@ -423,12 +423,12 @@ fn guest_view_matches(image: usize, view: usize, root: usize) -> Result<bool> {
         && u64_at(view + 0x18)? == 0)
 }
 
-pub(crate) fn is_empty() -> bool {
+pub fn is_empty() -> bool {
     registry().map(|r| r.views.is_empty()).unwrap_or(true)
 }
 
 /// Drop every native view of `image` (device teardown); frame leases persist.
-pub(crate) fn clear(image: usize) {
+pub fn clear(image: usize) {
     if let Ok(mut reg) = registry() {
         reg.views.retain(|(i, _), _| *i != image);
     }
@@ -436,7 +436,7 @@ pub(crate) fn clear(image: usize) {
 
 /// Device teardown: drop every native raw view (aliases of row-252/typed-grid
 /// roots, so this runs before those roots). Frame leases persist.
-pub(crate) fn retire_device() -> bool {
+pub fn retire_device() -> bool {
     let mut reg = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
     let live = !reg.views.is_empty();
     reg.views.clear();
@@ -496,7 +496,6 @@ fn late(image: usize, view: usize, root: usize, recipe_at: usize) -> Result<u32>
 /// # Safety
 /// Invoked at the checked immediate descriptor call with the original
 /// guest-allocated view, engine root and already clamped writable recipe.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_rawview_immediate(
     image: usize,
     view: usize,
@@ -589,7 +588,6 @@ fn status(op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
 /// 0 replay stock, 4 run stock then call [`skylinevice_prim_rawview_late`], else stop.
 /// # Safety
 /// `spill` is the `_SAVE` spill of the entry shim; `image` the live PE base.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_rawview_entry(image: usize, spill: usize) -> u32 {
     status("entry", || {
         entry(
@@ -605,7 +603,6 @@ pub unsafe extern "sysv64" fn skylinevice_prim_rawview_entry(image: usize, spill
 /// 1 return view, 3 destroy view through `08521AA0` and return null, else stop.
 /// # Safety
 /// `spill` holds the original RDI/RSI/RDX and the stock RAX.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_rawview_late(image: usize, spill: usize) -> u32 {
     status("late", || {
         late(
@@ -621,7 +618,6 @@ pub unsafe extern "sysv64" fn skylinevice_prim_rawview_late(image: usize, spill:
 /// 0 not native, 1 retired; both replay stock. Else stop.
 /// # Safety
 /// `view` is the guest record passed in RDI.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_rawview_retire(image: usize, view: usize) -> u32 {
     status("retire", || retire(image, view))
 }
@@ -629,7 +625,6 @@ pub unsafe extern "sysv64" fn skylinevice_prim_rawview_retire(image: usize, view
 /// Owner-qualified reader guard: 0 not native, 1 native (use [`acquire`]), 2 error.
 /// # Safety
 /// `view` is a guest record pointer or null.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_rawview_status(image: usize, view: usize) -> u32 {
     status("status", || {
         Ok(if acquire(image, view)?.is_some() {

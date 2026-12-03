@@ -37,17 +37,17 @@ use ash::{Device, vk};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-pub(crate) const STOCK: u32 = 0;
-pub(crate) const NATIVE: u32 = 1;
-pub(crate) const STOP: u32 = 2;
+pub const STOCK: u32 = 0;
+pub const NATIVE: u32 = 1;
+pub const STOP: u32 = 2;
 
-pub(crate) const SITE_SELECT: u32 = 0x0198_9580;
-pub(crate) const SITE_MATERIALIZE: u32 = 0x0198_9C88;
-pub(crate) const SITE_DEFERRED_CLEAR: u32 = 0x0002_DDBC;
-pub(crate) const SITE_RT_COLOR: u32 = 0x0012_A4D5;
-pub(crate) const SITE_RT_DEPTH: u32 = 0x0012_A541;
+pub const SITE_SELECT: u32 = 0x0198_9580;
+pub const SITE_MATERIALIZE: u32 = 0x0198_9C88;
+pub const SITE_DEFERRED_CLEAR: u32 = 0x0002_DDBC;
+pub const SITE_RT_COLOR: u32 = 0x0012_A4D5;
+pub const SITE_RT_DEPTH: u32 = 0x0012_A541;
 /// Descriptor read sites: (ELF VA, choke, copy bytes).
-pub(crate) const READ_SITES: [(u32, &str, u8); 10] = [
+pub const READ_SITES: [(u32, &str, u8); 10] = [
     (0x0006_EDC7, "DRAW-AUTO", 16),
     (0x0006_F320, "DRAW-AUTO", 32),
     (0x0006_F370, "DRAW-AUTO", 16),
@@ -69,17 +69,17 @@ const VIEW_BODY: usize = 0x20; // colour/depth attachment: register record
 const BACKING_FLAGS: usize = 0x0E; // u16; 0x60 = creation clear requested
 const TXF1: u32 = 0x3146_5854;
 
-pub(crate) type Lease = Arc<dyn Send + Sync>;
+pub type Lease = Arc<dyn Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ImageRole {
+pub enum ImageRole {
     Sampled,
     Color,
     Depth,
 }
 
 #[derive(Clone)]
-pub(crate) enum NativeBinding {
+pub enum NativeBinding {
     Image {
         owner: &'static str,
         role: ImageRole,
@@ -121,21 +121,21 @@ impl std::fmt::Debug for NativeBinding {
 }
 
 #[derive(Debug)]
-pub(crate) enum Probe {
+pub enum Probe {
     Stock,
     Native(NativeBinding),
     Unresolved(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TokenState {
+pub enum TokenState {
     None,
     Live,
     Retired,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Field {
+pub enum Field {
     Descriptor,
     Body,
 }
@@ -147,18 +147,18 @@ unsafe fn rd<T: Copy>(p: usize) -> T {
 // ------------------------------------------------------------------ sources
 
 /// Extra owners (keyedtarget wrappers, textureview routes) plug in here.
-pub(crate) type Resolver = fn(image: usize, record: usize) -> Option<NativeBinding>;
+pub type Resolver = fn(image: usize, record: usize) -> Option<NativeBinding>;
 type EarlyResolver = fn(usize, usize, Field) -> Result<Option<NativeBinding>>;
 static EARLY_RESOLVER: std::sync::OnceLock<EarlyResolver> = std::sync::OnceLock::new();
 
 /// Install the composition's ordered, fallible probes ahead of generic owners.
-pub(crate) fn register_early_resolver(resolve: EarlyResolver) {
+pub fn register_early_resolver(resolve: EarlyResolver) {
     EARLY_RESOLVER.get_or_init(|| resolve);
 }
 
 static RESOLVERS: Mutex<Vec<Resolver>> = Mutex::new(Vec::new());
 
-pub(crate) fn register_resolver(resolver: Resolver) -> Result<()> {
+pub fn register_resolver(resolver: Resolver) -> Result<()> {
     let mut all = RESOLVERS.lock().ok().context("reader resolver lock poisoned")?;
     if !all.iter().any(|known| *known as usize == resolver as usize) {
         all.push(resolver);
@@ -166,7 +166,6 @@ pub(crate) fn register_resolver(resolver: Resolver) -> Result<()> {
     Ok(())
 }
 
-#[cfg(not(reader_chokes_fixture))]
 mod owners {
     use super::*;
     use crate::{
@@ -185,6 +184,8 @@ mod owners {
 
     /// Pointer-identity classification of a texfamily token (never dereferenced).
     pub(super) fn token_state(word: usize) -> TokenState {
+        #[cfg(feature = "fixture-support")]
+        if fixture::enabled() { return fixture::token_state(word); }
         match texfamily::txd_guard(0, 0, word, 0) {
             None => TokenState::None,
             Some(-1) => TokenState::Retired,
@@ -193,6 +194,8 @@ mod owners {
     }
 
     pub(super) fn probe(image: usize, record: usize, field: Field) -> Result<Option<NativeBinding>> {
+        #[cfg(feature = "fixture-support")]
+        if fixture::enabled() { return fixture::probe(image, record, field); }
         // Texfamily: resolve the native token the record carries (+0x20 body
         // word of colour/depth records, +0x18 of sampled views) through the
         // owner's token registry; console descriptor words are never read.
@@ -260,10 +263,13 @@ mod owners {
     }
 }
 
-#[cfg(reader_chokes_fixture)]
-pub(crate) mod owners {
+#[cfg(feature = "fixture-support")]
+pub mod fixture {
     use super::*;
-    pub(crate) static FIXTURE: Mutex<Vec<(usize, usize, NativeBinding)>> = Mutex::new(Vec::new());
+    static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    pub fn enable() { ENABLED.store(true, std::sync::atomic::Ordering::Release); }
+    pub(crate) fn enabled() -> bool { ENABLED.load(std::sync::atomic::Ordering::Acquire) }
+    pub static FIXTURE: Mutex<Vec<(usize, usize, NativeBinding)>> = Mutex::new(Vec::new());
     /// Fixture tokens live in test-owned memory: TXF1 magic = retired token.
     pub(super) fn token_state(word: usize) -> TokenState {
         if word != 0 && word % 16 == 0 && unsafe { rd::<u32>(word) } == TXF1 {
@@ -313,7 +319,7 @@ fn probe(image: usize, record: usize, field: Field) -> Result<Probe> {
 }
 
 /// Native binding behind a guest view record, for the lowered draw/copy owners.
-pub(crate) fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
+pub fn resolve_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
     Ok(match probe(image, record, Field::Descriptor)? {
         Probe::Native(binding) => Some(binding),
         Probe::Stock => None,
@@ -324,7 +330,7 @@ pub(crate) fn resolve_binding(image: usize, record: usize) -> Result<Option<Nati
 // ----------------------------------------------------------------- recorder
 
 /// The active ordered graphics recording, supplied by the frame owner.
-pub(crate) struct Recording<'a> {
+pub struct Recording<'a> {
     pub device: &'a Device,
     pub command: vk::CommandBuffer,
     /// Recording generation (FrameGeneration::generation()).
@@ -335,16 +341,16 @@ pub(crate) struct Recording<'a> {
 }
 
 /// Runs `work` on the active recording of `image`. Ok(false) = no recording.
-pub(crate) type RecorderFn =
+pub type RecorderFn =
     fn(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool>;
 static RECORDER: Mutex<Option<RecorderFn>> = Mutex::new(None);
 
-pub(crate) fn register_recorder(recorder: RecorderFn) -> Result<()> {
+pub fn register_recorder(recorder: RecorderFn) -> Result<()> {
     *RECORDER.lock().ok().context("reader recorder lock poisoned")? = Some(recorder);
     Ok(())
 }
 
-pub(crate) fn with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<()> {
+pub fn with_recording(image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<()> {
     let recorder = RECORDER
         .lock()
         .ok()
@@ -374,13 +380,13 @@ struct State {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Targets {
+pub struct Targets {
     pub color: [Option<(usize, NativeBinding)>; MAX_COLOR],
     pub depth: Option<(usize, NativeBinding)>,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct UnloweredRead {
+pub struct UnloweredRead {
     pub site: u32,
     pub view: usize,
     pub binding: Option<NativeBinding>,
@@ -407,7 +413,7 @@ fn aspect_of(format: vk::Format) -> vk::ImageAspectFlags {
 
 /// Float clear values are only exact for float/normalised formats. Integer
 /// and sRGB formats need the title's PackClearColorForFormat semantics.
-pub(crate) fn float_clear_supported(format: vk::Format) -> bool {
+pub fn float_clear_supported(format: vk::Format) -> bool {
     let raw = format.as_raw();
     let name = format!("{format:?}");
     raw != 0 && !name.contains("UINT") && !name.contains("SINT") && !name.contains("SRGB")
@@ -535,7 +541,7 @@ fn prepare_attachment(rec: &mut Recording<'_>, image_base: usize, binding: &Nati
 
 /// SELECT: returns STOCK after native preparation, STOP on an unresolved or
 /// unrecordable native slot.
-pub(crate) unsafe fn select_targets(image: usize, ctx: usize, mask: u32, depth_arm: bool) -> Result<u32> {
+pub unsafe fn select_targets(image: usize, ctx: usize, mask: u32, depth_arm: bool) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     let count = (unsafe { rd::<u32>(ctx + CTX_COLOR_COUNT) } as usize).min(MAX_COLOR);
     let mut native = Vec::new();
@@ -576,7 +582,7 @@ pub(crate) unsafe fn select_targets(image: usize, ctx: usize, mask: u32, depth_a
 }
 
 /// RT-EMIT colour/depth case. `slot` 0xFF = depth.
-pub(crate) unsafe fn emit_target(image: usize, site: u32, view: usize, slot: u32, ctx: usize) -> Result<u32> {
+pub unsafe fn emit_target(image: usize, site: u32, view: usize, slot: u32, ctx: usize) -> Result<u32> {
     let depth = site == SITE_RT_DEPTH;
     ensure!(depth == (slot == 0xFF) && (depth || (slot as usize) < MAX_COLOR), "bad RT-EMIT slot {slot}");
     match probe(image, view, Field::Body)? {
@@ -603,7 +609,7 @@ pub(crate) unsafe fn emit_target(image: usize, site: u32, view: usize, slot: u32
 
 /// Live attachment set of `ctx` (stock unbinds and count changes included).
 /// Err if a selected slot is stock: mixed console/native passes are not recordable.
-pub(crate) unsafe fn current_targets(image: usize, ctx: usize) -> Result<Targets> {
+pub unsafe fn current_targets(image: usize, ctx: usize) -> Result<Targets> {
     let mut targets = Targets::default();
     let count = (unsafe { rd::<u32>(ctx + CTX_COLOR_COUNT) } as usize).min(MAX_COLOR);
     for slot in 0..count {
@@ -630,7 +636,7 @@ pub(crate) unsafe fn current_targets(image: usize, ctx: usize) -> Result<Targets
 
 /// Opens a LOAD/STORE dynamic rendering scope over the live native targets.
 /// The caller records its draws and calls `cmd_end_rendering`.
-pub(crate) unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize) -> Result<vk::Extent2D> {
+pub unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx: usize) -> Result<vk::Extent2D> {
     ensure!(rec.dynamic_rendering, "dynamic rendering unavailable");
     let targets = unsafe { current_targets(image, ctx)? };
     let mut colors = Vec::new();
@@ -694,7 +700,7 @@ pub(crate) unsafe fn begin_rendering(rec: &mut Recording<'_>, image: usize, ctx:
 
 /// MATERIALIZE guard: `record` is the stock register record (view+20 or the
 /// deferred op's copy).
-pub(crate) unsafe fn materialize(image: usize, site: u32, record: usize) -> Result<u32> {
+pub unsafe fn materialize(image: usize, site: u32, record: usize) -> Result<u32> {
     ensure!(record != 0, "null clear record");
     if site == SITE_MATERIALIZE {
         return match probe(image, record - VIEW_BODY, Field::Body)? {
@@ -714,7 +720,7 @@ pub(crate) unsafe fn materialize(image: usize, site: u32, record: usize) -> Resu
 }
 
 /// Descriptor read guard (DRAW-AUTO / DRAW-INDEXED / COPY).
-pub(crate) unsafe fn read_view(image: usize, site: u32, view: usize) -> Result<u32> {
+pub unsafe fn read_view(image: usize, site: u32, view: usize) -> Result<u32> {
     ensure!(READ_SITES.iter().any(|s| s.0 == site), "unknown read site {site:#x}");
     let (binding, reason) = match probe(image, view, Field::Descriptor)? {
         Probe::Stock => return Ok(STOCK),
@@ -725,12 +731,12 @@ pub(crate) unsafe fn read_view(image: usize, site: u32, view: usize) -> Result<u
     bail!("{reason}: site {site:#010x} view {view:#x} {binding:?}")
 }
 
-pub(crate) fn take_unlowered(_image: usize) -> Result<Vec<UnloweredRead>> {
+pub fn take_unlowered(_image: usize) -> Result<Vec<UnloweredRead>> {
     with_state(|s| std::mem::take(&mut s.unlowered))
 }
 
 /// Forget layouts/targets of `image` (device or image teardown).
-pub(crate) fn retire_image(image: usize) -> Result<()> {
+pub fn retire_image(image: usize) -> Result<()> {
     with_state(|s| {
         s.images.retain(|k, _| k.0 != image);
         s.partial_uploads.retain(|k| k.0 != image);
@@ -739,7 +745,7 @@ pub(crate) fn retire_image(image: usize) -> Result<()> {
 }
 
 /// A retired VkImage must not keep a stale layout if its handle is reused.
-pub(crate) fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
+pub fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
     with_state(|s| {
         let key = (image, vk::Handle::as_raw(vk_image));
         s.images.remove(&key);
@@ -751,7 +757,7 @@ pub(crate) fn forget_vk_image(image: usize, vk_image: vk::Image) -> Result<()> {
 
 /// Non-attachment uses by the lowered draw/copy owner (startup_reader_draws).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ImageUse {
+pub enum ImageUse {
     Sampled,
     Storage,
     ComputeStorageWrite,
@@ -764,7 +770,7 @@ pub(crate) enum ImageUse {
 /// its first-use initialisation (creation clear or discard); a read of an image
 /// that no tracked producer wrote is refused (its producer must `adopt_layout`).
 /// Record outside any rendering scope.
-pub(crate) fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
+pub fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &NativeBinding, usage: ImageUse) -> Result<()> {
     let NativeBinding::Image { role, image, format, lease, .. } = binding else {
         bail!("native buffer used as an image");
     };
@@ -824,7 +830,7 @@ const WRITES: vk::AccessFlags2 = vk::AccessFlags2::from_raw(
 
 /// A producer outside this tracker (e.g. a texture upload owner) left
 /// `vk_image` in `layout` after a write at `stage`/`access` on the same queue.
-pub(crate) fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLayout, stage: vk::PipelineStageFlags2, access: vk::AccessFlags2) -> Result<()> {
+pub fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::ImageLayout, stage: vk::PipelineStageFlags2, access: vk::AccessFlags2) -> Result<()> {
     with_state(|s| {
         let key = (image_base, vk::Handle::as_raw(vk_image));
         s.partial_uploads.remove(&key);
@@ -833,7 +839,7 @@ pub(crate) fn adopt_layout(image_base: usize, vk_image: vk::Image, layout: vk::I
 }
 
 /// Eager uploads may update subresources independently. Do not invent a whole-image layout.
-pub(crate) fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Result<()> {
+pub fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Result<()> {
     with_state(|s| {
         let key = (image_base, vk::Handle::as_raw(vk_image));
         s.images.remove(&key);
@@ -841,12 +847,12 @@ pub(crate) fn adopt_partial_upload(image_base: usize, vk_image: vk::Image) -> Re
     })
 }
 
-pub(crate) fn tracked_upload_layout(image_base: usize, vk_image: vk::Image) -> Result<Option<vk::ImageLayout>> {
+pub fn tracked_upload_layout(image_base: usize, vk_image: vk::Image) -> Result<Option<vk::ImageLayout>> {
     with_state(|s| s.images.get(&(image_base, vk::Handle::as_raw(vk_image))).map(|t| t.layout))
 }
 
 /// Native attachment behind a colour/depth view record (+0x20 body token), by identity.
-pub(crate) fn resolve_attachment(image: usize, view: usize) -> Option<NativeBinding> {
+pub fn resolve_attachment(image: usize, view: usize) -> Option<NativeBinding> {
     match probe(image, view, Field::Body) {
         Ok(Probe::Native(binding)) => Some(binding),
         _ => None,
@@ -869,27 +875,22 @@ fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
     }
 }
 
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_choke_select(image: usize, ctx: usize, mask: u32, depth: u32) -> u32 {
     bridge("SELECT 01989580", || unsafe { select_targets(image, ctx, mask, depth & 0xFF != 0) })
 }
 
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_choke_target(image: usize, site: u32, view: usize, slot: u32, ctx: usize) -> u32 {
     bridge("RT-EMIT 00129BB0", || unsafe { emit_target(image, site, view, slot, ctx) })
 }
 
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_choke_materialize(image: usize, site: u32, record: usize) -> u32 {
     bridge("MATERIALIZE 001945B0", || unsafe { materialize(image, site, record) })
 }
 
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_choke_read(image: usize, site: u32, view: usize) -> u32 {
     bridge("READ", || unsafe { read_view(image, site, view) })
 }
 
-#[cfg(not(reader_chokes_fixture))]
 #[path = "startup_reader_deferred.rs"]
-pub(crate) mod startup_reader_deferred;
+pub mod startup_reader_deferred;
 

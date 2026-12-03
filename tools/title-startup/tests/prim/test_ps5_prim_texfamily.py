@@ -26,6 +26,8 @@ import sys
 import installers.prim.attach_ps5_prim_texfamily as edge
 from tests.sched.test_ps5_row180_nested_subsurface import readers
 
+from tests.prim.prim_fixture_cargo import build_code
+
 ROOT = _SV_ROOT
 SRC = ROOT / "crates/skylinevice-arena-host/src"
 OUT = ROOT / "target/wk-prim-texfamily"
@@ -68,14 +70,11 @@ FIXTURE = r"""
 mod vk_device {
     use anyhow::{Context, Result};
     use ash::{Device, Entry, Instance, vk};
-    use std::sync::Mutex;
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicBool, Ordering};
     pub(crate) struct Vulkan { pub entry: Entry, pub inst: Instance, pub physical: vk::PhysicalDevice, pub dev: Device, pub family: u32 }
-    pub(crate) static DEVICE: Mutex<Option<Vulkan>> = Mutex::new(None);
-    pub(crate) fn with_startup_device<T>(f: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>) -> Result<T> {
-        let d = DEVICE.lock().unwrap();
-        let v = d.as_ref().context("missing renderer device")?;
-        f(&v.inst, v.physical, &v.dev)
-    }
+    pub(crate) static DEVICE: OnceLock<Vulkan> = OnceLock::new();
+    static DESTROYED: AtomicBool = AtomicBool::new(false);
     fn init() -> Result<()> {
         let entry = unsafe { Entry::load()? };
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
@@ -86,20 +85,24 @@ mod vk_device {
         let family = unsafe { inst.get_physical_device_queue_family_properties(physical) }.iter().position(|f| f.queue_flags.contains(vk::QueueFlags::GRAPHICS)).context("queue")? as u32;
         let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.])];
         let dev = unsafe { inst.create_device(physical, &vk::DeviceCreateInfo::default().queue_create_infos(&queues), None)? };
-        *DEVICE.lock().unwrap() = Some(Vulkan { entry, inst, physical, dev, family });
+        assert!(DEVICE.set(Vulkan { entry, inst, physical, dev, family }).is_ok());
+        sv_prim::register_fixture_device(|| {
+            let v = DEVICE.get().expect("texture fixture device");
+            assert!(!DESTROYED.load(Ordering::Acquire));
+            (&v.inst, v.physical, &v.dev)
+        });
         Ok(())
     }
     #[unsafe(no_mangle)]
     pub extern "system" fn fixture_init() -> u32 { init().map(|_| 1).unwrap_or_else(|e| { eprintln!("init: {e:#}"); 0 }) }
     #[unsafe(no_mangle)]
     pub extern "system" fn fixture_shutdown() {
-        if let Some(v) = DEVICE.lock().unwrap().take() { unsafe { v.dev.device_wait_idle().ok(); v.dev.destroy_device(None); v.inst.destroy_instance(None); } }
+        if let Some(v) = DEVICE.get().filter(|_| !DESTROYED.swap(true, Ordering::AcqRel)) { unsafe { v.dev.device_wait_idle().ok(); v.dev.destroy_device(None); v.inst.destroy_instance(None); } }
     }
 }
-#[path = "__FORMATS__"]
-mod vk_formats;
-#[path = "__OWNER__"]
-mod startup_prim_texfamily;
+#[path = "__EXPORTS__"]
+mod startup_prim_exports;
+use sv_prim::startup_prim_texfamily;
 use startup_prim_texfamily::*;
 use ash::vk;
 
@@ -190,14 +193,7 @@ pub extern "system" fn fixture_retire(base: usize, backing: usize) -> u32 { unsa
 
 
 def compile_fixture():
-    OUT.mkdir(parents=True, exist_ok=True)
-    rs, dll = OUT / "texfamily_fixture.rs", OUT / "texfamily_fixture.dll"
-    rs.write_text(FIXTURE.replace("__OWNER__", (SRC / "prim/startup_prim_texfamily.rs").as_posix()).replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix()), encoding="utf-8")
-    subprocess.run(["rustc", "--edition=2024", "--crate-type=cdylib", "-C", "panic=unwind", "-O", str(rs),
-                    "-L", f"dependency={DEPS}", "--extern", f"ash={ASH}", "--extern", f"anyhow={ANYHOW}",
-                    "-o", str(dll)], check=True)
-    return dll
-
+    return build_code(ROOT, OUT, 'texfamily_fixture', FIXTURE.replace('__EXPORTS__', (ROOT / 'crates/skylinevice-arena-host/src/abi/startup_prim_exports.rs').as_posix()))
 
 def execute(scene, iats, patches, dll_path):
     dll = C.WinDLL(str(dll_path))

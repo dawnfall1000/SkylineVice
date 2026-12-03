@@ -44,13 +44,13 @@ use std::sync::{Arc, Mutex};
 use crate::startup_reader_chokes as chokes;
 use chokes::{ImageRole, ImageUse, Lease, NativeBinding, Recording};
 
-pub(crate) const STOCK: u32 = 0;
-pub(crate) const NATIVE: u32 = 1;
-pub(crate) const STOP: u32 = 2;
+pub const STOCK: u32 = 0;
+pub const NATIVE: u32 = 1;
+pub const STOP: u32 = 2;
 
-pub(crate) const OP_DRAW_INDEXED: u32 = 0x0008_DF30;
-pub(crate) const OP_DRAW_AUTO: u32 = 0x0006_E830;
-pub(crate) const OP_COPY: u32 = 0x0026_A900;
+pub const OP_DRAW_INDEXED: u32 = 0x0008_DF30;
+pub const OP_DRAW_AUTO: u32 = 0x0006_E830;
+pub const OP_COPY: u32 = 0x0026_A900;
 
 const PE_SHIFT: usize = 0x10000;
 
@@ -112,7 +112,7 @@ unsafe fn rd<T: Copy>(p: usize) -> T {
 // --------------------------------------------------------------- pass slots
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Table {
+pub enum Table {
     /// 16-byte buffer descriptors at ctx+0x40; may carry pending CPU constants.
     A,
     /// 32-byte image descriptors at ctx+0x40.
@@ -128,7 +128,7 @@ pub(crate) enum Table {
 /// One entry of a linked pass resource table: stage, table, ctx slot and the
 /// shader user-data dword it feeds (bits 16..25).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct SlotKey {
+pub struct SlotKey {
     pub stage: u8,
     pub table: Table,
     pub slot: u16,
@@ -136,7 +136,7 @@ pub(crate) struct SlotKey {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum SlotView {
+pub enum SlotView {
     /// Null slot (the stock writes a zero descriptor).
     Null,
     Native(NativeBinding),
@@ -152,7 +152,7 @@ enum Classified {
 
 /// The pass resource entries, in the stock consumption order (A,B,C,D,F per
 /// stage whose stage byte is not 0xFF).
-pub(crate) unsafe fn pass_slots(pass: usize) -> Result<Vec<SlotKey>> {
+pub unsafe fn pass_slots(pass: usize) -> Result<Vec<SlotKey>> {
     ensure!(pass != 0, "no linked pass bound at ctx+121D8");
     let mut out = Vec::new();
     for stage in 0..STAGES {
@@ -226,13 +226,13 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
 // ------------------------------------------------------- pipeline providers
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DrawCall {
+pub enum DrawCall {
     Indexed { index_count: u32, first_index: u32, vertex_offset: i32, instances: u32 },
     Auto { vertex_count: u32, first_vertex: u32, instances: u32 },
 }
 
 /// Everything a provider needs to choose its lowered pipeline.
-pub(crate) struct PipelineRequest<'a> {
+pub struct PipelineRequest<'a> {
     pub image: usize,
     pub ctx: usize,
     /// Linked pass at ctx+121D8 and colour recipe at ctx+125D8 (pointer identity).
@@ -250,7 +250,7 @@ pub(crate) struct PipelineRequest<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SlotTarget {
+pub enum SlotTarget {
     Descriptor {
         set: u32,
         binding: u32,
@@ -266,7 +266,7 @@ pub(crate) enum SlotTarget {
 
 /// A pipeline lowered for one pass/recipe/attachment set. The provider owns
 /// the handles; `lease` keeps them alive until the recording's fence.
-pub(crate) struct NativePipeline {
+pub struct NativePipeline {
     pub pipeline: vk::Pipeline,
     pub layout: vk::PipelineLayout,
     pub set_layouts: Vec<vk::DescriptorSetLayout>,
@@ -281,10 +281,10 @@ pub(crate) struct NativePipeline {
 
 /// Ok(None) = "not my pass". Providers match the bound pass by identity, e.g.
 /// with [`bound_pass_is`] against their retained effect.
-pub(crate) type PipelineProvider = fn(&PipelineRequest<'_>, &Device) -> Result<Option<NativePipeline>>;
+pub type PipelineProvider = fn(&PipelineRequest<'_>, &Device) -> Result<Option<NativePipeline>>;
 static PROVIDERS: Mutex<Vec<PipelineProvider>> = Mutex::new(Vec::new());
 
-pub(crate) fn register_pipeline_provider(provider: PipelineProvider) -> Result<()> {
+pub fn register_pipeline_provider(provider: PipelineProvider) -> Result<()> {
     let mut all = PROVIDERS.lock().ok().context("reader draw provider lock poisoned")?;
     if !all.iter().any(|known| *known as usize == provider as usize) {
         all.push(provider);
@@ -295,7 +295,7 @@ pub(crate) fn register_pipeline_provider(provider: PipelineProvider) -> Result<(
 /// Whether `pass` is the linked pass the retained `effect` publishes for
 /// technique `selector` and `variation` (effect +C68 technique words, bits
 /// 15..23 = base pass; +C78 pass owners; +CF8 technique count; 011DE090).
-pub(crate) unsafe fn bound_pass_is(effect: usize, selector: usize, variation: usize, pass: usize) -> bool {
+pub unsafe fn bound_pass_is(effect: usize, selector: usize, variation: usize, pass: usize) -> bool {
     if effect == 0 || pass == 0 {
         return false;
     }
@@ -314,7 +314,7 @@ pub(crate) unsafe fn bound_pass_is(effect: usize, selector: usize, variation: us
 // ----------------------------------------------------------------- uploads
 
 #[derive(Clone)]
-pub(crate) struct BufferSlice {
+pub struct BufferSlice {
     pub buffer: vk::Buffer,
     pub offset: vk::DeviceSize,
     pub range: vk::DeviceSize,
@@ -323,15 +323,15 @@ pub(crate) struct BufferSlice {
 
 /// Frame-owned host-visible upload (persistently mapped slice, retired on the
 /// recording's timeline). Returns a slice holding exactly `bytes`.
-pub(crate) type Uploader = fn(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferSlice>;
+pub type Uploader = fn(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferSlice>;
 static UPLOADER: Mutex<Option<Uploader>> = Mutex::new(None);
 
-pub(crate) fn register_uploader(uploader: Uploader) -> Result<()> {
+pub fn register_uploader(uploader: Uploader) -> Result<()> {
     *UPLOADER.lock().ok().context("reader draw uploader lock poisoned")? = Some(uploader);
     Ok(())
 }
 
-pub(crate) fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferSlice> {
+pub fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferSlice> {
     let uploader = UPLOADER
         .lock()
         .ok()
@@ -343,13 +343,13 @@ pub(crate) fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) ->
 // ------------------------------------------------------- generic draw record
 
 #[derive(Clone)]
-pub(crate) enum DescriptorResource {
+pub enum DescriptorResource {
     Image { binding: NativeBinding, layout_use: ImageUse },
     Buffer(BufferSlice),
 }
 
 #[derive(Clone)]
-pub(crate) struct DescriptorWrite {
+pub struct DescriptorWrite {
     pub set: u32,
     pub binding: u32,
     pub ty: vk::DescriptorType,
@@ -360,7 +360,7 @@ pub(crate) struct DescriptorWrite {
 /// One native draw. The UI prepared-batch owner fills this from its own
 /// mesh/material owners and calls [`record_in_scope`] inside its scope, or
 /// [`record_draw`] to get the generic `begin_rendering` scope.
-pub(crate) struct NativeDraw {
+pub struct NativeDraw {
     pub pipeline: vk::Pipeline,
     pub layout: vk::PipelineLayout,
     pub set_layouts: Vec<vk::DescriptorSetLayout>,
@@ -388,7 +388,7 @@ impl Drop for PoolLease {
 /// Barriers for everything the draw reads, recorded before any rendering
 /// scope: image layouts through the reader_chokes tracker, and one memory
 /// dependency from earlier GPU writes to vertex/index/shader buffer reads.
-pub(crate) unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
+pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
     for write in &draw.descriptors {
         if let DescriptorResource::Image { binding, layout_use } = &write.resource {
             chokes::use_image(rec, image, binding, *layout_use)?;
@@ -422,7 +422,7 @@ pub(crate) unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: 
 
 /// Scope-free draw: binds and draws inside the caller's rendering scope.
 /// Image layouts must already be prepared ([`prepare_reads`]).
-pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Result<()> {
+pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Result<()> {
     let device = rec.device;
     for lease in &draw.leases {
         (rec.retain)(lease.clone())?;
@@ -529,7 +529,7 @@ pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw)
 
 /// Full draw over ctx's live native targets: read barriers, the generic
 /// LOAD/STORE `begin_rendering` scope, the draw, end of scope.
-pub(crate) unsafe fn record_draw(rec: &mut Recording<'_>, image: usize, ctx: usize, draw: &NativeDraw) -> Result<vk::Extent2D> {
+pub unsafe fn record_draw(rec: &mut Recording<'_>, image: usize, ctx: usize, draw: &NativeDraw) -> Result<vk::Extent2D> {
     unsafe {
         prepare_reads(rec, image, draw)?;
         let extent = chokes::begin_rendering(rec, image, ctx)?;
@@ -566,7 +566,7 @@ fn image_handle(binding: &NativeBinding) -> Option<vk::Image> {
 /// Classify and, when native, record a draw. `a`,`b`,`c` are the stock
 /// arguments after ctx: indexed (count, first index, vertex offset), auto
 /// (count, first vertex, -).
-pub(crate) unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32) -> Result<u32> {
+pub unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     let indexed = op == OP_DRAW_INDEXED;
     let primitive = unsafe { rd::<u8>(ctx + CTX_PRIMITIVE) };
@@ -836,14 +836,14 @@ unsafe fn build_draw(
 // ------------------------------------------------------------------- copy
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Region {
+pub struct Region {
     pub kind: u32,
     pub object: usize,
     pub bounds: [u32; 6],
     pub subresource: u32,
 }
 
-pub(crate) unsafe fn read_region(record: usize) -> Region {
+pub unsafe fn read_region(record: usize) -> Region {
     unsafe {
         Region {
             kind: rd(record + REGION_KIND),
@@ -856,14 +856,13 @@ pub(crate) unsafe fn read_region(record: usize) -> Region {
 
 /// Native image behind a copy object (texture backing), by identity.
 #[derive(Clone)]
-pub(crate) struct CopyImage {
+pub struct CopyImage {
     pub binding: NativeBinding,
     pub mips: u32,
     pub layers: u32,
     pub volume: bool,
 }
 
-#[cfg(not(reader_chokes_fixture))]
 mod owners {
     use super::*;
     use crate::startup_prim_texfamily as texfamily;
@@ -871,6 +870,8 @@ mod owners {
     /// Texfamily backing by pointer identity, else a registered owner of the
     /// backing's view record (+0x28).
     pub(super) unsafe fn copy_image(image: usize, object: usize) -> Result<Option<CopyImage>> {
+        #[cfg(feature = "fixture-support")]
+        if chokes::fixture::enabled() { return unsafe { fixture::copy_image(image, object) }; }
         if let Some(backing) = texfamily::resolve_backing(image, object) {
             let img = &backing.image;
             let aspect = if img.depth { vk::ImageAspectFlags::DEPTH } else { vk::ImageAspectFlags::COLOR };
@@ -923,10 +924,10 @@ mod owners {
     }
 }
 
-#[cfg(reader_chokes_fixture)]
-pub(crate) mod owners {
+#[cfg(feature = "fixture-support")]
+pub mod fixture {
     use super::*;
-    pub(crate) static COPY_IMAGES: Mutex<Vec<(usize, usize, CopyImage)>> = Mutex::new(Vec::new());
+    pub static COPY_IMAGES: Mutex<Vec<(usize, usize, CopyImage)>> = Mutex::new(Vec::new());
     pub(super) unsafe fn copy_image(image: usize, object: usize) -> Result<Option<CopyImage>> {
         let all = COPY_IMAGES.lock().ok().context("fixture lock")?;
         Ok(all.iter().find(|(i, o, _)| *i == image && *o == object).map(|(_, _, c)| c.clone()))
@@ -945,7 +946,7 @@ fn subresource(sub: u32, img: &CopyImage) -> Result<Option<(u32, u32)>> {
 }
 
 /// COPY entry. Native when both regions name native texture backings.
-pub(crate) unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize) -> Result<u32> {
+pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize) -> Result<u32> {
     ensure!(ctx != 0 && dst != 0 && src != 0, "null copy argument");
     let d = unsafe { read_region(dst) };
     let s = unsafe { read_region(src) };
@@ -1093,7 +1094,6 @@ fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
 
 /// Entry bridge for 0008DF30 / 0006E830 / 0026A900. `op` is the entry VA.
 /// Draws: (ctx, a, b, c) = stock (rdi, esi, edx, ecx). Copy: (ctx, dst, src).
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx: usize, a: usize, b: usize, c: usize) -> u32 {
     match op {
         OP_DRAW_INDEXED => bridge("DRAW-INDEXED 0008DF30", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),

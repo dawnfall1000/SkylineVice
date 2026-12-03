@@ -15,7 +15,7 @@ const PAYLOAD_MASK: u32 = 0x1fff_ffff;
 const MAX_NORMALIZED: usize = 2 * 0x800 - 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DeferredOp {
+pub enum DeferredOp {
     Range {
         flags: u32,
         length: u32,
@@ -81,7 +81,7 @@ static RECORDER: OnceLock<DeferredRecorder> = OnceLock::new();
 /// Same contract as the incumbent deferred recorder: trust only an explicitly
 /// captured engine context and generation. Ok(false) means unclaimed and no
 /// callback was entered; exact native owners return an error if no longer live.
-pub(crate) fn register_recorder(recorder: DeferredRecorder) -> Result<()> {
+pub fn register_recorder(recorder: DeferredRecorder) -> Result<()> {
     RECORDER
         .set(recorder)
         .map_err(|_| anyhow::anyhow!("bind-block recorder already installed"))
@@ -90,7 +90,6 @@ pub(crate) fn register_recorder(recorder: DeferredRecorder) -> Result<()> {
 /// # Safety
 /// Installed only at 22DF0. The decoder owns the live normalized array for
 /// `count` records. Holds no guest pointer across the synchronous callback.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_bindblock_deferred(
     image: usize,
     dcb: usize,
@@ -157,7 +156,7 @@ pub unsafe extern "sysv64" fn skylinevice_bindblock_deferred(
 /// One caller-supplied native storage/uniform binding. The declared usage and
 /// allocation limit must come from the backing's typed owner, not a guest V#.
 #[derive(Clone)]
-pub(crate) struct BufferBind {
+pub struct BufferBind {
     pub binding: u32,
     pub ty: vk::DescriptorType,
     pub usage: vk::BufferUsageFlags,
@@ -169,17 +168,17 @@ pub(crate) struct BufferBind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct BindKey {
+pub struct BindKey {
     pub image: usize,
     pub context: usize,
     pub pass: usize,
     /// A frame owner generation, not a recycled command slot.
-    pub generation: crate::startup_frame_commands::FrameGeneration,
+    pub generation: sv_frame::startup_frame_commands::FrameGeneration,
 }
 
 /// `bindings` is the authoritative lowered shader's set-zero contract; no
 /// arrays, extra sets, dynamic offsets, or PS5 user-data word mapping.
-pub(crate) struct ComputeLayout<'a> {
+pub struct ComputeLayout<'a> {
     pub pipeline: vk::Pipeline,
     pub layout: vk::PipelineLayout,
     pub set_zero: vk::DescriptorSetLayout,
@@ -200,7 +199,7 @@ impl Drop for OwnedSet {
 
 /// Immutable per-generation bind block. No console slot publication and no
 /// descriptor rewrites after recording; GPU last use is the frame fence.
-pub(crate) struct BindBlock {
+pub struct BindBlock {
     key: BindKey,
     device: Device,
     pipeline: vk::Pipeline,
@@ -216,7 +215,7 @@ impl BindBlock {
     /// Layout/pipeline/set and buffer metadata are from the same live device;
     /// the provider guarantees the actual layout matches its declaration,
     /// including the byte-exact COMPUTE push interval [0,push_size).
-    pub(crate) unsafe fn build(
+    pub unsafe fn build(
         device: &Device,
         limits: &vk::PhysicalDeviceLimits,
         key: BindKey,
@@ -344,10 +343,10 @@ impl BindBlock {
     /// Caller supplies the exact active frame identity and a compute-capable
     /// exclusive recording with prior resource dependencies already satisfied.
     /// This performs no independent submission and adds no guessed barriers.
-    pub(crate) unsafe fn dispatch(
+    pub unsafe fn dispatch(
         &self,
         device: &Device,
-        commands: &mut crate::startup_frame_commands::FrameCommands,
+        commands: &mut sv_frame::startup_frame_commands::FrameCommands,
         key: BindKey,
         groups: [u32; 3],
     ) -> Result<()> {

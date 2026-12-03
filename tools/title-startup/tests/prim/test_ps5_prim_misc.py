@@ -35,9 +35,10 @@ from pathlib import Path
 import installers.prim.attach_ps5_prim_misc as mod
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 
+from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
+
 ROOT = _SV_ROOT
 PE = mod._pe
-DEPS = ROOT / 'target/arena-host/release/deps'
 
 
 class Image:
@@ -111,16 +112,7 @@ def install(read_bytes):
 
 
 def build_dll(out):
-    deps = {p: next(DEPS.glob(p)) for p in ('libash-1a73d902eb6b27d5.rlib', 'libanyhow-f75d33db06c286de.rlib')}
-    cmd = ['rustc', '--edition', '2024', '--crate-type', 'cdylib', '-C', 'opt-level=1',
-           '--crate-name', 'prim_misc_fixture',
-           str(ROOT / 'crates/skylinevice-arena-host/tests/startup_prim_misc_fixture.rs'),
-           '--extern', f'ash={deps["libash-1a73d902eb6b27d5.rlib"]}',
-           '--extern', f'anyhow={deps["libanyhow-f75d33db06c286de.rlib"]}',
-           '-L', f'dependency={DEPS}', '--out-dir', str(out)]
-    subprocess.run(cmd, check=True)
-    return Path(out) / 'prim_misc_fixture.dll'
-
+    return build_probe(ROOT, out, "prim_misc_fixture", arena_fixture(ROOT, "prim_misc"))
 
 def run(elf, baseline, stage, dll_path):
     print(f'preflight: {preflight(elf, {"baseline": baseline, "stage": stage})} windows/bodies identical '
