@@ -25,7 +25,14 @@ WINDOWS = (
 )
 ANCHORS = (
     (0x00022DE7, '4585db0f8474eb0000'),  # normalized count and empty edge
+    (0x00022E08, 'b90a010000'),  # bit-10 extraction control
+    (0x00022E57, 'b808010000'),  # bit-8 extraction control
+    (0x00022E74, '41f7c10000002075e3'),  # typed records bypass range prepass
+    (0x00022EC1, 'c44278f7d9c5e1dbd94508dec44270f7d9'),  # local event flag extraction
+    (0x00022FD5, 'e8665ff408'),  # DCB-local release
+    (0x00022FFD, 'e8de61f408'),  # matching wait
     (0x00023006, '41f6c7600f94c00a03a8010f84d0000000'),  # global acquire predicate
+    (0x000236A0, '4180fe060f87e9feffff'),  # unrecognized typed byte goes to next record
     (0x00023127, 'e8445ff408'),
     (DEFERRED_EXIT, '488b053d863b0a'),
     (0x09C95500, '0008080002000100'),  # decoder masks (ELF rodata)
