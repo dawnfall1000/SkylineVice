@@ -1,6 +1,7 @@
 //! Value and ownership checks for the mixed postfx planner bank, IDs 0x13–0x23.
 
 use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_prim_keyedtarget::planner_node;
 use crate::startup_output::startup_transient_transition::TransientTexture;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::acquire_transient_texture;
@@ -18,7 +19,6 @@ const MODE_RVA: usize = 0x0e39_4158;
 const KIND: u16 = 0x0981;
 const FIRST_ID: u16 = 0x13;
 const SCRATCH_COUNT: usize = 4;
-const UNRESOLVED: usize = 3;
 
 #[derive(Clone, Copy)]
 struct Record {
@@ -38,8 +38,9 @@ const fn volume(slot: usize, first_pass: u16, last_pass: u16) -> Record {
 }
 
 // Original receiver +0x9858 scratch family (0386AA00), then the distinct
-// receiver +0x9788 volume family (0398B0A0). The intervals come from the normal
-// type-0981 snapshot. Equal geometry or intervals permit no resource sharing.
+// receiver +0x9788 volume family (0398B0A0). Index by the receiver slot, not
+// the live allocator ID. The keyed factory receives these exact intervals.
+// Equal geometry or intervals permit no resource sharing.
 const RECORDS: [Record; 0x11] = [
     Record {
         slot: 0x9858,
@@ -235,9 +236,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
         );
         let mut prepared = Vec::new();
         for index in range {
-            if index == UNRESOLVED {
-                continue; // One observation slot at the common planner's first missing-record check.
-            }
             let record = RECORDS[index];
             let id = FIRST_ID + index as u16;
             let wrapper = unsafe { read::<*const u8>(receiver, record.slot) };
@@ -364,12 +362,11 @@ pub(crate) unsafe fn publish_postfx_bank_texture(
     owner: PostfxBankOwner,
 ) -> Result<()> {
     let (record, backing) = unsafe { check_record(image, receiver, id, wrapper) }?;
-    // ID 16 has a known allocator and destructor, but its selected binding
-    // through receiver+0x9870 has yet to be verified.
-    ensure!(
-        id != 0x16,
-        "postfx bank ID 16 has no verified view consumer"
-    );
+    // This proves the allocation contract, not the later pass binding.
+    // In particular 0386AB48 stores its B9-only result in receiver+0x9870.
+    let key = (u32::from(record.last_pass) << 16) | u32::from(record.first_pass);
+    unsafe { planner_node(backing.addr(), key) }
+        .with_context(|| format!("postfx bank slot {:#x} planner interval changed", record.slot))?;
     ensure!(
         owner.image != vk::Image::null(),
         "missing postfx native image"
@@ -510,7 +507,7 @@ unsafe fn check_record(
         )
     };
     ensure!(
-        kind == KIND && actual_id == id && format == record.format,
+        kind == KIND && actual_id != 0 && format == record.format,
         "postfx bank ID {id:02x} has unexpected type, identity or format"
     );
     Ok((record, backing))
