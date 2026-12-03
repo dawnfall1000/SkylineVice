@@ -8,7 +8,7 @@ use crate::startup_guard_log::effect_bridge_result;
 use crate::stream_upload::{
     EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip
 };
-use crate::startup_eager_texture_host::realize_eager_texture_with_usage;
+use sv_stream_bridge::startup_eager_texture_host::realize_eager_texture_with_usage;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::collections::BTreeMap;

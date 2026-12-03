@@ -90,8 +90,7 @@ mod startup_frame_output;
 #[path = "post/startup_im_resources.rs"]
 mod startup_im_resources;
 pub(crate) use sv_av::startup_input;
-#[path = "abi/startup_eager_texture_host.rs"]
-mod startup_eager_texture_host;
+use sv_stream_bridge::startup_eager_texture_host;
 mod startup_output;
 #[path = "prim/startup_txd_ingress.rs"]
 mod startup_txd_ingress;
