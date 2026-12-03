@@ -159,16 +159,24 @@ def build(scene_code_rva, iats, scene_len=0):
 
     # 0252F993: gate on the first iteration only (r14=0x40 set at 0252F96C), then the stock loop.
     t = begin(RECIPE)
+    # Keep the r16 thunk footprint: both branches to the nearby stock tail
+    # use rel8, and balanced pushes/pops marshal the two arguments in 4 bytes.
     t.emit('488b73704885f6')
-    t.rel('0f84', 'stock')
+    no_snapshot = len(t.code)
+    t.emit('7400')                           # je stock
     t.emit('4983fe40')                       # cmp r14,0x40: 0252F993 is the loop head (64 iterations)
-    t.rel('0f85', 'stock')                   # only iteration 0 runs the gate
-    t.emit('4889da4889e9')                   # RDX = frame, RCX = RBP
+    later_iteration = len(t.code)
+    t.emit('7500')                           # jne stock: only iteration 0 runs the gate
+    t.emit('5355595a')                       # push rbx; push rbp; pop rcx; pop rdx
     t.image()
     t.call('gate')
     t.emit('83f801')
     t.rel('0f85', 'reject')
     t.at('stock')
+    for branch in (no_snapshot, later_iteration):
+        displacement = t.labels['stock'] - t.base - (branch + 2)
+        assert 0 <= displacement <= 0x7f
+        t.code[branch + 1] = displacement
     t.restore()
     t.replay(3, 7)
     fragment.extend(t.finish())
