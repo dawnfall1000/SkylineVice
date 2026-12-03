@@ -56,6 +56,9 @@ pub const NATIVE: u32 = 1;
 pub const REFUSE: u32 = 2;
 /// Native allocation failed before any publication; stock stores null.
 pub const FAILED: u32 = 3;
+/// Native engine root record published in the saved RAX (frame + 0x40); the
+/// thunk restores the frame and resumes after the call with that RAX.
+pub const RECORD: u32 = 4;
 
 // Saved-register frame written by attach_ps5_txd_views._SAVE: the address in
 // [spill+0x200] points at the pushed R11; the original RSP is +0xD0.
@@ -65,6 +68,7 @@ const F_RDI: usize = 4;
 const F_RSI: usize = 5;
 const F_RDX: usize = 6;
 const F_RCX: usize = 7;
+const F_RAX: usize = 8;
 /// Original RSP is the frame address + 0xD0 (not a stored value).
 const F_SP_BYTES: u64 = 0xd0;
 
@@ -97,6 +101,11 @@ struct RootShape {
     stack0: u64,
     stack1: u64,
     seed: Seed,
+    /// Triple only: publish a native engine root record (shared grid-root
+    /// owner, `startup_prim_grid_roots::publish_record`) as the constructor's
+    /// RAX instead of a null root, so the stock `025D3360` continuation keeps
+    /// the root and builds its raw views through the raw-view owner.
+    record: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -156,6 +165,7 @@ const fn shape(
         stack0: tag.0,
         stack1: tag.1,
         seed,
+        record: false,
     }
 }
 
@@ -170,6 +180,12 @@ const C08_TRIPLE: u32 = 0x0632_94FD;
 /// C16 cascade-lighting owner builder `02996430` (`ConfigureRetailCascadeLightingFromSettings`
 /// helper): `call 025D3360` at 02996A72, enclosing return word 02996A77. r17 survey 1 stop.
 const C16_TRIPLE: u32 = 0x0299_6A77;
+/// GPU-written readback ring bank `03A6DAF0` (three 24-byte entries at `0C099E60`, count `0C099EA8`, lock
+/// `0C099E40`), reached from the row 180 mode-two producer `066FEEB0` (`066FEEF3`). Each entry's shell is built
+/// by `03A6DB80`: `call 025D3360` at 03A6DBD4, enclosing return word 03A6DBD9. r26-witness stop: the stock
+/// roots hit the `014CA270` aux-view pool pop (INT41 `014CA5DB`, via `025D5AF2`) and the raw view at
+/// `025D3512` the `0135E150` pool pop (INT41 `0135E49C`).
+const READBACK_TRIPLE: u32 = 0x03A6_DBD9;
 const C24_TARGETS: u32 = 0x064D_829E;
 const C20_WRAPPER: u32 = 0x0386_ABEA;
 const C20_DIRECT: u32 = 0x0252_3CE6;
@@ -206,6 +222,16 @@ const C08_ROOT: RootShape = RootShape {
 const C16_ROOT: RootShape = RootShape {
     r9: 2,
     ..shape(Count::Fixed(1), 4, 2, 0x88, (0xff, 0x29), Seed::Exact(4))
+};
+/// Readback ring roots (`03A6DB80`): `025D3360(shell, 1, 0x2004, 4, 2, null; 2, 0x2d, 0, 0)` -> inner
+/// `025D58D0(0x2004, 4, kind 2, null, 0x88, mode 2; 0x2d, 0, prior 0)` (shell zeroed by `03A6DB80`). Consumers
+/// (frame job `0134EF90` at 0134FC0E..0134FD43 binds `[shell+58h+8*slot]` as a write access; CPU readers
+/// `0625AE79`, `061E7A64`; teardown `064DC3E6 -> 053B9DD0`) read the record fields the native record keeps
+/// (count, stride, flags word, `+18h` CPU pointer, id 0 at `+12h`), never the embedded auxiliary view.
+const READBACK_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(0x2004), 4, 2, 0x88, (0x2d, 0), Seed::None)
 };
 const C24_ROOT: RootShape = RootShape {
     r9: 2,
@@ -363,6 +389,10 @@ const ROWS: &[Row] = &[
     triple(0x025D_3426, C08_TRIPLE, 0, C08_ROOT),
     triple(0x025D_3458, C08_TRIPLE, 1, C08_ROOT),
     triple(0x025D_3483, C08_TRIPLE, 2, C08_ROOT),
+    // Readback ring shells (03A6DB80, three per bank): native records, stock views (raw-view owner).
+    triple(0x025D_3426, READBACK_TRIPLE, 0, READBACK_ROOT),
+    triple(0x025D_3458, READBACK_TRIPLE, 1, READBACK_ROOT),
+    triple(0x025D_3483, READBACK_TRIPLE, 2, READBACK_ROOT),
     // C24: six D16 targets, slots 0BF03050..0BF03078.
     target(0x0BF0_3050, 0x0648_0424),
     target(0x0BF0_3058, 0x0648_048E),
@@ -1163,6 +1193,16 @@ fn decide_root<G: Guest, A: Alloc>(
     }
     let total = u64::from(count) * u64::from(shape.stride);
     let seed = read_seed(guest, regs.rcx, shape.seed, total, va)?;
+    if shape.record {
+        // The shared grid-root owner publishes after the bank and device locks are released
+        // (`skylinevice_row180_ph_g5_cut`); the slot never enters this bank.
+        require(
+            matches!(row.role, Role::Triple(_)) && !existing,
+            "record publication outside a fresh triple slot",
+            va,
+        )?;
+        return Ok(RECORD);
+    }
     if existing {
         eprintln!("SkylineVice row 180 G5 recreate {va:#010x} cell {cell:#010x}");
     }
@@ -1490,7 +1530,8 @@ fn tri_state(op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
 // ---------------------------------------------------------------------------
 
 /// One producer cut. Returns STOCK (replay the stock call), NATIVE or FAILED
-/// (resume after the call with RAX = 0) or REFUSE (UD2).
+/// (resume after the call with RAX = 0), RECORD (resume with the native engine
+/// root record this export wrote to the saved RAX at frame + 0x40) or REFUSE (UD2).
 ///
 /// # Safety
 /// `frame` is the saved-register frame of the detoured call (R11 at [0], R9 at
@@ -1527,7 +1568,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_cut(
             sp: frame as u64 + F_SP_BYTES,
             ..regs
         };
-        with_bank(|bank| {
+        let decided = with_bank(|bank| {
             let guest = Process;
             match with_startup_device(|instance, physical, device| {
                 let mut alloc = DeviceAlloc {
@@ -1543,7 +1584,51 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_cut(
                 // refuse and admitted calls take the original null path.
                 Err(_) => decide(bank, &guest, &mut NoDevice, image, site, &regs),
             }
-        })
+        })?;
+        if decided != RECORD {
+            return Ok(decided);
+        }
+        // Bank and renderer-pool locks are released here: the shared owner takes the pool, calls the
+        // engine allocator and takes its own registry lock.
+        let inputs = record_inputs(&Process, &regs)?;
+        // SAFETY: live PE base; no lock of this module is held.
+        // A missing renderer device or a registry failure takes the same null-root path as a failed
+        // native allocation: nothing is published, the stock views are skipped (`test rdi, rdi`).
+        match unsafe { crate::startup_prim_grid_roots::publish_record(image, &inputs) }
+            .unwrap_or_else(|error| {
+                eprintln!("SkylineVice row 180 G5 record {site:#010x}: {error:#}");
+                None
+            }) {
+            Some(record) => {
+                // SAFETY: frame + 0x40 is the saved RAX the thunk restores (`_SAVE` layout).
+                unsafe { frame.add(F_RAX).cast_mut().write(record as u64) };
+                eprintln!(
+                    "SkylineVice row 180 G5 record {site:#010x} shell {rbx:#x} root {record:#x} bytes {:#x}",
+                    u64::from(inputs.count) * u64::from(inputs.stride)
+                );
+                Ok(RECORD)
+            }
+            None => {
+                eprintln!("SkylineVice row 180 G5 record {site:#010x}: native root unavailable, null root");
+                Ok(FAILED)
+            }
+        }
+    })
+}
+
+/// Constructor inputs of an admitted record cut, read from the saved registers and the stack
+/// arguments of the detoured `call 025D58D0` (`[sp]` tag, `[sp+8]` alt tag, `[sp+10h]` prior).
+fn record_inputs<G: Guest>(guest: &G, regs: &Regs) -> Result<crate::startup_prim_grid_roots::Inputs> {
+    Ok(crate::startup_prim_grid_roots::Inputs {
+        count: regs.rdi as u32,
+        stride: regs.rsi as u32,
+        kind: regs.rdx as u32,
+        source: regs.rcx as usize,
+        flags: regs.r8 as u32,
+        mode: regs.r9 as u32,
+        tag: stack(guest, regs, 0)? as u8,
+        alt_tag: stack(guest, regs, 1)? as u8,
+        prior: stack(guest, regs, 2)? as usize,
     })
 }
 
@@ -1815,7 +1900,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(ROWS.len(), 49);
+        assert_eq!(ROWS.len(), 52);
         // 39 distinct cut addresses: the three triple sites repeat per caller and
         // the two C29 rows share 0409126F.
         assert_eq!(cut_sites().len(), 39);
@@ -1869,9 +1954,10 @@ mod tests {
             }
             let (mut g, regs) = setup(r, count);
             g.elf(0x0C62_B9E0, 4);
+            let record = matches!(r.role, Role::Triple(RootShape { record: true, .. }));
             assert_eq!(
                 decide(&mut bank, &g, &mut alloc, IMAGE, r.va, &regs).unwrap(),
-                NATIVE,
+                if record { RECORD } else { NATIVE },
                 "{:#x}",
                 r.va
             );
@@ -2066,6 +2152,42 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// r26-witness stop (INT41 014CA5DB x3 via 025D5AF2, INT41 0135E49C via 025D3517): the readback ring
+    /// shells of `03A6DB80` (return word 03A6DBD9) take native engine records, not null roots. The bank
+    /// keeps nothing; the constructor inputs handed to the shared grid-root owner are the stock ones.
+    #[test]
+    fn readback_ring_triples_publish_records_through_the_grid_root_owner() {
+        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
+            let r = row(va, READBACK_TRIPLE);
+            assert_eq!(r.cell as usize, slot);
+            let (g, regs) = setup(&r, 0x2004);
+            let mut bank = Bank::default();
+            assert_eq!(
+                decide(&mut bank, &g, &mut counting(), IMAGE, va, &regs).unwrap(),
+                RECORD
+            );
+            assert!(bank.map.is_empty());
+            let inputs = record_inputs(&g, &regs).unwrap();
+            assert_eq!(
+                (inputs.count, inputs.stride, inputs.kind, inputs.source, inputs.flags, inputs.mode),
+                (0x2004, 4, 2, 0, 0x88, 2)
+            );
+            assert_eq!((inputs.tag, inputs.alt_tag, inputs.prior), (0x2d, 0, 0));
+            assert_eq!(inputs.record_bytes(), 0x60);
+            assert_eq!(inputs.bytes(), Some(0x8010));
+            // A root the stock already holds stays stock; a changed recipe refuses.
+            let (mut held, regs2) = setup(&r, 0x2004);
+            held.put64(0x5000_0000 + 8 * slot, 0x7777_0000);
+            assert_eq!(
+                decide(&mut Bank::default(), &held, &mut counting(), IMAGE, va, &regs2).unwrap(),
+                STOCK
+            );
+            let (g3, mut bad) = setup(&r, 0x2004);
+            bad.rsi = 8;
+            assert!(decide(&mut Bank::default(), &g3, &mut counting(), IMAGE, va, &bad).is_err());
+        }
     }
 
     /// r17 survey 1 stop: the C16 cascade-lighting scalar ring (`02996A72 -> 025D3360`, return word

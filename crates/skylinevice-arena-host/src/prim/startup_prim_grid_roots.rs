@@ -288,12 +288,36 @@ pub(crate) unsafe fn admit(image: usize, return_elf: u32, spill: *const u8) -> u
 }
 
 unsafe fn publish(image: usize, inputs: &Inputs, spill: *const u8) -> Result<u32> {
-    let bytes = inputs.bytes().expect("checked by admitted()");
-    let Some(seed) = inputs.seed()? else {
+    let Some(record) = (unsafe { publish_record(image, inputs) })? else {
         return Ok(STOCK);
     };
+    // The thunk restores RAX from here: the stock constructor's return value.
+    unsafe { spill.add(0x40).cast_mut().cast::<usize>().write_unaligned(record) };
+    Ok(ROOT)
+}
+
+/// Builds and registers one native root record for `inputs` (the constructor
+/// arguments of a `025D58D0` call) and returns the engine record, which the
+/// caller publishes as the constructor's RAX. `Ok(None)`: a borrowed/oversized
+/// source span, Vulkan exhaustion or an engine allocation failure; nothing was
+/// published or registered. Shared by the entry fallback above and by call-site
+/// cuts that recognise their caller from the enclosing frame (row 180 G5
+/// `RootShape::record`, `startup_row180_ph_g5`).
+///
+/// Lock order: renderer pool only inside `create_store`, the engine allocator
+/// with no lock held, `ROOTS` for the insert. Callers must hold neither the
+/// renderer pool nor any lock the engine allocator could take.
+///
+/// # Safety
+/// `image` is the live PE base.
+pub(crate) unsafe fn publish_record(image: usize, inputs: &Inputs) -> Result<Option<usize>> {
+    ensure!(inputs.admitted(), "grid root inputs outside the native shape");
+    let bytes = inputs.bytes().expect("checked by admitted()");
+    let Some(seed) = inputs.seed()? else {
+        return Ok(None);
+    };
     let Some((store, host)) = create_store(bytes)? else {
-        return Ok(STOCK);
+        return Ok(None);
     };
     // SAFETY: `host` maps `bytes` bytes and `seed` is at most that long; the
     // buffer is not yet published to the GPU or the title.
@@ -303,7 +327,7 @@ unsafe fn publish(image: usize, inputs: &Inputs, spill: *const u8) -> Result<u32
         unsafe { std::mem::transmute(image + SHIFT + ALLOC_ENTRY) };
     let record = unsafe { allocate(inputs.record_bytes(), 8) };
     if record == 0 {
-        return Ok(STOCK); // the buffer drops here; nothing was published or written
+        return Ok(None); // the buffer drops here; nothing was published or written
     }
     let bytes_of_record = root_record(
         record,
@@ -332,9 +356,7 @@ unsafe fn publish(image: usize, inputs: &Inputs, spill: *const u8) -> Result<u32
         );
     }
     register_root_resolver(resolve_root)?;
-    // The thunk restores RAX from here: the stock constructor's return value.
-    unsafe { spill.add(0x40).cast_mut().cast::<usize>().write_unaligned(record) };
-    Ok(ROOT)
+    Ok(Some(record))
 }
 
 /// Raw-view owner root resolver: the native buffer behind a live admitted root.

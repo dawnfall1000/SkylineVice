@@ -8,7 +8,10 @@ every stack argument and the cold guest cell match the pinned recipe. Results:
 0 replays the stock call with its original return word and stack arguments;
 1 (native) and 3 (native allocation failed) resume after the call with RAX = 0,
 so the stock store publishes null exactly as a failed stock factory does;
-anything else is a focused UD2.
+4 (record) resumes after the call with the saved RAX, which the owner set to a
+native engine root record built by the shared grid-root owner (readback ring
+shells of 03A6DB80, enclosing return word 03A6DBD9); anything else is a focused
+UD2.
 
 Guest cells stay null for admitted owners. Every direct RIP load of a withheld
 cell outside the producer span (`_READS`) is guarded by
@@ -348,6 +351,8 @@ def install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.rel("0f84", "native")
         t.emit("83f803")
         t.rel("0f84", "native")
+        t.emit("83f804")
+        t.rel("0f84", "record")
         t.emit("85c0")
         t.rel("0f85", "reject")
         t.restore()
@@ -361,6 +366,11 @@ def install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.at("native")
         t.restore()
         t.emit("b800000000")  # the stock store publishes a null guest object
+        t.resume()
+        # 4: the shared grid-root owner wrote a native engine root record into the
+        # saved RAX (spill + 0x40); the stock store and its views keep that record.
+        t.at("record")
+        t.restore()
         t.resume()
         fragment.extend(t.finish())
 
