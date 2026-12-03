@@ -48,7 +48,7 @@ use ash::vk;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
-use crate::renderer_memory::with_eager_texture_upload;
+use crate::stream_upload::with_eager_texture_upload;
 use crate::startup_prim_texfamily::{
     NativeBacking, publish_upload_layout, resolve_backing, tracked_upload_layout,
 };

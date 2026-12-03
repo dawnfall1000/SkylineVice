@@ -1,7 +1,8 @@
 //! Row 180 hair CPU recipes. Stock pipeline objects, the shared registry,
 //! and resource operations are not provided by these banks.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::full_effects;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{
     EffectReadiness, EffectReadinessEntry, PassReadiness, PassStages,

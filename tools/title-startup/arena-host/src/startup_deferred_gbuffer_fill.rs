@@ -1,9 +1,11 @@
 //! Mounted declaration for the deferred-to-G-buffer initializer at 0299DD60.
 
-use super::{
-    ARCHIVE_STARTUP, RETAIL_RASTER_DEFAULTS, RasterPreset, SCENE_ATTACHMENTS, effect_bridge_result,
-    startup_full_effects::full_effects,
-};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_scene_registry::SCENE_ATTACHMENTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::RasterPreset;
+use crate::startup_catalog_access::full_effects;
 use crate::startup_default_tail::{RecipeRegistration, VertexRecipe};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};

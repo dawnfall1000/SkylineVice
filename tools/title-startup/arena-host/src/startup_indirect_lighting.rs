@@ -1,6 +1,7 @@
 //! CPU selector publication for the stock indirect-lighting startup owners.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::full_effects;
 use crate::startup_effect_db::{EffectCatalog, name_hash};
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};

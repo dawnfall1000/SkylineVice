@@ -10,7 +10,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame, SubmittedFrame};
 use crate::startup_ui_ingress::{UiBatchKey, UiGuestRead, UiPreparedBatch};
 

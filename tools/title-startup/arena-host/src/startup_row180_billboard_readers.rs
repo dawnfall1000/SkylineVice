@@ -30,8 +30,8 @@
 //! * `063F66FC` (`063F6350`) only copies the `0BF20EB0` pointer into CPU draw
 //!   records and is left stock.
 
-use super::effect_bridge_result;
-use super::startup_full_effects::full_effects;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::full_effects;
 use super::startup_row180_tailB::{EFFECT, skylinevice_row180_tailb_native};
 use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry};
 use anyhow::{Context, Result, bail, ensure};

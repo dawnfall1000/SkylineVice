@@ -1,6 +1,9 @@
 //! Recording state for the two retail decoration dispatcher mode transitions.
 
-use super::{FrameGeneration, WORKER_CONTEXT, effect_bridge_result, regular_frame_admitted};
+use crate::startup_frame_commands::FrameGeneration;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_worker_context::WORKER_CONTEXT;
+use crate::startup_title_memory::regular_frame_admitted;
 use crate::startup_frame_work;
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -12,7 +15,7 @@ enum Selection {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct DecorationMode {
+pub(crate) struct DecorationMode {
     frame: FrameGeneration,
     receiver: usize,
     selection: Selection,

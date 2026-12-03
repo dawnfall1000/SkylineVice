@@ -3,7 +3,9 @@
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
-use crate::startup_output::{BlendPreset, DepthOnlyState, RasterPreset};
+use crate::startup_fixed_state_presets::BlendPreset;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RasterPreset;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::ops::Range;

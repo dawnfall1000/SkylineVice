@@ -17,7 +17,7 @@
 
 use crate::{
     renderer_resources::with_startup_row189_vfx_vbuffer, vk_buffers::OwnedBuffer,
-    startup_output::effect_bridge_result,
+    startup_guard_log::effect_bridge_result,
 };
 use anyhow::{Context, Result, ensure};
 use ash::vk;

@@ -3,11 +3,15 @@
 //! No guest list nodes, console handles or descriptors are produced here.
 
 use crate::vk_device::with_startup_device;
-use crate::startup_output::startup_transient_transition::row252_placement::{
-    NativeTransientDesc, PlacedHandle, STATUS_ALLOCATION, STATUS_NATIVE, TransientKey,
-    enroll_native_transient, find_placed_transient, place_native_only_slots,
-    retire_transient_placements,
-};
+use crate::startup_transient_access::row252_placement::NativeTransientDesc;
+use crate::startup_transient_access::row252_placement::PlacedHandle;
+use crate::startup_transient_access::row252_placement::STATUS_ALLOCATION;
+use crate::startup_transient_access::row252_placement::STATUS_NATIVE;
+use crate::startup_transient_access::row252_placement::TransientKey;
+use crate::startup_transient_access::row252_placement::enroll_native_transient;
+use crate::startup_transient_access::row252_placement::find_placed_transient;
+use crate::startup_transient_access::row252_placement::place_native_only_slots;
+use crate::startup_transient_access::row252_placement::retire_transient_placements;
 use crate::vk_formats::engine_format_to_vk;
 use ash::vk;
 use std::any::Any;

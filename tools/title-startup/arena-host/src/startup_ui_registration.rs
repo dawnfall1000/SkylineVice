@@ -1,6 +1,6 @@
 //! Native APR reservations for stock batched RPF9 mounts.
 
-use super::ARCHIVE_STARTUP;
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::engine_streaming::open_registered_apr_file;
 use crate::startup_apr_bank::{
     BankError, CompletionDependency, LaneToken, MAX_OPERATIONS, OperationFailure, OperationReceipt,

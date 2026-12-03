@@ -1,6 +1,6 @@
 //! One-texel postfx history images, their retained aliases and title retirement.
 
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use crate::stream_upload::{
     EagerTexture, EagerTextureDesc, EagerTextureKind, EagerTextureMip,
     realize_eager_texture_with_usage,

@@ -5,11 +5,10 @@ use crate::renderer_memory::startup_regular_pass::{
     RecordedRegularPass, RegularColorClear, RegularPassSelection, SelectedRegularTarget,
 };
 use crate::renderer_context::{Extent, RendererContextSlot, Viewport, WorkerContextKey};
-use crate::renderer_memory::{
-    RecordedPrimary, RendererOutput, PrimarySubmission, check_clear_configuration_formats, create_output,
-    create_startup_frame_commands, create_zero_camera_constants, reserve_startup_ranges,
-    upload_startup_atlas, upload_startup_default_texture, with_startup_device,
-};
+use crate::frame_primary::{RecordedPrimary, PrimarySubmission};
+use crate::renderer_output::{RendererOutput, create_output};
+use crate::vk_device::{check_clear_configuration_formats, reserve_startup_ranges, with_startup_device};
+use crate::renderer_resources::{create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas, upload_startup_default_texture};
 use crate::startup_apr_bank::StartupAprBank;
 use crate::startup_bink::{BinkEffect, BinkPassViews, VERTEX_RECIPE_DESTINATION, VERTEX_RECIPE_WORDS};
 use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};
@@ -25,7 +24,8 @@ use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::{
     CLASS_LIMITS, EffectSemantics, SemanticId, prepare_effect_semantics,
 };
-use crate::startup_font_atlas::{FontAtlas, OwnedBuffer, PendingFontAtlas};
+use crate::startup_font_atlas::{FontAtlas, PendingFontAtlas};
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration, RecordingFrame};
 use crate::startup_frame_end_timing::{NoPairTimerState, TickScale, calculate_worker_interval};
 use crate::startup_frame_output::PresentResult;
@@ -57,6 +57,17 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+pub(crate) use crate::startup_title_memory::{read_title_memory};
+pub(crate) use crate::startup_guard_log::{effect_bridge, effect_bridge_result, trace_renderer_frame};
+pub(crate) use crate::startup_archive_mount::{ARCHIVE_STARTUP, AnimImgFilterBindings, ArchiveStartup, AuxiliaryStartup, DefaultViewId, IM_POST_PRESENT_SEMANTICS, IM_POST_PRESENT_TECHNIQUES, ImPostPresentBindings, MOUNTED_EFFECT_READ, MountedEffectStream, STARTUP_ARCHIVE_BYTES, STREAMING_MEMORY, StartupDefaultTail, StartupEffects, StartupIm};
+pub(crate) use crate::startup_scene_registry::{PublishedSceneAttachment, PublishedSceneColor, PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES, SCENE_DIMENSIONS, SCENE_DIMENSION_BYTES, SCENE_MIPS, SCENE_RW_MIPS, SCENE_STORAGE, SCENE_TARGETS, SceneColorPublication};
+pub(crate) use crate::startup_output_state::{APP_OUTPUT_READY, APP_OUTPUT_REQUEST, AppOutputFacts, AppOutputRequest, OUTPUT_READY, OUTPUT_REQUEST, OutputConfig, REGULAR_CONTEXT_KEY, REGULAR_CONTEXT_POOL, Request, SharedOutput};
+
+pub(crate) use crate::startup_fixed_state_presets::{BlendEquation, BlendPreset, ChannelWrites, ClearConfiguration, ColorMaskPreset, DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RETAIL_STENCIL_DEFAULTS, RasterPreset, SamplerPreset, StartupClearConfigurations, StartupColorState, StartupFixedDefaults, StartupSamplerAndBlend, StartupUnlitDraw, StencilPreset, clear_color_slots, intern_startup_color, raster_preset, stencil_preset};
+pub(crate) use crate::startup_worker_context::{AtlasState, CameraStep, FontState, PostDefaultContext, StartupCamera, StartupCameraBindings, StartupFirstFrame, StartupFrameConstants, StartupFrameRoots, StartupFrameTimer, StartupText, StartupWorkerBlend, StartupWorkerDefaults, TextTechnique, WORKER_CONTEXT, WorkerStartupContext};
+pub(crate) use crate::startup_title_memory::{ReadTitleTick, SampleTitleTick, TitleLockOperation, app_title_mode, read_camera_float, regular_frame_admitted, title_path};
+pub(crate) use crate::startup_scene_registry::{scene_extent};
+
 #[path = "startup_regular_finish.rs"]
 pub(crate) mod startup_regular_finish;
 // Primitive agcdirect: wrapper fence export + regular-frame rate change
@@ -66,19 +77,19 @@ mod startup_prim_agcdirect;
 #[path = "startup_default_readers.rs"]
 pub(crate) mod default_readers;
 #[path = "startup_regular_decoration_mode.rs"]
-mod startup_regular_decoration_mode;
+pub(crate) mod startup_regular_decoration_mode;
 #[path = "startup_regular_ui.rs"]
-mod startup_regular_ui;
+pub(crate) mod startup_regular_ui;
 #[path = "startup_regular_camera.rs"]
-mod startup_regular_camera;
+pub(crate) mod startup_regular_camera;
 #[path = "startup_regular_context_constants.rs"]
-mod startup_regular_context_constants;
+pub(crate) mod startup_regular_context_constants;
 #[path = "startup_transient_transition.rs"]
 pub(crate) mod startup_transient_transition;
 #[allow(dead_code)] // Installed with the mixed postfx bank's native producers.
 pub(crate) mod startup_transient_postfx;
 #[path = "startup_full_im_views.rs"]
-mod startup_full_im_views;
+pub(crate) mod startup_full_im_views;
 #[path = "startup_map_warmup.rs"]
 mod startup_map_warmup;
 #[path = "startup_lod_lights_effect.rs"]
@@ -119,15 +130,15 @@ mod startup_silhouettelayer;
 mod startup_postfx_lut_configs;
 mod startup_postfx_lut_bake;
 mod startup_job_footage;
-mod startup_alpha_resolve;
+pub(crate) mod startup_alpha_resolve;
 #[path = "startup_job_footage_sweep.rs"]
 mod startup_job_footage_sweep;
 #[path = "startup_distant_objects.rs"]
 pub(crate) mod startup_distant_objects;
 #[path = "startup_txd_im_recipes.rs"]
-mod startup_txd_im_recipes;
+pub(crate) mod startup_txd_im_recipes;
 #[path = "startup_type1_im.rs"]
-mod startup_type1_im;
+pub(crate) mod startup_type1_im;
 #[path = "startup_row180_late_effects.rs"]
 mod startup_row180_late_effects;
 #[path = "startup_row180_vehicle_effects.rs"]
@@ -200,7 +211,7 @@ mod startup_lens_flares;
 #[path = "startup_motion_blur.rs"]
 pub(crate) mod startup_motion_blur;
 #[path = "startup_bink_script_effect.rs"]
-mod startup_bink_script_effect;
+pub(crate) mod startup_bink_script_effect;
 use startup_bink_script_effect::{BinkScriptEffect, BinkScriptOutputFormats};
 #[path = "startup_job_im.rs"]
 mod startup_job_im;
@@ -236,209 +247,28 @@ pub(crate) mod startup_row179_recipe_states;
 use startup_job_im::{JobIm, JobImChildAllocation, prepare_job_im};
 use crate::startup_job_im_resources::{JobImTextures, create_job_im_textures};
 
-#[derive(Clone, Copy)]
-struct OutputConfig {
-    worker: std::thread::ThreadId,
-    refresh_hz: u32,
-    title_target_count: u32,
-    attachment: TitleAttachmentDesc,
-    secondary_enabled: bool,
-    title_mode: [u32; 2],
-}
 
-#[derive(Clone, Copy, Debug)]
-struct AppOutputFacts {
-    mode: WindowMode,
-    extent: vk::Extent2D,
-    format: vk::Format,
-    color_space: vk::ColorSpaceKHR,
-    title_mode: [u32; 2],
-    title_target_count: u32,
-    generation: u64,
-}
 
-type SharedOutput = Arc<Mutex<RendererOutput>>;
 
-enum AppOutputRequest {
-    Idle,
-    Pending(std::thread::ThreadId),
-    Complete(Result<(AppOutputFacts, SharedOutput)>),
-    Cancelled,
-}
 
-static APP_OUTPUT_REQUEST: Mutex<AppOutputRequest> = Mutex::new(AppOutputRequest::Idle);
-static APP_OUTPUT_READY: Condvar = Condvar::new();
 
-#[derive(Clone, Copy)]
-enum Request {
-    Idle,
-    Pending(OutputConfig),
-    Working,
-    Complete(Option<std::thread::ThreadId>),
-    Cancelled,
-}
 
-static OUTPUT_REQUEST: Mutex<Request> = Mutex::new(Request::Idle);
-static OUTPUT_READY: Condvar = Condvar::new();
-static STREAMING_MEMORY: Mutex<StartupStreamingMemory<Infallible>> =
-    Mutex::new(StartupStreamingMemory::new());
-static ARCHIVE_STARTUP: Mutex<Option<ArchiveStartup>> = Mutex::new(None);
-static SCENE_COLOR: Mutex<Option<Box<PublishedSceneColor>>> = Mutex::new(None);
-static SCENE_TARGETS: Mutex<[Option<Box<PublishedSceneTarget>>; 27]> =
-    Mutex::new([const { None }; 27]);
-static SCENE_MIPS: Mutex<[Option<Box<SceneMipChain>>; 5]> = Mutex::new([const { None }; 5]);
-static SCENE_RW_MIPS: Mutex<(Option<Box<SceneMipChain>>, [usize; 3])> =
-    Mutex::new((None, [0; 3]));
-static SCENE_ATTACHMENTS: Mutex<[Option<PublishedSceneAttachment>; 17]> =
-    Mutex::new([const { None }; 17]);
-static SCENE_DEPTH_ALIASES: Mutex<[usize; 4]> = Mutex::new([0; 4]);
-const SCENE_DIMENSION_BYTES: usize = 6 * 0x20;
-static SCENE_DIMENSIONS: Mutex<Option<PublishedSceneDimensions>> = Mutex::new(None);
-static SCENE_STORAGE: Mutex<Option<PublishedSceneStorage>> = Mutex::new(None);
-static REGULAR_TARGETS: Mutex<[Option<RegularTarget>; 2]> = Mutex::new([None, None]);
 
-struct PublishedSceneDimensions {
-    generation: u64,
-    bytes: [u8; SCENE_DIMENSION_BYTES],
-    buffer: OwnedBuffer,
-}
 
-struct PublishedSceneStorage {
-    generation: u64,
-    count: u32,
-    _buffer: OwnedBuffer,
-    binding: vk::DescriptorBufferInfo,
-    publication: [usize; 2],
-}
 
-struct PublishedSceneAttachment {
-    generation: u64,
-    fields: [u8; 14],
-    target: SceneAttachment,
-}
 
-struct PublishedSceneTarget {
-    output_generation: u64,
-    inputs: ([u8; 14], u32, [u32; 4], u32),
-    publication: [usize; 3],
-    target: Arc<SceneTargetBatch>,
-}
 
-struct PublishedSceneColor {
-    output_generation: u64,
-    inputs: ([u8; 14], u32, [u32; 4]),
-    targets: SceneColorTarget,
-}
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-#[repr(C)]
-pub struct SceneColorPublication {
-    attachment: usize,
-    companion: usize,
-}
 
-impl PublishedSceneColor {
-    fn publication(&self) -> SceneColorPublication {
-        SceneColorPublication {
-            attachment: std::ptr::from_ref(self.targets.color().view).addr(),
-            companion: std::ptr::from_ref(self.targets.companion().view).addr(),
-        }
-    }
-}
 
-struct ArchiveStartup {
-    device: NonZeroUsize,
-    worker: std::thread::ThreadId,
-    bank: StartupAprBank,
-    // The pinned cold publication lends no CPU view or raw slab address.
-    // Mounted reads and catalogs allocate their own destinations.
-    backing: Option<Reservation>,
-    mounted: Option<MountedEffectStream>,
-    native_fxdb_archive: Option<(EngineStreaming, MountedArchive)>,
-    catalog: Option<(Arc<EffectCatalog>, bool)>,
-    effects: Option<StartupEffects>,
-    full_effects: Option<Arc<startup_full_effects::FullEffectCatalog>>,
-    alpha_resolve: Option<Arc<startup_alpha_resolve::AlphaResolveOwner>>,
-    anim_img_filter: Option<AnimImgFilterBindings>,
-    bink_effect: Option<BinkEffect>,
-    bink_views: Option<BinkPassViews>,
-    bink_script: Option<BinkScriptEffect>,
-    footage: Option<crate::startup_footage::FootageOwner>,
-    im: Option<StartupIm>,
-    auxiliary: Option<AuxiliaryStartup>,
-    default_textures: Vec<Arc<DefaultTexture>>,
-    default_tail: Option<StartupDefaultTail>,
-    post_default_roots: Option<Arc<PostDefaultRoots>>,
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct DefaultViewId {
-    renderer: WorkerContextKey,
-    slot: usize,
-}
 
-struct StartupDefaultTail {
-    reader_state: default_readers::DefaultReaderState,
-    prepared: DefaultTail<DefaultViewId>,
-    vertex_slots: [(u32, usize); 5],
-    color_slot: usize,
-    early_im_published: bool,
-}
 
-struct StartupEffects {
-    renderer: WorkerContextKey,
-    semantics: EffectSemantics,
-    readiness: Arc<EffectReadiness>,
-}
 
-struct AuxiliaryStartup {
-    semantics: [SemanticId; 4],
-    sample_mode: Option<u8>,
-    color: Option<TitleAttachmentDesc>,
-    targets: Option<AuxiliaryTargets>,
-}
 
-struct StartupIm {
-    ordinal: usize,
-    semantic: SemanticId,
-    techniques: [(usize, usize); 2],
-    resources: Arc<ImStartupResources>,
-    recipes: Vec<&'static [u32]>,
-    recipe_slots: [usize; 10],
-    post_present: Option<ImPostPresentBindings>,
-    full_views: Option<startup_full_im_views::FullImViews>,
-    txd_recipes: Option<startup_txd_im_recipes::TxdImRecipes>,
-    type1_recipes: Option<Arc<startup_type1_im::Type1Im>>,
-}
 
-// ELF 03946310 scans the effect's ordered technique name hashes, then
-// publishes byte selectors at 0BF1B110..12E. Keep that identity in Rust.
-const IM_POST_PRESENT_TECHNIQUES: [u32; 31] = [
-    0xfbbeda07, 0x99c468a3, 0x81a2022e, 0xbe4a2038, 0xaace9d6e, 0x5720674b, 0x42bd5cfb,
-    0x14559749, 0xe73f249b, 0x56ce23e7, 0x183abf78, 0xb0a4cb75, 0x94702196, 0x830e4c5e,
-    0x4e9de684, 0x93f6a464, 0x839d56b2, 0xa9cc7147, 0x5388e1b6, 0xd453525e, 0x288fdf75,
-    0x64d954d5, 0x45cda7bc, 0xd763bac4, 0xcb6f45ef, 0x6248a26d, 0x9bafb8d6, 0x46823a0e,
-    0x773a4ce7, 0x2dd3509e, 0x14152601,
-];
 
-// Lookup order at 03946366..03946404. The first two results land in
-// 0BF1B132 and 0BF1B130 respectively, then the remaining stores ascend.
-const IM_POST_PRESENT_SEMANTICS: [(u8, u32); 9] = [
-    (0, 0x2124_69a4),
-    (3, 0x7e6f_e9b6),
-    (0, 0x3595_a682),
-    (0, 0xd3d4_689c),
-    (0, 0xa564_2ca8),
-    (0, 0x0af0_e111),
-    (1, 0x64ba_47de),
-    (0, 0xe58b_21e9),
-    (0, 0x22fa_a236),
-];
 
-struct ImPostPresentBindings {
-    techniques: [Option<usize>; IM_POST_PRESENT_TECHNIQUES.len()],
-    semantics: [Option<SemanticId>; IM_POST_PRESENT_SEMANTICS.len()],
-}
 
 fn intern_vertex_recipe(entries: &mut Vec<&'static [u32]>, words: &'static [u32]) -> usize {
     if let Some(slot) = entries.iter().position(|stored| *stored == words) {
@@ -469,33 +299,8 @@ fn with_effect_owner<T>(
     work(archive, key)
 }
 
-fn trace_renderer_frame(epoch: u32) -> bool {
-    // Keep the bootstrap and first regular frame as milestone diagnostics.
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    epoch <= 1
-        || *ENABLED.get_or_init(|| std::env::var_os("SKYLINEVICE_TRACE_RENDERER_FRAMES").is_some())
-}
 
-fn effect_bridge(stage: &str, work: impl FnOnce() -> Result<()> + std::panic::UnwindSafe) -> bool {
-    effect_bridge_result(stage, work).is_some()
-}
 
-pub(super) fn effect_bridge_result<T>(
-    stage: &str,
-    work: impl FnOnce() -> Result<T> + std::panic::UnwindSafe,
-) -> Option<T> {
-    match catch_unwind(work) {
-        Ok(Ok(value)) => Some(value),
-        Ok(Err(error)) => {
-            eprintln!("SkylineVice {stage} refused: {error:#}");
-            None
-        }
-        Err(_) => {
-            eprintln!("SkylineVice {stage} panicked");
-            None
-        }
-    }
-}
 
 const POST_DEFAULT_CPU_TABLES: [(usize, usize); 7] = [
     (0x0c04_21b0, 0x280),
@@ -507,11 +312,6 @@ const POST_DEFAULT_CPU_TABLES: [(usize, usize); 7] = [
     (0x0c04_6834, 0x140),
 ];
 
-#[derive(Debug)]
-struct PostDefaultContext {
-    reflected_vec4_count: u32,
-    bindings_dirty: bool,
-}
 
 /// # Safety
 /// The pointers address the guarded PE and the current translated title TLS.
@@ -1606,17 +1406,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
     })
 }
 
-struct MountedEffectStream {
-    stream: usize,
-    device: usize,
-    handle: usize,
-    expected_path: String,
-    opened_path: String,
-    logical_len: usize,
-}
-static MOUNTED_EFFECT_READ: AtomicBool = AtomicBool::new(false);
 
-const STARTUP_ARCHIVE_BYTES: u64 = 0x1900_0000;
 
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_initialize_archive_bank(
@@ -1683,13 +1473,6 @@ pub extern "sysv64" fn skylinevice_initialize_archive_bank(
     }
 }
 
-unsafe fn title_path(pointer: *const u8, capacity: usize) -> Result<String> {
-    let end = (0..capacity)
-        .find(|&index| unsafe { pointer.add(index).read() } == 0)
-        .context("unterminated FXDB path")?;
-    let bytes = unsafe { std::slice::from_raw_parts(pointer, end) };
-    Ok(std::str::from_utf8(bytes)?.to_owned())
-}
 
 /// # Safety
 /// The pinned loader supplies its live stream and two fixed-size path
@@ -2177,36 +1960,9 @@ unsafe impl NativeGpuBinding for Infallible {
 
 thread_local! {
     static OUTPUT: RefCell<Option<StartupOutput>> = const { RefCell::new(None) };
-    static WORKER_CONTEXT: RefCell<WorkerStartupContext> = RefCell::new(WorkerStartupContext::default());
 }
 
-#[derive(Default)]
-struct WorkerStartupContext {
-    slot: RendererContextSlot,
-    binding: Option<(WorkerContextKey, Extent)>,
-    primary_format: Option<u8>,
-    ranges_reserved: bool,
-    clear_recipes: Option<DefaultClearRecipes>,
-    depth_only_defaults: Option<[DepthOnlyState; 8]>,
-    fixed_defaults: Option<StartupFixedDefaults>,
-    sampler_and_blend: Option<StartupSamplerAndBlend>,
-    post_default: Option<PostDefaultContext>,
-    app_output: Option<AppOutputFacts>,
-    primary_output: Option<SharedOutput>,
-    clear_configurations: Option<StartupClearConfigurations>,
-    camera_preparation: Option<StartupCamera>,
-    text: Option<StartupText>,
-    timer: Option<StartupFrameTimer>,
-    first_frame: Option<StartupFirstFrame>,
-}
 
-#[derive(Debug)]
-struct StartupFrameTimer {
-    /// Assigned by the native recording owner when timing slots exist.
-    pair: Option<[u32; 2]>,
-    no_pair: NoPairTimerState,
-    gpu_intervals: [f32; 2],
-}
 
 /// Begin the engine frame on its existing command owner, then take the
 /// no-pair timer start at the caller's producer site. A busy bank has no tick.
@@ -2229,34 +1985,6 @@ fn begin_timed_recording(
     Ok(Some((recording, frame_start)))
 }
 
-struct StartupFirstFrame {
-    deferred_identity: Option<(usize, crate::startup_reader_chokes::startup_reader_deferred::FrameIdentity)>,
-    commands: FrameCommands,
-    owner: WorkerContextKey,
-    timing_owner: NonZeroUsize,
-    output_slot: u32,
-    output_count: u32,
-    timing_indices: [i32; 3],
-    pending_scissor: vk::Rect2D,
-    constants: Option<StartupFrameConstants>,
-    roots: Option<StartupFrameRoots>,
-    primary: Option<(SharedOutput, RecordedPrimary)>,
-    regular_pass: Option<RecordedRegularPass>,
-    regular_snapshot: Option<Viewport>,
-    regular_ui: Option<startup_regular_ui::RegularUiState>,
-    regular_inherited_defaults: Option<StartupWorkerDefaults>,
-    regular_output_backing: Option<Arc<dyn Send + Sync>>,
-    frame_capture: Option<crate::startup_frame_capture::TitleFrameCapture>,
-    primary_prepare_pending: bool,
-    camera: Option<StartupCameraBindings>,
-    worker_defaults: Option<StartupWorkerDefaults>,
-    mode: Option<u32>,
-    decoration_mode: Option<startup_regular_decoration_mode::DecorationMode>,
-    // Keep the output and per-frame backing alive through queue completion.
-    submission: Option<(SharedOutput, PrimarySubmission)>,
-    next_frame: Option<(u32, u32)>,
-    sample_zero_pixels: u8,
-}
 
 impl StartupFirstFrame {
     fn flush_scheduler_handoff(&mut self, owner: WorkerContextKey) -> Result<()> {
@@ -2425,60 +2153,12 @@ impl Drop for StartupFirstFrame {
         self.abandon_primary();
     }
 }
-#[derive(Debug)]
-struct StartupFrameConstants {
-    dirty_lanes: u64,
-    bindings: Vec<(SemanticId, std::ops::Range<usize>)>,
-    regular_context: Option<startup_regular_context_constants::RegularContextConstants>,
-}
 
-struct StartupFrameRoots {
-    // Keep the actual backing owner alive for the lifetime of these bindings.
-    _owner: Arc<PostDefaultRoots>,
-    bindings: [(PostDefaultRoot, SemanticId, Option<vk::DescriptorBufferInfo>); 3],
-    serial: u32,
-}
 
-struct StartupCamera {
-    viewport: Viewport,
-    active: Option<NonZeroUsize>,
-    prepared: [Option<NonZeroUsize>; 6],
-    constants: Option<OwnedBuffer>,
-}
 
-#[derive(Debug)]
-struct StartupCameraBindings {
-    step: CameraStep,
-    transforms: (SemanticId, [u8; 0x80]),
-    projection: (SemanticId, [u8; 0x1e0]),
-    default: (SemanticId, vk::DescriptorBufferInfo),
-    dirty_lanes: u64,
-    regular_projection: Option<startup_regular_camera::RegularProjectionParameters>,
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CameraStep {
-    First,
-    Temporary,
-    Refreshed,
-    Restored,
-}
 
-struct StartupWorkerDefaults {
-    blend: StartupWorkerBlend,
-    blend_constants: [f32; 4],
-    sample_mask: u64,
-    raster: RasterPreset,
-    depth: DepthOnlyState,
-    stencil_reference: u8,
-    dirty: u64,
-}
 
-#[derive(Debug)]
-enum StartupWorkerBlend {
-    Blend(BlendPreset),
-    ColorMask(ColorMaskPreset),
-}
 
 impl StartupCameraBindings {
     fn new(
@@ -2524,9 +2204,6 @@ impl StartupCameraBindings {
     }
 }
 
-fn read_camera_float(bytes: &[u8], offset: usize) -> f32 {
-    f32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
-}
 
 fn compose_camera_matrix(source: &[u8], output: &mut [u8]) {
     // Retail uses a different accumulation order for the first vector.
@@ -2544,374 +2221,36 @@ fn compose_camera_matrix(source: &[u8], output: &mut [u8]) {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct TextTechnique {
-    vertex: (usize, usize),
-    fragment: (usize, usize),
-}
 
-struct StartupText {
-    techniques: [TextTechnique; 2],
-    samplers: [SamplerPreset; 2],
-    atlas: AtlasState,
-    font: FontState,
-}
 
-#[derive(Clone, Copy)]
-enum FontState {
-    Empty,
-    Parsing { cpu: usize, wrapper: usize },
-    Parsed { cpu: usize, wrapper: usize },
-    Published { cpu: usize },
-}
 
-enum AtlasState {
-    Empty,
-    Uploading(Box<PendingFontAtlas>),
-    Ready(Box<FontAtlas>),
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct DepthOnlyState {
-    test: bool,
-    write: bool,
-    compare: vk::CompareOp,
-}
 
-impl DepthOnlyState {
-    // This type represents presets with both stencil and depth bounds disabled.
-    const fn new(test: bool, write: bool, compare: vk::CompareOp) -> Self {
-        Self {
-            test,
-            write,
-            compare,
-        }
-    }
-}
 
-// Original order at ELF 0x08543CA6 through 0x08543DBB. The read-only LESS
-// preset is interned even though its legacy caller discards the returned ID.
-const RETAIL_DEPTH_ONLY_DEFAULTS: [DepthOnlyState; 8] = [
-    DepthOnlyState::new(true, true, vk::CompareOp::LESS),
-    DepthOnlyState::new(true, true, vk::CompareOp::LESS_OR_EQUAL),
-    DepthOnlyState::new(true, true, vk::CompareOp::GREATER_OR_EQUAL),
-    DepthOnlyState::new(true, false, vk::CompareOp::GREATER_OR_EQUAL),
-    DepthOnlyState::new(true, false, vk::CompareOp::LESS),
-    DepthOnlyState::new(true, false, vk::CompareOp::LESS_OR_EQUAL),
-    DepthOnlyState::new(false, false, vk::CompareOp::ALWAYS),
-    DepthOnlyState::new(true, true, vk::CompareOp::ALWAYS),
-];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct StencilPreset {
-    depth: DepthOnlyState,
-    compare: vk::CompareOp,
-    read_mask: u8,
-    write_mask: u8,
-    // Both faces fail and depth-fail with KEEP. A pass uses REPLACE with
-    // the live context reference, which is not part of this preset.
-    pass: vk::StencilOp,
-}
 
-const RETAIL_STENCIL_DEFAULTS: [StencilPreset; 4] = [
-    stencil_preset(
-        RETAIL_DEPTH_ONLY_DEFAULTS[0],
-        vk::CompareOp::NOT_EQUAL,
-        0xff,
-    ),
-    stencil_preset(
-        RETAIL_DEPTH_ONLY_DEFAULTS[2],
-        vk::CompareOp::NOT_EQUAL,
-        0x00,
-    ),
-    stencil_preset(RETAIL_DEPTH_ONLY_DEFAULTS[7], vk::CompareOp::ALWAYS, 0xff),
-    stencil_preset(RETAIL_DEPTH_ONLY_DEFAULTS[6], vk::CompareOp::ALWAYS, 0xff),
-];
 
-const fn stencil_preset(
-    depth: DepthOnlyState,
-    compare: vk::CompareOp,
-    write_mask: u8,
-) -> StencilPreset {
-    StencilPreset {
-        depth,
-        compare,
-        read_mask: 0xff,
-        write_mask,
-        pass: vk::StencilOp::REPLACE,
-    }
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct RasterPreset {
-    polygons: vk::PolygonMode,
-    cull: vk::CullModeFlags,
-    depth_clamp: bool,
-}
 
-// Each preset uses counterclockwise front faces, zero depth bias, first
-// provoking vertex and zero-to-one clip depth. Line width belongs to the pass.
-const RETAIL_RASTER_DEFAULTS: [RasterPreset; 5] = [
-    raster_preset(vk::PolygonMode::FILL, vk::CullModeFlags::BACK, false),
-    raster_preset(vk::PolygonMode::FILL, vk::CullModeFlags::NONE, false),
-    raster_preset(vk::PolygonMode::FILL, vk::CullModeFlags::NONE, true),
-    raster_preset(vk::PolygonMode::LINE, vk::CullModeFlags::NONE, false),
-    raster_preset(vk::PolygonMode::LINE, vk::CullModeFlags::BACK, false),
-];
 
-const fn raster_preset(
-    polygons: vk::PolygonMode,
-    cull: vk::CullModeFlags,
-    depth_clamp: bool,
-) -> RasterPreset {
-    RasterPreset {
-        polygons,
-        cull,
-        depth_clamp,
-    }
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ChannelWrites {
-    None,
-    Alpha,
-    Rgba,
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct ColorMaskPreset {
-    // Title mask requests and the shared-slot write mask selected by the
-    // interner are separate from the shader's export coverage.
-    requested: [ChannelWrites; 8],
-    shared_writes: ChannelWrites,
-}
 
-impl ColorMaskPreset {
-    fn shared(requested: [ChannelWrites; 8]) -> Self {
-        Self {
-            shared_writes: requested[0],
-            requested,
-        }
-    }
-}
 
-struct StartupFixedDefaults {
-    stencil: [StencilPreset; 4],
-    raster: [RasterPreset; 5],
-    // Numbered by the logical active attachment mask, not a title cache ID.
-    color: [ColorMaskPreset; 256],
-    alpha_only: ColorMaskPreset,
-}
 
-impl StartupFixedDefaults {
-    fn new() -> Self {
-        Self {
-            stencil: RETAIL_STENCIL_DEFAULTS,
-            raster: RETAIL_RASTER_DEFAULTS,
-            color: std::array::from_fn(|mask| {
-                ColorMaskPreset::shared(std::array::from_fn(|slot| {
-                    if mask & (1 << slot) != 0 {
-                        ChannelWrites::Rgba
-                    } else {
-                        ChannelWrites::None
-                    }
-                }))
-            }),
-            alpha_only: ColorMaskPreset::shared([ChannelWrites::Alpha; 8]),
-        }
-    }
-}
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct SamplerPreset {
-    filter: vk::Filter,
-    mipmap: vk::SamplerMipmapMode,
-    address: [vk::SamplerAddressMode; 3],
-    compare: vk::CompareOp,
-    max_lod: f32,
-    // Included in engine identity. Hardware min/max LOD comes from the
-    // separately verified encoded limit, rather than this authored value.
-    authored_limit: f32,
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct BlendEquation {
-    src: vk::BlendFactor,
-    dst: vk::BlendFactor,
-    op: vk::BlendOp,
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct BlendPreset {
-    color: BlendEquation,
-    alpha: BlendEquation,
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct StartupColorState {
-    independent_targets: bool,
-    blends: [Option<BlendPreset>; 8],
-    masks: [u8; 8],
-}
 
-impl From<ColorRecipe> for StartupColorState {
-    fn from(recipe: ColorRecipe) -> Self {
-        let equation = BlendEquation {
-            src: vk::BlendFactor::ONE_MINUS_DST_ALPHA,
-            dst: vk::BlendFactor::DST_ALPHA,
-            op: vk::BlendOp::ADD,
-        };
-        Self {
-            independent_targets: false,
-            blends: recipe.target_blend.map(|blend| match blend {
-                ColorBlend::Disabled => None,
-                ColorBlend::DestinationAlphaAdd => Some(BlendPreset {
-                    color: equation,
-                    alpha: equation,
-                }),
-            }),
-            masks: recipe.target_write_mask,
-        }
-    }
-}
 
-fn intern_startup_color(cache: &mut Vec<StartupColorState>, state: StartupColorState) -> usize {
-    if let Some(slot) = cache.iter().position(|entry| *entry == state) {
-        return slot;
-    }
-    let slot = cache.len();
-    cache.push(state);
-    slot
-}
 
-#[derive(Debug)]
-struct StartupUnlitDraw {
-    raster: RasterPreset,
-    depth: DepthOnlyState,
-    color: usize,
-    technique: Option<usize>,
-}
 
-struct StartupSamplerAndBlend {
-    sampler: SamplerPreset,
-    // Original call order. Each preset applies its equations and RGBA writes
-    // to all bound slots, subject to shader export coverage.
-    blends: [BlendPreset; 12],
-    default_colors: Vec<StartupColorState>,
-    unlit_draw: Option<StartupUnlitDraw>,
-    record_samplers: Vec<SamplerPreset>,
-}
 
-impl StartupSamplerAndBlend {
-    fn new() -> Self {
-        use vk::BlendFactor as F;
-        use vk::BlendOp as O;
-        let equation = |src, dst, op| BlendEquation { src, dst, op };
-        let one = equation(F::ONE, F::ONE, O::ADD);
-        let source_alpha = equation(F::SRC_ALPHA, F::ONE_MINUS_SRC_ALPHA, O::ADD);
-        let premultiplied = equation(F::ONE, F::ONE_MINUS_SRC_ALPHA, O::ADD);
-        let alpha_add = equation(F::SRC_ALPHA, F::ONE, O::ADD);
-        let accumulate_alpha = equation(F::ONE_MINUS_DST_ALPHA, F::ONE, O::ADD);
-        let paired = |equation| BlendPreset {
-            color: equation,
-            alpha: equation,
-        };
-        Self {
-            default_colors: Vec::new(),
-            unlit_draw: None,
-            record_samplers: Vec::new(),
-            sampler: SamplerPreset {
-                filter: vk::Filter::LINEAR,
-                mipmap: vk::SamplerMipmapMode::LINEAR,
-                address: [vk::SamplerAddressMode::REPEAT; 3],
-                compare: vk::CompareOp::NEVER,
-                max_lod: 4095.0 / 256.0,
-                authored_limit: 12.0,
-            },
-            blends: [
-                paired(one),
-                paired(source_alpha),
-                paired(equation(F::ONE, F::ONE, O::SUBTRACT)),
-                paired(equation(F::ONE, F::ONE, O::MIN)),
-                paired(equation(F::ONE, F::ONE, O::MAX)),
-                paired(premultiplied),
-                paired(alpha_add),
-                paired(equation(F::SRC_ALPHA, F::ONE, O::REVERSE_SUBTRACT)),
-                BlendPreset {
-                    color: equation(F::ONE, F::ZERO, O::ADD),
-                    alpha: one,
-                },
-                BlendPreset {
-                    color: source_alpha,
-                    alpha: accumulate_alpha,
-                },
-                BlendPreset {
-                    color: premultiplied,
-                    alpha: accumulate_alpha,
-                },
-                BlendPreset {
-                    color: alpha_add,
-                    alpha: equation(F::ZERO, F::ONE, O::ADD),
-                },
-            ],
-        }
-    }
-}
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct ClearConfiguration {
-    shader: ClearRecipe,
-    writes: ColorMaskPreset,
-    depth_state: DepthOnlyState,
-    raster: RasterPreset,
-    topology: vk::PrimitiveTopology,
-    colors: [Option<vk::Format>; 8],
-    depth: Option<vk::Format>,
-}
 
-fn clear_color_slots(color: vk::Format) -> [Option<vk::Format>; 8] {
-    let mut colors = [None; 8];
-    colors[0] = Some(color);
-    colors
-}
 
-struct StartupClearConfigurations {
-    // Appending never changes the logical identity of an existing preset.
-    // The slot indexes are native and are scoped to this renderer owner.
-    entries: Vec<ClearConfiguration>,
-    order: [usize; 6],
-}
 
-impl StartupClearConfigurations {
-    fn new(base: ClearConfiguration, colors: [vk::Format; 3], depth: vk::Format) -> Result<Self> {
-        let mut entries = Vec::new();
-        entries.try_reserve_exact(6)?;
-        let mut order = [0; 6];
-        for (index, (depth, color)) in [None, Some(depth)]
-            .into_iter()
-            .flat_map(|depth| colors.map(|color| (depth, color)))
-            .enumerate()
-        {
-            let key = ClearConfiguration {
-                depth,
-                colors: clear_color_slots(color),
-                ..base
-            };
-            order[index] = Self::intern(&mut entries, key)?;
-        }
-        Ok(Self { entries, order })
-    }
-
-    fn intern(entries: &mut Vec<ClearConfiguration>, key: ClearConfiguration) -> Result<usize> {
-        if let Some(slot) = entries.iter().position(|existing| *existing == key) {
-            return Ok(slot);
-        }
-        entries.try_reserve(1)?;
-        let slot = entries.len();
-        entries.push(key);
-        Ok(slot)
-    }
-}
 
 /// Intern the clear key selected by the format producer at ELF 0x02F37F00.
 /// The stock effect scan retains its own return value and runs before this.
@@ -3210,12 +2549,6 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
     .unwrap_or(usize::MAX)
 }
 
-struct AnimImgFilterBindings {
-    output_generation: u64,
-    effect_ordinal: usize,
-    technique: Option<u8>,
-    semantics: [Option<SemanticId>; 7],
-}
 
 /// Resolves the regular-renderer AnimImgFilter binding from the retained mounted
 /// startup catalog. The caller must take the original stock call on false.
@@ -3477,7 +2810,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_im(image: *const u8, calle
             "mode-2 startup im has live legacy owners");
         let mut published = STARTUP_JOB_IM.lock().ok().context("mode-2 owner lock poisoned")?;
         ensure!(published.is_none(), "mode-2 startup im owner is already published");
-        let prepared = crate::renderer_memory::with_job_im_upload(|upload| {
+        let prepared = crate::renderer_resources::with_job_im_upload(|upload| {
             prepare_job_im(readiness, ordinal, |description, source| unsafe {
                 create_job_im_textures(upload, description, source)
             })
@@ -3505,10 +2838,6 @@ pub extern "sysv64" fn skylinevice_job_im_is_native() -> bool {
     STARTUP_JOB_IM.lock().map_or(true, |owner| owner.is_some())
 }
 
-static REGULAR_CONTEXT_POOL: Mutex<Option<ModeZeroWorkerPool>> = Mutex::new(None);
-thread_local! {
-    static REGULAR_CONTEXT_KEY: RefCell<Option<ModeZeroWorkerKey>> = const { RefCell::new(None) };
-}
 
 /// # Safety
 /// The matched scheduler supplies the real slot, record address and image.
@@ -3618,12 +2947,6 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_mips(
     .unwrap_or(usize::MAX)
 }
 
-fn scene_extent(fields: &[u8; 14]) -> vk::Extent2D {
-    vk::Extent2D {
-        width: u32::from(u16::from_le_bytes([fields[0], fields[1]])),
-        height: u32::from(u16::from_le_bytes([fields[2], fields[3]])),
-    }
-}
 
 /// Publishes both writable mip views used by the pass at ELF 0x0315E9B0–0x0315EA39.
 ///
@@ -4146,9 +3469,6 @@ fn app_output() -> Result<AppOutputFacts> {
     })
 }
 
-unsafe fn app_title_mode(image: *const u8) -> [u32; 2] {
-    unsafe { image.add(0x0e7c_bae0).cast::<[u32; 2]>().read_unaligned() }
-}
 
 /// # Safety
 /// The pointer must be the current guarded title image on the renderer worker.
@@ -4405,7 +3725,7 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
         crate::startup_reader_chokes::startup_reader_deferred::register_recorder(deferred_recorder)?;
         crate::startup_row181_terrain_copy::register_recorder(deferred_recorder)?;
         crate::startup_row181_terrain_compute::register_recorder(deferred_recorder)?;
-        crate::startup_reader_draws::register_uploader(crate::renderer_memory::frame_upload_slice)?;
+        crate::startup_reader_draws::register_uploader(crate::renderer_resources::frame_upload_slice)?;
         WORKER_CONTEXT.with_borrow_mut(|context| {
             // The replaced device path establishes the first empty deferred
             // bucket (0851C422–0851C46A) and the title slot count (0851C485).
@@ -4444,13 +3764,13 @@ fn deferred_recorder(image: usize, ctx: usize, work: &mut dyn FnMut(&mut crate::
         // All primary render scopes are synchronous within this same exclusive
         // WORKER_CONTEXT borrow and cannot cross a guest continuation.
         let (tls, live_ctx) = unsafe { deferred::guest_thread_context(frame_image) };
-        let device = crate::renderer_memory::with_startup_device(|_, _, d| Ok(d.clone()))?;
+        let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
         deferred::record_on_frame(&mut frame.commands, &device, identity, image, ctx, tls, live_ctx, false, work)
     })
 }
 
 fn reader_recorder(_image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
-    let device = crate::renderer_memory::with_startup_device(|_, _, d| Ok(d.clone()))?;
+    let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let Some(frame) = context.first_frame.as_mut() else { return Ok(false) };
         let Some(active) = frame.commands.active() else { return Ok(false) };
@@ -5009,35 +4329,7 @@ pub extern "sysv64" fn skylinevice_publish_startup_text() -> bool {
     true
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetCurrentProcess() -> isize;
-    fn ReadProcessMemory(
-        process: isize,
-        address: *const u8,
-        buffer: *mut u8,
-        len: usize,
-        read: *mut usize,
-    ) -> i32;
-}
 
-fn read_title_memory(address: *const u8, output: &mut [u8]) -> Result<()> {
-    let mut read = 0;
-    let success = unsafe {
-        ReadProcessMemory(
-            GetCurrentProcess(),
-            address,
-            output.as_mut_ptr(),
-            output.len(),
-            &mut read,
-        )
-    };
-    ensure!(
-        success != 0 && read == output.len(),
-        "unreadable title span at {address:p}"
-    );
-    Ok(())
-}
 
 /// Validate the exact CPU parser output and publish a fenced native atlas.
 #[unsafe(no_mangle)]
@@ -5199,9 +4491,6 @@ pub extern "sysv64" fn skylinevice_publish_startup_font(cpu: usize, wrapper: usi
     true
 }
 
-type ReadTitleTick = unsafe extern "sysv64" fn(*mut u64);
-type SampleTitleTick = unsafe extern "sysv64" fn() -> u64;
-type TitleLockOperation = unsafe extern "sysv64" fn(*mut u8);
 
 unsafe fn frame_ring_lock(image: *mut u8) -> (TitleLockOperation, TitleLockOperation, *mut u8) {
     // The pinned PE has the original recursive lock and unlock at these RVAs.
@@ -5437,13 +4726,6 @@ unsafe fn begin_owned_frame(
     })
 }
 
-unsafe fn regular_frame_admitted(image: *const u8) -> bool {
-    use std::sync::atomic::AtomicU32;
-
-    // ELF 0x0AFAEDF0, as used by the stock acquire and false-release CAS.
-    let admission = unsafe { AtomicU32::from_ptr(image.add(0x0afb_edf0).cast_mut().cast()) };
-    admission.load(Ordering::Acquire) == 4
-}
 
 /// # Safety
 /// The byte-verified shims call this from the staged outer frame, before the

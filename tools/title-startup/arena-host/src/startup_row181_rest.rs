@@ -3,7 +3,7 @@ use crate::vk_device::with_startup_device;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
 use crate::vk_buffers::OwnedBuffer;
-use crate::startup_output::startup_full_effects::full_effects;
+use crate::startup_catalog_access::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
@@ -765,9 +765,9 @@ pub extern "sysv64" fn skylinevice_row181_rest_water_retire(image: usize) -> u32
 //  * page table BA58/BA60: keyed buffer owner + raw-view owner; this module is
 //    the `RootResolver` that lets the raw-view entry claim the keyed root.
 // ---------------------------------------------------------------------------
-use crate::startup_output::startup_transient_transition::{
-    TransientViews, publish_transient_texture, retire_transient_texture,
-};
+use crate::startup_transient_access::TransientViews;
+use crate::startup_transient_access::publish_transient_texture;
+use crate::startup_transient_access::retire_transient_texture;
 use crate::startup_prim_keyedtarget as keyed;
 use crate::startup_prim_rawview::RootBacking;
 use crate::startup_prim_texfamily as tex;

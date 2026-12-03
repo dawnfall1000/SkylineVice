@@ -1,12 +1,8 @@
 //! Native CPU FXDB tables and render-configuration identities. These are not
 //! console stage/pair objects or callable retail render-configuration records.
 //! Install the typed-reader guards before publishing any of these tables.
-use super::{
-    startup_full_effects::effect_readiness,
-    startup_row180_recipe_effects::{
-        skylinevice_row180_recipe_effect_declare, skylinevice_row180_recipe_effect_load,
-    },
-};
+use crate::startup_catalog_access::effect_readiness;
+use super::{startup_row180_recipe_effects::skylinevice_row180_recipe_effect_declare, startup_row180_recipe_effects::skylinevice_row180_recipe_effect_load};
 use super::startup_effect_params::{self, ParameterLayout};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};

@@ -10,7 +10,8 @@ use crate::renderer_memory::startup_geometry_arena::{
 };
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_mode2_geometry::mode2_geometry_rotation;
-use crate::startup_output::{effect_bridge_result, startup_class_zero::verify_class_zero};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_output::startup_class_zero::verify_class_zero;
 
 const PE: usize = 0x10000;
 const SLOTS: usize = 0x0e63_9d00;

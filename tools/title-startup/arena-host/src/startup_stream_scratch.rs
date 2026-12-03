@@ -1,6 +1,7 @@
 //! Resident CPU staging for the alternate streaming worker's scratch scope.
 
-use super::{ARCHIVE_STARTUP, STREAMING_MEMORY};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_archive_mount::STREAMING_MEMORY;
 use crate::startup_apr_bank::{
     CompletionDependency, LaneToken, OperationFailure, OperationReceipt,
 };

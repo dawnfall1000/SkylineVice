@@ -2,11 +2,8 @@
 
 use super::{MAIN_PHASE, MAIN_ROOT, MAIN_SELECTOR, main_postfx};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_output::{
-    effect_bridge_result,
-    startup_blur_effect::blur_recipe_inputs,
-    startup_row179_recipe_states::{Row179VertexLayout, common_vertex_layout},
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_output::{startup_blur_effect::blur_recipe_inputs, startup_row179_recipe_states::Row179VertexLayout, startup_row179_recipe_states::common_vertex_layout};
 use crate::startup_postfx_history_pair::postfx_history_views;
 use crate::startup_targets::startup_display_direct::display_root;
 use anyhow::{Context, Result, ensure};

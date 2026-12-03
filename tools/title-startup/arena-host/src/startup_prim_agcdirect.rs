@@ -1,6 +1,6 @@
 //! Engine-side frontiers for the regular frame's CPU wrapper and flip pacing.
 
-use super::WORKER_CONTEXT;
+use crate::startup_worker_context::WORKER_CONTEXT;
 
 /// True replays stock; false traps before any unported cleanup/callback.
 /// Do not require regular admission here: losing admission must not allow

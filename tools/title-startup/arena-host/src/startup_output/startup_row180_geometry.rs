@@ -1,6 +1,6 @@
 //! Four authored mesh builders reached from the row 180 initializer.
 
-use super::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use crate::{
     vk_device::with_startup_device,
     vk_buffers::OwnedBuffer,

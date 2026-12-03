@@ -1,6 +1,7 @@
 //! Raw mounted TXD transfer at the engine's ordered scatter producer.
 
-use super::{ARCHIVE_STARTUP, startup_stream_scratch::pin_scratch_read};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use super::startup_stream_scratch::pin_scratch_read;
 use crate::engine_streaming::open_registered_apr_file;
 use crate::startup_apr_bank::{
     BankError, CompletionDependency, OperationFailure, OperationReceipt,

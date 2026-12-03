@@ -17,7 +17,7 @@ use crate::{
     vk_device::with_startup_device,
     vk_buffers::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
-    startup_output::effect_bridge_result,
+    startup_guard_log::effect_bridge_result,
     stream_upload::{AccessScope, BufferTarget, UploadCopy, UploadPoint},
 };
 use anyhow::{Context, Result, ensure};

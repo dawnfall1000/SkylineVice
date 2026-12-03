@@ -44,7 +44,7 @@ use crate::startup_callback_render::{
     PROGRESS_VERTEX_BYTES, PROGRESS_VERTEX_COUNT, ProgressPipeline, ProgressState,
     ProgressTransforms, ProgressVertices,
 };
-use crate::startup_font_atlas::OwnedBuffer;
+use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameGeneration, RecordingFrame};
 use crate::startup_ui_draw::ui_rectangles;
 

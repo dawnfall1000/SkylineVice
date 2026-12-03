@@ -1,7 +1,12 @@
-use super::{
-    ARCHIVE_STARTUP, DepthOnlyState, IM_POST_PRESENT_TECHNIQUES, RETAIL_DEPTH_ONLY_DEFAULTS,
-    RETAIL_RASTER_DEFAULTS, RasterPreset, StartupColorState, effect_bridge_result, name_hash,
-};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_archive_mount::IM_POST_PRESENT_TECHNIQUES;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::StartupColorState;
+use crate::startup_effect_db::name_hash;
+use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, ensure};
@@ -26,7 +31,7 @@ struct TxdImRecipe {
     engine_flags: u16,
 }
 
-pub(super) struct TxdImRecipes {
+pub(crate) struct TxdImRecipes {
     readiness: Arc<EffectReadiness>,
     entries: [Option<TxdImRecipe>; 2],
 }

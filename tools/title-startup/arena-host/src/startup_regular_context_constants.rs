@@ -3,9 +3,10 @@
 //! The mounted `im` declarations name both keys. The full catalog additionally
 //! declares the 0xA0 record for `postfx`, `postfx_lut` and the LUT bake compute stage.
 
-use super::{
-    WORKER_CONTEXT, effect_bridge, regular_frame_admitted, startup_full_effects::full_effects,
-};
+use crate::startup_guard_log::effect_bridge;
+use crate::startup_worker_context::WORKER_CONTEXT;
+use crate::startup_catalog_access::full_effects;
+use crate::startup_title_memory::regular_frame_admitted;
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
 use anyhow::{Context, Result, ensure};
 use std::ops::Range;
@@ -21,7 +22,7 @@ pub(super) struct TransientConstant<const N: usize> {
 }
 
 #[derive(Debug)]
-pub(super) struct RegularContextConstants {
+pub(crate) struct RegularContextConstants {
     // Alternate table: 0x00090520 / 0x009308D0. Sixteen-byte elements.
     pub(super) alternate: Option<TransientConstant<0xA0>>,
     // Ordinary table: 0x00090C10 / 0x0092E0D0. One 0x68-byte element.

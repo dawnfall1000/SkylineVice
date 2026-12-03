@@ -1,8 +1,8 @@
 //! Rotating structured records created by the title at ELF 02F35438.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_font_atlas::OwnedBuffer;
-use crate::startup_output::effect_bridge_result;
+use crate::vk_device::with_startup_device;
+use crate::vk_buffers::OwnedBuffer;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};

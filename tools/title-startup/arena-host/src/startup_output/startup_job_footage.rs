@@ -1,6 +1,7 @@
 //! Footage state for the dynamically allocated row-179 post-effects owner.
 
-use super::{ARCHIVE_STARTUP, effect_bridge_result};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_guard_log::effect_bridge_result;
 use super::startup_job_footage_sweep::JobFootageSweep;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_footage::FootageOwner;

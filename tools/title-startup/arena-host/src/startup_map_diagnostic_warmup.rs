@@ -5,7 +5,8 @@ use super::{
     RETAIL_RASTER_DEFAULTS, attachments, effect_bridge_result, registered_vertex,
 };
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_output::{BlendEquation, BlendPreset};
+use crate::startup_fixed_state_presets::BlendEquation;
+use crate::startup_fixed_state_presets::BlendPreset;
 use anyhow::{Context, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};

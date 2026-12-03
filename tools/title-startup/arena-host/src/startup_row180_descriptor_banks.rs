@@ -6,7 +6,7 @@
 use crate::renderer_resources::with_startup_row180_descriptor_banks;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::{BTreeMap, BTreeSet};

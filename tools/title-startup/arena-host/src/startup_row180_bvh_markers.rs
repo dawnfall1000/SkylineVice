@@ -1,7 +1,7 @@
 //! The three completion-label registrations following the row 180 BVH declaration.
 
 use crate::startup_lod_resources::LodMarkerRecipe;
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};

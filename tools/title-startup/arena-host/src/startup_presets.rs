@@ -4,7 +4,7 @@
 //! row override, and inserts the path and effect mask into its CPU maps.
 //! The retained effect for a native row lives here alongside that shell.
 
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_preset_effect::{ResolvedPresetEffect, resolve_preset_effect};
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, btree_map::Entry};

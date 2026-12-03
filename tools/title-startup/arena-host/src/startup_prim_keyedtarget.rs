@@ -38,9 +38,9 @@
 //! caller unchanged. Existing per-callsite owners are excluded by exact return word.
 
 use crate::vk_device::with_startup_device;
-use crate::startup_output::startup_transient_transition::{
-    TransientViews, publish_transient_texture, retire_transient_texture,
-};
+use crate::startup_transient_access::TransientViews;
+use crate::startup_transient_access::publish_transient_texture;
+use crate::startup_transient_access::retire_transient_texture;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;

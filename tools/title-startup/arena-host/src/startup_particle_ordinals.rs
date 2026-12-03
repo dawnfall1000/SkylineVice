@@ -6,7 +6,7 @@
 //! Context constant-buffer bindings at 0x00268379, 0x00B72C0D and 0x08D2E4E0
 //! consume the root at 0x0E7744E0. The DF69 state buffers have separate owners.
 
-use super::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use super::startup_particle_effects::skylinevice_startup_particle_effects_native;
 use crate::stream_upload::with_eager_texture_upload;
 use crate::vk_buffers::OwnedBuffer;

@@ -3,10 +3,9 @@
 use crate::startup_deferred_declarations::{stock_cache_has_selected_key, technique_hashes};
 use crate::startup_effect_db::{Effect, EffectCatalog, name_hash};
 use crate::startup_effect_semantics::EffectSemantics;
-use crate::startup_output::{
-    effect_bridge_result,
-    startup_full_effects::{FullEffectCatalog, full_effects},
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::FullEffectCatalog;
+use crate::startup_catalog_access::full_effects;
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 

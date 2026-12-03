@@ -1,6 +1,7 @@
 //! CPU declaration for the row 180 BVH callback table.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::full_effects;
 use crate::startup_effect_db::EffectCatalog;
 use crate::startup_effect_readiness::StageId;
 use crate::startup_effect_semantics::SemanticId;

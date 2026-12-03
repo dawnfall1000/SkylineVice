@@ -1,7 +1,8 @@
 use crate::{
     vk_device::with_startup_device,
     vk_buffers::OwnedBuffer,
-    startup_output::{effect_bridge_result, skylinevice_startup_particle_effects_native},
+    startup_guard_log::effect_bridge_result,
+    startup_output::skylinevice_startup_particle_effects_native,
 };
 use anyhow::{Context, Result, ensure};
 use ash::vk;

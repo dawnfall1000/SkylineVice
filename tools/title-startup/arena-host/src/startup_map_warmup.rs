@@ -1,12 +1,18 @@
 //! CPU render-configuration warmup after the original map stream request.
 
-use super::{
-    ARCHIVE_STARTUP, BlendPreset, DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS,
-    RETAIL_RASTER_DEFAULTS, RETAIL_STENCIL_DEFAULTS, RasterPreset, RecipeRegistration,
-    StartupSamplerAndBlend, StencilPreset, effect_bridge_result,
-    startup_full_effects::full_effects,
-    startup_map_warmup_selection::{prepare_hd_buildings, select_technique_row},
-};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_default_tail::RecipeRegistration;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::BlendPreset;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_STENCIL_DEFAULTS;
+use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
+use crate::startup_fixed_state_presets::StencilPreset;
+use crate::startup_fixed_state_presets::RasterPreset;
+use crate::startup_catalog_access::full_effects;
+use super::{startup_map_warmup_selection::prepare_hd_buildings, startup_map_warmup_selection::select_technique_row};
 use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
 use crate::startup_map_effects::{MapEffect, map_effect};

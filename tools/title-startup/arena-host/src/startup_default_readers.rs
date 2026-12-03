@@ -1,7 +1,10 @@
 //! Engine defaults borrowed by the billboard initializer. AGC descriptor
 //! numbers and GPU addresses never escape into the native recipe.
 
-use super::{ARCHIVE_STARTUP, DefaultTexture, DefaultViewId, SAMPLED_DEFAULTS};
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_archive_mount::DefaultViewId;
+use crate::startup_default_textures::DefaultTexture;
+use super::SAMPLED_DEFAULTS;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::{collections::BTreeSet, sync::Arc};
@@ -14,7 +17,7 @@ const C28_ACTIVE_BILLBOARDS: usize = 0x0bf2_af94;
 const C28_COLD_WORDS: usize = 2 * 0x1400;
 const C28_RETIRE: u32 = 0x0699_ec2b;
 
-pub(super) struct DefaultReaderState {
+pub(crate) struct DefaultReaderState {
     image: usize,
     // CPU records can move when the title grows the bank. Use its ordinal,
     // never the initial storage address, to identify the three sampled lanes.

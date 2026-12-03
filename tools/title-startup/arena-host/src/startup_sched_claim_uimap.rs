@@ -2,7 +2,8 @@
 
 use crate::startup_claim_uimap::publish_claim_uimap;
 use crate::startup_map_effects::{MapEffect, map_effect};
-use crate::startup_output::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_catalog_access::full_effects;
 use anyhow::ensure;
 
 const LEGACY_EFFECT: usize = 0x0e77_9458;

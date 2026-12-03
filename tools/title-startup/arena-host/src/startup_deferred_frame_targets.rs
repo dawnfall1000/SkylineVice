@@ -2,10 +2,10 @@
 
 use super::{AttachmentBinding, AttachmentSpec, OwnedAttachment, OwnedImageView, StartupClear};
 use crate::vk_device::with_startup_device;
-use crate::startup_output::effect_bridge_result;
-use crate::startup_output::startup_transient_transition::{
-    TransientViews, publish_transient_texture, retire_transient_texture,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_transient_access::TransientViews;
+use crate::startup_transient_access::publish_transient_texture;
+use crate::startup_transient_access::retire_transient_texture;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeSet;

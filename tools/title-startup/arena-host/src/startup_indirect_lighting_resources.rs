@@ -1,8 +1,8 @@
 //! Native ownership for the four indirect-lighting startup buffers.
 
-use super::{
-    effect_bridge_result, read_title_memory, startup_indirect_lighting::selectors_are_native,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_title_memory::read_title_memory;
+use super::startup_indirect_lighting::selectors_are_native;
 use crate::vk_device::with_startup_device;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};

@@ -50,7 +50,7 @@ use super::placement_plan::{AliasRequest, PlanError, Request, plan_aliasing};
 use super::{PlannerPool, TEXTURES, TransientTexture, backing_id, read};
 use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::startup_output::effect_bridge_result;
+use crate::startup_guard_log::effect_bridge_result;
 use crate::vk_formats::{
     EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk, sampled_recipe_format_to_vk,
 };

@@ -1,13 +1,17 @@
 //! Mounted TrailIntersect declaration from startup job 038ACC24.
 
-use super::startup_full_effects::{FullEffectCatalog, full_effects};
+use crate::startup_catalog_access::FullEffectCatalog;
+use crate::startup_catalog_access::full_effects;
 use super::startup_row179_recipe_states::{
     Row179VertexLayout, TrailDepth, TrailStates, trail_states,
 };
-use super::{
-    BlendPreset, DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
-    StartupSamplerAndBlend, effect_bridge_result,
-};
+use crate::startup_guard_log::effect_bridge_result;
+use crate::startup_fixed_state_presets::BlendPreset;
+use crate::startup_fixed_state_presets::DepthOnlyState;
+use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;
+use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
+use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
+use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::SemanticId;
