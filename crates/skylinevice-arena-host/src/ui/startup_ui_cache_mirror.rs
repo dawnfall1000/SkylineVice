@@ -14,8 +14,8 @@
 //! accounting, eviction all run unchanged) and mirrors the finished entry
 //! ranges into one persistently mapped Vulkan buffer per page record:
 //!
-//! * `publish_after_miss` (tap op 7 at `00515644`, after `02FE2440` returned
-//!   success; `R15` = batch, entry = `[batch+20]`) copies the converted vertex
+//! * `publish_after_miss` (tap op 7 at `02FE2B29`, with the stock success
+//!   result in AL and batch from `[RBP-0x170]`) copies the converted vertex
 //!   bytes and the already-rebased UINT16 indices from the CPU page into the
 //!   mirror at the same page offsets, so stream offset and first index keep
 //!   their engine meaning. Nothing is converted here, so the stock conversion
@@ -27,10 +27,9 @@
 //!   entry's ranges when the title retires the cache entry.
 //!
 //! Lifetime: the buffer is shared by `Arc`; each resolution hands the reader a
-//! clone as its lease, which a recording retains until its fence. Overwriting a
-//! range with different bytes while a lease is outstanding allocates a fresh
-//! buffer (copy-on-write), so an in-flight frame keeps the bytes it was
-//! recorded against. Growth does the same.
+//! clone as its lease, which a recording retains until its fence. The generic
+//! reader leases the whole page, so any write to a leased page needs a fresh
+//! buffer, including reuse of a range that the CPU cache has retired.
 //!
 //! Lock order: renderer pool (`with_startup_device`) first, then `PAGES`. The
 //! resolver takes only `PAGES`. No engine call is made with either held.
@@ -172,7 +171,6 @@ unsafe fn sync_range(
         pages.insert(key, Page { base, mirror, ranges: Vec::new() });
     }
     let page = pages.get_mut(&key).context("UI cache page vanished")?;
-    let overlapping = page.ranges.iter().any(|r| r.overlaps(range));
     let identical = page.ranges.contains(&range)
         && unsafe { std::slice::from_raw_parts(page.mirror.ptr.add(range.offset as usize), range.len as usize) == cpu(base, range) };
     if identical {
@@ -180,13 +178,20 @@ unsafe fn sync_range(
     }
     let leased = Arc::strong_count(&page.mirror) > 1;
     let grow = end > page.mirror.capacity;
-    if grow || (overlapping && leased) {
-        // Fresh buffer; keep only the published ranges the new one does not replace.
+    if grow || leased {
+        // A retired range can be reused before the frame that read it has
+        // completed. Never write into a buffer still held by a reader.
         let capacity = if grow { capacity_for(end) } else { page.mirror.capacity };
         let fresh = unsafe { Mirror::allocate(device, memory, capacity)? };
         page.ranges.retain(|r| !r.overlaps(range));
         for kept in &page.ranges {
-            unsafe { fill(&fresh, page.base, *kept) };
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    page.mirror.ptr.add(kept.offset as usize),
+                    fresh.ptr.add(kept.offset as usize),
+                    kept.len as usize,
+                );
+            }
         }
         page.mirror = fresh;
     } else {
@@ -246,8 +251,8 @@ unsafe fn read_entry(entry: usize) -> Result<Entry> {
     }
 }
 
-/// Tap op 7 at `00515644`. `batch` is the preserved `R15` of the caller,
-/// `regs` the saved register block (`regs[8]` = RAX, AL = miss result).
+/// Tap op 7 at `02FE2B29`. `batch` is the packer's saved RDX at
+/// `[RBP-0x170]`; `regs[8]` is the stock result register (AL).
 pub(crate) unsafe fn publish_after_miss(image: usize, regs: *const usize, batch: usize) -> Result<()> {
     unsafe {
         if *regs.add(F_RAX) as u8 == 0 || batch == 0 {
@@ -280,9 +285,18 @@ pub(crate) unsafe fn withdraw_on_retire(image: usize, entry: usize) -> Result<()
         };
         let mut pages = PAGES.lock().ok().context("UI cache mirror poisoned")?;
         let Some(pages) = pages.as_mut() else { return Ok(()) };
-        for (record, range) in [(e.vertex_record, e.vertex), (e.index_record, e.index)] {
-            if let Some(page) = pages.get_mut(&(image, record)) {
+        for (record, base, range) in [
+            (e.vertex_record, e.vertex_base, e.vertex),
+            (e.index_record, e.index_base, e.index),
+        ] {
+            let key = (image, record);
+            if let Some(page) = pages.get_mut(&key).filter(|page| page.base == base) {
                 page.ranges.retain(|r| *r != range);
+                if page.ranges.is_empty() {
+                    // Detach the identity immediately; outstanding recordings
+                    // own their Arc independently of the guest cache.
+                    pages.remove(&key);
+                }
             }
         }
         Ok(())

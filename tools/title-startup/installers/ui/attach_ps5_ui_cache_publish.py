@@ -1,8 +1,8 @@
 """UI mesh-cache page mirror taps (ELF VAs; r23-p5). Both always replay stock.
 
-Op 7 at 00515644 runs after the stock miss producer 02FE2440 returned and
-mirrors the finished cache entry ([batch+20], batch = preserved R15) into the
-native page buffers. Op 8 at 02979DE0 (RDI = entry) withdraws a retired entry.
+Op 7 at 02FE2B29 runs at the stock packer's shared epilogue, after the
+stack-canary check. AL is the stock result; [RBP-0x170] is the original batch,
+including the alternate 00516762 caller. Op 8 at 02979DE0 withdraws an entry.
 Both ride the existing `skylinevice_sf_publish` export (no new export). Install
 after attach_ps5_ui_batches' byte check: those anchors cover 00515675 and
 02979DE0 and are unchanged by these windows.
@@ -24,12 +24,12 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 EXPORT = b"skylinevice_sf_publish"
 OP_PUBLISH = 7
 OP_RETIRE = 8
-# (ELF VA, original bytes, op, RCX argument, relocate=(disp_offset, rip_end) or None)
+# (ELF VA, original bytes, op, RCX argument)
 SITES = (
-    # test al,al ; je 005156F9 -- R15 (callee-saved, untouched by the save block) = batch.
-    (0x00515644, "84c00f84ad000000", OP_PUBLISH, "4c89f9", (4, 8)),
-    # push rbp; mov rbp,rsp; push r15; push r14; push r13; push r12 -- position independent.
-    (0x02979DE0, "554889e54157415641554154", OP_RETIRE, "31c9", None),
+    # add rsp,0x188 -- the packer saved its RDX batch at [RBP-0x170].
+    (0x02FE2B29, "4881c488010000", OP_PUBLISH, "488b8d90feffff"),
+    # push rbp; mov rbp,rsp; push r15; push r14; push r13; push r12.
+    (0x02979DE0, "554889e54157415641554154", OP_RETIRE, "31c9"),
 )
 
 
@@ -40,7 +40,7 @@ def install_ui_cache_publish(scene_code, scene_code_rva, export_iat_rva, app_ret
     iats = {"bridge": export_iat_rva(EXPORT)}
     fragment = bytearray()
     patches = []
-    for va, raw, op, rcx, relocate in SITES:
+    for va, raw, op, rcx in SITES:
         entry = scene_code_rva + len(scene_code) + len(fragment)
         t = _Thunk(entry, _pe(va), raw, iats)
         t.image()                                    # RDI = image
@@ -48,7 +48,7 @@ def install_ui_cache_publish(scene_code, scene_code_rva, export_iat_rva, app_ret
         t.emit("488b942400020000" + rcx)             # RDX = saved regs; RCX = per-site argument
         t.call("bridge")
         t.restore()
-        t.replay(*(relocate or ()))
+        t.replay()
         fragment.extend(t.finish())
         patches.append((_pe(va), raw, entry, b"\xe9"))
     for patch in patches:
