@@ -298,6 +298,9 @@ pub(crate) mod startup_cmd_recorders;
 #[allow(dead_code)]
 #[path = "abi/startup_lane_tickets_facade.rs"]
 pub(crate) mod startup_lane_tickets;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_sync_owner_facade.rs"]
+mod startup_sync_owner;
 #[path = "sched/startup_row181_indices.rs"]
 mod startup_row181_indices;
 #[path = "sched/startup_row181_vertices.rs"]

@@ -1,0 +1,1134 @@
+//! Native owner of the engine's GPU synchronisation primitives (round 21, p9).
+//!
+//! Retail ELF VAs in comments; staged PE RVA = VA + 0x10000. Console half
+//! replaced: the packets `sceAgcDcbAcquireMem`, `DcbEventWrite`, `CbReleaseMem`,
+//! `DcbWaitRegMem`, `DcbStallCommandBufferParser`, `DcbWaitUntilSafeForRendering`
+//! and the patch calls `sceAgcAcquireMemSetEngine`,
+//! `sceAgcQueueEndOfPipeActionPatchAddress/Data`. Engine meaning kept: the
+//! decoded arguments (engine, cache operation, GCR mask, label, value, compare
+//! function, event type) and the original continuation (the return value is a
+//! packet pointer the engine stores and later patches, so every call returns a
+//! *phantom packet* from a pool this module owns).
+//!
+//! Vulkan mapping (one table, `lower_*`):
+//!   * AcquireMem / cache-flush events / ReleaseMem with a GCR action
+//!     -> `vkCmdPipelineBarrier2` memory barrier ALL_COMMANDS(write) ->
+//!     ALL_COMMANDS(read|write), recorded into the active primary recording.
+//!   * partial-flush events (CS/VS/PS) -> execution-only barrier.
+//!   * ReleaseMem label writes (data select 1/2/3) -> a `LabelBoard` entry.
+//!     The label cell is guest memory, so the write is performed by the host
+//!     when the lane-0 timeline value of the submission that carries the
+//!     recording completes (never earlier than the GPU work it follows).
+//!   * WaitRegMem -> satisfied by recording order when this owner has recorded
+//!     a write to that label that satisfies the compare function; otherwise a
+//!     focused stop (a CPU- or other-queue-produced label needs a host-signalled
+//!     timeline wait that this owner does not claim).
+//!   * StallCommandBufferParser, WaitUntilSafeForRendering -> no Vulkan
+//!     equivalent: the command processor has no parser to stall, and the output
+//!     slot reuse protection is the native swapchain acquire (see
+//!     docs/ps5-first-primary-output.md).
+//!
+//! Status protocol of the call-site export: 0 replays the stock call, 1 the
+//! native arm handled it (RAX = phantom packet or patch status), anything else
+//! stops at the focused UD2. Legacy (`[E3BF118] != 0`) always replays stock.
+//!
+//! Also here: `PauseGuard`, the bounded engine-watchdog bracket used by the
+//! frame retire wait (RetireRetailFrameResultAndAdvance 0852235D -> 02DE7C20
+//! -> 00255CC0), see `startup_frame_completion::frame_completion_wait`.
+
+use anyhow::{Context, Result, bail, ensure};
+use ash::vk;
+use std::collections::{HashMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use crate::startup_frame_completion::{join, query_completion};
+
+// ELF E3BF118 (label array base, zero natively) and E0E75CC (engine pump pause
+// guard, `lock inc/dec dword`), plus the PE delta.
+const LABEL_BASE_RVA: usize = 0x0e3c_f118;
+const LAST_STAMP_RVA: usize = 0x0e3c_ed00;
+const PAUSE_GUARD_RVA: usize = 0x0e0f_75cc;
+
+pub const K_ACQUIRE: u32 = 1;
+pub const K_EVENT: u32 = 2;
+pub const K_RELEASE: u32 = 3;
+pub const K_WAIT_REG_MEM: u32 = 4;
+pub const K_WAIT_SAFE: u32 = 5;
+pub const K_STALL: u32 = 6;
+pub const K_SET_ENGINE: u32 = 7;
+pub const K_EOP_ADDRESS: u32 = 8;
+pub const K_EOP_DATA: u32 = 9;
+
+// ---------------------------------------------------------------------------
+// Barrier lowering
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BarrierPlan {
+    pub src_stage: vk::PipelineStageFlags2,
+    pub src_access: vk::AccessFlags2,
+    pub dst_stage: vk::PipelineStageFlags2,
+    pub dst_access: vk::AccessFlags2,
+    pub reason: &'static str,
+}
+
+impl BarrierPlan {
+    /// Cache flush/invalidate: make all earlier writes visible to all later
+    /// work. A superset of every GCR / CB / DB cache action.
+    pub const MEMORY: Self = Self {
+        src_stage: vk::PipelineStageFlags2::ALL_COMMANDS,
+        src_access: vk::AccessFlags2::MEMORY_WRITE,
+        dst_stage: vk::PipelineStageFlags2::ALL_COMMANDS,
+        dst_access: vk::AccessFlags2::from_raw(
+            vk::AccessFlags2::MEMORY_READ.as_raw() | vk::AccessFlags2::MEMORY_WRITE.as_raw(),
+        ),
+        reason: "cache acquire/flush",
+    };
+    /// Partial flush: execution dependency only.
+    pub const EXECUTION: Self = Self {
+        src_stage: vk::PipelineStageFlags2::ALL_COMMANDS,
+        src_access: vk::AccessFlags2::NONE,
+        dst_stage: vk::PipelineStageFlags2::ALL_COMMANDS,
+        dst_access: vk::AccessFlags2::NONE,
+        reason: "partial flush",
+    };
+    /// Queue-order wait on a label this owner already recorded.
+    pub const ORDER: Self = Self {
+        reason: "label wait satisfied by recording order",
+        ..Self::MEMORY
+    };
+
+    /// # Safety
+    /// `command` is recording on `device`, outside a rendering scope, and the
+    /// device enabled synchronization2.
+    pub unsafe fn record(&self, device: &ash::Device, command: vk::CommandBuffer) {
+        let barrier = [vk::MemoryBarrier2::default()
+            .src_stage_mask(self.src_stage)
+            .src_access_mask(self.src_access)
+            .dst_stage_mask(self.dst_stage)
+            .dst_access_mask(self.dst_access)];
+        unsafe {
+            device.cmd_pipeline_barrier2(
+                command,
+                &vk::DependencyInfo::default().memory_barriers(&barrier),
+            )
+        };
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventClass {
+    /// 0x07 CS, 0x0F VS, 0x10 PS partial flush (AnyPS5 gives exactly these
+    /// three the 0x400 event index).
+    PartialFlush,
+    /// Cache flush / invalidate class. 0x14, 0x16 and 0x31 are the AMD
+    /// CACHE_FLUSH* events. 0x2B..=0x2E are the events the engine brackets its
+    /// deferred-group fence with (000227E0 at 00022F3E/6D/89); their exact AMD
+    /// names are not verified here, so they are admitted only because every
+    /// member of this class lowers to the same superset barrier.
+    CacheFlush,
+}
+
+/// None: refuse. 0x38/0x39 write an address (pixel pipe statistics), which has
+/// no owner here.
+pub fn classify_event(kind: u8) -> Option<EventClass> {
+    match kind {
+        0x07 | 0x0f | 0x10 => Some(EventClass::PartialFlush),
+        0x14 | 0x16 | 0x2b..=0x2e | 0x31 => Some(EventClass::CacheFlush),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct AcquireMem {
+    pub engine: u8,
+    pub cb_db_op: u32,
+    pub gcr: u32,
+    pub base: u64,
+    pub size: u64,
+    pub poll: u32,
+}
+
+/// Every acquire is a cache invalidate/flush over a range. Vulkan barriers
+/// are not ranged for memory dependencies, so the plan is the global one.
+pub fn lower_acquire(a: &AcquireMem) -> Result<BarrierPlan> {
+    ensure!(a.engine <= 1, "acquire engine {} is neither PFP nor ME", a.engine);
+    Ok(BarrierPlan::MEMORY)
+}
+
+pub fn lower_event(kind: u8) -> Result<BarrierPlan> {
+    match classify_event(kind).with_context(|| format!("unowned event type {kind:#x}"))? {
+        EventClass::PartialFlush => Ok(BarrierPlan::EXECUTION),
+        EventClass::CacheFlush => Ok(BarrierPlan::MEMORY),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Compare functions (PM4 WAIT_REG_MEM numbering, checked <= 6 by AnyPS5)
+
+/// 0 always, 1 <, 2 <=, 3 ==, 4 !=, 5 >=, 6 >. The mask applies to the value.
+pub fn compare(func: u8, value: u64, reference: u64, mask: u64) -> Option<bool> {
+    let v = value & mask;
+    Some(match func {
+        0 => true,
+        1 => v < reference,
+        2 => v <= reference,
+        3 => v == reference,
+        4 => v != reference,
+        5 => v >= reference,
+        6 => v > reference,
+        _ => return None,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Release (label) decode
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelValue {
+    U32(u32),
+    U64(u64),
+    /// GPU clock (100 MHz) taken when the submission retires.
+    Timestamp,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ReleaseMem {
+    pub action: u8,
+    pub gcr: u16,
+    pub dst: u8,
+    pub cache: u8,
+    pub address: u64,
+    pub select: u8,
+    pub data: u64,
+    pub gds_offset: u16,
+    pub gds_size: u16,
+    pub interrupt: u8,
+    pub context: u32,
+}
+
+impl ReleaseMem {
+    /// Mirrors the argument contract AnyPS5 enforces for `sceAgcCbReleaseMem`.
+    pub fn validate(&self) -> Result<()> {
+        ensure!(self.action <= 0x3f, "release action {:#x}", self.action);
+        ensure!(
+            self.select <= 3 || self.select == 5,
+            "release data select {}",
+            self.select
+        );
+        ensure!(self.interrupt <= 4, "release interrupt {}", self.interrupt);
+        ensure!(self.context <= 0x07ff_ffff, "release interrupt context");
+        Ok(())
+    }
+
+    pub fn label_value(&self) -> Result<Option<LabelValue>> {
+        Ok(match self.select {
+            0 => None,
+            1 => {
+                ensure!(self.data <= u64::from(u32::MAX), "32-bit label data");
+                Some(LabelValue::U32(self.data as u32))
+            }
+            2 => Some(LabelValue::U64(self.data)),
+            3 => Some(LabelValue::Timestamp),
+            s => bail!("release data select {s} (GDS) has no native owner"),
+        })
+    }
+
+    pub fn aligned_address(&self) -> u64 {
+        let align = if matches!(self.select, 2 | 3) { 8 } else { 4 };
+        self.address & !(align - 1)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Label board
+
+#[derive(Clone, Copy, Debug)]
+struct Entry {
+    id: u64,
+    address: u64,
+    value: LabelValue,
+    /// Lane-0 stamp of the carrying submission; None while recording.
+    stamp: Option<u64>,
+}
+
+/// Pending host-visible label writes of recorded releases. Entries are keyed by
+/// the phantom packet that produced them, so a later address/data patch
+/// replaces the earlier decision instead of adding a second write.
+#[derive(Default)]
+pub struct LabelBoard {
+    entries: Vec<Entry>,
+    /// Last value recorded per label, whether or not it has retired.
+    history: HashMap<u64, u64>,
+}
+
+impl LabelBoard {
+    pub fn upsert(&mut self, id: u64, address: u64, value: LabelValue) {
+        let recorded = match value {
+            LabelValue::U32(v) => u64::from(v),
+            LabelValue::U64(v) => v,
+            LabelValue::Timestamp => u64::MAX,
+        };
+        self.history.insert(address, recorded);
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.id == id) {
+            entry.address = address;
+            entry.value = value;
+        } else {
+            self.entries.push(Entry { id, address, value, stamp: None });
+        }
+    }
+
+    /// Bind everything recorded so far to the submission that carries it.
+    pub fn bind_unbound(&mut self, stamp: u64) -> usize {
+        let mut n = 0;
+        for entry in self.entries.iter_mut().filter(|e| e.stamp.is_none()) {
+            entry.stamp = Some(stamp);
+            n += 1;
+        }
+        n
+    }
+
+    /// The recording was discarded: its labels are never written.
+    pub fn drop_unbound(&mut self) -> usize {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.stamp.is_some());
+        before - self.entries.len()
+    }
+
+    pub fn recorded(&self, address: u64) -> Option<u64> {
+        self.history.get(&address).copied()
+    }
+
+    pub fn pending(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn has_bound(&self) -> bool {
+        self.entries.iter().any(|e| e.stamp.is_some())
+    }
+
+    /// Write every entry whose submission completed, in recording order.
+    pub fn retire(
+        &mut self,
+        complete: &dyn Fn(u64) -> bool,
+        clock: &dyn Fn() -> u64,
+        write: &mut dyn FnMut(u64, LabelValue, u64),
+    ) -> usize {
+        let mut done = 0;
+        self.entries.retain(|entry| {
+            let Some(stamp) = entry.stamp else { return true };
+            if !complete(stamp) {
+                return true;
+            }
+            let value = if entry.value == LabelValue::Timestamp { clock() } else { 0 };
+            write(entry.address, entry.value, value);
+            done += 1;
+            false
+        });
+        done
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Phantom packets
+
+const SLOTS: usize = 4096;
+const SLOT_BYTES: usize = 64;
+
+#[derive(Clone, Copy, Debug)]
+enum Packet {
+    Acquire { engine: u8 },
+    Event,
+    Release(ReleaseState),
+    Wait,
+    Safe,
+    Stall,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ReleaseState {
+    rel: ReleaseMem,
+    address: Option<u64>,
+    data: u64,
+}
+
+struct Slot {
+    id: u64,
+    packet: Packet,
+}
+
+/// Stable addresses the engine can hold and patch. Layout of the pool memory is
+/// not a console encoding; only the pointer identity matters.
+pub struct PacketPool {
+    memory: Box<[u8]>,
+    slots: Vec<Option<Slot>>,
+    next: usize,
+    ids: u64,
+}
+
+impl Default for PacketPool {
+    fn default() -> Self {
+        Self {
+            memory: vec![0u8; SLOTS * SLOT_BYTES].into_boxed_slice(),
+            slots: (0..SLOTS).map(|_| None).collect(),
+            next: 0,
+            ids: 0,
+        }
+    }
+}
+
+impl PacketPool {
+    fn alloc(&mut self, packet: Packet) -> (u64, usize) {
+        let index = self.next;
+        self.next = (self.next + 1) % SLOTS;
+        self.ids += 1;
+        self.slots[index] = Some(Slot { id: self.ids, packet });
+        (self.ids, self.memory.as_ptr() as usize + index * SLOT_BYTES)
+    }
+
+    fn index(&self, pointer: u64) -> Option<usize> {
+        let base = self.memory.as_ptr() as u64;
+        let offset = pointer.checked_sub(base)?;
+        (offset < (SLOTS * SLOT_BYTES) as u64 && offset % SLOT_BYTES as u64 == 0)
+            .then_some((offset / SLOT_BYTES as u64) as usize)
+    }
+
+    fn slot_mut(&mut self, pointer: u64) -> Option<&mut Slot> {
+        let index = self.index(pointer)?;
+        self.slots[index].as_mut()
+    }
+
+    pub fn contains(&self, pointer: u64) -> bool {
+        self.index(pointer).is_some_and(|i| self.slots[i].is_some())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Owner state and the call-site dispatcher
+
+pub trait SyncRecorder {
+    /// Whether a native primary recording is active for this image.
+    fn active(&mut self) -> Result<bool>;
+    /// Record into the active recording. Ok(false): none active.
+    fn barrier(&mut self, plan: &BarrierPlan) -> Result<bool>;
+}
+
+#[derive(Default)]
+pub struct SyncState {
+    pool: PacketPool,
+    board: LabelBoard,
+    seen: HashSet<(u32, u32)>,
+}
+
+static STATE: Mutex<Option<SyncState>> = Mutex::new(None);
+static PUMP: AtomicBool = AtomicBool::new(false);
+static PUMP_STOP: AtomicBool = AtomicBool::new(false);
+
+fn state() -> MutexGuard<'static, Option<SyncState>> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn with_state<T>(work: impl FnOnce(&mut SyncState) -> Result<T>) -> Result<T> {
+    work(state().get_or_insert_with(SyncState::default))
+}
+
+/// 100 MHz GPU-clock stand-in for data select 3. Inference: the console
+/// reference clock for timestamp releases; the engine only differences it.
+pub fn gpu_clock() -> u64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    (START.get_or_init(Instant::now).elapsed().as_nanos() / 10) as u64
+}
+
+fn plausible(address: u64, align: u64) -> bool {
+    address >= 0x1_0000 && address < (1 << 47) && address % align == 0
+}
+
+/// Host write of one retired label.
+unsafe fn write_guest_label(address: u64, value: LabelValue, clock: u64) {
+    unsafe {
+        match value {
+            LabelValue::U32(v) if plausible(address, 4) => {
+                AtomicU32::from_ptr(address as *mut u32).store(v, Ordering::Release)
+            }
+            LabelValue::U64(v) if plausible(address, 8) => {
+                AtomicU64::from_ptr(address as *mut u64).store(v, Ordering::Release)
+            }
+            LabelValue::Timestamp if plausible(address, 8) => {
+                AtomicU64::from_ptr(address as *mut u64).store(clock, Ordering::Release)
+            }
+            _ => eprintln!("SkylineVice sync owner: implausible label {address:#x} skipped"),
+        }
+    }
+}
+
+/// Write the labels of every completed submission. Called by the pump thread
+/// and by the completion readers.
+pub fn pump_labels() -> usize {
+    let mut guard = state();
+    let Some(state) = guard.as_mut() else { return 0 };
+    if !state.board.has_bound() {
+        return 0;
+    }
+    state.board.retire(
+        &|stamp| matches!(query_completion(stamp), Ok(Some(true))),
+        &gpu_clock,
+        &mut |address, value, clock| unsafe { write_guest_label(address, value, clock) },
+    )
+}
+
+fn ensure_pump() {
+    if PUMP.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    PUMP_STOP.store(false, Ordering::Release);
+    let spawned = std::thread::Builder::new()
+        .name("sv-label-pump".into())
+        .spawn(|| {
+            while !PUMP_STOP.load(Ordering::Acquire) {
+                let busy = pump_labels() > 0 || with_state(|s| Ok(s.board.has_bound())).unwrap_or(false);
+                std::thread::sleep(Duration::from_millis(if busy { 1 } else { 10 }));
+            }
+            PUMP.store(false, Ordering::Release);
+        });
+    if spawned.is_err() {
+        PUMP.store(false, Ordering::Release);
+    }
+}
+
+/// Test and shutdown hook.
+pub fn stop_pump() {
+    PUMP_STOP.store(true, Ordering::Release);
+    while PUMP.load(Ordering::Acquire) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// The primary frame submission was accepted with lane-0 `stamp`: bind the
+/// labels recorded since the previous submission to it.
+pub fn on_primary_submitted(stamp: u64) -> usize {
+    let bound = with_state(|s| Ok(s.board.bind_unbound(stamp))).unwrap_or(0);
+    if bound > 0 {
+        ensure_pump();
+    }
+    bound
+}
+
+/// Convenience for the submitter: the stamp just published at E3BED00[0].
+///
+/// # Safety
+/// `image` is the mapped title image.
+pub unsafe fn on_primary_submitted_from_image(image: *const u8) -> usize {
+    let stamp = unsafe { image.add(LAST_STAMP_RVA).cast::<u64>().read_unaligned() };
+    on_primary_submitted(stamp)
+}
+
+/// The primary recording was aborted: its labels are never written.
+pub fn on_primary_aborted() -> usize {
+    with_state(|s| Ok(s.board.drop_unbound())).unwrap_or(0)
+}
+
+unsafe fn native_labels(image: *const u8) -> bool {
+    unsafe { image.add(LABEL_BASE_RVA).cast::<u64>().read_unaligned() == 0 }
+}
+
+fn bridge(stage: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
+    match catch_unwind(AssertUnwindSafe(work)) {
+        Ok(Ok(status)) => status,
+        Ok(Err(error)) => {
+            eprintln!("SkylineVice {stage} refused: {error:#}");
+            2
+        }
+        Err(_) => {
+            eprintln!("SkylineVice {stage} panicked");
+            2
+        }
+    }
+}
+
+struct Frame {
+    spill: *mut u64,
+}
+
+impl Frame {
+    // _SAVE layout: r11 +0, r10 +8, r9 +0x10, r8 +0x18, rdi +0x20, rsi +0x28,
+    // rdx +0x30, rcx +0x38, rax +0x40, original rsp +0xd0 (first stack arg at a
+    // call site).
+    unsafe fn word(&self, byte: usize) -> u64 {
+        unsafe { self.spill.add(byte / 8).read() }
+    }
+    unsafe fn rdi(&self) -> u64 {
+        unsafe { self.word(0x20) }
+    }
+    unsafe fn rsi(&self) -> u64 {
+        unsafe { self.word(0x28) }
+    }
+    unsafe fn rdx(&self) -> u64 {
+        unsafe { self.word(0x30) }
+    }
+    unsafe fn rcx(&self) -> u64 {
+        unsafe { self.word(0x38) }
+    }
+    unsafe fn r8(&self) -> u64 {
+        unsafe { self.word(0x18) }
+    }
+    unsafe fn r9(&self) -> u64 {
+        unsafe { self.word(0x10) }
+    }
+    unsafe fn stack(&self, n: usize) -> u64 {
+        unsafe { self.word(0xd0 + 8 * n) }
+    }
+    unsafe fn set_rax(&self, value: u64) {
+        unsafe { self.spill.add(0x40 / 8).write(value) }
+    }
+}
+
+/// Call-site hook for every installed AGC synchronisation call.
+///
+/// `kind` is the `K_*` code of the import being replaced, `site` the ELF VA of
+/// the call (diagnostics only).
+///
+/// # Safety
+/// `image` is the mapped title image and `spill` the thunk's saved register
+/// frame; the stack arguments the call site pushed are still in place.
+pub unsafe fn sync_site(
+    image: *const u8,
+    spill: *mut u64,
+    kind: u32,
+    site: u32,
+    recorder: &mut dyn SyncRecorder,
+) -> u32 {
+    bridge("sync owner", || {
+        ensure!(!image.is_null() && !spill.is_null(), "missing sync call frame");
+        if !unsafe { native_labels(image) } {
+            return Ok(0);
+        }
+        let f = Frame { spill };
+        with_state(|state| {
+            if state.seen.insert((kind, site)) {
+                eprintln!("SkylineVice sync owner: first native {} at ELF {site:#010x}", kind_name(kind));
+            }
+            native_call(state, &f, kind, site, recorder)
+        })
+    })
+}
+
+pub fn kind_name(kind: u32) -> &'static str {
+    match kind {
+        K_ACQUIRE => "AcquireMem",
+        K_EVENT => "EventWrite",
+        K_RELEASE => "ReleaseMem",
+        K_WAIT_REG_MEM => "WaitRegMem",
+        K_WAIT_SAFE => "WaitUntilSafeForRendering",
+        K_STALL => "StallCommandBufferParser",
+        K_SET_ENGINE => "AcquireMemSetEngine",
+        K_EOP_ADDRESS => "EndOfPipeActionPatchAddress",
+        K_EOP_DATA => "EndOfPipeActionPatchData",
+        _ => "unknown",
+    }
+}
+
+fn require_recording(recorder: &mut dyn SyncRecorder, what: &str, site: u32) -> Result<()> {
+    ensure!(
+        recorder.active()?,
+        "{what} at ELF {site:#010x} has no active native recording; console packets cannot be emitted"
+    );
+    Ok(())
+}
+
+fn native_call(
+    state: &mut SyncState,
+    f: &Frame,
+    kind: u32,
+    site: u32,
+    recorder: &mut dyn SyncRecorder,
+) -> Result<u32> {
+    let phantom = |state: &mut SyncState, packet| state.pool.alloc(packet).1 as u64;
+    match kind {
+        K_ACQUIRE => {
+            // (buf, engine, cbDbOp, gcrControl, base, sizeBytes, pollCycles)
+            let a = AcquireMem {
+                engine: unsafe { f.rsi() } as u8,
+                cb_db_op: unsafe { f.rdx() } as u32,
+                gcr: unsafe { f.rcx() } as u32,
+                base: unsafe { f.r8() },
+                size: unsafe { f.r9() },
+                poll: unsafe { f.stack(0) } as u32,
+            };
+            let plan = lower_acquire(&a)?;
+            require_recording(recorder, "AcquireMem", site)?;
+            ensure!(recorder.barrier(&plan)?, "acquire barrier not recorded");
+            unsafe { f.set_rax(phantom(state, Packet::Acquire { engine: a.engine })) };
+        }
+        K_EVENT => {
+            // (buf, eventType, address)
+            let event = unsafe { f.rsi() } as u8;
+            ensure!(event <= 0x3f, "event type {event:#x} exceeds 6 bits");
+            let plan = lower_event(event)?;
+            require_recording(recorder, "EventWrite", site)?;
+            ensure!(recorder.barrier(&plan)?, "event barrier not recorded");
+            unsafe { f.set_rax(phantom(state, Packet::Event)) };
+        }
+        K_RELEASE => {
+            // (buf, action, gcr, dst, cache, address | stack: select, data,
+            //  gdsOffset, gdsSize, interrupt, interruptContext)
+            let rel = ReleaseMem {
+                action: unsafe { f.rsi() } as u8,
+                gcr: unsafe { f.rdx() } as u16,
+                dst: unsafe { f.rcx() } as u8,
+                cache: unsafe { f.r8() } as u8,
+                address: unsafe { f.r9() },
+                select: unsafe { f.stack(0) } as u8,
+                data: unsafe { f.stack(1) },
+                gds_offset: unsafe { f.stack(2) } as u16,
+                gds_size: unsafe { f.stack(3) } as u16,
+                interrupt: unsafe { f.stack(4) } as u8,
+                context: unsafe { f.stack(5) } as u32,
+            };
+            rel.validate()?;
+            ensure!(
+                rel.interrupt == 0,
+                "release interrupt {} at ELF {site:#010x} has no native owner",
+                rel.interrupt
+            );
+            rel.label_value()?; // refuses GDS
+            require_recording(recorder, "ReleaseMem", site)?;
+            if rel.gcr != 0 {
+                ensure!(recorder.barrier(&BarrierPlan::MEMORY)?, "release barrier not recorded");
+            }
+            let release = ReleaseState {
+                rel,
+                address: (rel.address != 0).then(|| rel.aligned_address()),
+                data: rel.data,
+            };
+            let pointer = {
+                let (id, pointer) = state.pool.alloc(Packet::Release(release));
+                if let Some(address) = release.address {
+                    if let Some(value) = rel.label_value()? {
+                        state.board.upsert(id, address, value);
+                    }
+                }
+                pointer as u64
+            };
+            unsafe { f.set_rax(pointer) };
+        }
+        K_WAIT_REG_MEM => {
+            // (buf, size, func, op, cache, address | stack: ref, mask, poll)
+            let size = unsafe { f.rsi() } as u8;
+            let func = unsafe { f.rdx() } as u8;
+            let address = unsafe { f.r9() };
+            let reference = unsafe { f.stack(0) };
+            let mask = unsafe { f.stack(1) };
+            ensure!(size <= 1, "wait size {size}");
+            ensure!(func <= 6, "wait compare function {func}");
+            require_recording(recorder, "WaitRegMem", site)?;
+            if func != 0 {
+                let aligned = address & !(if size == 1 { 7 } else { 3 });
+                let recorded = state.board.recorded(aligned).with_context(|| {
+                    format!(
+                        "wait at ELF {site:#010x} on label {address:#x} (func {func}, ref {reference:#x}) \
+                         has no native producer; CPU or other-queue labels need a host-signalled timeline"
+                    )
+                })?;
+                ensure!(
+                    compare(func, recorded, reference, mask) == Some(true),
+                    "wait at ELF {site:#010x} on {address:#x}: recorded value {recorded:#x} does not satisfy \
+                     func {func} ref {reference:#x} mask {mask:#x}; recording order would deadlock the queue"
+                );
+            }
+            ensure!(recorder.barrier(&BarrierPlan::ORDER)?, "wait barrier not recorded");
+            unsafe { f.set_rax(phantom(state, Packet::Wait)) };
+        }
+        K_WAIT_SAFE => {
+            // Slot reuse protection = native swapchain acquire; nothing to record.
+            unsafe { f.set_rax(phantom(state, Packet::Safe)) };
+        }
+        K_STALL => {
+            unsafe { f.set_rax(phantom(state, Packet::Stall)) };
+        }
+        K_SET_ENGINE => {
+            // (packet, engine) on a phantom acquire; any other pointer is stock.
+            let pointer = unsafe { f.rdi() };
+            let engine = unsafe { f.rsi() } as u8;
+            let Some(slot) = state.pool.slot_mut(pointer) else { return Ok(0) };
+            let Packet::Acquire { engine: stored } = &mut slot.packet else {
+                bail!("AcquireMemSetEngine on a non-acquire phantom packet {pointer:#x}");
+            };
+            ensure!(engine <= 1, "acquire engine {engine}");
+            *stored = engine;
+            unsafe { f.set_rax(0) };
+        }
+        K_EOP_ADDRESS | K_EOP_DATA => {
+            let pointer = unsafe { f.rdi() };
+            let argument = unsafe { f.rsi() };
+            let Some(slot) = state.pool.slot_mut(pointer) else { return Ok(0) };
+            let id = slot.id;
+            let Packet::Release(state_of) = &mut slot.packet else {
+                bail!("end-of-pipe patch on a non-release phantom packet {pointer:#x}");
+            };
+            if kind == K_EOP_ADDRESS {
+                // A null address is the native ledger-owned label (E3BF118 is
+                // zero natively): the lane timeline is the label.
+                state_of.address = (argument != 0).then_some(argument & !(if matches!(state_of.rel.select, 2 | 3) { 7 } else { 3 }));
+            } else {
+                ensure!(state_of.rel.select != 5, "GDS release cannot be patched with data");
+                state_of.data = argument;
+            }
+            let snapshot = *state_of;
+            let mut rel = snapshot.rel;
+            rel.data = snapshot.data;
+            if let (Some(address), Some(value)) = (snapshot.address, rel.label_value()?) {
+                state.board.upsert(id, address, value);
+            }
+            unsafe { f.set_rax(0) };
+        }
+        other => bail!("unknown sync kind {other}"),
+    }
+    Ok(1)
+}
+
+// ---------------------------------------------------------------------------
+// Bounded engine-watchdog bracket for the frame retire wait
+
+/// Pause the engine's pump watchdog (`lock inc/dec dword [E0E75CC]`, the same
+/// bracket the engine uses around its own long operations) while the native
+/// owner blocks on a GPU timeline that is making progress. Bounded: after
+/// `limit` the pause is released so a genuinely hung GPU still ends in the
+/// engine's own 30 s kill rather than a silent hang.
+pub struct PauseGuard {
+    cell: *const AtomicI32,
+    engaged: bool,
+    since: Instant,
+    limit: Duration,
+}
+
+unsafe impl Send for PauseGuard {}
+
+impl PauseGuard {
+    /// # Safety
+    /// `image` is the mapped title image (or a buffer at least
+    /// `PAUSE_GUARD_RVA + 4` bytes long).
+    pub unsafe fn new(image: *const u8, limit: Duration) -> Self {
+        Self {
+            cell: unsafe { image.add(PAUSE_GUARD_RVA).cast::<AtomicI32>() },
+            engaged: false,
+            since: Instant::now(),
+            limit,
+        }
+    }
+
+    /// Engage on first call; release once the limit has elapsed. Returns
+    /// whether the engine watchdog is currently paused.
+    pub fn tick(&mut self) -> bool {
+        if !self.engaged && self.since.elapsed() < self.limit {
+            unsafe { (*self.cell).fetch_add(1, Ordering::AcqRel) };
+            self.engaged = true;
+            self.since = Instant::now();
+        } else if self.engaged && self.since.elapsed() >= self.limit {
+            self.release();
+        }
+        self.engaged
+    }
+
+    fn release(&mut self) {
+        if self.engaged {
+            unsafe { (*self.cell).fetch_sub(1, Ordering::AcqRel) };
+            self.engaged = false;
+        }
+    }
+}
+
+impl Drop for PauseGuard {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+pub const WAIT_SLICE: Duration = Duration::from_millis(200);
+pub const PAUSE_LIMIT: Duration = Duration::from_secs(20);
+
+/// Stamp helper for diagnostics.
+pub fn describe_stamp(stamp: u64) -> String {
+    let (lane, counter) = crate::startup_frame_completion::split(stamp);
+    format!("lane {lane} counter {counter:#x} (stamp {:#x})", join(lane, counter))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Mock {
+        active: bool,
+        barriers: Vec<BarrierPlan>,
+    }
+    impl SyncRecorder for Mock {
+        fn active(&mut self) -> Result<bool> {
+            Ok(self.active)
+        }
+        fn barrier(&mut self, plan: &BarrierPlan) -> Result<bool> {
+            if self.active {
+                self.barriers.push(*plan);
+            }
+            Ok(self.active)
+        }
+    }
+
+    /// Serialise tests that touch the process-wide owner state.
+    fn serial() -> MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// 0x300 qwords of saved frame: stack args at +0xd0.
+    struct Call {
+        words: Vec<u64>,
+    }
+    impl Call {
+        fn new() -> Self {
+            Self { words: vec![0; 0x40] }
+        }
+        fn regs(mut self, rdi: u64, rsi: u64, rdx: u64, rcx: u64, r8: u64, r9: u64) -> Self {
+            self.words[0x20 / 8] = rdi;
+            self.words[0x28 / 8] = rsi;
+            self.words[0x30 / 8] = rdx;
+            self.words[0x38 / 8] = rcx;
+            self.words[0x18 / 8] = r8;
+            self.words[0x10 / 8] = r9;
+            self
+        }
+        fn stack(mut self, args: &[u64]) -> Self {
+            for (i, a) in args.iter().enumerate() {
+                self.words[0xd0 / 8 + i] = *a;
+            }
+            self
+        }
+        fn run(&mut self, image: &[u8], kind: u32, site: u32, rec: &mut Mock) -> u32 {
+            unsafe { sync_site(image.as_ptr(), self.words.as_mut_ptr(), kind, site, rec) }
+        }
+        fn rax(&self) -> u64 {
+            self.words[0x40 / 8]
+        }
+    }
+
+    fn native_image() -> Vec<u8> {
+        vec![0u8; LABEL_BASE_RVA + 8]
+    }
+
+    #[test]
+    fn compare_functions_follow_pm4_numbering() {
+        assert_eq!(compare(0, 0, 9, !0), Some(true));
+        assert_eq!(compare(1, 1, 2, !0), Some(true));
+        assert_eq!(compare(2, 2, 2, !0), Some(true));
+        assert_eq!(compare(3, 0x1_0000_0005, 5, 0xffff_ffff), Some(true));
+        assert_eq!(compare(4, 5, 5, !0), Some(false));
+        assert_eq!(compare(5, 0x1160, 0x1160, !0), Some(true));
+        assert_eq!(compare(6, 3, 3, !0), Some(false));
+        assert_eq!(compare(7, 0, 0, !0), None);
+    }
+
+    #[test]
+    fn events_and_acquires_lower_to_one_table() {
+        assert_eq!(lower_event(0x07).unwrap(), BarrierPlan::EXECUTION);
+        assert_eq!(lower_event(0x2e).unwrap(), BarrierPlan::MEMORY);
+        assert_eq!(lower_event(0x14).unwrap(), BarrierPlan::MEMORY);
+        assert!(lower_event(0x38).is_err(), "address-writing events are refused");
+        assert!(lower_event(0x39).is_err());
+        let a = AcquireMem { engine: 1, cb_db_op: 0, gcr: 0x9000, base: 0, size: 0, poll: 0x190 };
+        assert_eq!(lower_acquire(&a).unwrap(), BarrierPlan::MEMORY);
+        assert!(lower_acquire(&AcquireMem { engine: 2, ..a }).is_err());
+    }
+
+    #[test]
+    fn release_contract_matches_agc_and_refuses_gds() {
+        let rel = ReleaseMem {
+            action: 0x28, gcr: 0, dst: 1, cache: 2, address: 0x1003, select: 3, data: 0,
+            gds_offset: 0, gds_size: 1, interrupt: 0, context: 0,
+        };
+        rel.validate().unwrap();
+        assert_eq!(rel.aligned_address(), 0x1000);
+        assert_eq!(rel.label_value().unwrap(), Some(LabelValue::Timestamp));
+        assert!(ReleaseMem { select: 5, ..rel }.label_value().is_err());
+        assert!(ReleaseMem { select: 4, ..rel }.validate().is_err());
+        assert!(ReleaseMem { interrupt: 5, ..rel }.validate().is_err());
+        assert_eq!(ReleaseMem { select: 1, data: 7, address: 0x1002, ..rel }.aligned_address(), 0x1000);
+        assert!(ReleaseMem { select: 1, data: 1 << 32, ..rel }.label_value().is_err());
+    }
+
+    #[test]
+    fn label_board_binds_retires_in_order_and_drops_aborted() {
+        let mut board = LabelBoard::default();
+        board.upsert(1, 0x1000, LabelValue::U32(5));
+        board.upsert(2, 0x2000, LabelValue::Timestamp);
+        board.upsert(1, 0x1000, LabelValue::U32(6)); // patch replaces
+        assert_eq!(board.pending(), 2);
+        assert_eq!(board.recorded(0x1000), Some(6));
+        assert_eq!(board.bind_unbound(join(0, 9)), 2);
+        board.upsert(3, 0x3000, LabelValue::U64(1));
+        assert_eq!(board.drop_unbound(), 1, "aborted recording writes nothing");
+        let mut writes = Vec::new();
+        assert_eq!(board.retire(&|_| false, &|| 77, &mut |a, v, c| writes.push((a, v, c))), 0);
+        assert_eq!(board.retire(&|s| s == join(0, 9), &|| 77, &mut |a, v, c| writes.push((a, v, c))), 2);
+        assert_eq!(writes[0], (0x1000, LabelValue::U32(6), 0));
+        assert_eq!(writes[1], (0x2000, LabelValue::Timestamp, 77));
+        assert_eq!(board.pending(), 0);
+        assert_eq!(board.recorded(0x1000), Some(6), "history outlives retirement");
+    }
+
+    #[test]
+    fn engine_group_fence_sequence_records_and_waits() {
+        let _serial = serial();
+        *state() = None;
+        let image = native_image();
+        let mut rec = Mock { active: true, barriers: vec![] };
+        let label = 0x7000_0010u64;
+        // 22F50: EventWrite(buf, 0x2e, 0) then ReleaseMem(...) then WaitRegMem(...)
+        let mut c = Call::new().regs(0x1000, 0x2e, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EVENT, 0x22f50, &mut rec), 1);
+        assert_ne!(c.rax(), 0);
+        let mut c = Call::new()
+            .regs(0x1000, 0x14, 0, 1, 0, label)
+            .stack(&[1, 0x42, 0, 1, 0, 0]);
+        assert_eq!(c.run(&image, K_RELEASE, 0x22fd5, &mut rec), 1);
+        let release_packet = c.rax();
+        assert_ne!(release_packet, 0);
+        // gcr == 0: no extra barrier for the release itself.
+        assert_eq!(rec.barriers.len(), 1);
+        let mut c = Call::new()
+            .regs(0x1000, 0, 3, 0, 0, label)
+            .stack(&[0x42, 0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_WAIT_REG_MEM, 0x22ffd, &mut rec), 1);
+        assert_eq!(rec.barriers.last().copied(), Some(BarrierPlan::ORDER));
+        // A wait whose label nobody recorded is refused, never assumed satisfied.
+        let mut c = Call::new()
+            .regs(0x1000, 0, 3, 0, 0, 0x7000_0020)
+            .stack(&[1, 0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_WAIT_REG_MEM, 0x23343, &mut rec), 2);
+        // A recorded value that does not satisfy the compare is refused too.
+        let mut c = Call::new()
+            .regs(0x1000, 0, 3, 0, 0, label)
+            .stack(&[0x43, 0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_WAIT_REG_MEM, 0x23343, &mut rec), 2);
+        with_state(|s| {
+            assert_eq!(s.board.pending(), 1);
+            assert_eq!(s.board.recorded(label), Some(0x42));
+            Ok(())
+        })
+        .unwrap();
+        *state() = None;
+    }
+
+    #[test]
+    fn acquire_phantom_is_patched_by_set_engine_and_eop_patches_become_labels() {
+        let _serial = serial();
+        *state() = None;
+        let image = native_image();
+        let mut rec = Mock { active: true, barriers: vec![] };
+        let mut c = Call::new().regs(0x1000, 1, 0, 0x20380, 0, 0).stack(&[0x190]);
+        assert_eq!(c.run(&image, K_ACQUIRE, 0x2358a, &mut rec), 1);
+        let packet = c.rax();
+        assert_eq!(rec.barriers, vec![BarrierPlan::MEMORY]);
+        // 23739: AcquireMemSetEngine(packet, 0) patches the pooled packet only.
+        let mut c = Call::new().regs(packet, 0, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_SET_ENGINE, 0x23739, &mut rec), 1);
+        assert_eq!(c.rax(), 0);
+        // An engine-owned (stock) packet pointer replays stock.
+        let mut c = Call::new().regs(0x6000_0000, 0, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_SET_ENGINE, 0x23739, &mut rec), 0);
+        // CbReleaseMem recorded with a null label then patched, B4759/B4764.
+        let mut c = Call::new().regs(0x1000, 0x28, 0, 1, 0, 0).stack(&[2, 0, 0, 1, 0, 0]);
+        assert_eq!(c.run(&image, K_RELEASE, 0x254f79, &mut rec), 1);
+        let eop = c.rax();
+        let mut c = Call::new().regs(eop, 0x7000_0000, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EOP_ADDRESS, 0xb4759, &mut rec), 1);
+        let mut c = Call::new().regs(eop, 0x1234, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EOP_DATA, 0xb4764, &mut rec), 1);
+        with_state(|s| {
+            assert_eq!(s.board.recorded(0x7000_0000), Some(0x1234));
+            assert_eq!(s.board.pending(), 1);
+            Ok(())
+        })
+        .unwrap();
+        // A stock span's EOP patch (cmd outside the pool) replays stock.
+        let mut c = Call::new().regs(0x5000_0000, 0x7000_0000, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EOP_ADDRESS, 0xb4759, &mut rec), 0);
+        *state() = None;
+    }
+
+    #[test]
+    fn no_recording_legacy_and_refusals() {
+        let _serial = serial();
+        *state() = None;
+        let mut image = native_image();
+        let mut idle = Mock { active: false, barriers: vec![] };
+        let mut c = Call::new().regs(0x1000, 1, 0, 0, 0, 0).stack(&[0x190]);
+        assert_eq!(c.run(&image, K_ACQUIRE, 0x23127, &mut idle), 2, "no native recording");
+        // Interrupt releases and GDS releases are refused, not dropped.
+        let mut rec = Mock { active: true, barriers: vec![] };
+        let mut c = Call::new().regs(0x1000, 0x28, 0, 1, 0, 0x7000_0000).stack(&[1, 1, 0, 1, 2, 0]);
+        assert_eq!(c.run(&image, K_RELEASE, 0x22fd5, &mut rec), 2);
+        let mut c = Call::new().regs(0x1000, 0x28, 0, 1, 0, 0x7000_0000).stack(&[5, 0, 0, 1, 0, 0]);
+        assert_eq!(c.run(&image, K_RELEASE, 0x22fd5, &mut rec), 2);
+        let mut c = Call::new().regs(0x1000, 0x38, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EVENT, 0x22f50, &mut rec), 2, "pixel pipe stat event");
+        // Legacy labels replay stock for every kind.
+        image[LABEL_BASE_RVA] = 1;
+        for kind in K_ACQUIRE..=K_EOP_DATA {
+            let mut c = Call::new();
+            assert_eq!(c.run(&image, kind, 0x1, &mut rec), 0);
+        }
+        // Null-safe: never dereferences without native labels.
+        *state() = None;
+    }
+
+    #[test]
+    fn pause_guard_engages_once_and_always_releases() {
+        let mut image = vec![0u8; PAUSE_GUARD_RVA + 8];
+        let cell = |image: &Vec<u8>| i32::from_le_bytes(image[PAUSE_GUARD_RVA..PAUSE_GUARD_RVA + 4].try_into().unwrap());
+        {
+            let mut guard = unsafe { PauseGuard::new(image.as_mut_ptr(), Duration::from_millis(30)) };
+            assert!(guard.tick());
+            assert!(guard.tick(), "still paused inside the limit");
+            assert_eq!(cell(&image), 1);
+            std::thread::sleep(Duration::from_millis(40));
+            assert!(!guard.tick(), "limit elapsed: watchdog released");
+            assert_eq!(cell(&image), 0);
+            assert!(!guard.tick(), "a released guard never re-engages");
+            assert_eq!(cell(&image), 0);
+        }
+        {
+            let mut guard = unsafe { PauseGuard::new(image.as_mut_ptr(), Duration::from_secs(5)) };
+            guard.tick();
+            assert_eq!(cell(&image), 1);
+        }
+        assert_eq!(cell(&image), 0, "drop releases");
+    }
+
+    #[test]
+    fn retire_writes_guest_memory_after_completion_only() {
+        let _serial = serial();
+        *state() = None;
+        let stamp = join(0, 0x7a11);
+        let mut cells = vec![0u64; 4];
+        let base = cells.as_mut_ptr() as u64;
+        // Writes go through plausible(); heap addresses qualify.
+        with_state(|s| {
+            s.board.upsert(1, base, LabelValue::U32(0xdead_beef));
+            s.board.upsert(2, base + 8, LabelValue::Timestamp);
+            s.board.bind_unbound(stamp);
+            Ok(())
+        })
+        .unwrap();
+        // The stamp is unknown to the process ledger: not complete, no write.
+        assert_eq!(pump_labels(), 0);
+        assert_eq!(cells[0], 0);
+        // Force completion through the board with an explicit predicate.
+        let mut guard = state();
+        let owner = guard.as_mut().unwrap();
+        let n = owner.board.retire(&|_| true, &|| 1234, &mut |a, v, c| unsafe { write_guest_label(a, v, c) });
+        assert_eq!(n, 2);
+        drop(guard);
+        assert_eq!(cells[0] as u32, 0xdead_beef);
+        assert_eq!(cells[1], 1234);
+        *state() = None;
+    }
+}
