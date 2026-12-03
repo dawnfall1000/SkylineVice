@@ -1,22 +1,6 @@
 //! Engine-side frontiers for the regular frame's CPU wrapper and flip pacing.
 
-use super::WORKER_CONTEXT;
 use anyhow::{Result, ensure};
-
-/// True replays stock; false traps before any unported cleanup/callback.
-/// Do not require regular admission here: losing admission must not allow
-/// legacy cleanup while the renderer still owns an active Vulkan recording.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_guard_agcdirect_wrapper(_image: *const u8) -> bool {
-    WORKER_CONTEXT.with(|context| {
-        context.try_borrow().is_ok_and(|context| {
-            !context
-                .first_frame
-                .as_ref()
-                .is_some_and(|frame| frame.commands.active().is_some())
-        })
-    })
-}
 
 // Scheduler cleanup roots read by the retail wrapper at ELF 01A1E57A/01A1E586
 // (PE RVA = ELF VA + 0x10000). Both are CPU engine scheduler objects; the
@@ -97,13 +81,13 @@ pub extern "sysv64" fn skylinevice_guard_agcdirect_cleanup(image: *const u8, whi
 
 /// Decoded engine rates, not VideoOut's rate-minus-one argument.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub(super) enum RegularPacing {
+pub(crate) enum RegularPacing {
     Unchanged,
     Arm30Hz,
 }
 
 impl RegularPacing {
-    pub(super) unsafe fn read(image: *mut u8) -> Result<Self> {
+    pub(crate) unsafe fn read(image: *mut u8) -> Result<Self> {
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let byte = |rva| unsafe { image.add(rva).read() };
         ensure!(
@@ -128,7 +112,7 @@ impl RegularPacing {
 
     /// Run only after native present returns an accepted receipt. On a host
     /// pacing error do not publish the two fields from stock's success arm.
-    pub(super) unsafe fn after_present(
+    pub(crate) unsafe fn after_present(
         self,
         image: *mut u8,
         set_pacing: impl FnOnce(u32, u32, u32) -> Result<()>,

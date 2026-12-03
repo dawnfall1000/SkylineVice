@@ -8,9 +8,6 @@
 //! a backing without console data, so an unlowered request traps instead.
 
 use crate::renderer_memory::with_startup_device;
-use crate::startup_output::startup_transient_transition::row252_placement::{
-    PlacedHandle, TransientKey, find_placed_transient,
-};
 use crate::startup_prim_formats::{engine_format_to_vk, engine_view_type_to_vk};
 use crate::startup_prim_viewlists as lists;
 use anyhow::{Context, Result, ensure};
@@ -258,47 +255,6 @@ pub(crate) enum RouteBacking {
 pub(crate) struct PlacedBacking {
     pub(crate) placement_generation: u64,
     pub(crate) backing: Backing,
-}
-
-/// Bind to the exact row-252 owner key and slot; never use the legacy VA.
-pub(crate) fn deferred_for_placement(
-    image: usize,
-    slot: u8,
-    key: TransientKey,
-    shape: Shape,
-) -> RouteBacking {
-    RouteBacking::Deferred(Arc::new(move || {
-        let Some(placed) = find_placed_transient(image as *const u8, key)? else {
-            return Ok(None);
-        };
-        let PlacedHandle::Image {
-            image,
-            format,
-            usage,
-            layers,
-            mip_levels,
-            ..
-        } = placed.handle
-        else {
-            anyhow::bail!("List10 texture recipe matched a buffer backing");
-        };
-        ensure!(
-            placed.slot == usize::from(slot)
-                && layers == u32::from(shape.layers)
-                && mip_levels == u32::from(shape.mips),
-            "List10 placed root slot/shape mismatch"
-        );
-        Ok(Some(PlacedBacking {
-            placement_generation: placed.generation,
-            backing: Backing {
-                image,
-                format,
-                usage,
-                shape,
-                lease: Arc::new(placed),
-            },
-        }))
-    }))
 }
 
 // A real CPU record with stock-readable fields. +0x18 is NULL in the stock

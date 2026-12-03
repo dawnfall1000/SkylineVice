@@ -2,13 +2,6 @@
 //! native recipes run after placement and before the original ready store.
 //! No guest list nodes, console handles or descriptors are produced here.
 
-use crate::renderer_memory::with_startup_device;
-use crate::startup_output::startup_transient_transition::row252_placement::{
-    NativeTransientDesc, PlacedHandle, STATUS_ALLOCATION, STATUS_NATIVE, TransientKey,
-    enroll_native_transient, find_placed_transient, place_native_only_slots,
-    retire_transient_placements,
-};
-use crate::startup_prim_formats::engine_format_to_vk;
 use ash::vk;
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
@@ -252,106 +245,6 @@ pub fn publish_batch(records: Vec<ViewRecord>) -> Result<(), ViewError> {
     Ok(())
 }
 
-/// Normalized fresh 2D color root for the 040D4180 producer. The caller
-/// must validate stock flags, sample count and null reused-backing branch.
-#[derive(Clone, Copy)]
-pub(crate) struct FreshTexture2D {
-    pub engine_format: u8,
-    pub extent: vk::Extent2D,
-    pub layers: u32,
-    pub mip_levels: u32,
-    pub first_pass: u32,
-    pub last_pass: u32,
-}
-
-pub(crate) fn enroll_fresh_texture(
-    image: usize,
-    cell: usize,
-    ordinal: u16,
-    shape: FreshTexture2D,
-) -> Result<(), ViewError> {
-    let mapped = engine_format_to_vk(shape.engine_format, 0).ok_or(ViewError::Invalid)?;
-    if mapped.aspect != vk::ImageAspectFlags::COLOR
-        || image == 0
-        || cell == 0
-        || shape.extent.width == 0
-        || shape.extent.height == 0
-        || shape.layers == 0
-        || shape.mip_levels == 0
-        || shape.first_pass > shape.last_pass
-    {
-        return Err(ViewError::Invalid);
-    }
-    with_startup_device(|instance, physical, _| {
-        let features =
-            unsafe { instance.get_physical_device_format_properties(physical, mapped.format) };
-        anyhow::ensure!(
-            features
-                .optimal_tiling_features
-                .contains(mapped.required_features),
-            "unsupported optimal-tiling format for fresh transient root"
-        );
-        Ok(())
-    })
-    .map_err(|_| ViewError::RebuildFailed)?;
-    enroll_native_transient(
-        image as *const u8,
-        0,
-        cell,
-        ordinal,
-        NativeTransientDesc::Image {
-            format: mapped.format,
-            extent: shape.extent,
-            layers: shape.layers,
-            mip_levels: shape.mip_levels,
-        },
-        shape.first_pass,
-        shape.last_pass,
-    )
-    .map_err(|_| ViewError::Registry)
-}
-
-/// Canonical large raw/structured alias from an exact placed backing, usable
-/// as a `Deferred` recipe or with `publish_placed` after a late registration.
-pub(crate) fn placed_storage_range(
-    image: usize,
-    key: TransientKey,
-    offset: u64,
-    size: u64,
-) -> Result<ResidentView, ViewError> {
-    let root = find_placed_transient(image as *const u8, key)
-        .map_err(|_| ViewError::Registry)?
-        .ok_or(ViewError::NotReady)?;
-    let PlacedHandle::Buffer {
-        buffer,
-        size: capacity,
-    } = root.handle
-    else {
-        return Err(ViewError::Invalid);
-    };
-    if size == 0 || offset.checked_add(size).is_none_or(|end| end > capacity) {
-        return Err(ViewError::Invalid);
-    }
-    with_startup_device(|instance, physical, _| {
-        let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
-        anyhow::ensure!(
-            size <= u64::from(limits.max_storage_buffer_range)
-                && offset.is_multiple_of(limits.min_storage_buffer_offset_alignment),
-            "invalid native storage-buffer descriptor range"
-        );
-        Ok(())
-    })
-    .map_err(|_| ViewError::RebuildFailed)?;
-    Ok(ResidentView {
-        binding: ViewBinding::StorageRange {
-            buffer,
-            offset,
-            size,
-        },
-        lease: Arc::new(root),
-    })
-}
-
 /// Stock enqueue can replace a pending node's logical recipe before the
 /// first placement. Keep its original list order and replace atomically.
 pub fn upsert_pending(record: ViewRecord) -> Result<(), ViewError> {
@@ -575,7 +468,7 @@ fn begin(image: usize) -> Result<(), ViewError> {
     Ok(())
 }
 
-fn finish(image_id: usize) -> Result<(), ViewError> {
+pub(crate) fn finish(image_id: usize, place: impl FnOnce(usize) -> Result<(), ViewError>) -> Result<(), ViewError> {
     let mut pending = {
         let mut registry = REGISTRY.lock().map_err(|_| ViewError::Registry)?;
         let image = registry.get_mut(&image_id).ok_or(ViewError::Missing)?;
@@ -594,14 +487,12 @@ fn finish(image_id: usize) -> Result<(), ViewError> {
     };
     pending.sort_unstable_by_key(|(id, order, _)| (id.0, std::cmp::Reverse(*order)));
     // Never call a producer or drop its resources under the registry lock.
-    let built = match place_native_only_slots(image_id) {
-        STATUS_NATIVE => pending
+    let built = place(image_id).and_then(|()| {
+        pending
             .iter()
             .map(|(id, _, recipe)| materialize(recipe).map(|view| (*id, view)))
-            .collect::<Result<Vec<_>, _>>(),
-        STATUS_ALLOCATION => Err(ViewError::RebuildFailed),
-        _ => Err(ViewError::Registry),
-    };
+            .collect::<Result<Vec<_>, _>>()
+    });
 
     let mut registry = REGISTRY.lock().map_err(|_| ViewError::Registry)?;
     let image = registry.get_mut(&image_id).ok_or(ViewError::Registry)?;
@@ -632,7 +523,7 @@ fn finish(image_id: usize) -> Result<(), ViewError> {
 
 /// Reset transient residence, not the logical declaration. Stock reset
 /// can call the job again without calling the producers; recipes must survive.
-fn invalidate(image_id: usize) -> Result<(), ViewError> {
+pub(crate) fn invalidate(image_id: usize, retire: impl FnOnce(usize) -> Result<(), ViewError>) -> Result<(), ViewError> {
     if image_id == 0 {
         return Err(ViewError::Invalid);
     }
@@ -662,15 +553,14 @@ fn invalidate(image_id: usize) -> Result<(), ViewError> {
     drop(removed);
     // Retire roots before re-opening late admission. The existing bridge at
     // FAC6 repeats this idempotently; keep its guest reset behavior unchanged.
-    let retired =
-        retire_transient_placements(image_id as *const u8).map_err(|_| ViewError::Registry);
+    let retired = retire(image_id);
     let mut registry = REGISTRY.lock().map_err(|_| ViewError::Registry)?;
     let image = registry.get_mut(&image_id).ok_or(ViewError::Registry)?;
     image.phase = Phase::Idle;
     retired.map(|_| ())
 }
 
-fn bridge(operation: &str, result: Result<(), ViewError>) -> u32 {
+pub(crate) fn bridge(operation: &str, result: Result<(), ViewError>) -> u32 {
     match result {
         Ok(()) => 0,
         Err(error) => {
@@ -687,14 +577,4 @@ fn bridge(operation: &str, result: Result<(), ViewError>) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_begin_viewlists(image: usize) -> u32 {
     bridge("begin", begin(image))
-}
-
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_finish_viewlists(image: usize) -> u32 {
-    bridge("finish", finish(image))
-}
-
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_invalidate_viewlists(image: usize) -> u32 {
-    bridge("reset", invalidate(image))
 }

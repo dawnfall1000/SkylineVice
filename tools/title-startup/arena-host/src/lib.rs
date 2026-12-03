@@ -1,7 +1,16 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 use std::ffi::{c_char, c_void};
-use std::sync::OnceLock;
+mod startup_core_backing;
+mod startup_arena_composition;
+mod startup_row180_smh_bridge;
+mod startup_row252_views;
+mod startup_row252_prim_roots;
+mod startup_sched_reader_hooks;
+mod startup_prim_agcdirect;
+
+pub(crate) use startup_core_backing::{GetModuleHandleA, GetProcAddress};
+pub(crate) use startup_arena_composition::{register_prim_root_resolvers, retire_prim_owners};
 
 mod audio_out2;
 mod startup_audioout_adapter;
@@ -224,55 +233,6 @@ mod stream_decode;
 mod stream_upload;
 mod startup_ui_texture;
 
-const BASE: usize = 0xFA00000000;
-const BYTES: usize = 20 * 1024 * 1024;
-const GRANULE: usize = 16 * 1024;
-const PAGE_READWRITE: u32 = 0x04;
-
-type Contains = unsafe extern "C" fn(*const c_void, usize) -> bool;
-type Claim = unsafe extern "C-unwind" fn(*const c_void, usize);
-type Commit = unsafe extern "C-unwind" fn(*mut c_void, usize, u32, usize);
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetModuleHandleA(name: *const c_char) -> *mut c_void;
-    fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
-}
-
-fn commit_engine_backing() -> usize {
-    // The matched Windows loader has already reserved this address space. Use
-    // its host range tracker for the claim and Windows placeholder transition.
-    unsafe {
-        let host = GetModuleHandleA(c"libc.prx".as_ptr());
-        if host.is_null() {
-            return 0;
-        }
-        let contains = GetProcAddress(host, c"yW6EkY1-BUI".as_ptr());
-        let claim = GetProcAddress(host, c"mg0dlzkFZtU".as_ptr());
-        let commit = GetProcAddress(host, c"zzm++CV28Xs".as_ptr());
-        if contains.is_null() || claim.is_null() || commit.is_null() {
-            return 0;
-        }
-        let contains = std::mem::transmute::<*const c_void, Contains>(contains);
-        let claim = std::mem::transmute::<*const c_void, Claim>(claim);
-        let commit = std::mem::transmute::<*const c_void, Commit>(commit);
-        let base = BASE as *mut c_void;
-        if !contains(base, BYTES) {
-            return 0;
-        }
-        claim(base, BYTES);
-        commit(base, BYTES, PAGE_READWRITE, GRANULE);
-    }
-    BASE
-}
-
-/// The title initializes and publishes its own allocator after this call.
-#[unsafe(no_mangle)]
-pub extern "sysv64-unwind" fn skylinevice_startup_arena_backing() -> *mut c_void {
-    static BACKING: OnceLock<usize> = OnceLock::new();
-    *BACKING.get_or_init(commit_engine_backing) as *mut c_void
-}
-
 /// Return an application-content error when both metadata files are absent.
 ///
 /// # Safety
@@ -330,90 +290,3 @@ mod startup_deferred_tiled_cpu;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
 mod startup_deferred_lighting_buffers;
-
-/// Root owners consulted by the raw-view primitive (`0135DB40`). Idempotent.
-fn register_prim_root_resolvers() -> anyhow::Result<()> {
-    startup_prim_texfamily::register_upload_observers(
-        startup_reader_chokes::tracked_upload_layout,
-        |image, handle, layout| match layout {
-            Some(layout) => startup_reader_chokes::adopt_layout(
-                image, handle, layout,
-                ash::vk::PipelineStageFlags2::ALL_TRANSFER,
-                ash::vk::AccessFlags2::TRANSFER_WRITE,
-            ),
-            None => startup_reader_chokes::adopt_partial_upload(image, handle),
-        },
-    );
-    startup_prim_texfamily::register_retirement_observers(
-        |image, backing, vk_image| {
-            startup_ui_texture::retire_backing(image, backing);
-            if let Err(error) = startup_reader_chokes::forget_vk_image(image, vk_image) {
-                eprintln!("SkylineVice retire reader image layout: {error:#}");
-            }
-        },
-        |image| {
-            if let Err(error) = startup_reader_chokes::retire_image(image) {
-                eprintln!("SkylineVice retire reader image state: {error:#}");
-            }
-            startup_ui_texture::retire_all(image);
-        },
-    );
-    startup_prim_rawview::register_root_resolver(prim_row252_root)?;
-    startup_row181_rest::register_terrain_root_resolver()
-}
-
-/// Row-252 placement as a raw-view root owner: a guest backing (`root`) that
-/// the placement owner placed as a native buffer. Pass-free lookup (stock
-/// view construction happens outside a pass); the clone is the lease.
-fn prim_row252_root(image: usize, root: usize) -> Option<startup_prim_rawview::RootBacking> {
-    if unsafe { startup_row181_terrain_consumers::is_page_table_root(image, root) } {
-        return None; // BA58 is validated and claimed only by the specialized terrain resolver.
-    }
-    if let Some(keyed) = startup_row180_c07c08::keyed_buffer_root(image, root) {
-        return Some(keyed);
-    }
-    use crate::startup_output::startup_transient_transition::row252_placement as p;
-    let t = p::find_placed_transient(image as *const u8, p::TransientKey::Guest { backing: root })
-        .ok()
-        .flatten()?;
-    let p::PlacedHandle::Buffer { buffer, size } = t.handle else {
-        return None;
-    };
-    Some(startup_prim_rawview::RootBacking {
-        buffer,
-        base: 0,
-        size,
-        generation: t.generation,
-        lease: std::sync::Arc::new(t),
-    })
-}
-
-/// Device teardown for the primitive owners, alias-before-root:
-/// raw views (aliases of row-252/typed-grid roots) -> texture views ->
-/// viewlists publications -> misc aliases/roots -> typed-grid aliases/roots ->
-/// keyed-target buffers -> texfamily records/state/backings.
-/// Called with the device idle; returns whether any owner held objects.
-fn retire_prim_owners(device: &ash::Device) -> bool {
-    let mut live = startup_prim_rawview::retire_device();
-    live |= startup_row180_c08_triple::retire_device();
-    live |= startup_prim_textureview::retire_device();
-    live |= startup_ui_deferred_views::retire_device();
-    live |= startup_prim_viewlists::retire_device();
-    live |= startup_targets::startup_row189_visibility_attachment::retire_device();
-    live |= startup_row189_rest::retire_device();
-    live |= startup_prim_misc::retire_device(device);
-    live |= startup_rawview_pool::retire_device(device);
-    live |= startup_row180_next4::retire_device();
-    live |= startup_menu_providers::retire_device();
-    live |= startup_ambient_compute::retire_device();
-    live |= startup_prim_typedgrid::retire_device();
-    live |= startup_postgroup_sites::retire_device();
-    live |= startup_row180_tail_a::retire_device();
-    live |= startup_row180_c26::retire_device();
-    live |= startup_row180_c26_planner::retire_device();
-    live |= startup_row181_rest::retire_terrain_pages();
-    live |= startup_prim_keyedtarget::retire_device();
-    startup_targets::startup_row181_river::drain();
-    live |= startup_prim_texfamily::retire_device();
-    live
-}

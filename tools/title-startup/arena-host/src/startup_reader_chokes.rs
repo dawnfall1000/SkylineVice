@@ -148,6 +148,14 @@ unsafe fn rd<T: Copy>(p: usize) -> T {
 
 /// Extra owners (keyedtarget wrappers, textureview routes) plug in here.
 pub(crate) type Resolver = fn(image: usize, record: usize) -> Option<NativeBinding>;
+type EarlyResolver = fn(usize, usize, Field) -> Result<Option<NativeBinding>>;
+static EARLY_RESOLVER: std::sync::OnceLock<EarlyResolver> = std::sync::OnceLock::new();
+
+/// Install the composition's ordered, fallible probes ahead of generic owners.
+pub(crate) fn register_early_resolver(resolve: EarlyResolver) {
+    EARLY_RESOLVER.get_or_init(|| resolve);
+}
+
 static RESOLVERS: Mutex<Vec<Resolver>> = Mutex::new(Vec::new());
 
 pub(crate) fn register_resolver(resolver: Resolver) -> Result<()> {
@@ -272,13 +280,8 @@ pub(crate) mod owners {
 
 fn probe(image: usize, record: usize, field: Field) -> Result<Probe> {
     ensure!(record != 0, "null view record");
-    #[cfg(not(reader_chokes_fixture))]
-    if let Some(binding) = crate::startup_row180_c26::resolve_reader_token(image, record)? {
-        return Ok(Probe::Native(binding));
-    }
-    #[cfg(not(reader_chokes_fixture))]
-    if field == Field::Descriptor {
-        if let Some(binding) = unsafe { crate::startup_prim_bindreaders::terrain_binding(image, record)? } {
+    if let Some(resolve) = EARLY_RESOLVER.get() {
+        if let Some(binding) = resolve(image, record, field)? {
             return Ok(Probe::Native(binding));
         }
     }

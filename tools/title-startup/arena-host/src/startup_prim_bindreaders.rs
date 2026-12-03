@@ -1,6 +1,5 @@
 //! Retirement for the two exact retail publications. Bind admission remains
 //! separate: a matching teardown is not proof of a lowered GPU consumer.
-pub(crate) use crate::startup_row181_terrain_consumers::binding as terrain_binding;
 use crate::startup_prim_textureview::retire_publication;
 use anyhow::{Context, Result, bail};
 

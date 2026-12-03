@@ -1629,6 +1629,7 @@ mod tests {
     fn c26_view_tokens_reach_generic_binding_and_begin_rendering_on_rtx() {
         use crate::startup_reader_chokes as chokes;
         use chokes::{ImageRole, NativeBinding};
+        crate::startup_sched_reader_hooks::register();
         with_gpu(|inst, phys, device, family| unsafe {
             let mut guest = vec![0u8; LUT + ELF_TO_PE + 8];
             let image = guest.as_mut_ptr() as usize;

@@ -61,7 +61,7 @@ use std::time::{Duration, Instant};
 pub(crate) mod startup_regular_finish;
 // Primitive agcdirect: wrapper fence export + regular-frame rate change
 // (target/handoff-prim-agcdirect.md). Child of startup_output for WORKER_CONTEXT.
-#[path = "startup_prim_agcdirect.rs"]
+#[path = "startup_frame_agcdirect_shim.rs"]
 mod startup_prim_agcdirect;
 #[path = "startup_default_readers.rs"]
 pub(crate) mod default_readers;

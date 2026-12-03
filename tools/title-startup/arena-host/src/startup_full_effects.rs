@@ -33,8 +33,6 @@ const MODE_ONE_READY: usize = 0x0E40_2031;
 const PENDING_STOCK_SHADER_COPIES: usize = 0x0E3E_0358;
 const EXTENDED_STAGES: usize = 0x0E7D_2180;
 
-#[path = "startup_row180_smh_bridge.rs"]
-mod startup_row180_smh_bridge;
 
 /// Build-once map keyed by effect name. Errors are not cached, so a refused
 /// effect keeps refusing through the original builder.
@@ -127,6 +125,10 @@ impl FullEffectCatalog {
             bvh_skinning: Default::default(),
             row180_bvh_callbacks: Default::default(),
         })
+    }
+
+    pub(crate) fn full_catalog(&self) -> Arc<EffectCatalog> {
+        Arc::clone(&self.catalog)
     }
 
     pub(crate) fn semantics(&self) -> &EffectSemantics {

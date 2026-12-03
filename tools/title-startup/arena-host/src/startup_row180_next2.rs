@@ -139,6 +139,15 @@ pub(crate) const KEYED_TEXTURE_EXTRA: &[u32] = &[
 pub(crate) const KEYED_BUFFER_EXTRA: &[u32] = &[0x063f_01dc];
 
 #[allow(dead_code)]
+pub(crate) fn extra_keyed_caller(entry: u32, elf_return: u32) -> bool {
+    use crate::startup_prim_keyedtarget::{BUFFER_ENTRY, TEXTURE_ENTRY};
+    match entry {
+        TEXTURE_ENTRY => elf_return == 0x0632_6E9A && extra_texture_return(elf_return),
+        BUFFER_ENTRY => extra_buffer_return(elf_return),
+        _ => false,
+    }
+}
+
 pub(crate) fn extra_texture_return(elf_return: u32) -> bool {
     KEYED_TEXTURE_EXTRA.binary_search(&elf_return).is_ok()
 }

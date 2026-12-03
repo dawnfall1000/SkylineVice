@@ -38,13 +38,22 @@
 //! caller unchanged. Existing per-callsite owners are excluded by exact return word.
 
 use crate::renderer_memory::with_startup_device;
-use crate::startup_output::startup_transient_transition::{
-    TransientViews, publish_transient_texture, retire_transient_texture,
-};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Copy)]
+pub(crate) struct KeyedViews {
+    pub(crate) sampled: Option<vk::ImageView>,
+    pub(crate) storage: Option<vk::ImageView>,
+    pub(crate) attachment: Option<vk::ImageView>,
+}
+
+pub(crate) struct KeyedHooks {
+    pub(crate) extra_caller: fn(u32, u32) -> bool,
+    pub(crate) publish_texture: unsafe fn(usize, usize, u16, u16, vk::Image, KeyedViews, Arc<dyn Send + Sync>) -> Result<()>,
+}
 
 const PE: usize = 0x10000;
 pub(crate) const TEXTURE_ENTRY: u32 = 0x0386_a690;
@@ -282,7 +291,7 @@ unsafe fn get<T: Copy>(base: usize, offset: usize) -> T {
 /// Which admitted caller (ELF return word) is behind this entry, or `None` for
 /// stock replay (host caller such as ph_g4's own stock call, unknown/indirect
 /// caller, or a site that an existing module owns).
-unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> Option<u32> {
+unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extra: fn(u32, u32) -> bool) -> Option<u32> {
     let base = image.checked_add(PE)?;
     let elf = u32::try_from(ret.checked_sub(base)?).ok()?;
     match entry {
@@ -300,8 +309,8 @@ unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> O
         }
         // 0386AD90's eight extras already publish through the deferred-frame bank at 0386B19A.
         // Only the disjoint C08 return may use the keyed texture fallback here.
-        TEXTURE_ENTRY => TEXTURE_RETURNS.binary_search(&elf).ok().map(|_| elf).or_else(|| (elf == 0x0632_6E9A && crate::startup_output::startup_row180_next2::extra_texture_return(elf)).then_some(elf)),
-        BUFFER_ENTRY => BUFFER_RETURNS.binary_search(&elf).ok().map(|_| elf).or_else(|| crate::startup_output::startup_row180_next2::extra_buffer_return(elf).then_some(elf)),
+        TEXTURE_ENTRY => TEXTURE_RETURNS.binary_search(&elf).ok().map(|_| elf).or_else(|| extra(entry, elf).then_some(elf)),
+        BUFFER_ENTRY => BUFFER_RETURNS.binary_search(&elf).ok().map(|_| elf).or_else(|| extra(entry, elf).then_some(elf)),
         _ => None,
     }
 }
@@ -570,7 +579,7 @@ pub(crate) struct NativeTexture {
     image: vk::Image,
     memory: vk::DeviceMemory,
     views: Vec<vk::ImageView>,
-    handles: TransientViews,
+    handles: KeyedViews,
 }
 
 impl Drop for NativeTexture {
@@ -686,7 +695,7 @@ pub(crate) unsafe fn create_texture(
                 .context("create keyed image")?,
             memory: vk::DeviceMemory::null(),
             views: Vec::new(),
-            handles: TransientViews {
+            handles: KeyedViews {
                 sampled: None,
                 storage: None,
                 attachment: None,
@@ -767,7 +776,7 @@ pub(crate) unsafe fn create_texture(
                 1,
             )?)
         };
-        texture.handles = TransientViews {
+        texture.handles = KeyedViews {
             sampled: Some(sampled),
             storage,
             attachment,
@@ -967,22 +976,36 @@ pub(crate) fn transient_buffer_interval(image: usize, backing: usize) -> Option<
         .map(|b| (b.id, b.first_pass, b.last_pass))
 }
 
+type TextureRetirement = fn(usize, usize) -> Result<()>;
+static RETIRE_TEXTURE: std::sync::OnceLock<TextureRetirement> = std::sync::OnceLock::new();
+
+pub(crate) fn register_texture_retirement(retire: TextureRetirement) {
+    RETIRE_TEXTURE.get_or_init(|| retire);
+}
+
 /// Retire native storage for a backing the stock planner just unlinked
 /// (chain from the existing `skylinevice_retire_unlinked_transient_texture` site).
 /// Textures leave the shared registry; GPU users keep their lease clones.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_prim_keyedtarget_retire(image: usize, backing: usize) -> bool {
-    std::panic::catch_unwind(|| retire(image, backing).is_ok()).unwrap_or(false)
+    std::panic::catch_unwind(|| {
+        retire(image, backing, |image, backing| {
+            // Invoked only for an already-published texture generation. The
+            // renderer registers the adapter before exposing its device.
+            let retire = RETIRE_TEXTURE.get().context("missing keyed texture retirement adapter")?;
+            retire(image, backing)
+        }).is_ok()
+    }).unwrap_or(false)
 }
 
-fn retire(image: usize, backing: usize) -> Result<()> {
+fn retire(image: usize, backing: usize, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
     let removed = TEXTURES
         .lock()
         .ok()
         .context("keyed texture registry poisoned")?
         .remove(&(image, backing));
     if removed.is_some() {
-        retire_transient_texture(image as *const u8, backing)?;
+        retire_texture(image, backing)?;
     }
     drop(
         BUFFERS
@@ -1016,7 +1039,7 @@ struct TextureCall {
     desc: usize,
 }
 
-fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize) -> Result<()> {
+fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
     ensure!(wrapper % 8 == 0, "unaligned stock wrapper");
     let backing: usize = unsafe { get(wrapper, 8) };
     let id = unsafe { planner_node(backing, call.key) }?;
@@ -1053,7 +1076,7 @@ fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize
     };
     // prior == 0: stock just allocated this backing, so any registration at the
     // address is stale (heap reuse). prior != 0: stock re-initialised it in place.
-    retire_transient_texture(image as *const u8, backing)?;
+    retire_texture(image, backing)?;
     owned.remove(&(image, backing));
     let texture = with_startup_device(|instance, physical, device| unsafe {
         create_texture(instance, physical, device, &recipe)
@@ -1061,8 +1084,8 @@ fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize
     let (handle, views) = (texture.image, texture.handles);
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
     unsafe {
-        publish_transient_texture(
-            image as *const u8,
+        (hooks.publish_texture)(
+            image,
             backing,
             (call.key & 0xffff) as u16,
             (call.key >> 16) as u16,
@@ -1160,20 +1183,21 @@ type BufferFn = unsafe extern "sysv64" fn(u32, u32, u32, u32, u32, u32, u64) -> 
 /// # Safety
 /// `spill` is the live `_SAVE` block of the checked thunk, `trampoline` the
 /// emitted original-prologue continuation, `image` the mapped retail image.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prim_keyedtarget_entry(
+pub(crate) unsafe fn entry_bridge(
     image: usize,
     entry: u32,
     spill: usize,
     trampoline: usize,
     rbp: usize,
+    hooks: &KeyedHooks,
+    retire_texture: fn(usize, usize) -> Result<()>,
 ) -> u32 {
     if image == 0 || spill == 0 || trampoline == 0 || !matches!(entry, TEXTURE_ENTRY | BUFFER_ENTRY)
     {
         return STOP;
     }
     let reg = |at: usize| unsafe { get::<u64>(spill, at) };
-    let Some(caller) = (unsafe { admitted_caller(image, entry, reg(spill::RET) as usize, rbp) })
+    let Some(caller) = (unsafe { admitted_caller(image, entry, reg(spill::RET) as usize, rbp, hooks.extra_caller) })
     else {
         return STOCK;
     };
@@ -1209,7 +1233,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_keyedtarget_entry(
                 report(
                     "texture",
                     caller,
-                    std::panic::catch_unwind(|| publish_texture(image, caller, &call, wrapper)),
+                    std::panic::catch_unwind(|| publish_texture(image, caller, &call, wrapper, hooks, retire_texture)),
                 );
             }
             wrapper
@@ -1286,6 +1310,20 @@ fn owner_of(image: usize, backing: usize) -> Option<(u32, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    unsafe fn test_entry(image: usize, entry: u32, spill: usize, trampoline: usize, rbp: usize) -> u32 {
+        unsafe {
+            entry_bridge(image, entry, spill, trampoline, rbp, &KeyedHooks {
+                extra_caller: |_, _| false,
+                publish_texture: |_, _, _, _, _, _, _| panic!("unexpected texture publication"),
+            }, |_, _| Ok(()))
+        }
+    }
+
+    unsafe fn base_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> Option<u32> {
+        unsafe { admitted_caller(image, entry, ret, rbp, |_, _| false) }
+    }
+
     use ash::Entry;
 
     #[test]
@@ -1316,15 +1354,15 @@ mod tests {
         let rbp = frame.as_ptr() as usize;
         unsafe {
             assert_eq!(
-                admitted_caller(image, TEXTURE_ENTRY, image + PE + 0x0252_2f5b, 0),
+                base_caller(image, TEXTURE_ENTRY, image + PE + 0x0252_2f5b, 0),
                 Some(0x0252_2f5b)
             );
             assert_eq!(
-                admitted_caller(image, TEXTURE_ENTRY, image + PE + 0x0386_958e, 0),
+                base_caller(image, TEXTURE_ENTRY, image + PE + 0x0386_958e, 0),
                 None
             );
             assert_eq!(
-                admitted_caller(
+                base_caller(
                     image,
                     TEXTURE_ENTRY,
                     image + PE + KEY650_RETURN as usize,
@@ -1334,7 +1372,7 @@ mod tests {
             );
             let other = [0u64, (image + PE + 0x0386_b404) as u64]; // g4's 0386B3FF
             assert_eq!(
-                admitted_caller(
+                base_caller(
                     image,
                     TEXTURE_ENTRY,
                     image + PE + KEY650_RETURN as usize,
@@ -1343,14 +1381,14 @@ mod tests {
                 None
             );
             assert_eq!(
-                admitted_caller(image, BUFFER_ENTRY, image + PE + 0x0424_aa9e, 0),
+                base_caller(image, BUFFER_ENTRY, image + PE + 0x0424_aa9e, 0),
                 Some(0x0424_aa9e)
             );
             assert_eq!(
-                admitted_caller(image, BUFFER_ENTRY, image + PE + 0x0252_2f5b, 0),
+                base_caller(image, BUFFER_ENTRY, image + PE + 0x0252_2f5b, 0),
                 None
             );
-            assert_eq!(admitted_caller(image, TEXTURE_ENTRY, 0x1234, 0), None); // host caller
+            assert_eq!(base_caller(image, TEXTURE_ENTRY, 0x1234, 0), None); // host caller
         }
     }
 
@@ -1506,7 +1544,7 @@ mod tests {
         let tex = fake_texture as usize;
         unsafe {
             assert_eq!(
-                skylinevice_prim_keyedtarget_entry(image, TEXTURE_ENTRY, s, tex, 0),
+                test_entry(image, TEXTURE_ENTRY, s, tex, 0),
                 DONE
             );
             assert_eq!(spill[spill::RAX / 8], FAKE_WRAPPER.as_ptr() as u64);
@@ -1529,17 +1567,17 @@ mod tests {
             STOCK_ARGS.with(|a| a.borrow_mut().clear());
             spill[spill::RDI / 8] = 0;
             assert_eq!(
-                skylinevice_prim_keyedtarget_entry(image, TEXTURE_ENTRY, s, tex, 0),
+                test_entry(image, TEXTURE_ENTRY, s, tex, 0),
                 STOCK
             );
             spill[spill::RDI / 8] = 0x0021_0020;
             spill[spill::RET / 8] = (image + PE + 0x0386_958e) as u64; // ph_g4 C11 site
             assert_eq!(
-                skylinevice_prim_keyedtarget_entry(image, TEXTURE_ENTRY, s, tex, 0),
+                test_entry(image, TEXTURE_ENTRY, s, tex, 0),
                 STOCK
             );
             assert_eq!(
-                skylinevice_prim_keyedtarget_entry(image, 0x0135_db40, s, tex, 0),
+                test_entry(image, 0x0135_db40, s, tex, 0),
                 STOP
             );
             assert!(STOCK_ARGS.with(|a| a.borrow().is_empty()));
@@ -1553,7 +1591,7 @@ mod tests {
             spill[spill::ARG0 / 8] = 0;
             spill[spill::RAX / 8] = 0xdead;
             assert_eq!(
-                skylinevice_prim_keyedtarget_entry(image, BUFFER_ENTRY, s, fake_buffer as usize, 0),
+                test_entry(image, BUFFER_ENTRY, s, fake_buffer as usize, 0),
                 DONE
             );
             assert_eq!(spill[spill::RAX / 8], 0);

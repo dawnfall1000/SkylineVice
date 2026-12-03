@@ -7,7 +7,7 @@ mod startup_row180_smh_pool;
 #[path = "startup_row180_smh_registry.rs"]
 mod startup_row180_smh_registry;
 
-use super::full_effects;
+use crate::startup_output::startup_full_effects::full_effects;
 use crate::startup_output::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use startup_row180_smh_pool::{SmhInstancePool, SmhPoolError};
@@ -152,7 +152,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_smh(image: *mut u8, fra
         let config = unsafe { read_global::<*const u8>(image, CONFIG) };
         let pool = SmhInstancePool::new(unsafe { configured_capacity(config)? })?;
         let full = full_effects()?;
-        let registry = SmhRegistry::build(full.catalog.clone(), full.semantics())?;
+        let registry = SmhRegistry::build(full.full_catalog(), full.semantics())?;
         let wave = registry.wave_available();
         let capacity = pool.capacity();
         // Transaction commits only after all fallible work completed.

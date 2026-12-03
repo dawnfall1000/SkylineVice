@@ -12,8 +12,9 @@ use crate::startup_output::{
     },
 };
 use crate::startup_prim_formats::engine_format_to_vk;
+use crate::startup_row252_views::{FreshTexture2D, enroll_fresh_texture};
 use crate::startup_prim_viewlists::{
-    self as views, FreshTexture2D, OwnerKey, ResidentView, ViewBinding, ViewError, ViewInput,
+    self as views, OwnerKey, ResidentView, ViewBinding, ViewError, ViewInput,
     ViewKey, ViewLane, ViewRecord,
 };
 use anyhow::{Context, Result, ensure};
@@ -211,7 +212,7 @@ fn enroll(image: usize, extent: vk::Extent2D) -> Result<OwnerKey> {
         Ok(())
     })?;
     // 040D4467 enqueues to physical slot zero. 002e002e gives inclusive pass limits.
-    views::enroll_fresh_texture(
+    enroll_fresh_texture(
         image,
         CELL,
         ORDINAL,
