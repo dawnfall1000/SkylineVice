@@ -80,7 +80,12 @@ impl DeferredLightingSlot {
             },
             format,
             usage: if self.mip_levels() > 1 {
-                usage | vk::ImageUsageFlags::STORAGE
+                // TRANSFER_*: the native mip-generation owner (prim/startup_mipgen.rs)
+                // blits level N-1 -> N for the 01985A41/01986435 callers.
+                usage
+                    | vk::ImageUsageFlags::STORAGE
+                    | vk::ImageUsageFlags::TRANSFER_SRC
+                    | vk::ImageUsageFlags::TRANSFER_DST
             } else {
                 usage
             },
