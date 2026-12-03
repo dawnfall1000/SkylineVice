@@ -240,13 +240,22 @@ fn create_store(bytes: u64) -> Result<Option<(Arc<RootBuffer>, usize)>> {
                 &memory,
                 bytes,
                 vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER
+                    | vk::BufferUsageFlags::STORAGE_TEXEL_BUFFER
                     | vk::BufferUsageFlags::TRANSFER_SRC
                     | vk::BufferUsageFlags::TRANSFER_DST,
                 vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
             )?;
             buffer.zero()?;
             let host = buffer.map_coherent()? as usize;
-            Ok((Arc::new(RootBuffer { buffer }), host))
+            let store = Arc::new(RootBuffer { buffer });
+            // Typed sampled views (`startup_grid_sampled`) bind this buffer as a texel buffer.
+            let owner: std::sync::Weak<dyn Send + Sync> = {
+                let shared: Arc<dyn Send + Sync> = store.clone();
+                Arc::downgrade(&shared)
+            };
+            crate::startup_texel_views::mark_texel_capable(store.buffer.handle(), owner);
+            Ok((store, host))
         }
     });
     match made {
@@ -348,6 +357,8 @@ pub(crate) fn resolve_root(image: usize, root: usize) -> Option<RootBacking> {
 
 /// Root destruction: drop the registry lease (frame leases persist).
 pub(crate) fn retire(image: usize, root: usize) -> bool {
+    // Sampled views of the root end with it (leaf lock of their own, taken before ROOTS).
+    crate::startup_grid_sampled::retire_root(image, root);
     let removed = match ROOTS.lock() {
         Ok(mut roots) => roots.remove(&(image, root)),
         Err(poisoned) => poisoned.into_inner().remove(&(image, root)),

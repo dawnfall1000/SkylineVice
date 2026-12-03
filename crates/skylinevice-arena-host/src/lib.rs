@@ -258,6 +258,10 @@ mod startup_prim_misc;
 mod startup_seeded_uniform;
 #[path = "prim/startup_prim_grid_roots.rs"]
 mod startup_prim_grid_roots;
+#[path = "prim/startup_grid_sampled.rs"]
+mod startup_grid_sampled;
+#[path = "prim/startup_texel_views.rs"]
+mod startup_texel_views;
 #[path = "prim/startup_rawview_pool.rs"]
 mod startup_rawview_pool;
 #[path = "sched/startup_row180_next4.rs"]

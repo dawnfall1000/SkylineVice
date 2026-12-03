@@ -86,7 +86,9 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= startup_prim_typedgrid::retire_device();
     live |= startup_postgroup_sites::retire_device();
     live |= crate::startup_seeded_uniform::retire_device();
+    live |= crate::startup_grid_sampled::retire_device();
     live |= crate::startup_prim_grid_roots::retire_device();
+    live |= crate::startup_texel_views::retire_device();
     live |= startup_row180_tail_a::retire_device();
     live |= startup_row180_c26::retire_device();
     live |= startup_row180_c26_planner::retire_device();
