@@ -749,12 +749,18 @@ impl PackedSceneTarget {
         // selects it as an MRT, and 0x0092FE67 binds the writable companion.
         let packed = vk::Format::A1R5G5B5_UNORM_PACK16;
         let uint = vk::Format::R16_UINT;
-        let primary_usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        // TRANSFER_DST serves the engine's creation clear (white), recorded by the
+        // reader choke at first attachment use (`prepare_attachment`).
+        let primary_usage = vk::ImageUsageFlags::SAMPLED
+            | vk::ImageUsageFlags::COLOR_ATTACHMENT
+            | vk::ImageUsageFlags::TRANSFER_DST;
         let storage_usage = vk::ImageUsageFlags::STORAGE;
         for (format, required) in [
             (
                 packed,
-                vk::FormatFeatureFlags::SAMPLED_IMAGE | vk::FormatFeatureFlags::COLOR_ATTACHMENT,
+                vk::FormatFeatureFlags::SAMPLED_IMAGE
+                    | vk::FormatFeatureFlags::COLOR_ATTACHMENT
+                    | vk::FormatFeatureFlags::TRANSFER_DST,
             ),
             (uint, vk::FormatFeatureFlags::STORAGE_IMAGE),
         ] {
@@ -835,6 +841,16 @@ impl PackedSceneTarget {
             "packed scene shader requires enabled shaderStorageImageExtendedFormats"
         );
         Ok(&self.storage.view)
+    }
+
+    /// Usage of the shared backing (sampled, colour attachment, creation clear, storage).
+    pub fn image_usage(&self) -> vk::ImageUsageFlags {
+        self.primary.spec.usage
+    }
+
+    /// Typed format of the writable companion view.
+    pub fn storage_format(&self) -> vk::Format {
+        vk::Format::R16_UINT
     }
 
     /// Stable identity of the writable (R16_UINT) companion view for the

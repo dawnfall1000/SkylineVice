@@ -252,6 +252,8 @@ mod startup_row180_p5_shadowzcm;
 mod startup_crenderer_init;
 #[path = "prim/startup_reader_chokes.rs"]
 mod startup_reader_chokes;
+#[path = "prim/startup_packed_scene_reader.rs"]
+mod startup_packed_scene_reader;
 #[path = "prim/startup_reader_draws.rs"]
 mod startup_reader_draws;
 #[path = "ui/startup_menu_providers.rs"]

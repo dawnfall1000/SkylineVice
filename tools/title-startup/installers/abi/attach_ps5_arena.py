@@ -5052,11 +5052,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (0x05318EDA, bytes.fromhex("488b052f5fca05")),
         (0x064EFFCB, bytes.fromhex("4c8b350635a205")),  # legacy retirement of the tail group
         (0x064F028B, bytes.fromhex("4c8b35ae32a205")),  # legacy scene mip retirement
-        (0x009404D9, bytes.fromhex("488b0d289f5e0b")),  # packed scene writable record
-        # The packed primary readers 2F318E5, 2F31979, 36B3F34 and 931DBF are
-        # served by the native CPU record (PackedSceneRecord, null backing). The
-        # writable-companion readers (009404D9, 0093FE51) keep their guards: they
-        # dereference the companion.
+        # The packed primary readers 2F318E5, 2F31979, 36B3F34 and 931DBF and the
+        # writable-companion readers 92FE51 / 9304D9 (PE 0093FE51 / 009404D9) are
+        # served by the native CPU objects (PackedSceneRecord, PackedSceneBacking,
+        # companion record). The companion readers only copy the pointer into the
+        # ctx+0x39C0 slot table; the slot consumers resolve it through the reader
+        # choke (startup_packed_scene_reader).
         (0x03849ACF, bytes.fromhex("488b05fa086e08")),  # half-size primary layout reader
         (0x0384A471, bytes.fromhex("488b0558ff6d08")),  # half-size primary extent reader
         (0x03849E28, bytes.fromhex("4c8d25c1056e08")),  # half-size sampled records
@@ -5065,7 +5066,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (0x03850E47, bytes.fromhex("488d1582956d08")),  # half-size primary records
         (0x03850E55, bytes.fromhex("488d3d64956d08")),  # third sampled record
         (0x06439F44, bytes.fromhex("488d158504af05")),  # half-size primary record binding
-        (0x0093FE51, bytes.fromhex("488b0db0a55e0b")),  # packed scene writable record
         (0x08554784, bytes.fromhex("e9d928560790909090")),  # nested allocator TLS initialization
         (0x085547A3, bytes.fromhex("e9e828560790909090")),
         (0x085547C2, bytes.fromhex("e9f728560790909090")),

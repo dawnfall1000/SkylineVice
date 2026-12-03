@@ -1,9 +1,15 @@
 //! Scheduler reader admission ahead of generic primitive owners.
 
-use crate::{startup_reader_chokes, startup_row180_c26, startup_row181_terrain_consumers};
+use crate::{
+    startup_packed_scene_reader, startup_reader_chokes, startup_row180_c26, startup_row181_terrain_consumers,
+};
 
 pub(crate) fn register() {
     startup_reader_chokes::register_early_resolver(|image, record, field| {
+        // Packed scene objects resolve by identity before any other probe touches them.
+        if let Some(binding) = startup_packed_scene_reader::resolve(record, field)? {
+            return Ok(Some(binding));
+        }
         if let Some(binding) = startup_row180_c26::resolve_reader_token(image, record)? {
             return Ok(Some(binding));
         }

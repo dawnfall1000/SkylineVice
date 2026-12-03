@@ -68,7 +68,7 @@ use crate::startup_output_state::{
     OUTPUT_REQUEST, OutputConfig, REGULAR_CONTEXT_KEY, REGULAR_CONTEXT_POOL, Request, SharedOutput,
 };
 use crate::startup_scene_registry::{
-    PACKED_SCENE, PublishedPackedScene, PublishedSceneAttachment, PublishedSceneColor,
+    PACKED_SCENE, PackedVtables, PublishedPackedScene, PublishedSceneAttachment, PublishedSceneColor,
     PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES,
     SCENE_DIMENSION_BYTES, SCENE_DIMENSIONS, SCENE_MIPS, SCENE_RW_MIPS, SCENE_STORAGE,
     SCENE_TARGETS, SceneColorPublication, scene_extent,
@@ -2421,7 +2421,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
             // Format 0x56: CPU view record + native A1R5G5B5 backing and R16_UINT
             // companion. Format, extent, usage and clear come from the engine
             // description above; no shader evidence is needed to realize it.
-            return publish_packed_scene(description, inputs, previous, output_generation);
+            return publish_packed_scene(description, inputs, previous, output_generation, image.addr());
         }
         let mut owners = SCENE_TARGETS.lock().ok().context("scene owner lock poisoned")?;
         let owner = &mut owners[index];
@@ -2486,6 +2486,7 @@ fn publish_packed_scene(
     inputs: ([u8; 14], u32, [u32; 4], u32),
     previous: [usize; 3],
     output_generation: u64,
+    image: usize,
 ) -> Result<usize> {
     {
         let owner = PACKED_SCENE.lock().ok().context("packed scene owner lock poisoned")?;
@@ -2514,7 +2515,12 @@ fn publish_packed_scene(
             return Ok(0);
         }
     };
-    let published = PublishedPackedScene::new(output_generation, inputs, target);
+    let published = PublishedPackedScene::new(
+        output_generation,
+        inputs,
+        target,
+        &PackedVtables::from_image(image),
+    );
     let mut owner = PACKED_SCENE.lock().ok().context("packed scene owner lock poisoned")?;
     ensure!(owner.is_none(), "packed scene target raced a second publication");
     eprintln!(

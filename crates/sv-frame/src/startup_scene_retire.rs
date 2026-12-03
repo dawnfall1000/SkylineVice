@@ -108,8 +108,12 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
             )? {
                 return Ok(false);
             }
-            cells.clear(PACKED);
-            drop(owner.take());
+            // Recordings retain the target through `lookup_packed`; they keep the Vulkan
+            // objects alive until their fence, so retirement does not wait for them.
+            if let Some(published) = owner.take() {
+                published.retire();
+                cells.clear(PACKED);
+            }
         }
         0x064e_71b1 => {
             let mut owner = SCENE_RW_MIPS
