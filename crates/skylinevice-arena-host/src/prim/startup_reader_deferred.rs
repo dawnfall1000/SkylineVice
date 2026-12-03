@@ -31,6 +31,119 @@ const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
 const OP_RECORD: u32 = 0x2000_0000;
 
+#[cfg(not(reader_deferred_fixture))]
+mod witness {
+    use super::{FrameIdentity, RECORD_STRIDE, guest_thread_context};
+    use crate::startup_witness_trace as trace;
+    use std::fmt::Write;
+
+    const MAX_RECORDS: usize = 128;
+    const SITE: u32 = 0x00022DF0;
+    const NORMALIZED: &str = "deferred_normalized_native";
+    const BINDING: &str = "deferred_frame_binding";
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThreadId() -> u32;
+        fn GetCurrentProcess() -> isize;
+        fn ReadProcessMemory(
+            process: isize,
+            address: *const u8,
+            out: *mut u8,
+            len: usize,
+            read: *mut usize,
+        ) -> i32;
+    }
+
+    pub(super) fn binding(owner: FrameIdentity) {
+        if !trace::enabled() {
+            return;
+        }
+        let tid = unsafe { GetCurrentThreadId() };
+        // Sample each owning thread/context pair without logging every epoch.
+        let key = trace::key_of(&format!(
+            "{tid:x}:{:x}:{:x}",
+            owner.guest_tls, owner.guest_ctx
+        ));
+        if trace::first(BINDING, key) {
+            trace::emit(
+                "g5",
+                0x0113C928,
+                BINDING,
+                format_args!(
+                    "tid={tid:x} image={:x} tls={:x} ctx={:x} epoch={:x} bank={:x} generation={:x}",
+                    owner.image,
+                    owner.guest_tls,
+                    owner.guest_ctx,
+                    owner.generation.epoch(),
+                    owner.generation.slot(),
+                    owner.generation.generation(),
+                ),
+            );
+        }
+    }
+
+    pub(super) unsafe fn normalized(
+        image: usize,
+        ctx: usize,
+        records: usize,
+        count: u32,
+        ret: usize,
+    ) {
+        if !trace::enabled() {
+            return;
+        }
+        let tid = unsafe { GetCurrentThreadId() };
+        // The thunk passes the current retail PE, not an arbitrary resource owner.
+        let (tls, tls_ctx) = unsafe { guest_thread_context(image) };
+        let caller = trace::elf_va(image, ret);
+        let sample = (count as usize).min(MAX_RECORDS);
+        let len = sample * RECORD_STRIDE;
+        let mut bytes = [0u8; MAX_RECORDS * RECORD_STRIDE];
+        let mut read = 0;
+        // The record includes raw bytes that some handlers never read. Take a
+        // checked byte snapshot, not Rust typed loads of guest padding, and
+        // never dereference record operands; they may be addresses or packed keys.
+        let ok = unsafe {
+            ReadProcessMemory(
+                GetCurrentProcess(),
+                records as *const u8,
+                bytes.as_mut_ptr(),
+                len,
+                &mut read,
+            )
+        };
+        let complete = ok != 0 && read == len;
+        let captured = if complete { sample } else { 0 };
+        let unreadable = if complete { "" } else { " unreadable=1" };
+        let mut ordered = String::new();
+        if complete {
+            for row in bytes[..len].chunks_exact(RECORD_STRIDE) {
+                let header = u32::from_le_bytes(row[0..4].try_into().expect("header width"));
+                let selector = u64::from_le_bytes(row[8..16].try_into().expect("selector width"));
+                let backing = u64::from_le_bytes(row[16..24].try_into().expect("backing width"));
+                if !ordered.is_empty() {
+                    ordered.push(',');
+                }
+                let _ = write!(ordered, "{header:08x}:{selector:016x}:{backing:016x}");
+            }
+        }
+        let key = trace::key_of(&format!(
+            "{tid:x}:{ctx:x}:{tls_ctx:x}:{caller:x}:{count:x}:{ordered}"
+        ));
+        if trace::first(NORMALIZED, key) {
+            trace::emit(
+                "g5",
+                SITE,
+                NORMALIZED,
+                format_args!(
+                    "tid={tid:x} ctx={ctx:x} tls={tls:x} tls_ctx={tls_ctx:x} ret={caller:08x} count={count:x} captured={captured:x} records={ordered}{unreadable}",
+                ),
+            );
+        }
+    }
+}
+
 pub(crate) type DeferredRecorder =
     fn(usize, usize, &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool>;
 static DEFERRED_RECORDER: std::sync::OnceLock<DeferredRecorder> = std::sync::OnceLock::new();
@@ -61,12 +174,15 @@ impl FrameIdentity {
         guest_ctx: usize,
         generation: FrameGeneration,
     ) -> Self {
-        Self {
+        let identity = Self {
             image,
             guest_tls,
             guest_ctx,
             generation,
-        }
+        };
+        #[cfg(not(reader_deferred_fixture))]
+        witness::binding(identity);
+        identity
     }
 }
 
@@ -313,10 +429,16 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
     dcb: usize,
     records: usize,
     count: u32,
+    _caller_ret: usize,
 ) -> u32 {
     status(0x00022DF0, || {
         ensure!(dcb >= 0x12610, "invalid deferred DCB pointer");
-        let active = record(image, dcb - 0x12610, &mut |rec| {
+        let ctx = dcb - 0x12610;
+        #[cfg(not(reader_deferred_fixture))]
+        if image != 0 {
+            unsafe { witness::normalized(image, ctx, records, count, _caller_ret) };
+        }
+        let active = record(image, ctx, &mut |rec| {
             if unsafe { barrier_group(records, count)? } {
                 memory_barrier(rec);
             }
