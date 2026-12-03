@@ -7,7 +7,7 @@
 use anyhow::{Result, bail};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FCmp {
+pub enum FCmp {
     Lt,
     Eq,
     Le,
@@ -22,7 +22,7 @@ pub(crate) enum FCmp {
     Nlt,
 }
 
-pub(crate) trait Be {
+pub trait Be {
     type V: Copy;
     fn k(&mut self, x: u32) -> Self::V;
     fn add(&mut self, a: Self::V, b: Self::V) -> Self::V;
@@ -97,7 +97,7 @@ fn isnan<B: Be>(b: &mut B, a: B::V) -> B::V {
     b.xor(c, one)
 }
 
-pub(crate) fn fmed3<B: Be>(b: &mut B, x: B::V, y: B::V, z: B::V) -> B::V {
+pub fn fmed3<B: Be>(b: &mut B, x: B::V, y: B::V, z: B::V) -> B::V {
     // median = max(min(x,y), min(max(x,y), z))
     let mn = b.fmin(x, y);
     let mx = b.fmax(x, y);
@@ -117,11 +117,11 @@ fn imed3<B: Be>(b: &mut B, x: B::V, y: B::V, z: B::V, signed: bool) -> B::V {
 }
 
 /// f32 -> f16 bits (round to nearest even), low 16 bits of the result.
-pub(crate) fn f32_to_f16_rne<B: Be>(b: &mut B, a: B::V) -> B::V {
+pub fn f32_to_f16_rne<B: Be>(b: &mut B, a: B::V) -> B::V {
     f32_to_f16(b, a, false)
 }
 /// f32 -> f16 bits (round toward zero; overflow saturates to the max finite value).
-pub(crate) fn f32_to_f16_rtz<B: Be>(b: &mut B, a: B::V) -> B::V {
+pub fn f32_to_f16_rtz<B: Be>(b: &mut B, a: B::V) -> B::V {
     f32_to_f16(b, a, true)
 }
 fn f32_to_f16<B: Be>(b: &mut B, a: B::V, rtz: bool) -> B::V {
@@ -243,7 +243,7 @@ fn f32_to_f16<B: Be>(b: &mut B, a: B::V, rtz: bool) -> B::V {
 }
 
 /// f16 bits (low 16 bits of `a`) -> f32 pattern.
-pub(crate) fn f16_to_f32<B: Be>(b: &mut B, a: B::V) -> B::V {
+pub fn f16_to_f32<B: Be>(b: &mut B, a: B::V) -> B::V {
     let m16 = b.k(0xffff);
     let h = b.and(a, m16);
     let sign = {
@@ -433,7 +433,7 @@ fn cube<B: Be>(b: &mut B, which: u8, x: B::V, y: B::V, z: B::V) -> B::V {
 }
 
 /// Operands of a VALU op already resolved to values (input modifiers applied by the caller).
-pub(crate) struct ValuIn<V> {
+pub struct ValuIn<V> {
     pub s: [V; 3],
     /// Current value of the destination (for `v_mac_f32`, `v_fmac_f32`).
     pub old: V,
@@ -441,7 +441,7 @@ pub(crate) struct ValuIn<V> {
 
 /// Ops that only need per-lane operand values. Wave-level ops (lane reads/writes, compares into masks, carry,
 /// `cndmask`, `movrels`, memory) are `None`.
-pub(crate) fn valu<B: Be>(b: &mut B, name: &str, i: ValuIn<B::V>) -> Result<Option<B::V>> {
+pub fn valu<B: Be>(b: &mut B, name: &str, i: ValuIn<B::V>) -> Result<Option<B::V>> {
     let [a, c, d] = i.s;
     let one = b.k(1);
     let r = match name {
@@ -716,7 +716,7 @@ pub(crate) fn valu<B: Be>(b: &mut B, name: &str, i: ValuIn<B::V>) -> Result<Opti
 }
 
 /// `v_cmp*` condition on already-modified operands.
-pub(crate) fn vcmp<B: Be>(b: &mut B, name: &str, x: B::V, y: B::V) -> Result<B::V> {
+pub fn vcmp<B: Be>(b: &mut B, name: &str, x: B::V, y: B::V) -> Result<B::V> {
     let n = name.strip_prefix("v_cmpx_").or_else(|| name.strip_prefix("v_cmp_")).unwrap_or("");
     let (kind, ty) = n.rsplit_once('_').unwrap_or((n, ""));
     let fc = |c: FCmp, b: &mut B, x, y| b.fcmp(c, x, y);
@@ -774,7 +774,7 @@ fn one_v<B: Be>(b: &mut B) -> B::V {
 
 // ---- scalar ALU -------------------------------------------------------------------------------------------------
 
-pub(crate) struct SIn<V> {
+pub struct SIn<V> {
     /// ssrc0 / ssrc1 as (lo, hi); 32-bit ops read only `[0]`.
     pub a: [V; 2],
     pub b: [V; 2],
@@ -785,7 +785,7 @@ pub(crate) struct SIn<V> {
     pub exec: [V; 2],
 }
 
-pub(crate) struct SOut<V> {
+pub struct SOut<V> {
     pub d: [V; 2],
     /// Number of destination dwords written (0, 1 or 2).
     pub dwords: u8,
@@ -857,7 +857,7 @@ fn shr64<B: Be>(b: &mut B, lo: B::V, hi: B::V, n: B::V) -> [B::V; 2] {
 }
 
 /// Scalar ALU ops except branches and memory. `None` = not a scalar ALU op of this table.
-pub(crate) fn salu<B: Be>(b: &mut B, name: &str, i: SIn<B::V>) -> Result<Option<SOut<B::V>>> {
+pub fn salu<B: Be>(b: &mut B, name: &str, i: SIn<B::V>) -> Result<Option<SOut<B::V>>> {
     let z = b.k(0);
     let o1 = b.k(1);
     let [a0, a1] = i.a;
@@ -1142,7 +1142,7 @@ pub(crate) fn salu<B: Be>(b: &mut B, name: &str, i: SIn<B::V>) -> Result<Option<
 }
 
 /// SOPC / SOPK compares: result is SCC.
-pub(crate) fn scmp<B: Be>(b: &mut B, name: &str, x: B::V, y: B::V) -> Result<Option<B::V>> {
+pub fn scmp<B: Be>(b: &mut B, name: &str, x: B::V, y: B::V) -> Result<Option<B::V>> {
     let one = b.k(1);
     let ge = |b: &mut B, c: B::V| b.xor(c, one);
     Ok(Some(match name {
@@ -1184,7 +1184,7 @@ pub(crate) fn scmp<B: Be>(b: &mut B, name: &str, x: B::V, y: B::V) -> Result<Opt
 // ---- SDWA sub-dword access ------------------------------------------------------------------------------------
 
 /// SDWA source select: 0..=3 byte, 4 word0, 5 word1, 6 dword; zero- or sign-extended.
-pub(crate) fn sdwa_src<B: Be>(b: &mut B, v: B::V, sel: u8, sext: bool) -> B::V {
+pub fn sdwa_src<B: Be>(b: &mut B, v: B::V, sel: u8, sext: bool) -> B::V {
     if sel == 6 {
         return v;
     }
@@ -1201,7 +1201,7 @@ pub(crate) fn sdwa_src<B: Be>(b: &mut B, v: B::V, sel: u8, sext: bool) -> B::V {
 
 /// SDWA destination: place the low `bits` of `res` at the selected lane, other bits per `unused`
 /// (0 pad with zero, 1 sign-extend, 2 preserve `old`).
-pub(crate) fn sdwa_dst<B: Be>(b: &mut B, res: B::V, old: B::V, sel: u8, unused: u8) -> B::V {
+pub fn sdwa_dst<B: Be>(b: &mut B, res: B::V, old: B::V, sel: u8, unused: u8) -> B::V {
     if sel == 6 {
         return res;
     }
@@ -1241,7 +1241,7 @@ pub(crate) fn sdwa_dst<B: Be>(b: &mut B, res: B::V, old: B::V, sel: u8, unused: 
 // ---- packed half arithmetic ---------------------------------------------------------------------------------
 
 /// `v_pk_add_f16` with op_sel/neg handled by the caller: adds the halves of two packed operands.
-pub(crate) fn pk_add_f16<B: Be>(b: &mut B, a: B::V, c: B::V) -> B::V {
+pub fn pk_add_f16<B: Be>(b: &mut B, a: B::V, c: B::V) -> B::V {
     let lo_a = f16_to_f32(b, a);
     let t16 = b.k(16);
     let ah = b.shr(a, t16);
@@ -1258,7 +1258,7 @@ pub(crate) fn pk_add_f16<B: Be>(b: &mut B, a: B::V, c: B::V) -> B::V {
 }
 
 /// One half of a packed operand as f16 bits (`hi` selects the upper half), converted to f32.
-pub(crate) fn half_of<B: Be>(b: &mut B, a: B::V, hi: bool) -> B::V {
+pub fn half_of<B: Be>(b: &mut B, a: B::V, hi: bool) -> B::V {
     let v = if hi {
         let t16 = b.k(16);
         b.shr(a, t16)
@@ -1270,7 +1270,7 @@ pub(crate) fn half_of<B: Be>(b: &mut B, a: B::V, hi: bool) -> B::V {
 
 /// `v_pk_add_f16` with VOP3P selects: result.lo = a.half[lo_sel0] + c.half[lo_sel1]; result.hi likewise with
 /// hi selects; `neg_lo`/`neg_hi` negate the corresponding operand half.
-pub(crate) fn pk_add_f16_sel<B: Be>(
+pub fn pk_add_f16_sel<B: Be>(
     b: &mut B,
     a: B::V,
     c: B::V,
@@ -1297,7 +1297,7 @@ pub(crate) fn pk_add_f16_sel<B: Be>(
 }
 
 /// VOP3P `clamp` on a packed-f16 result: each half is clamped to [0, 1] (NaN -> 0), as `v_max_f16(v_min_f16(x,1),0)`.
-pub(crate) fn pk_clamp_f16<B: Be>(b: &mut B, x: B::V) -> B::V {
+pub fn pk_clamp_f16<B: Be>(b: &mut B, x: B::V) -> B::V {
     let t16 = b.k(16);
     let z = b.k(0);
     let one = b.k(1.0f32.to_bits());
@@ -1317,7 +1317,7 @@ pub(crate) fn pk_clamp_f16<B: Be>(b: &mut B, x: B::V) -> B::V {
 
 /// Per-lane result of resolving a DPP16 / `v_permlanex16` access.
 #[derive(Clone, Copy)]
-pub(crate) struct LaneXfer<V> {
+pub struct LaneXfer<V> {
     /// Source lane to read (valid only where `valid` is non-zero).
     pub src: V,
     /// 1 when the source lane exists for this control and is readable (EXEC-enabled, or `fi`).
@@ -1327,7 +1327,7 @@ pub(crate) struct LaneXfer<V> {
 }
 
 /// EXEC bit of lane `lane` (0..63) from the two EXEC dwords.
-pub(crate) fn exec_bit<B: Be>(b: &mut B, exec: [B::V; 2], lane: B::V) -> B::V {
+pub fn exec_bit<B: Be>(b: &mut B, exec: [B::V; 2], lane: B::V) -> B::V {
     let k5 = b.k(5);
     let k31 = b.k(31);
     let k1 = b.k(1);
@@ -1341,7 +1341,7 @@ pub(crate) fn exec_bit<B: Be>(b: &mut B, exec: [B::V; 2], lane: B::V) -> B::V {
 /// DPP16 lane selection (`dpp_ctrl` per the RDNA2 ISA: quad_perm, row_shl/shr/ror, wave_*1, row_mirror,
 /// row_half_mirror, row_share, row_xmask). `wave_lanes` is 32 or 64. Controls that do not exist on gfx10.3
 /// (`row_bcast`) are refused.
-pub(crate) fn dpp_resolve<B: Be>(
+pub fn dpp_resolve<B: Be>(
     b: &mut B,
     ctrl: u32,
     bound_ctrl: bool,
@@ -1453,7 +1453,7 @@ pub(crate) fn dpp_resolve<B: Be>(
 
 /// `v_permlanex16_b32`: lane `i` of a 16-row reads lane `sel[i & 15]` of the *other* row of the same 32-lane half;
 /// `sel` is the 16 nibbles of `{s2, s1}`.
-pub(crate) fn permlanex16_resolve<B: Be>(
+pub fn permlanex16_resolve<B: Be>(
     b: &mut B,
     s1: B::V,
     s2: B::V,
@@ -1495,7 +1495,7 @@ pub(crate) fn permlanex16_resolve<B: Be>(
 
 /// `v_mad_mix{lo,hi}_f16`: operands are f32 or (`opsel_hi`) one f16 half chosen by `opsel`, `neg`/`abs` apply after
 /// conversion; the fused result is rounded to f16 and written to one half of the destination, the other half is kept.
-pub(crate) fn mad_mix<B: Be>(
+pub fn mad_mix<B: Be>(
     b: &mut B,
     s: [B::V; 3],
     opsel: [bool; 3],

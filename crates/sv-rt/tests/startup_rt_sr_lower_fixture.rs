@@ -6,8 +6,7 @@
 //! rustc --edition 2024 -C opt-level=1 --extern ash=... --extern anyhow=... tests/startup_rt_sr_lower_fixture.rs -o <out>.exe
 //! Usage: <exe> <groupsX> <groupsY> <point|linear> [filter-substring] [seed]
 //! Env: FX_LIMITS=x,y,z (dispatch initiator 0x20: counts are threads), FX_DEBUG/FX_STOP/FX_VERBOSE (bisection).
-#[path = "../src/rt/startup_rt_sr_lower.rs"]
-mod lower;
+use sv_rt::startup_rt_sr_lower as lower;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Entry, Instance, vk};
 use lower::interp::{Env, Image, Meta, sampler_state};
@@ -241,7 +240,7 @@ fn mixed_f32_close(a: u32, b: u32, point: bool) -> bool {
 }
 
 fn main() -> Result<()> {
-    let a: Vec<String> = std::env::args().collect();
+    let a: Vec<String> = std::env::args().filter(|x| !x.starts_with("--")).collect(); // libtest-style flags (e.g. --test-threads=1) are ignored
     let gx: u32 = a.get(1).map_or(1, |x| x.parse().unwrap());
     let gy: u32 = a.get(2).map_or(1, |x| x.parse().unwrap());
     let point = a.get(3).map_or(true, |x| x == "point");

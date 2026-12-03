@@ -24,6 +24,7 @@ from tests.sched.test_ps5_row180_nested_subsurface import readers
 HERE = _SV_START
 ROOT = HERE.parents[1]
 SRC = _SV_ROOT / "crates/skylinevice-arena-host/src"
+RT_SRC = _SV_ROOT / "crates/sv-rt/src"
 
 
 def main():
@@ -235,14 +236,17 @@ def verify(args, out, elf):
     rel = SRC.relative_to(ROOT)
     dst = out / rel
     dst.mkdir(parents=True)
-    for name in ('rt/startup_rt_scene.rs', 'rt/startup_rt_build_seam.rs', 'stream/stream_upload.rs'):
-        shutil.copyfile(SRC / name, dst / name)
+    (dst / 'rt').mkdir(parents=True)
+    for name in ('startup_rt_scene.rs', 'startup_rt_build_seam.rs'):  # moved to crates/sv-rt/src (w2-rt)
+        shutil.copyfile(RT_SRC / name, dst / 'rt' / name)
+    (dst / 'stream').mkdir(parents=True)
+    shutil.copyfile(SRC / 'stream/stream_upload.rs', dst / 'stream/stream_upload.rs')
     shutil.copytree(SRC / 'stream/stream_upload', dst / 'stream_upload')
     # Exclude only the independent eager-texture adapter from the isolated crate.
     uploader = dst / 'stream/stream_upload.rs'
     uploader.write_text(uploader.read_text().split('#[path = "stream_upload/eager_texture.rs"]', 1)[0])
     subprocess.run(['git', 'apply', str(ROOT / 'target/rt-build-seam-scene.diff')], cwd=out, check=True)
-    fixture = (SRC / 'rt/startup_rt_scene_fixture.rs').read_text(encoding='utf-8')
+    fixture = (RT_SRC / 'startup_rt_scene_fixture.rs').read_text(encoding='utf-8')
     a, b = fixture.index('        let base ='), fixture.index('            let instance =')
     fixture = (fixture[:a] + FIXTURE_BATCH + fixture[b:]).replace('BakedTriangleAttributes, Geometry, GeometryKey, Mutability,', 'GeometryKey,')
     fixture = fixture.replace('static_key,\n                    4.,', 'static_key,\n                    3.,')

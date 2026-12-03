@@ -10,8 +10,7 @@
 #![allow(dead_code)]
 
 use sv_effects::startup_effect_db;
-#[path = "../src/rt/startup_rt_trace.rs"]
-mod startup_rt_trace;
+use sv_rt::startup_rt_trace;
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Entry, Instance, khr, vk};

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Which engine store the blob belongs to (`BvhDrawableStore` 0E6C4CD8 `pbdr`/`.zbdr`,
 /// `BvhDwdStore` 0E6C4DA8 `pbdd`/`.zbdd`, `BvhFragmentStore` 0E6C4E68 `pbft`/`.zbft`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum BvhKind {
+pub enum BvhKind {
     Drawable,
     Dictionary,
     Fragment,
@@ -19,14 +19,14 @@ pub(crate) enum BvhKind {
 
 /// Pack family. `original` content-def subplatform selects BVH4, `trinity` BVH8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum BvhFormat {
+pub enum BvhFormat {
     Bvh4Original,
     Bvh8Trinity,
 }
 
 /// Codec seen on the RPF9 child rows (stored, or raw RFC1951 after a 16-byte zero prefix).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Codec {
+pub enum Codec {
     Stored,
     RawDeflate,
 }
@@ -34,52 +34,52 @@ pub(crate) enum Codec {
 /// Mounted archive identity. `pack_hash`/`child_hash` are the lowercase slash-folded
 /// Murmur3-x64 first-half hashes of the pack name and of the child `.rpf` path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct ArchiveId {
-    pub(crate) pack_hash: u64,
-    pub(crate) child_hash: u64,
+pub struct ArchiveId {
+    pub pack_hash: u64,
+    pub child_hash: u64,
     /// Mount generation; bumped when the title unmounts and remounts the pack.
-    pub(crate) mount_generation: u32,
+    pub mount_generation: u32,
 }
 
 /// Owned destination of the decoded PSR_BVHL bytes. The title owns a CPU object
 /// (store slot) and reads the blob header from it; native code never writes
 /// into console GPU memory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Destination {
+pub struct Destination {
     /// Guest address of the CPU blob buffer (`obj+0x20` base + per-slot offset).
-    pub(crate) guest_blob: u64,
-    pub(crate) capacity: u64,
+    pub guest_blob: u64,
+    pub capacity: u64,
     /// Store slot (22 bits, 0x3FFFFF = invalid) and global streaming index (28 bits).
-    pub(crate) store_slot: u32,
-    pub(crate) global_index: u32,
+    pub store_slot: u32,
+    pub global_index: u32,
     /// Allocation generation of the slot; stale completions are dropped.
-    pub(crate) generation: u32,
+    pub generation: u32,
     /// Geometry slot inside the baked object (`a25` of the prepared-row builder).
-    pub(crate) geometry_slot: u16,
+    pub geometry_slot: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct BvhBlobRequest {
-    pub(crate) archive: ArchiveId,
+pub struct BvhBlobRequest {
+    pub archive: ArchiveId,
     /// Physical byte offset inside the `_concat.rpf` of the pack (u64).
-    pub(crate) offset: u64,
-    pub(crate) stored_len: u64,
-    pub(crate) decoded_len: u64,
-    pub(crate) codec: Codec,
-    pub(crate) kind: BvhKind,
-    pub(crate) format: BvhFormat,
+    pub offset: u64,
+    pub stored_len: u64,
+    pub decoded_len: u64,
+    pub codec: Codec,
+    pub kind: BvhKind,
+    pub format: BvhFormat,
     /// u64 name hash (Murmur3 of the bare drawable name): the join key to the raster asset.
-    pub(crate) name_hash: u64,
-    pub(crate) priority: u8,
+    pub name_hash: u64,
+    pub priority: u8,
     /// Frame by which the first use needs the blob (`u64::MAX` = none known).
-    pub(crate) first_use_frame: u64,
-    pub(crate) destination: Destination,
+    pub first_use_frame: u64,
+    pub destination: Destination,
     /// Receipt serial; FIFO order of completion publication follows this.
-    pub(crate) receipt: u64,
+    pub receipt: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Decision {
+pub enum Decision {
     /// Run the stock streaming path unchanged (the only decision in observe mode).
     Stock,
     /// Planned: answer with the converted blob from the packed cache.
@@ -87,16 +87,16 @@ pub(crate) enum Decision {
 }
 
 #[derive(Default)]
-pub(crate) struct Counters {
-    pub(crate) requests: [AtomicU64; 3],
-    pub(crate) bytes_stored: AtomicU64,
-    pub(crate) bytes_decoded: AtomicU64,
-    pub(crate) bvh8: AtomicU64,
-    pub(crate) bvh4: AtomicU64,
-    pub(crate) completions: AtomicU64,
-    pub(crate) errors: AtomicU64,
-    pub(crate) absent_fallbacks: AtomicU64,
-    pub(crate) format_mismatch: AtomicU64,
+pub struct Counters {
+    pub requests: [AtomicU64; 3],
+    pub bytes_stored: AtomicU64,
+    pub bytes_decoded: AtomicU64,
+    pub bvh8: AtomicU64,
+    pub bvh4: AtomicU64,
+    pub completions: AtomicU64,
+    pub errors: AtomicU64,
+    pub absent_fallbacks: AtomicU64,
+    pub format_mismatch: AtomicU64,
 }
 
 impl Counters {
@@ -107,7 +107,7 @@ impl Counters {
             BvhKind::Fragment => 2,
         }
     }
-    pub(crate) fn observe(&self, r: &BvhBlobRequest) -> Decision {
+    pub fn observe(&self, r: &BvhBlobRequest) -> Decision {
         self.requests[Self::idx(r.kind)].fetch_add(1, Ordering::Relaxed);
         self.bytes_stored.fetch_add(r.stored_len, Ordering::Relaxed);
         self.bytes_decoded
@@ -118,7 +118,7 @@ impl Counters {
         };
         Decision::Stock
     }
-    pub(crate) fn complete(&self, ok: bool) {
+    pub fn complete(&self, ok: bool) {
         if ok {
             self.completions.fetch_add(1, Ordering::Relaxed);
         } else {
@@ -129,9 +129,9 @@ impl Counters {
 
 /// Local versioned packed-cache file key. Any input change (source bytes, layout,
 /// converter output version) gives a different file name.
-pub(crate) const CACHE_FORMAT_VERSION: u32 = 1;
+pub const CACHE_FORMAT_VERSION: u32 = 1;
 
-pub(crate) fn cache_file_name(
+pub fn cache_file_name(
     r: &BvhBlobRequest,
     converter_version: u32,
     source_hash: u64,
@@ -158,7 +158,7 @@ pub(crate) fn cache_file_name(
 /// request order. Errors/short reads are carried as a status in the slot, not
 /// dropped; a cancelled slot is published only after its I/O is reaped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Completion {
+pub enum Completion {
     Pending,
     Done { bytes: u64 },
     ShortRead { got: u64, want: u64 },
@@ -166,7 +166,7 @@ pub(crate) enum Completion {
     Cancelled,
 }
 
-pub(crate) struct ReceiptFifo {
+pub struct ReceiptFifo {
     next_publish: u64,
     base: u64,
     slots: Vec<Completion>,
@@ -174,7 +174,7 @@ pub(crate) struct ReceiptFifo {
 }
 
 impl ReceiptFifo {
-    pub(crate) fn new(first_serial: u64, cap: usize) -> Self {
+    pub fn new(first_serial: u64, cap: usize) -> Self {
         Self {
             next_publish: first_serial,
             base: first_serial,
@@ -183,21 +183,21 @@ impl ReceiptFifo {
         }
     }
     /// Bounded: returns `None` (backpressure) when `cap` receipts are outstanding.
-    pub(crate) fn issue(&mut self) -> Option<u64> {
+    pub fn issue(&mut self) -> Option<u64> {
         if self.slots.len() >= self.cap {
             return None;
         }
         self.slots.push(Completion::Pending);
         Some(self.base + self.slots.len() as u64 - 1)
     }
-    pub(crate) fn finish(&mut self, serial: u64, c: Completion) {
+    pub fn finish(&mut self, serial: u64, c: Completion) {
         let i = (serial - self.base) as usize;
         if self.slots[i] == Completion::Pending {
             self.slots[i] = c;
         }
     }
     /// Pops every completed head slot in order.
-    pub(crate) fn publish(&mut self) -> Vec<(u64, Completion)> {
+    pub fn publish(&mut self) -> Vec<(u64, Completion)> {
         let mut out = Vec::new();
         while let Some(&c) = self.slots.first() {
             if c == Completion::Pending {
@@ -217,9 +217,9 @@ impl ReceiptFifo {
 /// at least one is always admitted, FIFO with no overtaking). Initial values are
 /// starting points to tune on Vulkan, not measured constants.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct FrameBudget {
-    pub(crate) max_items: u32,
-    pub(crate) max_bytes: u64,
+pub struct FrameBudget {
+    pub max_items: u32,
+    pub max_bytes: u64,
 }
 
 impl Default for FrameBudget {
@@ -233,7 +233,7 @@ impl Default for FrameBudget {
 
 impl FrameBudget {
     /// Returns how many of the queued sizes (FIFO) are admitted this frame.
-    pub(crate) fn admit(&self, sizes: &[u64]) -> usize {
+    pub fn admit(&self, sizes: &[u64]) -> usize {
         let (mut n, mut b) = (0usize, 0u64);
         for &s in sizes {
             if n > 0 && (n as u32 >= self.max_items || b + s > self.max_bytes) {
@@ -251,18 +251,18 @@ impl FrameBudget {
 /// 0148DDF0 parser, sr builders). Offsets are blob-relative. Offsets marked
 /// `unproven` keep a recorded raw value from the converted blob's original
 /// header; they are never invented.
-pub(crate) const PSR_MAGIC: u64 = 0x4C48_5642_5F52_5350; // "PSR_BVHL"
-pub(crate) const HDR_SIZE_OFF: usize = 0x10; // low 48 bits = expansion size in bytes (256-aligned alloc)
-pub(crate) const HDR_FLAGS_OFF: usize = 0x18; // bit4 nested/instance tables, bit6 (0x40) expandable, bit18 (0x40000) Trinity
-pub(crate) const FLAG_NESTED: u64 = 0x10;
-pub(crate) const FLAG_EXPANDABLE: u64 = 0x40;
-pub(crate) const FLAG_TRINITY: u64 = 0x40000;
+pub const PSR_MAGIC: u64 = 0x4C48_5642_5F52_5350; // "PSR_BVHL"
+pub const HDR_SIZE_OFF: usize = 0x10; // low 48 bits = expansion size in bytes (256-aligned alloc)
+pub const HDR_FLAGS_OFF: usize = 0x18; // bit4 nested/instance tables, bit6 (0x40) expandable, bit18 (0x40000) Trinity
+pub const FLAG_NESTED: u64 = 0x10;
+pub const FLAG_EXPANDABLE: u64 = 0x40;
+pub const FLAG_TRINITY: u64 = 0x40000;
 
 /// Builds the 8-byte-prefix header consistent with the *native* answer sizes.
 /// `native_as_size` is the Vulkan AS size (or the compacted size once known),
 /// rounded up to 256 here because the title allocates with 0x100 alignment and
 /// asserts `bvhSize >= header.size_in_bytes`.
-pub(crate) fn synthetic_header(
+pub fn synthetic_header(
     format: BvhFormat,
     native_as_size: u64,
     has_nested: bool,

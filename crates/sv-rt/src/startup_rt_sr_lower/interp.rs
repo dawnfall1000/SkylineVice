@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug)]
-pub(crate) struct Meta {
+pub struct Meta {
     pub workgroup: [u32; 3],
     pub wave32: bool,
     pub lds_dwords: u32,
@@ -25,7 +25,7 @@ pub(crate) struct Meta {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Image {
+pub struct Image {
     /// 0 1D, 1 2D, 2 3D, 4 1D array, 5 2D array.
     pub dim: u8,
     /// width, height, depth-or-layers
@@ -34,7 +34,7 @@ pub(crate) struct Image {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Env {
+pub struct Env {
     pub user: Vec<u32>,
     pub regions: BTreeMap<String, Vec<u32>>,
     pub bufs: BTreeMap<String, Vec<u32>>,
@@ -56,7 +56,7 @@ pub(crate) struct Env {
 
 /// Sampler state decoded from the four S# dwords.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SamplerState {
+pub struct SamplerState {
     pub clamp: [u8; 3],
     pub mag_linear: bool,
     pub min_linear: bool,
@@ -65,7 +65,7 @@ pub(crate) struct SamplerState {
     pub max_lod: u32,
 }
 
-pub(crate) fn sampler_state(w: [u32; 4]) -> SamplerState {
+pub fn sampler_state(w: [u32; 4]) -> SamplerState {
     SamplerState {
         clamp: [(w[0] & 7) as u8, ((w[0] >> 3) & 7) as u8, ((w[0] >> 6) & 7) as u8],
         min_lod: w[1] & 0xfff,
@@ -76,7 +76,7 @@ pub(crate) fn sampler_state(w: [u32; 4]) -> SamplerState {
     }
 }
 
-pub(crate) fn dim_coords(dim: u8) -> usize {
+pub fn dim_coords(dim: u8) -> usize {
     match dim {
         0 => 1,
         1 | 4 => 2,
@@ -85,7 +85,7 @@ pub(crate) fn dim_coords(dim: u8) -> usize {
     }
 }
 
-pub(crate) fn origin_key(plan: &Plan, o: Origin, dyn_idx: &BTreeMap<u32, u32>) -> String {
+pub fn origin_key(plan: &Plan, o: Origin, dyn_idx: &BTreeMap<u32, u32>) -> String {
     let mut k = plan.origin_path(o);
     if let Some(l) = o.dyn_load {
         k = format!("{}#{}", k.trim_end_matches("[]"), dyn_idx.get(&l).copied().unwrap_or(0));
@@ -172,7 +172,7 @@ fn fmods(x: u32, m: &VOp, k: usize) -> u32 {
     x
 }
 
-pub(crate) fn run(prog: &Program, plan: &Plan, meta: &Meta, env: &mut Env, group: [u32; 3]) -> Result<()> {
+pub fn run(prog: &Program, plan: &Plan, meta: &Meta, env: &mut Env, group: [u32; 3]) -> Result<()> {
     let n = (meta.workgroup[0] * meta.workgroup[1] * meta.workgroup[2]) as usize;
     ensure!((1..=64).contains(&n), "workgroup larger than one logical wave");
     ensure!(meta.lds_dwords <= 16384, "lds");
@@ -538,7 +538,7 @@ fn buf_key(w: &Wave, idx: usize) -> Result<String> {
     }
 }
 
-pub(crate) fn mubuf_dwords(name: &str) -> usize {
+pub fn mubuf_dwords(name: &str) -> usize {
     match name {
         "buffer_load_format_x" | "buffer_store_format_x" | "buffer_load_dword" | "buffer_store_dword" | "buffer_atomic_add"
         | "buffer_load_ushort" => 1,

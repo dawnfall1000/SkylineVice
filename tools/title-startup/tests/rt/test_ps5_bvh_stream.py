@@ -29,7 +29,7 @@ import installers.rt.attach_ps5_bvh_stream as A  # noqa: E402
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 ELF = os.path.join(ROOT, "_decomp", "ps5-retail", "eboot.elf")
 PE = os.path.join(ROOT, "target", "ps5-boot-current", "retail.exe")
-RS = os.path.join(_SV_ROOT, "crates/skylinevice-arena-host/src", "rt/startup_bvh_stream.rs")
+RS = os.path.join(_SV_ROOT, "crates/sv-rt/src", "startup_bvh_stream.rs")
 
 
 def elf_reader(path):

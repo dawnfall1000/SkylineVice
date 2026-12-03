@@ -33,7 +33,7 @@ class SrTraceSrt(unittest.TestCase):
         executable = target / ('srt.exe' if os.name == 'nt' else 'srt')
         subprocess.run([
             'rustc', '--edition=2021', '--test',
-            str(_SV_ROOT / "crates/skylinevice-arena-host/tests/startup_rt_trace_srt_fixture.rs"),
+            str(_SV_ROOT / "crates/sv-rt/tests/startup_rt_trace_srt_fixture.rs"),
             '-o', str(executable),
         ], cwd=ROOT, check=True)
         subprocess.run([str(executable)], cwd=ROOT, check=True)
@@ -41,8 +41,8 @@ class SrTraceSrt(unittest.TestCase):
     def test_local_dump_matches_all_44_rust_stage_records(self):
         if not scan.RPF.is_file():
             self.skipTest('local retail shaders.rpf not mounted')
-        source = (_SV_ROOT / "crates/skylinevice-arena-host/src/rt/startup_rt_trace_srt.rs").read_text(encoding='utf8')
-        parent = (_SV_ROOT / "crates/skylinevice-arena-host/src/rt/startup_rt_trace.rs").read_text(encoding='utf8')
+        source = (_SV_ROOT / "crates/sv-rt/src/startup_rt_trace_srt.rs").read_text(encoding='utf8')
+        parent = (_SV_ROOT / "crates/sv-rt/src/startup_rt_trace.rs").read_text(encoding='utf8')
         catalog = {int(i): n for i, n in re.findall(
             r'SrEffect::Tracing, pass: (\d+), stage: \d+, name: "([^"]+)"', parent)}
         headers = re.findall(r'\((\d+),(\d+),(\d+),(0x[0-9a-f]+|\d+),\[(\d+),(\d+)\]\)', source)
@@ -69,7 +69,7 @@ class SrTraceSrt(unittest.TestCase):
         elf = ROOT / '_decomp/ps5-retail/eboot.elf'
         if not elf.is_file():
             self.skipTest('local retail ELF not present')
-        source = (_SV_ROOT / "crates/skylinevice-arena-host/src/rt/startup_rt_trace_srt.rs").read_text(encoding='utf8')
+        source = (_SV_ROOT / "crates/sv-rt/src/startup_rt_trace_srt.rs").read_text(encoding='utf8')
         sites = re.findall(r'\bsite\(0x[0-9a-f]+,(0x[0-9a-f]+),[^\n]+', source)
         self.assertEqual(len(sites), 20)
         self.assertEqual(len(set(sites)), len(sites))

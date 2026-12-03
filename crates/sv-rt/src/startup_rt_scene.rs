@@ -3,7 +3,7 @@
 //! for staging, builds and tracing, and a single renderer last-use timeline.
 #![allow(dead_code)] // Not wired to retail until the engine producer ABI is proven.
 
-use crate::stream_upload::{AccessScope, BufferTarget, UploadCopy, UploadQueue};
+use sv_vkcore::vk_upload_ring::{AccessScope, BufferTarget, UploadCopy, UploadQueue};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, khr, vk};
 use std::{
@@ -12,13 +12,13 @@ use std::{
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct GeometryKey {
-    pub(crate) object: u64,
-    pub(crate) generation: u64,
+pub struct GeometryKey {
+    pub object: u64,
+    pub generation: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Mutability {
+pub enum Mutability {
     Static,
     Deformed,
 }
@@ -26,48 +26,48 @@ pub(crate) enum Mutability {
 /// Canonical engine positions, with triangle indices already remapped to this
 /// range. Adapter must decode the source format/stride and resolve deformation
 /// before passing a CPU mesh. This is not a retail record layout.
-pub(crate) struct Geometry<'a> {
-    pub(crate) key: GeometryKey,
-    pub(crate) revision: u64,
-    pub(crate) positions: &'a [[f32; 3]],
-    pub(crate) triangles: &'a [[u32; 3]],
-    pub(crate) mutability: Mutability,
+pub struct Geometry<'a> {
+    pub key: GeometryKey,
+    pub revision: u64,
+    pub positions: &'a [[f32; 3]],
+    pub triangles: &'a [[u32; 3]],
+    pub mutability: Mutability,
     /// Default for runtime geometry. Baked geometry uses its per-triangle flags.
-    pub(crate) opaque: bool,
-    pub(crate) material: u32,
-    pub(crate) baked: Option<BakedTriangleAttributes<'a>>,
+    pub opaque: bool,
+    pub material: u32,
+    pub baked: Option<BakedTriangleAttributes<'a>>,
 }
 
 /// One converted blob is one BLAS. The converter supplies triangle order and
 /// provenance directly; Vulkan may group it by opacity but never reads nodes.
 #[derive(Clone, Copy)]
-pub(crate) struct BakedTriangleAttributes<'a> {
-    pub(crate) opaque: &'a [bool],
-    pub(crate) source_primitives: &'a [u32],
-    pub(crate) source_geometries: &'a [u32],
+pub struct BakedTriangleAttributes<'a> {
+    pub opaque: &'a [bool],
+    pub source_primitives: &'a [u32],
+    pub source_geometries: &'a [u32],
 }
 
-pub(crate) struct SceneInstance {
-    pub(crate) geometry: GeometryKey,
-    pub(crate) rows: [[f32; 4]; 3],
+pub struct SceneInstance {
+    pub geometry: GeometryKey,
+    pub rows: [[f32; 4]; 3],
     /// Value returned by the shader's InstanceCustomIndex builtin.
-    pub(crate) id: u32,
-    pub(crate) mask: u8,
-    pub(crate) flags: vk::GeometryInstanceFlagsKHR,
-    pub(crate) material: u32,
+    pub id: u32,
+    pub mask: u8,
+    pub flags: vk::GeometryInstanceFlagsKHR,
+    pub material: u32,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct TraceScene<'a> {
-    pub(crate) tlas: vk::AccelerationStructureKHR,
+pub struct TraceScene<'a> {
+    pub tlas: vk::AccelerationStructureKHR,
     /// uvec4 per Vulkan InstanceId: custom id, material, geometry table ordinal, flags.
-    pub(crate) instances: vk::DescriptorBufferInfo,
+    pub instances: vk::DescriptorBufferInfo,
     /// uvec4 per BLAS ordinal: material, primitive count, vertex count, segment base.
     /// A segment (`segment base + GeometryIndex`) is [remap base, count, opaque, 0].
     /// `remap base == u32::MAX` means source geometry 0 and identity primitive ID.
     /// Otherwise read `geometries[remap base + PrimitiveId/2]` at lanes
     /// `(PrimitiveId%2)*2 .. +2` for [source geometry, source primitive].
-    pub(crate) geometries: vk::DescriptorBufferInfo,
+    pub geometries: vk::DescriptorBufferInfo,
     _scope: std::marker::PhantomData<&'a Frame>,
 }
 
@@ -119,12 +119,12 @@ struct Mesh {
 /// Keep this token alive from recording through the last trace consuming its
 /// descriptor handles. On abort, reset/discard the command buffer first.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct SceneKey {
-    pub(crate) owner: GeometryKey,
-    pub(crate) frame: u64,
+pub struct SceneKey {
+    pub owner: GeometryKey,
+    pub frame: u64,
 }
 
-pub(crate) struct Frame {
+pub struct Frame {
     key: SceneKey,
     _scratch: Arc<Buffer>,
     tlas: Arc<Accel>,
@@ -135,7 +135,7 @@ pub(crate) struct Frame {
     replacements: Vec<(GeometryKey, Mesh)>,
 }
 impl Frame {
-    pub(crate) fn trace(&self) -> TraceScene<'_> {
+    pub fn trace(&self) -> TraceScene<'_> {
         let descriptor = |buffer: &Buffer| {
             vk::DescriptorBufferInfo::default()
                 .buffer(buffer.handle)
@@ -150,7 +150,7 @@ impl Frame {
     }
 }
 
-pub(crate) struct Registry {
+pub struct Registry {
     device: Device,
     api: khr::acceleration_structure::Device,
     memory: vk::PhysicalDeviceMemoryProperties,
@@ -217,7 +217,7 @@ impl Registry {
     /// Device has enabled KHR acceleration structures, BDA, timeline and
     /// synchronization2. `timeline` is live and signaled only by the ordered
     /// scene/trace queue. Keep the device and semaphore until registry drop.
-    pub(crate) unsafe fn new(
+    pub unsafe fn new(
         instance: &Instance,
         physical: vk::PhysicalDevice,
         device: &Device,
@@ -276,7 +276,7 @@ impl Registry {
         })
     }
 
-    pub(crate) fn set_work_budget(
+    pub fn set_work_budget(
         &mut self,
         max_blas_ops: usize,
         max_scratch_bytes: u64,
@@ -483,7 +483,7 @@ impl Registry {
         size
     }
 
-    pub(crate) fn collect(&mut self) -> Result<()> {
+    pub fn collect(&mut self) -> Result<()> {
         self.collect_completed().map(|_| ())
     }
 
@@ -496,13 +496,13 @@ impl Registry {
     }
 
     /// Native storage and build requirements, not emulated RDNA header fields.
-    pub(crate) fn geometry_size(&self, key: GeometryKey) -> Option<(u64, u64, u64)> {
+    pub fn geometry_size(&self, key: GeometryKey) -> Option<(u64, u64, u64)> {
         self.meshes
             .get(&key)
             .map(|m| (m.accel.storage.bytes, m.build_scratch, m.update_scratch))
     }
 
-    pub(crate) fn evict(&mut self, key: GeometryKey) {
+    pub fn evict(&mut self, key: GeometryKey) {
         self.meshes.remove(&key);
     }
 
@@ -511,7 +511,7 @@ impl Registry {
     /// uses the SAME queue/device as `upload`, and records no further frame from
     /// this registry until this frame is submitted+committed or discarded.
     /// Consumer stages must be enabled ray-query or trace shader stages.
-    pub(crate) unsafe fn record(
+    pub unsafe fn record(
         &mut self,
         key: SceneKey,
         command: vk::CommandBuffer,
@@ -1002,7 +1002,7 @@ impl Registry {
     /// consumers on the same queue and signals `last_use` after their last use.
     /// Signal values are strictly increasing. This must not be used for a failed
     /// submission; discard that command buffer and frame rather than publishing.
-    pub(crate) unsafe fn commit(&mut self, mut frame: Frame, last_use: u64) {
+    pub unsafe fn commit(&mut self, mut frame: Frame, last_use: u64) {
         assert!(last_use > self.last, "nonmonotonic RT timeline submission");
         self.last = last_use;
         self.meshes

@@ -31,7 +31,7 @@ OUT = ROOT / 'target/wk-rttrace'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
 ARENA_DEPS = ROOT / 'target/arena-host/release/deps'
-FIXTURE_SRC = ROOT / 'crates/skylinevice-arena-host/tests/startup_rt_trace_fixture.rs'
+FIXTURE_SRC = ROOT / 'crates/sv-rt/tests/startup_rt_trace_fixture.rs'
 
 
 def preflight():

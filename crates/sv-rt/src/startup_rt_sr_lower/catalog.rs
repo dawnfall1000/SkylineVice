@@ -5,7 +5,7 @@
 use super::interp::Meta;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SrClass {
+pub enum SrClass {
     /// BVH intersect programs: replaced by the native ray-query tracer (`startup_rt_trace`).
     RayQuery,
     /// Compute program lowered from the original ISA.
@@ -19,7 +19,7 @@ pub(crate) enum SrClass {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SrPassRow {
+pub struct SrPassRow {
     pub effect: &'static str,
     pub pass: u32,
     /// FXDB stage id, e.g. `5-2539` (kind 5 compute, kind 1 pixel, kind 0 vertex).
@@ -38,7 +38,7 @@ pub(crate) struct SrPassRow {
 }
 
 impl SrPassRow {
-    pub(crate) fn meta(&self) -> Meta {
+    pub fn meta(&self) -> Meta {
         Meta {
             workgroup: self.workgroup,
             wave32: self.wave32,
@@ -53,7 +53,7 @@ impl SrPassRow {
     }
 }
 
-pub(crate) const PASSES: &[SrPassRow] = &[
+pub const PASSES: &[SrPassRow] = &[
     SrPassRow { effect: "sr_tracing", pass: 0, stage: "5-2539", name: "CS_Tiling_Clear_254d52f3_Wrapped", class: SrClass::LowerCompute, workgroup: [8, 8, 1], wave32: false, lds_dwords: 0, user_dwords: 8, wg_id: [true, true, false], id_components: 2, len: 688, fnv: 0x9ba2dcd829027bad, note: "" },
     SrPassRow { effect: "sr_tracing", pass: 1, stage: "5-2540", name: "CS_Tiling_Generate_Opaque_effbdcf7_Wrapped", class: SrClass::LowerCompute, workgroup: [8, 8, 1], wave32: false, lds_dwords: 128, user_dwords: 8, wg_id: [true, true, false], id_components: 2, len: 3648, fnv: 0x3aae1c9648fca3cb, note: "" },
     SrPassRow { effect: "sr_tracing", pass: 2, stage: "5-2541", name: "CS_Tiling_Generate_Alpha_effbdcf7_Wrapped", class: SrClass::LowerCompute, workgroup: [8, 8, 1], wave32: false, lds_dwords: 128, user_dwords: 4, wg_id: [true, true, false], id_components: 2, len: 1216, fnv: 0x10c08275407dbe43, note: "" },
@@ -137,7 +137,7 @@ pub(crate) const PASSES: &[SrPassRow] = &[
 ];
 
 impl SrClass {
-    pub(crate) fn lowered(self) -> bool {
+    pub fn lowered(self) -> bool {
         matches!(self, SrClass::LowerCompute | SrClass::GraphicsPixelPass)
     }
 }

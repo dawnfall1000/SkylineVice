@@ -33,8 +33,8 @@ import sys
 
 ROOT = str(_SV_ROOT)
 HOST = str(_SV_ROOT / "crates/skylinevice-arena-host")
-CAT = os.path.join(HOST, "src", "rt/startup_rt_sr_lower", "catalog.rs")
-CONSTS = os.path.join(HOST, "src", "rt/startup_rt_sr_lower", "denoise_consts.rs")
+CAT = os.path.join(_SV_ROOT, "crates/sv-rt/src/startup_rt_sr_lower", "catalog.rs")
+CONSTS = os.path.join(_SV_ROOT, "crates/sv-rt/src/startup_rt_sr_lower", "denoise_consts.rs")
 
 
 def fnv1a64(b):
@@ -107,7 +107,7 @@ def main():
         anyhow = sorted(f for f in libs if f.startswith("libanyhow-") and f.endswith(".rlib"))[-1]
         last = None
         for ash in sorted(f for f in libs if f.startswith("libash-") and f.endswith(".rlib")):
-            cmd = ["rustc", "--edition", "2024", "-C", "opt-level=1", "-L", f"dependency={deps}", "--extern", f"anyhow={deps}/{anyhow}", "--extern", f"ash={deps}/{ash}", os.path.join(HOST, "tests", "startup_rt_sr_lower_fixture.rs"), "-o", exe]
+            cmd = ["rustc", "--edition", "2024", "-C", "opt-level=1", "-L", f"dependency={deps}", "--extern", f"anyhow={deps}/{anyhow}", "--extern", f"ash={deps}/{ash}", os.path.join(_SV_ROOT, "crates/sv-rt/tests/startup_rt_sr_lower_fixture.rs"), "-o", exe]
             last = subprocess.run(cmd, capture_output=True)
             if last.returncode == 0:
                 break

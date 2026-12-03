@@ -1,7 +1,7 @@
 //! CPU `Be` (scalar u32 patterns): reference arithmetic for the interpreter and constant folding.
 use super::sem::{Be, FCmp};
 
-pub(crate) struct Cpu;
+pub struct Cpu;
 
 /// The lowering declares `DenormFlushToZero` for 32-bit floats (the console's default FP_DENORM_32 mode, assumed; the
 /// per-program MODE value is not recovered): float arithmetic inputs and outputs that are denormal become +-0.
