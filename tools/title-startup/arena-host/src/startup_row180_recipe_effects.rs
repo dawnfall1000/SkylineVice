@@ -1,8 +1,7 @@
 //! CPU layout for recipe-loop FXDB declarations. A +C78 entry points to a
 //! native PassReadiness, never to a retail pass/AGC object. The recipe call
 //! guard MUST be installed with any declaration or load redirect.
-use crate::startup_catalog_access::full_effects;
-use super::startup_indirect_lighting::selectors_are_native;
+use crate::startup_effect_host::EffectHost;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness};
 use anyhow::{Context, Result, ensure};
@@ -12,8 +11,8 @@ use std::sync::{Arc, Mutex};
 const PE_SHIFT: usize = 0x10000;
 const DECLARATION: usize = 0x0632_5567;
 const NAME: usize = 0x09C5_8596;
-const EFFECT: &str = "sr_denoising";
-const RECIPES: &[(u32, usize)] = &[(0xC849_FE51, 8)];
+pub(crate) const EFFECT: &str = "sr_denoising";
+pub(crate) const RECIPES: &[(u32, usize)] = &[(0xC849_FE51, 8)];
 
 struct CpuEffect {
     object: Box<[u64; 0x1000 / 8]>,
@@ -88,7 +87,12 @@ impl CpuEffect {
 // address. Never remove an object while any patched reader can use its tables.
 static EFFECTS: Mutex<BTreeMap<(usize, &'static str), CpuEffect>> = Mutex::new(BTreeMap::new());
 
-fn retain(image: usize, name: &'static str, required: &[(u32, usize)]) -> Result<usize> {
+pub(crate) fn retain(
+    host: &dyn EffectHost,
+    image: usize,
+    name: &'static str,
+    required: &[(u32, usize)],
+) -> Result<usize> {
     let mut effects = EFFECTS
         .lock()
         .ok()
@@ -96,10 +100,10 @@ fn retain(image: usize, name: &'static str, required: &[(u32, usize)]) -> Result
     if let Some(obj) = effects.get(&(image, name)) {
         return Ok(obj.pointer());
     }
-    let readiness = full_effects()?.prepare_effect(name)?;
+    let readiness = host.full_readiness(name)?;
     let obj = CpuEffect::new(readiness, name, required)?;
     let ptr = obj.pointer();
-    super::startup_row180_intern_alt::register_effect(image, ptr, Arc::clone(&obj._readiness), name)?;
+    host.register_effect(image, ptr, Arc::clone(&obj._readiness), name)?;
     effects.insert((image, name), obj);
     Ok(ptr)
 }
@@ -108,49 +112,29 @@ fn sr_literal(image: usize) -> Option<usize> {
     image.checked_add(PE_SHIFT + NAME)
 }
 
-/// Shared declaration ABI. Validate the literal address before dereferencing
-/// it, and check its complete spelling including the terminating NUL.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_row180_recipe_effect_declare(
+/// Shared declaration admission: exact caller, flags and NUL-terminated literal.
+/// Validate the literal address before dereferencing it, and check its complete
+/// spelling including the terminating NUL. The exported ABI entry lives in
+/// `startup_row180_effect_hooks`.
+///
+/// # Safety
+/// `name` is dereferenced only after it equals the title's literal address.
+pub(crate) unsafe fn admit_declare(
     image: usize,
     name: *const u8,
     flags: usize,
     ret: usize,
-) -> usize {
+) -> bool {
     if image == 0
         || flags != 0
         || image.checked_add(PE_SHIFT + DECLARATION) != Some(ret)
         || sr_literal(image) != Some(name.addr())
     {
-        return 0;
+        return false;
     }
     let want = b"sr_denoising\0";
-    if unsafe { std::slice::from_raw_parts(name, want.len()) } != want {
-        return 0;
-    }
-    try_sr(image, 0)
-}
-
-fn try_sr(image: usize, failure: usize) -> usize {
-    match std::panic::catch_unwind(|| retain(image, EFFECT, RECIPES)) {
-        Ok(Ok(addr)) => addr,
-        Ok(Err(err)) => {
-            eprintln!("SkylineVice row 180 recipe effect {EFFECT}: {err:#}");
-            failure
-        }
-        Err(_) => failure,
-    }
-}
-
-/// The existing indirect-lighting arm has already resolved BOTH declarations
-/// and deliberately skipped their stores. Only borrow the object for these
-/// checked startup loads; never populate the skipped guest global here.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_row180_recipe_effect_load(image: usize) -> usize {
-    if image == 0 || !selectors_are_native(2) {
-        return 0;
-    }
-    try_sr(image, 1)
+    let got = unsafe { std::slice::from_raw_parts(name, want.len()) };
+    got == want
 }
 
 /// Classify by registry identity without following the guest pointer. Native
@@ -223,20 +207,13 @@ mod tests {
         assert_eq!(skylinevice_row180_recipe_effect_guard(image + 1, addr), 0);
         assert_eq!(skylinevice_row180_recipe_effect_guard(image, addr + 8), 0);
         let ret = image + PE_SHIFT + DECLARATION;
-        let declare = |flags, ret| unsafe {
-            skylinevice_row180_recipe_effect_declare(image, name, flags, ret)
-        };
-        assert_eq!(declare(0, ret), addr);
-        assert_eq!(declare(0x100, ret), 0);
-        assert_eq!(declare(0, ret + 1), 0);
-        assert_eq!(
-            unsafe {
-                skylinevice_row180_recipe_effect_declare(image, name.wrapping_add(1), 0, ret)
-            },
-            0
-        );
+        let declare = |flags, ret| unsafe { admit_declare(image, name, flags, ret) };
+        assert!(declare(0, ret));
+        assert!(!declare(0x100, ret));
+        assert!(!declare(0, ret + 1));
+        assert!(!unsafe { admit_declare(image, name.wrapping_add(1), 0, ret) });
         unsafe { name.add(12).write(b'X') }; // Exact prefix with a wrong terminator.
-        assert_eq!(declare(0, ret), 0);
+        assert!(!declare(0, ret));
         assert!(CpuEffect::new(Arc::clone(&ready), EFFECT, &[(RECIPES[0].0, 256)]).is_err());
         assert!(CpuEffect::new(Arc::clone(&ready), EFFECT, &[(0, 1)]).is_err());
         eprintln!(

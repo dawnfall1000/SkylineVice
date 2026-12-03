@@ -229,6 +229,12 @@ mod startup_texture_io;
 pub(crate) use startup_full_effect_io::read_full_effect_member;
 #[path = "startup_full_effects.rs"]
 pub(crate) mod startup_full_effects;
+#[path = "startup_full_effect_mount.rs"]
+pub(crate) mod startup_full_effect_mount;
+#[path = "startup_effect_producers_slots.rs"]
+pub(crate) mod startup_effect_producers_slots;
+#[path = "startup_row180_effect_hooks.rs"]
+pub(crate) mod startup_row180_effect_hooks;
 #[path = "startup_scene_retire.rs"]
 mod startup_scene_retire;
 #[path = "startup_row180_c08_lanes.rs"]
@@ -1848,7 +1854,7 @@ pub extern "sysv64" fn skylinevice_lookup_full_startup_semantic(hash: u32, class
     effect_bridge_result("full FXDB meshlet semantic", || {
         let class = u8::try_from(class)?;
         ensure!(matches!(class, 0 | 1), "unexpected meshlet semantic class {class}");
-        let full = startup_full_effects::full_effects()?;
+        let full = startup_full_effect_mount::full_effects()?;
         Ok(full.semantics().lookup(class, hash).map_or(0, |id| u32::from(id.value())))
     }).unwrap_or(u32::MAX)
 }

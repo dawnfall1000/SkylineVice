@@ -79,7 +79,7 @@ pub(crate) struct ArchiveStartup {
     pub(crate) native_fxdb_archive: Option<(EngineStreaming, MountedArchive)>,
     pub(crate) catalog: Option<(Arc<EffectCatalog>, bool)>,
     pub(crate) effects: Option<StartupEffects>,
-    pub(crate) full_effects: Option<Arc<startup_full_effects::FullEffectCatalog>>,
+    pub(crate) full_effects: Option<Arc<crate::startup_output::startup_full_effect_mount::FullEffectCatalog>>,
     pub(crate) alpha_resolve: Option<Arc<startup_alpha_resolve::AlphaResolveOwner>>,
     pub(crate) anim_img_filter: Option<AnimImgFilterBindings>,
     pub(crate) bink_effect: Option<BinkEffect>,

@@ -2,8 +2,9 @@
 use super::{
     DepthOnlyState, RasterPreset, StartupColorState, WORKER_CONTEXT, effect_bridge_result,
     skylinevice_bind_startup_unlit_draw,
-    startup_full_effects::effect_readiness,
-    startup_row180_passtables::{retain_effect, selected_pass},
+    startup_full_effect_mount::effect_readiness,
+    startup_row180_effect_hooks::retain_effect,
+    startup_row180_passtables::selected_pass,
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};

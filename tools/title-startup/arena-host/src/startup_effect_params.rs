@@ -49,7 +49,10 @@
 //! Not modelled: the builder's tail (`08520B23..08520BCC`) copies a registry default into a
 //! guest global word when no pass carries an id; it needs guest writes and is outside the
 //! owner (recorded in the handoff).
-use super::{ARCHIVE_STARTUP, effect_bridge_result, startup_effect_registry::serve_literal};
+use super::startup_full_effect_mount::FullEffectCatalog;
+use super::startup_row180_effect_hooks::serve_literal;
+use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_effect_db::Effect;
 use crate::startup_effect_semantics::EffectSemantics;
 use anyhow::{Context, Result, bail, ensure};
@@ -547,7 +550,7 @@ pub(crate) fn build(
 
 /// Semantic ids as the stock registry (`0299ADE0`) answers them for an effect parse.
 pub(crate) enum SemanticSource {
-    Full(Arc<super::startup_full_effects::FullEffectCatalog>),
+    Full(Arc<FullEffectCatalog>),
     Init(EffectSemantics),
 }
 

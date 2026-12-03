@@ -7,8 +7,10 @@ use crate::startup_fixed_state_presets::DepthOnlyState;
 use crate::startup_fixed_state_presets::StartupColorState;
 use crate::startup_worker_context::WORKER_CONTEXT;
 use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_catalog_access::startup_full_effects;
-use super::{skylinevice_bind_startup_unlit_draw, startup_row180_passtables};
+use super::{
+    skylinevice_bind_startup_unlit_draw, startup_full_effect_mount, startup_row180_effect_hooks,
+    startup_row180_passtables,
+};
 
 #[cfg(test)]
 use crate::startup_fixed_state_presets::RETAIL_DEPTH_ONLY_DEFAULTS;

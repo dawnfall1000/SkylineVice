@@ -47,6 +47,7 @@ mod startup_effect_db;
 #[allow(dead_code)] // Retained reflection and side data await native shader consumers.
 mod startup_effect_readiness;
 mod startup_effect_semantics;
+mod startup_effect_host;
 mod startup_font_atlas;
 #[allow(dead_code)] // Footage binding consumes these recipes after startup.
 mod startup_footage;

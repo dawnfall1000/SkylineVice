@@ -35,11 +35,11 @@ pub(crate) fn trace_recipe(
     selector: u8,
     variation: usize,
 ) -> Result<(
-    Arc<super::startup_full_effects::FullEffectCatalog>,
+    Arc<super::startup_full_effect_mount::FullEffectCatalog>,
     usize,
     usize,
 )> {
-    let full = super::startup_full_effects::full_effects()?;
+    let full = super::startup_full_effect_mount::full_effects()?;
     let (effect, pass) = trace_row(full.effect_catalogs()[1], variant, selector, variation)?;
     Ok((full, effect, pass))
 }
