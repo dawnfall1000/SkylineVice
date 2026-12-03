@@ -4,7 +4,7 @@ use super::startup_blur_effect::blur_recipe_inputs;
 use super::startup_blur_recipes::{BlurConfigurationSet, build_configurations};
 use super::{
     DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
-    StartupColorState, effect_bridge_result, startup_full_effects::full_effects,
+    StartupColorState, effect_bridge_result, startup_full_effect_mount::full_effects,
 };
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};

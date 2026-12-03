@@ -4,7 +4,7 @@
 //! declares the 0xA0 record for `postfx`, `postfx_lut` and the LUT bake compute stage.
 
 use super::{
-    WORKER_CONTEXT, effect_bridge, regular_frame_admitted, startup_full_effects::full_effects,
+    WORKER_CONTEXT, effect_bridge, regular_frame_admitted, startup_full_effect_mount::full_effects,
 };
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
 use anyhow::{Context, Result, ensure};

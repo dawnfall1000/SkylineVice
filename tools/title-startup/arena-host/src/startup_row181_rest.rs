@@ -3,7 +3,7 @@ use crate::renderer_memory::with_startup_device;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
 use crate::startup_font_atlas::OwnedBuffer;
-use crate::startup_output::startup_full_effects::full_effects;
+use crate::startup_output::startup_full_effect_mount::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;

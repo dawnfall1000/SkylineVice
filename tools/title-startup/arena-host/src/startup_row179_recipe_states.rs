@@ -1,6 +1,6 @@
 //! Standalone CPU render-state recipes owned by the row-179 post-effects job.
 
-use super::startup_full_effects::{FullEffectCatalog, full_effects};
+use super::startup_full_effect_mount::{FullEffectCatalog, full_effects};
 use super::{RasterPreset, effect_bridge_result, raster_preset};
 use anyhow::{Context, Result, ensure};
 use ash::vk;

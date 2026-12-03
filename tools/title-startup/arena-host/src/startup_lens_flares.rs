@@ -1,6 +1,6 @@
 //! Row 179 graphics/compute FXDB declarations and the lens-flare warmup.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use super::{effect_bridge_result, startup_full_effect_mount::full_effects};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::EffectSemantics;

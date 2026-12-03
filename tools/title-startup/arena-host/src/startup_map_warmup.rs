@@ -4,7 +4,7 @@ use super::{
     ARCHIVE_STARTUP, BlendPreset, DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS,
     RETAIL_RASTER_DEFAULTS, RETAIL_STENCIL_DEFAULTS, RasterPreset, RecipeRegistration,
     StartupSamplerAndBlend, StencilPreset, effect_bridge_result,
-    startup_full_effects::full_effects,
+    startup_full_effect_mount::full_effects,
     startup_map_warmup_selection::{prepare_hd_buildings, select_technique_row},
 };
 use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};

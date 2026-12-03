@@ -4,7 +4,7 @@ use super::{
     effect_bridge_result, name_hash,
     startup_blur_effect::blur_recipe_inputs,
     startup_blur_recipes::{BlurConfigurationSet, build_configurations},
-    startup_full_effects::full_effects,
+    startup_full_effect_mount::full_effects,
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};

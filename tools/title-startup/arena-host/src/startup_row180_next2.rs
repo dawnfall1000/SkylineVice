@@ -39,7 +39,7 @@
 //! The tables are data only; the integration line in the handoff adds them to
 //! the keyed owner's admission. They are not consulted anywhere else.
 
-use super::startup_full_effects::full_effects;
+use super::startup_full_effect_mount::full_effects;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 const PE_SHIFT: usize = 0x10000;

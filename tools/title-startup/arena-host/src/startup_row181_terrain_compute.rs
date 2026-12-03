@@ -650,7 +650,7 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
         "terrain compute has pending deferred work or no guest context"
     );
     if PROGRAMS.get().is_none() {
-        let db = crate::startup_output::startup_full_effects::full_effects()?;
+        let db = crate::startup_output::startup_full_effect_mount::full_effects()?;
         let virtual_texture = db.prepare_effect("terrain_virtual_texture")?;
         let indirection = db.prepare_effect("terrain_indirection_texture")?;
         register_programs(&virtual_texture, &indirection)?;

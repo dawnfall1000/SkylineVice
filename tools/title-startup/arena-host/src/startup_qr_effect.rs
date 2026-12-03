@@ -3,7 +3,7 @@
 use super::{
     BlendPreset, DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
     StartupSamplerAndBlend, effect_bridge_result, name_hash,
-    startup_full_effects::{FullEffectCatalog, full_effects},
+    startup_full_effect_mount::{FullEffectCatalog, full_effects},
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
 use crate::startup_effect_semantics::SemanticId;

@@ -47,7 +47,8 @@
 //! signals completion (VUID-vkDestroyBuffer-buffer-00922).
 use super::{
     read_title_memory, startup_row180_intern_alt::skylinevice_row180_intern_alt,
-    startup_row180_passtables::{retain_effect_slots, skylinevice_row180_passtables_is_effect},
+    startup_row180_effect_hooks::retain_effect_slots,
+    startup_row180_passtables::skylinevice_row180_passtables_is_effect,
     startup_row180_weathering::{
         skylinevice_drop_row180_weathering, skylinevice_prepare_row180_weathering,
     },

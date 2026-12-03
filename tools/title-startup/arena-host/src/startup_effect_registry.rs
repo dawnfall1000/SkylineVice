@@ -23,16 +23,12 @@
 //! miss branch (ELF `039491DA`), after every per-callsite arm, the entry arm
 //! (`startup_row180_next`) and the stock hit probe have declined. For a name in
 //! the mounted FXDB it returns the CPU effect object that
-//! [`retain_effect`](super::startup_row180_passtables::retain_effect) builds
+//! `startup_row180_passtables::retain_effect` builds
 //! (`+C38..+C60` stage arrays, `+C68` technique words, `+C70` pass rows,
 //! `+C78` pass handles, `+C80` technique hashes, `+C98` parameter table,
 //! `+CF8` counts; every console slot null) and the thunk completes the stock
 //! epilogue with it in `RAX`. Names outside the mounted FXDB return 0 and the
 //! original assertion / `INT 41` runs.
-use super::{
-    effect_bridge_result, startup_full_effects::full_effects,
-    startup_row180_passtables::retain_effect,
-};
 use crate::startup_effect_db::name_hash;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
@@ -73,29 +69,6 @@ pub(crate) trait Source {
     fn canonical(&self, hash: u32) -> Result<Option<String>>;
     /// Publish (or fetch) the CPU effect object for a canonical name.
     fn publish(&self, image: usize, name: &'static str) -> Result<usize>;
-}
-
-struct Mounted;
-
-impl Source for Mounted {
-    fn canonical(&self, hash: u32) -> Result<Option<String>> {
-        let full = full_effects()?;
-        for catalog in full.effect_catalogs() {
-            if let Some((_, effect)) = catalog.effect_by_hash(hash) {
-                let raw = &catalog.bytes()[effect.name.clone()];
-                return Ok(Some(
-                    std::str::from_utf8(raw)
-                        .context("non-UTF-8 FXDB effect name")?
-                        .to_owned(),
-                ));
-            }
-        }
-        Ok(None)
-    }
-
-    fn publish(&self, image: usize, name: &'static str) -> Result<usize> {
-        retain_effect(image, name, &[])
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -183,7 +156,7 @@ pub(crate) fn serve(
 
 /// # Safety
 /// `name` is null or a readable guest string (the engine's own `RDI`).
-unsafe fn read_name(name: *const u8) -> Vec<u8> {
+pub(crate) unsafe fn read_name(name: *const u8) -> Vec<u8> {
     let mut raw = Vec::new();
     if name.is_null() {
         return raw;
@@ -199,28 +172,6 @@ unsafe fn read_name(name: *const u8) -> Vec<u8> {
     raw
 }
 
-/// Miss-branch entry (SysV): `image` = PE base, `name` = guest `RDI`, `flags` =
-/// guest `RSI`, `hash` = guest `EBX` (the stock key), `ret` = the guest return
-/// word of `RequireRetailRegisteredShaderEffect` (`[RBP+8]`). Returns the CPU
-/// effect object or 0 to run the original assertion.
-///
-/// # Safety
-/// `name` must be null or a guest string.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_effect_registry_lookup(
-    image: *mut u8,
-    name: *const u8,
-    flags: usize,
-    hash: usize,
-    ret: usize,
-) -> usize {
-    let raw = unsafe { read_name(name) };
-    effect_bridge_result("effect registry miss", || {
-        serve(&Mounted, image.addr(), &raw, flags, hash as u32, ret)
-    })
-    .unwrap_or(0)
-}
-
 /// Drop every retained verdict (tests).
 #[allow(dead_code)]
 pub(crate) fn clear() {
@@ -228,6 +179,10 @@ pub(crate) fn clear() {
         *guard = None;
     }
 }
+
+/// Serialises tests that touch the process-wide verdict state.
+#[cfg(test)]
+pub(crate) static TEST_SERIAL: Mutex<()> = Mutex::new(());
 
 #[cfg(test)]
 mod tests {
@@ -387,7 +342,7 @@ mod tests {
     ];
 
     /// The registry is process-global; serialise the tests that touch it.
-    static SERIAL: Mutex<()> = Mutex::new(());
+    use super::TEST_SERIAL as SERIAL;
 
     struct Mock {
         names: Vec<&'static str>,
@@ -523,29 +478,11 @@ mod tests {
     }
 
     #[test]
-    fn bridge_rejects_bad_guest_inputs() {
-        let _s = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        clear();
+    fn read_name_rejects_overlong_guest_names() {
         unsafe {
-            assert_eq!(
-                skylinevice_effect_registry_lookup(IMAGE as *mut u8, std::ptr::null(), 0, 1, RET),
-                0
-            );
             let long = vec![b'a'; MAX_NAME + 8];
             assert!(read_name(long.as_ptr()).is_empty());
-            // Not mounted in this process: the bridge answers 0 (stock).
-            assert_eq!(
-                skylinevice_effect_registry_lookup(
-                    IMAGE as *mut u8,
-                    b"weathering\0".as_ptr(),
-                    0,
-                    name_hash(b"weathering") as usize,
-                    RET
-                ),
-                0
-            );
         }
-        clear();
     }
 
     /// Mounted shaders.rpf: which of the callers' literal names does the

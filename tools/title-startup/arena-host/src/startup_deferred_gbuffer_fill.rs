@@ -2,7 +2,7 @@
 
 use super::{
     ARCHIVE_STARTUP, RETAIL_RASTER_DEFAULTS, RasterPreset, SCENE_ATTACHMENTS, effect_bridge_result,
-    startup_full_effects::full_effects,
+    startup_full_effect_mount::full_effects,
 };
 use crate::startup_default_tail::{RecipeRegistration, VertexRecipe};
 use crate::startup_effect_db::name_hash;

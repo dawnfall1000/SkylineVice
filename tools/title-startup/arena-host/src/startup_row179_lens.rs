@@ -7,7 +7,7 @@ use crate::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_font_atlas::OwnedBuffer;
-use crate::startup_output::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_output::{effect_bridge_result, startup_full_effect_mount::full_effects};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::sync::atomic::{AtomicU8, Ordering};

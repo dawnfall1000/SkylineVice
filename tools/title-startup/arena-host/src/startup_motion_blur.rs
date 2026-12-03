@@ -2,7 +2,7 @@
 
 use super::{
     ARCHIVE_STARTUP, effect_bridge_result,
-    startup_full_effects::FullEffectCatalog,
+    startup_full_effect_mount::FullEffectCatalog,
     startup_row179_recipe_states::{Row179VertexLayout, common_vertex_layout},
 };
 use crate::startup_effect_db::name_hash;

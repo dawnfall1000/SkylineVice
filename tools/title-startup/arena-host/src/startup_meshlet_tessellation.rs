@@ -6,7 +6,7 @@ use crate::startup_effect_semantics::SemanticId;
 use crate::startup_meshlet_resources::skylinevice_startup_meshlet_resource_mask;
 use crate::startup_output::{
     effect_bridge_result,
-    startup_full_effects::{FullEffectCatalog, full_effects},
+    startup_full_effect_mount::{FullEffectCatalog, full_effects},
 };
 use anyhow::{Context, Result, ensure};
 use std::sync::atomic::Ordering;

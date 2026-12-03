@@ -2,7 +2,7 @@
 
 use super::{
     effect_bridge_result, name_hash,
-    startup_full_effects::{FullEffectCatalog, full_effects},
+    startup_full_effect_mount::{FullEffectCatalog, full_effects},
 };
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::SemanticId;

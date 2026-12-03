@@ -16,7 +16,7 @@
 //! parameter block builder is skipped only while the native flag is set.
 //! Readers of `0BF20EA8` outside this row are *not* lowered here.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use super::{effect_bridge_result, startup_full_effect_mount::full_effects};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::EffectReadiness;
 use anyhow::{Context, Result, ensure};

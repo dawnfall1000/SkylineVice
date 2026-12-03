@@ -1,6 +1,6 @@
 //! Engine CPU publications for the startup callback at ELF 069A1160.
 
-use super::startup_full_effects::{FullEffectCatalog, full_effects};
+use super::startup_full_effect_mount::{FullEffectCatalog, full_effects};
 use super::{
     DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
     effect_bridge_result,

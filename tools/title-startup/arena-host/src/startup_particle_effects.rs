@@ -1,7 +1,7 @@
 //! CPU-owned particle FXDB publications for the mode-two startup path.
 
 use super::effect_bridge_result;
-use super::startup_full_effects::{FullEffectCatalog, full_effects};
+use super::startup_full_effect_mount::{FullEffectCatalog, full_effects};
 use crate::startup_effect_db::{Effect, EffectCatalog, name_hash};
 use crate::startup_effect_semantics::SemanticId;
 use anyhow::{Context, Result, ensure};

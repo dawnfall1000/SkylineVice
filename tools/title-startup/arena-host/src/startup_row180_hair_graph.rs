@@ -1,6 +1,6 @@
 //! CPU declarations at the row 180 hair resolve and compute graph lookups.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use super::{effect_bridge_result, startup_full_effect_mount::full_effects};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::SemanticId;

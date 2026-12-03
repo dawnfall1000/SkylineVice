@@ -2,7 +2,7 @@
 
 use super::startup_blur_recipes::{BlurConfigurationSet, build_decoration_blur_configs};
 use super::startup_decoration_effect::decoration_blend_inputs;
-use super::startup_full_effects::full_effects;
+use super::startup_full_effect_mount::full_effects;
 use super::{
     DepthOnlyState, RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset,
     StartupColorState, effect_bridge_result, name_hash,

@@ -1,13 +1,8 @@
 //! Native CPU FXDB tables and render-configuration identities. These are not
 //! console stage/pair objects or callable retail render-configuration records.
 //! Install the typed-reader guards before publishing any of these tables.
-use super::{
-    startup_full_effects::effect_readiness,
-    startup_row180_recipe_effects::{
-        skylinevice_row180_recipe_effect_declare, skylinevice_row180_recipe_effect_load,
-    },
-};
 use crate::startup_effect_db::name_hash;
+use crate::startup_effect_host::EffectHost;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, HashMap, hash_map::DefaultHasher};
@@ -309,17 +304,12 @@ impl Registry {
 static OWNER: std::sync::LazyLock<Mutex<Registry>> =
     std::sync::LazyLock::new(|| Mutex::new(Registry::default()));
 
-pub(crate) fn retain_effect(
-    image: usize,
-    name: &'static str,
-    required: &[(u32, usize)],
-) -> Result<usize> {
-    retain_effect_slots(image, name, required, &[])
-}
-
 /// `retain_effect` where `slots` lists the variations the stock reader dereferences;
-/// `required` keeps its all-graphics contract for `0..count`.
-pub(crate) fn retain_effect_slots(
+/// `required` keeps its all-graphics contract for `0..count`. The composition
+/// supplies `host` (mounted readiness + row-180 registry); see
+/// `startup_row180_effect_hooks::retain_effect_slots`.
+pub(crate) fn retain_effect_slots_with(
+    host: &dyn EffectHost,
     image: usize,
     name: &'static str,
     required: &[(u32, usize)],
@@ -336,7 +326,7 @@ pub(crate) fn retain_effect_slots(
             return Ok(tables.address());
         }
     }
-    let candidate = Tables::build(effect_readiness(name)?, name, required, slots)?;
+    let candidate = Tables::build(host.readiness(name)?, name, required, slots)?;
     let mut registry = OWNER
         .lock()
         .map_err(|_| anyhow::anyhow!("pass table owner poisoned"))?;
@@ -345,7 +335,7 @@ pub(crate) fn retain_effect_slots(
         tables.check_slots(slots)?;
         return Ok(tables.address());
     }
-    super::startup_row180_intern_alt::register_effect(image, candidate.address(), Arc::clone(&candidate.ready), name)?;
+    host.register_effect(image, candidate.address(), Arc::clone(&candidate.ready), name)?;
     Ok(registry.insert_effect(image, name, candidate))
 }
 
@@ -370,12 +360,10 @@ pub(crate) fn selected_pass(
     ))
 }
 
-/// Copy the first published key for a known record without dereferencing any
-/// guest pointer. Consumers must select the actual pass row independently.
-pub(crate) fn configuration_inputs(image: usize, address: usize) -> Option<[u8; 32]> {
-    if let Some(raw) = super::startup_row180_intern_alt::configuration_inputs(image, address) {
-        return Some(raw);
-    }
+/// Copy the first key published by this owner for a known record without
+/// dereferencing any guest pointer. The composition may consult the row-180
+/// registry first (`startup_row180_effect_hooks::configuration_inputs`).
+pub(crate) fn owned_configuration_inputs(image: usize, address: usize) -> Option<[u8; 32]> {
     OWNER
         .lock()
         .ok()?
@@ -423,40 +411,6 @@ pub extern "sysv64" fn skylinevice_row180_passtables_is_config(image: usize, con
             .is_ok_and(|owner| owner.config_addresses.contains_key(&(image, config))),
     )
 }
-// Reuse the recipe owner's exact caller/literal/selector admission. If table
-// promotion fails, return its existing guarded object/result, not stock with
-// an already-native selection. The new object is distinct from its guard set.
-fn upgrade_sr(image: usize, old: usize) -> usize {
-    if old <= 1 {
-        return old;
-    }
-    match std::panic::catch_unwind(|| retain_effect(image, "sr_denoising", &[(0xc849_fe51, 8)])) {
-        Ok(Ok(new)) => new,
-        Ok(Err(err)) => {
-            eprintln!("SkylineVice row 180 pass tables sr_denoising: {err:#}");
-            old
-        }
-        Err(_) => old,
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_row180_passtables_declare(
-    image: usize,
-    name: *const u8,
-    flags: usize,
-    ret: usize,
-) -> usize {
-    upgrade_sr(image, unsafe {
-        skylinevice_row180_recipe_effect_declare(image, name, flags, ret)
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_row180_passtables_load(image: usize) -> usize {
-    upgrade_sr(image, skylinevice_row180_recipe_effect_load(image))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -541,7 +495,7 @@ mod tests {
                 skylinevice_row180_passtables_intern(image, input.as_ptr())
             });
             assert_eq!(skylinevice_row180_passtables_is_config(image, result), 1);
-            assert_eq!(configuration_inputs(image, result).unwrap()[22], 4);
+            assert_eq!(owned_configuration_inputs(image, result).unwrap()[22], 4);
             assert_eq!(
                 skylinevice_row180_passtables_is_config(image + 1, result),
                 0

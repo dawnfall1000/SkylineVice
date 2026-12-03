@@ -2,8 +2,9 @@
 //! preview routes until the frame readers and vertex seed provenance close.
 use super::{
     read_title_memory,
+    startup_row180_effect_hooks::retain_effect,
     startup_row180_passtables::{
-        retain_effect, selected_pass, skylinevice_row180_passtables_intern,
+        selected_pass, skylinevice_row180_passtables_intern,
     },
 };
 use crate::{

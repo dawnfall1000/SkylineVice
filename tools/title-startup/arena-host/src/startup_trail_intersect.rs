@@ -1,6 +1,6 @@
 //! Mounted TrailIntersect declaration from startup job 038ACC24.
 
-use super::startup_full_effects::{FullEffectCatalog, full_effects};
+use super::startup_full_effect_mount::{FullEffectCatalog, full_effects};
 use super::startup_row179_recipe_states::{
     Row179VertexLayout, TrailDepth, TrailStates, trail_states,
 };

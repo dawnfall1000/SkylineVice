@@ -3,7 +3,7 @@
 use super::{GRAPH, PE_SHIFT, skylinevice_row180_hair_graph_native};
 use crate::renderer_memory::with_startup_row180_compute_graph;
 use crate::startup_font_atlas::OwnedBuffer;
-use crate::startup_output::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_output::{effect_bridge_result, startup_full_effect_mount::full_effects};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::sync::atomic::Ordering;

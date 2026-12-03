@@ -3,7 +3,7 @@
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
-use crate::startup_output::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_output::{effect_bridge_result, startup_full_effect_mount::full_effects};
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 

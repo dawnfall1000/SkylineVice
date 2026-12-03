@@ -4,7 +4,8 @@
 //! additional effect object, Vulkan resource or GPU completion is published.
 use super::{
     DepthOnlyState, RasterPreset, StartupColorState, WORKER_CONTEXT, effect_bridge_result,
-    skylinevice_bind_startup_unlit_draw, startup_full_effects, startup_row180_passtables,
+    skylinevice_bind_startup_unlit_draw, startup_full_effect_mount, startup_row180_effect_hooks,
+    startup_row180_passtables,
 };
 
 #[cfg(test)]

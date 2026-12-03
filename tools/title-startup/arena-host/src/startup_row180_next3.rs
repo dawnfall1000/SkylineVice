@@ -170,7 +170,7 @@ unsafe fn guest_name_is(name: *const u8, expected: &str) -> bool {
 type Retain = fn(usize, &'static str) -> Result<usize>;
 
 fn retain_tables(image: usize, effect: &'static str) -> Result<usize> {
-    super::startup_row180_passtables::retain_effect(image, effect, &[])
+    super::startup_row180_effect_hooks::retain_effect(image, effect, &[])
 }
 
 unsafe fn declare_with(

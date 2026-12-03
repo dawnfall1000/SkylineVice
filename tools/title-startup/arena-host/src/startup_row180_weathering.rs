@@ -3,7 +3,7 @@
 //! cells and consumers. This snapshot contains scalar IDs only, not a guest
 //! effect, texture, pass-table pointer, or pipeline.
 
-use super::{effect_bridge_result, startup_full_effects::full_effects};
+use super::{effect_bridge_result, startup_full_effect_mount::full_effects};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_semantics::SemanticId;
 use anyhow::{Context, Result, ensure};
