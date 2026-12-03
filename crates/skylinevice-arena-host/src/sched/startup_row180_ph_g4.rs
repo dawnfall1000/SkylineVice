@@ -2034,6 +2034,7 @@ mod tests {
         backing[0x3c..0x3e].copy_from_slice(&1u16.to_le_bytes());
         backing[0x3e] = 1;
         backing[0x3f] = 0x1c;
+        backing[0x42] = 1; // stock mip count, compared since chains are admitted
         wrapper[8..16].copy_from_slice(&backing.as_ptr().addr().to_le_bytes());
         wrapper[0x13] = 0x1c;
         let recipe = recipe(desc(0x1c, 8, 8), 0x28, [0; 4]).unwrap();

@@ -946,6 +946,7 @@ mod prebuild_tests {
                     None,
                 )?
             };
+            let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
             let result = (|| -> Result<()> {
                 let bank = Bank::new(&device, programs, MAX_MIPS, limits.max_compute_work_group_count)?;
                 assert_eq!(bank.get(&device, 0)?.ty, vk::DescriptorType::STORAGE_BUFFER);
