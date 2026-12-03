@@ -98,7 +98,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_b2_b5_transient_attachment(
             unsafe { clear.cast::<[u32; 4]>().read_unaligned() == [0; 4] }
         };
         ensure!(zero, "B2–B5 factory clear recipe changed");
-        let extent = super::scene_extent(&fields);
+        let extent = sv_frame::startup_scene_registry::scene_extent(&fields);
         ensure!(
             extent.width != 0
                 && extent.height != 0
