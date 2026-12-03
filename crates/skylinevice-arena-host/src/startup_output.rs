@@ -34,8 +34,8 @@ use crate::startup_targets::startup_regular_targets::{
     RegularTargetPreparation, RegularTargetSite, prepare_regular_target,
 };
 use crate::startup_targets::{
-    AuxiliaryTargets, PrimaryOutputTarget, SceneAttachment, SceneColorTarget, SceneTargetBatch,
-    StartupClear, TitleAttachmentDesc,
+    AuxiliaryTargets, PackedSceneTarget, PrimaryOutputTarget, SceneAttachment, SceneColorTarget,
+    SceneTargetBatch, StartupClear, TitleAttachmentDesc,
 };
 use crate::streaming_memory::{
     Access, INIT_OK, INIT_PANICKED, PAGE_BYTES, RETAIL_CONTRIBUTION_BYTES,
@@ -68,8 +68,8 @@ use crate::startup_output_state::{
     OUTPUT_REQUEST, OutputConfig, REGULAR_CONTEXT_KEY, REGULAR_CONTEXT_POOL, Request, SharedOutput,
 };
 use crate::startup_scene_registry::{
-    PublishedSceneAttachment, PublishedSceneColor, PublishedSceneDimensions, PublishedSceneStorage,
-    PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES,
+    PACKED_SCENE, PublishedPackedScene, PublishedSceneAttachment, PublishedSceneColor,
+    PublishedSceneDimensions, PublishedSceneStorage, PublishedSceneTarget, REGULAR_TARGETS, SCENE_ATTACHMENTS, SCENE_COLOR, SCENE_DEPTH_ALIASES,
     SCENE_DIMENSION_BYTES, SCENE_DIMENSIONS, SCENE_MIPS, SCENE_RW_MIPS, SCENE_STORAGE,
     SCENE_TARGETS, SceneColorPublication, scene_extent,
 };
@@ -2417,6 +2417,12 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
             let output = output._output.lock().ok().context("scene output lock poisoned")?;
             Ok(output.generation())
         })?;
+        if site == 0x0424_7561 {
+            // Format 0x56: CPU view record + native A1R5G5B5 backing and R16_UINT
+            // companion. Format, extent, usage and clear come from the engine
+            // description above; no shader evidence is needed to realize it.
+            return publish_packed_scene(description, inputs, previous, output_generation);
+        }
         let mut owners = SCENE_TARGETS.lock().ok().context("scene owner lock poisoned")?;
         let owner = &mut owners[index];
         if let Some(owner) = owner.as_ref() {
@@ -2470,6 +2476,60 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
     .unwrap_or(usize::MAX)
 }
 
+
+/// Native owner for the engine's packed tinted-shadow target (site 0x04247561).
+/// Returns the address of `[primary record, writable companion]`, or 0 for the
+/// stock null route when the device cannot realize the engine's description.
+/// No lock is held while Vulkan objects are created.
+fn publish_packed_scene(
+    description: TitleAttachmentDesc,
+    inputs: ([u8; 14], u32, [u32; 4], u32),
+    previous: [usize; 3],
+    output_generation: u64,
+) -> Result<usize> {
+    {
+        let owner = PACKED_SCENE.lock().ok().context("packed scene owner lock poisoned")?;
+        if let Some(owner) = owner.as_ref() {
+            ensure!(
+                owner.output_generation == output_generation
+                    && owner.inputs == inputs
+                    && previous[..2] == owner.publication,
+                "packed scene target needs retirement before replacement"
+            );
+            return Ok(owner.publication_address());
+        }
+    }
+    ensure!(previous[..2] == [0; 2], "foreign packed scene target");
+    ensure!(
+        PackedSceneTarget::accepts(&description),
+        "unexpected packed scene description {description:?}"
+    );
+    let target = with_startup_device(|instance, physical, device| unsafe {
+        PackedSceneTarget::create(instance, physical, device, description)
+    });
+    let target = match target {
+        Ok(target) => target,
+        Err(error) => {
+            eprintln!("SkylineVice packed scene target failed: {error:#}");
+            return Ok(0);
+        }
+    };
+    let published = PublishedPackedScene::new(output_generation, inputs, target);
+    let mut owner = PACKED_SCENE.lock().ok().context("packed scene owner lock poisoned")?;
+    ensure!(owner.is_none(), "packed scene target raced a second publication");
+    eprintln!(
+        "SkylineVice packed scene target {}x{} format {:#x} usage {:#x}: record {:#x}, companion {:#x}",
+        description.extent.width,
+        description.extent.height,
+        description.format,
+        description.usage_flags,
+        published.publication[0],
+        published.publication[1],
+    );
+    let address = published.publication_address();
+    *owner = Some(published);
+    Ok(address)
+}
 
 /// Resolves the regular-renderer AnimImgFilter binding from the retained mounted
 /// startup catalog. The caller must take the original stock call on false.
