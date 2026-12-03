@@ -425,7 +425,7 @@ def run_rust(out):
     text = (FIXTURE.replace('@ALLOC@', json.dumps((src / 'ui/startup_font_atlas.rs').as_posix()))
             .replace('@FRAME@', json.dumps((src / 'frame/startup_frame_commands.rs').as_posix()))
             .replace('@OWNER@', json.dumps((src / 'prim/startup_prim_rawview.rs').as_posix()))
-            .replace('@FORMATS@', json.dumps((src / 'vkcore/vk_formats.rs').as_posix())))
+            .replace('@FORMATS@', json.dumps((ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix())))
     source, binary = out / 'fixture.rs', out / 'fixture.exe'
     source.write_text(text, encoding='utf-8')
     subprocess.run(['rustc', '--edition=2024', '--test', str(source), '-o', str(binary),

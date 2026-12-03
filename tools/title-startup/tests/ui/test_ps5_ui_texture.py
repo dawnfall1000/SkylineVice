@@ -232,7 +232,7 @@ def compile_fixture():
     (OUT / "stream/stream_upload.rs").write_text(stream[:cut], encoding="utf-8")
     rs, dll = OUT / "ui_texture_fixture.rs", OUT / "ui_texture_fixture.dll"
     rs.write_text(FIXTURE.replace("__OWNER__", (SRC / "ui/startup_ui_texture.rs").as_posix())
-                  .replace("__FORMATS__", (SRC / "vkcore/vk_formats.rs").as_posix())
+                  .replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix())
                   .replace("__TEXFAMILY__", (SRC / "prim/startup_prim_texfamily.rs").as_posix())
                   .replace("__STREAM__", (OUT / "stream/stream_upload.rs").as_posix()), encoding="utf-8")
     subprocess.run(["rustc", "--edition=2024", "--crate-type=cdylib", "-C", "panic=unwind", "-O", str(rs),

@@ -403,7 +403,7 @@ def compile_fixture():
             .replace("__TRANSITION__", transition_text[start:stop])
             .replace("__PLAN__", (SRC / "post/startup_transient_placement_plan.rs").as_posix())
             .replace("__OWNER__", (SRC / "sched/startup_row252_placement.rs").as_posix())
-            .replace("__FORMATS__", (SRC / "vkcore/vk_formats.rs").as_posix())
+            .replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix())
             .replace("__FRAME__", (SRC / "frame/startup_frame_commands.rs").as_posix()))
     OUT.mkdir(parents=True, exist_ok=True)
     rs, dll = OUT / "placement_fixture.rs", OUT / "placement_fixture.dll"

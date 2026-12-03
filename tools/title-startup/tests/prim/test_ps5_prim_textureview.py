@@ -29,7 +29,7 @@ from tests.sched.test_ps5_row180_nested_subsurface import readers
 ROOT = _SV_ROOT
 TOOLS = _SV_START
 SRC = _SV_ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_textureview.rs"
-FORMATS = (_SV_ROOT / "crates/skylinevice-arena-host/src/vkcore/vk_formats.rs")
+FORMATS = (_SV_ROOT / "crates/sv-vkcore/src/vk_formats.rs")
 VIEWLISTS = (_SV_ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_viewlists.rs")
 DEPS = ROOT / "target/arena-host/release/deps"
 SCRATCH = Path.home() / "AppData/Local/hermes/cache/scratch"

@@ -238,7 +238,7 @@ def build_fixture():
     owner = (SRC / 'prim/startup_prim_texfamily.rs').read_text(encoding='utf-8').replace('\r\n', '\n')
     assert owner.count(ADMIT_OLD) == 1, 'texfamily admission line changed; update the diff'
     (scratch / 'prim/startup_prim_texfamily.rs').write_text(owner.replace(ADMIT_OLD, ADMIT_NEW), encoding='utf-8')
-    shutil.copy(SRC / 'vkcore/vk_formats.rs', scratch / 'vkcore/vk_formats.rs')
+    shutil.copy(ROOT / 'crates/sv-vkcore/src/vk_formats.rs', scratch / 'vkcore/vk_formats.rs')
     T.SRC = scratch
     T.OUT = OUT / 'fx'
     T.FIXTURE = T.FIXTURE + FIXTURE_EXTRA.replace('__C06C09__', RS.as_posix())

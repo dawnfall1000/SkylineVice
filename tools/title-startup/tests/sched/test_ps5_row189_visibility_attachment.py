@@ -87,7 +87,7 @@ def compile_fixture(extra='', *, tag='visibility_fixture'):
         '__TRANSITION__': transition[start:end],
         '__PLAN__': (SRC / 'post/startup_transient_placement_plan.rs').as_posix(),
         '__OWNER__': (SRC / 'sched/startup_row252_placement.rs').as_posix(),
-        '__FORMATS__': (SRC / 'vkcore/vk_formats.rs').as_posix(),
+        '__FORMATS__': (ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix(),
         '__FRAME__': (SRC / 'frame/startup_frame_commands.rs').as_posix(),
     }.items():
         placement = placement.replace(key, text)

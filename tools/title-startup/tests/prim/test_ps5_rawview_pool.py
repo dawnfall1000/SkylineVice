@@ -318,7 +318,7 @@ def build_dll(out):
     out.mkdir(parents=True, exist_ok=True)
     deps = {p: next(DEPS.glob(p)) for p in ('libash-1a73d902eb6b27d5.rlib', 'libanyhow-f75d33db06c286de.rlib')}
     text = (FIXTURE.replace('@ATLAS@', json.dumps((SRC / 'ui/startup_font_atlas.rs').as_posix()))
-            .replace('@FORMATS@', json.dumps((SRC / 'vkcore/vk_formats.rs').as_posix()))
+            .replace('@FORMATS@', json.dumps((ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix()))
             .replace('@MISC@', json.dumps((SRC / 'prim/startup_prim_misc.rs').as_posix()))
             .replace('@OWNER@', json.dumps((SRC / 'prim/startup_rawview_pool.rs').as_posix())))
     source = out / 'rawview_pool_fixture.rs'

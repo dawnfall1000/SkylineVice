@@ -331,7 +331,7 @@ def compile_fixture():
         '__FRAME__': (src / 'frame/startup_frame_commands.rs').as_posix(),
         '__PLAN__': (src / 'post/startup_transient_placement_plan.rs').as_posix(),
         '__OWNER__': (src / 'sched/startup_row252_placement.rs').as_posix(),
-        '__FORMATS__': (src / 'vkcore/vk_formats.rs').as_posix(),
+        '__FORMATS__': (ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix(),
         '__SRC__': SRC.as_posix(),
         '__ROW252_VIEWS__': (_SV_ROOT / "crates/skylinevice-arena-host/src/sched/startup_row252_views.rs").as_posix(),
     }
