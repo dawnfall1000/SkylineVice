@@ -6,7 +6,7 @@ use crate::startup_scene_registry::SCENE_ATTACHMENTS;
 use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
 use crate::startup_fixed_state_presets::RasterPreset;
 use crate::startup_output::startup_full_effect_mount::full_effects;
-use crate::startup_default_tail::{RecipeRegistration, VertexRecipe};
+use sv_effects::startup_default_tail::{RecipeRegistration, VertexRecipe};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
 use crate::startup_effect_semantics::SemanticId;

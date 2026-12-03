@@ -7,7 +7,7 @@ use crate::startup_fixed_state_presets::RETAIL_RASTER_DEFAULTS;
 use crate::startup_fixed_state_presets::StartupColorState;
 use crate::startup_effect_db::name_hash;
 use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
+use sv_effects::startup_default_tail::{ColorBlend, ColorRecipe, RecipeRegistration};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, ensure};
 use std::{ops::Range, sync::Arc};

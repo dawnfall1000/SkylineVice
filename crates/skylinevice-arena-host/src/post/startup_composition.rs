@@ -16,7 +16,7 @@
 use crate::frame_primary::RecordedPrimary;
 use crate::startup_regular_pass::{RecordedRegularPass, RegularColorSample};
 use crate::startup_callback_render::{INPUT, LOCATION, OUTPUT, Op, PUSH_CONSTANT, Spirv};
-use crate::startup_default_tail::EarlyImUse;
+use sv_effects::startup_default_tail::EarlyImUse;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
 use crate::startup_frame_commands::RecordingFrame;
 use crate::startup_output::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
