@@ -84,11 +84,60 @@ pub unsafe extern "sysv64" fn skylinevice_effect_params_inline_lookup(
     .unwrap_or(0)
 }
 
+/// Direct callers of the effect-set probe `025D00E0` (key in `EDI`, same set `E3F2000` as
+/// `RequireRetailRegisteredShaderEffect`) enrolled for the native miss: ELF return word,
+/// stock key, effect name. Each caller dereferences `effect+0xCF8` / `+0xC80` with no null
+/// test, so a stock miss is a null AV (r21-menu1: `029A0E44`, shadowSmartBlit init from row
+/// 180 `064D7E29`). Not enrolled, stock null kept: `025CFBAE` texturecompression (its only
+/// caller `0449DEB4` is owned by the texture-compression owner), `025D3897` Autofocus (tests
+/// null), and the per-site arms that call the probe from their own thunks (`025CFFE8`
+/// DepthOfField, `02993FB4` meshlet_tessellation, `0299D149` motion blur) whose return words
+/// are inside the thunks.
+const PROBE_CALLERS: [(usize, u32, &str); 2] = [
+    (0x029A_0E27, 0x8db4_42bb, "shadowSmartBlit"),
+    (0x0299_F2A3, 0xb47b_c16e, "fallen_snow"),
+];
+
+/// Miss continuation of `025D00E0` (thunk at `025D01A1`, FXDB completion ready). `key` is
+/// the guest `EDI`, `ret` the guest return word. Returns the CPU effect object the
+/// effect-registry owner serves for the enrolled caller, or 0 (stock null).
+///
+/// # Safety
+/// `image` is the PE base the installer passed.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_effect_registry_probe_miss(
+    image: *mut u8,
+    key: usize,
+    ret: usize,
+) -> usize {
+    let base = image.addr();
+    let caller = ret.wrapping_sub(base.wrapping_add(0x10000));
+    let Some(&(_, expected, name)) = PROBE_CALLERS.iter().find(|(elf, ..)| *elf == caller) else {
+        return 0;
+    };
+    if key as u32 != expected {
+        return 0;
+    }
+    effect_bridge_result("effect set probe miss", || serve_literal(base, name, caller)).unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use crate::startup_effect_db::name_hash;
+
+    #[test]
+    fn probe_callers_match_the_stock_keys() {
+        for (_, key, name) in PROBE_CALLERS {
+            assert_eq!(name_hash(name.as_bytes()), key, "{name}");
+        }
+        unsafe {
+            // Unenrolled return word and a wrong key both keep the stock null.
+            assert_eq!(skylinevice_effect_registry_probe_miss(0x4000_0000 as *mut u8, 0x8db4_42bb, 0x4000_0000 + 0x10000 + 0x0299_D14E), 0);
+            assert_eq!(skylinevice_effect_registry_probe_miss(0x4000_0000 as *mut u8, 1, 0x4000_0000 + 0x10000 + 0x029A_0E27), 0);
+        }
+    }
 
     #[test]
     fn inline_probe_names_match_the_stock_keys() {
