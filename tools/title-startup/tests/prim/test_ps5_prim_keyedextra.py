@@ -55,11 +55,12 @@ def preflight():
     for ea, h in (*ENTRY_WINDOWS, *ANCHORS):
         assert read(ea, len(bytes.fromhex(h))) == bytes.fromhex(h), hex(ea)
     # every admitted Rust return word is a real call return of 03868860 in 0649AA30
-    for ret in (0x0649abff, 0x0649ac45, 0x0649ac8c, 0x0649acce, 0x0649ad15):
+    # (0649AA30 decoration worker, plus the 02750D50 trail-map group admitted in r25 c4)
+    for ret in (0x02750f30, 0x02751001, 0x0649abff, 0x0649ac45, 0x0649ac8c, 0x0649acce, 0x0649ad15):
         site = read(ret - 5, 5)
         rel, = struct.unpack_from('<i', site, 1)
         assert site[0] == 0xE8 and ret + rel == 0x03868860, hex(ret)
-    print('preflight ok: entry windows, anchors and 5 admitted return words match the ELF')
+    print('preflight ok: entry windows, anchors and 7 admitted return words match the ELF')
 
 
 def thunk_shape():
