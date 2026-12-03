@@ -185,6 +185,7 @@ def build_dll():
     for name in ['startup_reader_chokes.rs', 'startup_reader_draws.rs', 'startup_callback_render.rs', 'startup_menu_providers.rs']:
         source = replace(source, f'"../src/{name}"', f'"{name}"')
     source = source.replace('"../src/', f'"{SRC.as_posix()}/')
+    source += '\nuse startup_menu_providers as startup_ui_menu_graphics;\n'
     source += f'\n#[path = "{(SRC / "startup_sf_publish.rs").as_posix()}"]\nmod startup_sf_publish;\n' + FIXTURE_OWNERS
     rs = OUT / 'sf_publish_fixture.rs'
     rs.write_text(source, encoding='utf-8')

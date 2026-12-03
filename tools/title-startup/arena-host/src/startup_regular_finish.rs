@@ -7,6 +7,7 @@ use super::{
 use crate::renderer_memory::startup_regular_pass::RegularColorSample;
 use crate::startup_frame_commands::SubmittedFrame;
 use crate::startup_frame_output::PresentResult;
+use crate::startup_frame_pacing::RegularPacing;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::panic::AssertUnwindSafe;
@@ -288,7 +289,7 @@ pub(crate) unsafe fn finish_written_primary(
     );
     // Stock ELF 0x0852221C..2254: steady arm skips the rate setter; request
     // 2/FF with a changed committed rate arms the native 30 Hz change.
-    let pacing = unsafe { super::startup_prim_agcdirect::RegularPacing::read(image)? };
+    let pacing = unsafe { RegularPacing::read(image)? };
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular renderer owner")?;
         context.slot.cpu_state(owner)?;

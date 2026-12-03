@@ -9,7 +9,7 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 
 use crate::{
-    startup_menu_providers::{self as menu, Kind, SfDraw},
+    startup_ui_menu_graphics::{self as menu, Kind, SfDraw},
     startup_prim_texfamily as tex,
     startup_reader_chokes::{self as chokes, ImageRole, Lease, NativeBinding},
     startup_reader_draws::{Table, pass_slots},

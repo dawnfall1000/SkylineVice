@@ -18,6 +18,13 @@ mod startup_blurred_edges;
 mod startup_bloom;
 #[allow(dead_code)] // Callback rendering is behind the scene-target boundary.
 mod startup_callback_render;
+mod startup_core_win32;
+mod startup_frame_pacing;
+mod startup_frame_projection;
+mod startup_frame_work;
+mod startup_vk_map_state_keys;
+mod startup_sched_ambient_upload;
+mod startup_sched_claim_uimap;
 #[allow(dead_code)] // Some coverage and attachment variants remain guarded.
 mod startup_clear;
 mod startup_composition;
@@ -134,7 +141,11 @@ mod startup_row180_next4;
 mod startup_crenderer_init;
 mod startup_reader_chokes;
 mod startup_reader_draws;
-mod startup_menu_providers;
+#[path = "startup_menu_providers.rs"]
+mod startup_ui_menu_graphics;
+mod startup_menu_providers {
+    pub(crate) use crate::startup_ui_menu_graphics::register_menu_providers;
+}
 // Compiled for fixtures/export; the typed publisher is not installed in retail.
 mod startup_sf_publish;
 mod startup_row181_rest;
@@ -233,11 +244,7 @@ type Contains = unsafe extern "C" fn(*const c_void, usize) -> bool;
 type Claim = unsafe extern "C-unwind" fn(*const c_void, usize);
 type Commit = unsafe extern "C-unwind" fn(*mut c_void, usize, u32, usize);
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetModuleHandleA(name: *const c_char) -> *mut c_void;
-    fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
-}
+pub(crate) use startup_core_win32::{GetModuleHandleA, GetProcAddress};
 
 fn commit_engine_backing() -> usize {
     // The matched Windows loader has already reserved this address space. Use
@@ -333,6 +340,12 @@ mod startup_deferred_lighting_buffers;
 
 /// Root owners consulted by the raw-view primitive (`0135DB40`). Idempotent.
 fn register_prim_root_resolvers() -> anyhow::Result<()> {
+    startup_frame_work::register(startup_frame_work::FrameWork {
+        decoration_owner: || {
+            startup_decoration_resources::skylinevice_decoration_resources_owner
+                .load(std::sync::atomic::Ordering::Acquire)
+        },
+    });
     startup_prim_texfamily::register_upload_observers(
         startup_reader_chokes::tracked_upload_layout,
         |image, handle, layout| match layout {
@@ -404,7 +417,7 @@ fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= startup_prim_misc::retire_device(device);
     live |= startup_rawview_pool::retire_device(device);
     live |= startup_row180_next4::retire_device();
-    live |= startup_menu_providers::retire_device();
+    live |= startup_ui_menu_graphics::retire_device();
     live |= startup_ambient_compute::retire_device();
     live |= startup_prim_typedgrid::retire_device();
     live |= startup_postgroup_sites::retire_device();

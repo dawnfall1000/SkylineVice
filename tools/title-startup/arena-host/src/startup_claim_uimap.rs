@@ -1,16 +1,13 @@
 //! The UI area worker's distinct publication of the mounted map effect.
 
-use crate::startup_effect_db::name_hash;
+use crate::startup_effect_db::{EffectCatalog, name_hash};
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_effect_semantics::SemanticId;
-use crate::startup_map_effects::{MapEffect, map_effect};
-use crate::startup_output::{effect_bridge_result, startup_full_effects::full_effects};
+use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
 use anyhow::{Context, Result, ensure};
 use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const LEGACY_EFFECT: usize = 0x0e77_9458;
 const SELECTORS: [(usize, u32); 3] = [
     (0x0e77_9476, 0x0a79_c2e3), // Area_Draw
     (0x0e77_9477, 0x9f94_82c1), // Area_Draw_Composite
@@ -50,77 +47,66 @@ pub(crate) fn claim_uimap_inputs(image: usize) -> Result<ClaimUiMapInputs> {
     Ok(owner.clone())
 }
 
-/// 0 replays the mandatory original lookup, 1 continues at ELF 02F32CFE
-/// with the area selectors and semantics published, and 2 diagnoses invalid
-/// native input. The original effect pointer stays reserved.
+/// Publish into the original writable title cells after the scheduler lookup.
 ///
 /// # Safety
-/// Only the byte-checked hook at ELF 02F32C29 supplies the mapped title image
-/// with its original writable publication cells.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_prepare_startup_claim_uimap(image: *const u8) -> u32 {
-    effect_bridge_result("startup area uiMap", || {
-        ensure!(!image.is_null(), "missing guarded area map image");
-        if unsafe { image.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
-            return Ok(0);
-        }
-        let full = full_effects()?;
-        if !full.contains_effect("uiMap") {
-            return Ok(0);
-        }
-        let readiness = map_effect(MapEffect::UiMap)?;
-        let mut active = AREA_MAP.lock().ok().context("area map lock poisoned")?;
-        if let Some(owner) = &*active {
-            ensure!(
-                image.addr() == owner.image && Arc::ptr_eq(&readiness, &owner.readiness),
-                "area map effect generation changed"
-            );
-        } else {
-            let effect = readiness.effect("uiMap").context("missing shared uiMap readiness")?;
-            let catalog = readiness.catalog();
-            let bytes = catalog.bytes();
-            ensure!(
-                std::ptr::eq(catalog, full.effect_catalogs()[1])
-                    && name_hash(&bytes[effect.name.clone()]) == 0x623c_963e,
-                "area map effect identity changed"
-            );
-            let record = catalog.effect("uiMap").context("missing mounted uiMap record")?;
-            let selectors = SELECTORS.map(|(_, hash)| {
-                effect.techniques.iter()
-                    .find(|row| name_hash(&bytes[row.name.clone()]) == hash)
-                    .map_or(0xff, |row| row.ordinal as u8)
-            });
-            let semantics = SEMANTICS.map(|(_, class, hash)| full.semantics().lookup(class, hash));
-            let declarations = SEMANTICS.map(|(_, class, hash)| {
-                record.semantic_declarations.iter().flatten().find_map(|declaration| {
-                    (declaration.class == class && declaration.hash == hash)
-                        .then(|| declaration.record.clone())
-                })
-            });
-            let parameters = record.parameters.clone();
-            eprintln!(
-                "SkylineVice retained area uiMap effect {}, selectors {selectors:?}, semantics {:04x?}",
-                effect.ordinal, semantics.map(|id| id.map_or(0, SemanticId::value))
-            );
-            *active = Some(ClaimUiMapInputs {
-                image: image.addr(),
-                readiness,
-                selectors,
-                semantics,
-                declarations,
-                parameters,
-            });
-        }
-        let owner = active.as_ref().context("missing area map owner")?;
-        let image = image.cast_mut();
-        for ((rva, _), selector) in SELECTORS.into_iter().zip(owner.selectors) {
-            unsafe { image.add(rva).write(selector) };
-        }
-        for ((rva, _, _), id) in SEMANTICS.into_iter().zip(owner.semantics) {
-            unsafe { image.add(rva).cast::<u16>().write_unaligned(id.map_or(0, SemanticId::value)) };
-        }
-        skylinevice_startup_claim_uimap_native.store(1, Ordering::Release);
-        Ok(1)
-    })
-    .unwrap_or(2)
+/// `image` is the mapped title image with the byte-checked hook’s publication cells.
+pub(crate) unsafe fn publish_claim_uimap(
+    image: *const u8,
+    readiness: Arc<EffectReadiness>,
+    mounted_catalog: &EffectCatalog,
+    semantics_db: &EffectSemantics,
+) -> Result<u32> {
+    let mut active = AREA_MAP.lock().ok().context("area map lock poisoned")?;
+    if let Some(owner) = &*active {
+        ensure!(
+            image.addr() == owner.image && Arc::ptr_eq(&readiness, &owner.readiness),
+            "area map effect generation changed"
+        );
+    } else {
+        let effect = readiness.effect("uiMap").context("missing shared uiMap readiness")?;
+        let catalog = readiness.catalog();
+        let bytes = catalog.bytes();
+        ensure!(
+            std::ptr::eq(catalog, mounted_catalog)
+                && name_hash(&bytes[effect.name.clone()]) == 0x623c_963e,
+            "area map effect identity changed"
+        );
+        let record = catalog.effect("uiMap").context("missing mounted uiMap record")?;
+        let selectors = SELECTORS.map(|(_, hash)| {
+            effect.techniques.iter()
+                .find(|row| name_hash(&bytes[row.name.clone()]) == hash)
+                .map_or(0xff, |row| row.ordinal as u8)
+        });
+        let semantics = SEMANTICS.map(|(_, class, hash)| semantics_db.lookup(class, hash));
+        let declarations = SEMANTICS.map(|(_, class, hash)| {
+            record.semantic_declarations.iter().flatten().find_map(|declaration| {
+                (declaration.class == class && declaration.hash == hash)
+                    .then(|| declaration.record.clone())
+            })
+        });
+        let parameters = record.parameters.clone();
+        eprintln!(
+            "SkylineVice retained area uiMap effect {}, selectors {selectors:?}, semantics {:04x?}",
+            effect.ordinal, semantics.map(|id| id.map_or(0, SemanticId::value))
+        );
+        *active = Some(ClaimUiMapInputs {
+            image: image.addr(),
+            readiness,
+            selectors,
+            semantics,
+            declarations,
+            parameters,
+        });
+    }
+    let owner = active.as_ref().context("missing area map owner")?;
+    let image = image.cast_mut();
+    for ((rva, _), selector) in SELECTORS.into_iter().zip(owner.selectors) {
+        unsafe { image.add(rva).write(selector) };
+    }
+    for ((rva, _, _), id) in SEMANTICS.into_iter().zip(owner.semantics) {
+        unsafe { image.add(rva).cast::<u16>().write_unaligned(id.map_or(0, SemanticId::value)) };
+    }
+    skylinevice_startup_claim_uimap_native.store(1, Ordering::Release);
+    Ok(1)
 }

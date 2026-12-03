@@ -8,7 +8,7 @@ use super::{
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::SemanticId;
-use crate::startup_map_states::{MapColorKey, MapDepthStencilKey};
+use crate::startup_vk_map_state_keys::{MapColorKey, MapDepthStencilKey};
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
