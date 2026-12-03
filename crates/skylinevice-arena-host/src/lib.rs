@@ -192,6 +192,8 @@ mod startup_row180_named_scopes;
 mod startup_postgroup;
 #[path = "sched/startup_postgroup_map.rs"]
 mod startup_postgroup_map;
+#[path = "sched/startup_postgroup_p6_rows.rs"]
+mod startup_postgroup_p6_rows;
 #[allow(dead_code)] // Lanes/recipes are wired per producer as readers are lowered.
 #[path = "prim/startup_prim_viewlists.rs"]
 mod startup_prim_viewlists;
