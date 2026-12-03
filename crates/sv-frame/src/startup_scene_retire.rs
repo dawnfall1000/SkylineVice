@@ -1,5 +1,6 @@
 //! Scene-target teardown at the engine's logical publication groups.
 use sv_core::startup_guard_log::effect_bridge_result;
+use crate::startup_scene_registry::PACKED_SCENE;
 use crate::startup_scene_registry::SCENE_ATTACHMENTS;
 use crate::startup_scene_registry::SCENE_DEPTH_ALIASES;
 use crate::startup_scene_registry::SCENE_RW_MIPS;
@@ -14,6 +15,8 @@ const BITFIELD: [usize; 2] = [0x0bf1_a468, 0x0bf1_a460];
 const DEPTH: [usize; 4] = [0x0d6f_abf8, 0x0d66_63e0, 0x0d6f_abb8, 0x0bf1_a500];
 const DEPTH_ROOT: [usize; 1] = [0x0bf1_a428];
 const HALF: [usize; 3] = [0x0bf1_a3b8, 0x0bf1_a3c0, 0x0bf1_a3b0];
+// Writable companion, then primary record (stock retire order at 064E6D05).
+const PACKED: [usize; 2] = [0x0bf1_a408, 0x0bf1_a400];
 
 fn admitted<const N: usize>(actual: [usize; N], native: Option<[usize; N]>) -> Result<bool> {
     match native {
@@ -90,6 +93,22 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
                 }
                 cells.clear(HALF);
             }
+            drop(owner.take());
+        }
+        0x064e_6d05 => {
+            // Packed tinted-shadow pair: companion then primary. Stock would hand
+            // the native record to the engine allocator and virtual destructor.
+            let mut owner = PACKED_SCENE
+                .lock()
+                .ok()
+                .context("packed scene owner poisoned")?;
+            if !admitted(
+                cells.read(PACKED),
+                owner.as_ref().map(|o| [o.publication[1], o.publication[0]]),
+            )? {
+                return Ok(false);
+            }
+            cells.clear(PACKED);
             drop(owner.take());
         }
         0x064e_71b1 => {

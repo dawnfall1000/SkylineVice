@@ -36,6 +36,11 @@ CUTS = (
     # The reconstruction primary is unpublished before the four aliases.
     # Keep the native image alive here until the alias group retires.
     (0x064E70D1, "488b1d5033a305", 0x064E7137, ((0x0BF1A5D0, False),), ""),
+    # Packed tinted-shadow pair (companion 0BF1A408, primary 0BF1A400). Stock
+    # would pass the native CPU record to the engine free and its virtual
+    # destructor. Native rejoin is the primary-slot retirement cut above
+    # (064E6DC5); the skipped stock store is RetailSceneColorAttachment (0BF1A3A0).
+    (0x064E6D05, "488b1dfc36a305", 0x064E6DC5, ((0x0BF1A3A0, False),), ""),
 )
 
 
@@ -71,6 +76,7 @@ _SPAN_DIGESTS = (
     '8303ee15e5646e2f24abd10c23df2426b805d08bc3f2905113f1277b10f308a1',
     '1aa852cf733dc4a01b1157bbd66fa1a4ba3e98ed784fa132e5b552afde498f7a',
     'eb62bdabec4a8feda4185f2880ff3e32b3989a26eb3ec1baf6aeac619c0e5485',
+    'ef895a655aa3151848950900fa4303fdce0c2ff04ac6edb418a696e54dac68f7',
 )
 
 

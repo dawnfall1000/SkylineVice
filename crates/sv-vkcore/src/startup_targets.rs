@@ -605,7 +605,9 @@ impl SceneTarget {
                 (0x2a, 0xa8, 3, StartupClear::Color(rgba)) if rgba == [f32::INFINITY; 4] => {
                     (vk::Format::R32_UINT, color_sampled, false, desc.clear)
                 }
-                (0x56, ..) => bail!("packed scene target publication awaits title shader evidence"),
+                // Format 0x56 is owned by PackedSceneTarget (CPU view record plus
+                // two views); it is never a plain SceneTarget.
+                (0x56, ..) => bail!("format 0x56 publishes through PackedSceneTarget, not SceneTargetBatch"),
                 // 0x042386AA/0x0423870E and 0x042389E4/0x04238A3E;
                 // AGC 0x16, float class 7. 0x0315E4C7 and 0x0315E343
                 // track writes through the companions. These are color-aspect
@@ -695,16 +697,27 @@ impl SceneTarget {
 }
 
 /// Resource lease for the 0x04237561 primary and 0x042375C5 companion.
-/// The title publication path stays gated in SceneTarget::describe.
-#[allow(dead_code)]
+/// The title publication path (`skylinevice_create_startup_scene_target`, site
+/// 0x04247561) realizes it here rather than in `SceneTarget::describe`: the
+/// engine record published to ELF 0x0BF1A400 is a CPU view record, not a bare
+/// Vulkan view, so it needs its own owner.
 pub struct PackedSceneTarget {
     // Both views must be destroyed before the shared backing.
     storage: OwnedImageView,
     primary: OwnedAttachment,
 }
 
-#[allow(dead_code)]
 impl PackedSceneTarget {
+    /// The engine description the stock producer at ELF 0x04237531..0x0423755C
+    /// passes for this target: format 0x56, usage 0xA8, no option byte, white
+    /// clear. The extent is the engine's own (2560x1440 in the observed boot).
+    pub fn accepts(desc: &TitleAttachmentDesc) -> bool {
+        desc.format == 0x56
+            && desc.usage_flags == 0xa8
+            && desc.option_byte == 0
+            && desc.clear == StartupClear::Color([1.0; 4])
+    }
+
     /// Realize the backing and views for the retail format-0x56 producer.
     ///
     /// # Safety
@@ -822,6 +835,12 @@ impl PackedSceneTarget {
             "packed scene shader requires enabled shaderStorageImageExtendedFormats"
         );
         Ok(&self.storage.view)
+    }
+
+    /// Stable identity of the writable (R16_UINT) companion view for the
+    /// title-visible publication cell. Not a use of the view.
+    pub fn storage_identity(&self) -> &vk::ImageView {
+        &self.storage.view
     }
 }
 
