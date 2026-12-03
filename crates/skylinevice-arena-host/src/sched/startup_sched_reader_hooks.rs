@@ -10,6 +10,9 @@ pub(crate) fn register() {
         if let Some(binding) = startup_packed_scene_reader::resolve(record, field)? {
             return Ok(Some(binding));
         }
+        if let Some(binding) = crate::sched::startup_row180_ph_g4::c17_graphics_binding(image, record)? {
+            return Ok(Some(binding));
+        }
         if let Some(binding) = startup_row180_c26::resolve_reader_token(image, record)? {
             return Ok(Some(binding));
         }

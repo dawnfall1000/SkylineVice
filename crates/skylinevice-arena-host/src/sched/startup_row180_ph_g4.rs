@@ -1202,8 +1202,9 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
     frame: usize,
     rbp: usize,
 ) -> u32 {
-    // The title still has stock ColorPicker bind/dispatch readers. Do not arm
-    // this new shape in the default build until those readers are lowered.
+    // Creation of the exact 560x16 pair is verified, but the raster work
+    // before CS_Reduction still lacks a verified native pipeline. A texture
+    // allocation alone is not evidence that the sampled targets contain it.
     let arm_color_picker = site == COLOR_PICKER_TARGET_SITE
         && std::env::var_os("SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET").is_some_and(|v| v == "1");
     unsafe { keyed_root(image, site, frame, rbp, arm_color_picker) }
@@ -1251,13 +1252,9 @@ unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_colo
 // Part 3 — typed raw buffers (C16 02996430, C17 02F320F0)
 // ---------------------------------------------------------------------------
 
-/// Set before the first root exists. C16: fences every direct load of the owner
-/// cell `0BE846A8` (the buffers are its heap fields). C17: fences the direct
-/// loads of `0BED1A20/28`.
+/// Set when the first C16 root exists; fences direct loads of its owner cell.
 #[unsafe(no_mangle)]
 pub static skylinevice_ph_g4_c16_buffers_active: AtomicU8 = AtomicU8::new(0);
-#[unsafe(no_mangle)]
-pub static skylinevice_ph_g4_c17_buffers_active: AtomicU8 = AtomicU8::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Family {
@@ -1365,42 +1362,163 @@ const RAWS: &[RawSite] = &[
     },
 ];
 
-struct BufferRoot {
-    #[allow(dead_code)]
+pub(crate) struct BufferRoot {
     buffer: OwnedBuffer,
-    size: u64,
+    pub(crate) size: u64,
 }
+
+impl BufferRoot {
+    pub(crate) fn handle(&self) -> vk::Buffer {
+        self.buffer.handle()
+    }
+}
+
+const C17_ROOT: u32 = 0x02F3_2192;
+const C17_ALIAS: u32 = 0x02F3_21C1;
+const C17_DWORDS: u32 = 0x2304;
 
 // (image, owner key, root site) → root; (image, owner key, alias site) → root site.
 #[derive(Default)]
 struct Buffers {
-    roots: BTreeMap<(usize, usize, u32), Box<BufferRoot>>,
+    roots: BTreeMap<(usize, usize, u32), Arc<BufferRoot>>,
     aliases: BTreeMap<(usize, usize, u32), u32>,
+    c17_live: BTreeMap<usize, usize>, // image → graphics alias token
+    // Keep retired identities reserved so a stale guest slot can never acquire
+    // a later generation. These markers own no Vulkan resources.
+    c17_tokens: BTreeMap<usize, (usize, Box<u64>)>,
 }
 
 static BUFFERS: Mutex<Buffers> = Mutex::new(Buffers {
     roots: BTreeMap::new(),
     aliases: BTreeMap::new(),
+    c17_live: BTreeMap::new(),
+    c17_tokens: BTreeMap::new(),
 });
 
-/// Native C17 colour-table root (typed root `02F32192` = `0BED1A20`, 8964 dwords,
-/// device-local storage): handle and size for the ColorPicker compute owner. The
-/// root lives in the G4 registry until device retirement; callers must not keep
-/// the handle across it.
-pub(crate) fn c17_table_root(image: usize) -> Option<(vk::Buffer, u64)> {
-    let buffers = BUFFERS.lock().ok()?;
-    let root = buffers.roots.get(&(image, 0, 0x02F3_2192))?;
-    Some((root.buffer.handle(), root.size))
-}
+impl Buffers {
+    fn publish_c17_alias(&mut self, image: usize) {
+        self.c17_live.entry(image).or_insert_with(|| {
+            let marker = Box::new(0u64);
+            let token = (&*marker as *const u64).addr();
+            self.c17_tokens.insert(token, (image, marker));
+            token
+        });
+    }
 
-fn family_flag(family: Family) -> &'static AtomicU8 {
-    match family {
-        Family::C16 => &skylinevice_ph_g4_c16_buffers_active,
-        Family::C17 => &skylinevice_ph_g4_c17_buffers_active,
+    fn retire_c17(&mut self, image: usize) -> Option<Arc<BufferRoot>> {
+        self.c17_live.remove(&image);
+        self.roots.remove(&(image, 0, C17_ROOT))
     }
 }
 
-fn allocate_buffer(count: u32, stride: u32) -> Result<Option<Box<BufferRoot>>> {
+/// Acquire the live table generation for a ColorPicker dispatch. The recorder
+/// must retain this lease until completion, independently of title teardown.
+pub(crate) fn c17_table_root(image: usize) -> Result<Option<Arc<BufferRoot>>> {
+    let buffers = BUFFERS.lock().ok().context("G4 buffer lock poisoned")?;
+    if !buffers.c17_live.contains_key(&image) {
+        return Ok(None);
+    }
+    Ok(buffers.roots.get(&(image, 0, C17_ROOT)).cloned())
+}
+
+pub(crate) fn c17_graphics_binding(
+    image: usize,
+    token: usize,
+) -> Result<Option<crate::startup_reader_chokes::NativeBinding>> {
+    let buffers = BUFFERS.lock().ok().context("G4 buffer lock poisoned")?;
+    let Some((owner, _)) = buffers.c17_tokens.get(&token) else {
+        return Ok(None);
+    };
+    ensure!(*owner == image, "foreign ColorPicker table alias");
+    ensure!(buffers.c17_live.get(&image) == Some(&token), "retired ColorPicker table alias");
+    let root = buffers.roots.get(&(image, 0, C17_ROOT)).context("missing ColorPicker root")?;
+    Ok(Some(crate::startup_reader_chokes::NativeBinding::Buffer {
+        owner: "ColorPicker colour table",
+        buffer: root.handle(),
+        offset: 0,
+        range: root.size,
+        shader_offset: 0,
+        format: None,
+        lease: root.clone(),
+    }))
+}
+
+// The close sites share the same alias-before-root retirement. Returning the
+// Arc from the registry makes VkBuffer destruction occur outside the lock.
+fn retire_c17(image: usize) -> Result<bool> {
+    let root = BUFFERS.lock().ok().context("G4 buffer lock poisoned")?.retire_c17(image);
+    Ok(root.is_some())
+}
+
+pub(crate) fn retire_c17_device() -> bool {
+    let roots = {
+        let Ok(mut buffers) = BUFFERS.lock() else { return false };
+        let images: Vec<_> = buffers.roots.keys().filter(|key| key.2 == C17_ROOT).map(|key| key.0).collect();
+        images.into_iter().filter_map(|image| buffers.retire_c17(image)).collect::<Vec<_>>()
+    };
+    !roots.is_empty()
+}
+
+/// G4 C17's shared fence dispatcher. All addresses are ELF VAs. The producer
+/// and draw recorder own Vulkan visibility; no site polls a legacy receipt.
+/// # Safety
+/// `image` is the current mapped retail PE and the graphics bind runs on the
+/// guest thread owning the two TLS contexts.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_ph_g4_c17_fence(image: usize, site: u32) -> u32 {
+    let result = std::panic::catch_unwind(|| -> Result<u32> {
+        if matches!(site, 0x0645_75CF | 0x0645_75D9 | 0x0645_762C) {
+            return Ok(if retire_c17(image)? { DONE } else { STOCK });
+        }
+        let token = {
+            let buffers = BUFFERS.lock().ok().context("G4 buffer lock poisoned")?;
+            if !buffers.roots.contains_key(&(image, 0, C17_ROOT)) {
+                return Ok(STOCK);
+            }
+            *buffers.c17_live.get(&image).context("C17 root published without its alias")?
+        };
+        match site {
+            0x0021_AAD1 | 0x0131_888F => {} // stock enumeration / access metadata only
+            0x0136_ED71 => {} // live alias: take the original non-null branch
+            0x0133_94FE => unsafe {
+                let semantic = get::<u16>(image, PE + 0x0C03_6AD4);
+                if semantic != 0 {
+                    let (tls, primary) = crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context(image);
+                    ensure!(tls != 0, "ColorPicker graphics bind without guest TLS");
+                    let secondary = get::<usize>(tls - 0x3f0, 0);
+                    bind_c17_graphics(primary, secondary, semantic, token)?;
+                }
+            },
+            _ => bail!("unknown C17 fence {site:#010x}"),
+        }
+        Ok(DONE)
+    });
+    match result {
+        Ok(Ok(status)) => status,
+        Ok(Err(err)) => {
+            eprintln!("SkylineVice C17 fence {site:#010x}: {err:#}");
+            REJECT
+        }
+        Err(_) => REJECT,
+    }
+}
+
+unsafe fn bind_c17_graphics(
+    primary: usize,
+    secondary: usize,
+    semantic: u16,
+    token: usize,
+) -> Result<()> {
+    unsafe {
+        crate::startup_reader_draws::bind_graphics_storage(primary, semantic, token)?;
+        if secondary != 0 && secondary != primary {
+            crate::startup_reader_draws::bind_graphics_storage(secondary, semantic, token)?;
+        }
+    }
+    Ok(())
+}
+
+fn allocate_buffer(count: u32, stride: u32) -> Result<Option<Arc<BufferRoot>>> {
     let size = u64::from(count) * u64::from(stride);
     ensure!(size != 0, "empty G4 buffer");
     let result = with_startup_device(|instance, physical, device| {
@@ -1433,7 +1551,7 @@ fn allocate_buffer(count: u32, stride: u32) -> Result<Option<Box<BufferRoot>>> {
         }?;
         Ok(BufferRoot { buffer, size })
     });
-    Ok(nullable(0, "buffer", result)?.map(Box::new))
+    Ok(nullable(0, "buffer", result)?.map(Arc::new))
 }
 
 /// Typed root constructor (`025D58D0`). Native root → guest RAX = 0 and
@@ -1470,6 +1588,7 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_buffer_root(
             || stack(8) != entry.secondary
             || stack(16) != 0
             || count == 0
+            || (entry.family == Family::C17 && count != C17_DWORDS)
         {
             return STOCK;
         }
@@ -1481,24 +1600,41 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_buffer_root(
         } else {
             0
         };
-        let mut buffers = match BUFFERS.lock() {
-            Ok(buffers) => buffers,
+        let key = (image, owner, site);
+        let already_published = match BUFFERS.lock() {
+            Ok(buffers) => buffers.roots.contains_key(&key),
             Err(_) => return REJECT,
         };
-        if buffers.roots.contains_key(&(image, owner, site)) {
+        if already_published && entry.family == Family::C16 {
             eprintln!("SkylineVice row 180 G4 buffer {site:#010x}: republish requires retirement");
             return REJECT;
         }
-        let root = match allocate_buffer(count, entry.stride) {
-            Ok(Some(root)) => root,
-            Ok(None) => return STOCK, // original failure/constructor path
-            Err(error) => {
-                eprintln!("SkylineVice row 180 G4 buffer {site:#010x} left stock: {error:#}");
-                return STOCK;
+        // Never nest the G4 registry with the renderer/device mutex.
+        let root = if already_published {
+            None
+        } else {
+            match allocate_buffer(count, entry.stride) {
+                Ok(Some(root)) => Some(root),
+                Ok(None) => return STOCK, // original failure/constructor path
+                Err(error) => {
+                    eprintln!("SkylineVice row 180 G4 buffer {site:#010x} left stock: {error:#}");
+                    return STOCK;
+                }
             }
         };
-        family_flag(entry.family).store(1, Ordering::Release);
-        buffers.roots.insert((image, owner, site), root);
+        {
+            let Ok(mut buffers) = BUFFERS.lock() else { return REJECT };
+            match (buffers.roots.entry(key), root.as_ref()) {
+                (std::collections::btree_map::Entry::Vacant(slot), Some(root)) => {
+                    slot.insert(root.clone());
+                }
+                (std::collections::btree_map::Entry::Occupied(_), _) if entry.family == Family::C17 => {},
+                _ => return REJECT,
+            }
+            if entry.family == Family::C16 {
+                skylinevice_ph_g4_c16_buffers_active.store(1, Ordering::Release);
+            }
+        }
         (frame as *mut u8)
             .add(frame::RAX)
             .cast::<u64>()
@@ -1555,11 +1691,15 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_buffer_alias(
             return STOCK;
         };
         debug_assert!(root.size != 0);
-        if buffers.aliases.contains_key(&(image, owner, site)) {
-            eprintln!("SkylineVice row 180 G4 alias {site:#010x}: republish requires retirement");
-            return REJECT;
+        if site == C17_ALIAS {
+            buffers.publish_c17_alias(image);
+        } else {
+            if buffers.aliases.contains_key(&(image, owner, site)) {
+                eprintln!("SkylineVice row 180 G4 alias {site:#010x}: republish requires retirement");
+                return REJECT;
+            }
+            buffers.aliases.insert((image, owner, site), entry.root);
         }
-        buffers.aliases.insert((image, owner, site), entry.root);
         (frame as *mut u8)
             .add(frame::RAX)
             .cast::<u64>()
@@ -1855,6 +1995,63 @@ mod tests {
         }
     }
 
+    fn c17_vulkan_lifetime() -> Result<()> {
+        use crate::startup_reader_chokes::{self as chokes, NativeBinding};
+        crate::startup_sched_reader_hooks::register();
+        let image = IMAGE + 0x1000;
+        let fence = |site| unsafe { skylinevice_ph_g4_c17_fence(image, site) };
+        let reads = [0x0021_AAD1, 0x0131_888F, 0x0136_ED71];
+        let closes = [0x0645_75CF, 0x0645_75D9, 0x0645_762C];
+        for site in reads.into_iter().chain(closes).chain([0x0133_94FE]) {
+            assert_eq!(fence(site), STOCK);
+        }
+        let mut old_token = 0;
+        for site in closes {
+            let root = allocate_buffer(C17_DWORDS, 4)?.context("fixture allocation failed")?;
+            let weak = Arc::downgrade(&root);
+            let token = {
+                let mut buffers = BUFFERS.lock().unwrap();
+                buffers.roots.insert((image, 0, C17_ROOT), root.clone());
+                buffers.publish_c17_alias(image);
+                buffers.c17_live[&image]
+            };
+            assert_ne!(token, old_token);
+            old_token = token;
+            for site in reads { assert_eq!(fence(site), DONE); }
+            let mut primary = vec![0u64; 0xD00];
+            let mut secondary = primary.clone();
+            let semantic = (0x11 << 2) | 2;
+            let slot = 0x40 / 8 + 0x11;
+            let pending = 0x6200 + 2 * 0x11;
+            unsafe {
+                (primary.as_mut_ptr().cast::<u8>().add(pending) as *mut u16).write(16);
+                bind_c17_graphics(primary.as_mut_ptr().addr(), secondary.as_mut_ptr().addr(), 0, token)?;
+                assert_eq!(primary[slot], 0);
+                bind_c17_graphics(primary.as_mut_ptr().addr(), secondary.as_mut_ptr().addr(), semantic, token)?;
+                assert_eq!((primary.as_ptr().cast::<u8>().add(pending) as *const u16).read(), 0);
+            }
+            assert_eq!((primary[slot], secondary[slot]), (token as u64, token as u64));
+            assert_eq!((primary[4], secondary[4]), (4, 4));
+            let binding = chokes::resolve_binding(image, token)?.context("unbound C17 storage descriptor")?;
+            let NativeBinding::Buffer { buffer, offset, range, shader_offset, .. } = &binding else {
+                bail!("C17 slot did not resolve as a storage range");
+            };
+            assert_eq!((*buffer, *offset, *range, *shader_offset), (root.handle(), 0, root.size, 0));
+            assert!(chokes::resolve_binding(image + 1, token).is_err());
+            let compute_lease = c17_table_root(image)?.unwrap();
+            drop(root);
+            assert_eq!(fence(site), DONE);
+            assert_eq!(fence(site), STOCK);
+            assert!(c17_table_root(image)?.is_none());
+            assert!(chokes::resolve_binding(image, token).is_err());
+            drop(binding);
+            assert!(weak.upgrade().is_some());
+            drop(compute_lease);
+            assert!(weak.upgrade().is_none());
+        }
+        Ok(())
+    }
+
     #[test]
     #[ignore = "needs a Vulkan device and the process-global renderer pool"]
     fn g4_vulkan() -> Result<()> {
@@ -1985,6 +2182,16 @@ mod tests {
         assert_ne!(image, vk::Image::null());
         assert!(views.sampled.is_some() && views.attachment.is_some() && views.storage.is_none());
         drop(lease);
+        let mut picker_depth = color_picker;
+        picker_depth[7..9].copy_from_slice(&[0x37, 0xff]);
+        let depth_cp = recipe(picker_depth, 0x48, [0; 4])?;
+        assert_eq!(depth_cp.extent, recipe_cp.extent);
+        assert_eq!(depth_cp.format, vk::Format::D16_UNORM);
+        assert_eq!(depth_aspects(&depth_cp), (vk::ImageAspectFlags::DEPTH, vk::ImageAspectFlags::DEPTH));
+        let (lease, image, views) = build_target(&depth_cp)?;
+        assert_ne!(image, vk::Image::null());
+        assert!(views.sampled.is_some() && views.attachment.is_some() && views.storage.is_none());
+        drop(lease);
         let key = 0x0034_0033;
         let stock = FakeStock::new(key, 0x0a, 16, 16);
         let recipe0 = recipe(desc(0x0a, 16, 16), 0x28, [0; 4])?;
@@ -1998,6 +2205,8 @@ mod tests {
         );
         let bad = FakeStock::new(0x0035_0033, 0x0a, 16, 16);
         assert!(publish_keyed(IMAGE, 0x0386_9bd2, bad.address(), key, &recipe0).is_err());
+
+        c17_vulkan_lifetime()?;
 
         // --- typed raw buffers: root, aliases, republish, foreign shapes ------------------
         let (_mem, rbp) = Chainmem::new(0x02F3_0341, 0x02F2_F936);

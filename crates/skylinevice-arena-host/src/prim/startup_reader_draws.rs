@@ -71,6 +71,29 @@ const CTX_SLOTS_F: usize = 0x5540;
 const CTX_PENDING_A: usize = 0x6200;
 const CTX_PENDING_F: usize = 0x7080;
 const SLOT_COUNT: usize = 0x800; // 11-bit slot index
+
+/// Bind an owner-qualified native storage range at the engine's class-A bind
+/// choke. Only the CPU slot identity is published, never a descriptor or
+/// Vulkan handle. An ordinary engine rebinding of the same slot supersedes it.
+/// `token` must be admitted by the shared early resolver, even after retirement.
+pub(crate) unsafe fn bind_graphics_storage(ctx: usize, semantic: u16, token: usize) -> Result<()> {
+    if semantic == 0 {
+        return Ok(());
+    }
+    let slot = (semantic >> 2) as usize;
+    ensure!(ctx != 0 && slot < SLOT_COUNT && token != 0, "invalid graphics storage bind");
+    unsafe {
+        let pending = (ctx + CTX_PENDING_A + 2 * slot) as *mut u16;
+        let word = (ctx + CTX_SLOTS_AB + 8 * slot) as *mut usize;
+        if word.read_unaligned() != token || pending.read_unaligned() != 0 {
+            word.write_unaligned(token);
+            pending.write_unaligned(0);
+            let dirty = (ctx + CTX_DIRTY) as *mut u64;
+            dirty.write_unaligned(dirty.read_unaligned() | (1 << (semantic & 3)));
+        }
+    }
+    Ok(())
+}
 /// Linked pass and colour recipe installed by 011DE090.
 const CTX_PASS: usize = 0x121D8;
 const CTX_RECIPE: usize = 0x125D8;
