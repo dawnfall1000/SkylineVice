@@ -1156,6 +1156,8 @@ fn reader_pipeline_provider(request: &PipelineRequest<'_>, device: &Device) -> R
             };
             let set = Arc::new(build_pipeline(device, &layouts, &lowered, &key, blend, &depth)?);
             state.stats.pipelines_created += 1;
+            // Witness line: live render-state key space for the prebuild (c8 / w1 parse this).
+            eprintln!("[reader-pipelines] pipeline created #{} {program:?} {:?}", state.stats.pipelines_created, key.state);
             state.pipelines.insert(key.clone(), set.clone());
             set
         }

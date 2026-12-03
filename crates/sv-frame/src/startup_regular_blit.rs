@@ -185,11 +185,38 @@ pub fn retire_blit_pipelines() -> bool {
         .is_some_and(|m| !m.is_empty())
 }
 
+/// The pipeline-affecting subset of [`RegularBlitDraw`].
+#[derive(Clone, Copy)]
+pub struct RegularBlitState {
+    pub blend: UiRetailBlend,
+    pub raster: UiRetailRaster,
+    pub sample_mask: u32,
+}
+
+impl RegularBlitState {
+    /// The retail mode-15 recipe at 0x0113CF82..: slot-zero blend off with
+    /// write mask 15, raster preset [3,3,1,..] (fill, no cull for RECT_LIST) and
+    /// the writer's inherited sample mask (`u64::MAX` truncated, the frame default).
+    pub fn retail(sample_mask: u32) -> Self {
+        Self {
+            blend: UiRetailBlend { slot: [0, 0, 0, 0, 0, 0, 0, 15], context_mask: 15 },
+            raster: UiRetailRaster([3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0]),
+            sample_mask,
+        }
+    }
+}
+
+impl RegularBlitDraw<'_> {
+    pub fn pipeline_state(&self) -> RegularBlitState {
+        RegularBlitState { blend: self.blend, raster: self.raster, sample_mask: self.sample_mask }
+    }
+}
+
 unsafe fn blit_pipeline(
     device: &Device,
     format: vk::Format,
     shaders: RegularBlitShaders<'_>,
-    draw: &RegularBlitDraw<'_>,
+    draw: &RegularBlitState,
 ) -> Result<Arc<BlitPipeline>> {
     use ash::vk::Handle;
     let key = BlitKey {
@@ -237,7 +264,7 @@ pub unsafe fn prebuild_regular_blit(
     device: &Device,
     format: vk::Format,
     shaders: RegularBlitShaders<'_>,
-    draw: &RegularBlitDraw<'_>,
+    draw: &RegularBlitState,
 ) -> Result<()> {
     unsafe { blit_pipeline(device, format, shaders, draw) }.map(drop)
 }
@@ -293,7 +320,7 @@ impl RegularTargetView<'_> {
             draw.blend_constants.iter().all(|v| v.is_finite()),
             "invalid mode-15 blend constants"
         );
-        let pipeline = unsafe { blit_pipeline(self.device, target.format, shaders, draw)? };
+        let pipeline = unsafe { blit_pipeline(self.device, target.format, shaders, &draw.pipeline_state())? };
         let mut buffer = unsafe {
             OwnedBuffer::allocate(
                 self.device,
@@ -421,7 +448,7 @@ impl BlitPipeline {
         device: &Device,
         format: vk::Format,
         shaders: RegularBlitShaders<'_>,
-        draw: &RegularBlitDraw<'_>,
+        draw: &RegularBlitState,
     ) -> Result<Self> {
         // Validate the inherited filled raster key even though RECT_LIST
         // coverage is independent of triangle face culling. The pinned

@@ -105,7 +105,35 @@ impl RendererOutput {
             )?
         };
         self.composition = Some(pipeline);
+        self.prebuild_menu_pipelines(readiness);
         Ok(())
+    }
+
+    /// Pipelines the menu frame otherwise compiles inside its first recording.
+    /// Both are static: the fade target is the RGBA8 scene colour (the recorder
+    /// refuses any other) and the mode-15 blit state is the literal retail recipe
+    /// at 0x0113CF82.. with the frame-default sample mask. Best effort: a failure is
+    /// logged and the recorder builds lazily exactly as before.
+    fn prebuild_menu_pipelines(&self, readiness: &EffectReadiness) {
+        use crate::startup_output::startup_regular_ui::startup_ui_context::prebuild_fade_pipeline;
+        use sv_frame::startup_regular_pass::startup_regular_blit::{RegularBlitState, prebuild_regular_blit};
+        if let Err(error) = prebuild_fade_pipeline(&self.device, readiness) {
+            eprintln!("SkylineVice fade pipeline prebuild skipped: {error:#}");
+        } else {
+            eprintln!("SkylineVice prebuilt the fade pipeline (R8G8B8A8_UNORM)");
+        }
+        let blit = crate::startup_ui_prepass_shader::lower_blit_colour(readiness).and_then(|shaders| unsafe {
+            prebuild_regular_blit(
+                &self.device,
+                vk::Format::R8G8B8A8_UNORM,
+                &shaders,
+                &RegularBlitState::retail(u32::MAX),
+            )
+        });
+        match blit {
+            Ok(()) => eprintln!("SkylineVice prebuilt the mode-15 blit pipeline (R8G8B8A8_UNORM, sample mask 0xFFFFFFFF)"),
+            Err(error) => eprintln!("SkylineVice mode-15 blit prebuild skipped: {error:#}"),
+        }
     }
 
     pub(crate) fn composition_pipeline(&self) -> Result<Arc<CompositionPipeline>> {
