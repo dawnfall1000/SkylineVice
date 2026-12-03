@@ -390,11 +390,13 @@ pub(crate) struct TextureRecipe {
 const KNOWN_USAGE: u16 = 0x1e8;
 
 impl TextureRecipe {
-    /// `desc` is the 14-byte engine description the caller passed; the copy at
-    /// backing `+0x38` must equal it (`InitializeTargetResourceRegistryEntry`).
+    /// `01BCC370` copies the engine description at `01BCC453/57`, then
+    /// unconditionally overwrites backing `+0x40` with the console layout
+    /// selected by `03819340` (`01BCC45B`). Compare all other bytes; the Vulkan
+    /// recipe uses the engine description and never consumes that layout byte.
     pub(crate) fn from_backing(desc: [u8; 14], backing: [u8; 0x48], usage: u16) -> Result<Self> {
         ensure!(
-            backing[0x38..0x46] == desc,
+            backing[0x38..0x40] == desc[..8] && backing[0x41..0x46] == desc[9..],
             "backing description differs from the caller's"
         );
         let word = |at: usize| u32::from(u16::from_le_bytes([desc[at], desc[at + 1]]));
@@ -596,6 +598,12 @@ pub(crate) struct NativeTexture {
     pub(crate) quantise_bits: [u8; 4],
     /// Format of the native image (the engine row, or its per-usage fallback).
     pub(crate) format: vk::Format,
+}
+
+impl NativeTexture {
+    pub(crate) fn binding(&self) -> (vk::Image, KeyedViews) {
+        (self.image, self.handles)
+    }
 }
 
 impl Drop for NativeTexture {
@@ -1505,6 +1513,20 @@ mod tests {
         let mut b = [0u8; 0x48];
         b[0x38..0x46].copy_from_slice(&d);
         b
+    }
+
+    #[test]
+    fn keyed_backing_may_have_a_resolved_console_layout() {
+        let d = desc(1280, 720, 1, 1, 0x1a, 1);
+        let mut backing = backing_with(d);
+        backing[0x40] = 5; // Retail 01BCC45B can replace the request byte (0xff).
+        let recipe = TextureRecipe::from_backing(d, backing, 0xa8).unwrap();
+        let native = vk_recipe(&recipe).unwrap();
+        assert_eq!(native.storage_format, Some(vk::Format::B10G11R11_UFLOAT_PACK32));
+        assert_eq!(native.extent.width, 1280);
+        assert_eq!(native.extent.height, 720);
+        backing[0x45] = 0x10;
+        assert!(TextureRecipe::from_backing(d, backing, 0xa8).is_err());
     }
 
     #[test]
