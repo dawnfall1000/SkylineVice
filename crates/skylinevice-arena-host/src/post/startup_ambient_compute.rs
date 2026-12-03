@@ -2017,6 +2017,22 @@ pub(crate) unsafe fn record_arm_into(
     let [Some(first), Some(second)] = &arm.classified else {
         bail!("ambient SkyClassified owners missing");
     };
+    use crate::startup_menu_emitters::DirectCompute;
+    fn direct(pipe: &ComputePipe, limits: [u32; 3]) -> DirectCompute<'_> {
+        DirectCompute {
+            pipeline: pipe.pipeline,
+            layout: pipe.layout,
+            sets: std::slice::from_ref(&pipe.set),
+            push: &[],
+            limits,
+        }
+    }
+    let clear_dispatch = direct(clear, arm.group_limits);
+    let classify_dispatch = direct(classify, arm.group_limits);
+    let clear_grid = [1, 1, 1];
+    let classify_grid = [arm.classify_groups, arm.classify_groups, 1];
+    clear_dispatch.validate(cb, clear_grid)?;
+    classify_dispatch.validate(cb, classify_grid)?;
     retain(clear.clone())?;
     retain(classify.clone())?;
     retain(first.clone())?;
@@ -2034,11 +2050,9 @@ pub(crate) unsafe fn record_arm_into(
 
     unsafe {
         fence(before);
-        clear.bind(device, cb);
-        device.cmd_dispatch(cb, 1, 1, 1);
+        clear_dispatch.encode(device, cb, clear_grid);
         fence(after_clear);
-        classify.bind(device, cb);
-        device.cmd_dispatch(cb, arm.classify_groups, arm.classify_groups, 1);
+        classify_dispatch.encode(device, cb, classify_grid);
         fence(after_classify);
         first.bind(device, cb);
         device.cmd_dispatch_indirect(cb, arm.args.buffer, arm.args.offset);

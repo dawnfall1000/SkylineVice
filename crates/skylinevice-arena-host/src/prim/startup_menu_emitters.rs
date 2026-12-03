@@ -5,7 +5,7 @@
 #[path = "startup_menu_emitters_test.rs"]
 mod tests;
 
-use crate::startup_reader_chokes::{self as chokes, Lease, Recording};
+use crate::startup_reader_chokes::{Lease, Recording};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::{cell::RefCell, sync::Arc};
@@ -91,50 +91,61 @@ pub(crate) fn record_compute(rec: &mut Recording<'_>, pass: &PreparedCompute, gr
         pass.generation != 0 && pass.generation == rec.frame,
         "stale prepared compute generation"
     );
-    ensure!(
-        rec.command != vk::CommandBuffer::null(),
-        "missing compute command buffer"
-    );
-    ensure!(
-        pass.pipeline != vk::Pipeline::null() && pass.layout != vk::PipelineLayout::null(),
-        "compute pass has no prebuilt pipeline/layout"
-    );
-    ensure!(
-        pass.descriptor_sets
-            .iter()
-            .all(|s| *s != vk::DescriptorSet::null()),
-        "null compute descriptor set"
-    );
-    ensure!(
-        groups
-            .into_iter()
-            .zip(pass.max_groups)
-            .all(|(g, max)| max != 0 && g <= max),
-        "compute group count exceeds device limits: {groups:?}"
-    );
+    let dispatch = DirectCompute {
+        pipeline: pass.pipeline,
+        layout: pass.layout,
+        sets: &pass.descriptor_sets,
+        push: pass.push_constants.as_ref().map_or(&[], |p| p.as_slice()),
+        limits: pass.max_groups,
+    };
+    dispatch.validate(rec.command, groups)?;
     (rec.retain)(pass.lease.clone()).context("retain prepared compute pass")?;
-    // SAFETY: the scoped producer guarantees a compute-capable, recording
-    // command buffer outside rendering and compatible, synchronized bindings.
-    unsafe {
-        rec.device
-            .cmd_bind_pipeline(rec.command, vk::PipelineBindPoint::COMPUTE, pass.pipeline);
-        if !pass.descriptor_sets.is_empty() {
-            rec.device.cmd_bind_descriptor_sets(
-                rec.command,
-                vk::PipelineBindPoint::COMPUTE,
-                pass.layout,
-                0,
-                &pass.descriptor_sets,
-                &[],
-            );
-        }
-        if let Some(params) = &pass.push_constants {
-            rec.device.cmd_push_constants(rec.command, pass.layout, vk::ShaderStageFlags::COMPUTE, 0, params);
-        }
-        rec.device
-            .cmd_dispatch(rec.command, groups[0], groups[1], groups[2]);
-    }
+    // SAFETY: the prepared producer and the active recorder provide the bind,
+    // synchronization and lifetime contract documented on DirectCompute.
+    unsafe { dispatch.encode(rec.device, rec.command, groups) };
     Ok(())
+}
+
+/// Shared final encoding for already admitted direct compute producers. The
+/// borrowed bindings avoid allocating a descriptor-set vector on hot paths.
+/// The producer owns dependencies, generation validation and fence retention.
+pub(crate) struct DirectCompute<'a> {
+    pub(crate) pipeline: vk::Pipeline,
+    pub(crate) layout: vk::PipelineLayout,
+    pub(crate) sets: &'a [vk::DescriptorSet],
+    pub(crate) push: &'a [u8],
+    pub(crate) limits: [u32; 3],
+}
+
+impl DirectCompute<'_> {
+    pub(crate) fn validate(&self, command: vk::CommandBuffer, groups: [u32; 3]) -> Result<()> {
+        ensure!(command != vk::CommandBuffer::null(), "missing compute command buffer");
+        ensure!(self.pipeline != vk::Pipeline::null() && self.layout != vk::PipelineLayout::null(),
+            "compute pass has no prebuilt pipeline/layout");
+        ensure!(self.sets.iter().all(|s| *s != vk::DescriptorSet::null()), "null compute descriptor set");
+        ensure!(self.push.len() % 4 == 0, "unaligned compute push constants");
+        ensure!(groups.into_iter().zip(self.limits).all(|(g, max)| max != 0 && g <= max),
+            "compute group count exceeds device limits: {groups:?}");
+        Ok(())
+    }
+
+    /// # Safety
+    /// Validate first. Command buffer is actively recording outside rendering;
+    /// the device, compatible bindings, declared push range and dependencies
+    /// all belong to this recording and are retained through its completion.
+    pub(crate) unsafe fn encode(&self, device: &ash::Device, command: vk::CommandBuffer, groups: [u32; 3]) {
+        unsafe {
+            device.cmd_bind_pipeline(command, vk::PipelineBindPoint::COMPUTE, self.pipeline);
+            if !self.sets.is_empty() {
+                device.cmd_bind_descriptor_sets(command, vk::PipelineBindPoint::COMPUTE,
+                    self.layout, 0, self.sets, &[]);
+            }
+            if !self.push.is_empty() {
+                device.cmd_push_constants(command, self.layout, vk::ShaderStageFlags::COMPUTE, 0, self.push);
+            }
+            device.cmd_dispatch(command, groups[0], groups[1], groups[2]);
+        }
+    }
 }
 
 unsafe fn read<T: Copy>(p: usize) -> T {
@@ -161,7 +172,10 @@ unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
         return Ok(NATIVE);
     }
     // Keep stock dirty state pending: no stock register cache was updated.
-    chokes::with_recording(image, &mut |rec| record_compute(rec, &pass, groups))?;
+    ensure!(
+        crate::startup_output::deferred_recorder(image, ctx, &mut |rec| record_compute(rec, &pass, groups))?,
+        "prepared compute has no active recording for this context"
+    );
     Ok(NATIVE)
 }
 

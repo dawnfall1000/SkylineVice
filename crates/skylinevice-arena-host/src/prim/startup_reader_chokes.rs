@@ -759,6 +759,7 @@ pub(crate) enum ImageUse {
     ComputeStorageWrite,
     TransferSrc,
     TransferDst,
+    ClearDst,
 }
 
 /// Puts a native image in the layout `usage` needs on the active recording,
@@ -806,9 +807,13 @@ pub(crate) fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &Na
             stage: vk::PipelineStageFlags2::COPY,
             access: vk::AccessFlags2::TRANSFER_READ,
         },
-        ImageUse::TransferDst => Tracked {
+        ImageUse::TransferDst | ImageUse::ClearDst => Tracked {
             layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            stage: vk::PipelineStageFlags2::COPY,
+            stage: if usage == ImageUse::ClearDst {
+                vk::PipelineStageFlags2::CLEAR
+            } else {
+                vk::PipelineStageFlags2::COPY
+            },
             access: vk::AccessFlags2::TRANSFER_WRITE,
         },
     };
