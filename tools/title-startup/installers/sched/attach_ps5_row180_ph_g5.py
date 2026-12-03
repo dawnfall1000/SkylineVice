@@ -267,6 +267,8 @@ _ANCHORS = (
     (0x066FF1D1, "e8ba52edfb"),  # -> 025D4490, return word 066FF1D6
     (0x02523D6A, "e8f1f50a00"),  # -> 025D3360, return word 02523D6F
     (0x064806E1, "e87a2c15fc"),  # -> 025D3360, return word 064806E6
+    (0x02996430, "554889e541574156"),  # C16 cascade-lighting owner builder
+    (0x02996A72, "e8e9c8c3ff"),  # -> 025D3360, return word 02996A77 (r17 survey 1)
     (0x02523CE1, "e89a6e3401"),  # -> 0386AB80, return word 02523CE6
     (0x0386ABE5, "e866faffff"),  # -> 0386A650, return word 0386ABEA
     (0x064E8D28, "e8639dfeff"),  # -> 064D2A90, return word 064E8D2D (row completion)
