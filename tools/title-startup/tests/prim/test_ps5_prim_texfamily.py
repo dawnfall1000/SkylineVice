@@ -105,6 +105,8 @@ mod vk_device {
 mod vk_formats;
 #[path = "__POSTGROUP_MAP__"]
 mod startup_postgroup_map;
+#[path = "__WITNESS_TRACE__"]
+mod startup_witness_trace;
 #[path = "__OWNER__"]
 mod startup_prim_texfamily;
 use startup_prim_texfamily::*;
@@ -224,7 +226,8 @@ def compile_fixture():
     rs.write_text(
         FIXTURE.replace("__OWNER__", (SRC / "prim/startup_prim_texfamily.rs").as_posix())
         .replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix())
-        .replace("__POSTGROUP_MAP__", (SRC / "sched/startup_postgroup_map.rs").as_posix()),
+        .replace("__POSTGROUP_MAP__", (SRC / "sched/startup_postgroup_map.rs").as_posix())
+        .replace("__WITNESS_TRACE__", (SRC / "abi/startup_witness_trace.rs").as_posix()),
         encoding="utf-8",
     )
     subprocess.run(["rustc", "--edition=2024", "--crate-type=cdylib", "-C", "panic=unwind", "-O", str(rs),

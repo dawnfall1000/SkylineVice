@@ -269,7 +269,11 @@ impl RendererOutput {
                     &self.swapchains,
                     self.queue,
                     self.queue_family,
-                    self.maintenance1.clone(),
+                    // Recycle refused frames with a WSI-only present. The
+                    // VK_EXT_swapchain_maintenance1 release path left the next
+                    // submission on the recycled slot waiting forever in the WSI
+                    // probe (startup_frame_output tests), so it stays off.
+                    None,
                     OutputGeneration {
                         swapchain: self.swapchain,
                         image_count: self.images.len(),

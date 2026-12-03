@@ -1166,9 +1166,10 @@ mod tests {
                         if epoch == 0 {
                             ensure!(output.images[index].presented && !previously_presented);
                             seen[index] = true;
-                            output.maintenance1 = Some(ext::swapchain_maintenance1::Device::new(&wsi.instance, device));
                         } else {
-                            ensure!(output.images[index].presented == previously_presented);
+                            // Release-based recycling is disabled (it left the next
+                            // submission on this slot waiting); both recycles present.
+                            ensure!(output.images[index].presented);
                         }
                         continue;
                     }
