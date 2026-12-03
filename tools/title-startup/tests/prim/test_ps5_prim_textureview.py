@@ -24,6 +24,7 @@ import sys
 import tempfile
 
 import installers.prim.attach_ps5_prim_textureview as edge
+from installers.prim.attach_ps5_prim_viewlists import EXPORTS as VIEWLIST_EXPORTS
 from tests.sched.test_ps5_row180_nested_subsurface import readers
 
 ROOT = _SV_ROOT
@@ -154,7 +155,10 @@ mod startup_prim_viewlists;
 mod startup_row252_views;
 use startup_prim_viewlists as lists;
 #[path = "__OWNER__"]
-mod owner;
+mod startup_prim_textureview;
+#[path = "__LATE_OWNER__"]
+mod startup_prim_textureview_late;
+use startup_prim_textureview as owner;
 use anyhow::{Context, Result};
 use ash::{Entry, Instance, Device, vk};
 use std::ffi::CStr;
@@ -170,7 +174,7 @@ mod sched {
         pub(crate) fn place_native_only_slots(_: usize) -> u32 { STATUS_NATIVE }
         pub(crate) fn retire_transient_placements(_: *const u8) -> Result<()> { Ok(()) }
         #[derive(Clone, Copy)]
-        pub(crate) struct TransientKey;
+        pub(crate) enum TransientKey { Guest { backing: usize } }
         #[derive(Clone, Copy)]
         pub(crate) enum PlacedHandle {
             Image { image:vk::Image, format:vk::Format, usage:vk::ImageUsageFlags, layers:u32, mip_levels:u32 },
@@ -202,6 +206,11 @@ mod startup_frame_commands {
             Ok(())
         }
     }
+}
+// The synthetic backing has no stock tagged raw-view list or placed image.
+mod startup_prim_rawview {
+    pub(crate) enum Schedule { Immediate, Deferred { materialized: bool } }
+    pub(crate) fn schedule(_: usize) -> anyhow::Result<Schedule> { Ok(Schedule::Immediate) }
 }
 // Standalone fixture drives the generic route owner; texfamily has its own fixture.
 mod startup_prim_texfamily {
@@ -377,6 +386,7 @@ def late_thunk_structure():
 def vulkan(scratch):
     rs, exe = scratch / "textureview.rs", scratch / "textureview.exe"
     rs.write_text(RUST.replace("__OWNER__", SRC.as_posix())
+                  .replace("__LATE_OWNER__", SRC.with_name("startup_prim_textureview_late.rs").as_posix())
                   .replace("__FORMATS__", FORMATS.as_posix())
                   .replace("__VIEWLISTS__", VIEWLISTS.as_posix())
                   .replace("__ROW252_VIEWS__", (_SV_ROOT / "crates/skylinevice-arena-host/src/sched/startup_row252_views.rs").as_posix()), encoding="utf-8")
@@ -387,62 +397,32 @@ def vulkan(scratch):
     subprocess.run([str(exe)], env=env, check=True, timeout=60)
 
 
-def integrated(scratch):
-    source = (TOOLS / "installers/abi/attach_ps5_arena.py").read_text(encoding="utf-8")
-    row_call = "    install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)"
-    for name in ("viewlists", "textureview"):
-        installer = "install_prim_" + name
-        if f"{installer}(scene_code," in source:
-            continue
-        symbol = "PRIM_" + name.upper()
-        for anchor in ("from installers.sched.attach_ps5_row252_placement import", "+ TRANSIENT_TRANSITION + ROW252_PLACEMENT", row_call):
-            assert source.count(anchor) == 1, anchor
-        source = source.replace("from installers.sched.attach_ps5_row252_placement import",
-            f"from attach_ps5_prim_{name} import EXPORTS as {symbol}, {installer}\nfrom attach_ps5_row252_placement import")
-        source = source.replace("+ TRANSIENT_TRANSITION + ROW252_PLACEMENT",
-            f"+ TRANSIENT_TRANSITION + ROW252_PLACEMENT + {symbol}")
-        source = source.replace(row_call, row_call +
-            f"\n    {installer}(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)")
-    scratch_attach = scratch / "installers/abi/attach_ps5_arena.py"
-    scratch_attach.write_text(source, encoding="utf-8")
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(TOOLS), os.environ.get("PYTHONPATH", "")]))
+def integrated(scratch, dll):
+    script = TOOLS / "installers/abi/attach_ps5_arena.py"
     staged = scratch / "retail.exe"
-    subprocess.run([sys.executable, str(scratch_attach), str(BASELINE), str(staged)], env=env, check=True)
+    subprocess.run([sys.executable, str(script), str(BASELINE), str(staged)], check=True)
     llvm = shutil.which("llvm-readobj")
-    dll = ROOT / "target/wk-prim-textureview/release/skylinevice_arena.dll"
-    if "install_prim_textureview(scene_code," in (TOOLS / "installers/abi/attach_ps5_arena.py").read_text(encoding="utf-8"):
-        dll = ROOT / "target/arena-host/release/skylinevice_arena.dll"  # integrated build
-    if llvm and dll.is_file():
+    if llvm:
         import re
         imp = subprocess.check_output([llvm, "--coff-imports", str(staged)], text=True)
         blocks = [b for b in imp.split("Import {") if "Name: skylinevice_arena.dll" in b]
         assert len(blocks) == 1
         symbols = set(re.findall(r"^\s*Symbol: (\S+)", blocks[0], re.M))
-        exp = subprocess.check_output([llvm, "--coff-exports", str(dll)], text=True)
-        exports = set(re.findall(r"^\s*Name: (\S+)", exp, re.M))
-        assert edge.EXPORTS[0].decode() in symbols and symbols <= exports, sorted(symbols - exports)
-        print(f"{len(symbols)} arena imports match the scratch release DLL", flush=True)
+        required = {name.decode() for name in edge.EXPORTS + VIEWLIST_EXPORTS}
+        assert required <= symbols, sorted(required - symbols)
+        if dll.is_file():
+            exp = subprocess.check_output([llvm, "--coff-exports", str(dll)], text=True)
+            exports = set(re.findall(r"^\s*Name: (\S+)", exp, re.M))
+            assert symbols <= exports, sorted(symbols - exports)
+            print(f"{len(symbols)} arena imports match {dll}", flush=True)
     print("full integrated attach succeeded without entry overlap", flush=True)
 
 
-def cargo(scratch):
-    src = _SV_ROOT / "crates/skylinevice-arena-host"
-    crate = scratch / "arena-host"
-    shutil.copytree(src, crate, ignore=shutil.ignore_patterns("target", "__pycache__"))
-    manifest = crate / "Cargo.toml"
-    text = manifest.read_text(encoding="utf-8")
-    for dep in ("native-streaming", "render-capture"):
-        text = text.replace(f"../../{dep}", (ROOT / "tools" / dep).as_posix())
-    manifest.write_text(text, encoding="utf-8")
-    lib = crate / "src/lib.rs"
-    text = lib.read_text(encoding="utf-8")
-    assert text.count("mod startup_txd_view;") == 1
-    modules = "\n".join("#[allow(dead_code)]\nmod " + name + ";" for name in (
-        "vk_formats", "startup_prim_viewlists", "startup_prim_textureview"
-    ) if f"mod {name};" not in text)
-    lib.write_text(text.replace("mod startup_txd_view;", "mod startup_txd_view;\n" + modules), encoding="utf-8")
-    subprocess.run(["cargo", "build", "--locked", "--manifest-path", str(manifest),
-                    "--release", "--target-dir", str(ROOT / "target/wk-prim-textureview")], check=True)
+def cargo():
+    target = ROOT / "target/wk-prim-textureview"
+    subprocess.run(["cargo", "build", "--locked", "-p", "skylinevice-arena-host",
+                    "--release", "--target-dir", str(target)], cwd=ROOT, check=True)
+    return target / "release/skylinevice_arena.dll"
 
 
 def main():
@@ -453,10 +433,9 @@ def main():
     SCRATCH.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="prim-textureview-", dir=SCRATCH) as path:
         scratch = Path(path)
+        dll = cargo() if args.cargo else ROOT / "target/arena-host/release/skylinevice_arena.dll"
         if args.integrated:
-            integrated(scratch)
-        if args.cargo:
-            cargo(scratch)
+            integrated(scratch, dll)
         if not (args.integrated or args.cargo):
             x64(*preflight())
             vulkan(scratch)

@@ -82,7 +82,7 @@ def compile_fixture(extra='', *, tag='visibility_fixture'):
     placement = PLACEMENT_FIXTURE[PLACEMENT_FIXTURE.index('mod startup_output {'):
                                   PLACEMENT_FIXTURE.index('\nmod vk_device {')]
     for key, text in {
-        '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
+        '__BRIDGE__': '',  # the bridge is now a core module, not part of startup_output
         '__LOCK__': extract('pub(crate) unsafe fn frame_ring_lock'),
         '__TRANSITION__': transition[start:end],
         '__PLAN__': (SRC / 'post/startup_transient_placement_plan.rs').as_posix(),
@@ -91,8 +91,17 @@ def compile_fixture(extra='', *, tag='visibility_fixture'):
         '__FRAME__': (SRC.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix(),
     }.items():
         placement = placement.replace(key, text)
+    placement = placement.replace('mod sched {', '''mod sched {
+    #[path = "__BUFVIEW__"]
+    pub(crate) mod row252_bufview;''', 1)
     fixture = r'''
 #![allow(dead_code)]
+#[path = "__GUARD_LOG__"]
+mod startup_guard_log;
+#[path = "__PRIM_MISC__"]
+mod startup_prim_misc;
+#[path = "__BUFFERS__"]
+mod vk_buffers;
 __PLACEMENT__
 #[path = "__OWNER__"]
 mod owner;
@@ -165,6 +174,10 @@ pub extern "system" fn fixture_reset(base: usize) -> u32 {
 }
 '''
     fixture = (fixture.replace('__PLACEMENT__', placement)
+               .replace('__GUARD_LOG__', (ROOT / 'crates/sv-core/src/startup_guard_log.rs').as_posix())
+               .replace('__PRIM_MISC__', (SRC / 'prim/startup_prim_misc.rs').as_posix())
+               .replace('__BUFFERS__', (ROOT / 'crates/sv-vkcore/src/vk_buffers.rs').as_posix())
+               .replace('__BUFVIEW__', (SRC / 'sched/startup_row252_bufview.rs').as_posix())
                .replace('__OWNER__', (SRC/'sched/startup_row189_visibility_attachment.rs').as_posix())
                .replace('__LISTS__', (SRC/'prim/startup_prim_viewlists.rs').as_posix())
                .replace('__ROW252_VIEWS__', (SRC/"sched/startup_row252_views.rs").as_posix()))
