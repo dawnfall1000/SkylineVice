@@ -1,6 +1,6 @@
 # PS5 retail renderer startup continuation
 
-The smallest useful replacement starts at the engine initializer's call at `0x0854399C`. The current diagnostic hook at `0x08517D4A` proves that the worker can request a native output from the initial thread. Both successors of its original result test lead to code that still uses AGC. An engine-level continuation needs native renderer resources and the CPU state consumed by the rest of the initializer and its callers. The conditional event wait at `0x085446EC` is a candidate common exit after those obligations have been met. [Diagnostic trace](../target/ps5-run-native-output.log) · [Output request implementation](../tools/title-startup/arena-host/src/startup_output.rs)
+The smallest useful replacement starts at the engine initializer's call at `0x0854399C`. The current diagnostic hook at `0x08517D4A` proves that the worker can request a native output from the initial thread. Both successors of its original result test lead to code that still uses AGC. An engine-level continuation needs native renderer resources and the CPU state consumed by the rest of the initializer and its callers. The conditional event wait at `0x085446EC` is a candidate common exit after those obligations have been met. [Diagnostic trace](../target/ps5-run-native-output.log) · [Output request implementation](../crates/skylinevice-arena-host/src/startup_output.rs)
 
 ## Evidence and address mapping
 

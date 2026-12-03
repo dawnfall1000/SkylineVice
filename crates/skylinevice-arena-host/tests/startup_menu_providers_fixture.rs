@@ -1,0 +1,533 @@
+//! Fixture DLL for test_ps5_menu_providers.py: the real startup_menu_providers.rs,
+//! startup_reader_draws.rs (+ the handoff hook), startup_reader_chokes.rs (+ the
+//! reader-draws integration), startup_callback_render.rs (+ pub lower_program),
+//! startup_ui_material.rs and the FXDB decoders, under `--cfg reader_chokes_fixture`
+//! (only the owner lookup tables differ). Driven through emitted x64 entry thunks
+//! on a real Vulkan device.
+#![allow(dead_code, clippy::missing_safety_doc, unexpected_cfgs)]
+
+#[path = "../src/prim/startup_reader_chokes.rs"]
+mod startup_reader_chokes;
+#[path = "../src/prim/startup_reader_draws.rs"]
+mod startup_reader_draws;
+#[path = "../src/frame/startup_callback_render.rs"]
+mod startup_callback_render;
+#[path = "../src/frame/startup_clear.rs"]
+mod startup_clear;
+#[path = "../src/frame/startup_frame_commands.rs"]
+mod startup_frame_commands;
+#[path = "../src/effects/startup_effect_db.rs"]
+mod startup_effect_db;
+#[path = "../src/effects/startup_effect_readiness.rs"]
+mod startup_effect_readiness;
+#[path = "../src/ui/startup_ui_material.rs"]
+mod startup_ui_material;
+#[path = "../src/av/startup_menu_providers.rs"]
+mod startup_menu_providers;
+
+use anyhow::{Context, Result, ensure};
+use ash::{Device, Entry, Instance, vk};
+use startup_reader_chokes::{ImageRole, Lease, NativeBinding, Recording};
+use startup_reader_draws as draws;
+use std::sync::{Arc, Mutex};
+
+struct Gpu {
+    _entry: Entry,
+    instance: Instance,
+    physical: vk::PhysicalDevice,
+    device: Device,
+    queue: vk::Queue,
+    pool: vk::CommandPool,
+    command: vk::CommandBuffer,
+    recording: bool,
+    retained: Vec<Lease>,
+    images: Vec<(vk::Image, vk::DeviceMemory, vk::ImageView, vk::Format)>,
+    buffers: Vec<(vk::Buffer, vk::DeviceMemory)>,
+    sampler: vk::Sampler,
+    name: String,
+}
+unsafe impl Send for Gpu {}
+static GPU: Mutex<Option<Gpu>> = Mutex::new(None);
+
+struct Handle;
+
+struct BufferLease {
+    device: Device,
+    buffer: vk::Buffer,
+    memory: vk::DeviceMemory,
+}
+impl Drop for BufferLease {
+    fn drop(&mut self) {
+        unsafe {
+            self.device.destroy_buffer(self.buffer, None);
+            self.device.free_memory(self.memory, None);
+        }
+    }
+}
+
+fn memory_type(instance: &Instance, physical: vk::PhysicalDevice, bits: u32, flags: vk::MemoryPropertyFlags) -> Result<u32> {
+    let props = unsafe { instance.get_physical_device_memory_properties(physical) };
+    (0..props.memory_type_count)
+        .find(|&i| bits & (1 << i) != 0 && props.memory_types[i as usize].property_flags.contains(flags))
+        .context("memory type")
+}
+
+fn host_buffer(gpu: &Gpu, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<BufferLease> {
+    unsafe {
+        let buffer = gpu.device.create_buffer(&vk::BufferCreateInfo::default().size(bytes.len().max(16) as u64).usage(usage), None)?;
+        let req = gpu.device.get_buffer_memory_requirements(buffer);
+        let memory = gpu.device.allocate_memory(
+            &vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(memory_type(
+                &gpu.instance,
+                gpu.physical,
+                req.memory_type_bits,
+                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            )?),
+            None,
+        )?;
+        gpu.device.bind_buffer_memory(buffer, memory, 0)?;
+        let p = gpu.device.map_memory(memory, 0, req.size, vk::MemoryMapFlags::empty())? as *mut u8;
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+        gpu.device.unmap_memory(memory);
+        Ok(BufferLease { device: gpu.device.clone(), buffer, memory })
+    }
+}
+
+static UPLOADS: Mutex<u32> = Mutex::new(0);
+
+fn uploader(_image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result<draws::BufferSlice> {
+    let guard = GPU.lock().unwrap();
+    let gpu = guard.as_ref().context("gpu")?;
+    let lease = Arc::new(host_buffer(gpu, bytes, usage)?);
+    *UPLOADS.lock().unwrap() += 1;
+    Ok(draws::BufferSlice { buffer: lease.buffer, offset: 0, range: bytes.len() as u64, lease })
+}
+
+fn setup() -> Result<String> {
+    let entry = unsafe { Entry::load()? };
+    let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+    let instance = unsafe { entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)? };
+    let physicals = unsafe { instance.enumerate_physical_devices()? };
+    let name_of = |p: vk::PhysicalDevice| unsafe {
+        let props = instance.get_physical_device_properties(p);
+        std::ffi::CStr::from_ptr(props.device_name.as_ptr()).to_string_lossy().into_owned()
+    };
+    let physical = physicals
+        .iter()
+        .copied()
+        .find(|&p| name_of(p).contains("5080"))
+        .or_else(|| physicals.first().copied())
+        .context("no Vulkan device")?;
+    let family = unsafe { instance.get_physical_device_queue_family_properties(physical) }
+        .iter()
+        .position(|q| q.queue_flags.contains(vk::QueueFlags::GRAPHICS))
+        .context("graphics family")? as u32;
+    let mut v13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
+    let device = unsafe {
+        instance.create_device(
+            physical,
+            &vk::DeviceCreateInfo::default()
+                .queue_create_infos(&[vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])])
+                .push_next(&mut v13),
+            None,
+        )?
+    };
+    let queue = unsafe { device.get_device_queue(family, 0) };
+    let pool = unsafe {
+        device.create_command_pool(
+            &vk::CommandPoolCreateInfo::default().queue_family_index(family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER),
+            None,
+        )?
+    };
+    let command = unsafe {
+        device.allocate_command_buffers(
+            &vk::CommandBufferAllocateInfo::default().command_pool(pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1),
+        )?[0]
+    };
+    let sampler = unsafe {
+        device.create_sampler(
+            &vk::SamplerCreateInfo::default()
+                .mag_filter(vk::Filter::NEAREST)
+                .min_filter(vk::Filter::NEAREST)
+                .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE),
+            None,
+        )?
+    };
+    let name = name_of(physical);
+    *GPU.lock().unwrap() = Some(Gpu {
+        _entry: entry,
+        instance,
+        physical,
+        device,
+        queue,
+        pool,
+        command,
+        recording: false,
+        retained: Vec::new(),
+        images: Vec::new(),
+        buffers: Vec::new(),
+        sampler,
+        name: name.clone(),
+    });
+    startup_reader_chokes::register_recorder(recorder)?;
+    draws::register_uploader(uploader)?;
+    Ok(name)
+}
+
+fn recorder(_image: usize, work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool> {
+    // The provider/uploader lock GPU themselves: clone out what the recording needs.
+    let (device, command) = {
+        let guard = GPU.lock().unwrap();
+        let gpu = guard.as_ref().context("gpu")?;
+        if !gpu.recording {
+            return Ok(false);
+        }
+        (gpu.device.clone(), gpu.command)
+    };
+    let mut retained: Vec<Lease> = Vec::new();
+    let mut retain = |lease: Lease| -> Result<()> {
+        retained.push(lease);
+        Ok(())
+    };
+    let mut rec = Recording { device: &device, command, frame: 1, dynamic_rendering: true, retain: &mut retain };
+    let result = work(&mut rec);
+    GPU.lock().unwrap().as_mut().context("gpu")?.retained.extend(retained);
+    result?;
+    Ok(true)
+}
+
+fn begin() -> Result<()> {
+    let mut guard = GPU.lock().unwrap();
+    let gpu = guard.as_mut().context("gpu")?;
+    unsafe {
+        gpu.device.begin_command_buffer(gpu.command, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+    }
+    gpu.recording = true;
+    Ok(())
+}
+
+fn submit() -> Result<()> {
+    let retained = {
+        let mut guard = GPU.lock().unwrap();
+        let gpu = guard.as_mut().context("gpu")?;
+        unsafe {
+            gpu.device.end_command_buffer(gpu.command)?;
+            gpu.device.queue_submit(gpu.queue, &[vk::SubmitInfo::default().command_buffers(&[gpu.command])], vk::Fence::null())?;
+            gpu.device.queue_wait_idle(gpu.queue)?;
+        }
+        gpu.recording = false;
+        std::mem::take(&mut gpu.retained)
+    };
+    drop(retained); // leases (pools, uploads) retire after the fence
+    Ok(())
+}
+
+fn create_image(gpu: &mut Gpu, format: vk::Format) -> Result<usize> {
+    let usage = vk::ImageUsageFlags::SAMPLED
+        | vk::ImageUsageFlags::TRANSFER_DST
+        | vk::ImageUsageFlags::TRANSFER_SRC
+        | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+    unsafe {
+        let image = gpu.device.create_image(
+            &vk::ImageCreateInfo::default()
+                .image_type(vk::ImageType::TYPE_2D)
+                .format(format)
+                .extent(vk::Extent3D { width: 64, height: 32, depth: 1 })
+                .mip_levels(1)
+                .array_layers(1)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(usage),
+            None,
+        )?;
+        let req = gpu.device.get_image_memory_requirements(image);
+        let memory = gpu.device.allocate_memory(
+            &vk::MemoryAllocateInfo::default()
+                .allocation_size(req.size)
+                .memory_type_index(memory_type(&gpu.instance, gpu.physical, req.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL)?),
+            None,
+        )?;
+        gpu.device.bind_image_memory(image, memory, 0)?;
+        let view = gpu.device.create_image_view(
+            &vk::ImageViewCreateInfo::default()
+                .image(image)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(format)
+                .subresource_range(color_range()),
+            None,
+        )?;
+        gpu.images.push((image, memory, view, format));
+    }
+    Ok(gpu.images.len() - 1)
+}
+
+fn color_range() -> vk::ImageSubresourceRange {
+    vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 }
+}
+
+fn binding_for(gpu: &Gpu, index: usize, role: ImageRole, clear: Option<[f32; 4]>) -> NativeBinding {
+    let (image, _, view, format) = gpu.images[index];
+    NativeBinding::Image {
+        owner: "fixture",
+        role,
+        image,
+        view,
+        format,
+        extent: vk::Extent3D { width: 64, height: 32, depth: 1 },
+        usage: vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        range: color_range(),
+        clear,
+        lease: Arc::new(Handle),
+    }
+}
+
+/// kind 0 colour target with creation clear, 1 colour target without clear,
+/// 2 sampled view of image `aux`, 3 vertex/index buffer holding `bytes`,
+/// 4 copy backing of image `aux` (role colour), 5 copy backing of `aux` (role sampled).
+fn add_native(image_base: usize, record: usize, kind: u32, aux: usize, bytes: &[u8]) -> Result<usize> {
+    let mut guard = GPU.lock().unwrap();
+    let gpu = guard.as_mut().context("gpu")?;
+    match kind {
+        0 | 1 => {
+            let index = create_image(gpu, vk::Format::R32G32B32A32_SFLOAT)?;
+            let clear = (kind == 0).then_some([0.25, 0.5, 0.75, 1.0]);
+            let b = binding_for(gpu, index, ImageRole::Color, clear);
+            startup_reader_chokes::owners::FIXTURE.lock().unwrap().push((image_base, record, b));
+            Ok(index)
+        }
+        2 => {
+            let b = binding_for(gpu, aux, ImageRole::Sampled, None);
+            startup_reader_chokes::owners::FIXTURE.lock().unwrap().push((image_base, record, b));
+            Ok(aux)
+        }
+        3 => {
+            let lease = Arc::new(host_buffer(
+                gpu,
+                bytes,
+                vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::INDEX_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?);
+            let b = NativeBinding::Buffer {
+                owner: "fixture",
+                buffer: lease.buffer,
+                offset: 0,
+                range: bytes.len() as u64,
+                shader_offset: 0,
+                format: None,
+                lease,
+            };
+            startup_reader_chokes::owners::FIXTURE.lock().unwrap().push((image_base, record, b));
+            Ok(0)
+        }
+        4 | 5 => {
+            let role = if kind == 4 { ImageRole::Color } else { ImageRole::Sampled };
+            let b = binding_for(gpu, aux, role, None);
+            draws::owners::COPY_IMAGES.lock().unwrap().push((
+                image_base,
+                record,
+                draws::CopyImage { binding: b, mips: 1, layers: 1, volume: false },
+            ));
+            Ok(aux)
+        }
+        _ => anyhow::bail!("kind"),
+    }
+}
+
+fn new_image() -> Result<usize> {
+    let mut guard = GPU.lock().unwrap();
+    let gpu = guard.as_mut().context("gpu")?;
+    create_image(gpu, vk::Format::R32G32B32A32_SFLOAT)
+}
+
+/// Read texel (x,y) of image `index` (RGBA32F), from and back to `layout`.
+fn read_texel(index: usize, layout: vk::ImageLayout, x: i32, y: i32, out: *mut f32) -> Result<()> {
+    let guard = GPU.lock().unwrap();
+    let gpu = guard.as_ref().context("gpu")?;
+    let (image, _, _, _) = gpu.images[index];
+    let staging = host_buffer(gpu, &[0u8; 16], vk::BufferUsageFlags::TRANSFER_DST)?;
+    let barrier = |old, new| {
+        vk::ImageMemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)
+            .old_layout(old)
+            .new_layout(new)
+            .image(image)
+            .subresource_range(color_range())
+    };
+    unsafe {
+        let d = &gpu.device;
+        d.begin_command_buffer(gpu.command, &vk::CommandBufferBeginInfo::default())?;
+        d.cmd_pipeline_barrier2(gpu.command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier(layout, vk::ImageLayout::TRANSFER_SRC_OPTIMAL)]));
+        d.cmd_copy_image_to_buffer(
+            gpu.command,
+            image,
+            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            staging.buffer,
+            &[vk::BufferImageCopy::default()
+                .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
+                .image_offset(vk::Offset3D { x, y, z: 0 })
+                .image_extent(vk::Extent3D { width: 1, height: 1, depth: 1 })],
+        );
+        d.cmd_pipeline_barrier2(gpu.command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier(vk::ImageLayout::TRANSFER_SRC_OPTIMAL, layout)]));
+        d.end_command_buffer(gpu.command)?;
+        d.queue_submit(gpu.queue, &[vk::SubmitInfo::default().command_buffers(&[gpu.command])], vk::Fence::null())?;
+        d.queue_wait_idle(gpu.queue)?;
+        let p = d.map_memory(staging.memory, 0, 16, vk::MemoryMapFlags::empty())? as *const f32;
+        std::ptr::copy_nonoverlapping(p, out, 4);
+        d.unmap_memory(staging.memory);
+    }
+    Ok(())
+}
+
+/// Fill image `index` (UNDEFINED -> COLOR_ATTACHMENT_OPTIMAL) with `value`
+/// and hand its state to the tracker, as an upload owner would.
+fn paint(image_base: usize, index: usize, value: [f32; 4]) -> Result<()> {
+    let image = {
+        let guard = GPU.lock().unwrap();
+        let gpu = guard.as_ref().context("gpu")?;
+        let image = gpu.images[index].0;
+        let barrier = |old, new| {
+            vk::ImageMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)
+                .old_layout(old)
+                .new_layout(new)
+                .image(image)
+                .subresource_range(color_range())
+        };
+        unsafe {
+            let d = &gpu.device;
+            d.begin_command_buffer(gpu.command, &vk::CommandBufferBeginInfo::default())?;
+            d.cmd_pipeline_barrier2(gpu.command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier(vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL)]));
+            d.cmd_clear_color_image(gpu.command, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &vk::ClearColorValue { float32: value }, &[color_range()]);
+            d.cmd_pipeline_barrier2(gpu.command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier(vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)]));
+            d.end_command_buffer(gpu.command)?;
+            d.queue_submit(gpu.queue, &[vk::SubmitInfo::default().command_buffers(&[gpu.command])], vk::Fence::null())?;
+            d.queue_wait_idle(gpu.queue)?;
+        }
+        image
+    };
+    startup_reader_chokes::adopt_layout(
+        image_base,
+        image,
+        vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+        vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+    )
+}
+
+fn status(result: Result<()>) -> u32 {
+    match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("fixture error: {e:#}");
+            1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_setup(name: *mut u8, len: usize) -> u32 {
+    match setup() {
+        Ok(n) => {
+            let bytes = n.as_bytes();
+            let k = bytes.len().min(len);
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), name, k) };
+            0
+        }
+        Err(e) => {
+            eprintln!("fixture setup: {e:#}");
+            1
+        }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_begin() -> u32 {
+    status(begin())
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_submit() -> u32 {
+    status(submit())
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_add_native(image: usize, record: usize, kind: u32, aux: usize, bytes: *const u8, len: usize) -> i64 {
+    let data = if bytes.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(bytes, len) } };
+    match add_native(image, record, kind, aux, data) {
+        Ok(i) => i as i64,
+        Err(e) => {
+            eprintln!("fixture add: {e:#}");
+            -1
+        }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_new_image() -> i64 {
+    new_image().map(|i| i as i64).unwrap_or(-1)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_paint(image: usize, index: usize, r: f32, g: f32, b: f32, a: f32) -> u32 {
+    status(paint(image, index, [r, g, b, a]))
+}
+/// layout: 0 colour attachment, 1 shader read-only, 2 transfer dst.
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_read_texel(index: usize, layout: u32, x: i32, y: i32, out: *mut f32) -> u32 {
+    let layout = match layout {
+        0 => vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        1 => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        _ => vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+    };
+    status(read_texel(index, layout, x, y, out))
+}
+/// Load the mounted FXDB and register the three menu providers.
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_register(path: *const u8, len: usize) -> u32 {
+    let path = unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(path, len)) }.to_owned();
+    status((|| {
+        let bytes = std::fs::read(&path)?;
+        let name = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
+        let catalog = startup_effect_db::decode_mode_zero(
+            startup_effect_db::MountedMember { expected_path: name, opened_path: name, logical_len: bytes.len(), extended_stages: false },
+            bytes.into(),
+        )
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let readiness = startup_effect_readiness::EffectReadiness::build(Arc::new(catalog), false).map_err(|e| anyhow::anyhow!("{e}"))?;
+        startup_menu_providers::register_menu_providers(Arc::new(readiness))
+    })())
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_set_sf_effects(solid: usize, textured: usize) -> u32 {
+    status(startup_menu_providers::set_scaleform_effects(solid, textured))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_set_sf_hal(hal: usize) -> u32 {
+    status(startup_menu_providers::set_scaleform_hal(hal))
+}
+/// 16 floats: position rows (8), uv rows (8); then rgba (4). `with_sampler` != 0 publishes the fixture NEAREST sampler.
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_publish_sf(ctx: usize, floats: *const f32, with_sampler: u32) -> u32 {
+    let f = unsafe { std::slice::from_raw_parts(floats, 20) };
+    let sampler = if with_sampler != 0 { GPU.lock().unwrap().as_ref().map_or(vk::Sampler::null(), |g| g.sampler) } else { vk::Sampler::null() };
+    status(startup_menu_providers::publish_sf_draw(
+        ctx,
+        startup_menu_providers::SfDraw {
+            position: [[f[0], f[1], f[2], f[3]], [f[4], f[5], f[6], f[7]]],
+            uv: [[f[8], f[9], f[10], f[11]], [f[12], f[13], f[14], f[15]]],
+            rgba: [f[16], f[17], f[18], f[19]],
+            sampler,
+            lease: Arc::new(Handle),
+        },
+    ))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_uploads() -> u32 {
+    *UPLOADS.lock().unwrap()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fixture_retained() -> u32 {
+    GPU.lock().unwrap().as_ref().map_or(0, |g| g.retained.len() as u32)
+}

@@ -1,11 +1,11 @@
 //! Offline rustc --test fixture. The archive accessor is the only substituted
 //! producer; decode, semantics, selector registry, pool and FFI are real.
 #![allow(dead_code)]
-#[path = "arena-host/src/startup_row180_smh_bridge.rs"]
+#[path = "../../crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs"]
 mod bridge;
-#[path = "arena-host/src/startup_effect_db.rs"]
+#[path = "../../crates/skylinevice-arena-host/src/effects/startup_effect_db.rs"]
 mod startup_effect_db;
-#[path = "arena-host/src/startup_effect_semantics.rs"]
+#[path = "../../crates/skylinevice-arena-host/src/effects/startup_effect_semantics.rs"]
 mod startup_effect_semantics;
 
 use anyhow::{Context, Result};

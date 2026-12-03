@@ -20,7 +20,7 @@ The auxiliary MSAA attachments at ELF `0x01BC4897` and `0x01BC48D6` use the sepa
 ## Verification
 
 ```powershell
-cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host startup_default_textures -- --nocapture
+cargo test --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host startup_default_textures -- --nocapture
 ```
 
 All three tests passed on an NVIDIA GeForce RTX 5080 with `imageCubeArray` enabled at logical-device creation. One mixed-format batch created seven images spanning 1D, 2D, 3D, 2D array, cube and cube-array views. The GPU copied back the supplied bytes, including twelve distinct RGBA values read one layer at a time across both cubes. The tests also exercised staging retirement, single delivery of the completed batch, pending-batch abandonment and rejection of empty batches, unsupported formats, invalid shape dimensions, overflow, incorrect source lengths, missing cube-array enablement and layer counts beyond the device image limit. The inputs are synthetic and the readback verifies storage and layer ordering. Transfer-source usage is added only in the verification path.

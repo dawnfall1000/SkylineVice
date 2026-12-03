@@ -9,8 +9,8 @@ Use a UTF-8 TSV without a header. Each row has an archive path, a `u64` byte off
 Once a verified world trace exists, export its physical archive paths, offsets, stored sizes and observed release and first-use deadlines into this format. From the project root, run:
 
 ```powershell
-cargo run --release --manifest-path tools/native-streaming/Cargo.toml --bin stream_replay -- D:/captures/world-ranges.tsv world-trace 8 file-first
-cargo run --release --manifest-path tools/native-streaming/Cargo.toml --bin stream_replay -- D:/captures/world-ranges.tsv world-trace 8 iocp-first
+cargo run --release --manifest-path crates/skylinevice-native-streaming/Cargo.toml --bin stream_replay -- D:/captures/world-ranges.tsv world-trace 8 file-first
+cargo run --release --manifest-path crates/skylinevice-native-streaming/Cargo.toml --bin stream_replay -- D:/captures/world-ranges.tsv world-trace 8 iocp-first
 ```
 
 IOCP depth defaults to 8 and the file reader runs one request at a time. The replay preallocates one buffer per IOCP slot plus one for the file reader, each sized to the largest range. Their combined payload capacity is limited to 256 MiB. The order defaults to `file-first`. Record the order and cache conditions with any results. The replay leaves the Windows file cache in place, so the first pass may warm the second. Use alternating orders for comparisons and report first-read and warm runs separately.
@@ -26,7 +26,7 @@ The known raw FXDB startup span can serve as a one-range control. Use the local 
 ```powershell
 $replayManifest = Join-Path $env:TEMP 'skylinevice-startup-fxdb-replay.tsv'
 "G:/GTAVIPS5/shaders.rpf`t0x0E980000`t0x1A433C" | Set-Content -Encoding ascii $replayManifest
-cargo run --release --manifest-path tools/native-streaming/Cargo.toml --bin stream_replay -- $replayManifest startup-fxdb-raw 8
+cargo run --release --manifest-path crates/skylinevice-native-streaming/Cargo.toml --bin stream_replay -- $replayManifest startup-fxdb-raw 8
 ```
 
 A local release build reported byte-identical output for the 1,721,148-byte startup span. A separate two-archive synthetic fixture verified five ranges, including scheduled releases, with two misses over four deadlines for each reader. The filesystem cache state was uncontrolled in both runs.

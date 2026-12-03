@@ -34,10 +34,10 @@ AnyPS5 pin `184c5100c16702818cf09639a47ff1b17024943a`. Stock PE SHA-256 `f093649
 
 ```powershell
 git -C external/AnyPS5 rev-parse HEAD
-cargo fmt --manifest-path tools/title-startup/arena-host/Cargo.toml --check
-cargo test --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
-cargo clippy --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host --all-targets -- -D warnings
-cargo build --locked --manifest-path tools/title-startup/arena-host/Cargo.toml --release --target-dir target/arena-host
+cargo fmt --manifest-path crates/skylinevice-arena-host/Cargo.toml --check
+cargo test --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host
+cargo clippy --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host --all-targets -- -D warnings
+cargo build --locked --manifest-path crates/skylinevice-arena-host/Cargo.toml --release --target-dir target/arena-host
 $stage = Join-Path (Get-Location) 'target/ps5-boot-renderer-tail-runtime-recheck'
 $baseline = (Resolve-Path target/ps5-boot-retired-aggregate).Path
 New-Item -ItemType Directory $stage | Out-Null
@@ -45,7 +45,7 @@ foreach ($dir in 'app0','libs') {
     New-Item -ItemType Junction -Path (Join-Path $stage $dir) -Target (Join-Path $baseline $dir) | Out-Null
 }
 Copy-Item target/arena-host/release/skylinevice_arena.dll $stage
-py -3.12 tools/title-startup/attach_ps5_arena.py target/ps5-boot-current/retail.exe (Join-Path $stage 'retail.exe')
+py -3.12 tools/title-startup/installers/abi/attach_ps5_arena.py target/ps5-boot-current/retail.exe (Join-Path $stage 'retail.exe')
 py -3.12 target/ps5-verify-renderer-tail.py target/ps5-boot-current/retail.exe (Join-Path $stage 'retail.exe')
 py -3.12 tools/title-startup/generate_ps5_cdb_guards.py target/ps5-boot-current/retail.exe (Join-Path $stage 'ps5-boundary-guards.cdb')
 $normal = (Resolve-Path tools/title-startup/ps5-native.cdb).Path

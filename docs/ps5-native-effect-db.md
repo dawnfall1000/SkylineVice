@@ -1,6 +1,6 @@
 # Native startup effect catalog
 
-`decode_mode_zero` builds an owned catalog of the loader-consumed SGD5 records. It accepts a caller-identified mounted member and `Arc<[u8]>`. It retains the bytes, stage identities and spans, ordered effect records, indexed stage references, and ordered semantic declarations for native realization. The tool is available as a standalone Rust module. Renderer readiness still requires verified mounted input, native semantic publication, and the `im` predecessor. [Decoder](../tools/title-startup/arena-host/src/startup_effect_db.rs) · [Retail startup and pinned call guards](ps5-startup-effect-database.md)
+`decode_mode_zero` builds an owned catalog of the loader-consumed SGD5 records. It accepts a caller-identified mounted member and `Arc<[u8]>`. It retains the bytes, stage identities and spans, ordered effect records, indexed stage references, and ordered semantic declarations for native realization. The tool is available as a standalone Rust module. Renderer readiness still requires verified mounted input, native semantic publication, and the `im` predecessor. [Decoder](../crates/skylinevice-arena-host/src/effects/startup_effect_db.rs) · [Retail startup and pinned call guards](ps5-startup-effect-database.md)
 
 ## Mounted input
 

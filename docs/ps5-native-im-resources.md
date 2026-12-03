@@ -1,6 +1,6 @@
 # Cold `im` position-stream aggregate
 
-The cold producer at ELF `0x02522500 → 0x02C20180` builds one immutable draw-input stream with seven `float2` records. The native object owns the 56 GPU-readable bytes and their logical view on the existing Vulkan device. The staged title has yet to reach the original call. An isolated run of the retail CPU producer and a separate Vulkan copy/readback establish the input bytes and native allocation. [Native module](../tools/title-startup/arena-host/src/startup_im_resources.rs) · [Earlier `im` call sequence](ps5-native-effect-registry.md)
+The cold producer at ELF `0x02522500 → 0x02C20180` builds one immutable draw-input stream with seven `float2` records. The native object owns the 56 GPU-readable bytes and their logical view on the existing Vulkan device. The staged title has yet to reach the original call. An isolated run of the retail CPU producer and a separate Vulkan copy/readback establish the input bytes and native allocation. [Native module](../crates/skylinevice-arena-host/src/post/startup_im_resources.rs) · [Earlier `im` call sequence](ps5-native-effect-registry.md)
 
 ## Producer and exact bytes
 
@@ -61,6 +61,6 @@ clang -O2 -Wall -Wextra -Werror target/ps5-im-retail-payload-probe.c -o target/p
 & target/ps5-im-retail-payload-probe.exe
 py -3.12 target/ps5-verify-im-resources.py
 $deps = 'target/arena-host/release/deps'
-clippy-driver --edition 2024 --test -D warnings tools/title-startup/arena-host/src/startup_im_resources.rs -L "dependency=$deps" --extern "ash=$deps/libash-1a73d902eb6b27d5.rlib" --extern "anyhow=$deps/libanyhow-f75d33db06c286de.rlib" -o target/ps5-im-resources-test.exe
+clippy-driver --edition 2024 --test -D warnings crates/skylinevice-arena-host/src/post/startup_im_resources.rs -L "dependency=$deps" --extern "ash=$deps/libash-1a73d902eb6b27d5.rlib" --extern "anyhow=$deps/libanyhow-f75d33db06c286de.rlib" -o target/ps5-im-resources-test.exe
 & target/ps5-im-resources-test.exe --nocapture
 ```

@@ -2,7 +2,7 @@
 
 Inputs : target/census/ps5-knobs-a.tsv, ps5-knobs-b.tsv (same schema: knob, ps5_member_offset, type,
          console_default, apply_function_elf_va, engine_state_elf_va, readers, confidence, evidence).
-Output : tools/title-startup/arena-host/src/startup_quality_knobs_ps5.tsv
+Output : crates/skylinevice-arena-host/src/quality/startup_quality_knobs_ps5.tsv
 
 Rules: a knob present in both inputs must agree on offset and type (else the merge fails); only the
 `verified` confidence is admitted by the Rust module; `inferred` rows are carried for display.
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CENSUS = ROOT / "target/census"
-OUT = ROOT / "tools/title-startup/arena-host/src/startup_quality_knobs_ps5.tsv"
+OUT = ROOT / "crates/skylinevice-arena-host/src/quality/startup_quality_knobs_ps5.tsv"
 COLUMNS = [
     "knob", "ps5_member_offset", "type", "console_default", "apply_function_elf_va",
     "engine_state_elf_va", "readers", "confidence", "evidence",

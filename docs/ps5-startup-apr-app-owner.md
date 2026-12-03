@@ -77,4 +77,4 @@ Verified original SHA-256 `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024
 | `0x08547FCA` | `ff 50 10 48 83 f8 ff 74 10` | Mounted-device open |
 | `0x085480C8` | `ff 50 58 41 89 47 28` | First buffered device read |
 
-Import identities were checked against the pinned provider's read, counter and submit entry points. The report records static continuations and the existing coordinator capture. [Import evidence](../evidence/ps5-library-sites.tsv) · [Native lifetime implementation](../tools/title-startup/arena-host/src/streaming_memory.rs)
+Import identities were checked against the pinned provider's read, counter and submit entry points. The report records static continuations and the existing coordinator capture. [Import evidence](../evidence/ps5-library-sites.tsv) · [Native lifetime implementation](../crates/skylinevice-arena-host/src/stream/streaming_memory.rs)

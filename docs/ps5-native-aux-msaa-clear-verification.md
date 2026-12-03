@@ -1,6 +1,6 @@
 # Native auxiliary MSAA clear verification
 
-The production `record_full_attachment_clear` cleared every sample of the candidate 1×1 auxiliary color and depth pair on an NVIDIA GeForce RTX 5080 with Vulkan 1.4.357. The test covered separate 4× and 8× submissions. The production recorder was compiled directly from its arena-host source. [Recorder](../tools/title-startup/arena-host/src/startup_clear.rs)
+The production `record_full_attachment_clear` cleared every sample of the candidate 1×1 auxiliary color and depth pair on an NVIDIA GeForce RTX 5080 with Vulkan 1.4.357. The test covered separate 4× and 8× submissions. The production recorder was compiled directly from its arena-host source. [Recorder](../crates/skylinevice-arena-host/src/frame/startup_clear.rs)
 
 | Attachment | Native format | Before the production clear | After the production clear |
 |---|---|---|---|
