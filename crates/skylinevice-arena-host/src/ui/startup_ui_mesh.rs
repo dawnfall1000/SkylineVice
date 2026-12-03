@@ -3,7 +3,7 @@
 //! preparation results and draw order. The caller supplies the live recipes
 //! and material state for the selected pass.
 
-use std::mem::size_of;
+use std::mem::{align_of, size_of};
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::Arc;
 
@@ -50,7 +50,17 @@ impl UiCacheTicket {
             entry,
             prepared,
         };
-        ticket.check_publication(guest, key)?;
+        ensure!(
+            ticket.prepared.key() == key,
+            "UI geometry belongs to another batch generation"
+        );
+        ticket.check_linked_publication(guest, key)?;
+        let indices = ticket.direct_indices(guest)?;
+        ensure!(
+            ticket.prepared.index_count() == indices.index_count
+                && ticket.prepared.geometry().indexed_lease(&indices)?.is_some(),
+            "published UI count is not the prepared mesh payload"
+        );
         Ok(ticket)
     }
 
@@ -77,23 +87,7 @@ impl UiCacheTicket {
         current: UiBatchKey,
     ) -> Result<()> {
         self.check_publication(guest, current)?;
-        let batch = current.batch.get();
-        let word = |p, o| guest_word(guest, p, o).map(usize::from_le_bytes);
-        let prev = word(batch, 0x10)?;
-        let next = word(batch, 0x18)?;
-        let node = batch.checked_add(0x10).context("UI cache node overflow")?;
-        ensure!(
-            prev != 0
-                && next != 0
-                && prev != usize::MAX
-                && next != usize::MAX
-                && prev != node
-                && next != node
-                && word(prev, 8)? == node
-                && word(next, 0)? == node,
-            "UI cache association links not published"
-        );
-        Ok(())
+        check_association(guest, current.batch, self.entry)
     }
 
     /// Resolve the selected ordinary draw's stock allocation-relative range
@@ -112,6 +106,39 @@ impl UiCacheTicket {
             instances: UiDrawInstances::Single,
         })
     }
+}
+
+// Do not accept an unrelated but locally reciprocal list. Bound the walk so
+// malformed or overly shared associations refuse instead of looping. The
+// reader's verified spans must cover any traversed neighbor nodes.
+fn check_association(
+    guest: &impl UiGuestRead,
+    batch: NonZeroUsize,
+    entry: NonZeroUsize,
+) -> Result<()> {
+    let word = |p, o| guest_word(guest, p, o).map(usize::from_le_bytes);
+    let node = batch.get().checked_add(0x10).context("UI cache node overflow")?;
+    let sentinel = entry.get().checked_add(0x20).context("UI cache list overflow")?;
+    let valid = |p: usize| p != 0 && p != usize::MAX && p % align_of::<usize>() == 0;
+    ensure!(node != sentinel, "UI cache association aliases its sentinel");
+    let prev = word(node, 0)?;
+    ensure!(
+        valid(prev) && prev != node && word(prev, 8)? == node,
+        "UI cache association previous link is not published"
+    );
+    let mut current = node;
+    for _ in 0..256 {
+        let next = word(current, 8)?;
+        ensure!(
+            valid(next) && next != current && next != node && word(next, 0)? == current,
+            "UI cache association next link is not published"
+        );
+        if next == sentinel {
+            return Ok(());
+        }
+        current = next;
+    }
+    anyhow::bail!("UI cache association never reaches its entry sentinel")
 }
 
 #[derive(Clone, Copy)]
@@ -449,6 +476,42 @@ impl UiMeshFrame {
 #[cfg(test)]
 mod batch_tests {
     use super::*;
+
+    #[test]
+    fn ui_cache_association_reaches_the_entry_not_a_foreign_sentinel() -> Result<()> {
+        use crate::startup_ui_ingress::{UiGuestSpan, UiGuestSpans};
+        let at = 0x1000usize;
+        let batch = NonZeroUsize::new(at).unwrap();
+        let node = at + 0x10;
+        let second = at + 0x40;
+        let entry = NonZeroUsize::new(at + 0x80).unwrap();
+        let sentinel = entry.get() + 0x20;
+        let mut bytes = [0; 0x100];
+        let list = |bytes: &mut [u8], fields: [(usize, usize); 6]| {
+            for (addr, value) in fields {
+                bytes[addr - at..addr - at + 8].copy_from_slice(&value.to_le_bytes());
+            }
+        };
+        let check = |bytes: &[u8]| {
+            check_association(
+                &UiGuestSpans(&[UiGuestSpan { address: at, bytes }]),
+                batch,
+                entry,
+            )
+        };
+        list(&mut bytes, [
+            (node, sentinel), (node + 8, second), (second, node),
+            (second + 8, sentinel), (sentinel, second), (sentinel + 8, node),
+        ]);
+        check(&bytes)?;
+        let foreign = sentinel + 0x20;
+        list(&mut bytes, [
+            (node, foreign), (node + 8, second), (second, node),
+            (second + 8, foreign), (foreign, second), (foreign + 8, node),
+        ]);
+        assert!(check(&bytes).is_err());
+        Ok(())
+    }
 
     #[test]
     fn live_index_range_cannot_wrap_or_escape_compact_mesh() -> Result<()> {
