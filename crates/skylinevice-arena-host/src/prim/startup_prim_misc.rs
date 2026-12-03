@@ -595,7 +595,7 @@ type ValidateFn = unsafe extern "sysv64" fn(*mut u32, u32, u32) -> u64;
 /// # Safety
 /// `image` is the checked retail image: the table RVAs are readable and the
 /// two functions are the verified pure leaf routines.
-unsafe fn with_guest_tables<T>(image: *const u8, run: impl FnOnce(&Tables<'_>) -> Result<T>) -> Result<T> {
+pub(crate) unsafe fn with_guest_tables<T>(image: *const u8, run: impl FnOnce(&Tables<'_>) -> Result<T>) -> Result<T> {
     // SAFETY: caller contract.
     let (conversion, alias, bits, map, validate) = unsafe {
         (
