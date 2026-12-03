@@ -1,0 +1,129 @@
+//! Arena side of the UI host: lends the worker TLS and the mounted effects to
+//! the UI recorders as borrowed projections. Registered from the arena
+//! composition (`register_prim_root_resolvers`); the UI never names these owners.
+
+use crate::startup_output::startup_regular_ui::startup_ui_host::{
+    UiCamera, UiContext, UiContextMut, UiEffectView, UiEffects, UiFrame, UiFrameMut, UiHost, UiIm,
+    UiImPresent,
+};
+use crate::startup_output_state::SharedOutput;
+use crate::startup_frame_commands::FrameCommands;
+use crate::startup_regular_pass::{RecordedRegularPass, startup_regular_blit::{
+    RecordedRegularBlit, RegularBlitDraw, RegularBlitShaders,
+}};
+use crate::startup_output::startup_regular_ui::startup_ui_host::RegularOutputLender;
+use anyhow::Context;
+use crate::startup_regular_pass::startup_regular_blit::resolve_regular_blit;
+use crate::startup_worker_context::{StartupCameraBindings, WORKER_CONTEXT};
+use std::sync::Arc;
+
+/// Holds the primary output's owner; the output mutex is taken per recording.
+struct OutputLender(SharedOutput);
+
+impl RegularOutputLender for OutputLender {
+    unsafe fn record_regular_blit(
+        &self,
+        commands: &FrameCommands,
+        pass: &mut RecordedRegularPass,
+        memory: &ash::vk::PhysicalDeviceMemoryProperties,
+        shaders: Option<RegularBlitShaders<'_>>,
+        draw: &RegularBlitDraw<'_>,
+    ) -> anyhow::Result<Option<RecordedRegularBlit>> {
+        let renderer = self.0.lock().ok().context("regular output lock poisoned")?;
+        unsafe {
+            renderer
+                .regular_target_view()
+                .record_regular_blit(commands, pass, memory, shaders, draw)
+        }
+    }
+}
+
+fn camera(camera: &Option<StartupCameraBindings>) -> Option<UiCamera> {
+    camera.as_ref().map(|camera| UiCamera { step: camera.step })
+}
+
+fn with_context(work: &mut dyn FnMut(&UiContext<'_>)) {
+    WORKER_CONTEXT.with_borrow(|context| {
+        let first_frame = context.first_frame.as_ref().map(|frame| UiFrame {
+            owner: frame.owner,
+            mode: frame.mode,
+            next_frame: frame.next_frame,
+            output_slot: frame.output_slot,
+            pending_scissor: frame.pending_scissor,
+            regular_snapshot: frame.regular_snapshot,
+            commands: &frame.commands,
+            regular_ui: &frame.regular_ui,
+            regular_pass: &frame.regular_pass,
+            camera: camera(&frame.camera),
+        });
+        work(&UiContext {
+            binding: context.binding,
+            slot: &context.slot,
+            depth_only_defaults: context.depth_only_defaults.as_ref(),
+            first_frame,
+        });
+    });
+}
+
+fn with_context_mut(work: &mut dyn FnMut(&mut UiContextMut<'_>)) {
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let lender = context
+            .first_frame
+            .as_ref()
+            .and_then(|frame| frame.primary.as_ref())
+            .map(|(output, _)| OutputLender(Arc::clone(output)));
+        let first_frame = context.first_frame.as_mut().map(|frame| UiFrameMut {
+            owner: frame.owner,
+            mode: frame.mode,
+            next_frame: frame.next_frame,
+            output_slot: frame.output_slot,
+            pending_scissor: frame.pending_scissor,
+            regular_snapshot: frame.regular_snapshot,
+            commands: &mut frame.commands,
+            regular_ui: &mut frame.regular_ui,
+            regular_pass: &mut frame.regular_pass,
+            regular_inherited_defaults: &mut frame.regular_inherited_defaults,
+            primary: lender.as_ref().map(|lender| lender as &dyn RegularOutputLender),
+            camera: camera(&frame.camera),
+        });
+        work(&mut UiContextMut {
+            binding: context.binding,
+            slot: &context.slot,
+            depth_only_defaults: context.depth_only_defaults.as_ref(),
+            first_frame,
+        });
+    });
+}
+
+fn effect_view(want_blit: bool) -> anyhow::Result<UiEffectView> {
+    crate::startup_output::with_effect_owner(|archive, owner| {
+        let composition = &archive.composition;
+        let effects = composition.effects.as_ref();
+        Ok(UiEffectView {
+            owner,
+            effects: effects.map(|effects| UiEffects {
+                renderer: effects.renderer,
+                readiness: Arc::clone(&effects.readiness),
+            }),
+            im: composition.im.as_ref().map(|im| UiIm {
+                semantic: im.semantic,
+                post_present: im.post_present.as_ref().map(|bindings| UiImPresent {
+                    techniques: std::array::from_fn(|index| bindings.techniques[index]),
+                    semantics: [bindings.semantics[0], bindings.semantics[1]],
+                }),
+            }),
+            white: composition.default_textures.first().map(|texture| texture.sampled_view()),
+            blit: effects
+                .filter(|_| want_blit)
+                .map(|effects| resolve_regular_blit(&effects.readiness, &effects.semantics)),
+        })
+    })
+}
+
+pub(crate) fn register() {
+    crate::startup_output::startup_regular_ui::startup_ui_host::register(UiHost {
+        with_context,
+        with_context_mut,
+        effect_view,
+    });
+}

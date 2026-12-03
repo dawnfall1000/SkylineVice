@@ -67,7 +67,9 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use super::super::super::{WORKER_CONTEXT, effect_bridge_result, with_startup_device};
+use super::super::startup_ui_host::WORKER_CONTEXT;
+use crate::startup_guard_log::effect_bridge_result;
+use crate::vk_device::with_startup_device;
 use super::{
     OrderedUiContent, record_attachment_scope, record_load_scope, rendering_attachment,
     reuse_attachment,

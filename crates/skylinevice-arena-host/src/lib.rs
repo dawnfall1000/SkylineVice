@@ -101,6 +101,10 @@ mod startup_stream_entry;
 pub(crate) mod startup_scene_retire;
 #[path = "abi/startup_archive_mount.rs"]
 mod startup_archive_mount;
+#[path = "abi/startup_ui_host_provider.rs"]
+mod startup_ui_host_provider;
+#[path = "abi/startup_mount_payload_exports.rs"]
+mod startup_mount_payload_exports;
 pub(crate) use sv_frame::startup_regular_blit_state;
 #[path = "post/startup_post_vertex_layout.rs"]
 mod startup_post_vertex_layout;

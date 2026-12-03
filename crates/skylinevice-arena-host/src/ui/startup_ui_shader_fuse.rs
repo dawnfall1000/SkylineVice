@@ -3,7 +3,6 @@
 //! In particular this does not replace the generic FXDB effect loader.
 
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_output::startup_full_effect_mount::FullEffectCatalog;
 use crate::startup_ui_material::{
     UiFill, UiMaterialBranch, UiMaterialInput, UiTransformRows, lower_ui_program,
     resolve_ui_material,
@@ -32,9 +31,13 @@ impl MenuPrograms {
     /// Use only once the archive owner reports its mounted full catalog. Some
     /// routes initialize the draw provider before that point; those must use
     /// `prepare` on the strict mode-zero readiness handed to the provider.
-    pub(crate) fn prepare_mounted(catalog: &FullEffectCatalog) -> Result<Self> {
-        let solid = catalog.prepare_effect("scaleform_shaders_base_text")?;
-        let texture = catalog.prepare_effect("scaleform_shaders_base")?;
+    /// `prepare_effect` is the mounted full catalog's lookup, injected by the arena
+    /// composition so the UI does not name the mount.
+    pub(crate) fn prepare_mounted(
+        prepare_effect: impl Fn(&str) -> Result<EffectReadiness>,
+    ) -> Result<Self> {
+        let solid = prepare_effect("scaleform_shaders_base_text")?;
+        let texture = prepare_effect("scaleform_shaders_base")?;
         Self::prepare_pair(&solid, &texture)
     }
 
