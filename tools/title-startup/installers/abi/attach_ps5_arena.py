@@ -48,6 +48,7 @@ from installers.post.attach_ps5_indirect_lighting import EXPORTS as INDIRECT_LIG
 from installers.sched.attach_ps5_row180_ph_g2 import EXPORTS as ROW180_PH_G2, install_row180_ph_g2
 from installers.effects.attach_ps5_effect_registry import EXPORTS as EFFECT_REGISTRY, install_effect_registry
 from installers.effects.attach_ps5_effect_params import EXPORTS as EFFECT_PARAMS, install_effect_params
+from installers.effects.attach_ps5_effect_probe import EXPORTS as EFFECT_PROBE, install_effect_probe
 from installers.sched.attach_ps5_row180_p1_settings import install_row180_p1_settings
 from installers.sched.attach_ps5_row180_tailB import EXPORTS as ROW180_TAILB, install_row180_tailB
 from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEATHERING3, install_row180_weathering3
@@ -636,6 +637,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + SEEDED_UNIFORM
         + STATE_FLUSH
         + SYNC_PRIMS
+        + EFFECT_PROBE
         + (INPUT_EXPORTS if arm_input else ())
         + (quality_live.EXPORT,)
     )
@@ -5018,6 +5020,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # Direct effect-set probe 025D00E0: one miss-tail owner for the enrolled unguarded callers.
+    install_effect_probe(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_p1_settings(scene_code, scene_code_rva, app_retarget, read_instructions, enable=True)
     install_row180_p5_shadowzcm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=arm_p5_shadowzcm)
     if arm_input:
