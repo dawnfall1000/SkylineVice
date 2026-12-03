@@ -29,7 +29,7 @@ import unittest
 from pathlib import Path
 
 ROOT = _SV_ROOT
-SRC = ROOT / "crates/skylinevice-arena-host/src"
+SRC = ROOT / "crates/sv-quality/src"
 CENSUS = ROOT / "target/census"
 OBJECT_SIZE = 0x290
 PARENTS = {"graphics": 0x10, "advancedGraphics": 0x90, "video": 0x1D0, "ai": 0x220,
@@ -45,7 +45,7 @@ def tsv(path):
 
 
 def scarlett_table():
-    text = (SRC / "quality/startup_quality_knobs_table.inc.rs").read_text(encoding="utf-8")
+    text = (SRC / "startup_quality_knobs_table.inc.rs").read_text(encoding="utf-8")
     out = {}
     for m in re.finditer(r'Knob \{ key: "([^"]+)".*?kind: Kind::(\w+), min: ([-\d.]+)_f64, max: ([-\d.]+)_f64'
                          r'.*?reset: (\w+), first_apply_only: (\w+).*?dep: Dep::(\w+)', text):
@@ -56,7 +56,7 @@ def scarlett_table():
 class KnobTables(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rows = tsv(SRC / "quality/startup_quality_knobs_ps5.tsv")
+        cls.rows = tsv(SRC / "startup_quality_knobs_ps5.tsv")
         cls.scarlett = scarlett_table()
 
     def test_embedded_table_matches_census(self):
@@ -103,11 +103,11 @@ class KnobTables(unittest.TestCase):
         print("console default outside engine range (ignored by Rust):", odd)
 
     def test_only_verified_rows_reach_the_apply_path(self):
-        text = (SRC / "quality/startup_quality_knobs.rs").read_text(encoding="utf-8")
+        text = (SRC / "startup_quality_knobs.rs").read_text(encoding="utf-8")
         self.assertIn("(b.verified && b.offset.is_some()", text)
         self.assertIn("Decline::Ps5Unverified", text)
         # No site is a patch address until verified; unverified sites carry no ELF VA admitted.
-        sites = tsv(SRC / "quality/startup_quality_knobs_ps5_sites.tsv")
+        sites = tsv(SRC / "startup_quality_knobs_ps5_sites.tsv")
         for s in sites:
             if s["status"] != "verified":
                 self.assertEqual(s["bytes"], "", s["site"])

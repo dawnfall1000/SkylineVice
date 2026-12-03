@@ -19,7 +19,6 @@ fn desktop_dimensions() -> std::result::Result<(u32, u32), String> {
 
 /// Called from the title's display probe on the startup thread. A successful
 /// result carries width in the low word and height in the high word.
-#[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_query_startup_display() -> u64 {
     match desktop_dimensions() {
         Ok((width, height)) => {
@@ -34,7 +33,7 @@ pub extern "sysv64" fn skylinevice_query_startup_display() -> u64 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct WindowMode {
+pub struct WindowMode {
     pub display: u32,
     pub width: u32,
     pub height: u32,
@@ -42,7 +41,7 @@ pub(crate) struct WindowMode {
 }
 
 /// Read the active mode on the SDL video thread for this exact window.
-pub(crate) fn window_mode(window: &Window) -> Result<WindowMode> {
+pub fn window_mode(window: &Window) -> Result<WindowMode> {
     let display = window.get_display().context("resolve SDL window display")?;
     let raw = unsafe { sdl3::sys::video::SDL_GetCurrentDisplayMode(display.to_ll()) };
     let raw = unsafe { raw.as_ref() }.context("read active SDL window display mode")?;

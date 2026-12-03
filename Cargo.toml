@@ -19,6 +19,8 @@ members = [
     "crates/sv-core",
     "crates/sv-vkcore",
     "crates/sv-effects",
+    "crates/sv-av",
+    "crates/sv-quality",
 ]
 exclude = [
     "crates/skylinevice-bvh-convert",

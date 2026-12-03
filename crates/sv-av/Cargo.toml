@@ -1,0 +1,15 @@
+[package]
+name = "sv-av"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sv_av"
+crate-type = ["rlib"]
+
+# Local edges: sv-core only (Win32 provider resolver). SDL3 pin and feature set
+# are identical to the arena manifest so one static SDL3 is linked.
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
+sv-core = { path = "../sv-core" }

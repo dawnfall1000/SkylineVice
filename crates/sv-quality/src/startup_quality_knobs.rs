@@ -952,7 +952,6 @@ pub fn publish_settings(settings: QualitySettings) {
 ///
 /// # Safety
 /// `object` is the live settings object whose constructor/console-override just ran.
-#[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_quality_knobs_initial(image: usize, object: *mut u8) -> u32 {
     let run = || -> Result<u32, String> {
         let mut guard = PUBLISHED.lock().map_err(|e| e.to_string())?;

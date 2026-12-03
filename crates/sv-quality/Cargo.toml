@@ -1,0 +1,19 @@
+[package]
+name = "sv-quality"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sv_quality"
+crate-type = ["rlib"]
+
+# Standalone, UNMOUNTED library: no arena dependency edge, so the dormant
+# `skylinevice_quality_knobs_initial` entry point adds no DLL export.
+# Planned local edges (arch-policy.json: sv-core, sv-effects, sv-vkcore) are not
+# taken yet: the crate currently needs none (std-only knob model; the overlay takes
+# raw ash handles through overlay::VulkanContext, so no sv-vkcore edge is needed).
+[dependencies]
+anyhow = "1"
+ash = "0.38"
+egui = "=0.35.0"
+sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
