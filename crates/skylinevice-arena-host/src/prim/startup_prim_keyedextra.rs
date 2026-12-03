@@ -11,8 +11,9 @@
 //!   in `0E3D1F08`) and wraps the backing through `01BC6FD0` (`+0x08` backing, `+0x13` format).
 //!   It is the same producer as `0386A690` with `key = (last << 16) | first`, so the admitted
 //!   callers reuse the keyedtarget publication (`publish_texture`: native Vulkan image under the
-//!   backing identity through the shared transient registry). The c26 caller (`03868845`) is owned
-//!   elsewhere, excluded by exact return word and replays stock. r25 c4: `02750F2B/02750FFC`
+//!   backing identity through the shared transient registry). The c26 bank reaches it by the
+//!   `03868845` tail jump with the `03868800` caller's return word: only the LUT call (`038648A5`,
+//!   r26-s1) is admitted; the other bank calls belong to the armed C26 planner and replay stock. r25 c4: `02750F2B/02750FFC`
 //!   (`row180_p3` only byte-checks them and guards the later trailmapRender bind; it never owned
 //!   them) pass constant recipes: keys `0E/0F` and `10/11`, flags `0xA8`, 2D, 1 mip, 1 layer, no
 //!   samples, formats `0x31`/`0x3D`, square extent from the shadow-resolution table, `prior` the
@@ -44,10 +45,18 @@ const STOP: u32 = 2;
 const COMBO_VTABLE_ELF: usize = 0x0a29_5f20;
 
 /// Return words of the admitted `03868860` calls (sorted): `02750F2B/FFC` (trail-map group,
-/// r25 c4) and the `0649AA30` calls. `03868845` (c26) is owned elsewhere and absent on purpose.
+/// r25 c4) and the `0649AA30` calls. Of the c26 bank (`03868845` tail jump) only the LUT
+/// return word `038648A5` is admitted.
 pub(crate) const SAMPLED_RETURNS: &[u32] = &[
     0x0275_0f30,
     0x0275_1001,
+    // r26-s1: the C26 LUT `0D6FF3F8` (key 0x6E0025, 128x128, engine 0x0A, 7 mips, usage
+    // 0xA8) reaches `03868860` through the `03868800` tail jump, so the return word is the
+    // `038648A0` call in `03864800`. Witnessed (r25-witness, quality 1, edi 1, esi 0x80).
+    // Only reached while the C26 planner is disarmed or replays stock; the armed planner
+    // skips `03864800` entirely, so there is no second owner. Stock runs first; the native
+    // image is published under the stock backing (additive, stock readers unchanged).
+    0x0386_48a5,
     0x0649_abff,
     0x0649_ac45,
     0x0649_ac8c,
@@ -302,7 +311,8 @@ mod tests {
         assert!(SAMPLED_RETURNS.binary_search(&0x0275_0f30).is_ok());
         assert!(SAMPLED_RETURNS.binary_search(&0x0275_1001).is_ok());
         assert!(SAMPLED_RETURNS.windows(2).all(|w| w[0] < w[1]));
-        for owned in [0x0386_8845u32] {
+        assert!(SAMPLED_RETURNS.binary_search(&0x0386_48a5).is_ok());
+        for owned in [0x0386_8845u32, 0x0386_4939, 0x0386_4a1a] {
             assert!(SAMPLED_RETURNS.binary_search(&owned).is_err());
         }
     }

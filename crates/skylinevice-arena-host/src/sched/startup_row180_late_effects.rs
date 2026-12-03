@@ -92,6 +92,14 @@ impl Drop for Declarations {
 #[unsafe(no_mangle)]
 pub static skylinevice_row180_late_effect_native: AtomicU8 = AtomicU8::new(0);
 
+/// Lane 1 (`im`) is declared natively. The stock root `0BF1A5A8` stays null in that case,
+/// but the stock lookup would have found the effect, so readers that use the root only as a
+/// presence flag (the keyed target usage word at `03868823`/`03DEB353`, the C26 planner's
+/// scene flag) must treat it as present.
+pub(crate) fn im_declared_native() -> bool {
+    skylinevice_row180_late_effect_native.load(Ordering::Acquire) & (1 << 1) != 0
+}
+
 unsafe fn read<T: Copy>(image: *const u8, rva: usize) -> T {
     unsafe { image.add(rva).cast::<T>().read_unaligned() }
 }

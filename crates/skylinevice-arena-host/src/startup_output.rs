@@ -180,7 +180,7 @@ pub(crate) mod startup_txd_im_recipes;
 #[path = "post/startup_type1_im.rs"]
 pub(crate) mod startup_type1_im;
 #[path = "sched/startup_row180_late_effects.rs"]
-mod startup_row180_late_effects;
+pub(crate) mod startup_row180_late_effects;
 #[path = "sched/startup_row180_vehicle_effects.rs"]
 mod startup_row180_vehicle_effects;
 #[path = "post/startup_blur_recipes.rs"]

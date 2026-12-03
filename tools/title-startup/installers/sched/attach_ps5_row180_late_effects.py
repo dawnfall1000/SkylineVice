@@ -119,6 +119,28 @@ def install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_
 
         install(elf, stock, emit)
 
+    def presence(elf, stock, lane):
+        """`cmp qword [root],0` read only as an effect-presence flag.
+
+        A native declaration means the stock lookup would have found the effect
+        (the declaration bridge returns native only when the stock root is null and
+        the mounted catalog contains the effect), so the flag consumers must see
+        "present". Native: `cmp rsp,0` after the flag restore gives ZF=0 CF=0 OF=0
+        SF=0, the same ZF/CF/SF/OF as the stock compare against a nonnull user
+        pointer. Otherwise the original compare is replayed.
+        """
+        def emit(thunk):
+            thunk.test_mask("native", 1 << lane)
+            thunk.rel("0f84", "stock")
+            thunk.restore()
+            thunk.emit("4883fc00")
+            thunk.resume()
+            thunk.at("stock")
+            thunk.restore()
+            replay(thunk, 8)
+
+        install(elf, stock, emit)
+
     if "studio_shot" in groups:
         declare(0x0299F71D, "e89e98fa00", 0, 0x0299F794,
                 selector=("8a15", 0x0A91E9DE))
@@ -175,13 +197,22 @@ def install_row180_late_effects(scene_code, scene_code_rva, export_iat_rva, app_
             (0x03163380, "488b052172db08"),
         ):
             guard(elf, stock, 1)
+        # 01987B40 (GenerateMips) and 02BB7418 select the im compute arm and then
+        # use the stock effect object: focused stops until a native mip owner exists.
         for elf, stock in (
             (0x01987B40, "48833d602a590a00"),
             (0x02BB7418, "48833d8831360900"),
+        ):
+            guard(elf, stock, 1, reloc=8)
+        # r26-s1: the shared keyed target entries 03868800 and 03DEB340 read the im
+        # root only to choose the usage word (0xA8/0x88 with the mip-capable bit when
+        # im exists). The r25 witness stopped here (row 180, 038648A0 -> 03868800, LUT
+        # 0D6FF3F8, quality 1). Lower the read to the stock-equivalent "present".
+        for elf, stock in (
             (0x03868823, "48833d7d1d6b0800"),
             (0x03DEB353, "48833d4df2120800"),
         ):
-            guard(elf, stock, 1, reloc=8)
+            presence(elf, stock, 1)
 
     if "puddle_detect" in groups:
         declare(0x02523D7C, "e83f524201", 2, 0x02523DB4,

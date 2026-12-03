@@ -994,7 +994,9 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
             levels,
             size,
             shadow_size: word(image, SHADOW_SIZE)?,
-            scene_flag: u64::from_le_bytes(guest::<8>(image, SCENE_FLAG)?) != 0,
+            // r26-s1: a native im declaration leaves the root null; stock would see it.
+            scene_flag: u64::from_le_bytes(guest::<8>(image, SCENE_FLAG)?) != 0
+                || crate::startup_output::startup_row180_late_effects::im_declared_native(),
         };
         let Ok(plan) = plan(inputs) else {
             return Ok(STOCK); // the stock null return and INT 41 stay in charge
