@@ -2,7 +2,7 @@
 //! enter guest cells. Reader refusal is not descriptor publication or GPU use.
 use crate::startup_targets::StartupClear;
 use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
-use crate::renderer_resources::with_job_im_upload;
+use sv_vkcore::vk_upload::with_job_im_upload;
 use crate::vk_device::with_startup_device;
 use crate::startup_default_textures::DefaultTexture;
 use crate::vk_buffers::OwnedBuffer;

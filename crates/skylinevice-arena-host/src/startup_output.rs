@@ -2728,7 +2728,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_im(image: *const u8, calle
             "mode-2 startup im has live legacy owners");
         let mut published = STARTUP_JOB_IM.lock().ok().context("mode-2 owner lock poisoned")?;
         ensure!(published.is_none(), "mode-2 startup im owner is already published");
-        let prepared = crate::renderer_resources::with_job_im_upload(|upload| {
+        let prepared = sv_vkcore::vk_upload::with_job_im_upload(|upload| {
             prepare_job_im(readiness, ordinal, |description, source| unsafe {
                 create_job_im_textures(upload, description, source)
             })

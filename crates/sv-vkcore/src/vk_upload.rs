@@ -339,3 +339,21 @@ pub fn copy_region(extent: vk::Extent3D) -> vk::BufferImageCopy {
                 .layer_count(1),
         )
 }
+
+/// Run a mode-2 image upload using the existing serialized renderer queue.
+pub fn with_job_im_upload<T>(
+    work: impl FnOnce(&ImageUploadContext<'_>) -> Result<T>,
+) -> Result<T> {
+    let pool = crate::vk_device::lock_renderer_pool()?;
+    let pool = pool
+        .as_ref()
+        .context("missing renderer for mode-2 im textures")?;
+    let context = ImageUploadContext {
+        instance: &pool.owner.instance,
+        physical_device: pool.physical,
+        device: &pool.device,
+        graphics_queue: unsafe { pool.device.get_device_queue(pool.family, 0) },
+        graphics_family: pool.family,
+    };
+    work(&context)
+}
