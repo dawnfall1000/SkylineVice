@@ -402,8 +402,9 @@ impl ViewOwner {
     /// root buffer is created with the first alias and shared with later ones.
     ///
     /// # Safety
-    /// `backing` is the object's current CPU backing for its logical size and
+    /// `backing` is the initialized prefix of the object's CPU backing and
     /// stays valid until the call returns; no device work reads the new root.
+    /// A caller must arrange the first write to any uninitialized suffix.
     pub(crate) unsafe fn bind(
         &mut self,
         gpu: &Gpu<'_>,
@@ -428,7 +429,7 @@ impl ViewOwner {
         let generation = self.next_generation;
         self.next_generation += 1;
         if !plan.unbacked {
-            ensure!(backing.len() as u64 == logical, "backing length disagrees with the object");
+            ensure!(backing.len() as u64 <= logical, "initialized prefix exceeds the object");
             if !self.roots.contains_key(&obj_addr) {
                 let memory = unsafe { gpu.instance.get_physical_device_memory_properties(gpu.physical) };
                 let limits = unsafe { gpu.instance.get_physical_device_properties(gpu.physical) }.limits;
@@ -456,9 +457,7 @@ impl ViewOwner {
                         vk::MemoryPropertyFlags::HOST_VISIBLE,
                     )
                 }?;
-                if logical == 0 {
-                    // Nothing to copy; the 4 bytes stay as allocated.
-                } else {
+                if !backing.is_empty() {
                     unsafe { buffer.write_prefix(backing) }?;
                 }
                 self.roots.insert(
@@ -635,13 +634,14 @@ unsafe fn read_object(obj: *const u8, aux: *const u8) -> Result<Object> {
     }
 }
 
-fn backing_slice<'a>(obj: &Object) -> Result<&'a [u8]> {
-    let bytes = obj.logical_bytes().context("object size overflows the stock width")?;
-    if obj.backing == 0 {
+fn backing_slice<'a>(obj: &Object, initialized: Option<u64>) -> Result<&'a [u8]> {
+    let logical = obj.logical_bytes().context("object size overflows the stock width")?;
+    let bytes = initialized.map_or(logical, |prefix| prefix.min(logical));
+    if obj.backing == 0 || bytes == 0 {
         return Ok(&[]);
     }
-    // SAFETY: the engine owns `backing` for at least its logical size (its CPU
-    // allocation is sized count*stride, rounded up for view objects).
+    // SAFETY: the caller proved this prefix initialized and the engine owns
+    // (or retains) the backing for its logical size.
     Ok(unsafe { std::slice::from_raw_parts(obj.backing as *const u8, bytes as usize) })
 }
 
@@ -651,11 +651,12 @@ fn finish_bind(
     obj_ptr: *const u8,
     obj: Object,
     plan: Option<Plan>,
+    initialized: Option<u64>,
 ) -> Result<u32> {
     let Some(plan) = plan else {
         return Ok(STOCK);
     };
-    let backing = backing_slice(&obj)?;
+    let backing = backing_slice(&obj, initialized)?;
     with_startup_device(|instance, physical, device| {
         let gpu = Gpu { instance, physical, device };
         let mut state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
@@ -687,13 +688,54 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_view(
     obj: *const u8,
     range: *const u32,
 ) -> u32 {
+    structured_view(image, aux, obj, range, None)
+}
+
+/// The `014C9990` factory cut has the original `a4` source record in
+/// `[rbp-0x50]`. Do not snapshot the uninitialized portion of an owned CPU
+/// allocation. `014C9C70` wrote exactly `a4[1]` bytes, and only if `a4[0]`
+/// was nonnull. Borrowed backing follows the existing retained-data contract.
+///
+/// # Safety
+/// The arguments are the checked stock live-ins. If nonnull, `source_record`
+/// is the live source record and contains two readable, initialized qwords.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_structured_factory(
+    image: *const u8,
+    aux: *const u8,
+    obj: *const u8,
+    range: *const u32,
+    source_record: *const u64,
+) -> u32 {
+    structured_view(image, aux, obj, range, Some(source_record))
+}
+
+fn structured_view(
+    image: *const u8,
+    aux: *const u8,
+    obj: *const u8,
+    range: *const u32,
+    factory_source: Option<*const u64>,
+) -> u32 {
     bridge("structured view", || {
         ensure!(!image.is_null() && !range.is_null() && range.addr() & 3 == 0, "bad view arguments");
         // SAFETY: stock stack range of three dwords; checked object/aux layout.
         let (object, range) = unsafe { (read_object(obj, aux)?, [range.read(), range.add(1).read(), range.add(2).read()]) };
         // SAFETY: the image is the title image; the guest functions are pure leaves.
         let plan = unsafe { with_guest_tables(image, |tables| plan_buffer_view(&object, range, tables)) }?;
-        finish_bind(image, aux, obj, object, plan)
+        let initialized = if object.kind_word & 4 != 0 {
+            factory_source.map(|source| {
+                // SAFETY: 014C9990 already read this record on the path to the cut.
+                if source.is_null() || unsafe { source.read_unaligned() } == 0 {
+                    0
+                } else {
+                    unsafe { source.add(1).read_unaligned() }
+                }
+            })
+        } else {
+            None
+        };
+        finish_bind(image, aux, obj, object, plan, initialized)
     })
 }
 
@@ -713,7 +755,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_read_view(
         ensure!(!image.is_null(), "missing title image");
         // SAFETY: checked object/aux layout.
         let object = unsafe { read_object(obj, aux)? };
-        finish_bind(image, aux, obj, object, plan_read_view(&object))
+        finish_bind(image, aux, obj, object, plan_read_view(&object), None)
     })
 }
 
@@ -734,7 +776,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_range_view(
         ensure!(!image.is_null() && !range.is_null() && range.addr() & 3 == 0, "bad view arguments");
         // SAFETY: stock stack range of two clipped dwords.
         let (object, range) = unsafe { (read_object(obj, aux)?, [range.read(), range.add(1).read(), 0]) };
-        finish_bind(image, aux, obj, object, plan_range_view(&object, range))
+        finish_bind(image, aux, obj, object, plan_range_view(&object, range), None)
     })
 }
 
@@ -1147,7 +1189,7 @@ mod tests {
 
     impl ViewOwner {
         fn bind_second_alias_for_test(&mut self, gpu: &Gpu<'_>, aux: usize, obj_addr: usize, obj: &Object, plan: Plan) {
-            let bytes = backing_slice(obj).unwrap();
+            let bytes = backing_slice(obj, None).unwrap();
             unsafe { self.bind(gpu, aux, obj_addr, obj, plan, bytes) }.unwrap();
         }
     }
