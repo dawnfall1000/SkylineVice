@@ -1,7 +1,13 @@
 //! Typed producer taps for the ordinary, one-mesh Scaleform draw. Never reads an SRT.
+#[path = "startup_ui_continuation.rs"]
+pub(crate) mod continuation;
+
+use self::continuation::UiCommandContinuation;
+
 use std::{
     cell::RefCell,
     collections::HashMap,
+    mem::align_of,
     sync::{Arc, Mutex, Weak},
 };
 
@@ -120,6 +126,13 @@ fn acquire_sampler(image: usize, control: u16, format: vk::Format) -> Result<Arc
     result.context("Scaleform renderer did not run the recording callback")
 }
 
+struct TextureBind {
+    wrapper: usize,
+    control: u16,
+    ordinal: usize,
+    slot_word: u16,
+}
+
 struct Capture {
     image: usize,
     frame: usize,
@@ -132,7 +145,7 @@ struct Capture {
     position: Option<Rows>,
     uv: Option<Rows>,
     rgba: Option<[f32; 4]>,
-    texture: Option<(usize, u16)>,
+    texture: Option<TextureBind>,
 }
 
 thread_local! {
@@ -210,10 +223,16 @@ unsafe fn capture_selection(
 unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease)> {
     unsafe {
         let uv = c.uv.context("no first generated 2D texture matrix")?;
-        let (wrapper, control) = c.texture.context("no matching texture wrapper bind")?;
+        let TextureBind {
+            wrapper,
+            control,
+            ordinal,
+            slot_word,
+        } = *c.texture.as_ref().context("no matching texture wrapper bind")?;
         ensure!(
-            rd::<usize>(c.fill + 0x20) == wrapper && rd::<u16>(c.fill + 0x18) == control,
-            "fill changed since texture bind"
+            rd::<usize>(c.fill + 0x20) == wrapper && rd::<u16>(c.fill + 0x18) == control
+                && rd::<u16>(wrapper + 0x98 + 2 * ordinal) == slot_word,
+            "fill or texture bind slot changed"
         );
         ensure!(
             rd::<usize>(wrapper) == c.image + SHIFT + TEXTURE_VPTR && rd::<u8>(wrapper + 0x45) == 1,
@@ -248,7 +267,8 @@ unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease
             .context("Scaleform pass lacks its sampled slot")?
             .slot;
         ensure!(
-            b.next().is_none() && rd::<usize>(c.ctx + 0x40 + 8 * usize::from(slot)) == record,
+            slot_word != 0 && slot_word >> 2 == slot && b.next().is_none()
+                && rd::<usize>(c.ctx + 0x40 + 8 * usize::from(slot)) == record,
             "Scaleform sampled slot names another record"
         );
         let format = match chokes::resolve_binding(c.image, record)? {
@@ -285,7 +305,6 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
             || count == 0 || *regs.add(F_RSI) as u32 != count
             || index_byte_offset & 1 != 0 || *regs.add(F_RDX) as u32 != (index_byte_offset >> 1) as u32
             || *regs.add(F_RCX) as u32 != 0
-            || rd::<usize>(c.ctx + 0x12118) == 0 // 01A2127B must still run stock
             || rd::<u64>(c.ctx + 0x49068) & 0xE000_0000 == 0
         {
             return Ok(());
@@ -301,6 +320,24 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
         if !menu::scaleform_draw_matches(c.hal, c.kind, pass)? {
             return Ok(());
         }
+        // The generic native reader does not advance this legacy ring. Do not
+        // publish material constants if returning through 01A2127B would need
+        // an unlowered wait/rollover. Leave the actual title tail in place.
+        let header: usize = rd(c.ctx + 0x12118);
+        ensure!(
+            header != 0 && header % align_of::<u32>() == 0,
+            "Scaleform draw has no aligned live command header"
+        );
+        let continuation =
+            UiCommandContinuation::inspect_with(c.image, c.ctx, Some(header), |addr| {
+                // Same live title fields the checked stock tail reads; reread
+                // the phase from memory on each access.
+                Ok((addr as *const u32).read_volatile())
+            })?;
+        ensure!(
+            continuation == UiCommandContinuation::CpuCacheTail,
+            "Scaleform draw requires unlowered command continuation {continuation:?}"
+        );
         menu::set_scaleform_hal(c.hal)?;
         let position = c.position.context("missing 2D clip matrix from 01A206D7")?;
         let (uv, rgba, sampler, lease) = match c.kind {
@@ -383,9 +420,22 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                     (3, Kind::SfTex) if c.uv.is_none() => c.uv = Some(rd(frame - 0x70)),
                     (4, Kind::SfTex) => {
                         let wrapper = *regs.add(F_RDI);
-                        if wrapper != 0 && wrapper == rd::<usize>(c.fill + 0x20) {
-                            c.texture = Some((wrapper, rd(c.fill + 0x18)));
-                        }
+                        // 01A204E5 stores the authored binding word; 01A22E2D
+                        // indexes it with ESI + plane (zero for a single plane).
+                        let ordinal = *regs.add(F_RSI) as u32 as usize;
+                        c.texture = if wrapper != 0
+                            && wrapper == rd::<usize>(c.fill + 0x20)
+                            && ordinal < 4
+                        {
+                            Some(TextureBind {
+                                wrapper,
+                                control: rd(c.fill + 0x18),
+                                ordinal,
+                                slot_word: rd(wrapper + 0x98 + 2 * ordinal),
+                            })
+                        } else {
+                            None
+                        };
                     }
                     _ => {}
                 }

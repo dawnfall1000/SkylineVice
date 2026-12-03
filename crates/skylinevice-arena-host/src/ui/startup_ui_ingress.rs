@@ -374,6 +374,14 @@ pub(crate) struct UiPreparedBatch {
 }
 
 impl UiPreparedBatch {
+    pub(super) fn key(&self) -> UiBatchKey {
+        self.source.key
+    }
+
+    pub(super) fn index_count(&self) -> u32 {
+        self.source.counts.index_count
+    }
+
     pub(crate) fn geometry(&self) -> &UiMeshCacheEntry {
         &self.mesh
     }
