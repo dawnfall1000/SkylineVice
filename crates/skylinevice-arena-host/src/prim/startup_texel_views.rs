@@ -278,7 +278,9 @@ pub(crate) fn binding_from_placed(placed: &PlacedTransientView) -> Result<Native
             format: None,
             lease,
         }),
-        PlacedView::Image { .. } => bail!("image view {:#x} is not a buffer binding", placed.view_record),
+        PlacedView::Image { .. } | PlacedView::G4StorageMips { .. } => {
+            bail!("image view {:#x} is not a buffer binding", placed.view_record)
+        }
     }
 }
 
@@ -287,7 +289,7 @@ pub(crate) fn binding_from_placed(placed: &PlacedTransientView) -> Result<Native
 /// unknown records are not ours.
 pub(crate) fn placed_resolver(image: usize, record: usize) -> Option<NativeBinding> {
     let placed = find_placed_view(image as *const u8, record)?;
-    if matches!(placed.view, PlacedView::Image { .. }) {
+    if matches!(placed.view, PlacedView::Image { .. } | PlacedView::G4StorageMips { .. }) {
         return None;
     }
     binding_from_placed(&placed).ok()
