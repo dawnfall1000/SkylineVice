@@ -11,7 +11,8 @@ function(skylinevice_add_audio_out2_bridge)
     set(patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio-out2-anyps5.patch")
     set(legacy_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio-out-sdl3-anyps5.patch")
     set(advance_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio-out2-advance-live-anyps5.patch")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}" "${legacy_patch}" "${advance_patch}")
+    set(witness_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio-out2-port-witness-anyps5.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}" "${legacy_patch}" "${advance_patch}" "${witness_patch}")
 
     find_package(Git REQUIRED)
     execute_process(
@@ -30,7 +31,7 @@ function(skylinevice_add_audio_out2_bridge)
     foreach(name IN ITEMS AudioOut.cpp AudioOut2Context.cpp AudioOut2Internal.hpp AudioOut2Port.cpp)
         configure_file("${provider_src}/${name}" "${scratch}/${provider_rel}/${name}" COPYONLY)
     endforeach()
-    foreach(provider_patch IN ITEMS "${patch}" "${legacy_patch}" "${advance_patch}")
+    foreach(provider_patch IN ITEMS "${patch}" "${legacy_patch}" "${advance_patch}" "${witness_patch}")
         execute_process(
             COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${overlay}"
                 "${GIT_EXECUTABLE}" apply --no-index "${provider_patch}"

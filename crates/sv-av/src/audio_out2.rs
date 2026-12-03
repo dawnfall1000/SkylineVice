@@ -113,6 +113,9 @@ unsafe extern "C" fn refill(
             }
             return;
         }
+        if crate::audio_witness::enabled() {
+            crate::audio_witness::main_mix(&scratch[..frames * CHANNELS]);
+        }
         if PCM_TRACE.load(Ordering::Relaxed) == PCM_TRACE_ARMED {
             let peak = scratch[..frames * CHANNELS]
                 .iter()

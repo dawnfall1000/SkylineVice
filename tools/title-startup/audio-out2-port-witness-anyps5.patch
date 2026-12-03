@@ -1,0 +1,48 @@
+diff --git a/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp b/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp
+index bcd8798..a246c0a 100644
+--- a/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp
++++ b/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp
+@@ -17,6 +17,12 @@
+ #include "AudioOut2Internal.hpp"
+ #include "AudioOut2PadMix.hpp"
+ #include "AudioOutShutdown.hpp"
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
+ 
+ static constexpr std::uint16_t OUTPUT_MAIN = 1;
+ static constexpr std::int16_t VOLUME_MAX = 127;
+@@ -156,6 +162,20 @@ AudioOut2Grain AudioOut2CaptureGrain(const AudioOut2Context& context, bool snaps
+     return grain;
+ }
+ 
++#ifdef _WIN32
++// SkylineVice witness (SKYLINEVICE_TRACE_WITNESS=1 in the host): reports each mixed port's PCM peak.
++// Resolved once; absent host or export means no call. Nothing here changes the mix.
++using AudioOut2WitnessFn = void (*)(std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, const void*, const float*);
++static AudioOut2WitnessFn AudioOut2WitnessResolve() {
++    static const AudioOut2WitnessFn fn = [] {
++        const HMODULE host = GetModuleHandleA("skylinevice_arena.dll");
++        if (host == nullptr) return AudioOut2WitnessFn{};
++        return reinterpret_cast<AudioOut2WitnessFn>(GetProcAddress(host, "skylinevice_audio_out2_witness_port"));
++    }();
++    return fn;
++}
++#endif
++
+ std::uint32_t AudioOut2MixPorts(const AudioOut2Context& context, const AudioOut2Grain& grain, float* out, float* padOut, std::uint32_t frames) {
+     std::lock_guard lock(g_portsLock);
+     std::uint32_t mixed = 0;
+@@ -168,6 +188,9 @@ std::uint32_t AudioOut2MixPorts(const AudioOut2Context& context, const AudioOut2
+         if (!port.used || port.generation != generation || port.context != &context || port.channels == 0) continue;
+         const auto route = AudioOut2RouteForPort(port.type, port.channels);
+         const float* volume = captured.pcm.empty() ? port.volume : captured.volume.data();
++#ifdef _WIN32
++        if (const auto witness = AudioOut2WitnessResolve()) witness(static_cast<std::uint32_t>(index + 1), port.type, port.channels, port.int16 ? 1u : 0u, frames, data, volume);
++#endif
+         if (route == AudioOut2Route::Main) AccumulatePort(port, data, out, frames, volume, 1.0f);
+         else if (context.padDevice == 0 && route == AudioOut2Route::PadSpeaker) AccumulatePort(port, data, out, frames, volume, context.padSpeakerFallbackGain);
+         else if (padOut != nullptr) AccumulatePadPort(port, data, route, padOut, frames, volume);
