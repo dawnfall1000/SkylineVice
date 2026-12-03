@@ -1,0 +1,180 @@
+"""Third copy of the regular frame-finish tail (scheduler record callback 06F705E0).
+
+Package r21-p15. ELF VAs; PE RVA = VA + 0x10000. Static evidence only (original ELF bytes).
+
+`06F705E0` is a scheduler record callback (registered at `064FE708`, record flags
+`0x4000000000`). Its tail `06F70AC8..06F70B65` is instruction-for-instruction the same shape as the
+two tails that already have owners:
+
+| role                     | wrapper `01A1E520` | third copy `06F705E0` | owner (unchanged)                             |
+|--------------------------|--------------------|-----------------------|-----------------------------------------------|
+| weak context hook cmp    | `01A1E52E`         | `06F70AD2`            | `skylinevice_guard_agcdirect_wrapper`         |
+| finish mode (`11F5120`)  | `01A1E551`         | `06F70AF5`            | `skylinevice_set_regular_finish_mode`         |
+| cleanup root load 1      | `01A1E57A`         | `06F70B22`            | `skylinevice_guard_agcdirect_cleanup(.., 0)`  |
+| cleanup root load 2      | `01A1E586`         | `06F70B2E`            | `skylinevice_guard_agcdirect_cleanup(.., 1)`  |
+| frame-end owner `01A1D7F0` | `01A1E599`       | `06F70B41`            | `skylinevice_finish_and_present_regular_frame` |
+
+Both tails read the same globals (weak symbol `0A3E9CC0`, cleanup cells `AF8D9F0/AF8D9F8`, timing
+owner `0E6B70A8`) and the stock tail jumps to `002EDA50` in both. The existing owners therefore serve
+this caller unchanged: each thunk is a byte-for-byte clone of its sibling in attach_ps5_arena.py
+(regular finish loop) and attach_ps5_prim_agcdirect.py, retargeted at the third copy. No new export.
+
+Behaviour (inference, not observed): `06F70B41` was first sampled at 182.5 s (world-load start), not
+in the menu. The owners refuse (INT 41 / UD2) unless the regular-frame admission, mode `0xBB`,
+restored camera and terminal primary write exist, none of which the third callback produces before
+this point; the arm therefore *stops at the focused operation* instead of falling into the stock
+legacy timer dereference at `01A1DA0F`. When the stock TLS renderer context is non-null the original
+call is replayed, exactly like the siblings.
+
+Install order: after `install_prim_agcdirect`; windows are disjoint from every other installer.
+"""
+
+from pathlib import Path as _SV_Path
+import struct
+import sys as _SV_sys
+_SV_START = next((p / "tools/title-startup"
+                  for p in _SV_Path(__file__).resolve().parents
+                  if (p / "tools/title-startup/installers").is_dir()), None)
+if _SV_START is None:  # standalone scratch copy with PYTHONPATH
+    _SV_START = next(_SV_Path(p).resolve() for p in _SV_sys.path
+                     if (_SV_Path(p) / "installers").is_dir())
+_SV_ROOT = _SV_START.parents[1]
+if str(_SV_START) not in _SV_sys.path:
+    _SV_sys.path.insert(0, str(_SV_START))
+
+
+from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+
+# Existing exports only (arena DLL export list unchanged).
+EXPORT_WRAPPER = b"skylinevice_guard_agcdirect_wrapper"
+EXPORT_CLEANUP = b"skylinevice_guard_agcdirect_cleanup"
+EXPORT_MODE = b"skylinevice_set_regular_finish_mode"
+EXPORT_FINISH = b"skylinevice_finish_and_present_regular_frame"
+EXPORTS = ()  # nothing new
+
+# ELF VA, stock bytes.
+WEAK = (0x06F70AD2, "48833de6914703000f85e9010000")  # cmp [0A3E9CC0],0 ; jne 06F70CC9
+WEAK_FALL = 0x06F70AE0
+WEAK_TAKEN = 0x06F70CC9
+WEAK_CELL = 0x0A3E9CC0
+CLEANUP = (0x06F70B22, "488b3dc7ce0104")             # mov rdi,[AF8D9F0]
+CLEANUP2 = (0x06F70B2E, "488b3dc3ce0104")            # mov rdi,[AF8D9F8]
+MODE = (0x06F70AF5, "e8264628fa")                    # call 011F5120
+MODE_STOCK = 0x011F5120
+FINISH = (0x06F70B41, "e8aaccaafa")                  # call 01A1D7F0
+FINISH_STOCK = 0x01A1D7F0
+TLS_INDEX_RVA = 0x0F621028      # image TLS slot index (same word the sibling reads)
+TICK_RVA = 0x08F765C0           # stock clock stub passed to the owner (sibling: rdx)
+WINDOWS = (WEAK, MODE, CLEANUP, CLEANUP2, FINISH)
+# Sibling sites this arm clones, for the byte-compare in tests.
+SIBLING_FINISH = (0x01A1E599, "e852f2ffff")
+SIBLING_MODE = (0x01A1E551, "e8ca6b7dff")
+
+
+def _check_calls():
+    for (site, raw), target in ((MODE, MODE_STOCK), (FINISH, FINISH_STOCK)):
+        b = bytes.fromhex(raw)
+        if b[0] != 0xE8 or site + 5 + struct.unpack_from("<i", b, 1)[0] != target:
+            raise ValueError(f"bad third-finish call receipt at ELF {site:#010x}")
+
+
+class _Raw:
+    """Position-checked raw x64 emitter (no register save: callers match the arena finish loop)."""
+
+    def __init__(self, base):
+        self.base = base
+        self.code = bytearray()
+
+    def emit(self, h):
+        self.code.extend(bytes.fromhex(h) if isinstance(h, str) else h)
+
+    def rip(self, prefix, target_rva):
+        """prefix + rel32 to an image RVA (instruction ends at the rel32)."""
+        self.code.extend(prefix)
+        end = self.base + len(self.code) + 4
+        self.code.extend(struct.pack("<i", target_rva - end))
+
+    def jump(self, target_rva, opcode=b"\xe9"):
+        self.rip(opcode, target_rva)
+
+
+def emit_mode(base, site_rva, iat_rva):
+    """Clone of the `01A2E551` thunk: native when the stock TLS renderer context (RDI) is null."""
+    t = _Raw(base)
+    t.emit("4885ff")                    # test rdi,rdi
+    t.emit("740a")                      # null context -> native arm (skips the 10-byte stock replay)
+    t.jump(_pe(MODE_STOCK), b"\xe8")    # stock call
+    t.jump(site_rva + 5)
+    t.rip(b"\x48\x8d\x3d", 0)           # rdi = image base ; esi = mode (0xC0) untouched
+    t.rip(b"\xff\x15", iat_rva)
+    t.emit("84c075020f0b")              # false -> UD2
+    t.jump(site_rva + 5)
+    return t.code
+
+
+def emit_finish(base, site_rva, iat_rva):
+    """Clone of the `01A2E599` thunk: native when `tls[idx]+0x1318 == 0` (no stock renderer context)."""
+    t = _Raw(base)
+    t.emit("65488b042558000000")        # mov rax,gs:[58h]
+    t.rip(b"\x8b\x0d", TLS_INDEX_RVA)   # mov ecx,[tls index]
+    t.emit("488b04c84883b81813000000")  # mov rax,[rax+rcx*8] ; cmp qword [rax+1318h],0
+    t.emit("740a")
+    t.jump(_pe(FINISH_STOCK), b"\xe8")
+    t.jump(site_rva + 5)
+    t.emit("4889fe")                    # rsi = timing owner (stock RDI)
+    t.rip(b"\x48\x8d\x15", TICK_RVA)    # rdx = clock stub
+    t.rip(b"\x48\x8d\x3d", 0)           # rdi = image base
+    t.rip(b"\xff\x15", iat_rva)
+    t.emit("84c075020f0b")
+    t.jump(site_rva + 5)
+    return t.code
+
+
+def emit_guard(base, window, iat):
+    """Clone of attach_ps5_prim_agcdirect.emit_guard for the third copy."""
+    elf, original = window
+    t = _Thunk(base, _pe(elf), original, {"guard": iat})
+    if window == WEAK:
+        save = bytes(t.code)
+        t.code.clear()
+        t.rel("48833d", _pe(WEAK_CELL) - 1)   # same cmp, evaluated once
+        t.emit("00")
+        t.rel("0f84", _pe(WEAK_FALL))
+        t.emit(save)
+    t.image()
+    if window in (CLEANUP, CLEANUP2):
+        t.emit(b"\xbe" + struct.pack("<I", (CLEANUP, CLEANUP2).index(window)))
+    t.call("guard")
+    t.emit("84c0")
+    t.rel("0f84", "reject")
+    t.restore()
+    if window == WEAK:
+        t.resume(WEAK_TAKEN)
+    else:
+        t.replay(3, 7)
+    return t.finish()
+
+
+def install_third_finish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
+    """Append checked thunks; every window is byte-checked against the stock image first."""
+    _check_calls()
+    for elf, original in WINDOWS:
+        expected = bytes.fromhex(original)
+        if read_instructions(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected third-finish bytes at ELF {elf:#010x}")
+    iats = {
+        WEAK: export_iat_rva(EXPORT_WRAPPER),
+        CLEANUP: export_iat_rva(EXPORT_CLEANUP),
+        CLEANUP2: export_iat_rva(EXPORT_CLEANUP),
+    }
+    for window in (WEAK, CLEANUP, CLEANUP2):
+        elf, original = window
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(emit_guard(base, window, iats[window]))
+        app_retarget(_pe(elf), original, base, b"\xe9")
+    for window, emit, export in ((MODE, emit_mode, EXPORT_MODE), (FINISH, emit_finish, EXPORT_FINISH)):
+        elf, original = window
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(emit(base, _pe(elf), export_iat_rva(export)))
+        app_retarget(_pe(elf), original, base, b"\xe9")
+    return 5
