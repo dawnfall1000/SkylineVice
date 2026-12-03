@@ -4627,10 +4627,12 @@ pub unsafe extern "sysv64" fn skylinevice_begin_regular_frame(
     timing_owner: usize,
     tick: SampleTitleTick,
 ) -> i32 {
-    effect_bridge_result("regular frame begin", || {
+    let status = effect_bridge_result("regular frame begin", || {
         Ok(i32::from(unsafe { begin_owned_frame(image, timing_owner, tick, true) }?))
     })
-    .unwrap_or(-1)
+    .unwrap_or(-1);
+    unsafe { crate::startup_witness_trace::regular_begin(image, status) };
+    status
 }
 
 /// Keep ordinary fence back-pressure quiet unless per-frame tracing is on.

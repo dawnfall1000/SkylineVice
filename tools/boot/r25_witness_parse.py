@@ -17,9 +17,8 @@ Usage:
 
 Output columns: pkg, site_elf, tag, status, lines, tids, first, distinct,
 unreadable, call_site, r24_open_rows, r24_kinds, r24_note.
-status: observed | armed-silent | not-armed | native (Rust trace only).
-``armed-silent`` is only evidence of "not reached" if the boot reached the
-menu (see the printed run summary: last game state, regular begin results).
+status: observed | armed-silent | not-armed | native | native-silent.
+Silence does not prove a site is unreachable; check how far the boot got.
 """
 from __future__ import annotations
 
@@ -32,8 +31,10 @@ import sys
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 
-LINE = re.compile(r"R25W\s+pkg=(\S+)\s+site=([0-9A-Fa-f]{8})\s+tag=(\S+)(.*)")
-NOT_ARMED = re.compile(r"R25W_NOT_ARMED\s+pkg=(\S+)\s+site=([0-9A-Fa-f]{8})\s+tag=(\S+)(.*)")
+LINE = re.compile(r"^\s*R25W\s+pkg=(\S+)\s+site=([0-9A-Fa-f]{8})\s+tag=(\S+)(.*)$")
+NOT_ARMED = re.compile(r"^\s*R25W_NOT_ARMED\s+pkg=(\S+)\s+site=([0-9A-Fa-f]{8})\s+tag=(\S+)(.*)$")
+ARMED = re.compile(r"^\s*R25W_WITNESS_ARMED\s*$")
+STATE = re.compile(r"[0-9A-Fa-f]{1,8}")
 FIELD = re.compile(r"(\w+)=(\S*)")
 HEX8 = re.compile(r"\b(?:0x)?([0-9A-Fa-f]{8})\b")
 # Fields that identify a value (others are context such as tid/hit).
@@ -150,8 +151,28 @@ def main() -> int:
             # an R25W format string. That is not an executed breakpoint. Do
             # not require column 0: native stderr can interleave with R25W.
             if m and ".printf" not in raw[:m.start()]:
+        data = path.read_bytes()
+        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+            encoding = "utf-16"
+        elif data[1:2] == b"\0":
+            encoding = "utf-16-le"
+        else:
+            encoding = "utf-8-sig"
+        for raw in data.decode(encoding, errors="replace").splitlines():
+            # CDB prints the literal .printf template in its breakpoint listing.
+            if ARMED.fullmatch(raw):
+                armed_marker = True
+            m = NOT_ARMED.match(raw)
+            if m:
+                not_armed[(m.group(1), m.group(2).upper(), m.group(3))] = m.group(4).strip()
+                continue
+            m = LINE.match(raw)
+            if m:
                 key = (m.group(1), m.group(2).upper(), m.group(3))
-                hits.setdefault(key, []).append(parse_fields(m.group(4)))
+                fields = parse_fields(m.group(4))
+                if key == ("g7", "0449A4A3", "game_state") and not STATE.fullmatch(fields.get("state", "")):
+                    continue
+                hits.setdefault(key, []).append(fields)
 
     manifest = []
     if args.manifest.exists():
@@ -163,9 +184,10 @@ def main() -> int:
     keys: "OrderedDict[tuple, str]" = OrderedDict()
     for r in manifest:
         tag = r["tag"] + ("_ret" if r["role"] == "return" and not r["tag"].endswith("_ret") else "")
-        keys.setdefault((r["pkg"], r["site_elf"].upper(), tag if r["role"] == "return" else r["tag"]), "armed")
+        origin = "native" if r["role"] == "native" else "armed"
+        keys.setdefault((r["pkg"], r["site_elf"].upper(), tag), origin)
     for k in hits:
-        keys.setdefault(k, "native")
+        keys.setdefault(k, "unlisted")
     for k in not_armed:
         keys.setdefault(k, "armed")
 
@@ -173,9 +195,11 @@ def main() -> int:
     for (pkg, site, tag), origin in keys.items():
         lines = hits.get((pkg, site, tag), [])
         if lines:
-            status = "native" if origin == "native" and all(l.get("src") == "native" for l in lines) else "observed"
+            status = "native" if all(l.get("src") == "native" for l in lines) else "observed"
         elif (pkg, site, tag) in not_armed:
             status = "not-armed"
+        elif origin == "native":
+            status = "native-silent"
         else:
             status = "armed-silent"
         first = lines[0] if lines else {}
@@ -223,9 +247,13 @@ def main() -> int:
     print(f"wrote {args.out}: {len(out_rows)} rows {dict(by_status)}; witness armed marker: {armed_marker}")
     # Run context for interpreting armed-silent rows.
     states = [l.get("state") for l in hits.get(("g7", "0449A4A3", "game_state"), [])]
-    begins = [l.get("al") for l in hits.get(("g2", "0113C928", "regular_begin_result"), [])]
+    begin = hits.get(("g2", "0113C928", "regular_begin_result"), [])
+    begins = [l["al"] for l in begin if "al" in l]
+    decisions = [l["status"] for l in begin if l.get("phase") == "owner_return" and "status" in l]
     print(f"game states seen: {states}")
     print(f"regular begin AL sequence: {begins}")
+    if decisions:
+        print(f"regular begin native decisions (before stock tail): {decisions}")
     if not armed_marker:
         print("WARNING: R25W_WITNESS_ARMED not seen; the profile did not load completely", file=sys.stderr)
     return 0

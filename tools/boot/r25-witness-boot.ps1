@@ -10,18 +10,22 @@
 param(
     [string]$Batch = 'r25-witness',
     [ValidateRange(60, 3600)][int]$Seconds = 900,
-    [string]$Worktree = 'D:/SkylineVice-wt/r21'
+    [string]$Worktree = 'D:/SkylineVice-wt/r21',
+    [switch]$CdbHot
 )
 $ErrorActionPreference = 'Stop'
 Set-Location D:/SkylineVice
 $pe = 'D:/SkylineVice/target/wk-integ-r21/retail.exe'
 $gen = Join-Path $Worktree 'tools/boot/r25_witness_gen.py'
-$cdbProfile = Join-Path $Worktree 'tools/boot/r25-witness.cdb'
-# Regenerate against the exact staged PE: sites patched since generation are re-pinned
-# (patch start) and anything inside a patch is refused instead of corrupting it.
-py -3.12 -I $gen --pe $pe --out $cdbProfile --manifest (Join-Path $Worktree 'tools/boot/r25-witness-manifest.tsv')
-if ($LASTEXITCODE) { throw 'r25 witness generation reported errors; fix the spec before booting' }
+$cdbProfile = "D:/SkylineVice/target/r25-witness-$Batch.cdb"
+$manifest = "D:/SkylineVice/target/r25-witness-manifest-$Batch.tsv"
 if (Test-Path "target/ps5-boot-native-menu-$Batch") { throw "stage target/ps5-boot-native-menu-$Batch exists" }
+# Use native traces for hot sites with installed owners unless the exact
+# debugger-side observations (e.g. post-return AL) are required.
+$nativeHot = @()
+if (-not $CdbHot) { $nativeHot += '--native-hot' }
+py -3.12 -I $gen --pe $pe --out $cdbProfile --manifest $manifest @nativeHot
+if ($LASTEXITCODE) { throw 'r25 witness generation reported errors; fix the spec before booting' }
 
 Remove-Item Env:SKYLINEVICE_ROW189_VEHICLE_CUTS -ErrorAction SilentlyContinue
 Remove-Item Env:SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET -ErrorAction SilentlyContinue
@@ -29,7 +33,7 @@ Remove-Item Env:SV_INPUT_NO_KEYBOARD -ErrorAction SilentlyContinue
 Remove-Item Env:SV_INPUT_SCRIPT -ErrorAction SilentlyContinue
 Remove-Item Env:APS5_PAD_SCRIPT -ErrorAction SilentlyContinue
 Remove-Item Env:APS5_PAD_SCRIPT_LIVE -ErrorAction SilentlyContinue
-$env:SKYLINEVICE_TRACE_WITNESS = '1'          # native R25W lines (g1 g9 g11)
+$env:SKYLINEVICE_TRACE_WITNESS = '1'          # native R25W lines (including migrated hot sites)
 $env:SKYLINEVICE_TRACE_RENDERER_FRAMES = '1'  # g2 begin/finish receipts
 $env:APS5_TRACE_AUDIOOUT = '1'                # g13 title PCM
 $env:APS5_TRACE_AUDIOOUT2 = '1'
@@ -40,5 +44,5 @@ $env:SV_INPUT_RECORD = "D:/SkylineVice/target/ps5-menu-$Batch.pad-record.txt"
     -PrebuiltPe ./target/wk-integ-r21/retail.exe -PrebuiltDll ./target/wk-integ-r21/skylinevice_arena.dll `
     -LibsDir ./target/wk-integ-r21/libs -TraceAudio -ExtraCdb $cdbProfile
 py -3.12 -I (Join-Path $Worktree 'tools/boot/r25_witness_parse.py') "D:/SkylineVice/target/ps5-menu-$Batch.log" `
-    --manifest (Join-Path $Worktree 'tools/boot/r25-witness-manifest.tsv') `
+    --manifest $manifest `
     --out "D:/SkylineVice/target/census/r25-witness-values-$Batch.tsv"

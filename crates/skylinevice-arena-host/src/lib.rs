@@ -535,9 +535,18 @@ pub unsafe extern "sysv64" fn skylinevice_engine_heap_slab(
         return 0;
     }
     let hint = unsafe { bump.read() };
+    let witness = startup_witness_trace::heap_slab_claim(hint, bytes, kind);
     match sv_core::startup_heap_slab::claim(hint, bytes, kind) {
         Ok(base) => {
             unsafe { out.write(base) };
+            if let Some((hit, tid)) = witness {
+                startup_witness_trace::emit(
+                    "g14",
+                    0x0847_ECCB,
+                    "heap_slab_rejoin",
+                    format_args!("tid={tid:x} hit={hit:x} phase=out_published ptr={base:016x}"),
+                );
+            }
             1
         }
         Err(error) => {
