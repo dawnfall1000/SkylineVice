@@ -116,6 +116,10 @@ def install_row180_passtables(scene_code, scene_code_rva, export_iat_rva,
         t.restore()
         t.replay()
         emitted.extend(t.finish())
+        if site == COLOR:
+            # Terminal guard marker: a debugger that blindly advances past UD2
+            # must not execute the adjacent SR bind thunk with ColorPicker's live-ins.
+            emitted.extend(b'\xeb\xfc')  # JMP back to the just-emitted UD2
         patches.append((_pe(site), raw.hex(), base, b'\xe9'))
     for patch in patches:
         app_retarget(*patch)
