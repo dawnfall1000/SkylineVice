@@ -59,6 +59,7 @@ class W:
     expect: str | None = None  # substring of "mnemonic op_str"
     note: str = ""
     raw_cmd: str | None = None  # fully custom command (already escaped for the bp string)
+    post_budget: int = 1  # bounded separately; not every pre-call hit returns
 
 
 def G(va: int) -> str:
@@ -341,7 +342,10 @@ def spec() -> list[W]:
         a(W("g9", va, "keyedtarget_040C3AA0_return", "call", expect="call 0x386a690"))
     a(W("g9", 0x041FDD03, "keyedtarget_storage_depth_caller", "call", expect="call 0x386a690"))
     a(W("g9", 0x0184DE42, "aux_color_view_0184DE42", "call", expect="call 0x1bc71c0"))
-    a(W("g9", 0x0386A7B4, "aux_color_view_0386A7B4", "call", expect="call 0x1bc71c0"))
+    a(W("g9", 0x0386A7B4, "aux_color_view_0386A7B4", "call", expect="call 0x1bc71c0",
+        fields=[q("outer_rva", "poi(@rbp+8)-retail"), d("view_wh", "dwo(@rdi+0x38)")]
+        + cells(("extent_w", 0x0BF02F94, "d"), ("extent_h", 0x0BF02F98, "d")),
+        post_fields=[q("backing", "@r14"), q("view_body", "poi(@rax+0x20)")]))
     for va in (0x064EF65F, 0x064EF695, 0x064EF6CF):
         a(W("g9", va, "texture_backing_064EF4E0", "call"))
     a(W("g9", 0x002EDACE, "borrowed_stream_head", expect="mov rdi, qword ptr [rip",
@@ -387,12 +391,14 @@ def spec() -> list[W]:
             # cannot close all of them without the 014C9990 caller/recipe.
             fields = [q("factory_return", "poi(@rbp+8)-retail"),
                       q("source", "poi(@rbp-0x50)"),
+                      d("root_count", "dwo(@rsi+8)"), d("stride_word", "wo(@rsi+0xc)"),
                       d("first", "dwo(@rdx)"), d("count", "dwo(@rdx+4)"),
                       d("kind", "dwo(@rdx+8)")]
             post_fields = [q("factory_return", "poi(@rbp+8)-retail"),
                            q("aux_slot", "poi(poi(@rbx+0x28)+0x18)")]
+        budget = 4 if va == 0x014C9BB4 else 1
         a(W("g14", va, "resource_primitive_caller", "call", fields=fields, post_fields=post_fields,
-            budget=4 if va == 0x014C9BB4 else 1))
+            budget=budget, post_budget=budget))
     a(W("g14", 0x0847EC62, "heap_slab_claim", budget=4, expect="mov rax, qword ptr [rip",
         fields=[q("rbx", "@rbx"), d("r14d", "@r14d")] + cells(("qAAF1C00", 0x0AAF1C00, "q"))))
     a(W("g14", 0x0847ECCB, "heap_slab_rejoin", budget=4, expect="mov rax, qword ptr [rbp - 0x28]",
@@ -429,7 +435,11 @@ def spec() -> list[W]:
     a(W("g14", 0x03006A6B, "surviving_cache_residency", expect="mov r8, qword ptr [rbx]",
         fields=[q("rbx", "@rbx"), q("r8", "poi(@rbx)")]))
     a(W("g14", 0x0184DDFE, "borrowed_owner_frame_texture", "call", expect="call 0x1bcbcd0",
-        fields=dump("cfg", "@rcx", 6)))
+        budget=2, post_budget=2,
+        fields=dump("cfg", "@rcx", 4) + [d("cfg20", "dwo(@rcx+0x20)"), d("cfg24", "by(@rcx+0x24)"),
+            d("fixed", "by(@rbx+0x71)"), q("owner", "@rbx"), q("handle", "poi(@rbx+0x60)"),
+            q("resolved", "poi(@rbx+0x48)"), d("view_wh", "dwo(@rsi)"), d("desc_tail", "dwo(@rsi+0xa)")],
+        post_fields=[q("owner", "@rbx"), d("fixed", "by(@rbx+0x71)")]))
     # ---------------------------------------------------------------- second batch: remaining open witness rows
     # Generic capture: a call site logs arguments/target and its return; any other site logs registers.
     for pkg, sites, tag in EXTRA_AUTO:
@@ -761,7 +771,7 @@ class Emitter:
             ret = w.site + ins.size
             rins = decode(self.elf, ret)
             pf = [q("rax", "@rax")] + list(w.post_fields)
-            self.emit_bp(w, ret, w.tag + "_ret", pf, 1, None, rins, "return")
+            self.emit_bp(w, ret, w.tag + "_ret", pf, w.post_budget, None, rins, "return")
 
 
 PCM_BLOCK = r'''$$ g13 title PCM probe removed: its bp command does not parse under the condensed include and halted two runs.
