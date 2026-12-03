@@ -61,6 +61,9 @@ const EFFECT_CELL: usize = 0x0B3F_4EB8;
 const SELECTOR_CELL: usize = 0x0B3F_4EC0;
 const VERTEX_CELL: usize = 0x0B3F_4F20;
 const BANK_CELL: usize = 0x0B3F_4FA0;
+#[path = "startup_weathering_args.rs"]
+pub(crate) mod indirect_args;
+
 const NAME: &str = "weathering";
 // Variations the stock loop at 0252F993 reads through `+C78`: the bank technique's 128
 // slots, and only variations 1 and 2 of the auxiliary technique (`0252FA63`, `0252FAB9`:
