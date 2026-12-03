@@ -303,6 +303,8 @@ mod startup_row189_rest;
 mod startup_row180_c26;
 #[path = "sched/startup_row180_c26_planner.rs"]
 mod startup_row180_c26_planner;
+#[path = "sched/startup_row180_c26_readers3.rs"]
+mod startup_row180_c26_readers3;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "prim/startup_toolkit_ops.rs"]
 mod startup_toolkit_ops;

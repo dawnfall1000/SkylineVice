@@ -32,7 +32,7 @@ import installers.sched.attach_ps5_row180_c26 as base
 import installers.sched.attach_ps5_row180_c26_planner as plan
 from tests.sched.test_ps5_row180_ph_g1 import elf_reader, pe_reader
 
-REPO = _SV_ROOT
+REPO = Path(os.environ.get("SKYLINEVICE_FIXTURE_REPO", _SV_ROOT))
 PE = 0x10000
 SCENE = 0x10000000
 IAT = SCENE + 0x8000
@@ -66,19 +66,20 @@ def preflight():
             n, code, patches = install(read)
             assert n == len(patches) == 5, n
             built.append((code, patches))
-            # No overlap with the base C26 windows once REPLACED_GUARDS are dropped, and every
-            # replaced guard really exists in the base set (so the union is meaningful).
+            # The catalog retains provenance; the emitted base windows must already
+            # exclude the planner and readers3 replacements. Do not mask an overlap
+            # by filtering the actual output or merging duplicate starts into a dict.
+            from installers.sched import attach_ps5_row180_c26_readers3 as readers3
+            replaced = plan.REPLACED_GUARDS | readers3.REPLACED_GUARDS
+            assert replaced <= {site for site, _, _ in base.GUARDS}
             base_patches, _ = base._build(SCENE + 0x100000, lambda s: IAT, read)
-            base_sites = {rva - PE: len(bytes.fromhex(orig)) for rva, orig, _, _ in base_patches}
-            assert plan.REPLACED_GUARDS <= base_sites.keys(), plan.REPLACED_GUARDS - base_sites.keys()
-            kept = {s: n for s, n in base_sites.items() if s not in plan.REPLACED_GUARDS}
-            mine = {rva - PE: len(bytes.fromhex(orig)) for rva, orig, _, _ in patches}
-            ranges = sorted((s, s + n) for s, n in {**kept, **mine}.items())
+            assert not ({rva - PE for rva, *_ in base_patches} & replaced)
+            third = []
+            readers3.install_row180_c26_readers3(bytearray(), SCENE, lambda _: IAT,
+                lambda *p: third.append(p), read, enable=True)
+            ranges = sorted((rva, rva + len(bytes.fromhex(orig)))
+                for rva, orig, *_ in [*base_patches, *patches, *third])
             assert all(a[1] <= b[0] for a, b in zip(ranges, ranges[1:])), "overlapping windows"
-            # The old guards at the replaced sites would overlap the 34-byte setter windows.
-            assert any(
-                s < t + n and t < s + base_sites[s] for s in plan.REPLACED_GUARDS for t, n in mine.items()
-            )
             # Corrupting any byte class of any window (first, middle, last, rejoin anchor) refuses
             # atomically.
             for rva, original, _, _ in patches:

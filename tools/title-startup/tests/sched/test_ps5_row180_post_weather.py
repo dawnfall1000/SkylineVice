@@ -13,19 +13,22 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 import ctypes as c
+import os
 from pathlib import Path
 import struct
 import sys
 
 from installers.sched.attach_ps5_row188_189 import _pe
-from tests.prim.test_ps5_prim_agcdirect import ROOT, observations
+from tests.prim.test_ps5_prim_agcdirect import observations
+
+ROOT = Path(os.environ.get("SKYLINEVICE_FIXTURE_REPO", _SV_ROOT))
 
 OUT = ROOT / 'target/wk-postweather'
 
 
 def test_four_c11_aliases():
-    from installers.sched.attach_ps5_row180_post_weather import ANCHORS, CUTS, EXPORTS, install_row180_post_weather
-    expected = {a: bytes.fromhex(h) for a, h in (ANCHORS | CUTS).items()}
+    from installers.sched.attach_ps5_row180_post_weather import ANCHORS, CUTS, EXPORTS, READS, RETIRES, install_row180_post_weather
+    expected = {a: bytes.fromhex(h) for a, h in (ANCHORS | CUTS | READS | RETIRES).items()}
     for path, is_elf in ((ROOT/'_decomp/ps5-retail/eboot.elf', True),
                          (ROOT/'target/ps5-boot-current/retail.exe', False),
                          (ROOT/'target/wk-integ-r13/retail.exe', False)):
@@ -52,7 +55,7 @@ def test_four_c11_aliases():
                 continue
             raise AssertionError(f'mutated {addr:x}+{idx} accepted')
     code, patches = run(expected)
-    assert len(patches) == 4
+    assert len(patches) == len(CUTS) + len(READS) + len(RETIRES)
     k = c.WinDLL('kernel32', use_last_error=True)
     k.VirtualAlloc.argtypes = c.c_void_p, c.c_size_t, c.c_ulong, c.c_ulong
     k.VirtualAlloc.restype = c.c_void_p
@@ -79,12 +82,12 @@ def test_four_c11_aliases():
     for a in (0x01BC9700, 0x01BC9780):
         emit(_pe(a), rel('488d05',_pe(a),state)+bytes.fromhex(stock))
     epilogue = '4889ec5d5e5fc3'
-    trap_resume = entry+0x400
+    trap_resume = entry+0x800
     emit(trap_resume, 'b8db000000'+epilogue)
     traps = set()
     for idx, (site, _, dst, opcode) in enumerate(patches):
         assert opcode == b'\xe9'
-        emit(site, rel('e9', site, dst)); emit(site+5, epilogue)
+        emit(site, rel('e9', site, dst)); emit(site+len(bytes.fromhex(patches[idx][1])), epilogue)
         end = patches[idx+1][2] if idx+1 < len(patches) else srva+len(code)
         assert code[end-srva-2:end-srva] == b'\x0f\x0b'
         traps.add(image+end-2)
@@ -97,7 +100,7 @@ def test_four_c11_aliases():
     cookie = k.AddVectoredExceptionHandler(1, veh)
     assert cookie
     try:
-        for idx, (site, *_rest) in enumerate(patches):
+        for idx, (site, *_rest) in enumerate(patches[:len(CUTS)]):
             at = entry+idx*0x80
             def invoke(matched):
                 b = bytes.fromhex('5756554889e54883ec10')
@@ -123,17 +126,43 @@ def test_four_c11_aliases():
             assert invoke(False) == 0x13 and cells[1] == 0
             cells[0] = 2
             assert invoke(True) == 0xdb
+        reg_to_rax = {13: "4c89e8", 12: "4c89e0", 8: "4c89c0", 9: "4c89c8", 15: "4c89f8"}
+        epilogue = '415f415e415d415cc3'
+        emit(trap_resume, 'b8db000000'+epilogue)
+        root = 0x1122330444332211
+        for idx, (site, original, dst, _) in enumerate(patches[len(CUTS):], start=len(CUTS)):
+            raw = bytes.fromhex(original)
+            assert raw[:2] == b"\x4c\x8b" and raw[2] & 0xC7 == 5
+            reg = 8 + ((raw[2] >> 3) & 7)
+            emit(site, rel("e9", site, dst))
+            cell = site + 7 + struct.unpack_from('<i', raw, 3)[0]
+            at = entry+idx*0x80
+            b = bytes.fromhex('4154415541564157') + imm('49be', root)
+            emit(at, b + rel('e9', at+len(b), site))
+            emit(site+7, reg_to_rax[reg]+epilogue)
+            invoke = c.WINFUNCTYPE(c.c_uint64)(image+at)
+            emit(cell, struct.pack('<Q', 0x0123456789ABCDEF), 4)
+            cells[0] = 0
+            assert invoke() == 0x0123456789ABCDEF
+            assert list(cells[1:6]) == [image, site-0x10000,
+                                       root if site-0x10000 in RETIRES else 0, 0, 0]
+            emit(cell, bytes(8), 4)
+            cells[0] = 1
+            assert invoke() == 0
+            cells[0] = 2
+            assert invoke() == 0xdb
         assert set(hits) == traps
     finally:
         k.RemoveVectoredExceptionHandler(cookie)
         k.VirtualFree(image, 0, 0x8000)
-    print('ELF/baseline/r13 and mutation checks; four emitted x64 native/replay/reject paths')
+    print('ELF/baseline/r13 and mutation checks; 12 emitted x64 producer/access/teardown paths')
 
 
 if __name__ == '__main__':
     test_four_c11_aliases()
     if len(sys.argv) == 2:
         pe = Path(sys.argv[1])
-        from installers.sched.attach_ps5_row180_post_weather import CUTS
-        assert observations(pe, False, [(a, 1) for a in CUTS]) == [b'\xe9'] * len(CUTS)
-        print(f'{pe.name}: four attached JMPs read back')
+        from installers.sched.attach_ps5_row180_post_weather import CUTS, READS, RETIRES
+        sites = CUTS | READS | RETIRES
+        assert observations(pe, False, [(a, 1) for a in sites]) == [b'\xe9'] * len(sites)
+        print(f'{pe.name}: {len(sites)} attached JMPs read back')
