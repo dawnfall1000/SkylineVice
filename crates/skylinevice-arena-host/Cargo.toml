@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 anyhow = "1"
 ash = "0.38"
 sv-av = { path = "../sv-av" }
+sv-input = { path = "../sv-input" }
 sv-core = { path = "../sv-core" }
 sv-vkcore = { path = "../sv-vkcore" }
 sv-stream-bridge = { path = "../sv-stream-bridge" }

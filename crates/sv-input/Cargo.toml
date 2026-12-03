@@ -1,0 +1,9 @@
+[package]
+name = "sv-input"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+sdl3 = { version = "=0.23.0", features = ["build-from-source-static", "hidapi"] }
+crossbeam-queue = "=0.3.14"
