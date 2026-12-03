@@ -5,7 +5,7 @@
 mod fixture;
 
 use crate::vk_device::with_startup_device;
-use crate::startup_default_textures::DefaultTexture;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};

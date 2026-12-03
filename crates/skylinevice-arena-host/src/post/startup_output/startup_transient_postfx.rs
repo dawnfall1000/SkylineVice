@@ -7,7 +7,7 @@ use crate::startup_output::startup_transient_transition::acquire_transient_textu
 use crate::startup_output::startup_transient_transition::publish_transient_texture;
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use crate::vk_device::with_startup_device;
-use crate::startup_default_textures::DefaultTexture;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use crate::startup_postfx_lut_resources::{LutVolumeSpec, create_lut_volume};
 use anyhow::{Context, Result, ensure};
 use ash::vk;

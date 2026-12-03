@@ -54,9 +54,7 @@ mod startup_deadeye_targets;
 #[path = "post/startup_decoration_resources.rs"]
 mod startup_decoration_resources;
 use sv_effects::startup_default_tail;
-#[allow(dead_code)] // The general 2D batch API is retained for later producers.
-#[path = "effects/startup_default_textures.rs"]
-mod startup_default_textures;
+use sv_vkcore::startup_default_textures;
 #[path = "post/startup_texture_compression.rs"]
 mod startup_texture_compression;
 #[path = "prim/startup_txd_view.rs"]

@@ -4,6 +4,7 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 pub mod startup_default_clear;
+pub mod startup_default_textures;
 pub mod startup_fixed_state_presets;
 pub mod startup_scene_mips;
 pub mod startup_targets;

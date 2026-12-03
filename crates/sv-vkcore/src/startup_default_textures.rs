@@ -2,14 +2,14 @@ use crate::vk_upload::ImageUploadContext;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 
-pub(crate) struct DefaultTextureInput<'a> {
+pub struct DefaultTextureInput<'a> {
     pub format: vk::Format,
     pub extent: vk::Extent2D,
     pub pixels: &'a [u8],
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum SampledDefaultTextureShape {
+pub enum SampledDefaultTextureShape {
     D1,
     /// One-dimensional R8 storage exposed as an alpha-only sampled view.
     D1Alpha,
@@ -21,7 +21,7 @@ pub(crate) enum SampledDefaultTextureShape {
     CubeArray(u32),
 }
 
-pub(crate) struct SampledDefaultTextureInput<'a> {
+pub struct SampledDefaultTextureInput<'a> {
     pub format: vk::Format,
     pub extent: vk::Extent3D,
     pub shape: SampledDefaultTextureShape,
@@ -35,7 +35,7 @@ pub(crate) struct SampledDefaultTextureInput<'a> {
 /// Serialize host access to its graphics queue. Keep the device live until the
 /// upload and images are destroyed. Use the images on this queue and retire all
 /// GPU uses before drop.
-pub(crate) unsafe fn upload_default_textures(
+pub unsafe fn upload_default_textures(
     context: &ImageUploadContext<'_>,
     inputs: &[DefaultTextureInput<'_>],
 ) -> Result<PendingDefaultTextures> {
@@ -62,7 +62,7 @@ pub(crate) unsafe fn upload_default_textures(
 /// access to the graphics queue and keep the device live until the upload and
 /// images are destroyed. Use the images on this queue and retire all GPU uses
 /// before drop.
-pub(crate) unsafe fn upload_sampled_default_textures(
+pub unsafe fn upload_sampled_default_textures(
     context: &ImageUploadContext<'_>,
     inputs: &[SampledDefaultTextureInput<'_>],
 ) -> Result<PendingDefaultTextures> {
@@ -75,7 +75,7 @@ pub(crate) unsafe fn upload_sampled_default_textures(
 /// The queue, device and resource lifetime requirements of
 /// `upload_sampled_default_textures` apply. If `image_cube_array_enabled` is true,
 /// `context.device` must have been created with `imageCubeArray` enabled.
-pub(crate) unsafe fn upload_sampled_default_textures_with_cube_arrays(
+pub unsafe fn upload_sampled_default_textures_with_cube_arrays(
     context: &ImageUploadContext<'_>,
     inputs: &[SampledDefaultTextureInput<'_>],
     image_cube_array_enabled: bool,
@@ -388,7 +388,7 @@ unsafe fn begin_command(device: &Device, pool: vk::CommandPool) -> Result<vk::Co
     }
 }
 
-pub(crate) struct PendingDefaultTextures {
+pub struct PendingDefaultTextures {
     device: Device,
     images: Vec<DefaultTexture>,
     staging: Option<HostBuffer>,
@@ -399,7 +399,7 @@ pub(crate) struct PendingDefaultTextures {
 
 impl PendingDefaultTextures {
     /// Poll the real submission fence. A successful poll yields the images once.
-    pub(crate) fn try_finish(&mut self) -> Result<Option<Vec<DefaultTexture>>> {
+    pub fn try_finish(&mut self) -> Result<Option<Vec<DefaultTexture>>> {
         if !self.submitted
             || !unsafe { self.device.get_fence_status(self.fence) }
                 .context("poll startup sampled texture fence")?
@@ -410,7 +410,7 @@ impl PendingDefaultTextures {
     }
 
     /// Wait for a producer that must finish its texture before returning.
-    pub(crate) fn wait(mut self) -> Result<Vec<DefaultTexture>> {
+    pub fn wait(mut self) -> Result<Vec<DefaultTexture>> {
         ensure!(self.submitted, "missing startup sampled texture submission");
         unsafe { self.device.wait_for_fences(&[self.fence], true, u64::MAX) }
             .context("wait for startup sampled texture upload")?;
@@ -449,7 +449,7 @@ impl Drop for PendingDefaultTextures {
     }
 }
 
-pub(crate) struct DefaultTexture {
+pub struct DefaultTexture {
     device: Device,
     image: vk::Image,
     memory: vk::DeviceMemory,
@@ -458,11 +458,11 @@ pub(crate) struct DefaultTexture {
 }
 
 impl DefaultTexture {
-    pub(crate) fn sampled_view(&self) -> vk::ImageView {
+    pub fn sampled_view(&self) -> vk::ImageView {
         self.view
     }
 
-    pub(crate) fn image(&self) -> vk::Image {
+    pub fn image(&self) -> vk::Image {
         self.image
     }
 
@@ -502,7 +502,7 @@ impl DefaultTexture {
 
     /// Create a texture and view using the renderer's device-local allocator.
     /// The caller validates image support and compatible view geometry.
-    pub(crate) unsafe fn create_sampled(
+    pub unsafe fn create_sampled(
         device: &Device,
         memory: &vk::PhysicalDeviceMemoryProperties,
         image_info: &vk::ImageCreateInfo<'_>,

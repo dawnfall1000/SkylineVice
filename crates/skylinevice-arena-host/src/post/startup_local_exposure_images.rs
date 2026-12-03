@@ -1,7 +1,7 @@
 //! Device-local grid and luminance images produced by LocalExposure.
 
 use crate::vk_device::with_startup_device;
-use crate::startup_default_textures::DefaultTexture;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
