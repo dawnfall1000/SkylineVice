@@ -5,56 +5,15 @@
 use crate::startup_guard_log::effect_bridge_result;
 use super::{
     startup_effect_registry::{self, Source, read_name},
-    startup_full_effect_mount::{effect_readiness, full_effects},
+    startup_full_effect_mount::full_effects,
     startup_indirect_lighting::selectors_are_native,
     startup_row180_intern_alt,
-    startup_row180_passtables::{self, Slots},
+    startup_row180_passtables,
     startup_row180_recipe_effects::{self as recipe, EFFECT, RECIPES},
 };
-use crate::startup_effect_host::EffectHost;
-use crate::startup_effect_readiness::EffectReadiness;
+use crate::sched::effect_services::SchedEffectHost;
+pub(crate) use crate::sched::effect_services::retain_effect;
 use anyhow::{Context, Result};
-use std::sync::Arc;
-
-pub(crate) struct ArenaEffectHost;
-
-impl EffectHost for ArenaEffectHost {
-    fn readiness(&self, name: &str) -> Result<Arc<EffectReadiness>> {
-        effect_readiness(name)
-    }
-
-    fn full_readiness(&self, name: &str) -> Result<Arc<EffectReadiness>> {
-        full_effects()?.prepare_effect(name)
-    }
-
-    fn register_effect(
-        &self,
-        image: usize,
-        address: usize,
-        ready: Arc<EffectReadiness>,
-        name: &'static str,
-    ) -> Result<()> {
-        startup_row180_intern_alt::register_effect(image, address, ready, name)
-    }
-}
-
-pub(crate) fn retain_effect(
-    image: usize,
-    name: &'static str,
-    required: &[(u32, usize)],
-) -> Result<usize> {
-    retain_effect_slots(image, name, required, &[])
-}
-
-/// See `startup_row180_passtables::retain_effect_slots_with`.
-pub(crate) fn retain_effect_slots(
-    image: usize,
-    name: &'static str,
-    required: &[(u32, usize)],
-    slots: Slots<'_>,
-) -> Result<usize> {
-    startup_row180_passtables::retain_effect_slots_with(&ArenaEffectHost, image, name, required, slots)
-}
 
 /// Copy the first published key for a known record without dereferencing any
 /// guest pointer. Consumers must select the actual pass row independently.
@@ -118,7 +77,7 @@ pub unsafe extern "sysv64" fn skylinevice_effect_registry_lookup(
 
 
 fn try_sr(image: usize, failure: usize) -> usize {
-    match std::panic::catch_unwind(|| recipe::retain(&ArenaEffectHost, image, EFFECT, RECIPES)) {
+    match std::panic::catch_unwind(|| recipe::retain(&SchedEffectHost, image, EFFECT, RECIPES)) {
         Ok(Ok(addr)) => addr,
         Ok(Err(err)) => {
             eprintln!("SkylineVice row 180 recipe effect {EFFECT}: {err:#}");

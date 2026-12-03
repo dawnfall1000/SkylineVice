@@ -2,10 +2,9 @@
 use super::{
     DepthOnlyState, RasterPreset, StartupColorState, WORKER_CONTEXT, effect_bridge_result,
     skylinevice_bind_startup_unlit_draw,
-    startup_row180_effect_hooks::retain_effect,
     startup_row180_passtables::selected_pass,
 };
-use crate::sched::effect_services::effect_readiness;
+use crate::sched::effect_services::{effect_readiness, retain_effect};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};

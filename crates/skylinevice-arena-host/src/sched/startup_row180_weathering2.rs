@@ -1,7 +1,8 @@
 //! Detached row 180 post-drain weathering producers. Do not enable the two
 //! preview routes until the frame readers and vertex seed provenance close.
 use crate::startup_title_memory::read_title_memory;
-use super::{startup_row180_effect_hooks::retain_effect, startup_row180_passtables::selected_pass, startup_row180_passtables::skylinevice_row180_passtables_intern};
+use crate::sched::effect_services::retain_effect;
+use super::{startup_row180_passtables::selected_pass, startup_row180_passtables::skylinevice_row180_passtables_intern};
 use crate::{
     vk_device::with_startup_device,
     startup_effect_db::name_hash,
