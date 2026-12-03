@@ -10,7 +10,8 @@ function(skylinevice_add_audio_out2_bridge)
     set(overlay_src "${overlay}/${provider_rel}")
     set(patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio-out2-anyps5.patch")
     set(legacy_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio-out-sdl3-anyps5.patch")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}" "${legacy_patch}")
+    set(advance_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/audio-out2-advance-live-anyps5.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}" "${legacy_patch}" "${advance_patch}")
 
     find_package(Git REQUIRED)
     execute_process(
@@ -26,10 +27,10 @@ function(skylinevice_add_audio_out2_bridge)
     # Patch fresh inputs on every configure, preserving the checkout and its edits.
     # Separate scratch and source paths keep unchanged provider objects up to date.
     set(scratch "${overlay}/patch-input")
-    foreach(name IN ITEMS AudioOut.cpp AudioOut2Context.cpp AudioOut2Internal.hpp)
+    foreach(name IN ITEMS AudioOut.cpp AudioOut2Context.cpp AudioOut2Internal.hpp AudioOut2Port.cpp)
         configure_file("${provider_src}/${name}" "${scratch}/${provider_rel}/${name}" COPYONLY)
     endforeach()
-    foreach(provider_patch IN ITEMS "${patch}" "${legacy_patch}")
+    foreach(provider_patch IN ITEMS "${patch}" "${legacy_patch}" "${advance_patch}")
         execute_process(
             COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${overlay}"
                 "${GIT_EXECUTABLE}" apply --no-index "${provider_patch}"
@@ -40,7 +41,7 @@ function(skylinevice_add_audio_out2_bridge)
     file(GLOB provider_files CONFIGURE_DEPENDS "${provider_src}/*")
     foreach(source IN LISTS provider_files)
         get_filename_component(name "${source}" NAME)
-        if(name STREQUAL "AudioOut.cpp" OR name STREQUAL "AudioOut2Context.cpp" OR name STREQUAL "AudioOut2Internal.hpp")
+        if(name STREQUAL "AudioOut.cpp" OR name STREQUAL "AudioOut2Context.cpp" OR name STREQUAL "AudioOut2Internal.hpp" OR name STREQUAL "AudioOut2Port.cpp")
             configure_file("${scratch}/${provider_rel}/${name}" "${overlay_src}/${name}" COPYONLY)
         else()
             configure_file("${source}" "${overlay_src}/${name}" COPYONLY)

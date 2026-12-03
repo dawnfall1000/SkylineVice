@@ -1,0 +1,50 @@
+diff --git a/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp b/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp
+index a12e094..bcd8798 100644
+--- a/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp
++++ b/core/libs/prx/libSceAudioOut/src/AudioOut2Port.cpp
+@@ -105,6 +105,12 @@ static void AccumulatePort(const AudioOut2Port& port, const void* data, float* o
+     }
+ }
+ 
++static std::uint64_t g_staleSnapshots = 0;
++
++static bool AudioOut2BytesAllZero(const std::vector<std::byte>& bytes) {
++    return std::all_of(bytes.begin(), bytes.end(), [](std::byte value) { return value == std::byte{0}; });
++}
++
+ AudioOut2Grain AudioOut2CaptureGrain(const AudioOut2Context& context, bool snapshot) {
+     std::lock_guard lock(g_portsLock);
+     AudioOut2Grain grain;
+@@ -113,18 +119,32 @@ AudioOut2Grain AudioOut2CaptureGrain(const AudioOut2Context& context, bool snaps
+         if (!port.used || port.context != &context || port.channels == 0) continue;
+         const void* data = port.repeatedData;
+         const std::vector<std::byte>* setPcm = port.repeatedReused ? &port.repeatedPcm : nullptr;
++        bool queuedReused = port.repeatedReused;
+         AudioOut2QueuedData queued;
+         if (!port.queuedData.empty()) {
+             queued = std::move(port.queuedData.front());
+             port.queuedData.pop_front();
+             data = queued.data;
+             setPcm = queued.reused || snapshot ? &queued.pcm : nullptr;
++            queuedReused = queued.reused;
+         }
+         if (data != nullptr) {
+             AudioOut2CapturedPort captured{index, port.generation, data};
+             if (setPcm != nullptr) {
+                 captured.pcm = *setPcm;
+                 std::copy_n(port.volume, port.channels, captured.volume.begin());
++                // ContextAdvance is where the console reads the buffer a port's data attribute points at. The
++                // copy taken when the pointer was set is only a stand-in for a buffer the title may fill after
++                // setting it, so a set-time copy that is all zero yields to the live buffer. A buffer another
++                // port or a later set also points at keeps its copy (reused), and a nonzero copy is never replaced.
++                if (snapshot && !queuedReused && AudioOut2BytesAllZero(captured.pcm)) {
++                    std::vector<std::byte> live(captured.pcm.size());
++                    std::memcpy(live.data(), data, live.size());
++                    if (!AudioOut2BytesAllZero(live)) {
++                        captured.pcm = std::move(live);
++                        AUDIOOUT2_TRACE("port %zu: the set-time copy was silent but the live buffer %p holds PCM; using the live buffer (stale snapshot %llu)\n", index + 1, data, static_cast<unsigned long long>(++g_staleSnapshots));
++                    }
++                }
+             } else if (snapshot) {
+                 captured.pcm.resize(static_cast<std::size_t>(context.grain) * port.channels * (port.int16 ? sizeof(std::int16_t) : sizeof(float)));
+                 std::memcpy(captured.pcm.data(), data, captured.pcm.size());
