@@ -506,7 +506,7 @@ pub(crate) enum ResetDecision {
     /// Native output matches the logical config and pacing is committed.
     NativeUnchanged,
     /// Same, with a rate request the regular finish pacing arm commits after
-    /// its next accepted present (startup_prim_agcdirect::RegularPacing).
+    /// its next accepted present (startup_frame_pacing::RegularPacing).
     NativeDeferredRate,
     Refuse(&'static str),
 }

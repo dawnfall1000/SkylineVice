@@ -97,6 +97,10 @@ impl<S: Default> FullEffectCatalog<S> {
         })
     }
 
+    pub(crate) fn full_catalog(&self) -> Arc<EffectCatalog> {
+        Arc::clone(&self.catalog)
+    }
+
     pub(crate) fn semantics(&self) -> &EffectSemantics {
         &self.semantics
     }

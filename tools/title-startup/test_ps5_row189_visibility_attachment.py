@@ -85,6 +85,8 @@ __PLACEMENT__
 mod owner;
 #[path = "__LISTS__"]
 mod startup_prim_viewlists;
+#[path = "__ROW252_VIEWS__"]
+mod startup_row252_views;
 mod renderer_memory {
     use anyhow::{Context, Result};
     use ash::{Device, Instance, Entry, vk};
@@ -142,16 +144,17 @@ pub extern "system" fn fixture_extent(base: usize) -> u64 {
 pub extern "system" fn fixture_place(base: usize) -> u32 {
     use startup_prim_viewlists::*;
     assert_eq!(skylinevice_begin_viewlists(base), 0);
-    skylinevice_finish_viewlists(base)
+    startup_row252_views::skylinevice_finish_viewlists(base)
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn fixture_reset(base: usize) -> u32 {
-    startup_prim_viewlists::skylinevice_invalidate_viewlists(base)
+    startup_row252_views::skylinevice_invalidate_viewlists(base)
 }
 '''
     fixture = (fixture.replace('__PLACEMENT__', placement)
                .replace('__OWNER__', (SRC/'startup_row189_visibility_attachment.rs').as_posix())
-               .replace('__LISTS__', (SRC/'startup_prim_viewlists.rs').as_posix()))
+               .replace('__LISTS__', (SRC/'startup_prim_viewlists.rs').as_posix())
+               .replace('__ROW252_VIEWS__', (SRC/"startup_row252_views.rs").as_posix()))
     OUT.mkdir(parents=True, exist_ok=True)
     rs, dll = OUT / (tag + '.rs'), OUT / (tag + '.dll')
     rs.write_text(fixture + extra, encoding='utf-8')

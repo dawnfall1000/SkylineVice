@@ -1,21 +1,5 @@
 //! Engine-side frontiers for the regular frame's CPU wrapper and flip pacing.
 
-use crate::startup_worker_context::WORKER_CONTEXT;
-
-/// True replays stock; false traps before any unported cleanup/callback.
-/// Do not require regular admission here: losing admission must not allow
-/// legacy cleanup while the renderer still owns an active Vulkan recording.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_guard_agcdirect_wrapper(_image: *const u8) -> bool {
-    WORKER_CONTEXT.with(|context| {
-        context.try_borrow().is_ok_and(|context| {
-            !context
-                .first_frame
-                .as_ref()
-                .is_some_and(|frame| frame.commands.active().is_some())
-        })
-    })
-}
 
 // Scheduler cleanup roots read by the retail wrapper at ELF 01A1E57A/01A1E586
 // (PE RVA = ELF VA + 0x10000). Both are CPU engine scheduler objects; the

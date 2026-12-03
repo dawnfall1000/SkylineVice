@@ -40,9 +40,6 @@ const MODE_ONE_READY: usize = 0x0E40_2031;
 const PENDING_STOCK_SHADER_COPIES: usize = 0x0E3E_0358;
 const EXTENDED_STAGES: usize = 0x0E7D_2180;
 
-#[path = "startup_row180_smh_bridge.rs"]
-mod startup_row180_smh_bridge;
-
 /// Raw guest stream view the retail reader consumes at the mode-one cut.
 struct StreamMember {
     stream: *const usize,

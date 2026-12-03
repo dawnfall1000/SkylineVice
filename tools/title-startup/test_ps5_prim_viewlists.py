@@ -84,9 +84,12 @@ FIXTURE = r'''
 __PLACEMENT__
 #[path = "__SRC__"]
 mod startup_prim_viewlists;
+#[path = "__ROW252_VIEWS__"]
+mod startup_row252_views;
 #[path = "__FORMATS__"]
 mod startup_prim_formats;
 use startup_prim_viewlists::*;
+use startup_row252_views::*;
 use startup_output::startup_transient_transition::row252_placement::{
     TransientKey, PlacedHandle, PlacedTransient, NativeTransientDesc, enroll_native_transient,
     withdraw_native_transient, find_placed_transient, retire_transient_placements,
@@ -317,6 +320,7 @@ def compile_fixture():
         '__OWNER__': (src / 'startup_row252_placement.rs').as_posix(),
         '__FORMATS__': (src / 'startup_prim_formats.rs').as_posix(),
         '__SRC__': SRC.as_posix(),
+        '__ROW252_VIEWS__': SRC.with_name("startup_row252_views.rs").as_posix(),
     }
     placement = placement.replace('#[path = "__FORMATS__"]\nmod startup_prim_formats;', '')
     build = FIXTURE.replace('__PLACEMENT__', placement)

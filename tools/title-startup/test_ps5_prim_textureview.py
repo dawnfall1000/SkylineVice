@@ -137,6 +137,8 @@ RUST = r'''
 mod startup_prim_formats;
 #[path = "__VIEWLISTS__"]
 mod startup_prim_viewlists;
+#[path = "__ROW252_VIEWS__"]
+mod startup_row252_views;
 use startup_prim_viewlists as lists;
 #[path = "__OWNER__"]
 mod owner;
@@ -288,7 +290,7 @@ fn main() -> Result<()> {
     assert_eq!(call(2, &mut revised, second), second);
     *placement.lock().unwrap() = Some((42, backing.clone()));
     assert_eq!(lists::skylinevice_begin_viewlists(key(2).image), 0);
-    assert_eq!(lists::skylinevice_finish_viewlists(key(2).image), 0);
+    assert_eq!(startup_row252_views::skylinevice_finish_viewlists(key(2).image), 0);
     let stored = resolve(key(2))?.context("drained storage alias")?;
     assert_eq!((stored.range.base_mip_level, stored.range.level_count, stored.range.layer_count), (1,1,1));
     assert_eq!(stored.image, image);
@@ -302,14 +304,14 @@ fn main() -> Result<()> {
     let late_replaced = resolve(key(3))?.context("atomic late reuse")?;
     assert_ne!(late.view, late_replaced.view);
     assert_eq!(lists::skylinevice_begin_viewlists(key(2).image), 0);
-    assert_eq!(lists::skylinevice_finish_viewlists(key(2).image), 0);
+    assert_eq!(startup_row252_views::skylinevice_finish_viewlists(key(2).image), 0);
     assert!(Arc::ptr_eq(&late_replaced, &resolve(key(3))?.unwrap()));
-    assert_eq!(lists::skylinevice_invalidate_viewlists(key(2).image), 0);
+    assert_eq!(startup_row252_views::skylinevice_invalidate_viewlists(key(2).image), 0);
     *placement.lock().unwrap() = None;
     assert!(resolve(key(2))?.is_none());
     *placement.lock().unwrap() = Some((43, backing.clone()));
     assert_eq!(lists::skylinevice_begin_viewlists(key(2).image), 0);
-    assert_eq!(lists::skylinevice_finish_viewlists(key(2).image), 0);
+    assert_eq!(startup_row252_views::skylinevice_finish_viewlists(key(2).image), 0);
     assert_ne!(resolve(key(2))?.unwrap().view, stored.view);
     let mut frame = startup_frame_commands::FrameCommands::default();
     stored.retain_for_recording(&mut frame, startup_frame_commands::FrameGeneration)?;
@@ -344,7 +346,8 @@ def vulkan(scratch):
     rs, exe = scratch / "textureview.rs", scratch / "textureview.exe"
     rs.write_text(RUST.replace("__OWNER__", SRC.as_posix())
                   .replace("__FORMATS__", FORMATS.as_posix())
-                  .replace("__VIEWLISTS__", VIEWLISTS.as_posix()), encoding="utf-8")
+                  .replace("__VIEWLISTS__", VIEWLISTS.as_posix())
+                  .replace("__ROW252_VIEWS__", SRC.with_name("startup_row252_views.rs").as_posix()), encoding="utf-8")
     subprocess.run(["rustc", "--edition=2024", str(rs), "-o", str(exe),
                     "-L", f"dependency={DEPS}", "--extern", f"ash={DEPS / 'libash-1a73d902eb6b27d5.rlib'}",
                     "--extern", f"anyhow={DEPS / 'libanyhow-f75d33db06c286de.rlib'}"], check=True)
