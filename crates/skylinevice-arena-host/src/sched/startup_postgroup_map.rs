@@ -454,6 +454,11 @@ impl PlacementRegistry {
         before - self.claims.len()
     }
 
+    /// Releases the claim that starts at `address` (backing retirement).
+    pub(crate) fn release_address(&mut self, address: u64) -> bool {
+        self.claims.remove(&address).is_some()
+    }
+
     pub(crate) fn live(&self) -> usize {
         self.claims.len()
     }
@@ -783,6 +788,11 @@ mod tests {
         let b = p.claim(0x2000, 0x1000, 2).unwrap();
         assert_ne!(a.id, b.id);
         assert_eq!(p.retire_owner(1), 1);
+        let l = p.claim(0x9000, 0x1000, 9).unwrap();
+        assert!(p.release_address(0x9000));
+        assert!(!p.release_address(0x9000));
+        assert_ne!(p.claim(0x9000, 0x1000, 9).unwrap().generation, l.generation);
+        assert!(p.release_address(0x9000));
         assert_eq!(p.live(), 1);
         let c = p.claim(0x1000, 0x1000, 3).unwrap();
         assert!(c.generation > b.generation, "reuse gets a fresh generation");

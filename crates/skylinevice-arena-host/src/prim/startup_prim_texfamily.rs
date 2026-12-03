@@ -19,6 +19,7 @@ use ash::{Device, Instance, vk};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}};
 
+use crate::startup_postgroup_map::Lease;
 use crate::vk_device::with_startup_device;
 
 pub(crate) const STOCK: u32 = 0;
@@ -483,6 +484,9 @@ struct Bank {
     backings: HashMap<usize, Arc<NativeBacking>>,
     records: HashMap<usize, Record>,
     states: HashMap<usize, StateBlock>,
+    /// Placement leases of backings admitted over borrowed engine storage (`0184DE03`):
+    /// backing -> (borrowed address, lease). Released with the backing.
+    leases: HashMap<usize, (u64, Lease)>,
 }
 
 static BANKS: Mutex<Option<HashMap<usize, Bank>>> = Mutex::new(None);
@@ -690,11 +694,14 @@ pub(crate) fn publish_upload_layout(image: usize, handle: vk::Image, layout: Opt
 
 /// Retire views before roots; the Vulkan objects die when the last `Arc` lease is dropped.
 pub(crate) fn retire_backing(image: usize, backing: usize) -> bool {
-    let removed = with_bank(image, |b| {
+    let (removed, lease) = with_bank(image, |b| {
         b.records.retain(|_, r| r.backing != backing);
         b.states.remove(&backing);
-        b.backings.remove(&backing)
+        (b.backings.remove(&backing), b.leases.remove(&backing))
     });
+    if let Some((address, _)) = lease {
+        release_placement(&[address]);
+    }
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
         retire(image, backing, native.image.image);
     }
@@ -708,13 +715,29 @@ pub(crate) fn retire_all(image: usize) {
         retire(image);
     }
     let mut g = BANKS.lock().unwrap();
+    let mut addresses = Vec::new();
     if let Some(m) = g.as_mut() {
         if let Some(b) = m.get_mut(&image) {
             b.records.clear();
             b.states.clear();
             b.backings.clear();
+            addresses.extend(b.leases.drain().map(|(_, (a, _))| a));
         }
         m.remove(&image);
+    }
+    drop(g);
+    release_placement(&addresses);
+}
+
+/// Releases borrowed-storage claims in the shared placement registry (never called with the bank
+/// lock held; the registry never calls back into this module).
+fn release_placement(addresses: &[u64]) {
+    if addresses.is_empty() {
+        return;
+    }
+    let mut p = crate::startup_postgroup_map::PLACEMENT.lock().unwrap_or_else(|e| e.into_inner());
+    for &a in addresses {
+        p.release_address(a);
     }
 }
 
@@ -736,6 +759,8 @@ pub(crate) fn retire_device() -> bool {
     for b in m.values_mut() {
         b.backings.clear();
     }
+    let addresses: Vec<u64> = m.values_mut().flat_map(|b| b.leases.drain().map(|(_, (a, _))| a)).collect();
+    release_placement(&addresses);
     m.clear();
     live
 }
@@ -1633,6 +1658,57 @@ fn is_borrowed_texture_caller(ret: usize) -> bool {
     matches!(ret, 0x0184DE03 | 0x03005995 | 0x03FB04DF | 0x081A249D | 0x08D4E9FD)
 }
 
+/// Return word of `0184DDFB call 01BCBCD0` in the regular-frame texture owner `0184DAF0`. Both of
+/// its cfg arms (fixed 512x1024 and per-owner geometry) hand the engine's streaming placement
+/// `{address cfg+0x10, span cfg+0x18}` with no seed data (cfg+0/+8 zero). The only writers and
+/// readers of that placement are the frame passes, which reach the root through the native
+/// view owners, so the native image owns its own memory and the placement is held as a lease
+/// (`PlacementRegistry`) for exactly the lifetime of the backing.
+const FRAME_TEXTURE_RETURN: usize = 0x0184_DE03;
+
+/// Admission of the frame-texture root over borrowed storage. `(STOCK, 0)` replays stock (null
+/// placement, unsupported recipe, or an allocation failure) with the claim released again;
+/// REJECT stops on an aliasing conflict instead of mailing a second image over a live lease.
+unsafe fn admit_frame_texture(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
+    unsafe {
+        if a.existing != 0 || a.tag != 0 || a.desc == 0 || a.cfg == 0 {
+            return Ok((STOCK, 0));
+        }
+        let (seed, seed_len): (u64, u64) = (rd(a.cfg), rd(a.cfg + 8));
+        let (address, span): (u64, u64) = (rd(a.cfg + 16), rd(a.cfg + 24));
+        if seed != 0 || seed_len != 0 || address == 0 || span == 0 {
+            return Ok((STOCK, 0)); // null placement is not a blank image (stock keeps its path)
+        }
+        if with_bank(image, |b| b.leases.values().any(|(held, _)| *held == address)) {
+            eprintln!("texfamily frame texture: placement {address:#x} already leased by a live native backing");
+            return Ok((REJECT, 0));
+        }
+        let lease = match crate::startup_postgroup_map::PLACEMENT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .claim(address, span, address)
+        {
+            Ok(l) => l,
+            Err(e) => {
+                eprintln!("texfamily frame texture: {e:#}");
+                return Ok((REJECT, 0));
+            }
+        };
+        let mut b = *a;
+        b.storage_borrowed = true;
+        match build_backing(image, &b, None) {
+            Ok((DONE, p)) => {
+                with_bank(image, |bank| bank.leases.insert(p, (address, lease)));
+                Ok((DONE, p))
+            }
+            other => {
+                release_placement(&[address]);
+                other
+            }
+        }
+    }
+}
+
 fn borrowed_texture_status(native_shell: bool) -> u32 {
     // Foreign/fresh shells still use stock (including its original failure continuations).
     // A native shell cannot be sent through stock backing/descriptor retirement.
@@ -1731,9 +1807,15 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 };
                 let ret = arg(frame, F_STACK_TAIL8 - 1) as usize - g(image, 0);
                 if is_borrowed_texture_caller(ret) {
-                    return Ok(borrowed_texture_status(
-                        a.existing != 0 && resolve_backing(image, a.existing).is_some(),
-                    ));
+                    let native_shell = a.existing != 0 && resolve_backing(image, a.existing).is_some();
+                    if ret == FRAME_TEXTURE_RETURN && a.existing == 0 {
+                        let (st, p) = admit_frame_texture(image, &a)?;
+                        if st == DONE {
+                            rax(p);
+                        }
+                        return Ok(st);
+                    }
+                    return Ok(borrowed_texture_status(native_shell));
                 }
                 if a.desc == 0 {
                     return Ok(STOCK);
