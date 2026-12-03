@@ -1628,7 +1628,9 @@ fn caller_admitted(image: usize, frame: *mut u64, which: u32) -> bool {
 /// producer even if its handle resolves to NULL. Do not let a failed resolution
 /// fall through to the generic empty-native-image arm.
 fn is_borrowed_texture_caller(ret: usize) -> bool {
-    matches!(ret, 0x03005995 | 0x03FB04DF | 0x081A249D | 0x08D4E9FD)
+    // 0184DDFE has two cfg setup paths. Both carry a borrowed owner span
+    // (0184DB70 common storage and 0184DD7D handle-backed storage).
+    matches!(ret, 0x0184DE03 | 0x03005995 | 0x03FB04DF | 0x081A249D | 0x08D4E9FD)
 }
 
 fn borrowed_texture_status(native_shell: bool) -> u32 {
@@ -1643,7 +1645,7 @@ mod borrowed_texture_tests {
 
     #[test]
     fn producer_contract_does_not_depend_on_the_pointer_or_on_an_adjacent_site() {
-        for ret in [0x03005995, 0x03FB04DF, 0x081A249D, 0x08D4E9FD] {
+        for ret in [0x0184DE03, 0x03005995, 0x03FB04DF, 0x081A249D, 0x08D4E9FD] {
             assert!(is_borrowed_texture_caller(ret));
             assert!(!is_borrowed_texture_caller(ret - 5));
             assert!(!is_borrowed_texture_caller(ret + 1));

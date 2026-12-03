@@ -59,7 +59,7 @@ from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, in
 from installers.sched.attach_ps5_row180_c08fix import install_row180_c08fix
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
-from installers.abi.attach_ps5_startup_arena import export_names as memory_owner_exports, install_memory_owners
+from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
 from installers.vkcore.attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
 from installers.post.attach_ps5_deferred_frame_targets import EXPORTS as DEFERRED_FRAME_TARGETS, install_deferred_frame_targets
@@ -165,9 +165,6 @@ from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, i
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
 from installers.frame.attach_ps5_third_finish import install_third_finish
-# r21-p11 engine heap-slab owner (0847EC30): imported for fixtures, NOT wired. Its handoff
-# says wire only on a boot that can confirm the loader's fixed host mapper accepts the range.
-from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab  # noqa: F401
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
 from installers.rt.attach_ps5_scene_retire import EXPORTS as SCENE_RETIRE, install_scene_retire
 from installers.sched.attach_ps5_postgroup import EXPORTS as POSTGROUP, install_postgroup
@@ -299,7 +296,7 @@ def align_up(value, alignment):
 
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
            arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=False,
-           arm_heap_slab=False, arm_startup_arena=False):
+           arm_heap_slab=True, arm_startup_arena=False):
     if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
         raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
 
@@ -647,9 +644,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + SHADOW_BLIT_READERS
         + (UI_CACHE_PUBLISH_EXPORT,)
         + (INPUT_EXPORTS if arm_input else ())
-        + memory_owner_exports(arm_heap_slab)
         + (quality_live.EXPORT,)
-        + GRID_ROOTS  # r22-p2: appended last so earlier IAT ordinals are unchanged
+        + GRID_ROOTS
+        + (HEAP_SLAB if arm_heap_slab else ())  # append; keep existing IAT ordinals
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -675,6 +672,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     offset = file_offset(START, CONTINUE - START)
     if data[offset:offset + len(ORIGINAL)] != ORIGINAL or len(ORIGINAL) != CONTINUE - START:
         raise ValueError("Unexpected startup arena instructions")
+    # Sole 0655AFE0 owner (START is already the PE RVA for ELF 0655B019).
+    # The legacy arm_startup_arena argument is accepted for CLI/API compatibility.
     # SysV call. Publish its pointer via the original stack local and fall
     # through to the engine's existing metadata and registration sequence.
     code = bytearray(b"\xff\x15" + struct.pack("<i", va + iat - (START + 6)))
@@ -4798,8 +4797,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_memory_owners(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions,
-                          arm_startup_arena=arm_startup_arena, arm_heap_slab=arm_heap_slab)
+    if arm_heap_slab:
+        install_heap_slab(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_viewlists(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ui_shader_fuse(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_textureview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5268,8 +5267,10 @@ def main():
     parser.add_argument("--arm-p2-c11-cont", action="store_true", help="skip the readerless C11 continuation alias at 0386980E (needs the matching DLL)")
     parser.add_argument("--arm-p5-shadowzcm", action="store_true", help="diagnose the row-local shadowZCM warmup frontier; no native success arm")
     parser.add_argument("--arm-input", action="store_true", help="route the engine pad layer and its user feed to the sv_input_* exports (ABI v2); needs the matching DLL")
-    parser.add_argument("--arm-heap-slab", action="store_true", help="native host slabs for the engine heap allocator 0847EC30 (needs the matching DLL and the loader fixed host mapper)")
-    parser.add_argument("--arm-startup-arena", action="store_true", help="native backing for the 20 MiB startup arena 0655AFE0 (skylinevice_startup_arena_backing)")
+    parser.add_argument("--arm-heap-slab", action=argparse.BooleanOptionalAction, default=True,
+                        help="native host slabs for 0847EC30 (default; requires the matching fixed host mapper). Disable only for stock-path diagnostics")
+    parser.add_argument("--arm-startup-arena", action="store_true",
+                        help="compatibility flag; the 20 MiB startup arena is always native")
     parser.add_argument("--arm-c26", action="store_true", help="offline C26 planner + reader fixture; do not boot without the pass provider")
     args = parser.parse_args()
     result = attach(
