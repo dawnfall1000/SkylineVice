@@ -14,7 +14,7 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-pub(crate) fn read_title_memory(address: *const u8, output: &mut [u8]) -> Result<()> {
+pub fn read_title_memory(address: *const u8, output: &mut [u8]) -> Result<()> {
     let mut read = 0;
     let success = unsafe {
         ReadProcessMemory(
@@ -32,7 +32,7 @@ pub(crate) fn read_title_memory(address: *const u8, output: &mut [u8]) -> Result
     Ok(())
 }
 
-pub(crate) unsafe fn title_path(pointer: *const u8, capacity: usize) -> Result<String> {
+pub unsafe fn title_path(pointer: *const u8, capacity: usize) -> Result<String> {
     let end = (0..capacity)
         .find(|&index| unsafe { pointer.add(index).read() } == 0)
         .context("unterminated FXDB path")?;
@@ -40,11 +40,11 @@ pub(crate) unsafe fn title_path(pointer: *const u8, capacity: usize) -> Result<S
     Ok(std::str::from_utf8(bytes)?.to_owned())
 }
 
-pub(crate) unsafe fn app_title_mode(image: *const u8) -> [u32; 2] {
+pub unsafe fn app_title_mode(image: *const u8) -> [u32; 2] {
     unsafe { image.add(0x0e7c_bae0).cast::<[u32; 2]>().read_unaligned() }
 }
 
-pub(crate) unsafe fn regular_frame_admitted(image: *const u8) -> bool {
+pub unsafe fn regular_frame_admitted(image: *const u8) -> bool {
     use std::sync::atomic::AtomicU32;
 
     // ELF 0x0AFAEDF0, as used by the stock acquire and false-release CAS.
@@ -52,12 +52,12 @@ pub(crate) unsafe fn regular_frame_admitted(image: *const u8) -> bool {
     admission.load(Ordering::Acquire) == 4
 }
 
-pub(crate) fn read_camera_float(bytes: &[u8], offset: usize) -> f32 {
+pub fn read_camera_float(bytes: &[u8], offset: usize) -> f32 {
     f32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
 }
 
-pub(crate) type ReadTitleTick = unsafe extern "sysv64" fn(*mut u64);
+pub type ReadTitleTick = unsafe extern "sysv64" fn(*mut u64);
 
-pub(crate) type SampleTitleTick = unsafe extern "sysv64" fn() -> u64;
+pub type SampleTitleTick = unsafe extern "sysv64" fn() -> u64;
 
-pub(crate) type TitleLockOperation = unsafe extern "sysv64" fn(*mut u8);
+pub type TitleLockOperation = unsafe extern "sysv64" fn(*mut u8);

@@ -1,0 +1,11 @@
+[package]
+name = "sv-core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sv_core"
+crate-type = ["rlib"]
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"

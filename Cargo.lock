@@ -212,6 +212,7 @@ dependencies = [
  "sdl3",
  "skylinevice-native-streaming",
  "skylinevice-render-capture",
+ "sv-core",
 ]
 
 [[package]]
@@ -227,6 +228,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ash",
+]
+
+[[package]]
+name = "sv-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
 ]
 
 [[package]]

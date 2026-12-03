@@ -4,9 +4,6 @@
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 
-#[path = "../core/startup_resource_arena.rs"]
-mod startup_resource_arena;
-
 pub const PAGE_BYTES: u64 = 0x10000;
 pub const LOGICAL_BYTES: u64 = 0x617000000;
 pub const RETAIL_CONTRIBUTION_BYTES: u64 = 0x185c00000;

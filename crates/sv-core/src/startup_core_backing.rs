@@ -42,7 +42,7 @@ fn commit_engine_backing() -> usize {
 }
 
 /// The title initializes and publishes its own allocator after this call.
-pub(crate) fn engine_backing() -> *mut c_void {
+pub fn engine_backing() -> *mut c_void {
     static BACKING: OnceLock<usize> = OnceLock::new();
     *BACKING.get_or_init(commit_engine_backing) as *mut c_void
 }
