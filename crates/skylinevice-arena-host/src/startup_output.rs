@@ -110,6 +110,8 @@ pub(crate) mod startup_regular_camera;
 pub(crate) mod startup_regular_context_constants;
 #[path = "sched/startup_row180_post_weather.rs"]
 pub(crate) mod startup_row180_post_weather;
+#[path = "sched/startup_row180_p4_alias_model.rs"]
+pub(crate) mod startup_row180_p4_alias_model;
 #[path = "post/startup_transient_transition.rs"]
 pub(crate) mod startup_transient_transition;
 #[allow(dead_code)] // Installed with the mixed postfx bank's native producers.
