@@ -29,20 +29,101 @@ pub(crate) struct MenuTechnique {
     pub technique: &'static str,
     pub ordinal: usize,
     pub stages: [u32; 2],
+    pub interface: MenuInterface,
 }
+
+/// Console-free binding contract of a resolved pass, read from the mounted
+/// program headers (target/census/r27-t7-stage-reflect.py; header and code
+/// fingerprints in target/census/r27-gates-t7.tsv). It names the logical
+/// inputs the live batch must supply. It is not a lowering: the ISA of these
+/// six programs is not translated, so no SPIR-V is generated from it.
+/// Semantic words are `SemanticWord` values: low byte semantic, next byte
+/// hardware mapping, high nibble a component-count candidate (an inference
+/// from VSolid/VTexTG 0x20900 = float2 position; the live vertex recipe
+/// decides the VkFormat).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct MenuInterface {
+    pub vertex_inputs: &'static [u32],
+    pub vertex_outputs: &'static [u32],
+    pub fragment_inputs: &'static [u32],
+    /// Vertex SRT dwords at user data 0 (direct resource 1); all three
+    /// vertex programs also use direct resources 8 (user dword 4) and 10
+    /// (user dword 6) exactly as SF_Solid/SF_TexTG do.
+    pub vertex_srt_dwords: u16,
+    /// Fragment SRT dwords: 0 means the fragment stage reads no table
+    /// (vertex-colour pass); 5 is the SF_TexTG texture+sampler+constants table.
+    pub fragment_srt_dwords: u16,
+    /// What the live producer must still supply (the remaining witness).
+    pub live: &'static [MenuLiveInput],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MenuLiveInput {
+    /// Two position rows, as for SF_Solid/SF_TexTG (vertex SRT).
+    PositionRows,
+    /// Per-vertex colour and EAlpha attributes from the engine vertex recipe.
+    VertexColorAttributes,
+    /// Cxform multiply/add rows (fragment or vertex SRT) from the Scaleform
+    /// batch constants; observed at 01A21276 ctx+125D8 only once reached.
+    CxformConstants,
+    /// One sampled 2D texture and sampler (fragment SRT), from the 01A204F2
+    /// binding receipt.
+    SampledTexture,
+    /// Dither state; no source identified.
+    DitherState,
+}
+
+const VERTEX_EALPHA_IO: MenuInterface = MenuInterface {
+    vertex_inputs: &[0x40900, 0x40d01, 0x21102],
+    vertex_outputs: &[0x0, 0x101],
+    fragment_inputs: &[0x0, 0x1],
+    vertex_srt_dwords: 4,
+    fragment_srt_dwords: 0,
+    live: &[MenuLiveInput::PositionRows, MenuLiveInput::VertexColorAttributes],
+};
+
+const BATCH_VERTEX_CXFORM_EALPHA_IO: MenuInterface = MenuInterface {
+    vertex_inputs: &[0x40900, 0x40d01, 0x21102],
+    vertex_outputs: &[0x0, 0x101, 0x202, 0x303],
+    fragment_inputs: &[0x0, 0x1, 0x2, 0x3],
+    vertex_srt_dwords: 4,
+    fragment_srt_dwords: 0,
+    live: &[
+        MenuLiveInput::PositionRows,
+        MenuLiveInput::VertexColorAttributes,
+        MenuLiveInput::CxformConstants,
+    ],
+};
+
+const TEXTG_CXFORM_EALPHA_DITHER_IO: MenuInterface = MenuInterface {
+    vertex_inputs: &[0x40900, 0x20d01],
+    vertex_outputs: &[0x0, 0x101, 0x202, 0x303],
+    fragment_inputs: &[0x0, 0x1, 0x2, 0x3],
+    vertex_srt_dwords: 4,
+    fragment_srt_dwords: 5,
+    live: &[
+        MenuLiveInput::PositionRows,
+        MenuLiveInput::SampledTexture,
+        MenuLiveInput::CxformConstants,
+        MenuLiveInput::DitherState,
+    ],
+};
 
 // 09EB9368 material-row keys, joined to the original init member's actual
 // technique/pass arrays (target/census/r24-g10-materials.py).
 pub(crate) const MENU_TECHNIQUES: [MenuTechnique; 3] = [
     MenuTechnique { selector: 0x1005, material_row: 32, hal_effect_row: 0,
         effect: "scaleform_shaders_base", technique: "SF_VertexEAlpha", ordinal: 32,
-        stages: [54, 119] },
+        stages: [54, 119],
+        interface: VERTEX_EALPHA_IO },
     MenuTechnique { selector: 0x100e, material_row: 232, hal_effect_row: 2,
         effect: "scaleform_shaders_base2", technique: "SF_BatchVertexCxformEAlpha", ordinal: 32,
-        stages: [106, 127] },
+        stages: [106, 127],
+        interface: BATCH_VERTEX_CXFORM_EALPHA_IO },
     MenuTechnique { selector: 0x40006, material_row: 16, hal_effect_row: 0,
         effect: "scaleform_shaders_base", technique: "SF_TexTGCxformEAlphaDither", ordinal: 16,
-        stages: [48, 103] },
+        stages: [48, 103],
+        interface: TEXTG_CXFORM_EALPHA_DITHER_IO },
 ];
 
 impl MenuTechnique {
@@ -60,7 +141,32 @@ impl MenuTechnique {
             "Scaleform first pass or stage identity changed");
         ensure!(expected.iter().all(|&id| readiness.stage(id).and_then(|stage| stage.program.as_ref()).is_some()),
             "Scaleform stage has no mounted program");
+        self.check_interface(readiness, expected)?;
         Ok(expected)
+    }
+}
+
+impl MenuTechnique {
+    /// Refuse when the mounted headers no longer match the recorded binding
+    /// contract, so a changed FXDB cannot silently reuse a stale plan.
+    fn check_interface(self, readiness: &EffectReadiness, ids: [StageId; 2]) -> Result<()> {
+        let [vs, fs] = ids.map(|id| readiness.stage(id).and_then(|stage| stage.program.as_ref()));
+        let (Some(vs), Some(fs)) = (vs, fs) else { bail!("Scaleform stage has no mounted program") };
+        let words = |list: &[crate::startup_effect_readiness::SemanticWord]| -> Vec<u32> {
+            list.iter().map(|word| word.0).collect()
+        };
+        let want = &self.interface;
+        ensure!(
+            words(&vs.reflection.inputs) == want.vertex_inputs
+                && words(&vs.reflection.outputs) == want.vertex_outputs
+                && words(&fs.reflection.inputs) == want.fragment_inputs
+                && fs.reflection.outputs.is_empty()
+                && vs.reflection.srt_dwords == want.vertex_srt_dwords
+                && fs.reflection.srt_dwords == want.fragment_srt_dwords,
+            "Scaleform stage interface changed for selector {:#x}",
+            self.selector
+        );
+        Ok(())
     }
 }
 
