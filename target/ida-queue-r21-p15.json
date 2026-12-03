@@ -1,0 +1,45 @@
+{
+ "package": "p15",
+ "names": [
+  {
+   "va": "0x06F705E0",
+   "name": "RunRetailSchedulerFrameCallbackThird",
+   "comment": "Scheduler record callback registered at 064FE708 (flags 0x4000000000); tail 06F70AC8..06F70B65 clones 01A1E520 tail. Inference."
+  },
+  {
+   "va": "0x06F70B41",
+   "name": "call_FinishRetailFrameEnd_third_copy",
+   "comment": "r21-p15: owner attach_ps5_third_finish.py"
+  },
+  {
+   "va": "0x06F70AF5",
+   "name": "call_SetRegularFinishMode_third_copy",
+   "comment": "r21-p15"
+  },
+  {
+   "va": "0x06F70AD2",
+   "name": "cmp_weak_context_hook_third_copy",
+   "comment": "r21-p15"
+  },
+  {
+   "va": "0x06F70B22",
+   "name": "load_cleanup_root_first_third_copy",
+   "comment": "r21-p15"
+  },
+  {
+   "va": "0x06F70B2E",
+   "name": "load_cleanup_root_second_third_copy",
+   "comment": "r21-p15"
+  },
+  {
+   "va": "0x064FE708",
+   "name": "register_third_frame_callback_record",
+   "comment": "lea rsi,06F705E0 stored at record+8"
+  },
+  {
+   "va": "0x0411B0F0",
+   "name": "VideoOutLatencyPredicate",
+   "comment": "cmp rdi,-1; setne; not a producer; checkpoint-counter artifact"
+  }
+ ]
+}
