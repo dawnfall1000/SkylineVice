@@ -6,7 +6,7 @@
 
 #[path = "../src/prim/startup_reader_chokes.rs"]
 mod startup_reader_chokes;
-#[path = "../src/frame/startup_default_clear.rs"]
+#[path = "../../sv-vkcore/src/startup_default_clear.rs"]
 mod startup_default_clear;
 #[path = "../src/prim/startup_toolkit_ops.rs"]
 mod startup_toolkit_ops;

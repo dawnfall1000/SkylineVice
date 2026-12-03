@@ -2,7 +2,7 @@
 """Wave 0+ physical stream subset of arch-hub-leaf-edges.py.
 
 Usage: py -3.12 -B tools/restructure/arch_w1_stream_edges.py ROOT [REV]
-Modules of extracted crates (sv-core) count as their system.
+Modules of extracted crates (sv-core, sv-vkcore, sv-effects, sv-av, sv-quality) count as their system.
 
 Counts unique (source file, target owner) edges; includes #[path] splices.
 Parents of stream's nested modules are stream, except the three known Wave 0
@@ -36,7 +36,8 @@ for name in names:
     path = PurePosixPath(name)
     systems[path.stem].add(path.parts[0] if len(path.parts) > 1 else 'arena')
 # Extracted crates re-exported at the arena root keep their system owner.
-for crate, system in (('sv-core', 'core'),):
+for crate, system in (('sv-core', 'core'), ('sv-vkcore', 'vkcore'), ('sv-effects', 'effects'),
+                      ('sv-av', 'av'), ('sv-quality', 'quality')):
     crate_src = f'crates/{crate}/src/'
     if rev:
         crate_names = [n.removeprefix(crate_src) for n in git('ls-tree', '-r', '--name-only', rev, '--', crate_src).splitlines()]
