@@ -147,3 +147,25 @@ pub unsafe extern "sysv64" fn skylinevice_prim_keyedtarget_entry(
         )
     }
 }
+
+/// Mid-function hook after the stock planner call in the keyed arm of
+/// `01BC6540` (`startup_prim_keyedtarget::ROOT_PUBLISH_SITE`). Publishes the
+/// native image for the stock backing; always lets stock continue.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_keyedroot_publish(
+    image: usize,
+    spill: usize,
+    prior: usize,
+    rbp: usize,
+) -> u32 {
+    unsafe {
+        startup_prim_keyedtarget::root_publish_bridge(
+            image,
+            spill,
+            prior,
+            rbp,
+            &KEYED_HOOKS,
+            retire_keyed_texture,
+        )
+    }
+}
