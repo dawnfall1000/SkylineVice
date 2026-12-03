@@ -32,6 +32,8 @@ pub enum SlabError {
     HostMapper(u32),
     HostUnavailable,
     Poisoned,
+    /// The loader's guest arena (`GuestArenaContains`) would decline the range.
+    OutsideLoaderArena,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,6 +42,26 @@ pub struct Slab {
     pub bytes: usize,
     /// Engine `kind` argument of `0847EC30` (1 main/camera heap, 4 trailing).
     pub kind: u32,
+}
+
+/// The loader's guest arena in the pinned AnyPS5 revision
+/// (`GuestArena.cpp`, non-ASAN, offset 0): `ArenaStart = 0x10000`,
+/// `ApplicationAreaEnd = 0xFC00000000`; `[0x7FFFFC000, 0x1000000000)` is the
+/// system-reserved hole the arena marks used. `GuestArenaContains(p, n)` is
+/// `p >= start && n <= end - start && p - start <= (end - start) - n`; the slab
+/// hint region (0x1000000000..0x1153A00000 observed, 4.7 GiB) is inside it and starts
+/// exactly at the end of the hole. The fixed host mapper rejects anything else with
+/// status 1, so the check here only fails earlier and with a name.
+pub const LOADER_ARENA_START: usize = 0x1_0000;
+pub const LOADER_ARENA_END: usize = 0xFC_0000_0000;
+const SYSTEM_RESERVED: (usize, usize) = (0x7_FFFF_C000, 0x10_0000_0000);
+
+/// Mirror of the loader's acceptance test for a fixed claim.
+pub fn loader_accepts(hint: usize, bytes: usize) -> bool {
+    let span = LOADER_ARENA_END - LOADER_ARENA_START;
+    let inside = hint >= LOADER_ARENA_START && bytes <= span && hint - LOADER_ARENA_START <= span - bytes;
+    let end = hint.saturating_add(bytes);
+    inside && !(hint < SYSTEM_RESERVED.1 && end > SYSTEM_RESERVED.0)
 }
 
 /// Live slabs keyed by base. Lock order: this lock is a leaf; the host mapper
@@ -94,6 +116,9 @@ pub fn claim_with(
 
 /// Claim through the checked fixed host mapper of the loader.
 pub fn claim(hint: usize, bytes: usize, kind: u32) -> Result<usize, SlabError> {
+    if !loader_accepts(hint, bytes) {
+        return Err(SlabError::OutsideLoaderArena);
+    }
     let host = crate::startup_resource_arena::host_backend().ok_or(SlabError::HostUnavailable)?;
     claim_with(
         |base, len, release| unsafe { host(base as *mut std::ffi::c_void, len, release) },
@@ -213,5 +238,26 @@ mod tests {
         assert!(!release_with(|_, _, _| 0, 0x20_0000_0000, 0x1_0000));
         assert!(release_with(|_, _, _| 0, 0x20_0000_0000, 0x2_0000));
         assert!(live_slabs().is_empty());
+    }
+
+    #[test]
+    fn observed_menu_slabs_and_startup_arena_are_inside_the_loader_arena() {
+        // menu-x1 mappings M000..M003 (heap slabs, contiguous bump) and M004 (0655AFE0).
+        for (lo, hi) in [
+            (0x10_0000_0000usize, 0x10_4AE0_0000usize),
+            (0x10_4AE0_0000, 0x10_F4C0_0000),
+            (0x10_F4C0_0000, 0x11_1270_0000),
+            (0x11_1270_0000, 0x11_53A0_0000),
+            (0xFA_0000_0000, 0xFA_0140_0000),
+            (0xF0_0000_0000, 0xF0_00D0_0000),
+        ] {
+            assert!(loader_accepts(lo, hi - lo), "{lo:#x}");
+            assert_eq!(lo % GRANULE, 0);
+        }
+        // The hole below the heap and the space above the application area decline.
+        assert!(!loader_accepts(0x10_0000_0000 - 0x1_0000, 0x2_0000));
+        assert!(!loader_accepts(LOADER_ARENA_END - 0x1_0000, 0x2_0000));
+        assert!(!loader_accepts(0, 0x1_0000));
+        assert!(loader_accepts(0x10_0000_0000, 0x1_0000));
     }
 }

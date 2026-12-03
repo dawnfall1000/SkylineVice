@@ -60,11 +60,11 @@ ALLOCATORS = [
     # entry, name, role, stock calls, native owner state, native memory
     ("0847EC30", "EngineHeapSlabMap (sub_847EC30)", "main/camera/trailing heap slabs; bump cell [0AAF1C00]; 4 callers in 041C5820 (5 slabs seen)",
      "Reserve 08F669E0 @0847EC6C, Allocate 08F669F0 @0847EC91, Map 08F66A10 @0847ECC2",
-     "NEW p11: sv_core::startup_heap_slab + skylinevice_engine_heap_slab + installers/abi/attach_ps5_heap_slab.py (not wired; see handoff)",
+     "NEW p11: sv_core::startup_heap_slab + skylinevice_engine_heap_slab + installers/abi/attach_ps5_heap_slab.py (wired behind --arm-heap-slab, default off; r22-p6)",
      HEAP_SLAB),
     ("0655AFE0", "InitializeStartupDirectMemoryArena", "20 MiB startup arena @0xFA00000000",
      "Reserve @0655B019, Allocate @0655B042, Map @0655B06A",
-     "exported skylinevice_startup_arena_backing exists but no installer cut uses it (uncovered on base)",
+     "r22-p6: attach_ps5_startup_arena.py cuts 0655B019..0655B075 onto skylinevice_startup_arena_backing behind --arm-startup-arena (default off)",
      HEAP_SLAB),
     ("08AAF360", "InitializeRetailFixedCpuResourceArena", "13 MiB fixed CPU resource arena @0xF000000000",
      "Reserve @08AAF3B5, Allocate @08AAF3DC, Map @08AAF402",
