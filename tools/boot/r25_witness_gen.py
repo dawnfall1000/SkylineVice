@@ -739,10 +739,8 @@ class Emitter:
             self.emit_bp(w, ret, w.tag + "_ret", pf, 1, None, rins, "return")
 
 
-PCM_BLOCK = r'''$$ g13: title PCM (copied from ps5-menu-audio-pcm-witness.cdb, title side only; scratch $t0-$t6).
-.if ((dwo(retail+0x08397811) = 0xbdf7cae8) and (by(retail+0x08397815) = 0)) {
-    bp4999 retail+0x08397811 0n128 "bc 4999; r @$t6=@rdi; r @$t0=dwo(retail+0x0aaf9814); .printf \"R25W pkg=g13 site=08387811 tag=title_audio_advance_pcm tid=%x context=%p owner=%p mode=%x main=%p main_alt=%p aux=%p aux_n=%x g2=%p g3=%p\\n\", @$tid, @$t6, @r14, @$t0, poi(@rbp-0x448), poi(@r14+0x3cd60), poi(@r14+0x3cd40), dwo(@r14+0x3d114), poi(@r14+0x3cd48), poi(@r14+0x3cd50); r @$t0=0; gc"
-} .else { .echo R25W_NOT_ARMED pkg=g13 site=08387811 tag=title_audio_advance_pcm reason=bytes }
+PCM_BLOCK = r'''$$ g13 title PCM probe removed: its bp command does not parse under the condensed include and halted two runs.
+.echo R25W_NOT_ARMED pkg=g13 site=08387811 tag=title_audio_advance_pcm reason=removed
 '''
 
 
