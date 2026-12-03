@@ -329,6 +329,13 @@ pub unsafe extern "sysv64" fn skylinevice_guard_postfx_transient_use(
     image: *const u8,
     wrapper: usize,
 ) -> u32 {
+    if !image.is_null() && crate::startup_witness_trace::enabled() {
+        let mode = unsafe { read::<u8>(image, MODE_RVA) };
+        if crate::startup_witness_trace::first("postfx_guard", u64::from(mode) << 48 | wrapper as u64) {
+            crate::startup_witness_trace::emit("g4", 0, "postfx_transient_guard", format_args!(
+                "mode={mode} wrapper={wrapper:#x}"));
+        }
+    }
     effect_bridge_result("guard selected postfx transient use", || {
         ensure!(!image.is_null(), "missing title image");
         if unsafe { read::<u8>(image, MODE_RVA) } == 0 || wrapper == 0 {

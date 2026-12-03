@@ -358,9 +358,22 @@ pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
         let cell = unsafe { (guest(image, KEY_CELL)? as *const usize).read() };
         let object = if cell != 0 && records.dst_obj == cell { unsafe { read_object(cell) } } else { None };
         let pending = unsafe { ((ctx + CTX_PENDING) as *const u32).read() };
-        match admit(cell, guest(image, KEY_SOURCE)?, &records, object.as_ref(), pending, |aux| {
+        let admission = admit(cell, guest(image, KEY_SOURCE)?, &records, object.as_ref(), pending, |aux| {
             owner::is_native(image, aux)
-        }) {
+        });
+        if crate::startup_witness_trace::enabled() {
+            let outcome = match &admission {
+                Admission::Stock => "stock".to_string(),
+                Admission::Stop(reason) => format!("stop:{reason}"),
+                Admission::Native { .. } => "native".to_string(),
+            };
+            if crate::startup_witness_trace::first("crenderer_key_transfer", crate::startup_witness_trace::key_of(&format!("{pending}{outcome}"))) {
+                crate::startup_witness_trace::emit("g8", 0x06F6_C49B, "crenderer_key_upload", format_args!(
+                    "ctx_pending={pending:#x} cell={cell:#x} dst_obj={:#x} aux={:#x} outcome={outcome}",
+                    records.dst_obj, object.as_ref().map_or(0, |o| o.aux)));
+            }
+        }
+        match admission {
             Admission::Stock => Ok(STOCK),
             Admission::Stop(reason) => bail!("{reason}"),
             Admission::Native { aux } => {
