@@ -604,6 +604,34 @@ pub(crate) fn register_initial_upload(upload: InitialUpload) {
 }
 
 const CURVE_TABLE_RETURN: usize = 0x03C5_847E;
+// 0299DC8F supplies one RGBA8 texel from its stack, not a borrowed backing.
+const RIVER_SEED_RETURN: usize = 0x0299_DC94;
+const RIVER_SEED_TAG: usize = 0x0046_98FB_1F29_9289;
+const RIVER_SEED_DESC: Desc = Desc {
+    w: 1, h: 1, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff,
+    samples: 0, mips: 1, f11: 0, f13: 0,
+};
+
+unsafe fn river_seed_pixels(a: &BackingArgs) -> Option<CpuPixels> {
+    if a.tag != RIVER_SEED_TAG || a.a3 != 0 || a.flags != 8 || a.init_a5 != 0
+        || a.existing != 0 || a.clear == 0 || a.cfg == 0 || a.desc == 0
+    {
+        return None;
+    }
+    unsafe {
+        let source: usize = rd(a.cfg);
+        if read_desc(a.desc) != RIVER_SEED_DESC || source == 0
+            || source.checked_add(4).is_none() || rd::<u64>(a.cfg + 8) != 4
+            || rd::<u64>(a.cfg + 0x10) != 0 || rd::<u64>(a.cfg + 0x18) != 0
+            // Stock writes exactly through cfg+0x24; do not read uninitialised padding.
+            || rd::<u32>(a.cfg + 0x20) != 0 || rd::<u8>(a.cfg + 0x24) != 0
+            || rd::<u32>(source) != 0x8080_8080
+        {
+            return None;
+        }
+        Some((source, 4))
+    }
+}
 /// Return word of `01BC7D11 call 01BC7E10` in the placed-target wrapper `01BC7C10`. Its only
 /// callers, the light shadow-cache tier builders `04168BE0` (x3) and `0642DBC0` (x3), allocate one
 /// block from the render-configuration bucket allocator (size/alignment from `03819340`) and pass
@@ -1819,6 +1847,25 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 }
                 if a.desc == 0 {
                     return Ok(STOCK);
+                }
+                if ret == RIVER_SEED_RETURN {
+                    let Some(pixels) = river_seed_pixels(&a) else {
+                        return Ok(if a.existing != 0 && resolve_backing(image, a.existing).is_some() {
+                            REJECT
+                        } else {
+                            STOCK
+                        });
+                    };
+                    return match build_backing(image, &a, Some(pixels)) {
+                        Ok((DONE, p)) => { rax(p); Ok(DONE) }
+                        Ok((REJECT, _)) => Ok(REJECT),
+                        Ok(_) => { rax(0); Ok(DONE) }
+                        Err(e) => {
+                            eprintln!("texfamily CPU river seed upload: {e:#}");
+                            rax(0); // stock configuration failure rejoins with NULL
+                            Ok(DONE)
+                        }
+                    };
                 }
                 if ret == CURVE_TABLE_RETURN {
                     let native_old = a.existing != 0 && resolve_backing(image, a.existing).is_some();
