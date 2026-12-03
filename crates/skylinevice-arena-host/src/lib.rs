@@ -105,6 +105,8 @@ pub(crate) use sv_frame::startup_regular_blit_state;
 mod startup_post_vertex_layout;
 #[path = "post/startup_post_services.rs"]
 mod startup_post_services;
+#[path = "post/startup_im_archive.rs"]
+mod startup_im_archive;
 pub(crate) use sv_frame::startup_scene_registry;
 #[path = "abi/startup_output_state.rs"]
 mod startup_output_state;
