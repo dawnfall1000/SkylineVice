@@ -13,7 +13,105 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+
+/// First N calls across all title threads, without locking or growing a set.
+/// Once the budget is used, sampling costs only relaxed loads.
+pub(crate) fn sample(counter: &AtomicU32, limit: u32) -> Option<u32> {
+    if !enabled() || counter.load(Ordering::Relaxed) >= limit {
+        return None;
+    }
+    counter
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            (n < limit).then_some(n + 1)
+        })
+        .ok()
+        .map(|n| n + 1)
+}
+
+/// Match the OS thread ID printed by CDB, not Rust's logical ThreadId.
+#[cfg(windows)]
+pub(crate) fn tid() -> u32 {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThreadId() -> u32;
+    }
+    unsafe { GetCurrentThreadId() }
+}
+
+/// Native begin decision, before the stock success tail (not the outer AL).
+/// Safety: `image` must be the same mapped retail image admitted by frame begin.
+pub(crate) unsafe fn regular_begin(image: *const u8, status: i32) {
+    static READY: AtomicU32 = AtomicU32::new(0);
+    static BUSY: AtomicU32 = AtomicU32::new(0);
+    static REFUSED: AtomicU32 = AtomicU32::new(0);
+    // Preserve the first rare busy/refused input even after many successful frames.
+    let (counter, budget) = match status {
+        1 => (&READY, 24),
+        0 => (&BUSY, 8),
+        _ => (&REFUSED, 4),
+    };
+    let Some(hit) = sample(counter, budget) else {
+        return;
+    };
+    let tid = tid();
+    // A hard error traps in the thunk; it never produces an outer AL result.
+    // The attach supplies the fixed retail image even on that path.
+    let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+    emit(
+        "g2",
+        0x0113_C928,
+        "regular_begin_result",
+        format_args!(
+            "tid={tid:x} hit={hit:x} phase=owner_return status={status} w7BBAAC={:x} w7BB960={:x} w3BEB40={:x} w3B5328={:x} w3B532C={:x} w3B5360={:x} w3BD3D8={:x} w3BD3DC={:x}",
+            word(0x0e7c_baac),
+            word(0x0e7c_b960),
+            word(0x0e3c_eb40),
+            word(0x0e3c_5328),
+            word(0x0e3c_532c),
+            word(0x0e3c_5360),
+            word(0x0e3c_d3d8),
+            word(0x0e3c_d3dc),
+        ),
+    );
+}
+
+pub(crate) fn heap_slab_claim(hint: usize, bytes: usize, kind: u32) -> Option<(u32, u32)> {
+    static SAMPLES: AtomicU32 = AtomicU32::new(0);
+    let hit = sample(&SAMPLES, 16)?;
+    let tid = tid();
+    emit(
+        "g14",
+        0x0847_EC62,
+        "heap_slab_claim",
+        format_args!("tid={tid:x} hit={hit:x} rbx={bytes:016x} r14d={kind:x} qAAF1C00={hint:016x}"),
+    );
+    Some((hit, tid))
+}
+
+/// The widened return-chain guard already proved the legacy receiver was null.
+/// The old debugger `caller` was RSP[0], a spill, not a return address.
+pub(crate) fn ordered_viewport(
+    image: usize,
+    parent_return: usize,
+    receiver: usize,
+    descriptor: usize,
+) {
+    static SAMPLES: AtomicU32 = AtomicU32::new(0);
+    let Some(hit) = sample(&SAMPLES, 2) else {
+        return;
+    };
+    let tid = tid();
+    let parent_rva = parent_return - image;
+    emit(
+        "g10",
+        0x0051_2C2A,
+        "ordered_viewport",
+        format_args!(
+            "tid={tid:x} hit={hit:x} rcx=0 parent_rva={parent_rva:x} receiver={receiver:016x} descriptor={descriptor:016x}"
+        ),
+    );
+}
 
 /// Upper bound on distinct keys remembered per tag.
 const KEYS_PER_TAG: usize = 256;
@@ -39,7 +137,10 @@ pub(crate) fn enabled() -> bool {
 /// [`KEYS_PER_TAG`] keys are remembered for `tag`.
 pub(crate) fn first(tag: &'static str, key: u64) -> bool {
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let keys = seen.get_or_insert_with(HashMap::new).entry(tag).or_default();
+    let keys = seen
+        .get_or_insert_with(HashMap::new)
+        .entry(tag)
+        .or_default();
     if keys.len() >= KEYS_PER_TAG || keys.contains(&key) {
         return false;
     }
@@ -49,7 +150,9 @@ pub(crate) fn first(tag: &'static str, key: u64) -> bool {
 
 /// Stable 64-bit key for a `Debug` value (FNV-1a over its text).
 pub(crate) fn key_of(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+    text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// Emit one witness line. `site` is an ELF VA (0 for owner-level rows).
@@ -84,7 +187,10 @@ mod tests {
 
     #[test]
     fn elf_va_is_relative_to_the_elf_base() {
-        assert_eq!(elf_va(0x1_4000_0000, 0x1_4001_0000 + 0x0113_C928), 0x0113_C928);
+        assert_eq!(
+            elf_va(0x1_4000_0000, 0x1_4001_0000 + 0x0113_C928),
+            0x0113_C928
+        );
         assert_eq!(elf_va(0x1_4000_0000, 0x1000), 0);
     }
 }

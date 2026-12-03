@@ -145,6 +145,12 @@ pub unsafe extern "sysv64" fn skylinevice_begin_ordered_ui_context(
             image.addr().checked_add(PARENT_RETURN_RVA) == Some(saved_return),
             "ordered UI parent changed"
         );
+        crate::startup_witness_trace::ordered_viewport(
+            image.addr(),
+            saved_return,
+            receiver.addr(),
+            descriptor.addr(),
+        );
         // Child pushes the parent's R14 at [RBP-0x10]. Parent R14 is the
         // retained capture cell at 018E4A6C/018E4B60, not an address-sized ID
         // inferred from a descriptor or a newly created resource.
