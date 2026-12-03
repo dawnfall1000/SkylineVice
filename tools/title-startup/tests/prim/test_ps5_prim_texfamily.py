@@ -103,6 +103,8 @@ mod vk_device {
 }
 #[path = "__FORMATS__"]
 mod vk_formats;
+#[path = "__POSTGROUP_MAP__"]
+mod startup_postgroup_map;
 #[path = "__OWNER__"]
 mod startup_prim_texfamily;
 use startup_prim_texfamily::*;
@@ -219,7 +221,12 @@ pub unsafe extern "sysv64" fn fixture_normalized_abi(image: usize, frame: *mut u
 def compile_fixture():
     OUT.mkdir(parents=True, exist_ok=True)
     rs, dll = OUT / "texfamily_fixture.rs", OUT / "texfamily_fixture.dll"
-    rs.write_text(FIXTURE.replace("__OWNER__", (SRC / "prim/startup_prim_texfamily.rs").as_posix()).replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix()), encoding="utf-8")
+    rs.write_text(
+        FIXTURE.replace("__OWNER__", (SRC / "prim/startup_prim_texfamily.rs").as_posix())
+        .replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix())
+        .replace("__POSTGROUP_MAP__", (SRC / "sched/startup_postgroup_map.rs").as_posix()),
+        encoding="utf-8",
+    )
     subprocess.run(["rustc", "--edition=2024", "--crate-type=cdylib", "-C", "panic=unwind", "-O", str(rs),
                     "-L", f"dependency={DEPS}", "--extern", f"ash={ASH}", "--extern", f"anyhow={ANYHOW}",
                     "-o", str(dll)], check=True)

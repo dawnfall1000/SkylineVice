@@ -234,12 +234,18 @@ struct Lease {
     submitted: bool,
 }
 
+#[derive(Clone, Copy)]
+enum Recycle {
+    Release(AcquiredOutput),
+    Present(AcquiredOutput),
+}
+
 #[derive(Default)]
 struct AbandonedAcquire {
     fence: vk::Fence,
     pool: vk::CommandPool,
     command: vk::CommandBuffer,
-    pending: Option<AcquiredOutput>,
+    pending: Option<Recycle>,
 }
 
 /// WSI synchronization for one existing swapchain generation.
@@ -609,6 +615,13 @@ impl FrameOutput {
         &mut self, acquired: AcquiredOutput, image: vk::Image,
     ) -> Result<()> {
         self.validate_unsubmitted(acquired)?;
+        if self.maintenance1.is_some() {
+            // No GPU work references this acquisition. Finish it on the host
+            // using the acquire fence, then replace the unused binary semaphore.
+            self.abandoned.pending = Some(Recycle::Release(acquired));
+            self.active = None;
+            return Ok(());
+        }
         if self.abandoned.fence == vk::Fence::null() {
             self.abandoned.fence = unsafe { self.device.create_fence(&vk::FenceCreateInfo::default(), None) }
                 .context("create abandon acquire fence")?;
@@ -617,36 +630,27 @@ impl FrameOutput {
                 .context("reset abandon acquire fence")?;
         }
 
-        let mut transition = None;
-        let mut signal = None;
-        if self.maintenance1.is_none() {
-            // Re-present existing pixels if already in PRESENT_SRC_KHR. On
-            // first use the contents are undefined, but the layout must be valid.
-            if acquired.old_layout() != vk::ImageLayout::PRESENT_SRC_KHR {
-                transition = Some(unsafe { self.record_abandon_transition(acquired, image)? });
-            }
-            signal = Some(self.images[acquired.image_index() as usize].rendered);
-        }
+        // Re-present existing pixels if already in PRESENT_SRC_KHR. On
+        // first use the contents are undefined, but the layout must be valid.
+        let transition = if acquired.old_layout() != vk::ImageLayout::PRESENT_SRC_KHR {
+            Some(unsafe { self.record_abandon_transition(acquired, image)? })
+        } else {
+            None
+        };
         let wait = [self.slots[acquired.frame().slot()].available];
+        let signal = [self.images[acquired.image_index() as usize].rendered];
         let info = vk::SubmitInfo::default()
             .wait_semaphores(&wait)
             .wait_dst_stage_mask(&[vk::PipelineStageFlags::ALL_COMMANDS])
             .command_buffers(transition.as_slice())
-            .signal_semaphores(signal.as_slice());
+            .signal_semaphores(&signal);
         unsafe { self.device.queue_submit(self.queue, &[info], self.abandoned.fence) }
-            .context("consume abandoned image acquire semaphore")?;
-        self.abandoned.pending = Some(acquired);
-
-        if self.maintenance1.is_some() {
-            // The wait-only submit drains the binary acquire semaphore. Do not
-            // release until acquisition and that wait are both complete.
-            self.active = None;
-        } else {
-            self.active.as_mut().unwrap().submitted = true;
-            let status = unsafe { self.present_image(acquired, false)? };
-            ensure!(status == PresentResult::Presented, "abandoned image present requires output recovery: {status:?}");
-            eprintln!("SkylineVice WSI recycled abandoned acquire via present: {acquired:?}");
-        }
+            .context("submit abandoned image for WSI-only present")?;
+        self.abandoned.pending = Some(Recycle::Present(acquired));
+        self.active.as_mut().unwrap().submitted = true;
+        let status = unsafe { self.present_image(acquired, false)? };
+        ensure!(status == PresentResult::Presented, "abandoned image present requires output recovery: {status:?}");
+        eprintln!("SkylineVice WSI recycled abandoned acquire via present: {acquired:?}");
         Ok(())
     }
 
@@ -698,26 +702,54 @@ impl FrameOutput {
     }
 
     fn finish_abandoned(&mut self, remaining: &impl Fn() -> u64) -> Result<bool> {
-        let Some(acquired) = self.abandoned.pending else { return Ok(true); };
+        let Some(recycle) = self.abandoned.pending else {
+            return Ok(true);
+        };
+        let acquired = match recycle {
+            Recycle::Release(acquired) | Recycle::Present(acquired) => acquired,
+        };
         let slot = &mut self.slots[acquired.frame().slot()];
-        if !fence_complete(&self.device, self.abandoned.fence, remaining())?
-            || !fence_complete(&self.device, slot.acquire_fence, remaining())?
-            || (slot.present_pending && !fence_complete(&self.device, slot.present_fence, remaining())?)
-        {
+        if !fence_complete(&self.device, slot.acquire_fence, remaining())? {
             return Ok(false);
         }
-        slot.acquire_pending = false;
-        slot.present_pending = false;
-        if let Some(api) = &self.maintenance1 {
-            let indices = [acquired.image_index()];
-            let info = vk::ReleaseSwapchainImagesInfoEXT::default()
-                .swapchain(self.config.swapchain).image_indices(&indices);
-            if let Err(error) = unsafe { api.release_swapchain_images(&info) } {
-                self.closed = true;
-                return Err(error).context("release abandoned swapchain image");
+        match recycle {
+            Recycle::Release(_) => {
+                let api = self
+                    .maintenance1
+                    .as_ref()
+                    .context("missing abandon release loader")?;
+                // The acquire fence signals after the semaphore from the same
+                // acquire. No queue batch references it. Retire that payload
+                // instead of depending on a wait-only submit to consume it
+                // before WSI re-signals the slot's semaphore on the retry.
+                let replacement = unsafe {
+                    self.device
+                        .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
+                }
+                .context("replace abandoned image acquire semaphore")?;
+                let indices = [acquired.image_index()];
+                let info = vk::ReleaseSwapchainImagesInfoEXT::default()
+                    .swapchain(self.config.swapchain)
+                    .image_indices(&indices);
+                if let Err(error) = unsafe { api.release_swapchain_images(&info) } {
+                    unsafe { self.device.destroy_semaphore(replacement, None) };
+                    self.closed = true;
+                    return Err(error).context("release abandoned swapchain image");
+                }
+                let old = std::mem::replace(&mut slot.available, replacement);
+                unsafe { self.device.destroy_semaphore(old, None) };
+                eprintln!("SkylineVice WSI recycled abandoned acquire via release: {acquired:?}");
             }
-            eprintln!("SkylineVice WSI recycled abandoned acquire via release: {acquired:?}");
+            Recycle::Present(_) => {
+                if !fence_complete(&self.device, self.abandoned.fence, remaining())?
+                    || (slot.present_pending && !fence_complete(&self.device, slot.present_fence, remaining())?)
+                {
+                    return Ok(false);
+                }
+                slot.present_pending = false;
+            }
         }
+        slot.acquire_pending = false;
         self.abandoned.pending = None;
         Ok(true)
     }
