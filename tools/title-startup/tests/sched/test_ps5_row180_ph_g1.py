@@ -560,7 +560,7 @@ def run_vulkan(out):
     binary = out / "fixture.exe"
     text = FIXTURE.replace("@ALLOC@", json.dumps((src / "ui/startup_font_atlas.rs").as_posix()))
     text = text.replace("@OWNER@", json.dumps((src / "sched/startup_row180_ph_g1.rs").as_posix()))
-    text = text.replace("@FRAME@", json.dumps((src / "frame/startup_frame_commands.rs").as_posix()))
+    text = text.replace("@FRAME@", json.dumps((src.parents[1] / "sv-frame/src/startup_frame_commands.rs").as_posix()))
     fixture.write_text(text, encoding="utf-8")
     subprocess.run(["rustc", "--edition=2024", "--test", str(fixture), "-o", str(binary),
                     "-L", f"dependency={deps}", "--extern", f"ash={deps / 'libash-1a73d902eb6b27d5.rlib'}",

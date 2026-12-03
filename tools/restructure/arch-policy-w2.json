@@ -1,0 +1,37 @@
+{
+  "_comment": "Wave 2 frame subset based on the Wave 1b policy.",
+  "packages": {
+    "skylinevice": [
+      "skylinevice-render-capture"
+    ],
+    "skylinevice-arena-host": [
+      "sv-core",
+      "sv-av",
+      "sv-effects",
+      "sv-vkcore",
+      "skylinevice-native-streaming",
+      "skylinevice-render-capture",
+      "sv-frame"
+    ],
+    "sv-core": [],
+    "sv-av": [
+      "sv-core"
+    ],
+    "sv-quality": [],
+    "sv-effects": [
+      "sv-core"
+    ],
+    "sv-vkcore": [
+      "sv-core"
+    ],
+    "skylinevice-native-streaming": [],
+    "skylinevice-render-capture": [],
+    "sv-frame": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-effects",
+      "sv-av",
+      "skylinevice-render-capture"
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "sv-frame"
+version = "0.1.0"
+edition = "2024"
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+ash = "0.38"
+sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
+sv-core = { path = "../sv-core" }
+sv-effects = { path = "../sv-effects" }
+sv-vkcore = { path = "../sv-vkcore" }
+skylinevice-render-capture = { path = "../skylinevice-render-capture" }

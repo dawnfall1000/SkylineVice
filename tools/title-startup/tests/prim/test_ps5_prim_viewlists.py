@@ -328,7 +328,7 @@ def compile_fixture():
         '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
         '__LOCK__': extract('pub(crate) unsafe fn frame_ring_lock'),
         '__TRANSITION__': transition[start:end],
-        '__FRAME__': (src / 'frame/startup_frame_commands.rs').as_posix(),
+        '__FRAME__': (src.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix(),
         '__PLAN__': (src / 'post/startup_transient_placement_plan.rs').as_posix(),
         '__OWNER__': (src / 'sched/startup_row252_placement.rs').as_posix(),
         '__FORMATS__': (ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix(),

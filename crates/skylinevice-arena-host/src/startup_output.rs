@@ -91,7 +91,7 @@ use crate::startup_worker_context::{
     StartupWorkerBlend, StartupWorkerDefaults, TextTechnique, WORKER_CONTEXT,
 };
 
-#[path = "frame/startup_regular_finish.rs"]
+#[path = "abi/startup_regular_finish_facade.rs"]
 pub(crate) mod startup_regular_finish;
 // Primitive agcdirect: wrapper fence export + regular-frame rate change
 // (target/handoff-prim-agcdirect.md). Child of startup_output for WORKER_CONTEXT.
@@ -99,7 +99,7 @@ pub(crate) mod startup_regular_finish;
 mod startup_prim_agcdirect;
 #[path = "prim/startup_default_readers.rs"]
 pub(crate) mod default_readers;
-#[path = "frame/startup_regular_decoration_mode.rs"]
+#[path = "abi/startup_regular_decoration_mode_facade.rs"]
 pub(crate) mod startup_regular_decoration_mode;
 #[path = "abi/startup_arena_regular_composition.rs"]
 mod startup_arena_regular_composition;
@@ -107,7 +107,7 @@ mod startup_arena_regular_composition;
 pub(crate) mod startup_regular_ui;
 #[path = "sched/startup_regular_camera.rs"]
 pub(crate) mod startup_regular_camera;
-#[path = "frame/startup_regular_context_constants.rs"]
+#[path = "abi/startup_regular_context_constants_facade.rs"]
 pub(crate) mod startup_regular_context_constants;
 #[path = "post/startup_transient_transition.rs"]
 pub(crate) mod startup_transient_transition;
@@ -266,9 +266,9 @@ mod startup_taa_utilities;
 pub(crate) mod startup_transient_b2_b5;
 #[path = "post/startup_nested_display_bank.rs"]
 pub(crate) mod startup_nested_display_bank;
-#[path = "frame/startup_output/startup_nested_display_buffers.rs"]
+#[path = "abi/startup_nested_display_buffers_facade.rs"]
 pub(crate) mod startup_nested_display_buffers;
-#[path = "frame/startup_output/startup_nested_display_grid_buffers.rs"]
+#[path = "abi/startup_nested_display_grid_buffers_facade.rs"]
 pub(crate) mod startup_nested_display_grid_buffers;
 #[path = "post/startup_nested_display_dimensions.rs"]
 pub(crate) mod startup_nested_display_dimensions;
@@ -1916,7 +1916,7 @@ impl StartupFirstFrame {
         let (_, receipt) = self.submission.as_ref().context("missing scheduler handoff submission")?;
         // The scheduler requests completion before acknowledging the handoff.
         // Keep the receipt and WSI output alive for the next frame and reuse.
-        ensure!(self.commands.wait_complete(receipt.submitted, u64::MAX)?,
+        ensure!(self.commands.wait_complete(receipt.submitted(), u64::MAX)?,
             "scheduler handoff completion wait timed out");
         Ok(())
     }
@@ -1949,10 +1949,10 @@ impl StartupFirstFrame {
     fn retire_previous_frame(&mut self, output: &SharedOutput) -> Result<bool> {
         let (submitted_output, receipt) = self.submission.as_ref().context("missing preceding frame receipt")?;
         ensure!(Arc::ptr_eq(submitted_output, output), "frame output owner changed");
-        ensure!(matches!(receipt.present, Ok(PresentResult::Presented)), "primary output requires recovery");
+        ensure!(matches!(receipt.present(), Ok(PresentResult::Presented)), "primary output requires recovery");
         // The current lowered producers share backing across recordings. WSI
         // synchronization stays in the output owner and retires on reuse.
-        self.commands.is_complete(receipt.submitted)
+        self.commands.is_complete(receipt.submitted())
     }
 
     fn reset_frame_state(&mut self, output_slot: u32, scissor: vk::Rect2D, timing_indices: [i32; 3]) {
@@ -1987,11 +1987,11 @@ impl StartupFirstFrame {
             output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
                 .submit_and_present_primary(&mut self.commands, primary, image)
         }?;
-        let presented = matches!(result.present, Ok(PresentResult::Presented));
-        let submitted = result.submitted;
+        let presented = matches!(result.present(), Ok(PresentResult::Presented));
+        let submitted = result.submitted();
         if !presented || trace_renderer_frame(submitted.key().epoch()) {
             eprintln!("SkylineVice primary queue receipt {:?}, acquired image {image_index} ({primary_image:?}), present {:?}",
-                submitted, result.present);
+                submitted, result.present());
         }
         self.submission = Some((output, result));
         if let Some(pass) = &self.regular_pass {
@@ -2004,9 +2004,9 @@ impl StartupFirstFrame {
     /// Publish the title's next epoch/slot only on its verified empty ring arm.
     unsafe fn advance_presented_frame(&mut self, image: *mut u8) -> Result<()> {
         let (_, receipt) = self.submission.as_ref().context("missing primary receipt")?;
-        ensure!(matches!(receipt.present, Ok(PresentResult::Presented)) && self.next_frame.is_none(),
+        ensure!(matches!(receipt.present(), Ok(PresentResult::Presented)) && self.next_frame.is_none(),
             "frame epoch requires a new successful presentation receipt");
-        let submitted = receipt.submitted;
+        let submitted = receipt.submitted();
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
         let (lock, unlock, ring_lock) = unsafe { frame_ring_lock(image) };
@@ -5009,7 +5009,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
                 };
                 frame.primary = Some((Arc::clone(output), primary));
                 let result = unsafe {
-                    renderer.record_regular_pass(&frame.commands, frame.primary.as_mut().map(|(_, primary)| primary), selection)
+                    renderer.regular_target_view().record_regular_pass(&frame.commands, frame.primary.as_mut().map(|(_, primary)| primary), selection)
                 };
                 drop(renderer);
                 if result.is_err() {

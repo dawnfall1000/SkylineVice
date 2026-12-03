@@ -10,12 +10,9 @@
 mod startup_reader_chokes;
 #[path = "../src/prim/startup_reader_draws.rs"]
 mod startup_reader_draws;
-#[path = "../src/frame/startup_callback_render.rs"]
-mod startup_callback_render;
-#[path = "../src/frame/startup_clear.rs"]
-mod startup_clear;
-#[path = "../src/frame/startup_frame_commands.rs"]
-mod startup_frame_commands;
+use sv_frame::startup_callback_render;
+use sv_frame::startup_clear;
+use sv_frame::startup_frame_commands;
 use sv_effects::startup_effect_db;
 use sv_effects::startup_effect_readiness;
 #[path = "../src/ui/startup_ui_material.rs"]

@@ -21,13 +21,10 @@ pub(crate) use sv_av::display;
 #[path = "stream/engine_streaming.rs"]
 mod engine_streaming;
 #[allow(dead_code)] // Context readers after the legacy descriptor guard are untranslated.
-#[path = "frame/renderer_context.rs"]
-mod renderer_context;
-#[path = "frame/frame_primary.rs"]
-mod frame_primary;
+pub(crate) use sv_frame::renderer_context;
+pub(crate) use sv_frame::frame_primary;
 #[allow(dead_code)] // Installed after the live regular callback selection is captured.
-#[path = "frame/startup_regular_pass.rs"]
-mod startup_regular_pass;
+pub(crate) use sv_frame::startup_regular_pass;
 #[path = "effects/startup_geometry_arena.rs"]
 mod startup_geometry_arena;
 #[path = "abi/renderer_output.rs"]
@@ -45,21 +42,16 @@ mod startup_blurred_edges;
 #[path = "post/startup_bloom.rs"]
 mod startup_bloom;
 #[allow(dead_code)] // Callback rendering is behind the scene-target boundary.
-#[path = "frame/startup_callback_render.rs"]
-mod startup_callback_render;
-#[path = "frame/startup_frame_pacing.rs"]
-mod startup_frame_pacing;
-#[path = "frame/startup_frame_projection.rs"]
-mod startup_frame_projection;
-#[path = "frame/startup_frame_work.rs"]
-mod startup_frame_work;
+pub(crate) use sv_frame::startup_callback_render;
+pub(crate) use sv_frame::startup_frame_pacing;
+pub(crate) use sv_frame::startup_frame_projection;
+pub(crate) use sv_frame::startup_frame_work;
 #[path = "sched/startup_sched_ambient_upload.rs"]
 mod startup_sched_ambient_upload;
 #[path = "sched/startup_sched_claim_uimap.rs"]
 mod startup_sched_claim_uimap;
 #[allow(dead_code)] // Some coverage and attachment variants remain guarded.
-#[path = "frame/startup_clear.rs"]
-mod startup_clear;
+pub(crate) use sv_frame::startup_clear;
 #[path = "post/startup_composition.rs"]
 mod startup_composition;
 #[path = "vkcore/startup_deadeye_targets.rs"]
@@ -92,10 +84,8 @@ mod startup_font_atlas;
 #[path = "vkcore/startup_footage.rs"]
 mod startup_footage;
 #[allow(dead_code)] // Submission and retirement consumers remain guarded.
-#[path = "frame/startup_frame_commands.rs"]
-mod startup_frame_commands;
-#[path = "frame/startup_frame_capture.rs"]
-mod startup_frame_capture;
+pub(crate) use sv_frame::startup_frame_commands;
+pub(crate) use sv_frame::startup_frame_capture;
 #[path = "post/startup_job_im_resources.rs"]
 mod startup_job_im_resources;
 #[path = "effects/startup_slot_buffer.rs"]
@@ -104,8 +94,7 @@ mod startup_slot_buffer;
 mod startup_curve_textures;
 #[path = "vkcore/startup_scene_default_colors.rs"]
 mod startup_scene_default_colors;
-#[path = "frame/startup_frame_end_timing.rs"]
-mod startup_frame_end_timing;
+pub(crate) use sv_frame::startup_frame_end_timing;
 #[allow(dead_code)] // Presentation is admitted only at the translated title frame-end.
 mod startup_frame_output;
 #[path = "post/startup_im_resources.rs"]
@@ -128,16 +117,14 @@ mod startup_texture_io;
 mod startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
 mod startup_stream_entry;
-#[path = "frame/startup_scene_retire.rs"]
-mod startup_scene_retire;
+#[path = "abi/startup_scene_retire_facade.rs"]
+pub(crate) mod startup_scene_retire;
 #[path = "abi/startup_archive_mount.rs"]
 mod startup_archive_mount;
-#[path = "frame/startup_regular_blit_state.rs"]
-mod startup_regular_blit_state;
+pub(crate) use sv_frame::startup_regular_blit_state;
 #[path = "post/startup_post_vertex_layout.rs"]
 mod startup_post_vertex_layout;
-#[path = "frame/startup_scene_registry.rs"]
-mod startup_scene_registry;
+pub(crate) use sv_frame::startup_scene_registry;
 #[path = "abi/startup_output_state.rs"]
 mod startup_output_state;
 #[path = "abi/startup_worker_context.rs"]
@@ -169,7 +156,7 @@ mod startup_postfx_lut_resources;
 mod startup_presets;
 #[path = "post/startup_qr_resources.rs"]
 mod startup_qr_resources;
-#[path = "frame/startup_standard_rdp.rs"]
+#[path = "abi/startup_standard_rdp_facade.rs"]
 mod startup_standard_rdp;
 #[path = "effects/startup_visibility_buffer.rs"]
 mod startup_visibility_buffer;
@@ -177,8 +164,8 @@ mod startup_visibility_buffer;
 mod startup_map_effects;
 #[path = "vkcore/startup_lod_resources.rs"]
 mod startup_lod_resources;
-#[path = "frame/startup_frame_record_buffer.rs"]
-mod startup_frame_record_buffer;
+#[path = "abi/startup_frame_record_buffer_facade.rs"]
+pub(crate) mod startup_frame_record_buffer;
 #[path = "sched/startup_row180_arena_consumers.rs"]
 mod startup_row180_arena_consumers;
 #[path = "sched/startup_row180_default_buffer.rs"]
@@ -212,8 +199,7 @@ mod startup_row180_semantic_fallback;
 mod startup_row180_uint16_three_lane;
 #[path = "sched/startup_row180_post_depth_mode7.rs"]
 mod startup_row180_post_depth_mode7;
-#[path = "frame/startup_named_scope_registry.rs"]
-mod startup_named_scope_registry;
+pub(crate) use sv_frame::startup_named_scope_registry;
 #[path = "sched/startup_row180_named_scopes.rs"]
 mod startup_row180_named_scopes;
 // Primitive owners (target/integ-prim-report.md). Shared engine-format table
@@ -309,16 +295,16 @@ mod startup_toolkit_ops;
 #[path = "sched/startup_row180_tailA.rs"]
 mod startup_row180_tail_a;
 #[cfg(all(windows, target_arch = "x86_64"))]
-#[path = "frame/startup_frame_completion.rs"]
-mod startup_frame_completion;
+#[path = "abi/startup_frame_completion_facade.rs"]
+pub(crate) mod startup_frame_completion;
 #[cfg(all(windows, target_arch = "x86_64"))]
-#[path = "frame/startup_cmd_recorders.rs"]
-mod startup_cmd_recorders;
+#[path = "abi/startup_cmd_recorders_facade.rs"]
+pub(crate) mod startup_cmd_recorders;
 // Compiled for fixtures/export; the retail lane entry remains with cmd_recorders.
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[allow(dead_code)]
-#[path = "frame/startup_lane_tickets.rs"]
-mod startup_lane_tickets;
+#[path = "abi/startup_lane_tickets_facade.rs"]
+pub(crate) mod startup_lane_tickets;
 #[path = "sched/startup_row181_indices.rs"]
 mod startup_row181_indices;
 #[path = "sched/startup_row181_vertices.rs"]
@@ -394,16 +380,15 @@ mod startup_particle_state;
 mod startup_row189_resources;
 #[path = "vkcore/startup_projected_decals.rs"]
 mod startup_projected_decals;
-#[path = "frame/startup_mode_two_uniforms.rs"]
-mod startup_mode_two_uniforms;
+#[path = "abi/startup_mode_two_uniforms_facade.rs"]
+pub(crate) mod startup_mode_two_uniforms;
 #[path = "effects/startup_mode_two_particles.rs"]
 mod startup_mode_two_particles;
-#[path = "frame/startup_mode2_structured_bank.rs"]
-mod startup_mode2_structured_bank;
+#[path = "abi/startup_mode2_structured_bank_facade.rs"]
+pub(crate) mod startup_mode2_structured_bank;
 #[allow(dead_code)] // Auxiliary and acquired-image consumers are gated by title startup.
 mod sched;
-#[path = "frame/startup_regular_targets.rs"]
-pub(crate) mod startup_regular_targets;
+pub(crate) use sv_frame::startup_regular_targets;
 #[allow(dead_code)] // Bound by the row 179 native startup and render cuts.
 #[path = "post/startup_taa_resources.rs"]
 pub(crate) mod startup_taa_resources;

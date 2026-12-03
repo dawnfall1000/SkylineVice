@@ -423,7 +423,7 @@ def run_rust(out):
     src = ROOT / 'crates/skylinevice-arena-host/src'
     deps = ROOT / 'target/arena-host/release/deps'
     text = (FIXTURE.replace('@ALLOC@', json.dumps((src / 'ui/startup_font_atlas.rs').as_posix()))
-            .replace('@FRAME@', json.dumps((src / 'frame/startup_frame_commands.rs').as_posix()))
+            .replace('@FRAME@', json.dumps((src.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix()))
             .replace('@OWNER@', json.dumps((src / 'prim/startup_prim_rawview.rs').as_posix()))
             .replace('@FORMATS@', json.dumps((ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix())))
     source, binary = out / 'fixture.rs', out / 'fixture.exe'

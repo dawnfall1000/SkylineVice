@@ -248,7 +248,7 @@ fn keyed_buffer_and_rawview_share_one_allocation() -> anyhow::Result<()> { unsaf
 
 def keyed_vulkan():
     torch = rawview.FIXTURE
-    for token, path in (('ALLOC', 'ui/startup_font_atlas.rs'), ('FRAME', 'frame/startup_frame_commands.rs'),
+    for token, path in (('ALLOC', 'ui/startup_font_atlas.rs'), ('FRAME', '../../sv-frame/src/startup_frame_commands.rs'),
                         ('OWNER', 'prim/startup_prim_rawview.rs'), ('FORMATS', '../../sv-vkcore/src/vk_formats.rs')):
         torch = torch.replace('@' + token + '@', json.dumps((SRC / path).as_posix()))
     for mod in ('startup_prim_keyedtarget', 'startup_row180_c07c08'):

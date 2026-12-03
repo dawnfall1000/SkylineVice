@@ -1,9 +1,10 @@
+use sv_frame::startup_regular_pass::RegularTargetView;
 use crate::startup_callback_render::{
     PROGRESS_VERTEX_BYTES, ProgressPipeline, ProgressTransforms, ProgressVertices,
     record_color_clear,
 };
 use crate::startup_clear::{
-    ClearAttachment, ClearCoverage, ClearRecording, ClearValue, record_full_attachment_clear,
+    ClearAttachment, ClearRecording, record_full_attachment_clear,
 };
 use crate::startup_composition::CompositionPipeline;
 use crate::startup_default_tail::EarlyImUse;
@@ -320,44 +321,24 @@ impl RendererOutput {
         }
     }
 
-    pub(crate) fn primary_attachment(&self, primary: &RecordedPrimary) -> ClearAttachment {
-        ClearAttachment {
-            image: primary.image,
-            view: primary.view,
+    pub(crate) fn regular_target_view(&self) -> RegularTargetView<'_> {
+        RegularTargetView {
+            device: &self.device,
+            generation: self.generation,
+            images: &self.images,
+            views: &self.views,
             format: self._primary.image_format(),
-            samples: vk::SampleCountFlags::TYPE_1,
-            layout: primary.layout,
             extent: self._primary.extent(),
-            view_range: primary.range,
-            clear_range: primary.range,
             area: self.primary_area(),
-            coverage: ClearCoverage::FullPixelsAndSamples,
-            value: ClearValue::Color([0.0; 4]),
         }
     }
 
-    pub(crate) fn primary_frame(
-        &self,
-        commands: &FrameCommands,
-        primary: &RecordedPrimary,
-    ) -> Result<RecordingFrame> {
-        let frame = commands
-            .active()
-            .context("missing live primary recording")?;
-        let index = primary.lease.image_index() as usize;
-        ensure!(
-            primary.frame == frame.key()
-                && primary.lease.generation() == self.generation
-                && self.images.get(index) == Some(&primary.image)
-                && self.views.get(index) == Some(&primary.view),
-            "recorded primary does not match the live acquired backing"
-        );
-        ensure!(
-            primary.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL
-                && primary.first_access_stage == vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-            "recorded primary does not have the expected color attachment layout and stage"
-        );
-        Ok(frame)
+    fn primary_attachment(&self, primary: &RecordedPrimary) -> ClearAttachment {
+        self.regular_target_view().primary_attachment(primary)
+    }
+
+    fn primary_frame(&self, commands: &FrameCommands, primary: &RecordedPrimary) -> Result<RecordingFrame> {
+        self.regular_target_view().primary_frame(commands, primary)
     }
 
     /// Record the callback's full RGBA8 clear and progress draw on the
@@ -493,7 +474,7 @@ impl RendererOutput {
                     Some(title_image),
                 )?;
                 let present = output.present(lease);
-                Ok(PrimarySubmission { submitted, present })
+                Ok(PrimarySubmission::new(submitted, present))
             }
         })();
         if result.is_err() {
