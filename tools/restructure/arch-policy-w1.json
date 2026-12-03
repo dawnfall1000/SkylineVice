@@ -1,0 +1,16 @@
+{
+  "_comment": "Wave 1a subset of arch-policy.json: only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row.",
+  "packages": {
+    "skylinevice": [
+      "skylinevice-render-capture"
+    ],
+    "skylinevice-arena-host": [
+      "sv-core",
+      "skylinevice-native-streaming",
+      "skylinevice-render-capture"
+    ],
+    "sv-core": [],
+    "skylinevice-native-streaming": [],
+    "skylinevice-render-capture": []
+  }
+}

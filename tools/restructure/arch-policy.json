@@ -1,0 +1,97 @@
+{
+  "packages": {
+    "skylinevice": [
+      "skylinevice-render-capture"
+    ],
+    "skylinevice-arena-host": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-effects",
+      "sv-stream-bridge",
+      "sv-av",
+      "sv-frame",
+      "sv-prim",
+      "sv-ui",
+      "sv-post",
+      "sv-rt",
+      "sv-quality",
+      "sv-sched",
+      "skylinevice-native-streaming",
+      "skylinevice-render-capture"
+    ],
+    "sv-core": [],
+    "sv-vkcore": [
+      "sv-core"
+    ],
+    "sv-effects": [
+      "sv-core"
+    ],
+    "sv-stream-bridge": [
+      "sv-core",
+      "sv-vkcore",
+      "skylinevice-native-streaming"
+    ],
+    "sv-av": [
+      "sv-core"
+    ],
+    "sv-frame": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-effects",
+      "sv-av",
+      "skylinevice-render-capture"
+    ],
+    "sv-prim": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-frame",
+      "sv-stream-bridge"
+    ],
+    "sv-ui": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-frame",
+      "sv-effects",
+      "sv-prim",
+      "sv-stream-bridge",
+      "sv-av"
+    ],
+    "sv-post": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-frame",
+      "sv-effects",
+      "sv-prim",
+      "sv-ui",
+      "sv-stream-bridge",
+      "sv-av"
+    ],
+    "sv-rt": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-frame",
+      "sv-effects",
+      "sv-stream-bridge"
+    ],
+    "sv-quality": [
+      "sv-core",
+      "sv-effects",
+      "sv-vkcore"
+    ],
+    "sv-sched": [
+      "sv-core",
+      "sv-vkcore",
+      "sv-effects",
+      "sv-stream-bridge",
+      "sv-av",
+      "sv-frame",
+      "sv-prim",
+      "sv-ui",
+      "sv-post",
+      "sv-rt",
+      "sv-quality"
+    ],
+    "skylinevice-native-streaming": [],
+    "skylinevice-render-capture": []
+  }
+}
