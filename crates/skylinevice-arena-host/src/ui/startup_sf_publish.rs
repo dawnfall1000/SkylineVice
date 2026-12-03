@@ -400,6 +400,9 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                 }
             }
             6 => clear_pending(image, frame)?,
+            // r23-p5: UI mesh-cache page mirror (frame = preserved R15 batch / unused).
+            7 => crate::startup_ui_cache_mirror::publish_after_miss(image, regs, frame)?,
+            8 => crate::startup_ui_cache_mirror::withdraw_on_retire(image, *regs.add(F_RDI))?,
             1..=4 => CAPTURE.with_borrow_mut(|pending| {
                 let Some(c) = pending
                     .as_mut()
