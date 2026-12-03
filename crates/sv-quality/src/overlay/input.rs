@@ -16,7 +16,7 @@ const WHEEL_POINTS_PER_NOTCH: f32 = 40.0;
 
 /// One pointer fact in swapchain pixels, queued until the next egui frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum InputEvent {
+pub enum InputEvent {
     Moved([f32; 2]),
     Button {
         pos: [f32; 2],
@@ -25,12 +25,20 @@ pub(crate) enum InputEvent {
     },
     Wheel(f32),
     Key {
-        key: egui::Key,
+        key: Option<egui::Key>,
+        scancode: Option<u32>,
         modifiers: egui::Modifiers,
         pressed: bool,
         repeat: bool,
     },
     Left,
+}
+
+impl InputEvent {
+    pub fn binding_key(scancode: u32) -> Self {
+        Self::Key { key: None, scancode: Some(scancode), modifiers: egui::Modifiers::NONE,
+            pressed: true, repeat: false }
+    }
 }
 
 #[derive(Default)]
@@ -46,6 +54,9 @@ pub(crate) struct OverlayInput {
     pending: Vec<InputEvent>,
     toggled: bool,
     pad_consumed: Vec<(JoystickId, Pad)>,
+    /// The Controls page is waiting for a key: Escape cancels that, it does not close the panel.
+    capturing: bool,
+    controls_tab: bool,
 }
 
 const BUTTONS: [(u8, egui::PointerButton); 3] = [
@@ -57,6 +68,14 @@ const BUTTONS: [(u8, egui::PointerButton); 3] = [
 impl OverlayInput {
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    pub fn set_capturing(&mut self, capturing: bool) {
+        self.capturing = capturing;
+    }
+
+    pub fn set_controls_tab(&mut self, active: bool) {
+        self.controls_tab = active;
     }
 
     pub fn take_toggled(&mut self) -> bool {
@@ -127,9 +146,16 @@ impl OverlayInput {
             } if is_toggle(*key) => true,
             Event::KeyDown {
                 keycode: Some(Keycode::Escape),
+                repeat,
                 ..
             } if self.open => {
-                self.set_open(false);
+                if self.capturing {
+                    if !*repeat {
+                        self.pending.push(InputEvent::binding_key(41));
+                    }
+                } else {
+                    self.set_open(false);
+                }
                 true
             }
             Event::Window {
@@ -193,38 +219,25 @@ impl OverlayInput {
                 }
                 self.open
             }
-            Event::KeyDown {
-                keycode: Some(key),
-                keymod,
-                repeat,
-                ..
-            } if self.open => {
-                self.keyboard(*key, *keymod, true, *repeat);
+            Event::KeyDown { keycode, scancode, keymod, repeat, .. } if self.open => {
+                self.keyboard(*keycode, scancode.map(|s| s as u32), *keymod, true, *repeat);
                 true
             }
-            Event::KeyUp {
-                keycode: Some(key),
-                keymod,
-                ..
-            } if self.open => {
-                self.keyboard(*key, *keymod, false, false);
+            Event::KeyUp { keycode, scancode, keymod, .. } if self.open => {
+                self.keyboard(*keycode, scancode.map(|s| s as u32), *keymod, false, false);
                 true
             }
-            Event::GamepadButtonDown { which, button, .. }
-                if *button == Pad::Guide || self.open =>
-            {
+            Event::GamepadButtonDown { which, button, .. } if self.open => {
                 if !self.pad_consumed.contains(&(*which, *button)) {
                     self.pad_consumed.push((*which, *button));
                 }
-                match button {
-                    Pad::Guide => self.set_open(!self.open),
-                    Pad::East => self.set_open(false),
-                    Pad::LeftShoulder => self.pulse(egui::Key::PageUp, false),
-                    Pad::RightShoulder => self.pulse(egui::Key::PageDown, false),
-                    Pad::DPadUp | Pad::DPadLeft => self.pulse(egui::Key::Tab, true),
-                    Pad::DPadDown | Pad::DPadRight => self.pulse(egui::Key::Tab, false),
-                    Pad::South => self.pulse(egui::Key::Enter, false),
-                    _ => {}
+                if !self.controls_tab && !self.capturing {
+                    match button {
+                        Pad::DPadUp | Pad::DPadLeft => self.pulse(egui::Key::Tab, true),
+                        Pad::DPadDown | Pad::DPadRight => self.pulse(egui::Key::Tab, false),
+                        Pad::South => self.pulse(egui::Key::Enter, false),
+                        _ => {}
+                    }
                 }
                 true
             }
@@ -244,18 +257,18 @@ impl OverlayInput {
         }
     }
 
-    fn keyboard(&mut self, key: Keycode, mods: Mod, pressed: bool, repeat: bool) {
-        let key = match key {
-            Keycode::Tab => egui::Key::Tab,
-            Keycode::Return | Keycode::KpEnter => egui::Key::Enter,
-            Keycode::Space => egui::Key::Space,
-            Keycode::Left => egui::Key::ArrowLeft,
-            Keycode::Right => egui::Key::ArrowRight,
-            Keycode::Up => egui::Key::ArrowUp,
-            Keycode::Down => egui::Key::ArrowDown,
-            Keycode::PageUp => egui::Key::PageUp,
-            Keycode::PageDown => egui::Key::PageDown,
-            _ => return,
+    fn keyboard(&mut self, key: Option<Keycode>, scancode: Option<u32>, mods: Mod, pressed: bool, repeat: bool) {
+        let key = match key.unwrap_or(Keycode::Escape) {
+            Keycode::Tab => Some(egui::Key::Tab),
+            Keycode::Return | Keycode::KpEnter => Some(egui::Key::Enter),
+            Keycode::Space => Some(egui::Key::Space),
+            Keycode::Left => Some(egui::Key::ArrowLeft),
+            Keycode::Right => Some(egui::Key::ArrowRight),
+            Keycode::Up => Some(egui::Key::ArrowUp),
+            Keycode::Down => Some(egui::Key::ArrowDown),
+            Keycode::PageUp => Some(egui::Key::PageUp),
+            Keycode::PageDown => Some(egui::Key::PageDown),
+            _ => None,
         };
         let ctrl = mods.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD);
         let modifiers = egui::Modifiers {
@@ -266,7 +279,8 @@ impl OverlayInput {
             ..Default::default()
         };
         self.pending.push(InputEvent::Key {
-            key,
+            key: if self.capturing { None } else { key },
+            scancode,
             modifiers,
             pressed,
             repeat,
@@ -280,7 +294,8 @@ impl OverlayInput {
         };
         for pressed in [true, false] {
             self.pending.push(InputEvent::Key {
-                key,
+                key: Some(key),
+                scancode: None,
                 modifiers,
                 pressed,
                 repeat: false,
@@ -334,8 +349,8 @@ mod tests {
             button,
         };
         assert!(!input.handle_event(&down(Pad::DPadDown)));
-        assert!(input.handle_event(&down(Pad::Guide)));
-        assert!(input.handle_event(&up(Pad::Guide)));
+        assert!(!input.handle_event(&down(Pad::Guide)));
+        assert!(input.handle_event(&key_down(Keycode::F10)));
         assert!(input.is_open());
         input.take_events();
         assert!(input.handle_event(&down(Pad::DPadUp)));

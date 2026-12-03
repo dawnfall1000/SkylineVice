@@ -17,6 +17,8 @@ mod startup_prim_agcdirect;
 #[path = "av/sv_av_facade.rs"]
 mod sv_av_facade;
 pub(crate) use sv_av::display;
+// Remap C entries (`sv_input_remap_*`); linking the module keeps them in the DLL's export table.
+pub use sv_input_remap::ffi as sv_input_remap_ffi;
 #[allow(dead_code)] // Context readers after the legacy descriptor guard are untranslated.
 pub(crate) use sv_frame::renderer_context;
 pub(crate) use sv_frame::frame_primary;

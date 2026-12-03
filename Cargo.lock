@@ -685,6 +685,7 @@ dependencies = [
  "sv-effects",
  "sv-frame",
  "sv-input",
+ "sv-input-remap",
  "sv-stream-bridge",
  "sv-vkcore",
 ]
@@ -764,6 +765,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sv-input-remap"
+version = "0.1.0"
+
+[[package]]
 name = "sv-quality"
 version = "0.1.0"
 dependencies = [
@@ -771,6 +776,7 @@ dependencies = [
  "ash",
  "egui",
  "sdl3",
+ "sv-input-remap",
 ]
 
 [[package]]
