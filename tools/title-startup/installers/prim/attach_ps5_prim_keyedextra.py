@@ -32,6 +32,7 @@ ENTRY_WINDOWS = ((SAMPLED, "31c066833900"), (INTERN, "554889e54157"))
 ANCHORS = (
     (0x0649ABFA, "e861dc3cfd"), (0x0649AC40, "e81bdc3cfd"), (0x0649AC87, "e8d4db3cfd"),
     (0x0649ACC9, "e892db3cfd"), (0x0649AD10, "e84bdb3cfd"),   # 0649AA30 -> 03868860
+    (0x02750F2B, "e830791101"), (0x02750FFC, "e85f781101"),   # 02750D50 -> 03868860 (r25 c4)
     (0x0386894B, "e830b88600"),                               # 03868860 -> 040D4180
     (0x085154BB, "e8303aa500"), (0x0851551A, "e8e139a500"),
     (0x0851556F, "e87c39a500"), (0x085155CE, "e82d39a500"),   # console size/fuse imports

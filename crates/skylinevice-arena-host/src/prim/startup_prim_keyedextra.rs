@@ -3,15 +3,22 @@
 //! ELF, private IDA copy); nothing here is witnessed in a title boot.
 //!
 //! * `03868860 (first, last, prior, desc14, clearp, flags; xmm0)` is the keyed sampled/color
-//!   texture creator used by `03868800` (c26 bank), `02750F2B/02750FFC` (row180_p3) and the
+//!   texture creator used by `03868800` (c26 bank), `02750F2B/02750FFC` (trail-map group
+//!   `02750D50`, r25 c4) and the
 //!   decoration startup worker `0649AA30` (return words `0649ABFF/AC45/AC8C/ACCE/AD15`, flags
 //!   `0x1A8`, first/last `1/2`). It calls `040D4180` (`InitTransientTextureBackingNode`: heap
 //!   backing `+0x10 == 0x0981`, tag-2 planner node with the pass interval, sampled-view request
 //!   in `0E3D1F08`) and wraps the backing through `01BC6FD0` (`+0x08` backing, `+0x13` format).
 //!   It is the same producer as `0386A690` with `key = (last << 16) | first`, so the admitted
 //!   callers reuse the keyedtarget publication (`publish_texture`: native Vulkan image under the
-//!   backing identity through the shared transient registry). Callers owned elsewhere (c26,
-//!   p3) are excluded by exact return word and replay stock. `xmm0` (the clear double read by
+//!   backing identity through the shared transient registry). The c26 caller (`03868845`) is owned
+//!   elsewhere, excluded by exact return word and replays stock. r25 c4: `02750F2B/02750FFC`
+//!   (`row180_p3` only byte-checks them and guards the later trailmapRender bind; it never owned
+//!   them) pass constant recipes: keys `0E/0F` and `10/11`, flags `0xA8`, 2D, 1 mip, 1 layer, no
+//!   samples, formats `0x31`/`0x3D`, square extent from the shadow-resolution table, `prior` the
+//!   previous result of the same call (null first, then a wrapper this owner published), xmm0 zero
+//!   (`02750F2B`) or the scalar loaded at `02750F9B` (`02750FFC`). `publish_texture` re-derives the recipe from the stock backing
+//!   and leaves stock on any mismatch. `xmm0` (the clear double read by
 //!   `040D4180`) is forwarded to the stock call from the `_SAVE` vector block.
 //! * `08514DC0` (`InternShaderStageCombination(vs, s2, s3, s4, ps, state, ...; [stack] stage
 //!   indices)`) interns one 0x218-byte combination record keyed by a 64-bit hash of the stage
@@ -36,10 +43,17 @@ const DONE: u32 = 1;
 const STOP: u32 = 2;
 const COMBO_VTABLE_ELF: usize = 0x0a29_5f20;
 
-/// Return words of the `0649AA30` calls (sorted). `03868845` (c26) and `02750F2B/FFC` (p3)
-/// are owned elsewhere and absent on purpose.
-pub(crate) const SAMPLED_RETURNS: &[u32] =
-    &[0x0649_abff, 0x0649_ac45, 0x0649_ac8c, 0x0649_acce, 0x0649_ad15];
+/// Return words of the admitted `03868860` calls (sorted): `02750F2B/FFC` (trail-map group,
+/// r25 c4) and the `0649AA30` calls. `03868845` (c26) is owned elsewhere and absent on purpose.
+pub(crate) const SAMPLED_RETURNS: &[u32] = &[
+    0x0275_0f30,
+    0x0275_1001,
+    0x0649_abff,
+    0x0649_ac45,
+    0x0649_ac8c,
+    0x0649_acce,
+    0x0649_ad15,
+];
 
 mod spill {
     pub const RDI: usize = 0x20;
@@ -285,8 +299,10 @@ mod tests {
 
     #[test]
     fn return_table_sorted_and_excludes_other_owners() {
+        assert!(SAMPLED_RETURNS.binary_search(&0x0275_0f30).is_ok());
+        assert!(SAMPLED_RETURNS.binary_search(&0x0275_1001).is_ok());
         assert!(SAMPLED_RETURNS.windows(2).all(|w| w[0] < w[1]));
-        for owned in [0x0386_8845u32, 0x0275_0f30, 0x0275_1001] {
+        for owned in [0x0386_8845u32] {
             assert!(SAMPLED_RETURNS.binary_search(&owned).is_err());
         }
     }
