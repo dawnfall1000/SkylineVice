@@ -777,9 +777,21 @@ fn engine_usage(flags: u32, format: u8, depth: bool) -> Result<vk::ImageUsageFla
 }
 
 fn recipe(desc: [u8; 14], flags: u32, clear: [u32; 4]) -> Result<Recipe> {
+    recipe_impl(desc, flags, clear, false)
+}
+
+fn recipe_impl(
+    desc: [u8; 14],
+    flags: u32,
+    clear: [u32; 4],
+    color_picker_zero_selector: bool,
+) -> Result<Recipe> {
     let word = |at: usize| u32::from(u16::from_le_bytes([desc[at], desc[at + 1]]));
+    let single_level = desc[4..11] == [1, 0, 1, desc[7], 0xff, 0, 1];
+    let color_picker = color_picker_zero_selector
+        && desc[4..] == [1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
     ensure!(
-        word(0) != 0 && word(2) != 0 && desc[4..11] == [1, 0, 1, desc[7], 0xff, 0, 1],
+        word(0) != 0 && word(2) != 0 && (single_level || color_picker),
         "unexpected G4 attachment shape {desc:02x?}"
     );
     let (format, depth, stencil) = engine_format(desc[7])?;
@@ -1175,6 +1187,9 @@ fn desc_ptr_null(value: u64) -> bool {
     value == 0
 }
 
+const COLOR_PICKER_TARGET_SITE: u32 = 0x0386_B3CB;
+const COLOR_PICKER_TARGET_KEY: u32 = 0x000D_000C;
+
 /// Entry for every keyed inline site. `rbp` is the unchanged guest frame pointer.
 ///
 /// # Safety
@@ -1187,6 +1202,14 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
     frame: usize,
     rbp: usize,
 ) -> u32 {
+    // The title still has stock ColorPicker bind/dispatch readers. Do not arm
+    // this new shape in the default build until those readers are lowered.
+    let arm_color_picker = site == COLOR_PICKER_TARGET_SITE
+        && std::env::var_os("SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET").is_some_and(|v| v == "1");
+    unsafe { keyed_root(image, site, frame, rbp, arm_color_picker) }
+}
+
+unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_color_picker: bool) -> u32 {
     let result = std::panic::catch_unwind(|| unsafe {
         let Some(entry) = KEYED.iter().find(|entry| entry.site == site) else {
             return REJECT;
@@ -1194,7 +1217,12 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
         let Some((key, desc, clear)) = admit_keyed(image, entry, frame, rbp) else {
             return STOCK;
         };
-        let recipe = match recipe(desc, entry.flags, clear) {
+        let selected = if arm_color_picker && site == COLOR_PICKER_TARGET_SITE && key == COLOR_PICKER_TARGET_KEY {
+            recipe_impl(desc, entry.flags, clear, true)
+        } else {
+            recipe(desc, entry.flags, clear)
+        };
+        let recipe = match selected {
             Ok(recipe) => recipe,
             Err(error) => {
                 // Unported shape: stock alone is behavior-preserving; the lowered
@@ -1676,6 +1704,44 @@ mod tests {
     }
 
     #[test]
+    fn r18_survey_g4_admits_only_single_mip_color_picker() {
+        let (_mem, rbp) = Chainmem::new(0x02F3_206E, 0x064D_7DE2);
+        let (_other, other_rbp) = Chainmem::new(0x064D_69D5, 0);
+        let seen = [0x30, 2, 0x10, 0, 1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
+        let clear = [0u32; 4];
+        let frame = |d: &[u8; 14], flags| {
+            let mut block = frame_block([flags, 0, 0]);
+            set(&mut block, frame::RDI, 0x000D_000C);
+            set(&mut block, frame::RDX, d.as_ptr().addr() as u64);
+            set(&mut block, frame::RCX, clear.as_ptr().addr() as u64);
+            set(&mut block, frame::R8, 1);
+            block
+        };
+        let call = |site, rbp, block: &mut Vec<u64>, armed| unsafe {
+            keyed_root(IMAGE, site, block.as_mut_ptr().addr(), rbp, armed)
+        };
+        let site = COLOR_PICKER_TARGET_SITE;
+        STOCK_RESULT.with(|r| r.set(0));
+        STOCK_CALLS.with(|c| c.set(0));
+        assert_eq!(call(site, rbp, &mut frame(&seen, 0x28), false), STOCK);
+        for (byte, value) in [(7, 0x1c), (8, 2), (9, 1), (10, 3), (13, 0x10)] {
+            let mut other = seen;
+            other[byte] = value;
+            assert_eq!(call(site, rbp, &mut frame(&other, 0x28), true), STOCK);
+        }
+        assert_eq!(call(0x0386_9b94, other_rbp, &mut frame(&seen, 0x28), true), STOCK);
+        assert_eq!(call(site, other_rbp, &mut frame(&seen, 0x28), true), STOCK);
+        let mut wrong_key = frame(&seen, 0x28);
+        set(&mut wrong_key, frame::RDI, 0x000D_000B);
+        assert_eq!(call(site, rbp, &mut wrong_key, true), STOCK);
+        assert_eq!(STOCK_CALLS.with(std::cell::Cell::get), 0);
+        let mut observed = frame(&seen, 0x28);
+        assert_eq!(call(site, rbp, &mut observed, true), DONE);
+        assert_eq!(observed[frame::RAX / 8], 0);
+        assert_eq!(STOCK_CALLS.with(std::cell::Cell::get), 1);
+    }
+
+    #[test]
     fn keyed_admission_replays_stock_unless_exact() {
         let (_mem, rbp) = Chainmem::new(0x064D_69D5, 0);
         let d = desc(0x1c, 8, 8);
@@ -1903,6 +1969,12 @@ mod tests {
             );
             drop(lease);
         }
+        let color_picker = [0x30, 2, 0x10, 0, 1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
+        let recipe_cp = recipe_impl(color_picker, 0x28, [0; 4], true)?;
+        let (lease, image, views) = build_target(&recipe_cp)?;
+        assert_ne!(image, vk::Image::null());
+        assert!(views.sampled.is_some() && views.attachment.is_some() && views.storage.is_none());
+        drop(lease);
         let key = 0x0034_0033;
         let stock = FakeStock::new(key, 0x0a, 16, 16);
         let recipe0 = recipe(desc(0x0a, 16, 16), 0x28, [0; 4])?;

@@ -74,6 +74,7 @@ def fixture():
     assert reserve
     scene, iat, mock, state, shim = 0xEE00000, 0xEE10000, 0xEE20000, 0xEE30000, 0xEE40000
     traps, allowed = [], set()
+    color_trap = None
     u64 = lambda n: struct.pack('<Q', n)
     q = c.c_uint64.from_address
 
@@ -84,6 +85,11 @@ def fixture():
         if c.c_uint32.from_address(exc).value != 0xC000001D or rip.value not in allowed:
             return 0
         traps.append(rip.value)
+        if rip.value == color_trap and traps.count(color_trap) == 1:
+            # Reproduce the old survey's blind UD2 skip. The marker must
+            # return to this same trap, never enter the adjacent SR thunk.
+            rip.value += 2
+            return -1
         rsp = q(ctx + 152)
         rip.value = q(rsp.value).value
         rsp.value += 8
@@ -110,8 +116,13 @@ def fixture():
             size = len(bytes.fromhex(original))
             emit(rva, _rel32(opcode, rva, target).ljust(size, b'\x90'))
             end = (patches[n + 1][2] - scene) if n + 1 < len(patches) else len(code)
-            assert code[end - 2:end] == b'\x0f\x0b'
-            allowed.add(reserve + scene + end - 2)
+            if elf == COLOR:
+                assert code[end - 4:end] == b'\x0f\x0b\xeb\xfc'
+                color_trap = reserve + scene + end - 4
+                allowed.add(color_trap)
+            else:
+                assert code[end - 2:end] == b'\x0f\x0b'
+                allowed.add(reserve + scene + end - 2)
             # After the replayed prologue, undo precisely those pushes and
             # return the untouched stock return address to the fixture caller.
             if elf in (*INTERN, APPEND):
@@ -155,7 +166,8 @@ def fixture():
             if elf in INTERN:
                 result.value = 0x1234567887654321
                 assert invoke() == result.value
-        assert set(traps) == allowed and len(traps) == len(WINDOWS)
+        assert set(traps) == allowed and len(traps) == len(WINDOWS) + 1
+        assert traps.count(color_trap) == 2
     finally:
         k32.RemoveVectoredExceptionHandler(handler)
         k32.VirtualFree(reserve, 0, 0x8000)

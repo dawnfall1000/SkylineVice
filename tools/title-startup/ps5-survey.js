@@ -494,7 +494,7 @@ function ps5Survey(secondChance) {
             command("r @$t19=2"); // Known stock first-chance exception.
             return;
         }
-        let kind = "other", resume = null;
+        let kind = "other", resume = null, terminalUd2 = false;
         const ip = ex.ip, executeAV = ex.code === 0xc0000005 && ex.access === 8;
         const opcode = codeAddress(img, ip) ? tryRead(ip, 2, 1) : null;
         let instructionBytes = null;
@@ -504,7 +504,9 @@ function ps5Survey(secondChance) {
             instructionBytes = byteString(opcode);
         } else if (ex.code === 0xc000001d && opcode && opcode[0] === 0x0f && opcode[1] === 0x0b) {
             kind = "ud2";
-            resume = {ip: ip + 2, zero: null};
+            const tail = tryRead(ip + 2, 2, 1);
+            terminalUd2 = !!tail && tail[0] === 0xeb && tail[1] === 0xfc;
+            if (!terminalUd2) resume = {ip: ip + 2, zero: null};
             instructionBytes = byteString(opcode);
         } else if (ex.code === 0xc0000005) {
             kind = "av";
@@ -559,10 +561,10 @@ function ps5Survey(secondChance) {
         const terminal = secondChance && (kind === "av" ? knownStockAV : !(ex.code === 0xc0000409 && kind === "int41"));
         const reason = executeAV ? "execute-av" : sequence >= maxEvents ? "event-cap" :
             streak && streak.sites.size >= maxDistinctAVs ? "av-streak" : terminal ? "second-chance" :
-            resume === null ? (kind === "av" ? "undecodable-av" : "unsupported") : null;
+            terminalUd2 ? "terminal-ud2" : resume === null ? (kind === "av" ? "undecodable-av" : "unsupported") : null;
         event.action = reason ? "stop" : "skip";
         if (!reason && kind === "av") event.zero = resume.zero;
-        if (!reason && kind === "ud2") event.guardMessage = guardMessage(regs, img, stack);
+        if ((!reason || terminalUd2) && kind === "ud2") event.guardMessage = guardMessage(regs, img, stack);
         log("SURVEY", event);
         if (reason) {
             log("SURVEY_STOP", {reason});
