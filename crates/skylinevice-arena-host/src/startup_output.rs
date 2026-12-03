@@ -1,7 +1,4 @@
 use crate::display::{WindowMode, window_mode};
-use crate::engine_streaming::{
-    Codec, CpuDestination, EngineStreaming, Layout, MountedArchive, ReadRequest, ReadStatus,
-};
 use crate::renderer_context::mode_zero::ModeZeroWorkerPool;
 use crate::renderer_context::{Extent, Viewport, WorkerContextKey};
 use crate::renderer_output::{RendererOutput, create_output};
@@ -49,20 +46,21 @@ use crate::vk_device::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk::{self, Handle};
-use skylinevice_native_streaming::{Limits, ReadOutcome};
 use std::cell::RefCell;
 use std::convert::Infallible;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::startup_archive_mount::{
     ARCHIVE_STARTUP, AnimImgFilterBindings, ArchiveStartup, AuxiliaryStartup, DefaultViewId,
     IM_POST_PRESENT_SEMANTICS, IM_POST_PRESENT_TECHNIQUES, ImPostPresentBindings,
-    MOUNTED_EFFECT_READ, MountedEffectStream, STARTUP_ARCHIVE_BYTES, STREAMING_MEMORY,
     StartupDefaultTail, StartupEffects, StartupIm,
+};
+use crate::startup_archive_stream::{
+    MOUNTED_EFFECT_READ, MountedStartupMember, STARTUP_ARCHIVE_BYTES, STREAMING_MEMORY,
 };
 use crate::startup_guard_log::{effect_bridge, effect_bridge_result, trace_renderer_frame};
 use crate::startup_output_state::{
@@ -229,7 +227,7 @@ pub(crate) mod startup_row180_intern_alt;
 pub(crate) mod startup_row180_billboard_readers;
 #[path = "sched/startup_row180_hair_recipes.rs"]
 mod startup_row180_hair_recipes;
-#[path = "rt/startup_bvh_skinning.rs"]
+#[path = "sched/startup_bvh_skinning.rs"]
 pub(crate) mod startup_bvh_skinning;
 #[path = "effects/startup_ped_effect_metadata.rs"]
 mod startup_ped_effect_metadata;
@@ -246,18 +244,9 @@ pub(crate) mod startup_bink_script_effect;
 use startup_bink_script_effect::{BinkScriptEffect, BinkScriptOutputFormats};
 #[path = "post/startup_job_im.rs"]
 mod startup_job_im;
-#[path = "effects/startup_full_effect_io.rs"]
-mod startup_full_effect_io;
-#[path = "stream/startup_header_reads.rs"]
-mod startup_header_reads;
 #[path = "ui/startup_ui_registration.rs"]
 mod startup_ui_registration;
-#[path = "stream/startup_stream_scratch.rs"]
-mod startup_stream_scratch;
-pub(crate) use startup_stream_scratch::startup_class_zero;
-#[path = "stream/startup_texture_io.rs"]
-mod startup_texture_io;
-
+pub(crate) use crate::startup_stream_scratch::startup_class_zero;
 #[path = "effects/startup_full_effects.rs"]
 pub(crate) mod startup_full_effects;
 #[path = "abi/startup_full_effect_mount.rs"]
@@ -266,8 +255,6 @@ pub(crate) mod startup_full_effect_mount;
 pub(crate) mod startup_effect_producers_slots;
 #[path = "abi/startup_row180_effect_hooks.rs"]
 pub(crate) mod startup_row180_effect_hooks;
-#[path = "rt/startup_scene_retire.rs"]
-mod startup_scene_retire;
 #[path = "sched/startup_row180_c08_lanes.rs"]
 mod startup_row180_c08_lanes;
 #[path = "post/startup_ptx_prerender.rs"]
@@ -398,17 +385,17 @@ pub unsafe extern "sysv64" fn skylinevice_create_post_default_roots(
         with_effect_owner(|archive, owner| {
             ensure!(
                 archive
-                    .effects
+                    .composition.effects
                     .as_ref()
                     .is_some_and(|effects| effects.renderer == owner)
                     && archive
-                        .default_tail
+                        .composition.default_tail
                         .as_ref()
                         .is_some_and(|tail| tail.early_im_published),
                 "post-default roots require the current renderer and early im"
             );
             ensure!(
-                archive.post_default_roots.is_none(),
+                archive.composition.post_default_roots.is_none(),
                 "post-default roots already allocated"
             );
             let roots = with_startup_device(|instance, physical, device| unsafe {
@@ -434,7 +421,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_post_default_roots(
                 "SkylineVice allocated six post-default native root buffers on {owner:?}, second root initialized for slots 0 and 1: {:?}/{:?}; other roots require their CPU writer",
                 first.info.buffer, second.info.buffer
             );
-            archive.post_default_roots = Some(roots);
+            archive.composition.post_default_roots = Some(roots);
             Ok(())
         })
     })
@@ -447,11 +434,11 @@ pub unsafe extern "sysv64" fn skylinevice_finish_post_default_context(image: *mu
     effect_bridge("post-default context", || {
         with_effect_owner(|archive, owner| {
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing FXDB CPU interfaces")?;
             ensure!(
-                effects.renderer == owner && archive.post_default_roots.is_some(),
+                effects.renderer == owner && archive.composition.post_default_roots.is_some(),
                 "missing current post-default roots"
             );
             let size = effects
@@ -512,19 +499,19 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
         }
         with_effect_owner(|archive, owner| {
             ensure!(
-                archive.default_tail.is_none(),
+                archive.composition.default_tail.is_none(),
                 "default tail already published"
             );
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing FXDB CPU interfaces")?;
-            let im = archive.im.as_mut().context("missing im owner")?;
+            let im = archive.composition.im.as_mut().context("missing im owner")?;
             ensure!(
                 effects.renderer == owner
-                    && archive.default_textures.len() == SAMPLED_DEFAULTS.len()
+                    && archive.composition.default_textures.len() == SAMPLED_DEFAULTS.len()
                     && archive
-                        .auxiliary
+                        .composition.auxiliary
                         .as_ref()
                         .is_some_and(|auxiliary| auxiliary.targets.is_some()),
                 "missing completed renderer texture or attachment owners"
@@ -541,7 +528,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
                         && shape == request.shape
                         && spec.title_format == request.engine_format
                 })?;
-                let texture = archive.default_textures.get(slot)?;
+                let texture = archive.composition.default_textures.get(slot)?;
                 (texture.sampled_view() != vk::ImageView::null()).then_some(DefaultViewId {
                     renderer: owner,
                     slot,
@@ -597,7 +584,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
                 mipmap.parent_value,
                 mipmap.texel_step_offset
             );
-            archive.default_tail = Some(StartupDefaultTail {
+            archive.composition.default_tail = Some(StartupDefaultTail {
                 reader_state: default_readers::DefaultReaderState::new(image as usize),
                 prepared,
                 vertex_slots,
@@ -619,9 +606,9 @@ pub unsafe extern "sysv64" fn skylinevice_publish_early_im(image: *const u8) -> 
             "noncold early im guest owner"
         );
         with_effect_owner(|archive, owner| {
-            let im = archive.im.as_ref().context("missing im owner")?;
+            let im = archive.composition.im.as_ref().context("missing im owner")?;
             let tail = archive
-                .default_tail
+                .composition.default_tail
                 .as_mut()
                 .context("missing default tail")?;
             ensure!(!tail.early_im_published, "early im already published");
@@ -692,9 +679,9 @@ pub unsafe extern "sysv64" fn skylinevice_publish_im_startup(image: *const u8) -
             );
         }
         with_effect_owner(|archive, key| {
-            ensure!(archive.im.is_none(), "im owner already published");
+            ensure!(archive.composition.im.is_none(), "im owner already published");
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing FXDB CPU interfaces")?;
             ensure!(effects.renderer == key, "FXDB belongs to another renderer");
@@ -767,7 +754,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_im_startup(image: *const u8) -
                 stream.format,
                 stream.recipe.words(),
             );
-            archive.im = Some(StartupIm {
+            archive.composition.im = Some(StartupIm {
                 ordinal: im.ordinal,
                 semantic,
                 techniques,
@@ -790,8 +777,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_im_startup(image: *const u8) -
 pub extern "sysv64" fn skylinevice_bind_post_present_im() -> bool {
     effect_bridge("post-present im", || {
         with_effect_owner(|archive, key| {
-            let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
-            let startup_im = archive.im.as_mut().context("missing startup im owner")?;
+            let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
+            let startup_im = archive.composition.im.as_mut().context("missing startup im owner")?;
             ensure!(effects.renderer == key, "FXDB belongs to another renderer");
             let im = effects
                 .readiness
@@ -884,7 +871,7 @@ pub unsafe extern "sysv64" fn skylinevice_register_post_semaphore_colors(image: 
 pub extern "sysv64" fn skylinevice_bind_startup_unlit_draw() -> bool {
     effect_bridge("startup unlit draw states", || {
         with_effect_owner(|archive, owner| {
-            let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+            let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
             ensure!(effects.renderer == owner, "FXDB belongs to another renderer");
             let im = effects
                 .readiness
@@ -998,14 +985,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_auxiliary_inputs(image: *const
         );
         with_effect_owner(|archive, key| {
             ensure!(
-                archive.auxiliary.is_none(),
+                archive.composition.auxiliary.is_none(),
                 "auxiliary inputs already prepared"
             );
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing FXDB CPU interfaces")?;
-            let im = archive.im.as_ref().context("missing im resource owner")?;
+            let im = archive.composition.im.as_ref().context("missing im resource owner")?;
             ensure!(effects.renderer == key, "FXDB belongs to another renderer");
             ensure!(
                 (im.ordinal, im.semantic)
@@ -1019,7 +1006,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_auxiliary_inputs(image: *const
                 "missing im position binding"
             );
             let ids = effects.semantics.auxiliary;
-            archive.auxiliary = Some(AuxiliaryStartup {
+            archive.composition.auxiliary = Some(AuxiliaryStartup {
                 semantics: ids,
                 sample_mode: None,
                 color: None,
@@ -1060,11 +1047,11 @@ pub unsafe extern "sysv64" fn skylinevice_select_auxiliary_samples(image: *const
         }
         with_effect_owner(|archive, owner| {
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing FXDB CPU interfaces")?;
             let auxiliary = archive
-                .auxiliary
+                .composition.auxiliary
                 .as_mut()
                 .context("missing auxiliary semantics")?;
             ensure!(
@@ -1072,7 +1059,7 @@ pub unsafe extern "sysv64" fn skylinevice_select_auxiliary_samples(image: *const
                 "auxiliary semantics do not match the renderer owner"
             );
             ensure!(
-                archive.default_textures.len() == PRE_AUXILIARY_DEFAULTS
+                archive.composition.default_textures.len() == PRE_AUXILIARY_DEFAULTS
                     && auxiliary.sample_mode.is_none(),
                 "auxiliary selection requires the completed default prefix and an empty attachment owner"
             );
@@ -1175,13 +1162,13 @@ unsafe fn prepare_auxiliary_attachment(
         with_effect_owner(|archive, owner| {
             ensure!(
                 archive
-                    .effects
+                    .composition.effects
                     .as_ref()
                     .is_some_and(|effects| effects.renderer == owner),
                 "missing auxiliary renderer owner"
             );
             let auxiliary = archive
-                .auxiliary
+                .composition.auxiliary
                 .as_mut()
                 .context("missing auxiliary inputs")?;
             let sample_mode = auxiliary
@@ -1312,18 +1299,18 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
         with_effect_owner(|archive, owner| {
             ensure!(
                 archive
-                    .effects
+                    .composition.effects
                     .as_ref()
                     .is_some_and(|effects| effects.renderer == owner)
-                    && archive.im.is_some()
-                    && archive.auxiliary.is_some(),
+                    && archive.composition.im.is_some()
+                    && archive.composition.auxiliary.is_some(),
                 "missing renderer or sampled-default prerequisites"
             );
-            let index = archive.default_textures.len();
+            let index = archive.composition.default_textures.len();
             if index >= PRE_AUXILIARY_DEFAULTS {
                 ensure!(
                     archive
-                        .auxiliary
+                        .composition.auxiliary
                         .as_ref()
                         .is_some_and(|auxiliary| auxiliary.targets.is_some()),
                     "post-attachment default requires the native auxiliary pair"
@@ -1405,7 +1392,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
                 _ => anyhow::bail!("unsupported sampled-default shape"),
             };
             archive
-                .default_textures
+                .composition.default_textures
                 .try_reserve(1)
                 .context("reserve sampled-default owner slot")?;
             let mut pending = upload_startup_default_texture(SampledDefaultTextureInput {
@@ -1438,7 +1425,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
                 view != vk::ImageView::null(),
                 "sampled-default view unavailable"
             );
-            archive.default_textures.push(Arc::new(texture));
+            archive.composition.default_textures.push(Arc::new(texture));
             eprintln!(
                 "SkylineVice published sampled default {index} key {key:016x}, kind {}, {format:?}, {texel:02x?}, view {view:?}, after renderer queue fence ({byte_len} bytes, {} layer/depth units)",
                 spec.kind, spec.layers
@@ -1488,20 +1475,7 @@ pub extern "sysv64" fn skylinevice_initialize_archive_bank(
             backing: None,
             mounted: None,
             native_fxdb_archive: None,
-            catalog: None,
-            effects: None,
-            full_effects: None,
-            alpha_resolve: None,
-            anim_img_filter: None,
-            bink_effect: None,
-            bink_views: None,
-            bink_script: None,
-            footage: None,
-            im: None,
-            auxiliary: None,
-            default_textures: Vec::new(),
-            default_tail: None,
-            post_default_roots: None,
+            composition: Default::default(),
         });
         Ok(())
     });
@@ -1559,13 +1533,13 @@ pub unsafe extern "sysv64" fn skylinevice_capture_effect_stream(
             "FXDB stream lacks completed startup backing"
         );
         ensure!(
-            archive.mounted.is_none() && archive.catalog.is_none(),
+            archive.mounted.is_none() && archive.composition.catalog.is_none(),
             "FXDB stream already captured"
         );
         eprintln!(
             "SkylineVice captured mounted FXDB {opened_path}, device {device:#x}, handle {handle:#x}, {length:#x} bytes"
         );
-        archive.mounted = Some(MountedEffectStream {
+        archive.mounted = Some(MountedStartupMember {
             stream: stream as usize,
             device,
             handle,
@@ -1586,17 +1560,6 @@ pub unsafe extern "sysv64" fn skylinevice_capture_effect_stream(
     }
 }
 
-fn open_effect_archive(
-    file_id: u32,
-    backing_bytes: u64,
-    budget: usize,
-) -> Result<(EngineStreaming, MountedArchive)> {
-    let engine = EngineStreaming::new(Limits { max_requests: 16, max_bytes: budget })?;
-    let backing = engine.mount_registered_apr(file_id, backing_bytes)?;
-    eprintln!("SkylineVice opened mounted FXDB APR file {file_id}, {backing_bytes:#x} backing bytes");
-    Ok((engine, backing))
-}
-
 /// # Safety
 /// The byte-checked raw app-device call supplies the live file ID, destination,
 /// clamped physical range and backing length. A negative return dispatches the
@@ -1609,101 +1572,9 @@ pub unsafe extern "sysv64" fn skylinevice_read_mounted_startup_effect(
     bytes: usize,
     backing_bytes: u64,
 ) -> i32 {
-    const FXDB_PATH: &str = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
-    catch_unwind(|| {
-        if let Some(result) = startup_full_effect_io::read_raw_leaf(file_id, destination, offset, bytes, backing_bytes) {
-            return i32::from(result);
-        }
-        if !MOUNTED_EFFECT_READ.load(Ordering::Acquire) {
-            return -1;
-        }
-        let Ok(mut owner) = ARCHIVE_STARTUP.lock() else { return -1 };
-        let Some(archive) = owner.as_mut() else { return -1 };
-        if archive.worker != std::thread::current().id() {
-            return -1;
-        }
-        let Some(mounted) = archive.mounted.as_ref() else { return -1 };
-        if mounted.opened_path != FXDB_PATH
-            || destination.is_null()
-            || bytes != mounted.logical_len
-            || offset.checked_add(bytes as u64).is_none_or(|end| end > backing_bytes)
-        {
-            return -1;
-        }
-        let stream = mounted.stream as *const usize;
-        if unsafe { (stream.read(), stream.add(1).read(), stream.add(2).read()) }
-            != (mounted.device, mounted.handle, destination as usize)
-        {
-            return -1;
-        }
-
-        if archive.native_fxdb_archive.is_none() {
-            match open_effect_archive(file_id, backing_bytes, 32 * 1024 * 1024) {
-                Ok(mount) => archive.native_fxdb_archive = Some(mount),
-                Err(error) => {
-                    eprintln!("SkylineVice retained stock FXDB read: {error:#}");
-                    return -1;
-                }
-            }
-        }
-        let Some((engine, backing)) = archive.native_fxdb_archive.as_mut() else { return -1 };
-        if backing.file_id != file_id || archive.bank.in_flight_count() != 0 {
-            return -1;
-        }
-        let mut staging = Vec::new();
-        if staging.try_reserve_exact(bytes).is_err() {
-            return -1;
-        }
-        staging.resize(bytes, 0);
-        let generation = archive.bank.completed_serial();
-        let ticket = match engine.enqueue(&mut archive.bank, ReadRequest {
-            archive: backing.clone(),
-            offset,
-            stored_bytes: bytes,
-            decoded_bytes: bytes,
-            codec: Codec::Raw,
-            layout: Layout::LinearBytes,
-            priority: 2,
-            first_use: Instant::now(),
-            dependencies: Vec::new(),
-            destination: CpuDestination::new(generation, staging),
-        }) {
-            Ok(ticket) => ticket,
-            Err(error) => {
-                eprintln!("SkylineVice retained stock FXDB read: {:?}", error.0);
-                return -1;
-            }
-        };
-        // The original producer is synchronous and the caller retains this
-        // title allocation until the mounted read returns.
-        if let Err(error) = engine.pump() {
-            eprintln!("SkylineVice FXDB IOCP failed: {error}");
-            return 0;
-        }
-        loop {
-            if let Some(read) = engine.retire(&mut archive.bank) {
-                if read.serial != ticket.serial()
-                    || read.transferred as usize != bytes
-                    || !matches!(read.status, ReadStatus::Io(ReadOutcome::Complete))
-                {
-                    eprintln!("SkylineVice FXDB receipt failed: {:?}, {} bytes", read.status, read.transferred);
-                    return 0;
-                }
-                let bytes_read = read.destination.into_bytes();
-                unsafe { std::ptr::copy_nonoverlapping(bytes_read.as_ptr(), destination, bytes) };
-                eprintln!("SkylineVice reaped FXDB IOCP serial {} APR file {file_id} physical {offset:#x}+{bytes:#x} into {destination:p}", read.serial);
-                return 1;
-            }
-            match engine.wait_for_io() {
-                Ok(true) => {}
-                Ok(false) => return 0,
-                Err(error) => {
-                    eprintln!("SkylineVice FXDB IOCP failed: {error}");
-                    return 0;
-                }
-            }
-        }
-    }).unwrap_or(0)
+    unsafe { crate::startup_full_effect_io::read_mounted_startup_effect(
+        &ARCHIVE_STARTUP, file_id, destination, offset, bytes, backing_bytes,
+    ) }
 }
 
 /// # Safety
@@ -1764,7 +1635,7 @@ pub unsafe extern "sysv64" fn skylinevice_decode_startup_effect_stream(
                 catalog.bytes().len(),
                 extended,
             );
-            archive.catalog = Some((Arc::new(catalog), extended != 0));
+            archive.composition.catalog = Some((Arc::new(catalog), extended != 0));
             Ok::<_, crate::startup_effect_db::DecodeError>(())
         }).map_err(|error| match error {
             crate::startup_apr_bank::AdmissionError::Bank(error) => {
@@ -1829,11 +1700,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_effect_semantics(image: *const
             "FXDB semantic owner changed thread"
         );
         ensure!(
-            archive.effects.is_none(),
+            archive.composition.effects.is_none(),
             "FXDB semantics already published"
         );
         let (catalog, extended) = archive
-            .catalog
+            .composition.catalog
             .as_ref()
             .context("missing mounted FXDB catalog")?;
         let semantics = prepare_effect_semantics(catalog, "im")?;
@@ -1868,7 +1739,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_effect_semantics(image: *const
                 pass_state: |_| -> Option<startup_regular_ui::startup_ui_context::RestoreState> { None },
             },
         )?;
-        archive.effects = Some(StartupEffects {
+        archive.composition.effects = Some(StartupEffects {
             renderer: renderer_key,
             semantics,
             readiness,
@@ -1967,7 +1838,7 @@ pub extern "sysv64" fn skylinevice_retire_archive_backing() -> bool {
         let archive = archive.as_mut().context("missing native archive bank")?;
         let reservation = archive.backing.context("missing native startup slab")?;
         ensure!(
-            archive.mounted.is_none() && archive.full_effects.is_some(),
+            archive.mounted.is_none() && archive.composition.full_effects.is_some(),
             "startup slab teardown reached before the mounted catalogs published"
         );
         let mut streaming = STREAMING_MEMORY
@@ -2602,7 +2473,7 @@ pub extern "sysv64" fn skylinevice_bind_regular_anim_img_filter() -> bool {
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
         let archive = archive.as_mut().context("missing native archive bank")?;
-        let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+        let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         let effect = effects
             .readiness
             .effect("AnimImgFilter")
@@ -2630,7 +2501,7 @@ pub extern "sysv64" fn skylinevice_bind_regular_anim_img_filter() -> bool {
             semantics,
         };
 
-        if let Some(previous) = &archive.anim_img_filter {
+        if let Some(previous) = &archive.composition.anim_img_filter {
             ensure!(
                 previous.output_generation == bindings.output_generation
                     && previous.effect_ordinal == bindings.effect_ordinal
@@ -2646,7 +2517,7 @@ pub extern "sysv64" fn skylinevice_bind_regular_anim_img_filter() -> bool {
             bindings.technique.unwrap_or(0xff),
             bindings.semantics.map(|id| id.map_or(0, SemanticId::value)),
         );
-        archive.anim_img_filter = Some(bindings);
+        archive.composition.anim_img_filter = Some(bindings);
         Ok(())
     })
 }
@@ -2668,7 +2539,7 @@ pub unsafe extern "sysv64" fn skylinevice_bind_regular_footage(
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
         let archive = archive.as_mut().context("missing native archive bank")?;
-        let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+        let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         let Some(effect) = effects.readiness.effect("postfx_footage") else {
             return Ok(0);
         };
@@ -2678,7 +2549,7 @@ pub unsafe extern "sysv64" fn skylinevice_bind_regular_footage(
                 "foreign footage publication at owner+{offset:#x}"
             );
         }
-        if let Some(previous) = &archive.footage {
+        if let Some(previous) = &archive.composition.footage {
             ensure!(previous.generation == generation, "footage generation changed before retirement");
             return Ok(1);
         }
@@ -2686,7 +2557,7 @@ pub unsafe extern "sysv64" fn skylinevice_bind_regular_footage(
             generation, &effects.readiness, effect, &effects.semantics,
         )?;
         footage.report();
-        archive.footage = Some(footage);
+        archive.composition.footage = Some(footage);
         Ok(1)
     })
     .unwrap_or(2)
@@ -2701,11 +2572,11 @@ pub extern "sysv64" fn skylinevice_bind_startup_bink() -> u32 {
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
         let archive = archive.as_mut().context("missing native archive bank")?;
-        let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+        let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         let Some(binding) = BinkEffect::prepare(&effects.readiness, &effects.semantics)? else {
             return Ok(0);
         };
-        if let Some(previous) = &archive.bink_effect {
+        if let Some(previous) = &archive.composition.bink_effect {
             ensure!(*previous == binding, "rage_bink publication changed before retirement");
             return Ok(1);
         }
@@ -2715,7 +2586,7 @@ pub extern "sysv64" fn skylinevice_bind_startup_bink() -> u32 {
             binding.passes.each_ref().map(|pass| pass.technique),
             binding.semantics.map(|id| id.map_or(0, SemanticId::value)),
         );
-        archive.bink_effect = Some(binding);
+        archive.composition.bink_effect = Some(binding);
         Ok(1)
     })
     .unwrap_or(2)
@@ -2730,10 +2601,10 @@ pub extern "sysv64" fn skylinevice_prepare_startup_bink_views() -> u32 {
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
         let archive = archive.as_mut().context("missing native archive bank")?;
-        let Some(effect) = archive.bink_effect.as_ref() else {
+        let Some(effect) = archive.composition.bink_effect.as_ref() else {
             return Ok(0);
         };
-        let tail = archive.default_tail.as_ref().context("missing startup vertex publication")?;
+        let tail = archive.composition.default_tail.as_ref().context("missing startup vertex publication")?;
         let vertex_slot = tail.vertex_slots.iter()
             .find_map(|&(destination, slot)| (destination == VERTEX_RECIPE_DESTINATION).then_some(slot))
             .context("missing Bink vertex declaration slot")?;
@@ -2749,12 +2620,12 @@ pub extern "sysv64" fn skylinevice_prepare_startup_bink_views() -> u32 {
             RETAIL_DEPTH_ONLY_DEFAULTS[6],
             RETAIL_RASTER_DEFAULTS[1],
         );
-        if let Some(previous) = &archive.bink_views {
+        if let Some(previous) = &archive.composition.bink_views {
             ensure!(*previous == views, "rage_bink views changed before retirement");
             return Ok(1);
         }
         eprintln!("SkylineVice published native rage_bink pass views: {views:?}");
-        archive.bink_views = Some(views);
+        archive.composition.bink_views = Some(views);
         Ok(1)
     })
     .unwrap_or(2)
@@ -2768,7 +2639,7 @@ pub extern "sysv64" fn skylinevice_startup_bink_native_owner() -> u32 {
         let archive = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
-        Ok(u32::from(archive.as_ref().is_some_and(|archive| archive.bink_effect.is_some())))
+        Ok(u32::from(archive.as_ref().is_some_and(|archive| archive.composition.bink_effect.is_some())))
     })
     .unwrap_or(2)
 }
@@ -2782,7 +2653,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_bink_script_effect(image: *con
         let byte = |rva| unsafe { image.add(rva).read() };
         let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
         let archive = archive.as_mut().context("missing native archive bank")?;
-        let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+        let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         if effects.readiness.effect("bink_script_utils").is_none() {
             return Ok(0);
         }
@@ -2802,7 +2673,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_bink_script_effect(image: *con
         let binding = BinkScriptEffect::prepare(Arc::clone(&effects.readiness), &effects.semantics, formats)?;
         ensure!(binding.recipes().iter().all(|recipe| binding.pass(*recipe).is_some()),
             "Bink script recipes do not resolve under the mounted owner");
-        if let Some(previous) = &archive.bink_script {
+        if let Some(previous) = &archive.composition.bink_script {
             ensure!(previous.recipes() == binding.recipes(), "Bink script output recipes changed before retirement");
             return Ok(1);
         }
@@ -2811,7 +2682,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_bink_script_effect(image: *con
             binding.effect_ordinal, binding.technique_ordinal,
             binding.input_semantic.map_or(0, SemanticId::value), formats,
         );
-        archive.bink_script = Some(binding);
+        archive.composition.bink_script = Some(binding);
         Ok(1)
     })
     .unwrap_or(2)
@@ -2839,11 +2710,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_im(image: *const u8, calle
         let (readiness, ordinal) = {
             let archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
             let archive = archive.as_ref().context("missing mounted archive owner")?;
-            let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+            let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
             if effects.readiness.effect("im").is_none() {
                 return Ok(0);
             }
-            let im = archive.im.as_ref().context("missing registered immediate effect")?;
+            let im = archive.composition.im.as_ref().context("missing registered immediate effect")?;
             ensure!(im.ordinal == effects.semantics.im.ordinal, "mode-2 immediate owner changed");
             (Arc::clone(&effects.readiness), im.ordinal)
         };
@@ -4875,11 +4746,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_frame_constants(
         );
 
         with_effect_owner(|archive, owner| {
-            let effects = archive.effects.as_ref().context("missing frame semantic registry")?;
-            let tail = archive.default_tail.as_ref().context("missing early im publication")?;
+            let effects = archive.composition.effects.as_ref().context("missing frame semantic registry")?;
+            let tail = archive.composition.default_tail.as_ref().context("missing early im publication")?;
             ensure!(tail.early_im_published && effects.renderer == owner, "frame semantic owner changed");
             let early = tail.prepared.early_im.semantics;
-            ensure!(archive.post_default_roots.is_some(), "missing post-default roots");
+            ensure!(archive.composition.post_default_roots.is_some(), "missing post-default roots");
             let root_semantic = early[1].context("missing first rotating root semantic")?;
             ensure!(effects.semantics.lookup(0, 0x6e87_25e4) == Some(root_semantic),
                 "first rotating root semantic changed");
@@ -4972,9 +4843,9 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
         };
         let serial = word(serial_cell);
         with_effect_owner(|archive, owner| {
-            let effects = archive.effects.as_ref().context("missing frame semantic registry")?;
+            let effects = archive.composition.effects.as_ref().context("missing frame semantic registry")?;
             ensure!(effects.renderer == owner, "frame semantic owner changed");
-            let roots = archive.post_default_roots.as_ref().context("missing post-default roots")?;
+            let roots = archive.composition.post_default_roots.as_ref().context("missing post-default roots")?;
             ensure!(effects.semantics.lookup(3, 0xa6d7_79f9).is_none(),
                 "unported late class-3 frame binding");
             let specifications = [
@@ -5355,8 +5226,8 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
         };
         let camera = NonZeroUsize::new(original_camera.addr()).context("no selected title camera")?;
         with_effect_owner(|archive, owner| {
-            let effects = archive.effects.as_ref().context("missing camera semantic registry")?;
-            let auxiliary = archive.auxiliary.as_ref().context("missing camera semantic publication")?;
+            let effects = archive.composition.effects.as_ref().context("missing camera semantic registry")?;
+            let auxiliary = archive.composition.auxiliary.as_ref().context("missing camera semantic publication")?;
             let semantics = [
                 effects.semantics.lookup(0, 0x1d97_0b17).context("missing camera transforms semantic")?,
                 effects.semantics.lookup(3, 0x0748_7391).context("missing camera projection semantic")?,

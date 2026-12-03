@@ -163,7 +163,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
             .ok()
             .context("startup archive lock poisoned")?
             .as_ref()
-            .and_then(|archive| archive.full_effects.clone());
+            .and_then(|archive| archive.composition.full_effects.clone());
         let Some(full) = full else { return Ok(0) };
         let mut slot = full
             .deferred_gbuffer_fill
@@ -388,7 +388,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
             "G-buffer fill declaration publication changed");
         let vertex_layout = {
             let archive = ARCHIVE_STARTUP.lock().ok().context("startup archive lock poisoned")?;
-            let tail = archive.as_ref().and_then(|archive| archive.default_tail.as_ref())
+            let tail = archive.as_ref().and_then(|archive| archive.composition.default_tail.as_ref())
                 .context("missing G-buffer fill default vertex owner")?;
             let layout = tail.prepared.registrations().into_iter().find_map(|entry| match entry {
                 RecipeRegistration::Vertex { destination: VERTEX_DESTINATION, key } => Some(key),

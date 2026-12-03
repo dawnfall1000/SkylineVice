@@ -3,12 +3,13 @@
 //! `ARCHIVE_STARTUP` lookups and the post-publication ambient-compute hook.
 //! The CPU catalog itself lives in `startup_full_effects`.
 use super::{
-    startup_effect_producers_slots::Slots, startup_full_effect_io::read_full_effect_member,
+    startup_effect_producers_slots::Slots,
     startup_full_effects as catalog,
 };
 use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_title_memory::title_path;
 use crate::startup_effect_host::MemberSource;
+use crate::startup_full_effect_io::MountedEffectReader;
 use crate::startup_effect_readiness::EffectReadiness;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
@@ -40,25 +41,12 @@ const MODE_ONE_READY: usize = 0x0E40_2031;
 const PENDING_STOCK_SHADER_COPIES: usize = 0x0E3E_0358;
 const EXTENDED_STAGES: usize = 0x0E7D_2180;
 
-/// Raw guest stream view the retail reader consumes at the mode-one cut.
-struct StreamMember {
-    stream: *const usize,
-    opened: *const u8,
-    basename: *const u8,
-    expected_vtable: usize,
-}
+/// The arena adapts the borrowed stream handle to the CPU catalog API.
+struct StreamMember(MountedEffectReader);
 
 impl MemberSource for StreamMember {
     fn read_member(&self, logical_len: i32) -> Result<Vec<u8>> {
-        unsafe {
-            read_full_effect_member(
-                self.stream,
-                self.opened,
-                self.basename,
-                logical_len,
-                self.expected_vtable,
-            )
-        }
+        self.0.read(logical_len)
     }
 }
 
@@ -69,7 +57,7 @@ pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {
         .context("archive owner lock poisoned")?;
     let archive = archive.as_ref().context("missing native archive bank")?;
     archive
-        .full_effects
+        .composition.full_effects
         .as_ref()
         .cloned()
         .context("missing mounted full FXDB owner")
@@ -89,8 +77,8 @@ pub(crate) fn effect_readiness(name: &str) -> Result<Arc<EffectReadiness>> {
             .context("archive owner lock poisoned")?;
         let archive = archive.as_ref().context("missing native archive bank")?;
         (
-            archive.effects.as_ref().map(|init| Arc::clone(&init.readiness)),
-            archive.full_effects.as_ref().cloned(),
+            archive.composition.effects.as_ref().map(|init| Arc::clone(&init.readiness)),
+            archive.composition.full_effects.as_ref().cloned(),
         )
     };
     catalog::select_readiness(initial.as_ref(), full.as_deref(), name)
@@ -136,11 +124,11 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             let archive = archive.ok().context("archive owner lock poisoned")?;
             let archive = archive.as_ref().context("missing native archive bank")?;
             ensure!(
-                archive.full_effects.is_none(),
+                archive.composition.full_effects.is_none(),
                 "full FXDB already published"
             );
             let init = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing init FXDB seed owner")?;
             (Arc::clone(&init.readiness), init.semantics.clone())
@@ -148,12 +136,9 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
         let basename_string = unsafe { title_path(basename, 0x40) }?;
         let expected = format!("platform:/shaders/v2/fxdb/{basename_string}.fxdb");
         let opened_string = unsafe { title_path(opened, 0x100) }?;
-        let source = StreamMember {
-            stream,
-            opened,
-            basename,
-            expected_vtable,
-        };
+        let source = StreamMember(unsafe {
+            MountedEffectReader::new(stream, opened, basename, expected_vtable)
+        });
         let catalog = catalog::read_and_decode(&source, &expected, &opened_string, length, extended)?;
         eprintln!("SkylineVice FXDB timing prepare_start tid={tid:?}");
         let prepare_started = Instant::now();
@@ -174,12 +159,12 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
         let mut archive = archive.ok().context("archive owner lock poisoned")?;
         let archive = archive.as_mut().context("missing native archive bank")?;
         let init = archive
-            .effects
+            .composition.effects
             .as_ref()
             .context("missing init FXDB seed owner")?;
         ensure!(
             cold()
-                && archive.full_effects.is_none()
+                && archive.composition.full_effects.is_none()
                 && Arc::ptr_eq(&init.readiness, &owner.initial),
             "full FXDB publication lost its init owner or late readiness gate"
         );
@@ -190,7 +175,7 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             owner.semantics.counters(),
         );
         let owner = Arc::new(owner);
-        archive.full_effects = Some(Arc::clone(&owner));
+        archive.composition.full_effects = Some(Arc::clone(&owner));
         if let Ok(readiness) = owner.prepare_effect("ambient_map") {
             let _ = crate::startup_ambient_compute::prepare(readiness);
         }

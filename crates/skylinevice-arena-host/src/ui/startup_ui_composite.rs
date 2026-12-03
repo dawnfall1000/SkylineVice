@@ -507,7 +507,7 @@ unsafe fn record_fade(image: *const u8) -> Result<()> {
     })?;
     let readiness = with_effect_owner(|archive, owner| {
         let effects = archive
-            .effects
+            .composition.effects
             .as_ref()
             .context("missing mounted effects")?;
         ensure!(

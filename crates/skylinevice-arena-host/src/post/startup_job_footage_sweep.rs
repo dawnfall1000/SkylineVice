@@ -95,7 +95,7 @@ impl JobFootageSweep {
             .context("archive owner lock poisoned")?;
         let archive = archive.as_ref().context("missing archive owner")?;
         let initial = archive
-            .effects
+            .composition.effects
             .as_ref()
             .context("missing init effect catalog")?;
         ensure!(
@@ -103,7 +103,7 @@ impl JobFootageSweep {
             "footage catalog changed"
         );
         let im = archive
-            .im
+            .composition.im
             .as_ref()
             .context("missing native immediate effect")?;
         let post = im
@@ -126,7 +126,7 @@ impl JobFootageSweep {
             "immediate selection changed for footage"
         );
         let tail = archive
-            .default_tail
+            .composition.default_tail
             .as_ref()
             .context("missing default vertex declarations")?;
         let (_, slot) = tail

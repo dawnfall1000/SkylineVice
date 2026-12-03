@@ -1,7 +1,7 @@
 //! Resident CPU staging for the alternate streaming worker's scratch scope.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_archive_mount::STREAMING_MEMORY;
+use crate::startup_archive_stream::ArchiveSlot;
+use crate::startup_archive_stream::STREAMING_MEMORY;
 use crate::startup_apr_bank::{
     CompletionDependency, LaneToken, OperationFailure, OperationReceipt,
 };
@@ -28,8 +28,8 @@ const CPU_CLASS: u64 = 0x5000_0000;
 const RESOURCE_CLASS: u64 = 0x6000_0000;
 const RESOURCE_CLASS_END: u64 = 0x7000_0000;
 
-#[path = "../prim/startup_txd_ingress.rs"]
-mod startup_txd_ingress;
+#[path = "startup_txd_pins.rs"]
+pub(crate) mod startup_txd_pins;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScratchClass {
@@ -219,7 +219,7 @@ impl ScratchLeases {
 static LEASES: LazyLock<Mutex<ScratchLeases>> =
     LazyLock::new(|| Mutex::new(ScratchLeases::default()));
 
-#[path = "../effects/startup_class_zero.rs"]
+#[path = "startup_class_zero.rs"]
 pub(crate) mod startup_class_zero;
 
 /// Exclusive writer for a checked subrange of one committed reservation.
@@ -705,8 +705,8 @@ fn trace_admission(
 /// # Safety
 /// The checked call site passes the current image and the worker-owned pool
 /// after it has built the allocator and release pointer lists.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_begin_startup_stream_scratch(
+pub(crate) unsafe fn begin_startup_stream_scratch<S>(
+    archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     pool: *const u8,
     credits: u32,
@@ -936,7 +936,7 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_stream_scratch(
         if current.is_some() {
             scope_refusal!("reentrant-scope", 0, "");
         }
-        let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+        let Ok(mut owner) = archive_slot.lock() else {
             scope_refusal!("bank-owner-lock", 0, "");
         };
         let Some(owner) = owner.as_mut() else {
@@ -972,12 +972,13 @@ pub unsafe extern "sysv64" fn skylinevice_begin_startup_stream_scratch(
     })
 }
 
-fn record_scratch<T>(
+fn record_scratch<T, S>(
+    archive_slot: &ArchiveSlot<S>,
     scope: &mut Scope,
     bytes: u64,
     perform: impl FnOnce() -> Option<T>,
 ) -> Option<T> {
-    let mut owner = ARCHIVE_STARTUP.lock().ok()?;
+    let mut owner = archive_slot.lock().ok()?;
     let bank = &mut owner.as_mut()?.bank;
     let output = bank
         .admit_operation(scope.lane, bytes, |key| {
@@ -996,8 +997,8 @@ fn record_scratch<T>(
 ///
 /// # Safety
 /// The bridge passes the original allocator and owning node at 08AE1991.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_alloc_startup_stream_scratch(
+pub(crate) unsafe fn alloc_startup_stream_scratch<S>(
+    archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     allocator: *mut u8,
     bytes: u64,
@@ -1045,7 +1046,7 @@ pub unsafe extern "sysv64" fn skylinevice_alloc_startup_stream_scratch(
         }
         let lane = scope.lane;
         let trace = scratch_trace_enabled();
-        let output = record_scratch(scope, bytes, || {
+        let output = record_scratch(archive_slot, scope, bytes, || {
             let mut leases = LEASES.lock().ok()?;
             let previous_live = match previous {
                 Some(previous) => {
@@ -1228,8 +1229,8 @@ pub unsafe extern "sysv64" fn skylinevice_startup_resource_staging(node: *const 
 /// # Safety
 /// The original scratch release caller supplies its node and its last-use
 /// address. Native pointers can only retire through this callback.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_release_startup_stream_scratch(
+pub(crate) unsafe fn release_startup_stream_scratch<S>(
+    archive_slot: &ArchiveSlot<S>,
     allocator: *const u8,
     address: usize,
     bytes: u64,
@@ -1260,7 +1261,7 @@ pub unsafe extern "sysv64" fn skylinevice_release_startup_stream_scratch(
             .position(|entry| entry.segment == segment)
         {
             let expected = scope.remaining[index].release;
-            if record_scratch(scope, bytes, || {
+            if record_scratch(archive_slot, scope, bytes, || {
                 (release_scratch(allocator.addr(), segment, whole_result, expected, None) == 1)
                     .then_some(())
             })
@@ -1286,14 +1287,15 @@ pub unsafe extern "sysv64" fn skylinevice_release_startup_stream_scratch(
 
 /// Complete the nonblocking operation scope and let the stock worker
 /// continue selecting file work, parsing results and signaling its waiters.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_finish_startup_stream_scratch() -> i32 {
+pub(crate) fn finish_startup_stream_scratch<S>(
+    archive_slot: &ArchiveSlot<S>,
+) -> i32 {
     let Some(scope) = SCOPE.with_borrow_mut(Option::take) else {
         return -1;
     };
     let serial = scope.lane.serial();
     let (result, status) = (|| {
-        let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+        let Ok(mut owner) = archive_slot.lock() else {
             return (0, "bank-owner-lock");
         };
         let Some(owner) = owner.as_mut() else {
@@ -1334,8 +1336,8 @@ pub extern "sysv64" fn skylinevice_finish_startup_stream_scratch() -> i32 {
 /// # Safety
 /// The alternate worker at 08AE118B owns `pool` and its rebuilt stage-seven
 /// list for the duration of this call. `image` is the loaded title image.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_startup_scratch_stage_seven(
+pub(crate) unsafe fn startup_scratch_stage_seven<S>(
+    archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     pool: *const u8,
 ) -> i32 {
@@ -1373,7 +1375,7 @@ pub unsafe extern "sysv64" fn skylinevice_startup_scratch_stage_seven(
         ));
     }
     let allocator = unsafe { bank.add(SCRATCH_ALLOCATOR) }.addr();
-    let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+    let Ok(mut owner) = archive_slot.lock() else {
         return refused(format_args!("archive owner lock poisoned"));
     };
     let Ok(leases) = LEASES.lock() else {
@@ -1479,8 +1481,8 @@ pub unsafe extern "sysv64" fn skylinevice_startup_scratch_stage_seven(
 ///
 /// # Safety
 /// At 08AE12E1, the alternate worker owns the live node and current row.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_startup_scratch_promote_small_row(
+pub(crate) unsafe fn startup_scratch_promote_small_row<S>(
+    archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     node: *const u8,
     index: usize,
@@ -1490,7 +1492,7 @@ pub unsafe extern "sysv64" fn skylinevice_startup_scratch_promote_small_row(
     }
     let row = unsafe { node.add(0x18 + index * 0x18).cast::<u64>() };
     let address = unsafe { row.add(1).read_unaligned() } as usize;
-    let Ok(owner) = ARCHIVE_STARTUP.lock() else {
+    let Ok(owner) = archive_slot.lock() else {
         return -1;
     };
     let Ok(leases) = LEASES.lock() else {

@@ -284,10 +284,10 @@ fn registered_vertex() -> Result<usize> {
         .context("archive lock poisoned")?;
     let archive = archive.as_ref().context("missing archive owner")?;
     let tail = archive
-        .default_tail
+        .composition.default_tail
         .as_ref()
         .context("missing default vertex owner")?;
-    let im = archive.im.as_ref().context("missing im vertex owner")?;
+    let im = archive.composition.im.as_ref().context("missing im vertex owner")?;
     let slot = tail
         .vertex_slots
         .iter()

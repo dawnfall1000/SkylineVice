@@ -49,9 +49,9 @@ pub(crate) fn job_footage_inputs(image: usize, receiver: usize) -> Result<Arc<Jo
         .ok()
         .context("archive owner lock poisoned")?;
     let archive = archive.as_ref().context("missing native archive bank")?;
-    let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+    let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
     let regular = archive
-        .footage
+        .composition.footage
         .as_ref()
         .context("missing regular footage facts")?;
     let slot = JOB_FOOTAGE
@@ -90,9 +90,9 @@ pub unsafe extern "sysv64" fn skylinevice_probe_job_footage(
             return Ok(STOCK);
         };
         let archive = archive.as_ref().context("missing native archive bank")?;
-        let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+        let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         let regular = archive
-            .footage
+            .composition.footage
             .as_ref()
             .context("missing regular footage facts")?;
         ensure!(
@@ -125,9 +125,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_footage(
         unsafe { check_receiver(image, receiver)? };
         let archive = ARCHIVE_STARTUP.lock().ok().context("archive owner lock poisoned")?;
         let archive = archive.as_ref().context("missing native archive bank")?;
-        let effects = archive.effects.as_ref().context("missing mounted FXDB")?;
+        let effects = archive.composition.effects.as_ref().context("missing mounted FXDB")?;
         let Some(effect) = effects.readiness.effect("postfx_footage") else { return Ok(STOCK); };
-        let regular = archive.footage.as_ref().context("missing regular footage facts")?;
+        let regular = archive.composition.footage.as_ref().context("missing regular footage facts")?;
         for offset in [0, 0x60, 0x68] {
             ensure!(unsafe { receiver.add(offset).cast::<usize>().read_unaligned() } == 0,
                 "foreign cold row-179 footage publication at +{offset:#x}");

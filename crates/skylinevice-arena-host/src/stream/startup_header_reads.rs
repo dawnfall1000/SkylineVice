@@ -1,6 +1,6 @@
 //! Native ownership for the synchronous mounted startup header-read scope.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
+use crate::startup_archive_stream::ArchiveSlot;
 use crate::startup_apr_bank::{
     BankError, CompletionDependency, LaneToken, MAX_OPERATIONS, OperationFailure, OperationReceipt,
 };
@@ -52,8 +52,8 @@ thread_local! {
     static HEADER_SCOPE: RefCell<Option<HeaderScope>> = const { RefCell::new(None) };
 }
 
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_begin_startup_header_reads(
+pub(crate) fn begin_startup_header_reads<S>(
+    archive_slot: &ArchiveSlot<S>,
     count: u32,
     estimate: u64,
     flush: u32,
@@ -81,7 +81,7 @@ pub extern "sysv64" fn skylinevice_begin_startup_header_reads(
             }
             let lane = loop {
                 let (progress, epoch) = {
-                    let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+                    let Ok(mut owner) = archive_slot.lock() else {
                         return false;
                     };
                     let Some(owner) = owner.as_mut() else {
@@ -121,8 +121,8 @@ pub extern "sysv64" fn skylinevice_begin_startup_header_reads(
 /// The byte-checked bridge passes the app archive file object and the existing
 /// title-owned header destination. The file and destination remain live until
 /// finish returns, as for the original queued read.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_append_startup_header_read(
+pub(crate) unsafe fn append_startup_header_read<S>(
+    archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     file: *const u8,
     offset: u64,
@@ -158,7 +158,7 @@ pub unsafe extern "sysv64" fn skylinevice_append_startup_header_read(
                 }
             }
             if let Some(scope) = slot.take()
-                && let Ok(mut owner) = ARCHIVE_STARTUP.lock()
+                && let Ok(mut owner) = archive_slot.lock()
                 && let Some(owner) = owner.as_mut()
             {
                 let _ = owner.bank.cancel_empty(scope.lane);
@@ -172,15 +172,16 @@ pub unsafe extern "sysv64" fn skylinevice_append_startup_header_read(
 /// Negative means the title still owns the original scope. Zero means the
 /// native scope failed. One means every admitted header was published and
 /// its FIFO receipt retired.
-#[unsafe(no_mangle)]
-pub extern "sysv64" fn skylinevice_finish_startup_header_reads() -> i32 {
+pub(crate) fn finish_startup_header_reads<S>(
+    archive_slot: &ArchiveSlot<S>,
+) -> i32 {
     let result = catch_unwind(|| {
         let Some(scope) = HEADER_SCOPE.with(|slot| slot.borrow_mut().take()) else {
             return -1;
         };
         let mut statuses = Vec::new();
         let progress = {
-            let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+            let Ok(mut owner) = archive_slot.lock() else {
                 return 0;
             };
             let Some(owner) = owner.as_mut() else {
@@ -255,7 +256,7 @@ pub extern "sysv64" fn skylinevice_finish_startup_header_reads() -> i32 {
         loop {
             let epoch = progress.snapshot();
             {
-                let Ok(mut owner) = ARCHIVE_STARTUP.lock() else {
+                let Ok(mut owner) = archive_slot.lock() else {
                     return 0;
                 };
                 let Some(owner) = owner.as_mut() else {
@@ -285,4 +286,37 @@ pub extern "sysv64" fn skylinevice_finish_startup_header_reads() -> i32 {
         }
     });
     result.unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::startup_apr_bank::StartupAprBank;
+    use crate::startup_archive_stream::ArchiveStream;
+    use std::num::NonZeroUsize;
+    use std::sync::Mutex;
+
+    #[test]
+    fn header_scope_reserves_and_retires_the_injected_bank_without_effects() {
+        let slot: ArchiveSlot<()> = Mutex::new(None);
+        assert!(!begin_startup_header_reads(&slot, 1, HEADER_BYTES, 1, 1));
+        assert_eq!(finish_startup_header_reads(&slot), -1);
+        *slot.lock().unwrap() = Some(ArchiveStream {
+            device: NonZeroUsize::MIN,
+            worker: std::thread::current().id(),
+            bank: StartupAprBank::initialize().unwrap(),
+            backing: None,
+            mounted: None,
+            native_fxdb_archive: None,
+            composition: (),
+        });
+        let available = || slot.lock().unwrap().as_ref().unwrap().bank.available_count();
+        let cold = available();
+        assert!(begin_startup_header_reads(&slot, 1, HEADER_BYTES, 1, 1));
+        assert_eq!(available() + 1, cold);
+        assert!(!begin_startup_header_reads(&slot, 1, HEADER_BYTES, 1, 1));
+        assert_eq!(finish_startup_header_reads(&slot), 1);
+        assert_eq!(available(), cold);
+        assert_eq!(finish_startup_header_reads(&slot), -1);
+    }
 }

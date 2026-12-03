@@ -140,11 +140,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve(image: *
         }
         let mut archive = ARCHIVE_STARTUP.lock().ok().context("startup archive lock poisoned")?;
         let Some(archive) = archive.as_mut() else { return Ok(0) };
-        let Some(catalog) = archive.full_effects.as_ref() else { return Ok(0) };
+        let Some(catalog) = archive.composition.full_effects.as_ref() else { return Ok(0) };
         if !catalog.contains_effect(EFFECT) {
             return Ok(0);
         }
-        let owner = if let Some(owner) = archive.alpha_resolve.as_ref() {
+        let owner = if let Some(owner) = archive.composition.alpha_resolve.as_ref() {
             ensure!(owner.image == image.addr()
                 && std::ptr::eq(owner.readiness.catalog(), catalog.effect_catalogs()[1]),
                 "alphaResolve generation changed");
@@ -162,7 +162,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve(image: *
             });
             let semantics = SEMANTICS.map(|(class, hash, _)| catalog.semantics().lookup(class, hash).map_or(0, |id| id.value()));
             eprintln!("SkylineVice retained alphaResolve selectors {selectors:02x?}, semantics {semantics:04x?}");
-            archive.alpha_resolve.insert(Arc::new(AlphaResolveOwner { image: image.addr(), readiness, selectors, semantics, recipes: None }))
+            archive.composition.alpha_resolve.insert(Arc::new(AlphaResolveOwner { image: image.addr(), readiness, selectors, semantics, recipes: None }))
         };
         for ((slot, _), selector) in SELECTORS.into_iter().zip(owner.selectors) {
             unsafe { image.add(PE_BIAS + slot).write(selector) };
@@ -206,7 +206,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
             return Ok(0);
         }
         let mut archive = ARCHIVE_STARTUP.lock().ok().context("startup archive lock poisoned")?;
-        let Some(owner) = archive.as_mut().and_then(|archive| archive.alpha_resolve.as_mut()) else {
+        let Some(owner) = archive.as_mut().and_then(|archive| archive.composition.alpha_resolve.as_mut()) else {
             return Ok(0);
         };
         ensure!(owner.image == image.addr(), "alphaResolve recipe owner changed");
@@ -250,7 +250,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
 
 pub(super) fn alpha_resolve_inputs(image: usize) -> Option<Arc<AlphaResolveOwner>> {
     let archive = ARCHIVE_STARTUP.lock().ok()?;
-    let owner = archive.as_ref()?.alpha_resolve.as_ref()?;
+    let owner = archive.as_ref()?.composition.alpha_resolve.as_ref()?;
     (owner.image == image).then(|| Arc::clone(owner))
 }
 
@@ -263,13 +263,13 @@ pub extern "sysv64" fn skylinevice_retire_startup_alpha_resolve(image: usize) ->
             .ok()
             .context("startup archive lock poisoned")?;
         if let Some(archive) = archive.as_mut() {
-            if let Some(owner) = archive.alpha_resolve.as_ref() {
+            if let Some(owner) = archive.composition.alpha_resolve.as_ref() {
                 ensure!(
                     owner.image == image,
                     "alphaResolve retirement owner changed"
                 );
             }
-            archive.alpha_resolve = None;
+            archive.composition.alpha_resolve = None;
         }
         skylinevice_startup_alpha_resolve_native.store(0, Ordering::Release);
         Ok(1)

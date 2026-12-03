@@ -178,7 +178,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_fow_recipes(image:
                 .context("archive lock poisoned")?;
             let im = archive
                 .as_ref()
-                .and_then(|owner| owner.im.as_ref())
+                .and_then(|owner| owner.composition.im.as_ref())
                 .context("missing im vertex owner")?;
             im.recipes
                 .iter()

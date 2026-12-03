@@ -163,13 +163,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_late_effect(
                 .ok()
                 .context("archive owner lock poisoned")?;
             let archive = archive.as_ref().context("missing archive owner")?;
-            let im = archive.im.as_ref().context("missing initial im owner")?;
+            let im = archive.composition.im.as_ref().context("missing initial im owner")?;
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing mounted init owner")?;
             let tail = archive
-                .default_tail
+                .composition.default_tail
                 .as_ref()
                 .context("missing default-tail owner")?;
             ensure!(

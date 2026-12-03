@@ -78,9 +78,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
         // init generation under the archive lock, without a renderer call.
         let mut archive = ARCHIVE_STARTUP.lock().ok().context("archive lock poisoned")?;
         let archive = archive.as_mut().context("missing archive owner")?;
-        let effects = archive.effects.as_ref().context("missing init effect owner")?;
+        let effects = archive.composition.effects.as_ref().context("missing init effect owner")?;
         let effect = effects.readiness.effect("im").context("missing mounted im effect")?;
-        let im = archive.im.as_mut().context("missing native im owner")?;
+        let im = archive.composition.im.as_mut().context("missing native im owner")?;
         let bindings = im.post_present.as_ref().context("missing post-present im selectors")?;
         ensure!(effect.ordinal == im.ordinal, "im owner generation changed");
         let selected = bindings.techniques[selector as usize]
@@ -102,7 +102,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
                 && *fragment == (StageId { family: 1, ordinal: fragment_ordinal }),
             "mounted TXD im stage pair changed"
         );
-        let tail = archive.default_tail.as_ref().context("missing default vertex owner")?;
+        let tail = archive.composition.default_tail.as_ref().context("missing default vertex owner")?;
         let vertex_slot = tail.vertex_slots.iter().find_map(|&(destination, slot)| {
             (destination == VERTEX_DESTINATION).then_some(slot)
         }).context("missing TXD im vertex slot")?;

@@ -52,15 +52,15 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
         );
         with_effect_owner(|archive, owner| {
             let effects = archive
-                .effects
+                .composition.effects
                 .as_ref()
                 .context("missing mounted effects")?;
             let tail = archive
-                .default_tail
+                .composition.default_tail
                 .as_ref()
                 .context("missing early immediate owner")?;
             let auxiliary = archive
-                .auxiliary
+                .composition.auxiliary
                 .as_ref()
                 .context("missing camera semantics")?;
             ensure!(

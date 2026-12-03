@@ -1,7 +1,7 @@
 //! Raw mounted TXD transfer at the engine's ordered scatter producer.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use super::startup_stream_scratch::pin_scratch_read;
+use crate::startup_archive_stream::ArchiveSlot;
+use crate::startup_stream_scratch::pin_scratch_read;
 use crate::engine_streaming::open_registered_apr_file;
 use crate::startup_apr_bank::{
     BankError, CompletionDependency, OperationFailure, OperationReceipt,
@@ -357,8 +357,8 @@ mod tests {
 /// The referenced title tables, node and job must stay valid through
 /// validation. The caller owns destination writes and publishes the original
 /// completion only on success.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_read_startup_texture_scatter(
+pub(crate) unsafe fn read_startup_texture_scatter<S>(
+    archive_slot: &ArchiveSlot<S>,
     node: *const u8,
     file: *const u8,
     offset: u64,
@@ -427,7 +427,7 @@ pub unsafe extern "sysv64" fn skylinevice_read_startup_texture_scatter(
         let status = Arc::new(AtomicU8::new(PENDING));
         let (serial, progress) = loop {
             let (progress, epoch) = {
-                let Ok(mut archive) = ARCHIVE_STARTUP.lock() else { return 0 };
+                let Ok(mut archive) = archive_slot.lock() else { return 0 };
                 let Some(archive) = archive.as_mut() else { return 0 };
                 let bank = &mut archive.bank;
                 let progress = bank.progress();
@@ -475,7 +475,7 @@ pub unsafe extern "sysv64" fn skylinevice_read_startup_texture_scatter(
         loop {
             let epoch = progress.snapshot();
             {
-                let Ok(mut archive) = ARCHIVE_STARTUP.lock() else { return 0 };
+                let Ok(mut archive) = archive_slot.lock() else { return 0 };
                 let Some(archive) = archive.as_mut() else { return 0 };
                 if archive.bank.advance_completed_through(serial) {
                     break;

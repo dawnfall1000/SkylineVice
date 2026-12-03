@@ -1,7 +1,6 @@
-//! Mounted startup archive owner: the archive bank, streaming memory and the mounted-effect stream state.
-use crate::engine_streaming::{EngineStreaming, MountedArchive};
+//! Arena publication sidecar for the startup archive stream.
 use crate::renderer_context::WorkerContextKey;
-use crate::startup_apr_bank::StartupAprBank;
+use crate::startup_archive_stream::{ArchiveSlot, ArchiveStream};
 use crate::startup_bink::{BinkEffect, BinkPassViews};
 use crate::startup_default_tail::DefaultTail;
 use crate::startup_default_textures::DefaultTexture;
@@ -9,32 +8,19 @@ use crate::startup_effect_db::EffectCatalog;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
 use crate::startup_im_resources::ImStartupResources;
+use crate::startup_post_default_roots::PostDefaultRoots;
+use crate::startup_targets::{AuxiliaryTargets, TitleAttachmentDesc};
 use crate::startup_output::{
     default_readers, startup_alpha_resolve, startup_bink_script_effect::BinkScriptEffect,
     startup_full_im_views, startup_txd_im_recipes, startup_type1_im,
 };
-use crate::startup_post_default_roots::PostDefaultRoots;
-use crate::startup_targets::{AuxiliaryTargets, TitleAttachmentDesc};
-use crate::streaming_memory::{Reservation, StartupStreamingMemory};
-use std::convert::Infallible;
-use std::num::NonZeroUsize;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-pub(crate) static STREAMING_MEMORY: Mutex<StartupStreamingMemory<Infallible>> =
-    Mutex::new(StartupStreamingMemory::new());
+pub(crate) type ArchiveStartup = ArchiveStream<ArchiveComposition>;
+pub(crate) static ARCHIVE_STARTUP: ArchiveSlot<ArchiveComposition> = Mutex::new(None);
 
-pub(crate) static ARCHIVE_STARTUP: Mutex<Option<ArchiveStartup>> = Mutex::new(None);
-
-pub(crate) struct ArchiveStartup {
-    pub(crate) device: NonZeroUsize,
-    pub(crate) worker: std::thread::ThreadId,
-    pub(crate) bank: StartupAprBank,
-    // The pinned cold publication lends no CPU view or raw slab address.
-    // Mounted reads and catalogs allocate their own destinations.
-    pub(crate) backing: Option<Reservation>,
-    pub(crate) mounted: Option<MountedEffectStream>,
-    pub(crate) native_fxdb_archive: Option<(EngineStreaming, MountedArchive)>,
+#[derive(Default)]
+pub(crate) struct ArchiveComposition {
     pub(crate) catalog: Option<(Arc<EffectCatalog>, bool)>,
     pub(crate) effects: Option<StartupEffects>,
     pub(crate) full_effects: Option<Arc<crate::startup_output::startup_full_effect_mount::FullEffectCatalog>>,
@@ -126,16 +112,3 @@ pub(crate) struct AnimImgFilterBindings {
     pub(crate) technique: Option<u8>,
     pub(crate) semantics: [Option<SemanticId>; 7],
 }
-
-pub(crate) struct MountedEffectStream {
-    pub(crate) stream: usize,
-    pub(crate) device: usize,
-    pub(crate) handle: usize,
-    pub(crate) expected_path: String,
-    pub(crate) opened_path: String,
-    pub(crate) logical_len: usize,
-}
-
-pub(crate) static MOUNTED_EFFECT_READ: AtomicBool = AtomicBool::new(false);
-
-pub(crate) const STARTUP_ARCHIVE_BYTES: u64 = 0x1900_0000;
