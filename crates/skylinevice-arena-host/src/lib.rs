@@ -483,6 +483,36 @@ pub extern "sysv64" fn skylinevice_release_startup_resource_arena_backing(
     sv_core::startup_resource_arena::release_backing(base, bytes)
 }
 
+/// Engine CPU heap slab owner for `0847EC30` (see `sv_core::startup_heap_slab`).
+/// `bump` is the engine cell `[0AAF1C00]` holding the requested base, `out` is
+/// the stack cell the stock code reads the mapped base from. Returns 1 when
+/// the slab is claimed and `*out` is set, 0 for the stock failure edge.
+///
+/// # Safety
+/// `bump` and `out` must be the title's valid, writable 8-byte cells.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_engine_heap_slab(
+    bytes: usize,
+    kind: u32,
+    bump: *const usize,
+    out: *mut usize,
+) -> u32 {
+    if bump.is_null() || out.is_null() {
+        return 0;
+    }
+    let hint = unsafe { bump.read() };
+    match sv_core::startup_heap_slab::claim(hint, bytes, kind) {
+        Ok(base) => {
+            unsafe { out.write(base) };
+            1
+        }
+        Err(error) => {
+            eprintln!("SkylineVice heap slab {hint:#x}+{bytes:#x} rejected: {error:?}");
+            0
+        }
+    }
+}
+
 /// Return an application-content error when both metadata files are absent.
 ///
 /// # Safety

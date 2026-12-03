@@ -9,7 +9,7 @@ const BASE: usize = 0xf000_0000_00;
 const ALIGNMENT: usize = PAGE_BYTES as usize;
 const TRAILING_BYTES: usize = 0x20_0000;
 
-type FixedHostArena = unsafe extern "system" fn(*mut c_void, usize, bool) -> u32;
+pub(crate) type FixedHostArena = unsafe extern "system" fn(*mut c_void, usize, bool) -> u32;
 
 struct LiveArena {
     bytes: usize,
@@ -29,7 +29,7 @@ fn layout_valid(bytes: usize, excluded_bytes: usize) -> bool {
         && BASE.checked_add(bytes).is_some()
 }
 
-fn host_backend() -> Option<FixedHostArena> {
+pub(crate) fn host_backend() -> Option<FixedHostArena> {
     let libc = unsafe { GetModuleHandleA(c"libc.prx".as_ptr()) };
     if libc.is_null() {
         return None;
