@@ -482,6 +482,14 @@ pub(crate) unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: 
 /// Scope-free draw: binds and draws inside the caller's rendering scope.
 /// Image layouts must already be prepared ([`prepare_reads`]).
 pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Result<()> {
+    unsafe { record_in_scope_inner(rec, draw, None) }
+}
+
+unsafe fn record_in_scope_inner(
+    rec: &mut Recording<'_>,
+    draw: &NativeDraw,
+    indirect: Option<(vk::Buffer, vk::DeviceSize)>,
+) -> Result<()> {
     let device = rec.device;
     for lease in &draw.leases {
         (rec.retain)(lease.clone())?;
@@ -593,6 +601,10 @@ pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw)
             (rec.retain)(slice.lease.clone())?;
             device.cmd_bind_vertex_buffers(cb, *binding, &[slice.buffer], &[slice.offset]);
         }
+        if let Some((buffer, offset)) = indirect {
+            device.cmd_draw_indirect(cb, buffer, offset, 1, DRAW_INDIRECT_BYTES);
+            return Ok(());
+        }
         match draw.call {
             DrawCall::Indexed { index_count, first_index, vertex_offset, instances } => {
                 let (slice, ty) = draw.index.as_ref().context("indexed draw without an index buffer")?;
@@ -621,6 +633,71 @@ pub(crate) unsafe fn record_draw(rec: &mut Recording<'_>, image: usize, ctx: usi
 }
 
 // -------------------------------------------------------- ctx-driven draws
+
+const DRAW_INDIRECT_BYTES: u32 = std::mem::size_of::<vk::DrawIndirectCommand>() as u32;
+
+fn indirect_record_offset(args: &BufferSlice, byte_offset: u32) -> Result<vk::DeviceSize> {
+    let byte_offset = u64::from(byte_offset);
+    ensure!(
+        byte_offset + u64::from(DRAW_INDIRECT_BYTES) <= args.range,
+        "indirect draw record exceeds the owned argument range"
+    );
+    let offset = args
+        .offset
+        .checked_add(byte_offset)
+        .context("indirect draw offset overflow")?;
+    ensure!(
+        args.buffer != vk::Buffer::null()
+            && offset % 4 == 0
+            && offset.checked_add(u64::from(DRAW_INDIRECT_BYTES)).is_some(),
+        "invalid indirect draw address"
+    );
+    Ok(offset)
+}
+
+/// Shared native recording half of the non-indexed indirect primitive. It
+/// uses the same pipeline, descriptors and dynamic rendering as direct draws.
+/// No argument readback: the dispatch writes the Vulkan command on the GPU.
+///
+/// # Safety
+/// `args` must have INDIRECT_BUFFER usage and name an initialized Vulkan
+/// DrawIndirectCommand written by compute on this queue. The caller owns
+/// stock draw-enable/flush/bookkeeping decisions and any earlier cross-queue
+/// dependency. In particular the writer must emit firstInstance=0 unless the
+/// logical device has enabled drawIndirectFirstInstance.
+pub(crate) unsafe fn record_indirect_draw(
+    rec: &mut Recording<'_>,
+    image: usize,
+    ctx: usize,
+    draw: &NativeDraw,
+    args: &BufferSlice,
+    byte_offset: u32,
+) -> Result<vk::Extent2D> {
+    ensure!(matches!(draw.call, DrawCall::Auto { .. }) && draw.index.is_none(),
+        "non-indexed indirect draw requires a non-indexed pipeline recipe");
+    let offset = indirect_record_offset(args, byte_offset)?;
+    (rec.retain)(args.lease.clone())?;
+    unsafe { prepare_reads(rec, image, draw)? };
+    let barrier = vk::BufferMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+        .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::DRAW_INDIRECT)
+        .dst_access_mask(vk::AccessFlags2::INDIRECT_COMMAND_READ)
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .buffer(args.buffer)
+        .offset(offset)
+        .size(u64::from(DRAW_INDIRECT_BYTES));
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(
+            rec.command, &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+        );
+        let extent = chokes::begin_rendering(rec, image, ctx)?;
+        let result = record_in_scope_inner(rec, draw, Some((args.buffer, offset)));
+        rec.device.cmd_end_rendering(rec.command);
+        result.map(|()| extent)
+    }
+}
 
 fn buffer_slice(binding: &NativeBinding, shader_offset_ok: bool) -> Result<BufferSlice> {
     let NativeBinding::Buffer { buffer, offset, range, shader_offset, lease, .. } = binding else {
