@@ -184,6 +184,9 @@ pub(crate) fn register_effect(
         }
     }
     owner.effects.insert((image, object), ready);
+    // From now on a native pass identity can reach `ctx+121D8` (011DE090 or the
+    // shared bind 0197A7F0): the stock shader-resource builder must stop on it.
+    crate::startup_state_flush::register_native_pass_probe(crate::startup_config_bind::pass_is_native);
     Ok(())
 }
 
@@ -366,6 +369,23 @@ pub(crate) fn configuration_inputs(image: usize, address: usize) -> Option<[u8; 
         .addresses
         .get(&(image, address))
         .copied()
+}
+
+/// Native pass identity registered by an effect owner (a `PassReadiness`
+/// address or a published `+C78` handle): its stage-combination hash, `Some(0)`
+/// for a native pass without a lowered graphics combination. `None` = not a
+/// native identity (a stock AGC pair). Used by the shared configuration bind
+/// (`startup_config_bind`, ELF `0197A7F0`) instead of the stock stage walk.
+pub(crate) fn native_pass_key(image: usize, address: usize) -> Option<u64> {
+    OWNER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .passes
+        .get(&(image, address))
+        .map(|pass| match pass {
+            Pass::Graphics(graphics) => graphics.pair_hash.max(1),
+            Pass::Unsupported => 0,
+        })
 }
 
 #[unsafe(no_mangle)]

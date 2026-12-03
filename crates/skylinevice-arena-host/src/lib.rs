@@ -279,6 +279,8 @@ mod startup_packed_scene_reader;
 mod startup_reader_draws;
 #[path = "prim/startup_state_flush.rs"]
 mod startup_state_flush;
+#[path = "prim/startup_config_bind.rs"]
+mod startup_config_bind;
 #[path = "prim/startup_menu_emitters.rs"]
 mod startup_menu_emitters;
 #[path = "ui/startup_menu_providers.rs"]
