@@ -8,6 +8,7 @@
 
 use crate::startup_output::startup_deferred_gbuffer_fill::DeclarationSlot;
 use anyhow::{Context, Result};
+use ash::{Device, Instance, vk};
 use std::sync::{Arc, OnceLock};
 
 /// Maps the effect-layer `ColorRecipe` onto the vkcore color state constructor
@@ -32,7 +33,27 @@ pub(crate) trait PostSlots: Send + Sync {
 pub(crate) type FullEffectCatalog =
     sv_effects::startup_full_effects::FullEffectCatalog<dyn PostSlots>;
 
+/// Renderer-pool access closures: the pool lock is held by the arena for the
+/// call, exactly as the previous direct `with_startup_deferred_lighting*` did.
+pub(crate) type DeferredLightingWork<'a> = dyn FnMut(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        &mut crate::startup_deferred_lighting_targets::ChildTargets,
+    ) -> Result<()>
+    + 'a;
+pub(crate) type DeferredLightingBuffersWork<'a> = dyn FnMut(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        &mut crate::startup_deferred_lighting_buffers::Banks,
+    ) -> Result<()>
+    + 'a;
+
 pub(crate) struct PostServices {
+    pub(crate) with_deferred_lighting: fn(&mut DeferredLightingWork<'_>) -> Result<Option<()>>,
+    pub(crate) with_deferred_lighting_buffers:
+        fn(&mut DeferredLightingBuffersWork<'_>) -> Result<Option<()>>,
     /// Mounted full catalog; errors if the archive owner or catalog is missing.
     pub(crate) full_effects: fn() -> Result<Arc<FullEffectCatalog>>,
     /// Same lookup, but a missing archive bank or unpublished catalog is `None`
@@ -51,6 +72,44 @@ pub(crate) fn register(services: PostServices) {
 
 fn services() -> Result<&'static PostServices> {
     SERVICES.get().context("missing post services registration")
+}
+
+/// `Ok(None)` when the renderer pool is not open (work not run).
+pub(crate) fn with_startup_deferred_lighting<T>(
+    work: impl FnOnce(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        &mut crate::startup_deferred_lighting_targets::ChildTargets,
+    ) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut work = Some(work);
+    let mut out = None;
+    let ran = (services()?.with_deferred_lighting)(&mut |instance, physical, device, targets| {
+        let work = work.take().context("deferred-lighting work re-entered")?;
+        out = Some(work(instance, physical, device, targets)?);
+        Ok(())
+    })?;
+    Ok(ran.and_then(|()| out))
+}
+
+/// `Ok(None)` when the renderer pool is not open (work not run).
+pub(crate) fn with_startup_deferred_lighting_buffers<T>(
+    work: impl FnOnce(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        &mut crate::startup_deferred_lighting_buffers::Banks,
+    ) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut work = Some(work);
+    let mut out = None;
+    let ran = (services()?.with_deferred_lighting_buffers)(&mut |instance, physical, device, banks| {
+        let work = work.take().context("deferred-lighting buffer work re-entered")?;
+        out = Some(work(instance, physical, device, banks)?);
+        Ok(())
+    })?;
+    Ok(ran.and_then(|()| out))
 }
 
 pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {

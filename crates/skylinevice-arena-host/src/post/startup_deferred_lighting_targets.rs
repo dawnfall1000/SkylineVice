@@ -23,7 +23,7 @@
 
 use crate::startup_targets::{AttachmentBinding, StartupClear};
 use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
-use crate::renderer_resources::with_startup_deferred_lighting;
+use crate::startup_post_services::with_startup_deferred_lighting;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result, ensure};

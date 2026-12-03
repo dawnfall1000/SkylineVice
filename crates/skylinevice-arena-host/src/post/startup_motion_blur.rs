@@ -1,6 +1,5 @@
 //! The optional MotionBlur declaration at retail ELF 0299D149.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_post_services::FullEffectCatalog;
 use crate::startup_post_vertex_layout::{Row179VertexLayout, common_vertex_layout};
