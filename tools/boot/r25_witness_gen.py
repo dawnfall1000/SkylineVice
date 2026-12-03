@@ -379,6 +379,19 @@ def spec() -> list[W]:
     a(W("g13", 0x08422402, "title_pad_read", budget=6, expect="mov eax, esi",
         cond="(@eax = 0) and $vvalid(@rbx+0x5b0,4) and $vvalid(@rbp-0xa0,8)",
         fields=[d("connected", "dwo(@rbx+0x5b0)"), d("buttons", "dwo(@rbp-0xa0)"), d("sticks", "dwo(@rbp-0x9c)")]))
+    # ---------------------------------------------------------------- g13 title audio ring (r27-t11)
+    # Short single-command probes (the r25 long PCM probe did not parse). Read-only.
+    a(W("g13", 0x083870B0, "audio_mixer_entry", budget=3, expect="push rbp",
+        fields=[q("owner", "@rdi"), d("blocking_push", "by(@rdi+0x3d155)"), d("graph_count", "dwo(@rdi+0x14)"),
+                d("mode", f"dwo({G(0x0AAE9814)})")]))
+    a(W("g13", 0x08387C0A, "audio_ring_mode_gate", budget=3, expect="mov eax, dword ptr [rip + 0x2761c04]",
+        fields=[d("mode", f"dwo({G(0x0AAE9814)})")]))
+    a(W("g13", 0x08387C71, "audio_ring_avail_test", budget=6, expect="cmp eax, 0x201",
+        fields=[d("avail", "@eax"), q("entry", "@r13"), q("ring", "@r14")]))
+    a(W("g13", 0x08387D40, "audio_ring_s16_first", budget=6, expect="mov rcx, 0xfffffffffffffff8",
+        fields=[d("w0", "dwo(@rbp-0x430)"), d("w1", "dwo(@rbp-0x42c)"), d("w2", "dwo(@rbp-0x428)"), d("w3", "dwo(@rbp-0x424)")]))
+    a(W("g13", 0x081A47AA, "audio_ring_append", budget=8, expect="add dword ptr [rbx + 8], r12d",
+        fields=[q("ring", "@r14"), d("prev_avail", "dwo(@rbx+8)"), d("append", "@r12d"), d("write", "dwo(@rbx+4)")]))
     # ---------------------------------------------------------------- g14 memory and backing
     for va in G14_CALLS:
         fields, post_fields = [], []
