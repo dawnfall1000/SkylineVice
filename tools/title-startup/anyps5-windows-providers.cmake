@@ -137,3 +137,5 @@ function(skylinevice_add_fixed_host_arena_bridge)
 endfunction()
 
 cmake_language(DEFER CALL skylinevice_add_fixed_host_arena_bridge)
+
+include("${CMAKE_CURRENT_LIST_DIR}/ajm-opus-split-provider.cmake")
