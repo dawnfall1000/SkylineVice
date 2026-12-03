@@ -37,10 +37,10 @@ impl ReadinessCache {
     }
 }
 
-pub(crate) struct FullEffectCatalog<S> {
-    pub(crate) initial: Arc<EffectReadiness>,
-    pub(crate) catalog: Arc<EffectCatalog>,
-    pub(crate) semantics: EffectSemantics,
+pub struct FullEffectCatalog<S> {
+    pub initial: Arc<EffectReadiness>,
+    pub catalog: Arc<EffectCatalog>,
+    pub semantics: EffectSemantics,
     extended: bool,
     /// Per-effect readiness, built once per name. The catalog is immutable
     /// after publication so a repeat request returns the identical Arc.
@@ -56,8 +56,14 @@ impl<S> Deref for FullEffectCatalog<S> {
     }
 }
 
+impl<S> AsRef<EffectSemantics> for FullEffectCatalog<S> {
+    fn as_ref(&self) -> &EffectSemantics {
+        &self.semantics
+    }
+}
+
 impl<S: Default> FullEffectCatalog<S> {
-    pub(crate) fn prepare(
+    pub fn prepare(
         initial: Arc<EffectReadiness>,
         catalog: Arc<EffectCatalog>,
         semantics: EffectSemantics,
@@ -97,25 +103,25 @@ impl<S: Default> FullEffectCatalog<S> {
         })
     }
 
-    pub(crate) fn full_catalog(&self) -> Arc<EffectCatalog> {
+    pub fn full_catalog(&self) -> Arc<EffectCatalog> {
         Arc::clone(&self.catalog)
     }
 
-    pub(crate) fn semantics(&self) -> &EffectSemantics {
+    pub fn semantics(&self) -> &EffectSemantics {
         &self.semantics
     }
 
-    pub(crate) fn contains_effect(&self, name: &str) -> bool {
+    pub fn contains_effect(&self, name: &str) -> bool {
         self.initial.effect(name).is_some() || self.catalog.effect(name).is_some()
     }
 
-    pub(crate) fn effect_catalogs(&self) -> [&EffectCatalog; 2] {
+    pub fn effect_catalogs(&self) -> [&EffectCatalog; 2] {
         [self.initial.catalog(), &self.catalog]
     }
 
     /// Full effect CPU publication retains all raw inputs. Validate the
     /// interface through the existing decoder before admitting a consumer.
-    pub(crate) fn prepare_effect(&self, name: &str) -> Result<Arc<EffectReadiness>> {
+    pub fn prepare_effect(&self, name: &str) -> Result<Arc<EffectReadiness>> {
         if self.initial.effect(name).is_some() {
             return Ok(Arc::clone(&self.initial));
         }
@@ -130,7 +136,7 @@ impl<S: Default> FullEffectCatalog<S> {
 }
 
 /// Read the mounted full FXDB member through `source` and decode it (mode one).
-pub(crate) fn read_and_decode(
+pub fn read_and_decode(
     source: &dyn MemberSource,
     expected_path: &str,
     opened_path: &str,
@@ -164,7 +170,7 @@ pub(crate) fn read_and_decode(
     Ok(catalog)
 }
 
-pub(crate) fn select_readiness<S: Default>(
+pub fn select_readiness<S: Default>(
     initial: Option<&Arc<EffectReadiness>>,
     full: Option<&FullEffectCatalog<S>>,
     name: &str,

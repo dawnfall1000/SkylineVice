@@ -194,14 +194,12 @@ pub extern "sysv64" fn skylinevice_row180_passtables_load(image: usize) -> usize
 mod tests {
     use super::*;
     use crate::startup_effect_db::name_hash;
-    use super::startup_effect_registry::TEST_SERIAL as SERIAL;
 
     const IMAGE: usize = 0x4000_0000;
     const RET: usize = IMAGE + 0x10000 + 0x0252_F38E;
 
     #[test]
     fn bridge_rejects_bad_guest_inputs() {
-        let _s = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         startup_effect_registry::clear();
         unsafe {
             assert_eq!(

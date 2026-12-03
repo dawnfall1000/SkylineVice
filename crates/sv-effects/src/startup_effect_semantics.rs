@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, btree_map};
 use std::num::NonZeroU16;
 use std::ops::Range;
 
-pub(crate) const CLASS_LIMITS: [u16; 4] = [0x730, 0x370, 0, 0x198];
+pub const CLASS_LIMITS: [u16; 4] = [0x730, 0x370, 0, 0x198];
 const IM_KEY: (u8, u32) = (0, 0x2124_69a4);
 // Widths used by the retail nested writer at 0x00FA331A.
 const TYPED_WIDTHS: [usize; 15] = [4, 4, 8, 12, 16, 4, 8, 12, 16, 4, 8, 12, 16, 64, 64];
@@ -19,7 +19,7 @@ const AUXILIARY_KEYS: [(u8, u32); 4] = [
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct SemanticId(NonZeroU16);
+pub struct SemanticId(NonZeroU16);
 
 impl SemanticId {
     pub fn value(self) -> u16 {
@@ -51,14 +51,14 @@ struct SemanticRegistry {
 }
 
 #[derive(Clone)]
-pub(crate) struct EffectSemantics {
+pub struct EffectSemantics {
     registry: SemanticRegistry,
     pub im: ImEffectInputs,
     pub auxiliary: [SemanticId; 4],
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct ImEffectInputs {
+pub struct ImEffectInputs {
     pub ordinal: usize,
     pub semantic: SemanticId,
 }
@@ -66,7 +66,7 @@ pub(crate) struct ImEffectInputs {
 impl EffectSemantics {
     /// Resolve the class and primary hash carried by a rich metadata row.
     /// A plain semantic ID can exist even when its rich row was suppressed.
-    pub(crate) fn lookup_rich_semantic(&self, class: u8, hash: u32) -> Option<SemanticId> {
+    pub fn lookup_rich_semantic(&self, class: u8, hash: u32) -> Option<SemanticId> {
         let query = (class, hash);
         let primary = if self.registry.metadata.contains_key(&query) {
             query
@@ -76,7 +76,7 @@ impl EffectSemantics {
         self.registry.lookup(primary)
     }
 
-    pub(crate) fn rich_size(&self, class: u8, hash: u32) -> Option<u16> {
+    pub fn rich_size(&self, class: u8, hash: u32) -> Option<u16> {
         let key = (class, hash);
         self.registry
             .metadata
@@ -314,7 +314,7 @@ impl SemanticRegistry {
     }
 }
 
-pub(crate) fn prepare_effect_semantics(
+pub fn prepare_effect_semantics(
     catalog: &EffectCatalog,
     im_name: &str,
 ) -> Result<EffectSemantics> {
@@ -384,7 +384,7 @@ impl SemanticRegistry {
 impl EffectSemantics {
     /// Preserve the startup IDs and the first owner's catalog spans. The
     /// caller keeps both catalogs alive for the lifetime of the merged view.
-    pub(crate) fn extend_full_catalog(mut self, catalog: &EffectCatalog) -> Result<Self> {
+    pub(super) fn extend_full_catalog(mut self, catalog: &EffectCatalog) -> Result<Self> {
         self.registry.extend(catalog, true)?;
         Ok(self)
     }

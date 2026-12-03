@@ -48,9 +48,11 @@ from installers.effects.attach_ps5_effect_params import ANCHORS, EXPORTS, PROBES
 from installers.sched.attach_ps5_row188_189 import _pe
 from tests.prim.test_ps5_prim_agcdirect import ROOT, observations
 
-OUT = ROOT / 'target/wk-effparams'
+# Worktrees can use the mounted retail inputs from the primary checkout.
+INPUT_ROOT = _SV_Path(os.environ.get('SKYLINEVICE_FIXTURE_ROOT', ROOT))
+OUT = _SV_Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'target/wk-effparams'))
 SRC = ROOT / 'crates/skylinevice-arena-host/src/effects/startup_effect_params.rs'
-ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
+ELF = INPUT_ROOT / '_decomp/ps5-retail/eboot.elf'
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
           ('target/wk-integ-r10/retail.exe', False)]  # read-only comparison
@@ -67,7 +69,7 @@ def _install(read, scene, patches):
 def preflight():
     expected = {va: bytes.fromhex(h) for va, h in WINDOWS}
     for path, is_elf in IMAGES:
-        full = ROOT / path
+        full = INPUT_ROOT / path
         assert full.is_file(), path
         got = dict(zip(expected, observations(full, is_elf, [(va, len(b)) for va, b in expected.items()]),
                        strict=True))
@@ -405,15 +407,15 @@ def diff(dump_path):
             mismatched += 1
             print(case['name'], problems[:3])
     print(f'differential: {checked} FXDB effects, stock 0851FE00 (Unicorn) vs Rust layout: {mismatched} mismatches')
-    assert checked and mismatched == 0
+    assert checked == 912 and mismatched == 0
 
 
 def run_cargo(extra_env=None):
     env = {**os.environ, 'CARGO_BUILD_JOBS': '2', 'CMAKE_BUILD_PARALLEL_LEVEL': '1', **(extra_env or {})}
-    subprocess.run(['cargo', 'test', '--locked', '--release', '--manifest-path',
-                    str(ROOT / 'crates/skylinevice-arena-host/Cargo.toml'), '--target-dir', str(OUT),
-                    '--lib', 'startup_effect_params', '--', '--test-threads=1', '--nocapture'],
-                   check=True, cwd=ROOT, env=env)
+    for package in ('sv-effects', 'skylinevice-arena-host'):
+        subprocess.run(['cargo', 'test', '--locked', '--release', '-p', package,
+                        '--target-dir', str(OUT), '--lib', 'startup_effect_params', '--',
+                        '--test-threads=1', '--nocapture'], check=True, cwd=ROOT, env=env)
 
 
 def scratch_attach():
@@ -434,7 +436,7 @@ def scratch_attach():
     script.write_text(source, encoding='utf-8')
     staged = OUT / 'retail-effparams.exe'
     staged.unlink(missing_ok=True)
-    subprocess.run(['py', '-3.12', '-B', str(script), str(ROOT / 'target/ps5-boot-current/retail.exe'), str(staged)],
+    subprocess.run(['py', '-3.12', '-B', str(script), str(INPUT_ROOT / 'target/ps5-boot-current/retail.exe'), str(staged)],
                    cwd=ROOT, check=True, env={**os.environ, 'PYTHONPATH': str(ROOT / 'tools/title-startup')})
     for site, *_ in PROBES:
         (data,) = observations(staged, False, [(site, 7)])

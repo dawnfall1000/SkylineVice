@@ -36,7 +36,9 @@ use std::sync::Mutex;
 
 const PE_SHIFT: usize = 0x10000;
 /// ELF VA the thunk is installed at (first instruction after the ready check).
-pub(crate) const MISS_BRANCH: u32 = 0x0394_91DA;
+// Kept as a source witness for the installer parity fixture, not runtime policy.
+#[allow(dead_code)]
+const MISS_BRANCH: u32 = 0x0394_91DA;
 /// Longest effect name read from guest memory (stock names are short).
 const MAX_NAME: usize = 256;
 
@@ -49,7 +51,7 @@ fn fold(byte: u8) -> u8 {
 }
 
 /// Stock name extent: a leading `"` quotes the name up to the next `"`.
-pub(crate) fn name_extent(raw: &[u8]) -> &[u8] {
+pub(super) fn name_extent(raw: &[u8]) -> &[u8] {
     let (start, stop) = match raw.first() {
         Some(b'"') => (1, b'"'),
         _ => (0, 0),
@@ -63,7 +65,7 @@ pub(crate) fn name_extent(raw: &[u8]) -> &[u8] {
 }
 
 /// Mounted-FXDB side of the owner (mockable).
-pub(crate) trait Source {
+pub trait Source {
     /// Canonical effect name for a registry key, `Ok(None)` when the mounted
     /// catalogs definitively do not carry it, `Err` when they are unavailable.
     fn canonical(&self, hash: u32) -> Result<Option<String>>;
@@ -88,7 +90,7 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 /// Core admission. `raw` are the guest bytes of the name (NUL-terminated, at
 /// most `MAX_NAME`). Returns the CPU effect object or 0 (stock continues).
-pub(crate) fn serve(
+pub fn serve(
     source: &dyn Source,
     image: usize,
     raw: &[u8],
@@ -157,7 +159,7 @@ pub(crate) fn serve(
 /// Serve a literal effect name for an engine caller that probes the registry inline (no
 /// `RequireRetailRegisteredShaderEffect` call, so the miss thunk never sees it). Same
 /// verdicts, objects and logging as the miss branch; 0 keeps the stock null.
-pub(crate) fn serve_literal(
+pub fn serve_literal(
     source: &dyn Source,
     image: usize,
     name: &str,
@@ -177,7 +179,7 @@ pub(crate) fn serve_literal(
 
 /// # Safety
 /// `name` is null or a readable guest string (the engine's own `RDI`).
-pub(crate) unsafe fn read_name(name: *const u8) -> Vec<u8> {
+pub unsafe fn read_name(name: *const u8) -> Vec<u8> {
     let mut raw = Vec::new();
     if name.is_null() {
         return raw;
@@ -195,7 +197,7 @@ pub(crate) unsafe fn read_name(name: *const u8) -> Vec<u8> {
 
 /// Drop every retained verdict (tests).
 #[allow(dead_code)]
-pub(crate) fn clear() {
+pub fn clear() {
     if let Ok(mut guard) = STATE.lock() {
         *guard = None;
     }
@@ -203,7 +205,7 @@ pub(crate) fn clear() {
 
 /// Serialises tests that touch the process-wide verdict state.
 #[cfg(test)]
-pub(crate) static TEST_SERIAL: Mutex<()> = Mutex::new(());
+pub(super) static TEST_SERIAL: Mutex<()> = Mutex::new(());
 
 #[cfg(test)]
 mod tests {

@@ -213,6 +213,7 @@ dependencies = [
  "skylinevice-native-streaming",
  "skylinevice-render-capture",
  "sv-core",
+ "sv-effects",
  "sv-vkcore",
 ]
 
@@ -236,6 +237,14 @@ name = "sv-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+]
+
+[[package]]
+name = "sv-effects"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sv-core",
 ]
 
 [[package]]

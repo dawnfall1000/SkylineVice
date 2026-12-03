@@ -1,0 +1,12 @@
+[package]
+name = "sv-effects"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sv_effects"
+crate-type = ["rlib"]
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+anyhow = "1"
+sv-core = { path = "../sv-core" }

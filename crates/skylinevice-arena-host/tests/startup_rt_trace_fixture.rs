@@ -9,8 +9,7 @@
 //!   tests/startup_rt_trace_fixture.rs -o <out>/startup_rt_trace_fixture.exe
 #![allow(dead_code)]
 
-#[path = "../src/effects/startup_effect_db.rs"]
-mod startup_effect_db;
+use sv_effects::startup_effect_db;
 #[path = "../src/rt/startup_rt_trace.rs"]
 mod startup_rt_trace;
 

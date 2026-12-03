@@ -10,17 +10,17 @@ const COMPUTE_FAMILY: usize = 5;
 const PASS_SIZE: usize = 24;
 const SHARED_REFERENCE: u32 = 0x8000_0000;
 
-pub(crate) type ReadinessError = DecodeError;
+pub type ReadinessError = DecodeError;
 
 /// An identity scoped to the EffectReadiness that owns the mounted catalog.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct StageId {
+pub struct StageId {
     pub family: u8,
     pub ordinal: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct SemanticWord(pub u32);
+pub struct SemanticWord(pub u32);
 
 impl SemanticWord {
     pub fn semantic(self) -> u8 {
@@ -32,7 +32,7 @@ impl SemanticWord {
     }
 }
 
-pub(crate) struct Reflection {
+pub struct Reflection {
     pub inputs: Vec<SemanticWord>,
     pub outputs: Vec<SemanticWord>,
     /// Direct AGC resource-type indices, in shader user-data dwords.
@@ -48,7 +48,7 @@ pub(crate) struct Reflection {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct ComputeMetadata {
+pub struct ComputeMetadata {
     pub workgroup: [u16; 3],
     pub dispatch_modifier: u32,
     pub scratch_dwords_per_thread: u16,
@@ -58,7 +58,7 @@ pub(crate) struct ComputeMetadata {
     pub workitem_id_components: u8,
 }
 
-pub(crate) struct StageReadiness {
+pub struct StageReadiness {
     pub id: StageId,
     pub name: Range<usize>,
     pub flags: u8,
@@ -70,7 +70,7 @@ pub(crate) struct StageReadiness {
     pub program: Option<StageProgram>,
 }
 
-pub(crate) struct StageProgram {
+pub struct StageProgram {
     pub binary_type: u8,
     pub header: Range<usize>,
     pub code: Range<usize>,
@@ -78,20 +78,20 @@ pub(crate) struct StageProgram {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) enum SideSource {
+pub enum SideSource {
     Inline(Range<usize>),
     Shared { key: u32, bytes: Range<usize> },
 }
 
 /// An interface link before backend-specific interpolation and shader ABI lowering.
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) struct Interpolant {
+pub struct Interpolant {
     pub fragment_input: SemanticWord,
     /// Missing output selects the input semantic's declared default path.
     pub vertex_output: Option<SemanticWord>,
 }
 
-pub(crate) enum PassStages {
+pub enum PassStages {
     Graphics {
         vertex: StageId,
         fragment: Option<StageId>,
@@ -100,7 +100,7 @@ pub(crate) enum PassStages {
     Compute(StageId),
 }
 
-pub(crate) struct PassReadiness {
+pub struct PassReadiness {
     pub ordinal: usize,
     pub stages: PassStages,
     pub record: Range<usize>,
@@ -108,14 +108,14 @@ pub(crate) struct PassReadiness {
     pub side_indices: [Option<u8>; 4],
 }
 
-pub(crate) struct TechniqueReadiness {
+pub struct TechniqueReadiness {
     pub ordinal: usize,
     pub word: u32,
     pub name: Range<usize>,
     pub passes: Range<usize>,
 }
 
-pub(crate) struct EffectReadinessEntry {
+pub struct EffectReadinessEntry {
     pub ordinal: usize,
     pub name: Range<usize>,
     /// Local selector zero is null. Nonzero selectors index these arrays minus one.
@@ -137,7 +137,7 @@ impl EffectReadinessEntry {
 
 /// Owns the catalog and its validated CPU links. Consumers must separately lower
 /// the retained pass state, side payloads and ISA before recording Vulkan work.
-pub(crate) struct EffectReadiness {
+pub struct EffectReadiness {
     catalog: Arc<EffectCatalog>,
     stages: [Vec<Option<StageReadiness>>; FAMILY_COUNT],
     effects: Vec<EffectReadinessEntry>,
@@ -179,7 +179,7 @@ impl EffectReadiness {
     /// Validate one consumer's complete effect and all of its locally listed
     /// stages. Other full-member effects remain available through their raw
     /// catalog until a consumer asks for their readiness.
-    pub(crate) fn build_for_effect(
+    pub fn build_for_effect(
         catalog: Arc<EffectCatalog>,
         extended_stages: bool,
         name: &str,

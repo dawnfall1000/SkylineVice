@@ -18,6 +18,7 @@ members = [
     "crates/skylinevice-native-streaming",
     "crates/sv-core",
     "crates/sv-vkcore",
+    "crates/sv-effects",
 ]
 exclude = [
     "crates/skylinevice-bvh-convert",

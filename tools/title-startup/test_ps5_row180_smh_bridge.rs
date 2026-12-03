@@ -3,9 +3,9 @@
 #![allow(dead_code)]
 #[path = "../../crates/skylinevice-arena-host/src/sched/startup_row180_smh_bridge.rs"]
 mod bridge;
-#[path = "../../crates/skylinevice-arena-host/src/effects/startup_effect_db.rs"]
+#[path = "../../crates/sv-effects/src/startup_effect_db.rs"]
 mod startup_effect_db;
-#[path = "../../crates/skylinevice-arena-host/src/effects/startup_effect_semantics.rs"]
+#[path = "../../crates/sv-effects/src/startup_effect_semantics.rs"]
 mod startup_effect_semantics;
 
 use anyhow::{Context, Result};
@@ -22,29 +22,25 @@ struct Mounted {
 }
 
 impl Mounted {
+    fn full_catalog(&self) -> Arc<EffectCatalog> {
+        Arc::clone(&self.catalog)
+    }
+
     fn semantics(&self) -> &EffectSemantics {
         &self.semantics
     }
 }
 
 static MOUNTED: OnceLock<Arc<Mounted>> = OnceLock::new();
-fn full_effects() -> Result<Arc<Mounted>> {
+pub(crate) fn full_effects() -> Result<Arc<Mounted>> {
     MOUNTED.get().cloned().context("missing test mount")
 }
 
+use sv_core::startup_guard_log;
+
 mod startup_output {
-    pub(crate) fn effect_bridge_result<T>(
-        stage: &str,
-        work: impl FnOnce() -> anyhow::Result<T> + std::panic::UnwindSafe,
-    ) -> Option<T> {
-        match std::panic::catch_unwind(work) {
-            Ok(Ok(value)) => Some(value),
-            Ok(Err(err)) => {
-                eprintln!("{stage}: {err:#}");
-                None
-            }
-            Err(_) => None,
-        }
+    pub(crate) mod startup_full_effect_mount {
+        pub(crate) use crate::full_effects;
     }
 }
 
