@@ -770,7 +770,10 @@ def main() -> int:
         "",
     ]
     body = header + em.lines + ["", PCM_BLOCK.rstrip(), "", ".echo R25W_WITNESS_ARMED"]
-    args.out.write_text("\r\n".join(body) + "\r\n", encoding="ascii")
+    # The runner joins included lines with ';' on one cdb command line: a ';' inside a '$$'
+    # comment ends the comment and the rest parses as a command.
+    body = [ln.replace(";", ",") if ln.lstrip().startswith("$$") else ln for ln in body]
+    args.out.write_text("\n".join(body) + "\n", encoding="ascii")  # text mode already writes CRLF
     cols = ["pkg", "site_elf", "tag", "bp_elf", "bp_rva", "bp_id", "role", "budget", "generation_status",
             "counter", "fields", "note"]
     args.manifest.write_text("\n".join("\t".join(r) for r in [cols] + em.manifest) + "\n", encoding="utf-8")
