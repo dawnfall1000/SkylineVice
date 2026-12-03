@@ -239,7 +239,7 @@ mod startup_targets {{
     use ash::vk;
     {clear_source}
 }}
-#[path = "{(src / 'effects/startup_default_textures.rs').as_posix()}"] mod startup_default_textures;
+#[path = "{(src / '../../sv-vkcore/src/startup_default_textures.rs').as_posix()}"] mod startup_default_textures;
 #[path = "{(src / 'ui/startup_font_atlas.rs').as_posix()}"] mod startup_font_atlas;
 #[path = "{(src / 'sched/startup_row180_ph_g2.rs').as_posix()}"] mod startup_row180_ph_g2;
 mod startup_output {{

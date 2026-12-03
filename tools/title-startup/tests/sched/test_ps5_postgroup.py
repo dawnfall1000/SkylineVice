@@ -242,7 +242,7 @@ def fixture_lifecycle_thunks():
 def rust_tests(scratch, vulkan):
     arena = ROOT / 'crates/skylinevice-arena-host/src'
     deps = ROOT / 'target/arena-host/release/deps'
-    refs = ('sched/startup_postgroup.rs', 'effects/startup_default_textures.rs', 'ui/startup_font_atlas.rs',
+    refs = ('sched/startup_postgroup.rs', '../../sv-vkcore/src/startup_default_textures.rs', 'ui/startup_font_atlas.rs',
             '../../sv-vkcore/src/vk_formats.rs', '../../sv-stream-bridge/src/stream_upload.rs')
     fixture = '''#![allow(dead_code, unused_imports)]
 mod renderer_memory {

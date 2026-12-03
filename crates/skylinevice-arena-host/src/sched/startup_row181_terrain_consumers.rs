@@ -3,7 +3,7 @@
 #![allow(dead_code)] // Installed shared readers consume these APIs in the integration batch.
 
 use sv_vkcore::startup_default_textures::DefaultTexture as MountedTexture;
-use crate::startup_output::default_readers::{SampledDefaultSource, acquire_sampled_default};
+use crate::sched::archive_services;
 use crate::startup_output::startup_transient_transition::TransientTexture;
 use crate::startup_output::startup_transient_transition::acquire_transient_texture;
 use crate::startup_prim_rawview as rawview;
@@ -209,7 +209,7 @@ pub(crate) enum DefaultBinding {
 }
 
 fn mounted_default(image: usize, backing_va: usize) -> Option<Arc<MountedTexture>> {
-    acquire_sampled_default(image, SampledDefaultSource::Backing(backing_va as u32))
+    archive_services::sampled_default_backing(image, backing_va as u32)
 }
 
 unsafe fn default_is_native(image: usize, va: usize) -> bool {
