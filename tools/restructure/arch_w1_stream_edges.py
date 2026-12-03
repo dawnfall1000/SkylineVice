@@ -2,7 +2,7 @@
 """Wave 0+ physical stream subset of arch-hub-leaf-edges.py.
 
 Usage: py -3.12 -B tools/restructure/arch_w1_stream_edges.py ROOT [REV]
-Modules of extracted crates (sv-core, sv-vkcore, sv-effects, sv-av, sv-quality) count as their system.
+Modules of extracted crates (sv-core, sv-vkcore, sv-effects, sv-av, sv-quality, sv-stream-bridge) count as their system.
 
 Counts unique (source file, target owner) edges; includes #[path] splices.
 Parents of stream's nested modules are stream, except the three known Wave 0
@@ -28,8 +28,19 @@ if rev:
 else:
     names = [path.relative_to(root / prefix).as_posix() for path in (root / prefix).rglob('*.rs')]
 
+# Wave 2: the stream owner is crates/sv-stream-bridge/src; audit it under the `stream/` prefix.
+bridge = 'crates/sv-stream-bridge/src/'
+if rev:
+    bridge_names = [n.removeprefix(bridge) for n in git('ls-tree', '-r', '--name-only', rev, '--', bridge).splitlines() if n.endswith('.rs')]
+else:
+    bridge_names = [p.relative_to(root / bridge).as_posix() for p in (root / bridge).rglob('*.rs')] if (root / bridge).is_dir() else []
+names += ['stream/' + n for n in bridge_names if n != 'lib.rs']
+stream_in_crate = {'stream/' + n for n in bridge_names}
+
 def read(name):
-    return git('show', f'{rev}:{prefix}{name}') if rev else (root / prefix / name).read_text(encoding='utf-8')
+    base = bridge if name in stream_in_crate else prefix
+    rel = name.removeprefix('stream/') if name in stream_in_crate else name
+    return git('show', f'{rev}:{base}{rel}') if rev else (root / base / rel).read_text(encoding='utf-8')
 
 systems = defaultdict(set)
 for name in names:
@@ -37,7 +48,7 @@ for name in names:
     systems[path.stem].add(path.parts[0] if len(path.parts) > 1 else 'arena')
 # Extracted crates re-exported at the arena root keep their system owner.
 for crate, system in (('sv-core', 'core'), ('sv-vkcore', 'vkcore'), ('sv-effects', 'effects'),
-                      ('sv-av', 'av'), ('sv-quality', 'quality')):
+                      ('sv-av', 'av'), ('sv-quality', 'quality'), ('sv-stream-bridge', 'stream')):
     crate_src = f'crates/{crate}/src/'
     if rev:
         crate_names = [n.removeprefix(crate_src) for n in git('ls-tree', '-r', '--name-only', rev, '--', crate_src).splitlines()]

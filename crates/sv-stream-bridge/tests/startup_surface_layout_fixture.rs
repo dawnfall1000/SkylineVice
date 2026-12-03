@@ -1,9 +1,7 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 #![allow(dead_code)]
-#[path = "../src/stream/startup_surface_layout.rs"]
-mod layout;
-#[path = "../src/stream/startup_txd_layout.rs"]
-mod old_txd;
+use sv_stream_bridge::startup_surface_layout as layout;
+use sv_stream_bridge::startup_txd_layout as old_txd;
 use anyhow::{Context, Result, anyhow};
 use ash::{Entry, vk};
 use layout::{DETILE_SPIRV, SourceDesc, SurfaceLayout};

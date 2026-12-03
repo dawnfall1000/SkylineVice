@@ -10,10 +10,10 @@ const WORKGROUP_SHARED_BYTES: u32 = 2_048;
 const WORD_BYTES: u64 = size_of::<u32>() as u64;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ComputeFeatures;
+pub struct ComputeFeatures;
 
 impl ComputeFeatures {
-    pub(crate) fn apply(
+    pub fn apply(
         self,
         core: &mut vk::PhysicalDeviceFeatures,
         vulkan12: &mut vk::PhysicalDeviceVulkan12Features<'_>,
@@ -22,7 +22,7 @@ impl ComputeFeatures {
         vulkan12.storage_buffer8_bit_access = vk::TRUE;
     }
 
-    pub(super) fn supported(
+    pub fn supported(
         core: vk::PhysicalDeviceFeatures,
         vulkan12: &vk::PhysicalDeviceVulkan12Features<'_>,
         limits: vk::PhysicalDeviceLimits,
@@ -39,14 +39,14 @@ impl ComputeFeatures {
     }
 }
 
-pub(super) struct ComputeDecoder {
+pub struct ComputeDecoder {
     device: ash::Device,
     pipeline: vk::Pipeline,
     layout: vk::PipelineLayout,
 }
 
 impl ComputeDecoder {
-    pub(super) unsafe fn new(device: &ash::Device) -> Result<Self> {
+    pub unsafe fn new(device: &ash::Device) -> Result<Self> {
         let code = ash::util::read_spv(&mut std::io::Cursor::new(include_bytes!(
             "shader/gdeflate.spv"
         )))
@@ -110,7 +110,7 @@ impl ComputeDecoder {
         }
     }
 
-    pub(super) fn validate(regions: &[ExtRegion]) -> Result<()> {
+    pub fn validate(regions: &[ExtRegion]) -> Result<()> {
         for region in regions {
             ensure!(
                 region.compressed_size >= u64::from(WORKGROUP_LANES) * WORD_BYTES
@@ -124,7 +124,7 @@ impl ComputeDecoder {
 
     /// Validate every region before recording any commands. The draw/dispatch
     /// owner restores compute pipeline bindings before its next compute use.
-    pub(super) unsafe fn record(&self, command: vk::CommandBuffer, regions: &[ExtRegion]) {
+    pub unsafe fn record(&self, command: vk::CommandBuffer, regions: &[ExtRegion]) {
         unsafe {
             self.device
                 .cmd_bind_pipeline(command, vk::PipelineBindPoint::COMPUTE, self.pipeline);

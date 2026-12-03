@@ -106,3 +106,33 @@ pub unsafe extern "sysv64" fn skylinevice_read_startup_texture_scatter(
 ) -> i32 {
     unsafe { startup_texture_io::read_startup_texture_scatter(&ARCHIVE_STARTUP, node, file, offset, job, spans, image) }
 }
+
+/// # Safety
+/// From 08AE51A5, pass the checked image and live R15/RCX primary pool nodes.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_begin_startup_scratch_exchange(
+    image: *const u8,
+    left: *const u8,
+    right: *const u8,
+) -> i32 {
+    unsafe { startup_stream_scratch::begin_startup_scratch_exchange(image, left, right) }
+}
+
+/// # Safety
+/// From 08AE523D, pass the same pointers after executing the stock exchange.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_finish_startup_scratch_exchange(
+    image: *const u8,
+    left: *const u8,
+    right: *const u8,
+) -> i32 {
+    unsafe { startup_stream_scratch::finish_startup_scratch_exchange(image, left, right) }
+}
+
+/// # Safety
+/// The bridge supplies the current worker-owned node from the relocation call
+/// at 08AE5506, before its descriptor set can move to another owner.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_startup_resource_staging(node: *const u8) -> i32 {
+    unsafe { startup_stream_scratch::startup_resource_staging(node) }
+}

@@ -81,7 +81,7 @@ const THIN_TAILS: [[[usize; 2]; 8]; 5] = [
 const THICK_TAILS: [[usize; 2]; 5] = [[0, 2], [1, 1], [1, 0], [0, 1], [0, 0]];
 const THICK_MICROTILES: [[usize; 2]; 5] = [[8, 4], [4, 4], [4, 4], [4, 2], [2, 2]];
 
-pub(crate) struct TxdSourceDesc {
+pub struct TxdSourceDesc {
     pub kind: u8,
     /// AGC data format before view routing, from the original base texture.
     pub hw_format: u8,
@@ -95,7 +95,7 @@ pub(crate) struct TxdSourceDesc {
     pub footprint: usize,
 }
 
-pub(crate) struct TxdMipLayout {
+pub struct TxdMipLayout {
     pub extent: [u32; 3],
     /// Offset in the first layer or slab. Tail levels share offset zero.
     pub source_offset: usize,
@@ -111,12 +111,12 @@ pub(crate) struct TxdMipLayout {
     elements: [usize; 2],
 }
 
-pub(crate) struct TxdLayout {
-    pub(crate) mips: Vec<TxdMipLayout>,
-    pub(crate) array_layers: u32,
+pub struct TxdLayout {
+    pub mips: Vec<TxdMipLayout>,
+    pub array_layers: u32,
     /// A complete per-layer mip chain for kind 1/2, or a full Z slab for kind 3.
-    pub(crate) source_layer_or_slab_stride: usize,
-    pub(crate) source_bytes: usize,
+    pub source_layer_or_slab_stride: usize,
+    pub source_bytes: usize,
     element_bytes: usize,
     tile: [usize; 3],
     axes: Axes,
@@ -125,7 +125,7 @@ pub(crate) struct TxdLayout {
 /// Admit only storage geometries present in the two verified TXDs. The base
 /// format table identifies the block encoding. The title's +0x40 selects the
 /// already-resolved mode 5. The size check keeps other packing modes cold.
-pub(crate) fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
+pub fn plan_txd_layout(desc: TxdSourceDesc) -> Result<TxdLayout, &'static str> {
     let volume = desc.kind == 3;
     if desc.tile_mode != 5 || !matches!(desc.kind, 1..=3) {
         return Err("unsupported startup TXD tile mode or kind");
@@ -251,7 +251,7 @@ impl TxdLayout {
     /// Copy the selected mip into a tight ImageTarget payload. The caller
     /// provides the verified texture range beginning at its original relative
     /// source offset. 3D mips use layer range (0, 1) and pack the whole volume.
-    pub(crate) fn detile_mip(
+    pub fn detile_mip(
         &self,
         source: &[u8],
         level: u32,

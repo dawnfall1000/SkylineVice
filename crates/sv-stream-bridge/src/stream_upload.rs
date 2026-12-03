@@ -1,20 +1,20 @@
 //! Bridge reaped reads and eager textures to the Vulkan upload ring.
-use crate::vk_device::lock_renderer_pool;
+use sv_vkcore::vk_device::lock_renderer_pool;
 use anyhow::Context;
 use ash::{Device, Instance, vk};
 use skylinevice_native_streaming::{ReadDestination, ReadOutcome};
 
 #[allow(unused_imports)] // Keep the existing module path for unmigrated consumers.
-pub(crate) use crate::vk_upload_ring::{
+pub use sv_vkcore::vk_upload_ring::{
     AccessScope, BufferTarget, DestinationOwner, FilledLease, ImageTarget, UploadArena, UploadCopy,
     UploadError, UploadLimits, UploadPoint, UploadQueue, WriteLease,
 };
-pub(super) use crate::vk_upload_ring::{
+pub use sv_vkcore::vk_upload_ring::{
     Result, image_mip_extent, packed_image_layout, texel_block,
 };
 
 /// Run eager texture allocation and upload under the renderer queue lock.
-pub(crate) fn with_eager_texture_upload<T>(
+pub fn with_eager_texture_upload<T>(
     work: impl FnOnce(
         &Instance,
         vk::PhysicalDevice,
@@ -38,7 +38,7 @@ pub(crate) fn with_eager_texture_upload<T>(
 
 /// Transfers a staging write lease to the file subsystem until IOCP reaps it.
 #[derive(Debug)]
-pub(crate) struct ReadLease(pub(crate) WriteLease);
+pub struct ReadLease(pub WriteLease);
 
 // The lease keeps the mapping alive and reserves its entire range, including
 // noncoherent padding. It cannot reach the GPU while IOCP owns it. Moving the
@@ -63,7 +63,7 @@ impl ReadLease {
     /// that returned this lease. The receipt fields are publicly constructible
     /// and therefore cannot independently prove initialization. The producer
     /// applies any logical cancellation and generation checks before sealing.
-    pub(crate) unsafe fn seal_read(
+    pub unsafe fn seal_read(
         self,
         requested: u32,
         transferred: u32,
@@ -87,7 +87,7 @@ mod gpu_check;
 
 #[path = "stream_upload/eager_texture.rs"]
 mod eager_texture;
-pub(crate) use eager_texture::{
+pub use eager_texture::{
     EagerImageParts, EagerTexture, EagerTextureDesc, EagerTextureHost, EagerTextureKind,
     EagerTextureMip, realize_eager_texture, realize_eager_texture_with_usage,
 };

@@ -13,8 +13,8 @@ mod compute;
 #[path = "stream_decode/cpu.rs"]
 mod cpu;
 use compute::ComputeDecoder;
-pub(crate) use compute::ComputeFeatures;
-pub(crate) use cpu::CpuDecoder;
+pub use compute::ComputeFeatures;
+pub use cpu::CpuDecoder;
 
 const TILE_BYTES: u64 = 65_536;
 const GDEFLATE: vk::MemoryDecompressionMethodFlagsNV =
@@ -51,7 +51,7 @@ type ExtCommand = unsafe extern "system" fn(vk::CommandBuffer, *const ExtInfo);
 type NvCommand = vk::PFN_vkCmdDecompressMemoryNV;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Backend {
+pub enum Backend {
     Ext,
     Nv,
     Compute,
@@ -59,7 +59,7 @@ pub(crate) enum Backend {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct DevicePlan {
+pub struct DevicePlan {
     backend: Backend,
     needs_maintenance5_extension: bool,
 }
@@ -67,7 +67,7 @@ pub(crate) struct DevicePlan {
 impl DevicePlan {
     /// The arena host uses Vulkan 1.3 core synchronization2 and buffer device
     /// addresses. A GPU plan requires the caller to enable both features.
-    pub(crate) fn probe(
+    pub fn probe(
         instance: &ash::Instance,
         physical: vk::PhysicalDevice,
         instance_api_version: u32,
@@ -171,11 +171,11 @@ impl DevicePlan {
         Ok(fallback)
     }
 
-    pub(crate) fn backend(self) -> Backend {
+    pub fn backend(self) -> Backend {
         self.backend
     }
 
-    pub(crate) fn extension_names(self) -> &'static [&'static CStr] {
+    pub fn extension_names(self) -> &'static [&'static CStr] {
         match self.backend {
             Backend::Ext if self.needs_maintenance5_extension => {
                 &[EXT_NAME, ash::khr::maintenance5::NAME]
@@ -186,7 +186,7 @@ impl DevicePlan {
         }
     }
 
-    pub(crate) fn decompression_features(
+    pub fn decompression_features(
         self,
     ) -> Option<vk::PhysicalDeviceMemoryDecompressionFeaturesNV<'static>> {
         matches!(self.backend, Backend::Ext | Backend::Nv).then(|| {
@@ -196,11 +196,11 @@ impl DevicePlan {
 
     /// Apply these additions to the device's existing core and Vulkan 1.2
     /// feature structures. Use a single feature structure for each feature.
-    pub(crate) fn compute_features(self) -> Option<ComputeFeatures> {
+    pub fn compute_features(self) -> Option<ComputeFeatures> {
         (self.backend == Backend::Compute).then_some(ComputeFeatures)
     }
 
-    pub(crate) fn maintenance5_features(
+    pub fn maintenance5_features(
         self,
     ) -> Option<vk::PhysicalDeviceMaintenance5FeaturesKHR<'static>> {
         (self.backend == Backend::Ext)
@@ -210,7 +210,7 @@ impl DevicePlan {
     /// GPU decode buffers require SHADER_DEVICE_ADDRESS in the supplied usage
     /// and DEVICE_ADDRESS on their allocation. Compute also requires
     /// STORAGE_BUFFER. EXT adds its 64-bit usage flag.
-    pub(crate) fn buffer_usage2(
+    pub fn buffer_usage2(
         self,
         usage: vk::BufferUsageFlags,
     ) -> Option<vk::BufferUsageFlags2CreateInfoKHR<'static>> {
@@ -222,25 +222,25 @@ impl DevicePlan {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct DecodeBuffer {
-    pub(crate) address: vk::DeviceAddress,
-    pub(crate) size: vk::DeviceSize,
+pub struct DecodeBuffer {
+    pub address: vk::DeviceAddress,
+    pub size: vk::DeviceSize,
 }
 
 /// One raw independent GDeflate 1.0 tile, with exact encoded and decoded
 /// lengths supplied by the format owner. Offsets are relative to the buffers.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct GDeflateTile {
-    pub(crate) source_offset: u64,
-    pub(crate) destination_offset: u64,
-    pub(crate) compressed_size: u64,
-    pub(crate) decompressed_size: u64,
+pub struct GDeflateTile {
+    pub source_offset: u64,
+    pub destination_offset: u64,
+    pub compressed_size: u64,
+    pub decompressed_size: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct AccessScope {
-    pub(crate) stages: vk::PipelineStageFlags2,
-    pub(crate) access: vk::AccessFlags2,
+pub struct AccessScope {
+    pub stages: vk::PipelineStageFlags2,
+    pub access: vk::AccessFlags2,
 }
 
 enum Command {
@@ -249,7 +249,7 @@ enum Command {
     Compute(ComputeDecoder),
 }
 
-pub(crate) struct Decoder {
+pub struct Decoder {
     command: Command,
 }
 
@@ -257,7 +257,7 @@ impl Decoder {
     /// Returns None for CPU routing. The device must enable the supplied plan
     /// for the physical device from which it was obtained. Drop the decoder
     /// after all its recorded work has completed and before destroying the device.
-    pub(crate) unsafe fn new(
+    pub unsafe fn new(
         plan: DevicePlan,
         instance: &ash::Instance,
         device: &ash::Device,
@@ -295,7 +295,7 @@ impl Decoder {
     /// external queue synchronization, and keeps both buffers live through
     /// completion. Scopes must be valid on the recording queue and cover the
     /// actual prior and subsequent uses. A fresh destination uses NONE/NONE.
-    pub(crate) unsafe fn record(
+    pub unsafe fn record(
         &self,
         device: &ash::Device,
         command_buffer: vk::CommandBuffer,

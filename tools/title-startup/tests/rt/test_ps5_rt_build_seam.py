@@ -239,9 +239,10 @@ def verify(args, out, elf):
     (dst / 'rt').mkdir(parents=True)
     for name in ('startup_rt_scene.rs', 'startup_rt_build_seam.rs'):  # moved to crates/sv-rt/src (w2-rt)
         shutil.copyfile(RT_SRC / name, dst / 'rt' / name)
-    (dst / 'stream').mkdir(parents=True)
-    shutil.copyfile(SRC / 'stream/stream_upload.rs', dst / 'stream/stream_upload.rs')
-    shutil.copytree(SRC / 'stream/stream_upload', dst / 'stream_upload')
+    # Stream owner moved to crates/sv-stream-bridge (its vk_* imports are now sv_vkcore::).
+    (dst / 'stream').mkdir()
+    shutil.copyfile(_SV_ROOT / 'crates/sv-stream-bridge/src/stream_upload.rs', dst / 'stream/stream_upload.rs')
+    shutil.copytree(_SV_ROOT / 'crates/sv-stream-bridge/src/stream_upload', dst / 'stream_upload')
     # Exclude only the independent eager-texture adapter from the isolated crate.
     uploader = dst / 'stream/stream_upload.rs'
     uploader.write_text(uploader.read_text().split('#[path = "stream_upload/eager_texture.rs"]', 1)[0])

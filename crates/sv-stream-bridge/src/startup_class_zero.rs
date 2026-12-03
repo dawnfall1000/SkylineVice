@@ -19,10 +19,10 @@ const CAPACITY: usize = 0x0e64_9d90;
 const TOKEN: usize = 0x0e64_9fc0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ClassZeroSpan {
-    pub(crate) base: usize,
-    pub(crate) bytes: usize,
-    pub(crate) token: u32,
+pub struct ClassZeroSpan {
+    pub base: usize,
+    pub bytes: usize,
+    pub token: u32,
 }
 
 /// Verify that the exact original publication belongs to a still-live
@@ -32,7 +32,7 @@ pub(crate) struct ClassZeroSpan {
 /// The byte-checked geometry preparation supplies the live mapped PE base
 /// after the original commit and resolve. Stock must serialize this check
 /// with geometry writers and with the original token release.
-pub(crate) unsafe fn verify_class_zero(image: *const u8) -> Result<ClassZeroSpan> {
+pub unsafe fn verify_class_zero(image: *const u8) -> Result<ClassZeroSpan> {
     ensure!(!image.is_null(), "missing class-zero title image");
     let token = unsafe { image.add(TOKEN).cast::<u32>().read_unaligned() };
     let base = unsafe { image.add(POINTER).cast::<usize>().read_unaligned() };

@@ -52,7 +52,7 @@ thread_local! {
     static HEADER_SCOPE: RefCell<Option<HeaderScope>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn begin_startup_header_reads<S>(
+pub fn begin_startup_header_reads<S>(
     archive_slot: &ArchiveSlot<S>,
     count: u32,
     estimate: u64,
@@ -121,7 +121,7 @@ pub(crate) fn begin_startup_header_reads<S>(
 /// The byte-checked bridge passes the app archive file object and the existing
 /// title-owned header destination. The file and destination remain live until
 /// finish returns, as for the original queued read.
-pub(crate) unsafe fn append_startup_header_read<S>(
+pub unsafe fn append_startup_header_read<S>(
     archive_slot: &ArchiveSlot<S>,
     image: *const u8,
     file: *const u8,
@@ -172,7 +172,7 @@ pub(crate) unsafe fn append_startup_header_read<S>(
 /// Negative means the title still owns the original scope. Zero means the
 /// native scope failed. One means every admitted header was published and
 /// its FIFO receipt retired.
-pub(crate) fn finish_startup_header_reads<S>(
+pub fn finish_startup_header_reads<S>(
     archive_slot: &ArchiveSlot<S>,
 ) -> i32 {
     let result = catch_unwind(|| {

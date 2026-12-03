@@ -10,17 +10,17 @@ use std::ptr::NonNull;
 const STORE_RVA: usize = 0x0e7a_23b0;
 const STORE_VTABLE_RVA: usize = 0x0a2c_9a08;
 
-pub(crate) struct PinnedDictionary {
-    pub(crate) object: NonZeroUsize,
-    pub(crate) stream_id: u32,
-    pub(crate) order: u64,
-    pub(crate) expected: usize,
+pub struct PinnedDictionary {
+    pub object: NonZeroUsize,
+    pub stream_id: u32,
+    pub order: u64,
+    pub expected: usize,
     spans: Vec<ScratchReadLease>,
     cpu_count: usize,
 }
 
 impl PinnedDictionary {
-    pub(crate) fn span(&self, address: usize, len: usize, cpu: bool) -> Result<*const u8> {
+    pub fn span(&self, address: usize, len: usize, cpu: bool) -> Result<*const u8> {
         let spans = if cpu {
             &self.spans[..self.cpu_count]
         } else {
@@ -51,7 +51,7 @@ fn word(bytes: &[u8], offset: usize) -> usize {
 
 /// # Safety
 /// Call only from the pinned TxdStore callback with live guest records.
-pub(crate) unsafe fn pin_dictionary(
+pub unsafe fn pin_dictionary(
     image: *const u8,
     store: *const u8,
     node: *const u8,

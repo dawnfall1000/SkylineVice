@@ -35,7 +35,7 @@ pub struct MountedArchive {
 /// Open the provider's actual loose APR backing. Supply both fields from the
 /// same live mounted source and retain its generation through consumption.
 /// The returned file is freshly opened with FILE_FLAG_OVERLAPPED.
-pub(crate) fn open_registered_apr_file(file_id: u32, bytes: u64) -> io::Result<std::fs::File> {
+pub fn open_registered_apr_file(file_id: u32, bytes: u64) -> io::Result<std::fs::File> {
     type OpenRegistered = unsafe extern "system" fn(u32, u64) -> *mut std::ffi::c_void;
     let provider = unsafe { kernel32::GetModuleHandleA(c"libkernel.prx".as_ptr()) };
     if provider.is_null() {
