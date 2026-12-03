@@ -4,7 +4,7 @@
 use crate::renderer_context::WorkerContextKey;
 use std::sync::Arc;
 use sv_effects::startup_effect_readiness::EffectReadiness;
-use sv_effects::startup_effect_semantics::{EffectSemantics, SemanticId};
+use sv_effects::startup_effect_semantics::EffectSemantics;
 
 /// A native default view published for `renderer`, identified by title slot.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

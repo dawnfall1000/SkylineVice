@@ -1,5 +1,5 @@
 //! Arena composition for the regular finish phases. Owns worker TLS and WSI calls.
-pub(crate) use sv_frame::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
+pub(crate) use sv_frame::startup_regular_finish::RegularPrimaryWrite;
 use sv_frame::startup_regular_finish::{FinishDisposition, FinishTarget, RegularPresentReceipt, finish_regular_frame};
 use crate::startup_frame_commands::FrameGeneration;
 use crate::startup_frame_end_timing::{TickScale, calculate_worker_interval};

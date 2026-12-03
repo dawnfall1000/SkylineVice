@@ -12,7 +12,6 @@ use crate::startup_bink::{
 };
 use crate::startup_default_clear::DefaultClearRecipes;
 use crate::startup_default_tail::{
-    ColorBlend, ColorRecipe,
     DefaultTail, PublishedDefaultTextures, RecipeRegistration, TAIL_TEXTURE_SOURCES,
     TailTextureShape,
 };
@@ -75,13 +74,13 @@ use crate::startup_scene_registry::{
 };
 
 use crate::startup_fixed_state_presets::{
-    BlendEquation, BlendPreset, ChannelWrites, ClearConfiguration, DepthOnlyState,
-    RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, RasterPreset, SamplerPreset,
+    BlendEquation, BlendPreset, ChannelWrites, ClearConfiguration,
+    RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, SamplerPreset,
     StartupClearConfigurations, StartupColorState, StartupFixedDefaults, StartupSamplerAndBlend,
     StartupUnlitDraw, clear_color_slots, intern_startup_color,
 };
 use crate::startup_title_memory::{
-    ReadTitleTick, SampleTitleTick, TitleLockOperation, app_title_mode, read_camera_float,
+    ReadTitleTick, SampleTitleTick, app_title_mode, read_camera_float,
     read_title_memory, regular_frame_admitted, title_path,
 };
 use crate::startup_worker_context::{
@@ -2999,7 +2998,6 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_depth_aliases(
     .unwrap_or(usize::MAX)
 }
 
-pub(crate) use sv_frame::startup_scene_registry::startup_scene_read_only_depth_format;
 
 /// Copies the six CPU-produced extent/reciprocal/dispatch records at
 /// ELF 0x042381AC. The legacy binding at 0x030741B2 is guarded.

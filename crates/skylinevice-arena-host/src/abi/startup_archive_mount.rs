@@ -1,18 +1,14 @@
 //! Arena publication sidecar for the startup archive stream.
-use crate::renderer_context::WorkerContextKey;
 use crate::startup_archive_stream::{ArchiveSlot, ArchiveStream};
 use crate::startup_bink::{BinkEffect, BinkPassViews};
 use crate::startup_default_tail::DefaultTail;
 use crate::startup_default_textures::DefaultTexture;
 use crate::startup_effect_db::EffectCatalog;
-use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_effect_semantics::{EffectSemantics, SemanticId};
-use crate::startup_im_resources::ImStartupResources;
+use crate::startup_effect_semantics::SemanticId;
 use crate::startup_post_default_roots::PostDefaultRoots;
 use crate::startup_targets::{AuxiliaryTargets, TitleAttachmentDesc};
 use crate::startup_output::{
     default_readers, startup_alpha_resolve, startup_bink_script_effect::BinkScriptEffect,
-    startup_full_im_views, startup_txd_im_recipes, startup_type1_im,
 };
 use std::sync::{Arc, Mutex};
 pub(crate) use sv_frame::startup_archive_facts::{DefaultViewId, StartupEffects};
