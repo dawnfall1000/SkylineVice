@@ -268,6 +268,22 @@ pub unsafe extern "sysv64" fn skylinevice_prim_keyedextra_entry(
                 let done = std::panic::catch_unwind(|| {
                     publish_texture(image, caller, &call, wrapper, &HOOKS, retire_texture)
                 });
+                // r27-t9: witness the outcome once per caller (03868860 had no success line).
+                if crate::startup_witness_trace::enabled()
+                    && crate::startup_witness_trace::first("keyedextra_publish", u64::from(caller))
+                {
+                    let state = match &done {
+                        Ok(Ok(())) => "published".to_string(),
+                        Ok(Err(e)) => format!("left_stock({e:#})"),
+                        Err(_) => "panicked".to_string(),
+                    };
+                    crate::startup_witness_trace::emit(
+                        "g9",
+                        caller,
+                        "keyedextra_publish",
+                        format_args!("ret={caller:08X} backing={:#x} key={:#x} {state}", unsafe { get::<usize>(wrapper, 8) }, call.key),
+                    );
+                }
                 match done {
                     Ok(Ok(())) => {}
                     Ok(Err(e)) => eprintln!("SkylineVice keyedextra sampled {caller:#010x} left stock: {e:#}"),

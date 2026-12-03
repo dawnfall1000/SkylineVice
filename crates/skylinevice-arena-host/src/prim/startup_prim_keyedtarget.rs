@@ -499,8 +499,21 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         features |= vk::FormatFeatureFlags::TRANSFER_SRC;
     }
     let mut storage_format = None;
-    if recipe.usage & 0x80 != 0 {
-        ensure!(!recipe.depth(), "storage depth root not lowered");
+    // r27-t9: the 0x80 bit on a depth-class root (041FDD03, key 00550046, flags C8) is the
+    // console's "readable as a texture" request, not a UAV. Static proof (ELF): the caller
+    // builds only a 01BCA490 sampled alias (0B9AABA8), a 01BCA250 depth attachment alias
+    // and two 01BC9780 plane selectors (+0x18 = 1/2), never a 01BC71C0 aux/storage view,
+    // and the alias consumers 009231B9/06333AF6 install it in the shared resource-slot
+    // table at +0x40 by pointer with no store path. Vulkan cannot create a D32/D16 STORAGE
+    // image, so the depth root keeps SAMPLED|DEPTH_STENCIL_ATTACHMENT with no storage view.
+    // The tag-2 plane selectors resolve to depth/stencil sampled views of the same image.
+    if recipe.usage & 0x80 != 0 && recipe.depth() {
+        ensure!(
+            recipe.usage & !0xc8 == 0 && recipe.dimension == 1 && recipe.depth_or_layers == 1 && recipe.mips == 1,
+            "storage depth root outside the proven shape (usage {:#x}, dim {}, layers {}, mips {})",
+            recipe.usage, recipe.dimension, recipe.depth_or_layers, recipe.mips
+        );
+    } else if recipe.usage & 0x80 != 0 {
         usage |= vk::ImageUsageFlags::STORAGE;
         storage_format = Some(match format {
             vk::Format::R8G8B8A8_SRGB => vk::Format::R8G8B8A8_UNORM,
@@ -1660,6 +1673,15 @@ mod tests {
         )
         .unwrap();
         assert!(vk_recipe(&not_depth).is_err());
+        // r27-t9: 041FDD03 (flags 0xC8, depth + readable): no STORAGE usage, no storage view.
+        let d = desc(64, 64, 1, 1, 0x37, 1);
+        let readable = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0xc8).unwrap()).unwrap();
+        assert!(!readable.usage.contains(vk::ImageUsageFlags::STORAGE));
+        assert!(readable.usage.contains(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT));
+        assert!(readable.storage_format.is_none());
+        // Outside the proven shape (layers/mips) the refusal stays.
+        let d2 = desc(64, 64, 2, 1, 0x37, 1);
+        assert!(vk_recipe(&TextureRecipe::from_backing(d2, backing_with(d2), 0xc8).unwrap()).is_err());
     }
 
     #[test]
