@@ -36,6 +36,9 @@ pub enum LoggedOp {
     /// Label write keyed by the phantom packet that owns it; an EOP address /
     /// data patch rewrites this entry in place.
     Label { packet: u64, address: u64, value: LabelValue },
+    /// r23-p3: a claimed ACB compute dispatch; `token` indexes the prepared
+    /// pass the owner keeps (the log stays `Copy`).
+    Dispatch(u64),
 }
 
 #[derive(Default, Debug)]

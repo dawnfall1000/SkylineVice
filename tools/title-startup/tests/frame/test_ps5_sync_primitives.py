@@ -14,10 +14,13 @@ from installers.frame.attach_ps5_sync_primitives import SITES, emit_site, instal
 from installers.sched.attach_ps5_row188_189 import _pe
 from tests.prim.test_ps5_prim_agcdirect import observations
 
+ELF_PATH = None
 ROOT = _P("D:/SkylineVice") if not (_S.parents[1] / "_decomp").exists() else _S.parents[1]
 
 
 def main():
+    global ELF_PATH
+    ELF_PATH = ROOT / "_decomp/ps5-retail/eboot.elf"
     ranges = [(va, 5) for va, *_ in SITES]
     want = [bytes.fromhex(b) for _, b, _, _ in SITES]
     for path, elf in ((ROOT / "_decomp/ps5-retail/eboot.elf", True),
@@ -53,6 +56,24 @@ def main():
     acb = {va: kind for va, _, kind, _ in SITES if kind >= 10}
     assert acb[0x253BA5] == mod.K_ACB_EVENT and acb[0x253BC0] == mod.K_ACB_ACQUIRE
     assert sum(1 for k in acb.values() if k == mod.K_ACB_WAIT_REG_MEM) == 4
+    # r23-p3: the rest of the ACB stream (attach_ps5_acb_sites).
+    from installers.frame import attach_ps5_acb_sites as acb_mod
+    for name in ("K_ACB_DISPATCH_ENTRY", "K_ACB_DISPATCH_RAW", "K_ACB_WRITE_DATA", "K_ACB_JUMP",
+                 "K_ACB_SUBMIT", "K_ACB_COND_EXEC"):
+        rust = int(re.search(rf"pub const {name}: u32 = (\d+);", src).group(1))
+        assert getattr(acb_mod, name) == rust, name
+    extra = {va: kind for va, _, kind, _ in acb_mod.ACB_SITES}
+    assert len(extra) == len(acb_mod.ACB_SITES) == 187 and not set(extra) & {va for va, *_ in SITES}
+    assert sum(1 for k in extra.values() if k == acb_mod.K_ACB_WAIT_REG_MEM) == 9  # 13 waits in all
+    assert 0x634EF6D not in extra and 0x851DCC9 not in extra and 0x851DCE3 not in extra
+    for va, b, k, imp in acb_mod.ACB_SITES:
+        assert acb_mod.ACB_IMPORTS[k] == imp, hex(va)
+        assert observations(ELF_PATH, True, [(va, 5)])[0] == bytes.fromhex(b), hex(va)
+    assert observations(ELF_PATH, True, [(acb_mod.ENCODER_ENTRY, 8)])[0] == bytes.fromhex(acb_mod.ENCODER_PROLOGUE)
+    entry = bytes(acb_mod.emit_encoder_entry(0x4000_0000, 0x3800))
+    text = [f"{i.mnemonic} {i.op_str}" for i in md.disasm(entry, 0x4000_0000)]
+    assert text[-1].strip() == "ud2" and any(t.startswith("ret") for t in text)
+    assert any(t.startswith("mov ecx, ") for t in text)
     print(f"ok: {len(SITES)} sites, {len(scene)} thunk bytes")
 
 

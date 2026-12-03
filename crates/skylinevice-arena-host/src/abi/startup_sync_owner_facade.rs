@@ -8,6 +8,8 @@
 
 use anyhow::Result;
 use ash::vk;
+use std::sync::Arc;
+use sv_frame::startup_acb_stream::AcbPrepared;
 use sv_frame::startup_sync_owner::{BarrierPlan, SyncRecorder, sync_site};
 
 /// A job worker never owns a primary recording: it has no renderer binding.
@@ -45,6 +47,15 @@ impl SyncRecorder for ActiveRecording {
     fn off_thread(&mut self) -> Result<bool> {
         Ok(is_job_worker())
     }
+
+    fn dispatch(&mut self, prepared: &mut dyn AcbPrepared) -> Result<bool> {
+        Ok(crate::startup_reader_chokes::with_recording(self.image, &mut |rec| {
+            // SAFETY: the frame owner records outside rendering scopes; the
+            // prepared pass keeps its resources through `retain`.
+            unsafe { prepared.record(rec.device, rec.command, &mut *rec.retain) }
+        })
+        .is_ok())
+    }
 }
 
 /// Recorder over the frame's own command buffer, for the submitter that
@@ -52,6 +63,7 @@ impl SyncRecorder for ActiveRecording {
 struct FrameRecording<'a> {
     device: &'a ash::Device,
     command: vk::CommandBuffer,
+    retain: &'a mut dyn FnMut(Arc<dyn Send + Sync>) -> Result<()>,
 }
 
 impl SyncRecorder for FrameRecording<'_> {
@@ -63,6 +75,13 @@ impl SyncRecorder for FrameRecording<'_> {
         // SAFETY: the submitter records outside rendering scopes on this device
         // with synchronization2 enabled (same contract as the primary path).
         unsafe { plan.record(self.device, self.command) };
+        Ok(true)
+    }
+
+    fn dispatch(&mut self, prepared: &mut dyn AcbPrepared) -> Result<bool> {
+        // SAFETY: same contract as the barrier path; `retain` is the frame's
+        // own retention list (released with the submission fence).
+        unsafe { prepared.record(self.device, self.command, &mut *self.retain) }?;
         Ok(true)
     }
 }
@@ -78,9 +97,13 @@ pub(crate) unsafe fn prepare_primary_submit(
     image: *const u8,
     device: &ash::Device,
     command: vk::CommandBuffer,
+    retain: &mut dyn FnMut(Arc<dyn Send + Sync>) -> Result<()>,
 ) -> Result<usize> {
-    let replayed =
-        sv_frame::startup_sync_owner::flush_worker_logs(&mut FrameRecording { device, command })?;
+    let replayed = sv_frame::startup_sync_owner::flush_worker_logs(&mut FrameRecording {
+        device,
+        command,
+        retain,
+    })?;
     unsafe { sv_frame::startup_sync_owner::wait_host_gates(image) }?;
     Ok(replayed)
 }

@@ -45,6 +45,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::startup_frame_completion::{join, query_completion};
+use crate::startup_acb_stream::AcbPrepared;
 use crate::startup_sync_contexts::{
     GateOutcome, HostGate, LoggedOp, WorkerLogs, acb_native, evaluate_gates, monotonic_func,
 };
@@ -68,6 +69,13 @@ pub const K_EOP_DATA: u32 = 9;
 pub const K_ACB_EVENT: u32 = 10;
 pub const K_ACB_ACQUIRE: u32 = 11;
 pub const K_ACB_WAIT_REG_MEM: u32 = 12;
+// r23-p3: the rest of the ACB stream (see startup_acb_stream).
+pub const K_ACB_DISPATCH_ENTRY: u32 = 13;
+pub const K_ACB_DISPATCH_RAW: u32 = 14;
+pub const K_ACB_WRITE_DATA: u32 = 15;
+pub const K_ACB_JUMP: u32 = 16;
+pub const K_ACB_SUBMIT: u32 = 17;
+pub const K_ACB_COND_EXEC: u32 = 18;
 
 // ---------------------------------------------------------------------------
 // Barrier lowering
@@ -434,6 +442,11 @@ pub trait SyncRecorder {
     fn off_thread(&mut self) -> Result<bool> {
         Ok(false)
     }
+    /// r23-p3: record a claimed ACB compute dispatch into the active
+    /// recording. Ok(false): none active. Default: no recorder for compute.
+    fn dispatch(&mut self, _prepared: &mut dyn AcbPrepared) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 #[derive(Default)]
@@ -446,6 +459,10 @@ pub struct SyncState {
     /// r22-p4: waits on labels this owner did not record, evaluated by the
     /// host before the carrying submission.
     gates: Vec<HostGate>,
+    /// r23-p3: claimed ACB dispatches waiting in worker logs, by token.
+    prepared: HashMap<u64, Box<dyn AcbPrepared>>,
+    next_token: u64,
+    acb_stats: crate::startup_acb_stream::StreamStats,
 }
 
 static STATE: Mutex<Option<SyncState>> = Mutex::new(None);
@@ -629,6 +646,10 @@ pub unsafe fn sync_site(
     site: u32,
     recorder: &mut dyn SyncRecorder,
 ) -> u32 {
+    if kind == K_ACB_DISPATCH_ENTRY {
+        // The resolver runs before any owner lock is taken.
+        return bridge("acb dispatch", || unsafe { acb::dispatch_entry(image, spill, site, recorder) });
+    }
     bridge("sync owner", || {
         ensure!(!image.is_null() && !spill.is_null(), "missing sync call frame");
         if !unsafe { native_labels(image) } {
@@ -658,6 +679,12 @@ pub fn kind_name(kind: u32) -> &'static str {
         K_ACB_EVENT => "AcbEventWrite",
         K_ACB_ACQUIRE => "AcbAcquireMem",
         K_ACB_WAIT_REG_MEM => "AcbWaitRegMem",
+        K_ACB_DISPATCH_ENTRY => "AcbDispatchEncoder",
+        K_ACB_DISPATCH_RAW => "AcbDispatchIndirect",
+        K_ACB_WRITE_DATA => "AcbWriteData",
+        K_ACB_JUMP => "AcbJump",
+        K_ACB_SUBMIT => "SubmitAcb",
+        K_ACB_COND_EXEC => "AcbCondExec",
         _ => "unknown",
     }
 }
@@ -694,6 +721,11 @@ fn lower_barrier(
     }
     Ok(())
 }
+
+#[path = "startup_sync_acb.rs"]
+mod acb;
+/// Counters of the ACB stream owner (diagnostics, tests).
+pub use acb::stats as acb_stream_stats;
 
 pub const MAX_GATES: usize = 1024;
 
@@ -737,6 +769,12 @@ fn lower_wait(
                 );
                 ensure!(plausible(aligned, align + 1), "wait at ELF {site:#010x}: implausible label {address:#x}");
                 let gate = HostGate { site, address: aligned, wide: size == 1, func, reference, mask };
+                if state.seen.insert((0x4000_0000 | u32::from(func), site)) {
+                    eprintln!(
+                        "SkylineVice sync owner: wait at ELF {site:#010x} on label {aligned:#x} has no native \
+                         producer (not a ReleaseMem/AcbWriteData this owner recorded): host-gated"
+                    );
+                }
                 if !state.gates.contains(&gate) {
                     ensure!(state.gates.len() < MAX_GATES, "more than {MAX_GATES} pending host gates");
                     state.gates.push(gate);
@@ -935,6 +973,9 @@ fn native_call(
             }
             unsafe { f.set_rax(0) };
         }
+        K_ACB_DISPATCH_RAW | K_ACB_WRITE_DATA | K_ACB_JUMP | K_ACB_SUBMIT | K_ACB_COND_EXEC => {
+            return acb::stream_call(state, f, kind, site, recorder);
+        }
         other => bail!("unknown sync kind {other}"),
     }
     Ok(1)
@@ -957,6 +998,7 @@ pub fn flush_worker_logs(recorder: &mut dyn SyncRecorder) -> Result<usize> {
         let taken = state.logs.take_all();
         let replay = (|| -> Result<usize> {
             let mut done = 0;
+            let mut dispatched: Vec<u64> = Vec::new();
             for (_, log) in &taken {
                 for op in &log.ops {
                     match *op {
@@ -964,9 +1006,20 @@ pub fn flush_worker_logs(recorder: &mut dyn SyncRecorder) -> Result<usize> {
                             ensure!(recorder.barrier(&plan)?, "replayed worker barrier not recorded")
                         }
                         LoggedOp::Label { packet, address, value } => state.board.upsert(packet, address, value),
+                        LoggedOp::Dispatch(token) => {
+                            let prepared = state
+                                .prepared
+                                .get_mut(&token)
+                                .context("logged ACB dispatch lost its prepared pass")?;
+                            ensure!(recorder.dispatch(&mut **prepared)?, "replayed ACB dispatch not recorded");
+                            dispatched.push(token);
+                        }
                     }
                     done += 1;
                 }
+            }
+            for token in dispatched {
+                state.prepared.remove(&token);
             }
             Ok(done)
         })();
@@ -1158,6 +1211,9 @@ mod tests {
         }
         fn rax(&self) -> u64 {
             self.words[0x40 / 8]
+        }
+        fn run_with(&mut self, image: &[u8], kind: u32, site: u32, rec: &mut dyn SyncRecorder) -> u32 {
+            unsafe { sync_site(image.as_ptr(), self.words.as_mut_ptr(), kind, site, rec) }
         }
     }
 
@@ -1528,4 +1584,185 @@ mod tests {
         assert_eq!(cells[1], 1234);
         *state() = None;
     }
+    // ---- r23-p3: ACB stream ------------------------------------------------
+
+    struct DispatchMock {
+        inner: Mock,
+        dispatched: Vec<String>,
+    }
+    impl SyncRecorder for DispatchMock {
+        fn off_thread(&mut self) -> Result<bool> {
+            self.inner.off_thread()
+        }
+        fn active(&mut self) -> Result<bool> {
+            self.inner.active()
+        }
+        fn barrier(&mut self, plan: &BarrierPlan) -> Result<bool> {
+            self.inner.barrier(plan)
+        }
+        fn dispatch(&mut self, prepared: &mut dyn AcbPrepared) -> Result<bool> {
+            self.dispatched.push(prepared.describe());
+            Ok(self.inner.active)
+        }
+    }
+
+    struct FakePrepared(String);
+    impl AcbPrepared for FakePrepared {
+        fn describe(&self) -> String {
+            self.0.clone()
+        }
+        unsafe fn record(
+            &mut self,
+            _: &ash::Device,
+            _: vk::CommandBuffer,
+            _: &mut dyn FnMut(std::sync::Arc<dyn Send + Sync>) -> Result<()>,
+        ) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    struct FakeResolver {
+        claim: bool,
+    }
+    impl crate::startup_acb_stream::AcbDispatchResolver for FakeResolver {
+        unsafe fn claim(
+            &self,
+            _: *const u8,
+            _: u64,
+            desc: &crate::startup_acb_stream::AcbDispatchDesc,
+            _: &crate::startup_acb_stream::PipelineTables,
+        ) -> Result<Option<Box<dyn AcbPrepared>>> {
+            Ok(self.claim.then(|| Box::new(FakePrepared(format!("p{}", desc.pipeline))) as Box<dyn AcbPrepared>))
+        }
+    }
+
+    fn description(active: u32) -> Vec<u8> {
+        let mut d = vec![0u8; 0x68];
+        d[4..8].copy_from_slice(&2u32.to_le_bytes());
+        d[8..12].copy_from_slice(&active.to_le_bytes());
+        d[0x0c..0x10].copy_from_slice(&0u32.to_le_bytes());
+        d[0x10..0x14].copy_from_slice(&130u32.to_le_bytes());
+        d[0x58..0x60].copy_from_slice(&0x7000_4000u64.to_le_bytes());
+        d
+    }
+
+    #[test]
+    fn acb_stream_is_inert_until_native_then_refuses_unlowered_encoders() {
+        let _serial = serial();
+        *state() = None;
+        crate::startup_sync_contexts::set_acb_native(false);
+        let image = native_image();
+        let mut worker = Mock { active: false, barriers: vec![], worker: true };
+        for kind in [K_ACB_DISPATCH_RAW, K_ACB_WRITE_DATA, K_ACB_JUMP, K_ACB_SUBMIT, K_ACB_COND_EXEC] {
+            let mut c = Call::new().regs(0x1_0fe0_0000, 2, 0, 0x7000_0100, 0, 1);
+            assert_eq!(c.run(&image, kind, 0x1234, &mut worker), 0, "{kind} replays stock");
+        }
+        crate::startup_sync_contexts::set_acb_native(true);
+        let mut c = Call::new().regs(0x1_0fe0_0000, 0, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_ACB_DISPATCH_RAW, 0x0b734f1, &mut worker), 2);
+        assert_eq!(c.run(&image, K_ACB_COND_EXEC, 0x131734d, &mut worker), 2);
+        let mut c = Call::new().regs(0x1_0fe0_0000, 0, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_ACB_SUBMIT, 0x8bc0ff7, &mut worker), 1);
+        assert_eq!(c.rax(), 0);
+        let mut c = Call::new().regs(0x1_0fe0_0000, 0, 0x7000_0000, 4, 0, 0);
+        assert_eq!(c.run(&image, K_ACB_JUMP, 0x0b74adb, &mut worker), 1);
+        assert_ne!(c.rax(), 0, "the jump packet stays patchable");
+        crate::startup_sync_contexts::set_acb_native(false);
+        *state() = None;
+    }
+
+    #[test]
+    fn acb_write_data_is_a_logged_label_that_satisfies_the_job_wait() {
+        let _serial = serial();
+        *state() = None;
+        crate::startup_sync_contexts::set_acb_native(true);
+        let image = native_image();
+        let mut worker = Mock { active: false, barriers: vec![], worker: true };
+        let label = 0x7000_0300u64;
+        let value = Box::new(0x1160u32);
+        let data = &*value as *const u32 as u64;
+        // 08F52C06: AcbWriteData(buf, 2, 0, address, &value, 1, 0, 0)
+        let mut c = Call::new().regs(0x1_0fd0_0000, 2, 0, label, data, 1).stack(&[0, 0]);
+        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, 0x8f52c06, &mut worker), 1);
+        assert_ne!(c.rax(), 0);
+        // Wrong destination or width is refused, never encoded.
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 0, label, data, 1).stack(&[0, 0]);
+        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, 0x8f52c06, &mut worker), 2);
+        let mut c = Call::new().regs(0x1_0fd0_0000, 2, 0, label, data, 3).stack(&[0, 0]);
+        assert_eq!(c.run(&image, K_ACB_WRITE_DATA, 0x8f52c06, &mut worker), 2);
+        // The wait of 00265D2C finds its producer in the log: no host gate.
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, label, 0x1160).stack(&[0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x265d2c, &mut worker), 1);
+        assert_eq!(pending_host_gates(), 0);
+        // A frame later (ref 0x1161) the recorded 0x1160 no longer satisfies it.
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, label, 0x1161).stack(&[0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x265d2c, &mut worker), 2);
+        assert_eq!(pending_worker_ops(), 2, "the label write and the first wait barrier");
+        *state() = None;
+        crate::startup_sync_contexts::set_acb_native(false);
+    }
+
+    #[test]
+    fn acb_dispatch_entry_claims_logs_in_order_and_retires_the_description() {
+        let _serial = serial();
+        *state() = None;
+        crate::startup_acb_stream::clear_resolver();
+        let image = native_image();
+        let mut ctx = vec![0u8; 0x1f000];
+        let ctx_ptr = ctx.as_mut_ptr() as u64;
+        let mut worker = DispatchMock {
+            inner: Mock { active: false, barriers: vec![], worker: true },
+            dispatched: vec![],
+        };
+        // Stock until native.
+        let mut desc = description(1);
+        let mut c = Call::new().regs(ctx_ptr, desc.as_mut_ptr() as u64, 0, 0, 0, 0);
+        crate::startup_sync_contexts::set_acb_native(false);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 0);
+        crate::startup_sync_contexts::set_acb_native(true);
+        // Gate bit clear: no packet, description retired, no resolver needed.
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 1);
+        assert_eq!(u64::from_le_bytes(desc[8..16].try_into().unwrap()), 0xffff_ffff_0000_0000);
+        ctx[CTX_ENABLE..CTX_ENABLE + 4].copy_from_slice(&1u32.to_le_bytes());
+        // No resolver: refused (the console encoder cannot be replayed).
+        let mut desc = description(1);
+        let mut c = Call::new().regs(ctx_ptr, desc.as_mut_ptr() as u64, 0, 0, 0, 0);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 2);
+        // A declining resolver is refused; a claiming one is parked in the worker log.
+        crate::startup_acb_stream::register_resolver(std::sync::Arc::new(FakeResolver { claim: false }));
+        crate::startup_sync_contexts::set_acb_native(true);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 2);
+        crate::startup_acb_stream::register_resolver(std::sync::Arc::new(FakeResolver { claim: true }));
+        crate::startup_sync_contexts::set_acb_native(true);
+        // Pipeline index beyond the engine table is refused before the resolver.
+        desc[4..8].copy_from_slice(&99u32.to_le_bytes());
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 2);
+        desc[4..8].copy_from_slice(&2u32.to_le_bytes());
+        // sync event first, then the dispatch: the log keeps that order.
+        let mut e = Call::new().regs(ctx_ptr + CTX_ACB_OFFSET, 7, 0, 0, 0, 0);
+        assert_eq!(e.run_with(&image, K_ACB_EVENT, 0x253ba5, &mut worker), 1);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut worker), 1);
+        assert_eq!(u64::from_le_bytes(desc[8..16].try_into().unwrap()), 0xffff_ffff_0000_0000);
+        assert_eq!(pending_worker_ops(), 2);
+        assert_eq!(acb::stats().dispatches_claimed, 1);
+        let mut primary = DispatchMock {
+            inner: Mock { active: true, barriers: vec![], worker: false },
+            dispatched: vec![],
+        };
+        assert_eq!(flush_worker_logs(&mut primary).unwrap(), 2);
+        assert_eq!(primary.dispatched, vec!["p2".to_string()]);
+        assert_eq!(primary.inner.barriers, vec![BarrierPlan::EXECUTION]);
+        assert!(with_state(|s| Ok(s.prepared.is_empty())).unwrap(), "replayed passes are released");
+        // On the primary thread the encoder records directly.
+        let mut desc = description(1);
+        let mut c = Call::new().regs(ctx_ptr, desc.as_mut_ptr() as u64, 0, 0, 0, 0);
+        assert_eq!(c.run_with(&image, K_ACB_DISPATCH_ENTRY, 0x634e710, &mut primary), 1);
+        assert_eq!(primary.dispatched.len(), 2);
+        crate::startup_acb_stream::clear_resolver();
+        crate::startup_sync_contexts::set_acb_native(false);
+        *state() = None;
+    }
+
+    const CTX_ENABLE: usize = crate::startup_acb_stream::CTX_COMPUTE_ENABLE;
+    const CTX_ACB_OFFSET: u64 = crate::startup_acb_stream::CTX_ACB as u64;
 }
