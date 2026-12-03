@@ -87,6 +87,29 @@ fn recording_binds_and_dispatches_only_after_validation_and_retention() {
 }
 
 #[test]
+fn shared_direct_encoder_validates_each_axis_and_push_alignment() {
+    let command = vk::CommandBuffer::from_raw(1);
+    let set = vk::DescriptorSet::from_raw(4);
+    let mut op = DirectCompute {
+        pipeline: vk::Pipeline::from_raw(2),
+        layout: vk::PipelineLayout::from_raw(3),
+        sets: std::slice::from_ref(&set),
+        push: &[0; 12],
+        limits: [32, 16, 8],
+    };
+    for (groups, ok) in [([32, 16, 8], true), ([0, 1, 1], true),
+        ([33, 1, 1], false), ([1, 17, 1], false), ([1, 1, 9], false)] {
+        assert_eq!(op.validate(command, groups).is_ok(), ok);
+    }
+    assert!(op.validate(vk::CommandBuffer::null(), [1; 3]).is_err());
+    op.push = &[0; 6];
+    assert!(op.validate(command, [1; 3]).is_err());
+    op.push = &[];
+    op.sets = &[vk::DescriptorSet::null()];
+    assert!(op.validate(command, [1; 3]).is_err());
+}
+
+#[test]
 fn unclaimed_dispatch_never_reads_guest_memory_and_scope_unwinds() {
     let status = |image, ctx| unsafe { skylinevice_menu_emit(image, DISPATCH, ctx, 9, 8, 7, 0) };
     assert_eq!(status(1, 2), STOCK);

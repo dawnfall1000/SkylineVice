@@ -430,7 +430,7 @@ pub(crate) fn clear_image_range(
             base_array_layer: range.base_array_layer + sub.first_layer,
             layer_count: sub.last_layer - sub.first_layer + 1,
         };
-        chokes::use_image(rec, image_base, binding, ImageUse::TransferDst)?;
+        chokes::use_image(rec, image_base, binding, ImageUse::ClearDst)?;
         unsafe {
             rec.device.cmd_clear_color_image(
                 rec.command,
@@ -817,7 +817,7 @@ pub(crate) fn lower_default_clear(
                 aspect |= vk::ImageAspectFlags::STENCIL;
             }
             if !aspect.is_empty() {
-                chokes::use_image(rec, image_base, binding, ImageUse::TransferDst)?;
+                chokes::use_image(rec, image_base, binding, ImageUse::ClearDst)?;
                 // The tracker transitions all aspects of the image; a combined format must
                 // be cleared in one call per aspect set that the transition covered.
                 let sub = vk::ImageSubresourceRange { aspect_mask: aspect, ..*range };
