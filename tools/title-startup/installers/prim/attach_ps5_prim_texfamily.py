@@ -1,7 +1,7 @@
 """Entry hooks for the texfamily image-resource primitive owner.
 
-One native owner (arena-host/src/startup_prim_texfamily.rs) serves every caller of the seven
-engine entries below. Six prologues start `push rbp; mov rbp,rsp; push r15` (554889e54157,
+One native owner serves the engine entries below. The normalized helper selects only
+callers with a proved native publication slot. Seven prologues start `push rbp; mov rbp,rsp; push r15` (554889e54157,
 six position-independent bytes), so the hook is a 5-byte JMP plus one NOP; the stock replay
 re-executes the window and rejoins after it with the original live-ins.
 
@@ -42,6 +42,11 @@ ENTRIES = (
     (0x01BC71C0, 4, _HEAD, "", "auxiliary colour-target view"),
     (0x01BCBCD8, 5, "4155415453", "415e415f5d", "texture backing constructor (entry+8)"),
     (0x01BC7E10, 6, _HEAD, "", "colour-target backing constructor"),
+    (0x01BCADB0, 7, _HEAD, "", "normalized sampled view publication"),
+)
+
+NORMALIZED_ANCHORS = (
+    (0x03006318, "498b5f28e88f4abcfe488943184885c0750fcd41"),
 )
 
 # Destructor retire cuts (static RELA/disassembly read of the original ELF; IDA-verified, not observed).
@@ -81,6 +86,10 @@ RETIRE_BYTES = tuple((r[0], r[2]) for r in RETIRES)
 
 def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying each entry window against the stock bytes."""
+    for elf, window in NORMALIZED_ANCHORS:
+        expected = bytes.fromhex(window)
+        if read_instructions(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected normalized view caller bytes at ELF {elf:#010x}")
     for elf, _, window, _, _ in ENTRIES:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
