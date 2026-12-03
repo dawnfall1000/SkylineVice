@@ -242,6 +242,19 @@ def spec() -> list[W]:
     a(W("g3", 0x064D6A16, "row180_03819340", "call", expect="call 0x3819340"))
     a(W("g3", 0x0633D99A, "weathering_reader_first", expect="mov rax, qword ptr [rip",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rbx", "@rbx")]))
+    # r28-u5: weathering pass entry/branch witnesses (0633D99A was silent through 95 frames in r27)
+    a(W("g3", 0x0633B210, "weathering_world_wrapper_entry", budget=4,
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("rbx", "@rbx")]))
+    a(W("g3", 0x0633B760, "weathering_common_body_entry", budget=4,
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("r8", "@r8"), q("r9", "@r9"), q("s0", "poi(@rsp+8)")]))
+    a(W("g3", 0x0315DEAB, "weathering_reset_dispatch_pre", budget=4,
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx")]))
+    a(W("g3", 0x0633C15A, "weathering_classifier_dispatch", budget=4,
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("rbx", "@rbx")]))
+    a(W("g3", 0x0633C38D, "weathering_mirror_vs_tiled", budget=4,
+        fields=[q("rax", "@rax"), q("rbx", "@rbx")]))
+    a(W("g3", 0x0633CA6A, "weathering_args_generator_dispatch", budget=4,
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rbx", "@rbx")]))
     # ---------------------------------------------------------------- g4 rows 176/178
     a(W("g4", 0x018E58FD, "b9_conditional_pass", expect="lea rsi, [rbp - 0x9f0]",
         fields=[d("flags621", "by(@rbp-0x621)"), q("r12", "@r12")]))
