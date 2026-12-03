@@ -5,7 +5,7 @@
 //! This module lowers allocation/view creation only, not the first data writer
 //! or any reader. The stock global cells stay unmodified on the native path.
 
-use crate::renderer_resources::with_startup_row180_tiled_buffers;
+use crate::sched::renderer_banks::with_startup_row180_tiled_buffers;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use anyhow::{Context, Result, ensure};

@@ -47,7 +47,7 @@
 //! before the slot drain and resolve by their owner cell.
 
 use crate::startup_output::startup_transient_transition::placement_plan::{AliasRequest, PlanError, Request, plan_aliasing};
-use crate::startup_output::frame_ring_lock;
+use sv_frame::startup_frame_ring_lock::frame_ring_lock;
 use crate::startup_output::startup_transient_transition::{
     PlannerPool, TEXTURES, TransientTexture, backing_id, read, resolve_transient_color_rebuild,
 };

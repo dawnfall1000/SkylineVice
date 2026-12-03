@@ -1,5 +1,5 @@
 //! Single renderer device, queue lock, capabilities and pool lifetime.
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::ffi::CStr;
 use std::ops::{Deref, Range};
 use std::sync::{Mutex, MutexGuard};
@@ -24,6 +24,11 @@ pub fn lock_renderer_pool() -> Result<MutexGuard<'static, Option<RendererPool>>>
 /// their device. The device layer never dispatches into those subsystems by name.
 pub trait PoolResources: Any + Send {
     fn retire(&mut self, device: &Device);
+
+    /// Project a composition-owned bank without transferring its lifetime or lock.
+    fn component_mut(&mut self, _kind: TypeId) -> Option<&mut dyn Any> {
+        None
+    }
 }
 
 /// Additional Vulkan features supplied by the device consumer at probe time.
@@ -138,6 +143,15 @@ impl RendererPool {
             .downcast_mut()
             .context("wrong renderer resource owner")?;
         Ok((&mut self.services, resources))
+    }
+
+    /// Borrow device services and a typed bank from the same pool instance.
+    pub fn component_mut<R: Any + Send>(&mut self) -> Result<(&mut DeviceServices, &mut R)> {
+        let resources = self.resources.as_deref_mut().context("missing renderer resources")?;
+        let component = resources.component_mut(TypeId::of::<R>())
+            .and_then(|component| component.downcast_mut::<R>())
+            .context("wrong renderer resource owner")?;
+        Ok((&mut self.services, component))
     }
 
     pub fn new<P, F: PresentTimingFeature>(

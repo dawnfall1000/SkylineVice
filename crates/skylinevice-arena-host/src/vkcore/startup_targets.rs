@@ -3,7 +3,7 @@
 pub(crate) use sv_vkcore::startup_targets::*;
 pub(crate) use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 
-#[path = "startup_mirror_targets.rs"]
+#[path = "../sched/startup_mirror_targets.rs"]
 pub(crate) mod startup_mirror_targets;
 
 // Host-only compatibility paths; the owning modules are mounted outside vkcore.

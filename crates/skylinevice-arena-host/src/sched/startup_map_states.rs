@@ -1,5 +1,5 @@
 //! Renderer-owned CPU state keys for the main-thread map initializer.
-use crate::renderer_resources::with_startup_map_states;
+use crate::sched::renderer_banks::with_startup_map_states;
 use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_map_effects::{MapEffect, map_effect};
 use crate::startup_guard_log::effect_bridge_result;

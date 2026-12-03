@@ -122,7 +122,7 @@ mod startup_map_warmup;
 pub(crate) mod startup_lod_lights_effect;
 #[path = "post/startup_lod_lights_configs.rs"]
 mod startup_lod_lights_configs;
-#[path = "effects/startup_trail_intersect.rs"]
+#[path = "sched/startup_trail_intersect.rs"]
 mod startup_trail_intersect;
 #[path = "effects/startup_output/startup_trail_geometry.rs"]
 pub(crate) mod startup_trail_geometry;
@@ -134,7 +134,7 @@ mod startup_indirect_lighting;
 mod startup_indirect_lighting_resources;
 #[path = "sched/startup_pending181_mirror.rs"]
 mod startup_pending181_mirror;
-#[path = "effects/startup_particle_effects.rs"]
+#[path = "sched/startup_particle_effects.rs"]
 mod startup_particle_effects;
 pub(crate) use startup_particle_effects::skylinevice_startup_particle_effects_native;
 #[allow(dead_code)] // The particle draw consumes the table on its native path.
@@ -215,6 +215,8 @@ pub(crate) use sv_effects::startup_effect_registry;
 pub(crate) mod startup_effect_params;
 #[path = "sched/startup_row180_tail.rs"]
 mod startup_row180_tail;
+#[path = "abi/startup_unlit_publication.rs"]
+mod startup_unlit_publication;
 #[path = "sched/startup_row180_weathering.rs"]
 pub(crate) mod startup_row180_weathering;
 #[path = "sched/startup_row180_weathering2.rs"]
@@ -1454,6 +1456,17 @@ pub extern "sysv64" fn skylinevice_initialize_archive_bank(
             (units, paired, priority, reserved) == (0x1000, 1, 2, 0),
             "unexpected title archive bank request {units:#x}/{paired}/{priority}/{reserved}"
         );
+        crate::sched::archive_services::register(crate::sched::archive_services::ArchiveServices {
+            registered_vertex: crate::startup_archive_mount::registered_vertex,
+            diagnostic_im: crate::startup_archive_mount::diagnostic_im,
+            fog_vertex: crate::startup_archive_mount::fog_vertex,
+            verify_early_im: crate::startup_archive_mount::verify_early_im,
+        });
+        crate::sched::effect_services::register(crate::sched::effect_services::EffectServices {
+            full: startup_full_effect_mount::full_effects,
+            readiness: startup_full_effect_mount::effect_readiness,
+            semantics: startup_effect_params::semantic_source,
+        });
         let mut archive = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;
@@ -2718,7 +2731,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_im(image: *const u8, calle
             "mode-2 startup im has live legacy owners");
         let mut published = STARTUP_JOB_IM.lock().ok().context("mode-2 owner lock poisoned")?;
         ensure!(published.is_none(), "mode-2 startup im owner is already published");
-        let prepared = crate::renderer_resources::with_job_im_upload(|upload| {
+        let prepared = sv_vkcore::vk_upload::with_job_im_upload(|upload| {
             prepare_job_im(readiness, ordinal, |description, source| unsafe {
                 create_job_im_textures(upload, description, source)
             })

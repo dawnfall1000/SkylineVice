@@ -6,11 +6,10 @@ use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, Result};
 use std::sync::Arc;
-use sv_effects::startup_effect_params::{SemanticSource, build};
-pub(crate) use sv_effects::startup_effect_params::{ParameterLayout, SharedTable, layout, pass_block};
+use sv_effects::startup_effect_params::SemanticSource;
 
 /// Take the registry out from under the archive lock; the build below runs without it.
-fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
+pub(crate) fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
     let archive = ARCHIVE_STARTUP
         .lock()
         .ok()
@@ -24,41 +23,6 @@ fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
         .as_ref()
         .context("missing init FXDB seed owner")?;
     Ok(SemanticSource::Init(init.semantics.clone()))
-}
-
-/// Build the layout for a retained effect. A refusal leaves `effect+0` null (the previous
-/// behaviour) and is reported; it never blocks the effect from being served.
-pub(crate) fn publish(
-    name: &str,
-    decl: &[u8],
-    passes: &[u8],
-    pass_count: u16,
-    side_flag: u8,
-    after_lists: u32,
-) -> Option<ParameterLayout> {
-    let source = match semantic_source() {
-        Ok(source) => source,
-        Err(error) => {
-            eprintln!("SkylineVice effect params '{name}': no semantic registry: {error:#}");
-            return None;
-        }
-    };
-    match build(
-        decl,
-        passes,
-        pass_count,
-        side_flag,
-        after_lists,
-        &|class, hash| source.id(class, hash),
-    ) {
-        Ok(layout) => Some(layout),
-        Err(error) => {
-            eprintln!(
-                "SkylineVice effect params '{name}': layout refused, effect+0 stays null: {error:#}"
-            );
-            None
-        }
-    }
 }
 
 /// ELF VAs of the two inline planner probes' merge points (`0637E3B8`, `0637E43F`).

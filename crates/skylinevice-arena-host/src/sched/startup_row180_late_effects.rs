@@ -1,8 +1,7 @@
 //! CPU declarations reached by the late row 180 retail initializer.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::sched::effect_services::full_effects;
 use crate::vk_device::with_startup_device;
 use crate::startup_deferred_cpu_recipes::PipelineState;
 use crate::startup_effect_db::name_hash;
@@ -158,27 +157,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_late_effect(
             .effect(desc.name)
             .context("late effect identity changed")?;
         if desc.name == "im" {
-            let archive = ARCHIVE_STARTUP
-                .lock()
-                .ok()
-                .context("archive owner lock poisoned")?;
-            let archive = archive.as_ref().context("missing archive owner")?;
-            let im = archive.composition.im.as_ref().context("missing initial im owner")?;
-            let effects = archive
-                .composition.effects
-                .as_ref()
-                .context("missing mounted init owner")?;
-            let tail = archive
-                .composition.default_tail
-                .as_ref()
-                .context("missing default-tail owner")?;
-            ensure!(
-                tail.early_im_published
-                    && Arc::ptr_eq(&readiness, &effects.readiness)
-                    && im.ordinal == effect.ordinal
-                    && tail.prepared.early_im.effect_ordinal == effect.ordinal,
-                "late im does not match the mounted early owner"
-            );
+            crate::sched::archive_services::verify_early_im(&readiness, effect.ordinal)?;
         }
         let catalog = readiness.catalog();
         let selectors = desc

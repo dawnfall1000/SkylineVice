@@ -3,7 +3,7 @@
 //! producer near ELF 0x0252C07D. The guest shell globals are only checked,
 //! never published. The CPU refresh and shader binding sites are not lowered here.
 
-use crate::renderer_resources::with_startup_row180_descriptor_banks;
+use crate::sched::renderer_banks::with_startup_row180_descriptor_banks;
 use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_guard_log::effect_bridge_result;

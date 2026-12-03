@@ -1,7 +1,7 @@
 //! Native CPU FXDB tables and render-configuration identities. These are not
 //! console stage/pair objects or callable retail render-configuration records.
 //! Install the typed-reader guards before publishing any of these tables.
-use super::startup_effect_params::{self, ParameterLayout};
+use crate::sched::effect_services::{self as startup_effect_params, ParameterLayout};
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_host::EffectHost;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages, StageId};

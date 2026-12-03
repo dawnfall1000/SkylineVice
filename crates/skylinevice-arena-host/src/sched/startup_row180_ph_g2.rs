@@ -4,10 +4,11 @@ use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::publish_transient_texture;
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use crate::{
-    renderer_resources::with_startup_row180_ph_g2, vk_buffers::OwnedBuffer,
+    sched::renderer_banks::with_startup_row180_ph_g2, vk_buffers::OwnedBuffer,
     startup_guard_log::effect_bridge_result,
 };
-use crate::{startup_default_textures::DefaultTexture, startup_targets::StartupClear};
+use crate::startup_targets::StartupClear;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::{collections::BTreeMap, sync::Arc};

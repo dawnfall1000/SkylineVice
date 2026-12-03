@@ -3,7 +3,7 @@ use crate::vk_device::with_startup_device;
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, PassStages};
 use crate::vk_buffers::OwnedBuffer;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::sched::effect_services::full_effects;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::collections::BTreeMap;

@@ -23,7 +23,7 @@ pub(crate) use sv_frame::renderer_context;
 pub(crate) use sv_frame::frame_primary;
 #[allow(dead_code)] // Installed after the live regular callback selection is captured.
 pub(crate) use sv_frame::startup_regular_pass;
-#[path = "effects/startup_geometry_arena.rs"]
+#[path = "sched/startup_geometry_arena.rs"]
 mod startup_geometry_arena;
 #[path = "abi/renderer_output.rs"]
 mod renderer_output;
@@ -146,7 +146,7 @@ mod startup_standard_rdp;
 mod startup_visibility_buffer;
 #[path = "sched/startup_map_effects.rs"]
 mod startup_map_effects;
-#[path = "vkcore/startup_lod_resources.rs"]
+#[path = "sched/startup_lod_resources.rs"]
 mod startup_lod_resources;
 #[path = "abi/startup_frame_record_buffer_facade.rs"]
 pub(crate) mod startup_frame_record_buffer;
@@ -298,10 +298,10 @@ mod startup_deferred_graph_records;
 mod startup_row180_stride_two;
 #[path = "sched/startup_row180_record_operations.rs"]
 mod startup_row180_record_operations;
-#[path = "effects/startup_mode2_geometry.rs"]
+#[path = "sched/startup_mode2_geometry.rs"]
 mod startup_mode2_geometry;
 #[cfg(all(windows, target_arch = "x86_64"))]
-#[path = "effects/startup_geometry_rotation.rs"]
+#[path = "sched/startup_geometry_rotation.rs"]
 mod startup_geometry_rotation;
 #[allow(dead_code)] // Native consumers hold the buffer owners when their draws are translated.
 #[path = "effects/startup_renderer_default_geometry.rs"]

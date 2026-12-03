@@ -31,7 +31,7 @@
 //!   records and is left stock.
 
 use crate::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::sched::effect_services::full_effects;
 use super::startup_row180_tailB::{EFFECT, skylinevice_row180_tailb_native};
 use crate::startup_effect_readiness::{EffectReadiness, EffectReadinessEntry};
 use anyhow::{Context, Result, bail, ensure};

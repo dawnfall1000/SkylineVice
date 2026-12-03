@@ -2,7 +2,7 @@
 //! Guest records remain CPU records; no console descriptor/token is dereferenced.
 #![allow(dead_code)] // Installed shared readers consume these APIs in the integration batch.
 
-use crate::startup_default_textures::DefaultTexture as MountedTexture;
+use sv_vkcore::startup_default_textures::DefaultTexture as MountedTexture;
 use crate::startup_output::default_readers::{SampledDefaultSource, acquire_sampled_default};
 use crate::startup_output::startup_transient_transition::TransientTexture;
 use crate::startup_output::startup_transient_transition::acquire_transient_texture;

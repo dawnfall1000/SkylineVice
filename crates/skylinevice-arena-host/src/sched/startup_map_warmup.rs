@@ -1,7 +1,6 @@
 //! CPU render-configuration warmup after the original map stream request.
 
-use crate::startup_archive_mount::ARCHIVE_STARTUP;
-use crate::startup_default_tail::RecipeRegistration;
+use crate::sched::archive_services;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_fixed_state_presets::BlendPreset;
 use crate::startup_fixed_state_presets::DepthOnlyState;
@@ -11,7 +10,7 @@ use crate::startup_fixed_state_presets::RETAIL_STENCIL_DEFAULTS;
 use crate::startup_fixed_state_presets::StartupSamplerAndBlend;
 use crate::startup_fixed_state_presets::StencilPreset;
 use crate::startup_fixed_state_presets::RasterPreset;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::sched::effect_services::full_effects;
 use super::{startup_map_warmup_selection::prepare_hd_buildings, startup_map_warmup_selection::select_technique_row};
 use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
@@ -277,32 +276,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_warmup(image: *con
     .unwrap_or(2)
 }
 
+
 fn registered_vertex() -> Result<usize> {
-    let archive = ARCHIVE_STARTUP
-        .lock()
-        .ok()
-        .context("archive lock poisoned")?;
-    let archive = archive.as_ref().context("missing archive owner")?;
-    let tail = archive
-        .composition.default_tail
-        .as_ref()
-        .context("missing default vertex owner")?;
-    let im = archive.composition.im.as_ref().context("missing im vertex owner")?;
-    let slot = tail
-        .vertex_slots
-        .iter()
-        .find_map(|&(destination, slot)| (destination == DEFAULT_VERTEX).then_some(slot))
-        .context("missing map rectangle vertex declaration")?;
-    ensure!(
-        im.recipes.get(slot).copied() == Some(DEFAULT_VERTEX_WORDS)
-            && tail.prepared.registrations().iter().any(|entry| matches!(
-                entry,
-                RecipeRegistration::Vertex { destination, key }
-                    if *destination == DEFAULT_VERTEX && key.words == DEFAULT_VERTEX_WORDS
-            )),
-        "map rectangle declaration changed"
-    );
-    Ok(slot)
+    archive_services::registered_vertex(DEFAULT_VERTEX, DEFAULT_VERTEX_WORDS)
 }
 
 impl MapWarmupCache {
