@@ -1,4 +1,3 @@
-pub(crate) use sv_frame::frame_primary::frame_ring_lock;
 use crate::display::{WindowMode, window_mode};
 use crate::renderer_context::mode_zero::ModeZeroWorkerPool;
 use crate::renderer_context::{Extent, Viewport, WorkerContextKey};
@@ -4419,6 +4418,8 @@ pub extern "sysv64" fn skylinevice_publish_startup_font(cpu: usize, wrapper: usi
 }
 
 
+
+pub(crate) use sv_frame::startup_frame_ring_lock::frame_ring_lock;
 
 unsafe fn initialize_frame_publication(image: *mut u8, slot_count: u32) -> Result<()> {
     let (lock, unlock, ring_lock) = unsafe { frame_ring_lock(image) };

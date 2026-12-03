@@ -1,7 +1,6 @@
 //! Frame records exchanged with the arena's renderer output composition.
 use anyhow::Result;
 use ash::vk;
-use sv_core::startup_title_memory::TitleLockOperation;
 
 use crate::startup_frame_commands::{FrameGeneration, SubmittedFrame};
 use crate::output_receipt::{AcquiredOutput, PresentResult};
@@ -43,20 +42,5 @@ impl PrimarySubmission {
 
     pub fn present(&self) -> Result<PresentResult, &anyhow::Error> {
         self.present.as_ref().copied()
-    }
-}
-
-/// Resolve the pinned retail frame lock, unlock and lock storage.
-///
-/// # Safety
-/// `image` must be the base of the pinned, live retail PE mapping.
-pub unsafe fn frame_ring_lock(image: *mut u8) -> (TitleLockOperation, TitleLockOperation, *mut u8) {
-    // The pinned PE has the original recursive lock and unlock at these RVAs.
-    unsafe {
-        (
-            std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11050)),
-            std::mem::transmute::<*mut u8, TitleLockOperation>(image.add(0x11000)),
-            image.add(0x0e3c_5380),
-        )
     }
 }

@@ -7,7 +7,8 @@ use crate::{
     sched::renderer_banks::with_startup_row180_ph_g2, vk_buffers::OwnedBuffer,
     startup_guard_log::effect_bridge_result,
 };
-use crate::{startup_default_textures::DefaultTexture, startup_targets::StartupClear};
+use crate::startup_targets::StartupClear;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::{collections::BTreeMap, sync::Arc};

@@ -19,21 +19,33 @@ pub(crate) fn register(services: ArchiveServices) {
 }
 
 pub(crate) fn registered_vertex(destination: u32, words: &[u32]) -> Result<usize> {
-    let read = SERVICES.get().context("missing archive owner")?.registered_vertex;
+    let read = SERVICES
+        .get()
+        .context("missing archive owner")?
+        .registered_vertex;
     read(destination, words)
 }
 
 pub(crate) fn diagnostic_im() -> Result<DiagnosticIm> {
-    let read = SERVICES.get().context("missing archive owner")?.diagnostic_im;
+    let read = SERVICES
+        .get()
+        .context("missing archive owner")?
+        .diagnostic_im;
     read()
 }
 
 pub(crate) fn fog_vertex(words: &[u32]) -> Result<usize> {
-    let read = SERVICES.get().context("missing im vertex owner")?.fog_vertex;
+    let read = SERVICES
+        .get()
+        .context("missing im vertex owner")?
+        .fog_vertex;
     read(words)
 }
 
 pub(crate) fn verify_early_im(readiness: &Arc<EffectReadiness>, ordinal: usize) -> Result<()> {
-    let read = SERVICES.get().context("missing archive owner")?.verify_early_im;
+    let read = SERVICES
+        .get()
+        .context("missing archive owner")?
+        .verify_early_im;
     read(readiness, ordinal)
 }

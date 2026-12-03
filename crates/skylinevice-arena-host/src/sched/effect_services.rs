@@ -4,12 +4,16 @@ use crate::startup_output::{
     startup_row180_intern_alt,
     startup_row180_passtables::{self, Slots as PassSlots},
 };
-use sv_effects::startup_effect_host::EffectHost;
-use sv_effects::startup_effect_params::{SemanticSource, build};
-pub(crate) use sv_effects::startup_effect_params::{ParameterLayout, SharedTable, layout, pass_block};
 use anyhow::{Context, Result};
 use std::sync::{Arc, OnceLock};
-use sv_effects::{startup_effect_readiness::EffectReadiness, startup_full_effects::FullEffectCatalog as Catalog};
+use sv_effects::startup_effect_host::EffectHost;
+pub(crate) use sv_effects::startup_effect_params::{
+    ParameterLayout, SharedTable, layout, pass_block,
+};
+use sv_effects::startup_effect_params::{SemanticSource, build};
+use sv_effects::{
+    startup_effect_readiness::EffectReadiness, startup_full_effects::FullEffectCatalog as Catalog,
+};
 
 pub(crate) type FullEffectCatalog = Catalog<Slots>;
 
@@ -33,7 +37,10 @@ pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {
 }
 
 pub(crate) fn effect_readiness(name: &str) -> Result<Arc<EffectReadiness>> {
-    let read = SERVICES.get().context("missing native archive bank")?.readiness;
+    let read = SERVICES
+        .get()
+        .context("missing native archive bank")?
+        .readiness;
     read(name)
 }
 
@@ -74,11 +81,20 @@ pub(crate) fn retain_effect_slots(
     required: &[(u32, usize)],
     slots: PassSlots<'_>,
 ) -> Result<usize> {
-    startup_row180_passtables::retain_effect_slots_with(&SchedEffectHost, image, name, required, slots)
+    startup_row180_passtables::retain_effect_slots_with(
+        &SchedEffectHost,
+        image,
+        name,
+        required,
+        slots,
+    )
 }
 
 fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
-    let read = SERVICES.get().context("missing native archive bank")?.semantics;
+    let read = SERVICES
+        .get()
+        .context("missing native archive bank")?
+        .semantics;
     read()
 }
 

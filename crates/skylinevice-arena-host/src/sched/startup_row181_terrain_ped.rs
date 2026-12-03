@@ -4,7 +4,7 @@ use crate::startup_targets::StartupClear;
 use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use sv_vkcore::vk_upload::with_job_im_upload;
 use crate::vk_device::with_startup_device;
-use crate::startup_default_textures::DefaultTexture;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};

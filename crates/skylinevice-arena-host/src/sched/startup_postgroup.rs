@@ -9,7 +9,7 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 
 use crate::stream_upload::with_eager_texture_upload;
-use crate::startup_default_textures::DefaultTexture;
+use sv_vkcore::startup_default_textures::DefaultTexture;
 use crate::vk_formats::engine_format_to_vk;
 use crate::stream_upload::{AccessScope, ImageTarget, UploadCopy, UploadPoint, UploadQueue};
 

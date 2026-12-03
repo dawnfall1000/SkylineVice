@@ -1,11 +1,11 @@
 //! Scheduler-owned banks stored in the renderer pool.
 //! Borrow the existing device and bank under the existing pool guard; retirement
 //! is sequenced by the pool composition, with no second registry or device owner.
+use crate::startup_output::startup_row180_hair_graph::startup_row180_compute_graph;
 use anyhow::{Context, Result};
 use ash::{Device, Instance, vk};
 use std::sync::Arc;
 use sv_vkcore::vk_device::lock_renderer_pool;
-use crate::startup_output::startup_row180_hair_graph::startup_row180_compute_graph;
 
 #[derive(Default)]
 pub(crate) struct SchedResources {
@@ -14,7 +14,8 @@ pub(crate) struct SchedResources {
     pub(crate) row180_tiled_buffers: crate::startup_row180_tiled_buffers::TiledBuffers,
     pub(crate) row180_tiled_raw_buffers: crate::startup_row180_tiled_raw_buffers::TiledRawBuffers,
     pub(crate) row180_ph_g1: crate::startup_targets::startup_row180_ph_g1::PhG1Buffers,
-    pub(crate) row180_hair_global_buffers: crate::startup_row180_hair_global_buffers::HairGlobalBuffers,
+    pub(crate) row180_hair_global_buffers:
+        crate::startup_row180_hair_global_buffers::HairGlobalBuffers,
     pub(crate) row181_indices: crate::startup_row181_indices::IndexOwners,
     pub(crate) row181_vertices: crate::startup_row181_vertices::VertexOwners,
     pub(crate) row180_ph_g2: crate::startup_row180_ph_g2::G2Owners,
