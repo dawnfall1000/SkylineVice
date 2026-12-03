@@ -30,6 +30,15 @@ use crate::startup_prim_misc::{
     STOCK, STOP, skylinevice_prim_misc_bind_view, skylinevice_prim_misc_is_native,
 };
 
+/// Additional native owners of the `014CCAA0` sampled alias (registered once at startup; the first
+/// non-`STOCK` answer wins, `STOCK` falls through to the C08 arm and then to the stock call).
+pub(crate) type ExtraClaim = unsafe fn(image: usize, aux: usize, obj: usize, range: *const u32) -> u32;
+static EXTRA_CLAIM: std::sync::OnceLock<ExtraClaim> = std::sync::OnceLock::new();
+
+pub(crate) fn register_extra_claim(claim: ExtraClaim) {
+    let _ = EXTRA_CLAIM.set(claim);
+}
+
 const PE_SHIFT: usize = 0x10000;
 const ROOT_CELL: usize = 0x0B3F_3DC0;
 const ALIAS_CELL: usize = 0x0B3F_3DC8;
@@ -104,6 +113,15 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c08_post_view(
 ) -> u32 {
     if image.is_null() {
         return STOP;
+    }
+    // r23-p7: sampled views over native `025D58D0` grid roots (`startup_grid_sampled`). Grid roots are
+    // never the C08 prim_misc root, so this cannot pre-empt the C08 arm below; other roots replay stock.
+    if let Some(claim) = EXTRA_CLAIM.get() {
+        // SAFETY: caller contract (same registers, same cut).
+        match unsafe { claim(image.addr(), aux.addr(), obj.addr(), range) } {
+            STOCK => {}
+            status => return status,
+        }
     }
     // SAFETY: caller contract.
     match unsafe { qualify(image.addr(), rbp, obj.addr(), range) } {

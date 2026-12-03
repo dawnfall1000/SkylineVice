@@ -378,6 +378,13 @@ pub(crate) struct ViewOwner {
 
 static OWNER: Mutex<Option<ViewOwner>> = Mutex::new(None);
 
+/// Extra owners of auxiliary views retire with the shared destructor cut (`002F272C`).
+static AUX_RETIRE_HOOK: std::sync::OnceLock<fn(usize, usize)> = std::sync::OnceLock::new();
+
+pub(crate) fn register_aux_retire_hook(hook: fn(usize, usize)) {
+    let _ = AUX_RETIRE_HOOK.set(hook);
+}
+
 fn is_exhaustion(error: &anyhow::Error) -> bool {
     matches!(
         error.root_cause().downcast_ref::<vk::Result>().copied(),
@@ -790,6 +797,10 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_range_view(
 /// teardown; the recorder has stopped issuing it.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prim_misc_retire(image: *const u8, aux: *const u8) -> u32 {
+    // r23-p7: other aux owners (grid sampled views) end here too; their hook takes only leaf locks.
+    if let Some(hook) = AUX_RETIRE_HOOK.get() {
+        hook(image.addr(), aux.addr());
+    }
     bridge("retire", || {
         // Lock order is renderer pool, then owner (as in the bind path): decide
         // under the owner lock alone whether the device is needed, then retake.

@@ -3785,6 +3785,8 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
         crate::startup_row181_terrain_compute::register_recorder(deferred_recorder)?;
         crate::startup_color_picker::register_recorder(deferred_recorder)?;
         crate::startup_reader_draws::register_uploader(crate::renderer_resources::frame_upload_slice)?;
+        crate::startup_texel_views::register()?;
+        crate::startup_grid_sampled::register()?;
         WORKER_CONTEXT.with_borrow_mut(|context| {
             // The replaced device path establishes the first empty deferred
             // bucket (0851C422–0851C46A) and the title slot count (0851C485).

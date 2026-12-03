@@ -789,6 +789,26 @@ pub(crate) fn resolve_transient_view(
     })
 }
 
+/// The materialized view of `view_record` in any live placement, without a pass check: the reader
+/// choke does not know the recording's pass (the first-use barrier of the backing still applies).
+/// `None` for an unknown record, an unplaced registry or a poisoned lock.
+pub(crate) fn find_placed_view(image: *const u8, view_record: usize) -> Option<PlacedTransientView> {
+    let registry = placements().ok()?;
+    let slots = registry.get(&image.addr())?;
+    let (&slot, placement, view) = slots
+        .iter()
+        .find_map(|(slot, placement)| Some((slot, placement, placement.views.get(&view_record)?)))?;
+    let entry = placement.resources.get(&view.backing)?;
+    Some(PlacedTransientView {
+        view_record,
+        role: view.role,
+        view: view.view,
+        depth_planes: view.depth_planes.clone(),
+        descriptor: view.descriptor,
+        backing: entry_result(view.backing, slot, placement, entry),
+    })
+}
+
 /// Retire all generations of `image`. In-flight recordings keep their leases.
 pub(crate) fn retire_transient_placements(image: *const u8) -> Result<bool> {
     let retired = placements()?.remove(&image.addr());

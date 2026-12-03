@@ -363,12 +363,44 @@ pub(crate) fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) ->
     uploader(image, bytes, usage)
 }
 
+// ------------------------------------------------------- texel buffer views
+
+/// A texel-buffer view for a native buffer binding, plus the lease that keeps the
+/// view's buffer (and the view itself when it is owned) alive until the recording's fence.
+#[derive(Clone)]
+pub(crate) struct TexelBinding {
+    pub view: vk::BufferView,
+    pub lease: Lease,
+}
+
+/// Resolves a native buffer binding to a texel view for a `UNIFORM_TEXEL_BUFFER` /
+/// `STORAGE_TEXEL_BUFFER` descriptor (`startup_texel_views::provide`). The owner validates the
+/// format features, texel-buffer limits and view window; an `Err` is a focused stop at bind.
+pub(crate) type TexelProvider = fn(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding>;
+static TEXEL_PROVIDER: Mutex<Option<TexelProvider>> = Mutex::new(None);
+
+pub(crate) fn register_texel_provider(provider: TexelProvider) -> Result<()> {
+    *TEXEL_PROVIDER.lock().ok().context("reader draw texel provider lock poisoned")? = Some(provider);
+    Ok(())
+}
+
+fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
+    let provider = TEXEL_PROVIDER
+        .lock()
+        .ok()
+        .context("reader draw texel provider lock poisoned")?
+        .context("no native texel view owner registered for texel buffer descriptors")?;
+    provider(binding, ty)
+}
+
 // ------------------------------------------------------- generic draw record
 
 #[derive(Clone)]
 pub(crate) enum DescriptorResource {
     Image { binding: NativeBinding, layout_use: ImageUse },
     Buffer(BufferSlice),
+    /// `UNIFORM_TEXEL_BUFFER` / `STORAGE_TEXEL_BUFFER`: a typed buffer view (`texel_buffer_view`).
+    Texel(TexelBinding),
 }
 
 #[derive(Clone)]
@@ -419,7 +451,10 @@ pub(crate) unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: 
     }
     let buffers = !draw.vertex.is_empty()
         || draw.index.is_some()
-        || draw.descriptors.iter().any(|w| matches!(w.resource, DescriptorResource::Buffer(_)));
+        || draw
+            .descriptors
+            .iter()
+            .any(|w| matches!(w.resource, DescriptorResource::Buffer(_) | DescriptorResource::Texel(_)));
     if buffers {
         let barrier = vk::MemoryBarrier2::default()
             .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
@@ -433,7 +468,8 @@ pub(crate) unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: 
                 vk::AccessFlags2::VERTEX_ATTRIBUTE_READ
                     | vk::AccessFlags2::INDEX_READ
                     | vk::AccessFlags2::UNIFORM_READ
-                    | vk::AccessFlags2::SHADER_STORAGE_READ,
+                    | vk::AccessFlags2::SHADER_STORAGE_READ
+                    | vk::AccessFlags2::SHADER_SAMPLED_READ,
             );
         unsafe {
             rec.device
@@ -481,6 +517,7 @@ pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw)
         };
         let mut images = Vec::new();
         let mut buffers = Vec::new();
+        let mut texels = Vec::new();
         for write in &draw.descriptors {
             ensure!((write.set as usize) < sets.len(), "descriptor set {} outside the layout", write.set);
             match &write.resource {
@@ -496,6 +533,18 @@ pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw)
                 DescriptorResource::Buffer(slice) => {
                     (rec.retain)(slice.lease.clone())?;
                     buffers.push((write, vk::DescriptorBufferInfo { buffer: slice.buffer, offset: slice.offset, range: slice.range }));
+                }
+                DescriptorResource::Texel(texel) => {
+                    ensure!(
+                        matches!(
+                            write.ty,
+                            vk::DescriptorType::UNIFORM_TEXEL_BUFFER | vk::DescriptorType::STORAGE_TEXEL_BUFFER
+                        ),
+                        "texel view bound to descriptor {:?}",
+                        write.ty
+                    );
+                    (rec.retain)(texel.lease.clone())?;
+                    texels.push((write, texel.view));
                 }
             }
         }
@@ -516,6 +565,15 @@ pub(crate) unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw)
                     .dst_binding(write.binding)
                     .descriptor_type(write.ty)
                     .buffer_info(std::slice::from_ref(info)),
+            );
+        }
+        for (write, view) in &texels {
+            writes.push(
+                vk::WriteDescriptorSet::default()
+                    .dst_set(sets[write.set as usize])
+                    .dst_binding(write.binding)
+                    .descriptor_type(write.ty)
+                    .texel_buffer_view(std::slice::from_ref(view)),
             );
         }
         unsafe { device.update_descriptor_sets(&writes, &[]) };
@@ -879,6 +937,10 @@ unsafe fn build_draw(
                         let bytes = unsafe { cpu_bytes(*ptr, *len) };
                         DescriptorResource::Buffer(upload(image, &bytes, usage)?)
                     }
+                    (
+                        vk::DescriptorType::UNIFORM_TEXEL_BUFFER | vk::DescriptorType::STORAGE_TEXEL_BUFFER,
+                        SlotView::Native(b @ NativeBinding::Buffer { .. }),
+                    ) => DescriptorResource::Texel(texel_binding(b, ty)?),
                     (
                         vk::DescriptorType::SAMPLED_IMAGE
                         | vk::DescriptorType::COMBINED_IMAGE_SAMPLER
