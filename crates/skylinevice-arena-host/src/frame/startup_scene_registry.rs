@@ -3,7 +3,7 @@ use crate::startup_scene_mips::SceneMipChain;
 use crate::startup_targets::startup_regular_targets::RegularTarget;
 use crate::startup_targets::{SceneAttachment, SceneColorTarget, SceneTargetBatch};
 use crate::vk_buffers::OwnedBuffer;
-use ash::vk::{self};
+use ash::vk;
 use std::sync::{Arc, Mutex};
 
 pub(crate) static SCENE_COLOR: Mutex<Option<Box<PublishedSceneColor>>> = Mutex::new(None);

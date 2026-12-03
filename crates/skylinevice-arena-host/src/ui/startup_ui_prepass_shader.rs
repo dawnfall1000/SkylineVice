@@ -8,33 +8,9 @@ use ash::vk;
 use crate::startup_callback_render::{INPUT, LOCATION, OUTPUT, Op, PUSH_CONSTANT, Spirv};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, SideSource, StageId};
 
-pub(crate) const BLIT_COLOUR_VERTEX_STRIDE: u32 = 0x18;
-
-pub(crate) fn blit_colour_attributes() -> [vk::VertexInputAttributeDescription; 3] {
-    [
-        vk::VertexInputAttributeDescription::default().format(vk::Format::R32G32B32_SFLOAT),
-        vk::VertexInputAttributeDescription::default()
-            .location(1)
-            .offset(12)
-            .format(vk::Format::R8G8B8A8_UNORM),
-        vk::VertexInputAttributeDescription::default()
-            .location(2)
-            .offset(16)
-            .format(vk::Format::R32G32_SFLOAT),
-    ]
-}
-
-pub(crate) fn blit_colour_range() -> vk::PushConstantRange {
-    vk::PushConstantRange::default()
-        .stage_flags(vk::ShaderStageFlags::FRAGMENT)
-        .size(16)
-}
-
-/// Extract the four words read by the pixel program from the chosen live
-/// 96-byte constant source. The shader does not read the preceding words.
-pub(crate) fn blit_colour_constants(source: &[u8; 0x60]) -> &[u8; 16] {
-    source[0x20..0x30].try_into().unwrap()
-}
+pub(crate) use crate::startup_regular_blit_state::{
+    BLIT_COLOUR_VERTEX_STRIDE, blit_colour_attributes, blit_colour_constants, blit_colour_range,
+};
 
 /// Produce `[vertex, fragment]` SPIR-V from the actual mounted shader pair.
 /// The fragment stage uses no descriptors. Its original SRT pointer resolves
