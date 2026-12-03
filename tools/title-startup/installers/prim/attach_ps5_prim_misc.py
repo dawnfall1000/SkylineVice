@@ -30,11 +30,13 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 import hashlib
+import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
     "view": b"skylinevice_prim_misc_bind_view",
+    "factory_view": b"skylinevice_prim_misc_bind_structured_factory",
     "read": b"skylinevice_prim_misc_bind_read_view",
     "range": b"skylinevice_prim_misc_bind_range_view",
     "retire": b"skylinevice_prim_misc_retire",
@@ -51,6 +53,9 @@ _RETIRE = (0x002F272C, "49c7451800000000")  # mov qword [r13+18h],0 (r13 = aux)
 
 # Resume points and stock failure anchors that must not move.
 _ANCHORS = (
+    (0x014C99A8, "48894db0"),  # original source record saved in [rbp-50h]
+    (0x014C9B37, "4c8b69104d85ed0f84a3000000"),  # borrow if source[2] is nonzero
+    (0x014C9C49, "804b10044989c5488b45b04885c00f84e7feffff488b304885f60f84dbfeffff488b50084c89efe8cbdbA907"),  # owns bit, optional memcpy length
     (0x014C9BB9, "84c00f84080100"),  # test al,al; jz 014C9CC9
     (0x014C9F45, "84c00f8464020000"),  # sibling LUT view: test al,al; jz 014CA1B1
     (0x014C9CC9, "cd41e9f1"),  # stock structured-view INT 41 (kept reachable)
@@ -88,15 +93,25 @@ def _args(t):
 def _call_cut(key, call_size=5):
     def build(t):
         _args(t)
+        if key == "factory_view":
+            t.emit("4c8b45b0")  # r8 = 014C9990's original source record
         t.call(key)
         t.emit("83f801")  # cmp eax,1
         t.rel("0f84", "native")
         t.emit("85c0")
         t.rel("0f85", "reject")
         t.restore()
-        t.replay(1, call_size)  # stock call, relocated
+        if key == "factory_view":
+            resume = t.site + call_size
+            # Exact stock call frame: preserve RAX while pushing the old resume PC.
+            t.emit("50")
+            t.rel("488d05", resume)
+            t.emit("48870424")
+            t.rel("e9", resume + struct.unpack_from("<i", t.original, 1)[0])
+        else:
+            t.replay(1, call_size)  # stock call, relocated
         t.at("native")
-        if key == "view":
+        if key in ("view", "factory_view"):
             t.keep_result(low_byte=True)  # AL = 1 for the stock `test al,al`
         t.restore()
         t.resume()
@@ -140,7 +155,7 @@ def install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, 
             raise ValueError(f"Unexpected misc buffer-view bytes at ELF {elf:#x}")
 
     specs = (
-        (*_STRUCTURED_CALL, _call_cut("view")),
+        (*_STRUCTURED_CALL, _call_cut("factory_view")),
         (*_STRUCTURED_SIBLING_CALL, _call_cut("view")),
         (*_READ_VIEW, _read_view),
         (*_RANGE_CALL, _call_cut("range")),
