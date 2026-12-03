@@ -3,7 +3,6 @@
 
 use anyhow::{Result, ensure};
 use std::collections::BTreeSet;
-use sv_frame::renderer_context::WorkerContextKey;
 
 pub const PE_SHIFT: usize = 0x10000;
 pub const TRANSPARENT_BLACK: usize = 0x0e77_d1f8;

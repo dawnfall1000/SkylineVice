@@ -14,7 +14,10 @@ use ash::{Device, Instance, vk};
 use sv_effects::startup_default_tail::DefaultTail;
 use sv_frame::startup_archive_facts::{DefaultViewId, StartupEffects};
 use crate::startup_footage::FootageOwner;
+use std::any::{Any, TypeId};
 use std::sync::{Arc, OnceLock};
+use sv_effects::startup_effect_params::SemanticSource;
+use sv_effects::startup_effect_readiness::EffectReadiness;
 
 /// Maps the effect-layer `ColorRecipe` onto the vkcore color state constructor
 /// (pure; lives with post because only post, sched and the arena compose both crates).
@@ -32,6 +35,8 @@ pub(crate) fn startup_color_state_from_recipe(
 /// effect catalog. The arena's slot bag implements it; post never names it.
 pub(crate) trait PostSlots: Send + Sync {
     fn deferred_gbuffer_fill(&self) -> &DeclarationSlot;
+    /// The concrete producer slot bag, for upper owners (sched) that name it.
+    fn as_any(&self) -> &dyn Any;
 }
 
 /// The mounted full FXDB catalog as post sees it (slots behind `PostSlots`).
@@ -93,6 +98,12 @@ pub(crate) struct PostServices {
     /// Same lookup, but a missing archive bank or unpublished catalog is `None`
     /// (only a poisoned archive lock is an error).
     pub(crate) mounted_full_effects: fn() -> Result<Option<Arc<FullEffectCatalog>>>,
+    /// Readiness that may be served from the init FXDB before the full catalog
+    /// is mounted (`startup_full_effect_mount::effect_readiness`).
+    pub(crate) effect_readiness: fn(&str) -> Result<Arc<EffectReadiness>>,
+    /// Semantic registry for parameter layouts: the full catalog when mounted,
+    /// else the init FXDB semantics (one archive-lock snapshot).
+    pub(crate) semantics: fn() -> Result<SemanticSource<FullEffectCatalog>>,
     /// Regular-frame half of the transient handoff (touches the worker frame
     /// owner, which is composition state): ring traversal check + cursor adopt.
     pub(crate) complete_transient_handoff: unsafe fn(*const u8) -> Result<()>,
@@ -173,5 +184,30 @@ pub(crate) unsafe fn complete_regular_transient_handoff(image: *const u8) -> Res
 
 pub(crate) fn mounted_full_effects() -> Result<Option<Arc<FullEffectCatalog>>> {
     (services()?.mounted_full_effects)()
+}
+
+pub(crate) fn effect_readiness(name: &str) -> Result<Arc<EffectReadiness>> {
+    (services()?.effect_readiness)(name)
+}
+
+pub(crate) fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
+    (services()?.semantics)()
+}
+
+/// Recovers the producer's concrete view of the same published catalog `Arc`
+/// (identity and refcount unchanged) for an owner that names the slot bag.
+/// Errors if the published slot bag is not `S`.
+pub(crate) fn downcast_full_effects<S: Any + Send + Sync>(
+    full: Arc<FullEffectCatalog>,
+) -> Result<Arc<sv_effects::startup_full_effects::FullEffectCatalog<S>>> {
+    anyhow::ensure!(
+        (**full).as_any().type_id() == TypeId::of::<S>(),
+        "mounted full FXDB slot bag has an unexpected type"
+    );
+    // SAFETY: the catalog was published as `Arc<FullEffectCatalog<S'>>` and
+    // unsized to `dyn PostSlots`; the check above proves `S' == S`, so the data
+    // pointer has `FullEffectCatalog<S>`'s layout (as `Arc<dyn Any>::downcast`).
+    let raw = Arc::into_raw(full) as *const sv_effects::startup_full_effects::FullEffectCatalog<S>;
+    Ok(unsafe { Arc::from_raw(raw) })
 }
 

@@ -54,6 +54,10 @@ impl crate::startup_post_services::PostSlots for Slots {
     fn deferred_gbuffer_fill(&self) -> &crate::startup_output::startup_deferred_gbuffer_fill::DeclarationSlot {
         &self.deferred_gbuffer_fill
     }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 }
 
 /// Post's view of the same published catalog (unsized slot bag).

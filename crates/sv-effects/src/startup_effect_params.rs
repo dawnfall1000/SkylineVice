@@ -546,12 +546,12 @@ pub fn build(
 }
 
 /// Semantic ids as the stock registry (`0299ADE0`) answers them for an effect parse.
-pub enum SemanticSource<F> {
+pub enum SemanticSource<F: ?Sized> {
     Full(Arc<F>),
     Init(EffectSemantics),
 }
 
-impl<F: AsRef<EffectSemantics>> SemanticSource<F> {
+impl<F: ?Sized + AsRef<EffectSemantics>> SemanticSource<F> {
     /// 0 when the pair is not registered (the stock lookup's miss value).
     pub fn id(&self, class: u8, hash: u32) -> u16 {
         let semantics = match self {

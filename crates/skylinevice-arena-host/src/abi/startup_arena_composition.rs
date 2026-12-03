@@ -11,6 +11,50 @@ use crate::{
     startup_ui_deferred_views, startup_ui_texture,
 };
 
+/// Fixed provider tables (function pointers only, no state) that lower owners
+/// call back into the composition through: UI host, post/effect services (the
+/// one registry for the mounted effect catalog, shared by post and sched),
+/// sched archive reads and the TXD eager realizer. They are installed once at
+/// arena DLL load, before the title's entry point can reach any hook, so no
+/// post/UI/sched/prim hook can observe them missing regardless of hook order.
+/// Each target still takes its owner lock and keeps its own missing-owner
+/// error at call time. Idempotent (`OnceLock`, first registration wins).
+pub(crate) fn register_composition_services() {
+    crate::startup_ui_host_provider::register();
+    crate::startup_txd_views::register_eager_realizer(
+        crate::startup_eager_texture_host::realize_eager_texture,
+    );
+    crate::startup_post_services::register(crate::startup_post_services::PostServices {
+        with_archive: crate::startup_archive_mount::post_with_archive,
+        with_deferred_lighting: crate::renderer_resources::post_with_deferred_lighting,
+        with_deferred_lighting_buffers: crate::renderer_resources::post_with_deferred_lighting_buffers,
+        full_effects: crate::startup_output::startup_full_effect_mount::post_full_effects,
+        mounted_full_effects: crate::startup_output::startup_full_effect_mount::post_mounted_full_effects,
+        effect_readiness: crate::startup_output::startup_full_effect_mount::effect_readiness,
+        semantics: crate::startup_output::startup_effect_params::post_semantic_source,
+        complete_transient_handoff: crate::startup_worker_context::complete_regular_transient_handoff,
+    });
+    crate::sched::archive_services::register(crate::sched::archive_services::ArchiveServices {
+        registered_vertex: crate::startup_archive_mount::registered_vertex,
+        diagnostic_im: crate::startup_archive_mount::diagnostic_im,
+        fog_vertex: crate::startup_archive_mount::fog_vertex,
+        verify_early_im: crate::startup_archive_mount::verify_early_im,
+    });
+}
+
+/// MSVC CRT user initializer (`.CRT$XCU`): runs from the arena DLL's
+/// `_DllMainCRTStartup` at process attach. The attached title imports the
+/// arena statically, so this precedes every title-side hook call. Only stores
+/// function pointers (no allocation, no thread, no loader call).
+#[used]
+#[unsafe(link_section = ".CRT$XCU")]
+static REGISTER_COMPOSITION_SERVICES: extern "C" fn() = {
+    extern "C" fn register_at_load() {
+        register_composition_services();
+    }
+    register_at_load
+};
+
 /// The title initializes and publishes its own allocator after this call.
 #[unsafe(no_mangle)]
 pub extern "sysv64-unwind" fn skylinevice_startup_arena_backing() -> *mut std::ffi::c_void {
@@ -19,10 +63,6 @@ pub extern "sysv64-unwind" fn skylinevice_startup_arena_backing() -> *mut std::f
 
 /// Root owners consulted by the raw-view primitive (`0135DB40`). Idempotent.
 pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
-    crate::startup_ui_host_provider::register();
-    crate::startup_txd_views::register_eager_realizer(
-        crate::startup_eager_texture_host::realize_eager_texture,
-    );
     startup_frame_work::register(startup_frame_work::FrameWork {
         decoration_owner: || {
             crate::startup_decoration_resources::skylinevice_decoration_resources_owner
@@ -57,14 +97,6 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
         },
     );
     crate::startup_post_vertex_layout::register(crate::startup_output::startup_row179_recipe_states::common_vertex_layout);
-    crate::startup_post_services::register(crate::startup_post_services::PostServices {
-        with_archive: crate::startup_archive_mount::post_with_archive,
-        with_deferred_lighting: crate::renderer_resources::post_with_deferred_lighting,
-        with_deferred_lighting_buffers: crate::renderer_resources::post_with_deferred_lighting_buffers,
-        full_effects: crate::startup_output::startup_full_effect_mount::post_full_effects,
-        mounted_full_effects: crate::startup_output::startup_full_effect_mount::post_mounted_full_effects,
-        complete_transient_handoff: crate::startup_worker_context::complete_regular_transient_handoff,
-    });
     startup_sched_reader_hooks::register();
     startup_prim_keyedtarget::register_texture_retirement(retire_keyed_texture);
     startup_prim_rawview::register_root_resolver(startup_row252_prim_roots::prim_row252_root)?;
@@ -144,5 +176,21 @@ pub unsafe extern "sysv64" fn skylinevice_prim_keyedtarget_entry(
             &KEYED_HOOKS,
             retire_keyed_texture,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The `.CRT$XCU` initializer also runs in the test executable: the shared
+    /// post/sched services must be present before any test calls a hook.
+    #[test]
+    fn post_services_registered_at_dll_load() {
+        let missing = "missing post services registration";
+        if let Err(error) = crate::startup_post_services::mounted_full_effects() {
+            assert!(!format!("{error:#}").contains(missing), "{error:#}");
+        }
+        if let Err(error) = crate::sched::effect_services::full_effects() {
+            assert!(!format!("{error:#}").contains(missing), "{error:#}");
+        }
     }
 }

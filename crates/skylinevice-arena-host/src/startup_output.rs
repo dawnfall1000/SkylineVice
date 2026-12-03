@@ -1456,17 +1456,6 @@ pub extern "sysv64" fn skylinevice_initialize_archive_bank(
             (units, paired, priority, reserved) == (0x1000, 1, 2, 0),
             "unexpected title archive bank request {units:#x}/{paired}/{priority}/{reserved}"
         );
-        crate::sched::archive_services::register(crate::sched::archive_services::ArchiveServices {
-            registered_vertex: crate::startup_archive_mount::registered_vertex,
-            diagnostic_im: crate::startup_archive_mount::diagnostic_im,
-            fog_vertex: crate::startup_archive_mount::fog_vertex,
-            verify_early_im: crate::startup_archive_mount::verify_early_im,
-        });
-        crate::sched::effect_services::register(crate::sched::effect_services::EffectServices {
-            full: startup_full_effect_mount::full_effects,
-            readiness: startup_full_effect_mount::effect_readiness,
-            semantics: startup_effect_params::semantic_source,
-        });
         let mut archive = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("archive owner lock poisoned"))?;

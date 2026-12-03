@@ -4,8 +4,9 @@ use crate::startup_output::{
     startup_row180_intern_alt,
     startup_row180_passtables::{self, Slots as PassSlots},
 };
-use anyhow::{Context, Result};
-use std::sync::{Arc, OnceLock};
+use crate::startup_post_services as services;
+use anyhow::Result;
+use std::sync::Arc;
 use sv_effects::startup_effect_host::EffectHost;
 pub(crate) use sv_effects::startup_effect_params::{
     ParameterLayout, SharedTable, layout, pass_block,
@@ -17,31 +18,16 @@ use sv_effects::{
 
 pub(crate) type FullEffectCatalog = Catalog<Slots>;
 
-pub(crate) struct EffectServices {
-    pub(crate) semantics: fn() -> Result<SemanticSource<FullEffectCatalog>>,
-    pub(crate) full: fn() -> Result<Arc<FullEffectCatalog>>,
-    pub(crate) readiness: fn(&str) -> Result<Arc<EffectReadiness>>,
-}
-
-static SERVICES: OnceLock<EffectServices> = OnceLock::new();
-
-/// Install fixed composition callbacks before the archive bank can be published.
-/// Archive reinitialization uses the same callbacks and never stores a catalog here.
-pub(crate) fn register(services: EffectServices) {
-    SERVICES.get_or_init(|| services);
-}
+// One registry for the mounted catalog: the composition services in
+// `startup_post_services` (registered once at arena load). Sched reads the same
+// published `Arc` and recovers its concrete producer-slot view.
 
 pub(crate) fn full_effects() -> Result<Arc<FullEffectCatalog>> {
-    let read = SERVICES.get().context("missing native archive bank")?.full;
-    read()
+    services::downcast_full_effects::<Slots>(services::full_effects()?)
 }
 
 pub(crate) fn effect_readiness(name: &str) -> Result<Arc<EffectReadiness>> {
-    let read = SERVICES
-        .get()
-        .context("missing native archive bank")?
-        .readiness;
-    read(name)
+    services::effect_readiness(name)
 }
 
 pub(crate) struct SchedEffectHost;
@@ -90,12 +76,8 @@ pub(crate) fn retain_effect_slots(
     )
 }
 
-fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
-    let read = SERVICES
-        .get()
-        .context("missing native archive bank")?
-        .semantics;
-    read()
+fn semantic_source() -> Result<SemanticSource<services::FullEffectCatalog>> {
+    services::semantic_source()
 }
 
 /// Build the layout for a retained effect. A refusal leaves `effect+0` null (the previous

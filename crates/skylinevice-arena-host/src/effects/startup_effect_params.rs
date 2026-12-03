@@ -25,6 +25,17 @@ pub(crate) fn semantic_source() -> Result<SemanticSource<FullEffectCatalog>> {
     Ok(SemanticSource::Init(init.semantics.clone()))
 }
 
+/// Post-view of `semantic_source` for the shared composition services.
+pub(crate) fn post_semantic_source()
+-> Result<SemanticSource<crate::startup_post_services::FullEffectCatalog>> {
+    Ok(match semantic_source()? {
+        SemanticSource::Full(full) => {
+            SemanticSource::Full(full as Arc<crate::startup_post_services::FullEffectCatalog>)
+        }
+        SemanticSource::Init(init) => SemanticSource::Init(init),
+    })
+}
+
 /// ELF VAs of the two inline planner probes' merge points (`0637E3B8`, `0637E43F`).
 const INLINE_PROBES: [(&str, usize); 2] =
     [("trailmap", 0x0637_E3B8), ("trailmapCompute", 0x0637_E43F)];
