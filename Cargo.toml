@@ -17,6 +17,7 @@ members = [
     "crates/skylinevice-render-capture",
     "crates/skylinevice-native-streaming",
     "crates/sv-core",
+    "crates/sv-av",
 ]
 exclude = [
     "crates/skylinevice-bvh-convert",

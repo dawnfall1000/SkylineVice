@@ -87,7 +87,6 @@ fn slot(id: u32) -> Option<usize> {
 /// Open one push-mode playback stream. `sample_format` is 0 for signed 16-bit and 1
 /// for 32-bit float; PCM is interleaved. Returns a nonzero port id, or 0 when the host
 /// audio subsystem is unavailable, the arguments are out of range or no endpoint opens.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out_open(
     frequency: u32,
     channels: u32,
@@ -154,7 +153,6 @@ pub unsafe extern "C" fn skylinevice_audio_out_open(
 }
 
 /// Queue interleaved PCM. Returns 1 when SDL accepted every byte, otherwise 0.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out_put(id: u32, data: *const c_void, bytes: u32) -> i32 {
     if data.is_null() || bytes == 0 || i32::try_from(bytes).is_err() {
         return 0;
@@ -185,7 +183,6 @@ pub unsafe extern "C" fn skylinevice_audio_out_put(id: u32, data: *const c_void,
 
 /// Bytes accepted but not yet consumed by the device, in the port's input format;
 /// -1 for an unknown port.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out_queued(id: u32) -> i32 {
     let Some(index) = slot(id) else { return -1 };
     let ports = PORTS.lock().expect("legacy audio port table");
@@ -196,7 +193,6 @@ pub unsafe extern "C" fn skylinevice_audio_out_queued(id: u32) -> i32 {
 }
 
 /// Drop queued PCM. Returns 1 for a known port.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out_clear(id: u32) -> i32 {
     let Some(index) = slot(id) else { return 0 };
     let ports = PORTS.lock().expect("legacy audio port table");
@@ -207,7 +203,6 @@ pub unsafe extern "C" fn skylinevice_audio_out_clear(id: u32) -> i32 {
 }
 
 /// 1 while the stream's device accepts playback, 0 when it is paused, lost or unknown.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out_running(id: u32) -> i32 {
     let Some(index) = slot(id) else { return 0 };
     let ports = PORTS.lock().expect("legacy audio port table");
@@ -221,7 +216,6 @@ pub unsafe extern "C" fn skylinevice_audio_out_running(id: u32) -> i32 {
 }
 
 /// Close once. An unknown or already closed id is ignored.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out_close(id: u32) {
     let Some(index) = slot(id) else { return };
     let port = PORTS.lock().expect("legacy audio port table")[index].take();

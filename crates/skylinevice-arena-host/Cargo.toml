@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 anyhow = "1"
 ash = "0.38"
 gdeflate-sys = "=0.4.1"
+sv-av = { path = "../sv-av" }
 sv-core = { path = "../sv-core" }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }

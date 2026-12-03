@@ -14,12 +14,9 @@ mod startup_sched_reader_hooks;
 #[path = "prim/startup_prim_agcdirect.rs"]
 mod startup_prim_agcdirect;
 
-#[path = "av/audio_out2.rs"]
-mod audio_out2;
-#[path = "av/startup_audioout_adapter.rs"]
-mod startup_audioout_adapter;
-#[path = "av/display.rs"]
-mod display;
+#[path = "av/sv_av_facade.rs"]
+mod sv_av_facade;
+pub(crate) use sv_av::display;
 #[allow(dead_code)] // Only the startup control is admitted by the title.
 #[path = "stream/engine_streaming.rs"]
 mod engine_streaming;
@@ -121,8 +118,7 @@ mod startup_frame_end_timing;
 mod startup_frame_output;
 #[path = "post/startup_im_resources.rs"]
 mod startup_im_resources;
-#[path = "av/startup_input.rs"]
-mod startup_input;
+pub(crate) use sv_av::startup_input;
 #[path = "abi/startup_eager_texture_host.rs"]
 mod startup_eager_texture_host;
 mod startup_output;

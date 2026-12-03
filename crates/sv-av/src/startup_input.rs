@@ -11,7 +11,7 @@ use sdl3::keyboard::{Mod, Scancode};
 use sdl3::mouse::{MouseButton, MouseWheelDirection};
 use sdl3::video::Window;
 
-use crate::startup_core_win32::{GetModuleHandleA, GetProcAddress};
+use sv_core::startup_core_win32::{GetModuleHandleA, GetProcAddress};
 
 const PORTS: usize = 4;
 const AXES: [Axis; 6] = [
@@ -219,7 +219,7 @@ impl Pad {
 }
 
 /// Tie this to the lifetime of the SDL window and its main-thread event pump.
-pub(crate) struct StartupInput {
+pub struct StartupInput {
     pads: [Option<Pad>; PORTS],
     gamepads: sdl3::GamepadSubsystem,
     publish_pad: PublishPad,
@@ -236,7 +236,7 @@ pub(crate) struct StartupInput {
 }
 
 impl StartupInput {
-    pub(crate) fn new(sdl: &sdl3::Sdl, window: &Window) -> anyhow::Result<Self> {
+    pub fn new(sdl: &sdl3::Sdl, window: &Window) -> anyhow::Result<Self> {
         use anyhow::Context;
         anyhow::ensure!(
             unsafe { sdl3::sys::init::SDL_IsMainThread() },
@@ -338,7 +338,7 @@ impl StartupInput {
         }
     }
 
-    pub(crate) fn handle_event(&mut self, event: &Event) -> anyhow::Result<()> {
+    pub fn handle_event(&mut self, event: &Event) -> anyhow::Result<()> {
         if self.closed {
             return Ok(());
         }
@@ -523,7 +523,7 @@ impl StartupInput {
     }
 
     /// Call after draining this window's events. SDL owns event pumping.
-    pub(crate) fn finish_pump(&mut self, window: &Window) {
+    pub fn finish_pump(&mut self, window: &Window) {
         let mouse_wanted =
             self.focused && !self.closed && self.mouse_open.is_some_and(|query| unsafe { query() });
         unsafe {
@@ -543,7 +543,7 @@ impl StartupInput {
     }
 
     /// Call on the SDL main thread before destroying the window.
-    pub(crate) fn close(&mut self) {
+    pub fn close(&mut self) {
         if self.closed {
             return;
         }

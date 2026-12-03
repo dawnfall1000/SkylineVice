@@ -553,7 +553,7 @@ def nearest(row, repo):
                   (r'audioout2','av/audio_out2.rs'), (r'02F38DC0|marker|completion','sched/startup_row180_completion.rs'))
     shape = row['sink']+' '+row['kind']+' '+row['agc_import']
     for pat,name in candidates:
-        if re.search(pat,shape,re.I) and (paths := sorted(root.rglob(name))):
+        if re.search(pat,shape,re.I) and (paths := sorted(root.rglob(name)) or sorted((repo/'crates/sv-av/src').rglob(name.rsplit('/',1)[-1]))):
             return paths[0].relative_to(repo).as_posix()+' (shape match)'
     return 'unmatched'
 

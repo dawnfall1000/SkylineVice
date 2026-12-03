@@ -68,7 +68,7 @@ pub(crate) fn prepare(sdl: &sdl3::Sdl) -> Result<(), sdl3::Error> {
 }
 
 // Host C ABI on both sides. Guest SysV thunks and SDK structures stay in AnyPS5.
-type Render = unsafe extern "C" fn(*mut c_void, *mut u8, i32);
+pub type Render = unsafe extern "C" fn(*mut c_void, *mut u8, i32);
 
 struct Playback {
     stream: *mut SDL_AudioStream,
@@ -141,7 +141,6 @@ unsafe extern "C" fn refill(
 /// route. SDL converts from the app format to the endpoint format and channel layout.
 ///
 /// The callback context must stay valid through close. SDL starts the stream paused.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out2_open(
     render: Option<Render>,
     context: *mut c_void,
@@ -190,7 +189,6 @@ pub unsafe extern "C" fn skylinevice_audio_out2_open(
 }
 
 /// Start a valid paused handle after the provider has published it to the callback.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out2_start(handle: *mut c_void) -> i32 {
     let ready = AUDIO_READY.lock().expect("SDL audio owner lock");
     if !*ready {
@@ -210,7 +208,6 @@ pub unsafe extern "C" fn skylinevice_audio_out2_start(handle: *mut c_void) -> i3
 }
 
 /// Close a valid handle once, with the provider's callback mutex unlocked.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn skylinevice_audio_out2_close(handle: *mut c_void) {
     let playback = handle.cast::<Playback>();
     // SDL joins any in-flight use of the callback before returning from destroy.
