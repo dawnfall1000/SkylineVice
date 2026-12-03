@@ -57,7 +57,10 @@ def tables():
     out = {}
     for name in ('TEXTURE_RETURNS', 'BUFFER_RETURNS'):
         m = re.search(r'const ' + name + r': &\[u32\] = &\[(.*?)\];', src, re.S)
-        out[name] = {int(x.replace('_', ''), 16) for x in re.findall(r'0x([0-9a-fA-F_]+)', m.group(1))}
+        if m is None:
+            raise ValueError(f'missing keyedtarget table {name}')
+        body = re.sub(r'//[^\n]*', '', m.group(1))
+        out[name] = {int(x.replace('_', ''), 16) for x in re.findall(r'0x([0-9a-fA-F_]+)', body)}
     return out
 
 
@@ -78,7 +81,11 @@ def classify_static(r, T):
     sink = hexs(r['sink'])
     sink_hook = bool(sink and not r['sink'].startswith('AGC') and patched(sink, 5))
     site = patched(va, k)
-    ret = va + 4
+    # The return word follows the entire E8 rel32, not the last byte of it.
+    # Restrict this lookup to original, verified direct calls to the factory.
+    original_call = rel(va, 5)
+    ret = (va + 5 if original_call[:1] == b'\xe8' and len(original_call) == 5
+           and va + 5 + struct.unpack_from('<i', original_call, 1)[0] == sink else None)
     notes = r['notes'].lower()
     if r['coverage'] == 'guarded' or 'ud2' in notes or 'int41' in notes:
         return 'guarded', 'UD2/INT41 at the callsite (a guard is not a replacement)', 'open'
@@ -87,7 +94,7 @@ def classify_static(r, T):
     if sink == 0x0386A690 and 0x040C3AA0 <= va <= 0x040C3EF8 and patched(0x040C3EF8, 5):
         return 'native', ('stock build then native realization at the 040C3EF8 exit cut '
                           '(startup_transient_a9_aa.rs, seven A9-AA records); entry hook replays stock by design'), 'closed'
-    if sink in (0x0386A690, 0x0386BC10) and sink_hook:
+    if sink in (0x0386A690, 0x0386BC10) and sink_hook and ret is not None:
         tab = T['TEXTURE_RETURNS'] if sink == 0x0386A690 else T['BUFFER_RETURNS']
         if ret in tab:
             return 'native', f'entry hook admits return word {ret:08X} (keyedtarget table)', 'closed'
