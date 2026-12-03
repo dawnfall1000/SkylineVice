@@ -259,6 +259,7 @@ class Census:
             if val and is_code(val):
                 return val, 'ELF pointer table'
         if _has_fixup(slot):
+        if ida_fixup.contains_fixups(slot, 8):
             val = B.get_qword(slot)
             if val and is_code(val):
                 return val, 'IDA fixup'
