@@ -105,6 +105,11 @@ mod vk_device {
 mod vk_formats;
 #[path = "__POSTGROUP_MAP__"]
 mod startup_postgroup_map;
+// Mount the real frame module used by the witness trace without depending on
+// a separately built sv-frame rlib in this standalone rustc fixture.
+extern crate self as sv_frame;
+#[path = "__FRAME_COMMANDS__"]
+mod startup_frame_commands;
 #[path = "__WITNESS_TRACE__"]
 mod startup_witness_trace;
 #[path = "__OWNER__"]
@@ -227,6 +232,7 @@ def compile_fixture():
         FIXTURE.replace("__OWNER__", (SRC / "prim/startup_prim_texfamily.rs").as_posix())
         .replace("__FORMATS__", (ROOT / "crates/sv-vkcore/src/vk_formats.rs").as_posix())
         .replace("__POSTGROUP_MAP__", (SRC / "sched/startup_postgroup_map.rs").as_posix())
+        .replace("__FRAME_COMMANDS__", (ROOT / "crates/sv-frame/src/startup_frame_commands.rs").as_posix())
         .replace("__WITNESS_TRACE__", (SRC / "abi/startup_witness_trace.rs").as_posix()),
         encoding="utf-8",
     )

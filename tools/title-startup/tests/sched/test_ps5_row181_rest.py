@@ -32,6 +32,7 @@ PE = cut._pe
 def check_terrain_backing(read_elf, read_pe):
     """Qualify the still-stock terrain resource routes before enabling any new owner."""
     expected = {
+        0x0643DB9C: '488b0dd5dc370848890748894f08',  # Warmup's original interner key writes.
         0x0643DC22: 'e869ca42fd', 0x0643DC57: 'e834ca42fd', 0x0643DC8C: 'e8ffc942fd',
         0x0643DCD6: 'e8a5079102', 0x0643DD8F: 'e89c0b9102',
         0x0643E14D: 'e87edb78fb', 0x0643E184: 'e847db78fb', 0x0643E1BB: 'e810db78fb',
@@ -44,7 +45,7 @@ def check_terrain_backing(read_elf, read_pe):
         want = bytes.fromhex(raw)
         assert bytes(read_elf(PE(elf), len(want))) == want, f'ELF terrain shape anchor {elf:08x}'
         assert bytes(read_pe(PE(elf), len(want))) == want, f'PE terrain shape anchor {elf:08x}'
-    print(f'{len(expected)} keyed, atlas, BC and paged owner/publication anchors checked; BC roots, paged image and page table stay on their entry owners')
+    print(f'{len(expected)} terrain warmup, keyed, atlas, BC and paged anchors checked; BC roots, paged image and page table stay on their entry owners')
 
 
 def run(read_elf, read_pe):
@@ -72,7 +73,8 @@ def run(read_elf, read_pe):
             return bytes((good[0] ^ 1,)) + good[1:] if addr == rva else good
 
         try:
-            cut.install_row181_rest(bytearray(), scene, imports.__getitem__, lambda *a: writes.append(a), damaged)
+            cut.install_row181_rest(bytearray(), scene, imports.__getitem__, lambda *a: writes.append(a), damaged,
+                                    standalone_grid=True)
         except ValueError:
             assert not writes
         else:
@@ -103,7 +105,20 @@ def run(read_elf, read_pe):
     def stub(t):
         put(t.base, t.code)
 
-    CAP, STATUS, OUT, SAVED = data, data + 0x50, data + 0x80, data + 0xa0
+    assert {site for site, _ in cut.TERRAIN_UNLOWERED_CALLS} == {
+        0x0354AB6F, 0x0354AE19, 0x0354D139, 0x0354DB7B, 0x0354DE05, 0x0354DFAD, 0x0354E54F,
+    }
+    # Each emitted thunk ends in its own reject UD2. Only that exact RIP is
+    # recoverable during a negative case; unrelated faults still fail the test.
+    starts = sorted(target for target, _ in patches.values())
+    thunk_ends = dict(zip(starts, starts[1:] + [scene + len(code)]))
+    stop_type = C.WINFUNCTYPE(C.c_long, C.POINTER(C.c_void_p))
+    add_handler, remove_handler = kernel.AddVectoredExceptionHandler, kernel.RemoveVectoredExceptionHandler
+    add_handler.argtypes, add_handler.restype = (C.c_ulong, stop_type), C.c_void_p
+    remove_handler.argtypes, remove_handler.restype = (C.c_void_p,), C.c_ulong
+    CAP, STATUS, OUT, SAVED = data, data + 0x50, data + 0x80, data + 0xb0
+    WARM_CAP, OBJECT_CAP, OBJECT_RESULT = data + 0xc0, data + 0x100, data + 0x140
+    INTERN_CAP, INTERN_RESULT = data + 0x150, data + 0x178
     EPI = code_rva + 0x800
 
     def code_jump(src, dst):
@@ -123,6 +138,31 @@ def run(read_elf, read_pe):
         stub(h)
         return C.CFUNCTYPE(C.c_uint64)(base + code_rva)()
 
+    def expect_stop(site, args="", entry=None):
+        target = patches[PE(site)][0]
+        stop_at = thunk_ends[target] - 2
+        assert code[stop_at - scene:stop_at - scene + 2] == b"\x0f\x0b"
+        hits = []
+
+        @stop_type
+        def handler(info):
+            # EXCEPTION_POINTERS contains the exception record and x64 CONTEXT;
+            # Rip is at CONTEXT+0xf8. Leave all other faults unhandled.
+            rip = C.c_uint64.from_address(info[1] + 0xf8)
+            if C.c_uint32.from_address(info[0]).value != 0xc000001d or rip.value != base + stop_at:
+                return 0
+            hits.append(rip.value)
+            rip.value = base + EPI
+            return -1
+
+        handle = add_handler(1, handler)
+        assert handle
+        try:
+            call_at(site if entry is None else entry, args)
+        finally:
+            assert remove_handler(handle)
+        assert hits == [base + stop_at], f"missing focused stop at {site:#x}"
+
     try:
         put(scene, code)
         for rva, (target, raw) in patches.items():
@@ -131,16 +171,21 @@ def run(read_elf, read_pe):
         epi.rel("488905", OUT)
         epi.rel("48890d", OUT + 8)
         epi.rel("48893d", OUT + 16)
+        epi.rel("48891d", OUT + 24)
+        epi.rel("4c8935", OUT + 32)
         epi.rel("488b25", SAVED)
         epi.raw("415f415e415d415c5b5e5f5dc3")
         stub(epi)
-        for name, sym in cut._SYMBOLS.items():
-            target = code_rva + 0x1000 + tuple(cut._SYMBOLS).index(name) * 0x80
+        for index, (name, sym) in enumerate(cut._SYMBOLS.items()):
+            target = code_rva + 0x1000 + index * 0x80
             word(imports[sym], base + target)
             t = _Thunk(target)
-            t.rel("4c8d15", CAP)
+            t.rel("4c8d15", {"terrain_warmup": WARM_CAP, "terrain_object": OBJECT_CAP}.get(name, CAP))
             t.raw("49893a498972084989521049894a18488b042449894220")
-            t.rel("8b05", STATUS)
+            if name == "terrain_object":
+                t.rel("488b05", OBJECT_RESULT)
+            else:
+                t.rel("8b05", STATUS)
             t.raw("c3")
             stub(t)
         for fn in (0x03948FC0, 0x02C1F370, 0x08D4E790):
@@ -197,30 +242,104 @@ def run(read_elf, read_pe):
             assert actual == expected, (hex(status), actual, expected, hex(base), hex(returned), result(CAP, 4), result(OUT, 2))
         site, raw = cut.TERRAIN_WARMUP
         recipe_cell, recipe = PE(0x0C36C2B0), data + 0x600
-        put(recipe, bytes(32))
-        t = _Thunk(PE(0x0643DBB3))
-        t.rel("488905", recipe_cell)  # Original DBBB publication without the unrelated constant load.
-        t.rel("e9", EPI)
+        native_effect = data + 0x3000
+        vertex = 0x1234567887654321
+        word(PE(0x0E7BB878), vertex)
+        put(PE(0x09ABCB70), read_elf(PE(0x09ABCB70), 16))
+        cont, end = site + len(bytes.fromhex(raw)), 0x0643DBC2
+        put(PE(cont), read_elf(PE(cont), end - cont))
+        code_jump(PE(end), EPI)
+        t = _Thunk(PE(0x0252DC90))
+        t.rel("4c8d15", INTERN_CAP)
+        t.raw("49893a498952084d894210488b042449894218")  # RDI, RDX, R8, original return word
+        t.rel("488b05", INTERN_RESULT)
+        t.raw("c3")
         stub(t)
         h = _Thunk(code_rva + 0x700)
         h.rel("488d3d", recipe)
         h.rel("4c8d05", stub_effect)
         h.rel("e9", PE(site))
         stub(h)
-        put(stub_effect + 0xc68, struct.pack("<Q", 0x1881))
-        t = _Thunk(PE(site + len(bytes.fromhex(raw))))
-        t.raw("4889d0")  # The first dereference on the stock arm really ran.
-        t.rel("e9", EPI)
-        stub(t)
-        for status, expected in ((0, 0x1881), (1, 0)):
+        warm_entry, warm_args = code_rva + 0x700 - 0x10000, "b903000000be0f090000"
+        for status, effect in ((0, stub_effect), (1, native_effect)):
+            index = status + 1
+            words, passes = data + 0x4000 + status * 0x100, data + 0x4200 + status * 0x100
+            handle, record = base + data + 0x4400 + status * 8, base + data + 0x4500 + status * 8
+            word(effect + 0xc68, base + words)
+            word(effect + 0xc78, base + passes)
+            put(words + 3 * 4, struct.pack("<I", index << 15))
+            word(passes + index * 8, handle)
+            word(INTERN_RESULT, record)
+            word(OBJECT_RESULT, base + native_effect)
+            word(OBJECT_CAP, 0)
             word(STATUS, status)
             word(recipe_cell, 0x7777)
+            put(recipe, bytes(32))
             put(recipe + 0x16, b"\x5a")
-            assert call_at(code_rva + 0x700 - 0x10000) == expected
-            assert result(CAP, 2) == (base, base + recipe)
-            assert result(recipe_cell, 1)[0] == (0 if status else 0x7777)
-            assert C.string_at(base + recipe + 0x16, 1) == (b"\x11" if status else b"\x5a")
-        print("synthetic x64: terrain lookup stock/native, first/missing selectors, exact zero-technique branch and warmup publication")
+            assert call_at(warm_entry, warm_args) == record
+            assert result(WARM_CAP, 2) == (base, base + recipe)
+            assert result(OBJECT_CAP, 1)[0] == (base if status else 0)
+            assert result(INTERN_CAP, 4) == (base + recipe, base + words, base + effect, base + PE(0x0643DBB3))
+            assert result(recipe, 2) == (handle, vertex)
+            assert C.string_at(base + recipe + 0x16, 1) == b"\x11"
+            assert result(recipe_cell, 1)[0] == record
+        for status, obj in ((1, 0), (1, 1), (2, base + native_effect)):
+            word(STATUS, status)
+            word(OBJECT_RESULT, obj)
+            word(INTERN_CAP, 0)
+            word(recipe_cell, 0x7777)
+            put(recipe + 0x16, b"\x5a")
+            expect_stop(site, warm_args, entry=warm_entry)
+            assert result(INTERN_CAP, 1)[0] == 0
+            assert result(recipe_cell, 1)[0] == 0x7777
+            assert C.string_at(base + recipe + 0x16, 1) == b"\x5a"
+
+        effect_cell = PE(0x0C36C290)
+        word(effect_cell, base + stub_effect)
+        for site, raw, move in cut.TERRAIN_OBJECT_READS:
+            code_jump(PE(site + len(bytes.fromhex(raw))), EPI)
+            output = {"4889c3": 3, "4989c6": 4}[move]
+            for obj, expected in ((0, base + stub_effect), (base + native_effect, base + native_effect)):
+                word(OBJECT_RESULT, obj)
+                word(OBJECT_CAP, 0)
+                assert call_at(site, "b877665544") == 0x44556677  # RAX survives both paths.
+                assert result(OBJECT_CAP, 1)[0] == base
+                assert result(OUT, 5)[output] == expected
+                assert result(effect_cell, 1)[0] == base + stub_effect
+            word(OBJECT_RESULT, 1)
+            expect_stop(site)
+
+        site, raw = cut.TERRAIN_RECORD_READ
+        code_jump(PE(site + len(bytes.fromhex(raw))), EPI)
+        word(STATUS, 0)
+        for record in (0x1234, base + data + 0x4500):
+            word(recipe_cell, record)
+            word(CAP, 0)
+            call_at(site, "b9ccbbaa99")
+            assert result(CAP, 1)[0] == base
+            assert result(OUT, 2)[1] == record
+        word(STATUS, 2)
+        expect_stop(site)
+
+        for site, raw in cut.TERRAIN_UNLOWERED_CALLS:
+            cont = PE(site + 5)
+            stock = site + 5 + struct.unpack_from("<i", bytes.fromhex(raw), 1)[0]
+            code_jump(cont, EPI)
+            t = _Thunk(PE(stock))
+            t.rel("48893d", INTERN_CAP)
+            t.raw("b844330000c3")
+            stub(t)
+            args = "bf78563412"
+            word(STATUS, 0)
+            word(INTERN_CAP, 0)
+            assert call_at(site, args) == 0x3344
+            assert result(INTERN_CAP, 1)[0] == 0x12345678
+            for status in (0x13d27, 0x20000):
+                word(STATUS, status)
+                word(INTERN_CAP, 0)
+                expect_stop(site, args)
+                assert result(INTERN_CAP, 1)[0] == 0
+        print("synthetic x64: terrain lookup/selectors, stock/native warmup interning and publication, object/record readers and seven focused dispatch stops")
         for site, _, idx, rejoin, _, caller in cut.SCANS:
             code_jump(PE(rejoin), EPI)
             word(STATUS, 0x12d)
