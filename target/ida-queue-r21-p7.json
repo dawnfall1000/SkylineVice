@@ -1,0 +1,57 @@
+{
+  "database": "_decomp/ps5-retail/retail.i64",
+  "mapping": "PE RVA = ELF VA + 0x10000",
+  "applied": false,
+  "package": "r21-p7",
+  "entries": [
+    {
+      "elf_va": "0x00129BB0",
+      "name": "FlushRetailPendingDrawState",
+      "action": "propose_name_preserve_existing_meaningful_name",
+      "expected_elf_head_hex": "554889e541574156",
+      "evidence": "25 direct callers, all draw/dispatch emitters (0006E830, 0008DF30, 00074A50, 0001F280, 00300190, 0009B250 pass bodies, 002Cxxxx..0031xxxx pass bodies). Reads dirty=rsi|ctx+20|ctx+123B0, packs CX/UC/SH register lists out of ctx into the DCB at ctx+12610, drains ctx+1E690 deferred ops via 000227E0, tail-jumps to 002EC680 at 0012B07D.",
+      "limit": "Name already used by census/handoff-r19-c; read-only static walk, no boot."
+    },
+    {
+      "elf_va": "0x002EC680",
+      "name": "BindRetailShaderResourceTables",
+      "action": "propose_name",
+      "expected_elf_head_hex": "554889e541574156",
+      "evidence": "14 callers, tail target of FlushRetailPendingDrawState. Releases legacy SH table refs ([ctx+1E6E8+8*i]) and packs SH user-data through 00129840/001299B0.",
+      "limit": "Candidate name (inferred from callee set 00129840 SetShRegisterRange + payload address, 001299B0 table release)."
+    },
+    {
+      "elf_va": "0x00129840",
+      "name": "WriteShRegisterRangeWithPayload",
+      "action": "propose_name",
+      "expected_elf_head_hex": "554889e541574156415453",
+      "evidence": "rdi=ctx+12610 DCB writer, sil=table kind, rdx=record (+2 flags, +3 count, +8 first reg); calls sceAgcCbSetShRegisterRangeDirect (129898/1298DA) and sceAgcGetDataPacketPayloadAddress_0090 (1298EB); shadow count at rdi+4*kind+0xC118.",
+      "limit": "Candidate name."
+    },
+    {
+      "elf_va": "0x001299B0",
+      "name": "ReleaseShTableRefcount",
+      "action": "propose_name",
+      "evidence": "refcount decrement on legacy storage ([rcx+rax+0x20]) of [rdi+kind*8+0xC1A0].",
+      "limit": "Candidate; head only read, not fully walked."
+    },
+    {
+      "elf_va": "0x00129D74",
+      "name": "inline: ctx+1E690 deferred count read in flush",
+      "action": "comment",
+      "evidence": "Deferred-op drain; native emitter scope refuses (stop) when nonzero."
+    },
+    {
+      "elf_va": "0x0012B07D",
+      "name": "inline: flush tail jmp to 002EC680",
+      "action": "comment",
+      "evidence": "e9 rel32; why unwound chains show 002EC680 directly under 0006E830."
+    },
+    {
+      "elf_va": "0x0006EB50",
+      "name": "inline: DrawAuto SetNumInstances",
+      "action": "comment",
+      "evidence": "sceAgcDcbSetNumInstances + sceAgcDcbSetUcRegisterDirect (0006EB7B) tail of 0006E830; bypassed by DRAW-AUTO native entry."
+    }
+  ]
+}

@@ -256,6 +256,8 @@ mod startup_reader_chokes;
 mod startup_packed_scene_reader;
 #[path = "prim/startup_reader_draws.rs"]
 mod startup_reader_draws;
+#[path = "prim/startup_state_flush.rs"]
+mod startup_state_flush;
 #[path = "ui/startup_menu_providers.rs"]
 mod startup_ui_menu_graphics;
 mod startup_menu_providers {
