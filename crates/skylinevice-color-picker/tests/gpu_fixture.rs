@@ -21,7 +21,7 @@ struct Gpu {
 }
 
 impl Gpu {
-    fn new() -> Result<Self> {
+    fn new(requires_graphics: bool) -> Result<Self> {
         let entry = unsafe { Entry::load()? };
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
         let instance = unsafe {
@@ -40,9 +40,13 @@ impl Gpu {
         let physical = best.context("no discrete device")?;
         let props = unsafe { instance.get_physical_device_properties(physical) };
         println!("using: {}", props.device_name_as_c_str().unwrap().to_string_lossy());
+        let mut flags = vk::QueueFlags::COMPUTE | vk::QueueFlags::TRANSFER;
+        if requires_graphics {
+            flags |= vk::QueueFlags::GRAPHICS;
+        }
         let family = unsafe { instance.get_physical_device_queue_family_properties(physical) }
             .iter()
-            .position(|q| q.queue_flags.contains(vk::QueueFlags::COMPUTE | vk::QueueFlags::TRANSFER))
+            .position(|q| q.queue_flags.contains(flags))
             .context("no compute queue")? as u32;
         let prio = [1.0f32];
         let qci = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&prio)];
@@ -101,7 +105,7 @@ impl Gpu {
         Ok(out)
     }
 
-    fn image(&self, format: vk::Format, w: u32, h: u32) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
+    fn image(&self, format: vk::Format, aspect: vk::ImageAspectFlags, w: u32, h: u32) -> Result<(vk::Image, vk::DeviceMemory, vk::ImageView)> {
         let image = unsafe {
             self.device.create_image(
                 &vk::ImageCreateInfo::default()
@@ -135,7 +139,7 @@ impl Gpu {
                     .format(format)
                     .subresource_range(
                         vk::ImageSubresourceRange::default()
-                            .aspect_mask(vk::ImageAspectFlags::COLOR)
+                            .aspect_mask(aspect)
                             .level_count(1)
                             .layer_count(1),
                     ),
@@ -195,6 +199,7 @@ fn transition(
     device: &Device,
     cmd: vk::CommandBuffer,
     image: vk::Image,
+    aspect: vk::ImageAspectFlags,
     from: vk::ImageLayout,
     to: vk::ImageLayout,
     (ss, sa): (vk::PipelineStageFlags2, vk::AccessFlags2),
@@ -211,7 +216,7 @@ fn transition(
         .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
         .image(image)
         .subresource_range(
-            vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+            vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(1).layer_count(1),
         );
     unsafe {
         device.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().image_memory_barriers(std::slice::from_ref(&b)))
@@ -248,7 +253,22 @@ const SENTINEL: u32 = 0xdead_beef;
 #[test]
 #[ignore = "requires a Vulkan device (RTX 5080 in the survey)"]
 fn color_picker_gpu_fixture() -> Result<()> {
-    let gpu = Gpu::new()?;
+    run_color_picker_gpu_fixture(false)
+}
+
+#[test]
+#[ignore = "requires a Vulkan device"]
+fn color_picker_retail_formats_gpu_fixture() -> Result<()> {
+    run_color_picker_gpu_fixture(true)
+}
+
+fn decode_srgb_byte(encoded: u8) -> f32 {
+    let x = f32::from(encoded) / 255.0;
+    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+}
+
+fn run_color_picker_gpu_fixture(retail_formats: bool) -> Result<()> {
+    let gpu = Gpu::new(retail_formats)?;
     let pipelines = Pipelines::new(&gpu.device)?;
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST;
     let (tbuf, _tmem) = gpu.buffer(u64::from(TABLE_DWORDS) * 4, usage, false)?;
@@ -296,6 +316,8 @@ fn color_picker_gpu_fixture() -> Result<()> {
     let height = TILE as u32;
     let mut color = vec![[0f32; 4]; (width * height) as usize];
     let mut depth = vec![0f32; (width * height) as usize];
+    let mut srgb_bytes = vec![[0u8; 4]; color.len()];
+    let mut d16_words = vec![0u16; depth.len()];
     let mut records = vec![];
     let mut tile_color = vec![vec![[0f32; 3]; TILE * TILE]; MAX_TILES as usize];
     let mut tile_depth = vec![vec![0f32; TILE * TILE]; MAX_TILES as usize];
@@ -308,11 +330,22 @@ fn color_picker_gpu_fixture() -> Result<()> {
             let c = [jitter(base[0], &mut rng), jitter(base[1], &mut rng), jitter(base[2], &mut rng)];
             // kind 0: no pixel has depth (empty tile); others: ~80% valid.
             let d = if kind == 0 { 0.0 } else if rng.unit() < 0.8 { 0.05 + rng.unit() } else { 0.0 };
-            tile_color[g][i] = c;
-            tile_depth[g][i] = d;
             let px = (g * TILE + x) + y * width as usize;
-            color[px] = [c[0], c[1], c[2], 1.0];
-            depth[px] = d;
+            if retail_formats {
+                let rgb = c.map(|v| (v * 255.0).round() as u8);
+                srgb_bytes[px] = [rgb[0], rgb[1], rgb[2], 255];
+                // A few valid pixels use the lowest nonzero D16 code. Kind 0
+                // remains wholly empty to exercise the exact zero/fallback path.
+                let code = if d > 0.0 && i % 2 == 0 { 1 } else { (d * 65535.0).round() as u16 };
+                d16_words[px] = code;
+                tile_color[g][i] = rgb.map(decode_srgb_byte);
+                tile_depth[g][i] = f32::from(code) / 65535.0;
+            } else {
+                color[px] = [c[0], c[1], c[2], 1.0];
+                depth[px] = d;
+                tile_color[g][i] = c;
+                tile_depth[g][i] = d;
+            }
         }
         let fallback = 0xff00_0000 | (rng.next() & 0x00ff_ffff);
         let rec = match kind {
@@ -338,24 +371,32 @@ fn color_picker_gpu_fixture() -> Result<()> {
     seen.dedup();
     assert_eq!(seen.len(), records.len());
 
-    let (cimg, _cm, cview) = gpu.image(vk::Format::R32G32B32A32_SFLOAT, width, height)?;
-    let (dimg, _dm, dview) = gpu.image(vk::Format::R32_SFLOAT, width, height)?;
+    let color_aspect = vk::ImageAspectFlags::COLOR;
+    let (cf, df, depth_aspect, color_data, depth_data) = if retail_formats {
+        (vk::Format::R8G8B8A8_SRGB, vk::Format::D16_UNORM, vk::ImageAspectFlags::DEPTH,
+         bytes_of(&srgb_bytes), bytes_of(&d16_words))
+    } else {
+        (vk::Format::R32G32B32A32_SFLOAT, vk::Format::R32_SFLOAT, color_aspect,
+         bytes_of(&color), bytes_of(&depth))
+    };
+    let (cimg, cm, cview) = gpu.image(cf, color_aspect, width, height)?;
+    let (dimg, dm, dview) = gpu.image(df, depth_aspect, width, height)?;
     let up = vk::BufferUsageFlags::TRANSFER_SRC;
-    let (cs, csm) = gpu.buffer(u64::from(width * height) * 16, up, true)?;
-    let (ds, dsm) = gpu.buffer(u64::from(width * height) * 4, up, true)?;
-    gpu.write(csm, bytes_of(&color))?;
-    gpu.write(dsm, bytes_of(&depth))?;
-    let copy = vk::BufferImageCopy::default()
-        .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
-        .image_extent(vk::Extent3D { width, height, depth: 1 });
+    let (cs, csm) = gpu.buffer(color_data.len() as u64, up, true)?;
+    let (ds, dsm) = gpu.buffer(depth_data.len() as u64, up, true)?;
+    gpu.write(csm, color_data)?;
+    gpu.write(dsm, depth_data)?;
     gpu.submit(|cmd| {
         let none = (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE);
         let xfer = (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE);
         let read = (vk::PipelineStageFlags2::COMPUTE_SHADER, vk::AccessFlags2::SHADER_SAMPLED_READ);
-        for (img, buf) in [(cimg, cs), (dimg, ds)] {
-            transition(&gpu.device, cmd, img, vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL, none, xfer);
+        for (img, buf, aspect) in [(cimg, cs, color_aspect), (dimg, ds, depth_aspect)] {
+            let copy = vk::BufferImageCopy::default()
+                .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(aspect).layer_count(1))
+                .image_extent(vk::Extent3D { width, height, depth: 1 });
+            transition(&gpu.device, cmd, img, aspect, vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL, none, xfer);
             unsafe { gpu.device.cmd_copy_buffer_to_image(cmd, buf, img, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &[copy]) };
-            transition(&gpu.device, cmd, img, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, xfer, read);
+            transition(&gpu.device, cmd, img, aspect, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, xfer, read);
         }
         Ok(())
     })?;
@@ -392,8 +433,11 @@ fn color_picker_gpu_fixture() -> Result<()> {
             continue; // dropped out-of-range store: checked below as untouched
         };
         let _ = expect;
-        let tolerance = if path == Path::OutsideClamped { 1 } else { 0 };
         for sh in [0, 8, 16, 24] {
+            // Fixed-function sRGB decode can round differently from the CPU.
+            // The fallback/alpha bytes are still exact.
+            let tolerance = u32::from(sh < 24 &&
+                (path == Path::OutsideClamped || retail_formats && path == Path::Mean));
             let (a, e) = ((actual >> sh) & 0xff, (want[rec.dest as usize] >> sh) & 0xff);
             let diff = a.abs_diff(e);
             worst = worst.max(diff);
@@ -416,6 +460,20 @@ fn color_picker_gpu_fixture() -> Result<()> {
         gpu.instance.get_physical_device_properties2(gpu.physical, &mut p2);
         println!("subgroup size {} (programs use no subgroup operations)", sg.subgroup_size);
         gpu.device.device_wait_idle()?;
+        drop(rpackage);
+        drop(package);
+        drop(pipelines);
+        for (img, mem, view) in [(cimg, cm, cview), (dimg, dm, dview)] {
+            gpu.device.destroy_image_view(view, None);
+            gpu.device.destroy_image(img, None);
+            gpu.device.free_memory(mem, None);
+        }
+        for (buf, mem) in [(cs, csm), (ds, dsm), (rbuf, rmem), (recbuf, recmem), (tbuf, _tmem), (sbuf, smem)] {
+            gpu.device.destroy_buffer(buf, None);
+            gpu.device.free_memory(mem, None);
+        }
+        gpu.device.destroy_device(None);
+        gpu.instance.destroy_instance(None);
     }
     Ok(())
 }
