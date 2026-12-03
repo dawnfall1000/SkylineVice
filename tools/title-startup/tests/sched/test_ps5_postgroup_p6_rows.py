@@ -146,14 +146,17 @@ def fixture_thunk():
 def scratch_attach(scratch, dll):
     scratch.mkdir(parents=True, exist_ok=True)
     source = (ROOT / 'tools/title-startup/installers/abi/attach_ps5_arena.py').read_text(encoding='utf-8')
-    imp = 'from installers.sched.attach_ps5_postgroup_sites import EXPORTS as POSTGROUP_SITES, install_postgroup_sites\n'
-    assert source.count(imp) == 1
-    source = source.replace(imp, imp + 'from installers.sched.attach_ps5_postgroup_p6_rows import EXPORTS as POSTGROUP_P6, install_postgroup_p6_rows\n')
-    assert source.count('+ POSTGROUP_MAP + AMBIENT_COMPUTE') == 1
-    source = source.replace('+ POSTGROUP_MAP + AMBIENT_COMPUTE', '+ POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE')
+    name_tuple = '+ POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE'
     call = '    install_postgroup_map(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n'
-    assert source.count(call) == 1
-    source = source.replace(call, call + '    install_postgroup_p6_rows(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n')
+    p6_call = '    install_postgroup_p6_rows(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n'
+    if name_tuple in source:
+        assert source.count(name_tuple) == source.count(call + p6_call) == 1
+    else:
+        imp = 'from installers.sched.attach_ps5_postgroup_sites import EXPORTS as POSTGROUP_SITES, install_postgroup_sites\n'
+        assert source.count(imp) == source.count('+ POSTGROUP_MAP + AMBIENT_COMPUTE') == source.count(call) == 1
+        source = source.replace(imp, imp + 'from installers.sched.attach_ps5_postgroup_p6_rows import EXPORTS as POSTGROUP_P6, install_postgroup_p6_rows\n')
+        source = source.replace('+ POSTGROUP_MAP + AMBIENT_COMPUTE', name_tuple)
+        source = source.replace(call, call + p6_call)
     script, out = scratch / 'attach_scratch.py', scratch / 'p6-rows.exe'
     script.write_text(source, encoding='utf-8')
     out.unlink(missing_ok=True)
