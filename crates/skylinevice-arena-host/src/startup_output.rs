@@ -215,6 +215,8 @@ pub(crate) use sv_effects::startup_effect_registry;
 pub(crate) mod startup_effect_params;
 #[path = "sched/startup_row180_tail.rs"]
 mod startup_row180_tail;
+#[path = "abi/startup_unlit_publication.rs"]
+mod startup_unlit_publication;
 #[path = "sched/startup_row180_weathering.rs"]
 pub(crate) mod startup_row180_weathering;
 #[path = "sched/startup_row180_weathering2.rs"]

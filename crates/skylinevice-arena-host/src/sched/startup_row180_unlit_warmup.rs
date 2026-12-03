@@ -1,13 +1,13 @@
 //! Native publication and CPU configuration warmup for the row-180 unlit `im` lane.
 use super::{
-    DepthOnlyState, RasterPreset, StartupColorState, WORKER_CONTEXT, effect_bridge_result,
-    skylinevice_bind_startup_unlit_draw,
+    effect_bridge_result,
     startup_row180_passtables::selected_pass,
 };
+use crate::startup_fixed_state_presets::{DepthOnlyState, RasterPreset, StartupColorState};
 use crate::sched::effect_services::{effect_readiness, retain_effect};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use anyhow::{Context, Result, ensure};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 const SHIFT: usize = 0x10000;
 const PUBLISH_RETURN: usize = SHIFT + 0x06f6_53b8;
@@ -75,10 +75,10 @@ fn mounted_passes(ready: &EffectReadiness) -> Result<(u8, Vec<Pass>)> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Fixed {
-    color: StartupColorState,
-    depth: DepthOnlyState,
-    raster: RasterPreset,
+pub(crate) struct Fixed {
+    pub(crate) color: StartupColorState,
+    pub(crate) depth: DepthOnlyState,
+    pub(crate) raster: RasterPreset,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,56 +107,52 @@ fn exact_return(image: usize, actual: usize, expected: usize) -> bool {
     image != 0 && actual.checked_sub(image) == Some(expected)
 }
 
+/// The original publication guard spans the one direct arena bind and the final stores.
+/// Dropping an uncommitted value never publishes the selector or cell.
+pub(crate) struct PendingUnlit {
+    owner: MutexGuard<'static, Option<Publication>>,
+    image: usize,
+    cell: *mut usize,
+    selector: u8,
+    effect: usize,
+    readiness: Arc<EffectReadiness>,
+    passes: Vec<Pass>,
+}
+
 /// # Safety
 /// Only the inline replacement at ELF 02F36BFC passes the title mapping and return.
-#[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_row180_unlit_publish(image: usize, ret: usize) -> bool {
-    effect_bridge_result("row180 unlit publication", || {
-        ensure!(
-            exact_return(image, ret, PUBLISH_RETURN),
-            "foreign unlit writer"
-        );
-        let mut owner = OWNER.lock().ok().context("unlit owner lock poisoned")?;
-        let cell = (image + CELL) as *mut usize;
-        ensure!(
-            owner.is_none() && unsafe { cell.read() } == 0,
-            "unlit effect already published"
-        );
-        let readiness = effect_readiness("im")?;
-        let (selector, passes) = mounted_passes(&readiness)?;
-        let effect = retain_effect(image, "im", &[(TECHNIQUE, 1)])?;
-        let (retained, _, _) = selected_pass(image, effect, selector.into(), 0)
-            .context("unlit effect table did not retain the selected technique")?;
-        ensure!(
-            Arc::ptr_eq(&readiness, &retained),
-            "unlit table belongs to another mount"
-        );
-        ensure!(
-            skylinevice_bind_startup_unlit_draw(),
-            "original native unlit owner refused"
-        );
-        let fixed = WORKER_CONTEXT.with_borrow(|ctx| -> Result<_> {
-            let states = ctx
-                .sampler_and_blend
-                .as_ref()
-                .context("missing unlit state owner")?;
-            let draw = states
-                .unlit_draw
-                .as_ref()
-                .context("unlit state was not bound")?;
-            ensure!(
-                draw.technique == Some(usize::from(selector)),
-                "unlit FXDB selector mismatch"
-            );
-            Ok(Fixed {
-                color: *states
-                    .default_colors
-                    .get(draw.color)
-                    .context("missing unlit color state")?,
-                depth: draw.depth,
-                raster: draw.raster,
-            })
-        })?;
+pub(crate) unsafe fn prepare_unlit(image: usize, ret: usize) -> Result<PendingUnlit> {
+    ensure!(
+        exact_return(image, ret, PUBLISH_RETURN),
+        "foreign unlit writer"
+    );
+    let owner = OWNER.lock().ok().context("unlit owner lock poisoned")?;
+    let cell = (image + CELL) as *mut usize;
+    ensure!(
+        owner.is_none() && unsafe { cell.read() } == 0,
+        "unlit effect already published"
+    );
+    let readiness = effect_readiness("im")?;
+    let (selector, passes) = mounted_passes(&readiness)?;
+    let effect = retain_effect(image, "im", &[(TECHNIQUE, 1)])?;
+    let (retained, _, _) = selected_pass(image, effect, selector.into(), 0)
+        .context("unlit effect table did not retain the selected technique")?;
+    ensure!(
+        Arc::ptr_eq(&readiness, &retained),
+        "unlit table belongs to another mount"
+    );
+    Ok(PendingUnlit { owner, image, cell, selector, effect, readiness, passes })
+}
+
+impl PendingUnlit {
+    pub(crate) fn selector(&self) -> u8 {
+        self.selector
+    }
+
+    /// # Safety
+    /// The mapped guest spans passed to `prepare_unlit` must still be writable.
+    pub(crate) unsafe fn publish(self, fixed: Fixed) {
+        let Self { mut owner, image, cell, selector, effect, readiness, passes } = self;
         *owner = Some(Publication {
             image,
             effect,
@@ -175,9 +171,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_unlit_publish(image: usize, ret
         eprintln!(
             "ENGINE_ROW180_UNLIT_EFFECT cell={cell:p} object={effect:#x} selector={selector:02x}"
         );
-        Ok(())
-    })
-    .is_some()
+    }
 }
 
 fn layout_identity(image: usize, record: &[u8; 0x68]) -> Result<u64> {
