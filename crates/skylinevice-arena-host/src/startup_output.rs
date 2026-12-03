@@ -1949,9 +1949,12 @@ impl StartupFirstFrame {
     fn abandon_primary(&mut self) {
         self.frame_capture.take();
         if let Some((output, primary)) = self.primary.take() {
-            self.next_frame = None;
-            output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-                .abandon_primary_after_error(&mut self.commands, primary.lease);
+            if let Err(error) = output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+                .abandon_primary(&mut self.commands, primary.lease)
+            {
+                self.next_frame = None;
+                eprintln!("SkylineVice failed to abandon primary: {error:#}");
+            }
         }
     }
 
@@ -1959,16 +1962,22 @@ impl StartupFirstFrame {
         ensure!(self.commands.active().is_some_and(|active| active.key() == recording),
             "rollback requires the matching frame recording");
         self.frame_capture.take();
-        if let Some((_, primary)) = &self.primary {
+        let result = if let Some((_, primary)) = &self.primary {
             ensure!(primary.lease.frame() == recording, "primary lease belongs to another frame");
             let (output, primary) = self.primary.take().unwrap();
-            self.next_frame = None;
             output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
                 .abandon_primary(&mut self.commands, primary.lease)
         } else {
+            sv_frame::startup_sync_owner::on_primary_aborted();
             // The producer has stopped recording on this owner thread.
             unsafe { self.commands.abort(recording) }
+        };
+        // No title submit: retain the already authenticated same-epoch token
+        // and the previous real receipt. A recycle present is not a commit.
+        if result.is_err() {
+            self.next_frame = None;
         }
+        result
     }
 
     /// Returns the exact predecessor that is still in flight, if any.
@@ -2015,7 +2024,6 @@ impl StartupFirstFrame {
 
     fn submit_selected_primary(&mut self, image: *mut u8) -> Result<u64> {
         let (output, primary) = self.primary.take().context("missing selected primary lease")?;
-        self.next_frame = None;
         let image_index = primary.lease.image_index();
         let output_generation = primary.lease.generation();
         let primary_image = primary.image;
@@ -2023,6 +2031,9 @@ impl StartupFirstFrame {
             output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
                 .submit_and_present_primary(&mut self.commands, primary, image)
         }?;
+        // An accepted title queue submit consumes the retry token even if
+        // the WSI present failed. Only a genuine successful flip advances it.
+        self.next_frame = None;
         let presented = matches!(result.present(), Ok(PresentResult::Presented));
         let submitted = result.submitted();
         if !presented || trace_renderer_frame(submitted.key().epoch()) {
@@ -4728,6 +4739,12 @@ unsafe fn begin_owned_frame(
             let primary = context.primary_output.as_ref().context("missing prior output owner")?;
             if let Some(predecessor) = frame.poll_regular_predecessor(primary, epoch)? {
                 log_begin_decline(epoch, Some(predecessor), "previous frame fence unsignalled");
+                return Ok(false);
+            }
+            if !primary.lock().map_err(|_| anyhow::anyhow!("regular output lock poisoned"))?
+                .poll_abandoned_primary()?
+            {
+                log_begin_decline(epoch, None, "abandoned primary acquire still recycling");
                 return Ok(false);
             }
             capture_output = Some(primary);

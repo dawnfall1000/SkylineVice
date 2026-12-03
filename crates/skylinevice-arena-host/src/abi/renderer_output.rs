@@ -12,12 +12,12 @@ use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_frame_capture::{TitleFrameCapture, TitleFrameCaptureWindow};
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame};
 use crate::startup_frame_output::{
-    AcquireResult, AcquiredOutput, FrameOutput, OutputGeneration, PresentCompletion, Retirement,
+    AcquireResult, AcquiredOutput, FrameOutput, OutputGeneration, PresentCompletion,
     present_timing,
 };
 use crate::startup_targets::{PrimaryOutputTarget, StartupClear};
 use anyhow::{Context, Result, ensure};
-use ash::{Device, khr, vk};
+use ash::{Device, ext, khr, vk};
 use sdl3::video::Window;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -46,12 +46,14 @@ pub(crate) struct RendererOutput {
     loader: khr::surface::Instance,
     surface: vk::SurfaceKHR,
     swapchains: khr::swapchain::Device,
+    maintenance1: Option<ext::swapchain_maintenance1::Device>,
     swapchain: vk::SwapchainKHR,
     images: Vec<vk::Image>,
     views: Vec<vk::ImageView>,
     companion_views: Vec<vk::ImageView>,
     generation: u64,
     queue: vk::Queue,
+    queue_family: u32,
     frame_output: Option<FrameOutput>,
     capture_window: Option<TitleFrameCaptureWindow>,
     composition: Option<Arc<CompositionPipeline>>,
@@ -238,11 +240,14 @@ impl RendererOutput {
                     &self.device,
                     &self.swapchains,
                     self.queue,
+                    self.queue_family,
+                    self.maintenance1.clone(),
                     OutputGeneration {
                         swapchain: self.swapchain,
                         image_count: self.images.len(),
                         title_slot_count: self._primary.title_slot_count(),
                         generation,
+                        // Keep steady-state per-image semaphore reuse unchanged.
                         present_completion: PresentCompletion::Reacquire,
                     },
                 )?
@@ -514,21 +519,22 @@ impl RendererOutput {
             .frame_output
             .as_mut()
             .context("missing primary output synchronization")?;
-        output.abandon(lease)?;
-        let aborted = if commands
-            .active()
-            .is_some_and(|frame| frame.key() == lease.frame())
-        {
-            unsafe { commands.abort(lease.frame()) }
-        } else {
-            Ok(())
-        };
-        match output.retire(commands, 1_000_000_000) {
-            Ok(Retirement::Ready) => eprintln!("SkylineVice retired abandoned primary acquisition"),
-            Ok(state) => eprintln!("SkylineVice retained abandoned primary resources: {state:?}"),
-            Err(error) => return Err(error).context("retire abandoned primary acquisition"),
+        let image = *self.images.get(lease.image_index() as usize)
+            .context("abandoned image is outside the swapchain")?;
+        output.validate_unsubmitted(lease)?;
+        if let Some(frame) = commands.active() {
+            ensure!(frame.key() == lease.frame(), "abandoned lease belongs to another recording");
+            // Discard all title commands, including any recorded layout
+            // changes. The WSI-only submit uses the acquire-time layout.
+            unsafe { commands.abort(lease.frame()) }?;
         }
-        aborted
+        sv_frame::startup_sync_owner::on_primary_aborted();
+        let _queue = lock_renderer_pool()?;
+        unsafe { output.recycle_unsubmitted(lease, image) }
+    }
+
+    pub(crate) fn poll_abandoned_primary(&mut self) -> Result<bool> {
+        self.frame_output.as_mut().map_or(Ok(true), FrameOutput::poll_abandoned)
     }
 
     pub(crate) fn abandon_primary_after_error(
@@ -590,6 +596,8 @@ pub(crate) fn create_output(
             loader: khr::surface::Instance::new(&pool.owner.entry, instance),
             surface: window.vulkan_create_surface(instance.handle())?,
             swapchains: khr::swapchain::Device::new(instance, &pool.device),
+            maintenance1: pool.swapchain_maintenance1
+                .then(|| ext::swapchain_maintenance1::Device::new(instance, &pool.device)),
             swapchain: vk::SwapchainKHR::null(),
             images: Vec::new(),
             views: Vec::new(),
@@ -598,6 +606,7 @@ pub(crate) fn create_output(
                 .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
                 .map_err(|_| anyhow::anyhow!("output generations exhausted"))?,
             queue: pool.device.get_device_queue(pool.family, 0),
+            queue_family: pool.family,
             frame_output: None,
             capture_window: TitleFrameCaptureWindow::from_window(window),
             composition: None,

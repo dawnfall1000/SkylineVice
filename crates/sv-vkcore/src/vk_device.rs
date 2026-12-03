@@ -5,7 +5,7 @@ use std::ops::{Deref, Range};
 use std::sync::{Mutex, MutexGuard};
 
 use anyhow::{Context, Result, ensure};
-use ash::{Device, Entry, Instance, khr, vk};
+use ash::{Device, Entry, Instance, ext, khr, vk};
 
 use crate::vk_upload_ring::{UploadLimits, UploadQueue};
 
@@ -49,6 +49,7 @@ pub struct RendererInstance {
     pub entry: Entry,
     pub instance: Instance,
     surface_capabilities2: bool,
+    surface_maintenance1: bool,
 }
 
 impl Drop for RendererInstance {
@@ -68,6 +69,7 @@ pub struct DeviceServices {
     pub core_features: vk::PhysicalDeviceFeatures,
     pub max_sampler_anisotropy: f32,
     pub relative_present_timing: std::result::Result<(), &'static str>,
+    pub swapchain_maintenance1: bool,
     pub owner: RendererInstance,
     pub upload_ring: Option<UploadQueue>,
 }
@@ -155,14 +157,15 @@ impl RendererPool {
                 khr::surface::NAME.as_ptr(),
                 khr::win32_surface::NAME.as_ptr(),
             ];
-            let surface_capabilities2 = entry
-                .enumerate_instance_extension_properties(None)?
-                .iter()
-                .any(|extension| {
-                    extension.extension_name_as_c_str() == Ok(khr::get_surface_capabilities2::NAME)
-                });
+            let available = entry.enumerate_instance_extension_properties(None)?;
+            let supports = |name| available.iter().any(|e| e.extension_name_as_c_str() == Ok(name));
+            let surface_capabilities2 = supports(khr::get_surface_capabilities2::NAME);
+            let surface_maintenance1 = surface_capabilities2 && supports(ext::surface_maintenance1::NAME);
             if surface_capabilities2 {
                 extensions.push(khr::get_surface_capabilities2::NAME.as_ptr());
+            }
+            if surface_maintenance1 {
+                extensions.push(ext::surface_maintenance1::NAME.as_ptr());
             }
             let instance = entry
                 .create_instance(
@@ -176,6 +179,7 @@ impl RendererPool {
                 entry,
                 instance,
                 surface_capabilities2,
+                surface_maintenance1,
             };
             let mut candidates = owner.instance.enumerate_physical_devices()?;
             candidates.sort_by_key(|&physical| {
@@ -197,6 +201,7 @@ impl RendererPool {
                         core_features,
                         max_sampler_anisotropy,
                         relative_present_timing,
+                        swapchain_maintenance1,
                         device_plan,
                     )) => {
                         return Ok(Self {
@@ -211,6 +216,7 @@ impl RendererPool {
                                 core_features,
                                 max_sampler_anisotropy,
                                 relative_present_timing,
+                                swapchain_maintenance1,
                                 owner,
                                 upload_ring: None,
                             },
@@ -336,6 +342,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
     vk::PhysicalDeviceFeatures,
     f32,
     std::result::Result<(), &'static str>,
+    bool,
     P,
 )> {
     unsafe {
@@ -424,6 +431,8 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         let mut acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
         let mut ray_pipeline = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default();
         let mut timing = F::default();
+        let maintenance_candidate = owner.surface_maintenance1 && supports(ext::swapchain_maintenance1::NAME);
+        let mut maintenance1 = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
         let mut features = vk::PhysicalDeviceFeatures2::default()
             .push_next(&mut v12)
             .push_next(&mut v13);
@@ -434,6 +443,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         }
         if relative_present_timing.is_ok() {
             features = features.push_next(&mut timing);
+        }
+        if maintenance_candidate {
+            features = features.push_next(&mut maintenance1);
         }
         instance.get_physical_device_features2(physical, &mut features);
         let depth_clamp = features.features.depth_clamp != 0;
@@ -465,6 +477,12 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .synchronization2(true)
             .dynamic_rendering(true);
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        let swapchain_maintenance1 = maintenance_candidate && maintenance1.swapchain_maintenance1 == vk::TRUE;
+        if swapchain_maintenance1 {
+            device_extensions.push(ext::swapchain_maintenance1::NAME.as_ptr());
+        }
+        let mut enable_maintenance1 = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default()
+            .swapchain_maintenance1(true);
         let mut extras = probe(instance, physical, family)?;
         device_extensions.extend(extras.extensions.iter().map(|name| name.as_ptr()));
         (extras.apply_core_features)(&extras.plan, &mut core_features, &mut enabled12);
@@ -499,6 +517,9 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         }
         if relative_present_timing.is_ok() {
             device_info = device_info.push_next(&mut enable_timing);
+        }
+        if swapchain_maintenance1 {
+            device_info = device_info.push_next(&mut enable_maintenance1);
         }
         let device = instance
             .create_device(physical, &device_info, None)
@@ -548,6 +569,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     core_features,
                     properties.limits.max_sampler_anisotropy,
                     relative_present_timing,
+                    swapchain_maintenance1,
                     extras.plan,
                 ))
             }

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use anyhow::{Context, Result, ensure};
-use ash::{Device, khr, vk};
+use ash::{Device, ext, khr, vk};
 
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration, SubmittedFrame};
 
@@ -234,13 +234,24 @@ struct Lease {
     submitted: bool,
 }
 
+#[derive(Default)]
+struct AbandonedAcquire {
+    fence: vk::Fence,
+    pool: vk::CommandPool,
+    command: vk::CommandBuffer,
+    pending: Option<AcquiredOutput>,
+}
+
 /// WSI synchronization for one existing swapchain generation.
 #[must_use]
 pub(crate) struct FrameOutput {
     owner: u64,
     device: Device,
     loader: khr::swapchain::Device,
+    maintenance1: Option<ext::swapchain_maintenance1::Device>,
     queue: vk::Queue,
+    queue_family: u32,
+    abandoned: AbandonedAcquire,
     config: OutputGeneration,
     slots: [AcquireSlot; FRAME_SLOTS],
     images: Vec<PresentationImage>,
@@ -253,6 +264,7 @@ pub(crate) struct FrameOutput {
 impl FrameOutput {
     pub(crate) fn can_destroy(&self) -> bool {
         self.active.is_none()
+            && self.abandoned.pending.is_none()
             && !self.external_presentation
             && self.slots.iter().all(|slot| {
                 !slot.acquire_pending && !slot.present_pending && slot.rendering.is_none()
@@ -265,11 +277,14 @@ impl FrameOutput {
     /// swapchain. Every FrameCommands used here must belong to that same queue
     /// and device. Keep them, the device and the swapchain alive until retirement.
     /// This owner must control all acquires and presentation of this generation.
-    /// Maintenance1 requires the enabled feature and extension.
+    /// `queue_family` is the graphics queue's family. Pass an extension loader
+    /// only when swapchainMaintenance1 is enabled on this device.
     pub(crate) unsafe fn new(
         device: &Device,
         loader: &khr::swapchain::Device,
         queue: vk::Queue,
+        queue_family: u32,
+        maintenance1: Option<ext::swapchain_maintenance1::Device>,
         config: OutputGeneration,
     ) -> Result<Self> {
         ensure!(queue != vk::Queue::null(), "missing output queue");
@@ -288,7 +303,10 @@ impl FrameOutput {
             owner,
             device: device.clone(),
             loader: loader.clone(),
+            maintenance1,
             queue,
+            queue_family,
+            abandoned: AbandonedAcquire::default(),
             slots: std::array::from_fn(|_| AcquireSlot::default()),
             images: Vec::with_capacity(config.image_count),
             active: None,
@@ -360,13 +378,15 @@ impl FrameOutput {
         if self.closed {
             return Ok(AcquireResult::Recreate);
         }
-        ensure!(self.active.is_none(), "output already has an active lease");
         ensure!(
             commands
                 .active()
                 .is_some_and(|active| active.key() == frame),
             "output acquire requires the active frame recording"
         );
+        if !self.poll_abandoned()? {
+            return Ok(AcquireResult::Busy);
+        }
         let slot = self
             .slots
             .get_mut(frame.slot())
@@ -466,8 +486,6 @@ impl FrameOutput {
                 if let Err(error) = unsafe {
                     crate::startup_sync_owner::prepare_primary_submit(image, &self.device, command, &mut retain)
                 } {
-                    sv_frame::startup_sync_owner::on_primary_aborted();
-                    self.closed = true;
                     return Err(error).context("replay worker sync logs before output submit");
                 }
             }
@@ -498,13 +516,9 @@ impl FrameOutput {
                 }
                 submitted
             }
-            Err(error) => {
-                if title_image.is_some() {
-                    sv_frame::startup_sync_owner::on_primary_aborted();
-                }
-                self.closed = true;
-                return Err(error).context("submit acquired output");
-            }
+            // The caller must recycle the still-acquired image. A real Vulkan
+            // submit failure can poison FrameCommands independently of WSI.
+            Err(error) => return Err(error).context("submit acquired output"),
         };
         slot.rendering = Some(submitted);
         self.active.as_mut().unwrap().submitted = true;
@@ -517,6 +531,10 @@ impl FrameOutput {
     /// Externally serialize the queue. The caller must have recorded the final
     /// layout and completed all work affecting the displayed image in submit.
     pub(crate) unsafe fn present(&mut self, acquired: AcquiredOutput) -> Result<PresentResult> {
+        unsafe { self.present_image(acquired, true) }
+    }
+
+    unsafe fn present_image(&mut self, acquired: AcquiredOutput, title_flip: bool) -> Result<PresentResult> {
         let lease = self.lease(acquired)?;
         ensure!(
             !self.closed && lease.submitted,
@@ -539,7 +557,8 @@ impl FrameOutput {
         // FIFO scheduling targets a minimum interval from the preceding image.
         // Host refresh and composition can quantize the visible interval.
         // Request no timing readback, so no timing queue or CPU wait is needed.
-        let timing = self.pacing.map(|(clock, ns)| present_timing::TimingInfo::relative(clock, ns));
+        let timing = self.pacing.filter(|_| title_flip)
+            .map(|(clock, ns)| present_timing::TimingInfo::relative(clock, ns));
         let mut timings = timing.as_ref().map(present_timing::PresentTimings::single);
         if let Some(timings) = &mut timings {
             info = info.push_next(timings);
@@ -574,10 +593,138 @@ impl FrameOutput {
         }
     }
 
-    /// Close the generation with an outstanding acquire, before or after submit.
-    /// Follow with retirement and swapchain destruction or replacement. Abort a
-    /// still-active FrameCommands recording separately.
-    pub(crate) fn abandon(&mut self, acquired: AcquiredOutput) -> Result<()> {
+    pub(crate) fn validate_unsubmitted(&self, acquired: AcquiredOutput) -> Result<()> {
+        ensure!(!self.lease(acquired)?.submitted, "cannot recycle a submitted title lease");
+        ensure!(!self.closed && self.abandoned.pending.is_none(), "output cannot recycle an acquire");
+        Ok(())
+    }
+
+    /// Recycle an acquire after the title recording has been discarded. No
+    /// title command or engine timeline signal is submitted on this path.
+    ///
+    /// # Safety
+    /// Hold the shared queue lock. `image` is this lease's acquired VkImage,
+    /// with a single color mip/layer. No submitted title work may use it.
+    pub(crate) unsafe fn recycle_unsubmitted(
+        &mut self, acquired: AcquiredOutput, image: vk::Image,
+    ) -> Result<()> {
+        self.validate_unsubmitted(acquired)?;
+        if self.abandoned.fence == vk::Fence::null() {
+            self.abandoned.fence = unsafe { self.device.create_fence(&vk::FenceCreateInfo::default(), None) }
+                .context("create abandon acquire fence")?;
+        } else {
+            unsafe { self.device.reset_fences(&[self.abandoned.fence]) }
+                .context("reset abandon acquire fence")?;
+        }
+
+        let mut transition = None;
+        let mut signal = None;
+        if self.maintenance1.is_none() {
+            // Re-present existing pixels if already in PRESENT_SRC_KHR. On
+            // first use the contents are undefined, but the layout must be valid.
+            if acquired.old_layout() != vk::ImageLayout::PRESENT_SRC_KHR {
+                transition = Some(unsafe { self.record_abandon_transition(acquired, image)? });
+            }
+            signal = Some(self.images[acquired.image_index() as usize].rendered);
+        }
+        let wait = [self.slots[acquired.frame().slot()].available];
+        let info = vk::SubmitInfo::default()
+            .wait_semaphores(&wait)
+            .wait_dst_stage_mask(&[vk::PipelineStageFlags::ALL_COMMANDS])
+            .command_buffers(transition.as_slice())
+            .signal_semaphores(signal.as_slice());
+        unsafe { self.device.queue_submit(self.queue, &[info], self.abandoned.fence) }
+            .context("consume abandoned image acquire semaphore")?;
+        self.abandoned.pending = Some(acquired);
+
+        if self.maintenance1.is_some() {
+            // The wait-only submit drains the binary acquire semaphore. Do not
+            // release until acquisition and that wait are both complete.
+            self.active = None;
+        } else {
+            self.active.as_mut().unwrap().submitted = true;
+            let status = unsafe { self.present_image(acquired, false)? };
+            ensure!(status == PresentResult::Presented, "abandoned image present requires output recovery: {status:?}");
+            eprintln!("SkylineVice WSI recycled abandoned acquire via present: {acquired:?}");
+        }
+        Ok(())
+    }
+
+    unsafe fn record_abandon_transition(&mut self, acquired: AcquiredOutput, image: vk::Image) -> Result<vk::CommandBuffer> {
+        let device = &self.device;
+        let recovery = &mut self.abandoned;
+        if recovery.pool == vk::CommandPool::null() {
+            recovery.pool = unsafe {
+                device.create_command_pool(&vk::CommandPoolCreateInfo::default()
+                    .queue_family_index(self.queue_family)
+                    .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER), None)
+            }.context("create abandon transition command pool")?;
+        }
+        if recovery.command == vk::CommandBuffer::null() {
+            recovery.command = unsafe {
+                device.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default()
+                    .command_pool(recovery.pool)
+                    .level(vk::CommandBufferLevel::PRIMARY)
+                    .command_buffer_count(1))
+            }.context("allocate abandon transition command buffer")?[0];
+        }
+        let command = recovery.command;
+        unsafe {
+            device.begin_command_buffer(command, &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))
+                .context("begin abandon transition command buffer")?;
+            let barrier = vk::ImageMemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .dst_stage_mask(vk::PipelineStageFlags2::NONE)
+                .old_layout(acquired.old_layout())
+                .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .image(image)
+                .subresource_range(vk::ImageSubresourceRange::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1));
+            device.cmd_pipeline_barrier2(command, &vk::DependencyInfo::default().image_memory_barriers(&[barrier]));
+            device.end_command_buffer(command).context("end abandon transition command buffer")?;
+        }
+        Ok(command)
+    }
+
+    /// Poll before admitting a new title recording; a pending recycle is just
+    /// WSI back-pressure, not a lost title epoch or a new title receipt.
+    pub(crate) fn poll_abandoned(&mut self) -> Result<bool> {
+        ensure!(!self.closed, "primary output generation requires recreation");
+        ensure!(self.active.is_none(), "primary output still owns an unrecycled acquire");
+        self.finish_abandoned(&|| 0)
+    }
+
+    fn finish_abandoned(&mut self, remaining: &impl Fn() -> u64) -> Result<bool> {
+        let Some(acquired) = self.abandoned.pending else { return Ok(true); };
+        let slot = &mut self.slots[acquired.frame().slot()];
+        if !fence_complete(&self.device, self.abandoned.fence, remaining())?
+            || !fence_complete(&self.device, slot.acquire_fence, remaining())?
+            || (slot.present_pending && !fence_complete(&self.device, slot.present_fence, remaining())?)
+        {
+            return Ok(false);
+        }
+        slot.acquire_pending = false;
+        slot.present_pending = false;
+        if let Some(api) = &self.maintenance1 {
+            let indices = [acquired.image_index()];
+            let info = vk::ReleaseSwapchainImagesInfoEXT::default()
+                .swapchain(self.config.swapchain).image_indices(&indices);
+            if let Err(error) = unsafe { api.release_swapchain_images(&info) } {
+                self.closed = true;
+                return Err(error).context("release abandoned swapchain image");
+            }
+            eprintln!("SkylineVice WSI recycled abandoned acquire via release: {acquired:?}");
+        }
+        self.abandoned.pending = None;
+        Ok(true)
+    }
+
+    /// Test teardown only: close with an outstanding acquire, without recycling.
+    #[cfg(test)]
+    fn abandon(&mut self, acquired: AcquiredOutput) -> Result<()> {
         self.lease(acquired)?;
         self.active = None;
         self.closed = true;
@@ -599,6 +746,9 @@ impl FrameOutput {
         let start = Instant::now();
         let remaining =
             || timeout_ns.saturating_sub(start.elapsed().as_nanos().min(u64::MAX as u128) as u64);
+        if !self.finish_abandoned(&remaining)? {
+            return Ok(Retirement::Pending);
+        }
         for slot in &mut self.slots {
             if !retire_slot(&self.device, commands, slot, &remaining)? {
                 return Ok(Retirement::Pending);
@@ -657,22 +807,24 @@ fn retire_slot(
         if !*pending {
             continue;
         }
-        let timeout = remaining();
-        let complete = if timeout == 0 {
-            unsafe { device.get_fence_status(fence) }.context("poll WSI completion")?
-        } else {
-            match unsafe { device.wait_for_fences(&[fence], true, timeout) } {
-                Ok(()) => true,
-                Err(vk::Result::TIMEOUT) => false,
-                Err(error) => return Err(error).context("wait for WSI completion"),
-            }
-        };
-        if !complete {
+        if !fence_complete(device, fence, remaining())? {
             return Ok(false);
         }
         *pending = false;
     }
     Ok(true)
+}
+
+fn fence_complete(device: &Device, fence: vk::Fence, timeout: u64) -> Result<bool> {
+    if timeout == 0 {
+        unsafe { device.get_fence_status(fence) }.context("poll WSI completion")
+    } else {
+        match unsafe { device.wait_for_fences(&[fence], true, timeout) } {
+            Ok(()) => Ok(true),
+            Err(vk::Result::TIMEOUT) => Ok(false),
+            Err(error) => Err(error).context("wait for WSI completion"),
+        }
+    }
 }
 
 impl Drop for FrameOutput {
@@ -684,6 +836,12 @@ impl Drop for FrameOutput {
             return;
         }
         unsafe {
+            if self.abandoned.pool != vk::CommandPool::null() {
+                self.device.destroy_command_pool(self.abandoned.pool, None);
+            }
+            if self.abandoned.fence != vk::Fence::null() {
+                self.device.destroy_fence(self.abandoned.fence, None);
+            }
             for image in &self.images {
                 self.device.destroy_semaphore(image.rendered, None);
             }
@@ -755,7 +913,7 @@ mod tests {
                 khr::get_surface_capabilities2::NAME.as_ptr(),
                 ext::surface_maintenance1::NAME.as_ptr(),
             ]);
-            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
+            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
             let instance = entry.create_instance(
                 &vk::InstanceCreateInfo::default()
                     .application_info(&app)
@@ -783,11 +941,18 @@ mod tests {
                 .find_map(|gpu| {
                     let mut maintenance =
                         vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
-                    let mut features =
-                        vk::PhysicalDeviceFeatures2::default().push_next(&mut maintenance);
+                    if wsi.instance.get_physical_device_properties(gpu).api_version < vk::API_VERSION_1_3
+                        || !wsi.instance.enumerate_device_extension_properties(gpu).ok()?.iter()
+                            .any(|ext| ext.extension_name_as_c_str() == Ok(ext::swapchain_maintenance1::NAME))
+                    {
+                        return None;
+                    }
+                    let mut v13 = vk::PhysicalDeviceVulkan13Features::default();
+                    let mut features = vk::PhysicalDeviceFeatures2::default()
+                        .push_next(&mut maintenance).push_next(&mut v13);
                     wsi.instance
                         .get_physical_device_features2(gpu, &mut features);
-                    if maintenance.swapchain_maintenance1 == vk::FALSE {
+                    if maintenance.swapchain_maintenance1 == vk::FALSE || v13.synchronization2 == vk::FALSE {
                         return None;
                     }
                     let family = wsi
@@ -816,13 +981,15 @@ mod tests {
             ];
             let mut maintenance = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default()
                 .swapchain_maintenance1(true);
+            let mut v13 = vk::PhysicalDeviceVulkan13Features::default().synchronization2(true);
             wsi.device = Some(
                 wsi.instance.create_device(
                     physical,
                     &vk::DeviceCreateInfo::default()
                         .queue_create_infos(&queues)
                         .enabled_extension_names(&extensions)
-                        .push_next(&mut maintenance),
+                        .push_next(&mut maintenance)
+                        .push_next(&mut v13),
                     None,
                 )?,
             );
@@ -889,6 +1056,8 @@ mod tests {
                 device,
                 &loader,
                 queue,
+                family,
+                None, // Exercise the non-release path first, with real present fences for fixture teardown.
                 OutputGeneration {
                     swapchain: wsi.swapchain,
                     image_count: images.len(),
@@ -901,7 +1070,12 @@ mod tests {
                 let mut seen = vec![false; images.len()];
                 let mut reused = false;
                 let mut last = None;
-                for epoch in 0..10 {
+                let mut bank_generations = [0; FRAME_SLOTS];
+                // Discard the first recording and a later one, then retry each
+                // at the exact same epoch and title slot on the same swapchain.
+                for (epoch, retry) in (0..10).flat_map(|epoch| {
+                    [(epoch, false), (epoch, true)].into_iter().take(if epoch == 0 || epoch == 9 { 2 } else { 1 })
+                }) {
                     let start = Instant::now();
                     let recording = loop {
                         pump.poll_iter().for_each(drop);
@@ -915,7 +1089,8 @@ mod tests {
                         thread::sleep(Duration::from_millis(1));
                     };
                     let key = recording.key();
-                    ensure!(key.epoch() == epoch && key.generation() == u64::from(epoch / 3 + 1));
+                    bank_generations[key.slot()] += 1;
+                    ensure!(key.epoch() == epoch && key.generation() == bank_generations[key.slot()]);
                     ensure!(output.acquire(&mut commands, key, title_slot_count, 0).is_err());
                     ensure!(output.acquire(&mut commands, key, 0, u64::MAX).is_err());
                     let title_slot = if epoch % 2 == 0 { last_title_slot } else { 0 };
@@ -945,17 +1120,25 @@ mod tests {
                     ensure!(output.acquire(&mut commands, key, 0, 0).is_err());
                     if let Some(last) = last {
                         ensure!(
-                            output.abandon(last).is_err(),
+                            output.validate_unsubmitted(last).is_err(),
                             "prior output lease was accepted"
                         );
                     }
-                    if epoch == 9 {
-                        output.abandon(acquired)?;
+                    if !retry && (epoch == 0 || epoch == 9) {
+                        let previously_presented = output.images[index].presented;
                         commands.abort(key)?;
-                        ensure!(
-                            output.acquire(&mut commands, key, 0, 0)? == AcquireResult::Recreate
-                        );
-                        break;
+                        output.recycle_unsubmitted(acquired, images[index])?;
+                        ensure!(commands.active().is_none() && output.slots[key.slot()].rendering.is_none());
+                        ensure!(!output.closed && output.finish_abandoned(&|| 5_000_000_000)?);
+                        ensure!(output.validate_unsubmitted(acquired).is_err());
+                        if epoch == 0 {
+                            ensure!(output.images[index].presented && !previously_presented);
+                            seen[index] = true;
+                            output.maintenance1 = Some(ext::swapchain_maintenance1::Device::new(&wsi.instance, device));
+                        } else {
+                            ensure!(output.images[index].presented == previously_presented);
+                        }
+                        continue;
                     }
                     ensure!(
                         output
