@@ -83,37 +83,27 @@ mod witness {
         }
     }
 
-    pub(super) unsafe fn normalized(
-        image: usize,
-        ctx: usize,
-        records: usize,
-        count: u32,
-        ret: usize,
-    ) {
-        if !trace::enabled() {
-            return;
-        }
-        let tid = unsafe { GetCurrentThreadId() };
-        // The thunk passes the current retail PE, not an arbitrary resource owner.
-        let (tls, tls_ctx) = unsafe { guest_thread_context(image) };
-        let caller = trace::elf_va(image, ret);
-        let sample = (count as usize).min(MAX_RECORDS);
-        let len = sample * RECORD_STRIDE;
-        let mut bytes = [0u8; MAX_RECORDS * RECORD_STRIDE];
+    fn copy_guest_bytes(address: usize, bytes: &mut [u8]) -> bool {
         let mut read = 0;
-        // The record includes raw bytes that some handlers never read. Take a
-        // checked byte snapshot, not Rust typed loads of guest padding, and
-        // never dereference record operands; they may be addresses or packed keys.
         let ok = unsafe {
             ReadProcessMemory(
                 GetCurrentProcess(),
-                records as *const u8,
+                address as *const u8,
                 bytes.as_mut_ptr(),
-                len,
+                bytes.len(),
                 &mut read,
             )
         };
-        let complete = ok != 0 && read == len;
+        ok != 0 && read == bytes.len()
+    }
+
+    fn snapshot(records: usize, count: usize) -> (usize, String, &'static str) {
+        let sample = count.min(MAX_RECORDS);
+        let len = sample * RECORD_STRIDE;
+        let mut bytes = [0u8; MAX_RECORDS * RECORD_STRIDE];
+        // Some handlers never read parts of these records. Copy raw bytes,
+        // never dereference their operands (which can also be packed keys).
+        let complete = copy_guest_bytes(records, &mut bytes[..len]);
         let captured = if complete { sample } else { 0 };
         let unreadable = if complete { "" } else { " unreadable=1" };
         let mut ordered = String::new();
@@ -128,6 +118,25 @@ mod witness {
                 let _ = write!(ordered, "{header:08x}:{selector:016x}:{backing:016x}");
             }
         }
+        (captured, ordered, unreadable)
+    }
+
+    pub(super) unsafe fn normalized(
+        image: usize,
+        ctx: usize,
+        records: usize,
+        count: u32,
+        ret: usize,
+        locals: usize,
+    ) {
+        if !trace::enabled() {
+            return;
+        }
+        let tid = unsafe { GetCurrentThreadId() };
+        // The thunk passes the current retail PE, not an arbitrary resource owner.
+        let (tls, tls_ctx) = unsafe { guest_thread_context(image) };
+        let caller = trace::elf_va(image, ret);
+        let (captured, ordered, unreadable) = snapshot(records, count as usize);
         let key = trace::key_of(&format!(
             "{tid:x}:{ctx:x}:{tls_ctx:x}:{caller:x}:{count:x}:{ordered}"
         ));
@@ -137,7 +146,31 @@ mod witness {
                 SITE,
                 NORMALIZED,
                 format_args!(
-                    "tid={tid:x} ctx={ctx:x} tls={tls:x} tls_ctx={tls_ctx:x} ret={caller:08x} count={count:x} captured={captured:x} records={ordered}{unreadable}",
+                    "tid={tid:x} ctx={ctx:x} tls={tls:x} tls_ctx={tls_ctx:x} ret={caller:08x} group={key:x} count={count:x} captured={captured:x} records={ordered}{unreadable}",
+                ),
+            );
+            // Every nonempty normalized result comes through the nonzero raw
+            // count edge. 22861 and 22886 save the source span in these locals.
+            // Record the first corresponding pre-normalization span, not an
+            // alleged raw writer. Only snapshot bytes, never operand pointees.
+            let mut raw_count = [0; 4];
+            let mut raw = [0; 8];
+            let have_locals = locals.checked_add(0x418).is_some()
+                && copy_guest_bytes(locals + 0x40, &mut raw_count)
+                && copy_guest_bytes(locals + 0x410, &mut raw);
+            let raw_count = u32::from_le_bytes(raw_count);
+            let raw = u64::from_le_bytes(raw) as usize;
+            let (captured, ordered, unreadable) = if have_locals {
+                snapshot(raw, raw_count as usize)
+            } else {
+                (0, String::new(), " unreadable=1")
+            };
+            trace::emit(
+                "g5",
+                SITE,
+                "deferred_raw_native",
+                format_args!(
+                    "tid={tid:x} ctx={ctx:x} ret={caller:08x} group={key:x} raw={raw:x} count={raw_count:x} captured={captured:x} records={ordered}{unreadable}",
                 ),
             );
         }
@@ -430,13 +463,14 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
     records: usize,
     count: u32,
     _caller_ret: usize,
+    _decoder_locals: usize,
 ) -> u32 {
     status(0x00022DF0, || {
         ensure!(dcb >= 0x12610, "invalid deferred DCB pointer");
         let ctx = dcb - 0x12610;
         #[cfg(not(reader_deferred_fixture))]
         if image != 0 {
-            unsafe { witness::normalized(image, ctx, records, count, _caller_ret) };
+            unsafe { witness::normalized(image, ctx, records, count, _caller_ret, _decoder_locals) };
         }
         let active = record(image, ctx, &mut |rec| {
             if unsafe { barrier_group(records, count)? } {
