@@ -157,6 +157,8 @@ EXTRA_AUTO = [
     ("g6", [0x0650DA4B], "water_secondary_group"),
     ("g6", [0x0699CB1C], "shared_asset_init"),
     ("g6", [0x080F9CEB], "config_resource_materialization"),
+    # r26 s5: stock menu-x1 runs 03745CE0 (texture compression/mip compute) 31x; no installer, args unwitnessed.
+    ("g6", [0x03745CE0, 0x03745536, 0x03745F32, 0x037460BB, 0x03746167, 0x02BB7577], "terrain_compression_dispatch"),
     ("g9", [0x0006E9BB, 0x00129898, 0x001298DA, 0x001298EB, 0x0012AE03, 0x0012AEF8, 0x0012AF76],
      "state_flush_emitter_site"),
     ("g9", [0x01BC7313], "aux_color_view_inner"),
