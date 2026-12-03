@@ -75,6 +75,7 @@ from installers.sched.attach_ps5_row180_c26_planner import EXPORTS as ROW180_C26
 from installers.sched.attach_ps5_row180_c26_readers3 import EXPORTS as ROW180_C26_READERS3, install_row180_c26_readers3
 from installers.sched.attach_ps5_row180_post_weather import EXPORTS as ROW180_POST_WEATHER, install_row180_post_weather
 from installers.sched.attach_ps5_row180_p2_c11_cont import EXPORTS as ROW180_P2_C11_CONT, install_row180_p2_c11_cont
+from installers.sched.attach_ps5_row180_p5_shadowzcm import EXPORTS as ROW180_P5_SHADOWZCM, install_row180_p5_shadowzcm
 from installers.prim.attach_ps5_toolkit_ops import EXPORTS as TOOLKIT_OPS, install_toolkit_ops
 from installers.sched.attach_ps5_row180_c07c08 import EXPORTS_C09 as ROW180_C09, install_row180_c09_bind
 from installers.sched.attach_ps5_row180_next import EXPORTS as ROW180_NEXT, install_row180_next
@@ -278,7 +279,7 @@ def align_up(value, alignment):
 
 
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
-           arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False):
+           arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False):
     if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
         raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
 
@@ -617,6 +618,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (ROW180_C26_READERS3 if arm_c26 else ())
         + (ROW180_POST_WEATHER if arm_c11_aliases else ())
         + (ROW180_P2_C11_CONT if arm_p2_c11_cont else ())
+        + (ROW180_P5_SHADOWZCM if arm_p5_shadowzcm else ())
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4970,6 +4972,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_p1_settings(scene_code, scene_code_rva, app_retarget, read_instructions, enable=True)
+    install_row180_p5_shadowzcm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=arm_p5_shadowzcm)
 
     camera_guards = []
     for slot in range(6):
@@ -5190,6 +5193,7 @@ def main():
     parser.add_argument("--observe-map-stream", action="store_true")
     parser.add_argument("--arm-c11-aliases", action="store_true", help="enable the four C11 alias routes")
     parser.add_argument("--arm-p2-c11-cont", action="store_true", help="skip the readerless C11 continuation alias at 0386980E (needs the matching DLL)")
+    parser.add_argument("--arm-p5-shadowzcm", action="store_true", help="diagnose the row-local shadowZCM warmup frontier; no native success arm")
     parser.add_argument("--arm-c26", action="store_true", help="offline C26 planner + reader fixture; do not boot without the pass provider")
     args = parser.parse_args()
     result = attach(
@@ -5197,6 +5201,7 @@ def main():
         observe_txd_descriptors=args.observe_txd_descriptors,
         observe_map_stream=args.observe_map_stream,
         arm_c11_aliases=args.arm_c11_aliases, arm_c26=args.arm_c26, arm_p2_c11_cont=args.arm_p2_c11_cont,
+        arm_p5_shadowzcm=args.arm_p5_shadowzcm,
     )
     with args.output.open("xb") as out:
         out.write(result)

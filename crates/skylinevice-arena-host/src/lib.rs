@@ -245,6 +245,8 @@ mod startup_prim_misc;
 mod startup_rawview_pool;
 #[path = "sched/startup_row180_next4.rs"]
 mod startup_row180_next4;
+#[path = "sched/startup_row180_p5_shadowzcm.rs"]
+mod startup_row180_p5_shadowzcm;
 mod startup_crenderer_init;
 #[path = "prim/startup_reader_chokes.rs"]
 mod startup_reader_chokes;
