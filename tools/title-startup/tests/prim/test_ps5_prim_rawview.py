@@ -244,11 +244,29 @@ def exercise_thunks():
         C.c_uint32.from_address(root_addr + 8).value = 0x100
         C.c_uint16.from_address(root_addr + 12).value = 4
         request = (C.c_uint32 * 3).from_address(request_addr)
-        for first, count, clamped in ((0, 0xffffffff, 0x100), (3, 0x200, 0xfd)):
+        for root_count, first, count, clamped in ((0x100, 0, 0xffffffff, 0x100),
+                                                   (0x100, 3, 0x200, 0xfd),
+                                                   (1, 0, 0xffffffff, 1)):
+            C.c_uint32.from_address(root_addr + 8).value = root_count
             request[:] = (first, count, 0)
             assert caller(caller_at, [view_addr, root_addr, request_addr]) == 1
             assert list(request) == [first, clamped, 0]
             assert seen_immediate[-1] == (image, view_addr, root_addr, request_addr)
+            cases += 1
+        # Execute stock TEST/JZ at 0135DC7E with the same displacement to the
+        # 0135E05D failure target. Stubs stand in for the success/free tails.
+        with original.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as elf:
+            continuation = elf_bytes(elf, 0x0135DC7E, 8)
+        assert continuation == bytes.fromhex('84c00f84d7030000')
+        rejoin = call_at + 5
+        epilogue = bytes.fromhex('5b415e415fc3')
+        emit(rejoin, continuation + bytes.fromhex('b801000000') + epilogue)
+        emit(rejoin + (0x0135E05D - 0x0135DC7E), bytes.fromhex('b802000000') + epilogue)
+        for bridge_status, expected in ((1, 1), (3, 2)):
+            status['immediate'] = bridge_status
+            request[:] = (0, 0xffffffff, 0)
+            assert caller(caller_at, [view_addr, root_addr, request_addr]) == expected
+            assert list(request) == [0, 1, 0]
             cases += 1
         assert not failures, failures
     finally:
@@ -261,7 +279,7 @@ def exercise_thunks():
 FIXTURE = r'''
 #![allow(dead_code)]
 #[path = @ALLOC@]
-mod startup_font_atlas;
+mod vk_buffers;
 #[path = @FRAME@]
 mod startup_frame_commands;
 #[path = @OWNER@]
@@ -281,7 +299,7 @@ use ash::{vk, Entry};
 use owner::*;
 use std::sync::{Arc, Mutex};
 
-struct Held(startup_font_atlas::OwnedBuffer);
+struct Held(vk_buffers::OwnedBuffer);
 static BACKING: Mutex<Option<(usize, RootBacking)>> = Mutex::new(None);
 fn resolver(_image: usize, root: usize) -> Option<RootBacking> {
     BACKING.lock().unwrap().as_ref().filter(|(r, _)| *r == root).map(|(_, b)| b.clone())
@@ -332,7 +350,7 @@ fn rtx5080_late_views_ranges_and_retirement() {
         assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0, "unclaimed root is not dereferenced");
         w64(spill + 0x20, root as u64);
         let size = 0x40000u64 * 4;
-        let buffer = startup_font_atlas::OwnedBuffer::allocate(&device, &memory, size,
+        let buffer = vk_buffers::OwnedBuffer::allocate(&device, &memory, size,
             vk::BufferUsageFlags::STORAGE_BUFFER, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap();
         let handle = buffer.handle();
         let lease: Arc<dyn Send + Sync> = Arc::new(Held(buffer));
@@ -400,6 +418,32 @@ fn rtx5080_late_views_ranges_and_retirement() {
         assert_eq!(skylinevice_prim_rawview_entry(image, spill), 2);
         set_root(0x100, 4, 3 << 7, 0, 0xff);
         assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0);
+        assert_eq!(skylinevice_prim_rawview_retire(image, view), 0);
+        // 02996A72 -> 025D3512 -> 0135DC79: cascade classifier's lane 0.
+        // Test against a distinct 4-byte root so a too-wide view cannot pass.
+        let cascade = vk_buffers::OwnedBuffer::allocate(&device, &memory, 4,
+            vk::BufferUsageFlags::STORAGE_BUFFER, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap();
+        let cascade_buffer = cascade.handle();
+        set_root(1, 4, (0x29 << 7) | 0x16, 0, 0xff);
+        w64(root + 0x30, 0); // stock-owned backing sets root flag bit 2
+        set_recipe(0, 1, 0); // stock clamp of {0, u32::MAX, 0} on a count-1 root
+        *BACKING.lock().unwrap() = Some((root, RootBacking { buffer: cascade_buffer, base: 0,
+            size: 4, generation: 9, lease: Arc::new(Held(cascade)) }));
+        assert_eq!(skylinevice_prim_rawview_entry(image, spill), 0, "stock CPU immediate path");
+        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 1);
+        let cascade_view = acquire(image, view).unwrap().unwrap();
+        assert_eq!(cascade_view.shape.class, ViewClass::Typed {
+            engine_format: 0x29, format: vk::Format::R32_SFLOAT, stride: 4,
+        });
+        let descriptor = cascade_view.descriptor();
+        assert_eq!((descriptor.buffer, descriptor.offset, descriptor.range), (cascade_buffer, 0, 4));
+        assert_eq!(*(view.wrapping_add(0x18) as *const u64), 0);
+        assert_eq!(skylinevice_prim_rawview_retire(image, view), 1);
+        drop(cascade_view);
+        set_recipe(0, 2, 0); // exercise the real backing-size failure path
+        assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 3);
+        assert!(acquire(image, view).unwrap().is_none());
+        assert_eq!(*(view.wrapping_add(0x18) as *const u64), 0);
         *BACKING.lock().unwrap() = None;
         assert_eq!(skylinevice_prim_rawview_immediate(image, view, root, recipe), 0);
         // Null root keeps the stock assertion.
@@ -420,12 +464,12 @@ fn rtx5080_late_views_ranges_and_retirement() {
 
 
 def run_rust(out):
-    src = ROOT / 'crates/skylinevice-arena-host/src'
+    src = _SV_ROOT / 'crates/skylinevice-arena-host/src'
     deps = ROOT / 'target/arena-host/release/deps'
-    text = (FIXTURE.replace('@ALLOC@', json.dumps((src / 'ui/startup_font_atlas.rs').as_posix()))
+    text = (FIXTURE.replace('@ALLOC@', json.dumps((_SV_ROOT / 'crates/sv-vkcore/src/vk_buffers.rs').as_posix()))
             .replace('@FRAME@', json.dumps((src.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix()))
             .replace('@OWNER@', json.dumps((src / 'prim/startup_prim_rawview.rs').as_posix()))
-            .replace('@FORMATS@', json.dumps((ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix())))
+            .replace('@FORMATS@', json.dumps((_SV_ROOT / 'crates/sv-vkcore/src/vk_formats.rs').as_posix())))
     source, binary = out / 'fixture.rs', out / 'fixture.exe'
     source.write_text(text, encoding='utf-8')
     subprocess.run(['rustc', '--edition=2024', '--test', str(source), '-o', str(binary),
@@ -437,10 +481,15 @@ def run_rust(out):
 
 
 def main():
+    global ROOT
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--out', type=Path, default=ROOT / 'target/wk-prim-rawview')
+    parser.add_argument('--artifact-root', type=Path, default=_SV_ROOT,
+                        help='checkout containing the local ELF, PE stages and pinned rlibs')
+    parser.add_argument('--out', type=Path)
     parser.add_argument('--vulkan', action='store_true')
     args = parser.parse_args()
+    ROOT = args.artifact_root.resolve()
+    args.out = args.out or ROOT / 'target/wk-prim-rawview'
     args.out.mkdir(parents=True, exist_ok=True)
     check_windows()
     exercise_thunks()
