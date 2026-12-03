@@ -454,6 +454,20 @@ impl FrameOutput {
                 .is_some_and(|active| active.key() == acquired.frame()),
             "output submit requires the matching frame recording"
         );
+        // r22-p4: replay job-worker sync logs into this recording and evaluate
+        // the host gates of its waits before the work is queued.
+        if let Some(image) = title_image {
+            let command = commands.active().map(|active| active.command_buffer());
+            if let Some(command) = command {
+                if let Err(error) = unsafe {
+                    crate::startup_sync_owner::prepare_primary_submit(image, &self.device, command)
+                } {
+                    sv_frame::startup_sync_owner::on_primary_aborted();
+                    self.closed = true;
+                    return Err(error).context("replay worker sync logs before output submit");
+                }
+            }
+        }
         let slot = &mut self.slots[acquired.frame().slot()];
         let wait = [slot.available];
         let stages = [first_access];

@@ -45,6 +45,9 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::startup_frame_completion::{join, query_completion};
+use crate::startup_sync_contexts::{
+    GateOutcome, HostGate, LoggedOp, WorkerLogs, acb_native, evaluate_gates, monotonic_func,
+};
 
 // ELF E3BF118 (label array base, zero natively) and E0E75CC (engine pump pause
 // guard, `lock inc/dec dword`), plus the PE delta.
@@ -61,6 +64,10 @@ pub const K_STALL: u32 = 6;
 pub const K_SET_ENGINE: u32 = 7;
 pub const K_EOP_ADDRESS: u32 = 8;
 pub const K_EOP_DATA: u32 = 9;
+// r22-p4: the async-compute (ACB) twins. Same lowering table, ACB argument layout.
+pub const K_ACB_EVENT: u32 = 10;
+pub const K_ACB_ACQUIRE: u32 = 11;
+pub const K_ACB_WAIT_REG_MEM: u32 = 12;
 
 // ---------------------------------------------------------------------------
 // Barrier lowering
@@ -357,6 +364,8 @@ struct ReleaseState {
 struct Slot {
     id: u64,
     packet: Packet,
+    /// Off-thread command buffer whose log owns this packet's label, if any.
+    log: Option<u64>,
 }
 
 /// Stable addresses the engine can hold and patch. Layout of the pool memory is
@@ -384,8 +393,14 @@ impl PacketPool {
         let index = self.next;
         self.next = (self.next + 1) % SLOTS;
         self.ids += 1;
-        self.slots[index] = Some(Slot { id: self.ids, packet });
+        self.slots[index] = Some(Slot { id: self.ids, packet, log: None });
         (self.ids, self.memory.as_ptr() as usize + index * SLOT_BYTES)
+    }
+
+    fn set_log(&mut self, pointer: u64, buffer: u64) {
+        if let Some(slot) = self.slot_mut(pointer) {
+            slot.log = Some(buffer);
+        }
     }
 
     fn index(&self, pointer: u64) -> Option<usize> {
@@ -413,6 +428,12 @@ pub trait SyncRecorder {
     fn active(&mut self) -> Result<bool>;
     /// Record into the active recording. Ok(false): none active.
     fn barrier(&mut self, plan: &BarrierPlan) -> Result<bool>;
+    /// This thread is a job worker (no renderer binding, so never owns a
+    /// primary recording): its sync calls are logged and replayed into the
+    /// primary recording before submit. Default: no such threads.
+    fn off_thread(&mut self) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 #[derive(Default)]
@@ -420,6 +441,11 @@ pub struct SyncState {
     pool: PacketPool,
     board: LabelBoard,
     seen: HashSet<(u32, u32)>,
+    /// r22-p4: logs of off-thread command buffers, replayed at primary submit.
+    logs: WorkerLogs,
+    /// r22-p4: waits on labels this owner did not record, evaluated by the
+    /// host before the carrying submission.
+    gates: Vec<HostGate>,
 }
 
 static STATE: Mutex<Option<SyncState>> = Mutex::new(None);
@@ -526,7 +552,11 @@ pub unsafe fn on_primary_submitted_from_image(image: *const u8) -> usize {
 
 /// The primary recording was aborted: its labels are never written.
 pub fn on_primary_aborted() -> usize {
-    with_state(|s| Ok(s.board.drop_unbound())).unwrap_or(0)
+    with_state(|s| {
+        s.gates.clear();
+        Ok(s.board.drop_unbound())
+    })
+    .unwrap_or(0)
 }
 
 unsafe fn native_labels(image: *const u8) -> bool {
@@ -625,16 +655,96 @@ pub fn kind_name(kind: u32) -> &'static str {
         K_SET_ENGINE => "AcquireMemSetEngine",
         K_EOP_ADDRESS => "EndOfPipeActionPatchAddress",
         K_EOP_DATA => "EndOfPipeActionPatchData",
+        K_ACB_EVENT => "AcbEventWrite",
+        K_ACB_ACQUIRE => "AcbAcquireMem",
+        K_ACB_WAIT_REG_MEM => "AcbWaitRegMem",
         _ => "unknown",
     }
 }
 
-fn require_recording(recorder: &mut dyn SyncRecorder, what: &str, site: u32) -> Result<()> {
-    ensure!(
-        recorder.active()?,
-        "{what} at ELF {site:#010x} has no active native recording; console packets cannot be emitted"
-    );
+/// Where a sync call's Vulkan half goes.
+enum Route {
+    /// This thread owns the active primary recording: record now.
+    Primary,
+    /// Job-worker context (`buffer` = its command buffer): log, replay at submit.
+    Worker(u64),
+}
+
+fn route(recorder: &mut dyn SyncRecorder, what: &str, site: u32, buffer: u64) -> Result<Route> {
+    if recorder.active()? {
+        return Ok(Route::Primary);
+    }
+    if recorder.off_thread()? {
+        ensure!(buffer != 0, "{what} at ELF {site:#010x}: off-thread call without a command buffer");
+        return Ok(Route::Worker(buffer));
+    }
+    bail!("{what} at ELF {site:#010x} has no active native recording; console packets cannot be emitted")
+}
+
+fn lower_barrier(
+    state: &mut SyncState,
+    recorder: &mut dyn SyncRecorder,
+    route: &Route,
+    plan: BarrierPlan,
+    what: &str,
+) -> Result<()> {
+    match route {
+        Route::Primary => ensure!(recorder.barrier(&plan)?, "{what} barrier not recorded"),
+        Route::Worker(buffer) => state.logs.push(*buffer, LoggedOp::Barrier(plan))?,
+    }
     Ok(())
+}
+
+pub const MAX_GATES: usize = 1024;
+
+/// One lowering of WaitRegMem (DCB and ACB). The GPU never really waits: on
+/// the single native queue every earlier write is ordered by the barrier, so
+/// the wait is *admitted* only when its label has a producer:
+///   * recorded by this owner (primary or worker log): the recorded value must
+///     satisfy the compare, else the queue would deadlock -> refused;
+///   * not recorded (CPU- or other-queue-written, e.g. the 0x1160/0x1161
+///     compute fences): only for monotonic compares, as a `HostGate` the host
+///     evaluates before the carrying submission (`wait_host_gates`).
+#[allow(clippy::too_many_arguments)]
+fn lower_wait(
+    state: &mut SyncState,
+    recorder: &mut dyn SyncRecorder,
+    route: &Route,
+    site: u32,
+    size: u8,
+    func: u8,
+    address: u64,
+    reference: u64,
+    mask: u64,
+) -> Result<()> {
+    ensure!(size <= 1, "wait size {size}");
+    ensure!(func <= 6, "wait compare function {func}");
+    if func != 0 {
+        let align = if size == 1 { 7 } else { 3 };
+        let aligned = address & !align;
+        let recorded = state.board.recorded(aligned).or_else(|| state.logs.recorded(aligned));
+        match recorded {
+            Some(recorded) => ensure!(
+                compare(func, recorded, reference, mask) == Some(true),
+                "wait at ELF {site:#010x} on {address:#x}: recorded value {recorded:#x} does not satisfy \
+                 func {func} ref {reference:#x} mask {mask:#x}; recording order would deadlock the queue"
+            ),
+            None => {
+                ensure!(
+                    monotonic_func(func),
+                    "wait at ELF {site:#010x} on label {address:#x} (func {func}, ref {reference:#x}) \
+                     has no native producer and a non-monotonic compare cannot be host-gated"
+                );
+                ensure!(plausible(aligned, align + 1), "wait at ELF {site:#010x}: implausible label {address:#x}");
+                let gate = HostGate { site, address: aligned, wide: size == 1, func, reference, mask };
+                if !state.gates.contains(&gate) {
+                    ensure!(state.gates.len() < MAX_GATES, "more than {MAX_GATES} pending host gates");
+                    state.gates.push(gate);
+                }
+            }
+        }
+    }
+    lower_barrier(state, recorder, route, BarrierPlan::ORDER, "wait")
 }
 
 fn native_call(
@@ -646,29 +756,58 @@ fn native_call(
 ) -> Result<u32> {
     let phantom = |state: &mut SyncState, packet| state.pool.alloc(packet).1 as u64;
     match kind {
-        K_ACQUIRE => {
-            // (buf, engine, cbDbOp, gcrControl, base, sizeBytes, pollCycles)
-            let a = AcquireMem {
-                engine: unsafe { f.rsi() } as u8,
-                cb_db_op: unsafe { f.rdx() } as u32,
-                gcr: unsafe { f.rcx() } as u32,
-                base: unsafe { f.r8() },
-                size: unsafe { f.r9() },
-                poll: unsafe { f.stack(0) } as u32,
+        K_ACQUIRE | K_ACB_ACQUIRE => {
+            // DCB (buf, engine, cbDbOp, gcrControl, base, sizeBytes | stack: pollCycles)
+            // ACB (buf, gcrControl, base, sizeBytes, pollCycles): engine and cbDbOp are 0.
+            if kind == K_ACB_ACQUIRE && !acb_native() {
+                return Ok(0);
+            }
+            let a = if kind == K_ACQUIRE {
+                AcquireMem {
+                    engine: unsafe { f.rsi() } as u8,
+                    cb_db_op: unsafe { f.rdx() } as u32,
+                    gcr: unsafe { f.rcx() } as u32,
+                    base: unsafe { f.r8() },
+                    size: unsafe { f.r9() },
+                    poll: unsafe { f.stack(0) } as u32,
+                }
+            } else {
+                AcquireMem {
+                    engine: 0,
+                    cb_db_op: 0,
+                    gcr: unsafe { f.rsi() } as u32,
+                    base: unsafe { f.rdx() },
+                    size: unsafe { f.rcx() },
+                    poll: unsafe { f.r8() } as u32,
+                }
             };
             let plan = lower_acquire(&a)?;
-            require_recording(recorder, "AcquireMem", site)?;
-            ensure!(recorder.barrier(&plan)?, "acquire barrier not recorded");
-            unsafe { f.set_rax(phantom(state, Packet::Acquire { engine: a.engine })) };
+            let route = route(recorder, "AcquireMem", site, unsafe { f.rdi() })?;
+            lower_barrier(state, recorder, &route, plan, "acquire")?;
+            let pointer = phantom(state, Packet::Acquire { engine: a.engine });
+            if let Route::Worker(buffer) = route {
+                state.pool.set_log(pointer, buffer);
+            }
+            unsafe { f.set_rax(pointer) };
         }
-        K_EVENT => {
+        K_EVENT | K_ACB_EVENT => {
             // (buf, eventType, address)
+            if kind == K_ACB_EVENT && !acb_native() {
+                return Ok(0);
+            }
             let event = unsafe { f.rsi() } as u8;
             ensure!(event <= 0x3f, "event type {event:#x} exceeds 6 bits");
+            if kind == K_ACB_EVENT {
+                ensure!(unsafe { f.rdx() } == 0, "ACB event address at ELF {site:#010x} has no native owner");
+            }
             let plan = lower_event(event)?;
-            require_recording(recorder, "EventWrite", site)?;
-            ensure!(recorder.barrier(&plan)?, "event barrier not recorded");
-            unsafe { f.set_rax(phantom(state, Packet::Event)) };
+            let route = route(recorder, "EventWrite", site, unsafe { f.rdi() })?;
+            lower_barrier(state, recorder, &route, plan, "event")?;
+            let pointer = phantom(state, Packet::Event);
+            if let Route::Worker(buffer) = route {
+                state.pool.set_log(pointer, buffer);
+            }
+            unsafe { f.set_rax(pointer) };
         }
         K_RELEASE => {
             // (buf, action, gcr, dst, cache, address | stack: select, data,
@@ -693,25 +832,28 @@ fn native_call(
                 rel.interrupt
             );
             rel.label_value()?; // refuses GDS
-            require_recording(recorder, "ReleaseMem", site)?;
+            let route = route(recorder, "ReleaseMem", site, unsafe { f.rdi() })?;
             if rel.gcr != 0 {
-                ensure!(recorder.barrier(&BarrierPlan::MEMORY)?, "release barrier not recorded");
+                lower_barrier(state, recorder, &route, BarrierPlan::MEMORY, "release")?;
             }
             let release = ReleaseState {
                 rel,
                 address: (rel.address != 0).then(|| rel.aligned_address()),
                 data: rel.data,
             };
-            let pointer = {
-                let (id, pointer) = state.pool.alloc(Packet::Release(release));
-                if let Some(address) = release.address {
-                    if let Some(value) = rel.label_value()? {
-                        state.board.upsert(id, address, value);
+            let (id, pointer) = state.pool.alloc(Packet::Release(release));
+            if let (Some(address), Some(value)) = (release.address, rel.label_value()?) {
+                match &route {
+                    Route::Primary => state.board.upsert(id, address, value),
+                    Route::Worker(buffer) => {
+                        state.logs.push(*buffer, LoggedOp::Label { packet: id, address, value })?
                     }
                 }
-                pointer as u64
-            };
-            unsafe { f.set_rax(pointer) };
+            }
+            if let Route::Worker(buffer) = route {
+                state.pool.set_log(pointer as u64, buffer);
+            }
+            unsafe { f.set_rax(pointer as u64) };
         }
         K_WAIT_REG_MEM => {
             // (buf, size, func, op, cache, address | stack: ref, mask, poll)
@@ -722,22 +864,24 @@ fn native_call(
             let mask = unsafe { f.stack(1) };
             ensure!(size <= 1, "wait size {size}");
             ensure!(func <= 6, "wait compare function {func}");
-            require_recording(recorder, "WaitRegMem", site)?;
-            if func != 0 {
-                let aligned = address & !(if size == 1 { 7 } else { 3 });
-                let recorded = state.board.recorded(aligned).with_context(|| {
-                    format!(
-                        "wait at ELF {site:#010x} on label {address:#x} (func {func}, ref {reference:#x}) \
-                         has no native producer; CPU or other-queue labels need a host-signalled timeline"
-                    )
-                })?;
-                ensure!(
-                    compare(func, recorded, reference, mask) == Some(true),
-                    "wait at ELF {site:#010x} on {address:#x}: recorded value {recorded:#x} does not satisfy \
-                     func {func} ref {reference:#x} mask {mask:#x}; recording order would deadlock the queue"
-                );
+            let route = route(recorder, "WaitRegMem", site, unsafe { f.rdi() })?;
+            lower_wait(state, recorder, &route, site, size, func, address, reference, mask)?;
+            unsafe { f.set_rax(phantom(state, Packet::Wait)) };
+        }
+        K_ACB_WAIT_REG_MEM => {
+            // (buf, size, func, cache, address, ref | stack: mask, poll)
+            if !acb_native() {
+                return Ok(0);
             }
-            ensure!(recorder.barrier(&BarrierPlan::ORDER)?, "wait barrier not recorded");
+            let size = unsafe { f.rsi() } as u8;
+            let func = unsafe { f.rdx() } as u8;
+            let address = unsafe { f.r8() };
+            let reference = unsafe { f.r9() };
+            let mask = unsafe { f.stack(0) };
+            ensure!(size <= 1, "wait size {size}");
+            ensure!(func <= 6, "wait compare function {func}");
+            let route = route(recorder, "AcbWaitRegMem", site, unsafe { f.rdi() })?;
+            lower_wait(state, recorder, &route, site, size, func, address, reference, mask)?;
             unsafe { f.set_rax(phantom(state, Packet::Wait)) };
         }
         K_WAIT_SAFE => {
@@ -764,6 +908,7 @@ fn native_call(
             let argument = unsafe { f.rsi() };
             let Some(slot) = state.pool.slot_mut(pointer) else { return Ok(0) };
             let id = slot.id;
+            let owner = slot.log;
             let Packet::Release(state_of) = &mut slot.packet else {
                 bail!("end-of-pipe patch on a non-release phantom packet {pointer:#x}");
             };
@@ -779,13 +924,115 @@ fn native_call(
             let mut rel = snapshot.rel;
             rel.data = snapshot.data;
             if let (Some(address), Some(value)) = (snapshot.address, rel.label_value()?) {
-                state.board.upsert(id, address, value);
+                match owner {
+                    None => state.board.upsert(id, address, value),
+                    Some(buffer) => {
+                        if !state.logs.patch_label(buffer, id, address, value)? {
+                            state.logs.push(buffer, LoggedOp::Label { packet: id, address, value })?;
+                        }
+                    }
+                }
             }
             unsafe { f.set_rax(0) };
         }
         other => bail!("unknown sync kind {other}"),
     }
     Ok(1)
+}
+
+// ---------------------------------------------------------------------------
+// r22-p4: replay of off-thread logs and host gates, both driven by the frame
+// submitter on the thread that owns the primary recording.
+
+/// Replay every off-thread context log into the active primary recording, in
+/// context creation order. Replay is idempotent (barriers are global supersets,
+/// label entries are keyed by packet id), so a refused recording restores the
+/// logs untouched. Call right before the primary is submitted.
+pub fn flush_worker_logs(recorder: &mut dyn SyncRecorder) -> Result<usize> {
+    with_state(|state| {
+        if state.logs.pending_ops() == 0 {
+            return Ok(0);
+        }
+        ensure!(recorder.active()?, "worker sync logs cannot be replayed without an active primary recording");
+        let taken = state.logs.take_all();
+        let replay = (|| -> Result<usize> {
+            let mut done = 0;
+            for (_, log) in &taken {
+                for op in &log.ops {
+                    match *op {
+                        LoggedOp::Barrier(plan) => {
+                            ensure!(recorder.barrier(&plan)?, "replayed worker barrier not recorded")
+                        }
+                        LoggedOp::Label { packet, address, value } => state.board.upsert(packet, address, value),
+                    }
+                    done += 1;
+                }
+            }
+            Ok(done)
+        })();
+        if replay.is_err() {
+            state.logs.restore(taken);
+        }
+        replay
+    })
+}
+
+/// Number of operations waiting in off-thread logs (diagnostics, tests).
+pub fn pending_worker_ops() -> usize {
+    with_state(|s| Ok(s.logs.pending_ops())).unwrap_or(0)
+}
+
+pub const GATE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Evaluate the host gates of the recording about to be submitted: poll the
+/// guest label cells until each compare holds. Holds no owner lock while
+/// polling; engages the engine pause guard (bounded) so the engine's own
+/// pump watchdog does not fire while the producing thread finishes.
+///
+/// Timeout: `Err` (the submitter aborts the frame like any refused submit)
+/// unless `SKYLINEVICE_SYNC_GATE_PROCEED=1`, which logs and proceeds.
+///
+/// # Safety
+/// `image` is the mapped title image. Gate addresses were validated plausible
+/// at record time and point into live guest memory.
+pub unsafe fn wait_host_gates(image: *const u8) -> Result<usize> {
+    let gates = with_state(|s| Ok(std::mem::take(&mut s.gates)))?;
+    if gates.is_empty() {
+        return Ok(0);
+    }
+    let mut guard = unsafe { PauseGuard::new(image, PAUSE_LIMIT) };
+    guard.tick();
+    let started = Instant::now();
+    let outcome = evaluate_gates(
+        &gates,
+        GATE_TIMEOUT,
+        &|gate| unsafe { gate.read() },
+        &mut |step| {
+            guard.tick();
+            std::thread::sleep(step);
+        },
+        &|| started.elapsed(),
+    );
+    match outcome {
+        GateOutcome::Satisfied => Ok(gates.len()),
+        GateOutcome::TimedOut { site, address, last } => {
+            let message = format!(
+                "host gate at ELF {site:#010x} on label {address:#x} still {last:#x} after {:?}",
+                GATE_TIMEOUT
+            );
+            if std::env::var_os("SKYLINEVICE_SYNC_GATE_PROCEED").is_some_and(|v| v == "1") {
+                eprintln!("SkylineVice sync owner: {message}; proceeding (SKYLINEVICE_SYNC_GATE_PROCEED=1)");
+                Ok(gates.len())
+            } else {
+                bail!("{message}; label has no producer that completes before this submission")
+            }
+        }
+    }
+}
+
+/// Host gates currently pending (diagnostics, tests).
+pub fn pending_host_gates() -> usize {
+    with_state(|s| Ok(s.gates.len())).unwrap_or(0)
 }
 
 // ---------------------------------------------------------------------------
@@ -860,8 +1107,12 @@ mod tests {
     struct Mock {
         active: bool,
         barriers: Vec<BarrierPlan>,
+        worker: bool,
     }
     impl SyncRecorder for Mock {
+        fn off_thread(&mut self) -> Result<bool> {
+            Ok(self.worker)
+        }
         fn active(&mut self) -> Result<bool> {
             Ok(self.active)
         }
@@ -979,7 +1230,7 @@ mod tests {
         let _serial = serial();
         *state() = None;
         let image = native_image();
-        let mut rec = Mock { active: true, barriers: vec![] };
+        let mut rec = Mock { active: true, barriers: vec![], worker: false };
         let label = 0x7000_0010u64;
         // 22F50: EventWrite(buf, 0x2e, 0) then ReleaseMem(...) then WaitRegMem(...)
         let mut c = Call::new().regs(0x1000, 0x2e, 0, 0, 0, 0);
@@ -1022,7 +1273,7 @@ mod tests {
         let _serial = serial();
         *state() = None;
         let image = native_image();
-        let mut rec = Mock { active: true, barriers: vec![] };
+        let mut rec = Mock { active: true, barriers: vec![], worker: false };
         let mut c = Call::new().regs(0x1000, 1, 0, 0x20380, 0, 0).stack(&[0x190]);
         assert_eq!(c.run(&image, K_ACQUIRE, 0x2358a, &mut rec), 1);
         let packet = c.rax();
@@ -1054,16 +1305,162 @@ mod tests {
         *state() = None;
     }
 
+
+    #[test]
+    fn worker_context_logs_then_replays_into_the_primary() {
+        let _serial = serial();
+        *state() = None;
+        let image = native_image();
+        let mut worker = Mock { active: false, barriers: vec![], worker: true };
+        let buffer = 0x1_0fa0_0000u64;
+        let label = 0x7000_0100u64;
+        // 000227E0 on a worker DCB: fence event, release, wait on that label.
+        let mut c = Call::new().regs(buffer, 0x2e, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EVENT, 0x22f50, &mut worker), 1);
+        let mut c = Call::new().regs(buffer, 0x14, 0, 1, 0, label).stack(&[1, 0x42, 0, 1, 0, 0]);
+        assert_eq!(c.run(&image, K_RELEASE, 0x22fd5, &mut worker), 1);
+        let mut c = Call::new().regs(buffer, 0, 3, 0, 0, label).stack(&[0x42, 0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_WAIT_REG_MEM, 0x22ffd, &mut worker), 1);
+        assert!(worker.barriers.is_empty(), "nothing recorded on the worker thread");
+        assert_eq!(pending_worker_ops(), 3);
+        with_state(|s| {
+            assert_eq!(s.board.pending(), 0, "label is not entered before its work is replayed");
+            Ok(())
+        })
+        .unwrap();
+        // Frame thread: replay into the primary recording.
+        let mut primary = Mock { active: true, barriers: vec![], worker: false };
+        assert_eq!(flush_worker_logs(&mut primary).unwrap(), 3);
+        assert_eq!(primary.barriers, vec![BarrierPlan::MEMORY, BarrierPlan::ORDER]);
+        assert_eq!(pending_worker_ops(), 0);
+        with_state(|s| {
+            assert_eq!(s.board.pending(), 1);
+            assert_eq!(s.board.recorded(label), Some(0x42));
+            Ok(())
+        })
+        .unwrap();
+        // A non-worker thread without a recording still stops.
+        let mut idle = Mock { active: false, barriers: vec![], worker: false };
+        let mut c = Call::new().regs(buffer, 0x2e, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EVENT, 0x22f50, &mut idle), 2);
+        // A flush without a recording refuses and keeps the logs.
+        let mut c = Call::new().regs(buffer, 0x2e, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EVENT, 0x22f50, &mut worker), 1);
+        assert!(flush_worker_logs(&mut idle).is_err());
+        assert_eq!(pending_worker_ops(), 1);
+        *state() = None;
+    }
+
+    #[test]
+    fn worker_eop_patch_rewrites_the_logged_label() {
+        let _serial = serial();
+        *state() = None;
+        let image = native_image();
+        let mut worker = Mock { active: false, barriers: vec![], worker: true };
+        let buffer = 0x1_0fb0_0000u64;
+        let mut c = Call::new().regs(buffer, 0x28, 0, 1, 0, 0).stack(&[2, 0, 0, 1, 0, 0]);
+        assert_eq!(c.run(&image, K_RELEASE, 0x254f79, &mut worker), 1);
+        let eop = c.rax();
+        assert_eq!(pending_worker_ops(), 0, "null address: no label yet");
+        let mut c = Call::new().regs(eop, 0x7000_0200, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EOP_ADDRESS, 0xb4759, &mut worker), 1);
+        let mut c = Call::new().regs(eop, 0x55, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_EOP_DATA, 0xb4764, &mut worker), 1);
+        assert_eq!(pending_worker_ops(), 1, "patched in place, not duplicated");
+        let mut primary = Mock { active: true, barriers: vec![], worker: false };
+        flush_worker_logs(&mut primary).unwrap();
+        with_state(|s| {
+            assert_eq!(s.board.recorded(0x7000_0200), Some(0x55));
+            Ok(())
+        })
+        .unwrap();
+        *state() = None;
+    }
+
+    #[test]
+    fn acb_sites_replay_stock_until_the_async_compute_lowering_enables_them() {
+        let _serial = serial();
+        *state() = None;
+        let image = native_image();
+        let mut worker = Mock { active: false, barriers: vec![], worker: true };
+        crate::startup_sync_contexts::set_acb_native(false);
+        // 00253BA5: AcbEventWrite(buf, 7, 0); 00253BC0: AcbAcquireMem(buf, 0x20380, 0, 0, 0x190).
+        let mut c = Call::new().regs(0x1_0fc0_0000, 7, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_ACB_EVENT, 0x253ba5, &mut worker), 0);
+        let mut c = Call::new().regs(0x1_0fc0_0000, 0x20380, 0, 0, 0x190, 0);
+        assert_eq!(c.run(&image, K_ACB_ACQUIRE, 0x253bc0, &mut worker), 0);
+        assert_eq!(pending_worker_ops(), 0);
+        crate::startup_sync_contexts::set_acb_native(true);
+        let mut c = Call::new().regs(0x1_0fc0_0000, 7, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_ACB_EVENT, 0x253ba5, &mut worker), 1);
+        let mut c = Call::new().regs(0x1_0fc0_0000, 0x20380, 0, 0, 0x190, 0);
+        assert_eq!(c.run(&image, K_ACB_ACQUIRE, 0x253bc0, &mut worker), 1);
+        // An ACB event with an address has no native owner.
+        let mut c = Call::new().regs(0x1_0fc0_0000, 7, 0x7000_0000, 0, 0, 0);
+        assert_eq!(c.run(&image, K_ACB_EVENT, 0x253ba5, &mut worker), 2);
+        let mut primary = Mock { active: true, barriers: vec![], worker: false };
+        assert_eq!(flush_worker_logs(&mut primary).unwrap(), 2);
+        assert_eq!(primary.barriers, vec![BarrierPlan::EXECUTION, BarrierPlan::MEMORY]);
+        // On the primary thread the same calls record directly.
+        let mut c = Call::new().regs(0x1_0fc0_0000, 7, 0, 0, 0, 0);
+        assert_eq!(c.run(&image, K_ACB_EVENT, 0x253ba5, &mut primary), 1);
+        assert_eq!(primary.barriers.last().copied(), Some(BarrierPlan::EXECUTION));
+        crate::startup_sync_contexts::set_acb_native(false);
+        *state() = None;
+    }
+
+    #[test]
+    fn acb_wait_on_cpu_label_becomes_a_monotonic_host_gate() {
+        let _serial = serial();
+        *state() = None;
+        let image = native_image();
+        crate::startup_sync_contexts::set_acb_native(true);
+        let mut worker = Mock { active: false, barriers: vec![], worker: true };
+        // 00265D2C: AcbWaitRegMem(buf, 0, 5 (>=), 0, [job+0x50], 0x1160 | mask, poll)
+        let label = 0x7000_0300u64;
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, label, 0x1160).stack(&[0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x265d2c, &mut worker), 1);
+        assert_eq!(pending_host_gates(), 1);
+        // The same wait again does not add a second gate.
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, label, 0x1160).stack(&[0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x265d2c, &mut worker), 1);
+        assert_eq!(pending_host_gates(), 1);
+        // Equality on an unrecorded label cannot be host-gated.
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 3, 0, label + 8, 0x1160).stack(&[0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x265d2c, &mut worker), 2);
+        // Implausible label addresses are refused, not polled.
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, 0x40, 0x1160).stack(&[0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x265d2c, &mut worker), 2);
+        // The gate is satisfied once the CPU publishes the counter.
+        let mut cell = Box::new(0u64);
+        let gate_address = &mut *cell as *mut u64 as u64;
+        let mut c = Call::new().regs(0x1_0fd0_0000, 0, 5, 0, gate_address, 0x1161).stack(&[0xffff_ffff, 0x190]);
+        assert_eq!(c.run(&image, K_ACB_WAIT_REG_MEM, 0x24a01ba, &mut worker), 1);
+        assert_eq!(pending_host_gates(), 2);
+        *cell = 0x1161;
+        let mut big = vec![0u8; PAUSE_GUARD_RVA + 8];
+        // The first gate (0x7000_0300) is unreadable in a unit test: drop it, keep the live one.
+        with_state(|s| {
+            s.gates.retain(|g| g.address == gate_address);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(unsafe { wait_host_gates(big.as_mut_ptr() as *const u8) }.unwrap(), 1);
+        assert_eq!(pending_host_gates(), 0);
+        crate::startup_sync_contexts::set_acb_native(false);
+        *state() = None;
+    }
+
     #[test]
     fn no_recording_legacy_and_refusals() {
         let _serial = serial();
         *state() = None;
         let mut image = native_image();
-        let mut idle = Mock { active: false, barriers: vec![] };
+        let mut idle = Mock { active: false, barriers: vec![], worker: false };
         let mut c = Call::new().regs(0x1000, 1, 0, 0, 0, 0).stack(&[0x190]);
         assert_eq!(c.run(&image, K_ACQUIRE, 0x23127, &mut idle), 2, "no native recording");
         // Interrupt releases and GDS releases are refused, not dropped.
-        let mut rec = Mock { active: true, barriers: vec![] };
+        let mut rec = Mock { active: true, barriers: vec![], worker: false };
         let mut c = Call::new().regs(0x1000, 0x28, 0, 1, 0, 0x7000_0000).stack(&[1, 1, 0, 1, 2, 0]);
         assert_eq!(c.run(&image, K_RELEASE, 0x22fd5, &mut rec), 2);
         let mut c = Call::new().regs(0x1000, 0x28, 0, 1, 0, 0x7000_0000).stack(&[5, 0, 0, 1, 0, 0]);
