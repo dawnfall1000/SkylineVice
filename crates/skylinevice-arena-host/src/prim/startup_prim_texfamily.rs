@@ -600,6 +600,18 @@ pub(crate) fn register_initial_upload(upload: InitialUpload) {
 }
 
 const CURVE_TABLE_RETURN: usize = 0x03C5_847E;
+/// Return word of `01BC7D11 call 01BC7E10` in the placed-target wrapper `01BC7C10`. Its only
+/// callers, the light shadow-cache tier builders `04168BE0` (x3) and `0642DBC0` (x3), allocate one
+/// block from the render-configuration bucket allocator (size/alignment from `03819340`) and pass
+/// it as borrowed storage: cfg `{0, 0, block, span, 0, 1}` (stock `01BCC4E0` stores cfg+0x10 at
+/// backing+0x18 and returns before any initial-data copy). The three targets of a tier alias the
+/// block; the builder records the alias set itself in tag-2 entries after creation.
+const PLACED_TARGET_RETURN: usize = 0x01BC_7D16;
+/// Return word of `01BCA0EC call 01BCA250` in the per-subresource view builder `01BC9F70`, which
+/// creates one 168-byte target-view record (vtable `0A398D78`) per mip x slice for every backing,
+/// colour or depth. For a colour backing stock encodes the console target descriptor from the
+/// registry id and backing+0x18 (`08517A80`).
+const MULTI_VIEW_TARGET_RETURN: usize = 0x01BC_A0F1;
 const CURVE_TABLE_ROWS: usize = 0x0D42_BCBC;
 
 // 03C582D0 stores sixteen RGBA half-float texels per row, then rounds the
@@ -615,6 +627,32 @@ fn curve_table_bytes(d: &Desc, rows: u32, length: usize) -> Option<usize> {
     }
     let bytes = rows as usize * 128;
     (length == bytes).then_some(bytes)
+}
+
+#[cfg(test)]
+mod placed_target_cfg_tests {
+    use super::*;
+
+    fn args(cfg: &[u64; 5], existing: usize, tag: usize) -> BackingArgs {
+        BackingArgs { tag, desc: 0, a3: 1, flags: 0x48, init_a5: 0, plus76: 2, clear: 0,
+            cfg: cfg.as_ptr() as usize, ptr32: 0, existing, storage_borrowed: false }
+    }
+
+    #[test]
+    fn admits_only_the_borrowed_block_record_of_01bc7c10() {
+        // 04168F05..04168F1E: {0, 0, block, span, dword 0 | byte 1 << 32}
+        let ok = [0, 0, 0x1000_0000, 0x40_0000, 1 << 32];
+        assert!(borrowed_storage_cfg(&args(&ok, 0, 0)));
+        assert!(!borrowed_storage_cfg(&args(&ok, 0x2000, 0)), "existing backing");
+        assert!(!borrowed_storage_cfg(&args(&ok, 0, 0x3000)), "tagged backing");
+        assert!(!borrowed_storage_cfg(&args(&[0x5000, 64, 0x1000_0000, 0x40_0000, 1 << 32], 0, 0)), "source pixels");
+        assert!(!borrowed_storage_cfg(&args(&[0, 0, 0, 0x40_0000, 1 << 32], 0, 0)), "no block");
+        assert!(!borrowed_storage_cfg(&args(&[0, 0, 0x1000_0000, 0, 1 << 32], 0, 0)), "no span");
+        assert!(!borrowed_storage_cfg(&args(&[0, 0, 0x1000_0000, 0x40_0000, 1 << 32 | 7], 0, 0)), "cfg+0x20");
+        let mut none = args(&ok, 0, 0);
+        none.cfg = 0;
+        assert!(!borrowed_storage_cfg(&none));
+    }
 }
 
 #[cfg(test)]
@@ -962,6 +1000,9 @@ struct BackingArgs {
     cfg: usize,
     ptr32: usize,
     existing: usize,
+    /// cfg carries only engine-allocated borrowed storage (`PLACED_TARGET_RETURN`): the native image
+    /// owns its own memory; the engine block stays allocated and owned by the engine.
+    storage_borrowed: bool,
 }
 
 type CpuPixels = (usize, usize); // validated pointer and byte count
@@ -981,7 +1022,7 @@ struct Prepared {
 unsafe fn prepare_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<Option<Prepared>> {
     unsafe {
         // Nonempty cfg is never treated as an empty image for an unknown caller.
-        if pixels.is_none() && a.cfg != 0 && !(rd::<u64>(a.cfg) == 0 && rd::<u64>(a.cfg + 16) == 0) {
+        if pixels.is_none() && a.cfg != 0 && !a.storage_borrowed && !(rd::<u64>(a.cfg) == 0 && rd::<u64>(a.cfg + 16) == 0) {
             return Ok(None);
         }
         let d = read_desc(a.desc);
@@ -1046,6 +1087,21 @@ unsafe fn initial_states(image: usize, a: &BackingArgs, d: &Desc) -> Vec<u32> {
         let initial: u32 = rd::<u32>(g(image, STATE_TABLE) + 4 * state_kind(a.flags as u8) as usize) | 0x1000_0000;
         let slices = if d.kind == 3 { 1 } else { d.cnt.max(1) as usize };
         vec![initial; d.mips as usize * slices]
+    }
+}
+
+/// The placed-target cfg shape of `PLACED_TARGET_RETURN`: no source pixels, a nonzero borrowed
+/// block and span, and no other cfg word. A fresh backing only (the wrapper passes no existing one).
+fn borrowed_storage_cfg(a: &BackingArgs) -> bool {
+    if a.cfg == 0 || a.existing != 0 || a.tag != 0 {
+        return false;
+    }
+    unsafe {
+        rd::<u64>(a.cfg) == 0
+            && rd::<u64>(a.cfg + 8) == 0
+            && rd::<u64>(a.cfg + 16) != 0
+            && rd::<u64>(a.cfg + 24) != 0
+            && rd::<u32>(a.cfg + 32) == 0
     }
 }
 
@@ -1313,14 +1369,20 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
 
 /// Depth (168 B, +24/+28 via the xor transform of 01BCA250) and aux colour (1056 B, direct bits of
 /// 01BC71C0) views share one shape: header, backing reference, subresource bits, token in the body.
-unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usize, depth: bool) -> Result<(u32, usize)> {
+///
+/// `multi_view`: the call comes from `01BC9F70` (`MULTI_VIEW_TARGET_RETURN`), which builds a 168-byte
+/// target-view record for every subresource of colour backings too. For a colour-class native
+/// image that record keeps its stock CPU shape (vtable, backing reference, subresource bits) and
+/// carries a colour-attachment token; readers resolve the role from the token.
+unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usize, depth: bool, multi_view: bool) -> Result<(u32, usize)> {
     unsafe {
         if backing == 0 || is_deferred(backing) {
             return Ok((STOCK, 0));
         }
         let Some(bk) = resolve_backing(image, backing) else { return Ok((STOCK, 0)) };
         let d = bk.desc;
-        if depth != bk.image.depth {
+        let colour_target_record = depth && multi_view && !bk.image.depth;
+        if depth != bk.image.depth && !colour_target_record {
             return Ok((STOCK, 0)); // role/class mismatch (e.g. depth view of a colour-class image)
         }
         if existing != 0 {
@@ -1346,7 +1408,7 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
             return Ok((STOCK, 0)); // attachments are lowered for 2D images only
         }
         let r = ViewRange { view_type: vt, first_mip: mip, mips: 1, first_layer: s0, layers: ns.max(1) };
-        let role = if depth { Role::DepthAttachment } else { Role::ColorAttachment };
+        let role = if depth && !colour_target_record { Role::DepthAttachment } else { Role::ColorAttachment };
         let Some((view, range)) = make_view(&bk.image, r, role, None)? else { return Ok((STOCK, 0)) };
         let size = if depth { 168 } else { 1056 };
         let rec = if existing != 0 {
@@ -1580,6 +1642,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     cfg: arg(frame, F_R9) as usize,
                     ptr32: arg(frame, F_STACK + 1) as usize,
                     existing: arg(frame, F_RDX) as usize,
+                    storage_borrowed: false,
                 };
                 let key = arg(frame, F_RDI) as u32;
                 if a.desc == 0 {
@@ -1592,7 +1655,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 Ok(st)
             }
             WHICH_COLOR_BACKING => {
-                let a = BackingArgs {
+                let mut a = BackingArgs {
                     tag: arg(frame, F_RDI) as usize,
                     desc: arg(frame, F_RSI) as usize,
                     a3: arg(frame, F_RDX) as u8,
@@ -1603,9 +1666,13 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     cfg: arg(frame, F_R8) as usize,
                     ptr32: arg(frame, F_STACK + 2) as usize,
                     existing: arg(frame, F_STACK + 3) as usize,
+                    storage_borrowed: false,
                 };
                 if a.desc == 0 {
                     return Ok(STOCK);
+                }
+                if arg(frame, F_STACK - 1) as usize == g(image, PLACED_TARGET_RETURN) {
+                    a.storage_borrowed = borrowed_storage_cfg(&a);
                 }
                 let (st, p) = create_backing(image, &a)?;
                 if st == DONE {
@@ -1625,6 +1692,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     cfg: arg(frame, F_RCX) as usize,
                     ptr32: 0,
                     existing: arg(frame, F_STACK_TAIL8 + 1) as usize,
+                    storage_borrowed: false,
                 };
                 if a.desc == 0 {
                     return Ok(STOCK);
@@ -1684,7 +1752,9 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if r == 0 {
                     return Ok(STOCK);
                 }
-                let (st, rec) = target_view(image, b, r, e, which == WHICH_DEPTH_VIEW)?;
+                let multi_view = which == WHICH_DEPTH_VIEW
+                    && arg(frame, F_STACK - 1) as usize == g(image, MULTI_VIEW_TARGET_RETURN);
+                let (st, rec) = target_view(image, b, r, e, which == WHICH_DEPTH_VIEW, multi_view)?;
                 if st == DONE {
                     rax(rec);
                 }
