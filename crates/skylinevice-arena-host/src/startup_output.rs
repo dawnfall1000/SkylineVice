@@ -73,6 +73,8 @@ use crate::startup_scene_registry::{
     SCENE_TARGETS, SceneColorPublication, scene_extent,
 };
 
+#[cfg(test)]
+use crate::startup_fixed_state_presets::DepthOnlyState;
 use crate::startup_fixed_state_presets::{
     BlendEquation, BlendPreset, ChannelWrites, ClearConfiguration,
     RETAIL_DEPTH_ONLY_DEFAULTS, RETAIL_RASTER_DEFAULTS, SamplerPreset,
