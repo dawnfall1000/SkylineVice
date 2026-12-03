@@ -52,6 +52,7 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
             startup_ui_texture::retire_all(image);
         },
     );
+    crate::startup_post_vertex_layout::register(crate::startup_output::startup_row179_recipe_states::common_vertex_layout);
     startup_sched_reader_hooks::register();
     startup_prim_keyedtarget::register_texture_retirement(retire_keyed_texture);
     startup_prim_rawview::register_root_resolver(startup_row252_prim_roots::prim_row252_root)?;

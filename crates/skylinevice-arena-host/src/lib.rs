@@ -40,7 +40,7 @@ mod renderer_output;
 mod renderer_resources;
 #[path = "stream/startup_apr_bank.rs"]
 pub mod startup_apr_bank;
-#[path = "av/startup_bink.rs"]
+#[path = "ui/startup_bink.rs"]
 mod startup_bink;
 #[path = "post/startup_blur_resources.rs"]
 mod startup_blur_resources;
@@ -135,6 +135,10 @@ mod startup_title_memory;
 mod startup_guard_log;
 #[path = "abi/startup_archive_mount.rs"]
 mod startup_archive_mount;
+#[path = "frame/startup_regular_blit_state.rs"]
+mod startup_regular_blit_state;
+#[path = "post/startup_post_vertex_layout.rs"]
+mod startup_post_vertex_layout;
 #[path = "frame/startup_scene_registry.rs"]
 mod startup_scene_registry;
 #[path = "abi/startup_output_state.rs"]
@@ -290,7 +294,7 @@ mod startup_crenderer_init;
 mod startup_reader_chokes;
 #[path = "prim/startup_reader_draws.rs"]
 mod startup_reader_draws;
-#[path = "av/startup_menu_providers.rs"]
+#[path = "ui/startup_menu_providers.rs"]
 mod startup_ui_menu_graphics;
 mod startup_menu_providers {
     pub(crate) use crate::startup_ui_menu_graphics::register_menu_providers;

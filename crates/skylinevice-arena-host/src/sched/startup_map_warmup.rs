@@ -31,7 +31,7 @@ const MESH_PRIMITIVES: u32 = 0x000b_00b0;
 mod startup_map_fow;
 #[path = "startup_map_diagnostic_warmup.rs"]
 mod startup_map_diagnostic_warmup;
-#[path = "../ui/startup_claim_uimap_warmup.rs"]
+#[path = "startup_claim_uimap_warmup.rs"]
 mod startup_claim_uimap_warmup;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

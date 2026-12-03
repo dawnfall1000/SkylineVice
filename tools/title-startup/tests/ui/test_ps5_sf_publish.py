@@ -177,7 +177,7 @@ pub extern "C" fn fixture_set_sf_plane(image: usize, backing: usize, record: usi
 
 
 def build_dll():
-    for filename in ['prim/startup_reader_chokes.rs', 'prim/startup_reader_draws.rs', 'frame/startup_callback_render.rs', 'av/startup_menu_providers.rs']:
+    for filename in ['prim/startup_reader_chokes.rs', 'prim/startup_reader_draws.rs', 'frame/startup_callback_render.rs', 'ui/startup_menu_providers.rs']:
         source = (SRC / filename).read_text(encoding='utf-8')
         if filename == 'prim/startup_reader_chokes.rs' and 'pub(crate) enum ImageUse' not in source:
             block = (ROOT / 'target/wk-reader-draws/reader_chokes_integration.rs').read_text(encoding='utf-8')
@@ -191,11 +191,11 @@ def build_dll():
                              '    draw.vertex.extend(pipeline.extra_vertex.iter().cloned());\n    for (key, view) in request.slots {\n        let target = pipeline')
         if filename == 'frame/startup_callback_render.rs' and 'pub(crate) fn lower_program(' not in source:
             source = replace(source, 'fn lower_program(', 'pub(crate) fn lower_program(')
-        if filename == 'av/startup_menu_providers.rs' and 'pub(crate) fn clear_sf_draw(' not in source:
+        if filename == 'ui/startup_menu_providers.rs' and 'pub(crate) fn clear_sf_draw(' not in source:
             source += PROVIDER_HELPERS
         (OUT / filename).write_text(source, encoding='utf-8')
     source = (SRC.parent / 'tests/startup_menu_providers_fixture.rs').read_text(encoding='utf-8')
-    for name in ['prim/startup_reader_chokes.rs', 'prim/startup_reader_draws.rs', 'frame/startup_callback_render.rs', 'av/startup_menu_providers.rs']:
+    for name in ['prim/startup_reader_chokes.rs', 'prim/startup_reader_draws.rs', 'frame/startup_callback_render.rs', 'ui/startup_menu_providers.rs']:
         source = replace(source, f'"../src/{name}"', f'"{name}"')
     source = source.replace('"../src/', f'"{SRC.as_posix()}/')
     source += '\nuse startup_menu_providers as startup_ui_menu_graphics;\n'

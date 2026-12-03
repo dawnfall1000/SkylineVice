@@ -1,6 +1,6 @@
 //! Autofocus resources and the distinct main postfx registration in row 179.
 
-#[path = "../post/startup_main_postfx_warmup.rs"]
+#[path = "startup_main_postfx_warmup.rs"]
 pub(crate) mod warmup;
 
 use crate::vk_device::with_startup_device;

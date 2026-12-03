@@ -22,7 +22,7 @@ mod startup_effect_db;
 mod startup_effect_readiness;
 #[path = "../src/ui/startup_ui_material.rs"]
 mod startup_ui_material;
-#[path = "../src/av/startup_menu_providers.rs"]
+#[path = "../src/ui/startup_menu_providers.rs"]
 mod startup_menu_providers;
 
 use anyhow::{Context, Result, ensure};

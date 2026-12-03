@@ -217,7 +217,7 @@ mod startup_row180_bvh_callbacks;
 mod startup_lens_flares;
 #[path = "post/startup_motion_blur.rs"]
 pub(crate) mod startup_motion_blur;
-#[path = "av/startup_bink_script_effect.rs"]
+#[path = "ui/startup_bink_script_effect.rs"]
 pub(crate) mod startup_bink_script_effect;
 use startup_bink_script_effect::{BinkScriptEffect, BinkScriptOutputFormats};
 #[path = "post/startup_job_im.rs"]

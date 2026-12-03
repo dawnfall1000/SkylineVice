@@ -12,7 +12,6 @@ use crate::renderer_output::{RendererOutput, create_output};
 use crate::vk_device::{check_clear_configuration_formats, reserve_startup_ranges, with_startup_device};
 use crate::renderer_resources::{create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas, upload_startup_default_texture};
 use crate::startup_apr_bank::StartupAprBank;
-use crate::startup_bink::{BinkEffect, BinkPassViews, VERTEX_RECIPE_DESTINATION, VERTEX_RECIPE_WORDS};
 use crate::startup_default_clear::{ClearRecipe, DefaultClearRecipes};
 use crate::startup_default_tail::{
     ColorBlend, ColorRecipe, DefaultTail, PublishedDefaultTextures, RecipeRegistration,

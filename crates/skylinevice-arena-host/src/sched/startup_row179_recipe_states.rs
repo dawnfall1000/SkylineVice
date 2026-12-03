@@ -17,12 +17,7 @@ const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const GUARD: u32 = 2;
 
-#[derive(Clone, Copy)]
-#[allow(dead_code)] // The pass selects the Vulkan binding when it is recorded.
-pub(crate) struct Row179VertexLayout {
-    pub(crate) stride: u32,
-    pub(crate) format: vk::Format,
-}
+pub(crate) use crate::startup_post_vertex_layout::Row179VertexLayout;
 
 #[derive(Clone, Copy)]
 #[allow(dead_code)] // Stencil reference and depth bounds are supplied by the draw.

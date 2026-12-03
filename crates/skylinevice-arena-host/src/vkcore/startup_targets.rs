@@ -1160,9 +1160,9 @@ pub(crate) mod startup_row180_subsurface_half_target;
 pub(crate) mod startup_taa_resources;
 #[path = "../post/startup_taa_transient_pair.rs"]
 mod startup_taa_transient_pair;
-#[path = "../av/startup_display_direct.rs"]
+#[path = "../post/startup_display_direct.rs"]
 pub(crate) mod startup_display_direct;
-#[path = "../av/startup_display_context.rs"]
+#[path = "../post/startup_display_context.rs"]
 pub(crate) mod startup_display_context;
 #[path = "../post/startup_deferred_frame_targets.rs"]
 pub(crate) mod startup_deferred_frame_targets;
@@ -1188,7 +1188,7 @@ mod startup_freeze_frame;
 pub(crate) mod startup_luminance_resources;
 
 #[allow(dead_code)] // Typed bindings are consumed by the corresponding frame producers.
-#[path = "../av/startup_display_direct_suffix.rs"]
+#[path = "../post/startup_display_direct_suffix.rs"]
 pub(crate) mod startup_display_direct_suffix;
 #[path = "../sched/startup_row180_hair_target_bank.rs"]
 pub(crate) mod startup_row180_hair_target_bank;
