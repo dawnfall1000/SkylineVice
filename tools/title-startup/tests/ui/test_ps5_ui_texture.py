@@ -48,7 +48,7 @@ def preflight(elf_path, images):
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
     for image_path in images:
         read_elf, read_pe = readers(elf, Path(image_path).read_bytes())
-        for e, w in edge.WINDOWS + edge._MAP_ANCHORS:
+        for e, w in edge.WINDOWS + edge._MAP_ANCHORS + edge.RAW_ANCHORS:
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
@@ -63,8 +63,8 @@ def preflight(elf_path, images):
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_ui_texture(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 4 and len(iats) == 4
-    print(f"4 patch windows and {len(edge._MAP_ANCHORS)} live-in anchors match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
+    assert len(patches) == 5 and len(iats) == 5
+    print(f"5 patch windows and {len(edge._MAP_ANCHORS + edge.RAW_ANCHORS)} live-in anchors match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -464,7 +464,33 @@ def integrated_attach(base_pe):
         assert image.get_data(pe(elf), 1) == b"\xe9", hex(elf)
     imports = {item.name for dll in image.DIRECTORY_ENTRY_IMPORT for item in dll.imports}
     assert set(edge.EXPORTS) <= imports
-    print("full offline attach: all UI texture windows patched and all four imports present", flush=True)
+
+    def detour(elf):
+        rva = pe(elf)
+        opcode, displacement = struct.unpack('<Bi', image.get_data(rva, 5))
+        assert opcode == 0xE9
+        target = rva + 5 + displacement
+        section = image.get_section_by_rva(target)
+        assert section is not None and section.Characteristics & 0x20000000
+        return target, image.get_data(target, 1024)
+
+    raw, thunk = detour(edge.RAW_SITE)
+    assert bytes.fromhex('4889c14889f24889fe') in thunk  # RCX=vptr, RDX=ImageData, RSI=shell
+    replay = thunk.index(bytes.fromhex('48870424ffa0b8000000')) - 7
+    assert thunk[replay:replay+3] == bytes.fromhex('488d05')
+    assert raw + replay + 7 + struct.unpack_from('<i', thunk, replay + 3)[0] == pe(0x01A1BE0C)
+    assert image.get_data(pe(edge.RAW_SITE) + 5, 1) == b'\x90'
+
+    from installers.ui.attach_ps5_ui_context import ORDERED_DRAW, ORDERED_DRAW_EMPTY_ANCHORS
+    _, thunk = detour(ORDERED_DRAW)
+    assert bytes.fromhex('4883bb5802000000') in thunk  # nonzero +258 still replays stock
+    assert bytes.fromhex('48398818010000') in thunk    # prove the HAL slot before the two tests
+    assert bytes.fromhex('f6475c08') in thunk and bytes.fromhex('837e4000') in thunk
+    assert bytes.fromhex('0f0b') in thunk            # nonempty +258==0 still stops
+    for elf, raw in ORDERED_DRAW_EMPTY_ANCHORS:
+        assert image.get_data(pe(elf), len(raw)//2) == bytes.fromhex(raw), hex(elf)
+    assert image.get_data(pe(0x00AC3A23), 5) == bytes.fromhex('0f0b909090')
+    print("full offline attach: five UI texture imports, RawImage stock continuation, guarded ring, TXD UD2 intact", flush=True)
 
 
 if __name__ == "__main__":

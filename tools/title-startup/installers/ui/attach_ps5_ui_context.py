@@ -307,6 +307,20 @@ RING_FRONTIERS = (
 )
 
 
+# This incoming edge also reaches the stock no-work epilogue. Verify the
+# identity/flags/count tests before admitting only that route without +258.
+ORDERED_DRAW = 0x00513FC3
+ORDERED_DRAW_EMPTY_ANCHORS = (
+    (0x00513FA8, "488bbbd00f0000"),                  # RDI=[ring+FD0] (HAL)
+    (0x00513FBF, "4883c6f0"),                        # adjusted draw packet
+    (0x01A1FFC8, "488d0d11e7ffff"),                  # HAL slot +118 identity
+    (0x01A1FFDD, "488b07488b80180100004839c80f85f8220000"),
+    (0x01A1FFF0, "418b44245ca8080f8483140000"),      # bit 3 clear -> 01A21480
+    (0x01A1FFFD, "837e40000f8479140000"),            # zero draw count -> 01A21480
+    (0x01A21480, "488b05218b9c08488b00483b45d00f85b1090000"),  # only cookie + return
+)
+
+
 def build_frontier(base, row, *, ring=False):
     va, original, a, b = row
     t = _Thunk(base, va + SHIFT, original, {})
@@ -317,6 +331,20 @@ def build_frontier(base, row, *, ring=False):
         t.rel("0f85", "stock")
         t.emit("4883bb5802000000")
         t.rel("0f85", "stock")
+        if va == ORDERED_DRAW:
+            # Native ring "+258 == 0" is a missing context, not a count.
+            # Admit only the original no-work arm; keep live draws guarded.
+            t.emit("4839df")                         # cmp rdi,rbx
+            t.rel("0f85", "reject")
+            t.emit("488b074885c0")                   # load HAL vptr
+            t.rel("0f84", "reject")
+            t.rel("488d0d", 0x01A1E6E0 + SHIFT)
+            t.emit("48398818010000")                 # cmp [rax+118h],rcx
+            t.rel("0f85", "reject")
+            t.emit("f6475c08")                       # test [rdi+5Ch],8
+            t.rel("0f84", "stock")
+            t.emit("837e4000")                       # cmp dword [rsi+40h],0
+            t.rel("0f84", "stock")
         if optional_slot is not None:
             t.emit(b"\x48\x83\xbb" + struct.pack("<I", optional_slot) + b"\x00")
             t.rel("0f84", "stock")
@@ -351,7 +379,7 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                    (0x00513E8B, "e810150000"))
         if read_bytes is None:
             raise ValueError("live ordered ring requires original byte checks")
-        for va, hex_bytes in anchors + tuple((va, sig) for va, sig, _, _ in RING_FRONTIERS):
+        for va, hex_bytes in anchors + ORDERED_DRAW_EMPTY_ANCHORS + tuple((va, sig) for va, sig, _, _ in RING_FRONTIERS):
             value = bytes.fromhex(hex_bytes)
             if read_bytes(va + SHIFT, len(value)) != value:
                 raise ValueError(f"unexpected ordered ring bytes at ELF {va:08X}")
