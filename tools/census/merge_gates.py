@@ -15,10 +15,21 @@ WITNESS = 'r25-witness-values-r25-witness.tsv'
 DECISIONS = Path(__file__).with_name('r26_witness_decisions.json')
 COLS = ('pkg root site_elf function kind owner condition stock_evidence '
         'observed_or_static fix_status note reached_on_menu source scope '
-        'history prior_status source_kind witness_state witness_evidence').split()
-# r31 x and r34/r35/r38 a/b/e tables track the sv-shader converter (lower_all report), not
-# title gates; they are excluded here.
-TABLE = re.compile(r'r(2[4-9]|[3-9]\d)-gates-([cdf-wyz]\d+)\.tsv\Z')
+        'history prior_status source_kind witness_state witness_evidence source_status').split()
+TABLE = re.compile(r'r(\d+)-gates-(.+)\.tsv\Z')
+GENERATED_PACKAGES = {'master', 'package-report'}
+OPTIONAL_TAIL = {'note', 'reached_on_menu'}
+REQUIRED_GATE_COLS = {'pkg', 'root', 'site_elf', 'function', 'kind', 'condition', 'fix_status'}
+# These ledgers measure sv-shader lowering, not title gate reachability. Retain
+# their records in the master for audit, without letting them vote on a gate.
+SHADER_PACKAGES = {
+    31: {'x1', 'x5'}, 34: {'a1', 'a2', 'a3', 'a4'},
+    35: {'b1', 'b2', 'b3', 'b4', 'b5'}, 38: {'e1', 'e2', 'e3', 'e4'},
+    42: {'h2', 'h3', 'h4'}, 44: {'k1', 'k3'}, 47: {'n1', 'n2', 'n4'},
+    49: {'p1', 'p2', 'p3', 'p5'}, 50: {'q1'},
+}
+ACTIVE_SCOPES = {'gate', 'candidate'}
+AUDIT_SCOPES = {'forecast', 'probe', 'shader-audit', 'superseded'}
 PROBE_TABLES = {'r25-gates-w1.tsv', 'r26-gates-s14.tsv'}
 FORECAST_TABLES = {'r29-gates-v7.tsv'}
 HEX = re.compile(r'(?:0x)?[0-9a-f]{1,8}\Z', re.I)
@@ -31,13 +42,17 @@ def site(text):
     return f'{int(text, 16):08X}' if HEX.fullmatch(text) else text
 
 
-def read_rows(path):
+def read_rows(path, optional_tail=()):
     with path.open(encoding='utf-8-sig', newline='') as stream:
-        reader = csv.DictReader(stream, delimiter='\t')
+        reader = csv.DictReader(stream, delimiter='\t', strict=True)
+        fields = reader.fieldnames or []
+        if len(set(fields)) != len(fields) or '' in fields:
+            raise ValueError(f'{path}: duplicate or empty TSV column name')
         for row in reader:
-            if None in row or None in row.values():
+            missing = {key for key, value in row.items() if value is None}
+            if None in row or not missing.issubset(optional_tail):
                 raise ValueError(f'{path}:{reader.line_num}: malformed TSV row')
-            yield reader.line_num, {key: value.strip() for key, value in row.items()}
+            yield reader.line_num, {key: (value or '').strip() for key, value in row.items()}
 
 
 def samples(row):
@@ -77,7 +92,7 @@ def status(row):
         return 'closed'
     # r26 workers give an explicit open/closed classification. Preserve it; many
     # open rows mention the old witness run in notes even when code is still needed.
-    legacy_open = value == 'open' and row['source'][:3] < 'r26'
+    legacy_open = value == 'open' and source_round(row['source']) < 26
     if value == 'witness' or (legacy_open and WITNESS_NOTE.search(row['note'])):
         return 'witness'
     if value not in ('', 'open'):
@@ -91,20 +106,42 @@ def gate_key(row):
     return row['root'], site(row['site_elf']), row['function'], row['condition']
 
 
-def gate_tables(census):
-    tables = sorted(path for path in census.glob('r*-gates-*.tsv')
-                    if TABLE.fullmatch(path.name))
+def source_id(name):
+    match = TABLE.fullmatch(name)
+    if match is None:
+        raise ValueError(f'not a round gate table: {name}')
+    return int(match[1]), match[2]
+
+
+def source_round(name):
+    return source_id(name)[0]
+
+
+def gate_tables(census, through_round=50, master=None):
+    tables = []
+    for path in census.glob('r*-gates-*.tsv'):
+        match = TABLE.fullmatch(path.name)
+        if (match and 20 <= int(match[1]) <= through_round
+                and match[2] not in GENERATED_PACKAGES and path.resolve() != master):
+            tables.append(path)
+    tables.sort(key=lambda path: (source_round(path.name), path.name))
     if not tables:
-        raise ValueError(f'{census}: no r24..r32 gate tables')
-    if any(path.name == 'r25-gates-c12.tsv' for path in tables):
-        tables = [path for path in tables if path.name != 'r24-gates-g12.tsv']
+        raise ValueError(f'{census}: no r20..r{through_round} gate tables')
     return tables
 
 
 def source_rows(tables):
+    has_c12 = any(path.name == 'r25-gates-c12.tsv' and any(read_rows(path, OPTIONAL_TAIL))
+                  for path in tables)
     for path in tables:
-        for number, raw in read_rows(path):
+        round_no, pkg = source_id(path.name)
+        found = False
+        for number, raw in read_rows(path, OPTIONAL_TAIL):
+            found = True
+            if missing := REQUIRED_GATE_COLS - raw.keys():
+                raise ValueError(f'{path}:{number}: missing gate columns {sorted(missing)}')
             row = {key: raw.get(key, '') for key in COLS}
+            row['pkg'] = row['pkg'] or pkg
             row['source'] = path.name
             row['history'] = f'{path.name}:{number}'
             row['reached_on_menu'] = row['reached_on_menu'].lower() or 'yes'
@@ -115,15 +152,20 @@ def source_rows(tables):
             # old prediction as audit, not a closed gate next to r30-w1's split.
             historical_blit_bundle = (path.name == 'r29-gates-v1.tsv'
                                       and row['site_elf'] == '0642EE76/0642EEF9')
-            row['scope'] = ('probe' if path.name in PROBE_TABLES else
+            row['scope'] = ('shader-audit' if pkg in SHADER_PACKAGES.get(round_no, set()) else
+                            'superseded' if has_c12 and path.name == 'r24-gates-g12.tsv' else
+                            'probe' if path.name in PROBE_TABLES else
                             'forecast' if path.name in FORECAST_TABLES or historical_blit_bundle else
                             'candidate' if 'stock-cut-observed' in row['observed_or_static'] else
                             'gate')
             row['source_kind'] = row['kind']
+            row['source_status'] = row['fix_status']
             row['fix_status'] = status(row)
             if row['source_kind'] == 'guarded->native':
                 row['kind'] = 'native' if row['fix_status'] == 'closed' else 'guarded'
             yield row
+        if not found:
+            print(f'warning: {path.name}: no gate rows', file=sys.stderr)
 
 
 def probe_matches(row, by_site, by_tag):
@@ -206,7 +248,7 @@ def reconcile(source, by_site, by_tag, decisions, historical_decisions=(), toler
             row['witness_state'] = ('samples-captured' if usable else 'no-usable-sample')
             row['fix_status'] = 'closed' if usable else 'open'
             row['witness_evidence'] = evidence(found)
-        elif row['scope'] in ('gate', 'candidate'):
+        elif row['scope'] in ACTIVE_SCOPES:
             batches[gate_key(row)].append(row)
     for path, witness in historical_decisions:
         _, historical_by_tag = witness_index(witness)
@@ -220,8 +262,8 @@ def reconcile(source, by_site, by_tag, decisions, historical_decisions=(), toler
     for key, versions in batches.items():
         # Across rounds the latest named classification wins. In the same round,
         # retain the most conservative classification for contradictory evidence.
-        latest = max(row['source'][:3] for row in versions)
-        current = [row for row in versions if row['source'][:3] == latest]
+        latest = max(source_round(row['source']) for row in versions)
+        current = [row for row in versions if source_round(row['source']) == latest]
         row = min(current, key=lambda r: (rank[r['fix_status']], gate_key(r) != key))
         pkgs = {r['pkg'] for r in versions}
         pc = site(row['site_elf'])
@@ -245,8 +287,17 @@ def reconcile(source, by_site, by_tag, decisions, historical_decisions=(), toler
                 'superseded review (not current disposition): ' + ' | '.join(previous_proofs))))
         row['history'] = '; '.join(item['history'] for item in versions)
         result.append(row)
-    result.extend(r for r in source if r['scope'] in ('probe', 'forecast'))
+    result.extend(r for r in source if r['scope'] not in ACTIVE_SCOPES)
     return result
+
+
+def verify_history(source_refs, rows):
+    published = Counter(ref for row in rows for ref in row['history'].split('; '))
+    expected = Counter(source_refs)
+    if published != expected:
+        missing, extra = expected - published, published - expected
+        raise ValueError(f'gate provenance mismatch: missing {list(missing)[:10]}, '
+                         f'extra {list(extra)[:10]}')
 
 
 def write_table(path, columns, rows):
@@ -269,11 +320,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--census', type=Path, default=CENSUS)
     parser.add_argument('--master', type=Path)
+    parser.add_argument('--through-round', type=int, default=50,
+                        help='merge r20 through this round inclusive (default: 50)')
     witness_mode = parser.add_mutually_exclusive_group()
     witness_mode.add_argument('--witness', type=Path)
     witness_mode.add_argument('--without-witness', action='store_true',
                               help='recover a partial census without replaying missing witness evidence')
-    parser.add_argument('--decisions', type=Path, action='append')
+    decision_mode = parser.add_mutually_exclusive_group()
+    decision_mode.add_argument('--decisions', type=Path, action='append')
+    decision_mode.add_argument('--no-decisions', action='store_true',
+                               help='index witnesses for review without replaying default decisions')
     parser.add_argument('--historical-decisions', type=Path, action='append', nargs=2,
                         metavar=('DECISIONS', 'WITNESS'), default=[],
                         help='bind reviewed decisions to their original capture, not --witness')
@@ -282,7 +338,7 @@ def main():
     parser.add_argument('--tolerant', action='store_true')
     args = parser.parse_args()
     master = args.master or args.census / 'r24-gates-master.tsv'
-    tables = gate_tables(args.census)
+    tables = gate_tables(args.census, args.through_round, master.resolve())
     missing = {f'r30-gates-w{i}.tsv' for i in range(1, 7)} - {p.name for p in tables}
     if args.require_r30 and missing:
         parser.error('missing r30 inputs: ' + ', '.join(sorted(missing)))
@@ -306,18 +362,21 @@ def main():
         empty = {f'r30-gates-w{i}.tsv' for i in range(1, 7)} - {row['source'] for row in source}
         if empty:
             parser.error('empty r30 inputs: ' + ', '.join(sorted(empty)))
-    decisions = [] if args.without_witness else (
+    decisions = [] if args.without_witness or args.no_decisions else (
         args.decisions or ([] if args.historical_decisions else [DECISIONS]))
+    source_refs = [row['history'] for row in source]
     rows = reconcile(source, by_site, by_tag, decisions, args.historical_decisions,
                      tolerant=args.tolerant)
+    verify_history(source_refs, rows)
     write_table(master, COLS, rows)
     print(f'{len(tables)} tables / {len(source)} source rows -> {len(rows)} rows in {master}')
     print('tables:', ', '.join(p.name for p in tables))
     print('scope/status:', dict(sorted(Counter((r['scope'], r['fix_status']) for r in rows).items())))
-    print('kind:', dict(sorted(Counter(r['kind'] for r in rows if r['scope'] != 'probe').items())))
+    print('kind:', dict(sorted(Counter(r['kind'] for r in rows if r['scope'] in ACTIVE_SCOPES).items())))
     print('menu package\topen\twitness\tclosed\tcut-only open\tcut-only witness')
-    per = Counter((r['pkg'], r['scope'], r['fix_status']) for r in rows)
-    for pkg in sorted({r['pkg'] for r in rows if r['scope'] != 'probe'}):
+    menu_rows = [r for r in rows if r['scope'] in ACTIVE_SCOPES and r['fix_status'] != 'offmenu']
+    per = Counter((r['pkg'], r['scope'], r['fix_status']) for r in menu_rows)
+    for pkg in sorted({r['pkg'] for r in menu_rows}):
         counts = [per[pkg, scope, fix] for scope, fix in
                   [('gate', 'open'), ('gate', 'witness'), ('gate', 'closed'),
                    ('candidate', 'open'), ('candidate', 'witness')]]
