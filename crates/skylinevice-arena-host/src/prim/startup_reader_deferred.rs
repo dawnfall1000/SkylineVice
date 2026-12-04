@@ -29,7 +29,13 @@ const LOCAL_EVENT_MASK: u32 = (1 << 8) | (1 << 10);
 // 22DF0 loads [0x800, 8, 2, 1] from 09C95500; the first lane
 // becomes the presentation-safe wait predicate at 22F17..22F2F.
 const PRESENT_SAFE_MASK: u32 = 0x800;
-const RANGE_BARRIER_MASK: u32 = ACQUIRE_MASK | LOCAL_EVENT_MASK;
+// 235DF..235EE extracts bit 7 into the per-range cache action unless the
+// bit-8 event already performed it. 235F1..2360A does the same for bits 9/10.
+// A conservative device-memory dependency on the active native queue covers
+// these range cache actions without mapping the console address to a VkBuffer.
+const RANGE_CACHE_MASK: u32 = (1 << 7) | (1 << 9);
+const RANGE_BARRIER_MASK: u32 = ACQUIRE_MASK | LOCAL_EVENT_MASK | RANGE_CACHE_MASK;
+const SUPPORTED_RANGE_MASK: u32 = RANGE_BARRIER_MASK | PRESENT_SAFE_MASK;
 const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
 const OP_RECORD: u32 = 0x2000_0000;
@@ -132,6 +138,25 @@ mod witness {
             }
         }
         (captured, ordered, unreadable)
+    }
+
+    pub(super) fn rejected_rollover(ctx: usize, records: usize, count: u32) {
+        if !trace::enabled() {
+            return;
+        }
+        let tid = unsafe { GetCurrentThreadId() };
+        let (captured, ordered, unreadable) = snapshot(records, count as usize);
+        let key = trace::key_of(&format!("{tid:x}:{ctx:x}:{count:x}:{ordered}"));
+        if trace::first("deferred_rollover_rejected", key) {
+            trace::emit(
+                "s6",
+                0x011F_7282,
+                "deferred_rollover_rejected",
+                format_args!(
+                    "tid={tid:x} ctx={ctx:x} count={count:x} captured={captured:x} records={ordered}{unreadable}"
+                ),
+            );
+        }
     }
 
     pub(super) unsafe fn normalized(
@@ -415,8 +440,9 @@ unsafe fn plan_group(records: usize, count: u32) -> Result<GroupPlan> {
             continue;
         }
         ensure!(
-            logical & !(RANGE_BARRIER_MASK | PRESENT_SAFE_MASK) == 0,
-            "unlowered deferred range {i}/{count}, header={flags:#010x}"
+            logical & !SUPPORTED_RANGE_MASK == 0,
+            "unlowered deferred range {i}/{count}, header={flags:#010x}, unsupported={:#x}",
+            logical & !SUPPORTED_RANGE_MASK,
         );
         plan.present_safe |= logical & PRESENT_SAFE_MASK != 0;
         plan.dependency |= logical & RANGE_BARRIER_MASK != 0;
@@ -475,41 +501,69 @@ unsafe fn validate_selected_primary(
     Ok(())
 }
 
-/// Lower the rollover's engine-owned raw operations whose result is independent
-/// of sort/group boundaries: global memory dependencies and primary metadata
-/// invalidation. Do not feed addresses or headers to the legacy decoder.
 #[cfg(not(reader_deferred_fixture))]
-pub(crate) unsafe fn record_rollover_ranges(
-    image: usize, ctx: usize, count: u32,
-) -> Result<()> {
+unsafe fn validate_present_safe(image: usize) -> Result<()> {
+    // 00022F1F loads the title VideoOut handle. Require the unopened native
+    // value. Native WSI consumes acquire when it submits the first segment;
+    // subsequent segments own the same lease and must not wait on it again.
+    ensure!(
+        unsafe { ((image + 0x0e3c_d530) as *const u32).read_unaligned() } == 0,
+        "deferred presentation-safe wait selected a stock VideoOut port"
+    );
+    Ok(())
+}
+
+/// Lower the rollover's engine-owned raw operations whose result is independent
+/// of sort/group boundaries. Only cache dependencies, the same primary WSI
+/// lease and metadata invalidation are admitted. No content op is admitted.
+#[cfg(not(reader_deferred_fixture))]
+pub(crate) unsafe fn record_rollover_ranges(image: usize, ctx: usize, count: u32) -> Result<()> {
     // +12690..+1E690 is exactly 0x800 24-byte records (ELF 011F71E8).
-    ensure!((1..=0x800).contains(&count), "invalid rollover deferred count {count}");
+    ensure!(
+        (1..=0x800).contains(&count),
+        "invalid rollover deferred count {count}"
+    );
     let records = ctx + 0x12690;
+    let plan = match unsafe { plan_group(records, count) } {
+        Ok(plan) => plan,
+        Err(err) => {
+            witness::rejected_rollover(ctx, records, count);
+            return Err(err);
+        }
+    };
     for i in 0..count as usize {
         let entry = (records + i * RECORD_STRIDE) as *const u8;
         let flags = unsafe { entry.cast::<u32>().read_unaligned() };
         if flags & OP_RECORD == 0 {
-            // Stock normalization uses an interval length at +8. Only the
-            // nonempty address-independent acquire operations are admitted.
+            // Normalization at 228BC/228D3/228D7 operates on half-open
+            // intervals. Only admit nonempty nonwrapping inputs when skipping
+            // the interval splitter. The address is never dereferenced.
             let len = unsafe { entry.add(8).cast::<u32>().read_unaligned() };
             let address = unsafe { entry.add(16).cast::<u64>().read_unaligned() };
-            ensure!(flags & LOGICAL_MASK & !ACQUIRE_MASK == 0
-                && len != 0 && address.checked_add(u64::from(len)).is_some(),
-                "unlowered raw rollover range {i}: flags={flags:#010x}, len={len:#x}");
+            ensure!(
+                len != 0 && address.checked_add(u64::from(len)).is_some(),
+                "invalid raw rollover range {i}/{count}: header={flags:#010x}, len={len:#x}"
+            );
         }
     }
-    let plan = unsafe { plan_group(records, count)? };
     let primary_slot = acquired_primary_slot();
-    ensure!(record(image, ctx, &mut |rec| {
-        if plan.retile_primary {
-            unsafe { validate_selected_primary(image, rec.frame, primary_slot)? };
-            // The common stock CPU invalidation runs after prefix acceptance.
-        }
-        if plan.dependency {
-            memory_barrier(rec);
-        }
-        Ok(())
-    })?, "rollover deferred work has no native recorder");
+    ensure!(
+        record(image, ctx, &mut |rec| {
+            if plan.retile_primary || plan.present_safe {
+                unsafe { validate_selected_primary(image, rec.frame, primary_slot)? };
+            }
+            if plan.present_safe {
+                unsafe { validate_present_safe(image)? };
+            }
+            // Stock CPU invalidation runs after prefix acceptance. None of
+            // the accepted records inserts a content op between dependencies.
+            if plan.dependency {
+                memory_barrier(rec);
+            }
+            Ok(())
+        })?,
+        "rollover deferred work has no native recorder"
+    );
     Ok(())
 }
 
@@ -657,15 +711,7 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
                 unsafe {
                     validate_selected_primary(image, rec.frame, primary_slot)?;
                     if plan.present_safe {
-                        // 00022F1F loads the title VideoOut handle. Require
-                        // the unopened native value, not an unrelated port.
-                        // The acquired lease's real binary wait is carried by
-                        // submit_recording at the first access stage; it must
-                        // not be replaced with a memory barrier or CPU wait.
-                        ensure!(
-                            ((image + 0x0e3c_d530) as *const u32).read_unaligned() == 0,
-                            "deferred presentation-safe wait selected a stock VideoOut port"
-                        );
+                        validate_present_safe(image)?;
                     }
                     if plan.retile_primary {
                         // The DCC32/64 arms and their skip paths converge at
