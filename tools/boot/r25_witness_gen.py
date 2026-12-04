@@ -517,9 +517,18 @@ def spec() -> list[W]:
     a(W("g11", 0x024A26A3, "instance_culling_dispatch", "call", budget=4, expect="call qword ptr [rax + 0x168]",
         fields=cells(("sel0BF6EC50", 0x0BF6EC50, "d")) + [d("sel54", f"by({G(0x0BF6EC54)})")]))
     # ---------------------------------------------------------------- g13 pad
-    a(W("g13", 0x08422402, "title_pad_read", budget=6, expect="mov eax, esi",
-        cond="(@eax = 0) and $vvalid(@rbx+0x5b0,4) and $vvalid(@rbp-0xa0,8)",
-        fields=[d("connected", "dwo(@rbx+0x5b0)"), d("buttons", "dwo(@rbp-0xa0)"), d("sticks", "dwo(@rbp-0x9c)")]))
+    # r45-l3: the previous site 0x08422402 was the PE RVA of this instruction used as an ELF VA; it
+    # landed in the JSON string UTF-8 encoder (`mov eax, esi`) and could never fire. The title's
+    # pad update 0x084123B0 returns from `call scePadReadState` (stub 0x08F67390) at ELF 0x08412402
+    # (PE RVA 0x08422402). ScePadData at [rbp-0xa0]: buttons +0, sticks +4, connected byte +0x4c
+    # (= [rbp-0x54]); the pad object's handle is [rbx+0x5b0].
+    a(W("g13", 0x084123B0, "title_pad_update_entry", budget=3, expect="push rbp",
+        fields=[q("pad_obj", "@rdi"), d("handle", "dwo(@rdi+0x5b0)")]))
+    a(W("g13", 0x08412402, "title_pad_read", budget=6, expect="cmp dword ptr [rbx + 0x5b0], 0",
+        cond="$vvalid(@rbx+0x5b0,4) and $vvalid(@rbp-0xa0,8) and $vvalid(@rbp-0x54,1)",
+        fields=[d("rc", "@eax"), d("handle", "dwo(@rbx+0x5b0)"), d("connected", "by(@rbp-0x54)"),
+                d("buttons", "dwo(@rbp-0xa0)"), d("sticks", "dwo(@rbp-0x9c)")]))
+    a(W("g13", 0x06F525F0, "title_pad_startup_entry", budget=2, expect="push rbp"))
     # ---------------------------------------------------------------- g13 title audio ring (r27-t11)
     # Short single-command probes (the r25 long PCM probe did not parse). Read-only.
     a(W("g13", 0x083870B0, "audio_mixer_entry", budget=3, expect="push rbp",

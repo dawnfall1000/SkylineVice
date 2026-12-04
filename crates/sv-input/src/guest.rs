@@ -2,7 +2,7 @@
 //! the native snapshot owner calls a console provider.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crossbeam_queue::ArrayQueue;
 
@@ -24,6 +24,31 @@ static EVENTS: OnceLock<ArrayQueue<i32>> = OnceLock::new();
 
 pub(crate) fn prepare() {
     EVENTS.get_or_init(|| ArrayQueue::new(128));
+}
+
+/// Engine-boundary call trace for the menu-path witness boot. On when
+/// `SV_INPUT_TRACE=1` or `SKYLINEVICE_TRACE_WITNESS=1`; off, each call pays one relaxed load.
+/// Every site has its own small budget so the log proves reach without flooding it.
+fn tracing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        ["SV_INPUT_TRACE", "SKYLINEVICE_TRACE_WITNESS"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|v| v == "1"))
+    })
+}
+
+fn budget(counter: &AtomicU32, limit: u32) -> bool {
+    tracing() && counter.fetch_add(1, Ordering::Relaxed) < limit
+}
+
+macro_rules! trace {
+    ($limit:expr, $($arg:tt)*) => {{
+        static N: AtomicU32 = AtomicU32::new(0);
+        if budget(&N, $limit) {
+            eprintln!("SV_INPUT_TRACE {}", format_args!($($arg)*));
+        }
+    }};
 }
 
 pub(crate) fn physical_change(old: SvPadState, new: SvPadState) {
@@ -56,12 +81,13 @@ fn connection_count(pad: SvPadState) -> u8 {
 }
 
 pub fn pad_init() -> i32 {
+    trace!(4, "scePadInit -> 0");
     0
 }
 
 pub fn pad_open(user: i32, kind: i32, index: i32, _param: *const u8) -> i32 {
     let port = user.wrapping_sub(INITIAL_USER);
-    if kind != 0
+    let rc = if kind != 0
         || index != 0
         || !(0..PORT_COUNT).contains(&port)
         || shared::user_for_port(port) != user
@@ -69,7 +95,13 @@ pub fn pad_open(user: i32, kind: i32, index: i32, _param: *const u8) -> i32 {
         PAD_BAD_USER
     } else {
         port + 1
-    }
+    };
+    trace!(
+        16,
+        "scePadOpen user={user:#x} kind={kind} index={index} port={port} user_for_port={:#x} -> {rc:#x}",
+        shared::user_for_port(port)
+    );
+    rc
 }
 
 fn write<T>(out: *mut T, value: T, error: i32) -> i32 {
@@ -128,8 +160,24 @@ pub unsafe fn pad_read_state(handle: i32, out: *mut u8) -> i32 {
         return PAD_BAD_HANDLE;
     }
     let Some(state) = port(handle).and_then(read) else {
+        trace!(8, "scePadReadState handle={handle} -> BAD_HANDLE");
         return PAD_BAD_HANDLE;
     };
+    // First reads, then every change of the (connected, buttons) pair, within a budget.
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+    static FIRST: AtomicU32 = AtomicU32::new(0);
+    if tracing() {
+        let key = u64::from(state.connected) << 32 | u64::from(state.buttons);
+        let first = FIRST.fetch_add(1, Ordering::Relaxed) < 6;
+        if LAST.swap(key, Ordering::Relaxed) != key || first {
+            trace!(
+                96,
+                "scePadReadState handle={handle} connected={} class={} buttons={:#x} sticks={:02x}{:02x}/{:02x}{:02x} l2/r2={:02x}/{:02x} gen={} (engine return site ELF 08412402)",
+                state.connected, state.device_class, state.buttons,
+                state.lx, state.ly, state.rx, state.ry, state.l2, state.r2, state.connect_generation
+            );
+        }
+    }
     write(out.cast(), pack_pad(state), PAD_BAD_HANDLE)
 }
 
@@ -139,6 +187,12 @@ pub unsafe fn pad_get_controller_information(handle: i32, out: *mut u8) -> i32 {
     let Some(state) = port(handle).and_then(shared::peek) else {
         return PAD_BAD_HANDLE;
     };
+    trace!(
+        8,
+        "scePadGetControllerInformation handle={handle} connected={} connection_count={}",
+        state.connected,
+        connection_count(state)
+    );
     // Every mapped controller is a standard PS5 input device, not a wheel or guitar.
     // Pinned SceTypes.hpp:1091–1110 and libScePad/Export.cpp:205–229.
     let mut info = [0u8; 28];
@@ -229,18 +283,25 @@ pub unsafe fn pad_get_trigger_effect_state(handle: i32, out: *mut u8) -> i32 {
 }
 
 pub fn user_initialize(_param: u64) -> i32 {
+    trace!(4, "sceUserServiceInitialize -> 0");
     0
 }
 
 /// # Safety
 /// Non-null `out` must be writable for four bytes.
 pub unsafe fn user_get_initial_user(out: *mut i32) -> i32 {
+    trace!(8, "sceUserServiceGetInitialUser -> {INITIAL_USER:#x}");
     write(out, INITIAL_USER, USER_BAD_ARG)
 }
 
 /// # Safety
 /// Non-null `out` must be writable for 16 bytes.
 pub unsafe fn user_get_login_user_id_list(out: *mut [i32; 4]) -> i32 {
+    trace!(
+        4,
+        "sceUserServiceGetLoginUserIdList -> {:x?}",
+        std::array::from_fn::<i32, 4, _>(|p| shared::user_for_port(p as i32))
+    );
     write(
         out,
         std::array::from_fn(|p| shared::user_for_port(p as i32)),
@@ -261,6 +322,7 @@ pub unsafe fn user_get_event(out: *mut [i32; 2]) -> i32 {
     } else {
         return USER_NO_EVENT;
     };
+    trace!(8, "sceUserServiceGetEvent -> type {event} user {INITIAL_USER:#x}");
     write(out, [event, INITIAL_USER], USER_BAD_ARG)
 }
 

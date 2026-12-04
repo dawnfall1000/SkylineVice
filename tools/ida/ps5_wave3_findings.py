@@ -306,7 +306,7 @@ WAVE3_CODE = (
      'Witness site (static address, reach not observed). Menu witness MENU_AUDIO_PCM_NONEMPTY: group-0 bed floats at [rbp-0x448]. Source: target/handoff-menu-milestone.md.'),
     (0x04167d92, 'AudioPushSite', 'bcfcffffffc1',
      'Witness site (static address, reach not observed). Menu witness MENU_AUDIO_PCM_SUBMIT_AFTER_NONEMPTY. Source: target/handoff-menu-milestone.md.'),
-    (0x08422402, 'TitlePadReadSite', '89f080c980c1',
+    (0x08412402, 'TitlePadReadSite', '83bbb0050000',
      'Witness site (static address, reach not observed). Menu witness MENU_PAD_READ / MENU_PAD_BUTTONS (same site as ps5-menu-pad-witness 4060). Source: target/handoff-menu-milestone.md.'),
     (0x01bc5054, 'CreateAmbientIndirectArgsRoot', 'e87708a10048',
      'Candidate role (inference). Candidate role: creates the ambient indirect-args root (D0B5518). Source: target/handoff-ambient-classify.md, tools/ida/ps5_wave2_remaining.md.'),
