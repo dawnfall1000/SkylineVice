@@ -33,6 +33,7 @@ pub mod wave;
 
 mod base_alu;
 mod cf;
+mod wave64;
 
 pub use api::*;
 /// Shared instruction-support knowledge (operand fields, wave-op lists) of the SR lowering.

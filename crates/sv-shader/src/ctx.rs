@@ -9,6 +9,7 @@
 use crate::api::{Descriptor, DescKind, IoSlot, PushField, ResourcePath, StageInput, Unsupported, VertexInput, WaveModel};
 use crate::builder::{Builder, builtin, cap, deco, op, put, sc};
 use crate::decode::{Inst, Program, Src};
+use crate::wave64::{self, Transport};
 use anyhow::Result;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -39,14 +40,12 @@ pub struct Ctx<'a> {
     scc_var: u32,
     /// Title lane index of this invocation (u32 id), valid after `init_entry`.
     lane: u32,
-    /// Live-lane mask at entry (uniform u32 ids) — EXEC writes are clipped to it in the Subgroup model.
+    /// Live-lane mask at entry (wave-uniform u32 ids). The Subgroup model also clips EXEC writes to it.
     live: (u32, u32),
     projection: WaveProjectionState,
-    // workgroup-model exchange state
-    wave_tmp: u32,
-    lane_tmp: u32,
-    par_b: u32,
-    par_r: u32,
+    wave_transport: Option<Transport>,
+    /// Wave-only block predicate when a rendezvous must run for all waves.
+    pub(crate) wave_block_guard: Option<u32>,
     // registries
     pub descriptors: Vec<Descriptor>,
     desc_vars: BTreeMap<(String, String), (u32, u32)>,
@@ -89,10 +88,8 @@ impl<'a> Ctx<'a> {
             lane: 0,
             live: (0, 0),
             projection: WaveProjectionState::default(),
-            wave_tmp: 0,
-            lane_tmp: 0,
-            par_b: 0,
-            par_r: 0,
+            wave_transport: None,
+            wave_block_guard: None,
             descriptors: vec![],
             desc_vars: BTreeMap::new(),
             push_fields: vec![],
@@ -152,7 +149,7 @@ impl<'a> Ctx<'a> {
         let v = self.sreg(r);
         self.b.load(self.b.t_u32, v)
     }
-    /// SGPR write. EXEC writes are clipped to the live lanes (Subgroup model); the high EXEC dword of a Wave32
+    /// SGPR write. Subgroup EXEC writes are clipped to live lanes; the high EXEC dword of a Wave32
     /// source is 0; writes to the NULL SGPR are dropped.
     pub fn set_s(&mut self, r: u32, x: u32) {
         if r == NULL {
@@ -172,7 +169,7 @@ impl<'a> Ctx<'a> {
             x = self.b.bin(op::BITWISE_AND, x, m);
         }
         let v = self.sreg(r);
-        self.b.store(v, x);
+        self.store_wave_reg(v, x);
     }
     pub fn s64(&mut self, r: u32) -> (u32, u32) {
         (self.s(r), self.s((r + 1).min(127)))
@@ -192,7 +189,10 @@ impl<'a> Ctx<'a> {
         self.set_v_if(r, x, a);
     }
     /// VGPR write predicated by an explicit bool.
-    pub fn set_v_if(&mut self, r: u32, x: u32, cond: u32) {
+    pub fn set_v_if(&mut self, r: u32, x: u32, mut cond: u32) {
+        if let Some(entered) = self.wave_block_guard {
+            cond = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[entered, cond]);
+        }
         let v = self.vreg(r);
         let t = self.b.t_u32;
         let old = self.b.load(t, v);
@@ -201,7 +201,15 @@ impl<'a> Ctx<'a> {
     }
     pub fn set_v_unmasked(&mut self, r: u32, x: u32) {
         let v = self.vreg(r);
-        self.b.store(v, x);
+        self.store_wave_reg(v, x);
+    }
+    fn store_wave_reg(&mut self, ptr: u32, mut x: u32) {
+        if let Some(entered) = self.wave_block_guard {
+            let t = self.b.t_u32;
+            let old = self.b.load(t, ptr);
+            x = self.b.emit(op::SELECT, t, &[entered, x, old]);
+        }
+        self.b.store(ptr, x);
     }
     pub fn scc(&mut self) -> u32 {
         if self.projection.scc_unavailable {
@@ -214,7 +222,7 @@ impl<'a> Ctx<'a> {
     pub fn set_scc(&mut self, v01: u32) {
         self.projection.scc_unavailable = false;
         let v = self.scc_var;
-        self.b.store(v, v01);
+        self.store_wave_reg(v, v01);
     }
     /// 32-bit operand value: SGPR / constant / SCC / VCCZ / EXECZ / this lane's VGPR.
     pub fn src(&mut self, s: Src) -> u32 {
@@ -330,7 +338,7 @@ impl<'a> Ctx<'a> {
 
     pub(crate) fn set_spill(&mut self, bank: u32, slot: u32, value: u32) {
         let id = self.sreg(0x10000 + bank * 64 + slot);
-        self.b.store(id, value);
+        self.store_wave_reg(id, value);
     }
 
     pub fn lane_id(&mut self) -> u32 {
@@ -393,7 +401,7 @@ impl<'a> Ctx<'a> {
             self.projection_failure("direct ballot requires a packed wave mask");
         }
         match self.wave {
-            WaveModel::Workgroup => self.ballot_workgroup(bit01),
+            WaveModel::Workgroup => self.wave_transport.as_mut().expect("transport initialized").ballot(&mut self.b, bit01),
             _ => {
                 self.b.capability(cap::GROUP_NON_UNIFORM);
                 self.b.capability(cap::GROUP_NON_UNIFORM_BALLOT);
@@ -433,7 +441,7 @@ impl<'a> Ctx<'a> {
             self.projection_failure("unproven physical lane exchange");
         }
         match self.wave {
-            WaveModel::Workgroup => self.read_lane_workgroup(v, lane),
+            WaveModel::Workgroup => self.wave_transport.as_mut().expect("transport initialized").read(&mut self.b, v, lane),
             _ => {
                 self.b.capability(cap::GROUP_NON_UNIFORM);
                 self.b.capability(cap::GROUP_NON_UNIFORM_SHUFFLE);
@@ -462,63 +470,6 @@ impl<'a> Ctx<'a> {
         let t = self.b.t_u32;
         let a = self.b.emit(op::SELECT, t, &[hi_nz, chh, z]);
         self.b.emit(op::SELECT, t, &[lo_nz, cl, a])
-    }
-
-    fn ballot_workgroup(&mut self, bit: u32) -> (u32, u32) {
-        let t = self.b.t_u32;
-        let (par_v, k1, z, k5, k31) = (self.par_b, self.b.ku(1), self.b.ku(0), self.b.ku(5), self.b.ku(31));
-        let par = self.b.load(t, par_v);
-        let nxt = self.b.bin(op::BITWISE_XOR, par, k1);
-        self.b.store(par_v, nxt);
-        let base = self.b.bin(op::SHIFT_LEFT, par, k1);
-        let lane = self.lane;
-        let wt = self.wave_tmp;
-        let leader = self.b.ucmp(op::I_EQUAL, lane, z);
-        let _ = self.b.guarded::<()>(leader, |s| {
-            let i = s.bin(op::I_ADD, base, k1);
-            let p0 = s.ptr_to(sc::WORKGROUP, t, wt, &[base]);
-            let p1 = s.ptr_to(sc::WORKGROUP, t, wt, &[i]);
-            s.store(p0, z);
-            s.store(p1, z);
-            Ok(())
-        });
-        self.b.barrier();
-        let word = self.b.bin(op::SHIFT_RIGHT_LOGICAL, lane, k5);
-        let sh = self.b.bin(op::BITWISE_AND, lane, k31);
-        let shifted = self.b.bin(op::SHIFT_LEFT, bit, sh);
-        let idx = self.b.bin(op::I_ADD, base, word);
-        let p = self.b.ptr_to(sc::WORKGROUP, t, wt, &[idx]);
-        let (s2, sem0) = (self.b.ku(2), self.b.ku(0));
-        self.b.emit(op::ATOMIC_OR, t, &[p, s2, sem0, shifted]);
-        self.b.barrier();
-        let p0 = self.b.ptr_to(sc::WORKGROUP, t, wt, &[base]);
-        let lo = self.b.load(t, p0);
-        let i1 = self.b.bin(op::I_ADD, base, k1);
-        let p1 = self.b.ptr_to(sc::WORKGROUP, t, wt, &[i1]);
-        let hi = self.b.load(t, p1);
-        (lo, if self.wave32 { z } else { hi })
-    }
-
-    fn read_lane_workgroup(&mut self, v: u32, l: u32) -> u32 {
-        let t = self.b.t_u32;
-        let (par_v, k1, k6, k63) = (self.par_r, self.b.ku(1), self.b.ku(6), self.b.ku(63));
-        let par = self.b.load(t, par_v);
-        let nxt = self.b.bin(op::BITWISE_XOR, par, k1);
-        self.b.store(par_v, nxt);
-        let base = self.b.bin(op::SHIFT_LEFT, par, k6);
-        let lane = self.lane;
-        let i = self.b.bin(op::I_ADD, base, lane);
-        let lt = self.lane_tmp;
-        let p = self.b.ptr_to(sc::WORKGROUP, t, lt, &[i]);
-        self.b.store(p, v);
-        self.b.barrier();
-        let li = self.b.bin(op::BITWISE_AND, l, k63);
-        let j = self.b.bin(op::I_ADD, base, li);
-        let q = self.b.ptr_to(sc::WORKGROUP, t, lt, &[j]);
-        let r = self.b.load(t, q);
-        // a second barrier keeps the next exchange from overwriting the slot before every lane read it (parity
-        // double-buffering already separates consecutive exchanges; this keeps three-in-a-row safe too)
-        r
     }
 
     // ---- structure helpers -------------------------------------------------------------------------------------
@@ -632,6 +583,9 @@ impl<'a> Ctx<'a> {
     pub fn lds_dwords(&self) -> u32 {
         if self.lds_used { self.lds_dwords.max(1) } else { 0 }
     }
+    pub(crate) fn workgroup_dwords(&self) -> u32 {
+        self.lds_dwords().saturating_add(self.wave_transport.as_ref().map_or(0, Transport::scratch_dwords))
+    }
     /// Request the Workgroup wave model (exact Wave64 lane semantics through workgroup memory). Only meaningful in
     /// `prepare`; refused when the model was forced to Subgroup or the stage cannot use it.
     pub fn require_workgroup_wave(&mut self, why: &str) -> Result<()> {
@@ -639,12 +593,10 @@ impl<'a> Ctx<'a> {
             return Ok(());
         }
         self.workgroup_required.push(why.to_string());
-        let lanes = self.compute_lanes();
-        anyhow::ensure!(
-            self.input.stage == crate::api::Stage::Compute && (1..=64).contains(&lanes),
-            "{}: needs exact Wave64 lane semantics ({why}); no lane-local proof and the workgroup model needs a single compute wave (stage {:?}, {lanes} lanes)",
+        wave64::geometry(self.input).map_err(|e| anyhow::anyhow!(
+            "{}: needs exact Wave64 lane semantics ({why}); no lane-local proof and {e} (stage {:?})",
             self.input.key, self.input.stage
-        );
+        ))?;
         Ok(())
     }
     /// Little-endian dword of the stage code bytes at `byte` (for `s_getpc_b64`-relative embedded constants: the
@@ -686,21 +638,11 @@ impl<'a> Ctx<'a> {
         }
         match self.wave {
             WaveModel::Workgroup => {
-                let n = self.compute_lanes();
-                let width = if self.wave32 { 32 } else { 64 };
-                anyhow::ensure!(stage == crate::api::Stage::Compute && (1..=width).contains(&n), "workgroup wave model needs one compute wave of 1..={width} lanes");
-                let li = self.builtin_var(builtin::LOCAL_INVOCATION_INDEX, sc::INPUT, t);
-                self.lane = self.b.load(t, li);
-                let mk = |s: &mut Self, n: u32| {
-                    let arr = s.b.array(t, n, None);
-                    s.b.global_var(sc::WORKGROUP, arr)
-                };
-                self.wave_tmp = mk(self, 4);
-                self.lane_tmp = mk(self, 128);
-                self.par_b = self.b.func_var(t, Some(z));
-                self.par_r = self.b.func_var(t, Some(z));
-                let live = u64::MAX >> (64 - n);
-                self.live = (self.b.ku(live as u32), self.b.ku((live >> 32) as u32));
+                let (n, width) = wave64::geometry(self.input)?;
+                let (transport, live) = Transport::init(self, n, width);
+                self.lane = transport.lane();
+                self.live = live;
+                self.wave_transport = Some(transport);
             }
             _ if self.projects_wave() => {
                 let bit = if stage == crate::api::Stage::Pixel {
