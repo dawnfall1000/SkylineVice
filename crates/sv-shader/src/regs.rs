@@ -1,0 +1,503 @@
+//! Conservative register def/use model of RDNA2 instructions, for proofs that a hardware-initialised register
+//! (a system SGPR/VGPR the native stage does not have) or a transform-time value is never observed.
+//!
+//! Soundness direction: `sread`/`vread` OVER-approximate what an instruction reads (unknown operand counts read
+//! every field, partial writes read their destination); `swrite`/`vwrite` UNDER-approximate what it fully defines
+//! (conditional moves, partial and predicated forms define nothing). `None` = the model does not know the
+//! instruction (callers fail closed). Field positions follow the AMD RDNA 2 ISA reference (and `decode.rs`).
+use crate::decode::{Enc, Inst};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Access {
+    /// SGPRs read (bit r = s_r; 106/107 VCC, 124 M0, 126/127 EXEC).
+    pub sread: u128,
+    /// SGPRs fully written.
+    pub swrite: u128,
+    /// VGPRs read (bit r of the 256-bit set).
+    pub vread: [u128; 2],
+    /// VGPRs written in every lane enabled by EXEC (callers decide whether EXEC covers every lane).
+    pub vwrite: [u128; 2],
+    pub scc_read: bool,
+    pub scc_write: bool,
+}
+
+impl Access {
+    pub fn reads_s(&self, r: u32) -> bool {
+        r < 128 && self.sread >> r & 1 == 1
+    }
+    pub fn writes_s(&self, r: u32) -> bool {
+        r < 128 && self.swrite >> r & 1 == 1
+    }
+    pub fn reads_v(&self, r: u32) -> bool {
+        r < 256 && self.vread[(r / 128) as usize] >> (r % 128) & 1 == 1
+    }
+    pub fn writes_v(&self, r: u32) -> bool {
+        r < 256 && self.vwrite[(r / 128) as usize] >> (r % 128) & 1 == 1
+    }
+    fn s(&mut self, r: u32, n: u32) {
+        for k in r..r.saturating_add(n) {
+            if k < 128 && k != 125 {
+                self.sread |= 1 << k;
+            }
+        }
+    }
+    fn sw(&mut self, r: u32, n: u32) {
+        for k in r..r.saturating_add(n) {
+            if k < 128 && k != 125 {
+                self.swrite |= 1 << k;
+            }
+        }
+    }
+    fn v(&mut self, r: u32, n: u32) {
+        for k in r..r.saturating_add(n) {
+            if k < 256 {
+                self.vread[(k / 128) as usize] |= 1 << (k % 128);
+            }
+        }
+    }
+    fn vw(&mut self, r: u32, n: u32) {
+        for k in r..r.saturating_add(n) {
+            if k < 256 {
+                self.vwrite[(k / 128) as usize] |= 1 << (k % 128);
+            }
+        }
+    }
+    /// A 9-bit VALU source field (8-bit SALU fields pass through unchanged): SGPR, VGPR or constant.
+    fn src9(&mut self, raw: u32, n: u32) {
+        if raw >= 256 {
+            self.v(raw - 256, n);
+        } else if raw < 128 {
+            self.s(raw, n);
+        } else if raw == 251 {
+            self.s(106, 2); // VCCZ
+        } else if raw == 252 {
+            self.s(126, 2); // EXECZ
+        } else if raw == 253 {
+            self.scc_read = true;
+        }
+    }
+}
+
+fn wide(n: &str) -> bool {
+    n.ends_with("_b64") || n.ends_with("_u64") || n.ends_with("_i64") || n.ends_with("_f64")
+}
+
+const CARRY_IN: &[&str] = &[
+    "v_cndmask_b32",
+    "v_addc_u32",
+    "v_subb_u32",
+    "v_subbrev_u32",
+    "v_add_co_ci_u32",
+    "v_sub_co_ci_u32",
+    "v_subrev_co_ci_u32",
+];
+const CARRY_OUT: &[&str] = &["v_addc_u32", "v_subb_u32", "v_subbrev_u32", "v_add_co_ci_u32", "v_sub_co_ci_u32", "v_subrev_co_ci_u32"];
+/// Destination is also an input (accumulate) or only partially written.
+const READS_DST: &[&str] = &[
+    "v_mac_f32",
+    "v_fmac_f32",
+    "v_mac_legacy_f32",
+    "v_fmac_legacy_f32",
+    "v_mac_f16",
+    "v_fmac_f16",
+    "v_writelane_b32",
+    "v_dot2c_f32_f16",
+    "v_dot4c_i32_i8",
+];
+/// VOP3-only (opcode >= 0x140 outside the VOP1 range) forms with two sources.
+const VOP3_TWO: &[&str] = &[
+    "v_readlane_b32",
+    "v_writelane_b32",
+    "v_ldexp_f32",
+    "v_bfm_b32",
+    "v_bcnt_u32_b32",
+    "v_mbcnt_lo_u32_b32",
+    "v_mbcnt_hi_u32_b32",
+    "v_lshlrev_b64",
+    "v_lshrrev_b64",
+    "v_ashrrev_i64",
+    "v_mul_lo_u32",
+    "v_mul_hi_u32",
+    "v_mul_hi_i32",
+    "v_cvt_pk_u16_u32",
+    "v_cvt_pk_i16_i32",
+    "v_cvt_pknorm_i16_f32",
+    "v_cvt_pknorm_u16_f32",
+    "v_cvt_pknorm_i16_f16",
+    "v_cvt_pknorm_u16_f16",
+    "v_add_nc_u16",
+    "v_sub_nc_u16",
+    "v_mul_lo_u16",
+    "v_lshlrev_b16",
+    "v_lshrrev_b16",
+    "v_ashrrev_i16",
+    "v_max_u16",
+    "v_max_i16",
+    "v_min_u16",
+    "v_min_i16",
+    "v_add_nc_i16",
+    "v_sub_nc_i16",
+    "v_add_nc_i32",
+    "v_sub_nc_i32",
+    "v_pack_b32_f16",
+    "v_trig_preop_f64",
+    "v_ldexp_f64",
+    "v_add_f64",
+    "v_mul_f64",
+    "v_min_f64",
+    "v_max_f64",
+    "v_add_co_u32",
+    "v_sub_co_u32",
+    "v_subrev_co_u32",
+];
+const VOP3B_SDST: &[&str] = &[
+    "v_add_co_u32",
+    "v_sub_co_u32",
+    "v_subrev_co_u32",
+    "v_addc_u32",
+    "v_subb_u32",
+    "v_subbrev_u32",
+    "v_add_co_ci_u32",
+    "v_sub_co_ci_u32",
+    "v_subrev_co_ci_u32",
+    "v_div_scale_f32",
+    "v_div_scale_f64",
+    "v_mad_u64_u32",
+    "v_mad_i64_i32",
+];
+
+fn narrow_result(n: &str) -> bool {
+    n.ends_with("16") || n.contains("_pk") || n.contains("mix") || n.contains("pack")
+}
+
+fn mubuf_dwords(n: &str) -> u32 {
+    for (suf, c) in [("_xyzw", 4), ("_xyz", 3), ("_xy", 2), ("_x", 1), ("dwordx4", 4), ("dwordx3", 3), ("dwordx2", 2), ("dword", 1)] {
+        if n.ends_with(suf) {
+            return c;
+        }
+    }
+    4
+}
+
+/// Def/use of one decoded instruction (see the module docs for the approximation directions).
+pub fn access(i: &Inst) -> Option<Access> {
+    let n = i.name;
+    let (w0, w1) = (i.w[0], i.w[1]);
+    let mut a = Access::default();
+    match i.enc {
+        Enc::SOP1 => {
+            let d = (w0 >> 16) & 0x7f;
+            match n {
+                "s_getpc_b64" => a.sw(d, 2),
+                "s_movrels_b32" | "s_movrels_b64" | "s_movreld_b32" | "s_movreld_b64" | "s_movrelsd_2_b32" => return None,
+                _ => {
+                    a.src9(w0 & 0xff, if wide(n) { 2 } else { 1 });
+                    let saveexec = n.contains("saveexec") || n.contains("wrexec");
+                    if saveexec {
+                        a.s(126, 2);
+                    }
+                    if n.starts_with("s_cmov") {
+                        a.scc_read = true;
+                    } else if !matches!(n, "s_setpc_b64" | "s_rfe_b64") {
+                        let dw = if saveexec
+                            || matches!(n, "s_mov_b64" | "s_not_b64" | "s_wqm_b64" | "s_brev_b64" | "s_swappc_b64" | "s_quadmask_b64" | "s_bitreplicate_b64_b32")
+                        {
+                            2
+                        } else {
+                            1
+                        };
+                        a.sw(d, dw);
+                        if saveexec {
+                            a.sw(126, 2);
+                        }
+                    }
+                    a.scc_write = saveexec
+                        || ["s_not", "s_wqm", "s_quadmask", "s_bcnt", "s_abs"].iter().any(|p| n.starts_with(p));
+                }
+            }
+        }
+        Enc::SOP2 | Enc::SOPC => {
+            let wa = if wide(n) && n != "s_bfm_b64" { 2 } else { 1 };
+            let shift_like = ["s_lshl_b64", "s_lshr_b64", "s_ashr_i64", "s_bfe_u64", "s_bfe_i64", "s_bitcmp", "s_bfm_b64"].iter().any(|p| n.starts_with(p));
+            let wb = if !wide(n) || shift_like { 1 } else { 2 };
+            a.src9(w0 & 0xff, wa);
+            a.src9((w0 >> 8) & 0xff, wb);
+            if n.starts_with("s_cselect") || n.starts_with("s_addc") || n.starts_with("s_subb") {
+                a.scc_read = true;
+            }
+            if i.enc == Enc::SOP2 {
+                a.sw((w0 >> 16) & 0x7f, if wide(n) { 2 } else { 1 });
+                a.scc_write = [
+                    "s_add", "s_sub", "s_and", "s_or", "s_xor", "s_andn2", "s_orn2", "s_nand", "s_nor", "s_xnor", "s_lshl", "s_lshr", "s_ashr",
+                    "s_bfe", "s_min", "s_max", "s_absdiff",
+                ]
+                .iter()
+                .any(|p| n.starts_with(p));
+            } else {
+                a.scc_write = true;
+            }
+        }
+        Enc::SOPK => {
+            let d = (w0 >> 16) & 0x7f;
+            match n {
+                "s_movk_i32" | "s_getreg_b32" => a.sw(d, 1),
+                "s_cmovk_i32" => a.scc_read = true,
+                "s_addk_i32" | "s_mulk_i32" => {
+                    a.s(d, 1);
+                    a.sw(d, 1);
+                    a.scc_write = n == "s_addk_i32";
+                }
+                "s_call_b64" => a.sw(d, 2),
+                _ => {
+                    a.s(d, 1);
+                    a.scc_write = n.starts_with("s_cmpk");
+                }
+            }
+        }
+        Enc::SOPP => match n {
+            "s_cbranch_vccz" | "s_cbranch_vccnz" => a.s(106, 2),
+            "s_cbranch_execz" | "s_cbranch_execnz" => a.s(126, 2),
+            "s_cbranch_scc0" | "s_cbranch_scc1" => a.scc_read = true,
+            "s_sendmsg" | "s_sendmsghalt" | "s_ttracedata" => a.s(124, 1),
+            _ => {}
+        },
+        Enc::SMEM => {
+            let op = (w0 >> 18) & 0xff;
+            let sbase = (w0 & 0x3f) * 2;
+            let sdata = (w0 >> 6) & 0x7f;
+            let soff = (w1 >> 25) & 0x7f;
+            let quad = (0x08..=0x0c).contains(&op) || (0x40..=0x6f).contains(&op);
+            a.s(sbase, if quad { 4 } else { 2 });
+            if soff != 125 {
+                a.s(soff, 1);
+            }
+            match op {
+                0x00..=0x04 => a.sw(sdata, [1, 2, 4, 8, 16][op as usize]),
+                0x08..=0x0c => a.sw(sdata, [1, 2, 4, 8, 16][(op - 8) as usize]),
+                0x10..=0x1a | 0x40..=0x6f => a.s(sdata, 4),
+                _ => {}
+            }
+        }
+        Enc::VOP1 | Enc::VOP2 | Enc::VOPC => {
+            if n.starts_with("v_movrel") || n.starts_with("v_swaprel") {
+                return None;
+            }
+            let s0 = w0 & 0x1ff;
+            let vsrc1 = (w0 >> 9) & 0xff;
+            let vdst = (w0 >> 17) & 0xff;
+            let two = i.enc != Enc::VOP1;
+            let sdwa = s0 == 249;
+            let dpp = matches!(s0, 250 | 233 | 234);
+            let width = if wide(n) { 2 } else { 1 };
+            if sdwa {
+                let d = w1;
+                if (d >> 23) & 1 == 1 { a.src9(d & 0xff, 1) } else { a.v(d & 0xff, 1) }
+                if two {
+                    if (d >> 31) & 1 == 1 { a.src9(vsrc1, 1) } else { a.v(vsrc1, 1) }
+                }
+            } else if dpp {
+                // DPP/DPP8 read other lanes of src0: every lane of the register is an input
+                a.v(w1 & 0xff, width);
+                if two {
+                    a.v(vsrc1, width);
+                }
+            } else {
+                a.src9(s0, width);
+                if two {
+                    a.v(vsrc1, width);
+                }
+            }
+            if i.enc == Enc::VOP2 && CARRY_IN.contains(&n) {
+                a.s(106, 2);
+            }
+            a.s(126, 2);
+            if i.enc == Enc::VOPC {
+                if n.starts_with("v_cmpx") {
+                    a.sw(126, 2);
+                } else if sdwa && (w1 >> 15) & 1 == 1 {
+                    a.sw((w1 >> 8) & 0x7f, 2);
+                } else {
+                    a.sw(106, 2);
+                }
+            } else if n == "v_readfirstlane_b32" {
+                a.sw(vdst, 1);
+            } else {
+                if i.enc == Enc::VOP2 && CARRY_OUT.contains(&n) {
+                    a.sw(106, 2);
+                }
+                let sdwa_partial = sdwa && (w1 >> 8) & 7 != 6;
+                if sdwa_partial || dpp || READS_DST.contains(&n) || narrow_result(n) {
+                    a.v(vdst, width);
+                } else {
+                    a.vw(vdst, width);
+                }
+            }
+        }
+        Enc::VOP3 | Enc::VOP3P => {
+            if n.starts_with("v_movrel") || n.starts_with("v_swaprel") || n.starts_with("v_interp") {
+                return None;
+            }
+            let op = u32::from(i.op);
+            let nsrc = if i.enc == Enc::VOP3P {
+                if n.starts_with("v_pk_") && !n.contains("mad") && !n.contains("fma") { 2 } else { 3 }
+            } else if op < 0x100 {
+                2
+            } else if op < 0x140 {
+                if CARRY_IN.contains(&n) || READS_DST.contains(&n) { 3 } else { 2 }
+            } else if (0x180..0x200).contains(&op) {
+                1
+            } else if VOP3_TWO.contains(&n) {
+                2
+            } else {
+                3
+            };
+            for k in 0..nsrc {
+                let raw = i.vop3_src_raw(k);
+                let mask_src = k == 2 && (CARRY_IN.contains(&n) || n.starts_with("v_div_fmas"));
+                a.src9(raw, if wide(n) || mask_src { 2 } else { 1 });
+            }
+            if n.starts_with("v_div_fmas") {
+                a.s(106, 2);
+            }
+            a.s(126, 2);
+            let vdst = w0 & 0xff;
+            if i.enc == Enc::VOP3 && op < 0x100 {
+                if n.starts_with("v_cmpx") {
+                    a.sw(126, 2);
+                } else {
+                    a.sw(vdst, 2);
+                }
+            } else if matches!(n, "v_readlane_b32" | "v_readfirstlane_b32") {
+                a.sw(vdst, 1);
+            } else {
+                if i.enc == Enc::VOP3 && VOP3B_SDST.contains(&n) {
+                    a.sw((w0 >> 8) & 0x7f, 2);
+                }
+                let opsel_hi_dst = i.enc == Enc::VOP3 && (w0 >> 14) & 1 == 1;
+                let w = if wide(n) || matches!(n, "v_mad_u64_u32" | "v_mad_i64_i32") { 2 } else { 1 };
+                if i.enc == Enc::VOP3P || opsel_hi_dst || READS_DST.contains(&n) || narrow_result(n) {
+                    a.v(vdst, w);
+                } else {
+                    a.vw(vdst, w);
+                }
+            }
+        }
+        Enc::MUBUF | Enc::MTBUF => {
+            let offen = (w0 >> 12) & 1 == 1;
+            let idxen = (w0 >> 13) & 1 == 1;
+            let lds = i.enc == Enc::MUBUF && (w0 >> 16) & 1 == 1;
+            let tfe = (w1 >> 23) & 1 == 1;
+            let vaddr = w1 & 0xff;
+            let vdata = (w1 >> 8) & 0xff;
+            a.s(((w1 >> 16) & 0x1f) * 4, 4);
+            a.src9((w1 >> 24) & 0xff, 1);
+            a.s(126, 2);
+            if lds {
+                a.s(124, 1);
+            }
+            if offen || idxen {
+                a.v(vaddr, if offen && idxen { 2 } else { 1 });
+            }
+            let cnt = mubuf_dwords(n);
+            if n.contains("store") || n.contains("atomic") {
+                a.v(vdata, if n.contains("cmpswap") { 2 * cnt } else { cnt });
+            } else if n.contains("d16") || n.contains("byte") || n.contains("short") || tfe || lds {
+                a.v(vdata, cnt + 1);
+            } else {
+                a.vw(vdata, cnt);
+            }
+        }
+        Enc::MIMG => {
+            use crate::mem::model::{MemEnc, MemInst};
+            let Ok(MemInst::Image(img)) = MemInst::decode(MemEnc::Mimg, &i.w[..usize::from(i.nw).min(5)]) else {
+                return None;
+            };
+            // T# (V#-sized with r128); the S# field is an operand of sampling forms only
+            a.s(img.srsrc, if img.r128 { 4 } else { 8 });
+            if let Some(s) = img.ssamp {
+                a.s(s, 4);
+            }
+            a.s(126, 2);
+            a.v(w1 & 0xff, 13);
+            for k in 0..((w0 >> 1) & 3) as usize {
+                let e = i.w[2 + k];
+                for s in [0, 8, 16, 24] {
+                    a.v(e >> s & 0xff, 1);
+                }
+            }
+            a.v((w1 >> 8) & 0xff, 5);
+        }
+        Enc::DS => {
+            a.s(124, 1);
+            a.s(126, 2);
+            for s in [0, 8, 16] {
+                a.v(w1 >> s & 0xff, 2);
+            }
+        }
+        Enc::FLAT => {
+            let seg = (w0 >> 14) & 3;
+            let saddr = (w1 >> 16) & 0x7f;
+            if seg != 0 && saddr != 125 && saddr != 127 {
+                a.s(saddr, 2);
+            }
+            a.s(126, 2);
+            a.v(w1 & 0xff, 2);
+            a.v((w1 >> 8) & 0xff, 4);
+        }
+        Enc::EXP => {
+            let en = w0 & 0xf;
+            a.s(126, 2);
+            let srcs = [w1 & 0xff, (w1 >> 8) & 0xff, (w1 >> 16) & 0xff, (w1 >> 24) & 0xff];
+            if (w0 >> 10) & 1 == 1 {
+                if en & 3 != 0 {
+                    a.v(srcs[0], 1);
+                }
+                if en & 12 != 0 {
+                    a.v(srcs[1], 1);
+                }
+            } else {
+                for (k, s) in srcs.iter().enumerate() {
+                    if en >> k & 1 == 1 {
+                        a.v(*s, 1);
+                    }
+                }
+            }
+        }
+        Enc::VINTRP => return None,
+    }
+    Some(a)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::decode_program_general;
+
+    fn one(words: &[u32]) -> Inst {
+        let b: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).chain(0xbf81_0000u32.to_le_bytes()).collect();
+        decode_program_general(&b).unwrap().ins[0]
+    }
+
+    #[test]
+    fn sdwa_dword_write_is_a_full_definition() {
+        // v_mul_f32 v2, s8, s1 (SDWA dword selects, S0 = S1 = 1: both sources are SGPRs)
+        let i = one(&[0x1004_02f9, 0x8686_0608]);
+        let a = access(&i).unwrap();
+        assert!(a.writes_v(2) && !a.reads_v(2) && a.reads_s(8) && a.reads_s(1) && !a.reads_v(8));
+    }
+
+    #[test]
+    fn mac_reads_its_destination_and_cndmask_reads_vcc() {
+        let mac = access(&one(&[0x3e22_0e1d])).unwrap(); // v_mac_f32 v17, s29, v7
+        assert!(mac.reads_v(17) && mac.reads_s(29) && !mac.writes_v(17));
+        let sel = access(&one(&[0x020a_0d05])).unwrap(); // v_cndmask_b32 v5, v5, v6
+        assert!(sel.reads_s(106) && sel.reads_s(107) && sel.writes_v(5));
+    }
+
+    #[test]
+    fn smem_load_defines_its_run() {
+        // s_load_dwordx8 s[0:7], s[10:11], 0x0
+        let a = access(&one(&[0xf40c_0005, 0xfa00_0000])).unwrap();
+        assert!(a.reads_s(10) && a.reads_s(11) && (0..8).all(|r| a.writes_s(r)) && !a.writes_s(8));
+    }
+}

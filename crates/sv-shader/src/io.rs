@@ -516,7 +516,14 @@ impl InstLower for Io {
         match i.enc {
             Enc::VINTRP => pixel_param(cx, idx, i),
             Enc::EXP if cx.input.stage == Stage::Pixel => pixel_export(cx, idx, export(i)),
-            Enc::EXP if cx.input.stage == Stage::Vertex => vertex_export(cx, idx, export(i)),
+            // NGG passthrough (Primitive) stages export POS/PARAM exactly like a vertex stage; their primitive
+            // export is consumed by `ngg` before this handler (r34-a1)
+            Enc::EXP
+                if cx.input.stage == Stage::Vertex
+                    || (cx.input.stage == Stage::Primitive && crate::ngg::is_ngg(cx.input)) =>
+            {
+                vertex_export(cx, idx, export(i))
+            }
             Enc::EXP => {
                 Err(cx.unsupported(idx, "stage-specific geometry/primitive export not proven"))
             }
