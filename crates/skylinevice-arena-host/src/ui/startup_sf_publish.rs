@@ -136,11 +136,17 @@ struct TextureBind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum SampledOwner {
+    Texfamily(u64),
+    MountedTxd(crate::startup_txd_views::TxdViewIdentity),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct SampledPlane {
     backing: usize,
     record: usize,
     token: usize,
-    generation: u64,
+    owner: SampledOwner,
 }
 
 struct Capture {
@@ -158,7 +164,17 @@ struct Capture {
     texture: Option<TextureBind>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TxdSampleSlot {
+    image: usize,
+    ctx: usize,
+    pass: usize,
+    key: crate::startup_reader_draws::SlotKey,
+    plane: SampledPlane,
+}
+
 thread_local! {
+    static TXD_SAMPLE: RefCell<Option<(TxdSampleSlot, NativeBinding)>> = const { RefCell::new(None) };
     static CAPTURE: RefCell<Option<Capture>> = const { RefCell::new(None) };
     static PUBLISHED: RefCell<Option<(usize, usize, usize)>> = const { RefCell::new(None) };
 }
@@ -253,12 +269,44 @@ unsafe fn sampled_plane(image: usize, ctx: usize, bind: &TextureBind) -> Option<
             return None;
         }
         let token = rd(record + 0x18);
-        let generation = tex::resolve_backing(image, backing)?.generation;
-        Some(SampledPlane { backing, record, token, generation })
+        let owner = if let Some(native) = tex::resolve_backing(image, backing) {
+            SampledOwner::Texfamily(native.generation)
+        } else {
+            let (identity, _) = crate::startup_txd_views::STARTUP_TXD_VIEWS
+                .acquire_published(backing, record, token)?;
+            SampledOwner::MountedTxd(identity)
+        };
+        Some(SampledPlane { backing, record, token, owner })
     }
 }
 
-unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease)> {
+pub(crate) const MOUNTED_TXD_SAMPLE_OWNER: &str = "ordered-ui-mounted-txd";
+
+// Only the ordered SF_TexTG draw may consume this texture. Do not register
+// the token as a generally bindable guest descriptor at every reader.
+pub(crate) unsafe fn take_txd_sample(
+    image: usize, ctx: usize, pass: usize, key: crate::startup_reader_draws::SlotKey, record: usize,
+) -> Result<Option<NativeBinding>> {
+    let pending = TXD_SAMPLE.with_borrow_mut(|pending| {
+        if pending.as_ref().is_some_and(|(slot, _)|
+            (slot.image, slot.ctx, slot.key) == (image, ctx, key))
+        {
+            pending.take()
+        } else {
+            None
+        }
+    });
+    let Some((slot, binding)) = pending else { return Ok(None) };
+    let SampledPlane { backing, record: expected, token, owner } = slot.plane;
+    ensure!(pass == slot.pass && record == expected && unsafe { rd::<usize>(record + 0x18) } == token,
+        "mounted TXD pass or slot changed before draw");
+    ensure!(crate::startup_txd_views::STARTUP_TXD_VIEWS.acquire_published(backing, record, token)
+        .is_some_and(|(identity, _)| owner == SampledOwner::MountedTxd(identity)),
+        "mounted TXD generation retired before draw");
+    Ok(Some(binding))
+}
+
+unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease, Option<(TxdSampleSlot, NativeBinding)>)> {
     unsafe {
         let uv = c.uv.context("no first generated 2D texture matrix")?;
         let bind = c.texture.as_ref().context("no matching texture wrapper bind")?;
@@ -270,43 +318,58 @@ unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease
         let published = bind.published.context("Scaleform bind produced no native single-plane slot")?;
         ensure!(sampled_plane(c.image, c.ctx, bind) == Some(published),
             "Scaleform sampled slot changed after binding");
-        let SampledPlane { backing, record, token, generation } = published;
-        let nb = tex::resolve_backing(c.image, backing)
-            .filter(|b| b.generation == generation)
-            .context("Scaleform backing generation is no longer live in texfamily")?;
-        let (image, owner_record, owner_backing, role, view, native, range) =
-            tex::resolve_token(token).context("Scaleform sampled record is retired")?;
-        ensure!(
-            image == c.image
-                && owner_record == record
-                && owner_backing == backing
-                && role == tex::Role::Sampled
-                && Arc::ptr_eq(&nb.image, &native)
-                && native.usage.contains(vk::ImageUsageFlags::SAMPLED)
-                && range.aspect_mask == vk::ImageAspectFlags::COLOR
-                && range.layer_count == 1,
-            "Scaleform plane is not the native sampled alias"
-        );
+        let SampledPlane { backing, record, token, owner } = published;
         let slots = pass_slots(pass)?;
         let mut b = slots.iter().filter(|k| k.table == Table::B);
-        let slot = b
-            .next()
-            .context("Scaleform pass lacks its sampled slot")?
-            .slot;
+        let key = *b.next().context("Scaleform pass lacks its sampled slot")?;
         ensure!(
-            slot_word != 0 && slot_word >> 2 == slot && b.next().is_none()
-                && rd::<usize>(c.ctx + 0x40 + 8 * usize::from(slot)) == record,
+            slot_word != 0 && slot_word >> 2 == key.slot && b.next().is_none()
+                && rd::<usize>(c.ctx + 0x40 + 8 * usize::from(key.slot)) == record,
             "Scaleform sampled slot names another record"
         );
-        let format = match chokes::resolve_binding(c.image, record)? {
-            Some(NativeBinding::Image {
-                role: ImageRole::Sampled,
-                image,
-                view: bound_view,
-                format,
-                ..
-            }) if image == native.image && bound_view == view => format,
-            _ => anyhow::bail!("Scaleform reader binding is not this plane's sampled alias"),
+        let (format, lease, txd) = match owner {
+            SampledOwner::Texfamily(generation) => {
+                let nb = tex::resolve_backing(c.image, backing)
+                    .filter(|b| b.generation == generation)
+                    .context("Scaleform backing generation is no longer live in texfamily")?;
+                let (image, owner_record, owner_backing, role, view, native, range) =
+                    tex::resolve_token(token).context("Scaleform sampled record is retired")?;
+                ensure!(
+                    image == c.image && owner_record == record && owner_backing == backing
+                        && role == tex::Role::Sampled && Arc::ptr_eq(&nb.image, &native)
+                        && native.usage.contains(vk::ImageUsageFlags::SAMPLED)
+                        && range.aspect_mask == vk::ImageAspectFlags::COLOR && range.layer_count == 1,
+                    "Scaleform plane is not the native sampled alias"
+                );
+                let format = match chokes::resolve_binding(c.image, record)? {
+                    Some(NativeBinding::Image {
+                        role: ImageRole::Sampled, image, view: bound_view, format, ..
+                    }) if image == native.image && bound_view == view => format,
+                    _ => anyhow::bail!("Scaleform reader binding is not this plane's sampled alias"),
+                };
+                (format, Arc::new((nb, native)) as Lease, None)
+            }
+            SampledOwner::MountedTxd(identity) => {
+                let (actual, view) = crate::startup_txd_views::STARTUP_TXD_VIEWS
+                    .acquire_published(backing, record, token)
+                    .context("mounted TXD sampled generation retired")?;
+                let desc = view.description();
+                ensure!(actual == identity && desc.view_type == vk::ImageViewType::TYPE_2D
+                    && desc.range.aspect_mask == vk::ImageAspectFlags::COLOR
+                    && desc.range.base_mip_level == 0 && desc.range.level_count == desc.mip_levels
+                    && desc.range.base_array_layer == 0 && desc.range.layer_count == 1,
+                    "Scaleform needs the mounted TXD default 2D sampled range");
+                let (image, handle) = (view.resource().image(), view.view());
+                let lease = Arc::new(view) as Lease;
+                let binding = NativeBinding::Image {
+                    owner: MOUNTED_TXD_SAMPLE_OWNER, role: ImageRole::Sampled,
+                    image, view: handle, format: desc.format, extent: desc.extent,
+                    usage: vk::ImageUsageFlags::SAMPLED, range: desc.range,
+                    clear: None, lease: lease.clone(),
+                };
+                let slot = TxdSampleSlot { image: c.image, ctx: c.ctx, pass, key, plane: published };
+                (desc.format, lease, Some((slot, binding)))
+            }
         };
         let handle: usize = rd(wrapper + 0x28);
         let manager = if handle != 0 { rd(handle + 0x10) } else { 0 };
@@ -319,7 +382,7 @@ unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease
             "Scaleform fill has no matching six-entry sampler-bank owner"
         );
         let sampler = acquire_sampler(c.image, control, format)?;
-        Ok((uv, sampler.handle, Arc::new((sampler, nb, native))))
+        Ok((uv, sampler.handle, Arc::new((sampler, lease)), txd))
     }
 }
 
@@ -384,17 +447,18 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
             PUBLISHED.with_borrow_mut(|pending| *pending = Some((c.image, c.frame, c.ctx)));
             return Ok(());
         }
-        let (uv, rgba, sampler, lease) = match c.kind {
+        let (uv, rgba, sampler, lease, txd) = match c.kind {
             Kind::SfSolid => (
                 [[0.; 4]; 2],
                 c.rgba
                     .context("missing normalized solid colour from 01A22184")?,
                 vk::Sampler::null(),
                 Arc::new(()) as Lease,
+                None,
             ),
             Kind::SfTex => {
-                let (uv, sampler, lease) = textured(&c, pass)?;
-                (uv, [0.; 4], sampler, lease)
+                let (uv, sampler, lease, txd) = textured(&c, pass)?;
+                (uv, [0.; 4], sampler, lease, txd)
             }
             _ => unreachable!("variant returned above and capture_selection admits only three kinds"),
         };
@@ -410,6 +474,7 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
                 lease,
             },
         )?;
+        TXD_SAMPLE.with_borrow_mut(|pending| *pending = txd);
         PUBLISHED.with_borrow_mut(|pending| *pending = Some((c.image, c.frame, c.ctx)));
         Ok(())
     }
@@ -424,6 +489,7 @@ fn clear_pending(image: usize, frame: usize) -> Result<()> {
         _ => None,
     });
     if let Some(ctx) = ctx {
+        TXD_SAMPLE.with_borrow_mut(|pending| *pending = None);
         menu::clear_sf_draw(ctx)?;
     }
     Ok(())

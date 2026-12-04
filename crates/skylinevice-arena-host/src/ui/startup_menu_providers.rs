@@ -30,10 +30,12 @@
 //!   (bit 28) reads scissor x,y,w,h at `+12200/04/08/0C`. The native draw leaves the dirty
 //!   bits pending, so the fields are live at the draw. Same arithmetic as
 //!   `startup_ui_draw::ui_rectangles` (negative-height viewport, engine Y up).
-//! * **Vertex input** recipe object at `ctx+121D0` (stride `+0`, `[offset, code]` pairs from
-//!   `+8`, terminated by code 0). Stream 0 = `[ctx+122B0]` record (`+18` base address, `+8`
-//!   records) with `[ctx+123C8]` = `offset << 32 | stride` (`0012A330..0012A3A0`; transient
-//!   allocator `000FC310` writes the same fields).
+//! * **Vertex input** `ctx+121D0` is the engine vertex declaration record built by `0252B590`
+//!   (vtable `0A295D80`, words at `[+0x118]`); on the Scaleform path it comes from the
+//!   VS descriptor through `01A240A4 -> 0252B410` (r52-u4, `startup_menu_vertex_decl.rs`).
+//!   Inputs resolve by engine semantic. Stream 0 = `[ctx+122B0]` record (`+18` base address,
+//!   `+8` records) with `[ctx+123C8]` = `offset << 32 | stride` (`0012A330..0012A3A0`,
+//!   `01A21205`; transient allocator `000FC310` writes the same fields).
 //! * **Constants.** `im`: pending A block bytes `[0,64)` and pending F block bytes
 //!   `[0x160,0x1A0)` go to the vertex push range `[0,128)` (ISA: `s_buffer_load_dwordx16`
 //!   from A, `s_load_dwordx16 [F+0x160]`). The Scaleform SRT pointer layout cannot be
@@ -186,8 +188,8 @@ struct PipelineKey {
     /// the recorder only sets viewport and scissor dynamically.
     blend_constants: [u32; 4],
     stencil_reference: u32,
-    /// Variant passes: vertex-fetch format/offset of shader locations 1 and 2
-    /// (`UNDEFINED` when unused). Roles are by increasing recipe offset.
+    /// Vertex-fetch format/offset of shader locations 1 and 2 (`UNDEFINED`
+    /// when unused), resolved by engine semantic from the declaration.
     attrs: [(vk::Format, u32); 2],
 }
 
@@ -389,32 +391,31 @@ unsafe fn engine_ids(ctx: usize) -> EngineIds {
     }
 }
 
-struct Recipe {
-    stride: u32,
-    rows: Vec<[u32; 2]>,
-}
-
-/// Interned vertex recipe: stride at +0, `[offset, code]` pairs from +8, code 0 ends.
-unsafe fn read_recipe(recipe: usize) -> Result<Recipe> {
-    ensure!(recipe != 0, "no vertex recipe bound at ctx+121D0");
-    let stride = unsafe { rd::<u32>(recipe) };
-    let mut rows = Vec::new();
-    for i in 0..16 {
-        let row = unsafe { [rd::<u32>(recipe + 8 + 8 * i), rd::<u32>(recipe + 12 + 8 * i)] };
-        if row[1] == 0 {
-            ensure!(!rows.is_empty(), "empty vertex recipe");
-            return Ok(Recipe { stride, rows });
-        }
-        rows.push(row);
-    }
-    bail!("unterminated vertex recipe")
+// The vertex input of every claimed pass comes from the engine declaration
+// record at ctx+121D0 (`0252B590`), resolved by semantic: see
+// `startup_menu_vertex_decl.rs` for the static proof (r52-u4). It is not a
+// "stride + [offset, code]" recipe; the stride is the bound stream's.
+#[path = "startup_menu_vertex_decl.rs"]
+pub(crate) mod vertex_decl;
+fn kind_inputs(kind: Kind) -> Result<&'static [crate::startup_menu_variant_layout::Input]> {
+    use crate::startup_menu_variant_layout::{IM_POS_CPV, SF_POSITION, variant_inputs};
+    let vs = match kind {
+        Kind::SfSolid | Kind::SfTex => return Ok(SF_POSITION),
+        Kind::Im => return Ok(IM_POS_CPV),
+        Kind::SfDither => 48,
+        Kind::SfVertex => 54,
+        Kind::SfBatch => 106,
+    };
+    variant_inputs(vs).with_context(|| format!("no audited menu vertex contract for VS {vs}"))
 }
 
 /// Every row index VS106 will load must exist in the bound table: signed
 /// truncation of `z * scale + bias` (separately rounded, as the lowered shader
-/// does) for each of the four biases, over every vertex of the stream.
-/// Only a float32x4 factor is decoded; any other representation is refused
-/// because an unchecked storage-buffer load is undefined.
+/// does) for each of the four biases, over every vertex of the stream. The
+/// factor is the UNORM8x4 `afactor` (semantic 25); `z` is its batch-index byte
+/// (`MapVertexFormat` `00515DB4`: factor offset + 2). UNORM8 0 and 255 convert
+/// exactly; any other byte must select the same row for its neighbouring f32
+/// values too, so a one-ulp conversion difference cannot change the row.
 fn check_batch_rows(
     stream: &[u8],
     stride: u32,
@@ -424,18 +425,29 @@ fn check_batch_rows(
     rows: u64,
 ) -> Result<()> {
     ensure!(
-        factor.0 == vk::Format::R32G32B32A32_SFLOAT && stride >= 16 && factor.1 + 16 <= stride,
-        "batch row validation needs a float32x4 factor, recipe has {:?}@{}", factor.0, factor.1
+        factor.0 == vk::Format::R8G8B8A8_UNORM
+            && factor.1.checked_add(4).is_some_and(|end| end <= stride),
+        "batch row validation needs the UNORM8x4 factor, declaration has {:?}@{}", factor.0, factor.1
     );
     ensure!(rows > 0, "batch row table is empty");
+    ensure!(stream.len() % stride as usize == 0, "partial batch vertex");
     for (vertex, chunk) in stream.chunks_exact(stride as usize).enumerate() {
-        let at = factor.1 as usize + 8;
-        let z = f32::from_le_bytes(chunk[at..at + 4].try_into().unwrap());
+        let z = crate::startup_sf_vertex_format::factor_z(chunk, factor)?;
+        let byte = chunk[factor.1 as usize + 2];
+        let candidates: &[f32] = if matches!(byte, 0 | 255) {
+            &[z]
+        } else {
+            &[z, f32::from_bits(z.to_bits() - 1), f32::from_bits(z.to_bits() + 1)]
+        };
         for bias in biases {
             let index = (z * scale) + bias;
             ensure!(
                 index.is_finite() && index.trunc() >= 0.0 && (index.trunc() as u64) < rows,
                 "batch vertex {vertex}: factor.z {z} selects row {index} outside the {rows}-row table"
+            );
+            ensure!(
+                candidates.iter().all(|&c| ((c * scale) + bias).trunc() == index.trunc()),
+                "batch vertex {vertex}: byte {byte} lands on a row boundary ({index}); UNORM rounding could select another row"
             );
         }
     }
@@ -899,20 +911,15 @@ fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shad
             vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(fs).name(c"main"),
         ];
         let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: key.stride, input_rate: vk::VertexInputRate::VERTEX }];
-        let attributes: Vec<vk::VertexInputAttributeDescription> = match kind {
-            Kind::Im => vec![
-                vk::VertexInputAttributeDescription { location: 0, binding: 0, format: vk::Format::R32G32B32_SFLOAT, offset: 0 },
-                vk::VertexInputAttributeDescription { location: 1, binding: 0, format: vk::Format::R8G8B8A8_UNORM, offset: 12 },
-            ],
-            _ => {
-                let mut list = vec![vk::VertexInputAttributeDescription { location: 0, binding: 0, format: key.position.0, offset: key.position.1 }];
-                for (index, &(format, offset)) in key.attrs.iter().enumerate() {
-                    if format != vk::Format::UNDEFINED {
-                        list.push(vk::VertexInputAttributeDescription { location: 1 + index as u32, binding: 0, format, offset });
-                    }
+        // Every kind, including im, from the declaration-derived key (r52-u4).
+        let attributes: Vec<vk::VertexInputAttributeDescription> = {
+            let mut list = vec![vk::VertexInputAttributeDescription { location: 0, binding: 0, format: key.position.0, offset: key.position.1 }];
+            for (index, &(format, offset)) in key.attrs.iter().enumerate() {
+                if format != vk::Format::UNDEFINED {
+                    list.push(vk::VertexInputAttributeDescription { location: 1 + index as u32, binding: 0, format, offset });
                 }
-                list
             }
+            list
         };
         let vertex = vk::PipelineVertexInputStateCreateInfo::default()
             .vertex_binding_descriptions(&bindings)
@@ -992,8 +999,12 @@ pub(crate) struct PrebuildSpec {
     pub raster_key: [u8; 16],
     /// Engine primitive code (5 strip, 4 list).
     pub primitive: u8,
-    /// Interned vertex recipe record address (`ids.recipe`).
+    /// Engine vertex declaration record address (`ids.recipe`, `0252B590`).
     pub recipe: usize,
+    /// PE image base (the record's vtable is image-relative).
+    pub image: usize,
+    /// Bound stream-0 stride (`ctx+123C8` low bits = batch `VertexFormat.Size`).
+    pub stride: u32,
     pub blend_constants: [u32; 4],
     pub stencil_reference: u32,
 }
@@ -1001,7 +1012,7 @@ pub(crate) struct PrebuildSpec {
 /// The single derivation of a menu `PipelineKey` and its fixed-function state.
 ///
 /// # Safety
-/// `spec.recipe` must be a live interned recipe record.
+/// `spec.recipe` must be a live engine declaration record (`0252B590`).
 unsafe fn key_from_spec(
     spec: &PrebuildSpec,
 ) -> Result<(PipelineKey, vk::PipelineColorBlendAttachmentState, vk::PipelineDepthStencilStateCreateInfo<'static>)> {
@@ -1009,43 +1020,30 @@ unsafe fn key_from_spec(
     let blend = blend_state(spec.blend_slot, spec.write_mask)?;
     let depth = depth_stencil_state(spec.depth_key, spec.depth, spec.stencil_reference)?;
     let cull = raster_cull(spec.raster_key)?;
-    let recipe = unsafe { read_recipe(spec.recipe)? };
+    // ctx+121D0 is the 0252B590 declaration record (startup_menu_vertex_decl.rs).
+    let declaration = unsafe { vertex_decl::read_declaration(spec.image, spec.recipe)? };
+    let stride = spec.stride;
+    ensure!(kind != Kind::Im || stride == 24, "im stream stride {stride}, expected 24");
+    let inputs = vertex_decl::vertex_inputs(kind_inputs(kind)?, &declaration, stride)
+        .with_context(|| format!("{kind:?} vertex input"))?;
     let mut attrs = [(vk::Format::UNDEFINED, 0); 2];
-    let (position, stride) = match kind {
-        Kind::Im => {
-            ensure!(recipe.stride == 24 && recipe.rows.iter().map(|r| r[0]).collect::<Vec<_>>() == [0, 12, 16], "im recipe is not the interned {{pos @0, colour @12, uv @16}} stride-24 layout");
-            ((vk::Format::R32G32B32_SFLOAT, 0), 24)
+    let mut position = None;
+    for input in &inputs {
+        match input.location {
+            0 => position = Some((input.format, input.offset)),
+            l @ 1..=2 => attrs[l as usize - 1] = (input.format, input.offset),
+            l => bail!("{kind:?} has no vertex location {l}"),
         }
-        _ => {
-            let mut positions = recipe.rows.iter().filter(|r| r[1] & 0xFF00 == 0x100);
-            let &[offset, code] = positions.next().context("Scaleform recipe lacks a position")?;
-            ensure!(positions.next().is_none(), "ambiguous Scaleform position field");
-            let (format, size, alignment) = match code {
-                0x162 => (vk::Format::R32G32_SFLOAT, 8, 4),
-                0x132 => (vk::Format::R16G16_SSCALED, 4, 2),
-                _ => bail!("unsupported Scaleform position code {code:#x}"),
-            };
-            ensure!(offset % alignment == 0 && recipe.stride % alignment == 0 && offset + size <= recipe.stride, "Scaleform position does not fit its stride");
-            if let Some(vs) = match kind {
-                Kind::SfDither => Some(48),
-                Kind::SfVertex => Some(54),
-                Kind::SfBatch => Some(106),
-                _ => None,
-            } {
-                let inputs = unsafe {
-                    crate::startup_menu_variant_layout::variant_recipe(vs, spec.recipe, recipe.stride)?
-                };
-                for (dst, attr) in attrs.iter_mut().zip(inputs) {
-                    if let Some(a) = attr {
-                        let mapped = crate::vk_formats::engine_format_to_vk(a.engine_format, 0)
-                            .context("no Vulkan mapping for Scaleform vertex format")?;
-                        *dst = (mapped.format, a.offset);
-                    }
-                }
-            }
-            ((format, offset), recipe.stride)
-        }
-    };
+    }
+    let position = position.context("menu pass without a position input")?;
+    // Formats the specialized lowerings were written for (VS desc fmt 0x10 /
+    // 0x1C; im 0x06 / 0x1C); anything else is a new contract.
+    let want_position = if kind == Kind::Im { vk::Format::R32G32B32_SFLOAT } else { vk::Format::R32G32_SFLOAT };
+    ensure!(position.0 == want_position, "{kind:?} position format {:?}, lowered for {want_position:?}", position.0);
+    ensure!(
+        attrs.iter().all(|&(f, _)| f == vk::Format::UNDEFINED || f == vk::Format::R8G8B8A8_UNORM),
+        "{kind:?} colour/factor formats {attrs:?}, lowered for R8G8B8A8_UNORM"
+    );
     let topology = topology(spec.primitive, kind)?;
     ensure!(kind != Kind::Im || topology == vk::PrimitiveTopology::TRIANGLE_STRIP, "im rectangle is a strip");
     let key = PipelineKey {
@@ -1133,6 +1131,8 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
         raster_key,
         primitive: request.primitive,
         recipe: ids.recipe,
+        image: request.image,
+        stride: (unsafe { rd::<u64>(request.ctx + CTX_STREAM_WORDS) } & 0x3FFF) as u32,
         blend_constants,
         stencil_reference,
     };

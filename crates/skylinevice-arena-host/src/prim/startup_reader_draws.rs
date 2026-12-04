@@ -229,6 +229,15 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
         Table::F => (CTX_SLOTS_F, Some(CTX_PENDING_F)),
     };
     let word = unsafe { rd::<usize>(ctx + table + 8 * slot) };
+    #[cfg(not(reader_chokes_fixture))]
+    if key.table == Table::B {
+        let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
+        match unsafe { crate::startup_sf_publish::take_txd_sample(image, ctx, pass, key, word) } {
+            Ok(Some(binding)) => return Classified::View(SlotView::Native(binding)),
+            Ok(None) => (),
+            Err(error) => return Classified::Unresolved(format!("{error:#}")),
+        }
+    }
     if let Some(sizes) = pending {
         // 0008E4E4/0008EB66: a nonzero pending size means the slot holds the
         // CPU source of constants the stock copies into the ring. It is not
@@ -451,6 +460,21 @@ impl Drop for PoolLease {
 pub(crate) unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
     for write in &draw.descriptors {
         if let DescriptorResource::Image { binding, layout_use } = &write.resource {
+            #[cfg(not(reader_chokes_fixture))]
+            if let NativeBinding::Image { owner, role, usage, lease, .. } = binding {
+                if *owner == crate::startup_sf_publish::MOUNTED_TXD_SAMPLE_OWNER {
+                    ensure!(*layout_use == ImageUse::Sampled && *role == ImageRole::Sampled
+                        && *usage == vk::ImageUsageFlags::SAMPLED,
+                        "ordered mounted TXD view is not an immutable sample");
+                    // Its lease owns the eager upload point, image and view.
+                    // Publication follows upload submission on graphics queue 0;
+                    // its final full-range barrier orders subsequent sampled reads
+                    // on that same queue. This read-only view never enters the
+                    // mutable image-layout tracker.
+                    (rec.retain)(lease.clone())?;
+                    continue;
+                }
+            }
             chokes::use_image(rec, image, binding, *layout_use)?;
         }
     }

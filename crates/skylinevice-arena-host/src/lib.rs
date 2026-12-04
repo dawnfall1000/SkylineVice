@@ -287,6 +287,9 @@ mod startup_packed_scene_reader;
 mod startup_fire_volumes_stencil;
 #[path = "prim/startup_reader_draws.rs"]
 mod startup_reader_draws;
+// Compile the alternate provider, without registering it alongside the menu owner.
+#[path = "prim/startup_reader_pipelines.rs"]
+mod startup_reader_pipelines;
 // r51-s9: host bind check for sv-shader single-sample contract modules + hand-lowerer audit.
 #[path = "prim/startup_sv_pixel_binding.rs"]
 mod startup_sv_pixel_binding;
@@ -305,9 +308,11 @@ mod startup_ui_menu_graphics;
 mod startup_menu_providers {
     pub(crate) use crate::startup_ui_menu_graphics::register_menu_providers;
 }
-// Compiled for fixtures/export; the typed publisher is not installed in retail.
+// Typed producer installed at the checked ordered Scaleform sites.
 #[path = "ui/startup_sf_publish.rs"]
 mod startup_sf_publish;
+#[path = "ui/startup_sf_vertex_format.rs"]
+mod startup_sf_vertex_format;
 #[path = "ui/startup_ui_cache_mirror.rs"]
 mod startup_ui_cache_mirror;
 #[path = "sched/startup_row181_grid_roots.rs"]
