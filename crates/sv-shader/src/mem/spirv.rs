@@ -200,13 +200,21 @@ impl InstLower for Memory {
         // the quad's, as on the console texture unit, and each invocation uses its own descriptor as the title lane
         // does in its own iteration: the site must lie in a proven single-trip waterfall body (the planner refuses
         // derivative samples there whose address VGPRs the body writes; `exec::plan::linear_derivatives`).
-        for &pc in reflection.image_indices.keys() {
+        let lane_cfg = crate::cfg::build(prog).ok();
+        for (&pc, index_load) in reflection.image_indices.iter() {
             let Some(idx) = prog.index_of(pc) else { continue };
             let i = &prog.ins[idx];
             let Ok(MemInst::Image(img)) = MemInst::decode(MemEnc::Mimg, &i.w[..usize::from(i.nw)]) else { continue };
             let ImageKind::Sample(m) = img.kind else { continue };
             if m.lz || m.lod || m.deriv != super::model::Deriv::None {
                 continue;
+            }
+            // r53-g5: a T# index that is a scalar-only value (user SGPRs, constants, SALU/SMEM results) is the same in every lane,
+            // so every lane of every quad samples one descriptor and the native derivative is exact without a waterfall.
+            if let (Some(cfg), Some(load_idx)) = (lane_cfg.as_ref(), prog.index_of(index_load.pc)) {
+                if crate::lane_uniform::sgpr_lane_uniform_at(prog, cfg, cx.input, load_idx, index_load.sgpr) {
+                    continue;
+                }
             }
             let once = cx.exec_plan().is_some_and(|p| p.waterfall_once.iter().any(|(&h, &b)| h <= idx && idx <= b));
             ensure!(
