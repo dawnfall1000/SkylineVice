@@ -63,6 +63,10 @@ const VERTEX_CELL: usize = 0x0B3F_4F20;
 const BANK_CELL: usize = 0x0B3F_4FA0;
 #[path = "startup_weathering_args.rs"]
 pub(crate) mod indirect_args;
+#[path = "startup_weathering_pass.rs"]
+pub(crate) mod weathering_pass;
+#[path = "startup_weathering_recipes.rs"]
+pub(crate) mod weathering_recipes;
 
 const NAME: &str = "weathering";
 // Variations the stock loop at 0252F993 reads through `+C78`: the bank technique's 128

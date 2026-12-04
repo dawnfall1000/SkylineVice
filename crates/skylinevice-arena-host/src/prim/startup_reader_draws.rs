@@ -402,6 +402,8 @@ fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<Texe
 pub(crate) enum DescriptorResource {
     Image { binding: NativeBinding, layout_use: ImageUse },
     Buffer(BufferSlice),
+    /// A separately reflected sampler has no image view or image barrier.
+    Sampler(Lease),
     /// `UNIFORM_TEXEL_BUFFER` / `STORAGE_TEXEL_BUFFER`: a typed buffer view (`texel_buffer_view`).
     Texel(TexelBinding),
 }
@@ -540,6 +542,12 @@ unsafe fn record_in_scope_inner(
                         _ => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
                     };
                     images.push((write, vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout }));
+                }
+                DescriptorResource::Sampler(lease) => {
+                    ensure!(write.ty == vk::DescriptorType::SAMPLER && write.sampler != vk::Sampler::null(),
+                        "invalid standalone sampler descriptor");
+                    (rec.retain)(lease.clone())?;
+                    images.push((write, vk::DescriptorImageInfo::default().sampler(write.sampler)));
                 }
                 DescriptorResource::Buffer(slice) => {
                     (rec.retain)(slice.lease.clone())?;

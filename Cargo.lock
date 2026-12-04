@@ -687,6 +687,7 @@ dependencies = [
  "sv-input",
  "sv-input-remap",
  "sv-quality",
+ "sv-shader",
  "sv-stream-bridge",
  "sv-vkcore",
 ]
@@ -788,7 +789,16 @@ dependencies = [
  "anyhow",
  "ash",
  "sv-effects",
+ "sv-shader",
  "sv-vkcore",
+]
+
+[[package]]
+name = "sv-shader"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sv-effects",
 ]
 
 [[package]]

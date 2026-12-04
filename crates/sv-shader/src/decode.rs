@@ -26,6 +26,9 @@ pub enum Enc {
     MIMG,
     FLAT,
     EXP,
+    /// Pixel-shader parameter interpolation (`v_interp_p1/p2/mov_f32`). Not in the SR table: the SR decoder stops
+    /// at such a word exactly as before (its mnemonic lookup fails).
+    VINTRP,
 }
 
 pub const OPTAB: &[(Enc, u16, &str)] = include!("optab.inc");
@@ -35,6 +38,30 @@ pub fn mnemonic(enc: Enc, op: u16) -> Option<&'static str> {
         .iter()
         .find(|e| e.0 == enc && e.1 == op)
         .map(|e| e.2)
+}
+
+/// Rows beyond the SR table, used only by the general decoder (`decode_program_general`). Generated from the
+/// independent pinned-AnyPS5 decode of the menu-path inventory (r31 x2) plus documented RDNA2 VINTRP rows; never
+/// guessed. `optab_conflicts()` must be empty (checked by the general decoder on first use).
+pub const OPTAB_EXT: &[(Enc, u16, &str)] = include!("optab_ext.inc");
+
+/// SR table first, then the extension table.
+pub fn mnemonic_general(enc: Enc, op: u16) -> Option<&'static str> {
+    mnemonic(enc, op).or_else(|| OPTAB_EXT.iter().find(|e| e.0 == enc && e.1 == op).map(|e| e.2))
+}
+
+/// Extension rows that disagree with the SR table or with each other on an (encoding, opcode) pair.
+pub fn optab_conflicts() -> Vec<(Enc, u16, &'static str, &'static str)> {
+    let mut out = vec![];
+    for (k, e) in OPTAB_EXT.iter().enumerate() {
+        let prior = mnemonic(e.0, e.1).or_else(|| OPTAB_EXT[..k].iter().find(|x| x.0 == e.0 && x.1 == e.1).map(|x| x.2));
+        if let Some(p) = prior {
+            if p != e.2 {
+                out.push((e.0, e.1, p, e.2));
+            }
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -146,6 +173,7 @@ pub fn classify(w: u32, w1: u32) -> Option<(Enc, u32, usize)> {
             0x36 => (Enc::DS, (w >> 18) & 0xff),
             0x37 => (Enc::FLAT, (w >> 18) & 0x7f),
             0x3e => (Enc::EXP, 0),
+            0x32 => (Enc::VINTRP, (w >> 16) & 3),
             _ => return None,
         }
     };
@@ -219,6 +247,17 @@ impl Program {
 /// instruction before that point must decode; the stop pc must come after the last `s_endpgm` and after every
 /// branch target (checked by `check_reach`).
 pub fn decode_program(code: &[u8]) -> Result<Program> {
+    decode_with(code, mnemonic, false)
+}
+
+/// `decode_program` over the SR table plus `OPTAB_EXT` (the general transformer's decoder).
+pub fn decode_program_general(code: &[u8]) -> Result<Program> {
+    let bad = optab_conflicts();
+    ensure!(bad.is_empty(), "optab_ext.inc conflicts with the SR table: {bad:?}");
+    decode_with(code, mnemonic_general, true)
+}
+
+fn decode_with(code: &[u8], mnemonic: fn(Enc, u16) -> Option<&'static str>, general: bool) -> Result<Program> {
     ensure!(code.len() % 4 == 0, "code length");
     let words: Vec<u32> = code
         .chunks_exact(4)
@@ -230,7 +269,14 @@ pub fn decode_program(code: &[u8]) -> Result<Program> {
     while at < words.len() {
         let w0 = words[at];
         let w1 = words.get(at + 1).copied().unwrap_or(0);
-        let Some((enc, op, nw)) = classify(w0, w1) else { break };
+        let Some((enc, mut op, nw)) = classify(w0, w1) else { break };
+        if general {
+            match enc {
+                Enc::MUBUF => op = (w0 >> 18) & 0xff,
+                Enc::MTBUF => op |= ((w1 >> 21) & 1) << 3,
+                _ => {}
+            }
+        }
         let Some(name) = mnemonic(enc, op as u16) else { break };
         if at + nw > words.len() {
             break;

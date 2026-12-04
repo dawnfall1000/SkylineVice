@@ -1,0 +1,621 @@
+//! Lowering context handed to every instruction handler: the SPIR-V builder, the RDNA2 register file, the EXEC
+//! model, the cross-lane primitives of the selected wave model and the descriptor / push-constant / IO registry.
+//!
+//! Model (see `target/r31-shader-api.md`): SIMD by predication. Control flow is wave-uniform; per-lane divergence is
+//! the EXEC mask. SGPRs are uniform function variables; VGPRs are per-invocation function variables; every VGPR
+//! write is `select(lane_active, new, old)`. Cross-lane primitives (`ballot`, `read_lane`, ...) must be called
+//! from uniform control flow only (never inside `guarded`/`if_active`).
+use crate::api::{Descriptor, DescKind, IoSlot, PushField, ResourcePath, StageInput, Unsupported, VertexInput, WaveModel};
+use crate::builder::{Builder, builtin, cap, deco, op, put, sc};
+use crate::decode::{Program, Src};
+use anyhow::Result;
+use std::collections::{BTreeMap, HashMap};
+
+pub const VCC: u32 = 106;
+pub const M0: u32 = 124;
+pub const NULL: u32 = 125;
+pub const EXEC: u32 = 126;
+
+pub struct Ctx<'a> {
+    pub b: Builder,
+    pub input: &'a StageInput<'a>,
+    pub prog: &'a Program,
+    /// Resolved wave model (never Auto).
+    pub wave: WaveModel,
+    /// Source wave size is 32.
+    pub wave32: bool,
+    svar: HashMap<u32, u32>,
+    vvar: HashMap<u32, u32>,
+    scc_var: u32,
+    /// Title lane index of this invocation (u32 id), valid after `init_entry`.
+    lane: u32,
+    /// Live-lane mask at entry (uniform u32 ids) — EXEC writes are clipped to it in the Subgroup model.
+    live: (u32, u32),
+    // workgroup-model exchange state
+    wave_tmp: u32,
+    lane_tmp: u32,
+    par_b: u32,
+    par_r: u32,
+    // registries
+    pub descriptors: Vec<Descriptor>,
+    desc_vars: BTreeMap<(String, String), (u32, u32)>,
+    pub push_fields: Vec<PushField>,
+    push_dwords: u32,
+    push_var: u32,
+    push_struct_ids: (u32, u32),
+    lds_var: u32,
+    lds_dwords: u32,
+    lds_used: bool,
+    pub inputs: Vec<IoSlot>,
+    pub outputs: Vec<IoSlot>,
+    pub vertex_inputs: Vec<VertexInput>,
+    builtins: HashMap<(u32, u32), u32>,
+    pub notes: Vec<String>,
+    /// Instruction index currently being lowered (diagnostics).
+    pub cur: usize,
+    /// Set by `require_workgroup_wave` (reasons).
+    pub workgroup_required: Vec<String>,
+    /// Handler scratch: arbitrary per-module state keyed by module name (avoids global state in handlers).
+    pub scratch: HashMap<&'static str, Box<dyn std::any::Any>>,
+}
+
+impl<'a> Ctx<'a> {
+    pub fn new(b: Builder, input: &'a StageInput<'a>, prog: &'a Program, wave: WaveModel) -> Self {
+        let mut b = b;
+        let push_var = b.id();
+        let push_struct_ids = (b.id(), b.id());
+        let lds_var = b.id();
+        let lds_dwords = input.compute.as_ref().map_or(0, |c| c.lds_dwords);
+        let mut cx = Ctx {
+            b,
+            input,
+            prog,
+            wave,
+            wave32: input.wave32,
+            svar: HashMap::new(),
+            vvar: HashMap::new(),
+            scc_var: 0,
+            lane: 0,
+            live: (0, 0),
+            wave_tmp: 0,
+            lane_tmp: 0,
+            par_b: 0,
+            par_r: 0,
+            descriptors: vec![],
+            desc_vars: BTreeMap::new(),
+            push_fields: vec![],
+            push_dwords: 0,
+            push_var,
+            push_struct_ids,
+            lds_var,
+            lds_dwords,
+            lds_used: false,
+            inputs: vec![],
+            outputs: vec![],
+            vertex_inputs: vec![],
+            builtins: HashMap::new(),
+            notes: vec![],
+            cur: 0,
+            workgroup_required: vec![],
+            scratch: HashMap::new(),
+        };
+        let user = u32::from(input.user_sgprs);
+        cx.push_field("user", user.max(1));
+        cx
+    }
+
+    // ---- registers ---------------------------------------------------------------------------------------------
+    fn sreg(&mut self, r: u32) -> u32 {
+        if let Some(&v) = self.svar.get(&r) {
+            return v;
+        }
+        let (z, t) = (self.b.ku(0), self.b.t_u32);
+        let v = self.b.func_var(t, Some(z));
+        self.svar.insert(r, v);
+        v
+    }
+    fn vreg(&mut self, r: u32) -> u32 {
+        if let Some(&v) = self.vvar.get(&r) {
+            return v;
+        }
+        let (z, t) = (self.b.ku(0), self.b.t_u32);
+        let v = self.b.func_var(t, Some(z));
+        self.vvar.insert(r, v);
+        v
+    }
+    pub fn s(&mut self, r: u32) -> u32 {
+        if r == NULL {
+            return self.b.ku(0);
+        }
+        let v = self.sreg(r);
+        let t = self.b.t_u32;
+        self.b.load(t, v)
+    }
+    /// SGPR write. EXEC writes are clipped to the live lanes (Subgroup model); the high EXEC dword of a Wave32
+    /// source is 0; writes to the NULL SGPR are dropped.
+    pub fn set_s(&mut self, r: u32, x: u32) {
+        if r == NULL {
+            return;
+        }
+        let mut x = x;
+        if r == EXEC + 1 && self.wave32 {
+            x = self.b.ku(0);
+        } else if (r == EXEC || r == EXEC + 1) && self.wave == WaveModel::Subgroup {
+            let m = if r == EXEC { self.live.0 } else { self.live.1 };
+            x = self.b.bin(op::BITWISE_AND, x, m);
+        }
+        let v = self.sreg(r);
+        self.b.store(v, x);
+    }
+    pub fn s64(&mut self, r: u32) -> (u32, u32) {
+        (self.s(r), self.s((r + 1).min(127)))
+    }
+    pub fn set_s64(&mut self, r: u32, v: (u32, u32)) {
+        self.set_s(r, v.0);
+        self.set_s(r + 1, v.1);
+    }
+    pub fn v(&mut self, r: u32) -> u32 {
+        let v = self.vreg(r);
+        let t = self.b.t_u32;
+        self.b.load(t, v)
+    }
+    /// EXEC-predicated VGPR write.
+    pub fn set_v(&mut self, r: u32, x: u32) {
+        let a = self.lane_active();
+        self.set_v_if(r, x, a);
+    }
+    /// VGPR write predicated by an explicit bool.
+    pub fn set_v_if(&mut self, r: u32, x: u32, cond: u32) {
+        let v = self.vreg(r);
+        let t = self.b.t_u32;
+        let old = self.b.load(t, v);
+        let y = self.b.emit(op::SELECT, t, &[cond, x, old]);
+        self.b.store(v, y);
+    }
+    pub fn set_v_unmasked(&mut self, r: u32, x: u32) {
+        let v = self.vreg(r);
+        self.b.store(v, x);
+    }
+    pub fn scc(&mut self) -> u32 {
+        let t = self.b.t_u32;
+        let v = self.scc_var;
+        self.b.load(t, v)
+    }
+    pub fn set_scc(&mut self, v01: u32) {
+        let v = self.scc_var;
+        self.b.store(v, v01);
+    }
+    /// 32-bit operand value: SGPR / constant / SCC / VCCZ / EXECZ / this lane's VGPR.
+    pub fn src(&mut self, s: Src) -> u32 {
+        match s {
+            Src::S(r) => self.s(r),
+            Src::K(lo, _) => self.b.ku(lo),
+            Src::Scc => self.scc(),
+            Src::Vccz => {
+                let z = self.mask_zero(VCC);
+                self.b.bool_u(z)
+            }
+            Src::Execz => {
+                let z = self.mask_zero(EXEC);
+                self.b.bool_u(z)
+            }
+            Src::V(r) => self.v(r),
+            Src::Null => self.b.ku(0),
+        }
+    }
+    /// 64-bit operand (SGPR pair or extended constant).
+    pub fn src64(&mut self, s: Src) -> (u32, u32) {
+        match s {
+            Src::S(r) => self.s64(r),
+            Src::K(lo, hi) => (self.b.ku(lo), self.b.ku(hi)),
+            o => {
+                let lo = self.src(o);
+                (lo, self.b.ku(0))
+            }
+        }
+    }
+
+    // ---- lanes and masks ---------------------------------------------------------------------------------------
+    pub fn lane_id(&mut self) -> u32 {
+        self.lane
+    }
+    /// bool id: whether a uniform mask (lo, hi) is all zero (wave32 sources test the low dword only).
+    pub fn mask_zero(&mut self, pair: u32) -> u32 {
+        let lo = self.s(pair);
+        let m = if self.wave32 {
+            lo
+        } else {
+            let hi = self.s(pair + 1);
+            self.b.bin(op::BITWISE_OR, lo, hi)
+        };
+        let z = self.b.ku(0);
+        self.b.ucmp(op::I_EQUAL, m, z)
+    }
+    /// u32 0/1: this lane's bit of a uniform mask value.
+    pub fn bit_of(&mut self, lo: u32, hi: u32) -> u32 {
+        let (k31, k5, k1) = (self.b.ku(31), self.b.ku(5), self.b.ku(1));
+        let lane = self.lane;
+        let word_sel = self.b.bin(op::SHIFT_RIGHT_LOGICAL, lane, k5);
+        let c = self.b.to_bool(word_sel);
+        let t = self.b.t_u32;
+        let w = self.b.emit(op::SELECT, t, &[c, hi, lo]);
+        let bit = self.b.bin(op::BITWISE_AND, lane, k31);
+        let sh = self.b.bin(op::SHIFT_RIGHT_LOGICAL, w, bit);
+        self.b.bin(op::BITWISE_AND, sh, k1)
+    }
+    /// u32 0/1: this lane's bit of SGPR pair `pair`.
+    pub fn mask_bit(&mut self, pair: u32) -> u32 {
+        let (lo, hi) = self.s64(pair);
+        self.bit_of(lo, hi)
+    }
+    /// bool id: this lane's EXEC bit.
+    pub fn lane_active(&mut self) -> u32 {
+        let m = self.mask_bit(EXEC);
+        self.b.to_bool(m)
+    }
+    /// Wave mask (lo, hi) from a per-lane u32 0/1. Every lane contributes (callers AND with EXEC as the ISA
+    /// requires). Uniform control flow only.
+    pub fn ballot(&mut self, bit01: u32) -> (u32, u32) {
+        match self.wave {
+            WaveModel::Workgroup => self.ballot_workgroup(bit01),
+            _ => {
+                self.b.capability(cap::GROUP_NON_UNIFORM);
+                self.b.capability(cap::GROUP_NON_UNIFORM_BALLOT);
+                let pred = self.b.to_bool(bit01);
+                let (s3, t4) = (self.b.ku(3), self.b.t_v4u);
+                let v = self.b.emit(op::GROUP_NON_UNIFORM_BALLOT, t4, &[s3, pred]);
+                let t = self.b.t_u32;
+                let lo = self.b.emit(op::COMPOSITE_EXTRACT, t, &[v, 0]);
+                let hi = if self.wave32 { self.b.ku(0) } else { self.b.emit(op::COMPOSITE_EXTRACT, t, &[v, 1]) };
+                (lo, hi)
+            }
+        }
+    }
+    /// VOPC-style mask write: `pair := ballot(bit && lane_active)` (inactive lanes write 0, as the hardware does).
+    pub fn set_lane_mask(&mut self, pair: u32, bit01: u32) {
+        let act = self.lane_active();
+        let z = self.b.ku(0);
+        let t = self.b.t_u32;
+        let bit = self.b.emit(op::SELECT, t, &[act, bit01, z]);
+        let (lo, hi) = self.ballot(bit);
+        self.set_s(pair, lo);
+        if !self.wave32 || pair == EXEC {
+            self.set_s(pair + 1, hi);
+        }
+    }
+    /// Value of `v` in title lane `lane` (uniform u32 id) for every invocation. Uniform control flow only.
+    pub fn read_lane(&mut self, v: u32, lane: u32) -> u32 {
+        match self.wave {
+            WaveModel::Workgroup => self.read_lane_workgroup(v, lane),
+            _ => {
+                self.b.capability(cap::GROUP_NON_UNIFORM);
+                self.b.capability(cap::GROUP_NON_UNIFORM_SHUFFLE);
+                let (s3, t) = (self.b.ku(3), self.b.t_u32);
+                let k = self.b.ku(if self.wave32 { 31 } else { 63 });
+                let l = self.b.bin(op::BITWISE_AND, lane, k);
+                self.b.emit(op::GROUP_NON_UNIFORM_SHUFFLE, t, &[s3, v, l])
+            }
+        }
+    }
+    /// `v_readfirstlane_b32`: the first EXEC lane (lane 0 when EXEC is zero).
+    pub fn read_first_lane(&mut self, v: u32) -> u32 {
+        let l = self.first_active_lane();
+        self.read_lane(v, l)
+    }
+    pub fn first_active_lane(&mut self) -> u32 {
+        use crate::sem::Be;
+        let (lo, hi) = self.s64(EXEC);
+        let cl = self.b.ctz(lo);
+        let ch = self.b.ctz(hi);
+        let k32 = self.b.ku(32);
+        let chh = self.b.bin(op::I_ADD, ch, k32);
+        let z = self.b.ku(0);
+        let lo_nz = self.b.ucmp(op::I_NOT_EQUAL, lo, z);
+        let hi_nz = self.b.ucmp(op::I_NOT_EQUAL, hi, z);
+        let t = self.b.t_u32;
+        let a = self.b.emit(op::SELECT, t, &[hi_nz, chh, z]);
+        self.b.emit(op::SELECT, t, &[lo_nz, cl, a])
+    }
+
+    fn ballot_workgroup(&mut self, bit: u32) -> (u32, u32) {
+        let t = self.b.t_u32;
+        let (par_v, k1, k2, z, k5, k31) = (self.par_b, self.b.ku(1), self.b.ku(2), self.b.ku(0), self.b.ku(5), self.b.ku(31));
+        let par = self.b.load(t, par_v);
+        let nxt = self.b.bin(op::BITWISE_XOR, par, k1);
+        self.b.store(par_v, nxt);
+        let base = self.b.bin(op::SHIFT_LEFT, par, k1);
+        let lane = self.lane;
+        let wt = self.wave_tmp;
+        let lt2 = self.b.ucmp(op::U_LESS_THAN, lane, k2);
+        let _ = self.b.guarded::<()>(lt2, |s| {
+            let i = s.bin(op::I_ADD, base, lane);
+            let p = s.ptr_to(sc::WORKGROUP, t, wt, &[i]);
+            s.store(p, z);
+            Ok(())
+        });
+        self.b.barrier();
+        let word = self.b.bin(op::SHIFT_RIGHT_LOGICAL, lane, k5);
+        let sh = self.b.bin(op::BITWISE_AND, lane, k31);
+        let shifted = self.b.bin(op::SHIFT_LEFT, bit, sh);
+        let idx = self.b.bin(op::I_ADD, base, word);
+        let p = self.b.ptr_to(sc::WORKGROUP, t, wt, &[idx]);
+        let (s2, sem0) = (self.b.ku(2), self.b.ku(0));
+        self.b.emit(op::ATOMIC_OR, t, &[p, s2, sem0, shifted]);
+        self.b.barrier();
+        let p0 = self.b.ptr_to(sc::WORKGROUP, t, wt, &[base]);
+        let lo = self.b.load(t, p0);
+        let i1 = self.b.bin(op::I_ADD, base, k1);
+        let p1 = self.b.ptr_to(sc::WORKGROUP, t, wt, &[i1]);
+        let hi = self.b.load(t, p1);
+        (lo, if self.wave32 { z } else { hi })
+    }
+
+    fn read_lane_workgroup(&mut self, v: u32, l: u32) -> u32 {
+        let t = self.b.t_u32;
+        let (par_v, k1, k6, k63) = (self.par_r, self.b.ku(1), self.b.ku(6), self.b.ku(63));
+        let par = self.b.load(t, par_v);
+        let nxt = self.b.bin(op::BITWISE_XOR, par, k1);
+        self.b.store(par_v, nxt);
+        let base = self.b.bin(op::SHIFT_LEFT, par, k6);
+        let lane = self.lane;
+        let i = self.b.bin(op::I_ADD, base, lane);
+        let lt = self.lane_tmp;
+        let p = self.b.ptr_to(sc::WORKGROUP, t, lt, &[i]);
+        self.b.store(p, v);
+        self.b.barrier();
+        let li = self.b.bin(op::BITWISE_AND, l, k63);
+        let j = self.b.bin(op::I_ADD, base, li);
+        let q = self.b.ptr_to(sc::WORKGROUP, t, lt, &[j]);
+        let r = self.b.load(t, q);
+        // a second barrier keeps the next exchange from overwriting the slot before every lane read it (parity
+        // double-buffering already separates consecutive exchanges; this keeps three-in-a-row safe too)
+        r
+    }
+
+    // ---- structure helpers -------------------------------------------------------------------------------------
+    pub fn guarded(&mut self, cond: u32, f: impl FnOnce(&mut Ctx<'a>) -> Result<()>) -> Result<()> {
+        let (then_l, merge_l) = (self.b.id(), self.b.id());
+        self.b.selection_merge(merge_l);
+        self.b.cond_branch(cond, then_l, merge_l);
+        self.b.label(then_l);
+        f(self)?;
+        self.b.branch(merge_l);
+        self.b.label(merge_l);
+        Ok(())
+    }
+    pub fn if_active(&mut self, f: impl FnOnce(&mut Ctx<'a>) -> Result<()>) -> Result<()> {
+        let a = self.lane_active();
+        self.guarded(a, f)
+    }
+    pub fn barrier(&mut self) {
+        self.b.barrier();
+    }
+
+    // ---- declarations ------------------------------------------------------------------------------------------
+    /// Declare (or find) the descriptor for `source` of `kind`. `make_var` creates the module-scope variable (only
+    /// called on first declaration). Returns (binding, variable id).
+    pub fn descriptor(
+        &mut self,
+        kind: DescKind,
+        source: ResourcePath,
+        writable: bool,
+        make_var: impl FnOnce(&mut Builder) -> u32,
+    ) -> (u32, u32) {
+        let key = (source.key(), format!("{kind:?}"));
+        if let Some(&(binding, var)) = self.desc_vars.get(&key) {
+            if writable {
+                if let Some(d) = self.descriptors.iter_mut().find(|d| d.binding == binding) {
+                    d.writable = true;
+                }
+            }
+            return (binding, var);
+        }
+        let var = make_var(&mut self.b);
+        let binding = self.descriptors.len() as u32;
+        self.b.decorate(var, deco::DESCRIPTOR_SET, &[0]);
+        self.b.decorate(var, deco::BINDING, &[binding]);
+        self.descriptors.push(Descriptor { set: 0, binding, kind, source, writable });
+        self.desc_vars.insert(key, (binding, var));
+        (binding, var)
+    }
+    /// Reserve a named push-constant field; returns its first dword index (deduplicated by name).
+    pub fn push_field(&mut self, name: &str, dwords: u32) -> u32 {
+        if let Some(f) = self.push_fields.iter().find(|f| f.name == name) {
+            return f.at;
+        }
+        let at = self.push_dwords;
+        self.push_fields.push(PushField { name: name.to_string(), at, dwords });
+        self.push_dwords += dwords;
+        at
+    }
+    /// Load push dword `at` (a constant index).
+    pub fn push_dword(&mut self, at: u32) -> u32 {
+        let k = self.b.ku(at);
+        self.push_dword_dyn(k)
+    }
+    /// Load the push dword at a runtime index (u32 id).
+    pub fn push_dword_dyn(&mut self, idx: u32) -> u32 {
+        let (t, z) = (self.b.t_u32, self.b.ku(0));
+        let pv = self.push_var;
+        let p = self.b.ptr_to(sc::PUSH_CONSTANT, t, pv, &[z, idx]);
+        self.b.load(t, p)
+    }
+    /// Interface variable at a location. `ty` is the variable's value type.
+    pub fn input_var(&mut self, slot: IoSlot, ty: u32) -> u32 {
+        let v = self.b.global_var(sc::INPUT, ty);
+        self.b.decorate(v, deco::LOCATION, &[slot.location]);
+        if slot.flat {
+            self.b.decorate(v, deco::FLAT, &[]);
+        }
+        self.inputs.push(slot);
+        v
+    }
+    pub fn output_var(&mut self, slot: IoSlot, ty: u32) -> u32 {
+        let v = self.b.global_var(sc::OUTPUT, ty);
+        self.b.decorate(v, deco::LOCATION, &[slot.location]);
+        if slot.flat && self.input.stage != crate::api::Stage::Pixel {
+            self.b.decorate(v, deco::FLAT, &[]);
+        }
+        self.outputs.push(slot);
+        v
+    }
+    /// Builtin variable (cached by builtin and storage class).
+    pub fn builtin_var(&mut self, bi: u32, storage: u32, ty: u32) -> u32 {
+        if let Some(&v) = self.builtins.get(&(bi, storage)) {
+            return v;
+        }
+        let v = self.b.global_var(storage, ty);
+        self.b.decorate(v, deco::BUILTIN, &[bi]);
+        if storage == sc::INPUT && self.input.stage == crate::api::Stage::Pixel && matches!(bi, builtin::SAMPLE_ID | builtin::PRIMITIVE_ID) {
+            self.b.decorate(v, deco::FLAT, &[]);
+        }
+        self.builtins.insert((bi, storage), v);
+        v
+    }
+    /// Workgroup `u32[]` LDS variable (sized at assembly from the stage's LDS size and `lds_reserve`).
+    pub fn lds(&mut self) -> u32 {
+        self.lds_used = true;
+        self.lds_var
+    }
+    pub fn lds_reserve(&mut self, dwords: u32) {
+        self.lds_dwords = self.lds_dwords.max(dwords);
+    }
+    pub fn lds_dwords(&self) -> u32 {
+        if self.lds_used { self.lds_dwords.max(1) } else { 0 }
+    }
+    /// Request the Workgroup wave model (exact Wave64 lane semantics through workgroup memory). Only meaningful in
+    /// `prepare`; refused when the model was forced to Subgroup or the stage cannot use it.
+    pub fn require_workgroup_wave(&mut self, why: &str) -> Result<()> {
+        if self.wave == WaveModel::Workgroup {
+            return Ok(());
+        }
+        self.workgroup_required.push(why.to_string());
+        let c = self.input.compute.as_ref();
+        let lanes = c.map_or(0, |c| c.workgroup[0] * c.workgroup[1] * c.workgroup[2]);
+        anyhow::ensure!(
+            self.input.stage == crate::api::Stage::Compute && (1..=64).contains(&lanes),
+            "{}: needs exact Wave64 lane semantics ({why}) but the workgroup wave model only serves compute stages of <= 64 lanes",
+            self.input.key
+        );
+        Ok(())
+    }
+    /// Little-endian dword of the stage code bytes at `byte` (for `s_getpc_b64`-relative embedded constants: the
+    /// program bytes are known at transform time, so such loads fold to constants).
+    pub fn code_dword(&self, byte: u32) -> Option<u32> {
+        let b = byte as usize;
+        self.input.code.get(b..b + 4).map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+    }
+    /// Run `f` now, in the entry block (prepare runs after the entry state, so this is the prologue position).
+    pub fn prologue(&mut self, f: impl FnOnce(&mut Ctx<'a>) -> Result<()>) -> Result<()> {
+        f(self)
+    }
+    pub fn note(&mut self, s: impl Into<String>) {
+        self.notes.push(s.into());
+    }
+    /// Typed refusal for instruction `idx`.
+    pub fn unsupported(&self, idx: usize, why: impl Into<String>) -> anyhow::Error {
+        let i = &self.prog.ins[idx];
+        anyhow::Error::new(Unsupported { pc: i.pc, enc: Some(i.enc), mnemonic: i.name, reason: why.into() })
+    }
+
+    // ---- entry / finalisation (driver) -------------------------------------------------------------------------
+    /// Emit the entry state: lane index, live mask, EXEC, user SGPRs, compute system SGPRs/VGPRs.
+    pub(crate) fn init_entry(&mut self) -> Result<()> {
+        let t = self.b.t_u32;
+        let z = self.b.ku(0);
+        self.scc_var = self.b.func_var(t, Some(z));
+        let stage = self.input.stage;
+        match self.wave {
+            WaveModel::Workgroup => {
+                let c = self.input.compute.clone().unwrap_or_default();
+                let n = c.workgroup[0] * c.workgroup[1] * c.workgroup[2];
+                anyhow::ensure!(stage == crate::api::Stage::Compute && (1..=64).contains(&n), "workgroup wave model needs a compute stage of <= 64 lanes");
+                let li = self.builtin_var(builtin::LOCAL_INVOCATION_INDEX, sc::INPUT, t);
+                self.lane = self.b.load(t, li);
+                let mk = |s: &mut Self, n: u32| {
+                    let arr = s.b.array(t, n, None);
+                    s.b.global_var(sc::WORKGROUP, arr)
+                };
+                self.wave_tmp = mk(self, 4);
+                self.lane_tmp = mk(self, 128);
+                self.par_b = self.b.func_var(t, Some(z));
+                self.par_r = self.b.func_var(t, Some(z));
+                let nl = self.b.ku(n);
+                let inside = self.b.ucmp(op::U_LESS_THAN, self.lane, nl);
+                let bit = self.b.bool_u(inside);
+                // live mask before EXEC exists: ballot of the launched lanes
+                let (lo, hi) = self.ballot_workgroup(bit);
+                self.live = (lo, hi);
+            }
+            _ => {
+                self.b.capability(cap::GROUP_NON_UNIFORM);
+                let sl = self.builtin_var(builtin::SUBGROUP_LOCAL_INVOCATION_ID, sc::INPUT, t);
+                if stage == crate::api::Stage::Pixel {
+                    self.b.decorate(sl, deco::FLAT, &[]);
+                }
+                self.lane = self.b.load(t, sl);
+                let one = self.b.ku(1);
+                let (lo, hi) = self.ballot(one);
+                self.live = (lo, hi);
+            }
+        }
+        let (lo, hi) = self.live;
+        let ev = self.sreg(EXEC);
+        self.b.store(ev, lo);
+        let ev1 = self.sreg(EXEC + 1);
+        let h = if self.wave32 { z } else { hi };
+        self.b.store(ev1, h);
+        // user SGPRs from the push block
+        for k in 0..u32::from(self.input.user_sgprs) {
+            let x = self.push_dword(k);
+            self.set_s(k, x);
+        }
+        if stage == crate::api::Stage::Compute {
+            let c = self.input.compute.clone().unwrap_or_default();
+            let tv3 = self.b.t_v3u;
+            let mut sp = u32::from(self.input.user_sgprs);
+            if c.workgroup_id.iter().any(|x| *x) {
+                let g = self.builtin_var(builtin::WORKGROUP_ID, sc::INPUT, tv3);
+                let g3 = self.b.load(tv3, g);
+                for (k, on) in c.workgroup_id.iter().enumerate() {
+                    if *on {
+                        let x = self.b.emit(op::COMPOSITE_EXTRACT, t, &[g3, k as u32]);
+                        self.set_s(sp, x);
+                        sp += 1;
+                    }
+                }
+            }
+            let l = self.builtin_var(builtin::LOCAL_INVOCATION_ID, sc::INPUT, tv3);
+            let l3 = self.b.load(tv3, l);
+            for k in 0..u32::from(c.workitem_id_components.max(1)).min(3) {
+                let x = self.b.emit(op::COMPOSITE_EXTRACT, t, &[l3, k]);
+                self.set_v_unmasked(k, x);
+            }
+        }
+        Ok(())
+    }
+
+    /// Declare the push block and LDS with their final sizes (ids were reserved at construction).
+    pub(crate) fn finalize_decls(&mut self) {
+        let t = self.b.t_u32;
+        let n = self.push_dwords.max(1);
+        let len = self.b.ku(n);
+        let (arr, st) = self.push_struct_ids;
+        put(&mut self.b.types, op::TYPE_ARRAY, &[arr, t, len]);
+        self.b.decorate(arr, deco::ARRAY_STRIDE, &[4]);
+        put(&mut self.b.types, op::TYPE_STRUCT, &[st, arr]);
+        self.b.decorate(st, deco::BLOCK, &[]);
+        self.b.member_decorate(st, 0, deco::OFFSET, &[0]);
+        let p = self.b.ptr(sc::PUSH_CONSTANT, st);
+        put(&mut self.b.types, op::VARIABLE, &[p, self.push_var, sc::PUSH_CONSTANT]);
+        if self.lds_used {
+            let arr = self.b.array(t, self.lds_dwords.max(1), None);
+            let p = self.b.ptr(sc::WORKGROUP, arr);
+            put(&mut self.b.types, op::VARIABLE, &[p, self.lds_var, sc::WORKGROUP]);
+        }
+    }
+
+    pub fn push_dwords(&self) -> u32 {
+        self.push_dwords
+    }
+}

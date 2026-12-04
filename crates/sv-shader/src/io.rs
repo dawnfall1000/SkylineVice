@@ -1,0 +1,560 @@
+//! Stage entry/exit ABI and checked IO lowering. Console register words are
+//! interpreted at this boundary, never exposed as SPIR-V locations wholesale.
+use crate::api::{IoSlot, ResourcePath, Stage, StageInput, VertexInput};
+use crate::ctx::Ctx;
+use crate::decode::{Enc, Inst, Program};
+use crate::handlers::InstLower;
+use crate::sem::{self, Be};
+use anyhow::{Result, bail, ensure};
+
+pub struct Io;
+pub static HANDLER: Io = Io;
+
+const INPUT: u32 = 1;
+const OUTPUT: u32 = 3;
+const LOAD: u16 = 61;
+const STORE: u16 = 62;
+const ACCESS_CHAIN: u16 = 65;
+const EXTRACT: u16 = 81;
+const PS_INPUT_ENA: u32 = 0x1b3;
+const PS_INPUT_ADDR: u32 = 0x1b4;
+const PS_COL_FORMAT: u32 = 0x1c5;
+const CS_RSRC2: u32 = 0x213;
+
+/// Consult the original stage register namespace, not a graphics program's
+/// name prefix. A mounted binary-type-2 vertex-facing program is an NGG GS
+/// and therefore uses the GS wave bit, not a standalone legacy VS value.
+pub fn retail_wave32(
+    binary_type: u8,
+    dispatch_modifier: Option<u32>,
+    ps_in_control: Option<u32>,
+    stage_enable: Option<(u32, u32)>,
+) -> Result<bool> {
+    match binary_type {
+        0 => Ok(dispatch_modifier
+            .ok_or_else(|| anyhow::anyhow!("missing CS dispatch modifier"))?
+            & (1 << 15)
+            != 0),
+        1 => Ok(
+            ps_in_control.ok_or_else(|| anyhow::anyhow!("missing PS SPI_PS_IN_CONTROL"))?
+                & (1 << 15)
+                != 0,
+        ),
+        2 => match stage_enable {
+            Some((0x2d5, value)) => Ok(value & (1 << 22) != 0),
+            _ => bail!("missing NGG VGT_SHADER_STAGES_EN special register pair"),
+        },
+        _ => bail!("unverified retail stage binary type {binary_type} for wave-size selection"),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Export {
+    target: u32,
+    mask: u32,
+    compressed: bool,
+    valid_mask: bool,
+    src: [u32; 4],
+}
+
+fn export(i: &Inst) -> Export {
+    let [a, b, _, _, _] = i.w;
+    Export {
+        target: a >> 4 & 63,
+        mask: a & 15,
+        compressed: a & (1 << 10) != 0,
+        valid_mask: a & (1 << 12) != 0,
+        src: [0, 8, 16, 24].map(|s| b >> s & 255),
+    }
+}
+
+fn location(word: u32) -> u32 {
+    word & 255
+}
+fn slot(location: u32, components: u8, builtin: Option<&'static str>) -> IoSlot {
+    IoSlot {
+        location,
+        semantic: location,
+        components,
+        builtin,
+        flat: false,
+    }
+}
+
+/// One interface variable for each storage class and semantic location.
+/// Ctx's generic input_var/output_var create a new declaration on each use;
+/// cache here because individual PARAM/MRT/VINTRP instructions can repeat.
+fn location_var(cx: &mut Ctx<'_>, storage: u32, slot: IoSlot, ty: u32) -> u32 {
+    let key = format!("io:location:{storage}:{}", slot.location);
+    let id = cx.b.ty_cached(&key, |b, id| {
+        let ptr = b.ptr(storage, ty);
+        crate::builder::put(&mut b.types, 59, &[ptr, id, storage]); // OpVariable
+        b.decorate(id, 30, &[slot.location]); // Location
+        if slot.flat {
+            b.decorate(id, 14, &[]); // Flat
+        }
+    });
+    if !cx.b.interface.contains(&id) {
+        cx.b.interface.push(id);
+        if storage == INPUT {
+            cx.inputs.push(slot);
+        } else {
+            cx.outputs.push(slot);
+        }
+    }
+    id
+}
+
+fn param_slot(input: &StageInput, target: u32) -> Result<IoSlot> {
+    let mut matching = input.outputs.iter().filter(|w| (*w >> 8) & 255 == target);
+    let word = *matching
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("no FXDB semantic for PARAM{target}"))?;
+    ensure!(
+        matching.next().is_none() && word >> 16 == 0,
+        "ambiguous or flagged PARAM{target} semantic"
+    );
+    Ok(slot(location(word), 4, None))
+}
+
+fn pixel_enable(input: &StageInput) -> Result<u32> {
+    let ena = input
+        .register(PS_INPUT_ENA)
+        .ok_or_else(|| anyhow::anyhow!("missing FXDB context SPI_PS_INPUT_ENA"))?;
+    let addr = input
+        .register(PS_INPUT_ADDR)
+        .ok_or_else(|| anyhow::anyhow!("missing FXDB context SPI_PS_INPUT_ADDR"))?;
+    ensure!(
+        ena == addr && ena & !0x0f7f == 0,
+        "unsupported PS input VGPR address/enable layout {addr:#x}/{ena:#x}"
+    );
+    Ok(ena)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Param {
+    dst: u32,
+    channel: u32,
+    attr: usize,
+    src: u32,
+}
+
+fn param(i: &Inst) -> Param {
+    let a = i.w[0];
+    Param {
+        dst: a >> 18 & 255,
+        channel: a >> 8 & 3,
+        attr: (a >> 10 & 63) as usize,
+        src: a & 255,
+    }
+}
+
+/// The two hardware FMA phases can fold to a regular SPIR-V Input load only
+/// if the intermediate is unobservable and both use the same EXEC state.
+/// Independent VINTRPs may be interleaved as on the Scaleform shaders.
+fn interpolation_pair(prog: &Program, idx: usize, p1: bool) -> bool {
+    let p = param(&prog.ins[idx]);
+    let same = |q: Param| p.dst == q.dst && p.channel == q.channel && p.attr == q.attr;
+    let candidate = if p1 {
+        (idx + 1..prog.ins.len()).find(|&j| {
+            let i = &prog.ins[j];
+            i.enc != Enc::VINTRP || param(i).dst == p.dst || param(i).src == p.dst
+        })
+    } else {
+        (0..idx).rev().find(|&j| {
+            let i = &prog.ins[j];
+            i.enc != Enc::VINTRP || param(i).dst == p.dst || param(i).src == p.dst
+        })
+    };
+    let Some(j) = candidate else { return false };
+    let other = &prog.ins[j];
+    if other.name
+        != if p1 {
+            "v_interp_p2_f32"
+        } else {
+            "v_interp_p1_f32"
+        }
+        || !same(param(other))
+    {
+        return false;
+    }
+    let (a, b) = if p1 { (idx, j) } else { (j, idx) };
+    let begin = prog.ins[a].pc;
+    let end = prog.ins[b].pc;
+    !prog.ins.iter().any(|i| {
+        i.enc == Enc::SOPP
+            && (i.name == "s_branch" || i.name.starts_with("s_cbranch"))
+            && (begin < i.branch_target() && i.branch_target() <= end)
+    })
+}
+
+fn pixel_param(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
+    let p1 = i.name == "v_interp_p1_f32";
+    let p = param(i);
+    let ena = pixel_enable(cx.input).map_err(|e| cx.unsupported(idx, e.to_string()))?;
+    // Only the perspective-center I/J pair is lowered here. No centroid,
+    // sample, linear, pull-model or P0/P10/P20 interpolation is implied.
+    if cx.input.stage != Stage::Pixel
+        || ena & 0x7f != 2
+        || p.src != u32::from(!p1)
+        || !matches!(i.name, "v_interp_p1_f32" | "v_interp_p2_f32")
+        || !interpolation_pair(cx.prog, idx, p1)
+    {
+        return Err(cx.unsupported(
+            idx,
+            "unpaired/non-center VINTRP or raw LDS parameter access",
+        ));
+    }
+    let Some(&word) = cx.input.inputs.get(p.attr) else {
+        return Err(cx.unsupported(idx, "VINTRP attribute has no FXDB semantic"));
+    };
+    let mut links = cx.input.interpolants.iter().filter(|(ps, _)| *ps == word);
+    let Some((_, Some(vs))) = links.next() else {
+        return Err(cx.unsupported(
+            idx,
+            "VINTRP semantic has no matched VS output (default/interpolator routing required)",
+        ));
+    };
+    if links.next().is_some() || word >> 8 != 0 || vs >> 16 != 0 || location(word) != location(*vs)
+    {
+        return Err(cx.unsupported(idx, "ambiguous or flagged interpolant"));
+    }
+    if !p1 {
+        let ty = cx.b.vec(cx.b.t_f32, 4);
+        let ptr = location_var(cx, INPUT, slot(location(word), 4, None), ty);
+        let vec = cx.b.emit(LOAD, ty, &[ptr]);
+        let val = cx.b.emit(EXTRACT, cx.b.t_f32, &[vec, p.channel]);
+        let bits = cx.b.tu(val);
+        cx.set_v(p.dst, bits);
+    }
+    Ok(())
+}
+
+/// Keep the latest VM export's coverage, even for EXP NULL. Deferred discard
+/// leaves the invocation available for derivatives and converged lane reads.
+fn pixel_valid_var(cx: &mut Ctx<'_>) -> u32 {
+    cx.b.ty_cached("io:private:pixel_valid", |b, id| {
+        let ty = b.t_u32;
+        let ptr = b.ptr(6, ty); // Private
+        let one = b.ku(1);
+        crate::builder::put(&mut b.types, 59, &[ptr, id, 6, one]); // OpVariable
+    })
+}
+
+fn pixel_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
+    if e.valid_mask {
+        let ptr = pixel_valid_var(cx);
+        let active = cx.lane_active();
+        let active = cx.b.bool_u(active);
+        cx.b.emit_void(STORE, &[ptr, active]);
+    }
+    if e.target == 9 && e.mask == 0 {
+        return Ok(());
+    }
+    if e.target == 8 {
+        if e.compressed || e.mask != 1 {
+            return Err(cx.unsupported(
+                idx,
+                "MRTZ export includes stencil/sample mask or unsupported packing",
+            ));
+        }
+        let f = cx.b.t_f32;
+        let ptr = cx.builtin_var(22, OUTPUT, f);
+        if !cx.outputs.iter().any(|o| o.builtin == Some("FragDepth")) {
+            cx.outputs.push(slot(0, 1, Some("FragDepth")));
+        }
+        return cx.if_active(|cx| {
+            let bits = cx.v(e.src[0]);
+            let val = cx.b.tf(bits);
+            cx.b.emit_void(STORE, &[ptr, val]);
+            Ok(())
+        });
+    }
+    if e.target > 7 || e.mask == 0 {
+        return Err(cx.unsupported(idx, "unsupported fragment export target or empty MRT mask"));
+    }
+    let Some(fmt) = cx
+        .input
+        .register(PS_COL_FORMAT)
+        .map(|w| (w >> (4 * e.target)) & 15)
+    else {
+        return Err(cx.unsupported(idx, "missing SPI_SHADER_COL_FORMAT for MRT"));
+    };
+    // Native float attachments accept raw f32 exports or the shader's own
+    // packed half bits. Integer and normalized packed exports are distinct.
+    if (e.compressed && (fmt != 4 || e.mask != 15)) || (!e.compressed && !matches!(fmt, 1..=3 | 9))
+    {
+        return Err(cx.unsupported(
+            idx,
+            format!("MRT{}/format {fmt}/mask {:#x} packing", e.target, e.mask),
+        ));
+    }
+    output_vec(cx, e, slot(e.target, 4, None), None)
+}
+
+fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>) -> Result<()> {
+    let f = cx.b.t_f32;
+    let vec = cx.b.vec(f, 4);
+    let var = match builtin {
+        Some(id) => {
+            if !cx.outputs.iter().any(|o| o.builtin == slot.builtin) {
+                cx.outputs.push(slot);
+            }
+            cx.builtin_var(id, OUTPUT, vec)
+        }
+        None => location_var(cx, OUTPUT, slot, vec),
+    };
+    cx.if_active(|cx| {
+        for c in 0..4 {
+            if e.mask & (1 << c) == 0 {
+                continue;
+            }
+            let bits = if e.compressed {
+                let mut packed = cx.v(e.src[c / 2]);
+                if c % 2 != 0 {
+                    let half = cx.b.k(16);
+                    packed = cx.b.shr(packed, half);
+                }
+                sem::f16_to_f32(&mut cx.b, packed)
+            } else {
+                cx.v(e.src[c])
+            };
+            let v = cx.b.tf(bits);
+            let idx = cx.b.ku(c as u32);
+            let pty = cx.b.ptr(OUTPUT, f);
+            let ptr = cx.b.emit(ACCESS_CHAIN, pty, &[var, idx]);
+            cx.b.emit_void(STORE, &[ptr, v]);
+        }
+        Ok(())
+    })
+}
+
+fn vertex_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
+    match e.target {
+        12 if !e.compressed && e.mask == 15 => {
+            output_vec(cx, e, slot(0, 4, Some("Position")), Some(0))
+        }
+        32..=63 if !e.compressed && e.mask != 0 => {
+            let s = param_slot(cx.input, e.target - 32)
+                .map_err(|e| cx.unsupported(idx, e.to_string()))?;
+            output_vec(cx, e, s, None)
+        }
+        _ => Err(cx.unsupported(
+            idx,
+            "unsupported position sideband, clip/cull distance or primitive connectivity export",
+        )),
+    }
+}
+
+fn compute_entry(cx: &mut Ctx) -> Result<()> {
+    let Some(meta) = cx.input.compute.as_ref() else {
+        bail!("missing compute stage IO metadata")
+    };
+    let tid = meta.workitem_id_components;
+    ensure!(
+        (1..=3).contains(&tid),
+        "invalid compute TIDIG_COMP_CNT or packed workitem layout"
+    );
+    ensure!(
+        cx.input
+            .register(CS_RSRC2)
+            .is_none_or(|rsrc2| rsrc2 & (1 << 10) == 0),
+        "CS TG_SIZE SGPR is not modeled"
+    );
+    // Ctx has already installed WorkgroupId after user SGPRs and
+    // LocalInvocationId in the enabled VGPRs. Do not initialize twice.
+    if let Some(rsrc2) = cx.input.register(CS_RSRC2) {
+        ensure!(
+            (rsrc2 >> 11) & 3 == u32::from(tid - 1),
+            "CS local-id metadata disagrees with RSRC2"
+        );
+        ensure!(
+            [7, 8, 9].map(|i| rsrc2 & (1 << i) != 0) == meta.workgroup_id,
+            "CS workgroup-id metadata disagrees with RSRC2"
+        );
+    }
+    Ok(())
+}
+
+fn pixel_entry(cx: &mut Ctx) -> Result<()> {
+    let ena = pixel_enable(cx.input)?;
+    let pos = (ena >> 8) & 15;
+    if pos == 0 {
+        return Ok(());
+    }
+    // AMD allocates barycentric pairs in enable-bit order, then position
+    // components in channel order (the integer/fixed/face variants are gated).
+    ensure!(
+        ena & 0x80 == 0,
+        "pull-model PS input affects the position VGPR base"
+    );
+    let mut r = (ena & 0x3f).count_ones() * 2;
+    ensure!(ena & 0x40 == 0, "unsupported PS pull-model VGPR packing");
+    let f = cx.b.t_f32;
+    let ty = cx.b.vec(f, 4);
+    let var = cx.builtin_var(15, INPUT, ty);
+    cx.inputs.push(slot(0, 4, Some("FragCoord")));
+    let coord = cx.b.emit(LOAD, ty, &[var]);
+    for c in 0..4 {
+        if pos & (1 << c) != 0 {
+            let v = cx.b.emit(EXTRACT, f, &[coord, c]);
+            let bits = cx.b.tu(v);
+            cx.set_v_unmasked(r, bits);
+            r += 1;
+        }
+    }
+    Ok(())
+}
+
+/// Lower an already-proven fixed-format fetch into a native vertex interface.
+/// This does not discover V# provenance: the caller must prove the descriptor
+/// root, constant byte offset, format and vertex/instance rate, and reflect
+/// `attribute` in the same pipeline key. No speculative descriptor load.
+pub fn lower_vertex_fetch(cx: &mut Ctx, attribute: &VertexInput, dst: u32) -> Result<()> {
+    let n = u32::from(attribute.components);
+    ensure!(
+        cx.input.stage == Stage::Vertex && (1..=4).contains(&n) && dst < 257 - n,
+        "invalid vertex fetch"
+    );
+    ensure!(
+        !attribute.source.dynamic,
+        "dynamic V# fetch requires shader buffer lowering"
+    );
+    ensure!(
+        matches!(attribute.nfmt, 0..=2 | 4..=7),
+        "unsupported vertex conversion"
+    );
+    let scalar = match attribute.nfmt {
+        4 => cx.b.t_u32, // UINT
+        5 => cx.b.t_i32, // SINT
+        _ => cx.b.t_f32,
+    };
+    let ty = if n == 1 { scalar } else { cx.b.vec(scalar, n) };
+    if let Some(prior) = cx
+        .vertex_inputs
+        .iter()
+        .find(|a| a.location == attribute.location)
+    {
+        ensure!(
+            prior == attribute,
+            "conflicting vertex fetches for Location {}",
+            attribute.location
+        );
+    } else {
+        cx.vertex_inputs.push(attribute.clone());
+    }
+    let ptr = location_var(
+        cx,
+        INPUT,
+        slot(attribute.location, attribute.components, None),
+        ty,
+    );
+    let value = cx.b.emit(LOAD, ty, &[ptr]);
+    for c in 0..n {
+        let v = if n == 1 {
+            value
+        } else {
+            cx.b.emit(EXTRACT, scalar, &[value, c])
+        };
+        let bits = if scalar == cx.b.t_u32 { v } else { cx.b.tu(v) };
+        cx.set_v(dst + c, bits);
+    }
+    Ok(())
+}
+
+/// Build the reflection key for a fixed inline V# selected from the direct
+/// vertex-resource table, after proving its index and format from metadata.
+pub fn direct_vertex_source(root_sgpr: u16, index: u32) -> Option<ResourcePath> {
+    Some(ResourcePath {
+        user_sgpr: root_sgpr,
+        chain: vec![],
+        byte: index.checked_mul(16)?,
+        dynamic: false,
+    })
+}
+
+impl InstLower for Io {
+    fn name(&self) -> &'static str {
+        "io"
+    }
+
+    fn claims(&self, i: &Inst) -> bool {
+        matches!(i.enc, Enc::EXP | Enc::VINTRP) || i.name == "s_swappc_b64"
+    }
+
+    fn prepare(&self, cx: &mut Ctx<'_>, _prog: &Program) -> Result<()> {
+        match cx.input.stage {
+            Stage::Compute => compute_entry(cx)?,
+            Stage::Pixel => pixel_entry(cx)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn at_end(&self, cx: &mut Ctx<'_>) -> Result<()> {
+        if cx.input.stage == Stage::Pixel
+            && cx
+                .prog
+                .ins
+                .iter()
+                .any(|i| i.enc == Enc::EXP && export(i).valid_mask)
+        {
+            let ptr = pixel_valid_var(cx);
+            let valid = cx.b.emit(LOAD, cx.b.t_u32, &[ptr]);
+            let valid = cx.b.to_bool(valid);
+            let (discard, merge) = (cx.b.id(), cx.b.id());
+            cx.b.selection_merge(merge);
+            cx.b.cond_branch(valid, merge, discard);
+            cx.b.label(discard);
+            cx.b.emit_void(252, &[]); // OpKill terminates this branch
+            cx.b.label(merge);
+        }
+        Ok(())
+    }
+
+    fn lower(&self, cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
+        match i.enc {
+            Enc::VINTRP => pixel_param(cx, idx, i),
+            Enc::EXP if cx.input.stage == Stage::Pixel => pixel_export(cx, idx, export(i)),
+            Enc::EXP if cx.input.stage == Stage::Vertex => vertex_export(cx, idx, export(i)),
+            Enc::EXP => {
+                Err(cx.unsupported(idx, "stage-specific geometry/primitive export not proven"))
+            }
+            _ => Err(cx.unsupported(
+                idx,
+                "unresolved indirect fetch subroutine; need target, V# provenance and rate",
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::StageKey;
+
+    #[test]
+    fn export_fields_and_semantic_mapping_are_separate() {
+        let i = Inst {
+            pc: 0,
+            enc: Enc::EXP,
+            op: 0,
+            name: "exp",
+            w: [
+                0xf8000000 | (5 << 4) | 15 | (1 << 10) | (1 << 12),
+                0x05040302,
+                0,
+                0,
+                0,
+            ],
+            nw: 2,
+        };
+        let exp = export(&i);
+        assert_eq!((exp.target, exp.mask, exp.src), (5, 15, [2, 3, 4, 5]));
+        assert!(exp.compressed && exp.valid_mask);
+        let mut input = StageInput::new(StageKey::default(), Stage::Vertex, &[]);
+        input.outputs.push(0x0207);
+        assert_eq!(param_slot(&input, 2).unwrap().location, 7);
+        assert!(param_slot(&input, 7).is_err());
+    }
+}

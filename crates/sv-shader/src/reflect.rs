@@ -1,0 +1,1388 @@
+//! Descriptor reflection: which engine resources does a program touch, and which Vulkan descriptors and
+//! engine bind-record slots do they map to.
+//!
+//! A console shader receives V# (buffer), T# (image) and S# (sampler) descriptors either **directly in user
+//! SGPRs** (AGC `SetUserData`-style, what the engine's SH bind builder `002EC680` packs) or **through memory**
+//! (`s_load` from a pointer pair in user data). The PC never has console descriptor words: the native owners
+//! bind engine resources by their *bind record* (`SlotKey { stage, table, slot, dword }` of
+//! `prim/startup_reader_draws.rs`: tables A/C = 16-byte buffer descriptors, B/D = 32-byte image descriptors,
+//! F = 8-byte buffer addresses, `dword` = the user-data dword the entry feeds). This module recovers, by a
+//! forward SGPR-provenance dataflow over the decoded program, the *identity* of every descriptor the memory
+//! instructions use (`Origin`), merges the uses of one identity into one binding, and produces
+//!
+//! * the Vulkan descriptor list (`api::Descriptor`, set 0, dense bindings in first-use order),
+//! * for each binding the engine bind-record class it must be served from ([`EngineWant`]),
+//! * [`bind_map`], which joins that list with the pass's decoded slot entries into the `slots` table of a
+//!   `NativePipeline`, and [`check_binding_compat`], the bind-time guard against the native binding facts
+//!   (format class, dimension, storage usage, multisampling).
+//!
+//! Nothing here reads shader payload beyond the decoded instruction stream and no console word is decoded
+//! except static sampler constants assembled by the shader itself (`s_mov_b32 sN, literal` quads), which are
+//! shader constants rather than engine resources.
+//!
+//! Layout facts for static S# words follow the Prospero sampler resource (KytyPS5
+//! `graphics/shader/shaderBindings.h`, reference only); the retail dump has not been used to confirm them
+//! yet (witness: the static sampler census rows in `target/census/r31-x3-mem.tsv`).
+
+use crate::api::{Comp, DescKind, Descriptor, ImageDim as ApiDim, ResourcePath, StageInput};
+use crate::cpu::Cpu;
+use crate::sem::{self, SIn};
+use crate::decode::{Enc, Inst, Program, Src, src9};
+use crate::mem::model::{
+    BufferData, BufferKind, ImageDim, ImageKind, MemEnc, MemError, MemInst, ResourceUse, SmemKind,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+// ------------------------------------------------------------------------------------------------ errors
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReflectError {
+    /// The instruction at `pc` could not be decoded by the memory model.
+    Mem { pc: u32, err: MemError },
+    /// A descriptor operand of the instruction at `pc` is not a recovered user dword, constant or scalar load.
+    Provenance { pc: u32, what: String },
+    /// One identity is used in incompatible ways (buffer and image, two dimensions, sampled and written, ...).
+    Conflict { key: String, what: String },
+    /// A form the reflection has no Vulkan mapping for.
+    Unsupported { pc: u32, what: String },
+}
+
+impl fmt::Display for ReflectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Mem { pc, err } => write!(f, "{pc:#x}: {err}"),
+            Self::Provenance { pc, what } => write!(f, "{pc:#x}: descriptor provenance: {what}"),
+            Self::Conflict { key, what } => write!(f, "resource {key}: {what}"),
+            Self::Unsupported { pc, what } => write!(f, "{pc:#x}: unsupported: {what}"),
+        }
+    }
+}
+impl std::error::Error for ReflectError {}
+
+// ----------------------------------------------------------------------------------------------- origins
+
+/// Where a descriptor or pointer comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Root {
+    /// The 64-bit pointer held in user dwords `k, k+1` (engine: table F entry or a buffer address).
+    UserPointer(u16),
+    /// Descriptor words held directly in user dwords starting at `k` (engine: tables A/B/C/D entry).
+    UserDescriptor(u16),
+}
+
+/// One pointer load from a region: `(byte offset in the parent, the parent is the contents of a V#, runtime index)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Hop {
+    pub byte: u32,
+    pub through_vsharp: bool,
+    pub dynamic: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Origin {
+    pub root: Root,
+    pub chain: Vec<Hop>,
+    /// Byte offset of the descriptor (or of the region start, for a region origin) in the last region.
+    pub byte: u32,
+    pub dynamic: bool,
+}
+
+/// Sentinel chain entry marking "the register itself", for [`Origin::to_path`].
+pub const DIRECT_MARK: u32 = u32::MAX;
+
+impl Origin {
+    /// Origin whose descriptor words are not behind any memory read.
+    pub fn is_direct(&self) -> bool {
+        matches!(self.root, Root::UserDescriptor(_)) && self.chain.is_empty()
+    }
+
+    /// `(pointer user dword, dword offset)` of the engine table entry that carries this *descriptor* identity.
+    ///
+    /// Retail inventory fact (`target/census/r31-x3-origins.tsv`): every program with resources has an inline SRT
+    /// of `srt_dwords` user dwords starting at user dword 0 whose pointer pairs open the descriptor tables; a T#/V#
+    /// sits at `byte` inside the table behind pointer `k`. The engine's pass-table entry feeding `dword` is taken to
+    /// be that byte offset / 4 (INFERENCE from `SlotKey.dword` being a 10-bit user-data offset; `bind_map` fails
+    /// with `NoSlot`/`ClassMismatch` at the first bound pass if it is wrong).
+    pub fn descriptor_slot(&self) -> Option<(u16, u16)> {
+        match (self.root, self.chain.is_empty()) {
+            (Root::UserPointer(k), true) if self.byte % 4 == 0 && !self.dynamic => Some((k, (self.byte / 4) as u16)),
+            // descriptor words directly in user registers (not used by the retail inventory)
+            (Root::UserDescriptor(k), true) if self.byte == 0 => Some((u16::MAX, k)),
+            _ => None,
+        }
+    }
+
+    /// Slot of a *pointer entry*: a region reached through one pointer stored in a table (engine table F entry).
+    pub fn pointer_slot(&self) -> Option<(u16, u16)> {
+        match (self.root, self.chain.as_slice()) {
+            (Root::UserPointer(k), [h]) if !h.through_vsharp && !h.dynamic && h.byte % 4 == 0 && self.byte == 0 => {
+                Some((k, (h.byte / 4) as u16))
+            }
+            _ => None,
+        }
+    }
+
+    /// The descriptor an s_buffer_load base opened: a region whose last hop is "contents of the V# stored there"
+    /// is the same buffer as that V#.
+    pub fn canonical_buffer(mut self) -> Origin {
+        if let Some(h) = self.chain.last().copied() {
+            if h.through_vsharp && self.byte == 0 {
+                self.chain.pop();
+                self.byte = h.byte;
+                self.dynamic = h.dynamic;
+            }
+        }
+        self
+    }
+
+    /// `api::ResourcePath` rendering. Direct descriptors use the sentinel chain entry [`DIRECT_MARK`] (the
+    /// proposed additive `ResourcePath::direct(k)` of the handoff replaces it).
+    pub fn to_path(&self) -> ResourcePath {
+        let (user_sgpr, mut chain) = match self.root {
+            Root::UserPointer(k) => (k, Vec::new()),
+            Root::UserDescriptor(k) => (k, vec![(DIRECT_MARK, false)]),
+        };
+        chain.extend(self.chain.iter().map(|h| (h.byte, h.through_vsharp)));
+        ResourcePath { user_sgpr, chain, byte: self.byte, dynamic: self.dynamic }
+    }
+
+    pub fn key(&self) -> String {
+        self.to_path().key()
+    }
+}
+
+// ------------------------------------------------------------------------------- SGPR provenance dataflow
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sym {
+    Undef,
+    /// user dword `k` as passed in at wave start.
+    Usr(u16),
+    Const(u32),
+    /// dword `d` of the scalar load at instruction index `site`.
+    Ld(u32, u8),
+    Other,
+}
+
+type State = [Sym; 128];
+
+fn join(a: &mut State, b: &State) -> bool {
+    let mut changed = false;
+    for k in 0..128 {
+        let n = match (a[k], b[k]) {
+            (x, y) if x == y => x,
+            (Sym::Undef, y) => y,
+            (x, Sym::Undef) => x,
+            _ => Sym::Other,
+        };
+        if n != a[k] {
+            a[k] = n;
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn is_cbranch(n: &str) -> bool {
+    n.starts_with("s_cbranch")
+}
+
+struct Block {
+    first: usize,
+    last: usize,
+    succ: Vec<usize>,
+}
+
+fn build_blocks(p: &Program) -> Vec<Block> {
+    let n = p.ins.len();
+    if n == 0 {
+        return vec![];
+    }
+    let mut leader = vec![false; n + 1];
+    leader[0] = true;
+    for (k, i) in p.ins.iter().enumerate() {
+        if i.enc == Enc::SOPP && (i.name == "s_branch" || is_cbranch(i.name)) {
+            if let Some(t) = p.index_of(i.branch_target()) {
+                leader[t] = true;
+            }
+            leader[k + 1] = true;
+        } else if i.name == "s_endpgm" || i.name == "s_trap" {
+            leader[k + 1] = true;
+        }
+    }
+    let starts: Vec<usize> = (0..n).filter(|&k| leader[k]).collect();
+    let mut blocks: Vec<Block> = starts
+        .iter()
+        .enumerate()
+        .map(|(bi, &s)| Block { first: s, last: starts.get(bi + 1).copied().unwrap_or(n) - 1, succ: vec![] })
+        .collect();
+    let find = |idx: usize| starts.binary_search(&idx).ok();
+    for bi in 0..blocks.len() {
+        let last = &p.ins[blocks[bi].last];
+        let next = blocks[bi].last + 1;
+        let mut succ = vec![];
+        if last.enc == Enc::SOPP && last.name == "s_branch" {
+            succ.extend(p.index_of(last.branch_target()).and_then(find));
+        } else if last.enc == Enc::SOPP && is_cbranch(last.name) {
+            succ.extend(p.index_of(last.branch_target()).and_then(find));
+            succ.extend(find(next).filter(|_| next < n));
+        } else if last.name != "s_endpgm" && last.name != "s_trap" && next < n {
+            succ.extend(find(next));
+        }
+        blocks[bi].succ = succ;
+    }
+    blocks
+}
+
+fn wide(name: &str) -> bool {
+    name.ends_with("_b64") || name.ends_with("_u64") || name.ends_with("_i64")
+}
+
+/// SGPRs `i` overwrites with something other than a plain move/load: `(first, count)`.
+fn clobbers(i: &Inst) -> Option<(u32, u32)> {
+    let w = i.w[0];
+    match i.enc {
+        Enc::SOP1 | Enc::SOP2 | Enc::SOPK => Some(((w >> 16) & 0x7f, if wide(i.name) { 2 } else { 1 })),
+        Enc::SMEM => None, // handled by the caller (writes `Ld`)
+        Enc::VOP1 if i.name == "v_readfirstlane_b32" => Some(((w >> 17) & 0xff, 1)),
+        Enc::VOPC => Some(if i.name.starts_with("v_cmpx") { (126, 2) } else { (106, 2) }),
+        Enc::VOP3 => {
+            if i.name == "v_readlane_b32" {
+                Some((w & 0xff, 1))
+            } else if i.name.starts_with("v_cmp") {
+                Some((if i.name.starts_with("v_cmpx") { 126 } else { w & 0xff }, 2))
+            } else if matches!(i.name, "v_addc_u32" | "v_add_co_u32" | "v_sub_co_u32" | "v_subb_co_u32") {
+                Some(((w >> 8) & 0x7f, 2))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn sym_of_src(st: &State, s: Src, hi: bool) -> Option<u32> {
+    match s {
+        Src::K(lo, h) => Some(if hi { h } else { lo }),
+        Src::S(r) if r < 106 => match st[r as usize + usize::from(hi)] {
+            Sym::Const(c) => Some(c),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Constant-fold a scalar ALU instruction whose operands are all known: `(lo, hi, dwords)`. The compiler
+/// assembles *static samplers* (and some V#s) this way (`s_bfm_b64`, `s_lshl_b32`, ...), so every sampler use in
+/// the menu-path inventory depends on it. SCC-dependent forms are not folded.
+fn fold_salu(st: &State, i: &Inst) -> Option<([u32; 2], u8)> {
+    let w = i.w[0];
+    let lit = i.lit();
+    let (a, b): (Src, Src) = match i.enc {
+        Enc::SOP1 => (src9(w & 0xff, lit).ok()?, Src::K(0, 0)),
+        Enc::SOP2 => (src9(w & 0xff, lit).ok()?, src9((w >> 8) & 0xff, lit).ok()?),
+        Enc::SOPK => {
+            let imm = i.simm16() as u16 as i16 as i32 as u32;
+            (Src::K(imm, if imm >> 31 != 0 { u32::MAX } else { 0 }), Src::K(0, 0))
+        }
+        _ => return None,
+    };
+    let d = ((w >> 16) & 0x7f) as usize;
+    let (a, b) = if i.enc == Enc::SOPK && matches!(i.name, "s_mulk_i32" | "s_addk_i32") {
+        // `dst = dst op imm`
+        let Sym::Const(old) = st[d.min(127)] else { return None };
+        (Src::K(old, 0), a)
+    } else {
+        (a, b)
+    };
+    if i.name.contains("addc") || i.name.contains("subb") || i.name.starts_with("s_cselect") {
+        return None; // depend on SCC
+    }
+    let a0 = sym_of_src(st, a, false)?;
+    let b0 = sym_of_src(st, b, false)?;
+    let (a1, b1) = (sym_of_src(st, a, true).unwrap_or(0), sym_of_src(st, b, true).unwrap_or(0));
+    let old = [match st[d.min(127)] { Sym::Const(c) => c, _ => 0 }, 0];
+    let out = sem::salu(&mut Cpu, i.name, SIn { a: [a0, a1], b: [b0, b1], scc: 0, old, exec: [0, 0] }).ok()??;
+    if out.exec.is_some() || out.dwords == 0 {
+        return None;
+    }
+    Some((out.d, out.dwords))
+}
+
+/// Apply `i` to `st`. `idx` is the instruction index (the site of a scalar load).
+fn step(st: &mut State, idx: usize, i: &Inst) {
+    let w = i.w[0];
+    // plain copies keep the source's provenance (user dword, load dword) as well as constants
+    if i.enc == Enc::SOP1 && matches!(i.name, "s_mov_b32" | "s_mov_b64") {
+        let (d, n) = (((w >> 16) & 0x7f) as usize, if i.name == "s_mov_b64" { 2 } else { 1 });
+        if d + n <= 106 {
+            let raw = w & 0xff;
+            for k in 0..n {
+                st[d + k] = match src9(raw, i.lit()) {
+                    Ok(Src::K(lo, hi)) => Sym::Const(if k == 0 { lo } else { hi }),
+                    Ok(Src::S(r)) if r + (k as u32) < 106 => st[r as usize + k],
+                    _ => Sym::Other,
+                };
+            }
+            return;
+        }
+    }
+    if matches!(i.enc, Enc::SOP1 | Enc::SOP2 | Enc::SOPK) {
+        if let Some(([lo, hi], n)) = fold_salu(st, i) {
+            let d = ((w >> 16) & 0x7f) as usize;
+            if d + usize::from(n) <= 106 {
+                st[d] = Sym::Const(lo);
+                if n == 2 {
+                    st[d + 1] = Sym::Const(hi);
+                }
+                return;
+            }
+        }
+    }
+    if i.enc == Enc::SMEM {
+        if let Ok(MemInst::Smem(s)) = MemInst::decode(MemEnc::Smem, &i.w[..2]) {
+            if matches!(s.kind, SmemKind::Load | SmemKind::BufferLoad) {
+                for k in 0..u32::from(s.dwords) {
+                    let r = (s.sdata + k) as usize;
+                    if r < 128 {
+                        st[r] = Sym::Ld(idx as u32, k as u8);
+                    }
+                }
+            }
+        }
+        return;
+    }
+    if let Some((first, count)) = clobbers(i) {
+        for k in 0..count {
+            let r = (first + k) as usize;
+            if r < 128 {
+                st[r] = Sym::Other;
+            }
+        }
+    }
+}
+
+/// SGPR sources read as *values* (not as memory-instruction bases): numeric uses of scalar-load dwords.
+fn value_reads(i: &Inst, out: &mut Vec<u32>) {
+    let w = i.w[0];
+    let mut push = |r: u32, n: u32| {
+        for k in 0..n {
+            if r + k < 128 {
+                out.push(r + k);
+            }
+        }
+    };
+    match i.enc {
+        Enc::SOP1 => push(w & 0xff, if wide(i.name) { 2 } else { 1 }),
+        Enc::SOP2 | Enc::SOPC => {
+            let n = if wide(i.name) { 2 } else { 1 };
+            if i.name.contains("lsh") && wide(i.name) {
+                push(w & 0xff, 2);
+                push((w >> 8) & 0xff, 1);
+            } else {
+                push(w & 0xff, n);
+                push((w >> 8) & 0xff, n);
+            }
+        }
+        Enc::SOPK => push((w >> 16) & 0x7f, 1),
+        Enc::VOP1 | Enc::VOP2 | Enc::VOPC => {
+            let s0 = w & 0x1ff;
+            if s0 < 128 {
+                push(s0, 1);
+            } else if s0 == 249 {
+                let d = i.w[1];
+                if (d >> 23) & 1 == 1 {
+                    push(d & 0xff, 1);
+                }
+                if i.enc != Enc::VOP1 && (d >> 31) & 1 == 1 {
+                    push((w >> 9) & 0xff, 1);
+                }
+            }
+        }
+        Enc::VOP3 | Enc::VOP3P => {
+            for k in 0..3 {
+                let s = i.vop3_src_raw(k);
+                if s < 128 {
+                    push(s, 1);
+                }
+            }
+        }
+        Enc::SMEM => {
+            let soff = (i.w[1] >> 25) & 0x7f;
+            if soff < 125 {
+                push(soff, 1);
+            }
+        }
+        Enc::MUBUF | Enc::MTBUF => push((i.w[1] >> 24) & 0xff, 1),
+        _ => {}
+    }
+}
+
+/// What one memory instruction needs, captured with the SGPR state in front of it.
+struct Site {
+    idx: usize,
+    syms: Vec<Sym>,
+    ssamp: Option<[Sym; 4]>,
+}
+
+fn gather(st: &State, base: u32, n: u32) -> Vec<Sym> {
+    (0..n).map(|k| st.get((base + k) as usize).copied().unwrap_or(Sym::Other)).collect()
+}
+
+// ------------------------------------------------------------------------------------- reflected objects
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EngineClass {
+    /// 16-byte buffer descriptor entry (engine tables A and C).
+    BufferDesc16,
+    /// 32-byte image descriptor entry (tables B and D).
+    ImageDesc32,
+    /// 8-byte buffer address entry (table F).
+    Address8,
+    /// Sampler record (no sampler table exists in the decoded slot sets yet: open witness).
+    SamplerDesc16,
+}
+
+/// How a binding is served.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EngineWant {
+    /// By the pass slot entry: `ptr` = user dword of the SRT pointer whose table holds it (`u16::MAX` = descriptor
+    /// words directly in user registers), `dword` = entry offset in that table (`SlotKey.dword`).
+    Slot { ptr: u16, dword: u16, class: EngineClass },
+    /// A static sampler assembled from shader constants: immutable sampler in the layout, no engine slot.
+    StaticSampler,
+    /// Descriptor words or region behind a memory read: the console words are not available on the PC.
+    /// The native owner that built the table must claim the origin explicitly (SRT-style owners).
+    Explicit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReflectedBinding {
+    pub origin: Origin,
+    pub kind: DescKind,
+    pub writable: bool,
+    pub want: EngineWant,
+    pub first_pc: u32,
+    /// MUBUF/MTBUF with `idxen`: the V# stride is needed (engine view stride, push constant of the lowering).
+    pub needs_stride: bool,
+    /// `buffer_*_format_*` / typed binding: the bound `VkFormat` numeric class must equal `kind`'s `Comp`.
+    pub format_from_binding: bool,
+    /// Static sampler words (only for `DescKind::Sampler { static_words: Some(_) }`).
+    pub sampler: Option<SamplerDesc>,
+    /// Sampler used by `image_sample_c*`/`gather4_c*`: it must compare depth. Image: sampled through such an op.
+    pub compare: bool,
+    /// Sampled with `unorm` coordinates (sampler: `unnormalizedCoordinates`).
+    pub unnormalized: bool,
+}
+
+/// Which bindings one memory instruction (by pc) uses; indices into [`Reflection::bindings`] (= descriptor
+/// binding numbers). `res: None` for scalar loads whose dwords are pointers/descriptor words (nothing is
+/// emitted for them: their consumers resolve through the origin).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SiteRes {
+    pub res: Option<usize>,
+    pub samp: Option<usize>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reflection {
+    pub bindings: Vec<ReflectedBinding>,
+    pub sites: BTreeMap<u32, SiteRes>,
+}
+
+impl Reflection {
+    pub fn site(&self, pc: u32) -> SiteRes {
+        self.sites.get(&pc).copied().unwrap_or_default()
+    }
+}
+
+impl Reflection {
+    /// Dense set-0 descriptor list in first-use order (images and buffers first, then samplers).
+    pub fn descriptors(&self) -> Vec<Descriptor> {
+        self.bindings
+            .iter()
+            .enumerate()
+            .map(|(i, b)| Descriptor {
+                set: 0,
+                binding: i as u32,
+                kind: b.kind.clone(),
+                source: b.origin.to_path(),
+                writable: b.writable,
+            })
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ReflectOptions {
+    /// Read-only constant buffers read only by `s_buffer_load` become uniform buffers instead of
+    /// read-only storage buffers (off by default: engine views have no 64 KiB range guarantee).
+    pub prefer_uniform: bool,
+    /// Numeric class of a storage/sampled image or texel buffer where the instruction stream does not say
+    /// (loads/stores), keyed by `Origin::key()`.
+    pub comp_hints: BTreeMap<String, Comp>,
+}
+
+// ------------------------------------------------------------------------------------------- the analysis
+
+/// Facts about one scalar load, captured with the SGPR state in front of it.
+struct LoadFacts {
+    base: Vec<Sym>,
+    imm: u32,
+    soff_dynamic: bool,
+    buffer_base: bool,
+}
+
+#[derive(Default)]
+struct Acc {
+    first_pc: u32,
+    is_buffer: bool,
+    is_region: bool,
+    is_image: bool,
+    reads: bool,
+    writes: bool,
+    atomics: bool,
+    vector_access: bool,
+    scalar_buffer: bool,
+    idxen: bool,
+    texel: bool,
+    dim: Option<ImageDim>,
+    sampled: bool,
+    stored: bool,
+    atomic_img: bool,
+    compare: bool,
+    unorm: bool,
+}
+
+struct SampEntry {
+    first_pc: u32,
+    words: Option<[u32; 4]>,
+    /// dword 3 (border colour type/pointer) was not recovered
+    w3_unknown: bool,
+    origin: Option<Origin>,
+    compare: bool,
+    unorm: bool,
+}
+
+enum DescSrc {
+    Origin(Origin),
+    Const([u32; 4]),
+    /// Three constant dwords and a fourth the folding could not recover (border-colour word of a sampler).
+    ConstNoW3([u32; 3]),
+}
+
+struct Resolver<'a> {
+    loads: &'a BTreeMap<usize, LoadFacts>,
+}
+
+impl Resolver<'_> {
+    /// Region opened by the pointer pair / V# quad `syms` (byte 0 of the pointed-to memory).
+    fn region_of(&self, syms: &[Sym], vsharp: bool, depth: u32) -> Result<Origin, String> {
+        if depth > 16 {
+            return Err("scalar-load chain deeper than 16 (cyclic?)".into());
+        }
+        match syms[0] {
+            Sym::Usr(a) if !vsharp && syms.len() >= 2 && syms[1] == Sym::Usr(a + 1) => {
+                Ok(Origin { root: Root::UserPointer(a), chain: vec![], byte: 0, dynamic: false })
+            }
+            Sym::Usr(a) if vsharp && syms.iter().enumerate().all(|(k, s)| *s == Sym::Usr(a + k as u16)) => {
+                Ok(Origin { root: Root::UserDescriptor(a), chain: vec![], byte: 0, dynamic: false })
+            }
+            Sym::Ld(site, k0) if syms.iter().enumerate().all(|(k, s)| *s == Sym::Ld(site, k0 + k as u8)) => {
+                let f = self.loads.get(&(site as usize)).ok_or("load without facts")?;
+                let mut o = self.region_of(&f.base, f.buffer_base, depth + 1)?;
+                o.chain.push(Hop {
+                    byte: f.imm.wrapping_add(4 * u32::from(k0)),
+                    through_vsharp: vsharp,
+                    dynamic: f.soff_dynamic,
+                });
+                Ok(o)
+            }
+            other => Err(format!("{other:?} is not a user pointer/descriptor or a scalar-load run")),
+        }
+    }
+
+    /// A descriptor operand: direct user dwords, a run loaded from a region, or shader constants.
+    fn descriptor(&self, syms: &[Sym]) -> Result<DescSrc, String> {
+        if let Sym::Usr(a) = syms[0] {
+            if syms.iter().enumerate().all(|(k, s)| *s == Sym::Usr(a + k as u16)) {
+                return Ok(DescSrc::Origin(Origin {
+                    root: Root::UserDescriptor(a),
+                    chain: vec![],
+                    byte: 0,
+                    dynamic: false,
+                }));
+            }
+        }
+        if let Sym::Ld(site, k0) = syms[0] {
+            if syms.iter().enumerate().all(|(k, s)| *s == Sym::Ld(site, k0 + k as u8)) {
+                let f = self.loads.get(&(site as usize)).ok_or("load without facts")?;
+                let mut o = self.region_of(&f.base, f.buffer_base, 0)?;
+                o.byte = f.imm.wrapping_add(4 * u32::from(k0));
+                o.dynamic = f.soff_dynamic;
+                return Ok(DescSrc::Origin(o));
+            }
+        }
+        if syms.len() == 4 && syms[..3].iter().all(|s| matches!(s, Sym::Const(_))) && !matches!(syms[3], Sym::Const(_)) {
+            let c = |k: usize| if let Sym::Const(c) = syms[k] { c } else { 0 };
+            return Ok(DescSrc::ConstNoW3([c(0), c(1), c(2)]));
+        }
+        if syms.iter().all(|s| matches!(s, Sym::Const(_))) {
+            let mut w = [0u32; 4];
+            for (k, s) in syms.iter().enumerate().take(4) {
+                if let Sym::Const(c) = s {
+                    w[k] = *c;
+                }
+            }
+            return Ok(DescSrc::Const(w));
+        }
+        Err(format!("{} dwords {syms:?} do not come from one source", syms.len()))
+    }
+}
+
+/// Reflect `prog` against the stage's user-data size. `input.user_sgprs` is the user-data dword count.
+pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) -> Result<Reflection, ReflectError> {
+    let blocks = build_blocks(prog);
+    if blocks.is_empty() {
+        return Ok(Reflection::default());
+    }
+    let user = usize::from(input.user_sgprs).min(16);
+    let mut init: State = [Sym::Undef; 128];
+    for (k, s) in init.iter_mut().enumerate().take(user) {
+        *s = Sym::Usr(k as u16);
+    }
+    // forward dataflow (reaching definitions)
+    let mut state_in: Vec<Option<State>> = vec![None; blocks.len()];
+    state_in[0] = Some(init);
+    let mut work = vec![0usize];
+    while let Some(b) = work.pop() {
+        let mut st = state_in[b].unwrap();
+        for idx in blocks[b].first..=blocks[b].last {
+            step(&mut st, idx, &prog.ins[idx]);
+        }
+        for &s in &blocks[b].succ {
+            match &mut state_in[s] {
+                None => {
+                    state_in[s] = Some(st);
+                    work.push(s);
+                }
+                Some(t) => {
+                    if join(t, &st) {
+                        work.push(s);
+                    }
+                }
+            }
+        }
+    }
+
+    // capture memory instructions with the state in front of each
+    let mut loads: BTreeMap<usize, LoadFacts> = BTreeMap::new();
+    let mut sites: Vec<(Site, MemInst)> = vec![];
+    let mut numeric_loads: BTreeSet<usize> = BTreeSet::new();
+    for (b, blk) in blocks.iter().enumerate() {
+        let Some(mut st) = state_in[b] else { continue };
+        for idx in blk.first..=blk.last {
+            let i = &prog.ins[idx];
+            let enc = match i.enc {
+                Enc::SMEM => Some(MemEnc::Smem),
+                Enc::MUBUF => Some(MemEnc::Mubuf),
+                Enc::MTBUF => Some(MemEnc::Mtbuf),
+                Enc::MIMG => Some(MemEnc::Mimg),
+                Enc::FLAT => Some(MemEnc::Flat),
+                _ => None,
+            };
+            if let Some(enc) = enc {
+                let m = MemInst::decode(enc, &i.w[..usize::from(i.nw)]).map_err(|err| ReflectError::Mem { pc: i.pc, err })?;
+                if let MemInst::Smem(s) = &m {
+                    if matches!(s.kind, SmemKind::Load | SmemKind::BufferLoad) {
+                        let (soff_dynamic, extra) = match s.soffset {
+                            None => (false, 0),
+                            Some(r) if r < 106 => match st[r as usize] {
+                                Sym::Const(c) => (false, c),
+                                _ => (true, 0),
+                            },
+                            Some(_) => (true, 0),
+                        };
+                        loads.insert(
+                            idx,
+                            LoadFacts {
+                                base: gather(&st, s.sbase, s.base_dwords()),
+                                imm: (s.imm as u32).wrapping_add(extra),
+                                soff_dynamic,
+                                buffer_base: s.kind == SmemKind::BufferLoad,
+                            },
+                        );
+                    }
+                }
+                if let Some(ru) = m.resource_use() {
+                    let (syms, ssamp) = match ru {
+                        ResourceUse::Pointer { sbase } => (gather(&st, sbase, 2), None),
+                        ResourceUse::ScalarBuffer { srsrc } | ResourceUse::Buffer { srsrc } => (gather(&st, srsrc, 4), None),
+                        ResourceUse::Image { srsrc, dwords, ssamp } => {
+                            let s = ssamp.map(|b| {
+                                let g = gather(&st, b, 4);
+                                [g[0], g[1], g[2], g[3]]
+                            });
+                            (gather(&st, srsrc, u32::from(dwords)), s)
+                        }
+                        ResourceUse::GlobalBase { saddr } => (gather(&st, saddr, 2), None),
+                    };
+                    sites.push((Site { idx, syms, ssamp }, m));
+                }
+            }
+            let mut rd = vec![];
+            value_reads(i, &mut rd);
+            for r in rd {
+                if let Sym::Ld(site, _) = st[r as usize] {
+                    numeric_loads.insert(site as usize);
+                }
+            }
+            step(&mut st, idx, i);
+        }
+    }
+
+    let rs = Resolver { loads: &loads };
+    let mut accs: BTreeMap<Origin, Acc> = BTreeMap::new();
+    let mut samps: BTreeMap<String, SampEntry> = BTreeMap::new();
+    let mut site_keys: Vec<(u32, Option<Origin>, Option<String>)> = vec![];
+    for (site, m) in &sites {
+        let pc = prog.ins[site.idx].pc;
+        let perr = |what: String| ReflectError::Provenance { pc, what };
+        let unsup = |what: &str| ReflectError::Unsupported { pc, what: what.into() };
+        match m {
+            MemInst::Smem(s) => {
+                // Only loads whose dwords are used as values need the region itself: pointer and descriptor
+                // words are consumed by the instructions that use them.
+                if !numeric_loads.contains(&site.idx) {
+                    continue;
+                }
+                let f = &loads[&site.idx];
+                let region = rs.region_of(&f.base, f.buffer_base, 0).map_err(perr)?;
+                let region = if f.buffer_base { region.canonical_buffer() } else { region };
+                site_keys.push((pc, Some(region.clone()), None));
+                let acc = accs.entry(region).or_default();
+                if !acc.is_buffer && !acc.is_region {
+                    acc.first_pc = pc;
+                }
+                if s.kind == SmemKind::BufferLoad {
+                    acc.is_buffer = true;
+                    acc.scalar_buffer = true;
+                } else {
+                    acc.is_region = true;
+                }
+                acc.reads = true;
+            }
+            MemInst::Buffer(b) => {
+                let DescSrc::Origin(o) = rs.descriptor(&site.syms).map_err(perr)? else {
+                    return Err(unsup("buffer descriptor assembled from shader constants"));
+                };
+                site_keys.push((pc, Some(o.clone()), None));
+                let acc = accs.entry(o).or_default();
+                if !acc.is_buffer && !acc.is_region && !acc.is_image {
+                    acc.first_pc = pc;
+                }
+                acc.is_buffer = true;
+                acc.vector_access = true;
+                acc.reads |= b.reads();
+                acc.writes |= b.writes();
+                acc.atomics |= matches!(b.kind, BufferKind::Atomic { .. });
+                // needs the V# stride: structured access, or the byte->element division of typed views
+                acc.idxen |= b.idxen || (matches!(b.data, BufferData::Format { .. }) && (b.offen || b.offset != 0));
+                // `buffer_*_format_*` take the element format from the V# (the engine view: a texel-buffer
+                // binding); `tbuffer_*` carries it in the instruction (raw storage + in-shader unpack).
+                acc.texel |= matches!(b.data, BufferData::Format { .. });
+            }
+            MemInst::Image(img) => {
+                if img.r128 {
+                    return Err(unsup("image access through a 4-dword resource (r128)"));
+                }
+                let DescSrc::Origin(o) = rs.descriptor(&site.syms).map_err(perr)? else {
+                    return Err(unsup("image descriptor assembled from shader constants"));
+                };
+                let mods = img.sample_mods_of();
+                let mut samp_key = None;
+                if let Some(sy) = site.ssamp {
+                    let (key, origin, words, w3_unknown) = match rs.descriptor(&sy).map_err(perr)? {
+                        DescSrc::Const(w) => (format!("const:{:08x}{:08x}{:08x}{:08x}", w[0], w[1], w[2], w[3]), None, Some(w), false),
+                        DescSrc::ConstNoW3(w) => {
+                            (format!("const3:{:08x}{:08x}{:08x}", w[0], w[1], w[2]), None, Some([w[0], w[1], w[2], 0]), true)
+                        }
+                        DescSrc::Origin(so) => (format!("samp:{}", so.key()), Some(so), None, false),
+                    };
+                    samp_key = Some(key.clone());
+                    let e = samps.entry(key).or_insert(SampEntry { first_pc: pc, words, w3_unknown, origin, compare: false, unorm: false });
+                    e.first_pc = e.first_pc.min(pc);
+                    e.compare |= mods.is_some_and(|m| m.compare);
+                    e.unorm |= img.unorm;
+                }
+                site_keys.push((pc, Some(o.clone()), samp_key));
+                let acc = accs.entry(o).or_default();
+                if !acc.is_image {
+                    acc.first_pc = pc;
+                }
+                acc.is_image = true;
+                match acc.dim {
+                    Some(d) if d != img.dim => {
+                        return Err(ReflectError::Conflict {
+                            key: format!("pc {pc:#x}"),
+                            what: format!("descriptor used with two dimensions ({d:?} and {:?})", img.dim),
+                        });
+                    }
+                    _ => acc.dim = Some(img.dim),
+                }
+                match img.kind {
+                    ImageKind::Store { .. } => acc.stored = true,
+                    ImageKind::Atomic(_) => acc.atomic_img = true,
+                    ImageKind::Sample(_) | ImageKind::Gather4(_) | ImageKind::GetLod => acc.sampled = true,
+                    ImageKind::Load { .. } | ImageKind::MsaaLoad | ImageKind::ResInfo => {}
+                    ImageKind::Bvh { .. } => return Err(unsup("image_bvh_intersect_ray is replaced at the ray-query producer")),
+                }
+                acc.compare |= mods.is_some_and(|m| m.compare);
+                acc.unorm |= img.unorm;
+            }
+            MemInst::Flat(f) => {
+                let region = rs.region_of(&site.syms, false, 0).map_err(perr)?;
+                site_keys.push((pc, Some(region.clone()), None));
+                let acc = accs.entry(region).or_default();
+                if !acc.is_region && !acc.is_buffer {
+                    acc.first_pc = pc;
+                }
+                acc.is_region = true;
+                acc.reads |= f.reads();
+                acc.writes |= f.writes();
+                acc.atomics |= matches!(f.kind, crate::mem::model::FlatKind::Atomic { .. });
+            }
+            MemInst::Ds(_) => {}
+        }
+    }
+
+    // ---- bindings: buffers and images in first-use order, then samplers
+    let mut out: Vec<ReflectedBinding> = vec![];
+    let mut order: Vec<(u32, Origin)> = accs.iter().map(|(o, a)| (a.first_pc, o.clone())).collect();
+    order.sort();
+    for (_, o) in order {
+        let a = &accs[&o];
+        let key = o.key();
+        if o.dynamic || o.chain.iter().any(|h| h.dynamic) {
+            return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("runtime-indexed descriptor array at {key}") });
+        }
+        if (a.is_buffer || a.is_region) && a.is_image {
+            return Err(ReflectError::Conflict { key, what: "used both as a buffer and as an image".into() });
+        }
+        let want = want_for(&o, a);
+        if a.is_image {
+            let dim = a.dim.expect("an image use records its dimension");
+            let (spv_dim, arrayed, ms) = dim.spv();
+            let written = a.stored || a.atomic_img;
+            if written && a.sampled {
+                return Err(ReflectError::Conflict { key, what: "written and sampled through the same descriptor".into() });
+            }
+            let comp = if a.atomic_img { Comp::Uint } else { opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float) };
+            let dim = api_dim(spv_dim);
+            let kind = if written {
+                DescKind::StorageImage { dim, arrayed, comp }
+            } else {
+                DescKind::SampledImage { dim, arrayed, ms, comp }
+            };
+            out.push(ReflectedBinding {
+                origin: o.clone(),
+                kind,
+                writable: written,
+                want,
+                first_pc: a.first_pc,
+                needs_stride: false,
+                format_from_binding: false,
+                sampler: None,
+                compare: a.compare,
+                unnormalized: a.unorm,
+            });
+        } else {
+            let read_only = !(a.writes || a.atomics);
+            let kind = if a.texel {
+                DescKind::TexelBuffer { storage: !read_only, comp: opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float) }
+            } else if opts.prefer_uniform && read_only && a.scalar_buffer && !a.vector_access {
+                DescKind::UniformBuffer
+            } else {
+                DescKind::StorageBuffer
+            };
+            out.push(ReflectedBinding {
+                origin: o.clone(),
+                kind,
+                writable: !read_only,
+                want,
+                first_pc: a.first_pc,
+                needs_stride: a.idxen,
+                format_from_binding: a.texel,
+                sampler: None,
+                compare: false,
+                unnormalized: false,
+            });
+        }
+    }
+    let res_index: BTreeMap<Origin, usize> =
+        out.iter().enumerate().filter(|(_, b)| !matches!(b.kind, DescKind::Sampler { .. })).map(|(i, b)| (b.origin.clone(), i)).collect();
+    let mut samp_index: BTreeMap<String, usize> = BTreeMap::new();
+    let mut sv: Vec<(String, SampEntry)> = samps.into_iter().collect();
+    sv.sort_by(|a, b| (a.1.first_pc, &a.0).cmp(&(b.1.first_pc, &b.0)));
+    for (key, e) in sv {
+        samp_index.insert(key, out.len());
+        let w3_unknown = e.w3_unknown;
+        let (kind, want, origin, sampler) = match (e.words, e.origin) {
+            (Some(w), _) => (
+                DescKind::Sampler { static_words: Some(w) },
+                EngineWant::StaticSampler,
+                // a static sampler has no engine origin; identify it by the (never rendered) direct slot 0
+                Origin { root: Root::UserDescriptor(u16::MAX), chain: vec![], byte: 0, dynamic: false },
+                Some(SamplerDesc { border_known: !w3_unknown, ..SamplerDesc::from_words(w) }),
+            ),
+            (None, Some(so)) => {
+                let want = match so.descriptor_slot() {
+                    Some((ptr, dword)) => EngineWant::Slot { ptr, dword, class: EngineClass::SamplerDesc16 },
+                    None => EngineWant::Explicit,
+                };
+                (DescKind::Sampler { static_words: None }, want, so, None)
+            }
+            (None, None) => unreachable!("a sampler entry has words or an origin"),
+        };
+        out.push(ReflectedBinding {
+            origin,
+            kind,
+            writable: false,
+            want,
+            first_pc: e.first_pc,
+            needs_stride: false,
+            format_from_binding: false,
+            sampler,
+            compare: e.compare,
+            unnormalized: e.unorm,
+        });
+    }
+    let mut site_map = BTreeMap::new();
+    for (pc, o, sk) in site_keys {
+        let res = o.and_then(|o| res_index.get(&o).copied());
+        let samp = sk.and_then(|k| samp_index.get(&k).copied());
+        site_map.insert(pc, SiteRes { res, samp });
+    }
+    Ok(Reflection { bindings: out, sites: site_map })
+}
+
+fn api_dim(d: crate::mem::model::SpvDim) -> ApiDim {
+    use crate::mem::model::SpvDim as S;
+    match d {
+        S::D1 => ApiDim::D1,
+        S::D2 => ApiDim::D2,
+        S::D3 => ApiDim::D3,
+        S::Cube => ApiDim::Cube,
+    }
+}
+
+fn want_for(o: &Origin, a: &Acc) -> EngineWant {
+    let region_only = a.is_region && !a.is_buffer && !a.is_image;
+    if region_only {
+        // pointer-chased memory: the entry holding the pointer is an 8-byte address entry; the table itself
+        // (empty chain) is engine-built memory with no slot of its own
+        return match o.pointer_slot() {
+            Some((ptr, dword)) => EngineWant::Slot { ptr, dword, class: EngineClass::Address8 },
+            None => EngineWant::Explicit,
+        };
+    }
+    match o.descriptor_slot() {
+        Some((ptr, dword)) => EngineWant::Slot {
+            ptr,
+            dword,
+            class: if a.is_image { EngineClass::ImageDesc32 } else { EngineClass::BufferDesc16 },
+        },
+        None => EngineWant::Explicit,
+    }
+}
+
+// ------------------------------------------------------------------------------------- S# (static sampler)
+
+/// Decoded Prospero sampler resource (KytyPS5 `ShaderSamplerResource` field layout, reference only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SamplerDesc {
+    pub clamp: [u8; 3],
+    pub max_aniso_ratio: u8,
+    pub depth_compare_func: u8,
+    pub force_unnormalized: bool,
+    pub filter_mode: u8,
+    pub min_lod: u16,
+    pub max_lod: u16,
+    /// 14-bit signed fixed point (8 fractional bits).
+    pub lod_bias: u16,
+    pub xy_mag_filter: u8,
+    pub xy_min_filter: u8,
+    pub z_filter: u8,
+    pub mip_filter: u8,
+    pub border_color_type: u8,
+    /// Dword 3 was recovered (always true for a decoded engine/constant S#; false when the shader derives it).
+    pub border_known: bool,
+}
+
+/// Vulkan sampler parameters as raw enum values (`Vk*` numeric values), so the crate needs no Vulkan binding.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SamplerParams {
+    /// `VkFilter`: 0 NEAREST, 1 LINEAR.
+    pub mag_filter: i32,
+    pub min_filter: i32,
+    /// `VkSamplerMipmapMode`: 0 NEAREST, 1 LINEAR.
+    pub mipmap_mode: i32,
+    /// `VkSamplerAddressMode`: 0 REPEAT, 1 MIRRORED_REPEAT, 2 CLAMP_TO_EDGE, 3 CLAMP_TO_BORDER, 4 MIRROR_CLAMP_TO_EDGE.
+    pub address: [i32; 3],
+    pub mip_lod_bias: f32,
+    pub anisotropy: Option<f32>,
+    /// `VkCompareOp` of the S# function, applied by `_c` instructions only (0 NEVER .. 7 ALWAYS).
+    pub compare_op: i32,
+    pub min_lod: f32,
+    pub max_lod: f32,
+    /// `VkBorderColor`: 0 FLOAT_TRANSPARENT_BLACK, 2 FLOAT_OPAQUE_BLACK, 4 FLOAT_OPAQUE_WHITE (integer variants +1).
+    pub border_color: i32,
+    pub unnormalized: bool,
+    /// `VkSamplerReductionMode`: 0 WEIGHTED_AVERAGE, 1 MIN, 2 MAX (needs `samplerFilterMinmax`).
+    pub reduction: i32,
+    /// Encodings the mapping approximates (half-border / mirror-once-border clamps, table border colours).
+    pub approximate: bool,
+}
+
+impl SamplerDesc {
+    pub fn from_words(w: [u32; 4]) -> Self {
+        Self {
+            clamp: [(w[0] & 7) as u8, ((w[0] >> 3) & 7) as u8, ((w[0] >> 6) & 7) as u8],
+            max_aniso_ratio: ((w[0] >> 9) & 7) as u8,
+            depth_compare_func: ((w[0] >> 12) & 7) as u8,
+            force_unnormalized: (w[0] >> 15) & 1 == 1,
+            filter_mode: ((w[0] >> 29) & 3) as u8,
+            min_lod: (w[1] & 0xfff) as u16,
+            max_lod: ((w[1] >> 12) & 0xfff) as u16,
+            lod_bias: (w[2] & 0x3fff) as u16,
+            xy_mag_filter: ((w[2] >> 20) & 3) as u8,
+            xy_min_filter: ((w[2] >> 22) & 3) as u8,
+            z_filter: ((w[2] >> 24) & 3) as u8,
+            mip_filter: ((w[2] >> 26) & 3) as u8,
+            border_color_type: ((w[3] >> 30) & 3) as u8,
+            border_known: true,
+        }
+    }
+
+    pub fn params(&self, integer_border: bool, unnormalized_from_instruction: bool) -> SamplerParams {
+        let mut approximate = false;
+        let mut addr = |c: u8| match c {
+            0 => 0,
+            1 => 1,
+            2 => 2,
+            3 => 4,
+            4 | 6 => {
+                approximate |= c == 4;
+                3
+            }
+            _ => {
+                approximate = true;
+                4
+            }
+        };
+        let address = [addr(self.clamp[0]), addr(self.clamp[1]), addr(self.clamp[2])];
+        let aniso = self.xy_mag_filter >= 2 || self.xy_min_filter >= 2;
+        let ratio = match self.max_aniso_ratio {
+            0 => 1.0,
+            1 => 2.0,
+            2 => 4.0,
+            3 => 8.0,
+            _ => 16.0,
+        };
+        let mip = self.mip_filter != 0;
+        let bias = ((i32::from(self.lod_bias) ^ 0x2000) - 0x2000) as f32 / 256.0;
+        if !self.border_known && self.clamp.iter().any(|c| matches!(c, 4 | 5 | 6 | 7)) {
+            approximate = true; // border colour word unknown: transparent black assumed
+        }
+        let border = match self.border_color_type {
+            0 => 0,
+            1 => 2,
+            2 => 4,
+            _ => {
+                approximate = true;
+                0
+            }
+        } + i32::from(integer_border);
+        SamplerParams {
+            mag_filter: i32::from(self.xy_mag_filter & 1),
+            min_filter: i32::from(self.xy_min_filter & 1),
+            mipmap_mode: i32::from(self.mip_filter == 2),
+            address,
+            mip_lod_bias: bias,
+            anisotropy: aniso.then_some(ratio),
+            compare_op: i32::from(self.depth_compare_func),
+            min_lod: if mip { f32::from(self.min_lod) / 256.0 } else { 0.0 },
+            max_lod: if mip { f32::from(self.max_lod) / 256.0 } else { 0.0 },
+            border_color: border,
+            unnormalized: self.force_unnormalized || unnormalized_from_instruction,
+            reduction: i32::from(self.filter_mode.min(2)),
+            approximate,
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------- engine slot join
+
+/// Mirror of `prim::startup_reader_draws::Table`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EngineTable {
+    A,
+    B,
+    C,
+    D,
+    F,
+}
+
+impl EngineTable {
+    pub fn class(self) -> EngineClass {
+        match self {
+            Self::A | Self::C => EngineClass::BufferDesc16,
+            Self::B | Self::D => EngineClass::ImageDesc32,
+            Self::F => EngineClass::Address8,
+        }
+    }
+}
+
+/// Mirror of `prim::startup_reader_draws::SlotKey` (`slot` = ctx slot index, `dword` = fed user-data dword).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EngineSlot {
+    pub stage: u8,
+    pub table: EngineTable,
+    pub slot: u16,
+    pub dword: u16,
+}
+
+/// Mirror of the descriptor arm of `SlotTarget`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SlotPlan {
+    Descriptor {
+        set: u32,
+        binding: u32,
+        /// Raw `VkDescriptorType`.
+        vk_type: i32,
+        /// The lowered shader adds the owner's `shader_offset` itself: always false here (the lowering does not
+        /// carry a base bias; a nonzero native `shader_offset` is refused by `buffer_slice`).
+        shader_offset_ok: bool,
+    },
+    /// Bound by the engine but not read by this program.
+    Unused,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BindMap {
+    pub slots: Vec<(EngineSlot, SlotPlan)>,
+    /// `(binding, params)` of static samplers: immutable samplers of the descriptor set layout, no write.
+    pub immutable_samplers: Vec<(u32, SamplerParams)>,
+    /// Bindings that need an owner-supplied sampler or an explicit claim (no slot can serve them).
+    pub unserved: Vec<(u32, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BindError {
+    /// The shader reads a resource the pass has no slot for.
+    NoSlot { binding: u32, key: String, dword: u16, class: EngineClass },
+    /// A slot with the right user dword exists but in a table of another class.
+    ClassMismatch { binding: u32, key: String, slot: EngineSlot, want: EngineClass },
+    /// Two slots feed the same user dword.
+    DuplicateDword { stage: u8, dword: u16 },
+}
+
+impl fmt::Display for BindError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoSlot { binding, key, dword, class } => {
+                write!(f, "binding {binding} ({key}) wants a {class:?} slot at user dword {dword}; the pass has none")
+            }
+            Self::ClassMismatch { binding, key, slot, want } => {
+                write!(f, "binding {binding} ({key}) wants {want:?} but slot {slot:?} is a {:?} entry", slot.table.class())
+            }
+            Self::DuplicateDword { stage, dword } => write!(f, "two pass slots of stage {stage} feed user dword {dword}"),
+        }
+    }
+}
+impl std::error::Error for BindError {}
+
+/// Raw `VkDescriptorType` of a reflected kind.
+pub fn vk_descriptor_type(k: &DescKind) -> i32 {
+    match k {
+        DescKind::Sampler { .. } => 0,
+        DescKind::SampledImage { .. } => 2,
+        DescKind::StorageImage { .. } => 3,
+        DescKind::TexelBuffer { storage: false, .. } => 4,
+        DescKind::TexelBuffer { storage: true, .. } => 5,
+        DescKind::UniformBuffer => 6,
+        DescKind::StorageBuffer => 7,
+    }
+}
+
+/// Join a reflection with the decoded slot entries of one stage of a linked pass: produces the `slots` of the
+/// `NativePipeline`. Every binding served by a slot must find one (the shader reads it); slots that feed no
+/// binding are [`SlotPlan::Unused`] (the engine binds more than a given variant reads).
+pub fn bind_map(refl: &Reflection, stage: u8, slots: &[EngineSlot]) -> Result<BindMap, BindError> {
+    let mut by_dword: BTreeMap<u16, EngineSlot> = BTreeMap::new();
+    for s in slots.iter().filter(|s| s.stage == stage) {
+        if by_dword.insert(s.dword, *s).is_some() {
+            return Err(BindError::DuplicateDword { stage, dword: s.dword });
+        }
+    }
+    let mut used: BTreeSet<u16> = BTreeSet::new();
+    let mut plans: Vec<(EngineSlot, SlotPlan)> = vec![];
+    let mut immutable = vec![];
+    let mut unserved = vec![];
+    for (i, b) in refl.bindings.iter().enumerate() {
+        let binding = i as u32;
+        match &b.want {
+            EngineWant::StaticSampler => {
+                if let Some(d) = &b.sampler {
+                    immutable.push((binding, d.params(false, b.unnormalized)));
+                }
+            }
+            EngineWant::Explicit => unserved.push((binding, format!("{}: console words behind memory: owner must claim the path", b.origin.key()))),
+            EngineWant::Slot { dword, class, .. } => {
+                let key = b.origin.key();
+                let Some(slot) = by_dword.get(dword) else {
+                    if *class == EngineClass::SamplerDesc16 {
+                        unserved.push((binding, format!("{key}: no sampler table in the decoded pass slots (owner-supplied sampler)")));
+                        continue;
+                    }
+                    return Err(BindError::NoSlot { binding, key, dword: *dword, class: *class });
+                };
+                if slot.table.class() != *class {
+                    return Err(BindError::ClassMismatch { binding, key, slot: *slot, want: *class });
+                }
+                used.insert(*dword);
+                plans.push((
+                    *slot,
+                    SlotPlan::Descriptor { set: 0, binding, vk_type: vk_descriptor_type(&b.kind), shader_offset_ok: false },
+                ));
+            }
+        }
+    }
+    for s in slots.iter().filter(|s| s.stage == stage) {
+        if !used.contains(&s.dword) {
+            plans.push((*s, SlotPlan::Unused));
+        }
+    }
+    Ok(BindMap { slots: plans, immutable_samplers: immutable, unserved })
+}
+
+// --------------------------------------------------------------------------------- bind-time compatibility
+
+/// Plain facts about the native binding that will back a descriptor, filled by the arena-host adapter from
+/// `NativeBinding` (no Vulkan types here).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BindingFacts {
+    Image {
+        /// 2D/3D/1D/cube per the view type, arrayed, multisampled.
+        dim: ApiDim,
+        arrayed: bool,
+        samples: u32,
+        /// Numeric class of the view format (`vk_formats` table): float/uint/sint.
+        comp: Comp,
+        storage_capable: bool,
+        sampled_capable: bool,
+    },
+    Buffer {
+        /// `Some(class)` for a typed binding (`NativeBinding::Buffer { format: Some(f) }`).
+        texel_comp: Option<Comp>,
+        shader_offset: u32,
+    },
+}
+
+/// Bind-time guard: a mismatch is a focused refusal at the bind, never a silently wrong descriptor.
+pub fn check_binding_compat(b: &ReflectedBinding, facts: &BindingFacts) -> Result<(), String> {
+    match (&b.kind, facts) {
+        (DescKind::SampledImage { dim, arrayed, ms, comp }, BindingFacts::Image { dim: d, arrayed: a, samples, comp: c, sampled_capable, .. }) => {
+            if !sampled_capable {
+                return Err("view lacks sampled usage".into());
+            }
+            if dim != d || arrayed != a {
+                return Err(format!("view shape {d:?}/arrayed={a} but the shader reads {dim:?}/arrayed={arrayed}"));
+            }
+            if *ms != (*samples > 1) {
+                return Err(format!("multisample mismatch: shader ms={ms}, view samples={samples}"));
+            }
+            if comp != c && !(b.compare && *c == Comp::Float) {
+                return Err(format!("numeric class {c:?} but the shader samples as {comp:?}"));
+            }
+            Ok(())
+        }
+        (DescKind::StorageImage { dim, arrayed, comp }, BindingFacts::Image { dim: d, arrayed: a, comp: c, storage_capable, .. }) => {
+            if !storage_capable {
+                return Err("view lacks storage usage".into());
+            }
+            if dim != d || arrayed != a {
+                return Err(format!("view shape {d:?}/arrayed={a} but the shader writes {dim:?}/arrayed={arrayed}"));
+            }
+            if comp != c {
+                return Err(format!("numeric class {c:?} but the shader stores as {comp:?}"));
+            }
+            Ok(())
+        }
+        (DescKind::StorageBuffer | DescKind::UniformBuffer, BindingFacts::Buffer { shader_offset, .. }) => {
+            if *shader_offset != 0 {
+                return Err(format!("native buffer carries shader offset {shader_offset}; the lowering does not add it"));
+            }
+            Ok(())
+        }
+        (DescKind::TexelBuffer { comp, .. }, BindingFacts::Buffer { texel_comp, shader_offset }) => {
+            if *shader_offset != 0 {
+                return Err(format!("native buffer carries shader offset {shader_offset}; a texel view has none"));
+            }
+            match texel_comp {
+                None => Err("typed access through an untyped buffer binding (no format)".into()),
+                Some(c) if c != comp => Err(format!("typed binding class {c:?} but the shader reads {comp:?}")),
+                Some(_) => Ok(()),
+            }
+        }
+        (DescKind::Sampler { .. }, _) => Ok(()),
+        (k, f) => Err(format!("descriptor {k:?} cannot be backed by {f:?}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sampler_fields_follow_prospero_layout() {
+        // clamp x = 2 (clamp to last texel), y = 0, z = 6; aniso ratio 2 (4x); compare func 3;
+        let w0 = 2 | (0 << 3) | (6 << 6) | (2 << 9) | (3 << 12);
+        let w2 = (1 << 20) | (1 << 22) | (2 << 26) | 0x100; // bilinear, linear mips, bias +1.0
+        let d = SamplerDesc::from_words([w0, (4 << 12) | 0x080, w2, 2 << 30]);
+        let p = d.params(false, false);
+        assert_eq!((p.address, p.mag_filter, p.min_filter, p.mipmap_mode), ([2, 0, 3], 1, 1, 1));
+        assert_eq!((p.compare_op, p.mip_lod_bias, p.border_color), (3, 1.0, 4));
+        assert_eq!((p.min_lod, p.max_lod), (0.5, 4.0 * 4096.0 / 256.0));
+        assert!(p.anisotropy.is_none());
+    }
+
+    #[test]
+    fn engine_join_matches_class_and_marks_unused() {
+        let img = |k: u16| ReflectedBinding {
+            origin: Origin { root: Root::UserDescriptor(k), chain: vec![], byte: 0, dynamic: false },
+            kind: DescKind::SampledImage { dim: ApiDim::D2, arrayed: false, ms: false, comp: Comp::Float },
+            writable: false,
+            want: EngineWant::Slot { ptr: u16::MAX, dword: k, class: EngineClass::ImageDesc32 },
+            first_pc: 0,
+            needs_stride: false,
+            format_from_binding: false,
+            sampler: None,
+            compare: false,
+            unnormalized: false,
+        };
+        let r = Reflection { bindings: vec![img(4)], sites: BTreeMap::new() };
+        let slots = [
+            EngineSlot { stage: 1, table: EngineTable::B, slot: 7, dword: 4 },
+            EngineSlot { stage: 1, table: EngineTable::A, slot: 0, dword: 8 },
+        ];
+        let m = bind_map(&r, 1, &slots).unwrap();
+        assert_eq!(m.slots.len(), 2);
+        assert!(matches!(m.slots[0].1, SlotPlan::Descriptor { binding: 0, vk_type: 2, .. }));
+        assert_eq!(m.slots[1].1, SlotPlan::Unused);
+        let bad = [EngineSlot { stage: 1, table: EngineTable::A, slot: 0, dword: 4 }];
+        assert!(matches!(bind_map(&r, 1, &bad), Err(BindError::ClassMismatch { .. })));
+        assert!(matches!(bind_map(&r, 1, &[]), Err(BindError::NoSlot { .. })));
+    }
+}

@@ -1,0 +1,570 @@
+//! Catalog/device-scoped Weathering recipes. Lower stage artifacts off the draw
+//! path, then prepare pipelines when the native render state is known.
+#![allow(dead_code)]
+
+use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use anyhow::{Context, Result, bail, ensure};
+use ash::{Device, vk};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
+use sv_shader::{ComputeIn, DescKind, Lowered, Options, Stage, StageInput, StageKey};
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
+pub(crate) enum Recipe {
+    Accumulate,
+    Classify,
+    Tiled(u8),
+    Mirror,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+enum Link {
+    Compute(StageId),
+    Graphics(StageId, StageId),
+}
+
+#[derive(Clone, Hash, PartialEq, Eq)]
+struct StageVariant {
+    id: StageId,
+    links: Vec<(u32, Option<u32>)>,
+}
+
+struct RecipeStages {
+    link: Link,
+    stages: Vec<Arc<Lowered>>,
+}
+
+/// Catalog generation is implicit: one cache per prepared FXDB mount. There
+/// are up to 128 tiled recipes, but stages are lowered once per stage id and
+/// exact link map. Keeping links in the pixel key avoids cross-VS IO reuse.
+pub(crate) struct Recipes {
+    ready: HashMap<Recipe, Result<RecipeStages>>,
+}
+
+fn registers(bytes: &[u8]) -> Vec<(u32, u32)> {
+    bytes
+        .chunks_exact(8)
+        .map(|p| {
+            let [a, b, c, d, e, f, g, h] = *<&[u8; 8]>::try_from(p).expect("8-byte register pair");
+            (
+                u32::from_le_bytes([a, b, c, d]),
+                u32::from_le_bytes([e, f, g, h]),
+            )
+        })
+        .collect()
+}
+
+fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
+    let id = variant.id;
+    let bytes = db.catalog().bytes();
+    let program = db
+        .stage(id)
+        .and_then(|stage| stage.program.as_ref())
+        .context("skipped Weathering stage")?;
+    let r = &program.reflection;
+    let context = registers(&bytes[r.context_registers.clone()]);
+    let reg = |address| context.iter().find(|r| r.0 == address).map_or(0, |r| r.1);
+    let (stage, wave32) = match id.family {
+        0 => (Stage::Primitive, reg(0x2d5) & 0x0040_0000 != 0),
+        1 => (Stage::Pixel, reg(0x1b6) & 0x8000 != 0),
+        5 => (
+            Stage::Compute,
+            r.compute
+                .as_ref()
+                .context("missing Weathering compute metadata")?
+                .dispatch_modifier
+                & 0x8000
+                != 0,
+        ),
+        _ => bail!("unexpected Weathering family {}", id.family),
+    };
+    let mut shader_registers = registers(&bytes[r.shader_registers.clone()]);
+    // PS input registers and routing are in the context-register bank. The
+    // lowerer's input list covers both; let actual shader values win aliases.
+    for (address, value) in context {
+        if !shader_registers.iter().any(|r| r.0 == address) {
+            shader_registers.push((address, value));
+        }
+    }
+    let compute = r.compute.as_ref().map(|m| ComputeIn {
+        workgroup: m.workgroup.map(u32::from),
+        lds_dwords: m.lds_dwords,
+        workgroup_id: m.workgroup_id,
+        workitem_id_components: m.workitem_id_components,
+        scratch_dwords_per_thread: u32::from(m.scratch_dwords_per_thread),
+    });
+    let opts = Options::default();
+    sv_shader::lower(
+        &StageInput {
+            key: StageKey {
+                family: id.family,
+                ordinal: id.ordinal,
+            },
+            stage,
+            code: &bytes[program.code.clone()],
+            wave32,
+            user_sgprs: r.user_data_dwords.end - r.user_data_dwords.start,
+            direct_user_dwords: r.direct_user_dwords,
+            srt_dwords: r.srt_dwords,
+            embedded_cb_dqw: r.embedded_constant_buffer_dqw,
+            inputs: r.inputs.iter().map(|s| s.0).collect(),
+            outputs: r.outputs.iter().map(|s| s.0).collect(),
+            interpolants: variant.links.clone(),
+            shader_registers,
+            compute,
+        },
+        &opts,
+    )
+    .with_context(|| format!("lower Weathering stage {}-{}", id.family, id.ordinal))
+}
+
+impl Recipes {
+    pub(crate) fn prepare(db: &EffectReadiness) -> Result<Self> {
+        let effect = db
+            .effect("weathering")
+            .context("Weathering FXDB effect missing")?;
+        let aux = db
+            .technique(effect, "Weathering")
+            .context("Weathering aux technique missing")?
+            .ordinal;
+        let tiled = db
+            .technique(effect, "TiledWeathering")
+            .context("Weathering bank missing")?
+            .ordinal;
+        let mut ready = HashMap::new();
+        let mut lowered = HashMap::new();
+        let mut stage = |id, links| {
+            let key = StageVariant { id, links };
+            let lowered: &Result<Arc<Lowered>, String> = lowered
+                .entry(key.clone())
+                .or_insert_with(|| lower(db, &key).map(Arc::new).map_err(|e| format!("{e:#}")));
+            lowered
+                .as_ref()
+                .cloned()
+                .map_err(|e| anyhow::anyhow!("{e}"))
+        };
+        for (recipe, technique, variation) in [
+            (Recipe::Accumulate, aux, 0),
+            (Recipe::Classify, aux, 3),
+            (Recipe::Mirror, aux, 2),
+        ]
+        .into_iter()
+        .chain((0..128).map(|i| (Recipe::Tiled(i), tiled, usize::from(i))))
+        {
+            let result = (|| {
+                let pass = effect
+                    .pass(technique, variation)
+                    .context("Weathering recipe missing")?;
+                match (&pass.stages, recipe) {
+                    (PassStages::Compute(id), Recipe::Accumulate | Recipe::Classify) => {
+                        let (ordinal, local) = if recipe == Recipe::Classify {
+                            (3146, [16, 16, 1])
+                        } else {
+                            (3145, [8, 8, 1])
+                        };
+                        ensure!(
+                            id.family == 5 && id.ordinal == ordinal,
+                            "Weathering compute stage link changed"
+                        );
+                        let code = stage(*id, vec![])?;
+                        ensure!(
+                            code.workgroup == Some(local),
+                            "Weathering compute workgroup changed"
+                        );
+                        Ok(RecipeStages {
+                            link: Link::Compute(*id),
+                            stages: vec![code],
+                        })
+                    }
+                    (
+                        PassStages::Graphics {
+                            vertex,
+                            fragment: Some(pixel),
+                            interpolants,
+                        },
+                        Recipe::Tiled(_) | Recipe::Mirror,
+                    ) => {
+                        ensure!(
+                            vertex.family == 0 && pixel.family == 1,
+                            "Weathering graphics families changed"
+                        );
+                        ensure!(
+                            recipe != Recipe::Mirror
+                                || (vertex.ordinal, pixel.ordinal) == (303, 6977),
+                            "Weathering mirror link changed"
+                        );
+                        let links = interpolants
+                            .iter()
+                            .map(|p| (p.fragment_input.0, p.vertex_output.map(|s| s.0)))
+                            .collect();
+                        let vs = stage(*vertex, vec![]);
+                        let ps = stage(*pixel, links);
+                        Ok(RecipeStages {
+                            link: Link::Graphics(*vertex, *pixel),
+                            stages: vec![vs?, ps?],
+                        })
+                    }
+                    _ => bail!("unexpected Weathering recipe stage link"),
+                }
+            })();
+            ready.insert(recipe, result);
+        }
+        Ok(Self { ready })
+    }
+
+    fn get(&self, recipe: Recipe) -> Result<&RecipeStages> {
+        self.ready
+            .get(&recipe)
+            .context("unknown Weathering recipe")?
+            .as_ref()
+            .map_err(|e| anyhow::anyhow!("Weathering {recipe:?}: {e:#}"))
+    }
+}
+
+#[derive(Clone, Hash, PartialEq, Eq)]
+enum PipelineKey<K> {
+    Compute(StageId),
+    Graphics(Recipe, StageId, StageId, K),
+}
+
+/// `K` is the caller's full immutable native graphics state, not a recycled
+/// guest pointer (must account for blend/depth/raster, all attachment formats,
+/// samples, topology and vertex input). Publish the resulting Arc before draw.
+pub(crate) struct PipelineCache<K> {
+    device: Device,
+    subgroup: u32,
+    limits: vk::PhysicalDeviceLimits,
+    recipes: Arc<Recipes>,
+    pipelines: HashMap<PipelineKey<K>, Arc<Pipeline>>,
+}
+
+pub(crate) struct StageAbi {
+    pub(crate) lowered: Arc<Lowered>,
+    pub(crate) set: u32,
+    pub(crate) push_offset: u32,
+}
+
+pub(crate) struct Pipeline {
+    device: Device,
+    pub(crate) recipe: Recipe,
+    pub(crate) pipeline: vk::Pipeline,
+    pub(crate) layout: vk::PipelineLayout,
+    pub(crate) sets: Vec<vk::DescriptorSetLayout>,
+    pub(crate) stages: Vec<StageAbi>,
+}
+
+impl Drop for Pipeline {
+    fn drop(&mut self) {
+        unsafe {
+            self.device.destroy_pipeline(self.pipeline, None);
+            self.device.destroy_pipeline_layout(self.layout, None);
+            for &set in &self.sets {
+                self.device.destroy_descriptor_set_layout(set, None);
+            }
+        }
+    }
+}
+
+fn descriptor(kind: &DescKind) -> vk::DescriptorType {
+    use vk::DescriptorType as T;
+    match kind {
+        DescKind::StorageBuffer => T::STORAGE_BUFFER,
+        DescKind::UniformBuffer => T::UNIFORM_BUFFER,
+        DescKind::SampledImage { .. } => T::SAMPLED_IMAGE,
+        DescKind::StorageImage { .. } => T::STORAGE_IMAGE,
+        DescKind::Sampler { .. } => T::SAMPLER,
+        DescKind::TexelBuffer { storage: true, .. } => T::STORAGE_TEXEL_BUFFER,
+        DescKind::TexelBuffer { storage: false, .. } => T::UNIFORM_TEXEL_BUFFER,
+    }
+}
+
+// General lowerer emits direct OpDecorate / OpMemberDecorate and one push
+// block. Isolate VS and PS set numbers and push spans so binding zero and
+// user SGPR zero can represent different engine resources in each stage.
+fn relocate(stage: &StageAbi) -> Result<Vec<u32>> {
+    let mut code = stage.lowered.spirv.clone();
+    ensure!(
+        code.len() >= 5 && code[0] == 0x0723_0203,
+        "Weathering SPIR-V header missing"
+    );
+    let mut at = 5;
+    let mut instructions = Vec::new();
+    let mut push_structures = BTreeMap::new();
+    let mut push_ptr = None;
+    while at < code.len() {
+        let n = (code[at] >> 16) as usize;
+        ensure!(
+            n != 0 && n <= code.len() - at,
+            "Weathering SPIR-V instruction truncated"
+        );
+        let op = code[at] & 0xffff;
+        instructions.push((at, op, n));
+        if op == 32 && n == 4 && code[at + 2] == 9 {
+            push_structures.insert(code[at + 1], code[at + 3]);
+        }
+        if op == 59 && n >= 4 && code[at + 3] == 9 {
+            ensure!(
+                push_ptr.replace(code[at + 1]).is_none(),
+                "multiple Weathering push blocks"
+            );
+        }
+        at += n;
+    }
+    let push = push_ptr.and_then(|id| push_structures.get(&id).copied());
+    let mut offsets = 0;
+    for (at, op, n) in instructions {
+        if op == 71 && n == 4 && code[at + 2] == 34 {
+            ensure!(
+                code[at + 3] == 0,
+                "Weathering stage descriptor sets must start at zero"
+            );
+            code[at + 3] = stage.set;
+        } else if op == 72 && n == 5 && code[at + 3] == 35 && push == Some(code[at + 1]) {
+            code[at + 4] = code[at + 4]
+                .checked_add(stage.push_offset)
+                .context("Weathering SPIR-V push offset overflow")?;
+            offsets += 1;
+        }
+    }
+    ensure!(
+        stage.lowered.push.dwords == 0 || offsets != 0,
+        "Weathering push reflection has no SPIR-V member offsets"
+    );
+    Ok(code)
+}
+
+struct Module<'a>(&'a Device, vk::ShaderModule);
+impl Drop for Module<'_> {
+    fn drop(&mut self) {
+        unsafe {
+            self.0.destroy_shader_module(self.1, None);
+        }
+    }
+}
+
+impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
+    pub(crate) fn new(
+        device: &Device,
+        subgroup: u32,
+        limits: vk::PhysicalDeviceLimits,
+        recipes: Arc<Recipes>,
+    ) -> Self {
+        Self {
+            device: device.clone(),
+            subgroup,
+            limits,
+            recipes,
+            pipelines: HashMap::new(),
+        }
+    }
+
+    /// # Safety
+    /// Cache/device must retire after all command leases. Supplied subgroup
+    /// properties must be from this logical device and its enabled features.
+    pub(crate) unsafe fn prepare_compute(&mut self, recipe: Recipe) -> Result<Arc<Pipeline>> {
+        let stages = self.recipes.get(recipe)?;
+        let Link::Compute(id) = stages.link else {
+            bail!("expected a Weathering compute recipe");
+        };
+        let local = stages.stages[0]
+            .workgroup
+            .context("missing Weathering local size")?;
+        ensure!(
+            local
+                .into_iter()
+                .zip(self.limits.max_compute_work_group_size)
+                .all(|(n, max)| n != 0 && n <= max)
+                && local.iter().product::<u32>() <= self.limits.max_compute_work_group_invocations,
+            "Weathering workgroup exceeds device limits"
+        );
+        let key = PipelineKey::Compute(id);
+        if let Some(found) = self.pipelines.get(&key) {
+            return Ok(found.clone());
+        }
+        let mut pipeline = self.layout(recipe, stages, &[vk::ShaderStageFlags::COMPUTE])?;
+        let modules = pipeline.modules()?;
+        let infos = [vk::ComputePipelineCreateInfo::default()
+            .layout(pipeline.layout)
+            .stage(shader(vk::ShaderStageFlags::COMPUTE, modules[0].1))];
+        let handle = one(&self.device, unsafe {
+            self.device
+                .create_compute_pipelines(vk::PipelineCache::null(), &infos, None)
+        })?;
+        drop(modules);
+        pipeline.pipeline = handle;
+        let pipeline = Arc::new(pipeline);
+        self.pipelines.insert(key, pipeline.clone());
+        Ok(pipeline)
+    }
+
+    /// # Safety
+    /// A native state producer prepares `fixed` for dynamic rendering with the
+    /// exact `state` key. All pointed-to state is valid until Vulkan returns;
+    /// the attached formats and vertex input match the reflected VS/PS.
+    pub(crate) unsafe fn prepare_graphics(
+        &mut self,
+        recipe: Recipe,
+        state: K,
+        fixed: vk::GraphicsPipelineCreateInfo<'_>,
+    ) -> Result<Arc<Pipeline>> {
+        let stages = self.recipes.get(recipe)?;
+        let Link::Graphics(vs, ps) = stages.link else {
+            bail!("expected a Weathering graphics recipe");
+        };
+        let key = PipelineKey::Graphics(recipe, vs, ps, state);
+        if let Some(found) = self.pipelines.get(&key) {
+            return Ok(found.clone());
+        }
+        let flags = [vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT];
+        let mut pipeline = self.layout(recipe, stages, &flags)?;
+        let modules = pipeline.modules()?;
+        let stages = [
+            shader(flags[0], modules[0].1),
+            shader(flags[1], modules[1].1),
+        ];
+        let infos = [fixed.layout(pipeline.layout).stages(&stages)];
+        let handle = one(&self.device, unsafe {
+            self.device
+                .create_graphics_pipelines(vk::PipelineCache::null(), &infos, None)
+        })?;
+        drop(modules);
+        pipeline.pipeline = handle;
+        let pipeline = Arc::new(pipeline);
+        self.pipelines.insert(key, pipeline.clone());
+        Ok(pipeline)
+    }
+
+    fn layout(
+        &self,
+        recipe: Recipe,
+        stages: &RecipeStages,
+        flags: &[vk::ShaderStageFlags],
+    ) -> Result<Pipeline> {
+        let mut out = Pipeline {
+            device: self.device.clone(),
+            recipe,
+            pipeline: vk::Pipeline::null(),
+            layout: vk::PipelineLayout::null(),
+            sets: vec![],
+            stages: vec![],
+        };
+        let mut offset = 0_u32;
+        let mut pushes = Vec::new();
+        for (index, (lowered, &stage)) in stages.stages.iter().zip(flags).enumerate() {
+            ensure!(
+                lowered
+                    .required_subgroup_size
+                    .is_none_or(|required| required == self.subgroup),
+                "Weathering shader requires unsupported subgroup size"
+            );
+            let mut bindings = BTreeMap::new();
+            for d in &lowered.descriptors {
+                ensure!(
+                    d.set == 0
+                        && bindings
+                            .insert(
+                                d.binding,
+                                vk::DescriptorSetLayoutBinding::default()
+                                    .binding(d.binding)
+                                    .descriptor_count(1)
+                                    .descriptor_type(descriptor(&d.kind))
+                                    .stage_flags(stage)
+                            )
+                            .is_none(),
+                    "unsupported Weathering descriptor reflection"
+                );
+            }
+            let bindings: Vec<_> = bindings.into_values().collect();
+            out.sets.push(unsafe {
+                self.device.create_descriptor_set_layout(
+                    &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+                    None,
+                )
+            }?);
+            out.stages.push(StageAbi {
+                lowered: lowered.clone(),
+                set: index as u32,
+                push_offset: offset,
+            });
+            let size = lowered
+                .push
+                .dwords
+                .checked_mul(4)
+                .context("Weathering push size overflow")?;
+            if size != 0 {
+                pushes.push(
+                    vk::PushConstantRange::default()
+                        .stage_flags(stage)
+                        .offset(offset)
+                        .size(size),
+                );
+                offset = offset
+                    .checked_add(size)
+                    .context("Weathering push offset overflow")?;
+            }
+        }
+        ensure!(
+            offset <= self.limits.max_push_constants_size,
+            "Weathering stages exceed push constant limit"
+        );
+        out.layout = unsafe {
+            self.device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default()
+                    .set_layouts(&out.sets)
+                    .push_constant_ranges(&pushes),
+                None,
+            )
+        }?;
+        Ok(out)
+    }
+}
+
+impl Pipeline {
+    pub(crate) fn on_device(&self, device: &Device) -> bool {
+        self.device.handle() == device.handle()
+    }
+
+    fn modules(&self) -> Result<Vec<Module<'_>>> {
+        self.stages
+            .iter()
+            .map(|stage| {
+                let code = relocate(stage)?;
+                let handle = unsafe {
+                    self.device.create_shader_module(
+                        &vk::ShaderModuleCreateInfo::default().code(&code),
+                        None,
+                    )
+                }?;
+                Ok(Module(&self.device, handle))
+            })
+            .collect()
+    }
+}
+
+fn shader(
+    stage: vk::ShaderStageFlags,
+    module: vk::ShaderModule,
+) -> vk::PipelineShaderStageCreateInfo<'static> {
+    vk::PipelineShaderStageCreateInfo::default()
+        .stage(stage)
+        .module(module)
+        .name(c"main")
+}
+fn one(
+    device: &Device,
+    result: std::result::Result<Vec<vk::Pipeline>, (Vec<vk::Pipeline>, vk::Result)>,
+) -> Result<vk::Pipeline> {
+    match result {
+        Ok(p) => p.first().copied().context("missing Weathering pipeline"),
+        Err((partial, error)) => {
+            for p in partial {
+                unsafe {
+                    device.destroy_pipeline(p, None);
+                }
+            }
+            Err(error).context("create Weathering pipeline")
+        }
+    }
+}
