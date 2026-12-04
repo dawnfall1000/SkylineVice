@@ -17,6 +17,7 @@ sv-core = { path = "../sv-core" }
 sv-vkcore = { path = "../sv-vkcore" }
 sv-stream-bridge = { path = "../sv-stream-bridge" }
 sv-effects = { path = "../sv-effects" }
+sv-shader = { path = "../sv-shader" }
 sv-frame = { path = "../sv-frame" }
 sv-input-remap = { path = "../sv-input-remap", features = ["c-abi"] }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }

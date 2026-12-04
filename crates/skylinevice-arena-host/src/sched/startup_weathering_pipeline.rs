@@ -2,7 +2,7 @@
 //! No descriptor allocation, recording, or guest publication on this path.
 
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_output::startup_row180_weathering3::indirect_args;
+use crate::startup_output::startup_row180_weathering3::{indirect_args, weathering_recipes::Recipes};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex};
@@ -13,6 +13,7 @@ mod fullscreen;
 pub(crate) struct PreparedShaders {
     generator: Result<Arc<GeneratorPipeline>>,
     common_vs: Result<Arc<[u32]>>,
+    recipes: Result<Arc<Recipes>>,
 }
 
 static PREPARED: Mutex<Option<(usize, PreparedShaders)>> = Mutex::new(None);
@@ -145,6 +146,7 @@ pub(crate) fn prepare(readiness: &EffectReadiness) -> PreparedShaders {
     PreparedShaders {
         generator,
         common_vs,
+        recipes: Recipes::prepare(readiness).map(Arc::new),
     }
 }
 
@@ -201,6 +203,13 @@ pub(crate) fn common_vs(image: usize) -> Result<Arc<[u32]>> {
             .as_ref()
             .cloned()
             .map_err(|error| anyhow::anyhow!("{error:#}"))
+    })
+}
+
+#[allow(dead_code)] // requested by the native configuration producer before recording
+pub(crate) fn recipes(image: usize) -> Result<Arc<Recipes>> {
+    with_prepared(image, |shaders| {
+        shaders.recipes.as_ref().cloned().map_err(|error| anyhow::anyhow!("{error:#}"))
     })
 }
 
