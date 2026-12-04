@@ -90,7 +90,8 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
         .enumerate()
         .rfind(|(_, i)| mov64(i) && i.w[0] & 255 == EXEC)?;
     let saved = i.sdst7();
-    if saved > 104 || saved & 1 != 0 {
+    // r44-k3: the exact EXEC is commonly saved in VCC (`s_mov_b64 vcc, exec`), a lane-mask pair like any SGPR pair
+    if (saved > 104 && saved != crate::ctx::VCC) || saved & 1 != 0 {
         return None;
     }
     // Later re-expansions must be `s_wqm_b64 exec, saved`; the proof (`exec::prove`) additionally requires `saved`
