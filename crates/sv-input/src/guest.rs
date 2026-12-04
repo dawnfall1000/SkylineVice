@@ -29,7 +29,7 @@ pub(crate) fn prepare() {
 /// Engine-boundary call trace for the menu-path witness boot. On when
 /// `SV_INPUT_TRACE=1` or `SKYLINEVICE_TRACE_WITNESS=1`; off, each call pays one relaxed load.
 /// Every site has its own small budget so the log proves reach without flooding it.
-fn tracing() -> bool {
+pub(crate) fn tracing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         ["SV_INPUT_TRACE", "SKYLINEVICE_TRACE_WITNESS"]
