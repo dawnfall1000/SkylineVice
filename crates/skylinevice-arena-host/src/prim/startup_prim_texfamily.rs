@@ -428,6 +428,9 @@ pub(crate) struct NativeImage {
     pub swizzle: vk::ComponentMapping,
     views: Mutex<Vec<vk::ImageView>>,
     placement: Option<BorrowedPlacement>,
+    /// Externally owned image (r53-z1 engine default slots): the lease keeps the owner's image,
+    /// memory and sampled view alive; this record only destroys views it created itself.
+    borrowed: Option<Arc<dyn Send + Sync>>,
 }
 impl Drop for NativeImage {
     fn drop(&mut self) {
@@ -435,8 +438,10 @@ impl Drop for NativeImage {
             for v in self.views.lock().unwrap().drain(..) {
                 self.dev.destroy_image_view(v, None);
             }
-            self.dev.destroy_image(self.image, None);
-            self.dev.free_memory(self.memory, None);
+            if self.borrowed.is_none() {
+                self.dev.destroy_image(self.image, None);
+                self.dev.free_memory(self.memory, None);
+            }
         }
     }
 }
@@ -967,6 +972,7 @@ fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
             swizzle,
             views: Mutex::new(Vec::new()),
             placement: None,
+            borrowed: None,
         }))
     })
 }
@@ -1290,6 +1296,151 @@ unsafe fn build_fresh_backing(
         });
         Ok((DONE, p))
     }
+}
+
+/// Stock-call inputs of a `01BC7E10` constructor whose Vulkan image already has a native owner
+/// (r53-z1: the 21 engine default slots built by `skylinevice_publish_default_texture`). Field
+/// meaning is exactly [`BackingArgs`] for `WHICH_COLOR_BACKING`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InlineBackingArgs {
+    pub tag: usize,
+    pub desc: usize,
+    pub a3: u8,
+    pub flags: u32,
+    pub init_a5: u8,
+    pub plus76: u16,
+    pub clear: usize,
+    pub cfg: usize,
+    pub ptr32: usize,
+    pub existing: usize,
+}
+
+/// A completed, externally owned sampled image (and its whole-resource view) to publish through
+/// this registry. `keep` is the owner's lease; it outlives every record that borrows the image.
+pub(crate) struct BorrowedImage {
+    pub dev: Device,
+    pub image: vk::Image,
+    pub view: vk::ImageView,
+    pub format: vk::Format,
+    pub extent: vk::Extent3D,
+    pub layers: u32,
+    pub usage: vk::ImageUsageFlags,
+    pub keep: Arc<dyn Send + Sync>,
+}
+
+/// Publish the stock CPU shape of a usage-8 `01BC7E10` backing (96-byte backing, vtable
+/// `0A398C50`, `+40` -> inline sampled view at `+96`, view `+24` = this registry's token) for an
+/// image another native owner already uploaded. Same guest writes as [`build_fresh_backing`],
+/// without creating or uploading an image. Inputs outside the admitted default shape are refused
+/// before any guest write. Returns the backing address.
+///
+/// # Safety
+/// `image` is the title image base; `a.desc` / `a.cfg` / `a.clear` are the stock live inputs.
+pub(crate) unsafe fn register_borrowed_inline_backing(
+    image: usize, a: InlineBackingArgs, b: BorrowedImage,
+) -> Result<usize> {
+    unsafe {
+        anyhow::ensure!(
+            a.desc != 0 && a.existing == 0 && a.flags & 8 != 0 && a.flags & 0x60 == 0,
+            "borrowed backing outside the inline-view default shape (flags {:#x}, existing {:#x})",
+            a.flags, a.existing
+        );
+        let d = read_desc(a.desc);
+        anyhow::ensure!(desc_valid(&d) && d.samples == 0 && d.mips == 1, "borrowed backing description {d:?}");
+        let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
+        let bpe = bytes_per_element(d.fmt, table_entry);
+        let elements = linear_elements(&d).filter(|_| d.fmt != 0 && bpe != 0).context("borrowed backing element count")?;
+        let mapped = engine_format_to_vk_mapped(d.fmt, 0).context("borrowed backing engine format")?;
+        anyhow::ensure!(
+            mapped.format == b.format && is_identity(mapped.swizzle),
+            "borrowed image format {:?} does not match engine format {:#x}", b.format, d.fmt
+        );
+        let mut req = ViewReq { w0: a.plus76 as u32, first_mip: 0, mips: 0xF, first_layer: 0, layers: 0xFFF, w5: 0, b24: matches!(d.fmt, 20 | 36 | 55 | 118) as u8, ty: 0, fmt: 0 };
+        normalize_view_request(&d, &mut req);
+        let (ty, k4) = view_type_kind(&d, 0);
+        let vt = vk_view_type(ty).context("borrowed backing inline view type")?;
+        let scale = if matches!(vt, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) { 6 } else { 1 };
+        let (fl, nl) = if vt == vk::ImageViewType::TYPE_3D { (0, 1) } else { (req.first_layer * scale, req.layers.max(1) * scale) };
+        let range = ViewRange { view_type: vt, first_mip: req.first_mip, mips: req.mips.max(1), first_layer: fl, layers: nl };
+        anyhow::ensure!(
+            range.first_mip == 0 && range.first_layer == 0 && (vt == vk::ImageViewType::TYPE_3D || range.layers == b.layers),
+            "borrowed inline view range does not cover the owner's whole view"
+        );
+        let native = Arc::new(NativeImage {
+            dev: b.dev,
+            image: b.image,
+            memory: vk::DeviceMemory::null(),
+            format: b.format,
+            extent: b.extent,
+            mips: 1,
+            layers: b.layers,
+            depth: false,
+            usage: b.usage,
+            swizzle: vk::ComponentMapping::default(),
+            views: Mutex::new(Vec::new()),
+            placement: None,
+            borrowed: Some(b.keep),
+        });
+        let args = BackingArgs {
+            tag: a.tag, desc: a.desc, a3: a.a3, flags: a.flags, init_a5: a.init_a5, plus76: a.plus76,
+            clear: a.clear, cfg: a.cfg, ptr32: a.ptr32, existing: 0, storage_borrowed: false,
+        };
+        let size = 96 + 32;
+        let p = engine_alloc(image, size, 8).context("engine allocator unavailable for default backing")?;
+        let tag_node = if a.tag != 0 {
+            match engine_alloc(image, 16, 16) {
+                Some(n) => Some(n),
+                None => anyhow::bail!("engine allocator refused the default backing tag node (backing {p:#x} leaked to the engine heap)"),
+            }
+        } else {
+            None
+        };
+        std::ptr::write_bytes(p as *mut u8, 0, size);
+        wr::<u64>(p, g(image, VT_BACKING) as u64);
+        wr::<u16>(p + 60, 1);
+        wr::<u8>(p + 66, 1);
+        wr::<u32>(p + 62, 0x00FF_0001);
+        wr::<u32>(p + 80, u32::MAX);
+        if let Some(n) = tag_node {
+            wr::<u64>(n, 5);
+            wr::<u64>(n + 8, a.tag as u64);
+            wr::<u64>(p + 48, n as u64);
+        }
+        wr::<u32>(p + 72, if a.ptr32 != 0 { rd(a.ptr32) } else { 0 });
+        write_entry_fields(p, &args, elements, bpe);
+        let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
+        let backing = Arc::new(NativeBacking { image: native.clone(), desc: d, generation, clear: [0.0; 4] });
+        let states = initial_states(image, &args, &d);
+        let rec = p + 96;
+        wr::<u64>(rec, g(image, VT_VIEW) as u64);
+        wr::<u64>(rec + 8, p as u64);
+        wr::<u16>(rec + 16, 532);
+        wr::<u8>(rec + 16, (16 * ty) | k4);
+        wr::<u32>(rec + 18, u32::MAX);
+        wr::<u16>(rec + 22, u16::MAX);
+        let tok = new_token(Role::Sampled, p, rec, b.view, generation);
+        wr::<u64>(rec + 24, &*tok as *const Token as u64);
+        wr::<u64>(p + 40, rec as u64);
+        let record = Record { role: Role::Sampled, backing: p, view: b.view, image: native, range, token: tok };
+        with_bank(image, |bank| {
+            bank.backings.insert(p, backing);
+            bank.states.insert(p, StateBlock { states, generation });
+            bank.records.insert(rec, record);
+        });
+        Ok(p)
+    }
+}
+
+/// Live records of `image` whose token satisfies `pred` (the token is never dereferenced here).
+/// Used by heap-index readers that only hold `(token - [0E7911F8]) >> 5`.
+pub(crate) fn records_with_token(image: usize, mut pred: impl FnMut(usize) -> bool) -> Vec<(usize, usize)> {
+    with_bank(image, |b| {
+        b.records
+            .iter()
+            .map(|(&rec, r)| (rec, &*r.token as *const Token as usize))
+            .filter(|&(_, token)| pred(token))
+            .collect()
+    })
 }
 
 /// Stock `01BC7E10` existing-backing arm (`a11 != 0`), for a backing this owner created: the same

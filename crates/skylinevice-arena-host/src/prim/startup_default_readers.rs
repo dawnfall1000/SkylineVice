@@ -9,6 +9,9 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::{collections::BTreeSet, sync::Arc};
 
+#[path = "startup_default_slots.rs"]
+pub(crate) mod slots;
+
 const PE_SHIFT: usize = 0x10000;
 const TRANSPARENT_BLACK: usize = 0x0e77_d1f8;
 const TRANSPARENT_BLACK_VIEW: u32 = 0x0e3d_1cc4;
@@ -137,6 +140,12 @@ pub unsafe extern "sysv64" fn skylinevice_apply_default_reader(
     let apply = || -> Result<u32> {
         ensure!(image != 0, "missing image");
         let stock = unsafe { guest::<usize>(image, TRANSPARENT_BLACK) };
+        // r53-z1: the slot now holds this owner's stock-shaped object, not a stock backing.
+        let stock = if slots::is_default_backing(image, TRANSPARENT_BLACK as u32, stock) {
+            0
+        } else {
+            stock
+        };
         let mut guard = ARCHIVE_STARTUP
             .lock()
             .map_err(|_| anyhow::anyhow!("poisoned default owner"))?;

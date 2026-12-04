@@ -511,8 +511,15 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
             } else {
                 u64::from(unsafe { consumer.cast::<u32>().read_unaligned() })
             };
+            // r53-z1: the slot may hold this owner's stock-shaped default object.
             ensure!(
-                backing == 0 && consumer == 0,
+                (backing == 0
+                    || default_readers::slots::is_default_backing(
+                        image as usize,
+                        request.backing_global,
+                        backing as usize,
+                    ))
+                    && consumer == 0,
                 "noncold default tail view identity at ELF {:#x}",
                 request.consumer_global
             );
@@ -612,7 +619,19 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
                 early_im_published: false,
             });
             Ok(())
-        })
+        })?;
+        // r53-z1: stock 01BC4DA3..4E50 publications from the published default objects.
+        let pairs = TAIL_TEXTURE_SOURCES.map(|request| {
+            (
+                request.backing_global,
+                request.consumer_global,
+                request.shape == TailTextureShape::D1,
+            )
+        });
+        let written =
+            unsafe { default_readers::slots::publish_tail_consumers(image as usize, &pairs)? };
+        eprintln!("SkylineVice published {written}/7 default tail consumer cells from native default objects");
+        Ok(())
     })
 }
 
@@ -1458,12 +1477,46 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
                 view != vk::ImageView::null(),
                 "sampled-default view unavailable"
             );
-            archive.composition.default_textures.push(Arc::new(texture));
+            let texture = Arc::new(texture);
+            archive.composition.default_textures.push(texture.clone());
             eprintln!(
                 "SkylineVice published sampled default {index} key {key:016x}, kind {}, {format:?}, {texel:02x?}, view {view:?}, after renderer queue fence ({byte_len} bytes, {} layer/depth units)",
                 spec.kind, spec.layers
             );
-            Ok(())
+            Ok((texture, spec.guest_slot, format, u32::from(spec.width), u32::from(spec.layers)))
+        })
+        .map(|(texture, guest_slot, format, width, layers)| {
+            // r53-z1: publish the stock object shape of this constructor call (outside the
+            // archive lock). A refusal leaves the slot null exactly as before.
+            let call = default_readers::slots::DefaultCall {
+                key,
+                descriptor: descriptor as usize,
+                reuse,
+                mode,
+                source: source as usize,
+                usage,
+                outgoing: unsafe { [0, 1, 2, 3].map(|i| outgoing.add(i).read_unaligned()) },
+            };
+            let slot = (guest_slot - 0x10000) as u32;
+            match unsafe {
+                default_readers::slots::publish_default_slot(
+                    image as usize,
+                    slot,
+                    &call,
+                    &texture,
+                    format,
+                    vk::Extent3D { width, height: 1, depth: 1 },
+                    layers,
+                )
+            } {
+                Ok(backing) => eprintln!(
+                    "SkylineVice published default slot {slot:#x} object {backing:#x} (inline view {:#x})",
+                    backing + 0x60
+                ),
+                Err(error) => {
+                    eprintln!("SkylineVice default slot {slot:#x} stays null: {error:#}")
+                }
+            }
         })
     })
 }
