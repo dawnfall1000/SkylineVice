@@ -2,6 +2,9 @@
 mapping against the real Rust owner, and created resources on the actual Vulkan device. No boot.
 
     py -3.12 test_ps5_prim_texfamily.py <eboot.elf> <baseline retail.exe> [staged retail.exe]
+
+Set SKYLINEVICE_TEXFAMILY_FIXTURE_DEPS to a Cargo release deps directory,
+or CARGO_TARGET_DIR to the target root used for the release build.
 """
 
 from pathlib import Path as _SV_Path
@@ -19,6 +22,7 @@ if str(_SV_START) not in _SV_sys.path:
 
 import ctypes as C
 from pathlib import Path
+import json
 import os
 import struct
 import subprocess
@@ -30,9 +34,6 @@ from tests.sched.test_ps5_row180_nested_subsurface import readers
 ROOT = _SV_ROOT
 SRC = ROOT / "crates/skylinevice-arena-host/src"
 OUT = Path(os.environ.get("SKYLINEVICE_TEXFAMILY_FIXTURE_OUT", ROOT / "target/wk-prim-texfamily"))
-DEPS = Path(os.environ.get("SKYLINEVICE_TEXFAMILY_FIXTURE_DEPS", ROOT / "target/arena-host/release/deps"))
-ASH = DEPS / "libash-1a73d902eb6b27d5.rlib"
-ANYHOW = DEPS / "libanyhow-f75d33db06c286de.rlib"
 pe = lambda elf: elf + 0x10000
 SCENE, IAT, WORK = 0x10010000, 0x10020000, 0x10030000
 HEAD = "554889e54157"
@@ -225,7 +226,64 @@ pub unsafe extern "sysv64" fn fixture_normalized_abi(image: usize, frame: *mut u
 """
 
 
+def find_rlib(deps: Path, crate: str, features: set[str]) -> Path:
+    candidates = []
+    for rlib in deps.glob(f"lib{crate}-*.rlib"):
+        if not rlib.is_file():
+            continue
+        fingerprint = deps.parent / ".fingerprint" / rlib.stem[3:] / f"lib-{crate}.json"
+        try:
+            enabled = set(json.loads(json.loads(fingerprint.read_text(encoding="utf-8"))["features"]))
+        except FileNotFoundError:
+            enabled = None  # An explicitly supplied deps directory may have been copied alone.
+        if enabled is None or features <= enabled:
+            candidates.append((enabled is not None, rlib))
+    if not candidates or (len(candidates) > 1 and not any(known for known, _ in candidates)):
+        raise FileNotFoundError(
+            f"no unambiguous lib{crate}-*.rlib with features {sorted(features)} in {deps}"
+        )
+    # Prefer Cargo-confirmed features, then the newest build in this profile.
+    return max(candidates, key=lambda pair: (pair[0], pair[1].stat().st_mtime_ns, pair[1].name))[1]
+
+
+def fixture_rlibs() -> tuple[Path, Path, Path]:
+    override = os.environ.get("SKYLINEVICE_TEXFAMILY_FIXTURE_DEPS")
+    cargo_target = os.environ.get("CARGO_TARGET_DIR")
+    if override:
+        dirs = [Path(override)]
+    elif cargo_target:
+        dirs = [Path(cargo_target) / "release/deps"]
+    else:
+        targets = [ROOT / "target"]
+        try:
+            common = subprocess.check_output(
+                ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                cwd=ROOT, stderr=subprocess.DEVNULL, text=True,
+            ).strip()
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            pass  # The fixture can also run from an exported source tree.
+        else:
+            common_git = Path(common)
+            if common_git.name == ".git":
+                targets.append(common_git.parent / "target")
+        dirs = [target / layout for layout in ("wk-r21/release/deps", "release/deps", "arena-host/release/deps")
+                for target in targets]
+
+    errors = []
+    for deps in dict.fromkeys(path.resolve() for path in dirs):
+        try:
+            return deps, find_rlib(deps, "ash", {"loaded", "debug"}), find_rlib(deps, "anyhow", {"std"})
+        except FileNotFoundError as exc:
+            errors.append(str(exc))
+    raise FileNotFoundError(
+        "Build the arena host in release mode, then set SKYLINEVICE_TEXFAMILY_FIXTURE_DEPS "
+        "to its release/deps directory or CARGO_TARGET_DIR to its target root.\n"
+        + "\n".join(errors)
+    )
+
+
 def compile_fixture():
+    deps, ash, anyhow = fixture_rlibs()
     OUT.mkdir(parents=True, exist_ok=True)
     rs, dll = OUT / "texfamily_fixture.rs", OUT / "texfamily_fixture.dll"
     rs.write_text(
@@ -237,7 +295,7 @@ def compile_fixture():
         encoding="utf-8",
     )
     subprocess.run(["rustc", "--edition=2024", "--crate-type=cdylib", "-C", "panic=unwind", "-O", str(rs),
-                    "-L", f"dependency={DEPS}", "--extern", f"ash={ASH}", "--extern", f"anyhow={ANYHOW}",
+                    "-L", f"dependency={deps}", "--extern", f"ash={ash}", "--extern", f"anyhow={anyhow}",
                     "-o", str(dll)], check=True)
     return dll
 
