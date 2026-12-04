@@ -290,6 +290,8 @@ mod startup_reader_draws;
 // r51-s9: host bind check for sv-shader single-sample contract modules + hand-lowerer audit.
 #[path = "prim/startup_sv_pixel_binding.rs"]
 mod startup_sv_pixel_binding;
+#[path = "prim/startup_terrain_raster.rs"]
+mod startup_terrain_raster;
 #[path = "ui/startup_menu_variant_layout.rs"]
 mod startup_menu_variant_layout;
 #[path = "abi/startup_heap_slab_retire.rs"]

@@ -17,7 +17,9 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 
 EXPORTS = (b"skylinevice_row181_terrain_copy", b"skylinevice_dispatch_texture_compression")
-COMPRESSION = ((0x03745536, "e8a5070000"), (0x02BB7577, "e864e7b800"))
+# r53-g5: 0354CEE6 is the per-frame BA20 compression call (three page sources per frame inside
+# UpdateTerrainVirtualTextureState); it shares the register convention rdi=job rsi=src edx=mip rcx=override.
+COMPRESSION = ((0x03745536, "e8a5070000"), (0x02BB7577, "e864e7b800"), (0x0354CEE6, "e8f58d1f00"))
 WARMUP = ((0x03745721, "e8da51b2fc"), (0x03745CA4, "e8574cb2fc"))
 FRAME = (0x0354D139, "e8c2d7d1fc")
 WINDOWS = WARMUP + (FRAME,)

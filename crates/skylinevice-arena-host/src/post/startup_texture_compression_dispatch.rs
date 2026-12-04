@@ -13,6 +13,8 @@ const SHIFT: usize = 0x10000;
 const ATLAS: usize = 0x0C36_BA20;
 const ATLAS_VIEW_VECTOR: usize = 0x0C36_BA38;
 const WARMUP_SOURCE: usize = 0x0C36_B9F0;
+/// Return address of the per-frame call at ELF 0354CEE6 (`UpdateTerrainVirtualTextureState`).
+const FRAME_CALLER: u32 = 0x0354_CEEB;
 const STATIC_SAMPLER: [u32; 4] = [146, 16_773_120, 83_886_080, 0];
 const CS: vk::ShaderStageFlags = vk::ShaderStageFlags::COMPUTE;
 const TYPES: [vk::DescriptorType; 4] = [
@@ -234,6 +236,19 @@ unsafe fn get<T: Copy>(p: usize) -> T {
     unsafe { (p as *const T).read_unaligned() }
 }
 
+/// Pixel region a job compresses. `03745D5x` takes the override only when both halves are nonzero
+/// (`(_DWORD)a4 != 0 && HIDWORD(a4) != 0`), otherwise the job extent at mip 0; the frame caller clamps each
+/// half to `0x528` before the call (`0354CE82..EA9`). Dispatch groups are `ceil(extent / 32)`.
+fn compression_region(override_extent: u64, job: [u16; 2]) -> Result<[u32; 2]> {
+    let (w, h) = (override_extent as u32, (override_extent >> 32) as u32);
+    let region = if w != 0 && h != 0 { [w, h] } else { [u32::from(job[0]), u32::from(job[1])] };
+    ensure!(
+        region[0] <= u32::from(job[0]) && region[1] <= u32::from(job[1]),
+        "compression region {region:?} exceeds the job extent {job:?}"
+    );
+    Ok(region)
+}
+
 unsafe fn route(
     image: usize,
     dst: usize,
@@ -263,29 +278,36 @@ unsafe fn route(
     }
     ensure!(src != 0, "null compression source");
     let at = |va| image + SHIFT + va;
+    // r53-g5: 0354CEE6 is the per-frame caller in UpdateTerrainVirtualTextureState (three page sources
+    // per frame, each followed by the atlas -> BC page copy cut at 0354D139). Same job (BA20), same
+    // register convention; the source is the page source's own sampled view, not the warmup root's.
+    let frame = caller == FRAME_CALLER;
     ensure!(
-        caller == 0x0374_553B && dst == unsafe { get(at(ATLAS)) },
+        (caller == 0x0374_553B || frame) && dst == unsafe { get(at(ATLAS)) },
         "unmapped native compression caller {caller:08x}, job={dst:#x} mip={mip} override={override_extent:#x}"
     );
-    let source_shell: usize = unsafe { get(at(WARMUP_SOURCE)) };
-    ensure!(
-        source_shell != 0,
-        "terrain compression source shell not published"
-    );
-    let source_backing: usize = unsafe { get(source_shell + 8) };
-    ensure!(
-        source_backing != 0 && unsafe { get::<usize>(source_backing + 0x28) } == src,
-        "terrain BC1 source is not the warmup root's sampled view"
-    );
+    if !frame {
+        let source_shell: usize = unsafe { get(at(WARMUP_SOURCE)) };
+        ensure!(
+            source_shell != 0,
+            "terrain compression source shell not published"
+        );
+        let source_backing: usize = unsafe { get(source_shell + 8) };
+        ensure!(
+            source_backing != 0 && unsafe { get::<usize>(source_backing + 0x28) } == src,
+            "terrain BC1 source is not the warmup root's sampled view"
+        );
+    }
     let [width, height]: [u16; 2] = unsafe { get(dst) };
     ensure!(
         unsafe { get::<u8>(dst + 0x58) } == 1
             && unsafe { get::<u32>(dst + 0x10) } == 0
             && [width, height] == [1320, 1320]
             && mip == 0
-            && override_extent == 0,
+            && (frame || override_extent == 0),
         "unverified BC1 job (external-atlas bit, selector, extent, mip or override)"
     );
+    let [region_w, region_h] = compression_region(override_extent, [width, height])?;
     let atlas = terrain_atlas(image)?.context("native compression atlas is unpublished")?;
     ensure!(
         unsafe { get::<usize>(dst + 0x20) } == atlas.backing,
@@ -391,11 +413,7 @@ unsafe fn route(
         ctx != 0 && unsafe { get::<u32>(ctx + 0x1e690) } == 0,
         "BC1 compression has deferred work or no guest context"
     );
-    let groups = [
-        u32::from(width).div_ceil(32),
-        u32::from(height).div_ceil(32),
-        1,
-    ];
+    let groups = [region_w.div_ceil(32), region_h.div_ceil(32), 1];
     ensure!(
         record(image, ctx, &mut |rec| {
             ensure!(
@@ -504,5 +522,22 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_texture_compression(
             eprintln!("[arena] texture compression {caller:08x} panic");
             2
         }
+    }
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::compression_region;
+
+    #[test]
+    fn override_needs_both_halves() {
+        assert_eq!(compression_region(0, [1320, 1320]).unwrap(), [1320, 1320]);
+        assert_eq!(compression_region(264, [1320, 1320]).unwrap(), [1320, 1320]);
+        assert_eq!(compression_region((528u64 << 32) | 792, [1320, 1320]).unwrap(), [792, 528]);
+    }
+
+    #[test]
+    fn region_larger_than_the_job_is_refused() {
+        assert!(compression_region((1584u64 << 32) | 264, [1320, 1320]).is_err());
     }
 }
