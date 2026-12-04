@@ -415,6 +415,8 @@ impl<'a> Ctx<'a> {
         let loop_def = plan.loops.get(&idx).copied();
         let is_break = plan.breaks.contains(&idx);
         let back_edge = plan.back_edges.get(&idx).copied();
+        let back_def = back_edge.and_then(|h| plan.loops.get(&h).copied());
+        let mask_test = plan.mask_tests.contains(&idx);
         self.arm = None;
         if idx > end {
             // the kill-exit tail past the first s_endpgm: proven equivalent to continuing (`exec::plan`)
@@ -428,6 +430,10 @@ impl<'a> Ctx<'a> {
             let t = self.b.t_u32;
             let v = self.b.load(t, var);
             self.arm = Some(self.b.to_bool(v));
+        }
+        if mask_test {
+            self.mark_scc_wave_wide();
+            return true;
         }
         if let Some(ld) = loop_def {
             // per-lane loop (r44-k3): inside a predicated arm the whole loop is guarded by the arm predicate
@@ -473,8 +479,8 @@ impl<'a> Ctx<'a> {
                 self.projection_failure("loop back edge outside a loop");
                 return true;
             };
-            if i.name == "s_cbranch_execnz" {
-                let bit = self.mask_bit(EXEC);
+            if let Some(p) = back_def.and_then(|d| d.cond_pair) {
+                let bit = self.mask_bit(p);
                 let c = self.b.to_bool(bit);
                 self.b.cond_branch(c, l.cont, l.merge);
             } else {

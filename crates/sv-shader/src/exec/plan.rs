@@ -86,6 +86,11 @@ pub(crate) struct ExecPlan {
     pub back_edges: BTreeMap<usize, usize>,
     /// `s_cbranch_execz` branches that leave the innermost loop: taken when this invocation's EXEC bit is zero.
     pub breaks: BTreeSet<usize>,
+    /// `v_readfirstlane_b32` heads of waterfall loops (`wave::waterfall`): lowered as the invocation's own value.
+    pub waterfall_reads: BTreeSet<usize>,
+    /// `s_cmp_lg_u64 <mask>, 0`: SCC becomes the wave-wide nonzero flag of a projected mask (the lowering only marks
+    /// SCC wave-wide; a later `s_cbranch_scc1` reads the mask bit).
+    pub mask_tests: BTreeSet<usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -95,6 +100,9 @@ pub(crate) struct LoopDef {
     /// The back edge is an unconditional `s_branch` (the loop leaves only by its breaks); otherwise
     /// `s_cbranch_execnz` (continue while this invocation's EXEC bit is set).
     pub always: bool,
+    /// Lane-mask pair whose bit this invocation tests at the back edge (`s_cbranch_execnz`, `s_cbranch_vccnz`,
+    /// `s_cbranch_scc1` of a mask op); continue while set.
+    pub cond_pair: Option<u32>,
 }
 
 impl ExecPlan {
@@ -155,6 +163,8 @@ struct St {
     cover: Vec<u32>,
     /// Per tracked spill bank: spill writes seen (an arm that spills clears the cover for every lane).
     spill_gen: Vec<u32>,
+    /// Scalars holding a waterfall-loop value (`v_readfirstlane_b32` head and its copies): per-invocation by design.
+    wf: HashSet<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -270,7 +280,7 @@ fn build_inner(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&mu
 fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
-    let acc: Vec<Option<Access>> = ins.iter().map(access).collect();
+    let acc: Vec<Option<Access>> = ins.iter().map(planner_access).collect();
     let mut slot_ids = HashMap::new();
     let eff: Vec<super::Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids)).collect();
     let live = liveness(prog, n, &eff);
@@ -325,6 +335,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&m
         vslots: HashSet::new(),
         cover: vec![TRUE; banks.len()],
         spill_gen: vec![0; banks.len()],
+        wf: HashSet::new(),
     };
     let r = w.walk(0, end, &mut st, Arm { id: None, per_lane: false });
     if let (Some(o), Some(t)) = (out, w.trace.take()) {
@@ -347,6 +358,15 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&m
     }
     w.plan.covered_banks = w.banks.iter().copied().filter(|b| !w.bank_fail.contains(b)).collect();
     Ok(w.plan)
+}
+
+/// `regs::access` plus the register-relative VGPR moves: the planner tracks scalars only, and `v_movrels_b32` /
+/// `v_movreld_b32` read `m0` and EXEC and write no SGPR or SCC (their VGPR side is lane-local).
+fn planner_access(i: &Inst) -> Option<Access> {
+    if matches!(i.name, "v_movrels_b32" | "v_movreld_b32") {
+        return Some(Access { sread: (1u128 << 124) | (3u128 << EXEC), ..Default::default() });
+    }
+    access(i)
 }
 
 fn is_exp(i: &Inst) -> bool {
@@ -493,6 +513,7 @@ impl Walker<'_> {
             let x = Self::fresh_vn(st);
             st.sv.insert(w, x);
             st.varying.remove(&w);
+            st.wf.remove(&w);
         }
     }
 
@@ -520,6 +541,7 @@ impl Walker<'_> {
     /// Numeric write of SGPR `r`.
     fn clobber(&mut self, st: &mut St, r: u32) {
         let x = Self::fresh_vn(st);
+        st.wf.remove(&r);
         st.sv.insert(r, x);
         st.words.remove(&r);
         let k = pair_key(r);
@@ -820,9 +842,10 @@ impl Walker<'_> {
         }
         let back = self.ins[b];
         let always = back.name == "s_branch";
-        if !always && back.name != "s_cbranch_execnz" {
-            return Err((b, format!("{}: loop back edge on a condition other than EXEC being nonzero", back.name)));
+        if !always && !matches!(back.name, "s_cbranch_execnz" | "s_cbranch_vccnz" | "s_cbranch_scc1") {
+            return Err((b, format!("{}: loop back edge on a condition other than a lane mask being nonzero", back.name)));
         }
+        let mut cond_pair = None;
         self.plan.arm_of[b] = arm.id;
         let entry = st.clone();
         let mut hv = Havoc::default();
@@ -851,10 +874,21 @@ impl Walker<'_> {
                         break;
                     }
                 };
-                if src != CondSrc::Mask(EXEC) || !nz {
-                    result = Err((b, "loop back edge on a condition other than EXEC being nonzero".into()));
+                let CondSrc::Mask(p) = src else {
+                    result = Err((b, format!("{}: loop back edge tests a number, not a lane mask", back.name)));
+                    break;
+                };
+                if !nz {
+                    result = Err((b, "loop back edge taken on a zero mask".into()));
                     break;
                 }
+                // the invocation leaves when its bit of `p` is clear: EXEC must then be clear as well
+                let pv = if p == EXEC { s.exec } else { self.pair_val(&mut s, p) };
+                if pv != s.exec {
+                    result = Err((b, format!("{}: loop exit with EXEC not provably zero (the tested mask s{p} is not EXEC)", back.name)));
+                    break;
+                }
+                cond_pair = Some(p);
             }
             if hv.exec && narrow.is_some() {
                 let e0 = entry.exec;
@@ -923,7 +957,7 @@ impl Walker<'_> {
                 result = Err((x, w));
                 break;
             }
-            self.plan.loops.insert(h, LoopDef { back: b, always });
+            self.plan.loops.insert(h, LoopDef { back: b, always, cond_pair });
             self.plan.back_edges.insert(b, h);
             *st = xs;
             result = Ok(x);
@@ -1182,6 +1216,7 @@ impl Walker<'_> {
             }
         }
         // numeric scalars
+        out.wf = t.wf.intersection(&e.wf).copied().collect();
         out.varying = t.varying.union(&e.varying).copied().collect();
         for r in 0..128u32 {
             let (tv, ev) = (Self::vn(t, r), Self::vn(e, r));
@@ -1317,14 +1352,17 @@ impl Walker<'_> {
         if arm.id.is_some() && is_exp(&i) {
             return Err((idx, "export inside a predicated arm".into()));
         }
-        if arm.per_lane {
+        let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
+        if arm.per_lane && !waterfall_head {
             if let Some(what) = cross_lane(&i) {
                 return Err((idx, format!("{}: {what} inside a per-lane predicated arm (arm effects must be lane-local)", i.name)));
             }
         }
         if uniform_consumer(&i) {
             for r in 0..128u32 {
-                if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) {
+                // a waterfall value is the invocation's own `m0` index of a `v_movrel`, evaluated per invocation
+                let waterfall_index = i.name.starts_with("v_movrel") && st.wf.contains(&r);
+                if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) && !waterfall_index {
                     return Err((idx, format!("{}: wave-uniform operand s{r} differs between invocations (a per-lane predicated arm wrote it)", i.name)));
                 }
             }
@@ -1358,6 +1396,20 @@ impl Walker<'_> {
                 }
             }
         }
+        // r44-k3: `s_cmp_lg_u64 <projected mask>, 0` is the wave-any test of a mask: SCC = "mask nonzero"
+        if i.name == "s_cmp_lg_u64" && i.enc == Enc::SOPC {
+            if let (Ok(Src::S(r)), Ok(Src::K(0, _))) = (src9(i.w[0] & 0xff, i.lit()), src9((i.w[0] >> 8) & 0xff, i.lit())) {
+                if r < 128 && r == pair_key(r) && st.projected.contains(&r) {
+                    let v = self.pair_val(st, r);
+                    st.scc = self.bdd.fresh();
+                    st.scc_kind = Scc::Mask { pair: r, val: v };
+                    st.varying.remove(&(SCC_BIT as u32));
+                    self.scc_written[idx] = true;
+                    self.plan.mask_tests.insert(idx);
+                    return Ok(());
+                }
+            }
+        }
         // numeric (unclaimed) scalar instruction: mask words may not be read as numbers
         if !is_vector(i.enc) && i.enc != Enc::SOPP {
             for r in 0..128u32 {
@@ -1385,6 +1437,17 @@ impl Walker<'_> {
                     }
                 }
             }
+        }
+        if waterfall_head {
+            // head of a waterfall loop: this invocation's own value, per-invocation afterwards
+            let d = a.swrite.trailing_zeros();
+            self.written[idx] |= a.swrite;
+            self.clobber(st, d);
+            st.varying.insert(d);
+            st.wf.insert(d);
+            self.plan.waterfall_reads.insert(idx);
+            self.effectful[idx] = false;
+            return Ok(());
         }
         if is_vector(i.enc) {
             if a.swrite != 0 {
@@ -1422,6 +1485,7 @@ impl Walker<'_> {
             ("s_movk_i32", Enc::SOPK) => Some(CONST_VN | u64::from(i.simm16() as u16 as i16 as i32 as u32)),
             _ => None,
         };
+        let src_wf = (0..128u32).any(|r| a.reads_s(r) && st.wf.contains(&r));
         for r in 0..128u32 {
             if a.writes_s(r) {
                 self.written[idx] |= 1u128 << r;
@@ -1431,6 +1495,9 @@ impl Walker<'_> {
                 }
                 if src_varying {
                     st.varying.insert(r);
+                    if src_wf && (0..128u32).filter(|&q| a.reads_s(q) && st.varying.contains(&q)).all(|q| st.wf.contains(&q)) {
+                        st.wf.insert(r);
+                    }
                 } else {
                     st.varying.remove(&r);
                 }

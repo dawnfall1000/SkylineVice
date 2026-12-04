@@ -9,11 +9,13 @@ use anyhow::Result;
 mod projection;
 mod spill;
 mod uniform;
+mod waterfall;
 pub use projection::exec_summary_public as exec_summary;
 pub use projection::exec_trace_public as exec_trace;
 pub use projection::prove_shape_why_public as prove_why;
 pub(crate) use projection::{Projection, derivative_free_sample, prove_shape, spill_slot};
 pub(crate) use spill::SpillPlan;
+pub(crate) use waterfall::waterfall_read;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
 pub(crate) use spill::{ExecEffect, bank_access, exec_effect, vgpr_writes};
