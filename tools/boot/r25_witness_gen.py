@@ -325,14 +325,28 @@ def spec() -> list[W]:
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("rbx", "@rbx")]))
     a(W("g3", 0x0633B760, "weathering_common_body_entry", budget=4,
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("r8", "@r8"), q("r9", "@r9"), q("s0", "poi(@rsp+8)")]))
-    a(W("g3", 0x0315DEAB, "weathering_reset_dispatch_pre", budget=4,
-        fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx")]))
+    a(W("g3", 0x0315DEAB, "weathering_reset_dispatch_pre", budget=4, expect="call 0x1537b0",
+        fields=[q("ctx", "@rdi"), q("userdata", "@rsi"), d("words", "@edx"), d("start", "@ecx")]
+        + dump("ud", "@rsi", 2)))
+    a(W("g3", 0x0315DED9, "weathering_reset_dispatch_grid", budget=2, expect="call 0x920b80",
+        fields=[q("ctx", "@rdi"), d("gx", "@esi"), d("gy", "@edx"), d("gz", "@ecx"),
+                q("stage", "poi(@rdi+0x10)")]
+        + cells(("flags_view", 0x0B3F53A8, "q"), ("args_view", 0x0B3F53C0, "q"),
+                ("list_view", 0x0B3F53D8, "q"), ("tiles_x", 0x0B3F53E4, "d"),
+                ("tiles_y", 0x0B3F53E8, "d"))))
+    a(W("g3", 0x0315DFA1, "weathering_reset_label_ingress", budget=2, expect="mov r12, qword ptr [rip",
+        fields=cells(("label_owner", 0x0B3EFAD8, "q"))))
     a(W("g3", 0x0633C15A, "weathering_classifier_dispatch", budget=4,
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rcx", "@rcx"), q("rbx", "@rbx")]))
     a(W("g3", 0x0633C38D, "weathering_mirror_vs_tiled", budget=4,
         fields=[q("rax", "@rax"), q("rbx", "@rbx")]))
     a(W("g3", 0x0633CA6A, "weathering_args_generator_dispatch", budget=4,
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi"), q("rdx", "@rdx"), q("rbx", "@rbx")]))
+    a(W("g3", 0x000B5631, "c25_post_admission", budget=2, expect="cmp dword ptr [rax + rcx + 0x84], 0",
+        fields=[d("bank", f"dwo({G(0x0E6B6FEC)})"), q("row", "@rax+@rcx"),
+                d("active", "dwo(@rax+@rcx+0x84)"), d("pending", f"by({G(0x0C62B9EC)})"),
+                d("armed", f"by({G(0x0C62B9ED)})")],
+        note="Native owner samples each bank/idle-upload-active class once; CDB fallback is stock only"))
     # ---------------------------------------------------------------- g4 rows 176/178
     a(W("g4", 0x018E58FD, "b9_conditional_pass", expect="lea rsi, [rbp - 0x9f0]",
         fields=[d("flags621", "by(@rbp-0x621)"), q("r12", "@r12")]))
@@ -964,6 +978,7 @@ PCM_BLOCK = r'''$$ g13 title PCM probe removed: its bp command does not parse un
 # begin anchor is the inner owner detour, not the untouched outer test AL.
 # Map: sample ELF VA -> (owner detour ELF VA, overwritten bytes, native fields, budget).
 NATIVE_HOT = {
+    0x000B5631: (0x000B561C, 7, "bank;row;active;pending;armed", 12),
     0x0113C928: (0x019886AF, 0x01988713 - 0x019886AF,
                  "phase;status;" + ";".join(n for n, _, _ in FRAME_WORDS), 36),
     0x0847EC62: (0x0847EC62, 0x0847ECCB - 0x0847EC62, "rbx;r14d;qAAF1C00", 16),

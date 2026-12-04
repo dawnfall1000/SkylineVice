@@ -19,6 +19,97 @@ const _: () = assert!(COMMAND_BYTES == 16);
 pub(crate) const ARGS_BYTES: u64 = COMMAND_BYTES as u64 * BINS as u64;
 pub(crate) const LOCAL: [u32; 3] = [8, 8, 1];
 
+/// The argument-buffer half of FXDB 908/Weathering #5 (`CS_ResetTiles`).
+/// This does not reset tile flags or the list, or publish the stock completion
+/// label. It intentionally cannot serve the reset hook on its own.
+pub(crate) struct ArgsReset {
+    records: [u8; ARGS_BYTES as usize],
+}
+
+impl ArgsReset {
+    /// `vertex_count` is the engine count at the reset producer, not a byte
+    /// count or float. The stock ELF 0315DCEF path loads 3 via VMOVSS into
+    /// the first dword (upper three cleared), then uploads all four words at
+    /// 0315DEAB. The selected shader broadcasts that first word from s4.
+    pub(crate) fn prepare(
+        readiness: &EffectReadiness,
+        vertex_count: u32,
+        groups: [u32; 3],
+    ) -> Result<Self> {
+        let effect = readiness.effect("weathering").context("missing weathering effect")?;
+        let tech = readiness.technique(effect, "Weathering").context("missing weathering technique")?;
+        let pass = effect.pass(tech.ordinal, 5).context("missing weathering reset")?;
+        let id = StageId { family: 5, ordinal: 3148 };
+        ensure!(matches!(pass.stages, PassStages::Compute(selected) if selected == id),
+            "weathering reset stage link changed");
+        let stage = readiness.stage(id).context("missing weathering reset stage")?;
+        let program = stage.program.as_ref().context("missing weathering reset payload")?;
+        ensure!(stage.key == 0xc5de_27e3_8a8a_fc27
+            && program.reflection.compute.as_ref().map(|m| m.workgroup) == Some([8, 8, 1])
+            && fnv1a64(&readiness.catalog().bytes()[program.code.clone()]) == 0xaac1_8630_5eb9_c60d,
+            "weathering reset payload changed");
+        ensure!(groups[0] != 0 && groups[1] != 0 && groups[2] == BINS,
+            "weathering reset does not cover exactly one command per bin");
+
+        let mut records = [0; ARGS_BYTES as usize];
+        // 5-3148 +0x14/+0x18/+0x44: the global (0,0) lane writes
+        // {s4, 0, 0, 0} at z*16. This closes only the command-buffer write.
+        for record in records.chunks_exact_mut(COMMAND_BYTES as usize) {
+            record[..4].copy_from_slice(&vertex_count.to_le_bytes());
+        }
+        Ok(Self { records })
+    }
+
+    /// # Safety
+    /// Record outside rendering on the owning queue/device. The caller must
+    /// order cross-queue accesses, if any, and schedule the other reset outputs
+    /// and the stock reset-to-classifier dependency independently. The input
+    /// view is the reset's live C09 UAV alias, not a reacquired replacement.
+    pub(crate) unsafe fn record(
+        &self,
+        rec: &mut Recording<'_>,
+        image: usize,
+        written_alias: &G3View,
+    ) -> Result<()> {
+        let root = unsafe { weathering_indirect_root(image, written_alias) }?;
+        let dst = root.descriptor();
+        (rec.retain)(root.buffer)?;
+
+        let barrier = |src: (vk::PipelineStageFlags2, vk::AccessFlags2),
+                       dst_scope: (vk::PipelineStageFlags2, vk::AccessFlags2)| {
+            let barriers = [vk::BufferMemoryBarrier2::default()
+                .buffer(dst.buffer)
+                .offset(dst.offset)
+                .size(dst.range)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .src_stage_mask(src.0)
+                .src_access_mask(src.1)
+                .dst_stage_mask(dst_scope.0)
+                .dst_access_mask(dst_scope.1)];
+            unsafe {
+                rec.device.cmd_pipeline_barrier2(
+                    rec.command,
+                    &vk::DependencyInfo::default().buffer_memory_barriers(&barriers),
+                );
+            }
+        };
+        let transfer = (vk::PipelineStageFlags2::COPY, vk::AccessFlags2::TRANSFER_WRITE);
+        let compute_and_draw = (
+            vk::PipelineStageFlags2::COMPUTE_SHADER | vk::PipelineStageFlags2::DRAW_INDIRECT,
+            vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE
+                | vk::AccessFlags2::INDIRECT_COMMAND_READ,
+        );
+        // Include earlier resets as well as the previous generator and draws.
+        barrier((compute_and_draw.0 | transfer.0, compute_and_draw.1 | transfer.1), transfer);
+        // C09 was allocated with TRANSFER_DST, at offset 0 with a 0x400-byte
+        // range. Vulkan copies the source into the command buffer at record time.
+        unsafe { rec.device.cmd_update_buffer(rec.command, dst.buffer, dst.offset, &self.records) };
+        barrier(transfer, compute_and_draw);
+        Ok(())
+    }
+}
+
 /// The exact command recording that issued the C09 writer, not a proof of GPU
 /// completion. A copied `G3View` or a published CPU record cannot stand in for it.
 pub(crate) struct RecordedArgs {
