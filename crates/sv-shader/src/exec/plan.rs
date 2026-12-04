@@ -24,6 +24,20 @@
 //!   the branch is exact when every export and memory side effect between the branch and the first `s_endpgm`
 //!   runs under an EXEC implied by `live` at the branch (so a dead lane exports `valid = 0` and writes nothing).
 //!
+//! * **Uniform VCC/EXEC branches** (r47-n1): a lane-mask condition is a *uniform* arm or loop condition when its
+//!   bit is proven identical in every invocation of the projection (helper invocations included), so every
+//!   invocation takes the same path the title wave takes. The proof is a property of the mask's boolean function:
+//!   every BDD variable in its support is a *uniform atom*: the entry EXEC of a stage whose invocations all start
+//!   active (not a pixel stage), or a compare/carry result (`v_cmp*`, `v_add_co*`, ...) whose operands are all
+//!   wave-uniform: constants, scalars no per-lane arm wrote, uniform lane masks, and VGPRs in the uniform set.
+//!   A VGPR is uniform when a lane-local VALU function of uniform operands wrote it while every invocation was
+//!   active (EXEC all-ones: the whole-quad region, the `s_wqm_b64` whole-quad EXEC, or a non-pixel entry EXEC),
+//!   or under a uniform EXEC when it was uniform before; loop-carried VGPRs join the loop's fixpoint, and per-lane
+//!   loops and arms drop every VGPR they write. A compare under a uniform EXEC is uniform; inside the
+//!   exact/whole/exact region the lowering enables every invocation (`Ctx::lane_active`), so the compare result is
+//!   the uniform atom itself. `TRUST_VCC_BRANCH_UNIFORM` stays off: per-lane `v_cmp` masks are still per-lane.
+//!   The same VGPR set proves `v_readfirstlane_b32` scalarizations the straight-line `wave::uniform` proof refuses.
+//!
 //! Also modelled here: the whole-quad re-expansion `s_wqm_b64 exec, m` of a narrowed live mask (lowered as the quad
 //! OR of the lane bits), and 64-bit mask copies split into two `s_mov_b32` word moves (word identity per mask).
 use super::{Alg, Bdd, Bits, FALSE, Kind, Opnd, SCC_BIT, TRUE, WqmSpan, bit_get, claims, decode_op, effects, eval, is_cmp, is_vector, liveness, pair_key, writes_scc};
@@ -91,6 +105,9 @@ pub(crate) struct ExecPlan {
     /// `s_cmp_lg_u64 <mask>, 0`: SCC becomes the wave-wide nonzero flag of a projected mask (the lowering only marks
     /// SCC wave-wide; a later `s_cbranch_scc1` reads the mask bit).
     pub mask_tests: BTreeSet<usize>,
+    /// r47-n1: `v_readfirstlane_b32` whose source VGPR the walk proves uniform over every invocation (lowered as the
+    /// invocation's own value, like `wave::uniform`).
+    pub uniform_reads: BTreeSet<usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -183,6 +200,23 @@ struct St {
     spill_gen: Vec<u32>,
     /// Scalars holding a waterfall-loop value (`v_readfirstlane_b32` head and its copies): per-invocation by design.
     wf: HashSet<u32>,
+    /// r47-n1: VGPRs whose value is identical in every invocation of the projection (bit r of the 256-bit set).
+    uv: [u128; 2],
+}
+
+fn uv_has(uv: &[u128; 2], r: u32) -> bool {
+    r < 256 && uv[(r / 128) as usize] >> (r % 128) & 1 == 1
+}
+
+fn uv_set(uv: &mut [u128; 2], r: u32, on: bool) {
+    if r < 256 {
+        let b = 1u128 << (r % 128);
+        if on {
+            uv[(r / 128) as usize] |= b;
+        } else {
+            uv[(r / 128) as usize] &= !b;
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -219,6 +253,12 @@ struct Walker<'p> {
     loop_back: BTreeMap<usize, Vec<usize>>,
     in_loop: HashSet<usize>,
     loop_stack: Vec<LoopCtx>,
+    /// r47-n1: BDD variables that are uniform atoms (the same bit in every invocation) and the memo of
+    /// `uniform_mask` (a node's support never gains variables, so the memo stays valid).
+    uvars: HashSet<u32>,
+    uni_memo: HashMap<u32, bool>,
+    /// Every invocation starts active (the entry EXEC bit is 1 in every invocation: not a pixel stage).
+    entry_all: bool,
 }
 
 struct LoopCtx {
@@ -243,6 +283,8 @@ struct Havoc {
     cover: BTreeSet<usize>,
     /// pairs whose mask/number class differs between paths but which are dead at the loop header (set after the loop)
     classes: BTreeSet<u32>,
+    /// r47-n1: VGPRs uniform at the header but not on some back edge or exit
+    vregs: BTreeSet<u32>,
 }
 
 impl Havoc {
@@ -258,6 +300,7 @@ impl Havoc {
         self.varying.extend(&o.varying);
         self.cover.extend(&o.cover);
         self.classes.extend(&o.classes);
+        self.vregs.extend(&o.vregs);
     }
 
     fn subset_of(&self, o: &Havoc) -> bool {
@@ -273,31 +316,28 @@ impl Havoc {
             && self.varying.is_subset(&o.varying)
             && self.cover.is_subset(&o.cover)
             && self.classes.is_subset(&o.classes)
+            && self.vregs.is_subset(&o.vregs)
     }
 }
 
 /// Plan the program's branches (see the module docs). `Err` carries the exact refusal.
-pub(crate) fn build(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<ExecPlan, Why> {
-    build_traced(prog, end, wqm, false).0
+pub(crate) fn build(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Result<ExecPlan, Why> {
+    build_traced(prog, end, wqm, entry_all, false).0
 }
 
 /// As `build`, with the dev trace of the predicated branches and why each was not erased.
-pub(crate) fn build_traced(prog: &Program, end: usize, wqm: Option<WqmSpan>, trace: bool) -> (Result<ExecPlan, Why>, Vec<String>) {
+pub(crate) fn build_traced(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, trace: bool) -> (Result<ExecPlan, Why>, Vec<String>) {
     let mut lines = vec![];
-    let r = build_inner(prog, end, wqm, trace.then_some(&mut lines));
+    let r = build_inner2(prog, end, wqm, entry_all, trace.then_some(&mut lines), &BTreeSet::new());
     (r, lines)
 }
 
 /// Spill banks (of `banks`) whose ordinary reads the lane-set walk proves (empty when the walk refuses).
-pub(crate) fn cover(prog: &Program, end: usize, wqm: Option<WqmSpan>, banks: &BTreeSet<u32>) -> BTreeSet<u32> {
-    build_inner2(prog, end, wqm, None, banks).map(|p| p.covered_banks).unwrap_or_default()
+pub(crate) fn cover(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, banks: &BTreeSet<u32>) -> BTreeSet<u32> {
+    build_inner2(prog, end, wqm, entry_all, None, banks).map(|p| p.covered_banks).unwrap_or_default()
 }
 
-fn build_inner(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&mut Vec<String>>) -> Result<ExecPlan, Why> {
-    build_inner2(prog, end, wqm, out, &BTreeSet::new())
-}
-
-fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
+fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
     let acc: Vec<Option<Access>> = ins.iter().map(planner_access).collect();
@@ -332,7 +372,14 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&m
         loop_back: BTreeMap::new(),
         in_loop: HashSet::new(),
         loop_stack: vec![],
+        uvars: HashSet::new(),
+        uni_memo: HashMap::new(),
+        entry_all,
     };
+    if entry_all {
+        // every invocation of a non-pixel stage starts active: the entry EXEC bit is 1 everywhere
+        w.uvars.insert(w.bdd.n[e0 as usize].0);
+    }
     for (j, i) in ins.iter().enumerate() {
         if i.name.starts_with("s_cbranch") || i.name == "s_branch" {
             if let Some(t) = prog.index_of(i.branch_target()).filter(|&t| t <= j) {
@@ -356,6 +403,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&m
         cover: vec![TRUE; banks.len()],
         spill_gen: vec![0; banks.len()],
         wf: HashSet::new(),
+        uv: [0; 2],
     };
     let r = w.walk(0, end, &mut st, Arm { id: None, per_lane: false });
     if let (Some(o), Some(t)) = (out, w.trace.take()) {
@@ -634,12 +682,133 @@ impl Walker<'_> {
         Ok((src, jump_nz))
     }
 
-    fn cond_varying(st: &St, src: CondSrc) -> bool {
+    /// A tested condition whose outcome may differ between invocations. A lane mask is uniform only when proven
+    /// from its producers (`uniform_mask`); `TRUST_VCC_BRANCH_UNIFORM` is the (off) compiler-contract shortcut.
+    fn cond_varying(&mut self, st: &mut St, src: CondSrc) -> bool {
         match src {
-            CondSrc::Mask(r) => !(TRUST_VCC_BRANCH_UNIFORM && r == VCC),
+            CondSrc::Mask(r) => {
+                if TRUST_VCC_BRANCH_UNIFORM && r == VCC {
+                    return false;
+                }
+                let v = self.pair_val(st, r);
+                !self.uniform_mask(v)
+            }
             CondSrc::Numeric64(r) => st.varying.contains(&r) || st.varying.contains(&(r + 1)),
             CondSrc::Scc => st.varying.contains(&(SCC_BIT as u32)),
         }
+    }
+
+    /// r47-n1: the mask's bit is the same in every invocation: every variable of its BDD support is a uniform atom.
+    fn uniform_mask(&mut self, v: u32) -> bool {
+        if v == FALSE || v == TRUE {
+            return true;
+        }
+        if let Some(&u) = self.uni_memo.get(&v) {
+            return u;
+        }
+        let (var, lo, hi) = self.bdd.n[v as usize];
+        let u = self.uvars.contains(&var) && self.uniform_mask(lo) && self.uniform_mask(hi);
+        self.uni_memo.insert(v, u);
+        u
+    }
+
+    /// Mark the fresh BDD variable node `f` (from `Bdd::fresh`) a uniform atom.
+    fn mark_uniform_atom(&mut self, f: u32) {
+        if f != FALSE && f != TRUE {
+            let var = self.bdd.n[f as usize].0;
+            self.uvars.insert(var);
+        }
+    }
+
+    /// Inside the exact/whole/exact WQM region the lowering enables every invocation (`Ctx::lane_active`).
+    fn in_whole_region(&self, idx: usize) -> bool {
+        self.wqm.is_some_and(|w| w.restore != w.expand && idx > w.expand && idx < w.restore)
+    }
+
+    /// EXEC is 1 in every invocation: the whole-quad region, the whole-quad EXEC `s_wqm_b64` set to the end, or the
+    /// untouched entry EXEC of a stage whose invocations all start active.
+    fn all_active(&self, idx: usize, st: &St) -> bool {
+        self.in_whole_region(idx) || st.exec == TRUE || (self.entry_all && st.exec == self.e0)
+    }
+
+    /// Every operand of a VALU instruction holds the same value in every invocation: VGPRs in the uniform set,
+    /// numeric scalars no per-lane arm wrote, lane-mask operands that are uniform masks, constants. The implicit
+    /// EXEC read is the write predicate (checked by the caller), not an operand.
+    fn operands_uniform(&mut self, i: &Inst, a: Access, st: &mut St) -> bool {
+        if i.dpp_sdwa().is_some_and(|(tag, _)| tag != 249) {
+            return false;
+        }
+        let raws: Vec<u32> = match i.enc {
+            Enc::VOP1 | Enc::VOP2 | Enc::VOPC => vec![i.w[0] & 0x1ff],
+            Enc::VOP3 | Enc::VOP3P => (0..3).map(|k| i.vop3_src_raw(k)).collect(),
+            _ => return false,
+        };
+        // SCC, VCCZ, EXECZ as operands are wave-wide flags of the title wave; LDS-direct reads memory
+        if raws.iter().any(|&r| matches!(r, 251..=254)) {
+            return false;
+        }
+        if a.scc_read {
+            return false;
+        }
+        for r in 0..256u32 {
+            if a.reads_v(r) && !uv_has(&st.uv, r) {
+                return false;
+            }
+        }
+        for r in 0..128u32 {
+            if !a.reads_s(r) || r == EXEC || r == EXEC + 1 {
+                continue;
+            }
+            if st.words.contains_key(&r) {
+                let k = pair_key(r);
+                if !st.projected.contains(&k) {
+                    return false;
+                }
+                let v = self.pair_val(st, k);
+                if !self.uniform_mask(v) {
+                    return false;
+                }
+            } else if st.varying.contains(&r) || st.wf.contains(&r) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// r47-n1: the uniform-VGPR transfer of one instruction. Returns whether its operands are uniform.
+    fn vgpr_step(&mut self, idx: usize, i: &Inst, a: Access, st: &mut St, arm: Arm) -> bool {
+        let ops = is_vector(i.enc) && self.operands_uniform(i, a, st);
+        let Some(runs) = crate::wave::vgpr_writes(i) else {
+            st.uv = [0; 2];
+            return ops;
+        };
+        if runs.is_empty() {
+            return ops;
+        }
+        let pure = ops && crate::wave::lane_function(i) && !arm.per_lane;
+        let all = self.all_active(idx, st);
+        let ex = st.exec;
+        let ex_uniform = self.uniform_mask(ex);
+        for (first, count) in runs {
+            for r in first..first.saturating_add(count) {
+                let keep = pure && (all || (ex_uniform && uv_has(&st.uv, r)));
+                uv_set(&mut st.uv, r, keep);
+            }
+        }
+        ops
+    }
+
+    /// VGPRs any instruction of `[lo ..= hi]` may write (`None`: unknown).
+    fn written_vgprs(&self, lo: usize, hi: usize) -> Option<[u128; 2]> {
+        let mut m = [0u128; 2];
+        for j in lo..=hi.min(self.end) {
+            for (first, count) in crate::wave::vgpr_writes(&self.ins[j])? {
+                for r in first..first.saturating_add(count) {
+                    uv_set(&mut m, r, true);
+                }
+            }
+        }
+        Some(m)
     }
 
     fn tail_is_wave_kill(&self, t: usize) -> bool {
@@ -676,7 +845,7 @@ impl Walker<'_> {
     /// condition holds for it (the one-lane wave takes the branch exactly then).
     fn loop_break(&mut self, idx: usize, st: &mut St) -> Result<usize, Why> {
         let (src, jump_nz) = self.cond(idx, st)?;
-        let varying = Self::cond_varying(st, src);
+        let varying = self.cond_varying(st, src);
         self.plan.breaks.insert(idx, BreakDef { src, jump_nz });
         self.plan.preds.remove(&idx);
         self.plan.erased.remove(&idx);
@@ -766,6 +935,11 @@ impl Walker<'_> {
                 d.cover.insert(k);
             }
         }
+        for r in 0..256u32 {
+            if uv_has(&h.uv, r) && !uv_has(&e.uv, r) {
+                d.vregs.insert(r);
+            }
+        }
         Ok((d, dead))
     }
 
@@ -832,6 +1006,9 @@ impl Walker<'_> {
             st.spill_gen[k] += 1;
         }
         st.varying.extend(hv.varying.iter().copied());
+        for &r in &hv.vregs {
+            uv_set(&mut st.uv, r, false);
+        }
         for &k in &hv.classes {
             for w in [k, k + 1] {
                 st.words.remove(&w);
@@ -908,6 +1085,16 @@ impl Walker<'_> {
         for _ in 0..8 {
             let mut hst = entry.clone();
             self.apply_havoc(&mut hst, &hv, narrow, lane_local);
+            if lane_local {
+                // per-invocation trip counts: a VGPR the loop writes differs between invocations at the header
+                match self.written_vgprs(h, b) {
+                    Some(m) => {
+                        hst.uv[0] &= !m[0];
+                        hst.uv[1] &= !m[1];
+                    }
+                    None => hst.uv = [0; 2],
+                }
+            }
             let mut s = hst.clone();
             self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false });
             let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: arm.per_lane || lane_local });
@@ -927,7 +1114,7 @@ impl Walker<'_> {
                         break;
                     }
                 };
-                lc.varying |= Self::cond_varying(&s, src);
+                lc.varying |= self.cond_varying(&mut s, src);
                 back_cond = Some(BreakDef { src, jump_nz });
                 back_exit = s.clone();
                 if let CondSrc::Mask(p) = src {
@@ -1038,9 +1225,10 @@ impl Walker<'_> {
             return self.loop_break(idx, st);
         }
         let (src, jump_nz) = self.cond(idx, st)?;
+        let cond_varying = self.cond_varying(st, src);
         if let Some(w) = self.wqm {
             // a branch whose outcome is wave-uniform keeps every quad invocation in lockstep inside the region
-            if w.restore != w.expand && idx >= w.save && idx <= w.restore && (arm.per_lane || Self::cond_varying(st, src)) {
+            if w.restore != w.expand && idx >= w.save && idx <= w.restore && (arm.per_lane || cond_varying) {
                 return Err((idx, "per-invocation branch inside the fragment exact/whole/exact WQM region".into()));
             }
         }
@@ -1104,14 +1292,21 @@ impl Walker<'_> {
             }
         }
         // 2. predicate
-        let per_lane = arm.per_lane || Self::cond_varying(st, src);
+        let per_lane = arm.per_lane || cond_varying;
         let then_if_nonzero = !jump_nz;
         let p_then = match src {
             CondSrc::Mask(r) => {
                 let m = self.pair_val(st, r);
                 if then_if_nonzero { m } else { self.bdd.not(m) }
             }
-            _ => self.bdd.fresh(),
+            _ => {
+                let f = self.bdd.fresh();
+                // r47-n1: a numeric condition no per-lane arm wrote is the same in every invocation
+                if !per_lane {
+                    self.mark_uniform_atom(f);
+                }
+                f
+            }
         };
         let then_arm = self.new_arm(arm.id);
         let else_arm = diamond.then(|| self.new_arm(arm.id));
@@ -1276,6 +1471,8 @@ impl Walker<'_> {
         }
         // numeric scalars
         out.wf = t.wf.intersection(&e.wf).copied().collect();
+        // a per-lane arm dropped every VGPR it wrote; uniform arms are taken alike by every invocation
+        out.uv = [t.uv[0] & e.uv[0], t.uv[1] & e.uv[1]];
         out.varying = t.varying.union(&e.varying).copied().collect();
         for r in 0..128u32 {
             let (tv, ev) = (Self::vn(t, r), Self::vn(e, r));
@@ -1412,7 +1609,10 @@ impl Walker<'_> {
             return Err((idx, "export inside a predicated arm".into()));
         }
         let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
-        let uniform_head = i.name == "v_readfirstlane_b32" && crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx);
+        // r47-n1: a read of a VGPR every invocation holds alike (the walk's uniform set) is that value in every lane
+        let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && uv_has(&st.uv, (i.w[0] & 0x1ff) - 256);
+        let uniform_head = i.name == "v_readfirstlane_b32"
+            && (walk_uniform || crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx));
         if arm.per_lane && !waterfall_head && !uniform_head {
             if let Some(what) = cross_lane(&i) {
                 return Err((idx, format!("{}: {what} inside a per-lane predicated arm (arm effects must be lane-local)", i.name)));
@@ -1427,6 +1627,9 @@ impl Walker<'_> {
                 }
             }
         }
+        // r47-n1: uniform VGPR set (before any early return: spill lanes, scalarizations and copies write no
+        // ordinary VGPR, but `v_writelane_b32` does)
+        let ops_uniform = self.vgpr_step(idx, &i, a, st, arm);
         if i.name == "s_wqm_b64" {
             return self.wqm_step(idx, &i, st, arm);
         }
@@ -1498,8 +1701,12 @@ impl Walker<'_> {
                 }
             }
         }
-        if i.name == "v_readfirstlane_b32" && !waterfall_head && crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx) {
-            // proven wave-uniform scalarization (`wave::uniform`): a non-varying scalar every invocation holds
+        if i.name == "v_readfirstlane_b32" && !waterfall_head && uniform_head {
+            // proven wave-uniform scalarization (`wave::uniform` or the walk's uniform VGPR set): a non-varying
+            // scalar every invocation holds
+            if walk_uniform {
+                self.plan.uniform_reads.insert(idx);
+            }
             let d = a.swrite.trailing_zeros();
             self.written[idx] |= a.swrite;
             self.clobber(st, d);
@@ -1525,12 +1732,21 @@ impl Walker<'_> {
                 }
                 let r = a.swrite.trailing_zeros();
                 let f = self.bdd.fresh();
-                let m = self.bdd.and(st.exec, f);
+                // r47-n1: a compare/carry of uniform operands is the same bit in every invocation it runs in
+                if ops_uniform {
+                    self.mark_uniform_atom(f);
+                }
+                // inside the exact/whole/exact region the lowering writes the compare result in every invocation
+                // (`Ctx::set_lane_mask`: `lane_active` is 1 there), i.e. the title's whole-quad EXEC is all-ones
+                let m = if ops_uniform && self.in_whole_region(idx) && pair_key(r) != EXEC { f } else { self.bdd.and(st.exec, f) };
                 self.set_mask(st, r, m);
                 self.written[idx] |= a.swrite;
             }
             if i.name.starts_with("v_cmpx") {
                 let f = self.bdd.fresh();
+                if ops_uniform {
+                    self.mark_uniform_atom(f);
+                }
                 let e = self.bdd.and(st.exec, f);
                 self.set_mask(st, EXEC, e);
                 self.written[idx] |= 3u128 << EXEC;
@@ -1753,7 +1969,7 @@ mod tests {
     fn plan(words: &[u32]) -> Result<ExecPlan, Why> {
         let p = prog(words);
         let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
-        build(&p, end, None)
+        build(&p, end, None, false)
     }
 
     const CMP_VCC: [u32; 2] = [0x7c02_00ff, 0x3f80_0000]; // v_cmp_lt_f32 vcc, 1.0, v0
@@ -1865,6 +2081,47 @@ mod tests {
         let pl = plan(&[0xbe80_0380, 0x8100_8100, 0xbf04_8800, 0xbf85_fffd, END]).expect("uniform loop planned");
         let l = pl.loops.get(&1).expect("loop header at the s_add");
         assert!(!l.lane_local && l.cond.is_some_and(|c| c.src == CondSrc::Scc && c.jump_nz));
+    }
+
+    /// r47-n1 (Scaleform box-blur shape): v_mov v10, s8; L: v_cmp_ge_f32 vcc, s8, v10; s_cbranch_vccz EXIT;
+    /// v_add_f32 v10, 1.0, v10; s_branch L; EXIT: s_endpgm
+    const UNIFORM_COUNTER_LOOP: [u32; 6] = [0x7e14_0208, 0x7c0c_1408, 0xbf86_0002, 0x0614_14f2, 0xbf82_fffc, END];
+
+    fn plan_all(words: &[u32], entry_all: bool) -> Result<ExecPlan, Why> {
+        let p = prog(words);
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        build(&p, end, None, entry_all)
+    }
+
+    #[test]
+    fn vcc_of_a_uniform_vgpr_counter_is_a_uniform_loop_exit() {
+        // every invocation starts active and v10 is a function of s8 only: the VCC exit is uniform
+        let pl = plan_all(&UNIFORM_COUNTER_LOOP, true).expect("uniform loop planned");
+        let l = pl.loops.get(&1).expect("loop header at the v_cmp");
+        assert!(!l.lane_local && l.always);
+        assert!(pl.breaks.get(&2).is_some_and(|b| b.src == CondSrc::Mask(VCC)));
+        // a pixel stage without WQM: helper lanes never wrote v10, so the mask is not uniform
+        let pl = plan_all(&UNIFORM_COUNTER_LOOP, false).expect("per-lane loop planned");
+        assert!(pl.loops[&1].lane_local);
+    }
+
+    #[test]
+    fn vcc_of_a_per_lane_vgpr_stays_per_lane() {
+        // v_mov v10, v0 (a hardware per-lane input) instead of s8
+        let mut w = UNIFORM_COUNTER_LOOP;
+        w[0] = 0x7e14_0300;
+        let pl = plan_all(&w, true).expect("per-lane loop planned");
+        assert!(pl.loops[&1].lane_local);
+    }
+
+    #[test]
+    fn uniform_vcc_diamond_is_not_per_lane() {
+        // v_mov v10, s8; v_cmp_ge_f32 vcc, s8, v10; s_cbranch_vccz ELSE; v_mov v1, 0; s_branch JOIN;
+        // ELSE: v_mov v1, 1; JOIN: s_endpgm
+        let w = [0x7e14_0208, 0x7c0c_1408, 0xbf86_0002, 0x7e02_0280, 0xbf82_0001, 0x7e02_0281, END];
+        let p = plan_all(&w, true).unwrap().preds[&2];
+        assert!(!p.per_lane && p.src == CondSrc::Mask(VCC) && p.else_arm.is_some());
+        assert!(plan_all(&w, false).unwrap().preds[&2].per_lane);
     }
 
     #[test]

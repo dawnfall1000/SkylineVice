@@ -1,4 +1,4 @@
-//! Dev tool: projection/EXEC-proof verdict per raw code blob (no lowering, no GPU). `exec_probe <ps|cs|vs> <code.bin>...`
+//! Dev tool: projection/EXEC-proof verdict per raw code blob (no lowering, no GPU). `exec_probe <ps|cs|vs> <code.bin|blob.sga>...`
 use sv_shader::api::Stage;
 use sv_shader::decode::decode_program_general;
 fn main() -> anyhow::Result<()> {
@@ -9,7 +9,10 @@ fn main() -> anyhow::Result<()> {
         _ => Stage::Vertex,
     };
     for f in a {
-        let p = decode_program_general(&std::fs::read(&f)?)?;
+        let bytes = std::fs::read(&f)?;
+        // r47-n1: extracted `*.sga` blobs (lower_all inputs) carry the code after their header
+        let code = if f.ends_with(".sga") { sv_shader::harness::sga::Sga::parse(&bytes)?.code.to_vec() } else { bytes };
+        let p = decode_program_general(&code)?;
         match sv_shader::wave::prove_why(stage, false, &p) {
             Ok(()) => println!("{f}\tPROVEN"),
             Err(e) => println!("{f}\tREFUSED\t{e}"),

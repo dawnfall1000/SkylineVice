@@ -90,7 +90,10 @@ fn ops(i: &Inst) -> String {
 
 fn main() -> anyhow::Result<()> {
     let path = std::env::args().nth(1).ok_or_else(|| anyhow::anyhow!("usage: disasm <code.bin>"))?;
-    let p = decode_program_general(&std::fs::read(path)?)?;
+    let bytes = std::fs::read(&path)?;
+    // r47-n1: extracted `*.sga` blobs carry the code after their header
+    let code = if path.ends_with(".sga") { sv_shader::harness::sga::Sga::parse(&bytes)?.code.to_vec() } else { bytes };
+    let p = decode_program_general(&code)?;
     for (k, i) in p.ins.iter().enumerate() {
         let acc = sv_shader::regs::access(i).map(|a| {
             let regs = |m: u128| (0..128).filter(|r| m >> r & 1 == 1).map(|r| r.to_string()).collect::<Vec<_>>().join(",");

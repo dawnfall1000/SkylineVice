@@ -53,6 +53,20 @@ fn lane_local(i: &Inst) -> bool {
     !DENY.iter().any(|p| i.name.starts_with(p))
 }
 
+/// r47-n1: lane-local VALU forms whose VGPR result is a pure function of their explicit operands and, for the
+/// mask-reading forms (`v_cndmask`, carry-in, `v_div_fmas`), of this lane's bit of the mask operand. The caller
+/// proves the operands (the mask included) uniform.
+pub(crate) fn lane_function(i: &Inst) -> bool {
+    if lane_local(i) {
+        return true;
+    }
+    if !matches!(i.enc, Enc::VOP2 | Enc::VOP3) || i.dpp_sdwa().is_some_and(|(tag, _)| tag != 249) || (i.enc == Enc::VOP3 && i.op < 0x100) {
+        return false;
+    }
+    const MASK_READERS: &[&str] = &["v_cndmask", "v_addc", "v_subb", "v_add_co_ci", "v_sub_co_ci", "v_subrev_co_ci", "v_div_fmas"];
+    MASK_READERS.iter().any(|p| i.name.starts_with(p))
+}
+
 fn covers(runs: &[(u32, u32)], r: u32) -> bool {
     runs.iter().any(|&(f, c)| (f..f.saturating_add(c)).contains(&r))
 }
