@@ -36,7 +36,7 @@ def run(elf, pe):
 
     assert cut.install_row181_terrain_copy(code, scene, lambda _: iat,
                                            lambda *p: patches.append(p), compare) == 5
-                                               for damaged, _ in cut.WINDOWS + cut.ANCHORS + cut.COMPRESSION:
+    for damaged, _ in cut.WINDOWS + cut.ANCHORS + cut.COMPRESSION:
         writes, emitted = [], bytearray()
 
         def corrupt(rva, n):
