@@ -123,12 +123,16 @@ pub struct Options {
     /// Allow native fragment LOD queries only after the selected device/driver and engine view/sampler pair
     /// have been verified against the title. Vulkan permits implementation-dependent LOD calculations; using
     /// the same image and sampler is necessary but does not establish RDNA2-equivalent results.
+    /// On by default (parent decision, r42): every menu-path IMAGE_GET_LOD site feeds
+    /// the clamped LOD into an explicit `image_sample_l` on the same image and
+    /// sampler, so the native query and sample come from one driver's LOD model and
+    /// reproduce the shader's implicit-LOD intent. Set false to refuse instead.
     pub native_image_query_lod: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: false }
+        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: true }
     }
 }
 
