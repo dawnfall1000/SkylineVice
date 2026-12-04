@@ -154,11 +154,12 @@ enum Scc {
 
 const CONST_VN: u64 = 1 << 40;
 
-/// The PS5 shader compiler is LLVM-based and emits `s_cbranch_vccz/vccnz`
-/// only for branches it proved wave-uniform. Trust that compiler contract,
-/// not the ISA alone, so these branches and loop exits preserve uniform flow
-/// for implicit-derivative sampling. Divergent control flow uses EXEC masking.
-const TRUST_VCC_BRANCH_UNIFORM: bool = true;
+/// Off: retail code branches with `s_cbranch_vccz/vccnz` on per-lane `v_cmp`
+/// masks as wave-any skips (the r38 weathering diamonds; see the
+/// `speculative_vccz_skip_is_predicated` and `wave_any_diamond_*` tests), so a
+/// VCC branch is not uniform by compiler contract. Uniformity must be proven
+/// from the VCC producer instead.
+const TRUST_VCC_BRANCH_UNIFORM: bool = false;
 
 #[derive(Clone)]
 struct St {
