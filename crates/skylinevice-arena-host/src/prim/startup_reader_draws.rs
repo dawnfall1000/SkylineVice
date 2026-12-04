@@ -828,8 +828,23 @@ unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32,
     };
     let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
     let mut slots = Vec::new();
+    // r54-p7: a native (passtables / row-180 interner) pass is not a stock linked pass. Walking it
+    // reads neighbouring PassHandles as table pointers; stock cannot draw it either.
+    #[cfg(not(reader_chokes_fixture))]
+    let native_pass = pass != 0 && crate::startup_config_bind::pass_is_native(image, pass);
+    #[cfg(reader_chokes_fixture)]
+    let native_pass = false;
+    native_needed |= native_pass;
     if pass != 0 {
-        match unsafe { pass_slots(pass) } {
+        #[cfg(not(reader_chokes_fixture))]
+        let keys = if native_pass {
+            crate::startup_native_pass_slots::native_pass_slots(image, pass)
+        } else {
+            unsafe { pass_slots(pass) }
+        };
+        #[cfg(reader_chokes_fixture)]
+        let keys = unsafe { pass_slots(pass) };
+        match keys {
             Ok(keys) => {
                 for key in keys {
                     match unsafe { classify_slot(image, ctx, key) } {

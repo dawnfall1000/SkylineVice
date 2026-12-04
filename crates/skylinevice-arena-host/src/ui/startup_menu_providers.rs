@@ -208,6 +208,9 @@ struct State {
     // Lowered pairs by selector; claimed through `Kind::{SfVertex,SfBatch,SfDither}`.
     menu_variant_shaders: HashMap<u32, Arc<[Vec<u32>; 2]>>,
     variant_constants: HashMap<usize, VariantDraw>,
+    /// r54-p5: SF_Solid 188/187 through sv-shader and the shared binder (engine F fields 0/1 of the pass
+    /// block), armed by SKYLINEVICE_SV_SF_SOLID until a witness boot compares it with the hand route.
+    sv_solid: Option<crate::startup_sv_pixel_binding::binder::SvRoute<PipelineKey>>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -254,7 +257,15 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
         shaders: HashMap::new(),
         menu_variant_shaders,
         variant_constants: HashMap::new(),
+        sv_solid: None,
     };
+    if std::env::var_os("SKYLINEVICE_SV_SF_SOLID").is_some() {
+        let vertex = crate::startup_effect_readiness::StageId { family: 0, ordinal: 188 };
+        match crate::startup_sv_pixel_binding::binder::SvRoute::lower(&state.readiness, "scaleform_shaders_base_text", vertex, Default::default()) {
+            Ok(route) => state.sv_solid = Some(route),
+            Err(error) => eprintln!("[menu-providers] SF_Solid sv-shader route unavailable: {error:#}"),
+        }
+    }
     // Lower every claimed pass now (device-free CPU work). A failure is the
     // same refusal the first draw would hit, so surface it at startup.
     for kind in [Kind::SfSolid, Kind::SfTex, Kind::Im, Kind::SfVertex, Kind::SfBatch, Kind::SfDither] {
@@ -1148,6 +1159,38 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
         })?,
     };
     let (viewport, scissor) = unsafe { ctx_rectangles(request.ctx, request.extent)? };
+    if let (Kind::SfSolid, Some(route)) = (kind, state.sv_solid.as_mut()) {
+        // The engine F fields carry the transform and colour; the UI producer's typed copy is superseded.
+        state.constants.remove(&request.ctx);
+        let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: key.stride, input_rate: vk::VertexInputRate::VERTEX }];
+        let mut attributes = vec![vk::VertexInputAttributeDescription { location: 0, binding: 0, format: key.position.0, offset: key.position.1 }];
+        for (index, &(format, offset)) in key.attrs.iter().enumerate() {
+            if format != vk::Format::UNDEFINED {
+                attributes.push(vk::VertexInputAttributeDescription { location: 1 + index as u32, binding: 0, format, offset });
+            }
+        }
+        let blends = [blend];
+        let formats = [key.color];
+        let (depth_format, stencil_format) = depth_aspects(key.depth);
+        let fixed = crate::startup_sv_pixel_binding::binder::FixedGraphics {
+            vertex_bindings: &bindings,
+            vertex_attributes: &attributes,
+            topology: key.topology,
+            cull: key.cull,
+            front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+            blend: &blends,
+            blend_constants: key.blend_constants.map(f32::from_bits),
+            depth: &depth,
+            color_formats: &formats,
+            depth_format,
+            stencil_format,
+            samples: vk::SampleCountFlags::TYPE_1,
+        };
+        let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
+        return unsafe { route.native_pipeline(request, device, &key, &fixed, viewport, scissor, vec![(0, vertices)]) }
+            .context("SF_Solid sv-shader route")
+            .map(Some);
+    }
     let set = ensure_pipeline(state, device, kind, &key, blend, &depth)?;
     // ---- slot mapping and constants
     let mut slots: Vec<(SlotKey, SlotTarget)> = Vec::new();

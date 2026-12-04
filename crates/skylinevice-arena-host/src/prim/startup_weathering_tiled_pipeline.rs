@@ -287,6 +287,7 @@ fn provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Option<Nat
         scissor,
         push,
         lease: Arc::new((pipeline, lease)),
+        call: None,
         extra_vertex: Vec::new(),
     }))
 }

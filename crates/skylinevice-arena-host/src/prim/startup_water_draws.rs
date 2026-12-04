@@ -851,6 +851,7 @@ fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Res
         scissor,
         push: push_ranges,
         lease,
+        call: None,
         extra_vertex,
     })
 }

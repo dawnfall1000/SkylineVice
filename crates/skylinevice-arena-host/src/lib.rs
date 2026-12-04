@@ -271,6 +271,8 @@ mod startup_texel_views;
 mod startup_rawview_pool;
 #[path = "prim/startup_prim_poolviews.rs"]
 mod startup_prim_poolviews;
+#[path = "prim/startup_accel_pointer_slot.rs"]
+mod startup_accel_pointer_slot;
 #[path = "sched/startup_row180_next4.rs"]
 mod startup_row180_next4;
 #[path = "sched/startup_row180_p5_shadowzcm.rs"]

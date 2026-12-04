@@ -196,6 +196,7 @@ from installers.prim.attach_ps5_seeded_uniform_guards import install_seeded_unif
 from installers.prim.attach_ps5_grid_roots import EXPORTS as GRID_ROOTS, install_grid_roots
 from installers.prim.attach_ps5_rawview_pool import EXPORTS as RAWVIEW_POOL, install_rawview_pool
 from installers.prim.attach_ps5_prim_poolviews import EXPORTS as PRIM_POOLVIEWS, install_prim_poolviews
+from installers.prim.attach_ps5_accel_pointer_slot import EXPORTS as ACCEL_POINTER_SLOT, install_accel_pointer_slot
 from installers.prim.attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
@@ -666,6 +667,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + REGULAR_OWNER_RETIRE  # r32-y4; append; keep existing IAT ordinals
         + REGULAR_MODE1  # r33-z1; append; keep existing IAT ordinals
         + (HEAP_SLAB_RETIRE if arm_heap_slab else ())  # r52-u12; append; keep existing IAT ordinals
+        + ACCEL_POINTER_SLOT  # r54-p11; append; keep existing IAT ordinals
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -5048,6 +5050,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r41-h1: legacy-pool buffer-view encoders 025D1FC0/025D21D0 (entry cuts, nobody anchors them).
     install_prim_poolviews(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_accel_pointer_slot(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

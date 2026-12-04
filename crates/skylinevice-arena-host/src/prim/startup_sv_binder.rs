@@ -986,6 +986,7 @@ impl<K: std::hash::Hash + Eq + Clone> SvRoute<K> {
             scissor,
             push,
             lease: pipeline,
+            call: None,
             extra_vertex,
         })
     }
