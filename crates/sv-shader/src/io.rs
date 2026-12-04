@@ -125,7 +125,7 @@ fn pixel_enable(input: &StageInput) -> Result<u32> {
         .register(PS_INPUT_ADDR)
         .ok_or_else(|| anyhow::anyhow!("missing FXDB context SPI_PS_INPUT_ADDR"))?;
     ensure!(
-        ena == addr && ena & !0x0f7f == 0,
+        ena == addr && ena & !0x2f7f == 0,
         "unsupported PS input VGPR address/enable layout {addr:#x}/{ena:#x}"
     );
     Ok(ena)
@@ -149,35 +149,45 @@ fn param(i: &Inst) -> Param {
     }
 }
 
-/// The two hardware FMA phases can fold to a regular SPIR-V Input load only
-/// if the intermediate is unobservable and both use the same EXEC state.
-/// Independent VINTRPs may be interleaved as on the Scaleform shaders.
+/// The two hardware FMA phases fold to one SPIR-V Input load only if the intermediate (`p.dst` between P1 and P2)
+/// is unobservable and both phases see the same EXEC. Walk from the phase toward its partner across the straight-line
+/// code between them: every skipped instruction must be modelled by `regs`, must neither read nor write `p.dst`, and
+/// must not write EXEC. Independent VINTRPs (other dst) and unrelated ALU/memory work interleave freely, as the
+/// Scaleform shaders do. Any branch landing between the phases is refused.
 fn interpolation_pair(prog: &Program, idx: usize, p1: bool) -> bool {
+    use crate::regs;
     let p = param(&prog.ins[idx]);
     let same = |q: Param| p.dst == q.dst && p.channel == q.channel && p.attr == q.attr;
-    let candidate = if p1 {
-        (idx + 1..prog.ins.len()).find(|&j| {
-            let i = &prog.ins[j];
-            i.enc != Enc::VINTRP || param(i).dst == p.dst || param(i).src == p.dst
-        })
+    let partner = if p1 { "v_interp_p2_f32" } else { "v_interp_p1_f32" };
+    let order: Vec<usize> = if p1 {
+        (idx + 1..prog.ins.len()).collect()
     } else {
-        (0..idx).rev().find(|&j| {
-            let i = &prog.ins[j];
-            i.enc != Enc::VINTRP || param(i).dst == p.dst || param(i).src == p.dst
-        })
+        (0..idx).rev().collect()
     };
-    let Some(j) = candidate else { return false };
-    let other = &prog.ins[j];
-    if other.name
-        != if p1 {
-            "v_interp_p2_f32"
-        } else {
-            "v_interp_p1_f32"
+    let mut found = None;
+    for j in order {
+        let i = &prog.ins[j];
+        if i.enc == Enc::VINTRP {
+            let q = param(i);
+            if i.name == partner && same(q) {
+                found = Some(j);
+                break;
+            }
+            // VINTRP reads its destination in P2 and writes it in both phases.
+            if q.dst == p.dst {
+                return false;
+            }
+            continue;
         }
-        || !same(param(other))
-    {
-        return false;
+        let Some(a) = regs::access(i) else { return false };
+        if a.reads_v(p.dst) || a.writes_v(p.dst) || a.writes_s(126) || a.writes_s(127) {
+            return false;
+        }
+        if i.enc == Enc::SOPP && (i.name == "s_endpgm" || i.name == "s_branch" || i.name.starts_with("s_cbranch")) {
+            return false;
+        }
     }
+    let Some(j) = found else { return false };
     let (a, b) = if p1 { (idx, j) } else { (j, idx) };
     let begin = prog.ins[a].pc;
     let end = prog.ins[b].pc;
@@ -376,32 +386,90 @@ fn compute_entry(cx: &mut Ctx) -> Result<()> {
     Ok(())
 }
 
+/// VGPR count of each `SPI_PS_INPUT_ADDR` bit, in hardware allocation order: PERSP sample/center/centroid (2 each),
+/// PERSP pull-model (3: P0, P10, P20), LINEAR sample/center/centroid (2 each), line stipple, POS X/Y/Z/W, front face,
+/// ancillary, sample coverage, fixed-point position (1 each). Cross-checked against the Darner and KytyPS5
+/// pixel-entry tables (semantics only).
+const PS_VGPR_COUNT: [u32; 16] = [2, 2, 2, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+
+/// First VGPR of input bit `bit`: the sum of the sizes of every lower enabled bit.
+fn ps_vgpr_base(ena: u32, bit: usize) -> u32 {
+    (0..bit).filter(|b| ena >> b & 1 == 1).map(|b| PS_VGPR_COUNT[b]).sum()
+}
+
+/// The ancillary VGPR holds SampleId in bits [11:8] and the render-target layer in bits [26:16] (field layout from the
+/// KytyPS5 ancillary lowering, semantics only). Only SampleId is provided natively: every reader of the VGPR must be
+/// a `v_bfe_u32` with inline-constant offset/width wholly inside [8, 12), so no other bit is ever observed.
+fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
+    let inline = |raw: u32| (128..=192).contains(&raw).then(|| raw - 128);
+    for i in &prog.ins {
+        let a = crate::regs::access(i)
+            .ok_or_else(|| anyhow::anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
+        if !a.reads_v(reg) {
+            continue;
+        }
+        let ok = i.enc == Enc::VOP3
+            && i.name == "v_bfe_u32"
+            && i.vop3_src_raw(0) == 256 + reg
+            && matches!(
+                (inline(i.vop3_src_raw(1)), inline(i.vop3_src_raw(2))),
+                (Some(o), Some(n)) if n != 0 && o >= 8 && o + n <= 12
+            );
+        ensure!(
+            ok,
+            "PS ancillary VGPR v{reg} is read by {} at {:#x} outside a constant v_bfe_u32 of SampleId bits [11:8]",
+            i.name,
+            i.pc
+        );
+    }
+    Ok(())
+}
+
 fn pixel_entry(cx: &mut Ctx) -> Result<()> {
     let ena = pixel_enable(cx.input)?;
     let pos = (ena >> 8) & 15;
-    if pos == 0 {
+    let ancillary = ena >> 13 & 1 == 1;
+    if pos == 0 && !ancillary {
         return Ok(());
     }
-    // AMD allocates barycentric pairs in enable-bit order, then position
-    // components in channel order (the integer/fixed/face variants are gated).
+    // AMD allocates the enabled inputs in bit order. The line-stipple VGPR sits before position and is not provided.
     ensure!(
         ena & 0x80 == 0,
-        "pull-model PS input affects the position VGPR base"
+        "PS line-stipple VGPR affects the position VGPR base"
     );
-    let mut r = (ena & 0x3f).count_ones() * 2;
-    ensure!(ena & 0x40 == 0, "unsupported PS pull-model VGPR packing");
     let f = cx.b.t_f32;
-    let ty = cx.b.vec(f, 4);
-    let var = cx.builtin_var(15, INPUT, ty);
-    cx.inputs.push(slot(0, 4, Some("FragCoord")));
-    let coord = cx.b.emit(LOAD, ty, &[var]);
-    for c in 0..4 {
-        if pos & (1 << c) != 0 {
-            let v = cx.b.emit(EXTRACT, f, &[coord, c]);
-            let bits = cx.b.tu(v);
-            cx.set_v_unmasked(r, bits);
-            r += 1;
+    if pos != 0 {
+        let mut r = ps_vgpr_base(ena, 8);
+        let ty = cx.b.vec(f, 4);
+        let var = cx.builtin_var(15, INPUT, ty);
+        cx.inputs.push(slot(0, 4, Some("FragCoord")));
+        let coord = cx.b.emit(LOAD, ty, &[var]);
+        for c in 0..4 {
+            if pos & (1 << c) != 0 {
+                let v = cx.b.emit(EXTRACT, f, &[coord, c]);
+                let bits = cx.b.tu(v);
+                cx.set_v_unmasked(r, bits);
+                r += 1;
+            }
         }
+    }
+    if ancillary {
+        let reg = ps_vgpr_base(ena, 13);
+        ancillary_samples_only(cx.prog, reg)?;
+        // OpCapability SampleRateShading: SampleId makes the pipeline shade per sample, which is what the hardware
+        // ancillary-enable bit requests.
+        cx.b.capability(35);
+        let u = cx.b.t_u32;
+        let var = cx.builtin_var(18, INPUT, u);
+        if !cx.inputs.iter().any(|s| s.builtin == Some("SampleId")) {
+            cx.inputs.push(slot(0, 1, Some("SampleId")));
+        }
+        let id = cx.b.emit(LOAD, u, &[var]);
+        let mask = cx.b.ku(15);
+        let id = cx.b.bin(crate::builder::op::BITWISE_AND, id, mask);
+        let sh = cx.b.ku(8);
+        let bits = cx.b.bin(crate::builder::op::SHIFT_LEFT, id, sh);
+        cx.set_v_unmasked(reg, bits);
     }
     Ok(())
 }

@@ -53,11 +53,10 @@ fn shape(op: u16) -> Option<(bool, bool)> {
         2 | 3 | 4 | 5 | 6 | 7 | 8 | 14 | 15 | 16 | 17 | 71 | 72 | 73 | 74 | 75 | 330 | 331 | 332 => (false, false),
         11 => (false, true), // OpExtInstImport
         // types
-        19..=33 | 39 | 321 | 322 => (false, true),
-        34 => (false, false), // OpTypeForwardPointer (id, lit)
+        19..=38 | 321 | 322 => (false, true),
+        39 => (false, false), // OpTypeForwardPointer (pointer type id, storage class)
         // constants
         41..=52 => (true, true),
-        53 => (false, false), // OpNop? (0) -- 53 is OpExtInst? no: keep conservative
         54 | 55 => (true, true),
         56 => (false, false),
         57 => (true, true),
@@ -65,8 +64,15 @@ fn shape(op: u16) -> Option<(bool, bool)> {
         61 => (true, true),
         62 => (false, false),
         65 | 66 | 67 | 68 => (true, true),
-        79..=83 | 86 | 87..=105 | 109..=127 | 128..=206 | 207..=223 => (true, true),
-        0 | 1 => (false, false),
+        // OpImageWrite (99) has no result; every other image/sampling op in 87..=107 does.
+        99 => (false, false),
+        // OpEmitVertex/EndPrimitive/EmitStreamVertex/EndStreamPrimitive: no result.
+        218..=221 => (false, false),
+        // OpCopyMemory / OpCopyMemorySized: no result.
+        63 | 64 => (false, false),
+        77..=84 | 86 | 87..=98 | 100..=107 | 109..=127 | 128..=206 | 207..=217 => (true, true),
+        1 => (true, true), // OpUndef
+        0 => (false, false),
         224 | 225 | 228 | 255 | 252 | 253 | 254 | 249 | 250 | 251 | 246 | 247 => (false, false),
         226..=242 => (true, true),
         245 => (true, true),
@@ -444,6 +450,17 @@ pub fn run_external(tool: &Path, spv_file: &Path, target_env: &str) -> ExtResult
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn result_shape_matches_the_spec_for_resultless_ops() {
+        // OpImageWrite(99), OpCopyMemory(63), OpEmitVertex(218), OpTypeForwardPointer(39) define no id;
+        // OpUndef(1), OpImageRead(98), OpImage(100), OpTypeEvent(34) do.
+        for o in [99u16, 63, 64, 218, 219, 220, 221, 39] {
+            assert_eq!(shape(o).map(|s| s.1), Some(false), "op {o}");
+        }
+        for o in [1u16, 98, 100, 107, 34] {
+            assert_eq!(shape(o).map(|s| s.1), Some(true), "op {o}");
+        }
+    }
     // Hand-assembled minimal compute module (checked by `cargo check` only; the parent runs it):
     fn op(opc: u16, args: &[u32]) -> Vec<u32> {
         let mut v = vec![((args.len() as u32 + 1) << 16) | u32::from(opc)];
