@@ -1,0 +1,19 @@
+[package]
+name = "sv-shader"
+version = "0.1.0"
+edition = "2024"
+description = "General RDNA2 (gfx10.3) ISA -> SPIR-V transformer for PS5 title shaders (payloads read locally at run time)"
+
+[lib]
+name = "sv_shader"
+crate-type = ["rlib"]
+
+[dependencies]
+anyhow = "1"
+
+# FXDB adapter (`sv_shader::fxdb`): builds a `StageInput` from a mounted `sv_effects` readiness stage.
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+sv-effects = { path = "../sv-effects", optional = true }
+
+[features]
+fxdb = ["dep:sv-effects"]

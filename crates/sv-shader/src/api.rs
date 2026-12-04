@@ -1,0 +1,274 @@
+//! Public input/output types of the transformer. See `target/r31-shader-api.md`.
+use crate::decode::Enc;
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stage {
+    Vertex,
+    Pixel,
+    Compute,
+    /// Legacy ES/GS geometry stage.
+    Geometry,
+    /// NGG primitive shader (vertex + primitive export).
+    Primitive,
+    Hull,
+    Domain,
+}
+
+impl Stage {
+    pub fn is_graphics(self) -> bool {
+        self != Stage::Compute
+    }
+    /// SPIR-V ExecutionModel.
+    pub fn execution_model(self) -> u32 {
+        match self {
+            Stage::Vertex | Stage::Primitive => 0,
+            Stage::Hull => 1,
+            Stage::Domain => 2,
+            Stage::Geometry => 3,
+            Stage::Pixel => 4,
+            Stage::Compute => 5,
+        }
+    }
+}
+
+/// Identity of a mounted FXDB stage (`sv_effects::startup_effect_readiness::StageId`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct StageKey {
+    pub family: u8,
+    pub ordinal: u32,
+}
+
+impl fmt::Display for StageKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}-{}", self.family, self.ordinal)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct ComputeIn {
+    pub workgroup: [u32; 3],
+    pub lds_dwords: u32,
+    pub workgroup_id: [bool; 3],
+    pub workitem_id_components: u8,
+    pub scratch_dwords_per_thread: u32,
+}
+
+/// One stage program plus the FXDB metadata that describes its user data and interface.
+#[derive(Clone, Debug)]
+pub struct StageInput<'a> {
+    pub key: StageKey,
+    pub stage: Stage,
+    /// Program bytes (instructions, then the linker trailer; the decoder stops at the trailer).
+    pub code: &'a [u8],
+    /// Source wave size (Wave64 = false).
+    pub wave32: bool,
+    /// User-data dwords (= `Reflection::user_data_dwords.len()`).
+    pub user_sgprs: u16,
+    /// AGC resource-type index -> user dword (`Reflection::direct_user_dwords`).
+    pub direct_user_dwords: [Option<u16>; 11],
+    pub srt_dwords: u16,
+    pub embedded_cb_dqw: u32,
+    /// `SemanticWord.0` of the FXDB inputs/outputs.
+    pub inputs: Vec<u32>,
+    pub outputs: Vec<u32>,
+    /// Pixel stage: (fragment input, linked vertex output) semantic words.
+    pub interpolants: Vec<(u32, Option<u32>)>,
+    /// Raw (register, value) pairs in source order (SPI_PS_INPUT_ENA/ADDR, RSRC*, ...).
+    pub shader_registers: Vec<(u32, u32)>,
+    pub compute: Option<ComputeIn>,
+}
+
+impl<'a> StageInput<'a> {
+    /// Minimal input: no user data, no interface (tests and census tools fill the rest).
+    pub fn new(key: StageKey, stage: Stage, code: &'a [u8]) -> Self {
+        StageInput {
+            key,
+            stage,
+            code,
+            wave32: false,
+            user_sgprs: 0,
+            direct_user_dwords: [None; 11],
+            srt_dwords: 0,
+            embedded_cb_dqw: 0,
+            inputs: vec![],
+            outputs: vec![],
+            interpolants: vec![],
+            shader_registers: vec![],
+            compute: None,
+        }
+    }
+    pub fn register(&self, reg: u32) -> Option<u32> {
+        self.shader_registers.iter().find(|r| r.0 == reg).map(|r| r.1)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum WaveModel {
+    /// Subgroup unless a handler requires the workgroup model.
+    #[default]
+    Auto,
+    /// One title wave = one native subgroup; mask bits >= SubgroupSize are 0.
+    Subgroup,
+    /// One title wave = the workgroup (<= 64 lanes); masks and lane reads through workgroup memory (exact Wave64).
+    Workgroup,
+}
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub wave: WaveModel,
+    /// false = pc-switch state machine everywhere (debug / fallback comparison).
+    pub structurize: bool,
+    pub debug_name: Option<String>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { wave: WaveModel::Auto, structurize: true, debug_name: None }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ImageDim {
+    D1,
+    D2,
+    D3,
+    Cube,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Comp {
+    Float,
+    Uint,
+    Sint,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum DescKind {
+    StorageBuffer,
+    UniformBuffer,
+    SampledImage { dim: ImageDim, arrayed: bool, ms: bool, comp: Comp },
+    StorageImage { dim: ImageDim, arrayed: bool, comp: Comp },
+    /// `Some` = sampler assembled from shader constants (static sampler words).
+    Sampler { static_words: Option<[u32; 4]> },
+    TexelBuffer { storage: bool, comp: Comp },
+}
+
+/// Engine identity of a console resource: root user SGPR, chain of pointer loads, final byte offset.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ResourcePath {
+    pub user_sgpr: u16,
+    /// Pointer loads from the root: (byte offset in the parent, the parent is a V# region).
+    pub chain: Vec<(u32, bool)>,
+    pub byte: u32,
+    /// Selected by a runtime index (bindless array).
+    pub dynamic: bool,
+}
+
+impl ResourcePath {
+    pub fn user(user_sgpr: u16, byte: u32) -> Self {
+        ResourcePath { user_sgpr, chain: vec![], byte, dynamic: false }
+    }
+    /// Same rendering as the SR plan: `USER[2][0x10]+0x20`, `{..}` through a V#, `[]` when runtime-indexed.
+    pub fn key(&self) -> String {
+        let mut s = format!("USER[{}]", self.user_sgpr);
+        for (b, through_vsharp) in &self.chain {
+            if *through_vsharp {
+                s += &format!("{{{b:#x}}}");
+            } else {
+                s += &format!("[{b:#x}]");
+            }
+        }
+        format!("{s}+{:#x}{}", self.byte, if self.dynamic { "[]" } else { "" })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Descriptor {
+    pub set: u32,
+    pub binding: u32,
+    pub kind: DescKind,
+    pub source: ResourcePath,
+    pub writable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PushField {
+    pub name: String,
+    pub at: u32,
+    pub dwords: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct PushLayout {
+    pub dwords: u32,
+    pub fields: Vec<PushField>,
+}
+
+impl PushLayout {
+    pub fn field(&self, name: &str) -> Option<&PushField> {
+        self.fields.iter().find(|f| f.name == name)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VertexInput {
+    pub location: u32,
+    pub source: ResourcePath,
+    pub byte_offset: u32,
+    pub dfmt: u8,
+    pub nfmt: u8,
+    pub components: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IoSlot {
+    pub location: u32,
+    pub semantic: u32,
+    pub components: u8,
+    /// SPIR-V builtin name when the slot is a builtin (e.g. "Position", "FragDepth").
+    pub builtin: Option<&'static str>,
+    pub flat: bool,
+}
+
+#[derive(Debug)]
+pub struct Lowered {
+    pub stage: Stage,
+    pub key: StageKey,
+    pub spirv: Vec<u32>,
+    pub workgroup: Option<[u32; 3]>,
+    /// Resolved model (never `Auto`).
+    pub wave: WaveModel,
+    pub required_subgroup_size: Option<u32>,
+    pub descriptors: Vec<Descriptor>,
+    pub push: PushLayout,
+    pub vertex_inputs: Vec<VertexInput>,
+    pub inputs: Vec<IoSlot>,
+    pub outputs: Vec<IoSlot>,
+    pub uses_lds_dwords: u32,
+    /// FNV-1a64 of the decoded code bytes.
+    pub fingerprint: u64,
+    pub notes: Vec<String>,
+}
+
+/// Typed refusal: an instruction (or construct) the transformer does not implement. Carried in the anyhow chain.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsupported {
+    pub pc: u32,
+    pub enc: Option<Enc>,
+    pub mnemonic: &'static str,
+    pub reason: String,
+}
+
+impl fmt::Display for Unsupported {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "unsupported {} ({:?}) at {:#x}: {}", self.mnemonic, self.enc, self.pc, self.reason)
+    }
+}
+
+impl std::error::Error for Unsupported {}
+
+/// FNV-1a64 (catalog identity; same function as sv-rt's).
+pub fn fnv1a64(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3))
+}

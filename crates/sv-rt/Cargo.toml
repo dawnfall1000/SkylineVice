@@ -12,6 +12,7 @@ anyhow = "1"
 ash = "0.38"
 sv-vkcore = { path = "../sv-vkcore" }
 sv-effects = { path = "../sv-effects" }
+sv-shader = { path = "../sv-shader" }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
 sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }
