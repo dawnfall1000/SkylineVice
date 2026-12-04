@@ -625,8 +625,9 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
         .take(if i.enc == Enc::VOP1 { 1 } else { 3 })
         .enumerate()
     {
-        if n == 2 && matches!(i.name, "v_cndmask_b32" | "v_addc_u32" | "v_add_co_u32") {
-            // These operands consume a mask bit, not a numerically readable SGPR word.
+        if n == 2 && matches!(i.name, "v_cndmask_b32" | "v_addc_u32" | "v_add_co_u32" | "v_mac_f32" | "v_fmac_f32") {
+            // Mask operands consume one lane bit. The MACs consume their tied
+            // destination; the unused VOP3 SRC2 field does not read an SGPR.
             continue;
         }
         let mut v = if n == 0 { reg0 } else { cx.src(m.src[n]) };
@@ -635,9 +636,6 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
         }
         let abs = m.abs & (1 << n) != 0;
         let neg = m.neg & (1 << n) != 0;
-        if n == 2 && matches!(i.name, "v_mac_f32" | "v_fmac_f32") {
-            continue;
-        }
         let sign = if src_is_half(i) { 1 << 15 } else { 1 << 31 };
         *out = float_sign(&mut cx.b, v, sign, abs, neg);
     }

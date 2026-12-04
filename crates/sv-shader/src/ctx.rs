@@ -149,7 +149,16 @@ impl<'a> Ctx<'a> {
         if self.projection.plan.as_ref().is_some_and(|p| p.spills.contains(&r))
             && !crate::wave::proven_spill_bank(self, r)
         {
-            self.projection_failure(format!("v{r} is both a scalar spill bank and an ordinary VGPR"));
+            let why = self.scratch.get("wave.spill")
+                .and_then(|plan| plan.downcast_ref::<crate::wave::SpillPlan>())
+                .and_then(|plan| plan.refused.get(&r));
+            if let Some((idx, why)) = why {
+                if self.projection.bad.is_none() {
+                    self.projection.bad = Some((*idx, format!("spill bank v{r} not proven: {why}")));
+                }
+            } else {
+                self.projection_failure(format!("v{r} is both a scalar spill bank and an ordinary VGPR"));
+            }
         }
         if let Some(&v) = self.vvar.get(&r) {
             return v;
