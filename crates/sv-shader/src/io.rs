@@ -209,7 +209,7 @@ fn pixel_param(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
     let p = param(i);
     let ena = pixel_enable(cx.input).map_err(|e| cx.unsupported(idx, e.to_string()))?;
     if cx.inputs.iter().any(|s| s.flat && s.builtin.is_none() && cx.input.inputs.get(p.attr).is_some_and(|w| location(*w) == s.location)) {
-        return Err(cx.unsupported(idx, "attribute is read both flat (P0) and interpolated"));
+        return Err(cx.unsupported(idx, crate::varying_link::MIXED_VARYING_REFUSAL));
     }
     // Only the perspective-center I/J pair is lowered here. No centroid,
     // sample, linear, pull-model or P0/P10/P20 interpolation is implied.
@@ -347,7 +347,12 @@ fn vertex_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
         32..=63 if !e.compressed && e.mask != 0 => {
             let s = param_slot(cx.input, e.target - 32)
                 .map_err(|e| cx.unsupported(idx, e.to_string()))?;
-            output_vec(cx, e, s, None, Packing::Raw)
+            output_vec(cx, e, s.clone(), None, Packing::Raw)?;
+            if let Some(m) = crate::varying_link::mirror(cx, s.semantic) {
+                ensure!(e.mask & m.channels == m.channels, "PARAM{} export omits a P0 mirror channel", e.target - 32);
+                output_vec(cx, e, IoSlot { location: m.location, flat: true, ..s }, None, Packing::Raw)?;
+            }
+            Ok(())
         }
         _ => Err(cx.unsupported(
             idx,
