@@ -181,17 +181,59 @@ pub unsafe extern "sysv64" fn skylinevice_row180_unlit_publish(image: usize, ret
     .is_some()
 }
 
-fn layout_identity(image: usize, record: &[u8; 0x68]) -> Result<u64> {
+/// Words the guarded static initializer at 02C1EBB5 stores at 0E3D1ED8 before
+/// 02C1EBFD interns them: stream-0 position (format 6) and one stream-0 attribute.
+const AUTHORED_WORDS: [u32; 2] = [0x0000_0300, 0x1001_8301];
+const AUTHORED_WORDS_CELL: usize = SHIFT + 0x0e3d_1ed8;
+/// 0252B590 stores the word-array pointer at +118, aimed at its own +20F0 tail.
+const WORD_COPY: usize = 0x20f0;
+const RECORD_HEAD: usize = 0x120;
+
+/// Header 0252B590 writes for an accepted declaration: +54 = word count (0252B863),
+/// +55 = (ECX flag << 7) + highest stream index + 1 (0252BA83..0252BA9B; stream is
+/// word bits 20..23, BEXTR 0x414), +58 = used-stream bit mask (0252BA89).
+fn interned_header(words: &[u32], flag: bool) -> Option<(u8, u8, u32)> {
+    let count = u8::try_from(words.len()).ok().filter(|&n| n != 0)?;
+    let highest = words.iter().map(|w| (w >> 20) & 0xf).max()?;
+    let mask = words.iter().fold(0u32, |m, w| m | 1 << ((w >> 20) & 0xf));
+    Some((
+        count,
+        (u8::from(flag) << 7).wrapping_add(highest as u8 + 1),
+        mask,
+    ))
+}
+
+/// `copy` reads the record's own word array once its pointer is proven internal.
+fn layout_identity(
+    image: usize,
+    layout: usize,
+    record: &[u8; RECORD_HEAD],
+    authored: [u32; 2],
+    copy: impl FnOnce(usize) -> [u32; 2],
+) -> Result<u64> {
     ensure!(
         usize::from_le_bytes(record[..8].try_into()?) == image + LAYOUT_VTABLE,
         "unlit layout has a foreign vtable"
     );
-    // 02C1EBFD uses count=2 and EDX=ECX=0; 0252B590 stores count and count+1.
     ensure!(
-        record[0x54..0x56] == [2, 3],
+        authored == AUTHORED_WORDS,
+        "unlit declaration words at 0E3D1ED8 are not the authored pair"
+    );
+    // 02C1EBFD interns those words with count=2 and EDX=ECX=0.
+    let (count, streams, mask) =
+        interned_header(&authored, false).context("empty unlit declaration")?;
+    ensure!(
+        record[0x54] == count
+            && record[0x55] == streams
+            && u32::from_le_bytes(record[0x58..0x5c].try_into()?) == mask,
         "unlit layout is not the authored two-word record"
     );
-    Ok(u64::from_le_bytes(record[0x60..].try_into()?))
+    let words = usize::from_le_bytes(record[0x118..0x120].try_into()?);
+    ensure!(
+        words == layout + WORD_COPY && copy(words) == authored,
+        "unlit layout word copy differs from the authored declaration"
+    );
+    Ok(u64::from_le_bytes(record[0x60..0x68].try_into()?))
 }
 
 fn configurations(
@@ -253,9 +295,14 @@ pub unsafe extern "sysv64" fn skylinevice_row180_unlit_warm(
             None
         } else {
             ensure!(layout.is_multiple_of(16), "unaligned unlit layout");
-            Some(layout_identity(image, unsafe {
-                &*(layout as *const [u8; 0x68])
-            })?)
+            let authored = unsafe { ((image + AUTHORED_WORDS_CELL) as *const [u32; 2]).read() };
+            Some(layout_identity(
+                image,
+                layout,
+                unsafe { &*(layout as *const [u8; RECORD_HEAD]) },
+                authored,
+                |words| unsafe { (words as *const [u32; 2]).read() },
+            )?)
         };
         let keys = configurations(&active.passes, active.fixed, layout)?;
         ensure!(
@@ -332,16 +379,27 @@ mod tests {
     #[test]
     fn layout_and_caller_reject_foreign_inputs() -> Result<()> {
         let image = 0x1000usize;
+        let layout = 0x7000usize;
         assert!(exact_return(image, image + PUBLISH_RETURN, PUBLISH_RETURN));
         assert!(!exact_return(image, image + WORKER_RETURN, PUBLISH_RETURN));
-        let mut record = [0; 0x68];
+        // 0252B590 for {300, 10018301}, ECX=0: count 2, both stream 0 -> +55 = 1, mask 1.
+        assert_eq!(interned_header(&AUTHORED_WORDS, false), Some((2, 1, 1)));
+        assert_eq!(interned_header(&[0x300, 0x0020_0000], true), Some((2, 0x83, 5)));
+        let mut record = [0; RECORD_HEAD];
         record[..8].copy_from_slice(&(image + LAYOUT_VTABLE).to_le_bytes());
-        record[0x54..0x56].copy_from_slice(&[2, 3]);
-        record[0x60..].copy_from_slice(&0x1234u64.to_le_bytes());
-        assert_eq!(layout_identity(image, &record)?, 0x1234);
-        assert!(layout_identity(image + 8, &record).is_err());
-        record[0x55] |= 0x80;
-        assert!(layout_identity(image, &record).is_err());
+        record[0x54..0x56].copy_from_slice(&[2, 1]);
+        record[0x58..0x5c].copy_from_slice(&1u32.to_le_bytes());
+        record[0x60..0x68].copy_from_slice(&0x1234u64.to_le_bytes());
+        record[0x118..].copy_from_slice(&(layout + WORD_COPY).to_le_bytes());
+        let copy = |_| AUTHORED_WORDS;
+        assert_eq!(layout_identity(image, layout, &record, AUTHORED_WORDS, copy)?, 0x1234);
+        assert!(layout_identity(image + 8, layout, &record, AUTHORED_WORDS, copy).is_err());
+        assert!(layout_identity(image, layout + 16, &record, AUTHORED_WORDS, copy).is_err());
+        assert!(layout_identity(image, layout, &record, [0x300, 0], copy).is_err());
+        assert!(layout_identity(image, layout, &record, AUTHORED_WORDS, |_| [0x300, 0]).is_err());
+        let mut stale = record;
+        stale[0x55] = 3; // the r30 refusal: old count+1 expectation
+        assert!(layout_identity(image, layout, &stale, AUTHORED_WORDS, copy).is_err());
         Ok(())
     }
 }
