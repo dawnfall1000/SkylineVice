@@ -83,7 +83,12 @@ pub(crate) fn vgpr_writes(i: &Inst) -> Option<Vec<(u32, u32)>> {
         Enc::MUBUF | Enc::MTBUF => {
             let glc = (w0 >> 14) & 1 == 1;
             let ret = n.contains("load") || (n.contains("atomic") && glc);
-            if ret { vec![((w1 >> 8) & 0xff, 5)] } else { vec![] }
+            // r43 j2: the element count of the mnemonic (plus the TFE status dword) bounds the written run; the
+            // flat 5 made a buffer_load_dword into v3 "define" v6 (ps_light_proxy 0x98 before the 0xa0 read).
+            let lds = i.enc == Enc::MUBUF && (w0 >> 16) & 1 == 1;
+            let tfe = (w1 >> 23) & 1;
+            let cnt = if n.contains("cmpswap") { 2 } else { mubuf_elems(n) };
+            if ret && !lds { vec![((w1 >> 8) & 0xff, cnt + tfe)] } else { vec![] }
         }
         Enc::DS => {
             let ret = ["read", "load", "_rtn", "swizzle", "permute", "append", "consume", "ordered_count"].iter().any(|p| n.contains(p));
@@ -95,6 +100,19 @@ pub(crate) fn vgpr_writes(i: &Inst) -> Option<Vec<(u32, u32)>> {
             if ret { vec![(w1 >> 24, 4)] } else { vec![] }
         }
     })
+}
+
+/// Result dwords of a MUBUF/MTBUF load or returning atomic by mnemonic (over-approximation: unknown = 4).
+fn mubuf_elems(n: &str) -> u32 {
+    for (suf, c) in [("_xyzw", 4), ("_xyz", 3), ("_xy", 2), ("_x", 1), ("dwordx4", 4), ("dwordx3", 3), ("dwordx2", 2), ("dword", 1), ("_x2", 2)] {
+        if n.ends_with(suf) {
+            return c;
+        }
+    }
+    if n.contains("byte") || n.contains("short") || n.starts_with("buffer_atomic") {
+        return 1;
+    }
+    4
 }
 
 fn covers(runs: &[(u32, u32)], r: u32) -> bool {

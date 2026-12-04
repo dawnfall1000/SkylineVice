@@ -64,7 +64,7 @@ fn wave64_reason(cx: &Ctx<'_>, prog: &Program, idx: usize) -> String {
     match i.name {
         "v_readfirstlane_b32" => {
             let vertex = matches!(cx.input.stage, crate::api::Stage::Vertex | crate::api::Stage::Primitive);
-            let why = if cx.input.stage == crate::api::Stage::Pixel {
+            let why = if cx.input.stage == crate::api::Stage::Pixel && prog.ins.iter().any(|x| x.name == "s_wqm_b64") {
                 "pixel stage (helper lanes)".to_string()
             } else {
                 uniform::prove_first_lane(prog, uniform::entry_start(prog, vertex), idx).err().unwrap_or_else(|| "uniform value, but the rest of the program is not lane-local".into())

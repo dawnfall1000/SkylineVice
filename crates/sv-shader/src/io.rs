@@ -10,7 +10,7 @@ use anyhow::{Result, bail, ensure};
 pub struct Io;
 pub static HANDLER: Io = Io;
 
-const INPUT: u32 = 1;
+pub(crate) const INPUT: u32 = 1;
 const OUTPUT: u32 = 3;
 const LOAD: u16 = 61;
 const STORE: u16 = 62;
@@ -68,10 +68,10 @@ fn export(i: &Inst) -> Export {
     }
 }
 
-fn location(word: u32) -> u32 {
+pub(crate) fn location(word: u32) -> u32 {
     word & 255
 }
-fn slot(location: u32, components: u8, builtin: Option<&'static str>) -> IoSlot {
+pub(crate) fn slot(location: u32, components: u8, builtin: Option<&'static str>) -> IoSlot {
     IoSlot {
         location,
         semantic: location,
@@ -84,7 +84,7 @@ fn slot(location: u32, components: u8, builtin: Option<&'static str>) -> IoSlot 
 /// One interface variable for each storage class and semantic location.
 /// Ctx's generic input_var/output_var create a new declaration on each use;
 /// cache here because individual PARAM/MRT/VINTRP instructions can repeat.
-fn location_var(cx: &mut Ctx<'_>, storage: u32, slot: IoSlot, ty: u32) -> u32 {
+pub(crate) fn location_var(cx: &mut Ctx<'_>, storage: u32, slot: IoSlot, ty: u32) -> u32 {
     let key = format!("io:location:{storage}:{}", slot.location);
     let id = cx.b.ty_cached(&key, |b, id| {
         let ptr = b.ptr(storage, ty);
@@ -117,7 +117,7 @@ fn param_slot(input: &StageInput, target: u32) -> Result<IoSlot> {
     Ok(slot(location(word), 4, None))
 }
 
-fn pixel_enable(input: &StageInput) -> Result<u32> {
+pub(crate) fn pixel_enable(input: &StageInput) -> Result<u32> {
     let ena = input
         .register(PS_INPUT_ENA)
         .ok_or_else(|| anyhow::anyhow!("missing FXDB context SPI_PS_INPUT_ENA"))?;
@@ -132,14 +132,14 @@ fn pixel_enable(input: &StageInput) -> Result<u32> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Param {
-    dst: u32,
-    channel: u32,
-    attr: usize,
-    src: u32,
+pub(crate) struct Param {
+    pub(crate) dst: u32,
+    pub(crate) channel: u32,
+    pub(crate) attr: usize,
+    pub(crate) src: u32,
 }
 
-fn param(i: &Inst) -> Param {
+pub(crate) fn param(i: &Inst) -> Param {
     let a = i.w[0];
     Param {
         dst: a >> 18 & 255,
@@ -199,9 +199,15 @@ fn interpolation_pair(prog: &Program, idx: usize, p1: bool) -> bool {
 }
 
 fn pixel_param(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
+    if i.name == "v_interp_mov_f32" {
+        return crate::ps_flat::lower_mov(cx, idx, i);
+    }
     let p1 = i.name == "v_interp_p1_f32";
     let p = param(i);
     let ena = pixel_enable(cx.input).map_err(|e| cx.unsupported(idx, e.to_string()))?;
+    if cx.inputs.iter().any(|s| s.flat && s.builtin.is_none() && cx.input.inputs.get(p.attr).is_some_and(|w| location(*w) == s.location)) {
+        return Err(cx.unsupported(idx, "attribute is read both flat (P0) and interpolated"));
+    }
     // Only the perspective-center I/J pair is lowered here. No centroid,
     // sample, linear, pull-model or P0/P10/P20 interpolation is implied.
     if cx.input.stage != Stage::Pixel

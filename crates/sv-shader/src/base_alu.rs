@@ -31,6 +31,9 @@ fn salu_operands(i: &Inst) -> Result<(Src, Src)> {
 
 /// Whether the shared semantics implement a scalar op (probe on the CPU backend).
 fn salu_known(n: &str) -> bool {
+    if matches!(n, "s_cmp_eq_u64" | "s_cmp_lg_u64") {
+        return true; // 64-bit compares (r43 j2): both halves, lowered in `salu`
+    }
     if sem::scmp(&mut Cpu, n, 1, 1).ok().flatten().is_some() {
         return true;
     }
@@ -53,6 +56,9 @@ fn valu_known(i: &Inst) -> bool {
     }
     if matches!(n, "v_cndmask_b32" | "v_addc_u32" | "v_pk_add_f16" | "v_mad_mixlo_f16" | "v_mad_mixhi_f16") {
         return true;
+    }
+    if cmp64(n).is_some() {
+        return m_ok_cmp64(i);
     }
     if n.starts_with("v_cmp") {
         return sem::vcmp(&mut Cpu, n, 0, 0).is_ok();
@@ -86,6 +92,20 @@ impl InstLower for BaseAlu {
 
 fn salu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
     let (a, b) = salu_operands(i)?;
+    if matches!(i.name, "s_cmp_eq_u64" | "s_cmp_lg_u64") {
+        // SCC = (S0[63:0] == S1[63:0]) (lg: !=); both operands are 64-bit SGPR pairs or 64-bit constants.
+        let (x0, x1) = cx.src64(a);
+        let (y0, y1) = cx.src64(b);
+        let e0 = cx.b.eq(x0, y0);
+        let e1 = cx.b.eq(x1, y1);
+        let mut e = cx.b.and(e0, e1);
+        if i.name == "s_cmp_lg_u64" {
+            let one = cx.b.ku(1);
+            e = cx.b.xor(e, one);
+        }
+        cx.set_scc(e);
+        return Ok(());
+    }
     let (a0, b0) = (cx.src(a), cx.src(b));
     if let Some(c) = sem::scmp(&mut cx.b, i.name, a0, b0)? {
         cx.set_scc(c);
@@ -147,6 +167,24 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
             x = sem::sdwa_src(&mut cx.b, x, m.ssel[k], m.ssext[k]);
         }
         s[k] = if i.enc == Enc::VOP3P { x } else { fmods(cx, x, &m, k) };
+    }
+    if let Some((kind, signed)) = cmp64(name) {
+        // r43 j2: 64-bit integer compares (VOP3 form). Operands are VGPR pairs, SGPR pairs or 64-bit constants;
+        // integer compares take no input modifiers (checked in `m_ok_cmp64`).
+        let mut x = [(0u32, 0u32); 2];
+        for k in 0..2 {
+            x[k] = match m.src[k] {
+                Src::V(r) => (cx.v(r), cx.v(r + 1)),
+                o => cx.src64(o),
+            };
+        }
+        let c = cmp64_value(&mut cx.b, kind, signed, x[0], x[1]);
+        if name.starts_with("v_cmpx_") {
+            cx.set_lane_mask(EXEC, c);
+        } else {
+            cx.set_lane_mask(m.sdst.unwrap_or(VCC), c);
+        }
+        return Ok(());
     }
     if name.starts_with("v_cmp") {
         let c = sem::vcmp(&mut cx.b, name, s[0], s[1])?;
@@ -246,4 +284,51 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
     r = sem::sdwa_dst(&mut cx.b, r, old, m.dsel, m.dunused);
     cx.set_v(m.dst, r);
     Ok(())
+}
+
+/// `v_cmp[x]_{lt,eq,le,gt,ne,ge}_{u64,i64}` -> (kind, signed).
+fn cmp64(n: &str) -> Option<(&str, bool)> {
+    let r = n.strip_prefix("v_cmpx_").or_else(|| n.strip_prefix("v_cmp_"))?;
+    let (kind, ty) = r.rsplit_once('_')?;
+    let signed = match ty {
+        "u64" => false,
+        "i64" => true,
+        _ => return None,
+    };
+    matches!(kind, "lt" | "eq" | "le" | "gt" | "ne" | "ge").then_some((kind, signed))
+}
+
+/// The 64-bit compare form is the plain VOP3 encoding without modifiers (no SDWA/DPP, no neg/abs/omod/clamp).
+fn m_ok_cmp64(i: &Inst) -> bool {
+    i.enc == Enc::VOP3 && vop_fields(i).is_ok_and(|m| m.neg & 3 == 0 && m.abs & 3 == 0 && m.omod == 0 && !m.clamp && m.dpp.is_none())
+}
+
+/// 0/1 value of a 64-bit integer comparison of (lo, hi) pairs.
+fn cmp64_value<B: Be>(b: &mut B, kind: &str, signed: bool, x: (B::V, B::V), y: (B::V, B::V)) -> B::V {
+    let one = b.k(1);
+    let hi_eq = b.eq(x.1, y.1);
+    let lo_eq = b.eq(x.0, y.0);
+    let eq = b.and(hi_eq, lo_eq);
+    // x < y: high words compare (signed or unsigned), low words unsigned when the high words are equal
+    let lt_of = |b: &mut B, p: (B::V, B::V), q: (B::V, B::V)| {
+        let hi_lt = if signed { b.slt(p.1, q.1) } else { b.ult(p.1, q.1) };
+        let lo_lt = b.ult(p.0, q.0);
+        let t = b.and(hi_eq, lo_lt);
+        b.or(hi_lt, t)
+    };
+    match kind {
+        "eq" => eq,
+        "ne" => b.xor(eq, one),
+        "lt" => lt_of(b, x, y),
+        "gt" => lt_of(b, y, x),
+        "ge" => {
+            let l = lt_of(b, x, y);
+            b.xor(l, one)
+        }
+        _ => {
+            // le
+            let g = lt_of(b, y, x);
+            b.xor(g, one)
+        }
+    }
 }

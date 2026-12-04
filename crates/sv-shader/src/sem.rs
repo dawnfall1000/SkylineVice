@@ -566,6 +566,13 @@ pub fn valu<B: Be>(b: &mut B, name: &str, i: ValuIn<B::V>) -> Result<Option<B::V
             let s = b.fadd(x, y);
             f32_to_f16_rne(b, s)
         }
+        // r43 j2: f16 min through exact f32 widening; the f32 min returns one operand, so rounding back is exact.
+        "v_min_f16" => {
+            let x = f16_to_f32(b, a);
+            let y = f16_to_f32(b, c);
+            let m = b.fmin(x, y);
+            f32_to_f16_rne(b, m)
+        }
         "v_mul_f16" => {
             let x = f16_to_f32(b, a);
             let y = f16_to_f32(b, c);
@@ -636,6 +643,13 @@ pub fn valu<B: Be>(b: &mut B, name: &str, i: ValuIn<B::V>) -> Result<Option<B::V
             let m = b.sel(lt, a, c);
             let lt2 = if sg { b.slt(m, d) } else { b.ult(m, d) };
             b.sel(lt2, m, d)
+        }
+        "v_max3_i32" | "v_max3_u32" => {
+            let sg = name.ends_with("i32");
+            let gt = if sg { b.slt(c, a) } else { b.ult(c, a) };
+            let m = b.sel(gt, a, c);
+            let gt2 = if sg { b.slt(d, m) } else { b.ult(d, m) };
+            b.sel(gt2, m, d)
         }
         "v_med3_i32" => imed3(b, a, c, d, true),
         "v_mul_lo_u32" => b.mul(a, c),
@@ -1001,6 +1015,17 @@ pub fn salu<B: Be>(b: &mut B, name: &str, i: SIn<B::V>) -> Result<Option<SOut<B:
             let lt = b.ult(a0, b0);
             let r = b.sel(lt, a0, b0);
             one32(r, Some(lt))
+        }
+        // r43 j2: SCC = S0 > S1 (RDNA2 ISA S_MAX_I32 / S_MAX_U32)
+        "s_max_i32" => {
+            let gt = b.slt(b0, a0);
+            let r = b.sel(gt, a0, b0);
+            one32(r, Some(gt))
+        }
+        "s_max_u32" => {
+            let gt = b.ult(b0, a0);
+            let r = b.sel(gt, a0, b0);
+            one32(r, Some(gt))
         }
         "s_cselect_b32" => {
             let r = b.sel(i.scc, a0, b0);
