@@ -66,6 +66,8 @@ pub struct Ctx<'a> {
     lds_var: u32,
     lds_dwords: u32,
     lds_used: bool,
+    /// The "LDS" is a lane-private array (non-compute `ds_*_addtid` spill slots, r38-e3), not workgroup memory.
+    lds_private: bool,
     pub inputs: Vec<IoSlot>,
     pub outputs: Vec<IoSlot>,
     pub vertex_inputs: Vec<VertexInput>,
@@ -111,6 +113,7 @@ impl<'a> Ctx<'a> {
             lds_var,
             lds_dwords,
             lds_used: false,
+            lds_private: false,
             inputs: vec![],
             outputs: vec![],
             vertex_inputs: vec![],
@@ -681,6 +684,13 @@ impl<'a> Ctx<'a> {
         self.lds_used = true;
         self.lds_var
     }
+    /// Make the `lds()` array a per-invocation `Private` array (`ds_*_addtid` lane slots of a non-compute stage).
+    pub fn lds_make_private(&mut self) {
+        self.lds_private = true;
+    }
+    pub fn lds_is_private(&self) -> bool {
+        self.lds_private
+    }
     pub fn lds_reserve(&mut self, dwords: u32) {
         self.lds_dwords = self.lds_dwords.max(dwords);
     }
@@ -688,7 +698,7 @@ impl<'a> Ctx<'a> {
         if self.lds_used { self.lds_dwords.max(1) } else { 0 }
     }
     pub(crate) fn workgroup_dwords(&self) -> u32 {
-        self.lds_dwords().saturating_add(self.wave_transport.as_ref().map_or(0, Transport::scratch_dwords))
+        (if self.lds_private { 0 } else { self.lds_dwords() }).saturating_add(self.wave_transport.as_ref().map_or(0, Transport::scratch_dwords))
     }
     /// Request the Workgroup wave model (exact Wave64 lane semantics through workgroup memory). Only meaningful in
     /// `prepare`; refused when the model was forced to Subgroup or the stage cannot use it.
@@ -826,8 +836,9 @@ impl<'a> Ctx<'a> {
         put(&mut self.b.types, op::VARIABLE, &[p, self.push_var, sc::PUSH_CONSTANT]);
         if self.lds_used {
             let arr = self.b.array(t, self.lds_dwords.max(1), None);
-            let p = self.b.ptr(sc::WORKGROUP, arr);
-            put(&mut self.b.types, op::VARIABLE, &[p, self.lds_var, sc::WORKGROUP]);
+            let class = if self.lds_private { sc::PRIVATE } else { sc::WORKGROUP };
+            let p = self.b.ptr(class, arr);
+            put(&mut self.b.types, op::VARIABLE, &[p, self.lds_var, class]);
         }
     }
 

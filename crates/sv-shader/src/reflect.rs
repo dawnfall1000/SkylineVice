@@ -597,6 +597,10 @@ pub struct Reflection {
     pub sites: BTreeMap<u32, SiteRes>,
     pub(crate) buffer_indices: BTreeMap<u32, IndexLoad>,
     pub(crate) image_indices: BTreeMap<u32, IndexLoad>,
+    /// Sample-instruction pc -> the S# table index load (runtime-indexed sampler array).
+    pub(crate) sampler_indices: BTreeMap<u32, IndexLoad>,
+    /// DS instruction pc -> the constant value of M0 in front of it (`None` when not a proven constant).
+    pub(crate) ds_m0: BTreeMap<u32, Option<u32>>,
 }
 
 impl Reflection {
@@ -622,6 +626,8 @@ impl Reflection {
                     crate::api::BindingDetail::RuntimeBufferArray { entry_bytes: bindless::ENTRY_BYTES }
                 } else if b.origin.dynamic && bindless::image_table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
+                } else if b.origin.dynamic && matches!(b.kind, DescKind::Sampler { .. }) && bindless::sampler_table_path(&b.origin.to_path()) {
+                    crate::api::BindingDetail::RuntimeSamplerArray { entry_bytes: bindless::SAMPLER_ENTRY_BYTES }
                 } else {
                     Default::default()
                 },
@@ -633,6 +639,7 @@ impl Reflection {
             let detail = match descriptor.detail {
                 BindingDetail::RuntimeBufferArray { .. } => BindingDetail::RuntimeBufferStrides { array_binding: descriptor.binding },
                 BindingDetail::RuntimeSampledImageArray { .. } => BindingDetail::RuntimeSampledImageCount { array_binding: descriptor.binding },
+                BindingDetail::RuntimeSamplerArray { .. } => BindingDetail::RuntimeSamplerCount { array_binding: descriptor.binding },
                 _ => continue,
             };
             metadata.push(Descriptor {
@@ -822,6 +829,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut sites: Vec<(Site, MemInst)> = vec![];
     let mut numeric_loads: BTreeSet<usize> = BTreeSet::new();
     let mut load_blocks = BTreeMap::new();
+    let mut ds_m0 = BTreeMap::new();
     for (b, blk) in blocks.iter().enumerate() {
         let Some(mut st) = state_in[b] else { continue };
         for idx in blk.first..=blk.last {
@@ -834,6 +842,9 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 Enc::FLAT => Some(MemEnc::Flat),
                 _ => None,
             };
+            if i.enc == Enc::DS {
+                ds_m0.insert(i.pc, if let Sym::Const(c) = st[124] { Some(c) } else { None });
+            }
             let enc = enc.filter(|_| !code_sites.contains(&idx));
             if let Some(enc) = enc {
                 let m = MemInst::decode(enc, &i.w[..usize::from(i.nw)]).map_err(|err| ReflectError::Mem { pc: i.pc, err })?;
@@ -895,8 +906,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     // A snapshot must execute on every path to its use. A cross-block reaching Ld by
     // itself is not enough: the provenance join can merge Ld with Undef.
     let mut bypass_cache: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
-    let mut index_at = |site: &Site, o: &Origin, image| {
-        let Sym::Ld(idx, 0) = site.syms[0] else { return None };
+    // `class`: 0 = buffer table (same-block), 1 = image table, 2 = sampler table (dominating loads).
+    let mut index_at = |site: &Site, first: Sym, o: &Origin, class: u8| {
+        let image = class != 0;
+        let Sym::Ld(idx, 0) = first else { return None };
         let idx = idx as usize;
         let load_block = *load_blocks.get(&idx)?;
         let dominates = if site.block == load_block {
@@ -919,10 +932,11 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             return None;
         }
         let f = loads.get(&idx)?;
-        IndexLoad::new(prog.ins[idx].pc, &f.smem, f.soff_alignment_bits, &o.to_path(), image)
+        IndexLoad::new(prog.ins[idx].pc, &f.smem, f.soff_alignment_bits, &o.to_path(), class)
     };
     let mut buffer_indices = BTreeMap::new();
     let mut image_indices = BTreeMap::new();
+    let mut sampler_indices = BTreeMap::new();
     for (site, m) in &sites {
         let pc = prog.ins[site.idx].pc;
         let perr = |what: String| ReflectError::Provenance { pc, what };
@@ -962,7 +976,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     return Err(unsup("buffer descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
-                    let index = index_at(site, &o, false);
+                    let index = index_at(site, site.syms[0], &o, 0);
                     let Some(index) = index.filter(|_| b.kind == BufferKind::Load && matches!(b.data, BufferData::Dwords(_))) else {
                         return Err(ReflectError::Unsupported { pc, what: format!(
                             "runtime-indexed descriptor {} needs an aligned same-block V# table load used only for raw reads", o.key()) });
@@ -993,7 +1007,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     return Err(unsup("image descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
-                    let Some(index) = index_at(site, &o, true).filter(|_| {
+                    let Some(index) = index_at(site, site.syms[0], &o, 1).filter(|_| {
                         img.dim == ImageDim::D2 && matches!(img.kind,
                             ImageKind::Load { pck: None, .. } | ImageKind::ResInfo)
                             && (img.kind != ImageKind::ResInfo || img.dmask & 4 == 0)
@@ -1011,7 +1025,18 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         DescSrc::ConstNoW3(w) => {
                             (format!("const3:{:08x}{:08x}{:08x}", w[0], w[1], w[2]), None, Some([w[0], w[1], w[2], 0]), true)
                         }
-                        DescSrc::Origin(so) => (format!("samp:{}", so.key()), Some(so), None, false),
+                        DescSrc::Origin(so) => {
+                            if so.dynamic {
+                                // Runtime-indexed sampler table: one aligned dominating `s_buffer_load_dwordx4`
+                                // of a 16-byte S# entry from the V# at USER[0]{0x0}, used by sampling only.
+                                let Some(index) = index_at(site, sy[0], &so, 2) else {
+                                    return Err(ReflectError::Unsupported { pc, what: format!(
+                                        "runtime-indexed sampler {} needs an aligned dominating S# table load (s_buffer_load_dwordx4, imm 0) of the V# at USER[0]{{0x0}}", so.key()) });
+                                };
+                                sampler_indices.insert(pc, index);
+                            }
+                            (format!("samp:{}", so.key()), Some(so), None, false)
+                        }
                     };
                     samp_key = Some(key.clone());
                     let e = samps.entry(key).or_insert(SampEntry { first_pc: pc, words, w3_unknown, origin, compare: false, unorm: false });
@@ -1168,7 +1193,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let samp = sk.and_then(|k| samp_index.get(&k).copied());
         site_map.insert(pc, SiteRes { res, samp });
     }
-    Ok(Reflection { bindings: out, sites: site_map, buffer_indices, image_indices })
+    Ok(Reflection { bindings: out, sites: site_map, buffer_indices, image_indices, sampler_indices, ds_m0 })
 }
 
 fn api_dim(d: crate::mem::model::SpvDim) -> ApiDim {

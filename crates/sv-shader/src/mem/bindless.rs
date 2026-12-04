@@ -8,6 +8,7 @@ use crate::sem::Be;
 
 pub(crate) const ENTRY_BYTES: u32 = 16;
 pub(crate) const IMAGE_ENTRY_BYTES: u32 = 32;
+pub(crate) const SAMPLER_ENTRY_BYTES: u32 = 16;
 const NON_UNIFORM: u32 = 5300;
 const SHADER_NON_UNIFORM: u32 = 5301;
 const RUNTIME_DESCRIPTOR_ARRAY: u32 = 5302;
@@ -16,6 +17,12 @@ const SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING: u32 = 5307;
 
 pub(crate) fn image_table_path(path: &ResourcePath) -> bool {
     path.dynamic && path.user_sgpr == 0 && path.chain.as_slice() == [(0x10, true)]
+        && path.byte == 0
+}
+
+/// Runtime-indexed sampler table: 16-byte S# entries in the V# stored at `USER[0]` + 0.
+pub(crate) fn sampler_table_path(path: &ResourcePath) -> bool {
+    path.dynamic && path.user_sgpr == 0 && path.chain.as_slice() == [(0x0, true)]
         && path.byte == 0
 }
 
@@ -33,10 +40,19 @@ pub(crate) struct IndexLoad {
 
 impl IndexLoad {
     /// A single dwordx4 load is one complete V# element, never a partial or mixed-type entry.
-    pub(crate) fn new(pc: u32, smem: &Smem, alignment_bits: u8, path: &ResourcePath, image: bool) -> Option<Self> {
-        let entry_bytes = if image { IMAGE_ENTRY_BYTES } else { ENTRY_BYTES };
+    /// `class`: 0 = buffer table, 1 = sampled-image table, 2 = sampler table.
+    pub(crate) fn new(pc: u32, smem: &Smem, alignment_bits: u8, path: &ResourcePath, class: u8) -> Option<Self> {
+        let entry_bytes = match class {
+            1 => IMAGE_ENTRY_BYTES,
+            2 => SAMPLER_ENTRY_BYTES,
+            _ => ENTRY_BYTES,
+        };
         let shift = entry_bytes.trailing_zeros();
-        let table_ok = if image { image_table_path(path) } else { table_path(path) };
+        let table_ok = match class {
+            1 => image_table_path(path),
+            2 => sampler_table_path(path),
+            _ => table_path(path),
+        };
         if u32::from(alignment_bits) < shift || !table_ok || smem.kind != SmemKind::BufferLoad
             || u32::from(smem.dwords) * 4 != entry_bytes || smem.imm != 0
         {
@@ -181,6 +197,54 @@ pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
     d.source = path;
     d.detail = BindingDetail::RuntimeSampledImageCount { array_binding };
     var
+}
+
+/// Sampler array: runtime array of `OpTypeSampler` (feature: shaderSampledImageArrayNonUniformIndexing).
+pub(super) fn declare_samplers(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePath) -> (u32, u32) {
+    cx.b.extension("SPV_EXT_descriptor_indexing");
+    for capability in [SHADER_NON_UNIFORM, RUNTIME_DESCRIPTOR_ARRAY, SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING] {
+        cx.b.capability(capability);
+    }
+    let (binding, var) = cx.descriptor(kind, path, false, |b| {
+        let st = b.sampler();
+        let array = b.runtime_descriptor_array(st);
+        b.global_var(sc::UNIFORM_CONSTANT, array)
+    });
+    cx.descriptors[binding as usize].detail = BindingDetail::RuntimeSamplerArray { entry_bytes: SAMPLER_ENTRY_BYTES };
+    (binding, var)
+}
+
+pub(super) fn declare_sampler_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
+    let path = cx.descriptors[array_binding as usize].source.clone();
+    let metadata = ResourcePath { byte: u32::MAX, ..path.clone() };
+    let (binding, var) = cx.descriptor(DescKind::StorageBuffer, metadata, false, |b| {
+        let block = b.struct_ty(&[b.t_u32]);
+        b.decorate(block, deco::BLOCK, &[]);
+        b.member_decorate(block, 0, deco::OFFSET, &[0]);
+        b.global_var(sc::STORAGE_BUFFER, block)
+    });
+    cx.b.decorate(var, deco::NON_WRITABLE, &[]);
+    let d = &mut cx.descriptors[binding as usize];
+    d.source = path;
+    d.detail = BindingDetail::RuntimeSamplerCount { array_binding };
+    var
+}
+
+/// The selected sampler of the array (element 0 when the index is not live; the caller's result for such a lane
+/// is then undefined by the hardware as well: an S# index past the table reads outside the V#).
+pub(super) fn select_sampler(b: &mut Builder, array: u32, count: u32, index_var: u32) -> u32 {
+    let t = b.t_u32;
+    let zero = b.ku(0);
+    let slot = b.load(t, index_var);
+    let count_ptr = b.ptr_to(sc::STORAGE_BUFFER, t, count, &[zero]);
+    let count = b.load(t, count_ptr);
+    let live = b.ucmp(op::U_LESS_THAN, slot, count);
+    let safe = b.emit(op::SELECT, t, &[live, slot, zero]);
+    let st = b.sampler();
+    let ptr = b.ptr_to(sc::UNIFORM_CONSTANT, st, array, &[safe]);
+    let sm = b.load(st, ptr);
+    b.decorate(sm, NON_UNIFORM, &[]);
+    sm
 }
 
 pub(super) fn select_image(b: &mut Builder, array: u32, ty: u32, count: u32, index_var: u32) -> (u32, u32) {

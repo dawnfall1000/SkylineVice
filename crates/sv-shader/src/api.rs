@@ -212,6 +212,18 @@ pub enum BindingDetail {
     /// A read-only SSBO containing one u32: the number of live views in `array_binding`.
     /// Element zero of the descriptor array must be valid even when this count is zero.
     RuntimeSampledImageCount { array_binding: u32 },
+    /// A sampler descriptor array (r38-e3). Element `i` is the engine sampler built from the 16-byte S# at console
+    /// table byte offset `source.byte + i * entry_bytes` of the V# the path goes through (`USER[0]{0x0}`); no
+    /// console descriptors are uploaded. Requires runtimeDescriptorArray and shaderSampledImageArrayNonUniformIndexing
+    /// (the feature covers sampler arrays).
+    RuntimeSamplerArray { entry_bytes: u32 },
+    /// A read-only SSBO containing one u32: the number of live samplers in `array_binding`. Element zero of the
+    /// sampler array must be valid even when this count is zero.
+    RuntimeSamplerCount { array_binding: u32 },
+    /// A storage-image binding that the shader updates with `image_atomic_*` (r38-e3): declared with the SPIR-V
+    /// `R32ui` format, so the engine view must be a single-mip `VK_FORMAT_R32_UINT` storage view whose format
+    /// features include `STORAGE_IMAGE_ATOMIC`. The usual typed-view numeric class check (`Uint`) applies.
+    AtomicImageR32Uint,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

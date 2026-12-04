@@ -126,6 +126,11 @@ pub trait Emit {
     /// class); stores write `store` where `pred`.
     fn texel(&mut self, res: usize, elem: Self::V, store: Option<[Self::V; 4]>, pred: Self::V) -> Result<[Self::V; 4]>;
 
+    /// The LDS is a lane-private slot array (non-compute stage; see `mem::addtid`): `ds_*_addtid` addresses map to
+    /// slots `base >> 8` instead of `base + lane * 4`.
+    fn addtid_private(&mut self) -> bool {
+        false
+    }
     fn lds_words(&mut self) -> Self::V;
     fn lds_load(&mut self, word: Self::V) -> Self::V;
     fn lds_store(&mut self, word: Self::V, val: Self::V, pred: Self::V);
@@ -736,9 +741,19 @@ impl Lowerer<'_> {
                 write(&mut x, b1, &v1);
             }
             DsKind::AddTid { write: w } => {
-                let lane = x.0.lane_id();
-                let b4 = x.shl(lane, 2);
-                let byte = x.addk(b4, off16);
+                // ADDR = (M0 & 0xffff) + offset + lane * 4 (RDNA2 ISA; KytyPS5 bugs.rs documents the M0 term)
+                let m0 = x.0.sgpr_raw(124)?;
+                let m0 = x.and(m0, 0xffff);
+                let base = x.addk(m0, off16);
+                let byte = if x.0.addtid_private() {
+                    // every access of the program is a lane-private slot: slot = base >> 8, one dword per lane
+                    let slot = x.shr(base, 8);
+                    x.shl(slot, 2)
+                } else {
+                    let lane = x.0.lane_id();
+                    let b4 = x.shl(lane, 2);
+                    x.add(base, b4)
+                };
                 if w {
                     let v = x.0.vgpr(d.data0);
                     write(&mut x, byte, &[v]);
