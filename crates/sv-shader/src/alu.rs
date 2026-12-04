@@ -50,7 +50,8 @@ impl InstLower for Alu {
                 _ => {}
             }
             if let Some((tag, ctrl)) = i.dpp_sdwa() {
-                let projected_quad = tag == 250 && cx.projects_wave() && (ctrl >> 8) & 511 <= 0xff;
+                let projected_quad = tag == 250 && cx.projects_wave() && (ctrl >> 8) & 511 <= 0xff
+                    && (!cx.wave32 || cx.projected_wqm_at(idx));
                 if cx.input.stage == Stage::Pixel && matches!(tag, 233 | 234 | 250) && !projected_quad {
                     return Err(cx.unsupported(
                         idx,
@@ -506,6 +507,12 @@ fn transfer(cx: &mut Ctx<'_>, i: &Inst, m: &VOp, raw: u32) -> Result<Option<Tran
                 "fragment DPP needs verified quad permutation and full row/bank masks"
             );
             return Ok(Some(pixel_quad(cx, d.ctrl, raw, d.bound_ctrl, d.fi)));
+        }
+        if crate::wave32_dpp::allows_native_rows(cx)
+            && i.dpp_sdwa().is_some_and(|(tag, ext)| crate::wave32_dpp::is_row(tag, ext))
+        {
+            let (source, write) = crate::wave32_dpp::transfer(cx, i, raw)?;
+            return Ok(Some(Transfer { source, write }));
         }
         let lane = cx.lane_id();
         let (lo, hi) = cx.s64(EXEC);

@@ -880,7 +880,8 @@ impl Walker<'_> {
         };
         skip(&mut j);
         let Some(m) = all.get(j) else { return false };
-        if !(m.name == "s_mov_b64" && m.enc == Enc::SOP1 && m.sdst7() == EXEC && m.w[0] & 0xff == 128) {
+        let zero_exec = if self.wave32 { "s_mov_b32" } else { "s_mov_b64" };
+        if !(m.name == zero_exec && m.enc == Enc::SOP1 && m.sdst7() == EXEC && m.w[0] & 0xff == 128) {
             return false;
         }
         j += 1;

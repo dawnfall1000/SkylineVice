@@ -135,6 +135,15 @@ pub(super) fn access(i: &Inst, a: &mut crate::regs::Access) {
 }
 
 impl Walker<'_> {
+    // Predicated diamonds emit selects, but actual loops introduce independently
+    // executing dynamic instances. Keep exchanges out of and before any loop,
+    // and after no trap/termination on the emitted path.
+    fn quad_site32(&self, idx: usize, arm: Arm) -> bool {
+        arm.id.is_none() && !arm.per_lane && self.loop_stack.is_empty()
+            && self.loop_back.range(..idx).next().is_none()
+            && self.ins[..idx].iter().all(|i| !matches!(i.name, "s_trap" | "s_endpgm"))
+    }
+
     pub(super) fn check_quad32(
         &mut self,
         idx: usize,
@@ -148,13 +157,13 @@ impl Walker<'_> {
             || (n.starts_with("image_sample") || n.starts_with("image_gather"))
                 && !crate::wave::derivative_free_sample(n);
         if dpp {
-            // Baseline Vulkan does not require full fragment quads to be spawned
-            // and kept for arbitrary subgroup operations. Do not rely on that
-            // behavior without explicitly enabling a device feature/contract.
-            return Err((
-                idx,
-                format!("{n}: Wave32 fragment DPP needs a native full-quad participation contract"),
-            ));
+            // Vulkan's Quad Group Operations rules guarantee helper spawning
+            // for a statically executed quad broadcast. They do not guarantee
+            // that a divergent or cross-quad subgroup operation sees helpers.
+            if !crate::wave32_dpp::is_quad(i) || st.exec != TRUE || !self.quad_site32(idx, arm) {
+                return Err((idx, format!("{n}: Wave32 fragment DPP needs a converged, whole-quad EXEC site")));
+            }
+            self.plan.whole_quad_at.insert(idx);
         }
         if derivative {
             if st.exec != TRUE || arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty() {
@@ -358,14 +367,17 @@ impl Walker<'_> {
             TRUE
         } else if v == FALSE {
             FALSE
+        } else if self.quad_site32(idx, arm) {
+            // Every invocation executes the same broadcast, including helpers.
+            // Its own set bit implies that its quad OR is set. Don't assume the
+            // result is wave-uniform or enable any disconnected helper quad.
+            let neighbors = self.bdd.fresh();
+            self.plan.quad_any.insert(idx);
+            self.bdd.or(v, neighbors)
         } else {
-            return Err((
-                idx,
-                "s_wqm_b32 of a narrowed mask needs guaranteed native full-quad participation"
-                    .into(),
-            ));
+            return Err((idx, "s_wqm_b32 of a narrowed mask needs a converged native quad".into()));
         };
-        if idx != expand {
+        if idx != expand && !self.plan.quad_any.contains(&idx) {
             self.plan.word_wqm.insert(idx, out == TRUE);
         }
         self.set_mask(st, EXEC, out);

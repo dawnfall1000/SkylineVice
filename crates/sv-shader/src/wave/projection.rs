@@ -230,6 +230,9 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         if i.name.starts_with("s_cbranch") {
             erase_exec_skips = true;
         }
+        if wave32_wqm && i.dpp_sdwa().is_some_and(|(tag, ext)| crate::wave32_dpp::is_row(tag, ext)) {
+            return none(idx, crate::wave32_dpp::PIXEL_ROW_REFUSAL);
+        }
         if matches!(
             i.name,
             "s_setpc_b64" | "s_swappc_b64" | "s_sendmsg"
