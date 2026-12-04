@@ -11,30 +11,38 @@
 //! | `02ADF11B` | `+C60`, `+C68`, `+C70` | `0A918C28` | compute pass: row byte 5 selects a `+C60` stage, bound on the renderer context |
 //! | `06438931` | `+C60`, `+C68`, `+C70` | `0A918C28` | same compute pass through the context vtable (`+0x68` bind, `+0x168` dispatch) |
 //!
-//! What is lowered:
-//! * `0642EE76` is served by the pass-table owner itself. Its pass handles are `repr(C)`
+//! What is lowered (r30-w1, `target/handoff-r30-w1.md`):
+//! * `0642EE76` replays stock. The key it builds is engine CPU state and the interner entry is
+//!   the shared native owner (`startup_row180_intern_alt`, which also normalises the nonzero
+//!   `[0E7BB878]` declaration at key `+8`); the `+C78` entries are `repr(C)`
 //!   [`PassHandle`](super::startup_row180_passtables) records whose `+8` marker satisfies the
-//!   stock `[pass+8] != 0` test, so the stock interner call runs and the interner owner answers
-//!   with a native configuration. This also serves every other reader with that test
-//!   (`02524DCD` and the sibling interner callers); no per-site arm exists.
+//!   stock `[pass+8] != 0` test. This reader runs before the copy each frame, so it also
+//!   prebuilds the native `computeDepthCopy` pipelines ([`startup_shadow_depth_copy::prebuild`]).
+//! * The compute copy is native at its engine cuts, not at these loads:
+//!   `02ADF11B` (inline arm; the installer replaces this reader's thunk with the native cut) and
+//!   `0643888C` (deferred job `06438840`, before its vtable binds). See
+//!   [`startup_shadow_depth_copy`]. `06438931` therefore stays a focused stop that only a
+//!   bypassed native cut can reach.
 //!
-//! What is not lowered (first unimplemented operation, a focused STOP behind a verified gate):
-//! * The compute bind/dispatch (`02ADF11B`, `06438931`) and the graphics blit bind (`02ADF9FA`)
-//!   need the shadow depth source/destination resources and the lowered `computeDepthCopy` and
-//!   blit programs. The stock readers would dereference the native stage record at `+0xD0..F3`
-//!   (stage diff at `02ADF19C..02ADF27C`) or write console state, so they must not run on an
-//!   owned object. [`skylinevice_shadow_blit_reader`] answers 0 for every foreign effect (stock
-//!   replays unchanged) and 2 for the owned `shadowSmartBlit` after resolving which FXDB pass
-//!   the selector names, so the stop reports the exact stage the next cut must lower.
+//! What is not lowered (focused STOP behind a verified gate):
+//! * `02ADF9FA`, the graphics blit arm (`copyDepthBlit`, VS 2596 / PS 2910). It only runs when
+//!   `[0BE4993E]` (= `[0BE49940]`) is 0; the r29 witness took the compute arm. Its draw goes
+//!   through `011ED3A0 -> 00074A50` with a native `PassHandle` at `ctx+121D8`, whose slot tables the
+//!   generic reader-draw entry cannot walk, so it needs a dedicated fragment-depth recorder.
 
 use crate::startup_output::startup_row180_passtables::{owned_effect_name, selected_pass};
 use crate::startup_effect_readiness::PassStages;
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
+#[path = "startup_shadow_depth_copy.rs"]
+pub(crate) mod startup_shadow_depth_copy;
+
 const SHIFT: usize = 0x10000;
 const STOCK: u32 = 0;
 const STOP: u32 = 2;
+/// The configuration-key reader: CPU key + shared native interner (see module docs).
+const KEY_SITE: usize = 0x0642_EE76;
 const EFFECT_NAME: &str = "shadowSmartBlit";
 
 /// Graphics (`0642EE76`, `02ADF9FA`) technique selector byte.
@@ -86,6 +94,15 @@ pub extern "sysv64" fn skylinevice_shadow_blit_reader(image: usize, effect: usiz
         return STOCK;
     };
     if owned_effect_name(image, effect) != Some(EFFECT_NAME) {
+        return STOCK;
+    }
+    if site == KEY_SITE {
+        if let Ok(mut seen) = REPORTED.lock()
+            && seen.insert(site)
+        {
+            eprintln!("SkylineVice shadowSmartBlit configuration key at ELF {site:#x} replays stock on the native effect {effect:#x}");
+            startup_shadow_depth_copy::prebuild();
+        }
         return STOCK;
     }
     // One guest byte from the mapped image (the stock reader loads it a few instructions later).

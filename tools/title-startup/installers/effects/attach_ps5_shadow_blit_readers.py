@@ -1,4 +1,4 @@
-"""Gate on the four draw-time readers of the served ``shadowSmartBlit`` effect (ELF VAs).
+"""Gates and native cuts on the draw-time readers of the served ``shadowSmartBlit`` effect (ELF VAs).
 
 ``029A0DF0`` publishes the CPU effect object at ``0BE49930``. Four frame-time readers load it with
 one 7-byte ``mov reg, [rip+disp]``:
@@ -8,10 +8,23 @@ one 7-byte ``mov reg, [rip+disp]``:
     0642EE76  488b05b3aaa105   mov rax, [0BE49930]   configuration key (+C68/+C78) -> 025263C0
     06438931  488b05f80fa105   mov rax, [0BE49930]   computeDepthCopy bind+dispatch (ctx vtable)
 
-Each thunk performs the original load itself (stores the effect into the saved destination
-register), asks ``skylinevice_shadow_blit_reader(image, effect, site)`` and returns to the next
-instruction. 0 (null, foreign effect, any other effect) replays stock; non-zero is the focused UD2
-(``_Thunk.finish`` "reject") that reports the resolved FXDB pass. No guest memory is written.
+Gate thunks (``02ADF9FA``, ``0642EE76``, ``06438931``) perform the original load themselves
+(stores the effect into the saved destination register), ask
+``skylinevice_shadow_blit_reader(image, effect, site)`` and return to the next instruction.
+0 replays stock; non-zero is the focused UD2 (``_Thunk.finish`` "reject"). No guest memory is
+written. ``0642EE76`` answers 0 for the native effect (CPU key + shared native interner).
+
+Native cuts (r30-w1, ``startup_shadow_depth_copy.rs``):
+
+* ``02ADF11B`` (inline arm of ``02ADE720``): the same load, then
+  ``skylinevice_shadow_depth_copy_inline(image, r14 ctx, rbp, r13, r15, rbx)``. 1 records the
+  native dispatch and rejoins at ``02ADF2A1`` (after the stock ``00920B80`` dispatch), skipping
+  the stage selection, the ``[stage+0xD0..F3]`` stage diff and the console dispatch.
+* ``0643888C`` (deferred job ``06438840``, after the stack-cookie store, ``rdi`` = job,
+  ``rbx`` = context): ``skylinevice_shadow_depth_copy_job(image, job, ctx)``. 1 rejoins at the
+  ``0643898D`` epilogue, skipping the vtable binds ``+0x98/+0xD8/+0xB8``, the stage bind
+  ``+0x68`` and the dispatch ``+0x168``. 0 replays the two original instructions.
+
 The ``[pass+8]`` test at ``0642EEEE`` needs no thunk: native pass handles carry the marker
 (``PassHandle`` in startup_row180_passtables).
 """
@@ -30,18 +43,29 @@ if str(_SV_START) not in _SV_sys.path:
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-EXPORTS = (b"skylinevice_shadow_blit_reader",)
+EXPORTS = (b"skylinevice_shadow_blit_reader", b"skylinevice_shadow_depth_copy_inline",
+           b"skylinevice_shadow_depth_copy_job")
 
 EFFECT_CELL = 0x0BE49930  # g_shadowSmartBlitEffect
 
 # site -> (original 7 bytes, saved-register offset of the load's destination from _SAVE:
 # rax 0x40, rcx 0x38, rdx 0x30)
 SITES = {
-    0x02ADF11B: ("488b0d0ea83609", 0x38),
     0x02ADF9FA: ("488b152f9f3609", 0x30),
     0x0642EE76: ("488b05b3aaa105", 0x40),
     0x06438931: ("488b05f80fa105", 0x40),
 }
+# Native cuts. Inline: the effect load at 02ADF11B (saved RCX), rejoin after the stock dispatch.
+INLINE_CUT = 0x02ADF11B
+INLINE_RAW = "488b0d0ea83609"
+INLINE_REJOIN = 0x02ADF2A1
+# rsi = r14 (ctx), rdx = rbp, rcx = r13 ((w>>1)+15), r8 = r15 (layers), r9 = rbx (bl = variation)
+INLINE_ARGS = "4c89f6" "4889ea" "4c89e9" "4d89f8" "4989d9"
+# Job: movzx eax,[rdi+1C] ; mov r12d,r15d  (rdi = job, rbx = ctx, cookie already stored)
+JOB_CUT = 0x0643888C
+JOB_RAW = "0fb6471c4589fc"
+JOB_REJOIN = 0x0643898D
+JOB_ARGS = "4889fe" "4889da"  # rsi = rdi (job), rdx = rbx (ctx); before rdi = image
 # Whole-instruction context: the selector load each reader makes right after the effect load
 # (cells 0BE49B90 graphics, 0A918C28 compute: the Rust gate reads them), the stage-record
 # dereference of the compute bind that must not run on a native stage, and the pair test.
@@ -51,19 +75,32 @@ ANCHORS = (
     (0x02ADF9EC, "8a059ea13609"),       # mov al,[0BE49B90]
     (0x0642EE82, "0fb60d07ada105"),     # movzx ecx,[0BE49B90]
     (0x06438938, "0fb60de9024e04"),     # movzx ecx,[0A918C28]
+    (0x02ADF138, "41c1ed04"),           # shr r13d,4      (inline group x from r13)
+    (0x02ADF132, "8b9598fdffff"),       # mov edx,[rbp-268] (inline group y)
+    (0x02ADF291, "4489f9"),             # mov ecx,r15d    (inline layers)
+    (0x02ADF29C, "e8df18e4fd"),         # call 00920B80   (stock dispatch skipped by the cut)
+    (0x02ADF2A1, "4d8ba618210100"),     # inline rejoin
+    (0x0643886F, "4c8b7f10"),           # mov r15,[rdi+10] (job extent)
+    (0x06438865, "4889f3"),             # mov rbx,rsi      (ctx)
+    (0x0643886B, "488945d0"),           # cookie store precedes the job cut
+    (0x0643898D, "488b051416fb03"),     # job rejoin: cookie check epilogue
     (0x0642EEEE, "4883780800740e"),     # cmp qword [rax+8],0 ; je 0642EF03 (PassHandle marker)
 )
 
 
 def install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                                 read_instructions):
+    for elf, raw in ((INLINE_CUT, INLINE_RAW), (JOB_CUT, JOB_RAW)):
+        if read_instructions(_pe(elf), len(raw) // 2) != bytes.fromhex(raw):
+            raise ValueError(f"Unexpected computeDepthCopy cut bytes at ELF {elf:#010x}")
     for elf, (raw, _) in SITES.items():
         if read_instructions(_pe(elf), 7) != bytes.fromhex(raw):
             raise ValueError(f"Unexpected shadowSmartBlit reader bytes at ELF {elf:#010x}")
     for elf, raw in ANCHORS:
         if read_instructions(_pe(elf), len(raw) // 2) != bytes.fromhex(raw):
             raise ValueError(f"Unexpected shadowSmartBlit anchor bytes at ELF {elf:#010x}")
-    iats = {"gate": export_iat_rva(EXPORTS[0])}
+    iats = {"gate": export_iat_rva(EXPORTS[0]), "inline": export_iat_rva(EXPORTS[1]),
+            "job": export_iat_rva(EXPORTS[2])}
     emitted, patches = bytearray(), []
     for elf, (raw, dest) in SITES.items():
         base = scene_code_rva + len(scene_code) + len(emitted)
@@ -83,6 +120,46 @@ def install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_
         t.resume()
         emitted.extend(t.finish())
         patches.append((_pe(elf), raw, base, b"\xe9"))
+    # Inline cut: original load, then the native owner with the live callee-saved registers.
+    base = scene_code_rva + len(scene_code) + len(emitted)
+    t = _Thunk(base, _pe(INLINE_CUT), INLINE_RAW, iats)
+    t.rel("488b35", _pe(EFFECT_CELL))
+    t.emit("4c8b9c2400020000")
+    t.emit("498973" + bytes((0x38,)).hex())          # saved rcx = the load
+    t.emit("4885f6")
+    t.rel("0f84", "stock")
+    t.emit(INLINE_ARGS)
+    t.image()
+    t.call("inline")
+    t.emit("83f801")
+    t.rel("0f84", "native")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.at("stock")
+    t.restore()
+    t.resume()
+    t.at("native")
+    t.restore()
+    t.rel("e9", _pe(INLINE_REJOIN))
+    emitted.extend(t.finish())
+    patches.append((_pe(INLINE_CUT), INLINE_RAW, base, b"\xe9"))
+    # Job cut: whole bind+dispatch of 06438840 from its job record.
+    base = scene_code_rva + len(scene_code) + len(emitted)
+    t = _Thunk(base, _pe(JOB_CUT), JOB_RAW, iats)
+    t.emit(JOB_ARGS)
+    t.image()
+    t.call("job")
+    t.emit("83f801")
+    t.rel("0f84", "native")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.replay()
+    t.at("native")
+    t.restore()
+    t.rel("e9", _pe(JOB_REJOIN))
+    emitted.extend(t.finish())
+    patches.append((_pe(JOB_CUT), JOB_RAW, base, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(emitted)

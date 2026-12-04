@@ -1,9 +1,11 @@
 """GPU-free byte checks for the shadowSmartBlit reader gate (usage: test_...py [eboot.elf]).
 
-Builds the four thunks against a fake PE (no title, no GPU) and Capstone-decodes them: every
+Builds the thunks against a fake PE (no title, no GPU) and Capstone-decodes them: every gate
 thunk must start with the _SAVE prologue, perform the original rip-relative load of 0BE49930
 into the right saved register slot, call the gate through its IAT slot with
-(image, effect, site), resume at site+7, and end in the reject UD2.
+(image, effect, site), resume at site+7, and end in the reject UD2. The two native
+computeDepthCopy cuts (r30-w1) must pass the live callee-saved registers, rejoin at the
+verified post-dispatch / epilogue addresses on status 1 and replay the original bytes on 0.
 """
 import struct
 import sys
@@ -39,11 +41,13 @@ def main():
     code = bytearray(b"\x90" * 0x40)
     base_rva = 0x2000000
     patches = []
-    iat = 0x0FF03000
-    m.install_shadow_blit_readers(code, base_rva, lambda name: iat, lambda *a: patches.append(a), read)
-    assert len(patches) == 4, patches
+    iats = {name: 0x0FF03000 + 8 * i for i, name in enumerate(m.EXPORTS)}
+    m.install_shadow_blit_readers(code, base_rva, lambda name: iats[name], lambda *a: patches.append(a), read)
+    assert len(patches) == len(m.SITES) + 2, patches
+    assert m.INLINE_CUT not in m.SITES, "one owner per window"
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     md.detail = True
+    iat = iats[m.EXPORTS[0]]
     for (site, raw, base, jmp), (elf, (_, dest)) in zip(patches, m.SITES.items()):
         assert site == _pe(elf) and jmp == b"\xe9" and raw == m.SITES[elf][0]
         start = base - base_rva
@@ -70,7 +74,33 @@ def main():
         jmps = [i for i in ins if i.mnemonic == "jmp"]
         assert jmps, hex(elf)
         print(f"ok {elf:#010x} thunk {len(thunk)} bytes, {len(ins)} instructions")
-    print("ok: shadowSmartBlit reader thunks decode")
+    cuts = patches[len(m.SITES):]
+    for (site, raw, base, jmp), (elf, export, rejoin, args) in zip(cuts, (
+        (m.INLINE_CUT, m.EXPORTS[1], m.INLINE_REJOIN,
+         ["mov rsi, r14", "mov rdx, rbp", "mov rcx, r13", "mov r8, r15", "mov r9, rbx"]),
+        (m.JOB_CUT, m.EXPORTS[2], m.JOB_REJOIN, ["mov rsi, rdi", "mov rdx, rbx"]),
+    )):
+        assert site == _pe(elf) and jmp == b"\xe9", hex(elf)
+        start = base - base_rva
+        body = bytes(code[start:start + 0x2000])
+        thunk = body[:body.index(b"\x0f\x0b") + 2]
+        ins = list(md.disasm(thunk, base))
+        assert sum(i.size for i in ins) == len(thunk), f"{elf:#x}: undecodable cut bytes"
+        text = [f"{i.mnemonic} {i.op_str}" for i in ins]
+        at = [text.index(a) for a in args]
+        lea = [k for k, t in enumerate(text) if t.startswith("lea rdi, [rip")]
+        assert at == sorted(at) and lea and lea[0] > at[-1], (hex(elf), text)
+        calls = [i for i in ins if i.mnemonic == "call"]
+        assert len(calls) == 1 and calls[0].address + calls[0].size + calls[0].operands[0].mem.disp == iats[export]
+        targets = {i.operands[0].imm for i in ins if i.mnemonic == "jmp" and i.operands[0].type == capstone.x86.X86_OP_IMM}
+        assert _pe(rejoin) in targets, (hex(elf), [hex(x) for x in targets])
+        assert _pe(elf) + len(raw) // 2 in targets, f"{elf:#x}: no stock resume"
+        if elf == m.JOB_CUT:
+            assert bytes.fromhex(m.JOB_RAW) in thunk, "job stock arm replays the original bytes"
+        else:
+            assert "mov qword ptr [r11 + 0x38], rsi" in text, "inline arm stores the load in saved rcx"
+        print(f"ok cut {elf:#010x} -> {rejoin:#010x}, {len(ins)} instructions")
+    print("ok: shadowSmartBlit reader thunks and computeDepthCopy cuts decode")
 
 
 if __name__ == "__main__":
