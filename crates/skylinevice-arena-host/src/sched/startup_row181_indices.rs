@@ -252,7 +252,19 @@ pub extern "sysv64" fn skylinevice_row181_indices_status(image: usize, selector:
         let kind = Row181Index::decode(selector)?;
         ensure!(image != 0, "missing row 181 title image");
         Ok(with_startup_row181_indices(|_, _, _, owners| {
-            Ok(u32::from(owners.roots.contains_key(&(image, kind))))
+            let native = owners.roots.contains_key(&(image, kind));
+            if native {
+                // r36-c1: typed refusal; the bridge executes UD2 next. Readers are
+                // 06424BB2 (bind cache, root 36), 062FA395 (three 062FCD80 box
+                // draws, root 36) and 062FA412 (fourth box draw, root 42), all in
+                // the per-frame job 0369E590. Not lowered: the native root has no
+                // engine index object for the 0008DF30 reader draw to resolve.
+                eprintln!(
+                    "SkylineVice row 181 index consumer refused: selector {selector} has a native root and its \
+                     legacy reader (06424BB2 / 062FA395 / 062FA412) is not lowered"
+                );
+            }
+            Ok(u32::from(native))
         })?
         .unwrap_or(STOCK))
     })
