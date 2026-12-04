@@ -3,19 +3,27 @@
 // After retail is mapped, before resuming the unchanged normal scheduler:
 //   .scriptload D:/SkylineVice/tools/title-startup/ps5-row252-placement-witness.js
 //   dx @$row252Placement("check")
-// Only arm if CHECK reports ok=true and two hardware slots are free (bl):
-//   ba4252 e 1 retail+0x0853fef2 "dx @$row252Placement(\"input\"); gc"
-//   ba4253 e 1 retail+0x0853ff57 "dx @$row252Placement(\"consumer\"); gc"
+// Arm once, after CHECK reports ok=true. Replace rather than duplicate the
+// generated row252_first_drain breakpoint at the same address:
+//   bp4252 /1 retail+0x0853fef2 "dx @$row252Placement(\"input\"); gc"
+// Stock-only optional directory consumer (not reachable through native placement):
+//   bp4253 /1 retail+0x0853ff57 "dx @$row252Placement(\"consumer\"); gc"
 // At an existing stop, optionally: dx @$row252Placement("staged", 0)
 // Disarm: bc 4252 4253 (before .scriptunload). No target writes or calls.
 // STAGED is a list snapshot, never proof of a call. INPUT/ROW are the real
 // pre-call arguments. CONSUMER requires a same-thread/frame/slot input hit.
-// The current coverage detour rejects unconditionally; absent CONSUMER is
-// expected. VIEW is only the selected final-list recipe, not an execution hit.
+// Absent CONSUMER is expected on the native path. VIEW is the queued
+// recipe, not proof of draw use or execution of the stock view builder.
 
 const input = 0x0853fef2;     // ELF 0852FEF2 (PE RVAs = ELF + 0x10000)
 const consumer = 0x0853ff57;  // ELF 0852FF57
-const maxRows = 0x400;
+const maxRows = 0x4000;
+const lists = [
+    {name: "physical", rva: 0x0e3e1f00, stride: 0x30, caps: 0x0e7cbb30},
+    {name: "F08", rva: 0x0e3e1f08, stride: 0x40, caps: 0x0e7cbb38},
+    {name: "F10", rva: 0x0e3e1f10, stride: 0x40, caps: 0x0e7cbb38},
+    {name: "F18", rva: 0x0e3e1f18, stride: 0x28, caps: 0x0e7cbb38},
+];
 const zero = "0000000000000000";
 const captures = new Map();
 let serial = 0;
@@ -64,25 +72,31 @@ function check(base) {
     if (bytes(base, input, [0xe8,0x29,0x0d,0,0])) return "stock-call";
     requireField(at(base, input, 1) === 0xe9, "unrecognized input seam");
     const thunk = add(base, input + 5 + (at(base, input + 1, 4) | 0));
-    // Checked coverage thunk: save, marshal slot/rows/count, call, reject.
-    requireField(bytes(thunk, 0xc1, [0x48,0x89,0xd1,0x48,0x89,0xf2,0x48,0x89,0xfe,
+    // Placement thunk: _SAVE, SysV marshal, indirect call, status 1 / 3.
+    const body = 0xc1;
+    requireField(bytes(thunk, body, [0x48,0x89,0xd1,0x48,0x89,0xf2,0x48,0x89,0xfe,
         0x48,0x8d,0x3d,null,null,null,null,0xc5,0xf8,0x77,0xff,0x15,null,null,null,null,
-        0xe9,0,0,0,0]) && bytes(thunk, 0xc1 + 30 + 0xb6, [0x0f,0x0b]), "unrecognized coverage detour");
-    return "coverage-detour-rejects";
+        0x83,0xf8,1,0x0f,0x84,null,null,null,null,0x83,0xf8,3,0x0f,0x85]), "unrecognized placement detour");
+    const success = body + 34 + (at(thunk, body + 30, 4) | 0);
+    const rejoin = success + 0xb6;
+    requireField(at(thunk, rejoin, 1) === 0xe9 &&
+        equal(add(thunk, rejoin + 5 + (at(thunk, rejoin + 1, 4) | 0)), add(base, 0x08540bc3)),
+        "unexpected placement continuation");
+    return "native-placement";
 }
-function pool(base, slot, views) {
+function pool(base, slot, spec) {
     const active = at(base, 0x0e3e1f28, 8);
     const allocated = at(base, 0x0e3e1f30, 8);
     requireField(key(slot) < key(active) && key(active) <= key(allocated), "slot is not active");
-    const pools = at(base, views ? 0x0e3e1f18 : 0x0e3e1f00, 8);
-    const caps = at(base, views ? 0x0e7cbb38 : 0x0e7cbb30, 8);
+    const pools = at(base, spec.rva, 8);
+    const caps = at(base, spec.caps, 8);
     requireField(key(pools) !== zero, "null pool table");
     const p = add(pools, slot * 0x50);
     const count = small(at(p, 0x40, 8), maxRows);
     const capacity = at(caps, slot * 8, 8);
     const slab = at(p, 0x20, 8);
     requireField(key(count) <= key(capacity) && (count === 0 || key(slab) !== zero), "invalid count/slab");
-    return {p, count, capacity, slab, stride: views ? 0x28 : 0x30};
+    return {p, count, capacity, slab, stride: spec.stride};
 }
 function ordinal(p, node) {
     requireField(key(node) >= key(p.slab), "node is below slab");
@@ -118,50 +132,91 @@ function describe(record, backing) {
     const kind = at(backing, 0x10, 2);
     const fields = {kind, id: at(backing, 0x12, 2), usage: at(backing, 0x0e, 2),
         first: at(record, 0x10, 4), last: at(record, 0x14, 4)};
-    if (kind === 0x0981) {
+    const head = at(backing, 0x30, 8);
+    fields.stockOwnerChainHead = addr(head);
+    fields.stockOwnerHeadIsRecordLink = equal(head, add(record, 8));
+    fields.nodeLink = addr(at(record, 8, 8));
+    fields.tagState = Array.from(read(record, 0x18, 1, 4));
+    if ((kind & 0x1f80) === 0x0980) {
         fields.resource = "texture";
-        fields.extent = {width: at(backing, 0x38, 2), height: at(backing, 0x3a, 2), layers: at(backing, 0x3c, 2)};
+        fields.extent = {width: at(backing, 0x38, 2), height: at(backing, 0x3a, 2), third: at(backing, 0x3c, 2)};
+        fields.dimension = at(backing, 0x3e, 1);
         fields.format = at(backing, 0x3f, 1); // engine format, not VkFormat
-        const head = at(backing, 0x30, 8); // registration at ELF 040D4508
-        fields.stockOwnerChainHead = addr(head);
-        fields.stockOwnerHeadIsRecordLink = equal(head, add(record, 8));
-    } else if ((kind & 0x1f80) !== 0x0980) {
+        fields.samples = at(backing, 0x41, 1);
+        fields.mips = at(backing, 0x42, 1);
+        fields.routeOverride = at(backing, 0x4b, 1);
+    } else {
         // Exact stock linear-sizing branch, ELF 08530CD0–08530CF1.
         fields.resource = "linear-size-path";
         fields.elementCount = at(backing, 8, 4);
         fields.stride = at(backing, 0x0c, 2) & 0xfff;
-    } else {
-        fields.resource = "texture-size-path-untyped";
     }
     return fields;
 }
-function views(base, slot, token, rows) {
-    const vp = pool(base, slot, true);
-    say("VIEW_LIST", {token, count: vp.count, pool: addr(vp.p)});
+function views(base, slot, token, rows, spec) {
+    const vp = pool(base, slot, spec);
+    say("VIEW_LIST", {token, list: spec.name, count: vp.count, capacity: addr(vp.capacity),
+        pool: addr(vp.p), slab: addr(vp.slab), head: addr(at(vp.p, 0x30, 8))});
+    let decoded = 0;
     walk(vp, (node, i, ordinal) => {
         try {
             const wrapper = at(node, 0x10, 8), backing = at(wrapper, 8, 8);
             const usage = at(backing, 0x0e, 2), flags = at(wrapper, 0x12, 1);
-            // Same selection as the stock final walk; no recipe or resource bytes dumped.
-            const selectedElf = !(flags & 1) && (usage & 0x40) ?
-                ((flags & 0x80) ? "08530BB4" : "08530B8E") : ((usage & 0x20) ? "08530B9E" : null);
-            const id = at(backing, 0x12, 2);
-            say("VIEW", {token, i, ordinal, node: addr(node), wrapper: addr(wrapper), backing: addr(backing),
-                id, flags, usage, selectedElf, rows: rows.get(identity(backing, id)) || []});
-        } catch (e) { say("UNREADABLE", {token, list: "view", i, reason: String(e)}); }
+            const kind = at(backing, 0x10, 2), id = at(backing, 0x12, 2);
+            let recipe, selectedElf;
+            if (spec.name === "F18") {
+                selectedElf = !(flags & 1) && (usage & 0x40) ?
+                    ((flags & 0x80) ? "08530BB4" : "08530B8E") : ((usage & 0x20) ? "08530B9E" : null);
+                recipe = {range: Array.from(read(node, 0x18, 4, 3)), flags: Array.from(read(node, 0x24, 1, 4))};
+            } else if ((kind & 0x1f80) === 0x0980) {
+                recipe = {words: Array.from(read(node, 0x18, 4, 6)),
+                    flags: Array.from(read(node, 0x30, 1, 4)), alternate: at(backing, 0x4b, 1)};
+                // The mode 1/2 whole-root special arms can bypass this normal call.
+                selectedElf = spec.name === "F08" ? "0853028F-family" : "08530898-family";
+            } else {
+                recipe = {words: Array.from(read(node, 0x34, 4, 3))};
+                const typedKind = (kind & 0x1f80) === 0x1600;
+                selectedElf = spec.name === "F08" ? (typedKind ? "08530358" : "08530402") :
+                    typedKind ? ((usage & 2) ? "085309DC" : "08530979") : (usage & 0x80) ? "0853093B" : null;
+            }
+            decoded++;
+            say("VIEW", {token, list: spec.name, i, ordinal, node: addr(node), wrapper: addr(wrapper),
+                backing: addr(backing), kind, id, flags, usage, selectedElf, recipe,
+                rows: rows.get(identity(backing, id)) || []});
+        } catch (e) { say("UNREADABLE", {token, list: spec.name, i, reason: String(e)}); }
     });
+    say("VIEWS_END", {token, list: spec.name, expected: vp.count, decoded});
 }
 function collect(base, regs, slot, seam) {
-    const p = pool(base, slot, false);
+    const token = ++serial, live = regs !== null;
+    const frame = live ? addr(regs.rbp) : null;
+    const tid = live ? key(host.currentThread.Id) : null;
+    // Preserve the actual values even when validation prevents an INPUT or
+    // VIEW_LIST event (null tables, invalid active count, count > capacity).
+    say("POOLS", {token, slot, live, frame, tid,
+        active: addr(at(base, 0x0e3e1f28, 8)), allocated: addr(at(base, 0x0e3e1f30, 8)),
+        scratch: live ? addr(regs.rsi) : null, scratchCount: live ? addr(regs.rdx) : null,
+        tables: lists.map(spec => {
+            const pools = at(base, spec.rva, 8), caps = at(base, spec.caps, 8);
+            const p = add(pools, slot * 0x50);
+            const field = f => optional(() => addr(f()));
+            return {list: spec.name, pools: addr(pools), caps: addr(caps),
+                count: key(pools) === zero ? null : field(() => at(p, 0x40, 8)),
+                slab: key(pools) === zero ? null : field(() => at(p, 0x20, 8)),
+                capacity: key(caps) === zero ? null : field(() => at(caps, slot * 8, 8))};
+        })});
+    const p = pool(base, slot, lists[0]);
     const table = at(base, 0x0e7cbc58, 8); // actual 0852FF48 directory
     const mode = at(base, 0x0e394158, 1);
-    const token = ++serial, rows = new Map();
+    const rows = new Map();
     let decoded = 0;
-    const live = regs !== null;
     if (live) requireField(equal(p.p, regs.r14) && equal(p.count, regs.rdx) &&
         equal(regs.rsi, regs.r12) && p.count > 0, "pre-call arguments do not match selected pool");
     say(live ? "INPUT" : "STAGED", {token, slot, mode, seam, count: p.count, pool: addr(p.p),
-        slab: addr(p.slab), scratch: live ? addr(regs.rsi) : null, directory: addr(table), nativeLease: "not-inspected"});
+        active: addr(at(base, 0x0e3e1f28, 8)), allocated: addr(at(base, 0x0e3e1f30, 8)),
+        capacity: addr(p.capacity), slab: addr(p.slab), head: addr(at(p.p, 0x30, 8)),
+        tid, frame,
+        scratch: live ? addr(regs.rsi) : null, directory: addr(table), nativeLease: "not-inspected"});
     const seen = new Set();
     function row(record, i) {
         try {
@@ -188,8 +243,10 @@ function collect(base, regs, slot, seam) {
         try { walk(p, (node, i) => row(add(node, 0x10), i)); }
         catch (e) { say("UNREADABLE", {token, list: "staged", reason: String(e)}); }
     }
-    try { views(base, slot, token, rows); }
-    catch (e) { say("UNREADABLE", {token, list: "view", reason: String(e)}); }
+    for (const spec of lists.slice(1)) {
+        try { views(base, slot, token, rows, spec); }
+        catch (e) { say("UNREADABLE", {token, list: spec.name, reason: String(e)}); }
+    }
     say("ROWS_END", {token, expected: p.count, decoded});
     return {token, slot, rows};
 }

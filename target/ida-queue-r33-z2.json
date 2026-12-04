@@ -1,0 +1,71 @@
+{
+  "package": "r33-z2",
+  "items": [
+    {
+      "va": "0x0449D8F5",
+      "name": "QueueRetailTransientPlacementJob",
+      "expected_hex": "e8960e44fc",
+      "comment": "Posts 0472CCC0; not synchronous execution of the drain."
+    },
+    {
+      "va": "0x0472CCF1",
+      "name": "CallRetailTransientSlotDrain",
+      "expected_hex": "e81a31e003",
+      "comment": "After the 05309A00 renderer handoff, stock CPU scope and 3->0 completion stay intact."
+    },
+    {
+      "va": "0x0852FE83",
+      "name": "SkipEmptyRetailTransientPhysicalSlot",
+      "expected_hex": "0f844c0d0000",
+      "comment": "Tests physical count; empty slots skip all three stock lists."
+    },
+    {
+      "va": "0x0852FEF2",
+      "name": "CallRetailTransientSlotPlacement",
+      "expected_hex": "e8290d0000",
+      "comment": "Original planner call. Native receives slot/scratch/count; status 1 rejoins 08530BC3 without guest descriptor writes."
+    },
+    {
+      "va": "0x08530656",
+      "name": "SelectRetailVolumeSampledViewLayerCount",
+      "expected_hex": "83f803",
+      "comment": "Backing dimension 3 uses one view array layer; backing +3C remains volume depth."
+    },
+    {
+      "va": "0x08530A58",
+      "name": "SelectRetailVolumeList10ViewLayerCount",
+      "expected_hex": "83f803",
+      "comment": "List10 twin of 08530656; array count not volume depth."
+    },
+    {
+      "va": "0x08530B8E",
+      "name": "BuildRetailDeferredDepthAttachment",
+      "expected_hex": "e8ed6efeff",
+      "comment": "Ordinary F18 recipe: mip/layer/count plus depth/stencil read-only flags; bit-7 compound path is separate."
+    },
+    {
+      "va": "0x08530B9E",
+      "name": "BuildRetailDeferredColorAttachment",
+      "expected_hex": "e89d67feff",
+      "comment": "F18 color recipe: mip, base layer, count; format 0 keeps the backing route."
+    },
+    {
+      "va": "0x08530BB4",
+      "name": "BuildRetailDeferredCompoundDepth",
+      "expected_hex": "e8b79369f9",
+      "comment": "F18 bit 7 selects 01BC9F70 with a nonnull existing record; its 08531810 branch is not ordinary F18."
+    },
+    {
+      "va": "0x08530BEA",
+      "name": "PublishRetailTransientPlacementMode",
+      "expected_hex": "c6056735e50501",
+      "comment": "Stock ready byte set only after all accepted slots and native view-list finish."
+    },
+    {
+      "va": "0x085311BE",
+      "name": "BindRetailTransientTextureBacking",
+      "expected_hex": "e81db369f9",
+      "comment": "menu-x1 first planner bind at producer-first-hit row 247. Bind exits expose initialized backing shape, not original scratch membership for the native run."
+    }
+  ]
+}

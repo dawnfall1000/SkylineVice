@@ -144,6 +144,20 @@ pub fn sampled_recipe_format_to_vk(code: u8, selector: u32) -> Option<EngineVkFo
     engine_format_to_vk(code, 0)
 }
 
+/// Render-produced 0x57 uses logical RGBA over native BGRA channel order.
+/// Unlike the sampled-only backing row, this route incorporates the red/blue
+/// exchange in the image format so attachment views can use identity.
+/// Compare the retail 0x38/F2E row and the native postfx 0x57 targets.
+pub fn engine_bgra_attachment_to_vk(code: u8) -> Option<EngineVkFormat> {
+    if code != 0x57 {
+        return None;
+    }
+    let mut mapped = engine_format_to_vk(code, 0)?;
+    mapped.format = vk::Format::B8G8R8A8_UNORM;
+    mapped.swizzle = vk::ComponentMapping::default();
+    Some(mapped)
+}
+
 /// Use only on the proven depth-attachment producer role, never infer from a
 /// scalar color-plane alias. A real depth view belongs to this same VkImage.
 pub fn engine_depth_attachment_to_vk(code: u8) -> Option<EngineVkFormat> {
