@@ -33,7 +33,7 @@ ANCHORS = (
     (0x0131702C, 'e89f3dfcff', 'RetireEmptyLegacyAcbNode', 'Zero node+68 still closes the stock storage node and clears pending retire chains afterward. Not a no-op.'),
     (0x013175B1, 'e8fa891801', 'DrainRolloverAcbAccessRecords', 'ACB+c080 count positive gate; records are at ACB+80. Stock clears count and companion after this drain.'),
     (0x08BD0FDB, '8a05afcb5105', 'ReadRenderWorkerStartupGate', 'Reads 0E0EDB90 controlling creation of 08BD10E0. Value 1 witnessed elsewhere r49; not evidence that worker submit paths ran.'),
-    (0x08BD1E8E, '498b7e18', 'WaitBeforeSubmittingQueuedWorkerSpan', 'After credit xadd at 08BD1E81, old credit < 0x10000000. Slot+18 is the event input.'),
+    (0x08BD1E8E, '498b7e18', 'WaitBeforeSubmittingQueuedWorkerSpan', 'Common join after both old-credit branches; the high branch may have clobbered EAX. Slot+18 is the event input.'),
     (0x08BD1EB2, 'e829264ef7', 'SubmitQueuedWorkerEventSpan', 'Node comes from slot+10. Installs callback 08BC4140 and slot at node+18/+20; continuation also invokes callback with slot.'),
     (0x08BD240F, '4c89f7', 'BeginWorkerActiveContextSpanClose', 'Worker ctx byte +0C == 1; entry calls 085230F0 then closes stock command storage.'),
     (0x08BD24D2, 'e809204ef7', 'SubmitWorkerActiveContextClosedSpan', 'Continuation writes ctx+49065/66 then clears TLS owner and returns job node and credits to work queue.'),
@@ -43,7 +43,7 @@ SUBMIT_CALLERS = (0x000A5365, 0x000B2FB4, 0x000B46B3, 0x002F87E2, 0x011F7771,
                   0x01316544, 0x08522217, 0x08BD1EB2, 0x08BD24D2)
 TYPED_TABLE = 0x09D4F178
 TYPED_TARGETS = (0x236BE, 0x23B96, 0x23A54, 0x23AE4, 0x2374A, 0x23C01, 0x23F08)
-WITNESS_SITES = {0x011F7180, 0x000B44E0, 0x01316EF0, 0x08BD1E8E, 0x08BD240F}
+WITNESS_SITES = {0x011F7180, 0x000B44E0, 0x01316EF0, 0x08BD1E87, 0x08BD240F}
 
 
 def main():
