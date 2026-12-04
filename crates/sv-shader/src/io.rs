@@ -21,6 +21,33 @@ const PS_INPUT_ADDR: u32 = 0x1b4;
 const PS_COL_FORMAT: u32 = 0x1c5;
 const CS_RSRC2: u32 = 0x213;
 
+/// Consult the original stage register namespace, not a graphics program's
+/// name prefix. A mounted binary-type-2 vertex-facing program is an NGG GS
+/// and therefore uses the GS wave bit, not a standalone legacy VS value.
+pub fn retail_wave32(
+    binary_type: u8,
+    dispatch_modifier: Option<u32>,
+    ps_in_control: Option<u32>,
+    stage_enable: Option<(u32, u32)>,
+) -> Result<bool> {
+    match binary_type {
+        0 => Ok(dispatch_modifier
+            .ok_or_else(|| anyhow::anyhow!("missing CS dispatch modifier"))?
+            & (1 << 15)
+            != 0),
+        1 => Ok(
+            ps_in_control.ok_or_else(|| anyhow::anyhow!("missing PS SPI_PS_IN_CONTROL"))?
+                & (1 << 15)
+                != 0,
+        ),
+        2 => match stage_enable {
+            Some((0x2d5, value)) => Ok(value & (1 << 22) != 0),
+            _ => bail!("missing NGG VGT_SHADER_STAGES_EN special register pair"),
+        },
+        _ => bail!("unverified retail stage binary type {binary_type} for wave-size selection"),
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Export {
     target: u32,
