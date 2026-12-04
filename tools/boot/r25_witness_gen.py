@@ -533,6 +533,35 @@ def spec() -> list[W]:
                 d("state1c4", "by(@r12+0x1c4)")]))
     a(W("g13", 0x089E1854, "audio_movie_open_closed", budget=4, expect="mov qword ptr [r12 + 0x50], 0",
         fields=[q("movie", "@r12"), q("decoder", "poi(@r12+0x50)"), d("flag23e", "by(@r12+0x23e)")]))
+    # r32-y2: case 2 sets the metadata-only close latch before case 4 opens.
+    # Record which writer runs and the request/decoder facts, not a forced latch or gain.
+    a(W("g13", 0x081A2036, "audio_movie_request_preflight_enqueue", budget=2,
+        expect="call 0x2003e20",
+        fields=[q("movie", "@rbx"), q("slot", "@r12"), d("type", "by(@rdi)"),
+                d("preflight", "by(@r12+0x5fa)"), q("word200", "poi(@rdi+0x218)")]))
+    a(W("g13", 0x081A1C1E, "audio_movie_request_open_enqueue", budget=2,
+        expect="call 0x2003e20",
+        fields=[q("movie", "@rbx"), q("slot", "poi(@rbp-0x2eea8)"), d("type", "by(@rdi)"),
+                q("source_request", "poi(@rdi+0x2c0)")]))
+    a(W("g13", 0x089E1661, "audio_movie_request_existing_source", budget=2,
+        expect="mov byte ptr [r12 + 0x23e], 1",
+        fields=[q("movie", "@r12"), q("request_word200", "poi(@rbp-0x4c8)"),
+                d("resolve_requested", "by(@rbp-0x4b3)")]))
+    a(W("g13", 0x089E16F2, "audio_movie_request_resolved_source", budget=2,
+        expect="setne byte ptr [r12 + 0x23e]",
+        fields=[q("movie", "@r12"), q("resolved_source", "poi(@rbp-0x68)")]))
+    a(W("g13", 0x089E1714, "audio_movie_request_clear_close", budget=2,
+        expect="mov byte ptr [r12 + 0x23e], 0",
+        fields=[q("movie", "@r12"), d("resolve_requested", "by(@rbp-0x4b3)")]))
+    a(W("g13", 0x089E17C5, "audio_movie_metadata_open", budget=2, expect="call 0x4477f50",
+        fields=[q("movie", "@r12"), q("source", "poi(@rbx+0x298)"), d("flags", "@edx"),
+                d("track_policy", "by(@rbx+0x214)"), d("track_id", "dwo(@rbx+0x218)"),
+                *dump("movie_name", "@rbx", 4)]))
+    a(W("g13", 0x089E1844, "audio_movie_metadata_close_gate", budget=2,
+        expect="cmp byte ptr [r12 + 0x23e], 1",
+        fields=[q("movie", "@r12"), q("decoder", "@rdi"),
+                d("flag23e", "by(@r12+0x23e)"), d("tracks", "dwo(@rdi+0x38)"),
+                d("frames", "dwo(@rdi+8)")]))
     a(W("g13", 0x02466425, "audio_bink_factory_boot_gate", budget=2, expect="mov al, byte ptr [rip",
         fields=[d("gate_byte", f"by({G(0x0E0EDB90)})")]))
     a(W("g13", 0x0246646F, "audio_bink_factory_set", "call", budget=2, expect="call 0x44762b0",
@@ -567,6 +596,25 @@ def spec() -> list[W]:
         fields=[q("entry", "@rax"), d("enabled", "by(@r13+0x3d125)"),
                 q("state", "poi(@r13+0x3cf30)"), d("slot_count", "dwo(@rax+0x7d0)"),
                 d("first_slot", "wo(@rax+0x628)")]))
+    # The secondary-device graph bit is published from PortGetState, not AJM or Bink.
+    a(W("g13", 0x044DAF39, "audio_secondary_port_state_result", budget=3,
+        expect="test eax, eax",
+        fields=[q("owner", "@r14"), q("port", "poi(@r14+0x3cf30)"), d("rc", "@eax")]))
+    a(W("g13", 0x044DAF51, "audio_secondary_port_graph_publish", budget=3,
+        expect="mov byte ptr [r14 + 0x3d125], al",
+        fields=[q("owner", "@r14"), d("enabled", "@al"), d("output_mask", "wo(@rbp-0x60)"),
+                d("device_word4", "wo(@rbp-0x5c)")]))
+    # The fingerprint at header+0x28 and +0x30 distinguishes the menu AWC from generic
+    # AJM traffic. This is a bounded header read; never log or copy compressed payload.
+    a(W("g13", 0x0837CF49, "audio_awc_header", budget=10,
+        expect="mov eax, dword ptr [rax]",
+        fields=[q("stream", "@rbx"), q("header", "@rax"), q("magic_format", "poi(@rax)"),
+                q("count_offset", "poi(@rax+8)"), q("stream_first", "poi(@rax+0x28)"),
+                q("stream_next", "poi(@rax+0x30)")]))
+    a(W("g13", 0x0078AB28, "audio_ajm_voice_pcm_publish", budget=4,
+        expect="add dword ptr [rcx + 4], r13d",
+        fields=[q("voice", "@rdi"), q("ring", "@rcx"), d("produced", "@r13d"),
+                d("ring_fill_before", "dwo(@rcx+8)")]))
     # Stock menu-x1 uses 0078ACB9, not the 08381750 fallback alone. Probe the
     # actual import results so a disabled provider trace cannot hide a refusal.
     for va, tag in (
