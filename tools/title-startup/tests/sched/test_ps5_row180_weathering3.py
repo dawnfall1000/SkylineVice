@@ -26,7 +26,7 @@ import installers.sched.attach_ps5_row180_weathering as v1
 R13 = ROOT / 'target/ps5-boot-current/retail.exe'
 SMH = ROOT / 'target/ps5-boot-current/retail.exe'
 OUT = ROOT / 'target/wk-stop-r16-1a'
-OWN = (w.UPDATE, w.RETIRE, *w.READERS)          # windows no other round has patched
+OWN = (w.UPDATE, w.RETIRE, *w.READERS, w.EXTENT)  # windows no other round has patched
 V1_SPECS = (v1.DECLARE, v1.SECOND, v1.BUFFER, v1.RECIPE, *v1.SEM_WINDOWS)
 
 
@@ -319,8 +319,9 @@ def fixture():
         assert r.calls('retire') == 1
         print('x64 retire: owner released first, stock destructor replayed')
 
-        # ---------------- readers
-        for n, spec in enumerate(w.READERS):
+        # ---------------- readers (the generator window is a cut, tested below)
+        readers = [spec for spec in w.READERS if spec != w.GENERATOR]
+        for n, spec in enumerate(readers):
             r.reset()
             dest = (bytes.fromhex(spec[1])[2] >> 3) & 7
             r.q(pe(0x0B3F4EB8)).value = 0x9000 + n
@@ -332,7 +333,37 @@ def fixture():
             r.set_return('reader', 2)
             before = caught()
             assert reader() == 0xC0DE and caught() == before + 1
-        print(f'x64 readers: {len(w.READERS)} sites replay the exact load or take the focused stop')
+        print(f'x64 readers: {len(readers)} sites replay the exact load or take the focused stop')
+
+        # ---------------- generator cut 0633C8E8 (r54-p9): rdx = guest R14, join 0633CA6F
+        r.reset()
+        r.q(pe(0x0B3F4EB8)).value = 0x9100
+        site, _ = r.stage(w.GENERATOR)
+        r.emit(site + 7, bytes.fromhex('415e') + r.EPILOGUE())       # stock continuation: rax = cell
+        r.emit(pe(w.GENERATOR_JOIN), bytes.fromhex('b8a5a50000' '415e') + r.EPILOGUE())
+        r.r14 = True
+        cut = r.driver(site, 40, r14=0x7777)
+        r.set_return('generator', 0)
+        assert cut() == 0x9100 and r.calls('generator') == 1          # status 0: stock load replays
+        assert [r.state('generator', o).value for o in (0, 8, 0x10)] == [img, img + site, 0x7777]
+        r.set_return('generator', 1)
+        assert cut() & 0xFFFFFFFF == 0xA5A5                           # status 1: skip to the join
+        r.set_return('generator', 2)
+        before = caught()
+        assert cut() == 0xC0DE and caught() == before + 1             # anything else: focused stop
+        r.r14 = False
+        print('x64 generator cut: stock replay, native resume at 0633CA6F, focused stop, ctx = R14')
+
+        # ---------------- pixel extent capture 041EAFBB: esi = r14d (w + 31), edx = r12d (h)
+        r.reset()
+        site, _ = r.stage(w.EXTENT, tail=bytes.fromhex('415c415e'))
+        r.r14 = True
+        capture = r.driver(site, 41, r14=1951, extra='4154' '49c7c438040000')   # r14d = 1920 + 31, r12 = 1080
+        r.set_return('extent', 0)
+        assert capture() & 0xFFFFFFFF == 1080 + 31                    # the factory's own lea replays
+        assert [r.state('extent', o).value for o in (0, 8, 0x10)] == [img, 1951, 1080]
+        r.r14 = False
+        print('x64 extent capture: (w + 31, h) published, original lea replayed')
     finally:
         r.close()
 
