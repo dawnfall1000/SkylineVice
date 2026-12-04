@@ -781,6 +781,15 @@ pub(crate) unsafe fn instanced_index_entry(image: usize, ctx: usize, count: u32,
 }
 
 unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, scoped: bool, rectangle: bool, uc: u32) -> Result<u32> {
+    unsafe { draw_primitive_with(image, op, ctx, a, b, c, instances, scoped, rectangle, uc, None) }
+}
+
+/// Records the native draw on the active recording instead of the direct
+/// [`record_draw`] (r53-g1: the shared non-indexed indirect primitive `0006B7D0`).
+type IndirectRecorder<'a> = &'a mut dyn FnMut(&mut Recording<'_>, &NativeDraw) -> Result<vk::Extent2D>;
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, scoped: bool, rectangle: bool, uc: u32, mut indirect: Option<IndirectRecorder<'_>>) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     let indexed = op == OP_DRAW_INDEXED;
     let primitive = unsafe { rd::<u8>(ctx + CTX_PRIMITIVE) };
@@ -982,12 +991,20 @@ unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
             ensure!(built.vertex.iter().any(|(binding, slice)| *binding == 0 && slice.buffer == vertex.buffer()),
                 "row 181 vertex record 0 pipeline did not bind its native vertex buffer");
         }
-        let _extent = unsafe { record_draw(rec, image, ctx, &built)? };
+        let _extent = match indirect.as_mut() {
+            Some(record) => record(rec, &built)?,
+            None => unsafe { record_draw(rec, image, ctx, &built)? },
+        };
         Ok(())
     })?;
     unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
     Ok(NATIVE)
 }
+
+/// `0006B7D0` DRAW-INDIRECT (r53-g1): the shared tiled Weathering draw primitive.
+#[cfg(not(reader_chokes_fixture))]
+#[path = "startup_weathering_tiled_draw.rs"]
+pub(crate) mod tiled_indirect;
 
 unsafe fn any_native_target(image: usize, ctx: usize) -> bool {
     const CTX_COLOR_VIEWS: usize = 0x124D0;

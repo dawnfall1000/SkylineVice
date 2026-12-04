@@ -12,6 +12,7 @@ use crate::startup_reader_draws::{BufferSlice, NativeDraw, record_indirect_draw}
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use skylinevice_color_picker::fnv1a64;
+use std::sync::Mutex;
 
 pub(crate) const BINS: u32 = 64;
 const COMMAND_BYTES: u32 = std::mem::size_of::<vk::DrawIndirectCommand>() as u32;
@@ -112,6 +113,7 @@ impl ArgsReset {
 
 /// The exact command recording that issued the C09 writer, not a proof of GPU
 /// completion. A copied `G3View` or a published CPU record cannot stand in for it.
+#[derive(Clone)]
 pub(crate) struct RecordedArgs {
     args: BufferSlice,
     image: usize,
@@ -142,6 +144,47 @@ pub(crate) unsafe fn record_generator(
     (rec.retain)(args.lease.clone())?;
     record_compute(rec, prepared, grid.groups)?;
     Ok(RecordedArgs { args, image, frame: rec.frame, command: rec.command })
+}
+
+// r53-g1: the generator record the engine-ordered tiled consumer draws read.
+//
+// Stock calls `0633D990` 64 times (`0633CCBC..0633D7DD`, one per bin, bank half in
+// `ESI`), each between its own stock state setup. The native draw therefore happens at
+// the shared primitive (`0006B7D0`, `startup_reader_draws::tiled_indirect`), not as a
+// 64-draw batch recorded next to the generator. The generator owner publishes its
+// `RecordedArgs` here, in the same recording that holds the dispatch; the primitive
+// takes the record only through [`with_generator`], which checks the image.
+static PUBLISHED: Mutex<Option<(usize, RecordedArgs)>> = Mutex::new(None);
+
+/// Publish the generator record of `image`'s current frame, replacing any older
+/// one (a new generator dispatch invalidates the previous frame's C09 contents).
+pub(crate) fn publish_generator(recorded: RecordedArgs) -> Result<()> {
+    let mut slot = PUBLISHED.lock().ok().context("weathering generator registry poisoned")?;
+    *slot = Some((recorded.image, recorded));
+    Ok(())
+}
+
+/// Drop the published record (frame end, teardown or any reset of C09).
+pub(crate) fn retire_generator() -> bool {
+    PUBLISHED.lock().map(|mut slot| slot.take().is_some()).unwrap_or(false)
+}
+
+/// Run `consume` on the published record for `image`. `Ok(None)` when none is
+/// published for that image (the caller decides between a typed stop and stock).
+pub(crate) fn with_generator<R>(
+    image: usize,
+    consume: impl FnOnce(&RecordedArgs) -> Result<R>,
+) -> Result<Option<R>> {
+    // Clone out so the lock is not held while recording (a future generator owner
+    // may publish from inside a draw callback).
+    let recorded = {
+        let slot = PUBLISHED.lock().ok().context("weathering generator registry poisoned")?;
+        match slot.as_ref() {
+            Some((owner, recorded)) if *owner == image => recorded.clone(),
+            _ => return Ok(None),
+        }
+    };
+    consume(&recorded).map(Some)
 }
 
 impl RecordedArgs {

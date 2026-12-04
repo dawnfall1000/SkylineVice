@@ -723,6 +723,21 @@ unsafe fn bank_reader(image: usize, site: u32, cell: usize, mode: u32) -> Result
     let Some(native) = view(image, cell)? else { return Ok(0); };
     ensure!(unsafe { word(image + SHIFT + cell) } == 0,
         "bank cell {cell:08X} has a conflicting guest handle");
+    // r53-g1: the C09 args load right before the shared tiled draw (0633D9DE ->
+    // 0006B7D0). With the generator record published in the active recording the
+    // stock load runs (rsi = the cell's guest word, 0 for a native root) and the draw
+    // primitive's own owner (`startup_reader_draws::tiled_indirect`) consumes the
+    // native root; without it this stays the focused stop below.
+    if mode == 1
+        && site == 0x0633_D9DE
+        && cell == C09_DRAW_ARGS
+        && matches!(
+            crate::startup_output::startup_row180_weathering3::indirect_args::with_generator(image, |_| Ok(())),
+            Ok(Some(()))
+        )
+    {
+        return Ok(0);
+    }
     ensure!(mode == 0, "selected GPU operation awaits native binding for {cell:08X}");
     ensure!(!native.alias && native.offset == 0 && native.stride != 0 &&
         native.range % u64::from(native.stride) == 0, "expected a whole typed-grid root");

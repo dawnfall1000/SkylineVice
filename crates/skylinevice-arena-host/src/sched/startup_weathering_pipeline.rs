@@ -262,5 +262,7 @@ pub(crate) fn compute(image: usize, device: &Device, recipe: Recipe) -> Result<A
 
 pub(crate) fn retire_device() -> bool {
     let prepared = PREPARED.lock().unwrap_or_else(|e| e.into_inner()).take();
-    prepared.is_some()
+    // r53-g1: the published generator record leases C09 from the retiring device.
+    let generator = indirect_args::retire_generator();
+    prepared.is_some() || generator
 }
