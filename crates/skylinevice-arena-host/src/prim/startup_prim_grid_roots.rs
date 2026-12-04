@@ -265,6 +265,24 @@ fn create_store(bytes: u64) -> Result<Option<(Arc<RootBuffer>, usize)>> {
     }
 }
 
+/// Names every `025D58D0` caller that reaches the shared owner without an admission, once per return
+/// word. The stock constructor then runs: its console half (legacy descriptor pool, registry entry)
+/// is not served by a native buffer. Row 189 stage callers (r37 d3 census) were never executed by the
+/// stock menu run, so any line here is a first-use witness of an unlowered producer. Cold path only:
+/// one lock and one line per distinct return, never per frame.
+fn note_unadmitted_caller(return_elf: u32) {
+    static SEEN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    let Ok(mut seen) = SEEN.lock() else { return };
+    if seen.contains(&return_elf) {
+        return;
+    }
+    seen.push(return_elf);
+    drop(seen);
+    eprintln!(
+        "SkylineVice grid root: unadmitted 025D58D0 caller, return {return_elf:#010x}; stock constructor replayed"
+    );
+}
+
 /// Typed-grid entry fallback for `site == 025D58D0` when no direct/indirect
 /// pair rule matched. Returns `STOCK`, `ROOT` (record written to spill+0x40) or `STOP`.
 ///
@@ -272,6 +290,7 @@ fn create_store(bytes: u64) -> Result<Option<(Arc<RootBuffer>, usize)>> {
 /// `spill` is the live `_SAVE` spill of the hooked prologue; `image` is the PE base.
 pub(crate) unsafe fn admit(image: usize, return_elf: u32, spill: *const u8) -> u32 {
     if !ADMITTED_CALLS.contains(&return_elf) {
+        note_unadmitted_caller(return_elf);
         return STOCK;
     }
     let inputs = unsafe { Inputs::from_spill(spill) };
