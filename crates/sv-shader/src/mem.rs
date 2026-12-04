@@ -7,6 +7,7 @@
 //! Descriptor identity and Vulkan/engine mapping live in [`crate::reflect`].
 
 pub mod lower;
+pub(crate) mod bindless;
 pub mod model;
 mod spirv;
 

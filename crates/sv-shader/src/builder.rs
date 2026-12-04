@@ -428,6 +428,12 @@ impl Builder {
             put(&mut s.decor, op::DECORATE, &[id, crate::builder::deco::ARRAY_STRIDE, stride]);
         })
     }
+    /// Runtime descriptor array, not a byte-addressed array member of a buffer block.
+    pub(crate) fn runtime_descriptor_array(&mut self, elem: u32) -> u32 {
+        self.ty_cached(&format!("descriptor_rta{elem}"), |s, id| {
+            put(&mut s.types, op::TYPE_RUNTIME_ARRAY, &[id, elem]);
+        })
+    }
     /// Uncached struct (blocks need distinct decorations).
     pub fn struct_ty(&mut self, members: &[u32]) -> u32 {
         let id = self.id();
