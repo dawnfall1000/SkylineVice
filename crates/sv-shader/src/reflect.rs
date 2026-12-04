@@ -1279,7 +1279,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             match img.kind {
                                 ImageKind::Load { pck: None, .. } => true,
                                 ImageKind::ResInfo => img.dmask & 4 == 0,
-                                ImageKind::Sample(m) => (m.lz || m.lod) && !m.offset
+                                // r49 integration: an implicit-LOD pixel sample through an invocation-varying index
+                                // (the NonUniformResourceIndex waterfall) is admitted here; `mem::spirv` prepare checks
+                                // the derivative obligation (the site lies in a proven single-trip waterfall body).
+                                ImageKind::Sample(m) => (m.lz || m.lod || input.stage == crate::api::Stage::Pixel) && !m.offset
                                     && !m.bias && !m.clamp && m.deriv == crate::mem::model::Deriv::None && !img.unorm
                                     && (!m.compare || opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float)),
                                 ImageKind::Gather4(m) => m.lz && !m.compare && !m.offset

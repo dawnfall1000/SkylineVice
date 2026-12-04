@@ -313,6 +313,22 @@ pub struct Lowered {
     pub single_sample_contract: bool,
 }
 
+impl Lowered {
+    /// Host bind check for the r49-p3 contract: a variant lowered with `Options::single_sample_adjust_ballot` that
+    /// erased an adjust ballot (`single_sample_contract`) may only be bound to a pipeline whose
+    /// `rasterizationSamples` is 1 (SampleId == 0, so the erased `SampleId & 1` quad ballot is 0). Call it where the
+    /// host builds the graphics pipeline from this module, with the pipeline's sample count.
+    pub fn check_rasterization_samples(&self, samples: u32) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.single_sample_contract || samples == 1,
+            "{}: {} (pipeline has {samples} rasterization samples)",
+            self.key,
+            crate::quadadj::SINGLE_SAMPLE_CONTRACT
+        );
+        Ok(())
+    }
+}
+
 /// Typed refusal: an instruction (or construct) the transformer does not implement. Carried in the anyhow chain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unsupported {

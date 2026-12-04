@@ -380,7 +380,10 @@ pub fn access(i: &Inst) -> Option<Access> {
                 }
                 let opsel_hi_dst = i.enc == Enc::VOP3 && (w0 >> 14) & 1 == 1;
                 let w = if wide(n) || matches!(n, "v_mad_u64_u32" | "v_mad_i64_i32") { 2 } else { 1 };
-                if i.enc == Enc::VOP3P || opsel_hi_dst || READS_DST.contains(&n) || narrow_result(n) {
+                // VOP3P 0x20 is V_FMA_MIX_F32: a full f32 result (`alu` lowers it as one dword write), unlike
+                // the packed and mixlo/mixhi forms that keep the other half of the destination
+                let full_mix = i.enc == Enc::VOP3P && i.op == 0x20;
+                if !full_mix && (i.enc == Enc::VOP3P || opsel_hi_dst || READS_DST.contains(&n) || narrow_result(n)) {
                     a.v(vdst, w);
                 } else {
                     a.vw(vdst, w);

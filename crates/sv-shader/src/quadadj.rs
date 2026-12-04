@@ -47,6 +47,13 @@ pub struct Chain {
     /// pcs of the `_a` samples that read the ballot.
     pub sinks: Vec<u32>,
     pub class: Class,
+    /// Index of the `v_bfe_u32` SampleId extract when proven.
+    pub extract: Option<usize>,
+    /// Earlier writers of the ancillary VGPR (in program order before the extract). The extract reads the entry
+    /// value only if no invocation enabled at it was enabled at one of these: [`erase_single_sample`] proves that
+    /// with the EXEC planner's lane sets (the retail if/else that extracts in place in one arm and from the
+    /// untouched entry register in the other, water_shading_surface_detail PS 1-6865).
+    pub earlier_writes: Vec<usize>,
 }
 
 fn src_reg(raw: u32) -> Option<u32> {
@@ -75,7 +82,7 @@ pub fn analyze(prog: &Program, ena: u32) -> Vec<Chain> {
         if !matches!(i.name, "s_quadmask_b32" | "s_quadmask_b64") {
             continue;
         }
-        let mut chain = Chain { quadmask: q, cmp: None, sinks: vec![], class: Class::SampleIdParity };
+        let mut chain = Chain { quadmask: q, cmp: None, sinks: vec![], class: Class::SampleIdParity, extract: None, earlier_writes: vec![] };
         if let Err(why) = classify(prog, q, anc, &targets, &backward, &mut chain) {
             chain.class = Class::Refused(why);
         }
@@ -150,11 +157,13 @@ fn classify(
     if backward.iter().any(|&(t, bp)| t <= bi.pc && bi.pc <= bp) {
         return Err("SampleId extract inside a loop".into());
     }
-    for i in &ins[..b] {
+    // An earlier writer is an obligation for the lane-set proof (`erase_single_sample`), not a refusal here.
+    for (k, i) in ins[..b].iter().enumerate() {
         if acc(i)?.writes_v(anc) {
-            return Err(format!("ancillary v{anc} is written at {:#x} before the SampleId extract", i.pc));
+            chain.earlier_writes.push(k);
         }
     }
+    chain.extract = Some(b);
     if !straight(b, c) {
         return Err("control flow between the SampleId extract and the compare".into());
     }
@@ -288,6 +297,8 @@ pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
     if !ins.is_empty() {
         put(&mut state, &mut work, 0, (true, true));
     }
+    // reads the register flow cannot clear; each must then be covered lane by lane by an earlier full overwrite
+    let mut open: BTreeSet<usize> = BTreeSet::new();
     while let Some(k) = work.pop() {
         let Some((mut live, mut clean)) = state[k] else { continue };
         let i = &ins[k];
@@ -298,7 +309,7 @@ pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
                 && i.vop3_src_raw(0) == 256 + reg
                 && matches!((inline(i.vop3_src_raw(1)), inline(i.vop3_src_raw(2))), (Some(o), Some(n)) if n != 0 && o >= 8 && o + n <= 12);
             if !ok {
-                bail!("PS ancillary VGPR v{reg} is read by {} at {:#x} outside a constant v_bfe_u32 of SampleId bits [11:8]", i.name, i.pc);
+                open.insert(k);
             }
         }
         if a.writes_v(reg) && clean {
@@ -322,7 +333,45 @@ pub(crate) fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
             put(&mut state, &mut work, k + 1, st);
         }
     }
+    if open.is_empty() {
+        return Ok(());
+    }
+    // r49 integration: a read after an in-place extract under a narrowed EXEC (PS 1-6865 extracts SampleId into
+    // its ancillary VGPR inside one arm of an if/else and then uses the register as an ordinary value). It holds
+    // no entry value when every invocation enabled at the read was enabled, on its own path, at some earlier full
+    // 32-bit overwrite of the register (EXEC planner lane sets, `LaneFacts::covered_by_any`; the arms of an
+    // if/else that each overwrite it together cover the join).
+    let refuse = |k: usize| {
+        anyhow::anyhow!(
+            "PS ancillary VGPR v{reg} is read by {} at {:#x} outside a constant v_bfe_u32 of SampleId bits [11:8]",
+            ins[k].name, ins[k].pc
+        )
+    };
+    let first = *open.iter().next().unwrap();
+    let Some(end) = ins.iter().position(|i| i.name == "s_endpgm") else { return Err(refuse(first)) };
+    let span = crate::wave::wqm_span(crate::api::Stage::Pixel, prog, end);
+    let Ok(mut facts) = crate::exec::lane_facts(prog, end, span, false) else { return Err(refuse(first)) };
+    let writers: Vec<usize> = ins[..end].iter().enumerate().filter(|(_, i)| full_vgpr_write(i, reg)).map(|(k, _)| k).collect();
+    for &r in &open {
+        if facts.covered_by_any(r, &writers) != Some(true) {
+            return Err(refuse(r));
+        }
+    }
     Ok(())
+}
+
+/// `i` overwrites all 32 bits of VGPR `reg` in every enabled lane: a VALU result without SDWA or 16-bit
+/// destination forms (packed `v_pk_*` and `v_*_mix_f32` write full dwords).
+fn full_vgpr_write(i: &Inst, reg: u32) -> bool {
+    let Some(a) = regs::access(i) else { return false };
+    if !a.writes_v(reg) || !matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P) {
+        return false;
+    }
+    if i.dpp_sdwa().is_some_and(|(tag, _)| tag == 249) {
+        return false;
+    }
+    let half = ["_f16", "_i16", "_u16", "_b16"].iter().any(|t| i.name.contains(t)) && !i.name.starts_with("v_pk_");
+    !half && !i.name.starts_with("v_interp_")
 }
 
 fn mk(words: &[u32], pc: u32) -> Result<Inst> {
@@ -354,6 +403,32 @@ pub fn erase_single_sample(prog: &mut Program, ena: u32) -> Result<usize> {
         debug_assert_eq!(mov.name, name);
         prog.ins[cmp] = nop;
         prog.ins[q] = mov;
+    }
+    // Earlier writers of the ancillary VGPR: prove on the rewritten program that no invocation enabled at the
+    // extract was enabled at any of them, so every enabled invocation extracts from its entry (SampleId) value.
+    // The rewrite changes no EXEC: the compare's VCC was consumed only by the quadmask (proven above), and the
+    // quadmask result only by the S# word chain, so the planner's lane sets are the original program's.
+    if chains.iter().any(|c| !c.earlier_writes.is_empty()) {
+        let anc = ancillary_vgpr(ena).unwrap_or_default();
+        let Some(end) = prog.ins.iter().position(|i| i.name == "s_endpgm") else { bail!("no s_endpgm") };
+        let span = crate::wave::wqm_span(crate::api::Stage::Pixel, prog, end);
+        let mut facts = crate::exec::lane_facts(prog, end, span, false).map_err(|(k, why)| {
+            anyhow::anyhow!(
+                "ancillary v{anc} is written before a SampleId extract and the EXEC planner cannot walk the program for the lane-set proof: {why} at {:#x}",
+                prog.ins.get(k).map_or(0, |i| i.pc)
+            )
+        })?;
+        for c in &chains {
+            let Some(b) = c.extract else { continue };
+            for &w in &c.earlier_writes {
+                if facts.disjoint(w, b) != Some(true) {
+                    bail!(
+                        "adjust ballot at {:#x}: ancillary v{anc} is written at {:#x} under an EXEC not proven disjoint from the SampleId extract at {:#x}",
+                        prog.ins[c.quadmask].pc, prog.ins[w].pc, prog.ins[b].pc
+                    );
+                }
+            }
+        }
     }
     Ok(chains.len())
 }

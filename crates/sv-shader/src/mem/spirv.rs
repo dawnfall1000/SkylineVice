@@ -187,6 +187,30 @@ impl InstLower for Memory {
             return Ok(());
         }
         let reflection = reflect(prog, cx.input, &cx.reflection_options)?;
+        // r49 integration (p1 single-trip waterfall x p4 descriptor class): an implicit-LOD sample through an
+        // invocation-varying T# index (the NonUniformResourceIndex waterfall `v_readfirstlane` / `s_buffer_load_dwordx8`
+        // / `image_sample` / `s_andn2 exec` loop). Lowered as NonUniform indexing (`bindless::select_image`): an
+        // invocation whose index is not a live entry (inactive in the title: another arm, a disabled EXEC bit or a
+        // helper) selects the valid fallback element 0 and its predicated result is never written. Exact only where
+        // the linear code samples in every quad invocation with the title's address VGPRs, so the native derivative is
+        // the quad's, as on the console texture unit, and each invocation uses its own descriptor as the title lane
+        // does in its own iteration: the site must lie in a proven single-trip waterfall body (the planner refuses
+        // derivative samples there whose address VGPRs the body writes; `exec::plan::linear_derivatives`).
+        for &pc in reflection.image_indices.keys() {
+            let Some(idx) = prog.index_of(pc) else { continue };
+            let i = &prog.ins[idx];
+            let Ok(MemInst::Image(img)) = MemInst::decode(MemEnc::Mimg, &i.w[..usize::from(i.nw)]) else { continue };
+            let ImageKind::Sample(m) = img.kind else { continue };
+            if m.lz || m.lod || m.deriv != super::model::Deriv::None {
+                continue;
+            }
+            let once = cx.exec_plan().is_some_and(|p| p.waterfall_once.iter().any(|(&h, &b)| h <= idx && idx <= b));
+            ensure!(
+                cx.input.stage == Stage::Pixel && once,
+                "{pc:#x}: implicit-LOD {} through a runtime-indexed T# outside a proven single-trip waterfall body (no exact quad-consistent derivative for a non-uniform descriptor)",
+                i.name
+            );
+        }
         let compute_lds = cx.input.stage == Stage::Compute;
         let (addtid, slots) = if compute_lds { (AddTid::Generic, 0) } else { plan_addtid(cx, prog, &reflection) };
         if matches!(addtid, AddTid::Private) {

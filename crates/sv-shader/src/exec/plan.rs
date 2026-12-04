@@ -369,6 +369,83 @@ pub(crate) fn plan_after_ngg(prog: &Program, end: usize, entry: usize, banks: &B
 }
 
 fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize) -> Result<ExecPlan, Why> {
+    walk_program(prog, end, wqm, entry_all, out, banks, wave32, entry).map(|w| w.plan)
+}
+
+/// r49 integration: lane-set facts of a successful Wave64 planner walk (the pixel ancillary VGPR proofs of
+/// `quadadj`). Every answer is over the walk's lane-exact EXEC BDDs; an instruction the walk did not visit once as
+/// straight-line code (inside a program loop, past the first `s_endpgm`, or a branch) has no answer (`None`).
+pub(crate) struct LaneFacts<'p> {
+    w: Walker<'p>,
+    /// instruction lies inside a backward-branch range: its `exec_at` is the last walked iteration only
+    looped: Vec<bool>,
+}
+
+impl LaneFacts<'_> {
+    fn known(&self, k: usize) -> bool {
+        k < self.w.end && !self.looped[k] && !self.w.ins[k].name.starts_with("s_cbranch") && self.w.ins[k].name != "s_branch"
+    }
+
+    /// No invocation has its EXEC bit set at both `a` and `b`.
+    pub(crate) fn disjoint(&mut self, a: usize, b: usize) -> Option<bool> {
+        if !self.known(a) || !self.known(b) {
+            return None;
+        }
+        let (ea, eb) = (self.w.exec_at[a], self.w.exec_at[b]);
+        let z = self.w.bdd.and(ea, eb);
+        Some(z == FALSE && !self.w.bdd.blown)
+    }
+
+    /// Every invocation that executes `r` with its EXEC bit set also executed one of `ws` (all before `r`) with its
+    /// EXEC bit set: EXEC at `r` implies the OR of EXEC at the eligible writers, where a writer is eligible when its
+    /// predicated arm is `r`'s or encloses it (so reaching `r` reached it). `None`: `r` has no lane-set answer.
+    pub(crate) fn covered_by_any(&mut self, r: usize, ws: &[usize]) -> Option<bool> {
+        if !self.known(r) {
+            return None;
+        }
+        let mut cover = FALSE;
+        for &w in ws {
+            if w >= r || !self.known(w) {
+                continue;
+            }
+            let mut arm = self.w.plan.arm_of[r];
+            let target = self.w.plan.arm_of[w];
+            let nested = loop {
+                if arm == target {
+                    break true;
+                }
+                match arm {
+                    Some(a) => arm = self.w.plan.arms.get(a as usize).and_then(|d| d.parent),
+                    None => break false,
+                }
+            };
+            if nested {
+                cover = self.w.bdd.or(cover, self.w.exec_at[w]);
+            }
+        }
+        let er = self.w.exec_at[r];
+        let nc = self.w.bdd.not(cover);
+        let z = self.w.bdd.and(er, nc);
+        Some(z == FALSE && !self.w.bdd.blown)
+    }
+}
+
+/// The Wave64 planner walk of `prog` (first `s_endpgm` at `end`) kept for lane-set queries (`LaneFacts`).
+pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Result<LaneFacts<'_>, Why> {
+    let w = walk_program(prog, end, wqm, entry_all, None, &BTreeSet::new(), false, 0)?;
+    let mut looped = vec![false; prog.ins.len()];
+    for (j, i) in prog.ins.iter().enumerate() {
+        if i.name.starts_with("s_cbranch") || i.name == "s_branch" {
+            if let Some(t) = prog.index_of(i.branch_target()).filter(|&t| t <= j) {
+                looped[t..=j].iter_mut().for_each(|x| *x = true);
+            }
+        }
+    }
+    Ok(LaneFacts { w, looped })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize) -> Result<Walker<'p>, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
     let acc: Vec<Option<Access>> = ins.iter().map(|i| {
@@ -466,7 +543,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
         return Err((0, "mask expression BDD exceeded its node cap".into()));
     }
     w.plan.covered_banks = w.banks.iter().copied().filter(|b| !w.bank_fail.contains(b)).collect();
-    Ok(w.plan)
+    Ok(w)
 }
 
 /// `regs::access` plus the register-relative VGPR moves: the planner tracks scalars only, and `v_movrels_b32` /
@@ -1822,7 +1899,11 @@ impl Walker<'_> {
         let wqm_identity = i.name == "s_wqm_b64" && self.wqm_identity(&i, st);
         if (arm.per_lane || in_once) && !waterfall_head && !uniform_head && !wqm_identity {
             if let Some(what) = cross_lane(&i, self.wave32) {
-                // r49-p1: implicit derivatives of linear predicated code are the title's (`linear_derivatives`)
+                // r49-p1: implicit derivatives of linear predicated code are the title's (`linear_derivatives`).
+                // Parent decision (r49 integration, ACCEPTED): in the linear SPIR-V every quad invocation executes the
+                // arm, and predicated writes keep the old register value (`select(lane_active, new, old)`), so an
+                // arm-disabled neighbour contributes its unwritten (old) coordinate to the derivative / quad DPP read,
+                // exactly as the hardware's texture unit / DPP reads the inactive lane's unmodified VGPR.
                 if !((implicit_derivative(&i) && self.linear_derivatives(idx)) || self.linear_quad_dpp(&i)) {
                     let place = if arm.per_lane {
                         "inside a per-lane predicated arm (arm effects must be lane-local)"
@@ -2262,10 +2343,36 @@ mod tests {
 
     #[test]
     fn cross_lane_op_in_a_per_lane_arm_is_refused() {
-        // THEN arm: v_mov_b32 v1, v0 quad_perm (DPP16) instead of v_mov v1, 0
-        let w = vec![CMP_VCC[0], CMP_VCC[1], 0xbf86_0002, 0x7e02_02fa, 0xff00_e400, 0x7e02_0281, END];
+        // THEN arm: v_mov_b32 v1, v0 row_shr:1 (DPP16 row shift, not a quad permutation) instead of v_mov v1, 0
+        let w = vec![CMP_VCC[0], CMP_VCC[1], 0xbf86_0002, 0x7e02_02fa, 0xff01_1100, 0x7e02_0281, END];
         let err = plan(&w).unwrap_err();
         assert!(err.1.contains("lane-local"), "{err:?}");
+    }
+
+    #[test]
+    fn lane_facts_prove_if_else_arms_disjoint_and_jointly_covering() {
+        // v_cmp vcc; s_and_saveexec s[2:3], vcc; s_cbranch_execz +1; v_mov v1, 0; s_andn2_b64 exec, s[2:3], exec;
+        // s_cbranch_execz +1; v_mov v1, 1; s_or_b64 exec, exec, s[2:3]; v_mov v2, v1; s_endpgm
+        let w = [CMP_VCC[0], CMP_VCC[1], 0xbe82_246a, 0xbf88_0001, 0x7e02_0280, 0x8afe_7e02, 0xbf88_0001, 0x7e02_0281, 0x88fe_7e02, 0x7e04_0301, END];
+        let p = prog(&w);
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        assert_eq!((p.ins[4].name, p.ins[7].name), ("s_andn2_b64", "s_or_b64"));
+        let mut f = lane_facts(&p, end, None, false).unwrap();
+        assert_eq!(f.disjoint(3, 6), Some(true));
+        assert_eq!(f.disjoint(3, 8), Some(false));
+        assert_eq!(f.covered_by_any(8, &[3, 6]), Some(true));
+        assert_eq!(f.covered_by_any(8, &[3]), Some(false));
+        assert_eq!(f.covered_by_any(3, &[6]), Some(false), "a later writer never covers");
+    }
+
+    #[test]
+    fn quad_dpp_in_a_linear_per_lane_arm_is_admitted() {
+        // r49 parent decision (p1 accepted): THEN arm `v_mov_b32 v1, v0 quad_perm` (full row/bank masks). The linear
+        // SPIR-V runs the arm in every quad invocation and a disabled neighbour keeps its unwritten v0, exactly the
+        // value the hardware DPP reads from an inactive lane; `alu::pixel_quad` applies bound_ctrl/fetch-inactive.
+        let w = vec![CMP_VCC[0], CMP_VCC[1], 0xbf86_0002, 0x7e02_02fa, 0xff00_e400, 0x7e02_0281, END];
+        let pl = plan(&w).unwrap();
+        assert!(pl.preds[&1].per_lane && pl.arm_of[2].is_some(), "{pl:?}");
     }
 
     #[test]
