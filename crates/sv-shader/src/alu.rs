@@ -44,15 +44,6 @@ impl InstLower for Alu {
     fn prepare(&self, cx: &mut Ctx, program: &Program) -> Result<()> {
         for (idx, i) in program.ins.iter().enumerate() {
             match i.name {
-                // Mask arithmetic alone is not WQM: helpers must be live for ALU/quad
-                // access while memory/export effects stay exact. Reject that transition
-                // until the fragment EXEC model carries both populations.
-                "s_wqm_b64" if cx.input.stage == Stage::Pixel => {
-                    return Err(cx.unsupported(
-                        idx,
-                        "fragment WQM-to-EXEC needs distinct exact and helper masks",
-                    ));
-                }
                 "v_movrels_b32" | "v_movreld_b32" => {
                     relative_span(cx).map_err(|why| cx.unsupported(idx, why.to_string()))?;
                 }
@@ -632,6 +623,10 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
         .take(if i.enc == Enc::VOP1 { 1 } else { 3 })
         .enumerate()
     {
+        if n == 2 && matches!(i.name, "v_cndmask_b32" | "v_addc_u32" | "v_add_co_u32") {
+            // These operands consume a mask bit, not a numerically readable SGPR word.
+            continue;
+        }
         let mut v = if n == 0 { reg0 } else { cx.src(m.src[n]) };
         if n < 2 {
             v = sem::sdwa_src(&mut cx.b, v, m.ssel[n], m.ssext[n]);
@@ -741,20 +736,7 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
 }
 
 fn write_compare(cx: &mut Ctx, dst: u32, bit: u32) {
-    if dst == 125 {
-        return;
-    }
-    let active = cx.lane_active();
-    let active = cx.b.bool_u(active);
-    let bit = cx.b.and(active, bit);
-    let (lo, hi) = cx.ballot(bit);
-    // Wave32 VOPC has a one-dword destination; a second store would
-    // overwrite the following independent SGPR in an explicit SDWA target.
-    if cx.input.wave32 && dst != EXEC {
-        cx.set_s(dst, lo);
-    } else {
-        cx.set_s64(dst, (lo, hi));
-    }
+    cx.set_lane_mask(dst, bit);
 }
 
 #[cfg(test)]

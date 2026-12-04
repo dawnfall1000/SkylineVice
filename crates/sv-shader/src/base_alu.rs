@@ -92,12 +92,19 @@ fn salu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
         return Ok(());
     }
     let d = (i.w[0] >> 16) & 0x7f;
-    let (a1, b1) = (cx.src64(a).1, cx.src64(b).1);
-    let sc = cx.scc();
-    let old0 = cx.s(d);
-    let old1 = cx.s((d + 1).min(127));
-    let (e0, e1) = cx.s64(EXEC);
-    let out = sem::salu(&mut cx.b, i.name, SIn { a: [a0, a1], b: [b0, b1], scc: sc, old: [old0, old1], exec: [e0, e1] })?
+    let z = cx.b.ku(0);
+    // Load only operands the shared semantics actually read. In the projected
+    // model, a dummy load of every EXEC/SCC/destination would falsely claim
+    // that even s_mov_b32 observes a whole-wave mask.
+    let a1 = if i.name.ends_with("_b64") && i.name != "s_bfm_b64" { cx.src64(a).1 } else { z };
+    let b1 = if i.enc == Enc::SOP2 && matches!(i.name,
+        "s_and_b64" | "s_or_b64" | "s_andn2_b64" | "s_orn2_b64" | "s_nand_b64" | "s_nor_b64" | "s_cselect_b64"
+    ) { cx.src64(b).1 } else { z };
+    let sc = if matches!(i.name, "s_addc_u32" | "s_subb_u32" | "s_cselect_b32" | "s_cselect_b64") { cx.scc() } else { z };
+    let old0 = if matches!(i.name, "s_bitset0_b32" | "s_bitset1_b32") { cx.s(d) } else { z };
+    let (e0, e1) = if i.name.ends_with("_saveexec_b64") { cx.s64(EXEC) }
+        else if i.name.ends_with("_saveexec_b32") { (cx.s(EXEC), z) } else { (z, z) };
+    let out = sem::salu(&mut cx.b, i.name, SIn { a: [a0, a1], b: [b0, b1], scc: sc, old: [old0, z], exec: [e0, e1] })?
         .with_context(|| format!("unsupported scalar op {}", i.name))?;
     if out.dwords >= 1 {
         cx.set_s(d, out.d[0]);
@@ -132,6 +139,9 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
     let t = cx.b.t_u32;
     let mut s = [0u32; 3];
     for k in 0..3 {
+        if k == 2 && matches!(name, "v_cndmask_b32" | "v_addc_u32") {
+            continue; // consumed by mask_bit below, not as a numeric word
+        }
         let mut x = cx.src(m.src[k]);
         if k < 2 {
             x = sem::sdwa_src(&mut cx.b, x, m.ssel[k], m.ssext[k]);
