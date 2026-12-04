@@ -103,8 +103,16 @@ pub(crate) fn declaration_from_parts(
 /// `record` must be a live engine pointer (the draw context's current binding).
 pub(crate) unsafe fn read_declaration(image: usize, record: usize) -> Result<Declaration> {
     ensure!(record != 0, "no vertex declaration bound at ctx+121D0");
-    let head = unsafe { std::slice::from_raw_parts(record as *const u8, HEAD) };
-    declaration_from_parts(image + PE_SHIFT + DECLARATION_VTABLE, record, head, |array, count| {
+    // Read only the fields the interner publishes, not padding or cache words.
+    let mut head = [0; HEAD];
+    let p = record as *const u8;
+    unsafe {
+        head[..8].copy_from_slice(&p.cast::<usize>().read_unaligned().to_le_bytes());
+        head[COUNT] = p.add(COUNT).read();
+        head[FLAGS] = p.add(FLAGS).read();
+        head[WORDS..WORDS + 8].copy_from_slice(&p.add(WORDS).cast::<usize>().read_unaligned().to_le_bytes());
+    }
+    declaration_from_parts(image + PE_SHIFT + DECLARATION_VTABLE, record, &head, |array, count| {
         (0..count).map(|i| unsafe { (array as *const u32).add(i).read_unaligned() }).collect()
     })
 }
@@ -199,6 +207,16 @@ mod tests {
         // A missing semantic or a short stride stops.
         assert!(vertex_inputs(&[(0, POSITION, 2), (1, COLOR1, 4)], &decl, 12).is_err());
         assert!(vertex_inputs(&[(0, POSITION, 2)], &decl, 8).is_err());
+    }
+
+    #[test]
+    fn im_position_colour_layout_ignores_unread_uv() {
+        let decl = Declaration { flags: 1, words: vec![0x0000_0300, 0x6001_8E06, 0x7002_0807] };
+        let got = vertex_inputs(crate::startup_menu_variant_layout::IM_POS_CPV, &decl, 24).unwrap();
+        assert_eq!(got, vec![
+            MenuVertexInput { location: 0, format: vk::Format::R32G32B32_SFLOAT, offset: 0 },
+            MenuVertexInput { location: 1, format: vk::Format::R8G8B8A8_UNORM, offset: 12 },
+        ]);
     }
 
     #[test]

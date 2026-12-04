@@ -2,7 +2,8 @@
 //! SF_VertexEAlpha, `0x100e` SF_BatchVertexCxformEAlpha, `0x40006`
 //! SF_TexTGCxformEAlphaDither), recovered statically from the PS5 retail ELF
 //! (r52-u1, Capstone + unicorn over `_decomp/ps5-retail/eboot.elf`; no title edge
-//! observed). Replaces the empty witness table the r29-v5 provider waited on.
+//! observed). The compact CPU format model is a test oracle only: the live
+//! draw binds the separate authored declaration read by `startup_menu_vertex_decl`.
 //!
 //! Engine evidence (ELF VAs):
 //! * **HAL MapVertexFormat** `005157A0` (element build `00515B1D..00515C42`). For each attribute of the
@@ -46,20 +47,29 @@
 //! Byte `+1` of the factor group is never written by the converter; the
 //! lowered shaders must not read factor.y (`startup_ui_menu_lower` reads x/z/w).
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
+#[cfg(test)]
+use anyhow::bail;
 use ash::vk;
 
 /// Scaleform element codes used by the variant passes.
+#[cfg(test)]
 pub(crate) const COLOR_RGBA8: u32 = 0x214;
+#[cfg(test)]
 pub(crate) const COLOR_ARGB8: u32 = 0x251;
+#[cfg(test)]
 pub(crate) const T0_WEIGHT8: u32 = 0x2211;
+#[cfg(test)]
 pub(crate) const FACTOR_ALPHA8: u32 = 0x1211;
+#[cfg(test)]
 pub(crate) const INSTANCE8: u32 = 0x10421;
 /// `09EC3F50`: byte size per type nibble 1..=6 (U8, U8N, S16, U16, U32, F32).
+#[cfg(test)]
 const TYPE_SIZE: [u32; 6] = [1, 1, 2, 2, 4, 4];
 
 /// Vertex shader attribute codes from the retail shader descriptors, and
 /// whether the pass draws with the batch (instance) format.
+#[cfg(test)]
 pub(crate) fn shader_attributes(selector: u32) -> Option<(&'static [u32], bool)> {
     match selector {
         0x1005 => Some((&[0x204, 0x1204, 0x104], false)),
@@ -69,6 +79,7 @@ pub(crate) fn shader_attributes(selector: u32) -> Option<(&'static [u32], bool)>
     }
 }
 
+#[cfg(test)]
 fn type_size(code: u32) -> Option<u32> {
     let t = (code >> 4) & 0xF;
     (1..=6).contains(&t).then(|| TYPE_SIZE[t as usize - 1])
@@ -76,6 +87,7 @@ fn type_size(code: u32) -> Option<u32> {
 
 /// Port of the element construction in `005157A0`: dest rows `[offset, code]`
 /// and stride for `attrs` over `source` (a Scaleform element list).
+#[cfg(test)]
 pub(crate) fn map_vertex_format(attrs: &[u32], source: &[[u32; 2]], batch: bool) -> Result<(Vec<[u32; 2]>, u32)> {
     let mut offset = 0u32;
     let mut align = 4u32;
@@ -115,6 +127,7 @@ pub(crate) fn map_vertex_format(attrs: &[u32], source: &[[u32; 2]], batch: bool)
 }
 
 /// Vulkan fetch of one non-factor element code.
+#[cfg(test)]
 fn element_fetch(code: u32) -> Option<vk::Format> {
     Some(match code & 0xFFF {
         // Type 1 (U8) x4: UNORM (VS106 scale constant, see module docs).
@@ -133,6 +146,7 @@ fn element_fetch(code: u32) -> Option<vk::Format> {
 /// elements; anything else is a typed refusal naming the difference.
 /// Location order follows the descriptor attribute order (colour, factor; or
 /// factor alone), which is also increasing offset.
+#[cfg(test)]
 pub(crate) fn variant_attributes(selector: u32, stride: u32, rows: &[[u32; 2]]) -> Result<[(vk::Format, u32); 2]> {
     let (attrs, batch) = shader_attributes(selector)
         .ok_or_else(|| anyhow::anyhow!("selector {selector:#x} is not a menu variant"))?;
@@ -172,9 +186,8 @@ pub(crate) fn variant_attributes(selector: u32, stride: u32, rows: &[[u32; 2]]) 
 /// factor base + 2 fetched UNORM8.
 pub(crate) fn factor_z(vertex: &[u8], factor: (vk::Format, u32)) -> Result<f32> {
     ensure!(factor.0 == vk::Format::R8G8B8A8_UNORM, "batch factor is not UNORM8x4: {:?}", factor.0);
-    let at = factor.1 as usize + 2;
-    ensure!(at < vertex.len(), "batch factor byte outside the vertex");
-    Ok(f32::from(vertex[at]) / 255.0)
+    crate::startup_ui_menu_graphics::vertex_decl::unorm8_component(vertex, factor.1, 2)
+        .ok_or_else(|| anyhow::anyhow!("batch factor byte outside the vertex"))
 }
 
 #[cfg(test)]

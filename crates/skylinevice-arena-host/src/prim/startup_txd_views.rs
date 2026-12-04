@@ -234,6 +234,25 @@ impl<V> TxdViewRegistry<V> {
         resolve(entry, identity, token).map(|view| TxdViewLease(Arc::clone(view)))
     }
 
+    /// Resolve a title-published tuple without reconstructing the dictionary's
+    /// generation from guest memory. Issued tokens are never reused; a stale
+    /// token, occupied mismatched auxiliary, or foreign tuple cannot bind.
+    pub(crate) fn acquire_published(
+        &self,
+        texture: usize,
+        auxiliary: usize,
+        token: usize,
+    ) -> Option<(TxdViewIdentity, TxdViewLease<V>)> {
+        let token = NonZeroUsize::new(token)?;
+        let entries = self.entries.lock().ok()?;
+        let &(identity, _) = entries.issued.get(&token)?;
+        if identity.texture.get() != texture || identity.auxiliary.get() != auxiliary {
+            return None;
+        }
+        let view = resolve(entries.slots.get(&identity.auxiliary)?, identity, TxdViewToken(token))?;
+        Some((identity, TxdViewLease(Arc::clone(view))))
+    }
+
     /// Call on the last title reference or a verified owner replacement.
     /// Existing recording/submission leases keep the old resource alive.
     pub(crate) fn retire(&self, identity: TxdViewIdentity, token: TxdViewToken) -> bool {
@@ -392,5 +411,47 @@ impl<V> TxdViewRegistry<V> {
         drop(entries);
         drop(retired);
         1
+    }
+}
+
+#[cfg(test)]
+mod published_tests {
+    use super::*;
+
+    #[test]
+    fn acquire_published_txd_rejects_mismatches_and_preserves_a_retained_generation() {
+        let nz = |value| NonZeroUsize::new(value).unwrap();
+        let mut identity = TxdViewIdentity {
+            dictionary: TxdDictionaryIdentity { object: nz(1), stream_id: 2, order: 3 },
+            texture: nz(4),
+            auxiliary: nz(5),
+        };
+        let desc = TxdViewDescription {
+            format: vk::Format::R8G8B8A8_UNORM,
+            components: vk::ComponentMapping::default(),
+            extent: vk::Extent3D { width: 8, height: 8, depth: 1 },
+            mip_levels: 1,
+            array_layers: 1,
+            view_type: vk::ImageViewType::TYPE_2D,
+            range: vk::ImageSubresourceRange::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+        };
+        let create = || {
+            use ash::vk::Handle;
+            Ok((vk::ImageView::from_raw(6), Arc::new(())))
+        };
+        let registry = TxdViewRegistry::default();
+        let token = registry.create_eager(identity, desc, create).unwrap();
+        let (actual, retained) = registry.acquire_published(4, 5, token.0.get()).unwrap();
+        assert_eq!(actual, identity);
+        assert!(registry.acquire_published(7, 5, token.0.get()).is_none());
+        assert!(registry.acquire_published(4, 7, token.0.get()).is_none());
+        assert!(registry.retire(identity, token));
+        identity.dictionary.order += 1;
+        let replacement = registry.create_eager(identity, desc, create).unwrap();
+        assert_ne!(replacement, token);
+        assert!(registry.acquire_published(4, 5, token.0.get()).is_none());
+        assert_eq!(registry.acquire_published(4, 5, replacement.0.get()).unwrap().0, identity);
+        assert_ne!(retained.view(), vk::ImageView::null());
     }
 }

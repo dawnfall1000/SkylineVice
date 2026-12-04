@@ -640,14 +640,15 @@ fn depth_aspects(format: vk::Format) -> (vk::Format, vk::Format) {
 /// bound at ctx+121D0 (`0252B590`, resolved by semantic; r52-u4 proof in
 /// `ui/startup_menu_vertex_decl.rs`). The stride is the bound stream's.
 unsafe fn vertex_input(layout: VertexLayout, image: usize, record: usize, stride: u32) -> Result<(u32, Vec<(u32, vk::Format, u32)>)> {
+    use crate::startup_menu_variant_layout::{IM_POS_CPV, SF_POSITION};
     use crate::startup_ui_menu_graphics::vertex_decl as decl;
     let declaration = unsafe { decl::read_declaration(image, record)? };
-    let (inputs, formats): (&[(u32, u8, u8)], &[vk::Format]) = match layout {
+    let (inputs, formats): (&[_], &[_]) = match layout {
         VertexLayout::ImRecord => {
             ensure!(stride == 24, "im stream stride {stride}, the interned im layout is 24");
-            (&[(0, decl::POSITION, 3), (1, decl::COLOR0, 4)], &[vk::Format::R32G32B32_SFLOAT, vk::Format::R8G8B8A8_UNORM])
+            (IM_POS_CPV, &[vk::Format::R32G32B32_SFLOAT, vk::Format::R8G8B8A8_UNORM])
         }
-        VertexLayout::ScaleformPosition => (&[(0, decl::POSITION, 2)], &[vk::Format::R32G32_SFLOAT]),
+        VertexLayout::ScaleformPosition => (SF_POSITION, &[vk::Format::R32G32_SFLOAT]),
     };
     let resolved = decl::vertex_inputs(inputs, &declaration, stride)?;
     ensure!(

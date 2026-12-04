@@ -397,21 +397,16 @@ unsafe fn engine_ids(ctx: usize) -> EngineIds {
 // "stride + [offset, code]" recipe; the stride is the bound stream's.
 #[path = "startup_menu_vertex_decl.rs"]
 pub(crate) mod vertex_decl;
-use vertex_decl::{COLOR0, COLOR1, POSITION};
-
-/// `(location, engine semantic, components)` each native program reads.
-/// Variant locations follow the specialized lowering (`startup_ui_menu_lower`):
-/// 0 position, then colour and factor (`0x1005`/`0x100e`: semantics 24/25 =
-/// `acolor`/`afactor` of VS descs 09EDD3C8/09EE3C48) or the factor alone
-/// (`0x40006`: semantic 24 = `afactor` of VS desc 09EDC6B8).
-fn kind_inputs(kind: Kind) -> &'static [(u32, u8, u8)] {
-    match kind {
-        Kind::SfSolid | Kind::SfTex => &[(0, POSITION, 2)],
-        Kind::SfVertex | Kind::SfBatch => &[(0, POSITION, 2), (1, COLOR0, 4), (2, COLOR1, 4)],
-        Kind::SfDither => &[(0, POSITION, 2), (1, COLOR0, 4)],
-        // `im` record words {0x300, 0x60018E06, ..}: pos3 @0, RGBA8 @12; the VS reads both.
-        Kind::Im => &[(0, POSITION, 3), (1, COLOR0, 4)],
-    }
+fn kind_inputs(kind: Kind) -> Result<&'static [crate::startup_menu_variant_layout::Input]> {
+    use crate::startup_menu_variant_layout::{IM_POS_CPV, SF_POSITION, variant_inputs};
+    let vs = match kind {
+        Kind::SfSolid | Kind::SfTex => return Ok(SF_POSITION),
+        Kind::Im => return Ok(IM_POS_CPV),
+        Kind::SfDither => 48,
+        Kind::SfVertex => 54,
+        Kind::SfBatch => 106,
+    };
+    variant_inputs(vs).with_context(|| format!("no audited menu vertex contract for VS {vs}"))
 }
 
 /// Every row index VS106 will load must exist in the bound table: signed
@@ -430,12 +425,14 @@ fn check_batch_rows(
     rows: u64,
 ) -> Result<()> {
     ensure!(
-        factor.0 == vk::Format::R8G8B8A8_UNORM && factor.1 + 4 <= stride,
+        factor.0 == vk::Format::R8G8B8A8_UNORM
+            && factor.1.checked_add(4).is_some_and(|end| end <= stride),
         "batch row validation needs the UNORM8x4 factor, declaration has {:?}@{}", factor.0, factor.1
     );
     ensure!(rows > 0, "batch row table is empty");
+    ensure!(stream.len() % stride as usize == 0, "partial batch vertex");
     for (vertex, chunk) in stream.chunks_exact(stride as usize).enumerate() {
-        let z = vertex_decl::unorm8_component(chunk, factor.1, 2).context("short batch vertex")?;
+        let z = crate::startup_sf_vertex_format::factor_z(chunk, factor)?;
         let byte = chunk[factor.1 as usize + 2];
         let candidates: &[f32] = if matches!(byte, 0 | 255) {
             &[z]
@@ -1026,7 +1023,8 @@ unsafe fn key_from_spec(
     // ctx+121D0 is the 0252B590 declaration record (startup_menu_vertex_decl.rs).
     let declaration = unsafe { vertex_decl::read_declaration(spec.image, spec.recipe)? };
     let stride = spec.stride;
-    let inputs = vertex_decl::vertex_inputs(kind_inputs(kind), &declaration, stride)
+    ensure!(kind != Kind::Im || stride == 24, "im stream stride {stride}, expected 24");
+    let inputs = vertex_decl::vertex_inputs(kind_inputs(kind)?, &declaration, stride)
         .with_context(|| format!("{kind:?} vertex input"))?;
     let mut attrs = [(vk::Format::UNDEFINED, 0); 2];
     let mut position = None;
