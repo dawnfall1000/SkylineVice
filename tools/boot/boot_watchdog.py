@@ -35,8 +35,9 @@ FRAME_MARK = (b"FrameGeneration", b"presented image", b"began Vulkan frame")
 
 
 def pid_of(name: str = "retail.exe") -> int | None:
+    # tasklist prints in the console code page (German locale here); never decode strictly.
     out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {name}", "/FO", "CSV", "/NH"],
-                         capture_output=True, text=True).stdout
+                         capture_output=True, text=True, encoding="oem", errors="replace").stdout or ""
     for line in out.splitlines():
         parts = [p.strip('"') for p in line.split('","')]
         if len(parts) > 1 and parts[0].lower() == name:
