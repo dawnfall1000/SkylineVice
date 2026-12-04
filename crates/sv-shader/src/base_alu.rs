@@ -158,9 +158,16 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
     let name = i.name;
     let t = cx.b.t_u32;
     let mut s = [0u32; 3];
+    let acc = crate::regs::access(i);
     for k in 0..3 {
         if k == 2 && matches!(name, "v_cndmask_b32" | "v_addc_u32") {
             continue; // consumed by mask_bit below, not as a numeric word
+        }
+        // r44-k3: a two-source VOP3 (`v_mul_lo_u32 v1, 13, v2, s0`) carries an unused src2 field: not an operand read
+        if let (Src::S(r), Some(a)) = (m.src[k], acc) {
+            if k >= 1 && r < 128 && !a.reads_s(r) {
+                continue;
+            }
         }
         let mut x = cx.src(m.src[k]);
         if k < 2 {

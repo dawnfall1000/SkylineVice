@@ -78,6 +78,23 @@ pub(crate) struct ExecPlan {
     /// Spill banks whose ordinary reads are proven by EXEC lane-set algebra: every lane enabled at an ordinary
     /// read of the bank was fully rewritten by an ordinary write since the last spill write (`wave::spill`).
     pub covered_banks: BTreeSet<u32>,
+    /// r44-k3: per-lane loops, by header instruction. Each runs this invocation's iterations (the title code on a
+    /// one-lane wave): a SPIR-V loop whose exits are the `breaks` (`s_cbranch_execz` taken to the instruction after the
+    /// back edge) and the back edge's own test.
+    pub loops: BTreeMap<usize, LoopDef>,
+    /// Back-edge instruction -> loop header.
+    pub back_edges: BTreeMap<usize, usize>,
+    /// `s_cbranch_execz` branches that leave the innermost loop: taken when this invocation's EXEC bit is zero.
+    pub breaks: BTreeSet<usize>,
+}
+
+/// A per-lane loop `[header ..= back]`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LoopDef {
+    pub back: usize,
+    /// The back edge is an unconditional `s_branch` (the loop leaves only by its breaks); otherwise
+    /// `s_cbranch_execnz` (continue while this invocation's EXEC bit is set).
+    pub always: bool,
 }
 
 impl ExecPlan {
@@ -91,7 +108,9 @@ impl ExecPlan {
         let per_lane = self.preds.values().filter(|p| p.per_lane).count();
         let diamonds = self.preds.values().filter(|p| p.else_arm.is_some()).count();
         format!(
-            "exec plan: {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies",
+            "exec plan: {} per-lane loops ({} breaks), {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies",
+            self.loops.len(),
+            self.breaks.len(),
             self.erased.len(),
             self.preds.len(),
             per_lane,
@@ -168,6 +187,63 @@ struct Walker<'p> {
     /// Spill banks tracked by the lane-set cover proof, and those it failed.
     banks: Vec<u32>,
     bank_fail: BTreeSet<u32>,
+    /// r44-k3: back edges by header, the headers being walked as loops, and the loops enclosing the walk.
+    loop_back: BTreeMap<usize, Vec<usize>>,
+    in_loop: HashSet<usize>,
+    loop_stack: Vec<LoopCtx>,
+}
+
+struct LoopCtx {
+    exit: usize,
+    exits: Vec<St>,
+}
+
+/// Registers whose value at a loop header (or after the loop) is not their entry value (r44-k3).
+#[derive(Default, Clone, Debug)]
+struct Havoc {
+    /// numeric scalars whose per-iteration value differs
+    sregs: BTreeSet<u32>,
+    /// SGPR words holding a projected-mask identity that changes
+    words: BTreeSet<u32>,
+    exec: bool,
+    /// `Some(true)`: SCC stays numeric (loop-carried); `Some(false)`: SCC changes into/out of a wave-wide flag
+    scc: Option<bool>,
+    slots: BTreeSet<(u32, u32)>,
+    varying: BTreeSet<u32>,
+    cover: BTreeSet<usize>,
+    /// pairs whose mask/number class differs between paths but which are dead at the loop header (set after the loop)
+    classes: BTreeSet<u32>,
+}
+
+impl Havoc {
+    fn union(&mut self, o: &Havoc) {
+        self.sregs.extend(&o.sregs);
+        self.words.extend(&o.words);
+        self.exec |= o.exec;
+        self.scc = match (self.scc, o.scc) {
+            (None, x) | (x, None) => x,
+            (Some(a), Some(b)) => Some(a && b),
+        };
+        self.slots.extend(&o.slots);
+        self.varying.extend(&o.varying);
+        self.cover.extend(&o.cover);
+        self.classes.extend(&o.classes);
+    }
+
+    fn subset_of(&self, o: &Havoc) -> bool {
+        self.sregs.is_subset(&o.sregs)
+            && self.words.is_subset(&o.words)
+            && (!self.exec || o.exec)
+            && match (self.scc, o.scc) {
+                (None, _) => true,
+                (Some(_), None) => false,
+                (Some(a), Some(b)) => !a || b,
+            }
+            && self.slots.is_subset(&o.slots)
+            && self.varying.is_subset(&o.varying)
+            && self.cover.is_subset(&o.cover)
+            && self.classes.is_subset(&o.classes)
+    }
 }
 
 /// Plan the program's branches (see the module docs). `Err` carries the exact refusal.
@@ -223,7 +299,17 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&m
         trace: out.as_ref().map(|_| vec![]),
         banks: banks.iter().copied().collect(),
         bank_fail: BTreeSet::new(),
+        loop_back: BTreeMap::new(),
+        in_loop: HashSet::new(),
+        loop_stack: vec![],
     };
+    for (j, i) in ins.iter().enumerate() {
+        if i.name.starts_with("s_cbranch") || i.name == "s_branch" {
+            if let Some(t) = prog.index_of(i.branch_target()).filter(|&t| t <= j) {
+                w.loop_back.entry(t).or_default().push(j);
+            }
+        }
+    }
     let mut st = St {
         exec: e0,
         pairs: HashMap::new(),
@@ -448,6 +534,10 @@ impl Walker<'_> {
         let mut idx = lo;
         while idx < hi {
             self.tick(idx)?;
+            if self.loop_back.contains_key(&idx) && !self.in_loop.contains(&idx) {
+                idx = self.loop_at(idx, hi, st, arm)?;
+                continue;
+            }
             self.plan.arm_of[idx] = arm.id;
             self.exec_at[idx] = st.exec;
             let i = &self.ins[idx];
@@ -540,6 +630,309 @@ impl Walker<'_> {
         (self.plan.arms.len() - 1) as u32
     }
 
+    /// `s_cbranch_execz` to the instruction after the innermost loop's back edge: the invocation leaves when its own
+    /// EXEC bit is zero (the one-lane wave takes the branch exactly then).
+    fn loop_break(&mut self, idx: usize, st: &mut St) -> Result<usize, Why> {
+        let (src, jump_nz) = self.cond(idx, st)?;
+        if src != CondSrc::Mask(EXEC) || jump_nz {
+            return Err((idx, format!("{}: loop exit on a condition other than EXEC being zero", self.ins[idx].name)));
+        }
+        self.plan.breaks.insert(idx);
+        self.plan.preds.remove(&idx);
+        self.plan.erased.remove(&idx);
+        let exit = st.clone();
+        self.loop_stack.last_mut().expect("loop").exits.push(exit);
+        Ok(idx + 1)
+    }
+
+    /// What differs between a loop's header state `h` and the state `e` at a back edge or break: (registers live at the
+    /// header, which must be havocked there; registers dead at the header, unknown only after the loop).
+    fn loop_diff(&self, hdr: usize, idx: usize, h: &St, e: &St, with_exec: bool) -> Result<(Havoc, Havoc), Why> {
+        let mut d = Havoc::default();
+        let mut dead = Havoc::default();
+        let live = |r: u32| bit_get(&self.live[hdr], r as usize);
+        for k in h.projected.symmetric_difference(&e.projected) {
+            if live(*k) || live(*k + 1) {
+                return Err((idx, format!("lane-mask pair s{k} is projected on one path through the loop and not on another (and read at the loop header)")));
+            }
+            dead.classes.insert(*k);
+        }
+        for r in 0..128u32 {
+            if r == EXEC || r == EXEC + 1 {
+                continue;
+            }
+            let lv = live(r);
+            macro_rules! set {
+                () => {
+                    if lv { &mut d } else { &mut dead }
+                };
+            }
+            match (h.words.get(&r).copied(), e.words.get(&r).copied()) {
+                (None, None) => {
+                    if Self::vn(h, r) != Self::vn(e, r) {
+                        set!().sregs.insert(r);
+                    }
+                }
+                (Some((a, x)), Some((b, y))) => {
+                    if a == b {
+                        if x != y {
+                            set!().words.insert(r);
+                        }
+                    } else if live(r) {
+                        return Err((idx, format!("s{r} is the low word of a lane mask on one path through the loop and the high word on another")));
+                    } else {
+                        dead.classes.insert(pair_key(r));
+                    }
+                }
+                _ => {
+                    if live(r) {
+                        return Err((idx, format!("s{r} changes between a lane-mask word and a number inside the loop")));
+                    }
+                    dead.classes.insert(pair_key(r));
+                }
+            }
+            if e.varying.contains(&r) && !h.varying.contains(&r) {
+                set!().varying.insert(r);
+            }
+        }
+        if with_exec && h.exec != e.exec {
+            d.exec = true;
+        }
+        if h.scc != e.scc || h.scc_kind != e.scc_kind {
+            let num = Some(h.scc_kind == Scc::Numeric && e.scc_kind == Scc::Numeric);
+            if bit_get(&self.live[hdr], SCC_BIT) {
+                d.scc = num;
+            } else {
+                dead.scc = num;
+            }
+        }
+        if e.varying.contains(&(SCC_BIT as u32)) && !h.varying.contains(&(SCC_BIT as u32)) {
+            d.varying.insert(SCC_BIT as u32);
+        }
+        let keys: BTreeSet<(u32, u32)> = h.slots.keys().chain(e.slots.keys()).chain(h.slot_vn.keys()).chain(e.slot_vn.keys()).copied().collect();
+        for k in keys {
+            if h.slots.get(&k) != e.slots.get(&k) || h.slot_vn.get(&k) != e.slot_vn.get(&k) || h.vslots.contains(&k) != e.vslots.contains(&k) {
+                d.slots.insert(k);
+            }
+        }
+        for k in 0..h.cover.len() {
+            if h.cover[k] != e.cover[k] || h.spill_gen[k] != e.spill_gen[k] {
+                d.cover.insert(k);
+            }
+        }
+        Ok((d, dead))
+    }
+
+    /// Make every register of `hv` unknown (fresh value identities; scalar values loop-carried, hence per-invocation).
+    fn apply_havoc(&mut self, st: &mut St, hv: &Havoc, narrow: Option<u32>) {
+        for &r in &hv.sregs {
+            let x = Self::fresh_vn(st);
+            st.sv.insert(r, x);
+            st.varying.insert(r);
+        }
+        let mut done = BTreeSet::new();
+        for &r in &hv.words {
+            let k = pair_key(r);
+            if st.projected.contains(&k) {
+                if !done.insert(k) {
+                    continue;
+                }
+                let v = self.bdd.fresh();
+                for w in [k, k + 1] {
+                    if let Some(&(lo, _)) = st.words.get(&w) {
+                        st.words.insert(w, (lo, v));
+                    }
+                    let x = Self::fresh_vn(st);
+                    st.sv.insert(w, x);
+                    st.varying.remove(&w);
+                }
+                st.pairs.insert(k, v);
+            } else {
+                let v = self.bdd.fresh();
+                if let Some(&(lo, _)) = st.words.get(&r) {
+                    st.words.insert(r, (lo, v));
+                }
+                let x = Self::fresh_vn(st);
+                st.sv.insert(r, x);
+                st.varying.remove(&r);
+            }
+        }
+        if hv.exec {
+            let mut v = self.bdd.fresh();
+            if let Some(e0) = narrow {
+                v = self.bdd.and(e0, v);
+            }
+            self.set_mask(st, EXEC, v);
+        }
+        if let Some(numeric) = hv.scc {
+            st.scc = self.bdd.fresh();
+            st.scc_kind = if numeric { Scc::Numeric } else { Scc::WaveWide };
+            if numeric {
+                st.varying.insert(SCC_BIT as u32);
+            }
+        }
+        for &k in &hv.slots {
+            st.slots.remove(&k);
+            let x = Self::fresh_vn(st);
+            st.slot_vn.insert(k, x);
+            st.vslots.insert(k);
+        }
+        for &k in &hv.cover {
+            st.cover[k] = FALSE;
+            st.spill_gen[k] += 1;
+        }
+        st.varying.extend(hv.varying.iter().copied());
+        for &k in &hv.classes {
+            for w in [k, k + 1] {
+                st.words.remove(&w);
+                let x = Self::fresh_vn(st);
+                st.sv.insert(w, x);
+                st.varying.remove(&w);
+            }
+            if k != EXEC {
+                st.projected.remove(&k);
+                let f = self.bdd.fresh();
+                st.pairs.insert(k, f);
+            }
+        }
+    }
+
+    /// A per-lane loop `[h ..= back]`: the title code on a one-lane wave (this invocation iterates until its own EXEC
+    /// bit leaves). Exact against the title wave when the loop body is lane-local and every loop-carried result is
+    /// either dead after the loop or a per-invocation scalar observed by lane-local VALU only (the wave's extra
+    /// iterations for other lanes run with this lane's EXEC off, so they are no-ops for it).
+    fn loop_at(&mut self, h: usize, hi: usize, st: &mut St, arm: Arm) -> Result<usize, Why> {
+        let backs = self.loop_back[&h].clone();
+        let pc = self.ins[h].pc;
+        if backs.len() != 1 {
+            return Err((h, format!("loop at {pc:#x} has {} back edges (a `continue` path)", backs.len())));
+        }
+        let b = backs[0];
+        let x = b + 1;
+        if x > hi {
+            return Err((h, format!("loop at {pc:#x} leaves the enclosing region (not properly nested)")));
+        }
+        // inside a predicated arm the lowering guards the whole loop with the arm predicate (`if arm { loop }`)
+        if let Some(w) = self.wqm {
+            if h <= w.restore && b >= w.save {
+                return Err((h, format!("loop at {pc:#x} overlaps the fragment WQM region")));
+            }
+        }
+        let back = self.ins[b];
+        let always = back.name == "s_branch";
+        if !always && back.name != "s_cbranch_execnz" {
+            return Err((b, format!("{}: loop back edge on a condition other than EXEC being nonzero", back.name)));
+        }
+        self.plan.arm_of[b] = arm.id;
+        let entry = st.clone();
+        let mut hv = Havoc::default();
+        let mut dead_all = Havoc::default();
+        // EXEC at the header: the entry EXEC narrowed by this iteration's lanes (checked below: the body only narrows)
+        let mut narrow = Some(entry.exec);
+        self.in_loop.insert(h);
+        let mut result = Err((h, format!("loop at {pc:#x}: iteration state did not reach a fixpoint")));
+        for _ in 0..8 {
+            let mut hst = entry.clone();
+            self.apply_havoc(&mut hst, &hv, narrow);
+            let mut s = hst.clone();
+            self.loop_stack.push(LoopCtx { exit: x, exits: vec![] });
+            let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: true });
+            let lc = self.loop_stack.pop().expect("loop");
+            if let Err(e) = r {
+                result = Err(e);
+                break;
+            }
+            self.exec_at[b] = s.exec;
+            if !always {
+                let (src, nz) = match self.cond(b, &mut s) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    }
+                };
+                if src != CondSrc::Mask(EXEC) || !nz {
+                    result = Err((b, "loop back edge on a condition other than EXEC being nonzero".into()));
+                    break;
+                }
+            }
+            if hv.exec && narrow.is_some() {
+                let e0 = entry.exec;
+                let n = self.bdd.not(e0);
+                let mut ok = self.bdd.and(s.exec, n) == FALSE;
+                for e in &lc.exits {
+                    ok &= self.bdd.and(e.exec, n) == FALSE;
+                }
+                if !ok {
+                    narrow = None;
+                    continue;
+                }
+            }
+            let mut d = match self.loop_diff(h, b, &hst, &s, true) {
+                Ok((d, dead)) => {
+                    dead_all.union(&dead);
+                    d
+                }
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            };
+            let mut bad = None;
+            for e in &lc.exits {
+                match self.loop_diff(h, b, &hst, e, false) {
+                    Ok((x, dead)) => {
+                        d.union(&x);
+                        dead_all.union(&dead);
+                    }
+                    Err(e) => bad = Some(e),
+                }
+            }
+            if let Some(e) = bad {
+                result = Err(e);
+                break;
+            }
+            if !d.subset_of(&hv) {
+                hv.union(&d);
+                continue;
+            }
+            if always && lc.exits.is_empty() {
+                result = Err((b, format!("loop at {pc:#x}: unconditional back edge and no EXEC-zero exit")));
+                break;
+            }
+            // state after the loop: every exit has this invocation's EXEC bit zero; everything the iterations touch
+            // is unknown (and per-invocation for numeric scalars)
+            let mut xs = hst.clone();
+            let mut hx = hv.clone();
+            hx.union(&dead_all);
+            self.apply_havoc(&mut xs, &hx, None);
+            self.set_mask(&mut xs, EXEC, FALSE);
+            let mut why = None;
+            for &r in hx.words.iter() {
+                if bit_get(&self.live[x], r as usize) {
+                    why = Some(format!("lane-mask word s{r} written in the loop at {pc:#x} is read after it (an exited invocation's bit is not what the title wave left)"));
+                }
+            }
+            if hx.scc.is_some() && bit_get(&self.live[x], SCC_BIT) {
+                why = Some(format!("SCC written in the loop at {pc:#x} is read after it"));
+            }
+            if !hx.slots.is_empty() && (129..512usize).any(|id| bit_get(&self.live[x], id)) {
+                why = Some(format!("a scalar spill slot written in the loop at {pc:#x} is read after it"));
+            }
+            if let Some(w) = why {
+                result = Err((x, w));
+                break;
+            }
+            self.plan.loops.insert(h, LoopDef { back: b, always });
+            self.plan.back_edges.insert(b, h);
+            *st = xs;
+            result = Ok(x);
+            break;
+        }
+        self.in_loop.remove(&h);
+        result
+    }
+
     fn branch(&mut self, idx: usize, hi: usize, st: &mut St, arm: Arm) -> Result<usize, Why> {
         let i = self.ins[idx];
         let all = &self.prog.ins;
@@ -547,7 +940,10 @@ impl Walker<'_> {
             return Err((idx, format!("{}: target is not an instruction", i.name)));
         };
         if t <= idx {
-            return Err((idx, format!("{}: backward branch (loop) is not a projected region", i.name)));
+            return Err((idx, format!("{}: backward branch (loop) is not a projected region (not the single back edge of a per-lane loop)", i.name)));
+        }
+        if self.loop_stack.last().is_some_and(|l| l.exit == t) {
+            return self.loop_break(idx, st);
         }
         if let Some(w) = self.wqm {
             if w.restore != w.expand && idx >= w.save && idx <= w.restore {
@@ -566,6 +962,9 @@ impl Walker<'_> {
             if arm.id.is_some() {
                 return Err((idx, format!("{}: kill exit inside a predicated arm", i.name)));
             }
+            if !self.loop_stack.is_empty() {
+                return Err((idx, format!("{}: kill exit inside a per-lane loop", i.name)));
+            }
             if !self.tail_is_wave_kill(t) {
                 return Err((idx, format!("{} target is not a forward edge inside the program (a branch into the shader tail past the first s_endpgm skips the final export: no color write, not a no-op)", i.name)));
             }
@@ -579,7 +978,7 @@ impl Walker<'_> {
         if t > hi {
             return Err((idx, format!("{}: target leaves the enclosing region (not properly nested)", i.name)));
         }
-        let diamond = t >= idx + 2 && all[t - 1].name == "s_branch";
+        let diamond = t >= idx + 2 && all[t - 1].name == "s_branch" && self.prog.index_of(all[t - 1].branch_target()).is_some_and(|j| j >= t);
         let (then_end, join) = if diamond {
             let Some(j) = self.prog.index_of(all[t - 1].branch_target()) else {
                 return Err((t - 1, "s_branch target is not an instruction".into()));

@@ -554,6 +554,13 @@ fn effects(i: &Inst, a: Option<Access>, slots: &mut HashMap<(u32, u32), usize>) 
 /// registers whose value on entry to instruction `j` may still be read.
 fn liveness(prog: &Program, n: usize, eff: &[Effects]) -> Vec<Bits> {
     let mut live_in: Vec<Bits> = vec![[0; 4]; n + 1];
+    // r44-k3: a back edge (per-lane loop) makes the single descending pass incomplete: iterate to the fixpoint
+    let backward = (0..n).any(|j| {
+        let i = &prog.ins[j];
+        (i.name.starts_with("s_cbranch") || i.name == "s_branch") && prog.index_of(i.branch_target()).is_some_and(|t| t <= j)
+    });
+    for _round in 0..if backward { 64 } else { 1 } {
+    let before = live_in.clone();
     for j in (0..n).rev() {
         let i = &prog.ins[j];
         let mut out: Bits = [0; 4];
@@ -576,6 +583,10 @@ fn liveness(prog: &Program, n: usize, eff: &[Effects]) -> Vec<Bits> {
             li[k] = eff[j].reads[k] | (out[k] & !eff[j].writes[k]);
         }
         live_in[j] = li;
+    }
+    if live_in == before {
+        break;
+    }
     }
     live_in
 }
