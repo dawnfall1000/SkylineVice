@@ -94,7 +94,7 @@ impl Inst {
             Enc::SOPC | Enc::SOP2 => self.w[0] & 0xff == 255 || (self.w[0] >> 8) & 0xff == 255,
             Enc::SOPK => true,
             Enc::VOP1 | Enc::VOPC => self.w[0] & 0x1ff == 255,
-            Enc::VOP2 => self.w[0] & 0x1ff == 255 || matches!(self.op, 0x20 | 0x21 | 0x2c | 0x2d),
+            Enc::VOP2 => self.w[0] & 0x1ff == 255 || vop2_mandatory_literal(u32::from(self.op)),
             Enc::VOP3 | Enc::VOP3P => (0..3).any(|k| self.vop3_src_raw(k) == 255),
             _ => false,
         }
@@ -124,6 +124,13 @@ impl Inst {
     }
 }
 
+/// VOP2 opcodes whose literal K follows the body unconditionally (gfx1013 forms "mandatory literal" rows):
+/// `v_madmk_f32` 0x20, `v_madak_f32` 0x21, `v_fmamk_f32` 0x2c, `v_fmaak_f32` 0x2d, `v_fmamk_f16` 0x37,
+/// `v_fmaak_f16` 0x38 (r44 k1 adds the two f16 forms so a later table row cannot shift the decode by a dword).
+fn vop2_mandatory_literal(op: u32) -> bool {
+    matches!(op, 0x20 | 0x21 | 0x2c | 0x2d | 0x37 | 0x38)
+}
+
 fn extra_words(w0: u32, w1: u32, enc: Enc, op: u32) -> usize {
     let s0 = w0 & 0x1ff;
     match enc {
@@ -132,8 +139,7 @@ fn extra_words(w0: u32, w1: u32, enc: Enc, op: u32) -> usize {
         Enc::SOPK => usize::from(op == 0x14),
         Enc::VOP1 | Enc::VOPC => usize::from(matches!(s0, 255 | 250 | 249 | 233 | 234)),
         Enc::VOP2 => {
-            usize::from(matches!(s0, 255 | 250 | 249 | 233 | 234))
-                + usize::from(matches!(op, 0x20 | 0x21 | 0x2c | 0x2d))
+            usize::from(matches!(s0, 255 | 250 | 249 | 233 | 234)) + usize::from(vop2_mandatory_literal(op))
         }
         Enc::VOP3 | Enc::VOP3P => usize::from((0..3).any(|k| (w1 >> (9 * k)) & 0x1ff == 255)),
         Enc::MIMG => ((w0 >> 1) & 3) as usize,
@@ -234,12 +240,56 @@ pub struct Program {
     /// Byte length of the decoded code (up to and including the last reachable instruction; the
     /// linker-data trailer after the final `s_endpgm`/`s_branch` is not code).
     pub code_len: u32,
+    /// Why the linear sweep stopped before the end of the code (None when every dword decoded). Reachable code
+    /// running into this point is reported with it (r44 k1), so a table gap is never mistaken for a CFG property.
+    pub stop: Option<DecodeStop>,
+}
+
+/// First dword the linear sweep could not decode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DecodeStop {
+    pub pc: u32,
+    pub word: u32,
+    /// (encoding, opcode) of an unknown table entry; None when no encoding matches or the instruction is truncated.
+    pub op: Option<(Enc, u16)>,
+    pub truncated: bool,
+}
+
+impl std::fmt::Display for DecodeStop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.op {
+            _ if self.truncated => write!(f, "decode stopped at {:#x}: instruction {:08x} runs past the code", self.pc, self.word),
+            Some((e, op)) => write!(f, "decode stopped at {:#x}: {e:?} opcode {op:#x} ({:08x}) is not in the table", self.pc, self.word),
+            None => write!(f, "decode stopped at {:#x}: {:08x} is not an instruction encoding", self.pc, self.word),
+        }
+    }
 }
 
 impl Program {
+    /// Suffix for a reachability error at `pc_past` (a branch target or fall-through at or after the span end).
+    pub fn stop_note(&self, pc_past: u32) -> String {
+        match self.stop {
+            Some(s) if pc_past >= s.pc => format!(" ({s})"),
+            _ => String::new(),
+        }
+    }
+
     pub fn index_of(&self, pc: u32) -> Option<usize> {
         self.ins.binary_search_by_key(&pc, |i| i.pc).ok()
     }
+}
+
+/// `s_nop 0`.
+pub const S_NOP_0: u32 = 0xbf80_0000;
+
+/// `s_cbranch_cdbgsys` / `_cdbguser` / `_cdbgsys_or_user` / `_cdbgsys_and_user` (SOPP 0x17..=0x1a): branch when
+/// the wave STATUS COND_DBG_SYS / COND_DBG_USER bits are set. Those bits are written only by a host debugger
+/// through the SQ command interface; no shader instruction sets them. With no debugger attached (retail and the
+/// native runtime) the branch is never taken (AnyPS5 execution test ScalarProgramFlow `cdbg_not_taken`). Title use
+/// (r44 k1): 62 stages `s_cbranch_cdbgsys` before an `exp` into a debug block (e.g. MSNC_VS_TransformUnlit 0x184 ->
+/// 0x6a0), 32 stages `s_cbranch_cdbgsys_or_user` at pc 0x8 of the bvh8 ray-tracing programs.
+pub fn is_cdbg_branch(name: &str) -> bool {
+    name.starts_with("s_cbranch_cdbg")
 }
 
 /// Strictly decode `code`: linear sweep from pc 0, stopping at the first dword that is not an instruction of the
@@ -266,10 +316,15 @@ fn decode_with(code: &[u8], mnemonic: fn(Enc, u16) -> Option<&'static str>, gene
     let mut ins = Vec::new();
     let mut at = 0usize;
     let mut last_end = 0usize;
+    let mut stop = None;
     while at < words.len() {
         let w0 = words[at];
         let w1 = words.get(at + 1).copied().unwrap_or(0);
-        let Some((enc, mut op, nw)) = classify(w0, w1) else { break };
+        let here = DecodeStop { pc: (at * 4) as u32, word: w0, op: None, truncated: false };
+        let Some((enc, mut op, nw)) = classify(w0, w1) else {
+            stop = Some(here);
+            break;
+        };
         if general {
             match enc {
                 Enc::MUBUF => op = (w0 >> 18) & 0xff,
@@ -277,12 +332,22 @@ fn decode_with(code: &[u8], mnemonic: fn(Enc, u16) -> Option<&'static str>, gene
                 _ => {}
             }
         }
-        let Some(name) = mnemonic(enc, op as u16) else { break };
+        let Some(mut name) = mnemonic(enc, op as u16) else {
+            stop = Some(DecodeStop { op: Some((enc, op as u16)), ..here });
+            break;
+        };
         if at + nw > words.len() {
+            stop = Some(DecodeStop { truncated: true, ..here });
             break;
         }
         let mut w = [0u32; 5];
         w[..nw.min(5)].copy_from_slice(&words[at..at + nw.min(5)]);
+        if general && enc == Enc::SOPP && is_cdbg_branch(name) {
+            // r44 k1: see `is_cdbg_branch`. The branch is exactly a no-op on this runtime; it is lowered as
+            // `s_nop 0` so every consumer (CFG, EXEC planner, reflection, interpreters) agrees on the edge.
+            name = "s_nop";
+            w[0] = S_NOP_0;
+        }
         ins.push(Inst {
             pc: (at * 4) as u32,
             enc,
@@ -300,6 +365,7 @@ fn decode_with(code: &[u8], mnemonic: fn(Enc, u16) -> Option<&'static str>, gene
     Ok(Program {
         code_len: (at * 4) as u32,
         ins,
+        stop,
     })
 }
 
@@ -360,5 +426,40 @@ mod tests {
         // v_madak_f32 with literal
         let (e, _, n) = classify(0x4200_0000 | (0x21 << 25) | 0, 0).unwrap_or((Enc::SOPP, 0, 0));
         assert_eq!((e, n), (Enc::VOP2, 2));
+        // r44 k1: v_fmaak_f16 (VOP2 0x38) carries its literal
+        assert_eq!(classify(0x38 << 25, 0).map(|c| c.2), Some(2));
+    }
+
+    fn bytes(w: &[u32]) -> Vec<u8> {
+        w.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+
+    /// r44 k1: the general decoder lowers the debugger branches to `s_nop 0` (never taken without a debugger).
+    #[test]
+    fn cdbg_branch_is_a_nop() {
+        // MSNC_VS_TransformUnlit 0x184 shape: s_cbranch_cdbgsys +0x146; s_endpgm
+        let p = decode_program_general(&bytes(&[0xbf97_0146, 0xbf81_0000])).unwrap();
+        assert_eq!((p.ins[0].name, p.ins[0].w[0]), ("s_nop", S_NOP_0));
+        assert!(p.stop.is_none());
+    }
+
+    /// r44 k1: a decode stop is recorded and reported by the CFG.
+    #[test]
+    fn decode_stop_is_reported() {
+        // s_cbranch_scc0 +2 (past the stop); 0x00000081 (VOP2 opcode 0: no row); s_endpgm
+        let p = decode_program_general(&bytes(&[0xbf84_0002, 0x0000_0081, 0xbf81_0000])).unwrap();
+        let s = p.stop.unwrap();
+        assert_eq!((s.pc, s.op), (4, Some((Enc::VOP2, 0))));
+        let e = crate::cfg::build(&p).err().unwrap().to_string();
+        assert!(e.contains("decode stopped at 0x4"), "{e}");
+    }
+
+    /// r44 k1: S_SWAPPC_B64 with a null destination is an indirect jump out of the program.
+    #[test]
+    fn swappc_null_is_refused() {
+        // bvh_build_callbacks VertexShaderCallback323232 0x4c: s_swappc_b64 null, s[14:15]; s_code_end
+        let p = decode_program_general(&bytes(&[0xbefd_210e, 0xbf9f_0000])).unwrap();
+        let e = crate::cfg::build(&p).err().unwrap().to_string();
+        assert!(e.contains("indirect jump s_swappc_b64 null, s[14:15]"), "{e}");
     }
 }

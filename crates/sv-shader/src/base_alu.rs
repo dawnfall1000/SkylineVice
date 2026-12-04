@@ -22,10 +22,39 @@ fn salu_operands(i: &Inst) -> Result<(Src, Src)> {
         Enc::SOP1 => (src9(wd & 0xff, i.lit())?, Src::K(0, 0)),
         Enc::SOP2 | Enc::SOPC => (src9(wd & 0xff, i.lit())?, src9((wd >> 8) & 0xff, i.lit())?),
         _ => {
-            let imm = i.simm16() as u16 as i16 as i32 as u32;
+            // SOPK SIMM16 is sign-extended except for the unsigned compares, which compare against SIMM16.u
+            // (zero-extended; RDNA ISA S_CMPK_*_U32). The SR table spells SOPK 10/11 `s_cmp_lg_u32`/`s_cmp_gt_u32`.
+            let imm = if sopk_cmp(i).is_some_and(|n| n.ends_with("_u32")) {
+                i.simm16() & 0xffff
+            } else {
+                i.simm16() as u16 as i16 as i32 as u32
+            };
             let k = Src::K(imm, if imm >> 31 != 0 { u32::MAX } else { 0 });
             if i.name == "s_movk_i32" { (k, Src::K(0, 0)) } else { (Src::S((wd >> 16) & 0x7f), k) }
         }
+    })
+}
+
+/// SOPK compare -> the SOPC compare of the shared semantics (r44 k1). The SR table names SOPK 7/10/11 with the
+/// SOPC spelling (`s_cmp_lt_i32`, `s_cmp_lg_u32`, `s_cmp_gt_u32`); the r44 rows use the ISA `s_cmpk_*` names.
+fn sopk_cmp(i: &Inst) -> Option<&'static str> {
+    if i.enc != Enc::SOPK {
+        return None;
+    }
+    Some(match i.name {
+        "s_cmpk_eq_i32" => "s_cmp_eq_i32",
+        "s_cmpk_lg_i32" => "s_cmp_lg_i32",
+        "s_cmpk_gt_i32" => "s_cmp_gt_i32",
+        "s_cmpk_ge_i32" => "s_cmp_ge_i32",
+        "s_cmpk_lt_i32" | "s_cmp_lt_i32" => "s_cmp_lt_i32",
+        "s_cmpk_le_i32" => "s_cmp_le_i32",
+        "s_cmpk_eq_u32" => "s_cmp_eq_u32",
+        "s_cmpk_lg_u32" | "s_cmp_lg_u32" => "s_cmp_lg_u32",
+        "s_cmpk_gt_u32" | "s_cmp_gt_u32" => "s_cmp_gt_u32",
+        "s_cmpk_ge_u32" => "s_cmp_ge_u32",
+        "s_cmpk_lt_u32" => "s_cmp_lt_u32",
+        "s_cmpk_le_u32" => "s_cmp_le_u32",
+        _ => return None,
     })
 }
 
@@ -54,6 +83,9 @@ fn valu_known(i: &Inst) -> bool {
     if CROSS_LANE.contains(&n) {
         return false;
     }
+    if !op16_ok(i) {
+        return false;
+    }
     if matches!(n, "v_cndmask_b32" | "v_addc_u32" | "v_pk_add_f16" | "v_mad_mixlo_f16" | "v_mad_mixhi_f16") {
         return true;
     }
@@ -64,6 +96,27 @@ fn valu_known(i: &Inst) -> bool {
         return sem::vcmp(&mut Cpu, n, 0, 0).is_ok();
     }
     matches!(sem::valu(&mut Cpu, n, ValuIn { s: [0u32, 0, 0], old: 0 }), Ok(Some(_)))
+}
+
+/// r44 k1: 16-bit operands. VOP3 sources of a 16-bit op take `op_sel` and f16 abs/neg through `sem::src16_mod`, and
+/// `op_sel[3]` writes the high half of a 16-bit result (`sem::dst16_hi`). Refused: f16-style modifiers on an integer
+/// 16-bit op, SDWA abs/neg on a 16-bit source (`fmods` is the f32 form), and op_sel on any op this cannot honour.
+fn op16_ok(i: &Inst) -> bool {
+    let n = i.name;
+    let Ok(m) = vop_fields(i) else { return true };
+    let src16 = sem::is_src16(n);
+    if src16 && (m.neg & 7 != 0 || m.abs & 7 != 0) && (i.enc != Enc::VOP3 || !n.contains("_f16")) {
+        return false;
+    }
+    // VOP3b forms (carry-out / div_scale / mad_u64) keep SDST in bits 14:8, so only 16-bit ops read `opsel` here.
+    if i.enc == Enc::VOP3 && m.opsel != 0 && (src16 || sem::is_dst16(n)) {
+        let dst_ok = m.opsel & 8 == 0 || sem::is_dst16(n);
+        let src_ok = m.opsel & 7 == 0 || src16;
+        if !(dst_ok && src_ok) {
+            return false;
+        }
+    }
+    true
 }
 
 fn is_float_dst(name: &str) -> bool {
@@ -77,7 +130,9 @@ impl InstLower for BaseAlu {
     }
     fn claims(&self, i: &Inst) -> bool {
         match i.enc {
-            Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC => !i.name.starts_with("s_waitcnt") && salu_known(i.name),
+            Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC => {
+                !i.name.starts_with("s_waitcnt") && salu_known(sopk_cmp(i).unwrap_or(i.name))
+            }
             Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P | Enc::VOPC => valu_known(i),
             _ => false,
         }
@@ -107,7 +162,7 @@ fn salu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
         return Ok(());
     }
     let (a0, b0) = (cx.src(a), cx.src(b));
-    if let Some(c) = sem::scmp(&mut cx.b, i.name, a0, b0)? {
+    if let Some(c) = sem::scmp(&mut cx.b, sopk_cmp(i).unwrap_or(i.name), a0, b0)? {
         cx.set_scc(c);
         return Ok(());
     }
@@ -166,7 +221,14 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
         if k < 2 {
             x = sem::sdwa_src(&mut cx.b, x, m.ssel[k], m.ssext[k]);
         }
-        s[k] = if i.enc == Enc::VOP3P { x } else { fmods(cx, x, &m, k) };
+        s[k] = if i.enc == Enc::VOP3P {
+            x
+        } else if i.enc == Enc::VOP3 && sem::is_src16(name) {
+            let bit = |f: u8| (f >> k) & 1 == 1;
+            sem::src16_mod(&mut cx.b, x, bit(m.opsel), bit(m.abs), bit(m.neg))
+        } else {
+            fmods(cx, x, &m, k)
+        };
     }
     if let Some((kind, signed)) = cmp64(name) {
         // r43 j2: 64-bit integer compares (VOP3 form). Operands are VGPR pairs, SGPR pairs or 64-bit constants;
@@ -281,6 +343,9 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
     } else if m.clamp || m.omod != 0 {
         bail!("clamp/omod on non-float op {name}");
     }
+    if i.enc == Enc::VOP3 && m.opsel & 8 != 0 {
+        r = sem::dst16_hi(&mut cx.b, r, old);
+    }
     r = sem::sdwa_dst(&mut cx.b, r, old, m.dsel, m.dunused);
     cx.set_v(m.dst, r);
     Ok(())
@@ -298,9 +363,14 @@ fn cmp64(n: &str) -> Option<(&str, bool)> {
     matches!(kind, "lt" | "eq" | "le" | "gt" | "ne" | "ge").then_some((kind, signed))
 }
 
-/// The 64-bit compare form is the plain VOP3 encoding without modifiers (no SDWA/DPP, no neg/abs/omod/clamp).
+/// The 64-bit compare form is the plain VOP3 encoding without modifiers (no SDWA/DPP, no neg/abs/omod/clamp), or
+/// (r44 k1) the VOPC e32 encoding without SDWA/DPP: src0 a 64-bit SGPR pair / constant / VGPR pair, vsrc1 a VGPR
+/// pair; the result goes to VCC, or for `v_cmpx` to EXEC only (gfx10 e32 cmpx), as the VOP3 path writes it.
 fn m_ok_cmp64(i: &Inst) -> bool {
-    i.enc == Enc::VOP3 && vop_fields(i).is_ok_and(|m| m.neg & 3 == 0 && m.abs & 3 == 0 && m.omod == 0 && !m.clamp && m.dpp.is_none())
+    let plain = |m: &crate::sr::isa::VOp| {
+        m.neg & 3 == 0 && m.abs & 3 == 0 && m.omod == 0 && !m.clamp && m.dpp.is_none() && m.ssel == [6, 6]
+    };
+    matches!(i.enc, Enc::VOP3 | Enc::VOPC) && i.dpp_sdwa().is_none() && vop_fields(i).is_ok_and(|m| plain(&m))
 }
 
 /// 0/1 value of a 64-bit integer comparison of (lo, hi) pairs.

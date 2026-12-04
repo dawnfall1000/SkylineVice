@@ -118,7 +118,14 @@ pub fn build(p: &Program) -> Result<Cfg> {
             if is_branch(x) {
                 let t = p
                     .index_of(x.branch_target())
-                    .with_context(|| format!("branch target {:#x} at {:#x} is not an instruction", x.branch_target(), x.pc))?;
+                    .with_context(|| {
+                        format!(
+                            "branch target {:#x} at {:#x} is not an instruction{}",
+                            x.branch_target(),
+                            x.pc,
+                            p.stop_note(x.branch_target())
+                        )
+                    })?;
                 leader[t] = true;
                 work.push(t);
                 if i + 1 < n {
@@ -135,6 +142,19 @@ pub fn build(p: &Program) -> Result<Cfg> {
                 continue;
             }
         }
+        if x.enc == Enc::SOP1 && x.name == "s_swappc_b64" && x.sdst7() == crate::decode::SGPR_NULL {
+            // r44 k1: S_SWAPPC_B64 with a null destination saves no return address: it is an indirect jump to the
+            // runtime code pointer in s[n:n+1] (bvh_build_callbacks return to their caller; VS_VoxelizeGeneric
+            // 0x1fc tail-jumps to s[6:7]). The continuation is not part of this program and the bytes after it are
+            // `s_code_end` padding and the stage trailer, so the program cannot be lowered as one entry point.
+            let s = x.w[0] & 0xff;
+            bail!(
+                "indirect jump s_swappc_b64 null, s[{}:{}] at {:#x}: control leaves the program through a runtime code pointer",
+                s,
+                s + 1,
+                x.pc
+            );
+        }
         if x.enc == Enc::SOP1 && x.name == "s_setpc_b64" {
             // only legal as the return of an inlined fetch subroutine; a handler must claim it
             if i + 1 < n {
@@ -142,7 +162,13 @@ pub fn build(p: &Program) -> Result<Cfg> {
             }
             continue;
         }
-        ensure!(i + 1 < n, "reachable code falls off the decoded span after {:#x} ({})", x.pc, x.name);
+        ensure!(
+            i + 1 < n,
+            "reachable code falls off the decoded span after {:#x} ({}){}",
+            x.pc,
+            x.name,
+            p.stop_note(x.pc + 4 * u32::from(x.nw))
+        );
         work.push(i + 1);
     }
     let end_index = (0..n).rev().find(|&i| reach[i]).map(|i| i + 1).unwrap_or(0);

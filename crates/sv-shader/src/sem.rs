@@ -724,9 +724,259 @@ pub fn valu<B: Be>(b: &mut B, name: &str, i: ValuIn<B::V>) -> Result<Option<B::V
             let keep = b.and(d, nm);
             b.or(v, keep)
         }
+        // r44 k1: ops reached once the decode span covers the full r43 inventory (RDNA ISA definitions).
+        "v_not_b32" => b.not(a),
+        "v_bfrev_b32" => b.brev(a),
+        // first one bit from the MSB; 0xffffffff when S0 == 0 (`ctz` of 0 is all ones on every backend)
+        "v_ffbh_u32" => {
+            let r = b.brev(a);
+            b.ctz(r)
+        }
+        "v_xor3_b32" => {
+            let x = b.xor(a, c);
+            b.xor(x, d)
+        }
+        // D = ((1 << S0[4:0]) - 1) << S1[4:0]
+        "v_bfm_b32" => {
+            let m31 = b.k(31);
+            let w = b.and(a, m31);
+            let off = b.and(c, m31);
+            let sh = b.shl(one, w);
+            let m = b.sub(sh, one);
+            b.shl(m, off)
+        }
+        // D = ({S0, S1} >> S2[4:0])[31:0]; alignbyte shifts by 8 * S2[1:0]
+        "v_alignbit_b32" | "v_alignbyte_b32" => {
+            let n = if name == "v_alignbit_b32" {
+                let m31 = b.k(31);
+                b.and(d, m31)
+            } else {
+                let m3 = b.k(3);
+                let k3 = b.k(3);
+                let x = b.and(d, m3);
+                b.shl(x, k3)
+            };
+            let lo = b.shr(c, n);
+            // S0 << (32 - n) without a 32-bit shift: (S0 << 1) << (31 - n)
+            let m31 = b.k(31);
+            let inv = b.sub(m31, n);
+            let s1 = b.shl(a, one);
+            let hi = b.shl(s1, inv);
+            b.or(lo, hi)
+        }
+        "v_med3_u32" => imed3(b, a, c, d, false),
+        "v_mul_hi_i32" => b.mulhi_s(a, c),
+        // D = |S0 - S1| + S2 (unsigned)
+        "v_sad_u32" => {
+            let lt = b.ult(a, c);
+            let x = b.sub(c, a);
+            let y = b.sub(a, c);
+            let ad = b.sel(lt, x, y);
+            b.add(ad, d)
+        }
+        // f16 arithmetic through exact f32 widening, as v_add_f16 / v_min_f16 (binary16 -> binary32 double
+        // rounding is innocuous for + - * since 24 >= 2*11 + 2; max returns one operand)
+        "v_sub_f16" | "v_subrev_f16" | "v_max_f16" => {
+            let x = f16_to_f32(b, a);
+            let y = f16_to_f32(b, c);
+            let s = match name {
+                "v_sub_f16" => b.fsub(x, y),
+                "v_subrev_f16" => b.fsub(y, x),
+                _ => b.fmax(x, y),
+            };
+            f32_to_f16_rne(b, s)
+        }
+        // three-operand f16 min/max/median: the f32 forms return one widened operand, so narrowing is exact
+        "v_min3_f16" | "v_max3_f16" | "v_med3_f16" => {
+            let x = f16_to_f32(b, a);
+            let y = f16_to_f32(b, c);
+            let z = f16_to_f32(b, d);
+            let s = match name {
+                "v_min3_f16" => {
+                    let m = b.fmin(x, y);
+                    b.fmin(m, z)
+                }
+                "v_max3_f16" => {
+                    let m = b.fmax(x, y);
+                    b.fmax(m, z)
+                }
+                _ => fmed3(b, x, y, z),
+            };
+            f32_to_f16_rne(b, s)
+        }
+        "v_sqrt_f16" | "v_rsq_f16" | "v_exp_f16" | "v_sin_f16" | "v_cos_f16" => {
+            let x = f16_to_f32(b, a);
+            let s = match name {
+                "v_sqrt_f16" => b.fsqrt(x),
+                "v_rsq_f16" => b.frsq(x),
+                "v_exp_f16" => b.fexp2(x),
+                "v_sin_f16" => b.fsin(x),
+                _ => b.fcos(x),
+            };
+            f32_to_f16_rne(b, s)
+        }
+        // f16 -> u16, saturating (NaN and negatives -> 0)
+        "v_cvt_u16_f16" => {
+            let x = f16_to_f32(b, a);
+            let u = b.f2u(x);
+            let mx = b.k(0xffff);
+            let big = b.ult(mx, u);
+            b.sel(big, mx, u)
+        }
+        // D = (int)floor(S0 + 0.5)
+        "v_cvt_rpi_i32_f32" => {
+            let h = fconst(b, 0.5);
+            let s = b.fadd(a, h);
+            let f = b.ffloor(s);
+            b.f2i(f)
+        }
+        // D = {sat_u16(S1), sat_u16(S0)}
+        "v_cvt_pk_u16_u32" => {
+            let mx = b.k(0xffff);
+            let ga = b.ult(mx, a);
+            let lo = b.sel(ga, mx, a);
+            let gc = b.ult(mx, c);
+            let hi0 = b.sel(gc, mx, c);
+            let k16 = b.k(16);
+            let hi = b.shl(hi0, k16);
+            b.or(lo, hi)
+        }
+        // D = {unorm16(S1), unorm16(S0)}: clamp to [0, 1] (NaN -> 0), scale by 65535, round to nearest even
+        "v_cvt_pknorm_u16_f32" => {
+            let unorm = |b: &mut B, x: B::V| {
+                let z = fconst(b, 0.0);
+                let o = fconst(b, 1.0);
+                let nan = isnan(b, x);
+                let lo = b.fmax(x, z);
+                let cl = b.fmin(lo, o);
+                let v = b.sel(nan, z, cl);
+                let s = fconst(b, 65535.0);
+                let m = b.fmul(v, s);
+                let r = b.frne(m);
+                b.f2u(r)
+            };
+            let lo = unorm(b, a);
+            let hi0 = unorm(b, c);
+            let k16 = b.k(16);
+            let hi = b.shl(hi0, k16);
+            b.or(lo, hi)
+        }
+        // D = {S1.f16, S0.f16} (op_sel / modifiers refused by the caller)
+        "v_pack_b32_f16" => {
+            let m = b.k(0xffff);
+            let lo = b.and(a, m);
+            let k16 = b.k(16);
+            let hi = b.shl(c, k16);
+            b.or(lo, hi)
+        }
         _ => return Ok(None),
     };
     Ok(Some(r))
+}
+
+#[cfg(test)]
+mod r44_k1_tests {
+    use super::*;
+    use crate::cpu::Cpu;
+
+    fn v(name: &str, a: u32, c: u32, d: u32) -> u32 {
+        valu(&mut Cpu, name, ValuIn { s: [a, c, d], old: 0 }).unwrap().unwrap()
+    }
+
+    #[test]
+    fn bit_ops() {
+        assert_eq!(v("v_ffbh_u32", 0x0001_0000, 0, 0), 15);
+        assert_eq!(v("v_ffbh_u32", 0, 0, 0), u32::MAX);
+        assert_eq!(v("v_bfm_b32", 4, 8, 0), 0xf00);
+        assert_eq!(v("v_alignbit_b32", 0x1234_5678, 0x9abc_def0, 8), 0x789a_bcde);
+        assert_eq!(v("v_alignbit_b32", 0x1234_5678, 0x9abc_def0, 0), 0x9abc_def0);
+        assert_eq!(v("v_alignbyte_b32", 0x1234_5678, 0x9abc_def0, 1), 0x789a_bcde);
+        assert_eq!(v("v_sad_u32", 3, 10, 5), 12);
+        assert_eq!(v("v_cvt_pk_u16_u32", 0x1_0000, 7, 0), 0x0007_ffff);
+        assert_eq!(v("v_med3_f16", 0x3c00, 0x4000, 0x3800), 0x3c00); // med(1, 2, 0.5) = 1
+    }
+
+    #[test]
+    fn scalar_ops() {
+        let s = |name: &str, a: [u32; 2], b: [u32; 2]| {
+            salu(&mut Cpu, name, SIn { a, b, scc: 0, old: [0, 0], exec: [0xf, 0] }).unwrap().unwrap()
+        };
+        assert_eq!(s("s_ff1_i32_b64", [0, 0x10], [0, 0]).d[0], 36);
+        assert_eq!(s("s_ff1_i32_b64", [0, 0], [0, 0]).d[0], u32::MAX);
+        assert_eq!(s("s_flbit_i32_b32", [1, 0], [0, 0]).d[0], 31);
+        assert_eq!(s("s_abs_i32", [(-5i32) as u32, 0], [0, 0]).d[0], 5);
+        assert_eq!(s("s_ashr_i32", [0x8000_0000, 0], [35, 0]).d[0], 0xf000_0000);
+        let r = s("s_bitreplicate_b64_b32", [0x8000_0001, 0], [0, 0]);
+        assert_eq!((r.d[0], r.d[1]), (3, 0xc000_0000));
+        // shifted-out bits set SCC (RDNA ISA S_LSHL*_ADD_U32)
+        assert_eq!(s("s_lshl3_add_u32", [0x2000_0000, 0], [0, 0]).scc, Some(1));
+        let r = s("s_andn1_saveexec_b32", [0x3, 0], [0, 0]);
+        assert_eq!((r.d[0], r.exec.map(|e| e[0])), (0xf, Some(0xc)));
+        assert_eq!(s("s_pack_hh_b32_b16", [0x1234_5678, 0], [0x9abc_def0, 0]).d[0], 0x9abc_1234);
+    }
+
+    #[test]
+    fn f16_operands() {
+        let mut b = Cpu;
+        assert_eq!(src16_mod(&mut b, 0x3c00_4000, true, false, true), 0xbc00);
+        assert_eq!(dst16_hi(&mut b, 0x0000_4000, 0x1111_2222), 0x4000_2222);
+        assert_eq!(vcmp(&mut b, "v_cmp_lt_i16", 0xffff, 0x0001).unwrap(), 1); // -1 < 1
+        assert_eq!(vcmp(&mut b, "v_cmp_lt_u16", 0xffff, 0x0001).unwrap(), 0);
+        assert_eq!(vcmp(&mut b, "v_cmp_u_f32", 0x7fc0_0000, 0).unwrap(), 1);
+    }
+}
+
+// ---- 16-bit VOP3 operands (r44 k1) ---------------------------------------------------------------------------
+
+/// Non-packed VALU op whose sources are 16-bit (`_f16` / `_u16` / `_i16` / `_b16` operand type), excluding the
+/// f32-source conversions and the packed / mix forms, which decode their own op_sel and modifiers.
+pub fn is_src16(n: &str) -> bool {
+    if n.starts_with("v_pk_") || n.starts_with("v_mad_mix") || n.starts_with("v_fma_mix") || n.starts_with("v_interp_") {
+        return false;
+    }
+    if matches!(n, "v_cvt_pkrtz_f16_f32" | "v_cvt_f16_f32" | "v_cvt_pknorm_u16_f32" | "v_cvt_pknorm_i16_f32" | "v_cvt_pk_u16_u32" | "v_cvt_pk_i16_i32") {
+        return false;
+    }
+    ["_f16", "_u16", "_i16", "_b16"].iter().any(|s| n.ends_with(s))
+}
+
+/// VALU ops of the shared table whose result is one 16-bit half: VOP3 `op_sel[3]` writes it to D[31:16] and keeps
+/// D[15:0] (RDNA ISA VOP3 op_sel). Without `op_sel[3]` the result keeps this table's zero-extended convention.
+pub fn is_dst16(n: &str) -> bool {
+    matches!(
+        n,
+        "v_add_f16" | "v_sub_f16" | "v_subrev_f16" | "v_mul_f16" | "v_fma_f16" | "v_min_f16" | "v_max_f16" | "v_rcp_f16"
+            | "v_min3_f16" | "v_max3_f16" | "v_med3_f16"
+            | "v_sqrt_f16" | "v_rsq_f16" | "v_exp_f16" | "v_sin_f16" | "v_cos_f16" | "v_cvt_u16_f16" | "v_cvt_f16_f32"
+    )
+}
+
+/// One 16-bit VOP3 source: `op_sel[k]` selects S[31:16], then f16 `abs` clears bit 15 and `neg` flips it.
+pub fn src16_mod<B: Be>(b: &mut B, x: B::V, hi: bool, abs: bool, neg: bool) -> B::V {
+    let x = if hi {
+        let k16 = b.k(16);
+        b.shr(x, k16)
+    } else {
+        x
+    };
+    let m = b.k(if abs { 0x7fff } else { 0xffff });
+    let x = b.and(x, m);
+    if neg {
+        let s = b.k(0x8000);
+        b.xor(x, s)
+    } else {
+        x
+    }
+}
+
+/// Write a 16-bit result to D[31:16] keeping D[15:0] (`op_sel[3]`).
+pub fn dst16_hi<B: Be>(b: &mut B, r: B::V, old: B::V) -> B::V {
+    let m = b.k(0xffff);
+    let lo = b.and(old, m);
+    let rl = b.and(r, m);
+    let k16 = b.k(16);
+    let hi = b.shl(rl, k16);
+    b.or(lo, hi)
 }
 
 /// `v_cmp*` condition on already-modified operands.
@@ -748,10 +998,51 @@ pub fn vcmp<B: Be>(b: &mut B, name: &str, x: B::V, y: B::V) -> Result<B::V> {
         ("f32", "neq") => fc(FCmp::Neq, b, x, y),
         ("f32", "nlt") => fc(FCmp::Nlt, b, x, y),
         ("f32", "class") => fclass(b, x, y),
-        ("f16", "lt") | ("f16", "gt") => {
+        // r44 k1: unordered (either operand NaN) / ordered (neither); f16 operands widen exactly (NaN stays NaN)
+        ("f32", "u") | ("f32", "o") | ("f16", "u") | ("f16", "o") => {
+            let (x, y) = if ty == "f16" { (f16_to_f32(b, x), f16_to_f32(b, y)) } else { (x, y) };
+            let nx = isnan(b, x);
+            let ny = isnan(b, y);
+            let u = b.or(nx, ny);
+            if kind == "u" {
+                u
+            } else {
+                let o = one_v(b);
+                b.xor(u, o)
+            }
+        }
+        // r44 k1: every ordered/unordered f16 compare on the exactly widened values (class is not widened: an
+        // f16 denormal widens to an f32 normal)
+        ("f16", k) if k != "class" => {
             let fx = f16_to_f32(b, x);
             let fy = f16_to_f32(b, y);
-            fc(if kind == "lt" { FCmp::Lt } else { FCmp::Gt }, b, fx, fy)
+            let c = match k {
+                "lt" => FCmp::Lt,
+                "eq" => FCmp::Eq,
+                "le" => FCmp::Le,
+                "gt" => FCmp::Gt,
+                "lg" => FCmp::Lg,
+                "ge" => FCmp::Ge,
+                "nge" => FCmp::Nge,
+                "nlg" => FCmp::Nlg,
+                "ngt" => FCmp::Ngt,
+                "nle" => FCmp::Nle,
+                "neq" => FCmp::Neq,
+                "nlt" => FCmp::Nlt,
+                _ => bail!("compare {name} not implemented"),
+            };
+            fc(c, b, fx, fy)
+        }
+        // r44 k1: 16-bit integer compares read S[15:0] (zero- or sign-extended)
+        ("u16", k) | ("i16", k) => {
+            let k16 = b.k(16);
+            let ext = |b: &mut B, v: B::V| {
+                let s = b.shl(v, k16);
+                if ty == "i16" { b.sar(s, k16) } else { b.shr(s, k16) }
+            };
+            let (x, y) = (ext(b, x), ext(b, y));
+            let n32 = format!("v_cmp_{k}_{}", if ty == "i16" { "i32" } else { "u32" });
+            return vcmp(b, &n32, x, y);
         }
         ("u32", k) | ("i32", k) => {
             let signed = ty == "i32";
@@ -953,10 +1244,14 @@ pub fn salu<B: Be>(b: &mut B, name: &str, i: SIn<B::V>) -> Result<Option<SOut<B:
             r.exec = Some([nl, nh]);
             r
         }
-        "s_and_saveexec_b32" | "s_orn2_saveexec_b32" => {
+        "s_and_saveexec_b32" | "s_orn2_saveexec_b32" | "s_andn1_saveexec_b32" => {
             let el = i.exec[0];
             let nl = if name == "s_and_saveexec_b32" {
                 b.and(a0, el)
+            } else if name == "s_andn1_saveexec_b32" {
+                // r44 k1: EXEC = ~S0 & EXEC (RDNA ISA S_ANDN1_SAVEEXEC_B32)
+                let na = b.not(a0);
+                b.and(na, el)
             } else {
                 let ne = b.not(el);
                 b.or(a0, ne)
@@ -1141,18 +1436,89 @@ pub fn salu<B: Be>(b: &mut B, name: &str, i: SIn<B::V>) -> Result<Option<SOut<B:
             let sc = nonzero(b, r);
             one32(r, Some(sc))
         }
-        "s_lshl1_add_u32" | "s_lshl2_add_u32" | "s_lshl4_add_u32" => {
+        "s_lshl1_add_u32" | "s_lshl2_add_u32" | "s_lshl3_add_u32" | "s_lshl4_add_u32" => {
             let n = match name {
                 "s_lshl1_add_u32" => 1,
                 "s_lshl2_add_u32" => 2,
+                "s_lshl3_add_u32" => 3,
                 _ => 4,
             };
             let nn = b.k(n);
             let s = b.shl(a0, nn);
             let r = b.add(s, b0);
-            // scc = carry out of the 33-bit sum
+            // SCC = ((S0 << n) + S1) >= 2^32 over 64 bits (RDNA ISA): the bits shifted out of S0 or the carry of
+            // the 32-bit add (r44 k1: the shifted-out bits were missing).
             let c = b.ult(r, s);
+            let back = b.k(32 - n);
+            let out = b.shr(a0, back);
+            let lost = nonzero(b, out);
+            let c = b.or(c, lost);
             one32(r, Some(c))
+        }
+        // r44 k1 (RDNA ISA): D = S0.i >> S1[4:0] (arithmetic), SCC = D != 0
+        "s_ashr_i32" => {
+            let m31 = b.k(31);
+            let n = b.and(b0, m31);
+            let r = b.sar(a0, n);
+            let s = nonzero(b, r);
+            one32(r, Some(s))
+        }
+        // D = |S0.i| (0x80000000 stays), SCC = D != 0
+        "s_abs_i32" => {
+            let neg = sign(b, a0);
+            let n = b.sub(z, a0);
+            let r = b.sel(neg, n, a0);
+            let s = nonzero(b, r);
+            one32(r, Some(s))
+        }
+        // first one bit from the MSB, -1 for 0; no SCC
+        "s_flbit_i32_b32" => {
+            let r = b.brev(a0);
+            one32(b.ctz(r), None)
+        }
+        // first one bit of the 64-bit value from the LSB, -1 for 0; no SCC
+        "s_ff1_i32_b64" => {
+            let lo = b.ctz(a0);
+            let hi = b.ctz(a1);
+            let k32 = b.k(32);
+            let h32 = b.add(hi, k32);
+            let hz = b.eq(a1, z);
+            let all1 = b.k(u32::MAX);
+            let hr = b.sel(hz, all1, h32);
+            let lz = b.eq(a0, z);
+            one32(b.sel(lz, hr, lo), None)
+        }
+        // D = {S1[31:16], S0[15:0]} / {S1[31:16], S0[31:16]}
+        "s_pack_lh_b32_b16" | "s_pack_hh_b32_b16" => {
+            let m = b.k(0xffff);
+            let k16 = b.k(16);
+            let lo = if name == "s_pack_lh_b32_b16" { b.and(a0, m) } else { b.shr(a0, k16) };
+            let mh = b.k(0xffff_0000);
+            let hi = b.and(b0, mh);
+            one32(b.or(lo, hi), None)
+        }
+        // D[2i+1:2i] = S0[i] for i in 0..32; no SCC
+        "s_bitreplicate_b64_b32" => {
+            let spread = |b: &mut B, x: B::V| {
+                let steps: [(u32, u32); 4] = [(8, 0x00ff_00ff), (4, 0x0f0f_0f0f), (2, 0x3333_3333), (1, 0x5555_5555)];
+                let mut x = x;
+                for (sh, m) in steps {
+                    let k = b.k(sh);
+                    let t = b.shl(x, k);
+                    let o = b.or(x, t);
+                    let mk = b.k(m);
+                    x = b.and(o, mk);
+                }
+                let t = b.shl(x, o1);
+                b.or(x, t)
+            };
+            let m = b.k(0xffff);
+            let lo16 = b.and(a0, m);
+            let k16 = b.k(16);
+            let hi16 = b.shr(a0, k16);
+            let l = spread(b, lo16);
+            let h = spread(b, hi16);
+            two(l, h, None)
         }
         "s_pack_ll_b32_b16" => {
             let m = b.k(0xffff);

@@ -105,13 +105,20 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
         let byte = gi.pc.checked_add(4).and_then(|x| x.checked_add(k)).ok_or_else(|| anyhow::anyhow!("table offset overflows"))?;
         // walk the block: constants for d+2/d+3 and the load sites, until the address pair is redefined
         let (mut nr, mut w3): (Option<u32>, Option<u32>) = (None, None);
+        // whether d+2 / d+3 were written in this block after the getpc (then only the in-block value counts)
+        let (mut t2, mut t3) = (false, false);
         let mut sites = vec![];
         let mut desc: Option<(u32, u32)> = None;
         for idx in g + 3..=blk.last {
             let i = &prog.ins[idx];
             let a = regs::access(i).ok_or_else(|| anyhow::anyhow!("register model does not know {}", i.name))?;
-            let is_site = i.enc == Enc::SMEM && (i.w[0] & 0x3f) * 2 == d && ((i.w[0] >> 18) & 0xff) == 0x08;
+            // s_buffer_load_dword / _dwordx2 / x4 / x8 / x16 (SMEM 0x08..=0x0c; r44 k1 adds the multi-dword forms)
+            let is_site = i.enc == Enc::SMEM && (i.w[0] & 0x3f) * 2 == d && (0x08..=0x0c).contains(&((i.w[0] >> 18) & 0xff));
             if is_site {
+                // r44 k1: a word not written in this block may come from constant definitions reaching it from
+                // earlier blocks (scattering_transmittance_system 5-1206: s91 = 0x10005004 at 0xf0, s90 = 0x7c at 0x164)
+                let nr = nr.or_else(|| (!t2).then(|| sole_const_def(prog, &cfg, d + 2, idx)).flatten());
+                let w3 = w3.or_else(|| (!t3).then(|| sole_const_def(prog, &cfg, d + 3, idx)).flatten());
                 let (Some(nr), Some(w3)) = (nr, w3) else {
                     bail!("pc-relative load at {:#x}: NUM_RECORDS/word 3 are not constants", i.pc)
                 };
@@ -125,8 +132,12 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
             } else if a.reads_s(d) || a.reads_s(d + 1) {
                 bail!("code address s[{d}:{}] is read by {} at {:#x}", d + 1, i.name, i.pc);
             }
-            if i.enc == Enc::SOP1 && i.name == "s_mov_b32" && (sdst(i) == d + 2 || sdst(i) == d + 3) {
-                let v = konst(i, i.w[0] & 0xff);
+            t2 |= a.writes_s(d + 2);
+            t3 |= a.writes_s(d + 3);
+            let movk = i.enc == Enc::SOPK && i.name == "s_movk_i32";
+            if (movk || (i.enc == Enc::SOP1 && i.name == "s_mov_b32")) && (sdst(i) == d + 2 || sdst(i) == d + 3) {
+                // r44 k1: `s_movk_i32` (SIMM16 sign-extended) is a constant definition too (5-1210 0x1a8)
+                let v = if movk { Some(i.simm16() as u16 as i16 as i32 as u32) } else { konst(i, i.w[0] & 0xff) };
                 if sdst(i) == d + 2 { nr = v } else { w3 = v }
             } else {
                 if a.writes_s(d + 2) {
@@ -149,6 +160,72 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
     Ok(Some(Plan { tables }))
 }
 
+/// The constant held by SGPR `r` at instruction `use_idx`, by reaching definitions over the CFG: every definition
+/// of `r` that reaches the use is `s_mov_b32 r, K` or `s_movk_i32 r, K` (SIMM16 sign-extended) with the same K, and
+/// the entry value of `r` (user data) does not reach it. Any other write of `r` (e.g. scattering_transmittance_system
+/// 5-1206 reloads s[88:95] by `s_buffer_load_dwordx8` at 0x924), and any instruction the register model does not
+/// know except the VGPR-only `v_movrel*`, counts as an unknown value.
+fn sole_const_def(prog: &Program, cfg: &crate::cfg::Cfg, r: u32, use_idx: usize) -> Option<u32> {
+    const ENTRY: usize = usize::MAX;
+    let def_of = |idx: usize| -> bool {
+        let i = &prog.ins[idx];
+        match regs::access(i) {
+            Some(a) => a.writes_s(r),
+            None => !(i.enc == Enc::VOP1 && i.name.starts_with("v_movrel")),
+        }
+    };
+    let value = |idx: usize| -> Option<u32> {
+        if idx == ENTRY {
+            return None;
+        }
+        let i = &prog.ins[idx];
+        match (i.enc, i.name) {
+            (Enc::SOP1, "s_mov_b32") if sdst(i) == r => konst(i, i.w[0] & 0xff),
+            (Enc::SOPK, "s_movk_i32") if sdst(i) == r => Some(i.simm16() as u16 as i16 as i32 as u32),
+            _ => None,
+        }
+    };
+    let nb = cfg.blocks.len();
+    let last_def: Vec<Option<usize>> =
+        cfg.blocks.iter().map(|b| (b.first..=b.last).rev().find(|&k| def_of(k))).collect();
+    let entry = *cfg.rpo.first()?;
+    let mut ins_: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); nb];
+    ins_[entry].insert(ENTRY);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for &b in &cfg.rpo {
+            let mut inb: BTreeSet<usize> = if b == entry { BTreeSet::from([ENTRY]) } else { BTreeSet::new() };
+            for &p in &cfg.blocks[b].pred {
+                match last_def[p] {
+                    Some(k) => {
+                        inb.insert(k);
+                    }
+                    None => inb.extend(ins_[p].iter().copied()),
+                }
+            }
+            if inb != ins_[b] {
+                ins_[b] = inb;
+                changed = true;
+            }
+        }
+    }
+    let ub = cfg.blocks.iter().position(|b| b.first <= use_idx && use_idx <= b.last)?;
+    let reach = match (cfg.blocks[ub].first..use_idx).rev().find(|&k| def_of(k)) {
+        Some(k) => BTreeSet::from([k]),
+        None => ins_[ub].clone(),
+    };
+    let mut v = None;
+    for d in reach {
+        let x = value(d)?;
+        if v.is_some_and(|y| y != x) {
+            return None;
+        }
+        v = Some(x);
+    }
+    v
+}
+
 /// Forward "may hold a code-base-dependent value" dataflow over the CFG: the address pair from `g` (kept by its
 /// add/addc), and the SCC carry of that pair. Only the add/addc and the recognised `sites` may read them; any
 /// other read on any path (loops included) before a definite redefinition refuses.
@@ -166,6 +243,8 @@ fn unobserved(prog: &Program, cfg: &crate::cfg::Cfg, g: usize, d: u32, sites: &[
             let a = match regs::access(i) {
                 Some(a) => a,
                 None if s == 0 && !scc => continue,
+                // r44 k1: v_movrels/v_movreld/v_movrelsd move VGPRs relative to M0 and touch no other SGPR or SCC
+                None if i.enc == Enc::VOP1 && i.name.starts_with("v_movrel") => continue,
                 None => bail!("register model does not know {} at {:#x} (code address may be live)", i.name, i.pc),
             };
             let allowed = idx == g + 1 || idx == g + 2 || sites.contains(&idx);
@@ -239,6 +318,8 @@ fn lower_site(cx: &mut Ctx<'_>, idx: usize, i: &Inst, t: &Table) -> Result<()> {
     };
     let (w0, w1) = (i.w[0], i.w[1]);
     let sdata = (w0 >> 6) & 0x7f;
+    let count = 1u32 << (((w0 >> 18) & 0xff) - 0x08);
+    ensure!(sdata + count <= 106, "pc-relative load at {:#x} writes past the SGPR file", i.pc);
     let imm = (((w1 & 0x1f_ffff) as i32) << 11 >> 11) as u32;
     let soff = (w1 >> 25) & 0x7f;
     let ty = cx.b.t_u32;
@@ -260,17 +341,29 @@ fn lower_site(cx: &mut Ctx<'_>, idx: usize, i: &Inst, t: &Table) -> Result<()> {
     }
     let mask = cx.b.ku(!3);
     let off = cx.b.bin(op::BITWISE_AND, off, mask);
-    let limit = cx.b.ku(t.num_records);
-    let inside = cx.b.ucmp(op::U_LESS_THAN, off, limit);
     let k2 = cx.b.ku(2);
-    let word = cx.b.bin(op::SHIFT_RIGHT_LOGICAL, off, k2);
+    let word0 = cx.b.bin(op::SHIFT_RIGHT_LOGICAL, off, k2);
     let last = cx.b.ku(n - 1);
     let z = cx.b.ku(0);
-    let clamped = cx.b.emit(op::SELECT, ty, &[inside, word, last]);
-    let p = cx.b.ptr_to(sc::PRIVATE, ty, var, &[clamped]);
-    let v = cx.b.load(ty, p);
-    let v = cx.b.emit(op::SELECT, ty, &[inside, v, z]);
-    cx.set_s(sdata, v);
+    // Dword j of an x2..x16 load reads (offset & !3) + 4j and is range-checked on its own: a dword not wholly below
+    // NUM_RECORDS reads 0 (measured for s_buffer_load_dword/_dwordx4 on RDNA2 gfx1036, AnyPS5 docs/dev/debt/
+    // shader.md "Scalar buffer descriptors"; gfx1013 not measured). `off < NUM_RECORDS - 4j` avoids the wrap of
+    // `off + 4j`; NUM_RECORDS is a dword multiple.
+    for j in 0..count {
+        let v = if 4 * j < t.num_records {
+            let limit = cx.b.ku(t.num_records - 4 * j);
+            let inside = cx.b.ucmp(op::U_LESS_THAN, off, limit);
+            let kj = cx.b.ku(j);
+            let word = cx.b.bin(op::I_ADD, word0, kj);
+            let clamped = cx.b.emit(op::SELECT, ty, &[inside, word, last]);
+            let p = cx.b.ptr_to(sc::PRIVATE, ty, var, &[clamped]);
+            let v = cx.b.load(ty, p);
+            cx.b.emit(op::SELECT, ty, &[inside, v, z])
+        } else {
+            z
+        };
+        cx.set_s(sdata + j, v);
+    }
     Ok(())
 }
 
@@ -321,6 +414,41 @@ mod tests {
     fn other_reads_of_the_code_address_are_refused() {
         let mut c = code();
         c[4] = 0x876a_8324; // s_and_b32 vcc_lo, s36, 3: reads the fake address
+        let b: Vec<u8> = c.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let prog = crate::decode::decode_program_general(&b).unwrap();
+        assert!(plan(&prog).is_err());
+    }
+
+    /// r44 k1 (scattering_transmittance_system 5-1210 shape): V# words set before the getpc (s_mov_b32) and by
+    /// s_movk_i32, an x4 load.
+    fn code_x4() -> Vec<u32> {
+        vec![
+            0xbea7_03ff, 0x1000_5004, // 0x00 s_mov_b32 s39, 0x10005004 (before the getpc)
+            0xbea4_1f00,              // 0x08 s_getpc_b64 s[36:37]
+            0x8024_24ff, 0x0000_0020, // 0x0c s_add_u32 s36, 0x20, s36
+            0x8225_2580,              // 0x14 s_addc_u32 s37, 0, s37
+            0xb026_0010,              // 0x18 s_movk_i32 s38, 0x10
+            0x876a_8337,              // 0x1c s_and_b32 vcc_lo, s55, 3
+            0xf428_0e12, 0xd400_0000, // 0x20 s_buffer_load_dwordx4 s[56:59], s[36:39], vcc_lo
+            0xbf81_0000,              // 0x28 s_endpgm
+            0x4049_0fdb, 0x3fc9_0fdb, 0, 0xbfc9_0fdb, // 0x2c table (= 0x08 + 4 + 0x20)
+        ]
+    }
+
+    #[test]
+    fn x4_table_with_reaching_constant_words_is_proven() {
+        let b: Vec<u8> = code_x4().iter().flat_map(|w| w.to_le_bytes()).collect();
+        let prog = crate::decode::decode_program_general(&b).unwrap();
+        let p = plan(&prog).unwrap().unwrap();
+        let t = &p.tables[0];
+        assert_eq!((t.dst, t.byte, t.num_records, t.word3), (36, 0x2c, 16, 0x1000_5004));
+    }
+
+    #[test]
+    fn a_second_reaching_definition_is_refused() {
+        let mut c = code_x4();
+        // 0x1c: s_mov_b32 s39, s55 instead of the vcc_lo mask: a second, unknown definition of word 3
+        c[6] = 0xbea7_0337;
         let b: Vec<u8> = c.iter().flat_map(|w| w.to_le_bytes()).collect();
         let prog = crate::decode::decode_program_general(&b).unwrap();
         assert!(plan(&prog).is_err());
