@@ -343,7 +343,9 @@ pub fn access(i: &Inst) -> Option<Access> {
             } else if op < 0x100 {
                 2
             } else if op < 0x140 {
-                if CARRY_IN.contains(&n) || READS_DST.contains(&n) { 3 } else { 2 }
+                // Preserve the conservative count for other accumulator forms.
+                let tied_f32 = matches!(n, "v_mac_f32" | "v_fmac_f32");
+                if CARRY_IN.contains(&n) || (READS_DST.contains(&n) && !tied_f32) { 3 } else { 2 }
             } else if (0x180..0x200).contains(&op) {
                 1
             } else if VOP3_TWO.contains(&n) {
@@ -463,9 +465,138 @@ pub fn access(i: &Inst) -> Option<Access> {
                 }
             }
         }
-        Enc::VINTRP => return None,
+        Enc::VINTRP => {
+            // Legacy parameter LDS reads implicitly use M0; the low byte is
+            // a barycentric VGPR in P1/P2 but an immediate selector in MOV.
+            let dst = (w0 >> 18) & 0xff;
+            match n {
+                "v_interp_p1_f32" => a.v(w0 & 0xff, 1),
+                "v_interp_p2_f32" => {
+                    a.v(w0 & 0xff, 1);
+                    a.v(dst, 1); // P1 accumulator, read before the full write
+                }
+                "v_interp_mov_f32" => {}
+                _ => return None,
+            }
+            a.s(crate::decode::M0, 1);
+            a.s(126, 2);
+            a.vw(dst, 1);
+        }
     }
     Some(a)
+}
+
+/// Must-facts over the set C of lanes with an ordinary (non-spill) value in a bank.
+/// `clean` records SGPR pairs M with M ⊆ C. `aliases` records pairs equal to EXEC,
+/// so a full vector write can mark both EXEC and its saved copies clean.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SpillClean {
+    clean: u64,
+    aliases: u64,
+}
+
+impl SpillClean {
+    const EXEC: u64 = 1 << 63;
+
+    fn pair(r: u32) -> u64 {
+        if r % 2 == 0 && (r <= 104 || matches!(r, 106 | 126)) {
+            1 << (r / 2)
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn exec_is_clean(self) -> bool {
+        self.clean & Self::EXEC != 0
+    }
+
+    pub(crate) fn join(&mut self, other: Self, all_clean: bool, other_all_clean: bool) {
+        let a = if all_clean { u64::MAX } else { self.clean };
+        let b = if other_all_clean { u64::MAX } else { other.clean };
+        self.clean = a & b;
+        self.aliases &= other.aliases;
+    }
+
+    pub(crate) fn on_spill_write(&mut self) {
+        self.clean = 0;
+    }
+
+    pub(crate) fn on_inst(&mut self, i: &Inst, full_bank_write: bool) {
+        let Some(a) = access(i) else {
+            *self = Self::default();
+            return;
+        };
+        if full_bank_write {
+            self.clean |= Self::EXEC | self.aliases;
+        }
+        let exec = Self::EXEC;
+        // Unlike Access::swrite, invalidation needs a *may* write set. Include
+        // conditional scalar destinations, and forget all mask facts for
+        // scalar-memory instructions other than modeled loads.
+        let mut writes = a.swrite;
+        match i.enc {
+            Enc::SOP1 | Enc::SOP2 | Enc::SOPK => {
+                writes |= 1u128 << i.sdst7();
+                if wide(i.name) && i.sdst7() < 127 {
+                    writes |= 2u128 << i.sdst7();
+                }
+            }
+            Enc::SMEM if !matches!((i.w[0] >> 18) & 255, 0..=4 | 8..=12) => {
+                *self = Self::default();
+                return;
+            }
+            _ => {}
+        }
+        let mut dirtied = 0;
+        while writes != 0 {
+            let r = writes.trailing_zeros();
+            dirtied |= Self::pair(r & !1);
+            writes &= writes - 1;
+        }
+        let pre = *self;
+        self.clean &= !dirtied;
+        self.aliases &= !dirtied;
+        if dirtied & exec != 0 {
+            self.aliases = 0;
+        }
+
+        let lo = Self::pair(i.w[0] & 255);
+        let hi = Self::pair((i.w[0] >> 8) & 255);
+        let dst = Self::pair(i.sdst7());
+        let known = |mask| pre.clean & mask != 0;
+        let mut mark = |reg, proven| {
+            if proven { self.clean |= reg; }
+        };
+        match i.name {
+            "s_mov_b64" => {
+                mark(dst, known(lo));
+                if dst == exec {
+                    self.aliases = if lo == exec || pre.aliases & lo != 0 {
+                        pre.aliases
+                    } else {
+                        lo
+                    };
+                } else if lo == exec || pre.aliases & lo != 0 {
+                    self.aliases |= dst;
+                }
+            }
+            "s_and_b64" => mark(dst, known(lo) || known(hi)),
+            "s_or_b64" | "s_xor_b64" => mark(dst, known(lo) && known(hi)),
+            "s_andn2_b64" => mark(dst, known(lo)),
+            "s_and_saveexec_b64" if dst != 0 && dst != exec => {
+                mark(dst, known(exec));
+                // SAVEEXEC also defines dst; do not rely on the source's
+                // clean fact when it aliases that destination.
+                mark(exec, (lo != dst && known(lo)) || known(exec));
+            }
+            "s_andn1_saveexec_b64" if dst != 0 && dst != exec => {
+                mark(dst, known(exec));
+                mark(exec, known(exec));
+            }
+            n if n.starts_with("v_cmpx_") => mark(exec, known(exec)),
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
@@ -492,6 +623,53 @@ mod tests {
         assert!(mac.reads_v(17) && mac.reads_s(29) && !mac.writes_v(17));
         let sel = access(&one(&[0x020a_0d05])).unwrap(); // v_cndmask_b32 v5, v5, v6
         assert!(sel.reads_s(106) && sel.reads_s(107) && sel.writes_v(5));
+    }
+
+    #[test]
+    fn vop3_mac_reads_the_tied_accumulator_not_s0() {
+        let src0 = 256 + 2;
+        let src1 = 256 + 3;
+        let a = access(&one(&[0xd51f_0007, src0 | (src1 << 9) | (1 << 30)])).unwrap();
+        assert!(a.reads_v(2) && a.reads_v(3) && a.reads_v(7));
+        assert!(!a.reads_s(0)); // zero in unused SRC2 is not SGPR s0
+    }
+
+    #[test]
+    fn vintrp_reads_barycentrics_and_p2_accumulator_but_mov_uses_a_selector() {
+        let w = 0xc800_0000 | (7 << 18) | (3 << 10);
+        let p1 = access(&one(&[w | 4])).unwrap();
+        let p2 = access(&one(&[w | (1 << 16) | 5])).unwrap();
+        let mov = access(&one(&[w | (2 << 16) | 2])).unwrap();
+        assert!(p1.reads_v(4) && !p1.reads_v(7));
+        assert!(p2.reads_v(5) && p2.reads_v(7));
+        assert_eq!(mov.vread, [0; 2]);
+        for a in [p1, p2, mov] {
+            assert!(
+                a.writes_v(7) && a.reads_s(crate::decode::M0) && a.reads_s(126) && a.reads_s(127)
+            );
+            assert_eq!(a.swrite, 0);
+        }
+    }
+
+    #[test]
+    fn spill_clean_survives_a_restore_but_not_mask_clobber() {
+        let mut m = SpillClean::default();
+        let snapshot = one(&[0xbe84_047e]); // s_mov_b64 s[4:5], exec
+        let restore = one(&[0xbefe_0404]);
+        let unrelated_exec = one(&[0xbefe_0406]);
+        let vec_write = one(&[0x060a_4cf0]);
+
+        m.on_spill_write();
+        m.on_inst(&snapshot, false);
+        m.on_inst(&vec_write, true);
+        m.on_inst(&unrelated_exec, false);
+        assert!(!m.exec_is_clean());
+        m.on_inst(&restore, false);
+        assert!(m.exec_is_clean());
+
+        m.on_inst(&one(&[0xbe85_0380]), false); // s_mov_b32 s5, 0
+        m.on_inst(&restore, false);
+        assert!(!m.exec_is_clean());
     }
 
     #[test]
