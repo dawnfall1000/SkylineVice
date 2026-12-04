@@ -180,18 +180,22 @@ fn alignment_bits(s: Sym) -> u8 {
     }
 }
 
+fn join_sym(a: Sym, b: Sym) -> Sym {
+    match (a, b) {
+        (x, y) if x == y => x,
+        (Sym::Undef, Sym::Aligned(_)) | (Sym::Aligned(_), Sym::Undef) => Sym::Other,
+        (Sym::Aligned(a), Sym::Aligned(b)) => Sym::Aligned(a.min(b)),
+        (Sym::Aligned(a), Sym::Const(b)) | (Sym::Const(b), Sym::Aligned(a)) => Sym::Aligned(a.min(b.trailing_zeros() as u8)),
+        (Sym::Undef, y) => y,
+        (x, Sym::Undef) => x,
+        _ => Sym::Other,
+    }
+}
+
 fn join(a: &mut State, b: &State) -> bool {
     let mut changed = false;
     for k in 0..128 {
-        let n = match (a[k], b[k]) {
-            (x, y) if x == y => x,
-            (Sym::Undef, Sym::Aligned(_)) | (Sym::Aligned(_), Sym::Undef) => Sym::Other,
-            (Sym::Aligned(a), Sym::Aligned(b)) => Sym::Aligned(a.min(b)),
-            (Sym::Aligned(a), Sym::Const(b)) | (Sym::Const(b), Sym::Aligned(a)) => Sym::Aligned(a.min(b.trailing_zeros() as u8)),
-            (Sym::Undef, y) => y,
-            (x, Sym::Undef) => x,
-            _ => Sym::Other,
-        };
+        let n = join_sym(a[k], b[k]);
         if n != a[k] {
             a[k] = n;
             changed = true;
@@ -425,6 +429,52 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
             }
         }
     }
+}
+
+/// Scalar spill slots `(bank VGPR, lane)` -> provenance of the scalar spilled there (r42-h2). Missing = no spill
+/// write reached on this path (joined like an undefined SGPR).
+type Slots = BTreeMap<(u32, u32), Sym>;
+
+/// Proven constant-lane scalar spill ops (instruction index -> `(bank, slot)`, `wave::proven_spill_ops`).
+type SpillOps = BTreeMap<usize, (u32, u32)>;
+
+fn join_slots(a: &mut Slots, b: &Slots) -> bool {
+    let mut changed = false;
+    for (k, &y) in b {
+        let x = a.get(k).copied().unwrap_or(Sym::Undef);
+        let n = join_sym(x, y);
+        if n != x || !a.contains_key(k) {
+            a.insert(*k, n);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// [`step`] plus the spill slots: a proven `v_writelane_b32 vB, sX, K` stores `sX`'s provenance in slot
+/// `(B, K)`, a proven `v_readlane_b32 sY, vB, K` copies it back. The CFG proof (`wave::spill`) guarantees that
+/// every definition reaching such a read is a spill write of that slot, and both instructions ignore EXEC and
+/// move one scalar bit-exactly, so the pair is a plain scalar copy (the same rule as `s_mov_b32`).
+fn step_spill(st: &mut State, slots: &mut Slots, spill: &SpillOps, idx: usize, i: &Inst) {
+    if let Some(&(bank, slot)) = spill.get(&idx) {
+        if i.name == "v_writelane_b32" {
+            let v = match src9(i.vop3_src_raw(0), i.lit()) {
+                Ok(Src::K(lo, _)) => Sym::Const(lo),
+                Ok(Src::S(r)) if r < 128 => st[r as usize],
+                _ => Sym::Other,
+            };
+            slots.insert((bank, slot), v);
+            return;
+        }
+        if i.name == "v_readlane_b32" {
+            let d = (i.w[0] & 0xff) as usize;
+            if d < 128 {
+                st[d] = slots.get(&(bank, slot)).copied().unwrap_or(Sym::Other);
+                return;
+            }
+        }
+    }
+    step(st, idx, i);
 }
 
 /// Number of source operand fields a VOP3 / VOP3P instruction really reads. The unused trailing fields of a
@@ -800,23 +850,26 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     }
     // s_getpc_b64-relative constant-table loads have no descriptor (r34-a1, `pcrel`)
     let code_sites = crate::pcrel::code_sites(prog);
+    // r42-h2: proven constant-lane SGPR spills (`v_writelane`/`v_readlane` private scalars) forward provenance
+    let spill = crate::wave::proven_spill_ops(input.stage, prog, input.wave32);
     // forward dataflow (reaching definitions)
-    let mut state_in: Vec<Option<State>> = vec![None; blocks.len()];
-    state_in[0] = Some(init);
+    let mut state_in: Vec<Option<(State, Slots)>> = vec![None; blocks.len()];
+    state_in[0] = Some((init, Slots::new()));
     let mut work = vec![0usize];
     while let Some(b) = work.pop() {
-        let mut st = state_in[b].unwrap();
+        let (mut st, mut slots) = state_in[b].clone().unwrap();
         for idx in blocks[b].first..=blocks[b].last {
-            step(&mut st, idx, &prog.ins[idx]);
+            step_spill(&mut st, &mut slots, &spill, idx, &prog.ins[idx]);
         }
         for &s in &blocks[b].succ {
             match &mut state_in[s] {
                 None => {
-                    state_in[s] = Some(st);
+                    state_in[s] = Some((st, slots.clone()));
                     work.push(s);
                 }
-                Some(t) => {
-                    if join(t, &st) {
+                Some((t, ts)) => {
+                    let a = join(t, &st);
+                    if join_slots(ts, &slots) | a {
                         work.push(s);
                     }
                 }
@@ -831,7 +884,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut load_blocks = BTreeMap::new();
     let mut ds_m0 = BTreeMap::new();
     for (b, blk) in blocks.iter().enumerate() {
-        let Some(mut st) = state_in[b] else { continue };
+        let Some((mut st, mut slots)) = state_in[b].clone() else { continue };
         for idx in blk.first..=blk.last {
             let i = &prog.ins[idx];
             let enc = match i.enc {
@@ -889,13 +942,16 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
             }
             let mut rd = vec![];
-            value_reads(i, &mut rd);
+            // a proven spill write is a scalar copy into a private slot (like `s_mov_b32`), not a numeric use
+            if !spill.contains_key(&idx) {
+                value_reads(i, &mut rd);
+            }
             for r in rd {
                 if let Sym::Ld(site, _) = st[r as usize] {
                     numeric_loads.insert(site as usize);
                 }
             }
-            step(&mut st, idx, i);
+            step_spill(&mut st, &mut slots, &spill, idx, i);
         }
     }
 
@@ -1603,6 +1659,38 @@ mod tests {
             step(&mut st, idx, i);
         }
         assert_eq!(st[..3], [Sym::Other, Sym::Other, Sym::Ld(0, 2)]);
+    }
+
+    #[test]
+    fn proven_scalar_spill_forwards_descriptor_provenance() {
+        // r42-h2 (weathering PS, e.g. ec8d29ffe142adea @0x510..0x904): S#/T# dwords spilled with
+        // v_writelane_b32 v15, sN, K and reloaded with v_readlane_b32 sM, v15, K keep their source.
+        // s_load_dwordx4 s[4:7], s[0:1], 0; v_writelane v48, s4..s7 @ lanes 32..35;
+        // v_readlane s8..s11 <- v48 @ 32..35; s_endpgm
+        // writelane: src0 = s(4+k), src1 = inline constant 32+k; readlane: src0 = v48 (256+48)
+        let mut words = vec![0xf408_0100u32, 0xfa00_0000];
+        for k in 0..4u32 {
+            words.extend([0xd761_0030, (4 + k) | ((128 + 32 + k) << 9)]);
+        }
+        for k in 0..4u32 {
+            words.extend([0xd760_0008 + k, (256 + 48) | ((128 + 32 + k) << 9)]);
+        }
+        words.push(0xbf81_0000);
+        let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let prog = crate::decode::decode_program_general(&bytes).unwrap();
+        let spill = crate::wave::proven_spill_ops(crate::api::Stage::Pixel, &prog, false);
+        assert_eq!(spill.len(), 8, "{:?}", crate::wave::spill_refusals(crate::api::Stage::Pixel, &prog));
+        let (mut st, mut slots) = ([Sym::Undef; 128], Slots::new());
+        for (idx, i) in prog.ins.iter().enumerate() {
+            step_spill(&mut st, &mut slots, &spill, idx, i);
+        }
+        assert_eq!(st[8..12], [Sym::Ld(0, 0), Sym::Ld(0, 1), Sym::Ld(0, 2), Sym::Ld(0, 3)]);
+        // without the proof the reload is an unknown scalar (the r38 refusal)
+        let (mut st, mut slots) = ([Sym::Undef; 128], Slots::new());
+        for (idx, i) in prog.ins.iter().enumerate() {
+            step_spill(&mut st, &mut slots, &SpillOps::new(), idx, i);
+        }
+        assert_eq!(st[8], Sym::Other);
     }
 
     #[test]
