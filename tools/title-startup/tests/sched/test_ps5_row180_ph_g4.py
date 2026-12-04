@@ -77,7 +77,8 @@ def run(read_elf, read_stock, read_stage):
         raw = bytes.fromhex(original)
         assert read_elf(site + B, len(raw)) == raw == read_stock(site + B, len(raw))
     expected_own = len(g4.KEYED_SITES) + len(g4.ROOT_SITES) + len(g4.ALIAS_SITES) \
-        + len(g4._NESTED_FENCES) + len(g4._C17_FENCES) + len(g4._C16_FENCES) + len(g4._MIP_RETIRE)
+        + len(g4._NESTED_FENCES) + len(g4._C17_FENCES) + len(g4._C16_FENCES) + len(g4._MIP_RETIRE) \
+        + len(g4._COLOR_PICKER_RETIRE)
     assert len(own) == expected_own and len(g4.KEYED_SITES) == 42 and len(g4._C16_FENCES) == 40
     print(f"{len(patches)} non-overlapping cuts ({len(own)} G4) match the original ELF and the stock PE; "
           f"{len(bank._THIRD_ANCHORS)} third-owner anchors checked")

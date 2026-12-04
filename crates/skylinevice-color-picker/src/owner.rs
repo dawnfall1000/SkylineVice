@@ -197,7 +197,8 @@ fn pool(device: &Device, sampled: u32, storage: u32) -> Result<vk::DescriptorPoo
     }?)
 }
 
-fn table_barrier(
+/// Order table access across ColorPicker compute and the independent graphics consumer.
+pub fn table_barrier(
     device: &Device,
     cmd: vk::CommandBuffer,
     table: &vk::DescriptorBufferInfo,

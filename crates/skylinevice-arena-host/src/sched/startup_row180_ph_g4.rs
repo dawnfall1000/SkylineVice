@@ -812,7 +812,8 @@ fn recipe_impl(
         && mips >= 1
         && mips <= full_chain(word(0), word(2));
     let color_picker = color_picker_zero_selector
-        && desc[4..] == [1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
+        && flags == 0x28
+        && desc == [0x30, 0x02, 0x10, 0, 1, 0, 1, 0x1d, 0, 0, 1, 0, 0, 0];
     ensure!(
         word(0) != 0 && word(2) != 0 && (single_level || color_picker),
         "unexpected G4 attachment shape {desc:02x?}"
@@ -1323,7 +1324,78 @@ fn retire_c16_mip_bank(image: usize, caller: usize) -> Result<()> {
 }
 
 const COLOR_PICKER_TARGET_SITE: u32 = 0x0386_B3CB;
+const COLOR_PICKER_DEPTH_SITE: u32 = 0x0386_B3FF;
 const COLOR_PICKER_TARGET_KEY: u32 = 0x000D_000C;
+const COLOR_PICKER_TARGETS: [(u32, usize); 2] = [
+    (COLOR_PICKER_TARGET_SITE, 0x0BED19F0),
+    (COLOR_PICKER_DEPTH_SITE, 0x0BED19F8),
+];
+
+/// The exact G4 ColorPicker attachment or the distinct SAMPLED view of that
+/// same image. Stock reduction reads the wrapper's backing+0x28 at
+/// 013183F4/01318469, not the attachment's body at wrapper+0x20.
+pub(crate) unsafe fn color_picker_target(
+    image: usize, wrapper: usize, pass: u16, sampled: bool,
+) -> Result<Option<crate::startup_reader_chokes::NativeBinding>> {
+    use crate::startup_output::startup_transient_transition::acquire_transient_texture;
+    use crate::startup_reader_chokes::{ImageRole, NativeBinding};
+    if image == 0 || wrapper == 0 { return Ok(None); }
+    let Some(&(site, _)) = COLOR_PICKER_TARGETS.iter()
+        .find(|&&(_, cell)| unsafe { get::<usize>(image + PE, cell) } == wrapper)
+    else { return Ok(None); };
+    let backing: usize = unsafe { get(wrapper, 8) };
+    let published = PUBLISHED.lock().ok().context("G4 keyed registry poisoned")?;
+    if !published.get(&(image, site, 0)).is_some_and(|p| p.backing == backing) {
+        return Ok(None);
+    }
+    let texture = unsafe { acquire_transient_texture(image as *const u8, backing, pass) }?;
+    let engine_format = if site == COLOR_PICKER_DEPTH_SITE { 0x37 } else { 0x1d };
+    ensure!(
+        (texture.first_pass, texture.last_pass) == (0xc, 0xd)
+            && unsafe { get::<[u16; 3]>(backing, 0x38) } == [560, 16, 1]
+            && unsafe { get::<[u8; 2]>(backing, 0x3e) } == [1, engine_format]
+            && unsafe { get::<u8>(backing, 0x42) } == 1,
+        "ColorPicker target shape or lifetime changed"
+    );
+    let view = if sampled { texture.views.sampled } else { texture.views.attachment }
+        .context("ColorPicker requested view is not published")?;
+    let (role, format, aspect, attachment) = if site == COLOR_PICKER_DEPTH_SITE {
+        (ImageRole::Depth, vk::Format::D16_UNORM, vk::ImageAspectFlags::DEPTH,
+            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
+    } else {
+        (ImageRole::Color, vk::Format::R8G8B8A8_SRGB, vk::ImageAspectFlags::COLOR,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT)
+    };
+    Ok(Some(NativeBinding::Image {
+        owner: "ColorPicker G4", role, image: texture.image, view, format,
+        extent: vk::Extent3D { width: 560, height: 16, depth: 1 },
+        usage: attachment | vk::ImageUsageFlags::SAMPLED,
+        range: vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(1).layer_count(1),
+        // Attachment clear is a separate stock operation at 01317DFF; do not
+        // invent it as a lazy creation clear on the sampling path.
+        clear: None,
+        lease: texture.lease,
+    }))
+}
+
+/// Called before 039CED50 unlinks this wrapper and stock clears its cell.
+fn retire_color_picker_target(image: usize, site: u32, backing: Option<usize>) -> Result<bool> {
+    use crate::startup_output::startup_transient_transition::TEXTURES;
+    let mut published = PUBLISHED.lock().ok().context("G4 keyed registry poisoned")?;
+    let key = (image, site, 0);
+    let Some(old) = published.get(&key) else { return Ok(false); };
+    if let Some(backing) = backing {
+        ensure!(old.backing == backing, "ColorPicker release does not match the live backing");
+    }
+    let retired = TEXTURES.lock().ok().context("transient owner lock poisoned")?
+        .remove(&(image, old.backing));
+    published.remove(&key);
+    drop(published);
+    if let Some(texture) = retired {
+        crate::startup_reader_chokes::forget_vk_image(image, texture.image)?;
+    }
+    Ok(true)
+}
 
 /// Default for `SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET` when unset. Stays `false`
 /// until the title's own raster writes (0131810A -> 013191B0 receiver vslot +30)
@@ -1367,6 +1439,25 @@ pub unsafe extern "sysv64" fn skylinevice_ph_g4_keyed_root(
         });
         return result.unwrap_or(REJECT);
     }
+    if let Some(i) = [0x0386_b46e, 0x0386_b480].iter().position(|&cut| cut == site) {
+        let result = std::panic::catch_unwind(|| -> Result<()> {
+            let (producer, cell) = COLOR_PICKER_TARGETS[i];
+            // Checked call sites: stock loaded RDI from exactly this cell.
+            let wrapper = unsafe { get::<usize>(frame, frame::RDI) };
+            ensure!(wrapper != 0 && wrapper == unsafe { get::<usize>(image + PE, cell) },
+                "ColorPicker release receiver changed");
+            retire_color_picker_target(image, producer, Some(unsafe { get(wrapper, 8) }))?;
+            Ok(())
+        });
+        return match result {
+            Ok(Ok(())) => STOCK, // keep the original release, cell clear and exact return
+            Ok(Err(error)) => {
+                eprintln!("SkylineVice ColorPicker target release at {site:#x}: {error:#}");
+                REJECT
+            }
+            Err(_) => REJECT,
+        };
+    }
     // Creation of the exact 560x16 pair is verified, but the raster work
     // before CS_Reduction still lacks a verified native pipeline. A texture
     // allocation alone is not evidence that the sampled targets contain it.
@@ -1383,6 +1474,15 @@ unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_colo
         let Some((key, desc, clear)) = admit_keyed(image, entry, frame, rbp) else {
             return STOCK;
         };
+        if site == COLOR_PICKER_TARGET_SITE && key == COLOR_PICKER_TARGET_KEY && !arm_color_picker {
+            if crate::startup_witness_trace::enabled()
+                && crate::startup_witness_trace::first("color_picker_target_disarmed", u64::from(site))
+            {
+                crate::startup_witness_trace::emit("m2", site, "color_picker_target_disarmed",
+                    format_args!("key={key:#x} desc={desc:02x?} reason=raster_recorder_not_armed"));
+            }
+            return STOCK;
+        }
         let selected = if arm_color_picker && site == COLOR_PICKER_TARGET_SITE && key == COLOR_PICKER_TARGET_KEY {
             recipe_impl(desc, entry.flags, clear, true)
         } else {
@@ -1397,7 +1497,13 @@ unsafe fn keyed_root(image: usize, site: u32, frame: usize, rbp: usize, arm_colo
                 return STOCK;
             }
         };
-        let wrapper = run_stock(image, entry, frame);
+        let wrapper = if site == COLOR_PICKER_DEPTH_SITE && key == COLOR_PICKER_TARGET_KEY {
+            crate::startup_prim_keyedtarget::with_g4_color_picker_depth_replay(image, || {
+                run_stock(image, entry, frame)
+            })
+        } else {
+            run_stock(image, entry, frame)
+        };
         (frame as *mut u8)
             .add(frame::RAX)
             .cast::<u64>()
@@ -1622,7 +1728,16 @@ pub(crate) fn retire_c17_device() -> bool {
         let images: Vec<_> = buffers.roots.keys().filter(|key| key.2 == C17_ROOT).map(|key| key.0).collect();
         images.into_iter().filter_map(|image| buffers.retire_c17(image)).collect::<Vec<_>>()
     };
-    !roots.is_empty()
+    let images: Vec<_> = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()).keys()
+        .filter_map(|&(image, site, _)| COLOR_PICKER_TARGETS.iter()
+            .any(|&(producer, _)| site == producer).then_some((image, site)))
+        .collect();
+    for &(image, site) in &images {
+        if let Err(error) = retire_color_picker_target(image, site, None) {
+            eprintln!("SkylineVice retire ColorPicker target {site:#x}: {error:#}");
+        }
+    }
+    !roots.is_empty() || !images.is_empty()
 }
 
 /// G4 C17's shared fence dispatcher. All addresses are ELF VAs. The producer

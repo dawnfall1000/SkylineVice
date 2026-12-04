@@ -19,9 +19,9 @@
 //! run before the cut, so an empty queue never reaches native code and does
 //! exactly what stock does (nothing). Native code reads the receiver arrays,
 //! copies them to a fence-retained host-visible buffer, and records the two
-//! compute programs from `skylinevice-color-picker` against:
+//! compute programs against:
 //! * colour / depth: the native attachments behind the view records in
-//!   `0BED19F0 / 0BED19F8` (resolved by the shared reader choke);
+//!   `0BED19F0 / 0BED19F8` (the G4 registry's sampleable views, not its attachment views);
 //! * table: the C17 typed root `0BED1A20` (device-local, 8964 dwords) owned by
 //!   the G4 typed-buffer owner (guest cells stay null).
 //!
@@ -37,7 +37,9 @@ use crate::startup_reader_chokes::{self as chokes, ImageRole, ImageUse, NativeBi
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
-use skylinevice_color_picker::owner::{Package, Pipelines, ReductionInputs, SetPickedInputs};
+use skylinevice_color_picker::owner::{Package, Pipelines, ReductionInputs};
+#[path = "startup_color_picker_fixed.rs"]
+mod fixed;
 use skylinevice_color_picker::{
     MAX_REQUESTS, MAX_TILES, Program, RECORD_DWORDS, REDUCTION_STAGE, SET_PICKED_STAGE,
     TABLE_DWORDS, verify_stage,
@@ -75,6 +77,11 @@ const CTX_WORK: usize = 0x12124; // u8, set by the stock dispatch path
 
 static RECORDER: OnceLock<DeferredRecorder> = OnceLock::new();
 static PIPELINES: Mutex<Option<(u64, Arc<Pipelines>)>> = Mutex::new(None);
+
+pub(crate) fn retire_device() -> bool {
+    let reduction = PIPELINES.lock().unwrap_or_else(|e| e.into_inner()).take().is_some();
+    fixed::retire_device() | reduction
+}
 
 pub(crate) fn register_recorder(rec: DeferredRecorder) -> Result<()> {
     RECORDER
@@ -256,11 +263,12 @@ unsafe fn resolve_targets(image: usize, reduction: bool) -> Result<Resolved> {
     let attach = |va: usize| -> Result<NativeBinding> {
         let view = unsafe { cell::<usize>(image, va) };
         ensure!(view != 0, "ColorPicker view cell {va:#x} is null");
-        let binding = chokes::resolve_attachment(image, view).with_context(|| {
-            format!(
-                "ColorPicker target view {view:#x} ({va:#x}) has no native owner \
-                 (check SKYLINEVICE_ARM_G4_COLOR_PICKER_TARGET and target publication)"
-            )
+        // The callback sets engine pass 0x0c at 01317BD9 and has not advanced
+        // it at 013182FD; G4 owns the pair within the key's [12,13] interval.
+        let binding = unsafe {
+            crate::sched::startup_row180_ph_g4::color_picker_target(image, view, 0x0c, true)
+        }?.with_context(|| {
+            format!("ColorPicker target view {view:#x} ({va:#x}) has no native G4 owner")
         })?;
         let NativeBinding::Image { role: got, format, extent, usage, range, .. } = &binding else {
             bail!("ColorPicker target {va:#x} resolved to a buffer");
@@ -331,18 +339,25 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
         unsafe { std::slice::from_raw_parts((recv + RECV_REQUESTS) as *const u8, count as usize * 8) }.to_vec()
     };
     let requests = request_buffer(&upload)?;
+    // Build before entering the recording callback: pipeline creation borrows
+    // the startup device, whose owner may also drive the recording.
+    let mut fixed_dispatch = if reduction {
+        None
+    } else {
+        Some((fixed::pipeline(&verified.ready)?, fixed::params(count)?))
+    };
     let mut once = Some(requests);
     let (table, table_size) = (resolved.table.handle(), resolved.table.size);
     ensure!(
         record(image, ctx, &mut |rec| {
             (rec.retain)(resolved.table.clone())?;
             let requests = once.take().context("ColorPicker recorder repeated")?;
-            let pipes = pipelines(rec.device)?;
             let table_info = vk::DescriptorBufferInfo::default().buffer(table).range(table_size);
-            let req_info = vk::DescriptorBufferInfo::default()
-                .buffer(requests.handle())
-                .range(upload.len() as u64);
             if reduction {
+                let pipes = pipelines(rec.device)?;
+                let req_info = vk::DescriptorBufferInfo::default()
+                    .buffer(requests.handle())
+                    .range(upload.len() as u64);
                 let (Some(color), Some(depth)) = (&resolved.color, &resolved.depth) else {
                     bail!("ColorPicker reduction has no targets");
                 };
@@ -375,10 +390,8 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
                 pipes.record_reduction(rec.command, &package, &inputs, count)?;
                 (rec.retain)(Arc::new(Holder { _package: package, _requests: requests }))?;
             } else {
-                let inputs = SetPickedInputs { requests: req_info, table: table_info };
-                let package = pipes.set_picked_package(&inputs)?;
-                pipes.record_set_picked(rec.command, &package, &inputs, count)?;
-                (rec.retain)(Arc::new(Holder { _package: package, _requests: requests }))?;
+                let (pipe, params) = fixed_dispatch.take().context("ColorPicker fixed recorder repeated")?;
+                fixed::record(rec, &pipe, requests, params, table_info, count)?;
             }
             Ok(())
         })?,
