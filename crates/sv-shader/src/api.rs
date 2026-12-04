@@ -206,6 +206,12 @@ pub enum BindingDetail {
     /// Plain read-only SSBO: a u32 live entry count followed by one native u32 stride (bytes)
     /// per live entry of `array_binding` in the same set.
     RuntimeBufferStrides { array_binding: u32 },
+    /// A sampled-image descriptor array backed by engine image views, ordered by T# slot.
+    /// Requires runtimeDescriptorArray and shaderSampledImageArrayNonUniformIndexing.
+    RuntimeSampledImageArray { entry_bytes: u32 },
+    /// A read-only SSBO containing one u32: the number of live views in `array_binding`.
+    /// Element zero of the descriptor array must be valid even when this count is zero.
+    RuntimeSampledImageCount { array_binding: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
