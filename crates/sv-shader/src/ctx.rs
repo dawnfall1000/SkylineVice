@@ -786,7 +786,9 @@ impl<'a> Ctx<'a> {
     /// u32 0/1: this lane's bit of SGPR pair `pair`.
     pub fn mask_bit(&mut self, pair: u32) -> u32 {
         if self.projects_wave() {
-            if !self.projection.bits.contains(&pair) {
+            // r52-v6: or the EXEC walk proved this mask op's operands projected on every path (`ExecPlan::mask_ops`)
+            let walked = self.exec_plan().is_some_and(|p| p.walked && p.mask_ops.contains(&self.cur));
+            if !self.projection.bits.contains(&pair) && !walked {
                 self.projection_failure(format!("s{pair} is not a proven projected mask"));
             }
             return self.load_s_raw(pair);

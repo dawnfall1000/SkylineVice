@@ -558,6 +558,10 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         return Err((0, "mask expression BDD exceeded its node cap".into()));
     }
     w.plan.covered_banks = w.banks.iter().copied().filter(|b| !w.bank_fail.contains(b)).collect();
+    // r52-v6: the lowering follows one decision per instruction (`exec::lower`, `Ctx::s`, `Ctx::mask_bit`)
+    if let Some(&j) = w.plan.mask_ops.intersection(&w.plan.numeric_ok).next() {
+        return Err((j, format!("{}: lane-mask algebra on one walked path and a numeric read on another", ins[j].name)));
+    }
     w.plan.walked = true;
     Ok(w)
 }
@@ -637,6 +641,11 @@ fn numeric_sgpr_operands(i: &Inst) -> Vec<u32> {
         _ => {}
     }
     out
+}
+
+/// r52-v6: `r` is the low word of a pair operand of the 64-bit lane-mask op `i`.
+fn mask_operand(i: &Inst, r: u32) -> bool {
+    decode_op(i).is_some_and(|(_, _, x, y)| [x, y].contains(&Some(Opnd::Pair(r))))
 }
 
 /// r52-v6: instruction `i` reads SGPR `r` only as a number: an explicit numeric operand of a vector instruction that
@@ -1680,6 +1689,13 @@ impl Walker<'_> {
                 // as a number: the walk proves that read (`numeric_ok`) and THEN's predicated mask store kept the
                 // number in every ELSE invocation (`Ctx::store_projected_mask` selects on the arm)
                 if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r).is_none() && class(t, r).is_some() && numeric_only_read(&self.ins[j], r) {
+                    continue;
+                }
+                // r52-v6: the converse, a mask at the ELSE entry that THEN turned into a number, read by ELSE lane-mask
+                // algebra the walk claimed (`mask_ops`, from the ELSE entry state): the lowering reads the pair through
+                // `Ctx::mask_bit`, which trusts that claim, and THEN's predicated numeric write kept the mask bit in
+                // every ELSE invocation
+                if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r).is_some() && class(t, r).is_none() && self.plan.mask_ops.contains(&j) && (mask_operand(&self.ins[j], r) || (r % 2 == 1 && mask_operand(&self.ins[j], r - 1))) {
                     continue;
                 }
                 if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r) != class(t, r) {
