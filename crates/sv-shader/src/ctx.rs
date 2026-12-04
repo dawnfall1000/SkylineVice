@@ -21,6 +21,13 @@ struct WaveProjectionState {
     bad: Option<(usize, String)>,
 }
 
+/// Which word of a projected 64-bit lane mask a scalar spill slot carries (the lane bit lives in the low word).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SpillWord {
+    Lo,
+    Hi,
+}
+
 pub const VCC: u32 = 106;
 pub const M0: u32 = 124;
 pub const NULL: u32 = 125;
@@ -42,6 +49,9 @@ pub struct Ctx<'a> {
     /// Live-lane mask at entry (uniform u32 ids) — EXEC writes are clipped to it in the Subgroup model.
     live: (u32, u32),
     projection: WaveProjectionState,
+    quad_probe: Option<u32>,
+    /// Scalar spill slots currently holding one word of a projected lane mask.
+    spill_masks: HashMap<(u32, u32), SpillWord>,
     // workgroup-model exchange state
     wave_tmp: u32,
     lane_tmp: u32,
@@ -89,6 +99,8 @@ impl<'a> Ctx<'a> {
             lane: 0,
             live: (0, 0),
             projection: WaveProjectionState::default(),
+            quad_probe: None,
+            spill_masks: HashMap::new(),
             wave_tmp: 0,
             lane_tmp: 0,
             par_b: 0,
@@ -272,7 +284,7 @@ impl<'a> Ctx<'a> {
         self.projection.words.remove(&reg);
     }
 
-    fn store_projected_mask(&mut self, pair: u32, bit: u32) {
+    pub(crate) fn store_projected_mask(&mut self, pair: u32, bit: u32) {
         if pair == NULL { return; }
         if pair >= 127 || (pair == EXEC - 1 && !self.wave32) {
             self.projection_failure("unsupported projected mask destination overlaps special registers");
@@ -289,16 +301,48 @@ impl<'a> Ctx<'a> {
         self.b.store(id, bit);
     }
 
+    pub(crate) fn is_projected_mask(&self, pair: u32) -> bool {
+        self.projection.bits.contains(&pair)
+    }
+
+    /// SCC after a 64-bit mask op is the wave-wide "result nonzero" flag: unavailable in the lane-local model.
+    pub(crate) fn mark_scc_wave_wide(&mut self) {
+        self.projection.scc_unavailable = true;
+    }
+
+    /// A mask op that writes EXEC before the WQM restore, or reads EXEC inside the helper-expanded region, is not
+    /// the proven shape. Returns true (and records the failure) in that case.
+    pub(crate) fn wqm_hazard(&mut self, idx: usize, writes_exec: bool, reads_exec: bool) -> bool {
+        let Some(w) = self.projection.plan.as_ref().and_then(|p| p.wqm) else { return false };
+        let inside = (w.expand + 1..w.restore).contains(&idx);
+        if (writes_exec && idx < w.restore) || (reads_exec && inside) {
+            self.projection_failure("mask op touches EXEC inside the fragment WQM region");
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn erase_exec_skips(&self) -> bool {
         self.projection.plan.as_ref().is_some_and(|p| p.erase_exec_skips)
     }
 
     pub(crate) fn lower_wave_step(&mut self, idx: usize, i: &Inst) -> bool {
         let wqm = self.projection.plan.as_ref().and_then(|p| p.wqm);
-        if wqm.is_some_and(|w| idx == w.expand) {
+        let extended = wqm.is_some_and(|w| w.restore == w.expand);
+        if extended && i.name == "s_wqm_b64" && idx != wqm.map_or(0, |w| w.expand) {
+            // re-expansion of the entry EXEC (proven in `exec::prove`): every quad invocation enabled
+            self.projection.scc_unavailable = true;
+            let one = self.b.ku(1);
+            self.store_projected_mask(i.sdst7(), one);
+        } else if wqm.is_some_and(|w| idx == w.expand) {
             // Vulkan's helper invocations run the read-only region unconditionally;
             // their flags are not synthesized from subgroup ballots.
             self.projection.scc_unavailable = true;
+            if wqm.is_some_and(|w| w.restore == w.expand) {
+                // whole-quad EXEC for the rest of the program: every quad invocation is enabled
+                let one = self.b.ku(1);
+                self.store_projected_mask(EXEC, one);
+            }
         } else if let Some(wqm) = wqm.filter(|w| idx == w.save || idx == w.restore) {
             let (src, dst) = if idx == wqm.save { (EXEC, wqm.saved) } else { (wqm.saved, EXEC) };
             let bit = self.mask_bit(src);
@@ -318,6 +362,8 @@ impl<'a> Ctx<'a> {
             }
             let bit = self.mask_bit(src);
             self.store_projected_mask(i.sdst7(), bit);
+        } else if self.projects_wave() && !self.wave32 && crate::exec::lower(self, idx, i).unwrap_or(false) {
+            // scalar mask algebra on lane bits (crate::exec)
         } else {
             return false;
         }
@@ -328,9 +374,58 @@ impl<'a> Ctx<'a> {
         self.load_s_raw(0x10000 + bank * 64 + slot)
     }
 
-    pub(crate) fn set_spill(&mut self, bank: u32, slot: u32, value: u32) {
+    /// `v_writelane` spill of SGPR `r` when it is a word of a projected mask: the private slot keeps this
+    /// invocation's lane bit (or the unused high word) and remembers which word it is.
+    pub(crate) fn spill_mask_word(&mut self, bank: u32, slot: u32, r: u32) -> bool {
+        let kind = if self.projection.bits.contains(&r) {
+            SpillWord::Lo
+        } else if r > 0 && r % 2 == 1 && self.projection.bits.contains(&(r - 1)) {
+            SpillWord::Hi
+        } else {
+            return false;
+        };
+        let value = self.load_s_raw(r);
         let id = self.sreg(0x10000 + bank * 64 + slot);
         self.b.store(id, value);
+        self.spill_masks.insert((bank, slot), kind);
+        true
+    }
+
+    /// `v_readlane` reload into SGPR `dst`: a slot that holds a mask word re-establishes the projected pair.
+    pub(crate) fn spill_read_into(&mut self, bank: u32, slot: u32, dst: u32) {
+        let value = self.spill(bank, slot);
+        match self.spill_masks.get(&(bank, slot)).copied() {
+            Some(SpillWord::Lo) if dst % 2 == 0 && dst < 105 => self.store_projected_mask(dst, value),
+            Some(SpillWord::Hi) if dst % 2 == 1 && self.projection.bits.contains(&(dst - 1)) => {}
+            Some(_) => self.projection_failure("mask spill word reloaded into an unpaired register"),
+            None => self.set_s(dst, value),
+        }
+    }
+
+    pub(crate) fn set_spill(&mut self, bank: u32, slot: u32, value: u32) {
+        self.spill_masks.remove(&(bank, slot));
+        let id = self.sreg(0x10000 + bank * 64 + slot);
+        self.b.store(id, value);
+    }
+
+    /// The subgroup invocation id used only to find this invocation's slot inside its quad (identity comparisons
+    /// against `QuadBroadcast(lane, k)`); allowed in the projected model because the number is never observed.
+    pub(crate) fn quad_probe_lane(&mut self) -> u32 {
+        if let Some(l) = self.quad_probe {
+            return l;
+        }
+        if !self.projects_wave() {
+            return self.lane;
+        }
+        let t = self.b.t_u32;
+        self.b.capability(cap::GROUP_NON_UNIFORM);
+        let sl = self.builtin_var(builtin::SUBGROUP_LOCAL_INVOCATION_ID, sc::INPUT, t);
+        if self.input.stage == crate::api::Stage::Pixel {
+            self.b.decorate(sl, deco::FLAT, &[]);
+        }
+        let l = self.b.load(t, sl);
+        self.quad_probe = Some(l);
+        l
     }
 
     pub fn lane_id(&mut self) -> u32 {

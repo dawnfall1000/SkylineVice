@@ -50,7 +50,8 @@ impl InstLower for Alu {
                 _ => {}
             }
             if let Some((tag, ctrl)) = i.dpp_sdwa() {
-                if cx.input.stage == Stage::Pixel && matches!(tag, 233 | 234 | 250) {
+                let projected_quad = tag == 250 && cx.projects_wave() && (ctrl >> 8) & 511 <= 0xff;
+                if cx.input.stage == Stage::Pixel && matches!(tag, 233 | 234 | 250) && !projected_quad {
                     return Err(cx.unsupported(
                         idx,
                         "fragment DPP requires a full-quad participation contract",
@@ -430,7 +431,8 @@ struct Transfer {
 fn pixel_quad(cx: &mut Ctx, ctrl: u32, raw: u32, bound: bool, fetch_inactive: bool) -> Transfer {
     cx.b.capability(cap::GROUP_NON_UNIFORM);
     cx.b.capability(cap::GROUP_NON_UNIFORM_QUAD);
-    let lane = cx.lane_id();
+    // Only identity comparisons of the quad members' lane ids; the number itself is not observed.
+    let lane = cx.quad_probe_lane();
     let active = cx.lane_active();
     let active = cx.b.bool_u(active);
     let scope = cx.b.k(SCOPE_SUBGROUP);
