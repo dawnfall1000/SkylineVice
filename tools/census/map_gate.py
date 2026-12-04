@@ -1,4 +1,4 @@
-"""Report unresolved menu gate rows from the r24/r25/r26 master census."""
+"""Report unresolved menu gate rows from a merged census."""
 
 import argparse
 from collections import Counter
@@ -18,7 +18,8 @@ def main():
     if not rows:
         print('MAP GATE: master gate table is empty')
         return 1
-    menu = [r for r in rows if r.get('scope') != 'probe' and r['pkg'] != 'w1'
+    menu = [r for r in rows if r.get('scope') not in ('probe', 'forecast')
+            and not (r['pkg'] == 'w1' and not r.get('scope'))
             and r['fix_status'] != 'offmenu' and r.get('reached_on_menu') != 'no']
     if not menu:
         print('MAP GATE: master gate table contains no menu-path rows')
@@ -29,7 +30,7 @@ def main():
     cut_only = sum(r.get('scope') == 'candidate' for r in blockers)
     print(f'MAP GATE: {len(menu)} menu gate rows; {len(blockers)} open '
           f'({cut_only} cut-only candidates); {len(witness)} witness-only; '
-          f'{len(rows) - len(menu)} off-menu/probe audit rows excluded')
+          f'{len(rows) - len(menu)} off-menu/audit rows excluded')
     for pkg, count in sorted(Counter(r['pkg'] for r in blockers).items()):
         print(f'  {pkg}: {count} open')
     for r in (blockers or witness)[:40]:
