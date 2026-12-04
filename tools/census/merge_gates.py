@@ -15,7 +15,7 @@ DECISIONS = Path(__file__).with_name('r26_witness_decisions.json')
 COLS = ('pkg root site_elf function kind owner condition stock_evidence '
         'observed_or_static fix_status note reached_on_menu source scope '
         'history prior_status source_kind witness_state witness_evidence').split()
-TABLE = re.compile(r'r(2[4-9]|3[0-2])-gates-([gcwstuvy]\d+)\.tsv\Z')
+TABLE = re.compile(r'r(2[4-9]|3[0-2])-gates-([gcwstuvxy]\d+)\.tsv\Z')
 PROBE_TABLES = {'r25-gates-w1.tsv', 'r26-gates-s14.tsv'}
 FORECAST_TABLES = {'r29-gates-v7.tsv'}
 HEX = re.compile(r'(?:0x)?[0-9a-f]{1,8}\Z', re.I)
@@ -261,7 +261,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--census', type=Path, default=CENSUS)
     parser.add_argument('--master', type=Path)
-    parser.add_argument('--witness', type=Path)
+    witness_mode = parser.add_mutually_exclusive_group()
+    witness_mode.add_argument('--witness', type=Path)
+    witness_mode.add_argument('--without-witness', action='store_true',
+                              help='recover a partial census without replaying missing witness evidence')
     parser.add_argument('--decisions', type=Path, action='append')
     parser.add_argument('--historical-decisions', type=Path, action='append', nargs=2,
                         metavar=('DECISIONS', 'WITNESS'), default=[],
@@ -277,7 +280,13 @@ def main():
         parser.error('missing r30 inputs: ' + ', '.join(sorted(missing)))
     if missing and (master.name.startswith('r30-') or len(missing) < 6):
         print('r30 snapshot: missing ' + ', '.join(sorted(missing)))
-    by_site, by_tag = witness_index(args.witness or args.census / WITNESS)
+    if args.without_witness:
+        if args.decisions or args.historical_decisions:
+            parser.error('--without-witness cannot apply reviewed decisions')
+        print('PARTIAL RECOVERY: no witness index or reviewed decisions applied')
+        by_site, by_tag = defaultdict(list), defaultdict(list)
+    else:
+        by_site, by_tag = witness_index(args.witness or args.census / WITNESS)
     source = list(source_rows(tables))
     shadow_owner_reported = any(row['source'] == 'r30-gates-w1.tsv' and row['scope'] == 'gate'
                                 and site(row['site_elf']) == '0642EE76' for row in source)
@@ -289,7 +298,8 @@ def main():
         empty = {f'r30-gates-w{i}.tsv' for i in range(1, 7)} - {row['source'] for row in source}
         if empty:
             parser.error('empty r30 inputs: ' + ', '.join(sorted(empty)))
-    decisions = args.decisions or ([] if args.historical_decisions else [DECISIONS])
+    decisions = [] if args.without_witness else (
+        args.decisions or ([] if args.historical_decisions else [DECISIONS]))
     rows = reconcile(source, by_site, by_tag, decisions, args.historical_decisions,
                      tolerant=args.tolerant)
     write_table(master, COLS, rows)
