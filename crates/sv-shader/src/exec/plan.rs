@@ -103,6 +103,8 @@ pub(crate) struct LoopDef {
     /// The back edge's condition and its jump sense (`None` for `s_branch`): the invocation iterates again when the
     /// branch is taken.
     pub cond: Option<BreakDef>,
+    /// Per-invocation trip counts (the one-lane-wave model); `false`: every invocation iterates alike.
+    pub lane_local: bool,
 }
 
 /// A conditional branch that leaves (or re-enters) a loop.
@@ -124,8 +126,9 @@ impl ExecPlan {
         let per_lane = self.preds.values().filter(|p| p.per_lane).count();
         let diamonds = self.preds.values().filter(|p| p.else_arm.is_some()).count();
         format!(
-            "exec plan: {} per-lane loops ({} breaks), {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies",
+            "exec plan: {} loops ({} per-lane; {} breaks), {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies",
             self.loops.len(),
+            self.loops.values().filter(|l| l.lane_local).count(),
             self.breaks.len(),
             self.erased.len(),
             self.preds.len(),
@@ -1014,7 +1017,7 @@ impl Walker<'_> {
                     break;
                 }
             }
-            self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond });
+            self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond, lane_local });
             self.plan.back_edges.insert(b, h);
             result = Ok(Some((x, xs)));
             break;
@@ -1833,6 +1836,36 @@ mod tests {
         w[5] = 0xbf80_0000; // s_nop instead of the EXEC := live restore: the export runs under the old EXEC
         let err = plan(&w).unwrap_err();
         assert!(err.1.contains("kill exit"), "{err:?}");
+    }
+
+    /// s_mov_b64 s[4:5], exec; v_mov v1, 0; L: v_add_nc_u32 v1, 1, v1; v_cmpx_gt_u32 exec, 5, v1;
+    /// s_cbranch_execnz L; s_mov_b64 exec, s[4:5]; s_endpgm
+    const LANE_LOOP: [u32; 7] = [0xbe84_047e, 0x7e02_0280, 0x4a02_0281, 0x7da8_0285, 0xbf89_fffd, 0xbefe_0404, END];
+
+    #[test]
+    fn exec_driven_loop_is_a_per_lane_loop() {
+        let pl = plan(&LANE_LOOP).expect("per-lane loop planned");
+        let l = pl.loops.get(&2).expect("loop header at the v_add");
+        assert!(l.lane_local && !l.always && l.back == 4);
+        assert_eq!(pl.back_edges.get(&4), Some(&2));
+        // after the loop the exit EXEC is zero, so the restore `s_mov exec, s[4:5]` is a plain mask move
+        assert!(pl.breaks.is_empty());
+    }
+
+    #[test]
+    fn loop_without_a_conditional_exit_is_refused() {
+        let mut w = LANE_LOOP;
+        w[4] = 0xbf82_fffd; // s_branch L
+        let err = plan(&w).unwrap_err();
+        assert!(err.1.contains("no conditional exit"), "{err:?}");
+    }
+
+    /// s_mov_b32 s0, 0; L: s_add_i32 s0, s0, 1; s_cmp_lt_i32 s0, 8; s_cbranch_scc1 L; s_endpgm
+    #[test]
+    fn scalar_counter_loop_is_uniform() {
+        let pl = plan(&[0xbe80_0380, 0x8100_8100, 0xbf04_8800, 0xbf85_fffd, END]).expect("uniform loop planned");
+        let l = pl.loops.get(&1).expect("loop header at the s_add");
+        assert!(!l.lane_local && l.cond.is_some_and(|c| c.src == CondSrc::Scc && c.jump_nz));
     }
 
     #[test]

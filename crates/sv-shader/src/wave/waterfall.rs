@@ -66,3 +66,25 @@ pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::decode_program_general;
+
+    fn prog(words: &[u32]) -> Program {
+        decode_program_general(&words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>()).unwrap()
+    }
+
+    const END: u32 = 0xbf81_0000;
+
+    #[test]
+    fn readfirstlane_followed_by_the_equality_cmpx_is_a_waterfall_head() {
+        // v_readfirstlane_b32 s13, v49; v_cmpx_eq_u32 exec, s13, v49 (1-86 @0x1334)
+        assert!(waterfall_read(&prog(&[0x7e1a_0531, 0x7da4_620d, END]), 0));
+        // the source VGPR changes in between: not a waterfall head
+        assert!(!waterfall_read(&prog(&[0x7e1a_0531, 0x7e62_0280, 0x7da4_620d, END]), 0));
+        // no compare at all
+        assert!(!waterfall_read(&prog(&[0x7e1a_0531, END]), 0));
+    }
+}
