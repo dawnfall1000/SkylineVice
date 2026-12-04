@@ -61,6 +61,8 @@ const EFFECT_CELL: usize = 0x0B3F_4EB8;
 const SELECTOR_CELL: usize = 0x0B3F_4EC0;
 const VERTEX_CELL: usize = 0x0B3F_4F20;
 const BANK_CELL: usize = 0x0B3F_4FA0;
+/// `mov rax,[0B3F4EB8]` at the head of the shared tiled consumer `0633D990`.
+const TILED_CONSUMER_EFFECT_LOAD: usize = 0x0633_D99A;
 #[path = "startup_weathering_args.rs"]
 pub(crate) mod indirect_args;
 #[path = "startup_weathering_pass.rs"]
@@ -520,11 +522,17 @@ fn gate_inner(
         Ok(())
     };
     let first = band(selectors[1], BANK_SLOTS)?;
+    let mut bank = Vec::with_capacity(BANK_SLOTS);
     for i in 0..64 {
         for slot in [i, i + 64] {
-            run(&format!("bank slot {slot}"), template, pass_at(first + slot)?)?;
+            let pass = pass_at(first + slot)?;
+            run(&format!("bank slot {slot}"), template, pass)?;
+            bank.push((pass, slot as u8));
         }
     }
+    // r53-g1: the shared tiled draw primitive (0006B7D0) names its recipe slot by the
+    // linked pass the native bind published in ctx+121D8; hand it the same 128 passes.
+    crate::startup_reader_draws::tiled_indirect::register_bank(image, &bank)?;
     let first = band(selectors[0], 3)?;
     let mut aux = template;
     aux[0x15..0x17].copy_from_slice(&0x0400_u16.to_le_bytes());
@@ -565,6 +573,15 @@ pub extern "sysv64" fn skylinevice_row180_weathering3_reader(image: usize, site:
         return STOCK;
     };
     if cell == 0 || skylinevice_row180_passtables_is_effect(image, cell) != 1 {
+        return STOCK;
+    }
+    // r53-g1: the tiled consumer `0633D990` runs stock around the shared draw primitive
+    // (`0006B7D0`, `startup_reader_draws::tiled_indirect`) once the generator owner has
+    // published its record in the active recording. The bind it performs is native
+    // (`0197A7F0`); the draw refuses typed on any missing input.
+    if site.wrapping_sub(image + SHIFT) == TILED_CONSUMER_EFFECT_LOAD
+        && matches!(indirect_args::with_generator(image, |_| Ok(())), Ok(Some(())))
+    {
         return STOCK;
     }
     if let Ok(mut seen) = REPORTED.lock()
