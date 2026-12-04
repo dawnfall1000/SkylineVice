@@ -524,6 +524,21 @@ def spec() -> list[W]:
     for va, movie in ((0x089E06F0, "rbx"), (0x089E17CA, "r12")):
         a(W("g13", va, "audio_movie_open_result", budget=2, expect=f"mov qword ptr [{movie} + 0x50], rax",
             fields=[q("movie", f"@{movie}"), q("decoder", "@rax")]))
+    # r30-w5: r29 saw one decoder open (089E17CA, decoder non-null) but no track registration, no
+    # route/match probe and a shell +50 of zero at the fourth updater sample. After the store, 089E1844
+    # tests shell +23E and 089E1854 closes the decoder (BinkClose 044790C0) and clears +50. These split
+    # "closed by the engine right after open" from "open kept, track factory never invoked".
+    a(W("g13", 0x089E17CF, "audio_movie_open_post", budget=4, expect="test rax, rax",
+        fields=[q("movie", "@r12"), q("decoder", "@rax"), d("flag23e", "by(@r12+0x23e)"),
+                d("state1c4", "by(@r12+0x1c4)")]))
+    a(W("g13", 0x089E1854, "audio_movie_open_closed", budget=4, expect="mov qword ptr [r12 + 0x50], 0",
+        fields=[q("movie", "@r12"), q("decoder", "poi(@r12+0x50)"), d("flag23e", "by(@r12+0x23e)")]))
+    a(W("g13", 0x02466425, "audio_bink_factory_boot_gate", budget=2, expect="mov al, byte ptr [rip",
+        fields=[d("gate_byte", f"by({G(0x0E0EDB90)})")]))
+    a(W("g13", 0x0246646F, "audio_bink_factory_set", "call", budget=2, expect="call 0x44762b0",
+        fields=[q("factory", "@rdi"), q("arg", "@rsi")]))
+    a(W("g13", 0x02801A80, "audio_bink_track_factory_entry", budget=4, expect="push rbp",
+        fields=[q("decoder", "@rdi"), d("rate", "@esi"), d("channels", "@edx"), q("desc", "@r8")]))
     a(W("g13", 0x02801CD2, "audio_bink_track_register", budget=4, expect="vmovups xmmword ptr [rax], xmm0",
         fields=[q("slot", "@rax"), q("decoder", "poi(@r14+0x74)"), q("track", "poi(@r14+0x6c)"),
                 d("rate", "dwo(@r14+0x34)"), d("channels", "dwo(@r14+0x38)")]))
