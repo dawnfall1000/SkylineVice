@@ -1447,21 +1447,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_texture(
                 shape,
                 pixels,
             })?;
-            let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            let texture = loop {
-                if let Some(mut textures) = pending.try_finish()? {
-                    ensure!(
-                        textures.len() == 1,
-                        "unexpected sampled-default upload count"
-                    );
-                    break textures.remove(0);
-                }
-                ensure!(
-                    std::time::Instant::now() < deadline,
-                    "timed out waiting for sampled-default transfer"
-                );
-                std::thread::sleep(Duration::from_millis(1));
-            };
+            let texture = crate::startup_watchdog::poll_phase("sampled-default texture transfer fence", || {
+                Ok(pending.try_finish()?.map(|mut textures| {
+                    (textures.len() == 1).then(|| textures.remove(0))
+                }))
+            })?
+            .context("unexpected sampled-default upload count")?;
             let view = texture.sampled_view();
             ensure!(
                 view != vk::ImageView::null(),
@@ -3484,29 +3475,58 @@ pub extern "sysv64" fn skylinevice_pump_startup_output() {
 }
 
 fn request_output(config: OutputConfig) -> Result<()> {
+    use crate::startup_watchdog::STARTUP_WATCHDOG;
     let mut request = OUTPUT_REQUEST.lock().ok().context("output lock poisoned")?;
     ensure!(
         matches!(*request, Request::Idle),
         "output already requested"
     );
     *request = Request::Pending(config);
-    let (mut request, _) = OUTPUT_READY
-        .wait_timeout_while(request, Duration::from_secs(8), |request| {
-            matches!(request, Request::Pending(_) | Request::Working)
-        })
-        .ok()
-        .context("output lock poisoned during wait")?;
+    // `Pending`: the SDL main thread has not picked the request up yet (it
+    // only does so from its event pump). `Working`: it is inside
+    // StartupOutput::new (window, Vulkan device, swapchain), which CPU load can
+    // stretch arbitrarily. Neither phase has a short deadline; the watchdog
+    // restarts when the phase changes so each phase gets the full allowance.
+    let mut phase_start = std::time::Instant::now();
+    let mut working = false;
+    loop {
+        let is_working = matches!(*request, Request::Working);
+        if is_working != working {
+            working = is_working;
+            phase_start = std::time::Instant::now();
+        }
+        if !matches!(*request, Request::Pending(_) | Request::Working) {
+            break;
+        }
+        let elapsed = phase_start.elapsed();
+        if elapsed >= STARTUP_WATCHDOG {
+            let phase = if working {
+                "main thread is still inside native output creation (window/Vulkan device/swapchain)"
+            } else {
+                "main thread never picked up the output request (skylinevice_pump_startup_output is not being called)"
+            };
+            *request = Request::Cancelled;
+            anyhow::bail!(
+                "native output request watchdog: {phase}; no progress for {} s",
+                STARTUP_WATCHDOG.as_secs()
+            );
+        }
+        let slice = (STARTUP_WATCHDOG - elapsed).min(Duration::from_secs(1));
+        request = OUTPUT_READY
+            .wait_timeout(request, slice)
+            .ok()
+            .context("output lock poisoned during wait")?
+            .0;
+    }
     match *request {
         Request::Complete(Some(_)) => Ok(()),
         Request::Complete(None) => anyhow::bail!("native output creation failed"),
-        _ => {
-            *request = Request::Cancelled;
-            anyhow::bail!("native output request timed out")
-        }
+        _ => anyhow::bail!("native output request ended in an unexpected state"),
     }
 }
 
 fn query_app_output() -> Result<(AppOutputFacts, SharedOutput)> {
+    use crate::startup_watchdog::STARTUP_WATCHDOG;
     let mut request = APP_OUTPUT_REQUEST
         .lock()
         .ok()
@@ -3516,15 +3536,28 @@ fn query_app_output() -> Result<(AppOutputFacts, SharedOutput)> {
         "app output already requested"
     );
     *request = AppOutputRequest::Pending(std::thread::current().id());
-    let (mut request, _) = APP_OUTPUT_READY
-        .wait_timeout_while(request, Duration::from_secs(8), |request| {
-            matches!(request, AppOutputRequest::Pending(_))
-        })
-        .ok()
-        .context("app output lock poisoned during wait")?;
+    // The pump answers with a cheap facts query once it runs; only a pump that
+    // is not being called (or a lock held for the whole watchdog) can stall it.
+    let start = std::time::Instant::now();
+    while matches!(*request, AppOutputRequest::Pending(_)) {
+        let elapsed = start.elapsed();
+        if elapsed >= STARTUP_WATCHDOG {
+            *request = AppOutputRequest::Cancelled;
+            anyhow::bail!(
+                "app output request watchdog: main thread never answered the facts query (skylinevice_pump_startup_output is not being called or no native output exists); no progress for {} s",
+                STARTUP_WATCHDOG.as_secs()
+            );
+        }
+        let slice = (STARTUP_WATCHDOG - elapsed).min(Duration::from_secs(1));
+        request = APP_OUTPUT_READY
+            .wait_timeout(request, slice)
+            .ok()
+            .context("app output lock poisoned during wait")?
+            .0;
+    }
     match std::mem::replace(&mut *request, AppOutputRequest::Cancelled) {
         AppOutputRequest::Complete(result) => result,
-        _ => anyhow::bail!("app output request timed out"),
+        _ => anyhow::bail!("app output request ended in an unexpected state"),
     }
 }
 
@@ -4455,15 +4488,8 @@ pub extern "sysv64" fn skylinevice_upload_startup_font_atlas(
             let AtlasState::Uploading(pending) = &mut text.atlas else {
                 unreachable!();
             };
-            let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            loop {
-                if let Some(atlas) = pending.try_finish()? {
-                    text.atlas = AtlasState::Ready(Box::new(atlas));
-                    break;
-                }
-                ensure!(std::time::Instant::now() < deadline, "timed out waiting for title atlas fence");
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            let atlas = crate::startup_watchdog::poll_phase("title atlas upload fence", || pending.try_finish())?;
+            text.atlas = AtlasState::Ready(Box::new(atlas));
             if let AtlasState::Ready(atlas) = &text.atlas {
                 eprintln!("SkylineVice atlas fence signaled; published native R8_UNORM view {:?} with SDF technique {:?} for {key:?}",
                     atlas.sampled_view(), text.techniques[1]);
