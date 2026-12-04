@@ -38,7 +38,14 @@ pub(crate) fn lower_with_reflection(
     input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions,
 ) -> Result<Lowered> {
     let decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
-    let (prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
+    let (mut prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
+    let mut single_sample_contract = false;
+    if opts.single_sample_adjust_ballot && input.stage == Stage::Pixel {
+        if let Ok(ena) = crate::io::pixel_enable(input) {
+            single_sample_contract = crate::quadadj::erase_single_sample(&mut prog, ena)
+                .with_context(|| format!("adjust ballot of {}", input.key))? > 0;
+        }
+    }
     let cfg = cfg::build(&prog).with_context(|| format!("control flow of {}", input.key))?;
     // every reachable instruction must be claimed before anything is emitted
     for b in &cfg.blocks {
@@ -56,6 +63,9 @@ pub(crate) fn lower_with_reflection(
         }
     }
     let mut notes = vec![];
+    if single_sample_contract {
+        notes.push(crate::quadadj::SINGLE_SAMPLE_CONTRACT.to_string());
+    }
     let wave = match opts.wave {
         WaveModel::Auto => {
             // probe: run the entry state and every prepare on a throwaway context to collect wave requirements
@@ -165,6 +175,7 @@ pub(crate) fn lower_with_reflection(
         uses_lds_dwords: lds_dwords,
         fingerprint: fnv1a64(&input.code[..prog.code_len as usize]),
         notes,
+        single_sample_contract,
     })
 }
 
