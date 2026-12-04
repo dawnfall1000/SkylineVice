@@ -518,8 +518,8 @@ mod tests {
             0xd548_0000, 0x0205_1102, // v_bfe_u32 v0, v2 (ancillary at ena 0x2002), 8, 1
             0x7d84_00f9, 0x0686_8c81, // v_cmp_eq_u32_sdwa s[12:13], 1, v0
             0xbe80_0000 | (106 << 16) | (0x2d << 8) | 12, // s_quadmask_b64 vcc, s[12:13]
-            0x87ea_8c6a, // s_lshl_b32 vcc_lo, vcc_lo, 12
-            0x830b_6a0b, // s_or_b32 s11, s11, vcc_lo
+            0x8f6a_8c6a, // s_lshl_b32 vcc_lo, vcc_lo, 12 (SOP2 op 30)
+            0x880b_6a0b, // s_or_b32 s11, s11, vcc_lo (SOP2 op 16)
             0xf080_0709, 0x0040_0000, // image_sample_a v[0:2], v0, s[0:7], s[8:11]
             0xbf81_0000,
         ];

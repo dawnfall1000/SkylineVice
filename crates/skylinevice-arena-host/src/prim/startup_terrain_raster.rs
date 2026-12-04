@@ -216,11 +216,12 @@ mod tests {
     #[test]
     fn fourth_corner_is_the_parallelogram_completion() {
         let (s, x, y) = (0.25f32, 3.0f32, 5.0f32);
-        let v0 = vertex(x * s, y * s, 0.1, 0.2);
-        let v1 = vertex(x * s, y * s + s, 0.1, 0.6);
-        let v2 = vertex(x * s + s, y * s + s, 0.5, 0.6);
+        // Dyadic UVs: v0 + v2 - v1 is then exact in f32 (0.2 + 0.2 - 0.6 is not).
+        let v0 = vertex(x * s, y * s, 0.125, 0.25);
+        let v1 = vertex(x * s, y * s + s, 0.125, 0.75);
+        let v2 = vertex(x * s + s, y * s + s, 0.5, 0.75);
         let v3 = fourth_vertex(&v0, &v1, &v2);
-        assert_eq!(v3, vertex(x * s + s, y * s, 0.5, 0.2));
+        assert_eq!(v3, vertex(x * s + s, y * s, 0.5, 0.25));
     }
 
     #[test]
