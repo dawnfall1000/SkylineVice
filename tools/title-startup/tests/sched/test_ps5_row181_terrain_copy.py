@@ -35,8 +35,8 @@ def run(elf, pe):
         return a
 
     assert cut.install_row181_terrain_copy(code, scene, lambda _: iat,
-                                           lambda *p: patches.append(p), compare) == 2
-    for damaged, _ in cut.WINDOWS + cut.ANCHORS:
+                                           lambda *p: patches.append(p), compare) == 5
+                                               for damaged, _ in cut.WINDOWS + cut.ANCHORS + cut.COMPRESSION:
         writes, emitted = [], bytearray()
 
         def corrupt(rva, n):
@@ -87,7 +87,7 @@ def run(elf, pe):
         start = bytes.fromhex('57564883ec084889cf4889d64c89c2b812340000')
         tail = bytes.fromhex('4883c4085e5fc3')
         routine = C.CFUNCTYPE(C.c_uint64, C.c_uint64, C.c_uint64, C.c_uint64)(base + entry)
-        for at, original, to, op in patches:
+        for at, original, to, op in patches[:len(cut.WARMUP)]:
             assert op == b'\xe9' and len(bytes.fromhex(original)) == 5
             put(at, rip('e9', at, to) + tail)
             put(entry, start + rip('e9', entry + len(start), at))
@@ -103,7 +103,7 @@ def run(elf, pe):
         assert bytes(code).endswith(b'\x0f\x0b')
     finally:
         assert free(base, 0, 0x8000)
-    print(f'{len(cut.WINDOWS + cut.ANCHORS)} ELF/PE windows/anchors reject corruption; both x64 call sites preserve exact stock return and native rejoin')
+    print(f'{len(cut.WINDOWS + cut.ANCHORS + cut.COMPRESSION)} ELF/PE windows/anchors reject corruption; both x64 call sites preserve exact stock return and native rejoin')
 
 
 GPU_COPY = r'''

@@ -176,7 +176,7 @@ impl InstLower for Memory {
         if !prog.ins.iter().any(|i| self.claims(i)) {
             return Ok(());
         }
-        let reflection = reflect(prog, cx.input, &Default::default())?;
+        let reflection = reflect(prog, cx.input, &cx.reflection_options)?;
         let compute_lds = cx.input.stage == Stage::Compute;
         let (addtid, slots) = if compute_lds { (AddTid::Generic, 0) } else { plan_addtid(cx, prog, &reflection) };
         if matches!(addtid, AddTid::Private) {
@@ -264,15 +264,25 @@ impl InstLower for Memory {
                     let ct = comp_ty(&cx.b, *comp);
                     // Storage access to a cube goes through a 2D-array view (face / slice = array layer).
                     let (sd, sa) = if *dim == ApiDim::Cube { (ApiDim::D2, true) } else { (*dim, *arrayed) };
-                    // Atomics need a declared format (Vulkan: R32ui / R32i / R32f); everything else is formatless.
                     let atomic = atomic_images.contains(&n);
-                    let ty = cx.b.image(ct, spv_dim(sd), 0, sa, false, 2, if atomic { 33 } else { 0 });
+                    let format = match cx.reflection_options.storage_formats.get(&binding.origin.key()) {
+                        Some(crate::reflect::StorageImageFormat::Rg32Uint) => {
+                            ensure!(!atomic && *comp == Comp::Uint, "Rg32ui requires a non-atomic unsigned storage image");
+                            cx.b.capability(49); // StorageImageExtendedFormats (SPIR-V)
+                            35 // Rg32ui (SPIR-V Image Format)
+                        }
+                        None if atomic => 33, // R32ui (SPIR-V Image Format)
+                        None => {
+                            cx.b.capability(cap::STORAGE_IMAGE_READ_WITHOUT_FORMAT);
+                            cx.b.capability(cap::STORAGE_IMAGE_WRITE_WITHOUT_FORMAT);
+                            0
+                        }
+                    };
+                    let ty = cx.b.image(ct, spv_dim(sd), 0, sa, false, 2, format);
                     if sd == ApiDim::D1 {
                         cx.b.capability(cap::IMAGE_1D);
                     }
                     cx.b.capability(cap::IMAGE_QUERY);
-                    cx.b.capability(cap::STORAGE_IMAGE_READ_WITHOUT_FORMAT);
-                    cx.b.capability(cap::STORAGE_IMAGE_WRITE_WITHOUT_FORMAT);
                     let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
                     if atomic {
                         cx.descriptors[slot as usize].detail = BindingDetail::AtomicImageR32Uint;

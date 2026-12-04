@@ -14,8 +14,25 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 
-EXPORTS = (b"skylinevice_row181_terrain_compute",)
+EXPORTS = (b"skylinevice_row181_terrain_compute", b"skylinevice_dispatch_terrain_feedback")
+# Cut before stock stage binding/SetComputeUserData: those read +0x108 of
+# the GPU stage, which is intentionally null on the CPU-only effect shell.
+FEEDBACK = (
+    (0x0354A982, "488b1d0719e208", 0x0354AB6F, 0x0354ABBE),
+    (0x0354AC29, "488b1d6016e208", 0x0354AE19, 0x0354AE68),
+)
+INDIRECTION = (
+    (0x0354DB7B, "e800303dfd"), (0x0354DE05, "e8762d3dfd"),
+    (0x0354DFAD, "e8ce2b3dfd"), (0x0354E54F, "e82c263dfd"),
+)
+FEEDBACK_ANCHORS = (
+    (0x0354AB6F, "e80c603dfd"), (0x0354AE19, "e8625d3dfd"),
+    (0x0354ABBE, "48833dfaf0e90600"), (0x0354AE68, "48833d50eee90600"),
+    (0x0354A9C4, "488d44c630"),
+    (0x0354AC6B, "488d44c648"),
+)
 SETUP = (0x0354A3C7, "488b358216e208", 0, 0x0354A85B)
 CLEAR = (0x0354D31B, "c5f96e0595efe108", 1, 0x0354D6C6)
 WINDOWS = (SETUP, CLEAR)
@@ -70,12 +87,52 @@ def thunk(base, window, iat):
     return t.finish()
 
 
+def feedback_thunk(base, window, iat):
+    site, raw, dispatch, continuation = window
+    t = _Thunk(base, _pe(site), raw, {"feedback": iat})
+    t.emit("31f631d231c94531c0")  # native producer derives groups and resolves guest TLS
+    t.emit(b"\x41\xb9" + dispatch.to_bytes(4, 'little'))
+    t.image()
+    t.call("feedback")
+    t.emit("83f801")
+    t.rel("0f82", "stock")
+    t.rel("0f87", "reject")
+    t.restore()
+    t.resume(continuation)
+    t.at("stock")
+    t.restore()
+    t.replay(3, len(t.original))
+    return t.finish()
+
+
+def indirection_thunk(base, site, raw, iat):
+    t = _Thunk(base, _pe(site), raw, {"feedback": iat})
+    t.emit("4c8b9c2400020000")
+    t.emit("498b7320418b5328418b4b30458b4338")  # live ctx and XYZ
+    t.emit(b"\x41\xb9" + site.to_bytes(4, 'little'))
+    t.image()
+    t.call("feedback")
+    t.emit("83f801")
+    t.rel("0f82", "stock")
+    t.rel("0f87", "reject")
+    t.restore()
+    t.resume()
+    t.at("stock")
+    t.restore()
+    stock = _StockCall(t.base + len(t.code))
+    stock.stock_call(site, t.original)
+    t.emit(stock.code)
+    return t.finish()
+
+
 def install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes, *, clear_only=False):
     # The combined arena keeps the incumbent feedback-setup guard. A clear-only
     # install does not inspect its retargeted window or setup-only anchors.
     windows = (CLEAR,) if clear_only else WINDOWS
-    anchors = CLEAR_ANCHORS if clear_only else ANCHORS
-    for va, raw in tuple(w[:2] for w in windows) + anchors:
+    feedback_windows = () if clear_only else FEEDBACK
+    indirection = () if clear_only else INDIRECTION
+    anchors = CLEAR_ANCHORS if clear_only else ANCHORS + FEEDBACK_ANCHORS
+    for va, raw in tuple(w[:2] for w in windows + feedback_windows) + anchors + indirection:
         expected = bytes.fromhex(raw)
         if read_bytes(_pe(va), len(expected)) != expected:
             raise ValueError(f"unexpected terrain compute bytes at ELF {va:08x}")
@@ -85,4 +142,15 @@ def install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, a
         base = scene_code_rva + len(scene_code)
         scene_code.extend(thunk(base, window, iat))
         app_retarget(_pe(va), raw, base, b"\xe9")
-    return len(windows)
+    if feedback_windows:
+        iat = export_iat_rva(EXPORTS[1])
+        for window in feedback_windows:
+            va, raw, *_ = window
+            base = scene_code_rva + len(scene_code)
+            scene_code.extend(feedback_thunk(base, window, iat))
+            app_retarget(_pe(va), raw, base, b"\xe9")
+        for va, raw in indirection:
+            base = scene_code_rva + len(scene_code)
+            scene_code.extend(indirection_thunk(base, va, raw, iat))
+            app_retarget(_pe(va), raw, base, b"\xe9")
+    return len(windows) + len(feedback_windows) + len(indirection)

@@ -1,5 +1,8 @@
 //! CPU effect and first-pass stage cache for retail texture compression.
 
+#[path = "startup_texture_compression_dispatch.rs"]
+pub(crate) mod dispatch;
+
 use crate::startup_effect_db::name_hash;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_guard_log::effect_bridge_result;

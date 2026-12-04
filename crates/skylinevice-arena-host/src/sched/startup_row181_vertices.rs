@@ -500,6 +500,15 @@ impl Row181VertexLease {
         self.buffer.handle()
     }
 
+    pub(crate) fn slice(&self) -> crate::startup_reader_draws::BufferSlice {
+        crate::startup_reader_draws::BufferSlice {
+            buffer: self.buffer(),
+            offset: 0,
+            range: u64::from(self.vertex_count) * u64::from(self.stride),
+            lease: self.buffer.clone(),
+        }
+    }
+
     /// Keep the backing alive through abort or submission fence completion.
     pub(crate) fn retain_for_recording(
         &self,
@@ -673,9 +682,30 @@ pub extern "sysv64" fn skylinevice_refuse_row181_vertices(image: usize, cut: u32
     );
 }
 
-/// Guard before the old `record+8` dereference at ELF 0120E17A. The bridge
-/// calls this only for records inside 0B423800..0B4238F0. Nonzero fences the
-/// legacy draw path, including after native retirement.
+/// Resolve native record 0 by its stock CPU shell identity, without reading
+/// the zeroed console fields. A retired shell must never replay stock.
+pub(crate) fn draw_stream_zero(image: usize, shell: usize) -> Result<Option<Row181VertexLease>> {
+    if shell == 0 {
+        return Ok(None);
+    }
+    Ok(with_startup_row181_vertices(|_, _, _, _, owners| {
+        let Some(root) = owners.roots.get(&(image, 0)).filter(|r| r.shell == shell) else {
+            return Ok(None);
+        };
+        ensure!(!root.retired, "draw uses the retired row 181 vertex record 0 shell {shell:#x}");
+        Ok(Some(Row181VertexLease {
+            buffer: root.buffer.clone(),
+            vertex_count: root.count,
+            stride: root.layout.stride,
+            format: root.layout.format,
+            upload_value: root.upload_value,
+        }))
+    })?.flatten())
+}
+
+/// First reader at 0120E17A. 0 replays the original dereference; 1/3 stop;
+/// 0x10000 | stride keeps the CPU shell and rejoins before stock stream stores.
+/// The bridge only admits record 0, the generated mesh read by 02609760.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row181_vertices_status(
     image: usize,
@@ -692,6 +722,12 @@ pub extern "sysv64" fn skylinevice_row181_vertices_status(
             "unaligned row 181 vertex record {record:#x}"
         );
         let ordinal = (offset / RECORD_STRIDE) as u32;
+        if ordinal == 0 {
+            if let Some(lease) = draw_stream_zero(image, shell)? {
+                ensure!((1..=0xfff).contains(&lease.stride), "invalid native vertex stride");
+                return Ok(0x10000 | lease.stride);
+            }
+        }
         Ok(with_startup_row181_vertices(|_, _, _, _, owners| {
             Ok(match owners.roots.get(&(image, ordinal)) {
                 None => STOCK,

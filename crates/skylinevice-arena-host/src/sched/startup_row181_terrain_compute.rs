@@ -1,5 +1,7 @@
 //! Two terrain compute passes at the engine selection boundary. Neither path
 //! consumes an AGC descriptor or a token-derived bindless index.
+#[path = "startup_row181_terrain_feedback.rs"]
+mod feedback;
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_reader_chokes::startup_reader_deferred::{
     DeferredRecorder, guest_thread_context,
@@ -380,7 +382,7 @@ pub(crate) fn prebuild(
 
 pub(crate) fn retire_device() -> bool {
     let bank = PIPELINES.lock().unwrap_or_else(|e| e.into_inner()).take();
-    bank.is_some()
+    bank.is_some() | feedback::retire()
 }
 
 struct Pipeline {

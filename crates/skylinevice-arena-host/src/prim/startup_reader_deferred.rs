@@ -335,7 +335,7 @@ pub(crate) fn record_on_frame(
     Ok(true)
 }
 
-fn record(
+pub(crate) fn record(
     image: usize,
     ctx: usize,
     work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>,

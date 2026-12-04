@@ -22,6 +22,7 @@ _SYMBOLS = {key: f"skylinevice_row181_rest_{key}".encode() for key in (
     "effect", "effect_state", "retire_effects", "upload", "water_retire", "grid", "grid_state",
     "terrain_lookup", "terrain_selectors", "terrain_warmup", "atlas", "atlas_retire",
     "terrain_object", "terrain_record",
+
 )}
 _SYMBOLS["scope"] = b"skylinevice_project_row180_named_scope"
 # `scope` is already registered by ROW180_NAMED_SCOPES.
@@ -56,21 +57,13 @@ TERRAIN_BANK_ANCHORS = (
 # the register the original instruction loaded; RBX/R14 are callee-saved, so the
 # _RESTORE sequence keeps them.
 TERRAIN_OBJECT_READS = (
-    (0x0354A58A, "488b1dff1ce208", "4889c3"), (0x0354A982, "488b1d0719e208", "4889c3"),
-    (0x0354AC29, "488b1d6016e208", "4889c3"), (0x0354BCC8, "4c8b35c105e208", "4989c6"),
+    (0x0354A58A, "488b1dff1ce208", "4889c3"), (0x0354BCC8, "4c8b35c105e208", "4989c6"),
     (0x0354BD02, "4c8b358705e208", "4989c6"), (0x06445F7E, "4c8b350b63f205", "4989c6"),
 )
 # Reader of the recipe cell 0C36C2B0 (the stock publication at 0643DBBB stores the
 # native record the warmup's 0252DC90 call interned): checked, then replayed.
 TERRAIN_RECORD_READ = (0x0354BD12, "488b0d9705e208")
-# Terrain compute dispatches / copy with no owner yet (r26-gates-s5 rows 0354AB6F,
-# AE19, D139, DB7B, DE05, DFAD, E54F): a native terrain effect object must stop
-# here by name rather than run the stock console recorder on native objects.
-TERRAIN_UNLOWERED_CALLS = (
-    (0x0354AB6F, "e80c603dfd"), (0x0354AE19, "e8625d3dfd"), (0x0354D139, "e8c2d7d1fc"),
-    (0x0354DB7B, "e800303dfd"), (0x0354DE05, "e8762d3dfd"), (0x0354DFAD, "e8ce2b3dfd"),
-    (0x0354E54F, "e82c263dfd"),
-)
+# Per-frame compute and copy cuts live in the terrain_compute/terrain_copy installers.
 TERRAIN_ANCHORS = (
     (0x0643D8D0, "488905b9e9f205"),
     (0x0643D903, "88158fe9f205"),
@@ -300,14 +293,6 @@ def install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
         t.restore()
         t.replay(3, len(t.original))
 
-    def terrain_unlowered_call(t):
-        t.image()
-        t.call("terrain_selectors")
-        t.emit("85c0")
-        t.rel("0f85", "reject")
-        t.restore()
-        t.replay(1, len(t.original))
-
     def no_native(t, key, idx=None, cell=None):
         if key == "terrain_selectors":
             t.image()
@@ -413,8 +398,6 @@ def install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
     for site, raw, move in TERRAIN_OBJECT_READS:
         build(site, raw, lambda t, m=move: terrain_object_read(t, m))
     build(*TERRAIN_RECORD_READ, terrain_record_read)
-    for site, raw in TERRAIN_UNLOWERED_CALLS:
-        build(site, raw, terrain_unlowered_call)
     for site, raw, idx, rejoin, reg, caller in SCANS:
         build(site, raw, lambda t, i=idx, r=rejoin, g=reg, c=caller: scan(t, i, r, g, c))
     for site, raw, idx in EFFECT_READS:

@@ -48,5 +48,13 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> anyhow::Result<Lowered> 
     driver::lower(input, opts)
 }
 
+/// Lower against an engine-witnessed image type instead of falling back to
+/// `Unknown` storage formats or inferred image numeric classes.
+pub fn lower_with_reflection(
+    input: &StageInput<'_>, opts: &Options, reflection: &reflect::ReflectOptions,
+) -> anyhow::Result<Lowered> {
+    driver::lower_with_reflection(input, opts, reflection)
+}
+
 #[cfg(test)]
 mod tests;

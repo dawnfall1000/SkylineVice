@@ -43,8 +43,9 @@ def preflight(elf, pe):
         return a
 
     assert cut.install_row181_terrain_compute(code, scene, lambda _: iat,
-                                              lambda *p: patches.append(p), compare) == 2
-    anchors = tuple(w[:2] for w in cut.WINDOWS) + cut.ANCHORS
+                                              lambda *p: patches.append(p), compare) == 8
+                                                  anchors = (tuple(w[:2] for w in cut.WINDOWS + cut.FEEDBACK) + cut.ANCHORS
+                                                             + cut.FEEDBACK_ANCHORS + cut.INDIRECTION)
     for damaged, _ in anchors:
         writes, emitted = [], bytearray()
 
@@ -91,7 +92,7 @@ def preflight(elf, pe):
         put(result + 0x40, struct.pack('<Q', 0xABC1234567))
         put(cut._pe(0x0C36BA50), struct.pack('<Q', 0x4477665533))
         put(cut._pe(0x0C36C2B8), struct.pack('<I', 0x1234ABCD))
-        for (at, raw, target, _), (_, _, mode, native) in zip(patches, cut.WINDOWS, strict=True):
+        for (at, raw, target, _), (_, _, mode, native) in zip(patches[:len(cut.WINDOWS)], cut.WINDOWS, strict=True):
             size = len(bytes.fromhex(raw))
             put(at, rip('e9', at, target) + b'\x90' * (size - 5))
             put(entry, prefix + rip('e9', entry + len(prefix), at))

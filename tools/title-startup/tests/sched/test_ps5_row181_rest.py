@@ -105,9 +105,6 @@ def run(read_elf, read_pe):
     def stub(t):
         put(t.base, t.code)
 
-    assert {site for site, _ in cut.TERRAIN_UNLOWERED_CALLS} == {
-        0x0354AB6F, 0x0354AE19, 0x0354D139, 0x0354DB7B, 0x0354DE05, 0x0354DFAD, 0x0354E54F,
-    }
     # Each emitted thunk ends in its own reject UD2. Only that exact RIP is
     # recoverable during a negative case; unrelated faults still fail the test.
     starts = sorted(target for target, _ in patches.values())
@@ -321,25 +318,7 @@ def run(read_elf, read_pe):
         word(STATUS, 2)
         expect_stop(site)
 
-        for site, raw in cut.TERRAIN_UNLOWERED_CALLS:
-            cont = PE(site + 5)
-            stock = site + 5 + struct.unpack_from("<i", bytes.fromhex(raw), 1)[0]
-            code_jump(cont, EPI)
-            t = _Thunk(PE(stock))
-            t.rel("48893d", INTERN_CAP)
-            t.raw("b844330000c3")
-            stub(t)
-            args = "bf78563412"
-            word(STATUS, 0)
-            word(INTERN_CAP, 0)
-            assert call_at(site, args) == 0x3344
-            assert result(INTERN_CAP, 1)[0] == 0x12345678
-            for status in (0x13d27, 0x20000):
-                word(STATUS, status)
-                word(INTERN_CAP, 0)
-                expect_stop(site, args)
-                assert result(INTERN_CAP, 1)[0] == 0
-        print("synthetic x64: terrain lookup/selectors, stock/native warmup interning and publication, object/record readers and seven focused dispatch stops")
+        print("synthetic x64: terrain lookup/selectors, stock/native warmup interning and publication, object/record readers")
         for site, _, idx, rejoin, _, caller in cut.SCANS:
             code_jump(PE(rejoin), EPI)
             word(STATUS, 0x12d)
