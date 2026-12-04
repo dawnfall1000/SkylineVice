@@ -648,10 +648,14 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         return Ok(Reflection::default());
     }
     let user = usize::from(input.user_sgprs).min(16);
+    // NGG (merged GS) stages receive user dword k in s8 + k (r34-a1, `ngg::user_sgpr_base`)
+    let base = crate::ngg::user_sgpr_base(input) as usize;
     let mut init: State = [Sym::Undef; 128];
-    for (k, s) in init.iter_mut().enumerate().take(user) {
+    for (k, s) in init.iter_mut().skip(base).enumerate().take(user) {
         *s = Sym::Usr(k as u16);
     }
+    // s_getpc_b64-relative constant-table loads have no descriptor (r34-a1, `pcrel`)
+    let code_sites = crate::pcrel::code_sites(prog);
     // forward dataflow (reaching definitions)
     let mut state_in: Vec<Option<State>> = vec![None; blocks.len()];
     state_in[0] = Some(init);
@@ -692,6 +696,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 Enc::FLAT => Some(MemEnc::Flat),
                 _ => None,
             };
+            let enc = enc.filter(|_| !code_sites.contains(&idx));
             if let Some(enc) = enc {
                 let m = MemInst::decode(enc, &i.w[..usize::from(i.nw)]).map_err(|err| ReflectError::Mem { pc: i.pc, err })?;
                 if let MemInst::Smem(s) = &m {

@@ -66,8 +66,20 @@ fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
     let r = &program.reflection;
     let context = registers(&bytes[r.context_registers.clone()]);
     let reg = |address| context.iter().find(|r| r.0 == address).map_or(0, |r| r.1);
+    // NGG stages carry VGT_SHADER_STAGES_EN (0x2d5) as the special pair at specials +8/+0xC, not in the
+    // context table (r34-a1: all 70 menu family-0 headers). It selects the GS wave width and gates
+    // `sv_shader::ngg::prove` (passthrough/primgen bits).
+    let specials = &bytes[r.specials.clone()];
+    let special = |at: usize| specials.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+    let stages_en = match (special(8), special(12)) {
+        (Some(0x2d5), Some(value)) => Some(value),
+        _ => None,
+    };
     let (stage, wave32) = match id.family {
-        0 => (Stage::Primitive, reg(0x2d5) & 0x0040_0000 != 0),
+        0 => (
+            Stage::Primitive,
+            stages_en.context("Weathering NGG stage without its VGT_SHADER_STAGES_EN special pair")? & 0x0040_0000 != 0,
+        ),
         1 => (Stage::Pixel, reg(0x1b6) & 0x8000 != 0),
         5 => (
             Stage::Compute,
@@ -86,6 +98,11 @@ fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
     for (address, value) in context {
         if !shader_registers.iter().any(|r| r.0 == address) {
             shader_registers.push((address, value));
+        }
+    }
+    if let (0, Some(value)) = (id.family, stages_en) {
+        if !shader_registers.iter().any(|r| r.0 == 0x2d5) {
+            shader_registers.push((0x2d5, value));
         }
     }
     let compute = r.compute.as_ref().map(|m| ComputeIn {

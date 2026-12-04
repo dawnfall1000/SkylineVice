@@ -1,6 +1,7 @@
 //! Instruction handler trait and the ordered handler list (first claimant wins).
 //!
-//! Keep `cf` first and `base_alu` last; the wave handler owns lane-exchange DS forms before memory.
+//! Keep `cf` first and `base_alu` last; the wave handler owns lane-exchange DS forms before memory. `ngg` must
+//! precede `io` (EXP) and `base_alu` (prologue SALU words).
 use crate::ctx::Ctx;
 use crate::decode::{Inst, Program};
 use anyhow::Result;
@@ -31,6 +32,8 @@ pub trait InstLower: Sync {
 
 pub static HANDLERS: &[&dyn InstLower] = &[
     &crate::cf::HANDLER,
+    // NGG passthrough prologue, s_sendmsg, primitive export, s_getpc_b64 (delegates non-prologue SALU words)
+    &crate::ngg::HANDLER,
     &crate::wave::HANDLER,
     &crate::io::HANDLER,
     &crate::mem::HANDLER,

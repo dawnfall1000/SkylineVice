@@ -162,6 +162,15 @@ fn from_reflection<'a>(
         vec![]
     };
     regs.extend(pairs(r.shader_registers.clone())?);
+    // NGG stages: the VGT_SHADER_STAGES_EN special pair (passthrough/primgen bits) gates `ngg::prove` (r34-a1).
+    // Context offset 0x2d5 does not collide with the SH-relative offsets of the shader table (0x80..0xcb).
+    if kind == Stage::Vertex {
+        if let (Some(reg), Some(value)) = (word(8), word(12)) {
+            if reg == crate::ngg::VGT_SHADER_STAGES_EN && !regs.iter().any(|r| r.0 == reg) {
+                regs.push((reg, value));
+            }
+        }
+    }
     Ok(StageInput {
         key: StageKey {
             family: id.family,

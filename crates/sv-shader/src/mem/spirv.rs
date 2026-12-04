@@ -83,6 +83,10 @@ impl InstLower for Memory {
     }
 
     fn lower(&self, cx: &mut Ctx<'_>, idx: usize, i: &Inst) -> Result<()> {
+        // s_getpc_b64-relative constant-table load (r34-a1): no descriptor, a SPIR-V constant array
+        if let Some(r) = crate::pcrel::try_lower_site(cx, idx, i) {
+            return r;
+        }
         let mut lower = || -> Result<()> {
             // The context's instruction index is set by the driver prior to calling a handler.
             let enc = encoding(i).context("not a memory instruction")?;
