@@ -25,6 +25,7 @@ use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 
 mod plan;
+pub(crate) use plan::{plan_after_ngg, plan_wave32, wqm32};
 pub(crate) use plan::{CondSrc, ExecPlan};
 
 /// The lowering plan of every branch of a projected program: `prove` (all skips erased) when it holds, else the
@@ -535,7 +536,7 @@ struct Effects {
     writes: Bits,
 }
 
-fn effects(i: &Inst, a: Option<Access>, slots: &mut HashMap<(u32, u32), usize>) -> Effects {
+fn effects(i: &Inst, a: Option<Access>, slots: &mut HashMap<(u32, u32), usize>, wave32: bool) -> Effects {
     let mut e = Effects { reads: [0; 4], writes: [0; 4] };
     let Some(a) = a else {
         e.reads = [u128::MAX; 4];
@@ -549,7 +550,7 @@ fn effects(i: &Inst, a: Option<Access>, slots: &mut HashMap<(u32, u32), usize>) 
     if a.scc_write {
         bit_set(&mut e.writes, SCC_BIT);
     }
-    if let Some((bank, lane)) = crate::wave::spill_slot(i, false) {
+    if let Some((bank, lane)) = crate::wave::spill_slot(i, wave32) {
         let n = slots.len();
         let id = 129 + *slots.entry((bank, lane)).or_insert(n);
         if i.name == "v_writelane_b32" {
@@ -609,7 +610,7 @@ pub(crate) fn prove(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<
     let ins = &prog.ins[..n];
     let acc: Vec<Option<Access>> = ins.iter().map(access).collect();
     let mut slot_ids = HashMap::new();
-    let eff: Vec<Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids)).collect();
+    let eff: Vec<Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids, false)).collect();
     let live = liveness(prog, n, &eff);
     let mut bdd = Bdd::new();
     let e0 = bdd.fresh();

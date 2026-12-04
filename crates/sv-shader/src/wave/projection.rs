@@ -172,6 +172,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         return none(0, "no s_endpgm");
     };
     let ins = &prog.ins[..=end];
+    let wave32_wqm = stage == Stage::Pixel && wave32 && ins.iter().any(|i| i.name == "s_wqm_b32");
     let mut spills = BTreeSet::new();
     let mut written = BTreeSet::new();
     let mut wanted = false;
@@ -183,13 +184,14 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
     // The NGG passthrough prologue (GS_ALLOC_REQ, primitive export, EXEC := live vertex lanes) is lowered to
     // nothing by `ngg` once proven; any other s_sendmsg is refused there.
     let vertex = matches!(stage, Stage::Vertex | Stage::Primitive);
+    let body_entry = vertex.then(|| crate::ngg_forms::projected_entry(prog)).flatten().filter(|&idx| idx <= end);
     let prologue = if vertex { crate::ngg::prologue(prog) } else { None };
     let start = super::uniform::entry_start(prog, vertex);
     for (idx, i) in ins.iter().enumerate() {
         if prologue.is_some_and(|(first, last)| (first..=last).contains(&idx)) {
             continue;
         }
-        if i.name == "v_readfirstlane_b32" {
+        if i.name == "v_readfirstlane_b32" && !wave32_wqm {
             // r43 j2: a fragment program without a WQM region runs every native invocation (helpers included)
             // through the same straight-line uniform chain; the proven value is a function of wave-uniform
             // scalars only, so a helper holds the value the live lanes hold. Keep the refusal where WQM exists.
@@ -229,7 +231,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
             i.name,
             "s_setpc_b64" | "s_swappc_b64" | "s_sendmsg"
         )
-            || i.dpp_sdwa().is_some_and(|(tag, ctl)| tag != 249 && !(stage == Stage::Pixel && !wave32 && fragment_quad_dpp(tag, ctl)))
+            || i.dpp_sdwa().is_some_and(|(tag, ctl)| tag != 249 && !(stage == Stage::Pixel && (!wave32 || wave32_wqm) && fragment_quad_dpp(tag, ctl)))
             || matches!(
                 i.name,
                 "v_permlane16_b32"
@@ -255,6 +257,15 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         }
         wanted |= mask_producer(i);
     }
+    if wave32_wqm {
+        let Some(span) = crate::exec::wqm32::span(ins) else {
+            return none(0, "Wave32 fragment WQM lacks a straight-line rasterizer entry EXEC proof");
+        };
+        let exec = crate::exec::plan_wave32(prog, end, span, &spills)?;
+        uniform_reads.extend(exec.word_uniform_reads.iter().chain(&exec.waterfall_reads));
+        let wqm = Wqm { save: span.save, expand: span.expand, restore: span.restore, saved: ins[span.save].sdst7() };
+        return Ok(Projection { wqm: Some(wqm), spills, erase_exec_skips: true, uniform_reads, exec: Some(exec) });
+    }
     let wqm = fragment_wqm(stage, ins);
     if let Some(w) = wqm {
         // The extended EXEC proof and lowering both model Wave64 mask pairs.
@@ -268,12 +279,17 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
     let entry_all = stage != Stage::Pixel;
     let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
     if erase_exec_skips || reexpands || !waterfall_pending.is_empty() || ins.iter().any(|i| i.name == "s_branch") {
-        exec = Some(crate::exec::plan(prog, end, span, stage != Stage::Compute, entry_all)?);
+        exec = Some(if let Some(entry) = body_entry {
+            crate::exec::plan_after_ngg(prog, end, entry, &spills)?
+        } else {
+            crate::exec::plan(prog, end, span, stage != Stage::Compute, entry_all)?
+        });
     }
     if !uniform_pending.is_empty() {
         // the walk's uniform VGPR set (also when every skip is erasable, which skips the walk in `exec::plan`)
         let walked = match exec.as_ref() {
             Some(e) if e.uniform_reads.is_superset(&uniform_pending.keys().copied().collect()) => e.uniform_reads.clone(),
+            _ if body_entry.is_some() => body_entry.and_then(|entry| crate::exec::plan_after_ngg(prog, end, entry, &spills).ok()).map(|p| p.uniform_reads).unwrap_or_default(),
             _ => crate::exec::plan_walk(prog, end, span, entry_all).map(|p| p.uniform_reads).unwrap_or_default(),
         };
         for (idx, why) in &uniform_pending {
@@ -292,9 +308,15 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         }
     }
     if !spills.is_empty() {
-        // r38-e1: lane-set proof of the spill banks' ordinary reads (consumed by `wave::spill::prove_with`)
-        let covered = crate::exec::spill_cover(prog, end, span, entry_all, &spills);
-        exec.get_or_insert_with(|| crate::exec::ExecPlan::erase_all(prog, end)).covered_banks = covered;
+        if let Some(entry) = body_entry {
+            if exec.is_none() {
+                exec = Some(crate::exec::plan_after_ngg(prog, end, entry, &spills)?);
+            }
+        } else {
+            // r38-e1: lane-set proof of the spill banks' ordinary reads (consumed by `wave::spill::prove_with`)
+            let covered = crate::exec::spill_cover(prog, end, span, entry_all, &spills);
+            exec.get_or_insert_with(|| crate::exec::ExecPlan::erase_all(prog, end)).covered_banks = covered;
+        }
     }
     if stage == Stage::Pixel && wqm.is_none() && ins.iter().any(|i| i.name == "s_wqm_b64") {
         return none(0, "fragment WQM is not the proven straight-line exact/whole/exact region");

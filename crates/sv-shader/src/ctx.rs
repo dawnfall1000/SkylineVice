@@ -319,7 +319,14 @@ impl<'a> Ctx<'a> {
         self.projection.plan.is_some()
     }
 
+    pub(crate) fn has_wave32_wqm(&self) -> bool {
+        self.wave32 && self.exec_plan().is_some_and(|p| !p.word_masks.is_empty())
+    }
+
     pub(crate) fn projected_wqm_at(&self, idx: usize) -> bool {
+        if self.has_wave32_wqm() {
+            return self.exec_plan().is_some_and(|p| p.whole_quad_at.contains(&idx));
+        }
         self.projection.plan.as_ref().and_then(|p| p.wqm).is_some_and(|w| w.contains(idx))
     }
 
@@ -338,7 +345,7 @@ impl<'a> Ctx<'a> {
 
     fn clobber_projected_word(&mut self, reg: u32) {
         self.projection.bits.remove(&reg);
-        if reg > 0 {
+        if reg > 0 && !self.wave32 {
             self.projection.bits.remove(&(reg - 1));
         }
         self.projection.words.remove(&reg);
@@ -594,7 +601,15 @@ impl<'a> Ctx<'a> {
         }
         let wqm = self.projection.plan.as_ref().and_then(|p| p.wqm);
         let extended = wqm.is_some_and(|w| w.restore == w.expand);
-        if extended && i.name == "s_wqm_b64" && idx != wqm.map_or(0, |w| w.expand) {
+        if self.has_wave32_wqm() && i.name == "s_wqm_b32" && !wqm.is_some_and(|w| idx == w.expand) {
+            let Some(on) = self.exec_plan().and_then(|p| p.word_wqm.get(&idx).copied()) else {
+                self.projection_failure("unproven Wave32 WQM re-expansion");
+                return true;
+            };
+            let bit = self.b.ku(u32::from(on));
+            self.store_projected_mask(EXEC, bit);
+            self.mark_scc_wave_wide();
+        } else if extended && i.name == "s_wqm_b64" && idx != wqm.map_or(0, |w| w.expand) {
             // re-expansion of the entry EXEC (proven in `exec::prove`): every quad invocation enabled
             self.projection.scc_unavailable = true;
             let one = self.b.ku(1);
@@ -608,6 +623,8 @@ impl<'a> Ctx<'a> {
                 let one = self.b.ku(1);
                 self.store_projected_mask(EXEC, one);
             }
+        } else if self.has_wave32_wqm() {
+            return crate::exec::wqm32::lower(self, i);
         } else if let Some(wqm) = wqm.filter(|w| idx == w.save || idx == w.restore) {
             let (src, dst) = if idx == wqm.save { (EXEC, wqm.saved) } else { (wqm.saved, EXEC) };
             let bit = self.mask_bit(src);
@@ -642,12 +659,12 @@ impl<'a> Ctx<'a> {
     /// `v_writelane` spill of SGPR `r` when it is a word of a projected mask: the private slot keeps this
     /// invocation's lane bit (or the unused high word) and remembers which word it is.
     pub(crate) fn spill_mask_word(&mut self, bank: u32, slot: u32, r: u32) -> bool {
-        if self.wave32 || !self.projects_wave() {
+        if !self.projects_wave() || (self.wave32 && !self.has_wave32_wqm()) {
             return false;
         }
         let kind = if self.projection.bits.contains(&r) {
             SpillWord::Lo
-        } else if r > 0 && r % 2 == 1 && (self.projection.bits.contains(&(r - 1)) || (self.exec_plan().is_some() && self.projection.words.contains(&r))) {
+        } else if !self.wave32 && r > 0 && r % 2 == 1 && (self.projection.bits.contains(&(r - 1)) || (self.exec_plan().is_some() && self.projection.words.contains(&r))) {
             // r38-e1: also the high word of a mask whose low half is not (yet) paired (identity proven in
             // `exec::plan`); it carries no lane bit
             SpillWord::Hi
@@ -664,7 +681,7 @@ impl<'a> Ctx<'a> {
     pub(crate) fn spill_read_into(&mut self, bank: u32, slot: u32, dst: u32) {
         let value = self.spill(bank, slot);
         match self.spill_masks.get(&(bank, slot)).copied() {
-            Some(SpillWord::Lo) if dst % 2 == 0 && dst < 105 => self.store_projected_mask(dst, value),
+            Some(SpillWord::Lo) if (self.has_wave32_wqm() && dst <= 105) || (dst % 2 == 0 && dst < 105) => self.store_projected_mask(dst, value),
             Some(SpillWord::Hi) if dst % 2 == 1 && self.projection.bits.contains(&(dst - 1)) => {}
             // r38-e1: high word reloaded before its low word (pair identity proven in `exec::plan`)
             Some(SpillWord::Hi) if dst % 2 == 1 && self.exec_plan().is_some() => {

@@ -232,6 +232,7 @@ impl InstLower for Wave {
                 | "v_permlane16_b32"
                 | "v_permlanex16_b32"
                 | "ds_swizzle_b32"
+                | "s_wqm_b32"
         )
     }
 
@@ -276,6 +277,15 @@ impl InstLower for Wave {
                     break;
                 }
             }
+        }
+        if let Some((idx, _)) = prog.ins.iter().enumerate().find(|(_, i)| i.name == "s_wqm_b32" && !cx.has_wave32_wqm()) {
+            let why = if cx.input.stage == crate::api::Stage::Pixel && cx.wave32 {
+                projection::prove_shape_why_public(cx.input.stage, true, prog).err()
+                    .unwrap_or_else(|| "Wave32 WQM needs the projected fragment wave model".into())
+            } else {
+                "s_wqm_b32 is only lowered in a proven Wave32 fragment quad".into()
+            };
+            return Err(cx.unsupported(idx, why));
         }
         if cx.input.stage == crate::api::Stage::Pixel && !cx.projects_wave() {
             if let Some((idx, _)) = prog.ins.iter().enumerate().find(|(_, i)| i.name == "s_wqm_b64") {

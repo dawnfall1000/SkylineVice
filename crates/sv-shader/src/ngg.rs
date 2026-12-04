@@ -60,7 +60,7 @@ pub const PROLOGUE: [(u32, Option<u32>); 12] = [
     (0x90fe_6ac1, None),              // s_lshr_b64 exec, -1, vcc_lo
 ];
 
-fn words_match(i: &Inst, w: (u32, Option<u32>)) -> bool {
+pub(crate) fn words_match(i: &Inst, w: (u32, Option<u32>)) -> bool {
     let n = usize::from(i.nw);
     i.w[0] == w.0 && match w.1 {
         Some(w1) => n == 2 && i.w[1] == w1,
@@ -73,6 +73,7 @@ pub fn prologue(prog: &Program) -> Option<(usize, usize)> {
     let first = usize::from(prog.ins.first().is_some_and(|i| i.name == "s_inst_prefetch"));
     let ok = PROLOGUE.iter().enumerate().all(|(k, w)| prog.ins.get(first + k).is_some_and(|i| words_match(i, *w)));
     ok.then_some((first, first + PROLOGUE.len() - 1))
+        .or_else(|| crate::ngg_forms::biased(prog).map(|p| (p.first, p.last)))
 }
 
 /// The stage is a merged-GS (NGG) vertex-facing program: its program address is in the ES/GS slot.
@@ -106,6 +107,8 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
     let stages = input
         .register(VGT_SHADER_STAGES_EN)
         .ok_or_else(|| anyhow::anyhow!("missing VGT_SHADER_STAGES_EN special pair"))?;
+    ensure!(stages != crate::ngg_forms::COMPACTING_CONFIG,
+        "VGT_SHADER_STAGES_EN {stages:#x}: non-passthrough NGG creates/compacts primitives via LDS; requires native engine-owned mesh/primitive generation");
     ensure!(
         stages & 0x0258_20ff == 0x0200_2000,
         "VGT_SHADER_STAGES_EN {stages:#x} is not Wave64 PRIMGEN passthrough without tessellation/GS/fast launch"
@@ -125,6 +128,12 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
     let Some((first, last)) = prologue(prog) else {
         bail!("NGG stage without the verified passthrough prologue (culling/non-passthrough primitive export not lowered)")
     };
+    let biased = crate::ngg_forms::biased(prog);
+    if let Some(p) = biased {
+        ensure!(es_cnt == 3, "biased NGG prologue requires a hardware InstanceID input");
+        ensure!([p.vertex_src, p.instance_src].into_iter().all(|r| r < USER_SGPR_BASE + user),
+            "biased NGG prologue reads an SGPR outside the declared user data");
+    }
     let cfg = crate::cfg::build(prog)?;
     let blk = cfg
         .blocks
@@ -132,6 +141,9 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
         .find(|b| b.first <= last && last <= b.last)
         .ok_or_else(|| anyhow::anyhow!("prologue is not reachable"))?;
     ensure!(blk.first <= first, "branch into the passthrough prologue");
+    if biased.is_some() {
+        ensure!(blk.first == 0 && blk.pred.is_empty(), "back edge into the biased NGG prologue");
+    }
     let dead_s: u128 = DEAD_SGPRS.iter().fold(0, |m, r| m | 1u128 << r);
     let mut dead_v: u128 = [0u32, 1, 2, 3, 4, 6, 7].iter().fold(0, |m, r| m | 1u128 << r);
     if es_cnt < 3 {
@@ -151,7 +163,7 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
             return Err(what(&prog.ins[u.idx], u.reg));
         }
     }
-    let (mut reads_vid, mut reads_iid) = (false, false);
+    let (mut reads_vid, mut reads_iid) = (biased.is_some(), biased.is_some());
     for b in &cfg.blocks {
         for idx in b.first.max(last + 1)..=b.last {
             if let Some(a) = register_access(&prog.ins[idx]) {
@@ -233,6 +245,7 @@ impl InstLower for Ngg {
             || (i.enc == Enc::SOP1 && i.name == "s_getpc_b64")
             || is_prim_export(i)
             || PROLOGUE.iter().any(|w| words_match(i, *w))
+            || crate::ngg_forms::claims(i)
     }
 
     fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
@@ -266,6 +279,9 @@ impl InstLower for Ngg {
             if f.instance_id { ", v8 = InstanceIndex" } else { "" },
             USER_SGPR_BASE
         ));
+        if crate::ngg_forms::biased(prog).is_some() {
+            cx.note("NGG passthrough: preserve shader-authored base adjustments of v5 and v8 before the VS body");
+        }
         cx.scratch.insert(KEY, Box::new(f));
         Ok(())
     }
@@ -275,6 +291,10 @@ impl InstLower for Ngg {
             return crate::pcrel::lower_getpc(cx, idx, i);
         }
         if let Some(f) = facts(cx).filter(|f| (f.first..=f.last).contains(&idx)) {
+            if i.name == "v_sad_u32" {
+                // The verified biased prefix performs only these two live VALU ops under all ES lanes.
+                return next_claimant(i).ok_or_else(|| cx.unsupported(idx, "NGG index adjustment has no VALU handler"))?.lower(cx, idx, i);
+            }
             // GS_ALLOC_REQ, the passthrough primitive export and the thread-count arithmetic have no native
             // counterpart: Vulkan primitive assembly allocates and connects. EXEC stays the live lanes (one
             // invocation per ES thread); the final s_lshr_b64 leaves SCC = (EXEC != 0) = 1.
@@ -284,7 +304,7 @@ impl InstLower for Ngg {
             }
             return Ok(());
         }
-        if i.enc == Enc::SOPP {
+        if i.enc == Enc::SOPP && i.name == "s_sendmsg" {
             return Err(cx.unsupported(idx, format!("s_sendmsg {:#x} outside a verified NGG passthrough prologue", i.simm16())));
         }
         if is_prim_export(i) {

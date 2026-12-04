@@ -25,6 +25,7 @@ pub mod harness;
 pub mod io;
 pub mod mem;
 pub mod ngg;
+mod ngg_forms;
 pub mod pcrel;
 pub mod reflect;
 pub mod regs;

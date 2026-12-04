@@ -480,6 +480,11 @@ pub(super) fn prepare(input: &StageInput<'_>, prog: Program) -> Result<(Program,
     {
         return Ok((prog, vec![]));
     }
+    // This matcher rewrites indices to native vertex input. The biased ABI has
+    // a shader-side index adjustment and does not prove that replacement exact.
+    if crate::ngg_forms::biased(&prog).is_some() {
+        return Ok((prog, vec![]));
+    }
     let Some((_, last)) = crate::ngg::prologue(&prog) else {
         return Ok((prog, vec![]));
     };

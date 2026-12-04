@@ -46,6 +46,9 @@ use crate::decode::{Enc, Inst, Program, Src, src9};
 use crate::regs::{Access, access};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+#[path = "wqm32.rs"]
+pub(crate) mod wqm32;
+
 /// What a predicated branch tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CondSrc {
@@ -89,6 +92,10 @@ pub(crate) struct ExecPlan {
     pub quad_any: BTreeSet<usize>,
     /// `s_mov_b32` copies of one word of a projected mask.
     pub word_copies: BTreeSet<usize>,
+    pub word_masks: BTreeSet<usize>, // Wave32 scalar mask ALU instructions, proven by the walker
+    pub whole_quad_at: BTreeSet<usize>, // Wave32 DPP/implicit derivative sites, proven by the walker
+    pub word_wqm: BTreeMap<usize, bool>, // proven re-expansions of the entry/all/empty mask
+    pub word_uniform_reads: BTreeSet<usize>,
     /// Spill banks whose ordinary reads are proven by EXEC lane-set algebra: every lane enabled at an ordinary
     /// read of the bank was fully rewritten by an ordinary write since the last spill write (`wave::spill`).
     pub covered_banks: BTreeSet<u32>,
@@ -233,6 +240,7 @@ struct Walker<'p> {
     eff: Vec<super::Effects>,
     live: Vec<Bits>,
     wqm: Option<WqmSpan>,
+    wave32: bool,
     bdd: Bdd,
     e0: u32,
     exec_at: Vec<u32>,
@@ -328,25 +336,37 @@ pub(crate) fn build(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all:
 /// As `build`, with the dev trace of the predicated branches and why each was not erased.
 pub(crate) fn build_traced(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, trace: bool) -> (Result<ExecPlan, Why>, Vec<String>) {
     let mut lines = vec![];
-    let r = build_inner2(prog, end, wqm, entry_all, trace.then_some(&mut lines), &BTreeSet::new());
+    let r = build_inner2(prog, end, wqm, entry_all, trace.then_some(&mut lines), &BTreeSet::new(), false, 0);
     (r, lines)
 }
 
 /// Spill banks (of `banks`) whose ordinary reads the lane-set walk proves (empty when the walk refuses).
 pub(crate) fn cover(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, banks: &BTreeSet<u32>) -> BTreeSet<u32> {
-    build_inner2(prog, end, wqm, entry_all, None, banks).map(|p| p.covered_banks).unwrap_or_default()
+    build_inner2(prog, end, wqm, entry_all, None, banks, false, 0).map(|p| p.covered_banks).unwrap_or_default()
 }
 
-fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
+pub(crate) fn plan_wave32(prog: &Program, end: usize, wqm: WqmSpan, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
+    build_inner2(prog, end, Some(wqm), false, None, banks, true, 0)
+}
+
+pub(crate) fn plan_after_ngg(prog: &Program, end: usize, entry: usize, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
+    build_inner2(prog, end, None, true, None, banks, false, entry)
+}
+
+fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize) -> Result<ExecPlan, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
-    let acc: Vec<Option<Access>> = ins.iter().map(planner_access).collect();
+    let acc: Vec<Option<Access>> = ins.iter().map(|i| {
+        let mut a = planner_access(i)?;
+        if wave32 { wqm32::access(i, &mut a); }
+        Some(a)
+    }).collect();
     let mut slot_ids = HashMap::new();
-    let eff: Vec<super::Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids)).collect();
+    let eff: Vec<super::Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids, wave32)).collect();
     let live = liveness(prog, n, &eff);
     let mut bdd = Bdd::new();
-    let e0 = bdd.fresh();
-    let scc0 = bdd.fresh();
+    let e0 = if entry == 0 { bdd.fresh() } else { TRUE };
+    let scc0 = if entry == 0 { bdd.fresh() } else { TRUE };
     let mut w = Walker {
         prog,
         ins,
@@ -355,6 +375,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
         eff,
         live,
         wqm,
+        wave32,
         bdd,
         e0,
         exec_at: vec![FALSE; n],
@@ -376,7 +397,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
         uni_memo: HashMap::new(),
         entry_all,
     };
-    if entry_all {
+    if entry_all && entry == 0 {
         // every invocation of a non-pixel stage starts active: the entry EXEC bit is 1 everywhere
         w.uvars.insert(w.bdd.n[e0 as usize].0);
     }
@@ -405,7 +426,8 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
         wf: HashSet::new(),
         uv: [0; 2],
     };
-    let r = w.walk(0, end, &mut st, Arm { id: None, per_lane: false });
+    if wave32 { st.words.remove(&(EXEC + 1)); }
+    let r = w.walk(entry, end, &mut st, Arm { id: None, per_lane: false });
     if let (Some(o), Some(t)) = (out, w.trace.take()) {
         o.extend(t);
     }
@@ -506,7 +528,7 @@ fn numeric_sgpr_operands(i: &Inst) -> Vec<u32> {
 }
 
 /// Reads other invocations' values or helper-quad state: not lane-local.
-fn cross_lane(i: &Inst) -> Option<&'static str> {
+fn cross_lane(i: &Inst, wave32: bool) -> Option<&'static str> {
     if i.dpp_sdwa().is_some_and(|(tag, _)| tag != 249) {
         return Some("DPP lane exchange");
     }
@@ -517,12 +539,12 @@ fn cross_lane(i: &Inst) -> Option<&'static str> {
     if n == "image_get_lod" {
         return Some("implicit-derivative LOD query");
     }
-    if matches!(n, "v_readfirstlane_b32" | "ds_swizzle_b32" | "ds_permute_b32" | "ds_bpermute_b32" | "v_mbcnt_lo_u32_b32" | "v_mbcnt_hi_u32_b32" | "s_wqm_b64")
+    if matches!(n, "v_readfirstlane_b32" | "ds_swizzle_b32" | "ds_permute_b32" | "ds_bpermute_b32" | "v_mbcnt_lo_u32_b32" | "v_mbcnt_hi_u32_b32" | "s_wqm_b64" | "s_wqm_b32")
         || n.starts_with("v_permlane")
     {
         return Some("cross-lane operation");
     }
-    if matches!(n, "v_readlane_b32" | "v_writelane_b32") && crate::wave::spill_slot(i, false).is_none() {
+    if matches!(n, "v_readlane_b32" | "v_writelane_b32") && crate::wave::spill_slot(i, wave32).is_none() {
         return Some("lane exchange");
     }
     None
@@ -553,8 +575,13 @@ impl Walker<'_> {
         st.sv.get(&r).copied().unwrap_or(u64::from(r))
     }
 
+    fn mask_key(&self, r: u32) -> u32 { if self.wave32 { r } else { pair_key(r) } }
+    fn mask_words(&self, k: u32) -> impl Iterator<Item = u32> + use<> {
+        k..k + if self.wave32 { 1 } else { 2 }
+    }
+
     fn pair_val(&mut self, st: &mut St, r: u32) -> u32 {
-        let k = pair_key(r);
+        let k = self.mask_key(r);
         if k == EXEC {
             return st.exec;
         }
@@ -568,7 +595,7 @@ impl Walker<'_> {
 
     /// A projected lane mask written to pair `k` (both words carry the identity).
     fn set_mask(&mut self, st: &mut St, r: u32, v: u32) {
-        let k = pair_key(r);
+        let k = self.mask_key(r);
         if k == EXEC {
             st.exec = v;
         } else {
@@ -576,8 +603,8 @@ impl Walker<'_> {
         }
         st.projected.insert(k);
         st.words.insert(k, (true, v));
-        st.words.insert(k + 1, (false, v));
-        for w in [k, k + 1] {
+        if !self.wave32 { st.words.insert(k + 1, (false, v)); }
+        for w in self.mask_words(k) {
             let x = Self::fresh_vn(st);
             st.sv.insert(w, x);
             st.varying.remove(&w);
@@ -587,6 +614,13 @@ impl Walker<'_> {
 
     /// Re-derive whether pair `k` holds one projected mask from its word identities.
     fn refresh_pair(&mut self, st: &mut St, k: u32) {
+        if self.wave32 {
+            if let Some((true, v)) = st.words.get(&k).copied() {
+                st.projected.insert(k);
+                st.pairs.insert(k, v);
+            }
+            return;
+        }
         match (st.words.get(&k).copied(), st.words.get(&(k + 1)).copied()) {
             (Some((true, a)), Some((false, b))) if a == b => {
                 if k == EXEC {
@@ -612,7 +646,7 @@ impl Walker<'_> {
         st.wf.remove(&r);
         st.sv.insert(r, x);
         st.words.remove(&r);
-        let k = pair_key(r);
+        let k = self.mask_key(r);
         st.projected.remove(&k);
         if k != EXEC {
             let f = self.bdd.fresh();
@@ -657,7 +691,7 @@ impl Walker<'_> {
                 let nz = i.name == "s_cbranch_vccnz";
                 if st.projected.contains(&VCC) {
                     (CondSrc::Mask(VCC), nz)
-                } else if !st.words.contains_key(&VCC) && !st.words.contains_key(&(VCC + 1)) {
+                } else if !st.words.contains_key(&VCC) && (self.wave32 || !st.words.contains_key(&(VCC + 1))) {
                     (CondSrc::Numeric64(VCC), nz)
                 } else {
                     return Err((idx, format!("{}: VCC holds one word of a lane mask (not a whole mask, not a number)", i.name)));
@@ -867,7 +901,7 @@ impl Walker<'_> {
         let mut dead = Havoc::default();
         let live = |r: u32| bit_get(&self.live[hdr], r as usize);
         for k in h.projected.symmetric_difference(&e.projected) {
-            if live(*k) || live(*k + 1) {
+            if self.mask_words(*k).any(live) {
                 return Err((idx, format!("lane-mask pair s{k} is projected on one path through the loop and not on another (and read at the loop header)")));
             }
             dead.classes.insert(*k);
@@ -896,14 +930,14 @@ impl Walker<'_> {
                     } else if live(r) {
                         return Err((idx, format!("s{r} is the low word of a lane mask on one path through the loop and the high word on another")));
                     } else {
-                        dead.classes.insert(pair_key(r));
+                        dead.classes.insert(self.mask_key(r));
                     }
                 }
                 _ => {
                     if live(r) {
                         return Err((idx, format!("s{r} changes between a lane-mask word and a number inside the loop")));
                     }
-                    dead.classes.insert(pair_key(r));
+                    dead.classes.insert(self.mask_key(r));
                 }
             }
             if e.varying.contains(&r) && !h.varying.contains(&r) {
@@ -954,13 +988,13 @@ impl Walker<'_> {
         }
         let mut done = BTreeSet::new();
         for &r in &hv.words {
-            let k = pair_key(r);
+            let k = self.mask_key(r);
             if st.projected.contains(&k) {
                 if !done.insert(k) {
                     continue;
                 }
                 let v = self.bdd.fresh();
-                for w in [k, k + 1] {
+                for w in self.mask_words(k) {
                     if let Some(&(lo, _)) = st.words.get(&w) {
                         st.words.insert(w, (lo, v));
                     }
@@ -1010,7 +1044,7 @@ impl Walker<'_> {
             uv_set(&mut st.uv, r, false);
         }
         for &k in &hv.classes {
-            for w in [k, k + 1] {
+            for w in self.mask_words(k) {
                 st.words.remove(&w);
                 let x = Self::fresh_vn(st);
                 st.sv.insert(w, x);
@@ -1357,7 +1391,7 @@ impl Walker<'_> {
                     return Err((j, format!("{}: s{r} changes between lane mask and number in the THEN arm and is read in the ELSE arm", self.ins[j].name)));
                 }
             }
-            if let Some(slot) = crate::wave::spill_slot(&self.ins[j], false) {
+            if let Some(slot) = crate::wave::spill_slot(&self.ins[j], self.wave32) {
                 if self.ins[j].name == "v_readlane_b32" {
                     if !wslots.contains(&slot) && b.slots.get(&slot).map(|s| s.0) != t.slots.get(&slot).map(|s| s.0) {
                         return Err((j, "spill slot changes between mask word and number in the THEN arm and is reloaded in the ELSE arm".into()));
@@ -1385,7 +1419,7 @@ impl Walker<'_> {
         out.projected.clear();
         let mut done = HashSet::new();
         for r in regs {
-            let k = pair_key(r);
+            let k = self.mask_key(r);
             if !done.insert(k) {
                 continue;
             }
@@ -1400,9 +1434,9 @@ impl Walker<'_> {
                 }
                 out.projected.insert(k);
                 out.words.insert(k, (true, v));
-                out.words.insert(k + 1, (false, v));
+                if !self.wave32 { out.words.insert(k + 1, (false, v)); }
             } else {
-                for w in [k, k + 1] {
+                for w in self.mask_words(k) {
                     let (tw, ew) = (t.words.get(&w).copied(), e.words.get(&w).copied());
                     match (tw, ew) {
                         (None, None) => {}
@@ -1427,7 +1461,7 @@ impl Walker<'_> {
             // EXEC is always a whole mask in both arms (only mask ops and compares write it)
             out.projected.insert(EXEC);
             out.words.insert(EXEC, (true, out.exec));
-            out.words.insert(EXEC + 1, (false, out.exec));
+            if !self.wave32 { out.words.insert(EXEC + 1, (false, out.exec)); }
         }
         // SCC
         if t.scc_kind == e.scc_kind && t.scc == e.scc {
@@ -1522,7 +1556,7 @@ impl Walker<'_> {
             if regs >> r & 1 == 0 {
                 continue;
             }
-            let k = pair_key(r);
+            let k = self.mask_key(r);
             let tracked = k == EXEC || k == VCC || (k < 105 && (bs.pairs.contains_key(&k) || ts.pairs.contains_key(&k)));
             if tracked {
                 let (a, c) = if k == EXEC {
@@ -1611,10 +1645,13 @@ impl Walker<'_> {
         let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
         // r47-n1: a read of a VGPR every invocation holds alike (the walk's uniform set) is that value in every lane
         let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && uv_has(&st.uv, (i.w[0] & 0x1ff) - 256);
-        let uniform_head = i.name == "v_readfirstlane_b32"
-            && (walk_uniform || crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx));
+        let uniform_head = i.name == "v_readfirstlane_b32" && if self.wave32 {
+            self.uniform_read32(idx, st, arm)
+        } else {
+            walk_uniform || crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx)
+        };
         if arm.per_lane && !waterfall_head && !uniform_head {
-            if let Some(what) = cross_lane(&i) {
+            if let Some(what) = cross_lane(&i, self.wave32) {
                 return Err((idx, format!("{}: {what} inside a per-lane predicated arm (arm effects must be lane-local)", i.name)));
             }
         }
@@ -1629,18 +1666,24 @@ impl Walker<'_> {
         }
         // r47-n1: uniform VGPR set (before any early return: spill lanes, scalarizations and copies write no
         // ordinary VGPR, but `v_writelane_b32` does)
-        let ops_uniform = self.vgpr_step(idx, &i, a, st, arm);
+        let ops_uniform = !self.wave32 && self.vgpr_step(idx, &i, a, st, arm);
+        if self.wave32 {
+            self.check_quad32(idx, &i, st, arm)?;
+            if i.name == "s_wqm_b32" { return self.wqm32_step(idx, &i, st, arm); }
+            if i.name == "s_wqm_b64" { return Err((idx, "Wave64 WQM in a Wave32 fragment".into())); }
+            if self.word_mask_op(idx, &i, st)? { return Ok(()); }
+        }
         if i.name == "s_wqm_b64" {
             return self.wqm_step(idx, &i, st, arm);
         }
-        if let Some((k, dst, x, y)) = decode_op(&i) {
+        if let Some((k, dst, x, y)) = (!self.wave32).then(|| decode_op(&i)).flatten() {
             let proj = st.projected.clone();
             if claims(prog, idx, &i, |r| proj.contains(&pair_key(r))) {
                 return self.mask_op(idx, &i, st, k, dst, x, y);
             }
         }
         // a 64-bit mask copied one word at a time
-        if i.name == "s_mov_b32" && i.enc == Enc::SOP1 {
+        if !self.wave32 && i.name == "s_mov_b32" && i.enc == Enc::SOP1 {
             let src = i.w[0] & 0xff;
             if src < 128 {
                 if let Some((lo, v)) = st.words.get(&src).copied() {
@@ -1660,9 +1703,9 @@ impl Walker<'_> {
             }
         }
         // r44-k3: `s_cmp_lg_u64 <projected mask>, 0` is the wave-any test of a mask: SCC = "mask nonzero"
-        if i.name == "s_cmp_lg_u64" && i.enc == Enc::SOPC {
+        if i.name == (if self.wave32 { "s_cmp_lg_u32" } else { "s_cmp_lg_u64" }) && i.enc == Enc::SOPC {
             if let (Ok(Src::S(r)), Ok(Src::K(0, _))) = (src9(i.w[0] & 0xff, i.lit()), src9((i.w[0] >> 8) & 0xff, i.lit())) {
-                if r < 128 && r == pair_key(r) && st.projected.contains(&r) {
+                if r < 128 && r == self.mask_key(r) && st.projected.contains(&r) {
                     let v = self.pair_val(st, r);
                     st.scc = self.bdd.fresh();
                     st.scc_kind = Scc::Mask { pair: r, val: v };
@@ -1684,7 +1727,7 @@ impl Walker<'_> {
                 return Err((idx, format!("{}: reads SCC that is a wave-wide mask flag", i.name)));
             }
         }
-        if matches!(i.name, "v_readlane_b32" | "v_writelane_b32") && crate::wave::spill_slot(&i, false).is_some() {
+        if matches!(i.name, "v_readlane_b32" | "v_writelane_b32") && crate::wave::spill_slot(&i, self.wave32).is_some() {
             return self.spill_step(idx, &i, st);
         }
         if is_vector(i.enc) {
@@ -1704,7 +1747,9 @@ impl Walker<'_> {
         if i.name == "v_readfirstlane_b32" && !waterfall_head && uniform_head {
             // proven wave-uniform scalarization (`wave::uniform` or the walk's uniform VGPR set): a non-varying
             // scalar every invocation holds
-            if walk_uniform {
+            if self.wave32 {
+                self.plan.word_uniform_reads.insert(idx);
+            } else if walk_uniform {
                 self.plan.uniform_reads.insert(idx);
             }
             let d = a.swrite.trailing_zeros();
@@ -1749,7 +1794,7 @@ impl Walker<'_> {
                 }
                 let e = self.bdd.and(st.exec, f);
                 self.set_mask(st, EXEC, e);
-                self.written[idx] |= 3u128 << EXEC;
+                self.written[idx] |= (if self.wave32 { 1u128 } else { 3u128 }) << EXEC;
             }
             self.effectful[idx] = !is_cmp(i.name);
             self.side[idx] = side_effect(&i);
@@ -1893,7 +1938,7 @@ impl Walker<'_> {
     }
 
     fn spill_step(&mut self, idx: usize, i: &Inst, st: &mut St) -> Result<(), Why> {
-        let (bank, lane) = crate::wave::spill_slot(i, false).unwrap_or((0, 0));
+        let (bank, lane) = crate::wave::spill_slot(i, self.wave32).unwrap_or((0, 0));
         if i.name == "v_writelane_b32" {
             match src9(i.vop3_src_raw(0), i.lit()).ok() {
                 Some(Src::S(r)) if r < 128 => {
@@ -1929,14 +1974,14 @@ impl Walker<'_> {
             let dst = i.w[0] & 0xff;
             match st.slots.get(&(bank, lane)).copied() {
                 Some((lo, v)) => {
-                    if dst >= 105 || (dst % 2 == 0) != lo {
+                    if dst > 105 || (!self.wave32 && (dst >= 105 || (dst % 2 == 0) != lo)) {
                         return Err((idx, "mask spill word reloaded into an unpaired register".into()));
                     }
                     st.words.insert(dst, (lo, v));
                     let x = st.slot_vn.get(&(bank, lane)).copied().unwrap_or_else(|| Self::fresh_vn(st));
                     st.sv.insert(dst, x);
                     st.varying.remove(&dst);
-                    self.refresh_pair(st, pair_key(dst));
+                    self.refresh_pair(st, self.mask_key(dst));
                 }
                 None => {
                     self.clobber(st, dst);
@@ -1950,7 +1995,7 @@ impl Walker<'_> {
                     }
                 }
             }
-            self.written[idx] |= 3u128 << pair_key(dst);
+            self.written[idx] |= (if self.wave32 { 1u128 } else { 3u128 }) << self.mask_key(dst);
         }
         self.slot_written[idx] = self.eff[idx].writes;
         Ok(())
