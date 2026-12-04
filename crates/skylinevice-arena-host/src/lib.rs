@@ -300,6 +300,8 @@ mod startup_menu_providers {
 mod startup_sf_publish;
 #[path = "ui/startup_ui_cache_mirror.rs"]
 mod startup_ui_cache_mirror;
+#[path = "sched/startup_row181_grid_roots.rs"]
+mod startup_row181_grid_roots;
 #[path = "sched/startup_row181_rest.rs"]
 mod startup_row181_rest;
 #[path = "sched/startup_row181_terrain_consumers.rs"]

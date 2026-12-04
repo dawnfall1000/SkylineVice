@@ -184,8 +184,13 @@ fn memory_barrier(rec: &Recording<'_>, before: bool) {
         vk::MemoryBarrier2::default()
             .src_stage_mask(cs)
             .src_access_mask(write)
-            .dst_stage_mask(all)
-            .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)
+            // r51-s1: the BA50 grid slot is read back by the CPU at 0354B0BE after the frame retires.
+            .dst_stage_mask(all | vk::PipelineStageFlags2::HOST)
+            .dst_access_mask(
+                vk::AccessFlags2::MEMORY_READ
+                    | vk::AccessFlags2::MEMORY_WRITE
+                    | vk::AccessFlags2::HOST_READ,
+            )
     };
     unsafe {
         rec.device.cmd_pipeline_barrier2(
