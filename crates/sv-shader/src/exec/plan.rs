@@ -85,7 +85,7 @@ pub(crate) struct ExecPlan {
     /// Back-edge instruction -> loop header.
     pub back_edges: BTreeMap<usize, usize>,
     /// `s_cbranch_execz` branches that leave the innermost loop: taken when this invocation's EXEC bit is zero.
-    pub breaks: BTreeSet<usize>,
+    pub breaks: BTreeMap<usize, BreakDef>,
     /// `v_readfirstlane_b32` heads of waterfall loops (`wave::waterfall`): lowered as the invocation's own value.
     pub waterfall_reads: BTreeSet<usize>,
     /// `s_cmp_lg_u64 <mask>, 0`: SCC becomes the wave-wide nonzero flag of a projected mask (the lowering only marks
@@ -100,9 +100,17 @@ pub(crate) struct LoopDef {
     /// The back edge is an unconditional `s_branch` (the loop leaves only by its breaks); otherwise
     /// `s_cbranch_execnz` (continue while this invocation's EXEC bit is set).
     pub always: bool,
-    /// Lane-mask pair whose bit this invocation tests at the back edge (`s_cbranch_execnz`, `s_cbranch_vccnz`,
-    /// `s_cbranch_scc1` of a mask op); continue while set.
-    pub cond_pair: Option<u32>,
+    /// The back edge's condition and its jump sense (`None` for `s_branch`): the invocation iterates again when the
+    /// branch is taken.
+    pub cond: Option<BreakDef>,
+}
+
+/// A conditional branch that leaves (or re-enters) a loop.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BreakDef {
+    pub src: CondSrc,
+    /// taken when the tested value is nonzero (`true`) or zero (`false`)
+    pub jump_nz: bool,
 }
 
 impl ExecPlan {
@@ -206,6 +214,8 @@ struct Walker<'p> {
 struct LoopCtx {
     exit: usize,
     exits: Vec<St>,
+    /// some exit or back-edge condition is a lane mask or a per-invocation number
+    varying: bool,
 }
 
 /// Registers whose value at a loop header (or after the loop) is not their entry value (r44-k3).
@@ -652,18 +662,22 @@ impl Walker<'_> {
         (self.plan.arms.len() - 1) as u32
     }
 
-    /// `s_cbranch_execz` to the instruction after the innermost loop's back edge: the invocation leaves when its own
-    /// EXEC bit is zero (the one-lane wave takes the branch exactly then).
+    /// A conditional branch to the instruction after the innermost loop's back edge: the invocation leaves when the
+    /// condition holds for it (the one-lane wave takes the branch exactly then).
     fn loop_break(&mut self, idx: usize, st: &mut St) -> Result<usize, Why> {
         let (src, jump_nz) = self.cond(idx, st)?;
-        if src != CondSrc::Mask(EXEC) || jump_nz {
-            return Err((idx, format!("{}: loop exit on a condition other than EXEC being zero", self.ins[idx].name)));
-        }
-        self.plan.breaks.insert(idx);
+        let varying = Self::cond_varying(st, src);
+        self.plan.breaks.insert(idx, BreakDef { src, jump_nz });
         self.plan.preds.remove(&idx);
         self.plan.erased.remove(&idx);
-        let exit = st.clone();
-        self.loop_stack.last_mut().expect("loop").exits.push(exit);
+        let mut exit = st.clone();
+        if src == CondSrc::Mask(EXEC) && !jump_nz {
+            // taken only when this invocation's EXEC bit is zero
+            self.set_mask(&mut exit, EXEC, FALSE);
+        }
+        let lc = self.loop_stack.last_mut().expect("loop");
+        lc.varying |= varying;
+        lc.exits.push(exit);
         Ok(idx + 1)
     }
 
@@ -746,11 +760,13 @@ impl Walker<'_> {
     }
 
     /// Make every register of `hv` unknown (fresh value identities; scalar values loop-carried, hence per-invocation).
-    fn apply_havoc(&mut self, st: &mut St, hv: &Havoc, narrow: Option<u32>) {
+    fn apply_havoc(&mut self, st: &mut St, hv: &Havoc, narrow: Option<u32>, mark_varying: bool) {
         for &r in &hv.sregs {
             let x = Self::fresh_vn(st);
             st.sv.insert(r, x);
-            st.varying.insert(r);
+            if mark_varying {
+                st.varying.insert(r);
+            }
         }
         let mut done = BTreeSet::new();
         for &r in &hv.words {
@@ -789,7 +805,7 @@ impl Walker<'_> {
         if let Some(numeric) = hv.scc {
             st.scc = self.bdd.fresh();
             st.scc_kind = if numeric { Scc::Numeric } else { Scc::WaveWide };
-            if numeric {
+            if numeric && mark_varying {
                 st.varying.insert(SCC_BIT as u32);
             }
         }
@@ -797,7 +813,9 @@ impl Walker<'_> {
             st.slots.remove(&k);
             let x = Self::fresh_vn(st);
             st.slot_vn.insert(k, x);
-            st.vslots.insert(k);
+            if mark_varying {
+                st.vslots.insert(k);
+            }
         }
         for &k in &hv.cover {
             st.cover[k] = FALSE;
@@ -819,11 +837,33 @@ impl Walker<'_> {
         }
     }
 
-    /// A per-lane loop `[h ..= back]`: the title code on a one-lane wave (this invocation iterates until its own EXEC
-    /// bit leaves). Exact against the title wave when the loop body is lane-local and every loop-carried result is
-    /// either dead after the loop or a per-invocation scalar observed by lane-local VALU only (the wave's extra
-    /// iterations for other lanes run with this lane's EXEC off, so they are no-ops for it).
+    /// A loop `[h ..= back]`. Two models, tried in order:
+    ///
+    /// * **uniform**: every exit and back-edge condition is a number computed from wave-uniform scalars (no per-lane
+    ///   write reached it). Every invocation then iterates the same number of times, exactly as the title wave does;
+    ///   scalars stay wave-uniform and lane-crossing effects (implicit-derivative samples) stay legal, as the SPIR-V
+    ///   loop is in uniform control flow.
+    /// * **per-lane**: some condition is a lane mask or a per-invocation number. The title code runs on a one-lane wave
+    ///   (this invocation iterates until its own condition leaves). Exact against the title wave when the body is
+    ///   lane-local and every loop-carried result is either dead after the loop or a per-invocation scalar observed by
+    ///   lane-local VALU only (the wave's extra iterations for other lanes run with this lane's EXEC off).
     fn loop_at(&mut self, h: usize, hi: usize, st: &mut St, arm: Arm) -> Result<usize, Why> {
+        let entry = st.clone();
+        match self.loop_attempt(h, hi, &entry, arm, false)? {
+            Some((x, xs)) => {
+                *st = xs;
+                Ok(x)
+            }
+            None => {
+                let (x, xs) = self.loop_attempt(h, hi, &entry, arm, true)?.expect("per-lane loops are always planned or refused");
+                *st = xs;
+                Ok(x)
+            }
+        }
+    }
+
+    /// `Ok(None)`: the uniform model met a per-invocation condition (retry per-lane).
+    fn loop_attempt(&mut self, h: usize, hi: usize, entry: &St, arm: Arm, lane_local: bool) -> Result<Option<(usize, St)>, Why> {
         let backs = self.loop_back[&h].clone();
         let pc = self.ins[h].pc;
         if backs.len() != 1 {
@@ -835,19 +875,20 @@ impl Walker<'_> {
             return Err((h, format!("loop at {pc:#x} leaves the enclosing region (not properly nested)")));
         }
         // inside a predicated arm the lowering guards the whole loop with the arm predicate (`if arm { loop }`)
-        if let Some(w) = self.wqm {
-            if h <= w.restore && b >= w.save {
-                return Err((h, format!("loop at {pc:#x} overlaps the fragment WQM region")));
+        if lane_local {
+            if let Some(w) = self.wqm {
+                if h <= w.restore && b >= w.save {
+                    return Err((h, format!("loop at {pc:#x} has per-invocation trip counts and overlaps the fragment WQM region (derivative groups need the title's lockstep)")));
+                }
             }
         }
         let back = self.ins[b];
         let always = back.name == "s_branch";
-        if !always && !matches!(back.name, "s_cbranch_execnz" | "s_cbranch_vccnz" | "s_cbranch_scc1") {
-            return Err((b, format!("{}: loop back edge on a condition other than a lane mask being nonzero", back.name)));
+        if !always && !back.name.starts_with("s_cbranch") {
+            return Err((b, format!("{}: unsupported loop back edge", back.name)));
         }
-        let mut cond_pair = None;
+        let mut back_cond = None;
         self.plan.arm_of[b] = arm.id;
-        let entry = st.clone();
         let mut hv = Havoc::default();
         let mut dead_all = Havoc::default();
         // EXEC at the header: the entry EXEC narrowed by this iteration's lanes (checked below: the body only narrows)
@@ -856,39 +897,40 @@ impl Walker<'_> {
         let mut result = Err((h, format!("loop at {pc:#x}: iteration state did not reach a fixpoint")));
         for _ in 0..8 {
             let mut hst = entry.clone();
-            self.apply_havoc(&mut hst, &hv, narrow);
+            self.apply_havoc(&mut hst, &hv, narrow, lane_local);
             let mut s = hst.clone();
-            self.loop_stack.push(LoopCtx { exit: x, exits: vec![] });
-            let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: true });
-            let lc = self.loop_stack.pop().expect("loop");
+            self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false });
+            let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: arm.per_lane || lane_local });
+            let mut lc = self.loop_stack.pop().expect("loop");
             if let Err(e) = r {
                 result = Err(e);
                 break;
             }
             self.exec_at[b] = s.exec;
+            // back edge: continue while the condition holds
+            let mut back_exit = s.clone();
             if !always {
-                let (src, nz) = match self.cond(b, &mut s) {
+                let (src, jump_nz) = match self.cond(b, &mut s) {
                     Ok(c) => c,
                     Err(e) => {
                         result = Err(e);
                         break;
                     }
                 };
-                let CondSrc::Mask(p) = src else {
-                    result = Err((b, format!("{}: loop back edge tests a number, not a lane mask", back.name)));
-                    break;
-                };
-                if !nz {
-                    result = Err((b, "loop back edge taken on a zero mask".into()));
-                    break;
+                lc.varying |= Self::cond_varying(&s, src);
+                back_cond = Some(BreakDef { src, jump_nz });
+                back_exit = s.clone();
+                if let CondSrc::Mask(p) = src {
+                    // leaving on a clear bit of `p` with EXEC equal to `p`: EXEC is clear on exit
+                    let pv = if p == EXEC { s.exec } else { self.pair_val(&mut s, p) };
+                    if jump_nz && pv == s.exec {
+                        self.set_mask(&mut back_exit, EXEC, FALSE);
+                    }
                 }
-                // the invocation leaves when its bit of `p` is clear: EXEC must then be clear as well
-                let pv = if p == EXEC { s.exec } else { self.pair_val(&mut s, p) };
-                if pv != s.exec {
-                    result = Err((b, format!("{}: loop exit with EXEC not provably zero (the tested mask s{p} is not EXEC)", back.name)));
-                    break;
-                }
-                cond_pair = Some(p);
+            }
+            if lc.varying && !lane_local {
+                result = Ok(None);
+                break;
             }
             if hv.exec && narrow.is_some() {
                 let e0 = entry.exec;
@@ -931,36 +973,42 @@ impl Walker<'_> {
                 continue;
             }
             if always && lc.exits.is_empty() {
-                result = Err((b, format!("loop at {pc:#x}: unconditional back edge and no EXEC-zero exit")));
+                result = Err((b, format!("loop at {pc:#x}: unconditional back edge and no conditional exit")));
                 break;
             }
-            // state after the loop: every exit has this invocation's EXEC bit zero; everything the iterations touch
-            // is unknown (and per-invocation for numeric scalars)
+            // state after the loop: everything the iterations touch is unknown (per-invocation for numeric scalars
+            // in the per-lane model); EXEC is the common value at every exit, else unknown
             let mut xs = hst.clone();
             let mut hx = hv.clone();
             hx.union(&dead_all);
-            self.apply_havoc(&mut xs, &hx, None);
-            self.set_mask(&mut xs, EXEC, FALSE);
-            let mut why = None;
-            for &r in hx.words.iter() {
-                if bit_get(&self.live[x], r as usize) {
-                    why = Some(format!("lane-mask word s{r} written in the loop at {pc:#x} is read after it (an exited invocation's bit is not what the title wave left)"));
+            self.apply_havoc(&mut xs, &hx, None, lane_local);
+            let mut execs: Vec<u32> = lc.exits.iter().map(|e| e.exec).collect();
+            if !always {
+                execs.push(back_exit.exec);
+            }
+            let ev = if execs.iter().all(|&v| v == execs[0]) { execs[0] } else { self.bdd.fresh() };
+            self.set_mask(&mut xs, EXEC, ev);
+            if lane_local {
+                let mut why = None;
+                for &r in hx.words.iter() {
+                    if bit_get(&self.live[x], r as usize) {
+                        why = Some(format!("lane-mask word s{r} written in the loop at {pc:#x} is read after it (an exited invocation's bit is not what the title wave left)"));
+                    }
+                }
+                if hx.scc.is_some() && bit_get(&self.live[x], SCC_BIT) {
+                    why = Some(format!("SCC written in the loop at {pc:#x} is read after it"));
+                }
+                if !hx.slots.is_empty() && (129..512usize).any(|id| bit_get(&self.live[x], id)) {
+                    why = Some(format!("a scalar spill slot written in the loop at {pc:#x} is read after it"));
+                }
+                if let Some(w) = why {
+                    result = Err((x, w));
+                    break;
                 }
             }
-            if hx.scc.is_some() && bit_get(&self.live[x], SCC_BIT) {
-                why = Some(format!("SCC written in the loop at {pc:#x} is read after it"));
-            }
-            if !hx.slots.is_empty() && (129..512usize).any(|id| bit_get(&self.live[x], id)) {
-                why = Some(format!("a scalar spill slot written in the loop at {pc:#x} is read after it"));
-            }
-            if let Some(w) = why {
-                result = Err((x, w));
-                break;
-            }
-            self.plan.loops.insert(h, LoopDef { back: b, always, cond_pair });
+            self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond });
             self.plan.back_edges.insert(b, h);
-            *st = xs;
-            result = Ok(x);
+            result = Ok(Some((x, xs)));
             break;
         }
         self.in_loop.remove(&h);
@@ -979,12 +1027,13 @@ impl Walker<'_> {
         if self.loop_stack.last().is_some_and(|l| l.exit == t) {
             return self.loop_break(idx, st);
         }
+        let (src, jump_nz) = self.cond(idx, st)?;
         if let Some(w) = self.wqm {
-            if w.restore != w.expand && idx >= w.save && idx <= w.restore {
-                return Err((idx, "branch inside the fragment exact/whole/exact WQM region".into()));
+            // a branch whose outcome is wave-uniform keeps every quad invocation in lockstep inside the region
+            if w.restore != w.expand && idx >= w.save && idx <= w.restore && (arm.per_lane || Self::cond_varying(st, src)) {
+                return Err((idx, "per-invocation branch inside the fragment exact/whole/exact WQM region".into()));
             }
         }
-        let (src, jump_nz) = self.cond(idx, st)?;
         if t > self.end {
             // kill exit into the tail past the first s_endpgm
             let CondSrc::Mask(p) = src else {

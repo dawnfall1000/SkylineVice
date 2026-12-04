@@ -413,7 +413,7 @@ impl<'a> Ctx<'a> {
         let quad_any = plan.quad_any.contains(&idx);
         let word_copy = plan.word_copies.contains(&idx);
         let loop_def = plan.loops.get(&idx).copied();
-        let is_break = plan.breaks.contains(&idx);
+        let break_def = plan.breaks.get(&idx).copied();
         let back_edge = plan.back_edges.get(&idx).copied();
         let back_def = back_edge.and_then(|h| plan.loops.get(&h).copied());
         let mask_test = plan.mask_tests.contains(&idx);
@@ -452,12 +452,10 @@ impl<'a> Ctx<'a> {
             self.b.label(bl);
             self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back });
         }
-        if is_break {
-            // `s_cbranch_execz` out of the loop: taken when this invocation's EXEC bit is zero
-            let bit = self.mask_bit(EXEC);
-            let one = self.b.ku(1);
-            let z = self.b.bin(op::BITWISE_XOR, bit, one);
-            let mut c = self.b.to_bool(z);
+        if let Some(bd) = break_def {
+            // conditional branch out of the loop: taken when its condition holds for this invocation
+            let taken = self.branch_taken(bd.src, bd.jump_nz);
+            let mut c = self.b.to_bool(taken);
             if let Some(a) = self.arm {
                 c = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, c]);
             }
@@ -479,9 +477,9 @@ impl<'a> Ctx<'a> {
                 self.projection_failure("loop back edge outside a loop");
                 return true;
             };
-            if let Some(p) = back_def.and_then(|d| d.cond_pair) {
-                let bit = self.mask_bit(p);
-                let c = self.b.to_bool(bit);
+            if let Some(bd) = back_def.and_then(|d| d.cond) {
+                let taken = self.branch_taken(bd.src, bd.jump_nz);
+                let c = self.b.to_bool(taken);
                 self.b.cond_branch(c, l.cont, l.merge);
             } else {
                 self.b.branch(l.cont);
@@ -555,6 +553,24 @@ impl<'a> Ctx<'a> {
             return true;
         }
         false
+    }
+
+    /// u32 0/1: this invocation takes the conditional branch tested on `src` (nonzero-jump sense `jump_nz`).
+    fn branch_taken(&mut self, src: crate::exec::CondSrc, jump_nz: bool) -> u32 {
+        let one = self.b.ku(1);
+        let c = match src {
+            crate::exec::CondSrc::Mask(r) => self.mask_bit(r),
+            crate::exec::CondSrc::Numeric64(r) => {
+                let z = self.mask_zero(r);
+                let nz = self.b.not_bool(z);
+                self.b.bool_u(nz)
+            }
+            crate::exec::CondSrc::Scc => {
+                let s = self.scc();
+                self.b.bin(op::BITWISE_AND, s, one)
+            }
+        };
+        if jump_nz { c } else { self.b.bin(op::BITWISE_XOR, c, one) }
     }
 
     /// OR of a u32 0/1 over this invocation's quad (all four quad invocations run the linear projected program).
