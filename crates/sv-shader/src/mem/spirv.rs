@@ -1228,6 +1228,14 @@ impl Emitter<'_, '_> {
         if req.inst.unorm {
             ensure!(m.lz, "unnormalised coordinates need LOD zero (Vulkan unnormalizedCoordinates samplers)");
         }
+        if self.cx.in_fragment_quad_loop() {
+            // Parked lanes still execute this instruction. They must use the same fixed image/sampler
+            // as an active neighbour; do not rely on descriptor-index speculation or cube transforms.
+            ensure!(img.dim == ApiDim::D2 && !img.arrayed && !img.cube_faces && implicit && !m.bias && !m.compare
+                && !self.state.image_counts.contains_key(&req.image)
+                && req.sampler.is_some_and(|s| !self.state.sampler_counts.contains_key(&s)),
+                "quad loop needs an implicit normalized 2D sample with fixed image and sampler bindings");
+        }
         let (si, live) = self.sampled(req, img)?;
         let coord = if img.cube_faces {
             self.cube_face_coords(req, img)?

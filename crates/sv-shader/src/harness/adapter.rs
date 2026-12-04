@@ -17,6 +17,10 @@ pub fn lower(inp: &LowerInput<'_>) -> Result<Lowered> {
 
 /// `single_sample_adjust_ballot`: r49-p3, see `crate::quadadj`.
 pub fn lower_with(inp: &LowerInput<'_>, single_sample_adjust_ballot: bool) -> Result<Lowered> {
+    lower_with_options(inp, crate::Options { single_sample_adjust_ballot, ..Default::default() })
+}
+
+pub fn lower_with_options(inp: &LowerInput<'_>, opts: crate::Options) -> Result<Lowered> {
     #[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
     {
         let input =
@@ -25,14 +29,13 @@ pub fn lower_with(inp: &LowerInput<'_>, single_sample_adjust_ballot: bool) -> Re
             &input,
             &crate::Options {
                 debug_name: Some(inp.program_name.to_owned()),
-                single_sample_adjust_ballot,
-                ..Default::default()
+                ..opts
             },
         )
     }
     #[cfg(not(all(feature = "fxdb", windows, target_arch = "x86_64")))]
     {
-        let _ = (inp, single_sample_adjust_ballot);
+        let _ = (inp, opts);
         anyhow::bail!("offline FXDB lowering requires the fxdb feature on Windows x86_64")
     }
 }

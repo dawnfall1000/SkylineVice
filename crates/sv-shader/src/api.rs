@@ -132,11 +132,15 @@ pub struct Options {
     /// (see `quadadj`). Off by default: the result is valid only for a single-sample rasterization and is
     /// reported through `Lowered::single_sample_contract`.
     pub single_sample_adjust_ballot: bool,
+    /// Allow a proven fragment quad loop only when the caller can enable both Vulkan features:
+    /// `shaderQuadControl` and `shaderMaximalReconvergence` (including their device-extension
+    /// dependencies). Off by default; successful baseline variants do not use it.
+    pub fragment_quad_control: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: true, single_sample_adjust_ballot: false }
+        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: true, single_sample_adjust_ballot: false, fragment_quad_control: false }
     }
 }
 
@@ -311,6 +315,8 @@ pub struct Lowered {
     pub notes: Vec<String>,
     /// r49-p3: the variant is exact only when bound to a single-sample rasterization (`quadadj::SINGLE_SAMPLE_CONTRACT`).
     pub single_sample_contract: bool,
+    /// Uses VK_KHR_shader_quad_control and VK_KHR_shader_maximal_reconvergence.
+    pub requires_fragment_quad_control: bool,
 }
 
 impl Lowered {

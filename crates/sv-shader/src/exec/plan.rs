@@ -133,6 +133,8 @@ pub(crate) struct LoopDef {
     pub cond: Option<BreakDef>,
     /// Per-invocation trip counts (the one-lane-wave model); `false`: every invocation iterates alike.
     pub lane_local: bool,
+    /// Execute until the quad is done, keeping each exited lane's register values for derivatives.
+    pub quad_convergent: bool,
 }
 
 /// A conditional branch that leaves (or re-enters) a loop.
@@ -154,9 +156,10 @@ impl ExecPlan {
         let per_lane = self.preds.values().filter(|p| p.per_lane).count();
         let diamonds = self.preds.values().filter(|p| p.else_arm.is_some()).count();
         format!(
-            "exec plan: {} loops ({} per-lane; {} breaks), {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies, {} single-trip waterfalls",
+            "exec plan: {} loops ({} per-lane, {} quad-convergent; {} breaks), {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies, {} single-trip waterfalls",
             self.loops.len(),
             self.loops.values().filter(|l| l.lane_local).count(),
+            self.loops.values().filter(|l| l.quad_convergent).count(),
             self.breaks.len(),
             self.erased.len(),
             self.preds.len(),
@@ -245,6 +248,7 @@ struct Walker<'p> {
     eff: Vec<super::Effects>,
     live: Vec<Bits>,
     wqm: Option<WqmSpan>,
+    allow_quad_loops: bool,
     wave32: bool,
     bdd: Bdd,
     e0: u32,
@@ -289,6 +293,11 @@ struct LoopCtx {
     /// r49-p1: the lowered body is in uniform control flow (a single-trip body, or a uniform-model loop outside any
     /// per-lane arm); an arm-guarded or per-lane SPIR-V loop is not
     linear: bool,
+    /// A quad-convergent retry; the physical quad participates, while EXEC and a sticky exit predicate
+    /// keep the guest register writes lane-local. Also records the top-level arm for the loop's exits.
+    quad: Option<Option<u32>>,
+    /// Parked lanes are exactly those with EXEC=0 at one of these top-level exits.
+    quad_exit_exec: Vec<(usize, u32)>,
 }
 
 /// Registers whose value at a loop header (or after the loop) is not their entry value (r44-k3).
@@ -344,32 +353,33 @@ impl Havoc {
 }
 
 /// Plan the program's branches (see the module docs). `Err` carries the exact refusal.
-pub(crate) fn build(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Result<ExecPlan, Why> {
-    build_traced(prog, end, wqm, entry_all, false).0
+pub(crate) fn build(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, allow_quad_loops: bool) -> Result<ExecPlan, Why> {
+    build_traced(prog, end, wqm, entry_all, false, allow_quad_loops).0
 }
 
 /// As `build`, with the dev trace of the predicated branches and why each was not erased.
-pub(crate) fn build_traced(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, trace: bool) -> (Result<ExecPlan, Why>, Vec<String>) {
+pub(crate) fn build_traced(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, trace: bool, allow_quad_loops: bool) -> (Result<ExecPlan, Why>, Vec<String>) {
     let mut lines = vec![];
-    let r = build_inner2(prog, end, wqm, entry_all, trace.then_some(&mut lines), &BTreeSet::new(), false, 0);
+    let r = build_inner2(prog, end, wqm, entry_all, trace.then_some(&mut lines), &BTreeSet::new(), false, 0, allow_quad_loops);
     (r, lines)
 }
 
 /// Spill banks (of `banks`) whose ordinary reads the lane-set walk proves (empty when the walk refuses).
 pub(crate) fn cover(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, banks: &BTreeSet<u32>) -> BTreeSet<u32> {
-    build_inner2(prog, end, wqm, entry_all, None, banks, false, 0).map(|p| p.covered_banks).unwrap_or_default()
+    build_inner2(prog, end, wqm, entry_all, None, banks, false, 0, false).map(|p| p.covered_banks).unwrap_or_default()
 }
 
 pub(crate) fn plan_wave32(prog: &Program, end: usize, wqm: WqmSpan, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
-    build_inner2(prog, end, Some(wqm), false, None, banks, true, 0)
+    build_inner2(prog, end, Some(wqm), false, None, banks, true, 0, false)
 }
 
 pub(crate) fn plan_after_ngg(prog: &Program, end: usize, entry: usize, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
-    build_inner2(prog, end, None, true, None, banks, false, entry)
+    build_inner2(prog, end, None, true, None, banks, false, entry, false)
 }
 
-fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize) -> Result<ExecPlan, Why> {
-    walk_program(prog, end, wqm, entry_all, out, banks, wave32, entry).map(|w| w.plan)
+#[allow(clippy::too_many_arguments)]
+fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize, allow_quad_loops: bool) -> Result<ExecPlan, Why> {
+    walk_program(prog, end, wqm, entry_all, out, banks, wave32, entry, allow_quad_loops).map(|w| w.plan)
 }
 
 /// r49 integration: lane-set facts of a successful Wave64 planner walk (the pixel ancillary VGPR proofs of
@@ -432,7 +442,7 @@ impl LaneFacts<'_> {
 
 /// The Wave64 planner walk of `prog` (first `s_endpgm` at `end`) kept for lane-set queries (`LaneFacts`).
 pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Result<LaneFacts<'_>, Why> {
-    let w = walk_program(prog, end, wqm, entry_all, None, &BTreeSet::new(), false, 0)?;
+    let w = walk_program(prog, end, wqm, entry_all, None, &BTreeSet::new(), false, 0, false)?;
     let mut looped = vec![false; prog.ins.len()];
     for (j, i) in prog.ins.iter().enumerate() {
         if i.name.starts_with("s_cbranch") || i.name == "s_branch" {
@@ -445,7 +455,7 @@ pub(crate) fn lane_facts(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry
 }
 
 #[allow(clippy::too_many_arguments)]
-fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize) -> Result<Walker<'p>, Why> {
+fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>, wave32: bool, entry: usize, allow_quad_loops: bool) -> Result<Walker<'p>, Why> {
     let n = end + 1;
     let ins = &prog.ins[..n];
     let acc: Vec<Option<Access>> = ins.iter().map(|i| {
@@ -467,6 +477,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         eff,
         live,
         wqm,
+        allow_quad_loops,
         wave32,
         bdd,
         e0,
@@ -980,19 +991,33 @@ impl Walker<'_> {
 
     /// A conditional branch to the instruction after the innermost loop's back edge: the invocation leaves when the
     /// condition holds for it (the one-lane wave takes the branch exactly then).
-    fn loop_break(&mut self, idx: usize, st: &mut St) -> Result<usize, Why> {
+    fn loop_break(&mut self, idx: usize, st: &mut St, arm: Arm) -> Result<usize, Why> {
         let (src, jump_nz) = self.cond(idx, st)?;
+        let exec_exit = if let Some(loop_arm) = self.loop_stack.last().and_then(|l| l.quad) {
+            if arm.id != loop_arm {
+                return Err((idx, "quad loop exit is nested in an instruction arm".into()));
+            }
+            // A wave only leaves when EXEC is empty. Dropping this lane from the vote is exact only
+            // when its EXEC bit is already zero, including the equivalent VCC=EXEC test.
+            if jump_nz || !matches!(src, CondSrc::Mask(p) if self.pair_val(st, p) == st.exec) {
+                return Err((idx, "quad loop exit is not a zero test of the current EXEC mask".into()));
+            }
+            Some(st.exec)
+        } else {
+            None
+        };
         let varying = self.cond_varying(st, src);
         self.plan.breaks.insert(idx, BreakDef { src, jump_nz });
         self.plan.preds.remove(&idx);
         self.plan.erased.remove(&idx);
         let mut exit = st.clone();
-        if src == CondSrc::Mask(EXEC) && !jump_nz {
+        if (src == CondSrc::Mask(EXEC) && !jump_nz) || exec_exit.is_some() {
             // taken only when this invocation's EXEC bit is zero
             self.set_mask(&mut exit, EXEC, FALSE);
         }
         let lc = self.loop_stack.last_mut().expect("loop");
         lc.varying |= varying;
+        lc.quad_exit_exec.extend(exec_exit.map(|e| (idx, e)));
         lc.exits.push(exit);
         Ok(idx + 1)
     }
@@ -1185,10 +1210,20 @@ impl Walker<'_> {
                 Err(e) => once_err = Some(e),
             }
         }
-        let general = match self.loop_attempt(h, hi, &entry, arm, false) {
+        let general = match self.loop_attempt(h, hi, &entry, arm, false, false) {
             Ok(Some(v)) => Ok(v),
-            Ok(None) => self.loop_attempt(h, hi, &entry, arm, true).map(|v| v.expect("per-lane loops are always planned or refused")),
+            Ok(None) => self.loop_attempt(h, hi, &entry, arm, true, false).map(|v| v.expect("per-lane loops are always planned or refused")),
             Err(e) => Err(e),
+        };
+        let general = match general {
+            Err(_) if self.allow_quad_loops && !self.wave32 && !self.entry_all && self.wqm.is_some()
+                && self.loop_back[&h].len() == 1
+                && self.ins[h..self.loop_back[&h][0]].iter().any(implicit_derivative) =>
+            {
+                self.loop_attempt(h, hi, &entry, arm, true, true)
+                    .map(|v| v.expect("quad loops are always planned or refused"))
+            }
+            other => other,
         };
         match general {
             Ok((x, xs)) => {
@@ -1235,7 +1270,7 @@ impl Walker<'_> {
             }
         }
         self.in_loop.insert(h);
-        self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: Some((h, b)), linear: true });
+        self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: Some((h, b)), linear: true, quad: None, quad_exit_exec: vec![] });
         let r = self.walk(h, b, st, arm);
         let lc = self.loop_stack.pop().expect("loop");
         self.in_loop.remove(&h);
@@ -1298,7 +1333,7 @@ impl Walker<'_> {
     fn linear_quad_dpp(&self, i: &Inst) -> bool {
         !self.wave32
             && i.dpp_sdwa().is_some_and(|(tag, ctl)| tag == 250 && (ctl >> 8) & 511 <= 0xff && (ctl >> 24) & 0xf == 0xf && (ctl >> 28) & 0xf == 0xf)
-            && self.loop_stack.iter().all(|l| l.linear && l.once.is_none())
+            && self.loop_stack.iter().all(|l| l.linear && l.once.is_none() && l.quad.is_none())
     }
 
     fn linear_derivatives(&self, idx: usize) -> bool {
@@ -1311,8 +1346,98 @@ impl Walker<'_> {
         })
     }
 
+    /// Only loops already inside the proven fragment WQM expansion can use the full-quad schedule.
+    /// Keep the proof flat: a genuine nested loop, waterfall, or external effect needs its own schedule.
+    fn check_quad_loop_shape(&mut self, h: usize, b: usize, entry: &St, arm: Arm) -> Result<(), Why> {
+        if !self.wqm.is_some_and(|w| w.restore == w.expand && w.expand < h) {
+            return Err((h, "quad loop requires a proven fragment whole-quad entry before its header".into()));
+        }
+        if !self.loop_stack.is_empty() || self.loop_back.range(h + 1..=b).next().is_some() {
+            return Err((h, "nested loops/waterfalls do not have a quad-convergent schedule".into()));
+        }
+        if arm.per_lane {
+            let skipped = self.bdd.not(self.reach);
+            if self.bdd.and(entry.exec, skipped) != FALSE || self.bdd.blown {
+                return Err((h, "quad loop in a varying arm can exclude an EXEC-enabled neighbour".into()));
+            }
+        }
+        // An inactive neighbour may contribute the value it had before the first iteration, even if
+        // it never took a trip. A temporary not written in every lane before the loop is not a
+        // proven coordinate: the builder's zero-initialized variable is not an RDNA entry value.
+        let mut defined = [0u128; 2];
+        let wqm = self.wqm.expect("quad entry was checked");
+        for j in wqm.expand + 1..h {
+            if self.plan.arm_of[j].is_none() && self.exec_at[j] == TRUE
+                && !self.plan.loops.range(..=j).next_back().is_some_and(|(_, l)| j <= l.back)
+                && !self.plan.waterfall_once.range(..=j).next_back().is_some_and(|(_, &back)| j <= back)
+            {
+                if let Some(a) = self.acc[j] {
+                    defined[0] |= a.vwrite[0];
+                    defined[1] |= a.vwrite[1];
+                }
+            }
+        }
+        for (off, i) in self.ins[h..b].iter().enumerate() {
+            if i.name == "image_sample_a" {
+                let a = self.acc[h + off].ok_or_else(|| (h + off, "quad sample coordinate layout not modelled".into()))?;
+                for (word, &defs) in defined.iter().enumerate() {
+                    let missing = a.vread[word] & !defs;
+                    if missing != 0 {
+                        let v = 128 * word + missing.trailing_zeros() as usize;
+                        return Err((h + off, format!("quad sample coordinate v{v} has no proven full-quad definition before the loop; a neighbour can leave before writing it")));
+                    }
+                }
+            }
+            if side_effect(i) || (i.name != "image_sample_a" && cross_lane(i, false).is_some())
+                || matches!(i.name, "s_quadmask_b64" | "v_writelane_b32" | "v_readlane_b32" | "s_sendmsg" | "s_sendmsghalt")
+            {
+                return Err((h + off, format!("{}: side effect or cross-lane state in a quad loop", i.name)));
+            }
+            // No speculative memory effect (or changing a descriptor while other lanes run as helpers).
+            if matches!(i.enc, Enc::SMEM | Enc::DS | Enc::FLAT | Enc::MUBUF | Enc::MTBUF | Enc::VINTRP)
+                || (i.enc == Enc::MIMG && i.name != "image_sample_a")
+            {
+                return Err((h + off, format!("{}: quad loop only models read-only image_sample_a", i.name)));
+            }
+        }
+        Ok(())
+    }
+
+    fn check_quad_loop_masks(&mut self, h: usize, b: usize, mut active: u32, exits: &[(usize, u32)]) -> Result<(), Why> {
+        let mut next = exits.iter().peekable();
+        for j in h..=b {
+            let left = self.bdd.not(active);
+            if self.bdd.and(self.exec_at[j], left) != FALSE {
+                return Err((j, "quad loop can re-enable a finished lane".into()));
+            }
+            if let Some((_, exec)) = next.next_if(|(at, _)| *at == j) {
+                active = *exec;
+            }
+        }
+        if self.bdd.blown {
+            return Err((h, "quad loop EXEC implication exceeded the BDD node cap".into()));
+        }
+        Ok(())
+    }
+
+    fn check_quad_loop_live_out(&self, h: usize, b: usize, x: usize) -> Result<(), Why> {
+        // SALU executes once per *wave* iteration on RDNA, even when this quad has finished. The last
+        // scalar copy in the native quad can differ from the title wave's final value. Do not expose it.
+        for j in h..b {
+            for r in 0..126 {
+                if self.written[j] >> r & 1 == 1 && bit_get(&self.live[x], r) {
+                    return Err((x, format!("quad loop writes s{r} at {:#x} and it is read after the loop (wave-final scalar differs)", self.ins[j].pc)));
+                }
+            }
+            if self.scc_written[j] && bit_get(&self.live[x], SCC_BIT) {
+                return Err((x, "quad loop writes SCC and it is read after the loop (wave-final SCC differs)".into()));
+            }
+        }
+        Ok(())
+    }
+
     /// `Ok(None)`: the uniform model met a per-invocation condition (retry per-lane).
-    fn loop_attempt(&mut self, h: usize, hi: usize, entry: &St, arm: Arm, lane_local: bool) -> Result<Option<(usize, St)>, Why> {
+    fn loop_attempt(&mut self, h: usize, hi: usize, entry: &St, arm: Arm, lane_local: bool, quad: bool) -> Result<Option<(usize, St)>, Why> {
         let backs = self.loop_back[&h].clone();
         let pc = self.ins[h].pc;
         if backs.len() != 1 {
@@ -1324,12 +1449,15 @@ impl Walker<'_> {
             return Err((h, format!("loop at {pc:#x} leaves the enclosing region (not properly nested)")));
         }
         // inside a predicated arm the lowering guards the whole loop with the arm predicate (`if arm { loop }`)
-        if lane_local {
+        if lane_local && !quad {
             if let Some(w) = self.wqm {
                 if h <= w.restore && b >= w.save {
                     return Err((h, format!("loop at {pc:#x} has per-invocation trip counts and overlaps the fragment WQM region (derivative groups need the title's lockstep)")));
                 }
             }
+        }
+        if quad {
+            self.check_quad_loop_shape(h, b, entry, arm)?;
         }
         let back = self.ins[b];
         let always = back.name == "s_branch";
@@ -1354,6 +1482,12 @@ impl Walker<'_> {
             // `hv.varying` from the walk and is still marked. After the loop (`xs` below) every loop-carried scalar
             // stays per-invocation: the title wave leaves the last iteration's value, this invocation its own.
             self.apply_havoc(&mut hst, &hv, narrow, false);
+            if quad && !hv.exec {
+                // The proof must also cover later, narrower iterations, even when the first one has EXEC=all.
+                let left = self.bdd.fresh();
+                let exec = self.bdd.and(entry.exec, left);
+                self.set_mask(&mut hst, EXEC, exec);
+            }
             if lane_local {
                 // per-invocation trip counts: a VGPR the loop writes differs between invocations at the header
                 match self.written_vgprs(h, b) {
@@ -1365,7 +1499,11 @@ impl Walker<'_> {
                 }
             }
             let mut s = hst.clone();
-            self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: None, linear: !lane_local && !arm.per_lane });
+            self.loop_stack.push(LoopCtx {
+                exit: x, exits: vec![], varying: false, once: None,
+                linear: quad || (!lane_local && !arm.per_lane),
+                quad: quad.then_some(arm.id), quad_exit_exec: vec![],
+            });
             let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: arm.per_lane || lane_local });
             let mut lc = self.loop_stack.pop().expect("loop");
             if let Err(e) = r {
@@ -1373,6 +1511,12 @@ impl Walker<'_> {
                 break;
             }
             self.exec_at[b] = s.exec;
+            if quad {
+                if let Err(e) = self.check_quad_loop_masks(h, b, hst.exec, &lc.quad_exit_exec) {
+                    result = Err(e);
+                    break;
+                }
+            }
             // back edge: continue while the condition holds
             let mut back_exit = s.clone();
             if !always {
@@ -1383,6 +1527,10 @@ impl Walker<'_> {
                         break;
                     }
                 };
+                if quad && !(jump_nz && matches!(src, CondSrc::Mask(p) if self.pair_val(&mut s, p) == s.exec)) {
+                    result = Err((b, "quad loop back edge does not continue on nonempty EXEC".into()));
+                    break;
+                }
                 lc.varying |= self.cond_varying(&mut s, src);
                 back_cond = Some(BreakDef { src, jump_nz });
                 back_exit = s.clone();
@@ -1472,7 +1620,13 @@ impl Walker<'_> {
                     break;
                 }
             }
-            self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond, lane_local });
+            if quad {
+                if let Err(e) = self.check_quad_loop_live_out(h, b, x) {
+                    result = Err(e);
+                    break;
+                }
+            }
+            self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond, lane_local, quad_convergent: quad });
             self.plan.back_edges.insert(b, h);
             result = Ok(Some((x, xs)));
             break;
@@ -1491,7 +1645,7 @@ impl Walker<'_> {
             return Err((idx, format!("{}: backward branch (loop) is not a projected region (not the single back edge of a per-lane loop)", i.name)));
         }
         if self.loop_stack.last().is_some_and(|l| l.exit == t) {
-            return self.loop_break(idx, st);
+            return self.loop_break(idx, st, arm);
         }
         let (src, jump_nz) = self.cond(idx, st)?;
         let cond_varying = self.cond_varying(st, src);
@@ -1562,6 +1716,11 @@ impl Walker<'_> {
                     erase_why = Some(e)
                 }
             }
+        }
+        // A quad vote replaces EXEC loop exits only. An unerasable cross-lane skip would otherwise
+        // choose different bodies for still-active title lanes and corrupt both their data and derivatives.
+        if cond_varying && self.loop_stack.last().is_some_and(|l| l.quad.is_some()) {
+            return Err((idx, "quad loop has a non-exit branch with a varying condition and observable arms".into()));
         }
         // 2. predicate
         let per_lane = arm.per_lane || cond_varying;
@@ -2310,7 +2469,7 @@ mod tests {
     fn plan(words: &[u32]) -> Result<ExecPlan, Why> {
         let p = prog(words);
         let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
-        build(&p, end, None, false)
+        build(&p, end, None, false, false)
     }
 
     const CMP_VCC: [u32; 2] = [0x7c02_00ff, 0x3f80_0000]; // v_cmp_lt_f32 vcc, 1.0, v0
@@ -2530,7 +2689,7 @@ mod tests {
     fn plan_all(words: &[u32], entry_all: bool) -> Result<ExecPlan, Why> {
         let p = prog(words);
         let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
-        build(&p, end, None, entry_all)
+        build(&p, end, None, entry_all, false)
     }
 
     #[test]

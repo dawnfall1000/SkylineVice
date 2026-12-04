@@ -1,6 +1,6 @@
 //! decode -> CFG -> structurize -> per-instruction dispatch -> assemble.
 use crate::api::{Lowered, Options, Stage, StageInput, Unsupported, WaveModel, fnv1a64};
-use crate::builder::{Builder, op, put};
+use crate::builder::{Builder, execution_mode, op, put};
 use crate::cfg::{self, Cfg, CondKind, Term};
 use crate::ctx::{Ctx, EXEC, VCC};
 use crate::decode::{self, Program};
@@ -37,6 +37,18 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
 pub(crate) fn lower_with_reflection(
     input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions,
 ) -> Result<Lowered> {
+    let baseline = lower_impl(input, opts, reflection, false);
+    // Do not change any successful baseline variant, even if the caller opts in. A quad schedule
+    // is a recovery path for an otherwise unsupported fragment, not a new preferred wave model.
+    if baseline.is_err() && opts.fragment_quad_control && input.stage == Stage::Pixel && !input.wave32 {
+        return lower_impl(input, opts, reflection, true);
+    }
+    baseline
+}
+
+fn lower_impl(
+    input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions, allow_quad_loops: bool,
+) -> Result<Lowered> {
     let decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
     let (mut prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
     let mut single_sample_contract = false;
@@ -71,6 +83,7 @@ pub(crate) fn lower_with_reflection(
             // probe: run the entry state and every prepare on a throwaway context to collect wave requirements
             let mut probe = Ctx::new(Builder::new(), input, &prog, WaveModel::Subgroup);
             probe.reflection_options = reflection.clone();
+            probe.allow_quad_loops = allow_quad_loops;
             probe.init_entry()?;
             for h in HANDLERS {
                 h.prepare(&mut probe, &prog).with_context(|| format!("{} prepare", h.name()))?;
@@ -94,6 +107,7 @@ pub(crate) fn lower_with_reflection(
     }
     let mut cx = Ctx::new(b, input, &prog, wave);
     cx.native_image_query_lod = opts.native_image_query_lod;
+    cx.allow_quad_loops = allow_quad_loops;
     cx.reflection_options = reflection.clone();
     cx.notes.append(&mut notes);
     cx.init_entry()?;
@@ -107,6 +121,10 @@ pub(crate) fn lower_with_reflection(
     }
     if wave == WaveModel::Subgroup && !cx.workgroup_required.is_empty() {
         anyhow::bail!("{}: exact Wave64 lane semantics required ({}) but the subgroup model was forced", input.key, cx.workgroup_required.join("; "));
+    }
+    let quad_loop = cx.exec_plan().is_some_and(|p| p.loops.values().any(|l| l.quad_convergent));
+    if quad_loop {
+        cx.note("quad-convergent fragment loop: full quads, quad derivatives and maximal reconvergence");
     }
     if wave == WaveModel::Workgroup {
         wave64::validate_schedule(&cx, &cfg)?;
@@ -147,6 +165,18 @@ pub(crate) fn lower_with_reflection(
         }
         Stage::Pixel => {
             put(&mut cx.b.exec_modes, op::EXEC_MODE, &[main_fn, 7]); // OriginUpperLeft
+            if quad_loop {
+                cx.b.capability(crate::builder::cap::QUAD_CONTROL_KHR);
+                cx.b.extension("SPV_KHR_quad_control");
+                cx.b.extension("SPV_KHR_maximal_reconvergence");
+                for mode in [
+                    execution_mode::QUAD_DERIVATIVES_KHR,
+                    execution_mode::REQUIRE_FULL_QUADS_KHR,
+                    execution_mode::MAXIMALLY_RECONVERGES_KHR,
+                ] {
+                    put(&mut cx.b.exec_modes, op::EXEC_MODE, &[main_fn, mode]);
+                }
+            }
             if cx.outputs.iter().any(|slot| slot.builtin == Some("FragDepth")) {
                 put(&mut cx.b.exec_modes, op::EXEC_MODE, &[main_fn, 12]); // DepthReplacing
             }
@@ -176,6 +206,7 @@ pub(crate) fn lower_with_reflection(
         fingerprint: fnv1a64(&input.code[..prog.code_len as usize]),
         notes,
         single_sample_contract,
+        requires_fragment_quad_control: quad_loop,
     })
 }
 
