@@ -1,0 +1,304 @@
+//! Logical RDNA lane instructions, separate from the native subgroup transport.
+//! Keep all exchanges converged: title EXEC predicates writes, not the exchange.
+use crate::ctx::Ctx;
+use crate::decode::{Enc, Inst, Program, Src, src9};
+use crate::handlers::InstLower;
+use crate::sem::{self, Be};
+use anyhow::Result;
+
+pub struct Wave;
+pub static HANDLER: Wave = Wave;
+
+fn operand(cx: &mut Ctx, idx: usize, i: &Inst, raw: u32, scalar: bool) -> Result<u32> {
+    let src = src9(raw, i.lit()).map_err(|e| cx.unsupported(idx, e.to_string()))?;
+    if scalar && matches!(src, Src::V(_)) {
+        return Err(cx.unsupported(idx, "lane selector/value must be wave-uniform"));
+    }
+    Ok(cx.src(src))
+}
+
+fn read_vgpr(cx: &mut Ctx, idx: usize, raw: u32) -> Result<u32> {
+    if !(256..512).contains(&raw) {
+        return Err(cx.unsupported(idx, "lane exchange requires a VGPR; LDS-direct is separate"));
+    }
+    Ok(cx.v(raw - 256))
+}
+
+/// The two halves must be kept separate. The low contribution saturates at
+/// 32 for lanes >= 32; high is identically zero for Wave32.
+fn mbcnt<B: Be>(b: &mut B, high: bool, lane: B::V, mask: B::V, seed: B::V) -> B::V {
+    let zero = b.k(0);
+    let all = b.k(u32::MAX);
+    let thirty_two = b.k(32);
+    let lower_half = b.ult(lane, thirty_two);
+    let rem = b.sub(lane, thirty_two);
+    let count = if high {
+        b.sel(lower_half, zero, rem)
+    } else {
+        lane
+    };
+    let one = b.k(1);
+    let shift = b.shl(one, count);
+    let prefix = b.sub(shift, one);
+    let prefix = if high {
+        prefix
+    } else {
+        b.sel(lower_half, prefix, all)
+    };
+    let bits = b.and(mask, prefix);
+    let n = b.popc(bits);
+    b.add(seed, n)
+}
+
+fn same_row<B: Be>(b: &mut B, lo: B::V, hi: B::V, lane: B::V) -> B::V {
+    let k7 = b.k(7);
+    let k8 = b.k(8);
+    let k15 = b.k(15);
+    let k2 = b.k(2);
+    let row_mask = b.k(!15);
+    let index = b.and(lane, k15);
+    let is_low = b.ult(index, k8);
+    let word = b.sel(is_low, lo, hi);
+    let within = b.and(index, k7);
+    let shift = b.shl(within, k2);
+    let nibble = b.shr(word, shift);
+    let nibble = b.and(nibble, k15);
+    let row = b.and(lane, row_mask);
+    b.or(row, nibble)
+}
+
+fn swizzle<B: Be>(b: &mut B, lane: B::V, pattern: u16) -> B::V {
+    if pattern & 0xe000 == 0xe000 {
+        let mask = u32::from(pattern & 31);
+        let keep = b.k(!31 | mask);
+        let kept = b.and(lane, keep);
+        if mask == 31 {
+            return kept;
+        }
+        let shift = b.k(27 + mask.count_ones());
+        let reversed = b.brev(lane);
+        let low = b.shr(reversed, shift);
+        b.or(kept, low)
+    } else if pattern & 0xc000 == 0xc000 {
+        let mask = u32::from(pattern & 31);
+        let rotate = u32::from(pattern >> 5 & 31);
+        let delta = if pattern & (1 << 10) != 0 {
+            (32 - rotate) & 31
+        } else {
+            rotate
+        };
+        let amount = b.k(delta);
+        let keep = b.k(!31 | mask);
+        let mov = b.k(!mask & 31);
+        let kept = b.and(lane, keep);
+        let shifted = b.add(lane, amount);
+        let moved = b.and(shifted, mov);
+        b.or(kept, moved)
+    } else if pattern & 0x8000 != 0 {
+        let k2 = b.k(2);
+        let k3 = b.k(3);
+        let keep = b.k(!3);
+        let table = b.k(u32::from(pattern & 0xff));
+        let within = b.and(lane, k3);
+        let shift = b.shl(within, k2);
+        let select = b.shr(table, shift);
+        let select = b.and(select, k3);
+        let base = b.and(lane, keep);
+        b.or(base, select)
+    } else {
+        let and = b.k(u32::from(pattern & 31));
+        let or = b.k(u32::from((pattern >> 5) & 31));
+        let xor = b.k(u32::from((pattern >> 10) & 31));
+        let keep = b.k(!31);
+        let v = b.and(lane, and);
+        let v = b.or(v, or);
+        let v = b.xor(v, xor);
+        let base = b.and(lane, keep);
+        b.or(base, v)
+    }
+}
+
+impl InstLower for Wave {
+    fn name(&self) -> &'static str {
+        "wave"
+    }
+
+    fn claims(&self, i: &Inst) -> bool {
+        matches!(
+            i.name,
+            "v_readlane_b32"
+                | "v_writelane_b32"
+                | "v_readfirstlane_b32"
+                | "v_mbcnt_lo_u32_b32"
+                | "v_mbcnt_hi_u32_b32"
+                | "v_permlane16_b32"
+                | "v_permlanex16_b32"
+                | "ds_swizzle_b32"
+        )
+    }
+
+    fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
+        if cx.input.wave32
+            && cx.wave == crate::api::WaveModel::Workgroup
+            && cx.input.compute.as_ref().is_some_and(|c| {
+                c.workgroup
+                    .iter()
+                    .map(|&n| u64::from(n))
+                    .try_fold(1u64, u64::checked_mul)
+                    .is_none_or(|n| n > 32)
+            })
+        {
+            anyhow::bail!(
+                "single-wave workgroup model with more than 32 invocations in a Wave32 source"
+            );
+        }
+        if !cx.input.wave32 {
+            for (idx, i) in prog.ins.iter().enumerate() {
+                // Compare/carry operations ballot their lane bits as well.
+                if self.claims(i)
+                    || i.name.starts_with("v_cmp")
+                    || matches!(
+                        i.name,
+                        "v_add_co_u32"
+                            | "v_sub_co_u32"
+                            | "v_subrev_co_u32"
+                            | "v_addc_co_u32"
+                            | "v_subb_co_u32"
+                    )
+                {
+                    cx.require_workgroup_wave(i.name)
+                        .map_err(|e| cx.unsupported(idx, e.to_string()))?;
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn lower(&self, cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
+        let dst = i.w[0] & 255;
+        match i.name {
+            "v_readfirstlane_b32" if i.enc == Enc::VOP1 && i.nw == 1 => {
+                let value = read_vgpr(cx, idx, i.w[0] & 511)?;
+                let first = cx.read_first_lane(value);
+                cx.set_s((i.w[0] >> 17) & 127, first);
+            }
+            "v_readlane_b32" | "v_writelane_b32" if i.enc == Enc::VOP3 => {
+                let read = i.name == "v_readlane_b32";
+                if i.w[0] & 0xff00 != 0 || i.w[1] >> 27 != 0 || (read && dst >= 128) {
+                    return Err(cx.unsupported(idx, "readlane/writelane modifiers or destination"));
+                }
+                let selector = operand(cx, idx, i, i.vop3_src_raw(1), true)?;
+                let mask = cx.b.k(if cx.input.wave32 { 31 } else { 63 });
+                let selected = cx.b.and(selector, mask);
+                if read {
+                    let value = read_vgpr(cx, idx, i.vop3_src_raw(0))?;
+                    let value = cx.read_lane(value, selected);
+                    cx.set_s(dst, value);
+                } else {
+                    let value = operand(cx, idx, i, i.vop3_src_raw(0), true)?;
+                    let lane = cx.lane_id();
+                    let is_target = cx.b.eq(lane, selected);
+                    let old = cx.v(dst);
+                    let value = cx.b.sel(is_target, value, old);
+                    cx.set_v_unmasked(dst, value);
+                }
+            }
+            "v_mbcnt_lo_u32_b32" | "v_mbcnt_hi_u32_b32" if i.enc == Enc::VOP3 => {
+                if i.w[0] & 0xff00 != 0 || i.w[1] >> 27 != 0 {
+                    return Err(cx.unsupported(idx, "modified mbcnt"));
+                }
+                let a = operand(cx, idx, i, i.vop3_src_raw(0), false)?;
+                let seed = operand(cx, idx, i, i.vop3_src_raw(1), false)?;
+                let lane = cx.lane_id();
+                let value = mbcnt(&mut cx.b, i.name == "v_mbcnt_hi_u32_b32", lane, a, seed);
+                cx.set_v(dst, value);
+            }
+            "v_permlane16_b32" | "v_permlanex16_b32" if i.enc == Enc::VOP3 => {
+                if i.w[0] & 0xe7_00 != 0 || i.w[1] >> 27 != 0 {
+                    return Err(cx.unsupported(idx, "modified permlane"));
+                }
+                let fi = i.w[0] & (1 << 11) != 0;
+                let bound = i.w[0] & (1 << 12) != 0;
+                let value = read_vgpr(cx, idx, i.vop3_src_raw(0))?;
+                let lo = operand(cx, idx, i, i.vop3_src_raw(1), true)?;
+                let hi = operand(cx, idx, i, i.vop3_src_raw(2), true)?;
+                let lane = cx.lane_id();
+                let (lo_exec, hi_exec) = cx.s64(126);
+                let (source, valid, write) = if i.name == "v_permlanex16_b32" {
+                    let x = sem::permlanex16_resolve(
+                        &mut cx.b,
+                        lo,
+                        hi,
+                        fi,
+                        bound,
+                        lane,
+                        [lo_exec, hi_exec],
+                    );
+                    (x.src, x.valid, x.wen)
+                } else {
+                    let src = same_row(&mut cx.b, lo, hi, lane);
+                    let enabled = sem::exec_bit(&mut cx.b, [lo_exec, hi_exec], src);
+                    let valid = if fi { cx.b.k(1) } else { enabled };
+                    let write = if bound { cx.b.k(1) } else { valid };
+                    (src, valid, write)
+                };
+                let shuffled = cx.read_lane(value, source);
+                let zero = cx.b.k(0);
+                let result = cx.b.sel(valid, shuffled, zero);
+                let old = cx.v(dst);
+                let result = cx.b.sel(write, result, old);
+                cx.set_v(dst, result);
+            }
+            "ds_swizzle_b32" if i.enc == Enc::DS => {
+                let pattern = i.w[0] as u16;
+                if i.w[0] & (1 << 17) != 0 {
+                    return Err(cx.unsupported(idx, "GDS is not a DS swizzle target"));
+                }
+                let lane = cx.lane_id();
+                let source = swizzle(&mut cx.b, lane, pattern);
+                let value = cx.v(i.w[1] & 255);
+                let (lo, hi) = cx.s64(126);
+                let active = sem::exec_bit(&mut cx.b, [lo, hi], source);
+                let shuffled = cx.read_lane(value, source);
+                let zero = cx.b.k(0);
+                let result = cx.b.sel(active, shuffled, zero);
+                cx.set_v(i.w[1] >> 24, result);
+            }
+            _ => return Err(cx.unsupported(idx, "unsupported lane instruction encoding")),
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cpu::Cpu;
+
+    #[test]
+    fn mask_count_never_wraps_at_half_boundary() {
+        let mut b = Cpu;
+        let lo = 0x80000001;
+        let hi = 0x80000001;
+        for (lane, rank) in [(0, 0), (1, 1), (31, 1), (32, 2), (33, 3), (63, 3)] {
+            let n = mbcnt(&mut b, false, lane, lo, u32::MAX);
+            let total = mbcnt(&mut b, true, lane, hi, n);
+            assert_eq!(total, u32::MAX.wrapping_add(rank));
+        }
+    }
+
+    #[test]
+    fn swizzle_stays_inside_physical_half() {
+        let mut b = Cpu;
+        for lane in 0..64 {
+            assert_eq!(swizzle(&mut b, lane, 31), lane); // identity bit mask
+            assert_eq!(swizzle(&mut b, lane, 0x801b), lane ^ 3); // reverse quad
+            assert_eq!(
+                swizzle(&mut b, lane, 0xc020),
+                (lane & 32) | ((lane + 1) & 31)
+            );
+            assert_eq!(swizzle(&mut b, lane, 0xe01f), lane); // reverse zero bits
+        }
+    }
+}
