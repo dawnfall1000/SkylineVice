@@ -95,7 +95,11 @@ fn wave64_reason(cx: &Ctx<'_>, prog: &Program, idx: usize) -> String {
                 None => format!("{} at {:#x}: not a constant-lane scalar spill", i.name, i.pc),
             }
         }
-        n => n.to_string(),
+        // r44-k3: the lane-local projection's own refusal (first instruction it could not prove), not just the mnemonic
+        n => match projection::prove_shape_why_public(cx.input.stage, cx.input.wave32, prog) {
+            Err(why) => format!("{n}: lane-local projection refused at {why}"),
+            Ok(()) => n.to_string(),
+        },
     }
 }
 
