@@ -51,7 +51,9 @@ def stage(elf, current, previous):
     _, read_previous = readers(elf, previous)
     assert hashlib.sha256(previous).hexdigest() == PRIOR_SHA256
     prior_detours = set()
+    replaced = {0x0634a261, 0x0634a27b, 0x0634a284, 0x0634a29d, 0x064013d0}
     new_sites = {r[0] for r in installer.INLINE} - {0x06349176}
+    new_sites |= {r[0] for r in installer.BILLBOARD_CALLS}
     new_sites |= {0x0699e6db} | {r[0] for r in installer.PRODUCERS if 0x0386a19b < r[0] < 0x0386a690}
     anchors = {r[0] for r in installer.ANCHORS}
 
@@ -60,7 +62,10 @@ def stage(elf, current, previous):
         assert data == read_current(rva, size), f"baseline mismatch at ELF {rva - 0x10000:#x}"
         prior = read_previous(rva, size)
         site = rva - 0x10000
-        if site in new_sites or site in anchors:
+        if site in replaced:
+            checked_detour(read_previous, rva, size)
+            prior_detours.add(site)
+        elif site in new_sites or site in anchors:
             assert data == prior, f"prior is not pristine at new cut or anchor {site:#x}"
         else:
             checked_detour(read_previous, rva, size)
@@ -139,7 +144,8 @@ def execute(scene, iat, code, patches):
         put(scene, code)
         put(trap_epilogue, "b8adde0000" + epilogue)
         put(iat, u64(base + bridge))
-        for site in (0x02c22a0a, 0x02c21182, 0x0386a19b):
+        guarded_calls = {site for site, _, _ in installer.BILLBOARD_CALLS}
+        for site in (0x02c22a0a, 0x02c21182, 0x0386a19b, *sorted(guarded_calls)):
             target, original = patches[PE(site)]
             stock = PE(site) + 5 + struct.unpack_from("<i", original, 1)[0]
             put(PE(site), b"\xe9" + struct.pack("<i", target - PE(site) - 5))
@@ -181,6 +187,8 @@ def execute(scene, iat, code, patches):
             expected_trap = base + end - 2
             native = 0x12345678 if site == 0x0386a19b else int(site == 0x02c21182)
             for status, value in ((0, 0x11223344), (1, native), (2, 0), (3, 0xdead)):
+                if site in guarded_calls and status != 0:
+                    value = 0xdead
                 put(data + 0x200, struct.pack("<I", status))
                 assert fn() == value
                 cap = struct.unpack("<14Q", C.string_at(base + data, 14 * 8))
@@ -216,7 +224,7 @@ def execute(scene, iat, code, patches):
     finally:
         assert remove(token)
         assert free(base, 0, 0x8000)
-    assert len(hits) == 3
+    assert len(hits) == 3 + 3 * len(guarded_calls)
     print("Windows emitted x64: image/frame/spill/RBX/R15; stock/AL/RAX/null/UD2 paths; both TLS bank cuts replay original writes or rejoin natively")
 
 
