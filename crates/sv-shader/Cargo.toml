@@ -27,3 +27,7 @@ name = "dump_prog"
 
 [[bin]]
 name = "exec_probe"
+
+[[bin]]
+name = "reflect_probe"
+required-features = ["fxdb"]

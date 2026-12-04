@@ -2,7 +2,7 @@
 use super::bindless::{self, Array, IndexLoad, Selected, Table};
 use super::lower::{BinOp, Cmp, Emit, FOp, ImageReq, LdsRmw, Lowerer};
 use super::model::{AddrComp, AtomicOp, DsAtomic, DsKind, ImageKind, MemEnc, MemInst, SampleMods, SpvDim};
-use crate::api::{Comp, DescKind, ImageDim as ApiDim, Stage};
+use crate::api::{BindingDetail, Comp, DescKind, ImageDim as ApiDim, Stage};
 use crate::builder::{Builder, cap, deco, op, sc};
 use crate::ctx::Ctx;
 use crate::decode::{Enc, Inst, Program, src9};
@@ -24,8 +24,73 @@ struct State {
     tables: BTreeMap<usize, Table>,
     index_vars: BTreeMap<u32, (IndexLoad, u32)>,
     image_counts: BTreeMap<usize, u32>,
+    /// Sampler-array binding -> its live-count SSBO variable.
+    sampler_counts: BTreeMap<usize, u32>,
     images: Vec<Option<ImgVar>>,
     samplers: Vec<Option<u32>>,
+    texels: Vec<Option<TexVar>>,
+    addtid: AddTid,
+}
+
+/// How the DS instructions of a non-compute stage are lowered (`ds_{read,write}_addtid_b32` spill slots).
+enum AddTid {
+    /// Compute LDS, or no DS instruction: the generic LDS rules apply.
+    Generic,
+    /// Every DS instruction of the program is an addtid access with a constant M0: lane-private slots.
+    Private,
+    /// A non-compute stage that cannot be proven lane-private: the exact reason.
+    Refused(String),
+}
+
+/// Lane-private proof for the `ds_*_addtid_b32` accesses of a non-compute stage (r38-e3).
+///
+/// A graphics stage has no workgroup LDS in Vulkan. The accesses are exact as per-invocation memory when
+/// (1) every DS instruction of the program is `ds_{read,write}_addtid_b32` (no other form can observe another
+/// lane's slot), (2) M0 is a compile-time constant at every one (reaching-definition dataflow in `reflect`), and
+/// (3) all byte bases `(M0 & 0xffff) + offset` are dword aligned and congruent modulo 256 (64 lanes * 4 bytes), so
+/// that distinct bases never overlap across lanes (lane `i` of base A equals lane `j` of base B only if
+/// `A - B = 4 (j - i)`, which needs `|A - B| < 256` unless the bases are equal). The slot of a base is then
+/// `base >> 8` and the lane's slot is private. Limit: the hardware drops accesses past the wave's LDS allocation
+/// (not in the stage header here); the shader's own spill layout is assumed in range.
+fn plan_addtid(cx: &Ctx<'_>, prog: &Program, refl: &Reflection) -> (AddTid, u32) {
+    let mut bases = vec![];
+    for i in prog.ins.iter().filter(|i| i.enc == Enc::DS) {
+        let Ok(MemInst::Ds(d)) = MemInst::decode(MemEnc::Ds, &i.w[..usize::from(i.nw)]) else {
+            return (AddTid::Refused(format!("DS instruction at {:#x} does not decode", i.pc)), 0);
+        };
+        if d.gds || d.src2 || !matches!(d.kind, DsKind::AddTid { .. }) {
+            return (AddTid::Refused(format!("stage has a general LDS access ({:?}) at {:#x}; only lane-private addtid slots are lowered outside compute", d.kind, i.pc)), 0);
+        }
+        let Some(Some(m0)) = refl.ds_m0.get(&i.pc) else {
+            return (AddTid::Refused(format!("ds_*_addtid at {:#x}: M0 is not a proven constant", i.pc)), 0);
+        };
+        let base = (m0 & 0xffff) + ((d.offset1 << 8) | d.offset0);
+        if base % 4 != 0 {
+            return (AddTid::Refused(format!("ds_*_addtid at {:#x}: base {base:#x} is not dword aligned", i.pc)), 0);
+        }
+        bases.push(base);
+    }
+    let _ = cx;
+    let Some(&first) = bases.first() else { return (AddTid::Generic, 0) };
+    if bases.iter().any(|b| b % 256 != first % 256) {
+        return (AddTid::Refused("ds_*_addtid bases are not congruent modulo 256: lanes of different slots could alias".into()), 0);
+    }
+    let slots = bases.iter().map(|b| b >> 8).max().unwrap_or(0) + 1;
+    if slots > 4096 {
+        return (AddTid::Refused(format!("ds_*_addtid needs {slots} lane slots")), 0);
+    }
+    (AddTid::Private, slots)
+}
+
+/// A declared typed texel-buffer binding (set 0): `samplerBuffer` (read-only) or formatless `imageBuffer`.
+/// Typed-view contract: the engine binds a `VkBufferView` whose format decides the channel layout and whose
+/// numeric class is `comp`; the V# format/dst_sel words of the console are never read by the lowering.
+#[derive(Clone, Copy)]
+struct TexVar {
+    var: u32,
+    ty: u32,
+    comp: Comp,
+    storage: bool,
 }
 
 /// A declared image binding (set 0). Typed-view contract: the engine binds a view whose numeric class is `comp`;
@@ -41,6 +106,8 @@ struct ImgVar {
     arrayed: bool,
     ms: bool,
     storage: bool,
+    /// Declared `R32ui` for `image_atomic_*` ([`BindingDetail::AtomicImageR32Uint`]).
+    atomic: bool,
 }
 
 fn spv_dim(d: ApiDim) -> u32 {
@@ -110,15 +177,32 @@ impl InstLower for Memory {
             return Ok(());
         }
         let reflection = reflect(prog, cx.input, &Default::default())?;
+        let compute_lds = cx.input.stage == Stage::Compute;
+        let (addtid, slots) = if compute_lds { (AddTid::Generic, 0) } else { plan_addtid(cx, prog, &reflection) };
+        if matches!(addtid, AddTid::Private) {
+            cx.lds_make_private();
+            cx.lds_reserve(slots);
+        }
         let nb = reflection.bindings.len();
         let mut buffers = vec![None; nb];
         let mut strides = vec![None; nb];
         let mut images = vec![None; nb];
         let mut samplers = vec![None; nb];
+        let mut texels: Vec<Option<TexVar>> = vec![None; nb];
+        // Bindings updated by `image_atomic_*`: declared with an explicit R32ui format.
+        let mut atomic_images = std::collections::BTreeSet::new();
+        for i in prog.ins.iter().filter(|i| i.enc == Enc::MIMG) {
+            if let Ok(MemInst::Image(img)) = MemInst::decode(MemEnc::Mimg, &i.w[..usize::from(i.nw)]) {
+                if matches!(img.kind, ImageKind::Atomic(_)) {
+                    atomic_images.extend(reflection.site(i.pc).res);
+                }
+            }
+        }
         let mut arrays = BTreeMap::new();
         let mut image_counts = BTreeMap::new();
+        let mut sampler_counts = BTreeMap::new();
         let mut index_vars = BTreeMap::new();
-        for &load in reflection.buffer_indices.values().chain(reflection.image_indices.values()) {
+        for &load in reflection.buffer_indices.values().chain(reflection.image_indices.values()).chain(reflection.sampler_indices.values()) {
             index_vars.entry(load.pc).or_insert_with(|| {
                 let var = cx.b.func_var(cx.b.t_u32, None);
                 (load, var)
@@ -135,7 +219,10 @@ impl InstLower for Memory {
                 arrays.insert(n, array);
                 continue;
             }
-            ensure!(!desc.dynamic || (bindless::image_table_path(&desc) && matches!(binding.kind, DescKind::SampledImage { .. })),
+            ensure!(
+                !desc.dynamic
+                    || (bindless::image_table_path(&desc) && matches!(binding.kind, DescKind::SampledImage { .. }))
+                    || (bindless::sampler_table_path(&desc) && matches!(binding.kind, DescKind::Sampler { .. })),
                 "binding {n} has no native array declaration");
             match &binding.kind {
                 DescKind::StorageBuffer => {
@@ -170,14 +257,16 @@ impl InstLower for Memory {
                     } else {
                         cx.descriptor(binding.kind.clone(), desc, false, |b| b.global_var(sc::UNIFORM_CONSTANT, ty))
                     };
-                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false });
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false, atomic: false });
                     declared[n] = Some(slot);
                 }
                 DescKind::StorageImage { dim, arrayed, comp } => {
                     let ct = comp_ty(&cx.b, *comp);
                     // Storage access to a cube goes through a 2D-array view (face / slice = array layer).
                     let (sd, sa) = if *dim == ApiDim::Cube { (ApiDim::D2, true) } else { (*dim, *arrayed) };
-                    let ty = cx.b.image(ct, spv_dim(sd), 0, sa, false, 2, 0);
+                    // Atomics need a declared format (Vulkan: R32ui / R32i / R32f); everything else is formatless.
+                    let atomic = atomic_images.contains(&n);
+                    let ty = cx.b.image(ct, spv_dim(sd), 0, sa, false, 2, if atomic { 33 } else { 0 });
                     if sd == ApiDim::D1 {
                         cx.b.capability(cap::IMAGE_1D);
                     }
@@ -185,19 +274,51 @@ impl InstLower for Memory {
                     cx.b.capability(cap::STORAGE_IMAGE_READ_WITHOUT_FORMAT);
                     cx.b.capability(cap::STORAGE_IMAGE_WRITE_WITHOUT_FORMAT);
                     let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
-                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true });
+                    if atomic {
+                        cx.descriptors[slot as usize].detail = BindingDetail::AtomicImageR32Uint;
+                    }
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic });
                     declared[n] = Some(slot);
                 }
                 DescKind::Sampler { .. } => {
-                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, false, |b| {
-                        let t = b.sampler();
-                        b.global_var(sc::UNIFORM_CONSTANT, t)
-                    });
+                    let (slot, var) = if desc.dynamic {
+                        let (slot, var) = bindless::declare_samplers(cx, binding.kind.clone(), desc);
+                        sampler_counts.insert(n, slot);
+                        (slot, var)
+                    } else {
+                        cx.descriptor(binding.kind.clone(), desc, false, |b| {
+                            let t = b.sampler();
+                            b.global_var(sc::UNIFORM_CONSTANT, t)
+                        })
+                    };
                     samplers[n] = Some(var);
                     declared[n] = Some(slot);
                 }
-                // Typed texel buffers and uniform buffers need native view/format contracts (not lowered).
-                _ => {}
+                DescKind::TexelBuffer { storage, comp } => {
+                    // Buffer dim = 5. Sampled = 1 (uniform texel buffer, OpImageFetch) or 2 (storage texel buffer).
+                    let ct = comp_ty(&cx.b, *comp);
+                    let ty = cx.b.image(ct, 5, 0, false, false, if *storage { 2 } else { 1 }, 0);
+                    cx.b.capability(cap::IMAGE_QUERY);
+                    if *storage {
+                        cx.b.capability(cap::IMAGE_BUFFER);
+                        cx.b.capability(cap::STORAGE_IMAGE_READ_WITHOUT_FORMAT);
+                        cx.b.capability(cap::STORAGE_IMAGE_WRITE_WITHOUT_FORMAT);
+                    } else {
+                        cx.b.capability(cap::SAMPLED_BUFFER);
+                    }
+                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
+                    if *storage && !binding.writable {
+                        cx.b.decorate(var, deco::NON_WRITABLE, &[]);
+                    }
+                    texels[n] = Some(TexVar { var, ty, comp: *comp, storage: *storage });
+                    declared[n] = Some(slot);
+                    if binding.needs_stride {
+                        strides[n] = Some(cx.push_field(&format!("buffer_stride_{slot}"), 1));
+                    }
+                }
+                // Uniform buffers need a native view contract (not lowered; reflection only picks them under
+                // `prefer_uniform`).
+                DescKind::UniformBuffer => {}
             }
         }
         for (n, d) in declared.iter().enumerate() {
@@ -217,6 +338,9 @@ impl InstLower for Memory {
             if let Some(slot_or_var) = image_counts.get_mut(&n) {
                 *slot_or_var = bindless::declare_image_count(cx, *slot_or_var);
             }
+            if let Some(slot_or_var) = sampler_counts.get_mut(&n) {
+                *slot_or_var = bindless::declare_sampler_count(cx, *slot_or_var);
+            }
         }
         cx.scratch.insert(
             KEY,
@@ -227,8 +351,11 @@ impl InstLower for Memory {
                 tables,
                 index_vars,
                 image_counts,
+                sampler_counts,
                 images,
                 samplers,
+                texels,
+                addtid,
             })),
         );
         Ok(())
@@ -243,28 +370,34 @@ impl InstLower for Memory {
             // The context's instruction index is set by the driver prior to calling a handler.
             let enc = encoding(i).context("not a memory instruction")?;
             let inst = MemInst::decode(enc, &i.w[..usize::from(i.nw)])?;
-            if let MemInst::Ds(ds) = &inst {
-                ensure!(
-                    cx.input.stage == Stage::Compute
-                        && cx.input.compute.as_ref().is_some_and(|c| c.lds_dwords != 0),
-                    "LDS requires a compute stage with a declared workgroup allocation"
-                );
-                match ds.kind {
-                    DsKind::Atomic { op, .. } => {
-                        ensure!(lds_atomic(op).is_some(), "LDS atomic {op:?} is not lowered")
-                    }
-                    DsKind::CmpSt { float: true, .. } => {
-                        bail!("floating-point LDS compare/store is not lowered")
-                    }
-                    _ => {}
-                }
-            }
             let state = cx
                 .scratch
                 .get(KEY)
                 .and_then(|v| v.downcast_ref::<Rc<State>>())
                 .context("missing memory reflection")?
                 .clone();
+            if let MemInst::Ds(ds) = &inst {
+                match &state.addtid {
+                    AddTid::Private => {}
+                    AddTid::Refused(why) => bail!("{why}"),
+                    AddTid::Generic => {
+                        ensure!(
+                            cx.input.stage == Stage::Compute
+                                && cx.input.compute.as_ref().is_some_and(|c| c.lds_dwords != 0),
+                            "LDS requires a compute stage with a declared workgroup allocation"
+                        );
+                        match ds.kind {
+                            DsKind::Atomic { op, .. } => {
+                                ensure!(lds_atomic(op).is_some(), "LDS atomic {op:?} is not lowered")
+                            }
+                            DsKind::CmpSt { float: true, .. } => {
+                                bail!("floating-point LDS compare/store is not lowered")
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
             if let Some(&(load, var)) = state.index_vars.get(&i.pc) {
                 load.snapshot(cx, var);
             }
@@ -277,10 +410,11 @@ impl InstLower for Memory {
                 None
             };
             let image_index = state.reflection.image_indices.get(&i.pc).map(|load| state.index_vars[&load.pc].1);
+            let sampler_index = state.reflection.sampler_indices.get(&i.pc).map(|load| state.index_vars[&load.pc].1);
             Lowerer {
                 refl: &state.reflection,
             }
-            .lower(&mut Emitter { cx, state: &state, selected, image_index }, i.pc, &inst)
+            .lower(&mut Emitter { cx, state: &state, selected, image_index, sampler_index }, i.pc, &inst)
         };
         lower().map_err(|why| cx.unsupported(idx, format!("{why:#}")))
     }
@@ -291,6 +425,7 @@ struct Emitter<'a, 'b> {
     state: &'a State,
     selected: Option<(usize, Selected)>,
     image_index: Option<u32>,
+    sampler_index: Option<u32>,
 }
 
 impl Emitter<'_, '_> {
@@ -311,7 +446,7 @@ impl Emitter<'_, '_> {
 
     fn ptr(b: &mut crate::builder::Builder, storage: u32, var: u32, word: u32) -> u32 {
         let ty = b.t_u32;
-        if storage == sc::WORKGROUP {
+        if storage == sc::WORKGROUP || storage == sc::PRIVATE {
             b.ptr_to(storage, ty, var, &[word])
         } else {
             let zero = b.ku(0);
@@ -373,6 +508,9 @@ impl Emitter<'_, '_> {
         b.load(ty, tmp)
     }
 
+    fn lds_class(&self) -> u32 {
+        if self.cx.lds_is_private() { sc::PRIVATE } else { sc::WORKGROUP }
+    }
     fn lds_bound(&mut self) -> u32 {
         self.cx.lds();
         self.cx.b.ku(self.cx.lds_dwords())
@@ -541,14 +679,51 @@ impl Emit for Emitter<'_, '_> {
             .context("missing native buffer stride")?;
         Ok(self.cx.push_dword(at))
     }
-    fn texel(
-        &mut self,
-        res: usize,
-        _elem: u32,
-        _store: Option<[u32; 4]>,
-        _pred: u32,
-    ) -> Result<[u32; 4]> {
-        bail!("texel binding {res} has no verified typed view lowering")
+    fn texel(&mut self, res: usize, elem: u32, store: Option<[u32; 4]>, pred: u32) -> Result<[u32; 4]> {
+        let tex = self
+            .state
+            .texels
+            .get(res)
+            .copied()
+            .flatten()
+            .with_context(|| format!("binding {res} is not a declared typed texel-buffer descriptor"))?;
+        // The channel count of a store is not part of this contract: a typed write of fewer than four channels
+        // must leave the other channels of the element alone, which a formatless imageBuffer write cannot do.
+        ensure!(store.is_none(), "typed texel-buffer store through binding {res}: partial-channel element writes are not lowered");
+        let (tu, comp, ty, var, storage) = (self.cx.b.t_u32, tex.comp, tex.ty, tex.var, tex.storage);
+        let im = self.cx.b.load(ty, var);
+        // Hardware rule: an element at or past the view's element count reads 0.
+        let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, tu, &[im]);
+        let lt = self.cmp(Cmp::Ult, elem, size);
+        let go = self.and_bool(pred, lt);
+        let zero = self.cx.b.ku(0);
+        let tmps: Vec<u32> = (0..4)
+            .map(|_| {
+                let v = self.cx.b.func_var(tu, None);
+                self.cx.b.store(v, zero);
+                v
+            })
+            .collect();
+        let ct = comp_ty(&self.cx.b, comp);
+        let vt = self.cx.b.vec(ct, 4);
+        let _: Result<()> = self.cx.b.guarded(go, |b| {
+            let im = b.load(ty, var);
+            let texel = if storage { b.emit(op::IMAGE_READ, vt, &[im, elem]) } else { b.emit(op::IMAGE_FETCH, vt, &[im, elem]) };
+            for c in 0..4u32 {
+                let x = b.emit(op::COMPOSITE_EXTRACT, ct, &[texel, c]);
+                let u = from_comp(b, comp, x);
+                b.store(tmps[c as usize], u);
+            }
+            Ok(())
+        });
+        let mut out = [zero; 4];
+        for c in 0..4 {
+            out[c] = self.cx.b.load(tu, tmps[c]);
+        }
+        Ok(out)
+    }
+    fn addtid_private(&mut self) -> bool {
+        matches!(self.state.addtid, AddTid::Private)
     }
     fn lds_words(&mut self) -> u32 {
         self.lds_bound()
@@ -556,11 +731,11 @@ impl Emit for Emitter<'_, '_> {
     fn lds_load(&mut self, word: u32) -> u32 {
         let var = self.cx.lds();
         let bound = self.lds_bound();
-        self.load(sc::WORKGROUP, var, word, bound, false)
+        self.load(self.lds_class(), var, word, bound, false)
     }
     fn lds_store(&mut self, word: u32, val: u32, pred: u32) {
         let var = self.cx.lds();
-        self.store(sc::WORKGROUP, var, word, val, pred);
+        self.store(self.lds_class(), var, word, val, pred);
     }
     fn lds_rmw(&mut self, op: LdsRmw, word: u32, val: u32, aux: Option<u32>, pred: u32) -> u32 {
         let opcode = match op {
@@ -589,6 +764,7 @@ impl Emit for Emitter<'_, '_> {
             ImageKind::Load { mip, pck: None } => self.img_load(req, &img, mip),
             ImageKind::ResInfo => self.img_resinfo(req, &img),
             ImageKind::Store { mip, pck: false } => self.img_store(req, &img, mip),
+            ImageKind::Atomic(aop) => self.img_atomic(req, &img, aop),
             ImageKind::Sample(m) => self.img_sample(req, &img, m),
             ImageKind::Gather4(m) => self.img_gather(req, &img, m),
             other => bail!("image operation {other:?} is not lowered"),
@@ -756,6 +932,42 @@ impl Emitter<'_, '_> {
         Ok(chans.iter().map(|&c| self.cx.b.load(tu, tmps[c])).collect())
     }
 
+    /// `image_atomic_*` on an `R32ui` storage image: `OpImageTexelPointer` + `OpAtomic*`. Lanes outside the image
+    /// drop the update (hardware rule for out-of-range image atomics); the old value is returned when `glc` is set.
+    fn img_atomic(&mut self, req: &ImageReq<u32>, img: &ImgVar, aop: AtomicOp) -> Result<Vec<u32>> {
+        ensure!(img.storage && img.atomic, "image_atomic through a descriptor that was not declared as an R32ui storage image");
+        ensure!(img.comp == Comp::Uint, "image_atomic through a {:?} storage view (R32ui only)", img.comp);
+        ensure!(req.inst.dmask & 3 != 3, "64-bit image atomic");
+        ensure!(img.dim != ApiDim::Cube, "image_atomic on a cube descriptor");
+        ensure!(aop != AtomicOp::CmpSwap, "image_atomic_cmpswap: the two-dword result contract is not lowered");
+        let opcode = buffer_atomic(aop).with_context(|| format!("image atomic {aop:?} is not lowered"))?;
+        ensure!(req.data.len() == 1, "image_atomic data operand count");
+        let coords = self.int_coords(req)?;
+        let n = coords.len();
+        let tu = self.cx.b.t_u32;
+        let uv = self.uvec_ty(n);
+        let cvec = self.construct(tu, &coords);
+        let (var, ity) = (img.var, img.ty);
+        let im = self.cx.b.load(ity, var);
+        let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, uv, &[im]);
+        let ok = self.in_bounds(&coords, size);
+        let go = self.and_bool(req.pred, ok);
+        let val = req.data[0];
+        let b = &mut self.cx.b;
+        let zero = b.ku(0);
+        let (scope, sample) = (b.ku(1), b.ku(0));
+        let tmp = b.func_var(tu, None);
+        b.store(tmp, zero);
+        let _: Result<()> = b.guarded(go, |b| {
+            let pty = b.ptr(sc::IMAGE, tu);
+            let ptr = b.emit(op::IMAGE_TEXEL_POINTER, pty, &[var, cvec, sample]);
+            let old = b.emit(opcode, tu, &[ptr, scope, zero, val]);
+            b.store(tmp, old);
+            Ok(())
+        });
+        if req.inst.cache.glc { Ok(vec![self.cx.b.load(tu, tmp)]) } else { Ok(vec![]) }
+    }
+
     /// Typed texel write of the `dmask` channels; the other channels keep their value (read-modify-write for a
     /// partial mask, as the hardware masks channels). Out-of-range lanes drop the store.
     fn img_store(&mut self, req: &ImageReq<u32>, img: &ImgVar, mip: bool) -> Result<Vec<u32>> {
@@ -809,7 +1021,12 @@ impl Emitter<'_, '_> {
             .with_context(|| format!("sampler binding {sidx} is not a declared sampler descriptor"))?;
         let st = self.cx.b.sampler();
         let im = self.cx.b.load(img.ty, img.var);
-        let sm = self.cx.b.load(st, svar);
+        let sm = if let Some(&count) = self.state.sampler_counts.get(&sidx) {
+            let index = self.sampler_index.context("sampler-array site is missing its index snapshot")?;
+            bindless::select_sampler(&mut self.cx.b, svar, count, index)
+        } else {
+            self.cx.b.load(st, svar)
+        };
         let sit = self.cx.b.sampled_image(img.ty);
         Ok(self.cx.b.emit(op::SAMPLED_IMAGE, sit, &[im, sm]))
     }
