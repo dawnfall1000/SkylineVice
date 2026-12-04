@@ -299,6 +299,11 @@ pub(crate) fn lower(cx: &mut Ctx<'_>, idx: usize, i: &Inst) -> Result<bool> {
     if !claims(prog, idx, i, |r| cx.is_projected_mask(r)) {
         return Ok(false);
     }
+    // r52-v6: the walk's flow-sensitive view must agree that this is lane-mask algebra
+    if cx.exec_plan().is_some_and(|p| p.walked && !p.mask_ops.contains(&idx)) {
+        cx.projection_failure_at(idx, format!("{}: lowered as lane-mask algebra but the EXEC walk reads it as a number", i.name));
+        return Ok(true);
+    }
     if cx.wqm_hazard(idx, dst == EXEC || matches!(k, Kind::Save(_)), [a, b].contains(&Some(Opnd::Pair(EXEC)))) {
         return Ok(true);
     }

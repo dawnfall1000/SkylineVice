@@ -338,6 +338,12 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    pub(crate) fn projection_failure_at(&mut self, idx: usize, why: impl Into<String>) {
+        if self.projection.bad.is_none() {
+            self.projection.bad = Some((idx, why.into()));
+        }
+    }
+
     pub(crate) fn verify_wave_projection(&self) -> Result<()> {
         if let Some((idx, why)) = &self.projection.bad {
             return Err(self.unsupported(*idx, format!("Wave64 partition not proven: {why}")));

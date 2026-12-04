@@ -123,6 +123,11 @@ pub(crate) struct ExecPlan {
     /// on every path that reaches them (flow-sensitive `St::words`). The lowering tracks mask words in program
     /// order; it may read such an operand as the number it holds (see `Ctx::s`).
     pub numeric_ok: BTreeSet<usize>,
+    /// r52-v6: 64-bit lane-mask ops the walk lowered as mask algebra (`Walker::mask_op`), and whether this plan
+    /// came from the walk at all (`erase_all` plans carry neither set). The lowering refuses a mask-op claim the
+    /// walk did not make: its program-order view of projected pairs may differ from the walk's flow-sensitive one.
+    pub mask_ops: BTreeSet<usize>,
+    pub walked: bool,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -547,6 +552,7 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         return Err((0, "mask expression BDD exceeded its node cap".into()));
     }
     w.plan.covered_banks = w.banks.iter().copied().filter(|b| !w.bank_fail.contains(b)).collect();
+    w.plan.walked = true;
     Ok(w)
 }
 
@@ -630,7 +636,7 @@ fn numeric_sgpr_operands(i: &Inst) -> Vec<u32> {
 /// r52-v6: instruction `i` reads SGPR `r` only as a number: an explicit numeric operand of a vector instruction that
 /// has no lane-mask operand, or a scalar instruction that is not lane-mask algebra / a branch.
 fn numeric_only_read(i: &Inst, r: u32) -> bool {
-    if r >= 104 {
+    if r >= EXEC || r == 124 {
         return false;
     }
     if is_vector(i.enc) {
@@ -2154,6 +2160,7 @@ impl Walker<'_> {
         // r52-v6: strictly inside the exact/whole/exact region EXEC is the whole-quad mask, 1 in every invocation
         // (`Ctx::in_whole_region`); a read of it there is that constant (a write is still refused below)
         let whole = !self.wave32 && self.wqm.is_some_and(|w| idx > w.expand && idx < w.restore);
+        self.plan.mask_ops.insert(idx);
         let xa = if whole && x == Some(Opnd::Pair(EXEC)) { TRUE } else { get(x, self, st)? };
         let yb = if whole && y == Some(Opnd::Pair(EXEC)) { TRUE } else { get(y, self, st)? };
         if k == Kind::CSelect && st.scc_kind != Scc::Numeric {
