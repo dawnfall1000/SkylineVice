@@ -31,3 +31,7 @@ name = "exec_probe"
 [[bin]]
 name = "reflect_probe"
 required-features = ["fxdb"]
+
+[[bin]]
+name = "io_probe"
+required-features = ["fxdb"]
