@@ -37,6 +37,60 @@ const WORDS: usize = (1 << MAX_ATOMS) / 64;
 const EXEC: u32 = 126;
 const VCC: u32 = 106;
 
+/// The generic register model conservatively reads VDATA and never kills
+/// VDST for FLAT. For ordinary dword loads these are not optional operands:
+/// VDATA is unused; GLOBAL with SADDR uses one VGPR offset; the load defines
+/// the exact VDST run under EXEC. Keep the conservative model for other FLAT
+/// forms (stores/atomics, narrow/partial writes, LDS loads and scratch).
+pub(super) fn access(i: &Inst) -> Option<regs::Access> {
+    use crate::mem::model::{BufferData, FlatKind, FlatSeg, MemEnc, MemInst};
+    if i.enc == Enc::FLAT
+        && i.nw == 2
+        && let Ok(MemInst::Flat(f)) = MemInst::decode(MemEnc::Flat, &i.w[..2])
+        && matches!(f.seg, FlatSeg::Flat | FlatSeg::Global)
+        && f.kind == FlatKind::Load
+        && !f.lds
+        && i.w[1] & (1 << 23) == 0
+        && let BufferData::Dwords(n) = f.data
+    {
+        let address_width = if f.saddr.is_some() { 1 } else { 2 };
+        let mut a = regs::Access { sread: 3 << EXEC, ..Default::default() };
+        if let Some(s) = f.saddr {
+            a.sread |= 3 << s;
+        }
+        for r in f.vaddr..f.vaddr + address_width {
+            if r >= 256 { return None; }
+            a.vread[(r / 128) as usize] |= 1 << (r % 128);
+        }
+        for r in f.vdst..f.vdst + u32::from(n) {
+            if r >= 256 { return None; }
+            a.vwrite[(r / 128) as usize] |= 1 << (r % 128);
+        }
+        return Some(a);
+    }
+    let mut a = regs::access(i)?;
+    if i.enc == Enc::VOP1 && i.name == "v_cvt_f32_f16" && i.dpp_sdwa().is_none() {
+        // 16-bit source, but this operation replaces all 32 destination bits.
+        let d = (i.w[0] >> 17) & 255;
+        let mask = 1 << (d % 128);
+        let half = (d / 128) as usize;
+        // Preserve the actual source when it aliases the destination.
+        if i.w[0] & 511 != d + 256 { a.vread[half] &= !mask; }
+        a.vwrite[half] |= mask;
+    }
+    if i.enc == Enc::VOP3P && i.op == 0x20
+        && matches!(i.name, "v_fma_f32" | "v_fma_mix_f32" | "v_mad_mix_f32")
+    {
+        // FMA_MIX_F32 selects each input precision but not a half result.
+        let d = i.w[0] & 255;
+        let mask = 1 << (d % 128);
+        let half = (d / 128) as usize;
+        if (0..3).all(|k| i.vop3_src_raw(k) != d + 256) { a.vread[half] &= !mask; }
+        a.vwrite[half] |= mask;
+    }
+    Some(a)
+}
+
 /// Per-lane predicate as a truth table over the atoms.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Lanes(Box<[u64; WORDS]>);
@@ -299,7 +353,7 @@ fn check_reads(st: &State, i: &Inst, idx: usize, a: &regs::Access) -> std::resul
 
 fn step(st: &mut State, atoms: &mut Atoms, prog: &Program, idx: usize) -> Result<std::result::Result<(), UndefinedRead>> {
     let i = &prog.ins[idx];
-    let a = regs::access(i).ok_or_else(|| anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
+    let a = access(i).ok_or_else(|| anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
     if let Err(e) = check_reads(st, i, idx, &a) {
         return Ok(Err(e));
     }
@@ -442,6 +496,16 @@ pub fn prove_defined(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn global_load_reads_only_encoded_address_and_defines_destination_run() {
+        let code = words(&[0xdc38_8000, 0x0408_0005, 0xbf81_0000]);
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let a = access(&prog.ins[0]).unwrap();
+        assert!(a.reads_s(8) && a.reads_s(9));
+        assert!(a.reads_v(5) && !a.reads_v(6) && !a.reads_v(0));
+        assert!((4..8).all(|r| a.writes_v(r)) && !a.writes_v(8));
+    }
 
     #[test]
     fn truth_tables() {
