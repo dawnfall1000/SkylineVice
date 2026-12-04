@@ -42,6 +42,8 @@ use std::{
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const REFUSE: u32 = 2;
+/// Prepare-call guard only: the mip chain was generated natively; skip the stock `call 01987B40`.
+const MIPPED: u32 = 3;
 const ELF_TO_PE: usize = 0x10000;
 
 // Guest cells (ELF VAs).
@@ -1476,6 +1478,53 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_guard(
         };
         if !owner && choke == "reader" {
             return Ok(STOCK);
+        }
+        // r28-u7: the three `call 01987B40` prepare sites (`mov rdi,[cell]` first). A bank-owned
+        // cell is null in the guest, so stock could only fault at `[rdi+8]`: the native bank
+        // generates the chain from the image the planner published (base level written by its
+        // render passes; the mip owner refuses a never-written base).
+        if owner
+            && matches!(
+                (site, cell as usize),
+                (0x02D7_45F2, LUT) | (0x0647_668A | 0x0647_78FF, CUBE)
+            )
+        {
+            let parent = bank.images.get(&(cell as usize)).cloned().with_context(|| {
+                format!("C26 cell {cell:08X} is a view, mip generation needs the image")
+            })?;
+            let (format, depth) = image_formats(&parent.recipe)?;
+            ensure!(!depth, "C26 mip generation of a depth image (cell {cell:08X})");
+            let role = if parent.recipe.flags & 0x20 != 0 {
+                crate::startup_reader_chokes::ImageRole::Color
+            } else {
+                crate::startup_reader_chokes::ImageRole::Sampled
+            };
+            let (mips, layers) = (parent.recipe.mips, parent.recipe.layers);
+            let binding = crate::startup_reader_chokes::NativeBinding::Image {
+                owner: "C26 probe bank",
+                role,
+                image: parent.image(),
+                view: vk::ImageView::null(),
+                format: parent.format,
+                extent: vk::Extent3D { width: parent.recipe.width, height: parent.recipe.height, depth: 1 },
+                usage: image_usage(&parent.recipe, depth)?,
+                range: vk::ImageSubresourceRange {
+                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                    base_mip_level: 0,
+                    level_count: mips,
+                    base_array_layer: 0,
+                    layer_count: layers,
+                },
+                clear: None,
+                lease: parent.clone() as crate::startup_reader_chokes::Lease,
+            };
+            let _ = format;
+            drop(all);
+            let done = unsafe {
+                crate::startup_reader_draws::mipgen::mipgen_native(image, &binding, mips, layers, 0, None)
+            }?;
+            ensure!(done == 1, "C26 native mip generation returned {done}");
+            return Ok(MIPPED);
         }
         eprintln!(
             "SkylineVice row 180 C26 {choke} {site:08X} (cell {cell:08X}) reached a native bank without a native consumer"

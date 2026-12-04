@@ -115,7 +115,7 @@ fn level_barrier(
 }
 
 /// Returns `STOCK` (unclaimed: stock texture), `NATIVE`, or an error (focused stop).
-pub(super) unsafe fn mipgen_entry(image: usize, wrapper: usize, first: u32) -> Result<u32> {
+pub(crate) unsafe fn mipgen_entry(image: usize, wrapper: usize, first: u32) -> Result<u32> {
     ensure!(wrapper != 0, "null mip-generation texture");
     let backing = unsafe { rd::<usize>(wrapper + 8) };
     ensure!(backing != 0, "mip-generation wrapper {wrapper:#x} has no backing");
@@ -123,16 +123,9 @@ pub(super) unsafe fn mipgen_entry(image: usize, wrapper: usize, first: u32) -> R
     let Some(target) = (unsafe { owners::copy_image(image, backing)? }) else {
         return Ok(STOCK);
     };
-    let NativeBinding::Image { image: handle, extent, usage, range, format, .. } = &target.binding else {
+    let NativeBinding::Image { extent, .. } = &target.binding else {
         bail!("mip-generation texture {backing:#x} resolved to a native buffer");
     };
-    let (handle, format, usage) = (*handle, *format, *usage);
-    ensure!(
-        range.aspect_mask == vk::ImageAspectFlags::COLOR
-            && range.base_mip_level == 0
-            && range.base_array_layer == 0,
-        "mip generation of a non-colour or partial-range image (depth/stencil downsample semantics not recovered)"
-    );
     // Engine fields must describe the same chain the native image carries.
     let (w, h, depth, kind, levels) = unsafe {
         (
@@ -159,19 +152,49 @@ pub(super) unsafe fn mipgen_entry(image: usize, wrapper: usize, first: u32) -> R
         target.layers,
         target.mips
     );
-    let steps = plan(*extent, target.mips, first);
+    let (mips, layers) = (target.mips, target.layers);
+    let binding = target.binding.clone();
+    unsafe { mipgen_native(image, &binding, mips, layers, first, Some((backing, usage_word_of(backing)))) }
+}
+
+unsafe fn usage_word_of(backing: usize) -> u16 {
+    unsafe { rd::<u16>(backing + B_USAGE) }
+}
+
+/// Native-image half shared by every caller whose engine texture is a native image: the
+/// stock-wrapper route (`mipgen_entry`), the deferred-lighting child fields and the armed C26
+/// bank cells (the last two have a null wrapper: the native owner holds the image).
+/// `stock` is `(backing, usage word)` for diagnostics only.
+pub(crate) unsafe fn mipgen_native(
+    image: usize,
+    binding: &NativeBinding,
+    mips: u32,
+    layers: u32,
+    first: u32,
+    stock: Option<(usize, u16)>,
+) -> Result<u32> {
+    let NativeBinding::Image { image: handle, extent, usage, range, format, .. } = binding else {
+        bail!("mip generation target is a native buffer");
+    };
+    let (handle, format, usage) = (*handle, *format, *usage);
+    ensure!(
+        range.aspect_mask == vk::ImageAspectFlags::COLOR
+            && range.base_mip_level == 0
+            && range.base_array_layer == 0,
+        "mip generation of a non-colour or partial-range image (depth/stencil downsample semantics not recovered)"
+    );
+    let usage_word = stock.map_or(0, |(_, w)| w);
+    let steps = plan(*extent, mips, first);
     if steps.is_empty() {
         return Ok(NATIVE); // stock: `je 01988459` (nothing past the first source level)
     }
     ensure!(
-        first < target.mips,
-        "first source mip {first} outside the chain ({} levels)",
-        target.mips
+        first < mips,
+        "first source mip {first} outside the chain ({mips} levels)"
     );
     ensure!(
         usage.contains(vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST),
-        "native image lacks transfer usage for mip generation ({usage:?}, usage word {:#x})",
-        unsafe { rd::<u16>(backing + B_USAGE) }
+        "native image lacks transfer usage for mip generation ({usage:?}, usage word {usage_word:#x})"
     );
     let need = vk::FormatFeatureFlags::BLIT_SRC
         | vk::FormatFeatureFlags::BLIT_DST
@@ -192,8 +215,7 @@ pub(super) unsafe fn mipgen_entry(image: usize, wrapper: usize, first: u32) -> R
         live_ctx == 0 || unsafe { rd::<u32>(live_ctx + CTX_DEFERRED) } == 0,
         "mip generation with pending deferred renderer operations"
     );
-    let layers = target.layers;
-    let binding = target.binding.clone();
+    let binding = binding.clone();
     chokes::with_recording(image, &mut |rec| {
         chokes::use_image(rec, image, &binding, ImageUse::TransferDst)?;
         let regions = |s: &Step| {
