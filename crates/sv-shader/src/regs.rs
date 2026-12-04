@@ -420,14 +420,7 @@ pub fn access(i: &Inst) -> Option<Access> {
                 a.s(s, 4);
             }
             a.s(126, 2);
-            a.v(w1 & 0xff, 13);
-            for k in 0..((w0 >> 1) & 3) as usize {
-                let e = i.w[2 + k];
-                for s in [0, 8, 16, 24] {
-                    a.v(e >> s & 0xff, 1);
-                }
-            }
-            a.v((w1 >> 8) & 0xff, 5);
+            mimg_vgprs(&mut a, i, &img);
         }
         Enc::DS => {
             a.s(124, 1);
@@ -484,6 +477,39 @@ pub fn access(i: &Inst) -> Option<Access> {
         }
     }
     Some(a)
+}
+
+/// VGPR footprint of a decoded MIMG instruction (r42-h4). The address registers are exactly the ones the proven
+/// `addr_layout` names (a contiguous run, or one register per component with NSA), never a blanket window, so an
+/// unrelated live register such as a VINTRP P1 accumulator between an `image_load` and its `image_sample_a`
+/// is not reported as read. The data registers follow the instruction kind: stores and atomics read
+/// `data_dwords`; loads, samples, gathers, LOD queries and `image_get_resinfo` write `result_dwords`
+/// (D16 results may keep the unused half, so they are read-modify-write and define nothing).
+/// A layout the model refuses (a16, `_g16`, multisampled sampling, BVH) keeps the old over-approximation:
+/// 13 address dwords from `vaddr0` plus every NSA group and a 5-dword data window.
+fn mimg_vgprs(a: &mut Access, i: &Inst, img: &crate::mem::model::Image) {
+    use crate::mem::model::ImageKind;
+    let (w0, w1) = (i.w[0], i.w[1]);
+    let vdata = (w1 >> 8) & 0xff;
+    let Ok(layout) = img.addr_layout() else {
+        a.v(w1 & 0xff, 13);
+        for k in 0..((w0 >> 1) & 3) as usize {
+            let e = i.w[2 + k];
+            for s in [0, 8, 16, 24] {
+                a.v(e >> s & 0xff, 1);
+            }
+        }
+        a.v(vdata, 5);
+        return;
+    };
+    for k in 0..layout.len() {
+        a.v(img.addr_vgpr(k), 1);
+    }
+    match img.kind {
+        ImageKind::Store { .. } | ImageKind::Atomic(_) => a.v(vdata, img.data_dwords()),
+        _ if img.d16 => a.v(vdata, img.result_dwords()),
+        _ => a.vw(vdata, img.result_dwords()),
+    }
 }
 
 /// Must-facts over the set C of lanes with an ordinary (non-spill) value in a bank.
@@ -607,6 +633,24 @@ mod tests {
     fn one(words: &[u32]) -> Inst {
         let b: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).chain(0xbf81_0000u32.to_le_bytes()).collect();
         decode_program_general(&b).unwrap().ins[0]
+    }
+
+    #[test]
+    fn mimg_footprint_is_the_decoded_address_and_data_run_only() {
+        // retail PS_copyDepth 0x54: image_sample_a (2D array: x, y, slice) vaddr v5, vdata v0. Ancillary v2 and v4
+        // are not operands.
+        let a = access(&one(&[0xf080_0129, 0x0040_0005])).unwrap();
+        assert!(a.reads_v(5) && a.reads_v(6) && a.reads_v(7) && !a.reads_v(2) && !a.reads_v(4) && !a.reads_v(8));
+        assert!(a.writes_v(0) && !a.writes_v(1));
+        // retail Scaleform PS 103 0x74: image_load 2D array (x, y, slice) vaddr v9, vdata v13 (dmask 1). It must not read v15, the live
+        // P1 accumulator of the VINTRP pair at 0x6c/0x98.
+        let l = access(&one(&[0xf000_0128, 0x0002_0d09])).unwrap();
+        assert!(l.reads_v(9) && l.reads_v(10) && l.reads_v(11) && !l.reads_v(12) && !l.reads_v(15));
+        assert!(l.writes_v(13) && !l.writes_v(15));
+        // Scaleform PS 103 0x84: image_sample_a 2D vaddr v2, vdata v2, dmask 0xf.
+        let m = access(&one(&[0xf080_0f09, 0x0004_0202])).unwrap();
+        assert!(m.reads_v(2) && m.reads_v(3) && !m.reads_v(4) && !m.reads_v(8) && !m.reads_v(15));
+        assert!(m.writes_v(2) && m.writes_v(5) && !m.writes_v(6));
     }
 
     #[test]

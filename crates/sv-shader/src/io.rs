@@ -654,3 +654,29 @@ mod tests {
         assert!(param_slot(&input, 7).is_err());
     }
 }
+
+/// Dev probe (r42-h4): the static PS-input obligations of `prog` without lowering: one line per VINTRP phase
+/// (is its P1/P2 partner fold-provable) and one for the ancillary VGPR check of `ena` (the SPI_PS_INPUT_ENA value).
+pub fn pixel_static_probe(prog: &Program, ena: u32) -> Vec<String> {
+    let mut out = Vec::new();
+    for (idx, i) in prog.ins.iter().enumerate() {
+        if i.enc == Enc::VINTRP && matches!(i.name, "v_interp_p1_f32" | "v_interp_p2_f32") {
+            let p = param(i);
+            out.push(format!(
+                "{:#x} {} dst=v{} attr{}.{} src=v{} pair={}",
+                i.pc,
+                i.name,
+                p.dst,
+                p.attr,
+                p.channel,
+                p.src,
+                interpolation_pair(prog, idx, i.name == "v_interp_p1_f32")
+            ));
+        }
+    }
+    if ena >> 13 & 1 == 1 {
+        let reg = ps_vgpr_base(ena, 13);
+        out.push(format!("ancillary v{reg}: {:?}", ancillary_samples_only(prog, reg).map_err(|e| e.to_string())));
+    }
+    out
+}
