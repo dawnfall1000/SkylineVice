@@ -416,6 +416,11 @@ pub extern "sysv64" fn skylinevice_row180_intern_alt(image: usize, key: usize) -
         return REPLAY;
     };
     let Pass::Graphics(pass) = pass else {
+        // Typed refusal (r48-o1): a registered native pass without a lowered graphics stage
+        // pair (missing program materialization or a compute row). The thunk then UD2s.
+        eprintln!(
+            "SkylineVice render-config intern refused: pass {address:#x} (key {key:#x}) has no lowered graphics stage pair"
+        );
         return REJECT;
     };
     let Some(raw) = read::<32>(key) else {

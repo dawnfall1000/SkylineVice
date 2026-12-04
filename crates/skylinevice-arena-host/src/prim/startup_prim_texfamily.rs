@@ -623,32 +623,90 @@ pub(crate) fn register_initial_upload(upload: InitialUpload) {
 }
 
 const CURVE_TABLE_RETURN: usize = 0x03C5_847E;
-// 0299DC8F supplies one RGBA8 texel from its stack, not a borrowed backing.
-const RIVER_SEED_RETURN: usize = 0x0299_DC94;
-const RIVER_SEED_TAG: usize = 0x0046_98FB_1F29_9289;
-const RIVER_SEED_DESC: Desc = Desc {
-    w: 1, h: 1, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff,
-    samples: 0, mips: 1, f11: 0, f13: 0,
-};
 
-unsafe fn river_seed_pixels(a: &BackingArgs) -> Option<CpuPixels> {
-    if a.tag != RIVER_SEED_TAG || a.a3 != 0 || a.flags != 8 || a.init_a5 != 0
-        || a.existing != 0 || a.clear == 0 || a.cfg == 0 || a.desc == 0
-    {
-        return None;
+/// CPU initial-data contract of `ConfigureRetailTextureBackingAndLayout` (`01BCC4E0`), as every
+/// seeding producer fills it: `cfg+0` source, `cfg+8` byte length, `cfg+0x10/+0x18` (borrowed
+/// storage address/span) zero, and the tail words `cfg+0x20` (dword) / `cfg+0x24` (byte) zero.
+/// Stock copies the source into the console layout of the backing; the native owner uploads the
+/// same bytes into the Vulkan image. Admitted for one tightly packed colour subresource (2D, one
+/// mip, one layer, non-block, non-depth), which covers every producer verified so far:
+/// river seed `0299DC8F` (1x1 fmt 1C, 0x80808080), water surface detail `041D9F8E` (1x1 fmt 1C,
+/// 0x00008080, r48-o1) and the curve table `03C58479` (16 x rows fmt 0A, rows*128 bytes).
+#[derive(Debug, PartialEq, Eq)]
+enum Seed {
+    /// No CPU seed (cfg null, or source and borrowed address both zero): an empty image.
+    Empty,
+    Pixels(CpuPixels),
+    /// A seed the owner cannot express; the name of the failed check.
+    Refused(&'static str),
+}
+
+/// Pure part of [`cpu_seed`]: `cfg` = the first five qwords, `table_entry` = `09E8DC40[fmt-1]`.
+fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
+    let [source, len, borrowed, span, tail] = cfg;
+    if source == 0 && borrowed == 0 {
+        return Seed::Empty; // stock skips the copy (01BCDAF3) and allocates an empty image
+    }
+    if borrowed != 0 || span != 0 {
+        return Seed::Refused("cfg-borrowed-storage-without-producer-contract");
+    }
+    // Stock writes exactly through cfg+0x24 (dword +0x20, byte +0x24); bytes above are padding.
+    if tail & 0xFF_FFFF_FFFF != 0 {
+        return Seed::Refused("cfg-tail-words-nonzero");
+    }
+    if d.kind != 1 || d.mips != 1 || d.cnt != 1 || d.samples != 0 {
+        return Seed::Refused("seed-not-single-2d-subresource");
+    }
+    if is_depth_class(d) || is_block_compressed(d.fmt) {
+        return Seed::Refused("seed-format-class-not-lowered");
+    }
+    let bpe = bytes_per_element(d.fmt, table_entry) as u64;
+    let tight = (d.w as u64) * (d.h as u64) * bpe;
+    if bpe == 0 || len != tight {
+        return Seed::Refused("seed-length-not-tight-mip0-span");
+    }
+    if (source as usize).checked_add(len as usize).is_none() {
+        return Seed::Refused("seed-source-range-overflow");
+    }
+    Seed::Pixels((source as usize, len as usize))
+}
+
+unsafe fn cpu_seed(image: usize, a: &BackingArgs) -> Seed {
+    if a.cfg == 0 {
+        return Seed::Empty;
     }
     unsafe {
-        let source: usize = rd(a.cfg);
-        if read_desc(a.desc) != RIVER_SEED_DESC || source == 0
-            || source.checked_add(4).is_none() || rd::<u64>(a.cfg + 8) != 4
-            || rd::<u64>(a.cfg + 0x10) != 0 || rd::<u64>(a.cfg + 0x18) != 0
-            // Stock writes exactly through cfg+0x24; do not read uninitialised padding.
-            || rd::<u32>(a.cfg + 0x20) != 0 || rd::<u8>(a.cfg + 0x24) != 0
-            || rd::<u32>(source) != 0x8080_8080
-        {
-            return None;
-        }
-        Some((source, 4))
+        let d = read_desc(a.desc);
+        let cfg = [rd(a.cfg), rd(a.cfg + 8), rd(a.cfg + 0x10), rd(a.cfg + 0x18), rd(a.cfg + 0x20)];
+        let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
+        seed_contract(&d, cfg, table_entry)
+    }
+}
+
+#[cfg(test)]
+mod seed_contract_tests {
+    use super::*;
+
+    const ONE: Desc = Desc { w: 1, h: 1, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+
+    #[test]
+    fn water_surface_detail_and_river_seed_texels_are_one_tight_rgba8_texel() {
+        // 041D9F4A..041D9F7B: {src, 4, 0, 0, 0 through +0x24}; 09E8DC40[0x1B] = 32 bits.
+        assert_eq!(seed_contract(&ONE, [0x1000, 4, 0, 0, 0], 32), Seed::Pixels((0x1000, 4)));
+        assert_eq!(seed_contract(&ONE, [0x1000, 4, 0, 0, 0xAB << 40], 32), Seed::Pixels((0x1000, 4)), "padding");
+        assert_eq!(seed_contract(&ONE, [0x1000, 3, 0, 0, 0], 32), Seed::Refused("seed-length-not-tight-mip0-span"));
+        assert_eq!(seed_contract(&ONE, [0x1000, 4, 0, 0, 1 << 32], 32), Seed::Refused("cfg-tail-words-nonzero"));
+        assert_eq!(seed_contract(&ONE, [0x1000, 4, 0x2000, 4, 0], 32),
+            Seed::Refused("cfg-borrowed-storage-without-producer-contract"));
+        assert_eq!(seed_contract(&ONE, [0, 4, 0, 0, 0], 32), Seed::Empty);
+        assert_eq!(seed_contract(&Desc { mips: 2, w: 2, h: 2, ..ONE }, [0x1000, 20, 0, 0, 0], 32),
+            Seed::Refused("seed-not-single-2d-subresource"));
+    }
+
+    #[test]
+    fn curve_table_rows_are_tight_rgba16f_rows() {
+        let d = Desc { w: 16, h: 8, cnt: 1, kind: 1, fmt: 0x0a, tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert_eq!(seed_contract(&d, [0x1000, 1024, 0, 0, 0], 64), Seed::Pixels((0x1000, 1024)));
     }
 }
 /// Return word of `01BC7D11 call 01BC7E10` in the placed-target wrapper `01BC7C10`. Its only
@@ -1804,6 +1862,84 @@ mod borrowed_texture_tests {
     }
 }
 
+/// Legacy descriptor pools popped by stock `01BCADB0` (sinks; no native owner fills them). The
+/// texture path (`req+0x19 != 1`) traps at `01BCB387` when the free index `[0E3BEC50]` equals
+/// `[0E3BEC44]`; the buffer path (`req+0x19 == 1`) traps at `01BCB390` when `[0E3BECA0]` equals
+/// `[0E3BEC94]` (01BCAE33..01BCAE48, 01BCB234..01BCB240).
+const TEXTURE_POOL_FREE: usize = 0x0E3B_EC50;
+const TEXTURE_POOL_END: usize = 0x0E3B_EC44;
+const BUFFER_POOL_FREE: usize = 0x0E3B_ECA0;
+const BUFFER_POOL_END: usize = 0x0E3B_EC94;
+/// Return word of `03006321`'s `call 01BCADB0`: the one publication the native view serves.
+const NORMALIZED_INLINE_RETURN: usize = 0x0300_6321;
+
+/// Typed refusal of an admitted caller: the stock body would reach a console sink (legacy
+/// descriptor pool pop at `01BCADB0`, or console storage from the `0E7911A8` allocators in
+/// `01BCC4E0`). Printed once per (which, caller, check); the thunk then takes its focused UD2.
+fn refuse(which: u32, ret_elf: usize, check: &str, detail: std::fmt::Arguments<'_>) -> u32 {
+    static SEEN: Mutex<Option<std::collections::HashSet<(u32, usize, String)>>> = Mutex::new(None);
+    let first = SEEN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(Default::default)
+        .insert((which, ret_elf, check.to_owned()));
+    if first {
+        eprintln!("SkylineVice texfamily refusal: which={which} caller ELF {ret_elf:08X}: {check} ({detail})");
+    }
+    REJECT
+}
+
+/// Admitted `01BCBCD0` callers never fall to stock except where stock itself returns NULL before
+/// any console work (null/invalid description) or the borrowed-storage producer contract without
+/// an inline view (stock stores `cfg+0x10` and returns). Everything else stock would allocate
+/// console storage and, with flag 8, pop the empty legacy pool at `01BCC10C` (r46 stop).
+unsafe fn texture_backing_stock(image: usize, ret_elf: usize, a: &BackingArgs, check: &str) -> u32 {
+    let detail = unsafe {
+        let d = read_desc(a.desc);
+        format!("desc w={} h={} cnt={} kind={} fmt={:#x} mips={} f13={:#x} flags={:#x} tag={:#x} cfg={:#x} existing={:#x} existing_native={}",
+            d.w, d.h, d.cnt, d.kind, d.fmt, d.mips, d.f13, a.flags, a.tag, a.cfg, a.existing,
+            a.existing != 0 && resolve_backing(image, a.existing).is_some())
+    };
+    refuse(WHICH_TEXTURE_BACKING, ret_elf, check, format_args!("{detail}"))
+}
+
+/// Witness name for why `build_backing` declined a lowered seed/empty image (mirrors the
+/// `prepare_backing` / `rebuild_backing` gates, reads only).
+unsafe fn backing_decline_reason(image: usize, a: &BackingArgs) -> &'static str {
+    unsafe {
+        if a.existing != 0 {
+            if resolve_backing(image, a.existing).is_none() {
+                return "existing-backing-not-native";
+            }
+            let inline: usize = rd(a.existing + 40);
+            if inline != 0 && inline != a.existing + 96 {
+                return "existing-inline-view-not-native";
+            }
+            if a.flags & 8 != 0 && inline == 0 {
+                return "existing-backing-missing-inline-view";
+            }
+        }
+        let d = read_desc(a.desc);
+        if a.flags & 0x60 != 0 && a.clear == 0 {
+            return "clear-colour-pointer-null";
+        }
+        let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
+        if d.fmt == 0 || bytes_per_element(d.fmt, table_entry) == 0 || linear_elements(&d).is_none() {
+            return "format-table-or-size";
+        }
+        if d.samples != 0 || d.kind > 3 || d.mips == 0 {
+            return "image-shape-not-lowered";
+        }
+        if !is_depth_class(&d) && engine_format_to_vk_mapped(d.fmt, 0).is_none() {
+            return "engine-format-not-in-vk-table";
+        }
+        if is_depth_class(&d) && depth_vk(d.fmt).is_none() {
+            return "depth-format-not-lowered";
+        }
+        "vk-format-features-or-allocation-or-inline-view"
+    }
+}
+
 fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
     unsafe {
         if !caller_admitted(image, frame, which) {
@@ -1876,43 +2012,35 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     storage_borrowed: false,
                 };
                 let ret = arg(frame, F_STACK_TAIL8 - 1) as usize - g(image, 0);
+                // Stock returns NULL before any console work for a null/invalid description
+                // (01BCBCF2..01BCBF9F); that original failure path stays stock for every caller.
+                if a.desc == 0 || !desc_valid(&read_desc(a.desc)) {
+                    return Ok(STOCK);
+                }
                 if is_borrowed_texture_caller(ret) {
                     let native_shell = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if ret == FRAME_TEXTURE_RETURN && a.existing == 0 {
                         let (st, p) = admit_frame_texture(image, &a)?;
                         if st == DONE {
                             rax(p);
+                        } else if st == STOCK && a.flags & 8 != 0 {
+                            return Ok(texture_backing_stock(image, ret, &a,
+                                "frame-texture-placement-not-admitted-inline-view-would-pop-legacy-pool"));
                         }
                         return Ok(st);
                     }
-                    return Ok(borrowed_texture_status(native_shell));
-                }
-                if a.desc == 0 {
-                    return Ok(STOCK);
-                }
-                if ret == RIVER_SEED_RETURN {
-                    let Some(pixels) = river_seed_pixels(&a) else {
-                        return Ok(if a.existing != 0 && resolve_backing(image, a.existing).is_some() {
-                            REJECT
-                        } else {
-                            STOCK
-                        });
-                    };
-                    return match build_backing(image, &a, Some(pixels)) {
-                        Ok((DONE, p)) => { rax(p); Ok(DONE) }
-                        Ok((REJECT, _)) => Ok(REJECT),
-                        Ok(_) => { rax(0); Ok(DONE) }
-                        Err(e) => {
-                            eprintln!("texfamily CPU river seed upload: {e:#}");
-                            rax(0); // stock configuration failure rejoins with NULL
-                            Ok(DONE)
-                        }
-                    };
+                    let st = borrowed_texture_status(native_shell);
+                    if st == STOCK && a.flags & 8 != 0 {
+                        // 01BCC050: flag 8 continues into 01BCADB0 at 01BCC10C (legacy pool).
+                        return Ok(texture_backing_stock(image, ret, &a,
+                            "borrowed-shell-inline-view-would-pop-legacy-pool"));
+                    }
+                    return Ok(st);
                 }
                 if ret == CURVE_TABLE_RETURN {
                     let native_old = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if a.existing != 0 && !native_old {
-                        return Ok(STOCK);
+                        return Ok(texture_backing_stock(image, ret, &a, "existing-backing-not-native"));
                     }
                     let pixels = if a.tag == 0 && a.flags == 8 && a.a3 == 0 && a.init_a5 == 0 && a.cfg != 0
                         && rd::<u64>(a.cfg + 16) == 0
@@ -1939,14 +2067,38 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                             Ok(_) => {}
                         }
                     }
-                    // A previously native shell cannot go through stock descriptor retirement.
-                    return Ok(if native_old { REJECT } else { STOCK });
+                    // A previously native shell cannot go through stock descriptor retirement, and a
+                    // fresh one would allocate console storage and pop the legacy pool (flag 8).
+                    return Ok(texture_backing_stock(image, ret, &a, if native_old {
+                        "curve-table-rows-or-span-mismatch-on-native-shell"
+                    } else {
+                        "curve-table-rows-or-span-mismatch"
+                    }));
                 }
-                let (st, p) = create_backing(image, &a)?;
-                if st == DONE {
-                    rax(p);
+                // Shared primitive: an empty image or one CPU-seeded subresource (`cpu_seed`).
+                let pixels = match cpu_seed(image, &a) {
+                    Seed::Empty => None,
+                    Seed::Pixels(p) => Some(p),
+                    Seed::Refused(check) => return Ok(texture_backing_stock(image, ret, &a, check)),
+                };
+                match build_backing(image, &a, pixels) {
+                    Ok((DONE, p)) => {
+                        rax(p);
+                        Ok(DONE)
+                    }
+                    Ok((REJECT, _)) => Ok(texture_backing_stock(image, ret, &a, "engine-allocator-failed-for-tag-node")),
+                    Ok(_) => Ok(texture_backing_stock(image, ret, &a, backing_decline_reason(image, &a))),
+                    Err(e) if pixels.is_some() && !(a.existing != 0 && resolve_backing(image, a.existing).is_some()) => {
+                        // Stock 01BCC4E0 failure frees the shell and returns NULL (01BCC11E).
+                        eprintln!("texfamily CPU seed upload for caller ELF {ret:08X}: {e:#}");
+                        rax(0);
+                        Ok(DONE)
+                    }
+                    Err(e) => {
+                        eprintln!("texfamily backing for caller ELF {ret:08X}: {e:#}");
+                        Ok(texture_backing_stock(image, ret, &a, "native-image-or-upload-error"))
+                    }
                 }
-                Ok(st)
             }
             WHICH_SAMPLED_VIEW => {
                 let (b, r, e) = (arg(frame, F_RDI) as usize, arg(frame, F_RSI) as usize, arg(frame, F_RDX) as usize);
@@ -1983,7 +2135,36 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
             }
             WHICH_NORMALIZED_VIEW => {
                 // The caller, not the descriptor helper, identifies the publication slot.
-                if arg(frame, F_STACK - 1) as usize != g(image, 0x03006321) {
+                let ret_elf = (arg(frame, F_STACK - 1) as usize).wrapping_sub(g(image, 0));
+                if ret_elf != NORMALIZED_INLINE_RETURN {
+                    // Every other caller's stock body pops a legacy descriptor pool. Stock
+                    // `01BCC10C` (inline view of a stock-built 01BCBCD0 backing) is unreachable
+                    // for admitted 01BCBCD0 callers now (r48-o1); the stock bodies of 01BC7E10
+                    // (01BC8254), 01BC9780 (01BC9AD2/01BC9CA5), 01BCA490 (01BCA5F5/01BCA95C) and
+                    // 08530xxx reach it only after their own primitive replayed stock.
+                    let req = arg(frame, F_RSI) as usize;
+                    if req == 0 {
+                        return Ok(STOCK); // stock dereferences the request; keep its failure
+                    }
+                    let buffer = rd::<u8>(req + 0x19) == 1;
+                    let (pool, free, end) = if buffer {
+                        ("buffer pool 0E3BEC80 (INT 41 at 01BCB390)", BUFFER_POOL_FREE, BUFFER_POOL_END)
+                    } else {
+                        ("texture pool 0E3BEC30 (INT 41 at 01BCB387)", TEXTURE_POOL_FREE, TEXTURE_POOL_END)
+                    };
+                    let (free, end) = (rd::<u32>(g(image, free)), rd::<u32>(g(image, end)));
+                    if free == end {
+                        let backing = arg(frame, F_RDI) as usize;
+                        return Ok(refuse(which, ret_elf, "legacy-descriptor-pool-empty", format_args!(
+                            "{pool}; backing={backing:#x} backing_native={} req_ty={} req_b24={} free={free} end={end}",
+                            resolve_backing(image, backing).is_some(), rd::<u8>(req + 0x19), rd::<u8>(req + 0x18))));
+                    }
+                    if crate::startup_witness_trace::enabled()
+                        && crate::startup_witness_trace::first("texfamily_pool_live", ret_elf as u64)
+                    {
+                        crate::startup_witness_trace::emit("g9", ret_elf as u32, "texfamily_legacy_pool_live", format_args!(
+                            "ret={ret_elf:08X} {pool} free={free} end={end}"));
+                    }
                     return Ok(STOCK);
                 }
                 match normalized_inline_view(
