@@ -40,7 +40,8 @@ PROBES = (
     (0x062FD152, 'proxy_draw', '', 'ctx=%p indices=%x instances=%x first=%x uc=%x', '@rdi, @esi, @edx, @ecx, @r8d'),
     (0x062FA67D, 'derived_clusters_selection', '$vvalid(@rbx+0x20,8)', 'ctx=%p light_list=%p',
      '@r13, poi(@rbx+0x20)'),
-    (0x062FA9A4, 'vtable_offsets_selection', '$vvalid(@rbx+8,8)', 'ctx=%p', 'poi(@rbx+8)'),
+    (0x062FA9A4, 'vtable_offsets_selection', '$vvalid(@rbx+8,8)', 'ctx=%p index=%x',
+     'poi(@rbx+8), dwo(retail+0xb9bae58)'),
     (0x062FAB7E, 'vtable_offsets_constants', '$vvalid(@rbx+0x28,8)', 'key=%p', 'poi(@rbx+0x28)'),
 )
 
