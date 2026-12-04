@@ -65,9 +65,6 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
         }
         w => w,
     };
-    if wave == WaveModel::Subgroup && !input.wave32 {
-        notes.push("Wave64 source in the subgroup model: one title wave per native subgroup".into());
-    }
     let mut b = Builder::new();
     let main_fn = b.id();
     let fn_ty = b.ty_cached("fn_void", |s, id| put(&mut s.types, op::TYPE_FUNCTION, &[id, s.t_void]));
@@ -79,24 +76,34 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
     let mut cx = Ctx::new(b, input, &prog, wave);
     cx.notes.append(&mut notes);
     cx.init_entry()?;
+    if cx.projects_wave() {
+        cx.note("proved lane-local wave projection: no packed subgroup masks");
+    } else if wave == WaveModel::Subgroup && !input.wave32 {
+        cx.note("Wave64 source in the subgroup model: one title wave per native subgroup");
+    }
     for h in HANDLERS {
         h.prepare(&mut cx, &prog).with_context(|| format!("{} prepare", h.name()))?;
     }
     if wave == WaveModel::Subgroup && !cx.workgroup_required.is_empty() {
         anyhow::bail!("{}: exact Wave64 lane semantics required ({}) but the subgroup model was forced", input.key, cx.workgroup_required.join("; "));
     }
-    let plan = if opts.structurize { structurize::plan(&cfg) } else { Plan::StateMachine("structurization disabled".into()) };
-    match plan {
-        Plan::Structured(node) => {
-            let mut loops = vec![];
-            emit_node(&mut cx, &cfg, &node, &mut loops)?;
-            if cx.b.block_open {
-                cx.b.unreachable();
+    if cx.erase_exec_skips() {
+        for bi in 0..cfg.blocks.len() { emit_block(&mut cx, &cfg, bi)?; }
+        emit_return(&mut cx)?;
+    } else {
+        let plan = if opts.structurize { structurize::plan(&cfg) } else { Plan::StateMachine("structurization disabled".into()) };
+        match plan {
+            Plan::Structured(node) => {
+                let mut loops = vec![];
+                emit_node(&mut cx, &cfg, &node, &mut loops)?;
+                if cx.b.block_open {
+                    cx.b.unreachable();
+                }
             }
-        }
-        Plan::StateMachine(why) => {
-            cx.note(format!("pc-switch fallback: {why}"));
-            emit_state_machine(&mut cx, &cfg)?;
+            Plan::StateMachine(why) => {
+                cx.note(format!("pc-switch fallback: {why}"));
+                emit_state_machine(&mut cx, &cfg)?;
+            }
         }
     }
     for h in HANDLERS {
@@ -119,7 +126,7 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
         }
         _ => None,
     };
-    let required_subgroup_size = (wave == WaveModel::Subgroup && input.wave32).then_some(32);
+    let required_subgroup_size = (wave == WaveModel::Subgroup && input.wave32 && !cx.projects_wave()).then_some(32);
     let lds_dwords = cx.lds_dwords();
     let Ctx { b, descriptors, push_fields, inputs, outputs, vertex_inputs, notes, .. } = cx;
     let push_dwords = push_fields.iter().map(|f| f.at + f.dwords).max().unwrap_or(0);
@@ -147,6 +154,9 @@ fn emit_block(cx: &mut Ctx<'_>, cfg: &Cfg, b: usize) -> Result<()> {
     for idx in blk.first..=blk.last {
         let i = cx.prog.ins[idx];
         cx.cur = idx;
+        if cx.lower_wave_step(idx, &i) {
+            continue;
+        }
         let h = claimant(&i).context("unclaimed instruction")?;
         h.lower(cx, idx, &i).with_context(|| format!("{}: lowering {} at {:#x}", h.name(), i.name, i.pc))?;
     }

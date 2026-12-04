@@ -6,6 +6,9 @@ use crate::handlers::InstLower;
 use crate::sem::{self, Be};
 use anyhow::Result;
 
+mod projection;
+pub(crate) use projection::{Projection, prove_shape};
+
 pub struct Wave;
 pub static HANDLER: Wave = Wave;
 
@@ -95,12 +98,12 @@ fn swizzle<B: Be>(b: &mut B, lane: B::V, pattern: u16) -> B::V {
         let moved = b.and(shifted, mov);
         b.or(kept, moved)
     } else if pattern & 0x8000 != 0 {
-        let k2 = b.k(2);
+        let k1 = b.k(1);
         let k3 = b.k(3);
         let keep = b.k(!3);
         let table = b.k(u32::from(pattern & 0xff));
         let within = b.and(lane, k3);
-        let shift = b.shl(within, k2);
+        let shift = b.shl(within, k1); // two bits per selector
         let select = b.shr(table, shift);
         let select = b.and(select, k3);
         let base = b.and(lane, keep);
@@ -138,41 +141,33 @@ impl InstLower for Wave {
     }
 
     fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
-        if cx.input.wave32
-            && cx.wave == crate::api::WaveModel::Workgroup
-            && cx.input.compute.as_ref().is_some_and(|c| {
-                c.workgroup
-                    .iter()
-                    .map(|&n| u64::from(n))
-                    .try_fold(1u64, u64::checked_mul)
-                    .is_none_or(|n| n > 32)
-            })
+        if cx.wave == crate::api::WaveModel::Workgroup
+            && cx.compute_lanes() < if cx.wave32 { 32 } else { 64 }
         {
-            anyhow::bail!(
-                "single-wave workgroup model with more than 32 invocations in a Wave32 source"
-            );
+            if let Some((idx, _)) = prog.ins.iter().enumerate().find(|(_, i)| i.name == "v_readlane_b32") {
+                return Err(cx.unsupported(idx, "unmasked readlane may address an unlaunched lane of a partial workgroup wave"));
+            }
         }
         if !cx.input.wave32 {
             for (idx, i) in prog.ins.iter().enumerate() {
                 // Compare/carry operations ballot their lane bits as well.
-                if self.claims(i)
-                    || i.name.starts_with("v_cmp")
-                    || matches!(
-                        i.name,
-                        "v_add_co_u32"
-                            | "v_sub_co_u32"
-                            | "v_subrev_co_u32"
-                            | "v_addc_co_u32"
-                            | "v_subb_co_u32"
-                    )
-                {
+                if (self.claims(i) || projection::mask_producer(i)) && !cx.projects_wave() {
                     cx.require_workgroup_wave(i.name)
                         .map_err(|e| cx.unsupported(idx, e.to_string()))?;
                     break;
                 }
             }
         }
+        if cx.input.stage == crate::api::Stage::Pixel && !cx.projects_wave() {
+            if let Some((idx, _)) = prog.ins.iter().enumerate().find(|(_, i)| i.name == "s_wqm_b64") {
+                return Err(cx.unsupported(idx, "fragment WQM needs a proven straight-line exact/whole/exact helper region"));
+            }
+        }
         Ok(())
+    }
+
+    fn finish(&self, cx: &mut Ctx<'_>) -> Result<()> {
+        cx.verify_wave_projection()
     }
 
     fn lower(&self, cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
@@ -187,6 +182,18 @@ impl InstLower for Wave {
                 let read = i.name == "v_readlane_b32";
                 if i.w[0] & 0xff00 != 0 || i.w[1] >> 27 != 0 || (read && dst >= 128) {
                     return Err(cx.unsupported(idx, "readlane/writelane modifiers or destination"));
+                }
+                if cx.projects_wave() {
+                    let (bank, slot) = projection::spill_slot(i, cx.wave32)
+                        .ok_or_else(|| cx.unsupported(idx, "unproven scalar spill lane"))?;
+                    if read {
+                        let value = cx.spill(bank, slot);
+                        cx.set_s(dst, value);
+                    } else {
+                        let value = operand(cx, idx, i, i.vop3_src_raw(0), true)?;
+                        cx.set_spill(bank, slot, value);
+                    }
+                    return Ok(());
                 }
                 let selector = operand(cx, idx, i, i.vop3_src_raw(1), true)?;
                 let mask = cx.b.k(if cx.input.wave32 { 31 } else { 63 });

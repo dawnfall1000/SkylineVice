@@ -2,14 +2,24 @@
 //! model, the cross-lane primitives of the selected wave model and the descriptor / push-constant / IO registry.
 //!
 //! Model (see `target/r31-shader-api.md`): SIMD by predication. Control flow is wave-uniform; per-lane divergence is
-//! the EXEC mask. SGPRs are uniform function variables; VGPRs are per-invocation function variables; every VGPR
+//! the EXEC mask. SGPRs are uniform function variables except mask bits in the proven projection; VGPRs are
+//! per-invocation function variables; every ordinary VGPR
 //! write is `select(lane_active, new, old)`. Cross-lane primitives (`ballot`, `read_lane`, ...) must be called
 //! from uniform control flow only (never inside `guarded`/`if_active`).
 use crate::api::{Descriptor, DescKind, IoSlot, PushField, ResourcePath, StageInput, Unsupported, VertexInput, WaveModel};
 use crate::builder::{Builder, builtin, cap, deco, op, put, sc};
-use crate::decode::{Program, Src};
+use crate::decode::{Inst, Program, Src};
 use anyhow::Result;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+#[derive(Default)]
+struct WaveProjectionState {
+    plan: Option<crate::wave::Projection>,
+    bits: HashSet<u32>, // pair starts with a projected value
+    words: HashSet<u32>, // numeric views of either word are unavailable
+    scc_unavailable: bool,
+    bad: Option<(usize, String)>,
+}
 
 pub const VCC: u32 = 106;
 pub const M0: u32 = 124;
@@ -31,6 +41,7 @@ pub struct Ctx<'a> {
     lane: u32,
     /// Live-lane mask at entry (uniform u32 ids) — EXEC writes are clipped to it in the Subgroup model.
     live: (u32, u32),
+    projection: WaveProjectionState,
     // workgroup-model exchange state
     wave_tmp: u32,
     lane_tmp: u32,
@@ -77,6 +88,7 @@ impl<'a> Ctx<'a> {
             scc_var: 0,
             lane: 0,
             live: (0, 0),
+            projection: WaveProjectionState::default(),
             wave_tmp: 0,
             lane_tmp: 0,
             par_b: 0,
@@ -115,6 +127,9 @@ impl<'a> Ctx<'a> {
         v
     }
     fn vreg(&mut self, r: u32) -> u32 {
+        if self.projection.plan.as_ref().is_some_and(|p| p.spills.contains(&r)) {
+            self.projection_failure(format!("v{r} is both a scalar spill bank and an ordinary VGPR"));
+        }
         if let Some(&v) = self.vvar.get(&r) {
             return v;
         }
@@ -127,15 +142,27 @@ impl<'a> Ctx<'a> {
         if r == NULL {
             return self.b.ku(0);
         }
+        if self.projection.words.contains(&r) {
+            self.projection_failure(format!("numeric read of projected wave-mask word s{r}"));
+        }
+        self.load_s_raw(r)
+    }
+
+    fn load_s_raw(&mut self, r: u32) -> u32 {
         let v = self.sreg(r);
-        let t = self.b.t_u32;
-        self.b.load(t, v)
+        self.b.load(self.b.t_u32, v)
     }
     /// SGPR write. EXEC writes are clipped to the live lanes (Subgroup model); the high EXEC dword of a Wave32
     /// source is 0; writes to the NULL SGPR are dropped.
     pub fn set_s(&mut self, r: u32, x: u32) {
         if r == NULL {
             return;
+        }
+        if self.projects_wave() {
+            if matches!(r, EXEC | 127) {
+                self.projection_failure("unproven scalar write to projected EXEC");
+            }
+            self.clobber_projected_word(r);
         }
         let mut x = x;
         if r == EXEC + 1 && self.wave32 {
@@ -177,11 +204,15 @@ impl<'a> Ctx<'a> {
         self.b.store(v, x);
     }
     pub fn scc(&mut self) -> u32 {
+        if self.projection.scc_unavailable {
+            self.projection_failure("SCC observes the nonempty result of WQM across a wave");
+        }
         let t = self.b.t_u32;
         let v = self.scc_var;
         self.b.load(t, v)
     }
     pub fn set_scc(&mut self, v01: u32) {
+        self.projection.scc_unavailable = false;
         let v = self.scc_var;
         self.b.store(v, v01);
     }
@@ -216,7 +247,96 @@ impl<'a> Ctx<'a> {
     }
 
     // ---- lanes and masks ---------------------------------------------------------------------------------------
+    pub(crate) fn projects_wave(&self) -> bool {
+        self.projection.plan.is_some()
+    }
+
+    fn projection_failure(&mut self, why: impl Into<String>) {
+        if self.projection.bad.is_none() {
+            self.projection.bad = Some((self.cur, why.into()));
+        }
+    }
+
+    pub(crate) fn verify_wave_projection(&self) -> Result<()> {
+        if let Some((idx, why)) = &self.projection.bad {
+            return Err(self.unsupported(*idx, format!("Wave64 partition not proven: {why}")));
+        }
+        Ok(())
+    }
+
+    fn clobber_projected_word(&mut self, reg: u32) {
+        self.projection.bits.remove(&reg);
+        if reg > 0 {
+            self.projection.bits.remove(&(reg - 1));
+        }
+        self.projection.words.remove(&reg);
+    }
+
+    fn store_projected_mask(&mut self, pair: u32, bit: u32) {
+        if pair == NULL { return; }
+        if pair >= 127 || (pair == EXEC - 1 && !self.wave32) {
+            self.projection_failure("unsupported projected mask destination overlaps special registers");
+            return;
+        }
+        self.clobber_projected_word(pair);
+        if !self.wave32 {
+            self.clobber_projected_word(pair + 1);
+            self.projection.words.insert(pair + 1);
+        }
+        self.projection.words.insert(pair);
+        self.projection.bits.insert(pair);
+        let id = self.sreg(pair);
+        self.b.store(id, bit);
+    }
+
+    pub(crate) fn erase_exec_skips(&self) -> bool {
+        self.projection.plan.as_ref().is_some_and(|p| p.erase_exec_skips)
+    }
+
+    pub(crate) fn lower_wave_step(&mut self, idx: usize, i: &Inst) -> bool {
+        let wqm = self.projection.plan.as_ref().and_then(|p| p.wqm);
+        if wqm.is_some_and(|w| idx == w.expand) {
+            // Vulkan's helper invocations run the read-only region unconditionally;
+            // their flags are not synthesized from subgroup ballots.
+            self.projection.scc_unavailable = true;
+        } else if let Some(wqm) = wqm.filter(|w| idx == w.save || idx == w.restore) {
+            let (src, dst) = if idx == wqm.save { (EXEC, wqm.saved) } else { (wqm.saved, EXEC) };
+            let bit = self.mask_bit(src);
+            self.store_projected_mask(dst, bit);
+            if self.wave32 && dst != EXEC {
+                let zero = self.b.ku(0);
+                self.set_s(dst + 1, zero);
+            }
+        } else if self.projects_wave() && !self.wave32 && i.name == "s_mov_b64"
+            && self.projection.bits.contains(&(i.w[0] & 255)) {
+            let src = i.w[0] & 255;
+            if wqm.is_some_and(|w| (w.expand + 1..w.restore).contains(&idx)) && src == EXEC {
+                self.projection_failure("unproven copy of the helper-expanded EXEC mask");
+            }
+            if wqm.is_some_and(|w| idx < w.restore) && i.sdst7() == EXEC {
+                self.projection_failure("non-canonical write to EXEC before fragment WQM restore");
+            }
+            let bit = self.mask_bit(src);
+            self.store_projected_mask(i.sdst7(), bit);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn spill(&mut self, bank: u32, slot: u32) -> u32 {
+        self.load_s_raw(0x10000 + bank * 64 + slot)
+    }
+
+    pub(crate) fn set_spill(&mut self, bank: u32, slot: u32, value: u32) {
+        let id = self.sreg(0x10000 + bank * 64 + slot);
+        self.b.store(id, value);
+    }
+
     pub fn lane_id(&mut self) -> u32 {
+        if self.projects_wave() {
+            self.projection_failure("instruction observes the physical lane number");
+        }
         self.lane
     }
     /// bool id: whether a uniform mask (lo, hi) is all zero (wave32 sources test the low dword only).
@@ -233,6 +353,9 @@ impl<'a> Ctx<'a> {
     }
     /// u32 0/1: this lane's bit of a uniform mask value.
     pub fn bit_of(&mut self, lo: u32, hi: u32) -> u32 {
+        if self.projects_wave() {
+            self.projection_failure("instruction inspects a lane-numbered mask");
+        }
         let (k31, k5, k1) = (self.b.ku(31), self.b.ku(5), self.b.ku(1));
         let lane = self.lane;
         let word_sel = self.b.bin(op::SHIFT_RIGHT_LOGICAL, lane, k5);
@@ -245,17 +368,30 @@ impl<'a> Ctx<'a> {
     }
     /// u32 0/1: this lane's bit of SGPR pair `pair`.
     pub fn mask_bit(&mut self, pair: u32) -> u32 {
+        if self.projects_wave() {
+            if !self.projection.bits.contains(&pair) {
+                self.projection_failure(format!("s{pair} is not a proven projected mask"));
+            }
+            return self.load_s_raw(pair);
+        }
         let (lo, hi) = self.s64(pair);
         self.bit_of(lo, hi)
     }
     /// bool id: this lane's EXEC bit.
     pub fn lane_active(&mut self) -> u32 {
+        if self.projection.plan.as_ref().and_then(|p| p.wqm).is_some_and(|w| (w.expand + 1..w.restore).contains(&self.cur)) {
+            let one = self.b.ku(1);
+            return self.b.to_bool(one);
+        }
         let m = self.mask_bit(EXEC);
         self.b.to_bool(m)
     }
     /// Wave mask (lo, hi) from a per-lane u32 0/1. Every lane contributes (callers AND with EXEC as the ISA
     /// requires). Uniform control flow only.
     pub fn ballot(&mut self, bit01: u32) -> (u32, u32) {
+        if self.projects_wave() {
+            self.projection_failure("direct ballot requires a packed wave mask");
+        }
         match self.wave {
             WaveModel::Workgroup => self.ballot_workgroup(bit01),
             _ => {
@@ -273,10 +409,18 @@ impl<'a> Ctx<'a> {
     }
     /// VOPC-style mask write: `pair := ballot(bit && lane_active)` (inactive lanes write 0, as the hardware does).
     pub fn set_lane_mask(&mut self, pair: u32, bit01: u32) {
+        if pair == NULL { return; }
+        if pair == EXEC && self.projection.plan.as_ref().and_then(|p| p.wqm).is_some_and(|w| self.cur < w.restore) {
+            self.projection_failure("compare changes the exact/whole-quad mask before WQM restore");
+        }
         let act = self.lane_active();
         let z = self.b.ku(0);
         let t = self.b.t_u32;
         let bit = self.b.emit(op::SELECT, t, &[act, bit01, z]);
+        if self.projects_wave() {
+            self.store_projected_mask(pair, bit);
+            return;
+        }
         let (lo, hi) = self.ballot(bit);
         self.set_s(pair, lo);
         if !self.wave32 || pair == EXEC {
@@ -285,6 +429,9 @@ impl<'a> Ctx<'a> {
     }
     /// Value of `v` in title lane `lane` (uniform u32 id) for every invocation. Uniform control flow only.
     pub fn read_lane(&mut self, v: u32, lane: u32) -> u32 {
+        if self.projects_wave() {
+            self.projection_failure("unproven physical lane exchange");
+        }
         match self.wave {
             WaveModel::Workgroup => self.read_lane_workgroup(v, lane),
             _ => {
@@ -319,18 +466,20 @@ impl<'a> Ctx<'a> {
 
     fn ballot_workgroup(&mut self, bit: u32) -> (u32, u32) {
         let t = self.b.t_u32;
-        let (par_v, k1, k2, z, k5, k31) = (self.par_b, self.b.ku(1), self.b.ku(2), self.b.ku(0), self.b.ku(5), self.b.ku(31));
+        let (par_v, k1, z, k5, k31) = (self.par_b, self.b.ku(1), self.b.ku(0), self.b.ku(5), self.b.ku(31));
         let par = self.b.load(t, par_v);
         let nxt = self.b.bin(op::BITWISE_XOR, par, k1);
         self.b.store(par_v, nxt);
         let base = self.b.bin(op::SHIFT_LEFT, par, k1);
         let lane = self.lane;
         let wt = self.wave_tmp;
-        let lt2 = self.b.ucmp(op::U_LESS_THAN, lane, k2);
-        let _ = self.b.guarded::<()>(lt2, |s| {
-            let i = s.bin(op::I_ADD, base, lane);
-            let p = s.ptr_to(sc::WORKGROUP, t, wt, &[i]);
-            s.store(p, z);
+        let leader = self.b.ucmp(op::I_EQUAL, lane, z);
+        let _ = self.b.guarded::<()>(leader, |s| {
+            let i = s.bin(op::I_ADD, base, k1);
+            let p0 = s.ptr_to(sc::WORKGROUP, t, wt, &[base]);
+            let p1 = s.ptr_to(sc::WORKGROUP, t, wt, &[i]);
+            s.store(p0, z);
+            s.store(p1, z);
             Ok(())
         });
         self.b.barrier();
@@ -490,12 +639,11 @@ impl<'a> Ctx<'a> {
             return Ok(());
         }
         self.workgroup_required.push(why.to_string());
-        let c = self.input.compute.as_ref();
-        let lanes = c.map_or(0, |c| c.workgroup[0] * c.workgroup[1] * c.workgroup[2]);
+        let lanes = self.compute_lanes();
         anyhow::ensure!(
             self.input.stage == crate::api::Stage::Compute && (1..=64).contains(&lanes),
-            "{}: needs exact Wave64 lane semantics ({why}) but the workgroup wave model only serves compute stages of <= 64 lanes",
-            self.input.key
+            "{}: needs exact Wave64 lane semantics ({why}); no lane-local proof and the workgroup model needs a single compute wave (stage {:?}, {lanes} lanes)",
+            self.input.key, self.input.stage
         );
         Ok(())
     }
@@ -519,17 +667,28 @@ impl<'a> Ctx<'a> {
     }
 
     // ---- entry / finalisation (driver) -------------------------------------------------------------------------
+    pub(crate) fn compute_lanes(&self) -> u32 {
+        self.input.compute.as_ref().and_then(|c| c.workgroup.into_iter().try_fold(1, u32::checked_mul)).unwrap_or(0)
+    }
+
     /// Emit the entry state: lane index, live mask, EXEC, user SGPRs, compute system SGPRs/VGPRs.
     pub(crate) fn init_entry(&mut self) -> Result<()> {
         let t = self.b.t_u32;
         let z = self.b.ku(0);
         self.scc_var = self.b.func_var(t, Some(z));
         let stage = self.input.stage;
+        // Keep the exact workgroup transport for a single compute wave; it
+        // also supports numeric mask observations that a projection can't.
+        let exact_compute_fits = stage == crate::api::Stage::Compute && (1..=64).contains(&self.compute_lanes());
+        if self.wave == WaveModel::Subgroup && !exact_compute_fits && (!self.wave32 || stage == crate::api::Stage::Pixel) {
+            self.projection.plan = crate::wave::prove_shape(stage, self.wave32, self.prog)
+                .filter(|plan| !self.wave32 || plan.wqm.is_some());
+        }
         match self.wave {
             WaveModel::Workgroup => {
-                let c = self.input.compute.clone().unwrap_or_default();
-                let n = c.workgroup[0] * c.workgroup[1] * c.workgroup[2];
-                anyhow::ensure!(stage == crate::api::Stage::Compute && (1..=64).contains(&n), "workgroup wave model needs a compute stage of <= 64 lanes");
+                let n = self.compute_lanes();
+                let width = if self.wave32 { 32 } else { 64 };
+                anyhow::ensure!(stage == crate::api::Stage::Compute && (1..=width).contains(&n), "workgroup wave model needs one compute wave of 1..={width} lanes");
                 let li = self.builtin_var(builtin::LOCAL_INVOCATION_INDEX, sc::INPUT, t);
                 self.lane = self.b.load(t, li);
                 let mk = |s: &mut Self, n: u32| {
@@ -540,12 +699,21 @@ impl<'a> Ctx<'a> {
                 self.lane_tmp = mk(self, 128);
                 self.par_b = self.b.func_var(t, Some(z));
                 self.par_r = self.b.func_var(t, Some(z));
-                let nl = self.b.ku(n);
-                let inside = self.b.ucmp(op::U_LESS_THAN, self.lane, nl);
-                let bit = self.b.bool_u(inside);
-                // live mask before EXEC exists: ballot of the launched lanes
-                let (lo, hi) = self.ballot_workgroup(bit);
-                self.live = (lo, hi);
+                let live = u64::MAX >> (64 - n);
+                self.live = (self.b.ku(live as u32), self.b.ku((live >> 32) as u32));
+            }
+            _ if self.projects_wave() => {
+                let bit = if stage == crate::api::Stage::Pixel {
+                    let t = self.b.t_bool;
+                    let helper = self.builtin_var(builtin::HELPER_INVOCATION, sc::INPUT, t);
+                    let helper = self.b.load(t, helper);
+                    let exact = self.b.not_bool(helper);
+                    self.b.bool_u(exact)
+                } else {
+                    self.b.ku(1)
+                };
+                self.live = (z, z);
+                self.store_projected_mask(EXEC, bit);
             }
             _ => {
                 self.b.capability(cap::GROUP_NON_UNIFORM);
@@ -559,12 +727,14 @@ impl<'a> Ctx<'a> {
                 self.live = (lo, hi);
             }
         }
-        let (lo, hi) = self.live;
-        let ev = self.sreg(EXEC);
-        self.b.store(ev, lo);
-        let ev1 = self.sreg(EXEC + 1);
-        let h = if self.wave32 { z } else { hi };
-        self.b.store(ev1, h);
+        if !self.projects_wave() {
+            let (lo, hi) = self.live;
+            let ev = self.sreg(EXEC);
+            self.b.store(ev, lo);
+            let ev1 = self.sreg(EXEC + 1);
+            let h = if self.wave32 { z } else { hi };
+            self.b.store(ev1, h);
+        }
         // user SGPRs from the push block
         for k in 0..u32::from(self.input.user_sgprs) {
             let x = self.push_dword(k);
