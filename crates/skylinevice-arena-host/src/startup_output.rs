@@ -3334,10 +3334,21 @@ impl StartupOutput {
         let bounds = display.get_bounds()?;
         window.position(bounds.x(), bounds.y());
         window.vulkan().borderless();
-        if std::env::var_os("SKYLINEVICE_SHOW_WINDOW").is_none() {
+        // The menu milestone needs a visible window with keyboard focus (sv-input samples the
+        // keyboard only while the window holds input focus). Hiding is an explicit opt-out for
+        // headless fixtures; SKYLINEVICE_SHOW_WINDOW is accepted and no longer required.
+        let hidden = std::env::var_os("SKYLINEVICE_HIDE_WINDOW").is_some();
+        if hidden {
             window.hidden();
         }
-        let window = window.build()?;
+        // Windows refuses SetForegroundWindow from a process that is not foreground; SDL's
+        // force-raise hint attaches to the foreground thread's input queue to make it succeed.
+        sdl3::hint::set("SDL_FORCE_RAISEWINDOW", "1");
+        let mut window = window.build()?;
+        if !hidden {
+            window.show();
+            window.raise();
+        }
         let initial_mode = window_mode(&window)?;
         ensure!(initial_mode.display == display.to_ll().0, "startup window is on a different display");
         let events = sdl.event_pump()?;

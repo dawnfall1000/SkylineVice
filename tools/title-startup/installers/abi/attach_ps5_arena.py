@@ -301,7 +301,7 @@ def align_up(value, alignment):
 
 
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
-           arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=False,
+           arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=True,
            arm_heap_slab=True, arm_startup_arena=False):
     if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
         raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
@@ -5284,7 +5284,8 @@ def main():
     parser.add_argument("--arm-c11-aliases", action="store_true", help="enable the four C11 alias routes")
     parser.add_argument("--arm-p2-c11-cont", action="store_true", help="skip the readerless C11 continuation alias at 0386980E (needs the matching DLL)")
     parser.add_argument("--arm-p5-shadowzcm", action="store_true", help="diagnose the row-local shadowZCM warmup frontier; no native success arm")
-    parser.add_argument("--arm-input", action="store_true", help="route the engine pad layer and its user feed to the sv_input_* exports (ABI v2); needs the matching DLL")
+    parser.add_argument("--arm-input", action=argparse.BooleanOptionalAction, default=True,
+                        help="route the engine pad layer and its user feed to the sv_input_* exports (ABI v2; default on: input goes through native sv-input, never stock libScePad). Disable only for DLL-less diagnostic attaches")
     parser.add_argument("--arm-heap-slab", action=argparse.BooleanOptionalAction, default=True,
                         help="native host slabs for 0847EC30 (default; requires the matching fixed host mapper). Disable only for stock-path diagnostics")
     parser.add_argument("--arm-startup-arena", action="store_true",
