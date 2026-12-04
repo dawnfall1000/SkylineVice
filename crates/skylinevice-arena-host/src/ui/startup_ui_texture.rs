@@ -39,10 +39,13 @@
 //! served. Borrowed backing ownership (`shell+0x48 bit 2`) is unaffected: the existing-backing arm never
 //! reaches `01A1C240`, and a borrowed (non-texfamily) backing is not in the registry so it replays stock.
 //!
-//! Not covered (stay stock, listed in target/handoff-ui-texture.md): the converter arm (`v62`), the CPU
-//! RawImage + `vtable+0xB8` update arm (`08CF9840 -> 0026A900`), mip generation, compressed formats,
-//! the initial-data arm of `01A1AFD0`. Map-loop levels are taken from the stock loop, not the
-//! legacy descriptor's constant subresource zero; the native plane extent must match stock.
+//! The RawImage fallback uses `raw_update` after the engine has finished producing ImageData.
+//! Its native arm admits an initial full, single-plane upload in the proved byte-linear formats.
+//! Unsupported native converter/layout/ordered rewrite paths stop at the update, not inside AGC.
+//! Map-loop levels are taken from the stock loop, not the legacy descriptor's constant subresource zero.
+
+#[path = "startup_ui_raw_image.rs"]
+mod raw_update;
 
 use anyhow::{Result, ensure};
 use ash::vk;
@@ -270,6 +273,10 @@ fn map(image: usize, frame: *mut u64, ctx: usize, level: u32, extent: u64, base:
 fn commit(ctx: usize) -> Result<Option<UploadPoint>> {
     let items = with_state(|s| s.pending.remove(&ctx));
     let Some(items) = items else { return Ok(None) };
+    submit_items(items, false).map(Some)
+}
+
+fn submit_items(items: Vec<Pending>, fresh_only: bool) -> Result<UploadPoint> {
     with_uploads(|q| {
         q.collect()?;
         let mut keys = Vec::new();
@@ -278,15 +285,23 @@ fn commit(ctx: usize) -> Result<Option<UploadPoint>> {
             ensure!(resolve_backing(p.image, p.backing).is_some_and(|live| live.generation == p.native.generation),
                 "native texture backing changed during decode");
             let handle = p.native.image.image;
-            let written = with_state(|s| {
-                s.layouts
-                    .get(&(p.image, p.backing))
-                    .filter(|l| l.generation == p.native.generation)
-                    .is_some_and(|l| l.written.get((p.layer * p.native.image.mips + p.mip) as usize).copied().unwrap_or(false))
+            let (written, previously_written, map_pending) = with_state(|s| {
+                let layout = s.layouts.get(&(p.image, p.backing))
+                    .filter(|l| l.generation == p.native.generation);
+                let written = layout.and_then(|l| l.written.get((p.layer * p.native.image.mips + p.mip) as usize))
+                    .copied().unwrap_or(false);
+                let map_pending = fresh_only && s.pending.values().flatten().any(|other|
+                    other.image == p.image && other.backing == p.backing && other.native.generation == p.native.generation);
+                (written, layout.is_some(), map_pending)
             });
             // An eager submission must not use a layout that only exists in a
-            // not-yet-submitted reader command buffer. Leave this rewrite gated.
-            if let Some(layout) = tracked_upload_layout(p.image, handle)? {
+            // not-yet-submitted reader command buffer. The RawImage arm accepts
+            // only a complete first upload, not any rewrite or pending map.
+            let tracked = tracked_upload_layout(p.image, handle)?;
+            if fresh_only {
+                ensure!(!previously_written && !map_pending && tracked.is_none(),
+                    "RawImage rewrite or concurrent CPU map needs an ordered upload");
+            } else if let Some(layout) = tracked {
                 ensure!(written && layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
                     "ui_texture rewrite does not own the tracked sampled layout");
             }
@@ -314,7 +329,7 @@ fn commit(ctx: usize) -> Result<Option<UploadPoint>> {
         };
         let point = unsafe { q.submit(&mut copies) }?;
         for key in keys { publish(key, point)?; }
-        Ok(Some(point))
+        Ok(point)
     })
 }
 
