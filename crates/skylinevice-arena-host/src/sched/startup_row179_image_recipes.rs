@@ -141,6 +141,9 @@ impl RecipeSet {
                 vertex.is_some() && fragment.is_some()
             }
             PassStages::Compute(_) => anyhow::bail!("graphics recipe selected a compute pass"),
+            PassStages::Unlowered(reason) => {
+                anyhow::bail!("graphics recipe selected an unlowered pass: {reason}")
+            }
         };
         ensure!(
             stock_candidate != Some(true) || present,

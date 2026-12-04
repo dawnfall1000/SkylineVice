@@ -137,7 +137,10 @@ impl Tables {
             ensure!(pass.ordinal == i, "sparse FXDB pass ordinals");
             let row: [u8; 24] = bytes[pass.record.clone()].try_into()?;
             let combo = match pass.stages {
-                PassStages::Compute(_) => None,
+                // An unlowered pass (stage without a native program, e.g. the
+                // voxelization VS/GS pair) gets a null +C78 entry: stock readers test
+                // the entry before interning, exactly as for a compute variation.
+                PassStages::Compute(_) | PassStages::Unlowered(_) => None,
                 PassStages::Graphics {
                     vertex, fragment, ..
                 } => Some(GraphicsStages([
@@ -437,6 +440,24 @@ fn retain_inner(
         }
     }
     let mut candidate = Tables::build(host.readiness(name)?, name, required, slots)?;
+    if let Some(effect) = candidate.ready.effect(name) {
+        let unlowered: Vec<_> = effect
+            .passes
+            .iter()
+            .filter_map(|pass| match pass.stages {
+                PassStages::Unlowered(reason) => Some((pass.ordinal, reason)),
+                _ => None,
+            })
+            .collect();
+        if let Some(&(first, reason)) = unlowered.first() {
+            // Witness: these passes carry a null +C78 entry (no native stage program).
+            eprintln!(
+                "SkylineVice effect tables '{name}': {} of {} passes unlowered (first pass {first}: {reason})",
+                unlowered.len(),
+                effect.passes.len()
+            );
+        }
+    }
     if stub_compute {
         candidate.stub_compute_stages();
     }

@@ -1,4 +1,21 @@
-"""Planner inline registry probes for ``trailmap`` / ``trailmapCompute`` (ELF VAs).
+"""Inline registry probes of the effect-name set ``E3F2000`` (ELF VAs).
+
+r45-l1: a whole-ELF scan of RIP-relative readers of ``E3F2000``/``E3F2008`` finds five
+constant-key inline probes; all five are enrolled here (``which`` 0..4).  The other
+readers are the registry itself (``039490C1``), the probe ``025D00E0`` (own owner),
+the published-effect walks (``0252A58E``, ``0252C970``), the set builder (``03D0B40B..``)
+and the loader (``064D46E9``, ``084E4E9E``, ``085490F4``, ``0854A5D0``); none of those
+take a literal key.
+
+Water simulation init ``041CC950`` (``0650CC2D -> 041CC8A0 -> 041CC90B``)::
+
+    041CC999..041CCA19  key F26C5B5A 'ShallowWaterSim'  -> rdx = [E67DAC0] + offset | 0
+    041CCA1B  mov [0B1775F8], rdx       ; then 041CCA24 movzx ecx, word [rdx+0CF8]
+    041CD043..041CD0C7  key 9BE32E94 'WaterSimMgr'      -> rcx = [E67DAC0] + offset | 0
+    041CD0C9  mov [r13+446980], rcx     ; then 041CD0D0 movzx edx, word [rcx+0CF8]
+
+Shot trajectory ``03C63306..03C63388`` key 671A1765 'ShotTrajectory' ->
+``03C6338A mov [0D51B710], rcx`` then ``03C63391 movzx eax, word [rcx+0CF8]``.
 
 ``0637DDB0`` (the trail-map planner, ``<- 064D740A``) probes the effect-name set ``E3F2000``
 twice *inline* (no call into ``RequireRetailRegisteredShaderEffect 03948FC0``)::
@@ -46,10 +63,14 @@ EXPORTS = (b"skylinevice_effect_params_inline_lookup",)
 
 READY = 0x0E3F2030  # RetailFxdbCompletionReady
 
-# (site, stock bytes, `which` argument, register tested/replaced, saved-slot opcode)
+# (site, stock bytes, `which` argument, register tested/replaced, saved-slot opcode,
+#  RIP-relative store?)  _SAVE slots from the spill pointer: rdx +0x30, rcx +0x38, rax +0x40.
 PROBES = (
-    (0x0637E3B8, "488915514a0a05", 0, "4885d2", "49894330"),  # mov [0B422E10], rdx
-    (0x0637E43F, "488905d2490a05", 1, "4885c0", "49894340"),  # mov [0B422E18], rax
+    (0x0637E3B8, "488915514a0a05", 0, "4885d2", "49894330", True),   # mov [0B422E10], rdx
+    (0x0637E43F, "488905d2490a05", 1, "4885c0", "49894340", True),   # mov [0B422E18], rax
+    (0x041CCA1B, "488915d6abfa06", 2, "4885d2", "49894330", True),   # mov [0B1775F8], rdx
+    (0x041CD0C9, "49898d80694400", 3, "4885c9", "49894338", False),  # mov [r13+446980], rcx
+    (0x03C6338A, "48890d7f838b09", 4, "4885c9", "49894338", True),   # mov [0D51B710], rcx
 )
 
 # Whole-instruction context: both probes, the merge points, the literal and the call.
@@ -61,6 +82,17 @@ ANCHORS = (
     (0x0637E438, "488d3d53578d03"),  # lea rdi, ['trailmaprender']
     (0x0637E446, "e8e5a95cfd"),     # call 03948E30
     (0x0637E452, "4889055f8ca606"),  # mov [0CDE70B8], rax   (wrapper)
+    (0x041CC98B, "48833d65acfa0600"),  # cmp qword [0B1775F8], 0 (cached ShallowWaterSim)
+    (0x041CC999, "8b056156220a"),   # mov eax, [E3F2000]
+    (0x041CC9B9, "4181f85a5b6cf2"),  # cmp r8d, F26C5B5A
+    (0x041CCA19, "31d2"),           # xor edx, edx   (ShallowWaterSim miss)
+    (0x041CDC17, "e9ffedffff"),     # jmp 041CCA1B   (hit merge)
+    (0x041CD043, "8b05b74f220a"),   # mov eax, [E3F2000]
+    (0x041CD062, "81ff942ee39b"),   # cmp edi, 9BE32E94
+    (0x041CD0C7, "31c9"),           # xor ecx, ecx   (WaterSimMgr miss)
+    (0x03C63306, "8b05f4ec780a"),   # mov eax, [E3F2000]
+    (0x03C63329, "81ff65171a67"),   # cmp edi, 671A1765
+    (0x03C63388, "31c9"),           # xor ecx, ecx   (ShotTrajectory miss)
 )
 WINDOWS = tuple((site, stock) for site, stock, *_ in PROBES) + ANCHORS
 
@@ -74,7 +106,7 @@ def install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarg
     lookup = export_iat_rva(EXPORTS[0])
     fragment = bytearray()
     patches = []
-    for site, stock, which, test, saved in PROBES:
+    for site, stock, which, test, saved, rip in PROBES:
         base = scene_code_rva + len(scene_code) + len(fragment)
         t = _Thunk(base, _pe(site), stock, {"lookup": lookup})
         t.emit(test)            # test rdx,rdx | test rax,rax  (stock probe hit?)
@@ -88,11 +120,12 @@ def install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarg
         t.emit("4885c0")
         t.rel("0f84", "stock")  # 0: stock null
         t.emit("4c8b9c2400020000" + saved)  # mov r11,[rsp+200h] ; mov [r11+slot], rax
+        replay = {"disp_offset": 3, "rip_end": 7} if rip else {}
         t.restore()
-        t.replay(disp_offset=3, rip_end=7)
+        t.replay(**replay)
         t.at("stock")
         t.restore()
-        t.replay(disp_offset=3, rip_end=7)
+        t.replay(**replay)
         fragment.extend(t.finish())
         patches.append((_pe(site), stock, base))
     for site, stock, base in patches:

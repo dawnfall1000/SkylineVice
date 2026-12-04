@@ -70,6 +70,7 @@ fn describe(image: usize, effect: usize, selector: usize) -> String {
                 .and_then(|e| e.pass(selector, 0))
                 .map(|p| match &p.stages {
                     PassStages::Compute(id) => format!("compute stage {}", id.ordinal),
+                    PassStages::Unlowered(reason) => format!("unlowered ({reason})"),
                     PassStages::Graphics { vertex, fragment, .. } => format!(
                         "graphics VS {} PS {}",
                         vertex.ordinal,

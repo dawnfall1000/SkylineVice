@@ -61,12 +61,23 @@ pub(crate) fn publish(
     }
 }
 
-/// ELF VAs of the two inline planner probes' merge points (`0637E3B8`, `0637E43F`).
-const INLINE_PROBES: [(&str, usize); 2] =
-    [("trailmap", 0x0637_E3B8), ("trailmapCompute", 0x0637_E43F)];
+/// Inline `E3F2000` probes (no call into `03948FC0`) by `which`: effect name and the ELF VA
+/// of the merge-point store the installer detours. Every constant-key inline probe in the
+/// ELF is enrolled (r45-l1 whole-ELF scan of RIP-relative `E3F2000`/`E3F2008` readers):
+/// 0/1 the trail-map planner (`0637DDB0`); 2 `ShallowWaterSim` and 3 `WaterSimMgr` in the
+/// water simulation init (`041CC950`, `041CCF..`, reached from `0650CC2D -> 041CC8A0`);
+/// 4 `ShotTrajectory` (`03C63306`). Each consumer dereferences `effect+0xCF8`/`+0xC80`
+/// right after the store with no null test (r43-witness AVs at `041CCA24`/`041CCA30`).
+const INLINE_PROBES: [(&str, usize); 5] = [
+    ("trailmap", 0x0637_E3B8),
+    ("trailmapCompute", 0x0637_E43F),
+    ("ShallowWaterSim", 0x041C_CA1B),
+    ("WaterSimMgr", 0x041C_D0C9),
+    ("ShotTrajectory", 0x03C6_338A),
+];
 
-/// Miss continuation of the planner's inline registry probes for `trailmap` (0) and
-/// `trailmapCompute` (1). Returns the CPU effect object or 0 (stock publishes null).
+/// Miss continuation of the inline registry probes listed in [`INLINE_PROBES`]. Returns
+/// the CPU effect object or 0 (stock publishes null).
 ///
 /// # Safety
 /// `image` is the PE base the installer passed.

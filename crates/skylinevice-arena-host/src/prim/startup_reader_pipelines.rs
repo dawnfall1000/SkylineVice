@@ -963,6 +963,7 @@ fn describe_unlowered(state: &State, located: &Located) -> String {
                 );
             }
             PassStages::Compute(id) => text += &format!(": compute stage {}", id.ordinal),
+            PassStages::Unlowered(reason) => text += &format!(": unlowered ({reason})"),
         }
         for (e, t, owner) in OWNED_ELSEWHERE {
             if e == located.effect && (t == name || t.contains(&format!("pass {}", pass.ordinal))) {
