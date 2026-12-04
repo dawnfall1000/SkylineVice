@@ -170,6 +170,8 @@ mod startup_row180_ph_g3;
 mod startup_row180_c08fix;
 #[path = "sched/startup_row180_ph_g5.rs"]
 mod startup_row180_ph_g5;
+#[path = "sched/startup_c25_post_admission.rs"]
+mod startup_c25_post_admission;
 #[path = "sched/startup_row180_descriptor_banks.rs"]
 mod startup_row180_descriptor_banks;
 #[path = "sched/startup_row180_tiled_buffers.rs"]

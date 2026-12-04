@@ -58,6 +58,7 @@ from installers.sched.attach_ps5_row180_tailA import EXPORTS as ROW180_TAIL_A, i
 from installers.sched.attach_ps5_row180_ph_g3 import EXPORTS as ROW180_PH_G3, install_row180_ph_g3
 from installers.sched.attach_ps5_row180_c08fix import install_row180_c08fix
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
+from installers.sched.attach_ps5_c25_post_admission import EXPORTS as C25_POST_ADMISSION, install_c25_post_admission
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
@@ -649,6 +650,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (quality_live.EXPORT,)
         + GRID_ROOTS
         + (HEAP_SLAB if arm_heap_slab else ())  # append; keep existing IAT ordinals
+        + C25_POST_ADMISSION  # append; keep existing IAT ordinals
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4785,6 +4787,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_resources(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # Regular post-admission owner at 000B561C (replaces the generic guard there).
+    install_c25_post_admission(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_triple(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5108,7 +5112,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (0x0316E7EE, bytes.fromhex("488b1593bcdb08")),
         (0x02E4A462, bytes.fromhex("488b0557000e09")),  # additional tile backing
         (0x02E4A505, bytes.fromhex("488b05c4ff0d09")),
-        (0x000C561C, bytes.fromhex("486305c919600e")),  # enabled regular deferred-work producer
         (0x0525F80F, bytes.fromhex("488b3da2e1d305")),  # active scheduler cleanup
         (0x0114CC76, bytes.fromhex("e8c5f00a00")),  # regular renderer legacy binding
         (0x0114D797, bytes.fromhex("e8840d8e00")),  # same finish on null selected target
