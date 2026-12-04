@@ -16,7 +16,8 @@ use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use sv_shader::decode::{check_reach, decode_program};
+use sv_shader::StageKey;
+use sv_shader::decode::decode_program_general;
 use sv_shader::harness::adapter::{LowerInput, lower};
 use sv_shader::harness::refinterp::{self, Env, Outcome, SparseMem};
 use sv_shader::harness::sga::{Sga, Stage};
@@ -69,10 +70,12 @@ fn parse_args() -> Result<Args> {
 struct Entry {
     key: String,
     family: u8,
-    ordinal: String,
+    ordinal: u32,
     program: String,
     effect: String,
+    member: String,
     blob: PathBuf,
+    vertex: Option<(u32, PathBuf)>,
 }
 
 fn read_manifest(p: &Path) -> Result<Vec<Entry>> {
@@ -80,18 +83,33 @@ fn read_manifest(p: &Path) -> Result<Vec<Entry>> {
     let mut lines = text.lines();
     let head: Vec<&str> = lines.next().context("empty manifest")?.split('\t').collect();
     let col = |n: &str| head.iter().position(|h| *h == n).with_context(|| format!("manifest column {n}"));
-    let (ck, cf, co, cp, ce, cb) = (col("key")?, col("family")?, col("ordinal")?, col("program")?, col("effect")?, col("blob")?);
+    let (ck, cf, co, cp, ce, cb, cm, cv, cvb) = (
+        col("key")?, col("family")?, col("ordinal")?, col("program")?, col("effect")?, col("blob")?,
+        col("archive_offset")?, col("vertex_ordinal")?, col("vertex_blob")?,
+    );
     let base = p.parent().unwrap_or(Path::new("."));
     let mut v = vec![];
-    for l in lines.filter(|l| !l.is_empty()) {
-        let f: Vec<&str> = l.split('\t').collect();
+    for (n, line) in lines.enumerate().filter(|(_, l)| !l.is_empty()) {
+        let f: Vec<&str> = line.split('\t').collect();
+        anyhow::ensure!(f.len() == head.len(), "bad manifest row {}", n + 2);
+        let (_, member) = f[cm].split_at_checked(2).context("bad archive offset")?;
+        anyhow::ensure!(f[cm].starts_with("0x") && u64::from_str_radix(member, 16).is_ok(), "bad archive offset");
+        anyhow::ensure!(f[ck].len() == 16 && u64::from_str_radix(f[ck], 16).is_ok(), "bad FXDB key");
+        let vertex = if f[cv].is_empty() && f[cvb].is_empty() {
+            None
+        } else {
+            anyhow::ensure!(!f[cvb].is_empty(), "missing vertex blob on row {}", n + 2);
+            Some((f[cv].parse()?, base.join(f[cvb])))
+        };
         v.push(Entry {
             key: f[ck].into(),
             family: f[cf].parse()?,
-            ordinal: f[co].into(),
+            ordinal: f[co].parse()?,
             program: f[cp].into(),
             effect: f[ce].into(),
+            member: member.into(),
             blob: base.join(f[cb]),
+            vertex,
         });
     }
     Ok(v)
@@ -110,12 +128,12 @@ fn clean(s: impl AsRef<str>) -> String {
 fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
     let stage = Stage::from_family(e.family);
     let mut r = Row::default();
-    let mut c = vec![e.key.clone(), stage.tag(), e.ordinal.clone(), clean(&e.program), clean(&e.effect)];
+    let mut c = vec![e.key.clone(), stage.tag(), e.ordinal.to_string(), clean(&e.program), clean(&e.effect)];
     let blob = match fs::read(&e.blob) {
         Ok(b) => b,
         Err(x) => {
             c.extend(["-".into(), "-".into(), format!("FAIL blob: {x}")]);
-            c.extend(std::iter::repeat("-".to_string()).take(8));
+            c.extend(std::iter::repeat_n("-".to_string(), 9));
             r.cols = c;
             return r;
         }
@@ -124,15 +142,15 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         Ok(s) => s,
         Err(x) => {
             c.extend(["-".into(), "-".into(), format!("FAIL sga: {x}")]);
-            c.extend(std::iter::repeat("-".to_string()).take(8));
+            c.extend(std::iter::repeat_n("-".to_string(), 9));
             r.cols = c;
             return r;
         }
     };
     // decode
-    let prog = decode_program(sga.code).and_then(|p| check_reach(&p).map(|_| p));
+    let prog = decode_program_general(sga.code).and_then(|p| sv_shader::cfg::build(&p).map(|cfg| (p, cfg)));
     let (n_ins, decode) = match &prog {
-        Ok(p) => (p.ins.len().to_string(), "pass".to_string()),
+        Ok((_, cfg)) => (cfg.blocks.iter().map(|b| b.last - b.first + 1).sum::<usize>().to_string(), "pass".to_string()),
         Err(x) => ("-".into(), format!("FAIL {}", clean(x.to_string()))),
     };
     c.push(sga.code.len().to_string());
@@ -140,11 +158,13 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
     c.push(decode);
     // static gaps against the interpreter's tables
     let mut first_gap = String::from("-");
-    if let Ok(p) = &prog {
+    if let Ok((p, cfg)) = &prog {
         let mut seen = std::collections::BTreeSet::new();
-        for i in &p.ins {
-            if let Some(g) = refinterp::unsupported_reason(i) {
-                seen.insert(g);
+        for b in &cfg.blocks {
+            for i in &p.ins[b.first..=b.last] {
+                if let Some(g) = refinterp::unsupported_reason(i) {
+                    seen.insert(g);
+                }
             }
         }
         if let Some(g) = seen.iter().next() {
@@ -153,18 +173,34 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         r.gaps = seen.into_iter().collect();
     }
     // lower
-    let key = u64::from_str_radix(&e.key, 16).unwrap_or(0);
-    let lowered = lower(&LowerInput { stage, key, header: sga.header, code: sga.code });
-    let (lower_s, spv_bytes, chk, val);
+    let lowered = (|| {
+        let vertex = e.vertex.as_ref().map(|(_, p)| fs::read(p)
+            .with_context(|| format!("paired VS {}", p.display()))).transpose()?;
+        let vertex = vertex.as_deref().map(Sga::parse).transpose()?;
+        lower(&LowerInput {
+            key: StageKey { family: e.family, ordinal: e.ordinal },
+            program_name: &e.program,
+            header: sga.header,
+            code: sga.code,
+            vertex_header: e.vertex.as_ref().zip(vertex.as_ref()).map(|((ord, _), v)| (*ord, v.header)),
+        })
+    })();
+    let (lower_s, spv_bytes, chk, val, reflection, workgroup);
     match lowered {
         Ok(l) => {
             lower_s = "pass".to_string();
+            let descs: Vec<_> = l.descriptors.iter().map(|d| {
+                format!("{}:{}:{:?}:{}", d.set, d.binding, d.kind, d.source.key())
+            }).collect();
+            reflection = clean(format!("push={}d; in={}; out={}; descriptors=[{}]",
+                l.push.dwords, l.inputs.len(), l.outputs.len(), descs.join(",")));
+            workgroup = l.workgroup.map_or_else(|| "-".into(), |[x, y, z]| format!("{x}x{y}x{z}"));
             let bytes = spvcheck::bytes_from_words(&l.spirv);
             spv_bytes = bytes.len().to_string();
             let rep = spvcheck::check_module(&l.spirv);
             chk = if rep.ok() { "pass".to_string() } else { format!("FAIL {}", clean(rep.errors.join("; "))) };
             let spv_dir = a.out.join("spv");
-            let file = spv_dir.join(format!("{}-{}-{}.spv", stage.tag(), e.ordinal, e.key));
+            let file = spv_dir.join(format!("{}-{}-{}-{}.spv", e.member, stage.tag(), e.ordinal, e.key));
             let _ = fs::create_dir_all(&spv_dir);
             val = match (fs::write(&file, &bytes), ext) {
                 (Err(x), _) => format!("FAIL write: {x}"),
@@ -177,8 +213,9 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
             };
         }
         Err(x) => {
-            let m = clean(x.to_string());
-            lower_s = if m.starts_with("api-not-wired") { "api-not-wired".to_string() } else { format!("FAIL {m}") };
+            lower_s = format!("FAIL {}", clean(format!("{x:#}")));
+            reflection = "-".into();
+            workgroup = "-".into();
             spv_bytes = "-".into();
             chk = "-".into();
             val = "-".into();
@@ -188,7 +225,7 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
     // interpreter smoke
     let (mut interp, mut retired) = ("-".to_string(), "-".to_string());
     if a.interp {
-        if let Ok(p) = &prog {
+        if let Ok((p, _)) = &prog {
             let wg = sga.workgroup().filter(|w| w.iter().all(|x| *x > 0)).unwrap_or([64, 1, 1]);
             let meta = refinterp::smoke_meta(wg, 8192, 0);
             let mut env = Env { mem: SparseMem::new(u64::from_str_radix(&e.key, 16).unwrap_or(1)), ..Default::default() };
@@ -200,7 +237,7 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
             retired = env.retired.to_string();
         }
     }
-    c.extend([interp, retired, first_gap]);
+    c.extend([interp, retired, first_gap, workgroup, reflection]);
     r.cols = c;
     r
 }
@@ -235,9 +272,9 @@ fn main() -> Result<()> {
                         // A panic in one program must not take the batch down.
                         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process(&entries[k], &a, ext.as_deref())))
                             .unwrap_or_else(|_| {
-                                let mut c = vec![entries[k].key.clone(), Stage::from_family(entries[k].family).tag(), entries[k].ordinal.clone(), clean(&entries[k].program), clean(&entries[k].effect)];
+                                let mut c = vec![entries[k].key.clone(), Stage::from_family(entries[k].family).tag(), entries[k].ordinal.to_string(), clean(&entries[k].program), clean(&entries[k].effect)];
                                 c.extend(["-".into(), "-".into(), "FAIL panic".into()]);
-                                c.extend(std::iter::repeat("-".to_string()).take(8));
+                                c.extend(std::iter::repeat_n("-".to_string(), 9));
                                 Row { cols: c, gaps: vec![] }
                             });
                         *slots[k].lock().unwrap() = Some(r);
@@ -248,12 +285,14 @@ fn main() -> Result<()> {
         slots.into_iter().map(|m| m.into_inner().unwrap().unwrap_or_default()).collect()
     };
     let mut tsv = String::from(
-        "key\tstage\tordinal\tprogram\teffect\tcode_len\tn_ins\tdecode\tlower\tspv_bytes\tspv_check\tspirv_val\tinterp\tinterp_retired\tfirst_gap\n",
+        "key\tstage\tordinal\tprogram\teffect\tcode_len\tn_ins\tdecode\tlower\tspv_bytes\tspv_check\tspirv_val\tinterp\tinterp_retired\tfirst_gap\tworkgroup\treflection\tarchive_offset\n",
     );
     let mut gap_programs: BTreeMap<String, usize> = BTreeMap::new();
     let mut tally: BTreeMap<&str, [usize; 3]> = BTreeMap::new(); // pass, fail, other per column
-    for r in &rows {
+    for (r, entry) in rows.iter().zip(&entries) {
         tsv.push_str(&r.cols.join("\t"));
+        tsv.push_str("\t0x");
+        tsv.push_str(&entry.member);
         tsv.push('\n');
         for g in &r.gaps {
             *gap_programs.entry(g.clone()).or_default() += 1;

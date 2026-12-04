@@ -1,9 +1,8 @@
-"""Extract the r30-w4 inventory programs from the local retail FXDB into target/shader-cache/in/.
+"""Extract the pass-linked r30-w4 shader inventory from the local retail FXDB.
 
-Reads the r30-w4 inventory TSV (target/census/r30-shader-programs-w4.tsv) and the local `shaders.rpf`, writes one
-`<family>-<ordinal>-<key>.sga` blob (the raw `sgaProg` container) per unique (family, key) and `manifest.tsv`.
-Output lives under the gitignored `target/` and must never be committed. Original bytes are only read and copied
-locally. Python: run with `py -3.12 -B`.
+Writes one sgaProg blob per mounted stage and a manifest recording the actual
+paired VS for each PS's representative pass. Keep outputs under ignored target/:
+original shader bytes and generated variants must never be committed.
 
   py -3.12 -B tools/shader/extract_inventory.py G:/GTAVIPS5/shaders.rpf [--inventory TSV] [--out DIR]
 """
@@ -13,12 +12,15 @@ import csv
 import mmap
 import struct
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'census'))
-from r30_w4_programs import Cursor  # noqa: E402  (same FXDB cursor as the census)
+from r30_w4_programs import Cursor, parse  # noqa: E402
 
 ARCHIVE_OFFSETS = (0x40000, 0xe980000)
+INVENTORY_FIELDS = ('effect effect_ordinal technique selector variation pass family ordinal '
+                    'program key header_fnv code_fnv code_len local').split()
 
 
 def stage_tables(data, offset):
@@ -56,36 +58,55 @@ def main():
     args = ap.parse_args()
 
     with args.inventory.open(encoding='utf-8') as f:
-        rows = list(csv.DictReader(f, delimiter='\t'))
-    wanted = {}
-    for row in rows:
-        wanted.setdefault((int(row['family']), row['key']), row)
+        inventory = [tuple(row[k] for k in INVENTORY_FIELDS) for row in csv.DictReader(f, delimiter='\t')]
+    techniques = defaultdict(set)
+    for effect, _, technique, *_ in inventory:
+        techniques[effect.lower()].add(technique)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    found = {}
+    wanted = {}
     with args.archive.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        for off in ARCHIVE_OFFSETS:
-            for family, table in enumerate(stage_tables(data, off)):
-                for name, key, start, end in table:
-                    k = (family, f'{key:016x}')
-                    if k in wanted and k not in found:
-                        blob = args.out / f'{family}-{wanted[k]["ordinal"]}-{k[1]}.sga'
-                        blob.write_bytes(data[start:end])
-                        found[k] = (blob.name, off)
-    fields = ['key', 'family', 'ordinal', 'program', 'effect', 'code_len', 'code_fnv', 'archive_offset', 'blob']
+        banks = {off: stage_tables(data, off) for off in ARCHIVE_OFFSETS}
+        membership = defaultdict(list)
+        vertices = {}
+        for off in banks:
+            for row in parse(data, off, techniques):
+                membership[tuple(map(str, row))].append(off)
+                if row[6] == 0:
+                    vertices[(off, row[1], row[5])] = row[7]
+        found = {}
+
+        def extract(off, family, ordinal):
+            identity = (off, family, ordinal)
+            if identity not in found:
+                _, key, start, end = banks[off][family][ordinal]
+                blob = args.out / f'{off:x}-{family}-{ordinal}-{key:016x}.sga'
+                blob.write_bytes(data[start:end])
+                found[identity] = blob.name
+            return found[identity]
+
+        for row in inventory:
+            effect, effect_ordinal, _, _, _, pass_ordinal, family, ordinal, program, key, _, code_fnv, code_len, _ = row
+            matches = membership[row]
+            if len(matches) != 1:
+                raise ValueError(f'{program}/{key}: expected one matching mounted pass-stage link, found {len(matches)}')
+            off = matches[0]
+            family, ordinal = int(family), int(ordinal)
+            identity = (off, family, ordinal)
+            if identity in wanted:
+                continue
+            vertex_ordinal = vertices[(off, int(effect_ordinal), int(pass_ordinal))] if family == 1 else None
+            vertex_blob = extract(off, 0, vertex_ordinal) if vertex_ordinal is not None else ''
+            wanted[identity] = (key, family, ordinal, program, effect, code_len, code_fnv, hex(off),
+                                extract(*identity), vertex_ordinal, vertex_blob)
+
+    fields = ['key', 'family', 'ordinal', 'program', 'effect', 'code_len', 'code_fnv', 'archive_offset',
+              'blob', 'vertex_ordinal', 'vertex_blob']
     with (args.out / 'manifest.tsv').open('w', encoding='utf-8', newline='') as f:
         w = csv.writer(f, delimiter='\t', lineterminator='\n')
         w.writerow(fields)
-        for k, row in wanted.items():
-            if k in found:
-                w.writerow([k[1], k[0], row['ordinal'], row['program'], row['effect'], row['code_len'],
-                            row['code_fnv'], hex(found[k][1]), found[k][0]])
-    missing = [k for k in wanted if k not in found]
-    print(f'{len(rows)} inventory links, {len(wanted)} unique (family,key), {len(found)} extracted, '
-          f'{len(missing)} missing')
-    if missing:
-        print('missing:', missing[:10])
-        sys.exit(1)
+        w.writerows(wanted.values())
+    print(f'{len(inventory)} pass-to-stage links, {len(wanted)} unique mounted stages extracted')
 
 
 if __name__ == '__main__':

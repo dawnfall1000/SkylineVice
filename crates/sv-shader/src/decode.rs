@@ -247,17 +247,17 @@ impl Program {
 /// instruction before that point must decode; the stop pc must come after the last `s_endpgm` and after every
 /// branch target (checked by `check_reach`).
 pub fn decode_program(code: &[u8]) -> Result<Program> {
-    decode_with(code, mnemonic)
+    decode_with(code, mnemonic, false)
 }
 
 /// `decode_program` over the SR table plus `OPTAB_EXT` (the general transformer's decoder).
 pub fn decode_program_general(code: &[u8]) -> Result<Program> {
     let bad = optab_conflicts();
     ensure!(bad.is_empty(), "optab_ext.inc conflicts with the SR table: {bad:?}");
-    decode_with(code, mnemonic_general)
+    decode_with(code, mnemonic_general, true)
 }
 
-fn decode_with(code: &[u8], mnemonic: fn(Enc, u16) -> Option<&'static str>) -> Result<Program> {
+fn decode_with(code: &[u8], mnemonic: fn(Enc, u16) -> Option<&'static str>, general: bool) -> Result<Program> {
     ensure!(code.len() % 4 == 0, "code length");
     let words: Vec<u32> = code
         .chunks_exact(4)
@@ -269,7 +269,14 @@ fn decode_with(code: &[u8], mnemonic: fn(Enc, u16) -> Option<&'static str>) -> R
     while at < words.len() {
         let w0 = words[at];
         let w1 = words.get(at + 1).copied().unwrap_or(0);
-        let Some((enc, op, nw)) = classify(w0, w1) else { break };
+        let Some((enc, mut op, nw)) = classify(w0, w1) else { break };
+        if general {
+            match enc {
+                Enc::MUBUF => op = (w0 >> 18) & 0xff,
+                Enc::MTBUF => op |= ((w1 >> 21) & 1) << 3,
+                _ => {}
+            }
+        }
         let Some(name) = mnemonic(enc, op as u16) else { break };
         if at + nw > words.len() {
             break;

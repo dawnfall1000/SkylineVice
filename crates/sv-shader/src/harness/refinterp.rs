@@ -833,6 +833,7 @@ pub fn unsupported_reason(i: &Inst) -> Option<String> {
         Enc::MTBUF => Some(format!("MTBUF {n}")),
         Enc::FLAT => (!matches!(n, "flat_load_dword" | "flat_load_dwordx2" | "flat_load_dwordx3" | "flat_load_dwordx4" | "flat_store_dword" | "flat_store_dwordx2" | "flat_store_dwordx3" | "flat_store_dwordx4")).then(|| format!("FLAT {n}")),
         Enc::EXP => None,
+        Enc::VINTRP => Some(format!("{}: requires rasterizer interpolation inputs", i.name)),
     }
 }
 

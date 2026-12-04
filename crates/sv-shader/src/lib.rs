@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 #![allow(clippy::too_many_arguments)]
 
+pub mod alu;
 pub mod api;
 pub mod builder;
 pub mod cfg;
@@ -18,9 +19,14 @@ pub mod driver;
 #[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
 pub mod fxdb;
 pub mod handlers;
+pub mod harness;
+pub mod io;
+pub mod mem;
+pub mod reflect;
 pub mod sem;
 pub mod sr;
 pub mod structurize;
+pub mod wave;
 
 mod base_alu;
 mod cf;

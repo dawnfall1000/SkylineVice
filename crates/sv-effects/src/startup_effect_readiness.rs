@@ -371,8 +371,29 @@ fn decode_program(
 ) -> Result<StageProgram, ReadinessError> {
     let start = program.header.start;
     let h = &bytes[program.header.clone()];
+    Ok(StageProgram {
+        binary_type: program.binary_type,
+        header: program.header.clone(),
+        code: program.code.clone(),
+        reflection: reflect_program_header(h, start, id, program.binary_type)?,
+    })
+}
+
+/// Reflect an extracted sgaProg header, using the same validation as mounted readiness.
+/// Returned byte ranges are relative to the header slice.
+pub fn reflect_stage_header(id: StageId, header: &[u8]) -> Result<(u8, Reflection), ReadinessError> {
+    let binary_type = *header.get(0x5a).ok_or_else(|| invalid(0, "short shader header"))?;
+    Ok((binary_type, reflect_program_header(header, 0, id, binary_type)?))
+}
+
+fn reflect_program_header(
+    h: &[u8], start: usize, id: StageId, binary_type: u8,
+) -> Result<Reflection, ReadinessError> {
+    if h.len() < 0x60 {
+        return Err(invalid(start, "short shader header"));
+    }
     let header = Header { bytes: h, start };
-    let program_register = match (id.family, program.binary_type) {
+    let program_register = match (id.family, binary_type) {
         (0, 2) => 0xc8,
         (1, 1) => 0x08,
         (5, 0) => 0x20c,
@@ -505,22 +526,17 @@ fn decode_program(
     } else {
         None
     };
-    Ok(StageProgram {
-        binary_type: program.binary_type,
-        header: program.header.clone(),
-        code: program.code.clone(),
-        reflection: Reflection {
-            inputs,
-            outputs,
-            direct_user_dwords,
-            user_data_dwords: user_start..user_end,
-            srt_dwords,
-            compute,
-            embedded_constant_buffer_dqw: le32(h, 0x48),
-            context_registers: header.source(context),
-            shader_registers: header.source(shader),
-            specials: header.source(specials),
-        },
+    Ok(Reflection {
+        inputs,
+        outputs,
+        direct_user_dwords,
+        user_data_dwords: user_start..user_end,
+        srt_dwords,
+        compute,
+        embedded_constant_buffer_dqw: le32(h, 0x48),
+        context_registers: header.source(context),
+        shader_registers: header.source(shader),
+        specials: header.source(specials),
     })
 }
 

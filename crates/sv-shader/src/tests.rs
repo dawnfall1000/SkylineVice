@@ -121,7 +121,7 @@ fn trivial_compute_lowers_to_spirv() {
     // s_endpgm
     let code = 0xbf81_0000u32.to_le_bytes();
     let mut input = StageInput::new(StageKey { family: 5, ordinal: 0 }, Stage::Compute, &code);
-    input.compute = Some(ComputeIn { workgroup: [8, 8, 1], ..Default::default() });
+    input.compute = Some(ComputeIn { workgroup: [8, 8, 1], workitem_id_components: 3, ..Default::default() });
     let l = crate::lower(&input, &Options::default()).unwrap();
     assert_eq!(l.spirv[0], 0x0723_0203);
     assert_eq!(l.workgroup, Some([8, 8, 1]));

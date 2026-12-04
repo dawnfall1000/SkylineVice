@@ -8,5 +8,7 @@
 
 pub mod lower;
 pub mod model;
+mod spirv;
 
 pub use model::*;
+pub use spirv::HANDLER;

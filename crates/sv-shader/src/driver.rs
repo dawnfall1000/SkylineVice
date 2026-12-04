@@ -112,6 +112,9 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
         }
         Stage::Pixel => {
             put(&mut cx.b.exec_modes, op::EXEC_MODE, &[main_fn, 7]); // OriginUpperLeft
+            if cx.outputs.iter().any(|slot| slot.builtin == Some("FragDepth")) {
+                put(&mut cx.b.exec_modes, op::EXEC_MODE, &[main_fn, 12]); // DepthReplacing
+            }
             None
         }
         _ => None,

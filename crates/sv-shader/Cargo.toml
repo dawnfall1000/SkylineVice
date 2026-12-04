@@ -17,3 +17,7 @@ sv-effects = { path = "../sv-effects", optional = true }
 
 [features]
 fxdb = ["dep:sv-effects"]
+
+[[bin]]
+name = "lower_all"
+required-features = ["fxdb"]
