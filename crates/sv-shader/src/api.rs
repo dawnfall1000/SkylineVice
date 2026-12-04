@@ -132,11 +132,22 @@ pub struct Options {
     /// (see `quadadj`). Off by default: the result is valid only for a single-sample rasterization and is
     /// reported through `Lowered::single_sample_contract`.
     pub single_sample_adjust_ballot: bool,
+    /// r51-t3: lower implicit-derivative ops inside per-invocation loops as quad-lockstep loops
+    /// (`exec::quadloop`). Off by default: the module then needs `VK_KHR_shader_quad_control` and
+    /// `VK_KHR_shader_maximal_reconvergence` on the device, reported through `Lowered::quad_control_contract`.
+    pub quad_control_loops: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: true, single_sample_adjust_ballot: false }
+        Options {
+            wave: WaveModel::Auto,
+            structurize: true,
+            debug_name: None,
+            native_image_query_lod: true,
+            single_sample_adjust_ballot: false,
+            quad_control_loops: false,
+        }
     }
 }
 
@@ -311,9 +322,24 @@ pub struct Lowered {
     pub notes: Vec<String>,
     /// r49-p3: the variant is exact only when bound to a single-sample rasterization (`quadadj::SINGLE_SAMPLE_CONTRACT`).
     pub single_sample_contract: bool,
+    /// r51-t3: the module uses quad-lockstep loops (`exec::quadloop::QUAD_CONTROL_CONTRACT`): create it only on a
+    /// device with `shaderQuadControl` and `shaderMaximalReconvergence` enabled.
+    pub quad_control_contract: bool,
 }
 
 impl Lowered {
+    /// Host device check for the r51-t3 contract: call with the enabled `shaderQuadControl` and
+    /// `shaderMaximalReconvergence` features before creating a pipeline from this module.
+    pub fn check_quad_control(&self, quad_control: bool, maximal_reconvergence: bool) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.quad_control_contract || (quad_control && maximal_reconvergence),
+            "{}: {} (shaderQuadControl {quad_control}, shaderMaximalReconvergence {maximal_reconvergence})",
+            self.key,
+            crate::exec::quadloop::QUAD_CONTROL_CONTRACT
+        );
+        Ok(())
+    }
+
     /// Host bind check for the r49-p3 contract: a variant lowered with `Options::single_sample_adjust_ballot` that
     /// erased an adjust ballot (`single_sample_contract`) may only be bound to a pipeline whose
     /// `rasterizationSamples` is 1 (SampleId == 0, so the erased `SampleId & 1` quad ballot is 0). Call it where the

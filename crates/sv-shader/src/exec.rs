@@ -25,6 +25,7 @@ use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 
 mod plan;
+pub(crate) mod quadloop;
 pub(crate) use plan::{plan_after_ngg, plan_wave32, wqm32};
 pub(crate) use plan::{CondSrc, ExecPlan};
 pub(crate) use plan::lane_facts;

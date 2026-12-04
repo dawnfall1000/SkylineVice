@@ -43,6 +43,9 @@ pub(crate) struct LoopIds {
     pub post: Option<u32>,
     #[allow(dead_code)]
     pub back: usize,
+    /// r51-t3: quad-lockstep loop (`exec::quadloop`): function variable (u32 0/1) "this invocation is still in
+    /// the loop", ANDed into the arm predicate of every body instruction
+    pub inl: Option<u32>,
 }
 
 pub struct Ctx<'a> {
@@ -96,6 +99,10 @@ pub struct Ctx<'a> {
     pub cur: usize,
     /// The caller attests the native LOD query contract on the target device and bindings.
     pub(crate) native_image_query_lod: bool,
+    /// r51-t3: the caller enables quad-lockstep loops (`Options::quad_control_loops`, `exec::quadloop`).
+    pub(crate) quad_control: bool,
+    /// r51-t3: a quad-lockstep loop was emitted (the driver adds the quad-control execution modes).
+    pub(crate) quad_loops_emitted: bool,
     /// Set by `require_workgroup_wave` (reasons).
     pub workgroup_required: Vec<String>,
     /// Handler scratch: arbitrary per-module state keyed by module name (avoids global state in handlers).
@@ -146,6 +153,8 @@ impl<'a> Ctx<'a> {
             notes: vec![],
             cur: 0,
             native_image_query_lod: false,
+            quad_control: false,
+            quad_loops_emitted: false,
             workgroup_required: vec![],
             scratch: HashMap::new(),
         };
@@ -424,6 +433,7 @@ impl<'a> Ctx<'a> {
         let back_edge = plan.back_edges.get(&idx).copied();
         let back_def = back_edge.and_then(|h| plan.loops.get(&h).copied());
         let mask_test = plan.mask_tests.contains(&idx);
+        let quad_loop = loop_def.is_some() && plan.quad_loops.contains(&idx);
         self.arm = None;
         if idx > end {
             // the kill-exit tail past the first s_endpgm: proven equivalent to continuing (`exec::plan`)
@@ -438,11 +448,37 @@ impl<'a> Ctx<'a> {
             let v = self.b.load(t, var);
             self.arm = Some(self.b.to_bool(v));
         }
+        // r51-t3: inside a quad-lockstep loop an invocation past its own exit is frozen
+        self.and_in_loop();
         if mask_test {
             self.mark_scc_wave_wide();
             return true;
         }
-        if let Some(ld) = loop_def {
+        if let Some(ld) = loop_def.filter(|_| quad_loop) {
+            // r51-t3 quad-lockstep loop: every invocation enters; `inl` starts as the (arm) predicate
+            if !self.quad_control {
+                self.projection_failure(
+                    "implicit-derivative op inside a per-invocation loop: the quad-lockstep form needs VK_KHR_shader_quad_control (Options::quad_control_loops)",
+                );
+            }
+            self.quad_loops_emitted = true;
+            let t = self.b.t_u32;
+            let z = self.b.ku(0);
+            let inl = self.b.func_var(t, Some(z));
+            let init = match self.arm {
+                Some(a) => self.b.bool_u(a),
+                None => self.b.ku(1),
+            };
+            self.b.store(inl, init);
+            let (hdr, bl, cont, merge) = (self.b.id(), self.b.id(), self.b.id(), self.b.id());
+            self.b.branch(hdr);
+            self.b.label(hdr);
+            self.b.loop_merge(merge, cont);
+            self.b.branch(bl);
+            self.b.label(bl);
+            self.loop_ids.push(LoopIds { hdr, cont, merge, post: None, back: ld.back, inl: Some(inl) });
+            self.and_in_loop();
+        } else if let Some(ld) = loop_def {
             // per-lane loop (r44-k3): inside a predicated arm the whole loop is guarded by the arm predicate
             let post = self.arm.map(|a| {
                 let (m, body) = (self.b.id(), self.b.id());
@@ -457,7 +493,32 @@ impl<'a> Ctx<'a> {
             self.b.loop_merge(merge, cont);
             self.b.branch(bl);
             self.b.label(bl);
-            self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back });
+            self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back, inl: None });
+        }
+        if let (Some(bd), Some(inl)) = (break_def, self.loop_ids.last().and_then(|l| l.inl)) {
+            // r51-t3: a break clears `inl` where this invocation takes it; the quad leaves when no invocation is left
+            let taken = self.branch_taken(bd.src, bd.jump_nz);
+            let mut c = self.b.to_bool(taken);
+            if let Some(a) = self.arm {
+                c = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, c]);
+            }
+            let t = self.b.t_u32;
+            let cur = self.b.load(t, inl);
+            let cur = self.b.to_bool(cur);
+            let nc = self.b.not_bool(c);
+            let stay = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[cur, nc]);
+            let su = self.b.bool_u(stay);
+            self.b.store(inl, su);
+            let any = crate::exec::quadloop::quad_any(&mut self.b, stay);
+            let leave = self.b.not_bool(any);
+            let merge = self.loop_ids.last().map_or(0, |l| l.merge);
+            let (m, brk) = (self.b.id(), self.b.id());
+            self.b.selection_merge(m);
+            self.b.cond_branch(leave, brk, m);
+            self.b.label(brk);
+            self.b.branch(merge);
+            self.b.label(m);
+            return true;
         }
         if let Some(bd) = break_def {
             // conditional branch out of the loop: taken when its condition holds for this invocation
@@ -477,6 +538,36 @@ impl<'a> Ctx<'a> {
             self.b.label(brk);
             self.b.branch(merge);
             self.b.label(m);
+            return true;
+        }
+        if back_edge.is_some() && self.loop_ids.last().is_some_and(|l| l.inl.is_some()) {
+            // r51-t3: the invocation iterates again where the title does (and it is still in the loop); the quad
+            // iterates while any of its invocations does
+            let l = self.loop_ids.pop().expect("quad loop");
+            let inl = l.inl.expect("quad loop flag");
+            let again = match back_def.and_then(|d| d.cond) {
+                Some(bd) => {
+                    let taken = self.branch_taken(bd.src, bd.jump_nz);
+                    self.b.to_bool(taken)
+                }
+                None => {
+                    let one = self.b.ku(1);
+                    self.b.to_bool(one)
+                }
+            };
+            // `self.arm` already holds `inl` (and the loop's enclosing arm)
+            let stay = match self.arm {
+                Some(a) => self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, again]),
+                None => again,
+            };
+            let su = self.b.bool_u(stay);
+            self.b.store(inl, su);
+            let any = crate::exec::quadloop::quad_any(&mut self.b, stay);
+            self.b.cond_branch(any, l.cont, l.merge);
+            let hdr = l.hdr;
+            self.b.label(l.cont);
+            self.b.branch(hdr);
+            self.b.label(l.merge);
             return true;
         }
         if back_edge.is_some() {
@@ -560,6 +651,19 @@ impl<'a> Ctx<'a> {
             return true;
         }
         false
+    }
+
+    /// r51-t3: AND the innermost enclosing quad-lockstep loop's `inl` flag into the arm predicate (an inner
+    /// non-quad loop's guard and body then see it too; an inner quad loop's flag starts from it).
+    fn and_in_loop(&mut self) {
+        let Some(inl) = self.loop_ids.iter().rev().find_map(|l| l.inl) else { return };
+        let t = self.b.t_u32;
+        let v = self.b.load(t, inl);
+        let v = self.b.to_bool(v);
+        self.arm = Some(match self.arm {
+            Some(a) => self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, v]),
+            None => v,
+        });
     }
 
     /// u32 0/1: this invocation takes the conditional branch tested on `src` (nonzero-jump sense `jump_nz`).

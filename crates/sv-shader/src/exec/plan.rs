@@ -119,6 +119,10 @@ pub(crate) struct ExecPlan {
     /// own iteration) and the back edge is never taken (EXEC is proven empty there), so the body is straight-line
     /// code: no SPIR-V loop is emitted and the back edge lowers to nothing (it is also listed in `erased`).
     pub waterfall_once: BTreeMap<usize, usize>,
+    /// r51-t3: quad-lockstep loops (headers; see `exec::quadloop`): per-invocation (or arm-guarded) loops whose body
+    /// holds an implicit-derivative op. Lowered so the four invocations of a quad iterate together while any of
+    /// them is still in the loop; an invocation past its own exit is frozen (every write predicated off).
+    pub quad_loops: BTreeSet<usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -289,6 +293,9 @@ struct LoopCtx {
     /// r49-p1: the lowered body is in uniform control flow (a single-trip body, or a uniform-model loop outside any
     /// per-lane arm); an arm-guarded or per-lane SPIR-V loop is not
     linear: bool,
+    /// r51-t3: `(header, back edge)` of a quad-lockstep loop (`ExecPlan::quad_loops`): non-linear, but its body runs
+    /// in quad-uniform control flow
+    quad: Option<(usize, usize)>,
 }
 
 /// Registers whose value at a loop header (or after the loop) is not their entry value (r44-k3).
@@ -1235,7 +1242,7 @@ impl Walker<'_> {
             }
         }
         self.in_loop.insert(h);
-        self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: Some((h, b)), linear: true });
+        self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: Some((h, b)), linear: true, quad: None });
         let r = self.walk(h, b, st, arm);
         let lc = self.loop_stack.pop().expect("loop");
         self.in_loop.remove(&h);
@@ -1302,10 +1309,15 @@ impl Walker<'_> {
     }
 
     fn linear_derivatives(&self, idx: usize) -> bool {
-        if self.wave32 || self.loop_stack.iter().any(|l| !l.linear) {
+        if self.wave32 || self.loop_stack.iter().any(|l| !l.linear && l.quad.is_none()) {
             return false;
         }
         let Some(a) = self.acc[idx] else { return false };
+        // r51-t3: inside a quad-lockstep loop a frozen invocation still evaluates the op with its own scalars; the
+        // resource/sampler words must be the ones every quad invocation holds (not written in the loop)
+        if !self.loop_stack.iter().filter_map(|l| l.quad).all(|(h, b)| super::quadloop::scalars_invariant(&self.acc, h, b, a.sread)) {
+            return false;
+        }
         self.loop_stack.iter().filter_map(|l| l.once).all(|(h, b)| {
             self.written_vgprs(h, b).is_some_and(|m| m[0] & a.vread[0] == 0 && m[1] & a.vread[1] == 0)
         })
@@ -1337,6 +1349,8 @@ impl Walker<'_> {
             return Err((b, format!("{}: unsupported loop back edge", back.name)));
         }
         let mut back_cond = None;
+        // r51-t3: a non-linear loop holding an implicit-derivative op is planned quad-lockstep (`exec::quadloop`)
+        let quad = super::quadloop::candidate(self.ins, h, b, lane_local || arm.per_lane, self.wave32, implicit_derivative);
         self.plan.arm_of[b] = arm.id;
         let mut hv = Havoc::default();
         let mut dead_all = Havoc::default();
@@ -1365,7 +1379,7 @@ impl Walker<'_> {
                 }
             }
             let mut s = hst.clone();
-            self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: None, linear: !lane_local && !arm.per_lane });
+            self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: None, linear: !lane_local && !arm.per_lane, quad });
             let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: arm.per_lane || lane_local });
             let mut lc = self.loop_stack.pop().expect("loop");
             if let Err(e) = r {
@@ -1473,6 +1487,9 @@ impl Walker<'_> {
                 }
             }
             self.plan.loops.insert(h, LoopDef { back: b, always, cond: back_cond, lane_local });
+            if quad.is_some() {
+                self.plan.quad_loops.insert(h);
+            }
             self.plan.back_edges.insert(b, h);
             result = Ok(Some((x, xs)));
             break;
@@ -2519,10 +2536,16 @@ mod tests {
     fn implicit_derivative_sample_in_a_per_lane_arm_is_linear_code() {
         let pl = plan(&ARM_SAMPLE).expect("sample in a predicated arm planned");
         assert!(pl.preds.get(&1).is_some_and(|p| p.per_lane), "{pl:?}");
-        // inside a per-lane loop the sample is in non-uniform control flow: refused
+        // inside a per-lane loop the sample is in non-uniform control flow: r51-t3 plans the loop quad-lockstep
+        // (`exec::quadloop`; the lowering refuses it unless `Options::quad_control_loops`)
         // s_mov_b64 s[12:13], exec; v_mov v1, 0; L: v_add_nc_u32 v1, 1, v1; image_sample; v_cmpx_gt_u32 exec, 5, v1;
         // s_cbranch_execnz L; s_mov_b64 exec, s[12:13]; s_endpgm
         let w = [0xbe8c_047e, 0x7e02_0280, 0x4a02_0281, 0xf080_0f08, 0x0040_0002, 0x7da8_0285, 0xbf89_fffb, 0xbefe_040c, END];
+        let pl = plan(&w).expect("quad-lockstep loop planned");
+        assert!(pl.quad_loops.contains(&2) && pl.loops.get(&2).is_some_and(|l| l.lane_local), "{pl:?}");
+        // a resource word written in the loop is not what every quad invocation holds: refused
+        // L: s_mov_b32 s0, s12 (rewrites T# dword 0 every iteration); ...
+        let w = [0xbe8c_047e, 0x7e02_0280, 0x4a02_0281, 0xbe80_030c, 0xf080_0f08, 0x0040_0002, 0x7da8_0285, 0xbf89_fffa, 0xbefe_040c, END];
         let err = plan(&w).unwrap_err();
         assert!(err.1.contains("implicit-derivative"), "{err:?}");
     }

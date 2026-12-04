@@ -18,7 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use sv_shader::StageKey;
 use sv_shader::decode::decode_program_general;
-use sv_shader::harness::adapter::{LowerInput, lower_with};
+use sv_shader::harness::adapter::{LowerInput, lower_with_opts as lower_with};
 use sv_shader::harness::refinterp::{self, Env, Outcome, SparseMem};
 use sv_shader::harness::sga::{Sga, Stage};
 use sv_shader::harness::spvcheck::{self, ExtResult};
@@ -34,6 +34,7 @@ struct Args {
     spirv_val: Option<PathBuf>,
     target_env: String,
     single_sample_adjust: bool,
+    quad_control: bool,
 }
 
 fn parse_args() -> Result<Args> {
@@ -48,6 +49,7 @@ fn parse_args() -> Result<Args> {
         spirv_val: spvcheck::find_spirv_val(),
         target_env: "vulkan1.3".into(),
         single_sample_adjust: false,
+        quad_control: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -61,6 +63,7 @@ fn parse_args() -> Result<Args> {
             "--limit" => a.limit = val()?.parse()?,
             "--interp" => a.interp = true,
             "--single-sample-adjust" => a.single_sample_adjust = true,
+            "--quad-control" => a.quad_control = true,
             "--spirv-val" => a.spirv_val = Some(val()?.into()),
             "--target-env" => a.target_env = val()?,
             other => bail!("unknown argument {other}"),
@@ -190,7 +193,7 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
             header: sga.header,
             code: sga.code,
             vertex_header: e.vertex.as_ref().zip(vertex.as_ref()).map(|((ord, _), v)| (*ord, v.header)),
-        }, a.single_sample_adjust)
+        }, a.single_sample_adjust, a.quad_control)
     })();
     let (lower_s, spv_bytes, chk, val, reflection, workgroup);
     match lowered {

@@ -94,6 +94,7 @@ pub(crate) fn lower_with_reflection(
     }
     let mut cx = Ctx::new(b, input, &prog, wave);
     cx.native_image_query_lod = opts.native_image_query_lod;
+    cx.quad_control = opts.quad_control_loops;
     cx.reflection_options = reflection.clone();
     cx.notes.append(&mut notes);
     cx.init_entry()?;
@@ -138,6 +139,13 @@ pub(crate) fn lower_with_reflection(
         h.finish(&mut cx).with_context(|| format!("{} finish", h.name()))?;
     }
     cx.finalize_decls();
+    // r51-t3: quad-lockstep loops (fragment only: the derivative group is the pixel quad)
+    let quad_control_contract = cx.quad_loops_emitted;
+    if quad_control_contract {
+        anyhow::ensure!(input.stage == Stage::Pixel, "{}: quad-lockstep loop outside a pixel stage", input.key);
+        crate::exec::quadloop::execution_modes(&mut cx.b, main_fn);
+        cx.note(crate::exec::quadloop::QUAD_CONTROL_CONTRACT);
+    }
     let workgroup = match input.stage {
         Stage::Compute => {
             let w = input.compute.as_ref().map_or([64, 1, 1], |c| c.workgroup);
@@ -176,6 +184,7 @@ pub(crate) fn lower_with_reflection(
         fingerprint: fnv1a64(&input.code[..prog.code_len as usize]),
         notes,
         single_sample_contract,
+        quad_control_contract,
     })
 }
 

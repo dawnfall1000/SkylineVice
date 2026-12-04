@@ -342,6 +342,18 @@ fn fold_salu(st: &State, i: &Inst) -> Option<([u32; 2], u8)> {
     Some((out.d, out.dwords))
 }
 
+/// r51-t3: `s_or_b32 d, x, 0` (either operand a proven constant 0) is a bit-exact copy of `x`, like `s_mov_b32`:
+/// [`step`] keeps `x`'s provenance and the walk does not count it as a numeric consumer (the erased `_a`
+/// sampler ballot `s_or_b32 s11, s11, vcc_lo` on a loaded S# dword 3).
+fn or_zero_copy(st: &State, i: &Inst) -> bool {
+    if i.enc != Enc::SOP2 || i.name != "s_or_b32" {
+        return false;
+    }
+    let w = i.w[0];
+    let zero = |raw: u32| src9(raw, i.lit()).ok().and_then(|s| sym_of_src(st, s, false)) == Some(0);
+    zero(w & 0xff) || zero((w >> 8) & 0xff)
+}
+
 /// Apply `i` to `st`. `idx` is the instruction index (the site of a scalar load).
 fn step(st: &mut State, idx: usize, i: &Inst) {
     let w = i.w[0];
@@ -1101,8 +1113,9 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
             }
             let mut rd = vec![];
-            // a proven spill write is a scalar copy into a private slot (like `s_mov_b32`), not a numeric use
-            if !spill.contains_key(&idx) {
+            // a proven spill write is a scalar copy into a private slot (like `s_mov_b32`), not a numeric use;
+            // r51-t3: so is `s_or_b32 d, x, 0` (the erased `_a` ballot, see `step`)
+            if !spill.contains_key(&idx) && !or_zero_copy(&st, i) {
                 value_reads(i, &mut rd);
             }
             for r in rd {
