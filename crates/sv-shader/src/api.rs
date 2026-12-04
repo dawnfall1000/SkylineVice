@@ -110,7 +110,7 @@ pub enum WaveModel {
     Auto,
     /// One title wave = one native subgroup; mask bits >= SubgroupSize are 0.
     Subgroup,
-    /// One title wave = the workgroup (<= 64 lanes); masks and lane reads through workgroup memory (exact Wave64).
+    /// Exact logical compute waves via workgroup memory; multi-wave control flow requires a converged schedule.
     Workgroup,
 }
 
@@ -261,6 +261,7 @@ pub struct Lowered {
     pub vertex_inputs: Vec<VertexInput>,
     pub inputs: Vec<IoSlot>,
     pub outputs: Vec<IoSlot>,
+    /// Total emitted workgroup storage in dwords (title LDS plus wave exchange scratch).
     pub uses_lds_dwords: u32,
     /// FNV-1a64 of the decoded code bytes.
     pub fingerprint: u64,

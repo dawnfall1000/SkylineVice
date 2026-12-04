@@ -6,6 +6,7 @@ use crate::ctx::{Ctx, EXEC, VCC};
 use crate::decode::{self, Program};
 use crate::handlers::{HANDLERS, claimant};
 use crate::structurize::{self, Node, Plan};
+use crate::wave64;
 use anyhow::{Context, Result};
 
 /// Decode with the general table (SR table ∪ `optab_ext.inc`).
@@ -87,7 +88,14 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
     if wave == WaveModel::Subgroup && !cx.workgroup_required.is_empty() {
         anyhow::bail!("{}: exact Wave64 lane semantics required ({}) but the subgroup model was forced", input.key, cx.workgroup_required.join("; "));
     }
-    if cx.erase_exec_skips() {
+    if wave == WaveModel::Workgroup {
+        wave64::validate_schedule(&cx, &cfg)?;
+    }
+    if wave == WaveModel::Workgroup && cx.compute_lanes() > wave64::width(cx.wave32) {
+        cx.note("multi-wave compute: forward CFG scheduled with workgroup-converged exchanges");
+        wave64::emit_schedule(&mut cx, &cfg, emit_inst, cond_value)?;
+        emit_return(&mut cx)?;
+    } else if cx.erase_exec_skips() {
         for bi in 0..cfg.blocks.len() { emit_block(&mut cx, &cfg, bi)?; }
         emit_return(&mut cx)?;
     } else {
@@ -127,7 +135,7 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
         _ => None,
     };
     let required_subgroup_size = (wave == WaveModel::Subgroup && input.wave32 && !cx.projects_wave()).then_some(32);
-    let lds_dwords = cx.lds_dwords();
+    let lds_dwords = cx.workgroup_dwords();
     let Ctx { b, descriptors, push_fields, inputs, outputs, vertex_inputs, notes, .. } = cx;
     let push_dwords = push_fields.iter().map(|f| f.at + f.dwords).max().unwrap_or(0);
     let spirv = b.assemble(input.stage.execution_model(), main_fn, fn_ty);
@@ -149,16 +157,20 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
     })
 }
 
+fn emit_inst(cx: &mut Ctx<'_>, idx: usize) -> Result<()> {
+    let i = cx.prog.ins[idx];
+    cx.cur = idx;
+    if cx.lower_wave_step(idx, &i) {
+        return Ok(());
+    }
+    let h = claimant(&i).context("unclaimed instruction")?;
+    h.lower(cx, idx, &i).with_context(|| format!("{}: lowering {} at {:#x}", h.name(), i.name, i.pc))
+}
+
 fn emit_block(cx: &mut Ctx<'_>, cfg: &Cfg, b: usize) -> Result<()> {
     let blk = &cfg.blocks[b];
     for idx in blk.first..=blk.last {
-        let i = cx.prog.ins[idx];
-        cx.cur = idx;
-        if cx.lower_wave_step(idx, &i) {
-            continue;
-        }
-        let h = claimant(&i).context("unclaimed instruction")?;
-        h.lower(cx, idx, &i).with_context(|| format!("{}: lowering {} at {:#x}", h.name(), i.name, i.pc))?;
+        emit_inst(cx, idx)?;
     }
     Ok(())
 }
