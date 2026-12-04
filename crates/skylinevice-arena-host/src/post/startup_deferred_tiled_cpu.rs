@@ -303,12 +303,33 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_tiled_recipes(image: 
     .unwrap_or(2)
 }
 
+/// r39-f1 static map of the binding sites inside 062F6D30: the pass each one
+/// selects (technique 0 = TiledPixelTechnique via [0B3EFA90], technique 1 =
+/// ComputeClassificationTechnique via [0B3EFA91]; variation = pass offset /
+/// 0x18) and its sv-shader lowering status. The status comes from
+/// target/wk-r39-f1/shader/lower-report.tsv on the local FXDB.
+fn binding_site_role(site: usize) -> &'static str {
+    match site {
+        0x062F_8BD6 => "compute 1/8|10 CS_LaserLightShadowRaytracing_109d5a62|8508aa62 (sv-shader: s_trap at 0xCC | decode)",
+        0x062F_8E55 => "compute 1/2 CS_ResetTilesMask (sv-shader: buffer_store_format_x texel binding 0)",
+        0x062F_91B4 => "draw 0/8 vs+ps_portal_volume (sv-shader: VS V# reformat at 0xE4, PS Wave64 v_cmp_lt_f32)",
+        0x062F_9B83 => "compute 1/3 CS_ResetShadowMaskScreenBounds (sv-shader: lowers)",
+        0x062F_A67D => "compute 1/6 CS_ComputeDerivedLightClusters (sv-shader: buffer_load_format_x texel binding 0)",
+        0x062F_A9A4 => "compute 1/4 CS_ComputeShadowMaskVTableOffsets (sv-shader: decode branch target 0xAC)",
+        0x062F_B8A3 => "compute 1/7 CS_LaserLightShadowRaytracingFallback (sv-shader: lowers)",
+        0x062F_CF77 => "draw 0/1,5,7,3 conservative point/capsule/quad/spot light proxies in 062FCD80 over the row 181 \
+                        index roots (sv-shader: VS NGG v2/s6, PS decode branch target 0x14DC)",
+        _ => "unmapped site",
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_guard_deferred_tiled_consumer(image: usize, site: usize) -> u32 {
     effect_bridge_result("guard deferred tiled runtime binding", || {
         ensure!(
             deferred_tiled(image)?.is_none(),
-            "selected deferred tiled runtime binding at ELF {site:#x} requires native lowering"
+            "selected deferred tiled runtime binding at ELF {site:#x} requires native lowering: {}",
+            binding_site_role(site)
         );
         Ok(0)
     })
