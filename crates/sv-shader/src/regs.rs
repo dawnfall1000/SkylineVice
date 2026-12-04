@@ -168,8 +168,23 @@ const VOP3B_SDST: &[&str] = &[
 ];
 
 fn narrow_result(n: &str) -> bool {
+    // r51-t3: the 32-bit packing conversions write both halves of the destination dword (RDNA2 ISA:
+    // `D.u = {cvt(S1), cvt(S0)}`), so they do not read it (PS 1-414 `v_cvt_pkrtz_f16_f32 v2, v3, v4` reuses the
+    // ancillary VGPR as an ordinary destination).
+    if PACK_FULL_WRITE.contains(&n) {
+        return false;
+    }
     n.ends_with("16") || n.contains("_pk") || n.contains("mix") || n.contains("pack")
 }
+
+/// VOP2/VOP3 packing conversions with a full-dword result (see [`narrow_result`]).
+pub(crate) const PACK_FULL_WRITE: &[&str] = &[
+    "v_cvt_pkrtz_f16_f32",
+    "v_cvt_pknorm_i16_f32",
+    "v_cvt_pknorm_u16_f32",
+    "v_cvt_pk_u16_u32",
+    "v_cvt_pk_i16_i32",
+];
 
 fn mubuf_dwords(n: &str) -> u32 {
     for (suf, c) in [("_xyzw", 4), ("_xyz", 3), ("_xy", 2), ("_x", 1), ("dwordx4", 4), ("dwordx3", 3), ("dwordx2", 2), ("dword", 1)] {

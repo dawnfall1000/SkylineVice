@@ -1378,8 +1378,15 @@ impl Walker<'_> {
             }
         }
         for (off, i) in self.ins[h..b].iter().enumerate() {
-            if i.name == "image_sample_a" {
+            let quad_sample = matches!(i.name, "image_sample" | "image_sample_a");
+            if quad_sample {
                 let a = self.acc[h + off].ok_or_else(|| (h + off, "quad sample coordinate layout not modelled".into()))?;
+                // A parked invocation still evaluates the sample. The guest must not modify
+                // its resource/sampler operands in the loop; EXEC is only the write predicate.
+                let scalar_operands = a.sread & !(3u128 << EXEC);
+                if self.acc[h..=b].iter().any(|a| a.is_none_or(|a| a.swrite & scalar_operands != 0)) {
+                    return Err((h + off, "quad sample scalar operands can change inside the loop".into()));
+                }
                 for (word, &defs) in defined.iter().enumerate() {
                     let missing = a.vread[word] & !defs;
                     if missing != 0 {
@@ -1388,16 +1395,16 @@ impl Walker<'_> {
                     }
                 }
             }
-            if side_effect(i) || (i.name != "image_sample_a" && cross_lane(i, false).is_some())
+            if side_effect(i) || (!quad_sample && cross_lane(i, false).is_some())
                 || matches!(i.name, "s_quadmask_b64" | "v_writelane_b32" | "v_readlane_b32" | "s_sendmsg" | "s_sendmsghalt")
             {
                 return Err((h + off, format!("{}: side effect or cross-lane state in a quad loop", i.name)));
             }
             // No speculative memory effect (or changing a descriptor while other lanes run as helpers).
             if matches!(i.enc, Enc::SMEM | Enc::DS | Enc::FLAT | Enc::MUBUF | Enc::MTBUF | Enc::VINTRP)
-                || (i.enc == Enc::MIMG && i.name != "image_sample_a")
+                || (i.enc == Enc::MIMG && !quad_sample)
             {
-                return Err((h + off, format!("{}: quad loop only models read-only image_sample_a", i.name)));
+                return Err((h + off, format!("{}: quad loop only models read-only image_sample/image_sample_a", i.name)));
             }
         }
         Ok(())

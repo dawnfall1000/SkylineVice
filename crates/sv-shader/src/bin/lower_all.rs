@@ -63,7 +63,7 @@ fn parse_args() -> Result<Args> {
             "--limit" => a.limit = val()?.parse()?,
             "--interp" => a.interp = true,
             "--single-sample-adjust" => a.single_sample_adjust = true,
-            "--fragment-quad-control" => a.fragment_quad_control = true,
+            "--fragment-quad-control" | "--quad-control" => a.fragment_quad_control = true,
             "--spirv-val" => a.spirv_val = Some(val()?.into()),
             "--target-env" => a.target_env = val()?,
             other => bail!("unknown argument {other}"),
