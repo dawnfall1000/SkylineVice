@@ -1115,12 +1115,36 @@ fn depth_attachment_layer_count(shape: TextureShape, first_layer: u32, requested
     }
 }
 
-/// Clamp an element range the way `085302CB..0853030A` does.
-fn buffer_recipe(first: u32, count: u32, typed: u32, shape: BufferShape) -> Result<ViewRecipe> {
-    ensure!(
-        typed == 0,
-        "typed buffer view format {typed:#x} is not lowered"
-    );
+/// Lower the buffer range before the stock descriptors encode it.
+fn buffer_recipe(
+    role: ViewRole, kind: u16, usage: u16, first: u32, count: u32,
+    typed: u32, shape: BufferShape,
+) -> Result<ViewRecipe> {
+    if typed != 0 {
+        // Both drains use the literal request stride for kind 0x1600.
+        // F08's two builders still address/count in the *backing* stride.
+        // F10 -> 025D1FC0 instead addresses/counts in the requested stride;
+        // bit 1 selects 025D21D0's distinct, still-unlowered format lane.
+        ensure!(
+            kind & KIND_MASK == TYPED_BUFFER_KIND
+                && match role {
+                    ViewRole::Sampled => usage & 2 == 0 || typed == shape.stride,
+                    ViewRole::Storage => usage & 2 == 0 && typed <= 0x3fff,
+                    ViewRole::Attachment => false,
+                },
+            "unlowered {role:?} buffer view word {typed:#x}, kind {kind:#x}, usage {usage:#x}"
+        );
+        let desc = crate::sched::row252_bufview::BufferDesc {
+            elements: shape.elements, stride: shape.stride, kind_word: u32::from(kind),
+        };
+        let (first, count) = crate::sched::row252_bufview::clamp_request(&desc, typed, first, count)?;
+        let stride = if role == ViewRole::Sampled { shape.stride } else { typed };
+        ensure!(
+            count != 0 && first.checked_mul(stride).is_some() && count.checked_mul(stride).is_some(),
+            "{role:?} view {first}+{count} elements at stride {stride} has no exact native range"
+        );
+        return Ok(ViewRecipe::Buffer { first, count, stride });
+    }
     ensure!(shape.stride != 0, "buffer view over zero stride");
     let total = shape.elements;
     ensure!(total != 0, "buffer view over empty buffer");
@@ -1177,6 +1201,20 @@ unsafe fn decode_views(
                 "view pool {pool_rva:#x} entry {index}: missing view record"
             );
             let backing: usize = unsafe { read(record as *const u8, 8) };
+            let attachment_flags = if role == ViewRole::Attachment {
+                ensure!(backing != 0, "F18 record {record:#x} has no backing");
+                // The stock walk classifies by wrapper flag/backing usage,
+                // not resource kind or membership. 08530B98's no-rebuild
+                // exit never asks for a placed resource or a descriptor.
+                let flags: u8 = unsafe { read(record as *const u8, 0x12) };
+                let usage: u16 = unsafe { read(backing as *const u8, 0x0e) };
+                if usage & 0x20 == 0 && (flags & 1 != 0 || usage & 0x40 == 0) {
+                    continue;
+                }
+                Some(flags)
+            } else {
+                None
+            };
             let context = || {
                 format!("slot {slot} {role:?} view {index} record {record:#x} backing {backing:#x}")
             };
@@ -1186,7 +1224,7 @@ unsafe fn decode_views(
             let mut native_role = role;
             let recipe = match (role, shape) {
                 (ViewRole::Attachment, GuestShape::Texture(texture)) => {
-                    let flags: u8 = unsafe { read(record as *const u8, 0x12) };
+                    let flags = attachment_flags.context("missing F18 classification")?;
                     if flags & 1 == 0 && usage & 0x40 != 0 {
                         ensure!(
                             flags & 0x80 == 0,
@@ -1269,10 +1307,15 @@ unsafe fn decode_views(
                                 )
                             };
                             match rebuilt {
-                                Ok(color) => ViewRecipe::PreboundColor {
-                                    view: color.view,
-                                    format: color.format,
-                                },
+                                Ok(color) => {
+                                    ensure!(
+                                        prebound.image == color.texture.image
+                                            && Arc::ptr_eq(&prebound.lease, &color.texture.lease),
+                                        "{}: F18 color lease changed after the placement snapshot",
+                                        context()
+                                    );
+                                    ViewRecipe::PreboundColor { view: color.view, format: color.format }
+                                }
                                 Err(_) => ViewRecipe::PreboundColor {
                                     view: prebound.views.attachment.with_context(|| {
                                         format!(
@@ -1370,7 +1413,7 @@ unsafe fn decode_views(
                     }
                     let [first, count] = unsafe { read::<[u32; 2]>(current, 0x34) };
                     let typed: u32 = unsafe { read(current, 0x3c) };
-                    buffer_recipe(first, count, typed, buffer).with_context(context)?
+                    buffer_recipe(role, kind, usage, first, count, typed, buffer).with_context(context)?
                 }
             };
             out.push(GuestView {
@@ -1696,7 +1739,9 @@ unsafe fn build(
         other => other,
     }
     .map_err(|error| match error {
-        PlanError::BudgetExceeded(_) | PlanError::Overflow(_) => allocation(error.to_string()),
+        PlanError::NoMemoryType(_) | PlanError::BudgetExceeded(_) | PlanError::Overflow(_) => {
+            allocation(error.to_string())
+        }
         other => anyhow::anyhow!(other),
     })?;
     let mut memories = Vec::with_capacity(plan.blocks.len());
@@ -1885,7 +1930,9 @@ unsafe fn build(
                         .range(range);
                     // SAFETY: `buffer` is bound to its placed memory and owned by `owned`.
                     let created = unsafe { device.create_buffer_view(&info, None) }
-                        .map_err(|error| allocation(format!("vkCreateBufferView {key:?}: {error}")))?;
+                        .map_err(|error| allocation(format!(
+                            "vkCreateBufferView {key:?} {format:?} at {offset:#x}+{range:#x}, element {elem}: {error}"
+                        )))?;
                     owned.buffer_views.push(created);
                     PlacedView::Texel {
                         buffer,
@@ -2246,8 +2293,11 @@ unsafe fn create_view(
         .components(components)
         .subresource_range(range)
         .push_next(&mut view_usage);
-    let view = unsafe { device.create_image_view(&info, None) }
-        .map_err(|error| allocation(format!("vkCreateImageView: {error}")))?;
+    let view = unsafe { device.create_image_view(&info, None) }.map_err(|error| {
+        allocation(format!(
+            "vkCreateImageView {image:?} {view_type:?} {format:?} {range:?} {usage:?}: {error}"
+        ))
+    })?;
     owned.views.push(view);
     Ok(PlacedView::Image {
         view,
@@ -2524,7 +2574,9 @@ pub unsafe extern "sysv64" fn skylinevice_place_transient_slot(
     effect_bridge_result("transient placement", || {
         match unsafe { place_slot(image, slot, rows, count) } {
             Ok(()) => Ok(STATUS_NATIVE),
-            Err(error) if error.downcast_ref::<AllocationFailure>().is_some() => {
+            Err(error) if error.downcast_ref::<AllocationFailure>().is_some()
+                || error.downcast_ref::<crate::sched::row252_bufview::StockViewValidationFailed>().is_some() =>
+            {
                 eprintln!("SkylineVice transient placement slot {slot} failed: {error:#}");
                 Ok(STATUS_ALLOCATION)
             }
