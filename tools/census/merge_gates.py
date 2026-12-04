@@ -15,7 +15,7 @@ DECISIONS = Path(__file__).with_name('r26_witness_decisions.json')
 COLS = ('pkg root site_elf function kind owner condition stock_evidence '
         'observed_or_static fix_status note reached_on_menu source scope '
         'history prior_status source_kind witness_state witness_evidence').split()
-TABLE = re.compile(r'r(2[4-9]|30)-gates-([gcwstuv]\d+)\.tsv\Z')
+TABLE = re.compile(r'r(2[4-9]|3[0-2])-gates-([gcwstuvy]\d+)\.tsv\Z')
 PROBE_TABLES = {'r25-gates-w1.tsv', 'r26-gates-s14.tsv'}
 FORECAST_TABLES = {'r29-gates-v7.tsv'}
 HEX = re.compile(r'(?:0x)?[0-9a-f]{1,8}\Z', re.I)
@@ -87,7 +87,7 @@ def gate_tables(census):
     tables = sorted(path for path in census.glob('r*-gates-*.tsv')
                     if TABLE.fullmatch(path.name))
     if not tables:
-        raise ValueError(f'{census}: no r24..r30 gate tables')
+        raise ValueError(f'{census}: no r24..r32 gate tables')
     if any(path.name == 'r25-gates-c12.tsv' for path in tables):
         tables = [path for path in tables if path.name != 'r24-gates-g12.tsv']
     return tables
