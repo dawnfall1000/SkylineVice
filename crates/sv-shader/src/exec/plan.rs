@@ -128,6 +128,8 @@ pub(crate) struct ExecPlan {
     /// walk did not make: its program-order view of projected pairs may differ from the walk's flow-sensitive one.
     pub mask_ops: BTreeSet<usize>,
     pub walked: bool,
+    /// r52-v6: `s_cmp_{lg,eq}_u64` of two projected masks lowered as this invocation's bit compare into SCC.
+    pub lane_cmps: BTreeSet<usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -188,6 +190,10 @@ enum Scc {
     /// SCC is the wave-wide "nonzero" flag of the mask op that wrote `pair` (value `val`).
     Mask { pair: u32, val: u32 },
     WaveWide,
+    /// r52-v6: SCC of `s_cmp_{lg,eq}_u64 A, B` on two projected masks (the wave-wide "masks differ" test), held as
+    /// this invocation's bit `A != B` (`A == B`) in `St::scc`: the one-lane-wave execution of the test, as for a
+    /// per-lane arm (r38). Only `s_cselect_b64` mask selects consume it; any other reader is refused.
+    Lane,
 }
 
 const CONST_VN: u64 = 1 << 40;
@@ -639,6 +645,10 @@ fn numeric_only_read(i: &Inst, r: u32) -> bool {
     if r >= EXEC || r == 124 {
         return false;
     }
+    // memory operands (resource/sampler descriptors, offsets): read as numbers (the walk's memory-operand check)
+    if matches!(i.enc, Enc::MIMG | Enc::MUBUF | Enc::MTBUF | Enc::DS | Enc::FLAT) {
+        return true;
+    }
     if is_vector(i.enc) {
         let mask_reader = matches!(
             i.name,
@@ -837,6 +847,7 @@ impl Walker<'_> {
                         (CondSrc::Mask(pair), nz)
                     }
                     Scc::WaveWide => return Err((idx, format!("{}: SCC is a wave-wide flag (WQM / mask op) without a lane-mask meaning", i.name))),
+                    Scc::Lane => return Err((idx, format!("{}: branch on the per-lane SCC of a two-mask compare", i.name))),
                 }
             }
             other => return Err((idx, format!("{other}: unsupported branch form"))),
@@ -1562,10 +1573,14 @@ impl Walker<'_> {
             let Some(j) = self.prog.index_of(all[t - 1].branch_target()) else {
                 return Err((t - 1, "s_branch target is not an instruction".into()));
             };
-            if j < t || j > hi {
+            // r52-v6: jump threading. A THEN arm that jumps past the enclosing arm's end `hi`, where `hi` is itself an
+            // `s_branch` to the same target, joins at `hi`: every path from `hi` jumps on to that target and the
+            // instruction at `hi` has no other effect (switch-like chains of diamonds sharing one exit).
+            let threads = j > hi && hi < all.len() && all[hi].name == "s_branch" && self.prog.index_of(all[hi].branch_target()) == Some(j);
+            if j < t || (j > hi && !threads) {
                 return Err((t - 1, "s_branch: not the join jump of a properly nested if/else diamond".into()));
             }
-            (t - 1, j)
+            (t - 1, if threads { hi } else { j })
         } else {
             (t, t)
         };
@@ -2009,6 +2024,24 @@ impl Walker<'_> {
                 }
             }
         }
+        // r52-v6: `s_cmp_{lg,eq}_u64 A, B` of two projected masks: SCC is the per-lane bit A != B (A == B)
+        if !self.wave32 && matches!(i.name, "s_cmp_lg_u64" | "s_cmp_eq_u64") && i.enc == Enc::SOPC {
+            if let (Ok(Src::S(ra)), Ok(Src::S(rb))) = (src9(i.w[0] & 0xff, i.lit()), src9((i.w[0] >> 8) & 0xff, i.lit())) {
+                let whole = self.wqm.is_some_and(|w| idx > w.expand && idx < w.restore);
+                let proj = |r: u32, st: &St| r < 128 && r == pair_key(r) && st.projected.contains(&r);
+                if proj(ra, st) && proj(rb, st) {
+                    let va = if whole && ra == EXEC { TRUE } else { self.pair_val(st, ra) };
+                    let vb = if whole && rb == EXEC { TRUE } else { self.pair_val(st, rb) };
+                    let ne = self.bdd.apply(2, va, vb);
+                    st.scc = if i.name == "s_cmp_eq_u64" { self.bdd.not(ne) } else { ne };
+                    st.scc_kind = Scc::Lane;
+                    st.varying.insert(SCC_BIT as u32);
+                    self.scc_written[idx] = true;
+                    self.plan.lane_cmps.insert(idx);
+                    return Ok(());
+                }
+            }
+        }
         // numeric (unclaimed) scalar instruction: mask words may not be read as numbers
         if !is_vector(i.enc) && i.enc != Enc::SOPP {
             for r in 0..128u32 {
@@ -2163,7 +2196,7 @@ impl Walker<'_> {
         self.plan.mask_ops.insert(idx);
         let xa = if whole && x == Some(Opnd::Pair(EXEC)) { TRUE } else { get(x, self, st)? };
         let yb = if whole && y == Some(Opnd::Pair(EXEC)) { TRUE } else { get(y, self, st)? };
-        if k == Kind::CSelect && st.scc_kind != Scc::Numeric {
+        if k == Kind::CSelect && !matches!(st.scc_kind, Scc::Numeric | Scc::Lane) {
             return Err((idx, format!("{}: selects on SCC that is a wave-wide mask flag", i.name)));
         }
         let (ex, sc) = (if whole { TRUE } else { st.exec }, st.scc);

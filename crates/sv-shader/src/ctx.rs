@@ -440,6 +440,7 @@ impl<'a> Ctx<'a> {
         let back_edge = plan.back_edges.get(&idx).copied();
         let back_def = back_edge.and_then(|h| plan.loops.get(&h).copied());
         let mask_test = plan.mask_tests.contains(&idx);
+        let lane_cmp = plan.lane_cmps.contains(&idx);
         self.arm = None;
         if idx > end {
             // the kill-exit tail past the first s_endpgm: proven equivalent to continuing (`exec::plan`)
@@ -456,6 +457,21 @@ impl<'a> Ctx<'a> {
         }
         if mask_test {
             self.mark_scc_wave_wide();
+            return true;
+        }
+        if lane_cmp {
+            // r52-v6 (`exec::plan` `Scc::Lane`): SCC := this invocation's bit of A != B (A == B)
+            let (ra, rb) = (i.w[0] & 0xff, (i.w[0] >> 8) & 0xff);
+            let whole = self.in_whole_region(idx);
+            let bit = |cx: &mut Self, r: u32| if whole && r == EXEC { cx.b.ku(1) } else { cx.mask_bit(r) };
+            let a = bit(self, ra);
+            let b = bit(self, rb);
+            let mut v = self.b.bin(op::BITWISE_XOR, a, b);
+            if i.name == "s_cmp_eq_u64" {
+                let one = self.b.ku(1);
+                v = self.b.bin(op::BITWISE_XOR, v, one);
+            }
+            self.set_scc(v);
             return true;
         }
         if let Some(ld) = loop_def {
