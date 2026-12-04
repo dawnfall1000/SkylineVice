@@ -17,6 +17,9 @@ pub(crate) struct Projection {
     pub(crate) wqm: Option<Wqm>,
     pub(crate) spills: BTreeSet<u32>,
     pub(crate) erase_exec_skips: bool,
+    /// `v_readfirstlane_b32` instruction indices proven to read a wave-uniform value every invocation holds
+    /// (`super::uniform`): lowered as the invocation's own value.
+    pub(crate) uniform_reads: BTreeSet<usize>,
 }
 
 pub(super) fn exchange(i: &Inst) -> bool {
@@ -143,7 +146,24 @@ pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<
     let mut written = BTreeSet::new();
     let mut wanted = false;
     let mut erase_exec_skips = false;
+    let mut uniform_reads = BTreeSet::new();
+    // The NGG passthrough prologue (GS_ALLOC_REQ, primitive export, EXEC := live vertex lanes) is lowered to
+    // nothing by `ngg` once proven; any other s_sendmsg is refused there.
+    let vertex = matches!(stage, Stage::Vertex | Stage::Primitive);
+    let prologue = if vertex { crate::ngg::prologue(prog) } else { None };
+    let start = super::uniform::entry_start(prog, vertex);
     for (idx, i) in ins.iter().enumerate() {
+        if prologue.is_some_and(|(first, last)| (first..=last).contains(&idx)) {
+            continue;
+        }
+        if i.name == "v_readfirstlane_b32" {
+            if stage == Stage::Pixel || super::uniform::prove_first_lane(prog, start, idx).is_err() {
+                return None;
+            }
+            uniform_reads.insert(idx);
+            wanted = true;
+            continue;
+        }
         if i.name.starts_with("s_cbranch") {
             if !exec_skip_has_no_observable_false_arm(prog, idx, end) {
                 return None;
@@ -199,6 +219,7 @@ pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<
         wqm,
         spills,
         erase_exec_skips,
+        uniform_reads,
     })
 }
 
@@ -228,6 +249,24 @@ mod tests {
         assert!(prove_shape(Stage::Pixel, false, &p).is_some());
         let p = shape(&[read[0], read[1], 0xbf81_0000]);
         assert!(prove_shape(Stage::Pixel, false, &p).is_none());
+    }
+
+    #[test]
+    fn ngg_vertex_uniform_readfirstlane_is_projected() {
+        let mut w = vec![0xbfa0_0003u32];
+        for (a, b) in crate::ngg::PROLOGUE {
+            w.push(a);
+            w.extend(b);
+        }
+        let prologue_len = w.len();
+        // weathering VS 0-6954: v6 = cvt(s9); rcp_iflag; mul 0x4f7ffffe; cvt_u32; s107 = readfirstlane v6
+        w.extend([0x7e0c_0c09, 0x7e0c_5706, 0x100c_0cff, 0x4f7f_fffe, 0x7e0c_0f06, 0x7ed6_0506, 0xbf81_0000]);
+        let plan = prove_shape(Stage::Vertex, false, &shape(&w)).expect("uniform scalarization projects");
+        assert_eq!(plan.uniform_reads.len(), 1);
+        // s107 = readfirstlane v5 (VertexID, a per-lane input) stays refused
+        w.truncate(prologue_len);
+        w.extend([0x7ed6_0505, 0xbf81_0000]);
+        assert!(prove_shape(Stage::Vertex, false, &shape(&w)).is_none());
     }
 
     #[test]

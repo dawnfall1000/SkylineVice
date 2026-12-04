@@ -289,6 +289,11 @@ impl<'a> Ctx<'a> {
         self.b.store(id, bit);
     }
 
+    /// r35-b1: `v_readfirstlane_b32` at `idx` is proven wave-uniform by the projection (`wave::uniform`).
+    pub(crate) fn projected_uniform_read(&self, idx: usize) -> bool {
+        self.projection.plan.as_ref().is_some_and(|p| p.uniform_reads.contains(&idx))
+    }
+
     pub(crate) fn erase_exec_skips(&self) -> bool {
         self.projection.plan.as_ref().is_some_and(|p| p.erase_exec_skips)
     }
