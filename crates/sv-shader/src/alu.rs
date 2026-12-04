@@ -748,7 +748,13 @@ fn write_compare(cx: &mut Ctx, dst: u32, bit: u32) {
     let active = cx.b.bool_u(active);
     let bit = cx.b.and(active, bit);
     let (lo, hi) = cx.ballot(bit);
-    cx.set_s64(dst, (lo, hi));
+    // Wave32 VOPC has a one-dword destination; a second store would
+    // overwrite the following independent SGPR in an explicit SDWA target.
+    if cx.input.wave32 && dst != EXEC {
+        cx.set_s(dst, lo);
+    } else {
+        cx.set_s64(dst, (lo, hi));
+    }
 }
 
 #[cfg(test)]
