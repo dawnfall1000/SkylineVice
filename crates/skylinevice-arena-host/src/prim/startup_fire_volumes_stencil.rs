@@ -58,8 +58,7 @@ impl StencilProgram {
             interpolants.is_empty() && vertex.family == 0 && vertex.ordinal == ordinal,
             "unexpected fireVolumes {name} linkage"
         );
-        let input = sv_shader::fxdb::pass_stage_input(readiness, &pass.stages, *vertex)?;
-        let lowered = sv_shader::lower(&input, &Default::default())?;
+        let lowered = crate::startup_sv_pixel_binding::lower_pass_stage(readiness, &pass.stages, *vertex)?;
         ensure!(
             lowered.stage == Stage::Vertex
                 && lowered.fingerprint == fingerprint
@@ -186,8 +185,7 @@ impl StencilProgram {
             state.samples == vk::SampleCountFlags::TYPE_1,
             "fireVolumes multisample rasterization is not verified"
         );
-        self.lowered
-            .check_rasterization_samples(state.samples.as_raw())?;
+        crate::startup_sv_pixel_binding::check_lowered_rasterization(&self.lowered, state.samples)?;
 
         let mut out = StencilPipeline {
             device: device.clone(),

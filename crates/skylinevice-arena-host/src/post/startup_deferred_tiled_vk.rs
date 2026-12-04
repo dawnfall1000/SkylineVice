@@ -8,6 +8,8 @@
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use crate::startup_menu_emitters::DirectCompute;
 use crate::startup_reader_chokes::{Lease, Recording};
+use crate::startup_sv_pixel_binding;
+use crate::vk_device::EnabledShaderFeatures;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +31,14 @@ pub(crate) enum TiledPass {
 /// The exact pass relationship is checked in the mounted FXDB, not reconstructed
 /// by hashing a stage name or selecting the first successfully lowered stage.
 pub(crate) fn lower_pass(db: &EffectReadiness, pass: TiledPass) -> Result<Vec<Lowered>> {
+    lower_pass_with_features(db, pass, EnabledShaderFeatures::default())
+}
+
+pub(crate) fn lower_pass_with_features(
+    db: &EffectReadiness,
+    pass: TiledPass,
+    enabled: EnabledShaderFeatures,
+) -> Result<Vec<Lowered>> {
     let (technique, variation, expected): (&[u8], u8, &[(u8, u32)]) = match pass {
         TiledPass::Proxy(variation @ 0..=7) => {
             const PROXY: [[(u8, u32); 2]; 8] = [
@@ -120,7 +130,7 @@ pub(crate) fn lower_pass(db: &EffectReadiness, pass: TiledPass) -> Result<Vec<Lo
             let reflected = sv_shader::reflect::reflect(&decoded, &input, &hints)?;
             ensure!(reflected.bindings.iter().all(|b| b.sampler.is_none() || !(b.compare || b.unnormalized)),
                 "deferred tiled {pass:?} requires an unported comparison/unnormalized static sampler");
-            sv_shader::lower_with_reflection(&input, &Options::default(), &hints)
+            startup_sv_pixel_binding::lower_stage_with_reflection(&input, &Options::default(), &hints, enabled)
                 .with_context(|| format!("lower deferred tiled {pass:?} stage {id:?}"))
         })
         .collect()
@@ -303,6 +313,9 @@ fn check_device(
                 float.shader_signed_zero_inf_nan_preserve_float32 != 0,
                 "tiled stage needs float32 signed zero/Inf/NaN preservation"
             ),
+            // build_with_features already checked the module against the
+            // *enabled* feature pair on the device creating this pipeline.
+            5087 if stage.requires_fragment_quad_control => {} // QuadControlKHR
             cap => bail!("unadmitted tiled SPIR-V capability {cap}"),
         }
     }
@@ -380,6 +393,21 @@ impl TiledPipeline {
         stages: &[Lowered],
         proxy: Option<&ProxyRaster<'_>>,
     ) -> Result<Arc<Self>> {
+        Self::build_with_features(instance, physical, device, enabled, Default::default(), stages, proxy)
+    }
+
+    pub(crate) fn build_with_features(
+        instance: &Instance,
+        physical: vk::PhysicalDevice,
+        device: &Device,
+        enabled: &vk::PhysicalDeviceFeatures,
+        enabled_shader_features: EnabledShaderFeatures,
+        stages: &[Lowered],
+        proxy: Option<&ProxyRaster<'_>>,
+    ) -> Result<Arc<Self>> {
+        for stage in stages {
+            startup_sv_pixel_binding::check_enabled_features(stage, enabled_shader_features)?;
+        }
         let point = match (stages, proxy) {
             ([cs], None) if cs.stage == Stage::Compute && cs.workgroup.is_some() => {
                 vk::PipelineBindPoint::COMPUTE
@@ -529,7 +557,7 @@ impl TiledPipeline {
                 "proxy must rasterize even without color writes"
             );
             for s in stages {
-                s.check_rasterization_samples(1)?;
+                startup_sv_pixel_binding::check_lowered_rasterization(s, vk::SampleCountFlags::TYPE_1)?;
             }
             let attributes: BTreeSet<_> = p.vertex_attributes.iter().map(|a| a.location).collect();
             let expected: BTreeSet<_> = stages[0]
