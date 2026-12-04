@@ -26,6 +26,9 @@ const STOP: u32 = 2;
 // presentation-acquire, an external semaphore, or a label visible to the CPU.
 const ACQUIRE_MASK: u32 = 0x60;
 const LOCAL_EVENT_MASK: u32 = (1 << 8) | (1 << 10);
+// 22DF0 loads [0x800, 8, 2, 1] from 09C95500; the first lane
+// becomes the presentation-safe wait predicate at 22F17..22F2F.
+const PRESENT_SAFE_MASK: u32 = 0x800;
 const RANGE_BARRIER_MASK: u32 = ACQUIRE_MASK | LOCAL_EVENT_MASK;
 const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
@@ -34,6 +37,10 @@ const OP_RECORD: u32 = 0x2000_0000;
 // on this CPU cache invalidation. It isn't a write into the DCB span.
 #[cfg(not(reader_deferred_fixture))]
 const CTX_DIRTY: usize = 0x123b8;
+#[cfg(not(reader_deferred_fixture))]
+const CTX_CACHED_TARGET: usize = 0x18;
+#[cfg(not(reader_deferred_fixture))]
+const DCB_DEFERRED_CACHE_COUNT: usize = 0xc118;
 #[cfg(not(reader_deferred_fixture))]
 const RETILE_DIRTY: u64 = 0x0070_0002_f0ff;
 
@@ -357,6 +364,7 @@ fn memory_barrier(rec: &mut Recording<'_>) {
 #[derive(Default)]
 struct GroupPlan {
     dependency: bool,
+    present_safe: bool,
     retile_primary: bool,
 }
 
@@ -400,20 +408,18 @@ unsafe fn plan_group(records: usize, count: u32) -> Result<GroupPlan> {
             continue;
         }
         ensure!(
-            logical & !RANGE_BARRIER_MASK == 0,
+            logical & !(RANGE_BARRIER_MASK | PRESENT_SAFE_MASK) == 0,
             "unlowered deferred range {i}/{count}, header={flags:#010x}"
         );
-        plan.dependency |= logical != 0;
+        plan.present_safe |= logical & PRESENT_SAFE_MASK != 0;
+        plan.dependency |= logical & RANGE_BARRIER_MASK != 0;
     }
     Ok(plan)
 }
 
-/// The stock output retile uses DCC metadata addresses (0003D2E2 and
-/// 000407F8) as the two buffer descriptors. Both Toolkit variants return to
-/// 000315C8, including all of the stock no-dispatch arms. A native primary
-/// has no such surfaces. Do not select or inspect a console backing.
+/// Snapshot the primary lease before `record` mutably borrows the worker.
 #[cfg(not(reader_deferred_fixture))]
-fn primary_retile_slot() -> Option<(FrameGeneration, u32, u32)> {
+fn acquired_primary_slot() -> Option<(FrameGeneration, u32, u32)> {
     crate::startup_worker_context::WORKER_CONTEXT.with(|cell| {
         let worker = cell.try_borrow().ok()?;
         let (owner, _) = worker.binding?;
@@ -432,7 +438,7 @@ fn primary_retile_slot() -> Option<(FrameGeneration, u32, u32)> {
 /// tables as positive ownership. `record_on_frame` independently checks
 /// image, TLS context and active generation before the callback runs.
 #[cfg(not(reader_deferred_fixture))]
-unsafe fn validate_primary_retile(
+unsafe fn validate_selected_primary(
     image: usize,
     generation: u64,
     primary_slot: Option<(FrameGeneration, u32, u32)>,
@@ -592,23 +598,39 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
             return Ok(STOCK);
         }
         #[cfg(not(reader_deferred_fixture))]
-        let primary_slot = primary_retile_slot();
+        let primary_slot = acquired_primary_slot();
         #[cfg(not(reader_deferred_fixture))]
         unsafe {
             witness::normalized(image, ctx, records, count, _caller_ret, _decoder_locals);
         }
         let active = record(image, ctx, &mut |rec| {
             let plan = unsafe { plan_group(records, count)? };
-            if plan.retile_primary {
+            if plan.retile_primary || plan.present_safe {
                 #[cfg(reader_deferred_fixture)]
                 anyhow::bail!("fixture has no acquired native primary");
                 #[cfg(not(reader_deferred_fixture))]
                 unsafe {
-                    validate_primary_retile(image, rec.frame, primary_slot)?;
-                    // Stock OR is idempotent and only affects the owning
-                    // context. Preserve it after validating the whole group.
-                    let dirty = (ctx + CTX_DIRTY) as *mut u64;
-                    dirty.write_unaligned(dirty.read_unaligned() | RETILE_DIRTY);
+                    validate_selected_primary(image, rec.frame, primary_slot)?;
+                    if plan.present_safe {
+                        // 00022F1F loads the title VideoOut handle. Require
+                        // the unopened native value, not an unrelated port.
+                        // The acquired lease's real binary wait is carried by
+                        // submit_recording at the first access stage; it must
+                        // not be replaced with a memory barrier or CPU wait.
+                        ensure!(
+                            ((image + 0x0e3c_d530) as *const u32).read_unaligned() == 0,
+                            "deferred presentation-safe wait selected a stock VideoOut port"
+                        );
+                    }
+                    if plan.retile_primary {
+                        // The DCC32/64 arms and their skip paths converge at
+                        // 000315C8. Native has no DCC buffers, but must keep
+                        // all three stock CPU cache invalidation stores.
+                        let dirty = (ctx + CTX_DIRTY) as *mut u64;
+                        dirty.write_unaligned(dirty.read_unaligned() | RETILE_DIRTY);
+                        ((ctx + CTX_CACHED_TARGET) as *mut u64).write_unaligned(0);
+                        ((dcb + DCB_DEFERRED_CACHE_COUNT) as *mut u32).write_unaligned(0);
+                    }
                 }
             }
             if plan.dependency {
