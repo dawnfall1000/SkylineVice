@@ -61,7 +61,7 @@ fn mounted_input(
     let code = bytes
         .get(program.code.clone())
         .context("stage code outside the catalog")?;
-    from_reflection(
+    let input = from_reflection(
         id,
         program.binary_type,
         wave32,
@@ -69,7 +69,12 @@ fn mounted_input(
         code,
         &program.reflection,
         links,
-    )
+    )?;
+    if let Some(stage) = readiness.stage(id) {
+        let extension = bytes.get(stage.extension.clone()).context("stage extension outside the catalog")?;
+        crate::fetch::contract(&input, Some(extension))?;
+    }
+    Ok(input)
 }
 
 /// Offline equivalent of the pass adapter. `vertex_header` must come from the selected
