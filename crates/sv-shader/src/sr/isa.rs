@@ -121,6 +121,8 @@ pub fn op_support(i: &Inst) -> Result<(), String> {
         }
         Enc::MTBUF => Err(format!("typed buffer format load {n} (console data/numeric format in the instruction)")),
         Enc::FLAT => super::plan::ensure_flat(i).map_err(|e| e.to_string()),
+        // never produced by the SR decoder (`decode_program` has no VINTRP rows); general decoder only
+        Enc::VINTRP => Err(format!("interpolation {n}")),
         Enc::EXP => {
             // Only the NULL export (target 9, no components) that opens the tiled-upscale pixel programs is
             // accepted; real colour/position/parameter exports belong to the draw pipeline, not to this lowering.
