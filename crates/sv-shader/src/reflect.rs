@@ -163,19 +163,31 @@ enum Sym {
     Const(u32),
     /// dword `d` of the scalar load at instruction index `site`.
     Ld(u32, u8),
-    /// Unknown value, but its low four bits are zero on every reaching definition.
-    Aligned16,
+    /// A dword derived from one load after replacing some of its bits, not an unchanged descriptor word.
+    PatchedLd(u32, u8),
+    /// Unknown value, but this many low bits are zero on every reaching definition.
+    Aligned(u8),
     Other,
 }
 
 type State = [Sym; 128];
+
+fn alignment_bits(s: Sym) -> u8 {
+    match s {
+        Sym::Const(n) => n.trailing_zeros() as u8,
+        Sym::Aligned(n) => n,
+        _ => 0,
+    }
+}
 
 fn join(a: &mut State, b: &State) -> bool {
     let mut changed = false;
     for k in 0..128 {
         let n = match (a[k], b[k]) {
             (x, y) if x == y => x,
-            (Sym::Undef, Sym::Aligned16) | (Sym::Aligned16, Sym::Undef) => Sym::Other,
+            (Sym::Undef, Sym::Aligned(_)) | (Sym::Aligned(_), Sym::Undef) => Sym::Other,
+            (Sym::Aligned(a), Sym::Aligned(b)) => Sym::Aligned(a.min(b)),
+            (Sym::Aligned(a), Sym::Const(b)) | (Sym::Const(b), Sym::Aligned(a)) => Sym::Aligned(a.min(b.trailing_zeros() as u8)),
             (Sym::Undef, y) => y,
             (x, Sym::Undef) => x,
             _ => Sym::Other,
@@ -251,7 +263,14 @@ fn clobbers(i: &Inst) -> Option<(u32, u32)> {
         Enc::SMEM => None, // handled by the caller (writes `Ld`)
         Enc::VOP1 if i.name == "v_readfirstlane_b32" => Some(((w >> 17) & 0xff, 1)),
         Enc::VOP2 if i.name == "v_addc_u32" => Some((106, 2)),
-        Enc::VOPC => Some(if i.name.starts_with("v_cmpx") { (126, 2) } else { (106, 2) }),
+        Enc::VOPC => Some(if i.name.starts_with("v_cmpx") {
+            (126, 2)
+        } else if w & 0x1ff == 249 && i.w[1] & (1 << 15) != 0 {
+            // VOPC SDWA SD/SDST: the compare can overwrite an old descriptor pair.
+            ((i.w[1] >> 8) & 0x7f, 2)
+        } else {
+            (106, 2)
+        }),
         Enc::VOP3 => {
             if i.name == "v_readlane_b32" {
                 Some((w & 0xff, 1))
@@ -270,7 +289,7 @@ fn clobbers(i: &Inst) -> Option<(u32, u32)> {
 fn sym_of_src(st: &State, s: Src, hi: bool) -> Option<u32> {
     match s {
         Src::K(lo, h) => Some(if hi { h } else { lo }),
-        Src::S(r) if r < 106 => match st[r as usize + usize::from(hi)] {
+        Src::S(r) if r + u32::from(hi) <= 107 || r == 124 && !hi => match st[r as usize + usize::from(hi)] {
             Sym::Const(c) => Some(c),
             _ => None,
         },
@@ -321,12 +340,12 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
     // plain copies keep the source's provenance (user dword, load dword) as well as constants
     if i.enc == Enc::SOP1 && matches!(i.name, "s_mov_b32" | "s_mov_b64") {
         let (d, n) = (((w >> 16) & 0x7f) as usize, if i.name == "s_mov_b64" { 2 } else { 1 });
-        if d + n <= 106 {
+        if d + n <= 108 || d == 124 && n == 1 {
             let raw = w & 0xff;
             for k in 0..n {
                 st[d + k] = match src9(raw, i.lit()) {
                     Ok(Src::K(lo, hi)) => Sym::Const(if k == 0 { lo } else { hi }),
-                    Ok(Src::S(r)) if r + (k as u32) < 106 => st[r as usize + k],
+                    Ok(Src::S(r)) if r + k as u32 <= 107 || r == 124 && k == 0 => st[r as usize + k],
                     _ => Sym::Other,
                 };
             }
@@ -336,7 +355,7 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
     if matches!(i.enc, Enc::SOP1 | Enc::SOP2 | Enc::SOPK) {
         if let Some(([lo, hi], n)) = fold_salu(st, i) {
             let d = ((w >> 16) & 0x7f) as usize;
-            if d + usize::from(n) <= 106 {
+            if d + usize::from(n) <= 108 || d == 124 && n == 1 {
                 st[d] = Sym::Const(lo);
                 if n == 2 {
                     st[d + 1] = Sym::Const(hi);
@@ -358,13 +377,44 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
         }
         return;
     }
-    if i.enc == Enc::SOP2 && i.name == "s_lshl_b32" {
+    if i.enc == Enc::SOP2 {
         let dst = i.sdst7() as usize;
-        if dst <= 106 && src9((w >> 8) & 0xff, i.lit()).ok()
-            .and_then(|s| sym_of_src(st, s, false)).is_some_and(|s| (s & 31) >= 4)
-        {
-            st[dst] = Sym::Aligned16;
-            return;
+        if dst <= 107 || dst == 124 {
+            let a = src9(w & 0xff, i.lit()).ok();
+            let b = src9((w >> 8) & 0xff, i.lit()).ok();
+            let constant = |s: Option<Src>| s.and_then(|s| sym_of_src(st, s, false));
+            let symbol = |s: Option<Src>| match s {
+                Some(Src::S(r)) if r <= 107 || r == 124 => st[r as usize],
+                _ => Sym::Other,
+            };
+            // Vertex fetch preserves the three address/stride/range words but replaces
+            // parts of W3 (format and component selectors), optionally selecting the original.
+            let patched = match (i.name, symbol(a), symbol(b)) {
+                ("s_and_b32", Sym::Ld(site, 3), _) if constant(b) == Some(0xfff8_0000) => Some(site),
+                ("s_and_b32", _, Sym::Ld(site, 3)) if constant(a) == Some(0xfff8_0000) => Some(site),
+                ("s_or_b32", Sym::PatchedLd(site, 3), _) | ("s_or_b32", _, Sym::PatchedLd(site, 3)) => Some(site),
+                ("s_cselect_b32", Sym::Ld(a, 3), Sym::PatchedLd(b, 3))
+                | ("s_cselect_b32", Sym::PatchedLd(a, 3), Sym::Ld(b, 3)) if a == b => Some(a),
+                _ => None,
+            };
+            if let Some(site) = patched {
+                st[dst] = Sym::PatchedLd(site, 3);
+                return;
+            }
+            let alignment = |s: Option<Src>| match s {
+                Some(Src::S(r)) if r <= 107 || r == 124 => alignment_bits(st[r as usize]),
+                _ => constant(s).map_or(0, |v| v.trailing_zeros() as u8),
+            };
+            let zeros = match i.name {
+                "s_lshl_b32" => constant(b).map_or(0, |n| (alignment(a) + (n & 31) as u8).min(32)),
+                "s_and_b32" => alignment(a).max(alignment(b)),
+                "s_or_b32" => alignment(a).min(alignment(b)),
+                _ => 0,
+            };
+            if zeros > 0 {
+                st[dst] = Sym::Aligned(zeros);
+                return;
+            }
         }
     }
     if let Some((first, count)) = clobbers(i) {
@@ -418,7 +468,15 @@ fn value_reads(i: &Inst, out: &mut Vec<u32>) {
         }
     };
     match i.enc {
-        Enc::SOP1 => push(w & 0xff, if wide(i.name) { 2 } else { 1 }),
+        Enc::SOP1 => {
+            // Ordinary SGPR copies retain provenance. Count the eventual numeric
+            // consumers, not the copy (which may only forward a descriptor).
+            let dst = (w >> 16) & 0x7f;
+            let count = if wide(i.name) { 2 } else { 1 };
+            if !matches!(i.name, "s_mov_b32" | "s_mov_b64") || dst + count > 106 {
+                push(w & 0xff, count);
+            }
+        }
         Enc::SOP2 | Enc::SOPC => {
             let n = if wide(i.name) { 2 } else { 1 };
             if i.name.contains("lsh") && wide(i.name) {
@@ -429,7 +487,10 @@ fn value_reads(i: &Inst, out: &mut Vec<u32>) {
                 push((w >> 8) & 0xff, n);
             }
         }
-        Enc::SOPK => push((w >> 16) & 0x7f, 1),
+        // SOPK immediate producers (e.g. s_movk_i32) do not read their destination.
+        Enc::SOPK if matches!(i.name, "s_mulk_i32" | "s_addk_i32") || i.name.starts_with("s_cmpk") => {
+            push((w >> 16) & 0x7f, 1)
+        }
         Enc::VOP1 | Enc::VOP2 | Enc::VOPC => {
             let s0 = w & 0x1ff;
             if s0 < 128 {
@@ -466,7 +527,7 @@ fn value_reads(i: &Inst, out: &mut Vec<u32>) {
 /// What one memory instruction needs, captured with the SGPR state in front of it.
 struct Site {
     idx: usize,
-    block_first: usize,
+    block: usize,
     syms: Vec<Sym>,
     ssamp: Option<[Sym; 4]>,
 }
@@ -535,6 +596,7 @@ pub struct Reflection {
     pub bindings: Vec<ReflectedBinding>,
     pub sites: BTreeMap<u32, SiteRes>,
     pub(crate) buffer_indices: BTreeMap<u32, IndexLoad>,
+    pub(crate) image_indices: BTreeMap<u32, IndexLoad>,
 }
 
 impl Reflection {
@@ -558,6 +620,8 @@ impl Reflection {
                 writable: b.writable,
                 detail: if b.origin.dynamic && bindless::table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeBufferArray { entry_bytes: bindless::ENTRY_BYTES }
+                } else if b.origin.dynamic && bindless::image_table_path(&b.origin.to_path()) {
+                    crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else {
                     Default::default()
                 },
@@ -565,16 +629,20 @@ impl Reflection {
             .collect();
         let mut metadata = Vec::new();
         for descriptor in &descriptors {
-            if matches!(descriptor.detail, crate::api::BindingDetail::RuntimeBufferArray { .. }) {
-                metadata.push(Descriptor {
-                    set: descriptor.set,
-                    binding: (descriptors.len() + metadata.len()) as u32,
-                    kind: DescKind::StorageBuffer,
-                    source: descriptor.source.clone(),
-                    writable: false,
-                    detail: crate::api::BindingDetail::RuntimeBufferStrides { array_binding: descriptor.binding },
-                });
-            }
+            use crate::api::BindingDetail;
+            let detail = match descriptor.detail {
+                BindingDetail::RuntimeBufferArray { .. } => BindingDetail::RuntimeBufferStrides { array_binding: descriptor.binding },
+                BindingDetail::RuntimeSampledImageArray { .. } => BindingDetail::RuntimeSampledImageCount { array_binding: descriptor.binding },
+                _ => continue,
+            };
+            metadata.push(Descriptor {
+                set: descriptor.set,
+                binding: (descriptors.len() + metadata.len()) as u32,
+                kind: DescKind::StorageBuffer,
+                source: descriptor.source.clone(),
+                writable: false,
+                detail,
+            });
         }
         descriptors.extend(metadata);
         descriptors
@@ -598,7 +666,7 @@ struct LoadFacts {
     base: Vec<Sym>,
     imm: u32,
     soff_dynamic: bool,
-    soff_aligned16: bool,
+    soff_alignment_bits: u8,
     smem: Smem,
     buffer_base: bool,
 }
@@ -753,6 +821,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut loads: BTreeMap<usize, LoadFacts> = BTreeMap::new();
     let mut sites: Vec<(Site, MemInst)> = vec![];
     let mut numeric_loads: BTreeSet<usize> = BTreeSet::new();
+    let mut load_blocks = BTreeMap::new();
     for (b, blk) in blocks.iter().enumerate() {
         let Some(mut st) = state_in[b] else { continue };
         for idx in blk.first..=blk.last {
@@ -772,19 +841,20 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     if matches!(s.kind, SmemKind::Load | SmemKind::BufferLoad) {
                         let (soff_dynamic, extra) = match s.soffset {
                             None => (false, 0),
-                            Some(r) if r < 106 => match st[r as usize] {
+                            Some(r) if r <= 107 || r == 124 => match st[r as usize] {
                                 Sym::Const(c) => (false, c),
                                 _ => (true, 0),
                             },
                             Some(_) => (true, 0),
                         };
+                        load_blocks.insert(idx, b);
                         loads.insert(
                             idx,
                             LoadFacts {
                                 base: gather(&st, s.sbase, s.base_dwords()),
                                 imm: (s.imm as u32).wrapping_add(extra),
                                 soff_dynamic,
-                                soff_aligned16: s.soffset.is_some_and(|r| r <= 106 && st[r as usize] == Sym::Aligned16),
+                                soff_alignment_bits: s.soffset.map_or(0, |r| alignment_bits(st[r as usize])),
                                 smem: *s,
                                 buffer_base: s.kind == SmemKind::BufferLoad,
                             },
@@ -804,7 +874,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         }
                         ResourceUse::GlobalBase { saddr } => (gather(&st, saddr, 2), None),
                     };
-                    sites.push((Site { idx, block_first: blk.first, syms, ssamp }, m));
+                    sites.push((Site { idx, block: b, syms, ssamp }, m));
                 }
             }
             let mut rd = vec![];
@@ -822,7 +892,37 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut accs: BTreeMap<Origin, Acc> = BTreeMap::new();
     let mut samps: BTreeMap<String, SampEntry> = BTreeMap::new();
     let mut site_keys: Vec<(u32, Option<Origin>, Option<String>)> = vec![];
+    // A snapshot must execute on every path to its use. A cross-block reaching Ld by
+    // itself is not enough: the provenance join can merge Ld with Undef.
+    let mut bypass_cache: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    let mut index_at = |site: &Site, o: &Origin, image| {
+        let Sym::Ld(idx, 0) = site.syms[0] else { return None };
+        let idx = idx as usize;
+        let load_block = *load_blocks.get(&idx)?;
+        let dominates = if site.block == load_block {
+            idx < site.idx
+        } else if image {
+            !bypass_cache.entry(load_block).or_insert_with(|| {
+                let mut reached = BTreeSet::new();
+                let mut todo = vec![0];
+                while let Some(b) = todo.pop() {
+                    if b != load_block && reached.insert(b) {
+                        todo.extend(&blocks[b].succ);
+                    }
+                }
+                reached
+            }).contains(&site.block)
+        } else {
+            false // keep the existing raw V# admission intentionally same-block
+        };
+        if !dominates || numeric_loads.contains(&idx) {
+            return None;
+        }
+        let f = loads.get(&idx)?;
+        IndexLoad::new(prog.ins[idx].pc, &f.smem, f.soff_alignment_bits, &o.to_path(), image)
+    };
     let mut buffer_indices = BTreeMap::new();
+    let mut image_indices = BTreeMap::new();
     for (site, m) in &sites {
         let pc = prog.ins[site.idx].pc;
         let perr = |what: String| ReflectError::Provenance { pc, what };
@@ -851,19 +951,18 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 acc.reads = true;
             }
             MemInst::Buffer(b) => {
+                if let [Sym::Ld(site, 0), Sym::Ld(w1, 1), Sym::Ld(w2, 2), Sym::PatchedLd(w3, 3)] = site.syms.as_slice() {
+                    if site == w1 && site == w2 && site == w3 {
+                        let load_pc = prog.ins[*site as usize].pc;
+                        return Err(ReflectError::Unsupported { pc, what: format!(
+                            "shader reformats V# from load at {load_pc:#x}: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset") });
+                    }
+                }
                 let DescSrc::Origin(o) = rs.descriptor(&site.syms).map_err(perr)? else {
                     return Err(unsup("buffer descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
-                    let index = match site.syms[0] {
-                        Sym::Ld(idx, 0) if (site.block_first..site.idx).contains(&(idx as usize))
-                            && !numeric_loads.contains(&(idx as usize)) => {
-                            let idx = idx as usize;
-                            let f = &loads[&idx];
-                            IndexLoad::new(prog.ins[idx].pc, &f.smem, f.soff_aligned16, &o.to_path())
-                        }
-                        _ => None,
-                    };
+                    let index = index_at(site, &o, false);
                     let Some(index) = index.filter(|_| b.kind == BufferKind::Load && matches!(b.data, BufferData::Dwords(_))) else {
                         return Err(ReflectError::Unsupported { pc, what: format!(
                             "runtime-indexed descriptor {} needs an aligned same-block V# table load used only for raw reads", o.key()) });
@@ -893,6 +992,17 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 let DescSrc::Origin(o) = rs.descriptor(&site.syms).map_err(perr)? else {
                     return Err(unsup("image descriptor assembled from shader constants"));
                 };
+                if o.dynamic {
+                    let Some(index) = index_at(site, &o, true).filter(|_| {
+                        img.dim == ImageDim::D2 && matches!(img.kind,
+                            ImageKind::Load { pck: None, .. } | ImageKind::ResInfo)
+                            && (img.kind != ImageKind::ResInfo || img.dmask & 4 == 0)
+                    }) else {
+                        return Err(ReflectError::Unsupported { pc, what: format!(
+                            "runtime-indexed descriptor {} needs an aligned dominating T# table load used only for 2D fetch/size/mip queries", o.key()) });
+                    };
+                    image_indices.insert(pc, index);
+                }
                 let mods = img.sample_mods_of();
                 let mut samp_key = None;
                 if let Some(sy) = site.ssamp {
@@ -957,7 +1067,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     for (_, o) in order {
         let a = &accs[&o];
         let key = o.key();
-        if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (!a.is_buffer || a.is_region || a.is_image || a.writes || a.atomics || a.texel)) {
+        if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (a.is_region || a.writes || a.atomics || a.texel
+            || a.sampled || a.stored || a.atomic_img || !(a.is_buffer || a.is_image))) {
             return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("runtime-indexed descriptor array at {key}") });
         }
         if (a.is_buffer || a.is_region) && a.is_image {
@@ -1057,7 +1168,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let samp = sk.and_then(|k| samp_index.get(&k).copied());
         site_map.insert(pc, SiteRes { res, samp });
     }
-    Ok(Reflection { bindings: out, sites: site_map, buffer_indices })
+    Ok(Reflection { bindings: out, sites: site_map, buffer_indices, image_indices })
 }
 
 fn api_dim(d: crate::mem::model::SpvDim) -> ApiDim {
@@ -1357,6 +1468,10 @@ pub fn bind_map(refl: &Reflection, stage: u8, slots: &[EngineSlot]) -> Result<Bi
             plans.push((*s, SlotPlan::Unused));
         }
     }
+    for descriptor in refl.descriptors().into_iter().skip(refl.bindings.len()) {
+        unserved.push((descriptor.binding, format!("{}: owner must publish native array metadata ({:?})",
+            descriptor.source.key(), descriptor.detail)));
+    }
     Ok(BindMap { slots: plans, immutable_samplers: immutable, unserved })
 }
 
@@ -1449,6 +1564,20 @@ mod tests {
         assert_eq!((p.compare_op, p.mip_lod_bias, p.border_color), (3, 1.0, 4));
         assert_eq!((p.min_lod, p.max_lod), (0.5, 4.0));
         assert!(p.anisotropy.is_none());
+    }
+
+    #[test]
+    fn sdwa_compare_overwrites_both_dwords_of_old_descriptor_pair() {
+        // s_load_dwordx8 opens a T#, then a compare's SDWA scalar destination
+        // overwrites s[0:1]. A later use of that mask must not resurrect the table.
+        let words = [0xf40c_0000u32, 0xfa00_0000, 0x7c0c_02f9, 0x0606_8002, 0xbf81_0000];
+        let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let prog = crate::decode::decode_program_general(&bytes).unwrap();
+        let mut st = [Sym::Undef; 128];
+        for (idx, i) in prog.ins.iter().enumerate() {
+            step(&mut st, idx, i);
+        }
+        assert_eq!(st[..3], [Sym::Other, Sym::Other, Sym::Ld(0, 2)]);
     }
 
     #[test]

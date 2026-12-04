@@ -23,6 +23,7 @@ struct State {
     strides: Vec<Option<u32>>,
     tables: BTreeMap<usize, Table>,
     index_vars: BTreeMap<u32, (IndexLoad, u32)>,
+    image_counts: BTreeMap<usize, u32>,
     images: Vec<Option<ImgVar>>,
     samplers: Vec<Option<u32>>,
 }
@@ -114,9 +115,10 @@ impl InstLower for Memory {
         let mut strides = vec![None; nb];
         let mut images = vec![None; nb];
         let mut samplers = vec![None; nb];
-        let mut arrays = Vec::new();
+        let mut arrays = BTreeMap::new();
+        let mut image_counts = BTreeMap::new();
         let mut index_vars = BTreeMap::new();
-        for &load in reflection.buffer_indices.values() {
+        for &load in reflection.buffer_indices.values().chain(reflection.image_indices.values()) {
             index_vars.entry(load.pc).or_insert_with(|| {
                 let var = cx.b.func_var(cx.b.t_u32, None);
                 (load, var)
@@ -130,12 +132,11 @@ impl InstLower for Memory {
             if binding.kind == DescKind::StorageBuffer && bindless::table_path(&desc) {
                 let array = Array::declare(cx, desc, binding.writable);
                 declared[n] = Some(array.binding);
-                arrays.push((n, array));
+                arrays.insert(n, array);
                 continue;
             }
-            if desc.dynamic {
-                continue;
-            }
+            ensure!(!desc.dynamic || (bindless::image_table_path(&desc) && matches!(binding.kind, DescKind::SampledImage { .. })),
+                "binding {n} has no native array declaration");
             match &binding.kind {
                 DescKind::StorageBuffer => {
                     let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| {
@@ -162,7 +163,13 @@ impl InstLower for Memory {
                         cx.b.capability(cap::SAMPLED_1D);
                     }
                     cx.b.capability(cap::IMAGE_QUERY);
-                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, false, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
+                    let (slot, var) = if desc.dynamic {
+                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty);
+                        image_counts.insert(n, slot);
+                        (slot, var)
+                    } else {
+                        cx.descriptor(binding.kind.clone(), desc, false, |b| b.global_var(sc::UNIFORM_CONSTANT, ty))
+                    };
                     images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false });
                     declared[n] = Some(slot);
                 }
@@ -201,7 +208,16 @@ impl InstLower for Memory {
                 );
             }
         }
-        let tables = arrays.into_iter().map(|(n, array)| (n, array.with_strides(cx))).collect();
+        let mut tables = BTreeMap::new();
+        // Metadata follows all resource bindings, in reflection order for both array classes.
+        for n in 0..nb {
+            if let Some(array) = arrays.remove(&n) {
+                tables.insert(n, array.with_strides(cx));
+            }
+            if let Some(slot_or_var) = image_counts.get_mut(&n) {
+                *slot_or_var = bindless::declare_image_count(cx, *slot_or_var);
+            }
+        }
         cx.scratch.insert(
             KEY,
             Box::new(Rc::new(State {
@@ -210,6 +226,7 @@ impl InstLower for Memory {
                 strides,
                 tables,
                 index_vars,
+                image_counts,
                 images,
                 samplers,
             })),
@@ -259,10 +276,11 @@ impl InstLower for Memory {
             } else {
                 None
             };
+            let image_index = state.reflection.image_indices.get(&i.pc).map(|load| state.index_vars[&load.pc].1);
             Lowerer {
                 refl: &state.reflection,
             }
-            .lower(&mut Emitter { cx, state: &state, selected }, i.pc, &inst)
+            .lower(&mut Emitter { cx, state: &state, selected, image_index }, i.pc, &inst)
         };
         lower().map_err(|why| cx.unsupported(idx, format!("{why:#}")))
     }
@@ -272,6 +290,7 @@ struct Emitter<'a, 'b> {
     cx: &'a mut Ctx<'b>,
     state: &'a State,
     selected: Option<(usize, Selected)>,
+    image_index: Option<u32>,
 }
 
 impl Emitter<'_, '_> {
@@ -568,6 +587,7 @@ impl Emit for Emitter<'_, '_> {
         ensure!(same && a == img.arrayed, "instruction dimension {:?} does not match the reflected descriptor", req.inst.dim);
         match req.inst.kind {
             ImageKind::Load { mip, pck: None } => self.img_load(req, &img, mip),
+            ImageKind::ResInfo => self.img_resinfo(req, &img),
             ImageKind::Store { mip, pck: false } => self.img_store(req, &img, mip),
             ImageKind::Sample(m) => self.img_sample(req, &img, m),
             ImageKind::Gather4(m) => self.img_gather(req, &img, m),
@@ -631,6 +651,46 @@ impl Emitter<'_, '_> {
         if n == 1 { t } else { self.cx.b.vec(t, n as u32) }
     }
 
+    /// Select a native view, never load T# data. The fallback view is valid for queries only;
+    /// its dimensions and contents must not be observable for an out-of-range table index.
+    fn image_operand(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<(u32, u32)> {
+        if let Some(&count) = self.state.image_counts.get(&req.image) {
+            let index = self.image_index.context("image-array site is missing its index snapshot")?;
+            Ok(bindless::select_image(&mut self.cx.b, img.var, img.ty, count, index))
+        } else {
+            Ok((self.cx.b.load(img.ty, img.var), self.cx.b.kbool(true)))
+        }
+    }
+
+    fn img_resinfo(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<Vec<u32>> {
+        let mask = req.inst.dmask;
+        ensure!(!img.storage && img.dim == ApiDim::D2 && !img.arrayed && mask != 0 && mask & 4 == 0,
+            "image_get_resinfo requires a sampled 2D view and width/height/level-count channels only");
+        let (image, live) = self.image_operand(req, img)?;
+        let t = self.cx.b.t_u32;
+        let zero = self.cx.b.ku(0);
+        let levels = self.cx.b.emit(op::IMAGE_QUERY_LEVELS, t, &[image]);
+        let mip = Self::addr_of(req, AddrComp::Lod)?;
+        let valid_mip = self.cmp(Cmp::Ult, mip, levels);
+        let safe_mip = self.sel(valid_mip, mip, zero);
+        let valid_size = self.and_bool(live, valid_mip);
+        let mut result = Vec::new();
+        if mask & 3 != 0 {
+            let ty = self.cx.b.vec(t, 2);
+            let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE_LOD, ty, &[image, safe_mip]);
+            for i in 0..2 {
+                if mask & (1 << i) != 0 {
+                    let extent = self.cx.b.emit(op::COMPOSITE_EXTRACT, t, &[size, i]);
+                    result.push(self.sel(valid_size, extent, zero));
+                }
+            }
+        }
+        if mask & 8 != 0 {
+            result.push(self.sel(live, levels, zero));
+        }
+        Ok(result)
+    }
+
     /// Typed texel fetch/read with the hardware's out-of-range rule: lanes outside the image (or the mip chain)
     /// read zero. `image_load` of a never-written descriptor is `OpImageFetch`; of a storage descriptor
     /// `OpImageRead`.
@@ -647,17 +707,15 @@ impl Emitter<'_, '_> {
         let tu = self.cx.b.t_u32;
         let uv = self.uvec_ty(n);
         let cvec = self.construct(tu, &coords);
-        let (var, ity, comp, storage) = (img.var, img.ty, img.comp, img.storage);
-
-        let mut inb = req.pred;
+        let (comp, storage) = (img.comp, img.storage);
+        let (im, live) = self.image_operand(req, img)?;
+        let mut inb = self.and_bool(req.pred, live);
         let mut lod = self.cx.b.ku(0);
         if storage {
-            let im = self.cx.b.load(ity, var);
             let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, uv, &[im]);
             let ok = self.in_bounds(&coords, size);
             inb = self.and_bool(inb, ok);
         } else {
-            let im = self.cx.b.load(ity, var);
             if mip {
                 let want = Self::addr_of(req, AddrComp::Lod)?;
                 let levels = self.cx.b.emit(op::IMAGE_QUERY_LEVELS, tu, &[im]);
@@ -683,7 +741,6 @@ impl Emitter<'_, '_> {
         let vt = self.cx.b.vec(ct, 4);
         let chans: Vec<usize> = (0..4).filter(|c| dmask >> c & 1 == 1).collect();
         let _: Result<()> = self.cx.b.guarded(inb, |b| {
-            let im = b.load(ity, var);
             let texel = if storage {
                 b.emit(op::IMAGE_READ, vt, &[im, cvec])
             } else {

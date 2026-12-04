@@ -7,11 +7,17 @@ use crate::mem::model::{Smem, SmemKind};
 use crate::sem::Be;
 
 pub(crate) const ENTRY_BYTES: u32 = 16;
-const ENTRY_SHIFT: u32 = ENTRY_BYTES.trailing_zeros();
+pub(crate) const IMAGE_ENTRY_BYTES: u32 = 32;
 const NON_UNIFORM: u32 = 5300;
 const SHADER_NON_UNIFORM: u32 = 5301;
 const RUNTIME_DESCRIPTOR_ARRAY: u32 = 5302;
 const STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING: u32 = 5308;
+const SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING: u32 = 5307;
+
+pub(crate) fn image_table_path(path: &ResourcePath) -> bool {
+    path.dynamic && path.user_sgpr == 0 && path.chain.as_slice() == [(0x10, true)]
+        && path.byte == 0
+}
 
 pub(crate) fn table_path(path: &ResourcePath) -> bool {
     path.dynamic && path.user_sgpr == 0 && path.chain.as_slice() == [(0x20, true)]
@@ -22,20 +28,26 @@ pub(crate) fn table_path(path: &ResourcePath) -> bool {
 pub(crate) struct IndexLoad {
     pub(crate) pc: u32,
     pub(crate) sgpr: u32,
+    shift: u32,
 }
 
 impl IndexLoad {
     /// A single dwordx4 load is one complete V# element, never a partial or mixed-type entry.
-    pub(crate) fn new(pc: u32, smem: &Smem, aligned: bool, path: &ResourcePath) -> Option<Self> {
-        if !aligned || !table_path(path) || smem.kind != SmemKind::BufferLoad || smem.dwords != 4 || smem.imm != 0 {
+    pub(crate) fn new(pc: u32, smem: &Smem, alignment_bits: u8, path: &ResourcePath, image: bool) -> Option<Self> {
+        let entry_bytes = if image { IMAGE_ENTRY_BYTES } else { ENTRY_BYTES };
+        let shift = entry_bytes.trailing_zeros();
+        let table_ok = if image { image_table_path(path) } else { table_path(path) };
+        if u32::from(alignment_bits) < shift || !table_ok || smem.kind != SmemKind::BufferLoad
+            || u32::from(smem.dwords) * 4 != entry_bytes || smem.imm != 0
+        {
             return None;
         }
-        Some(Self { pc, sgpr: smem.soffset? })
+        Some(Self { pc, sgpr: smem.soffset?, shift })
     }
 
     pub(crate) fn snapshot(self, cx: &mut Ctx<'_>, var: u32) {
         let soff = cx.s(self.sgpr);
-        let shift = cx.b.ku(ENTRY_SHIFT);
+        let shift = cx.b.ku(self.shift);
         let slot = cx.b.shr(soff, shift);
         cx.b.store(var, slot);
     }
@@ -142,6 +154,49 @@ pub(super) fn decorate_pointer(b: &mut Builder, ptr: u32, selected: bool) {
     }
 }
 
+pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePath, ty: u32) -> (u32, u32) {
+    cx.b.extension("SPV_EXT_descriptor_indexing");
+    for capability in [SHADER_NON_UNIFORM, RUNTIME_DESCRIPTOR_ARRAY, SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING] {
+        cx.b.capability(capability);
+    }
+    let (binding, var) = cx.descriptor(kind, path, false, |b| {
+        let array = b.runtime_descriptor_array(ty);
+        b.global_var(sc::UNIFORM_CONSTANT, array)
+    });
+    cx.descriptors[binding as usize].detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES };
+    (binding, var)
+}
+
+pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
+    let path = cx.descriptors[array_binding as usize].source.clone();
+    let metadata = ResourcePath { byte: u32::MAX, ..path.clone() };
+    let (binding, var) = cx.descriptor(DescKind::StorageBuffer, metadata, false, |b| {
+        let block = b.struct_ty(&[b.t_u32]);
+        b.decorate(block, deco::BLOCK, &[]);
+        b.member_decorate(block, 0, deco::OFFSET, &[0]);
+        b.global_var(sc::STORAGE_BUFFER, block)
+    });
+    cx.b.decorate(var, deco::NON_WRITABLE, &[]);
+    let d = &mut cx.descriptors[binding as usize];
+    d.source = path;
+    d.detail = BindingDetail::RuntimeSampledImageCount { array_binding };
+    var
+}
+
+pub(super) fn select_image(b: &mut Builder, array: u32, ty: u32, count: u32, index_var: u32) -> (u32, u32) {
+    let t = b.t_u32;
+    let zero = b.ku(0);
+    let slot = b.load(t, index_var);
+    let count_ptr = b.ptr_to(sc::STORAGE_BUFFER, t, count, &[zero]);
+    let count = b.load(t, count_ptr);
+    let live = b.ucmp(op::U_LESS_THAN, slot, count);
+    let safe = b.emit(op::SELECT, t, &[live, slot, zero]);
+    let ptr = b.ptr_to(sc::UNIFORM_CONSTANT, ty, array, &[safe]);
+    let image = b.load(ty, ptr);
+    b.decorate(image, NON_UNIFORM, &[]);
+    (image, live)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,7 +215,7 @@ mod tests {
         ].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
         let mut input = StageInput::new(StageKey { family: 5, ordinal: 0 }, Stage::Compute, &code);
         input.user_sgprs = 3;
-        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], ..Default::default() });
+        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 1, ..Default::default() });
         crate::lower(&input, &Options::default())
     }
 
@@ -191,6 +246,28 @@ mod tests {
         assert_eq!(nonuniform, 2, "selected block for length and data pointer for load");
         let check = crate::harness::spvcheck::check_module(&lowered.spirv);
         assert!(check.ok(), "{:?}", check.errors);
+    }
+
+    #[test]
+    fn emits_native_indexed_sampled_image_and_count() {
+        let code = [
+            0xf408_0200u32, 0xfa00_0010, // s_load_dwordx4 s[8:11], s[0:1], 0x10
+            0x8f6a_8502, // s_lshl_b32 s106, s2, 5
+            0xf42c_0204, 0xd400_0000, // s_buffer_load_dwordx8 s[8:15], s[8:11], s106
+            0xbeea_0381, // s_mov_b32 s106, 1
+            0xf038_0b08, 0x0002_0100, // image_get_resinfo v[1:3], v0, s[8:15], dmask=0xb, dim=2D
+            0xf004_0108, 0x0002_0400, // image_load_mip v4, v[0:2], s[8:15], dmask=1, dim=2D
+            0xbf81_0000,
+        ].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
+        let mut input = StageInput::new(StageKey { family: 5, ordinal: 1 }, Stage::Compute, &code);
+        input.user_sgprs = 3;
+        input.compute = Some(ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 3, ..Default::default() });
+        let lowered = crate::lower(&input, &Options::default()).unwrap();
+        let [images, count] = lowered.descriptors.as_slice() else { panic!("expected image array and count") };
+        assert_eq!(images.source.key(), "USER[0]{0x10}+0x0[]");
+        assert_eq!(images.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32 });
+        assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: images.binding });
+        assert_eq!(images.source, count.source);
     }
 
     #[test]
