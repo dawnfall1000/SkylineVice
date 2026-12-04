@@ -86,7 +86,7 @@ fn valu_known(i: &Inst) -> bool {
     if !op16_ok(i) {
         return false;
     }
-    if matches!(n, "v_cndmask_b32" | "v_addc_u32" | "v_pk_add_f16" | "v_mad_mixlo_f16" | "v_mad_mixhi_f16") {
+    if matches!(n, "v_cndmask_b32" | "v_addc_u32" | "v_pk_add_f16" | "v_mad_mixlo_f16" | "v_mad_mixhi_f16") || crate::pk16::shift16_name(n) {
         return true;
     }
     if cmp64(n).is_some() {
@@ -319,6 +319,7 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
                 [bit(i.w[0] >> 8, 0), bit(i.w[0] >> 8, 1)],
             )
         }
+        n16 if crate::pk16::shift16_name(n16) => crate::pk16::shift16(&mut cx.b, n16, s[0], s[1]),
         _ => match sem::valu(&mut cx.b, name, ValuIn { s, old })? {
             Some(x) => x,
             None => bail!("unsupported VALU {name}"),

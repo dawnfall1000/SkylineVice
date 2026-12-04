@@ -37,6 +37,7 @@ pub mod structurize;
 pub mod wave;
 
 mod base_alu;
+pub mod pk16;
 mod cf;
 mod ps_flat;
 mod sgpr_uniform;
