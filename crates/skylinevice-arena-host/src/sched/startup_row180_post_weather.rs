@@ -2,7 +2,7 @@
 //! The four List10 requests normalize to the existing G4 full-range sampled views.
 //! Keep the stock CPU roots; there is no guest alias shell or List10 node on this arm.
 
-use super::startup_transient_transition::{TEXTURES, TransientTexture, acquire_transient_texture};
+use super::startup_transient_transition::{TEXTURES, TransientTexture};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::{
@@ -11,7 +11,6 @@ use std::{
 };
 
 const PE: usize = 0x10000;
-const MODE: usize = 0x0E384158;
 const PASS: u16 = 0x32;
 const READS: [u32; 4] = [0x0650872B, 0x06508732, 0x06508739, 0x06508740];
 const RETIRES: [u32; 4] = [0x064E0495, 0x064E0506, 0x064E057D, 0x064E05F4];
@@ -90,7 +89,7 @@ unsafe fn publish(image: usize, route: Route, a: usize, b: usize, c: usize) -> R
         .ok()
         .context("C11 alias lock poisoned")?
         .contains_key(&key);
-    if unsafe { get::<u8>(image, MODE + PE) } != 1 || a == 0 {
+    if a == 0 {
         ensure!(!was_native, "retire C11 alias before owner change");
         return Ok(STOCK);
     }
@@ -123,18 +122,15 @@ unsafe fn publish(image: usize, route: Route, a: usize, b: usize, c: usize) -> R
     }
     // A tag-2 CPU backing alone is also produced by the untouched planner.
     // Only the native publication for this exact backing can claim its alias.
-    if !TEXTURES
-        .lock()
-        .ok()
-        .context("C11 transient registry poisoned")?
-        .contains_key(&(image, backing))
-    {
+    // G4 publishes this prebound image before row 252 flips mode to 1.
+    // The title mode is a drain receipt, not a condition for alias creation.
+    let Some(texture) = prebound_texture(image, backing)? else {
         ensure!(
             !was_native,
             "retire C11 alias before switching to stock placement"
         );
         return Ok(STOCK);
-    }
+    };
     ensure!(prior == 0, "C11 alias has uncleared prior stock resource");
     ensure!(
         unsafe { get::<u16>(backing, 0x38) } != 0
@@ -144,10 +140,10 @@ unsafe fn publish(image: usize, route: Route, a: usize, b: usize, c: usize) -> R
             && unsafe { get::<u8>(backing, 0x42) } == 1,
         "C11 backing shape/format mismatch"
     );
-    let texture = unsafe { acquire_transient_texture(image as *const u8, backing, PASS) }?;
     ensure!(
-        (texture.first_pass, texture.last_pass) == (PASS, PASS),
-        "wrong C11 pass interval"
+        (texture.first_pass, texture.last_pass) == (PASS, PASS)
+            && unsafe { get::<u16>(backing, 0x12) } == texture.id,
+        "wrong C11 backing ID or pass interval"
     );
     let mapped = crate::vk_formats::engine_format_to_vk(0x1c, 0)
         .context("no verified C11 UNORM view format")?;
@@ -220,7 +216,15 @@ pub(crate) fn retire(image: usize, alias: usize, backing: usize) -> Result<bool>
     Ok(old.is_some())
 }
 
-/// Resolve one alias only after reconciling its CPU root and live placement.
+fn prebound_texture(image: usize, backing: usize) -> Result<Option<TransientTexture>> {
+    Ok(TEXTURES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("C11 transient registry poisoned"))?
+        .get(&(image, backing))
+        .cloned())
+}
+
+/// Resolve one alias only after reconciling its CPU root and live publication.
 /// No registry lock is held while looking up placement or dropping a lease.
 unsafe fn live_alias(image: usize, route: Route, retiring_root: Option<usize>) -> Result<Option<Alias>> {
     ensure!(image != 0, "missing title image");
@@ -244,9 +248,12 @@ unsafe fn live_alias(image: usize, route: Route, retiring_root: Option<usize>) -
     let backing = unsafe { get::<usize>(current_root, 8) };
     ensure!(backing == record.backing, "C11 backing changed");
     if retiring_root.is_none() {
-        let current = unsafe { acquire_transient_texture(image as *const u8, backing, PASS) }?;
+        let current = prebound_texture(image, backing)?.context("C11 root publication missing")?;
         ensure!(
-            current.image == record.texture.image
+            (current.first_pass, current.last_pass) == (PASS, PASS)
+                && current.id == record.texture.id
+                && unsafe { get::<u16>(backing, 0x12) } == current.id
+                && current.image == record.texture.image
                 && current.views.sampled == Some(record.view)
                 && std::sync::Arc::ptr_eq(&current.lease, &record.texture.lease),
             "C11 stale placement"
@@ -393,6 +400,7 @@ mod tests {
             )?
         };
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        const MODE: usize = 0x0E384158;
         let mut guest = vec![0u8; MODE + PE + 1];
         let image = guest.as_mut_ptr().addr();
         let mut request = [0; 28];
@@ -400,13 +408,11 @@ mod tests {
             request[i * 4..i * 4 + 4].copy_from_slice(&n.to_le_bytes());
         }
         request[26] = 0x1c;
-        // Decoy at the ELF offset catches a missing PE shift.
-        guest[MODE] = 1;
+        // The real mode byte remains 0 through the first alias publication.
         assert_eq!(
-            unsafe { skylinevice_row180_post_weather_c11_alias(image, ROUTES[0].site, 1, 0, 0) },
+            unsafe { skylinevice_row180_post_weather_c11_alias(image, ROUTES[0].site, 0, 0, 0) },
             STOCK
         );
-        guest[MODE + PE] = 1;
         for (i, route) in ROUTES.into_iter().enumerate() {
             let mut backing = [0u8; 0x48];
             let mut wrapper = [0u8; 0x20];

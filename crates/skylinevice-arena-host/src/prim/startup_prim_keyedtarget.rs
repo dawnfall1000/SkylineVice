@@ -968,11 +968,30 @@ pub(crate) unsafe fn planner_node(backing: usize, key: u32) -> Result<u16> {
 struct Generation {
     caller: u32,
     generation: u64,
+    image: vk::Image,
+    format: vk::Format,
 }
 
 /// Texture backings this owner published (the handles live in the shared
 /// transient registry; this only tracks ownership and generation).
 static TEXTURES: Mutex<BTreeMap<(usize, usize), Generation>> = Mutex::new(BTreeMap::new());
+
+/// The exact 041EB2F0 packed attachment already chooses its shared RGBA8
+/// stand-in at allocation. Row 252 must report the *published* image format,
+/// not infer the raw packed format from the retained CPU descriptor.
+pub(crate) fn packed_color_attachment_is_rgba8(
+    title: usize,
+    backing: usize,
+    image: vk::Image,
+) -> Result<bool> {
+    Ok(TEXTURES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("keyed texture registry poisoned"))?
+        .get(&(title, backing))
+        .is_some_and(|g| {
+            g.caller == 0x041e_b2f5 && g.image == image && g.format == vk::Format::R8G8B8A8_UNORM
+        }))
+}
 
 /// Keep a clone in the recording and in its submission until the fence completes.
 #[derive(Clone)]
@@ -1031,6 +1050,16 @@ pub(crate) fn acquire_transient_buffer(
         known.last_pass
     );
     Ok(known.clone())
+}
+
+/// Unqualified lookup only for the placement owner at the row-252 drain.
+/// The drain must check the stock planner row's ID, interval and byte layout.
+pub(crate) fn find_transient_buffer(image: usize, backing: usize) -> Result<Option<TransientBuffer>> {
+    Ok(BUFFERS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("keyed buffer registry poisoned"))?
+        .get(&(image, backing))
+        .cloned())
 }
 
 #[allow(dead_code)]
@@ -1163,6 +1192,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         create_texture(instance, physical, device, &recipe)
     })?;
     let (handle, views) = (texture.image, texture.handles);
+    let format = texture.format;
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
     unsafe {
         (hooks.publish_texture)(
@@ -1176,7 +1206,10 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         )
     }?;
     debug_assert!(u32::from(id) != 0);
-    owned.insert((image, backing), Generation { caller, generation });
+    owned.insert(
+        (image, backing),
+        Generation { caller, generation, image: handle, format },
+    );
     Ok(())
 }
 

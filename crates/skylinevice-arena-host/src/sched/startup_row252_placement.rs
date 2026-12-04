@@ -56,7 +56,8 @@ use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
 use crate::startup_guard_log::effect_bridge_result;
 use crate::vk_formats::{
-    EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk, sampled_recipe_format_to_vk,
+    EngineVkFormat, engine_bgra_attachment_to_vk, engine_depth_attachment_to_vk,
+    engine_format_to_vk, engine_view_type_to_vk, sampled_recipe_format_to_vk,
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
@@ -123,6 +124,8 @@ pub(crate) enum PlacedHandle {
         image: vk::Image,
         format: vk::Format,
         extent: vk::Extent2D,
+        /// Depth of a volume; 1 for a 2D image. `layers` is the Vulkan array size.
+        depth: u32,
         layers: u32,
         mip_levels: u32,
         usage: vk::ImageUsageFlags,
@@ -630,6 +633,7 @@ fn build_native_only_slots(image: usize) -> Result<()> {
                     sources,
                     Vec::new(),
                     &BTreeMap::new(),
+                    &BTreeSet::new(),
                 )?;
                 Ok((slot, Arc::new(new.placement)))
             })
@@ -985,8 +989,10 @@ fn image_aspects(format: vk::Format) -> vk::ImageAspectFlags {
 
 fn texture_format(code: u8, usage: u16) -> Option<EngineVkFormat> {
     if usage & 0x40 != 0 {
-        // Same engine-role boundary as keyedtarget, not inferred from code alone.
-        return if usage & 0xa0 == 0 {
+        // F18 chooses the depth/plane builder on this bit, regardless of
+        // bit 7 (stock first drain has 14/C8, 14/1C8 and 76/C8).
+        // A depth backing still cannot satisfy a color or storage-image view.
+        return if usage & 0x20 == 0 {
             engine_depth_attachment_to_vk(code)
         } else {
             None
@@ -997,7 +1003,11 @@ fn texture_format(code: u8, usage: u16) -> Option<EngineVkFormat> {
     if code == 0x14 {
         return None;
     }
-    let mapped = engine_format_to_vk(code, 0)?;
+    let mapped = if usage & 0x20 != 0 && code == 0x57 {
+        engine_bgra_attachment_to_vk(code)?
+    } else {
+        engine_format_to_vk(code, 0)?
+    };
     (mapped.block_extent.width == 1 && mapped.block_extent.height == 1).then_some(mapped)
 }
 
@@ -1015,6 +1025,7 @@ enum ViewRecipe {
         mode: u8,
         selector: u32,
         route_override: u8,
+        view_type: vk::ImageViewType,
     },
     Buffer {
         first: u32,
@@ -1028,7 +1039,11 @@ enum ViewRecipe {
         len: u32,
         elem: u32,
     },
-    Attachment,
+    Attachment {
+        mip: u32,
+        first_layer: u32,
+        layers: u32,
+    },
     DepthAttachment {
         mip: u32,
         first_layer: u32,
@@ -1053,30 +1068,51 @@ struct GuestView {
     recipe: ViewRecipe,
 }
 
-/// Clamp a texture view the way `085301A1..0853021E` does, for 2D backings
-/// and the default view dimension only.
+/// Clamp a texture view like `085301A1..0853021E` / `085307A8..08530826`.
+/// The 3D branches (`08530656`/`08530A58`) normalize the array size to one;
+/// the backing count remains the volume depth, not an array-layer count.
 fn texture_recipe(fields: &[u8; 0x1c], shape: TextureShape) -> Result<ViewRecipe> {
     let word = |at: usize| u32::from_le_bytes(fields[at..at + 4].try_into().unwrap());
     let (mode, dimension, format) = (fields[0x18], fields[0x19], fields[0x1a]);
     ensure!(
-        mode <= 2 && dimension == 0 && (format == 0 || format == shape.format),
+        mode <= 2 && (format == 0 || format == shape.format),
         "texture view mode {mode:#x} dimension {dimension:#x} format {format:#x} is not lowered (backing format {:#x})",
         shape.format
     );
     let mips = u32::from(shape.mips);
-    let layers = u32::from(shape.layers);
+    let layers = if shape.dimension == 3 { 1 } else { u32::from(shape.layers) };
+    // C11 0386980E: dimension 4 on a one-layer dimension-1 root is
+    // exactly the same TYPE_2D view as inheritance. No alias is dropped.
+    let view_type = match (dimension, shape.dimension, layers) {
+        (0, 1 | 3, _) | (4, 1, 1) => engine_view_type_to_vk(dimension, shape.dimension, layers),
+        _ => None,
+    }
+    .with_context(|| format!("texture view dimension {dimension:#x} over backing dimension {:#x} is not lowered", shape.dimension))?;
     ensure!(mips != 0 && layers != 0, "view over empty texture");
     let base_mip = word(4).min(mips - 1);
     let base_layer = word(0xc).min(layers - 1);
+    let mips = word(8).min(mips - base_mip);
+    let layers = word(0x10).min(layers - base_layer);
+    ensure!(mips != 0 && layers != 0, "empty normalized texture view range");
     Ok(ViewRecipe::Texture {
         base_mip,
-        mips: word(8).min(mips - base_mip),
+        mips,
         base_layer,
-        layers: word(0x10).min(layers - base_layer),
+        layers,
         mode,
         selector: word(0),
         route_override: fields[0x1b],
+        view_type,
     })
+}
+
+fn depth_attachment_layer_count(shape: TextureShape, first_layer: u32, requested: u32) -> u32 {
+    if requested == 0xfff && first_layer == 0 && shape.layers == 1 {
+        // 03869ADA: the whole single layer. Stock keeps 0xFFF in the queued recipe.
+        1
+    } else {
+        requested
+    }
 }
 
 /// Clamp an element range the way `085302CB..0853030A` does.
@@ -1112,6 +1148,7 @@ unsafe fn decode_views(
     slot: usize,
     shapes: &BTreeMap<usize, (u16, u16, GuestShape)>,
     prebound: &BTreeMap<usize, TransientTexture>,
+    packed_rgba8: &BTreeSet<usize>,
 ) -> Result<Vec<GuestView>> {
     let (lock, unlock, _) = unsafe { frame_ring_lock(image.cast_mut()) };
     let mut out = Vec::new();
@@ -1146,6 +1183,7 @@ unsafe fn decode_views(
             let &(kind, usage, shape) = shapes.get(&backing).with_context(|| {
                 format!("{}: backing is not a placed row of this slot", context())
             })?;
+            let mut native_role = role;
             let recipe = match (role, shape) {
                 (ViewRole::Attachment, GuestShape::Texture(texture)) => {
                     let flags: u8 = unsafe { read(record as *const u8, 0x12) };
@@ -1155,11 +1193,13 @@ unsafe fn decode_views(
                             "{}: alternate F18 rebuild 01BC9F70 is not lowered",
                             context()
                         );
-                        let [mip, first_layer, layers] = unsafe { read::<[u32; 3]>(current, 0x18) };
+                        let [mip, first_layer, requested_layers] = unsafe { read::<[u32; 3]>(current, 0x18) };
+                        let layers = depth_attachment_layer_count(texture, first_layer, requested_layers);
                         let [format, ro_depth, ro_stencil] =
                             unsafe { read::<[u8; 3]>(current, 0x24) };
                         ensure!(
-                            mip < u32::from(texture.mips)
+                            texture.dimension == 1
+                                && mip < u32::from(texture.mips)
                                 && layers != 0
                                 && first_layer
                                     .checked_add(layers)
@@ -1200,18 +1240,27 @@ unsafe fn decode_views(
                     if usage & 0x20 == 0 {
                         continue; // stock 08530B98 skips the record
                     }
-                    let fields = unsafe { read::<[u32; 3]>(current, 0x18) };
+                    // 085174C1..CB uses {mip, first layer, layer count};
+                    // 0851762B only overrides the backing format when nonzero.
+                    let [mip, first_layer, layers] = unsafe { read::<[u32; 3]>(current, 0x18) };
                     let format: u8 = unsafe { read(current, 0x18 + 0x0c) };
                     ensure!(
-                        fields == [0, 0, 1]
-                            && format == texture.format
-                            && texture.layers == 1
-                            && texture.mips == 1,
-                        "{}: color rebuild recipe {fields:?} format {format:#x} is not a full single-subresource view",
+                        texture.dimension == 1
+                            && mip < u32::from(texture.mips)
+                            && layers != 0
+                            && first_layer.checked_add(layers).is_some_and(|end| end <= u32::from(texture.layers))
+                            && (format == 0 || format == texture.format),
+                        "{}: unsupported color rebuild mip {mip} layers {first_layer}+{layers} format {format:#x}",
                         context()
                     );
                     match prebound.get(&backing) {
-                        Some(texture) => {
+                        Some(prebound) => {
+                            ensure!(
+                                [mip, first_layer, layers] == [0, 0, 1]
+                                    && texture.layers == 1 && texture.mips == 1,
+                                "{}: no proven prebound color attachment for a partial/array view",
+                                context()
+                            );
                             let rebuilt = unsafe {
                                 resolve_transient_color_rebuild(
                                     image,
@@ -1225,19 +1274,22 @@ unsafe fn decode_views(
                                     format: color.format,
                                 },
                                 Err(_) => ViewRecipe::PreboundColor {
-                                    view: texture.views.attachment.with_context(|| {
+                                    view: prebound.views.attachment.with_context(|| {
                                         format!(
                                             "{}: prebound target has no attachment view",
                                             context()
                                         )
                                     })?,
-                                    format: texture_format(format, usage)
-                                        .with_context(context)?
-                                        .format,
+                                    format: if packed_rgba8.contains(&backing) {
+                                        vk::Format::R8G8B8A8_UNORM
+                                    } else {
+                                        texture_format(texture.format, usage)
+                                            .with_context(context)?.format
+                                    },
                                 },
                             }
                         }
-                        None => ViewRecipe::Attachment,
+                        None => ViewRecipe::Attachment { mip, first_layer, layers },
                     }
                 }
                 (ViewRole::Attachment, GuestShape::Buffer(_)) => {
@@ -1255,6 +1307,14 @@ unsafe fn decode_views(
                     else {
                         unreachable!()
                     };
+                    if role == ViewRole::Storage && usage & 0x40 != 0
+                        && mode != 0 && texture.dimension == 1 && texture.layers == 1 && texture.mips == 1
+                    {
+                        // F10 08530A15/A67 special-case whole-root depth/stencil
+                        // planes. 041FDD03's 01BC9780 mode 1/2 companions reach the
+                        // sampled slot table, not a writable depth descriptor.
+                        native_role = ViewRole::Sampled;
+                    }
                     // 08516E77 only overrides the route if both bytes are set.
                     let alternate: u8 = unsafe { read(backing as *const u8, 0x4b) };
                     if route_override == 1 && alternate != 0 {
@@ -1314,7 +1374,7 @@ unsafe fn decode_views(
                 }
             };
             out.push(GuestView {
-                role,
+                role: native_role,
                 record,
                 backing,
                 recipe,
@@ -1332,6 +1392,7 @@ unsafe fn decode_views(
 
 enum Source {
     Guest(GuestRow),
+    PreboundBuffer(GuestRow, crate::startup_prim_keyedtarget::TransientBuffer),
     Native(Enrollment),
 }
 
@@ -1349,10 +1410,12 @@ enum PendingKind {
         shape: TextureShape,
         usage: vk::ImageUsageFlags,
     },
+    PreboundBuffer(crate::startup_prim_keyedtarget::TransientBuffer),
     Image {
         image: vk::Image,
         format: vk::Format,
         extent: vk::Extent2D,
+        depth: u32,
         layers: u32,
         mips: u32,
         usage: vk::ImageUsageFlags,
@@ -1413,6 +1476,7 @@ unsafe fn build(
     sources: Vec<(TransientKey, Source)>,
     views: Vec<GuestView>,
     prebound: &BTreeMap<usize, TransientTexture>,
+    packed_rgba8: &BTreeSet<usize>,
 ) -> Result<Built> {
     let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
     let mut owned = OwnedResources {
@@ -1434,7 +1498,7 @@ unsafe fn build(
         .iter()
         .filter_map(|(key, source)| match source {
             Source::Native(enrollment) => Some((*key, *enrollment)),
-            Source::Guest(_) => None,
+            Source::Guest(_) | Source::PreboundBuffer(_, _) => None,
         })
         .collect();
     let mut pending = Vec::with_capacity(sources.len());
@@ -1451,7 +1515,7 @@ unsafe fn build(
                         ))
                     })?;
                         ensure!(
-                            shape.dimension == 1
+                            (shape.dimension == 1 || (shape.dimension == 3 && row.usage & 0x60 == 0))
                                 && shape.samples == 0
                                 && shape.width != 0
                                 && shape.height != 0
@@ -1461,7 +1525,11 @@ unsafe fn build(
                             row.backing,
                             row.id
                         );
-                        let format = mapped.format;
+                        let format = if packed_rgba8.contains(&row.backing) {
+                            vk::Format::R8G8B8A8_UNORM
+                        } else {
+                            mapped.format
+                        };
                         guest_codes.insert(key, shape.format);
                         if let Some(texture) = prebound.get(&row.backing) {
                             ensure!(
@@ -1500,19 +1568,20 @@ unsafe fn build(
                         });
                             continue;
                         }
+                        let volume_depth = (shape.dimension == 3).then_some(u32::from(shape.layers));
                         let desc = NativeTransientDesc::Image {
                             format,
                             extent: vk::Extent2D {
                                 width: u32::from(shape.width),
                                 height: u32::from(shape.height),
                             },
-                            layers: u32::from(shape.layers),
+                            layers: if volume_depth.is_some() { 1 } else { u32::from(shape.layers) },
                             mip_levels: u32::from(shape.mips),
                         };
                         pending.push(unsafe {
                             create_pending(
-                                instance, physical, device, &mut owned, key, desc, row.first,
-                                row.last,
+                                instance, physical, device, &mut owned, key, desc, volume_depth,
+                                row.first, row.last,
                             )?
                         });
                     }
@@ -1520,12 +1589,29 @@ unsafe fn build(
                         let desc = NativeTransientDesc::Buffer { size: shape.size };
                         pending.push(unsafe {
                             create_pending(
-                                instance, physical, device, &mut owned, key, desc, row.first,
-                                row.last,
+                                instance, physical, device, &mut owned, key, desc, None,
+                                row.first, row.last,
                             )?
                         });
                     }
                 }
+            }
+            Source::PreboundBuffer(row, buffer) => {
+                let GuestShape::Buffer(shape) = row.shape else {
+                    bail!("keyed buffer backing changed resource kind");
+                };
+                ensure!(
+                    row.id == buffer.id && row.first == u32::from(buffer.first_pass)
+                        && row.last == u32::from(buffer.last_pass) && shape.stride == buffer.stride
+                        && (row.kind >> 7) & 0x3f == u16::from(buffer.engine_format & 0x3f)
+                        && u64::from(shape.elements) * u64::from(shape.stride) == buffer.size
+                        && row.usage & 0x10 == 0,
+                    "{key:?}: keyed buffer publication disagrees with the planner row or requires trailing metadata"
+                );
+                // The creator owns the bytes already visible to native passes. Do not
+                // allocate a second buffer for the same engine backing or rebind memory.
+                pending.push(Pending { key, first: row.first, last: row.last,
+                    kind: PendingKind::PreboundBuffer(buffer) });
             }
             Source::Native(enrollment) => pending.push(unsafe {
                 create_pending(
@@ -1535,6 +1621,7 @@ unsafe fn build(
                     &mut owned,
                     key,
                     enrollment.desc,
+                    None,
                     enrollment.first_pass,
                     enrollment.last_pass,
                 )?
@@ -1576,7 +1663,7 @@ unsafe fn build(
     let mut requests = Vec::new();
     for (row, item) in pending.iter().enumerate() {
         let (requirements, dedicated) = match &item.kind {
-            PendingKind::Prebound { .. } => continue,
+            PendingKind::Prebound { .. } | PendingKind::PreboundBuffer(_) => continue,
             PendingKind::Image {
                 requirements,
                 dedicated,
@@ -1627,7 +1714,7 @@ unsafe fn build(
                 PendingKind::Buffer { buffer, .. } => {
                     dedicated_info = dedicated_info.buffer(buffer)
                 }
-                PendingKind::Prebound { .. } => unreachable!(),
+                PendingKind::Prebound { .. } | PendingKind::PreboundBuffer(_) => unreachable!(),
             }
         }
         let mut info = vk::MemoryAllocateInfo::default()
@@ -1657,7 +1744,7 @@ unsafe fn build(
             PendingKind::Buffer { buffer, .. } => unsafe {
                 device.bind_buffer_memory(buffer, memory, binding.offset)
             },
-            PendingKind::Prebound { .. } => unreachable!(),
+            PendingKind::Prebound { .. } | PendingKind::PreboundBuffer(_) => unreachable!(),
         }
         .map_err(|error| allocation(format!("bind {:?}: {error}", pending[row].key)))?;
         residences[row] = Residence::Placed {
@@ -1685,7 +1772,8 @@ unsafe fn build(
                         width: u32::from(shape.width),
                         height: u32::from(shape.height),
                     },
-                    layers: u32::from(shape.layers),
+                    depth: if shape.dimension == 3 { u32::from(shape.layers) } else { 1 },
+                    layers: if shape.dimension == 3 { 1 } else { u32::from(shape.layers) },
                     mip_levels: u32::from(shape.mips),
                     usage: *usage,
                 },
@@ -1693,6 +1781,7 @@ unsafe fn build(
                     image,
                     format,
                     extent,
+                    depth,
                     layers,
                     mips,
                     usage,
@@ -1701,9 +1790,14 @@ unsafe fn build(
                     image: *image,
                     format: *format,
                     extent: *extent,
+                    depth: *depth,
                     layers: *layers,
                     mip_levels: *mips,
                     usage: *usage,
+                },
+                PendingKind::PreboundBuffer(buffer) => PlacedHandle::Buffer {
+                    buffer: buffer.buffer,
+                    size: buffer.size,
                 },
                 PendingKind::Buffer { buffer, size, .. } => PlacedHandle::Buffer {
                     buffer: *buffer,
@@ -1758,7 +1852,7 @@ unsafe fn build(
                     elem,
                 },
                 PlacedHandle::Buffer { buffer, size },
-                _,
+                residence,
             ) => {
                 let (offset, range) = (u64::from(offset), u64::from(len));
                 ensure!(
@@ -1776,10 +1870,11 @@ unsafe fn build(
                         .buffer_features;
                 let elements = range / u64::from(elem.max(1));
                 let alignment = limits.min_texel_buffer_offset_alignment.max(1);
-                // The placed buffer is created with both texel usages; when the format, the
-                // element count or the offset alignment cannot back a VkBufferView, keep the
-                // storage byte range (the rawview owner's fallback, same contract).
-                if features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER)
+                // Keyed prebound buffers carry STORAGE_BUFFER but not texel usage.
+                // As with an unsupported texel format/alignment, publish the
+                // byte range rather than constructing an invalid VkBufferView.
+                if residence != Residence::Prebound
+                    && features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER)
                     && elements <= u64::from(limits.max_texel_buffer_elements)
                     && offset % alignment == 0
                 {
@@ -1816,6 +1911,7 @@ unsafe fn build(
                     mode,
                     selector,
                     route_override: _,
+                    view_type,
                 },
                 PlacedHandle::Image {
                     image,
@@ -1839,7 +1935,15 @@ unsafe fn build(
                         _ => None,
                     }
                 } else if mode == 0 {
-                    sampled_recipe_format_to_vk(code, selector)
+                    if code == 0x73 && packed_rgba8.contains(&guest.backing) {
+                        // This existing keyed owner's verified wider view has
+                        // logical RGBA lanes. The writer still owns quantization.
+                        engine_format_to_vk(0x1c, 0)
+                    } else if format == vk::Format::B8G8R8A8_UNORM {
+                        engine_bgra_attachment_to_vk(code)
+                    } else {
+                        sampled_recipe_format_to_vk(code, selector)
+                    }
                 } else {
                     None
                 }
@@ -1927,7 +2031,7 @@ unsafe fn build(
                             device,
                             &mut owned,
                             image,
-                            view_type(total_layers),
+                            view_type,
                             format,
                             range,
                             role_usage,
@@ -2001,7 +2105,7 @@ unsafe fn build(
                 }
             }
             (
-                ViewRecipe::Attachment,
+                ViewRecipe::Attachment { mip, first_layer, layers },
                 PlacedHandle::Image {
                     image,
                     format,
@@ -2010,7 +2114,7 @@ unsafe fn build(
                 },
                 Residence::Placed { .. },
             ) => {
-                let mapped = engine_format_to_vk(guest_codes[&key], 0)
+                let mapped = texture_format(guest_codes[&key], 0x20)
                     .context("missing color attachment format")?;
                 if !usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT)
                     || !identity(mapped.swizzle)
@@ -2024,9 +2128,9 @@ unsafe fn build(
                         device,
                         &mut owned,
                         image,
-                        vk::ImageViewType::TYPE_2D,
+                        view_type(layers),
                         format,
-                        single_color_range(),
+                        single_color_range().base_mip_level(mip).base_array_layer(first_layer).layer_count(layers),
                         vk::ImageUsageFlags::COLOR_ATTACHMENT,
                         vk::ComponentMapping::default(),
                     )?
@@ -2049,6 +2153,10 @@ unsafe fn build(
         prebound
             .values()
             .map(|texture| Arc::clone(&texture.lease))
+            .chain(pending.iter().filter_map(|row| match &row.kind {
+                PendingKind::PreboundBuffer(buffer) => Some(buffer.lease()),
+                _ => None,
+            }))
             .collect::<Vec<_>>(),
     ));
     let mut ordinal = 0u32;
@@ -2164,6 +2272,7 @@ unsafe fn create_pending(
     owned: &mut OwnedResources,
     key: TransientKey,
     desc: NativeTransientDesc,
+    volume_depth: Option<u32>,
     first: u32,
     last: u32,
 ) -> Result<Pending> {
@@ -2175,14 +2284,24 @@ unsafe fn create_pending(
             layers,
             mip_levels,
         } => {
-            let usage = image_usage(instance, physical, format)?;
+            let mut usage = image_usage(instance, physical, format)?;
+            let image_type = if volume_depth.is_some() {
+                // No stock attachment role is admitted for volume rows.
+                usage &= !vk::ImageUsageFlags::COLOR_ATTACHMENT;
+                vk::ImageType::TYPE_3D
+            } else {
+                vk::ImageType::TYPE_2D
+            };
+            let depth = volume_depth.unwrap_or(1);
+            let max_dimension = extent.width.max(extent.height).max(depth);
+            let max_mips = u32::BITS - max_dimension.leading_zeros();
             // ALIAS_BIT is not set: aliases never reinterpret each other's
             // contents; they discard via UNDEFINED (resources.md 11970–11976).
             let limits = unsafe {
                 instance.get_physical_device_image_format_properties(
                     physical,
                     format,
-                    vk::ImageType::TYPE_2D,
+                    image_type,
                     vk::ImageTiling::OPTIMAL,
                     usage,
                     vk::ImageCreateFlags::empty(),
@@ -2191,21 +2310,22 @@ unsafe fn create_pending(
             .map_err(|error| allocation(format!("{format:?} {usage:?} unsupported: {error}")))?;
             if extent.width > limits.max_extent.width
                 || extent.height > limits.max_extent.height
+                || depth > limits.max_extent.depth
                 || layers > limits.max_array_layers
-                || mip_levels > limits.max_mip_levels
+                || mip_levels > limits.max_mip_levels.min(max_mips)
             {
                 return Err(allocation(format!(
-                    "{key:?} {}x{} layers {layers} mips {mip_levels} exceeds {format:?} limits",
+                    "{key:?} {}x{}x{depth} layers {layers} mips {mip_levels} exceeds {format:?} limits",
                     extent.width, extent.height
                 )));
             }
             let info = vk::ImageCreateInfo::default()
-                .image_type(vk::ImageType::TYPE_2D)
+                .image_type(image_type)
                 .format(format)
                 .extent(vk::Extent3D {
                     width: extent.width,
                     height: extent.height,
-                    depth: 1,
+                    depth,
                 })
                 .mip_levels(mip_levels)
                 .array_layers(layers)
@@ -2229,6 +2349,7 @@ unsafe fn create_pending(
                 image,
                 format,
                 extent,
+                depth,
                 layers,
                 mips: mip_levels,
                 usage,
@@ -2311,18 +2432,31 @@ unsafe fn place_slot(
         .iter()
         .map(|row| (row.backing, (row.kind, row.usage, row.shape)))
         .collect();
-    let views = unsafe { decode_views(image, slot, &shapes, &prebound)? };
-    let mut sources: Vec<(TransientKey, Source)> = guest
-        .iter()
-        .map(|row| {
-            (
-                TransientKey::Guest {
-                    backing: row.backing,
-                },
-                Source::Guest(*row),
-            )
-        })
-        .collect();
+    let mut packed_rgba8 = BTreeSet::new();
+    for row in &guest {
+        if matches!(row.shape, GuestShape::Texture(TextureShape { format: 0x73, .. }))
+            && let Some(texture) = prebound.get(&row.backing)
+            && crate::startup_prim_keyedtarget::packed_color_attachment_is_rgba8(
+                image.addr(), row.backing, texture.image,
+            )?
+        {
+            packed_rgba8.insert(row.backing);
+        }
+    }
+    let views = unsafe { decode_views(image, slot, &shapes, &prebound, &packed_rgba8)? };
+    let mut sources = Vec::with_capacity(guest.len());
+    for &row in &guest {
+        let key = TransientKey::Guest { backing: row.backing };
+        let buffer = if matches!(row.shape, GuestShape::Buffer(_)) {
+            crate::startup_prim_keyedtarget::find_transient_buffer(image.addr(), row.backing)?
+        } else {
+            None
+        };
+        sources.push((key, match buffer {
+            Some(buffer) => Source::PreboundBuffer(row, buffer),
+            None => Source::Guest(row),
+        }));
+    }
     sources.extend(
         ENROLLED
             .lock()
@@ -2333,7 +2467,7 @@ unsafe fn place_slot(
             .map(|(&(_, key), &enrollment)| (key, Source::Native(enrollment))),
     );
     let built = with_startup_device(|instance, physical, device| unsafe {
-        build(instance, physical, device, sources, views, &prebound)
+        build(instance, physical, device, sources, views, &prebound, &packed_rgba8)
     })
     .map_err(|error| {
         if error.downcast_ref::<AllocationFailure>().is_some()
@@ -2416,6 +2550,42 @@ pub unsafe extern "sysv64" fn skylinevice_reset_transient_placement(image: *cons
         Ok(u32::from(retire_transient_placements(image)?))
     })
     .unwrap_or(STATUS_REJECT)
+}
+
+#[cfg(test)]
+mod first_drain_tests {
+    use super::*;
+
+    #[test]
+    fn row252_first_drain_recipes_preserve_2d_and_3d_geometry() -> Result<()> {
+        let flat = TextureShape {
+            width: 256, height: 256, layers: 1, dimension: 1,
+            format: 0x22, samples: 0, mips: 1,
+        };
+        let mut recipe = [0; 0x1c];
+        for (i, word) in [2u32, 0, 1, 0, 0xfff, 0].into_iter().enumerate() {
+            recipe[i * 4..i * 4 + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        recipe[0x1a] = flat.format;
+        recipe[0x19] = 4;
+        assert!(matches!(texture_recipe(&recipe, flat)?, ViewRecipe::Texture {
+            view_type: vk::ImageViewType::TYPE_2D, base_layer: 0, layers: 1, ..
+        }));
+        let volume = TextureShape { dimension: 3, layers: 64, ..flat };
+        assert!(texture_recipe(&recipe, volume).is_err());
+        recipe[0x19] = 0;
+        assert!(matches!(texture_recipe(&recipe, volume)?, ViewRecipe::Texture {
+            view_type: vk::ImageViewType::TYPE_3D, base_layer: 0, layers: 1, ..
+        }));
+        assert_eq!(depth_attachment_layer_count(flat, 0, 0xfff), 1);
+        assert_eq!(depth_attachment_layer_count(flat, 1, 0xfff), 0xfff);
+        assert_eq!(depth_attachment_layer_count(volume, 0, 0xfff), 0xfff);
+        assert_eq!(texture_format(0x14, 0xc8).map(|m| m.format), Some(vk::Format::D32_SFLOAT_S8_UINT));
+        assert!(texture_format(0x14, 0x68).is_none());
+        assert_eq!(texture_format(0x57, 0x28).map(|m| m.format), Some(vk::Format::B8G8R8A8_UNORM));
+        assert_eq!(texture_format(0x57, 0x88).map(|m| m.format), Some(vk::Format::R8G8B8A8_UNORM));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
