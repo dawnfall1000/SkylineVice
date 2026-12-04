@@ -40,7 +40,7 @@
 //!
 //! Also modelled here: the whole-quad re-expansion `s_wqm_b64 exec, m` of a narrowed live mask (lowered as the quad
 //! OR of the lane bits), and 64-bit mask copies split into two `s_mov_b32` word moves (word identity per mask).
-use super::{Alg, Bdd, Bits, FALSE, Kind, Opnd, kind, SCC_BIT, TRUE, WqmSpan, bit_get, claims, decode_op, effects, eval, is_cmp, is_vector, liveness, pair_key, writes_scc};
+use super::{Alg, Bdd, Bits, FALSE, Kind, Opnd, SCC_BIT, TRUE, WqmSpan, bit_get, claims, decode_op, effects, eval, is_cmp, is_vector, liveness, pair_key, writes_scc};
 use crate::ctx::{EXEC, VCC};
 use crate::decode::{Enc, Inst, Program, Src, src9};
 use crate::regs::{Access, access};
@@ -656,7 +656,10 @@ fn numeric_only_read(i: &Inst, r: u32) -> bool {
         );
         return !mask_reader && matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOPC | Enc::VOP3 | Enc::VOP3P) && numeric_sgpr_operands(i).contains(&r);
     }
-    !matches!(i.enc, Enc::SOPP) && kind(i.name).is_none() && !i.name.starts_with("s_wqm") && !i.name.starts_with("s_cmp")
+    // scalar: the ELSE walk starts from the number, so it either reads it as a number (`numeric_ok`) or refuses a
+    // mask use of it ("not a proven projected mask"); the lowering follows the walk's mask-op decision
+    // (`exec::lower`)
+    !matches!(i.enc, Enc::SOPP) && !i.name.starts_with("s_wqm")
 }
 
 /// Reads other invocations' values or helper-quad state: not lane-local.
