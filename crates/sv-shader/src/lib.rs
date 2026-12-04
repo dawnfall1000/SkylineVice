@@ -43,6 +43,7 @@ mod ps_flat;
 mod interp16;
 mod movrels;
 mod sgpr_uniform;
+mod lane_uniform;
 mod wave32_dpp;
 mod wave64;
 
