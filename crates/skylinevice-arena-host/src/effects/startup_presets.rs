@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 use std::ffi::{CStr, c_char};
 use std::ptr;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicU32;
 
 const EFFECT_OFFSET: usize = 0x38;
 const CATEGORY_OFFSET: usize = 0x40;
@@ -34,7 +35,7 @@ pub unsafe extern "sysv64" fn skylinevice_startup_preset_row(
     effect_name: *const u8,
     name_len: u32,
 ) -> u32 {
-    effect_bridge_result("startup preset row", || -> Result<u32> {
+    let status = effect_bridge_result("startup preset row", || -> Result<u32> {
         ensure!(!shell.is_null(), "missing stock preset allocation");
         ensure!(
             !effect_name.is_null() && (1..=EFFECT_NAME_CAPACITY).contains(&name_len),
@@ -72,7 +73,30 @@ pub unsafe extern "sysv64" fn skylinevice_startup_preset_row(
         slot.insert(effect);
         Ok(1)
     })
-    .unwrap_or(2)
+    .unwrap_or(2);
+    // Capture the disposition (the pre-detour CDB probe can only see inputs).
+    // Separate budgets keep the first fallback and refusal after early hits.
+    static NATIVE: AtomicU32 = AtomicU32::new(0);
+    static STOCK: AtomicU32 = AtomicU32::new(0);
+    static REJECTED: AtomicU32 = AtomicU32::new(0);
+    let counter = match status {
+        1 => &NATIVE,
+        0 => &STOCK,
+        _ => &REJECTED,
+    };
+    if let Some(hit) = crate::startup_witness_trace::sample(counter, 8) {
+        let tid = crate::startup_witness_trace::tid();
+        crate::startup_witness_trace::emit(
+            "g6",
+            0x0654_E6F2,
+            "sps1_preset_result",
+            format_args!(
+                "tid={tid:x} hit={hit:x} row={:016x} name_len={name_len} status={status}",
+                shell.addr()
+            ),
+        );
+    }
+    status
 }
 
 /// ELF 0x0654E947. Provide the original canonical effect name to the stock
