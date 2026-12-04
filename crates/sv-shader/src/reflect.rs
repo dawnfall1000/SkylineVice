@@ -264,28 +264,30 @@ fn wide(name: &str) -> bool {
 }
 
 /// SGPRs `i` overwrites with something other than a plain move/load: `(first, count)`.
-fn clobbers(i: &Inst) -> Option<(u32, u32)> {
+fn clobbers(i: &Inst, wave32: bool) -> Option<(u32, u32)> {
     let w = i.w[0];
+    let mask_words = if wave32 { 1 } else { 2 };
     match i.enc {
         Enc::SOP1 | Enc::SOP2 | Enc::SOPK => Some(((w >> 16) & 0x7f, if wide(i.name) { 2 } else { 1 })),
         Enc::SMEM => None, // handled by the caller (writes `Ld`)
         Enc::VOP1 if i.name == "v_readfirstlane_b32" => Some(((w >> 17) & 0xff, 1)),
-        Enc::VOP2 if i.name == "v_addc_u32" => Some((106, 2)),
+        Enc::VOP2 if i.name == "v_addc_u32" => Some((106, mask_words)),
         Enc::VOPC => Some(if i.name.starts_with("v_cmpx") {
-            (126, 2)
+            (126, mask_words)
         } else if w & 0x1ff == 249 && i.w[1] & (1 << 15) != 0 {
-            // VOPC SDWA SD/SDST: the compare can overwrite an old descriptor pair.
-            ((i.w[1] >> 8) & 0x7f, 2)
+            // VOPC SDWA SD/SDST writes the named mask, not the next scalar
+            // in Wave32. CS 69 +0x500 writes s1; s2 is still USER[2].
+            ((i.w[1] >> 8) & 0x7f, mask_words)
         } else {
-            (106, 2)
+            (106, mask_words)
         }),
         Enc::VOP3 => {
             if i.name == "v_readlane_b32" {
                 Some((w & 0xff, 1))
             } else if i.name.starts_with("v_cmp") {
-                Some((if i.name.starts_with("v_cmpx") { 126 } else { w & 0xff }, 2))
+                Some((if i.name.starts_with("v_cmpx") { 126 } else { w & 0xff }, mask_words))
             } else if matches!(i.name, "v_addc_u32" | "v_add_co_u32" | "v_sub_co_u32" | "v_subb_co_u32") {
-                Some(((w >> 8) & 0x7f, 2))
+                Some(((w >> 8) & 0x7f, mask_words))
             } else {
                 None
             }
@@ -342,8 +344,58 @@ fn fold_salu(st: &State, i: &Inst) -> Option<([u32; 2], u8)> {
     Some((out.d, out.dwords))
 }
 
+/// Descriptor provenance can flow through x | 0. SCC is a separate output.
+fn or_zero_source(st: &State, i: &Inst) -> Option<Sym> {
+    if i.enc != Enc::SOP2 || i.name != "s_or_b32" {
+        return None;
+    }
+    let a = src9(i.w[0] & 0xff, i.lit()).ok()?;
+    let b = src9((i.w[0] >> 8) & 0xff, i.lit()).ok()?;
+    let source = if sym_of_src(st, a, false) == Some(0) {
+        b
+    } else if sym_of_src(st, b, false) == Some(0) {
+        a
+    } else {
+        return None;
+    };
+    Some(match source {
+        Src::S(r) if r <= 107 || r == 124 => st[r as usize],
+        _ => Sym::Other,
+    })
+}
+
+/// The SCC produced by a forwarding ALU op must not escape along any path.
+fn scc_dead_after(prog: &Program, blocks: &[Block], block: usize, idx: usize) -> bool {
+    let mut pending = vec![(block, idx + 1)];
+    let mut seen = BTreeSet::new();
+    'walk: while let Some((b, start)) = pending.pop() {
+        if !seen.insert((b, start)) {
+            continue;
+        }
+        for i in &prog.ins[start..blocks[b].last + 1] {
+            if i.name.is_empty() || matches!(i.name, "s_setpc_b64" | "s_swappc_b64" | "s_call_b64" | "s_rfe_b64" | "s_cbranch_join" | "s_cbranch_g_fork") {
+                return false;
+            }
+            if i.enc == Enc::SOPP && (i.name == "s_branch" || is_cbranch(i.name))
+                && prog.index_of(i.branch_target()).is_none()
+            {
+                return false;
+            }
+            let Some(access) = crate::regs::access(i) else { return false };
+            if access.scc_read {
+                return false;
+            }
+            if access.scc_write {
+                continue 'walk;
+            }
+        }
+        pending.extend(blocks[b].succ.iter().map(|&s| (s, blocks[s].first)));
+    }
+    true
+}
+
 /// Apply `i` to `st`. `idx` is the instruction index (the site of a scalar load).
-fn step(st: &mut State, idx: usize, i: &Inst) {
+fn step(st: &mut State, idx: usize, i: &Inst, wave32: bool) {
     let w = i.w[0];
     // plain copies keep the source's provenance (user dword, load dword) as well as constants
     if i.enc == Enc::SOP1 && matches!(i.name, "s_mov_b32" | "s_mov_b64") {
@@ -397,18 +449,9 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
             };
             // r49-p3: `x | 0` is `x` bit for bit (an `_a` sampler dword 3 whose ballot bits were proven 0 by
             // `quadadj::erase_single_sample`): keep the other operand's provenance.
-            if i.name == "s_or_b32" {
-                match (constant(a), constant(b)) {
-                    (Some(0), _) => {
-                        st[dst] = symbol(b);
-                        return;
-                    }
-                    (_, Some(0)) => {
-                        st[dst] = symbol(a);
-                        return;
-                    }
-                    _ => {}
-                }
+            if let Some(copy) = or_zero_source(st, i) {
+                st[dst] = copy;
+                return;
             }
             // Vertex fetch preserves the three address/stride/range words but replaces
             // parts of W3 (format and component selectors), optionally selecting the original.
@@ -447,7 +490,7 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
             }
         }
     }
-    if let Some((first, count)) = clobbers(i) {
+    if let Some((first, count)) = clobbers(i, wave32) {
         for k in 0..count {
             let r = (first + k) as usize;
             if r < 128 {
@@ -481,7 +524,7 @@ fn join_slots(a: &mut Slots, b: &Slots) -> bool {
 /// `(B, K)`, a proven `v_readlane_b32 sY, vB, K` copies it back. The CFG proof (`wave::spill`) guarantees that
 /// every definition reaching such a read is a spill write of that slot, and both instructions ignore EXEC and
 /// move one scalar bit-exactly, so the pair is a plain scalar copy (the same rule as `s_mov_b32`).
-fn step_spill(st: &mut State, slots: &mut Slots, spill: &SpillOps, idx: usize, i: &Inst) {
+fn step_spill(st: &mut State, slots: &mut Slots, spill: &SpillOps, idx: usize, i: &Inst, wave32: bool) {
     if let Some(&(bank, slot)) = spill.get(&idx) {
         if i.name == "v_writelane_b32" {
             let v = match src9(i.vop3_src_raw(0), i.lit()) {
@@ -500,7 +543,7 @@ fn step_spill(st: &mut State, slots: &mut Slots, spill: &SpillOps, idx: usize, i
             }
         }
     }
-    step(st, idx, i);
+    step(st, idx, i, wave32);
 }
 
 /// Number of source operand fields a VOP3 / VOP3P instruction really reads. The unused trailing fields of a
@@ -901,7 +944,7 @@ impl Resolver<'_> {
                 // possible scalar writes (such as conditional SALU destinations).
                 let Some(a) = crate::regs::access(i) else { return false };
                 if (first..end_reg).any(|r| a.writes_s(r))
-                    || clobbers(i).is_some_and(|(lo, n)| first < lo + n && lo < end_reg)
+                    || clobbers(i, false).is_some_and(|(lo, n)| first < lo + n && lo < end_reg)
                 {
                     return false;
                 }
@@ -1017,7 +1060,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     while let Some(b) = work.pop() {
         let (mut st, mut slots) = state_in[b].clone().unwrap();
         for idx in blocks[b].first..=blocks[b].last {
-            step_spill(&mut st, &mut slots, &spill, idx, &prog.ins[idx]);
+            step_spill(&mut st, &mut slots, &spill, idx, &prog.ins[idx], input.wave32);
         }
         for &s in &blocks[b].succ {
             match &mut state_in[s] {
@@ -1101,8 +1144,12 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
             }
             let mut rd = vec![];
-            // a proven spill write is a scalar copy into a private slot (like `s_mov_b32`), not a numeric use
-            if !spill.contains_key(&idx) {
+            // A proven spill forwards provenance without observing the value.
+            // An identity SALU op also forwards provenance, but unlike s_mov it
+            // also sets SCC. Only its proven-dead SCC allows index-only lowering.
+            let descriptor_copy = i.sdst7() < 106 && or_zero_source(&st, i)
+                .is_some_and(|s| matches!(s, Sym::Ld(..)) && scc_dead_after(prog, &blocks, b, idx));
+            if !spill.contains_key(&idx) && !descriptor_copy {
                 value_reads(i, &mut rd);
             }
             for r in rd {
@@ -1110,7 +1157,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     numeric_loads.insert(site as usize);
                 }
             }
-            step_spill(&mut st, &mut slots, &spill, idx, i);
+            step_spill(&mut st, &mut slots, &spill, idx, i, input.wave32);
         }
     }
 
@@ -1129,7 +1176,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let idx = idx as usize;
         let load_block = *load_blocks.get(&idx).ok_or("descriptor load has no reachable block")?;
         let f = loads.get(&idx).ok_or("descriptor load has no facts")?;
-        if class == 0 && site.block != load_block && *cyclic_loads.entry(load_block).or_insert_with(|| {
+        if site.block != load_block && *cyclic_loads.entry(load_block).or_insert_with(|| {
             // A saved copy from an earlier iteration must not see the newest
             // snapshot of the same static load site.
             let mut seen = BTreeSet::new();
@@ -1943,17 +1990,43 @@ mod tests {
     }
 
     #[test]
-    fn sdwa_compare_overwrites_both_dwords_of_old_descriptor_pair() {
+    fn ssharp_or_zero_forwards_only_when_scc_is_dead() {
+        // PostFX footage PS 425: s83 = s3 | s23; s23 is zero only after
+        // the sample-count-qualified transform. A later SCC branch may not
+        // observe this OR unless an intervening comparison first resets SCC.
+        let check = |tail: &[u32], dead: bool| {
+            let bytes: Vec<_> = [0x8853_1703u32].iter().chain(tail).flat_map(|w| w.to_le_bytes()).collect();
+            let prog = crate::decode::decode_program_general(&bytes).unwrap();
+            let mut st = [Sym::Undef; 128];
+            st[3] = Sym::Ld(7, 3);
+            st[23] = Sym::Const(0);
+            assert_eq!(or_zero_source(&st, &prog.ins[0]), Some(Sym::Ld(7, 3)));
+            assert_eq!(scc_dead_after(&prog, &build_blocks(&prog), 0, 0), dead);
+            st[23] = Sym::Const(1 << 12);
+            assert_eq!(or_zero_source(&st, &prog.ins[0]), None);
+        };
+        check(&[0xbf07_5480, 0xbf84_0000, 0xbf81_0000], true);
+        check(&[0xbf84_0000, 0xbf81_0000], false);
+        // An EXEC branch can skip the SCC-overwriting comparison.
+        check(&[0xbf88_0001, 0xbf07_5480, 0xbf84_0000, 0xbf81_0000], false);
+    }
+
+    #[test]
+    fn sdwa_compare_overwrites_only_the_authored_mask_width() {
         // s_load_dwordx8 opens a T#, then a compare's SDWA scalar destination
-        // overwrites s[0:1]. A later use of that mask must not resurrect the table.
+        // overwrites s[0:1] in Wave64, but only s0 in Wave32. A later use
+        // must not resurrect the clobbered half of the descriptor.
         let words = [0xf40c_0000u32, 0xfa00_0000, 0x7c0c_02f9, 0x0606_8002, 0xbf81_0000];
         let bytes: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
         let prog = crate::decode::decode_program_general(&bytes).unwrap();
-        let mut st = [Sym::Undef; 128];
-        for (idx, i) in prog.ins.iter().enumerate() {
-            step(&mut st, idx, i);
+        for wave32 in [false, true] {
+            let mut st = [Sym::Undef; 128];
+            for (idx, i) in prog.ins.iter().enumerate() {
+                step(&mut st, idx, i, wave32);
+            }
+            let hi = if wave32 { Sym::Ld(0, 1) } else { Sym::Other };
+            assert_eq!(st[..3], [Sym::Other, hi, Sym::Ld(0, 2)]);
         }
-        assert_eq!(st[..3], [Sym::Other, Sym::Other, Sym::Ld(0, 2)]);
     }
 
     #[test]
@@ -1977,13 +2050,13 @@ mod tests {
         assert_eq!(spill.len(), 8, "{:?}", crate::wave::spill_refusals(crate::api::Stage::Pixel, &prog));
         let (mut st, mut slots) = ([Sym::Undef; 128], Slots::new());
         for (idx, i) in prog.ins.iter().enumerate() {
-            step_spill(&mut st, &mut slots, &spill, idx, i);
+            step_spill(&mut st, &mut slots, &spill, idx, i, false);
         }
         assert_eq!(st[8..12], [Sym::Ld(0, 0), Sym::Ld(0, 1), Sym::Ld(0, 2), Sym::Ld(0, 3)]);
         // without the proof the reload is an unknown scalar (the r38 refusal)
         let (mut st, mut slots) = ([Sym::Undef; 128], Slots::new());
         for (idx, i) in prog.ins.iter().enumerate() {
-            step_spill(&mut st, &mut slots, &SpillOps::new(), idx, i);
+            step_spill(&mut st, &mut slots, &SpillOps::new(), idx, i, false);
         }
         assert_eq!(st[8], Sym::Other);
     }
