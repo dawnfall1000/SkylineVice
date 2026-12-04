@@ -18,6 +18,10 @@ use crate::startup_callback_render::{
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, Reflection, StageId};
 
+#[path = "startup_ui_menu_lower.rs"]
+mod menu_lower;
+use menu_lower::Variant as MenuVariant;
+
 /// CPU identity only. None of these selectors shares the shader IO of
 /// SF_Solid or SF_TexTG; finding a pass is not permission to record a draw.
 #[derive(Clone, Copy)]
@@ -33,10 +37,8 @@ pub(crate) struct MenuTechnique {
 }
 
 /// Console-free binding contract of a resolved pass, read from the mounted
-/// program headers (target/census/r27-t7-stage-reflect.py; header and code
-/// fingerprints in target/census/r27-gates-t7.tsv). It names the logical
-/// inputs the live batch must supply. It is not a lowering: the ISA of these
-/// six programs is not translated, so no SPIR-V is generated from it.
+/// program headers and the fingerprinted ISA. It names the logical inputs the
+/// live batch must supply; shader readiness does not resolve producer state.
 /// Semantic words are `SemanticWord` values: low byte semantic, next byte
 /// hardware mapping, high nibble a component-count candidate (an inference
 /// from VSolid/VTexTG 0x20900 = float2 position; the live vertex recipe
@@ -66,10 +68,15 @@ pub(crate) enum MenuLiveInput {
     /// Cxform multiply/add rows (fragment or vertex SRT) from the Scaleform
     /// batch constants; observed at 01A21276 ctx+125D8 only once reached.
     CxformConstants,
+    /// Per-batch vec4 table indexed by VS106 from the factor's Z channel.
+    BatchRows,
+    /// Two generated-coordinate rows for VS48.
+    TexGenRows,
     /// One sampled 2D texture and sampler (fragment SRT), from the 01A204F2
     /// binding receipt.
     SampledTexture,
-    /// Dither state; no source identified.
+    /// Fragment layer scalar plus the native 2D-array dither image; the
+    /// shader's indirections are known, the live provider is not yet mapped.
     DitherState,
 }
 
@@ -91,7 +98,7 @@ const BATCH_VERTEX_CXFORM_EALPHA_IO: MenuInterface = MenuInterface {
     live: &[
         MenuLiveInput::PositionRows,
         MenuLiveInput::VertexColorAttributes,
-        MenuLiveInput::CxformConstants,
+        MenuLiveInput::BatchRows,
     ],
 };
 
@@ -103,6 +110,8 @@ const TEXTG_CXFORM_EALPHA_DITHER_IO: MenuInterface = MenuInterface {
     fragment_srt_dwords: 5,
     live: &[
         MenuLiveInput::PositionRows,
+        MenuLiveInput::VertexColorAttributes,
+        MenuLiveInput::TexGenRows,
         MenuLiveInput::SampledTexture,
         MenuLiveInput::CxformConstants,
         MenuLiveInput::DitherState,
@@ -127,6 +136,23 @@ pub(crate) const MENU_TECHNIQUES: [MenuTechnique; 3] = [
 ];
 
 impl MenuTechnique {
+    /// Resolve the exact mounted pass before lowering either stage.
+    pub(crate) fn lower(self, readiness: &EffectReadiness) -> Result<[Vec<u32>; 2]> {
+        let [vertex, fragment] = self.resolve(readiness)?;
+        let bytes = readiness.catalog().bytes();
+        let source = |id| -> Result<UiShaderSource<'_>> {
+            let program = readiness.stage(id).and_then(|stage| stage.program.as_ref())
+                .context("missing local Scaleform menu stage")?;
+            Ok(UiShaderSource {
+                id,
+                header: &bytes[program.header.clone()],
+                code: &bytes[program.code.clone()],
+                reflection: &program.reflection,
+            })
+        };
+        lower_ui_program(&UiMaterialProgram { vertex: source(vertex)?, fragment: source(fragment)? })
+    }
+
     pub(crate) fn resolve(self, readiness: &EffectReadiness) -> Result<[StageId; 2]> {
         let effect = readiness.effect(self.effect).context("Scaleform effect absent")?;
         let technique = readiness.technique(effect, self.technique).context("Scaleform technique absent")?;
@@ -347,6 +373,17 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 /// effective sampler for the stock `image_sample_a` operation. Descriptor
 /// mapping, view swizzle, and orientation belong to the live renderer.
 pub(crate) fn lower_ui_program(program: &UiMaterialProgram<'_>) -> Result<[Vec<u32>; 2]> {
+    if program.vertex.id.family == 0 && program.fragment.id.family == 1 {
+        let variant = match (program.vertex.id.ordinal, program.fragment.id.ordinal) {
+            (54, 119) => Some(MenuVariant::Vertex),
+            (106, 127) => Some(MenuVariant::Batch),
+            (48, 103) => Some(MenuVariant::Dither),
+            _ => None,
+        };
+        if let Some(variant) = variant {
+            return variant.lower(program);
+        }
+    }
     let textured = match (program.vertex.id, program.fragment.id) {
         (
             StageId {

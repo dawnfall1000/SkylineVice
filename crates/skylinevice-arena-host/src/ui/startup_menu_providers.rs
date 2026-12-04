@@ -160,6 +160,8 @@ struct State {
     /// Lowered stage pairs per menu pass, filled at registration so the first
     /// draw never lowers SPIR-V inside the frame.
     shaders: HashMap<Kind, Arc<Shaders>>,
+    // CPU-ready only. No draw claim until the live variant bindings are owned.
+    menu_variant_shaders: HashMap<u32, Arc<[Vec<u32>; 2]>>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -180,10 +182,12 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
         ordinal("scaleform_shaders_base", "SF_TexTG")?,
         ordinal("im", "default_pos_cpv")?,
     ];
+    let mut menu_variant_shaders = HashMap::new();
     for material in crate::startup_ui_material::MENU_TECHNIQUES {
-        if let Err(error) = material.resolve(&readiness) {
-            eprintln!("[menu-providers] selector {:#x} (material {}, HAL row {}) {}/{}: {error:#}",
-                material.selector, material.material_row, material.hal_effect_row, material.effect, material.technique);
+        match material.lower(&readiness) {
+            Ok(stages) => { menu_variant_shaders.insert(material.selector, Arc::new(stages)); }
+            Err(error) => eprintln!("[menu-providers] selector {:#x} (material {}, HAL row {}) {}/{}: {error:#}",
+                material.selector, material.material_row, material.hal_effect_row, material.effect, material.technique),
         }
     }
     let menu_programs = match MenuPrograms::prepare(&readiness) {
@@ -202,6 +206,7 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
         pipelines: HashMap::new(),
         constants: HashMap::new(),
         shaders: HashMap::new(),
+        menu_variant_shaders,
     };
     // Lower every claimed pass now (device-free CPU work). A failure is the
     // same refusal the first draw would hit, so surface it at startup.
@@ -215,6 +220,11 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
     }
     *STATE.lock().ok().context("menu provider lock poisoned")? = Some(state);
     draws::register_pipeline_provider(menu_provider)
+}
+
+/// Get a CPU-ready pair without claiming the guest pass or its fixed state.
+pub(crate) fn prepared_menu_variant(selector: u32) -> Result<Arc<[Vec<u32>; 2]>> {
+    with_state(|s| s.menu_variant_shaders.get(&selector).cloned().context("menu variant is not prepared"))
 }
 
 /// Drop cached Vulkan pipelines and pending draw leases while the device is idle.
