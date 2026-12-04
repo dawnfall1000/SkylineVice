@@ -250,8 +250,11 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
                 .ok_or_else(|| anyhow::anyhow!("register model does not know {}", i.name))?;
             if let Some(n) = smem_dwords(i, d) {
                 let out = (i.w[0] >> 6) & 0x7f;
+                // VCC is the architected s[106:107] pair. SMEM can write it
+                // directly; it is not a normal SGPR run crossing into specials.
+                let vcc = matches!((out, n), (106 | 107, 1) | (106, 2));
                 ensure!(
-                    (out + n <= 106 || (n == 1 && matches!(out, 106 | 107))) && out % n.min(4) == 0,
+                    vcc || (out + n <= 106 && out % n.min(4) == 0),
                     "pc-relative scalar load at {:#x} has an invalid destination run",
                     i.pc
                 );
