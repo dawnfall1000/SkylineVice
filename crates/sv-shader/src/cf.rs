@@ -1,6 +1,6 @@
 //! Program-control instructions (SOPP and the `s_waitcnt_*` SOPK forms). Branches are structural: the
 //! structurizer already turned them into SPIR-V control flow, so their instructions emit nothing here.
-use crate::api::{Stage, StageInput};
+use crate::api::Stage;
 use crate::ctx::Ctx;
 use crate::decode::{Enc, Inst};
 use crate::handlers::InstLower;
@@ -26,21 +26,24 @@ impl InstLower for Cf {
     fn name(&self) -> &'static str {
         "cf"
     }
-    fn claims(&self, i: &Inst, input: &StageInput<'_>) -> bool {
+    fn claims(&self, i: &Inst) -> bool {
         match i.enc {
             Enc::SOPP => {
                 i.name == "s_endpgm"
                     || i.name == "s_branch"
                     || i.name.starts_with("s_cbranch")
                     || NO_EFFECT.contains(&i.name)
-                    || (i.name == "s_barrier" && input.stage == Stage::Compute)
+                    || i.name == "s_barrier"
             }
             Enc::SOPK => i.name.starts_with("s_waitcnt"),
             _ => false,
         }
     }
-    fn lower(&self, cx: &mut Ctx<'_>, _idx: usize, i: &Inst) -> Result<()> {
+    fn lower(&self, cx: &mut Ctx<'_>, idx: usize, i: &Inst) -> Result<()> {
         if i.name == "s_barrier" {
+            if cx.input.stage != Stage::Compute {
+                return Err(cx.unsupported(idx, "s_barrier outside a compute stage (tessellation/GS barriers not lowered)"));
+            }
             cx.barrier();
         }
         Ok(())

@@ -21,7 +21,7 @@ pub fn coverage(input: &StageInput<'_>) -> Result<Vec<Unsupported>> {
     for b in &cfg.blocks {
         for idx in b.first..=b.last {
             let i = &prog.ins[idx];
-            if claimant(i, input).is_none() {
+            if claimant(i).is_none() {
                 out.push(Unsupported { pc: i.pc, enc: Some(i.enc), mnemonic: i.name, reason: "no handler claims it".into() });
             }
         }
@@ -36,7 +36,7 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
     for b in &cfg.blocks {
         for idx in b.first..=b.last {
             let i = &prog.ins[idx];
-            if claimant(i, input).is_none() {
+            if claimant(i).is_none() {
                 return Err(anyhow::Error::new(Unsupported {
                     pc: i.pc,
                     enc: Some(i.enc),
@@ -50,11 +50,16 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
     let mut notes = vec![];
     let wave = match opts.wave {
         WaveModel::Auto => {
-            let why: Vec<String> = HANDLERS.iter().filter_map(|h| h.wave_requirement(input, &prog)).collect();
-            if why.is_empty() {
+            // probe: run the entry state and every prepare on a throwaway context to collect wave requirements
+            let mut probe = Ctx::new(Builder::new(), input, &prog, WaveModel::Subgroup);
+            probe.init_entry()?;
+            for h in HANDLERS {
+                h.prepare(&mut probe, &prog).with_context(|| format!("{} prepare", h.name()))?;
+            }
+            if probe.workgroup_required.is_empty() {
                 WaveModel::Subgroup
             } else {
-                notes.push(format!("workgroup wave model: {}", why.join("; ")));
+                notes.push(format!("workgroup wave model: {}", probe.workgroup_required.join("; ")));
                 WaveModel::Workgroup
             }
         }
@@ -75,7 +80,10 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
     cx.notes.append(&mut notes);
     cx.init_entry()?;
     for h in HANDLERS {
-        h.prepare(&mut cx).with_context(|| format!("{} prepare", h.name()))?;
+        h.prepare(&mut cx, &prog).with_context(|| format!("{} prepare", h.name()))?;
+    }
+    if wave == WaveModel::Subgroup && !cx.workgroup_required.is_empty() {
+        anyhow::bail!("{}: exact Wave64 lane semantics required ({}) but the subgroup model was forced", input.key, cx.workgroup_required.join("; "));
     }
     let plan = if opts.structurize { structurize::plan(&cfg) } else { Plan::StateMachine("structurization disabled".into()) };
     match plan {
@@ -136,7 +144,7 @@ fn emit_block(cx: &mut Ctx<'_>, cfg: &Cfg, b: usize) -> Result<()> {
     for idx in blk.first..=blk.last {
         let i = cx.prog.ins[idx];
         cx.cur = idx;
-        let h = claimant(&i, cx.input).context("unclaimed instruction")?;
+        let h = claimant(&i).context("unclaimed instruction")?;
         h.lower(cx, idx, &i).with_context(|| format!("{}: lowering {} at {:#x}", h.name(), i.name, i.pc))?;
     }
     Ok(())

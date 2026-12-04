@@ -24,6 +24,8 @@ mod base_alu;
 mod cf;
 
 pub use api::*;
+/// Shared instruction-support knowledge (operand fields, wave-op lists) of the SR lowering.
+pub use sr::isa;
 pub use driver::{coverage, decode};
 pub use handlers::InstLower;
 

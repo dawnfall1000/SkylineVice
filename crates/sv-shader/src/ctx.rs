@@ -53,6 +53,8 @@ pub struct Ctx<'a> {
     pub notes: Vec<String>,
     /// Instruction index currently being lowered (diagnostics).
     pub cur: usize,
+    /// Set by `require_workgroup_wave` (reasons).
+    pub workgroup_required: Vec<String>,
     /// Handler scratch: arbitrary per-module state keyed by module name (avoids global state in handlers).
     pub scratch: HashMap<&'static str, Box<dyn std::any::Any>>,
 }
@@ -94,6 +96,7 @@ impl<'a> Ctx<'a> {
             builtins: HashMap::new(),
             notes: vec![],
             cur: 0,
+            workgroup_required: vec![],
             scratch: HashMap::new(),
         };
         let user = u32::from(input.user_sgprs);
@@ -479,6 +482,26 @@ impl<'a> Ctx<'a> {
     }
     pub fn lds_dwords(&self) -> u32 {
         if self.lds_used { self.lds_dwords.max(1) } else { 0 }
+    }
+    /// Request the Workgroup wave model (exact Wave64 lane semantics through workgroup memory). Only meaningful in
+    /// `prepare`; refused when the model was forced to Subgroup or the stage cannot use it.
+    pub fn require_workgroup_wave(&mut self, why: &str) -> Result<()> {
+        if self.wave == WaveModel::Workgroup {
+            return Ok(());
+        }
+        self.workgroup_required.push(why.to_string());
+        let c = self.input.compute.as_ref();
+        let lanes = c.map_or(0, |c| c.workgroup[0] * c.workgroup[1] * c.workgroup[2]);
+        anyhow::ensure!(
+            self.input.stage == crate::api::Stage::Compute && (1..=64).contains(&lanes),
+            "{}: needs exact Wave64 lane semantics ({why}) but the workgroup wave model only serves compute stages of <= 64 lanes",
+            self.input.key
+        );
+        Ok(())
+    }
+    /// Run `f` now, in the entry block (prepare runs after the entry state, so this is the prologue position).
+    pub fn prologue(&mut self, f: impl FnOnce(&mut Ctx<'a>) -> Result<()>) -> Result<()> {
+        f(self)
     }
     pub fn note(&mut self, s: impl Into<String>) {
         self.notes.push(s.into());

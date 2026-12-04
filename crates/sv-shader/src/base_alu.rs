@@ -2,7 +2,6 @@
 //! VOP1/VOP2/VOP3/VOP3P/VOPC including SDWA, input modifiers, output modifiers and clamp. No new semantics live
 //! here; x2's `alu` handler runs before this one and extends coverage. Cross-lane forms (DPP, readlane, permlane,
 //! writelane) belong to `wave` (x4) and are not claimed.
-use crate::api::StageInput;
 use crate::builder::op;
 use crate::ctx::{Ctx, EXEC, VCC};
 use crate::cpu::Cpu;
@@ -70,7 +69,7 @@ impl InstLower for BaseAlu {
     fn name(&self) -> &'static str {
         "base_alu"
     }
-    fn claims(&self, i: &Inst, _input: &StageInput<'_>) -> bool {
+    fn claims(&self, i: &Inst) -> bool {
         match i.enc {
             Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC => !i.name.starts_with("s_waitcnt") && salu_known(i.name),
             Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P | Enc::VOPC => valu_known(i),
