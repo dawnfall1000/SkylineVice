@@ -1,8 +1,7 @@
 //! Row 181's per-frame ProcessFeedbackBuffer and ComputeFeedbackList passes.
 //! CPU bindings are engine publications, never reads of console descriptors.
 use super::{GRID, MIPS, SIDE, TABLE, TABLE_BYTES, cell, get, grid_slot, terrain};
-use crate::startup_effect_readiness::PassStages;
-use crate::startup_output::startup_full_effect_mount::full_effects;
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_reader_chokes::startup_reader_deferred::{guest_thread_context, record};
 use crate::startup_reader_chokes::{self as chokes, ImageUse, NativeBinding, Recording};
 use crate::startup_row181_terrain_consumers::binding;
@@ -43,32 +42,31 @@ pub(super) fn retire() -> bool {
     live
 }
 
-fn recipe(list: bool, selector: usize) -> Result<Arc<Recipe>> {
-    // 0643D935 publishes this technique slot; 0354A9C4/AC6B pick row
-    // offsets +0x30/+0x48 (relative to the technique's first pass row).
-    ensure!(
-        selector == 1,
-        "terrain feedback selector changed: {selector}"
-    );
+/// Build both recipes before the full FXDB is published. Publish neither until
+/// both have passed the reflection checks and created a VkPipeline.
+pub(super) fn prebuild(db: &EffectReadiness) -> Result<()> {
+    let prepared = [Some(build_recipe(db, false)?), Some(build_recipe(db, true)?)];
+    let mut recipes = RECIPES.lock().ok().context("terrain feedback recipe cache poisoned")?;
+    ensure!(recipes.iter().all(Option::is_none), "terrain feedback recipes already prebuilt");
+    *recipes = prepared;
+    Ok(())
+}
+
+fn build_recipe(db: &EffectReadiness, list: bool) -> Result<Arc<Recipe>> {
+    // 0643D935 publishes technique feedback. 0354A9C4/AC6B pick rows
+    // +0x30/+0x48 relative to its first pass row.
     let index = usize::from(list);
-    if let Some(p) = RECIPES
-        .lock()
-        .ok()
-        .context("terrain feedback recipe cache poisoned")?[index]
-        .clone()
-    {
-        return Ok(p);
-    }
-    let full = full_effects()?;
-    let db = full.prepare_effect(EFFECT)?;
     let effect = db.effect(EFFECT).context("terrain effect missing")?;
+    ensure!(effect.techniques.iter().any(|t| t.ordinal == 1
+        && crate::startup_effect_db::name_hash(&db.catalog().bytes()[t.name.clone()]) == 0xf435_a83b),
+        "terrain feedback technique identity changed");
     let pass = effect
-        .pass(selector, index + 2)
+        .pass(1, index + 2)
         .context("terrain feedback variation missing")?;
     let PassStages::Compute(id) = pass.stages else {
         anyhow::bail!("terrain feedback pass is not compute")
     };
-    let input = sv_shader::fxdb::pass_stage_input(&db, &pass.stages, id)?;
+    let input = sv_shader::fxdb::pass_stage_input(db, &pass.stages, id)?;
     let expected = if list {
         (2690, 0x29d2_a1e4_ce05_9750)
     } else {
@@ -161,12 +159,14 @@ fn recipe(list: bool, selector: usize) -> Result<Arc<Recipe>> {
         stride_offset,
         push_bytes: (lower.push.dwords * 4) as usize,
     });
-    Ok(RECIPES
-        .lock()
-        .ok()
-        .context("terrain feedback recipe cache poisoned")?[index]
-        .get_or_insert(recipe)
-        .clone())
+    Ok(recipe)
+}
+
+fn recipe(list: bool, selector: usize) -> Result<Arc<Recipe>> {
+    ensure!(selector == 1, "terrain feedback selector changed: {selector}");
+    RECIPES.lock().ok().context("terrain feedback recipe cache poisoned")?[usize::from(list)]
+        .clone()
+        .context("terrain feedback recipes were not prebuilt at FXDB mount")
 }
 
 fn memory_barrier(rec: &Recording<'_>, before: bool) {
@@ -393,10 +393,15 @@ unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Resu
                 rec.device.cmd_dispatch(rec.command, x, y, z);
             }
             memory_barrier(rec, false);
+            let tag = if list { "terrain_feedback_list" } else { "terrain_feedback_process" };
+            super::trace_recorded(site, tag, ctx, rec.frame, side, mips);
             Ok(())
         })?,
         "terrain feedback has no owning recording"
     );
+    // The early producer cut skips the stock writes at AB68/AE12. Reissue
+    // their engine work bit only once recording actually owns the dispatch.
+    unsafe { super::put(ctx + super::WORK, 1u8) };
     Ok(1)
 }
 
