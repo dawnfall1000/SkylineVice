@@ -18,7 +18,7 @@
 
 use super::model::*;
 use crate::reflect::Reflection;
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BinOp {
@@ -274,6 +274,15 @@ impl Lowerer<'_> {
             byte = x.add(byte, v);
         }
         if let BufferData::Format { comps, d16, hi_single } = b.data {
+            // The only formatted operation reflected as an SSBO is an
+            // engine-witnessed R8_UINT packed byte buffer. Preserve its one
+            // byte per element without a Vulkan texel-buffer size limit.
+            if self.refl.bindings[res].kind == crate::api::DescKind::StorageBuffer {
+                ensure!(comps == 1 && !d16 && !hi_single && !b.offen && b.offset == 0 && b.soffset == 128,
+                    "packed R8_UINT buffer needs scalar zero-offset format_x");
+                let elem = index.context("packed R8_UINT access without an element index")?;
+                return self.access(x.0, res, b.kind, &BufferData::Byte { signed: false, d16: D16::No }, elem, b.vdata, false);
+            }
             return self.texel_format(x.0, res, b, comps, d16, hi_single, index, byte);
         }
         if let Some(i) = index {

@@ -1040,7 +1040,7 @@ fn f32_bytes(values: &[f32]) -> Vec<u8> {
 }
 
 /// Stream 0 of the engine vertex table as a native slice (CPU bytes are uploaded).
-unsafe fn stream_zero(image: usize, ctx: usize, stride: u32) -> Result<BufferSlice> {
+unsafe fn stream_zero(image: usize, ctx: usize, stride: u32, attributes: &[(u32, vk::Format, u32)]) -> Result<BufferSlice> {
     unsafe {
         let count = rd::<u32>(ctx + CTX_STREAM_COUNT);
         ensure!(count == 1, "draw expects one vertex stream, the context has {count}");
@@ -1049,8 +1049,14 @@ unsafe fn stream_zero(image: usize, ctx: usize, stride: u32) -> Result<BufferSli
         let word = rd::<u64>(ctx + CTX_STREAM_WORDS);
         let (offset, record_stride) = (word >> 32, (word & 0x3FFF) as u32);
         ensure!(record_stride == stride, "stream stride {record_stride} disagrees with the vertex recipe stride {stride}");
-        if let Ok(Some(NativeBinding::Buffer { buffer, offset: base, range, shader_offset, lease, .. })) =
-            chokes::resolve_binding(image, record)
+        #[cfg(not(reader_chokes_fixture))]
+        if let Some(native) = crate::startup_row181_vertices::draw_stream_zero(image, record)? {
+            ensure!(offset == 0 && stride == native.stride && attributes == [(0, native.format, 0)],
+                "pipeline vertex layout does not match the row 181 vertex declaration");
+            return Ok(native.slice());
+        }
+        if let Some(NativeBinding::Buffer { buffer, offset: base, range, shader_offset, lease, .. }) =
+            chokes::resolve_binding(image, record)?
         {
             ensure!(shader_offset == 0, "native vertex stream with a shader offset");
             ensure!(offset <= range, "stream offset outside its native buffer");
@@ -1225,7 +1231,7 @@ fn reader_pipeline_provider(request: &PipelineRequest<'_>, device: &Device) -> R
             }
         }
     }
-    let vertices = unsafe { stream_zero(request.image, request.ctx, stride)? };
+    let vertices = unsafe { stream_zero(request.image, request.ctx, stride, &key.state.attributes)? };
     let lease: Lease = Arc::new((set.clone(), lowered.clone(), leases));
     Ok(Some(NativePipeline {
         pipeline: set.pipeline,

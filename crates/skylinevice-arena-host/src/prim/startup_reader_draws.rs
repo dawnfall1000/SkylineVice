@@ -781,6 +781,15 @@ unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
             false
         }
     };
+    #[cfg(not(reader_chokes_fixture))]
+    let row181_vertex = if unsafe { rd::<u32>(ctx + 0x123C0) } != 0 {
+        let shell = unsafe { rd::<usize>(ctx + 0x122B0) };
+        let vertex = crate::startup_row181_vertices::draw_stream_zero(image, shell)?;
+        native_needed |= vertex.is_some();
+        vertex
+    } else {
+        None
+    };
     let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
     let mut slots = Vec::new();
     if pass != 0 {
@@ -941,6 +950,14 @@ unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
     chokes::with_recording(image, &mut |rec| {
         let pipeline = select_pipeline(&request, rec.device)?;
         let built = unsafe { build_draw(image, &request, pipeline, index_binding.clone(), &attachment_images) }?;
+        #[cfg(not(reader_chokes_fixture))]
+        if let Some(vertex) = &row181_vertex {
+            ensure!(matches!(request.call, DrawCall::Auto { vertex_count, first_vertex, .. }
+                if u64::from(first_vertex) + u64::from(vertex_count) <= u64::from(vertex.vertex_count)),
+                "row 181 vertex record 0 has an unknown draw topology or range");
+            ensure!(built.vertex.iter().any(|(binding, slice)| *binding == 0 && slice.buffer == vertex.buffer()),
+                "row 181 vertex record 0 pipeline did not bind its native vertex buffer");
+        }
         let _extent = unsafe { record_draw(rec, image, ctx, &built)? };
         Ok(())
     })?;

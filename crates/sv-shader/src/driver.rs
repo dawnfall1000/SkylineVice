@@ -31,6 +31,12 @@ pub fn coverage(input: &StageInput<'_>) -> Result<Vec<Unsupported>> {
 }
 
 pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
+    lower_with_reflection(input, opts, &Default::default())
+}
+
+pub(crate) fn lower_with_reflection(
+    input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions,
+) -> Result<Lowered> {
     let decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
     let (prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
     let cfg = cfg::build(&prog).with_context(|| format!("control flow of {}", input.key))?;
@@ -54,6 +60,7 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
         WaveModel::Auto => {
             // probe: run the entry state and every prepare on a throwaway context to collect wave requirements
             let mut probe = Ctx::new(Builder::new(), input, &prog, WaveModel::Subgroup);
+            probe.reflection_options = reflection.clone();
             probe.init_entry()?;
             for h in HANDLERS {
                 h.prepare(&mut probe, &prog).with_context(|| format!("{} prepare", h.name()))?;
@@ -77,6 +84,7 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
     }
     let mut cx = Ctx::new(b, input, &prog, wave);
     cx.native_image_query_lod = opts.native_image_query_lod;
+    cx.reflection_options = reflection.clone();
     cx.notes.append(&mut notes);
     cx.init_entry()?;
     if cx.projects_wave() {

@@ -20,8 +20,8 @@ SysV exports (statuses are u32):
   refuse(image, cut, guard, value): typed refusal log for a failed bridge
       guard (cut 1 generated, 2 authored); the bridge then executes its UD2.
       Consumer, retire and reset refusals are logged by their own exports.
-  status(image, record, shell): 0 = stock; nonzero fences the legacy draw
-      reader at ELF 0120E17A (only called for records 0B423800..0B4238F0).
+  status(image, record, shell): 0 = stock; 0x10000 | stride = native record
+      0; all other statuses fence the legacy draw reader at ELF 0120E17A.
   retire(image, ordinal, current_slot): 0 = stock, 1 = native handled,
       other = refuse. Either way the original load then runs, so the real CPU
       shell destructor (generated) or the null-slot skip (authored) is stock.
@@ -287,7 +287,7 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
         (G_DESC_10, "488b4910"), (G_DESC_18, "488b4918"), (G_HOST, "89c1")))
     fragment.extend(t.finish())
 
-    # --- First consumer: refuse the legacy record+8 dereference for natives.
+    # --- First consumer: substitute native stride for the null console field.
     site, original, rejoin = CONSUMER
     t = begin(site, original)
     t.code = bytearray()                # RCX/RDX/flags are dead at this cut.
@@ -302,7 +302,17 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
     t.emit("4c89f6498b5608")            # rsi = record, rdx = current shell
     t.call("status")
     t.emit("85c0")
-    t.rel("0f85", "reject")
+    t.rel("0f84", "stock_consumer")
+    t.emit("3d01000100")             # eax >= 0x10001
+    t.rel("0f82", "reject")
+    t.emit("3dff0f0100")             # eax <= 0x10fff
+    t.rel("0f87", "reject")
+    t.emit("4c8b9c2400020000"       # r11 = saved register frame
+           "49894330")              # saved RDX = encoded stride
+    t.restore()
+    t.emit("498b4e08")              # RCX = CPU shell; AL (TLS cache flag) is untouched
+    t.resume(rejoin)                 # stock AND EDX,0xfff; stores/cache/draw remain
+    t.at("stock_consumer")
     t.restore()
     t.replay()
     fragment.extend(t.finish())

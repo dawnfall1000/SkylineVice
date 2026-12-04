@@ -706,6 +706,12 @@ impl Reflection {
     }
 }
 
+/// Engine-witnessed storage view formats which do not need formatless access.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StorageImageFormat {
+    Rg32Uint,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ReflectOptions {
     /// Read-only constant buffers read only by `s_buffer_load` become uniform buffers instead of
@@ -714,6 +720,10 @@ pub struct ReflectOptions {
     /// Numeric class of a storage/sampled image or texel buffer where the instruction stream does not say
     /// (loads/stores), keyed by `Origin::key()`.
     pub comp_hints: BTreeMap<String, Comp>,
+    /// Storage-only SPIR-V image formats keyed by `Origin::key()`.
+    pub storage_formats: BTreeMap<String, StorageImageFormat>,
+    /// Typed R8_UINT MUBUF access on an engine-owned packed byte SSBO.
+    pub packed_r8_uint: BTreeSet<String>,
 }
 
 // ------------------------------------------------------------------------------------------- the analysis
@@ -1184,7 +1194,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             });
         } else {
             let read_only = !(a.writes || a.atomics);
-            let kind = if a.texel {
+            let packed_r8 = a.texel && opts.packed_r8_uint.contains(&key);
+            let kind = if packed_r8 {
+                DescKind::StorageBuffer
+            } else if a.texel {
                 DescKind::TexelBuffer { storage: !read_only, comp: opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float) }
             } else if opts.prefer_uniform && read_only && a.scalar_buffer && !a.vector_access {
                 DescKind::UniformBuffer
@@ -1197,8 +1210,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 writable: !read_only,
                 want,
                 first_pc: a.first_pc,
-                needs_stride: a.idxen,
-                format_from_binding: a.texel,
+                needs_stride: a.idxen && !packed_r8,
+                format_from_binding: a.texel && !packed_r8,
                 sampler: None,
                 compare: false,
                 unnormalized: false,

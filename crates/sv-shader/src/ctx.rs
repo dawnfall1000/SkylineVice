@@ -63,6 +63,7 @@ pub struct Ctx<'a> {
     arm_vars: HashMap<u32, u32>,
     // registries
     pub descriptors: Vec<Descriptor>,
+    pub(crate) reflection_options: crate::reflect::ReflectOptions,
     desc_vars: BTreeMap<(String, String), (u32, u32)>,
     pub push_fields: Vec<PushField>,
     push_dwords: u32,
@@ -114,6 +115,7 @@ impl<'a> Ctx<'a> {
             arm: None,
             arm_vars: HashMap::new(),
             descriptors: vec![],
+            reflection_options: Default::default(),
             desc_vars: BTreeMap::new(),
             push_fields: vec![],
             push_dwords: 0,
