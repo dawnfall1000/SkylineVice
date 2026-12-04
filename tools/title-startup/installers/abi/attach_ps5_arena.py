@@ -60,6 +60,7 @@ from installers.sched.attach_ps5_row180_c08fix import install_row180_c08fix
 from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, install_row180_ph_g5
 from installers.sched.attach_ps5_c25_post_admission import EXPORTS as C25_POST_ADMISSION, install_c25_post_admission
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
+from installers.sched.attach_ps5_regular_owner_retire import EXPORTS as REGULAR_OWNER_RETIRE, install_regular_owner_retire
 from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
 from installers.vkcore.attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
@@ -653,6 +654,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + GRID_ROOTS
         + (HEAP_SLAB if arm_heap_slab else ())  # append; keep existing IAT ordinals
         + C25_POST_ADMISSION  # append; keep existing IAT ordinals
+        + REGULAR_OWNER_RETIRE  # r32-y4; append; keep existing IAT ordinals
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4804,6 +4806,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_regular_decoration_mode(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     if arm_heap_slab:
         install_heap_slab(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_viewlists(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
