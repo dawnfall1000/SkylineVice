@@ -164,11 +164,11 @@ pub(crate) fn derivative_free_sample(name: &str) -> bool {
 }
 
 pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<Projection> {
-    prove_shape_why(stage, wave32, prog).ok()
+    prove_shape_why(stage, wave32, prog, false).ok()
 }
 
 /// As `prove_shape`, with the exact refusal (instruction index, reason).
-pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Result<Projection, (usize, String)> {
+pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program, allow_quad_loops: bool) -> Result<Projection, (usize, String)> {
     let none = |idx: usize, why: &str| -> Result<Projection, (usize, String)> { Err((idx, why.to_string())) };
     // The register audit only uses lexical instruction order. Erased skips are proven in `exec`.
     let Some(end) = prog.ins.iter().position(|i| i.name == "s_endpgm") else {
@@ -288,7 +288,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         exec = Some(if let Some(entry) = body_entry {
             crate::exec::plan_after_ngg(prog, end, entry, &spills)?
         } else {
-            crate::exec::plan(prog, end, span, stage != Stage::Compute, entry_all)?
+            crate::exec::plan(prog, end, span, stage != Stage::Compute, entry_all, allow_quad_loops)?
         });
     }
     if !uniform_pending.is_empty() {
@@ -351,7 +351,7 @@ pub fn exec_trace_public(stage: Stage, prog: &Program) -> Vec<String> {
 
 /// Dev-tool entry (`exec_probe`, r38-e1): summary of the proven projection's branch plan and spill-bank cover.
 pub fn exec_summary_public(stage: Stage, prog: &Program) -> Option<String> {
-    let p = prove_shape_why(stage, false, prog).ok()?;
+    let p = prove_shape_why(stage, false, prog, true).ok()?;
     let e = p.exec.as_ref()?;
     Some(format!("{}; lane-covered spill banks {:?}", e.summary(), e.covered_banks))
 }
@@ -363,7 +363,7 @@ pub(crate) fn wqm_span(stage: Stage, prog: &Program, end: usize) -> Option<crate
 
 /// Dev-tool entry (`exec_probe`): the projection verdict for a decoded program, as a plain string.
 pub fn prove_shape_why_public(stage: Stage, wave32: bool, prog: &Program) -> Result<(), String> {
-    prove_shape_why(stage, wave32, prog)
+    prove_shape_why(stage, wave32, prog, true)
         .map(|_| ())
         .map_err(|(idx, why)| format!("{:#x}: {why}", prog.ins.get(idx).map_or(0, |i| i.pc)))
 }
@@ -382,6 +382,24 @@ mod tests {
                 .collect::<Vec<_>>(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn quad_derivative_loop_requires_opt_in_and_keeps_exited_coordinates() {
+        let mut words = [
+            0xbe8c_047e, 0xbefe_0a7e, // save EXEC; expand to WQM
+            0x7e04_0300, 0x7e06_0301, // initialize v2, v3 in every quad lane
+            0x7da8_0285, 0xbf88_0004, // header: narrow EXEC; leave when EXEC=0
+            0x4a02_0281, 0xf080_0f09, 0x0040_0402, // increment; sample v[2:3]
+            0xbf82_fffa, 0xbefe_040c, 0xbf81_0000, // back edge; restore; end
+        ];
+        let p = shape(&words);
+        assert!(prove_shape(Stage::Pixel, false, &p).is_none());
+        let plan = prove_shape_why(Stage::Pixel, false, &p, true).unwrap().exec.unwrap();
+        assert!(plan.loops[&4].quad_convergent);
+        words[3] = 0xbf80_0000; // the never-active neighbour would not have a known v3
+        let reason = prove_shape_why(Stage::Pixel, false, &shape(&words), true).err().unwrap().1;
+        assert!(reason.contains("coordinate v3 has no proven full-quad definition"), "{reason}");
     }
 
     #[test]

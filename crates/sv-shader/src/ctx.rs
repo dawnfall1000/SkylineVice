@@ -43,6 +43,8 @@ pub(crate) struct LoopIds {
     pub post: Option<u32>,
     #[allow(dead_code)]
     pub back: usize,
+    /// Per-invocation loop reachability, separate from the architectural EXEC register.
+    pub live_var: Option<u32>,
 }
 
 pub struct Ctx<'a> {
@@ -96,6 +98,7 @@ pub struct Ctx<'a> {
     pub cur: usize,
     /// The caller attests the native LOD query contract on the target device and bindings.
     pub(crate) native_image_query_lod: bool,
+    pub(crate) allow_quad_loops: bool,
     /// Set by `require_workgroup_wave` (reasons).
     pub workgroup_required: Vec<String>,
     /// Handler scratch: arbitrary per-module state keyed by module name (avoids global state in handlers).
@@ -146,6 +149,7 @@ impl<'a> Ctx<'a> {
             notes: vec![],
             cur: 0,
             native_image_query_lod: false,
+            allow_quad_loops: false,
             workgroup_required: vec![],
             scratch: HashMap::new(),
         };
@@ -410,6 +414,10 @@ impl<'a> Ctx<'a> {
         self.projection.plan.as_ref().and_then(|p| p.exec.as_ref())
     }
 
+    pub(crate) fn in_fragment_quad_loop(&self) -> bool {
+        self.loop_ids.last().is_some_and(|l| l.live_var.is_some())
+    }
+
     /// r38-e1 plan steps that precede the instruction's own lowering: arm predicate selection, predicated branch
     /// conditions, the unreachable kill-exit tail, quad re-expansion and split mask-word copies. `true` = consumed.
     fn lower_exec_plan_step(&mut self, idx: usize, i: &Inst) -> bool {
@@ -443,8 +451,16 @@ impl<'a> Ctx<'a> {
             return true;
         }
         if let Some(ld) = loop_def {
-            // per-lane loop (r44-k3): inside a predicated arm the whole loop is guarded by the arm predicate
-            let post = self.arm.map(|a| {
+            let live_var = ld.quad_convergent.then(|| {
+                let active = self.lane_active();
+                let active = self.b.bool_u(active);
+                let var = self.b.func_var(self.b.t_u32, None);
+                self.b.store(var, active);
+                var
+            });
+            // A quad loop must not be guarded by a per-invocation branch: excluded lanes still supply
+            // coordinates to their neighbours. A normal loop keeps its original arm guard.
+            let post = self.arm.filter(|_| live_var.is_none()).map(|a| {
                 let (m, body) = (self.b.id(), self.b.id());
                 self.b.selection_merge(m);
                 self.b.cond_branch(a, body, m);
@@ -454,14 +470,41 @@ impl<'a> Ctx<'a> {
             let (hdr, bl, cont, merge) = (self.b.id(), self.b.id(), self.b.id(), self.b.id());
             self.b.branch(hdr);
             self.b.label(hdr);
-            self.b.loop_merge(merge, cont);
-            self.b.branch(bl);
+            if let Some(var) = live_var {
+                let live = self.b.load(self.b.t_u32, var);
+                let live = self.b.to_bool(live);
+                let any = self.b.emit(op::GROUP_NON_UNIFORM_QUAD_ANY_KHR, self.b.t_bool, &[live]);
+                self.b.loop_merge(merge, cont);
+                self.b.cond_branch(any, bl, merge);
+            } else {
+                self.b.loop_merge(merge, cont);
+                self.b.branch(bl);
+            }
             self.b.label(bl);
-            self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back });
+            self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back, live_var });
+        }
+        let quad_live = self.loop_ids.last().and_then(|l| l.live_var);
+        if let Some(var) = quad_live {
+            let live = self.b.load(self.b.t_u32, var);
+            let live = self.b.to_bool(live);
+            self.arm = Some(match self.arm {
+                Some(arm) => self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[arm, live]),
+                None => live,
+            });
         }
         if let Some(bd) = break_def {
             // conditional branch out of the loop: taken when its condition holds for this invocation
             let taken = self.branch_taken(bd.src, bd.jump_nz);
+            if let Some(var) = quad_live {
+                // The proof requires a top-level test of EXEC=0 (or an identical mask). No loop
+                // exit branch is emitted here: turn off this lane before any later register write.
+                let live = self.b.load(self.b.t_u32, var);
+                let one = self.b.ku(1);
+                let keep = self.b.bin(op::BITWISE_XOR, taken, one);
+                let keep = self.b.bin(op::BITWISE_AND, live, keep);
+                self.b.store(var, keep);
+                return true;
+            }
             let mut c = self.b.to_bool(taken);
             if let Some(a) = self.arm {
                 c = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, c]);
@@ -484,7 +527,15 @@ impl<'a> Ctx<'a> {
                 self.projection_failure("loop back edge outside a loop");
                 return true;
             };
-            if let Some(bd) = back_def.and_then(|d| d.cond) {
+            if let Some(var) = l.live_var {
+                // All quad lanes take the continue edge. Use EXEC as a sticky vote at the next
+                // header, so even an unconditional RDNA back edge makes no extra empty iteration.
+                let live = self.b.load(self.b.t_u32, var);
+                let exec = self.mask_bit(EXEC);
+                let next = self.b.bin(op::BITWISE_AND, live, exec);
+                self.b.store(var, next);
+                self.b.branch(l.cont);
+            } else if let Some(bd) = back_def.and_then(|d| d.cond) {
                 let taken = self.branch_taken(bd.src, bd.jump_nz);
                 let c = self.b.to_bool(taken);
                 self.b.cond_branch(c, l.cont, l.merge);
@@ -1025,8 +1076,11 @@ impl<'a> Ctx<'a> {
         // also supports numeric mask observations that a projection can't.
         let exact_compute_fits = stage == crate::api::Stage::Compute && (1..=64).contains(&self.compute_lanes());
         if self.wave == WaveModel::Subgroup && !exact_compute_fits && (!self.wave32 || stage == crate::api::Stage::Pixel) {
-            self.projection.plan = crate::wave::prove_shape(stage, self.wave32, self.prog)
-                .filter(|plan| !self.wave32 || plan.wqm.is_some());
+            self.projection.plan = if self.allow_quad_loops {
+                crate::wave::prove_shape_why(stage, self.wave32, self.prog, true).ok()
+            } else {
+                crate::wave::prove_shape(stage, self.wave32, self.prog)
+            }.filter(|plan| !self.wave32 || plan.wqm.is_some());
         }
         match self.wave {
             WaveModel::Workgroup => {

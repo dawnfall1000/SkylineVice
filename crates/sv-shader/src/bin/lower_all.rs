@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! lower_all [--manifest <tsv>] [--out <dir>] [--report <tsv>] [--jobs N] [--filter <substr>] [--limit N]
-//!           [--interp] [--spirv-val <path>] [--target-env vulkan1.3]
+//!           [--interp] [--spirv-val <path>] [--target-env vulkan1.3] [--fragment-quad-control]
 //! ```
 //! Per program: decode (strict RDNA2 decoder + reachability), static opcode gaps against the interpreter tables,
 //! lowering through `harness::adapter::lower`, built-in SPIR-V structural check, external `spirv-val` (when
@@ -18,7 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use sv_shader::StageKey;
 use sv_shader::decode::decode_program_general;
-use sv_shader::harness::adapter::{LowerInput, lower_with};
+use sv_shader::harness::adapter::{LowerInput, lower_with_options};
 use sv_shader::harness::refinterp::{self, Env, Outcome, SparseMem};
 use sv_shader::harness::sga::{Sga, Stage};
 use sv_shader::harness::spvcheck::{self, ExtResult};
@@ -34,6 +34,7 @@ struct Args {
     spirv_val: Option<PathBuf>,
     target_env: String,
     single_sample_adjust: bool,
+    fragment_quad_control: bool,
 }
 
 fn parse_args() -> Result<Args> {
@@ -48,6 +49,7 @@ fn parse_args() -> Result<Args> {
         spirv_val: spvcheck::find_spirv_val(),
         target_env: "vulkan1.3".into(),
         single_sample_adjust: false,
+        fragment_quad_control: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -61,6 +63,7 @@ fn parse_args() -> Result<Args> {
             "--limit" => a.limit = val()?.parse()?,
             "--interp" => a.interp = true,
             "--single-sample-adjust" => a.single_sample_adjust = true,
+            "--fragment-quad-control" => a.fragment_quad_control = true,
             "--spirv-val" => a.spirv_val = Some(val()?.into()),
             "--target-env" => a.target_env = val()?,
             other => bail!("unknown argument {other}"),
@@ -184,13 +187,17 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         let vertex = e.vertex.as_ref().map(|(_, p)| fs::read(p)
             .with_context(|| format!("paired VS {}", p.display()))).transpose()?;
         let vertex = vertex.as_deref().map(Sga::parse).transpose()?;
-        lower_with(&LowerInput {
+        lower_with_options(&LowerInput {
             key: StageKey { family: e.family, ordinal: e.ordinal },
             program_name: &e.program,
             header: sga.header,
             code: sga.code,
             vertex_header: e.vertex.as_ref().zip(vertex.as_ref()).map(|((ord, _), v)| (*ord, v.header)),
-        }, a.single_sample_adjust)
+        }, sv_shader::Options {
+            single_sample_adjust_ballot: a.single_sample_adjust,
+            fragment_quad_control: a.fragment_quad_control,
+            ..Default::default()
+        })
     })();
     let (lower_s, spv_bytes, chk, val, reflection, workgroup);
     match lowered {
@@ -204,7 +211,12 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
                 }
                 text
             }).collect();
-            reflection = format!("push={}d; in={}; out={}; descriptors=[{}]",
+            let requires = if l.requires_fragment_quad_control {
+                "; requires=shaderQuadControl+shaderMaximalReconvergence"
+            } else {
+                ""
+            };
+            reflection = format!("push={}d; in={}; out={}; descriptors=[{}]{requires}",
                 l.push.dwords, l.inputs.len(), l.outputs.len(), descs.join(","));
             workgroup = l.workgroup.map_or_else(|| "-".into(), |[x, y, z]| format!("{x}x{y}x{z}"));
             let bytes = spvcheck::bytes_from_words(&l.spirv);

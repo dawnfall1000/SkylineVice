@@ -160,8 +160,15 @@ pub mod op {
     pub const GROUP_NON_UNIFORM_SHUFFLE_XOR: u16 = 346;
     pub const GROUP_NON_UNIFORM_QUAD_BROADCAST: u16 = 365;
     pub const GROUP_NON_UNIFORM_QUAD_SWAP: u16 = 366;
+    pub const GROUP_NON_UNIFORM_QUAD_ANY_KHR: u16 = 5111;
     pub const TERMINATE_INVOCATION: u16 = 4416;
     pub const DEMOTE_TO_HELPER_INVOCATION: u16 = 5380;
+}
+
+pub(crate) mod execution_mode {
+    pub const QUAD_DERIVATIVES_KHR: u32 = 5088;
+    pub const REQUIRE_FULL_QUADS_KHR: u32 = 5089;
+    pub const MAXIMALLY_RECONVERGES_KHR: u32 = 6023;
 }
 
 /// SPIR-V enumerants used across modules.
@@ -242,6 +249,7 @@ pub mod cap {
     pub const GROUP_NON_UNIFORM_SHUFFLE: u32 = 65;
     pub const GROUP_NON_UNIFORM_SHUFFLE_RELATIVE: u32 = 66;
     pub const GROUP_NON_UNIFORM_QUAD: u32 = 68;
+    pub const QUAD_CONTROL_KHR: u32 = 5087;
     pub const DENORM_FLUSH_TO_ZERO: u32 = 4465;
     pub const SIGNED_ZERO_INF_NAN_PRESERVE: u32 = 4466;
     pub const DEMOTE_TO_HELPER_INVOCATION: u32 = 5379;

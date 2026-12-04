@@ -33,18 +33,18 @@ pub(crate) use plan::lane_facts;
 /// structured planner of `plan` (erase / per-lane or uniform arm predication / kill exits, r38-e1). Compute stages
 /// keep the erase-only proof: their wave-any branches have the exact workgroup Wave64 model instead.
 /// `entry_all`: every invocation starts active (the entry EXEC bit is 1 in every invocation; not a pixel stage).
-pub(crate) fn plan(prog: &Program, end: usize, wqm: Option<WqmSpan>, predicate: bool, entry_all: bool) -> Result<ExecPlan, (usize, String)> {
+pub(crate) fn plan(prog: &Program, end: usize, wqm: Option<WqmSpan>, predicate: bool, entry_all: bool, allow_quad_loops: bool) -> Result<ExecPlan, (usize, String)> {
     match prove(prog, end, wqm) {
         Ok(()) => Ok(ExecPlan::erase_all(prog, end)),
         Err(e) if !predicate => Err(e),
-        Err(_) => plan::build(prog, end, wqm, entry_all),
+        Err(_) => plan::build(prog, end, wqm, entry_all, allow_quad_loops),
     }
 }
 
 /// r47-n1: the planner walk itself (also when `prove` would erase every skip), for proofs only the walk makes
 /// (uniform `v_readfirstlane_b32` reads).
 pub(crate) fn plan_walk(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Result<ExecPlan, (usize, String)> {
-    plan::build(prog, end, wqm, entry_all)
+    plan::build(prog, end, wqm, entry_all, false)
 }
 
 /// Spill banks whose ordinary reads the EXEC lane-set walk proves (`ExecPlan::covered_banks`).
@@ -54,7 +54,7 @@ pub(crate) fn spill_cover(prog: &Program, end: usize, wqm: Option<WqmSpan>, entr
 
 /// Dev trace (`exec_probe`): the planner's predicated branches and why each was not erased.
 pub(crate) fn plan_trace(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: bool) -> Vec<String> {
-    plan::build_traced(prog, end, wqm, entry_all, true).1
+    plan::build_traced(prog, end, wqm, entry_all, true, true).1
 }
 
 // ---------------------------------------------------------------------------------------------------------------
