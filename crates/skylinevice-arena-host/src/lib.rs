@@ -295,6 +295,13 @@ mod startup_reader_pipelines;
 mod startup_sv_pixel_binding;
 #[path = "prim/startup_terrain_raster.rs"]
 mod startup_terrain_raster;
+// r54-p7: slot entries of native (passtables) linked passes, and the water draw providers.
+#[path = "prim/startup_native_pass_slots.rs"]
+mod startup_native_pass_slots;
+#[path = "prim/startup_water_draws.rs"]
+mod startup_water_draws;
+#[path = "prim/startup_ctx_interface.rs"]
+mod startup_ctx_interface;
 #[path = "ui/startup_menu_variant_layout.rs"]
 mod startup_menu_variant_layout;
 #[path = "abi/startup_heap_slab_retire.rs"]
