@@ -209,14 +209,9 @@ unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Resu
         if groups[0] == 0 || (state == 0 && terrain::terrain_paged_image(image)?.is_none()) {
             return Ok(0);
         }
-        let owner = unsafe { cell::<usize>(image, 0x0C36_C2D0) };
-        let effect = unsafe { cell::<usize>(image, 0x0C36_C310) };
-        let row = unsafe { cell::<u8>(image, 0x0C36_C318) };
-        let operation = if site == 0x0354_D6F4 { "remap" } else { "update" };
-        anyhow::bail!(
-            "terrain indirection {operation} {site:08x} has no verified native pipeline: batch={batch:#x} count={} image={owner:#x} effect={effect:#x} selector={row}",
-            groups[0]
-        );
+        // r51-s7: native FXDB 2691..2694 dispatches over the paged image; status 1 skips
+        // the stock loop (thunk resumes at 0354E09B / 0354E601).
+        return unsafe { super::indirection::dispatch(image, batch, groups[0], site) };
     }
     if state == 0 {
         return Ok(0);

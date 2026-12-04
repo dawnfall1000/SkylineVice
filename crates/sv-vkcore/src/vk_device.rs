@@ -456,7 +456,11 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .shader_storage_image_extended_formats(
                 features.features.shader_storage_image_extended_formats == vk::TRUE,
             )
-            .sampler_anisotropy(features.features.sampler_anisotropy == vk::TRUE);
+            .sampler_anisotropy(features.features.sampler_anisotropy == vk::TRUE)
+            // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
+            .shader_storage_image_array_dynamic_indexing(
+                features.features.shader_storage_image_array_dynamic_indexing == vk::TRUE,
+            );
         if relative_present_timing.is_ok() && timing.relative_time() == vk::FALSE {
             relative_present_timing = Err("Vulkan device does not support presentAtRelativeTime");
         }
@@ -472,7 +476,11 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             && ray_pipeline.ray_tracing_pipeline != 0;
         let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
             .timeline_semaphore(true)
-            .buffer_device_address(buffer_address);
+            .buffer_device_address(buffer_address)
+            .runtime_descriptor_array(v12.runtime_descriptor_array != 0)
+            .shader_storage_image_array_non_uniform_indexing(
+                v12.shader_storage_image_array_non_uniform_indexing != 0,
+            );
         let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
             .synchronization2(true)
             .dynamic_rendering(true);
