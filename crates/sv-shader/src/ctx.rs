@@ -954,6 +954,10 @@ impl<'a> Ctx<'a> {
     pub fn lds_dwords(&self) -> u32 {
         if self.lds_used { self.lds_dwords.max(1) } else { 0 }
     }
+    /// r47-n4: workgroup-uniform OR of a bool that is uniform within each logical wave (multi-wave compute loops).
+    pub(crate) fn wave_any(&mut self, cond: u32) -> u32 {
+        self.wave_transport.as_mut().expect("transport initialized").any(&mut self.b, cond)
+    }
     pub(crate) fn workgroup_dwords(&self) -> u32 {
         (if self.lds_private { 0 } else { self.lds_dwords() }).saturating_add(self.wave_transport.as_ref().map_or(0, Transport::scratch_dwords))
     }

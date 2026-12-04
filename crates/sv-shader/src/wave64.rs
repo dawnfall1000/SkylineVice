@@ -9,6 +9,7 @@ use crate::cfg::{Cfg, Term};
 use crate::ctx::Ctx;
 use crate::decode::{Enc, Inst};
 use anyhow::{Result, ensure};
+use std::collections::BTreeSet;
 
 pub(crate) fn width(wave32: bool) -> u32 {
     if wave32 { 32 } else { 64 }
@@ -54,6 +55,8 @@ pub(crate) struct Transport {
     words: u32,
     values: Option<u32>,
     masks: Option<u32>,
+    /// r47-n4: one workgroup dword for the loop rendezvous ([`Transport::any`]).
+    flag: Option<u32>,
 }
 
 impl Transport {
@@ -82,6 +85,7 @@ impl Transport {
             words: total.div_ceil(width) * (width / 32),
             values: None,
             masks: None,
+            flag: None,
         };
         (transport, (lo, hi))
     }
@@ -96,6 +100,7 @@ impl Transport {
     pub(crate) fn scratch_dwords(&self) -> u32 {
         (if self.values.is_some() { self.total } else { 0 })
             + (if self.masks.is_some() { self.words } else { 0 })
+            + u32::from(self.flag.is_some())
     }
 
     fn scratch(b: &mut Builder, var: &mut Option<u32>, len: u32) -> u32 {
@@ -130,6 +135,30 @@ impl Transport {
         let result = b.load(t, ptr);
         b.barrier();
         result
+    }
+
+    /// Workgroup-uniform OR of a per-wave bool (`cond` is identical in every invocation of a logical wave).
+    /// Every invocation of every wave must execute this together (uniform control flow); three rendezvous
+    /// make the reset, the contributions and the reads of consecutive calls non-overlapping.
+    pub(crate) fn any(&mut self, b: &mut Builder, cond: u32) -> u32 {
+        let t = b.t_u32;
+        let flag = Self::scratch(b, &mut self.flag, 1);
+        let (z, one, workgroup) = (b.ku(0), b.ku(1), b.ku(2));
+        let ptr = b.ptr_to(sc::WORKGROUP, t, flag, &[z]);
+        let leader = b.ucmp(op::I_EQUAL, self.linear, z);
+        let _: Result<()> = b.guarded(leader, |b| {
+            b.emit(op::ATOMIC_EXCHANGE, t, &[ptr, workgroup, z, z]);
+            Ok(())
+        });
+        b.barrier();
+        let _: Result<()> = b.guarded(cond, |b| {
+            b.emit(op::ATOMIC_OR, t, &[ptr, workgroup, z, one]);
+            Ok(())
+        });
+        b.barrier();
+        let v = b.emit(op::ATOMIC_LOAD, t, &[ptr, workgroup, z]);
+        b.barrier();
+        b.ucmp(op::I_NOT_EQUAL, v, z)
     }
 
     /// Lane bits OR into the two dwords for their own wave. Every wave executes
@@ -192,43 +221,176 @@ pub(crate) fn validate_schedule(cx: &Ctx<'_>, cfg: &Cfg) -> Result<()> {
     if lanes <= width {
         return Ok(());
     }
-    for (bi, block) in cfg.blocks.iter().enumerate() {
-        if block.succ.iter().any(|&s| s <= bi) {
-            return Err(cx.unsupported(block.last,
-                "exact multi-wave workgroup transport cannot schedule a CFG backedge; needs a loop rendezvous proof"));
-        }
+    let uniform = crate::sgpr_uniform::uniform_branches(cx.prog, cfg, cx.input);
+    validate_loops(cx, cfg, &uniform)?;
+    // Barrier counts must agree between waves. Waves can only differ at a branch that is not proven
+    // workgroup-uniform. After such a branch both sides reconverge at its immediate post-dominator, so no title
+    // barrier may lie in the divergent region [branch, post-dominator) (a possibly skipped barrier is an exact
+    // refusal, never an implicit hoist); a post-dominator that does not exist is the program exit. A uniform
+    // branch may skip a barrier because every wave skips it together.
+    let n = cfg.blocks.len();
+    let has_barrier: Vec<Option<usize>> = cfg.blocks.iter().map(|b| {
+        (b.first..=b.last).find(|&k| cx.prog.ins[k].name == "s_barrier")
+    }).collect();
+    if has_barrier.iter().all(Option::is_none) {
+        return Ok(());
     }
-    // Propagate the set of preceding original barriers common to ALL incoming
-    // source paths. An exit missing any barrier is an exact refusal, not an
-    // implicit hoist of a possibly skipped original barrier.
-    let mut through = vec![vec![]; cfg.blocks.len()];
-    let mut barriers = vec![];
-    for (bi, block) in cfg.blocks.iter().enumerate() {
-        let mut common = block
-            .pred
-            .first()
-            .map_or_else(Vec::new, |&p| through[p].clone());
-        for &p in block.pred.iter().skip(1) {
-            common.retain(|i| through[p].contains(i));
-        }
-        for idx in block.first..=block.last {
-            if cx.prog.ins[idx].name == "s_barrier" {
-                common.push(idx);
-                barriers.push(idx);
+    // pdom[b] = {b} u (intersection over successors); blocks without successors post-dominate only themselves.
+    let full: BTreeSet<usize> = (0..n).collect();
+    let mut pdom: Vec<BTreeSet<usize>> = vec![full; n];
+    loop {
+        let mut changed = false;
+        for bi in (0..n).rev() {
+            let succ = &cfg.blocks[bi].succ;
+            let mut p = if succ.is_empty() {
+                BTreeSet::new()
+            } else {
+                succ.iter().skip(1).fold(pdom[succ[0]].clone(), |acc, &s| &acc & &pdom[s])
+            };
+            p.insert(bi);
+            if p != pdom[bi] {
+                pdom[bi] = p;
+                changed = true;
             }
         }
-        through[bi] = common;
+        if !changed {
+            break;
+        }
     }
     for (bi, block) in cfg.blocks.iter().enumerate() {
-        if let Term::End = block.term {
-            if let Some(&idx) = barriers.iter().find(|i| !through[bi].contains(i)) {
-                return Err(cx.unsupported(idx, format!(
-                    "a source CFG path can bypass title s_barrier before exit {:#x}; no workgroup-uniform barrier proof",
-                    cx.prog.ins[block.last].pc)));
+        let Term::Cond { taken, fall, .. } = block.term else { continue };
+        if uniform[bi] {
+            continue;
+        }
+        let strict: BTreeSet<usize> = pdom[bi].iter().copied().filter(|&d| d != bi).collect();
+        let join = strict.iter().copied().find(|&d| pdom[d] == strict);
+        let find = |from: usize| -> Option<usize> {
+            let mut seen = BTreeSet::new();
+            let mut work = vec![from];
+            while let Some(x) = work.pop() {
+                if Some(x) == join || !seen.insert(x) {
+                    continue;
+                }
+                if let Some(idx) = has_barrier[x] {
+                    return Some(idx);
+                }
+                work.extend(cfg.blocks[x].succ.iter().copied());
+            }
+            None
+        };
+        let (a, b) = (find(taken), find(fall));
+        // Without a reconvergence point (or only at the shared `s_endpgm` block) every path ends the wave. RDNA2 barriers count only live waves and the
+        // sweep keeps an ended wave as a harmless extra participant, so one side may end barrier-free while the
+        // other reaches barriers; both sides reaching barriers cannot be matched site-wise.
+        let reconverges = join.is_some_and(|j| !matches!(cfg.blocks[j].term, Term::End));
+        let bad = if reconverges { a.or(b) } else if a.is_some() && b.is_some() { a } else { None };
+        if let Some(idx) = bad {
+            return Err(cx.unsupported(idx, format!(
+                "a source CFG path can bypass title s_barrier inside the divergent region of the branch at {:#x}; no workgroup-uniform barrier proof",
+                cx.prog.ins[block.last].pc)));
+        }
+    }
+    Ok(())
+}
+
+/// r47-n4 loop rendezvous contract. Every backedge must close a natural loop whose body is the contiguous
+/// block range `[header, last]` (so a sweep over the range visits the body in a source-forward order), whose
+/// exits all leave forward past the range, which contains no title `s_barrier` (RDNA2 matches barriers by
+/// arrival count, not by site, so waves with different trip counts are not representable by a site-wise
+/// sweep) and which nests properly with the other loops.
+fn validate_loops(cx: &Ctx<'_>, cfg: &Cfg, uniform: &[bool]) -> Result<()> {
+    for (bi, block) in cfg.blocks.iter().enumerate() {
+        for &s in block.succ.iter().filter(|&&s| s <= bi) {
+            if !cfg.loops.iter().any(|l| l.header == s && l.body.contains(&bi)) {
+                return Err(cx.unsupported(block.last,
+                    "exact multi-wave workgroup transport: a CFG backedge does not close a natural loop (irreducible flow)"));
+            }
+        }
+    }
+    let mut spans: Vec<(usize, usize)> = vec![];
+    for l in &cfg.loops {
+        let last = *l.body.iter().next_back().expect("a loop has a body");
+        let at = cfg.blocks[l.header].last;
+        if l.header != *l.body.iter().next().unwrap() || l.body.len() != last - l.header + 1 {
+            return Err(cx.unsupported(at,
+                "exact multi-wave workgroup transport: loop body is not a contiguous block range starting at its header"));
+        }
+        if l.exits.iter().any(|&x| x <= last) {
+            return Err(cx.unsupported(at,
+                "exact multi-wave workgroup transport: a loop exit re-enters the loop's block range"));
+        }
+        // A title barrier inside a loop is exact only when every wave executes it the same number of times:
+        // (1) every conditional branch that leaves the body or closes the loop is proven workgroup-uniform
+        // (`sgpr_uniform`), so all waves take the same trip count; (2) each body barrier lies on every
+        // header-to-latch path, so a divergent (EXEC/VCC) diamond inside the body reconverges before it and
+        // every wave reaches it once per iteration.
+        let nonuniform_control = l.body.iter().copied().find(|&bi| {
+            let Term::Cond { taken, fall, .. } = cfg.blocks[bi].term else { return false };
+            let leaves = [taken, fall].iter().any(|s| !l.body.contains(s) || *s == l.header);
+            leaves && !uniform[bi]
+        });
+        let every_iteration = barriers_on_every_iteration(cx, cfg, l);
+        let all_uniform = nonuniform_control.is_none() && every_iteration;
+        let why = match nonuniform_control {
+            Some(bi) => format!("the loop-control branch at {:#x} is not proven workgroup-uniform", cx.prog.ins[cfg.blocks[bi].last].pc),
+            None => "a body barrier is not on every header-to-latch path".to_string(),
+        };
+        for &bi in &l.body {
+            let b = &cfg.blocks[bi];
+            if let Some(idx) = (b.first..=b.last).find(|&k| cx.prog.ins[k].name == "s_barrier").filter(|_| !all_uniform) {
+                return Err(cx.unsupported(idx,
+                    format!("exact multi-wave workgroup transport: title s_barrier inside a loop but {why} (barriers are matched by arrival count)")));
+            }
+            // A branch out of the range must go forward; nothing in the range may be entered except through the header.
+            if bi != l.header && b.pred.iter().any(|p| !l.body.contains(p)) {
+                return Err(cx.unsupported(b.first,
+                    "exact multi-wave workgroup transport: loop entered other than through its header"));
+            }
+        }
+        spans.push((l.header, last));
+    }
+    for (k, &(a0, a1)) in spans.iter().enumerate() {
+        for &(b0, b1) in &spans[k + 1..] {
+            let disjoint = a1 < b0 || b1 < a0;
+            let nested = (a0 < b0 && b1 <= a1) || (b0 < a0 && a1 <= b1);
+            if !disjoint && !nested {
+                return Err(cx.unsupported(cfg.blocks[a0.min(b0)].last,
+                    "exact multi-wave workgroup transport: loops share a header or overlap without nesting"));
             }
         }
     }
     Ok(())
+}
+
+/// Every title barrier of the loop body is on every forward path from the header to every latch.
+fn barriers_on_every_iteration(cx: &Ctx<'_>, cfg: &Cfg, l: &crate::cfg::Loop) -> bool {
+    let mut through: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    let mut all = vec![];
+    for &bi in &l.body {
+        let b = &cfg.blocks[bi];
+        let mut common: Option<Vec<usize>> = None;
+        if bi != l.header {
+            for &p in b.pred.iter().filter(|&&p| p < bi && l.body.contains(&p)) {
+                let t = through.get(&p).cloned().unwrap_or_default();
+                common = Some(match common {
+                    None => t,
+                    Some(mut c) => {
+                        c.retain(|x| t.contains(x));
+                        c
+                    }
+                });
+            }
+        }
+        let mut common = common.unwrap_or_default();
+        for idx in b.first..=b.last {
+            if cx.prog.ins[idx].name == "s_barrier" {
+                common.push(idx);
+                all.push(idx);
+            }
+        }
+        through.insert(bi, common);
+    }
+    l.latches.iter().all(|lt| all.iter().all(|a| through.get(lt).is_some_and(|t| t.contains(a))))
 }
 
 /// These are register-only handlers that can request shared exchanges. Run their
@@ -243,7 +405,11 @@ fn converged_register_op(i: &Inst) -> bool {
 
 /// Emit one instance of each source block, in a topological order, with the
 /// scalar PC replicated per wave. No native branch or early return can cause
-/// a logical wave to miss a synthetic workgroup rendezvous.
+/// a logical wave to miss a synthetic workgroup rendezvous. A natural loop (r47-n4)
+/// becomes a native loop that re-sweeps its block range until no logical wave
+/// is at the loop header any more (a workgroup-wide OR, so every wave takes the
+/// same number of sweeps and every in-loop rendezvous stays uniform); a wave
+/// that already left the loop is not at any body block and commits nothing.
 pub(crate) fn emit_schedule(
     cx: &mut Ctx<'_>,
     cfg: &Cfg,
@@ -252,56 +418,111 @@ pub(crate) fn emit_schedule(
 ) -> Result<()> {
     let t = cx.b.t_u32;
     let zero = cx.b.ku(0);
-    let exit = cx.b.ku(cfg.blocks.len() as u32);
-    let mut pc = zero;
-    for (bi, block) in cfg.blocks.iter().enumerate() {
-        let key = cx.b.ku(bi as u32);
-        let entered = cx.b.ucmp(op::I_EQUAL, pc, key);
-        let mut idx = block.first;
-        while idx <= block.last {
-            let i = &cx.prog.ins[idx];
-            if i.name == "s_barrier" {
-                emit_inst(cx, idx)?;
-                idx += 1;
-            } else if converged_register_op(i) {
-                cx.wave_block_guard = Some(entered);
-                emit_inst(cx, idx)?;
-                cx.wave_block_guard = None;
-                idx += 1;
-            } else {
-                let begin = idx;
-                idx += 1;
-                while idx <= block.last {
-                    let i = &cx.prog.ins[idx];
-                    if i.name == "s_barrier" || converged_register_op(i) {
-                        break;
-                    }
-                    idx += 1;
-                }
-                cx.guarded(entered, |cx| {
-                    for k in begin..idx {
-                        let barriers = cx.b.barriers;
-                        emit_inst(cx, k)?;
-                        if barriers != cx.b.barriers || !cx.b.block_open {
-                            return Err(cx.unsupported(k,
-                                "handler emitted an unclassified rendezvous or terminator inside a wave-only CFG arm"));
-                        }
-                    }
-                    Ok(())
-                })?;
-            }
+    let pcv = cx.b.func_var(t, Some(zero));
+    emit_range(cx, cfg, 0, cfg.blocks.len(), None, pcv, &emit_inst, &cond_value)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_range(
+    cx: &mut Ctx<'_>,
+    cfg: &Cfg,
+    lo: usize,
+    hi: usize,
+    open: Option<usize>,
+    pcv: u32,
+    emit_inst: &impl Fn(&mut Ctx<'_>, usize) -> Result<()>,
+    cond_value: &impl Fn(&mut Ctx<'_>, crate::cfg::CondKind) -> u32,
+) -> Result<()> {
+    let mut bi = lo;
+    while bi < hi {
+        let lp = cfg.loops.iter().find(|l| l.header == bi && open != Some(bi));
+        if let Some(l) = lp {
+            let last = *l.body.iter().next_back().expect("a loop has a body");
+            let (hdr, body, cont, merge) = (cx.b.id(), cx.b.id(), cx.b.id(), cx.b.id());
+            cx.b.branch(hdr);
+            cx.b.label(hdr);
+            cx.b.loop_merge(merge, cont);
+            cx.b.branch(body);
+            cx.b.label(body);
+            emit_range(cx, cfg, bi, last + 1, Some(bi), pcv, emit_inst, cond_value)?;
+            let t = cx.b.t_u32;
+            let pc = cx.b.load(t, pcv);
+            let key = cx.b.ku(bi as u32);
+            let again = cx.b.ucmp(op::I_EQUAL, pc, key);
+            let more = cx.wave_any(again);
+            cx.b.branch(cont);
+            cx.b.label(cont);
+            cx.b.cond_branch(more, hdr, merge);
+            cx.b.label(merge);
+            bi = last + 1;
+        } else {
+            emit_block(cx, cfg, bi, pcv, emit_inst, cond_value)?;
+            bi += 1;
         }
-        let advanced = match block.term {
-            Term::End => exit,
-            Term::Fall(x) | Term::Jump(x) => cx.b.ku(x as u32),
-            Term::Cond { kind, taken, fall } => {
-                let cond = cond_value(cx, kind);
-                let (a, b) = (cx.b.ku(taken as u32), cx.b.ku(fall as u32));
-                cx.b.emit(op::SELECT, t, &[cond, a, b])
-            }
-        };
-        pc = cx.b.emit(op::SELECT, t, &[entered, advanced, pc]);
     }
+    Ok(())
+}
+
+fn emit_block(
+    cx: &mut Ctx<'_>,
+    cfg: &Cfg,
+    bi: usize,
+    pcv: u32,
+    emit_inst: &impl Fn(&mut Ctx<'_>, usize) -> Result<()>,
+    cond_value: &impl Fn(&mut Ctx<'_>, crate::cfg::CondKind) -> u32,
+) -> Result<()> {
+    let t = cx.b.t_u32;
+    let exit = cx.b.ku(cfg.blocks.len() as u32);
+    let block = &cfg.blocks[bi];
+    let pc = cx.b.load(t, pcv);
+    let key = cx.b.ku(bi as u32);
+    let entered = cx.b.ucmp(op::I_EQUAL, pc, key);
+    let mut idx = block.first;
+    while idx <= block.last {
+        let i = &cx.prog.ins[idx];
+        if i.name == "s_barrier" {
+            emit_inst(cx, idx)?;
+            idx += 1;
+        } else if converged_register_op(i) {
+            cx.wave_block_guard = Some(entered);
+            emit_inst(cx, idx)?;
+            cx.wave_block_guard = None;
+            idx += 1;
+        } else {
+            let begin = idx;
+            idx += 1;
+            while idx <= block.last {
+                let i = &cx.prog.ins[idx];
+                if i.name == "s_barrier" || converged_register_op(i) {
+                    break;
+                }
+                idx += 1;
+            }
+            cx.guarded(entered, |cx| {
+                for k in begin..idx {
+                    let barriers = cx.b.barriers;
+                    emit_inst(cx, k)?;
+                    if barriers != cx.b.barriers || !cx.b.block_open {
+                        return Err(cx.unsupported(k,
+                            "handler emitted an unclassified rendezvous or terminator inside a wave-only CFG arm"));
+                    }
+                }
+                Ok(())
+            })?;
+        }
+    }
+    let advanced = match block.term {
+        Term::End => exit,
+        Term::Fall(x) | Term::Jump(x) => cx.b.ku(x as u32),
+        Term::Cond { kind, taken, fall } => {
+            let cond = cond_value(cx, kind);
+            let (a, b) = (cx.b.ku(taken as u32), cx.b.ku(fall as u32));
+            cx.b.emit(op::SELECT, t, &[cond, a, b])
+        }
+    };
+    let pc = cx.b.load(t, pcv);
+    let next = cx.b.emit(op::SELECT, t, &[entered, advanced, pc]);
+    cx.b.store(pcv, next);
     Ok(())
 }
 
@@ -365,9 +586,17 @@ mod tests {
     }
 
     #[test]
-    fn multiwave_refuses_a_control_flow_backedge() {
-        let err = compute(&[CMPX, 0xbf89fffe, END], [16, 16, 1]).unwrap_err();
-        assert!(format!("{err:#}").contains("backedge"));
+    fn multiwave_schedules_a_natural_loop_with_a_workgroup_wide_exit_vote() {
+        // v_cmpx; s_cbranch_execnz -> v_cmpx; s_endpgm
+        let lowered = compute(&[CMPX, 0xbf89fffe, END], [16, 16, 1]).unwrap();
+        assert_eq!(lowered.workgroup, Some([16, 16, 1]));
+        assert!(lowered.uses_lds_dwords >= 256 + 1, "loop flag dword is accounted");
+    }
+
+    #[test]
+    fn multiwave_refuses_a_title_barrier_inside_a_loop() {
+        let err = compute(&[BARRIER, 0xbf89fffe, END], [16, 16, 1]).unwrap_err();
+        assert!(format!("{err:#}").contains("s_barrier inside a loop"));
     }
 
     #[test]

@@ -37,6 +37,7 @@ pub mod wave;
 mod base_alu;
 mod cf;
 mod ps_flat;
+mod sgpr_uniform;
 mod wave64;
 
 pub use api::*;

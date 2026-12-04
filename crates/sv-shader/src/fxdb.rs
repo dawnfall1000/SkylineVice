@@ -2,7 +2,7 @@
 use crate::api::{ComputeIn, Stage, StageInput, StageKey};
 use anyhow::{Context, Result, bail, ensure};
 use sv_effects::startup_effect_readiness::{
-    EffectReadiness, PassStages, Reflection, StageId, StageProgram, reflect_stage_header,
+    EffectReadiness, PassStages, Reflection, StageId, StageProgram, reflect_stage_header_admitting_trinity,
 };
 
 fn mounted_program(readiness: &EffectReadiness, id: StageId) -> Result<&StageProgram> {
@@ -115,7 +115,9 @@ pub fn extracted_stage_input<'a>(
 // (Trinity) and its opcode/ABI requirements from a nonzero embedded pointer,
 // and names occupied direct resource kind 4 instead of treating it as SRT data.
 fn extracted_reflection(id: StageId, header: &[u8]) -> Result<(u8, Reflection)> {
-    let err = match reflect_stage_header(id, header) {
+    // r47-n4: extracted (offline) stages admit the PS5 Pro target-15 header; the lowering decoder still refuses every
+    // opcode it cannot decode exactly (e.g. MIMG 0xe5 BVH8), so admission never turns an unknown instruction into code.
+    let err = match reflect_stage_header_admitting_trinity(id, header) {
         Ok(result) => return Ok(result),
         Err(err) => err,
     };
