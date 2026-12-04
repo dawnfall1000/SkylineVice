@@ -113,6 +113,37 @@ impl MeshOutput {
     /// degenerates. The producer must supply the actual live triangle list (no console null triangles).
     pub fn spirv(self) -> Result<Vec<u32>> {
         self.check()?;
+        let parameters: Vec<_> = (0..self.parameter_count)
+            .map(|location| (location, 0xf))
+            .collect();
+        self.spirv_with_parameters(&parameters)
+    }
+
+    /// Same storage ABI, with explicit (Vulkan Location, live component mask) in record order.
+    /// A sparse FXDB interface must not be remapped to consecutive fragment input locations.
+    pub(super) fn spirv_with_parameters(self, parameter_slots: &[(u32, u8)]) -> Result<Vec<u32>> {
+        self.emit(parameter_slots, false)
+    }
+
+    pub(super) fn cascade_spirv(self) -> Result<Vec<u32>> {
+        self.emit(&[], true)
+    }
+
+    fn emit(self, parameter_slots: &[(u32, u8)], cascade_transform: bool) -> Result<Vec<u32>> {
+        self.check()?;
+        ensure!(
+            parameter_slots.len() == self.parameter_count as usize,
+            "mesh parameter count mismatch"
+        );
+        for (i, &(location, mask)) in parameter_slots.iter().enumerate() {
+            ensure!(mask != 0 && mask <= 0xf, "invalid mesh parameter mask");
+            ensure!(
+                parameter_slots[..i]
+                    .iter()
+                    .all(|&(other, _)| other != location),
+                "duplicate mesh parameter location {location}"
+            );
+        }
         let mut b = Builder::new();
         b.capability(MESH_SHADING_EXT);
         b.extension("SPV_EXT_mesh_shader");
@@ -135,6 +166,7 @@ impl MeshOutput {
         let span_data = storage(&mut b, u4, 0);
         let vertex_data = storage(&mut b, f4, 1);
         let triangle_data = storage(&mut b, u4, 2);
+        let transform_data = cascade_transform.then(|| storage(&mut b, f4, 3));
         let wg_input = b.global_var(sc::INPUT, u3);
         let lane_input = b.global_var(sc::INPUT, u);
         b.decorate(wg_input, deco::BUILTIN, &[builtin::WORKGROUP_ID]);
@@ -152,11 +184,12 @@ impl MeshOutput {
         let indices = b.global_var(sc::OUTPUT, arr);
         b.decorate(indices, deco::BUILTIN, &[PRIMITIVE_TRIANGLE_INDICES_EXT]);
         let arr = b.array(f4, self.max_vertices, None);
-        let parameters: Vec<_> = (0..self.parameter_count)
-            .map(|location| {
+        let parameters: Vec<_> = parameter_slots
+            .iter()
+            .map(|&(location, mask)| {
                 let var = b.global_var(sc::OUTPUT, arr);
                 b.decorate(var, deco::LOCATION, &[location]);
-                var
+                (var, mask)
             })
             .collect();
 
@@ -165,6 +198,8 @@ impl MeshOutput {
         let wg = b.load(u3, wg_input);
         let x = b.emit(op::COMPOSITE_EXTRACT, u, &[wg, 0]);
         let lane = b.load(u, lane_input);
+        let transform_columns =
+            transform_data.map(|binding| super::cascade::load_columns(&mut b, binding));
         let zero = b.ku(0);
         let ptr = b.ptr_to(sc::STORAGE_BUFFER, u4, span_data, &[zero, x]);
         let span = b.load(u4, ptr);
@@ -181,15 +216,26 @@ impl MeshOutput {
                 let begin = b.bin(op::I_MUL, global, stride);
                 let ptr = b.ptr_to(sc::STORAGE_BUFFER, f4, vertex_data, &[zero, begin]);
                 let v = b.load(f4, ptr);
+                let v =
+                    transform_columns.map_or(v, |columns| super::cascade::transform(b, columns, v));
                 let out = b.ptr_to(sc::OUTPUT, f4, position, &[local, zero]);
                 b.store(out, v);
-                for (location, &parameter) in parameters.iter().enumerate() {
-                    let offset = b.ku(1 + location as u32);
+                for (ordinal, &(parameter, mask)) in parameters.iter().enumerate() {
+                    let offset = b.ku(1 + ordinal as u32);
                     let at = b.bin(op::I_ADD, begin, offset);
                     let ptr = b.ptr_to(sc::STORAGE_BUFFER, f4, vertex_data, &[zero, at]);
                     let value = b.load(f4, ptr);
-                    let out = b.ptr_to(sc::OUTPUT, f4, parameter, &[local]);
-                    b.store(out, value);
+                    if mask == 0xf {
+                        let out = b.ptr_to(sc::OUTPUT, f4, parameter, &[local]);
+                        b.store(out, value);
+                    } else {
+                        for c in (0..4).filter(|c| mask & (1 << c) != 0) {
+                            let v = b.emit(op::COMPOSITE_EXTRACT, b.t_f32, &[value, c]);
+                            let component = b.ku(c);
+                            let out = b.ptr_to(sc::OUTPUT, b.t_f32, parameter, &[local, component]);
+                            b.store(out, v);
+                        }
+                    }
                 }
                 Ok(())
             })?;

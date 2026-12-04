@@ -32,8 +32,10 @@ use crate::handlers::{HANDLERS, InstLower};
 use crate::vs_inputs::access as register_access;
 use anyhow::{Result, bail, ensure};
 
+pub mod cascade;
 pub mod mesh_output;
 pub mod meshlet;
+pub mod title_mesh;
 
 pub struct Ngg;
 pub static HANDLER: Ngg = Ngg;
