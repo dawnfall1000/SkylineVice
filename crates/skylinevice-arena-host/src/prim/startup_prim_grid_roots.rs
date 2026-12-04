@@ -311,8 +311,12 @@ fn note_unadmitted_caller(return_elf: u32) {
     }
     seen.push(return_elf);
     drop(seen);
+    // r46-m1: the attach pass `attach_ps5_return_words` gives every relocated stock `call; jmp back` its
+    // original ELF return word, so a return outside the ELF text (>= 08F6A000) is a thunk that keeps
+    // working after the call; name it as such instead of as an engine caller.
+    let origin = if return_elf >= 0x08F6_A000 { " (installer thunk return, not an ELF site)" } else { "" };
     eprintln!(
-        "SkylineVice grid root: unadmitted 025D58D0 caller, return {return_elf:#010x}; stock constructor replayed"
+        "SkylineVice grid root: unadmitted 025D58D0 caller, return {return_elf:#010x}{origin}; stock constructor replayed"
     );
 }
 
