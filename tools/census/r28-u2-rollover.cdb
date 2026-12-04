@@ -1,0 +1,11 @@
+$$ R28 u2 supplemental rollover witness. Offline-authored, not executed or syntax-checked in a live debugger.
+$$ Use with SKYLINEVICE_TRACE_WITNESS=1 and not alongside a probe at the same address.
+$$ One shots only. Missing return markers distinguish the blocked branch from a retired one.
+bp /1 retail+0x01207180 ".if ($vvalid(@rsp,8) and $vvalid(@rdi+0x1e690,0x10) and $vvalid(@rdi+0x12170,8)) { .printf \"R28U2 stage=entry tid=%x ret_rva=%p ctx=%p mode=%x count=%x companion=%p node=%p\\n\", @$tid, poi(@rsp)-retail, @rdi, @esi, dwo(@rdi+0x1e690), poi(@rdi+0x1e698), poi(@rdi+0x12170) }; gc"
+bp /1 retail+0x012072AA ".if ($vvalid(@r8+0xb0,1) and $vvalid(@rbx+0x12610,0x60)) { .printf \"R28U2 stage=after_drain tid=%x ctx=%p node=%p b0=%x start=%p cursor=%p limit=%p block=%p label=%p sequence=%p\\n\", @$tid, @rbx, @r8, by(@r8+0xb0), poi(@rbx+0x12610), poi(@rbx+0x12620), poi(@rbx+0x12628), poi(@rbx+0x12650), poi(@rbx+0x12680), poi(@rbx+0x12688) }; gc"
+bp /1 retail+0x01207694 ".if ($vvalid(@rbx+0x12130,0x18)) { .printf \"R28U2 stage=old_block tid=%x ctx=%p old=%p node=%p span=%p capacity=%x begin=%x end=%x sequence=%x\\n\", @$tid, @rbx, @r14, @r12, poi(@rbx+0x12130), dwo(@rbx+0x12138), dwo(@rbx+0x1213c), dwo(@rbx+0x12140), dwo(@rbx+0x12144) }; gc"
+bp /1 retail+0x01207771 ".if ($vvalid(@rdi,0xb8)) { .printf \"R28U2 stage=submit tid=%x ctx=%p node=%p cpu_span_state=%p offset_seq=%p chain=%p dep_a=%p dep_b=%p\\n\", @$tid, @rbx, @rdi, poi(@rdi), poi(@rdi+8), poi(@rdi+0x80), poi(@rdi+0x90), poi(@rdi+0x98) }; gc"
+bp /1 retail+0x01207776 ".printf \"R28U2 stage=submit_ret tid=%x ctx=%p result=%p\\n\", @$tid, @rbx, @rax; gc"
+bp /1 retail+0x0120799D ".if ($vvalid(@r14,8) and $vvalid(@r13,8)) { .printf \"R28U2 stage=acquire_ret tid=%x ctx=%p block=%p begin=%p size=%p\\n\", @$tid, @rbx, @rax, poi(@r14), poi(@r13) }; gc"
+bp /1 retail+0x01207B90 ".printf \"R28U2 stage=rollover_return tid=%x ctx=%p node=%p\\n\", @$tid, @rbx, @r12; gc"
+.echo R28_U2_ROLLOVER_ARMED

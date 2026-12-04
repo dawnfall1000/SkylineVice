@@ -30,6 +30,12 @@ const RANGE_BARRIER_MASK: u32 = ACQUIRE_MASK | LOCAL_EVENT_MASK;
 const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
 const OP_RECORD: u32 = 0x2000_0000;
+// ELF 000315D6: the op-2 skip and the two DCC-retile branches converge
+// on this CPU cache invalidation. It isn't a write into the DCB span.
+#[cfg(not(reader_deferred_fixture))]
+const CTX_DIRTY: usize = 0x123b8;
+#[cfg(not(reader_deferred_fixture))]
+const RETILE_DIRTY: u64 = 0x0070_0002_f0ff;
 
 #[cfg(not(reader_deferred_fixture))]
 mod witness {
@@ -136,17 +142,53 @@ mod witness {
         // The thunk passes the current retail PE, not an arbitrary resource owner.
         let (tls, tls_ctx) = unsafe { guest_thread_context(image) };
         let caller = trace::elf_va(image, ret);
+        let owner = crate::startup_worker_context::WORKER_CONTEXT.with(|cell| {
+            let worker = cell.try_borrow().ok()?;
+            let frame = worker.first_frame.as_ref()?;
+            let (bound_image, identity) = frame.deferred_identity?;
+            let active = frame.commands.active()?.key();
+            Some((
+                bound_image,
+                identity,
+                active,
+                frame.output_slot,
+                frame.primary.is_some(),
+            ))
+        });
+        let identity_key = owner.map(|(bound_image, identity, active, slot, primary)| {
+            (
+                bound_image,
+                identity.guest_ctx,
+                active == identity.generation,
+                slot,
+                primary,
+            )
+        });
         let (captured, ordered, unreadable) = snapshot(records, count as usize);
         let key = trace::key_of(&format!(
-            "{tid:x}:{ctx:x}:{tls_ctx:x}:{caller:x}:{count:x}:{ordered}"
+            "{tid:x}:{ctx:x}:{tls_ctx:x}:{caller:x}:{count:x}:{identity_key:?}:{ordered}"
         ));
         if trace::first(NORMALIZED, key) {
+            let binding = if let Some((bound_image, identity, active, slot, primary)) = owner {
+                format!(
+                    "bound_image={bound_image:x} bound_tls={:x} bound_ctx={:x} bound_generation={:x} epoch={:x} bank={:x} generation={:x} slot={slot:x} primary={}",
+                    identity.guest_tls,
+                    identity.guest_ctx,
+                    identity.generation.generation(),
+                    active.epoch(),
+                    active.slot(),
+                    active.generation(),
+                    u8::from(primary),
+                )
+            } else {
+                String::from("no_active_binding=1")
+            };
             trace::emit(
                 "g5",
                 SITE,
                 NORMALIZED,
                 format_args!(
-                    "tid={tid:x} ctx={ctx:x} tls={tls:x} tls_ctx={tls_ctx:x} ret={caller:08x} group={key:x} count={count:x} captured={captured:x} records={ordered}{unreadable}",
+                    "tid={tid:x} ctx={ctx:x} tls={tls:x} tls_ctx={tls_ctx:x} ret={caller:08x} group={key:x} {binding} count={count:x} captured={captured:x} records={ordered}{unreadable}",
                 ),
             );
             // Every nonempty normalized result comes through the nonzero raw
@@ -312,9 +354,15 @@ fn memory_barrier(rec: &mut Recording<'_>) {
     }
 }
 
-/// Validate the entire normalized span before emitting anything. A range-only
-/// dependency may be coalesced because there is no intervening typed GPU work.
-unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
+#[derive(Default)]
+struct GroupPlan {
+    dependency: bool,
+    retile_primary: bool,
+}
+
+/// Validate the entire normalized span before emitting anything. A dependency
+/// may be coalesced only because none of the admitted records writes content.
+unsafe fn plan_group(records: usize, count: u32) -> Result<GroupPlan> {
     ensure!(
         records != 0 && count != 0,
         "bad normalized deferred record span"
@@ -326,12 +374,22 @@ unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
         records.checked_add(len).is_some(),
         "record pointer overflow"
     );
-    let mut barrier = false;
+    let mut plan = GroupPlan::default();
     for i in 0..count as usize {
         // SAFETY: stock normalization owns `count` records at the site; only
         // the first dword of each record is read, and may be unaligned.
         let flags = unsafe { ((records + i * RECORD_STRIDE) as *const u32).read_unaligned() };
+        let logical = flags & LOGICAL_MASK;
         if flags & OP_RECORD != 0 {
+            // 23A54 selects the current output using globals, not either
+            // record operand. Enqueue at 23B1C3/246891 attaches the
+            // preincrement ordinal (capacity 0x800) at bits 8..18, and
+            // the high two bits are the caller's sort group. The decoder
+            // copies typed headers verbatim and dispatches on the low byte.
+            if logical & !0x0007_ff00 == 2 {
+                plan.retile_primary = true;
+                continue;
+            }
             // The prepass skips all typed records (22E74); 236A0 skips low
             // bytes >6 without reading either operand or mutating state.
             let opcode = flags as u8;
@@ -341,14 +399,67 @@ unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
             );
             continue;
         }
-        let logical = flags & LOGICAL_MASK;
         ensure!(
             logical & !RANGE_BARRIER_MASK == 0,
             "unlowered deferred range {i}/{count}, header={flags:#010x}"
         );
-        barrier |= logical != 0;
+        plan.dependency |= logical != 0;
     }
-    Ok(barrier)
+    Ok(plan)
+}
+
+/// The stock output retile uses DCC metadata addresses (0003D2E2 and
+/// 000407F8) as the two buffer descriptors. Both Toolkit variants return to
+/// 000315C8, including all of the stock no-dispatch arms. A native primary
+/// has no such surfaces. Do not select or inspect a console backing.
+#[cfg(not(reader_deferred_fixture))]
+fn primary_retile_slot() -> Option<(FrameGeneration, u32, u32)> {
+    crate::startup_worker_context::WORKER_CONTEXT.with(|cell| {
+        let worker = cell.try_borrow().ok()?;
+        let (owner, _) = worker.binding?;
+        let frame = worker.first_frame.as_ref()?;
+        let key = frame.commands.active()?.key();
+        let (_, primary) = frame.primary.as_ref()?;
+        (frame.owner == owner
+            && primary.frame == key
+            && primary.lease.frame() == key
+            && primary.image != vk::Image::null())
+        .then_some((key, frame.output_slot, frame.output_count))
+    })
+}
+
+/// Validate only the ordinary native output slot; do not treat null legacy
+/// tables as positive ownership. `record_on_frame` independently checks
+/// image, TLS context and active generation before the callback runs.
+#[cfg(not(reader_deferred_fixture))]
+unsafe fn validate_primary_retile(
+    image: usize,
+    generation: u64,
+    primary_slot: Option<(FrameGeneration, u32, u32)>,
+) -> Result<()> {
+    let (key, slot, count) = primary_slot.context("retile has no acquired native primary")?;
+    // PE RVAs (ELF + 0x10000), not offsets into the acquired image.
+    let word = |rva| unsafe { ((image + rva) as *const u32).read_unaligned() };
+    let qword = |rva| unsafe { ((image + rva) as *const u64).read_unaligned() };
+    let byte = |rva| unsafe { ((image + rva) as *const u8).read() };
+    ensure!(
+        key.generation() == generation
+            && word(0x0e7c_b964) == key.epoch()
+            && word(0x0e7c_b968) == slot
+            && word(0x0e7c_b96c) == count
+            && (2..=3).contains(&count)
+            && slot < count,
+        "retile output slot or generation changed"
+    );
+    ensure!(
+        qword(0x0e7c_bb58) == 0
+            && qword(0x0e7c_bb68) == 0
+            && byte(0x0e7c_baac) == 0
+            && byte(0x0e7c_bbb4) == 0
+            && qword(0x0e3c_ee28 + 32 * slot as usize) == 0,
+        "retile selected a legacy or alternate backing"
+    );
+    Ok(())
 }
 
 struct DepthRoot {
@@ -468,12 +579,39 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
     status(0x00022DF0, || {
         ensure!(dcb >= 0x12610, "invalid deferred DCB pointer");
         let ctx = dcb - 0x12610;
+        ensure!(image != 0, "missing deferred image");
         #[cfg(not(reader_deferred_fixture))]
-        if image != 0 {
-            unsafe { witness::normalized(image, ctx, records, count, _caller_ret, _decoder_locals) };
+        if unsafe { ((image + 0x0e3c_f118) as *const u64).read_unaligned() } != 0 {
+            // Same positive legacy device discriminator as cmd_recorder_guard.
+            // Once the native device registered its recorder, a populated
+            // legacy label base is conflicting ownership, not stock fallback.
+            ensure!(
+                DEFERRED_RECORDER.get().is_none(),
+                "legacy labels on a native deferred device"
+            );
+            return Ok(STOCK);
+        }
+        #[cfg(not(reader_deferred_fixture))]
+        let primary_slot = primary_retile_slot();
+        #[cfg(not(reader_deferred_fixture))]
+        unsafe {
+            witness::normalized(image, ctx, records, count, _caller_ret, _decoder_locals);
         }
         let active = record(image, ctx, &mut |rec| {
-            if unsafe { barrier_group(records, count)? } {
+            let plan = unsafe { plan_group(records, count)? };
+            if plan.retile_primary {
+                #[cfg(reader_deferred_fixture)]
+                anyhow::bail!("fixture has no acquired native primary");
+                #[cfg(not(reader_deferred_fixture))]
+                unsafe {
+                    validate_primary_retile(image, rec.frame, primary_slot)?;
+                    // Stock OR is idempotent and only affects the owning
+                    // context. Preserve it after validating the whole group.
+                    let dirty = (ctx + CTX_DIRTY) as *mut u64;
+                    dirty.write_unaligned(dirty.read_unaligned() | RETILE_DIRTY);
+                }
+            }
+            if plan.dependency {
                 memory_barrier(rec);
             }
             Ok(())
