@@ -296,14 +296,27 @@ pub(crate) fn lower(cx: &mut Ctx<'_>, idx: usize, i: &Inst) -> Result<bool> {
     }
     let Some((k, dst, a, b)) = decode_op(i) else { return Ok(false) };
     let prog = cx.prog;
-    if !claims(prog, idx, i, |r| cx.is_projected_mask(r)) {
-        return Ok(false);
+    // r52-v6: a walked plan decides flow-sensitively (`ExecPlan::mask_ops`); the program-order view of projected
+    // pairs may differ (a pair one arm turned into a number). A numeric op then reads its operands through
+    // `Ctx::s`, which the walk's `numeric_ok` admits; a mask op whose pair the lowering does not hold as a mask
+    // is refused by `mask_bit`.
+    match cx.exec_plan().filter(|p| p.walked).map(|p| p.mask_ops.contains(&idx)) {
+        Some(false) => return Ok(false),
+        Some(true) => {}
+        None => {
+            if !claims(prog, idx, i, |r| cx.is_projected_mask(r)) {
+                return Ok(false);
+            }
+        }
     }
     if cx.wqm_hazard(idx, dst == EXEC || matches!(k, Kind::Save(_)), [a, b].contains(&Some(Opnd::Pair(EXEC)))) {
         return Ok(true);
     }
-    let x = bit(cx, a);
-    let y = bit(cx, b);
+    // r52-v6: inside the strict whole-quad region EXEC reads as 1 (no write reaches here: `wqm_hazard`)
+    let whole = cx.in_whole_region(idx);
+    let x = if whole && a == Some(Opnd::Pair(EXEC)) { cx.b.ku(1) } else { bit(cx, a) };
+    let y = if whole && b == Some(Opnd::Pair(EXEC)) { cx.b.ku(1) } else { bit(cx, b) };
+    // (the EXEC operand of the saveexec forms; those write EXEC and are refused inside the region above)
     let exec = cx.mask_bit(EXEC);
     let scc = if k == Kind::CSelect {
         let s = cx.scc();
@@ -699,9 +712,11 @@ pub(crate) fn prove(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<
                         None => Ok(FALSE),
                     }
                 };
-                let xa = get(x, &mut st, &mut bdd)?;
-                let yb = get(y, &mut st, &mut bdd)?;
-                let (ex, sc) = (st.exec, st.scc);
+                // r52-v6: strictly inside the whole-quad region EXEC is 1 in every invocation (`Ctx::in_whole_region`)
+                let whole = wqm.is_some_and(|w| idx > w.expand && idx < w.restore);
+                let xa = if whole && x == Some(Opnd::Pair(EXEC)) { TRUE } else { get(x, &mut st, &mut bdd)? };
+                let yb = if whole && y == Some(Opnd::Pair(EXEC)) { TRUE } else { get(y, &mut st, &mut bdd)? };
+                let (ex, sc) = (if whole { TRUE } else { st.exec }, st.scc);
                 let out = eval(&mut bdd, k, xa, yb, ex, sc);
                 set_pair(&mut st, dst, out.dst);
                 st.projected.insert(pair_key(dst));
@@ -716,7 +731,8 @@ pub(crate) fn prove(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<
                     scc_written[idx] = true;
                 }
                 if let Some(w) = wqm {
-                    if (idx > w.save && idx < w.restore && (dst == EXEC || matches!(k, Kind::Save(_)) || [x, y].contains(&Some(Opnd::Pair(EXEC)))))
+                    let reads_exec = [x, y].contains(&Some(Opnd::Pair(EXEC))) && !whole;
+                    if (idx > w.save && idx < w.restore && (dst == EXEC || matches!(k, Kind::Save(_)) || reads_exec))
                         || (idx < w.restore && idx != w.save && (dst == EXEC || matches!(k, Kind::Save(_))))
                     {
                         return Err((idx, "mask op touches EXEC inside the fragment WQM region".into()));
