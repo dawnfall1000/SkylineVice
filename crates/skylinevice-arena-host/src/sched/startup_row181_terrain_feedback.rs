@@ -87,7 +87,9 @@ fn build_recipe(db: &EffectReadiness, list: bool) -> Result<Arc<Recipe>> {
     if !list {
         reflection.comp_hints.insert(second.key(), Comp::Uint);
     }
-    let lower = sv_shader::lower_with_reflection(&input, &Options::default(), &reflection)?;
+    let lower = crate::startup_sv_pixel_binding::lower_stage_with_reflection(
+        &input, &Options::default(), &reflection, Default::default(),
+    )?;
     ensure!(
         lower.required_subgroup_size.is_none() && lower.workgroup == Some([8, 8, 1]),
         "terrain feedback wave policy or group dimensions changed"

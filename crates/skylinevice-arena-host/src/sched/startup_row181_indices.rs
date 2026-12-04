@@ -28,6 +28,9 @@ use std::{
     sync::{Arc, Mutex, Weak},
 };
 
+#[path = "startup_row181_scattering.rs"]
+pub(crate) mod scattering;
+
 const PE_SHIFT: usize = 0x10000;
 const STRIDE: u32 = 2;
 const STOCK: u32 = 0;
@@ -161,12 +164,9 @@ const LIGHT_PROXIES: [(&str, &str); 9] = [
     ("vs_portal_volume", "ps_portal_volume"),
 ];
 
-/// Typed stop for the deferred_tiled light-proxy passes. Their stages do not
-/// lower in sv-shader yet (target/wk-r39-f1/shader/lower-report.tsv): VS NGG
-/// prepare reads v2/s6, which a Vulkan vertex invocation does not provide;
-/// ps_light_proxy_conservative fails decode with branch target 0x14DC at 0x104;
-/// ps_light_proxy needs Wave64 v_readfirstlane_b32 at 0xA0. Returns Ok(None)
-/// for every other pass.
+/// Typed stop until the upstream deferred_tiled producer supplies exact
+/// attachments, bindings, and ordered recording to the sv-shader backend.
+/// Returns Ok(None) for every other pass.
 fn light_proxy_provider(
     request: &crate::startup_reader_draws::PipelineRequest<'_>,
     _device: &ash::Device,
@@ -188,8 +188,7 @@ fn light_proxy_provider(
         } {
             anyhow::bail!(
                 "deferred_tiled TiledPixelTechnique variation {variation} ({vs} + {ps}, {:?}): \
-                 the light-proxy stages do not lower in sv-shader (VS: NGG v2/s6 inputs; \
-                 conservative PS: decode branch target 0x14DC; PS: Wave64 v_readfirstlane_b32)",
+                 missing upstream native raster/resource binding for the sv-shader backend",
                 request.call
             );
         }

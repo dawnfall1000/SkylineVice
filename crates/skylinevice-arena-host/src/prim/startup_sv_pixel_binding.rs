@@ -14,9 +14,8 @@
 //!
 //! Lowering policy ([`lower_stage_input`]): the stock options run first,
 //! and their output is exact for any sample count. The single-sample variant
-//! is tried only when the stock lowering refuses a pixel stage. This means
-//! adopting the helper cannot regress a stage that already lowers, and the
-//! contract appears only where it is needed.
+//! is tried only when the stock lowering refuses a pixel stage. Quad-control
+//! retries come last and require both features enabled on the logical device.
 //!
 //! [`HAND_LOWERED`] and [`shadow_lower`] are the audit of the passes that still
 //! use per-program hand lowerers. The audit runs only on the CPU, off the
@@ -35,6 +34,7 @@ use std::sync::Arc;
 use sv_shader::{Lowered, Options, Stage, StageInput};
 
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use crate::vk_device::EnabledShaderFeatures;
 
 /// Where a pipeline's shader modules came from.
 #[derive(Clone, Debug)]
@@ -49,6 +49,10 @@ impl ShaderOrigin {
     pub(crate) fn single_sample_contract(&self) -> bool {
         matches!(self, ShaderOrigin::SvShader(lowered) if lowered.single_sample_contract)
     }
+}
+
+pub(crate) fn check_lowered_rasterization(lowered: &Lowered, samples: vk::SampleCountFlags) -> Result<()> {
+    lowered.check_rasterization_samples(sample_count(samples)?)
 }
 
 /// `VkSampleCountFlagBits` -> sample count. Exactly one bit must be set.
@@ -98,26 +102,79 @@ pub(crate) unsafe fn check_create_info(origins: &[ShaderOrigin], info: &vk::Grap
     check_rasterization(origins, samples)
 }
 
-/// Lower a stage, using the stock options first. If a pixel stage is refused,
-/// retry it once as the r49-p3 single-sample variant, which may carry
-/// `single_sample_contract`. The error message keeps both refusals.
+/// Portable lowering for sites that have not acquired a logical device.
 pub(crate) fn lower_stage_input(input: &StageInput<'_>, options: &Options) -> Result<Lowered> {
-    match sv_shader::lower(input, options) {
-        Ok(lowered) => Ok(lowered),
-        Err(stock) if input.stage == Stage::Pixel && !options.single_sample_adjust_ballot => {
-            let adjusted = Options { single_sample_adjust_ballot: true, ..options.clone() };
-            sv_shader::lower(input, &adjusted)
-                .map_err(|single| anyhow!("{stock:#}; single-sample variant: {single:#}"))
-        }
-        Err(stock) => Err(stock),
-    }
+    lower_stage(input, options, EnabledShaderFeatures::default(), sv_shader::lower)
 }
 
-/// [`lower_stage_input`] for one stage of a mounted pass. The pixel stage uses
-/// the pass's linked interpolants.
+/// Shared policy for stages with an engine-proven typed descriptor contract.
+pub(crate) fn lower_stage_with_reflection(
+    input: &StageInput<'_>,
+    options: &Options,
+    reflection: &sv_shader::reflect::ReflectOptions,
+    enabled: EnabledShaderFeatures,
+) -> Result<Lowered> {
+    lower_stage(input, options, enabled, |input, options| {
+        sv_shader::lower_with_reflection(input, options, reflection)
+    })
+}
+
+fn lower_stage(
+    input: &StageInput<'_>,
+    options: &Options,
+    enabled: EnabledShaderFeatures,
+    lower: impl Fn(&StageInput<'_>, &Options) -> Result<Lowered>,
+) -> Result<Lowered> {
+    let mut options = Options { fragment_quad_control: false, ..options.clone() };
+    let stock = match lower(input, &options) {
+        Ok(lowered) => return Ok(lowered),
+        Err(stock) if input.stage == Stage::Pixel => stock,
+        Err(stock) => return Err(stock),
+    };
+    let mut error = format!("{stock:#}");
+    if !options.single_sample_adjust_ballot {
+        options.single_sample_adjust_ballot = true;
+        match lower(input, &options) {
+            Ok(lowered) => return Ok(lowered),
+            Err(single) => error.push_str(&format!("; single-sample variant: {single:#}")),
+        }
+    }
+    if enabled.fragment_quad_control() {
+        options.fragment_quad_control = true;
+        options.single_sample_adjust_ballot = false;
+        match lower(input, &options) {
+            Ok(lowered) => return Ok(lowered),
+            Err(quad) => error.push_str(&format!("; fragment quad variant: {quad:#}")),
+        }
+        options.single_sample_adjust_ballot = true;
+        return lower(input, &options)
+            .map_err(|both| anyhow!("{error}; single-sample fragment quad variant: {both:#}"));
+    }
+    Err(anyhow!(error))
+}
+
+/// Lower one exact mounted stage, including the pixel pass's linked interpolants.
 pub(crate) fn lower_pass_stage(readiness: &EffectReadiness, pass: &PassStages, id: StageId) -> Result<Lowered> {
+    lower_pass_stage_with_features(readiness, pass, id, EnabledShaderFeatures::default())
+}
+
+pub(crate) fn lower_pass_stage_with_features(
+    readiness: &EffectReadiness,
+    pass: &PassStages,
+    id: StageId,
+    enabled: EnabledShaderFeatures,
+) -> Result<Lowered> {
     let input = sv_shader::fxdb::pass_stage_input(readiness, pass, id)?;
-    lower_stage_input(&input, &Options::default())
+    lower_stage(&input, &Options::default(), enabled, sv_shader::lower)
+}
+
+/// Final check on the logical device that will own the module.
+pub(crate) fn check_enabled_features(lowered: &Lowered, enabled: EnabledShaderFeatures) -> Result<()> {
+    ensure!(
+        !lowered.requires_fragment_quad_control || enabled.fragment_quad_control(),
+        "sv-shader fragment module needs enabled quad control and maximal reconvergence"
+    );
+    Ok(())
 }
 
 // ------------------------------------------------------------------- audit

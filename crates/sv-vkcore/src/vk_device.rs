@@ -58,6 +58,39 @@ impl Drop for RendererInstance {
     }
 }
 
+/// Shader extensions enabled on this logical device, not physical-device support.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EnabledShaderFeatures {
+    quad_control: bool,
+    maximal_reconvergence: bool,
+}
+
+impl EnabledShaderFeatures {
+    fn negotiate(
+        maximal_reconvergence_advertised: bool,
+        maximal_reconvergence_reported: vk::Bool32,
+        quad_control_advertised: bool,
+        quad_control_reported: vk::Bool32,
+    ) -> Self {
+        let maximal_reconvergence = maximal_reconvergence_advertised
+            && maximal_reconvergence_reported == vk::TRUE;
+        Self {
+            maximal_reconvergence,
+            quad_control: quad_control_advertised
+                && maximal_reconvergence
+                && quad_control_reported == vk::TRUE,
+        }
+    }
+
+    pub fn fragment_quad_control(self) -> bool {
+        self.quad_control && self.maximal_reconvergence
+    }
+
+    pub fn maximal_reconvergence(self) -> bool {
+        self.maximal_reconvergence
+    }
+}
+
 pub struct DeviceServices {
     pub device: Device,
     memory: vk::DeviceMemory,
@@ -67,6 +100,7 @@ pub struct DeviceServices {
     pub physical: vk::PhysicalDevice,
     pub family: u32,
     pub core_features: vk::PhysicalDeviceFeatures,
+    pub enabled_shader_features: EnabledShaderFeatures,
     pub max_sampler_anisotropy: f32,
     pub relative_present_timing: std::result::Result<(), &'static str>,
     pub swapchain_maintenance1: bool,
@@ -199,6 +233,7 @@ impl RendererPool {
                         memory,
                         timeline,
                         core_features,
+                        enabled_shader_features,
                         max_sampler_anisotropy,
                         relative_present_timing,
                         swapchain_maintenance1,
@@ -214,6 +249,7 @@ impl RendererPool {
                                 physical,
                                 family,
                                 core_features,
+                                enabled_shader_features,
                                 max_sampler_anisotropy,
                                 relative_present_timing,
                                 swapchain_maintenance1,
@@ -313,7 +349,22 @@ pub fn with_startup_device<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{TITLE_PAGE_BYTES, startup_ranges};
+    use super::{EnabledShaderFeatures, TITLE_PAGE_BYTES, startup_ranges, vk};
+
+    #[test]
+    fn fragment_quad_control_requires_both_enabled_extensions_and_features() {
+        for mask in 0..16 {
+            let flag = |bit| if mask & (1 << bit) != 0 { vk::TRUE } else { vk::FALSE };
+            let enabled = EnabledShaderFeatures::negotiate(
+                flag(0) == vk::TRUE,
+                flag(1),
+                flag(2) == vk::TRUE,
+                flag(3),
+            );
+            assert_eq!(enabled.maximal_reconvergence(), mask & 3 == 3);
+            assert_eq!(enabled.fragment_quad_control(), mask == 15);
+        }
+    }
 
     #[test]
     fn rounds_both_banks_and_rejects_overflow_or_overcommit() {
@@ -340,6 +391,7 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
     vk::DeviceMemory,
     vk::Semaphore,
     vk::PhysicalDeviceFeatures,
+    EnabledShaderFeatures,
     f32,
     std::result::Result<(), &'static str>,
     bool,
@@ -426,6 +478,12 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         } else {
             Ok(())
         };
+        // The 1.3 baseline satisfies the core version and Vulkan-memory-model
+        // extension dependency; only the two shader extension names are needed.
+        let reconvergence_candidate = supports(khr::shader_maximal_reconvergence::NAME);
+        let quad_candidate = reconvergence_candidate && supports(khr::shader_quad_control::NAME);
+        let mut reconvergence = vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR::default();
+        let mut quad = vk::PhysicalDeviceShaderQuadControlFeaturesKHR::default();
         let mut v12 = vk::PhysicalDeviceVulkan12Features::default();
         let mut v13 = vk::PhysicalDeviceVulkan13Features::default();
         let mut acceleration = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
@@ -447,6 +505,12 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
         if maintenance_candidate {
             features = features.push_next(&mut maintenance1);
         }
+        if reconvergence_candidate {
+            features = features.push_next(&mut reconvergence);
+        }
+        if quad_candidate {
+            features = features.push_next(&mut quad);
+        }
         instance.get_physical_device_features2(physical, &mut features);
         let depth_clamp = features.features.depth_clamp != 0;
         let mut core_features = vk::PhysicalDeviceFeatures::default()
@@ -455,6 +519,13 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .texture_compression_bc(features.features.texture_compression_bc != 0)
             .shader_storage_image_extended_formats(
                 features.features.shader_storage_image_extended_formats == vk::TRUE,
+            )
+            .fragment_stores_and_atomics(features.features.fragment_stores_and_atomics == vk::TRUE)
+            .shader_storage_image_read_without_format(
+                features.features.shader_storage_image_read_without_format == vk::TRUE,
+            )
+            .shader_storage_image_write_without_format(
+                features.features.shader_storage_image_write_without_format == vk::TRUE,
             )
             .sampler_anisotropy(features.features.sampler_anisotropy == vk::TRUE)
             // r51-s7: terrain indirection stages index an R16_UINT storage-image array by mip.
@@ -474,7 +545,16 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             && buffer_address
             && acceleration.acceleration_structure != 0
             && ray_pipeline.ray_tracing_pipeline != 0;
+        let enabled_shader_features = EnabledShaderFeatures::negotiate(
+            reconvergence_candidate,
+            reconvergence.shader_maximal_reconvergence,
+            quad_candidate,
+            quad.shader_quad_control,
+        );
         let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
+            .vulkan_memory_model(
+                enabled_shader_features.fragment_quad_control() && v12.vulkan_memory_model == vk::TRUE,
+            )
             .timeline_semaphore(true)
             .buffer_device_address(buffer_address)
             .runtime_descriptor_array(v12.runtime_descriptor_array != 0)
@@ -485,6 +565,17 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .synchronization2(true)
             .dynamic_rendering(true);
         let mut device_extensions = vec![khr::swapchain::NAME.as_ptr()];
+        if enabled_shader_features.maximal_reconvergence() {
+            device_extensions.push(khr::shader_maximal_reconvergence::NAME.as_ptr());
+        }
+        if enabled_shader_features.fragment_quad_control() {
+            device_extensions.push(khr::shader_quad_control::NAME.as_ptr());
+        }
+        let mut enable_reconvergence =
+            vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR::default()
+                .shader_maximal_reconvergence(true);
+        let mut enable_quad = vk::PhysicalDeviceShaderQuadControlFeaturesKHR::default()
+            .shader_quad_control(true);
         let swapchain_maintenance1 = maintenance_candidate && maintenance1.swapchain_maintenance1 == vk::TRUE;
         if swapchain_maintenance1 {
             device_extensions.push(ext::swapchain_maintenance1::NAME.as_ptr());
@@ -512,6 +603,12 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
             .enabled_features(&core_features)
             .push_next(&mut enabled12)
             .push_next(&mut enabled13);
+        if enabled_shader_features.maximal_reconvergence() {
+            device_info = device_info.push_next(&mut enable_reconvergence);
+        }
+        if enabled_shader_features.fragment_quad_control() {
+            device_info = device_info.push_next(&mut enable_quad);
+        }
         if let Some(features) = extras.decompression.as_mut() {
             device_info = device_info.push_next(features);
         }
@@ -569,12 +666,21 @@ unsafe fn try_open_pool<P, F: PresentTimingFeature>(
                     core_features.sampler_anisotropy == vk::TRUE,
                     properties.limits.max_sampler_anisotropy,
                 );
+                eprintln!(
+                    "SkylineVice Vulkan shader features: fragment quad control {}, maximal reconvergence {}, fragment stores and atomics {}, formatless storage read/write {}/{}",
+                    enabled_shader_features.fragment_quad_control(),
+                    enabled_shader_features.maximal_reconvergence(),
+                    core_features.fragment_stores_and_atomics == vk::TRUE,
+                    core_features.shader_storage_image_read_without_format == vk::TRUE,
+                    core_features.shader_storage_image_write_without_format == vk::TRUE,
+                );
                 Ok((
                     device,
                     family,
                     memory,
                     timeline,
                     core_features,
+                    enabled_shader_features,
                     properties.limits.max_sampler_anisotropy,
                     relative_present_timing,
                     swapchain_maintenance1,
