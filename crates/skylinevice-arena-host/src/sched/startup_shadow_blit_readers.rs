@@ -26,7 +26,8 @@
 //!
 //! What is not lowered (focused STOP behind a verified gate):
 //! * `02ADF9FA`, the graphics blit arm (`copyDepthBlit`, VS 2596 / PS 2910). It only runs when
-//!   `[0BE4993E]` (= `[0BE49940]`) is 0; the r29 witness took the compute arm. Its draw goes
+//!   `[0BE4993E]` is 0; row 180 copies its initialized mode 1 into both the active byte
+//!   and its saved copy `[0BE4993F]`, which the `0625B4F9` restore uses. Its draw goes
 //!   through `011ED3A0 -> 00074A50` with a native `PassHandle` at `ctx+121D8`, whose slot tables the
 //!   generic reader-draw entry cannot walk, so it needs a dedicated fragment-depth recorder.
 

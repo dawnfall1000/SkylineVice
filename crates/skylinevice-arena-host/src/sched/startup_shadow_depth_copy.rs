@@ -6,7 +6,7 @@
 //!
 //! `02ADE720` (shadow cache copy helper; callers `011F8A7D` with the deferred job list
 //! `0BE4CB00`, `011F9AED` with a null list) copies one engine target into another when
-//! `[0BE4993E]` (= `[0BE49940]`) is 1 and the compute technique selector `[0A918C28]` is
+//! the row-180 mode byte `[0BE4993E]` is 1 and the compute technique selector `[0A918C28]` is
 //! present. Its inputs carry engine meaning:
 //!
 //! * source view `r8` (sampled list `0BE461A0`), bound under the effect variable `[0BE49938]`
@@ -697,8 +697,47 @@ unsafe fn record(rec: &mut chokes::Recording<'_>, image: usize, request: &CopyRe
     Ok(())
 }
 
+fn witness_copy(
+    site: u32,
+    ctx: usize,
+    selector: usize,
+    stage: StageId,
+    request: &CopyRequest,
+    status: &str,
+    recorded: Option<(u64, &str, &Resolved, &Resolved)>,
+) {
+    use crate::startup_witness_trace as trace;
+    use std::sync::atomic::AtomicU32;
+
+    static INLINE_RECORDED: AtomicU32 = AtomicU32::new(0);
+    static JOB_RECORDED: AtomicU32 = AtomicU32::new(0);
+    static INLINE_DISABLED: AtomicU32 = AtomicU32::new(0);
+    static JOB_DISABLED: AtomicU32 = AtomicU32::new(0);
+    let (counter, budget) = match (site == 0x02AD_F11B, recorded.is_some()) {
+        (true, true) => (&INLINE_RECORDED, 4),
+        (false, true) => (&JOB_RECORDED, 4),
+        (true, false) => (&INLINE_DISABLED, 2),
+        (false, false) => (&JOB_DISABLED, 2),
+    };
+    let Some(hit) = trace::sample(counter, budget) else { return };
+    let tid = trace::tid();
+    let word = |i| u32::from_le_bytes(request.constants[i..i+4].try_into().unwrap());
+    trace::emit("x2", site, "shadow_depth_copy", format_args!(
+        "tid={tid:x} hit={hit} status={status} ctx={ctx:x} selector={selector:x} family={} stage={} variation={} groups={},{},{} constants={:08x},{:08x},{:08x},{:08x},{:08x} src_view={:x} dst_view={:x}",
+        stage.family, stage.ordinal, request.variation, request.groups[0], request.groups[1], request.groups[2],
+        word(0), word(4), word(8), word(12), word(16), request.source_view, request.dest_view,
+    ));
+    if let Some((frame, recorder, src, dst)) = recorded {
+        trace::emit("x2", site, "shadow_depth_copy_recorded", format_args!(
+            "tid={tid:x} hit={hit} frame={frame} recorder={recorder} src_image={:?} src_vk_format={} src_mip={} src_first_layer={} src_layers={} dst_image={:?} dst_vk_format={} dst_mip={} dst_first_layer={} dst_layers={}",
+            src.image, src.format.as_raw(), src.range.base_mip_level, src.range.base_array_layer, src.range.layer_count,
+            dst.image, dst.format.as_raw(), dst.range.base_mip_level, dst.range.base_array_layer, dst.range.layer_count,
+        ));
+    }
+}
+
 /// The shared native owner of both cuts.
-unsafe fn copy(image: usize, ctx: usize, effect: usize, request: CopyRequest) -> Result<u32> {
+unsafe fn copy(site: u32, image: usize, ctx: usize, effect: usize, request: CopyRequest) -> Result<u32> {
     let Some((name, ready)) = owned_effect_readiness(image, effect) else {
         return Ok(STOCK);
     };
@@ -706,7 +745,7 @@ unsafe fn copy(image: usize, ctx: usize, effect: usize, request: CopyRequest) ->
         return Ok(STOCK);
     }
     let selector = usize::from(unsafe { rd::<u8>(image + SHIFT + COMPUTE_SELECTOR) });
-    verified_stage(&ready, selector, request.variation)?;
+    let stage = verified_stage(&ready, selector, request.variation)?;
     ensure!(request.groups.iter().all(|&g| g > 0), "empty depth-copy grid {:?}", request.groups);
     let src = resolve(image, request.source_view, "source")?;
     let dst = resolve(image, request.dest_view, "destination")?;
@@ -718,25 +757,36 @@ unsafe fn copy(image: usize, ctx: usize, effect: usize, request: CopyRequest) ->
         dst.range.layer_count
     );
     if unsafe { rd::<u32>(ctx + CTX_COMPUTE_ENABLE) } & 1 == 0 {
-        // 00920C63: stock emits no dispatch packet; nothing to record.
+        // 00920C63: stock emits no dispatch packet, but the inline path
+        // published its CPU work byte at 02ADF294 before entering 00920B80.
+        if site == 0x02AD_F11B {
+            unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+        }
+        witness_copy(site, ctx, selector, stage, &request, "disabled", None);
         return Ok(NATIVE);
     }
     // Same recorder as the shared dispatch entry (`startup_menu_emitters`): the deferred
     // frame of this renderer context; the ordered frame recording only when there is none.
     // Never retry after the work itself ran (no double recording).
     let ran = std::cell::Cell::new(false);
+    let mut frame = 0;
     let mut work = |rec: &mut chokes::Recording<'_>| {
         ran.set(true);
+        frame = rec.frame;
         unsafe { record(rec, image, &request, &src, &dst) }
     };
-    match crate::startup_output::deferred_recorder(image, ctx, &mut work) {
-        Ok(true) => {}
+    let recorder = match crate::startup_output::deferred_recorder(image, ctx, &mut work) {
+        Ok(true) => "deferred",
         Err(error) if ran.get() => return Err(error.context("native depth copy recording")),
-        deferred => chokes::with_recording(image, &mut work).with_context(|| {
-            format!("no recording for the depth copy (deferred: {:?})", deferred.err().map(|e| format!("{e:#}")))
-        })?,
-    }
+        deferred => {
+            chokes::with_recording(image, &mut work).with_context(|| {
+                format!("no recording for the depth copy (deferred: {:?})", deferred.err().map(|e| format!("{e:#}")))
+            })?;
+            "ordered"
+        }
+    };
     unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    witness_copy(site, ctx, selector, stage, &request, "recorded", Some((frame, recorder, &src, &dst)));
     Ok(NATIVE)
 }
 
@@ -766,7 +816,7 @@ pub unsafe extern "sysv64" fn skylinevice_shadow_depth_copy_job(image: usize, jo
             return Ok(STOCK);
         }
         let request = unsafe { job_request(job)? };
-        unsafe { copy(image, ctx, effect, request) }
+        unsafe { copy(0x0643_888C, image, ctx, effect, request) }
     });
     report(0x0643_888C, std::panic::catch_unwind(run).unwrap_or_else(|_| Err(anyhow::anyhow!("panicked"))))
 }
@@ -793,7 +843,7 @@ pub unsafe extern "sysv64" fn skylinevice_shadow_depth_copy_inline(
             return Ok(STOCK);
         }
         let request = unsafe { inline_request(image, ctx, rbp, r13 as u32, r15 as u32, rbx as u8)? };
-        unsafe { copy(image, ctx, effect, request) }
+        unsafe { copy(0x02AD_F11B, image, ctx, effect, request) }
     });
     report(0x02AD_F11B, std::panic::catch_unwind(run).unwrap_or_else(|_| Err(anyhow::anyhow!("panicked"))))
 }
