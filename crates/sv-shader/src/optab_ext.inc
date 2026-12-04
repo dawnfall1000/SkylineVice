@@ -24,4 +24,17 @@
     (Enc::VOPC, 0xcc, "v_cmp_gt_f16"),
     (Enc::VOPC, 0xce, "v_cmp_ge_f16"),
     (Enc::VOPC, 0xed, "v_cmp_neq_f16"),
+    // r43 j2: deferred_tiled stages (RDNA2 ISA reference opcode tables; decode stopped at these words).
+    (Enc::MIMG, 0x17, "image_atomic_umax"),   // ps_light_proxy_conservative 0x1458 (f05c0108)
+    (Enc::VOP3, 0x156, "v_max3_u32"),         // CS_DepthProcessing 0xd0c (d5560016)
+    (Enc::SOPC, 0x2, "s_cmp_gt_i32"),         // CS_ComputeShadowMaskVTableOffsets 0x5c (bf02006a)
+    (Enc::DS, 0x7, "ds_min_u32"),             // CS_DepthProcessingHBO 0x1134 (d81c0000)
+    (Enc::VOP2, 0x3a, "v_min_f16"),           // CS_ComputeClosestDepth 0xdc (740e0ef9)
+    (Enc::SOPC, 0x12, "s_cmp_eq_u64"),        // CS_GenerateNormalConesFirstPass 0x864 (bf120806)
+    (Enc::SOPC, 0x13, "s_cmp_lg_u64"),        // CS_GenerateNormalConesFirstPass 0x874 (bf13800e)
+    (Enc::SOP2, 0x8, "s_max_i32"),
+    (Enc::SOP2, 0x9, "s_max_u32"),            // CS_DepthProcessing 0xde4 (848a0908)
+    (Enc::MUBUF, 0x35, "buffer_atomic_smin"), // ps_light_proxy_conservative 0x14a8 (e0d42000)
+    (Enc::MUBUF, 0x37, "buffer_atomic_smax"), // ps_light_proxy_conservative 0x14b0 (e0dc2004)
+    (Enc::VOP3, 0xe2, "v_cmp_eq_u64"),        // CS_DepthProcessing 0xeb4 (d4e20006 VOP3-form VOPC)
 ]

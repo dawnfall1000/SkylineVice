@@ -232,6 +232,11 @@ pub enum BindingDetail {
     /// `R32ui` format, so the engine view must be a single-mip `VK_FORMAT_R32_UINT` storage view whose format
     /// features include `STORAGE_IMAGE_ATOMIC`. The usual typed-view numeric class check (`Uint`) applies.
     AtomicImageR32Uint,
+    /// A storage texel buffer written by `buffer_store_format_*` with fewer than four channels (r43 j2): the shader
+    /// writes whole elements (formatless `OpImageWrite` of four components), so the engine `VkBufferView` format must
+    /// have at most `channels` components; the console typed store leaves any further channels untouched, which only
+    /// a narrower native view reproduces. The usual numeric class check applies.
+    TexelStoreChannels { channels: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

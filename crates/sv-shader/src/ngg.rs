@@ -132,16 +132,44 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
         .find(|b| b.first <= last && last <= b.last)
         .ok_or_else(|| anyhow::anyhow!("prologue is not reachable"))?;
     ensure!(blk.first <= first, "branch into the passthrough prologue");
-    let mut dead_s: u128 = DEAD_SGPRS.iter().fold(0, |m, r| m | 1u128 << r);
+    let dead_s: u128 = DEAD_SGPRS.iter().fold(0, |m, r| m | 1u128 << r);
     let mut dead_v: u128 = [0u32, 1, 2, 3, 4, 6, 7].iter().fold(0, |m, r| m | 1u128 << r);
     if es_cnt < 3 {
         dead_v |= 1 << 8;
     }
+    let what = |i: &Inst, r: String| anyhow::anyhow!("{r} (not available in a Vulkan vertex invocation) is read by {} at {:#x}", i.name, i.pc);
+    if let Err(e) = conservative_dead(prog, &cfg, blk.first, blk.last, last, dead_s, dead_v) {
+        // r43 j2: the straight-line proof only kills VGPRs written under a full EXEC. Decide the remaining reads
+        // lane-exactly (if/else arms over VertexID in the deferred_tiled light proxies); loops keep the
+        // conservative answer because the symbolic masks are memoised per instruction, not per iteration.
+        if !cfg.loops.is_empty() {
+            return Err(e);
+        }
+        let bi = cfg.blocks.iter().position(|b| b.first == blk.first).ok_or_else(|| anyhow::anyhow!("prologue block"))?;
+        let dv: Vec<u32> = (0..128u32).filter(|&r| dead_v >> r & 1 == 1).collect();
+        if let Err(u) = crate::vs_inputs::prove_defined(prog, &cfg, bi, last + 1, dead_s, &dv)? {
+            return Err(what(&prog.ins[u.idx], u.reg));
+        }
+    }
     let (mut reads_vid, mut reads_iid) = (false, false);
+    for b in &cfg.blocks {
+        for idx in b.first.max(last + 1)..=b.last {
+            if let Some(a) = regs::access(&prog.ins[idx]) {
+                reads_vid |= a.reads_v(5);
+                reads_iid |= a.reads_v(8);
+            }
+        }
+    }
+    Ok(Facts { first, last, instance_id: es_cnt == 3, reads_vertex_id: reads_vid, reads_instance_id: reads_iid })
+}
+
+/// The r34 straight-line proof: definitions in the prologue block kill (VGPRs only while EXEC is all lanes);
+/// anything still pending must not be read anywhere else in the reachable program.
+fn conservative_dead(prog: &Program, cfg: &crate::cfg::Cfg, blk_first: usize, blk_last: usize, last: usize, mut dead_s: u128, mut dead_v: u128) -> Result<()> {
     let what = |i: &Inst, r: String| anyhow::anyhow!("{r} (not available in a Vulkan vertex invocation) is read by {} at {:#x}", i.name, i.pc);
     // straight-line part of the entry block: definitions kill (VGPR definitions only while EXEC is all lanes)
     let mut exec_full = true;
-    for idx in last + 1..=blk.last {
+    for idx in last + 1..=blk_last {
         let i = &prog.ins[idx];
         let a = regs::access(i).ok_or_else(|| anyhow::anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
         if let Some(r) = (0..128).find(|&r| dead_s >> r & 1 == 1 && a.reads_s(r)) {
@@ -150,8 +178,6 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
         if let Some(r) = (0..128).find(|&r| dead_v >> r & 1 == 1 && a.reads_v(r)) {
             return Err(what(i, format!("v{r}")));
         }
-        reads_vid |= a.reads_v(5);
-        reads_iid |= a.reads_v(8);
         dead_s &= !a.swrite;
         if exec_full {
             dead_v &= !a.vwrite[0];
@@ -163,7 +189,7 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
     // anything still pending must not be read anywhere else in the reachable program
     for b in &cfg.blocks {
         for idx in b.first..=b.last {
-            if idx <= blk.last && idx >= blk.first {
+            if idx <= blk_last && idx >= blk_first {
                 continue;
             }
             let i = &prog.ins[idx];
@@ -179,11 +205,9 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
             if let Some(r) = (0..128).find(|&r| dead_v >> r & 1 == 1 && a.reads_v(r)) {
                 return Err(what(i, format!("v{r}")));
             }
-            reads_vid |= a.reads_v(5);
-            reads_iid |= a.reads_v(8);
         }
     }
-    Ok(Facts { first, last, instance_id: es_cnt == 3, reads_vertex_id: reads_vid, reads_instance_id: reads_iid })
+    Ok(())
 }
 
 fn facts(cx: &Ctx<'_>) -> Option<Facts> {

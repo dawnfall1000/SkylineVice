@@ -30,11 +30,13 @@ pub mod reflect;
 pub mod regs;
 pub mod sem;
 pub mod sr;
+pub mod vs_inputs;
 pub mod structurize;
 pub mod wave;
 
 mod base_alu;
 mod cf;
+mod ps_flat;
 mod wave64;
 
 pub use api::*;

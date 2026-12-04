@@ -186,8 +186,11 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
             continue;
         }
         if i.name == "v_readfirstlane_b32" {
-            if stage == Stage::Pixel {
-                return none(idx, "v_readfirstlane_b32: pixel stage (helper lanes) needs exact Wave64 lane semantics");
+            // r43 j2: a fragment program without a WQM region runs every native invocation (helpers included)
+            // through the same straight-line uniform chain; the proven value is a function of wave-uniform
+            // scalars only, so a helper holds the value the live lanes hold. Keep the refusal where WQM exists.
+            if stage == Stage::Pixel && ins.iter().any(|x| x.name == "s_wqm_b64") {
+                return none(idx, "v_readfirstlane_b32: pixel stage with a WQM region (helper lanes) needs exact Wave64 lane semantics");
             }
             super::uniform::prove_first_lane(prog, start, idx)
                 .map_err(|why| (idx, format!("v_readfirstlane_b32: {why}")))?;

@@ -30,6 +30,9 @@ impl InstLower for Cf {
         match i.enc {
             Enc::SOPP => {
                 i.name == "s_endpgm"
+                    // r43 j2: trap-handler entry ends the program (as in the SR plan/interpreters); `cfg` makes it a
+                    // block terminator, so the emitter returns there
+                    || i.name == "s_trap"
                     || i.name == "s_branch"
                     || i.name.starts_with("s_cbranch")
                     || NO_EFFECT.contains(&i.name)
