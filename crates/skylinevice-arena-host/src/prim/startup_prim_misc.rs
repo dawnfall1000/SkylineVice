@@ -681,6 +681,22 @@ fn finish_bind(
     })
 }
 
+/// Shared-owner entry for other primitive cuts (r41-h1 `startup_prim_poolviews`): bind the alias of
+/// `aux` over the whole CPU backing of the engine object `obj` (one root buffer per object, shared
+/// with this owner's aliases). Same statuses as the misc cuts: NATIVE, or STOCK on Vulkan exhaustion.
+pub(crate) fn bind_alias(image: usize, aux: usize, obj: usize, object: Object, plan: Plan) -> Result<u32> {
+    ensure!(image != 0 && aux != 0 && obj != 0, "missing image, alias or object");
+    finish_bind(image as *const u8, aux as *const u8, obj as *const u8, object, Some(plan), None)
+}
+
+/// Retire an alias bound through [`bind_alias`] (same path as the shared destructor cut).
+pub(crate) fn retire_alias(image: usize, aux: usize) -> Result<()> {
+    // SAFETY: called under the engine's serialized release/free of `aux`.
+    let status = unsafe { skylinevice_prim_misc_retire(image as *const u8, aux as *const u8) };
+    ensure!(status != STOP, "misc alias {aux:#x} could not retire (leased or device error)");
+    Ok(())
+}
+
 /// Cut at `014C9990 -> call 014CA270` (ELF 014C9BB4) with the stock arguments
 /// (RDI = aux = `[obj+0x28]`, RSI = object, RDX = `{first, count, format}`).
 /// 1 returns AL = 1 to the stock `test al, al`; 0 replays the stock call (its

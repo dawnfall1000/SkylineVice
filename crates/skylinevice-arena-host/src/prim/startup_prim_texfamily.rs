@@ -2116,6 +2116,10 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
     std::panic::catch_unwind(|| match which {
         0 => {
             retire_record(image, ptr);
+            // 003A4C90 is also slot 1 of the raw-view vtable 0A295F50 (pool-view aliases, r41-h1).
+            if let Err(error) = crate::startup_prim_poolviews::retire(image, ptr) {
+                eprintln!("SkylineVice pool view retire at 003A4C90: {error:#}");
+            }
             0
         }
         1 => {

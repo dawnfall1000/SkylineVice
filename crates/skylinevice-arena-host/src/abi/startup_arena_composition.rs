@@ -69,7 +69,9 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
 /// keyed-target buffers -> texfamily records/state/backings.
 /// Called with the device idle; returns whether any owner held objects.
 pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
-    let mut live = startup_prim_rawview::retire_device();
+    // Pool-view identities first: their aliases live in the raw-view and misc registries below.
+    let mut live = crate::startup_prim_poolviews::retire_device();
+    live |= startup_prim_rawview::retire_device();
     live |= startup_row180_c08_triple::retire_device();
     live |= crate::sched::startup_row180_ph_g4::retire_c17_device();
     live |= crate::startup_output::startup_row180_post_weather::retire_device();

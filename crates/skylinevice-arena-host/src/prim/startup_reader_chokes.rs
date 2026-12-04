@@ -60,6 +60,113 @@ pub(crate) const READ_SITES: [(u32, &str, u8); 10] = [
     (0x0026_BA64, "COPY", 32),
 ];
 
+/// r41-h1: slot-table descriptor copies (`mov reg,[view+18h]; vmov load [reg]`) of the remaining
+/// stock draw/dispatch emitters, `(ELF site, emitter entry)`. Each emitter copies the views bound
+/// through the context vtable `0A3DC2C8` (`+0x98` = `00226C20` stores the pointer in `ctx+0x39C0`,
+/// pointer copy only) from `ctx+0x40` / `ctx+0x39C0` into its user-data tables; `085267F0` is the
+/// table copy of the SH bind builder `002EC680` (shared tail of every pass body) and `00B76890` the
+/// scheduled-compute flush of the dispatch `00226E30`. Static ELF scan, see
+/// `tools/census/r41_h1/guard_sites.json`. The thunk only calls in when `[view+0x18]` is null,
+/// so stock views and every non-null native token keep their exact stock path.
+pub(crate) const SLOT_READ_SITES: [(u32, u32); 96] = [
+    (0x0001_1AB8, 0x0001_15B0),
+    (0x0001_2000, 0x0001_15B0),
+    (0x0001_2050, 0x0001_15B0),
+    (0x0001_20A0, 0x0001_15B0),
+    (0x0001_4B17, 0x0001_4620),
+    (0x0001_5060, 0x0001_4620),
+    (0x0001_50B0, 0x0001_4620),
+    (0x0001_5100, 0x0001_4620),
+    (0x0001_F797, 0x0001_F280),
+    (0x0002_0000, 0x0001_F280),
+    (0x0002_0050, 0x0001_F280),
+    (0x0002_00A0, 0x0001_F280),
+    (0x0005_26D7, 0x0005_00F0),
+    (0x0005_2C40, 0x0005_00F0),
+    (0x0005_2C90, 0x0005_00F0),
+    (0x0005_2CE0, 0x0005_00F0),
+    (0x0006_BD08, 0x0006_B7D0),
+    (0x0006_C250, 0x0006_B7D0),
+    (0x0006_C2A0, 0x0006_B7D0),
+    (0x0006_C2F0, 0x0006_B7D0),
+    (0x0007_1EB7, 0x0007_1980),
+    (0x0007_2400, 0x0007_1980),
+    (0x0007_2450, 0x0007_1980),
+    (0x0007_24A0, 0x0007_1980),
+    (0x0007_4FF7, 0x0007_4A50),
+    (0x0007_5560, 0x0007_4A50),
+    (0x0007_55B0, 0x0007_4A50),
+    (0x0007_5600, 0x0007_4A50),
+    (0x0009_DAA7, 0x0009_B250),
+    (0x0009_E062, 0x0009_B250),
+    (0x0009_E0B1, 0x0009_B250),
+    (0x0009_E105, 0x0009_B250),
+    (0x000A_07E7, 0x0009_B250),
+    (0x000A_0D90, 0x0009_B250),
+    (0x000A_0DE0, 0x0009_B250),
+    (0x000A_0E30, 0x0009_B250),
+    (0x000A_2907, 0x0009_B250),
+    (0x000A_2EC3, 0x0009_B250),
+    (0x000A_2F12, 0x0009_B250),
+    (0x000A_2F66, 0x0009_B250),
+    (0x000A_3CE4, 0x0009_B250),
+    (0x000A_4429, 0x0009_B250),
+    (0x000A_4475, 0x0009_B250),
+    (0x000A_44C1, 0x0009_B250),
+    (0x000B_02E7, 0x000A_F2A0),
+    (0x000B_0870, 0x000A_F2A0),
+    (0x000B_08C0, 0x000A_F2A0),
+    (0x000B_0910, 0x000A_F2A0),
+    (0x000B_6247, 0x000B_55E0),
+    (0x000B_67C0, 0x000B_55E0),
+    (0x000B_6810, 0x000B_55E0),
+    (0x000B_6860, 0x000B_55E0),
+    (0x000F_49A7, 0x000F_22A0),
+    (0x000F_4F20, 0x000F_22A0),
+    (0x000F_4F70, 0x000F_22A0),
+    (0x000F_4FC0, 0x000F_22A0),
+    (0x000F_94D7, 0x000F_22A0),
+    (0x000F_9D50, 0x000F_22A0),
+    (0x000F_9DA0, 0x000F_22A0),
+    (0x000F_9DF0, 0x000F_22A0),
+    (0x0012_40F7, 0x0012_36D0),
+    (0x0012_4990, 0x0012_36D0),
+    (0x0012_49E0, 0x0012_36D0),
+    (0x0012_4A30, 0x0012_36D0),
+    (0x0012_7EC7, 0x0012_79C0),
+    (0x0012_8400, 0x0012_79C0),
+    (0x0012_8450, 0x0012_79C0),
+    (0x0012_84A0, 0x0012_79C0),
+    (0x0013_4847, 0x0012_B530),
+    (0x0013_4DA0, 0x0012_B530),
+    (0x0013_4DF0, 0x0012_B530),
+    (0x0013_4E40, 0x0012_B530),
+    (0x0015_1147, 0x0014_D220),
+    (0x0015_16D0, 0x0014_D220),
+    (0x0015_1720, 0x0014_D220),
+    (0x0015_1770, 0x0014_D220),
+    (0x002E_6927, 0x002E_2040),
+    (0x002E_6EB0, 0x002E_2040),
+    (0x002E_6F00, 0x002E_2040),
+    (0x002E_6F50, 0x002E_2040),
+    (0x0030_3C47, 0x0030_1320),
+    (0x0030_41B0, 0x0030_1320),
+    (0x0030_4200, 0x0030_1320),
+    (0x0030_4250, 0x0030_1320),
+    (0x00B7_7083, 0x00B7_6890),
+    (0x00B7_742D, 0x00B7_6890),
+    (0x00B7_7473, 0x00B7_6890),
+    (0x00B7_74B9, 0x00B7_6890),
+    (0x02E3_454C, 0x02E3_3470),
+    (0x02E3_47EE, 0x02E3_3470),
+    (0x02E3_4838, 0x02E3_3470),
+    (0x02E3_4882, 0x02E3_3470),
+    (0x0852_6913, 0x0852_67F0),
+    (0x0852_6969, 0x0852_67F0),
+    (0x0852_69BA, 0x0852_67F0),
+    (0x0852_6A0B, 0x0852_67F0),
+];
+
 const CTX_COLOR_VIEWS: usize = 0x124D0;
 const CTX_DEPTH_VIEW: usize = 0x12510;
 const CTX_COLOR_COUNT: usize = 0x1251C;
@@ -725,6 +832,27 @@ pub(crate) unsafe fn read_view(image: usize, site: u32, view: usize) -> Result<u
     bail!("{reason}: site {site:#010x} view {view:#x} {binding:?}")
 }
 
+/// Slot-table descriptor read guard of the stock emitters ([`SLOT_READ_SITES`]). The thunk calls
+/// in only when `[view+0x18]` is null: stock would dereference address 0. A view a primitive owner
+/// made native (raw view, misc, pool view) is recorded and stopped by name; an ownerless null slot
+/// stops too. A non-null slot (stock V#/T# or a token) returns stock unchanged.
+pub(crate) unsafe fn read_slot(image: usize, site: u32, view: usize) -> Result<u32> {
+    let Some(&(_, emitter)) = SLOT_READ_SITES.iter().find(|s| s.0 == site) else {
+        bail!("unknown slot read site {site:#x}");
+    };
+    ensure!(view != 0, "null view record at slot read {site:#010x}");
+    if unsafe { rd::<usize>(view + VIEW_DESCRIPTOR) } != 0 {
+        return Ok(STOCK);
+    }
+    let (binding, reason) = match probe(image, view, Field::Descriptor)? {
+        Probe::Native(b) => (Some(b), "native view (null +18) reached a stock emitter's slot copy; emitter not lowered"),
+        Probe::Unresolved(why) => (None, why),
+        Probe::Stock => (None, "view +18 is null and no owner claims it"),
+    };
+    with_state(|s| s.unlowered.push(UnloweredRead { site, view, binding: binding.clone(), reason }))?;
+    bail!("{reason}: emitter {emitter:#010x} site {site:#010x} view {view:#x} {binding:?}")
+}
+
 pub(crate) fn take_unlowered(_image: usize) -> Result<Vec<UnloweredRead>> {
     with_state(|s| std::mem::take(&mut s.unlowered))
 }
@@ -899,6 +1027,11 @@ pub unsafe extern "sysv64" fn skylinevice_reader_choke_materialize(image: usize,
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_choke_read(image: usize, site: u32, view: usize) -> u32 {
     bridge("READ", || unsafe { read_view(image, site, view) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_read_slot(image: usize, site: u32, view: usize) -> u32 {
+    bridge("READ-SLOT", || unsafe { read_slot(image, site, view) })
 }
 
 #[cfg(not(reader_chokes_fixture))]
