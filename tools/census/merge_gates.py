@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import re
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -80,7 +81,8 @@ def status(row):
     if value == 'witness' or (legacy_open and WITNESS_NOTE.search(row['note'])):
         return 'witness'
     if value not in ('', 'open'):
-        raise ValueError(f"{row['history']}: unknown gate status {value!r}")
+        # Unknown worker vocabulary is never treated as closed.
+        print(f"warning: {row['history']}: unknown gate status {value!r} counted as open", file=sys.stderr)
     return 'open'
 
 
