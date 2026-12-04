@@ -1,8 +1,8 @@
-"""Reader choke points: byte preflight, CFG interior check, emitted x64 thunks
-driving the real startup_reader_chokes.rs (fixture owner table) on a real
-Vulkan device.
+"""Reader choke byte preflight, CFG interior checks, and thunk disassembly.
 
-  py -3.12 tools/title-startup/tests/prim/test_ps5_reader_chokes.py [--no-gpu]
+  py -3.12 tools/title-startup/tests/prim/test_ps5_reader_chokes.py
+  --gpu also runs the real Rust fixture on a Vulkan device (and requires both PEs).
+  --require-staged-pe requires the historical menu-stage PE without running Vulkan.
 """
 
 from pathlib import Path as _SV_Path
@@ -20,8 +20,10 @@ if str(_SV_START) not in _SV_sys.path:
 
 import argparse
 import ctypes as C
+import json
 import mmap
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -29,6 +31,7 @@ import sys
 import capstone
 
 import installers.prim.attach_ps5_reader_chokes as mod
+from tests.prim.test_ps5_f_table_roles import fde_range, functions
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
 ROOT = _SV_ROOT
@@ -37,52 +40,179 @@ OUT = ROOT / 'target/wk-reader-chokes'
 STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
 U64, I32 = struct.Struct('<Q'), struct.Struct('<i')
 PE = lambda va: va + 0x10000
-# Enclosing functions (ELF VA, size) from the IDA function table (f68-ida-pseudo.txt headers).
+CUT_COUNT = 111  # 15 original cuts + 96 READ-SLOT cuts
+EXPORTS = tuple(b'skylinevice_reader_choke_' + name for name in (
+    b'select', b'target', b'materialize', b'read', b'read_slot',
+))
+# r41-h1 guard_sites.json emitter entries, sized by the retail ELF unwind FDEs.
+SLOT_FUNCS = {
+    0x000115B0: 0x3016, 0x00014620: 0x3080, 0x0001F280: 0x3044,
+    0x000500F0: 0x6139, 0x0006B7D0: 0x3056, 0x00071980: 0x30D0,
+    0x00074A50: 0x3136, 0x0009B250: 0x13DAD, 0x000AF2A0: 0x5236,
+    0x000B55E0: 0x34A6, 0x000F22A0: 0x9F6A, 0x001236D0: 0x3F99,
+    0x001279C0: 0x1E7E, 0x0012B530: 0xB56F, 0x0014D220: 0x6532,
+    0x002E2040: 0x644F, 0x00301320: 0x8437, 0x00B76890: 0x12D5,
+    0x02E33470: 0x3D38, 0x085267F0: 0x2EF,
+}
+# Original enclosing functions (ELF VA, size) from the IDA function table.
 FUNCS = {
     0x0006E830: 0x309d, 0x0008DF30: 0x25ec, 0x00129BB0: 0x1980,
     0x0026A900: 0x1918, 0x01989580: 0x3442, 0x000227E0: 0x2d222,
+    **SLOT_FUNCS,
 }
 
 
 def owner(va):
-    return next(f for f, n in FUNCS.items() if f <= va < f + n)
+    matches = [f for f, n in FUNCS.items() if f <= va < f + n]
+    assert len(matches) == 1, f'{va:#x}: expected exactly one function, got {matches}'
+    return matches[0]
 
 
-def preflight():
-    elf_path = ROOT / '_decomp/ps5-retail/eboot.elf'
+def artifact_root():
+    if (ROOT / '_decomp/ps5-retail/eboot.elf').is_file():
+        return ROOT
+    git_dir = subprocess.check_output(
+        ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+        cwd=ROOT, text=True,
+    ).strip()
+    return Path(git_dir).parent
+
+
+def check_slot_inventory(elf):
+    evidence = json.loads((ROOT / 'tools/census/r41_h1/guard_sites.json').read_text())
+    expected = [(r['site'], r['bytes'], r['spill'], r['fn']) for r in evidence]
+    assert len(expected) == len({row[0] for row in expected}) == 96
+    assert sorted(mod.SLOT_READS) == sorted(expected)
+    assert {row[3] for row in expected} == SLOT_FUNCS.keys() and len(SLOT_FUNCS) == 20
+    for site, raw, _, emitter in expected:
+        assert owner(site) == owner(site + len(raw) // 2 - 1) == emitter, hex(site)
+
+    phoff = U64.unpack_from(elf, 0x20)[0]
+    phsize, phnum = struct.unpack_from('<HH', elf, 0x36)
+    (eh,) = [(va, off) for kind, _, off, va in (
+        struct.unpack_from('<IIQQ', elf, phoff + phsize * i) for i in range(phnum)
+    ) if kind == 0x6474E550]  # PT_GNU_EH_FRAME; retail has no section headers.
+    starts, fdes, _, _ = functions(elf, eh)
+    fde_by_start = dict(zip(starts, fdes))
+    for start, size in SLOT_FUNCS.items():
+        assert fde_range(elf, eh, fde_by_start[start]) == (start, size), hex(start)
+
+    # The thunk supplies site and view; Rust maps site to emitter and formats the typed stop.
+    # This is a source contract check, not execution of the host bridge.
+    rust = (ROOT / 'crates/skylinevice-arena-host/src/prim/startup_reader_chokes.rs').read_text(encoding='utf-8')
+    slots = rust.split('const SLOT_READ_SITES:', 1)[1].split('= [', 1)[1].split('];', 1)[0]
+    pairs = re.findall(r'\((0x[\dA-Fa-f_]+),\s*(0x[\dA-Fa-f_]+)\)', slots)
+    actual = [(int(site, 16), int(fn, 16)) for site, fn in pairs]
+    assert sorted(actual) == sorted((site, fn) for site, _, _, fn in expected)
+    read_slot = rust.split('unsafe fn read_slot(', 1)[1].split('\n}', 1)[0]
+    assert 'SLOT_READ_SITES.iter().find(|s| s.0 == site)' in read_slot
+    assert 'UnloweredRead { site, view, binding: binding.clone(), reason }' in read_slot
+    assert re.search(r'bail!\("[^"\n]*emitter \{emitter:#010x\} site \{site:#010x\} view \{view:#x\}', read_slot)
+    assert 'bridge("READ-SLOT", || unsafe { read_slot(image, site, view) })' in rust
+    assert re.search(r'Ok\(Err\(error\)\) => \{\s*eprintln!\("SkylineVice reader choke '
+                     r'\{name\} stop: \{error:#\}"\);\s*STOP\b', rust)
+
+
+def check_slot_thunks(md, scene, base, patches, iat):
+    md.detail = True
+    by_site = {rva: (raw, addr, op) for rva, raw, addr, op in patches}
+    ends = dict(zip((p[2] for p in patches), [p[2] for p in patches[1:]] + [base + len(scene)]))
+
+    def ops(insns):
+        return [(i.mnemonic, i.op_str) for i in insns]
+
+    for site, raw, spill, _ in mod.SLOT_READS:
+        actual, addr, opcode = by_site[PE(site)]
+        assert (actual, opcode) == (raw, b'\xe9'), hex(site)
+        code = scene[addr - base:ends[addr] - base]
+        insns = list(md.disasm(code, addr))
+        assert sum(i.size for i in insns) == len(code), hex(site)
+        reg = {0x40: 'rax', 0x30: 'rdx', 0x18: 'r8'}[spill]
+        assert ops(insns[:3]) == [('lea', 'rsp, [rsp - 0x80]'), ('pushfq', ''),
+                                 ('cmp', f'qword ptr [{reg} + 0x18], 0')], hex(site)
+        je, pop, lea, mov, load, resume, slow_pop, slow_lea = insns[3:11]
+        assert ops([je]) == [('je', hex(slow_pop.address))], hex(site)
+        restore = [('popfq', ''), ('lea', 'rsp, [rsp + 0x80]')]
+        assert ops([pop, lea]) == ops([slow_pop, slow_lea]) == restore, hex(site)
+        stock = bytes.fromhex(raw)
+        assert mov.bytes + load.bytes == stock, hex(site)
+        continuation = ('jmp', hex(PE(site) + len(stock)))
+        assert ops([resume]) == [continuation], hex(site)
+
+        (call_pos,) = [i for i, ins in enumerate(insns) if ins.mnemonic == 'call']
+        spill_ptr, view_arg, site_arg, image_arg, _, call = insns[call_pos - 5:call_pos + 1]
+        assert spill_ptr.address > slow_lea.address, hex(site)
+        assert ops([spill_ptr, view_arg, site_arg]) == [
+            ('mov', 'r11, qword ptr [rsp + 0x200]'),
+            ('mov', f'rdx, qword ptr [r11 + {spill:#x}]'),
+            ('mov', f'esi, {site:#x}'),
+        ], hex(site)
+        assert image_arg.bytes[:3] == b'\x48\x8d\x3d', hex(site)
+        assert image_arg.address + image_arg.size + I32.unpack_from(image_arg.bytes, 3)[0] == 0, hex(site)
+        assert call.bytes[:2] == b'\xff\x15', hex(site)
+        assert call.address + call.size + I32.unpack_from(call.bytes, 2)[0] == iat(EXPORTS[-1]), hex(site)
+        test, reject = insns[call_pos + 1:call_pos + 3]
+        assert ops([test]) == [('test', 'eax, eax')] and reject.mnemonic == 'jne', hex(site)
+        reject_pos = next(i for i, ins in enumerate(insns) if hex(ins.address) == reject.op_str)
+        assert reject_pos > call_pos + 6, hex(site)
+        assert [i.address for i in insns if any(i.group(group) for group in (
+            capstone.CS_GRP_JUMP, capstone.CS_GRP_CALL, capstone.CS_GRP_RET,
+        ))] == [je.address, resume.address, call.address, reject.address,
+                insns[reject_pos - 1].address], hex(site)
+        assert ops(insns[reject_pos - 1:reject_pos]) == [continuation], hex(site)
+        assert insns[reject_pos - 3].bytes + insns[reject_pos - 2].bytes == stock, hex(site)
+        assert code[insns[call_pos + 3].address - addr:insns[reject_pos - 3].address - addr] == \
+            code[insns[reject_pos].address - addr:insns[-1].address - addr], hex(site)
+        assert [i.address for i in insns if i.mnemonic == 'ud2'] == [insns[-1].address], hex(site)
+
+
+def preflight(assets, require_staged_pe=False):
+    elf_path = assets / '_decomp/ps5-retail/eboot.elf'
+    assert mod.EXPORTS == EXPORTS
     with elf_path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as elf:
+        check_slot_inventory(elf)
         for va, raw in mod.WINDOWS + mod.ANCHORS:
             assert elf_bytes(elf, va, len(raw) // 2) == bytes.fromhex(raw), hex(va)
         # No direct branch/call may land strictly inside a patch window.
         md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
         windows = [(va, va + len(raw) // 2) for va, raw in mod.WINDOWS]
         scanned = 0
+        boundaries = {}
         for start, size in FUNCS.items():
             code = elf_bytes(elf, start, size)
-            for ins in md.disasm(code, start):
+            decoded = list(md.disasm(code, start))
+            if start in SLOT_FUNCS:
+                assert sum(i.size for i in decoded) == size, hex(start)
+            # Keep the original instruction-boundary check for both ends of every window.
+            boundaries[start] = {i.address for i in decoded}
+            for ins in decoded:
                 scanned += 1
-                if ins.mnemonic.startswith('j') or ins.mnemonic == 'call':
+                if ins.mnemonic.startswith(('j', 'loop')) or ins.mnemonic == 'call':
                     try:
                         target = int(ins.op_str, 16)
                     except ValueError:
                         continue
                     for lo, hi in windows:
                         assert not (lo < target < hi), f'{ins.address:#x} branches into window {lo:#x}'
-            # Linear disassembly must hit every window start in this function.
         for lo, hi in windows:
-            f = owner(lo)
-            starts = {i.address for i in md.disasm(elf_bytes(elf, f, FUNCS[f]), f)}
+            starts = boundaries[owner(lo)]
             assert lo in starts and hi in starts, f'window {lo:#x}..{hi:#x} not on instruction boundaries'
     print(f'ELF: {len(mod.WINDOWS)} windows + {len(mod.ANCHORS)} anchors match; '
           f'{scanned} instructions scanned, no branch into a window interior', flush=True)
     for stage in STAGES:
-        path = ROOT / 'target' / stage / 'retail.exe'
+        path = assets / 'target' / stage / 'retail.exe'
+        if stage != STAGES[0] and not require_staged_pe and not path.is_file():
+            print(f'{stage}: not checked (optional staged PE absent)', flush=True)
+            continue
         with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             read = lambda r, n: pe_bytes(pe, r, n)
             scene, patches = bytearray(), []
-            iat = lambda name: 0x30000000 + 8 * list(mod.EXPORTS).index(name)
-            n = mod.install_reader_chokes(scene, 0x20000000, iat, lambda *p: patches.append(p), read)
-            assert n == len(mod.WINDOWS) == 15, n
+            base = 0x20000000
+            iat = lambda name: 0x30000000 + 8 * EXPORTS.index(name)
+            n = mod.install_reader_chokes(scene, base, iat, lambda *p: patches.append(p), read)
+            assert n == len(patches) == len(mod.WINDOWS) == CUT_COUNT, n
+            assert [(rva, raw) for rva, raw, _, _ in patches] == [(PE(va), raw) for va, raw in mod.WINDOWS]
+            check_slot_thunks(md, scene, base, patches, iat)
             for wrong, raw in mod.WINDOWS + mod.ANCHORS:
                 def corrupt(r, k, wrong=wrong):
                     data = bytearray(read(r, k))
@@ -96,7 +226,8 @@ def preflight():
                     assert not rec and not frag
                 else:
                     raise AssertionError(f'corrupt byte at {wrong:#x} admitted')
-        print(f'{stage}: 15 windows match, {len(scene)} thunk bytes, every corrupted window/anchor refused',
+        print(f'{stage}: {CUT_COUNT} cuts, {len(EXPORTS)} exports, {len(scene)} thunk bytes; '
+              f'{len(mod.SLOT_READS)} READ-SLOT thunks verified, every corrupted window/anchor refused',
               flush=True)
 
 
@@ -112,7 +243,7 @@ def build_dll():
     return OUT / 'reader_chokes_fixture.dll'
 
 
-def run_thunks(dll_path):
+def run_thunks(dll_path, assets):
     k = C.WinDLL('kernel32', use_last_error=True)
     k.VirtualAlloc.argtypes = [C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong]
     k.VirtualAlloc.restype = C.c_void_p
@@ -135,9 +266,9 @@ def run_thunks(dll_path):
         return C.c_uint64.from_address(base + rva).value
 
     SCENE, IAT, DATA, CODE, LAND = 0x09A00000, 0x09B00000, 0x09C00000, 0x09D00000, 0x09E00000
-    commit(SCENE, 0x10000); commit(IAT, 0x1000); commit(DATA, 0x40000); commit(CODE, 0x10000)
+    commit(IAT, 0x1000); commit(DATA, 0x40000); commit(CODE, 0x10000)
     commit(LAND, 0x1000)
-    elf = (ROOT / '_decomp/ps5-retail/eboot.elf').read_bytes()
+    elf = (assets / '_decomp/ps5-retail/eboot.elf').read_bytes()
     for va, raw in mod.WINDOWS + mod.ANCHORS:
         commit(PE(va) - 16, 64)
         put(PE(va), elf_bytes(elf, va, len(raw) // 2))
@@ -159,7 +290,9 @@ def run_thunks(dll_path):
         put(site, (opcode + I32.pack(target - site - 5)).ljust(len(exp), b'\x90'))
 
     read = lambda r, n: C.string_at(base + r, n)
-    assert mod.install_reader_chokes(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 15
+    assert mod.install_reader_chokes(scene, SCENE, lambda n: iat_slots[n], retarget, read) == CUT_COUNT
+    assert SCENE + len(scene) <= IAT
+    commit(SCENE, len(scene))
     put(SCENE, scene)
 
     # ---- stubs
@@ -382,12 +515,16 @@ def run_thunks(dll_path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--no-gpu', action='store_true')
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument('--no-gpu', action='store_true', help='run static preflight only (the default)')
+    mode.add_argument('--gpu', action='store_true', help='also run the Vulkan device fixture')
+    ap.add_argument('--require-staged-pe', action='store_true')
     args = ap.parse_args()
-    preflight()
-    if args.no_gpu:
+    assets = artifact_root()
+    preflight(assets, require_staged_pe=args.require_staged_pe or args.gpu)
+    if not args.gpu:
         return 0
-    ok = run_thunks(build_dll())
+    ok = run_thunks(build_dll(), assets)
     return 0 if ok else 1
 
 
