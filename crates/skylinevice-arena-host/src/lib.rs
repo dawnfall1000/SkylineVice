@@ -104,6 +104,7 @@ mod startup_eager_texture_host;
 #[path = "abi/input.rs"]
 mod input_abi;
 mod startup_output;
+mod startup_watchdog;
 #[path = "prim/startup_txd_ingress.rs"]
 mod startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]

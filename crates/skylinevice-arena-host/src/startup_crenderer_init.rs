@@ -295,18 +295,13 @@ mod owner {
 
     /// Wait (bounded) for the last transfer and drop its lease.
     pub(super) fn quiesce(point: Point) -> Result<()> {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
+        crate::startup_watchdog::poll_phase("key buffer transfer", || {
             let done = with_eager_texture_upload(|_, _, _, _, uploads| {
                 uploads.collect()?;
                 Ok(uploads.is_complete(point))
             })?;
-            if done {
-                return Ok(());
-            }
-            ensure!(Instant::now() < deadline, "key buffer transfer did not complete");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+            Ok(done.then_some(()))
+        })
     }
 }
 
