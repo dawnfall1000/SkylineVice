@@ -21,12 +21,17 @@
 //! use per-program hand lowerers. The audit runs only on the CPU, off the
 //! frame path. For each pass it lowers the same mounted stages through
 //! sv-shader and reports the reflected ABI that a native binder would have to
-//! fill. A pass whose stages lower here still needs that binder before it can
-//! be routed: it has to join each sv-shader `ResourcePath` (user SGPR, pointer
-//! chain, byte) to the engine slot that feeds the same user-data dword
-//! (`startup_reader_draws::SlotKey::dword`). None of the build sites has that
-//! join yet. See `target/handoff-r51-s9.md`.
+//! fill. A pass whose stages lower here is routed through [`binder`] (r54-p5):
+//! it joins each sv-shader `ResourcePath` (user dword, pointer chain, byte) to
+//! the engine pass-table slot that writes those bytes. Proven from the stock
+//! emitter 0008DF30: `SlotKey::dword` is the 8-byte field index inside the
+//! block whose pointer the pass places at user dword `pass[+0x50+stage]`, and
+//! every hardware stage reads the same user-data mirror (ctx+1E6A8). See
+//! `target/handoff-r54-p5.md` (earlier: `target/handoff-r51-s9.md`).
 #![allow(dead_code)]
+
+#[path = "startup_sv_binder.rs"]
+pub(crate) mod binder;
 
 use anyhow::{Context, Result, anyhow, ensure};
 use ash::vk;
@@ -248,7 +253,7 @@ impl ShadowRow {
 
 /// Find the mounted pass of `effect` that links `id`. The pixel stage's
 /// interpolants are needed to lower it.
-fn pass_of<'a>(readiness: &'a EffectReadiness, effect: &str, id: StageId) -> Result<&'a PassStages> {
+pub(crate) fn pass_of<'a>(readiness: &'a EffectReadiness, effect: &str, id: StageId) -> Result<&'a PassStages> {
     let entry = readiness.effect(effect).with_context(|| format!("effect {effect} is not mounted"))?;
     for technique in &entry.techniques {
         for variation in 0..technique.passes.len() {
