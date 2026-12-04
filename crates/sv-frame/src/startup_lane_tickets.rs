@@ -54,6 +54,24 @@ impl Lane {
         last.checked_sub(age)
             .context("unknown logical ticket before bootstrap")
     }
+
+    fn pending_in_issue_order(&self, serial: u64) -> Result<usize> {
+        let i = serial
+            .checked_sub(self.first())
+            .and_then(|i| usize::try_from(i).ok())
+            .context("aggregate issue serial already retired")?;
+        let previous = self.live.get(i).context("unknown aggregate issue serial")?;
+        ensure!(*previous == Receipt::Pending, "ticket is not pending");
+        // Queuing the handler may precede actual issue. Never let a younger
+        // ticket publish LAST_STAMP while an older one in this lane is pending
+        // or failed: the older issue could regress the guest's latest stamp
+        // and the ordered retirement cursor would hide the younger work.
+        ensure!(
+            self.live.iter().take(i).all(|r| matches!(r, Receipt::Submitted(_))),
+            "aggregate issue out of order or prior receipt failed"
+        );
+        Ok(i)
+    }
 }
 
 struct TicketBook {
@@ -215,13 +233,7 @@ impl PendingTicket {
             // publications after acceptance; readers reenter the ledger later.
             let mut lanes = self.book.lanes.lock().unwrap_or_else(|e| e.into_inner());
             let l = &mut lanes[self.lane - 8];
-            let i = (self.serial - l.first()) as usize;
-            ensure!(
-                !l.live.iter().take(i).any(|r| *r == Receipt::Failed),
-                "earlier receipt failed in logical lane {}",
-                self.lane
-            );
-            ensure!(l.live[i] == Receipt::Pending, "ticket already published");
+            let i = l.pending_in_issue_order(self.serial)?;
             let (stamp, result) =
                 ledger.submit_gpu_after(previous, |stamp| sync.with_timeline(stamp, submit))?;
             physical.store(stamp.stamp, Ordering::Release);
@@ -388,6 +400,26 @@ mod tests {
         install_completion_timelines, frame_completion_query,
     };
     use std::{sync::mpsc, time::Duration};
+
+    #[test]
+    fn aggregate_issue_never_overtakes_pending_or_failed_ticket() -> Result<()> {
+        let mut lane = Lane {
+            next: 66,
+            live: VecDeque::from([Receipt::Pending, Receipt::Pending]),
+        };
+        assert!(lane.pending_in_issue_order(63).is_err());
+        assert!(lane.pending_in_issue_order(66).is_err());
+        assert_eq!(lane.pending_in_issue_order(64)?, 0);
+        assert!(lane.pending_in_issue_order(65).is_err());
+        lane.live[0] = Receipt::Failed;
+        assert!(lane.pending_in_issue_order(65).is_err());
+        lane.live[0] = Receipt::Submitted(join(7, 9));
+        assert!(lane.pending_in_issue_order(64).is_err());
+        assert_eq!(lane.pending_in_issue_order(65)?, 1);
+        lane.live.pop_front();
+        assert_eq!(lane.pending_in_issue_order(65)?, 0);
+        Ok(())
+    }
 
     #[test]
     fn full_ring_blocks_reuse_and_serials_wrap() -> Result<()> {

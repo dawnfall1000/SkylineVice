@@ -39,7 +39,8 @@ S6 = re.compile(r"^\s*R51_S6 (\S+)(.*)$")
 U6 = re.compile(r"^\s*R52U6 (\S+)(.*)$")
 PAD = re.compile(r"^\s*R51_PAD_ENGINE site=([0-9A-Fa-f]{8})(.*)$")
 SF = re.compile(r"^\s*SCALEFORM_STORE_LOAD_(ENTRY|SOURCE|NAME)(.*)$")
-S6_SITE = {"primary": "01207180", "closed": "000C44E0", "direct_child": "01326EF0", "worker_slot": "08BE1E8E",
+S6_SITE = {"primary": "01207180", "raw": "01207180", "child": "01207180", "closed": "000C44E0",
+           "direct_child": "01326EF0", "worker_slot": "08BE1E8E", "worker_credit": "08BE1E87",
            "worker_close": "08BE240F"}
 U6_SITE = {"def_dispatch": "08CF3FF0", "def_vtarget": "08CF3FF0", "instance_context": "02635DB0",
            "instance_context_target": "02635DB0", "instance_child": "02635DB0", "instance_child_target": "02635DB0",
