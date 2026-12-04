@@ -99,6 +99,46 @@ pub(crate) enum Kind {
     SfSolid,
     SfTex,
     Im,
+    /// `0x1005` SF_VertexEAlpha (`scaleform_shaders_base`, HAL row 0).
+    SfVertex,
+    /// `0x100e` SF_BatchVertexCxformEAlpha (`scaleform_shaders_base2`, HAL row 2).
+    SfBatch,
+    /// `0x40006` SF_TexTGCxformEAlphaDither (`scaleform_shaders_base`, HAL row 0).
+    SfDither,
+}
+
+impl Kind {
+    /// Index into `MENU_TECHNIQUES` for the three variant passes.
+    fn variant(self) -> Option<usize> {
+        match self {
+            Kind::SfVertex => Some(0),
+            Kind::SfBatch => Some(1),
+            Kind::SfDither => Some(2),
+            _ => None,
+        }
+    }
+    fn is_scaleform(self) -> bool {
+        !matches!(self, Kind::Im)
+    }
+}
+
+/// Typed inputs of one `0x1005`/`0x100e`/`0x40006` draw, published by the UI
+/// producer for the next draw on `ctx` (consumed by it). Each field is `None`
+/// until the producer has proven it; the provider refuses a draw that lacks a
+/// field its pass reads (r29-v5 focused stop, see `variant_inputs`).
+#[derive(Clone)]
+pub(crate) struct VariantDraw {
+    /// Effective two clip rows (x, y, w): `0x1005` and `0x40006` only.
+    pub position: Option<[[f32; 4]; 2]>,
+    /// Two generated UV rows: `0x40006` only.
+    pub uv: Option<[[f32; 4]; 2]>,
+    /// Cxform add and multiply rows: `0x40006` only (`0x100e` reads its own table).
+    pub cxform: Option<[[f32; 4]; 2]>,
+    /// Integer dither layer scalar (fragment push `[96,100)`): `0x40006` only.
+    pub dither_layer: Option<i32>,
+    /// Effective sampler of the fill plane: `0x40006` only.
+    pub sampler: vk::Sampler,
+    pub lease: Lease,
 }
 
 /// Typed Scaleform draw inputs published by the UI producer for the next draw
@@ -146,6 +186,9 @@ struct PipelineKey {
     /// the recorder only sets viewport and scissor dynamically.
     blend_constants: [u32; 4],
     stencil_reference: u32,
+    /// Variant passes: vertex-fetch format/offset of shader locations 1 and 2
+    /// (`UNDEFINED` when unused). Roles are by increasing recipe offset.
+    attrs: [(vk::Format, u32); 2],
 }
 
 struct State {
@@ -160,8 +203,9 @@ struct State {
     /// Lowered stage pairs per menu pass, filled at registration so the first
     /// draw never lowers SPIR-V inside the frame.
     shaders: HashMap<Kind, Arc<Shaders>>,
-    // CPU-ready only. No draw claim until the live variant bindings are owned.
+    // Lowered pairs by selector; claimed through `Kind::{SfVertex,SfBatch,SfDither}`.
     menu_variant_shaders: HashMap<u32, Arc<[Vec<u32>; 2]>>,
+    variant_constants: HashMap<usize, VariantDraw>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -207,10 +251,11 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
         constants: HashMap::new(),
         shaders: HashMap::new(),
         menu_variant_shaders,
+        variant_constants: HashMap::new(),
     };
     // Lower every claimed pass now (device-free CPU work). A failure is the
     // same refusal the first draw would hit, so surface it at startup.
-    for kind in [Kind::SfSolid, Kind::SfTex, Kind::Im] {
+    for kind in [Kind::SfSolid, Kind::SfTex, Kind::Im, Kind::SfVertex, Kind::SfBatch, Kind::SfDither] {
         match lower(&state, kind) {
             Ok(shaders) => {
                 state.shaders.insert(kind, Arc::new(shaders));
@@ -272,6 +317,26 @@ fn sf_effects(state: &State) -> Option<[usize; 2]> {
     }
 }
 
+/// HAL effect cache row (`[HAL+0x1230][row]`); with explicit effects only the
+/// textured (`scaleform_shaders_base`, row 0) effect is known.
+fn hal_effect(state: &State, row: usize) -> Option<usize> {
+    if state.hal == 0 {
+        return (row == SF_TEX_ROW).then(|| state.sf_effects.map(|e| e[1])).flatten();
+    }
+    unsafe {
+        let array = rd::<usize>(state.hal + HAL_EFFECTS);
+        (array != 0).then(|| rd::<usize>(array + 8 * row))
+    }
+}
+
+/// HAL effect row of the three variant passes (`MenuTechnique::hal_effect_row`).
+fn variant_pass_is(state: &State, kind: Kind, pass: usize) -> bool {
+    let Some(index) = kind.variant() else { return false };
+    let tech = &crate::startup_ui_material::MENU_TECHNIQUES[index];
+    hal_effect(state, usize::from(tech.hal_effect_row))
+        .is_some_and(|effect| unsafe { draws::bound_pass_is(effect, tech.ordinal, 0, pass) })
+}
+
 /// Which menu pass, if any, is the linked pass bound at `request.pass`.
 fn claim(state: &State, request: &PipelineRequest<'_>) -> Option<Kind> {
     unsafe {
@@ -279,15 +344,19 @@ fn claim(state: &State, request: &PipelineRequest<'_>) -> Option<Kind> {
         if draws::bound_pass_is(im, state.ordinals[2], 0, request.pass) {
             return Some(Kind::Im);
         }
-        let [solid, tex] = sf_effects(state)?;
-        if draws::bound_pass_is(solid, state.ordinals[0], 0, request.pass) {
-            return Some(Kind::SfSolid);
-        }
-        if draws::bound_pass_is(tex, state.ordinals[1], 0, request.pass) {
-            return Some(Kind::SfTex);
+        if let Some([solid, tex]) = sf_effects(state) {
+            if draws::bound_pass_is(solid, state.ordinals[0], 0, request.pass) {
+                return Some(Kind::SfSolid);
+            }
+            if draws::bound_pass_is(tex, state.ordinals[1], 0, request.pass) {
+                return Some(Kind::SfTex);
+            }
         }
     }
-    None
+    [Kind::SfVertex, Kind::SfBatch, Kind::SfDither]
+        .into_iter()
+        .find(|&kind| state.menu_variant_shaders.contains_key(&crate::startup_ui_material::MENU_TECHNIQUES[kind.variant().unwrap()].selector)
+            && variant_pass_is(state, kind, request.pass))
 }
 
 // ------------------------------------------------------------ engine state
@@ -339,6 +408,202 @@ unsafe fn read_recipe(recipe: usize) -> Result<Recipe> {
         rows.push(row);
     }
     bail!("unterminated vertex recipe")
+}
+
+/// One vertex-fetch recipe code of a variant pass colour/factor field.
+/// WITNESS-FED: the title's colour and factor codes (`0x1005` locations 1/2,
+/// `0x40006` location 1) have not been observed. Only the two position codes
+/// are known and they are handled by `key_from_spec`. A live recipe adds its
+/// rows here (code -> VkFormat, byte size, alignment) and no other edit is
+/// needed; until then `variant_attributes` stops with the recipe dump.
+struct AttrCode {
+    code: u32,
+    format: vk::Format,
+    size: u32,
+    align: u32,
+}
+const VARIANT_ATTR_CODES: &[AttrCode] = &[];
+
+/// Fetch formats for shader locations 1 and 2 from the non-position recipe
+/// rows. INFERENCE: roles follow increasing recipe offset (`0x1005`/`0x100e`:
+/// colour then factor; `0x40006`: factor only), matching the logical order
+/// u8 assigned; the first live recipe must confirm it.
+fn variant_attributes(kind: Kind, recipe: &Recipe, position_offset: u32) -> Result<[(vk::Format, u32); 2]> {
+    let want = match kind {
+        Kind::SfVertex | Kind::SfBatch => 2,
+        Kind::SfDither => 1,
+        _ => return Ok([(vk::Format::UNDEFINED, 0); 2]),
+    };
+    let mut rest: Vec<[u32; 2]> = recipe.rows.iter().copied().filter(|r| r[1] & 0xFF00 != 0x100).collect();
+    rest.sort_by_key(|r| r[0]);
+    ensure!(
+        rest.len() == want,
+        "menu variant {kind:?} reads {want} non-position field(s), the live recipe has {} (stride {}, position @{position_offset}, rows {:02x?}); focused stop until the first live recipe witness",
+        rest.len(), recipe.stride, recipe.rows
+    );
+    let mut out = [(vk::Format::UNDEFINED, 0); 2];
+    for (slot, &[offset, code]) in rest.iter().enumerate() {
+        let entry = VARIANT_ATTR_CODES.iter().find(|e| e.code == code).with_context(|| format!(
+            "menu variant {kind:?}: unmapped vertex code {code:#x} at offset {offset} (stride {}, rows {:02x?}); focused stop until the first live recipe witness maps it in VARIANT_ATTR_CODES",
+            recipe.stride, recipe.rows
+        ))?;
+        ensure!(
+            offset % entry.align == 0 && recipe.stride % entry.align == 0 && offset.checked_add(entry.size).is_some_and(|end| end <= recipe.stride),
+            "menu variant {kind:?}: field code {code:#x} does not fit stride {}", recipe.stride
+        );
+        out[slot] = (entry.format, offset);
+    }
+    Ok(out)
+}
+
+/// Every row index VS106 will load must exist in the bound table: signed
+/// truncation of `z * scale + bias` (separately rounded, as the lowered shader
+/// does) for each of the four biases, over every vertex of the stream.
+/// Only a float32x4 factor is decoded; any other representation is refused
+/// because an unchecked storage-buffer load is undefined.
+fn check_batch_rows(
+    stream: &[u8],
+    stride: u32,
+    factor: (vk::Format, u32),
+    scale: f32,
+    biases: [f32; 4],
+    rows: u64,
+) -> Result<()> {
+    ensure!(
+        factor.0 == vk::Format::R32G32B32A32_SFLOAT && stride >= 16 && factor.1 + 16 <= stride,
+        "batch row validation needs a float32x4 factor, recipe has {:?}@{}", factor.0, factor.1
+    );
+    ensure!(rows > 0, "batch row table is empty");
+    for (vertex, chunk) in stream.chunks_exact(stride as usize).enumerate() {
+        let at = factor.1 as usize + 8;
+        let z = f32::from_le_bytes(chunk[at..at + 4].try_into().unwrap());
+        for bias in biases {
+            let index = (z * scale) + bias;
+            ensure!(
+                index.is_finite() && index.trunc() >= 0.0 && (index.trunc() as u64) < rows,
+                "batch vertex {vertex}: factor.z {z} selects row {index} outside the {rows}-row table"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// CPU bytes of vertex stream 0 for validation. A GPU-produced stream is
+/// refused: its factor values cannot be checked before the draw.
+unsafe fn cpu_stream_bytes(image: usize, ctx: usize, stride: u32) -> Result<Vec<u8>> {
+    unsafe {
+        let record = rd::<usize>(ctx + CTX_STREAM_PTRS);
+        ensure!(record != 0 && rd::<u32>(ctx + CTX_STREAM_COUNT) == 1, "batch draw expects one vertex stream");
+        ensure!(
+            !matches!(chokes::resolve_binding(image, record), Ok(Some(_))),
+            "batch vertex stream is GPU-produced; factor.z cannot be index-validated"
+        );
+        let offset = (rd::<u64>(ctx + CTX_STREAM_WORDS) >> 32) as usize;
+        let address = rd::<usize>(record + 0x18);
+        let bytes = (rd::<u32>(record + 0x8) as usize).checked_mul(stride as usize).context("vertex stream size overflow")?;
+        ensure!(address != 0 && bytes != 0 && bytes <= MAX_STREAM_BYTES, "invalid CPU vertex stream {address:#x} x {bytes}");
+        Ok(std::slice::from_raw_parts((address + offset) as *const u8, bytes).to_vec())
+    }
+}
+
+/// Slot mapping, push constants and leases of a variant draw. The focused stop:
+/// any engine slot or typed input that the lowered program cannot name stops
+/// with the dump the first live witness needs (r29-v5).
+fn variant_inputs(
+    state: &mut State,
+    kind: Kind,
+    request: &PipelineRequest<'_>,
+    key: &PipelineKey,
+) -> Result<(Vec<(SlotKey, SlotTarget)>, Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>, Vec<Lease>)> {
+    let index = kind.variant().context("not a variant pass")?;
+    let tech = crate::startup_ui_material::MENU_TECHNIQUES[index];
+    let draw = state.variant_constants.remove(&request.ctx).with_context(|| format!(
+        "no typed variant draw published for {kind:?} selector {:#x} (UI producer must call publish_variant_draw); slots {:?}",
+        tech.selector, request.slots
+    ))?;
+    let unknown = |key: &SlotKey, view: &SlotView| anyhow::anyhow!("unexpected {kind:?} slot {key:?} / {view:?}");
+    let mut slots: Vec<(SlotKey, SlotTarget)> = Vec::new();
+    let mut push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)> = Vec::new();
+    let mut leases: Vec<Lease> = vec![draw.lease.clone()];
+    let rows_of = |value: Option<[[f32; 4]; 2]>, what: &str| value.with_context(|| format!("{kind:?} draw lacks its {what}"));
+    match kind {
+        Kind::SfVertex => {
+            push.push((vk::ShaderStageFlags::VERTEX, 0, f32_bytes(rows_of(draw.position, "clip rows")?.as_flattened())));
+            for (slot_key, view) in request.slots {
+                ensure!(slot_key.table == Table::F, "{}", unknown(slot_key, view));
+                slots.push((*slot_key, SlotTarget::Unused));
+            }
+        }
+        Kind::SfBatch => {
+            let mut rows: Option<u64> = None;
+            for (slot_key, view) in request.slots {
+                let table_rows = match (slot_key.table, view) {
+                    (Table::F, SlotView::Cpu { .. }) => None,
+                    (Table::A | Table::C | Table::F, SlotView::Native(NativeBinding::Buffer { range, shader_offset, lease, .. })) => {
+                        ensure!(*shader_offset == 0, "batch row table with a shader offset");
+                        leases.push(lease.clone());
+                        Some(*range / 16)
+                    }
+                    (Table::A | Table::C, SlotView::Cpu { len, .. }) => Some(*len as u64 / 16),
+                    _ => bail!("{}", unknown(slot_key, view)),
+                };
+                match table_rows {
+                    None => slots.push((*slot_key, SlotTarget::Unused)),
+                    Some(count) => {
+                        ensure!(rows.replace(count).is_none(), "{kind:?} has more than one candidate batch row table: {:?}", request.slots);
+                        slots.push((*slot_key, SlotTarget::Descriptor {
+                            set: 0, binding: 0, ty: vk::DescriptorType::STORAGE_BUFFER,
+                            sampler: vk::Sampler::null(), shader_offset_ok: false,
+                        }));
+                    }
+                }
+            }
+            let rows = rows.with_context(|| format!("{kind:?} has no batch row table slot: {:?}", request.slots))?;
+            let (scale, biases) = tech_batch_params(state, tech)?;
+            let stream = unsafe { cpu_stream_bytes(request.image, request.ctx, key.stride)? };
+            check_batch_rows(&stream, key.stride, key.attrs[1], scale, biases, rows)?;
+        }
+        Kind::SfDither => {
+            let position = rows_of(draw.position, "clip rows")?;
+            let uv = rows_of(draw.uv, "UV rows")?;
+            let cxform = rows_of(draw.cxform, "cxform rows")?;
+            let layer = draw.dither_layer.context("dither draw lacks its layer scalar")?;
+            ensure!(draw.sampler != vk::Sampler::null(), "dither draw lacks the fill sampler");
+            let (mut fill, mut dither) = (0, 0);
+            for (slot_key, view) in request.slots {
+                let target = match (slot_key.table, view) {
+                    (Table::F, _) => SlotTarget::Unused,
+                    (Table::B, SlotView::Native(NativeBinding::Image { extent, range, lease, .. })) => {
+                        leases.push(lease.clone());
+                        // Dither: 64x64 array (texel mask 63, layer mask 31); fill: single layer.
+                        if range.layer_count > 1 && extent.width == 64 && extent.height == 64 {
+                            dither += 1;
+                            SlotTarget::Descriptor { set: 0, binding: 1, ty: vk::DescriptorType::SAMPLED_IMAGE, sampler: vk::Sampler::null(), shader_offset_ok: false }
+                        } else if range.layer_count == 1 {
+                            fill += 1;
+                            SlotTarget::Descriptor { set: 0, binding: 0, ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER, sampler: draw.sampler, shader_offset_ok: false }
+                        } else {
+                            bail!("{kind:?} image slot is neither the fill nor the 64x64 dither array: {slot_key:?} {extent:?} {range:?}")
+                        }
+                    }
+                    _ => bail!("{}", unknown(slot_key, view)),
+                };
+                slots.push((*slot_key, target));
+            }
+            ensure!(fill == 1 && dither == 1, "{kind:?} bound {fill} fill and {dither} dither images: {:?}", request.slots);
+            let mut block = f32_bytes(cxform.as_flattened());
+            block.extend(f32_bytes(position.as_flattened()));
+            block.extend(f32_bytes(uv.as_flattened()));
+            push.push((vk::ShaderStageFlags::VERTEX, 0, block));
+            push.push((vk::ShaderStageFlags::FRAGMENT, 96, layer.to_le_bytes().to_vec()));
+        }
+        _ => unreachable!(),
+    }
+    Ok((slots, push, leases))
+}
+
+fn tech_batch_params(state: &State, tech: crate::startup_ui_material::MenuTechnique) -> Result<(f32, [f32; 4])> {
+    tech.batch_index_params(&state.readiness)
 }
 
 fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlendAttachmentState> {
@@ -523,7 +788,7 @@ fn topology(primitive: u8, kind: Kind) -> Result<vk::PrimitiveTopology> {
     // 4 = list (flush default slot 0, inference).
     Ok(match (kind, primitive) {
         (_, 5) => vk::PrimitiveTopology::TRIANGLE_STRIP,
-        (Kind::SfSolid | Kind::SfTex, 4) => vk::PrimitiveTopology::TRIANGLE_LIST,
+        (Kind::SfSolid | Kind::SfTex | Kind::SfVertex | Kind::SfBatch | Kind::SfDither, 4) => vk::PrimitiveTopology::TRIANGLE_LIST,
         _ => bail!("menu pass {kind:?} with engine primitive {primitive:#x} is not lowered"),
     })
 }
@@ -546,11 +811,17 @@ struct Shaders {
 }
 
 fn lower(state: &State, kind: Kind) -> Result<Shaders> {
+    if let Some(index) = kind.variant() {
+        let tech = &crate::startup_ui_material::MENU_TECHNIQUES[index];
+        let pair = state.menu_variant_shaders.get(&tech.selector)
+            .with_context(|| format!("selector {:#x} was not lowered at registration", tech.selector))?;
+        return Ok(Shaders { vs: pair[0].clone(), fs: pair[1].clone() });
+    }
     if let Some(programs) = &state.menu_programs {
         let program = match kind {
             Kind::SfSolid => Some(UiProgram::Solid),
             Kind::SfTex => Some(UiProgram::TexTg),
-            Kind::Im => None,
+            Kind::Im | Kind::SfVertex | Kind::SfBatch | Kind::SfDither => None,
         };
         if let Some(program) = program {
             let [vs, fs] = programs.words(program).clone();
@@ -586,6 +857,7 @@ fn lower(state: &State, kind: Kind) -> Result<Shaders> {
             lower_ui_program(&material.program)?
         }
         Kind::Im => lower_im_program(readiness)?,
+        Kind::SfVertex | Kind::SfBatch | Kind::SfDither => unreachable!("variant passes return above"),
     };
     Ok(Shaders { vs, fs })
 }
@@ -604,14 +876,34 @@ fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shad
         set_layout: vk::DescriptorSetLayout::null(),
     };
     unsafe {
-        if kind == Kind::SfTex {
-            let binding = vk::DescriptorSetLayoutBinding::default()
+        let layout_bindings: Vec<vk::DescriptorSetLayoutBinding> = match kind {
+            Kind::SfTex => vec![vk::DescriptorSetLayoutBinding::default()
                 .binding(0)
                 .descriptor_count(1)
                 .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-                .stage_flags(vk::ShaderStageFlags::FRAGMENT);
+                .stage_flags(vk::ShaderStageFlags::FRAGMENT)],
+            Kind::SfDither => vec![
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(0)
+                    .descriptor_count(1)
+                    .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(1)
+                    .descriptor_count(1)
+                    .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                    .stage_flags(vk::ShaderStageFlags::FRAGMENT),
+            ],
+            Kind::SfBatch => vec![vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_count(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .stage_flags(vk::ShaderStageFlags::VERTEX)],
+            _ => Vec::new(),
+        };
+        if !layout_bindings.is_empty() {
             set.set_layout = device
-                .create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&[binding]), None)?;
+                .create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&layout_bindings), None)?;
         }
         let ranges: Vec<vk::PushConstantRange> = match kind {
             Kind::SfSolid => vec![
@@ -620,6 +912,12 @@ fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shad
             ],
             Kind::SfTex => vec![vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::VERTEX).size(64)],
             Kind::Im => vec![vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::VERTEX).size(128)],
+            Kind::SfVertex => vec![vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::VERTEX).size(32)],
+            Kind::SfBatch => Vec::new(),
+            Kind::SfDither => vec![
+                vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::VERTEX).size(96),
+                vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::FRAGMENT).offset(96).size(4),
+            ],
         };
         let sets: Vec<vk::DescriptorSetLayout> = (set.set_layout != vk::DescriptorSetLayout::null()).then_some(set.set_layout).into_iter().collect();
         set.layout = device.create_pipeline_layout(
@@ -644,7 +942,15 @@ fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shad
                 vk::VertexInputAttributeDescription { location: 0, binding: 0, format: vk::Format::R32G32B32_SFLOAT, offset: 0 },
                 vk::VertexInputAttributeDescription { location: 1, binding: 0, format: vk::Format::R8G8B8A8_UNORM, offset: 12 },
             ],
-            _ => vec![vk::VertexInputAttributeDescription { location: 0, binding: 0, format: key.position.0, offset: key.position.1 }],
+            _ => {
+                let mut list = vec![vk::VertexInputAttributeDescription { location: 0, binding: 0, format: key.position.0, offset: key.position.1 }];
+                for (index, &(format, offset)) in key.attrs.iter().enumerate() {
+                    if format != vk::Format::UNDEFINED {
+                        list.push(vk::VertexInputAttributeDescription { location: 1 + index as u32, binding: 0, format, offset });
+                    }
+                }
+                list
+            }
         };
         let vertex = vk::PipelineVertexInputStateCreateInfo::default()
             .vertex_binding_descriptions(&bindings)
@@ -734,6 +1040,7 @@ unsafe fn key_from_spec(
     let depth = depth_stencil_state(spec.depth_key, spec.depth, spec.stencil_reference)?;
     let cull = raster_cull(spec.raster_key)?;
     let recipe = unsafe { read_recipe(spec.recipe)? };
+    let mut attrs = [(vk::Format::UNDEFINED, 0); 2];
     let (position, stride) = match kind {
         Kind::Im => {
             ensure!(recipe.stride == 24 && recipe.rows.iter().map(|r| r[0]).collect::<Vec<_>>() == [0, 12, 16], "im recipe is not the interned {{pos @0, colour @12, uv @16}} stride-24 layout");
@@ -749,6 +1056,9 @@ unsafe fn key_from_spec(
                 _ => bail!("unsupported Scaleform position code {code:#x}"),
             };
             ensure!(offset % alignment == 0 && recipe.stride % alignment == 0 && offset + size <= recipe.stride, "Scaleform position does not fit its stride");
+            if kind.variant().is_some() {
+                attrs = variant_attributes(kind, &recipe, offset)?;
+            }
             ((format, offset), recipe.stride)
         }
     };
@@ -766,6 +1076,7 @@ unsafe fn key_from_spec(
         position,
         blend_constants: spec.blend_constants,
         stencil_reference: spec.stencil_reference,
+        attrs,
     };
     Ok((key, blend, depth))
 }
@@ -876,6 +1187,12 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
             block.extend_from_slice(&b);
             push.push((vk::ShaderStageFlags::VERTEX, 0, block));
         }
+        Kind::SfVertex | Kind::SfBatch | Kind::SfDither => {
+            let (mapped, constants, held) = variant_inputs(state, kind, request, &key)?;
+            slots = mapped;
+            push = constants;
+            leases = held;
+        }
         Kind::SfSolid | Kind::SfTex => {
             let draw = state
                 .constants
@@ -936,7 +1253,19 @@ pub(crate) fn describe(call: DrawCall) -> &'static str {
 }
 
 pub(crate) fn clear_sf_draw(ctx: usize) -> Result<()> {
-    with_state(|s| { s.constants.remove(&ctx); Ok(()) })
+    with_state(|s| {
+        s.constants.remove(&ctx);
+        s.variant_constants.remove(&ctx);
+        Ok(())
+    })
+}
+
+/// Typed inputs for the next `0x1005`/`0x100e`/`0x40006` draw on `ctx`.
+pub(crate) fn publish_variant_draw(ctx: usize, draw: VariantDraw) -> Result<()> {
+    with_state(|s| {
+        s.variant_constants.insert(ctx, draw);
+        Ok(())
+    })
 }
 
 pub(crate) unsafe fn scaleform_draw_matches(hal: usize, kind: Kind, pass: usize) -> Result<bool> {
@@ -946,6 +1275,10 @@ pub(crate) unsafe fn scaleform_draw_matches(hal: usize, kind: Kind, pass: usize)
             Kind::SfSolid => (SF_SOLID_ROW, s.ordinals[0]),
             Kind::SfTex => (SF_TEX_ROW, s.ordinals[1]),
             Kind::Im => return Ok(false),
+            Kind::SfVertex | Kind::SfBatch | Kind::SfDither => {
+                let tech = &crate::startup_ui_material::MENU_TECHNIQUES[kind.variant().unwrap()];
+                (usize::from(tech.hal_effect_row), tech.ordinal)
+            }
         };
         Ok(effects != 0 && unsafe {
             draws::bound_pass_is(rd::<usize>(effects + 8 * row), ordinal, 0, pass)

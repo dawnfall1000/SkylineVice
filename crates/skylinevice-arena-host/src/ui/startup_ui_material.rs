@@ -153,6 +153,21 @@ impl MenuTechnique {
         lower_ui_program(&UiMaterialProgram { vertex: source(vertex)?, fragment: source(fragment)? })
     }
 
+    /// VS106 row-index parameters read from the mounted ISA: the factor.z scale
+    /// literal (PC 0x68) and the four per-row biases (PC 0x200/208/210/218).
+    /// Admits only the `0x100e` pass; the lowerer reads the same words.
+    pub(crate) fn batch_index_params(self, readiness: &EffectReadiness) -> Result<(f32, [f32; 4])> {
+        ensure!(self.selector == 0x100e, "selector {:#x} has no batch row table", self.selector);
+        let [vertex, _] = self.resolve(readiness)?;
+        let bytes = readiness.catalog().bytes();
+        let program = readiness.stage(vertex).and_then(|stage| stage.program.as_ref())
+            .context("missing local Scaleform batch vertex stage")?;
+        let code = &bytes[program.code.clone()];
+        ensure!(code.len() >= 0x21c, "Scaleform batch vertex code is truncated");
+        let float = |pc| f32::from_bits(word(code, pc));
+        Ok((float(0x68), [0x200, 0x208, 0x210, 0x218].map(float)))
+    }
+
     pub(crate) fn resolve(self, readiness: &EffectReadiness) -> Result<[StageId; 2]> {
         let effect = readiness.effect(self.effect).context("Scaleform effect absent")?;
         let technique = readiness.technique(effect, self.technique).context("Scaleform technique absent")?;

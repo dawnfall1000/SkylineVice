@@ -376,7 +376,7 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
                 let (uv, sampler, lease) = textured(&c, pass)?;
                 (uv, [0.; 4], sampler, lease)
             }
-            Kind::Im => unreachable!(),
+            _ => unreachable!("capture_selection admits only SfSolid and SfTex"),
         };
         // The supported selectors do not use cxform. Blend is the stock-interned
         // context state (written at 01A210EF and read by the menu provider).
