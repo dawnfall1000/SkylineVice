@@ -95,6 +95,39 @@ pub(crate) const ADMITTED_CALLS: &[u32] = &[
     // 029A17C0 (029A1F6B) and 03113D70 (031140A6): 16-byte seeded bank
     0x029A_1F70,
     0x0311_40AB,
+    // r43-j3: `0532612E`, the `call 025D58D0` inside the closure thunk `053260E0` that
+    // `02F3FB60` (initialized structured/typed bank ring) hands to `08541E80` once per lane
+    // (`02F3FC6D lea rcx,[053260E0]`; the thunk has no other xref). Its arguments are the
+    // closure fields written at `02F3FC32..69`: count, stride, kind byte, source span (null
+    // for the menu callers 02992389/0386750F/025D373C/041D9EDE; 0394FFAC forwards its R8),
+    // flags (8/0xFF/0x88), mode byte 1, tag 0x2D / [rbp+18], alt tag, prior 0 -- the same
+    // contract as a direct call, so `Inputs::admitted` still decides shape and every refusal
+    // replays stock. Callers claimed at their own call site never reach the thunk.
+    // Static proof only (no witness): the first title run logs `grid root ...` per lane; any
+    // later stop names the reader that bypassed `0135DB40`/`014CCAA0`.
+    0x0532_612E,
+    // r43-j3: water/terrain-subtree direct callers under 0650C910 (r39-f3 walk, 14 sites in 5
+    // functions with no site window and no entry owner). All have the grid-root shape: null source
+    // (`xor ecx,ecx`), kind 1, stride 4, flags 0x88/0x90/0x98, mode 0, the previous cell value as
+    // `prior` (0 on first creation, a nonzero prior replays stock), and the next instruction
+    // sequence is `call 0135DB40` on the new root (checked by byte scan, tools/census/r43_j3_*).
+    // 062C7830 (water view setup): 062C7A3C, 062C7B24; 0386C1F0: 0386C94A, 0386CCF0, 0386CDA6,
+    // 0386CE04, 0386CE5C; 0386E5A0: 0386E735, 0386E785; 06154860: 06154F70, 06154FEB, 06155048;
+    // 062C8020: 062C8410, 062C84A3. Static proof only.
+    0x062C_7A3C,
+    0x062C_7B24,
+    0x0386_C94A,
+    0x0386_CCF0,
+    0x0386_CDA6,
+    0x0386_CE04,
+    0x0386_CE5C,
+    0x0386_E735,
+    0x0386_E785,
+    0x0615_4F70,
+    0x0615_4FEB,
+    0x0615_5048,
+    0x062C_8410,
+    0x062C_84A3,
 ];
 
 struct RootBuffer {
