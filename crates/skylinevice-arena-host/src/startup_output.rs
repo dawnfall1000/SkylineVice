@@ -5215,9 +5215,16 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
         if color == startup_arena_regular_composition::regular_primary_token() {
             return unsafe { record_primary_regular_attachments(image, color, depth) };
         }
+        // r40-g3: in transient mode 1 (secondary arm off) stock 0113CAE9..CAFF selects
+        // `rbx = [0BF1A5C0]`, and `[0BF1A5C0]` is NOT null: 04238D43 compares `[E7BBAAC]` with the
+        // `[BF1A5B8]` flag stored as 1 at 04238D3D, and 04238DFD (scene attachment 7, format 0x1C,
+        // usage 0x28) creates and publishes it. The handoff factories (05317B86/05317ECE) are skipped
+        // in mode 1, so this published scene color plays the role the handoff color has in mode 0.
+        let mode = byte(0x0e39_4158);
+        let scene_color = if mode == 1 { Some(mode1_scene_color_target(image, color)?) } else { None };
         ensure!(
-            byte(0x0e39_4158) == 0,
-            "regular attachments in transient mode 1 selected a color other than the primary: selected color \
+            mode == 0 || scene_color.is_some(),
+            "regular attachments in transient mode {mode} selected an unsupported color: selected color \
              {color:#x}, depth {depth:#x}, BF1A5B8={:#x}, BF1A5C0={:#x}, BF1A5C8={:#x}, BF1A428={:#x}, E7BBBB4={:#x}",
             byte(0x0bf2_a5b8), qword(0x0bf2_a5c0), qword(0x0bf2_a5c8), qword(0x0bf2_a428), byte(0x0e7c_bbb4)
         );
@@ -5225,14 +5232,26 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             && byte(0x0bf2_a5b8) == 1
             && byte(0x0e7c_bbb4) == 0
             && byte(0x0e7c_baac) == 0
-            && byte(0x0e39_4158) == 0
+            && mode <= 1
             && qword(0x0e7c_bb58) == 0
             && qword(0x0a3f_9cc0) == 0,
             "regular attachments are outside the ordinary output arm");
-        let targets = REGULAR_TARGETS.lock().ok().context("regular attachment lock poisoned")?;
-        let color_target = targets[0].as_ref().context("missing regular color")?.clone();
-        let depth_target = targets[1].as_ref().context("missing regular depth")?.clone();
-        drop(targets);
+        let (color_target, depth_target) = match scene_color {
+            Some(color_target) => {
+                // Mode 1: the depth is the stock scene depth selection (0113CA7F..CAAF).
+                let expected = unsafe { regular_tail_stock_depth(image) }?;
+                ensure!(depth == expected,
+                    "mode-1 regular tail depth {depth:#x} differs from the stock selection {expected:#x}");
+                let depth_target = regular_tail_depth_owner(depth)?
+                    .context("mode-1 regular tail selected no depth")?;
+                (color_target, depth_target)
+            }
+            None => {
+                let targets = REGULAR_TARGETS.lock().ok().context("regular attachment lock poisoned")?;
+                (targets[0].as_ref().context("missing regular color")?.clone(),
+                 targets[1].as_ref().context("missing regular depth")?.clone())
+            }
+        };
         ensure!(std::ptr::from_ref(color_target.binding().view).addr() == color
             && std::ptr::from_ref(depth_target.binding().view).addr() == depth,
             "stock regular target choice changed");
@@ -5327,6 +5346,22 @@ unsafe fn regular_tail_stock_depth(image: *const u8) -> Result<usize> {
     })
 }
 
+/// Mode-1 regular tail color (r40-g3): the published scene color `[0BF1A5C0]` (scene attachment 7,
+/// producer 04238DFD, RGBA8 sampled color). Resolved by view identity so a stale or foreign
+/// selection refuses with its values.
+fn mode1_scene_color_target(image: *const u8, color: usize) -> Result<crate::startup_regular_targets::RegularTarget> {
+    let published = unsafe { image.add(0x0bf2_a5c0).cast::<usize>().read_unaligned() };
+    ensure!(color != 0 && color == published,
+        "mode-1 regular tail color {color:#x} is not the published scene color BF1A5C0 ({published:#x})");
+    let owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
+    let owner = owners[7].as_ref()
+        .filter(|owner| std::ptr::from_ref(owner.target.binding().view).addr() == color)
+        .with_context(|| format!("mode-1 scene color {color:#x} has no native owner (producer 04238DFD, scene attachment 7)"))?;
+    ensure!(owner.target.image_usage().contains(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT),
+        "mode-1 scene color is not a sampled color attachment");
+    Ok(owner.regular_target())
+}
+
 /// Resolve the native owner of a regular-tail depth selection by identity.
 fn regular_tail_depth_owner(depth: usize) -> Result<Option<crate::startup_regular_targets::RegularTarget>> {
     if depth == 0 {
@@ -5364,8 +5399,7 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
         && byte(0x0e7c_bbb4) == 0
         && byte(0x0e7c_baac) == 0
         && qword(0x0e7c_bb58) == 0
-        && qword(0x0a3f_9cc0) == 0
-        && qword(0x0bf2_a5c0) == 0,
+        && qword(0x0a3f_9cc0) == 0,
         "selected-primary regular attachments are outside the SDR primary arm");
     let expected = unsafe { regular_tail_stock_depth(image) }?;
     ensure!(depth == expected,
@@ -5455,7 +5489,7 @@ pub unsafe extern "sysv64" fn skylinevice_regular_attachment_state(
             let frame = context.first_frame.as_mut().context("missing regular recording")?;
             let pass = frame.regular_pass.as_ref().context("missing regular attachment record")?;
             if phase == 3 {
-                // r33-z1: ELF 0x0113D4B7 rebinds no color (`[0BF1A5C0]` null) and the
+                // r33-z1: ELF 0x0113D4B7 rebinds no color (r13 zero after the handoff drain) and the
                 // stock selected depth after a selected-primary tail.
                 ensure!(color == 0, "colorless regular rebind carried a color");
                 pass.validate_colorless_rebind(&frame.commands, depth)?;

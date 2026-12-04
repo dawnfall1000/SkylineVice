@@ -66,13 +66,15 @@ impl RegularTarget {
     }
 
     pub fn sampled_color_binding(&self) -> Result<AttachmentBinding<'_>> {
-        let RegularBacking::Owned(attachment) = &self.0.attachment else {
-            anyhow::bail!("scene regular selection is not a sampled regular color");
+        let (usage, aspect) = match &self.0.attachment {
+            RegularBacking::Owned(attachment) => (attachment.spec.usage, attachment.spec.range.aspect_mask),
+            // r40-g3: the mode-1 tail renders into the published scene color `[0BF1A5C0]`
+            // (producer 04238DFD, format 0x1C usage 0x28 = COLOR_ATTACHMENT | SAMPLED) and the
+            // composition 02F5F0C0 samples it exactly like the handoff color.
+            RegularBacking::Scene(scene) => (scene.image_usage(), scene.binding().range.aspect_mask),
         };
-        let spec = &attachment.spec;
         ensure!(
-            spec.usage.contains(vk::ImageUsageFlags::SAMPLED)
-                && spec.range.aspect_mask == vk::ImageAspectFlags::COLOR,
+            usage.contains(vk::ImageUsageFlags::SAMPLED) && aspect == vk::ImageAspectFlags::COLOR,
             "regular target lacks sampled color usage"
         );
         Ok(self.binding())

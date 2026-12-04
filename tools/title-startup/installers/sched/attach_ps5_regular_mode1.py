@@ -1,12 +1,15 @@
 """Selected-primary arm of the regular callback tail (r33-z1).
 
-After row 252 publishes transient mode 1 (``08530BEA``) and the handoff drain
-(``0113D58D``) has released the temporary owners, ``RenderRetailRegularCallback``
-selects no color of its own **on the supported null-color arm**: when
-``[0BF1A5C0]`` is zero, RBX is zero and the tail falls back to the primary.
-The direct stores at ``04238EAA`` and ``064E7770`` clear that cell, but do not
-prove it is always null (r34-witness-b observed it nonnull in mode 0 and did
-not witness the post-row-252 value)::
+After the handoff drain (``0113D58D``) has released the temporary owners (transient mode 0
+post-drain), ``RenderRetailRegularCallback`` selects no color of its own: RBX is zero and
+the tail falls back to the primary.
+r40-g3 correction: this is NOT the mode-1 arm. In transient mode 1 stock ``0113CAE9..CAFF``
+selects ``rbx = [0BF1A5C0]``, which is nonnull (``04238D43`` compares ``[E7BBAAC]`` with the
+``[BF1A5B8]`` flag stored as 1 at ``04238D3D``; ``04238DFD`` creates the scene color, native
+scene attachment 7) and the mode-1 tail renders offscreen into it and composites
+(``skylinevice_record_regular_attachments`` mode-1 scene-color arm). The null premise of
+r33-z1 rested on the zero store at ``04238EAA`` only; the nonnull store is its other
+predecessor ``04238DFD`` (r34-witness-b observed ``[BF1A5C0]`` nonnull)::
 
     0113D77B  xor edi, edi
     0113D77D  call 064AA3C0          ; SDR: E7BBB58[E7BB968] (null natively)
