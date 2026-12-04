@@ -39,6 +39,10 @@ $env:APS5_TRACE_AUDIOOUT = '1'                # g13 title PCM
 $env:APS5_TRACE_AUDIOOUT2 = '1'
 $env:APS5_TRACE_AJM = '1'
 $env:SV_INPUT_RECORD = "D:/SkylineVice/target/ps5-menu-$Batch.pad-record.txt"
+$env:SV_INPUT_TRACE = '1'                      # r45-l3: native sv-input pad/user call trace (SV_INPUT_TRACE lines in .log.err)
+# Refuse to boot a PE that kept the stock libScePad path (silent: no sv-input line would ever appear).
+py -3.12 -I (Join-Path $Worktree 'tools/boot/r45_input_check.py') pre $pe ./target/wk-integ-r21/skylinevice_arena.dll
+if ($LASTEXITCODE) { throw 'staged PE is not armed for native sv-input (attach with --arm-input)' }
 # The runner sets SKYLINEVICE_SHOW_WINDOW=1 and VK_LOADER_LAYERS_DISABLE itself.
 & ./target/wk-integ-r21/run-menu-batch-r21.ps1 -Batch $Batch -Survey -MinRunSeconds $Seconds -MaxRunSeconds $Seconds `
     -PrebuiltPe ./target/wk-integ-r21/retail.exe -PrebuiltDll ./target/wk-integ-r21/skylinevice_arena.dll `
@@ -46,3 +50,5 @@ $env:SV_INPUT_RECORD = "D:/SkylineVice/target/ps5-menu-$Batch.pad-record.txt"
 py -3.12 -I (Join-Path $Worktree 'tools/boot/r25_witness_parse.py') "D:/SkylineVice/target/ps5-menu-$Batch.log" `
     --manifest $manifest `
     --out "D:/SkylineVice/target/census/r25-witness-values-$Batch.tsv"
+# r45-l3: what proved (or failed to prove) title pad reads through native sv-input.
+py -3.12 -I (Join-Path $Worktree 'tools/boot/r45_input_check.py') post "D:/SkylineVice/target/ps5-menu-$Batch"

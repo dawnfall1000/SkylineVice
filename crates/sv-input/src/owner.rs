@@ -406,6 +406,7 @@ impl InputOwner {
         if ACTIVE.swap(true, Ordering::AcqRel) {
             return Err("SDL input already owned".into());
         }
+        let script_set = script.is_some();
         shared::prepare(script);
         let recorder = std::env::var_os("SV_INPUT_RECORD")
             .filter(|p| !p.is_empty())
@@ -439,12 +440,27 @@ impl InputOwner {
         };
         owner.bind_waiting();
         owner.publish(); // Enumerated pads are visible even before the first SDL event pump.
+        // One line per owner lifetime: proves the SDL input owner exists in this process and what
+        // it enumerated (the title-side reads are traced separately by SV_INPUT_TRACE=1).
+        eprintln!(
+            "SkylineVice sv-input owner started: enumerated_gamepads={} bound_ports={:?} keyboard_fallback={} script={} record={}",
+            owner.ordered.len(),
+            std::array::from_fn::<bool, PORTS, _>(|p| owner.pads[p].is_some()),
+            owner.keyboard,
+            script_set,
+            owner.recorder.is_some()
+        );
         Ok(owner)
     }
 
     pub fn set_window(&mut self, window: &sdl3::video::Window) {
         self.window = Some(window.id());
         self.focused = window.has_input_focus();
+        eprintln!(
+            "SkylineVice sv-input window bound: id={} input_focus={} (keyboard fallback samples only while focused)",
+            window.id(),
+            self.focused
+        );
     }
 
     /// Freeze guest controls without disconnecting devices. The raw snapshot
@@ -487,6 +503,7 @@ impl InputOwner {
             Event::GamepadRemoved { which, .. } => {
                 self.ordered.retain(|&id| id != which);
                 if let Some(port) = self.port(which) {
+                    eprintln!("SkylineVice sv-input gamepad removed from port {port}");
                     self.pads[port] = None;
                     sv_input_remap::global().set_device(port, None);
                     self.bindings.remove(port);
@@ -578,6 +595,12 @@ impl InputOwner {
                 rumble_at: 0,
             });
             self.generation[port] += 1;
+            eprintln!(
+                "SkylineVice sv-input bound port {port}: {:?} class={} generation={}",
+                self.pads[port].as_ref().map(|d| d.identity.name.as_str()),
+                self.pads[port].as_ref().map_or(0, |d| d.identity.class),
+                self.generation[port]
+            );
         }
     }
 
