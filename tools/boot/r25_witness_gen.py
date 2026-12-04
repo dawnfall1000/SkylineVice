@@ -746,6 +746,20 @@ def spec() -> list[W]:
     for va in Y4_MODE1_READERS:
         a(W("y4", va, "mode1_reader", fields=Y4_TAIL_CELLS[:1] + Y4_TAIL_CELLS[7:10],
             note="one-shot reachability of a [0E384158] reader after row 252 (first hit only; mode and HDR/secondary bytes)"))
+    # r36 c1: row 181 after the vertex fix. Reachability of the row-181 terrain warmup and the
+    # per-frame readers of the row 181 index/vertex roots (fenced by typed refusals when native).
+    a(W("c1", 0x0699D076, "row181_terrain_warmup_call", "call", expect="call 0x643d700",
+        note="row 181 callback 0699BEA0 -> 0643D700 (terrain lookup/scan/warmup 0643D8CB/D8D7/DB84)"))
+    a(W("c1", 0x062FA384, "row181_box_draw_counts", expect="sub rsp, 8", budget=2,
+        fields=[d("n_root36_a", "dwo(@rbx)"), d("n_root36_b", "dwo(@rbx+0x60)"), d("n_root36_c", "dwo(@rbx+0x18)"),
+                d("n_root42", "dwo(@rbx+0x50)")] + cells(("root36_shell", 0x0BE45C58, "q"), ("root42_shell", 0x0B3EFC88, "q")),
+        note="062F6D30 (frame job 0369E590 @036A512C): 062FCD80 returns at once for a zero count; nonzero with a native root -> 062FA395/062FA412 refusal"))
+    a(W("c1", 0x02609760, "row181_vertex_reader_entry", expect="push rbp", budget=2,
+        fields=[d("mode", "@edi"), d("arg", "@esi"), q("caller", "poi(@rsp)-retail")] + cells(("record0_shell", 0x0B423808, "q")),
+        note="callers 036B95FD (after 011DAFA0) / 011DD471; binds record 0B423800 via 0120E120 (0120E17A vertex consumer refusal when native)"))
+    a(W("c1", 0x011F50A5, "row181_terrain_frame_call", "call", expect="call 0x354a0f0",
+        fields=cells(("gate_c373101", 0x0C373101, "d"), ("terrain_effect_cell", 0x0C36C290, "q"), ("recipe_cell", 0x0C36C2B0, "q")),
+        note="per-frame terrain 0354A0F0: feedback setup 0354A781, unlowered dispatches 0354AB6F..0354E54F, compression via 0354A300 -> 03745390"))
     return s
 
 
