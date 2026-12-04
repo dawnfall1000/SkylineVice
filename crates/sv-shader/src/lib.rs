@@ -40,6 +40,8 @@ mod base_alu;
 pub mod pk16;
 mod cf;
 mod ps_flat;
+mod varying_link;
+pub use varying_link::{MIXED_VARYING_REFUSAL, lower_graphics_pair};
 mod interp16;
 mod movrels;
 mod sgpr_uniform;

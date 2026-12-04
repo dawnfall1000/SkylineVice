@@ -7,6 +7,7 @@
 //! ```text
 //! lower_all [--manifest <tsv>] [--out <dir>] [--report <tsv>] [--jobs N] [--filter <substr>] [--limit N]
 //!           [--interp] [--spirv-val <path>] [--target-env vulkan1.3] [--fragment-quad-control]
+//!           [--retail-terrain-r16]
 //! ```
 //! Per program: decode (strict RDNA2 decoder + reachability), static opcode gaps against the interpreter tables,
 //! lowering through `harness::adapter::lower`, built-in SPIR-V structural check, external `spirv-val` (when
@@ -18,7 +19,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use sv_shader::StageKey;
 use sv_shader::decode::decode_program_general;
-use sv_shader::harness::adapter::{LowerInput, lower_with_options};
+use sv_shader::harness::adapter::{LowerInput, lower_pair, lower_with_reflection};
+use sv_shader::reflect::{ReflectOptions, StorageImageFormat};
 use sv_shader::harness::refinterp::{self, Env, Outcome, SparseMem};
 use sv_shader::harness::sga::{Sga, Stage};
 use sv_shader::harness::spvcheck::{self, ExtResult};
@@ -35,6 +37,7 @@ struct Args {
     target_env: String,
     single_sample_adjust: bool,
     fragment_quad_control: bool,
+    retail_terrain_r16: bool,
 }
 
 fn parse_args() -> Result<Args> {
@@ -50,6 +53,7 @@ fn parse_args() -> Result<Args> {
         target_env: "vulkan1.3".into(),
         single_sample_adjust: false,
         fragment_quad_control: false,
+        retail_terrain_r16: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -63,6 +67,7 @@ fn parse_args() -> Result<Args> {
             "--limit" => a.limit = val()?.parse()?,
             "--interp" => a.interp = true,
             "--single-sample-adjust" => a.single_sample_adjust = true,
+            "--retail-terrain-r16" => a.retail_terrain_r16 = true,
             "--fragment-quad-control" | "--quad-control" => a.fragment_quad_control = true,
             "--spirv-val" => a.spirv_val = Some(val()?.into()),
             "--target-env" => a.target_env = val()?,
@@ -135,6 +140,40 @@ fn clean(s: impl AsRef<str>) -> String {
     s.as_ref().replace(['\t', '\n', '\r'], " ").chars().take(200).collect()
 }
 
+fn terrain_reflection(e: &Entry, code: &[u8], enabled: bool) -> Result<ReflectOptions> {
+    let mut reflection = ReflectOptions::default();
+    // Same retail producer and byte identities as startup_row181_terrain_indirection.
+    let expected = match (e.ordinal, e.key.as_str()) {
+        (2691, "88cb6e80b88995f1") => 0x253e_892c_bac9_6fee,
+        (2692, "42cfd9f09c5b7c0d") => 0xaac2_8ac7_1e66_7fbe,
+        (2693, "6fe756efc8206bcb") => 0xc646_a3d3_e3d9_288d,
+        (2694, "d4600fadc5c7c592") => 0x17fe_f690_8247_26ff,
+        _ => return Ok(reflection),
+    };
+    if enabled && e.family == 5 && e.member == "40000" && e.effect == "terrain_indirection_texture" {
+        anyhow::ensure!(sv_shader::fnv1a64(code) == expected, "retail terrain R16 contract code hash mismatch");
+        reflection.storage_formats.insert("USER[0]{0x10}+0x0[]".into(), StorageImageFormat::R16Uint);
+    }
+    Ok(reflection)
+}
+
+fn write_validate(module: &sv_shader::Lowered, path: &Path, a: &Args, ext: Option<&Path>) -> (usize, String, String) {
+    let bytes = spvcheck::bytes_from_words(&module.spirv);
+    let rep = spvcheck::check_module(&module.spirv);
+    let chk = if rep.ok() { "pass".to_string() } else { format!("FAIL {}", clean(rep.errors.join("; "))) };
+    let write = fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).and_then(|_| fs::write(path, &bytes));
+    let val = match (write, ext) {
+        (Err(x), _) => format!("FAIL write: {x}"),
+        (Ok(()), None) => "skipped".into(),
+        (Ok(()), Some(t)) => match spvcheck::run_external(t, path, &a.target_env) {
+            ExtResult::Pass => "pass".into(),
+            ExtResult::Skipped => "skipped".into(),
+            ExtResult::Fail(m) => format!("FAIL {}", clean(m)),
+        },
+    };
+    (bytes.len(), chk, val)
+}
+
 fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
     let stage = Stage::from_family(e.family);
     let mut r = Row::default();
@@ -187,21 +226,33 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         let vertex = e.vertex.as_ref().map(|(_, p)| fs::read(p)
             .with_context(|| format!("paired VS {}", p.display()))).transpose()?;
         let vertex = vertex.as_deref().map(Sga::parse).transpose()?;
-        lower_with_options(&LowerInput {
+        let input = LowerInput {
             key: StageKey { family: e.family, ordinal: e.ordinal },
             program_name: &e.program,
             header: sga.header,
             code: sga.code,
             vertex_header: e.vertex.as_ref().zip(vertex.as_ref()).map(|((ord, _), v)| (*ord, v.header)),
-        }, sv_shader::Options {
+        };
+        let opts = sv_shader::Options {
             single_sample_adjust_ballot: a.single_sample_adjust,
             fragment_quad_control: a.fragment_quad_control,
             ..Default::default()
-        })
+        };
+        let reflection = terrain_reflection(e, sga.code, a.retail_terrain_r16)?;
+        match lower_with_reflection(&input, opts.clone(), &reflection) {
+            Ok(l) => Ok((l, None)),
+            Err(err) => match (err.downcast_ref::<sv_shader::Unsupported>(), vertex) {
+                (Some(cause), Some(vs)) if cause.reason == sv_shader::MIXED_VARYING_REFUSAL => {
+                    let (vs, ps) = lower_pair(&input, vs.code, opts)?;
+                    Ok((ps, Some(vs)))
+                }
+                _ => Err(err),
+            },
+        }
     })();
     let (lower_s, spv_bytes, chk, val, reflection, workgroup);
     match lowered {
-        Ok(l) => {
+        Ok((l, paired_vs)) => {
             lower_s = "pass".to_string();
             let descs: Vec<_> = l.descriptors.iter().map(|d| {
                 let mut text = format!("{}:{}:{:?}:{}", d.set, d.binding, d.kind, d.source.key());
@@ -216,25 +267,21 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
             } else {
                 ""
             };
-            reflection = format!("push={}d; in={}; out={}; descriptors=[{}]{requires}",
+            let spv_dir = a.out.join("spv");
+            let stem = format!("{}-{}-{}-{}", e.member, stage.tag(), e.ordinal, e.key);
+            let pair_name = paired_vs.as_ref().map(|vs| format!("{stem}-paired-vs-{}.spv", vs.key.ordinal));
+            let pair_note = pair_name.as_ref().map_or_else(String::new, |name| format!("; paired_vs={name}"));
+            reflection = format!("push={}d; in={}; out={}; descriptors=[{}]{requires}{pair_note}",
                 l.push.dwords, l.inputs.len(), l.outputs.len(), descs.join(","));
             workgroup = l.workgroup.map_or_else(|| "-".into(), |[x, y, z]| format!("{x}x{y}x{z}"));
-            let bytes = spvcheck::bytes_from_words(&l.spirv);
-            spv_bytes = bytes.len().to_string();
-            let rep = spvcheck::check_module(&l.spirv);
-            chk = if rep.ok() { "pass".to_string() } else { format!("FAIL {}", clean(rep.errors.join("; "))) };
-            let spv_dir = a.out.join("spv");
-            let file = spv_dir.join(format!("{}-{}-{}-{}.spv", e.member, stage.tag(), e.ordinal, e.key));
-            let _ = fs::create_dir_all(&spv_dir);
-            val = match (fs::write(&file, &bytes), ext) {
-                (Err(x), _) => format!("FAIL write: {x}"),
-                (Ok(()), None) => "skipped".to_string(),
-                (Ok(()), Some(t)) => match spvcheck::run_external(t, &file, &a.target_env) {
-                    ExtResult::Pass => "pass".into(),
-                    ExtResult::Skipped => "skipped".into(),
-                    ExtResult::Fail(m) => format!("FAIL {}", clean(m)),
-                },
-            };
+            let (len, mut check, mut validate) = write_validate(&l, &spv_dir.join(format!("{stem}.spv")), a, ext);
+            if let Some((vs, name)) = paired_vs.as_ref().zip(pair_name) {
+                let (_, vs_check, vs_val) = write_validate(vs, &spv_dir.join(name), a, ext);
+                if vs_check != "pass" && check == "pass" { check = vs_check; }
+                if vs_val.starts_with("FAIL") && !validate.starts_with("FAIL") { validate = vs_val; }
+                else if vs_val == "skipped" && validate == "pass" { validate = vs_val; }
+            }
+            (spv_bytes, chk, val) = (len.to_string(), check, validate);
         }
         Err(x) => {
             lower_s = format!("FAIL {}", clean(format!("{x:#}")));

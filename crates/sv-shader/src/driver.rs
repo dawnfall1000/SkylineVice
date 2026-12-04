@@ -37,17 +37,25 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
 pub(crate) fn lower_with_reflection(
     input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions,
 ) -> Result<Lowered> {
-    let baseline = lower_impl(input, opts, reflection, false);
+    lower_linked(input, opts, reflection, &Default::default())
+}
+
+pub(crate) fn lower_linked(
+    input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions,
+    mirrors: &crate::varying_link::Mirrors,
+) -> Result<Lowered> {
+    let baseline = lower_impl(input, opts, reflection, false, mirrors);
     // Do not change any successful baseline variant, even if the caller opts in. A quad schedule
     // is a recovery path for an otherwise unsupported fragment, not a new preferred wave model.
     if baseline.is_err() && opts.fragment_quad_control && input.stage == Stage::Pixel && !input.wave32 {
-        return lower_impl(input, opts, reflection, true);
+        return lower_impl(input, opts, reflection, true, mirrors);
     }
     baseline
 }
 
 fn lower_impl(
     input: &StageInput<'_>, opts: &Options, reflection: &crate::reflect::ReflectOptions, allow_quad_loops: bool,
+    mirrors: &crate::varying_link::Mirrors,
 ) -> Result<Lowered> {
     let decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
     let (mut prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
@@ -109,6 +117,9 @@ fn lower_impl(
     cx.native_image_query_lod = opts.native_image_query_lod;
     cx.allow_quad_loops = allow_quad_loops;
     cx.reflection_options = reflection.clone();
+    if !mirrors.is_empty() {
+        cx.scratch.insert("flat_varying_mirrors", Box::new(mirrors.clone()));
+    }
     cx.notes.append(&mut notes);
     cx.init_entry()?;
     if cx.projects_wave() {

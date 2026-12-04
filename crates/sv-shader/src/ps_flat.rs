@@ -9,8 +9,8 @@
 //! 0 with no barycentric input (RDNA 2 ISA, VINTRP). The native counterpart is a `Flat` fragment input at the
 //! linked VS output location, which Vulkan takes from the provoking vertex. The two agree when the console
 //! provoking vertex is the first vertex (PA_SU_SC_MODE_CNTL.PROVOKING_VTX_LAST = 0, the reset value) or when the
-//! value is primitive-constant; the contract is carried in `Lowered::notes`. P10/P20 moves (raw differences) and an
-//! attribute read both flat and interpolated are refused.
+//! value is primitive-constant; the contract is carried in `Lowered::notes`. P10/P20 moves (raw differences) are
+//! refused. A mixed flat/smooth semantic needs a matched VS mirror (`lower_graphics_pair`).
 use crate::ctx::Ctx;
 use crate::decode::Inst;
 use crate::io::{INPUT, location, location_var, param, pixel_enable, slot};
@@ -42,11 +42,13 @@ pub(crate) fn lower_mov(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
     if links.next().is_some() || word & !(FLAT_SHADED | 0xff) != 0 || vs >> 16 != 0 || location(word) != location(*vs) {
         return Err(cx.unsupported(idx, format!("ambiguous or flagged interpolant (fragment word {word:#x}, vertex word {vs:#x})")));
     }
-    let loc = location(word);
+    let semantic = location(word);
+    let loc = crate::varying_link::mirror(cx, semantic).map_or(semantic, |m| m.location);
     if cx.inputs.iter().any(|s| s.builtin.is_none() && s.location == loc && !s.flat) {
-        return Err(cx.unsupported(idx, "attribute is read both flat (P0) and interpolated"));
+        return Err(cx.unsupported(idx, crate::varying_link::MIXED_VARYING_REFUSAL));
     }
     let mut s = slot(loc, 4, None);
+    s.semantic = semantic;
     s.flat = true;
     let ty = cx.b.vec(cx.b.t_f32, 4);
     let first = !cx.inputs.iter().any(|x| x.builtin.is_none() && x.location == loc);
