@@ -1,0 +1,283 @@
+//! Batch driver: lower every inventory program of the local dump and write a pass/fail TSV.
+//!
+//! Inputs come from `tools/shader/extract_inventory.py`, which reads the local `shaders.rpf` and writes
+//! `target/shader-cache/in/manifest.tsv` plus one `*.sga` blob per unique program (all under the gitignored
+//! `target/`; payloads are never committed).
+//!
+//! ```text
+//! lower_all [--manifest <tsv>] [--out <dir>] [--report <tsv>] [--jobs N] [--filter <substr>] [--limit N]
+//!           [--interp] [--spirv-val <path>] [--target-env vulkan1.3]
+//! ```
+//! Per program: decode (strict RDNA2 decoder + reachability), static opcode gaps against the interpreter tables,
+//! lowering through `harness::adapter::lower`, built-in SPIR-V structural check, external `spirv-val` (when
+//! present), optional interpreter smoke run. Writes `<out>/spv/*.spv`, `<report>` and `<out>/gaps.tsv`.
+//! Exit code 0 even when programs fail (the TSV is the result); non-zero only on driver/IO errors.
+use anyhow::{Context, Result, bail};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use sv_shader::decode::{check_reach, decode_program};
+use sv_shader::harness::adapter::{LowerInput, lower};
+use sv_shader::harness::refinterp::{self, Env, Outcome, SparseMem};
+use sv_shader::harness::sga::{Sga, Stage};
+use sv_shader::harness::spvcheck::{self, ExtResult};
+
+struct Args {
+    manifest: PathBuf,
+    out: PathBuf,
+    report: PathBuf,
+    jobs: usize,
+    filter: Option<String>,
+    limit: usize,
+    interp: bool,
+    spirv_val: Option<PathBuf>,
+    target_env: String,
+}
+
+fn parse_args() -> Result<Args> {
+    let mut a = Args {
+        manifest: "target/shader-cache/in/manifest.tsv".into(),
+        out: "target/shader-cache".into(),
+        report: "target/shader-cache/lower-report.tsv".into(),
+        jobs: std::thread::available_parallelism().map_or(2, |n| n.get().min(8)),
+        filter: None,
+        limit: usize::MAX,
+        interp: false,
+        spirv_val: spvcheck::find_spirv_val(),
+        target_env: "vulkan1.3".into(),
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(k) = it.next() {
+        let mut val = || it.next().with_context(|| format!("{k} needs a value"));
+        match k.as_str() {
+            "--manifest" => a.manifest = val()?.into(),
+            "--out" => a.out = val()?.into(),
+            "--report" => a.report = val()?.into(),
+            "--jobs" => a.jobs = val()?.parse()?,
+            "--filter" => a.filter = Some(val()?),
+            "--limit" => a.limit = val()?.parse()?,
+            "--interp" => a.interp = true,
+            "--spirv-val" => a.spirv_val = Some(val()?.into()),
+            "--target-env" => a.target_env = val()?,
+            other => bail!("unknown argument {other}"),
+        }
+    }
+    Ok(a)
+}
+
+#[derive(Clone, Debug, Default)]
+struct Entry {
+    key: String,
+    family: u8,
+    ordinal: String,
+    program: String,
+    effect: String,
+    blob: PathBuf,
+}
+
+fn read_manifest(p: &Path) -> Result<Vec<Entry>> {
+    let text = fs::read_to_string(p).with_context(|| format!("manifest {} (run tools/shader/extract_inventory.py)", p.display()))?;
+    let mut lines = text.lines();
+    let head: Vec<&str> = lines.next().context("empty manifest")?.split('\t').collect();
+    let col = |n: &str| head.iter().position(|h| *h == n).with_context(|| format!("manifest column {n}"));
+    let (ck, cf, co, cp, ce, cb) = (col("key")?, col("family")?, col("ordinal")?, col("program")?, col("effect")?, col("blob")?);
+    let base = p.parent().unwrap_or(Path::new("."));
+    let mut v = vec![];
+    for l in lines.filter(|l| !l.is_empty()) {
+        let f: Vec<&str> = l.split('\t').collect();
+        v.push(Entry {
+            key: f[ck].into(),
+            family: f[cf].parse()?,
+            ordinal: f[co].into(),
+            program: f[cp].into(),
+            effect: f[ce].into(),
+            blob: base.join(f[cb]),
+        });
+    }
+    Ok(v)
+}
+
+#[derive(Default)]
+struct Row {
+    cols: Vec<String>,
+    gaps: Vec<String>,
+}
+
+fn clean(s: impl AsRef<str>) -> String {
+    s.as_ref().replace(['\t', '\n', '\r'], " ").chars().take(200).collect()
+}
+
+fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
+    let stage = Stage::from_family(e.family);
+    let mut r = Row::default();
+    let mut c = vec![e.key.clone(), stage.tag(), e.ordinal.clone(), clean(&e.program), clean(&e.effect)];
+    let blob = match fs::read(&e.blob) {
+        Ok(b) => b,
+        Err(x) => {
+            c.extend(["-".into(), "-".into(), format!("FAIL blob: {x}")]);
+            c.extend(std::iter::repeat("-".to_string()).take(8));
+            r.cols = c;
+            return r;
+        }
+    };
+    let sga = match Sga::parse(&blob) {
+        Ok(s) => s,
+        Err(x) => {
+            c.extend(["-".into(), "-".into(), format!("FAIL sga: {x}")]);
+            c.extend(std::iter::repeat("-".to_string()).take(8));
+            r.cols = c;
+            return r;
+        }
+    };
+    // decode
+    let prog = decode_program(sga.code).and_then(|p| check_reach(&p).map(|_| p));
+    let (n_ins, decode) = match &prog {
+        Ok(p) => (p.ins.len().to_string(), "pass".to_string()),
+        Err(x) => ("-".into(), format!("FAIL {}", clean(x.to_string()))),
+    };
+    c.push(sga.code.len().to_string());
+    c.push(n_ins);
+    c.push(decode);
+    // static gaps against the interpreter's tables
+    let mut first_gap = String::from("-");
+    if let Ok(p) = &prog {
+        let mut seen = std::collections::BTreeSet::new();
+        for i in &p.ins {
+            if let Some(g) = refinterp::unsupported_reason(i) {
+                seen.insert(g);
+            }
+        }
+        if let Some(g) = seen.iter().next() {
+            first_gap = g.clone();
+        }
+        r.gaps = seen.into_iter().collect();
+    }
+    // lower
+    let key = u64::from_str_radix(&e.key, 16).unwrap_or(0);
+    let lowered = lower(&LowerInput { stage, key, header: sga.header, code: sga.code });
+    let (lower_s, spv_bytes, chk, val);
+    match lowered {
+        Ok(l) => {
+            lower_s = "pass".to_string();
+            let bytes = spvcheck::bytes_from_words(&l.spirv);
+            spv_bytes = bytes.len().to_string();
+            let rep = spvcheck::check_module(&l.spirv);
+            chk = if rep.ok() { "pass".to_string() } else { format!("FAIL {}", clean(rep.errors.join("; "))) };
+            let spv_dir = a.out.join("spv");
+            let file = spv_dir.join(format!("{}-{}-{}.spv", stage.tag(), e.ordinal, e.key));
+            let _ = fs::create_dir_all(&spv_dir);
+            val = match (fs::write(&file, &bytes), ext) {
+                (Err(x), _) => format!("FAIL write: {x}"),
+                (Ok(()), None) => "skipped".to_string(),
+                (Ok(()), Some(t)) => match spvcheck::run_external(t, &file, &a.target_env) {
+                    ExtResult::Pass => "pass".into(),
+                    ExtResult::Skipped => "skipped".into(),
+                    ExtResult::Fail(m) => format!("FAIL {}", clean(m)),
+                },
+            };
+        }
+        Err(x) => {
+            let m = clean(x.to_string());
+            lower_s = if m.starts_with("api-not-wired") { "api-not-wired".to_string() } else { format!("FAIL {m}") };
+            spv_bytes = "-".into();
+            chk = "-".into();
+            val = "-".into();
+        }
+    }
+    c.extend([lower_s, spv_bytes, chk, val]);
+    // interpreter smoke
+    let (mut interp, mut retired) = ("-".to_string(), "-".to_string());
+    if a.interp {
+        if let Ok(p) = &prog {
+            let wg = sga.workgroup().filter(|w| w.iter().all(|x| *x > 0)).unwrap_or([64, 1, 1]);
+            let meta = refinterp::smoke_meta(wg, 8192, 0);
+            let mut env = Env { mem: SparseMem::new(u64::from_str_radix(&e.key, 16).unwrap_or(1)), ..Default::default() };
+            interp = match refinterp::run(p, &meta, &mut env) {
+                Ok(Outcome::Ended) => "pass".into(),
+                Ok(Outcome::Budget) => "budget".into(),
+                Err(x) => format!("FAIL {}", clean(x.to_string())),
+            };
+            retired = env.retired.to_string();
+        }
+    }
+    c.extend([interp, retired, first_gap]);
+    r.cols = c;
+    r
+}
+
+fn main() -> Result<()> {
+    let a = parse_args()?;
+    let mut entries = read_manifest(&a.manifest)?;
+    if let Some(f) = &a.filter {
+        entries.retain(|e| e.program.contains(f.as_str()) || e.effect.contains(f.as_str()) || e.key.contains(f.as_str()));
+    }
+    entries.truncate(a.limit);
+    fs::create_dir_all(&a.out)?;
+    let ext = a.spirv_val.clone();
+    eprintln!(
+        "lower_all: {} programs, {} jobs, spirv-val: {}, interp: {}",
+        entries.len(),
+        a.jobs,
+        ext.as_ref().map_or("not found (external validation skipped)".to_string(), |p| p.display().to_string()),
+        a.interp
+    );
+    let rows: Vec<Row> = {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let slots: Vec<std::sync::Mutex<Option<Row>>> = entries.iter().map(|_| std::sync::Mutex::new(None)).collect();
+        std::thread::scope(|s| {
+            for _ in 0..a.jobs.max(1) {
+                s.spawn(|| {
+                    loop {
+                        let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if k >= entries.len() {
+                            break;
+                        }
+                        // A panic in one program must not take the batch down.
+                        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process(&entries[k], &a, ext.as_deref())))
+                            .unwrap_or_else(|_| {
+                                let mut c = vec![entries[k].key.clone(), Stage::from_family(entries[k].family).tag(), entries[k].ordinal.clone(), clean(&entries[k].program), clean(&entries[k].effect)];
+                                c.extend(["-".into(), "-".into(), "FAIL panic".into()]);
+                                c.extend(std::iter::repeat("-".to_string()).take(8));
+                                Row { cols: c, gaps: vec![] }
+                            });
+                        *slots[k].lock().unwrap() = Some(r);
+                    }
+                });
+            }
+        });
+        slots.into_iter().map(|m| m.into_inner().unwrap().unwrap_or_default()).collect()
+    };
+    let mut tsv = String::from(
+        "key\tstage\tordinal\tprogram\teffect\tcode_len\tn_ins\tdecode\tlower\tspv_bytes\tspv_check\tspirv_val\tinterp\tinterp_retired\tfirst_gap\n",
+    );
+    let mut gap_programs: BTreeMap<String, usize> = BTreeMap::new();
+    let mut tally: BTreeMap<&str, [usize; 3]> = BTreeMap::new(); // pass, fail, other per column
+    for r in &rows {
+        tsv.push_str(&r.cols.join("\t"));
+        tsv.push('\n');
+        for g in &r.gaps {
+            *gap_programs.entry(g.clone()).or_default() += 1;
+        }
+        for (name, idx) in [("decode", 7), ("lower", 8), ("spv_check", 10), ("spirv_val", 11), ("interp", 12)] {
+            let v = r.cols.get(idx).map_or("-", |s| s.as_str());
+            let t = tally.entry(name).or_default();
+            if v == "pass" { t[0] += 1 } else if v.starts_with("FAIL") { t[1] += 1 } else { t[2] += 1 }
+        }
+    }
+    if let Some(p) = a.report.parent() {
+        fs::create_dir_all(p)?;
+    }
+    fs::write(&a.report, tsv)?;
+    let mut gaps: Vec<_> = gap_programs.into_iter().collect();
+    gaps.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
+    let mut g = String::from("interpreter_gap\tprograms\n");
+    for (k, n) in &gaps {
+        g.push_str(&format!("{k}\t{n}\n"));
+    }
+    fs::write(a.out.join("gaps.tsv"), g)?;
+    for (k, [p, f, o]) in &tally {
+        eprintln!("{k:10} pass {p:4}  fail {f:4}  skipped/not-run {o:4}");
+    }
+    eprintln!("report: {}  gaps: {}", a.report.display(), a.out.join("gaps.tsv").display());
+    Ok(())
+}
