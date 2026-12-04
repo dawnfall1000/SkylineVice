@@ -396,6 +396,16 @@ def spec() -> list[W]:
         fields=[d("w0", "dwo(@rbp-0x430)"), d("w1", "dwo(@rbp-0x42c)"), d("w2", "dwo(@rbp-0x428)"), d("w3", "dwo(@rbp-0x424)")]))
     a(W("g13", 0x081A47AA, "audio_ring_append", budget=8, expect="add dword ptr [rbx + 8], r12d",
         fields=[q("ring", "@r14"), d("prev_avail", "dwo(@rbx+8)"), d("append", "@r12d"), d("write", "dwo(@rbx+4)")]))
+    # r28-u3: upstream-of-ring probes. r27 showed the ring never written and every provider port silent;
+    # these answer whether the video/stream updater runs, whether the mixer graph entry exists, and whether AJM decode runs.
+    a(W("g13", 0x081A12C5, "audio_stream_update_gate", budget=4, expect="test al, al",
+        fields=[q("owner", "@r12"), d("active_byte", "@al"), q("obj", "@rdi")]))
+    a(W("g13", 0x08387352, "audio_graph_select", budget=4, expect="mov qword ptr [rbp - 0x440], r13",
+        fields=[q("entry", "@rax"), q("owner", "@r13"), d("blocking_push", "by(@r13+0x3d155)")]))
+    a(W("g13", 0x08381750, "audio_ajm_split_decode_entry", budget=4, expect="push rbp",
+        fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
+    a(W("g13", 0x08380210, "audio_ajm_codec_dispatch", budget=4, expect="xor eax, eax",
+        fields=[d("codec_sel", "@esi"), q("rdi", "@rdi")]))
     # ---------------------------------------------------------------- g14 memory and backing
     for va in G14_CALLS:
         fields, post_fields = [], []
