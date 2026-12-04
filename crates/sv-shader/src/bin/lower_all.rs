@@ -63,6 +63,10 @@ fn parse_args() -> Result<Args> {
             other => bail!("unknown argument {other}"),
         }
     }
+    if let Some(tool) = &a.spirv_val {
+        anyhow::ensure!(tool.is_file(), "SPIR-V validator not found at {} (check --spirv-val or SPIRV_VAL)", tool.display());
+        a.spirv_val = Some(tool.canonicalize().with_context(|| format!("resolve validator {}", tool.display()))?);
+    }
     Ok(a)
 }
 
@@ -190,10 +194,15 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
         Ok(l) => {
             lower_s = "pass".to_string();
             let descs: Vec<_> = l.descriptors.iter().map(|d| {
-                format!("{}:{}:{:?}:{}", d.set, d.binding, d.kind, d.source.key())
+                let mut text = format!("{}:{}:{:?}:{}", d.set, d.binding, d.kind, d.source.key());
+                if d.detail != sv_shader::BindingDetail::Single {
+                    use std::fmt::Write as _;
+                    let _ = write!(text, ":{:?}", d.detail);
+                }
+                text
             }).collect();
-            reflection = clean(format!("push={}d; in={}; out={}; descriptors=[{}]",
-                l.push.dwords, l.inputs.len(), l.outputs.len(), descs.join(",")));
+            reflection = format!("push={}d; in={}; out={}; descriptors=[{}]",
+                l.push.dwords, l.inputs.len(), l.outputs.len(), descs.join(","));
             workgroup = l.workgroup.map_or_else(|| "-".into(), |[x, y, z]| format!("{x}x{y}x{z}"));
             let bytes = spvcheck::bytes_from_words(&l.spirv);
             spv_bytes = bytes.len().to_string();

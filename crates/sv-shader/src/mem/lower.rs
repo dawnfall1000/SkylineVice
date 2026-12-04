@@ -1151,7 +1151,7 @@ mod tests {
     }
 
     fn refl() -> Reflection {
-        Reflection { bindings: vec![], sites: BTreeMap::from([(0u32, SiteRes { res: Some(0), samp: None })]) }
+        Reflection { sites: BTreeMap::from([(0u32, SiteRes { res: Some(0), samp: None })]), ..Default::default() }
     }
 
     fn run(m: &mut Ref, words: &[u32]) {

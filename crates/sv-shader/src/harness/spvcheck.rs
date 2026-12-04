@@ -406,12 +406,25 @@ pub enum ExtResult {
 }
 
 pub fn find_spirv_val() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("SPIRV_VAL") {
-        let p = PathBuf::from(p);
-        return p.is_file().then_some(p);
+    // Keep an explicit override even if it is missing so lower_all can report a bad configuration.
+    if let Some(p) = std::env::var_os("SPIRV_VAL") {
+        return Some(PathBuf::from(p));
     }
     let exe = if cfg!(windows) { "spirv-val.exe" } else { "spirv-val" };
-    std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|d| d.join(exe)).find(|p| p.is_file()))
+    let sdk = std::env::var_os("VULKAN_SDK").map(|sdk| {
+        PathBuf::from(sdk).join(if cfg!(windows) { "Bin" } else { "bin" }).join(exe)
+    });
+    sdk.filter(|p| p.is_file()).or_else(|| {
+        std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|d| d.join(exe)).find(|p| p.is_file()))
+    }).or_else(|| {
+        if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+            let relative = Path::new("tools/shader/spirv-tools/windows-x64").join(exe);
+            [relative.clone(), Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(relative)]
+                .into_iter().find(|p| p.is_file())
+        } else {
+            None
+        }
+    })
 }
 
 /// Run `spirv-val --target-env <env> <file>` (default `vulkan1.3`).

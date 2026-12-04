@@ -190,6 +190,22 @@ pub struct Descriptor {
     pub kind: DescKind,
     pub source: ResourcePath,
     pub writable: bool,
+    pub detail: BindingDetail,
+}
+
+/// Native-side contract for bindings that cannot be populated from one engine slot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BindingDetail {
+    #[default]
+    Single,
+    /// Binding is a runtime array of storage-buffer views. The native owner populates
+    /// element `i` with the engine view selected by console table byte offset
+    /// `source.byte + i * entry_bytes`; no console descriptors are uploaded.
+    /// Requires `runtimeDescriptorArray` and `shaderStorageBufferArrayNonUniformIndexing`.
+    RuntimeBufferArray { entry_bytes: u32 },
+    /// Plain read-only SSBO: a u32 live entry count followed by one native u32 stride (bytes)
+    /// per live entry of `array_binding` in the same set.
+    RuntimeBufferStrides { array_binding: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
