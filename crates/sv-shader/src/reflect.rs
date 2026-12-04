@@ -1146,9 +1146,12 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             let mut rd = vec![];
             // A proven spill forwards provenance without observing the value.
             // An identity SALU op also forwards provenance, but unlike s_mov it
-            // also sets SCC. Only its proven-dead SCC allows index-only lowering.
-            let descriptor_copy = i.sdst7() < 106 && or_zero_source(&st, i)
-                .is_some_and(|s| matches!(s, Sym::Ld(..)) && scc_dead_after(prog, &blocks, b, idx));
+            // also sets SCC. Only its proven-dead SCC allows index-only lowering
+            // of a dynamic x4 table entry whose fourth word was forwarded.
+            let descriptor_copy = i.sdst7() < 106
+                && matches!(or_zero_source(&st, i), Some(Sym::Ld(load, 3)) if loads.get(&(load as usize))
+                    .is_some_and(|f| f.buffer_base && f.soff_dynamic && f.smem.dwords == 4))
+                && scc_dead_after(prog, &blocks, b, idx);
             if !spill.contains_key(&idx) && !descriptor_copy {
                 value_reads(i, &mut rd);
             }
