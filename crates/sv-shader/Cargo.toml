@@ -21,3 +21,9 @@ fxdb = ["dep:sv-effects"]
 [[bin]]
 name = "lower_all"
 required-features = ["fxdb"]
+
+[[bin]]
+name = "dump_prog"
+
+[[bin]]
+name = "exec_probe"

@@ -46,6 +46,8 @@ fn wave64_reason(cx: &Ctx<'_>, prog: &Program, idx: usize) -> String {
         n => n.to_string(),
     }
 }
+pub use projection::prove_shape_why_public as prove_why;
+pub(crate) use projection::spill_slot;
 
 pub struct Wave;
 pub static HANDLER: Wave = Wave;
@@ -262,9 +264,13 @@ impl InstLower for Wave {
                     let (bank, slot) = projection::spill_slot(i, cx.wave32)
                         .ok_or_else(|| cx.unsupported(idx, "unproven scalar spill lane"))?;
                     if read {
-                        let value = cx.spill(bank, slot);
-                        cx.set_s(dst, value);
+                        cx.spill_read_into(bank, slot, dst);
                     } else {
+                        if let Ok(Src::S(r)) = src9(i.vop3_src_raw(0), i.lit()) {
+                            if cx.spill_mask_word(bank, slot, r) {
+                                return Ok(());
+                            }
+                        }
                         let value = operand(cx, idx, i, i.vop3_src_raw(0), true)?;
                         cx.set_spill(bank, slot, value);
                     }

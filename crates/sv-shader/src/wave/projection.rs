@@ -3,6 +3,7 @@
 use crate::api::Stage;
 use crate::ctx::EXEC;
 use crate::decode::{Enc, Inst, Program, Src, src9};
+use crate::regs::access;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
@@ -40,7 +41,7 @@ pub(super) fn mask_producer(i: &Inst) -> bool {
         )
 }
 
-pub(super) fn spill_slot(i: &Inst, wave32: bool) -> Option<(u32, u32)> {
+pub(crate) fn spill_slot(i: &Inst, wave32: bool) -> Option<(u32, u32)> {
     if i.enc != Enc::VOP3 || i.w[0] & 0xff00 != 0 || i.w[1] >> 18 != 0 {
         return None;
     }
@@ -67,9 +68,10 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
         .enumerate()
         .filter(|(_, i)| i.name == "s_wqm_b64");
     let (expand, i) = expands.next()?;
-    if expands.next().is_some() || i.w[0] & 255 != EXEC || i.sdst7() != EXEC {
+    if i.w[0] & 255 != EXEC || i.sdst7() != EXEC {
         return None;
     }
+    let later: Vec<&Inst> = expands.map(|(_, i)| i).collect();
     let mov64 = |i: &Inst| i.name == "s_mov_b64" && i.enc == Enc::SOP1;
     let (save, i) = ins[..expand]
         .iter()
@@ -79,20 +81,35 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
     if saved > 104 || saved & 1 != 0 {
         return None;
     }
-    let restore = (expand + 1..ins.len()).find(|&j| {
+    // Later re-expansions must be `s_wqm_b64 exec, saved`; the proof (`exec::prove`) additionally requires `saved`
+    // to still equal the entry EXEC there. Several expansions force the whole-quad-to-the-end form.
+    if later.iter().any(|i| i.sdst7() != EXEC || i.w[0] & 255 != saved) {
+        return None;
+    }
+    let restore = (expand + 1..ins.len()).find(|&j| later.is_empty() && {
         let i = &ins[j];
         mov64(i) && i.sdst7() == EXEC && i.w[0] & 255 == saved
-    })?;
+    });
     // The title's helper inputs must come from the rasterizer or from code
     // inside the WQM region, not from stale predicated VGPR definitions.
     if ins[..expand].iter().any(|i| {
-        !matches!(
-            i.enc,
-            Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SOPP | Enc::SMEM
-        )
+        let null_export = i.enc == Enc::EXP && i.w[0] & 0xf == 0 && (i.w[0] >> 4) & 0x3f == 9;
+        !(null_export
+            || matches!(
+                i.enc,
+                Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SOPP | Enc::SMEM
+            ))
+            || (!null_export && access(i).is_none_or(|a| a.writes_s(EXEC) || a.writes_s(EXEC + 1)))
     }) {
         return None;
     }
+    let Some(restore) = restore.filter(|_| later.is_empty()) else {
+        // Whole-quad EXEC for the rest of the program (the title re-masks later with `s_and exec, m, saved`).
+        // Every Vulkan invocation of the quad runs the straight-line projected program, so the whole-quad EXEC
+        // bit is 1 for every invocation, and narrowing afterwards is ordinary lane-local mask algebra.
+        // Encoded as restore == expand (empty exact/whole/exact region).
+        return Some(Wqm { save, expand, restore: expand, saved });
+    };
     // Admit only an exact->whole->exact, straight-line, read-only region. In
     // particular, WQM-to-CMPX can leave a subset of helpers active: it cannot
     // be represented by an unconditional native derivative group.
@@ -102,7 +119,8 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
             || (i.enc == Enc::MIMG && !i.name.starts_with("image_sample") && i.name != "image_load")
             || (matches!(i.enc, Enc::MUBUF | Enc::MTBUF) && !i.name.contains("load"))
     }) {
-        return None;
+        // Not the exact/whole/exact shape: still lane-local, with the whole-quad EXEC kept to the end.
+        return Some(Wqm { save, expand, restore: expand, saved });
     }
     Some(Wqm {
         save,
@@ -137,10 +155,31 @@ fn exec_skip_has_no_observable_false_arm(prog: &Program, idx: usize, end: usize)
     })
 }
 
+/// DPP16 quad permutation with full row/bank masks in a fragment shader: every invocation of the Vulkan quad (helpers
+/// included) executes the straight-line projected program, so the native quad exchange sees the whole quad.
+fn fragment_quad_dpp(tag: u32, ctl: u32) -> bool {
+    tag == 250 && (ctl >> 8) & 511 <= 0xff && (ctl >> 24) & 0xf == 0xf && (ctl >> 28) & 0xf == 0xf
+}
+
+/// Image sampling whose result does not depend on quad derivatives (explicit LOD / gradients).
+fn derivative_free_sample(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("image_sample").or_else(|| name.strip_prefix("image_gather4")) else {
+        return false;
+    };
+    rest.split('_').any(|t| matches!(t, "lz" | "l" | "d" | "cd"))
+}
+
 pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<Projection> {
-    // The register audit only uses lexical instruction order. The only
-    // admitted branches are proven no-ops when replaced with fallthrough.
-    let end = prog.ins.iter().position(|i| i.name == "s_endpgm")?;
+    prove_shape_why(stage, wave32, prog).ok()
+}
+
+/// As `prove_shape`, with the exact refusal (instruction index, reason).
+pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Result<Projection, (usize, String)> {
+    let none = |idx: usize, why: &str| -> Result<Projection, (usize, String)> { Err((idx, why.to_string())) };
+    // The register audit only uses lexical instruction order. Erased skips are proven in `exec`.
+    let Some(end) = prog.ins.iter().position(|i| i.name == "s_endpgm") else {
+        return none(0, "no s_endpgm");
+    };
     let ins = &prog.ins[..=end];
     let mut spills = BTreeSet::new();
     let mut written = BTreeSet::new();
@@ -165,15 +204,13 @@ pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<
             continue;
         }
         if i.name.starts_with("s_cbranch") {
-            if !exec_skip_has_no_observable_false_arm(prog, idx, end) {
-                return None;
-            }
             erase_exec_skips = true;
         }
         if matches!(
             i.name,
-            "s_branch" | "s_setpc_b64" | "s_swappc_b64" | "s_sendmsg"
-        ) || i.dpp_sdwa().is_some_and(|(tag, _)| tag != 249)
+            "s_setpc_b64" | "s_swappc_b64" | "s_sendmsg"
+        )
+            || i.dpp_sdwa().is_some_and(|(tag, ctl)| tag != 249 && !(stage == Stage::Pixel && !wave32 && fragment_quad_dpp(tag, ctl)))
             || matches!(
                 i.name,
                 "v_readfirstlane_b32"
@@ -184,14 +221,16 @@ pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<
                     | "v_mbcnt_hi_u32_b32"
             )
         {
-            return None;
+            return none(idx, &format!("{}: needs exact Wave64 lane semantics", i.name));
         }
         if exchange(i) {
-            let (bank, slot) = spill_slot(i, wave32)?;
+            let Some((bank, slot)) = spill_slot(i, wave32) else {
+                return none(idx, "lane exchange is not a scalar spill slot");
+            };
             if i.name == "v_writelane_b32" {
                 written.insert((bank, slot));
             } else if !written.contains(&(bank, slot)) {
-                return None;
+                return none(idx, "readlane of a slot never written");
             }
             spills.insert(bank);
             wanted = true;
@@ -199,21 +238,21 @@ pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<
         wanted |= mask_producer(i);
     }
     let wqm = fragment_wqm(stage, ins);
-    if wqm.is_some() && erase_exec_skips {
-        return None;
+    if erase_exec_skips || ins.iter().any(|i| i.name == "s_branch") {
+        let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
+        crate::exec::prove(prog, end, span)?;
     }
     if stage == Stage::Pixel && wqm.is_none() && ins.iter().any(|i| i.name == "s_wqm_b64") {
-        return None;
+        return none(0, "fragment WQM is not the proven straight-line exact/whole/exact region");
     }
-    if stage == Stage::Pixel
-        && ins.iter().enumerate().any(|(idx, i)| {
-            (i.name.starts_with("image_sample")
-                || i.name.starts_with("image_gather")
-                || i.name == "image_get_lod")
-                && !wqm.is_some_and(|w| (w.expand + 1..w.restore).contains(&idx))
-        })
-    {
-        return None;
+    if stage == Stage::Pixel {
+        if let Some((idx, i)) = ins.iter().enumerate().find(|(idx, i)| {
+            (i.name.starts_with("image_sample") || i.name.starts_with("image_gather") || i.name == "image_get_lod")
+                && !derivative_free_sample(i.name)
+                && !wqm.is_some_and(|w| if w.restore == w.expand { *idx > w.expand } else { (w.expand + 1..w.restore).contains(idx) })
+        }) {
+            return none(idx, &format!("{}: implicit-derivative sample outside the WQM region", i.name));
+        }
     }
     (wanted || wqm.is_some()).then_some(Projection {
         wqm,
@@ -221,6 +260,18 @@ pub(crate) fn prove_shape(stage: Stage, wave32: bool, prog: &Program) -> Option<
         erase_exec_skips,
         uniform_reads,
     })
+    if wanted || wqm.is_some() {
+        Ok(Projection { wqm, spills, erase_exec_skips })
+    } else {
+        none(0, "no wave instruction to project")
+    }
+}
+
+/// Dev-tool entry (`exec_probe`): the projection verdict for a decoded program, as a plain string.
+pub fn prove_shape_why_public(stage: Stage, wave32: bool, prog: &Program) -> Result<(), String> {
+    prove_shape_why(stage, wave32, prog)
+        .map(|_| ())
+        .map_err(|(idx, why)| format!("{:#x}: {why}", prog.ins.get(idx).map_or(0, |i| i.pc)))
 }
 
 #[cfg(test)]
@@ -273,14 +324,10 @@ mod tests {
     fn fragment_wqm_requires_saved_exact_and_no_cmpx_inside() {
         let (save, expand, restore, end) = (0xbe84_047e, 0xbefe_0a7e, 0xbefe_0404, 0xbf81_0000);
         assert!(prove_shape(Stage::Pixel, false, &shape(&[save, expand, restore, end])).is_some());
-        assert!(
-            prove_shape(
-                Stage::Pixel,
-                false,
-                &shape(&[save, expand, 0x7c38_0080, restore, end])
-            )
-            .is_none()
-        );
+        // a compare that narrows EXEC inside the region is not the exact/whole/exact shape; it is lowered as the
+        // whole-quad EXEC kept to the end (restore == expand) instead
+        let plan = prove_shape(Stage::Pixel, false, &shape(&[save, expand, 0x7c38_0080, restore, end])).unwrap();
+        assert_eq!(plan.wqm.map(|w| (w.expand, w.restore)), Some((1, 1)));
     }
 
     fn pixel(words: &[u32]) -> anyhow::Result<crate::Lowered> {
@@ -306,7 +353,10 @@ mod tests {
                 .iter()
                 .any(|n| n.contains("lane-local wave projection"))
         );
-        let err = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, END]).unwrap_err();
+        const READ_S0: u32 = 0xbe81_0300; // s_mov_b32 s1, s0: the skipped scalar write is live
+        let dead = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, END]);
+        assert!(dead.is_ok(), "a dead scalar write inside a skip is erasable: {dead:?}");
+        let err = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, READ_S0, END]).unwrap_err();
         assert!(format!("{err:#}").contains("needs exact Wave64"));
     }
 
