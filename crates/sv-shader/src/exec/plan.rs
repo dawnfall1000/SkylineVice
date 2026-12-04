@@ -130,6 +130,10 @@ pub(crate) struct ExecPlan {
     pub walked: bool,
     /// r52-v6: `s_cmp_{lg,eq}_u64` of two projected masks lowered as this invocation's bit compare into SCC.
     pub lane_cmps: BTreeSet<usize>,
+    /// r52-v6: `v_writelane_b32` scalar spills of the low word of a projected mask (`mask_spills`) or of a number
+    /// (`numeric_spills`), by the walk's flow-sensitive word identities.
+    pub mask_spills: BTreeSet<usize>,
+    pub numeric_spills: BTreeSet<usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -559,8 +563,8 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
     }
     w.plan.covered_banks = w.banks.iter().copied().filter(|b| !w.bank_fail.contains(b)).collect();
     // r52-v6: the lowering follows one decision per instruction (`exec::lower`, `Ctx::s`, `Ctx::mask_bit`)
-    if let Some(&j) = w.plan.mask_ops.intersection(&w.plan.numeric_ok).next() {
-        return Err((j, format!("{}: lane-mask algebra on one walked path and a numeric read on another", ins[j].name)));
+    if let Some(&j) = w.plan.mask_ops.intersection(&w.plan.numeric_ok).next().or(w.plan.mask_spills.intersection(&w.plan.numeric_spills).next()) {
+        return Err((j, format!("{}: lane-mask word on one walked path and a number on another", ins[j].name)));
     }
     w.plan.walked = true;
     Ok(w)
@@ -2335,9 +2339,13 @@ impl Walker<'_> {
                     match st.words.get(&r).copied() {
                         Some(w) => {
                             st.slots.insert((bank, lane), w);
+                            if w.0 && r == self.mask_key(r) {
+                                self.plan.mask_spills.insert(idx);
+                            }
                         }
                         None => {
                             st.slots.remove(&(bank, lane));
+                            self.plan.numeric_spills.insert(idx);
                         }
                     }
                     let v = Self::vn(st, r);

@@ -694,7 +694,10 @@ impl<'a> Ctx<'a> {
         if !self.projects_wave() || (self.wave32 && !self.has_wave32_wqm()) {
             return false;
         }
-        let kind = if self.projection.bits.contains(&r) {
+        // r52-v6: or the EXEC walk proved the low word of a projected mask is spilled here (`ExecPlan::mask_spills`;
+        // the pair's high word may hold an unrelated number meanwhile)
+        let walked_lo = !self.wave32 && self.exec_plan().is_some_and(|p| p.walked && p.mask_spills.contains(&self.cur));
+        let kind = if self.projection.bits.contains(&r) || walked_lo {
             SpillWord::Lo
         } else if !self.wave32 && r > 0 && r % 2 == 1 && (self.projection.bits.contains(&(r - 1)) || (self.exec_plan().is_some() && self.projection.words.contains(&r))) {
             // r38-e1: also the high word of a mask whose low half is not (yet) paired (identity proven in
