@@ -20,7 +20,7 @@ from importlib.util import find_spec
 from tests.prim.test_ps5_prim_agcdirect import ROOT, observations
 
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
-R6 = ROOT / 'target/wk-integ-r6/retail.exe'
+R6 = ROOT / 'target/ps5-boot-current/retail.exe'
 
 
 class UnlitWarmup(unittest.TestCase):

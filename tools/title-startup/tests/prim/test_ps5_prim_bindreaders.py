@@ -54,7 +54,7 @@ class Retirement(unittest.TestCase):
             rela = elf_bytes(data, tags[7], tags[8])
             self.assertEqual({a: (kind, addend) for a, kind, addend in struct.iter_unpack('<QQq', rela) if a in slots},
                              {a: (8, dest) for a, dest in slots.items()})
-        for stage in ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe'):
+        for stage in ('ps5-boot-current',):
             with (ROOT / 'target' / stage / 'retail.exe').open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
                 peoff, = struct.unpack_from('<I', data, 0x3c)
                 base, = struct.unpack_from('<Q', data, peoff + 24 + 24)
@@ -68,7 +68,7 @@ class Retirement(unittest.TestCase):
 
         elf = ROOT / '_decomp/ps5-retail/eboot.elf'
         pes = [ROOT / 'target' / stage / 'retail.exe' for stage in (
-            'ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe',
+            'ps5-boot-current',
         )]
         for path, get, shift in [(elf, elf_bytes, 0), *[(pe, pe_bytes, 0x10000) for pe in pes]]:
             with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:

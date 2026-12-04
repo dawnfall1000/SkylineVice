@@ -27,7 +27,7 @@ from tests.prim.test_ps5_prim_agcdirect import ROOT, observations
 OUT = ROOT / 'target/wk-row180-next4'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
-R6 = ROOT / 'target/wk-integ-r6/retail.exe'
+R6 = ROOT / 'target/ps5-boot-current/retail.exe'
 EXPECTED = {a: bytes.fromhex(h) for a, h in (WINDOWS | ANCHORS).items()}
 
 

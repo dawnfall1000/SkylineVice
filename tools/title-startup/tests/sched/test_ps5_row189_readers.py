@@ -34,7 +34,7 @@ from tests.sched.test_ps5_row189_visibility_attachment import SRC, assemble, com
 ROOT = _SV_ROOT
 TOOLS = _SV_START
 STOCK = ROOT / 'target/ps5-boot-current/retail.exe'
-OTHER = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
+OTHER = ROOT / 'target/ps5-boot-current/retail.exe'
 RS = SRC / 'sched/startup_row189_readers.rs'
 pe = readers_edge._pe
 

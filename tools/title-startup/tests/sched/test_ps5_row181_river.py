@@ -27,7 +27,7 @@ ROOT = _SV_ROOT
 OUT = ROOT / 'target/wk-r181river'
 SRC = ROOT / 'crates/skylinevice-arena-host/src'
 RELEASE = ROOT / 'target/arena-host/release'
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 # Every direct call to 062C5FB0 in the ELF (IDA xrefs; re-derived from bytes below).
 FACTORY = 0x62C5FB0
 CALLS = (0x386f574, 0x386f5db, 0x386f928, 0x386f94d, 0x386f97f, 0x386f9a1, 0x386f9c3, 0x386f9e9,

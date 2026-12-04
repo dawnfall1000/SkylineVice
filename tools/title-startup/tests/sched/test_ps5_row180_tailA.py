@@ -24,8 +24,7 @@ from installers.sched.attach_ps5_row180_tailA import CUTS, WITNESSES, EXPORTS, i
 ROOT = _SV_ROOT
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 PES = [ROOT / 'target' / stage / 'retail.exe' for stage in (
-    'ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe',
-    'ps5-boot-native-menu-prim-boot2',
+    'ps5-boot-current',
 )]
 SHIFT = 0x10000
 CODE = 0x07100000

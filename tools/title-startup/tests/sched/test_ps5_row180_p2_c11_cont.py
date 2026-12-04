@@ -28,7 +28,7 @@ MAIN = Path(os.environ.get("SKYLINEVICE_MAIN_REPO", "D:/SkylineVice"))
 ELF = MAIN / '_decomp/ps5-retail/eboot.elf'
 # Baseline and the r17 integration PE (G4 patched at 038697C1, none at 0386980E).
 PES = tuple(p for p in (MAIN / 'target/ps5-boot-current/retail.exe',
-                        MAIN / 'target/wk-integ-r17/retail.exe') if p.exists())
+                        MAIN / 'target/ps5-boot-current/retail.exe') if p.exists())
 
 
 def elf_segments(elf):

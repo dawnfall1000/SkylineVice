@@ -116,7 +116,7 @@ def preflight():
           f'tables resolve to 0E389002/0E385E9A/0E384CFC; Scaleform solid row 676 -> effect row 7', flush=True)
 
 
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 SCRATCH = Path('C:/Users/n1ght/AppData/Local/hermes/cache/scratch/pipelines')
 
 

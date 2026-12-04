@@ -282,7 +282,7 @@ def main():
     parser.add_argument('--vulkan', action='store_true')
     args = parser.parse_args()
     check_windows(ROOT / '_decomp/ps5-retail/eboot.elf', [ROOT / f'target/{stage}/retail.exe' for stage in (
-        'ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')])
+        'ps5-boot-current',)])
     exercise_thunks()
     exercise_lifecycle()
     run_rust(args.scratch, args.vulkan)

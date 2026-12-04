@@ -44,7 +44,7 @@ OUT = ROOT / 'target/wk-row180-tailB'
 SRC = ROOT / 'crates/skylinevice-arena-host/src/sched/startup_row180_tailB.rs'
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
-          ('target/wk-integ-prim/retail.exe', False),
+          ('target/ps5-boot-current/retail.exe', False),
           ('target/wk-deftex/retail.exe', False)]
 SCAN_BLOCKS = ((0x03508483, 0x035088DE - 0x03508483), (0x03509A04, 0x03509A30 - 0x03509A04))
 

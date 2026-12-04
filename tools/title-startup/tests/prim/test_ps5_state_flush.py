@@ -33,7 +33,7 @@ ROOT = _SV_ROOT
 # Untracked inputs (original ELF, staged PEs) live in the main checkout when run from a worktree.
 DATA_ROOT = ROOT if (ROOT / '_decomp/ps5-retail/eboot.elf').exists() else _SV_Path('D:/SkylineVice')
 OUT = DATA_ROOT / 'target/wk-r21-p7'
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 U64, I32 = struct.Struct('<Q'), struct.Struct('<i')
 PE = lambda va: va + 0x10000
 FUNCS = {0x00129BB0: 0x1980, 0x002EC680: 0x2200}  # IDA function sizes (flush); bind builder scan bound

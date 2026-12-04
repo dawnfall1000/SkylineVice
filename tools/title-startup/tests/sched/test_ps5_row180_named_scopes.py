@@ -478,7 +478,7 @@ if __name__ == '__main__':
     parser.add_argument('dll', type=Path, help='standalone Rust fixture DLL, built with rustc --crate-type cdylib')
     parser.add_argument('--elf', type=Path, default=ROOT / '_decomp/ps5-retail/eboot.elf')
     parser.add_argument('--stage', type=Path,
-                        default=ROOT / 'target/ps5-boot-native-menu-regular-ui-post-depth/retail.exe')
+                        default=ROOT / 'target/ps5-boot-current/retail.exe')
     args = parser.parse_args()
     with args.elf.open('rb') as f, args.stage.open('rb') as g, \
          mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as e, \

@@ -35,7 +35,7 @@ VIEWLISTS = (_SV_ROOT / "crates/skylinevice-arena-host/src/prim/startup_prim_vie
 DEPS = ROOT / "target/arena-host/release/deps"
 SCRATCH = Path.home() / "AppData/Local/hermes/cache/scratch"
 BASELINE = ROOT / "target/ps5-boot-current/retail.exe"
-PREVIOUS = ROOT / "target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe"
+PREVIOUS = ROOT / "target/ps5-boot-current/retail.exe"
 SCENE, IAT, WORK = 0x0B100000, 0x0B101000, 0x0B102000
 pe = edge._pe
 

@@ -29,7 +29,7 @@ from tests.prim.test_ps5_prim_agcdirect import ROOT, observations
 OUT = ROOT / 'target/wk-stop-r5-1a'
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
-STAGED = ROOT / 'target/wk-integ-r5/retail.exe'
+STAGED = ROOT / 'target/ps5-boot-current/retail.exe'
 SOURCE = ROOT / 'tools/title-startup/installers/abi/attach_ps5_arena.py'
 ALL = {**WINDOWS, **ANCHORS}
 

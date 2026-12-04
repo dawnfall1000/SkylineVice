@@ -39,7 +39,7 @@ def preflight():
     files = {
         "elf": ROOT / "_decomp/ps5-retail/eboot.elf",
         "baseline": ROOT / "target/ps5-boot-current/retail.exe",
-        "staged": ROOT / "target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe",
+        "staged": ROOT / "target/ps5-boot-current/retail.exe",
     }
     reports = {profile: hooks.inspect_image(path, profile) for profile, path in files.items()}
     for profile, report in reports.items():

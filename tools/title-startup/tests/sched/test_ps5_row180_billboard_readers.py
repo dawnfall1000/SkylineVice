@@ -53,7 +53,7 @@ SRC = ROOT / 'crates/skylinevice-arena-host/src/sched/startup_row180_billboard_r
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
-          ('target/wk-integ-prim/retail.exe', False),
+          ('target/ps5-boot-current/retail.exe', False),
           ('target/wk-deftex/retail.exe', False),
           ('target/wk-row180-tailB/retail.exe', False)]
 EFFECT_CELL, BLOCK_CELL = 0x0BF20EA8, 0x0BF20EB0

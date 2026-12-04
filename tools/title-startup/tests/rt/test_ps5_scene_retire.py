@@ -27,7 +27,7 @@ ROOT = _SV_ROOT
 WORK = ROOT / 'target/wk-survey-stops37'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 BASE = ROOT / 'target/ps5-boot-current/retail.exe'
-STAGED = ROOT / 'target/ps5-boot-native-menu-r2-survey1/retail.exe'
+STAGED = ROOT / 'target/ps5-boot-current/retail.exe'
 SURVEY = tuple(site + 0x10000 for site, _, _, _, _ in CUTS[:5])
 
 

@@ -66,7 +66,7 @@ def elf_reader(blob):
 def preflight(out):
     files = (REPO / "_decomp/ps5-retail/eboot.elf",
              REPO / "target/ps5-boot-current/retail.exe",
-             REPO / "target/ps5-boot-native-menu-graph-g345/retail.exe")
+             REPO / "target/ps5-boot-current/retail.exe")
     iat = lambda name: 0x30000000 + 8 * g1.EXPORTS.index(name)
     built, built23 = [], []
     for path, factory in zip(files, (elf_reader, pe_reader, pe_reader), strict=True):

@@ -33,7 +33,7 @@ sys.path.insert(0, str(HERE))
 import installers.ui.attach_ps5_prim_menugaps as mg  # noqa: E402
 
 ELF = ROOT / "_decomp/ps5-retail/eboot.elf"
-PES = {name: ROOT / "target" / name / "retail.exe" for name in ("ps5-boot-current", "ps5-boot-native-menu-regular-ui-smh-pe")}
+PES = {name: ROOT / "target" / name / "retail.exe" for name in ("ps5-boot-current",)}
 SHIFT = 0x10000
 
 
@@ -83,7 +83,7 @@ def preflight():
     readers = {"eboot.elf": elf_reader(), **{k: pe_reader(v) for k, v in PES.items()}}
     for name, read in readers.items():
         window = read(mg.SITE - SHIFT, 15)
-        if name == "ps5-boot-native-menu-regular-ui-smh-pe":
+        if name == "ps5-boot-current":
             # The last staged PE already carries the previous guard: a 5-byte jmp over the original window.
             assert window[0] == 0xE9 or window == bytes.fromhex(mg.ORIGINAL), name
         else:

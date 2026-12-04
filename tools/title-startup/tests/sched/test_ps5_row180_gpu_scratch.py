@@ -384,7 +384,7 @@ if __name__ == "__main__":
     parser.add_argument("--elf", type=Path, default=ROOT / "_decomp/ps5-retail/eboot.elf")
     parser.add_argument("--pe", type=Path, action="append",
                         default=[ROOT / "target/ps5-boot-current/retail.exe",
-                                 ROOT / "target/wk-integ-prim/retail.exe"])
+                                 ROOT / "target/ps5-boot-current/retail.exe"])
     parser.add_argument("--vulkan", action="store_true", help="also run the ignored RTX device test")
     parser.add_argument("--skip-rust", action="store_true")
     parser.add_argument("--skip-x64", action="store_true")

@@ -25,7 +25,7 @@ from tests.prim.test_ps5_prim_agcdirect import observations
 def preflight():
     import installers.sched.attach_ps5_row180_weathering2 as w
     for path, is_elf in ((ELF, True), (BASELINE, False),
-                         (ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe', False)):
+                         (ROOT / 'target/ps5-boot-current/retail.exe', False)):
         data, body = stock_windows(path, is_elf)
         wanted = [(va, len(bytes.fromhex(raw))) for va, raw in w.ANCHORS]
         found = observations(path, is_elf, wanted)

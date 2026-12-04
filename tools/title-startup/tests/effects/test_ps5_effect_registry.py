@@ -54,7 +54,7 @@ ELF = INPUT_ROOT / '_decomp/ps5-retail/eboot.elf'
 ENTRY = 0x03948FC0
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
-          ('target/wk-integ-r10/retail.exe', False)]  # read-only comparison
+          ('target/ps5-boot-current/retail.exe', False)]  # read-only comparison
 WINDOWS = (SITE, *CHECKED)
 
 

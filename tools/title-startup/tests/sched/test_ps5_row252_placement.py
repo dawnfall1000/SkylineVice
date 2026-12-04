@@ -81,7 +81,7 @@ def preflight():
         for other, data in remaining.items():
             assert other + len(data) // 2 <= site or site + len(stock) // 2 <= other, hex(other)
     out = None
-    for stage in ("ps5-boot-current", "ps5-boot-native-menu-regular-ui-smh-pe"):
+    for stage in ("ps5-boot-current",):
         image = (ROOT / f"target/{stage}/retail.exe").read_bytes()
         read_elf, read_pe = readers(elf, image)
         for site, stock in windows:

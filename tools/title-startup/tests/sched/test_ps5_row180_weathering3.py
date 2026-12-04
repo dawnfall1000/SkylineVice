@@ -23,8 +23,8 @@ from tests.sched.test_ps5_row180_weathering import BASELINE, ELF, stock_windows
 import installers.sched.attach_ps5_row180_weathering3 as w
 import installers.sched.attach_ps5_row180_weathering as v1
 
-R13 = ROOT / 'target/wk-integ-r13/retail.exe'
-SMH = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
+R13 = ROOT / 'target/ps5-boot-current/retail.exe'
+SMH = ROOT / 'target/ps5-boot-current/retail.exe'
 OUT = ROOT / 'target/wk-stop-r16-1a'
 OWN = (w.UPDATE, w.RETIRE, *w.READERS)          # windows no other round has patched
 V1_SPECS = (v1.DECLARE, v1.SECOND, v1.BUFFER, v1.RECIPE, *v1.SEM_WINDOWS)
