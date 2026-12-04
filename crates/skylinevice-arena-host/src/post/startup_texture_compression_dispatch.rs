@@ -11,6 +11,7 @@ use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Options, ResourcePath};
 
 const SHIFT: usize = 0x10000;
 const ATLAS: usize = 0x0C36_BA20;
+const ATLAS_VIEW_VECTOR: usize = 0x0C36_BA38;
 const WARMUP_SOURCE: usize = 0x0C36_B9F0;
 const STATIC_SAMPLER: [u32; 4] = [146, 16_773_120, 83_886_080, 0];
 const CS: vk::ShaderStageFlags = vk::ShaderStageFlags::COMPUTE;
@@ -324,6 +325,23 @@ unsafe fn route(
     if extent.width < u32::from(width) || extent.height < u32::from(height) {
         return Ok(1); // stock failure returns RAX=0, not a completed compression.
     }
+    // 08D4EA24 copies the engine alias vector into job+38. The stock
+    // 03745DF5 branch returns null if the selected entry has gone away.
+    let mip_views = unsafe { get::<usize>(dst + 0x38) };
+    ensure!(
+        mip_views != 0
+            && unsafe { get::<usize>(at(ATLAS_VIEW_VECTOR)) } == mip_views
+            && unsafe { get::<u32>(dst + 0x40) } == 1,
+        "external BC1 job has no one-entry engine mip-view vector"
+    );
+    let selected_view = unsafe { get::<usize>(mip_views) };
+    if selected_view == 0 {
+        return Ok(1); // original null mip-view branch, no work bit or dispatch
+    }
+    ensure!(
+        atlas.alias_record == Some(selected_view),
+        "external BC1 job selected a stale atlas alias"
+    );
     let dst_view = atlas
         .alias_view
         .context("BC1 atlas storage view not published")?;

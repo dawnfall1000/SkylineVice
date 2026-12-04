@@ -240,6 +240,19 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
                     &[region],
                 );
             }
+            use crate::startup_witness_trace::{emit, enabled, first, tid};
+            if enabled() && first("terrain_page_copy_recorded", return_va as u64) {
+                let tid = tid();
+                let generation = rec.frame;
+                emit(
+                    "s2",
+                    (return_va - 5) as u32,
+                    "terrain_page_copy_recorded",
+                    format_args!(
+                        "tid={tid:x} ctx={ctx:#x} generation={generation} dst={d:#x} src={s:#x} x={x} y={y} sx={sx} sy={sy} recorded=1"
+                    ),
+                );
+            }
             Ok(())
         })?,
         "terrain copy is not on its active primary"

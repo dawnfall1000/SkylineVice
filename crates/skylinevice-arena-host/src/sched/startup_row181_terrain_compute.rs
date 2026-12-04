@@ -8,7 +8,7 @@ use crate::startup_reader_chokes::startup_reader_deferred::{
 };
 use crate::startup_reader_chokes::{self as chokes, ImageRole, ImageUse, NativeBinding, Recording};
 use crate::startup_reader_draws::DescriptorResource;
-use crate::startup_row181_rest::{self as terrain, PagedImage};
+use crate::startup_row181_rest::{self as terrain, PagedBacking};
 use crate::startup_row181_terrain_copy::page_table_descriptor;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
@@ -352,6 +352,11 @@ pub(crate) fn prebuild(
     catalog: &crate::startup_output::startup_full_effect_mount::FullEffectCatalog,
 ) -> Result<()> {
     let setup = catalog.prepare_effect("terrain_virtual_texture")?;
+    if let Err(error) = feedback::prebuild(&setup) {
+        // The two feedback shaders have their own readiness. Do not withhold
+        // the independent setup/pending-clear bank if either refuses.
+        eprintln!("SkylineVice terrain feedback pipeline prebuild refused: {error:#}");
+    }
     let clear = catalog.prepare_effect("terrain_indirection_texture")?;
     let programs = select_programs(&setup, &clear)?;
     // Keep the device alive during compile/publication; no archive or frame
@@ -501,7 +506,7 @@ struct Dispatch {
     program: Arc<Pipeline>,
     pool: vk::DescriptorPool,
     set: vk::DescriptorSet,
-    _paged: Option<PagedImage>,
+    _paged: Option<PagedBacking>,
 }
 impl Drop for Dispatch {
     fn drop(&mut self) {
@@ -522,7 +527,7 @@ fn color(mip: u32) -> vk::ImageSubresourceRange {
         .layer_count(1)
 }
 impl Dispatch {
-    fn new(device: &Device, paged: Option<PagedImage>) -> Result<Self> {
+    fn new(device: &Device, paged: Option<PagedBacking>) -> Result<Self> {
         let mips = paged.as_ref().map_or(0, |p| p.mips);
         let program = PIPELINES
             .lock()
@@ -663,7 +668,7 @@ fn record_setup(
     barrier(rec, &buffers, false);
     Ok(())
 }
-fn record_clear(rec: &mut Recording<'_>, base: usize, page: PagedImage) -> Result<()> {
+fn record_clear(rec: &mut Recording<'_>, base: usize, page: PagedBacking) -> Result<()> {
     let (image, side, mips) = (page.image, page.side, page.mips);
     ensure!(
         !rec.dynamic_rendering
@@ -730,12 +735,33 @@ fn grid_slot(rotation: &std::sync::atomic::AtomicU32, epoch: u32, slots: usize) 
     }
 }
 
+pub(super) fn trace_recorded(
+    site: u32,
+    tag: &'static str,
+    ctx: usize,
+    frame: u64,
+    side: u32,
+    mips: u32,
+) {
+    use crate::startup_witness_trace::{emit, enabled, first, tid};
+    // One first recording per site. This is not a GPU execution receipt.
+    if enabled() && first(tag, u64::from(site)) {
+        let tid = tid();
+        emit(
+            "g6",
+            site,
+            tag,
+            format_args!("tid={tid:x} ctx={ctx:#x} generation={frame} side={side} mips={mips} recorded=1"),
+        );
+    }
+}
+
 unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
     if clear && unsafe { cell::<u8>(image, PENDING) } != 1 {
         return Ok(STOCK);
     }
     let page = if clear {
-        terrain::terrain_paged_image(image)?
+        terrain::terrain_paged_backing(image)?
     } else {
         None
     };
@@ -760,6 +786,19 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
         }
     };
     if page.is_none() && grid.is_none() && table.is_none() {
+        if clear {
+            let effect = unsafe { cell::<usize>(image, 0x0C36_C310) };
+            ensure!(
+                crate::startup_output::startup_row180_passtables::owned_effect_name(image, effect)
+                    .is_none(),
+                "pending terrain clear has a native effect but no live paged backing"
+            );
+        } else {
+            ensure!(
+                terrain::skylinevice_row181_rest_terrain_selectors(image) == 0,
+                "native terrain setup is missing both BA50 and BA60 publications"
+            );
+        }
         return Ok(STOCK);
     }
     let side = unsafe { cell::<u32>(image, SIDE) };
@@ -788,11 +827,11 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
         );
         let mut once = Some(page);
         ensure!(
-            record(image, ctx, &mut |rec| record_clear(
-                rec,
-                image,
-                once.take().context("clear recorder repeated")?,
-            ))?,
+            record(image, ctx, &mut |rec| {
+                record_clear(rec, image, once.take().context("clear recorder repeated")?)?;
+                trace_recorded(0x0354_D615, "terrain_indirection_clear", ctx, rec.frame, side, mips);
+                Ok(())
+            })?,
             "terrain clear has no owning recording"
         );
     } else {
@@ -862,6 +901,7 @@ unsafe fn route(image: usize, ctx: usize, clear: bool) -> Result<u32> {
                 // A7E8..A856 repeats BA50 access bookkeeping; the buffer
                 // barrier already supplies its ordering on this command stream.
                 grid_slot(rotation, unsafe { cell::<u32>(image, 0x0e7b_b964) }, slots);
+                trace_recorded(0x0354_A781, "terrain_feedback_setup", ctx, rec.frame, side, mips);
                 Ok(())
             })?,
             "terrain setup has no owning recording"

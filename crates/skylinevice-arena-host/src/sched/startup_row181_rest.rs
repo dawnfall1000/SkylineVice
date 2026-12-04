@@ -992,8 +992,16 @@ pub(crate) struct PagedImage {
     _lease: Arc<tex::NativeImage>,
 }
 
-#[allow(dead_code)]
-pub(crate) fn terrain_paged_image(image: usize) -> Result<Option<PagedImage>> {
+/// The clear dispatch needs only the live native backing. Its storage views
+/// are created and retained by the dispatch, not taken from the guest vector.
+pub(crate) struct PagedBacking {
+    pub(crate) image: vk::Image,
+    pub(crate) side: u32,
+    pub(crate) mips: u32,
+    lease: Arc<tex::NativeImage>,
+}
+
+fn paged_backing(image: usize) -> Result<Option<(usize, PagedBacking)>> {
     let owner = unsafe { guest::<usize>(image, PAGED_OWNER_CELL) };
     if owner == 0 {
         return Ok(None);
@@ -1014,29 +1022,53 @@ pub(crate) fn terrain_paged_image(image: usize) -> Result<Option<PagedImage>> {
             && u32::from(d.h) == side
             && u32::from(d.mips) == mips
             && mips != 0
-            && native.image.mips == mips,
-        "terrain paged image shape does not match its bookkeeping cells"
+            && native.image.mips == mips
+            && native.image.format == vk::Format::R16_UINT
+            && native.image.usage.contains(vk::ImageUsageFlags::STORAGE),
+        "terrain paged image shape or storage usage does not match its bookkeeping cells"
     );
+    Ok(Some((owner, PagedBacking {
+        image: native.image.image,
+        side,
+        mips,
+        lease: native.image.clone(),
+    })))
+}
+
+pub(crate) fn terrain_paged_backing(image: usize) -> Result<Option<PagedBacking>> {
+    Ok(paged_backing(image)?.map(|(_, backing)| backing))
+}
+
+pub(crate) fn terrain_paged_image(image: usize) -> Result<Option<PagedImage>> {
+    let Some((owner, backing)) = paged_backing(image)? else {
+        return Ok(None);
+    };
     // 03DEB6D2..B739: [owner+48] holds one record per mip (index = mip * stride).
     let vector = unsafe { ((owner + 0x48) as *const usize).read_unaligned() };
     let mut mip_views = Vec::new();
     if vector != 0 {
-        for mip in 0..mips as usize {
-            let record = unsafe { ((vector + 8 * mip) as *const usize).read_unaligned() };
-            let (_, view, _, range) = tex::resolve_view(image, record).context("paged mip view is not native")?;
+        let kind = unsafe { ((owner + 0x76) as *const u8).read() };
+        let count = unsafe { ((owner + 0x74) as *const u16).read_unaligned() };
+        let stride = if kind == 3 { 1 } else { count / if kind == 2 { 6 } else { 1 } };
+        ensure!(stride != 0, "terrain paged image has a zero mip-view stride");
+        for mip in 0..backing.mips as usize {
+            let record = unsafe { ((vector + 8 * mip * usize::from(stride)) as *const usize).read_unaligned() };
+            let (_, view, root, range) = tex::resolve_view(image, record).context("paged mip view is not native")?;
             ensure!(
-                range.base_mip_level == mip as u32 && range.level_count == 1,
-                "paged mip view {mip} covers a different range"
+                Arc::ptr_eq(&root, &backing.lease)
+                    && range.base_mip_level == mip as u32 && range.level_count == 1
+                    && range.base_array_layer == 0 && range.layer_count == 1,
+                "paged mip view {mip} belongs to a different root or range"
             );
             mip_views.push(view);
         }
     }
     Ok(Some(PagedImage {
-        image: native.image.image,
-        side,
-        mips,
+        image: backing.image,
+        side: backing.side,
+        mips: backing.mips,
         mip_views,
-        _lease: native.image.clone(),
+        _lease: backing.lease,
     }))
 }
 
@@ -1064,6 +1096,7 @@ pub(crate) struct AtlasLease {
     pub(crate) image: vk::Image,
     pub(crate) views: TransientViews,
     pub(crate) alias_view: Option<vk::ImageView>,
+    pub(crate) alias_record: Option<usize>,
     _root: Arc<dyn Send + Sync>,
 }
 #[allow(dead_code)]
@@ -1074,6 +1107,7 @@ pub(crate) fn terrain_atlas(image: usize) -> Result<Option<AtlasLease>> {
         image: a.image,
         views: a.views,
         alias_view: a.alias.as_ref().map(|alias| alias.view),
+        alias_record: a.alias.as_ref().map(|alias| alias.record),
         _root: a.root.clone(),
     }))
 }
