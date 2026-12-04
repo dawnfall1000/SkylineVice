@@ -90,7 +90,7 @@ def main():
             if dst in ('ecx', 'edx'):
                 if i.mnemonic == 'xor' and val == dst:
                     values[dst] = 0
-                elif i.mnemonic == 'mov' and val.isdigit() or i.mnemonic == 'mov' and val.startswith('0x'):
+                elif i.mnemonic == 'mov' and (val.isdigit() or val.startswith('0x')):
                     values[dst] = int(val, 0)
             if i.mnemonic == 'call':
                 if int(i.op_str, 16) == 0x0633D990:
@@ -99,9 +99,10 @@ def main():
                 values.clear()
         assert len(bins) == 64 and sorted(bins) == list(range(64))
         code_file = repo / 'crates/skylinevice-arena-host/src/sched/startup_weathering_pass.rs'
-        order = re.search(r'const TILED_ORDER[^=]*=\s*\[([^]]+)\]', code_file.read_text()).group(1)
-        assert [int(x) for x in re.findall(r'\d+', order)] == bins
-        proposals = [dict(ea=f'0x{va:08X}', name=name, comment=comment,
+        match = re.search(r'const TILED_ORDER[^=]*=\s*\[([^]]+)\]', code_file.read_text())
+        assert match is not None
+        assert [int(x) for x in re.findall(r'\d+', match.group(1))] == bins
+        proposals = [dict(va=f'{va:08X}', name=name, comment=comment,
                           expected_bytes=inst(va, 15)[0].bytes.hex())
                      for va, (name, comment) in findings.items()]
 
@@ -131,6 +132,7 @@ def main():
         old = csv.DictReader(f, delimiter='\t')
         rows = list(old)
         cols = old.fieldnames
+    assert cols is not None
     for row in rows:
         row['pkg'] = 'x6'
         site = row['site_elf'].upper()
@@ -156,8 +158,11 @@ def main():
     with output.open(encoding='utf-8', newline='') as f:
         assert list(csv.DictReader(f, delimiter='\t')) == rows
     queue = target / 'ida-queue-r31-x6.json'
-    queue.write_text(json.dumps(proposals, indent=2)+'\n', encoding='utf-8')
-    assert json.loads(queue.read_text(encoding='utf-8')) == proposals
+    payload = {'pkg': 'x6', 'db': '_decomp/ps5-retail/retail.i64',
+               'note': 'Proposals only. Preserve existing names and add repeatable comments.',
+               'items': proposals}
+    queue.write_text(json.dumps(payload, indent=2)+'\n', encoding='utf-8')
+    assert json.loads(queue.read_text(encoding='utf-8')) == payload
     print(f'{len(links)} FXDB links, {len(bins)} matched stock bins, {len(rows)} gate rows: {Counter((r["kind"], r["fix_status"]) for r in rows)}; {len(proposals)} IDA proposals')
 
 

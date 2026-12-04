@@ -380,9 +380,7 @@ impl ComputeRecord<'_> {
         (rec.retain)(self.pipeline.clone())?;
         (rec.retain)(self.lease.clone())?;
         for (binding, usage) in self.resources {
-            unsafe {
-                startup_reader_chokes::use_image(rec, title, binding, *usage)?;
-            }
+            startup_reader_chokes::use_image(rec, title, binding, *usage)?;
         }
         // Include storage reads (e.g. classifier atomic OR) as well as writes.
         let barriers = [vk::MemoryBarrier2::default()
@@ -543,17 +541,28 @@ pub(crate) unsafe fn record_classified(
             );
             // Caller supplies the distinct C11 attachments and executes 0633C66E afterwards.
             (rec.retain)(draw.pipeline)?;
-            unsafe {
-                record_draw(rec, title, ctx, draw.draw)?;
-            }
+            let _render_extent = unsafe { record_draw(rec, title, ctx, draw.draw)? };
         }
         ClassifiedBranch::Tiled {
             flags_srv, draws, ..
         } => {
             let generator = unsafe { prepare_generator(rec, reset, flags_srv, &args_root, &list)? };
-            unsafe {
-                startup_reader_chokes::use_image(rec, title, flags_srv, ImageUse::ComputeSampled)?;
-            }
+            startup_reader_chokes::use_image(rec, title, flags_srv, ImageUse::ComputeSampled)?;
+            // The generator can overwrite bins outside the reset fill spans.
+            // Order the entire allocation after previous same-queue uses;
+            // the scheduler owner still joins readers from any other queue.
+            buffer_barrier(
+                rec,
+                list.descriptor(),
+                vk::PipelineStageFlags2::VERTEX_SHADER
+                    | vk::PipelineStageFlags2::COMPUTE_SHADER
+                    | vk::PipelineStageFlags2::ALL_TRANSFER,
+                vk::AccessFlags2::SHADER_STORAGE_READ
+                    | vk::AccessFlags2::SHADER_STORAGE_WRITE
+                    | vk::AccessFlags2::TRANSFER_WRITE,
+                vk::PipelineStageFlags2::COMPUTE_SHADER,
+                vk::AccessFlags2::SHADER_STORAGE_WRITE,
+            );
             let args = unsafe {
                 indirect_args::record_generator(rec, title, &reset.grid, &generator, &reset.args)?
             };
@@ -568,9 +577,7 @@ pub(crate) unsafe fn record_classified(
             for bin in TILED_ORDER {
                 let draw = &draws[bin];
                 (rec.retain)(draw.pipeline.clone())?;
-                unsafe {
-                    args.record_draw(rec, ctx, draw.draw, bin as u32)?;
-                }
+                let _render_extent = unsafe { args.record_draw(rec, ctx, draw.draw, bin as u32)? };
             }
         }
     }
