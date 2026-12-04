@@ -106,6 +106,18 @@ fn run<G: Guest, N: Native>(guest: &mut G, native: &mut N) -> Result<Done> {
     ensure!((0..MAX_ROWS).contains(&bank), "C25 bank index {bank} outside the row table");
     let row = ROWS + bank as u32 * ROW_STRIDE;
     let active = guest.u32_at(row + ROW_ACTIVE);
+    if crate::startup_witness_trace::enabled() {
+        let pending = guest.u8_at(UPLOAD_PENDING);
+        let armed = guest.u8_at(UPLOAD_ARMED);
+        // Sample each bank and idle/upload/active class once, without a hot
+        // debugger breakpoint on either the admitted or the cold frame path.
+        let class = if active != 0 { 2 } else { u32::from(pending == 1 && armed == 1) };
+        let bit = 1u64 << (bank as u32 * 3 + class);
+        if WITNESS_CLASSES.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
+            crate::startup_witness_trace::emit("g3", 0x000B5631, "c25_post_admission",
+                format_args!("bank={bank:x} row={row:x} active={active:x} pending={pending:x} armed={armed:x}"));
+        }
+    }
     if active != 0 {
         bail!(
             "C25 active emitter simulation not lowered: bank {bank}, {active} active records at {:#010x} \
@@ -258,6 +270,7 @@ impl Native for Device {
 }
 
 static UPLOADS: AtomicU64 = AtomicU64::new(0);
+static WITNESS_CLASSES: AtomicU64 = AtomicU64::new(0);
 
 /// Cut at ELF `000B561C` (both enable bytes already tested equal to one).
 /// Returns NATIVE (resume at the cookie epilogue `000B83A8`) or REFUSE (UD2).
