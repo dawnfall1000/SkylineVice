@@ -31,6 +31,7 @@ pub mod startup_regular_pass;
 pub mod startup_regular_targets;
 pub mod startup_scene_registry;
 pub mod startup_scene_retire;
+pub mod startup_unlit_boxes;
 
 pub use frame_primary::PrimarySubmission;
 pub use renderer_context::Viewport;

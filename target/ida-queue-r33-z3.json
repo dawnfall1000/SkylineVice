@@ -1,0 +1,51 @@
+{
+ "pkg": "z3",
+ "build": "ps5-retail",
+ "proposals": [
+  {
+   "va": "01982240",
+   "name": "ViewObject_Slot90_CollectUnlitProxyBoxes",
+   "comment": "Vtable A1BAB80 slot +0x90 (RELA-verified). Snapshots camera [this+20h]->[this+770h] (019822B0), walks live items of pool BDAF7F8, frustum tests vs DCCA190, writes 96-byte records to BDAF818, count BDAF814 (019826E7). Virtual caller unresolved (inference: per-frame, runs before frame job 0369E580 which reads view+770h)."
+  },
+  {
+   "va": "0A1BAB80",
+   "name": "vtbl_MainViewObject_classid2",
+   "comment": "ctor 0394A420 (from 036E01B0 at 036E2961); instance in BF04DF8; registry C167780 class-2 list (+30h cap,+34h count,+38h array). Active slots: +0 06447A10,+8 06486150,+18 DB320,+60 06447AB0 (camera copy),+68 06453930 (active test),+70 01912260 (enqueue frame job 0369E580),+90 01982240."
+  },
+  {
+   "va": "0BDAF7F8",
+   "name": "g_unlitProxyBoxPool",
+   "comment": "pool object: [0]=items,[8]=stride 0x50,[0Ch]=capacity (default 0x200, cfg hash B87AA37B),[10h]=live count (lock inc 00798BCB),[18h]=free head,[20h]=generation bitmap,[28h]=mask. Created 02F36E50."
+  },
+  {
+   "va": "0BDAF810",
+   "name": "g_unlitProxyBoxRecords",
+   "comment": "+0 capacity (02F36DD0), +4 visible count (written 01982539/019826E7, zeroed 06F66B38), +8 record array (96 B each, grown by 02F36DD0). BDAF800: free-slot/query-slot id array."
+  },
+  {
+   "va": "036B7B6C",
+   "name": "unlitProxyBoxCountGate1",
+   "comment": "cmp [BDAF814],0 ; jz 036B9071 skips the box block"
+  },
+  {
+   "va": "036B7D2E",
+   "name": "unlitProxyBoxCountGate2",
+   "comment": "count==0 skips to 036B8D8B; else per-record loop 036B7D81..036B89C7 (rbx+=0x60). Record: +0/+10/+20 basis rows (w=0), +30 centre, +40/44/48 extents, +50 query slot, +54 shape(0..3, jump table 036B7E0C)."
+  },
+  {
+   "va": "036B83D9",
+   "name": "unlitProxyBoxDrawIndexed",
+   "comment": "shape 0: unit mesh BF00F30 indexed draw, WVP rows at ctx+510..540 from ctx VP rows +5C0..+5F0; shapes 1..3 meshes BF00F38/BF00F40/BF00F28 via 011DE310+01987310; per-record GPU event write 036B897C/036B899C keyed record+50"
+  },
+  {
+   "va": "01912260",
+   "name": "ViewObject_Slot70_EnqueueFrameJob",
+   "comment": "enqueues job {fn=sub_369E580, arg=view} (019122F0)"
+  },
+  {
+   "va": "0627DFA0",
+   "name": "SchedulerRegistryLoop_View_68_70_78_80",
+   "comment": "loops registry C167780 objects: [+753h]==1 && [+751h]==0 -> slot +68 then +78 / +70; later +80 over list at +50h"
+  }
+ ]
+}
