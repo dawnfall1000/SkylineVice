@@ -7,7 +7,45 @@ use crate::sem::{self, Be};
 use anyhow::Result;
 
 mod projection;
+mod spill;
+mod uniform;
 pub(crate) use projection::{Projection, prove_shape};
+pub(crate) use spill::SpillPlan;
+/// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
+#[allow(unused_imports)]
+pub(crate) use spill::{ExecEffect, exec_effect, vgpr_writes};
+
+fn spill_plan<'c>(cx: &'c Ctx<'_>) -> Option<&'c SpillPlan> {
+    cx.scratch.get(spill::KEY).and_then(|v| v.downcast_ref::<SpillPlan>())
+}
+
+fn proven_spill(cx: &Ctx<'_>, idx: usize) -> Option<(u32, u32)> {
+    spill_plan(cx).and_then(|p| p.ops.get(&idx).copied())
+}
+
+/// Exact reason a lane instruction still needs the Wave64 model (appended to the `require_workgroup_wave` why).
+fn wave64_reason(cx: &Ctx<'_>, prog: &Program, idx: usize) -> String {
+    let i = &prog.ins[idx];
+    match i.name {
+        "v_readfirstlane_b32" => {
+            let vertex = matches!(cx.input.stage, crate::api::Stage::Vertex | crate::api::Stage::Primitive);
+            let why = if cx.input.stage == crate::api::Stage::Pixel {
+                "pixel stage (helper lanes)".to_string()
+            } else {
+                uniform::prove_first_lane(prog, uniform::entry_start(prog, vertex), idx).err().unwrap_or_else(|| "uniform value, but the rest of the program is not lane-local".into())
+            };
+            format!("{} at {:#x}: {why}", i.name, i.pc)
+        }
+        "v_writelane_b32" | "v_readlane_b32" => {
+            let bank = if i.name == "v_writelane_b32" { i.w[0] & 0xff } else { i.vop3_src_raw(0).wrapping_sub(256) };
+            match spill_plan(cx).and_then(|p| p.refused.get(&bank)) {
+                Some((at, why)) => format!("{} at {:#x}: spill bank v{bank} not proven at {:#x}: {why}", i.name, i.pc, prog.ins[*at].pc),
+                None => format!("{} at {:#x}: not a constant-lane scalar spill", i.name, i.pc),
+            }
+        }
+        n => n.to_string(),
+    }
+}
 
 pub struct Wave;
 pub static HANDLER: Wave = Wave;
@@ -141,19 +179,36 @@ impl InstLower for Wave {
     }
 
     fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
+        // Constant-lane SGPR spills are private scalars in every wave model (see `spill`).
+        if prog.ins.iter().any(projection::exchange) {
+            let cfg = crate::cfg::build(prog)?;
+            let plan = spill::prove(prog, &cfg, cx.wave32);
+            if !plan.banks.is_empty() {
+                cx.note(format!(
+                    "scalar spill banks {:?}: {} constant-lane v_writelane/v_readlane lowered as private scalars",
+                    plan.banks,
+                    plan.ops.len()
+                ));
+            }
+            cx.scratch.insert(spill::KEY, Box::new(plan));
+        }
         if cx.wave == crate::api::WaveModel::Workgroup
             && cx.compute_lanes() < if cx.wave32 { 32 } else { 64 }
         {
-            if let Some((idx, _)) = prog.ins.iter().enumerate().find(|(_, i)| i.name == "v_readlane_b32") {
+            if let Some((idx, _)) = prog.ins.iter().enumerate().find(|(idx, i)| i.name == "v_readlane_b32" && proven_spill(cx, *idx).is_none()) {
                 return Err(cx.unsupported(idx, "unmasked readlane may address an unlaunched lane of a partial workgroup wave"));
             }
         }
         if !cx.input.wave32 {
             for (idx, i) in prog.ins.iter().enumerate() {
+                if proven_spill(cx, idx).is_some() {
+                    continue;
+                }
                 // Compare/carry operations ballot their lane bits as well.
                 if (self.claims(i) || projection::mask_producer(i)) && !cx.projects_wave() {
+                    let reason = wave64_reason(cx, prog, idx);
                     cx.require_workgroup_wave(i.name)
-                        .map_err(|e| cx.unsupported(idx, e.to_string()))?;
+                        .map_err(|e| cx.unsupported(idx, format!("{e}; {reason}")))?;
                     break;
                 }
             }
@@ -172,10 +227,30 @@ impl InstLower for Wave {
 
     fn lower(&self, cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
         let dst = i.w[0] & 255;
+        if let Some((bank, slot)) = proven_spill(cx, idx) {
+            // SGPR spill slot: a private scalar, EXEC-independent like the hardware lane write/read.
+            if i.name == "v_readlane_b32" {
+                let value = cx.spill(bank, slot);
+                cx.set_s(dst, value);
+            } else {
+                let value = operand(cx, idx, i, i.vop3_src_raw(0), true)?;
+                cx.set_spill(bank, slot, value);
+            }
+            return Ok(());
+        }
         match i.name {
             "v_readfirstlane_b32" if i.enc == Enc::VOP1 && i.nw == 1 => {
                 let value = read_vgpr(cx, idx, i.w[0] & 511)?;
-                let first = cx.read_first_lane(value);
+                let first = if cx.projects_wave() {
+                    // Proven wave-uniform (`uniform`): every invocation was active at each definition and
+                    // holds the first active lane's value itself.
+                    if !cx.projected_uniform_read(idx) {
+                        return Err(cx.unsupported(idx, "readfirstlane in a lane-local projection without a uniformity proof"));
+                    }
+                    value
+                } else {
+                    cx.read_first_lane(value)
+                };
                 cx.set_s((i.w[0] >> 17) & 127, first);
             }
             "v_readlane_b32" | "v_writelane_b32" if i.enc == Enc::VOP3 => {
