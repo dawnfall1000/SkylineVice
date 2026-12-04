@@ -18,14 +18,36 @@ use crate::decode::{Enc, Inst, Program};
 use crate::regs;
 use anyhow::{Context, Result, ensure};
 
+mod stream;
+
+/// The audited contracts record an engine semantic directly. Generic
+/// embedded fetches instead use the FXDB attribute-table index; the mounted
+/// stage's extension must resolve it before any pipeline is bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchSource {
+    EngineSemantic(u8),
+    TableSlot(u8),
+}
+
 /// One native float32 Vulkan vertex input. The shader declaration does not
-/// select storage format: the engine recipe does. `semantic` is the index
-/// into the 52-byte FXDB extension remap, not the SGA `SemanticWord`.
+/// select storage format: the engine recipe does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fetch {
     pub location: u32,
-    pub semantic: u8,
+    pub source: FetchSource,
     pub components: u8,
+}
+
+impl Fetch {
+    fn engine_semantic(self) -> Result<u8> {
+        match self.source {
+            FetchSource::EngineSemantic(semantic) => Ok(semantic),
+            FetchSource::TableSlot(slot) => anyhow::bail!(
+                "Location {} needs the mounted FXDB remap for attribute slot {slot}",
+                self.location
+            ),
+        }
+    }
 }
 
 /// One element of an authored, non-remapped engine declaration (no V#).
@@ -82,9 +104,10 @@ pub fn attributes(
     strides: &[u32],
 ) -> Result<Vec<Attribute>> {
     fetches.iter().map(|fetch| {
-        let mut matches = elements.iter().filter(|e| e.semantic == fetch.semantic);
-        let elem = matches.next().with_context(|| format!("missing vertex semantic {} for Location {}", fetch.semantic, fetch.location))?;
-        ensure!(matches.next().is_none(), "duplicate vertex semantic {}", fetch.semantic);
+        let semantic = fetch.engine_semantic()?;
+        let mut matches = elements.iter().filter(|e| e.semantic == semantic);
+        let elem = matches.next().with_context(|| format!("missing vertex semantic {semantic} for Location {}", fetch.location))?;
+        ensure!(matches.next().is_none(), "duplicate vertex semantic {semantic}");
         // 09E8DC40 widths and 01342F90(mode 2) format/route. These types
         // give float inputs and RGBA ordering, with xy(z)0/1 completion
         // exactly like Vulkan when fewer channels are stored. No BGR,
@@ -98,11 +121,11 @@ pub fn attributes(
             0x22 | 0x23 | 0x25 => (4, 2), // 16_16 FLOAT/UNORM/SNORM
             0x29 => (4, 4), // 32 FLOAT
             0x31 | 0x33 => (2, 1), // 8_8 UNORM/SNORM
-            code => anyhow::bail!("vertex semantic {}: unproved format selector {code:#x}", fetch.semantic),
+            code => anyhow::bail!("vertex semantic {semantic}: unproved format selector {code:#x}"),
         };
-        let stride = *strides.get(usize::from(elem.stream)).with_context(|| format!("vertex semantic {} has no bound stream {}", fetch.semantic, elem.stream))?;
+        let stride = *strides.get(usize::from(elem.stream)).with_context(|| format!("vertex semantic {semantic} has no bound stream {}", elem.stream))?;
         ensure!(elem.offset % align == 0 && stride % align == 0 && elem.offset.checked_add(bytes).is_some_and(|end| end <= stride),
-            "vertex semantic {}: offset {}, element bytes {bytes}, alignment {align}, stride {stride}", fetch.semantic, elem.offset);
+            "vertex semantic {semantic}: offset {}, element bytes {bytes}, alignment {align}, stride {stride}", elem.offset);
         Ok(Attribute { location: fetch.location, binding: elem.stream, engine_format: elem.engine_format, offset: elem.offset })
     }).collect()
 }
@@ -126,15 +149,44 @@ pub fn authored_attributes(
         "invalid authored vertex declaration length {}",
         words.len()
     );
+    let semantics = fetches
+        .iter()
+        .map(|f| f.engine_semantic())
+        .collect::<Result<Vec<_>>>()?;
     let mut elements = Vec::new();
     for &word in words {
         // Ignore attributes the pass does not read. The stock remap has 0xff
         // for those semantics, so their stream/format is not consumed here.
-        if fetches.iter().any(|f| f.semantic == (word >> 26) as u8) {
+        if semantics.contains(&((word >> 26) as u8)) {
             elements.push(DeclarationElement::from_engine_word(word)?);
         }
     }
     attributes(fetches, &elements, strides)
+}
+
+/// Resolve shader-side FXDB slots to authored engine semantics. Never infer
+/// them from SGA Location, slot order, or a pipeline's stream/byte offsets.
+pub fn resolve_slots(fetches: &[Fetch], extension: &[u8]) -> Result<Vec<Fetch>> {
+    fetches
+        .iter()
+        .map(|f| {
+            let FetchSource::TableSlot(slot) = f.source else {
+                return Ok(*f);
+            };
+            let mut matches = (0..52).filter(|&s| extension_slot(extension, s) == Some(slot));
+            let semantic = matches.next().with_context(|| {
+                format!("FXDB remap has no engine semantic for attribute slot {slot}")
+            })?;
+            ensure!(
+                matches.next().is_none(),
+                "FXDB remap is ambiguous for attribute slot {slot}"
+            );
+            Ok(Fetch {
+                source: FetchSource::EngineSemantic(semantic),
+                ..*f
+            })
+        })
+        .collect()
 }
 
 /// Decode the actual table used by the stock stage materializer, independent
@@ -236,12 +288,24 @@ fn find(input: &StageInput<'_>) -> Option<&'static Case> {
     })
 }
 
-/// Authoritative contract for the currently enrolled retail stages. A mounted
-/// producer can additionally verify every slot against the stage's extension;
-/// the offline extracted stages have only the SGA header and instructions.
+/// Contract for the selected stage. Generic fetches obtained without the
+/// mounted FXDB extension keep slot identities; callers must resolve them
+/// before passing them to [`attributes`] or [`authored_attributes`].
 pub fn contract(input: &StageInput<'_>, extension: Option<&[u8]>) -> Result<Vec<Fetch>> {
     let Some(c) = find(input) else {
-        return Ok(vec![]);
+        // Mounted stage construction calls this for *all* stage types. Do
+        // not let an unrelated decode failure change that adapter's behavior.
+        if input.stage != Stage::Vertex || !crate::ngg::is_ngg(input) {
+            return Ok(vec![]);
+        }
+        let Ok(prog) = crate::decode::decode_program_general(input.code) else {
+            return Ok(vec![]);
+        };
+        let (_, fetches) = stream::prepare(input, prog)?;
+        return match extension {
+            Some(ext) => resolve_slots(&fetches, ext),
+            None => Ok(fetches),
+        };
     };
     ensure!(
         input
@@ -262,7 +326,7 @@ pub fn contract(input: &StageInput<'_>, extension: Option<&[u8]>) -> Result<Vec<
         );
         fetches.push(Fetch {
             location,
-            semantic,
+            source: FetchSource::EngineSemantic(semantic),
             components,
         });
     }
@@ -298,7 +362,7 @@ fn component(pc: u32, dst: u32, fetch: Fetch, first: u32) -> Inst {
         pc: pc + first * 2,
         enc: Enc::VOP1,
         op: 1,
-        nw: 1,
+        nw: if fetch.components <= 2 { 2 } else { 1 },
         name: if words == 2 { TWO } else { ONE },
         w: [
             0x7e00_0280 | ((dst + first) << 17),
@@ -310,9 +374,24 @@ fn component(pc: u32, dst: u32, fetch: Fetch, first: u32) -> Inst {
     }
 }
 
+fn nop(i: &Inst) -> Inst {
+    Inst {
+        pc: i.pc,
+        enc: Enc::SOPP,
+        op: 0,
+        nw: i.nw,
+        name: "s_nop",
+        w: [0xbf80_0000, 0, 0, 0, 0],
+    }
+}
+
 pub(crate) fn prepare(input: &StageInput<'_>, mut prog: Program) -> Result<(Program, Vec<Fetch>)> {
     let Some(c) = find(input) else {
-        return Ok((prog, vec![]));
+        return if input.stage == Stage::Vertex && crate::ngg::is_ngg(input) {
+            stream::prepare(input, prog)
+        } else {
+            Ok((prog, vec![]))
+        };
     };
     let fetches = contract(input, None)?;
     let (_, prologue) = crate::ngg::prologue(&prog).context("unproved NGG fetch prologue")?;
@@ -341,7 +420,7 @@ pub(crate) fn prepare(input: &StageInput<'_>, mut prog: Program) -> Result<(Prog
         let dst = (i.w[1] >> 8) & 0xff;
         let fetch = Fetch {
             location,
-            semantic,
+            source: FetchSource::EngineSemantic(semantic),
             components,
         };
         prog.ins[ix] = component(pc, dst, fetch, 0);
@@ -436,4 +515,37 @@ pub(crate) fn prepare(input: &StageInput<'_>, mut prog: Program) -> Result<(Prog
         }
     }
     Ok((prog, fetches))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slot_is_resolved_by_the_mounted_extension_not_location() {
+        let fetches = [Fetch {
+            location: 2,
+            source: FetchSource::TableSlot(2),
+            components: 4,
+        }];
+        let mut extension = [0; 61];
+        extension[9 + 24] = 3;
+        let words = [(24 << 26) | (1 << 20) | (0x1c << 7)];
+        assert!(authored_attributes(&fetches, 0, &words, &[0, 4]).is_err());
+        let resolved = resolve_slots(&fetches, &extension).unwrap();
+        assert_eq!(resolved[0].source, FetchSource::EngineSemantic(24));
+        let attrs = authored_attributes(&resolved, 0, &words, &[0, 4]).unwrap();
+        assert_eq!(
+            attrs[0],
+            Attribute {
+                location: 2,
+                binding: 1,
+                engine_format: 0x1c,
+                offset: 0
+            }
+        );
+        assert!(authored_attributes(&resolved, 0x80, &words, &[0, 4]).is_err());
+        extension[9 + 25] = 3;
+        assert!(resolve_slots(&fetches, &extension).is_err());
+    }
 }

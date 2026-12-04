@@ -29,7 +29,7 @@ use crate::builder::{builtin, sc};
 use crate::ctx::Ctx;
 use crate::decode::{Enc, Inst, Program};
 use crate::handlers::{HANDLERS, InstLower};
-use crate::regs;
+use crate::vs_inputs::access as register_access;
 use anyhow::{Result, bail, ensure};
 
 pub struct Ngg;
@@ -154,7 +154,7 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
     let (mut reads_vid, mut reads_iid) = (false, false);
     for b in &cfg.blocks {
         for idx in b.first.max(last + 1)..=b.last {
-            if let Some(a) = regs::access(&prog.ins[idx]) {
+            if let Some(a) = register_access(&prog.ins[idx]) {
                 reads_vid |= a.reads_v(5);
                 reads_iid |= a.reads_v(8);
             }
@@ -171,7 +171,7 @@ fn conservative_dead(prog: &Program, cfg: &crate::cfg::Cfg, blk_first: usize, bl
     let mut exec_full = true;
     for idx in last + 1..=blk_last {
         let i = &prog.ins[idx];
-        let a = regs::access(i).ok_or_else(|| anyhow::anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
+        let a = register_access(i).ok_or_else(|| anyhow::anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
         if let Some(r) = (0..128).find(|&r| dead_s >> r & 1 == 1 && a.reads_s(r)) {
             return Err(what(i, format!("s{r}")));
         }
@@ -193,7 +193,7 @@ fn conservative_dead(prog: &Program, cfg: &crate::cfg::Cfg, blk_first: usize, bl
                 continue;
             }
             let i = &prog.ins[idx];
-            let Some(a) = regs::access(i) else {
+            let Some(a) = register_access(i) else {
                 if dead_s != 0 || dead_v != 0 {
                     bail!("register model does not know {} at {:#x}", i.name, i.pc);
                 }
