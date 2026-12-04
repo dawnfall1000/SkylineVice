@@ -1,0 +1,21 @@
+[package]
+name = "sv-awc"
+version = "0.1.0"
+edition = "2024"
+description = "Offline PS5 retail AWC (multichannel Opus) parser and native stem decoder; engine-contract validator for the AJM voice path"
+
+# Standalone workspace: a CPU-only development tool, not linked into the arena
+# host. The runtime decode owner stays the pinned AJM provider (FFmpeg) behind
+# the title's own AJM calls; see docs/ps5-retail-awc-opus.md.
+[workspace]
+
+[lib]
+name = "sv_awc"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sv-awc-probe"
+path = "src/bin/sv-awc-probe.rs"
+
+[dependencies]
+opus-pure = "=0.2.4"
