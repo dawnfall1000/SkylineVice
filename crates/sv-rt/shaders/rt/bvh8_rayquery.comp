@@ -1,0 +1,68 @@
+// SkylineVice native triangle query kernel. This is not a translation of a
+// title shader and deliberately has no node or guest-address input.
+#version 460
+#extension GL_EXT_ray_query : require
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z_id = 2) in;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+struct Ray {
+    vec4 origin_and_tmin;
+    vec4 direction_and_tmax;
+    uvec4 control; // x: bit 8 active, bits 7:0 cull mask, others reserved zero
+};
+struct Result {
+    uvec4 surface; // distance, barycentric u, barycentric v, status
+    uvec4 ids;     // Vulkan instance id, custom index, geometry index, primitive id
+};
+layout(std430, set = 0, binding = 1) readonly buffer Rays { Ray rays[]; };
+layout(std430, set = 0, binding = 2) writeonly buffer Results { Result hits[]; };
+layout(push_constant) uniform Config {
+    uint width;
+    uint height;
+    uint ray_flags;
+    uint visibility_only;
+} cfg;
+
+bool finite_vec4(vec4 x) { return !any(isnan(x)) && !any(isinf(x)); }
+
+void main() {
+    uvec3 p = gl_GlobalInvocationID;
+    uint i = (p.z * cfg.height + p.y) * cfg.width + p.x;
+    Ray r = rays[i];
+    uint c = r.control.x;
+    Result h = Result(uvec4(0), uvec4(0xffffffffu));
+    if ((c & 0x100u) == 0u) {
+        h.surface.w = 4u; // inactive
+    } else if ((c & ~0x1ffu) != 0u || any(notEqual(r.control.yzw, uvec3(0u))) ||
+               !finite_vec4(r.origin_and_tmin) || !finite_vec4(r.direction_and_tmax) ||
+               all(equal(r.direction_and_tmax.xyz, vec3(0.0))) || r.origin_and_tmin.w < 0.0 ||
+               r.origin_and_tmin.w > r.direction_and_tmax.w) {
+        h.surface.w = 3u; // invalid input, not a miss
+    } else {
+        rayQueryEXT q;
+        rayQueryInitializeEXT(q, scene, cfg.ray_flags, c & 0xffu, r.origin_and_tmin.xyz,
+                             r.origin_and_tmin.w, r.direction_and_tmax.xyz, r.direction_and_tmax.w);
+        // If requested, CullNoOpaque removes nonopaque triangles in traversal.
+        // Otherwise the pass must explicitly admit geometric (not alpha) hits.
+        while (rayQueryProceedEXT(q)) {
+            if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT)
+                rayQueryConfirmIntersectionEXT(q);
+        }
+        if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+            if (cfg.visibility_only != 0) {
+                h.surface.w = 5u; // occluded, deliberately no order-dependent hit attributes
+            } else {
+                vec2 uv = rayQueryGetIntersectionBarycentricsEXT(q, true);
+                h.surface = uvec4(floatBitsToUint(rayQueryGetIntersectionTEXT(q, true)),
+                                  floatBitsToUint(uv), rayQueryGetIntersectionFrontFaceEXT(q, true) ? 2u : 1u);
+                h.ids = uvec4(uint(rayQueryGetIntersectionInstanceIdEXT(q, true)),
+                              uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)),
+                              uint(rayQueryGetIntersectionGeometryIndexEXT(q, true)),
+                              uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true)));
+            }
+        } else {
+            h.surface.x = floatBitsToUint(r.direction_and_tmax.w); // miss; status 0
+        }
+    }
+    hits[i] = h;
+}
