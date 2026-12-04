@@ -19,6 +19,7 @@ import struct
 from pathlib import Path
 
 from installers.quality import attach_ps5_quality_live as quality_live
+from installers.abi import attach_ps5_return_words as return_words
 from installers.sched.attach_ps5_row180_gpu_scratch import EXPORTS as ROW180_GPU_SCRATCH, install_row180_gpu_scratch
 from installers.stream.attach_ps5_txd_scatter import EXPORT as TXD_SCATTER, install_txd_scatter
 from installers.prim.attach_ps5_txd_views import EXPORT as TXD_VIEW_EDGE, install_txd_view_edges
@@ -309,6 +310,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
            arm_heap_slab=True, arm_startup_arena=False):
     if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
         raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
+    # Unpatched image: the relocated-call pass below checks original call sites against it.
+    stock_image = bytes(data)
 
     pe, = struct.unpack_from("<I", data, 0x3C)
     header = pe + 24
@@ -5258,6 +5261,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         if data[at:at + len(expected)] != expected:
             raise ValueError(f"Unexpected legacy renderer instruction at PE RVA {rva:#x}")
         data[at:at + len(expected)] = b"\x0f\x0b".ljust(len(expected), b"\x90")
+
+    # r46-m1: after every installer, give each relocated stock `call D; jmp R` its original
+    # ELF return word R, so return-word admission tables see the original site.
+    def stock_read(rva, size):
+        try:
+            at = file_offset(rva, size)
+        except ValueError:
+            return None
+        return stock_image[at:at + size]
+
+    text_va, text_size = next((addr, max(virt, size)) for virt, addr, size, _ in section_info
+                              if addr <= 0x10000 < addr + max(virt, size))
+    restored, kept = return_words.restore_original_return_words(
+        scene_code, scene_code_rva, stock_read, text_va, text_va + text_size)
+    attach.relocated_calls_restored = restored
+    attach.relocated_calls_kept = kept
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))

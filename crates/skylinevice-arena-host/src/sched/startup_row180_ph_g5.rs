@@ -8,6 +8,7 @@
 //! | C20 | 025D3426/3458/3483 triple roots (025D3360), 0386A676/0386AC3D keyed targets | 02523D6F; 0386ABEA; 02523CE6 |
 //! | C22 | 014CCE3B 6000x48 structured root | 064D7FCB |
 //! | C24 | 06480424..06480656 six D16 targets, 025D3426/3458/3483 triple roots | 064D829E; 064806E6 |
+//! | r46-m1 | 025D3426/3458/3483 water readback triple (025D35E0), native records | 025D3676 |
 //! | C25 | 064D864B/8683/86B7 roots, 86F0/8718 aliases, 876A/87A3 loop roots, 880E seeded root | 064E8D2D |
 //! | C27 | 025D4533/45AE/467B/46FD roots, 4565/45D9/4604/46B4/472C/4751 views | 066FF1D6 |
 //!
@@ -186,6 +187,16 @@ const C16_TRIPLE: u32 = 0x0299_6A77;
 /// roots hit the `014CA270` aux-view pool pop (INT41 `014CA5DB`, via `025D5AF2`) and the raw view at
 /// `025D3512` the `0135E150` pool pop (INT41 `0135E49C`).
 const READBACK_TRIPLE: u32 = 0x03A6_DBD9;
+/// r46-m1: water readback triple. `06154860` (water subtree init, `06156169`) calls `025D35E0`, which zeroes a
+/// 0x78-byte shell at `[owner+220740h]` and calls `025D3360(shell, 0, 0x100, 4, 2, &desc; 2, 0x2d, 0, 0)` at
+/// 025D3671, enclosing return word 025D3676. `desc` (`rbp-48h`, 025D3603..3623) is `{owner+220340h, 0x400,
+/// backing 0}`, so each inner root is `025D58D0(0x100, 4, kind 2, &desc, 0x88, mode 2; 0x2d, 0, prior 0)` seeded
+/// with the same 0x400 CPU bytes. r45-witness stop: the stock roots hit the `014CA270` aux-view pool pop (INT41
+/// `014CA5DB` via `025D5AF2`, three times). Consumers read only the record fields the native record keeps:
+/// `02846300` (via `0133CA50` ring rotation over the shell's own `+40h..+54h` words) copies `count*stride` bytes
+/// from the current root's `+18h` CPU pointer into `owner+220340h` and binds `[shell+58h+8*slot]` raw views
+/// (built by 025D3512/3538/355E through `0135DB40`, the raw-view owner); teardown `06156C3D -> 053B9DD0`.
+const WATER_READBACK_TRIPLE: u32 = 0x025D_3676;
 const C24_TARGETS: u32 = 0x064D_829E;
 const C20_WRAPPER: u32 = 0x0386_ABEA;
 const C20_DIRECT: u32 = 0x0252_3CE6;
@@ -232,6 +243,13 @@ const READBACK_ROOT: RootShape = RootShape {
     r9: 2,
     record: true,
     ..shape(Count::Fixed(0x2004), 4, 2, 0x88, (0x2d, 0), Seed::None)
+};
+/// Water readback roots (`025D35E0`, see [`WATER_READBACK_TRIPLE`]): 0x100 x 4 typed, seeded with exactly the
+/// 0x400-byte span the stock factory copies (`backing 0`), native engine records like [`READBACK_ROOT`].
+const WATER_READBACK_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(0x100), 4, 2, 0x88, (0x2d, 0), Seed::Exact(0x400))
 };
 const C24_ROOT: RootShape = RootShape {
     r9: 2,
@@ -393,6 +411,10 @@ const ROWS: &[Row] = &[
     triple(0x025D_3426, READBACK_TRIPLE, 0, READBACK_ROOT),
     triple(0x025D_3458, READBACK_TRIPLE, 1, READBACK_ROOT),
     triple(0x025D_3483, READBACK_TRIPLE, 2, READBACK_ROOT),
+    // r46-m1: water readback ring (025D35E0 under 06154860): native records, stock views (raw-view owner).
+    triple(0x025D_3426, WATER_READBACK_TRIPLE, 0, WATER_READBACK_ROOT),
+    triple(0x025D_3458, WATER_READBACK_TRIPLE, 1, WATER_READBACK_ROOT),
+    triple(0x025D_3483, WATER_READBACK_TRIPLE, 2, WATER_READBACK_ROOT),
     // C24: six D16 targets, slots 0BF03050..0BF03078.
     target(0x0BF0_3050, 0x0648_0424),
     target(0x0BF0_3058, 0x0648_048E),
@@ -2187,6 +2209,34 @@ mod tests {
             let (g3, mut bad) = setup(&r, 0x2004);
             bad.rsi = 8;
             assert!(decide(&mut Bank::default(), &g3, &mut counting(), IMAGE, va, &bad).is_err());
+        }
+    }
+
+    /// r45-witness stop (INT41 014CA5DB x3 via 025D5AF2, frames 025D3676): the water readback triple of
+    /// `025D35E0` takes native seeded engine records through the shared grid-root owner.
+    #[test]
+    fn water_readback_triples_publish_seeded_records() {
+        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
+            let r = row(va, WATER_READBACK_TRIPLE);
+            assert_eq!(r.cell as usize, slot);
+            let (g, regs) = setup(&r, 0x100);
+            let mut bank = Bank::default();
+            assert_eq!(
+                decide(&mut bank, &g, &mut counting(), IMAGE, va, &regs).unwrap(),
+                RECORD
+            );
+            assert!(bank.map.is_empty());
+            let inputs = record_inputs(&g, &regs).unwrap();
+            assert_eq!(
+                (inputs.count, inputs.stride, inputs.kind, inputs.source, inputs.flags, inputs.mode),
+                (0x100, 4, 2, DESC as usize, 0x88, 2)
+            );
+            assert_eq!((inputs.tag, inputs.alt_tag, inputs.prior), (0x2d, 0, 0));
+            assert_eq!(inputs.bytes(), Some(0x400));
+            // A changed seed size is a recognised caller with a changed recipe.
+            let (mut g2, regs2) = setup(&r, 0x100);
+            g2.put64(DESC as usize + 8, 0x200);
+            assert!(decide(&mut Bank::default(), &g2, &mut counting(), IMAGE, va, &regs2).is_err());
         }
     }
 

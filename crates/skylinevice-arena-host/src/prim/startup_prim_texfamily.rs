@@ -1705,7 +1705,11 @@ const EXISTING_ARM_RETURNS: &[u32] = &[
 
 /// Admit only retail callers not owned by an existing arm. Host (Rust) or
 /// scene-code thunk return words, e.g. ph_g4's Rust replay of 01BC6540,
-/// are existing-owner replays and take stock.
+/// are existing-owner replays and take stock. Since r46-m1 a thunk that
+/// replays a relocated stock call and jumps back reaches the callee with the
+/// original ELF return word (`attach_ps5_return_words`); every such 01BC6540
+/// site in the integrated stage is listed in `EXISTING_ARM_RETURNS`, so the
+/// arm keeps precedence.
 fn caller_admitted(image: usize, frame: *mut u64, which: u32) -> bool {
     let slot = if which == WHICH_TEXTURE_BACKING { F_STACK_TAIL8 - 1 } else { F_STACK - 1 };
     return_admitted(image, unsafe { *frame.add(slot) } as usize)
