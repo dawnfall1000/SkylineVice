@@ -114,6 +114,8 @@ struct ImgVar {
     storage: bool,
     /// Declared `R32ui` for `image_atomic_*` ([`BindingDetail::AtomicImageR32Uint`]).
     atomic: bool,
+    single_r16: bool,
+    cube_faces: bool,
 }
 
 fn spv_dim(d: ApiDim) -> u32 {
@@ -241,7 +243,7 @@ impl InstLower for Memory {
             }
             ensure!(
                 !desc.dynamic
-                    || (bindless::image_table_path(&desc) && matches!(binding.kind, DescKind::SampledImage { .. }))
+                    || (bindless::image_table_path(&desc) && matches!(binding.kind, DescKind::SampledImage { .. } | DescKind::StorageImage { .. }))
                     || (bindless::sampler_table_path(&desc) && matches!(binding.kind, DescKind::Sampler { .. })),
                 "binding {n} has no native array declaration");
             match &binding.kind {
@@ -271,13 +273,14 @@ impl InstLower for Memory {
                     }
                     cx.b.capability(cap::IMAGE_QUERY);
                     let (slot, var) = if desc.dynamic {
-                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty);
+                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, false);
                         image_counts.insert(n, slot);
                         (slot, var)
                     } else {
                         cx.descriptor(binding.kind.clone(), desc, false, |b| b.global_var(sc::UNIFORM_CONSTANT, ty))
                     };
-                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false, atomic: false });
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false, atomic: false, single_r16: false,
+                        cube_faces: cx.reflection_options.cube_face_arrays.contains(&binding.origin.key()) });
                     declared[n] = Some(slot);
                 }
                 DescKind::StorageImage { dim, arrayed, comp } => {
@@ -291,6 +294,11 @@ impl InstLower for Memory {
                             cx.b.capability(49); // StorageImageExtendedFormats (SPIR-V)
                             35 // Rg32ui (SPIR-V Image Format)
                         }
+                        Some(crate::reflect::StorageImageFormat::R16Uint) => {
+                            ensure!(desc.dynamic && !atomic && *comp == Comp::Uint, "R16ui storage array requires an unsigned, non-atomic descriptor table");
+                            cx.b.capability(49); // StorageImageExtendedFormats
+                            38 // R16ui
+                        }
                         None if atomic => 33, // R32ui (SPIR-V Image Format)
                         None => {
                             cx.b.capability(cap::STORAGE_IMAGE_READ_WITHOUT_FORMAT);
@@ -303,11 +311,18 @@ impl InstLower for Memory {
                         cx.b.capability(cap::IMAGE_1D);
                     }
                     cx.b.capability(cap::IMAGE_QUERY);
-                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
+                    let (slot, var) = if desc.dynamic {
+                        ensure!(format == 38, "runtime storage image array needs an R16ui format proof");
+                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, binding.writable);
+                        image_counts.insert(n, slot);
+                        (slot, var)
+                    } else {
+                        cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty))
+                    };
                     if atomic {
                         cx.descriptors[slot as usize].detail = BindingDetail::AtomicImageR32Uint;
                     }
-                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic });
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic, single_r16: format == 38, cube_faces: false });
                     declared[n] = Some(slot);
                 }
                 DescKind::Sampler { .. } => {
@@ -811,7 +826,8 @@ impl Emit for Emitter<'_, '_> {
             (d, img.dim),
             (SpvDim::D1, ApiDim::D1) | (SpvDim::D2, ApiDim::D2) | (SpvDim::D3, ApiDim::D3) | (SpvDim::Cube, ApiDim::Cube)
         );
-        ensure!(same && a == img.arrayed, "instruction dimension {:?} does not match the reflected descriptor", req.inst.dim);
+        let cube_face_array = d == SpvDim::Cube && img.dim == ApiDim::D2 && img.arrayed && img.cube_faces;
+        ensure!(cube_face_array || (same && a == img.arrayed), "instruction dimension {:?} does not match the reflected descriptor", req.inst.dim);
         match req.inst.kind {
             ImageKind::Load { mip, pck: None } => self.img_load(req, &img, mip),
             ImageKind::ResInfo => self.img_resinfo(req, &img),
@@ -1034,16 +1050,23 @@ impl Emitter<'_, '_> {
         let tu = self.cx.b.t_u32;
         let uv = self.uvec_ty(n);
         let cvec = self.construct(tu, &coords);
-        let (var, ity, comp) = (img.var, img.ty, img.comp);
-        let im = self.cx.b.load(ity, var);
+        let comp = img.comp;
+        let (im, live) = self.image_operand(req, img)?;
         let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, uv, &[im]);
         let ok = self.in_bounds(&coords, size);
-        let go = self.and_bool(req.pred, ok);
+        let active = self.and_bool(req.pred, live);
+        let go = self.and_bool(active, ok);
         let ct = comp_ty(&self.cx.b, comp);
         let vt = self.cx.b.vec(ct, 4);
         let data = req.data.clone();
         let _: Result<()> = self.cx.b.guarded(go, |b| {
-            let im = b.load(ity, var);
+            // R16ui has no other channels to preserve: never manufacture a read dependency.
+            if img.single_r16 {
+                let zero = b.ku(0);
+                let texel = b.emit(op::COMPOSITE_CONSTRUCT, vt, &[data[0], zero, zero, zero]);
+                b.emit_void(op::IMAGE_WRITE, &[im, cvec, texel]);
+                return Ok(());
+            }
             let old = if dmask == 0xf { None } else { Some(b.emit(op::IMAGE_READ, vt, &[im, cvec])) };
             let mut next = 0;
             let mut comps = vec![];
@@ -1063,7 +1086,7 @@ impl Emitter<'_, '_> {
     }
 
     /// `OpSampledImage` of the image binding and its sampler binding.
-    fn sampled(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<u32> {
+    fn sampled(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<(u32, u32)> {
         let sidx = req.sampler.context("sampling instruction without a sampler binding")?;
         let svar = self
             .state
@@ -1073,7 +1096,7 @@ impl Emitter<'_, '_> {
             .flatten()
             .with_context(|| format!("sampler binding {sidx} is not a declared sampler descriptor"))?;
         let st = self.cx.b.sampler();
-        let im = self.cx.b.load(img.ty, img.var);
+        let (im, live) = self.image_operand(req, img)?;
         let sm = if let Some(&count) = self.state.sampler_counts.get(&sidx) {
             let index = self.sampler_index.context("sampler-array site is missing its index snapshot")?;
             bindless::select_sampler(&mut self.cx.b, svar, count, index)
@@ -1081,7 +1104,10 @@ impl Emitter<'_, '_> {
             self.cx.b.load(st, svar)
         };
         let sit = self.cx.b.sampled_image(img.ty);
-        Ok(self.cx.b.emit(op::SAMPLED_IMAGE, sit, &[im, sm]))
+        let sampled = self.cx.b.emit(op::SAMPLED_IMAGE, sit, &[im, sm]);
+        bindless::decorate_pointer(&mut self.cx.b, sampled,
+            self.state.image_counts.contains_key(&req.image) || self.state.sampler_counts.contains_key(&sidx));
+        Ok((sampled, live))
     }
 
     fn float_coords(&mut self, req: &ImageReq<u32>) -> Result<u32> {
@@ -1091,6 +1117,45 @@ impl Emitter<'_, '_> {
             .collect::<Result<_>>()?;
         let tf = self.cx.b.t_f32;
         Ok(self.construct(tf, &comps))
+    }
+
+    // The Prospero coordinates are 1-based in each face plane (1.5 = center).
+    // The truncated face coordinate uses eight tags per cube, six actual layers.
+    // The bound array already starts at the engine's first face/mip; do not add a
+    // guest base array or reinterpret face coordinates as a direction vector.
+    fn cube_face_coords(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<u32> {
+        let s = Self::addr_of(req, AddrComp::Coord(0))?;
+        let t = Self::addr_of(req, AddrComp::Coord(1))?;
+        let face = Self::addr_of(req, AddrComp::Coord(2))?;
+        let b = &mut self.cx.b;
+        let (u, f) = (b.t_u32, b.t_f32);
+        let (zero, one, three, five, six, seven) = (b.ku(0), b.ku(1), b.ku(3), b.ku(5), b.ku(6), b.ku(7));
+        let fone = b.ku(1.0f32.to_bits());
+        let s = b.fsub(s, fone);
+        let t = b.fsub(t, fone);
+        let face = b.tf(face);
+        let face_i = b.emit(op::CONVERT_F_TO_S, b.t_i32, &[face]);
+        let tag = b.bitcast(u, face_i);
+        let face = b.bin(op::BITWISE_AND, tag, seven);
+        let low_face = b.ucmp(op::U_LESS_THAN, face, five);
+        let face = b.emit(op::SELECT, u, &[low_face, face, five]);
+        let cube = b.sar(tag, three);
+        let sign_bit = b.ku(0x8000_0000);
+        let sign = b.ucmp(op::U_GREATER_THAN_EQUAL, cube, sign_bit);
+        let cube = b.emit(op::SELECT, u, &[sign, zero, cube]);
+        let image = b.load(img.ty, img.var);
+        let u3 = b.vec(u, 3);
+        let size = b.emit(op::IMAGE_QUERY_SIZE_LOD, u3, &[image, zero]);
+        let layers = b.emit(op::COMPOSITE_EXTRACT, u, &[size, 2]);
+        let cube_count = b.bin(op::U_DIV, layers, six);
+        let last = b.bin(op::I_SUB, cube_count, one);
+        let upper = b.ucmp(op::U_LESS_THAN, cube, last);
+        let cube = b.emit(op::SELECT, u, &[upper, cube, last]);
+        let base = b.bin(op::I_MUL, cube, six);
+        let layer = b.bin(op::I_ADD, base, face);
+        let layer = b.emit(op::CONVERT_U_TO_F, f, &[layer]);
+        let (s, t) = (b.tf(s), b.tf(t));
+        Ok(self.construct(f, &[s, t, layer]))
     }
 
     fn img_sample(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
@@ -1116,8 +1181,12 @@ impl Emitter<'_, '_> {
         if req.inst.unorm {
             ensure!(m.lz, "unnormalised coordinates need LOD zero (Vulkan unnormalizedCoordinates samplers)");
         }
-        let si = self.sampled(req, img)?;
-        let coord = self.float_coords(req)?;
+        let (si, live) = self.sampled(req, img)?;
+        let coord = if img.cube_faces {
+            self.cube_face_coords(req, img)?
+        } else {
+            self.float_coords(req)?
+        };
         let tf = self.cx.b.t_f32;
         let dref = if m.compare { Some(self.cx.b.tf(Self::addr_of(req, AddrComp::Compare)?)) } else { None };
         // image operands in ascending mask-bit order: Bias (1), Lod (2), Grad (4)
@@ -1168,7 +1237,14 @@ impl Emitter<'_, '_> {
             return Ok(vec![self.cx.b.tu(r)]);
         }
         let texel = self.cx.b.emit(opc, vt, &args);
-        Ok(self.pick(img.comp, texel, dmask).into_iter().map(|(_, u)| u).collect())
+        let mut chans = self.pick(img.comp, texel, dmask);
+        if self.state.image_counts.contains_key(&req.image) {
+            let zero = self.cx.b.ku(0);
+            for (_, value) in &mut chans {
+                *value = self.sel(live, *value, zero);
+            }
+        }
+        Ok(chans.into_iter().map(|(_, bits)| bits).collect())
     }
 
     fn img_gather(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
@@ -1183,17 +1259,15 @@ impl Emitter<'_, '_> {
             !m.clamp && !m.lod && !m.bias && m.deriv == Deriv::None,
             "image_gather4 forms other than plain / _lz (_cl, _l, _b) are not lowered"
         );
-        if m.lz {
-            ensure!(
-                self.cx.input.stage != Stage::Pixel,
-                "image_gather4_lz in a pixel stage: OpImageGather has no LOD operand and would use the implicit LOD"
-            );
-        } else {
+        // Vulkan Sampling / Texel Gathering: OpImage*Gather uses the base mip of
+        // the bound image view, independent of fragment derivatives. This is the
+        // native analogue of RDNA2's _lz when the view begins at the T# base mip.
+        if !m.lz {
             ensure!(self.cx.input.stage == Stage::Pixel, "implicit-LOD image_gather4 outside a pixel stage");
         }
         ensure!(!req.inst.unorm, "image_gather4 with unnormalised coordinates");
         let dmask = req.inst.dmask;
-        let si = self.sampled(req, img)?;
+        let (si, _) = self.sampled(req, img)?;
         let coord = self.float_coords(req)?;
         let mut args = vec![si, coord];
         let dref = if m.compare { Some(self.cx.b.tf(Self::addr_of(req, AddrComp::Compare)?)) } else { None };

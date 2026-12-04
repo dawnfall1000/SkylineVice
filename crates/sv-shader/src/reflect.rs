@@ -183,8 +183,12 @@ fn alignment_bits(s: Sym) -> u8 {
 fn join_sym(a: Sym, b: Sym) -> Sym {
     match (a, b) {
         (x, y) if x == y => x,
-        (Sym::Undef, Sym::Aligned(_)) | (Sym::Aligned(_), Sym::Undef) => Sym::Other,
+        (Sym::Undef, Sym::Aligned(_) | Sym::Const(_)) | (Sym::Aligned(_) | Sym::Const(_), Sym::Undef) => Sym::Other,
         (Sym::Aligned(a), Sym::Aligned(b)) => Sym::Aligned(a.min(b)),
+        (Sym::Const(a), Sym::Const(b)) => {
+            let bits = a.trailing_zeros().min(b.trailing_zeros()) as u8;
+            if bits == 0 { Sym::Other } else { Sym::Aligned(bits) }
+        }
         (Sym::Aligned(a), Sym::Const(b)) | (Sym::Const(b), Sym::Aligned(a)) => Sym::Aligned(a.min(b.trailing_zeros() as u8)),
         (Sym::Undef, y) => y,
         (x, Sym::Undef) => x,
@@ -412,7 +416,9 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
             let zeros = match i.name {
                 "s_lshl_b32" => constant(b).map_or(0, |n| (alignment(a) + (n & 31) as u8).min(32)),
                 "s_and_b32" => alignment(a).max(alignment(b)),
-                "s_or_b32" => alignment(a).min(alignment(b)),
+                "s_or_b32" | "s_xor_b32" | "s_add_u32" | "s_add_i32" | "s_sub_u32" | "s_sub_i32"
+                | "s_cselect_b32" => alignment(a).min(alignment(b)),
+                "s_mul_i32" => (alignment(a) + alignment(b)).min(32),
                 _ => 0,
             };
             if zeros > 0 {
@@ -674,6 +680,8 @@ impl Reflection {
                 writable: b.writable,
                 detail: if b.origin.dynamic && bindless::table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeBufferArray { entry_bytes: bindless::ENTRY_BYTES }
+                } else if b.origin.dynamic && matches!(&b.kind, DescKind::StorageImage { .. }) {
+                    crate::api::BindingDetail::RuntimeR16UintImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else if b.origin.dynamic && bindless::image_table_path(&b.origin.to_path()) {
                     crate::api::BindingDetail::RuntimeSampledImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else if b.origin.dynamic && matches!(b.kind, DescKind::Sampler { .. }) && bindless::sampler_table_path(&b.origin.to_path()) {
@@ -689,6 +697,7 @@ impl Reflection {
             let detail = match descriptor.detail {
                 BindingDetail::RuntimeBufferArray { .. } => BindingDetail::RuntimeBufferStrides { array_binding: descriptor.binding },
                 BindingDetail::RuntimeSampledImageArray { .. } => BindingDetail::RuntimeSampledImageCount { array_binding: descriptor.binding },
+                BindingDetail::RuntimeR16UintImageArray { .. } => BindingDetail::RuntimeStorageImageCount { array_binding: descriptor.binding },
                 BindingDetail::RuntimeSamplerArray { .. } => BindingDetail::RuntimeSamplerCount { array_binding: descriptor.binding },
                 _ => continue,
             };
@@ -710,6 +719,7 @@ impl Reflection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StorageImageFormat {
     Rg32Uint,
+    R16Uint,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -724,12 +734,17 @@ pub struct ReflectOptions {
     pub storage_formats: BTreeMap<String, StorageImageFormat>,
     /// Typed R8_UINT MUBUF access on an engine-owned packed byte SSBO.
     pub packed_r8_uint: BTreeSet<String>,
+    /// Engine-proven cube-face sampling: complete groups of six layers in a native
+    /// 2D-array view (relative to T# BASE_ARRAY), with no cross-face filter taps,
+    /// clamp-to-edge XY sampling and finite face coordinates in signed i32 range.
+    pub cube_face_arrays: BTreeSet<String>,
 }
 
 // ------------------------------------------------------------------------------------------- the analysis
 
 /// Facts about one scalar load, captured with the SGPR state in front of it.
 struct LoadFacts {
+    block: usize,
     base: Vec<Sym>,
     imm: u32,
     soff_dynamic: bool,
@@ -778,6 +793,7 @@ enum DescSrc {
 
 struct Resolver<'a> {
     loads: &'a BTreeMap<usize, LoadFacts>,
+    blocks: &'a [Block],
 }
 
 impl Resolver<'_> {
@@ -807,8 +823,60 @@ impl Resolver<'_> {
         }
     }
 
+    /// Adjacent static scalar loads can assemble one resource. For a computed
+    /// base restrict the proof to one block, so equal symbolic bases cannot
+    /// denote different iterations of a pointer-producing load. A direct user
+    /// pointer is immutable and the constituent loads may dominate across blocks.
+    fn block_dominates(&self, load: usize, use_block: usize) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![0];
+        while let Some(block) = pending.pop() {
+            if block == load || !seen.insert(block) {
+                continue;
+            }
+            if block == use_block {
+                return false;
+            }
+            pending.extend(&self.blocks[block].succ);
+        }
+        true
+    }
+
+    /// Recover the static origin of an ordered set of descriptor words.
+    fn split_descriptor(&self, syms: &[Sym], site: &Site) -> Option<Origin> {
+        let Sym::Ld(first, dword) = *syms.first()? else { return None };
+        let first = first as usize;
+        let load = self.loads.get(&first)?;
+        let byte = load.imm.checked_add(4 * u32::from(dword))?;
+        // SRT resources are packed at dword offsets rather than native array strides.
+        if byte % 4 != 0 {
+            return None;
+        }
+        let direct = !load.buffer_base && matches!(load.base.as_slice(), [Sym::Usr(lo), Sym::Usr(hi)] if *hi == lo + 1);
+        let mut checked_blocks = BTreeSet::new();
+        for (k, sym) in syms.iter().enumerate() {
+            let Sym::Ld(idx, dword) = *sym else { return None };
+            let idx = idx as usize;
+            let f = self.loads.get(&idx)?;
+            if idx >= site.idx || f.soff_dynamic
+                || f.buffer_base != load.buffer_base || f.base != load.base
+                || f.imm.checked_add(4 * u32::from(dword))? != byte.checked_add(4 * k as u32)?
+            {
+                return None;
+            }
+            if f.block != site.block && (!direct || (checked_blocks.insert(f.block)
+                && !self.block_dominates(f.block, site.block)))
+            {
+                return None;
+            }
+        }
+        let mut origin = self.region_of(&load.base, load.buffer_base, 0).ok()?;
+        origin.byte = byte;
+        Some(origin)
+    }
+
     /// A descriptor operand: direct user dwords, a run loaded from a region, or shader constants.
-    fn descriptor(&self, syms: &[Sym]) -> Result<DescSrc, String> {
+    fn descriptor(&self, syms: &[Sym], site: &Site) -> Result<DescSrc, String> {
         if let Sym::Usr(a) = syms[0] {
             if syms.iter().enumerate().all(|(k, s)| *s == Sym::Usr(a + k as u16)) {
                 return Ok(DescSrc::Origin(Origin {
@@ -827,6 +895,9 @@ impl Resolver<'_> {
                 o.dynamic = f.soff_dynamic;
                 return Ok(DescSrc::Origin(o));
             }
+        }
+        if let Some(origin) = self.split_descriptor(syms, site) {
+            return Ok(DescSrc::Origin(origin));
         }
         if syms.len() == 4 && syms[..3].iter().all(|s| matches!(s, Sym::Const(_))) && !matches!(syms[3], Sym::Const(_)) {
             let c = |k: usize| if let Sym::Const(c) = syms[k] { c } else { 0 };
@@ -925,6 +996,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         loads.insert(
                             idx,
                             LoadFacts {
+                                block: b,
                                 base: gather(&st, s.sbase, s.base_dwords()),
                                 imm: (s.imm as u32).wrapping_add(extra),
                                 soff_dynamic,
@@ -965,7 +1037,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         }
     }
 
-    let rs = Resolver { loads: &loads };
+    let rs = Resolver { loads: &loads, blocks: &blocks };
     let mut accs: BTreeMap<Origin, Acc> = BTreeMap::new();
     let mut samps: BTreeMap<String, SampEntry> = BTreeMap::new();
     let mut site_keys: Vec<(u32, Option<Origin>, Option<String>)> = vec![];
@@ -1038,7 +1110,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             "shader reformats V# from load at {load_pc:#x}: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset") });
                     }
                 }
-                let DescSrc::Origin(o) = rs.descriptor(&site.syms).map_err(perr)? else {
+                let DescSrc::Origin(o) = rs.descriptor(&site.syms, site).map_err(perr)? else {
                     return Err(unsup("buffer descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
@@ -1069,24 +1141,42 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 if img.r128 {
                     return Err(unsup("image access through a 4-dword resource (r128)"));
                 }
-                let DescSrc::Origin(o) = rs.descriptor(&site.syms).map_err(perr)? else {
+                let DescSrc::Origin(o) = rs.descriptor(&site.syms, site).map_err(perr)? else {
                     return Err(unsup("image descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
+                    let r16 = opts.storage_formats.get(&o.key()) == Some(&StorageImageFormat::R16Uint);
                     let Some(index) = index_at(site, site.syms[0], &o, 1).filter(|_| {
-                        img.dim == ImageDim::D2 && matches!(img.kind,
-                            ImageKind::Load { pck: None, .. } | ImageKind::ResInfo)
-                            && (img.kind != ImageKind::ResInfo || img.dmask & 4 == 0)
+                        img.dim == ImageDim::D2 && if r16 {
+                            img.dmask == 1 && matches!(img.kind,
+                                ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
+                        } else {
+                            match img.kind {
+                                ImageKind::Load { pck: None, .. } => true,
+                                ImageKind::ResInfo => img.dmask & 4 == 0,
+                                ImageKind::Sample(m) => (m.lz || m.lod) && !m.compare && !m.offset
+                                    && !m.bias && !m.clamp && m.deriv == crate::mem::model::Deriv::None && !img.unorm,
+                                _ => false,
+                            }
+                        }
                     }) else {
                         return Err(ReflectError::Unsupported { pc, what: format!(
-                            "runtime-indexed descriptor {} needs an aligned dominating T# table load used only for 2D fetch/size/mip queries", o.key()) });
+                            "runtime-indexed descriptor {} needs an aligned dominating T# table load and either sampled 2D fetch, explicit-LOD color sampling, or size/mip queries or an engine-proven R16_UINT single-mip array with R-only loads/stores", o.key()) });
                     };
                     image_indices.insert(pc, index);
                 }
                 let mods = img.sample_mods_of();
+                if img.dim == ImageDim::Cube && opts.cube_face_arrays.contains(&o.key()) {
+                    if !matches!(img.kind, ImageKind::Sample(m) if (m.lz || m.lod)
+                        && !m.compare && !m.offset && !m.clamp && !m.bias && m.deriv == crate::mem::model::Deriv::None)
+                        || img.unorm || o.dynamic
+                    {
+                        return Err(unsup("native cube-face arrays require normalized, direct, explicit-LOD color sampling"));
+                    }
+                }
                 let mut samp_key = None;
                 if let Some(sy) = site.ssamp {
-                    let (key, origin, words, w3_unknown) = match rs.descriptor(&sy).map_err(perr)? {
+                    let (key, origin, words, w3_unknown) = match rs.descriptor(&sy, site).map_err(perr)? {
                         DescSrc::Const(w) => (format!("const:{:08x}{:08x}{:08x}{:08x}", w[0], w[1], w[2], w[3]), None, Some(w), false),
                         DescSrc::ConstNoW3(w) => {
                             (format!("const3:{:08x}{:08x}{:08x}", w[0], w[1], w[2]), None, Some([w[0], w[1], w[2], 0]), true)
@@ -1158,8 +1248,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     for (_, o) in order {
         let a = &accs[&o];
         let key = o.key();
+        let r16_array = o.dynamic && a.is_image
+            && opts.storage_formats.get(&key) == Some(&StorageImageFormat::R16Uint);
         if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (a.is_region || a.writes || a.atomics || a.texel
-            || a.sampled || a.stored || a.atomic_img || !(a.is_buffer || a.is_image))) {
+            || (a.stored && !r16_array) || a.atomic_img || !(a.is_buffer || a.is_image))) {
             return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("runtime-indexed descriptor array at {key}") });
         }
         if (a.is_buffer || a.is_region) && a.is_image {
@@ -1168,14 +1260,25 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let want = want_for(&o, a);
         if a.is_image {
             let dim = a.dim.expect("an image use records its dimension");
-            let (spv_dim, arrayed, ms) = dim.spv();
+            let (mut spv_dim, mut arrayed, ms) = dim.spv();
+            if opts.cube_face_arrays.contains(&key) {
+                if dim != ImageDim::Cube || a.stored || a.atomic_img || !a.sampled {
+                    return Err(ReflectError::Conflict { key, what: "native cube-face array needs a sample-only descriptor".into() });
+                }
+                spv_dim = crate::mem::model::SpvDim::D2;
+                arrayed = true;
+            }
             let written = a.stored || a.atomic_img;
             if written && a.sampled {
                 return Err(ReflectError::Conflict { key, what: "written and sampled through the same descriptor".into() });
             }
-            let comp = if a.atomic_img { Comp::Uint } else { opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float) };
+            let comp = if a.atomic_img || r16_array {
+                Comp::Uint
+            } else {
+                opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float)
+            };
             let dim = api_dim(spv_dim);
-            let kind = if written {
+            let kind = if written || r16_array {
                 DescKind::StorageImage { dim, arrayed, comp }
             } else {
                 DescKind::SampledImage { dim, arrayed, ms, comp }
@@ -1646,6 +1749,26 @@ pub fn check_binding_compat(b: &ReflectedBinding, facts: &BindingFacts) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_static_descriptor_requires_adjacent_dwords_from_one_base() {
+        let reflect_words = |tail_offset: u32| {
+            let words = [
+                0xf40c_0101u32, 0xfa00_0000, // s_load_dwordx8 s[4:11], s[2:3], 0
+                0xf408_0301, 0xfa00_0000 | tail_offset, // s_load_dwordx4 s[12:15], same base
+                0xf000_0108, 0x0002_0500, // image_load through s[8:15]
+                0xbf81_0000,
+            ];
+            let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut input = StageInput::new(crate::StageKey { family: 5, ordinal: 0 }, crate::Stage::Compute, &code);
+            input.user_sgprs = 4;
+            reflect(&prog, &input, &ReflectOptions::default())
+        };
+        let r = reflect_words(0x20).unwrap();
+        assert_eq!(r.bindings[0].origin.key(), "USER[2]+0x10");
+        assert!(matches!(reflect_words(0x24), Err(ReflectError::Provenance { pc: 0x10, .. })));
+    }
 
     #[test]
     fn sampler_fields_follow_prospero_layout() {

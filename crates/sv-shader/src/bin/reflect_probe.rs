@@ -34,7 +34,14 @@ fn main() -> Result<()> {
         let code: &[u8] = patched.as_deref().unwrap_or(sga.code);
         let input = sv_shader::fxdb::extracted_stage_input(StageKey { family, ordinal }, sga.header, code, vh)?;
         let prog = decode_program_general(code)?;
-        let r = reflect(&prog, &input, &Default::default())?;
+        let mut reflect_opts = sv_shader::reflect::ReflectOptions::default();
+        if std::env::var("SV_R16UI_T_TABLE").as_deref() == Ok("1") {
+            reflect_opts.storage_formats.insert("USER[0]{0x10}+0x0[]".into(), sv_shader::reflect::StorageImageFormat::R16Uint);
+        }
+        if let Ok(path) = std::env::var("SV_CUBE_FACE_ARRAY") {
+            reflect_opts.cube_face_arrays.insert(path);
+        }
+        let r = reflect(&prog, &input, &reflect_opts)?;
         for (i, b) in r.bindings.iter().enumerate() {
             println!("{i}: {:?} w={} stride={} fmt={} first_pc={:#x} origin={} dynamic={}", b.kind, b.writable, b.needs_stride, b.format_from_binding, b.first_pc, b.origin.key(), b.origin.to_path().dynamic);
         }
@@ -50,7 +57,7 @@ fn main() -> Result<()> {
                 // dev only: look past the Wave64 refusals to validate the memory half of the module
                 opts.wave = sv_shader::WaveModel::Subgroup;
             }
-            match sv_shader::lower(&input, &opts) {
+            match sv_shader::lower_with_reflection(&input, &opts, &reflect_opts) {
                 Ok(l) => {
                     std::fs::write(&out, sv_shader::harness::spvcheck::bytes_from_words(&l.spirv))?;
                     let rep = sv_shader::harness::spvcheck::check_module(&l.spirv);

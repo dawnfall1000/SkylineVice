@@ -89,11 +89,11 @@ pub fn extracted_stage_input<'a>(
         family: key.family,
         ordinal: key.ordinal,
     };
-    let (binary_type, r) = reflect_stage_header(id, header)?;
+    let (binary_type, r) = extracted_reflection(id, header)?;
     let links = if key.family == 1 {
         let (ordinal, header) =
             vertex_header.context("pixel stage needs its pass's vertex header")?;
-        let (_, vertex) = reflect_stage_header(StageId { family: 0, ordinal }, header)?;
+        let (_, vertex) = extracted_reflection(StageId { family: 0, ordinal }, header)?;
         r.inputs
             .iter()
             .map(|input| {
@@ -109,6 +109,43 @@ pub fn extracted_stage_input<'a>(
         vec![]
     };
     from_reflection(id, binary_type, None, header, code, &r, links)
+}
+
+// Keep the readiness gate strict. The offline report distinguishes target 15
+// (Trinity) and its opcode/ABI requirements from a nonzero embedded pointer,
+// and names occupied direct resource kind 4 instead of treating it as SRT data.
+fn extracted_reflection(id: StageId, header: &[u8]) -> Result<(u8, Reflection)> {
+    let err = match reflect_stage_header(id, header) {
+        Ok(result) => return Ok(result),
+        Err(err) => err,
+    };
+    let diagnose = || -> Option<String> {
+        let at = |field: usize| -> Option<usize> {
+            let rel = i64::from_le_bytes(header.get(field..field.checked_add(8)?)?.try_into().ok()?);
+            let absolute = usize::try_from(i64::try_from(field).ok()?.checked_add(rel)?).ok()?;
+            (rel != 0 && absolute >= 0x60 && absolute < header.len()).then_some(absolute)
+        };
+        match err.reason {
+            "unsupported shader target or embedded code pointer" => {
+                let target = u32::from_le_bytes(header.get(0x4c..0x50)?.try_into().ok()?);
+                let pointer = u64::from_le_bytes(header.get(0x10..0x18)?.try_into().ok()?);
+                Some(format!("stage {}-{} shader target {target}{} / embedded code pointer {pointer:#x}; only target 14 with an empty pointer is admitted",
+                    id.family, id.ordinal, if target == 15 { " (Trinity)" } else { "" }))
+            }
+            "unsupported direct shader resource kind" => {
+                let base = at(at(0x08)?)?;
+                let kind = err.offset.checked_sub(base)? / 2;
+                let reg = u16::from_le_bytes(header.get(err.offset..err.offset.checked_add(2)?)?.try_into().ok()?);
+                let role = if kind == 4 { " (internal global table; needs a native producer)" } else { "" };
+                Some(format!("stage {}-{} direct resource kind {kind}{role} at user-data dword {reg}", id.family, id.ordinal))
+            }
+            _ => None,
+        }
+    };
+    match diagnose() {
+        Some(context) => Err(anyhow::Error::new(err).context(context)),
+        None => Err(err.into()),
+    }
 }
 
 fn from_reflection<'a>(
