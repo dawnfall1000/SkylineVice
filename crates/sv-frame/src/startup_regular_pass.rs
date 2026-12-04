@@ -112,7 +112,8 @@ impl RecordedRegularPass {
 
     /// Validate the rebind that binds no color and keeps the selected depth:
     /// ELF 0x0113D4B7..D4BE (`11EBD40` with ESI 0) when the tail rendered
-    /// into the primary (`[0BF1A5C0]` null, mode 1 or after the handoff drain).
+    /// into the primary (RBX zero: only after the handoff drain in transient mode 0;
+    /// r40-g3: mode 1 selects the nonnull scene color `[0BF1A5C0]` and rebinds it).
     /// The following draws until the restore have no color attachment.
     pub fn validate_colorless_rebind(&self, commands: &FrameCommands, depth: usize) -> Result<()> {
         ensure!(

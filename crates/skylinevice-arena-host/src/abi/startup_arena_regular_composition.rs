@@ -15,8 +15,9 @@ use std::num::NonZeroUsize;
 /// Native title identity of the selected primary output (r33-z1).
 ///
 /// Stock `064AA3C0(0)` (called at ELF 0x0113D77D when the tail selected no
-/// color: `[0BF1A5C0]` null in transient mode 1, or no temporary owner after
-/// the handoff drain) returns `E7BBB58[E7BB968]`, the current output slot's
+/// color: only the post-drain mode-0 arm, where `[AFAEDF8]` is gone and RBX is zero;
+/// r40-g3: mode 1 selects the nonnull published scene color `[0BF1A5C0]` instead, see
+/// `skylinevice_record_regular_attachments`) returns `E7BBB58[E7BB968]`, the current output slot's
 /// console target. That table stays null natively, so the fallback returns the
 /// address of this cell instead. No stock reader dereferences the token on the
 /// SDR path: CB41..CCD9, CD34..CD8B and D4B7..D4C3 are native cuts and D20A
@@ -46,11 +47,10 @@ pub unsafe extern "sysv64" fn skylinevice_regular_primary_color_token(image: *co
                 && byte(0x0e7c_bbb4) == 0
                 && byte(0x0e7c_baac) == 0
                 && qword(0x0a3f_9cc0) == 0
-                && qword(0x0e7c_bb58) == 0
-                && qword(0x0bf2_a5c0) == 0,
+                && qword(0x0e7c_bb58) == 0,
             "selected-color fallback outside the SDR primary arm: E7BBBB4={:#x}, E7BBAAC={:#x}, \
-             A3E9CC0={:#x}, E7BBB58={:#x}, BF1A5C0={:#x}",
-            byte(0x0e7c_bbb4), byte(0x0e7c_baac), qword(0x0a3f_9cc0), qword(0x0e7c_bb58), qword(0x0bf2_a5c0)
+             A3E9CC0={:#x}, E7BBB58={:#x}",
+            byte(0x0e7c_bbb4), byte(0x0e7c_baac), qword(0x0a3f_9cc0), qword(0x0e7c_bb58)
         );
         WORKER_CONTEXT.with_borrow(|context| {
             let (owner, _) = context.binding.context("missing regular renderer")?;

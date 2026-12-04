@@ -415,6 +415,11 @@ impl SceneAttachment {
         Ok(Self { depth_aliases: None, primary })
     }
 
+    /// Usage of the published image (COLOR_ATTACHMENT | SAMPLED for the 0x1C/0x28 scene color).
+    pub fn image_usage(&self) -> vk::ImageUsageFlags {
+        self.primary.spec.usage
+    }
+
     pub fn binding(&self) -> AttachmentBinding<'_> {
         self.primary.spec.binding(&self.primary.image, &self.primary.view)
     }
