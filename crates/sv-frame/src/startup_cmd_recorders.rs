@@ -193,6 +193,31 @@ pub unsafe fn submit_engine_lane(
     })
 }
 
+/// Submit the current native graphics prefix and publish its lane-0 receipt.
+/// Unlike a final submit, this leaves the frame generation and leases intact.
+/// # Safety
+/// Same queue and image rules as `submit_engine_lane`. `sync` must not signal
+/// the WSI present semaphore; the same image is still owned by the frame.
+pub unsafe fn submit_engine_segment(
+    image: *mut u8,
+    sync: BinarySync<'_>,
+    commands: &mut FrameCommands,
+    frame: FrameGeneration,
+) -> Result<u64> {
+    validate_engine_lane(image, 0)?;
+    ensure!(unsafe { image.add(LABEL_BASE).cast::<u64>().read_unaligned() } == 0,
+        "legacy labels own the graphics segment");
+    let address = unsafe { image.add(LAST_STAMP).cast::<u64>() };
+    ensure!(address.is_aligned(), "misaligned engine stamp");
+    let publication = unsafe { AtomicU64::from_ptr(address) };
+    with_ledger(|ledger| {
+        submit_published_lane(ledger, publication, 0, sync, |info| unsafe {
+            commands.submit_segment(frame, info)
+        })?;
+        Ok(publication.load(Ordering::Acquire))
+    })
+}
+
 /// Call only after native submissions are quiescent and while the device is live.
 pub unsafe fn release_engine_timelines() -> Result<()> {
     with_ledger(|ledger| unsafe { ledger.release_timelines() })

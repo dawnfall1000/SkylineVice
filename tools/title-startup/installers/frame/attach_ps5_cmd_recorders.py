@@ -1,7 +1,7 @@
-"""Fail-closed boundaries for as-yet unlowered DCB and aggregate ACB work.
+"""Shared graphics rollover/submit entries and aggregate ACB guards.
 
-These are not command decoders. Existing ACB nonempty gates and the mode-zero
-request guard remain in their current owners. See target/handoff-cmd-recorders.md.
+Intercept before closed-span traversal or any console allocation. An owned
+native graphics prefix is recorded/submitted by the Rust frame owner.
 """
 
 from pathlib import Path as _SV_Path
@@ -19,12 +19,13 @@ if str(_SV_START) not in _SV_sys.path:
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-EXPORTS = (b"skylinevice_cmd_recorder_guard",)
-# (ELF VA, full instructions, discriminator, setup of SysV args after image).
-# DCB: RSI = 0, RDX = r10d (raw nonempty span gate).
-# ACB ring entries: RSI = kind, RDX = edx (logical lane at the entry).
+EXPORTS = (b"skylinevice_cmd_recorder_guard", b"skylinevice_command_span")
+SPAN_ENTRIES = (
+    (0x011F7180, "554889e54157"),
+    (0x000B44E0, "554889e54157"),
+)
+# Unchanged ACB ring entries: RSI = kind, RDX = edx.
 WINDOWS = (
-    (0x000B46E5, "4c898578ffffff", 0, "4489d2"),
     (0x0158DA20, "554889e54157", 1, "89d2"),
     (0x012DADD0, "554889e54157", 2, "0fb6d2"),
 )
@@ -43,7 +44,32 @@ def emit_guard(base, window, iat):
     return t.finish()
 
 
+def emit_span(base, elf, original, iat):
+    t = _Thunk(base, _pe(elf), original, {"span": iat})
+    # Read the untouched original call stack via the saved pointer; _SAVE
+    # pushes 9 words below the 0x80-byte guest red zone.
+    t.emit("89f24889fe4c8b9c24000200004d8b83c8000000")
+    t.emit(b"\xb9" + elf.to_bytes(4, "little"))
+    t.image()
+    t.call("span")
+    t.emit("4883f8ff")  # u64::MAX: positive stock-device ownership
+    t.rel("0f84", "stock")
+    t.emit("4883f8fe")  # u64::MAX-1: typed native refusal
+    t.rel("0f84", "reject")
+    t.keep_result()
+    t.restore()
+    t.emit("c3")  # exact original return word, RAX = native lane-0 receipt
+    t.at("stock")
+    t.restore()
+    t.replay()
+    return t.finish()
+
+
 def install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    for elf, original in SPAN_ENTRIES:
+        expected = bytes.fromhex(original)
+        if read_bytes(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected command-span entry bytes at ELF {elf:#x}")
     for elf, original, _, _ in WINDOWS:
         expected = bytes.fromhex(original)
         if read_bytes(_pe(elf), len(expected)) != expected:
@@ -53,3 +79,8 @@ def install_cmd_recorders(scene_code, scene_code_rva, export_iat_rva, app_retarg
         base = scene_code_rva + len(scene_code)
         scene_code.extend(emit_guard(base, window, iat))
         app_retarget(_pe(window[0]), window[1], base, b"\xe9")
+    span = export_iat_rva(EXPORTS[1])
+    for elf, original in SPAN_ENTRIES:
+        base = scene_code_rva + len(scene_code)
+        scene_code.extend(emit_span(base, elf, original, span))
+        app_retarget(_pe(elf), original, base, b"\xe9")

@@ -250,6 +250,13 @@ pub(crate) struct FrameIdentity {
 }
 
 impl FrameIdentity {
+    pub(crate) fn matches(
+        self, image: usize, tls: usize, ctx: usize, generation: FrameGeneration,
+    ) -> bool {
+        image != 0 && tls != 0 && ctx != 0 && self.image == image && self.guest_tls == tls
+            && self.guest_ctx == ctx && self.generation == generation
+    }
+
     pub(crate) fn new(
         image: usize,
         guest_tls: usize,
@@ -465,6 +472,44 @@ unsafe fn validate_selected_primary(
             && qword(0x0e3c_ee28 + 32 * slot as usize) == 0,
         "retile selected a legacy or alternate backing"
     );
+    Ok(())
+}
+
+/// Lower the rollover's engine-owned raw operations whose result is independent
+/// of sort/group boundaries: global memory dependencies and primary metadata
+/// invalidation. Do not feed addresses or headers to the legacy decoder.
+#[cfg(not(reader_deferred_fixture))]
+pub(crate) unsafe fn record_rollover_ranges(
+    image: usize, ctx: usize, count: u32,
+) -> Result<()> {
+    // +12690..+1E690 is exactly 0x800 24-byte records (ELF 011F71E8).
+    ensure!((1..=0x800).contains(&count), "invalid rollover deferred count {count}");
+    let records = ctx + 0x12690;
+    for i in 0..count as usize {
+        let entry = (records + i * RECORD_STRIDE) as *const u8;
+        let flags = unsafe { entry.cast::<u32>().read_unaligned() };
+        if flags & OP_RECORD == 0 {
+            // Stock normalization uses an interval length at +8. Only the
+            // nonempty address-independent acquire operations are admitted.
+            let len = unsafe { entry.add(8).cast::<u32>().read_unaligned() };
+            let address = unsafe { entry.add(16).cast::<u64>().read_unaligned() };
+            ensure!(flags & LOGICAL_MASK & !ACQUIRE_MASK == 0
+                && len != 0 && address.checked_add(u64::from(len)).is_some(),
+                "unlowered raw rollover range {i}: flags={flags:#010x}, len={len:#x}");
+        }
+    }
+    let plan = unsafe { plan_group(records, count)? };
+    let primary_slot = acquired_primary_slot();
+    ensure!(record(image, ctx, &mut |rec| {
+        if plan.retile_primary {
+            unsafe { validate_selected_primary(image, rec.frame, primary_slot)? };
+            // The common stock CPU invalidation runs after prefix acceptance.
+        }
+        if plan.dependency {
+            memory_barrier(rec);
+        }
+        Ok(())
+    })?, "rollover deferred work has no native recorder");
     Ok(())
 }
 

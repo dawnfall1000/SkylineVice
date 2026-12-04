@@ -26,7 +26,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from installers.frame.attach_ps5_cmd_recorders import WINDOWS, emit_guard
+from installers.frame.attach_ps5_cmd_recorders import SPAN_ENTRIES, WINDOWS, emit_guard, emit_span
 from installers.sched.attach_ps5_row188_189 import _pe
 from tests.frame.test_ps5_frame_completion import K32
 from tests.prim.test_ps5_prim_agcdirect import observations
@@ -43,8 +43,9 @@ def replace_once(text, old, new):
 
 
 def preflight():
-    ranges = [(va, len(bytes.fromhex(code))) for va, code, _, _ in WINDOWS]
-    expected = [bytes.fromhex(code) for _, code, _, _ in WINDOWS]
+    cuts = SPAN_ENTRIES + tuple((va, code) for va, code, _, _ in WINDOWS)
+    ranges = [(va, len(bytes.fromhex(code))) for va, code in cuts]
+    expected = [bytes.fromhex(code) for _, code in cuts]
     for path, is_elf in ((ROOT / '_decomp/ps5-retail/eboot.elf', True), (BASELINE, False), (STAGED, False)):
         actual = observations(path, is_elf, ranges)
         assert actual == expected, (path, [x.hex() for x in actual])
@@ -122,6 +123,29 @@ def x64():
                 assert len(hits) == before + (status != 0), hex(va)
             seen.append(va)
             cursor = (call_end + len(suffix) + 0xff) & ~0xff
+        # SysV ABI mock captures all live-ins and supplies a full-width stamp.
+        write(mock, bytes.fromhex('48b8') + struct.pack('<Q', image + scratch) +
+              bytes.fromhex('4889384889700848895010488948184c894020488b4028c3'))
+        for va, code in SPAN_ENTRIES:
+            thunk = emit_span(cursor, va, code, iat)
+            write(cursor, thunk)
+            traps.add(image + cursor + len(thunk) - 2)
+            resume = _pe(va) + len(bytes.fromhex(code))
+            write(resume, bytes.fromhex('4889f8415f5dc3'))  # restored RDI, stock prologue balanced
+            shim = (cursor + len(thunk) + 0xf) & ~0xf
+            prefix = bytes.fromhex('57564883ec084889cf89d6')
+            suffix = bytes.fromhex('4883c4085e5fc3')
+            call_end = shim + len(prefix) + 5
+            write(shim, prefix + b'\xe8' + struct.pack('<i', cursor - call_end) + suffix)
+            function = c.WINFUNCTYPE(c.c_uint64, c.c_uint64, c.c_uint32)(image + shim)
+            receiver, flag, stamp = 0x7777777722221111, 0x12341201, 0x12345678876543
+            for value, expected in ((2**64-1, receiver), (stamp, stamp), (2**64-2, 0xdead)):
+                word(5).value = value
+                before = len(hits)
+                assert function(receiver, flag) == expected, hex(va)
+                assert tuple(word(i).value for i in range(5)) == (image, receiver, flag, va, image + call_end)
+                assert len(hits) == before + (value == 2**64-2), hex(va)
+            cursor = (call_end + len(suffix) + 0xff) & ~0xff
     finally:
         K32.RemoveVectoredExceptionHandler(cookie)
         K32.VirtualFree(image, 0, 0x8000)
@@ -138,10 +162,11 @@ def attach(scratch):
         source = replace_once(source, imports, imports + 'from installers.frame.attach_ps5_frame_completion import EXPORTS as FRAME_COMPLETION, install_frame_completion\n')
         source = replace_once(source, '+ ROW180_GPU_SCRATCH + DEFAULT_READERS', '+ ROW180_GPU_SCRATCH + DEFAULT_READERS + FRAME_COMPLETION')
         source = replace_once(source, setup, setup + '    install_frame_completion' + args)
-    source = replace_once(source, imports, imports + 'from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders\n')
-    source = replace_once(source, '+ FRAME_COMPLETION', '+ FRAME_COMPLETION + CMD_RECORDERS')
-    setup = '    install_frame_completion' + args
-    source = replace_once(source, setup, setup + '    install_cmd_recorders' + args)
+    if 'from installers.frame.attach_ps5_cmd_recorders import' not in source:
+        source = replace_once(source, imports, imports + 'from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, install_cmd_recorders\n')
+        source = replace_once(source, '+ FRAME_COMPLETION', '+ FRAME_COMPLETION + CMD_RECORDERS')
+        setup = '    install_frame_completion' + args
+        source = replace_once(source, setup, setup + '    install_cmd_recorders' + args)
     script = scratch / 'attach_scratch.py'
     script.write_text(source, encoding='utf-8')
     out = scratch / 'retail.exe'
@@ -149,7 +174,8 @@ def attach(scratch):
                             capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': str(HERE)})
     print(result.stdout[-1500:], result.stderr[-3500:])
     result.check_returncode()
-    assert observations(out, False, [(va, 1) for va, *_ in WINDOWS]) == [b'\xe9'] * len(WINDOWS)
+    sites = [(va, 1) for va, *_ in WINDOWS + SPAN_ENTRIES]
+    assert observations(out, False, sites) == [b'\xe9'] * len(sites)
     print('scratch integrated attach:', out)
 
 
@@ -167,7 +193,7 @@ def build(scratch):
                     '--target-dir', str(target)], check=True, cwd=ROOT)
     dll = target / 'release/skylinevice_arena.dll'
     exports = subprocess.check_output(['llvm-readobj', '--coff-exports', str(dll)], text=True)
-    assert 'Name: skylinevice_cmd_recorder_guard' in exports
+    assert all(f'Name: {name}' in exports for name in ('skylinevice_cmd_recorder_guard', 'skylinevice_command_span'))
     print('integrated build contains skylinevice_cmd_recorder_guard')
 
 
