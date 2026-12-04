@@ -62,11 +62,16 @@ def stage_meta(data, item, family):
     if family == 5:
         regs_at = 0x20 + struct.unpack_from('<Q', header, 0x20)[0]
         regs = dict(struct.unpack_from('<II', header, regs_at + i * 8) for i in range(header[0x5c]))
-        local = 'x'.join(str(regs[k]) for k in (0x207, 0x208, 0x209))
+        dimensions = (0x207, 0x208, 0x209)
+        # Fused callback stages may be referenced in the compute family without
+        # a standalone dispatch register triplet. Keep their real signatures.
+        if all(k in regs for k in dimensions):
+            local = 'x'.join(str(regs[k]) for k in dimensions)
     return name, f'{key:016x}', fnv(header), fnv(data[code_at:end]), cl, local
 
 
-def parse(data, offset, wanted):
+def parse(data, offset, wanted, *, effect_names=None):
+    """Resolve selected pass-stage links; optionally collect all effect names."""
     r = Cursor(data, offset)
     assert r.get(4) == b'SGD5'
     r.get(8)
@@ -89,8 +94,11 @@ def parse(data, offset, wanted):
             family.append((name, key, start, end))
         stages.append(family)
     rows = []
+    metadata = {}
     for effect in range(r.u32()):
         name = r.name()
+        if effect_names is not None:
+            effect_names.append((name, effect))
         r.u32()  # retail CPU effect trailing-allocation size
         refs = [tuple(x[0] for x in struct.iter_unpack('<I', r.array(4))) for _ in range(6)]
         r.get(0x50)
@@ -125,8 +133,10 @@ def parse(data, offset, wanted):
                     if not sel:
                         continue
                     ordinal = refs[family][sel - 1]
-                    meta = stage_meta(data, stages[family][ordinal], family)
-                    rows.append((name, effect, tech, i, v, first + v, family, ordinal, *meta))
+                    key = (family, ordinal)
+                    if key not in metadata:
+                        metadata[key] = stage_meta(data, stages[family][ordinal], family)
+                    rows.append((name, effect, tech, i, v, first + v, family, ordinal, *metadata[key]))
     return rows
 
 
