@@ -54,7 +54,7 @@ impl Emitter<'_, '_> {
         // The driver emits this in converged control flow, including helper invocations. Do not put
         // a per-lane EXEC/SCC branch around it or zero the coordinates of an inactive lane. The
         // generic image lowerer predicates only the compacted VGPR writes with the title EXEC/arm.
-        let sample = self.sampled(req, img)?;
+        let (sample, _) = self.sampled(req, img)?;
         let coord = self.float_coords(req)?;
         let b = &mut self.cx.b;
         b.capability(cap::IMAGE_QUERY);

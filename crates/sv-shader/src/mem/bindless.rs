@@ -14,6 +14,7 @@ const SHADER_NON_UNIFORM: u32 = 5301;
 const RUNTIME_DESCRIPTOR_ARRAY: u32 = 5302;
 const STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING: u32 = 5308;
 const SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING: u32 = 5307;
+const STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING: u32 = 5309;
 
 pub(crate) fn image_table_path(path: &ResourcePath) -> bool {
     path.dynamic && path.user_sgpr == 0 && path.chain.as_slice() == [(0x10, true)]
@@ -170,16 +171,22 @@ pub(super) fn decorate_pointer(b: &mut Builder, ptr: u32, selected: bool) {
     }
 }
 
-pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePath, ty: u32) -> (u32, u32) {
+pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePath, ty: u32, writable: bool) -> (u32, u32) {
+    let storage = matches!(kind, DescKind::StorageImage { .. });
+    let capability = if storage { STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING } else { SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING };
     cx.b.extension("SPV_EXT_descriptor_indexing");
-    for capability in [SHADER_NON_UNIFORM, RUNTIME_DESCRIPTOR_ARRAY, SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING] {
+    for capability in [SHADER_NON_UNIFORM, RUNTIME_DESCRIPTOR_ARRAY, capability] {
         cx.b.capability(capability);
     }
-    let (binding, var) = cx.descriptor(kind, path, false, |b| {
+    let (binding, var) = cx.descriptor(kind, path, writable, |b| {
         let array = b.runtime_descriptor_array(ty);
         b.global_var(sc::UNIFORM_CONSTANT, array)
     });
-    cx.descriptors[binding as usize].detail = BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES };
+    cx.descriptors[binding as usize].detail = if storage {
+        BindingDetail::RuntimeR16UintImageArray { entry_bytes: IMAGE_ENTRY_BYTES }
+    } else {
+        BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES }
+    };
     (binding, var)
 }
 
@@ -193,9 +200,14 @@ pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
         b.global_var(sc::STORAGE_BUFFER, block)
     });
     cx.b.decorate(var, deco::NON_WRITABLE, &[]);
+    let storage = matches!(cx.descriptors[array_binding as usize].detail, BindingDetail::RuntimeR16UintImageArray { .. });
     let d = &mut cx.descriptors[binding as usize];
     d.source = path;
-    d.detail = BindingDetail::RuntimeSampledImageCount { array_binding };
+    d.detail = if storage {
+        BindingDetail::RuntimeStorageImageCount { array_binding }
+    } else {
+        BindingDetail::RuntimeSampledImageCount { array_binding }
+    };
     var
 }
 
