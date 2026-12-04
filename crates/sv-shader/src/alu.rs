@@ -364,10 +364,23 @@ pub(crate) fn compare<B: Be>(b: &mut B, name: &str, a: B::V, c: B::V) -> Result<
 }
 
 fn relative_span(cx: &Ctx) -> Result<u32> {
-    ensure!(
-        cx.input.stage == Stage::Compute,
-        "relative VGPR access: non-compute allocation unverified"
-    );
+    if cx.input.stage != Stage::Compute {
+        // r44-k3 (inference, recorded in the handoff): the container carries no register table outside compute, so the
+        // array is bounded by the highest VGPR the program itself names. A dynamic index past the last named register
+        // would read a register the program never defines (undefined in the title as well).
+        let mut hi = 0u32;
+        for i in &cx.prog.ins {
+            if let Some(a) = crate::regs::access(i) {
+                for r in 0..256u32 {
+                    if a.reads_v(r) || a.writes_v(r) {
+                        hi = hi.max(r + 1);
+                    }
+                }
+            }
+        }
+        ensure!(hi > 0, "relative VGPR access: no VGPR named by the program");
+        return Ok(hi);
+    }
     let reg = |num| {
         cx.input
             .shader_registers

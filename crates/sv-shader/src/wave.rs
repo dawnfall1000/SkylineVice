@@ -9,11 +9,14 @@ use anyhow::Result;
 mod projection;
 mod spill;
 mod uniform;
+mod waterfall;
 pub use projection::exec_summary_public as exec_summary;
 pub use projection::exec_trace_public as exec_trace;
 pub use projection::prove_shape_why_public as prove_why;
 pub(crate) use projection::{Projection, derivative_free_sample, prove_shape, spill_slot};
 pub(crate) use spill::SpillPlan;
+pub(crate) use waterfall::waterfall_read;
+pub(crate) use uniform::proven_for_planner as uniform_read_proven;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
 pub(crate) use spill::{ExecEffect, bank_access, exec_effect, vgpr_writes};
@@ -92,7 +95,11 @@ fn wave64_reason(cx: &Ctx<'_>, prog: &Program, idx: usize) -> String {
                 None => format!("{} at {:#x}: not a constant-lane scalar spill", i.name, i.pc),
             }
         }
-        n => n.to_string(),
+        // r44-k3: the lane-local projection's own refusal (first instruction it could not prove), not just the mnemonic
+        n => match projection::prove_shape_why_public(cx.input.stage, cx.input.wave32, prog) {
+            Err(why) => format!("{n}: lane-local projection refused at {why}"),
+            Ok(()) => n.to_string(),
+        },
     }
 }
 

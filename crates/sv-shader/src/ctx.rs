@@ -34,6 +34,17 @@ pub const M0: u32 = 124;
 pub const NULL: u32 = 125;
 pub const EXEC: u32 = 126;
 
+/// A per-lane loop being emitted (`exec::plan`, r44-k3).
+pub(crate) struct LoopIds {
+    pub hdr: u32,
+    pub cont: u32,
+    pub merge: u32,
+    /// merge of the `if arm` guard around a loop inside a predicated arm
+    pub post: Option<u32>,
+    #[allow(dead_code)]
+    pub back: usize,
+}
+
 pub struct Ctx<'a> {
     pub b: Builder,
     pub input: &'a StageInput<'a>,
@@ -61,6 +72,8 @@ pub struct Ctx<'a> {
     arm: Option<u32>,
     /// Function variable (u32 0/1) per predicated arm id, stored at the arm's branch instruction.
     arm_vars: HashMap<u32, u32>,
+    /// r44-k3: SPIR-V ids of the per-lane loops being emitted, innermost last (`exec::plan` loops).
+    loop_ids: Vec<LoopIds>,
     // registries
     pub descriptors: Vec<Descriptor>,
     pub(crate) reflection_options: crate::reflect::ReflectOptions,
@@ -114,6 +127,7 @@ impl<'a> Ctx<'a> {
             spill_masks: HashMap::new(),
             arm: None,
             arm_vars: HashMap::new(),
+            loop_ids: vec![],
             descriptors: vec![],
             reflection_options: Default::default(),
             desc_vars: BTreeMap::new(),
@@ -398,6 +412,11 @@ impl<'a> Ctx<'a> {
         let pred = plan.preds.get(&idx).copied();
         let quad_any = plan.quad_any.contains(&idx);
         let word_copy = plan.word_copies.contains(&idx);
+        let loop_def = plan.loops.get(&idx).copied();
+        let break_def = plan.breaks.get(&idx).copied();
+        let back_edge = plan.back_edges.get(&idx).copied();
+        let back_def = back_edge.and_then(|h| plan.loops.get(&h).copied());
+        let mask_test = plan.mask_tests.contains(&idx);
         self.arm = None;
         if idx > end {
             // the kill-exit tail past the first s_endpgm: proven equivalent to continuing (`exec::plan`)
@@ -411,6 +430,69 @@ impl<'a> Ctx<'a> {
             let t = self.b.t_u32;
             let v = self.b.load(t, var);
             self.arm = Some(self.b.to_bool(v));
+        }
+        if mask_test {
+            self.mark_scc_wave_wide();
+            return true;
+        }
+        if let Some(ld) = loop_def {
+            // per-lane loop (r44-k3): inside a predicated arm the whole loop is guarded by the arm predicate
+            let post = self.arm.map(|a| {
+                let (m, body) = (self.b.id(), self.b.id());
+                self.b.selection_merge(m);
+                self.b.cond_branch(a, body, m);
+                self.b.label(body);
+                m
+            });
+            let (hdr, bl, cont, merge) = (self.b.id(), self.b.id(), self.b.id(), self.b.id());
+            self.b.branch(hdr);
+            self.b.label(hdr);
+            self.b.loop_merge(merge, cont);
+            self.b.branch(bl);
+            self.b.label(bl);
+            self.loop_ids.push(LoopIds { hdr, cont, merge, post, back: ld.back });
+        }
+        if let Some(bd) = break_def {
+            // conditional branch out of the loop: taken when its condition holds for this invocation
+            let taken = self.branch_taken(bd.src, bd.jump_nz);
+            let mut c = self.b.to_bool(taken);
+            if let Some(a) = self.arm {
+                c = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[a, c]);
+            }
+            let (m, brk) = (self.b.id(), self.b.id());
+            let merge = self.loop_ids.last().map(|l| l.merge);
+            let Some(merge) = merge else {
+                self.projection_failure("loop exit outside a loop");
+                return true;
+            };
+            self.b.selection_merge(m);
+            self.b.cond_branch(c, brk, m);
+            self.b.label(brk);
+            self.b.branch(merge);
+            self.b.label(m);
+            return true;
+        }
+        if back_edge.is_some() {
+            let Some(l) = self.loop_ids.pop() else {
+                self.projection_failure("loop back edge outside a loop");
+                return true;
+            };
+            if let Some(bd) = back_def.and_then(|d| d.cond) {
+                let taken = self.branch_taken(bd.src, bd.jump_nz);
+                let c = self.b.to_bool(taken);
+                self.b.cond_branch(c, l.cont, l.merge);
+            } else {
+                self.b.branch(l.cont);
+            }
+            let hdr = l.hdr;
+            self.b.label(l.cont);
+            self.b.branch(hdr);
+            self.b.label(l.merge);
+            if let Some(m) = l.post {
+                self.b.branch(m);
+                self.b.label(m);
+            }
+            return true;
         }
         if let Some(p) = pred {
             let one = self.b.ku(1);
@@ -471,6 +553,24 @@ impl<'a> Ctx<'a> {
             return true;
         }
         false
+    }
+
+    /// u32 0/1: this invocation takes the conditional branch tested on `src` (nonzero-jump sense `jump_nz`).
+    fn branch_taken(&mut self, src: crate::exec::CondSrc, jump_nz: bool) -> u32 {
+        let one = self.b.ku(1);
+        let c = match src {
+            crate::exec::CondSrc::Mask(r) => self.mask_bit(r),
+            crate::exec::CondSrc::Numeric64(r) => {
+                let z = self.mask_zero(r);
+                let nz = self.b.not_bool(z);
+                self.b.bool_u(nz)
+            }
+            crate::exec::CondSrc::Scc => {
+                let s = self.scc();
+                self.b.bin(op::BITWISE_AND, s, one)
+            }
+        };
+        if jump_nz { c } else { self.b.bin(op::BITWISE_XOR, c, one) }
     }
 
     /// OR of a u32 0/1 over this invocation's quad (all four quad invocations run the linear projected program).

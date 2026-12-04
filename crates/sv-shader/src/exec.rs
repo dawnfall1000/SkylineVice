@@ -197,6 +197,10 @@ pub(crate) fn decode_op(i: &Inst) -> Option<(Kind, u32, Option<Opnd>, Option<Opn
 /// A constant move/select into a pair is a mask only when the pair is later consumed as one (a `v_cndmask` /
 /// `v_addc` mask operand, a mask op, EXEC/VCC) and never as a number. Shared by the lowering and the proof.
 pub(crate) fn const_dst_is_mask(prog: &Program, idx: usize, dst: u32) -> bool {
+    // r44-k3: EXEC is a lane mask by definition (a constant move into it is `EXEC := all/none`)
+    if dst == EXEC {
+        return true;
+    }
     let mut mask_use = false;
     for j in idx + 1..prog.ins.len() {
         let i = &prog.ins[j];
@@ -204,7 +208,7 @@ pub(crate) fn const_dst_is_mask(prog: &Program, idx: usize, dst: u32) -> bool {
         let reads = a.reads_s(dst) || a.reads_s(dst + 1);
         if reads {
             let vector = !matches!(i.enc, Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SOPP | Enc::SMEM);
-            if kind(i.name).is_some() || (vector && is_mask_reader(i, dst)) || i.name == "s_cbranch_vccz" {
+            if kind(i.name).is_some() || (vector && is_mask_reader(i, dst)) || matches!(i.name, "s_cbranch_vccz" | "s_cbranch_vccnz" | "s_cbranch_execz" | "s_cbranch_execnz") {
                 mask_use = true;
             } else if !vector {
                 return false;
@@ -554,6 +558,13 @@ fn effects(i: &Inst, a: Option<Access>, slots: &mut HashMap<(u32, u32), usize>) 
 /// registers whose value on entry to instruction `j` may still be read.
 fn liveness(prog: &Program, n: usize, eff: &[Effects]) -> Vec<Bits> {
     let mut live_in: Vec<Bits> = vec![[0; 4]; n + 1];
+    // r44-k3: a back edge (per-lane loop) makes the single descending pass incomplete: iterate to the fixpoint
+    let backward = (0..n).any(|j| {
+        let i = &prog.ins[j];
+        (i.name.starts_with("s_cbranch") || i.name == "s_branch") && prog.index_of(i.branch_target()).is_some_and(|t| t <= j)
+    });
+    for _round in 0..if backward { 64 } else { 1 } {
+    let before = live_in.clone();
     for j in (0..n).rev() {
         let i = &prog.ins[j];
         let mut out: Bits = [0; 4];
@@ -576,6 +587,10 @@ fn liveness(prog: &Program, n: usize, eff: &[Effects]) -> Vec<Bits> {
             li[k] = eff[j].reads[k] | (out[k] & !eff[j].writes[k]);
         }
         live_in[j] = li;
+    }
+    if live_in == before {
+        break;
+    }
     }
     live_in
 }

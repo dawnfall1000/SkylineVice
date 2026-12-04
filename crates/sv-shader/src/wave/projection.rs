@@ -90,7 +90,8 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
         .enumerate()
         .rfind(|(_, i)| mov64(i) && i.w[0] & 255 == EXEC)?;
     let saved = i.sdst7();
-    if saved > 104 || saved & 1 != 0 {
+    // r44-k3: the exact EXEC is commonly saved in VCC (`s_mov_b64 vcc, exec`), a lane-mask pair like any SGPR pair
+    if (saved > 104 && saved != crate::ctx::VCC) || saved & 1 != 0 {
         return None;
     }
     // Later re-expansions must be `s_wqm_b64 exec, saved`; the proof (`exec::prove`) additionally requires `saved`
@@ -176,6 +177,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
     let mut wanted = false;
     let mut erase_exec_skips = false;
     let mut uniform_reads = BTreeSet::new();
+    let mut waterfall_pending: std::collections::BTreeMap<usize, String> = Default::default();
     // The NGG passthrough prologue (GS_ALLOC_REQ, primitive export, EXEC := live vertex lanes) is lowered to
     // nothing by `ngg` once proven; any other s_sendmsg is refused there.
     let vertex = matches!(stage, Stage::Vertex | Stage::Primitive);
@@ -189,12 +191,30 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
             // r43 j2: a fragment program without a WQM region runs every native invocation (helpers included)
             // through the same straight-line uniform chain; the proven value is a function of wave-uniform
             // scalars only, so a helper holds the value the live lanes hold. Keep the refusal where WQM exists.
-            if stage == Stage::Pixel && ins.iter().any(|x| x.name == "s_wqm_b64") {
-                return none(idx, "v_readfirstlane_b32: pixel stage with a WQM region (helper lanes) needs exact Wave64 lane semantics");
+            // r44-k3: in a fragment program with WQM the helper lanes start inactive, so a definition executed before
+            // the first `s_wqm_b64` is not seen by them. The proof therefore starts after that instruction: every
+            // definition of the uniform chain then ran with the whole-quad EXEC, and no later instruction changes
+            // EXEC before the read, so each invocation (helpers included) holds the value the first lane read.
+            let first_wqm = (stage == Stage::Pixel).then(|| ins.iter().position(|x| x.name == "s_wqm_b64")).flatten();
+            let uniform = match first_wqm {
+                Some(w) if idx <= w => Err("pixel stage: the read precedes the whole-quad EXEC (helper lanes have not executed the chain)".to_string()),
+                Some(w) => super::uniform::prove_first_lane(prog, w + 1, idx),
+                None => super::uniform::prove_first_lane(prog, start, idx),
+            };
+            match uniform {
+                Ok(()) => {
+                    uniform_reads.insert(idx);
+                }
+                Err(why) => {
+                    // r44-k3: the head of a waterfall loop reads its own value in the lane-local projection; the EXEC
+                    // planner proves it lies in a per-lane loop (`wave::waterfall`)
+                    if stage != Stage::Compute && super::waterfall::waterfall_read(prog, idx) {
+                        waterfall_pending.insert(idx, why);
+                    } else {
+                        return Err((idx, format!("v_readfirstlane_b32: {why}")));
+                    }
+                }
             }
-            super::uniform::prove_first_lane(prog, start, idx)
-                .map_err(|why| (idx, format!("v_readfirstlane_b32: {why}")))?;
-            uniform_reads.insert(idx);
             wanted = true;
             continue;
         }
@@ -240,9 +260,16 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
     }
     let reexpands = wqm.is_some_and(|w| ins[w.expand + 1..].iter().any(|i| i.name == "s_wqm_b64"));
     let mut exec = None;
-    if erase_exec_skips || reexpands || ins.iter().any(|i| i.name == "s_branch") {
+    if erase_exec_skips || reexpands || !waterfall_pending.is_empty() || ins.iter().any(|i| i.name == "s_branch") {
         let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
         exec = Some(crate::exec::plan(prog, end, span, stage != Stage::Compute)?);
+    }
+    for (idx, why) in &waterfall_pending {
+        if exec.as_ref().is_some_and(|e| e.waterfall_reads.contains(idx)) {
+            uniform_reads.insert(*idx);
+        } else {
+            return Err((*idx, format!("v_readfirstlane_b32: {why} (and not the head of a proven per-lane waterfall loop)")));
+        }
     }
     if !spills.is_empty() {
         // r38-e1: lane-set proof of the spill banks' ordinary reads (consumed by `wave::spill::prove_with`)
