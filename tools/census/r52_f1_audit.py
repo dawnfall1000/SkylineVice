@@ -155,7 +155,28 @@ def check_constructor(md, elf, pes):
         words = tuple(v for v, in struct.iter_unpack('<Q', pe_bytes(pe, r_offset, table_bytes)))
         assert words[0] == pe.OPTIONAL_HEADER.ImageBase + SHIFT + r_addend, hex(words[0])
         assert (1 << 64) - 1 not in words, 'early .ctors sentinel before the f1 constructor'
-    return f'{r_offset:08X}', f'{r_addend:08X}', table_bytes // 8
+
+    # Do not mistake .entry's two dependency-module InitRva calls for a call
+    # into the title. Prove the one-time constructor's only exact address use
+    # in the original image instead: no literal branch or RIP LEA reaches it.
+    needles = struct.pack('<Q', r_addend)
+    pointers = []
+    p = elf.data.find(needles)
+    while p != -1:
+        pointers.append(p)
+        p = elf.data.find(needles, p + 1)
+    assert len(pointers) == 1 and elf.data[pointers[0] - 16:pointers[0] + 8] == elf.read(0x0F4B5240, 24)
+    for kind, flags, offset, start, _, size, _, _ in elf.headers:
+        if kind != 1 or not flags & 1:
+            continue
+        for op, disp_start in ((b'\xe8', 1), (b'\xe9', 1), (b'\x8d', 2)):
+            p = elf.data.find(op, offset, offset + size)
+            while offset <= p <= offset + size - disp_start - 4:
+                if (disp_start == 1 or elf.data[p + 1] & 0xC7 == 0x05):
+                    rel, = struct.unpack_from('<i', elf.data, p + disp_start)
+                    assert start + p - offset + disp_start + 4 + rel != r_addend, f'direct reference at {p:#x}'
+                p = elf.data.find(op, p + 1, offset + size)
+    return f'{r_offset:08X}', f'{r_addend:08X}', table_bytes // 8, f'{pointers[0]:08X}'
 
 
 def main():
@@ -172,7 +193,8 @@ def main():
             (args.output / 'f1-pe.tsv').open('w', encoding='utf-8', newline='') as pe_out:
         elf = Elf(data)
         print('ELF SHA256', hashlib.sha256(data).hexdigest())
-        print('constructor slot, callee, visited table span in words:', check_constructor(md, elf, (stock, staged)))
+        print('constructor slot, callee, table span in words, sole literal file offset:',
+              check_constructor(md, elf, (stock, staged)))
         cfg_writer = csv.writer(cfg, delimiter='\t', lineterminator='\n')
         cfg_writer.writerow(['root', 'site_elf', 'bytes', 'instruction', 'rip_ref_elf', 'edges'])
         for start, end in ROOTS:
