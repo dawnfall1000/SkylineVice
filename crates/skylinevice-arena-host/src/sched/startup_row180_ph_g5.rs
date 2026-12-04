@@ -1922,7 +1922,8 @@ mod tests {
                 );
             }
         }
-        assert_eq!(ROWS.len(), 52);
+        // 52 + the three r46-m1 water readback triple rows (parent 025D3676).
+        assert_eq!(ROWS.len(), 55);
         // 39 distinct cut addresses: the three triple sites repeat per caller and
         // the two C29 rows share 0409126F.
         assert_eq!(cut_sites().len(), 39);
