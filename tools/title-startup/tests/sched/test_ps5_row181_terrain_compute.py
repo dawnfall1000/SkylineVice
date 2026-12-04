@@ -43,9 +43,9 @@ def preflight(elf, pe):
         return a
 
     assert cut.install_row181_terrain_compute(code, scene, lambda _: iat,
-                                              lambda *p: patches.append(p), compare) == 8
-    anchors = (tuple(w[:2] for w in cut.WINDOWS + cut.FEEDBACK) + cut.ANCHORS
-               + cut.FEEDBACK_ANCHORS + cut.INDIRECTION)
+                                              lambda *p: patches.append(p), compare) == 6
+    anchors = (tuple(w[:2] for w in cut.WINDOWS + cut.FEEDBACK + cut.INDIRECTION)
+               + cut.ANCHORS + cut.FEEDBACK_ANCHORS + cut.INDIRECTION_ANCHORS)
     for damaged, _ in anchors:
         writes, emitted = [], bytearray()
 

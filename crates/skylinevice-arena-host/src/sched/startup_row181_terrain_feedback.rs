@@ -81,6 +81,10 @@ fn recipe(list: bool, selector: usize) -> Result<Arc<Recipe>> {
     let mut reflection = sv_shader::reflect::ReflectOptions::default();
     let table = ResourcePath::user(0, 0);
     let second = ResourcePath::user(0, 0x10);
+    // 2689: the only table store (0x8c) takes v0 = 0xff (0x4c).
+    // Duplicate destinations therefore write identical bytes; the packed
+    // And/Or sequence is safe for this write-only pass once all lanes finish.
+    // 2690 reads those bytes in a later, synchronized dispatch.
     reflection.packed_r8_uint.insert(table.key());
     if !list {
         reflection.comp_hints.insert(second.key(), Comp::Uint);
@@ -191,8 +195,24 @@ fn memory_barrier(rec: &Recording<'_>, before: bool) {
     };
 }
 
-unsafe fn route(image: usize, ctx: usize, groups: [u32; 3], site: u32) -> Result<u32> {
+unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Result<u32> {
     let state = terrain::skylinevice_row181_rest_terrain_selectors(image);
+    if matches!(site, 0x0354_D6F4 | 0x0354_E126) {
+        // Both hooks run on the taken nonempty edge, before uploads, effect
+        // table reads, and transition recording. Preserve stock only when
+        // neither the virtual-texture selectors nor the paged image is native.
+        if groups[0] == 0 || (state == 0 && terrain::terrain_paged_image(image)?.is_none()) {
+            return Ok(0);
+        }
+        let owner = unsafe { cell::<usize>(image, 0x0C36_C2D0) };
+        let effect = unsafe { cell::<usize>(image, 0x0C36_C310) };
+        let row = unsafe { cell::<u8>(image, 0x0C36_C318) };
+        let operation = if site == 0x0354_D6F4 { "remap" } else { "update" };
+        anyhow::bail!(
+            "terrain indirection {operation} {site:08x} has no verified native pipeline: batch={batch:#x} count={} image={owner:#x} effect={effect:#x} selector={row}",
+            groups[0]
+        );
+    }
     if state == 0 {
         return Ok(0);
     }
@@ -201,21 +221,7 @@ unsafe fn route(image: usize, ctx: usize, groups: [u32; 3], site: u32) -> Result
         "native terrain effect has no feedback selector"
     );
     let list = site == LIST;
-    if !list && site != PROCESS {
-        let operation = match site {
-            0x0354_DB7B => "remap indirection mip range",
-            0x0354_DE05 => "remap indirection mip zero",
-            0x0354_DFAD => "dispatch retained indirection stage",
-            0x0354_E54F => "apply selected indirection update records",
-            _ => "unknown terrain compute",
-        };
-        let owner = unsafe { cell::<usize>(image, 0x0C36_C2D0) };
-        let effect = unsafe { cell::<usize>(image, 0x0C36_C310) };
-        let row = unsafe { cell::<u8>(image, 0x0C36_C318) };
-        anyhow::bail!(
-            "{operation} {site:08x} has no verified native input mapping: ctx={ctx:#x} groups={groups:?} image={owner:#x} effect={effect:#x} row={row}"
-        );
-    }
+    ensure!(list || site == PROCESS, "unknown terrain compute site {site:08x}");
     let side = unsafe { cell::<u32>(image, SIDE) };
     let mips = unsafe { cell::<u32>(image, MIPS) };
     // 0354AB4E..AB6D and 0354ADF5..AE17 derive these from B8/BC.

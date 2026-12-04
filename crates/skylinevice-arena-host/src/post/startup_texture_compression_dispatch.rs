@@ -73,6 +73,8 @@ fn pipeline(image: usize, fast: bool) -> Result<Arc<Pipeline>> {
     );
     let stages = crate::startup_effect_readiness::PassStages::Compute(id);
     let input = sv_shader::fxdb::pass_stage_input(&db, &stages, id)?;
+    let expected_code = if fast { 0x1bf8_ab65_d746_57a9 } else { 0x68cc_5276_d730_1b02 };
+    ensure!(sv_shader::fnv1a64(input.code) == expected_code, "BC1 shader fingerprint changed");
     let output_path = ResourcePath::user(0, 0x20);
     let mut reflection = sv_shader::reflect::ReflectOptions::default();
     reflection.comp_hints.insert(output_path.key(), Comp::Uint);
@@ -242,10 +244,23 @@ unsafe fn route(
     if !skylinevice_startup_texture_compression_is_native() {
         return Ok(0); // caller replays stock, including the original return word.
     }
-    ensure!(
-        image != 0 && dst != 0 && src != 0,
-        "null compression job or source"
-    );
+    ensure!(image != 0 && dst != 0, "null compression job");
+    if caller == 0x02BB_757C {
+        // 03745D0C..D1B tests these CPU job fields before touching the
+        // source view. An unallocated non-external job returns null even
+        // with native texturecompression mounted. Do not apply this to
+        // BA20: its null internal final slot is deliberate.
+        if unsafe { get::<usize>(dst + 0x18) == 0 && get::<u8>(dst + 0x58) == 0 } {
+            return Ok(1);
+        }
+        anyhow::bail!(
+            "material compression job {dst:#x} mip={mip} src={src:#x} override={override_extent:#x} has no native output mapping (selector={}, fast={}, external={})",
+            unsafe { get::<u32>(dst + 0x10) },
+            unsafe { get::<u8>(dst + 0x59) },
+            unsafe { get::<u8>(dst + 0x58) },
+        );
+    }
+    ensure!(src != 0, "null compression source");
     let at = |va| image + SHIFT + va;
     ensure!(
         caller == 0x0374_553B && dst == unsafe { get(at(ATLAS)) },
