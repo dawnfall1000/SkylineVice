@@ -797,6 +797,7 @@ name = "sv-shader"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "sv-effects",
 ]
 
 [[package]]

@@ -499,6 +499,12 @@ impl<'a> Ctx<'a> {
         );
         Ok(())
     }
+    /// Little-endian dword of the stage code bytes at `byte` (for `s_getpc_b64`-relative embedded constants: the
+    /// program bytes are known at transform time, so such loads fold to constants).
+    pub fn code_dword(&self, byte: u32) -> Option<u32> {
+        let b = byte as usize;
+        self.input.code.get(b..b + 4).map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+    }
     /// Run `f` now, in the entry block (prepare runs after the entry state, so this is the prologue position).
     pub fn prologue(&mut self, f: impl FnOnce(&mut Ctx<'a>) -> Result<()>) -> Result<()> {
         f(self)
