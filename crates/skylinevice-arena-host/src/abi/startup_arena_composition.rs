@@ -73,6 +73,7 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= startup_row180_c08_triple::retire_device();
     live |= crate::sched::startup_row180_ph_g4::retire_c17_device();
     live |= crate::startup_output::startup_row180_post_weather::retire_device();
+    live |= crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::retire_device();
     live |= startup_prim_textureview::retire_device();
     live |= startup_ui_deferred_views::retire_device();
     live |= startup_prim_viewlists::retire_device();

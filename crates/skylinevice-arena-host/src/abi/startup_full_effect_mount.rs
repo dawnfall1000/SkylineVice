@@ -17,6 +17,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+#[path = "../sched/startup_weathering_pipeline.rs"]
+pub(crate) mod startup_weathering_pipeline;
+
 pub(crate) type FullEffectCatalog = catalog::FullEffectCatalog<Slots>;
 
 // Declare before the lock guard so diagnostics run after it has been released.
@@ -161,15 +164,22 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
         }) {
             eprintln!("SkylineVice ambient pipeline prebuild refused: {error:#}");
         }
+        let mut weathering_shaders = match owner.prepare_effect("weathering") {
+            Ok(readiness) => Some(startup_weathering_pipeline::prepare(&readiness)),
+            Err(error) => {
+                eprintln!("SkylineVice Weathering FXDB readiness refused: {error:#}");
+                None
+            }
+        };
         let wait_started = Instant::now();
         let _wait;
-        let archive = ARCHIVE_STARTUP.lock();
+        let archive_guard = ARCHIVE_STARTUP.lock();
         _wait = ArchiveLockWait {
             phase: "publish",
             elapsed: wait_started.elapsed(),
         };
-        let mut archive = archive.ok().context("archive owner lock poisoned")?;
-        let archive = archive.as_mut().context("missing native archive bank")?;
+        let mut archive_guard = archive_guard.ok().context("archive owner lock poisoned")?;
+        let archive = archive_guard.as_mut().context("missing native archive bank")?;
         let init = archive
             .composition.effects
             .as_ref()
@@ -186,7 +196,14 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             owner.catalog.stages.each_ref().map(Vec::len),
             owner.semantics.counters(),
         );
+        let publish_weathering = weathering_shaders.is_some().then(|| {
+            startup_weathering_pipeline::publish(image.addr(), &mut weathering_shaders)
+        });
         archive.composition.full_effects = Some(Arc::clone(&owner));
+        drop(archive_guard);
+        if let Some(Err(error)) = publish_weathering {
+            eprintln!("SkylineVice Weathering shaders publication refused: {error:#}");
+        }
         Ok(())
     });
     match result {

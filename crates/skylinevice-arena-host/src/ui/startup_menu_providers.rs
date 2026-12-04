@@ -202,7 +202,7 @@ struct State {
     constants: HashMap<usize, SfDraw>,
     /// Lowered stage pairs per menu pass, filled at registration so the first
     /// draw never lowers SPIR-V inside the frame.
-    shaders: HashMap<Kind, Arc<Shaders>>,
+    shaders: HashMap<Kind, Result<Shaders, String>>,
     // Lowered pairs by selector; claimed through `Kind::{SfVertex,SfBatch,SfDither}`.
     menu_variant_shaders: HashMap<u32, Arc<[Vec<u32>; 2]>>,
     variant_constants: HashMap<usize, VariantDraw>,
@@ -256,12 +256,12 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
     // Lower every claimed pass now (device-free CPU work). A failure is the
     // same refusal the first draw would hit, so surface it at startup.
     for kind in [Kind::SfSolid, Kind::SfTex, Kind::Im, Kind::SfVertex, Kind::SfBatch, Kind::SfDither] {
-        match lower(&state, kind) {
-            Ok(shaders) => {
-                state.shaders.insert(kind, Arc::new(shaders));
-            }
-            Err(error) => eprintln!("[menu-providers] {kind:?} prelowering failed: {error:#}"),
-        }
+        let prepared = lower(&state, kind).map_err(|error| {
+            let reason = format!("{error:#}");
+            eprintln!("[menu-providers] {kind:?} prelowering failed: {reason}");
+            reason
+        });
+        state.shaders.insert(kind, prepared);
     }
     *STATE.lock().ok().context("menu provider lock poisoned")? = Some(state);
     draws::register_pipeline_provider(menu_provider)
@@ -1093,15 +1093,9 @@ fn ensure_pipeline(
     if let Some(set) = state.pipelines.get(key) {
         return Ok(set.clone());
     }
-    let shaders = match state.shaders.get(&kind) {
-        Some(shaders) => Arc::clone(shaders),
-        None => {
-            let shaders = Arc::new(lower(state, kind)?);
-            state.shaders.insert(kind, Arc::clone(&shaders));
-            shaders
-        }
-    };
-    let set = Arc::new(build_pipeline(device, kind, key, &shaders, blend, depth)?);
+    let shaders = state.shaders.get(&kind).context("menu shader kind was not prepared")?
+        .as_ref().map_err(|reason| anyhow::anyhow!("{kind:?} shader prelowering failed: {reason}"))?;
+    let set = Arc::new(build_pipeline(device, kind, key, shaders, blend, depth)?);
     // Witness line: the live key space the prebuild must cover (c8 / w1 parse this).
     eprintln!(
         "[menu-providers] pipeline created kind={kind:?} color={:?} depth={:?} blend={:02x?}/{:#x} cull={:?} topo={:?} stride={} position={:?} stencil_ref={}",
