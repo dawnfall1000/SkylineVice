@@ -57,6 +57,12 @@ KEYED_SITES = (
     (0x0386B4FB, _KEY650),
 )
 
+# ColorPicker wrapper retirement precedes the stock global clears.
+_COLOR_PICKER_RETIRE = (
+    (0x0386B46E, "e8dd381600", "48c7057265660800000000"),
+    (0x0386B480, "e8cb381600", "48c7056865660800000000"),
+)
+
 # C16 bank teardown keeps the original call and its exact original return word.
 _MIP_RETIRE = (
     (0x064E389A, "e8e160f6ff", "488d3d5e239a05"),
@@ -244,6 +250,10 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
         if raw[0] != 0xE8 or (hex_bytes and raw != bytes.fromhex(hex_bytes)):
             raise ValueError(f"row 180 G4 caller anchor differs at ELF {site:#010x}")
 
+    for site, expected, clear in _COLOR_PICKER_RETIRE:
+        _site_check(read_bytes, site, bytes.fromhex(expected))
+        _site_check(read_bytes, site + 5, bytes.fromhex(clear))
+
     for site, callee in KEYED_SITES:
         original = read_bytes(site + _BASE, 5)
         if _call_target(site, original) != callee:
@@ -264,7 +274,7 @@ def install_row180_ph_g4(scene_code, scene_code_rva, export_iat_rva, app_retarge
 
     for site, _ in KEYED_SITES:
         hook(site, read_bytes(site + _BASE, 5), _KEYED, owner=False)
-    for site, expected, _ in _MIP_RETIRE:
+    for site, expected, _ in (*_MIP_RETIRE, *_COLOR_PICKER_RETIRE):
         hook(site, bytes.fromhex(expected), _KEYED)
     for site, _, owner in ROOT_SITES:
         hook(site, read_bytes(site + _BASE, 5), _ROOT, owner=owner)

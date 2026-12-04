@@ -61,6 +61,47 @@ pub(crate) const BUFFER_ENTRY: u32 = 0x0386_bc10;
 /// Return word of the `0386A676` call inside the `0386A650` wrapper.
 const KEY650_RETURN: u32 = 0x0386_a67b;
 
+const COLOR_PICKER_KEY: u32 = 0x000d_000c;
+const COLOR_PICKER_COLOR_RETURN: u32 = 0x0386_b3d0;
+const COLOR_PICKER_DEPTH_RETURN: u32 = 0x0386_b404;
+std::thread_local! {
+    static G4_COLOR_PICKER_DEPTH_REPLAY: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// The stock KEY650 wrapper is called from Rust by G4. Its outer return is
+/// therefore not an ELF VA. Mark only this invocation so we can distinguish
+/// it from all the other calls that share the 0386A67B inner return.
+pub(crate) fn with_g4_color_picker_depth_replay<T>(image: usize, run: impl FnOnce() -> T) -> T {
+    struct Reset(Option<usize>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            G4_COLOR_PICKER_DEPTH_REPLAY.set(self.0);
+        }
+    }
+    let _reset = Reset(G4_COLOR_PICKER_DEPTH_REPLAY.replace(Some(image)));
+    run()
+}
+
+unsafe fn color_picker_replay(
+    image: usize, entry: u32, ret: u32, rbp: usize, key: u32,
+) -> Option<u32> {
+    if entry != TEXTURE_ENTRY || key != COLOR_PICKER_KEY {
+        return None;
+    }
+    match ret {
+        COLOR_PICKER_COLOR_RETURN => Some(COLOR_PICKER_COLOR_RETURN),
+        KEY650_RETURN if G4_COLOR_PICKER_DEPTH_REPLAY.get() == Some(image) => {
+            Some(COLOR_PICKER_DEPTH_RETURN)
+        }
+        KEY650_RETURN if rbp != 0 && rbp.is_multiple_of(8) => {
+            // SAFETY: KEY650's original prologue has established RBP at this call.
+            (unsafe { get::<usize>(rbp, 8) } == image + PE + COLOR_PICKER_DEPTH_RETURN as usize)
+                .then_some(COLOR_PICKER_DEPTH_RETURN)
+        }
+        _ => None,
+    }
+}
+
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
 const STOP: u32 = 2;
@@ -1311,10 +1352,22 @@ pub(crate) unsafe fn entry_bridge(
         return STOP;
     }
     let reg = |at: usize| unsafe { get::<u64>(spill, at) };
+    let ret = crate::startup_witness_trace::elf_va(image, reg(spill::RET) as usize);
+    let key = reg(spill::RDI) as u32;
+    // G4 owns publication at these callsites. Its inner stock planner call
+    // must not allocate a second native image in the generic primitive.
+    if let Some(outer) = unsafe { color_picker_replay(image, entry, ret, rbp, key) } {
+        if crate::startup_witness_trace::enabled()
+            && crate::startup_witness_trace::first("keyedtarget_g4_stock", u64::from(outer))
+        {
+            crate::startup_witness_trace::emit("g9", ret, "keyedtarget_g4_stock",
+                format_args!("ret={ret:08X} outer={outer:08X} entry={entry:08X} key={key:#x}"));
+        }
+        return STOCK;
+    }
     let Some(caller) = (unsafe { admitted_caller(image, entry, reg(spill::RET) as usize, rbp, hooks.extra_caller) })
     else {
         if crate::startup_witness_trace::enabled() {
-            let ret = crate::startup_witness_trace::elf_va(image, reg(spill::RET) as usize);
             if crate::startup_witness_trace::first("keyedtarget_unadmitted", (u64::from(entry) << 32) | u64::from(ret)) {
                 crate::startup_witness_trace::emit("g9", ret, "keyedtarget_unadmitted_return",
                     format_args!("ret={ret:08X} entry={entry:08X} key={:#x}", reg(spill::RDI)));
@@ -1322,7 +1375,6 @@ pub(crate) unsafe fn entry_bridge(
         }
         return STOCK;
     };
-    let key = reg(spill::RDI) as u32;
     if key == 0 {
         // Standalone arm: console layout/memory/descriptor are built inside stock.
         return STOCK;
