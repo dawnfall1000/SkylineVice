@@ -16,6 +16,7 @@ pub use projection::prove_shape_why_public as prove_why;
 pub(crate) use projection::{Projection, derivative_free_sample, prove_shape, spill_slot};
 pub(crate) use spill::SpillPlan;
 pub(crate) use waterfall::waterfall_read;
+pub(crate) use uniform::proven_for_planner as uniform_read_proven;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
 pub(crate) use spill::{ExecEffect, bank_access, exec_effect, vgpr_writes};

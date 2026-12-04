@@ -1353,7 +1353,8 @@ impl Walker<'_> {
             return Err((idx, "export inside a predicated arm".into()));
         }
         let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
-        if arm.per_lane && !waterfall_head {
+        let uniform_head = i.name == "v_readfirstlane_b32" && crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx);
+        if arm.per_lane && !waterfall_head && !uniform_head {
             if let Some(what) = cross_lane(&i) {
                 return Err((idx, format!("{}: {what} inside a per-lane predicated arm (arm effects must be lane-local)", i.name)));
             }
@@ -1437,6 +1438,15 @@ impl Walker<'_> {
                     }
                 }
             }
+        }
+        if i.name == "v_readfirstlane_b32" && !waterfall_head && crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx) {
+            // proven wave-uniform scalarization (`wave::uniform`): a non-varying scalar every invocation holds
+            let d = a.swrite.trailing_zeros();
+            self.written[idx] |= a.swrite;
+            self.clobber(st, d);
+            st.varying.remove(&d);
+            self.effectful[idx] = false;
+            return Ok(());
         }
         if waterfall_head {
             // head of a waterfall loop: this invocation's own value, per-invocation afterwards

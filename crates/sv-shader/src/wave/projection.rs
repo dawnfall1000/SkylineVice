@@ -191,11 +191,15 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
             // r43 j2: a fragment program without a WQM region runs every native invocation (helpers included)
             // through the same straight-line uniform chain; the proven value is a function of wave-uniform
             // scalars only, so a helper holds the value the live lanes hold. Keep the refusal where WQM exists.
-            let wqm_pixel = stage == Stage::Pixel && ins.iter().any(|x| x.name == "s_wqm_b64");
-            let uniform = if wqm_pixel {
-                Err("pixel stage with a WQM region (helper lanes) needs exact Wave64 lane semantics".to_string())
-            } else {
-                super::uniform::prove_first_lane(prog, start, idx)
+            // r44-k3: in a fragment program with WQM the helper lanes start inactive, so a definition executed before
+            // the first `s_wqm_b64` is not seen by them. The proof therefore starts after that instruction: every
+            // definition of the uniform chain then ran with the whole-quad EXEC, and no later instruction changes
+            // EXEC before the read, so each invocation (helpers included) holds the value the first lane read.
+            let first_wqm = (stage == Stage::Pixel).then(|| ins.iter().position(|x| x.name == "s_wqm_b64")).flatten();
+            let uniform = match first_wqm {
+                Some(w) if idx <= w => Err("pixel stage: the read precedes the whole-quad EXEC (helper lanes have not executed the chain)".to_string()),
+                Some(w) => super::uniform::prove_first_lane(prog, w + 1, idx),
+                None => super::uniform::prove_first_lane(prog, start, idx),
             };
             match uniform {
                 Ok(()) => {

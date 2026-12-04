@@ -86,6 +86,18 @@ pub(crate) fn entry_start(prog: &Program, vertex: bool) -> usize {
     if vertex { crate::ngg::prologue(prog).map_or(0, |(_, last)| last + 1) } else { 0 }
 }
 
+/// The `v_readfirstlane_b32` proof as the EXEC planner needs it (no stage at hand): after the first `s_wqm_b64`
+/// (`expand`) of a fragment program, else after the NGG prologue (none for other stages). Same obligations as
+/// `wave::projection` applies (r44-k3).
+pub(crate) fn proven_for_planner(prog: &Program, expand: Option<usize>, at: usize) -> bool {
+    let start = match expand {
+        Some(w) if at > w => w + 1,
+        Some(_) => return false,
+        None => entry_start(prog, true),
+    };
+    prove_first_lane(prog, start, at).is_ok()
+}
+
 /// Prove that `v_readfirstlane_b32` at `at` reads a wave-uniform value that every invocation holds. `Err` is
 /// the exact refusal.
 pub(crate) fn prove_first_lane(prog: &Program, start: usize, at: usize) -> Result<(), String> {
