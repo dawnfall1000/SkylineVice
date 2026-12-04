@@ -235,9 +235,9 @@ const OWNED_ELSEWHERE: [(&str, &str, &str); 2] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum VertexLayout {
-    /// One engine position field: code 0x162 R32G32_SFLOAT or 0x132 R16G16_SSCALED.
+    /// Declaration semantic 0, engine format 0x10 (R32G32_SFLOAT), on the bound stride.
     ScaleformPosition,
-    /// Interned im record: stride 24, `{pos3 @0, rgba8 @12, uv2 @16}`; the VS reads the first two.
+    /// im declaration: stride 24, semantic 0 RGB32F @0, 24 RGBA8 @12 (uv @16 unread).
     ImRecord,
 }
 
@@ -486,27 +486,6 @@ unsafe fn engine_ids(ctx: usize) -> EngineIds {
     }
 }
 
-struct Recipe {
-    stride: u32,
-    rows: Vec<[u32; 2]>,
-}
-
-/// Interned vertex recipe: stride at +0, `[offset, code]` pairs from +8, code 0 ends.
-unsafe fn read_recipe(recipe: usize) -> Result<Recipe> {
-    ensure!(recipe != 0, "no vertex recipe bound at ctx+121D0");
-    let stride = unsafe { rd::<u32>(recipe) };
-    let mut rows = Vec::new();
-    for i in 0..16 {
-        let row = unsafe { [rd::<u32>(recipe + 8 + 8 * i), rd::<u32>(recipe + 12 + 8 * i)] };
-        if row[1] == 0 {
-            ensure!(!rows.is_empty(), "empty vertex recipe");
-            return Ok(Recipe { stride, rows });
-        }
-        rows.push(row);
-    }
-    bail!("unterminated vertex recipe")
-}
-
 pub(crate) fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlendAttachmentState> {
     let [enable, src, dst, op, src_a, dst_a, op_a, mask] = slot;
     ensure!(enable <= 1 && (context_mask | mask) <= 15, "invalid blend enable or write mask");
@@ -657,32 +636,25 @@ fn depth_aspects(format: vk::Format) -> (vk::Format, vk::Format) {
     }
 }
 
-/// Vertex input for the program's layout from the engine recipe.
-fn vertex_input(layout: VertexLayout, recipe: &Recipe) -> Result<(u32, Vec<(u32, vk::Format, u32)>)> {
-    match layout {
+/// Vertex input for the program's layout from the engine declaration record
+/// bound at ctx+121D0 (`0252B590`, resolved by semantic; r52-u4 proof in
+/// `ui/startup_menu_vertex_decl.rs`). The stride is the bound stream's.
+unsafe fn vertex_input(layout: VertexLayout, image: usize, record: usize, stride: u32) -> Result<(u32, Vec<(u32, vk::Format, u32)>)> {
+    use crate::startup_ui_menu_graphics::vertex_decl as decl;
+    let declaration = unsafe { decl::read_declaration(image, record)? };
+    let (inputs, formats): (&[(u32, u8, u8)], &[vk::Format]) = match layout {
         VertexLayout::ImRecord => {
-            ensure!(
-                recipe.stride == 24 && recipe.rows.iter().map(|r| r[0]).collect::<Vec<_>>() == [0, 12, 16],
-                "im recipe is not the interned {{pos @0, colour @12, uv @16}} stride-24 layout"
-            );
-            Ok((24, vec![(0, vk::Format::R32G32B32_SFLOAT, 0), (1, vk::Format::R8G8B8A8_UNORM, 12)]))
+            ensure!(stride == 24, "im stream stride {stride}, the interned im layout is 24");
+            (&[(0, decl::POSITION, 3), (1, decl::COLOR0, 4)], &[vk::Format::R32G32B32_SFLOAT, vk::Format::R8G8B8A8_UNORM])
         }
-        VertexLayout::ScaleformPosition => {
-            let mut positions = recipe.rows.iter().filter(|r| r[1] & 0xFF00 == 0x100);
-            let &[offset, code] = positions.next().context("Scaleform recipe lacks a position")?;
-            ensure!(positions.next().is_none(), "ambiguous Scaleform position field");
-            let (format, size, alignment) = match code {
-                0x162 => (vk::Format::R32G32_SFLOAT, 8, 4),
-                0x132 => (vk::Format::R16G16_SSCALED, 4, 2),
-                _ => bail!("unsupported Scaleform position code {code:#x}"),
-            };
-            ensure!(
-                offset % alignment == 0 && recipe.stride % alignment == 0 && offset + size <= recipe.stride,
-                "Scaleform position does not fit its stride"
-            );
-            Ok((recipe.stride, vec![(0, format, offset)]))
-        }
-    }
+        VertexLayout::ScaleformPosition => (&[(0, decl::POSITION, 2)], &[vk::Format::R32G32_SFLOAT]),
+    };
+    let resolved = decl::vertex_inputs(inputs, &declaration, stride)?;
+    ensure!(
+        resolved.iter().map(|i| i.format).eq(formats.iter().copied()),
+        "{layout:?} declaration formats {resolved:?} differ from the lowered program's {formats:?}"
+    );
+    Ok((stride, resolved.into_iter().map(|i| (i.location, i.format, i.offset)).collect()))
 }
 
 // ------------------------------------------------------------------- pipelines
@@ -1172,8 +1144,8 @@ fn reader_pipeline_provider(request: &PipelineRequest<'_>, device: &Device) -> R
     let blend_constants: [u32; 4] = unsafe { rd(request.ctx + CTX_BLEND_CONSTANTS) };
     let depth = depth_stencil_state(depth_key, request.depth_format, stencil_reference)?;
     let cull = raster_cull(raster_key)?;
-    let recipe = unsafe { read_recipe(ids.recipe)? };
-    let (stride, attributes) = vertex_input(interface.vertex, &recipe)?;
+    let bound_stride = (unsafe { rd::<u64>(request.ctx + CTX_STREAM_WORDS) } & 0x3FFF) as u32;
+    let (stride, attributes) = unsafe { vertex_input(interface.vertex, request.image, ids.recipe, bound_stride)? };
     let topology = interface
         .primitives
         .iter()
