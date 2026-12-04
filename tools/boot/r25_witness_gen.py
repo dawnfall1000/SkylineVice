@@ -60,6 +60,7 @@ class W:
     note: str = ""
     raw_cmd: str | None = None  # fully custom command (already escaped for the bp string)
     post_budget: int = 1  # bounded separately; not every pre-call hit returns
+    post_cond: str | None = None  # continuation may need the same caller discrimination
 
 
 def G(va: int) -> str:
@@ -332,8 +333,14 @@ def spec() -> list[W]:
     # ---------------------------------------------------------------- g3 row 180 disarmed cuts
     a(W("g3", 0x064D8979, "next4_call", "call", expect="call 0x394fd20",
         post_fields=cells(("qC62BA98", 0x0C62BA98, "q"))))
+    # The first unqualified hit is not Next4: the helper is shared. The
+    # 0394FDEE call supplies both lanes to 0394FF90; its return word remains
+    # [rbp+8] at both 0394FFAC and 0394FFB1.
+    parent = q("parent_rva", "poi(@rbp+8)-retail")
+    next4 = f"(poi(@rbp+8) = ({G(0x0394FDF3)}))"
     a(W("g3", 0x0394FFAC, "next4_inner_alloc", "call", expect="call 0x2f3fb60",
-        post_fields=[d("al", "@al")]))
+        fields=[parent], cond=next4, post_cond=next4,
+        post_fields=[parent, d("al", "@al")]))
     a(W("g3", 0x03864662, "c26_planner", "call", expect="call 0x3864800",
         post_fields=cells(("qD6FF3F8", 0x0D6FF3F8, "q"))))
     a(W("g3", 0x0642E807, "shadowzcm_wrapper", expect="mov r14, qword ptr [rax]",
@@ -655,6 +662,16 @@ def spec() -> list[W]:
     # ---------------------------------------------------------------- g14 memory and backing
     for va in G14_CALLS:
         fields, post_fields = [], []
+        caller_filter = None
+        if va in (0x025D3512, 0x025D3538, 0x025D355E):
+            # Earlier row-180 users hit these same triplet instructions. The
+            # row-189 stage needs its actual parent, not a same-PC success.
+            parent = "poi(@rbp+8)"
+            caller_filter = f"(({parent} = ({G(0x03C58D84)})) or ({parent} = ({G(0x03C58E10)})))"
+            outer = q("parent_rva", f"{parent}-retail")
+            fields = [outer, d("root_count", "dwo(@rdi+8)"),
+                      d("root_stride_word", "wo(@rdi+0xc)"), q("root_backing", "poi(@rdi+0x18)")]
+            post_fields = [outer]
         if va == 0x014C9BB4:
             # This cut is shared by distinct scheduler roots. A single AL=1
             # cannot close all of them without the 014C9990 caller/recipe.
@@ -667,7 +684,7 @@ def spec() -> list[W]:
                            q("aux_slot", "poi(poi(@rbx+0x28)+0x18)")]
         budget = 4 if va == 0x014C9BB4 else 1
         a(W("g14", va, "resource_primitive_caller", "call", fields=fields, post_fields=post_fields,
-            budget=budget, post_budget=budget))
+            budget=budget, post_budget=budget, cond=caller_filter, post_cond=caller_filter))
     a(W("g14", 0x0847EC62, "heap_slab_claim", budget=4, expect="mov rax, qword ptr [rip",
         fields=[q("rbx", "@rbx"), d("r14d", "@r14d")] + cells(("qAAF1C00", 0x0AAF1C00, "q"))))
     a(W("g14", 0x0847ECCB, "heap_slab_rejoin", budget=4, expect="mov rax, qword ptr [rbp - 0x28]",
@@ -1117,7 +1134,7 @@ class Emitter:
             ret = w.site + ins.size
             rins = decode(self.elf, ret)
             pf = [q("rax", "@rax")] + list(w.post_fields)
-            self.emit_bp(w, ret, w.tag + "_ret", pf, w.post_budget, None, rins, "return")
+            self.emit_bp(w, ret, w.tag + "_ret", pf, w.post_budget, w.post_cond, rins, "return")
 
 
 PCM_BLOCK = r'''$$ g13 title PCM probe removed: its bp command does not parse under the condensed include and halted two runs.

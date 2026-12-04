@@ -24,6 +24,8 @@ const MIPS: usize = 0x0c36_c2bc;
 const WORK: usize = 0x12124;
 const TABLE_BYTES: u64 = 393_216;
 const MAX_MIPS: u32 = 6;
+const SETUP_FINGERPRINT: u64 = 0x56fb_549f_80f8_ed4d;
+const CLEAR_FINGERPRINT: u64 = 0x253e_892c_bac9_6fee;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 // Native but not recorded. Do not mark work or clear the pending byte.
@@ -105,7 +107,7 @@ fn select_programs(
             0xf435_a83b,
             1,
             "terrain_virtual_texture:CS_ClearFeedbackSetup_a61cfee3_Wrapped",
-            0x56fb_549f_80f8_ed4d,
+            SETUP_FINGERPRINT,
         )?,
         clear: resolve(
             indirection,
@@ -113,7 +115,7 @@ fn select_programs(
             0x2971_3f23,
             0,
             "terrain_indirection_texture:CS_ClearIndirection_4ae24fe1_Wrapped",
-            0x253e_892c_bac9_6fee,
+            CLEAR_FINGERPRINT,
         )?,
     })
 }
@@ -359,10 +361,10 @@ pub(crate) fn prebuild(
         let format = unsafe {
             instance.get_physical_device_format_properties(physical, vk::Format::R16_UINT)
         };
-        let clear_count = if format
+        let storage_image = format
             .optimal_tiling_features
-            .contains(vk::FormatFeatureFlags::STORAGE_IMAGE)
-        {
+            .contains(vk::FormatFeatureFlags::STORAGE_IMAGE);
+        let clear_count = if storage_image {
             MAX_MIPS
                 .min(limits.max_per_stage_descriptor_storage_images)
                 .min(limits.max_descriptor_set_storage_images)
@@ -376,6 +378,25 @@ pub(crate) fn prebuild(
             .context("terrain pipelines poisoned")?;
         ensure!(slot.is_none(), "terrain pipelines already prebuilt");
         *slot = Some(bank);
+        drop(slot);
+        if crate::startup_witness_trace::enabled() {
+            let tid = crate::startup_witness_trace::tid();
+            // A successful full-FXDB return also occurs after a prebuild error
+            // or when no R16_UINT clear variants could be made. Log what this
+            // device actually published, not the catalog return or a dispatch.
+            crate::startup_witness_trace::emit(
+                "g6",
+                0x0654_D2A0,
+                "terrain_prebuild_bank",
+                format_args!(
+                    "tid={tid:x} device={:#x} setup={SETUP_FINGERPRINT:016x} clear={CLEAR_FINGERPRINT:016x} r16_storage_image={} clear_variants={clear_count} storage_limits={}/{}",
+                    vk::Handle::as_raw(device.handle()),
+                    u8::from(storage_image),
+                    limits.max_per_stage_descriptor_storage_images,
+                    limits.max_descriptor_set_storage_images,
+                ),
+            );
+        }
         Ok(())
     })
 }
