@@ -599,6 +599,38 @@ pub(crate) fn native_pass_key(image: usize, pass: usize) -> Option<u64> {
     Some(h.finish().max(1))
 }
 
+/// r54-p7: registry name, readiness and stage identity of a published `+C60` compute entry
+/// (a Rust `StageReadiness` address, or its zeroed shell for stubbed effects). Title code
+/// passes these to the renderer context interface (`+0x68` set stage `002266F0`); the
+/// interface's `+0x90` / `+0x168` bodies read `[stage+0xF6]`, `[stage+0x108]` and the stock
+/// resource tables, which a native entry does not have. The bool is true for a zeroed stage
+/// shell (`retain_effect_stubbed_with`), false for a Rust `StageReadiness` address. No guest
+/// dereference.
+pub(crate) fn native_compute_stage(
+    image: usize,
+    stage: usize,
+) -> Option<(&'static str, Arc<EffectReadiness>, StageId, bool)> {
+    if image == 0 || stage == 0 {
+        return None;
+    }
+    let owner = OWNER.lock().ok()?;
+    for ((base, name), tables) in &owner.effects {
+        if *base != image {
+            continue;
+        }
+        let Some(k) = tables.stages[COMPUTE].iter().position(|&p| p == stage) else {
+            continue;
+        };
+        if k == 0 {
+            continue;
+        }
+        let effect = tables.ready.effects().iter().find(|e| e.ordinal == tables.effect)?;
+        let id = *effect.local_stages[COMPUTE].get(k - 1)?;
+        return Some((name, Arc::clone(&tables.ready), id, !tables.stubs.is_empty()));
+    }
+    None
+}
+
 /// Name an owned effect object was registered under (no guest dereference).
 pub(crate) fn owned_effect_name(image: usize, effect: usize) -> Option<&'static str> {
     let owner = OWNER.lock().ok()?;
