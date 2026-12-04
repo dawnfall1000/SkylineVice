@@ -375,6 +375,10 @@ const GRID_CALLER: usize = 0x0643_d87d;
 struct Grid {
     shell: usize,
     roots: [Arc<OwnedBuffer>; 3],
+    /// Persistent coherent host mapping of each root (the `+18h` CPU pointer of its engine record).
+    hosts: [usize; 3],
+    /// Engine root records published into `[shell+8*i]` (r51-s1, `startup_row181_grid_roots.rs`).
+    records: Option<[usize; 3]>,
     aliases: Option<[GridRange; 3]>,
 }
 
@@ -392,6 +396,23 @@ impl GridRange {
 }
 
 static GRIDS: Mutex<BTreeMap<usize, Grid>> = Mutex::new(BTreeMap::new());
+
+/// Ring snapshot for the `0354B085` readback gate. `busy` counts clones beyond the owner's own
+/// (`roots` + published `aliases`): a recording retains a `GridRange` until its frame retires.
+pub(crate) fn grid_ring(image: usize) -> Result<Option<crate::startup_row181_grid_roots::GridRing>> {
+    let state = GRIDS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("grid lock poisoned"))?;
+    Ok(state.get(&image).map(|owner| {
+        let baseline = 1 + usize::from(owner.aliases.is_some());
+        crate::startup_row181_grid_roots::GridRing {
+            shell: owner.shell,
+            hosts: owner.hosts,
+            records: owner.records,
+            busy: owner.roots.each_ref().map(|root| Arc::strong_count(root) > baseline),
+        }
+    }))
+}
 
 pub(crate) fn terrain_grid_ranges(image: usize, shell: usize) -> Result<Option<[GridRange; 3]>> {
     let state = GRIDS
@@ -454,6 +475,11 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
             grid.aliases = Some(grid.roots.each_ref().map(|root| GridRange {
                 buffer: root.clone(),
             }));
+            // r51-s1: engine-shaped root records over the native mappings, so the per-frame stock
+            // readback lock `0354B085 -> 0133CA50 -> 0133D230` and teardown `053B9DD0` run unchanged.
+            grid.records = Some(unsafe {
+                crate::startup_row181_grid_roots::publish_roots(image, shell, grid.hosts)?
+            });
             return Ok(1);
         }
         ensure!(
@@ -482,32 +508,24 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
         );
         // The title clears this actual seed global immediately before construction.
         let seed = unsafe { std::slice::from_raw_parts(source as *const u8, GRID_BYTES) };
+        // Each slot is GPU-written (0354AE19) and CPU-read back (0354B0BE): host-visible, persistently
+        // mapped and coherent so the engine record's `+18h` pointer stays valid for the shell's lifetime.
         let roots = with_startup_device(|instance, physical, device| {
-            Ok([
-                Arc::new(initialized_buffer(
+            let slot = || -> Result<(Arc<OwnedBuffer>, usize)> {
+                let mut buffer = initialized_buffer(
                     instance,
                     physical,
                     device,
                     seed,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
-                )?),
-                Arc::new(initialized_buffer(
-                    instance,
-                    physical,
-                    device,
-                    seed,
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                )?),
-                Arc::new(initialized_buffer(
-                    instance,
-                    physical,
-                    device,
-                    seed,
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                )?),
-            ])
+                )?;
+                let host = unsafe { buffer.map_coherent()? } as usize;
+                Ok((Arc::new(buffer), host))
+            };
+            let (a, b, c) = (slot()?, slot()?, slot()?);
+            Ok(([a.0, b.0, c.0], [a.1, b.1, c.1]))
         });
-        let roots = match roots {
+        let (roots, hosts) = match roots {
             Ok(roots) => roots,
             Err(err) => {
                 eprintln!("[arena] row 181 terrain grid allocation: {err:#}");
@@ -519,6 +537,8 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
             Grid {
                 shell,
                 roots,
+                hosts,
+                records: None,
                 aliases: None,
             },
         );

@@ -104,6 +104,7 @@ from installers.sched.attach_ps5_row181_indices import EXPORTS as ROW181_INDICES
 from installers.sched.attach_ps5_row181_vertices import EXPORTS as ROW181_VERTICES, install_row181_vertices
 from installers.sched.attach_ps5_row181_terrain_ped import EXPORTS as ROW181_TERRAIN_PED, install_row181_terrain_ped
 from installers.sched.attach_ps5_row181_rest import EXPORTS as ROW181_REST, install_row181_rest
+from installers.sched.attach_ps5_row181_grid_readback import EXPORTS as ROW181_GRID_READBACK, install_row181_grid_readback
 from installers.sched.attach_ps5_row181_terrain_consumers import EXPORTS as ROW181_TERRAIN_CONSUMERS, install_row181_terrain_consumers
 from installers.sched.attach_ps5_row181_river import EXPORTS as ROW181_RIVER, install_row181_river
 from installers.sched.attach_ps5_row189_vfx_vbuffer import EXPORTS as ROW189_VFX_VBUFFER, install_row189_vfx_vbuffer
@@ -629,7 +630,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
         + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_PH_G1 + ROW180_SCALED_TARGETS
         + ROW180_HAIR_GLOBAL_BUFFERS + ROW180_HAIR_KEY_BANKS
-        + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED + ROW181_REST + ROW181_TERRAIN_CONSUMERS + ROW181_RIVER
+        + ROW180_SUBSURFACE_BUFFERS + ROW181_INDICES + ROW181_VERTICES + ROW181_TERRAIN_PED + ROW181_REST + ROW181_GRID_READBACK + ROW181_TERRAIN_CONSUMERS + ROW181_RIVER
         + ROW189_VFX_VBUFFER + ROW189_VISIBILITY_ATTACHMENT + ROW189_REST + ROW189_READERS
         + ROW180_NESTED_SUBSURFACE + ROW180_PH_G4 + ROW180_SUBSURFACE_HALF + ROW180_PH_G3 + ROW180_PH_G5 + ROW180_PH_G2 + ROW180_TAILB + ROW180_BB_READERS
         + ROW180_COMPUTE_GRAPH + ROW180_HAIR_RECIPES
@@ -4762,6 +4763,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_vertices(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_terrain_ped(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_row181_grid_readback(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_terrain_consumers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_river(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_vfx_vbuffer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
