@@ -790,6 +790,16 @@ fn build_pipeline(
         let multisample = vk::PipelineMultisampleStateCreateInfo::default()
             .rasterization_samples(vk::SampleCountFlags::TYPE_1)
             .sample_mask(&sample_mask);
+        // r51-s9: every registry Program is hand-lowered today; an sv-shader arm
+        // must return ShaderOrigin::SvShader here so its sample contract is checked.
+        if let Err(error) = crate::startup_sv_pixel_binding::check_rasterization(
+            &[crate::startup_sv_pixel_binding::ShaderOrigin::Hand("startup_reader_pipelines::Program::lower")],
+            multisample.rasterization_samples,
+        ) {
+            device.destroy_shader_module(fs, None);
+            device.destroy_shader_module(vs, None);
+            return Err(error);
+        }
         let blends = [blend];
         let color_blend = vk::PipelineColorBlendStateCreateInfo::default()
             .attachments(&blends)

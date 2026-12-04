@@ -675,6 +675,14 @@ impl UiMaterialPipeline {
         program: &UiMaterialProgram<'_>,
         lower: impl FnOnce(&UiMaterialProgram<'_>) -> Result<[Vec<u32>; 2]>,
     ) -> Result<Self> {
+        // r51-s9: hand-lowered modules carry no sv-shader single-sample contract;
+        // the check keeps this build site on the shared bind rule.
+        unsafe {
+            crate::startup_sv_pixel_binding::check_create_info(
+                &[crate::startup_sv_pixel_binding::ShaderOrigin::Hand("startup_ui_material::lower_ui_program")],
+                &state,
+            )
+        }?;
         let [vertex, fragment] = lower(program)?;
         let create_shader = |code: &[u32]| unsafe {
             device

@@ -113,7 +113,9 @@ fn lower(db: &EffectReadiness, variant: &StageVariant) -> Result<Lowered> {
         scratch_dwords_per_thread: u32::from(m.scratch_dwords_per_thread),
     });
     let opts = Options::default();
-    sv_shader::lower(
+    // r51-s9: stock options first; a refused pixel stage retries as the r49-p3
+    // single-sample variant, whose contract `prepare_graphics` enforces.
+    crate::startup_sv_pixel_binding::lower_stage_input(
         &StageInput {
             key: StageKey {
                 family: id.family,
@@ -430,6 +432,15 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
         let Link::Graphics(vs, ps) = stages.link else {
             bail!("expected a Weathering graphics recipe");
         };
+        // r51-s9: a single-sample-contract module binds only to a pipeline whose
+        // fixed rasterizationSamples is 1 (handoff-r49-int.md decision 2).
+        let origins: Vec<_> = stages
+            .stages
+            .iter()
+            .map(|lowered| crate::startup_sv_pixel_binding::ShaderOrigin::SvShader(lowered.clone()))
+            .collect();
+        unsafe { crate::startup_sv_pixel_binding::check_create_info(&origins, &fixed) }
+            .with_context(|| format!("Weathering {recipe:?} pipeline sample count"))?;
         let key = PipelineKey::Graphics(recipe, vs, ps, state);
         if let Some(found) = self.pipelines.get(&key) {
             return Ok(found.clone());

@@ -1,0 +1,273 @@
+//! Host bind contract for sv-shader modules at graphics pipeline build sites
+//! (r51-s9; handoff-r49-int.md "Parent decisions" 2).
+//!
+//! `sv_shader::Options::single_sample_adjust_ballot` (r49-p3, `quadadj`) erases
+//! the proven `SampleId & 1` quad ballot of an `_a` sampler's dword 3. The
+//! result is exact only when `rasterizationSamples == 1`, and the lowerer
+//! reports it through `Lowered::single_sample_contract`. The arena host has no
+//! single bind choke point, so every graphics pipeline build site names the
+//! origin of its modules ([`ShaderOrigin`]) and calls [`check_rasterization`]
+//! (or [`check_create_info`]) next to its multisample state. A per-program
+//! hand lowerer carries no contract. An sv-shader module is checked against the
+//! exact sample count of the pipeline it is bound to. That pipeline must not
+//! leave `rasterizationSamples` dynamic.
+//!
+//! Lowering policy ([`lower_stage_input`]): the stock options run first,
+//! and their output is exact for any sample count. The single-sample variant
+//! is tried only when the stock lowering refuses a pixel stage. This means
+//! adopting the helper cannot regress a stage that already lowers, and the
+//! contract appears only where it is needed.
+//!
+//! [`HAND_LOWERED`] and [`shadow_lower`] are the audit of the passes that still
+//! use per-program hand lowerers. The audit runs only on the CPU, off the
+//! frame path. For each pass it lowers the same mounted stages through
+//! sv-shader and reports the reflected ABI that a native binder would have to
+//! fill. A pass whose stages lower here still needs that binder before it can
+//! be routed: it has to join each sv-shader `ResourcePath` (user SGPR, pointer
+//! chain, byte) to the engine slot that feeds the same user-data dword
+//! (`startup_reader_draws::SlotKey::dword`). None of the build sites has that
+//! join yet. See `target/handoff-r51-s9.md`.
+#![allow(dead_code)]
+
+use anyhow::{Context, Result, anyhow, ensure};
+use ash::vk;
+use std::sync::Arc;
+use sv_shader::{Lowered, Options, Stage, StageInput};
+
+use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+
+/// Where a pipeline's shader modules came from.
+#[derive(Clone, Debug)]
+pub(crate) enum ShaderOrigin {
+    /// Per-program hand lowerer (named for the audit). No sv-shader contract.
+    Hand(&'static str),
+    /// sv-shader output; its `single_sample_contract` is enforced.
+    SvShader(Arc<Lowered>),
+}
+
+impl ShaderOrigin {
+    pub(crate) fn single_sample_contract(&self) -> bool {
+        matches!(self, ShaderOrigin::SvShader(lowered) if lowered.single_sample_contract)
+    }
+}
+
+/// `VkSampleCountFlagBits` -> sample count. Exactly one bit must be set.
+pub(crate) fn sample_count(samples: vk::SampleCountFlags) -> Result<u32> {
+    let raw = samples.as_raw();
+    ensure!(
+        raw.is_power_of_two() && raw <= vk::SampleCountFlags::TYPE_64.as_raw(),
+        "rasterizationSamples {samples:?} is not a single sample count"
+    );
+    Ok(raw)
+}
+
+/// Enforce every sv-shader module's single-sample contract against the
+/// pipeline's `rasterizationSamples`. Hand-lowered modules pass unchanged.
+pub(crate) fn check_rasterization(origins: &[ShaderOrigin], samples: vk::SampleCountFlags) -> Result<()> {
+    let count = sample_count(samples)?;
+    for origin in origins {
+        if let ShaderOrigin::SvShader(lowered) = origin {
+            lowered.check_rasterization_samples(count)?;
+        }
+    }
+    Ok(())
+}
+
+/// [`check_rasterization`] for a fully built create info. This also refuses a
+/// contract module when `rasterizationSamples` is dynamic, because the
+/// pipeline then fixes no sample count.
+///
+/// # Safety
+/// The `p_multisample_state` and `p_dynamic_state` pointers in `info`, and the
+/// dynamic-state array, must be valid or null.
+pub(crate) unsafe fn check_create_info(origins: &[ShaderOrigin], info: &vk::GraphicsPipelineCreateInfo<'_>) -> Result<()> {
+    if !info.p_dynamic_state.is_null() && origins.iter().any(ShaderOrigin::single_sample_contract) {
+        let dynamic = unsafe { &*info.p_dynamic_state };
+        let states = if dynamic.p_dynamic_states.is_null() || dynamic.dynamic_state_count == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(dynamic.p_dynamic_states, dynamic.dynamic_state_count as usize) }
+        };
+        ensure!(
+            !states.contains(&vk::DynamicState::RASTERIZATION_SAMPLES_EXT),
+            "single-sample sv-shader module bound to a pipeline with dynamic rasterizationSamples"
+        );
+    }
+    ensure!(!info.p_multisample_state.is_null(), "graphics pipeline without multisample state");
+    let samples = unsafe { (*info.p_multisample_state).rasterization_samples };
+    check_rasterization(origins, samples)
+}
+
+/// Lower a stage, using the stock options first. If a pixel stage is refused,
+/// retry it once as the r49-p3 single-sample variant, which may carry
+/// `single_sample_contract`. The error message keeps both refusals.
+pub(crate) fn lower_stage_input(input: &StageInput<'_>, options: &Options) -> Result<Lowered> {
+    match sv_shader::lower(input, options) {
+        Ok(lowered) => Ok(lowered),
+        Err(stock) if input.stage == Stage::Pixel && !options.single_sample_adjust_ballot => {
+            let adjusted = Options { single_sample_adjust_ballot: true, ..options.clone() };
+            sv_shader::lower(input, &adjusted)
+                .map_err(|single| anyhow!("{stock:#}; single-sample variant: {single:#}"))
+        }
+        Err(stock) => Err(stock),
+    }
+}
+
+/// [`lower_stage_input`] for one stage of a mounted pass. The pixel stage uses
+/// the pass's linked interpolants.
+pub(crate) fn lower_pass_stage(readiness: &EffectReadiness, pass: &PassStages, id: StageId) -> Result<Lowered> {
+    let input = sv_shader::fxdb::pass_stage_input(readiness, pass, id)?;
+    lower_stage_input(&input, &Options::default())
+}
+
+// ------------------------------------------------------------------- audit
+
+/// A pass whose live pipeline still uses a per-program hand lowerer.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HandPass {
+    /// Hand lowerer and the pipeline build site(s) that consume it.
+    pub owner: &'static str,
+    pub effect: &'static str,
+    pub technique: &'static str,
+    /// `(family, ordinal)` of the stages the hand lowerer replaces.
+    pub stages: &'static [(u8, u32)],
+    /// Reached by the current menu path (startup -> menu frame).
+    pub menu_path: bool,
+}
+
+/// Families: 0 vertex/primitive, 1 pixel, 5 compute (`StageId::family`).
+pub(crate) const HAND_LOWERED: &[HandPass] = &[
+    HandPass { owner: "startup_ui_material::lower_ui_program (startup_ui_draw UiMaterialPipeline::create; startup_menu_providers Kind::SfSolid; startup_reader_pipelines Program::SfSolid)",
+        effect: "scaleform_shaders_base_text", technique: "SF_Solid", stages: &[(0, 188), (1, 187)], menu_path: true },
+    HandPass { owner: "startup_ui_material::lower_ui_program (startup_ui_draw; startup_menu_providers Kind::SfTex; startup_reader_pipelines Program::SfTex)",
+        effect: "scaleform_shaders_base", technique: "SF_TexTG", stages: &[(0, 42), (1, 87)], menu_path: true },
+    HandPass { owner: "startup_ui_menu_lower Variant::Vertex (startup_menu_providers Kind::SfVertex)",
+        effect: "scaleform_shaders_base", technique: "SF_VertexEAlpha", stages: &[(0, 54), (1, 119)], menu_path: true },
+    HandPass { owner: "startup_ui_menu_lower Variant::Batch (startup_menu_providers Kind::SfBatch)",
+        effect: "scaleform_shaders_base2", technique: "SF_BatchVertexCxformEAlpha", stages: &[(0, 106), (1, 127)], menu_path: true },
+    HandPass { owner: "startup_ui_menu_lower Variant::Dither (startup_menu_providers Kind::SfDither)",
+        effect: "scaleform_shaders_base", technique: "SF_TexTGCxformEAlphaDither", stages: &[(0, 48), (1, 103)], menu_path: true },
+    HandPass { owner: "sv_frame::startup_callback_render::lower_program (ProgressPipeline: startup_ui_composite fade, startup callback; startup_menu_providers Kind::Im; startup_reader_pipelines Program::ImDefaultPosCpv)",
+        effect: "im", technique: "default_pos_cpv", stages: &[(0, 7), (1, 14)], menu_path: true },
+    HandPass { owner: "startup_composition (technique 91 / pass 92, rect-list with VS positions in push constants)",
+        effect: "im", technique: "#91", stages: &[(0, 3), (1, 74)], menu_path: true },
+    HandPass { owner: "startup_ui_prepass_shader::lower_blit_colour (sv_frame startup_regular_blit, mode 15)",
+        effect: "im", technique: "CS_BLIT_COLOUR", stages: &[(0, 4), (1, 33)], menu_path: true },
+    HandPass { owner: "startup_weathering_fullscreen (VS_Common for Weathering #1/#2; the pixel stages already use sv-shader in startup_weathering_recipes)",
+        effect: "weathering", technique: "Weathering", stages: &[(0, 303)], menu_path: false },
+    HandPass { owner: "startup_ambient_sky (own RDNA2 decoder + SPIR-V; SkyClassified16/32/64/128)",
+        effect: "ambient_map", technique: "SkyClassified", stages: &[(5, 20), (5, 21), (5, 22), (5, 23)], menu_path: false },
+    HandPass { owner: "startup_shadow_depth_copy (computeDepthCopy variations 0/1)",
+        effect: "shadowSmartBlit", technique: "computeDepthCopy", stages: &[(5, 1335), (5, 1336)], menu_path: false },
+    HandPass { owner: "startup_weathering_args (generator 5-3147 / reset 5-3148)",
+        effect: "weathering", technique: "Weathering", stages: &[(5, 3147), (5, 3148)], menu_path: false },
+];
+
+/// Reflected sv-shader ABI of one stage, as a native binder must fill it.
+#[derive(Clone, Debug)]
+pub(crate) struct ShadowAbi {
+    pub stage: StageId,
+    pub push_dwords: u32,
+    /// `set:binding kind source` per descriptor.
+    pub descriptors: Vec<String>,
+    pub vertex_fetches: usize,
+    pub single_sample_contract: bool,
+    pub spirv_words: usize,
+}
+
+#[derive(Debug)]
+pub(crate) struct ShadowRow {
+    pub pass: HandPass,
+    /// One result per hand-lowered stage, in `pass.stages` order.
+    pub stages: Vec<Result<ShadowAbi, String>>,
+}
+
+impl ShadowRow {
+    /// sv-shader lowers every stage the hand lowerer replaces.
+    pub(crate) fn lowers(&self) -> bool {
+        self.stages.iter().all(Result::is_ok)
+    }
+}
+
+/// Find the mounted pass of `effect` that links `id`. The pixel stage's
+/// interpolants are needed to lower it.
+fn pass_of<'a>(readiness: &'a EffectReadiness, effect: &str, id: StageId) -> Result<&'a PassStages> {
+    let entry = readiness.effect(effect).with_context(|| format!("effect {effect} is not mounted"))?;
+    for technique in &entry.techniques {
+        for variation in 0..technique.passes.len() {
+            let Some(pass) = entry.pass(technique.ordinal, variation) else { continue };
+            let links = match &pass.stages {
+                PassStages::Graphics { vertex, fragment, .. } => *vertex == id || *fragment == Some(id),
+                PassStages::Compute(stage) => *stage == id,
+                PassStages::Unlowered(_) => false,
+            };
+            if links {
+                return Ok(&pass.stages);
+            }
+        }
+    }
+    Err(anyhow!("no {effect} pass links stage {}-{}", id.family, id.ordinal))
+}
+
+fn shadow_stage(readiness: &EffectReadiness, effect: &str, id: StageId) -> Result<ShadowAbi> {
+    let pass = pass_of(readiness, effect, id)?;
+    let lowered = lower_pass_stage(readiness, pass, id)?;
+    Ok(ShadowAbi {
+        stage: id,
+        push_dwords: lowered.push.dwords,
+        descriptors: lowered
+            .descriptors
+            .iter()
+            .map(|d| format!("{}:{} {:?} {}{}", d.set, d.binding, d.kind, d.source.key(), if d.writable { " rw" } else { "" }))
+            .collect(),
+        vertex_fetches: lowered.vertex_fetches.len(),
+        single_sample_contract: lowered.single_sample_contract,
+        spirv_words: lowered.spirv.len(),
+    })
+}
+
+/// Lower every hand-lowered stage through sv-shader (CPU only). This is a
+/// development census and is never called on the frame path.
+pub(crate) fn shadow_lower(readiness: &EffectReadiness) -> Vec<ShadowRow> {
+    HAND_LOWERED
+        .iter()
+        .map(|pass| ShadowRow {
+            pass: *pass,
+            stages: pass
+                .stages
+                .iter()
+                .map(|&(family, ordinal)| {
+                    shadow_stage(readiness, pass.effect, StageId { family, ordinal }).map_err(|e| format!("{e:#}"))
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_count_accepts_single_bits_only() {
+        assert_eq!(sample_count(vk::SampleCountFlags::TYPE_1).unwrap(), 1);
+        assert_eq!(sample_count(vk::SampleCountFlags::TYPE_4).unwrap(), 4);
+        assert!(sample_count(vk::SampleCountFlags::TYPE_1 | vk::SampleCountFlags::TYPE_4).is_err());
+        assert!(sample_count(vk::SampleCountFlags::empty()).is_err());
+    }
+
+    #[test]
+    fn hand_origins_carry_no_contract() {
+        let hand = [ShaderOrigin::Hand("fixture")];
+        assert!(check_rasterization(&hand, vk::SampleCountFlags::TYPE_8).is_ok());
+        assert!(!hand[0].single_sample_contract());
+    }
+
+    #[test]
+    fn audit_table_is_well_formed() {
+        for pass in HAND_LOWERED {
+            assert!(!pass.stages.is_empty(), "{}", pass.owner);
+            assert!(pass.stages.iter().all(|&(family, _)| matches!(family, 0 | 1 | 5)), "{}", pass.owner);
+        }
+    }
+}
