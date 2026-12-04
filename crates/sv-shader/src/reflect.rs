@@ -363,6 +363,36 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
     }
 }
 
+/// Number of source operand fields a VOP3 / VOP3P instruction really reads. The unused trailing fields of a
+/// two- or one-source encoding are zero in compiler output, and field value 0 is `s0`: counting them would make
+/// every VOP3 `v_mul_lo_u32 v, a, b` a numeric read of `s0` (the first dword of a freshly loaded T#/V#).
+/// Unknown forms keep the conservative three.
+fn vop3_source_count(i: &Inst) -> usize {
+    let (op, name) = (i.op, i.name);
+    if i.enc == Enc::VOP3P {
+        // packed math: only the multiply-add, fma, dot and mix families carry a third source
+        return if name.is_empty() || ["mad", "fma", "dot", "mix"].iter().any(|k| name.contains(k)) { 3 } else { 2 };
+    }
+    match op {
+        // VOPC promoted to VOP3 (includes v_cmp_class_*)
+        0x000..=0x0ff => 2,
+        // VOP2 promoted to VOP3; carry-in / mask forms use `src2`
+        0x100..=0x13f => {
+            if name.is_empty() || ["cndmask", "addc", "subb"].iter().any(|k| name.contains(k)) { 3 } else { 2 }
+        }
+        // VOP1 promoted to VOP3
+        0x180..=0x1ff => 1,
+        // VOP3-only two-source forms
+        _ => {
+            const TWO: &[&str] = &[
+                "v_mul_lo", "v_mul_hi", "v_ldexp", "v_lshlrev", "v_lshrrev", "v_ashrrev", "v_add_f64", "v_mul_f64",
+                "v_min_f64", "v_max_f64", "v_bfm", "v_mbcnt", "v_cvt_pkrtz", "v_cvt_pknorm", "v_cvt_pk_u16", "v_cvt_pk_i16", "v_readlane", "v_writelane", "v_trig_preop",
+            ];
+            if TWO.iter().any(|p| name.starts_with(p)) { 2 } else { 3 }
+        }
+    }
+}
+
 /// SGPR sources read as *values* (not as memory-instruction bases): numeric uses of scalar-load dwords.
 fn value_reads(i: &Inst, out: &mut Vec<u32>) {
     let w = i.w[0];
@@ -401,7 +431,7 @@ fn value_reads(i: &Inst, out: &mut Vec<u32>) {
             }
         }
         Enc::VOP3 | Enc::VOP3P => {
-            for k in 0..3 {
+            for k in 0..vop3_source_count(i) {
                 let s = i.vop3_src_raw(k);
                 if s < 128 {
                     push(s, 1);
@@ -1355,11 +1385,11 @@ mod tests {
         // clamp x = 2 (clamp to last texel), y = 0, z = 6; aniso ratio 2 (4x); compare func 3;
         let w0 = 2 | (0 << 3) | (6 << 6) | (2 << 9) | (3 << 12);
         let w2 = (1 << 20) | (1 << 22) | (2 << 26) | 0x100; // bilinear, linear mips, bias +1.0
-        let d = SamplerDesc::from_words([w0, (4 << 12) | 0x080, w2, 2 << 30]);
+        let d = SamplerDesc::from_words([w0, (1024 << 12) | 0x080, w2, 2 << 30]); // MIN_LOD 0x080, MAX_LOD 1024: 4.8 fixed point at bits 0..11 / 12..23 (KytyPS5 shaderBindings.h)
         let p = d.params(false, false);
         assert_eq!((p.address, p.mag_filter, p.min_filter, p.mipmap_mode), ([2, 0, 3], 1, 1, 1));
         assert_eq!((p.compare_op, p.mip_lod_bias, p.border_color), (3, 1.0, 4));
-        assert_eq!((p.min_lod, p.max_lod), (0.5, 4.0 * 4096.0 / 256.0));
+        assert_eq!((p.min_lod, p.max_lod), (0.5, 4.0));
         assert!(p.anisotropy.is_none());
     }
 

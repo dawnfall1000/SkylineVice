@@ -1,8 +1,8 @@
 //! Connect the shared memory semantics to the general SPIR-V emitter.
 use super::lower::{BinOp, Cmp, Emit, FOp, ImageReq, LdsRmw, Lowerer};
-use super::model::{AtomicOp, DsAtomic, DsKind, MemEnc, MemInst};
-use crate::api::{DescKind, Stage};
-use crate::builder::{deco, op, sc};
+use super::model::{AddrComp, AtomicOp, DsAtomic, DsKind, ImageKind, MemEnc, MemInst, SampleMods, SpvDim};
+use crate::api::{Comp, DescKind, ImageDim as ApiDim, Stage};
+use crate::builder::{Builder, cap, deco, op, sc};
 use crate::ctx::Ctx;
 use crate::decode::{Enc, Inst, Program, src9};
 use crate::handlers::InstLower;
@@ -19,6 +19,64 @@ struct State {
     reflection: Reflection,
     buffers: Vec<Option<u32>>,
     strides: Vec<Option<u32>>,
+    images: Vec<Option<ImgVar>>,
+    samplers: Vec<Option<u32>>,
+}
+
+/// A declared image binding (set 0). Typed-view contract: the engine binds a view whose numeric class is `comp`;
+/// the format itself is not part of the shader (`Unknown` image format, formatless storage access).
+#[derive(Clone, Copy)]
+struct ImgVar {
+    var: u32,
+    /// `OpTypeImage` id.
+    ty: u32,
+    comp: Comp,
+    /// Dimension and arrayness of the *descriptor* (a cube storage binding is declared as a 2D array).
+    dim: ApiDim,
+    arrayed: bool,
+    ms: bool,
+    storage: bool,
+}
+
+fn spv_dim(d: ApiDim) -> u32 {
+    match d {
+        ApiDim::D1 => 0,
+        ApiDim::D2 => 1,
+        ApiDim::D3 => 2,
+        ApiDim::Cube => 3,
+    }
+}
+
+fn comp_ty(b: &Builder, c: Comp) -> u32 {
+    match c {
+        Comp::Float => b.t_f32,
+        Comp::Uint => b.t_u32,
+        Comp::Sint => b.t_i32,
+    }
+}
+
+/// u32 bit pattern -> the binding's component class.
+fn to_comp(b: &mut Builder, c: Comp, x: u32) -> u32 {
+    match c {
+        Comp::Float => b.tf(x),
+        Comp::Uint => x,
+        Comp::Sint => {
+            let t = b.t_i32;
+            b.bitcast(t, x)
+        }
+    }
+}
+
+/// Component of the binding's class -> u32 bit pattern.
+fn from_comp(b: &mut Builder, c: Comp, x: u32) -> u32 {
+    match c {
+        Comp::Float => b.tu(x),
+        Comp::Uint => x,
+        Comp::Sint => {
+            let t = b.t_u32;
+            b.bitcast(t, x)
+        }
+    }
 }
 
 fn encoding(i: &Inst) -> Option<MemEnc> {
@@ -47,28 +105,82 @@ impl InstLower for Memory {
             return Ok(());
         }
         let reflection = reflect(prog, cx.input, &Default::default())?;
-        let mut buffers = vec![None; reflection.bindings.len()];
-        let mut strides = vec![None; reflection.bindings.len()];
+        let nb = reflection.bindings.len();
+        let mut buffers = vec![None; nb];
+        let mut strides = vec![None; nb];
+        let mut images = vec![None; nb];
+        let mut samplers = vec![None; nb];
+        // Reflection binding `n` must be descriptor binding `n`: bindings that are not declared here must not
+        // precede declared ones.
+        let mut declared: Vec<Option<u32>> = vec![None; nb];
         for (n, binding) in reflection.bindings.iter().enumerate() {
             let desc = binding.origin.to_path();
-            // Other descriptor types require native view/format contracts. Never substitute
-            // a word buffer for an image or pick a format based on the console encoding.
-            if binding.kind != DescKind::StorageBuffer || desc.dynamic {
+            if desc.dynamic {
                 continue;
             }
-            let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| {
-                let arr = b.runtime_array(b.t_u32, 4);
-                let block = b.struct_ty(&[arr]);
-                b.decorate(block, deco::BLOCK, &[]);
-                b.member_decorate(block, 0, deco::OFFSET, &[0]);
-                b.global_var(sc::STORAGE_BUFFER, block)
-            });
-            if !binding.writable {
-                cx.b.decorate(var, deco::NON_WRITABLE, &[]);
+            match &binding.kind {
+                DescKind::StorageBuffer => {
+                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| {
+                        let arr = b.runtime_array(b.t_u32, 4);
+                        let block = b.struct_ty(&[arr]);
+                        b.decorate(block, deco::BLOCK, &[]);
+                        b.member_decorate(block, 0, deco::OFFSET, &[0]);
+                        b.global_var(sc::STORAGE_BUFFER, block)
+                    });
+                    if !binding.writable {
+                        cx.b.decorate(var, deco::NON_WRITABLE, &[]);
+                    }
+                    buffers[n] = Some(var);
+                    declared[n] = Some(slot);
+                    if binding.needs_stride {
+                        strides[n] = Some(cx.push_field(&format!("buffer_stride_{slot}"), 1));
+                    }
+                }
+                DescKind::SampledImage { dim, arrayed, ms, comp } => {
+                    let ct = comp_ty(&cx.b, *comp);
+                    // glslang convention: Depth = 1 for images sampled with depth compare
+                    let ty = cx.b.image(ct, spv_dim(*dim), u32::from(binding.compare), *arrayed, *ms, 1, 0);
+                    if *dim == ApiDim::D1 {
+                        cx.b.capability(cap::SAMPLED_1D);
+                    }
+                    cx.b.capability(cap::IMAGE_QUERY);
+                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, false, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: *ms, storage: false });
+                    declared[n] = Some(slot);
+                }
+                DescKind::StorageImage { dim, arrayed, comp } => {
+                    let ct = comp_ty(&cx.b, *comp);
+                    // Storage access to a cube goes through a 2D-array view (face / slice = array layer).
+                    let (sd, sa) = if *dim == ApiDim::Cube { (ApiDim::D2, true) } else { (*dim, *arrayed) };
+                    let ty = cx.b.image(ct, spv_dim(sd), 0, sa, false, 2, 0);
+                    if sd == ApiDim::D1 {
+                        cx.b.capability(cap::IMAGE_1D);
+                    }
+                    cx.b.capability(cap::IMAGE_QUERY);
+                    cx.b.capability(cap::STORAGE_IMAGE_READ_WITHOUT_FORMAT);
+                    cx.b.capability(cap::STORAGE_IMAGE_WRITE_WITHOUT_FORMAT);
+                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
+                    images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true });
+                    declared[n] = Some(slot);
+                }
+                DescKind::Sampler { .. } => {
+                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, false, |b| {
+                        let t = b.sampler();
+                        b.global_var(sc::UNIFORM_CONSTANT, t)
+                    });
+                    samplers[n] = Some(var);
+                    declared[n] = Some(slot);
+                }
+                // Typed texel buffers and uniform buffers need native view/format contracts (not lowered).
+                _ => {}
             }
-            buffers[n] = Some(var);
-            if binding.needs_stride {
-                strides[n] = Some(cx.push_field(&format!("buffer_stride_{slot}"), 1));
+        }
+        for (n, d) in declared.iter().enumerate() {
+            if let Some(slot) = d {
+                ensure!(
+                    *slot == n as u32,
+                    "descriptor binding {slot} would not match reflection binding {n} (an undeclared typed/uniform binding precedes it)"
+                );
             }
         }
         cx.scratch.insert(
@@ -77,6 +189,8 @@ impl InstLower for Memory {
                 reflection,
                 buffers,
                 strides,
+                images,
+                samplers,
             })),
         );
         Ok(())
@@ -390,10 +504,353 @@ impl Emit for Emitter<'_, '_> {
         self.atomic(sc::WORKGROUP, var, opcode, word, val, aux, pred)
     }
     fn image(&mut self, req: &ImageReq<u32>) -> Result<Vec<u32>> {
-        bail!(
-            "image binding {} has no verified typed view lowering for {:?}",
-            req.image,
-            req.inst.kind
-        )
+        let img = self
+            .state
+            .images
+            .get(req.image)
+            .copied()
+            .flatten()
+            .with_context(|| format!("image binding {} is not a declared image descriptor", req.image))?;
+        ensure!(!img.ms && !req.inst.dim.is_msaa(), "multisampled image access is not lowered");
+        let (d, a, _) = req.inst.dim.spv();
+        let same = matches!(
+            (d, img.dim),
+            (SpvDim::D1, ApiDim::D1) | (SpvDim::D2, ApiDim::D2) | (SpvDim::D3, ApiDim::D3) | (SpvDim::Cube, ApiDim::Cube)
+        );
+        ensure!(same && a == img.arrayed, "instruction dimension {:?} does not match the reflected descriptor", req.inst.dim);
+        match req.inst.kind {
+            ImageKind::Load { mip, pck: None } => self.img_load(req, &img, mip),
+            ImageKind::Store { mip, pck: false } => self.img_store(req, &img, mip),
+            ImageKind::Sample(m) => self.img_sample(req, &img, m),
+            ImageKind::Gather4(m) => self.img_gather(req, &img, m),
+            other => bail!("image operation {other:?} is not lowered"),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ images
+
+impl Emitter<'_, '_> {
+    fn addr_of(req: &ImageReq<u32>, c: AddrComp) -> Result<u32> {
+        req.addr
+            .iter()
+            .find(|(k, _)| *k == c)
+            .map(|(_, v)| *v)
+            .with_context(|| format!("image address component {c:?} missing"))
+    }
+
+    fn construct(&mut self, scalar_ty: u32, comps: &[u32]) -> u32 {
+        if comps.len() == 1 {
+            return comps[0];
+        }
+        let vt = self.cx.b.vec(scalar_ty, comps.len() as u32);
+        self.cx.b.emit(op::COMPOSITE_CONSTRUCT, vt, comps)
+    }
+
+    /// Integer texel coordinates `x, y, z/slice/face` of a load or store (cube: face = array layer).
+    fn int_coords(&mut self, req: &ImageReq<u32>) -> Result<Vec<u32>> {
+        (0..req.inst.dim.coords()).map(|k| Self::addr_of(req, AddrComp::Coord(k))).collect()
+    }
+
+    /// Selected result channels (`dmask` order) of a `vec4` texel, as u32 bit patterns.
+    fn pick(&mut self, comp: Comp, texel: u32, dmask: u8) -> Vec<(usize, u32)> {
+        let ct = comp_ty(&self.cx.b, comp);
+        let mut out = vec![];
+        for c in 0..4u32 {
+            if dmask >> c & 1 == 1 {
+                let x = self.cx.b.emit(op::COMPOSITE_EXTRACT, ct, &[texel, c]);
+                let u = from_comp(&mut self.cx.b, comp, x);
+                out.push((c as usize, u));
+            }
+        }
+        out
+    }
+
+    /// `true` when every coordinate is below the matching extent. `size` comes from the image query.
+    fn in_bounds(&mut self, coords: &[u32], size: u32) -> u32 {
+        let t = self.cx.b.t_u32;
+        let mut ok = self.cx.b.kbool(true);
+        for (k, c) in coords.iter().enumerate() {
+            let ext = if coords.len() == 1 { size } else { self.cx.b.emit(op::COMPOSITE_EXTRACT, t, &[size, k as u32]) };
+            let lt = self.cmp(Cmp::Ult, *c, ext);
+            ok = self.and_bool(ok, lt);
+        }
+        ok
+    }
+
+    fn uvec_ty(&mut self, n: usize) -> u32 {
+        let t = self.cx.b.t_u32;
+        if n == 1 { t } else { self.cx.b.vec(t, n as u32) }
+    }
+
+    /// Typed texel fetch/read with the hardware's out-of-range rule: lanes outside the image (or the mip chain)
+    /// read zero. `image_load` of a never-written descriptor is `OpImageFetch`; of a storage descriptor
+    /// `OpImageRead`.
+    fn img_load(&mut self, req: &ImageReq<u32>, img: &ImgVar, mip: bool) -> Result<Vec<u32>> {
+        let dmask = req.inst.dmask;
+        ensure!(dmask != 0, "image_load with an empty dmask");
+        if img.storage {
+            ensure!(!mip, "image_load_mip through a storage-image descriptor (a storage view has one mip level)");
+        } else {
+            ensure!(img.dim != ApiDim::Cube, "image_load on a cube descriptor needs a 2D-array storage view (OpImageFetch rejects Cube)");
+        }
+        let coords = self.int_coords(req)?;
+        let n = coords.len();
+        let tu = self.cx.b.t_u32;
+        let uv = self.uvec_ty(n);
+        let cvec = self.construct(tu, &coords);
+        let (var, ity, comp, storage) = (img.var, img.ty, img.comp, img.storage);
+
+        let mut inb = req.pred;
+        let mut lod = self.cx.b.ku(0);
+        if storage {
+            let im = self.cx.b.load(ity, var);
+            let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, uv, &[im]);
+            let ok = self.in_bounds(&coords, size);
+            inb = self.and_bool(inb, ok);
+        } else {
+            let im = self.cx.b.load(ity, var);
+            if mip {
+                let want = Self::addr_of(req, AddrComp::Lod)?;
+                let levels = self.cx.b.emit(op::IMAGE_QUERY_LEVELS, tu, &[im]);
+                let lod_ok = self.cmp(Cmp::Ult, want, levels);
+                let zero = self.cx.b.ku(0);
+                lod = self.sel(lod_ok, want, zero);
+                inb = self.and_bool(inb, lod_ok);
+            }
+            let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE_LOD, uv, &[im, lod]);
+            let ok = self.in_bounds(&coords, size);
+            inb = self.and_bool(inb, ok);
+        }
+
+        let zero = self.cx.b.ku(0);
+        let tmps: Vec<u32> = (0..4)
+            .map(|_| {
+                let v = self.cx.b.func_var(tu, None);
+                self.cx.b.store(v, zero);
+                v
+            })
+            .collect();
+        let ct = comp_ty(&self.cx.b, comp);
+        let vt = self.cx.b.vec(ct, 4);
+        let chans: Vec<usize> = (0..4).filter(|c| dmask >> c & 1 == 1).collect();
+        let _: Result<()> = self.cx.b.guarded(inb, |b| {
+            let im = b.load(ity, var);
+            let texel = if storage {
+                b.emit(op::IMAGE_READ, vt, &[im, cvec])
+            } else {
+                b.emit(op::IMAGE_FETCH, vt, &[im, cvec, 2, lod])
+            };
+            for &c in &chans {
+                let x = b.emit(op::COMPOSITE_EXTRACT, ct, &[texel, c as u32]);
+                let u = from_comp(b, comp, x);
+                b.store(tmps[c], u);
+            }
+            Ok(())
+        });
+        Ok(chans.iter().map(|&c| self.cx.b.load(tu, tmps[c])).collect())
+    }
+
+    /// Typed texel write of the `dmask` channels; the other channels keep their value (read-modify-write for a
+    /// partial mask, as the hardware masks channels). Out-of-range lanes drop the store.
+    fn img_store(&mut self, req: &ImageReq<u32>, img: &ImgVar, mip: bool) -> Result<Vec<u32>> {
+        let dmask = req.inst.dmask;
+        ensure!(dmask != 0, "image_store with an empty dmask");
+        ensure!(img.storage, "image_store through a descriptor that reflection did not classify as a storage image");
+        ensure!(!mip, "image_store_mip through a storage-image descriptor (a storage view has one mip level)");
+        ensure!(req.data.len() == dmask.count_ones() as usize, "image_store data/dmask mismatch");
+        let coords = self.int_coords(req)?;
+        let n = coords.len();
+        let tu = self.cx.b.t_u32;
+        let uv = self.uvec_ty(n);
+        let cvec = self.construct(tu, &coords);
+        let (var, ity, comp) = (img.var, img.ty, img.comp);
+        let im = self.cx.b.load(ity, var);
+        let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, uv, &[im]);
+        let ok = self.in_bounds(&coords, size);
+        let go = self.and_bool(req.pred, ok);
+        let ct = comp_ty(&self.cx.b, comp);
+        let vt = self.cx.b.vec(ct, 4);
+        let data = req.data.clone();
+        let _: Result<()> = self.cx.b.guarded(go, |b| {
+            let im = b.load(ity, var);
+            let old = if dmask == 0xf { None } else { Some(b.emit(op::IMAGE_READ, vt, &[im, cvec])) };
+            let mut next = 0;
+            let mut comps = vec![];
+            for c in 0..4u32 {
+                if dmask >> c & 1 == 1 {
+                    comps.push(to_comp(b, comp, data[next]));
+                    next += 1;
+                } else {
+                    comps.push(b.emit(op::COMPOSITE_EXTRACT, ct, &[old.expect("partial mask reads the texel"), c]));
+                }
+            }
+            let texel = b.emit(op::COMPOSITE_CONSTRUCT, vt, &comps);
+            b.emit_void(op::IMAGE_WRITE, &[im, cvec, texel]);
+            Ok(())
+        });
+        Ok(vec![])
+    }
+
+    /// `OpSampledImage` of the image binding and its sampler binding.
+    fn sampled(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<u32> {
+        let sidx = req.sampler.context("sampling instruction without a sampler binding")?;
+        let svar = self
+            .state
+            .samplers
+            .get(sidx)
+            .copied()
+            .flatten()
+            .with_context(|| format!("sampler binding {sidx} is not a declared sampler descriptor"))?;
+        let st = self.cx.b.sampler();
+        let im = self.cx.b.load(img.ty, img.var);
+        let sm = self.cx.b.load(st, svar);
+        let sit = self.cx.b.sampled_image(img.ty);
+        Ok(self.cx.b.emit(op::SAMPLED_IMAGE, sit, &[im, sm]))
+    }
+
+    fn float_coords(&mut self, req: &ImageReq<u32>) -> Result<u32> {
+        let n = req.inst.dim.coords();
+        let comps: Vec<u32> = (0..n)
+            .map(|k| Self::addr_of(req, AddrComp::Coord(k)).map(|v| self.cx.b.tf(v)))
+            .collect::<Result<_>>()?;
+        let tf = self.cx.b.t_f32;
+        Ok(self.construct(tf, &comps))
+    }
+
+    fn img_sample(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
+        use super::model::Deriv;
+        ensure!(!img.storage, "image_sample through a storage-image descriptor");
+        ensure!(img.dim != ApiDim::Cube, "sampling a cube: the console takes face-space (s, t, face) coordinates that Vulkan's direction vector cannot express");
+        ensure!(!m.offset, "image_sample with packed texel offsets: Vulkan sampling offsets must be constants");
+        ensure!(!m.clamp, "image_sample with a LOD clamp (_cl)");
+        ensure!(m.deriv != Deriv::Cd, "constant-derivative sampling (_cd)");
+        let dmask = req.inst.dmask;
+        ensure!(dmask != 0, "image_sample with an empty dmask");
+        if m.compare {
+            ensure!(dmask == 1, "image_sample_c result in channels other than x (dmask {dmask:#x})");
+        }
+        let implicit = !(m.lz || m.lod || m.deriv == Deriv::D);
+        if implicit {
+            ensure!(
+                self.cx.input.stage == Stage::Pixel,
+                "implicit-LOD sampling outside a pixel stage (the console derives LOD from quad derivatives)"
+            );
+            ensure!(!req.inst.unorm, "unnormalised coordinates with an implicit LOD");
+        }
+        if req.inst.unorm {
+            ensure!(m.lz, "unnormalised coordinates need LOD zero (Vulkan unnormalizedCoordinates samplers)");
+        }
+        let si = self.sampled(req, img)?;
+        let coord = self.float_coords(req)?;
+        let tf = self.cx.b.t_f32;
+        let dref = if m.compare { Some(self.cx.b.tf(Self::addr_of(req, AddrComp::Compare)?)) } else { None };
+        // image operands in ascending mask-bit order: Bias (1), Lod (2), Grad (4)
+        let mut ops: Vec<u32> = vec![];
+        let mut mask = 0u32;
+        if m.bias {
+            mask |= 1;
+            ops.push(self.cx.b.tf(Self::addr_of(req, AddrComp::Bias)?));
+        }
+        if m.lz {
+            mask |= 2;
+            ops.push(self.cx.b.kf(0.0));
+        } else if m.lod {
+            mask |= 2;
+            ops.push(self.cx.b.tf(Self::addr_of(req, AddrComp::Lod)?));
+        } else if m.deriv == Deriv::D {
+            let g = req.inst.dim.grads().context("derivative layout of this dimension")?;
+            let mut dx = vec![];
+            let mut dy = vec![];
+            for k in 0..g {
+                dx.push(self.cx.b.tf(Self::addr_of(req, AddrComp::DerivDx(k))?));
+                dy.push(self.cx.b.tf(Self::addr_of(req, AddrComp::DerivDy(k))?));
+            }
+            mask |= 4;
+            ops.push(self.construct(tf, &dx));
+            ops.push(self.construct(tf, &dy));
+        }
+        let ct = comp_ty(&self.cx.b, img.comp);
+        let vt = self.cx.b.vec(ct, 4);
+        let mut args = vec![si, coord];
+        if let Some(d) = dref {
+            args.push(d);
+        }
+        if mask != 0 {
+            args.push(mask);
+            args.extend(&ops);
+        }
+        let explicit = m.lz || m.lod || m.deriv == Deriv::D;
+        let opc = match (dref.is_some(), explicit) {
+            (false, false) => op::IMAGE_SAMPLE_IMPLICIT_LOD,
+            (false, true) => op::IMAGE_SAMPLE_EXPLICIT_LOD,
+            (true, false) => op::IMAGE_SAMPLE_DREF_IMPLICIT_LOD,
+            (true, true) => op::IMAGE_SAMPLE_DREF_EXPLICIT_LOD,
+        };
+        if dref.is_some() {
+            // depth compare returns a scalar float
+            let r = self.cx.b.emit(opc, tf, &args);
+            return Ok(vec![self.cx.b.tu(r)]);
+        }
+        let texel = self.cx.b.emit(opc, vt, &args);
+        Ok(self.pick(img.comp, texel, dmask).into_iter().map(|(_, u)| u).collect())
+    }
+
+    fn img_gather(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
+        use super::model::Deriv;
+        ensure!(!img.storage, "image_gather4 through a storage-image descriptor");
+        ensure!(
+            matches!((img.dim, img.arrayed), (ApiDim::D2, _)),
+            "image_gather4 on a {:?} descriptor (Vulkan gathers 2D / 2D-array images; the console cube coordinate space is not mapped)",
+            img.dim
+        );
+        ensure!(
+            !m.clamp && !m.lod && !m.bias && m.deriv == Deriv::None,
+            "image_gather4 forms other than plain / _lz (_cl, _l, _b) are not lowered"
+        );
+        if m.lz {
+            ensure!(
+                self.cx.input.stage != Stage::Pixel,
+                "image_gather4_lz in a pixel stage: OpImageGather has no LOD operand and would use the implicit LOD"
+            );
+        } else {
+            ensure!(self.cx.input.stage == Stage::Pixel, "implicit-LOD image_gather4 outside a pixel stage");
+        }
+        ensure!(!req.inst.unorm, "image_gather4 with unnormalised coordinates");
+        let dmask = req.inst.dmask;
+        let si = self.sampled(req, img)?;
+        let coord = self.float_coords(req)?;
+        let mut args = vec![si, coord];
+        let dref = if m.compare { Some(self.cx.b.tf(Self::addr_of(req, AddrComp::Compare)?)) } else { None };
+        match dref {
+            Some(d) => args.push(d),
+            None => {
+                ensure!(dmask.count_ones() == 1, "image_gather4 selects exactly one channel with dmask (got {dmask:#x})");
+                let comp = dmask.trailing_zeros();
+                args.push(self.cx.b.ku(comp));
+            }
+        }
+        if m.offset {
+            // dword: x = bits 5:0, y = bits 13:8 (6-bit signed texel offsets)
+            let w = Self::addr_of(req, AddrComp::Offsets)?;
+            let b = &mut self.cx.b;
+            let (k26, k18) = (b.ku(26), b.ku(18));
+            let xs = b.shl(w, k26);
+            let x = b.sar(xs, k26);
+            let ys = b.shl(w, k18);
+            let y = b.sar(ys, k26);
+            let ti = b.t_i32;
+            let (xi, yi) = (b.bitcast(ti, x), b.bitcast(ti, y));
+            let v2 = b.vec(ti, 2);
+            let off = b.emit(op::COMPOSITE_CONSTRUCT, v2, &[xi, yi]);
+            b.capability(cap::IMAGE_GATHER_EXTENDED);
+            args.push(0x10); // Offset
+            args.push(off);
+        }
+        let ct = if dref.is_some() { self.cx.b.t_f32 } else { comp_ty(&self.cx.b, img.comp) };
+        let vt = self.cx.b.vec(ct, 4);
+        let texel = self.cx.b.emit(if dref.is_some() { op::IMAGE_DREF_GATHER } else { op::IMAGE_GATHER }, vt, &args);
+        let comp = if dref.is_some() { Comp::Float } else { img.comp };
+        Ok(self.pick(comp, texel, 0xf).into_iter().map(|(_, u)| u).collect())
     }
 }
