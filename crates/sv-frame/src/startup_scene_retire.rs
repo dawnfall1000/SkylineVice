@@ -422,16 +422,16 @@ mod tests {
                 ..recipe
             };
             let mut scene = SCENE_ATTACHMENTS.lock().unwrap();
-            let owner = scene[5].insert(PublishedSceneAttachment {
-                generation: 1,
-                fields: [0; 14],
-                target: unsafe { SceneAttachment::create(&instance, physical, &device, depth)? },
-            });
+            let owner = scene[5].insert(PublishedSceneAttachment::new(
+                1,
+                [0; 14],
+                unsafe { SceneAttachment::create(&instance, physical, &device, depth)? },
+            ));
             publish(
                 &DEPTH_ROOT,
                 &[ptr::from_ref(owner.target.binding().view).addr()],
             );
-            let tokens = owner.target.depth_aliases([0; 4])?;
+            let tokens = owner.target_mut()?.depth_aliases([0; 4])?;
             *SCENE_DEPTH_ALIASES.lock().unwrap() = tokens;
             publish(&DEPTH, &tokens);
             drop(scene);

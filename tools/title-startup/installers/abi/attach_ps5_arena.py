@@ -61,6 +61,7 @@ from installers.sched.attach_ps5_row180_ph_g5 import EXPORTS as ROW180_PH_G5, in
 from installers.sched.attach_ps5_c25_post_admission import EXPORTS as C25_POST_ADMISSION, install_c25_post_admission
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from installers.sched.attach_ps5_regular_owner_retire import EXPORTS as REGULAR_OWNER_RETIRE, install_regular_owner_retire
+from installers.sched.attach_ps5_regular_mode1 import EXPORTS as REGULAR_MODE1, install_regular_mode1
 from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
 from installers.vkcore.attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
@@ -655,6 +656,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (HEAP_SLAB if arm_heap_slab else ())  # append; keep existing IAT ordinals
         + C25_POST_ADMISSION  # append; keep existing IAT ordinals
         + REGULAR_OWNER_RETIRE  # r32-y4; append; keep existing IAT ordinals
+        + REGULAR_MODE1  # r33-z1; append; keep existing IAT ordinals
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -2356,7 +2358,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     site = 0x0114CB41
     thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("4889de4c89f2")  # selected color and depth
+    code = bytearray.fromhex("488bb560ffffff4c89f2")  # selected color [rbp-0A0h] (incl. D77B fallback) and depth
     emit_rip(thunk, b"\x48\x8d\x3d", 0)
     emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_record_regular_attachments"))
     code.extend(bytes.fromhex("84c075020f0b448aad6fffffff"))
@@ -4807,6 +4809,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_transient_transition(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_regular_mode1(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     if arm_heap_slab:
         install_heap_slab(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_viewlists(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5129,8 +5132,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (0x0114CCEE, bytes.fromhex("e8ed9dfffe")),  # alternate post-clear camera
         (0x0114D9D4, bytes.fromhex("e8e716e201")),  # alternate regular compositor
         (0x0114DA4D, bytes.fromhex("e8eeff3b05")),  # alternate regular terminal output
-        (0x0114D4BE, bytes.fromhex("e87de80a00")),  # alternate null UI color rebind
-        (0x0114D77D, bytes.fromhex("e83ecc3605")),  # selected color fallback
+        # r33-z1: 0114D4BE (colorless rebind) and 0114D77D (selected-color fallback)
+        # are native thunks in attach_ps5_regular_mode1.py.
         (0x053187E3, bytes.fromhex("488b050e66ca05")),
         (0x05318874, bytes.fromhex("488b059565ca05")),
         (0x05318C07, bytes.fromhex("488b05ea61ca05")),

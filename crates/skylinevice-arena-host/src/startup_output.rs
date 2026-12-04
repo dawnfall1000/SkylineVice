@@ -3087,7 +3087,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
                 return Ok(0);
             }
         };
-        let target = &owner.insert(PublishedSceneAttachment { generation, fields, target }).target;
+        let target = &owner.insert(PublishedSceneAttachment::new(generation, fields, target)).target;
         let binding = target.binding();
         eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, image {:?}, view {:?}",
             extent.width, extent.height, binding.image, binding.view);
@@ -3112,7 +3112,15 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_depth_aliases(
         ensure!(generation == owner.generation && backing == std::ptr::from_ref(owner.target.binding().view).addr(),
             "scene depth alias backing changed");
         let mut publication = SCENE_DEPTH_ALIASES.lock().ok().context("scene depth alias lock poisoned")?;
-        *publication = owner.target.depth_aliases(previous)?;
+        // r33-z1: the published image is shared (Arc) with regular selections; only the
+        // first alias creation needs exclusive access, a repeat validates the publication.
+        *publication = match owner.target.published_depth_aliases() {
+            Some(current) => {
+                ensure!(previous == current, "foreign scene depth alias publication");
+                current
+            }
+            None => owner.target_mut()?.depth_aliases(previous)?,
+        };
         eprintln!("SkylineVice scene depth aliases share {:?}", owner.target.binding().image);
         Ok(std::ptr::from_ref(&*publication).addr())
     })
@@ -5164,15 +5172,16 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
         let byte = |rva| unsafe { image.add(rva).read() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        // r32-y4: after row 252 (`08530BEA`) the stock tail selects color through
-        // `[0BF1A5C0]` / `064AA3C0(0)` (primary output) and depth through `[0BF1A5C8]` /
-        // `[0BF1A428]` instead of the temporary owners the handoff drain releases. That arm
-        // needs a native selected-color identity for the primary and scene-depth ownership;
-        // name the refusal instead of reporting the ordinary-arm predicate.
+        // r33-z1: after row 252 (`08530BEA`, mode 1) or after the handoff drain released the
+        // temporary owners, the tail selects no color of its own and the fallback
+        // `064AA3C0(0)` (native: `skylinevice_regular_primary_color_token`) returns the primary.
+        if color == startup_arena_regular_composition::regular_primary_token() {
+            return unsafe { record_primary_regular_attachments(image, color, depth) };
+        }
         ensure!(
             byte(0x0e39_4158) == 0,
-            "regular attachments in transient mode 1 are not lowered: selected color {color:#x}, depth {depth:#x}, \
-             BF1A5B8={:#x}, BF1A5C0={:#x}, BF1A5C8={:#x}, BF1A428={:#x}, E7BBBB4={:#x}",
+            "regular attachments in transient mode 1 selected a color other than the primary: selected color \
+             {color:#x}, depth {depth:#x}, BF1A5B8={:#x}, BF1A5C0={:#x}, BF1A5C8={:#x}, BF1A428={:#x}, E7BBBB4={:#x}",
             byte(0x0bf2_a5b8), qword(0x0bf2_a5c0), qword(0x0bf2_a5c8), qword(0x0bf2_a428), byte(0x0e7c_bbb4)
         );
         ensure!(unsafe { regular_frame_admitted(image) }
@@ -5253,6 +5262,144 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
     })
 }
 
+/// Stock depth choice of the regular tail for the selected-primary arm.
+/// Mode 1 (ELF 0x0113CA7F..CAAF / DABD): `[0BF1A428]` (reconstruction depth, scene
+/// attachment 5) when the scene dimensions `[0C042D18]`/`[0CD74850]` equal the frame's
+/// `[0D6FABB0]`/`[0D6FABB4]`, `[0BF1A638]==0` and `[0E7BBAAC]==0`; otherwise
+/// `[0BF1A5C8]` (scene attachment 3, producer 042384A0). Mode 0 (0113D3CB..D407):
+/// the temporary depth owner `[[0AFAEE10]+8]`, read only while `[0AFAEDF0]==4` and the
+/// owner cell is live (the handoff drain at 0113D58D zeroes it), else none.
+unsafe fn regular_tail_stock_depth(image: *const u8) -> Result<usize> {
+    let byte = |rva| unsafe { image.add(rva).read() };
+    let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+    let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+    Ok(match byte(0x0e39_4158) {
+        1 => {
+            let same = word(0x0c05_2d18) == word(0x0d70_abb0) && word(0x0cd8_4850) == word(0x0d70_abb4);
+            if same && word(0x0bf2_a638) == 0 && byte(0x0e7c_baac) == 0 {
+                qword(0x0bf2_a428)
+            } else {
+                qword(0x0bf2_a5c8)
+            }
+        }
+        0 => {
+            let owner = qword(0x0afb_ee10);
+            if word(0x0afb_edf0) == 4 && owner != 0 { qword(owner + 8) } else { 0 }
+        }
+        mode => bail!("unknown transient renderer mode {mode}"),
+    })
+}
+
+/// Resolve the native owner of a regular-tail depth selection by identity.
+fn regular_tail_depth_owner(depth: usize) -> Result<Option<crate::startup_regular_targets::RegularTarget>> {
+    if depth == 0 {
+        return Ok(None);
+    }
+    {
+        let targets = REGULAR_TARGETS.lock().ok().context("regular attachment lock poisoned")?;
+        if let Some(target) = targets[1].as_ref()
+            .filter(|target| std::ptr::from_ref(target.binding().view).addr() == depth)
+        {
+            return Ok(Some(target.clone()));
+        }
+    }
+    let owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
+    // Index 3 = producer 042384A0 (`[0BF1A5C8]`), 5 = 042385FF (`[0BF1A428]`).
+    for index in [3, 5] {
+        if let Some(owner) = owners[index].as_ref()
+            .filter(|owner| std::ptr::from_ref(owner.target.binding().view).addr() == depth)
+        {
+            return Ok(Some(owner.regular_target()));
+        }
+    }
+    bail!("regular tail depth {depth:#x} has no native owner")
+}
+
+/// Selected-primary arm of the regular tail cut at ELF 0x0113CB41 (r33-z1). Stock
+/// CB59 finds the selection equal to the current primary, skips the preliminary
+/// primary clear (CB62..CC1F), binds primary plus the selected depth (CC76/CC88)
+/// and clears slot 0 with the tuple at 09D11930 (CCD4).
+unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, depth: usize) -> Result<()> {
+    let byte = |rva| unsafe { image.add(rva).read() };
+    let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
+    let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+    ensure!(unsafe { regular_frame_admitted(image) }
+        && byte(0x0e7c_bbb4) == 0
+        && byte(0x0e7c_baac) == 0
+        && qword(0x0e7c_bb58) == 0
+        && qword(0x0a3f_9cc0) == 0
+        && qword(0x0bf2_a5c0) == 0,
+        "selected-primary regular attachments are outside the SDR primary arm");
+    let expected = unsafe { regular_tail_stock_depth(image) }?;
+    ensure!(depth == expected,
+        "regular tail depth {depth:#x} differs from the stock selection {expected:#x} (mode {})",
+        byte(0x0e39_4158));
+    let depth_target = regular_tail_depth_owner(depth)?;
+    let clear = unsafe { image.add(0x09d2_1930).cast::<[f32; 4]>().read_unaligned() };
+    ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
+        "stock regular clear tuple changed");
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let (owner, _) = context.binding.context("missing regular callback renderer")?;
+        let facts = context.app_output.context("missing committed regular output")?;
+        let output = context.primary_output.as_ref().context("missing Vulkan output owner")?;
+        let frame = context.first_frame.as_mut().context("missing regular recording")?;
+        let recording = frame.commands.active().context("regular recording is inactive")?;
+        ensure!(frame.owner == owner
+            && frame.next_frame == Some((recording.key().epoch(), frame.output_slot))
+            && word(0x0e7c_b964) == recording.key().epoch()
+            && word(0x0e7c_b968) == frame.output_slot
+            && frame.mode == Some(0xbb) && frame.primary.is_none() && frame.regular_pass.is_none(),
+            "selected-primary attachments do not match the admitted title frame");
+        let area = vk::Rect2D { offset: vk::Offset2D::default(), extent: facts.extent };
+        ensure!(depth_target.as_ref().is_none_or(|target| target.binding().extent == area.extent)
+            && frame.sample_zero_pixels == 0xf
+            && frame.pending_scissor.offset == area.offset
+            && frame.pending_scissor.extent.width >= area.extent.width
+            && frame.pending_scissor.extent.height >= area.extent.height,
+            "selected-primary clear does not cover the committed output");
+        let depth_selection = match depth_target {
+            Some(target) => {
+                let previous = target.previous_access(&mut frame.commands)?;
+                Some(SelectedRegularTarget { title_view: depth, target, previous })
+            }
+            None => None,
+        };
+        frame.regular_pass = Some({
+            let mut renderer = output.lock().ok().context("regular output lock poisoned")?;
+            let primary = renderer.acquire_primary(&mut frame.commands, facts.generation, frame.output_slot)?;
+            let selection = RegularPassSelection {
+                // The primary's title identity is the native token (no E7BBB58 table).
+                current_primary: color,
+                selected_color: color, selected_depth: depth,
+                color: None,
+                depth: depth_selection,
+                primary_clear: None,
+                selected_clear: Some(RegularColorClear {
+                    area, range: primary.range, rgba: clear,
+                    coverage: crate::startup_clear::ClearCoverage::FullPixelsAndSamples,
+                }),
+                color_mask: 0xff,
+                depth_selectors: [0; 3],
+            };
+            frame.primary = Some((Arc::clone(output), primary));
+            let result = unsafe {
+                renderer.regular_target_view().record_regular_pass(&frame.commands, frame.primary.as_mut().map(|(_, primary)| primary), selection)
+            };
+            drop(renderer);
+            if result.is_err() {
+                frame.abandon_primary();
+            }
+            result?
+        });
+        context.slot.set_attachment_extent(owner, Some(Extent::new(area.extent.width, area.extent.height)?), true)?;
+        if trace_renderer_frame(recording.key().epoch()) {
+            eprintln!("SkylineVice recorded regular selected-primary clear with depth {depth:#x} (mode {}) for {:?}",
+                byte(0x0e39_4158), recording.key());
+        }
+        Ok(())
+    })
+}
+
 /// # Safety
 /// The byte-checked ordinary callback supplies the selected native tokens at
 /// the engine attachment-save and rebind sites.
@@ -5270,7 +5417,14 @@ pub unsafe extern "sysv64" fn skylinevice_regular_attachment_state(
             let viewport = context.slot.cpu_state(owner)?.defaults.viewport;
             let frame = context.first_frame.as_mut().context("missing regular recording")?;
             let pass = frame.regular_pass.as_ref().context("missing regular attachment record")?;
-            pass.validate_rebind(&frame.commands, color, depth)?;
+            if phase == 3 {
+                // r33-z1: ELF 0x0113D4B7 rebinds no color (`[0BF1A5C0]` null) and the
+                // stock selected depth after a selected-primary tail.
+                ensure!(color == 0, "colorless regular rebind carried a color");
+                pass.validate_colorless_rebind(&frame.commands, depth)?;
+            } else {
+                pass.validate_rebind(&frame.commands, color, depth)?;
+            }
             match phase {
                 // The native color barrier and attachment lease already
                 // account for the ordinary post-clear tracking record.
@@ -5279,7 +5433,7 @@ pub unsafe extern "sysv64" fn skylinevice_regular_attachment_state(
                     ensure!(frame.regular_snapshot.is_none(), "regular attachment snapshot already saved");
                     frame.regular_snapshot = Some(viewport);
                 }
-                2 => {
+                2 | 3 => {
                     ensure!(frame.regular_snapshot == Some(viewport),
                         "regular rebind lost its saved attachment viewport");
                     if trace_renderer_frame(pass.frame.epoch()) {

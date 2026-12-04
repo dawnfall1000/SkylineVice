@@ -109,6 +109,23 @@ impl RecordedRegularPass {
         );
         Ok(())
     }
+
+    /// Validate the rebind that binds no color and keeps the selected depth:
+    /// ELF 0x0113D4B7..D4BE (`11EBD40` with ESI 0) when the tail rendered
+    /// into the primary (`[0BF1A5C0]` null, mode 1 or after the handoff drain).
+    /// The following draws until the restore have no color attachment.
+    pub fn validate_colorless_rebind(&self, commands: &FrameCommands, depth: usize) -> Result<()> {
+        ensure!(
+            commands
+                .active()
+                .is_some_and(|frame| frame.key() == self.frame)
+                && self.color_is_primary
+                && self.color.is_none()
+                && depth == self.title_views[1],
+            "colorless regular rebind outside the primary-selected tail"
+        );
+        Ok(())
+    }
 }
 
 const COLOR: vk::PipelineStageFlags2 = vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT;

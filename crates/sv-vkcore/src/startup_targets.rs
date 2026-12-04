@@ -422,6 +422,13 @@ impl SceneAttachment {
     /// All four aliases share the live reconstruction depth backing. The
     /// final three views have read-only masks for both planes, depth only and
     /// stencil only, respectively. Their pass bindings apply those masks.
+    /// Addresses of already created depth aliases, without exclusive access.
+    pub fn published_depth_aliases(&self) -> Option<[usize; 4]> {
+        self.depth_aliases.as_ref().map(|views| {
+            std::array::from_fn(|index| std::ptr::from_ref(&views[index].view).addr())
+        })
+    }
+
     pub fn depth_aliases(&mut self, previous: [usize; 4]) -> Result<[usize; 4]> {
         let addresses = |views: &[OwnedImageView; 4]| {
             std::array::from_fn(|index| std::ptr::from_ref(&views[index].view).addr())

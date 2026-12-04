@@ -5,7 +5,7 @@ use crate::startup_frame_commands::{FrameCommands, SubmittedFrame};
 use anyhow::{Error, Result, ensure};
 use ash::{Device, Instance, vk};
 
-use sv_vkcore::startup_targets::{AttachmentBinding, StartupClear, TitleAttachmentDesc};
+use sv_vkcore::startup_targets::{AttachmentBinding, SceneAttachment, StartupClear, TitleAttachmentDesc};
 use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment};
 
 /// Zero-key target factories in the retail regular-callback handoff.
@@ -30,20 +30,46 @@ pub enum RegularTargetPreparation {
 pub struct RegularTarget(Arc<RegularTargetBacking>);
 
 struct RegularTargetBacking {
-    attachment: OwnedAttachment,
+    attachment: RegularBacking,
     // Both producer recipes have one mip and layer. State follows this
     // immutable image/view range even if a title slot is replaced.
     submitted: Mutex<Option<(SubmittedFrame, AttachmentAccess)>>,
 }
 
+/// The image behind a regular selection. The handoff factories own their
+/// image; the mode-1 tail (ELF 0x0113CA7F..CAAF, r33-z1) selects the published
+/// scene depth `[0BF1A5C8]` or `[0BF1A428]`, whose image the scene registry owns.
+enum RegularBacking {
+    Owned(OwnedAttachment),
+    Scene(Arc<SceneAttachment>),
+}
+
 impl RegularTarget {
+    /// Lease a published scene attachment as a regular selection. Create it
+    /// once per published owner so every recording shares one access record.
+    pub fn from_scene(scene: Arc<SceneAttachment>) -> Self {
+        Self(Arc::new(RegularTargetBacking {
+            attachment: RegularBacking::Scene(scene),
+            submitted: Mutex::new(None),
+        }))
+    }
+
     pub fn binding(&self) -> AttachmentBinding<'_> {
-        let attachment = &self.0.attachment;
-        attachment.spec.binding(&attachment.image, &attachment.view)
+        match &self.0.attachment {
+            RegularBacking::Owned(attachment) => attachment.spec.binding(&attachment.image, &attachment.view),
+            RegularBacking::Scene(scene) => scene.binding(),
+        }
+    }
+
+    pub fn is_scene(&self) -> bool {
+        matches!(self.0.attachment, RegularBacking::Scene(_))
     }
 
     pub fn sampled_color_binding(&self) -> Result<AttachmentBinding<'_>> {
-        let spec = &self.0.attachment.spec;
+        let RegularBacking::Owned(attachment) = &self.0.attachment else {
+            anyhow::bail!("scene regular selection is not a sampled regular color");
+        };
+        let spec = &attachment.spec;
         ensure!(
             spec.usage.contains(vk::ImageUsageFlags::SAMPLED)
                 && spec.range.aspect_mask == vk::ImageAspectFlags::COLOR,
@@ -167,7 +193,7 @@ pub unsafe fn prepare_regular_target(
         match unsafe { OwnedAttachment::create(instance, physical, device, spec) } {
             Ok(attachment) => {
                 RegularTargetPreparation::Prepared(RegularTarget(Arc::new(RegularTargetBacking {
-                    attachment,
+                    attachment: RegularBacking::Owned(attachment),
                     submitted: Mutex::new(None),
                 })))
             }

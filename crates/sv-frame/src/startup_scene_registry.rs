@@ -6,7 +6,7 @@ use sv_vkcore::startup_targets::{
 };
 use sv_vkcore::vk_buffers::OwnedBuffer;
 use ash::vk;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub static SCENE_COLOR: Mutex<Option<Box<PublishedSceneColor>>> = Mutex::new(None);
 
@@ -48,7 +48,30 @@ pub struct PublishedSceneStorage {
 pub struct PublishedSceneAttachment {
     pub generation: u64,
     pub fields: [u8; 14],
-    pub target: SceneAttachment,
+    /// Shared with regular selections that leased it (`regular_target`);
+    /// retirement drops the registry reference, a recording keeps its lease.
+    pub target: Arc<SceneAttachment>,
+    regular: OnceLock<RegularTarget>,
+}
+
+impl PublishedSceneAttachment {
+    pub fn new(generation: u64, fields: [u8; 14], target: SceneAttachment) -> Self {
+        Self { generation, fields, target: Arc::new(target), regular: OnceLock::new() }
+    }
+
+    /// Exclusive access for one-time initialization (the depth aliases at
+    /// ELF 0x0423901A) before any recording has leased the image.
+    pub fn target_mut(&mut self) -> anyhow::Result<&mut SceneAttachment> {
+        anyhow::ensure!(self.regular.get().is_none(), "scene attachment already leased by a regular selection");
+        Arc::get_mut(&mut self.target)
+            .ok_or_else(|| anyhow::anyhow!("scene attachment is shared and cannot be reinitialized"))
+    }
+
+    /// The single regular-selection record for this published image (r33-z1: mode-1 tail
+    /// depth `[0BF1A5C8]` / `[0BF1A428]`). One record per image keeps one access history.
+    pub fn regular_target(&self) -> RegularTarget {
+        self.regular.get_or_init(|| RegularTarget::from_scene(Arc::clone(&self.target))).clone()
+    }
 }
 
 pub struct PublishedSceneTarget {

@@ -135,8 +135,16 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
             };
             let (output, _) = frame.primary.as_ref().context("missing regular output owner")?;
             let renderer = output.lock().ok().context("regular output lock poisoned")?;
-            let blit = unsafe {
-                renderer.regular_target_view().record_regular_blit(&frame.commands, pass, &memory, shaders.as_ref(), &draw)?
+            let blit = if pass.color_is_primary {
+                // r33-z1: after a selected-primary tail the rebind at ELF 0x0113D4B7
+                // (`11EBD40`, ESI 0) leaves no color bound and CF82 disabled depth, so
+                // the mode-15 rectangle writes no attachment. Record nothing.
+                pass.validate_rebind(&frame.commands, color, depth)?;
+                None
+            } else {
+                unsafe {
+                    renderer.regular_target_view().record_regular_blit(&frame.commands, pass, &memory, shaders.as_ref(), &draw)?
+                }
             };
             ensure!(blit.as_ref().is_none_or(|recorded| recorded.frame == pass.frame),
                 "rectangle belongs to a different recording");
