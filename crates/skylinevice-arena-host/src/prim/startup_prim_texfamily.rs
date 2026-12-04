@@ -392,6 +392,27 @@ pub(crate) fn bytes_per_element(fmt: u8, table_entry: u32) -> u32 {
 }
 
 // ---------------------------------------------------------------- native resources
+// The Vulkan image owns its native memory; this claim only tracks the engine's
+// borrowed address range and must outlive the CPU backing and every native view.
+struct BorrowedPlacement {
+    address: u64,
+    lease: Lease,
+}
+
+impl Drop for BorrowedPlacement {
+    fn drop(&mut self) {
+        let released = crate::startup_postgroup_map::PLACEMENT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .release_lease(self.address, self.lease);
+        if crate::startup_witness_trace::enabled() {
+            crate::startup_witness_trace::emit("g14", FRAME_TEXTURE_RETURN as u32,
+                "frame_texture_placement_drop", format_args!("address={:#x} lease_id={} lease_generation={} released={released}",
+                    self.address, self.lease.id, self.lease.generation));
+        }
+    }
+}
+
 pub(crate) struct NativeImage {
     dev: Device,
     pub image: vk::Image,
@@ -406,6 +427,7 @@ pub(crate) struct NativeImage {
     /// Applied to sampled views only.
     pub swizzle: vk::ComponentMapping,
     views: Mutex<Vec<vk::ImageView>>,
+    placement: Option<BorrowedPlacement>,
 }
 impl Drop for NativeImage {
     fn drop(&mut self) {
@@ -484,9 +506,6 @@ struct Bank {
     backings: HashMap<usize, Arc<NativeBacking>>,
     records: HashMap<usize, Record>,
     states: HashMap<usize, StateBlock>,
-    /// Placement leases of backings admitted over borrowed engine storage (`0184DE03`):
-    /// backing -> (borrowed address, lease). Released with the backing.
-    leases: HashMap<usize, (u64, Lease)>,
 }
 
 static BANKS: Mutex<Option<HashMap<usize, Bank>>> = Mutex::new(None);
@@ -722,14 +741,11 @@ pub(crate) fn publish_upload_layout(image: usize, handle: vk::Image, layout: Opt
 
 /// Retire views before roots; the Vulkan objects die when the last `Arc` lease is dropped.
 pub(crate) fn retire_backing(image: usize, backing: usize) -> bool {
-    let (removed, lease) = with_bank(image, |b| {
+    let removed = with_bank(image, |b| {
         b.records.retain(|_, r| r.backing != backing);
         b.states.remove(&backing);
-        (b.backings.remove(&backing), b.leases.remove(&backing))
+        b.backings.remove(&backing)
     });
-    if let Some((address, _)) = lease {
-        release_placement(&[address]);
-    }
     if let (Some(native), Some((retire, _))) = (&removed, RETIREMENT_OBSERVERS.get()) {
         retire(image, backing, native.image.image);
     }
@@ -743,29 +759,13 @@ pub(crate) fn retire_all(image: usize) {
         retire(image);
     }
     let mut g = BANKS.lock().unwrap();
-    let mut addresses = Vec::new();
     if let Some(m) = g.as_mut() {
         if let Some(b) = m.get_mut(&image) {
             b.records.clear();
             b.states.clear();
             b.backings.clear();
-            addresses.extend(b.leases.drain().map(|(_, (a, _))| a));
         }
         m.remove(&image);
-    }
-    drop(g);
-    release_placement(&addresses);
-}
-
-/// Releases borrowed-storage claims in the shared placement registry (never called with the bank
-/// lock held; the registry never calls back into this module).
-fn release_placement(addresses: &[u64]) {
-    if addresses.is_empty() {
-        return;
-    }
-    let mut p = crate::startup_postgroup_map::PLACEMENT.lock().unwrap_or_else(|e| e.into_inner());
-    for &a in addresses {
-        p.release_address(a);
     }
 }
 
@@ -787,8 +787,6 @@ pub(crate) fn retire_device() -> bool {
     for b in m.values_mut() {
         b.backings.clear();
     }
-    let addresses: Vec<u64> = m.values_mut().flat_map(|b| b.leases.drain().map(|(_, (a, _))| a)).collect();
-    release_placement(&addresses);
     m.clear();
     live
 }
@@ -910,6 +908,7 @@ fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
             usage,
             swizzle,
             views: Mutex::new(Vec::new()),
+            placement: None,
         }))
     })
 }
@@ -1072,7 +1071,9 @@ struct Prepared {
 
 /// Stock gates at the top of `01BC7E10` / `01BCBCD0` plus the Vulkan image and the optional inline
 /// sampled view (flag 8). `None` = take stock (stock returns NULL, or the input is not lowered).
-unsafe fn prepare_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<Option<Prepared>> {
+unsafe fn prepare_backing(
+    image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, placement: Option<BorrowedPlacement>,
+) -> Result<Option<Prepared>> {
     unsafe {
         // Nonempty cfg is never treated as an empty image for an unknown caller.
         if pixels.is_none() && a.cfg != 0 && !a.storage_borrowed && !(rd::<u64>(a.cfg) == 0 && rd::<u64>(a.cfg + 16) == 0) {
@@ -1090,7 +1091,8 @@ unsafe fn prepare_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixel
         let (Some(elements), true) = (linear_elements(&d), d.fmt != 0 && bpe != 0) else {
             return Ok(None);
         };
-        let Some(native) = make_image(&d)? else { return Ok(None) };
+        let Some(mut native) = make_image(&d)? else { return Ok(None) };
+        native.placement = placement;
         let native = Arc::new(native);
         // Inline sampled view (flag 8): validated and created before any guest write.
         let mut aux: Option<(Role, vk::ImageView, ViewRange, u8)> = None;
@@ -1167,7 +1169,15 @@ unsafe fn build_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>
         if a.existing != 0 {
             return rebuild_backing(image, a, pixels);
         }
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels)? else { return Ok((STOCK, 0)) };
+        build_fresh_backing(image, a, pixels, None)
+    }
+}
+
+unsafe fn build_fresh_backing(
+    image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, placement: Option<BorrowedPlacement>,
+) -> Result<(u32, usize)> {
+    unsafe {
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, placement)? else { return Ok((STOCK, 0)) };
         let size = 96 + if a.flags & 8 != 0 { 32 } else { 0 };
         let Some(p) = engine_alloc(image, size, 8) else {
             if pixels.is_some() {
@@ -1251,7 +1261,7 @@ unsafe fn rebuild_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixel
         if a.flags & 8 != 0 && inline == 0 {
             return Ok((STOCK, 0)); // stock dereferences the missing inline view; keep its behaviour
         }
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, None)? else { return Ok((STOCK, 0)) };
         let refs: u16 = rd(p + 70);
         write_entry_fields(p, a, elements, bpe);
         wr::<u16>(p + 70, refs);
@@ -1719,12 +1729,12 @@ fn is_borrowed_texture_caller(ret: usize) -> bool {
     matches!(ret, 0x0184DE03 | 0x03005995 | 0x03FB04DF | 0x081A249D | 0x08D4E9FD)
 }
 
-/// Return word of `0184DDFB call 01BCBCD0` in the regular-frame texture owner `0184DAF0`. Both of
+/// Return word of `0184DDFE call 01BCBCD0` in the regular-frame texture owner `0184DAF0`. Both of
 /// its cfg arms (fixed 512x1024 and per-owner geometry) hand the engine's streaming placement
 /// `{address cfg+0x10, span cfg+0x18}` with no seed data (cfg+0/+8 zero). The only writers and
 /// readers of that placement are the frame passes, which reach the root through the native
 /// view owners, so the native image owns its own memory and the placement is held as a lease
-/// (`PlacementRegistry`) for exactly the lifetime of the backing.
+/// (`PlacementRegistry`) until the last native image reference is dropped.
 const FRAME_TEXTURE_RETURN: usize = 0x0184_DE03;
 
 /// Admission of the frame-texture root over borrowed storage. `(STOCK, 0)` replays stock (null
@@ -1740,14 +1750,10 @@ unsafe fn admit_frame_texture(image: usize, a: &BackingArgs) -> Result<(u32, usi
         if seed != 0 || seed_len != 0 || address == 0 || span == 0 {
             return Ok((STOCK, 0)); // null placement is not a blank image (stock keeps its path)
         }
-        if with_bank(image, |b| b.leases.values().any(|(held, _)| *held == address)) {
-            eprintln!("texfamily frame texture: placement {address:#x} already leased by a live native backing");
-            return Ok((REJECT, 0));
-        }
         let lease = match crate::startup_postgroup_map::PLACEMENT
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .claim(address, span, address)
+            .claim_exclusive(address, span, address)
         {
             Ok(l) => l,
             Err(e) => {
@@ -1757,16 +1763,15 @@ unsafe fn admit_frame_texture(image: usize, a: &BackingArgs) -> Result<(u32, usi
         };
         let mut b = *a;
         b.storage_borrowed = true;
-        match build_backing(image, &b, None) {
-            Ok((DONE, p)) => {
-                with_bank(image, |bank| bank.leases.insert(p, (address, lease)));
-                Ok((DONE, p))
-            }
-            other => {
-                release_placement(&[address]);
-                other
+        let result = build_fresh_backing(image, &b, None, Some(BorrowedPlacement { address, lease }));
+        if crate::startup_witness_trace::enabled() {
+            if let Ok((DONE, backing)) = &result {
+                crate::startup_witness_trace::emit("g14", FRAME_TEXTURE_RETURN as u32,
+                    "frame_texture_placement_publish", format_args!("backing={backing:#x} address={address:#x} span={span:#x} lease_id={} lease_generation={}",
+                        lease.id, lease.generation));
             }
         }
+        result
     }
 }
 

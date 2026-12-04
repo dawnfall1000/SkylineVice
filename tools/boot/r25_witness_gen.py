@@ -432,7 +432,14 @@ def spec() -> list[W]:
         fields=cells(("qAF8D9F0", 0x0AF8D9F0, "q"), ("qAF8D9F8", 0x0AF8D9F8, "q"))))
     for va in KEYED_040C3AA0:
         a(W("g9", va, "keyedtarget_040C3AA0_return", "call", expect="call 0x386a690"))
-    a(W("g9", 0x041FDD03, "keyedtarget_storage_depth_caller", "call", expect="call 0x386a690"))
+    a(W("g9", 0x041FDD03, "keyedtarget_storage_depth_caller", "call", expect="call 0x386a690",
+        fields=[d("format", "by(@rdx+7)")], post_fields=[q("root", "poi(@rax+8)")]))
+    for va, receiver in ((0x009231B9, "@r14"), (0x06333AF6, "@rbx")):
+        alias = G(0x0B9AABA8)
+        a(W("g9", va, "keyed_depth_alias_slot", expect="mov rcx, qword ptr [rip",
+            fields=[d("semantic", "@eax"), q("receiver", receiver), q("alias", f"poi({alias})"),
+                    q("backing", f"poi(poi({alias})+8)")],
+            note="CPU install only; correlate receiver and semantic with the shader/descriptor capture"))
     a(W("g9", 0x0184DE42, "aux_color_view_0184DE42", "call", expect="call 0x1bc71c0"))
     a(W("g9", 0x0386A7B4, "aux_color_view_0386A7B4", "call", expect="call 0x1bc71c0",
         fields=[q("outer_rva", "poi(@rbp+8)-retail"), d("view_wh", "dwo(@rdi+0x38)")]

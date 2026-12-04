@@ -1114,7 +1114,14 @@ pub(crate) fn publish_texture(image: usize, caller: u32, call: &TextureCall, wra
         unsafe { get::<u8>(wrapper, 0x13) } == desc[7],
         "wrapper format differs from the description"
     );
-    publish_backing(image, caller, call.key, call.prior, desc, backing, hooks, retire_texture)
+    publish_backing(image, caller, call.key, call.prior, desc, backing, hooks, retire_texture)?;
+    if caller == 0x041f_dd08 && crate::startup_witness_trace::enabled()
+        && crate::startup_witness_trace::first("keyed_depth_publish", backing as u64)
+    {
+        crate::startup_witness_trace::emit("g9", caller, "keyed_depth_publish", format_args!(
+            "wrapper={wrapper:#x} backing={backing:#x} key={:#x} desc={desc:02x?}", call.key));
+    }
+    Ok(())
 }
 
 /// Native storage for one stock transient texture backing (`040D4180` tag-2
