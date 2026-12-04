@@ -99,9 +99,7 @@ READERS = (
     (0x065079D4, "488d0dd581a105"), (0x06507EF3, "488d0db67ca105"),
     (0x06508CDF, "488d0dca6ea105"), (0x065092E7, "488d0dc268a105"),
     (0x035093AB, "488b3da61da208"), (0x0699E707, "488b3d4aca5805"),
-    (0x0634A261, "488b3da00dbe05"), (0x0634A27B, "488b3d860dbe05"),
-    (0x0634A284, "488b3d750dbe05"), (0x0634A29D, "488b3d5c0dbe05"),
-    (0x064013D0, "488b15319cb205"), (0x0699E640, "488b1dc1c95805"),
+    (0x0699E640, "488b1dc1c95805"),
     (0x0699E677, "488b1d82c95805"), (0x0699E6A3, "488b3d56c85805"),
     (0x0699E6BF, "488b3d4ac85805"),
     (0x0021C667, "488b3592e8d00b"), (0x0699E6DB, "488b1d5ec85805"),
@@ -121,8 +119,17 @@ INLINE = (
     (0x026AA1C, "833a01488b4e08", 0x026C1B5),
     (0x024A2612, "488b54d658", 0),
     (0x06349176, "48833dda1fbe0500", 0x06349184),
+    # BLAS input producer: keep material/shell null and capacity branches
+    # before the first dereference of G2's deliberately null geometry slots.
+    (0x06401496, "488b4a08488b5210", 0),
 )
 RETIRE_CALLS = ((0x064E1AD2, "e8b9aae2fc", "retire"),)
+# The four stock loads select two shells but lead to just two shared calls.
+# Neither call may replay stock for a side-owned shell until its draw is lowered.
+BILLBOARD_CALLS = (
+    (0x0634A296, "e8a5021c00", "guard"),  # item +0x58 is present
+    (0x0634A2AA, "e85141fbf9", "guard"),  # no item +0x58
+)
 
 # Parent ancestry anchors (checked but never overwritten).
 ANCHORS = (
@@ -131,6 +138,10 @@ ANCHORS = (
     (0x064D7EF6, "e885bea5fc"), (0x02F3401F, "e8ccebceff"),
     (0x02F3406E, "e96d609300"), (0x064D8997, "e8b4f102fd"),
     (0x035095BC, "e86f3471ff"), (0x035095C8, "e8e33771ff"),
+    (0x0634A261, "488b3da00dbe05"), (0x0634A27B, "488b3d860dbe05"),
+    (0x0634A284, "488b3d750dbe05"), (0x0634A29D, "488b3d5c0dbe05"),
+    (0x064013D0, "488b15319cb205"),
+    (0x0640143E, "3905a8669b050f8368d6ffff"),  # budget exit -> 063FEAB2
 )
 
 
@@ -142,7 +153,7 @@ def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarge
     for site, raw in ANCHORS:
         if read_bytes(_pe(site), len(raw) // 2).hex() != raw:
             raise ValueError(f"Unexpected row 180 post-hair G2 caller at ELF {site:08x}")
-    for site, raw, *action in (*PRODUCERS, *RETIRE_CALLS, *READERS, *INLINE):
+    for site, raw, *action in (*PRODUCERS, *RETIRE_CALLS, *BILLBOARD_CALLS, *READERS, *INLINE):
         expected = bytes.fromhex(raw)
         inline = action and isinstance(action[0], int)
         if read_bytes(_pe(site), len(expected)) != expected:
@@ -170,7 +181,9 @@ def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarge
                 t.resume(action[0])
             else:
                 t.rel("e9", "reject")
-        elif action:
+        elif action == ["guard"] or not action:
+            t.rel("e9", "reject")
+        else:
             mode = action[0]
             t.emit("83f801")
             t.rel("0f84", "success")
@@ -190,8 +203,6 @@ def install_row180_ph_g2(scene_code, scene_code_rva, export_iat_rva, app_retarge
                 t.restore()
                 t.emit("31c0")
                 t.resume()
-        else:
-            t.rel("e9", "reject")
         t.at("stock")
         t.restore()
         if inline:

@@ -1551,7 +1551,47 @@ fn finalize_billboard(g: Guest, cell: usize, bank: &mut G2Owners) -> Result<u32>
     Ok(NATIVE)
 }
 
+fn billboard_geometry_edge(g: Guest, site: usize, bank: &G2Owners) -> Result<Option<u32>> {
+    let (shell, role) = match site {
+        0x0634a296 => (g.rdi(), "material packet"),
+        0x0634a2aa => (g.rdi(), "mesh draw"),
+        0x06401496 => (g.rdx(), "BLAS geometry input"),
+        _ => return Ok(None),
+    };
+    if shell == 0 {
+        return Ok(Some(STOCK));
+    }
+    let cells: &[usize] = if site == 0x06401496 {
+        &[BB32]
+    } else {
+        &[BB32, BB4]
+    };
+    for &cell in cells {
+        for (lane, offset) in [(0, 8), (1, 0x10)] {
+            let Some(root) = bank.roots.get(&(g.image, cell, lane)) else {
+                continue;
+            };
+            if shell.checked_add(offset) != Some(root.guest) {
+                continue;
+            }
+            ensure!(
+                read::<usize>(g.pe(cell)) == shell && read::<usize>(root.guest) == 0,
+                "G2 {role} at {site:#x} has a stale or mixed geometry owner for {cell:#x}"
+            );
+            anyhow::bail!(
+                "G2 {role} at {site:#x} needs a native consumer: shell {shell:#x}, cell {cell:#x}, \
+                 ctx/caller RBX {:#x}, RSI {:#x}, RDX {:#x}, RCX {:#x}, R8 {:#x}, generation {}",
+                g.rbx, g.rsi(), g.rdx(), g.rcx(), g.r8(), root._generation,
+            );
+        }
+    }
+    Ok(Some(STOCK))
+}
+
 fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
+    if let Some(result) = billboard_geometry_edge(g, site, bank)? {
+        return Ok(Some(result));
+    }
     if site == 0x064e1ad2 {
         // 064E1AD7/064E1B05 read the companion cells next, and stock sees null
         // there (the destructor 00C95770 tests RDI). Retire both before that.
@@ -1589,10 +1629,6 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
         | 0x06505b4a | 0x06505baa | 0x06505bbc | 0x065079d4 | 0x06507ef3 | 0x06508cdf
         | 0x065092e7 => (SEEDED, 0, false),
         0x064e1ad2 => (SEEDED, 0, true),
-        // 0634A261/0634A27B/064013D0/0699E640 load 0BF2B008;
-        // 0634A284/0634A29D/0699E677 load 0BF2B000.
-        0x0634a261 | 0x0634a27b | 0x064013d0 => (BB32, 0, false),
-        0x0634a284 | 0x0634a29d => (BB4, 0, false),
         0x0699e640 => (BB32, 0, true),
         0x0699e677 => (BB4, 0, true),
         0x0699e6a3 => (0x0bf2af00, 0, true),
