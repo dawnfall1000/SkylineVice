@@ -45,6 +45,8 @@ pub struct Reflection {
     pub context_registers: Range<usize>,
     pub shader_registers: Range<usize>,
     pub specials: Range<usize>,
+    /// r47-n4: shader target 15 (PS5 Pro "Trinity") header; false for the base-console target 14.
+    pub trinity: bool,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -408,7 +410,7 @@ fn decode_program(
         binary_type: program.binary_type,
         header: program.header.clone(),
         code: program.code.clone(),
-        reflection: reflect_program_header(h, start, id, program.binary_type)?,
+        reflection: reflect_program_header(h, start, id, program.binary_type, false)?,
     })
 }
 
@@ -416,11 +418,21 @@ fn decode_program(
 /// Returned byte ranges are relative to the header slice.
 pub fn reflect_stage_header(id: StageId, header: &[u8]) -> Result<(u8, Reflection), ReadinessError> {
     let binary_type = *header.get(0x5a).ok_or_else(|| invalid(0, "short shader header"))?;
-    Ok((binary_type, reflect_program_header(header, 0, id, binary_type)?))
+    Ok((binary_type, reflect_program_header(header, 0, id, binary_type, false)?))
+}
+
+/// Same validation as [`reflect_stage_header`], additionally admitting shader target 15 (PS5 Pro "Trinity", the
+/// quality-floor tier). Only the target number is relaxed: the embedded code pointer must still be empty and every
+/// table/user-data/register layout check is unchanged, so a Trinity header with any other layout difference
+/// is still refused with its exact field. The mounted-readiness path (`decode_program`) keeps admitting target 14
+/// only until the host wires Trinity stage selection.
+pub fn reflect_stage_header_admitting_trinity(id: StageId, header: &[u8]) -> Result<(u8, Reflection), ReadinessError> {
+    let binary_type = *header.get(0x5a).ok_or_else(|| invalid(0, "short shader header"))?;
+    Ok((binary_type, reflect_program_header(header, 0, id, binary_type, true)?))
 }
 
 fn reflect_program_header(
-    h: &[u8], start: usize, id: StageId, binary_type: u8,
+    h: &[u8], start: usize, id: StageId, binary_type: u8, admit_trinity: bool,
 ) -> Result<Reflection, ReadinessError> {
     if h.len() < 0x60 {
         return Err(invalid(start, "short shader header"));
@@ -437,7 +449,8 @@ fn reflect_program_header(
             ));
         }
     };
-    if le32(h, 0x4c) != 14 || h[0x10..0x18] != [0; 8] {
+    let target = le32(h, 0x4c);
+    if !(target == 14 || (admit_trinity && target == 15)) || h[0x10..0x18] != [0; 8] {
         return Err(invalid(
             start + 0x10,
             "unsupported shader target or embedded code pointer",
@@ -560,6 +573,7 @@ fn reflect_program_header(
         None
     };
     Ok(Reflection {
+        trinity: target == 15,
         inputs,
         outputs,
         direct_user_dwords,

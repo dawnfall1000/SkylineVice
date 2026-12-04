@@ -15,6 +15,8 @@ use std::rc::Rc;
 
 #[path = "image_lod.rs"]
 mod image_lod;
+#[path = "cube.rs"]
+mod cube;
 
 pub struct Memory;
 pub static HANDLER: Memory = Memory;
@@ -460,10 +462,18 @@ impl InstLower for Memory {
             };
             let image_index = state.reflection.image_indices.get(&i.pc).map(|load| state.index_vars[&load.pc].1);
             let sampler_index = state.reflection.sampler_indices.get(&i.pc).map(|load| state.index_vars[&load.pc].1);
+            let cube_face_proven = match &inst {
+                MemInst::Image(im) if im.dim == super::model::ImageDim::Cube && im.is_sampling() => {
+                    im.addr_layout().is_ok_and(|l| l.iter().position(|c| *c == AddrComp::Coord(2)).is_some_and(|k| {
+                        cube::face_is_cubeid(cx.prog, idx, im.addr_vgpr(k))
+                    }))
+                }
+                _ => false,
+            };
             Lowerer {
                 refl: &state.reflection,
             }
-            .lower(&mut Emitter { cx, state: &state, selected, image_index, sampler_index }, i.pc, &inst)
+            .lower(&mut Emitter { cx, state: &state, selected, image_index, sampler_index, cube_face_proven }, i.pc, &inst)
         };
         lower().map_err(|why| cx.unsupported(idx, format!("{why:#}")))
     }
@@ -475,6 +485,8 @@ struct Emitter<'a, 'b> {
     selected: Option<(usize, Selected)>,
     image_index: Option<u32>,
     sampler_index: Option<u32>,
+    /// r47-n4: the face dword of the cube sample at this instruction is a plain `v_cubeid_f32` result.
+    cube_face_proven: bool,
 }
 
 impl Emitter<'_, '_> {
@@ -1169,7 +1181,10 @@ impl Emitter<'_, '_> {
     fn img_sample(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
         use super::model::Deriv;
         ensure!(!img.storage, "image_sample through a storage-image descriptor");
-        ensure!(img.dim != ApiDim::Cube, "sampling a cube: the console takes face-space (s, t, face) coordinates that Vulkan's direction vector cannot express");
+        ensure!(
+            img.dim != ApiDim::Cube || img.cube_faces || (!img.arrayed && self.cube_face_proven),
+            "sampling a cube: the console takes face-space (s, t, face) coordinates; the face dword is not proven to be a plain v_cubeid_f32 result, so Vulkan's direction vector cannot be rebuilt"
+        );
         ensure!(!m.offset, "image_sample with packed texel offsets: Vulkan sampling offsets must be constants");
         ensure!(!m.clamp, "image_sample with a LOD clamp (_cl)");
         ensure!(m.deriv != Deriv::Cd, "constant-derivative sampling (_cd)");
@@ -1192,6 +1207,8 @@ impl Emitter<'_, '_> {
         let (si, live) = self.sampled(req, img)?;
         let coord = if img.cube_faces {
             self.cube_face_coords(req, img)?
+        } else if img.dim == ApiDim::Cube {
+            self.cube_direction(req, img)?
         } else {
             self.float_coords(req)?
         };

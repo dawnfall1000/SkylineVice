@@ -349,6 +349,6 @@ mod tests {
     #[test]
     fn refuses_unproven_alignment() {
         let err = lower_with_shift(3).unwrap_err();
-        assert!(format!("{err:#}").contains("aligned same-block V# table load"));
+        assert!(format!("{err:#}").contains("aligned dominating V# table load"), "{err:#}");
     }
 }
