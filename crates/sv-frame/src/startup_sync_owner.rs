@@ -548,6 +548,17 @@ pub fn stop_pump() {
     }
 }
 
+/// A primary-only prefix may not steal worker work or bypass pending host
+/// waits, which are ordered at the normal frame boundary.
+pub fn validate_primary_segment() -> Result<()> {
+    let guard = state();
+    if let Some(state) = guard.as_ref() {
+        ensure!(state.gates.is_empty(), "primary prefix has unresolved host waits");
+        ensure!(state.logs.pending_ops() == 0, "primary prefix has unordered worker operations");
+    }
+    Ok(())
+}
+
 /// The primary frame submission was accepted with lane-0 `stamp`: bind the
 /// labels recorded since the previous submission to it.
 pub fn on_primary_submitted(stamp: u64) -> usize {

@@ -1953,6 +1953,7 @@ impl StartupFirstFrame {
         ensure!(self.commands.active().is_some_and(|active| active.key() == recording),
             "rollback requires the matching frame recording");
         self.frame_capture.take();
+        let had_prefix = self.commands.has_accepted_prefix(recording);
         let result = if let Some((_, primary)) = &self.primary {
             ensure!(primary.lease.frame() == recording, "primary lease belongs to another frame");
             let (output, primary) = self.primary.take().unwrap();
@@ -1963,9 +1964,9 @@ impl StartupFirstFrame {
             // The producer has stopped recording on this owner thread.
             unsafe { self.commands.abort(recording) }
         };
-        // No title submit: retain the already authenticated same-epoch token
-        // and the previous real receipt. A recycle present is not a commit.
-        if result.is_err() {
+        // A recycle present is never a commit. A retry is only safe if no
+        // prefix was submitted; accepted work cannot be rolled back.
+        if result.is_err() || had_prefix {
             self.next_frame = None;
         }
         result

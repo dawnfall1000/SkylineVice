@@ -232,6 +232,7 @@ struct PresentationImage {
 struct Lease {
     acquired: AcquiredOutput,
     submitted: bool,
+    prefix_layout: Option<vk::ImageLayout>,
 }
 
 #[derive(Clone, Copy)]
@@ -447,11 +448,41 @@ impl FrameOutput {
         self.active = Some(Lease {
             acquired,
             submitted: false,
+            prefix_layout: None,
         });
         Ok(AcquireResult::Acquired(acquired))
     }
 
-    /// Submit the recorded work, consuming its acquire wait and signaling its image's present wait.
+    /// Consume the acquire on the first prefix only, keeping the image leased.
+    /// A prefix has no present signal or final frame receipt.
+    /// Caller holds the renderer queue lock and tracks the latest image layout.
+    pub(crate) unsafe fn submit_prefix(
+        &mut self, commands: &mut FrameCommands, acquired: AcquiredOutput,
+        layout: vk::ImageLayout, title_image: *mut u8,
+    ) -> Result<u64> {
+        let lease = self.lease(acquired)?;
+        ensure!(!self.closed && !lease.submitted, "primary prefix lost its output lease");
+        let available = [self.slots[acquired.frame().slot()].available];
+        let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
+        let first = lease.prefix_layout.is_none();
+        let stamp = unsafe {
+            crate::startup_cmd_recorders::submit_engine_segment(
+                title_image,
+                crate::startup_cmd_recorders::BinarySync {
+                    waits: if first { &available } else { &[] },
+                    stages: if first { &stages } else { &[] },
+                    signals: &[],
+                },
+                commands,
+                acquired.frame(),
+            )?
+        };
+        self.active.as_mut().expect("validated lease").prefix_layout = Some(layout);
+        sv_frame::startup_sync_owner::on_primary_submitted(stamp);
+        Ok(stamp)
+    }
+
+    /// Submit all remaining work, consuming acquire only if no prefix did.
     ///
     /// # Safety
     /// Externally serialize access to the shared queue. The selected wait
@@ -496,22 +527,25 @@ impl FrameOutput {
                 }
             }
         }
+        let first = lease.prefix_layout.is_none();
         let slot = &mut self.slots[acquired.frame().slot()];
-        let wait = [slot.available];
-        let stages = [first_access];
+        let available = [slot.available];
+        let wait = if first { &available[..] } else { &[] };
+        let first_stage = [first_access];
+        let stages = if first { &first_stage[..] } else { &[] };
         let signal = [self.images[acquired.image_index() as usize].rendered];
         let accepted = unsafe {
             if let Some(image) = title_image {
                 crate::startup_cmd_recorders::submit_engine_lane(
                     image, 0,
                     crate::startup_cmd_recorders::BinarySync {
-                        waits: &wait, stages: &stages, signals: &signal,
+                        waits: wait, stages: stages, signals: &signal,
                     },
                     commands, acquired.frame(),
                 )
             } else {
                 commands.submit(acquired.frame(), vk::SubmitInfo::default()
-                    .wait_semaphores(&wait).wait_dst_stage_mask(&stages).signal_semaphores(&signal))
+                    .wait_semaphores(wait).wait_dst_stage_mask(stages).signal_semaphores(&signal))
             }
         };
         let submitted = match accepted {
@@ -615,7 +649,8 @@ impl FrameOutput {
         &mut self, acquired: AcquiredOutput, image: vk::Image,
     ) -> Result<()> {
         self.validate_unsubmitted(acquired)?;
-        if self.maintenance1.is_some() {
+        let prefix_layout = self.lease(acquired)?.prefix_layout;
+        if self.maintenance1.is_some() && prefix_layout.is_none() {
             // No GPU work references this acquisition. Finish it on the host
             // using the acquire fence, then replace the unused binary semaphore.
             self.abandoned.pending = Some(Recycle::Release(acquired));
@@ -632,16 +667,18 @@ impl FrameOutput {
 
         // Re-present existing pixels if already in PRESENT_SRC_KHR. On
         // first use the contents are undefined, but the layout must be valid.
-        let transition = if acquired.old_layout() != vk::ImageLayout::PRESENT_SRC_KHR {
-            Some(unsafe { self.record_abandon_transition(acquired, image)? })
+        let layout = prefix_layout.unwrap_or(acquired.old_layout());
+        let transition = if layout != vk::ImageLayout::PRESENT_SRC_KHR {
+            Some(unsafe { self.record_abandon_transition(layout, image)? })
         } else {
             None
         };
-        let wait = [self.slots[acquired.frame().slot()].available];
+        let available = [self.slots[acquired.frame().slot()].available];
+        let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
         let signal = [self.images[acquired.image_index() as usize].rendered];
         let info = vk::SubmitInfo::default()
-            .wait_semaphores(&wait)
-            .wait_dst_stage_mask(&[vk::PipelineStageFlags::ALL_COMMANDS])
+            .wait_semaphores(if prefix_layout.is_none() { &available } else { &[] })
+            .wait_dst_stage_mask(if prefix_layout.is_none() { &stages } else { &[] })
             .command_buffers(transition.as_slice())
             .signal_semaphores(&signal);
         unsafe { self.device.queue_submit(self.queue, &[info], self.abandoned.fence) }
@@ -654,7 +691,7 @@ impl FrameOutput {
         Ok(())
     }
 
-    unsafe fn record_abandon_transition(&mut self, acquired: AcquiredOutput, image: vk::Image) -> Result<vk::CommandBuffer> {
+    unsafe fn record_abandon_transition(&mut self, layout: vk::ImageLayout, image: vk::Image) -> Result<vk::CommandBuffer> {
         let device = &self.device;
         let recovery = &mut self.abandoned;
         if recovery.pool == vk::CommandPool::null() {
@@ -680,7 +717,12 @@ impl FrameOutput {
             let barrier = vk::ImageMemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
                 .dst_stage_mask(vk::PipelineStageFlags2::NONE)
-                .old_layout(acquired.old_layout())
+                .src_access_mask(if layout == vk::ImageLayout::UNDEFINED {
+                    vk::AccessFlags2::NONE
+                } else {
+                    vk::AccessFlags2::MEMORY_WRITE
+                })
+                .old_layout(layout)
                 .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)

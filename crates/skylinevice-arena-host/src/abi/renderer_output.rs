@@ -477,6 +477,24 @@ impl RendererOutput {
         Ok(())
     }
 
+    /// Submit and retire the current prefix without presenting. The accepted
+    /// prefix consumes the acquire once; the next segment owns the same lease.
+    pub(crate) unsafe fn rollover_primary(
+        &mut self, commands: &mut FrameCommands, primary: &RecordedPrimary,
+        title_image: *mut u8,
+    ) -> Result<u64> {
+        self.primary_frame(commands, primary)?;
+        let output = self.frame_output.as_mut().context("missing primary output synchronization")?;
+        let stamp = {
+            let _queue = lock_renderer_pool()?;
+            unsafe { output.submit_prefix(commands, primary.lease, primary.layout, title_image)? }
+        };
+        // Bounded only by the hang watchdog, not the normal frame budget.
+        commands.resume_segment(primary.lease.frame(), 120_000_000_000)?;
+        sv_frame::startup_sync_owner::pump_labels();
+        Ok(stamp)
+    }
+
     /// An outer error abandons the unsubmitted lease. An accepted submission
     /// retains its receipt even when WSI rejects the presentation.
     ///
@@ -559,10 +577,12 @@ impl RendererOutput {
         let image = *self.images.get(lease.image_index() as usize)
             .context("abandoned image is outside the swapchain")?;
         output.validate_unsubmitted(lease)?;
+        ensure!(!commands.segment_pending(lease.frame()),
+            "cannot recycle while an accepted graphics prefix is still pending");
         if let Some(frame) = commands.active() {
             ensure!(frame.key() == lease.frame(), "abandoned lease belongs to another recording");
-            // Discard all title commands, including any recorded layout
-            // changes. The WSI-only submit uses the acquire-time layout.
+            // Discard only the unsubmitted suffix. WSI uses the layout of
+            // the last accepted prefix (or the acquire-time layout).
             unsafe { commands.abort(lease.frame()) }?;
         }
         sv_frame::startup_sync_owner::on_primary_aborted();
