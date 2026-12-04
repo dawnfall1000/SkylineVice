@@ -2,8 +2,11 @@
 
 After row 252 publishes transient mode 1 (``08530BEA``) and the handoff drain
 (``0113D58D``) has released the temporary owners, ``RenderRetailRegularCallback``
-selects no color of its own: ``[0BF1A5C0]`` has only zero stores (``04238EAA``,
-``064E7770``), so RBX is zero and the tail falls back to the primary::
+selects no color of its own **on the supported null-color arm**: when
+``[0BF1A5C0]`` is zero, RBX is zero and the tail falls back to the primary.
+The direct stores at ``04238EAA`` and ``064E7770`` clear that cell, but do not
+prove it is always null (r34-witness-b observed it nonnull in mode 0 and did
+not witness the post-row-252 value)::
 
     0113D77B  xor edi, edi
     0113D77D  call 064AA3C0          ; SDR: E7BBB58[E7BB968] (null natively)
