@@ -70,7 +70,7 @@ def status(row):
         return 'offmenu'
     if value == 'fixed':
         value = 'closed'
-    elif value == 'left':
+    elif value in ('left', 'guarded', 'uncovered', 'owner-refusal'):
         value = 'open'
     if value == 'closed' or (not value and row['kind'] in ('native', 'stock-safe')):
         return 'closed'
