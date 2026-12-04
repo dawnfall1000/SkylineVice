@@ -498,9 +498,55 @@ def spec() -> list[W]:
     # r28-u3: upstream-of-ring probes. r27 showed the ring never written and every provider port silent;
     # these answer whether the video/stream updater runs, whether the mixer graph entry exists, and whether AJM decode runs.
     a(W("g13", 0x081A12C5, "audio_stream_update_gate", budget=4, expect="test al, al",
-        fields=[q("owner", "@r12"), d("active_byte", "@al"), q("obj", "@rdi")]))
+        fields=[q("owner", "@r12"), d("active_byte", "@al"), q("obj", "@rdi"),
+                q("caller_elf", "poi(@rbp+8)-retail-0x10000"),
+                q("decoder", "poi(@r12+0x50)"), d("movie_state", "by(@r12+0x1c4)"),
+                d("route", f"by({G(0x0E53FC90)})")]))
+    # The stream gate admits a movie shell, not a decoded track. Follow decoder
+    # publication, its per-track PCM ring, and the engine's choice of destination.
+    a(W("g13", 0x0246ADBD, "audio_movie_arm", budget=2, expect="mov byte ptr [rbx + 0x69c], 1",
+        fields=[q("slot", "@rbx"), q("movie", "poi(@rbx+8)"), d("asset_key", "dwo(@rbx+0x4c8)")]))
+    for va, movie in ((0x089E06F0, "rbx"), (0x089E17CA, "r12")):
+        a(W("g13", va, "audio_movie_open_result", budget=2, expect=f"mov qword ptr [{movie} + 0x50], rax",
+            fields=[q("movie", f"@{movie}"), q("decoder", "@rax")]))
+    a(W("g13", 0x02801CD2, "audio_bink_track_register", budget=4, expect="vmovups xmmword ptr [rax], xmm0",
+        fields=[q("slot", "@rax"), q("decoder", "poi(@r14+0x74)"), q("track", "poi(@r14+0x6c)"),
+                d("rate", "dwo(@r14+0x34)"), d("channels", "dwo(@r14+0x38)")]))
+    # Both pre-roll and steady state publish to the private Bink track ring.
+    for va, expect, entry, count in (
+        (0x089DFE6E, "add dword ptr [r13 + 8], r12d", "r13", "r12d"),
+        (0x089DFF6B, "add dword ptr [r12 + 8], ebx", "r12", "ebx"),
+    ):
+        a(W("g13", va, "audio_bink_track_publish", budget=4, expect=expect,
+            fields=[q("track", "@r15"), q("decoder", "poi(@r14+0x74)"),
+                    d("bytes", f"@{count}"), d("prev_avail", f"dwo(@{entry}+8)")]))
+    a(W("g13", 0x081A2FD4, "audio_movie_route_gate", budget=4, expect="cmp byte ptr [rip + 0x639ccb5], 1",
+        fields=[q("slot", "@r12"), q("movie", "poi(@r12+8)"), d("route", f"by({G(0x0E53FC90)})"),
+                d("movie_route", "by(poi(@r12+8)+0x231)")]))
+    a(W("g13", 0x081A433D, "audio_movie_track_match", budget=4, expect="mov r15, qword ptr [rbx]",
+        fields=[q("slot", "@rsi"), q("decoder", "@rax"), q("track", "poi(@rbx)")]))
+    a(W("g13", 0x081A4367, "audio_movie_track_avail", budget=4, expect="test r13d, r13d",
+        fields=[q("slot", "@rsi"), q("track", "@r15"), d("avail", "@r13d"), d("route", f"by({G(0x0E53FC90)})")]))
+    a(W("g13", 0x081A45A5, "audio_movie_bed_space", budget=4, expect="je 0x81a2ff9",
+        fields=[q("slot", "@rsi"), d("bed_free", "@eax"), d("source_avail", "@r13d")]))
+    a(W("g13", 0x081A6131, "audio_movie_track_missing", budget=4, expect="mov dword ptr [rsi + 0x4fc], 0xc2c40000",
+        fields=[q("slot", "@rsi"), q("movie", "@r13"), q("decoder", "@rax")]))
     a(W("g13", 0x08387352, "audio_graph_select", budget=4, expect="mov qword ptr [rbp - 0x440], r13",
         fields=[q("entry", "@rax"), q("owner", "@r13"), d("blocking_push", "by(@r13+0x3d155)")]))
+    a(W("g13", 0x08387365, "audio_graph_ready_gate", budget=4, expect="cmp byte ptr [r13 + 0x3d125], 0",
+        fields=[q("entry", "@rax"), d("enabled", "by(@r13+0x3d125)"),
+                q("state", "poi(@r13+0x3cf30)"), d("slot_count", "dwo(@rax+0x7d0)"),
+                d("first_slot", "wo(@rax+0x628)")]))
+    # Stock menu-x1 uses 0078ACB9, not the 08381750 fallback alone. Probe the
+    # actual import results so a disabled provider trace cannot hide a refusal.
+    for va, tag in (
+        (0x08385938, "audio_ajm_init_result"), (0x08385974, "audio_ajm_mp3_register_result"),
+        (0x0838598D, "audio_ajm_opus_register_result"), (0x00B09BFE, "audio_ajm_instance_create_result"),
+        (0x0078ACBE, "audio_ajm_decode_enqueue_result"), (0x00ADA59A, "audio_ajm_batch_start_result"),
+        (0x00ADAE65, "audio_ajm_batch_wait_result"),
+    ):
+        a(W("g13", va, tag, budget=2, expect="xor ecx, ecx" if va == 0x00ADA59A else "test eax, eax",
+            fields=[d("rc", "@eax")]))
     a(W("g13", 0x08381750, "audio_ajm_split_decode_entry", budget=4, expect="push rbp",
         fields=[q("rdi", "@rdi"), q("rsi", "@rsi")]))
     a(W("g13", 0x08380210, "audio_ajm_codec_dispatch", budget=4, expect="xor eax, eax",
