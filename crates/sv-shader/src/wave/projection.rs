@@ -178,6 +178,8 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
     let mut erase_exec_skips = false;
     let mut uniform_reads = BTreeSet::new();
     let mut waterfall_pending: std::collections::BTreeMap<usize, String> = Default::default();
+    // r47-n1: reads the straight-line proof refuses; the EXEC planner's walk may prove the source VGPR uniform
+    let mut uniform_pending: std::collections::BTreeMap<usize, String> = Default::default();
     // The NGG passthrough prologue (GS_ALLOC_REQ, primitive export, EXEC := live vertex lanes) is lowered to
     // nothing by `ngg` once proven; any other s_sendmsg is refused there.
     let vertex = matches!(stage, Stage::Vertex | Stage::Primitive);
@@ -210,6 +212,8 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
                     // planner proves it lies in a per-lane loop (`wave::waterfall`)
                     if stage != Stage::Compute && super::waterfall::waterfall_read(prog, idx) {
                         waterfall_pending.insert(idx, why);
+                    } else if stage != Stage::Compute {
+                        uniform_pending.insert(idx, why);
                     } else {
                         return Err((idx, format!("v_readfirstlane_b32: {why}")));
                     }
@@ -260,9 +264,25 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
     }
     let reexpands = wqm.is_some_and(|w| ins[w.expand + 1..].iter().any(|i| i.name == "s_wqm_b64"));
     let mut exec = None;
+    // r47-n1: every invocation of a non-pixel stage starts active (helper lanes start inactive in a pixel stage)
+    let entry_all = stage != Stage::Pixel;
+    let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
     if erase_exec_skips || reexpands || !waterfall_pending.is_empty() || ins.iter().any(|i| i.name == "s_branch") {
-        let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
-        exec = Some(crate::exec::plan(prog, end, span, stage != Stage::Compute)?);
+        exec = Some(crate::exec::plan(prog, end, span, stage != Stage::Compute, entry_all)?);
+    }
+    if !uniform_pending.is_empty() {
+        // the walk's uniform VGPR set (also when every skip is erasable, which skips the walk in `exec::plan`)
+        let walked = match exec.as_ref() {
+            Some(e) if e.uniform_reads.is_superset(&uniform_pending.keys().copied().collect()) => e.uniform_reads.clone(),
+            _ => crate::exec::plan_walk(prog, end, span, entry_all).map(|p| p.uniform_reads).unwrap_or_default(),
+        };
+        for (idx, why) in &uniform_pending {
+            if walked.contains(idx) {
+                uniform_reads.insert(*idx);
+            } else {
+                return Err((*idx, format!("v_readfirstlane_b32: {why} (and the planner walk does not prove the source VGPR uniform)")));
+            }
+        }
     }
     for (idx, why) in &waterfall_pending {
         if exec.as_ref().is_some_and(|e| e.waterfall_reads.contains(idx)) {
@@ -273,8 +293,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
     }
     if !spills.is_empty() {
         // r38-e1: lane-set proof of the spill banks' ordinary reads (consumed by `wave::spill::prove_with`)
-        let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
-        let covered = crate::exec::spill_cover(prog, end, span, &spills);
+        let covered = crate::exec::spill_cover(prog, end, span, entry_all, &spills);
         exec.get_or_insert_with(|| crate::exec::ExecPlan::erase_all(prog, end)).covered_banks = covered;
     }
     if stage == Stage::Pixel && wqm.is_none() && ins.iter().any(|i| i.name == "s_wqm_b64") {
@@ -299,7 +318,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
 /// Dev-tool entry (`exec_probe`, r38-e1): the EXEC planner's trace of predicated branches.
 pub fn exec_trace_public(stage: Stage, prog: &Program) -> Vec<String> {
     let Some(end) = prog.ins.iter().position(|i| i.name == "s_endpgm") else { return vec![] };
-    crate::exec::plan_trace(prog, end, wqm_span(stage, prog, end))
+    crate::exec::plan_trace(prog, end, wqm_span(stage, prog, end), stage != Stage::Pixel)
 }
 
 /// Dev-tool entry (`exec_probe`, r38-e1): summary of the proven projection's branch plan and spill-bank cover.

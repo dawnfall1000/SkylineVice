@@ -17,6 +17,7 @@ pub(crate) use projection::{Projection, derivative_free_sample, prove_shape, spi
 pub(crate) use spill::SpillPlan;
 pub(crate) use waterfall::waterfall_read;
 pub(crate) use uniform::proven_for_planner as uniform_read_proven;
+pub(crate) use uniform::lane_function;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
 pub(crate) use spill::{ExecEffect, bank_access, exec_effect, vgpr_writes};
@@ -26,7 +27,7 @@ pub fn spill_refusals(stage: crate::api::Stage, prog: &Program) -> Vec<String> {
     let Ok(cfg) = crate::cfg::build(prog) else { return vec!["cfg does not build".into()] };
     let covered = prog.ins.iter().position(|i| i.name == "s_endpgm").map_or_else(Default::default, |end| {
         let banks: std::collections::BTreeSet<u32> = prog.ins[..=end].iter().filter_map(|i| spill_slot(i, false).map(|s| s.0)).collect();
-        crate::exec::spill_cover(prog, end, projection::wqm_span(stage, prog, end), &banks)
+        crate::exec::spill_cover(prog, end, projection::wqm_span(stage, prog, end), stage != crate::api::Stage::Pixel, &banks)
     });
     let plan = spill::prove_with(prog, &cfg, false, &covered);
     plan.refused.iter().map(|(b, (at, why))| format!("v{b}@{:#x}: {why}", prog.ins[*at].pc)).collect()
@@ -41,7 +42,7 @@ pub(crate) fn proven_spill_ops(stage: crate::api::Stage, prog: &Program, wave32:
     let Ok(cfg) = crate::cfg::build(prog) else { return Default::default() };
     let covered = prog.ins.iter().position(|i| i.name == "s_endpgm").map_or_else(Default::default, |end| {
         let banks: std::collections::BTreeSet<u32> = prog.ins[..=end].iter().filter_map(|i| spill_slot(i, wave32).map(|s| s.0)).collect();
-        crate::exec::spill_cover(prog, end, projection::wqm_span(stage, prog, end), &banks)
+        crate::exec::spill_cover(prog, end, projection::wqm_span(stage, prog, end), stage != crate::api::Stage::Pixel, &banks)
     });
     spill::prove_with(prog, &cfg, wave32, &covered).ops
 }

@@ -532,7 +532,7 @@ mod tests {
         ];
         let p = prog(&w);
         let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
-        let covered = crate::exec::spill_cover(&p, end, None, &BTreeSet::from([48]));
+        let covered = crate::exec::spill_cover(&p, end, None, false, &BTreeSet::from([48]));
         assert!(covered.contains(&48));
         let cfg = crate::cfg::build(&p).unwrap();
         // the lane-set-free dataflow refuses the bank (EXEC widening after a partial clean) ...
@@ -544,6 +544,6 @@ mod tests {
         w2[7] = 0xbf80_0000; // s_nop instead of the second v_mov v48, 0
         let p2 = prog(&w2);
         let end2 = p2.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
-        assert!(crate::exec::spill_cover(&p2, end2, None, &BTreeSet::from([48])).is_empty());
+        assert!(crate::exec::spill_cover(&p2, end2, None, false, &BTreeSet::from([48])).is_empty());
     }
 }
