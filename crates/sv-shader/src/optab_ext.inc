@@ -144,6 +144,17 @@
     (Enc::VOP3P, 0x3, "v_pk_sub_i16"),                    // 75 stages, 5-477 0x830 (cc034009)
     (Enc::VOP3P, 0x4, "v_pk_lshlrev_b16"),                // 1 stages, 5-180 0xec (cc044000)
     (Enc::VOP3P, 0xe, "v_pk_fma_f16"),                    // 658 stages, 5-6 0x368 (cc0e4011)
+    (Enc::VOP3P, 0x0, "v_pk_mad_i16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0x1, "v_pk_mul_lo_u16"),                         // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0x5, "v_pk_lshrrev_b16"),                        // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0x6, "v_pk_ashrrev_i16"),                        // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0x7, "v_pk_max_i16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0x8, "v_pk_min_i16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0x9, "v_pk_mad_u16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0xa, "v_pk_add_u16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0xb, "v_pk_sub_u16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0xc, "v_pk_max_u16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
+    (Enc::VOP3P, 0xd, "v_pk_min_u16"),                            // r52 v2: documented RDNA2 VOP3P row (contiguous with the observed 0x2..0x4, 0xe..0x12); no inventory stage yet
     (Enc::VOP3P, 0x10, "v_pk_mul_f16"),                   // 170 stages, 5-6 0x344 (cc104011)
     (Enc::VOP3P, 0x11, "v_pk_min_f16"),                   // 36 stages, 5-175 0x7c (cc114000)
     (Enc::VOP3P, 0x12, "v_pk_max_f16"),                   // 45 stages, 5-59 0x165c (cc12c027)

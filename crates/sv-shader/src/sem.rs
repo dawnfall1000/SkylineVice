@@ -156,7 +156,7 @@ fn f32_to_f16<B: Be>(b: &mut B, a: B::V, rtz: bool) -> B::V {
         b.shr(mant, t)
     };
     let mut normal = b.or(e5, m10);
-    // Denormal half range (exp 103..=112): shift the full significand.
+    // Denormal half range (exp 102..=112, see is_den): shift the full significand.
     let sig = {
         let m = k(b, 0x80_0000);
         b.or(mant, m)
@@ -223,7 +223,8 @@ fn f32_to_f16<B: Be>(b: &mut B, a: B::V, rtz: bool) -> B::V {
         let one = k(b, 1);
         b.xor(lt, one)
     };
-    let c103 = k(b, 103);
+    // r52 v2: exp 102 (2^-25 < |x| < 2^-24) still rounds up to the smallest f16 denormal (its tie at exactly 2^-25 goes to 0)
+    let c103 = k(b, 102);
     let is_den = {
         let lt = b.ult(exp, c103);
         let one = k(b, 1);
@@ -948,6 +949,7 @@ pub fn is_dst16(n: &str) -> bool {
         "v_add_f16" | "v_sub_f16" | "v_subrev_f16" | "v_mul_f16" | "v_fma_f16" | "v_min_f16" | "v_max_f16" | "v_rcp_f16"
             | "v_min3_f16" | "v_max3_f16" | "v_med3_f16"
             | "v_sqrt_f16" | "v_rsq_f16" | "v_exp_f16" | "v_sin_f16" | "v_cos_f16" | "v_cvt_u16_f16" | "v_cvt_f16_f32"
+            | "v_lshlrev_b16" | "v_lshrrev_b16" | "v_ashrrev_i16" | "v_add_nc_u16" | "v_sub_nc_u16" | "v_mul_lo_u16"
     )
 }
 

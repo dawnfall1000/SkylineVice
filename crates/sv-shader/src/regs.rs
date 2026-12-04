@@ -100,6 +100,7 @@ const READS_DST: &[&str] = &[
     "v_fmac_legacy_f32",
     "v_mac_f16",
     "v_fmac_f16",
+    "v_pk_fmac_f16",
     "v_writelane_b32",
     "v_dot2c_f32_f16",
     "v_dot4c_i32_i8",

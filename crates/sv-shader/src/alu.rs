@@ -36,6 +36,7 @@ impl InstLower for Alu {
                 | "v_cndmask_b32"
                 | "v_mac_f32"
                 | "v_fmac_f32"
+                | "v_pk_fmac_f16"
         ) || is_compare(i)
             || matches!(i.enc, Enc::VOP3P)
             || (i.dpp_sdwa().is_some() && !is_lane_instruction(i.name))
@@ -72,6 +73,8 @@ impl InstLower for Alu {
     fn lower(&self, cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
         let result = if matches!(i.enc, Enc::SOP1 | Enc::SOP2) {
             scalar(cx, i)
+        } else if i.name == "v_pk_fmac_f16" {
+            pk_fmac(cx, i)
         } else if i.enc == Enc::VOP3P {
             packed(cx, i)
         } else {
@@ -286,9 +289,27 @@ fn packed(cx: &mut Ctx, i: &Inst) -> Result<()> {
                 r
             }
         }
+        name if crate::pk16::handles(name) => {
+            let sel = crate::pk16::PkSel::from_words(w0, w1);
+            let s2 = if crate::pk16::nsrc(name) > 2 { cx.src(src9(i.vop3_src_raw(2), i.lit())?) } else { s1 };
+            crate::pk16::eval(&mut cx.b, name, [s0, s1, s2], &sel)?
+                .ok_or_else(|| anyhow::anyhow!("pk16 refused {name}"))?
+        }
         _ => bail!("unsupported VOP3P form {} (opcode {:#x})", i.name, i.op),
     };
     cx.set_v(dst, result);
+    Ok(())
+}
+
+/// VOP2 `v_pk_fmac_f16`: D.f16x2 = S0.f16x2 * S1.f16x2 + D.f16x2, lane-wise, no modifiers (SDWA/DPP refused).
+fn pk_fmac(cx: &mut Ctx, i: &Inst) -> Result<()> {
+    ensure!(i.dpp_sdwa().is_none(), "SDWA/DPP form of v_pk_fmac_f16");
+    let m = vector_operands(i)?;
+    let (s0, s1) = (cx.src(m.src[0]), cx.src(m.src[1]));
+    let acc = cx.v(m.dst);
+    let r = crate::pk16::eval(&mut cx.b, i.name, [s0, s1, acc], &crate::pk16::PkSel::identity())?
+        .ok_or_else(|| anyhow::anyhow!("pk16 refused {}", i.name))?;
+    cx.set_v(m.dst, r);
     Ok(())
 }
 
@@ -725,7 +746,9 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("unsupported ALU operation {name}"))?
         }
     };
-    let mut result = if m.omod != 0 || m.clamp {
+    let mut result = if (m.omod != 0 || m.clamp) && crate::pk16::f16_float_dst(i.name) {
+        crate::pk16::f16_result_mod(&mut cx.b, result, m.omod, m.clamp)
+    } else if m.omod != 0 || m.clamp {
         ensure!(
             float_destination(i.name),
             "unsupported result modifier on {}",

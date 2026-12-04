@@ -351,12 +351,22 @@ fn valu(w: &mut Wave, i: &Inst) -> Result<Flow> {
                     [bit(i.w[0] >> 8, 0), bit(i.w[0] >> 8, 1)],
                 )
             }
+            n16 if crate::pk16::shift16_name(n16) => crate::pk16::shift16(&mut Cpu, n16, s[0], s[1]),
+            pk if crate::pk16::handles(pk) => {
+                let sel = if i.enc == Enc::VOP3P { crate::pk16::PkSel::from_words(i.w[0], i.w[1]) } else { crate::pk16::PkSel::identity() };
+                let s3 = if pk == "v_pk_fmac_f16" { [s[0], s[1], old] } else { s };
+                crate::pk16::eval(&mut Cpu, pk, s3, &sel)?.ok_or_else(|| anyhow::anyhow!("pk16 refused {pk}"))?
+            }
             _ => match sem::valu(&mut Cpu, name, ValuIn { s, old })? {
                 Some(x) => x,
                 None => bail!("unsupported VALU {name}"),
             },
         };
-        if float_out {
+        if crate::pk16::handles(name) {
+            // clamp handled inside pk16::eval for VOP3P; VOP2 pk_fmac has none
+        } else if (m.omod != 0 || m.clamp) && crate::pk16::f16_float_dst(name) {
+            r = crate::pk16::f16_result_mod(&mut Cpu, r, m.omod, m.clamp);
+        } else if float_out {
             if m.omod != 0 {
                 let f = f32::from_bits(r);
                 r = (match m.omod {
