@@ -42,6 +42,11 @@ def emit_reader(base, window, iat):
     t.rel("0f84", "stock")
     t.emit("83f801")
     t.rel("0f85", "reject")
+    if window in NONEMPTY:
+        # The Rust reader refuses (2) every nonempty descriptor consumer and never returns 1
+        # here; resuming would leave RAX/XMM0 without the stock load these windows replace
+        # (r50-r3 rax audit). Make that contract explicit instead of resuming.
+        t.rel("e9", "reject")
     t.restore()
     if window == ARRAYS:
         # Stock uses the original (here absent) object in RAX when later
