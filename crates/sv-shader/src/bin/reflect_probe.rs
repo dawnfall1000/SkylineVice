@@ -44,6 +44,8 @@ fn main() -> Result<()> {
         if let Some(out) = a.next() {
             // optional single-program lowering: <out.spv>
             let mut opts = sv_shader::Options::default();
+            // Offline SPIR-V inspection only. This flag is not a GPU fidelity check.
+            opts.native_image_query_lod = std::env::var("SV_INSPECT_NATIVE_LOD").as_deref() == Ok("1");
             if std::env::var("SV_WAVE").as_deref() == Ok("subgroup") {
                 // dev only: look past the Wave64 refusals to validate the memory half of the module
                 opts.wave = sv_shader::WaveModel::Subgroup;

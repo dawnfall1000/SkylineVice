@@ -13,6 +13,9 @@ use anyhow::{Context, Result, bail, ensure};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+#[path = "image_lod.rs"]
+mod image_lod;
+
 pub struct Memory;
 pub static HANDLER: Memory = Memory;
 const KEY: &str = "memory";
@@ -767,6 +770,7 @@ impl Emit for Emitter<'_, '_> {
             ImageKind::Atomic(aop) => self.img_atomic(req, &img, aop),
             ImageKind::Sample(m) => self.img_sample(req, &img, m),
             ImageKind::Gather4(m) => self.img_gather(req, &img, m),
+            ImageKind::GetLod => self.img_get_lod(req, &img),
             other => bail!("image operation {other:?} is not lowered"),
         }
     }

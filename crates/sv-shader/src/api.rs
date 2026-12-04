@@ -120,11 +120,15 @@ pub struct Options {
     /// false = pc-switch state machine everywhere (debug / fallback comparison).
     pub structurize: bool,
     pub debug_name: Option<String>,
+    /// Allow native fragment LOD queries only after the selected device/driver and engine view/sampler pair
+    /// have been verified against the title. Vulkan permits implementation-dependent LOD calculations; using
+    /// the same image and sampler is necessary but does not establish RDNA2-equivalent results.
+    pub native_image_query_lod: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { wave: WaveModel::Auto, structurize: true, debug_name: None }
+        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: false }
     }
 }
 

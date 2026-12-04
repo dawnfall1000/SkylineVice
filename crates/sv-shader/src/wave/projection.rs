@@ -14,6 +14,16 @@ pub(crate) struct Wqm {
     pub saved: u32,
 }
 
+impl Wqm {
+    pub(crate) fn contains(self, idx: usize) -> bool {
+        if self.restore == self.expand {
+            idx > self.expand
+        } else {
+            (self.expand + 1..self.restore).contains(&idx)
+        }
+    }
+}
+
 pub(crate) struct Projection {
     pub(crate) wqm: Option<Wqm>,
     pub(crate) spills: BTreeSet<u32>,
@@ -121,7 +131,7 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
     if ins[expand + 1..restore].iter().any(|i| {
         i.name.starts_with("v_cmpx")
             || matches!(i.enc, Enc::EXP | Enc::DS | Enc::FLAT)
-            || (i.enc == Enc::MIMG && !i.name.starts_with("image_sample") && i.name != "image_load")
+            || (i.enc == Enc::MIMG && !i.name.starts_with("image_sample") && !matches!(i.name, "image_load" | "image_get_lod"))
             || (matches!(i.enc, Enc::MUBUF | Enc::MTBUF) && !i.name.contains("load"))
     }) {
         // Not the exact/whole/exact shape: still lane-local, with the whole-quad EXEC kept to the end.
@@ -244,7 +254,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         if let Some((idx, i)) = ins.iter().enumerate().find(|(idx, i)| {
             (i.name.starts_with("image_sample") || i.name.starts_with("image_gather") || i.name == "image_get_lod")
                 && !derivative_free_sample(i.name)
-                && !wqm.is_some_and(|w| if w.restore == w.expand { *idx > w.expand } else { (w.expand + 1..w.restore).contains(idx) })
+                && !wqm.is_some_and(|w| w.contains(*idx))
         }) {
             return none(idx, &format!("{}: implicit-derivative sample outside the WQM region", i.name));
         }
@@ -385,7 +395,9 @@ mod tests {
         let mut bad = spill.to_vec();
         bad.insert(2, 0x7e00_0330); // v_mov_b32 v0, v48
         let err = pixel(&bad).unwrap_err();
-        assert!(format!("{err:#}").contains("ordinary VGPR"));
+        let refusal = err.downcast_ref::<crate::Unsupported>().expect("typed spill refusal");
+        assert_eq!((refusal.pc, refusal.mnemonic), (8, "v_mov_b32"));
+        assert!(refusal.reason.contains("spill bank v48 not proven: ordinary read of the bank may observe a spill lane"));
         let err = pixel(&[0x7d84_0080, 0xbe81_036a, 0xbf81_0000]).unwrap_err();
         assert!(format!("{err:#}").contains("numeric read of projected wave-mask word s106"));
     }
