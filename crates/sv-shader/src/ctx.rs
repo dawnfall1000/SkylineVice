@@ -80,6 +80,8 @@ pub struct Ctx<'a> {
     pub notes: Vec<String>,
     /// Instruction index currently being lowered (diagnostics).
     pub cur: usize,
+    /// The caller attests the native LOD query contract on the target device and bindings.
+    pub(crate) native_image_query_lod: bool,
     /// Set by `require_workgroup_wave` (reasons).
     pub workgroup_required: Vec<String>,
     /// Handler scratch: arbitrary per-module state keyed by module name (avoids global state in handlers).
@@ -127,6 +129,7 @@ impl<'a> Ctx<'a> {
             builtins: HashMap::new(),
             notes: vec![],
             cur: 0,
+            native_image_query_lod: false,
             workgroup_required: vec![],
             scratch: HashMap::new(),
         };
@@ -298,6 +301,10 @@ impl<'a> Ctx<'a> {
     // ---- lanes and masks ---------------------------------------------------------------------------------------
     pub(crate) fn projects_wave(&self) -> bool {
         self.projection.plan.is_some()
+    }
+
+    pub(crate) fn projected_wqm_at(&self, idx: usize) -> bool {
+        self.projection.plan.as_ref().and_then(|p| p.wqm).is_some_and(|w| w.contains(idx))
     }
 
     fn projection_failure(&mut self, why: impl Into<String>) {

@@ -76,6 +76,7 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
         b.name(main_fn, n);
     }
     let mut cx = Ctx::new(b, input, &prog, wave);
+    cx.native_image_query_lod = opts.native_image_query_lod;
     cx.notes.append(&mut notes);
     cx.init_entry()?;
     if cx.projects_wave() {

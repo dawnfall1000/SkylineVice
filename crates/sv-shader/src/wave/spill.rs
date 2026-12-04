@@ -232,7 +232,10 @@ fn classify(i: &Inst, bank: u32, plan_ops: &BTreeMap<usize, (u32, u32)>, idx: us
             None => return Err(format!("register model does not know {}", i.name)),
         },
     };
-    Ok(Step::Other { reads, full_write, may_write, exec: exec_effect(i), cross: cross_source(i, bank) })
+    // A LOD derivative reads other lanes even when the query's local lane is clean. The ordinary spill proof
+    // only establishes clean values for EXEC-active lanes, not for the neighboring lanes used by the footprint.
+    let cross = cross_source(i, bank) || (i.name == "image_get_lod" && reads);
+    Ok(Step::Other { reads, full_write, may_write, exec: exec_effect(i), cross })
 }
 
 /// Exact result dwords of a DS/FLAT load (every active lane fully written), `None` when partial or unknown.
