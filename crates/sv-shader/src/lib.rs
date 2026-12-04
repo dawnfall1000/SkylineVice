@@ -17,6 +17,7 @@ pub mod ctx;
 pub mod decode;
 pub mod driver;
 pub mod exec;
+pub mod fetch;
 #[cfg(all(feature = "fxdb", windows, target_arch = "x86_64"))]
 pub mod fxdb;
 pub mod handlers;

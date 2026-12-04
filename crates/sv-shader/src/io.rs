@@ -541,13 +541,31 @@ pub fn direct_vertex_source(root_sgpr: u16, index: u32) -> Option<ResourcePath> 
     })
 }
 
+/// Consume one (one- or two-component) chunk of a native formatted fetch.
+/// The vertex declaration supplies the VkFormat, binding and offset. Only
+/// formats whose post-conversion component order matches the input are admitted.
+fn lower_retail_vertex_fetch(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
+    let [word, location, count, first, len] = i.w;
+    let dst = (word >> 17) & 0xff;
+    let f = cx.b.t_f32;
+    let ty = if count == 1 { f } else { cx.b.vec(f, count) };
+    let ptr = location_var(cx, INPUT, slot(location, count as u8, None), ty);
+    let value = cx.b.load(ty, ptr);
+    for c in 0..len {
+        let component = if count == 1 { value } else { cx.b.emit(EXTRACT, f, &[value, first + c]) };
+        let bits = cx.b.tu(component);
+        cx.set_v(dst + c, bits);
+    }
+    Ok(())
+}
+
 impl InstLower for Io {
     fn name(&self) -> &'static str {
         "io"
     }
 
     fn claims(&self, i: &Inst) -> bool {
-        matches!(i.enc, Enc::EXP | Enc::VINTRP) || i.name == "s_swappc_b64"
+        crate::fetch::is_component(i) || matches!(i.enc, Enc::EXP | Enc::VINTRP) || i.name == "s_swappc_b64"
     }
 
     fn prepare(&self, cx: &mut Ctx<'_>, _prog: &Program) -> Result<()> {
@@ -581,6 +599,9 @@ impl InstLower for Io {
     }
 
     fn lower(&self, cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
+        if crate::fetch::is_component(i) {
+            return lower_retail_vertex_fetch(cx, i);
+        }
         match i.enc {
             Enc::VINTRP => pixel_param(cx, idx, i),
             Enc::EXP if cx.input.stage == Stage::Pixel => pixel_export(cx, idx, export(i)),

@@ -265,6 +265,8 @@ pub struct Lowered {
     pub descriptors: Vec<Descriptor>,
     pub push: PushLayout,
     pub vertex_inputs: Vec<VertexInput>,
+    /// Formatted embedded fetches whose attribute formats come from the engine declaration.
+    pub vertex_fetches: Vec<crate::fetch::Fetch>,
     pub inputs: Vec<IoSlot>,
     pub outputs: Vec<IoSlot>,
     /// Total emitted workgroup storage in dwords (title LDS plus wave exchange scratch).

@@ -31,7 +31,8 @@ pub fn coverage(input: &StageInput<'_>) -> Result<Vec<Unsupported>> {
 }
 
 pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
-    let prog = decode(input.code).with_context(|| format!("decode {}", input.key))?;
+    let decoded = decode(input.code).with_context(|| format!("decode {}", input.key))?;
+    let (prog, vertex_fetches) = crate::fetch::prepare(input, decoded).context("vertex fetch prepare")?;
     let cfg = cfg::build(&prog).with_context(|| format!("control flow of {}", input.key))?;
     // every reachable instruction must be claimed before anything is emitted
     for b in &cfg.blocks {
@@ -149,6 +150,7 @@ pub fn lower(input: &StageInput<'_>, opts: &Options) -> Result<Lowered> {
         descriptors,
         push: crate::api::PushLayout { dwords: push_dwords, fields: push_fields },
         vertex_inputs,
+        vertex_fetches,
         inputs,
         outputs,
         uses_lds_dwords: lds_dwords,
