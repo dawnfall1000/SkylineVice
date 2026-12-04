@@ -115,6 +115,10 @@ pub(crate) struct ExecPlan {
     /// r47-n1: `v_readfirstlane_b32` whose source VGPR the walk proves uniform over every invocation (lowered as the
     /// invocation's own value, like `wave::uniform`).
     pub uniform_reads: BTreeSet<usize>,
+    /// r49-p1: single-trip waterfall loops, header -> back edge. Every invocation runs the body exactly once (its
+    /// own iteration) and the back edge is never taken (EXEC is proven empty there), so the body is straight-line
+    /// code: no SPIR-V loop is emitted and the back edge lowers to nothing (it is also listed in `erased`).
+    pub waterfall_once: BTreeMap<usize, usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -150,7 +154,7 @@ impl ExecPlan {
         let per_lane = self.preds.values().filter(|p| p.per_lane).count();
         let diamonds = self.preds.values().filter(|p| p.else_arm.is_some()).count();
         format!(
-            "exec plan: {} loops ({} per-lane; {} breaks), {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies",
+            "exec plan: {} loops ({} per-lane; {} breaks), {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies, {} single-trip waterfalls",
             self.loops.len(),
             self.loops.values().filter(|l| l.lane_local).count(),
             self.breaks.len(),
@@ -161,7 +165,8 @@ impl ExecPlan {
             diamonds,
             self.kill_exits.len(),
             self.quad_any.len(),
-            self.word_copies.len()
+            self.word_copies.len(),
+            self.waterfall_once.len()
         )
     }
 }
@@ -249,7 +254,10 @@ struct Walker<'p> {
     written: Vec<u128>,
     scc_written: Vec<bool>,
     slot_written: Vec<Bits>,
-    kills: BTreeMap<usize, u32>,
+    /// Kill exits: branch -> (live mask at the branch, path predicate `reach` there).
+    kills: BTreeMap<usize, (u32, u32)>,
+    /// r49-p1: this invocation's path predicate (AND of the enclosing arm predicates; TRUE at top level).
+    reach: u32,
     plan: ExecPlan,
     budget: usize,
     /// Dev trace of predicated branches (`exec_probe`).
@@ -265,6 +273,8 @@ struct Walker<'p> {
     /// `uniform_mask` (a node's support never gains variables, so the memo stays valid).
     uvars: HashSet<u32>,
     uni_memo: HashMap<u32, bool>,
+    /// r49-p1: equality compares of waterfall heads (`wave::waterfall_compare`): identically true per invocation.
+    wf_cmp: HashSet<usize>,
     /// Every invocation starts active (the entry EXEC bit is 1 in every invocation: not a pixel stage).
     entry_all: bool,
 }
@@ -274,6 +284,11 @@ struct LoopCtx {
     exits: Vec<St>,
     /// some exit or back-edge condition is a lane mask or a per-invocation number
     varying: bool,
+    /// r49-p1: a single-trip waterfall body `(header, back edge)` walked as straight-line code
+    once: Option<(usize, usize)>,
+    /// r49-p1: the lowered body is in uniform control flow (a single-trip body, or a uniform-model loop outside any
+    /// per-lane arm); an arm-guarded or per-lane SPIR-V loop is not
+    linear: bool,
 }
 
 /// Registers whose value at a loop header (or after the loop) is not their entry value (r44-k3).
@@ -385,6 +400,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
         scc_written: vec![false; n],
         slot_written: vec![[0; 4]; n],
         kills: BTreeMap::new(),
+        reach: TRUE,
         plan: ExecPlan { end, arm_of: vec![None; n], ..Default::default() },
         budget: 64 * n + 4096,
         trace: out.as_ref().map(|_| vec![]),
@@ -395,6 +411,7 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
         loop_stack: vec![],
         uvars: HashSet::new(),
         uni_memo: HashMap::new(),
+        wf_cmp: HashSet::new(),
         entry_all,
     };
     if entry_all && entry == 0 {
@@ -432,8 +449,10 @@ fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, entry_all: boo
         o.extend(t);
     }
     r?;
-    for (&b, &m) in &w.kills {
-        let z = w.bdd.not(m);
+    for (&b, &(m, reach)) in &w.kills {
+        // r49-p1: only where the branch is reached (`reach`: this invocation's path to it) must the effects be off
+        let nm = w.bdd.not(m);
+        let z = w.bdd.and(nm, reach);
         for j in b + 1..=end {
             if w.side[j] && w.bdd.and(z, w.exec_at[j]) != FALSE {
                 return Err((j, format!(
@@ -548,6 +567,12 @@ fn cross_lane(i: &Inst, wave32: bool) -> Option<&'static str> {
         return Some("lane exchange");
     }
     None
+}
+
+/// r49-p1: a sample / LOD query whose result depends on the quad's implicit derivatives.
+fn implicit_derivative(i: &Inst) -> bool {
+    let n = i.name;
+    ((n.starts_with("image_sample") || n.starts_with("image_gather")) && !crate::wave::derivative_free_sample(n)) || n == "image_get_lod"
 }
 
 /// Instructions whose SGPR operands select a resource, an address or `m0` state for the whole wave.
@@ -1070,17 +1095,142 @@ impl Walker<'_> {
     ///   lane-local VALU only (the wave's extra iterations for other lanes run with this lane's EXEC off).
     fn loop_at(&mut self, h: usize, hi: usize, st: &mut St, arm: Arm) -> Result<usize, Why> {
         let entry = st.clone();
-        match self.loop_attempt(h, hi, &entry, arm, false)? {
-            Some((x, xs)) => {
-                *st = xs;
-                Ok(x)
-            }
-            None => {
-                let (x, xs) = self.loop_attempt(h, hi, &entry, arm, true)?.expect("per-lane loops are always planned or refused");
-                *st = xs;
-                Ok(x)
+        // r49-p1: a waterfall whose every invocation leaves after its own iteration is straight-line code
+        let mut once_err = None;
+        if self.once_candidate(h) {
+            let mut s = entry.clone();
+            match self.waterfall_once(h, hi, &mut s, arm) {
+                Ok(x) => {
+                    *st = s;
+                    return Ok(x);
+                }
+                Err(e) => once_err = Some(e),
             }
         }
+        let general = match self.loop_attempt(h, hi, &entry, arm, false) {
+            Ok(Some(v)) => Ok(v),
+            Ok(None) => self.loop_attempt(h, hi, &entry, arm, true).map(|v| v.expect("per-lane loops are always planned or refused")),
+            Err(e) => Err(e),
+        };
+        match general {
+            Ok((x, xs)) => {
+                *st = xs;
+                Ok(x)
+            }
+            // the single-trip proof's refusal names the waterfall obligation; the general loop refusal follows
+            Err((at, why)) => Err(match once_err {
+                Some((oa, ow)) => (oa, format!("{ow} [as a general loop: {:#x}: {why}]", self.ins[at].pc)),
+                None => (at, why),
+            }),
+        }
+    }
+
+    /// r49-p1: a Wave64 waterfall loop `H: v_readfirstlane_b32 sD, vS; <plain eq compare of sD, vS> ...;
+    /// s_cbranch_execnz H` with one back edge.
+    fn once_candidate(&self, h: usize) -> bool {
+        // the back edge may target a wait/nop before the head (`L: s_waitcnt; v_readfirstlane_b32 ...` in 1-6865)
+        let head = (h..self.end).find(|&j| !matches!(self.ins[j].name, "s_waitcnt" | "s_nop" | "s_waitcnt_vscnt" | "s_waitcnt_vmcnt" | "s_waitcnt_expcnt" | "s_waitcnt_lgkmcnt"));
+        !self.wave32
+            && head.is_some_and(|j| crate::wave::waterfall_compare(self.prog, j).is_some())
+            && self.loop_back.get(&h).is_some_and(|b| b.len() == 1 && self.ins[b[0]].name == "s_cbranch_execnz")
+    }
+
+    /// r49-p1: single-trip waterfall. In the lane-local projection the head reads this invocation's own value, the
+    /// equality compare is identically true (`wf_cmp`), so the iteration's EXEC is the entry EXEC; when the body
+    /// then removes exactly those lanes, EXEC is empty at the back edge in every invocation and the back edge is
+    /// never taken: each invocation runs the body once, as its own iteration in the title wave. The body is walked
+    /// as straight-line code (no SPIR-V loop). Obligations, refused with the exact reason: no conditional exit, EXEC
+    /// proven empty at the back edge, no store/atomic/export in the body (iterations would reorder them), and every
+    /// scalar, SCC or spill slot the body writes is dead after the loop (the title wave leaves the last iteration's
+    /// wave-uniform value there, not this invocation's). Cross-lane operations in the body are refused except
+    /// implicit-derivative samples whose address VGPRs the body does not write (`linear_derivatives`).
+    fn waterfall_once(&mut self, h: usize, hi: usize, st: &mut St, arm: Arm) -> Result<usize, Why> {
+        let b = self.loop_back[&h][0];
+        let x = b + 1;
+        let pc = self.ins[h].pc;
+        if x > hi {
+            return Err((h, format!("waterfall loop at {pc:#x} leaves the enclosing region (not properly nested)")));
+        }
+        if let Some(w) = self.wqm {
+            if w.restore != w.expand && h <= w.restore && b >= w.save {
+                return Err((h, format!("waterfall loop at {pc:#x} overlaps the fragment exact/whole/exact WQM region")));
+            }
+        }
+        self.in_loop.insert(h);
+        self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: Some((h, b)), linear: true });
+        let r = self.walk(h, b, st, arm);
+        let lc = self.loop_stack.pop().expect("loop");
+        self.in_loop.remove(&h);
+        r?;
+        if !lc.exits.is_empty() {
+            return Err((h, format!("waterfall loop at {pc:#x} has a conditional exit (not a single-trip body)")));
+        }
+        self.plan.arm_of[b] = arm.id;
+        self.exec_at[b] = st.exec;
+        let (src, jump_nz) = self.cond(b, st)?;
+        if !(src == CondSrc::Mask(EXEC) && jump_nz && st.exec == FALSE) {
+            return Err((b, format!("waterfall loop at {pc:#x}: EXEC at the back edge is not proven empty (not a single-trip body)")));
+        }
+        let (mut wr, mut scc_w) = (0u128, false);
+        for j in h..b {
+            wr |= self.written[j];
+            scc_w |= self.scc_written[j];
+            if self.side[j] {
+                return Err((j, format!("{}: store/atomic/export inside the waterfall loop at {pc:#x} (its iterations order the effects)", self.ins[j].name)));
+            }
+        }
+        for r in 0..128u32 {
+            if r != EXEC && r != EXEC + 1 && wr >> r & 1 == 1 && bit_get(&self.live[x], r as usize) {
+                return Err((x, format!("s{r} written in the waterfall loop at {pc:#x} is read after it (the title wave holds the last iteration's value)")));
+            }
+        }
+        if scc_w && bit_get(&self.live[x], SCC_BIT) {
+            return Err((x, format!("SCC written in the waterfall loop at {pc:#x} is read after it")));
+        }
+        if (129..512usize).any(|id| (h..b).any(|j| bit_get(&self.slot_written[j], id)) && bit_get(&self.live[x], id)) {
+            return Err((x, format!("a scalar spill slot written in the waterfall loop at {pc:#x} is read after it")));
+        }
+        for r in 0..128u32 {
+            if wr >> r & 1 == 1 {
+                st.wf.remove(&r);
+            }
+        }
+        self.plan.waterfall_once.insert(h, b);
+        self.plan.erased.insert(b);
+        self.plan.preds.remove(&b);
+        Ok(x)
+    }
+
+    /// r49-p1: an implicit-derivative sample at `idx` whose operands every Vulkan invocation of the quad evaluates
+    /// in the same linear code, with the title's predicated register values. The linear lowering samples in every
+    /// invocation (`mem::spirv::img_sample` is unconditional; only the result write is predicated) in uniform
+    /// control flow, so the native derivative is the difference of the quad's coordinate operands. The title's
+    /// texture unit forms the same difference from the quad's address VGPRs whatever the EXEC of the neighbour
+    /// (the NonUniformResourceIndex waterfall, which narrows EXEC to the lanes of one descriptor around an
+    /// implicit-LOD sample, depends on it), and a predicated write keeps an inactive lane's old value, as the
+    /// lowering's `select(lane_active, new, old)` does. Requires: Wave64 (Wave32 has its own quad proof), no
+    /// enclosing SPIR-V loop (an arm-guarded or per-lane loop is non-uniform control flow), and inside a
+    /// single-trip waterfall no address VGPR written by its body (neighbours in other iterations would see another
+    /// value).
+    ///
+    /// A fragment DPP quad permutation (`alu::pixel_quad`) is admitted under the same linear-code condition outside
+    /// single-trip bodies: its lowering reads the source invocation's `lane_active` (arm predicate included) by a
+    /// quad broadcast and applies the ISA's bound_ctrl / fetch-inactive rule to an inactive source exactly; inside a
+    /// waterfall body the source lane may be active in another iteration, which linear code cannot see.
+    fn linear_quad_dpp(&self, i: &Inst) -> bool {
+        !self.wave32
+            && i.dpp_sdwa().is_some_and(|(tag, ctl)| tag == 250 && (ctl >> 8) & 511 <= 0xff && (ctl >> 24) & 0xf == 0xf && (ctl >> 28) & 0xf == 0xf)
+            && self.loop_stack.iter().all(|l| l.linear && l.once.is_none())
+    }
+
+    fn linear_derivatives(&self, idx: usize) -> bool {
+        if self.wave32 || self.loop_stack.iter().any(|l| !l.linear) {
+            return false;
+        }
+        let Some(a) = self.acc[idx] else { return false };
+        self.loop_stack.iter().filter_map(|l| l.once).all(|(h, b)| {
+            self.written_vgprs(h, b).is_some_and(|m| m[0] & a.vread[0] == 0 && m[1] & a.vread[1] == 0)
+        })
     }
 
     /// `Ok(None)`: the uniform model met a per-invocation condition (retry per-lane).
@@ -1118,7 +1268,14 @@ impl Walker<'_> {
         let mut result = Err((h, format!("loop at {pc:#x}: iteration state did not reach a fixpoint")));
         for _ in 0..8 {
             let mut hst = entry.clone();
-            self.apply_havoc(&mut hst, &hv, narrow, lane_local);
+            // r49-p1: at the header of iteration k a loop-carried scalar is not per-invocation by itself. Lanes enter
+            // together and leave for good, scalar instructions run once per title iteration whatever EXEC is, so an
+            // invocation still in the loop at its k-th iteration holds what the title wave holds in iteration k
+            // (e.g. the SGPR counter `s12` of deferred_cube PS 1-255 used as a descriptor-table offset). A scalar
+            // that does become per-invocation in the body (a per-lane arm or a varying input wrote it) is in
+            // `hv.varying` from the walk and is still marked. After the loop (`xs` below) every loop-carried scalar
+            // stays per-invocation: the title wave leaves the last iteration's value, this invocation its own.
+            self.apply_havoc(&mut hst, &hv, narrow, false);
             if lane_local {
                 // per-invocation trip counts: a VGPR the loop writes differs between invocations at the header
                 match self.written_vgprs(h, b) {
@@ -1130,7 +1287,7 @@ impl Walker<'_> {
                 }
             }
             let mut s = hst.clone();
-            self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false });
+            self.loop_stack.push(LoopCtx { exit: x, exits: vec![], varying: false, once: None, linear: !lane_local && !arm.per_lane });
             let r = self.walk(h, b, &mut s, Arm { id: arm.id, per_lane: arm.per_lane || lane_local });
             let mut lc = self.loop_stack.pop().expect("loop");
             if let Err(e) = r {
@@ -1274,9 +1431,12 @@ impl Walker<'_> {
             if jump_nz {
                 return Err((idx, format!("{} into the tail is taken on a nonzero mask: the continuation is not the live path", i.name)));
             }
-            if arm.id.is_some() {
-                return Err((idx, format!("{}: kill exit inside a predicated arm", i.name)));
-            }
+            // r49-p1: a kill exit inside a predicated arm is admitted. In the projection each invocation runs its
+            // own path (the arm model): its exit is taken when it reaches the branch (`reach`, the AND of the
+            // enclosing arm predicates) with its own live bit clear. Erasing it is exact when every later
+            // export/memory effect is off wherever that holds: `reach & !live => !exec` (checked after the walk).
+            // The erased branch lowers to nothing wherever it sits. Water clip PS 1-6867, rope PS 1-2899/2900.
+            let _ = arm;
             if !self.loop_stack.is_empty() {
                 return Err((idx, format!("{}: kill exit inside a per-lane loop", i.name)));
             }
@@ -1284,7 +1444,7 @@ impl Walker<'_> {
                 return Err((idx, format!("{} target is not a forward edge inside the program (a branch into the shader tail past the first s_endpgm skips the final export: no color write, not a no-op)", i.name)));
             }
             let m = self.pair_val(st, p);
-            self.kills.insert(idx, m);
+            self.kills.insert(idx, (m, self.reach));
             self.plan.kill_exits.insert(idx);
             self.plan.preds.remove(&idx);
             self.plan.erased.remove(&idx);
@@ -1346,7 +1506,10 @@ impl Walker<'_> {
         let else_arm = diamond.then(|| self.new_arm(arm.id));
         let st_b = st.clone();
         let mut st_t = st_b.clone();
+        let reach0 = self.reach;
+        self.reach = self.bdd.and(reach0, p_then);
         let r = self.walk(idx + 1, then_end, &mut st_t, Arm { id: Some(then_arm), per_lane });
+        self.reach = reach0;
         if let Err((at, why)) = r {
             let extra = erase_why.map_or(String::new(), |(ea, ew)| {
                 let ew = ew.split(" [not erasable").next().unwrap_or("");
@@ -1359,7 +1522,11 @@ impl Walker<'_> {
         if let Some(e) = else_arm {
             self.plan.arm_of[then_end] = Some(then_arm);
             self.exec_at[then_end] = st_t.exec;
-            self.walk(t, join, &mut st_e, Arm { id: Some(e), per_lane })?;
+            let not_then = self.bdd.not(p_then);
+            self.reach = self.bdd.and(reach0, not_then);
+            let r = self.walk(t, join, &mut st_e, Arm { id: Some(e), per_lane });
+            self.reach = reach0;
+            r?;
             self.check_linear_classes(&st_b, &st_t, t, join)?;
         }
         *st = self.merge(&st_b, &st_t, &st_e, p_then, per_lane);
@@ -1650,15 +1817,27 @@ impl Walker<'_> {
         } else {
             walk_uniform || crate::wave::uniform_read_proven(self.prog, self.wqm.map(|w| w.expand), idx)
         };
-        if arm.per_lane && !waterfall_head && !uniform_head {
+        let in_once = self.loop_stack.iter().any(|l| l.once.is_some());
+        let wqm_identity = i.name == "s_wqm_b64" && self.wqm_identity(&i, st);
+        if (arm.per_lane || in_once) && !waterfall_head && !uniform_head && !wqm_identity {
             if let Some(what) = cross_lane(&i, self.wave32) {
-                return Err((idx, format!("{}: {what} inside a per-lane predicated arm (arm effects must be lane-local)", i.name)));
+                // r49-p1: implicit derivatives of linear predicated code are the title's (`linear_derivatives`)
+                if !((implicit_derivative(&i) && self.linear_derivatives(idx)) || self.linear_quad_dpp(&i)) {
+                    let place = if arm.per_lane {
+                        "inside a per-lane predicated arm (arm effects must be lane-local)"
+                    } else {
+                        "inside a single-trip waterfall loop (body effects must be lane-local)"
+                    };
+                    return Err((idx, format!("{}: {what} {place}", i.name)));
+                }
             }
         }
         if uniform_consumer(&i) {
             for r in 0..128u32 {
                 // a waterfall value is the invocation's own `m0` index of a `v_movrel`, evaluated per invocation
-                let waterfall_index = i.name.starts_with("v_movrel") && st.wf.contains(&r);
+                // r49-p1: inside a single-trip waterfall every wave-uniform consumer of a waterfall value (descriptor
+                // fetch offset, resource words) runs, for each active lane, with that lane's own value
+                let waterfall_index = (i.name.starts_with("v_movrel") || in_once) && st.wf.contains(&r);
                 if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) && !waterfall_index {
                     return Err((idx, format!("{}: wave-uniform operand s{r} differs between invocations (a per-lane predicated arm wrote it)", i.name)));
                 }
@@ -1761,6 +1940,9 @@ impl Walker<'_> {
         }
         if waterfall_head {
             // head of a waterfall loop: this invocation's own value, per-invocation afterwards
+            if let Some(j) = crate::wave::waterfall_compare(self.prog, idx) {
+                self.wf_cmp.insert(j);
+            }
             let d = a.swrite.trailing_zeros();
             self.written[idx] |= a.swrite;
             self.clobber(st, d);
@@ -1776,7 +1958,8 @@ impl Walker<'_> {
                     return Err((idx, format!("{}: lane read into an SGPR (cross-lane exchange)", i.name)));
                 }
                 let r = a.swrite.trailing_zeros();
-                let f = self.bdd.fresh();
+                // r49-p1: the plain equality compare of a waterfall head with its own source is true per invocation
+                let f = if self.wf_cmp.contains(&idx) { TRUE } else { self.bdd.fresh() };
                 // r47-n1: a compare/carry of uniform operands is the same bit in every invocation it runs in
                 if ops_uniform {
                     self.mark_uniform_atom(f);
@@ -1788,7 +1971,7 @@ impl Walker<'_> {
                 self.written[idx] |= a.swrite;
             }
             if i.name.starts_with("v_cmpx") {
-                let f = self.bdd.fresh();
+                let f = if self.wf_cmp.contains(&idx) { TRUE } else { self.bdd.fresh() };
                 if ops_uniform {
                     self.mark_uniform_atom(f);
                 }
@@ -1816,6 +1999,8 @@ impl Walker<'_> {
             _ => None,
         };
         let src_wf = (0..128u32).any(|r| a.reads_s(r) && st.wf.contains(&r));
+        // r49-p1: decided before the writes (an in-place `s_lshl_b32 sD, sD, 5` clobbers its own source first)
+        let all_wf = src_wf && (0..128u32).filter(|&q| a.reads_s(q) && st.varying.contains(&q)).all(|q| st.wf.contains(&q));
         for r in 0..128u32 {
             if a.writes_s(r) {
                 self.written[idx] |= 1u128 << r;
@@ -1825,7 +2010,7 @@ impl Walker<'_> {
                 }
                 if src_varying {
                     st.varying.insert(r);
-                    if src_wf && (0..128u32).filter(|&q| a.reads_s(q) && st.varying.contains(&q)).all(|q| st.wf.contains(&q)) {
+                    if all_wf {
                         st.wf.insert(r);
                     }
                 } else {
@@ -1889,10 +2074,39 @@ impl Walker<'_> {
         Ok(())
     }
 
+    /// r49-p1: `s_wqm_b64 D, S` after the whole-quad expansion of a whole-to-end program, where `S` is all-ones in
+    /// every invocation (EXEC is still the whole-quad mask: a nested strict-WQM entry that expands nothing). The
+    /// result is all-ones, as `Ctx::lower_wave_step` stores for a later expansion; no lane is read.
+    fn wqm_identity(&mut self, i: &Inst, st: &mut St) -> bool {
+        let Some(w) = self.wqm else { return false };
+        if w.restore != w.expand || self.wave32 {
+            return false;
+        }
+        let src = i.w[0] & 255;
+        let v = if src == EXEC {
+            st.exec
+        } else if src < 105 && src == pair_key(src) && st.projected.contains(&src) {
+            self.pair_val(st, src)
+        } else {
+            return false;
+        };
+        v == TRUE
+    }
+
     fn wqm_step(&mut self, idx: usize, i: &Inst, st: &mut St, arm: Arm) -> Result<(), Why> {
         let Some(w) = self.wqm else {
             return Err((idx, "s_wqm_b64 outside the single proven exact/whole/exact region".into()));
         };
+        if idx != w.expand && self.wqm_identity(i, st) {
+            let d = i.sdst7();
+            self.set_mask(st, d, TRUE);
+            self.written[idx] |= 3u128 << pair_key(d);
+            self.plan.quad_any.remove(&idx);
+            self.scc_written[idx] = true;
+            st.scc = self.bdd.fresh();
+            st.scc_kind = Scc::WaveWide;
+            return Ok(());
+        }
         if arm.id.is_some() {
             return Err((idx, "s_wqm_b64 inside a predicated arm".into()));
         }
@@ -2131,6 +2345,79 @@ mod tests {
     /// r47-n1 (Scaleform box-blur shape): v_mov v10, s8; L: v_cmp_ge_f32 vcc, s8, v10; s_cbranch_vccz EXIT;
     /// v_add_f32 v10, 1.0, v10; s_branch L; EXIT: s_endpgm
     const UNIFORM_COUNTER_LOOP: [u32; 6] = [0x7e14_0208, 0x7c0c_1408, 0xbf86_0002, 0x0614_14f2, 0xbf82_fffc, END];
+
+    /// r49-p1 (water PS 1-6865 shape, e32 compare): s_mov_b64 s[0:1], exec; L: v_readfirstlane_b32 s4, v1;
+    /// v_cmpx_eq_u32 exec, s4, v1; v_mov_b32 v2, s4; s_andn2_b64 exec, s[0:1], exec; s_cbranch_execnz L;
+    /// s_mov_b64 exec, s[0:1]; s_endpgm
+    const WATERFALL: [u32; 8] = [0xbe80_047e, 0x7e08_0501, 0x7da4_0204, 0x7e04_0204, 0x8afe_7e00, 0xbf89_fffb, 0xbefe_0400, END];
+
+    #[test]
+    fn single_trip_waterfall_is_straight_line() {
+        let pl = plan(&WATERFALL).expect("single-trip waterfall planned");
+        assert_eq!(pl.waterfall_once.get(&1), Some(&5), "{pl:?}");
+        assert!(pl.loops.is_empty() && pl.back_edges.is_empty(), "no SPIR-V loop: {pl:?}");
+        assert!(pl.waterfall_reads.contains(&1) && pl.erased.contains(&5));
+        // the key VGPR changes between the read and the compare: no waterfall head, and a plain lane read is refused
+        let w = [0xbe80_047e, 0x7e08_0501, 0x7e02_0204, 0x7da4_0204, 0x8afe_7e00, 0xbf89_fffb, 0xbefe_0400, END];
+        assert!(plan(&w).is_err());
+    }
+
+    #[test]
+    fn single_trip_waterfall_refuses_a_scalar_read_after_it() {
+        // s_mov_b32 s5, s4 after the loop: the title wave holds the last iteration's s4 there, so the loop stays a
+        // general per-lane loop
+        let mut w = WATERFALL.to_vec();
+        w.insert(7, 0xbe85_0304);
+        let pl = plan(&w).expect("per-lane loop planned");
+        assert!(pl.waterfall_once.is_empty() && pl.loops.contains_key(&1), "{pl:?}");
+    }
+
+    /// r49-p1 (rope PS 1-2899 shape): s_mov_b64 s[4:5], exec; s_cmp_eq_u32 s0, 0; s_cbranch_scc1 SKIP;
+    /// v_cmp_lt_f32 vcc, 1.0, v0; s_andn2_b64 s[4:5], s[4:5], vcc; s_cbranch_scc0 TAIL;
+    /// SKIP: s_mov_b64 exec, s[4:5]; exp mrt0 v0 done vm; s_endpgm; TAIL: s_mov_b64 exec, 0; exp null; s_endpgm
+    const ARM_KILL: [u32; 15] = [
+        0xbe84_047e,
+        0xbf06_8000,
+        0xbf85_0004,
+        0x7c02_00ff,
+        0x3f80_0000,
+        0x8a84_6a04,
+        0xbf84_0004,
+        0xbefe_0404,
+        0xf800_1801,
+        0x0000_0000,
+        END,
+        0xbefe_0480,
+        0xf800_1890,
+        0x0000_0000,
+        END,
+    ];
+
+    #[test]
+    fn kill_exit_inside_a_uniform_arm_is_erased_when_the_export_follows_the_live_mask() {
+        let pl = plan(&ARM_KILL).expect("kill exit inside an arm planned");
+        assert!(pl.kill_exits.contains(&5), "{pl:?}");
+        // without the restore the export runs under the entry EXEC where the arm's exit is taken: refused
+        let mut w = ARM_KILL.to_vec();
+        w[7] = 0xbf80_0000; // s_nop
+        let err = plan(&w).unwrap_err();
+        assert!(err.1.contains("kill exit"), "{err:?}");
+    }
+
+    /// v_cmp_lt_f32 vcc, 1.0, v0; s_cbranch_vccz +2; image_sample v[0:3], v[2:3], s[0:7], s[8:11]; s_endpgm
+    const ARM_SAMPLE: [u32; 6] = [0x7c02_00ff, 0x3f80_0000, 0xbf86_0002, 0xf080_0f08, 0x0040_0002, END];
+
+    #[test]
+    fn implicit_derivative_sample_in_a_per_lane_arm_is_linear_code() {
+        let pl = plan(&ARM_SAMPLE).expect("sample in a predicated arm planned");
+        assert!(pl.preds.get(&1).is_some_and(|p| p.per_lane), "{pl:?}");
+        // inside a per-lane loop the sample is in non-uniform control flow: refused
+        // s_mov_b64 s[12:13], exec; v_mov v1, 0; L: v_add_nc_u32 v1, 1, v1; image_sample; v_cmpx_gt_u32 exec, 5, v1;
+        // s_cbranch_execnz L; s_mov_b64 exec, s[12:13]; s_endpgm
+        let w = [0xbe8c_047e, 0x7e02_0280, 0x4a02_0281, 0xf080_0f08, 0x0040_0002, 0x7da8_0285, 0xbf89_fffb, 0xbefe_040c, END];
+        let err = plan(&w).unwrap_err();
+        assert!(err.1.contains("implicit-derivative"), "{err:?}");
+    }
 
     fn plan_all(words: &[u32], entry_all: bool) -> Result<ExecPlan, Why> {
         let p = prog(words);

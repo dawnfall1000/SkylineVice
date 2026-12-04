@@ -38,7 +38,9 @@ pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
     }
     let v = src - 256;
     let d = (i.w[0] >> 17) & 127;
-    if d >= 104 {
+    // r49-p1: the head may target a VCC word used as a plain scalar (`v_readfirstlane_b32 vcc_lo, v15` in water
+    // PS 1-6865): a numeric write of VCC_LO/VCC_HI, tracked by the planner like any SGPR
+    if d >= 104 && !matches!(d, 106 | 107) {
         return false;
     }
     for j in idx + 1..(idx + 1 + WINDOW).min(prog.ins.len()) {
@@ -49,12 +51,27 @@ pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
             if x.name.starts_with("v_cmpx") {
                 return true;
             }
-            // v_cmp_eq with an SGPR-pair destination: it must feed s_and_saveexec_b64 within the next instructions
-            let mask = a.swrite.trailing_zeros();
-            return (j + 1..(j + 4).min(prog.ins.len())).any(|k| {
+            // v_cmp_eq with an SGPR-pair destination: it must feed s_and_saveexec_b64 within the next instructions,
+            // directly or (r49-p1, multi-key waterfalls such as water PS 1-6860: three heads, three compares) through
+            // `s_and_b64` of the key masks
+            let mut tracked = vec![a.swrite.trailing_zeros()];
+            for k in j + 1..(j + 9).min(prog.ins.len()) {
                 let y = &prog.ins[k];
-                y.name == "s_and_saveexec_b64" && access(y).is_some_and(|b| b.reads_s(mask))
-            });
+                let Some(b) = access(y) else { return false };
+                let feeds = tracked.iter().any(|&m| b.reads_s(m));
+                if y.name == "s_and_saveexec_b64" {
+                    return feeds;
+                }
+                if y.name.starts_with("s_cbranch") || y.name == "s_branch" || b.swrite & (3u128 << crate::ctx::EXEC) != 0 {
+                    return false;
+                }
+                if feeds && y.name == "s_and_b64" {
+                    tracked.push(b.swrite.trailing_zeros());
+                } else if tracked.iter().any(|&m| b.writes_s(m)) {
+                    tracked.retain(|&m| !b.writes_s(m));
+                }
+            }
+            return false;
         }
         // the value must not change before the compare, and nothing else may consume sD first
         if a.writes_s(d) || a.reads_s(d) || a.swrite & (3u128 << crate::ctx::EXEC) != 0 || x.name.starts_with("s_cbranch") || x.name == "s_branch" {
@@ -65,6 +82,40 @@ pub(crate) fn waterfall_read(prog: &Program, idx: usize) -> bool {
         }
     }
     false
+}
+
+/// r49-p1: the equality compare of a waterfall head at `idx` (see [`waterfall_read`]) when it compares exactly the
+/// read scalar `sD` with the read VGPR `vS` as whole dwords, without source modifiers: `e32`/`cmpx`, `VOP3` with no
+/// abs/neg/clamp, or SDWA with both selects DWORD and no sext/neg/abs. In the lane-local projection the head reads
+/// the invocation's own `vS`, so this compare is identically true in every invocation that executes it (the
+/// planner models its lane mask as the current EXEC).
+pub(crate) fn waterfall_compare(prog: &Program, idx: usize) -> Option<usize> {
+    if !waterfall_read(prog, idx) {
+        return None;
+    }
+    let i = &prog.ins[idx];
+    let v = (i.w[0] & 0x1ff) - 256;
+    let d = (i.w[0] >> 17) & 127;
+    let j = (idx + 1..(idx + 1 + WINDOW).min(prog.ins.len())).find(|&j| {
+        let x = &prog.ins[j];
+        matches!(x.name, "v_cmpx_eq_u32" | "v_cmpx_eq_i32" | "v_cmp_eq_u32" | "v_cmp_eq_i32")
+            && access(x).is_some_and(|a| a.reads_s(d) && a.reads_v(v))
+    })?;
+    let x = &prog.ins[j];
+    let plain = match x.enc {
+        Enc::VOPC => match x.dpp_sdwa() {
+            None => true,
+            Some((249, w1)) => (w1 >> 16) & 7 == 6 && (w1 >> 24) & 7 == 6 && (w1 >> 19) & 7 == 0 && (w1 >> 27) & 7 == 0,
+            Some(_) => false,
+        },
+        Enc::VOP3 => x.w[0] & 0x8700 == 0 && x.w[1] >> 29 == 0,
+        _ => false,
+    };
+    // no other path may enter between the read and the compare (the compare must see the head's value)
+    let entered = prog.ins.iter().any(|y| {
+        (y.name.starts_with("s_cbranch") || y.name == "s_branch") && prog.index_of(y.branch_target()).is_some_and(|t| t > idx && t <= j)
+    });
+    (plain && !entered).then_some(j)
 }
 
 #[cfg(test)]
@@ -86,5 +137,16 @@ mod tests {
         assert!(!waterfall_read(&prog(&[0x7e1a_0531, 0x7e62_0280, 0x7da4_620d, END]), 0));
         // no compare at all
         assert!(!waterfall_read(&prog(&[0x7e1a_0531, END]), 0));
+    }
+
+    #[test]
+    fn plain_equality_compare_of_a_head_is_identified() {
+        // r49-p1: v_readfirstlane_b32 vcc_lo, v15; v_cmp_eq_u32 s[6:7], vcc_lo, v15 (SDWA, dword selects: 1-6865 @0x280);
+        // s_and_saveexec_b64 s[42:43], s[6:7]
+        let p = prog(&[0x7ed4_050f, 0x7d84_1ef9, 0x0686_866a, 0xbeaa_2406, END]);
+        assert_eq!(waterfall_compare(&p, 0), Some(1));
+        // a BYTE_0 select on the scalar operand does not compare the read value
+        let p = prog(&[0x7ed4_050f, 0x7d84_1ef9, 0x0680_866a, 0xbeaa_2406, END]);
+        assert_eq!(waterfall_compare(&p, 0), None);
     }
 }

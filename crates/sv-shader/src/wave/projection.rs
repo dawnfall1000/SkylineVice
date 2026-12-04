@@ -96,7 +96,10 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
     }
     // Later re-expansions must be `s_wqm_b64 exec, saved`; the proof (`exec::prove`) additionally requires `saved`
     // to still equal the entry EXEC there. Several expansions force the whole-quad-to-the-end form.
-    if later.iter().any(|i| i.sdst7() != EXEC || i.w[0] & 255 != saved) {
+    // r49-p1: or `s_wqm_b64 exec, exec` (LLVM's nested strict-WQM entry `s_mov_b64 X, exec; s_wqm_b64 exec, exec; ..;
+    // s_mov_b64 exec, X` inside the whole-quad program); `exec::plan` lowers it only where it is an identity (the
+    // current EXEC is all-ones in every invocation) or the quad OR of a proven mask outside per-lane arms.
+    if later.iter().any(|i| i.sdst7() != EXEC || (i.w[0] & 255 != saved && i.w[0] & 255 != EXEC)) {
         return None;
     }
     let restore = (expand + 1..ins.len()).find(|&j| later.is_empty() && {
@@ -416,6 +419,17 @@ mod tests {
         // whole-quad EXEC kept to the end (restore == expand) instead
         let plan = prove_shape(Stage::Pixel, false, &shape(&[save, expand, 0x7c38_0080, restore, end])).unwrap();
         assert_eq!(plan.wqm.map(|w| (w.expand, w.restore)), Some((1, 1)));
+    }
+
+    #[test]
+    fn nested_strict_wqm_of_the_whole_quad_exec_is_an_identity() {
+        // r49-p1 (Scaleform BlurFilters PS 1-29 / AnimImgFilter 1-3 shape): s_mov_b64 s[4:5], exec;
+        // s_wqm_b64 exec, exec; s_mov_b64 vcc, exec; s_wqm_b64 exec, exec; s_mov_b64 exec, vcc;
+        // s_mov_b64 exec, s[4:5]; s_endpgm
+        let w = [0xbe84_047e, 0xbefe_0a7e, 0xbeea_047e, 0xbefe_0a7e, 0xbefe_046a, 0xbefe_0404, 0xbf81_0000];
+        let plan = prove_shape(Stage::Pixel, false, &shape(&w)).expect("nested strict WQM projected");
+        let exec = plan.exec.expect("re-expansion needs the branch plan");
+        assert!(!exec.quad_any.contains(&3), "identity, not a quad OR");
     }
 
     fn pixel(words: &[u32]) -> anyhow::Result<crate::Lowered> {
