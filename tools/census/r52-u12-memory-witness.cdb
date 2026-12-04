@@ -1,0 +1,7 @@
+$$ r52 u12 cold memory frontiers - normal title owner only
+.echo R52U12_ARMED
+bu retail+0x8490d40 ".printf \"R52U12 reserve site=08480D40 rdi=%p rsi=%p return=%p\\n\",@rdi,@rsi,poi(@rsp);gc"
+bu retail+0x8490c50 ".printf \"R52U12 residency site=08480C50 amm=%p mode=%x base=%p bytes=%p return=%p\\n\",@rdi,@esi,@rdx,@rcx,poi(@rsp);gc"
+bu retail+0x2fcbf0 ".printf \"R52U12 release site=002ECBF0 amm=%p request=%p return=%p\\n\",@rdi,@rsi,poi(@rsp);gc"
+bu retail+0x84096f0 ".printf \"R52U12 fallback site=083F96F0 file=%x dst=%p offset=%p bytes=%p return=%p\\n\",@edi,@rsi,@rdx,@rcx,poi(@rsp);gc"
+bu retail+0x8496110 ".printf \"R52U12 slab_dtor site=08486110 receiver=%p return=%p\\n\",@rdi,poi(@rsp);gc"
