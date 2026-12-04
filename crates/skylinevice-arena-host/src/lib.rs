@@ -284,6 +284,9 @@ mod startup_reader_chokes;
 mod startup_packed_scene_reader;
 #[path = "prim/startup_reader_draws.rs"]
 mod startup_reader_draws;
+// r51-s9: host bind check for sv-shader single-sample contract modules + hand-lowerer audit.
+#[path = "prim/startup_sv_pixel_binding.rs"]
+mod startup_sv_pixel_binding;
 #[path = "prim/startup_state_flush.rs"]
 mod startup_state_flush;
 #[path = "prim/startup_config_bind.rs"]

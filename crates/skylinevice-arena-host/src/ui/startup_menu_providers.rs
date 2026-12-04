@@ -808,14 +808,18 @@ fn depth_aspects(format: vk::Format) -> (vk::Format, vk::Format) {
 struct Shaders {
     vs: Vec<u32>,
     fs: Vec<u32>,
+    /// r51-s9: origin of both modules; `build_pipeline` enforces its sample contract.
+    origin: crate::startup_sv_pixel_binding::ShaderOrigin,
 }
+
+use crate::startup_sv_pixel_binding::ShaderOrigin;
 
 fn lower(state: &State, kind: Kind) -> Result<Shaders> {
     if let Some(index) = kind.variant() {
         let tech = &crate::startup_ui_material::MENU_TECHNIQUES[index];
         let pair = state.menu_variant_shaders.get(&tech.selector)
             .with_context(|| format!("selector {:#x} was not lowered at registration", tech.selector))?;
-        return Ok(Shaders { vs: pair[0].clone(), fs: pair[1].clone() });
+        return Ok(Shaders { vs: pair[0].clone(), fs: pair[1].clone(), origin: ShaderOrigin::Hand("startup_ui_menu_lower") });
     }
     if let Some(programs) = &state.menu_programs {
         let program = match kind {
@@ -825,7 +829,7 @@ fn lower(state: &State, kind: Kind) -> Result<Shaders> {
         };
         if let Some(program) = program {
             let [vs, fs] = programs.words(program).clone();
-            return Ok(Shaders { vs, fs });
+            return Ok(Shaders { vs, fs, origin: ShaderOrigin::Hand("startup_ui_material::lower_ui_program") });
         }
     }
     let readiness: &EffectReadiness = &state.readiness;
@@ -859,7 +863,11 @@ fn lower(state: &State, kind: Kind) -> Result<Shaders> {
         Kind::Im => lower_im_program(readiness)?,
         Kind::SfVertex | Kind::SfBatch | Kind::SfDither => unreachable!("variant passes return above"),
     };
-    Ok(Shaders { vs, fs })
+    let origin = ShaderOrigin::Hand(match kind {
+        Kind::Im => "startup_callback_render::lower_program",
+        _ => "startup_ui_material::lower_ui_program",
+    });
+    Ok(Shaders { vs, fs, origin })
 }
 
 fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shaders, blend: vk::PipelineColorBlendAttachmentState, depth: &vk::PipelineDepthStencilStateCreateInfo<'_>) -> Result<PipelineSet> {
@@ -966,6 +974,14 @@ fn build_pipeline(device: &Device, kind: Kind, key: &PipelineKey, shaders: &Shad
         let multisample = vk::PipelineMultisampleStateCreateInfo::default()
             .rasterization_samples(vk::SampleCountFlags::TYPE_1)
             .sample_mask(&sample_mask);
+        if let Err(error) = crate::startup_sv_pixel_binding::check_rasterization(
+            std::slice::from_ref(&shaders.origin),
+            multisample.rasterization_samples,
+        ) {
+            device.destroy_shader_module(fs, None);
+            device.destroy_shader_module(vs, None);
+            return Err(error);
+        }
         let blends = [blend];
         let color_blend = vk::PipelineColorBlendStateCreateInfo::default()
             .attachments(&blends)

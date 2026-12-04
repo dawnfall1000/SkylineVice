@@ -405,6 +405,12 @@ pub(crate) fn build_fade_pipeline(
         .line_width(1.0);
     let multisample = vk::PipelineMultisampleStateCreateInfo::default()
         .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    // r51-s9: ProgressPipeline lowers im/default_pos_cpv by hand (sv-frame);
+    // keep the build site on the shared sv-shader sample-contract rule.
+    crate::startup_sv_pixel_binding::check_rasterization(
+        &[crate::startup_sv_pixel_binding::ShaderOrigin::Hand("startup_callback_render::lower_program")],
+        multisample.rasterization_samples,
+    )?;
     unsafe {
         ProgressPipeline::new(
             device,

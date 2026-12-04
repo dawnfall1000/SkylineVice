@@ -455,6 +455,11 @@ impl CompositionPipeline {
                 .polygon_mode(vk::PolygonMode::FILL);
             let multisample = vk::PipelineMultisampleStateCreateInfo::default()
                 .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+            // r51-s9: hand-lowered pass 92 pair; shared sv-shader sample-contract rule.
+            crate::startup_sv_pixel_binding::check_rasterization(
+                &[crate::startup_sv_pixel_binding::ShaderOrigin::Hand("startup_composition")],
+                multisample.rasterization_samples,
+            )?;
             // 0x02F5F1BA selects the recipe published at 0x085441FF.
             let attachment = [vk::PipelineColorBlendAttachmentState::default()
                 .blend_enable(true)
