@@ -11,6 +11,10 @@ use crate::decode::{Enc, Inst};
 use anyhow::{Result, ensure};
 use std::collections::BTreeSet;
 
+mod partial;
+mod phase;
+mod zero_half;
+
 pub(crate) fn width(wave32: bool) -> u32 {
     if wave32 { 32 } else { 64 }
 }
@@ -38,8 +42,8 @@ pub(crate) fn geometry(input: &StageInput<'_>) -> Result<(u32, u32)> {
     );
     let width = width(input.wave32);
     ensure!(
-        lanes <= width || lanes % width == 0,
-        "no exact multi-wave schedule for {lanes} invocations with a partial Wave{width} tail"
+        !input.wave32 || lanes <= width || lanes % width == 0,
+        "no exact multi-wave schedule for {lanes} invocations with a partial Wave32 tail"
     );
     Ok((lanes, width))
 }
@@ -69,17 +73,29 @@ impl Transport {
         let k_base = b.ku(!(width - 1));
         let lane = b.bin(op::BITWISE_AND, linear, k_mask);
         let base = b.bin(op::BITWISE_AND, linear, k_base);
-        // Geometry admits either one (possibly short) wave or full waves only.
-        let count = total.min(width);
-        let live_tail = b.ku(count);
-        let live = u64::MAX >> (64 - count);
-        let lo = b.ku(live as u32);
-        let hi = b.ku((live >> 32) as u32);
+        let n_tail = (total - 1) % width + 1;
+        let full = u64::MAX >> (64 - width);
+        let tail = u64::MAX >> (64 - n_tail);
+        let tail_count = b.ku(n_tail);
+        let tail_lo = b.ku(tail as u32);
+        let tail_hi = b.ku((tail >> 32) as u32);
+        let (live_lanes, lo, hi) = if total > width && n_tail < width {
+            let last_base = b.ku(total - n_tail);
+            let last = b.ucmp(op::I_EQUAL, base, last_base);
+            let width_const = b.ku(width);
+            let full_lo = b.ku(full as u32);
+            let full_hi = b.ku((full >> 32) as u32);
+            (b.emit(op::SELECT, t, &[last, tail_count, width_const]),
+             b.emit(op::SELECT, t, &[last, tail_lo, full_lo]),
+             b.emit(op::SELECT, t, &[last, tail_hi, full_hi]))
+        } else {
+            (tail_count, tail_lo, tail_hi)
+        };
         let transport = Self {
             lane,
             base,
             linear,
-            live_lanes: live_tail,
+            live_lanes,
             total,
             width,
             words: total.div_ceil(width) * (width / 32),
@@ -121,9 +137,9 @@ impl Transport {
         let mask = b.ku(self.width - 1);
         let source = b.bin(op::BITWISE_AND, source, mask);
         let source = if self.partial() {
-            // Raw readlane / FI of unlaunched lanes is refused. Other callers
-            // use EXEC/participation to discard unavailable sources; avoid OOB
-            // even for those unused SPIR-V values by reading the wave's lane 0.
+            // Raw readlane/FI in a short wave are checked at admission. Other
+            // callers use EXEC or lane presence to discard unavailable sources;
+            // keep their speculative reads in bounds by using lane zero.
             let z = b.ku(0);
             let launched = b.ucmp(op::U_LESS_THAN, source, self.live_lanes);
             b.emit(op::SELECT, t, &[launched, source, z])
@@ -206,20 +222,70 @@ impl Transport {
 /// must still have matching arrival epochs for all live waves, as proven below.
 pub(crate) fn validate_schedule(cx: &Ctx<'_>, cfg: &Cfg) -> Result<()> {
     let (lanes, width) = geometry(cx.input)?;
-    if lanes % width != 0 {
+    let tail = lanes % width;
+    if tail != 0 {
+        if lanes > width {
+            partial::validate(cx, cfg, tail, None)?;
+            for idx in cfg.blocks.iter().flat_map(|b| b.first..=b.last) {
+                let i = &cx.prog.ins[idx];
+                if i.name == "v_readlane_b32" && !readlane_in_tail(i, width, tail) {
+                    return Err(cx.unsupported(idx, "unmasked readlane may address an unlaunched lane of a partial workgroup wave"));
+                }
+            }
+        }
         for idx in cfg.blocks.iter().flat_map(|b| b.first..=b.last) {
             let i = &cx.prog.ins[idx];
             // The Wave handler checks raw readlane (but allows proven spills).
-            if matches!(i.name, "v_permlane16_b32" | "v_permlanex16_b32") && i.w[0] & (1 << 11) != 0
-            {
+            let fetch_inactive_permlane = matches!(i.name, "v_permlane16_b32" | "v_permlanex16_b32")
+                && i.w[0] & (1 << 11) != 0;
+            let fetch_inactive_dpp = (lanes > width || cx.scratch.contains_key(zero_half::KEY)) && i.dpp_sdwa().is_some_and(|(tag, ext)| {
+                tag == 234 || (tag == 250 && ext & (1 << 18) != 0)
+            });
+            if fetch_inactive_permlane || fetch_inactive_dpp {
                 return Err(cx.unsupported(idx,
                     "unmasked lane exchange may select an unlaunched lane of a partial workgroup wave"));
             }
         }
     }
-    if lanes <= width {
-        return Ok(());
+    Ok(())
+}
+
+fn readlane_in_tail(i: &Inst, width: u32, tail: u32) -> bool {
+    matches!(crate::decode::src9(i.vop3_src_raw(1), i.lit()),
+        Ok(crate::decode::Src::K(k, _)) if k & (width - 1) < tail)
+}
+
+pub(crate) fn validate_readlanes(cx: &mut Ctx<'_>, cfg: &Cfg, is_spill: impl Fn(&Ctx<'_>, usize) -> bool) -> Result<()> {
+    let (lanes, width) = geometry(cx.input)?;
+    let tail = lanes % width;
+    if tail == 0 { return Ok(()); }
+    let mut zeros = None;
+    for idx in cfg.blocks.iter().flat_map(|b| b.first..=b.last) {
+        let i = &cx.prog.ins[idx];
+        if i.name != "v_readlane_b32" || is_spill(cx, idx) { continue; }
+        if readlane_in_tail(i, width, tail) { continue; }
+        if zeros.is_none() && lanes == 32 && width == 64 {
+            if let Some((stripe, proven)) = zero_half::prove(cx.prog, cfg) {
+                partial::validate(cx, cfg, tail, Some(&stripe))?;
+                zeros = Some(proven);
+            }
+        }
+        if !zeros.as_ref().is_some_and(|reads| reads.contains(&idx)) {
+            return Err(cx.unsupported(idx, "unmasked readlane may address an unlaunched lane of a partial workgroup wave"));
+        }
     }
+    if let Some(zeros) = zeros {
+        cx.note(format!("folded {} proven +0 reads from the unlaunched upper half of a 32-invocation Wave64 reduction", zeros.len()));
+        cx.scratch.insert(zero_half::KEY, Box::new(zeros));
+    }
+    Ok(())
+}
+
+pub(crate) fn proven_zero_readlane(cx: &Ctx<'_>, idx: usize) -> bool {
+    cx.scratch.get(zero_half::KEY).and_then(|v| v.downcast_ref::<BTreeSet<usize>>()).is_some_and(|reads| reads.contains(&idx))
+}
+
+fn validate_static_schedule(cx: &Ctx<'_>, cfg: &Cfg) -> Result<()> {
     let uniform = crate::sgpr_uniform::uniform_branches(cx.prog, cfg, cx.input);
     validate_loops(cx, cfg, &uniform)?;
     // Barrier counts must agree between waves. Waves can only differ at a branch that is not proven
@@ -278,14 +344,10 @@ pub(crate) fn validate_schedule(cx: &Ctx<'_>, cfg: &Cfg) -> Result<()> {
             None
         };
         let (a, b) = (find(taken), find(fall));
-        // RDNA2 barriers count only live waves. One side may finish barrier-free while the other reaches a
-        // barrier, but matching is still required if both reach another barrier. A block ending in s_endpgm
-        // can itself contain that next rendezvous; the terminator alone does not make it an end-only join.
-        let reconverges = join.is_some_and(|j| {
-            !matches!(cfg.blocks[j].term, Term::End) || has_barrier[j].is_some()
-        });
-        let bad = if reconverges { a.or(b) } else if a.is_some() && b.is_some() { a } else { None };
-        if let Some(idx) = bad {
+        // The divergent tail could terminate without a barrier, but its final
+        // LDS writes must still precede release of the waiting waves. Use the
+        // dynamic schedule even for a bypass ending in s_endpgm.
+        if let Some(idx) = a.or(b) {
             return Err(cx.unsupported(idx, format!(
                 "a source CFG path can bypass title s_barrier inside the divergent region of the branch at {:#x}; no workgroup-uniform barrier proof",
                 cx.prog.ins[block.last].pc)));
@@ -416,6 +478,15 @@ pub(crate) fn emit_schedule(
     emit_inst: impl Fn(&mut Ctx<'_>, usize) -> Result<()>,
     cond_value: impl Fn(&mut Ctx<'_>, crate::cfg::CondKind) -> u32,
 ) -> Result<()> {
+    if let Err(reason) = validate_static_schedule(cx, cfg) {
+        let has_barrier = cfg.blocks.iter().any(|b| {
+            (b.first..=b.last).any(|k| cx.prog.ins[k].name == "s_barrier")
+        });
+        if !has_barrier {
+            return Err(reason);
+        }
+        return phase::emit(cx, cfg, &emit_inst, &cond_value);
+    }
     let t = cx.b.t_u32;
     let zero = cx.b.ku(0);
     let pcv = cx.b.func_var(t, Some(zero));
@@ -477,8 +548,19 @@ fn emit_block(
     let pc = cx.b.load(t, pcv);
     let key = cx.b.ku(bi as u32);
     let entered = cx.b.ucmp(op::I_EQUAL, pc, key);
-    let mut idx = block.first;
-    while idx <= block.last {
+    emit_ops(cx, block.first..block.last + 1, entered, emit_inst)?;
+    emit_advance(cx, block.term, pcv, entered, exit, cond_value);
+    Ok(())
+}
+
+fn emit_ops(
+    cx: &mut Ctx<'_>,
+    range: std::ops::Range<usize>,
+    entered: u32,
+    emit_inst: &impl Fn(&mut Ctx<'_>, usize) -> Result<()>,
+) -> Result<()> {
+    let mut idx = range.start;
+    while idx < range.end {
         let i = &cx.prog.ins[idx];
         if i.name == "s_barrier" {
             emit_inst(cx, idx)?;
@@ -491,7 +573,7 @@ fn emit_block(
         } else {
             let begin = idx;
             idx += 1;
-            while idx <= block.last {
+            while idx < range.end {
                 let i = &cx.prog.ins[idx];
                 if i.name == "s_barrier" || converged_register_op(i) {
                     break;
@@ -511,7 +593,19 @@ fn emit_block(
             })?;
         }
     }
-    let advanced = match block.term {
+    Ok(())
+}
+
+fn emit_advance(
+    cx: &mut Ctx<'_>,
+    term: Term,
+    pcv: u32,
+    entered: u32,
+    exit: u32,
+    cond_value: &impl Fn(&mut Ctx<'_>, crate::cfg::CondKind) -> u32,
+) {
+    let t = cx.b.t_u32;
+    let advanced = match term {
         Term::End => exit,
         Term::Fall(x) | Term::Jump(x) => cx.b.ku(x as u32),
         Term::Cond { kind, taken, fall } => {
@@ -523,7 +617,6 @@ fn emit_block(
     let pc = cx.b.load(t, pcv);
     let next = cx.b.emit(op::SELECT, t, &[entered, advanced, pc]);
     cx.b.store(pcv, next);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -580,10 +673,12 @@ mod tests {
     }
 
     #[test]
-    fn multiwave_refuses_a_bypass_of_a_title_workgroup_barrier_before_live_join() {
-        // EXECZ skips the first barrier but joins at a second barrier: those epochs cannot be aligned.
-        let err = compute(&[CMPX, 0xbf880001, BARRIER, BARRIER, END], [16, 16, 1]).unwrap_err();
-        assert!(format!("{err:#}").contains("can bypass title s_barrier"));
+    fn multiwave_aligns_barriers_by_arrival_not_source_pc() {
+        // EXECZ skips the first barrier. Waves at different PCs rendezvous,
+        // then the shorter arm terminates and drops out of the next phase.
+        let lowered = compute(&[CMPX, 0xbf880001, BARRIER, BARRIER, END], [16, 16, 1]).unwrap();
+        assert!(lowered.notes.iter().any(|n| n.contains("dynamic barrier phases")));
+        assert_eq!(lowered.workgroup, Some([16, 16, 1]));
     }
 
     #[test]
@@ -601,9 +696,11 @@ mod tests {
     }
 
     #[test]
-    fn multiwave_refuses_a_title_barrier_inside_a_loop() {
-        let err = compute(&[BARRIER, 0xbf89fffe, END], [16, 16, 1]).unwrap_err();
-        assert!(format!("{err:#}").contains("s_barrier inside a loop"));
+    fn multiwave_keeps_inside_loop_barrier_for_varying_trip_counts() {
+        // Only the first wave executes the barrier loop, once. Clear EXEC
+        // after its barrier; the other waves terminate and cease participating.
+        let lowered = compute(&[CMPX, 0xbf880003, BARRIER, 0xbefe0480, 0xbf89fffd, END], [16, 16, 1]).unwrap();
+        assert!(lowered.notes.iter().any(|n| n.contains("dynamic barrier phases")));
     }
 
     #[test]
@@ -620,8 +717,39 @@ mod tests {
     }
 
     #[test]
-    fn multiwave_refuses_an_unproven_partial_tail() {
-        let err = compute(&[READ_FIRST, END], [10, 7, 1]).unwrap_err();
-        assert!(format!("{err:#}").contains("partial Wave64 tail"));
+    fn partial_half_can_read_an_explicitly_zeroed_upper_lane() {
+        let code = [
+            0xbe86_047e, // s_mov_b64 s[6:7], exec
+            0xbf82_0000, // s_branch next (start a new CFG block)
+            0xbefe_0406, // s_mov_b64 exec, s[6:7]
+            0xbeea_2806, // s_orn2_saveexec_b64 vcc, s[6:7]
+            0x0204_0e80, // v_cndmask_b32 v2, 0, v7, vcc
+            0x0604_04fa, 0xff01_1102, // v_add_f32 v2, v2, v2 row_shr:1
+            0xbefe_046a, // s_mov_b64 exec, vcc
+            0xd760_0001, 0x0001_7f02, // v_readlane_b32 s1, v2, 63
+            END,
+        ];
+        let prove = |words: &[u32]| {
+            let code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let cfg = crate::cfg::build(&prog).unwrap();
+            super::zero_half::prove(&prog, &cfg)
+        };
+        assert_eq!(prove(&code).unwrap().1.into_iter().collect::<Vec<_>>(), [7]);
+        let mut bad = code;
+        bad[4] |= 1; // Set the upper half to 1, which this zero-only proof must not accept.
+        assert!(prove(&bad).is_none());
+    }
+
+    #[test]
+    fn multiwave_partial_tail_allows_a_proven_live_read() {
+        let lowered = compute(&[READ_FIRST, END], [10, 7, 1]).unwrap();
+        assert_eq!(lowered.workgroup, Some([10, 7, 1]));
+    }
+
+    #[test]
+    fn multiwave_partial_tail_refuses_to_unmask_unlaunched_lanes() {
+        let err = compute(&[0xbefe04c1, END], [10, 7, 1]).unwrap_err(); // s_mov_b64 exec, -1
+        assert!(format!("{err:#}").contains("EXEC excludes unlaunched lanes"));
     }
 }
