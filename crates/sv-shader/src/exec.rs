@@ -197,6 +197,10 @@ pub(crate) fn decode_op(i: &Inst) -> Option<(Kind, u32, Option<Opnd>, Option<Opn
 /// A constant move/select into a pair is a mask only when the pair is later consumed as one (a `v_cndmask` /
 /// `v_addc` mask operand, a mask op, EXEC/VCC) and never as a number. Shared by the lowering and the proof.
 pub(crate) fn const_dst_is_mask(prog: &Program, idx: usize, dst: u32) -> bool {
+    // r44-k3: EXEC is a lane mask by definition (a constant move into it is `EXEC := all/none`)
+    if dst == EXEC {
+        return true;
+    }
     let mut mask_use = false;
     for j in idx + 1..prog.ins.len() {
         let i = &prog.ins[j];
@@ -204,7 +208,7 @@ pub(crate) fn const_dst_is_mask(prog: &Program, idx: usize, dst: u32) -> bool {
         let reads = a.reads_s(dst) || a.reads_s(dst + 1);
         if reads {
             let vector = !matches!(i.enc, Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SOPP | Enc::SMEM);
-            if kind(i.name).is_some() || (vector && is_mask_reader(i, dst)) || i.name == "s_cbranch_vccz" {
+            if kind(i.name).is_some() || (vector && is_mask_reader(i, dst)) || matches!(i.name, "s_cbranch_vccz" | "s_cbranch_vccnz" | "s_cbranch_execz" | "s_cbranch_execnz") {
                 mask_use = true;
             } else if !vector {
                 return false;

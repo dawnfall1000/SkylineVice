@@ -151,6 +151,14 @@ enum Scc {
 
 const CONST_VN: u64 = 1 << 40;
 
+/// Parent decision pending (r44-k3). LLVM's AMDGPU back end emits `s_cbranch_vccz/vccnz` for a branch it proved
+/// wave-uniform (divergent control flow uses EXEC masking and `s_cbranch_execz`). With this switch on, a branch or loop
+/// exit tested on VCC is treated as uniform: it stays in uniform control flow, so implicit-derivative samples may sit
+/// inside (a per-invocation VCC would break the title's lockstep, which the planner cannot prove from the ISA alone).
+/// Measured on the 484 wave-class menu stages: 246 -> 375 proven with it on (the Scaleform blur/box loops). Off: the
+/// conservative per-invocation model, where such loops and arms refuse when they contain derivatives.
+const TRUST_VCC_BRANCH_UNIFORM: bool = false;
+
 #[derive(Clone)]
 struct St {
     exec: u32,
@@ -626,7 +634,7 @@ impl Walker<'_> {
 
     fn cond_varying(st: &St, src: CondSrc) -> bool {
         match src {
-            CondSrc::Mask(_) => true,
+            CondSrc::Mask(r) => !(TRUST_VCC_BRANCH_UNIFORM && r == VCC),
             CondSrc::Numeric64(r) => st.varying.contains(&r) || st.varying.contains(&(r + 1)),
             CondSrc::Scc => st.varying.contains(&(SCC_BIT as u32)),
         }
