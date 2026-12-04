@@ -15,7 +15,7 @@ DECISIONS = Path(__file__).with_name('r26_witness_decisions.json')
 COLS = ('pkg root site_elf function kind owner condition stock_evidence '
         'observed_or_static fix_status note reached_on_menu source scope '
         'history prior_status source_kind witness_state witness_evidence').split()
-TABLE = re.compile(r'r(24|25|26)-gates-([gcws]\d+)\.tsv\Z')
+TABLE = re.compile(r'r(2[4-9])-gates-([gcwstuv]\d+)\.tsv\Z')
 HEX = re.compile(r'(?:0x)?[0-9a-f]{1,8}\Z', re.I)
 PLACEHOLDER = re.compile(r'%[-+ #0-9.*hlLI]*(?:[pxXdius]|\\[rn])|unreadable=', re.I)
 WITNESS_NOTE = re.compile(r'\bwitness\b', re.I)
@@ -68,7 +68,7 @@ def status(row):
         return 'closed'
     # r26 workers give an explicit open/closed classification. Preserve it; many
     # open rows mention the old witness run in notes even when code is still needed.
-    legacy_open = value == 'open' and not row['source'].startswith('r26-')
+    legacy_open = value == 'open' and row['source'][:3] < 'r26'
     if value == 'witness' or (legacy_open and WITNESS_NOTE.search(row['note'])):
         return 'witness'
     if value not in ('', 'open'):
@@ -82,10 +82,10 @@ def gate_key(row):
 
 
 def gate_tables(census):
-    tables = sorted(path for path in census.glob('r2[456]-gates-*.tsv')
+    tables = sorted(path for path in census.glob('r2[4-9]-gates-*.tsv')
                     if TABLE.fullmatch(path.name))
     if not tables:
-        raise ValueError(f'{census}: no r24/r25/r26 gate tables')
+        raise ValueError(f'{census}: no r24..r29 gate tables')
     if any(path.name == 'r25-gates-c12.tsv' for path in tables):
         tables = [path for path in tables if path.name != 'r24-gates-g12.tsv']
     return tables
@@ -123,8 +123,22 @@ def probe_matches(row, by_site, by_tag):
             if w['tag'] in (row['function'], row['function'] + '_ret')]
 
 
-def apply_decisions(source, by_tag, path):
+def apply_decisions(source, by_tag, path, tolerant=False):
     for decision in json.loads(path.read_text(encoding='utf-8')):
+        if tolerant:
+            # Reviewed decisions bind exact samples of an older witness boot. Against a
+            # newer witness they may not match; skip them (the later round's own row
+            # classification then stands) instead of aborting.
+            try:
+                apply_decision(source, by_tag, decision)
+            except ValueError as error:
+                print('skipped stale decision:', str(error)[:140])
+        else:
+            apply_decision(source, by_tag, decision)
+
+
+def apply_decision(source, by_tag, decision):
+    if True:
         targets = [row for row in source if row['source'] == decision['source']
                    and site(row['site_elf']) == site(decision['site_elf'])
                    and row['function'] == decision['function']
@@ -164,7 +178,7 @@ def apply_known_supersessions(batches):
             batches[replacement][:0] = batches.pop(key)
 
 
-def reconcile(source, by_site, by_tag, decisions):
+def reconcile(source, by_site, by_tag, decisions, tolerant=False):
     batches = defaultdict(list)
     for row in source:
         row['prior_status'] = row['fix_status']
@@ -176,7 +190,8 @@ def reconcile(source, by_site, by_tag, decisions):
             row['witness_evidence'] = evidence(found)
         elif row['scope'] != 'probe':
             batches[gate_key(row)].append(row)
-    apply_decisions(source, by_tag, decisions)
+    for path in decisions:
+        apply_decisions(source, by_tag, path, tolerant)
     apply_known_supersessions(batches)
 
     rank = {'open': 0, 'witness': 1, 'closed': 2, 'offmenu': 3}
@@ -224,16 +239,17 @@ def main():
     parser.add_argument('--census', type=Path, default=CENSUS)
     parser.add_argument('--master', type=Path)
     parser.add_argument('--witness', type=Path)
-    parser.add_argument('--decisions', type=Path, default=DECISIONS)
+    parser.add_argument('--decisions', type=Path, action='append')
+    parser.add_argument('--tolerant', action='store_true')
     args = parser.parse_args()
     master = args.master or args.census / 'r24-gates-master.tsv'
     by_site, by_tag = witness_index(args.witness or args.census / WITNESS)
     tables = gate_tables(args.census)
     source = list(source_rows(tables))
-    rows = reconcile(source, by_site, by_tag, args.decisions)
+    rows = reconcile(source, by_site, by_tag, args.decisions or [DECISIONS], args.tolerant)
     write_master(master, rows)
     print(f'{len(tables)} tables / {len(source)} source rows -> {len(rows)} rows in {master}')
-    print('r26 tables:', ', '.join(p.name for p in tables if p.name.startswith('r26-')) or 'none')
+    print('tables:', ', '.join(p.name for p in tables))
     print('scope/status:', dict(sorted(Counter((r['scope'], r['fix_status']) for r in rows).items())))
     print('kind:', dict(sorted(Counter(r['kind'] for r in rows if r['scope'] != 'probe').items())))
     print('menu package\topen\twitness\tclosed\tcut-only open\tcut-only witness')
