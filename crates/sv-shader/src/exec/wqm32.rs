@@ -1,0 +1,430 @@
+//! Wave32 fragment EXEC algebra for the whole-quad proof. The low EXEC word and
+//! every proven mask SGPR holds one invocation bit, never a numeric packed word.
+//! Unlike Wave64 masks, a mask register can be odd (including VCC_HI); its
+//! neighboring SGPR can still hold an unrelated value.
+use crate::ctx::{Ctx, EXEC};
+use crate::decode::{Enc, Inst, Src, src9};
+
+use super::super::{Alg, Bin, Kind, LaneBits, Opnd, Save, bit, eval};
+use super::{Arm, FALSE, Scc, St, TRUE, Walker, Why};
+
+pub(super) fn decode(i: &Inst) -> Option<(Kind, u32, Option<Opnd>, Option<Opnd>)> {
+    let (k, enc) = match i.name {
+        "s_mov_b32" => (Kind::Mov, Enc::SOP1),
+        "s_not_b32" => (Kind::Not, Enc::SOP1),
+        "s_and_b32" => (Kind::Bin(Bin::And), Enc::SOP2),
+        "s_or_b32" => (Kind::Bin(Bin::Or), Enc::SOP2),
+        "s_andn2_b32" => (Kind::Bin(Bin::AndN2), Enc::SOP2),
+        "s_orn2_b32" => (Kind::Bin(Bin::OrN2), Enc::SOP2),
+        "s_nand_b32" => (Kind::Bin(Bin::Nand), Enc::SOP2),
+        "s_nor_b32" => (Kind::Bin(Bin::Nor), Enc::SOP2),
+        "s_and_saveexec_b32" => (Kind::Save(Save::And), Enc::SOP1),
+        "s_orn2_saveexec_b32" => (Kind::Save(Save::OrN2), Enc::SOP1),
+        "s_andn1_saveexec_b32" => (Kind::Save(Save::AndN1), Enc::SOP1),
+        "s_cselect_b32" => (Kind::CSelect, Enc::SOP2),
+        _ => return None,
+    };
+    if i.enc != enc {
+        return None;
+    }
+    let operand = |raw| match src9(raw, i.lit()).ok()? {
+        Src::S(r) if r <= 107 || r == EXEC => Some(Opnd::Pair(r)),
+        Src::K(0, _) => Some(Opnd::Const(false)),
+        Src::K(u32::MAX, _) => Some(Opnd::Const(true)),
+        _ => None,
+    };
+    let d = i.sdst7();
+    if !(d <= 107 || d == EXEC && !matches!(k, Kind::Save(_))) {
+        return None;
+    }
+    Some((
+        k,
+        d,
+        operand(i.w[0] & 255),
+        (enc == Enc::SOP2)
+            .then(|| operand(i.w[0] >> 8 & 255))
+            .flatten(),
+    ))
+}
+
+/// The only unconditional helper expansion is that of entry coverage in a
+/// rasterizer-created quad. Later expansions are limited to entry/all/empty masks.
+/// No pre-expansion VGPR instructions: helpers must read rasterizer inputs or
+/// definitions made after expansion, not predicated stale values.
+pub(crate) fn span(ins: &[Inst]) -> Option<crate::exec::WqmSpan> {
+    let expand = ins.iter().position(|i| i.name == "s_wqm_b32")?;
+    let i = &ins[expand];
+    if i.enc != Enc::SOP1 || i.sdst7() != EXEC || i.w[0] & 255 != EXEC {
+        return None;
+    }
+    let save = ins[..expand].iter().rposition(|i| {
+        i.name == "s_mov_b32" && i.enc == Enc::SOP1 && i.sdst7() <= 107 && i.w[0] & 255 == EXEC
+    })?;
+    if ins[..expand].iter().any(|i| {
+        let null_export = i.enc == Enc::EXP && i.w[0] & 0x3ff == 0x90;
+        let spill = crate::wave::spill_slot(i, true).is_some();
+        !(null_export
+            || spill
+            || matches!(
+                i.enc,
+                Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SOPP | Enc::SMEM
+            ))
+            || crate::regs::access(i).is_none_or(|a| a.writes_s(EXEC) || a.writes_s(EXEC + 1))
+            || i.name.starts_with("s_cbranch")
+            || i.name == "s_branch"
+    }) {
+        return None;
+    }
+    // Use the extended-WQM form: the planner follows each exact restore and
+    // subsequent narrowing, rather than blindly executing a lexical interval.
+    Some(crate::exec::WqmSpan {
+        save,
+        expand,
+        restore: expand,
+    })
+}
+
+pub(crate) fn lower(cx: &mut Ctx<'_>, i: &Inst) -> bool {
+    let Some((k, d, x, y)) = decode(i) else {
+        return false;
+    };
+    // Admission picks the operations; no lexical opcode-only guesses across
+    // joins where an ordinary scalar can reuse the same SGPR.
+    if !cx
+        .exec_plan()
+        .is_some_and(|p| p.word_masks.contains(&cx.cur))
+    {
+        return false;
+    }
+    let a = bit(cx, x);
+    let b = bit(cx, y);
+    let e = cx.mask_bit(EXEC);
+    let sc = if k == Kind::CSelect {
+        cx.scc()
+    } else {
+        cx.b.ku(0)
+    };
+    let out = eval(&mut LaneBits(cx), k, a, b, e, sc);
+    cx.store_projected_mask(d, out.dst);
+    if let Some(e) = out.exec {
+        cx.store_projected_mask(EXEC, e);
+    }
+    if super::super::writes_scc(k) {
+        cx.mark_scc_wave_wide();
+    }
+    true
+}
+
+/// Adapt the shared register model (which defaults to Wave64) only where
+/// the Wave32 ISA writes a mask word. In particular implicit compare/carry
+/// destinations write VCC_LO, not an unrelated scalar in VCC_HI.
+pub(super) fn access(i: &Inst, a: &mut crate::regs::Access) {
+    if i.enc == Enc::SOP1 && i.name.ends_with("saveexec_b32") {
+        a.sread &= !(1u128 << (EXEC + 1));
+        a.swrite = 1u128 << EXEC | 1u128 << i.sdst7();
+    }
+    if super::is_vector(i.enc) && a.swrite.count_ones() == 2 {
+        let d = a.swrite.trailing_zeros();
+        if a.swrite == 3u128 << d {
+            a.swrite = 1u128 << d;
+        }
+    }
+    if i.name.starts_with("s_cbranch_vcc") {
+        a.sread &= !(1u128 << (crate::ctx::VCC + 1));
+    }
+}
+
+impl Walker<'_> {
+    pub(super) fn check_quad32(
+        &mut self,
+        idx: usize,
+        i: &Inst,
+        st: &St,
+        arm: Arm,
+    ) -> Result<(), Why> {
+        let n = i.name;
+        let dpp = i.dpp_sdwa().is_some_and(|(tag, _)| tag != 249);
+        let derivative = n == "image_get_lod"
+            || (n.starts_with("image_sample") || n.starts_with("image_gather"))
+                && !crate::wave::derivative_free_sample(n);
+        if dpp {
+            // Baseline Vulkan does not require full fragment quads to be spawned
+            // and kept for arbitrary subgroup operations. Do not rely on that
+            // behavior without explicitly enabling a device feature/contract.
+            return Err((
+                idx,
+                format!("{n}: Wave32 fragment DPP needs a native full-quad participation contract"),
+            ));
+        }
+        if derivative {
+            if st.exec != TRUE || arm.id.is_some() || arm.per_lane || !self.loop_stack.is_empty() {
+                return Err((
+                    idx,
+                    format!(
+                        "{n}: implicit derivatives need a dominating whole-quad EXEC and converged control flow"
+                    ),
+                ));
+            }
+            self.plan.whole_quad_at.insert(idx);
+        }
+        if i.enc == Enc::DS && !matches!(n, "ds_read_addtid_b32" | "ds_write_addtid_b32") {
+            return Err((
+                idx,
+                format!("{n}: fragment WQM cannot observe shared LDS between lanes"),
+            ));
+        }
+        if super::side_effect(i) && i.enc != Enc::EXP {
+            let helper = self.bdd.not(self.e0);
+            if i.enc == Enc::SMEM || self.bdd.and(st.exec, helper) != FALSE {
+                return Err((
+                    idx,
+                    format!("{n}: external memory effect does not exclude helpers"),
+                ));
+            }
+        }
+        if i.enc == Enc::EXP && i.w[0] & 15 != 0 && i.w[0] & (1 << 12) == 0 {
+            let inactive = self.bdd.not(st.exec);
+            if self.bdd.and(self.e0, inactive) != FALSE {
+                return Err((idx, "fragment output without a valid-mask export can leave a covered lane without a value".into()));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn uniform_read32(&self, idx: usize, st: &St, arm: Arm) -> bool {
+        if st.exec != TRUE || arm.id.is_some() || !self.loop_stack.is_empty() {
+            return false;
+        }
+        // Bound the backward slice to one basic block and stop at the most
+        // recent EXEC write. The whole-quad fact at the use then also holds
+        // at every definition in the slice. No lexical cross-branch proof.
+        let i = self.ins[idx];
+        if i.enc != Enc::VOP1 || i.nw != 1 || i.w[0] & 511 < 256 {
+            return false;
+        }
+        let mut start = idx
+            .saturating_sub(48)
+            .max(self.wqm.map_or(0, |w| w.expand + 1));
+        for (j, x) in self.ins.iter().enumerate() {
+            if x.name == "s_branch" || x.name.starts_with("s_cbranch") {
+                if j < idx {
+                    start = start.max(j + 1);
+                }
+                if let Some(t) = self.prog.index_of(x.branch_target()).filter(|&t| t <= idx) {
+                    start = start.max(t);
+                }
+            }
+        }
+        for j in start..idx {
+            if self.acc[j].is_none_or(|a| a.writes_s(EXEC) || a.writes_s(EXEC + 1)) {
+                start = j + 1;
+            }
+        }
+        // Only the scalar-source VALU forms observed in this inverse-size /
+        // reciprocal setup. Numeric leaves must already be uniform and not
+        // have been overwritten between the definition and the lane read.
+        fn pure(
+            w: &Walker<'_>,
+            st: &St,
+            start: usize,
+            at: usize,
+            use_at: usize,
+            reg: u32,
+            budget: &mut u32,
+        ) -> bool {
+            let Some(left) = budget.checked_sub(1) else {
+                return false;
+            };
+            *budget = left;
+            let Some(j) = (start..at).rev().find(|&j| {
+                crate::wave::vgpr_writes(&w.ins[j]).is_none_or(|runs| {
+                    runs.iter()
+                        .any(|&(first, count)| (first..first + count).contains(&reg))
+                })
+            }) else {
+                return false;
+            };
+            let i = &w.ins[j];
+            let Some(a) = w.acc[j] else {
+                return false;
+            };
+            if !matches!(
+                i.name,
+                "v_mov_b32"
+                    | "v_sub_f32"
+                    | "v_mul_f32"
+                    | "v_cvt_f32_u32"
+                    | "v_rcp_iflag_f32"
+                    | "v_cvt_u32_f32"
+            ) || i.dpp_sdwa().is_some_and(|(tag, _)| tag != 249)
+                || a.scc_read
+                || !a.writes_v(reg)
+            {
+                return false;
+            }
+            let numeric = a.sread & !(3u128 << EXEC);
+            for r in 0..EXEC {
+                if numeric >> r & 1 == 1
+                    && (st.words.contains_key(&r)
+                        || st.varying.contains(&r)
+                        || (j + 1..use_at).any(|k| w.acc[k].is_none_or(|b| b.writes_s(r))))
+                {
+                    return false;
+                }
+            }
+            (0..256)
+                .filter(|&r| a.reads_v(r))
+                .all(|r| pure(w, st, start, j, use_at, r, budget))
+        }
+        pure(self, st, start, idx, idx, (i.w[0] & 511) - 256, &mut 96)
+    }
+
+    pub(super) fn word_mask_op(&mut self, idx: usize, i: &Inst, st: &mut St) -> Result<bool, Why> {
+        let Some((k, d, x, y)) = decode(i) else {
+            return Ok(false);
+        };
+        let projected = |o| matches!(o, Some(Opnd::Pair(r)) if st.projected.contains(&r));
+        if !matches!(k, Kind::Save(_)) && d != EXEC && !projected(x) && !projected(y) {
+            return Ok(false);
+        }
+        if k == Kind::CSelect && st.scc_kind != Scc::Numeric {
+            return Err((
+                idx,
+                "s_cselect_b32 consumes an unproven wave-wide SCC".into(),
+            ));
+        }
+        let mut get = |o| match o {
+            Some(Opnd::Const(c)) => Ok(u32::from(c)),
+            Some(Opnd::Pair(r)) if st.projected.contains(&r) => Ok(self.pair_val(st, r)),
+            _ => Err((
+                idx,
+                format!("{} combines an EXEC mask with a non-mask scalar", i.name),
+            )),
+        };
+        let a = get(x)?;
+        let b = if i.enc == Enc::SOP2 { get(y)? } else { FALSE };
+        let o = eval(&mut self.bdd, k, a, b, st.exec, st.scc);
+        self.set_mask(st, d, o.dst);
+        self.written[idx] |= 1u128 << d;
+        if let Some(e) = o.exec {
+            self.set_mask(st, EXEC, e);
+            self.written[idx] |= 1u128 << EXEC;
+        }
+        if super::super::writes_scc(k) {
+            let (pair, val) = o.exec.map_or((d, o.dst), |e| (EXEC, e));
+            st.scc = self.bdd.fresh();
+            st.scc_kind = Scc::Mask { pair, val };
+            st.varying.remove(&(super::SCC_BIT as u32));
+            self.scc_written[idx] = true;
+        }
+        self.plan.word_masks.insert(idx);
+        Ok(true)
+    }
+
+    pub(super) fn wqm32_step(
+        &mut self,
+        idx: usize,
+        i: &Inst,
+        st: &mut St,
+        arm: Arm,
+    ) -> Result<(), Why> {
+        let (_, expand) = self
+            .wqm
+            .map(|w| (w.save, w.expand))
+            .ok_or_else(|| (idx, "no proven Wave32 fragment WQM entry".into()))?;
+        let src = i.w[0] & 255;
+        if arm.id.is_some()
+            || arm.per_lane
+            || !self.loop_stack.is_empty()
+            || i.enc != Enc::SOP1
+            || i.sdst7() != EXEC
+            || !st.projected.contains(&src)
+        {
+            return Err((
+                idx,
+                "s_wqm_b32 needs a top-level quad-converged EXEC write from a proven mask".into(),
+            ));
+        }
+        let v = self.pair_val(st, src);
+        let out = if idx == expand {
+            if v != self.e0 {
+                return Err((
+                    idx,
+                    "first s_wqm_b32 does not expand rasterizer entry EXEC".into(),
+                ));
+            }
+            TRUE
+        } else if v == self.e0 || v == TRUE {
+            TRUE
+        } else if v == FALSE {
+            FALSE
+        } else {
+            return Err((
+                idx,
+                "s_wqm_b32 of a narrowed mask needs guaranteed native full-quad participation"
+                    .into(),
+            ));
+        };
+        if idx != expand {
+            self.plan.word_wqm.insert(idx, out == TRUE);
+        }
+        self.set_mask(st, EXEC, out);
+        self.written[idx] |= 1u128 << EXEC;
+        self.scc_written[idx] = true;
+        st.scc = self.bdd.fresh();
+        st.scc_kind = Scc::WaveWide;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAVE_ODD: u32 = 0xbe87_037e; // s_mov_b32 s7, exec_lo
+    const EXPAND: u32 = 0xbefe_097e; // s_wqm_b32 exec_lo, exec_lo
+    const RESTORE: u32 = 0xbefe_0307; // s_mov_b32 exec_lo, s7
+    const EXPAND_SAVED: u32 = 0xbefe_0907;
+    const END: u32 = 0xbf81_0000;
+
+    fn plan(words: &[u32]) -> Result<super::super::ExecPlan, Why> {
+        let code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let p = crate::decode::decode_program_general(&code).unwrap();
+        let span = span(&p.ins).ok_or((0, "not the proven WQM32 entry".into()))?;
+        super::super::plan_wave32(&p, p.ins.len() - 1, span, &Default::default())
+    }
+
+    #[test]
+    fn save_restore_odd_mask_and_reexpand_are_proven() {
+        let p = plan(&[SAVE_ODD, EXPAND, 0xbe86_0381, RESTORE, EXPAND_SAVED, END]).unwrap();
+        assert_eq!(p.word_masks, [0, 3].into_iter().collect());
+        assert_eq!(p.word_wqm.get(&4), Some(&true));
+    }
+
+    #[test]
+    fn refuses_derivatives_after_exact_restore_and_numeric_mask_reads() {
+        // Sample operands do not matter to the whole-quad proof. The first
+        // instruction of the pair is an ordinary implicit sampler opcode.
+        let derivative = [SAVE_ODD, EXPAND, RESTORE, 0xf080_0f08, 0x0040_0002, END];
+        assert!(
+            plan(&derivative)
+                .unwrap_err()
+                .1
+                .contains("implicit derivatives")
+        );
+        // s_add_u32 s0, s7, 0 is not a bitwise operation on EXEC.
+        let numeric = [SAVE_ODD, EXPAND, 0x8000_8007, END];
+        assert!(
+            plan(&numeric)
+                .unwrap_err()
+                .1
+                .contains("numeric read of projected")
+        );
+    }
+
+    #[test]
+    fn refuses_pre_expansion_vgpr_definition() {
+        let p = plan(&[SAVE_ODD, 0x7e00_0280, EXPAND, RESTORE, END]);
+        assert!(p.unwrap_err().1.contains("not the proven WQM32 entry"));
+    }
+}
