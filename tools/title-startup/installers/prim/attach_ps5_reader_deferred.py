@@ -37,6 +37,11 @@ ANCHORS = (
     (0x00022FFD, 'e8de61f408'),  # matching wait
     (0x00023006, '41f6c7600f94c00a03a8010f84d0000000'),  # global acquire predicate
     (0x000236A0, '4180fe060f87e9feffff'),  # unrecognized typed byte goes to next record
+    (0x00023A54, '8b050e7f790e488b0df780790e'),  # op 2 selects current output (not record operands)
+    (0x000315C8, '488b4b7848b8fff0020070000000480981a8fdffff'),  # ctx+123B8 dirty OR
+    (0x0003D36F, '488d0d224c780e'),  # retile program cell A
+    (0x000407CA, '488d0dcf17780e'),  # retile program cell B
+    (0x0023B1BB, '4489e2c1e20809d18908'),  # typed ordinal in header
     (0x00023127, 'e8445ff408'),
     (DEFERRED_EXIT, '488b053d863b0a'),
     (0x09C95500, '0008080002000100'),  # decoder masks (ELF rodata)
