@@ -1,0 +1,4 @@
+$$ Opt-in port-0 Cross witness. Hold Cross with overlay closed and no script.
+$$ ELF 08412660 is the instruction immediately after mov [rbx+0x30],eax.
+$$ Keep the breakpoint until a Cross sample arrives. It then prints once and clears itself.
+.if ($vvalid(retail+0x0842265d,7)) { .if ((wo(retail+0x0842265d) = 0x4389) and (by(retail+0x0842265f) = 0x30) and (dwo(retail+0x08422660) = 0x6885b60f)) { bp9510 retail+0x08422660 ".if ($vvalid(@rbx+0x5b0,4) and $vvalid(@rbx+0x30,8) and $vvalid(@rbp-0xa0,4) and $vvalid(@rbp-0x54,1)) { .if ((dwo(@rbx+0x5b0) = 1) and (by(@rbp-0x54) != 0) and ((dwo(@rbp-0xa0) & 0x4000) != 0)) { .printf \"R51_PAD_ENGINE site=08412660 tid=%x pad=%p raw=%08x engine=%08x prev=%08x eax=%08x\\n\", @$tid, @rbx, dwo(@rbp-0xa0), dwo(@rbx+0x30), dwo(@rbx+0x34), @eax; bc 9510 } }; gc"; .echo R51_PAD_ENGINE_ARMED } .else { .echo R51_PAD_ENGINE_NOT_ARMED_BYTES } } .else { .echo R51_PAD_ENGINE_NOT_ARMED_UNREADABLE }
