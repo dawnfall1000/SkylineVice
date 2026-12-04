@@ -274,7 +274,10 @@ pub(crate) unsafe fn cpu_view(image: usize, cell: usize, slot: usize) -> Result<
             .filter(|t| t.backing == backing)
             .and_then(|t| t.cpu.as_ref().filter(|c| c.bytes == bytes).map(|c| c.ptr))
     };
-    let ptr = match existing(&*bank()?) {
+    // Bind first: a guard created in the match scrutinee lives until the end of the
+    // match, and the None arm locks the bank again (self-deadlock seen in r52-witness).
+    let found = existing(&*bank()?);
+    let ptr = match found {
         Some(p) => p,
         None => {
             // Allocate outside the bank lock (record_pending takes bank, then the device).
