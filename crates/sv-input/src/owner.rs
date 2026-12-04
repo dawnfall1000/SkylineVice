@@ -10,7 +10,7 @@ use sdl3::sensor::SensorType;
 use crate::{
     PORTS, SvPadState, mask,
     script::Script,
-    shared::{self, Command, Recorder},
+    shared::{self, Command, Recording},
 };
 
 const GRAVITY: f32 = 9.80665;
@@ -371,7 +371,9 @@ pub struct InputOwner {
     window: Option<u32>,
     focused: bool,
     closed: bool,
-    recorder: Option<Recorder>,
+    recorder: Option<Recording>,
+    pump_count: u64,
+    button_trace_left: u32,
     remap: Option<RemapTransform>,
 }
 
@@ -386,9 +388,17 @@ impl InputOwner {
             "SDL_JOYSTICK_HIDAPI_PS4",
             "SDL_JOYSTICK_HIDAPI_PS5",
             "SDL_JOYSTICK_ENHANCED_REPORTS",
-            "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS",
         ] {
             sdl3::hint::set(hint, "1");
+        }
+        // SDL filters background joystick input before updating button/axis
+        // state, not just before queueing events. These two hints are part of
+        // the input contract; a normal-priority hint can silently lose to an
+        // environment override. Focus below remains a desktop-only gate.
+        for hint in ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "SDL_AUTO_UPDATE_JOYSTICKS"] {
+            if !sdl3::hint::set_with_priority(hint, "1", &sdl3::hint::Hint::Override) {
+                return Err(format!("cannot enable {hint}: {}", sdl3::get_error()));
+            }
         }
         let keyboard = std::env::var_os("SV_INPUT_NO_KEYBOARD").is_none_or(|v| v != "1");
         let script = std::env::var_os("SV_INPUT_SCRIPT")
@@ -412,7 +422,7 @@ impl InputOwner {
             .filter(|p| !p.is_empty())
             .map(|value| {
                 let path = PathBuf::from(value);
-                Recorder::open(&path)
+                Recording::open(&path)
                     .map_err(|e| format!("SV_INPUT_RECORD {}: {e}", path.display()))
             })
             .transpose()
@@ -436,6 +446,8 @@ impl InputOwner {
             focused: false,
             closed: false,
             recorder,
+            pump_count: 0,
+            button_trace_left: 64,
             remap: None,
         };
         owner.bind_waiting();
@@ -509,6 +521,19 @@ impl InputOwner {
                     self.bindings.remove(port);
                     self.bind_waiting();
                     self.publish();
+                }
+            }
+            Event::GamepadButtonDown { which, button, .. }
+            | Event::GamepadButtonUp { which, button, .. } => {
+                // SDL has already updated the mapped device state. Sample it
+                // in finish_pump, independently of focus/desktop capture.
+                if self.button_trace_left != 0 && crate::guest::tracing() {
+                    self.button_trace_left -= 1;
+                    let down = matches!(event, Event::GamepadButtonDown { .. });
+                    eprintln!(
+                        "SV_INPUT_TRACE gamepad_button pump={} port={:?} button={button:?} down={down} focus={}",
+                        self.pump_count + 1, self.port(which), self.focused
+                    );
                 }
             }
             Event::GamepadSensorUpdated {
@@ -649,6 +674,16 @@ impl InputOwner {
             if raw != self.raw[port] || state != self.published[port] {
                 shared::publish(port, raw, state);
                 if port == 0 {
+                    if (raw.buttons != self.raw[port].buttons
+                        || state.buttons != self.published[port].buttons)
+                        && crate::guest::tracing()
+                    {
+                        eprintln!(
+                            "SV_INPUT_TRACE pad_publish pump={} focus={} captured={} raw={:#x} published={:#x}",
+                            self.pump_count, self.focused, shared::controls_captured(),
+                            raw.buttons, state.buttons,
+                        );
+                    }
                     crate::guest::physical_change(self.raw[port], raw);
                 }
                 self.raw[port] = raw;
@@ -662,6 +697,7 @@ impl InputOwner {
         if self.closed {
             return;
         }
+        self.pump_count += 1;
         // A Sony serial may become available only after enhanced BT reports.
         for (port, pad) in self.pads.iter_mut().enumerate().filter_map(|(p, d)| d.as_mut().map(|d| (p, d))) {
             if pad.identity.serial.is_none() {
@@ -708,15 +744,11 @@ impl InputOwner {
                 pad.rumble(now);
             }
         }
-        self.drain_record();
-    }
-
-    fn drain_record(&mut self) {
-        if let Some(recorder) = &mut self.recorder
-            && let Err(error) = recorder.drain()
-        {
-            eprintln!("SV_INPUT_RECORD: write failed: {error}");
-            self.recorder = None;
+        if self.pump_count.is_power_of_two() && crate::guest::tracing() {
+            eprintln!(
+                "SV_INPUT_TRACE pump_complete count={} focus={} captured={} port0_bound={}",
+                self.pump_count, self.focused, shared::controls_captured(), self.pads[0].is_some()
+            );
         }
     }
 
@@ -731,7 +763,7 @@ impl InputOwner {
         for port in 0..PORTS { sv_input_remap::global().set_device(port, None); }
         self.publish();
         shared::set_captured(false);
-        self.drain_record();
+        self.recorder.take();
     }
 }
 

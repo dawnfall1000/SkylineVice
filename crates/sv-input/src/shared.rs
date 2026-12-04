@@ -1,7 +1,9 @@
 use std::fs::File;
 use std::io::{self, Write};
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
+use std::sync::mpsc::{self, SyncSender, TrySendError};
+use std::sync::{Mutex, OnceLock};
+use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use crossbeam_queue::ArrayQueue;
@@ -123,8 +125,10 @@ static PUBLISHED: [Snapshot; PORTS] = [const { Snapshot::new() }; PORTS];
 static CLOCK: OnceLock<Instant> = OnceLock::new();
 static SCRIPT: OnceLock<Script> = OnceLock::new();
 static FIRST_READ: AtomicU64 = AtomicU64::new(0);
+static RECORD_START: AtomicU64 = AtomicU64::new(0);
 static OUTPUT: OnceLock<ArrayQueue<Output>> = OnceLock::new();
-static RECORD: OnceLock<ArrayQueue<Sample>> = OnceLock::new();
+static RECORD_ENABLED: AtomicBool = AtomicBool::new(false);
+static RECORD: Mutex<Option<SyncSender<Sample>>> = Mutex::new(None);
 static LOST_SAMPLES: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn prepare(script: Option<Script>) {
@@ -172,28 +176,40 @@ pub(crate) fn peek(port: i32) -> Option<SvPadState> {
     PUBLISHED.get(port as usize).map(Snapshot::read)
 }
 
+pub(crate) fn controls_captured() -> bool {
+    CAPTURED.load(std::sync::atomic::Ordering::Acquire) || sv_input_remap::global_is_open()
+}
+
+fn read_elapsed_ms(epoch: &AtomicU64, now: u64) -> u64 {
+    let start = epoch.compare_exchange(0, now, SeqCst, SeqCst).err().unwrap_or(now);
+    now.saturating_sub(start) / 1000
+}
+
 pub fn read(port: i32) -> Option<SvPadState> {
     let mut pad = peek(port)?;
-    if CAPTURED.load(std::sync::atomic::Ordering::Acquire) || sv_input_remap::global_is_open() {
-        return Some(neutral_controls(pad)); // includes replay/script input
+    let captured = controls_captured();
+    if captured {
+        pad = neutral_controls(pad); // includes replay/script input
     }
-    if port == 0 && (SCRIPT.get().is_some() || RECORD.get().is_some()) {
+    let recording = port == 0 && RECORD_ENABLED.load(SeqCst);
+    let script = (!captured && port == 0).then(|| SCRIPT.get()).flatten();
+    if recording || script.is_some() {
         let now = clock_us();
-        let start = FIRST_READ
-            .compare_exchange(0, now, SeqCst, SeqCst)
-            .err()
-            .unwrap_or(now);
-        let ms = now.saturating_sub(start) / 1000;
-        if let Some(script) = SCRIPT.get() {
-            script.apply(ms, &mut pad);
+        if let Some(script) = script {
+            script.apply(read_elapsed_ms(&FIRST_READ, now), &mut pad);
         }
-        if let Some(queue) = RECORD.get() {
-            let sample = Sample {
-                ms,
-                state: RecordedState::from(pad),
-            };
-            if queue.push(sample).is_err() {
-                LOST_SAMPLES.fetch_add(1, SeqCst);
+        if recording {
+            // File I/O is never on a guest reader or the SDL pump. Only the
+            // optional diagnostic path takes this lock; it is not held for I/O.
+            let sender = RECORD.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(sender) = sender.as_ref() {
+                let sample = Sample {
+                    ms: read_elapsed_ms(&RECORD_START, now),
+                    state: RecordedState::from(pad),
+                };
+                if matches!(sender.try_send(sample), Err(TrySendError::Full(_))) {
+                    LOST_SAMPLES.fetch_add(1, SeqCst);
+                }
             }
         }
     }
@@ -296,26 +312,39 @@ pub(crate) struct Recorder<W = File> {
     last: Option<Sample>,
 }
 
-impl Recorder<File> {
-    pub(crate) fn open(path: &std::path::Path) -> io::Result<Self> {
-        let recorder = Self::new(File::create(path)?)?;
-        RECORD.get_or_init(|| ArrayQueue::new(16384));
-        Ok(recorder)
-    }
+pub(crate) struct Recording(Option<JoinHandle<()>>);
 
-    pub(crate) fn drain(&mut self) -> io::Result<()> {
-        if let Some(queue) = RECORD.get() {
-            // Bound work per pump so concurrent title reads cannot stall SDL.
-            for _ in 0..queue.capacity() {
-                let Some(sample) = queue.pop() else { break };
-                self.write(sample)?;
+impl Recording {
+    pub(crate) fn open(path: &std::path::Path) -> io::Result<Self> {
+        let mut recorder = Recorder::new(File::create(path)?)?;
+        let (sender, receiver) = mpsc::sync_channel(16_384);
+        let writer = thread::Builder::new().name("sv-pad-record".into()).spawn(move || {
+            for sample in receiver {
+                if let Err(error) = recorder.write(sample) {
+                    eprintln!("SV_INPUT_RECORD: write failed: {error}");
+                    break;
+                }
+                let lost = LOST_SAMPLES.swap(0, SeqCst);
+                if lost != 0 {
+                    eprintln!("SV_INPUT_RECORD: queue overflow, dropped {lost} reads");
+                }
             }
+        })?;
+        *RECORD.lock().unwrap_or_else(|e| e.into_inner()) = Some(sender);
+        RECORD_START.store(0, SeqCst);
+        RECORD_ENABLED.store(true, SeqCst);
+        Ok(Self(Some(writer)))
+    }
+}
+
+impl Drop for Recording {
+    fn drop(&mut self) {
+        RECORD_ENABLED.store(false, SeqCst);
+        // Disconnect the channel first so the writer finishes the queued reads.
+        RECORD.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(writer) = self.0.take() {
+            let _ = writer.join();
         }
-        let lost = LOST_SAMPLES.swap(0, SeqCst);
-        if lost != 0 {
-            eprintln!("SV_INPUT_RECORD: queue overflow, dropped {lost} reads");
-        }
-        self.writer.flush()
     }
 }
 

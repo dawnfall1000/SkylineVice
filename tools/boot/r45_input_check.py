@@ -11,7 +11,8 @@ libScePad PE would otherwise boot silently with no native input.
 
 ``post`` summarises what proved native input reached the title: the owner/bind lines, the
 ``SV_INPUT_TRACE`` pad calls (needs SV_INPUT_TRACE=1 or SKYLINEVICE_TRACE_WITNESS=1) and the
-``SV_INPUT_RECORD`` file (header only == no title pad read ever reached sv-input).
+``SV_INPUT_RECORD`` file (a header alone is not evidence that no reads occurred,
+particularly for captures whose recorder drained only on the SDL pump).
 """
 from __future__ import annotations
 
@@ -66,7 +67,9 @@ def pre(pe_path: Path, dll_path: Path | None) -> int:
 
 def post(base: Path) -> int:
     err = Path(f"{base}.log.err")
-    text = err.read_text(errors="replace") if err.exists() else ""
+    blob = err.read_bytes() if err.exists() else b""
+    encoding = "utf-16-le" if blob.startswith(b"\xff\xfe") or blob[1:2] == b"\x00" else "utf-8-sig"
+    text = blob.decode(encoding, errors="replace")
     # stderr from several threads interleaves mid-line; match on the stable prefixes.
     for pat in (r"sv-input owner started[^\n]*", r"sv-input window bound[^\n]*", r"sv-input bound port[^\n]*",
                 r"sv-input gamepad removed[^\n]*", r"SV_INPUT_RECORD[^\n]*"):
@@ -74,12 +77,17 @@ def post(base: Path) -> int:
             print(m)
     traces = re.findall(r"SV_INPUT_TRACE [^\n]*", text)
     print(f"SV_INPUT_TRACE lines: {len(traces)}")
-    for line in traces[:40]:
-        print("  ", line)
+    for tag in ("pump_complete", "gamepad_button", "pad_publish", "scePadReadState"):
+        lines = [line for line in traces if line.startswith(f"SV_INPUT_TRACE {tag} ")]
+        print(f"{tag}: {len(lines)} trace lines")
+        for line in lines[-8:]:
+            print("  ", line)
     rec = Path(f"{base}.pad-record.txt")
     if rec.exists():
         rows = rec.read_text().splitlines()
-        print(f"pad record: {max(len(rows) - 1, 0)} state rows (header only == no title read reached sv-input port 0)")
+        print(f"pad record: {max(len(rows) - 1, 0)} state rows")
+        if len(rows) <= 1:
+            print("  header only: no recorded samples; check read and pump traces independently")
         for row in rows[1:9]:
             print("  ", row)
     else:

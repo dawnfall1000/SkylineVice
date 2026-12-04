@@ -290,10 +290,8 @@ LEGACY_AGGREGATE_WORK = (
     (0x024B045D, bytes.fromhex("48833d6398f40700")),
 )
 DEVICE_STAGE_TRAMPOLINE = DISPLAY_CONTINUE - 17
-STARTUP_PUMP_TRAMPOLINE = DEVICE_STAGE_TRAMPOLINE - 19
-STARTUP_PUMP_CALL = 0x08BE1035
-REGULAR_PUMP_CALL = 0x06F7841B
-ORIGINAL_STARTUP_PUMP = 0x040D1BE0
+SYSTEM_EVENT_PUMP = 0x040D1BE0
+SYSTEM_EVENT_PROLOGUE = "554889e54157"
 ORIGINAL = bytes.fromhex(
     "e8c2b9a00285c07402cd41e8d7b9a0024c8d4dd8ba00004001b9000001004889c6"
     "41b80b00000031ffe8a9b9a00285c07402cd414c8b45d8488d7de0be00004001"
@@ -721,15 +719,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "31c0b928000000f348ab"  # zero the 0x140-byte mode block
     )
     code += b"\xe9" + struct.pack("<i", DISPLAY_CONTINUE - (DISPLAY_PROBE + len(code) + 5))
-    code = code.ljust(STARTUP_PUMP_TRAMPOLINE - DISPLAY_PROBE, b"\x90")
-    # Service SDL before the stock event pump in the renderer wait and the
-    # later application tick. Both keep the original stack and return address.
-    code += bytes.fromhex("4883ec08")
-    code += b"\xff\x15" + struct.pack(
-        "<i", va + iat + 40 - (STARTUP_PUMP_TRAMPOLINE + 10)
-    )
-    code += bytes.fromhex("4883c408")
-    code += b"\xe9" + struct.pack("<i", ORIGINAL_STARTUP_PUMP - DEVICE_STAGE_TRAMPOLINE)
+    code = code.ljust(DEVICE_STAGE_TRAMPOLINE - DISPLAY_PROBE, b"\x90")
     # Tail-enter the SysV host function on the original device call's return
     # address and stack alignment. Pass the copied config and the owner saved
     # as incoming RBX by the verified original initializer frame.
@@ -766,15 +756,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         "7b0ee15eefc1a05b62e6f045652528eabfa22ad97196c772a91bf6c99caee291",
         b"\x0f\x0b",
     )
-    for site, expected in (
-        (STARTUP_PUMP_CALL, bytes.fromhex("e8a60b4ffb")),
-        (REGULAR_PUMP_CALL, bytes.fromhex("e8c09715fd")),
-    ):
-        at = file_offset(site, len(expected))
-        if data[at:at + len(expected)] != expected:
-            raise ValueError(f"Unexpected title event pump call at {site:#x}")
-        struct.pack_into("<i", data, at + 1, STARTUP_PUMP_TRAMPOLINE - (site + 5))
-
     # Preserve the title's AL test and int 0x41 failure route.
     for rva, expected in (
         (RENDERER_OWNER_CALL, bytes.fromhex("4889fb4883c730e81ee80500")),
@@ -5277,6 +5258,22 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code, scene_code_rva, stock_read, text_va, text_va + text_size)
     attach.relocated_calls_restored = restored
     attach.relocated_calls_kept = kept
+
+    # The renderer startup wait and the regular tick were only two callers
+    # of this no-argument system-event routine. The application scheduler also
+    # calls it between waits (e.g. ELF 08BD42AC/42DC). Service SDL for all such
+    # callers on the SDL main thread, without changing their stock branches.
+    # Call before the stock routine allocates its large stack frame.
+    thunk = scene_code_rva + len(scene_code)
+    code = bytearray.fromhex("4883ec08")
+    pump_iat = va + iat + 8 * names.index(b"skylinevice_pump_startup_output")
+    emit_rip(thunk, b"\xff\x15", pump_iat, buffer=code)
+    code.extend(bytes.fromhex("4883c408"))
+    prologue = bytes.fromhex(SYSTEM_EVENT_PROLOGUE)
+    code.extend(prologue)
+    jump(thunk, SYSTEM_EVENT_PUMP + len(prologue))
+    scene_code.extend(code)
+    app_retarget(SYSTEM_EVENT_PUMP, SYSTEM_EVENT_PROLOGUE, thunk, b"\xe9")
 
     raw_size = align_up(len(payload), file_align)
     data.extend(bytes(raw - len(data)))
