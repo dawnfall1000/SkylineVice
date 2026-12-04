@@ -14,9 +14,9 @@
 //! Only (3) is console state. Inputs still carry engine meaning here (kind, count, stride, range),
 //! so the native owner keeps steps 1-2 and replaces step 3 with a byte range over the native
 //! buffer, using the same validation port the other buffer-view owners use
-//! (`startup_prim_misc::plan_buffer_view`). The typed-format override (`typed != 0`) and the
-//! texel-format lane are not lowered: they reject before anything is published and the stock
-//! drain replays unchanged.
+//! (`startup_prim_misc::plan_buffer_view`). A nonzero request word selects the stock
+//! clamp unit, and validated typed formats become uniform texel recipes. Unsupported
+//! recipes reject before publication; the native drain does not replay the console planner.
 //!
 //! By the drain order the planner (`08530C20`) has already published `backing+0x18` (a page
 //! aligned VA), so the validation runs with a synthetic non-null, 64 KiB aligned base: the
@@ -24,7 +24,7 @@
 //! page aligned.
 
 use crate::startup_prim_misc::{Layout, Object, Tables, plan_buffer_view};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 
 /// Stand-in for the planner-published `backing+0x18` page address (stock bases are 64 KiB aligned).
 const PLANNED_BASE: usize = 0x1_0000;
@@ -52,29 +52,66 @@ pub(crate) struct BufferDesc {
     pub(crate) kind_word: u32,
 }
 
-/// Stock clamp of `085302C0..08530306` in stride units.
-fn clamp_request(desc: &BufferDesc, first: u32, count: u32) -> Result<(u32, u32)> {
-    ensure!(desc.stride != 0, "buffer view clamp over a zero stride (stock divides by it)");
+/// F08 `085302CB..08530306` / F10 `085308D5..08530907`: capacity uses
+/// the backing stride, but the request is normalized in its own units.
+pub(crate) fn clamp_request(
+    desc: &BufferDesc,
+    request_stride: u32,
+    first: u32,
+    count: u32,
+) -> Result<(u32, u32)> {
+    ensure!(request_stride != 0, "buffer view clamp over a zero request stride");
     let total = desc
         .elements
         .checked_mul(desc.stride)
         .ok_or_else(|| anyhow::anyhow!("buffer size overflows the stock 32-bit product"))?;
-    let units = total / desc.stride;
+    let units = total / request_stride;
+    ensure!(units != 0, "buffer view over an empty buffer at the requested stride");
     let mut first = first;
-    if first.wrapping_mul(desc.stride) >= total {
-        ensure!(units != 0, "buffer view over an empty buffer");
+    if first.wrapping_mul(request_stride) >= total {
         first = units - 1;
     }
     let mut count = count;
-    if count.wrapping_add(first).wrapping_mul(desc.stride) > total {
-        count = units - first;
+    if count.wrapping_add(first).wrapping_mul(request_stride) > total {
+        count = units.checked_sub(first).ok_or_else(|| anyhow::anyhow!(
+            "wrapped buffer view first element {first} exceeds clamp capacity {units}"
+        ))?;
     }
     Ok((first, count))
 }
 
-/// Lower one queued sampled view of a non-`0x1600` buffer kind. `Err` means "do not publish"
-/// (stock replays the drain, including its own failure paths). The typed-format override
-/// (`typed != 0`) selects the texel lane exactly as `014CA270` does (`plan_buffer_view`).
+/// `08530682..085306C5`: nonzero requests are either a byte stride for
+/// four backing kinds, or a signed low-byte format selector into 09E8DC40.
+fn sampled_request_stride(desc: &BufferDesc, typed: u32, tables: &Tables<'_>) -> Result<u32> {
+    let kind = (desc.kind_word >> 7) & 0x3f;
+    if typed == 0 {
+        Ok(desc.stride)
+    } else if matches!(kind, 19 | 39 | 44 | 45) {
+        Ok(typed)
+    } else if (typed as u8 as i8) > 0 {
+        tables.bits.get(usize::from(typed as u8 - 1)).copied()
+            .map(|bits| bits >> 3)
+            .ok_or_else(|| anyhow::anyhow!("buffer view selector {typed:#x} is outside the bits table"))
+    } else {
+        Ok(0)
+    }
+}
+
+/// A decoded recipe the stock validator rejects (08530416 INT 41).
+/// Distinct from a valid stock recipe whose native lowering is unknown.
+#[derive(Debug)]
+pub(crate) struct StockViewValidationFailed;
+
+impl std::fmt::Display for StockViewValidationFailed {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("014CA270 rejected the F08 view (08530416 INT 41)")
+    }
+}
+
+impl std::error::Error for StockViewValidationFailed {}
+
+/// Lower one queued sampled view of a non-`0x1600` buffer kind. A malformed
+/// or unimplemented recipe fails before placement publication.
 pub(crate) fn lower_sampled_buffer_view(
     desc: &BufferDesc,
     first: u32,
@@ -82,7 +119,8 @@ pub(crate) fn lower_sampled_buffer_view(
     typed: u32,
     tables: &Tables<'_>,
 ) -> Result<Lowered> {
-    let (first, count) = clamp_request(desc, first, count)?;
+    let request_stride = sampled_request_stride(desc, typed, tables)?;
+    let (first, count) = clamp_request(desc, request_stride, first, count)?;
     let object = Object {
         count: desc.elements,
         stride: desc.stride,
@@ -90,7 +128,7 @@ pub(crate) fn lower_sampled_buffer_view(
         backing: PLANNED_BASE,
     };
     let Some(plan) = plan_buffer_view(&object, [first, count, typed], tables)? else {
-        bail!("014CA270 validation fails for this view (stock INT 41 path)");
+        return Err(StockViewValidationFailed.into());
     };
     let offset = u32::try_from(plan.byte_offset)
         .map_err(|_| anyhow::anyhow!("buffer view offset {:#x} exceeds 32 bits", plan.byte_offset))?;
@@ -165,11 +203,12 @@ mod tests {
     #[test]
     fn clamp_matches_the_stock_arithmetic() {
         let d = desc(10, 8, 0x1600);
-        assert_eq!(clamp_request(&d, 0, 10).unwrap(), (0, 10));
-        assert_eq!(clamp_request(&d, 10, 1).unwrap(), (9, 1));
-        assert_eq!(clamp_request(&d, 3, 20).unwrap(), (3, 7));
-        assert!(clamp_request(&desc(10, 0, 0x1600), 0, 1).is_err());
-        assert!(clamp_request(&desc(0x2000_0000, 8, 0x1600), 0, 1).is_err());
+        assert_eq!(clamp_request(&d, 8, 0, 10).unwrap(), (0, 10));
+        assert_eq!(clamp_request(&d, 8, 10, 1).unwrap(), (9, 1));
+        assert_eq!(clamp_request(&d, 8, 3, 20).unwrap(), (3, 7));
+        assert_eq!(clamp_request(&d, 4, 17, 8).unwrap(), (17, 3));
+        assert!(clamp_request(&desc(10, 0, 0x1600), 0, 0, 1).is_err());
+        assert!(clamp_request(&desc(0x2000_0000, 8, 0x1600), 8, 0, 1).is_err());
     }
 
     /// Tables where conversion id 5 is a 4-byte element row (alias shift 2).

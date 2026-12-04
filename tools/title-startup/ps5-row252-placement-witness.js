@@ -168,6 +168,16 @@ function views(base, slot, token, rows, spec) {
                 selectedElf = !(flags & 1) && (usage & 0x40) ?
                     ((flags & 0x80) ? "08530BB4" : "08530B8E") : ((usage & 0x20) ? "08530B9E" : null);
                 recipe = {range: Array.from(read(node, 0x18, 4, 3)), flags: Array.from(read(node, 0x24, 1, 4))};
+                // Compound rebuild resets/frees these stock arrays at 01BCA1B7.
+                // Record their CPU shape only; their contents are not native resource handles.
+                if (selectedElf === "08530BB4") {
+                    recipe.compound = optional(() => ({
+                        primaryCapacity: at(wrapper, 0x20, 4), primaryCount: at(wrapper, 0x24, 4),
+                        primaryArray: addr(at(wrapper, 0x28, 8)),
+                        secondaryCapacity: at(wrapper, 0x30, 4), secondaryCount: at(wrapper, 0x34, 4),
+                        secondaryArray: addr(at(wrapper, 0x38, 8)),
+                    }));
+                }
             } else if ((kind & 0x1f80) === 0x0980) {
                 recipe = {words: Array.from(read(node, 0x18, 4, 6)),
                     flags: Array.from(read(node, 0x30, 1, 4)), alternate: at(backing, 0x4b, 1)};
