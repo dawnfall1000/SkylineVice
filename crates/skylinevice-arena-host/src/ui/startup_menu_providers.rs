@@ -1152,7 +1152,17 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
         blend_constants,
         stencil_reference,
     };
-    let (key, blend, depth) = unsafe { key_from_spec(&spec)? };
+    let key_result = unsafe { key_from_spec(&spec) };
+    let (key, blend, depth) = match kind.variant() {
+        None => key_result?,
+        Some(index) => key_result.with_context(|| {
+            let selector = crate::startup_ui_material::MENU_TECHNIQUES[index].selector;
+            format!(
+                "Scaleform variant {selector:#x} ctx={:#x} recipe={:#x} slots={:?} typed_inputs_published={}",
+                request.ctx, ids.recipe, request.slots, state.variant_constants.contains_key(&request.ctx),
+            )
+        })?,
+    };
     let (viewport, scissor) = unsafe { ctx_rectangles(request.ctx, request.extent)? };
     let set = ensure_pipeline(state, device, kind, &key, blend, &depth)?;
     // ---- slot mapping and constants

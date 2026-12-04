@@ -282,7 +282,10 @@ LEGACY_AGGREGATE_READERS = (
 )
 LEGACY_AGGREGATE_WORK = (
     (0x01329F00, bytes.fromhex("554889e5")),
-    (0x024B0420, bytes.fromhex("554889e5")),
+    # InstanceCulling: keep the original owner+0x196 zero-count return at
+    # ELF 024A044F..024A05C7. Trap only the nonempty fallthrough, before TLS,
+    # work-list reservations, or any aggregate allocation reads.
+    (0x024B045D, bytes.fromhex("48833d6398f40700")),
 )
 DEVICE_STAGE_TRAMPOLINE = DISPLAY_CONTINUE - 17
 STARTUP_PUMP_TRAMPOLINE = DEVICE_STAGE_TRAMPOLINE - 19

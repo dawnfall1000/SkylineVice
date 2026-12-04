@@ -15,7 +15,7 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 
 use crate::{
-    startup_ui_menu_graphics::{self as menu, Kind, SfDraw},
+    startup_ui_menu_graphics::{self as menu, Kind, SfDraw, VariantDraw},
     startup_prim_texfamily as tex,
     startup_reader_chokes::{self as chokes, ImageRole, Lease, NativeBinding},
     startup_reader_draws::{Table, pass_slots},
@@ -212,6 +212,9 @@ unsafe fn capture_selection(
         let kind = match (rd::<u32>(fill + 0x10), selector) {
             (2, 0x800000) => Kind::SfSolid,
             (5, 1) => Kind::SfTex,
+            // Exact selector, caller, one-mesh gate and (at publication) bound
+            // pass identity. The 2D clip-row tap must also have executed.
+            (_, 0x1005) => Kind::SfVertex,
             _ => return None,
         };
         Some(Capture {
@@ -364,6 +367,23 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
         );
         menu::set_scaleform_hal(c.hal)?;
         let position = c.position.context("missing 2D clip matrix from 01A206D7")?;
+        if c.kind == Kind::SfVertex {
+            // VS54 reads just these rows. Vertex fields still have to pass the
+            // separate recipe admission check; do not infer them from 0x1005.
+            menu::publish_variant_draw(
+                c.ctx,
+                VariantDraw {
+                    position: Some(position),
+                    uv: None,
+                    cxform: None,
+                    dither_layer: None,
+                    sampler: vk::Sampler::null(),
+                    lease: Arc::new(()),
+                },
+            )?;
+            PUBLISHED.with_borrow_mut(|pending| *pending = Some((c.image, c.frame, c.ctx)));
+            return Ok(());
+        }
         let (uv, rgba, sampler, lease) = match c.kind {
             Kind::SfSolid => (
                 [[0.; 4]; 2],
@@ -376,7 +396,7 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
                 let (uv, sampler, lease) = textured(&c, pass)?;
                 (uv, [0.; 4], sampler, lease)
             }
-            _ => unreachable!("capture_selection admits only SfSolid and SfTex"),
+            _ => unreachable!("variant returned above and capture_selection admits only three kinds"),
         };
         // The supported selectors do not use cxform. Blend is the stock-interned
         // context state (written at 01A210EF and read by the menu provider).
