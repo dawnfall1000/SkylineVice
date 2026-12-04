@@ -27,6 +27,7 @@ pub mod mem;
 pub mod ngg;
 mod ngg_forms;
 pub mod pcrel;
+pub mod quadadj;
 pub mod reflect;
 pub mod regs;
 pub mod sem;

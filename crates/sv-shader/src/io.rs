@@ -407,28 +407,7 @@ fn ps_vgpr_base(ena: u32, bit: usize) -> u32 {
 /// KytyPS5 ancillary lowering, semantics only). Only SampleId is provided natively: every reader of the VGPR must be
 /// a `v_bfe_u32` with inline-constant offset/width wholly inside [8, 12), so no other bit is ever observed.
 fn ancillary_samples_only(prog: &Program, reg: u32) -> Result<()> {
-    let inline = |raw: u32| (128..=192).contains(&raw).then(|| raw - 128);
-    for i in &prog.ins {
-        let a = crate::regs::access(i)
-            .ok_or_else(|| anyhow::anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
-        if !a.reads_v(reg) {
-            continue;
-        }
-        let ok = i.enc == Enc::VOP3
-            && i.name == "v_bfe_u32"
-            && i.vop3_src_raw(0) == 256 + reg
-            && matches!(
-                (inline(i.vop3_src_raw(1)), inline(i.vop3_src_raw(2))),
-                (Some(o), Some(n)) if n != 0 && o >= 8 && o + n <= 12
-            );
-        ensure!(
-            ok,
-            "PS ancillary VGPR v{reg} is read by {} at {:#x} outside a constant v_bfe_u32 of SampleId bits [11:8]",
-            i.name,
-            i.pc
-        );
-    }
-    Ok(())
+    crate::quadadj::ancillary_samples_only(prog, reg)
 }
 
 fn pixel_entry(cx: &mut Ctx) -> Result<()> {

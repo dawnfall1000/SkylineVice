@@ -395,6 +395,21 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
                 Some(Src::S(r)) if r <= 107 || r == 124 => st[r as usize],
                 _ => Sym::Other,
             };
+            // r49-p3: `x | 0` is `x` bit for bit (an `_a` sampler dword 3 whose ballot bits were proven 0 by
+            // `quadadj::erase_single_sample`): keep the other operand's provenance.
+            if i.name == "s_or_b32" {
+                match (constant(a), constant(b)) {
+                    (Some(0), _) => {
+                        st[dst] = symbol(b);
+                        return;
+                    }
+                    (_, Some(0)) => {
+                        st[dst] = symbol(a);
+                        return;
+                    }
+                    _ => {}
+                }
+            }
             // Vertex fetch preserves the three address/stride/range words but replaces
             // parts of W3 (format and component selectors), optionally selecting the original.
             let patched = match (i.name, symbol(a), symbol(b)) {

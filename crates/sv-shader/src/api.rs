@@ -128,11 +128,15 @@ pub struct Options {
     /// sampler, so the native query and sample come from one driver's LOD model and
     /// reproduce the shader's implicit-LOD intent. Set false to refuse instead.
     pub native_image_query_lod: bool,
+    /// r49-p3: rewrite the proven `SampleId & 1` quad ballot of `_a` sampler dword 3 to its single-sample value
+    /// (see `quadadj`). Off by default: the result is valid only for a single-sample rasterization and is
+    /// reported through `Lowered::single_sample_contract`.
+    pub single_sample_adjust_ballot: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: true }
+        Options { wave: WaveModel::Auto, structurize: true, debug_name: None, native_image_query_lod: true, single_sample_adjust_ballot: false }
     }
 }
 
@@ -305,6 +309,8 @@ pub struct Lowered {
     /// FNV-1a64 of the decoded code bytes.
     pub fingerprint: u64,
     pub notes: Vec<String>,
+    /// r49-p3: the variant is exact only when bound to a single-sample rasterization (`quadadj::SINGLE_SAMPLE_CONTRACT`).
+    pub single_sample_contract: bool,
 }
 
 /// Typed refusal: an instruction (or construct) the transformer does not implement. Carried in the anyhow chain.
