@@ -1228,6 +1228,7 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
         scissor,
         push,
         lease,
+        call: None,
         extra_vertex: vec![(0, vertices)],
     }))
 }

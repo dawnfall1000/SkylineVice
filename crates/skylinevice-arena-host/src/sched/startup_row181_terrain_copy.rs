@@ -228,6 +228,11 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
         .context("terrain copy has no primary recorder")?;
     ensure!(
         rec(image, ctx, &mut |rec| {
+            if frame {
+                crate::startup_texture_compression::dispatch::require_frame_write(
+                    rec, image, ctx, src_handle, [sx1, sy1],
+                )?;
+            }
             chokes::use_image(rec, image, &src_binding, ImageUse::TransferSrc)?;
             chokes::use_image(rec, image, &dst_binding, ImageUse::TransferDst)?;
             unsafe {
@@ -261,7 +266,7 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
     Ok(NATIVE)
 }
 
-/// The two exact native page-loop callers only. 0 replays the original CALL
+/// The three exact native page-loop callers only. 0 replays the original CALL
 /// with its original return word, 1 rejoins, 2 diagnoses an actual copy.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row181_terrain_copy(

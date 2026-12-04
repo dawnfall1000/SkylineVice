@@ -32,8 +32,8 @@
 //! pipeline providers. This module is the provider for the terrain pass. A rectangle list is not a Vulkan
 //! topology: the draw needs the fourth vertex of every rectangle, so the provider uploads the expanded triangle
 //! list ([`expand_rect_list`]) as vertex stream 0 and must replace the `Auto { vertex_count: 3*count }` call by
-//! [`expanded_call`] (`6*count` vertices). The reader-draw entry has no such override yet; the exact two-line
-//! integration is in the handoff (`NativePipeline::call`).
+//! [`expanded_call`] (`6*count` vertices). `NativePipeline::call` carries that override; the vertex stream
+//! starts at the selected reservation, so the expanded draw starts at vertex 0.
 //!
 //! # Programs
 //!
@@ -59,9 +59,11 @@
 #![allow(dead_code)]
 
 use anyhow::{Context, Result, bail, ensure};
-use ash::Device;
+use ash::{Device, vk};
 
-use crate::startup_reader_draws::{self as draws, DrawCall, NativePipeline, PipelineRequest};
+use crate::startup_reader_draws::{
+    self as draws, BufferSlice, DrawCall, NativePipeline, PipelineRequest,
+};
 
 const PE_SHIFT: usize = 0x10000;
 /// Cell holding the retained `terrain_virtual_texture` effect object (`g_terrainVirtualTextureEffectCell`).
@@ -78,6 +80,10 @@ pub(crate) const CTX_PRIMITIVE: usize = 0x1222D;
 pub(crate) const CTX_STREAM_PTRS: usize = 0x122B0;
 pub(crate) const CTX_STREAM_WORDS: usize = 0x123C8;
 pub(crate) const CTX_STREAM_COUNT: usize = 0x123C0;
+const CTX_TRANSIENT_STREAM: usize = 0x12528;
+const CTX_TRANSIENT_CAPACITY: usize = 0x12530;
+const CTX_TRANSIENT_BASE: usize = 0x12540;
+const CTX_TRANSIENT_END: usize = 0x1256C;
 
 /// Engine rectangle-list primitive code (`0354C6B4` stores it before the reservation).
 pub(crate) const RECT_LIST_PRIMITIVE: u8 = 0x11;
@@ -129,7 +135,11 @@ pub(crate) fn expand_rect_list(src: &[u8]) -> Result<Vec<u8>> {
     );
     let mut out = Vec::with_capacity(src.len() * 2);
     for r in src.chunks_exact(rect) {
-        let (v0, v1, v2) = (&r[..VERTEX_STRIDE], &r[VERTEX_STRIDE..2 * VERTEX_STRIDE], &r[2 * VERTEX_STRIDE..]);
+        let (v0, v1, v2) = (
+            &r[..VERTEX_STRIDE],
+            &r[VERTEX_STRIDE..2 * VERTEX_STRIDE],
+            &r[2 * VERTEX_STRIDE..],
+        );
         let v3 = fourth_vertex(v0, v1, v2);
         out.extend_from_slice(v0);
         out.extend_from_slice(v1);
@@ -144,12 +154,29 @@ pub(crate) fn expand_rect_list(src: &[u8]) -> Result<Vec<u8>> {
 /// The draw call of the expanded stream: the title's `Auto { vertex_count: 3*n }` becomes `6*n` vertices.
 pub(crate) fn expanded_call(call: DrawCall) -> Result<DrawCall> {
     match call {
-        DrawCall::Auto { vertex_count, first_vertex, instances } => {
-            ensure!(vertex_count % VERTICES_PER_RECT == 0, "rectangle-list draw of {vertex_count} vertices is not a multiple of 3");
-            ensure!(first_vertex % VERTICES_PER_RECT == 0, "rectangle-list draw starts at vertex {first_vertex}, inside a rectangle");
-            Ok(DrawCall::Auto { vertex_count: vertex_count / VERTICES_PER_RECT * 6, first_vertex: first_vertex / VERTICES_PER_RECT * 6, instances })
+        DrawCall::Auto {
+            vertex_count,
+            first_vertex,
+            instances,
+        } => {
+            ensure!(
+                vertex_count != 0 && vertex_count % VERTICES_PER_RECT == 0,
+                "rectangle-list draw at {first_vertex} has an invalid vertex count {vertex_count}"
+            );
+            let vertex_count = vertex_count
+                .checked_mul(2)
+                .context("expanded terrain draw count overflow")?;
+            // 000FC896 may select a non-multiple-of-three allocation offset for alignment.
+            // We expand only the reservation, not the entire allocator page.
+            Ok(DrawCall::Auto {
+                vertex_count,
+                first_vertex: 0,
+                instances,
+            })
         }
-        DrawCall::Indexed { .. } => bail!("the terrain rectangle draw is nonindexed (00074A50 with count, instances, offset)"),
+        DrawCall::Indexed { .. } => bail!(
+            "the terrain rectangle draw is nonindexed (00074A50 with count, instances, offset)"
+        ),
     }
 }
 
@@ -162,35 +189,100 @@ pub(crate) unsafe fn is_terrain_pass(image: usize, pass: usize) -> bool {
     }
 }
 
-/// Engine-state checks of one terrain draw that need no GPU: recipe, primitive, stream shape.
-pub(crate) unsafe fn check_draw_state(image: usize, ctx: usize, call: DrawCall, primitive: u8) -> Result<()> {
+/// Locate the live suballocation from 000FC310, before 011ED3D7 retires it. No GPU work.
+unsafe fn reservation(
+    image: usize,
+    ctx: usize,
+    call: DrawCall,
+    primitive: u8,
+) -> Result<(usize, usize)> {
     unsafe {
         let recipe = rd::<usize>(ctx + CTX_RECIPE);
         let owner = rd::<usize>(image + PE_SHIFT + IM_RECTANGLE_RECIPE);
-        ensure!(recipe == owner, "terrain draw vertex recipe {recipe:#x} is not RetailImRectangleVertexRecipeOwner {owner:#x}");
-        ensure!(primitive == RECT_LIST_PRIMITIVE, "terrain draw primitive {primitive:#x} is not the rectangle list {RECT_LIST_PRIMITIVE:#x}");
+        ensure!(
+            owner != 0 && recipe == owner,
+            "terrain draw vertex recipe {recipe:#x} is not RetailImRectangleVertexRecipeOwner {owner:#x}"
+        );
+        ensure!(
+            primitive == RECT_LIST_PRIMITIVE,
+            "terrain draw primitive {primitive:#x} is not the rectangle list {RECT_LIST_PRIMITIVE:#x}"
+        );
         let streams = rd::<u32>(ctx + CTX_STREAM_COUNT);
-        ensure!(streams == 1, "terrain draw expects one vertex stream, the context has {streams}");
+        ensure!(
+            streams == 1,
+            "terrain draw expects one vertex stream, the context has {streams}"
+        );
         let word = rd::<u64>(ctx + CTX_STREAM_WORDS);
         let stride = (word & 0x3FFF) as usize;
-        ensure!(stride == VERTEX_STRIDE, "terrain stream stride {stride} is not {VERTEX_STRIDE}");
+        ensure!(
+            stride == VERTEX_STRIDE,
+            "terrain stream stride {stride} is not {VERTEX_STRIDE}"
+        );
         let record = rd::<usize>(ctx + CTX_STREAM_PTRS);
-        ensure!(record != 0, "terrain stream 0 has no record");
+        ensure!(
+            record == ctx + CTX_TRANSIENT_STREAM,
+            "terrain stream 0 is not the transient stream record"
+        );
         expanded_call(call)?;
+        let DrawCall::Auto {
+            vertex_count,
+            first_vertex,
+            instances,
+        } = call
+        else {
+            unreachable!()
+        };
+        ensure!(
+            instances == 1,
+            "terrain page draw expects a single instance"
+        );
+        let used = rd::<u32>(ctx + CTX_TRANSIENT_END);
+        let capacity = rd::<u32>(ctx + CTX_TRANSIENT_CAPACITY);
+        ensure!(
+            first_vertex.checked_add(vertex_count) == Some(used) && used <= capacity,
+            "terrain draw {first_vertex}+{vertex_count} does not match the latest CPU reservation ({used}/{capacity})"
+        );
+        let base = rd::<usize>(ctx + CTX_TRANSIENT_BASE);
+        ensure!(base != 0, "terrain transient CPU allocation is null");
+        let ptr = base
+            .checked_add(first_vertex as usize * VERTEX_STRIDE)
+            .context("terrain stream address overflow")?;
+        let len = vertex_count as usize * VERTEX_STRIDE;
+        ptr.checked_add(len)
+            .context("terrain stream end overflow")?;
+        Ok((ptr, len))
     }
-    Ok(())
 }
 
-fn terrain_provider(request: &PipelineRequest<'_>, _device: &Device) -> Result<Option<NativePipeline>> {
+/// Stream 0 and matching draw override for the future VS/PS provider. Copies the
+/// source synchronously while the title still holds the transient allocation.
+pub(crate) unsafe fn upload_expanded(
+    request: &PipelineRequest<'_>,
+) -> Result<(BufferSlice, DrawCall)> {
+    let (ptr, len) =
+        unsafe { reservation(request.image, request.ctx, request.call, request.primitive) }?;
+    let expanded = expand_rect_list(unsafe { std::slice::from_raw_parts(ptr as *const u8, len) })?;
+    let stream = draws::upload(
+        request.image,
+        &expanded,
+        vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
+    )?;
+    Ok((stream, expanded_call(request.call)?))
+}
+
+fn terrain_provider(
+    request: &PipelineRequest<'_>,
+    _device: &Device,
+) -> Result<Option<NativePipeline>> {
     if request.pass == 0 || !unsafe { is_terrain_pass(request.image, request.pass) } {
         return Ok(None);
     }
-    unsafe { check_draw_state(request.image, request.ctx, request.call, request.primitive) }
+    unsafe { reservation(request.image, request.ctx, request.call, request.primitive) }
         .context("terrain virtual-texture draw (0354C8BE -> 011ED3A0 -> 00074A50)")?;
     bail!(
         "terrain virtual-texture pass (VS {VS_ORDINAL} / PS {PS_ORDINAL}) has no native binder yet: PS bindings 0/2/6 need the \
          sv-shader ResourcePath -> SlotKey::dword join and binding 1 the descriptor-table slot -> native view registry \
-         (0E7911F8 + 32*slot); the rectangle-list expansion and engine-state checks passed (target/handoff-r53-g5.md)"
+         (0E7911F8 + 32*slot); the CPU reservation checks passed (target/handoff-r54-p8.md)"
     )
 }
 
@@ -225,11 +317,22 @@ mod tests {
 
     #[test]
     fn expansion_keeps_both_triangles_and_winding() {
-        let tri = [vertex(0.0, 0.0, 0.0, 0.0), vertex(0.0, 1.0, 0.0, 1.0), vertex(1.0, 1.0, 1.0, 1.0)].concat();
+        let tri = [
+            vertex(0.0, 0.0, 0.0, 0.0),
+            vertex(0.0, 1.0, 0.0, 1.0),
+            vertex(1.0, 1.0, 1.0, 1.0),
+        ]
+        .concat();
         let out = expand_rect_list(&tri).unwrap();
         assert_eq!(out.len(), 6 * VERTEX_STRIDE);
-        assert_eq!(&out[3 * VERTEX_STRIDE..4 * VERTEX_STRIDE], &tri[..VERTEX_STRIDE]);
-        assert_eq!(&out[4 * VERTEX_STRIDE..5 * VERTEX_STRIDE], &tri[2 * VERTEX_STRIDE..]);
+        assert_eq!(
+            &out[3 * VERTEX_STRIDE..4 * VERTEX_STRIDE],
+            &tri[..VERTEX_STRIDE]
+        );
+        assert_eq!(
+            &out[4 * VERTEX_STRIDE..5 * VERTEX_STRIDE],
+            &tri[2 * VERTEX_STRIDE..]
+        );
         assert_eq!(&out[5 * VERTEX_STRIDE..], &vertex(1.0, 0.0, 1.0, 0.0));
     }
 
@@ -241,8 +344,26 @@ mod tests {
 
     #[test]
     fn call_is_doubled_per_rectangle() {
-        let call = DrawCall::Auto { vertex_count: 9, first_vertex: 3, instances: 1 };
-        assert_eq!(expanded_call(call).unwrap(), DrawCall::Auto { vertex_count: 18, first_vertex: 6, instances: 1 });
-        assert!(expanded_call(DrawCall::Auto { vertex_count: 4, first_vertex: 0, instances: 1 }).is_err());
+        let call = DrawCall::Auto {
+            vertex_count: 9,
+            first_vertex: 7,
+            instances: 1,
+        };
+        assert_eq!(
+            expanded_call(call).unwrap(),
+            DrawCall::Auto {
+                vertex_count: 18,
+                first_vertex: 0,
+                instances: 1
+            }
+        );
+        assert!(
+            expanded_call(DrawCall::Auto {
+                vertex_count: 4,
+                first_vertex: 0,
+                instances: 1
+            })
+            .is_err()
+        );
     }
 }

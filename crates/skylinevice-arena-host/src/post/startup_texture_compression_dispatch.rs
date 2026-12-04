@@ -6,6 +6,7 @@ use crate::startup_reader_chokes::{self as chokes, ImageRole, ImageUse, NativeBi
 use crate::startup_row181_rest::terrain_atlas;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
+use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Options, ResourcePath};
 
@@ -13,6 +14,8 @@ const SHIFT: usize = 0x10000;
 const ATLAS: usize = 0x0C36_BA20;
 const ATLAS_VIEW_VECTOR: usize = 0x0C36_BA38;
 const WARMUP_SOURCE: usize = 0x0C36_B9F0;
+/// 0354CEC6 reads the three per-frame sources in the same order as the copy loop.
+const FRAME_SOURCES: usize = 0x0C35_A0B0 + 0x11940;
 /// Return address of the per-frame call at ELF 0354CEE6 (`UpdateTerrainVirtualTextureState`).
 const FRAME_CALLER: u32 = 0x0354_CEEB;
 const STATIC_SAMPLER: [u32; 4] = [146, 16_773_120, 83_886_080, 0];
@@ -24,6 +27,44 @@ const TYPES: [vk::DescriptorType; 4] = [
     vk::DescriptorType::SAMPLER,
 ];
 static PIPELINES: Mutex<[Option<Arc<Pipeline>>; 2]> = Mutex::new([None, None]);
+
+#[derive(Clone, Copy)]
+struct FrameWrite {
+    image: usize,
+    ctx: usize,
+    frame: u64,
+    command: vk::CommandBuffer,
+    atlas: vk::Image,
+    blocks: [u32; 2],
+}
+
+thread_local! {
+    // The title issues the compression and every page copy for one source on
+    // the same guest thread, before overwriting the atlas for the next source.
+    static FRAME_WRITE: Cell<Option<FrameWrite>> = const { Cell::new(None) };
+}
+
+pub(crate) fn require_frame_write(
+    rec: &chokes::Recording<'_>,
+    image: usize,
+    ctx: usize,
+    atlas: vk::Image,
+    end: [u32; 2],
+) -> Result<()> {
+    ensure!(
+        FRAME_WRITE.get().is_some_and(|write| {
+            write.image == image
+                && write.ctx == ctx
+                && write.frame == rec.frame
+                && write.command == rec.command
+                && write.atlas == atlas
+                && end[0] <= write.blocks[0]
+                && end[1] <= write.blocks[1]
+        }),
+        "terrain page copy {end:?} has no covering BC1 write on the current primary"
+    );
+    Ok(())
+}
 
 pub(crate) struct Pipeline {
     pub(crate) device: Device,
@@ -76,8 +117,15 @@ fn pipeline(image: usize, fast: bool) -> Result<Arc<Pipeline>> {
     );
     let stages = crate::startup_effect_readiness::PassStages::Compute(id);
     let input = sv_shader::fxdb::pass_stage_input(&db, &stages, id)?;
-    let expected_code = if fast { 0x1bf8_ab65_d746_57a9 } else { 0x68cc_5276_d730_1b02 };
-    ensure!(sv_shader::fnv1a64(input.code) == expected_code, "BC1 shader fingerprint changed");
+    let expected_code = if fast {
+        0x1bf8_ab65_d746_57a9
+    } else {
+        0x68cc_5276_d730_1b02
+    };
+    ensure!(
+        sv_shader::fnv1a64(input.code) == expected_code,
+        "BC1 shader fingerprint changed"
+    );
     let output_path = ResourcePath::user(0, 0x20);
     let mut reflection = sv_shader::reflect::ReflectOptions::default();
     reflection.comp_hints.insert(output_path.key(), Comp::Uint);
@@ -241,7 +289,11 @@ unsafe fn get<T: Copy>(p: usize) -> T {
 /// half to `0x528` before the call (`0354CE82..EA9`). Dispatch groups are `ceil(extent / 32)`.
 fn compression_region(override_extent: u64, job: [u16; 2]) -> Result<[u32; 2]> {
     let (w, h) = (override_extent as u32, (override_extent >> 32) as u32);
-    let region = if w != 0 && h != 0 { [w, h] } else { [u32::from(job[0]), u32::from(job[1])] };
+    let region = if w != 0 && h != 0 {
+        [w, h]
+    } else {
+        [u32::from(job[0]), u32::from(job[1])]
+    };
     ensure!(
         region[0] <= u32::from(job[0]) && region[1] <= u32::from(job[1]),
         "compression region {region:?} exceeds the job extent {job:?}"
@@ -286,7 +338,19 @@ unsafe fn route(
         (caller == 0x0374_553B || frame) && dst == unsafe { get(at(ATLAS)) },
         "unmapped native compression caller {caller:08x}, job={dst:#x} mip={mip} override={override_extent:#x}"
     );
-    if !frame {
+    if frame {
+        ensure!(
+            (0..3).any(|i| unsafe {
+                let shell = get::<usize>(at(FRAME_SOURCES + i * 8));
+                if shell == 0 {
+                    return false;
+                }
+                let backing = get::<usize>(shell + 8);
+                backing != 0 && get::<usize>(backing + 0x28) == src
+            }),
+            "terrain BC1 source {src:#x} is not a published frame page source"
+        );
+    } else {
         let source_shell: usize = unsafe { get(at(WARMUP_SOURCE)) };
         ensure!(
             source_shell != 0,
@@ -368,6 +432,7 @@ unsafe fn route(
         .alias_view
         .context("BC1 atlas storage view not published")?;
     let result_backing = atlas.backing;
+    let atlas_image = atlas.image;
     let destination = NativeBinding::Image {
         owner: "row181-bc1-compression",
         role: ImageRole::Sampled,
@@ -414,6 +479,7 @@ unsafe fn route(
         "BC1 compression has deferred work or no guest context"
     );
     let groups = [region_w.div_ceil(32), region_h.div_ceil(32), 1];
+    let mut recorded = None;
     ensure!(
         record(image, ctx, &mut |rec| {
             ensure!(
@@ -491,11 +557,24 @@ unsafe fn route(
                 rec.device
                     .cmd_dispatch(rec.command, groups[0], groups[1], groups[2]);
             }
+            if frame {
+                recorded = Some(FrameWrite {
+                    image,
+                    ctx,
+                    frame: rec.frame,
+                    command: rec.command,
+                    atlas: atlas_image,
+                    blocks: [region_w / 4, region_h / 4],
+                });
+            }
             Ok(())
         })?,
         "terrain compression has no owning recording"
     );
     unsafe { ((ctx + 0x12124) as *mut u8).write(1) };
+    if frame {
+        FRAME_WRITE.set(recorded);
+    }
     Ok(result_backing)
 }
 
@@ -510,8 +589,10 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_texture_compression(
     override_extent: u64,
     caller: u32,
 ) -> usize {
-    match std::panic::catch_unwind(|| unsafe {
-        route(image, dst, src, mip, override_extent, caller)
+    match std::panic::catch_unwind(|| {
+        // Clear an earlier write even if this call declines or returns stock null.
+        FRAME_WRITE.set(None);
+        unsafe { route(image, dst, src, mip, override_extent, caller) }
     }) {
         Ok(Ok(status)) => status,
         Ok(Err(err)) => {
@@ -533,7 +614,10 @@ mod region_tests {
     fn override_needs_both_halves() {
         assert_eq!(compression_region(0, [1320, 1320]).unwrap(), [1320, 1320]);
         assert_eq!(compression_region(264, [1320, 1320]).unwrap(), [1320, 1320]);
-        assert_eq!(compression_region((528u64 << 32) | 792, [1320, 1320]).unwrap(), [792, 528]);
+        assert_eq!(
+            compression_region((528u64 << 32) | 792, [1320, 1320]).unwrap(),
+            [792, 528]
+        );
     }
 
     #[test]

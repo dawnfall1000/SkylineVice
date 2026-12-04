@@ -1279,6 +1279,7 @@ fn reader_pipeline_provider(request: &PipelineRequest<'_>, device: &Device) -> R
         scissor,
         push,
         lease,
+        call: None,
         extra_vertex: vec![(0, vertices)],
     }))
 }

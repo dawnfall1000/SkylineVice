@@ -310,7 +310,10 @@ pub(crate) struct NativePipeline {
     pub scissor: vk::Rect2D,
     pub push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>,
     pub lease: Lease,
-    /// Provider-owned vertex streams (engine vertex table), bound after the slot vertices.
+    /// Replacement direct nonindexed draw for a provider-owned stream/topology.
+    /// `None` preserves the engine call.
+    pub call: Option<DrawCall>,
+    /// Provider-owned vertex streams (engine vertex table or expanded geometry).
     pub extra_vertex: Vec<(u32, BufferSlice)>,
 }
 
@@ -868,7 +871,17 @@ unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32,
         return Ok(STOCK);
     }
     ensure!(target_state, "native draw without a fully native attachment set: {problems:?}");
-    ensure!(problems.is_empty(), "native draw with stock/unresolved inputs: {problems:?}");
+    // Only the terrain pass proves RCX is an allocator-relative first vertex
+    // (000FC310 -> E7BB8E0 -> 011ED3CF). Other passes retain the UC guard.
+    #[cfg(not(reader_chokes_fixture))]
+    let terrain_rectangle = rectangle && !indexed
+        && primitive == crate::startup_terrain_raster::RECT_LIST_PRIMITIVE
+        && unsafe { crate::startup_terrain_raster::is_terrain_pass(image, pass) };
+    #[cfg(reader_chokes_fixture)]
+    let terrain_rectangle = false;
+    // 0354C716 skips filling the stream, but still calls 011ED3A0 with count 0.
+    let empty_terrain = terrain_rectangle && a == 0;
+    ensure!(empty_terrain || problems.is_empty(), "native draw with stock/unresolved inputs: {problems:?}");
     // ---- engine branches the native path must honour
     let pending = (unsafe { rd::<u64>(ctx + CTX_DIRTY) } & DIRTY_MASK) | unsafe { rd::<u64>(ctx + CTX_DIRTY_MERGED) };
     ensure!(
@@ -882,12 +895,12 @@ unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32,
     #[cfg(not(reader_chokes_fixture))]
     let _scope = scoped.then(|| crate::startup_state_flush::enter_native_emitter(ctx));
     let enabled = unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } & DRAW_ENABLE != 0;
-    if !enabled {
-        // Stock emits no draw packet with these modifier bits clear.
+    if !enabled || empty_terrain {
+        // No visible draw work; leave 011ED3A0's stock CPU cleanup in place.
         unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
         return Ok(NATIVE);
     }
-    ensure!(uc == 0, "draw uses an unverified nonzero UC value {uc:#x}");
+    ensure!(uc == 0 || terrain_rectangle, "draw uses an unverified nonzero UC value {uc:#x}");
     let index_type = if indexed || quads {
         Some(match if quads {
             1
@@ -919,7 +932,7 @@ unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32,
     } else if quads {
         DrawCall::Indexed { index_count: a.wrapping_mul(6) >> 2, first_index: 0, vertex_offset: b as i32, instances }
     } else {
-        DrawCall::Auto { vertex_count: a, first_vertex: b, instances }
+        DrawCall::Auto { vertex_count: a, first_vertex: if terrain_rectangle { uc } else { b }, instances }
     };
     if scoped {
         if let (DrawCall::Indexed { first_index, index_count, .. }, Some(binding), Some(ty)) =
@@ -982,6 +995,10 @@ unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32,
     };
     chokes::with_recording(image, &mut |rec| {
         let pipeline = select_pipeline(&request, rec.device)?;
+        ensure!(indirect.is_none() || pipeline.call.is_none(),
+            "an indirect draw cannot replace its CPU draw packet");
+        ensure!(!terrain_rectangle || pipeline.call.is_some(),
+            "terrain rectangle pipeline did not supply the expanded draw");
         let built = unsafe { build_draw(image, &request, pipeline, index_binding.clone(), &attachment_images) }?;
         #[cfg(not(reader_chokes_fixture))]
         if let Some(vertex) = &row181_vertex {
@@ -1039,6 +1056,12 @@ unsafe fn build_draw(
     index: Option<NativeBinding>,
     attachments: &[vk::Image],
 ) -> Result<NativeDraw> {
+    if pipeline.call.is_some() {
+        ensure!(matches!(request.call, DrawCall::Auto { .. })
+            && matches!(pipeline.call, Some(DrawCall::Auto { .. }))
+            && request.index_type.is_none() && index.is_none() && !pipeline.extra_vertex.is_empty(),
+            "draw override requires a direct nonindexed draw with a provider-owned stream");
+    }
     let mut draw = NativeDraw {
         pipeline: pipeline.pipeline,
         layout: pipeline.layout,
@@ -1046,7 +1069,7 @@ unsafe fn build_draw(
         descriptors: Vec::new(),
         vertex: Vec::new(),
         index: None,
-        call: request.call,
+        call: pipeline.call.unwrap_or(request.call),
         viewport: pipeline.viewport,
         scissor: pipeline.scissor,
         push: pipeline.push.clone(),
