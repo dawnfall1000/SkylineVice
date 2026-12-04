@@ -61,6 +61,11 @@ impl ArgsReset {
         Ok(Self { records })
     }
 
+    /// The engine vertex count every command was prepared with (`03` at `0315DCEF`).
+    pub(crate) fn vertex_count(&self) -> u32 {
+        u32::from_le_bytes([self.records[0], self.records[1], self.records[2], self.records[3]])
+    }
+
     /// # Safety
     /// Record outside rendering on the owning queue/device. The caller must
     /// order cross-queue accesses, if any, and schedule the other reset outputs

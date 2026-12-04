@@ -5,7 +5,6 @@
 
 use super::indirect_args::{self, ArgsReset, BINS, TileArgsGrid};
 use super::weathering_recipes::{Pipeline, Recipe};
-use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_menu_emitters::{DirectCompute, PreparedCompute};
 use crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline;
 use crate::startup_reader_chokes::{self, ImageUse, Lease, NativeBinding, Recording};
@@ -153,7 +152,7 @@ pub(crate) struct RecordedReset {
 pub(crate) unsafe fn record_reset(
     rec: &mut Recording<'_>,
     title: usize,
-    readiness: &EffectReadiness,
+    args: &ArgsReset,
     input: ResetInputs<'_>,
 ) -> Result<RecordedReset> {
     let coverage = ResetCoverage::derive(input.pixels, input.tiles)?;
@@ -191,7 +190,10 @@ pub(crate) unsafe fn record_reset(
             && range.aspect_mask == vk::ImageAspectFlags::COLOR,
         "Weathering reset does not cover the exact flag image"
     );
-    let args = ArgsReset::prepare(readiness, input.vertex_count, input.groups)?;
+    ensure!(
+        args.vertex_count() == input.vertex_count,
+        "Weathering reset args were prepared for another vertex count"
+    );
     unsafe {
         weathering_indirect_root(title, input.args_uav)?;
     }
@@ -264,7 +266,8 @@ impl Drop for GeneratorBindings {
 
 unsafe fn prepare_generator(
     rec: &Recording<'_>,
-    reset: &RecordedReset,
+    title: usize,
+    grid: &TileArgsGrid,
     flags: &NativeBinding,
     args: &G3View,
     list: &G3View,
@@ -285,7 +288,7 @@ unsafe fn prepare_generator(
             && usage.contains(vk::ImageUsageFlags::SAMPLED),
         "invalid Weathering generator flag view"
     );
-    let pipe = startup_weathering_pipeline::generator(reset.title, rec.device)?;
+    let pipe = startup_weathering_pipeline::generator(title, rec.device)?;
     let sizes = [
         vk::DescriptorPoolSize::default()
             .ty(vk::DescriptorType::SAMPLED_IMAGE)
@@ -345,10 +348,58 @@ unsafe fn prepare_generator(
         layout: pipe.layout,
         descriptor_sets: sets,
         max_groups: pipe.max_groups,
-        push_constants: Some(reset.grid.push),
+        push_constants: Some(grid.push),
         generation: rec.frame,
         lease: bindings,
     })
+}
+
+/// The generator dispatch (`0633CA6A`, CS 5-3147) of one recording: bind the live tile flags,
+/// the C09 args alias and the tile-list alias, order the list allocation against earlier
+/// same-queue uses, dispatch, then order the list writes before the vertex stage's reads.
+/// Returns the proof the indirect draws need ([`RecordedArgs::record_draw`]).
+///
+/// # Safety
+/// The classifier of the same frame has been recorded (the flags image holds its result) and
+/// the scheduler owner joins readers from any other queue. `args_alias`/`list_alias` are the
+/// live C09 UAV aliases (`0B3F53C0`/`0B3F53D8`); `flags_srv` the sampled view of `0B3F53A0`.
+pub(crate) unsafe fn record_generator_dispatch(
+    rec: &mut Recording<'_>,
+    title: usize,
+    grid: &TileArgsGrid,
+    flags_srv: &NativeBinding,
+    args_alias: &G3View,
+    list_alias: &G3View,
+) -> Result<indirect_args::RecordedArgs> {
+    let list = list_root(title, list_alias, grid.list_bytes)?;
+    let args_root = unsafe { weathering_indirect_root(title, args_alias)? };
+    let generator = unsafe { prepare_generator(rec, title, grid, flags_srv, &args_root, &list)? };
+    startup_reader_chokes::use_image(rec, title, flags_srv, ImageUse::ComputeSampled)?;
+    // The generator can overwrite bins outside the reset fill spans. Order the entire
+    // allocation after previous same-queue uses; the scheduler owner still joins readers
+    // from any other queue.
+    buffer_barrier(
+        rec,
+        list.descriptor(),
+        vk::PipelineStageFlags2::VERTEX_SHADER
+            | vk::PipelineStageFlags2::COMPUTE_SHADER
+            | vk::PipelineStageFlags2::ALL_TRANSFER,
+        vk::AccessFlags2::SHADER_STORAGE_READ
+            | vk::AccessFlags2::SHADER_STORAGE_WRITE
+            | vk::AccessFlags2::TRANSFER_WRITE,
+        vk::PipelineStageFlags2::COMPUTE_SHADER,
+        vk::AccessFlags2::SHADER_STORAGE_WRITE,
+    );
+    let recorded = unsafe { indirect_args::record_generator(rec, title, grid, &generator, args_alias)? };
+    buffer_barrier(
+        rec,
+        list.descriptor(),
+        vk::PipelineStageFlags2::COMPUTE_SHADER,
+        vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        vk::PipelineStageFlags2::VERTEX_SHADER,
+        vk::AccessFlags2::SHADER_STORAGE_READ,
+    );
+    Ok(recorded)
 }
 
 pub(crate) struct ComputeRecord<'a> {
@@ -515,8 +566,6 @@ pub(crate) unsafe fn record_classified(
                 && image_identity(&reset.flags, binding)),
         "classifier is not writing the reset flag backing"
     );
-    let list = list_root(title, &reset.list, reset.grid.list_bytes)?;
-    let args_root = unsafe { weathering_indirect_root(title, &reset.args)? };
     if let Some(accumulate) = accumulate {
         unsafe {
             accumulate.record(rec, title)?;
@@ -546,34 +595,9 @@ pub(crate) unsafe fn record_classified(
         ClassifiedBranch::Tiled {
             flags_srv, draws, ..
         } => {
-            let generator = unsafe { prepare_generator(rec, reset, flags_srv, &args_root, &list)? };
-            startup_reader_chokes::use_image(rec, title, flags_srv, ImageUse::ComputeSampled)?;
-            // The generator can overwrite bins outside the reset fill spans.
-            // Order the entire allocation after previous same-queue uses;
-            // the scheduler owner still joins readers from any other queue.
-            buffer_barrier(
-                rec,
-                list.descriptor(),
-                vk::PipelineStageFlags2::VERTEX_SHADER
-                    | vk::PipelineStageFlags2::COMPUTE_SHADER
-                    | vk::PipelineStageFlags2::ALL_TRANSFER,
-                vk::AccessFlags2::SHADER_STORAGE_READ
-                    | vk::AccessFlags2::SHADER_STORAGE_WRITE
-                    | vk::AccessFlags2::TRANSFER_WRITE,
-                vk::PipelineStageFlags2::COMPUTE_SHADER,
-                vk::AccessFlags2::SHADER_STORAGE_WRITE,
-            );
             let args = unsafe {
-                indirect_args::record_generator(rec, title, &reset.grid, &generator, &reset.args)?
+                record_generator_dispatch(rec, title, &reset.grid, flags_srv, &reset.args, &reset.list)?
             };
-            buffer_barrier(
-                rec,
-                list.descriptor(),
-                vk::PipelineStageFlags2::COMPUTE_SHADER,
-                vk::AccessFlags2::SHADER_STORAGE_WRITE,
-                vk::PipelineStageFlags2::VERTEX_SHADER,
-                vk::AccessFlags2::SHADER_STORAGE_READ,
-            );
             for bin in TILED_ORDER {
                 let draw = &draws[bin];
                 (rec.retain)(draw.pipeline.clone())?;

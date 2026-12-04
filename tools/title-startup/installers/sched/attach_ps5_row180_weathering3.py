@@ -11,7 +11,15 @@ second-selector, seed, recipe and 42 semantic windows are the same bytes).
   through the render-configuration interner; the stock loop then runs unchanged.
 * ``03160A1F`` per-frame update ``026A900`` and ``0633A1FE`` shell destructor
   ``0330C590`` for the native shell.
-* Eight direct loads of ``0B3F4EB8`` get owner-qualified focused traps.
+* Eight direct loads of ``0B3F4EB8`` get owner-qualified focused traps, except the generator
+  block (r54-p9, below).
+* ``0633C8E8`` (generator, CS 5-3147) is a **cut**: the window from the effect-cell reader through
+  the ``call 00920B80`` at ``0633CA6A`` is skipped and the thunk resumes at the join ``0633CA6F``
+  after the native owner recorded the same dispatch. ``tools/census/r54_p9_cut_liveness.py`` proves
+  the skip pure: no callee-saved register or stack slot written by the window is read after the
+  join, and no branch from outside lands inside it.
+* ``041EAFBB`` (tile-resource factory ``041EA650``): captures the pixel extent
+  (``R14D = w + 31``, ``R12D = h``) that the tile counts in ``[0B3F53E4/E8]`` no longer carry.
 """
 
 from pathlib import Path as _SV_Path
@@ -43,8 +51,11 @@ EXPORTS = (
     b'skylinevice_row180_weathering3_update',
     b'skylinevice_row180_weathering3_retire',
     b'skylinevice_row180_weathering3_reader',
+    b'skylinevice_weathering_generator',
+    b'skylinevice_weathering_extent',
 )
-_KEYS = ('drop', 'prepare', 'effect', 'seed', 'gate', 'update', 'retire', 'reader')
+_KEYS = ('drop', 'prepare', 'effect', 'seed', 'gate', 'update', 'retire', 'reader',
+         'generator', 'extent')
 
 UPDATE = (0x03160A1F, 'e8dc9e10fd')   # call 026A900 (full-range type-1 update of the shell)
 RETIRE = (0x0633A1FE, 'e88d23fdfc')   # call 0330C590 (shell destructor)
@@ -54,10 +65,27 @@ READERS = (                           # mov reg,[0B3F4EB8]; each 7 bytes, rip-re
     (0x0633BFE2, '488b05cf8e0b05'), (0x0633C3E5, '488b3dcc8a0b05'),
     (0x0633C8E8, '488b05c9850b05'), (0x0633D99A, '488b0517750b05'),
 )
-WINDOWS = (DECLARE, SECOND, BUFFER, RECIPE, *SEM_WINDOWS, UPDATE, RETIRE, *READERS)
+GENERATOR = READERS[6]                 # 0633C8E8 mov rax,[0B3F4EB8]: the generator cut, not a reader
+assert GENERATOR[0] == 0x0633C8E8
+GENERATOR_JOIN = 0x0633CA6F            # first byte after `call 00920B80` at 0633CA6A
+GENERATOR_CTX = '4c89f2'               # mov rdx,r14 (ctx, set at 0633C728 before the window)
+EXTENT = (0x041EAFBB, '418d44241f')    # lea eax,[r12+0x1F] in the tile-resource factory 041EA650
+WINDOWS = (DECLARE, SECOND, BUFFER, RECIPE, *SEM_WINDOWS, UPDATE, RETIRE, *READERS, EXTENT)
 ANCHORS = (
     *V1_ANCHORS,
     (0x0633D9AE, '488d0deb750b05'),   # bank 0B3F4FA0 reader behind 0633D99A (covered by it)
+    # generator window: the skipped call and the join (r54_p9_cut_liveness.py)
+    (0x0633C728, '4c8bb0d8ffffff'),   # r14 = ctx (tls) before the window
+    (0x0633CA6A, 'e811415efa'),       # call 00920B80 (the stock dispatch the cut replaces)
+    (0x0633CA6F, '4d8bbe18210100'),   # join: mov r15,[r14+12118]
+    # factory: R14D = w + 31 after cmovns, R12D = h at the window (extent capture)
+    (0x041EAF43, '418d461f'),         # lea eax,[r14+1F]
+    (0x041EAF47, '4183c63e'),         # add r14d,3E
+    (0x041EAF55, '85c0'),             # test eax,eax
+    (0x041EAF57, '440f49f0'),         # cmovns r14d,eax
+    # 041EAFB2 `mov rcx,fs:[0]` is rewritten by the PE conversion (jmp + 4 nops that resume at
+    # 041EAFBB), so the extent window starts exactly at that resume point and is not anchored here.
+    (0x041EAFE7, '41c1fe0541c1fc05'),    # sar r14d,5 ; sar r12d,5 (tile counts)
 )
 # 026A900's own entry is owned by startup_reader_draws (COPY), so it is not an anchor here:
 # the UPDATE cut sits at its call site and replays the stock call into that entry cut.
@@ -233,8 +261,10 @@ def build(scene_code_rva, iats, scene_len=0):
     stock_call(t, RETIRE[0])
     fragment.extend(t.finish())
 
-    # Eight direct readers of the effect cell.
+    # Seven direct readers of the effect cell (the eighth, 0633C8E8, is the generator cut).
     for spec in READERS:
+        if spec == GENERATOR:
+            continue
         t = begin(spec)
         t.rel('488d35', _pe(spec[0]))        # RSI = address of this site
         t.image()
@@ -244,6 +274,33 @@ def build(scene_code_rva, iats, scene_len=0):
         t.restore()
         t.replay(3, 7)
         fragment.extend(t.finish())
+
+    # 0633C8E8: generator cut. 0 stock (foreign effect), 1 native -> join, else focused stop.
+    t = begin(GENERATOR)
+    t.rel('488d35', _pe(GENERATOR[0]))       # RSI = address of this site
+    t.emit(GENERATOR_CTX)                    # RDX = ctx (guest R14)
+    t.image()
+    t.call('generator')
+    t.emit('83f802')
+    t.rel('0f84', 'reject')
+    t.emit('83f801')
+    t.rel('0f84', 'native')
+    t.restore()
+    t.replay(3, 7)
+    t.at('native')
+    t.restore()
+    t.resume(GENERATOR_JOIN)
+    fragment.extend(t.finish())
+
+    # 041EAFBB: publish the pixel extent, then replay the factory's own `lea eax,[r12+1F]`.
+    t = begin(EXTENT)
+    t.emit('4489f6')                         # mov esi,r14d  (w + 31)
+    t.emit('4489e2')                         # mov edx,r12d  (h)
+    t.image()
+    t.call('extent')
+    t.restore()
+    t.replay()
+    fragment.extend(t.finish())
     return fragment, patches
 
 

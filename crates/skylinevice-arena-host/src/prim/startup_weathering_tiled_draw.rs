@@ -42,6 +42,10 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::{collections::BTreeMap, sync::Mutex};
 
+/// r54-p9: pipeline provider for the 128 tiled recipes.
+#[path = "startup_weathering_tiled_pipeline.rs"]
+pub(crate) mod provider;
+
 /// The 0006B7D0 entry (8-byte prologue `55 48 89 E5 41 57 41 56`).
 pub(crate) const OP_DRAW_INDIRECT: u32 = 0x0006_B7D0;
 /// C09 args object cell (`mov rsi,[rip+..]` at `0633D9DE`).

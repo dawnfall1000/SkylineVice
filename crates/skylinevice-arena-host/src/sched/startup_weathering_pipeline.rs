@@ -18,7 +18,14 @@ pub(crate) struct PreparedShaders {
     common_vs: Result<Arc<[u32]>>,
     recipes: Result<Arc<Recipes>>,
     compute: [Result<Arc<Pipeline>>; 2],
+    /// `CS_ResetTiles` command records (engine vertex count 3, `0315DCEF`), built where the
+    /// payload hash is checked so the frame path never touches the readiness.
+    reset: Result<Arc<indirect_args::ArgsReset>>,
 }
+
+/// Vertex count of the reset's command records: the dword at ELF `09C7B9B0` that
+/// `0315DCEF` loads (`03 00 00 00`, byte-checked in `r54_p9_cut_liveness` notes).
+pub(crate) const RESET_VERTEX_COUNT: u32 = 3;
 
 static PREPARED: Mutex<Option<(usize, PreparedShaders)>> = Mutex::new(None);
 
@@ -168,11 +175,21 @@ pub(crate) fn prepare(readiness: &EffectReadiness) -> PreparedShaders {
     }
     let recipes = Recipes::prepare(readiness).map(Arc::new);
     let compute = prebuild_compute(&recipes);
+    let reset = indirect_args::ArgsReset::prepare(
+        readiness,
+        RESET_VERTEX_COUNT,
+        [1, 1, indirect_args::BINS],
+    )
+    .map(Arc::new);
+    if let Err(error) = &reset {
+        eprintln!("SkylineVice Weathering reset records prebuild refused: {error:#}");
+    }
     PreparedShaders {
         generator,
         common_vs,
         recipes,
         compute,
+        reset,
     }
 }
 
@@ -188,6 +205,10 @@ pub(crate) fn publish(image: usize, prepared: &mut Option<PreparedShaders>) -> R
         image,
         prepared.take().context("missing Weathering shaders")?,
     ));
+    drop(slot);
+    // r54-p9: the 128 tiled recipes are now preparable; claim their linked passes.
+    #[cfg(not(reader_chokes_fixture))]
+    crate::startup_reader_draws::tiled_indirect::provider::register()?;
     Ok(())
 }
 
@@ -260,9 +281,27 @@ pub(crate) fn compute(image: usize, device: &Device, recipe: Recipe) -> Result<A
     })
 }
 
+/// Prebuilt `CS_ResetTiles` command records for the stage-one reset owner.
+#[allow(dead_code)] // consumed by the reset owner once its window is admitted (r54-p9)
+pub(crate) fn reset_args(image: usize) -> Result<Arc<indirect_args::ArgsReset>> {
+    with_prepared(image, |shaders| {
+        shaders
+            .reset
+            .as_ref()
+            .cloned()
+            .map_err(|error| anyhow::anyhow!("{error:#}"))
+    })
+}
+
 pub(crate) fn retire_device() -> bool {
     let prepared = PREPARED.lock().unwrap_or_else(|e| e.into_inner()).take();
+    // r54-p9: the captured pixel extents belong to the retiring title image.
+    #[cfg(not(reader_chokes_fixture))]
+    let tiled = crate::startup_reader_draws::tiled_indirect::provider::retire();
+    #[cfg(reader_chokes_fixture)]
+    let tiled = false;
+    let extents = crate::startup_output::startup_row180_weathering3::weathering_driver::retire_extents();
     // r53-g1: the published generator record leases C09 from the retiring device.
     let generator = indirect_args::retire_generator();
-    prepared.is_some() || generator
+    prepared.is_some() || generator || extents || tiled
 }
