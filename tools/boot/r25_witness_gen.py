@@ -760,6 +760,39 @@ def spec() -> list[W]:
     a(W("c1", 0x011F50A5, "row181_terrain_frame_call", "call", expect="call 0x354a0f0",
         fields=cells(("gate_c373101", 0x0C373101, "d"), ("terrain_effect_cell", 0x0C36C290, "q"), ("recipe_cell", 0x0C36C2B0, "q")),
         note="per-frame terrain 0354A0F0: feedback setup 0354A781, unlowered dispatches 0354AB6F..0354E54F, compression via 0354A300 -> 03745390"))
+    # r40 g1: producers behind the remaining v3 scheduler/pool/release witness rows (static walk
+    # in handoff-r40-g1.md). First hit only (budget 1 self-clears; the counter registers are full).
+    a(W("g1", 0x08D57AD0, "scheduler_transition_request", expect="push rbp",
+        fields=[d("mode", "@edi"), q("caller", "poi(@rsp)-retail")] + cells(
+            ("w7BB5B0", 0x0E7BB5B0, "d"), ("w7BB610", 0x0E7BB610, "d"), ("w7BB964", 0x0E7BB964, "d"),
+            ("q7BB7A0", 0x0E7BB7A0, "q"), ("q7BB7A8", 0x0E7BB7A8, "q"), ("q7BB7B0", 0x0E7BB7B0, "q"),
+            ("q7BB7B8", 0x0E7BB7B8, "q")),
+        note="code writer of the E7BB610 transition request (4) and E7BB7A0 epoch pair (besides 08D52DC0, "
+             "vtable slot A3EB780); registered at 037D4862 with hash 52AE9CFF; rows 0318D74E / 08D57CC0"))
+    a(W("g1", 0x08BD2DD7, "frame_marker_magic_store", expect="mov dword ptr [rip + 0x5822597], eax",
+        fields=[d("eax", "@eax")] + cells(("w3F5374", 0x0E3F5374, "d")),
+        note="only code writer of E3F5374 (rows 0318CA69 / 0318D8D9, magic 29A5EE15), thread entry 08BD10E0"))
+    a(W("g1", 0x025D1FC0, "pool_buffer_view_encode", expect="push rbp",
+        fields=[q("caller", "poi(@rsp)-retail"), q("aux", "@rdi"), q("aux_vtbl", "poi(@rdi)-retail"),
+                q("root", "@rsi"), d("root_count", "dwo(@rsi+8)"), d("root_stride", "wo(@rsi+0xc)"),
+                d("root_kind", "dwo(@rsi+0x10)"), q("root_data", "poi(@rsi+0x18)"),
+                d("first", "dwo(@rdx)"), d("count", "dwo(@rdx+4)"), d("stride", "dwo(@rdx+8)")]
+              + cells(("q3BEC80", 0x0E3BEC80, "q")),
+        note="legacy pool pop 0011FFF0 + buffer V# (0x5204 / 0x30005004); live caller 025D1F8D "
+             "(stage 03C66630 -> 0299EF10 -> 0299F25D -> 025D6CE0 -> 025D1EF0)"))
+    a(W("g1", 0x025D21D0, "pool_typed_view_encode", expect="push rbp",
+        fields=[q("caller", "poi(@rsp)-retail"), q("aux", "@rdi"), q("aux_vtbl", "poi(@rdi)-retail"),
+                q("root", "@rsi"), d("root_count", "dwo(@rsi+8)"), d("root_stride", "wo(@rsi+0xc)"),
+                d("root_kind", "dwo(@rsi+0x10)"), q("root_data", "poi(@rsi+0x18)"),
+                d("first", "dwo(@rdx)"), d("count", "dwo(@rdx+4)"), d("stride", "dwo(@rdx+8)")]
+              + cells(("q3BEC80", 0x0E3BEC80, "q")),
+        note="legacy pool pop 0011FFF0 + typed/raw V#; live caller 025D20ED (stage 03C59DE0 via 03C5A233/03C5A265)"))
+    a(W("g1", 0x0011FFF0, "legacy_pool_pop", expect="push rbp",
+        fields=[q("caller", "poi(@rsp)-retail")] + cells(("q3BEC80", 0x0E3BEC80, "q")),
+        note="callers 0148C511 / 025D1FD3 / 025D21F9; the PC runtime never initialises 0E3BEC80 (INT 41 at 00120072)"))
+    a(W("g1", 0x02235900, "deferred_release_enqueue", expect="push rbp",
+        fields=[q("caller", "poi(@rsp)-retail"), q("object", "@rdi"), q("vtbl", "poi(@rdi)-retail")],
+        note="generic enqueue (13 callers) into the CPU release ring the native pump drains at 02DE7CB0"))
     return s
 
 
