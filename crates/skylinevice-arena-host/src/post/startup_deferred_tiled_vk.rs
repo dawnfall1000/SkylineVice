@@ -21,6 +21,8 @@ use sv_shader::{
 const EFFECT: &str = "deferred_tiled";
 const PIXEL: &[u8] = b"TiledPixelTechnique";
 const CLASSIFY: &[u8] = b"ComputeClassificationTechnique";
+const PORTAL_STAGES: [(u8, u32); 2] = [(0, 161), (1, 345)];
+const PORTAL_VERTEX_COUNT: u32 = 0x3c;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum TiledPass {
@@ -53,7 +55,7 @@ pub(crate) fn lower_pass_with_features(
             ];
             (PIXEL, variation, &PROXY[usize::from(variation)])
         }
-        TiledPass::Proxy(8) => (PIXEL, 8, &[(0, 161), (1, 345)]),
+        TiledPass::Proxy(8) => (PIXEL, 8, &PORTAL_STAGES),
         TiledPass::Classification(8..=11) => {
             bail!("deferred tiled laser/closest-depth needs native scene ray tracing")
         }
@@ -245,6 +247,7 @@ pub(crate) struct TiledPipeline {
     stages: Vec<LayoutStage>,
     limits: vk::PhysicalDeviceLimits,
     point: vk::PipelineBindPoint,
+    portal: bool,
 }
 
 struct LayoutStage {
@@ -438,6 +441,10 @@ impl TiledPipeline {
             stages: Vec::new(),
             limits,
             point,
+            portal: stages
+                .iter()
+                .map(|s| (s.key.family, s.key.ordinal))
+                .eq(PORTAL_STAGES),
         };
         let mut next = 0u32;
         let mut push_ranges = Vec::new();
@@ -958,6 +965,61 @@ impl TiledPipeline {
         Ok(())
     }
 
+    fn encode_graphics_bindings(
+        &self,
+        rec: &Recording<'_>,
+        bound: &BoundPass,
+        bindings: &[StageBindings<'_>; 2],
+    ) {
+        let cmd = rec.command;
+        let device = rec.device;
+        unsafe {
+            device.cmd_bind_pipeline(cmd, self.point, self.pipeline);
+            device.cmd_bind_descriptor_sets(cmd, self.point, self.layout, 0, &bound.sets, &[]);
+            for (s, u) in self.stages.iter().zip(bindings) {
+                if !u.push.is_empty() {
+                    let push: Vec<_> = u.push.iter().flat_map(|x| x.to_le_bytes()).collect();
+                    device.cmd_push_constants(cmd, self.layout, s.flags, s.offset, &push);
+                }
+            }
+        }
+    }
+
+    /// Engine portal draw at ELF 062FB4BA: non-indexed, 0x3c vertices, live
+    /// instance count from the portal producer. This is only the draw;
+    /// the pre-gate bind, stream generation and attachment work are separate.
+    ///
+    /// # Safety
+    /// The caller must provide the exact compatible render scope, viewport,
+    /// scissor and native vertex bindings; `stream` must own the bound slice.
+    /// Descriptor input, attachment and stream synchronization must already
+    /// belong to this recorder. Never call this below a stock console bind.
+    pub(crate) unsafe fn draw_portal(
+        self: &Arc<Self>,
+        rec: &mut Recording<'_>,
+        bindings: &[StageBindings<'_>; 2],
+        stream: Lease,
+        instances: u32,
+    ) -> Result<()> {
+        ensure!(
+            self.portal
+                && self.point == vk::PipelineBindPoint::GRAPHICS
+                && rec.dynamic_rendering
+                && rec.device.handle() == self.device.handle()
+                && rec.command != vk::CommandBuffer::null()
+                && instances != 0,
+            "wrong deferred portal pipeline/recording or no admitted instances"
+        );
+        let bound = self.bind(bindings)?;
+        (rec.retain)(bound.clone())?;
+        (rec.retain)(stream)?;
+        self.encode_graphics_bindings(rec, &bound, bindings);
+        unsafe {
+            rec.device.cmd_draw(rec.command, PORTAL_VERTEX_COUNT, instances, 0, 0);
+        }
+        Ok(())
+    }
+
     /// # Safety
     /// The producer must open compatible single-sample rendering, set exact
     /// viewport/scissor and bind any reflected vertex buffers before the draw.
@@ -975,7 +1037,8 @@ impl TiledPipeline {
             return Ok(());
         }
         ensure!(
-            self.point == vk::PipelineBindPoint::GRAPHICS
+            !self.portal
+                && self.point == vk::PipelineBindPoint::GRAPHICS
                 && rec.device.handle() == self.device.handle()
                 && rec.command != vk::CommandBuffer::null(),
             "wrong tiled proxy recording"
@@ -989,17 +1052,10 @@ impl TiledPipeline {
         let bound = self.bind(bindings)?;
         (rec.retain)(bound.clone())?;
         (rec.retain)(index.lease)?;
+        self.encode_graphics_bindings(rec, &bound, bindings);
         let cmd = rec.command;
         let device = rec.device;
         unsafe {
-            device.cmd_bind_pipeline(cmd, self.point, self.pipeline);
-            device.cmd_bind_descriptor_sets(cmd, self.point, self.layout, 0, &bound.sets, &[]);
-            for (s, u) in self.stages.iter().zip(bindings) {
-                if !u.push.is_empty() {
-                    let push: Vec<_> = u.push.iter().flat_map(|x| x.to_le_bytes()).collect();
-                    device.cmd_push_constants(cmd, self.layout, s.flags, s.offset, &push);
-                }
-            }
             device.cmd_bind_index_buffer(cmd, index.buffer, index.offset, vk::IndexType::UINT16);
             device.cmd_draw_indexed(cmd, indices, instances, 0, 0, 0);
         }
