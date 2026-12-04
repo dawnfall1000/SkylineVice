@@ -9,9 +9,10 @@
   the stock FXDB completion stores ``[effect] = 0851FE00(new 0x70, effect)`` right after
   ``0851E830`` and that ``0851FE00`` reads only ``+C88/+C70/+CFA/+CFD`` plus the semantic
   registry ``0299ADE0``; the two inline planner probes are re-derived.
-* x64 fixture: each emitted thunk runs in-process: a stock probe hit and a not-ready FXDB replay
+* x64 fixture: the planner probes run in-process: a stock probe hit and a not-ready FXDB replay
   the stock store; an owner object replaces the stored register with every other register
-  intact; zero replays the stock null.
+  intact; zero replays the planner stock null. The distinct ready-zero water trap branches
+  are checked without execution by ``tools/census/r48_o2_water_bytes.py``.
 * --diff: differential against the *stock* builder. The ELF bytes of ``0851FE00`` are executed
   under Unicorn (allocator, memcpy and ``0299ADE0`` hooked) on the real inputs of every effect
   of the mounted FXDB (the Rust test dumps them) and compared byte for byte with the Rust layout.

@@ -89,10 +89,16 @@ pub unsafe extern "sysv64" fn skylinevice_effect_params_inline_lookup(
     let Some(&(name, caller)) = INLINE_PROBES.get(which) else {
         return 0;
     };
-    effect_bridge_result("effect inline probe", || {
+    let object = effect_bridge_result("effect inline probe", || {
         serve_literal(image.addr(), name, caller)
     })
-    .unwrap_or(0)
+    .unwrap_or(0);
+    if object == 0 && matches!(which, 2 | 3) {
+        eprintln!(
+            "SkylineVice water effect publication refused: {name} at ELF {caller:#010x}; required CPU tables unavailable"
+        );
+    }
+    object
 }
 
 /// Direct callers of the effect-set probe `025D00E0` (key in `EDI`, same set `E3F2000` as
