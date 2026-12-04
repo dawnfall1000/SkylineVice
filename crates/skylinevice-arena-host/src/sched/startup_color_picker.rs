@@ -37,14 +37,15 @@ use crate::startup_reader_chokes::{self as chokes, ImageRole, ImageUse, NativeBi
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
-use skylinevice_color_picker::owner::{Package, Pipelines, ReductionInputs};
 #[path = "startup_color_picker_fixed.rs"]
 mod fixed;
+#[path = "startup_color_picker_reduction.rs"]
+mod reduction;
 use skylinevice_color_picker::{
     MAX_REQUESTS, MAX_TILES, Program, RECORD_DWORDS, REDUCTION_STAGE, SET_PICKED_STAGE,
     TABLE_DWORDS, verify_stage,
 };
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 const SHIFT: usize = 0x10000;
 const STOCK: u32 = 0;
@@ -56,6 +57,8 @@ pub(crate) const REDUCTION_CUT: u32 = 0x0131_82FD;
 pub(crate) const REDUCTION_JOIN: u32 = 0x0131_8766;
 pub(crate) const SET_PICKED_CUT: u32 = 0x0131_761D;
 pub(crate) const SET_PICKED_JOIN: u32 = 0x0131_7B27;
+/// First instruction of the nonempty raster branch of `01317B80`.
+pub(crate) const RASTER_GATE: u32 = 0x0131_7D61;
 
 /// Effect cell written at `02F31F94` and read by `02F31FA6`.
 const EFFECT_CELL: usize = 0x0BED_1A00;
@@ -70,17 +73,17 @@ const NAME_HASH_COLOR_PICKER: u32 = 0x26b4_3b10;
 
 // Receiver (`RDI` of 01317B80 / 013175E0) and guest context offsets.
 const RECV_TILE_COUNT: usize = 0x39A8; // u8
+const RECV_EXPLICIT_COUNT: usize = 0x34A8; // u8, explicit items (0x70 each at +34A0)
+const RECV_SCENE_COUNT: usize = 0x34B8; // u8, scene candidates (0x60 each at +34B0)
 const RECV_TILE_RECORDS: usize = 0x34BC; // count * 36 bytes
 const RECV_REQUEST_COUNT: usize = 0x49AC; // u16
 const RECV_REQUESTS: usize = 0x39AC; // count * 8 bytes
 const CTX_WORK: usize = 0x12124; // u8, set by the stock dispatch path
 
 static RECORDER: OnceLock<DeferredRecorder> = OnceLock::new();
-static PIPELINES: Mutex<Option<(u64, Arc<Pipelines>)>> = Mutex::new(None);
 
 pub(crate) fn retire_device() -> bool {
-    let reduction = PIPELINES.lock().unwrap_or_else(|e| e.into_inner()).take().is_some();
-    fixed::retire_device() | reduction
+    fixed::retire_device() | reduction::retire_device()
 }
 
 pub(crate) fn register_recorder(rec: DeferredRecorder) -> Result<()> {
@@ -172,32 +175,6 @@ pub extern "sysv64" fn skylinevice_color_picker_admit(image: usize, effect: usiz
             1
         }
     }
-}
-
-/// Keeps one dispatch's host buffer and descriptor package alive until the
-/// recording's fence.
-struct Holder {
-    _package: Package,
-    _requests: OwnedBuffer,
-}
-// SAFETY: Vulkan handles are externally synchronized by the single recording
-// owner; the holder is only dropped after the fence.
-unsafe impl Send for Holder {}
-unsafe impl Sync for Holder {}
-
-fn pipelines(device: &ash::Device) -> Result<Arc<Pipelines>> {
-    let key = vk::Handle::as_raw(device.handle());
-    let mut slot = PIPELINES
-        .lock()
-        .map_err(|_| anyhow::anyhow!("ColorPicker pipeline lock poisoned"))?;
-    if let Some((owner, p)) = slot.as_ref() {
-        if *owner == key {
-            return Ok(Arc::clone(p));
-        }
-    }
-    let p = Pipelines::new(device)?;
-    *slot = Some((key, Arc::clone(&p)));
-    Ok(p)
 }
 
 struct Resolved {
@@ -301,7 +278,38 @@ fn request_buffer(bytes: &[u8]) -> Result<OwnedBuffer> {
     })
 }
 
+/// Mode 2: `01317D61`, the first instruction after the stock nonempty gate
+/// `01317D4B..5B` (`u8 +34B8 | u8 +34A8`). Both counts and the tile count
+/// `+39A8` are copied by `0036E3F0` from the update-side queues `+17A4`,
+/// `+ED4` and `+1D54`, whose only producer is `01EB3210` (22 callers, none
+/// on a verified menu root). The branch rasterizes entity drawables into the
+/// 560x16 G4 pair through the dynamic `013191B0` vslots (`+48` query, `+30`
+/// draw) and drains `01315AA0` before the reduction; there is no native
+/// entity raster recorder yet, so this is a focused stop naming the queues.
+/// Never replays the console clear/bind/draw half on a native or stock pair.
+unsafe fn raster_gate(recv: usize) -> Result<u32> {
+    let explicit = unsafe { get::<u8>(recv + RECV_EXPLICIT_COUNT) };
+    let scene = unsafe { get::<u8>(recv + RECV_SCENE_COUNT) };
+    let tiles = unsafe { get::<u8>(recv + RECV_TILE_COUNT) };
+    let fixed = unsafe { get::<u16>(recv + RECV_REQUEST_COUNT) };
+    if explicit == 0 && scene == 0 {
+        // The stock gate already branched to 01318766; unreachable here.
+        return Ok(STOCK);
+    }
+    if crate::startup_witness_trace::enabled() {
+        crate::startup_witness_trace::emit("s5", RASTER_GATE, "color_picker_raster_nonempty",
+            format_args!("recv={recv:#x} explicit={explicit} scene={scene} tiles={tiles} fixed={fixed}"));
+    }
+    bail!(
+        "ColorPicker nonempty raster at 01317D61 (explicit={explicit} scene={scene} tiles={tiles} fixed={fixed}, \
+         queued by 01EB3210): native entity raster recorder for 013191B0/01315AA0 is not implemented"
+    )
+}
+
 unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
+    if mode == 2 {
+        return unsafe { raster_gate(recv) };
+    }
     let reduction = mode == 0;
     ensure!(mode <= 1, "unknown ColorPicker mode {mode}");
     let (count, stage_cell) = if reduction {
@@ -346,6 +354,13 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
     } else {
         Some((fixed::pipeline(&verified.ready)?, fixed::params(count)?))
     };
+    // sv-shader lowering of the mounted CS_Reduction (5-168); same rule as
+    // the fixed pipeline: build before the recording callback.
+    let mut reduction_pipe = if reduction {
+        Some(reduction::pipeline(&verified.ready)?)
+    } else {
+        None
+    };
     let mut once = Some(requests);
     let (table, table_size) = (resolved.table.handle(), resolved.table.size);
     ensure!(
@@ -354,10 +369,7 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
             let requests = once.take().context("ColorPicker recorder repeated")?;
             let table_info = vk::DescriptorBufferInfo::default().buffer(table).range(table_size);
             if reduction {
-                let pipes = pipelines(rec.device)?;
-                let req_info = vk::DescriptorBufferInfo::default()
-                    .buffer(requests.handle())
-                    .range(upload.len() as u64);
+                let pipe = reduction_pipe.take().context("ColorPicker reduction recorder repeated")?;
                 let (Some(color), Some(depth)) = (&resolved.color, &resolved.depth) else {
                     bail!("ColorPicker reduction has no targets");
                 };
@@ -378,17 +390,8 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
                 }
                 chokes::use_image(rec, image, color, ImageUse::ComputeSampled)?;
                 chokes::use_image(rec, image, depth, ImageUse::ComputeSampled)?;
-                let inputs = ReductionInputs {
-                    depth: *dv,
-                    color: *cv,
-                    depth_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-                    color_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-                    records: req_info,
-                    table: table_info,
-                };
-                let package = pipes.reduction_package(&inputs)?;
-                pipes.record_reduction(rec.command, &package, &inputs, count)?;
-                (rec.retain)(Arc::new(Holder { _package: package, _requests: requests }))?;
+                let targets = reduction::Targets { depth: *dv, color: *cv };
+                reduction::record(rec, &pipe, targets, requests, table_info, count)?;
             } else {
                 let (pipe, params) = fixed_dispatch.take().context("ColorPicker fixed recorder repeated")?;
                 fixed::record(rec, &pipe, requests, params, table_info, count)?;
@@ -402,8 +405,8 @@ unsafe fn route(image: usize, recv: usize, mode: u32) -> Result<u32> {
 }
 
 /// `mode` 0 = `CS_Reduction` block of `01317B80`, 1 = `CS_SetPickedColors`
-/// block of `013175E0`. `recv` is the picker receiver. 0 replays stock, 1 resumes
-/// at the join, 2 traps.
+/// block of `013175E0`, 2 = the nonempty raster branch of `01317B80`. `recv` is
+/// the picker receiver. 0 replays stock, 1 resumes at the join, 2 traps.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_color_picker_pass(image: usize, recv: usize, mode: u32) -> u32 {
     match std::panic::catch_unwind(|| unsafe { route(image, recv, mode) }) {
@@ -452,6 +455,9 @@ mod tests {
             let status = unsafe { skylinevice_color_picker_pass(0, base, mode) };
             assert_eq!(status, STOCK, "mode {mode}");
         }
+        // The raster gate only follows a nonempty stock gate; an empty receiver
+        // is stock there too.
+        assert_eq!(unsafe { skylinevice_color_picker_pass(0, base, 2) }, STOCK);
         // A bad mode is a focused stop, not a replay.
         assert_eq!(unsafe { skylinevice_color_picker_pass(0, base, 7) }, STOP);
     }
@@ -491,7 +497,27 @@ mod tests {
         code[0x100] ^= 1;
         let meta = program.reflection.compute.as_ref().unwrap();
         assert!(verify_stage(REDUCTION_STAGE, &code, meta.workgroup, meta.lds_dwords).is_err());
+        // r51-s5: the mounted CS_Reduction lowers through sv-shader with the
+        // ISA-derived SRT contract (depth +0x10, colour +0x30, records +0x0,
+        // table +0x50 with request stride), the same check the runtime applies.
+        let PassStages::Compute(id) = entry.pass(0, 0).unwrap().stages else { unreachable!() };
+        let input = sv_shader::fxdb::pass_stage_input(&ready, &entry.pass(0, 0).unwrap().stages, id)?;
+        let lowered = sv_shader::lower(&input, &Default::default())?;
+        reduction::check_abi(&lowered)?;
+        assert_eq!(reduction::push_words(), [0, 0, 4]);
         Ok(())
+    }
+
+    #[test]
+    fn nonempty_raster_is_a_focused_stop() {
+        // No native entity raster recorder: either nonempty lane stops at 01317D61
+        // before the console clear/bind/draw half.
+        for at in [RECV_EXPLICIT_COUNT, RECV_SCENE_COUNT] {
+            let mut recv = vec![0u8; 0x5000];
+            recv[at] = 1;
+            let base = recv.as_mut_ptr() as usize;
+            assert_eq!(unsafe { skylinevice_color_picker_pass(0, base, 2) }, STOP);
+        }
     }
 
     #[test]
