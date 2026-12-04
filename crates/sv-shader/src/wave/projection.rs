@@ -130,31 +130,6 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
     })
 }
 
-fn exec_skip_has_no_observable_false_arm(prog: &Program, idx: usize, end: usize) -> bool {
-    let branch = &prog.ins[idx];
-    if branch.name != "s_cbranch_execz" {
-        return false;
-    }
-    let Some(target) = prog.index_of(branch.branch_target()) else {
-        return false;
-    };
-    if target <= idx || target > end {
-        return false;
-    }
-    // At EXEC==0 these instructions leave both scalar and vector state alone.
-    // No implicit derivatives, unpredicated lane ops, wave observations,
-    // memory operations, control edges, or SCC/EXEC changes in the interval.
-    prog.ins[idx + 1..target].iter().all(|i| {
-        (matches!(
-            i.enc,
-            Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P | Enc::VINTRP
-        ) && !mask_producer(i)
-            && !exchange(i)
-            && !i.name.starts_with("v_read"))
-            || matches!(i.name, "s_nop" | "s_waitcnt")
-    })
-}
-
 /// DPP16 quad permutation with full row/bank masks in a fragment shader: every invocation of the Vulkan quad (helpers
 /// included) executes the straight-line projected program, so the native quad exchange sees the whole quad.
 fn fragment_quad_dpp(tag: u32, ctl: u32) -> bool {
@@ -196,9 +171,11 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
             continue;
         }
         if i.name == "v_readfirstlane_b32" {
-            if stage == Stage::Pixel || super::uniform::prove_first_lane(prog, start, idx).is_err() {
-                return None;
+            if stage == Stage::Pixel {
+                return none(idx, "v_readfirstlane_b32: pixel stage (helper lanes) needs exact Wave64 lane semantics");
             }
+            super::uniform::prove_first_lane(prog, start, idx)
+                .map_err(|why| (idx, format!("v_readfirstlane_b32: {why}")))?;
             uniform_reads.insert(idx);
             wanted = true;
             continue;
@@ -213,8 +190,7 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
             || i.dpp_sdwa().is_some_and(|(tag, ctl)| tag != 249 && !(stage == Stage::Pixel && !wave32 && fragment_quad_dpp(tag, ctl)))
             || matches!(
                 i.name,
-                "v_readfirstlane_b32"
-                    | "v_permlane16_b32"
+                "v_permlane16_b32"
                     | "v_permlanex16_b32"
                     | "ds_swizzle_b32"
                     | "v_mbcnt_lo_u32_b32"
@@ -238,7 +214,14 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         wanted |= mask_producer(i);
     }
     let wqm = fragment_wqm(stage, ins);
-    if erase_exec_skips || ins.iter().any(|i| i.name == "s_branch") {
+    if let Some(w) = wqm {
+        // The extended EXEC proof and lowering both model Wave64 mask pairs.
+        if wave32 && (w.restore == w.expand || erase_exec_skips) {
+            return none(w.expand, "Wave32 fragment WQM requires a straight-line exact/whole/exact region");
+        }
+    }
+    let reexpands = wqm.is_some_and(|w| ins[w.expand + 1..].iter().any(|i| i.name == "s_wqm_b64"));
+    if erase_exec_skips || reexpands || ins.iter().any(|i| i.name == "s_branch") {
         let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
         crate::exec::prove(prog, end, span)?;
     }
@@ -254,14 +237,8 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
             return none(idx, &format!("{}: implicit-derivative sample outside the WQM region", i.name));
         }
     }
-    (wanted || wqm.is_some()).then_some(Projection {
-        wqm,
-        spills,
-        erase_exec_skips,
-        uniform_reads,
-    })
     if wanted || wqm.is_some() {
-        Ok(Projection { wqm, spills, erase_exec_skips })
+        Ok(Projection { wqm, spills, erase_exec_skips, uniform_reads })
     } else {
         none(0, "no wave instruction to project")
     }

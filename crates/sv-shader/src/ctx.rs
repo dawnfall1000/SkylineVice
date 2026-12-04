@@ -56,11 +56,6 @@ pub struct Ctx<'a> {
     quad_probe: Option<u32>,
     /// Scalar spill slots currently holding one word of a projected lane mask.
     spill_masks: HashMap<(u32, u32), SpillWord>,
-    // workgroup-model exchange state
-    wave_tmp: u32,
-    lane_tmp: u32,
-    par_b: u32,
-    par_r: u32,
     // registries
     pub descriptors: Vec<Descriptor>,
     desc_vars: BTreeMap<(String, String), (u32, u32)>,
@@ -107,10 +102,6 @@ impl<'a> Ctx<'a> {
             wave_block_guard: None,
             quad_probe: None,
             spill_masks: HashMap::new(),
-            wave_tmp: 0,
-            lane_tmp: 0,
-            par_b: 0,
-            par_r: 0,
             descriptors: vec![],
             desc_vars: BTreeMap::new(),
             push_fields: vec![],
@@ -145,7 +136,9 @@ impl<'a> Ctx<'a> {
         v
     }
     fn vreg(&mut self, r: u32) -> u32 {
-        if self.projection.plan.as_ref().is_some_and(|p| p.spills.contains(&r)) {
+        if self.projection.plan.as_ref().is_some_and(|p| p.spills.contains(&r))
+            && !crate::wave::proven_spill_bank(self, r)
+        {
             self.projection_failure(format!("v{r} is both a scalar spill bank and an ordinary VGPR"));
         }
         if let Some(&v) = self.vvar.get(&r) {
@@ -321,6 +314,8 @@ impl<'a> Ctx<'a> {
     /// r35-b1: `v_readfirstlane_b32` at `idx` is proven wave-uniform by the projection (`wave::uniform`).
     pub(crate) fn projected_uniform_read(&self, idx: usize) -> bool {
         self.projection.plan.as_ref().is_some_and(|p| p.uniform_reads.contains(&idx))
+    }
+
     pub(crate) fn is_projected_mask(&self, pair: u32) -> bool {
         self.projection.bits.contains(&pair)
     }
@@ -397,6 +392,9 @@ impl<'a> Ctx<'a> {
     /// `v_writelane` spill of SGPR `r` when it is a word of a projected mask: the private slot keeps this
     /// invocation's lane bit (or the unused high word) and remembers which word it is.
     pub(crate) fn spill_mask_word(&mut self, bank: u32, slot: u32, r: u32) -> bool {
+        if self.wave32 || !self.projects_wave() {
+            return false;
+        }
         let kind = if self.projection.bits.contains(&r) {
             SpillWord::Lo
         } else if r > 0 && r % 2 == 1 && self.projection.bits.contains(&(r - 1)) {
@@ -405,9 +403,7 @@ impl<'a> Ctx<'a> {
             return false;
         };
         let value = self.load_s_raw(r);
-        let id = self.sreg(0x10000 + bank * 64 + slot);
-        self.store_wave_reg(id, value);
-        self.b.store(id, value);
+        self.set_spill(bank, slot, value);
         self.spill_masks.insert((bank, slot), kind);
         true
     }
@@ -426,7 +422,7 @@ impl<'a> Ctx<'a> {
     pub(crate) fn set_spill(&mut self, bank: u32, slot: u32, value: u32) {
         self.spill_masks.remove(&(bank, slot));
         let id = self.sreg(0x10000 + bank * 64 + slot);
-        self.b.store(id, value);
+        self.store_wave_reg(id, value);
     }
 
     /// The subgroup invocation id used only to find this invocation's slot inside its quad (identity comparisons

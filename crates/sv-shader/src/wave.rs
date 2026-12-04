@@ -9,7 +9,8 @@ use anyhow::Result;
 mod projection;
 mod spill;
 mod uniform;
-pub(crate) use projection::{Projection, prove_shape};
+pub use projection::prove_shape_why_public as prove_why;
+pub(crate) use projection::{Projection, prove_shape, spill_slot};
 pub(crate) use spill::SpillPlan;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
@@ -21,6 +22,27 @@ fn spill_plan<'c>(cx: &'c Ctx<'_>) -> Option<&'c SpillPlan> {
 
 fn proven_spill(cx: &Ctx<'_>, idx: usize) -> Option<(u32, u32)> {
     spill_plan(cx).and_then(|p| p.ops.get(&idx).copied())
+}
+
+/// The CFG proof permits ordinary VGPR reuse of this spill bank in disjoint live ranges.
+pub(crate) fn proven_spill_bank(cx: &Ctx<'_>, bank: u32) -> bool {
+    spill_plan(cx).is_some_and(|p| p.banks.contains(&bank))
+}
+
+fn lower_spill(cx: &mut Ctx<'_>, idx: usize, i: &Inst, bank: u32, slot: u32) -> Result<()> {
+    if i.name == "v_readlane_b32" {
+        cx.spill_read_into(bank, slot, i.w[0] & 255);
+    } else {
+        let raw = i.vop3_src_raw(0);
+        if let Ok(Src::S(r)) = src9(raw, i.lit()) {
+            if cx.spill_mask_word(bank, slot, r) {
+                return Ok(());
+            }
+        }
+        let value = operand(cx, idx, i, raw, true)?;
+        cx.set_spill(bank, slot, value);
+    }
+    Ok(())
 }
 
 /// Exact reason a lane instruction still needs the Wave64 model (appended to the `require_workgroup_wave` why).
@@ -46,8 +68,6 @@ fn wave64_reason(cx: &Ctx<'_>, prog: &Program, idx: usize) -> String {
         n => n.to_string(),
     }
 }
-pub use projection::prove_shape_why_public as prove_why;
-pub(crate) use projection::spill_slot;
 
 pub struct Wave;
 pub static HANDLER: Wave = Wave;
@@ -231,14 +251,7 @@ impl InstLower for Wave {
         let dst = i.w[0] & 255;
         if let Some((bank, slot)) = proven_spill(cx, idx) {
             // SGPR spill slot: a private scalar, EXEC-independent like the hardware lane write/read.
-            if i.name == "v_readlane_b32" {
-                let value = cx.spill(bank, slot);
-                cx.set_s(dst, value);
-            } else {
-                let value = operand(cx, idx, i, i.vop3_src_raw(0), true)?;
-                cx.set_spill(bank, slot, value);
-            }
-            return Ok(());
+            return lower_spill(cx, idx, i, bank, slot);
         }
         match i.name {
             "v_readfirstlane_b32" if i.enc == Enc::VOP1 && i.nw == 1 => {
@@ -263,18 +276,7 @@ impl InstLower for Wave {
                 if cx.projects_wave() {
                     let (bank, slot) = projection::spill_slot(i, cx.wave32)
                         .ok_or_else(|| cx.unsupported(idx, "unproven scalar spill lane"))?;
-                    if read {
-                        cx.spill_read_into(bank, slot, dst);
-                    } else {
-                        if let Ok(Src::S(r)) = src9(i.vop3_src_raw(0), i.lit()) {
-                            if cx.spill_mask_word(bank, slot, r) {
-                                return Ok(());
-                            }
-                        }
-                        let value = operand(cx, idx, i, i.vop3_src_raw(0), true)?;
-                        cx.set_spill(bank, slot, value);
-                    }
-                    return Ok(());
+                    return lower_spill(cx, idx, i, bank, slot);
                 }
                 let selector = operand(cx, idx, i, i.vop3_src_raw(1), true)?;
                 let mask = cx.b.k(if cx.input.wave32 { 31 } else { 63 });
