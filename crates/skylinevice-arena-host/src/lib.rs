@@ -308,6 +308,8 @@ mod startup_menu_providers {
 // Compiled for fixtures/export; the typed publisher is not installed in retail.
 #[path = "ui/startup_sf_publish.rs"]
 mod startup_sf_publish;
+#[path = "ui/startup_sf_vertex_format.rs"]
+mod startup_sf_vertex_format;
 #[path = "ui/startup_ui_cache_mirror.rs"]
 mod startup_ui_cache_mirror;
 #[path = "sched/startup_row181_grid_roots.rs"]
