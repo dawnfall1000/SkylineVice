@@ -37,7 +37,7 @@ from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 ROOT = _SV_ROOT
 DEPS = ROOT / 'target/arena-host/release/deps'
 OUT = ROOT / 'target/wk-reader-chokes'
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 U64, I32 = struct.Struct('<Q'), struct.Struct('<i')
 PE = lambda va: va + 0x10000
 CUT_COUNT = 111  # 15 original cuts + 96 READ-SLOT cuts

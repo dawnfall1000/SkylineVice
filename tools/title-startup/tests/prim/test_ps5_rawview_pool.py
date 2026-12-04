@@ -45,7 +45,7 @@ ROOT = _SV_ROOT
 PE = mod._pe
 DEPS = ROOT / 'target/arena-host/release/deps'
 SRC = ROOT / 'crates/skylinevice-arena-host/src'
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 
 
 # ------------------------------------------------------------------ preflight

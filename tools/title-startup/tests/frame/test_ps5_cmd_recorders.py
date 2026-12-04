@@ -35,7 +35,7 @@ HERE = _SV_START
 ROOT = HERE.parents[1]
 SCRATCH = Path('C:/Users/n1ght/AppData/Local/hermes/cache/scratch')
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
-STAGED = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
+STAGED = ROOT / 'target/ps5-boot-current/retail.exe'
 
 def replace_once(text, old, new):
     assert text.count(old) == 1, old

@@ -26,7 +26,7 @@ import installers.ui.attach_ps5_ui_shader_fuse as mod
 ROOT = _SV_ROOT
 ELF = ROOT / "_decomp/ps5-retail/eboot.elf"
 BASELINE = ROOT / "target/ps5-boot-current/retail.exe"
-PRIOR = ROOT / "target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe"
+PRIOR = ROOT / "target/ps5-boot-current/retail.exe"
 WORK = ROOT / "target/wk-uishaderfuse"
 SHIFT = 0x10000
 

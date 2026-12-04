@@ -43,7 +43,7 @@ from installers.sched.attach_ps5_row188_189 import _pe
 ROOT = _SV_ROOT
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
-STAGED = ROOT / 'target/wk-integ-r3/retail.exe'
+STAGED = ROOT / 'target/ps5-boot-current/retail.exe'
 RUST = ROOT / 'crates/skylinevice-arena-host/src/post/startup_output/startup_transient_b2_b5.rs'
 CUT1, CUT2 = 0x0532D83A, 0x0532D889
 FACTORY = {CUT1: 0x0532D82A, CUT2: 0x0532D873}

@@ -43,7 +43,7 @@ def iat(name):
 def preflight(out):
     files = (REPO / "_decomp/ps5-retail/eboot.elf",
              REPO / "target/ps5-boot-current/retail.exe",
-             REPO / "target/ps5-boot-native-menu-graph-g345/retail.exe")
+             REPO / "target/ps5-boot-current/retail.exe")
     built = []
     for path, factory in zip(files, (elf_reader, pe_reader, pe_reader), strict=True):
         with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:

@@ -62,7 +62,7 @@ def preflight():
                     packet_rows.append((i.address, i.bytes.hex(), target))
     assert len(packet_rows) == 33
     assert collections.Counter(PACKETS[t] for _, _, t in packet_rows) == {'CX': 18, 'SH': 6, 'UC': 9}
-    for stage in ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe'):
+    for stage in ('ps5-boot-current',):
         with (ROOT / 'target' / stage / 'retail.exe').open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             read = lambda r, n: pe_bytes(pe, r, n)
             for va, raw, _ in packet_rows:

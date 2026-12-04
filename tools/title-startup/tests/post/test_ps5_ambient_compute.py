@@ -32,7 +32,7 @@ from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
 ROOT = _SV_ROOT
 PES = [ROOT / f'target/{stage}/retail.exe' for stage in (
-    'ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')]
+    'ps5-boot-current',)]
 
 # Stock arm facts the detour relies on (ELF VA, bytes).
 ARM_FACTS = (

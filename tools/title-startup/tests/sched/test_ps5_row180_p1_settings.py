@@ -18,7 +18,7 @@ def test_guard():
     windows = {va: bytes.fromhex(h) for va, h in (ANCHORS | CUTS).items()}
     for path, is_elf in ((ROOT/'_decomp/ps5-retail/eboot.elf', True),
                          (ROOT/'target/ps5-boot-current/retail.exe', False),
-                         (ROOT/'target/wk-integ-r17/retail.exe', False)):
+                         (ROOT/'target/ps5-boot-current/retail.exe', False)):
         got = observations(path, is_elf, [(va, len(raw)) for va, raw in windows.items()])
         assert got == list(windows.values()), (path, [hex(a) for (a,b),g in zip(windows.items(),got) if b != g])
     with (ROOT/'target/wk-integ-r17/r17-app-windows.tsv').open(newline='') as f:

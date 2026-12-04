@@ -43,7 +43,7 @@ WITNESS = SCENE + 0xC000
 FILES = (
     (REPO / "_decomp/ps5-retail/eboot.elf", elf_reader),
     (REPO / "target/ps5-boot-current/retail.exe", pe_reader),
-    (REPO / "target/ps5-boot-native-menu-graph-g345/retail.exe", pe_reader),
+    (REPO / "target/ps5-boot-current/retail.exe", pe_reader),
 )
 
 

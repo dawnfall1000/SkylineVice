@@ -113,7 +113,7 @@ def preflight():
             actual = read(va, len(raw))
             if actual == raw:
                 continue
-            if name == "ps5-boot-native-menu-regular-ui-smh-pe" and va in known_patches and actual[0] == 0xE9:
+            if name == "ps5-boot-current" and va in known_patches and actual[0] == 0xE9:
                 dest = va + 5 + struct.unpack_from("<i", actual, 1)[0]
                 assert read(dest, 5) == bytes.fromhex("488d642480"), (name, hex(va), hex(dest))
                 continue

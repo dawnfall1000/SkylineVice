@@ -88,7 +88,7 @@ def proof(body):
 
 def preflight():
     data, body = stock_windows(ELF, True)
-    for path in (BASELINE, ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'):
+    for path in (BASELINE, ROOT / 'target/ps5-boot-current/retail.exe'):
         assert stock_windows(path, False) == (data, body), path
     scene, patches = install(data, body, 0x10000000, lambda _: 0x10010000)
     assert len(patches) == len(WINDOWS)

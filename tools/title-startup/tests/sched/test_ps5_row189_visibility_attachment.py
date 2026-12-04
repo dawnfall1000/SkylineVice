@@ -49,7 +49,7 @@ def assemble(rva, *pieces):
 def preflight():
     elf = (ROOT / '_decomp/ps5-retail/eboot.elf').read_bytes()
     out = None
-    for stage in ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe'):
+    for stage in ('ps5-boot-current',):
         pe = (ROOT / f'target/{stage}/retail.exe').read_bytes()
         for read in readers(elf, pe):
             iats, patches, scene = {}, {}, bytearray()

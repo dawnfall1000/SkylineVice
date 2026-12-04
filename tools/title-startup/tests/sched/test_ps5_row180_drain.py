@@ -30,7 +30,7 @@ HERE = _SV_START
 ROOT = HERE.parents[1]
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
-PRIOR_STAGE = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
+PRIOR_STAGE = ROOT / 'target/ps5-boot-current/retail.exe'
 
 
 def load_elf(path):

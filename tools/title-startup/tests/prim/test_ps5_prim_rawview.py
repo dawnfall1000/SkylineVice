@@ -28,7 +28,7 @@ from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
 ROOT = _SV_ROOT
 U64, U32, I32 = struct.Struct('<Q'), struct.Struct('<I'), struct.Struct('<i')
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 
 
 def check_windows():

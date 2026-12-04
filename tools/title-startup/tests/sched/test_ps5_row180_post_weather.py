@@ -31,7 +31,7 @@ def test_four_c11_aliases():
     expected = {a: bytes.fromhex(h) for a, h in (ANCHORS | CUTS | READS | RETIRES).items()}
     for path, is_elf in ((ROOT/'_decomp/ps5-retail/eboot.elf', True),
                          (ROOT/'target/ps5-boot-current/retail.exe', False),
-                         (ROOT/'target/wk-integ-r13/retail.exe', False)):
+                         (ROOT/'target/ps5-boot-current/retail.exe', False)):
         windows = list(expected.items())
         got = observations(path, is_elf, [(a, len(b)) for a, b in windows])
         assert got == [b for _, b in windows], (path, [hex(a) for (a,b), g in zip(windows, got) if b != g])

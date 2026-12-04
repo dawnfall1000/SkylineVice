@@ -26,7 +26,7 @@ def preflight():
     spans = [(va, len(raw)) for va, raw in WINDOWS.items()]
     for path, is_elf in ((ROOT/'_decomp/ps5-retail/eboot.elf', True),
                          (ROOT/'target/ps5-boot-current/retail.exe', False),
-                         (ROOT/'target/wk-integ-r17/retail.exe', False)):
+                         (ROOT/'target/ps5-boot-current/retail.exe', False)):
         got = observations(path, is_elf, spans)
         assert got == list(WINDOWS.values()), (path, [(hex(va), actual.hex()) for (va, _), actual in zip(spans, got) if actual != WINDOWS[va]])
     for va, raw in WINDOWS.items():

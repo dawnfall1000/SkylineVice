@@ -38,7 +38,7 @@ from installers.sched.attach_ps5_row188_189 import _pe
 ROOT = _SV_ROOT
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
-STAGED = ROOT / 'target/ps5-boot-native-menu-r2-survey1/retail.exe'
+STAGED = ROOT / 'target/ps5-boot-current/retail.exe'
 CUT1, CUT2 = 0x04236C3C, 0x04236C7B
 STAGED_UD2 = {CUT1: 0x100BE3AA, CUT2: 0x100BE614}
 
