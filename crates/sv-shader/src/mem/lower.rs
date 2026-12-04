@@ -407,10 +407,42 @@ impl Lowerer<'_> {
     /// `buffer_{load,store}_format_*`: element format from the engine view (texel-buffer binding).
     #[allow(clippy::too_many_arguments)]
     fn texel_format<E: Emit>(&self, em: &mut E, res: usize, b: &Buffer, comps: u8, d16: bool, hi_single: bool, index: Option<E::V>, byte: E::V) -> Result<()> {
-        if d16 || hi_single {
-            bail!("d16 typed buffer access");
-        }
         let mut x = Bits(em);
+        if d16 {
+            // Reflection has admitted a native UINT view of the exact 16-bit
+            // representation. No float widening/narrowing or NaN canonicalization.
+            let elem = index.context("D16 raw16 buffer needs an element index")?;
+            let active = x.0.lane_active();
+            match b.kind {
+                BufferKind::Load => {
+                    let vals = x.0.texel(res, elem, None, active)?;
+                    for (word, pair) in vals[..usize::from(comps)].chunks(2).enumerate() {
+                        let dst = b.vdata + word as u32;
+                        let lo = x.and(pair[0], 0xffff);
+                        let result = if pair.len() == 2 {
+                            let hi = x.shl(pair[1], 16);
+                            x.bin(BinOp::Or, lo, hi)
+                        } else {
+                            let old = x.0.vgpr(dst);
+                            let kept = x.and(old, if hi_single { 0xffff } else { 0xffff_0000 });
+                            let new = if hi_single { x.shl(lo, 16) } else { lo };
+                            x.bin(BinOp::Or, kept, new)
+                        };
+                        x.0.set_vgpr(dst, result);
+                    }
+                }
+                BufferKind::Store => {
+                    let mut vals = [x.k(0); 4];
+                    for (c, val) in vals.iter_mut().take(usize::from(comps)).enumerate() {
+                        let word = x.0.vgpr(b.vdata + (c / 2) as u32);
+                        *val = if hi_single || c % 2 == 1 { x.shr(word, 16) } else { x.and(word, 0xffff) };
+                    }
+                    x.0.texel(res, elem, Some(vals), active)?;
+                }
+                k => bail!("D16 typed buffer {k:?}"),
+            }
+            return Ok(());
+        }
         // element = index + byte / stride (UNVERIFIED: no menu-path program uses the offen form yet)
         let elem = match (index, b.offen || b.offset != 0) {
             (Some(i), false) => i,

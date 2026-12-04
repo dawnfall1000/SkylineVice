@@ -520,9 +520,10 @@ impl Emitter<'_, '_> {
         self.cx.b.load(ty, tmp)
     }
 
-    fn store(&mut self, storage: u32, var: u32, word: u32, val: u32, pred: u32) {
+    fn store(&mut self, storage: u32, var: u32, word: u32, val: u32, pred: u32, selected: bool) {
         let _: Result<()> = self.cx.b.guarded(pred, |b| {
             let ptr = Self::ptr(b, storage, var, word);
+            bindless::decorate_pointer(b, ptr, selected);
             b.store(ptr, val);
             Ok(())
         });
@@ -690,7 +691,14 @@ impl Emit for Emitter<'_, '_> {
         Ok(self.load(sc::STORAGE_BUFFER, var, word, bound, false))
     }
     fn buf_store(&mut self, res: usize, word: u32, val: u32, pred: u32) -> Result<()> {
-        self.store(sc::STORAGE_BUFFER, self.buffer(res)?, word, val, pred);
+        if let Some(selected) = self.selected(res) {
+            let (block, words) = (selected.block, selected.words);
+            let in_bounds = self.cmp(Cmp::Ult, word, words);
+            let pred = self.and_bool(pred, in_bounds);
+            self.store(sc::STORAGE_BUFFER, block, word, val, pred, true);
+        } else {
+            self.store(sc::STORAGE_BUFFER, self.buffer(res)?, word, val, pred, false);
+        }
         Ok(())
     }
     fn buf_atomic(
@@ -802,7 +810,7 @@ impl Emit for Emitter<'_, '_> {
     }
     fn lds_store(&mut self, word: u32, val: u32, pred: u32) {
         let var = self.cx.lds();
-        self.store(self.lds_class(), var, word, val, pred);
+        self.store(self.lds_class(), var, word, val, pred, false);
     }
     fn lds_rmw(&mut self, op: LdsRmw, word: u32, val: u32, aux: Option<u32>, pred: u32) -> u32 {
         let opcode = match op {
@@ -1234,17 +1242,21 @@ impl Emitter<'_, '_> {
         if dref.is_some() {
             // depth compare returns a scalar float
             let r = self.cx.b.emit(opc, tf, &args);
-            return Ok(vec![self.cx.b.tu(r)]);
+            let bits = self.cx.b.tu(r);
+            return Ok(vec![self.mask_image_sample(req, bits, live)]);
         }
         let texel = self.cx.b.emit(opc, vt, &args);
-        let mut chans = self.pick(img.comp, texel, dmask);
+        Ok(self.pick(img.comp, texel, dmask).into_iter()
+            .map(|(_, bits)| self.mask_image_sample(req, bits, live)).collect())
+    }
+
+    fn mask_image_sample(&mut self, req: &ImageReq<u32>, bits: u32, live: u32) -> u32 {
         if self.state.image_counts.contains_key(&req.image) {
             let zero = self.cx.b.ku(0);
-            for (_, value) in &mut chans {
-                *value = self.sel(live, *value, zero);
-            }
+            self.sel(live, bits, zero)
+        } else {
+            bits
         }
-        Ok(chans.into_iter().map(|(_, bits)| bits).collect())
     }
 
     fn img_gather(&mut self, req: &ImageReq<u32>, img: &ImgVar, m: SampleMods) -> Result<Vec<u32>> {
@@ -1267,7 +1279,7 @@ impl Emitter<'_, '_> {
         }
         ensure!(!req.inst.unorm, "image_gather4 with unnormalised coordinates");
         let dmask = req.inst.dmask;
-        let (si, _) = self.sampled(req, img)?;
+        let (si, live) = self.sampled(req, img)?;
         let coord = self.float_coords(req)?;
         let mut args = vec![si, coord];
         let dref = if m.compare { Some(self.cx.b.tf(Self::addr_of(req, AddrComp::Compare)?)) } else { None };
@@ -1300,6 +1312,7 @@ impl Emitter<'_, '_> {
         let vt = self.cx.b.vec(ct, 4);
         let texel = self.cx.b.emit(if dref.is_some() { op::IMAGE_DREF_GATHER } else { op::IMAGE_GATHER }, vt, &args);
         let comp = if dref.is_some() { Comp::Float } else { img.comp };
-        Ok(self.pick(comp, texel, 0xf).into_iter().map(|(_, u)| u).collect())
+        Ok(self.pick(comp, texel, 0xf).into_iter()
+            .map(|(_, bits)| self.mask_image_sample(req, bits, live)).collect())
     }
 }

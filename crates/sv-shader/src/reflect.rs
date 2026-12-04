@@ -416,6 +416,11 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
             let zeros = match i.name {
                 "s_lshl_b32" => constant(b).map_or(0, |n| (alignment(a) + (n & 31) as u8).min(32)),
                 "s_and_b32" => alignment(a).max(alignment(b)),
+                "s_andn2_b32" => alignment(a).max(constant(b).map_or(0, |v| (!v).trailing_zeros() as u8)),
+                "s_lshl1_add_u32" | "s_lshl2_add_u32" | "s_lshl3_add_u32" | "s_lshl4_add_u32" => {
+                    let shift = i.name.as_bytes()[6] - b'0';
+                    (alignment(a) + shift).min(alignment(b))
+                }
                 "s_or_b32" | "s_xor_b32" | "s_add_u32" | "s_add_i32" | "s_sub_u32" | "s_sub_i32"
                 | "s_cselect_b32" => alignment(a).min(alignment(b)),
                 "s_mul_i32" => (alignment(a) + alignment(b)).min(32),
@@ -734,6 +739,14 @@ pub struct ReflectOptions {
     pub storage_formats: BTreeMap<String, StorageImageFormat>,
     /// Typed R8_UINT MUBUF access on an engine-owned packed byte SSBO.
     pub packed_r8_uint: BTreeSet<String>,
+    /// A native UINT texel view exposing the exact half-word representation of
+    /// an authored D16 buffer (e.g. identity-swizzled R16 or RGBA16 SFLOAT, viewed
+    /// as the matching UINT format). The value is the native channel count.
+    /// The recorder must prove the format, storage/texel features, no format
+    /// conversion beyond the same-width representation, matching base, stride
+    /// and element count, linear addressing without ADD_TID, and the normal
+    /// lifetime/dependency obligations.
+    pub d16_raw16_buffers: BTreeMap<String, u8>,
     /// Engine-proven cube-face sampling: complete groups of six layers in a native
     /// 2D-array view (relative to T# BASE_ARRAY), with no cross-face filter taps,
     /// clamp-to-edge XY sampling and finite face coordinates in signed i32 range.
@@ -798,7 +811,7 @@ struct Resolver<'a> {
 
 impl Resolver<'_> {
     /// Region opened by the pointer pair / V# quad `syms` (byte 0 of the pointed-to memory).
-    fn region_of(&self, syms: &[Sym], vsharp: bool, depth: u32) -> Result<Origin, String> {
+    fn region_of(&self, syms: &[Sym], vsharp: bool, depth: u32, at: (usize, usize)) -> Result<Origin, String> {
         if depth > 16 {
             return Err("scalar-load chain deeper than 16 (cyclic?)".into());
         }
@@ -811,7 +824,7 @@ impl Resolver<'_> {
             }
             Sym::Ld(site, k0) if syms.iter().enumerate().all(|(k, s)| *s == Sym::Ld(site, k0 + k as u8)) => {
                 let f = self.loads.get(&(site as usize)).ok_or("load without facts")?;
-                let mut o = self.region_of(&f.base, f.buffer_base, depth + 1)?;
+                let mut o = self.region_of(&f.base, f.buffer_base, depth + 1, (site as usize, f.block))?;
                 o.chain.push(Hop {
                     byte: f.imm.wrapping_add(4 * u32::from(k0)),
                     through_vsharp: vsharp,
@@ -819,7 +832,15 @@ impl Resolver<'_> {
                 });
                 Ok(o)
             }
-            other => Err(format!("{other:?} is not a user pointer/descriptor or a scalar-load run")),
+            _ => {
+                // A pointer pair (or V# consumed by SMEM) can also be formed
+                // by adjacent static loads; apply the same proof at this use.
+                let mut origin = self.split_descriptor(syms, at, depth)
+                    .ok_or_else(|| format!("base dwords {syms:?} are not a user pointer/descriptor or a proven scalar-load run"))?;
+                let byte = std::mem::take(&mut origin.byte);
+                origin.chain.push(Hop { byte, through_vsharp: vsharp, dynamic: false });
+                Ok(origin)
+            }
         }
     }
 
@@ -843,7 +864,7 @@ impl Resolver<'_> {
     }
 
     /// Recover the static origin of an ordered set of descriptor words.
-    fn split_descriptor(&self, syms: &[Sym], site: &Site) -> Option<Origin> {
+    fn split_descriptor(&self, syms: &[Sym], (use_idx, use_block): (usize, usize), depth: u32) -> Option<Origin> {
         let Sym::Ld(first, dword) = *syms.first()? else { return None };
         let first = first as usize;
         let load = self.loads.get(&first)?;
@@ -858,19 +879,19 @@ impl Resolver<'_> {
             let Sym::Ld(idx, dword) = *sym else { return None };
             let idx = idx as usize;
             let f = self.loads.get(&idx)?;
-            if idx >= site.idx || f.soff_dynamic
+            if idx >= use_idx || f.soff_dynamic
                 || f.buffer_base != load.buffer_base || f.base != load.base
                 || f.imm.checked_add(4 * u32::from(dword))? != byte.checked_add(4 * k as u32)?
             {
                 return None;
             }
-            if f.block != site.block && (!direct || (checked_blocks.insert(f.block)
-                && !self.block_dominates(f.block, site.block)))
+            if f.block != use_block && (!direct || (checked_blocks.insert(f.block)
+                && !self.block_dominates(f.block, use_block)))
             {
                 return None;
             }
         }
-        let mut origin = self.region_of(&load.base, load.buffer_base, 0).ok()?;
+        let mut origin = self.region_of(&load.base, load.buffer_base, depth + 1, (first, load.block)).ok()?;
         origin.byte = byte;
         Some(origin)
     }
@@ -890,13 +911,13 @@ impl Resolver<'_> {
         if let Sym::Ld(site, k0) = syms[0] {
             if syms.iter().enumerate().all(|(k, s)| *s == Sym::Ld(site, k0 + k as u8)) {
                 let f = self.loads.get(&(site as usize)).ok_or("load without facts")?;
-                let mut o = self.region_of(&f.base, f.buffer_base, 0)?;
+                let mut o = self.region_of(&f.base, f.buffer_base, 0, (site as usize, f.block))?;
                 o.byte = f.imm.wrapping_add(4 * u32::from(k0));
                 o.dynamic = f.soff_dynamic;
                 return Ok(DescSrc::Origin(o));
             }
         }
-        if let Some(origin) = self.split_descriptor(syms, site) {
+        if let Some(origin) = self.split_descriptor(syms, (site.idx, site.block), 0) {
             return Ok(DescSrc::Origin(origin));
         }
         if syms.len() == 4 && syms[..3].iter().all(|s| matches!(s, Sym::Const(_))) && !matches!(syms[3], Sym::Const(_)) {
@@ -1044,15 +1065,33 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     // A snapshot must execute on every path to its use. A cross-block reaching Ld by
     // itself is not enough: the provenance join can merge Ld with Undef.
     let mut bypass_cache: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
-    // `class`: 0 = buffer table (same-block), 1 = image table, 2 = sampler table (dominating loads).
+    let mut cyclic_loads: BTreeMap<usize, bool> = BTreeMap::new();
+    // All supported table classes snapshot the index at a load that must
+    // execute along every path to the use, not at the later consumer.
     let mut index_at = |site: &Site, first: Sym, o: &Origin, class: u8| {
-        let image = class != 0;
         let Sym::Ld(idx, 0) = first else { return None };
         let idx = idx as usize;
         let load_block = *load_blocks.get(&idx)?;
+        if class == 0 && site.block != load_block && *cyclic_loads.entry(load_block).or_insert_with(|| {
+            // A saved copy from an earlier iteration must not see the newest
+            // snapshot of the same static load site.
+            let mut seen = BTreeSet::new();
+            let mut todo = blocks[load_block].succ.clone();
+            while let Some(b) = todo.pop() {
+                if b == load_block {
+                    return true;
+                }
+                if seen.insert(b) {
+                    todo.extend(&blocks[b].succ);
+                }
+            }
+            false
+        }) {
+            return None;
+        }
         let dominates = if site.block == load_block {
             idx < site.idx
-        } else if image {
+        } else {
             !bypass_cache.entry(load_block).or_insert_with(|| {
                 let mut reached = BTreeSet::new();
                 let mut todo = vec![0];
@@ -1063,8 +1102,6 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
                 reached
             }).contains(&site.block)
-        } else {
-            false // keep the existing raw V# admission intentionally same-block
         };
         if !dominates || numeric_loads.contains(&idx) {
             return None;
@@ -1087,8 +1124,14 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     continue;
                 }
                 let f = &loads[&site.idx];
-                let region = rs.region_of(&f.base, f.buffer_base, 0).map_err(perr)?;
+                let region = rs.region_of(&f.base, f.buffer_base, 0, (site.idx, site.block)).map_err(perr)?;
                 let region = if f.buffer_base { region.canonical_buffer() } else { region };
+                if f.buffer_base && region.dynamic {
+                    let Some(index) = index_at(site, f.base[0], &region, 0) else {
+                        return Err(unsup("runtime-indexed scalar buffer needs an aligned dominating V# table load"));
+                    };
+                    buffer_indices.insert(pc, index);
+                }
                 site_keys.push((pc, Some(region.clone()), None));
                 let acc = accs.entry(region).or_default();
                 if !acc.is_buffer && !acc.is_region {
@@ -1115,11 +1158,29 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 };
                 if o.dynamic {
                     let index = index_at(site, site.syms[0], &o, 0);
-                    let Some(index) = index.filter(|_| b.kind == BufferKind::Load && matches!(b.data, BufferData::Dwords(_))) else {
+                    let Some(index) = index.filter(|_| matches!((b.kind, b.data),
+                        (BufferKind::Load | BufferKind::Store, BufferData::Dwords(_)))) else {
                         return Err(ReflectError::Unsupported { pc, what: format!(
-                            "runtime-indexed descriptor {} needs an aligned same-block V# table load used only for raw reads", o.key()) });
+                            "runtime-indexed descriptor {} needs an aligned dominating V# table load and raw dword accesses", o.key()) });
                     };
                     buffer_indices.insert(pc, index);
+                }
+                let key = o.key();
+                let raw16 = opts.d16_raw16_buffers.get(&key).copied();
+                match (b.data, raw16) {
+                    (BufferData::Format { comps, d16: true, .. }, Some(channels))
+                        if matches!(channels, 1..=4) && !opts.packed_r8_uint.contains(&key)
+                            && b.idxen && !b.offen && b.offset == 0 && b.soffset == 128
+                            && match b.kind {
+                                BufferKind::Load => comps <= channels,
+                                BufferKind::Store => comps >= channels,
+                                _ => false,
+                            } => {}
+                    (BufferData::Format { comps, d16: true, .. }, _) => {
+                        return Err(unsup(&format!("d16 typed buffer access ({:?}, {comps}) at {key} needs an engine-proven raw16 UINT view and compatible channels/element address", b.kind)));
+                    }
+                    (_, Some(_)) => return Err(unsup("raw16 UINT alias has a non-D16 buffer consumer")),
+                    _ => {}
                 }
                 site_keys.push((pc, Some(o.clone()), None));
                 let acc = accs.entry(o).or_default();
@@ -1132,7 +1193,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 acc.writes |= b.writes();
                 acc.atomics |= matches!(b.kind, BufferKind::Atomic { .. });
                 // needs the V# stride: structured access, or the byte->element division of typed views
-                acc.idxen |= b.idxen || (matches!(b.data, BufferData::Format { .. }) && (b.offen || b.offset != 0));
+                acc.idxen |= raw16.is_none()
+                    && (b.idxen || (matches!(b.data, BufferData::Format { .. }) && (b.offen || b.offset != 0)));
                 // `buffer_*_format_*` take the element format from the V# (the engine view: a texel-buffer
                 // binding); `tbuffer_*` carries it in the instruction (raw storage + in-shader unpack).
                 acc.texel |= matches!(b.data, BufferData::Format { .. });
@@ -1154,14 +1216,17 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             match img.kind {
                                 ImageKind::Load { pck: None, .. } => true,
                                 ImageKind::ResInfo => img.dmask & 4 == 0,
-                                ImageKind::Sample(m) => (m.lz || m.lod) && !m.compare && !m.offset
-                                    && !m.bias && !m.clamp && m.deriv == crate::mem::model::Deriv::None && !img.unorm,
+                                ImageKind::Sample(m) => (m.lz || m.lod) && !m.offset
+                                    && !m.bias && !m.clamp && m.deriv == crate::mem::model::Deriv::None && !img.unorm
+                                    && (!m.compare || opts.comp_hints.get(&o.key()).is_none_or(|c| *c == Comp::Float)),
+                                ImageKind::Gather4(m) => m.lz && !m.compare && !m.offset
+                                    && !m.lod && !m.bias && !m.clamp && m.deriv == crate::mem::model::Deriv::None && !img.unorm,
                                 _ => false,
                             }
                         }
                     }) else {
                         return Err(ReflectError::Unsupported { pc, what: format!(
-                            "runtime-indexed descriptor {} needs an aligned dominating T# table load and either sampled 2D fetch, explicit-LOD color sampling, or size/mip queries or an engine-proven R16_UINT single-mip array with R-only loads/stores", o.key()) });
+                            "runtime-indexed descriptor {} needs an aligned dominating T# table load and either sampled 2D fetch, explicit-LOD color/depth sampling, base-level color gathers, or size/mip queries, or an engine-proven R16_UINT single-mip array with R-only loads/stores", o.key()) });
                     };
                     image_indices.insert(pc, index);
                 }
@@ -1226,7 +1291,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 acc.unorm |= img.unorm;
             }
             MemInst::Flat(f) => {
-                let region = rs.region_of(&site.syms, false, 0).map_err(perr)?;
+                let region = rs.region_of(&site.syms, false, 0, (site.idx, site.block)).map_err(perr)?;
                 site_keys.push((pc, Some(region.clone()), None));
                 let acc = accs.entry(region).or_default();
                 if !acc.is_region && !acc.is_buffer {
@@ -1250,7 +1315,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let key = o.key();
         let r16_array = o.dynamic && a.is_image
             && opts.storage_formats.get(&key) == Some(&StorageImageFormat::R16Uint);
-        if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (a.is_region || a.writes || a.atomics || a.texel
+        if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (a.is_region || a.atomics || a.texel
             || (a.stored && !r16_array) || a.atomic_img || !(a.is_buffer || a.is_image))) {
             return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("runtime-indexed descriptor array at {key}") });
         }
@@ -1301,8 +1366,16 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             let kind = if packed_r8 {
                 DescKind::StorageBuffer
             } else if a.texel {
-                DescKind::TexelBuffer { storage: !read_only, comp: opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float) }
-            } else if opts.prefer_uniform && read_only && a.scalar_buffer && !a.vector_access {
+                let comp = if opts.d16_raw16_buffers.contains_key(&key) {
+                    if a.scalar_buffer || a.is_region {
+                        return Err(ReflectError::Conflict { key, what: "raw16 UINT alias has a scalar/raw consumer".into() });
+                    }
+                    Comp::Uint
+                } else {
+                    opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float)
+                };
+                DescKind::TexelBuffer { storage: !read_only, comp }
+            } else if opts.prefer_uniform && !o.dynamic && read_only && a.scalar_buffer && !a.vector_access {
                 DescKind::UniformBuffer
             } else {
                 DescKind::StorageBuffer
@@ -1768,6 +1841,27 @@ mod tests {
         let r = reflect_words(0x20).unwrap();
         assert_eq!(r.bindings[0].origin.key(), "USER[2]+0x10");
         assert!(matches!(reflect_words(0x24), Err(ReflectError::Provenance { pc: 0x10, .. })));
+    }
+
+    #[test]
+    fn split_pointer_pair_requires_adjacent_static_loads() {
+        let reflect_words = |high_offset: u32| {
+            let words = [
+                0xf400_0080u32, 0xfa00_0030, // s_load_dword s2, s[0:1], 0x30
+                0xf400_00c0, 0xfa00_0000 | high_offset, // s_load_dword s3, s[0:1], high_offset
+                0xf400_0101, 0xfa00_0000, // s_load_dword s4, s[2:3], 0
+                0x7e00_0204, // v_mov_b32 v0, s4
+                0xbf81_0000,
+            ];
+            let code: Vec<_> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            let mut input = StageInput::new(crate::StageKey { family: 5, ordinal: 0 }, crate::Stage::Compute, &code);
+            input.user_sgprs = 2;
+            reflect(&prog, &input, &ReflectOptions::default())
+        };
+        let r = reflect_words(0x34).unwrap();
+        assert_eq!(r.bindings[0].origin.key(), "USER[0][0x30]+0x0");
+        assert!(matches!(reflect_words(0x38), Err(ReflectError::Provenance { pc: 0x10, .. })));
     }
 
     #[test]
