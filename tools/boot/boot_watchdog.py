@@ -69,7 +69,7 @@ def survey_summary(log: pathlib.Path) -> list[str]:
             continue
         raw = str(d.get("site", ""))
         elf = raw if raw.startswith("va:") or not raw else f"ELF {int(raw, 16) - 0x10000:#010x}"
-        rets = [f"{int(r, 16) - 0x400000:#010x}" for r in d.get("returns", [])[:6] if int(r, 16) > 0x400000]
+        rets = [f"{int(r, 16) - 0x400000:#010x}" for r in (d.get("returns") or [])[:6] if isinstance(r, str) and int(r, 16) > 0x400000]
         rows.append(f"seq {d.get('seq')} {d.get('kind')} at {elf} row {d.get('row')} "
                     f"bytes {d.get('instructionBytes')} regs {d.get('registers')} returns(ELF) {rets}")
     return rows
