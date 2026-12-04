@@ -81,7 +81,10 @@ impl InstLower for Alu {
 }
 
 fn is_compare(i: &Inst) -> bool {
-    matches!(i.enc, Enc::VOPC | Enc::VOP3) && i.name.starts_with("v_cmp")
+    // 64-bit integer compares take both register halves: `base_alu` owns them (r43 j2).
+    matches!(i.enc, Enc::VOPC | Enc::VOP3)
+        && i.name.starts_with("v_cmp")
+        && !(i.name.ends_with("_u64") || i.name.ends_with("_i64"))
 }
 
 fn is_lane_instruction(name: &str) -> bool {

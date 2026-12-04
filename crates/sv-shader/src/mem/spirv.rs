@@ -91,6 +91,9 @@ struct TexVar {
     ty: u32,
     comp: Comp,
     storage: bool,
+    /// r43 j2: widest `buffer_store_format_*` channel count through this binding (see
+    /// [`BindingDetail::TexelStoreChannels`]); `None` = the shader never stores through it.
+    store_channels: Option<u8>,
 }
 
 /// A declared image binding (set 0). Typed-view contract: the engine binds a view whose numeric class is `comp`;
@@ -191,6 +194,20 @@ impl InstLower for Memory {
         let mut texels: Vec<Option<TexVar>> = vec![None; nb];
         // Bindings updated by `image_atomic_*`: declared with an explicit R32ui format.
         let mut atomic_images = std::collections::BTreeSet::new();
+        // r43 j2: channel counts of typed texel-buffer stores, per reflection binding.
+        let mut texel_stores: BTreeMap<usize, u8> = BTreeMap::new();
+        for i in prog.ins.iter().filter(|i| matches!(i.enc, Enc::MUBUF) && i.name.starts_with("buffer_store_format_")) {
+            let comps = match i.name.trim_start_matches("buffer_store_format_") {
+                "x" => 1,
+                "xy" => 2,
+                "xyz" => 3,
+                _ => 4,
+            };
+            if let Some(res) = reflection.site(i.pc).res {
+                let e = texel_stores.entry(res).or_insert(0);
+                *e = (*e).max(comps);
+            }
+        }
         for i in prog.ins.iter().filter(|i| i.enc == Enc::MIMG) {
             if let Ok(MemInst::Image(img)) = MemInst::decode(MemEnc::Mimg, &i.w[..usize::from(i.nw)]) {
                 if matches!(img.kind, ImageKind::Atomic(_)) {
@@ -310,7 +327,11 @@ impl InstLower for Memory {
                     if *storage && !binding.writable {
                         cx.b.decorate(var, deco::NON_WRITABLE, &[]);
                     }
-                    texels[n] = Some(TexVar { var, ty, comp: *comp, storage: *storage });
+                    let store_channels = texel_stores.get(&n).copied();
+                    if let Some(c) = store_channels.filter(|&c| c < 4) {
+                        cx.descriptors[slot as usize].detail = BindingDetail::TexelStoreChannels { channels: c };
+                    }
+                    texels[n] = Some(TexVar { var, ty, comp: *comp, storage: *storage, store_channels });
                     declared[n] = Some(slot);
                     if binding.needs_stride {
                         strides[n] = Some(cx.push_field(&format!("buffer_stride_{slot}"), 1));
@@ -687,10 +708,28 @@ impl Emit for Emitter<'_, '_> {
             .copied()
             .flatten()
             .with_context(|| format!("binding {res} is not a declared typed texel-buffer descriptor"))?;
-        // The channel count of a store is not part of this contract: a typed write of fewer than four channels
-        // must leave the other channels of the element alone, which a formatless imageBuffer write cannot do.
-        ensure!(store.is_none(), "typed texel-buffer store through binding {res}: partial-channel element writes are not lowered");
         let (tu, comp, ty, var, storage) = (self.cx.b.t_u32, tex.comp, tex.ty, tex.var, tex.storage);
+        if let Some(vals) = store {
+            // r43 j2: a c-channel typed store writes the element's first c channels. A formatless OpImageWrite
+            // writes all four components, so the descriptor carries `TexelStoreChannels { c }`: the engine view
+            // has at most c channels, which makes the whole-element write equal to the console store. Elements at
+            // or past the view's element count are dropped (hardware range check).
+            ensure!(storage && tex.store_channels.is_some(), "typed texel-buffer store through non-storage binding {res}");
+            let im = self.cx.b.load(ty, var);
+            let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, tu, &[im]);
+            let lt = self.cmp(Cmp::Ult, elem, size);
+            let go = self.and_bool(pred, lt);
+            let ct = comp_ty(&self.cx.b, comp);
+            let vt = self.cx.b.vec(ct, 4);
+            let _: Result<()> = self.cx.b.guarded(go, |b| {
+                let im = b.load(ty, var);
+                let cs: Vec<u32> = vals.iter().map(|&v| to_comp(b, comp, v)).collect();
+                let texel = b.emit(op::COMPOSITE_CONSTRUCT, vt, &cs);
+                b.emit_void(op::IMAGE_WRITE, &[im, elem, texel]);
+                Ok(())
+            });
+            return Ok(vals);
+        }
         let im = self.cx.b.load(ty, var);
         // Hardware rule: an element at or past the view's element count reads 0.
         let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, tu, &[im]);

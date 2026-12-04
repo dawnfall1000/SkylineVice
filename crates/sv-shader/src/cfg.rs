@@ -79,13 +79,21 @@ pub struct Cfg {
     pub end_index: usize,
 }
 
+/// `s_endpgm`, or `s_trap` (r43 j2): RDNA2 S_TRAP saves the PC and jumps to the trap base address; the title has
+/// no control over the handler, so the program does not continue past it (the SR plan and both interpreters
+/// already end there). Every title use seen is a scalar-guarded assert (deferred_tiled LaserLightShadowRaytracing
+/// 0xcc, ComputeClosestDepth 0x2f0: `s_bitcmp1_b32 [ptr+0x18], 18; s_cbranch_scc0 skip; s_trap 1`).
+fn is_end(name: &str) -> bool {
+    name == "s_endpgm" || name == "s_trap"
+}
+
 /// Terminator-relevant SOPP mnemonics.
 fn is_branch(i: &Inst) -> bool {
     i.enc == Enc::SOPP && (i.name == "s_branch" || i.name.starts_with("s_cbranch"))
 }
 
 fn ends_block(i: &Inst) -> bool {
-    is_branch(i) || (i.enc == Enc::SOPP && i.name == "s_endpgm") || (i.enc == Enc::SOP1 && i.name == "s_setpc_b64")
+    is_branch(i) || (i.enc == Enc::SOPP && is_end(i.name)) || (i.enc == Enc::SOP1 && i.name == "s_setpc_b64")
 }
 
 /// Build the CFG over the code reachable from pc 0.
@@ -120,7 +128,7 @@ pub fn build(p: &Program) -> Result<Cfg> {
                     continue;
                 }
             }
-            if x.name == "s_endpgm" {
+            if is_end(x.name) {
                 if i + 1 < n {
                     leader[i + 1] = true;
                 }
@@ -170,7 +178,7 @@ pub fn build(p: &Program) -> Result<Cfg> {
             let taken = block_at(p.index_of(x.branch_target()).unwrap())?;
             let fall = block_at(last + 1)?;
             Term::Cond { kind: CondKind::of(x.name).unwrap(), taken, fall }
-        } else if (x.enc == Enc::SOPP && x.name == "s_endpgm") || (x.enc == Enc::SOP1 && x.name == "s_setpc_b64") {
+        } else if (x.enc == Enc::SOPP && is_end(x.name)) || (x.enc == Enc::SOP1 && x.name == "s_setpc_b64") {
             Term::End
         } else {
             Term::Fall(block_at(last + 1)?)
