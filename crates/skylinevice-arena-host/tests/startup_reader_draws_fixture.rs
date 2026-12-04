@@ -304,6 +304,7 @@ fn provider(request: &draws::PipelineRequest<'_>, device: &Device) -> Result<Opt
         scissor: vk::Rect2D { offset: vk::Offset2D::default(), extent: e },
         push: Vec::new(),
         lease: set,
+        call: None,
         extra_vertex: Vec::new(),
     }))
 }
