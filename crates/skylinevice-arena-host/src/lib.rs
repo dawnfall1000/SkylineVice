@@ -263,6 +263,10 @@ mod startup_prim_misc;
 mod startup_seeded_uniform;
 #[path = "prim/startup_prim_grid_roots.rs"]
 mod startup_prim_grid_roots;
+#[path = "prim/startup_bank_ring.rs"]
+mod startup_bank_ring;
+#[path = "abi/startup_regular_alias_camera.rs"]
+mod startup_regular_alias_camera;
 #[path = "prim/startup_grid_sampled.rs"]
 mod startup_grid_sampled;
 #[path = "prim/startup_texel_views.rs"]

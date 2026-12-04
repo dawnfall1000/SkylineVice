@@ -63,6 +63,7 @@ from installers.sched.attach_ps5_c25_post_admission import EXPORTS as C25_POST_A
 from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACEMENT, install_row252_placement
 from installers.sched.attach_ps5_regular_owner_retire import EXPORTS as REGULAR_OWNER_RETIRE, install_regular_owner_retire
 from installers.sched.attach_ps5_regular_mode1 import EXPORTS as REGULAR_MODE1, install_regular_mode1
+from installers.frame.attach_ps5_regular_alias_camera import EXPORTS as REGULAR_ALIAS_CAMERA, install_regular_alias_camera
 from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab
 from installers.abi.attach_ps5_heap_slab_retire import EXPORTS as HEAP_SLAB_RETIRE, install_heap_slab_retire
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
@@ -648,6 +649,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
         + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + WEATHERING_TILED_DRAW + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + MENU_EMITTERS
+        + REGULAR_ALIAS_CAMERA  # r54-q1; append; keep existing IAT ordinals
         + (ROW180_C26_READERS3 if arm_c26 else ())
         + (ROW180_POST_WEATHER if arm_c11_aliases else ())
         + (ROW180_P2_C11_CONT if arm_p2_c11_cont else ())
@@ -4805,6 +4807,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row252_placement(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_owner_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_regular_mode1(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r54-q1: 0114CCEE alternate post-clear camera (replaces the guard stamp below).
+    install_regular_alias_camera(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     if arm_heap_slab:
         install_heap_slab(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
         install_heap_slab_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5129,7 +5133,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (0x08BCD10C, bytes.fromhex("803dfee9bf0501")),  # dequeued mode-zero job
         (0x08BE1864, bytes.fromhex("498b5e28488bb3d8900400")),  # legacy partial-start cleanup
         (0x08BCCA23, bytes.fromhex("498b5e28")),  # legacy post-join context teardown
-        (0x0114CCEE, bytes.fromhex("e8ed9dfffe")),  # alternate post-clear camera
+        # r54-q1: 0114CCEE (alternate post-clear camera) is a native thunk in
+        # installers/frame/attach_ps5_regular_alias_camera.py.
         (0x0114D9D4, bytes.fromhex("e8e716e201")),  # alternate regular compositor
         (0x0114DA4D, bytes.fromhex("e8eeff3b05")),  # alternate regular terminal output
         # r33-z1: 0114D4BE (colorless rebind) and 0114D77D (selected-color fallback)
