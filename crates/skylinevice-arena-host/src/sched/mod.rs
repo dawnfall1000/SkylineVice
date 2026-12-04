@@ -10,6 +10,9 @@ pub(crate) mod row252_placement;
 #[path = "startup_row252_bufview.rs"]
 pub(crate) mod row252_bufview;
 
+// r32-y4: the transient handoff drain's owner release (0113D5CF / 0113D5F1).
+pub(crate) mod startup_regular_owner_retire;
+
 #[path = "startup_row180_nested_subsurface.rs"]
 pub(crate) mod startup_row180_nested_subsurface;
 #[path = "startup_row180_subsurface_half_target.rs"]

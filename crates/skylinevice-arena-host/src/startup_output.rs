@@ -5164,6 +5164,17 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
         let byte = |rva| unsafe { image.add(rva).read() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+        // r32-y4: after row 252 (`08530BEA`) the stock tail selects color through
+        // `[0BF1A5C0]` / `064AA3C0(0)` (primary output) and depth through `[0BF1A5C8]` /
+        // `[0BF1A428]` instead of the temporary owners the handoff drain releases. That arm
+        // needs a native selected-color identity for the primary and scene-depth ownership;
+        // name the refusal instead of reporting the ordinary-arm predicate.
+        ensure!(
+            byte(0x0e39_4158) == 0,
+            "regular attachments in transient mode 1 are not lowered: selected color {color:#x}, depth {depth:#x}, \
+             BF1A5B8={:#x}, BF1A5C0={:#x}, BF1A5C8={:#x}, BF1A428={:#x}, E7BBBB4={:#x}",
+            byte(0x0bf2_a5b8), qword(0x0bf2_a5c0), qword(0x0bf2_a5c8), qword(0x0bf2_a428), byte(0x0e7c_bbb4)
+        );
         ensure!(unsafe { regular_frame_admitted(image) }
             && byte(0x0bf2_a5b8) == 1
             && byte(0x0e7c_bbb4) == 0

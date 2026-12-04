@@ -261,6 +261,29 @@ def terrain_witnesses() -> list[W]:
     return witnesses
 
 
+# r32 y4: cells that decide the regular tail's selected color/depth under mode 1.
+Y4_TAIL_CELLS = cells(
+    ("w384158", 0x0E384158, "d"), ("wBF1A5B8", 0x0BF1A5B8, "d"), ("qBF1A5C0", 0x0BF1A5C0, "q"),
+    ("qBF1A5C8", 0x0BF1A5C8, "q"), ("qBF1A428", 0x0BF1A428, "q"), ("dBF1A638", 0x0BF1A638, "d"),
+    ("wE7BBBB3", 0x0E7BBBB3, "d"), ("wE7BBBB4", 0x0E7BBBB4, "d"), ("wE7BBAAC", 0x0E7BBAAC, "d"),
+    ("wE7BB968", 0x0E7BB968, "d"), ("qE7BBB58", 0x0E7BBB58, "q"), ("dAFAEDF0", 0x0AFAEDF0, "d"),
+    ("qAFAEDF8", 0x0AFAEDF8, "q"), ("qAFAEE10", 0x0AFAEE10, "q"), ("qAFAEE08", 0x0AFAEE08, "q"),
+    ("qA3E9CC0", 0x0A3E9CC0, "q"),
+)
+# The 69 sites that read or write [0E384158] (scratch/r29-v3/xr.py), minus the two r29 v3 probes and
+# the four row-252 owners probed above. Sites inside patched windows are armed at patch start only.
+Y4_MODE1_READERS = [
+    0x0113CABF, 0x0113CE58, 0x0113CE9B, 0x0113D3DA, 0x0113D41B, 0x0113D45C, 0x0113D7F0, 0x0113D839, 0x0113DA65,
+    0x011EC13D, 0x011F5ADE, 0x018E4582, 0x018E48A1, 0x018E50C1, 0x018E51DC, 0x018E61A5, 0x02DA526A, 0x02DA7545,
+    0x02DA812F, 0x02F5FB18, 0x038584D7, 0x038598CC, 0x03ECEC19, 0x03ECEC55, 0x03ECEC6A, 0x051DDED9, 0x051DE0AB,
+    0x051DE10C, 0x051DE1CF, 0x051DE9CF, 0x051E4AEB, 0x051E4B47, 0x051E4C03, 0x051E528B, 0x0523EAB5, 0x0525205F,
+    0x05252148, 0x05252202, 0x05252254, 0x05307B20, 0x05307CFD, 0x05307E68, 0x053085AB, 0x0530878A, 0x053087D6,
+    0x053087FF, 0x05308867, 0x05308BB9, 0x05308BFE, 0x05308C8B, 0x05308E5D, 0x05308ECD, 0x053090EE, 0x0530957D,
+    0x053095CC, 0x05309660, 0x053096CB, 0x0530AB80, 0x064AA3F4, 0x064FDE53, 0x0852FAA6, 0x0852FAC6, 0x0852FDD0,
+]
+
+
+
 def spec() -> list[W]:
     s: list[W] = []
     a = s.append
@@ -704,6 +727,25 @@ def spec() -> list[W]:
         fields=cells(("hit_effect_cell", 0x0D0B5170, "q"), ("hit_count", 0x0D0B50C8, "d"))))
     a(W("v3", 0x03949CA5, "row188_decals_rejoin", fields=cells(
         ("hit_root", 0x0CD80628, "q"), ("trail_root", 0x0CD80630, "q"), ("vbuf_root", 0x0CD80638, "q"))))
+    # r32 y4: first mode-1 frame after row 252 (08530BEA), row 252 first drain, decal item gate.
+    # One-shot cell snapshots only (no memory chains): the values name the regular tail arm.
+    a(W("y4", 0x0113CA7F, "regular_mode1_select", expect="lea rax", fields=Y4_TAIL_CELLS,
+        note="Reached only with [0E384158]==1 and [0E7BBBB4]==0 after the HDR test; BF1A5B8/BF1A5C0/BF1A5C8 decide the selected color/depth"))
+    a(W("y4", 0x0113CB33, "regular_mode1_pre_record", expect="cmp qword ptr [rip", fields=[q("rbx", "@rbx"), q("r14", "@r14")] + Y4_TAIL_CELLS,
+        note="selected color (rbx) and depth (r14) entering skylinevice_record_regular_attachments (0113CB41 cut)"))
+    a(W("y4", 0x0113D77B, "regular_selected_fallback", expect="xor edi, edi", fields=Y4_TAIL_CELLS,
+        note="selected color was null: stock calls 064AA3C0(0), stamped UD2 at 0113D77D"))
+    a(W("y4", 0x0113D58D, "regular_handoff_drain", expect="xchg qword ptr [rip", fields=Y4_TAIL_CELLS + [q("r13", "@r13"), q("r14", "@r14"), q("rbx", "@rbx")],
+        note="1->2 handoff drain: R13/R14/RBX are the zeros swapped into AFAEDF8/AFAEE10/AFAEE08 (the old owners come out in the same xchgs)"))
+    a(W("y4", 0x0852FE10, "row252_job_begin", fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("q3D1F00", 0x0E3D1F00, "q"),
+                                                           ("q3D1F08", 0x0E3D1F08, "q"), ("q3D1F10", 0x0E3D1F10, "q"), ("q3D1F18", 0x0E3D1F18, "q"))))
+    a(W("y4", 0x0852FEF2, "row252_first_drain", fields=[q("slot", "@rdi"), q("rows", "@rsi"), q("count", "@rdx")] + cells(
+        ("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("q3D1F08", 0x0E3D1F08, "q"), ("q3D1F10", 0x0E3D1F10, "q"),
+        ("q3D1F18", 0x0E3D1F18, "q")), note="first call of skylinevice_place_transient_slot (patched JMP); budget 1 = first nonempty slot only"))
+    a(W("y4", 0x08530BEA, "row252_finish", fields=cells(("w384158", 0x0E384158, "d"), ("q3D1F28", 0x0E3D1F28, "q"), ("dAFAEDF0", 0x0AFAEDF0, "d"))))
+    for va in Y4_MODE1_READERS:
+        a(W("y4", va, "mode1_reader", fields=Y4_TAIL_CELLS[:1] + Y4_TAIL_CELLS[7:10],
+            note="one-shot reachability of a [0E384158] reader after row 252 (first hit only; mode and HDR/secondary bytes)"))
     return s
 
 
