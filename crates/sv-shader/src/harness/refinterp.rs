@@ -230,8 +230,14 @@ fn valu(w: &mut Wave, i: &Inst) -> Result<Flow> {
             let (mut a, mut b) = (w.vsrc(l, m.src[0]), w.vsrc(l, m.src[1]));
             a = sem::sdwa_src(&mut Cpu, a, m.ssel[0], m.ssext[0]);
             b = sem::sdwa_src(&mut Cpu, b, m.ssel[1], m.ssext[1]);
-            a = fmods(a, &m, 0);
-            b = fmods(b, &m, 1);
+            if i.enc == Enc::VOP3 && sem::is_src16(name) {
+                let bit = |f: u8, k: usize| (f >> k) & 1 == 1;
+                a = sem::src16_mod(&mut Cpu, a, bit(m.opsel, 0), bit(m.abs, 0), bit(m.neg, 0));
+                b = sem::src16_mod(&mut Cpu, b, bit(m.opsel, 1), bit(m.abs, 1), bit(m.neg, 1));
+            } else {
+                a = fmods(a, &m, 0);
+                b = fmods(b, &m, 1);
+            }
             if sem::vcmp(&mut Cpu, name, a, b)? != 0 {
                 bits[l >> 5] |= 1 << (l & 31);
             }
@@ -265,7 +271,15 @@ fn valu(w: &mut Wave, i: &Inst) -> Result<Flow> {
             if k < 2 {
                 x = sem::sdwa_src(&mut Cpu, x, m.ssel[k], m.ssext[k]);
             }
-            s[k] = if i.enc == Enc::VOP3P { x } else { fmods(x, &m, k) };
+            s[k] = if i.enc == Enc::VOP3P {
+                x
+            } else if i.enc == Enc::VOP3 && sem::is_src16(name) {
+                // r44 k1: op_sel source half and f16 abs/neg, as base_alu
+                let bit = |f: u8| (f >> k) & 1 == 1;
+                sem::src16_mod(&mut Cpu, x, bit(m.opsel), bit(m.abs), bit(m.neg))
+            } else {
+                fmods(x, &m, k)
+            };
         }
         let old = w.v.get(m.dst as usize).map_or(0, |r| r[l]);
         let mut wen = true;
@@ -363,6 +377,9 @@ fn valu(w: &mut Wave, i: &Inst) -> Result<Flow> {
             }
         } else if m.clamp || m.omod != 0 {
             bail!("clamp/omod on non-float op {name}");
+        }
+        if i.enc == Enc::VOP3 && m.opsel & 8 != 0 && sem::is_dst16(name) {
+            r = sem::dst16_hi(&mut Cpu, r, old);
         }
         r = sem::sdwa_dst(&mut Cpu, r, old, m.dsel, m.dunused);
         if wen {

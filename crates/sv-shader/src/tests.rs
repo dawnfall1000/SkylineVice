@@ -22,7 +22,7 @@ fn prog(spec: &[(&'static str, Option<usize>)]) -> Program {
             Inst { pc, enc, op: 0, name, w: [w0, 0, 0, 0, 0], nw: 1 }
         })
         .collect();
-    Program { code_len: (spec.len() * 4) as u32, ins }
+    Program { code_len: (spec.len() * 4) as u32, ins, stop: None }
 }
 
 fn blocks_once(n: &Node, total: usize) {

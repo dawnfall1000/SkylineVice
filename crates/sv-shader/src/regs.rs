@@ -242,15 +242,18 @@ pub fn access(i: &Inst) -> Option<Access> {
             match n {
                 "s_movk_i32" | "s_getreg_b32" => a.sw(d, 1),
                 "s_cmovk_i32" => a.scc_read = true,
-                "s_addk_i32" | "s_mulk_i32" => {
+                // r44 k1: the SR table spells SOPK 15 `s_add_i32` (= S_ADDK_I32) and SOPK 7/10/11 with the SOPC
+                // compare names; both write SCC (and addk its destination) exactly like the `k` spellings.
+                "s_addk_i32" | "s_add_i32" | "s_mulk_i32" => {
                     a.s(d, 1);
                     a.sw(d, 1);
-                    a.scc_write = n == "s_addk_i32";
+                    a.scc_write = n != "s_mulk_i32";
                 }
                 "s_call_b64" => a.sw(d, 2),
+                "s_setreg_b32" => a.s(d, 1),
                 _ => {
                     a.s(d, 1);
-                    a.scc_write = n.starts_with("s_cmpk");
+                    a.scc_write = n.starts_with("s_cmpk") || n.starts_with("s_cmp_");
                 }
             }
         }
