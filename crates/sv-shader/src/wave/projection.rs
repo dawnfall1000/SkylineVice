@@ -21,6 +21,8 @@ pub(crate) struct Projection {
     /// `v_readfirstlane_b32` instruction indices proven to read a wave-uniform value every invocation holds
     /// (`super::uniform`): lowered as the invocation's own value.
     pub(crate) uniform_reads: BTreeSet<usize>,
+    /// Branch plan (erased skips, predicated arms, kill exits; `crate::exec::plan`), when the program branches.
+    pub(crate) exec: Option<crate::exec::ExecPlan>,
 }
 
 pub(super) fn exchange(i: &Inst) -> bool {
@@ -94,7 +96,10 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
     // inside the WQM region, not from stale predicated VGPR definitions.
     if ins[..expand].iter().any(|i| {
         let null_export = i.enc == Enc::EXP && i.w[0] & 0xf == 0 && (i.w[0] >> 4) & 0x3f == 9;
+        // constant-lane scalar spills move one SGPR, ignore EXEC and write no VGPR lane the region reads (r38-e1)
+        let scalar_spill = exchange(i) && spill_slot(i, false).is_some();
         !(null_export
+            || scalar_spill
             || matches!(
                 i.enc,
                 Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SOPP | Enc::SMEM
@@ -137,7 +142,7 @@ fn fragment_quad_dpp(tag: u32, ctl: u32) -> bool {
 }
 
 /// Image sampling whose result does not depend on quad derivatives (explicit LOD / gradients).
-fn derivative_free_sample(name: &str) -> bool {
+pub(crate) fn derivative_free_sample(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("image_sample").or_else(|| name.strip_prefix("image_gather4")) else {
         return false;
     };
@@ -221,9 +226,16 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         }
     }
     let reexpands = wqm.is_some_and(|w| ins[w.expand + 1..].iter().any(|i| i.name == "s_wqm_b64"));
+    let mut exec = None;
     if erase_exec_skips || reexpands || ins.iter().any(|i| i.name == "s_branch") {
         let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
-        crate::exec::prove(prog, end, span)?;
+        exec = Some(crate::exec::plan(prog, end, span, stage != Stage::Compute)?);
+    }
+    if !spills.is_empty() {
+        // r38-e1: lane-set proof of the spill banks' ordinary reads (consumed by `wave::spill::prove_with`)
+        let span = wqm.map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore });
+        let covered = crate::exec::spill_cover(prog, end, span, &spills);
+        exec.get_or_insert_with(|| crate::exec::ExecPlan::erase_all(prog, end)).covered_banks = covered;
     }
     if stage == Stage::Pixel && wqm.is_none() && ins.iter().any(|i| i.name == "s_wqm_b64") {
         return none(0, "fragment WQM is not the proven straight-line exact/whole/exact region");
@@ -238,10 +250,28 @@ pub(crate) fn prove_shape_why(stage: Stage, wave32: bool, prog: &Program) -> Res
         }
     }
     if wanted || wqm.is_some() {
-        Ok(Projection { wqm, spills, erase_exec_skips, uniform_reads })
+        Ok(Projection { wqm, spills, erase_exec_skips, uniform_reads, exec })
     } else {
         none(0, "no wave instruction to project")
     }
+}
+
+/// Dev-tool entry (`exec_probe`, r38-e1): the EXEC planner's trace of predicated branches.
+pub fn exec_trace_public(stage: Stage, prog: &Program) -> Vec<String> {
+    let Some(end) = prog.ins.iter().position(|i| i.name == "s_endpgm") else { return vec![] };
+    crate::exec::plan_trace(prog, end, wqm_span(stage, prog, end))
+}
+
+/// Dev-tool entry (`exec_probe`, r38-e1): summary of the proven projection's branch plan and spill-bank cover.
+pub fn exec_summary_public(stage: Stage, prog: &Program) -> Option<String> {
+    let p = prove_shape_why(stage, false, prog).ok()?;
+    let e = p.exec.as_ref()?;
+    Some(format!("{}; lane-covered spill banks {:?}", e.summary(), e.covered_banks))
+}
+
+/// The fragment WQM span of `prog` (first `s_endpgm` at `end`) in the EXEC prover's form.
+pub(crate) fn wqm_span(stage: Stage, prog: &Program, end: usize) -> Option<crate::exec::WqmSpan> {
+    fragment_wqm(stage, &prog.ins[..=end]).map(|w| crate::exec::WqmSpan { save: w.save, expand: w.expand, restore: w.restore })
 }
 
 /// Dev-tool entry (`exec_probe`): the projection verdict for a decoded program, as a plain string.
@@ -333,7 +363,12 @@ mod tests {
         const READ_S0: u32 = 0xbe81_0300; // s_mov_b32 s1, s0: the skipped scalar write is live
         let dead = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, END]);
         assert!(dead.is_ok(), "a dead scalar write inside a skip is erasable: {dead:?}");
-        let err = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, READ_S0, END]).unwrap_err();
+        // r38-e1: a live scalar written in the skipped region makes the skip a per-lane predicated arm; the
+        // per-invocation s0/s1 may feed lane-local reads ...
+        let live = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, READ_S0, END]);
+        assert!(live.is_ok(), "{live:?}");
+        // ... but not a wave-uniform consumer (s_load_dword s2, s[0:1], 0: s0 is a descriptor/address word)
+        let err = pixel(&[CMPX, EXECZ_NEXT_PLUS_ONE, MOV_S0_ZERO, 0xf400_0080, 0xfa00_0000, END]).unwrap_err();
         assert!(format!("{err:#}").contains("needs exact Wave64"));
     }
 

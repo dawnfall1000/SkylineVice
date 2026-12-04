@@ -1,0 +1,1317 @@
+//! r38-e1: structured EXEC plan for the lane-local projection.
+//!
+//! `exec::prove` erases every `s_cbranch_*` and proves each erased skip a no-op. This planner covers the shapes it
+//! refuses, branch by branch, over properly nested forward regions:
+//!
+//! * **Erase** (unchanged rule): a skip taken when a lane mask `M` is zero in all 64 lanes, whose region is a no-op
+//!   for `M = 0` (every vector/memory effect under an EXEC implied by `M`; every scalar, SCC, mask or spill slot
+//!   written is equal to its skipped value or dead at the target).
+//! * **Predicate** (parent decision r38): if-skips that are not erasable and `s_cbranch_*; THEN; s_branch JOIN; ELSE`
+//!   diamonds are lowered by arm predication on linear code. The arm predicate ANDs into `lane_active` and selects
+//!   every scalar/mask/spill write (see `Ctx::lower_wave_step`).
+//!   - *Uniform* arms: the condition is SCC or a numeric VCC computed from scalars every invocation holds alike
+//!     (no per-lane write reached it), so every invocation takes the same arm, exactly as the title wave does.
+//!   - *Per-lane* arms: the condition is a lane mask (`EXEC`, projected `VCC`, or the wave-wide "nonzero" SCC of a
+//!     mask op), tested by the title as "any lane". Each invocation takes the arm its own bit selects. This equals
+//!     the title wave whenever the mask is uniform over the active lanes (what the compiler's unmasked branch
+//!     assumes) and is the 1-lane-wave execution of the title code otherwise. Obligations, refused with the exact
+//!     reason: every effect in a per-lane arm is lane-local (no DPP quad exchange, implicit-derivative sample,
+//!     lane read, WQM, export), and a scalar result that differs between the arms afterwards (a per-invocation
+//!     value) never reaches a wave-uniform consumer (descriptor/address SGPRs of memory, `m0`); lane-local VALU
+//!     reads, mask algebra, spills and further predicated branches may observe it.
+//! * **Kill exit**: `s_andn2_b64 live, live, kill; s_cbranch_scc0 TAIL` with `TAIL = s_mov_b64 exec, 0; exp ..
+//!   vm done; s_endpgm` past the first `s_endpgm`. The tail discards the whole wave when no lane is live. Erasing
+//!   the branch is exact when every export and memory side effect between the branch and the first `s_endpgm`
+//!   runs under an EXEC implied by `live` at the branch (so a dead lane exports `valid = 0` and writes nothing).
+//!
+//! Also modelled here: the whole-quad re-expansion `s_wqm_b64 exec, m` of a narrowed live mask (lowered as the quad
+//! OR of the lane bits), and 64-bit mask copies split into two `s_mov_b32` word moves (word identity per mask).
+use super::{Alg, Bdd, Bits, FALSE, Kind, Opnd, SCC_BIT, TRUE, WqmSpan, bit_get, claims, decode_op, effects, eval, is_cmp, is_vector, liveness, pair_key, writes_scc};
+use crate::ctx::{EXEC, VCC};
+use crate::decode::{Enc, Inst, Program, Src, src9};
+use crate::regs::{Access, access};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+/// What a predicated branch tests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CondSrc {
+    /// This invocation's bit of a projected lane mask (pair start, `EXEC` included).
+    Mask(u32),
+    /// A numeric 64-bit scalar pair (`VCC` used as two SGPRs), tested for nonzero.
+    Numeric64(u32),
+    /// Numeric SCC.
+    Scc,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pred {
+    pub src: CondSrc,
+    /// The fall-through arm runs when the tested value is nonzero (`true`) or zero (`false`).
+    pub then_if_nonzero: bool,
+    pub then_arm: u32,
+    /// The `s_branch`-joined arm of an if/else diamond.
+    pub else_arm: Option<u32>,
+    pub per_lane: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ArmDef {
+    pub parent: Option<u32>,
+}
+
+/// Lowering plan of the projected program's branches.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ExecPlan {
+    /// Index of the first `s_endpgm`: instructions after it (a kill-exit tail) are not lowered.
+    pub end: usize,
+    /// Innermost predicated arm of every instruction (`None` at top level or inside erased skips only).
+    pub arm_of: Vec<Option<u32>>,
+    pub arms: Vec<ArmDef>,
+    /// Predicated branches: the arm predicates are computed at the branch instruction.
+    pub preds: BTreeMap<usize, Pred>,
+    pub erased: BTreeSet<usize>,
+    pub kill_exits: BTreeSet<usize>,
+    /// `s_wqm_b64` re-expansions of a narrowed mask, lowered as the quad OR of the source lane bits.
+    pub quad_any: BTreeSet<usize>,
+    /// `s_mov_b32` copies of one word of a projected mask.
+    pub word_copies: BTreeSet<usize>,
+    /// Spill banks whose ordinary reads are proven by EXEC lane-set algebra: every lane enabled at an ordinary
+    /// read of the bank was fully rewritten by an ordinary write since the last spill write (`wave::spill`).
+    pub covered_banks: BTreeSet<u32>,
+}
+
+impl ExecPlan {
+    /// Every branch erased (the `exec::prove` result): no predication.
+    pub(crate) fn erase_all(prog: &Program, end: usize) -> Self {
+        let erased = prog.ins[..=end].iter().enumerate().filter(|(_, i)| i.name.starts_with("s_cbranch")).map(|(k, _)| k).collect();
+        ExecPlan { end, arm_of: vec![None; end + 1], erased, ..Default::default() }
+    }
+
+    pub(crate) fn summary(&self) -> String {
+        let per_lane = self.preds.values().filter(|p| p.per_lane).count();
+        let diamonds = self.preds.values().filter(|p| p.else_arm.is_some()).count();
+        format!(
+            "exec plan: {} erased skips, {} predicated branches ({} per-lane, {} uniform; {} if/else diamonds), {} kill exits, {} quad re-expansions, {} split mask copies",
+            self.erased.len(),
+            self.preds.len(),
+            per_lane,
+            self.preds.len() - per_lane,
+            diamonds,
+            self.kill_exits.len(),
+            self.quad_any.len(),
+            self.word_copies.len()
+        )
+    }
+}
+
+type Why = (usize, String);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Scc {
+    Numeric,
+    /// SCC is the wave-wide "nonzero" flag of the mask op that wrote `pair` (value `val`).
+    Mask { pair: u32, val: u32 },
+    WaveWide,
+}
+
+const CONST_VN: u64 = 1 << 40;
+
+#[derive(Clone)]
+struct St {
+    exec: u32,
+    pairs: HashMap<u32, u32>,
+    projected: HashSet<u32>,
+    /// Mask word identity: SGPR -> (low word?, mask value). Present = not readable as a number.
+    words: HashMap<u32, (bool, u32)>,
+    scc: u32,
+    scc_kind: Scc,
+    slots: HashMap<(u32, u32), (bool, u32)>,
+    slot_vn: HashMap<(u32, u32), u64>,
+    sv: HashMap<u32, u64>,
+    next_vn: u64,
+    /// Scalars (SGPR 0..127, SCC = 128) whose per-invocation copies may differ (a per-lane arm wrote them).
+    varying: HashSet<u32>,
+    vslots: HashSet<(u32, u32)>,
+    /// Per tracked spill bank: lanes ordinarily (fully) rewritten since its last spill write (entry = all lanes).
+    cover: Vec<u32>,
+    /// Per tracked spill bank: spill writes seen (an arm that spills clears the cover for every lane).
+    spill_gen: Vec<u32>,
+}
+
+#[derive(Clone, Copy)]
+struct Arm {
+    id: Option<u32>,
+    per_lane: bool,
+}
+
+struct Walker<'p> {
+    prog: &'p Program,
+    ins: &'p [Inst],
+    end: usize,
+    acc: Vec<Option<Access>>,
+    eff: Vec<super::Effects>,
+    live: Vec<Bits>,
+    wqm: Option<WqmSpan>,
+    bdd: Bdd,
+    e0: u32,
+    exec_at: Vec<u32>,
+    effectful: Vec<bool>,
+    side: Vec<bool>,
+    written: Vec<u128>,
+    scc_written: Vec<bool>,
+    slot_written: Vec<Bits>,
+    kills: BTreeMap<usize, u32>,
+    plan: ExecPlan,
+    budget: usize,
+    /// Dev trace of predicated branches (`exec_probe`).
+    trace: Option<Vec<String>>,
+    /// Spill banks tracked by the lane-set cover proof, and those it failed.
+    banks: Vec<u32>,
+    bank_fail: BTreeSet<u32>,
+}
+
+/// Plan the program's branches (see the module docs). `Err` carries the exact refusal.
+pub(crate) fn build(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Result<ExecPlan, Why> {
+    build_traced(prog, end, wqm, false).0
+}
+
+/// As `build`, with the dev trace of the predicated branches and why each was not erased.
+pub(crate) fn build_traced(prog: &Program, end: usize, wqm: Option<WqmSpan>, trace: bool) -> (Result<ExecPlan, Why>, Vec<String>) {
+    let mut lines = vec![];
+    let r = build_inner(prog, end, wqm, trace.then_some(&mut lines));
+    (r, lines)
+}
+
+/// Spill banks (of `banks`) whose ordinary reads the lane-set walk proves (empty when the walk refuses).
+pub(crate) fn cover(prog: &Program, end: usize, wqm: Option<WqmSpan>, banks: &BTreeSet<u32>) -> BTreeSet<u32> {
+    build_inner2(prog, end, wqm, None, banks).map(|p| p.covered_banks).unwrap_or_default()
+}
+
+fn build_inner(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&mut Vec<String>>) -> Result<ExecPlan, Why> {
+    build_inner2(prog, end, wqm, out, &BTreeSet::new())
+}
+
+fn build_inner2(prog: &Program, end: usize, wqm: Option<WqmSpan>, out: Option<&mut Vec<String>>, banks: &BTreeSet<u32>) -> Result<ExecPlan, Why> {
+    let n = end + 1;
+    let ins = &prog.ins[..n];
+    let acc: Vec<Option<Access>> = ins.iter().map(access).collect();
+    let mut slot_ids = HashMap::new();
+    let eff: Vec<super::Effects> = ins.iter().zip(&acc).map(|(i, a)| effects(i, *a, &mut slot_ids)).collect();
+    let live = liveness(prog, n, &eff);
+    let mut bdd = Bdd::new();
+    let e0 = bdd.fresh();
+    let scc0 = bdd.fresh();
+    let mut w = Walker {
+        prog,
+        ins,
+        end,
+        acc,
+        eff,
+        live,
+        wqm,
+        bdd,
+        e0,
+        exec_at: vec![FALSE; n],
+        effectful: vec![false; n],
+        side: vec![false; n],
+        written: vec![0; n],
+        scc_written: vec![false; n],
+        slot_written: vec![[0; 4]; n],
+        kills: BTreeMap::new(),
+        plan: ExecPlan { end, arm_of: vec![None; n], ..Default::default() },
+        budget: 64 * n + 4096,
+        trace: out.as_ref().map(|_| vec![]),
+        banks: banks.iter().copied().collect(),
+        bank_fail: BTreeSet::new(),
+    };
+    let mut st = St {
+        exec: e0,
+        pairs: HashMap::new(),
+        projected: HashSet::from([EXEC]),
+        words: HashMap::from([(EXEC, (true, e0)), (EXEC + 1, (false, e0))]),
+        scc: scc0,
+        scc_kind: Scc::Numeric,
+        slots: HashMap::new(),
+        slot_vn: HashMap::new(),
+        sv: HashMap::new(),
+        next_vn: 1000,
+        varying: HashSet::new(),
+        vslots: HashSet::new(),
+        cover: vec![TRUE; banks.len()],
+        spill_gen: vec![0; banks.len()],
+    };
+    let r = w.walk(0, end, &mut st, Arm { id: None, per_lane: false });
+    if let (Some(o), Some(t)) = (out, w.trace.take()) {
+        o.extend(t);
+    }
+    r?;
+    for (&b, &m) in &w.kills {
+        let z = w.bdd.not(m);
+        for j in b + 1..=end {
+            if w.side[j] && w.bdd.and(z, w.exec_at[j]) != FALSE {
+                return Err((j, format!(
+                    "{}: export/memory effect after the kill exit at {:#x} runs under an EXEC not implied by the live mask (a wholly killed wave would observe it)",
+                    ins[j].name, ins[b].pc
+                )));
+            }
+        }
+    }
+    if w.bdd.blown {
+        return Err((0, "mask expression BDD exceeded its node cap".into()));
+    }
+    w.plan.covered_banks = w.banks.iter().copied().filter(|b| !w.bank_fail.contains(b)).collect();
+    Ok(w.plan)
+}
+
+fn is_exp(i: &Inst) -> bool {
+    i.enc == Enc::EXP
+}
+
+/// Export or global-memory side effect: observable after the wave ends, unlike a VGPR value or an LDS word (LDS
+/// is released with a pixel wave, so a wholly killed wave's LDS writes are unobservable).
+fn side_effect(i: &Inst) -> bool {
+    let n = i.name;
+    match i.enc {
+        Enc::EXP => true,
+        Enc::SMEM => n.starts_with("s_store") || n.starts_with("s_buffer_store") || n.contains("atomic"),
+        Enc::MIMG | Enc::MUBUF | Enc::MTBUF | Enc::FLAT => n.contains("store") || n.contains("atomic"),
+        _ => false,
+    }
+}
+
+/// Explicit SGPR operands a vector instruction reads as numbers (the lane-mask operand of `v_cndmask` /
+/// carry-in forms and implicit EXEC/VCC excluded): a projected mask word there is not its title value.
+fn numeric_sgpr_operands(i: &Inst) -> Vec<u32> {
+    let mut out = vec![];
+    let mut push = |raw: u32| {
+        if let Ok(Src::S(r)) = src9(raw, i.lit()) {
+            out.push(r);
+        }
+    };
+    match i.enc {
+        Enc::VOP1 | Enc::VOP2 | Enc::VOPC => match i.dpp_sdwa() {
+            // SDWA with an SGPR/constant src0 (S0, bit 23) and/or src1 (S1, bit 31)
+            Some((249, w1)) => {
+                if w1 >> 23 & 1 == 1 {
+                    push(w1 & 0xff);
+                }
+                if w1 >> 31 & 1 == 1 && i.enc != Enc::VOP1 {
+                    push((i.w[0] >> 9) & 0xff);
+                }
+            }
+            Some(_) => {}
+            None => push(i.w[0] & 0x1ff),
+        },
+        Enc::VOP3 | Enc::VOP3P => {
+            let mask_src2 = matches!(i.name, "v_cndmask_b32" | "v_addc_u32" | "v_subb_u32" | "v_subbrev_u32" | "v_addc_co_u32" | "v_subb_co_u32" | "v_subbrev_co_u32" | "v_div_fmas_f32" | "v_div_fmas_f64");
+            let lane_ops = matches!(i.name, "v_readlane_b32" | "v_writelane_b32");
+            let op = u32::from(i.op);
+            // operand count: VOPC/VOP2-promoted 2 (carry-in forms 3), VOP1-promoted 1, the accumulating
+            // `v_mac`/`v_fmac` forms read D, not src2 (their src2 field is unused); others per `regs::access`
+            let nsrc = if i.enc == Enc::VOP3 && op < 0x140 && !mask_src2 {
+                2
+            } else if i.enc == Enc::VOP3 && (0x180..0x200).contains(&op) {
+                1
+            } else {
+                3
+            };
+            let acc = access(i);
+            for k in 0..nsrc {
+                if (k == 2 && mask_src2) || lane_ops {
+                    continue;
+                }
+                let raw = i.vop3_src_raw(k);
+                if acc.is_some_and(|a| raw < 128 && a.reads_s(raw)) {
+                    push(raw);
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// Reads other invocations' values or helper-quad state: not lane-local.
+fn cross_lane(i: &Inst) -> Option<&'static str> {
+    if i.dpp_sdwa().is_some_and(|(tag, _)| tag != 249) {
+        return Some("DPP lane exchange");
+    }
+    let n = i.name;
+    if (n.starts_with("image_sample") || n.starts_with("image_gather")) && !crate::wave::derivative_free_sample(n) {
+        return Some("implicit-derivative sample");
+    }
+    if n == "image_get_lod" {
+        return Some("implicit-derivative LOD query");
+    }
+    if matches!(n, "v_readfirstlane_b32" | "ds_swizzle_b32" | "ds_permute_b32" | "ds_bpermute_b32" | "v_mbcnt_lo_u32_b32" | "v_mbcnt_hi_u32_b32" | "s_wqm_b64")
+        || n.starts_with("v_permlane")
+    {
+        return Some("cross-lane operation");
+    }
+    if matches!(n, "v_readlane_b32" | "v_writelane_b32") && crate::wave::spill_slot(i, false).is_none() {
+        return Some("lane exchange");
+    }
+    None
+}
+
+/// Instructions whose SGPR operands select a resource, an address or `m0` state for the whole wave.
+fn uniform_consumer(i: &Inst) -> bool {
+    matches!(i.enc, Enc::MIMG | Enc::MUBUF | Enc::MTBUF | Enc::DS | Enc::FLAT | Enc::SMEM | Enc::VINTRP | Enc::EXP)
+        || i.name.starts_with("v_movrel")
+        || matches!(i.name, "s_sendmsg" | "s_setpc_b64" | "s_swappc_b64" | "s_movrels_b32" | "s_movreld_b32" | "s_movrels_b64" | "s_movreld_b64")
+}
+
+impl Walker<'_> {
+    fn tick(&mut self, idx: usize) -> Result<(), Why> {
+        if self.budget == 0 {
+            return Err((idx, "exec plan exceeded its region search budget".into()));
+        }
+        self.budget -= 1;
+        Ok(())
+    }
+
+    fn fresh_vn(st: &mut St) -> u64 {
+        st.next_vn += 1;
+        st.next_vn
+    }
+
+    fn vn(st: &St, r: u32) -> u64 {
+        st.sv.get(&r).copied().unwrap_or(u64::from(r))
+    }
+
+    fn pair_val(&mut self, st: &mut St, r: u32) -> u32 {
+        let k = pair_key(r);
+        if k == EXEC {
+            return st.exec;
+        }
+        if let Some(&v) = st.pairs.get(&k) {
+            return v;
+        }
+        let v = self.bdd.fresh();
+        st.pairs.insert(k, v);
+        v
+    }
+
+    /// A projected lane mask written to pair `k` (both words carry the identity).
+    fn set_mask(&mut self, st: &mut St, r: u32, v: u32) {
+        let k = pair_key(r);
+        if k == EXEC {
+            st.exec = v;
+        } else {
+            st.pairs.insert(k, v);
+        }
+        st.projected.insert(k);
+        st.words.insert(k, (true, v));
+        st.words.insert(k + 1, (false, v));
+        for w in [k, k + 1] {
+            let x = Self::fresh_vn(st);
+            st.sv.insert(w, x);
+            st.varying.remove(&w);
+        }
+    }
+
+    /// Re-derive whether pair `k` holds one projected mask from its word identities.
+    fn refresh_pair(&mut self, st: &mut St, k: u32) {
+        match (st.words.get(&k).copied(), st.words.get(&(k + 1)).copied()) {
+            (Some((true, a)), Some((false, b))) if a == b => {
+                if k == EXEC {
+                    st.exec = a;
+                } else {
+                    st.pairs.insert(k, a);
+                }
+                st.projected.insert(k);
+            }
+            _ => {
+                st.projected.remove(&k);
+                if k != EXEC {
+                    let f = self.bdd.fresh();
+                    st.pairs.insert(k, f);
+                }
+            }
+        }
+    }
+
+    /// Numeric write of SGPR `r`.
+    fn clobber(&mut self, st: &mut St, r: u32) {
+        let x = Self::fresh_vn(st);
+        st.sv.insert(r, x);
+        st.words.remove(&r);
+        let k = pair_key(r);
+        st.projected.remove(&k);
+        if k != EXEC {
+            let f = self.bdd.fresh();
+            st.pairs.insert(k, f);
+        }
+    }
+
+    fn walk(&mut self, lo: usize, hi: usize, st: &mut St, arm: Arm) -> Result<(), Why> {
+        let mut idx = lo;
+        while idx < hi {
+            self.tick(idx)?;
+            self.plan.arm_of[idx] = arm.id;
+            self.exec_at[idx] = st.exec;
+            let i = &self.ins[idx];
+            if i.name.starts_with("s_cbranch") {
+                idx = self.branch(idx, hi, st, arm)?;
+                continue;
+            }
+            if i.name == "s_branch" {
+                return Err((idx, "s_branch: not the join jump of a properly nested if/else diamond".into()));
+            }
+            self.step(idx, st, arm)?;
+            if self.bdd.blown {
+                return Err((idx, "mask expression BDD exceeded its node cap".into()));
+            }
+            idx += 1;
+        }
+        Ok(())
+    }
+
+    /// (tested source, branch taken when the tested value is nonzero)
+    fn cond(&mut self, idx: usize, st: &mut St) -> Result<(CondSrc, bool), Why> {
+        let i = &self.ins[idx];
+        let (src, jump_nz) = match i.name {
+            "s_cbranch_execz" => (CondSrc::Mask(EXEC), false),
+            "s_cbranch_execnz" => (CondSrc::Mask(EXEC), true),
+            "s_cbranch_vccz" | "s_cbranch_vccnz" => {
+                let nz = i.name == "s_cbranch_vccnz";
+                if st.projected.contains(&VCC) {
+                    (CondSrc::Mask(VCC), nz)
+                } else if !st.words.contains_key(&VCC) && !st.words.contains_key(&(VCC + 1)) {
+                    (CondSrc::Numeric64(VCC), nz)
+                } else {
+                    return Err((idx, format!("{}: VCC holds one word of a lane mask (not a whole mask, not a number)", i.name)));
+                }
+            }
+            "s_cbranch_scc0" | "s_cbranch_scc1" => {
+                let nz = i.name == "s_cbranch_scc1";
+                match st.scc_kind {
+                    Scc::Numeric => (CondSrc::Scc, nz),
+                    Scc::Mask { pair, val } => {
+                        let cur = if pair == EXEC { Some(st.exec) } else { st.projected.contains(&pair).then(|| st.pairs.get(&pair).copied()).flatten() };
+                        if cur != Some(val) {
+                            return Err((idx, format!("{}: SCC is the wave-wide nonzero flag of s{pair}, which no longer holds that mask", i.name)));
+                        }
+                        (CondSrc::Mask(pair), nz)
+                    }
+                    Scc::WaveWide => return Err((idx, format!("{}: SCC is a wave-wide flag (WQM / mask op) without a lane-mask meaning", i.name))),
+                }
+            }
+            other => return Err((idx, format!("{other}: unsupported branch form"))),
+        };
+        Ok((src, jump_nz))
+    }
+
+    fn cond_varying(st: &St, src: CondSrc) -> bool {
+        match src {
+            CondSrc::Mask(_) => true,
+            CondSrc::Numeric64(r) => st.varying.contains(&r) || st.varying.contains(&(r + 1)),
+            CondSrc::Scc => st.varying.contains(&(SCC_BIT as u32)),
+        }
+    }
+
+    fn tail_is_wave_kill(&self, t: usize) -> bool {
+        let all = &self.prog.ins;
+        let mut j = t;
+        let skip = |j: &mut usize| {
+            while *j < all.len() && matches!(all[*j].name, "s_waitcnt" | "s_nop" | "s_waitcnt_vscnt" | "s_waitcnt_vmcnt" | "s_waitcnt_expcnt" | "s_waitcnt_lgkmcnt") {
+                *j += 1;
+            }
+        };
+        skip(&mut j);
+        let Some(m) = all.get(j) else { return false };
+        if !(m.name == "s_mov_b64" && m.enc == Enc::SOP1 && m.sdst7() == EXEC && m.w[0] & 0xff == 128) {
+            return false;
+        }
+        j += 1;
+        skip(&mut j);
+        let Some(e) = all.get(j) else { return false };
+        // EXP: done (bit 11) and valid-mask (bit 12): EXEC = 0 discards every lane, no data is written
+        if !(e.enc == Enc::EXP && e.w[0] >> 11 & 1 == 1 && e.w[0] >> 12 & 1 == 1) {
+            return false;
+        }
+        j += 1;
+        skip(&mut j);
+        all.get(j).is_some_and(|x| x.name == "s_endpgm")
+    }
+
+    fn new_arm(&mut self, parent: Option<u32>) -> u32 {
+        self.plan.arms.push(ArmDef { parent });
+        (self.plan.arms.len() - 1) as u32
+    }
+
+    fn branch(&mut self, idx: usize, hi: usize, st: &mut St, arm: Arm) -> Result<usize, Why> {
+        let i = self.ins[idx];
+        let all = &self.prog.ins;
+        let Some(t) = self.prog.index_of(i.branch_target()) else {
+            return Err((idx, format!("{}: target is not an instruction", i.name)));
+        };
+        if t <= idx {
+            return Err((idx, format!("{}: backward branch (loop) is not a projected region", i.name)));
+        }
+        if let Some(w) = self.wqm {
+            if w.restore != w.expand && idx >= w.save && idx <= w.restore {
+                return Err((idx, "branch inside the fragment exact/whole/exact WQM region".into()));
+            }
+        }
+        let (src, jump_nz) = self.cond(idx, st)?;
+        if t > self.end {
+            // kill exit into the tail past the first s_endpgm
+            let CondSrc::Mask(p) = src else {
+                return Err((idx, format!("{} target is past the first s_endpgm on a non-mask condition", i.name)));
+            };
+            if jump_nz {
+                return Err((idx, format!("{} into the tail is taken on a nonzero mask: the continuation is not the live path", i.name)));
+            }
+            if arm.id.is_some() {
+                return Err((idx, format!("{}: kill exit inside a predicated arm", i.name)));
+            }
+            if !self.tail_is_wave_kill(t) {
+                return Err((idx, format!("{} target is not a forward edge inside the program (a branch into the shader tail past the first s_endpgm skips the final export: no color write, not a no-op)", i.name)));
+            }
+            let m = self.pair_val(st, p);
+            self.kills.insert(idx, m);
+            self.plan.kill_exits.insert(idx);
+            self.plan.preds.remove(&idx);
+            self.plan.erased.remove(&idx);
+            return Ok(idx + 1);
+        }
+        if t > hi {
+            return Err((idx, format!("{}: target leaves the enclosing region (not properly nested)", i.name)));
+        }
+        let diamond = t >= idx + 2 && all[t - 1].name == "s_branch";
+        let (then_end, join) = if diamond {
+            let Some(j) = self.prog.index_of(all[t - 1].branch_target()) else {
+                return Err((t - 1, "s_branch target is not an instruction".into()));
+            };
+            if j < t || j > hi {
+                return Err((t - 1, "s_branch: not the join jump of a properly nested if/else diamond".into()));
+            }
+            (t - 1, j)
+        } else {
+            (t, t)
+        };
+        // 1. erase: a skip on a zero lane mask whose region is a no-op for that mask
+        let mut erase_why = None;
+        if let (CondSrc::Mask(p), false, false) = (src, jump_nz, diamond) {
+            let m = self.pair_val(st, p);
+            let mut s2 = st.clone();
+            match self.walk(idx + 1, t, &mut s2, arm).and_then(|_| self.erase_ok(idx, t, m, st, &mut s2)) {
+                Ok(()) => {
+                    *st = s2;
+                    self.plan.erased.insert(idx);
+                    self.plan.preds.remove(&idx);
+                    return Ok(t);
+                }
+                Err(e) => {
+                    if let Some(t) = self.trace.as_mut() {
+                        t.push(format!("{:#x} {}: not erased: {:#x}: {}", i.pc, i.name, self.ins[e.0].pc, e.1.split(" [not erasable").next().unwrap_or("")));
+                    }
+                    erase_why = Some(e)
+                }
+            }
+        }
+        // 2. predicate
+        let per_lane = arm.per_lane || Self::cond_varying(st, src);
+        let then_if_nonzero = !jump_nz;
+        let p_then = match src {
+            CondSrc::Mask(r) => {
+                let m = self.pair_val(st, r);
+                if then_if_nonzero { m } else { self.bdd.not(m) }
+            }
+            _ => self.bdd.fresh(),
+        };
+        let then_arm = self.new_arm(arm.id);
+        let else_arm = diamond.then(|| self.new_arm(arm.id));
+        let st_b = st.clone();
+        let mut st_t = st_b.clone();
+        let r = self.walk(idx + 1, then_end, &mut st_t, Arm { id: Some(then_arm), per_lane });
+        if let Err((at, why)) = r {
+            let extra = erase_why.map_or(String::new(), |(ea, ew)| {
+                let ew = ew.split(" [not erasable").next().unwrap_or("");
+                format!(" [not erasable either: {:#x}: {ew}]", self.ins[ea].pc)
+            });
+            let why = why.split(" [not erasable").next().unwrap_or("").to_string();
+            return Err((at, format!("{why}{extra}")));
+        }
+        let mut st_e = st_b.clone();
+        if let Some(e) = else_arm {
+            self.plan.arm_of[then_end] = Some(then_arm);
+            self.exec_at[then_end] = st_t.exec;
+            self.walk(t, join, &mut st_e, Arm { id: Some(e), per_lane })?;
+            self.check_linear_classes(&st_b, &st_t, t, join)?;
+        }
+        *st = self.merge(&st_b, &st_t, &st_e, p_then, per_lane);
+        if self.trace.is_some() {
+            let why = erase_why.map_or("not a zero-mask skip".to_string(), |(ea, ew)| format!("{:#x}: {}", self.ins[ea].pc, ew.split(" [not erasable").next().unwrap_or("")));
+            let pc = self.ins[idx].pc;
+            let kind = if per_lane { "per-lane" } else { "uniform" };
+            let shape = if diamond { "diamond" } else { "if" };
+            let line = format!("{pc:#x} {} {src:?} -> {kind} {shape} [{why}]", self.ins[idx].name);
+            self.trace.as_mut().unwrap().push(line);
+        }
+        self.plan.preds.insert(idx, Pred { src, then_if_nonzero, then_arm, else_arm, per_lane });
+        self.plan.erased.remove(&idx);
+        Ok(join)
+    }
+
+    /// The lowering visits THEN before ELSE on linear code, so its static word classification at the ELSE entry is
+    /// the THEN exit's. Refuse when a register the ELSE arm reads changed class (mask word / number) in THEN.
+    fn check_linear_classes(&self, b: &St, t: &St, lo: usize, hi: usize) -> Result<(), Why> {
+        let class = |s: &St, r: u32| s.words.get(&r).map(|w| w.0);
+        // only what the ELSE arm reads before writing it (in instruction order; nested skips execute linearly)
+        let mut wr: u128 = 0;
+        let mut wslots: HashSet<(u32, u32)> = HashSet::new();
+        let mut scc_w = false;
+        for j in lo..hi {
+            let Some(a) = self.acc[j] else { continue };
+            for r in 0..128u32 {
+                if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r) != class(t, r) {
+                    return Err((j, format!("{}: s{r} changes between lane mask and number in the THEN arm and is read in the ELSE arm", self.ins[j].name)));
+                }
+            }
+            if let Some(slot) = crate::wave::spill_slot(&self.ins[j], false) {
+                if self.ins[j].name == "v_readlane_b32" {
+                    if !wslots.contains(&slot) && b.slots.get(&slot).map(|s| s.0) != t.slots.get(&slot).map(|s| s.0) {
+                        return Err((j, "spill slot changes between mask word and number in the THEN arm and is reloaded in the ELSE arm".into()));
+                    }
+                } else {
+                    wslots.insert(slot);
+                }
+            }
+            if a.scc_read && !scc_w && b.scc_kind == Scc::Numeric && t.scc_kind != Scc::Numeric {
+                return Err((j, format!("{}: SCC becomes a wave-wide flag in the THEN arm and is read in the ELSE arm", self.ins[j].name)));
+            }
+            wr |= a.swrite;
+            scc_w |= a.scc_write;
+        }
+        Ok(())
+    }
+
+    fn merge(&mut self, b: &St, t: &St, e: &St, p: u32, per_lane: bool) -> St {
+        let mut out = b.clone();
+        out.next_vn = t.next_vn.max(e.next_vn) + 1;
+        out.exec = self.bdd.sel(p, t.exec, e.exec);
+        // words / masks
+        let regs: BTreeSet<u32> = t.words.keys().chain(e.words.keys()).chain(b.words.keys()).copied().collect();
+        out.words.clear();
+        out.projected.clear();
+        let mut done = HashSet::new();
+        for r in regs {
+            let k = pair_key(r);
+            if !done.insert(k) {
+                continue;
+            }
+            let tp = t.projected.contains(&k);
+            let ep = e.projected.contains(&k);
+            if tp && ep {
+                let tv = if k == EXEC { t.exec } else { t.pairs[&k] };
+                let ev = if k == EXEC { e.exec } else { e.pairs[&k] };
+                let v = if k == EXEC { out.exec } else { self.bdd.sel(p, tv, ev) };
+                if k != EXEC {
+                    out.pairs.insert(k, v);
+                }
+                out.projected.insert(k);
+                out.words.insert(k, (true, v));
+                out.words.insert(k + 1, (false, v));
+            } else {
+                for w in [k, k + 1] {
+                    let (tw, ew) = (t.words.get(&w).copied(), e.words.get(&w).copied());
+                    match (tw, ew) {
+                        (None, None) => {}
+                        (a, c) if a == c => {
+                            out.words.insert(w, a.unwrap());
+                        }
+                        (a, c) => {
+                            // a mask word on one side: neither a number nor a whole mask afterwards
+                            let lo = a.or(c).map_or(true, |x| x.0);
+                            let f = self.bdd.fresh();
+                            out.words.insert(w, (lo, f));
+                        }
+                    }
+                }
+                if k != EXEC {
+                    let f = self.bdd.fresh();
+                    out.pairs.insert(k, f);
+                }
+            }
+        }
+        if !out.projected.contains(&EXEC) {
+            // EXEC is always a whole mask in both arms (only mask ops and compares write it)
+            out.projected.insert(EXEC);
+            out.words.insert(EXEC, (true, out.exec));
+            out.words.insert(EXEC + 1, (false, out.exec));
+        }
+        // SCC
+        if t.scc_kind == e.scc_kind && t.scc == e.scc {
+            out.scc = t.scc;
+            out.scc_kind = t.scc_kind;
+        } else {
+            out.scc = self.bdd.fresh();
+            out.scc_kind = if t.scc_kind == Scc::Numeric && e.scc_kind == Scc::Numeric { Scc::Numeric } else { Scc::WaveWide };
+        }
+        // spill slots
+        let keys: BTreeSet<(u32, u32)> = t.slots.keys().chain(e.slots.keys()).chain(t.slot_vn.keys()).chain(e.slot_vn.keys()).copied().collect();
+        out.slots.clear();
+        for k in keys {
+            match (t.slots.get(&k).copied(), e.slots.get(&k).copied()) {
+                (Some((a, x)), Some((c, y))) if a == c => {
+                    let v = self.bdd.sel(p, x, y);
+                    out.slots.insert(k, (a, v));
+                }
+                (None, None) => {}
+                (a, c) => {
+                    let lo = a.or(c).map_or(true, |x| x.0);
+                    let f = self.bdd.fresh();
+                    out.slots.insert(k, (lo, f));
+                }
+            }
+            let (tv, ev) = (t.slot_vn.get(&k).copied(), e.slot_vn.get(&k).copied());
+            if tv == ev {
+                if let Some(v) = tv {
+                    out.slot_vn.insert(k, v);
+                }
+            } else {
+                let x = Self::fresh_vn(&mut out);
+                out.slot_vn.insert(k, x);
+                if per_lane {
+                    out.vslots.insert(k);
+                }
+            }
+            if t.vslots.contains(&k) || e.vslots.contains(&k) {
+                out.vslots.insert(k);
+            }
+        }
+        // numeric scalars
+        out.varying = t.varying.union(&e.varying).copied().collect();
+        for r in 0..128u32 {
+            let (tv, ev) = (Self::vn(t, r), Self::vn(e, r));
+            if tv == ev {
+                out.sv.insert(r, tv);
+            } else {
+                let x = Self::fresh_vn(&mut out);
+                out.sv.insert(r, x);
+                if per_lane && !out.words.contains_key(&r) {
+                    out.varying.insert(r);
+                }
+            }
+        }
+        if per_lane && (t.scc != e.scc || t.scc_kind != e.scc_kind) {
+            out.varying.insert(SCC_BIT as u32);
+        }
+        for k in 0..out.cover.len() {
+            if t.spill_gen[k] != b.spill_gen[k] || e.spill_gen[k] != b.spill_gen[k] {
+                // a spill write in either arm reaches its physical lane whichever arm a lane takes
+                out.cover[k] = FALSE;
+                out.spill_gen[k] = t.spill_gen[k].max(e.spill_gen[k]) + 1;
+            } else {
+                out.cover[k] = self.bdd.sel(p, t.cover[k], e.cover[k]);
+            }
+        }
+        out
+    }
+
+    /// The `exec::prove` rule for one skip: the region [b+1, t) is a no-op when mask `m` is zero.
+    fn erase_ok(&mut self, b: usize, t: usize, m: u32, bs: &St, ts: &mut St) -> Result<(), Why> {
+        let z = self.bdd.not(m);
+        for j in b + 1..t {
+            if self.effectful[j] {
+                let c = self.bdd.and(z, self.exec_at[j]);
+                if c != FALSE {
+                    return Err((j, format!("{}: executes under an EXEC not implied zero when the skip at {:#x} is taken", self.ins[j].name, self.ins[b].pc)));
+                }
+            }
+        }
+        let mut regs: u128 = 0;
+        let mut scc_w = false;
+        for j in b + 1..t {
+            regs |= self.written[j];
+            scc_w |= self.scc_written[j];
+        }
+        for r in 0..128u32 {
+            if regs >> r & 1 == 0 {
+                continue;
+            }
+            let k = pair_key(r);
+            let tracked = k == EXEC || k == VCC || (k < 105 && (bs.pairs.contains_key(&k) || ts.pairs.contains_key(&k)));
+            if tracked {
+                let (a, c) = if k == EXEC {
+                    (bs.exec, ts.exec)
+                } else {
+                    (bs.pairs.get(&k).copied().unwrap_or(FALSE), ts.pairs.get(&k).copied().unwrap_or(FALSE))
+                };
+                let d = self.bdd.apply(2, a, c);
+                if self.bdd.and(z, d) == FALSE && bs.projected.contains(&k) == ts.projected.contains(&k) {
+                    continue;
+                }
+                if k == EXEC {
+                    return Err((b, format!("EXEC after the skipped region at {:#x} differs from the skipped value", self.ins[t].pc)));
+                }
+            }
+            if Self::vn(bs, r) == Self::vn(ts, r) {
+                continue;
+            }
+            if bit_get(&self.live[t], r as usize) {
+                return Err((b, format!("s{r} is written inside the skip at {:#x} and read afterwards", self.ins[b].pc)));
+            }
+        }
+        if scc_w && bit_get(&self.live[t], SCC_BIT) {
+            return Err((b, format!("SCC is written inside the skip at {:#x} and read afterwards", self.ins[b].pc)));
+        }
+        for id in 129..512usize {
+            let written_here = (b + 1..t).any(|j| bit_get(&self.slot_written[j], id));
+            if written_here && bit_get(&self.live[t], id) {
+                return Err((b, format!("a scalar spill slot is written inside the skip at {:#x} and read afterwards", self.ins[b].pc)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Lane-set cover of the tracked spill banks (see `ExecPlan::covered_banks`). Failures drop the bank only.
+    fn bank_step(&mut self, idx: usize, st: &mut St) {
+        let i = self.ins[idx];
+        for k in 0..self.banks.len() {
+            let bank = self.banks[k];
+            if self.bank_fail.contains(&bank) {
+                continue;
+            }
+            match crate::wave::bank_access(&i, bank) {
+                Ok(None) => {
+                    if i.name == "v_writelane_b32" {
+                        st.cover[k] = FALSE;
+                        st.spill_gen[k] += 1;
+                    }
+                }
+                Ok(Some((reads, full, may_write, cross))) => {
+                    let e = st.exec;
+                    if cross {
+                        self.bank_fail.insert(bank);
+                        continue;
+                    }
+                    if reads {
+                        let nc = self.bdd.not(st.cover[k]);
+                        if self.bdd.and(e, nc) != FALSE {
+                            self.bank_fail.insert(bank);
+                            continue;
+                        }
+                    }
+                    if may_write && full {
+                        st.cover[k] = self.bdd.or(st.cover[k], e);
+                    }
+                }
+                Err(_) => {
+                    self.bank_fail.insert(bank);
+                }
+            }
+        }
+    }
+
+    fn step(&mut self, idx: usize, st: &mut St, arm: Arm) -> Result<(), Why> {
+        if !self.banks.is_empty() {
+            self.bank_step(idx, st);
+        }
+        let i = self.ins[idx];
+        let prog = self.prog;
+        let Some(a) = self.acc[idx] else {
+            return Err((idx, format!("{}: register access not modelled", i.name)));
+        };
+        if arm.id.is_some() && is_exp(&i) {
+            return Err((idx, "export inside a predicated arm".into()));
+        }
+        if arm.per_lane {
+            if let Some(what) = cross_lane(&i) {
+                return Err((idx, format!("{}: {what} inside a per-lane predicated arm (arm effects must be lane-local)", i.name)));
+            }
+        }
+        if uniform_consumer(&i) {
+            for r in 0..128u32 {
+                if r != EXEC && r != EXEC + 1 && a.reads_s(r) && st.varying.contains(&r) {
+                    return Err((idx, format!("{}: wave-uniform operand s{r} differs between invocations (a per-lane predicated arm wrote it)", i.name)));
+                }
+            }
+        }
+        if i.name == "s_wqm_b64" {
+            return self.wqm_step(idx, &i, st, arm);
+        }
+        if let Some((k, dst, x, y)) = decode_op(&i) {
+            let proj = st.projected.clone();
+            if claims(prog, idx, &i, |r| proj.contains(&pair_key(r))) {
+                return self.mask_op(idx, &i, st, k, dst, x, y);
+            }
+        }
+        // a 64-bit mask copied one word at a time
+        if i.name == "s_mov_b32" && i.enc == Enc::SOP1 {
+            let src = i.w[0] & 0xff;
+            if src < 128 {
+                if let Some((lo, v)) = st.words.get(&src).copied() {
+                    let dst = i.sdst7();
+                    if dst >= 105 || (dst % 2 == 0) != lo {
+                        return Err((idx, format!("s_mov_b32: mask word s{src} copied into the other half of s{dst}'s pair")));
+                    }
+                    let vn = Self::vn(st, src);
+                    st.words.insert(dst, (lo, v));
+                    st.sv.insert(dst, vn);
+                    st.varying.remove(&dst);
+                    self.refresh_pair(st, pair_key(dst));
+                    self.written[idx] |= 1u128 << dst;
+                    self.plan.word_copies.insert(idx);
+                    return Ok(());
+                }
+            }
+        }
+        // numeric (unclaimed) scalar instruction: mask words may not be read as numbers
+        if !is_vector(i.enc) && i.enc != Enc::SOPP {
+            for r in 0..128u32 {
+                if a.reads_s(r) && st.words.contains_key(&r) {
+                    return Err((idx, format!("{}: numeric read of projected wave-mask word s{r}", i.name)));
+                }
+            }
+            if a.scc_read && st.scc_kind != Scc::Numeric {
+                return Err((idx, format!("{}: reads SCC that is a wave-wide mask flag", i.name)));
+            }
+        }
+        if matches!(i.name, "v_readlane_b32" | "v_writelane_b32") && crate::wave::spill_slot(&i, false).is_some() {
+            return self.spill_step(idx, &i, st);
+        }
+        if is_vector(i.enc) {
+            for r in numeric_sgpr_operands(&i) {
+                if st.words.contains_key(&r) {
+                    return Err((idx, format!("{}: reads projected wave-mask word s{r} as a number", i.name)));
+                }
+            }
+            if !matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOPC | Enc::VOP3 | Enc::VOP3P) {
+                for r in 0..126u32 {
+                    if a.reads_s(r) && st.words.contains_key(&r) {
+                        return Err((idx, format!("{}: memory/export operand s{r} is a projected wave-mask word", i.name)));
+                    }
+                }
+            }
+        }
+        if is_vector(i.enc) {
+            if a.swrite != 0 {
+                if matches!(i.name, "v_readlane_b32" | "v_readfirstlane_b32") {
+                    return Err((idx, format!("{}: lane read into an SGPR (cross-lane exchange)", i.name)));
+                }
+                let r = a.swrite.trailing_zeros();
+                let f = self.bdd.fresh();
+                let m = self.bdd.and(st.exec, f);
+                self.set_mask(st, r, m);
+                self.written[idx] |= a.swrite;
+            }
+            if i.name.starts_with("v_cmpx") {
+                let f = self.bdd.fresh();
+                let e = self.bdd.and(st.exec, f);
+                self.set_mask(st, EXEC, e);
+                self.written[idx] |= 3u128 << EXEC;
+            }
+            self.effectful[idx] = !is_cmp(i.name);
+            self.side[idx] = side_effect(&i);
+            return Ok(());
+        }
+        // SALU / SMEM numeric
+        if a.writes_s(EXEC) || a.writes_s(EXEC + 1) {
+            return Err((idx, format!("{}: numeric write to EXEC (not a lane-mask operation)", i.name)));
+        }
+        self.side[idx] = side_effect(&i);
+        let src_varying = (0..128u32).any(|r| a.reads_s(r) && st.varying.contains(&r)) || (a.scc_read && st.varying.contains(&(SCC_BIT as u32)));
+        let vn = match (i.name, i.enc) {
+            ("s_mov_b32", Enc::SOP1) => match src9(i.w[0] & 0xff, i.lit()).ok() {
+                Some(Src::S(rs)) => Some(Self::vn(st, rs)),
+                Some(Src::K(k, _)) => Some(CONST_VN | u64::from(k)),
+                _ => None,
+            },
+            ("s_movk_i32", Enc::SOPK) => Some(CONST_VN | u64::from(i.simm16() as u16 as i16 as i32 as u32)),
+            _ => None,
+        };
+        for r in 0..128u32 {
+            if a.writes_s(r) {
+                self.written[idx] |= 1u128 << r;
+                self.clobber(st, r);
+                if let Some(v) = vn {
+                    st.sv.insert(r, v);
+                }
+                if src_varying {
+                    st.varying.insert(r);
+                } else {
+                    st.varying.remove(&r);
+                }
+            }
+        }
+        if a.scc_write {
+            st.scc = self.bdd.fresh();
+            st.scc_kind = Scc::Numeric;
+            self.scc_written[idx] = true;
+            if src_varying {
+                st.varying.insert(SCC_BIT as u32);
+            } else {
+                st.varying.remove(&(SCC_BIT as u32));
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mask_op(&mut self, idx: usize, i: &Inst, st: &mut St, k: Kind, dst: u32, x: Option<Opnd>, y: Option<Opnd>) -> Result<(), Why> {
+        let get = |o: Option<Opnd>, w: &mut Self, st: &mut St| -> Result<u32, Why> {
+            match o {
+                Some(Opnd::Pair(r)) if st.projected.contains(&pair_key(r)) => Ok(w.pair_val(st, r)),
+                Some(Opnd::Pair(r)) => Err((idx, format!("{}: operand s{r} is not a proven projected mask", i.name))),
+                Some(Opnd::Const(c)) => Ok(if c { TRUE } else { FALSE }),
+                None => Ok(FALSE),
+            }
+        };
+        let xa = get(x, self, st)?;
+        let yb = get(y, self, st)?;
+        if k == Kind::CSelect && st.scc_kind != Scc::Numeric {
+            return Err((idx, format!("{}: selects on SCC that is a wave-wide mask flag", i.name)));
+        }
+        let (ex, sc) = (st.exec, st.scc);
+        let out = eval(&mut self.bdd, k, xa, yb, ex, sc);
+        self.set_mask(st, dst, out.dst);
+        self.written[idx] |= 3u128 << pair_key(dst);
+        if let Some(e) = out.exec {
+            self.set_mask(st, EXEC, e);
+            self.written[idx] |= 3u128 << EXEC;
+        }
+        if writes_scc(k) {
+            st.scc = self.bdd.fresh();
+            st.scc_kind = match out.exec {
+                Some(e) => Scc::Mask { pair: EXEC, val: e },
+                None if pair_key(dst) == EXEC => Scc::Mask { pair: EXEC, val: out.dst },
+                None => Scc::Mask { pair: pair_key(dst), val: out.dst },
+            };
+            st.varying.remove(&(SCC_BIT as u32));
+            self.scc_written[idx] = true;
+        }
+        if let Some(w) = self.wqm {
+            if (idx > w.save && idx < w.restore && (dst == EXEC || matches!(k, Kind::Save(_)) || [x, y].contains(&Some(Opnd::Pair(EXEC)))))
+                || (idx < w.restore && idx != w.save && (dst == EXEC || matches!(k, Kind::Save(_))))
+            {
+                return Err((idx, "mask op touches EXEC inside the fragment WQM region".into()));
+            }
+        }
+        Ok(())
+    }
+
+    fn wqm_step(&mut self, idx: usize, i: &Inst, st: &mut St, arm: Arm) -> Result<(), Why> {
+        let Some(w) = self.wqm else {
+            return Err((idx, "s_wqm_b64 outside the single proven exact/whole/exact region".into()));
+        };
+        if arm.id.is_some() {
+            return Err((idx, "s_wqm_b64 inside a predicated arm".into()));
+        }
+        let src = i.w[0] & 255;
+        let d = i.sdst7();
+        let from_entry = if src == EXEC { st.exec == self.e0 } else { st.projected.contains(&pair_key(src)) && self.pair_val(st, src) == self.e0 };
+        if w.restore == w.expand {
+            if from_entry || idx == w.expand {
+                if idx == w.expand && !from_entry {
+                    return Err((idx, "s_wqm_b64 of a mask that is not the entry EXEC".into()));
+                }
+                self.set_mask(st, d, TRUE);
+            } else {
+                // whole-quad expansion of a narrowed live mask: the quad OR of the lane bits
+                let sv = if src == EXEC {
+                    st.exec
+                } else if st.projected.contains(&pair_key(src)) && src == pair_key(src) {
+                    self.pair_val(st, src)
+                } else {
+                    return Err((idx, format!("s_wqm_b64 of s{src}, which is not a proven projected mask")));
+                };
+                let f = self.bdd.fresh();
+                let v = self.bdd.or(sv, f);
+                self.set_mask(st, d, v);
+                self.plan.quad_any.insert(idx);
+            }
+            self.written[idx] |= 3u128 << pair_key(d);
+        } else if idx == w.expand {
+            if !from_entry {
+                return Err((idx, "s_wqm_b64 of a mask that is not the entry EXEC".into()));
+            }
+            let f = self.bdd.fresh();
+            let e = self.bdd.or(st.exec, f);
+            self.set_mask(st, EXEC, e);
+            self.written[idx] |= 3u128 << EXEC;
+        } else {
+            return Err((idx, "second s_wqm_b64 in an exact/whole/exact region".into()));
+        }
+        self.scc_written[idx] = true;
+        st.scc = self.bdd.fresh();
+        st.scc_kind = Scc::WaveWide;
+        Ok(())
+    }
+
+    fn spill_step(&mut self, idx: usize, i: &Inst, st: &mut St) -> Result<(), Why> {
+        let (bank, lane) = crate::wave::spill_slot(i, false).unwrap_or((0, 0));
+        if i.name == "v_writelane_b32" {
+            match src9(i.vop3_src_raw(0), i.lit()).ok() {
+                Some(Src::S(r)) if r < 128 => {
+                    match st.words.get(&r).copied() {
+                        Some(w) => {
+                            st.slots.insert((bank, lane), w);
+                        }
+                        None => {
+                            st.slots.remove(&(bank, lane));
+                        }
+                    }
+                    let v = Self::vn(st, r);
+                    st.slot_vn.insert((bank, lane), v);
+                    if st.varying.contains(&r) {
+                        st.vslots.insert((bank, lane));
+                    } else {
+                        st.vslots.remove(&(bank, lane));
+                    }
+                }
+                Some(Src::K(k, _)) => {
+                    st.slots.remove(&(bank, lane));
+                    st.slot_vn.insert((bank, lane), CONST_VN | u64::from(k));
+                    st.vslots.remove(&(bank, lane));
+                }
+                _ => {
+                    st.slots.remove(&(bank, lane));
+                    let x = Self::fresh_vn(st);
+                    st.slot_vn.insert((bank, lane), x);
+                    st.vslots.remove(&(bank, lane));
+                }
+            }
+        } else {
+            let dst = i.w[0] & 0xff;
+            match st.slots.get(&(bank, lane)).copied() {
+                Some((lo, v)) => {
+                    if dst >= 105 || (dst % 2 == 0) != lo {
+                        return Err((idx, "mask spill word reloaded into an unpaired register".into()));
+                    }
+                    st.words.insert(dst, (lo, v));
+                    let x = st.slot_vn.get(&(bank, lane)).copied().unwrap_or_else(|| Self::fresh_vn(st));
+                    st.sv.insert(dst, x);
+                    st.varying.remove(&dst);
+                    self.refresh_pair(st, pair_key(dst));
+                }
+                None => {
+                    self.clobber(st, dst);
+                    if let Some(x) = st.slot_vn.get(&(bank, lane)).copied() {
+                        st.sv.insert(dst, x);
+                    }
+                    if st.vslots.contains(&(bank, lane)) {
+                        st.varying.insert(dst);
+                    } else {
+                        st.varying.remove(&dst);
+                    }
+                }
+            }
+            self.written[idx] |= 3u128 << pair_key(dst);
+        }
+        self.slot_written[idx] = self.eff[idx].writes;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::decode_program_general;
+
+    fn prog(words: &[u32]) -> Program {
+        decode_program_general(&words.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>()).unwrap()
+    }
+
+    fn plan(words: &[u32]) -> Result<ExecPlan, Why> {
+        let p = prog(words);
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        build(&p, end, None)
+    }
+
+    const CMP_VCC: [u32; 2] = [0x7c02_00ff, 0x3f80_0000]; // v_cmp_lt_f32 vcc, 1.0, v0
+    const END: u32 = 0xbf81_0000;
+
+    /// v_cmp vcc; s_cbranch_vccz ELSE; v_mov v1, 0; s_mov s5, 1; s_branch JOIN; ELSE: v_mov v1, 1; s_mov s5, 0;
+    /// JOIN: v_mov v2, s5 (lane-local read of the per-invocation flag); s_endpgm
+    fn diamond(join_read: u32) -> Vec<u32> {
+        vec![CMP_VCC[0], CMP_VCC[1], 0xbf86_0003, 0x7e02_0280, 0xbe85_0381, 0xbf82_0002, 0x7e02_0281, 0xbe85_0380, join_read, END]
+    }
+
+    #[test]
+    fn wave_any_diamond_is_predicated_per_lane() {
+        let pl = plan(&diamond(0x7e04_0205)).expect("diamond predicated");
+        let p = pl.preds.get(&1).expect("branch at index 1 predicated");
+        assert!(p.per_lane && p.else_arm.is_some() && p.then_if_nonzero);
+        assert_eq!(pl.arm_of[2], Some(p.then_arm));
+        assert_eq!(pl.arm_of[5], p.else_arm);
+        assert_eq!(pl.arm_of[7], None);
+    }
+
+    #[test]
+    fn per_lane_arm_flag_may_not_select_a_resource() {
+        // JOIN: s_load_dword s2, s[4:5], 0 -- wait: the flag s5 is a wave-uniform SMEM base word
+        let mut w = diamond(0xf400_0082);
+        w.insert(9, 0xfa00_0000);
+        let err = plan(&w).unwrap_err();
+        assert!(err.1.contains("wave-uniform operand s5"), "{err:?}");
+    }
+
+    #[test]
+    fn cross_lane_op_in_a_per_lane_arm_is_refused() {
+        // THEN arm: v_mov_b32 v1, v0 quad_perm (DPP16) instead of v_mov v1, 0
+        let w = vec![CMP_VCC[0], CMP_VCC[1], 0xbf86_0002, 0x7e02_02fa, 0xff00_e400, 0x7e02_0281, END];
+        let err = plan(&w).unwrap_err();
+        assert!(err.1.contains("lane-local"), "{err:?}");
+    }
+
+    #[test]
+    fn uniform_scc_diamond_is_not_per_lane() {
+        // s_cmp_eq_u32 s0, 0; s_cbranch_scc0 ELSE; v_mov v1, 0; s_branch JOIN; ELSE: v_mov v1, 1; JOIN: s_endpgm
+        let w = vec![0xbf06_8000, 0xbf84_0002, 0x7e02_0280, 0xbf82_0001, 0x7e02_0281, END];
+        let pl = plan(&w).unwrap();
+        let p = pl.preds[&1];
+        assert!(!p.per_lane && p.src == CondSrc::Scc && p.else_arm.is_some());
+    }
+
+    #[test]
+    fn speculative_vccz_skip_is_predicated() {
+        // v_cmp vcc; s_cbranch_vccz +1; v_mov v1, 0 (unpredicated: not erasable); s_endpgm
+        let pl = plan(&[CMP_VCC[0], CMP_VCC[1], 0xbf86_0001, 0x7e02_0280, END]).unwrap();
+        assert!(pl.preds[&1].per_lane && pl.preds[&1].else_arm.is_none());
+    }
+
+    const KILL: [u32; 12] = [
+        0xbe84_047e, // s_mov_b64 s[4:5], exec
+        0x7c02_00ff, 0x3f80_0000, // v_cmp_lt_f32 vcc, 1.0, v0
+        0x8a84_6a04, // s_andn2_b64 s[4:5], s[4:5], vcc
+        0xbf84_0004, // s_cbranch_scc0 TAIL
+        0xbefe_0404, // s_mov_b64 exec, s[4:5]
+        0xf800_1801, 0x0000_0000, // exp mrt0 v0 done vm
+        END,
+        0xbefe_0480, // TAIL: s_mov_b64 exec, 0
+        0xf800_1890, 0x0000_0000, // exp null done vm
+    ];
+
+    #[test]
+    fn wave_kill_exit_is_erased_when_the_live_mask_guards_the_export() {
+        let mut w = KILL.to_vec();
+        w.push(END);
+        let pl = plan(&w).unwrap();
+        assert!(pl.kill_exits.contains(&3), "{pl:?}");
+    }
+
+    #[test]
+    fn wave_kill_exit_with_an_unguarded_export_is_refused() {
+        let mut w = KILL.to_vec();
+        w.push(END);
+        w[5] = 0xbf80_0000; // s_nop instead of the EXEC := live restore: the export runs under the old EXEC
+        let err = plan(&w).unwrap_err();
+        assert!(err.1.contains("kill exit"), "{err:?}");
+    }
+
+    #[test]
+    fn split_mask_copy_keeps_the_pair_projected() {
+        // v_cmp vcc; s_mov_b32 s7, vcc_hi; s_mov_b32 s6, vcc_lo; s_and_saveexec_b64 s[8:9], s[6:7];
+        // s_cbranch_execz +1; v_mov v0, 0; s_endpgm
+        let pl = plan(&[CMP_VCC[0], CMP_VCC[1], 0xbe87_036b, 0xbe86_036a, 0xbe88_2406, 0xbf88_0001, 0x7e00_0280, END]).unwrap();
+        assert_eq!(pl.word_copies.len(), 2);
+        assert!(pl.erased.contains(&4));
+        // a numeric use of the copied word is refused
+        let err = plan(&[CMP_VCC[0], CMP_VCC[1], 0xbe86_036a, 0x8100_8106, 0xbf88_0000, END]).unwrap_err();
+        assert!(err.1.contains("numeric read"), "{err:?}");
+    }
+
+}
