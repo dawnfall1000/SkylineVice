@@ -12,6 +12,10 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::{collections::BTreeMap, sync::Arc};
 
+#[path = "startup_row180_billboard_blas.rs"]
+mod billboard_blas;
+use billboard_blas::{BillboardBlasInput, PositionStream};
+
 const PE: usize = 0x10000;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -407,6 +411,10 @@ struct Publication {
     _upload_value: u64,
     _generation: u64,
     guest: usize,
+    /// Immutable authored bytes of the BB4/BB32 lanes, kept for the native BLAS
+    /// input (r32-y3). The upload is a one-way snapshot, so this is the only
+    /// CPU copy once the stock builder's temporary source is gone.
+    cpu: Option<Arc<[u8]>>,
 }
 
 #[derive(Default)]
@@ -420,9 +428,21 @@ pub(crate) struct G2Owners {
     billboards: BTreeMap<(usize, usize), BillboardBank>,
     layouts: BTreeMap<(usize, usize), BillboardLayout>,
     finalized: BTreeMap<(usize, usize), u64>,
+    /// Decoded native BLAS input per billboard cell, or the decoder refusal.
+    blas: BTreeMap<(usize, usize), std::result::Result<BillboardBlasInput, String>>,
 }
 
 impl G2Owners {
+    /// Native BLAS input for BB4 / BB32 (`cell`), valid from the finalizer
+    /// (035095D4/035095E0) until retirement (0699E640/0699E677).
+    pub(crate) fn billboard_blas_input(&self, image: usize, cell: usize) -> Result<&BillboardBlasInput> {
+        match self.blas.get(&(image, cell)) {
+            Some(Ok(input)) => Ok(input),
+            Some(Err(why)) => anyhow::bail!("billboard BLAS input refused: {why}"),
+            None => anyhow::bail!("billboard cell {cell:#x} has no finalized native geometry"),
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.roots.is_empty()
             && self.uploader.is_none()
@@ -436,6 +456,7 @@ impl G2Owners {
         self.uploader = None;
         self.layouts.clear();
         self.finalized.clear();
+        self.blas.clear();
         for (_, owner) in std::mem::take(&mut self.billboards) {
             owner.retire();
         }
@@ -507,6 +528,7 @@ impl G2Owners {
                 _upload_value: value,
                 _generation: generation,
                 guest: recipe.guest,
+                cpu: (matches!(recipe.cell, BB4 | BB32) && len <= 0x1_0000).then(|| Arc::from(bytes)),
             },
         );
         eprintln!(
@@ -1548,7 +1570,47 @@ fn finalize_billboard(g: Guest, cell: usize, bank: &mut G2Owners) -> Result<u32>
     // compiling Sony fetch programs / additional split-regime console streams.
     // No dispatch is implied: the draw callsites remain guarded.
     bank.finalized.insert(k, vertex._generation);
+    let decoded = decode_billboard_blas(g.image, cell, bank);
+    bank.blas.insert(k, decoded);
     Ok(NATIVE)
+}
+
+/// Engine-meaning decode of the finalized shell: the position stream of the
+/// original packed layout and the 16-bit index lane become canonical BLAS
+/// input. A decoder refusal is stored, not raised, so it only stops the RT
+/// consumer (06401496), never the raster finalizer.
+fn decode_billboard_blas(
+    image: usize,
+    cell: usize,
+    bank: &G2Owners,
+) -> std::result::Result<BillboardBlasInput, String> {
+    let k = (image, cell);
+    let run = || -> Result<BillboardBlasInput> {
+        let layout = bank.layouts.get(&k).context("no packed layout")?;
+        let vertex = bank.roots.get(&(image, cell, 0)).context("no vertex root")?;
+        let index = bank.roots.get(&(image, cell, 1)).context("no index root")?;
+        let vbytes = vertex.cpu.as_deref().context("vertex bytes not retained")?;
+        let ibytes = index.cpu.as_deref().context("index bytes not retained")?;
+        let flags = u32::from_le_bytes(layout.bytes[0x138..0x13c].try_into()?);
+        let stream = if flags & 1 == 0 {
+            let s = layout.streams.first().context("packed layout has no stream")?;
+            PositionStream { format: 0, offset: s.offset as usize, stride: s._stride as usize }
+        } else {
+            let s = layout
+                .streams
+                .iter()
+                .find(|s| s._selector == 0)
+                .context("split layout has no slot-0 position stream")?;
+            PositionStream {
+                format: s._format_code,
+                offset: s.offset as usize,
+                stride: s._stride as usize,
+            }
+        };
+        let (logical, indices) = if cell == BB4 { (4, 6) } else { (32, 48) };
+        billboard_blas::build(vertex._generation, vbytes, ibytes, stream, logical, indices)
+    };
+    run().map_err(|e| format!("{e:#}"))
 }
 
 fn billboard_geometry_edge(g: Guest, site: usize, bank: &G2Owners) -> Result<Option<u32>> {
@@ -1578,8 +1640,22 @@ fn billboard_geometry_edge(g: Guest, site: usize, bank: &G2Owners) -> Result<Opt
                 read::<usize>(g.pe(cell)) == shell && read::<usize>(root.guest) == 0,
                 "G2 {role} at {site:#x} has a stale or mixed geometry owner for {cell:#x}"
             );
+            let blas = if site == 0x06401496 {
+                match bank.billboard_blas_input(g.image, cell) {
+                    Ok(input) => format!(
+                        "; native BLAS input ready ({} positions, {} triangles, generation {}), \
+                         RT scene registry not wired at 064019E5",
+                        input.positions.len(),
+                        input.triangles.len(),
+                        input.generation
+                    ),
+                    Err(why) => format!("; {why:#}"),
+                }
+            } else {
+                String::new()
+            };
             anyhow::bail!(
-                "G2 {role} at {site:#x} needs a native consumer: shell {shell:#x}, cell {cell:#x}, \
+                "G2 {role} at {site:#x} needs a native consumer{blas}: shell {shell:#x}, cell {cell:#x}, \
                  ctx/caller RBX {:#x}, RSI {:#x}, RDX {:#x}, RCX {:#x}, R8 {:#x}, generation {}",
                 g.rbx, g.rsi(), g.rdx(), g.rcx(), g.r8(), root._generation,
             );
@@ -1649,6 +1725,7 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
     if matches!(cell, BB4 | BB32) && retire {
         bank.finalized.remove(&(g.image, cell));
         bank.layouts.remove(&(g.image, cell));
+        bank.blas.remove(&(g.image, cell));
         for lane in 0..=1 {
             if let Some(owner) = bank.roots.get(&(g.image, cell, lane)) {
                 ensure!(
