@@ -40,7 +40,7 @@
 //!
 //! Also modelled here: the whole-quad re-expansion `s_wqm_b64 exec, m` of a narrowed live mask (lowered as the quad
 //! OR of the lane bits), and 64-bit mask copies split into two `s_mov_b32` word moves (word identity per mask).
-use super::{Alg, Bdd, Bits, FALSE, Kind, Opnd, SCC_BIT, TRUE, WqmSpan, bit_get, claims, decode_op, effects, eval, is_cmp, is_vector, liveness, pair_key, writes_scc};
+use super::{Alg, Bdd, Bits, FALSE, Kind, Opnd, kind, SCC_BIT, TRUE, WqmSpan, bit_get, claims, decode_op, effects, eval, is_cmp, is_vector, liveness, pair_key, writes_scc};
 use crate::ctx::{EXEC, VCC};
 use crate::decode::{Enc, Inst, Program, Src, src9};
 use crate::regs::{Access, access};
@@ -119,6 +119,10 @@ pub(crate) struct ExecPlan {
     /// own iteration) and the back edge is never taken (EXEC is proven empty there), so the body is straight-line
     /// code: no SPIR-V loop is emitted and the back edge lowers to nothing (it is also listed in `erased`).
     pub waterfall_once: BTreeMap<usize, usize>,
+    /// r52-v6: instructions whose scalar operands the walk read as numbers with no projected mask word among them,
+    /// on every path that reaches them (flow-sensitive `St::words`). The lowering tracks mask words in program
+    /// order; it may read such an operand as the number it holds (see `Ctx::s`).
+    pub numeric_ok: BTreeSet<usize>,
 }
 
 /// A per-lane loop `[header ..= back]`.
@@ -621,6 +625,22 @@ fn numeric_sgpr_operands(i: &Inst) -> Vec<u32> {
         _ => {}
     }
     out
+}
+
+/// r52-v6: instruction `i` reads SGPR `r` only as a number: an explicit numeric operand of a vector instruction that
+/// has no lane-mask operand, or a scalar instruction that is not lane-mask algebra / a branch.
+fn numeric_only_read(i: &Inst, r: u32) -> bool {
+    if r >= 104 {
+        return false;
+    }
+    if is_vector(i.enc) {
+        let mask_reader = matches!(
+            i.name,
+            "v_cndmask_b32" | "v_addc_u32" | "v_subb_u32" | "v_subbrev_u32" | "v_addc_co_u32" | "v_subb_co_u32" | "v_subbrev_co_u32" | "v_div_fmas_f32" | "v_div_fmas_f64" | "v_readlane_b32" | "v_writelane_b32"
+        );
+        return !mask_reader && matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOPC | Enc::VOP3 | Enc::VOP3P) && numeric_sgpr_operands(i).contains(&r);
+    }
+    !matches!(i.enc, Enc::SOPP) && kind(i.name).is_none() && !i.name.starts_with("s_wqm") && !i.name.starts_with("s_cmp")
 }
 
 /// Reads other invocations' values or helper-quad state: not lane-local.
@@ -1632,6 +1652,12 @@ impl Walker<'_> {
         for j in lo..hi {
             let Some(a) = self.acc[j] else { continue };
             for r in 0..128u32 {
+                // r52-v6: a number at the ELSE entry that THEN turned into a mask word is fine where ELSE reads it only
+                // as a number: the walk proves that read (`numeric_ok`) and THEN's predicated mask store kept the
+                // number in every ELSE invocation (`Ctx::store_projected_mask` selects on the arm)
+                if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r).is_none() && class(t, r).is_some() && numeric_only_read(&self.ins[j], r) {
+                    continue;
+                }
                 if a.reads_s(r) && wr >> r & 1 == 0 && class(b, r) != class(t, r) {
                     return Err((j, format!("{}: s{r} changes between lane mask and number in the THEN arm and is read in the ELSE arm", self.ins[j].name)));
                 }
@@ -1987,6 +2013,7 @@ impl Walker<'_> {
             if a.scc_read && st.scc_kind != Scc::Numeric {
                 return Err((idx, format!("{}: reads SCC that is a wave-wide mask flag", i.name)));
             }
+            self.plan.numeric_ok.insert(idx);
         }
         if matches!(i.name, "v_readlane_b32" | "v_writelane_b32") && crate::wave::spill_slot(&i, self.wave32).is_some() {
             return self.spill_step(idx, &i, st);
@@ -2004,6 +2031,7 @@ impl Walker<'_> {
                     }
                 }
             }
+            self.plan.numeric_ok.insert(idx);
         }
         if i.name == "v_readfirstlane_b32" && !waterfall_head && uniform_head {
             // proven wave-uniform scalarization (`wave::uniform` or the walk's uniform VGPR set): a non-varying
@@ -2123,12 +2151,15 @@ impl Walker<'_> {
                 None => Ok(FALSE),
             }
         };
-        let xa = get(x, self, st)?;
-        let yb = get(y, self, st)?;
+        // r52-v6: strictly inside the exact/whole/exact region EXEC is the whole-quad mask, 1 in every invocation
+        // (`Ctx::in_whole_region`); a read of it there is that constant (a write is still refused below)
+        let whole = !self.wave32 && self.wqm.is_some_and(|w| idx > w.expand && idx < w.restore);
+        let xa = if whole && x == Some(Opnd::Pair(EXEC)) { TRUE } else { get(x, self, st)? };
+        let yb = if whole && y == Some(Opnd::Pair(EXEC)) { TRUE } else { get(y, self, st)? };
         if k == Kind::CSelect && st.scc_kind != Scc::Numeric {
             return Err((idx, format!("{}: selects on SCC that is a wave-wide mask flag", i.name)));
         }
-        let (ex, sc) = (st.exec, st.scc);
+        let (ex, sc) = (if whole { TRUE } else { st.exec }, st.scc);
         let out = eval(&mut self.bdd, k, xa, yb, ex, sc);
         self.set_mask(st, dst, out.dst);
         self.written[idx] |= 3u128 << pair_key(dst);
@@ -2147,7 +2178,8 @@ impl Walker<'_> {
             self.scc_written[idx] = true;
         }
         if let Some(w) = self.wqm {
-            if (idx > w.save && idx < w.restore && (dst == EXEC || matches!(k, Kind::Save(_)) || [x, y].contains(&Some(Opnd::Pair(EXEC)))))
+            let reads_exec = [x, y].contains(&Some(Opnd::Pair(EXEC))) && !whole;
+            if (idx > w.save && idx < w.restore && (dst == EXEC || matches!(k, Kind::Save(_)) || reads_exec))
                 || (idx < w.restore && idx != w.save && (dst == EXEC || matches!(k, Kind::Save(_))))
             {
                 return Err((idx, "mask op touches EXEC inside the fragment WQM region".into()));

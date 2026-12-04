@@ -191,7 +191,9 @@ impl<'a> Ctx<'a> {
         if r == NULL {
             return self.b.ku(0);
         }
-        if self.projection.words.contains(&r) {
+        // r52-v6: `projection.words` is the program-order view; the EXEC walk's flow-sensitive view decides
+        // (every path reaching this instruction last wrote `r` as a number, so its register holds that number)
+        if self.projection.words.contains(&r) && !self.exec_plan().is_some_and(|p| p.numeric_ok.contains(&self.cur)) {
             self.projection_failure(format!("numeric read of projected wave-mask word s{r}"));
         }
         self.load_s_raw(r)
@@ -393,12 +395,20 @@ impl<'a> Ctx<'a> {
     /// the proven shape. Returns true (and records the failure) in that case.
     pub(crate) fn wqm_hazard(&mut self, idx: usize, writes_exec: bool, reads_exec: bool) -> bool {
         let Some(w) = self.projection.plan.as_ref().and_then(|p| p.wqm) else { return false };
-        let inside = (w.expand + 1..w.restore).contains(&idx);
-        if (writes_exec && idx < w.restore) || (reads_exec && inside) {
+        // r52-v6: a read of EXEC inside the strict whole-quad region is the whole-quad EXEC, 1 in every invocation
+        // (`lane_active` there); the caller substitutes it (`in_whole_region`). Only a write is a hazard.
+        let _ = reads_exec;
+        if writes_exec && idx < w.restore {
             self.projection_failure("mask op touches EXEC inside the fragment WQM region");
             return true;
         }
         false
+    }
+
+    /// r52-v6: strictly inside the exact/whole/exact region (after the expansion, before the restore): the title
+    /// EXEC is the whole-quad mask, 1 in every Vulkan invocation of a launched quad (helpers included).
+    pub(crate) fn in_whole_region(&self, idx: usize) -> bool {
+        self.projection.plan.as_ref().and_then(|p| p.wqm).is_some_and(|w| (w.expand + 1..w.restore).contains(&idx))
     }
 
     pub(crate) fn erase_exec_skips(&self) -> bool {
