@@ -195,7 +195,9 @@ impl<'a> Ctx<'a> {
         if r == NULL {
             return self.b.ku(0);
         }
-        if self.projection.words.contains(&r) {
+        // r52-v6: `projection.words` is the program-order view; the EXEC walk's flow-sensitive view decides
+        // (every path reaching this instruction last wrote `r` as a number, so its register holds that number)
+        if self.projection.words.contains(&r) && !self.exec_plan().is_some_and(|p| p.numeric_ok.contains(&self.cur)) {
             self.projection_failure(format!("numeric read of projected wave-mask word s{r}"));
         }
         self.load_s_raw(r)
@@ -340,6 +342,12 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    pub(crate) fn projection_failure_at(&mut self, idx: usize, why: impl Into<String>) {
+        if self.projection.bad.is_none() {
+            self.projection.bad = Some((idx, why.into()));
+        }
+    }
+
     pub(crate) fn verify_wave_projection(&self) -> Result<()> {
         if let Some((idx, why)) = &self.projection.bad {
             return Err(self.unsupported(*idx, format!("Wave64 partition not proven: {why}")));
@@ -397,12 +405,20 @@ impl<'a> Ctx<'a> {
     /// the proven shape. Returns true (and records the failure) in that case.
     pub(crate) fn wqm_hazard(&mut self, idx: usize, writes_exec: bool, reads_exec: bool) -> bool {
         let Some(w) = self.projection.plan.as_ref().and_then(|p| p.wqm) else { return false };
-        let inside = (w.expand + 1..w.restore).contains(&idx);
-        if (writes_exec && idx < w.restore) || (reads_exec && inside) {
+        // r52-v6: a read of EXEC inside the strict whole-quad region is the whole-quad EXEC, 1 in every invocation
+        // (`lane_active` there); the caller substitutes it (`in_whole_region`). Only a write is a hazard.
+        let _ = reads_exec;
+        if writes_exec && idx < w.restore {
             self.projection_failure("mask op touches EXEC inside the fragment WQM region");
             return true;
         }
         false
+    }
+
+    /// r52-v6: strictly inside the exact/whole/exact region (after the expansion, before the restore): the title
+    /// EXEC is the whole-quad mask, 1 in every Vulkan invocation of a launched quad (helpers included).
+    pub(crate) fn in_whole_region(&self, idx: usize) -> bool {
+        self.projection.plan.as_ref().and_then(|p| p.wqm).is_some_and(|w| (w.expand + 1..w.restore).contains(&idx))
     }
 
     pub(crate) fn erase_exec_skips(&self) -> bool {
@@ -432,6 +448,7 @@ impl<'a> Ctx<'a> {
         let back_edge = plan.back_edges.get(&idx).copied();
         let back_def = back_edge.and_then(|h| plan.loops.get(&h).copied());
         let mask_test = plan.mask_tests.contains(&idx);
+
         self.arm = None;
         if idx > end {
             // the kill-exit tail past the first s_endpgm: proven equivalent to continuing (`exec::plan`)
@@ -713,7 +730,10 @@ impl<'a> Ctx<'a> {
         if !self.projects_wave() || (self.wave32 && !self.has_wave32_wqm()) {
             return false;
         }
-        let kind = if self.projection.bits.contains(&r) {
+        // r52-v6: or the EXEC walk proved the low word of a projected mask is spilled here (`ExecPlan::mask_spills`;
+        // the pair's high word may hold an unrelated number meanwhile)
+        let walked_lo = !self.wave32 && self.exec_plan().is_some_and(|p| p.walked && p.mask_spills.contains(&self.cur));
+        let kind = if self.projection.bits.contains(&r) || walked_lo {
             SpillWord::Lo
         } else if !self.wave32 && r > 0 && r % 2 == 1 && (self.projection.bits.contains(&(r - 1)) || (self.exec_plan().is_some() && self.projection.words.contains(&r))) {
             // r38-e1: also the high word of a mask whose low half is not (yet) paired (identity proven in
@@ -805,7 +825,9 @@ impl<'a> Ctx<'a> {
     /// u32 0/1: this lane's bit of SGPR pair `pair`.
     pub fn mask_bit(&mut self, pair: u32) -> u32 {
         if self.projects_wave() {
-            if !self.projection.bits.contains(&pair) {
+            // r52-v6: or the EXEC walk proved this mask op's operands projected on every path (`ExecPlan::mask_ops`)
+            let walked = self.exec_plan().is_some_and(|p| p.walked && p.mask_ops.contains(&self.cur));
+            if !self.projection.bits.contains(&pair) && !walked {
                 self.projection_failure(format!("s{pair} is not a proven projected mask"));
             }
             return self.load_s_raw(pair);

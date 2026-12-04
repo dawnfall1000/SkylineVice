@@ -7,13 +7,14 @@
 //! console does with them. So the ballot can never be *dropped* on its own authority.
 //!
 //! What can be proven here:
-//! * [`analyze`] classifies every `s_quadmask` of a pixel program: the compare that feeds it, and whether
+//! * [`analyze`] classifies every `s_quadmask` of a pixel program (r51 t3: any SGPR mask source written by a
+//!   VOPC or VOP3 `v_cmp_eq_u32`, any SGPR ballot destination): the compare that feeds it, and whether
 //!   the result reaches *only* S# dword 3 of `_a` samples (a sink-only dataflow proof; any other consumer
 //!   refuses the chain).
 //! * A chain whose compare is `v_cmp_eq_u32 vcc, 1, v` of `v = v_bfe_u32(ancillary, 8, 1)` is `SampleId & 1`.
 //!   With one rasterization sample the hardware SampleId is 0, so the ballot is 0 and the reserved bits are
 //!   0 (S# dword 3 equals the base S#). [`erase_single_sample`] rewrites exactly that chain to the value it
-//!   has at one sample (`s_mov vcc, 0`), keeping every pc; it is only correct under that contract, so the
+//!   has at one sample (compare and quadmask both become `s_mov _, 0`), keeping every pc; it is only correct under that contract, so the
 //!   caller records [`SINGLE_SAMPLE_CONTRACT`] and the host must not bind the variant to a multisampled
 //!   target. Every other chain (float compares etc.) stays refused: their meaning is unknown.
 use crate::decode::{Enc, Inst, Program, Src, decode_program_general, src9};
@@ -54,6 +55,10 @@ pub struct Chain {
     /// with the EXEC planner's lane sets (the retail if/else that extracts in place in one arm and from the
     /// untouched entry register in the other, water_shading_surface_detail PS 1-6865).
     pub earlier_writes: Vec<usize>,
+    /// Source SGPR of the quadmask (the compare's lane mask: vcc for VOPC, the VOP3 SGPR destination otherwise).
+    pub mask_reg: u32,
+    /// Destination SGPR of the quadmask (the ballot word).
+    pub ballot_reg: u32,
 }
 
 fn src_reg(raw: u32) -> Option<u32> {
@@ -82,7 +87,7 @@ pub fn analyze(prog: &Program, ena: u32) -> Vec<Chain> {
         if !matches!(i.name, "s_quadmask_b32" | "s_quadmask_b64") {
             continue;
         }
-        let mut chain = Chain { quadmask: q, cmp: None, sinks: vec![], class: Class::SampleIdParity, extract: None, earlier_writes: vec![] };
+        let mut chain = Chain { quadmask: q, cmp: None, sinks: vec![], class: Class::SampleIdParity, extract: None, earlier_writes: vec![], mask_reg: VCC_LO, ballot_reg: VCC_LO };
         if let Err(why) = classify(prog, q, anc, &targets, &backward, &mut chain) {
             chain.class = Class::Refused(why);
         }
@@ -99,25 +104,38 @@ fn classify(
     if backward.iter().any(|&(t, b)| t <= qi.pc && qi.pc <= b) {
         return Err("quadmask inside a loop".into());
     }
-    // quadmask vcc, vcc
-    if qi.sdst7() != VCC_LO || src_reg(qi.w[0] & 0xff) != Some(VCC_LO) {
-        return Err(format!("{} does not read and write vcc (src {:#x}, dst s{})", qi.name, qi.w[0] & 0xff, qi.sdst7()));
+    // quadmask D, X: X is the compare's lane mask (VOPC vcc, or the VOP3 compare's SGPR destination; r51 t3: the
+    // retail `v_cmp_eq_u32 s[12:13], 1, v` / `s_quadmask_b64 vcc, s[12:13]` and `s_quadmask_b64 s0, s0` forms)
+    if qi.name != "s_quadmask_b64" {
+        return Err("single-sample rewrite requires the proven Wave64 compare/ballot pair".into());
     }
-    // ---- producer: last vcc write before the quadmask
+    let width = 2u32;
+    let Some(x) = src_reg(qi.w[0] & 0xff).filter(|&x| x < VCC_LO || x == VCC_LO) else {
+        return Err(format!("{} source {:#x} is not an SGPR/vcc mask", qi.name, qi.w[0] & 0xff));
+    };
+    if width == 2 && x % 2 != 0 {
+        return Err(format!("{} source s{x} is not an aligned SGPR pair", qi.name));
+    }
+    let d = qi.sdst7();
+    if !(d < VCC_LO || d == VCC_LO) || (width == 2 && d % 2 != 0) {
+        return Err(format!("{} destination s{d} is not an aligned SGPR/vcc", qi.name));
+    }
+    chain.mask_reg = x;
+    chain.ballot_reg = d;
+    // ---- producer: last write of any source bit before the quadmask. Readers of X in between are allowed: the
+    // erasure writes X with the exact single-sample compare result (0 in every lane), not a stale value.
     let acc = |i: &Inst| regs::access(i).ok_or_else(|| format!("register model does not know {} at {:#x}", i.name, i.pc));
-    let vcc_bits = 3u128 << VCC_LO;
+    let x_bits = ((1u128 << width) - 1) << x;
+    let d_bits = ((1u128 << width) - 1) << d;
     let mut cmp = None;
     for j in (0..q).rev() {
         let a = acc(&ins[j])?;
-        if a.swrite & vcc_bits != 0 {
+        if a.swrite & x_bits != 0 {
             cmp = Some(j);
             break;
         }
-        if a.sread & vcc_bits != 0 {
-            return Err(format!("vcc read at {:#x} between the compare and the quadmask", ins[j].pc));
-        }
     }
-    let Some(c) = cmp else { return Err("no vcc producer before the quadmask".into()) };
+    let Some(c) = cmp else { return Err("no mask producer before the quadmask".into()) };
     let ci = &ins[c];
     let straight = |from: usize, to: usize| -> bool {
         // no branch and no branch target strictly inside (from, to]
@@ -126,10 +144,36 @@ fn classify(
     if !straight(c, q) {
         return Err("control flow between the compare and the quadmask".into());
     }
-    if ci.enc != Enc::VOPC || ci.name != "v_cmp_eq_u32" || ci.w[0] & 0x1ff != 129 || ci.nw != 1 {
-        return Err(format!("quad ballot of {} at {:#x}, not `v_cmp_eq_u32 vcc, 1, v`: meaning of the per-quad bit unknown", ci.name, ci.pc));
+    if acc(ci)?.swrite & x_bits != x_bits {
+        return Err(format!("{} at {:#x} writes only part of the quadmask source s{x}", ci.name, ci.pc));
     }
-    let vn = (ci.w[0] >> 9) & 0xff;
+    let vn = if ci.enc == Enc::VOPC && x == VCC_LO && ci.name == "v_cmp_eq_u32" && ci.w[0] & 0x1ff == 129 && ci.nw == 1 {
+        (ci.w[0] >> 9) & 0xff
+    } else if ci.enc == Enc::VOPC && ci.name == "v_cmp_eq_u32" && ci.w[0] & 0x1ff == 249 && ci.nw == 2 {
+        // SDWA VOPC (gfx10: SRC0[7:0], SDST[14:8], SD[15], SRC0_SEL[18:16], SRC0_SEXT/NEG/ABS[21:19], S0[23],
+        // SRC1_SEL[26:24], SRC1_SEXT/NEG/ABS[29:27], S1[31]): retail `v_cmp_eq_u32_sdwa s[12:13], 1, v8` with
+        // both selects DWORD and no modifiers is the plain compare with an SGPR destination.
+        let d = ci.w[1];
+        let sdst = if (d >> 15) & 1 == 1 { (d >> 8) & 0x7f } else { VCC_LO };
+        let plain = (d >> 16) & 7 == 6 && (d >> 19) & 7 == 0 && (d >> 24) & 7 == 6 && (d >> 27) & 7 == 0 && (d >> 31) & 1 == 0;
+        if !(plain && sdst == x && (d >> 23) & 1 == 1 && d & 0xff == 129) {
+            return Err(format!("quad ballot of SDWA {} at {:#x} (sdwa {d:#010x}), not `v_cmp_eq_u32 s, 1, v` with DWORD selects", ci.name, ci.pc));
+        }
+        (ci.w[0] >> 9) & 0xff
+    } else if ci.enc == Enc::VOP3
+        && ci.name == "v_cmp_eq_u32"
+        && ci.w[0] & 0xff == x
+        && (ci.w[0] >> 8) & 0xff == 0 // abs, opsel, clamp
+        && (ci.w[1] >> 29) & 7 == 0 // neg
+        && ci.nw == 2
+    {
+        match (ci.vop3_src_raw(0), ci.vop3_src_raw(1)) {
+            (129, v) | (v, 129) if (256..512).contains(&v) => v - 256,
+            _ => return Err(format!("quad ballot of {} at {:#x}, not `v_cmp_eq_u32 s, 1, v`: meaning of the per-quad bit unknown", ci.name, ci.pc)),
+        }
+    } else {
+        return Err(format!("quad ballot of {} at {:#x}, not `v_cmp_eq_u32 vcc, 1, v`: meaning of the per-quad bit unknown", ci.name, ci.pc));
+    };
     let Some(anc) = anc else { return Err("pixel ancillary VGPR not enabled".into()) };
     // ---- vn = v_bfe_u32(ancillary, 8, 1)
     let mut bfe = None;
@@ -185,7 +229,7 @@ fn classify(
         }
     };
     if q + 1 < ins.len() {
-        merge(&mut state, &mut work, q + 1, (vcc_bits, true));
+        merge(&mut state, &mut work, q + 1, (d_bits, true));
     }
     let mut sinks = BTreeSet::new();
     while let Some(k) = work.pop() {
@@ -235,7 +279,7 @@ fn classify(
                 _ => return Err(format!("{} at {:#x} consumes the ballot numerically", i.name, i.pc)),
             }
         }
-        if is_branch(i) && i.name.contains("vcc") && taint & vcc_bits != 0 {
+        if is_branch(i) && i.name.contains("vcc") && taint & (3u128 << VCC_LO) != 0 {
             return Err(format!("{} at {:#x} branches on the ballot register vcc", i.name, i.pc));
         }
         taint &= !a.swrite;
@@ -372,7 +416,10 @@ fn full_vgpr_write(i: &Inst, reg: u32) -> bool {
     if i.dpp_sdwa().is_some_and(|(tag, _)| tag == 249) {
         return false;
     }
-    let half = ["_f16", "_i16", "_u16", "_b16"].iter().any(|t| i.name.contains(t)) && !i.name.starts_with("v_pk_");
+    // `v_pk_*` and the `v_cvt_pk*` packing conversions (r51-t3: `v_cvt_pkrtz_f16_f32`) write both halves
+    let half = ["_f16", "_i16", "_u16", "_b16"].iter().any(|t| i.name.contains(t))
+        && !i.name.starts_with("v_pk_")
+        && !regs::PACK_FULL_WRITE.contains(&i.name);
     !half && !i.name.starts_with("v_interp_")
 }
 
@@ -399,11 +446,21 @@ pub fn erase_single_sample(prog: &mut Program, ena: u32) -> Result<usize> {
     }
     for c in &chains {
         let (cmp, q) = (c.cmp.unwrap_or(c.quadmask), c.quadmask);
-        let nop = mk(&[0xbf80_0000], prog.ins[cmp].pc)?;
         let (op, name) = if prog.ins[q].name == "s_quadmask_b64" { (4, "s_mov_b64") } else { (3, "s_mov_b32") };
-        let mov = mk(&[0xbe80_0000 | (VCC_LO << 16) | (op << 8) | 128], prog.ins[q].pc)?;
+        // The compare becomes its exact single-sample value (every enabled lane compares SampleId 0 against 1, and
+        // a compare writes 0 for disabled lanes: the whole mask is 0): `s_mov X, 0`, so readers of X before or
+        // after the quadmask see the value they see at one sample. The byte length is kept so every following pc
+        // is unchanged: inline 0 for a VOPC (4 bytes), a literal 0 for an SDWA/VOP3 compare (8 bytes).
+        let x = c.mask_reg;
+        let repl = if prog.ins[cmp].nw == 2 {
+            mk(&[0xbe80_0000 | (x << 16) | (op << 8) | 255, 0], prog.ins[cmp].pc)?
+        } else {
+            mk(&[0xbe80_0000 | (x << 16) | (op << 8) | 128], prog.ins[cmp].pc)?
+        };
+        debug_assert_eq!(repl.nw, prog.ins[cmp].nw);
+        let mov = mk(&[0xbe80_0000 | (c.ballot_reg << 16) | (op << 8) | 128], prog.ins[q].pc)?;
         debug_assert_eq!(mov.name, name);
-        prog.ins[cmp] = nop;
+        prog.ins[cmp] = repl;
         prog.ins[q] = mov;
     }
     // Earlier writers of the ancillary VGPR: prove on the rewritten program that no invocation enabled at the
@@ -450,6 +507,42 @@ mod tests {
         let m = mk(&[0xbe80_0000 | (106 << 16) | (4 << 8) | 128], 4).unwrap();
         assert_eq!((m.name, m.pc, m.sdst7()), ("s_mov_b64", 4, 106));
         assert_eq!(mk(&[0xbe80_0000 | (106 << 16) | (3 << 8) | 128], 0).unwrap().name, "s_mov_b32");
+    }
+
+    /// r51-t3: retail `v_cmp_eq_u32_sdwa s[12:13], 1, v0` (DWORD selects) feeding `s_quadmask_b64 vcc, s[12:13]`
+    /// (postfx_footage PS 1-423 and 56 siblings): the mask source is an SGPR pair, the compare becomes
+    /// `s_mov_b64 s[12:13], 0` with a literal (same 8 bytes) and the quadmask `s_mov_b64 vcc, 0`.
+    #[test]
+    fn sdwa_compare_into_an_sgpr_mask_is_a_sample_id_chain() {
+        let ws = [
+            0xd548_0000, 0x0205_1102, // v_bfe_u32 v0, v2 (ancillary at ena 0x2002), 8, 1
+            0x7d84_00f9, 0x0686_8c81, // v_cmp_eq_u32_sdwa s[12:13], 1, v0
+            0xbe80_0000 | (106 << 16) | (0x2d << 8) | 12, // s_quadmask_b64 vcc, s[12:13]
+            0x87ea_8c6a, // s_lshl_b32 vcc_lo, vcc_lo, 12
+            0x830b_6a0b, // s_or_b32 s11, s11, vcc_lo
+            0xf080_0709, 0x0040_0000, // image_sample_a v[0:2], v0, s[0:7], s[8:11]
+            0xbf81_0000,
+        ];
+        let p = words(&ws);
+        let c = analyze(&p, 0x2002);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].class, Class::SampleIdParity, "{c:?}");
+        assert_eq!((c[0].mask_reg, c[0].ballot_reg), (12, 106));
+        let mut q = words(&ws);
+        assert_eq!(erase_single_sample(&mut q, 0x2002).unwrap(), 1);
+        assert_eq!((q.ins[1].name, q.ins[1].nw, q.ins[1].sdst7(), q.ins[1].lit()), ("s_mov_b64", 2, 12, Some(0)));
+        assert_eq!((q.ins[2].name, q.ins[2].sdst7()), ("s_mov_b64", 106));
+    }
+
+    /// r51-t3: `v_cvt_pkrtz_f16_f32` writes the whole destination dword (PS 1-414 reuses the ancillary VGPR as its
+    /// destination); the register model must not report a read of it.
+    #[test]
+    fn pack_conversion_does_not_read_its_destination() {
+        let p = words(&[0x5e04_0903, 0xbf81_0000]); // v_cvt_pkrtz_f16_f32 v2, v3, v4
+        assert_eq!(p.ins[0].name, "v_cvt_pkrtz_f16_f32");
+        let a = regs::access(&p.ins[0]).unwrap();
+        assert!(a.writes_v(2) && !a.reads_v(2) && a.reads_v(3) && a.reads_v(4));
+        assert!(full_vgpr_write(&p.ins[0], 2));
     }
 
     #[test]

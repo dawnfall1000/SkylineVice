@@ -320,6 +320,16 @@ pub struct Lowered {
 }
 
 impl Lowered {
+    /// Check the enabled device features before creating a pipeline from a quad-loop fragment variant.
+    pub fn check_quad_control(&self, quad_control: bool, maximal_reconvergence: bool) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.requires_fragment_quad_control || (quad_control && maximal_reconvergence),
+            "{}: fragment quad loops require shaderQuadControl and shaderMaximalReconvergence (enabled: {quad_control}, {maximal_reconvergence})",
+            self.key,
+        );
+        Ok(())
+    }
+
     /// Host bind check for the r49-p3 contract: a variant lowered with `Options::single_sample_adjust_ballot` that
     /// erased an adjust ballot (`single_sample_contract`) may only be bound to a pipeline whose
     /// `rasterizationSamples` is 1 (SampleId == 0, so the erased `SampleId & 1` quad ballot is 0). Call it where the
