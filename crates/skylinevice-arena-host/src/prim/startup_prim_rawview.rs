@@ -521,6 +521,34 @@ fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: Ro
     let recipe = Recipe::read(recipe_at)?; // clamped in place by stock
     let geometry = RootGeometry::read(root)?;
     let shape = shape(image, geometry, recipe)?;
+    publish_shape(image, view, root, recipe, shape, backing)
+}
+
+/// Native root owner of `root`, if any (the resolvers registered with this module).
+pub(crate) fn native_root(image: usize, root: usize) -> Result<Option<RootBacking>> {
+    resolve_root(image, root)
+}
+
+/// Drop the native view of `view` without touching guest memory (r41-h1 pool-view retirement).
+pub(crate) fn forget(image: usize, view: usize) -> bool {
+    registry().map(|mut reg| reg.views.remove(&(image, view)).is_some()).unwrap_or(false)
+}
+
+/// Publish a view whose geometry another primitive owner derived from its own stock encoder
+/// (`startup_prim_poolviews`: `025D1FC0` / `025D21D0`). Same record contract and device-limit
+/// handling as the `0135E150` arm; `STATUS_FAILURE` when the range leaves the backing.
+pub(crate) fn publish_shape(
+    image: usize,
+    view: usize,
+    root: usize,
+    recipe: Recipe,
+    shape: ViewShape,
+    backing: RootBacking,
+) -> Result<u32> {
+    ensure!(
+        guest_view_matches(image, view, root)?,
+        "view record {view:#x} does not match its raw-view contract"
+    );
     let end = shape
         .offset
         .checked_add(shape.range)
@@ -573,8 +601,10 @@ fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: Ro
 fn retire(image: usize, view: usize) -> Result<u32> {
     // 08521AA0 is shared by raw and texture deferred views.
     let texture = crate::startup_prim_textureview_late::retire(image, view);
+    // 01BCBAB0 also releases the slot of a reused 025D1EF0/025D2050 record (pool-view owner).
+    let pool = crate::startup_prim_poolviews::retire(image, view)?;
     let raw = registry()?.views.remove(&(image, view)).is_some();
-    Ok(if raw || texture { STATUS_NATIVE } else { STATUS_STOCK })
+    Ok(if raw || texture || pool { STATUS_NATIVE } else { STATUS_STOCK })
 }
 
 fn status(op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {

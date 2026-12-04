@@ -191,6 +191,7 @@ from installers.prim.attach_ps5_seeded_uniform import EXPORTS as SEEDED_UNIFORM,
 from installers.prim.attach_ps5_seeded_uniform_guards import install_seeded_uniform_guards
 from installers.prim.attach_ps5_grid_roots import EXPORTS as GRID_ROOTS, install_grid_roots
 from installers.prim.attach_ps5_rawview_pool import EXPORTS as RAWVIEW_POOL, install_rawview_pool
+from installers.prim.attach_ps5_prim_poolviews import EXPORTS as PRIM_POOLVIEWS, install_prim_poolviews
 from installers.prim.attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
@@ -638,7 +639,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + TRANSIENT_TRANSITION + ROW252_PLACEMENT + TRANSIENT_A9_AA + TRANSIENT_B2_B5 + TRANSIENT_POSTFX + DECORATION_MODE
         # Primitive owners: appended last so earlier IAT ordinals are unchanged.
         + PRIM_VIEWLISTS + UI_SHADER_FUSE + PRIM_TEXTUREVIEW + PRIM_TYPEDGRID + PRIM_RAWVIEW + PRIM_KEYEDTARGET + PRIM_KEYEDEXTRA + PRIM_KEYEDROOT + POSTGROUP
-        + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS + CRENDERER_INIT
+        + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC + RAWVIEW_POOL + PRIM_POOLVIEWS + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS + CRENDERER_INIT
         + FRAME_COMPLETION + CMD_RECORDERS + ROW180_TAIL_A + ROW180_C26 + ROW180_C26_PLANNER + ROW180_C09 + ROW180_NEXT + ROW180_NEXT2 + ROW180_RECIPE_EFFECTS + ROW180_PASSTABLES
         + PRIM_BINDREADERS + READER_CHOKES + READER_DEFERRED + TOOLKIT_OPS + POSTGROUP_SITES + POSTGROUP_MAP + POSTGROUP_P6 + AMBIENT_COMPUTE + READER_DRAWS + SCENE_RETIRE + TERRAIN_COPY + TERRAIN_COMPUTE + COLOR_PICKER + ROW180_TAIL + ROW180_C08_LANES + ROW180_C08_TRIPLE + ROW180_C08_POST + ROW180_WEATHERING3 + EFFECT_REGISTRY + EFFECT_PARAMS
         + MENU_EMITTERS
@@ -5054,6 +5055,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_prim_keyedroot(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_rawview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r41-h1: legacy-pool buffer-view encoders 025D1FC0/025D21D0 (entry cuts, nobody anchors them).
+    install_prim_poolviews(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

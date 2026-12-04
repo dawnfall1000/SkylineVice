@@ -269,6 +269,8 @@ mod startup_grid_sampled;
 mod startup_texel_views;
 #[path = "prim/startup_rawview_pool.rs"]
 mod startup_rawview_pool;
+#[path = "prim/startup_prim_poolviews.rs"]
+mod startup_prim_poolviews;
 #[path = "sched/startup_row180_next4.rs"]
 mod startup_row180_next4;
 #[path = "sched/startup_row180_p5_shadowzcm.rs"]
