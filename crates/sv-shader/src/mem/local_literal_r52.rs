@@ -83,7 +83,8 @@ mod tests {
         let mov = [0x7e00_02ff, 0x013f];
         assert_eq!(vgpr_literal(&prog(&mov), 1, 0), Some(0x013f));
         assert_eq!(
-            vgpr_literal(&prog(&[mov[0], mov[1], 0xbefe_0080]), 2, 0),
+            // s_mov_b32 exec_lo, 0 (SOP1 op 3); op 0 does not decode on gfx10.
+            vgpr_literal(&prog(&[mov[0], mov[1], 0xbefe_0380]), 2, 0),
             None
         );
         assert_eq!(
