@@ -3,6 +3,10 @@
 
 use std::fmt;
 
+mod meshlet_bank;
+use meshlet_bank::split_meshlet_page;
+pub use meshlet_bank::{decode_meshlet_bank, AssetMeshlet};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResourceKind {
     Drawable,
@@ -105,6 +109,16 @@ fn buffer_page<'a>(meta: &[u8], phys: &'a [u8], descriptor: usize) -> Result<&'a
 /// bounds the tightly packed eight-byte records in the witnessed page layout.
 /// The result is drawable-local, before a PSR slot transform or skinning.
 pub fn decode_quant24_page(page: &[u8]) -> Result<Vec<[f32; 3]>> {
+    decode_quant24(page, f32::mul_add)
+}
+
+/// The unskinned cascade vertex stages use legacy `v_mad_f32`, not fused FMA,
+/// for dequantization. Keep the product rounding before the bias addition.
+pub fn decode_quant24_cascade_page(page: &[u8]) -> Result<Vec<[f32; 3]>> {
+    decode_quant24(page, |scale, quant, bias| scale * quant + bias)
+}
+
+fn decode_quant24(page: &[u8], dequantize: impl Fn(f32, f32, f32) -> f32) -> Result<Vec<[f32; 3]>> {
     let decl = at(page, 0, 0x60)?;
     let header = word(decl, 0)?;
     if header as u8 != 0x42 {
@@ -142,7 +156,7 @@ pub fn decode_quant24_page(page: &[u8]) -> Result<Vec<[f32; 3]>> {
         let lo = word(data, i)?;
         let hi = word(data, i + 4)?;
         let quant = [lo >> 8, (hi & 0xffff) << 8 | (lo & 0xff), hi >> 16];
-        let pos = lanes.map(|j| scale[j].mul_add(quant[j] as f32, bias[j]));
+        let pos = lanes.map(|j| dequantize(scale[j], quant[j] as f32, bias[j]));
         if pos.iter().any(|x| !x.is_finite()) {
             return Err(RasterError::Invalid("non-finite decoded position"));
         }
@@ -154,30 +168,11 @@ pub fn decode_quant24_page(page: &[u8]) -> Result<Vec<[f32; 3]>> {
 /// Expand the shader-mesh IB while preserving serialized primitive ordinal and
 /// corner order. This does not select baked primitives or infer winding policy.
 pub fn decode_meshlet_page(page: &[u8], vertices: usize) -> Result<Vec<[u32; 3]>> {
-    let mode = word(page, 0)?;
-    if mode & 0xfffe_0000 != 0x8000_0000 {
-        return Err(RasterError::Invalid("unsupported shader-mesh header flags"));
-    }
-    let meshlet_count = (mode & 0x1ffff) as usize;
-    let triangle_count = word(page, 4)? as usize;
-    let remap_count = word(page, 8)? as usize;
-    if meshlet_count == 0 || meshlet_count > 1 << 11 || triangle_count == 0 || remap_count == 0 {
-        return Err(RasterError::Invalid("shader-mesh counts"));
-    }
-    let headers = at(page, 12, meshlet_count * 16)?;
-    let tri_offset = 12 + headers.len();
-    let tri_bytes = triangle_count
-        .checked_mul(4)
-        .ok_or(RasterError::Truncated)?;
-    let tokens = at(page, tri_offset, tri_bytes)?;
-    let remap = at(
-        page,
-        tri_offset
-            .checked_add(tri_bytes)
-            .ok_or(RasterError::Truncated)?,
-        remap_count.checked_mul(2).ok_or(RasterError::Truncated)?,
-    )?;
-    let mut triangles = Vec::with_capacity(triangle_count);
+    let page = split_meshlet_page(page)?;
+    let (headers, tokens, remap) = (page.headers, page.tokens, page.remap);
+    let meshlet_count = headers.len() / 16;
+    let remap_count = remap.len() / 2;
+    let mut triangles = Vec::with_capacity(tokens.len() / 4);
     for off in (0..tokens.len()).step_by(4) {
         let token = word(tokens, off)?;
         let meshlet = (token >> 21) as usize;
