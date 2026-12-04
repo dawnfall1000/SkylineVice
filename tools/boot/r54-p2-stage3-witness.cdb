@@ -1,0 +1,22 @@
+$$ Standalone r54-p2 trace fragment. Load AFTER retail is mapped, before title entry.
+$$ Uses t0 as the trace gate (0 before 0449C70B, 1 after, 2 at entry release, 3 at tick release). Do not combine with r25/r53-w1.
+$$ These are observation-only breakpoints. Do not set or clear any guest byte/event.
+r @$t0=0
+bp4700 retail+0x044ac70b "r @$t0=1; .printf \"R54P2 join_return tid=%x\\n\", @$tid; bc 4700; gc"
+bp4701 retail+0x044ac820 ".printf \"R54P2 mode_dispatch tid=%x root=%p mode=%x\\n\", @$tid, @rdi, @esi; bc 4701; gc"
+bp4702 retail+0x0556d182 ".if (@$t0 = 1) { .printf \"R54P2 mode2_owner tid=%x owner=%p\\n\", @$tid, poi(retail+0x0dcfcde8); bc 4702 }; gc"
+bp4703 retail+0x044ad29e ".printf \"R54P2 tail_enter tid=%x\\n\", @$tid; bc 4703; gc"
+bp4704 retail+0x044ad2a3 ".printf \"R54P2 tail_return tid=%x renderer_mode=%x f4=%x f5=%x\\n\", @$tid, dwo(retail+0x0afbd5f0), by(retail+0x0afbd5f4), by(retail+0x0afbd5f5); bc 4704; gc"
+bp4705 retail+0x044a8850 ".if ($vvalid(@rax+0x1b3,1)) { .printf \"R54P2 stage3_enter tid=%x owner=%p owner_1b3=%x f4=%x f5=%x\\n\", @$tid, @rax, by(@rax+0x1b3), by(retail+0x0afbd5f4), by(retail+0x0afbd5f5) } .else { .printf \"R54P2 stage3_enter tid=%x unreadable_owner=%p\\n\", @$tid, @rax }; bc 4705; gc"
+bp4706 retail+0x01858c99 ".printf \"R54P2 first_stage3_tick tid=%x app=%p requested=%x f4=%x f5=%x owner=%p\\n\", @$tid, @rdi, wo(@rdi+0x12), by(retail+0x0afbd5f4), by(retail+0x0afbd5f5), poi(retail+0x0dcfcde8); .if ($vvalid(poi(retail+0x0dcfcde8)+0x1b3,1)) { .printf \"R54P2 first_stage3_owner tid=%x owner_1b3=%x\\n\", @$tid, by(poi(retail+0x0dcfcde8)+0x1b3) }; bc 4706; gc"
+bp4707 retail+0x01858cd7 ".printf \"R54P2 tick_wait tid=%x evf=%p bits=%I64x mode=%x f4=%x f5=%x\\n\", @$tid, @rdi, @rsi, @edx, by(retail+0x0afbd5f4), by(retail+0x0afbd5f5); bc 4707; gc"
+bp4708 retail+0x0114c262 ".if (@$t0 > 1) { .printf \"R54P2 callback_signal tid=%x phase=%x evf=%p bits=%I64x f4=%x f5=%x\\n\", @$tid, @$t0, @rdi, @rsi, by(retail+0x0afbd5f4), by(retail+0x0afbd5f5); .if (@$t0 = 3) { bc 4708 }; r @$t0=1 }; gc"
+bp4709 retail+0x01858cdc ".printf \"R54P2 wait_return tid=%x status=%x\\n\", @$tid, @eax; bc 4709; gc"
+bp4710 retail+0x01858d4e ".printf \"R54P2 publish_4 tid=%x app=%p prev_requested=%x\\n\", @$tid, @rax, wo(@rax+0x12); bc 4710; gc"
+bp4711 retail+0x044a88df ".printf \"R54P2 restart_2 tid=%x app=%p prev_requested=%x\\n\", @$tid, @rbx, wo(@rbx+0x12); bc 4711; gc"
+bp4712 retail+0x01858d73 ".printf \"R54P2 first_normal_tick tid=%x f4=%x f5=%x\\n\", @$tid, by(retail+0x0afbd5f4), by(retail+0x0afbd5f5); bc 4712; gc"
+bp4713 retail+0x044a889f ".printf \"R54P2 entry_wait tid=%x evf=%p bits=%I64x mode=%x\\n\", @$tid, @rdi, @rsi, @edx; bc 4713; gc"
+bp4714 retail+0x0556d30c ".printf \"R54P2 mode16_clear_owner tid=%x owner=%p prev_1b3=%x\\n\", @$tid, @rdi, by(@rdi+0x1b3); bc 4714; gc"
+bp4715 retail+0x01858ccb "r @$t0=3; .printf \"R54P2 tick_release_hold tid=%x\\n\", @$tid; bc 4715; gc"
+bp4716 retail+0x044a887f "r @$t0=2; .printf \"R54P2 entry_release_hold tid=%x\\n\", @$tid; bc 4716; gc"
+.echo R54P2_BREAKPOINTS_READY
