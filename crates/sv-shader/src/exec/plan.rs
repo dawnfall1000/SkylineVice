@@ -2194,6 +2194,9 @@ impl Walker<'_> {
                 st.varying.insert(SCC_BIT as u32);
             } else {
                 st.varying.remove(&(SCC_BIT as u32));
+                // r52-v6: a numeric SCC of scalars no per-lane arm wrote is the same bit in every invocation (as a
+                // numeric branch condition is, `branch`); `s_cselect_b64 m, exec, 0` of it is then a uniform mask
+                self.mark_uniform_atom(st.scc);
             }
         }
         Ok(())
