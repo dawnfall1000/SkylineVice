@@ -227,6 +227,7 @@ impl Tables {
         }
         tables.check(required)?;
         tables.check_slots(slots)?;
+        tables.check_water_readers(name)?;
         Ok(tables)
     }
 
@@ -275,6 +276,67 @@ impl Tables {
                 ensure!(
                     self.pairs.get(start + v).is_some_and(|&p| p != 0),
                     "configuration recipe requires a graphics pass: {hash:08x} variation {v} is not graphics"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Retail water producers index the selected technique's pass range without
+    /// checking its selector for the 0xff miss sentinel or checking its extent.
+    /// Validate the publication once, before either registry can cache it. This
+    /// is CPU table compatibility, not admission to a draw or compute recorder.
+    fn check_water_readers(&self, name: &str) -> Result<()> {
+        let requirements: &[(u32, usize)] = match name {
+            // 02530357: v44 and 0299A890/A8F7: v27/v39 read +C78. The ring
+            // also reads v14 byte 5 through +C70/+C60, not the graphics table.
+            "ShallowWaterSim" => &[(0xf26c_5b5a, 44)],
+            // 0299A7A8/A7EA/A82D select orthographic v12–14. The 0650E7C2
+            // tail uses the additional selectors published by 0299E220.
+            // Stock permits null pairs here; keep those branches.
+            "water_micro_geom_renderer" => &[
+                (0x5062_19c8, 14),
+                (0x9040_88bf, 6),
+                (0x7963_8fa3, 1),
+                (0x8e70_1513, 1),
+                (0x3bb8_78aa, 1),
+                (0xd843_a61f, 0),
+            ],
+            // 0650EEE3..0650F1E6 read v20 and v22–28.
+            "water_shading" => &[(0x529d_5a88, 28)],
+            // 0650F304..0650F4E0 consume v0/v1 of the two 03949E30 selectors.
+            "water_underwater_mask_mesh_helper" => &[(0xd91b_5227, 1), (0x83d3_667f, 1)],
+            // 041DA048 indexes the first pass of the 041D9E43 selection.
+            "water_shading_surface_detail" => &[(0x8602_3e32, 0)],
+            "water_micro_geom" => {
+                // 041DA087..A093 dereferences this projection with no null check.
+                ensure!(
+                    self.params.is_some(),
+                    "{name}: CPU parameter layout required by 041DA087"
+                );
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+        for &(hash, last) in requirements {
+            let selector = self
+                .hashes
+                .iter()
+                .position(|&value| value == hash)
+                .with_context(|| format!("{name}: missing water technique {hash:08x}"))?;
+            ensure!(
+                selector < 0xff && self.find(selector, last).is_some(),
+                "{name}: water technique {hash:08x} cannot index variation {last}"
+            );
+            if name == "ShallowWaterSim" {
+                self.check_slots(&[(hash, &[27, 39, 44])])
+                    .context("ShallowWaterSim render-config publications")?;
+                let pass = self
+                    .find(selector, 14)
+                    .context("water readback row missing")?;
+                ensure!(
+                    matches!(pass.stages, PassStages::Compute(_)),
+                    "ShallowWaterSim: water readback variation 14 must select compute"
                 );
             }
         }

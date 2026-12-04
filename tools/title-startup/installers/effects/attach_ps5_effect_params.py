@@ -39,8 +39,10 @@ Each thunk replays the stock store untouched when the probe hit (register non-ze
 ``RetailFxdbCompletionReady (E3F2030) != 1``.  Otherwise it calls
 ``skylinevice_effect_params_inline_lookup(image, which)``; a non-zero result (the CPU effect
 object ``retain_effect`` builds, with ``effect+0`` populated) replaces the null in the stored
-register, zero replays the stock null.  The stores are the only instructions replaced; no
-guest memory is written by the thunks.  Do not install together with the diagnostic
+register. On a ready native miss, zero traps at the two water producers: their
+next stock instructions unconditionally dereference the effect. All other zero
+results replay stock. The stores are the only instructions replaced; no guest
+memory is written by the thunks. Do not install together with the diagnostic
 ``attach_ps5_survey_r14_1b`` (its window byte-checks ``0637E43F``).
 """
 
@@ -86,10 +88,12 @@ ANCHORS = (
     (0x041CC999, "8b056156220a"),   # mov eax, [E3F2000]
     (0x041CC9B9, "4181f85a5b6cf2"),  # cmp r8d, F26C5B5A
     (0x041CCA19, "31d2"),           # xor edx, edx   (ShallowWaterSim miss)
+    (0x041CCA24, "0fb78af80c0000"), # unconditional [rdx+CF8] after merge
     (0x041CDC17, "e9ffedffff"),     # jmp 041CCA1B   (hit merge)
     (0x041CD043, "8b05b74f220a"),   # mov eax, [E3F2000]
     (0x041CD062, "81ff942ee39b"),   # cmp edi, 9BE32E94
     (0x041CD0C7, "31c9"),           # xor ecx, ecx   (WaterSimMgr miss)
+    (0x041CD0D0, "0fb791f80c0000"), # unconditional [rcx+CF8] after merge
     (0x03C63306, "8b05f4ec780a"),   # mov eax, [E3F2000]
     (0x03C63329, "81ff65171a67"),   # cmp edi, 671A1765
     (0x03C63388, "31c9"),           # xor ecx, ecx   (ShotTrajectory miss)
@@ -98,7 +102,7 @@ WINDOWS = tuple((site, stock) for site, stock, *_ in PROBES) + ANCHORS
 
 
 def install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
-    """Checked merge-point detours; zero from the Rust owner replays the stock store."""
+    """Checked merge-point detours; refuse a ready native water miss before the store."""
     for elf, stock in WINDOWS:
         raw = bytes.fromhex(stock)
         if read_instructions(_pe(elf), len(raw)) != raw:
@@ -118,7 +122,7 @@ def install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarg
         t.emit("be" + which.to_bytes(4, "little").hex())  # mov esi, which
         t.call("lookup")
         t.emit("4885c0")
-        t.rel("0f84", "stock")  # 0: stock null
+        t.rel("0f84", "reject" if which in (2, 3) else "stock")
         t.emit("4c8b9c2400020000" + saved)  # mov r11,[rsp+200h] ; mov [r11+slot], rax
         replay = {"disp_offset": 3, "rip_end": 7} if rip else {}
         t.restore()
