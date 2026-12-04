@@ -124,6 +124,59 @@ fn stage_fingerprint(readiness: &EffectReadiness, id: StageId) -> Result<Fingerp
     Ok(Fingerprint { header: fnv(&bytes[program.header.clone()]), code: fnv(&bytes[program.code.clone()]) })
 }
 
+/// One ordinary per-vertex input, including every field needed by the pipeline key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct AuthoredVertexInput {
+    pub location: u32,
+    pub binding: u32,
+    pub format: vk::Format,
+    pub offset: u32,
+    pub stride: u32,
+}
+
+/// Resolve the generic lowerer's fetches against this pass's mounted extension and
+/// the draw's authored (not compact Scaleform or console fetch) recipe. `lowered`
+/// must come from `pass_stage_input` for this pass. This does not admit a draw:
+/// the recorder still checks format support, live stream/index ranges, original
+/// index values and firstInstance 0, and retains submitted streams.
+pub(crate) fn authored_vertex_inputs(
+    readiness: &EffectReadiness,
+    pass: &PassStages,
+    lowered: &sv_shader::Lowered,
+    recipe_flags: u8,
+    authored_words: &[u32],
+    strides: &[u32],
+) -> Result<Vec<AuthoredVertexInput>> {
+    let PassStages::Graphics { vertex, .. } = pass else {
+        bail!("authored vertex input requires a mounted graphics pass");
+    };
+    ensure!(
+        lowered.stage == sv_shader::Stage::Vertex
+            && lowered.key.family == vertex.family
+            && lowered.key.ordinal == vertex.ordinal
+            && lowered.fingerprint == stage_fingerprint(readiness, *vertex)?.code,
+        "authored vertex input lowering does not match the mounted vertex stage"
+    );
+    let stage = readiness.stage(*vertex).context("missing mounted vertex stage")?;
+    let extension = readiness.catalog().bytes().get(stage.extension.clone())
+        .context("vertex stage extension outside the catalog")?;
+    let resolved = sv_shader::fetch::resolve_slots(&lowered.vertex_fetches, extension)?;
+    sv_shader::fetch::authored_attributes(&resolved, recipe_flags, authored_words, strides)?
+        .into_iter()
+        .map(|attribute| {
+            let mapped = crate::vk_formats::engine_format_to_vk(attribute.engine_format, 0)
+                .with_context(|| format!("no Vulkan mapping for vertex format {:#x}", attribute.engine_format))?;
+            Ok(AuthoredVertexInput {
+                location: attribute.location,
+                binding: u32::from(attribute.binding),
+                format: mapped.format,
+                offset: attribute.offset,
+                stride: strides[usize::from(attribute.binding)],
+            })
+        })
+        .collect()
+}
+
 /// `(effect, technique, variation)` -> its linked graphics pair.
 pub(crate) fn program_pair(readiness: &EffectReadiness, effect: &str, technique: &str, variation: usize) -> Result<ProgramPair> {
     let entry = readiness.effect(effect).with_context(|| format!("missing effect {effect}"))?;

@@ -298,7 +298,7 @@ fn pixel_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
     };
     // Native float attachments accept raw f32 exports or the shader's own
     // packed half bits. Integer and normalized packed exports are distinct.
-    if (e.compressed && (fmt != 4 || e.mask != 15)) || (!e.compressed && !matches!(fmt, 1..=3 | 9))
+    if (e.compressed && (fmt != 4 || !matches!(e.mask, 0x3 | 0xc | 0xf))) || (!e.compressed && !matches!(fmt, 1..=3 | 9))
     {
         return Err(cx.unsupported(
             idx,

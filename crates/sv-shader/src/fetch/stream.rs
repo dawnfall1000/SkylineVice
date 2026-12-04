@@ -522,6 +522,7 @@ pub(super) fn prepare(input: &StageInput<'_>, prog: Program) -> Result<(Program,
     let mut lowered = Program {
         ins: prog.ins.clone(),
         code_len: prog.code_len,
+        stop: prog.stop.clone(),
     };
     let mut extra = BTreeMap::new();
     let mut slots: BTreeMap<u8, Fetch> = BTreeMap::new();
