@@ -28,8 +28,9 @@ use crate::api::{Comp, DescKind, Descriptor, ImageDim as ApiDim, ResourcePath, S
 use crate::cpu::Cpu;
 use crate::sem::{self, SIn};
 use crate::decode::{Enc, Inst, Program, Src, src9};
+use crate::mem::bindless::{self, IndexLoad};
 use crate::mem::model::{
-    BufferData, BufferKind, ImageDim, ImageKind, MemEnc, MemError, MemInst, ResourceUse, SmemKind,
+    BufferData, BufferKind, ImageDim, ImageKind, MemEnc, MemError, MemInst, ResourceUse, Smem, SmemKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -162,6 +163,8 @@ enum Sym {
     Const(u32),
     /// dword `d` of the scalar load at instruction index `site`.
     Ld(u32, u8),
+    /// Unknown value, but its low four bits are zero on every reaching definition.
+    Aligned16,
     Other,
 }
 
@@ -172,6 +175,7 @@ fn join(a: &mut State, b: &State) -> bool {
     for k in 0..128 {
         let n = match (a[k], b[k]) {
             (x, y) if x == y => x,
+            (Sym::Undef, Sym::Aligned16) | (Sym::Aligned16, Sym::Undef) => Sym::Other,
             (Sym::Undef, y) => y,
             (x, Sym::Undef) => x,
             _ => Sym::Other,
@@ -246,6 +250,7 @@ fn clobbers(i: &Inst) -> Option<(u32, u32)> {
         Enc::SOP1 | Enc::SOP2 | Enc::SOPK => Some(((w >> 16) & 0x7f, if wide(i.name) { 2 } else { 1 })),
         Enc::SMEM => None, // handled by the caller (writes `Ld`)
         Enc::VOP1 if i.name == "v_readfirstlane_b32" => Some(((w >> 17) & 0xff, 1)),
+        Enc::VOP2 if i.name == "v_addc_u32" => Some((106, 2)),
         Enc::VOPC => Some(if i.name.starts_with("v_cmpx") { (126, 2) } else { (106, 2) }),
         Enc::VOP3 => {
             if i.name == "v_readlane_b32" {
@@ -353,6 +358,15 @@ fn step(st: &mut State, idx: usize, i: &Inst) {
         }
         return;
     }
+    if i.enc == Enc::SOP2 && i.name == "s_lshl_b32" {
+        let dst = i.sdst7() as usize;
+        if dst <= 106 && src9((w >> 8) & 0xff, i.lit()).ok()
+            .and_then(|s| sym_of_src(st, s, false)).is_some_and(|s| (s & 31) >= 4)
+        {
+            st[dst] = Sym::Aligned16;
+            return;
+        }
+    }
     if let Some((first, count)) = clobbers(i) {
         for k in 0..count {
             let r = (first + k) as usize;
@@ -452,6 +466,7 @@ fn value_reads(i: &Inst, out: &mut Vec<u32>) {
 /// What one memory instruction needs, captured with the SGPR state in front of it.
 struct Site {
     idx: usize,
+    block_first: usize,
     syms: Vec<Sym>,
     ssamp: Option<[Sym; 4]>,
 }
@@ -519,6 +534,7 @@ pub struct SiteRes {
 pub struct Reflection {
     pub bindings: Vec<ReflectedBinding>,
     pub sites: BTreeMap<u32, SiteRes>,
+    pub(crate) buffer_indices: BTreeMap<u32, IndexLoad>,
 }
 
 impl Reflection {
@@ -528,9 +544,10 @@ impl Reflection {
 }
 
 impl Reflection {
-    /// Dense set-0 descriptor list in first-use order (images and buffers first, then samplers).
+    /// Dense reflection list (images and buffers first, then samplers and native stride metadata).
+    /// The emitted module's authoritative binding numbers are in [`crate::Lowered::descriptors`].
     pub fn descriptors(&self) -> Vec<Descriptor> {
-        self.bindings
+        let mut descriptors: Vec<_> = self.bindings
             .iter()
             .enumerate()
             .map(|(i, b)| Descriptor {
@@ -539,8 +556,28 @@ impl Reflection {
                 kind: b.kind.clone(),
                 source: b.origin.to_path(),
                 writable: b.writable,
+                detail: if b.origin.dynamic && bindless::table_path(&b.origin.to_path()) {
+                    crate::api::BindingDetail::RuntimeBufferArray { entry_bytes: bindless::ENTRY_BYTES }
+                } else {
+                    Default::default()
+                },
             })
-            .collect()
+            .collect();
+        let mut metadata = Vec::new();
+        for descriptor in &descriptors {
+            if matches!(descriptor.detail, crate::api::BindingDetail::RuntimeBufferArray { .. }) {
+                metadata.push(Descriptor {
+                    set: descriptor.set,
+                    binding: (descriptors.len() + metadata.len()) as u32,
+                    kind: DescKind::StorageBuffer,
+                    source: descriptor.source.clone(),
+                    writable: false,
+                    detail: crate::api::BindingDetail::RuntimeBufferStrides { array_binding: descriptor.binding },
+                });
+            }
+        }
+        descriptors.extend(metadata);
+        descriptors
     }
 }
 
@@ -561,6 +598,8 @@ struct LoadFacts {
     base: Vec<Sym>,
     imm: u32,
     soff_dynamic: bool,
+    soff_aligned16: bool,
+    smem: Smem,
     buffer_base: bool,
 }
 
@@ -745,6 +784,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                                 base: gather(&st, s.sbase, s.base_dwords()),
                                 imm: (s.imm as u32).wrapping_add(extra),
                                 soff_dynamic,
+                                soff_aligned16: s.soffset.is_some_and(|r| r <= 106 && st[r as usize] == Sym::Aligned16),
+                                smem: *s,
                                 buffer_base: s.kind == SmemKind::BufferLoad,
                             },
                         );
@@ -763,7 +804,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                         }
                         ResourceUse::GlobalBase { saddr } => (gather(&st, saddr, 2), None),
                     };
-                    sites.push((Site { idx, syms, ssamp }, m));
+                    sites.push((Site { idx, block_first: blk.first, syms, ssamp }, m));
                 }
             }
             let mut rd = vec![];
@@ -781,6 +822,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut accs: BTreeMap<Origin, Acc> = BTreeMap::new();
     let mut samps: BTreeMap<String, SampEntry> = BTreeMap::new();
     let mut site_keys: Vec<(u32, Option<Origin>, Option<String>)> = vec![];
+    let mut buffer_indices = BTreeMap::new();
     for (site, m) in &sites {
         let pc = prog.ins[site.idx].pc;
         let perr = |what: String| ReflectError::Provenance { pc, what };
@@ -812,6 +854,22 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 let DescSrc::Origin(o) = rs.descriptor(&site.syms).map_err(perr)? else {
                     return Err(unsup("buffer descriptor assembled from shader constants"));
                 };
+                if o.dynamic {
+                    let index = match site.syms[0] {
+                        Sym::Ld(idx, 0) if (site.block_first..site.idx).contains(&(idx as usize))
+                            && !numeric_loads.contains(&(idx as usize)) => {
+                            let idx = idx as usize;
+                            let f = &loads[&idx];
+                            IndexLoad::new(prog.ins[idx].pc, &f.smem, f.soff_aligned16, &o.to_path())
+                        }
+                        _ => None,
+                    };
+                    let Some(index) = index.filter(|_| b.kind == BufferKind::Load && matches!(b.data, BufferData::Dwords(_))) else {
+                        return Err(ReflectError::Unsupported { pc, what: format!(
+                            "runtime-indexed descriptor {} needs an aligned same-block V# table load used only for raw reads", o.key()) });
+                    };
+                    buffer_indices.insert(pc, index);
+                }
                 site_keys.push((pc, Some(o.clone()), None));
                 let acc = accs.entry(o).or_default();
                 if !acc.is_buffer && !acc.is_region && !acc.is_image {
@@ -899,7 +957,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     for (_, o) in order {
         let a = &accs[&o];
         let key = o.key();
-        if o.dynamic || o.chain.iter().any(|h| h.dynamic) {
+        if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (!a.is_buffer || a.is_region || a.is_image || a.writes || a.atomics || a.texel)) {
             return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("runtime-indexed descriptor array at {key}") });
         }
         if (a.is_buffer || a.is_region) && a.is_image {
@@ -999,7 +1057,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
         let samp = sk.and_then(|k| samp_index.get(&k).copied());
         site_map.insert(pc, SiteRes { res, samp });
     }
-    Ok(Reflection { bindings: out, sites: site_map })
+    Ok(Reflection { bindings: out, sites: site_map, buffer_indices })
 }
 
 fn api_dim(d: crate::mem::model::SpvDim) -> ApiDim {
@@ -1407,7 +1465,7 @@ mod tests {
             compare: false,
             unnormalized: false,
         };
-        let r = Reflection { bindings: vec![img(4)], sites: BTreeMap::new() };
+        let r = Reflection { bindings: vec![img(4)], ..Default::default() };
         let slots = [
             EngineSlot { stage: 1, table: EngineTable::B, slot: 7, dword: 4 },
             EngineSlot { stage: 1, table: EngineTable::A, slot: 0, dword: 8 },

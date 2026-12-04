@@ -1,4 +1,5 @@
 //! Connect the shared memory semantics to the general SPIR-V emitter.
+use super::bindless::{self, Array, IndexLoad, Selected, Table};
 use super::lower::{BinOp, Cmp, Emit, FOp, ImageReq, LdsRmw, Lowerer};
 use super::model::{AddrComp, AtomicOp, DsAtomic, DsKind, ImageKind, MemEnc, MemInst, SampleMods, SpvDim};
 use crate::api::{Comp, DescKind, ImageDim as ApiDim, Stage};
@@ -9,6 +10,7 @@ use crate::handlers::InstLower;
 use crate::reflect::{Reflection, reflect};
 use crate::sem::{self, Be};
 use anyhow::{Context, Result, bail, ensure};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 pub struct Memory;
@@ -19,6 +21,8 @@ struct State {
     reflection: Reflection,
     buffers: Vec<Option<u32>>,
     strides: Vec<Option<u32>>,
+    tables: BTreeMap<usize, Table>,
+    index_vars: BTreeMap<u32, (IndexLoad, u32)>,
     images: Vec<Option<ImgVar>>,
     samplers: Vec<Option<u32>>,
 }
@@ -110,11 +114,25 @@ impl InstLower for Memory {
         let mut strides = vec![None; nb];
         let mut images = vec![None; nb];
         let mut samplers = vec![None; nb];
+        let mut arrays = Vec::new();
+        let mut index_vars = BTreeMap::new();
+        for &load in reflection.buffer_indices.values() {
+            index_vars.entry(load.pc).or_insert_with(|| {
+                let var = cx.b.func_var(cx.b.t_u32, None);
+                (load, var)
+            });
+        }
         // Reflection binding `n` must be descriptor binding `n`: bindings that are not declared here must not
         // precede declared ones.
         let mut declared: Vec<Option<u32>> = vec![None; nb];
         for (n, binding) in reflection.bindings.iter().enumerate() {
             let desc = binding.origin.to_path();
+            if binding.kind == DescKind::StorageBuffer && bindless::table_path(&desc) {
+                let array = Array::declare(cx, desc, binding.writable);
+                declared[n] = Some(array.binding);
+                arrays.push((n, array));
+                continue;
+            }
             if desc.dynamic {
                 continue;
             }
@@ -183,12 +201,15 @@ impl InstLower for Memory {
                 );
             }
         }
+        let tables = arrays.into_iter().map(|(n, array)| (n, array.with_strides(cx))).collect();
         cx.scratch.insert(
             KEY,
             Box::new(Rc::new(State {
                 reflection,
                 buffers,
                 strides,
+                tables,
+                index_vars,
                 images,
                 samplers,
             })),
@@ -227,10 +248,21 @@ impl InstLower for Memory {
                 .and_then(|v| v.downcast_ref::<Rc<State>>())
                 .context("missing memory reflection")?
                 .clone();
+            if let Some(&(load, var)) = state.index_vars.get(&i.pc) {
+                load.snapshot(cx, var);
+            }
+            let selected = if let Some(load) = state.reflection.buffer_indices.get(&i.pc) {
+                let res = state.reflection.site(i.pc).res.context("missing reflected array binding")?;
+                let table = state.tables.get(&res).context("missing native array declaration")?;
+                let selected = table.resolve(cx, state.index_vars[&load.pc].1);
+                Some((res, selected))
+            } else {
+                None
+            };
             Lowerer {
                 refl: &state.reflection,
             }
-            .lower(&mut Emitter { cx, state: &state }, i.pc, &inst)
+            .lower(&mut Emitter { cx, state: &state, selected }, i.pc, &inst)
         };
         lower().map_err(|why| cx.unsupported(idx, format!("{why:#}")))
     }
@@ -239,9 +271,14 @@ impl InstLower for Memory {
 struct Emitter<'a, 'b> {
     cx: &'a mut Ctx<'b>,
     state: &'a State,
+    selected: Option<(usize, Selected)>,
 }
 
 impl Emitter<'_, '_> {
+    fn selected(&self, res: usize) -> Option<&Selected> {
+        self.selected.as_ref().filter(|(binding, _)| *binding == res).map(|(_, selected)| selected)
+    }
+
     fn buffer(&self, res: usize) -> Result<u32> {
         self.state
             .buffers
@@ -264,7 +301,7 @@ impl Emitter<'_, '_> {
     }
 
     /// The access chain and load are both inside the guard (including for empty buffers).
-    fn load(&mut self, storage: u32, var: u32, word: u32, bound: u32) -> u32 {
+    fn load(&mut self, storage: u32, var: u32, word: u32, bound: u32, selected: bool) -> u32 {
         let pred = self.cmp(Cmp::Ult, word, bound);
         let zero = self.cx.b.ku(0);
         let ty = self.cx.b.t_u32;
@@ -272,6 +309,7 @@ impl Emitter<'_, '_> {
         self.cx.b.store(tmp, zero);
         let _: Result<()> = self.cx.b.guarded(pred, |b| {
             let ptr = Self::ptr(b, storage, var, word);
+            bindless::decorate_pointer(b, ptr, selected);
             let val = b.load(ty, ptr);
             b.store(tmp, val);
             Ok(())
@@ -431,13 +469,19 @@ impl Emit for Emitter<'_, '_> {
         self.cx.set_s(r, v);
     }
     fn buf_words(&mut self, res: usize) -> Result<u32> {
+        if let Some(selected) = self.selected(res) {
+            return Ok(selected.words);
+        }
         let var = self.buffer(res)?;
         Ok(self.cx.b.emit(op::ARRAY_LENGTH, self.cx.b.t_u32, &[var, 0]))
     }
     fn buf_load(&mut self, res: usize, word: u32) -> Result<u32> {
+        if let Some(selected) = self.selected(res) {
+            return Ok(self.load(sc::STORAGE_BUFFER, selected.block, word, selected.words, true));
+        }
         let var = self.buffer(res)?;
         let bound = self.buf_words(res)?;
-        Ok(self.load(sc::STORAGE_BUFFER, var, word, bound))
+        Ok(self.load(sc::STORAGE_BUFFER, var, word, bound, false))
     }
     fn buf_store(&mut self, res: usize, word: u32, val: u32, pred: u32) -> Result<()> {
         self.store(sc::STORAGE_BUFFER, self.buffer(res)?, word, val, pred);
@@ -465,6 +509,10 @@ impl Emit for Emitter<'_, '_> {
         ))
     }
     fn buf_stride(&mut self, res: usize) -> Result<u32> {
+        if let Some(selected) = self.selected(res) {
+            let strides = self.state.tables[&res].strides;
+            return Ok(self.load(sc::STORAGE_BUFFER, strides, selected.stride_word, selected.stride_bound, false));
+        }
         let at = self
             .state
             .strides
@@ -489,7 +537,7 @@ impl Emit for Emitter<'_, '_> {
     fn lds_load(&mut self, word: u32) -> u32 {
         let var = self.cx.lds();
         let bound = self.lds_bound();
-        self.load(sc::WORKGROUP, var, word, bound)
+        self.load(sc::WORKGROUP, var, word, bound, false)
     }
     fn lds_store(&mut self, word: u32, val: u32, pred: u32) {
         let var = self.cx.lds();

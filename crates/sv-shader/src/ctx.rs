@@ -563,7 +563,7 @@ impl<'a> Ctx<'a> {
         let binding = self.descriptors.len() as u32;
         self.b.decorate(var, deco::DESCRIPTOR_SET, &[0]);
         self.b.decorate(var, deco::BINDING, &[binding]);
-        self.descriptors.push(Descriptor { set: 0, binding, kind, source, writable });
+        self.descriptors.push(Descriptor { set: 0, binding, kind, source, writable, detail: Default::default() });
         self.desc_vars.insert(key, (binding, var));
         (binding, var)
     }
