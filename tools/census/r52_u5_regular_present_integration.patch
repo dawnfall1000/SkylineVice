@@ -1,0 +1,79 @@
+--- a/crates/skylinevice-arena-host/src/abi/startup_regular_finish_facade.rs
++++ b/crates/skylinevice-arena-host/src/abi/startup_regular_finish_facade.rs
+@@ -15,7 +15,10 @@
+ /// (render-configuration promotion, deferred release ring, stamp ring).
+ #[path = "startup_frame_end_deferred.rs"]
+ pub(crate) mod frame_end_deferred;
+-use frame_end_deferred::{DeferredReleases, promote_render_configurations, stamp_ring_is_native};
++use frame_end_deferred::{DeferredReleases, stamp_ring_is_native};
++#[path = "startup_regular_present_tail.rs"]
++mod regular_present_tail;
++use regular_present_tail::RegularPresentTail;
+ 
+ struct RegularTimingDone(FrameGeneration);
+ 
+@@ -32,6 +35,7 @@
+     timing_owner: usize,
+     tick: SampleTitleTick,
+ ) -> bool {
++    let mut presented_tail = None;
+     match finish_regular_frame(|progress| {
+             ensure!(
+                 unsafe { regular_frame_admitted(image) },
+@@ -128,13 +132,18 @@
+                 Ok((key, second, write))
+             })?;
+             let timing = unsafe { finish_no_pair_timing(image, key, second, tick)? };
+-            let (receipt, releases) = unsafe { finish_written_primary(image, timing, write)? };
++            let (receipt, releases, tail) = unsafe { finish_written_primary(image, timing, write)? };
+             receipt.trace();
+-            // Stock 0x02DE7CB0 pump, outside every frame-owner borrow.
+-            unsafe { releases.run()? };
++            presented_tail = Some((tail, releases));
+             Ok(())
+     }) {
+-        FinishDisposition::Presented => true,
++        FinishDisposition::Presented => {
++            // Accepted queue work and the title successor cannot be rolled back.
++            let (tail, releases) = presented_tail.expect("committed regular present tail");
++            crate::startup_guard_log::effect_bridge("regular post-present CPU tail", || unsafe {
++                tail.complete(image, releases)
++            })
++        }
+         FinishDisposition::Refused => false,
+         FinishDisposition::AbortUnsubmitted => {
+             abort_unsubmitted_frame_end();
+@@ -229,7 +238,7 @@
+     image: *mut u8,
+     timing: RegularTimingDone,
+     write: RegularPrimaryWrite,
+-) -> Result<(RegularPresentReceipt, DeferredReleases)> {
++) -> Result<(RegularPresentReceipt, DeferredReleases, RegularPresentTail)> {
+     ensure!(
+         unsafe { regular_frame_admitted(image) },
+         "no regular frame admission"
+@@ -257,8 +266,6 @@
+         word(0x0e3c_d3d8),
+         word(0x0e3c_d3dc)
+     );
+-    // Stock 0852239A..085226CF: promote pending render configurations.
+-    unsafe { promote_render_configurations(image)? };
+     // Stock ELF 0x0852221C..2254: steady arm skips the rate setter.
+     let pacing = unsafe { RegularPacing::read(image)? };
+     let pacing_witness = (matches!(pacing, RegularPacing::Arm(_))
+@@ -282,6 +289,7 @@
+             .context("missing regular attachment record")?;
+         let active = frame.commands.active().context("regular finish does not match the recorded primary lease")?;
+         let key = write.frame;
++        let tail = RegularPresentTail::new(&write, primary.lease);
+         let (image_index, backing) = FinishTarget {
+             frame: frame.recording_snapshot(owner, active.key()),
+             timing_owner: frame.timing_owner.get(),
+@@ -328,6 +336,6 @@
+             })?;
+         }
+         let releases = unsafe { frame.advance_presented_frame(image)? };
+-        Ok((receipt, releases))
++        Ok((receipt, releases, tail))
+     })
+ }
