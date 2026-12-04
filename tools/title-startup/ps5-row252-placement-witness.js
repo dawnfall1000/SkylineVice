@@ -282,5 +282,7 @@ function placement(action, slot = 0) {
     }
 }
 function initializeScript() {
-    return [new host.functionAlias(placement, "row252Placement")];
+    return [new host.functionAlias(placement, "row252Placement"),
+        new host.functionAlias(() => placement("check"), "row252Check"),
+        new host.functionAlias(() => placement("input"), "row252Input")];
 }
