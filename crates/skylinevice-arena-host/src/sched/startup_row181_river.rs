@@ -142,6 +142,160 @@ struct Tile {
     first_use: FirstUse,
     initialized: bool,
     pending: Option<Vec<u8>>,
+    /// Native CPU half of a linear water tile (see `cpu_view`).
+    cpu: Option<CpuView>,
+}
+
+/// The engine's CPU view of a linear water tile. Stock derives it as `[[cell]+8]+0x18` (the
+/// console address of the backing storage, which a native backing leaves 0) at the eleven
+/// derivation sites of `0386F520` / `0386FA30` / `039992A0`; the CPU then clears it
+/// (`0386F6EE..0386F840` memsets, `w*h*bpp`) and reads it row-major with pitch `w`
+/// (`01158EE0` via the `0386F260` records). One host-visible, host-coherent, persistently mapped
+/// Vulkan buffer of exactly mip 0 / layer 0 (`tile_footprint`) per tile, zero-initialised,
+/// usable as a transfer source for a later GPU upload. Retired with its tile (republish of the
+/// cell or `drain`).
+pub(crate) struct CpuView {
+    dev: Device,
+    buffer: vk::Buffer,
+    memory: vk::DeviceMemory,
+    ptr: usize,
+    bytes: u64,
+}
+impl Drop for CpuView {
+    fn drop(&mut self) {
+        unsafe {
+            self.dev.unmap_memory(self.memory);
+            self.dev.destroy_buffer(self.buffer, None);
+            self.dev.free_memory(self.memory, None);
+        }
+    }
+}
+impl CpuView {
+    fn allocate(bytes: u64) -> Result<Self> {
+        ensure!(bytes != 0, "empty CPU view");
+        with_startup_device(|instance, physical, dev| unsafe {
+            let buffer = dev.create_buffer(
+                &vk::BufferCreateInfo::default()
+                    .size(bytes)
+                    .usage(vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST)
+                    .sharing_mode(vk::SharingMode::EXCLUSIVE),
+                None,
+            )?;
+            let req = dev.get_buffer_memory_requirements(buffer);
+            let props = instance.get_physical_device_memory_properties(physical);
+            let want = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+            let Some(ty) = (0..props.memory_type_count).find(|&k| {
+                req.memory_type_bits & (1 << k) != 0
+                    && props.memory_types[k as usize].property_flags.contains(want)
+            }) else {
+                dev.destroy_buffer(buffer, None);
+                bail!("no host-coherent memory for the water CPU view");
+            };
+            let memory = dev
+                .allocate_memory(
+                    &vk::MemoryAllocateInfo::default()
+                        .allocation_size(req.size)
+                        .memory_type_index(ty),
+                    None,
+                )
+                .inspect_err(|_| dev.destroy_buffer(buffer, None))?;
+            let fail = |e: vk::Result| {
+                dev.destroy_buffer(buffer, None);
+                dev.free_memory(memory, None);
+                e
+            };
+            dev.bind_buffer_memory(buffer, memory, 0).map_err(fail)?;
+            let p = dev
+                .map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
+                .map_err(fail)?;
+            std::ptr::write_bytes(p.cast::<u8>(), 0, bytes as usize);
+            Ok(Self { dev: dev.clone(), buffer, memory, ptr: p as usize, bytes })
+        })
+    }
+}
+
+/// Engine meaning of a CPU-view derivation site (ELF VAs, image-relative after `+SHIFT`).
+/// `0386F520` grid: cells BF68C50 + k*0x20, k 0..4 format 0x29 (4 B), k 5..9 format 0x10 (8 B),
+/// cleared by `memset([cell+0x10], 0, [BF68BD8]*[BF68BDC]*bpp)`; `0386FA30` wave tiles: cells in
+/// BF6E290..BF6E5F0, slot cell+0x10; `039992A0` records (in the 0D84A1C0 object at +0x4413B0 /
+/// +0x441318): slot cell+0x18 with `u32 bpp,w,h` at +0x20/+0x24/+0x28.
+const GRID_CELLS: (usize, usize) = (0xbf68c50, 0xbf68d90);
+const GRID_SECOND_FAMILY: usize = 0xbf68cf0;
+const GRID_EDGE: usize = 0xbf68bd8;
+const WAVE_CELLS: (usize, usize) = (0xbf6e290, 0xbf6e5f0);
+
+/// Publish the native CPU view of the water tile at `cell` into `slot`. `Ok(false)`: the
+/// backing is not a texfamily native backing (stock derivation replays).
+///
+/// # Safety
+/// `cell` and `slot` must be the guest addresses the audited derivation sites compute.
+pub(crate) unsafe fn cpu_view(image: usize, cell: usize, slot: usize) -> Result<bool> {
+    ensure!(image != 0 && cell != 0 && cell % 8 == 0, "bad CPU-view cell");
+    let elf = cell.wrapping_sub(image + SHIFT);
+    let record = slot == cell + 0x18;
+    ensure!(slot == cell + 0x10 || record, "CPU-view slot is not cell+0x10/+0x18");
+    let expect = if !record && (GRID_CELLS.0..GRID_CELLS.1).contains(&elf) {
+        ensure!((elf - GRID_CELLS.0) % 0x20 == 0, "grid cell misaligned");
+        let edge = |o| unsafe { ((image + SHIFT + GRID_EDGE + o) as *const i32).read_unaligned() };
+        let (w, h) = (edge(0), edge(4));
+        ensure!(w > 0 && h > 0, "water grid edge {w}x{h}");
+        let bpp = if elf < GRID_SECOND_FAMILY { 4 } else { 8 };
+        Some(w as u64 * h as u64 * bpp)
+    } else if !record && (WAVE_CELLS.0..WAVE_CELLS.1).contains(&elf) {
+        None
+    } else if record {
+        let rd = |o| unsafe { ((cell + o) as *const u32).read_unaligned() } as u64;
+        Some(rd(0x20) * rd(0x24) * rd(0x28))
+    } else {
+        bail!("CPU-view cell {elf:#x} outside the audited water regions");
+    };
+    let wrapper = word(cell);
+    ensure!(wrapper != 0, "CPU-view cell has no root wrapper");
+    let backing = word(wrapper + 8);
+    ensure!(backing != 0, "CPU-view root has no backing");
+    // Track (or re-track after heap reuse) the cell; a non-native backing stays stock.
+    if tile(image, cell).is_none_or(|t| t.backing != backing)
+        && publish_cell(image, cell, Family::Water)? == Published::NotNative
+    {
+        return Ok(false);
+    }
+    let bytes = {
+        let b = bank()?;
+        let t = b.get(&(image, cell)).context("water tile vanished")?;
+        let d = t.root.desc;
+        tile_footprint(u32::from(d.w), u32::from(d.h), d.fmt)
+            .with_context(|| format!("no linear CPU footprint for {d:?}"))?
+    };
+    if let Some(e) = expect {
+        ensure!(e == bytes, "engine CPU size {e} != native mip-0 footprint {bytes}");
+    }
+    let existing = |b: &BTreeMap<(usize, usize), Tile>| {
+        b.get(&(image, cell))
+            .filter(|t| t.backing == backing)
+            .and_then(|t| t.cpu.as_ref().filter(|c| c.bytes == bytes).map(|c| c.ptr))
+    };
+    let ptr = match existing(&*bank()?) {
+        Some(p) => p,
+        None => {
+            // Allocate outside the bank lock (record_pending takes bank, then the device).
+            let view = CpuView::allocate(bytes)?;
+            let mut b = bank()?;
+            match existing(&b) {
+                Some(p) => p,
+                None => {
+                    let t = b
+                        .get_mut(&(image, cell))
+                        .filter(|t| t.backing == backing)
+                        .context("water tile retired during CPU-view allocation")?;
+                    let p = view.ptr;
+                    t.cpu = Some(view);
+                    p
+                }
+            }
+        }
+    };
+    unsafe { (slot as *mut usize).write_unaligned(ptr) };
+    Ok(true)
 }
 static BANK: Mutex<BTreeMap<(usize, usize), Tile>> = Mutex::new(BTreeMap::new());
 
@@ -277,6 +431,7 @@ pub(crate) fn publish_cell(image: usize, cell: usize, family: Family) -> Result<
             first_use,
             initialized: false,
             pending: None,
+            cpu: None,
         },
     );
     Ok(Published::Tracked)
@@ -559,6 +714,9 @@ pub(crate) fn record_pending(image: usize, cmd: vk::CommandBuffer) -> Result<Vec
 /// op 2 = CPU->GPU tile upload capture (hook 0135512E; a = backing (RAX), b = CPU source (RSI)),
 /// op 3 = guard of a console alias-bind reader (hooks 0021D0A8, 013556F9): trap while any native
 ///        river tile exists (the bind reads the alias descriptor, not lowered), else stock.
+/// op 4 = CPU view of a linear water tile (the eleven `[[cell]+8]+0x18` derivations in 0386F520,
+///        0386FA30, 039992A0; a = cell, b = slot): 1 = native view published into the slot
+///        (stock derivation skipped), 0 = not a native backing (replay stock), else UD2.
 ///
 /// # Safety
 /// Only the audited thunks may pass a mapped image and live guest registers.
@@ -579,6 +737,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_river(
                 Ok(0)
             }
             2 => Ok(u32::from(unsafe { capture_upload(image, a, b) }?)),
+            4 => Ok(u32::from(unsafe { cpu_view(image, a, b) }?)),
             3 => {
                 if bank()?
                     .iter()
