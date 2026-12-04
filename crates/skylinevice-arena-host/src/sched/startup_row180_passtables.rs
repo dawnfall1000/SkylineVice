@@ -526,6 +526,21 @@ pub(crate) fn owned_effect_name(image: usize, effect: usize) -> Option<&'static 
         .map(|((_, name), _)| *name)
 }
 
+/// Registered name and mounted readiness of an owned effect object (no guest
+/// dereference). Callsite owners that replace a stock `08541150` walk resolve
+/// techniques and stages from this, never from the guest `+C68/+C78` arrays.
+pub(crate) fn owned_effect_readiness(
+    image: usize,
+    effect: usize,
+) -> Option<(&'static str, Arc<EffectReadiness>)> {
+    let owner = OWNER.lock().ok()?;
+    owner
+        .effects
+        .iter()
+        .find(|((base, _), t)| *base == image && t.address() == effect)
+        .map(|((_, name), t)| (*name, Arc::clone(&t.ready)))
+}
+
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_passtables_is_effect(image: usize, effect: usize) -> u32 {
     u32::from(OWNER.lock().is_ok_and(|owner| {

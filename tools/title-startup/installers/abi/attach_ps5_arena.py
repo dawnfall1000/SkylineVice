@@ -82,6 +82,7 @@ from installers.sched.attach_ps5_row180_c26_readers3 import EXPORTS as ROW180_C2
 from installers.sched.attach_ps5_row180_post_weather import EXPORTS as ROW180_POST_WEATHER, install_row180_post_weather
 from installers.sched.attach_ps5_row180_p2_c11_cont import EXPORTS as ROW180_P2_C11_CONT, install_row180_p2_c11_cont
 from installers.sched.attach_ps5_row180_p5_shadowzcm import EXPORTS as ROW180_P5_SHADOWZCM, install_row180_p5_shadowzcm
+from installers.sched.attach_ps5_row180_shadowzcm_recipes import EXPORTS as ROW180_SHADOWZCM_RECIPES, install_row180_shadowzcm_recipes
 from installers.prim.attach_ps5_toolkit_ops import EXPORTS as TOOLKIT_OPS, install_toolkit_ops
 from installers.sched.attach_ps5_row180_c07c08 import EXPORTS_C09 as ROW180_C09, install_row180_c09_bind
 from installers.sched.attach_ps5_row180_next import EXPORTS as ROW180_NEXT, install_row180_next
@@ -640,6 +641,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (ROW180_POST_WEATHER if arm_c11_aliases else ())
         + (ROW180_P2_C11_CONT if arm_p2_c11_cont else ())
         + (ROW180_P5_SHADOWZCM if arm_p5_shadowzcm else ())
+        + ROW180_SHADOWZCM_RECIPES
         + SEEDED_UNIFORM
         + STATE_FLUSH
         + SYNC_PRIMS
@@ -5052,6 +5054,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_p1_settings(scene_code, scene_code_rva, app_retarget, read_instructions, enable=True)
     install_row180_p5_shadowzcm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=arm_p5_shadowzcm)
+    # shadowZCM recipe walks after the 00329E30 lookups: native CPU recipes, stock 08540FA0 sees count 0.
+    install_row180_shadowzcm_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     if arm_input:
         install_input(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
 

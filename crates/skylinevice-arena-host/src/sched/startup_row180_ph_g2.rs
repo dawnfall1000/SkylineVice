@@ -533,8 +533,14 @@ const QUAD: usize = 0x0bdb7db8;
 const MESH864: usize = 0x0bdb7e30;
 const SEEDED: usize = 0x0bf1fbb0;
 const GENERATED: usize = 0x0bed1ee8;
-const BB32: usize = 0x0bf2b000;
-const BB4: usize = 0x0bf2b008;
+// Cells by retail stores, not by name order: 0350956E/035095A1 publish the
+// shell that 035095BC passes to the 32-vertex builder 02C1CA30 (edi=0x20 at
+// 02C1CC94, 48 indices) in 0BF2B008; 035095B5 publishes the shell that
+// 035095C8 passes to the 4-vertex builder 02C1CDB0 (edi=4, 6 indices) in
+// 0BF2B000. Both builders store their RDI shell at [rbx+18h] (02C1CB02,
+// 02C1CE6C). r28 refused 'billboard CPU shell differs' with these swapped.
+const BB32: usize = 0x0bf2b008;
+const BB4: usize = 0x0bf2b000;
 
 // A checked x64 detour gives us mapped retail code and its real frame, not
 // caller-supplied arbitrary data. Values are borrowed only during the call.
@@ -1583,10 +1589,12 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
         | 0x06505b4a | 0x06505baa | 0x06505bbc | 0x065079d4 | 0x06507ef3 | 0x06508cdf
         | 0x065092e7 => (SEEDED, 0, false),
         0x064e1ad2 => (SEEDED, 0, true),
-        0x0634a261 | 0x0634a27b | 0x064013d0 => (BB4, 0, false),
-        0x0634a284 | 0x0634a29d => (BB32, 0, false),
-        0x0699e640 => (BB4, 0, true),
-        0x0699e677 => (BB32, 0, true),
+        // 0634A261/0634A27B/064013D0/0699E640 load 0BF2B008;
+        // 0634A284/0634A29D/0699E677 load 0BF2B000.
+        0x0634a261 | 0x0634a27b | 0x064013d0 => (BB32, 0, false),
+        0x0634a284 | 0x0634a29d => (BB4, 0, false),
+        0x0699e640 => (BB32, 0, true),
+        0x0699e677 => (BB4, 0, true),
         0x0699e6a3 => (0x0bf2af00, 0, true),
         0x0699e6bf => (0x0bf2af10, 0, true),
         0x0021c667 | 0x063f5a82 | 0x06405d7c => (0x0bf2af00, 0, false),
@@ -1687,8 +1695,9 @@ fn operate(
         0x02c1ccd8 => (BB32, 1, 16, &[0x035095c1, 0x064d899c]),
         0x02c1cf9a => (BB4, 0, 8, &[0x035095cd, 0x064d899c]),
         0x02c1cfc2 => (BB4, 1, 16, &[0x035095cd, 0x064d899c]),
-        0x035095d4 => (BB4, 0, 0, &[0x064d899c]),
-        0x035095e0 => (BB32, 0, 0, &[0x064d899c]),
+        // 035095CD loads 0BF2B008 (32), 035095D9 loads 0BF2B000 (4).
+        0x035095d4 => (BB32, 0, 0, &[0x064d899c]),
+        0x035095e0 => (BB4, 0, 0, &[0x064d899c]),
         0x03509891 => (0x0bf2af10, 0, 0, &[0x064d899c]),
         0x035098ec => (0x0bf2af00, 0, 0, &[0x064d899c]),
         0x035099de => (0x0bf2af40, 0, 0, &[0x064d899c]),
@@ -2109,7 +2118,7 @@ mod tests {
         device: &Device,
         family: u32,
     ) -> Result<()> {
-        let mut fake = vec![0u8; PE + BB4 + 0x1000];
+        let mut fake = vec![0u8; PE + BB32 + 0x1000];
         let image = fake.as_mut_ptr().addr();
         let mut frame = [0usize; 2];
         let outer = [0usize, image + PE + 0x064d899c];
@@ -2208,14 +2217,14 @@ mod tests {
         assert_eq!(run(mesh_guest, 0x02c1cfc2, &mut bank)?, NATIVE);
         frame[1] = outer[1];
         regs[4] = owned_shell_ptr;
-        assert_eq!(run(g, 0x035095d4, &mut bank)?, NATIVE);
+        assert_eq!(run(g, 0x035095e0, &mut bank)?, NATIVE);
         assert_eq!(bank.layouts[&(image, BB4)].streams[0].bytes, 64);
         assert_eq!(
             bank.finalized[&(image, BB4)],
             bank.roots[&(image, BB4, 0)]._generation
         );
         assert_eq!(owned_shell, [0; 9]);
-        assert_eq!(run(g, 0x0699e640, &mut bank)?, STOCK);
+        assert_eq!(run(g, 0x0699e677, &mut bank)?, STOCK);
         assert!(bank.layouts.is_empty() && bank.finalized.is_empty());
         bank.clear();
         std::hint::black_box((&frame, &regs, &mesh));
@@ -2270,7 +2279,7 @@ mod tests {
                 let mut bank = G2Owners::default();
                 // Synthetic PE image plus stock frame and descriptor. Source
                 // bytes are distinct, including the final byte in each span.
-                let mut fake = vec![0u8; PE + BB4 + 0x1000];
+                let mut fake = vec![0u8; PE + BB32 + 0x1000];
                 let image = fake.as_mut_ptr().addr();
                 let mut frame = [0usize, image + PE + 0x064d4628];
                 let mut regs = [0usize; 32];
