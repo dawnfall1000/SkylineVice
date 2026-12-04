@@ -12,3 +12,6 @@ bp /1 retail+0x01328e3a ".printf \"CP_RASTER_EXPLICIT tid=%x ctxid=%x item=%p ar
 bp /1 retail+0x0132810a ".printf \"CP_RASTER_CULLED_SURVIVOR tid=%x ctxid=%x item=%p args=%p\\n\", @$tid, @edi, @rsi, @rdx; gc"
 bp /1 retail+0x0132761d ".printf \"CP_FIXED_REQUESTS tid=%x recv=%p count=%u\\n\", @$tid, @rdi, @ebx; gc"
 bp /1 retail+0x01328263 ".printf \"CP_RASTER_DRAIN tid=%x recv=%p\\n\", @$tid, @rdi; gc"
+$$ r51-s5: sole producer of the +ED4/+17A4/+1D54 request queues (copied by 0036E3F0 into +34A8/+34B8/+49AC).
+bp /1 retail+0x01ec3210 ".printf \"CP_QUEUE_REQUEST tid=%x ret=%p req=%p\\n\", @$tid, poi(@rsp), @rdi; k 4; gc"
+bp /1 retail+0x01327d61 ".printf \"CP_RASTER_NONEMPTY tid=%x recv=%p explicit=%u scene=%u tiles=%u\\n\", @$tid, @rcx, by(@rcx+0x34a8), by(@rcx+0x34b8), by(@rcx+0x39a8); gc"

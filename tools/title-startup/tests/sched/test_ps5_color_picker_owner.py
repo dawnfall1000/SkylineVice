@@ -33,9 +33,19 @@ class ColorPickerOwner(unittest.TestCase):
         return n, code, patches
 
     def test_anchors_and_windows_match_the_original_elf(self):
-        for va, raw in (*tuple(w[:2] for w in cut.WINDOWS), *cut.ANCHORS):
+        for va, raw in (*tuple(w[:2] for w in cut.WINDOWS), cut.RASTER[:2], *cut.ANCHORS):
             expected = bytes.fromhex(raw)
             self.assertEqual(self.read(va + 0x10000, len(expected)), expected, hex(va))
+
+    def test_raster_cut_sits_behind_the_nonempty_gate(self):
+        # 01317D5B: JE 01318766 when (u8 +34B8 | u8 +34A8) == 0, so an empty raster
+        # queue never reaches the 01317D61 cut; the cut is the next instruction.
+        raw = self.read(0x01317D5B + 0x10000, 6)
+        self.assertEqual(raw[:2], b'\x0f\x84')
+        self.assertEqual(0x01317D5B + 6 + struct.unpack('<i', raw[2:])[0], 0x01318766)
+        self.assertEqual(0x01317D5B + 6, cut.RASTER[0])
+        call = self.read(cut.RASTER[0] + 0x10000, 5)
+        self.assertEqual(cut.RASTER[0] + 5 + struct.unpack('<i', call[1:])[0], 0x00219990)
 
     def test_stock_gates_branch_past_each_cut(self):
         # An empty queue takes the stock gate to the join (never into the cut): that is
@@ -63,15 +73,30 @@ class ColorPickerOwner(unittest.TestCase):
 
     def test_installer_thunks(self):
         n, code, patches = self.run_install()
-        self.assertEqual(n, 2)
+        self.assertEqual(n, 3)
         self.assertEqual([(p[0], p[1], p[3]) for p in patches],
                          [(0x013182FD + 0x10000, '48833dbb190d0900', b'\xe9'),
-                          (0x0131761D + 0x10000, '48833d9b260d0900', b'\xe9')])
+                          (0x0131761D + 0x10000, '48833d9b260d0900', b'\xe9'),
+                          (0x01317D61 + 0x10000, 'e82a1cf0fe', b'\xe9')])
         import capstone
         md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
         md.detail = True
-        for (rva, raw, base, _), (site, _, mode, join) in zip(patches, cut.WINDOWS, strict=True):
-            blob = bytes(code[base - SCENE:(patches[1][2] if base == patches[0][2] else SCENE + len(code)) - SCENE])
+        # Raster thunk: RSI = guest RCX, EDX = 2, nonzero traps, zero replays the relocated CALL.
+        blob = bytes(code[patches[2][2] - SCENE:])
+        ins = list(md.disasm(blob, patches[2][2]))
+        text = [f'{i.mnemonic} {i.op_str}' for i in ins]
+        self.assertIn('mov rsi, rcx', text)
+        self.assertIn('mov edx, 2', text)
+        calls = [i for i in ins if i.mnemonic == 'call']
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0].address + calls[0].size + calls[0].disp, IAT)
+        self.assertEqual(calls[1].operands[0].imm, 0x00219990 + 0x10000)
+        jumps = [i.operands[0].imm for i in ins if i.mnemonic == 'jmp']
+        self.assertEqual(jumps, [0x01317D66 + 0x10000])
+        self.assertEqual(blob[-2:], b'\x0f\x0b')
+        for (rva, raw, base, _), (site, _, mode, join) in zip(patches[:2], cut.WINDOWS, strict=True):
+            end = next(p[2] for p in patches if p[2] > base)
+            blob = bytes(code[base - SCENE:end - SCENE])
             ins = list(md.disasm(blob, base))
             text = [f'{i.mnemonic} {i.op_str}' for i in ins]
             self.assertIn('mov rsi, rdi', text)
@@ -86,7 +111,7 @@ class ColorPickerOwner(unittest.TestCase):
             self.assertEqual(sum(i.mnemonic == 'cmp' and 'qword ptr [rip' in i.op_str for i in ins), 1)
 
     def test_every_byte_check_rejects_mutation(self):
-        for va, _ in (*tuple(w[:2] for w in cut.WINDOWS), *cut.ANCHORS):
+        for va, _ in (*tuple(w[:2] for w in cut.WINDOWS), cut.RASTER[:2], *cut.ANCHORS):
             def corrupt(rva, n, damaged=va + 0x10000):
                 good = self.read(rva, n)
                 bad = bytearray(good)
@@ -148,7 +173,7 @@ class ColorPickerOwner(unittest.TestCase):
             prefix = bytes.fromhex('57564883ec084889cf')  # push rdi; push rsi; sub rsp,8; mov rdi,rcx
             finish = bytes.fromhex('4883c4085e5fc3')
             routine = C.CFUNCTYPE(C.c_uint64, C.c_uint64)(base + ENTRY)
-            for (at, raw, target, _), (site, _, mode, join) in zip(patches, cut.WINDOWS, strict=True):
+            for (at, raw, target, _), (site, _, mode, join) in zip(patches[:2], cut.WINDOWS, strict=True):
                 size = len(bytes.fromhex(raw))
                 put(at, rip('e9', at, target) + b'\x90' * (size - 5))
                 put(ENTRY, prefix + rip('e9', ENTRY + len(prefix), at))
