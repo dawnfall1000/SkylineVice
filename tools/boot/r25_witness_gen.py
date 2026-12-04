@@ -169,6 +169,7 @@ EXTRA_AUTO = [
     ("g11", [0x00001394, 0x000013C4, 0x00001405, 0x0000142E, 0x0000145B, 0x0000148C, 0x000014BD, 0x000014EE],
      "device_builtin_shader_create"),
     ("g11", [0x08514DC0], "intern_shader_stage_combination"),
+    ("v3", [0x0113C94A, 0x0113CA72], "regular_mode1_tail"),
     ("g14", [0x00C82637, 0x00C82A04, 0x01357C38, 0x0135830F, 0x0135E49C, 0x01375AD4, 0x014CA5DB, 0x01BCB387,
              0x01BCB390, 0x02C1F831, 0x02F38EEC, 0x0847ECFF, 0x08530C13], "pool_empty_or_pop_guard"),
     ("g14", [0x029940CD, 0x029940F1, 0x02994150, 0x02994174, 0x029941E3, 0x029942B8, 0x02994310, 0x0299436E,
@@ -569,6 +570,17 @@ def spec() -> list[W]:
             a(W(pkg, va, tag, "auto"))
     a(W("g3", 0x064D8988, "c26_outer", "call", expect="call 0x3863e50",
         post_fields=cells(("qD6FF3F8", 0x0D6FF3F8, "q"))))
+    # r29 v3: post-row-180 rows. Row 188 decal consumers (0318412F guard relaxed to the
+    # null-cell early-out) and the trail reader that still needs a native effect object.
+    a(W("v3", 0x031827B3, "decal_hit_pass_gate", expect="cmp qword ptr [rip + 0x9bfde15], 0",
+        fields=cells(("gate_cell_cd805d0", 0x0CD805D0, "q"), ("item_count_cda4394", 0x0CDA4394, "d"),
+                     ("hit_effect_cell", 0x0D0B5170, "q"), ("hit_count", 0x0D0B50C8, "d"),
+                     ("hit_root", 0x0CD80628, "q"), ("trail_root", 0x0CD80630, "q"),
+                     ("vbuf_root", 0x0CD80638, "q"))))
+    a(W("v3", 0x031844FC, "decal_hit_early_out", expect="mov rcx, qword ptr [rip + 0x9f310d5]",
+        fields=cells(("hit_effect_cell", 0x0D0B5170, "q"), ("hit_count", 0x0D0B50C8, "d"))))
+    a(W("v3", 0x03949CA5, "row188_decals_rejoin", fields=cells(
+        ("hit_root", 0x0CD80628, "q"), ("trail_root", 0x0CD80630, "q"), ("vbuf_root", 0x0CD80638, "q"))))
     return s
 
 

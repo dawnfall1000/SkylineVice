@@ -4664,6 +4664,37 @@ fn log_begin_decline(epoch: u32, predecessor: Option<FrameGeneration>, reason: &
     }
 }
 
+/// Stock `BeginRendererFrameRecording` 019893B6..019893FD: with transient mode 1 and
+/// a nonzero active-slot count at `0E3D1F28`, lock then immediately unlock each
+/// 0x50-byte physical pool header of `*0E3D1F00` (slot 0..count) using the title's
+/// recursive lock (ELF 1050/1000). It only orders this thread after a planner
+/// thread that holds a pool lock; it mutates nothing.
+///
+/// # Safety
+/// `image` is the live mapped title and the caller is a title-attached thread.
+unsafe fn sweep_transient_pool_locks(image: *mut u8) -> Result<()> {
+    let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+    let active = qword(0x0e3e_1f28);
+    if active == 0 {
+        return Ok(());
+    }
+    ensure!(
+        active <= qword(0x0e3e_1f30),
+        "transient frame sweep: {active} active pools exceed the allocated count"
+    );
+    let pools = qword(0x0e3e_1f00) as *mut u8;
+    ensure!(!pools.is_null(), "transient frame sweep: missing physical pool array");
+    let (lock, unlock, _) = unsafe { frame_ring_lock(image) };
+    for slot in 0..active {
+        let pool = unsafe { pools.add(slot * 0x50) };
+        unsafe {
+            lock(pool);
+            unlock(pool);
+        }
+    }
+    Ok(())
+}
+
 unsafe fn begin_owned_frame(
     image: *mut u8,
     timing_owner: usize,
@@ -4688,9 +4719,15 @@ unsafe fn begin_owned_frame(
         "unported frame profiling: E758040={profile:#x}, E3BEB40={latency:#x}, tag={:#x}, mode={:#x}",
         qword(0x0abb_4020), byte(0x0e3c_e228));
     let transient_mode = byte(0x0e39_4158);
-    ensure!(transient_mode == 0,
+    ensure!(transient_mode <= 1,
         "unported frame resource lock or transient mode: E384158={transient_mode:#x}, E3D1F28={:#x}, E3D1F00={:#x}",
         qword(0x0e3e_1f28), qword(0x0e3e_1f00));
+    // Mode 1 is stored by the row 252 drain (08530BEA) after every slot was placed
+    // (natively, here). The only mode-1 work in the stock begin is the pool-lock
+    // sweep at 019893B6..019893FD, reproduced exactly instead of refusing.
+    if transient_mode == 1 {
+        unsafe { sweep_transient_pool_locks(image)? };
+    }
     let accounting = word(0x0e39_4150);
     ensure!(accounting & 0x00ff_ff00 == 0,
         "unported frame submission accounting: E384150={accounting:#010x}, E6B6668={:#x}",

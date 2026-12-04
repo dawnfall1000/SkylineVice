@@ -190,10 +190,17 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         install(elf, original, build)
 
     def guard(elf, original, key, *, mask=0xff, relocate=None, stock=None,
-              matching_slots=None, candidate=None):
+              matching_slots=None, candidate=None, null_cell=None):
         def build(t):
             t.test_mask(key, mask)
-            if matching_slots is None:
+            if null_cell is not None:
+                # Native owner present: the stock reader only has work when the
+                # legacy cell is nonnull. A null cell takes the stock early-out.
+                t.rel("0f84", "stock")
+                t.rel("488b05", _pe(null_cell))  # mov rax, [cell]
+                t.emit("4885c0")
+                t.rel("0f85", "reject")
+            elif matching_slots is None:
                 t.rel("0f85", "reject")
             else:
                 t.rel("0f84", "stock")
@@ -217,10 +224,22 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     retire(0x041697f1, "c5fc110d2f6ec108", "decals_retire", relocate=(4, 8))
     publish(0x03c5cb8b, "488b15963a1209", "hit_selector",
             rejoin=0x03c5cbee, relocate=(3, 7))
+    # 0318412F: `cmp qword [0D0B5170], 0; je 031844FC`. The cell is the hit-detection
+    # effect object that only 03C5CB92 (skipped by the native selector arm at
+    # 03C5CB8B -> 03C5CBEE) and nothing else publishes; 081CA3E6 zeroes it. With the
+    # native decal owner it stays null, so the original compare takes the stock
+    # no-work early-out; a nonnull cell with a native owner is an ownership conflict.
+    guard(0x0318412f, "48833d3910f30900", "decals_native", relocate=(3, 8),
+          null_cell=0x0d0b5170)
+    # 0299EF9E (0299EF10, reached by the stock skeleton init 03C5E790 -> row 189): loads the
+    # trail root CD80630 into R14, whose only use is `mov rsi, r14; call 041C2B20`; that
+    # routine stores RSI at [obj+0x28] and returns at once for a null effect
+    # (041C2B24 test/je 041C2EC5 -> ret). A null cell with the native owner is therefore
+    # the stock null-effect path; a nonnull cell stays an ownership conflict.
+    guard(0x0299ef9e, "4c8b358b163e0a", "decals_native", relocate=(3, 7),
+          null_cell=0x0cd80630)
     for elf, original, relocate in (
-        (0x0318412f, "48833d3910f30900", (3, 8)),
         (0x03182954, "4c8b35cddcbf09", (3, 7)),
-        (0x0299ef9e, "4c8b358b163e0a", (3, 7)),
         (0x02f9224f, "488b0de2e3de09", (3, 7)),
     ):
         guard(elf, original, "decals_native", relocate=relocate)
