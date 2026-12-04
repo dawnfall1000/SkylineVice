@@ -1,16 +1,32 @@
 //! Row 181's two immutable authored UINT16 index buffers. The title still
-//! assembles both sources and publishes their scalar counts; no guest object
-//! represents the Vulkan backing.
+//! assembles both sources and publishes their scalar counts.
+//!
+//! r39-f1: a native root also gets a CPU index object, which the producer
+//! returns in place of the stock shell from 02C16D50. Its layout matches the
+//! shell that 02C1F370 initializes: +08 count, +0C element word, +0E flags,
+//! +10 kind. The console address +18 stays null, and so does the vtable,
+//! because no stock destructor may free a host object. The title stores the
+//! object in its own slot (02C170FC / 02C17180). The readers 06424BB2,
+//! 062FA395 and 062FA412 then replay stock and pass it to the shared
+//! instanced indexed emitter 00300190 through ctx+124C8 (062FD0EF,
+//! 06424BB9). The native 00300190 entry (startup_menu_emitters ->
+//! startup_reader_draws::instanced_index_entry) resolves the object through
+//! [`reader_resolver`]. The stock state flush 00129BB0 (00129E9C) reads only
+//! the +0C element word.
 
 use crate::{
     renderer_resources::with_startup_row181_indices,
+    startup_reader_chokes::{self as chokes, NativeBinding},
     vk_buffers::OwnedBuffer,
     startup_frame_commands::{FrameCommands, FrameGeneration},
     startup_guard_log::effect_bridge_result,
 };
 use anyhow::{Context, Result, ensure};
 use ash::vk::{self, Handle};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex, Weak},
+};
 
 const PE_SHIFT: usize = 0x10000;
 const STRIDE: u32 = 2;
@@ -64,7 +80,140 @@ impl Row181Index {
 
 struct Publication {
     buffer: Arc<OwnedBuffer>,
+    /// Guest-visible CPU index object (see module docs); never freed.
+    object: usize,
     retired: bool,
+}
+
+// ---- CPU index object (layout from 02C16E4B..02C16E65 and 02C1F43B..02C1F497)
+const OBJECT_BYTES: usize = 0x60; // stock shell is 0x40 (02C16D85); padded
+const OBJECT_COUNT: usize = 0x08; // u32, 02C1F44D
+const OBJECT_ELEMENT: usize = 0x0C; // u16, low 12 bits = element bytes (02C1F464)
+const OBJECT_FLAGS: usize = 0x0E; // u16, producer flags r8 = 2 (02C1F481)
+const OBJECT_KIND: usize = 0x10; // u16, 0x1600 for flags 2 (02C1F492); bit 2 = owns console memory
+const OBJECT_KIND_INDEX: u16 = 0x1600;
+const PRODUCER_FLAGS: u16 = 2;
+
+#[repr(C, align(16))]
+struct CpuIndexObject([u8; OBJECT_BYTES]);
+
+/// Allocate the guest-visible CPU index object. It is intentionally leaked:
+/// ctx+124C8 caches the pointer beyond retirement (the stock flush compares
+/// it by identity and may read +0C), so no host lifetime can end it safely.
+fn new_cpu_object(count: u32) -> usize {
+    let mut bytes = [0u8; OBJECT_BYTES];
+    bytes[OBJECT_COUNT..OBJECT_COUNT + 4].copy_from_slice(&count.to_le_bytes());
+    bytes[OBJECT_ELEMENT..OBJECT_ELEMENT + 2].copy_from_slice(&(STRIDE as u16).to_le_bytes());
+    bytes[OBJECT_FLAGS..OBJECT_FLAGS + 2].copy_from_slice(&PRODUCER_FLAGS.to_le_bytes());
+    bytes[OBJECT_KIND..OBJECT_KIND + 2].copy_from_slice(&OBJECT_KIND_INDEX.to_le_bytes());
+    Box::leak(Box::new(CpuIndexObject(bytes))) as *mut CpuIndexObject as usize
+}
+
+/// Reader registry, keyed by (image, CPU object). It sits outside the renderer
+/// pool lock because the reader draw path resolves bindings while it records.
+/// Weak: renderer teardown (IndexOwners::clear) ends every lease.
+struct ReaderEntry {
+    image: usize,
+    object: usize,
+    selector: u32,
+    buffer: Weak<OwnedBuffer>,
+    byte_len: u64,
+    retired: bool,
+}
+static READERS: Mutex<Vec<ReaderEntry>> = Mutex::new(Vec::new());
+
+/// `startup_reader_chokes` resolver for the native CPU index objects. A
+/// retired root resolves to nothing; the generic probe then reports its null
+/// +18 as unresolved, so the draw stops instead of using a retired root.
+pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBinding> {
+    let readers = READERS.lock().ok()?;
+    let entry = readers
+        .iter()
+        .find(|e| e.image == image && e.object == record && !e.retired)?;
+    let buffer = entry.buffer.upgrade()?;
+    Some(NativeBinding::Buffer {
+        owner: if entry.selector == 0 { "row181 indices 36" } else { "row181 indices 42" },
+        buffer: buffer.handle(),
+        offset: 0,
+        range: entry.byte_len,
+        shader_offset: 0,
+        format: Some(vk::Format::R16_UINT),
+        lease: buffer as chokes::Lease,
+    })
+}
+
+// ---- deferred_tiled light-proxy draws (062FCD80 <- 062FA3B4/D8/FC/424)
+/// Root record 062FA06D: [+0] retained effect, [+8] runtime technique byte.
+const DEFERRED_TILED_ROOT: usize = 0x0B3E_FA88;
+const DEFERRED_TILED_TECHNIQUE: usize = 0x0B3E_FA90;
+/// TiledPixelTechnique variations (local FXDB, archive 0x40000). 062FA3B4 /
+/// 062FA3D8 / 062FA3FC / 062FA424 select 1 / 5 / 7 / 3: the conservative
+/// point, capsule and quad proxies over root 36 and the spot proxy over root 42.
+const LIGHT_PROXIES: [(&str, &str); 9] = [
+    ("vs_point_light_proxy", "ps_light_proxy"),
+    ("vs_point_light_proxy_conservative", "ps_light_proxy_conservative"),
+    ("vs_spot_light_proxy", "ps_light_proxy"),
+    ("vs_spot_light_proxy_conservative", "ps_light_proxy_conservative"),
+    ("vs_capsule_light_proxy", "ps_light_proxy"),
+    ("vs_capsule_light_proxy_conservative", "ps_light_proxy_conservative"),
+    ("vs_quad_light_proxy", "ps_light_proxy"),
+    ("vs_quad_light_proxy_conservative", "ps_light_proxy_conservative"),
+    ("vs_portal_volume", "ps_portal_volume"),
+];
+
+/// Typed stop for the deferred_tiled light-proxy passes. Their stages do not
+/// lower in sv-shader yet (target/wk-r39-f1/shader/lower-report.tsv): VS NGG
+/// prepare reads v2/s6, which a Vulkan vertex invocation does not provide;
+/// ps_light_proxy_conservative fails decode with branch target 0x14DC at 0x104;
+/// ps_light_proxy needs Wave64 v_readfirstlane_b32 at 0xA0. Returns Ok(None)
+/// for every other pass.
+fn light_proxy_provider(
+    request: &crate::startup_reader_draws::PipelineRequest<'_>,
+    _device: &ash::Device,
+) -> Result<Option<crate::startup_reader_draws::NativePipeline>> {
+    let base = request.image + PE_SHIFT;
+    // SAFETY: the reader draw path supplies the live mapped title image;
+    // both cells are plain CPU fields of the deferred_tiled root record.
+    let (effect, technique) = unsafe {
+        (
+            (base + DEFERRED_TILED_ROOT) as *const usize,
+            (base + DEFERRED_TILED_TECHNIQUE) as *const u8,
+        )
+    };
+    let (effect, technique) = unsafe { (effect.read_unaligned(), technique.read_unaligned()) };
+    for (variation, (vs, ps)) in LIGHT_PROXIES.iter().enumerate() {
+        // SAFETY: pointer identity walk of the retained effect, as 011DE090.
+        if unsafe {
+            crate::startup_reader_draws::bound_pass_is(effect, usize::from(technique), variation, request.pass)
+        } {
+            anyhow::bail!(
+                "deferred_tiled TiledPixelTechnique variation {variation} ({vs} + {ps}, {:?}): \
+                 the light-proxy stages do not lower in sv-shader (VS: NGG v2/s6 inputs; \
+                 conservative PS: decode branch target 0x14DC; PS: Wave64 v_readfirstlane_b32)",
+                request.call
+            );
+        }
+    }
+    Ok(None)
+}
+
+fn set_reader_retired(image: usize, object: usize) -> Result<()> {
+    let mut readers = READERS.lock().ok().context("row 181 index reader registry poisoned")?;
+    for entry in readers.iter_mut().filter(|e| e.image == image && e.object == object) {
+        entry.retired = true;
+    }
+    Ok(())
+}
+
+/// # Safety
+/// `image` must be the pinned mapped PE with the selected pointer slot readable.
+unsafe fn guest_slot(image: usize, recipe: &Recipe) -> Result<usize> {
+    ensure!(image != 0, "missing row 181 title image");
+    let slot = image
+        .checked_add(PE_SHIFT + recipe.slot)
+        .context("row 181 slot address overflow")?;
+    // SAFETY: the bridge supplies a live mapped title image for the selected slot.
+    Ok(unsafe { (slot as *const usize).read_unaligned() })
 }
 
 #[derive(Default)]
@@ -126,13 +275,27 @@ pub(crate) fn row181_index(image: usize, kind: Row181Index) -> Result<Option<Row
 /// # Safety
 /// `image` must be the pinned mapped PE with the selected pointer slot readable.
 unsafe fn require_empty_guest_slot(image: usize, recipe: &Recipe) -> Result<()> {
-    ensure!(image != 0, "missing row 181 title image");
-    let slot = image
-        .checked_add(PE_SHIFT + recipe.slot)
-        .context("row 181 slot address overflow")?;
-    // SAFETY: the bridge supplies a live mapped title image for the selected slot.
-    let guest = unsafe { (slot as *const usize).read_unaligned() };
+    let guest = unsafe { guest_slot(image, recipe)? };
     ensure!(guest == 0, "row 181 index guest slot is already occupied");
+    Ok(())
+}
+
+/// # Safety
+/// As [`require_empty_guest_slot`]; the bridge serializes the slot writers.
+/// Clears the guest slot that holds this root's CPU object. Native retirement
+/// skips the stock destructor and its clear store (0699EE9D / 0699EEBA).
+unsafe fn clear_guest_slot(image: usize, recipe: &Recipe, object: usize) -> Result<()> {
+    let guest = unsafe { guest_slot(image, recipe)? };
+    if guest == 0 {
+        return Ok(());
+    }
+    ensure!(
+        guest == object,
+        "row 181 index guest slot holds {guest:#x}, not the native CPU object {object:#x}"
+    );
+    let slot = image + PE_SHIFT + recipe.slot;
+    // SAFETY: same live slot as read above; the bridge serializes its writers.
+    unsafe { (slot as *mut usize).write_unaligned(0) };
     Ok(())
 }
 
@@ -148,9 +311,10 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 /// stack payload readable for `byte_len` bytes for this call. The bridge
 /// checks the stock descriptor and arguments and serializes guest slot writers.
 /// Returns 0 to replay stock, 1 for a native publication, 2 for a handled
-/// stock-null failure (no new publication), or 3 to trap. On 1 and 2, the
-/// bridge returns RAX=0 to the original continuation and never stores a host
-/// handle in the guest shell.
+/// stock-null failure (no new publication), or 3 to trap. On 2 the bridge
+/// returns RAX=0 to the original continuation. On 1 it returns the CPU index
+/// object from [`skylinevice_row181_index_object`], which carries no Vulkan
+/// handle and no console address.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prepare_row181_indices(
     image: usize,
@@ -226,17 +390,38 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_indices(
                 Err(error) => return Err(error),
             };
             let handle = buffer.handle().as_raw();
+            let buffer = Arc::new(buffer);
+            let object = new_cpu_object(count);
+            {
+                let mut readers = READERS
+                    .lock()
+                    .ok()
+                    .context("row 181 index reader registry poisoned")?;
+                readers.push(ReaderEntry {
+                    image,
+                    object,
+                    selector,
+                    buffer: Arc::downgrade(&buffer),
+                    byte_len: u64::from(byte_len),
+                    retired: false,
+                });
+            }
+            // Idempotent; the reader draw path resolves the CPU object by identity.
+            chokes::register_resolver(reader_resolver)?;
+            // Typed stop naming the unlowered light-proxy pipeline (r39-f1).
+            crate::startup_reader_draws::register_pipeline_provider(light_proxy_provider)?;
             if let Some(previous) = owners.roots.insert(
                 key,
                 Publication {
-                    buffer: Arc::new(buffer),
+                    buffer,
+                    object,
                     retired: false,
                 },
             ) {
                 owners.superseded.push(previous.buffer);
             }
             eprintln!(
-                "SkylineVice row 181 index {selector} image {image:#x}: published VkBuffer={handle:#x}, {count}x{stride}, FNV1a {hash:016x}"
+                "SkylineVice row 181 index {selector} image {image:#x}: published VkBuffer={handle:#x}, {count}x{stride}, FNV1a {hash:016x}, CPU object {object:#x}"
             );
             Ok(NATIVE)
         })?
@@ -245,26 +430,65 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_indices(
     .unwrap_or(TRAP)
 }
 
-/// Return nonzero to fence an unlowered reader, even after native retirement.
+/// # Safety
+/// Only the producer bridge calls this, right after `prepare` returned 1, with
+/// the same image and selector. Returns the live root's CPU index object for
+/// the bridge to hand back in RAX, which the title stores in its slot. Returns
+/// 0 (the bridge traps) if there is no live root.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_row181_index_object(image: usize, selector: u32) -> usize {
+    let result = (|| -> Result<usize> {
+        let kind = Row181Index::decode(selector)?;
+        ensure!(image != 0, "missing row 181 title image");
+        Ok(with_startup_row181_indices(|_, _, _, owners| {
+            Ok(owners
+                .roots
+                .get(&(image, kind))
+                .filter(|root| !root.retired)
+                .map_or(0, |root| root.object))
+        })?
+        .unwrap_or(0))
+    })();
+    match result {
+        Ok(object) => {
+            if object == 0 {
+                eprintln!("SkylineVice row 181 index {selector}: no live native root after publication");
+            }
+            object
+        }
+        Err(error) => {
+            eprintln!("SkylineVice row 181 index object {selector}: {error:#}");
+            0
+        }
+    }
+}
+
+/// Reader admission for 06424BB2 (bind cache, root 36), 062FA395 (three
+/// 062FCD80 light-proxy draws, root 36) and 062FA412 (fourth draw, root 42),
+/// all in the per-frame deferred_tiled job 062F6D30 (frame job 0369E590).
+/// 0 = replay stock: there is no native root, or the guest slot holds the live
+/// root's CPU object, which the native 00300190 entry resolves. Nonzero = the
+/// bridge traps: the root is retired, or the slot no longer holds its object.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row181_indices_status(image: usize, selector: u32) -> u32 {
     effect_bridge_result("guard row 181 index consumer", || {
         let kind = Row181Index::decode(selector)?;
         ensure!(image != 0, "missing row 181 title image");
         Ok(with_startup_row181_indices(|_, _, _, owners| {
-            let native = owners.roots.contains_key(&(image, kind));
-            if native {
-                // r36-c1: typed refusal; the bridge executes UD2 next. Readers are
-                // 06424BB2 (bind cache, root 36), 062FA395 (three 062FCD80 box
-                // draws, root 36) and 062FA412 (fourth box draw, root 42), all in
-                // the per-frame job 0369E590. Not lowered: the native root has no
-                // engine index object for the 0008DF30 reader draw to resolve.
-                eprintln!(
-                    "SkylineVice row 181 index consumer refused: selector {selector} has a native root and its \
-                     legacy reader (06424BB2 / 062FA395 / 062FA412) is not lowered"
-                );
+            let Some(root) = owners.roots.get(&(image, kind)) else {
+                return Ok(STOCK);
+            };
+            // SAFETY: the bridge supplies the live mapped title image.
+            let guest = unsafe { guest_slot(image, &kind.recipe())? };
+            if !root.retired && guest == root.object {
+                return Ok(STOCK);
             }
-            Ok(u32::from(native))
+            eprintln!(
+                "SkylineVice row 181 index consumer refused: selector {selector} native root (retired={}) \
+                 CPU object {:#x}, guest slot {guest:#x}; reader 06424BB2 / 062FA395 / 062FA412",
+                root.retired, root.object
+            );
+            Ok(NATIVE)
         })?
         .unwrap_or(STOCK))
     })
@@ -290,8 +514,11 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row181_indices(
                 return Ok(STOCK);
             };
             // SAFETY: the bridge supplies and serializes the original live title slot.
-            unsafe { require_empty_guest_slot(image, &kind.recipe())? };
+            // The slot holds the CPU object (or is already clear); clear it as the
+            // skipped stock store at 0699EE9D / 0699EEBA would.
+            unsafe { clear_guest_slot(image, &kind.recipe(), root.object)? };
             if !root.retired {
+                set_reader_retired(image, root.object)?;
                 root.retired = true;
                 let handle = root.buffer.handle().as_raw();
                 eprintln!(
