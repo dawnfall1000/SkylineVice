@@ -44,7 +44,7 @@ pub enum Term {
     Jump(usize),
     /// Conditional: `taken` when the condition holds, else `fall`.
     Cond { kind: CondKind, taken: usize, fall: usize },
-    /// `s_endpgm` (or a terminating trap / `s_setpc_b64` return of a fetch subroutine handled by a handler).
+    /// `s_endpgm` or a terminating trap.
     End,
 }
 
@@ -93,7 +93,7 @@ fn is_branch(i: &Inst) -> bool {
 }
 
 fn ends_block(i: &Inst) -> bool {
-    is_branch(i) || (i.enc == Enc::SOPP && is_end(i.name)) || (i.enc == Enc::SOP1 && i.name == "s_setpc_b64")
+    is_branch(i) || (i.enc == Enc::SOPP && is_end(i.name))
 }
 
 /// Build the CFG over the code reachable from pc 0.
@@ -155,12 +155,8 @@ pub fn build(p: &Program) -> Result<Cfg> {
                 x.pc
             );
         }
-        if x.enc == Enc::SOP1 && x.name == "s_setpc_b64" {
-            // only legal as the return of an inlined fetch subroutine; a handler must claim it
-            if i + 1 < n {
-                leader[i + 1] = true;
-            }
-            continue;
+        if matches!(x.name, "s_setpc_b64" | "s_swappc_b64" | "s_call_b64" | "s_rfe_b64") {
+            bail!("unresolved PC transfer {} at {:#x}: no proven in-stage control-flow target", x.name, x.pc);
         }
         ensure!(
             i + 1 < n,
@@ -204,7 +200,7 @@ pub fn build(p: &Program) -> Result<Cfg> {
             let taken = block_at(p.index_of(x.branch_target()).unwrap())?;
             let fall = block_at(last + 1)?;
             Term::Cond { kind: CondKind::of(x.name).unwrap(), taken, fall }
-        } else if (x.enc == Enc::SOPP && is_end(x.name)) || (x.enc == Enc::SOP1 && x.name == "s_setpc_b64") {
+        } else if x.enc == Enc::SOPP && is_end(x.name) {
             Term::End
         } else {
             Term::Fall(block_at(last + 1)?)

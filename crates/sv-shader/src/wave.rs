@@ -258,11 +258,10 @@ impl InstLower for Wave {
             cx.scratch.insert(spill::KEY, Box::new(plan));
         }
         if cx.wave == crate::api::WaveModel::Workgroup
-            && cx.compute_lanes() < if cx.wave32 { 32 } else { 64 }
+            && cx.compute_lanes() < crate::wave64::width(cx.wave32)
         {
-            if let Some((idx, _)) = prog.ins.iter().enumerate().find(|(idx, i)| i.name == "v_readlane_b32" && proven_spill(cx, *idx).is_none()) {
-                return Err(cx.unsupported(idx, "unmasked readlane may address an unlaunched lane of a partial workgroup wave"));
-            }
+            let cfg = crate::cfg::build(prog)?;
+            crate::wave64::validate_readlanes(cx, &cfg, |cx, idx| proven_spill(cx, idx).is_some())?;
         }
         if !cx.input.wave32 {
             for (idx, i) in prog.ins.iter().enumerate() {
@@ -329,6 +328,11 @@ impl InstLower for Wave {
                     let (bank, slot) = projection::spill_slot(i, cx.wave32)
                         .ok_or_else(|| cx.unsupported(idx, "unproven scalar spill lane"))?;
                     return lower_spill(cx, idx, i, bank, slot);
+                }
+                if read && crate::wave64::proven_zero_readlane(cx, idx) {
+                    let zero = cx.b.k(0);
+                    cx.set_s(dst, zero);
+                    return Ok(());
                 }
                 let selector = operand(cx, idx, i, i.vop3_src_raw(1), true)?;
                 let mask = cx.b.k(if cx.input.wave32 { 31 } else { 63 });

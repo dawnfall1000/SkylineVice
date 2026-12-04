@@ -190,6 +190,10 @@ pub fn access(i: &Inst) -> Option<Access> {
             let d = (w0 >> 16) & 0x7f;
             match n {
                 "s_getpc_b64" => a.sw(d, 2),
+                "s_swappc_b64" => {
+                    a.src9(w0 & 0xff, 2);
+                    if d != crate::decode::SGPR_NULL { a.sw(d, 2); }
+                }
                 "s_movrels_b32" | "s_movrels_b64" | "s_movreld_b32" | "s_movreld_b64" | "s_movrelsd_2_b32" => return None,
                 _ => {
                     a.src9(w0 & 0xff, if wide(n) { 2 } else { 1 });
@@ -201,7 +205,7 @@ pub fn access(i: &Inst) -> Option<Access> {
                         a.scc_read = true;
                     } else if !matches!(n, "s_setpc_b64" | "s_rfe_b64") {
                         let dw = if saveexec
-                            || matches!(n, "s_mov_b64" | "s_not_b64" | "s_wqm_b64" | "s_brev_b64" | "s_swappc_b64" | "s_quadmask_b64" | "s_bitreplicate_b64_b32")
+                            || matches!(n, "s_mov_b64" | "s_not_b64" | "s_wqm_b64" | "s_brev_b64" | "s_quadmask_b64" | "s_bitreplicate_b64_b32")
                         {
                             2
                         } else {
@@ -283,6 +287,18 @@ pub fn access(i: &Inst) -> Option<Access> {
             }
         }
         Enc::VOP1 | Enc::VOP2 | Enc::VOPC => {
+            if i.enc == Enc::VOP1 && n == "v_movrels_b32" {
+                let base = (w0 & 0x1ff).checked_sub(256)?;
+                if i.nw != 1 { return None; }
+                a.s(crate::decode::M0, 1);
+                a.s(126, 2);
+                // The hardware reads v0 for an out-of-allocation source. The
+                // stage-independent model cannot bound M0 or the allocation.
+                a.v(0, 1);
+                a.v(base, 256 - base);
+                a.vw(w0 >> 17 & 255, 1);
+                return Some(a);
+            }
             if n.starts_with("v_movrel") || n.starts_with("v_swaprel") {
                 return None;
             }
@@ -338,6 +354,19 @@ pub fn access(i: &Inst) -> Option<Access> {
             }
         }
         Enc::VOP3 | Enc::VOP3P => {
+            if let Some(p) = crate::interp16::decode(i) {
+                a.s(crate::decode::M0, 1);
+                a.s(126, 2);
+                a.src9(p.ij, 1);
+                if p.phase1 {
+                    a.vw(p.dst, 1);
+                } else {
+                    a.src9(p.acc, 1);
+                    // P2 only replaces one half and preserves the other.
+                    a.v(p.dst, 1);
+                }
+                return Some(a);
+            }
             if n.starts_with("v_movrel") || n.starts_with("v_swaprel") || n.starts_with("v_interp") {
                 return None;
             }

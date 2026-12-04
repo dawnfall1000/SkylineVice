@@ -4,8 +4,11 @@ use crate::api::{IoSlot, ResourcePath, Stage, StageInput, VertexInput};
 use crate::ctx::Ctx;
 use crate::decode::{Enc, Inst, Program};
 use crate::handlers::InstLower;
-use crate::sem::{self, Be};
 use anyhow::{Result, bail, ensure};
+
+#[path = "io_mrt_r52.rs"]
+mod mrt_packing;
+use mrt_packing::Packing;
 
 pub struct Io;
 pub static HANDLER: Io = Io;
@@ -296,19 +299,19 @@ fn pixel_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
     else {
         return Err(cx.unsupported(idx, "missing SPI_SHADER_COL_FORMAT for MRT"));
     };
-    // Native float attachments accept raw f32 exports or the shader's own
-    // packed half bits. Integer and normalized packed exports are distinct.
-    if (e.compressed && (fmt != 4 || !matches!(e.mask, 0x3 | 0xc | 0xf))) || (!e.compressed && !matches!(fmt, 1..=3 | 9))
-    {
-        return Err(cx.unsupported(
+    let packing = match (e.compressed, fmt, e.mask) {
+        (false, 1..=3 | 9, _) => Packing::Raw,
+        (true, 4, 0x3 | 0xc | 0xf) => Packing::F16,
+        (true, 5, 0x3 | 0xc | 0xf) => Packing::Unorm16,
+        _ => return Err(cx.unsupported(
             idx,
             format!("MRT{}/format {fmt}/mask {:#x} packing", e.target, e.mask),
-        ));
-    }
-    output_vec(cx, e, slot(e.target, 4, None), None)
+        )),
+    };
+    output_vec(cx, e, slot(e.target, 4, None), None, packing)
 }
 
-fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>) -> Result<()> {
+fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>, packing: Packing) -> Result<()> {
     let f = cx.b.t_f32;
     let vec = cx.b.vec(f, 4);
     let var = match builtin {
@@ -325,16 +328,7 @@ fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>) -> Re
             if e.mask & (1 << c) == 0 {
                 continue;
             }
-            let bits = if e.compressed {
-                let mut packed = cx.v(e.src[c / 2]);
-                if c % 2 != 0 {
-                    let half = cx.b.k(16);
-                    packed = cx.b.shr(packed, half);
-                }
-                sem::f16_to_f32(&mut cx.b, packed)
-            } else {
-                cx.v(e.src[c])
-            };
+            let bits = mrt_packing::component(cx, e.src, c, packing);
             let v = cx.b.tf(bits);
             let idx = cx.b.ku(c as u32);
             let pty = cx.b.ptr(OUTPUT, f);
@@ -348,12 +342,12 @@ fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>) -> Re
 fn vertex_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
     match e.target {
         12 if !e.compressed && e.mask == 15 => {
-            output_vec(cx, e, slot(0, 4, Some("Position")), Some(0))
+            output_vec(cx, e, slot(0, 4, Some("Position")), Some(0), Packing::Raw)
         }
         32..=63 if !e.compressed && e.mask != 0 => {
             let s = param_slot(cx.input, e.target - 32)
                 .map_err(|e| cx.unsupported(idx, e.to_string()))?;
-            output_vec(cx, e, s, None)
+            output_vec(cx, e, s, None, Packing::Raw)
         }
         _ => Err(cx.unsupported(
             idx,

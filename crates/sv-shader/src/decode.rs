@@ -141,6 +141,9 @@ fn extra_words(w0: u32, w1: u32, enc: Enc, op: u32) -> usize {
         Enc::VOP2 => {
             usize::from(matches!(s0, 255 | 250 | 249 | 233 | 234)) + usize::from(vop2_mandatory_literal(op))
         }
+        // For VOP3 interpolation on FP16 parameters, SRC0 is nine bits of
+        // attribute selector (including 0x0ff), not a literal operand.
+        Enc::VOP3 if matches!(op, 0x342 | 0x35a) => 0,
         Enc::VOP3 | Enc::VOP3P => usize::from((0..3).any(|k| (w1 >> (9 * k)) & 0x1ff == 255)),
         Enc::MIMG => ((w0 >> 1) & 3) as usize,
         _ => 0,
@@ -383,6 +386,9 @@ pub fn check_reach(p: &Program) -> Result<u32> {
         seen[i] = true;
         last = last.max(i);
         let x = &p.ins[i];
+        if matches!(x.name, "s_setpc_b64" | "s_swappc_b64" | "s_call_b64" | "s_rfe_b64") {
+            bail!("unresolved PC transfer {} at {:#x}", x.name, x.pc);
+        }
         if x.enc == Enc::SOPP {
             match x.name {
                 "s_endpgm" => continue,
@@ -399,7 +405,6 @@ pub fn check_reach(p: &Program) -> Result<u32> {
                         .with_context(|| format!("branch target {:#x} at {:#x}", x.branch_target(), x.pc))?;
                     work.push(t);
                 }
-                "s_setpc_b64" | "s_swappc_b64" => bail!("indirect branch at {:#x}", x.pc),
                 _ => {}
             }
         }

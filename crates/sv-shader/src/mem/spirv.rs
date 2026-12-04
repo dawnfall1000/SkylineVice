@@ -17,6 +17,10 @@ use std::rc::Rc;
 mod image_lod;
 #[path = "cube.rs"]
 mod cube;
+#[path = "resinfo.rs"]
+mod resinfo;
+#[path = "local_literal_r52.rs"]
+mod local_literal;
 
 pub struct Memory;
 pub static HANDLER: Memory = Memory;
@@ -874,7 +878,7 @@ impl Emit for Emitter<'_, '_> {
         ensure!(cube_face_array || (same && a == img.arrayed), "instruction dimension {:?} does not match the reflected descriptor", req.inst.dim);
         match req.inst.kind {
             ImageKind::Load { mip, pck: None } => self.img_load(req, &img, mip),
-            ImageKind::ResInfo => self.img_resinfo(req, &img),
+            ImageKind::ResInfo => resinfo::lower(self, req, &img),
             ImageKind::Store { mip, pck: false } => self.img_store(req, &img, mip),
             ImageKind::Atomic(aop) => self.img_atomic(req, &img, aop),
             ImageKind::Sample(m) => self.img_sample(req, &img, m),
@@ -951,34 +955,7 @@ impl Emitter<'_, '_> {
         }
     }
 
-    fn img_resinfo(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<Vec<u32>> {
-        let mask = req.inst.dmask;
-        ensure!(!img.storage && img.dim == ApiDim::D2 && !img.arrayed && mask != 0 && mask & 4 == 0,
-            "image_get_resinfo requires a sampled 2D view and width/height/level-count channels only");
-        let (image, live) = self.image_operand(req, img)?;
-        let t = self.cx.b.t_u32;
-        let zero = self.cx.b.ku(0);
-        let levels = self.cx.b.emit(op::IMAGE_QUERY_LEVELS, t, &[image]);
-        let mip = Self::addr_of(req, AddrComp::Lod)?;
-        let valid_mip = self.cmp(Cmp::Ult, mip, levels);
-        let safe_mip = self.sel(valid_mip, mip, zero);
-        let valid_size = self.and_bool(live, valid_mip);
-        let mut result = Vec::new();
-        if mask & 3 != 0 {
-            let ty = self.cx.b.vec(t, 2);
-            let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE_LOD, ty, &[image, safe_mip]);
-            for i in 0..2 {
-                if mask & (1 << i) != 0 {
-                    let extent = self.cx.b.emit(op::COMPOSITE_EXTRACT, t, &[size, i]);
-                    result.push(self.sel(valid_size, extent, zero));
-                }
-            }
-        }
-        if mask & 8 != 0 {
-            result.push(self.sel(live, levels, zero));
-        }
-        Ok(result)
-    }
+
 
     /// Typed texel fetch/read with the hardware's out-of-range rule: lanes outside the image (or the mip chain)
     /// read zero. `image_load` of a never-written descriptor is `OpImageFetch`; of a storage descriptor
@@ -1209,7 +1186,22 @@ impl Emitter<'_, '_> {
             img.dim != ApiDim::Cube || img.cube_faces || (!img.arrayed && self.cube_face_proven),
             "sampling a cube: the console takes face-space (s, t, face) coordinates; the face dword is not proven to be a plain v_cubeid_f32 result, so Vulkan's direction vector cannot be rebuilt"
         );
-        ensure!(!m.offset, "image_sample with packed texel offsets: Vulkan sampling offsets must be constants");
+        let const_offset = if m.offset {
+            ensure!(img.dim == ApiDim::D2 && !img.cube_faces && !req.inst.unorm,
+                "packed sample offset requires a normalized 2D (possibly arrayed) view");
+            // Offsets are first in the decoded MIMG address layout, including NSA.
+            let packed = local_literal::vgpr_literal(self.cx.prog, self.cx.cur, req.inst.addr_vgpr(0));
+            let xy = packed.and_then(local_literal::image_offset_2d)
+                .context("packed sample offset needs an EXEC-local literal within Vulkan's guaranteed range")?;
+            let b = &mut self.cx.b;
+            let ty = b.vec(b.t_i32, 2);
+            let [x, y] = xy.map(|v| b.konst(b.t_i32, v as u32));
+            Some(b.ty_cached(&format!("image:const-offset:{x}:{y}"), |b, id| {
+                crate::builder::put(&mut b.types, op::CONSTANT_COMPOSITE, &[ty, id, x, y]);
+            }))
+        } else {
+            None
+        };
         ensure!(!m.clamp, "image_sample with a LOD clamp (_cl)");
         ensure!(m.deriv != Deriv::Cd, "constant-derivative sampling (_cd)");
         let dmask = req.inst.dmask;
@@ -1270,6 +1262,10 @@ impl Emitter<'_, '_> {
             mask |= 4;
             ops.push(self.construct(tf, &dx));
             ops.push(self.construct(tf, &dy));
+        }
+        if let Some(off) = const_offset {
+            mask |= 8; // ConstOffset
+            ops.push(off);
         }
         let ct = comp_ty(&self.cx.b, img.comp);
         let vt = self.cx.b.vec(ct, 4);

@@ -14,12 +14,16 @@
 //!
 //! Contract: the hint (the engine bump) is honoured exactly; a request that is
 //! unaligned, empty, overflowing or overlapping a live slab is rejected and
-//! the thunk takes the stock failure edge (`INT 41`, return 0). Slabs are never
-//! released by the title; `release` exists for the exact-range teardown.
+//! the thunk takes the stock failure edge (`INT 41`, return 0). The title
+//! releases slabs through the shared destructor body `08486110` (see `retire`);
+//! `release` exists for the exact-range teardown.
 
 use crate::PAGE_BYTES;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+
+#[path = "startup_heap_slab_retire.rs"]
+pub mod retire;
 
 const GRANULE: usize = PAGE_BYTES as usize;
 

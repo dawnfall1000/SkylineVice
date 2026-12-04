@@ -35,8 +35,10 @@ pub static HANDLERS: &[&dyn InstLower] = &[
     // NGG passthrough prologue, s_sendmsg, primitive export, s_getpc_b64 (delegates non-prologue SALU words)
     &crate::ngg::HANDLER,
     &crate::wave::HANDLER,
+    &crate::interp16::HANDLER,
     &crate::io::HANDLER,
     &crate::mem::HANDLER,
+    &crate::movrels::HANDLER,
     &crate::alu::HANDLER,
     &crate::base_alu::HANDLER,
 ];

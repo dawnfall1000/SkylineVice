@@ -282,11 +282,18 @@ mod startup_crenderer_init;
 mod startup_reader_chokes;
 #[path = "prim/startup_packed_scene_reader.rs"]
 mod startup_packed_scene_reader;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "prim/startup_fire_volumes_stencil.rs"]
+mod startup_fire_volumes_stencil;
 #[path = "prim/startup_reader_draws.rs"]
 mod startup_reader_draws;
 // r51-s9: host bind check for sv-shader single-sample contract modules + hand-lowerer audit.
 #[path = "prim/startup_sv_pixel_binding.rs"]
 mod startup_sv_pixel_binding;
+#[path = "ui/startup_menu_variant_layout.rs"]
+mod startup_menu_variant_layout;
+#[path = "abi/startup_heap_slab_retire.rs"]
+mod startup_heap_slab_retire;
 #[path = "prim/startup_state_flush.rs"]
 mod startup_state_flush;
 #[path = "prim/startup_config_bind.rs"]
@@ -617,6 +624,10 @@ mod startup_deferred_cpu_recipes;
 mod startup_deferred_declarations;
 #[path = "post/startup_deferred_tiled.rs"]
 mod startup_deferred_tiled;
+#[path = "post/startup_deferred_tiled_vk.rs"]
+mod startup_deferred_tiled_vk;
+#[path = "post/startup_deferred_tiled_bounds.rs"]
+mod startup_deferred_tiled_bounds;
 #[path = "sched/startup_row180_completion.rs"]
 mod startup_row180_completion;
 

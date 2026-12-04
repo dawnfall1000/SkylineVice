@@ -185,8 +185,13 @@ pub(crate) fn acquire(image: usize, slot_elf: usize) -> Result<Option<Arc<Row180
     let Some(slot) = &slots[index] else {
         return Ok(None);
     };
-    ensure!(slot.image == image, "row 180 mode-two buffer image changed");
-    Ok(slot.resource.clone())
+    ensure!(slot.image == image, "mode-two buffer image changed");
+    // `None` is reserved for unowned slots. On native allocation failure the
+    // guest publication is also null, but stock readers would dereference it.
+    let resource = slot.resource.clone().with_context(|| {
+        format!("native mode-two buffer at ELF cell {slot_elf:08X} is unavailable")
+    })?;
+    Ok(Some(resource))
 }
 
 fn texel_view(device: &Device, root: &Backing, format: vk::Format) -> Result<TexelView> {
@@ -597,13 +602,21 @@ pub extern "sysv64" fn skylinevice_check_row180_mode2_buffer_read(
     let Some(&slot) = CELLS.get(index) else {
         return false;
     };
-    if matches!(acquire(image, slot), Ok(None)) {
-        return true;
+    match acquire(image, slot) {
+        Ok(None) => true,
+        Ok(Some(_)) => {
+            eprintln!(
+                "SkylineVice row 180 mode-two slot {slot:08X} requires native recording at ELF {site:08X}"
+            );
+            false
+        }
+        Err(error) => {
+            eprintln!(
+                "SkylineVice row 180 mode-two slot {slot:08X} refused at ELF {site:08X}: {error:#}"
+            );
+            false
+        }
     }
-    eprintln!(
-        "SkylineVice row 180 mode-two slot {slot:08X} requires native recording at ELF {site:08X}"
-    );
-    false
 }
 
 #[cfg(test)]

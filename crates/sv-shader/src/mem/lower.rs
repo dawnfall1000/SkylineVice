@@ -444,8 +444,11 @@ impl Lowerer<'_> {
             return Ok(());
         }
         // element = index + byte / stride (UNVERIFIED: no menu-path program uses the offen form yet)
+        // With no address operands the descriptor's first element is selected,
+        // even if its native view has no stride push field (e.g. a one-texel UAV).
         let elem = match (index, b.offen || b.offset != 0) {
             (Some(i), false) => i,
+            (None, false) if b.soffset == 128 => x.k(0),
             (idx, _) => {
                 let stride = x.0.buf_stride(res)?;
                 let q = x.bin(BinOp::UDiv, byte, stride);

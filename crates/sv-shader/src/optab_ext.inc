@@ -83,6 +83,7 @@
     (Enc::SOP1, 0x9, "s_wqm_b32"),                        // 302 stages, 1-269 0x30 (befe097e)
     (Enc::SOP1, 0x14, "s_ff1_i32_b64"),                   // 789 stages, 5-381 0x1e78 (beeb146a)
     (Enc::SOP1, 0x15, "s_flbit_i32_b32"),                 // 90 stages, 1-613 0x1654 (beeb1506)
+    (Enc::SOP1, 0x20, "s_setpc_b64"),
     (Enc::SOP1, 0x21, "s_swappc_b64"),                    // 83 stages, 5-112 0x150 (befd210e)
     (Enc::SOP1, 0x2c, "s_quadmask_b32"),                  // 8 stages, 1-609 0x1c10 (beea2c6a)
     (Enc::SOP1, 0x34, "s_abs_i32"),                       // 10 stages, 5-557 0x64 (be8a3400)

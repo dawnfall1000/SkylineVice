@@ -64,6 +64,7 @@ from installers.sched.attach_ps5_row252_placement import EXPORTS as ROW252_PLACE
 from installers.sched.attach_ps5_regular_owner_retire import EXPORTS as REGULAR_OWNER_RETIRE, install_regular_owner_retire
 from installers.sched.attach_ps5_regular_mode1 import EXPORTS as REGULAR_MODE1, install_regular_mode1
 from installers.abi.attach_ps5_heap_slab import EXPORTS as HEAP_SLAB, install_heap_slab
+from installers.abi.attach_ps5_heap_slab_retire import EXPORTS as HEAP_SLAB_RETIRE, install_heap_slab_retire
 from installers.input.attach_ps5_input import EXPORTS as INPUT_EXPORTS, install_input
 from installers.vkcore.attach_ps5_depth_pyramid_companion import EXPORTS as DEPTH_PYRAMID_COMPANION, install_depth_pyramid_companion
 from installers.post.attach_ps5_deferred_frame_targets import EXPORTS as DEFERRED_FRAME_TARGETS, install_deferred_frame_targets
@@ -663,6 +664,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + C25_POST_ADMISSION  # append; keep existing IAT ordinals
         + REGULAR_OWNER_RETIRE  # r32-y4; append; keep existing IAT ordinals
         + REGULAR_MODE1  # r33-z1; append; keep existing IAT ordinals
+        + (HEAP_SLAB_RETIRE if arm_heap_slab else ())  # r52-u12; append; keep existing IAT ordinals
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4802,6 +4804,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_regular_mode1(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     if arm_heap_slab:
         install_heap_slab(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+        install_heap_slab_retire(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_viewlists(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ui_shader_fuse(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_prim_textureview(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)

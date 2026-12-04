@@ -33,6 +33,7 @@ use crate::vs_inputs::access as register_access;
 use anyhow::{Result, bail, ensure};
 
 pub mod cascade;
+mod entry_defs;
 pub mod mesh_output;
 pub mod meshlet;
 pub mod title_mesh;
@@ -169,13 +170,17 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
         // r43 j2: the straight-line proof only kills VGPRs written under a full EXEC. Decide the remaining reads
         // lane-exactly (if/else arms over VertexID in the deferred_tiled light proxies); loops keep the
         // conservative answer because the symbolic masks are memoised per instruction, not per iteration.
-        if !cfg.loops.is_empty() {
-            return Err(e);
-        }
         let bi = cfg.blocks.iter().position(|b| b.first == blk.first).ok_or_else(|| anyhow::anyhow!("prologue block"))?;
-        let dv: Vec<u32> = (0..128u32).filter(|&r| dead_v >> r & 1 == 1).collect();
-        if let Err(u) = crate::vs_inputs::prove_defined(prog, &cfg, bi, last + 1, dead_s, &dv)? {
-            return Err(what(&prog.ins[u.idx], u.reg));
+        if !cfg.loops.is_empty() {
+            if !prog.ins.iter().any(|i| i.name == "v_movrels_b32") {
+                return Err(e);
+            }
+            entry_defs::prove(prog, &cfg, bi, last + 1, dead_s, dead_v)?;
+        } else {
+            let dv: Vec<u32> = (0..128u32).filter(|&r| dead_v >> r & 1 == 1).collect();
+            if let Err(u) = crate::vs_inputs::prove_defined(prog, &cfg, bi, last + 1, dead_s, &dv)? {
+                return Err(what(&prog.ins[u.idx], u.reg));
+            }
         }
     }
     let (mut reads_vid, mut reads_iid) = (biased.is_some(), biased.is_some());

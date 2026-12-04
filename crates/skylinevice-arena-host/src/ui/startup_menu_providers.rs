@@ -410,52 +410,6 @@ unsafe fn read_recipe(recipe: usize) -> Result<Recipe> {
     bail!("unterminated vertex recipe")
 }
 
-/// One vertex-fetch recipe code of a variant pass colour/factor field.
-/// WITNESS-FED: the title's colour and factor codes (`0x1005` locations 1/2,
-/// `0x40006` location 1) have not been observed. Only the two position codes
-/// are known and they are handled by `key_from_spec`. A live recipe adds its
-/// rows here (code -> VkFormat, byte size, alignment) and no other edit is
-/// needed; until then `variant_attributes` stops with the recipe dump.
-struct AttrCode {
-    code: u32,
-    format: vk::Format,
-    size: u32,
-    align: u32,
-}
-const VARIANT_ATTR_CODES: &[AttrCode] = &[];
-
-/// Fetch formats for shader locations 1 and 2 from the non-position recipe
-/// rows. INFERENCE: roles follow increasing recipe offset (`0x1005`/`0x100e`:
-/// colour then factor; `0x40006`: factor only), matching the logical order
-/// u8 assigned; the first live recipe must confirm it.
-fn variant_attributes(kind: Kind, recipe: &Recipe, position_offset: u32) -> Result<[(vk::Format, u32); 2]> {
-    let want = match kind {
-        Kind::SfVertex | Kind::SfBatch => 2,
-        Kind::SfDither => 1,
-        _ => return Ok([(vk::Format::UNDEFINED, 0); 2]),
-    };
-    let mut rest: Vec<[u32; 2]> = recipe.rows.iter().copied().filter(|r| r[1] & 0xFF00 != 0x100).collect();
-    rest.sort_by_key(|r| r[0]);
-    ensure!(
-        rest.len() == want,
-        "menu variant {kind:?} reads {want} non-position field(s), the live recipe has {} (stride {}, position @{position_offset}, rows {:02x?}); focused stop until the first live recipe witness",
-        rest.len(), recipe.stride, recipe.rows
-    );
-    let mut out = [(vk::Format::UNDEFINED, 0); 2];
-    for (slot, &[offset, code]) in rest.iter().enumerate() {
-        let entry = VARIANT_ATTR_CODES.iter().find(|e| e.code == code).with_context(|| format!(
-            "menu variant {kind:?}: unmapped vertex code {code:#x} at offset {offset} (stride {}, rows {:02x?}); focused stop until the first live recipe witness maps it in VARIANT_ATTR_CODES",
-            recipe.stride, recipe.rows
-        ))?;
-        ensure!(
-            offset % entry.align == 0 && recipe.stride % entry.align == 0 && offset.checked_add(entry.size).is_some_and(|end| end <= recipe.stride),
-            "menu variant {kind:?}: field code {code:#x} does not fit stride {}", recipe.stride
-        );
-        out[slot] = (entry.format, offset);
-    }
-    Ok(out)
-}
-
 /// Every row index VS106 will load must exist in the bound table: signed
 /// truncation of `z * scale + bias` (separately rounded, as the lowered shader
 /// does) for each of the four biases, over every vertex of the stream.
@@ -1072,8 +1026,22 @@ unsafe fn key_from_spec(
                 _ => bail!("unsupported Scaleform position code {code:#x}"),
             };
             ensure!(offset % alignment == 0 && recipe.stride % alignment == 0 && offset + size <= recipe.stride, "Scaleform position does not fit its stride");
-            if kind.variant().is_some() {
-                attrs = variant_attributes(kind, &recipe, offset)?;
+            if let Some(vs) = match kind {
+                Kind::SfDither => Some(48),
+                Kind::SfVertex => Some(54),
+                Kind::SfBatch => Some(106),
+                _ => None,
+            } {
+                let inputs = unsafe {
+                    crate::startup_menu_variant_layout::variant_recipe(vs, spec.recipe, recipe.stride)?
+                };
+                for (dst, attr) in attrs.iter_mut().zip(inputs) {
+                    if let Some(a) = attr {
+                        let mapped = crate::vk_formats::engine_format_to_vk(a.engine_format, 0)
+                            .context("no Vulkan mapping for Scaleform vertex format")?;
+                        *dst = (mapped.format, a.offset);
+                    }
+                }
             }
             ((format, offset), recipe.stride)
         }

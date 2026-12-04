@@ -242,7 +242,9 @@ fn classify(
         if let Some(d) = add {
             taint |= 1u128 << d;
         }
-        if matches!(i.name, "s_setpc_b64" | "s_swappc_b64" | "s_getpc_b64") {
+        // GETPC writes an SGPR pair and falls through; the normal taint
+        // transfer above already killed the written registers.
+        if matches!(i.name, "s_setpc_b64" | "s_swappc_b64" | "s_call_b64") {
             return Err(format!("indirect control flow {} at {:#x} after the ballot", i.name, i.pc));
         }
         let st = (taint, scc_open);

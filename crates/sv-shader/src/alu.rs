@@ -28,7 +28,6 @@ impl InstLower for Alu {
             "s_bfe_u64"
                 | "s_quadmask_b64"
                 | "s_wqm_b64"
-                | "v_movrels_b32"
                 | "v_movreld_b32"
                 | "v_add_lshl_u32"
                 | "v_addc_u32"
@@ -45,7 +44,7 @@ impl InstLower for Alu {
     fn prepare(&self, cx: &mut Ctx, program: &Program) -> Result<()> {
         for (idx, i) in program.ins.iter().enumerate() {
             match i.name {
-                "v_movrels_b32" | "v_movreld_b32" => {
+                "v_movreld_b32" => {
                     relative_span(cx).map_err(|why| cx.unsupported(idx, why.to_string()))?;
                 }
                 _ => {}
@@ -699,7 +698,7 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
         );
         return Ok(());
     }
-    if matches!(i.name, "v_movrels_b32" | "v_movreld_b32") {
+    if i.name == "v_movreld_b32" {
         ensure!(
             i.enc == Enc::VOP1 && xfer.is_none() && i.dpp_sdwa().is_none(),
             "relative move modifiers"
