@@ -26,6 +26,7 @@ members = [
     "crates/sv-input",
     "crates/sv-input-remap",
     "crates/sv-rt",
+    "crates/sv-shader",
     "crates/sv-stream-bridge",
 ]
 exclude = [
