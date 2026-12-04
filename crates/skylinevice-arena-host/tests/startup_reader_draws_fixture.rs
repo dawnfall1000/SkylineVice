@@ -3,6 +3,8 @@
 //! `--cfg reader_chokes_fixture`, whose only differences are the owner lookup
 //! tables. Driven by tools/title-startup/test_ps5_reader_draws.py through the
 //! emitted x64 entry thunks, on a real Vulkan device.
+// Built by the fixture scripts with `--cfg reader_chokes_fixture`; compiled out of plain `cargo check --tests`.
+#![cfg(reader_chokes_fixture)]
 #![allow(dead_code, clippy::missing_safety_doc)]
 
 #[path = "../src/prim/startup_reader_chokes.rs"]

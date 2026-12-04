@@ -2,6 +2,9 @@
 //! scope control entry points for tools/title-startup/tests/prim/test_ps5_state_flush.py.
 #![allow(dead_code, clippy::missing_safety_doc)]
 
+#[path = "../src/abi/startup_witness_trace.rs"]
+mod startup_witness_trace;
+
 #[path = "../src/prim/startup_state_flush.rs"]
 mod flush;
 

@@ -3,7 +3,7 @@
     py -3.12 tools/title-startup/tests/effects/test_ps5_effect_params.py [--attach] [--cargo] [--diff]
 
 * preflight: the two planner merge-point windows and anchors in the ELF, the baseline PE and
-  the integrated r10 PE; damaged edge bytes are rejected atomically.
+  the staged r21 integration PE; damaged edge bytes are rejected atomically.
 * proof: Capstone re-derives (ELF only) that the wrapper constructor ``03949320`` reads
   ``effect+0`` as a header (``+0/+1`` counts, ``+6`` extent, ``+0x18/+0x20/+0x50`` arrays), that
   the stock FXDB completion stores ``[effect] = 0851FE00(new 0x70, effect)`` right after
@@ -56,7 +56,7 @@ SRC = ROOT / 'crates/skylinevice-arena-host/src/effects/startup_effect_params.rs
 ELF = INPUT_ROOT / '_decomp/ps5-retail/eboot.elf'
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
-          ('target/wk-integ-r10/retail.exe', False)]  # read-only comparison
+          ('target/wk-integ-r21/retail.exe', False)]  # read-only comparison
 
 
 def _elf(va, n):
@@ -74,6 +74,15 @@ def preflight():
         assert full.is_file(), path
         got = dict(zip(expected, observations(full, is_elf, [(va, len(b)) for va, b in expected.items()]),
                        strict=True))
+        if 'wk-integ-' in path:
+            # The staged integration PE already carries this owner: every differing window must be
+            # exactly the installed `jmp rel32` + 2 nops over a probe site, never anything else.
+            probe_rva = {_pe(p[0]) - 0x10000 for p in PROBES}
+            for va, want in expected.items():
+                if got[va] != want:
+                    assert got[va][0] == 0xE9 and got[va][5:7] == b'\x90\x90' and len(got[va]) == len(want) \
+                        and va in probe_rva, (path, hex(va), got[va].hex())
+                    got[va] = want  # installed form accepted; compare the rest as stock
         assert got == expected, (path, [hex(v) for v in expected if got[v] != expected[v]])
         scene, patches = bytearray(), []
         _install(lambda rva, n: got[rva - 0x10000][:n], scene, patches)

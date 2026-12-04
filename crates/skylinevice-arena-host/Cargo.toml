@@ -27,3 +27,6 @@ sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
 sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(reader_chokes_fixture)', 'cfg(reader_deferred_fixture)', 'cfg(c07c08_fixture)', 'cfg(crenderer_init_fixture)'] }
