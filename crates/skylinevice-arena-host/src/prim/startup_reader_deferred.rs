@@ -34,7 +34,17 @@ const PRESENT_SAFE_MASK: u32 = 0x800;
 // A conservative device-memory dependency on the active native queue covers
 // these range cache actions without mapping the console address to a VkBuffer.
 const RANGE_CACHE_MASK: u32 = (1 << 7) | (1 << 9);
-const RANGE_BARRIER_MASK: u32 = ACQUIRE_MASK | LOCAL_EVENT_MASK | RANGE_CACHE_MASK;
+// Non-typed records only. Normalization reconstructs range bits 0..3 from
+// the active interval counters (23432..23482) and bit 4 from the next
+// counter (234C5..23503). Bits 1/2 select group cache acquires at
+// 23154..2326B; bit 0 selects a release/wait on the same DCB label at
+// 2315A/232CC..23343. Bit 3 selects the address/length cache acquire at
+// 3192D..31959; bit 4 marks the last range acquire in the decoder
+// (22EB2, 23569, 23681). None selects a draw, transfer, external label, or
+// child queue. A same-queue memory dependency conservatively subsumes
+// them on the admitted primary.
+const LOW_RANGE_MASK: u32 = 0x1f;
+const RANGE_BARRIER_MASK: u32 = LOW_RANGE_MASK | ACQUIRE_MASK | LOCAL_EVENT_MASK | RANGE_CACHE_MASK;
 const SUPPORTED_RANGE_MASK: u32 = RANGE_BARRIER_MASK | PRESENT_SAFE_MASK;
 const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
