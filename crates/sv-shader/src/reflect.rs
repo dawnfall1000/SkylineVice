@@ -863,6 +863,47 @@ impl Resolver<'_> {
         true
     }
 
+    /// Find a common latest load when the consumer reads the original destination SGPRs.
+    /// A static load id alone does not distinguish an old loop-carried copy from a fresh value.
+    fn direct_snapshot_is_fresh(&self, prog: &Program, at: &Site, load_idx: usize, load: Smem) -> bool {
+        let first = load.sdata;
+        let end_reg = first + u32::from(load.dwords);
+        let mut pending = vec![(at.block, at.idx)];
+        let mut seen = BTreeSet::new();
+        let mut reached_load = false;
+        while let Some((b, end)) = pending.pop() {
+            if !seen.insert((b, end)) {
+                continue;
+            }
+            let start = self.blocks[b].first;
+            for idx in (start..end).rev() {
+                if idx == load_idx {
+                    reached_load = true;
+                    break;
+                }
+                let i = &prog.ins[idx];
+                // The read/write model alone reports only full writes. Include
+                // possible scalar writes (such as conditional SALU destinations).
+                let Some(a) = crate::regs::access(i) else { return false };
+                if (first..end_reg).any(|r| a.writes_s(r))
+                    || clobbers(i).is_some_and(|(lo, n)| first < lo + n && lo < end_reg)
+                {
+                    return false;
+                }
+            }
+            if (start..end).contains(&load_idx) {
+                continue;
+            }
+            if b == 0 {
+                return false;
+            }
+            // Include the full predecessor, even a backedge from the use
+            // block itself: its suffix can have run on an earlier iteration.
+            pending.extend(self.blocks.iter().enumerate().filter(|(_, p)| p.succ.contains(&b)).map(|(i, p)| (i, p.last + 1)));
+        }
+        reached_load
+    }
+
     /// Recover the static origin of an ordered set of descriptor words.
     fn split_descriptor(&self, syms: &[Sym], (use_idx, use_block): (usize, usize), depth: u32) -> Option<Origin> {
         let Sym::Ld(first, dword) = *syms.first()? else { return None };
@@ -1068,10 +1109,11 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut cyclic_loads: BTreeMap<usize, bool> = BTreeMap::new();
     // All supported table classes snapshot the index at a load that must
     // execute along every path to the use, not at the later consumer.
-    let mut index_at = |site: &Site, first: Sym, o: &Origin, class: u8| {
-        let Sym::Ld(idx, 0) = first else { return None };
+    let mut index_at = |site: &Site, first: Sym, o: &Origin, class: u8, consumer_base: u32| {
+        let Sym::Ld(idx, 0) = first else { return Err("no complete load starts at this descriptor operand") };
         let idx = idx as usize;
-        let load_block = *load_blocks.get(&idx)?;
+        let load_block = *load_blocks.get(&idx).ok_or("descriptor load has no reachable block")?;
+        let f = loads.get(&idx).ok_or("descriptor load has no facts")?;
         if class == 0 && site.block != load_block && *cyclic_loads.entry(load_block).or_insert_with(|| {
             // A saved copy from an earlier iteration must not see the newest
             // snapshot of the same static load site.
@@ -1086,8 +1128,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
             }
             false
-        }) {
-            return None;
+        }) && (consumer_base != f.smem.sdata || !rs.direct_snapshot_is_fresh(prog, site, idx, f.smem)) {
+            return Err("a saved copy may outlive the snapshot across a loop backedge");
         }
         let dominates = if site.block == load_block {
             idx < site.idx
@@ -1103,11 +1145,14 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 reached
             }).contains(&site.block)
         };
-        if !dominates || numeric_loads.contains(&idx) {
-            return None;
+        if !dominates {
+            return Err("descriptor load does not dominate its consumer");
         }
-        let f = loads.get(&idx)?;
+        if numeric_loads.contains(&idx) {
+            return Err("descriptor words also have numeric consumers");
+        }
         IndexLoad::new(prog.ins[idx].pc, &f.smem, f.soff_alignment_bits, &o.to_path(), class)
+            .ok_or("table path, complete entry, zero immediate or byte alignment unproven")
     };
     let mut buffer_indices = BTreeMap::new();
     let mut image_indices = BTreeMap::new();
@@ -1127,9 +1172,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 let region = rs.region_of(&f.base, f.buffer_base, 0, (site.idx, site.block)).map_err(perr)?;
                 let region = if f.buffer_base { region.canonical_buffer() } else { region };
                 if f.buffer_base && region.dynamic {
-                    let Some(index) = index_at(site, f.base[0], &region, 0) else {
-                        return Err(unsup("runtime-indexed scalar buffer needs an aligned dominating V# table load"));
-                    };
+                    let index = index_at(site, f.base[0], &region, 0, s.sbase).map_err(|why|
+                        unsup(&format!("runtime-indexed scalar buffer needs an aligned dominating V# table load: {why}")))?;
                     buffer_indices.insert(pc, index);
                 }
                 site_keys.push((pc, Some(region.clone()), None));
@@ -1157,12 +1201,14 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     return Err(unsup("buffer descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
-                    let index = index_at(site, site.syms[0], &o, 0);
-                    let Some(index) = index.filter(|_| matches!((b.kind, b.data),
-                        (BufferKind::Load | BufferKind::Store, BufferData::Dwords(_)))) else {
-                        return Err(ReflectError::Unsupported { pc, what: format!(
-                            "runtime-indexed descriptor {} needs an aligned dominating V# table load and raw dword accesses", o.key()) });
-                    };
+                    let index = index_at(site, site.syms[0], &o, 0, b.srsrc).and_then(|index| {
+                        if matches!((b.kind, b.data), (BufferKind::Load | BufferKind::Store, BufferData::Dwords(_))) {
+                            Ok(index)
+                        } else {
+                            Err("access is not a raw dword load/store")
+                        }
+                    }).map_err(|why| unsup(&format!(
+                        "runtime-indexed descriptor {} needs an aligned dominating V# table load and raw dword accesses: {why}", o.key())))?;
                     buffer_indices.insert(pc, index);
                 }
                 let key = o.key();
@@ -1208,7 +1254,9 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 };
                 if o.dynamic {
                     let r16 = opts.storage_formats.get(&o.key()) == Some(&StorageImageFormat::R16Uint);
-                    let Some(index) = index_at(site, site.syms[0], &o, 1).filter(|_| {
+                    let index = index_at(site, site.syms[0], &o, 1, img.srsrc).map_err(|why|
+                        unsup(&format!("runtime-indexed descriptor {} needs an aligned dominating T# table load: {why}", o.key())))?;
+                    let supported_image_use =
                         img.dim == ImageDim::D2 && if r16 {
                             img.dmask == 1 && matches!(img.kind,
                                 ImageKind::Load { pck: None, mip: false } | ImageKind::Store { pck: false, mip: false })
@@ -1223,11 +1271,12 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                                     && !m.lod && !m.bias && !m.clamp && m.deriv == crate::mem::model::Deriv::None && !img.unorm,
                                 _ => false,
                             }
-                        }
-                    }) else {
-                        return Err(ReflectError::Unsupported { pc, what: format!(
-                            "runtime-indexed descriptor {} needs an aligned dominating T# table load and either sampled 2D fetch, explicit-LOD color/depth sampling, base-level color gathers, or size/mip queries, or an engine-proven R16_UINT single-mip array with R-only loads/stores", o.key()) });
-                    };
+                        };
+                    if !supported_image_use {
+                        return Err(unsup(&format!(
+                            "runtime-indexed descriptor {} has unsupported T# access {:?} on {:?} (dmask {:#x}); stores require an engine-proven R16_UINT single-mip array with R-only accesses",
+                            o.key(), img.kind, img.dim, img.dmask)));
+                    }
                     image_indices.insert(pc, index);
                 }
                 let mods = img.sample_mods_of();
@@ -1250,10 +1299,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             if so.dynamic {
                                 // Runtime-indexed sampler table: one aligned dominating `s_buffer_load_dwordx4`
                                 // of a 16-byte S# entry from the V# at USER[0]{0x0}, used by sampling only.
-                                let Some(index) = index_at(site, sy[0], &so, 2) else {
-                                    return Err(ReflectError::Unsupported { pc, what: format!(
-                                        "runtime-indexed sampler {} needs an aligned dominating S# table load (s_buffer_load_dwordx4, imm 0) of the V# at USER[0]{{0x0}}", so.key()) });
-                                };
+                                let index = index_at(site, sy[0], &so, 2, img.ssamp.expect("sampler operand")).map_err(|why| unsup(&format!(
+                                    "runtime-indexed sampler {} needs an aligned dominating S# table load: {why}", so.key())))?;
                                 sampler_indices.insert(pc, index);
                             }
                             (format!("samp:{}", so.key()), Some(so), None, false)

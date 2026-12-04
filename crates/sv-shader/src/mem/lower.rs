@@ -842,9 +842,6 @@ impl Lowerer<'_> {
     // ------------------------------------------------------------------------------------------ images
 
     fn image<E: Emit>(&self, em: &mut E, pc: u32, i: &Image) -> Result<()> {
-        if i.a16 {
-            bail!("16-bit packed image addresses (a16)");
-        }
         if i.tfe || i.lwe {
             bail!("image access with TFE/LWE (status dword)");
         }
@@ -859,14 +856,29 @@ impl Lowerer<'_> {
         }
         let site = self.refl.site(pc);
         let image = site.res.ok_or_else(|| anyhow!("{pc:#x}: image instruction without a reflected binding"))?;
-        let layout = i.addr_layout()?;
         if i.is_sampling() && site.samp.is_none() {
             bail!("{pc:#x}: sampling instruction without a reflected sampler");
         }
-        let mut addr = Vec::with_capacity(layout.len());
-        for (k, c) in layout.iter().enumerate() {
-            addr.push((*c, em.vgpr(i.addr_vgpr(k))));
-        }
+        let addr = if i.a16 {
+            // AMD RDNA2 ISA, MIMG A16: normalized 2D color SAMPLE_LZ has only
+            // U/V, packed as binary16 in the low/high halves of one VGPR.
+            // Keep the other A16 operand maps (depth refs, bias, gradients,
+            // array layers, integer coordinates, etc.) explicitly refused.
+            ensure!(i.dim == ImageDim::D2 && i.nsa == 0 && !i.unorm && !i.d16
+                && matches!(i.kind, ImageKind::Sample(m) if m == (SampleMods { lz: true, ..Default::default() })),
+                "16-bit packed image addresses (a16) outside plain normalized 2D image_sample_lz");
+            let packed = em.vgpr(i.vaddr0);
+            let mask = em.ku(0xffff);
+            let shift = em.ku(16);
+            let lo = em.bin(BinOp::And, packed, mask);
+            let hi = em.bin(BinOp::Shr, packed, shift);
+            vec![(AddrComp::Coord(0), em.fop(FOp::F16ToF32, lo, None)),
+                 (AddrComp::Coord(1), em.fop(FOp::F16ToF32, hi, None))]
+        } else {
+            i.addr_layout()?.into_iter().enumerate()
+                .map(|(k, c)| (c, em.vgpr(i.addr_vgpr(k))))
+                .collect()
+        };
         // store / atomic source components; d16 data is binary16 pairs (float images: UNVERIFIED for integer d16)
         let mut data: Vec<E::V> = vec![];
         match i.kind {
