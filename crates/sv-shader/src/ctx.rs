@@ -56,6 +56,11 @@ pub struct Ctx<'a> {
     quad_probe: Option<u32>,
     /// Scalar spill slots currently holding one word of a projected lane mask.
     spill_masks: HashMap<(u32, u32), SpillWord>,
+    /// r38-e1: predicate (bool id) of the predicated arm the current instruction lies in (`exec::plan`). ANDed
+    /// into `lane_active`; every register/mask/spill write selects its old value where it is false.
+    arm: Option<u32>,
+    /// Function variable (u32 0/1) per predicated arm id, stored at the arm's branch instruction.
+    arm_vars: HashMap<u32, u32>,
     // registries
     pub descriptors: Vec<Descriptor>,
     desc_vars: BTreeMap<(String, String), (u32, u32)>,
@@ -102,6 +107,8 @@ impl<'a> Ctx<'a> {
             wave_block_guard: None,
             quad_probe: None,
             spill_masks: HashMap::new(),
+            arm: None,
+            arm_vars: HashMap::new(),
             descriptors: vec![],
             desc_vars: BTreeMap::new(),
             push_fields: vec![],
@@ -207,6 +214,9 @@ impl<'a> Ctx<'a> {
         if let Some(entered) = self.wave_block_guard {
             cond = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[entered, cond]);
         }
+        if let Some(arm) = self.arm {
+            cond = self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[arm, cond]);
+        }
         let v = self.vreg(r);
         let t = self.b.t_u32;
         let old = self.b.load(t, v);
@@ -222,6 +232,11 @@ impl<'a> Ctx<'a> {
             let t = self.b.t_u32;
             let old = self.b.load(t, ptr);
             x = self.b.emit(op::SELECT, t, &[entered, x, old]);
+        }
+        if let Some(arm) = self.arm {
+            let t = self.b.t_u32;
+            let old = self.b.load(t, ptr);
+            x = self.b.emit(op::SELECT, t, &[arm, x, old]);
         }
         self.b.store(ptr, x);
     }
@@ -308,6 +323,13 @@ impl<'a> Ctx<'a> {
         self.projection.words.insert(pair);
         self.projection.bits.insert(pair);
         let id = self.sreg(pair);
+        let mut bit = bit;
+        if let Some(arm) = self.arm {
+            // predicated arm (r38-e1): invocations outside the arm keep their mask bit
+            let t = self.b.t_u32;
+            let old = self.b.load(t, id);
+            bit = self.b.emit(op::SELECT, t, &[arm, bit, old]);
+        }
         self.b.store(id, bit);
     }
 
@@ -341,7 +363,114 @@ impl<'a> Ctx<'a> {
         self.projection.plan.as_ref().is_some_and(|p| p.erase_exec_skips)
     }
 
+    /// r38-e1: the projected program's branch plan (`exec::plan`).
+    pub(crate) fn exec_plan(&self) -> Option<&crate::exec::ExecPlan> {
+        self.projection.plan.as_ref().and_then(|p| p.exec.as_ref())
+    }
+
+    /// r38-e1 plan steps that precede the instruction's own lowering: arm predicate selection, predicated branch
+    /// conditions, the unreachable kill-exit tail, quad re-expansion and split mask-word copies. `true` = consumed.
+    fn lower_exec_plan_step(&mut self, idx: usize, i: &Inst) -> bool {
+        let Some(plan) = self.exec_plan() else { return false };
+        let end = plan.end;
+        let arm = plan.arm_of.get(idx).copied().flatten();
+        let pred = plan.preds.get(&idx).copied();
+        let quad_any = plan.quad_any.contains(&idx);
+        let word_copy = plan.word_copies.contains(&idx);
+        self.arm = None;
+        if idx > end {
+            // the kill-exit tail past the first s_endpgm: proven equivalent to continuing (`exec::plan`)
+            return true;
+        }
+        if let Some(a) = arm {
+            let Some(&var) = self.arm_vars.get(&a) else {
+                self.projection_failure(format!("predicated arm {a} reached before its branch"));
+                return false;
+            };
+            let t = self.b.t_u32;
+            let v = self.b.load(t, var);
+            self.arm = Some(self.b.to_bool(v));
+        }
+        if let Some(p) = pred {
+            let one = self.b.ku(1);
+            let c = match p.src {
+                crate::exec::CondSrc::Mask(r) => self.mask_bit(r),
+                crate::exec::CondSrc::Numeric64(r) => {
+                    let z = self.mask_zero(r);
+                    let nz = self.b.not_bool(z);
+                    self.b.bool_u(nz)
+                }
+                crate::exec::CondSrc::Scc => {
+                    let s = self.scc();
+                    self.b.bin(op::BITWISE_AND, s, one)
+                }
+            };
+            let then_c = if p.then_if_nonzero { c } else { self.b.bin(op::BITWISE_XOR, c, one) };
+            let parent = match self.arm {
+                Some(a) => self.b.bool_u(a),
+                None => one,
+            };
+            let t = self.b.t_u32;
+            let z = self.b.ku(0);
+            let th = self.b.bin(op::BITWISE_AND, parent, then_c);
+            let tv = self.b.func_var(t, Some(z));
+            self.b.store(tv, th);
+            self.arm_vars.insert(p.then_arm, tv);
+            if let Some(e) = p.else_arm {
+                let not_then = self.b.bin(op::BITWISE_XOR, then_c, one);
+                let el = self.b.bin(op::BITWISE_AND, parent, not_then);
+                let ev = self.b.func_var(t, Some(z));
+                self.b.store(ev, el);
+                self.arm_vars.insert(e, ev);
+            }
+            return true;
+        }
+        if quad_any {
+            // s_wqm_b64 of a narrowed projected mask: this invocation's bit is the OR over its quad
+            let src = i.w[0] & 255;
+            let bit = self.mask_bit(src);
+            let any = self.quad_any(bit);
+            self.projection.scc_unavailable = true;
+            self.store_projected_mask(i.sdst7(), any);
+            return true;
+        }
+        if word_copy {
+            let (src, dst) = (i.w[0] & 255, i.sdst7());
+            if src % 2 == 0 && self.projection.bits.contains(&src) && dst % 2 == 0 {
+                let v = self.load_s_raw(src);
+                self.store_projected_mask(dst, v);
+            } else if src % 2 == 1 && dst % 2 == 1 && (self.projection.bits.contains(&(src - 1)) || self.projection.words.contains(&src)) {
+                // the high word of a projected mask carries no lane bit; its identity is proven in `exec::plan`
+                if !self.projection.bits.contains(&(dst - 1)) {
+                    self.projection.words.insert(dst);
+                }
+            } else {
+                self.projection_failure(format!("split copy of mask word s{src} into s{dst} not matched by the lowering"));
+            }
+            return true;
+        }
+        false
+    }
+
+    /// OR of a u32 0/1 over this invocation's quad (all four quad invocations run the linear projected program).
+    pub(crate) fn quad_any(&mut self, bit: u32) -> u32 {
+        self.b.capability(cap::GROUP_NON_UNIFORM);
+        self.b.capability(cap::GROUP_NON_UNIFORM_QUAD);
+        let scope = self.b.ku(3); // Subgroup
+        let t = self.b.t_u32;
+        let mut acc = bit;
+        for k in 0..4 {
+            let ik = self.b.ku(k);
+            let x = self.b.emit(op::GROUP_NON_UNIFORM_QUAD_BROADCAST, t, &[scope, bit, ik]);
+            acc = self.b.bin(op::BITWISE_OR, acc, x);
+        }
+        acc
+    }
+
     pub(crate) fn lower_wave_step(&mut self, idx: usize, i: &Inst) -> bool {
+        if self.lower_exec_plan_step(idx, i) {
+            return true;
+        }
         let wqm = self.projection.plan.as_ref().and_then(|p| p.wqm);
         let extended = wqm.is_some_and(|w| w.restore == w.expand);
         if extended && i.name == "s_wqm_b64" && idx != wqm.map_or(0, |w| w.expand) {
@@ -397,7 +526,9 @@ impl<'a> Ctx<'a> {
         }
         let kind = if self.projection.bits.contains(&r) {
             SpillWord::Lo
-        } else if r > 0 && r % 2 == 1 && self.projection.bits.contains(&(r - 1)) {
+        } else if r > 0 && r % 2 == 1 && (self.projection.bits.contains(&(r - 1)) || (self.exec_plan().is_some() && self.projection.words.contains(&r))) {
+            // r38-e1: also the high word of a mask whose low half is not (yet) paired (identity proven in
+            // `exec::plan`); it carries no lane bit
             SpillWord::Hi
         } else {
             return false;
@@ -414,6 +545,10 @@ impl<'a> Ctx<'a> {
         match self.spill_masks.get(&(bank, slot)).copied() {
             Some(SpillWord::Lo) if dst % 2 == 0 && dst < 105 => self.store_projected_mask(dst, value),
             Some(SpillWord::Hi) if dst % 2 == 1 && self.projection.bits.contains(&(dst - 1)) => {}
+            // r38-e1: high word reloaded before its low word (pair identity proven in `exec::plan`)
+            Some(SpillWord::Hi) if dst % 2 == 1 && self.exec_plan().is_some() => {
+                self.projection.words.insert(dst);
+            }
             Some(_) => self.projection_failure("mask spill word reloaded into an unpaired register"),
             None => self.set_s(dst, value),
         }
@@ -496,7 +631,11 @@ impl<'a> Ctx<'a> {
             return self.b.to_bool(one);
         }
         let m = self.mask_bit(EXEC);
-        self.b.to_bool(m)
+        let active = self.b.to_bool(m);
+        match self.arm {
+            Some(arm) => self.b.emit(op::LOGICAL_AND, self.b.t_bool, &[arm, active]),
+            None => active,
+        }
     }
     /// Wave mask (lo, hi) from a per-lane u32 0/1. Every lane contributes (callers AND with EXEC as the ISA
     /// requires). Uniform control flow only.

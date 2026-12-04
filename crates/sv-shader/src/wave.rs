@@ -9,12 +9,25 @@ use anyhow::Result;
 mod projection;
 mod spill;
 mod uniform;
+pub use projection::exec_summary_public as exec_summary;
+pub use projection::exec_trace_public as exec_trace;
 pub use projection::prove_shape_why_public as prove_why;
-pub(crate) use projection::{Projection, prove_shape, spill_slot};
+pub(crate) use projection::{Projection, derivative_free_sample, prove_shape, spill_slot};
 pub(crate) use spill::SpillPlan;
 /// EXEC narrowing/widening classifier and VGPR may-write runs (shared with the EXEC model, r35-b3).
 #[allow(unused_imports)]
-pub(crate) use spill::{ExecEffect, exec_effect, vgpr_writes};
+pub(crate) use spill::{ExecEffect, bank_access, exec_effect, vgpr_writes};
+
+/// Dev-tool entry (`exec_probe`, r38-e1): spill banks the CFG proof refuses, as `bank@pc: reason`.
+pub fn spill_refusals(stage: crate::api::Stage, prog: &Program) -> Vec<String> {
+    let Ok(cfg) = crate::cfg::build(prog) else { return vec!["cfg does not build".into()] };
+    let covered = prog.ins.iter().position(|i| i.name == "s_endpgm").map_or_else(Default::default, |end| {
+        let banks: std::collections::BTreeSet<u32> = prog.ins[..=end].iter().filter_map(|i| spill_slot(i, false).map(|s| s.0)).collect();
+        crate::exec::spill_cover(prog, end, projection::wqm_span(stage, prog, end), &banks)
+    });
+    let plan = spill::prove_with(prog, &cfg, false, &covered);
+    plan.refused.iter().map(|(b, (at, why))| format!("v{b}@{:#x}: {why}", prog.ins[*at].pc)).collect()
+}
 
 fn spill_plan<'c>(cx: &'c Ctx<'_>) -> Option<&'c SpillPlan> {
     cx.scratch.get(spill::KEY).and_then(|v| v.downcast_ref::<SpillPlan>())
@@ -201,10 +214,17 @@ impl InstLower for Wave {
     }
 
     fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
+        if let Some(plan) = cx.exec_plan() {
+            if !(plan.preds.is_empty() && plan.kill_exits.is_empty() && plan.quad_any.is_empty() && plan.word_copies.is_empty()) {
+                let s = plan.summary();
+                cx.note(s);
+            }
+        }
         // Constant-lane SGPR spills are private scalars in every wave model (see `spill`).
         if prog.ins.iter().any(projection::exchange) {
             let cfg = crate::cfg::build(prog)?;
-            let plan = spill::prove(prog, &cfg, cx.wave32);
+            let covered = cx.exec_plan().map(|p| p.covered_banks.clone()).unwrap_or_default();
+            let plan = spill::prove_with(prog, &cfg, cx.wave32, &covered);
             if !plan.banks.is_empty() {
                 cx.note(format!(
                     "scalar spill banks {:?}: {} constant-lane v_writelane/v_readlane lowered as private scalars",

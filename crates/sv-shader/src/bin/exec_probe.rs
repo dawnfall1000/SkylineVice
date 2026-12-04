@@ -14,6 +14,17 @@ fn main() -> anyhow::Result<()> {
             Ok(()) => println!("{f}\tPROVEN"),
             Err(e) => println!("{f}\tREFUSED\t{e}"),
         }
+        if let Some(s) = sv_shader::wave::exec_summary(stage, &p) {
+            println!("{f}\tPLAN\t{s}");
+        }
+        for l in sv_shader::wave::spill_refusals(stage, &p) {
+            println!("{f}\tSPILL\t{l}");
+        }
+        if std::env::var_os("EXEC_TRACE").is_some() {
+            for l in sv_shader::wave::exec_trace(stage, &p) {
+                println!("{f}\tTRACE\t{l}");
+            }
+        }
     }
     Ok(())
 }

@@ -310,7 +310,19 @@ fn transfer(s: &mut State, step: &Step) {
     }
 }
 
-fn check(s: &State, step: &Step) -> Result<(), String> {
+/// Ordinary access of `bank` by `i` for the lane-set proof in `exec::plan` (r38-e1): (reads, fully writes every
+/// enabled lane, may write, reads other lanes). `None` for a constant-lane spill form of the bank.
+pub(crate) fn bank_access(i: &Inst, bank: u32) -> Result<Option<(bool, bool, bool, bool)>, String> {
+    if spill_form(i, false).is_some_and(|(b, _)| b == bank) {
+        return Ok(None);
+    }
+    match classify(i, bank, &BTreeMap::new(), usize::MAX)? {
+        Step::Other { reads, full_write, may_write, cross, .. } => Ok(Some((reads, full_write, may_write, cross))),
+        _ => Ok(None),
+    }
+}
+
+fn check(s: &State, step: &Step, lane_covered: bool) -> Result<(), String> {
     match *step {
         Step::SpillRead(k) => {
             let d = s.slots[k as usize];
@@ -324,7 +336,9 @@ fn check(s: &State, step: &Step) -> Result<(), String> {
             if cross {
                 return Err("bank is read across lanes by an ordinary instruction".into());
             }
-            if reads && s.vec == TAINT {
+            // `lane_covered`: the EXEC lane-set proof (`exec::plan`) showed every lane enabled at each ordinary
+            // read was fully rewritten by an ordinary write since the last spill write
+            if reads && s.vec == TAINT && !lane_covered {
                 return Err("ordinary read of the bank may observe a spill lane".into());
             }
             Ok(())
@@ -333,7 +347,7 @@ fn check(s: &State, step: &Step) -> Result<(), String> {
     }
 }
 
-fn prove_bank(prog: &Program, cfg: &Cfg, bank: u32, ops: &BTreeMap<usize, (u32, u32)>) -> Result<(), (usize, String)> {
+fn prove_bank(prog: &Program, cfg: &Cfg, bank: u32, ops: &BTreeMap<usize, (u32, u32)>, lane_covered: bool) -> Result<(), (usize, String)> {
     let nb = cfg.blocks.len();
     let mut steps: Vec<Vec<(usize, Step)>> = Vec::with_capacity(nb);
     for b in &cfg.blocks {
@@ -373,7 +387,7 @@ fn prove_bank(prog: &Program, cfg: &Cfg, bank: u32, ops: &BTreeMap<usize, (u32, 
     for &b in &cfg.rpo {
         let Some(mut s) = inn[b].clone() else { continue };
         for (idx, st) in &steps[b] {
-            check(&s, st).map_err(|e| (*idx, e))?;
+            check(&s, st, lane_covered).map_err(|e| (*idx, e))?;
             transfer(&mut s, st);
         }
     }
@@ -382,6 +396,12 @@ fn prove_bank(prog: &Program, cfg: &Cfg, bank: u32, ops: &BTreeMap<usize, (u32, 
 
 /// Prove the spill banks of `prog`. Pure and deterministic.
 pub(crate) fn prove(prog: &Program, cfg: &Cfg, wave32: bool) -> SpillPlan {
+    prove_with(prog, cfg, wave32, &BTreeSet::new())
+}
+
+/// As `prove`; banks in `lane_covered` have their ordinary reads proven by the EXEC lane-set algebra of
+/// `exec::plan` (every lane enabled at a read was ordinarily rewritten since the last spill write).
+pub(crate) fn prove_with(prog: &Program, cfg: &Cfg, wave32: bool, lane_covered: &BTreeSet<u32>) -> SpillPlan {
     let mut plan = SpillPlan::default();
     let reachable: BTreeSet<usize> = cfg.blocks.iter().flat_map(|b| b.first..=b.last).collect();
     let mut candidates: BTreeMap<u32, BTreeMap<usize, (u32, u32)>> = BTreeMap::new();
@@ -407,7 +427,7 @@ pub(crate) fn prove(prog: &Program, cfg: &Cfg, wave32: bool) -> SpillPlan {
             plan.refused.insert(bank, r.clone());
             continue;
         }
-        match prove_bank(prog, cfg, bank, &ops) {
+        match prove_bank(prog, cfg, bank, &ops, lane_covered.contains(&bank)) {
             Ok(()) => {
                 plan.banks.insert(bank);
                 plan.ops.extend(ops);
@@ -479,5 +499,30 @@ mod tests {
         assert_eq!(exec_effect(&prog(&[0x8afe_7e30, END]).ins[0]), ExecEffect::Widen); // s_andn2_b64 exec, s48, exec
         assert_eq!(exec_effect(&prog(&[0xbefe_0430, END]).ins[0]), ExecEffect::Widen); // s_mov_b64 exec, s48
         assert_eq!(exec_effect(&prog(&[0xbeb0_246a, END]).ins[0]), ExecEffect::Narrow); // s_and_saveexec_b64
+    }
+
+    #[test]
+    fn spill_bank_reuse_covered_by_both_exec_halves() {
+        // v_writelane v48, s1, 32 (spill); v_cmp_lt_f32 vcc, 1.0, v0; s_and_saveexec s[4:5], vcc; v_mov v48, 0;
+        // s_andn2_b64 exec, s[4:5], exec; v_mov v48, 0; s_mov_b64 exec, s[4:5]; v_mov v0, v48; s_endpgm
+        let w = [
+            WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], 0x7c02_00ff, 0x3f80_0000, 0xbe84_246a, 0x7e60_0280, 0x8afe_7e04, 0x7e60_0280,
+            0xbefe_0404, 0x7e00_0330, END,
+        ];
+        let p = prog(&w);
+        let end = p.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        let covered = crate::exec::spill_cover(&p, end, None, &BTreeSet::from([48]));
+        assert!(covered.contains(&48));
+        let cfg = crate::cfg::build(&p).unwrap();
+        // the lane-set-free dataflow refuses the bank (EXEC widening after a partial clean) ...
+        assert!(prove(&p, &cfg, false).refused.contains_key(&48));
+        // ... the EXEC lane-set cover (then-half | else-half = saved EXEC) proves it
+        assert!(prove_with(&p, &cfg, false, &covered).banks.contains(&48));
+        // reading after only one half was rewritten stays refused
+        let mut w2 = w.to_vec();
+        w2[7] = 0xbf80_0000; // s_nop instead of the second v_mov v48, 0
+        let p2 = prog(&w2);
+        let end2 = p2.ins.iter().position(|i| i.name == "s_endpgm").unwrap();
+        assert!(crate::exec::spill_cover(&p2, end2, None, &BTreeSet::from([48])).is_empty());
     }
 }

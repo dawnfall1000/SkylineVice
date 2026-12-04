@@ -24,6 +24,30 @@ use crate::regs::{Access, access};
 use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 
+mod plan;
+pub(crate) use plan::{CondSrc, ExecPlan};
+
+/// The lowering plan of every branch of a projected program: `prove` (all skips erased) when it holds, else the
+/// structured planner of `plan` (erase / per-lane or uniform arm predication / kill exits, r38-e1). Compute stages
+/// keep the erase-only proof: their wave-any branches have the exact workgroup Wave64 model instead.
+pub(crate) fn plan(prog: &Program, end: usize, wqm: Option<WqmSpan>, predicate: bool) -> Result<ExecPlan, (usize, String)> {
+    match prove(prog, end, wqm) {
+        Ok(()) => Ok(ExecPlan::erase_all(prog, end)),
+        Err(e) if !predicate => Err(e),
+        Err(_) => plan::build(prog, end, wqm),
+    }
+}
+
+/// Spill banks whose ordinary reads the EXEC lane-set walk proves (`ExecPlan::covered_banks`).
+pub(crate) fn spill_cover(prog: &Program, end: usize, wqm: Option<WqmSpan>, banks: &std::collections::BTreeSet<u32>) -> std::collections::BTreeSet<u32> {
+    plan::cover(prog, end, wqm, banks)
+}
+
+/// Dev trace (`exec_probe`): the planner's predicated branches and why each was not erased.
+pub(crate) fn plan_trace(prog: &Program, end: usize, wqm: Option<WqmSpan>) -> Vec<String> {
+    plan::build_traced(prog, end, wqm, true).1
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // mask algebra (shared by the lowering and the proof)
 
