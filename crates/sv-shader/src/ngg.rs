@@ -32,6 +32,9 @@ use crate::handlers::{HANDLERS, InstLower};
 use crate::vs_inputs::access as register_access;
 use anyhow::{Result, bail, ensure};
 
+pub mod mesh_output;
+pub mod meshlet;
+
 pub struct Ngg;
 pub static HANDLER: Ngg = Ngg;
 const KEY: &str = "ngg";
@@ -107,8 +110,18 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
     let stages = input
         .register(VGT_SHADER_STAGES_EN)
         .ok_or_else(|| anyhow::anyhow!("missing VGT_SHADER_STAGES_EN special pair"))?;
-    ensure!(stages != crate::ngg_forms::COMPACTING_CONFIG,
-        "VGT_SHADER_STAGES_EN {stages:#x}: non-passthrough NGG creates/compacts primitives via LDS; requires native engine-owned mesh/primitive generation");
+    if stages == crate::ngg_forms::COMPACTING_CONFIG {
+        let detail = match meshlet::classify(prog) {
+            Ok(meshlet::MeshletFacts {
+                topology: meshlet::Topology::TableTriangle { load_pc }, ..
+            }) => format!("triangle table load at {load_pc:#x}; needs native meshlet selection, vertex fetch and body"),
+            Ok(meshlet::MeshletFacts {
+                topology: meshlet::Topology::Generated { second_barrier_pc }, ..
+            }) => format!("generated connectivity after LDS barrier at {second_barrier_pc:#x}; needs native tessellation producer"),
+            Err(e) => format!("unrecognized meshlet topology: {e}"),
+        };
+        bail!("VGT_SHADER_STAGES_EN {stages:#x}: non-passthrough NGG creates/compacts primitives via LDS; {detail}");
+    }
     ensure!(
         stages & 0x0258_20ff == 0x0200_2000,
         "VGT_SHADER_STAGES_EN {stages:#x} is not Wave64 PRIMGEN passthrough without tessellation/GS/fast launch"
