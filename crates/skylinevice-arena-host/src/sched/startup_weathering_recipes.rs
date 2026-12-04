@@ -522,6 +522,10 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
 }
 
 impl Pipeline {
+    pub(crate) fn on_device(&self, device: &Device) -> bool {
+        self.device.handle() == device.handle()
+    }
+
     fn modules(&self) -> Result<Vec<Module<'_>>> {
         self.stages
             .iter()

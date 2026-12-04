@@ -2,7 +2,10 @@
 //! No descriptor allocation, recording, or guest publication on this path.
 
 use crate::startup_effect_readiness::EffectReadiness;
-use crate::startup_output::startup_row180_weathering3::{indirect_args, weathering_recipes::Recipes};
+use crate::startup_output::startup_row180_weathering3::{
+    indirect_args,
+    weathering_recipes::{Pipeline, PipelineCache, Recipe, Recipes},
+};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex};
@@ -14,6 +17,7 @@ pub(crate) struct PreparedShaders {
     generator: Result<Arc<GeneratorPipeline>>,
     common_vs: Result<Arc<[u32]>>,
     recipes: Result<Arc<Recipes>>,
+    compute: [Result<Arc<Pipeline>>; 2],
 }
 
 static PREPARED: Mutex<Option<(usize, PreparedShaders)>> = Mutex::new(None);
@@ -125,8 +129,27 @@ fn prebuild_generator(readiness: &EffectReadiness) -> Result<Arc<GeneratorPipeli
     })
 }
 
+const COMPUTE_RECIPES: [Recipe; 2] = [Recipe::Accumulate, Recipe::Classify];
+
+fn prebuild_compute(recipes: &Result<Arc<Recipes>>) -> [Result<Arc<Pipeline>>; 2] {
+    let builds = crate::vk_device::with_startup_device(|instance, physical, device| {
+        let recipes = recipes.as_ref().map_err(|e| anyhow::anyhow!("{e:#}"))?;
+        let mut subgroup = vk::PhysicalDeviceSubgroupProperties::default();
+        let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut subgroup);
+        unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+        let limits = properties.properties.limits;
+        let mut cache =
+            PipelineCache::<()>::new(device, subgroup.subgroup_size, limits, recipes.clone());
+        Ok(COMPUTE_RECIPES.map(|recipe| unsafe { cache.prepare_compute(recipe) }))
+    });
+    match builds {
+        Ok(builds) => builds,
+        Err(error) => COMPUTE_RECIPES.map(|_| Err(anyhow::anyhow!("{error:#}"))),
+    }
+}
+
 /// Invoked on the full FXDB path before publication and outside its lock.
-/// The vertex-only candidate and the complete compute pipeline fail independently.
+/// Compute failures are retained independently of the graphics stage bank.
 pub(crate) fn prepare(readiness: &EffectReadiness) -> PreparedShaders {
     let common_vs = fullscreen::lower(readiness).map(Arc::from);
     let generator = prebuild_generator(readiness);
@@ -143,10 +166,13 @@ pub(crate) fn prepare(readiness: &EffectReadiness) -> PreparedShaders {
             eprintln!("SkylineVice prepared Weathering {stage}");
         }
     }
+    let recipes = Recipes::prepare(readiness).map(Arc::new);
+    let compute = prebuild_compute(&recipes);
     PreparedShaders {
         generator,
         common_vs,
-        recipes: Recipes::prepare(readiness).map(Arc::new),
+        recipes,
+        compute,
     }
 }
 
@@ -209,7 +235,28 @@ pub(crate) fn common_vs(image: usize) -> Result<Arc<[u32]>> {
 #[allow(dead_code)] // requested by the native configuration producer before recording
 pub(crate) fn recipes(image: usize) -> Result<Arc<Recipes>> {
     with_prepared(image, |shaders| {
-        shaders.recipes.as_ref().cloned().map_err(|error| anyhow::anyhow!("{error:#}"))
+        shaders
+            .recipes
+            .as_ref()
+            .cloned()
+            .map_err(|error| anyhow::anyhow!("{error:#}"))
+    })
+}
+
+pub(crate) fn compute(image: usize, device: &Device, recipe: Recipe) -> Result<Arc<Pipeline>> {
+    let index = COMPUTE_RECIPES
+        .iter()
+        .position(|&r| r == recipe)
+        .context("not a Weathering compute recipe")?;
+    with_prepared(image, |shaders| {
+        let pipeline = shaders.compute[index]
+            .as_ref()
+            .map_err(|error| anyhow::anyhow!("{error:#}"))?;
+        ensure!(
+            pipeline.on_device(device),
+            "Weathering compute device changed"
+        );
+        Ok(pipeline.clone())
     })
 }
 
