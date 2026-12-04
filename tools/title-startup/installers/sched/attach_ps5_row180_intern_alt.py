@@ -50,7 +50,9 @@ def install_row180_intern_alt(scene_code, scene_code_rva, export_iat_rva,
             t.emit('4889fe')  # RSI = original key; the stock second arg remains live on replay
         t.image()
         t.call('intern' if elf in INTERN else 'config')
-        t.emit('4885c0')
+        # intern returns usize (RAX); is_config returns u32, so only EAX is defined
+        # (r50-r3 export-result audit).
+        t.emit('4885c0' if elf in INTERN else '85c0')
         if elf in INTERN:
             t.rel('0f84', 'stock')
             t.emit('4883f801')

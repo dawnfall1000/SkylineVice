@@ -159,6 +159,13 @@ def install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
         # Silhouette's fourth selector is written by the original instruction
         # at 0699CC77 after this jump.
         dl = ("8a15", 0x0C17B5EB) if export == _SILHOUETTE else None
+        if export == _PROCESSING:
+            # Stock resumes at 02992514 with AX = the last skipped context-table lookup
+            # (call 029AADE0 for key 240D4738), which 02992519 stores into the eighth
+            # semantic cell. The native owner published that cell (PROCESSING_PARAMS[7]);
+            # hand the same value back in AX so the stock store does not clobber it with
+            # the caller's stale RAX (r50-r3 rax audit).
+            dl = ("0fb705", 0x0C38AB10)
         conditional_call(site, original, export, rejoin, dl)
     conditional_call(*_WARMUP, _SILHOUETTE_WARMUP, 0x069AD06C, ("488b1d", 0x0A3F9FA8))
     conditional_call(*_SILHOUETTE_READ, _SILHOUETTE_NATIVE)

@@ -36,6 +36,11 @@ def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retar
         scene_code.extend(code)
 
     def prepare(site, stock, rejoin, *, binning=False):
+        # Stock resumes at a store of AX (the last skipped 029AADE0 lookup) into the final
+        # semantic-id cell the native owner just published (PE RVA of root + 0xa + 2*(n-1));
+        # hand that same word back in AX instead of the caller's stale RAX (r50-r3 audit).
+        last_cell = 0x0BDC7D10 if binning else 0x0BDC7CD6
+
         def emit(thunk):
             thunk.emit(b"\xbe" + struct.pack("<I", site))  # ESI = ELF call site
             thunk.emit("0fb6d3")  # EDX = incoming BL
@@ -48,6 +53,7 @@ def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retar
                 thunk.emit("83f803")
                 thunk.rel("0f85", "reject")
                 thunk.restore()
+                thunk.rel("0fb705", last_cell)  # movzx eax, word [last semantic cell]
                 thunk.resume(rejoin)  # A missed technique leaves EBX untouched.
             else:
                 thunk.rel("e9", "reject")
@@ -57,6 +63,7 @@ def install_row180_binning(scene_code, scene_code_rva, export_iat_rva, app_retar
                 thunk.rel("0fb61d", _pe(0x0BDB7CE0))  # movzx EBX, selector
             else:
                 thunk.emit("b3ff")  # 064D3F4F leaves BL at 0xff.
+            thunk.rel("0fb705", last_cell)  # movzx eax, word [last semantic cell]
             thunk.resume(rejoin)
             thunk.at("stock")
             thunk.restore()
