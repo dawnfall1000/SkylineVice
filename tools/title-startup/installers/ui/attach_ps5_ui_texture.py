@@ -1,7 +1,8 @@
 """Hooks for the Scaleform menu-texture source upload (arena-host/src/startup_ui_texture.rs).
 
-Three windows, all byte-checked against the stock bytes before anything is appended:
+Four windows, all byte-checked against the stock bytes before anything is appended:
 
+* ABORT   01A1C7DB  common false exit, before the stock canary check. Drops any unpublished map leases.
 * MAP     01A1C5B2  `call MapHairKeyBankWriteSource (0133D230)` inside the Scaleform plane map
                     `01A1C240`. A 5-byte callsite replacement. Native status (EAX): 0 STOCK (replay the
                     call), 1 OK (AL=1, desc pointer/pitch published), 2 FAIL (AL=0, the stock null-pointer
@@ -30,7 +31,10 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 EXPORT_MAP = b"skylinevice_ui_texture_map"
 EXPORT_UNMAP = b"skylinevice_ui_texture_unmap"
 EXPORT_RETIRE = b"skylinevice_ui_texture_retire"
-EXPORTS = (EXPORT_MAP, EXPORT_UNMAP, EXPORT_RETIRE)
+EXPORT_ABORT = b"skylinevice_ui_texture_abort_map"
+EXPORTS = (EXPORT_MAP, EXPORT_UNMAP, EXPORT_RETIRE, EXPORT_ABORT)
+ABORT_SITE = 0x01A1C7DB
+ABORT_BYTES = "31c0488b0a"
 
 MAP_SITE = 0x01A1C5B2
 MAP_BYTES = "e8790c92ff"  # call 0133D230 (rel32 -0x6DF387)
@@ -40,16 +44,24 @@ ENTRIES = (
     (0x0050A590, "554889e55350", "unmap", "map-context unmap (push rbp; mov rbp,rsp; push rbx; push rax)"),
     (0x01A1A0F0, "554889e54157", "retire", "Scaleform plane release (push rbp; mov rbp,rsp; push r15)"),
 )
-WINDOWS = ((MAP_SITE, MAP_BYTES),) + tuple((e, w) for e, w, _, _ in ENTRIES)
+WINDOWS = ((MAP_SITE, MAP_BYTES), (ABORT_SITE, ABORT_BYTES)) + tuple((e, w) for e, w, _, _ in ENTRIES)
+# The native mapper uses stock loop live-ins that the overwritten call does
+# not carry. Pin their definitions independently of the actual patch window.
+_MAP_ANCHORS = (
+    (0x01A1C505, "894d884c89458048898568ffffff"),  # ECX total (u32), qword copy at -0x98
+    (0x01A1C573, "4c8bad68ffffff488d45b0c5f97f8540ffffff"),
+    (0x01A1C6E9, "49ffcd"),                        # R13 iteration countdown
+    (0x01A1C4BE, "44894d8c"),                      # requested base mip
+)
 
 
 def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying every window against the stock bytes."""
-    for elf, window in WINDOWS:
+    for elf, window in WINDOWS + _MAP_ANCHORS:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected ui-texture bytes at ELF {elf:#010x}")
-    iats = {"map": export_iat_rva(EXPORT_MAP), "unmap": export_iat_rva(EXPORT_UNMAP), "retire": export_iat_rva(EXPORT_RETIRE)}
+    iats = dict(zip(("map", "unmap", "retire", "abort"), map(export_iat_rva, EXPORTS), strict=True))
     base = scene_code_rva + len(scene_code)
     fragment, patches = bytearray(), []
 
@@ -59,7 +71,10 @@ def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     patches.append((_pe(MAP_SITE), MAP_BYTES, entry, b"\xe9"))
     t.image()                               # RDI = image base
     t.emit("488bb42400020000")              # RSI = saved-register frame (desc pointer is its saved RDI)
-    t.emit("4889da")                        # RDX = RBX = the map context (`a1` of 01A1C240)
+    t.emit("4889da")                        # RDX = map context (RBX)
+    t.emit("8b8d68ffffff4429e9")            # ECX = total levels - R13D (level ordinal)
+    t.emit("4c8b8540ffffff")                # R8 = stock plane width (low) and height (high)
+    t.emit("448b4d8c")                      # R9D = requested base level
     t.call("map")
     t.emit("85c0")
     t.rel("0f84", "stock")                  # 0 = STOCK
@@ -78,6 +93,17 @@ def install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     t.restore()
     t.rel("e8", _pe(MAP_TARGET))            # replay `call 0133D230`
     t.resume()
+    fragment.extend(t.finish())
+
+    # The mapper has not published ctx+8/shell+0x50 on this path and its
+    # caller may go directly to RawImage. Do not invoke the stock unmap.
+    entry = base + len(fragment)
+    t = _Thunk(entry, _pe(ABORT_SITE), ABORT_BYTES, iats)
+    patches.append((_pe(ABORT_SITE), ABORT_BYTES, entry, b"\xe9"))
+    t.emit("4889df")                        # RDI = the unpublished context
+    t.call("abort")
+    t.restore()
+    t.replay()
     fragment.extend(t.finish())
 
     # --- entry hooks: native side effect, then the stock window always replays

@@ -21,12 +21,10 @@ if str(_SV_START) not in _SV_sys.path:
 
 import argparse
 import ctypes as C
-import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
-import tempfile
 
 import installers.ui.attach_ps5_ui_texture as edge
 from tests.sched.test_ps5_row180_nested_subsurface import readers
@@ -50,7 +48,7 @@ def preflight(elf_path, images):
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
     for image_path in images:
         read_elf, read_pe = readers(elf, Path(image_path).read_bytes())
-        for e, w in edge.WINDOWS:
+        for e, w in edge.WINDOWS + edge._MAP_ANCHORS:
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
@@ -65,8 +63,8 @@ def preflight(elf_path, images):
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_ui_texture(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 3 and len(iats) == 3
-    print(f"3 windows (1 callsite + 2 entries) match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
+    assert len(patches) == 4 and len(iats) == 4
+    print(f"4 patch windows and {len(edge._MAP_ANCHORS)} live-in anchors match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -288,7 +286,7 @@ def execute(scene, iats, patches, dll_path):
     # thunks, IAT, patched windows, stock stubs
     k.VirtualAlloc(base + SCENE, 0x20000, 0x1000, 0x40)
     put(SCENE, scene)
-    for key, name in (("map", edge.EXPORT_MAP), ("unmap", edge.EXPORT_UNMAP), ("retire", edge.EXPORT_RETIRE)):
+    for name in edge.EXPORTS:
         a = k.GetProcAddress(dll._handle, name)
         assert a, name
         q(iats[name], a)
@@ -296,6 +294,9 @@ def execute(scene, iats, patches, dll_path):
     put(pe(edge.MAP_SITE), b"\xe9" + struct.pack("<i", patches[pe(edge.MAP_SITE)] - pe(edge.MAP_SITE) - 5))
     put(pe(edge.MAP_SITE + 5), b"\xc3")
     put(pe(edge.MAP_TARGET), b"\xb8" + struct.pack("<I", MARK | 1) + b"\xc3")
+    abort = pe(edge.ABORT_SITE)
+    put(abort, b"\xe9" + struct.pack("<i", patches[abort] - abort - 5))
+    put(abort + len(bytes.fromhex(edge.ABORT_BYTES)), b"\xc3")
     for elf, window, key, _ in edge.ENTRIES:
         rva = pe(elf)
         marker = MARK | (2 if key == "unmap" else 3)
@@ -327,14 +328,22 @@ def execute(scene, iats, patches, dll_path):
     put(0x10030000 + 0x2F0, b"\xb8\xad\xde\x00\x00\xc3")
     codepos = [pe(0x0800_0100)]
 
-    def call(elf, regs, ret_elf=None):
+    def call(elf, regs, ret_elf=None, *, dimensions=(64, 32), total=1, remaining=1):
         """Synthetic retail caller: `push rbp; mov rbp,rsp; mov regs; call elf` returning to ELF ret_elf."""
         regs_code = bytearray()
         for name, op in (("rdi", b"\x48\xbf"), ("rsi", b"\x48\xbe"), ("rdx", b"\x48\xba"), ("rcx", b"\x48\xb9"), ("r8", b"\x49\xb8"), ("r9", b"\x49\xb9"), ("rbx", b"\x48\xbb")):
             if name in regs:
                 regs_code += op + struct.pack("<Q", regs[name])
-        pre = b"\x55\x48\x89\xe5\x53" + bytes(regs_code)
-        post = b"\x5b\x5d\xc3"  # pop rbx; pop rbp; ret
+        pre = b"\x55\x48\x89\xe5\x53\x41\x55\x57\x56"  # preserve Win64 RBX/R13/RDI/RSI
+        pre += bytes.fromhex("4881ece0000000")
+        if elf == edge.MAP_SITE:
+            # Synthetic original mapper locals and preserved R13D countdown.
+            pre += bytes.fromhex("c78568ffffff") + struct.pack("<I", total)
+            pre += bytes.fromhex("c78540ffffff") + struct.pack("<I", dimensions[0])
+            pre += bytes.fromhex("c78544ffffff") + struct.pack("<I", dimensions[1])
+            pre += bytes.fromhex("c7458c0000000041bd") + struct.pack("<I", remaining)
+        pre += regs_code
+        post = bytes.fromhex("4881c4e00000005e5f415d5b5dc3")
         if ret_elf is not None:
             a = pe(ret_elf) - len(pre) - 5
         else:
@@ -377,7 +386,7 @@ def execute(scene, iats, patches, dll_path):
     assert ptr and pitch == W * 4 and slice_pitch == W * 4 * H, (hex(ptr), pitch, slice_pitch)
     assert dll.fixture_pending(base + CTX) == 1
     C.memmove(ptr, pattern(1, W * H * 4), W * H * 4)
-    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1)) == MARK | 2, "unmap replays the stock body"
+    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1), ret_elf=0x01A1B7F5) == MARK | 2, "unmap replays the stock body"
     assert dll.fixture_pending(base + CTX) == 0
     assert read(b1) == pattern(1, W * H * 4), "native upload: GPU image equals decoded staging bytes"
     st = (C.c_uint64 * 2)()
@@ -388,7 +397,7 @@ def execute(scene, iats, patches, dll_path):
     d = mapdesc(b1)
     assert call(edge.MAP_SITE, dict(rdi=d, rbx=base + CTX)) & 0xFF == 1
     C.memmove(u64(MAPDESC), pattern(2, W * H * 4), W * H * 4)
-    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1)) == MARK | 2
+    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1), ret_elf=0x01A1B7F5) == MARK | 2
     assert read(b1) == pattern(2, W * H * 4), "rewrite after sampling layout"
     d = mapdesc(b1)
     assert call(edge.MAP_SITE, dict(rdi=d, rbx=base + CTX)) & 0xFF == 1
@@ -416,15 +425,15 @@ def execute(scene, iats, patches, dll_path):
     put(big, desc(4096, 4096, 28))
     bb = dll.fixture_make_backing(base, base + big)
     assert bb >= base + heap
-    assert call(edge.MAP_SITE, dict(rdi=mapdesc(bb), rbx=base + CTX)) & 0xFF == 0, "64 MB plane exceeds the 8 MB staging budget"
+    assert call(edge.MAP_SITE, dict(rdi=mapdesc(bb), rbx=base + CTX), dimensions=(4096, 4096)) & 0xFF == 0, "64 MB plane exceeds the 8 MB staging budget"
     assert dll.fixture_pending(base + CTX) == 0
-    # duplicate subresource in one cycle (a4 > 1 stock behaviour) fails the second map, first still commits
+    # Duplicate subresource fails; the real mapper takes the stock false exit and aborts the transaction.
     assert call(edge.MAP_SITE, dict(rdi=mapdesc(b1), rbx=base + CTX)) & 0xFF == 1
     assert call(edge.MAP_SITE, dict(rdi=mapdesc(b1, at=MAPDESC + 0x100), rbx=base + CTX)) & 0xFF == 0
     assert dll.fixture_pending(base + CTX) == 1
-    C.memmove(u64(MAPDESC), pattern(4, W * H * 4), W * H * 4)
-    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1)) == MARK | 2
-    assert read(b1) == pattern(4, W * H * 4)
+    assert call(edge.ABORT_SITE, dict(rbx=base + CTX, rdx=base + MAPDESC)) == 0
+    assert dll.fixture_pending(base + CTX) == 0
+    assert read(b1) == pattern(2, W * H * 4)
     print("failure paths: unknown plane layout, staging exhausted, repeated subresource -> AL=0; no stray state: pass", flush=True)
 
     # E: plane retire drops pending slices; backing retire drops layout state
@@ -436,8 +445,8 @@ def execute(scene, iats, patches, dll_path):
     put(PLANES, struct.pack("<Q", b1) + b"\0" * 0x28)
     assert call(0x01A1A0F0, dict(rdi=base + SHELL)) == MARK | 3, "plane release replays the stock body"
     assert dll.fixture_pending(base + CTX) == 0, "release dropped the staging slice"
-    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1)) == MARK | 2
-    assert read(b1) == pattern(4, W * H * 4), "no upload after release"
+    assert call(0x0050A590, dict(rdi=base + CTX, rsi=1), ret_elf=0x01A1B7F5) == MARK | 2
+    assert read(b1) == pattern(2, W * H * 4), "no upload after release"
     assert call(0x01A1A0F0, dict(rdi=0)) == MARK | 3 and call(0x01A1A0F0, dict(rdi=base + SHELL + 0x400)) == MARK | 3
     dll.fixture_retire_backing(base, b1)
     assert dll.fixture_upload_state(base, b1, st) == 0, "retired backing keeps no layout state"
@@ -447,32 +456,15 @@ def execute(scene, iats, patches, dll_path):
 
 
 def integrated_attach(base_pe):
-    scratch = Path(os.environ["BH_AGENT_WORKSPACE"]) if "BH_AGENT_WORKSPACE" in os.environ else Path.home() / "AppData/Local/hermes/cache/scratch"
-    with tempfile.TemporaryDirectory(prefix="ui-texture-", dir=scratch) as root:
-        root = Path(root)
-        original = (HERE / "installers/abi/attach_ps5_arena.py").read_text(encoding="utf-8")
-        imp = "from installers.prim.attach_ps5_prim_texfamily import EXPORTS as PRIM_TEXFAMILY, install_prim_texfamily\n"
-        call_line = "    install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n"
-        names = "        + PRIM_TEXFAMILY + PRIM_MISC"
-        assert original.count(imp) == original.count(call_line) == original.count(names) == 1
-        integrated = original.replace(imp, imp + "from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture\n")
-        integrated = integrated.replace(call_line, call_line + "    install_ui_texture(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n")
-        integrated = integrated.replace(names, "        + PRIM_TEXFAMILY + UI_TEXTURE + PRIM_MISC")
-        script, output = root / "attach-integrated.py", root / "retail-ui-texture.exe"
-        script.write_text(integrated, encoding="utf-8")
-        env = os.environ.copy()
-        env["PYTHONPATH"] = str(HERE)
-        subprocess.run([sys.executable, "-c",
-                        "import sys; p=sys.argv.pop(1); sys.argv.pop(0); __file__=sys.argv[0]; exec(compile(open(p, encoding='utf-8').read(), __file__, 'exec'))",
-                        str(script), str(HERE / "installers/abi/attach_ps5_arena.py"), str(base_pe), str(output)],
-                       env=env, cwd=ROOT, check=True)
-        elf = Path(sys.argv[1]).read_bytes()
-        read_pe = readers(elf, output.read_bytes())[1]
-        for e, w in edge.WINDOWS:
-            assert read_pe(pe(e), 1) == b"\xe9", hex(e)
-        imports = subprocess.check_output(["llvm-readobj", "--coff-imports", str(output)], text=True)
-        assert all(n.decode() in imports for n in edge.EXPORTS)
-        print("full staged attach on a scratch copy of attach_ps5_arena.py: all three windows patched, imports present; title not executed", flush=True)
+    import pefile
+    from installers.abi.attach_ps5_arena import attach
+
+    image = pefile.PE(data=bytes(attach(bytearray(Path(base_pe).read_bytes()))))
+    for elf, _ in edge.WINDOWS:
+        assert image.get_data(pe(elf), 1) == b"\xe9", hex(elf)
+    imports = {item.name for dll in image.DIRECTORY_ENTRY_IMPORT for item in dll.imports}
+    assert set(edge.EXPORTS) <= imports
+    print("full offline attach: all UI texture windows patched and all four imports present", flush=True)
 
 
 if __name__ == "__main__":
