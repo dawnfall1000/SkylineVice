@@ -102,7 +102,12 @@ def main() -> int:
     while True:
         time.sleep(a.interval)
         now = time.time()
-        alive = pid_of() == pid
+        current = pid_of()
+        if current is not None and current != pid:
+            # The runner starts short-lived retail.exe processes (loader gate, preflight) before the
+            # real boot; follow the newest one instead of reporting the first one's exit.
+            pid = current
+        alive = current == pid
         for f in (log, err):
             if not f.exists():
                 continue
@@ -123,6 +128,10 @@ def main() -> int:
                     frame_tids.add(tid)
                 last_tid[tid] = now
         if not alive:
+            time.sleep(5)
+            if pid_of() is not None:
+                pid = pid_of()
+                continue
             rows = survey_summary(log)
             text = [f"WATCHDOG {a.batch}: title exited at {time.strftime('%H:%M:%S')}"] + rows[:10]
             report.write_text("\n".join(text) + "\n")
