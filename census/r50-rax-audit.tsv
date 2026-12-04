@@ -351,7 +351,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x0050cb8e	0x50cb95 call 0x34768a0	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x00510de9	mov		.svtext				OK
 0x00512c2a	vmovups;mov		.svtext				OK
-0x00512f1b	0x512f1b call 0x523d50	rax:replay=1 rax:set=1 rax:skipped=1 	.svtext		skipped:unknown->0x512f20@0x1011a5b7		REVIEW
+0x00512f1b	0x512f1b call 0x523d50	rax:replay=1 rax:set=1 rax:skipped=1 	.svtext		skipped:unknown->0x512f20@0x1011a5b6		REVIEW
 0x00513576	0x513576 call 0x521ea0	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x00513683	lea;pop		.svtext				OK
 0x0051373d	0x51373d call 0x520d00	rax:replay=2 	.svtext				OK
@@ -371,7 +371,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x00514e2f	0x514e2f call 0x2f76f80	rax:replay=1 	.svtext				OK
 0x0082296a	0x82296a call 0x8f78fb0	rax:frame-rax(rust writes slot)=1 rax:replay=1 rax:skipped=1 	.svtext				OK
 0x008234cb	0x8234cb call 0x8f78fe0	rax:replay=1 rax:skipped=1 	.svtext				OK
-0x008b8357	patch-0xe6						NOT-JMP-THUNK
+0x008b8357	patch-0xe5						NOT-JMP-THUNK
 0x008e066a	0x8e066a call 0x8f0800	rax:pre=1 rax:replay=1 	.svtext				OK
 0x0091b3dc	lea		.svtext				OK
 0x0091b401	mov	rax:set=1 	.svtext				OK
@@ -692,7 +692,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x0135712d	movzx		.svtext				OK
 0x01357e72	movzx;mov	rax:set=1 rax:skipped=2 	.svtext				OK
 0x0135db40	push;mov;push		.svtext				OK
-0x0135dc7a	patch-0x86						NOT-JMP-THUNK
+0x0135dc7a	patch-0x85						NOT-JMP-THUNK
 0x0135f8a7	0x135f8a7 call 0x8f78fb0	rax:frame-rax(rust writes slot)=1 rax:replay=1 rax:skipped=1 	.svtext				OK
 0x0135fa0c	0x135fa0c call 0x8f78fe0	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x01367394	mov		.svtext				OK
@@ -763,7 +763,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x01670969	mov	rax:set=1 	.svtext				OK
 0x016709f6	mov		.svtext				OK
 0x01670a73	mov		.svtext				OK
-0x01685fb2	patch-0x9b						NOT-JMP-THUNK
+0x01685fb2	patch-0x9a						NOT-JMP-THUNK
 0x017519de	cmp		.svtext				OK
 0x01751a2b	jmp;int3;int3		.svtext				OK
 0x01751ea4	patch-0xf						NOT-JMP-THUNK
@@ -781,8 +781,8 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x018e47b4	cmp		.svtext				OK
 0x018e47ed	0x18e47ed call 0x11ea9c0	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x018e4816	cmp		.svtext				OK
-0x018e484e	0x18e484e call 0x2f6f0c0	rax:replay=1 rax:skipped=1 	.svtext		skipped:ret->0x18e4853@0x1011f21e		REVIEW
-0x018e488b	patch-0x55						NOT-JMP-THUNK
+0x018e484e	0x18e484e call 0x2f6f0c0	rax:replay=1 rax:skipped=1 	.svtext		skipped:ret->0x18e4853@0x1011f21d		REVIEW
+0x018e488b	patch-0x54						NOT-JMP-THUNK
 0x018e5027	0x18e5027 call 0x1205120	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x018e5508	mov		.svtext				OK
 0x01959359	patch-0x31						NOT-JMP-THUNK
@@ -1432,7 +1432,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x02d74669	mov		.svtext				OK
 0x02d74931	mov		.svtext				OK
 0x02d74a8e	mov	rax:set=1 	.svtext				OK
-0x02d759cc	mov;mov	rax:set=1 rax:skipped=1 	.svtext		skipped:unknown->0x2d75a15@0x1011878e		REVIEW
+0x02d759cc	mov;mov	rax:set=1 rax:skipped=1 	.svtext		skipped:unknown->0x2d75a15@0x1011878d		REVIEW
 0x02d75a92	lea		.svtext				OK
 0x02d75b5e	movzx		.svtext				OK
 0x02da5a4a	movzx		.svtext				OK
@@ -1697,7 +1697,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x035099de	0x35099de call 0x25e3360	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x035099f6	mov		.svtext				OK
 0x03509a7b	mov;mov;lea	rax:set=4 	.svtext				OK
-0x0352b2a3	patch-0xc2						NOT-JMP-THUNK
+0x0352b2a3	patch-0xc1						NOT-JMP-THUNK
 0x0354a3c7	mov		.svtext				OK
 0x0354a4b5	mov		.svtext				OK
 0x0354a58a	mov		.svtext				OK
@@ -1834,7 +1834,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x036bedb5	0x36bedb5 call 0x8f79000	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x036bfc15	mov		.svtext				OK
 0x03745536	0x3745536 call 0x3755ce0	rax:kept=2 rax:replay=1 	.svtext				OK
-0x03745721	0x3745721 call 0x27a900	rax:replay=1 rax:skipped=1 	.svtext		skipped:unknown->0x3745726@0x10126ee2		REVIEW
+0x03745721	0x3745721 call 0x27a900	rax:replay=1 rax:skipped=1 	.svtext		skipped:unknown->0x3745726@0x10126ee1		REVIEW
 0x03745ca4	0x3745ca4 call 0x27a900	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x03745d20	mov;mov		.svtext				OK
 0x038283bf	cmp		.svtext				OK
@@ -2161,7 +2161,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x03eb6d72	0x3eb6d72 call 0x14d9990	rax:replay=2 	.svtext				OK
 0x03f70956	0x3f70956 call 0x3f809c0	rax:replay=2 rax:skipped=1 	.svtext				OK
 0x03f7126d	patch-0x9c						NOT-JMP-THUNK
-0x03f71deb	patch-0x7a						NOT-JMP-THUNK
+0x03f71deb	patch-0x79						NOT-JMP-THUNK
 0x03f73cf3	patch-0x2f						NOT-JMP-THUNK
 0x03f73df7	patch-0xa1						NOT-JMP-THUNK
 0x03f73e04	patch-0x98						NOT-JMP-THUNK
@@ -2205,9 +2205,9 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x0418a035	0x418a035 call 0x3958fc0	rax:replay=2 rax:skipped=1 	.svtext				OK
 0x0418a757	0x418a757 call 0x11050	rax:replay=2 rax:skipped=1 	.svtext				OK
 0x04192787	mov;add	rax:set=1 	.svtext				OK
-0x0419892f	patch-0x2e						NOT-JMP-THUNK
-0x0419893b	patch-0x2a						NOT-JMP-THUNK
-0x04198950	patch-0x1d						NOT-JMP-THUNK
+0x0419892f	patch-0x2d						NOT-JMP-THUNK
+0x0419893b	patch-0x29						NOT-JMP-THUNK
+0x04198950	patch-0x1c						NOT-JMP-THUNK
 0x041cca1b	mov		.svtext				OK
 0x041cd0c9	mov		.svtext				OK
 0x041e4c7f	mov		.svtext				OK
@@ -2395,7 +2395,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x052420bf	mov		.svtext				OK
 0x0524f80f	patch-0xf						NOT-JMP-THUNK
 0x05251f93	cmp		.svtext				OK
-0x052520a1	mov	rax:kept=2 rax:set-byte=1 	.svtext		set-byte:unknown->0x52520a7@0x1011f61e		REVIEW
+0x052520a1	mov	rax:kept=2 rax:set-byte=1 	.svtext		set-byte:unknown->0x52520a7@0x1011f61d		REVIEW
 0x05252171	0x5252171 call 0x11fbd40	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x052521d5	0x52521d5 call 0x11ea9c0	rax:replay=1 rax:skipped=1 	.svtext				OK
 0x0525227d	0x525227d call 0x11fbd40	rax:replay=1 rax:skipped=1 	.svtext				OK
@@ -3582,7 +3582,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x0654e6f2	0x654e6f2 call 0x3958fc0	rax:replay=2 	.svtext				OK
 0x0654e947	mov;movzx	rax:replay=2 	.svtext				OK
 0x0655b019	patch-0xff						NOT-JMP-THUNK
-0x065742cb	patch-0x9a						NOT-JMP-THUNK
+0x065742cb	patch-0x99						NOT-JMP-THUNK
 0x065978f9	0x65978f9 call 0x253bc80	rax:pre=1 rax:replay=1 	.svtext				OK
 0x0659791b	0x659791b call 0x253bc80	rax:pre=1 rax:replay=1 	.svtext				OK
 0x066fefc4	0x66fefc4 call 0x14d9990	rax:kept=1 rax:replay=1 	.svtext				OK
@@ -3626,15 +3626,15 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x06e324db	0x6e324ec call 0x8f769b0	rax:replay=1 	.svtext				OK
 0x06e3a0bb	mov		.svtext				OK
 0x06e3a573	mov;test;jne		.svtext				OK
-0x06f52774	patch-0x91						NOT-JMP-THUNK
-0x06f527ea	patch-0x23						NOT-JMP-THUNK
-0x06f52803	patch-0x12						NOT-JMP-THUNK
-0x06f5285d	patch-0xc0						NOT-JMP-THUNK
-0x06f5286c	patch-0xb9						NOT-JMP-THUNK
-0x06f545d2	patch-0x5b						NOT-JMP-THUNK
-0x06f545e9	patch-0x44						NOT-JMP-THUNK
-0x06f54600	patch-0x2d						NOT-JMP-THUNK
-0x06f54617	patch-0x16						NOT-JMP-THUNK
+0x06f52774	patch-0x90						NOT-JMP-THUNK
+0x06f527ea	patch-0x22						NOT-JMP-THUNK
+0x06f52803	patch-0x11						NOT-JMP-THUNK
+0x06f5285d	patch-0xbf						NOT-JMP-THUNK
+0x06f5286c	patch-0xb8						NOT-JMP-THUNK
+0x06f545d2	patch-0x5a						NOT-JMP-THUNK
+0x06f545e9	patch-0x43						NOT-JMP-THUNK
+0x06f54600	patch-0x2c						NOT-JMP-THUNK
+0x06f54617	patch-0x15						NOT-JMP-THUNK
 0x06f64c3c	patch-0xe8						NOT-JMP-THUNK
 0x06f64c5e	patch-0x8d						NOT-JMP-THUNK
 0x06f6522d	patch-0xf						NOT-JMP-THUNK
@@ -3643,7 +3643,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x06f6567a	patch-0xe8						NOT-JMP-THUNK
 0x06f656ad	patch-0x80						NOT-JMP-THUNK
 0x06f65b19	patch-0x52						NOT-JMP-THUNK
-0x06f65b84	patch-0xe1						NOT-JMP-THUNK
+0x06f65b84	patch-0xe0						NOT-JMP-THUNK
 0x06f66bce	mov		.svtext				OK
 0x06f66bea	mov		.svtext				OK
 0x06f67034	mov		.svtext				OK
@@ -3742,14 +3742,14 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x084032e0	0x84032e0 call 0x2fef00	rax:replay=2 	.svtext				OK
 0x0840345a	0x840345a call 0x8f0800	rax:replay=1 	.svtext				OK
 0x084036c6	cmp;jne	rax:replay=2 	.svtext				OK
-0x084123fe	patch-0x17						NOT-JMP-THUNK
-0x084125f6	patch-0x27						NOT-JMP-THUNK
-0x0841260c	patch-0x19						NOT-JMP-THUNK
-0x08412886	patch-0xcf						NOT-JMP-THUNK
-0x08412894	patch-0xc1						NOT-JMP-THUNK
-0x08412ee1	patch-0x64						NOT-JMP-THUNK
-0x08412f03	patch-0x32						NOT-JMP-THUNK
-0x08412ff9	patch-0x44						NOT-JMP-THUNK
+0x084123fe	patch-0x16						NOT-JMP-THUNK
+0x084125f6	patch-0x26						NOT-JMP-THUNK
+0x0841260c	patch-0x18						NOT-JMP-THUNK
+0x08412886	patch-0xce						NOT-JMP-THUNK
+0x08412894	patch-0xc0						NOT-JMP-THUNK
+0x08412ee1	patch-0x63						NOT-JMP-THUNK
+0x08412f03	patch-0x31						NOT-JMP-THUNK
+0x08412ff9	patch-0x43						NOT-JMP-THUNK
 0x08416b12	cmp;je		.svtext				OK
 0x0847ec62	0x847ec75 call 0x8f76a00	rax:set=1 rax:skipped=1 	.svtext				OK
 0x084e4c97	patch-0xe8						NOT-JMP-THUNK
@@ -3855,8 +3855,8 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x0854a69a	mov		.svtext				OK
 0x0854ad43	patch-0xf						NOT-JMP-THUNK
 0x085504cb	0x85504cb call 0x8f78fc0	rax:replay=1 rax:skipped=1 	.svtext				OK
-0x085aefd3	patch-0xa2						NOT-JMP-THUNK
-0x085c5939	patch-0x2c						NOT-JMP-THUNK
+0x085aefd3	patch-0xa1						NOT-JMP-THUNK
+0x085c5939	patch-0x2b						NOT-JMP-THUNK
 0x089e0b6f	cmp		.svtext				OK
 0x08aaf3b5	0x8aaf3c0 call 0x8f76a00	rax:replay=1 	.svtext				OK
 0x08abf0a2	lock dec		.svtext				OK
@@ -3917,7 +3917,7 @@ elf_site	stock	exit_states	thunk_sec	bad_exits	review_exits	notes	verdict
 0x08d336ff	mov;mov	rax:set=1 	.svtext				OK
 0x08d3aaca	mov;je	rax:skipped=1 	.svtext		skipped:unknown->0x8d3aae5@0x1007b3ca		REVIEW
 0x08d54818	0x8d5481b call qword ptr [rcx]	rax:replay=1 	.svtext				OK
-0x08d54840	test;je	rax:skipped=1 	.svtext		skipped:ret->0x8d54852@0x100d94f0		REVIEW
+0x08d54840	test;je	rax:skipped=1 	.svtext		skipped:ret->0x8d54852@0x100d94ef		REVIEW
 0x08d55136	lea		.svtext				OK
 0x08d5694e	mov		.svtext				OK
 0x08d84d60	mov;mov	rax:set=2 	.svtext				OK
