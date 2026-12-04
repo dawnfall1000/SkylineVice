@@ -25,8 +25,10 @@ FEEDBACK = (
 # Nonempty gates, before the stock transition, constants, and stage setup.
 # At both cuts [r14 + rax + batch_offset + 4] is the selected batch count.
 INDIRECTION = (
-    (0x0354D6F4, "4c8b25c5c5e906", "498db40688420100", 3),
-    (0x0354E126, "48833d92bbe90600", "498db40678220100", 3),
+    # (site, stock bytes, lea of the selected batch, replay offset, native continuation):
+    # 0354E09B is the remap loop exit (final C2D0 transition), 0354E601 the update tail.
+    (0x0354D6F4, "4c8b25c5c5e906", "498db40688420100", 3, 0x0354E09B),
+    (0x0354E126, "48833d92bbe90600", "498db40678220100", 3, 0x0354E601),
 )
 INDIRECTION_ANCHORS = (
     (0x0354D6E5, "4183bc068c420100000f84100a0000"),
@@ -113,15 +115,19 @@ def feedback_thunk(base, window, iat):
 
 
 def indirection_thunk(base, window, iat):
-    site, raw, batch_lea, disp_offset = window
+    site, raw, batch_lea, disp_offset, continuation = window
     t = _Thunk(base, _pe(site), raw, {"feedback": iat})
     t.emit(batch_lea)         # rsi = selected engine batch, not a console descriptor
     t.emit("8b560431c94531c0")  # edx = count, ecx/r8d = 0
     t.emit(b"\x41\xb9" + site.to_bytes(4, 'little'))
     t.image()
     t.call("feedback")
-    t.emit("85c0")
-    t.rel("0f85", "reject")
+    t.emit("83f801")          # 0 stock (empty batch), 1 native dispatches recorded, else refuse
+    t.rel("0f82", "stock")
+    t.rel("0f87", "reject")
+    t.restore()
+    t.resume(continuation)
+    t.at("stock")
     t.restore()
     t.replay(disp_offset, len(t.original))
     return t.finish()
