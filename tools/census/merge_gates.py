@@ -15,7 +15,9 @@ DECISIONS = Path(__file__).with_name('r26_witness_decisions.json')
 COLS = ('pkg root site_elf function kind owner condition stock_evidence '
         'observed_or_static fix_status note reached_on_menu source scope '
         'history prior_status source_kind witness_state witness_evidence').split()
-TABLE = re.compile(r'r(2[4-9]|3[0-2])-gates-([gcwstuvxy]\d+)\.tsv\Z')
+# r31 x and r34/r35/r38 a/b/e tables track the sv-shader converter (lower_all report), not
+# title gates; they are excluded here.
+TABLE = re.compile(r'r(2[4-9]|[3-9]\d)-gates-([cdf-wyz]\d+)\.tsv\Z')
 PROBE_TABLES = {'r25-gates-w1.tsv', 'r26-gates-s14.tsv'}
 FORECAST_TABLES = {'r29-gates-v7.tsv'}
 HEX = re.compile(r'(?:0x)?[0-9a-f]{1,8}\Z', re.I)
@@ -66,6 +68,10 @@ def status(row):
     value = row['fix_status'].lower()
     if row['reached_on_menu'] == 'no' or value == 'offmenu':
         return 'offmenu'
+    if value == 'fixed':
+        value = 'closed'
+    elif value == 'left':
+        value = 'open'
     if value == 'closed' or (not value and row['kind'] in ('native', 'stock-safe')):
         return 'closed'
     # r26 workers give an explicit open/closed classification. Preserve it; many
