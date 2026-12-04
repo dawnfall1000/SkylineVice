@@ -4,6 +4,8 @@
 //! startup_ui_material.rs and the FXDB decoders, under `--cfg reader_chokes_fixture`
 //! (only the owner lookup tables differ). Driven through emitted x64 entry thunks
 //! on a real Vulkan device.
+// Built by the fixture scripts with `--cfg reader_chokes_fixture`; compiled out of plain `cargo check --tests`.
+#![cfg(reader_chokes_fixture)]
 #![allow(dead_code, clippy::missing_safety_doc, unexpected_cfgs)]
 
 #[path = "../src/prim/startup_reader_chokes.rs"]
@@ -17,6 +19,52 @@ use sv_effects::startup_effect_db;
 use sv_effects::startup_effect_readiness;
 #[path = "../src/ui/startup_ui_material.rs"]
 mod startup_ui_material;
+#[path = "../src/abi/startup_witness_trace.rs"]
+mod startup_witness_trace;
+// startup_ui_shader_fuse.rs reads the mounted full catalog only in `prepare_mounted`, which this
+// fixture never calls; a local stand-in keeps the real source unmodified.
+mod startup_output {
+    pub(crate) mod startup_full_effect_mount {
+        pub(crate) struct FullEffectCatalog;
+        impl FullEffectCatalog {
+            pub(crate) fn prepare_effect(
+                &self,
+                _name: &str,
+            ) -> anyhow::Result<std::sync::Arc<sv_effects::startup_effect_readiness::EffectReadiness>> {
+                anyhow::bail!("fixture has no mounted full effect catalog")
+            }
+        }
+    }
+}
+// Stand-ins for the crate-root items only the `#[cfg(test)]` GPU test inside startup_ui_shader_fuse.rs
+// names (cargo's test cfg compiles it here); the fixture never runs that test.
+use sv_vkcore::vk_formats;
+mod startup_default_textures {
+    use ash::vk;
+    pub(crate) struct DefaultTexture(vk::ImageView);
+    impl DefaultTexture {
+        pub(crate) unsafe fn create_sampled(
+            _device: &ash::Device,
+            _memory: &vk::PhysicalDeviceMemoryProperties,
+            _image_info: &vk::ImageCreateInfo<'_>,
+            _view_info: vk::ImageViewCreateInfo<'_>,
+        ) -> anyhow::Result<Self> {
+            anyhow::bail!("fixture stand-in")
+        }
+        pub(crate) fn sampled_view(&self) -> vk::ImageView {
+            self.0
+        }
+    }
+}
+mod startup_ui_deferred_views {
+    pub(crate) fn test_retained_view<T: std::any::Any + Send + Sync>(
+        _view: ash::vk::ImageView,
+        _lease: std::sync::Arc<T>,
+    ) {
+    }
+}
+#[path = "../src/ui/startup_ui_shader_fuse.rs"]
+mod startup_ui_shader_fuse;
 #[path = "../src/ui/startup_menu_providers.rs"]
 mod startup_menu_providers;
 
