@@ -682,6 +682,10 @@ pub struct NativeTexture {
     pub quantise_bits: [u8; 4],
     /// Format of the native image (the engine row, or its per-usage fallback).
     pub format: vk::Format,
+    image_usage: vk::ImageUsageFlags,
+    extent: vk::Extent3D,
+    layers: u32,
+    mips: u32,
 }
 
 impl NativeTexture {
@@ -828,6 +832,10 @@ pub unsafe fn create_texture(
             },
             quantise_bits: vkr.quantise_bits,
             format: vkr.format,
+            image_usage: vkr.usage,
+            extent: vkr.extent,
+            layers: vkr.layers,
+            mips: vkr.mips,
         };
         let requirements = device.get_image_memory_requirements(texture.image);
         let memory = instance.get_physical_device_memory_properties(physical);
@@ -1031,11 +1039,20 @@ pub unsafe fn planner_node(backing: usize, key: u32) -> Result<u16> {
 // Registries
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Copy)]
+pub struct KeyedImageInfo {
+    pub format: vk::Format,
+    pub usage: vk::ImageUsageFlags,
+    pub extent: vk::Extent3D,
+    pub layers: u32,
+    pub mips: u32,
+}
+
 struct Generation {
     caller: u32,
     generation: u64,
     image: vk::Image,
-    format: vk::Format,
+    info: KeyedImageInfo,
 }
 
 /// Texture backings this owner published (the handles live in the shared
@@ -1055,8 +1072,14 @@ pub fn packed_color_attachment_is_rgba8(
         .map_err(|_| anyhow::anyhow!("keyed texture registry poisoned"))?
         .get(&(title, backing))
         .is_some_and(|g| {
-            g.caller == sv_core::sym!("PrimKeyedtargetAddress041EB2F5") as u32 && g.image == image && g.format == vk::Format::R8G8B8A8_UNORM
+            g.caller == sv_core::sym!("PrimKeyedtargetAddress041EB2F5") as u32 && g.image == image && g.info.format == vk::Format::R8G8B8A8_UNORM
         }))
+}
+
+/// Only returns metadata for the exact published image generation.
+pub fn keyed_image_info(title: usize, backing: usize, image: vk::Image) -> Result<Option<KeyedImageInfo>> {
+    Ok(TEXTURES.lock().map_err(|_| anyhow::anyhow!("keyed texture registry poisoned"))?
+        .get(&(title, backing)).filter(|g| g.image == image).map(|g| g.info))
 }
 
 /// Keep a clone in the recording and in its submission until the fence completes.
@@ -1257,7 +1280,10 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
         create_texture(instance, physical, device, &recipe)
     })?;
     let (handle, views) = (texture.image, texture.handles);
-    let format = texture.format;
+    let info = KeyedImageInfo {
+        format: texture.format, usage: texture.image_usage, extent: texture.extent,
+        layers: texture.layers, mips: texture.mips,
+    };
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
     unsafe {
         (hooks.publish_texture)(
@@ -1273,7 +1299,7 @@ fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8;
     debug_assert!(u32::from(id) != 0);
     owned.insert(
         (image, backing),
-        Generation { caller, generation, image: handle, format },
+        Generation { caller, generation, image: handle, info },
     );
     Ok(())
 }
