@@ -237,6 +237,7 @@ from installers.ui.attach_ps5_sf_publish import install_sf_publish
 from installers.ui.attach_ps5_sf_material import SF_CHILD_MATERIAL, install_sf_material
 from installers.ui.attach_ps5_sf_surface_fill import SF_SURFACE_FILL, install_sf_surface_fill
 from installers.ui.attach_ps5_ui_cache_publish import EXPORT as UI_CACHE_PUBLISH_EXPORT, install_ui_cache_publish
+from installers.ui.attach_ps5_sf_hal_init import EXPORT as SF_HAL_INIT_EXPORT, install_sf_hal_init
 from installers.post.attach_ps5_transient_transition import (
     A9_AA_EXPORTS as TRANSIENT_A9_AA,
     EXPORTS as TRANSIENT_TRANSITION,
@@ -717,6 +718,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + SHADER_INSTANCE  # r77 drawable shader-instance effect + view guard; append only
         + (scheduler_mode.EXPORT,)
         + bink_frames.EXPORTS  # r77 stock codec completion and native movie passes; append only
+        + (SF_HAL_INIT_EXPORT,)  # r78 Scaleform HAL init + ring frontier log; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -5125,7 +5127,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # SF publication checks the stock 005128DD and 00513FC3 draw calls before UI context retargets them.
     install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
-                       live_ring=True, read_bytes=read_instructions)
+                       live_ring=True, read_bytes=read_instructions, frontier_log=SF_HAL_INIT_EXPORT)
+    # r78: InitHAL step 6 (02C16B29) and mesh re-configuration (08CF8E0C); no other installer
+    # byte-checks either window.
+    install_sf_hal_init(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r60: 01A23A60 material cut, after every installer that byte-checks 01A23A3B.
     install_sf_material(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r66: 08D05150 solid surface fill (clip scratch 08D05372, draw window 08D054C8..08D0551D);

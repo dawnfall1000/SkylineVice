@@ -1,0 +1,45 @@
+# Scaleform render HAL (PS5 retail, r78)
+
+Project observations (not spec text). Spec pages consulted are listed at the end.
+
+## Storage created by InitHAL step six (mesh cache 02C16B20)
+
+- Generated quad stream (02C16C50 -> IndexBuffer_Create(144, 12, 0, span, 1, 0)):
+  1728 bytes, 24 instances x 6 vertices x {f32x2 corner, u8x4 instance index}.
+  Native owner: `sv_prim::startup_prim_misc` count/stride seed lane, shape
+  `GeneratedQuad`. One host-visible + host-coherent `VkBuffer` per engine object,
+  usage VERTEX_BUFFER | STORAGE_BUFFER | TRANSFER_SRC | TRANSFER_DST, filled by a
+  plain host memcpy at creation (immutable afterwards). Vertex input when bound:
+  binding stride 12, location 0 R32G32_SFLOAT offset 0, location 1 R8G8B8A8 offset 8
+  (UNORM vs UINT is decided by the consuming batch shader, see
+  `startup_sf_vertex_format.rs` normalization notes).
+- Vertex / index pages (02C169E0): CPU backing stays stock; the Vulkan side is
+  `startup_ui_cache_mirror` (persistently mapped buffer per page record, written at the
+  stock packer epilogue, leased by every reader until its fence). Index type UINT16.
+
+## Synchronization facts relied on
+
+- Host writes to HOST_COHERENT memory before `vkQueueSubmit` are visible to the
+  submitted commands without a flush (Host Write Ordering Guarantees). Do not use
+  non-temporal stores for these fills without an sfence.
+- Reading device writes back on the host needs a TRANSFER_WRITE -> HOST_READ memory
+  barrier (src stage TRANSFER, dst stage HOST) plus the fence wait; the r78 quad test
+  records exactly that.
+
+## Not yet native (next cut)
+
+- `01A1FFA0` DrawRetailUiPreparedPrimitiveBatches reads `[HAL+9BA0]` at 01A20D84,
+  01A210A4 (guarded), 01A211E2 (index object, unguarded) and passes it to
+  RendererDrawIndexed at 01A21276. The live ordered-draw owner must record into the
+  regular UI pass via `record_prepared_ordered_draw` (dynamic rendering, engine
+  blend/stencil/scissor) before the guard at 00513FC3 can be lifted.
+
+## Spec pages consulted (cached under docs/docs.vulkan.org/spec/latest/chapters)
+
+- resources.md: VkBufferUsageFlagBits (VERTEX_BUFFER, INDEX_BUFFER, STORAGE_BUFFER).
+- memory.md: VkMemoryPropertyFlagBits (HOST_VISIBLE, HOST_COHERENT), mapping.
+- synchronization.md: Host Write Ordering Guarantees; memory barriers TRANSFER -> HOST.
+- fxvertex.md: vertex input binding stride / attribute offset and format feature rules.
+- drawing.md: vkCmdBindIndexBuffer / vkCmdDrawIndexed (for the next draw owner).
+- renderpass.md, fragops.md, framebuffer.md: dynamic rendering load/store, scissor,
+  stencil and blend state (for the next draw owner; no code in r78 uses them yet).

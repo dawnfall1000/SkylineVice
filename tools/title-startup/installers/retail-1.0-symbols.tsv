@@ -11188,3 +11188,15 @@ RetailUiVideoFrameBankA	global	0x0bf14738	0		crates/skylinevice-arena-host/src/u
 RetailUiVideoFrameBankACount	global	0x0bf14734	0		crates/skylinevice-arena-host/src/ui/startup_bink_ui_frame.rs (entry count of RetailUiVideoFrameBankA, ELF VA)
 RetailUiVideoFrameBankB	global	0x0bf15940	0		crates/skylinevice-arena-host/src/ui/startup_bink_ui_frame.rs (second frame bank searched at 051D9898, ELF VA)
 RetailUiVideoFrameBankBCount	global	0x0bf1593c	0		crates/skylinevice-arena-host/src/ui/startup_bink_ui_frame.rs (entry count of RetailUiVideoFrameBankB, ELF VA)
+InitializeRetailScaleformHalMeshCache	site	0x02c16b20	16	554889e553504889fb4885f60f849d00	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: mesh-cache initialise (InitHAL step 6, this=HAL+9BA8)
+SfHalMeshCacheContextTest	site	0x02c16b29	16	4885f60f849d0000004889b3b0000000	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: test rsi,rsi/je/store [rbx+B0] window
+SfHalMeshCacheContextRejoin	site	0x02c16b39	16	488993b8000000b9180000008b435083	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: store rdx at +B8, original body continues
+SfHalMeshCacheInitFailure	site	0x02c16bcf	16	4889dfe819000e0631c0ebdf4889c248	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: original failure (teardown 08CF6BF0, xor eax)
+CountStoreGeneratedQuadWrapperReturn	site	0x02c16d1d	16	4885c0488983200200000f95c0498b0e	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: return of 02C16D18 call IndexBuffer_Create (144 x 12 generated quad stream)
+ResumeRetailScaleformHalInitAfterMeshCache	site	0x02f37b69	16	84c00f8406010000488bbb6002000048	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: InitHAL return after 02F37B64 call 02C16B20
+RetailScaleformHalInitFailurePath	site	0x02f37c77	16	834b5c014889dfe8ede8db054531f6eb	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: InitHAL failure path (or [rbx+5C],1; shutdown 08CF6570)
+SfHalMeshCacheParamsContextTest	site	0x08cf8e0c	16	4983bfb00000000074684d8db7c00000	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: 08CF8DA0 cmp [r15+B0],0 / jz store-only
+SfHalMeshCacheParamsRebuild	site	0x08cf8e16	16	4d8db7c0000000897c241c48894c2428	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: 08CF8DA0 rebuild branch
+SfHalMeshCacheParamsStoreOnly	site	0x08cf8e7e	16	c4e37d39c801c4e1f97ec0e911020000	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: 08CF8DA0 store-only branch
+RetailScaleformHalMeshCacheVtable	table	0x0a3e5500	0		tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: mesh cache vptr (03F79228 ConstructRetailScaleformHalMeshCache)
+RetailFrameCleanupVtableA	table	0x0a3e60e0	0		tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: PS5 Scaleform HAL vptr (03F78E0E ConstructRetailScaleformHal)
