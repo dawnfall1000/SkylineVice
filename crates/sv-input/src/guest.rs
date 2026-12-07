@@ -2,7 +2,7 @@
 //! the native snapshot owner calls a console provider.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use crossbeam_queue::ArrayQueue;
 
@@ -21,6 +21,99 @@ const DEFAULT_LED: [[u8; 3]; PORT_COUNT as usize] =
 static INITIAL_LOGIN: AtomicBool = AtomicBool::new(false);
 static SEEN_PHYSICAL_PORT0: AtomicBool = AtomicBool::new(false);
 static EVENTS: OnceLock<ArrayQueue<i32>> = OnceLock::new();
+static STARTUP_PAD_LOGIN: StartupPadLogin = StartupPadLogin::new();
+
+/// A pad already in the SDL enumeration does not produce a later hotplug
+/// login. Keep that physical generation eligible for one notification when
+/// the title switches to its post-install consumers, independent of the
+/// initial local-user login and the keyboard fallback.
+struct StartupPadLogin {
+    generation: OnceLock<Option<u64>>,
+    state: AtomicU8,
+}
+
+impl StartupPadLogin {
+    const DORMANT: u8 = 0;
+    const PENDING: u8 = 1;
+    const SPENT: u8 = 2;
+
+    const fn new() -> Self {
+        Self {
+            generation: OnceLock::new(),
+            state: AtomicU8::new(Self::DORMANT),
+        }
+    }
+
+    fn remember(&self, raw: SvPadState) {
+        let _ = self
+            .generation
+            .set((raw.connected != 0).then_some(raw.connect_generation));
+    }
+
+    fn arm(&self) {
+        let _ = self.state.compare_exchange(
+            Self::DORMANT,
+            Self::PENDING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+    }
+
+    fn take(&self, current: impl FnOnce() -> Option<SvPadState>) -> Option<u64> {
+        if self.state.load(Ordering::Acquire) != Self::PENDING
+            || self
+                .state
+                .compare_exchange(
+                    Self::PENDING,
+                    Self::SPENT,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                )
+                .is_err()
+        {
+            return None;
+        }
+        let generation = self.generation.get().copied().flatten()?;
+        current().filter(|s| s.connected != 0 && s.connect_generation == generation)?;
+        Some(generation)
+    }
+}
+
+pub(crate) fn remember_startup_port0(raw: SvPadState) {
+    STARTUP_PAD_LOGIN.remember(raw);
+}
+
+/// Allow the existing UserService worker to see one login for the actual
+/// launch pad. Idempotent across lifecycle restarts; never changes Pad data.
+pub fn arm_startup_pad_login() {
+    STARTUP_PAD_LOGIN.arm();
+}
+
+#[cfg(test)]
+#[test]
+fn launch_login_does_not_replay_for_absent_disconnected_or_rebound_pad() {
+    let launch = SvPadState {
+        connected: 1,
+        connect_generation: 7,
+        ..SvPadState::NEUTRAL
+    };
+    let rebound = SvPadState {
+        connect_generation: 8,
+        ..launch
+    };
+    for (first, current) in [
+        (SvPadState::NEUTRAL, launch),
+        (launch, SvPadState::NEUTRAL),
+        (launch, rebound),
+    ] {
+        let login = StartupPadLogin::new();
+        login.remember(first);
+        login.arm();
+        assert_eq!(login.take(|| Some(current)), None);
+        login.arm();
+        assert_eq!(login.take(|| Some(launch)), None);
+    }
+}
 
 pub(crate) fn prepare() {
     EVENTS.get_or_init(|| ArrayQueue::new(128));
@@ -315,14 +408,23 @@ pub unsafe fn user_get_event(out: *mut [i32; 2]) -> i32 {
     if out.is_null() {
         return USER_BAD_ARG;
     }
-    let event = if !INITIAL_LOGIN.swap(true, Ordering::AcqRel) {
-        0
+    let (event, origin) = if !INITIAL_LOGIN.swap(true, Ordering::AcqRel) {
+        // If the worker has only just started, its initial login already
+        // reaches the post-install consumers; don't send the same edge twice.
+        let _ = STARTUP_PAD_LOGIN.take(|| shared::read_raw(0));
+        (0, "initial")
     } else if let Some(event) = EVENTS.get().and_then(ArrayQueue::pop) {
-        event
+        (event, "hotplug")
+    } else if let Some(generation) = STARTUP_PAD_LOGIN.take(|| shared::read_raw(0)) {
+        eprintln!("SkylineVice sv-input startup pad login: port=0 user={INITIAL_USER:#x} generation={generation}");
+        (0, "startup-pad")
     } else {
         return USER_NO_EVENT;
     };
-    trace!(8, "sceUserServiceGetEvent -> type {event} user {INITIAL_USER:#x}");
+    trace!(
+        8,
+        "sceUserServiceGetEvent -> type {event} user {INITIAL_USER:#x} origin={origin}"
+    );
     write(out, [event, INITIAL_USER], USER_BAD_ARG)
 }
 

@@ -452,6 +452,7 @@ impl InputOwner {
         };
         owner.bind_waiting();
         owner.publish(); // Enumerated pads are visible even before the first SDL event pump.
+        crate::guest::remember_startup_port0(owner.raw[0]);
         // One line per owner lifetime: proves the SDL input owner exists in this process and what
         // it enumerated (the title-side reads are traced separately by SV_INPUT_TRACE=1).
         eprintln!(

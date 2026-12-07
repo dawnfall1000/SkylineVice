@@ -208,8 +208,9 @@ fn note(g: &dyn Guest, image: usize, site: u32, rax: Option<usize>) -> Option<Re
     Some(r)
 }
 
-/// Observe-only. `frame` is the thunk's saved-register frame (RAX at +0x40).
-/// Always returns 0: the thunk replays the original instruction.
+/// Observe lifecycle and arm the native launch-pad notification on the first
+/// stage-three publication. `frame` is the thunk's saved-register frame (RAX
+/// at +0x40). Always returns 0: the thunk replays the original instruction.
 ///
 /// # Safety
 /// `image` is the retail image base and `frame` the live saved-register frame.
@@ -226,7 +227,11 @@ pub unsafe extern "sysv64" fn skylinevice_postgroup_map_note(
         .then(|| Live.u64(frame + 0x40))
         .flatten()
         .map(|v| v as usize);
-    let _ = note(&Live, image, site, rax);
+    let observed = note(&Live, image, site, rax);
+    if site == sv_core::sym!("PublishRetailInstallLifecycleStageThree") as u32 && observed.is_some()
+    {
+        sv_input::guest::arm_startup_pad_login();
+    }
     0
 }
 

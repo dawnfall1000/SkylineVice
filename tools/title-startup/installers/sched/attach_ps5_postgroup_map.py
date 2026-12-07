@@ -1,9 +1,10 @@
-"""Observe-only lifecycle cuts for the post-group map (arena-host/src/startup_postgroup_map.rs).
+"""Lifecycle cuts for the post-group map (arena-host/src/startup_postgroup_map.rs).
 
 Three one-shot sites, all ELF VAs (PE RVA = VA + 0x10000). Each thunk saves the
 full register file, calls `skylinevice_postgroup_map_note(image, site, frame)`,
-restores it and replays the original instruction, so the title cannot observe
-the cut:
+restores it and replays the original instruction. Stage-three publication
+also arms the native UserService launch-pad notification; the original
+UserService poller, not this thunk, consumes it:
 
 * 0449C70B  `mov rbx,[rip+...]` (0DCDBCA0) right after the outer completion helper
             `0449C706 -> 0449D640` returned: the startup group has drained.

@@ -132,6 +132,17 @@ fn virtual_launch_pads_are_connected_on_first_abi_read_then_hotplug_rebinds() {
     assert_eq!(user_event, [0, guest::INITIAL_USER]);
     assert_ne!(unsafe { guest::user_get_event(&mut user_event) }, 0);
 
+    // The title's later startup listener needs the edge, not another connected sample.
+    let launch = read_raw(0).unwrap();
+    guest::arm_startup_pad_login();
+    assert_ne!(unsafe { guest::user_get_event(std::ptr::null_mut()) }, 0);
+    assert_eq!(unsafe { guest::user_get_event(&mut user_event) }, 0);
+    assert_eq!(user_event, [0, guest::INITIAL_USER]);
+    guest::arm_startup_pad_login();
+    assert_ne!(unsafe { guest::user_get_event(&mut user_event) }, 0);
+    assert_eq!(read_raw(0).unwrap(), launch);
+    assert_eq!(read(0).unwrap().buttons, 0);
+
     let mut events = sdl.event_pump().unwrap();
     let j = unsafe { joy::SDL_GetJoystickFromID(a.0) };
     assert!(!j.is_null());
