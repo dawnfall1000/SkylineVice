@@ -1108,7 +1108,11 @@ pub unsafe fn alloc_startup_stream_scratch<S>(
                 exchanging: false,
             });
             leases.released.entry(release_key(allocator.addr(), segment)).or_insert(None);
-            if region == CPU_CLASS {
+            // The slot keeps its first row's address at +0x10/+0x20. That row
+            // is class 6 for a physical dummy-module node (first_class 0):
+            // boot r77x refused ID 0x2ef2 on a slot last used by plane 0x2ee9.
+            let class6_first = region == RESOURCE_CLASS && unsafe { node.add(8).read() } == 0;
+            if region == CPU_CLASS || class6_first {
                 leases.published.insert(slot_key, PublishedScratch { segment, reservation });
             }
             Some((address, previous_live))
