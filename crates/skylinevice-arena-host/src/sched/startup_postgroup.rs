@@ -15,20 +15,38 @@ use crate::stream_upload::{AccessScope, ImageTarget, UploadCopy, UploadPoint, Up
 
 const PE_SHIFT: usize = 0x10000;
 // 08D561DF..08D5627F: frame+18/+1c/+3c become these three cells.
-const WIDTH: usize = 0x0E7BB518;
-const HEIGHT: usize = 0x0E7BB51C;
-const PROVIDER_PITCH: usize = 0x0E7BB520;
-const CROP_LEFT: usize = 0x0E7BB524;
-const CROP_TOP: usize = 0x0E7BB528;
-const CROP_RIGHT: usize = 0x0E7BB52C;
-const CROP_BOTTOM: usize = 0x0E7BB530;
-const SAMPLE_ASPECT: usize = 0x0E7BB534;
-const BIT_DEPTH: usize = 0x0E7BB54C;
-const TILING: usize = 0x0E7BB554;
-const PARITY: usize = 0x0E7BB590;
-const STOCK_CELLS: [usize; 6] = [
-    0x0E7BB560, 0x0E7BB568, 0x0E7BB570, 0x0E7BB578, 0x0E7BB580, 0x0E7BB588,
-];
+static WIDTH: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupWidth0E7BB518"));
+static HEIGHT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupHeight0E7BB51C"));
+static PROVIDER_PITCH: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupProviderPitch0E7BB520"));
+static CROP_LEFT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupCropLeft0E7BB524"));
+static CROP_TOP: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupCropTop0E7BB528"));
+static CROP_RIGHT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupCropRight0E7BB52C"));
+static CROP_BOTTOM: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupCropBottom0E7BB530"));
+static SAMPLE_ASPECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupSampleAspect0E7BB534"));
+static BIT_DEPTH: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupBitDepth0E7BB54C"));
+static TILING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupTiling0E7BB554"));
+static PARITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostgroupBuildThunkGlobal9"));
+static STOCK_CELLS: std::sync::LazyLock<[usize; 6]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("PostgroupStockCells10E7BB560"),
+        sv_core::sym!("PostgroupStockCells20E7BB568"),
+        sv_core::sym!("PostgroupStockCells30E7BB570"),
+        sv_core::sym!("PostgroupStockCells40E7BB578"),
+        sv_core::sym!("PostgroupStockCells50E7BB580"),
+        sv_core::sym!("PostgroupStockCells60E7BB588"),
+    ]
+});
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Plan {
@@ -389,7 +407,7 @@ pub unsafe extern "sysv64" fn skylinevice_postgroup_video_pair(image: usize, dat
         let Some(owner) = bank.get_mut(&image) else {
             return Ok(0);
         };
-        for cell in STOCK_CELLS {
+        for cell in STOCK_CELLS.iter().copied() {
             ensure!(
                 u64::from_le_bytes(global(image, cell)?) == 0,
                 "stock NV12 cell {cell:#x} is live"
@@ -397,14 +415,14 @@ pub unsafe extern "sysv64" fn skylinevice_postgroup_video_pair(image: usize, dat
         }
         let field = |elf| global(image, elf).map(u32::from_le_bytes);
         ensure!(
-            data != 0 && field(TILING)? == 0,
+            data != 0 && field(*TILING)? == 0,
             "not the stock linear NV12 producer"
         );
         ensure!(
-            global::<1>(image, BIT_DEPTH)?[0] == 8,
+            global::<1>(image, *BIT_DEPTH)?[0] == 8,
             "NV12 path needs 8-bit components"
         );
-        let parity = field(PARITY)? as usize;
+        let parity = field(*PARITY)? as usize;
         ensure!(parity < 2, "invalid retail NV12 parity");
         let buffers = PROVIDER_BUFFERS
             .lock()
@@ -414,18 +432,18 @@ pub unsafe extern "sysv64" fn skylinevice_postgroup_video_pair(image: usize, dat
             .copied()
             .context("missing AvPlayer texture allocation receipt")?;
         let plan = Plan::new(
-            field(WIDTH)?,
-            field(HEIGHT)?,
-            field(PROVIDER_PITCH)?,
+            field(*WIDTH)?,
+            field(*HEIGHT)?,
+            field(*PROVIDER_PITCH)?,
             allocation as usize,
             [
-                field(CROP_LEFT)?,
-                field(CROP_TOP)?,
-                field(CROP_RIGHT)?,
-                field(CROP_BOTTOM)?,
+                field(*CROP_LEFT)?,
+                field(*CROP_TOP)?,
+                field(*CROP_RIGHT)?,
+                field(*CROP_BOTTOM)?,
             ],
         )?;
-        let sample_aspect = f32::from_bits(field(SAMPLE_ASPECT)?);
+        let sample_aspect = f32::from_bits(field(*SAMPLE_ASPECT)?);
         let sample_aspect = if sample_aspect == 0.0 {
             1.0
         } else {

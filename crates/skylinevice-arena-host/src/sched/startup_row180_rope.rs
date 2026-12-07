@@ -8,9 +8,12 @@ use anyhow::{Context, Result, ensure};
 use std::sync::Mutex;
 
 const PE_SHIFT: usize = 0x10000;
-const LD_GROUP: usize = 0x0a91_8c20;
-const GROUP_COUNT: usize = 0x0e3f_2080;
-const GROUP_ROWS: usize = 0x0e3f_2090;
+static LD_GROUP: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180RopeLdGroup0A918C20"));
+static GROUP_COUNT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_RetailTechniqueGroupCount"));
+static GROUP_ROWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_RetailTechniqueGroupRows"));
 const TECHNIQUE_SLOTS: usize = 20;
 const MAX_GROUPS: usize = 155;
 const EXTENDED_PRIMITIVE_SLOTS: u32 = 0x000b_00b0;
@@ -185,8 +188,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_rope(
 ) -> u32 {
     effect_bridge_result("row 180 rope/cable declaration", || {
         let (index, effect, expected_ordinal, state_count) = match site {
-            0x0642_ea26 => (0, "rope_standard", 314, 1),
-            0x0642_ed03 => (1, "cable", 15, 2),
+            value if value == (sv_core::sym!("Row180RopeRow180RopeAnchor1")) as u32 => {
+                (0, "rope_standard", 314, 1)
+            }
+            value if value == (sv_core::sym!("Row180RopeRow180RopeAnchor3")) as u32 => {
+                (1, "cable", 15, 2)
+            }
             _ => anyhow::bail!("unknown rope/cable lookup site {site:#x}"),
         };
         ensure!(
@@ -208,11 +215,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_rope(
         let group = if index == 0 {
             u8::try_from(latched_group)?
         } else {
-            unsafe { image.add(LD_GROUP + PE_SHIFT).read() }
+            unsafe { image.add(*LD_GROUP + PE_SHIFT).read() }
         };
         let count = unsafe {
             image
-                .add(GROUP_COUNT + PE_SHIFT)
+                .add(*GROUP_COUNT + PE_SHIFT)
                 .cast::<u32>()
                 .read_unaligned()
         } as usize;
@@ -220,7 +227,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_rope(
             count <= MAX_GROUPS && usize::from(group) < count,
             "ld technique row was not registered (group {group}, count {count})"
         );
-        let row = unsafe { image.add(GROUP_ROWS + PE_SHIFT + usize::from(group) * 80) };
+        let row = unsafe { image.add(*GROUP_ROWS + PE_SHIFT + usize::from(group) * 80) };
         let keys =
             std::array::from_fn(|i| unsafe { row.add(i * 4).cast::<u32>().read_unaligned() });
         ensure!(

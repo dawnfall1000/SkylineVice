@@ -20,12 +20,21 @@ use crate::startup_reader_chokes::Recording;
 use anyhow::{Context, Result, ensure};
 use std::{cell::RefCell, sync::Arc};
 
-pub(crate) const SET_STAGE: u32 = 0x0022_66f0;
-pub(crate) const USER_GRAPHICS: u32 = 0x0195_d440;
-pub(crate) const USER_COMPUTE: u32 = 0x0195_d300;
-pub(crate) const DISPATCH_GRAPHICS: u32 = 0x0022_6e30;
-pub(crate) const DISPATCH_COMPUTE: u32 = 0x0022_72e0;
-const DISPATCH_COMPUTE_DIRTY_MASK: usize = 0x09ab_6828;
+pub(crate) static SET_STAGE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
+    (sv_core::sym!("SetRendererComputeStageAndUpdateDirtyGroups")) as u32
+});
+pub(crate) static USER_GRAPHICS: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("CtxInterfaceWindowsAnchor2")) as u32);
+pub(crate) static USER_COMPUTE: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("CtxInterfaceWindowsAnchor3")) as u32);
+pub(crate) static DISPATCH_GRAPHICS: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("RetailGfxContextDispatch")) as u32);
+pub(crate) static DISPATCH_COMPUTE: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("CtxInterfaceWindowsAnchor5")) as u32);
+static DISPATCH_COMPUTE_DIRTY_MASK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("CtxInterfaceDispatchComputeDirtyMask09AB6828")
+    });
 const PE_BIAS: usize = 0x10000;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -40,16 +49,16 @@ pub(crate) enum Lane {
 impl Lane {
     fn from_entry(entry: u32) -> Result<Self> {
         match entry {
-            USER_GRAPHICS | DISPATCH_GRAPHICS => Ok(Self::Graphics),
-            USER_COMPUTE | DISPATCH_COMPUTE => Ok(Self::Compute),
+            value if [*USER_GRAPHICS, *DISPATCH_GRAPHICS].contains(&value) => Ok(Self::Graphics),
+            value if [*USER_COMPUTE, *DISPATCH_COMPUTE].contains(&value) => Ok(Self::Compute),
             _ => anyhow::bail!("unknown ctx interface entry {entry:#x}"),
         }
     }
 
     fn vtable(self) -> usize {
         match self {
-            Self::Graphics => 0x0a3d_c2c8,
-            Self::Compute => 0x0a3d_c5e8,
+            Self::Graphics => sv_core::sym!("RetailGfxContextWrapperVtable"),
+            Self::Compute => sv_core::sym!("RtSceneHooksPsrVtablesTable9"),
         }
     }
 
@@ -212,9 +221,14 @@ unsafe fn publish_user(
         }
         let limit =
             legacy_segments.context("nonnull ref without admitted legacy ref arena bounds")?;
-        let base = unsafe { read::<usize>(guest + 0x0e3b_ed90) };
-        let table = unsafe { read::<usize>(guest + 0x0e3b_ed98) };
-        let stride = unsafe { read::<u32>(guest + 0x0e3b_eda4) } as usize;
+        let base =
+            unsafe { read::<usize>(guest + sv_core::sym!("RendererLegacyStorageBaseInput")) };
+        let table = unsafe {
+            read::<usize>(guest + sv_core::sym!("CtxInterfaceGraphicsDescriptorTable0E3BED98"))
+        };
+        let stride = unsafe {
+            read::<u32>(guest + sv_core::sym!("CtxInterfaceGraphicsDescriptorStride0E3BEDA4"))
+        } as usize;
         let delta = pointer
             .checked_sub(base)
             .context("legacy user-data ref precedes arena")?;
@@ -302,7 +316,7 @@ unsafe fn bridge(
         if wrapper == 0 {
             return Ok(STOCK);
         }
-        let stage = if entry == SET_STAGE {
+        let stage = if entry == *SET_STAGE {
             args[0]
         } else {
             let ctx = unsafe { read::<usize>(wrapper + 8) };
@@ -313,12 +327,24 @@ unsafe fn bridge(
         };
         if let Some((name, _, id, false)) = native_compute_stage(image, stage) {
             match (return_elf, name, id.ordinal) {
-                (0x0284_687f, "ShallowWaterSim", 1409) => anyhow::bail!(
-                    "CS 1409 selected outside its 02846300 producer scope (skylinevice_water_readback_producer not installed or declined)"
-                ),
-                (0x0195_d1d7, "ShallowWaterSim", 1430) => anyhow::bail!(
-                    "ShallowWaterSim v38 CS 1430 memmove needs an admitted source/destination pair and lowering"
-                ),
+                (resolved_return, "ShallowWaterSim", 1409)
+                    if resolved_return
+                        == (sv_core::sym!("CtxInterfaceShallowWaterSimSetupReturn0284687F"))
+                            as u32 =>
+                {
+                    anyhow::bail!(
+                        "CS 1409 selected outside its 02846300 producer scope (skylinevice_water_readback_producer not installed or declined)"
+                    )
+                }
+                (resolved_return, "ShallowWaterSim", 1430)
+                    if resolved_return
+                        == (sv_core::sym!("CtxInterfaceShallowWaterSimDispatchReturn0195D1D7"))
+                            as u32 =>
+                {
+                    anyhow::bail!(
+                        "ShallowWaterSim v38 CS 1430 memmove needs an admitted source/destination pair and lowering"
+                    )
+                }
                 _ => anyhow::bail!(
                     "no producer scope for {name} compute stage {}-{}",
                     id.family,
@@ -334,7 +360,7 @@ unsafe fn bridge(
             && unsafe { read::<usize>(wrapper) } == image + PE_BIAS + scope.lane.vtable(),
         "ctx interface wrapper identity changed"
     );
-    if entry == SET_STAGE {
+    if entry == *SET_STAGE {
         ensure!(
             scope.stage == args[0] && scope.set_return == return_elf,
             "unowned stage select within native scope"
@@ -353,7 +379,7 @@ unsafe fn bridge(
         "native stage not selected on this lane"
     );
     let vals = args.map(|arg| arg as u32);
-    if matches!(entry, USER_GRAPHICS | USER_COMPUTE) {
+    if [*USER_GRAPHICS, *USER_COMPUTE].contains(&entry) {
         ensure!(
             scope.user_returns.contains(&return_elf),
             "unowned four-word setter return"
@@ -378,7 +404,7 @@ unsafe fn bridge(
     );
     let mut dirty = unsafe { read::<u64>(ctx + 0x20) };
     if scope.lane == Lane::Compute {
-        dirty &= unsafe { read::<u64>(image + PE_BIAS + DISPATCH_COMPUTE_DIRTY_MASK) };
+        dirty &= unsafe { read::<u64>(image + PE_BIAS + *DISPATCH_COMPUTE_DIRTY_MASK) };
         dirty |= unsafe { read::<u64>(ctx + 0x123b8) };
     }
     ensure!(

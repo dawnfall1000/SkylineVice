@@ -529,7 +529,8 @@ impl G2Owners {
                 _upload_value: value,
                 _generation: generation,
                 guest: recipe.guest,
-                cpu: (matches!(recipe.cell, BB4 | BB32) && len <= 0x1_0000).then(|| Arc::from(bytes)),
+                cpu: ([*BB4, *BB32].contains(&recipe.cell) && len <= 0x1_0000)
+                    .then(|| Arc::from(bytes)),
             },
         );
         eprintln!(
@@ -551,19 +552,26 @@ fn span(count: u32, stride: u32) -> Result<usize> {
     Ok(n)
 }
 
-const BOX: usize = 0x0bdb7d40;
-const QUAD: usize = 0x0bdb7db8;
-const MESH864: usize = 0x0bdb7e30;
-const SEEDED: usize = 0x0bf1fbb0;
-const GENERATED: usize = 0x0bed1ee8;
+static BOX: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2Box0BDB7D40"));
+static QUAD: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2Quad0BDB7DB8"));
+static MESH864: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2Mesh8640BDB7E30"));
+static SEEDED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2Seeded0BF1FBB0"));
+static GENERATED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2Generated0BED1EE8"));
 // Cells by retail stores, not by name order: 0350956E/035095A1 publish the
 // shell that 035095BC passes to the 32-vertex builder 02C1CA30 (edi=0x20 at
 // 02C1CC94, 48 indices) in 0BF2B008; 035095B5 publishes the shell that
 // 035095C8 passes to the 4-vertex builder 02C1CDB0 (edi=4, 6 indices) in
 // 0BF2B000. Both builders store their RDI shell at [rbx+18h] (02C1CB02,
 // 02C1CE6C). r28 refused 'billboard CPU shell differs' with these swapped.
-const BB32: usize = 0x0bf2b008;
-const BB4: usize = 0x0bf2b000;
+static BB32: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_RetailBillboard32VertexShell"));
+static BB4: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_RetailBillboard4VertexShell"));
 
 // A checked x64 detour gives us mapped retail code and its real frame, not
 // caller-supplied arbitrary data. Values are borrowed only during the call.
@@ -661,7 +669,10 @@ fn packed_span(g: Guest, layout: usize, logical: u32) -> Result<u32> {
             let selector = read::<i8>(layout + i);
             let width = if selector > 0 {
                 // Engine's format-to-bit-width table used at 02C2036F.
-                read::<u32>(g.pe(0x09e8dc40) + 4 * (selector as usize - 1)) >> 3
+                read::<u32>(
+                    g.pe(sv_core::sym!("RetailEngineSelectorStrideBits"))
+                        + 4 * (selector as usize - 1),
+                ) >> 3
             } else {
                 0
             };
@@ -697,7 +708,7 @@ fn c14_companion(
     site: usize,
     first_native: impl FnOnce() -> bool,
 ) -> Result<(u32, u32, usize)> {
-    let first = site == 0x02c211de;
+    let first = site == sv_core::sym!("Row180PhG2Pointer7");
     let (count, stride, seed_off) = if first {
         (8u32, 16u32, 0x480)
     } else {
@@ -747,100 +758,126 @@ enum ExtentSource {
 }
 use ExtentSource::{Owner, Pyramid, Shared};
 
-const C21: &[KeyedCut] = &[
-    keyed(
-        0x0386a19b,
-        0x0d6ff320,
-        Some((0x0386a1b5, 0x0bed1ca0)),
-        0x920083,
-        0x1c,
-        0x13,
-        Owner,
-    ),
-    keyed(
-        0x0386a1fc,
-        0x0bf6dd28,
-        Some((0x0386a216, 0x0bed1ca8)),
-        0xaa0083,
-        0x31,
-        0x13,
-        Owner,
-    ),
-    keyed(
-        0x0386a25e,
-        0x0bed1cb0,
-        Some((0x0386a278, 0x0bed1cb8)),
-        0x840083,
-        0x1c,
-        0x13,
-        Owner,
-    ),
-    keyed(
-        0x0386a2f4,
-        0x0bed1cc0,
-        Some((0x0386a30f, 0x0bed1cf0)),
-        0x840083,
-        0x1c,
-        0x10,
-        Pyramid,
-    ),
-    keyed(
-        0x0386a353,
-        0x0bed1d20,
-        Some((0x0386a36e, 0x0bed1d50)),
-        0x840083,
-        0x31,
-        0x10,
-        Pyramid,
-    ),
-    keyed(
-        0x0386a3b2,
-        0x0bed1d80,
-        Some((0x0386a3cd, 0x0bed1db0)),
-        0x840083,
-        0x36,
-        0x10,
-        Pyramid,
-    ),
-    keyed(
-        0x0386a455,
-        0x0bf6df20,
-        Some((0x0386a46f, 0x0bf6df28)),
-        0xac0091,
-        0x1c,
-        0x10,
-        Shared,
-    ),
-    keyed(
-        0x0386a4df,
-        0x0bf6df30,
-        Some((0x0386a4f9, 0x0bf6df38)),
-        0xac0091,
-        0x31,
-        0x10,
-        Shared,
-    ),
-    KeyedCut {
-        site: 0x0386a55c,
-        cell: 0x0d6ff328,
-        alias: None,
-        key: 0xac0083,
-        format: 0x14,
-        options: [1, 1, 2],
-        flags: 0x148,
-        extent: Owner,
-    },
-    KeyedCut {
-        site: 0x0386a607,
-        cell: 0x0bf6dd48,
-        alias: None,
-        key: 0x840083,
-        format: 0x3d,
-        options: [0; 3],
-        flags: 0x28,
-        extent: Owner,
-    },
-];
+static C21: std::sync::LazyLock<[KeyedCut; 10]> = std::sync::LazyLock::new(|| {
+    [
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor14"),
+            sv_core::sym!("Row180PhG2C2120D6FF320"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer16"),
+                sv_core::sym!("Row180PhG2C2140BED1CA0"),
+            )),
+            0x920083,
+            0x1c,
+            0x13,
+            Owner,
+        ),
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor15"),
+            sv_core::sym!("Row180PhG2C2160BF6DD28"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer17"),
+                sv_core::sym!("Row180PhG2C2180BED1CA8"),
+            )),
+            0xaa0083,
+            0x31,
+            0x13,
+            Owner,
+        ),
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor16"),
+            sv_core::sym!("Row180PhG2C21100BED1CB0"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer18"),
+                sv_core::sym!("Row180PhG2C21120BED1CB8"),
+            )),
+            0x840083,
+            0x1c,
+            0x13,
+            Owner,
+        ),
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor17"),
+            sv_core::sym!("Row180PhG2C21140BED1CC0"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer19"),
+                sv_core::sym!("Row180PhG2C21160BED1CF0"),
+            )),
+            0x840083,
+            0x1c,
+            0x10,
+            Pyramid,
+        ),
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor18"),
+            sv_core::sym!("Row180PhG2C21180BED1D20"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer20"),
+                sv_core::sym!("Row180PhG2C21200BED1D50"),
+            )),
+            0x840083,
+            0x31,
+            0x10,
+            Pyramid,
+        ),
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor19"),
+            sv_core::sym!("Row180PhG2C21220BED1D80"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer21"),
+                sv_core::sym!("Row180PhG2C21240BED1DB0"),
+            )),
+            0x840083,
+            0x36,
+            0x10,
+            Pyramid,
+        ),
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor20"),
+            sv_core::sym!("Row180PhG2C21260BF6DF20"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer22"),
+                sv_core::sym!("Row180PhG2C21280BF6DF28"),
+            )),
+            0xac0091,
+            0x1c,
+            0x10,
+            Shared,
+        ),
+        keyed(
+            sv_core::sym!("Row180PhG2ProducersAnchor21"),
+            sv_core::sym!("Row180PhG2C21300BF6DF30"),
+            Some((
+                sv_core::sym!("Row180PhG2Pointer23"),
+                sv_core::sym!("Row180PhG2C21320BF6DF38"),
+            )),
+            0xac0091,
+            0x31,
+            0x10,
+            Shared,
+        ),
+        KeyedCut {
+            site: sv_core::sym!("Row180PhG2ProducersAnchor22"),
+            cell: sv_core::sym!("Row180PhG2C21340D6FF328"),
+            alias: None,
+            key: 0xac0083,
+            format: 0x14,
+            options: [1, 1, 2],
+            flags: 0x148,
+            extent: Owner,
+        },
+        KeyedCut {
+            site: sv_core::sym!("Row180PhG2ProducersAnchor23"),
+            cell: sv_core::sym!("Row180PhG2C21360BF6DD48"),
+            alias: None,
+            key: 0x840083,
+            format: 0x3d,
+            options: [0; 3],
+            flags: 0x28,
+            extent: Owner,
+        },
+    ]
+});
 
 const fn keyed(
     site: usize,
@@ -1135,7 +1172,7 @@ fn c21_publish(image: usize, row: &KeyedCut, backing: usize, lease: Arc<C21Image
 }
 
 fn c21_target(g: Guest, row: &KeyedCut) -> Result<u32> {
-    if !g.ancestry(&[0x064d7efb]) {
+    if !g.ancestry(&[sv_core::sym!("Row180NamedScopesRow180NamedScopesSite74")]) {
         return Ok(STOCK);
     }
     let off = c21_offset(g, row)?;
@@ -1174,7 +1211,7 @@ fn c21_target(g: Guest, row: &KeyedCut) -> Result<u32> {
     type Factory =
         unsafe extern "sysv64" fn(u32, usize, usize, usize, u32, u32, usize, usize, usize) -> usize;
     let wrapper = unsafe {
-        let factory: Factory = std::mem::transmute(g.pe(0x0386a690));
+        let factory: Factory = std::mem::transmute(g.pe(sv_core::sym!("PrimKeyedtargetTexture")));
         factory(row.key, 0, g.rdx(), g.rcx(), 1, 0, row.flags as usize, 0, 0)
     };
     if wrapper == 0 {
@@ -1197,7 +1234,7 @@ fn c21_target(g: Guest, row: &KeyedCut) -> Result<u32> {
 }
 
 fn c21_alias(g: Guest, row: &KeyedCut, alias: usize) -> Result<u32> {
-    if !g.ancestry(&[0x064d7efb]) {
+    if !g.ancestry(&[sv_core::sym!("Row180NamedScopesRow180NamedScopesSite74")]) {
         return Ok(STOCK);
     }
     let off = c21_offset(g, row)?;
@@ -1214,8 +1251,10 @@ fn c21_alias(g: Guest, row: &KeyedCut, alias: usize) -> Result<u32> {
     Ok(STOCK)
 }
 
-const BB_BANK: usize = 0x0bf2af40;
-const BB_CAPACITY: usize = 0x0bf2af84;
+static BB_BANK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2BbBank0BF2AF40"));
+static BB_CAPACITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2BbCapacity0BF2AF84"));
 
 struct BillboardSelection {
     context: usize,
@@ -1310,11 +1349,14 @@ fn billboard_inline(
     physical: vk::PhysicalDevice,
     device: &Device,
 ) -> Result<Option<u32>> {
-    let read_shell = || read::<usize>(g.pe(BB_BANK));
-    let slot = (g.image, BB_BANK);
+    let read_shell = || read::<usize>(g.pe(*BB_BANK));
+    let slot = (g.image, *BB_BANK);
     let status = match site {
-        0x025d33de => {
-            if !g.ancestry(&[0x035099e3, 0x064d899c]) {
+        value if value == sv_core::sym!("Row180PhG2InlineAnchor103") => {
+            if !g.ancestry(&[
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn035099E3"),
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"),
+            ]) {
                 return Ok(Some(STOCK));
             }
             let shell = read_shell();
@@ -1323,7 +1365,7 @@ fn billboard_inline(
                 "G2 C28 wrong or duplicate shell"
             );
             assert_cold_billboard(shell)?;
-            let count = read::<u32>(g.pe(BB_CAPACITY)).wrapping_add(1) & !1;
+            let count = read::<u32>(g.pe(*BB_CAPACITY)).wrapping_add(1) & !1;
             let roots = match allocate_billboard(instance, physical, device, count) {
                 Ok(result) => result,
                 Err(error) if is_allocation_failure(&error) => {
@@ -1349,8 +1391,11 @@ fn billboard_inline(
             write(shell + 0x54, 0u32);
             NATIVE
         }
-        0x025d34e9 => {
-            if !g.ancestry(&[0x035099e3, 0x064d899c]) {
+        value if value == sv_core::sym!("Row180PhG2InlineAnchor105") => {
+            if !g.ancestry(&[
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn035099E3"),
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"),
+            ]) {
                 return Ok(Some(STOCK));
             }
             let Some(owner) = bank.billboards.get_mut(&slot) else {
@@ -1364,11 +1409,15 @@ fn billboard_inline(
             owner.publish_aliases();
             NATIVE
         }
-        0x026aa1c => {
-            if !g.ancestry(&[0x011f5fb4]) {
+        value if value == sv_core::sym!("Row180PhG2InlineAnchor113") => {
+            if !g.ancestry(&[sv_core::sym!("DefaultReadersEmitReaderSite10")]) {
                 return Ok(Some(STOCK));
             }
-            let Some(root) = bank.roots.get_mut(&(g.image, 0x0bf2af10, 0)) else {
+            let Some(root) = bank.roots.get_mut(&(
+                g.image,
+                sv_core::sym!("Row180PhG2BillboardSupplementalIndexRoot0BF2AF10"),
+                0,
+            )) else {
                 return Ok(Some(STOCK));
             };
             let caller = read::<usize>(g.frame);
@@ -1391,7 +1440,10 @@ fn billboard_inline(
                     && read::<u32>(source) == 1
                     && read::<usize>(source + 0x10) == bytes
                     && read::<usize>(source + 0x18) == 0
-                    && (payload == g.pe(0x0bf20ef0) || payload == g.pe(0x0bf25ef0)),
+                    && (payload
+                        == g.pe(sv_core::sym!("Row180PhG2BillboardIndexSeedPayload0BF20EF0"))
+                        || payload
+                            == g.pe(sv_core::sym!("Row180PhG2BillboardIndexSeedPayload0BF25EF0"))),
                 "G2 C28 refresh source or destination shape changed"
             );
             let bytes = unsafe { std::slice::from_raw_parts(payload as *const u8, bytes) };
@@ -1402,7 +1454,7 @@ fn billboard_inline(
                 .refresh(root._buffer.clone(), bytes)?;
             NATIVE
         }
-        0x0699e6db => {
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor97") => {
             if let Some(owner) = bank.billboards.get(&slot) {
                 ensure!(owner.shell == read_shell(), "G2 C28 teardown owner changed");
                 assert_cold_billboard(owner.shell)?;
@@ -1410,8 +1462,21 @@ fn billboard_inline(
             }
             STOCK
         }
-        0x0133cd12 | 0x0134f8b4 | 0x024a2612 | 0x0021c636 => {
-            let shell = if matches!(site, 0x024a2612 | 0x0021c636) {
+        value
+            if [
+                sv_core::sym!("SelectFrameFeedbackMappedRoot"),
+                sv_core::sym!("Row180PhG2InlineAnchor109"),
+                sv_core::sym!("Row180PhG2InlineAnchor115"),
+                sv_core::sym!("Row180PhG2InlineAnchor111"),
+            ]
+            .contains(&value) =>
+        {
+            let shell = if [
+                sv_core::sym!("Row180PhG2InlineAnchor115"),
+                sv_core::sym!("Row180PhG2InlineAnchor111"),
+            ]
+            .contains(&site)
+            {
                 g.rsi()
             } else {
                 g.rdi()
@@ -1427,15 +1492,17 @@ fn billboard_inline(
                 read_shell() == shell && g.rdx() < 3,
                 "G2 C28 stale shell or selector"
             );
-            if site == 0x0133cd12 {
-                if !g.ancestry(&[0x0134f789]) {
+            if site == sv_core::sym!("SelectFrameFeedbackMappedRoot") {
+                if !g.ancestry(&[sv_core::sym!(
+                    "Row180PhG2StreamingFeedbackInitReturn0134F789"
+                )]) {
                     return Ok(Some(TRAP));
                 }
                 // No GPU producer has written a range; there is no completed
                 // CPU-readable payload. Preserve the stock selector and return
                 // its existing false/no-copy continuation.
                 NATIVE
-            } else if site == 0x024a2612 {
+            } else if site == sv_core::sym!("Row180PhG2InlineAnchor115") {
                 // Actual GPU work: nonzero admitted dispatch count at 024A257E
                 // and nonzero semantic at 024A25E7. Never use AF70 as this
                 // gate: 03DD340D publishes hash-table capacity there.
@@ -1445,9 +1512,13 @@ fn billboard_inline(
                 // Keep the command context, original ring selection and exact
                 // backing range in native state, not the console cache.
                 let lane = g.rdx();
-                let supplemental = if site == 0x0021c636 {
+                let supplemental = if site == sv_core::sym!("Row180PhG2InlineAnchor111") {
                     bank.roots
-                        .get(&(g.image, 0x0bf2af00, 0))
+                        .get(&(
+                            g.image,
+                            sv_core::sym!("Row180PhG2BillboardSupplementalVertexRoot0BF2AF00"),
+                            0,
+                        ))
                         .map(|root| BufferRange {
                             root: root._buffer.clone(),
                             info: vk::DescriptorBufferInfo::default()
@@ -1466,12 +1537,13 @@ fn billboard_inline(
                         "G2 C28 stale alias range"
                     );
                 }
-                owner.selections[usize::from(site == 0x0021c636)] = Some(BillboardSelection {
-                    context: g.rbx,
-                    lane,
-                    selector_state: read(shell + 0x50),
-                    supplemental,
-                });
+                owner.selections[usize::from(site == sv_core::sym!("Row180PhG2InlineAnchor111"))] =
+                    Some(BillboardSelection {
+                        context: g.rbx,
+                        lane,
+                        selector_state: read(shell + 0x50),
+                        supplemental,
+                    });
                 NATIVE
             }
         }
@@ -1513,7 +1585,9 @@ fn billboard_layout(g: Guest, layout: usize, logical: u32) -> Result<BillboardLa
             if (format as i8) <= 0 {
                 continue;
             }
-            let stride = read::<u32>(g.pe(0x09e8dc40) + 4 * (format as usize - 1)) >> 3;
+            let stride = read::<u32>(
+                g.pe(sv_core::sym!("RetailEngineSelectorStrideBits")) + 4 * (format as usize - 1),
+            ) >> 3;
             let bytes = (stride * logical + 3) & !3;
             streams.push(BillboardStream {
                 _selector: selector,
@@ -1560,7 +1634,7 @@ fn finalize_billboard(g: Guest, cell: usize, bank: &mut G2Owners) -> Result<u32>
         .context("G2 C28 no original packed layout")?;
     let limit = vertex._count * vertex._stride;
     ensure!(
-        layout.logical == if cell == BB4 { 4 } else { 32 }
+        layout.logical == if cell == *BB4 { 4 } else { 32 }
             && layout
                 .streams
                 .iter()
@@ -1608,7 +1682,7 @@ fn decode_billboard_blas(
                 stride: s._stride as usize,
             }
         };
-        let (logical, indices) = if cell == BB4 { (4, 6) } else { (32, 48) };
+        let (logical, indices) = if cell == *BB4 { (4, 6) } else { (32, 48) };
         billboard_blas::build(vertex._generation, vbytes, ibytes, stream, logical, indices)
     };
     run().map_err(|e| format!("{e:#}"))
@@ -1616,18 +1690,22 @@ fn decode_billboard_blas(
 
 fn billboard_geometry_edge(g: Guest, site: usize, bank: &G2Owners) -> Result<Option<u32>> {
     let (shell, role) = match site {
-        0x0634a296 => (g.rdi(), "material packet"),
-        0x0634a2aa => (g.rdi(), "mesh draw"),
-        0x06401496 => (g.rdx(), "BLAS geometry input"),
+        value if value == sv_core::sym!("EmitBillboardMaterialModePacket") => {
+            (g.rdi(), "material packet")
+        }
+        value if value == sv_core::sym!("EmitBillboardMeshDraw") => (g.rdi(), "mesh draw"),
+        value if value == sv_core::sym!("ReadBillboard32BlasGeometryChildren") => {
+            (g.rdx(), "BLAS geometry input")
+        }
         _ => return Ok(None),
     };
     if shell == 0 {
         return Ok(Some(STOCK));
     }
-    let cells: &[usize] = if site == 0x06401496 {
-        &[BB32]
+    let cells: &[usize] = if site == sv_core::sym!("ReadBillboard32BlasGeometryChildren") {
+        &[*BB32]
     } else {
-        &[BB32, BB4]
+        &[*BB32, *BB4]
     };
     for &cell in cells {
         for (lane, offset) in [(0, 8), (1, 0x10)] {
@@ -1641,7 +1719,7 @@ fn billboard_geometry_edge(g: Guest, site: usize, bank: &G2Owners) -> Result<Opt
                 read::<usize>(g.pe(cell)) == shell && read::<usize>(root.guest) == 0,
                 "G2 {role} at {site:#x} has a stale or mixed geometry owner for {cell:#x}"
             );
-            let blas = if site == 0x06401496 {
+            let blas = if site == sv_core::sym!("ReadBillboard32BlasGeometryChildren") {
                 match bank.billboard_blas_input(g.image, cell) {
                     Ok(input) => format!(
                         "; native BLAS input ready ({} positions, {} triangles, generation {}), \
@@ -1669,10 +1747,13 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
     if let Some(result) = billboard_geometry_edge(g, site, bank)? {
         return Ok(Some(result));
     }
-    if site == 0x064e1ad2 {
+    if site == sv_core::sym!("Row180PhG2Retire") {
         // 064E1AD7/064E1B05 read the companion cells next, and stock sees null
         // there (the destructor 00C95770 tests RDI). Retire both before that.
-        for cell in [0x0bf1fbf0, 0x0bf1fbf8] {
+        for cell in [
+            sv_core::sym!("Row180PhG2SeededCompanionRoot0BF1FBF0"),
+            sv_core::sym!("Row180PhG2SeededCompanionRoot0BF1FBF8"),
+        ] {
             if let Some(owner) = bank.roots.get(&(g.image, cell, 0)) {
                 ensure!(
                     read::<usize>(owner.guest) == 0,
@@ -1683,38 +1764,179 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
         }
     }
     let (cell, lane, retire) = match site {
-        0x063f16af => (MESH864, 0, true),
-        0x063f16d5 => (MESH864, 1, true),
-        0x06401d14 => (MESH864, 0, false),
-        0x06401d1b => (MESH864, 1, false),
-        0x06491629 | 0x06505be4 => (0x0bf1fbf0, 0, false),
-        0x06491640 | 0x06505cc7 => (0x0bf1fbf8, 0, false),
-        0x0323437d | 0x06349cb5 => (0x0bf2b158, 0, false),
-        0x035093ab | 0x0699e707 => (0x0bf2b158, 0, true),
-        0x00193013 | 0x063f2adf | 0x063f30f7 | 0x063f316d | 0x063f5804 | 0x063f5812
-        | 0x063fd524 | 0x063ff530 | 0x0640064e | 0x064049e6 => (BOX, 0, false),
-        0x063f581d | 0x063f5835 | 0x064004a3 => (QUAD, 0, false),
-        0x063f1309 => (BOX, 0, true),
-        0x063f1326 => (BOX, 1, true),
-        0x063f13c0 => (QUAD, 0, true),
-        0x063f13dd => (QUAD, 1, true),
-        0x06466ee5 | 0x06468fb8 => (GENERATED, 0, false),
-        0x06466f48 | 0x06466f86 | 0x0646901b | 0x06469059 => (GENERATED, 1, false),
-        0x064e4cb5 => (GENERATED, 0, true),
-        0x064e4cc1 => (GENERATED, 1, true),
-        0x03160e5f | 0x031613be | 0x031613d3 | 0x031619d7 | 0x06505b09 | 0x06505b1b
-        | 0x06505b4a | 0x06505baa | 0x06505bbc | 0x065079d4 | 0x06507ef3 | 0x06508cdf
-        | 0x065092e7 => (SEEDED, 0, false),
-        0x064e1ad2 => (SEEDED, 0, true),
-        0x0699e640 => (BB32, 0, true),
-        0x0699e677 => (BB4, 0, true),
-        0x0699e6a3 => (0x0bf2af00, 0, true),
-        0x0699e6bf => (0x0bf2af10, 0, true),
-        0x0021c667 | 0x063f5a82 | 0x06405d7c => (0x0bf2af00, 0, false),
-        0x011f5ee4 | 0x011f5f6b | 0x011f5fbd => (0x0bf2af10, 0, false),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor42") => (*MESH864, 0, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor43") => (*MESH864, 1, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor44") => (*MESH864, 0, false),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor45") => (*MESH864, 1, false),
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor46"),
+                sv_core::sym!("Row180PhG2ReadersAnchor48"),
+            ]
+            .contains(&value) =>
+        {
+            (
+                sv_core::sym!("Row180PhG2SeededCompanionRoot0BF1FBF0"),
+                0,
+                false,
+            )
+        }
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor47"),
+                sv_core::sym!("Row180PhG2ReadersAnchor49"),
+            ]
+            .contains(&value) =>
+        {
+            (
+                sv_core::sym!("Row180PhG2SeededCompanionRoot0BF1FBF8"),
+                0,
+                false,
+            )
+        }
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor50"),
+                sv_core::sym!("Row180PhG2ReadersAnchor51"),
+            ]
+            .contains(&value) =>
+        {
+            (
+                sv_core::sym!("Row180PhG2BillboardStructuredRoot0BF2B158"),
+                0,
+                false,
+            )
+        }
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor90"),
+                sv_core::sym!("Row180PhG2ReadersAnchor91"),
+            ]
+            .contains(&value) =>
+        {
+            (
+                sv_core::sym!("Row180PhG2BillboardStructuredRoot0BF2B158"),
+                0,
+                true,
+            )
+        }
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor52"),
+                sv_core::sym!("Row180PhG2ReadersAnchor53"),
+                sv_core::sym!("Row180PhG2ReadersAnchor54"),
+                sv_core::sym!("Row180PhG2ReadersAnchor55"),
+                sv_core::sym!("Row180PhG2ReadersAnchor56"),
+                sv_core::sym!("Row180PhG2ReadersAnchor57"),
+                sv_core::sym!("Row180PhG2ReadersAnchor60"),
+                sv_core::sym!("Row180PhG2ReadersAnchor61"),
+                sv_core::sym!("Row180PhG2ReadersAnchor63"),
+                sv_core::sym!("Row180PhG2ReadersAnchor64"),
+            ]
+            .contains(&value) =>
+        {
+            (*BOX, 0, false)
+        }
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor58"),
+                sv_core::sym!("Row180PhG2ReadersAnchor59"),
+                sv_core::sym!("Row180PhG2ReadersAnchor62"),
+            ]
+            .contains(&value) =>
+        {
+            (*QUAD, 0, false)
+        }
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor65") => (*BOX, 0, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor66") => (*BOX, 1, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor67") => (*QUAD, 0, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor68") => (*QUAD, 1, true),
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor69"),
+                sv_core::sym!("Row180PhG2ReadersAnchor72"),
+            ]
+            .contains(&value) =>
+        {
+            (*GENERATED, 0, false)
+        }
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor70"),
+                sv_core::sym!("Row180PhG2ReadersAnchor71"),
+                sv_core::sym!("Row180PhG2ReadersAnchor73"),
+                sv_core::sym!("Row180PhG2ReadersAnchor74"),
+            ]
+            .contains(&value) =>
+        {
+            (*GENERATED, 1, false)
+        }
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor75") => (*GENERATED, 0, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor76") => (*GENERATED, 1, true),
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor77"),
+                sv_core::sym!("Row180PhG2ReadersAnchor78"),
+                sv_core::sym!("Row180PhG2ReadersAnchor79"),
+                sv_core::sym!("Row180PhG2ReadersAnchor80"),
+                sv_core::sym!("Row180PhG2ReadersAnchor81"),
+                sv_core::sym!("Row180PhG2ReadersAnchor82"),
+                sv_core::sym!("Row180PhG2ReadersAnchor83"),
+                sv_core::sym!("Row180PhG2ReadersAnchor84"),
+                sv_core::sym!("Row180PhG2ReadersAnchor85"),
+                sv_core::sym!("Row180PhG2ReadersAnchor86"),
+                sv_core::sym!("Row180PhG2ReadersAnchor87"),
+                sv_core::sym!("Row180PhG2ReadersAnchor88"),
+                sv_core::sym!("Row180PhG2ReadersAnchor89"),
+            ]
+            .contains(&value) =>
+        {
+            (*SEEDED, 0, false)
+        }
+        value if value == sv_core::sym!("Row180PhG2Retire") => (*SEEDED, 0, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor92") => (*BB32, 0, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor93") => (*BB4, 0, true),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor94") => (
+            sv_core::sym!("Row180PhG2BillboardSupplementalVertexRoot0BF2AF00"),
+            0,
+            true,
+        ),
+        value if value == sv_core::sym!("Row180PhG2ReadersAnchor95") => (
+            sv_core::sym!("Row180PhG2BillboardSupplementalIndexRoot0BF2AF10"),
+            0,
+            true,
+        ),
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor96"),
+                sv_core::sym!("Row180PhG2ReadersAnchor101"),
+                sv_core::sym!("Row180PhG2ReadersAnchor102"),
+            ]
+            .contains(&value) =>
+        {
+            (
+                sv_core::sym!("Row180PhG2BillboardSupplementalVertexRoot0BF2AF00"),
+                0,
+                false,
+            )
+        }
+        value
+            if [
+                sv_core::sym!("Row180PhG2ReadersAnchor98"),
+                sv_core::sym!("Row180PhG2ReadersAnchor99"),
+                sv_core::sym!("Row180PhG2ReadersAnchor100"),
+            ]
+            .contains(&value) =>
+        {
+            (
+                sv_core::sym!("Row180PhG2BillboardSupplementalIndexRoot0BF2AF10"),
+                0,
+                false,
+            )
+        }
         _ => return Ok(None),
     };
-    if matches!(cell, BB4 | BB32 | QUAD | BOX) && !retire {
+    if [*BB4, *BB32, *QUAD, *BOX].contains(&cell) && !retire {
         return Ok(Some(
             if (0..=1).any(|lane| bank.roots.contains_key(&(g.image, cell, lane))) {
                 TRAP
@@ -1723,7 +1945,7 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
             },
         ));
     }
-    if matches!(cell, BB4 | BB32) && retire {
+    if [*BB4, *BB32].contains(&cell) && retire {
         bank.finalized.remove(&(g.image, cell));
         bank.layouts.remove(&(g.image, cell));
         bank.blas.remove(&(g.image, cell));
@@ -1751,7 +1973,13 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
         read::<usize>(owner.guest) == 0,
         "G2 native slot overwritten"
     );
-    if matches!(site, 0x011f5ee4 | 0x011f5f6b | 0x011f5fbd) {
+    if [
+        sv_core::sym!("Row180PhG2ReadersAnchor98"),
+        sv_core::sym!("Row180PhG2ReadersAnchor99"),
+        sv_core::sym!("Row180PhG2ReadersAnchor100"),
+    ]
+    .contains(&site)
+    {
         // Optional Sony descriptor barriers test the null slot. The middle
         // load prepares a payload descriptor caught at 026AA1C, after the
         // original pending-transfer flush, before its first GPU dereference.
@@ -1780,41 +2008,180 @@ fn operate(
     if let Some(status) = billboard_inline(g, site, bank, instance, physical, device)? {
         return Ok(status);
     }
-    if site == 0x06349176 {
-        return Ok(if bank.roots.contains_key(&(g.image, 0x0bf2b158, 0)) {
-            NATIVE
-        } else {
-            STOCK
-        });
+    if site == sv_core::sym!("Row180PhG2InlineAnchor116") {
+        return Ok(
+            if bank.roots.contains_key(&(
+                g.image,
+                sv_core::sym!("Row180PhG2BillboardStructuredRoot0BF2B158"),
+                0,
+            )) {
+                NATIVE
+            } else {
+                STOCK
+            },
+        );
     }
     if let Some(status) = edge(g, site, bank)? {
         return Ok(status);
     }
     let (cell, lane, offset, chain): (usize, u8, usize, &[usize]) = match site {
-        0x02c22a0a => (BOX, 0, 0x68, &[0x064d4628]),
-        0x02c22a46 => (BOX, 1, 0x70, &[0x064d4628]),
-        0x02c22a52 => (BOX, 0, 0, &[0x064d4628]),
-        0x063ef56f => (QUAD, 0, 0x68, &[0x064d4667]),
-        0x063ef5ae => (QUAD, 1, 0x70, &[0x064d4667]),
-        0x063ef5ba => (QUAD, 0, 0, &[0x064d4667]),
-        0x02c1bf9b => (MESH864, 0, 0, &[0x064d46a3]),
-        0x02c1bfb0 => (MESH864, 1, 8, &[0x064d46a3]),
-        0x02c21182 => (SEEDED, 0, 0x18, &[0x064d6acf]),
-        0x02c211de => (0x0bf1fbf0, 0, 0, &[0x064d6acf]),
-        0x02c21235 => (0x0bf1fbf8, 0, 0, &[0x064d6acf]),
-        0x02c22ed4 => (GENERATED, 0, 0, &[0x02f34024, 0x064d7efb]),
-        0x02c22f04 => (GENERATED, 1, 8, &[0x02f34024, 0x064d7efb]),
-        0x03509410 => (0x0bf2b158, 0, 0, &[0x064d899c]),
-        0x02c1cc99 => (BB32, 0, 8, &[0x035095c1, 0x064d899c]),
-        0x02c1ccd8 => (BB32, 1, 16, &[0x035095c1, 0x064d899c]),
-        0x02c1cf9a => (BB4, 0, 8, &[0x035095cd, 0x064d899c]),
-        0x02c1cfc2 => (BB4, 1, 16, &[0x035095cd, 0x064d899c]),
+        value if value == sv_core::sym!("Row180PhG2Pointer9") => (
+            *BOX,
+            0,
+            0x68,
+            &[sv_core::sym!("Row180PhG2BoxInitReturn064D4628")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer10") => (
+            *BOX,
+            1,
+            0x70,
+            &[sv_core::sym!("Row180PhG2BoxInitReturn064D4628")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Void") => (
+            *BOX,
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2BoxInitReturn064D4628")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2ProducersAnchor4") => (
+            *QUAD,
+            0,
+            0x68,
+            &[sv_core::sym!("Row180PhG2QuadInitReturn064D4667")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer24") => (
+            *QUAD,
+            1,
+            0x70,
+            &[sv_core::sym!("Row180PhG2QuadInitReturn064D4667")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Void5") => (
+            *QUAD,
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2QuadInitReturn064D4667")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer") => (
+            *MESH864,
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2MeshInitReturn064D46A3")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer2") => (
+            *MESH864,
+            1,
+            8,
+            &[sv_core::sym!("Row180PhG2MeshInitReturn064D46A3")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Bool") => (
+            *SEEDED,
+            0,
+            0x18,
+            &[sv_core::sym!("Row180PhG2SeededInitReturn064D6ACF")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer7") => (
+            sv_core::sym!("Row180PhG2SeededCompanionRoot0BF1FBF0"),
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2SeededInitReturn064D6ACF")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer8") => (
+            sv_core::sym!("Row180PhG2SeededCompanionRoot0BF1FBF8"),
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2SeededInitReturn064D6ACF")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer11") => (
+            *GENERATED,
+            0,
+            0,
+            &[
+                sv_core::sym!("Row180PhG2GeneratedInitReturn02F34024"),
+                sv_core::sym!("Row180NamedScopesRow180NamedScopesSite74"),
+            ],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer12") => (
+            *GENERATED,
+            1,
+            8,
+            &[
+                sv_core::sym!("Row180PhG2GeneratedInitReturn02F34024"),
+                sv_core::sym!("Row180NamedScopesRow180NamedScopesSite74"),
+            ],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer13") => (
+            sv_core::sym!("Row180PhG2BillboardStructuredRoot0BF2B158"),
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer3") => (
+            *BB32,
+            0,
+            8,
+            &[
+                sv_core::sym!("Row180PhG2Billboard32InitReturn035095C1"),
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"),
+            ],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer4") => (
+            *BB32,
+            1,
+            16,
+            &[
+                sv_core::sym!("Row180PhG2Billboard32InitReturn035095C1"),
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"),
+            ],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer5") => (
+            *BB4,
+            0,
+            8,
+            &[
+                sv_core::sym!("Row180PhG2Billboard4InitReturn035095CD"),
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"),
+            ],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer6") => (
+            *BB4,
+            1,
+            16,
+            &[
+                sv_core::sym!("Row180PhG2Billboard4InitReturn035095CD"),
+                sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"),
+            ],
+        ),
         // 035095CD loads 0BF2B008 (32), 035095D9 loads 0BF2B000 (4).
-        0x035095d4 => (BB32, 0, 0, &[0x064d899c]),
-        0x035095e0 => (BB4, 0, 0, &[0x064d899c]),
-        0x03509891 => (0x0bf2af10, 0, 0, &[0x064d899c]),
-        0x035098ec => (0x0bf2af00, 0, 0, &[0x064d899c]),
-        0x035099de => (0x0bf2af40, 0, 0, &[0x064d899c]),
+        value if value == sv_core::sym!("Row180PhG2Void2") => (
+            *BB32,
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Void3") => (
+            *BB4,
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer14") => (
+            sv_core::sym!("Row180PhG2BillboardSupplementalIndexRoot0BF2AF10"),
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Pointer15") => (
+            sv_core::sym!("Row180PhG2BillboardSupplementalVertexRoot0BF2AF00"),
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C")],
+        ),
+        value if value == sv_core::sym!("Row180PhG2Void4") => (
+            sv_core::sym!("Row180PhG2BbBank0BF2AF40"),
+            0,
+            0,
+            &[sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C")],
+        ),
         _ => return Ok(TRAP),
     };
     if !g.ancestry(chain) {
@@ -1822,7 +2189,13 @@ fn operate(
     }
     let any = |lane| bank.roots.contains_key(&(g.image, cell, lane));
     match site {
-        0x02c22a52 | 0x063ef5ba => {
+        value
+            if [
+                sv_core::sym!("Row180PhG2Void"),
+                sv_core::sym!("Row180PhG2Void5"),
+            ]
+            .contains(&value) =>
+        {
             // Legacy finalizer builds a console GPU fetch record from the
             // guest backing pointers. Both already-null roots are instead
             // represented by the native mesh recipe; CPU record copy is stock.
@@ -1838,14 +2211,14 @@ fn operate(
             }
             return Ok(if any(0) || any(1) { TRAP } else { STOCK });
         }
-        0x035099de => {
+        value if value == sv_core::sym!("Row180PhG2Void4") => {
             ensure!(
-                g.rdi() == read::<usize>(g.pe(BB_BANK)),
+                g.rdi() == read::<usize>(g.pe(*BB_BANK)),
                 "G2 C28 wrong stock shell"
             );
             assert_cold_billboard(g.rdi())?;
             if g.rsi() != 0
-                || g.rdx() != (read::<u32>(g.pe(BB_CAPACITY)).wrapping_add(1) & !1) as usize
+                || g.rdx() != (read::<u32>(g.pe(*BB_CAPACITY)).wrapping_add(1) & !1) as usize
                 || g.rcx() != 8
                 || g.r8() != 1
                 || g.r9() != 0
@@ -1857,13 +2230,21 @@ fn operate(
             // retain its TLS, shell flags and CPU selector publications.
             return Ok(STOCK);
         }
-        0x035095d4 | 0x035095e0 => return finalize_billboard(g, cell, bank),
+        value
+            if [
+                sv_core::sym!("Row180PhG2Void2"),
+                sv_core::sym!("Row180PhG2Void3"),
+            ]
+            .contains(&value) =>
+        {
+            return finalize_billboard(g, cell, bank);
+        }
         _ => {}
     }
     let paired = match cell {
-        BOX | QUAD => Some(g.pe(cell + 0x68)),
-        MESH864 | GENERATED => Some(g.pe(cell)),
-        BB32 | BB4 => {
+        value if [*BOX, *QUAD].contains(&value) => Some(g.pe(cell + 0x68)),
+        value if [*MESH864, *GENERATED].contains(&value) => Some(g.pe(cell)),
+        value if [*BB32, *BB4].contains(&value) => {
             let owner = read::<usize>(g.pe(cell));
             ensure!(
                 owner != 0 && read::<usize>(g.rbx + 0x18) == owner,
@@ -1886,8 +2267,14 @@ fn operate(
         return Ok(STOCK);
     }
     let (count, stride, source, kind) = match site {
-        0x02c22a0a | 0x02c22ed4 => {
-            let count = if cell == BOX { 8 } else { 145 };
+        value
+            if [
+                sv_core::sym!("Row180PhG2Pointer9"),
+                sv_core::sym!("Row180PhG2Pointer11"),
+            ]
+            .contains(&value) =>
+        {
+            let count = if cell == *BOX { 8 } else { 145 };
             ensure!(
                 g.rdi() == count && g.rsi() == 12,
                 "G2 authored vertex arguments changed"
@@ -1899,8 +2286,14 @@ fn operate(
                 Kind::Vertex,
             )
         }
-        0x063ef56f | 0x02c21182 => {
-            let (count, stride, mode, flags) = if cell == QUAD {
+        value
+            if [
+                sv_core::sym!("Row180PhG2ProducersAnchor4"),
+                sv_core::sym!("Row180PhG2Bool"),
+            ]
+            .contains(&value) =>
+        {
+            let (count, stride, mode, flags) = if cell == *QUAD {
                 (4, 12, 0, 9)
             } else {
                 (259, 16, 1, 0x104)
@@ -1913,16 +2306,17 @@ fn operate(
                     && g.stack_u32(0) == 0,
                 "G2 vertex arguments changed"
             );
-            if cell == QUAD {
+            if cell == *QUAD {
                 ensure!(
                     g.rdi() != 0
-                        && read::<usize>(g.rdi()) == g.pe(0x0a3db270)
+                        && read::<usize>(g.rdi())
+                            == g.pe(sv_core::sym!("Row180PhG2QuadShellVtable0A3DB270"))
                         && read::<u32>(g.rdi() + 8) == 0,
                     "G2 quad temporary shell differs"
                 );
             } else {
                 ensure!(
-                    g.rdi() == g.pe(SEEDED) && read::<u32>(g.rdi() + 8) == 0,
+                    g.rdi() == g.pe(*SEEDED) && read::<u32>(g.rdi() + 8) == 0,
                     "G2 seeded backing is not cold"
                 );
             }
@@ -1933,31 +2327,48 @@ fn operate(
                 Kind::Vertex,
             )
         }
-        0x02c22a46 | 0x063ef5ae | 0x02c1bfb0 | 0x02c22f04 | 0x02c1ccd8 | 0x02c1cfc2 => {
+        value
+            if [
+                sv_core::sym!("Row180PhG2Pointer10"),
+                sv_core::sym!("Row180PhG2Pointer24"),
+                sv_core::sym!("Row180PhG2Pointer2"),
+                sv_core::sym!("Row180PhG2Pointer12"),
+                sv_core::sym!("Row180PhG2Pointer4"),
+                sv_core::sym!("Row180PhG2Pointer6"),
+            ]
+            .contains(&value) =>
+        {
             let count = match cell {
-                BOX => 36,
-                QUAD | BB4 => 6,
-                MESH864 => 864,
-                GENERATED => 858,
+                value if value == *BOX => 36,
+                value if [*QUAD, *BB4].contains(&value) => 6,
+                value if value == *MESH864 => 864,
+                value if value == *GENERATED => 858,
                 _ => 48,
             };
             ensure!(g.rdi() == count, "G2 index count changed");
-            let source = if cell == GENERATED {
+            let source = if cell == *GENERATED {
                 descriptor(g.rsi(), count * 2)?
             } else {
                 g.rsi()
             };
             (count as u32, 2, source, Kind::Index)
         }
-        0x02c1bf9b | 0x02c1cc99 | 0x02c1cf9a => {
+        value
+            if [
+                sv_core::sym!("Row180PhG2Pointer"),
+                sv_core::sym!("Row180PhG2Pointer3"),
+                sv_core::sym!("Row180PhG2Pointer5"),
+            ]
+            .contains(&value) =>
+        {
             let (logical, layout_off) = match cell {
-                MESH864 => (864, 0x714),
-                BB32 => (32, 0x54),
+                value if value == *MESH864 => (864, 0x714),
+                value if value == *BB32 => (32, 0x54),
                 _ => (4, 0x30),
             };
             let source = match cell {
-                MESH864 => read(g.rbx + 0x38),
-                BB32 => read(g.rbx + 0x10),
+                value if value == *MESH864 => read(g.rbx + 0x38),
+                value if value == *BB32 => read(g.rbx + 0x10),
                 _ => g.rdx(),
             };
             ensure!(
@@ -1966,16 +2377,33 @@ fn operate(
             );
             (packed_span(g, g.rsi(), logical)?, 4, source, Kind::Vertex)
         }
-        0x02c211de | 0x02c21235 => {
+        value
+            if [
+                sv_core::sym!("Row180PhG2Pointer7"),
+                sv_core::sym!("Row180PhG2Pointer8"),
+            ]
+            .contains(&value) =>
+        {
             let (count, stride, source) = c14_companion(g, site, || {
-                bank.roots.contains_key(&(g.image, 0x0bf1fbf0, 0))
+                bank.roots.contains_key(&(
+                    g.image,
+                    sv_core::sym!("Row180PhG2SeededCompanionRoot0BF1FBF0"),
+                    0,
+                ))
             })?;
             (count, stride, source, Kind::Storage)
         }
-        0x03509410 | 0x03509891 | 0x035098ec => {
+        value
+            if [
+                sv_core::sym!("Row180PhG2Pointer13"),
+                sv_core::sym!("Row180PhG2Pointer14"),
+                sv_core::sym!("Row180PhG2Pointer15"),
+            ]
+            .contains(&value) =>
+        {
             let (stride, mode, usage) = match site {
-                0x03509410 => (4, 0, 8),
-                0x03509891 => (4, 1, 0x108),
+                value if value == sv_core::sym!("Row180PhG2Pointer13") => (4, 0, 8),
+                value if value == sv_core::sym!("Row180PhG2Pointer14") => (4, 1, 0x108),
                 _ => (64, 1, 0x108),
             };
             let count = u32::try_from(g.rdi())?;
@@ -1991,8 +2419,8 @@ fn operate(
             );
             ensure!(
                 match site {
-                    0x03509891 => count == 0x1400,
-                    0x035098ec => count == 0x400,
+                    value if value == sv_core::sym!("Row180PhG2Pointer14") => count == 0x1400,
+                    value if value == sv_core::sym!("Row180PhG2Pointer15") => count == 0x400,
                     _ => count > 0,
                 },
                 "G2 billboard stream count differs"
@@ -2007,11 +2435,19 @@ fn operate(
         _ => return Ok(TRAP),
     };
     let layout = match site {
-        0x02c1cc99 | 0x02c1cf9a => Some(billboard_layout(
-            g,
-            g.rsi(),
-            if cell == BB4 { 4 } else { 32 },
-        )?),
+        value
+            if [
+                sv_core::sym!("Row180PhG2Pointer3"),
+                sv_core::sym!("Row180PhG2Pointer5"),
+            ]
+            .contains(&value) =>
+        {
+            Some(billboard_layout(
+                g,
+                g.rsi(),
+                if cell == *BB4 { 4 } else { 32 },
+            )?)
+        }
         _ => None,
     };
     let status = bank.publish(
@@ -2059,7 +2495,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g2(
             rbx,
             r15,
         };
-        for row in C21 {
+        for row in C21.iter() {
             if row.site == site {
                 return c21_target(g, row);
             }
@@ -2115,12 +2551,12 @@ mod tests {
             rbx: 0,
             r15: 0,
         };
-        let (count, stride, src) = c14_companion(g, 0x02c21235, || true)?;
+        let (count, stride, src) = c14_companion(g, sv_core::sym!("Row180PhG2Pointer8"), || true)?;
         assert_eq!((count, stride, src), (8, 136, s + 0x40));
-        assert!(c14_companion(g, 0x02c21235, || false).is_err());
+        assert!(c14_companion(g, sv_core::sym!("Row180PhG2Pointer8"), || false).is_err());
         // Wrong frame (seed not the frame local) is refused.
         unsafe { (desc as *mut usize).write_unaligned(s + 0x41) };
-        assert!(c14_companion(g, 0x02c21235, || true).is_err());
+        assert!(c14_companion(g, sv_core::sym!("Row180PhG2Pointer8"), || true).is_err());
         Ok(())
     }
 
@@ -2130,15 +2566,15 @@ mod tests {
         device: &Device,
     ) -> Result<()> {
         use crate::startup_output::startup_transient_transition::acquire_transient_texture;
-        let mut fake = vec![0u8; 0x0e39_4159];
-        fake[0x0e39_4158] = 1;
+        let mut fake = vec![0u8; sv_core::sym!("RetailTransientRendererMode") + PE + 1];
+        fake[(sv_core::sym!("RetailTransientRendererMode") + 0x10000)] = 1;
         let image = fake.as_mut_ptr().addr();
         let mut frame = [0u64; 32];
         let f = frame.as_mut_ptr().addr() + 0x80;
         let mut regs = [0usize; 32];
         let mut id = 1u16;
         let mut live = Vec::new();
-        for row in C21 {
+        for row in C21.iter() {
             for i in 0..if matches!(row.extent, Pyramid) { 5 } else { 1 } {
                 let desc = f - if matches!(row.extent, Pyramid) {
                     0x6c
@@ -2232,10 +2668,13 @@ mod tests {
         device: &Device,
         family: u32,
     ) -> Result<()> {
-        let mut fake = vec![0u8; PE + BB32 + 0x1000];
+        let mut fake = vec![0u8; PE + *BB32 + 0x1000];
         let image = fake.as_mut_ptr().addr();
         let mut frame = [0usize; 2];
-        let outer = [0usize, image + PE + 0x064d899c];
+        let outer = [
+            0usize,
+            image + PE + sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"),
+        ];
         let mut regs = [0usize; 32];
         let mut shell = [0usize; 0x78 / 8];
         let shell_ptr = shell.as_mut_ptr().addr();
@@ -2250,29 +2689,40 @@ mod tests {
         let run = |g, site, bank: &mut G2Owners| {
             operate(g, site, bank, instance, physical, device, family)
         };
-        write(g.pe(BB_BANK), shell_ptr);
-        write(g.pe(BB_CAPACITY), 127u32);
+        write(g.pe(*BB_BANK), shell_ptr);
+        write(g.pe(*BB_CAPACITY), 127u32);
         regs[4] = shell_ptr;
         regs[6] = 128;
         regs[7] = 8;
         regs[3] = 1;
         regs[26..30].copy_from_slice(&[2, 0x2d, 0, 0]);
         frame[1] = outer[1];
-        assert_eq!(run(g, 0x035099de, &mut bank)?, STOCK);
+        assert_eq!(run(g, sv_core::sym!("Row180PhG2Void4"), &mut bank)?, STOCK);
         regs[6] -= 1;
-        assert!(run(g, 0x035099de, &mut bank).is_err());
+        assert!(run(g, sv_core::sym!("Row180PhG2Void4"), &mut bank).is_err());
         frame[0] = outer.as_ptr().addr();
-        frame[1] = g.pe(0x035099e2);
-        assert_eq!(run(g, 0x025d33de, &mut bank)?, STOCK);
-        frame[1] = g.pe(0x035099e3);
-        assert_eq!(run(g, 0x025d33de, &mut bank)?, NATIVE);
+        frame[1] = g.pe(sv_core::sym!(
+            "Row180PhG2WrongBillboardReturnFixture035099E2"
+        ));
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor103"), &mut bank)?,
+            STOCK
+        );
+        frame[1] = g.pe(sv_core::sym!("Row180PhG2BillboardIndexInitReturn035099E3"));
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor103"), &mut bank)?,
+            NATIVE
+        );
         assert_cold_billboard(shell_ptr)?;
-        let owner = &bank.billboards[&(image, BB_BANK)];
+        let owner = &bank.billboards[&(image, *BB_BANK)];
         assert_eq!(owner.count, 128);
         assert!(owner.roots.is_some() && owner.aliases.is_none());
-        assert_eq!(run(g, 0x025d34e9, &mut bank)?, NATIVE);
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor105"), &mut bank)?,
+            NATIVE
+        );
         assert_cold_billboard(shell_ptr)?;
-        let owner = &bank.billboards[&(image, BB_BANK)];
+        let owner = &bank.billboards[&(image, *BB_BANK)];
         for (alias, root) in owner
             .aliases
             .as_ref()
@@ -2288,19 +2738,39 @@ mod tests {
         assert_ne!(roots[0].handle(), roots[1].handle());
         assert_ne!(roots[1].handle(), roots[2].handle());
         assert_ne!(roots[2].handle(), roots[0].handle());
-        frame[1] = g.pe(0x0134f789);
+        frame[1] = g.pe(sv_core::sym!(
+            "Row180PhG2StreamingFeedbackInitReturn0134F789"
+        ));
         regs[6] = 2;
-        assert_eq!(run(g, 0x0133cd12, &mut bank)?, NATIVE);
-        assert_eq!(run(g, 0x0134f8b4, &mut bank)?, NATIVE);
+        assert_eq!(
+            run(g, sv_core::sym!("SelectFrameFeedbackMappedRoot"), &mut bank)?,
+            NATIVE
+        );
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor109"), &mut bank)?,
+            NATIVE
+        );
         regs[5] = shell_ptr;
-        assert_eq!(run(g, 0x0021c636, &mut bank)?, NATIVE);
-        assert_eq!(run(g, 0x024a2612, &mut bank)?, TRAP);
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor111"), &mut bank)?,
+            NATIVE
+        );
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor115"), &mut bank)?,
+            TRAP
+        );
         // Allocated hash capacity is not proof of nonempty frame work.
-        write(g.pe(0x0bf2af70), 8u32);
+        write(g.pe(sv_core::sym!("Row180PhG2DeviceC28Cell0BF2AF70")), 8u32);
         write(shell_ptr + 0x50, 0x80000022u32);
-        assert_eq!(run(g, 0x0134f8b4, &mut bank)?, NATIVE);
-        assert_eq!(run(g, 0x0021c636, &mut bank)?, NATIVE);
-        let owner = &bank.billboards[&(image, BB_BANK)];
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor109"), &mut bank)?,
+            NATIVE
+        );
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2InlineAnchor111"), &mut bank)?,
+            NATIVE
+        );
+        let owner = &bank.billboards[&(image, *BB_BANK)];
         for selection in &owner.selections {
             let selection = selection.as_ref().unwrap();
             assert_eq!(
@@ -2309,7 +2779,10 @@ mod tests {
             );
             assert!(selection.supplemental.is_none());
         }
-        assert_eq!(run(g, 0x0699e6db, &mut bank)?, STOCK);
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2ReadersAnchor97"), &mut bank)?,
+            STOCK
+        );
         assert!(bank.billboards.is_empty());
         let mut mesh = [0usize; 0x200 / 8];
         let mesh_ptr = mesh.as_mut_ptr().addr();
@@ -2317,28 +2790,37 @@ mod tests {
         let owned_shell_ptr = owned_shell.as_mut_ptr().addr();
         let xy = [0x55u8; 64];
         let indices = [0, 1, 2, 0, 2, 3u16];
-        write(g.pe(BB4), owned_shell_ptr);
+        write(g.pe(*BB4), owned_shell_ptr);
         write(mesh_ptr + 0x18, owned_shell_ptr);
         write(mesh_ptr + 0x30 + 0x138, 16u32 << 2);
-        frame[1] = g.pe(0x035095cd);
+        frame[1] = g.pe(sv_core::sym!("Row180PhG2Billboard4InitReturn035095CD"));
         regs[4] = 4;
         regs[5] = mesh_ptr + 0x30;
         regs[6] = xy.as_ptr().addr();
         let mesh_guest = Guest { rbx: mesh_ptr, ..g };
-        assert_eq!(run(mesh_guest, 0x02c1cf9a, &mut bank)?, NATIVE);
+        assert_eq!(
+            run(mesh_guest, sv_core::sym!("Row180PhG2Pointer5"), &mut bank)?,
+            NATIVE
+        );
         regs[4] = 6;
         regs[5] = indices.as_ptr().addr();
-        assert_eq!(run(mesh_guest, 0x02c1cfc2, &mut bank)?, NATIVE);
+        assert_eq!(
+            run(mesh_guest, sv_core::sym!("Row180PhG2Pointer6"), &mut bank)?,
+            NATIVE
+        );
         frame[1] = outer[1];
         regs[4] = owned_shell_ptr;
-        assert_eq!(run(g, 0x035095e0, &mut bank)?, NATIVE);
-        assert_eq!(bank.layouts[&(image, BB4)].streams[0].bytes, 64);
+        assert_eq!(run(g, sv_core::sym!("Row180PhG2Void3"), &mut bank)?, NATIVE);
+        assert_eq!(bank.layouts[&(image, *BB4)].streams[0].bytes, 64);
         assert_eq!(
-            bank.finalized[&(image, BB4)],
-            bank.roots[&(image, BB4, 0)]._generation
+            bank.finalized[&(image, *BB4)],
+            bank.roots[&(image, *BB4, 0)]._generation
         );
         assert_eq!(owned_shell, [0; 9]);
-        assert_eq!(run(g, 0x0699e677, &mut bank)?, STOCK);
+        assert_eq!(
+            run(g, sv_core::sym!("Row180PhG2ReadersAnchor93"), &mut bank)?,
+            STOCK
+        );
         assert!(bank.layouts.is_empty() && bank.finalized.is_empty());
         bank.clear();
         std::hint::black_box((&frame, &regs, &mesh));
@@ -2393,13 +2875,16 @@ mod tests {
                 let mut bank = G2Owners::default();
                 // Synthetic PE image plus stock frame and descriptor. Source
                 // bytes are distinct, including the final byte in each span.
-                let mut fake = vec![0u8; PE + BB32 + 0x1000];
+                let mut fake = vec![0u8; PE + *BB32 + 0x1000];
                 let image = fake.as_mut_ptr().addr();
-                let mut frame = [0usize, image + PE + 0x064d4628];
+                let mut frame = [
+                    0usize,
+                    image + PE + sv_core::sym!("Row180PhG2BoxInitReturn064D4628"),
+                ];
                 let mut regs = [0usize; 32];
                 let mut descriptor = [0usize; 5];
                 let mut quad_shell = [0usize; 12];
-                quad_shell[0] = image + PE + 0x0a3db270;
+                quad_shell[0] = image + PE + sv_core::sym!("Row180PhG2QuadShellVtable0A3DB270");
                 let mut mesh = [0u64; 0x880 / 8];
                 let mesh_ptr = mesh.as_mut_ptr().addr();
                 let g = Guest {
@@ -2414,17 +2899,27 @@ mod tests {
                 };
                 let mut data = BTreeMap::new();
                 for (site, slot, lane, len) in [
-                    (0x02c22a0a, BOX, 0, 96),
-                    (0x02c22a46, BOX, 1, 72),
-                    (0x063ef56f, QUAD, 0, 48),
-                    (0x063ef5ae, QUAD, 1, 12),
-                    (0x02c1bf9b, MESH864, 0, 10464),
-                    (0x02c1bfb0, MESH864, 1, 1728),
-                    (0x02c22ed4, GENERATED, 0, 1740),
-                    (0x02c22f04, GENERATED, 1, 1716),
-                    (0x02c21182, SEEDED, 0, 4144),
-                    (0x035098ec, 0x0bf2af00, 0, 65536),
-                    (0x03509891, 0x0bf2af10, 0, 0x5000),
+                    (sv_core::sym!("Row180PhG2Pointer9"), *BOX, 0, 96),
+                    (sv_core::sym!("Row180PhG2Pointer10"), *BOX, 1, 72),
+                    (sv_core::sym!("Row180PhG2ProducersAnchor4"), *QUAD, 0, 48),
+                    (sv_core::sym!("Row180PhG2Pointer24"), *QUAD, 1, 12),
+                    (sv_core::sym!("Row180PhG2Pointer"), *MESH864, 0, 10464),
+                    (sv_core::sym!("Row180PhG2Pointer2"), *MESH864, 1, 1728),
+                    (sv_core::sym!("Row180PhG2Pointer11"), *GENERATED, 0, 1740),
+                    (sv_core::sym!("Row180PhG2Pointer12"), *GENERATED, 1, 1716),
+                    (sv_core::sym!("Row180PhG2Bool"), *SEEDED, 0, 4144),
+                    (
+                        sv_core::sym!("Row180PhG2Pointer15"),
+                        sv_core::sym!("Row180PhG2BillboardSupplementalVertexRoot0BF2AF00"),
+                        0,
+                        65536,
+                    ),
+                    (
+                        sv_core::sym!("Row180PhG2Pointer14"),
+                        sv_core::sym!("Row180PhG2BillboardSupplementalIndexRoot0BF2AF10"),
+                        0,
+                        0x5000,
+                    ),
                 ] {
                     let bytes: Vec<u8> = (0..len).map(|i| (i * 193 + site) as u8).collect();
                     descriptor[0] = bytes.as_ptr().addr();
@@ -2434,30 +2929,30 @@ mod tests {
                     frame[0] = 0;
                     regs.fill(0);
                     match site {
-                        0x02c22a0a => {
+                        value if value == sv_core::sym!("Row180PhG2Pointer9") => {
                             regs[4] = 8;
                             regs[5] = 12;
                             regs[6] = desc;
                         }
-                        0x02c22a46 => {
+                        value if value == sv_core::sym!("Row180PhG2Pointer10") => {
                             regs[4] = 36;
                             regs[5] = bytes.as_ptr().addr();
                         }
-                        0x063ef56f => {
-                            frame[1] = g.pe(0x064d4667);
+                        value if value == sv_core::sym!("Row180PhG2ProducersAnchor4") => {
+                            frame[1] = g.pe(sv_core::sym!("Row180PhG2QuadInitReturn064D4667"));
                             regs[4] = quad_shell.as_mut_ptr().addr();
                             regs[5] = 4;
                             regs[6] = 12;
                             regs[3] = desc;
                             regs[2] = 9;
                         }
-                        0x063ef5ae => {
-                            frame[1] = g.pe(0x064d4667);
+                        value if value == sv_core::sym!("Row180PhG2Pointer24") => {
+                            frame[1] = g.pe(sv_core::sym!("Row180PhG2QuadInitReturn064D4667"));
                             regs[4] = 6;
                             regs[5] = bytes.as_ptr().addr();
                         }
-                        0x02c1bf9b => {
-                            frame[1] = g.pe(0x064d46a3);
+                        value if value == sv_core::sym!("Row180PhG2Pointer") => {
+                            frame[1] = g.pe(sv_core::sym!("Row180PhG2MeshInitReturn064D46A3"));
                             regs[4] = 864;
                             regs[5] = mesh_ptr + 0x714;
                             regs[6] = bytes.as_ptr().addr();
@@ -2465,16 +2960,23 @@ mod tests {
                             (regs[5] as *mut u32).write_unaligned(96);
                             ((regs[5] + 0x138) as *mut u32).write_unaligned(12 << 2);
                         }
-                        0x02c1bfb0 => {
-                            frame[1] = g.pe(0x064d46a3);
+                        value if value == sv_core::sym!("Row180PhG2Pointer2") => {
+                            frame[1] = g.pe(sv_core::sym!("Row180PhG2MeshInitReturn064D46A3"));
                             regs[4] = 864;
                             regs[5] = bytes.as_ptr().addr();
                         }
-                        0x02c22ed4 | 0x02c22f04 => {
-                            outer[1] = g.pe(0x064d7efb);
+                        value
+                            if [
+                                sv_core::sym!("Row180PhG2Pointer11"),
+                                sv_core::sym!("Row180PhG2Pointer12"),
+                            ]
+                            .contains(&value) =>
+                        {
+                            outer[1] =
+                                g.pe(sv_core::sym!("Row180NamedScopesRow180NamedScopesSite74"));
                             frame[0] = outer.as_ptr().addr();
-                            frame[1] = g.pe(0x02f34024);
-                            if site == 0x02c22ed4 {
+                            frame[1] = g.pe(sv_core::sym!("Row180PhG2GeneratedInitReturn02F34024"));
+                            if site == sv_core::sym!("Row180PhG2Pointer11") {
                                 regs[4] = 145;
                                 regs[5] = 12;
                                 regs[6] = desc;
@@ -2483,18 +2985,25 @@ mod tests {
                                 regs[5] = desc;
                             }
                         }
-                        0x02c21182 => {
-                            frame[1] = g.pe(0x064d6acf);
-                            regs[4] = g.pe(SEEDED);
+                        value if value == sv_core::sym!("Row180PhG2Bool") => {
+                            frame[1] = g.pe(sv_core::sym!("Row180PhG2SeededInitReturn064D6ACF"));
+                            regs[4] = g.pe(*SEEDED);
                             regs[5] = 259;
                             regs[6] = 16;
                             regs[7] = 1;
                             regs[3] = desc;
                             regs[2] = 0x104;
                         }
-                        0x035098ec | 0x03509891 => {
-                            frame[1] = g.pe(0x064d899c);
-                            (regs[4], regs[5]) = if site == 0x035098ec {
+                        value
+                            if [
+                                sv_core::sym!("Row180PhG2Pointer15"),
+                                sv_core::sym!("Row180PhG2Pointer14"),
+                            ]
+                            .contains(&value) =>
+                        {
+                            frame[1] =
+                                g.pe(sv_core::sym!("Row180PhG2BillboardIndexInitReturn064D899C"));
+                            (regs[4], regs[5]) = if site == sv_core::sym!("Row180PhG2Pointer15") {
                                 (0x400, 64)
                             } else {
                                 (0x1400, 4)
@@ -2506,10 +3015,10 @@ mod tests {
                         }
                         _ => unreachable!(),
                     }
-                    if site == 0x02c22a0a {
+                    if site == sv_core::sym!("Row180PhG2Pointer9") {
                         frame[1] = 0;
                         assert_eq!(run(g, site, &mut bank)?, STOCK);
-                        frame[1] = g.pe(0x064d4628);
+                        frame[1] = g.pe(sv_core::sym!("Row180PhG2BoxInitReturn064D4628"));
                         descriptor[1] = len - 1;
                         assert!(run(g, site, &mut bank).is_err());
                         descriptor[1] = len;
@@ -2524,19 +3033,26 @@ mod tests {
                 let mut local = [0usize; 32];
                 let caller = local.as_mut_ptr().addr() + 0xa0;
                 frame[0] = caller;
-                frame[1] = g.pe(0x011f5fb4);
+                frame[1] = g.pe(sv_core::sym!("DefaultReadersEmitReaderSite10"));
                 regs[5] = caller - 0x60;
                 regs[6] = caller - 0xa0;
-                let payload = g.pe(0x0bf25ef0);
+                let payload = g.pe(sv_core::sym!("Row180PhG2BillboardIndexSeedPayload0BF25EF0"));
                 let updated: Vec<u8> = (0..0x5000).map(|i| (i * 7 + 0x22) as u8).collect();
                 std::ptr::copy_nonoverlapping(updated.as_ptr(), payload as *mut u8, updated.len());
                 write(regs[5] + 0x18, usize::MAX);
                 write(regs[6], 1u32);
                 write(regs[6] + 8, payload);
                 write(regs[6] + 0x10, updated.len());
-                let key = (image, 0x0bf2af10, 0);
+                let key = (
+                    image,
+                    sv_core::sym!("Row180PhG2BillboardSupplementalIndexRoot0BF2AF10"),
+                    0,
+                );
                 let same_buffer = bank.roots[&key]._buffer.handle();
-                assert_eq!(run(g, 0x026aa1c, &mut bank)?, NATIVE);
+                assert_eq!(
+                    run(g, sv_core::sym!("Row180PhG2InlineAnchor113"), &mut bank)?,
+                    NATIVE
+                );
                 assert_eq!(bank.roots[&key]._buffer.handle(), same_buffer);
                 data.insert(key, updated);
                 // Reap after the copy timeline, then verify every GPU byte
@@ -2604,9 +3120,18 @@ mod tests {
                         bytes
                     );
                 }
-                assert_eq!(edge(g, 0x06466ee5, &mut bank)?, Some(TRAP));
-                assert_eq!(edge(g, 0x064e4cb5, &mut bank)?, Some(STOCK));
-                assert_eq!(edge(g, 0x06466ee5, &mut bank)?, Some(STOCK));
+                assert_eq!(
+                    edge(g, sv_core::sym!("Row180PhG2ReadersAnchor69"), &mut bank)?,
+                    Some(TRAP)
+                );
+                assert_eq!(
+                    edge(g, sv_core::sym!("Row180PhG2ReadersAnchor75"), &mut bank)?,
+                    Some(STOCK)
+                );
+                assert_eq!(
+                    edge(g, sv_core::sym!("Row180PhG2ReadersAnchor69"), &mut bank)?,
+                    Some(STOCK)
+                );
                 bank.clear();
                 assert!(bank.is_empty());
                 device_c21(&instance, physical, &device)?;

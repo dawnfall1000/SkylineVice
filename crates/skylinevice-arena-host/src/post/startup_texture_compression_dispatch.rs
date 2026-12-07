@@ -11,13 +11,26 @@ use std::sync::{Arc, Mutex};
 use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Options, ResourcePath};
 
 const SHIFT: usize = 0x10000;
-const ATLAS: usize = 0x0C36_BA20;
-const ATLAS_VIEW_VECTOR: usize = 0x0C36_BA38;
-const WARMUP_SOURCE: usize = 0x0C36_B9F0;
+static ATLAS: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("TextureCompressionDispatchAtlas0C36BA20")
+});
+static ATLAS_VIEW_VECTOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("TextureCompressionDispatchAtlasViewVector0C36BA38")
+    });
+static WARMUP_SOURCE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("TextureCompressionDispatchWarmupSource0C36B9F0")
+    });
 /// 0354CEC6 reads the three per-frame sources in the same order as the copy loop.
-const FRAME_SOURCES: usize = 0x0C35_A0B0 + 0x11940;
+static FRAME_SOURCES: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("TextureCompressionDispatchFrameSources0C35A0B0") + 0x11940
+    });
 /// Return address of the per-frame call at ELF 0354CEE6 (`UpdateTerrainVirtualTextureState`).
-const FRAME_CALLER: u32 = 0x0354_CEEB;
+static FRAME_CALLER: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
+    (sv_core::sym!("TextureCompressionDispatchFrameCaller0354CEEB")) as u32
+});
 const STATIC_SAMPLER: [u32; 4] = [146, 16_773_120, 83_886_080, 0];
 const CS: vk::ShaderStageFlags = vk::ShaderStageFlags::COMPUTE;
 const TYPES: [vk::DescriptorType; 4] = [
@@ -313,7 +326,8 @@ unsafe fn route(
         return Ok(0); // caller replays stock, including the original return word.
     }
     ensure!(image != 0 && dst != 0, "null compression job");
-    if caller == 0x02BB_757C {
+    if caller == (sv_core::sym!("TextureCompressionDispatchStockCompressionReturn02BB757C")) as u32
+    {
         // 03745D0C..D1B tests these CPU job fields before touching the
         // source view. An unallocated non-external job returns null even
         // with native texturecompression mounted. Do not apply this to
@@ -333,15 +347,18 @@ unsafe fn route(
     // r53-g5: 0354CEE6 is the per-frame caller in UpdateTerrainVirtualTextureState (three page sources
     // per frame, each followed by the atlas -> BC page copy cut at 0354D139). Same job (BA20), same
     // register convention; the source is the page source's own sampled view, not the warmup root's.
-    let frame = caller == FRAME_CALLER;
+    let frame = caller == *FRAME_CALLER;
     ensure!(
-        (caller == 0x0374_553B || frame) && dst == unsafe { get(at(ATLAS)) },
+        (caller
+            == (sv_core::sym!("TextureCompressionDispatchWarmupCompressionReturn0374553B")) as u32
+            || frame)
+            && dst == unsafe { get(at(*ATLAS)) },
         "unmapped native compression caller {caller:08x}, job={dst:#x} mip={mip} override={override_extent:#x}"
     );
     if frame {
         ensure!(
             (0..3).any(|i| unsafe {
-                let shell = get::<usize>(at(FRAME_SOURCES + i * 8));
+                let shell = get::<usize>(at(*FRAME_SOURCES + i * 8));
                 if shell == 0 {
                     return false;
                 }
@@ -351,7 +368,7 @@ unsafe fn route(
             "terrain BC1 source {src:#x} is not a published frame page source"
         );
     } else {
-        let source_shell: usize = unsafe { get(at(WARMUP_SOURCE)) };
+        let source_shell: usize = unsafe { get(at(*WARMUP_SOURCE)) };
         ensure!(
             source_shell != 0,
             "terrain compression source shell not published"
@@ -416,7 +433,7 @@ unsafe fn route(
     let mip_views = unsafe { get::<usize>(dst + 0x38) };
     ensure!(
         mip_views != 0
-            && unsafe { get::<usize>(at(ATLAS_VIEW_VECTOR)) } == mip_views
+            && unsafe { get::<usize>(at(*ATLAS_VIEW_VECTOR)) } == mip_views
             && unsafe { get::<u32>(dst + 0x40) } == 1,
         "external BC1 job has no one-entry engine mip-view vector"
     );
@@ -457,12 +474,20 @@ unsafe fn route(
     let fmt: u8 = unsafe { get(dst + 7) };
     let enable = fmt == 0x1d
         || (0x48..=0x7c).contains(&fmt) && (0x0014_0000_0808_0049u64 >> (fmt - 0x48)) & 1 != 0;
-    let unit: f32 = unsafe { get(at(0x09C7_A2DC)) };
+    let unit: f32 = unsafe {
+        get(at(sv_core::sym!(
+            "RegularUiSkylinevicePrepareRegularUiOutputImageOperand2"
+        )))
+    };
     let constants = [
         (unit / extent.width as f32).to_bits(),
         (unit / extent.height as f32).to_bits(),
         if enable { unit.to_bits() } else { 0 },
-        unsafe { get::<u32>(at(0x0E79_9304)) },
+        unsafe {
+            get::<u32>(at(sv_core::sym!(
+                "TextureCompressionDispatchCompressionFrameCounter0E799304"
+            )))
+        },
     ];
     let push = [0u8; 8]; // These two user SGPR words root the SRT; all its dereferences are native bindings.
     let bytes: Vec<_> = constants.into_iter().flat_map(u32::to_le_bytes).collect();

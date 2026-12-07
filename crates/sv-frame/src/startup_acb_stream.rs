@@ -52,9 +52,15 @@ use std::sync::{Arc, Mutex};
 /// Bytes of the dispatch description the encoder reads (+0x60 dword ends at +0x64).
 pub const DESC_BYTES: usize = 0x64;
 /// ELF VA of the ACB dispatch encoder (entry hook, 8-byte prologue).
-pub const ENCODER_ENTRY: u32 = 0x0634_E710;
+pub static ENCODER_ENTRY: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("AcbDispatchScheduledComputeBatch")) as u32);
 /// ELF VAs of the encoder's callers inside BuildScheduledComputeItemBatches.
-pub const ENCODER_CALLERS: [u32; 2] = [0x024A_2409, 0x024A_287C];
+pub static ENCODER_CALLERS: std::sync::LazyLock<[u32; 2]> = std::sync::LazyLock::new(|| {
+    [
+        (sv_core::sym!("AcbStreamEncoderCallers1024A2409")) as u32,
+        (sv_core::sym!("AcbStreamEncoderCallers2024A287C")) as u32,
+    ]
+});
 /// ELF VA tables indexed by the pipeline index (`desc+4`).
 pub const TABLE_A_QWORD: u32 = 0x0B6F_5A50;
 pub const TABLE_B_DWORD: u32 = 0x09C8_FF80;

@@ -13,8 +13,12 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const OWNER: usize = 0x0cd5_e258;
-const FORMAT_LANE: usize = 0x0e7c_bbb4;
+static OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("RetailBlurFiltersOwner") + 0x10000));
+static FORMAT_LANE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        (sv_core::sym!("BlurRecipesFormatLane0E7BBBB4") + 0x10000)
+    });
 const SELECTORS: usize = 0x33;
 const FORMAT_PAIRS: [[u8; 2]; 3] = [[0x1a, 0x1c], [0x1a, 0x1a], [0x1a, 0x1a]];
 
@@ -60,7 +64,7 @@ pub static skylinevice_startup_blur_recipes_native: AtomicU8 = AtomicU8::new(0);
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_recipes(image: *const u8) -> u32 {
     effect_bridge_result("startup BlurFilters configurations", || {
         ensure!(!image.is_null(), "missing BlurFilters PE image");
-        let receiver = unsafe { image.add(OWNER).cast::<*const u8>().read_unaligned() };
+        let receiver = unsafe { image.add(*OWNER).cast::<*const u8>().read_unaligned() };
         ensure!(!receiver.is_null(), "missing BlurFilters receiver");
         if unsafe { receiver.cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
@@ -70,7 +74,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_recipes(image: *c
             inputs.receiver == receiver.addr(),
             "BlurFilters receiver changed"
         );
-        let lane = usize::from(unsafe { image.add(FORMAT_LANE).read() });
+        let lane = usize::from(unsafe { image.add(*FORMAT_LANE).read() });
         ensure!(lane < 2, "invalid BlurFilters format lane");
         let mut published = WARMUP
             .lock()

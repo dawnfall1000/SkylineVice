@@ -9,8 +9,18 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_BIAS: usize = 0x10000;
-const PARENT_RETURN: usize = 0x064d8997;
-const CELLS: [usize; 5] = [0x0c08baf0, 0x0c08baf8, 0x0c08bb00, 0x0c08bb08, 0x0c16b418];
+static PARENT_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG2AnchorsAnchor129"));
+const CELL_COUNT: usize = 5;
+static CELLS: std::sync::LazyLock<[usize; CELL_COUNT]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("Row180SynthesizedBuffersCells10C08BAF0"),
+        sv_core::sym!("Row180SynthesizedBuffersCells20C08BAF8"),
+        sv_core::sym!("Row180SynthesizedBuffersCells30C08BB00"),
+        sv_core::sym!("Row180SynthesizedBuffersCells40C08BB08"),
+        sv_core::sym!("Row180SynthesizedBuffersCells50C16B418"),
+    ]
+});
 const HALF: usize = 4;
 
 struct TexelView {
@@ -63,12 +73,12 @@ struct Slot {
     binding: Option<Arc<SynthesizedBinding>>,
 }
 
-static SLOTS: Mutex<[Option<Slot>; CELLS.len()]> = Mutex::new([const { None }; CELLS.len()]);
+static SLOTS: Mutex<[Option<Slot>; CELL_COUNT]> = Mutex::new([const { None }; CELL_COUNT]);
 
 #[unsafe(no_mangle)]
 pub static skylinevice_row180_synthesized_native_mask: AtomicU8 = AtomicU8::new(0);
 
-fn publish_slot(slots: &mut [Option<Slot>; CELLS.len()], index: usize, slot: Slot) {
+fn publish_slot(slots: &mut [Option<Slot>; CELL_COUNT], index: usize, slot: Slot) {
     let active = slot.binding.is_some();
     slots[index] = Some(slot);
     if active {
@@ -186,10 +196,10 @@ fn allocate(
 
 unsafe fn prepare(image: usize, saved: usize, frame: usize, index: usize) -> Result<u32> {
     ensure!(
-        image != 0 && saved != 0 && frame != 0 && index < CELLS.len(),
+        image != 0 && saved != 0 && frame != 0 && index < CELL_COUNT,
         "invalid synthesized buffer route"
     );
-    if unsafe { word(frame, 8) } != image + PE_BIAS + PARENT_RETURN {
+    if unsafe { word(frame, 8) } != image + PE_BIAS + *PARENT_RETURN {
         return Ok(0);
     }
     let mut slots = SLOTS
@@ -319,7 +329,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_synthesized_half_present(
     if image == 0 || frame == 0 {
         return 2;
     }
-    if unsafe { word(frame, 8) } != image + PE_BIAS + PARENT_RETURN {
+    if unsafe { word(frame, 8) } != image + PE_BIAS + *PARENT_RETURN {
         return 0;
     }
     match acquire(image, CELLS[HALF]) {

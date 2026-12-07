@@ -25,9 +25,12 @@ pub(crate) struct BinkScriptOutputFormats {
 /// them from the same renderer generation. The original guest IDs and vertex
 /// format pointer never enter this owner.
 pub(crate) const BINK_SCRIPT_VERTEX_WORDS: [u32; 3] = [0x0000_0300, 0x6001_8e06, 0x7002_0807];
-pub(crate) const BINK_SCRIPT_COLOR_PRODUCER: u32 = 0x0854_4138;
-pub(crate) const BINK_SCRIPT_DEPTH_PRODUCER: u32 = 0x0854_3d90;
-pub(crate) const BINK_SCRIPT_RASTER_PRODUCER: u32 = 0x0854_3ee0;
+pub(crate) static BINK_SCRIPT_COLOR_PRODUCER: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("intern_startup_blend_recipe_2")) as u32);
+pub(crate) static BINK_SCRIPT_DEPTH_PRODUCER: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("intern_startup_depth_disabled")) as u32);
+pub(crate) static BINK_SCRIPT_RASTER_PRODUCER: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("intern_startup_raster_recipe_2")) as u32);
 
 /// An exact recipe key within a single BinkScriptEffect owner. The option byte
 /// remains an engine key input until its draw consumer is translated.

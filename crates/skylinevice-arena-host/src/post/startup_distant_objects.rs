@@ -11,43 +11,129 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 const NAME: &str = "DistantObjects";
-const LEGACY_EFFECT: usize = 0x0cd3_9000;
-const SELECTORS: [(u32, Option<usize>); 7] = [
-    (0x4b3e_ba38, Some(0x0cd3_9008)),
-    (0x2a45_447c, Some(0x0a92_2c94)),
-    (0xf8f8_5aa8, Some(0x0a92_2c95)),
-    (0x7df5_fea9, Some(0x0a92_2c96)),
-    (0x882a_eb2d, Some(0x0a92_2c97)),
-    (0x75ea_a6fe, None), // Published by the later horizon setup.
-    (0xe572_4681, None),
-];
-const SEMANTICS: [(u8, u32, usize); 15] = [
-    (0, 0x2124_69a4, 0x0cd3_900a),
-    (0, 0x6303_1fb5, 0x0cd3_900c),
-    (3, 0xf9e5_7154, 0x0cd3_900e),
-    (0, 0x6ca6_645d, 0x0b9b_48d0),
-    (0, 0x87d4_43ea, 0x0b9b_48d2),
-    (0, 0xdfcb_4731, 0x0b9b_48d4),
-    (0, 0x4ce6_b6a9, 0x0b9b_48d6),
-    (0, 0xcec2_786f, 0x0b9b_48d8),
-    (0, 0x15bf_f099, 0x0b9b_48da),
-    (0, 0x1c9f_9a34, 0x0b9b_48dc),
-    (1, 0x9371_e8ec, 0x0b9b_48de),
-    (3, 0xe736_45b0, 0x0b9b_48e0),
-    (0, 0x7423_42c9, 0x0b9b_48e2),
-    (1, 0x354c_e88d, 0x0b9b_48e4),
-    (1, 0x891b_efd3, 0x0b9b_48e6),
-];
+static LEGACY_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        (sv_core::sym!("RetailDistantObjectsLegacyEffect") + 0x10000)
+    });
+const SELECTOR_COUNT: usize = 7;
+static SELECTORS: std::sync::LazyLock<[(u32, Option<usize>); SELECTOR_COUNT]> =
+    std::sync::LazyLock::new(|| {
+        [
+            (
+                0x4b3e_ba38,
+                Some((sv_core::sym!("DistantObjectsSelectors10CD29008") + 0x10000)),
+            ),
+            (
+                0x2a45_447c,
+                Some((sv_core::sym!("DistantObjectsSelectors20A912C94") + 0x10000)),
+            ),
+            (
+                0xf8f8_5aa8,
+                Some((sv_core::sym!("DistantObjectsSelectors30A912C95") + 0x10000)),
+            ),
+            (
+                0x7df5_fea9,
+                Some((sv_core::sym!("DistantObjectsSelectors40A912C96") + 0x10000)),
+            ),
+            (
+                0x882a_eb2d,
+                Some((sv_core::sym!("DistantObjectsSelectors50A912C97") + 0x10000)),
+            ),
+            (0x75ea_a6fe, None), // Published by the later horizon setup.
+            (0xe572_4681, None),
+        ]
+    });
+const SEMANTIC_COUNT: usize = 15;
+static SEMANTICS: std::sync::LazyLock<[(u8, u32, usize); SEMANTIC_COUNT]> =
+    std::sync::LazyLock::new(|| {
+        [
+            (
+                0,
+                0x2124_69a4,
+                (sv_core::sym!("DistantObjectsSemantics10CD2900A") + 0x10000),
+            ),
+            (
+                0,
+                0x6303_1fb5,
+                (sv_core::sym!("DistantObjectsSemantics20CD2900C") + 0x10000),
+            ),
+            (
+                3,
+                0xf9e5_7154,
+                (sv_core::sym!("DistantObjectsSemantics30CD2900E") + 0x10000),
+            ),
+            (
+                0,
+                0x6ca6_645d,
+                (sv_core::sym!("DistantObjectsSemantics40B9A48D0") + 0x10000),
+            ),
+            (
+                0,
+                0x87d4_43ea,
+                (sv_core::sym!("DistantObjectsSemantics50B9A48D2") + 0x10000),
+            ),
+            (
+                0,
+                0xdfcb_4731,
+                (sv_core::sym!("DistantObjectsSemantics60B9A48D4") + 0x10000),
+            ),
+            (
+                0,
+                0x4ce6_b6a9,
+                (sv_core::sym!("DistantObjectsSemantics70B9A48D6") + 0x10000),
+            ),
+            (
+                0,
+                0xcec2_786f,
+                (sv_core::sym!("DistantObjectsSemantics80B9A48D8") + 0x10000),
+            ),
+            (
+                0,
+                0x15bf_f099,
+                (sv_core::sym!("DistantObjectsSemantics90B9A48DA") + 0x10000),
+            ),
+            (
+                0,
+                0x1c9f_9a34,
+                (sv_core::sym!("DistantObjectsSemantics100B9A48DC") + 0x10000),
+            ),
+            (
+                1,
+                0x9371_e8ec,
+                (sv_core::sym!("DistantObjectsSemantics110B9A48DE") + 0x10000),
+            ),
+            (
+                3,
+                0xe736_45b0,
+                (sv_core::sym!("DistantObjectsSemantics120B9A48E0") + 0x10000),
+            ),
+            (
+                0,
+                0x7423_42c9,
+                (sv_core::sym!("DistantObjectsSemantics130B9A48E2") + 0x10000),
+            ),
+            (
+                1,
+                0x354c_e88d,
+                (sv_core::sym!("DistantObjectsSemantics140B9A48E4") + 0x10000),
+            ),
+            (
+                1,
+                0x891b_efd3,
+                (sv_core::sym!("DistantObjectsSemantics150B9A48E6") + 0x10000),
+            ),
+        ]
+    });
 const WRAPPER_SEMANTICS: usize = 3;
 
 pub(crate) struct DistantObjectsInputs {
     image: usize,
     catalog: Arc<FullEffectCatalog>,
     pub(crate) readiness: Arc<EffectReadiness>,
-    selectors: [u8; SELECTORS.len()],
-    semantics: [Option<SemanticId>; SEMANTICS.len()],
+    selectors: [u8; SELECTOR_COUNT],
+    semantics: [Option<SemanticId>; SEMANTIC_COUNT],
     _parameters: Range<usize>,
-    _declarations: [Option<Range<usize>>; SEMANTICS.len()],
+    _declarations: [Option<Range<usize>>; SEMANTIC_COUNT],
 }
 
 impl DistantObjectsInputs {
@@ -90,9 +176,9 @@ pub(crate) fn distant_objects_inputs(image: usize) -> Result<Arc<DistantObjectsI
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_distant_objects(image: *mut u8) -> u32 {
     effect_bridge_result("startup DistantObjects", || {
         ensure!(!image.is_null(), "missing DistantObjects image");
-        ensure!(unsafe { image.add(0x0b9b_442a).read() } == 1,
+        ensure!(unsafe { image.add((sv_core::sym!("ArenaAttachGlobal495") + 0x10000)).read() } == 1,
             "DistantObjects call is outside the admitted LOD initializer");
-        if unsafe { image.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add(*LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
         let full = full_effects()?;
@@ -146,7 +232,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_distant_objects(image:
         for index in 1..5 {
             publish_selector(index);
         }
-        publish_semantics(WRAPPER_SEMANTICS..SEMANTICS.len());
+        publish_semantics(WRAPPER_SEMANTICS..SEMANTIC_COUNT);
         Ok(1)
     }).unwrap_or(2)
 }

@@ -13,15 +13,39 @@ use anyhow::{Context, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const LEGACY_EFFECT: usize = 0x0af1_a528;
-const MAP_READY: usize = 0x0af1_9d30;
+static LEGACY_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        (sv_core::sym!("RetailMapFogLegacyUiMapEffect") + 0x10000)
+    });
+static MAP_READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        (sv_core::sym!("RetailModeTwoMapReadyByte") + 0x10000)
+    });
 const VERTEX_WORDS: &[u32] = &[0x0000_0300, 0x7001_8807];
-const SEMANTICS: [(u8, u32, usize); 4] = [
-    (3, 0x769e_e841, 0x0af1_a570),
-    (3, 0x7121_34ef, 0x0af1_a572),
-    (0, 0x5dff_2b5e, 0x0af1_a534),
-    (0, 0x2875_c361, 0x0af1_a536),
-];
+static SEMANTICS: std::sync::LazyLock<[(u8, u32, usize); 4]> = std::sync::LazyLock::new(|| {
+    [
+        (
+            3,
+            0x769e_e841,
+            (sv_core::sym!("MapFowSemantics10AF0A570") + 0x10000),
+        ),
+        (
+            3,
+            0x7121_34ef,
+            (sv_core::sym!("MapFowSemantics20AF0A572") + 0x10000),
+        ),
+        (
+            0,
+            0x5dff_2b5e,
+            (sv_core::sym!("MapFowSemantics30AF0A534") + 0x10000),
+        ),
+        (
+            0,
+            0x2875_c361,
+            (sv_core::sym!("MapFowSemantics40AF0A536") + 0x10000),
+        ),
+    ]
+});
 const TECHNIQUES: [u32; 5] = [
     0xdb49_7156,
     0x0dee_d5b1,
@@ -57,7 +81,7 @@ pub static skylinevice_startup_map_fow_native: AtomicU8 = AtomicU8::new(0);
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_fow(image: *mut u8) -> u32 {
     effect_bridge_result("startup map fog declarations", || {
         ensure!(!image.is_null(), "missing retail map fog image");
-        if unsafe { image.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add(*LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
         let full = full_effects()?;
@@ -65,7 +89,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_fow(image: *mut u8
             return Ok(0);
         }
         ensure!(
-            unsafe { image.add(MAP_READY).read() } == 1,
+            unsafe { image.add(*MAP_READY).read() } == 1,
             "map fog before map is ready"
         );
         let readiness = map_effect(MapEffect::UiMap)?;
@@ -101,13 +125,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_fow(image: *mut u8
                 recipes_ready: false,
             });
         }
-        for ((_, _, destination), id) in SEMANTICS.into_iter().zip(ids) {
+        for ((_, _, destination), id) in SEMANTICS.iter().copied().zip(ids) {
             unsafe { image.add(destination).cast::<u16>().write_unaligned(id) };
         }
         for (index, selector) in selectors.into_iter().enumerate() {
             unsafe {
                 image
-                    .add(0x0af1_a538 + index)
+                    .add(
+                        (sv_core::sym!("MapFowMapFogTechniqueSelectors0AF0A538") + 0x10000) + index,
+                    )
                     .write(selector.unwrap_or(u8::MAX))
             };
         }
@@ -125,7 +151,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_fow(image: *mut u8
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_fow_recipes(image: *const u8) -> u32 {
     effect_bridge_result("startup map fog configurations", || {
         ensure!(!image.is_null(), "missing retail map fog image");
-        if unsafe { image.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add(*LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
         let mut fog = FOG.lock().ok().context("map fog owner lock poisoned")?;

@@ -11,7 +11,10 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 const ELF_TO_PE: usize = 0x10000;
-const SEMANTIC_BASE: usize = 0x0b3e_fa92;
+static SEMANTIC_BASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("DeferredTiledCpuSemanticBase0B3EFA92")
+    });
 const PASS_SIZE: usize = 24;
 const SEMANTIC_HASHES: [u32; 28] = [
     0x9eb5bdac, 0xcff11ca5, 0x484c25a3, 0xb17ea41a, 0x369ebb4c, 0xb87e0063, 0xeae0f4ac, 0x0c4be853,
@@ -21,21 +24,27 @@ const SEMANTIC_HASHES: [u32; 28] = [
 ];
 // The ranges are in the stock slot order. The two class-3 calls publish in
 // reverse slot order at 0394C203 (+C8) and 0394C213 (+C6).
-const FIXED_SLOTS: [usize; 6] = [
-    0x0b3e_faca,
-    0x0b3e_facc,
-    0x0b3e_facd,
-    0x0b3e_face,
-    0x0b3e_fad0,
-    0x0b3e_fad2,
-];
-const WARMUPS: [(usize, u8); 5] = [
-    (0x0b3e_fc60, 8),
-    (0x0b3e_fc68, 1),
-    (0x0b3e_fc70, 5),
-    (0x0b3e_fc78, 7),
-    (0x0b3e_fc80, 3),
-];
+const FIXED_SLOT_COUNT: usize = 6;
+static FIXED_SLOTS: std::sync::LazyLock<[usize; FIXED_SLOT_COUNT]> =
+    std::sync::LazyLock::new(|| {
+        [
+            sv_core::sym!("DeferredTiledCpuFixedSlots10B3EFACA"),
+            sv_core::sym!("DeferredTiledCpuFixedSlots20B3EFACC"),
+            sv_core::sym!("DeferredTiledCpuFixedSlots30B3EFACD"),
+            sv_core::sym!("DeferredTiledCpuFixedSlots40B3EFACE"),
+            sv_core::sym!("DeferredTiledCpuFixedSlots50B3EFAD0"),
+            sv_core::sym!("DeferredTiledCpuFixedSlots60B3EFAD2"),
+        ]
+    });
+static WARMUPS: std::sync::LazyLock<[(usize, u8); 5]> = std::sync::LazyLock::new(|| {
+    [
+        (sv_core::sym!("DeferredTiledCpuWarmups10B3EFC60"), 8),
+        (sv_core::sym!("DeferredTiledCpuWarmups20B3EFC68"), 1),
+        (sv_core::sym!("DeferredTiledCpuWarmups30B3EFC70"), 5),
+        (sv_core::sym!("DeferredTiledCpuWarmups40B3EFC78"), 7),
+        (sv_core::sym!("DeferredTiledCpuWarmups50B3EFC80"), 3),
+    ]
+});
 
 pub(crate) struct TiledSemantic {
     pub(crate) class: u8,
@@ -52,7 +61,7 @@ pub(crate) struct TiledFixed {
 pub(crate) struct TiledStartupState {
     declaration: Arc<DeferredTiled>,
     pub(crate) semantics: [TiledSemantic; SEMANTIC_HASHES.len()],
-    pub(crate) fixed: [TiledFixed; FIXED_SLOTS.len()],
+    pub(crate) fixed: [TiledFixed; FIXED_SLOT_COUNT],
     /// Stock config search at 0394C3D7..0394C47A, including its default.
     pub(crate) scalar: f32,
 }
@@ -74,7 +83,7 @@ impl TiledRecipe {
 
 #[derive(Default)]
 struct Bank {
-    pending: [Option<FixedDescriptor>; FIXED_SLOTS.len()],
+    pending: [Option<FixedDescriptor>; FIXED_SLOT_COUNT],
     state: Option<Arc<TiledStartupState>>,
     recipes: BTreeMap<usize, Arc<TiledRecipe>>,
 }
@@ -184,7 +193,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_tiled_cpu(image: usiz
             TiledSemantic {
                 class,
                 hash,
-                stock: unsafe { global(image, SEMANTIC_BASE + index * 2) },
+                stock: unsafe { global(image, *SEMANTIC_BASE + index * 2) },
                 mounted: declaration.semantics().lookup(class, hash),
             }
         });
@@ -192,7 +201,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_tiled_cpu(image: usiz
             declaration,
             semantics,
             fixed,
-            scalar: unsafe { global(image, 0x0a90_e170) },
+            scalar: unsafe {
+                global(
+                    image,
+                    sv_core::sym!("DeferredTiledCpuTiledScalarCell0A90E170"),
+                )
+            },
         }));
         bank.recipes.clear();
         Ok(1)
@@ -252,21 +266,31 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_tiled_recipes(image: 
             "deferred tiled declaration generation changed"
         );
         let selector = declaration.selectors()[0];
-        let depth_slot = 0x0d66_63e0;
+        let depth_slot = sv_core::sym!("g_retailSceneReconstructionDepth11Alias");
         let depth_publication = unsafe { global(image, depth_slot) };
         let depth_format = match startup_scene_read_only_depth_format(depth_publication)? {
             Some(format) => format,
             None => unsafe { wrapper_format(image, depth_slot) }?,
         };
         let first = PipelineState {
-            layout: unsafe { global(image, 0x0bf0_bf50) },
+            layout: unsafe {
+                global(
+                    image,
+                    sv_core::sym!("DeferredTiledCpuTiledLayoutCell0BF0BF50"),
+                )
+            },
             blend: startup.fixed[5].id,
             depth_stencil: startup.fixed[3].id,
             rasterizer: startup.fixed[4].id as u8,
             formats: [
                 0,
                 4,
-                unsafe { wrapper_format(image, 0x0c04_2d10) }?,
+                unsafe {
+                    wrapper_format(
+                        image,
+                        sv_core::sym!("DeferredTiledCpuTiledLightingRoot0C042D10"),
+                    )
+                }?,
                 0,
                 0,
                 0,
@@ -279,13 +303,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_tiled_recipes(image: 
         };
         let rest = PipelineState {
             layout: 0,
-            blend: unsafe { global(image, 0x0e76_93f0) },
+            blend: unsafe { global(image, sv_core::sym!("StartupColorMaskAllStateId")) },
             depth_stencil: startup.fixed[0].id,
             rasterizer: startup.fixed[2].id as u8,
             formats: [0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         };
         let mut recipes = BTreeMap::new();
-        for (index, (slot, variation)) in WARMUPS.into_iter().enumerate() {
+        for (index, (slot, variation)) in WARMUPS.iter().copied().enumerate() {
             recipes.insert(
                 slot,
                 Arc::new(TiledRecipe {
@@ -316,22 +340,40 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_tiled_recipes(image: 
 /// target/wk-r39-f1/shader/lower-report.tsv on the local FXDB.
 fn binding_site_role(site: usize) -> &'static str {
     match site {
-        0x062F_8BD6 => "compute 1/8|10 CS_LaserLightShadowRaytracing_109d5a62|8508aa62 (sv-shader: s_trap at 0xCC | decode)",
-        0x062F_8E55 => "compute 1/2 CS_ResetTilesMask (native owner \
-                        skylinevice_dispatch_tiled_tile_masks replaces this guard)",
-        0x062F_91B4 => "draw 0/8 portal PSO select (native skip skylinevice_skip_tiled_portal_pso \
-                        replaces this guard; the draw is guarded at 062FAD5A)",
-        0x062F_AD5A => "draw 0/8 vs+ps_portal_volume, selected by 062F92FA..9324 \
+        value if value == sv_core::sym!("SelectRetailDeferredTiledLaserRayPass") => {
+            "compute 1/8|10 CS_LaserLightShadowRaytracing_109d5a62|8508aa62 (sv-shader: s_trap at 0xCC | decode)"
+        }
+        value if value == sv_core::sym!("SelectRetailTiledResetTilesMask") => {
+            "compute 1/2 CS_ResetTilesMask (native owner \
+                        skylinevice_dispatch_tiled_tile_masks replaces this guard)"
+        }
+        value if value == sv_core::sym!("SelectRetailDeferredTiledPortalPso") => {
+            "draw 0/8 portal PSO select (native skip skylinevice_skip_tiled_portal_pso \
+                        replaces this guard; the draw is guarded at 062FAD5A)"
+        }
+        value if value == sv_core::sym!("DeferredTiledCpuPortalDrawAnchor10") => {
+            "draw 0/8 vs+ps_portal_volume, selected by 062F92FA..9324 \
                         (portal flag, light count, portal count); needs the native portal stream, \
-                        attachments and pipeline (sv-shader: VS V# reformat at 0xE4, PS Wave64 v_cmp_lt_f32)",
-        0x062F_9B83 => "compute 1/3 CS_ResetShadowMaskScreenBounds (sv-shader: lowers; native owner \
-                        skylinevice_dispatch_tiled_screen_bounds replaces this guard when armed)",
-        0x062F_A67D => "compute 1/6 CS_ComputeDerivedLightClusters (sv-shader: buffer_load_format_x texel binding 0)",
-        0x062F_A9A4 => "compute 1/4 CS_ComputeShadowMaskVTableOffsets (sv-shader: decode branch target 0xAC)",
-        0x062F_B8A3 => "compute 1/7 CS_LaserLightShadowRaytracingFallback (sv-shader: lowers; native owner \
-                        skylinevice_dispatch_tiled_laser_fallback replaces this guard when armed)",
-        0x062F_CF77 => "draw 0/1,5,7,3 conservative point/capsule/quad/spot light proxies in 062FCD80 over the row 181 \
-                        index roots (sv-shader: VS NGG v2/s6, PS decode branch target 0x14DC)",
+                        attachments and pipeline (sv-shader: VS V# reformat at 0xE4, PS Wave64 v_cmp_lt_f32)"
+        }
+        value if value == sv_core::sym!("SelectRetailTiledResetShadowMaskScreenBounds") => {
+            "compute 1/3 CS_ResetShadowMaskScreenBounds (sv-shader: lowers; native owner \
+                        skylinevice_dispatch_tiled_screen_bounds replaces this guard when armed)"
+        }
+        value if value == sv_core::sym!("SelectRetailTiledDerivedLightClusters") => {
+            "compute 1/6 CS_ComputeDerivedLightClusters (sv-shader: buffer_load_format_x texel binding 0)"
+        }
+        value if value == sv_core::sym!("SelectRetailTiledShadowMaskVTableOffsets") => {
+            "compute 1/4 CS_ComputeShadowMaskVTableOffsets (sv-shader: decode branch target 0xAC)"
+        }
+        value if value == sv_core::sym!("SelectRetailDeferredTiledLaserFallback") => {
+            "compute 1/7 CS_LaserLightShadowRaytracingFallback (sv-shader: lowers; native owner \
+                        skylinevice_dispatch_tiled_laser_fallback replaces this guard when armed)"
+        }
+        value if value == sv_core::sym!("DeferredTiledCpuBindingsAnchor54") => {
+            "draw 0/1,5,7,3 conservative point/capsule/quad/spot light proxies in 062FCD80 over the row 181 \
+                        index roots (sv-shader: VS NGG v2/s6, PS decode branch target 0x14DC)"
+        }
         _ => "unmapped site",
     }
 }
@@ -370,7 +412,11 @@ pub extern "sysv64" fn skylinevice_skip_tiled_portal_pso(image: usize) -> u32 {
             return Ok(0);
         }
         // SAFETY: the byte-checked hook passes the mapped retail image base.
-        let published = unsafe { ((image + ELF_TO_PE + 0x0b3e_fc60) as *const usize).read_unaligned() };
+        let published = unsafe {
+            ((image + ELF_TO_PE + sv_core::sym!("DeferredTiledCpuWarmups10B3EFC60"))
+                as *const usize)
+                .read_unaligned()
+        };
         ensure!(
             published == 0,
             "native deferred_tiled with a published stock portal PSO {published:#x}"
