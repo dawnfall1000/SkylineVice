@@ -32,7 +32,8 @@ const SHIFT: usize = 0x10000;
 pub(crate) static SITE_GATE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ReadersGate"));
 /// Vehicle interior list `D65C1C0 {capacity, count, ptr}`: the gate compares `count`.
-pub(crate) const LIST_COUNT: usize = 0x0d65_c1c4;
+pub(crate) static LIST_COUNT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189ReadersListCount"));
 pub(crate) const OPT_IN_ENV: &str = "SKYLINEVICE_ROW189_VEHICLE_CUTS";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,20 +52,20 @@ pub(crate) enum Coverage {
 
 /// (ELF VA, role, coverage). Every reader of `AAE2448` / `AAE244C` found by IDA
 /// and by an independent RIP-relative byte scan of the ELF.
-pub(crate) const READERS: [(usize, &str, Coverage); 12] = [
-    (0x0325_7b2e, "gate: cmp [D65C1C4],0 / jz 03258012", Coverage::Guard),
-    (0x0325_7cbc, "03256CB0 reads pass id AAE2448", Coverage::GatedByGuard),
-    (0x0325_7d4c, "03256CB0 reads color state AAE244C -> ctx+12228, dirty 20", Coverage::GatedByGuard),
-    (0x0325_7f31, "08217F40(pass,4) vehicle list publish", Coverage::GatedByGuard),
-    (0x0325_7f3e, "08217F40(pass,5) vehicle list publish", Coverage::GatedByGuard),
-    (0x03c5_cef9, "03C5CED0 reads AAE244C for the state record", Coverage::CutContract),
-    (0x03c5_cf47, "03C5CED0 reads AAE2448 for the pass argument", Coverage::CutContract),
-    (0x0082_1c19, "820AE0 list-count test (batch draw)", Coverage::IndependentOfCuts),
-    (0x00b7_f73d, "B7DE20 list-count test (batch draw)", Coverage::IndependentOfCuts),
-    (0x00bd_61aa, "BD5FD0 list-count test (batch draw)", Coverage::IndependentOfCuts),
-    (0x00bd_7420, "BD5FD0 list-count test (batch draw)", Coverage::IndependentOfCuts),
-    (0x0627_ef6d, "627EB70 list append (producer, stock)", Coverage::IndependentOfCuts),
-];
+pub(crate) static READERS: std::sync::LazyLock<[(usize, &str, Coverage); 12]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("Row189ReadersGate"), "gate: cmp [D65C1C4],0 / jz 03258012", Coverage::Guard),
+    (sv_core::sym!("Row189ReadersChecksAnchor5"), "03256CB0 reads pass id AAE2448", Coverage::GatedByGuard),
+    (sv_core::sym!("Row189VehicleDepthStateRuntimeRead"), "03256CB0 reads color state AAE244C -> ctx+12228, dirty 20", Coverage::GatedByGuard),
+    (sv_core::sym!("Row189ReadersChecksAnchor7"), "08217F40(pass,4) vehicle list publish", Coverage::GatedByGuard),
+    (sv_core::sym!("Row189ReadersChecksAnchor8"), "08217F40(pass,5) vehicle list publish", Coverage::GatedByGuard),
+    (sv_core::sym!("Row189VehicleDepthStateWarmupRead"), "03C5CED0 reads AAE244C for the state record", Coverage::CutContract),
+    (sv_core::sym!("Row189ReadersChecksAnchor10"), "03C5CED0 reads AAE2448 for the pass argument", Coverage::CutContract),
+    (sv_core::sym!("Row189ReadersChecksAnchor11"), "820AE0 list-count test (batch draw)", Coverage::IndependentOfCuts),
+    (sv_core::sym!("Row189ReadersChecksAnchor12"), "B7DE20 list-count test (batch draw)", Coverage::IndependentOfCuts),
+    (sv_core::sym!("Row189ReadersChecksAnchor13"), "BD5FD0 list-count test (batch draw)", Coverage::IndependentOfCuts),
+    (sv_core::sym!("Row189ReadersChecksAnchor14"), "BD5FD0 list-count test (batch draw)", Coverage::IndependentOfCuts),
+    (sv_core::sym!("Row189ReadersChecksAnchor15"), "627EB70 list append (producer, stock)", Coverage::IndependentOfCuts),
+]);
 
 pub(crate) fn coverage_complete() -> bool {
     READERS.iter().all(|&(_, _, c)| c != Coverage::Uncovered)
@@ -100,7 +101,7 @@ fn guard_patched(image: usize) -> bool {
     if image == 0 {
         return false;
     }
-    let at = image + SHIFT + (*SITE_GATE);
+    let at = image + SHIFT + *SITE_GATE;
     unsafe { (at as *const u8).read_volatile() == 0xe9 }
 }
 
@@ -129,10 +130,10 @@ pub(crate) fn gate_counts() -> (u64, u64) {
 /// `image` is the guest image base; the cell is byte-checked by the installer.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row189_readers_gate(image: usize, site: u32) -> u32 {
-    if image == 0 || site as usize != (*SITE_GATE) {
+    if image == 0 || site as usize != *SITE_GATE {
         return STOP;
     }
-    let count = unsafe { ((image + SHIFT + LIST_COUNT) as *const u32).read_volatile() };
+    let count = unsafe { ((image + SHIFT + *LIST_COUNT) as *const u32).read_volatile() };
     if count == 0 {
         GATE_CLEAR.fetch_add(1, Ordering::Relaxed);
         return STOCK;

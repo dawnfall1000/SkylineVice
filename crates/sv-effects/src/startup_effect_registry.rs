@@ -38,7 +38,7 @@ const PE_SHIFT: usize = 0x10000;
 /// ELF VA the thunk is installed at (first instruction after the ready check).
 // Kept as a source witness for the installer parity fixture, not runtime policy.
 #[allow(dead_code)]
-const MISS_BRANCH: u32 = 0x0394_91DA;
+static MISS_BRANCH: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("EffectRegistrySiteAnchor2") as u32);
 /// Longest effect name read from guest memory (stock names are short).
 const MAX_NAME: usize = 256;
 
@@ -403,12 +403,13 @@ mod tests {
     }
 
     const IMAGE: usize = 0x4000_0000;
-    const RET: usize = IMAGE + PE_SHIFT + 0x0252_F38E;
+    static RET: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| IMAGE + PE_SHIFT + sv_core::sym!("EffectRegistryAddress0252F38E"));
 
     fn ask(mock: &Mock, name: &str, hash: u32) -> usize {
         let mut raw = name.as_bytes().to_vec();
         raw.push(0);
-        serve(mock, IMAGE, &raw, 0, hash, RET).unwrap()
+        serve(mock, IMAGE, &raw, 0, hash, *RET).unwrap()
     }
 
     #[test]
@@ -461,16 +462,16 @@ mod tests {
         assert_eq!(ask(&mock, "weathering", 0), 0, "zero key");
         assert_eq!(ask(&mock, "", name_hash(b"")), 0, "empty name");
         assert_eq!(
-            serve(&mock, 0, b"im\0", 0, name_hash(b"im"), RET).unwrap(),
+            serve(&mock, 0, b"im\0", 0, name_hash(b"im"), *RET).unwrap(),
             0
         );
         // Quoted form resolves to the inner name.
         assert_eq!(
-            serve(&mock, IMAGE, b"\"im\"\0", 0, name_hash(b"im"), RET).unwrap(),
+            serve(&mock, IMAGE, b"\"im\"\0", 0, name_hash(b"im"), *RET).unwrap(),
             0x7000_2000
         );
         // A different image never aliases objects.
-        assert!(serve(&mock, IMAGE + 1, b"im\0", 0, name_hash(b"im"), RET).is_err());
+        assert!(serve(&mock, IMAGE + 1, b"im\0", 0, name_hash(b"im"), *RET).is_err());
         clear();
     }
 
@@ -490,7 +491,7 @@ mod tests {
         );
         clear();
         mock.unavailable = true;
-        assert!(serve(&mock, IMAGE, b"weathering\0", 0, h, RET).is_err());
+        assert!(serve(&mock, IMAGE, b"weathering\0", 0, h, *RET).is_err());
         mock.unavailable = false;
         assert_eq!(
             ask(&mock, "weathering", h),

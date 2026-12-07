@@ -224,19 +224,16 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_list_access(image: usize, ctx:
 /// The OFF path deliberately does not dereference the image or guest operands.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_ambient_reader_guard(image: usize, site: u32) -> u32 {
-    if !matches!(
-        site,
-        0x02D75AA4 | 0x062F417A | 0x02D75B0E | 0x02D76098 | 0x02D76156
-    ) {
+    if ![sv_core::sym!("AmbientReadersWindowsAnchor1") as u32, sv_core::sym!("AmbientReadersWindowsAnchor2") as u32, sv_core::sym!("AmbientReadersWindowsAnchor3") as u32, sv_core::sym!("AmbientReadersWindowsAnchor4") as u32, sv_core::sym!("AmbientReadersWindowsAnchor5") as u32].contains(&site) {
         return 2;
     }
     if !crate::startup_prim_typedgrid::ambient_arm_admitted(image) {
         return 0;
     }
-    if matches!(site, 0x02D76098 | 0x02D76156) {
+    if [sv_core::sym!("AmbientReadersWindowsAnchor4") as u32, sv_core::sym!("AmbientReadersWindowsAnchor5") as u32].contains(&site) {
         // Opposite CMOVNE selections use D0B5520 on these exact calls.
-        let flag = unsafe { ((image + 0x10000 + 0x0D0B5604) as *const u8).read() };
-        if (flag != 0) != (site == 0x02D76098) {
+        let flag = unsafe { ((image + 0x10000 + sv_core::sym!("AmbientReadersAddress0D0B5604")) as *const u8).read() };
+        if (flag != 0) != (site == sv_core::sym!("AmbientReadersWindowsAnchor4") as u32) {
             return 0;
         }
     }

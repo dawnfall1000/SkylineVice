@@ -82,13 +82,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_slot_buffer(
             std::slice::from_raw_parts(image.add(rva), bytes.len()) == bytes
         };
         ensure!(
-            matches(0x05C6_B5A7, &[0xe8, 0xb4, 0x45, 0x2e, 0xfd])
-                && matches(0x05C6_B5DE, &[0x48, 0x8d, 0x3d, 0x0b, 0x15, 0x4b, 0x05]),
+            matches((sv_core::sym!("CreateRetailStartupSlotTableRotatingChildren") + 0x10000), &[0xe8, 0xb4, 0x45, 0x2e, 0xfd])
+                && matches((sv_core::sym!("UnlockRetailStartupSlotTableAfterFactory") + 0x10000), &[0x48, 0x8d, 0x3d, 0x0b, 0x15, 0x4b, 0x05]),
             "unexpected slot buffer producer bytes"
         );
-        let count = unsafe { image.add((*COUNT_RVA)).cast::<u32>().read_unaligned() };
-        let original_source = unsafe { image.add((*SOURCE_RVA)).cast::<*const u8>().read_unaligned() };
-        let legacy_root = unsafe { image.add((*LEGACY_ROOT_RVA)).cast::<usize>().read_unaligned() };
+        let count = unsafe { image.add(*COUNT_RVA).cast::<u32>().read_unaligned() };
+        let original_source = unsafe { image.add(*SOURCE_RVA).cast::<*const u8>().read_unaligned() };
+        let legacy_root = unsafe { image.add(*LEGACY_ROOT_RVA).cast::<usize>().read_unaligned() };
         ensure!(
             legacy_root == 0,
             "title slot buffer already has a legacy root"

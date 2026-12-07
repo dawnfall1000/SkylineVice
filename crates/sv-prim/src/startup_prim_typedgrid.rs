@@ -15,9 +15,9 @@ mod ambient_shell;
 pub use ambient_shell::retire as retire_ambient_shell;
 
 const SHIFT: usize = 0x10000;
-const ROOT: u32 = 0x025D58D0;
-const RAW: u32 = 0x0135DB40;
-const SAMPLED: u32 = 0x014CCAA0;
+static ROOT: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("CreateRetailTypedDisplayGridBuffer") as u32);
+static RAW: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("PrimRawviewRaw") as u32);
+static SAMPLED: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("CreateRetailBufferSampledViewAlias") as u32);
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const STOP: u32 = 2;
@@ -295,7 +295,7 @@ impl Bank {
             | vk::BufferUsageFlags::TRANSFER_DST;
         if indirect {
             ensure!(
-                cell.elf == DIRECT_ARGS_ROOT && geometry == ARGS_GEOMETRY && source.is_none(),
+                cell.elf == direct_args_root_site() && geometry == ARGS_GEOMETRY && source.is_none(),
                 "indirect usage is reserved for the exact ambient args admission"
             );
             // DispatchIndirect itself needs no optional draw-indirect feature.
@@ -506,10 +506,30 @@ struct Admission {
     root: u32,
     alias: Option<u32>,
 }
+// Compatibility for callers outside this migration shard.
 const DIRECT_ROOT: u32 = 0x0D0B5510;
+
+fn direct_root_site() -> u32 {
+    sv_core::sym!("PrimTypedgridLifecycleThunkGlobal17") as u32
+}
+// Compatibility for callers outside this migration shard.
 const DIRECT_ALIAS: u32 = 0x0D0B5538;
+
+fn direct_alias_site() -> u32 {
+    sv_core::sym!("PrimTypedgridDirectAlias") as u32
+}
+// Compatibility for callers outside this migration shard.
 const DIRECT_ARGS_ROOT: u32 = 0x0D0B5518;
+
+fn direct_args_root_site() -> u32 {
+    sv_core::sym!("PrimTypedgridDirectArgsRoot") as u32
+}
+// Compatibility for callers outside this migration shard.
 const DIRECT_ARGS_ALIAS: u32 = 0x0D0B5540;
+
+fn direct_args_alias_site() -> u32 {
+    sv_core::sym!("PrimTypedgridDirectArgsAlias") as u32
+}
 const ARGS_GEOMETRY: Geometry = Geometry {
     count: 16,
     stride: 4,
@@ -518,34 +538,34 @@ const ARGS_GEOMETRY: Geometry = Geometry {
     flags: 0x90,
     selector: 0x27,
 };
-const DIRECT_ADMISSIONS: &[Admission] = &[
+static DIRECT_ADMISSIONS: std::sync::LazyLock<[Admission; 2]> = std::sync::LazyLock::new(|| [
     Admission {
-        site: ROOT,
-        return_elf: 0x01BC5021,
-        root: DIRECT_ROOT,
-        alias: Some(DIRECT_ALIAS),
+        site: *ROOT,
+        return_elf: sv_core::sym!("PrimTypedgridAddress01BC5021") as u32,
+        root: direct_root_site(),
+        alias: Some(direct_alias_site()),
     },
     Admission {
-        site: RAW,
-        return_elf: 0x01BC508A,
-        root: DIRECT_ROOT,
-        alias: Some(DIRECT_ALIAS),
+        site: *RAW,
+        return_elf: sv_core::sym!("PrimTypedgridAddress01BC508A") as u32,
+        root: direct_root_site(),
+        alias: Some(direct_alias_site()),
     },
-];
-const INDIRECT_ADMISSIONS: &[Admission] = &[
+]);
+static INDIRECT_ADMISSIONS: std::sync::LazyLock<[Admission; 2]> = std::sync::LazyLock::new(|| [
     Admission {
-        site: ROOT,
-        return_elf: 0x01BC5059,
-        root: DIRECT_ARGS_ROOT,
-        alias: Some(DIRECT_ARGS_ALIAS),
+        site: *ROOT,
+        return_elf: sv_core::sym!("PrimTypedgridAddress01BC5059") as u32,
+        root: direct_args_root_site(),
+        alias: Some(direct_args_alias_site()),
     },
     Admission {
-        site: RAW,
-        return_elf: 0x01BC50AA,
-        root: DIRECT_ARGS_ROOT,
-        alias: Some(DIRECT_ARGS_ALIAS),
+        site: *RAW,
+        return_elf: sv_core::sym!("PrimTypedgridAddress01BC50AA") as u32,
+        root: direct_args_root_site(),
+        alias: Some(direct_args_alias_site()),
     },
-];
+]);
 
 /// Opt into the first direct pair only. No startup code calls this yet.
 ///
@@ -561,12 +581,12 @@ pub unsafe fn qualify_direct_pair(image: usize) -> Result<()> {
         !unsafe {
             guest_occupied(Cell {
                 image,
-                elf: DIRECT_ROOT,
+                elf: direct_root_site(),
             })
         } && !unsafe {
             guest_occupied(Cell {
                 image,
-                elf: DIRECT_ALIAS,
+                elf: direct_alias_site(),
             })
         },
         "direct grid slots are not cold"
@@ -616,7 +636,7 @@ pub unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
         "qualify ambient list pair first"
     );
     ensure!(
-        [DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS]
+        [direct_args_root_site(), direct_args_alias_site()]
             .into_iter()
             .all(|elf| {
                 let cell = Cell { image, elf };
@@ -632,7 +652,7 @@ pub unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
 pub fn ambient_arm_admitted(image: usize) -> bool {
     BANK.lock().is_ok_and(|bank| {
         (bank.direct_images.contains(&image) && bank.indirect_images.contains(&image))
-            || [DIRECT_ROOT, DIRECT_ARGS_ROOT].into_iter().all(|elf| {
+            || [direct_root_site(), direct_args_root_site()].into_iter().all(|elf| {
                 bank.shells.values().any(|id| id.cell == (Cell { image, elf }))
             })
     })
@@ -647,7 +667,7 @@ pub fn direct_args_binding(image: usize) -> Result<Option<Binding>> {
         .lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
     let (root, alias) =
-        unsafe { direct_identities_for(&bank, image, DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS)? };
+        unsafe { direct_identities_for(&bank, image, direct_args_root_site(), direct_args_alias_site())? };
     ensure!(
         root.is_none() || alias.is_some(),
         "ambient args alias is not yet published"
@@ -665,7 +685,7 @@ unsafe fn direct_identities(
     bank: &Bank,
     image: usize,
 ) -> Result<(Option<Identity>, Option<Identity>)> {
-    unsafe { direct_identities_for(bank, image, DIRECT_ROOT, DIRECT_ALIAS) }
+    unsafe { direct_identities_for(bank, image, direct_root_site(), direct_alias_site()) }
 }
 
 unsafe fn direct_identities_for(
@@ -698,8 +718,8 @@ fn direct_lifecycle(bank: &mut Bank, image: usize, site: u32) -> Result<u32> {
         // These are real guest records. The stock recreate/release branches own
         // them; the shared destructors observe retirement. A cold-reset store
         // cannot dispose of warm guest records by simply zeroing their cells.
-        ensure!(site != 0x03C627DD, "ambient cold reset with live stock shells");
-        if site == 0x01BC4FDB && !unsafe { guest_occupied(Cell { image, elf: DIRECT_ROOT }) } {
+        ensure!(site != sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor10") as u32, "ambient cold reset with live stock shells");
+        if site == sv_core::sym!("PrimTypedgridRecreate") as u32 && !unsafe { guest_occupied(Cell { image, elf: direct_root_site() }) } {
             // Args may have succeeded independently after a list failure.
             // Take the existing alias-before-root cleanup in that case too.
             return Ok(NATIVE);
@@ -708,29 +728,29 @@ fn direct_lifecycle(bank: &mut Bank, image: usize, site: u32) -> Result<u32> {
     }
     let (root, alias) = unsafe { direct_identities(bank, image)? };
     let (args_root, args_alias) = if bank.indirect_images.contains(&image) {
-        unsafe { direct_identities_for(bank, image, DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS)? }
+        unsafe { direct_identities_for(bank, image, direct_args_root_site(), direct_args_alias_site())? }
     } else {
         (None, None)
     };
     match site {
-        0x01BC4FDB => {
+        candidate if candidate == sv_core::sym!("PrimTypedgridRecreate") as u32 => {
             return Ok(if root.is_some() || args_root.is_some() {
                 NATIVE
             } else {
                 STOCK
             });
         }
-        0x01BC55DE | 0x062F3A02 => {
+        candidate if candidate == sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor6") as u32 || candidate == sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor8") as u32 => {
             for id in [alias, args_alias].into_iter().flatten() {
                 bank.retire(id)?;
             }
         }
-        0x01BC5606 | 0x062F3AA8 => {
+        candidate if candidate == sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor7") as u32 || candidate == sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor9") as u32 => {
             for id in [root, args_root].into_iter().flatten() {
                 bank.retire(id)?;
             }
         }
-        0x03C627DD => {
+        candidate if candidate == sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor10") as u32 => {
             for id in [alias, args_alias, root, args_root].into_iter().flatten() {
                 bank.retire(id)?;
             }
@@ -767,7 +787,12 @@ impl Spill {
 /// Called only from the entry shim with its live spill and mapped retail image.
 /// Grid prerender store site `025D5B20`: the ambient shell answers first, then the
 /// shared grid-root owner (`startup_prim_grid_roots::PRERENDER_STORE` aliases this).
+// Compatibility for callers outside this migration shard.
 pub const GRID_PRERENDER_STORE: u32 = 0x025D_5B20;
+
+pub fn grid_prerender_store_site() -> u32 {
+    sv_core::sym!("ComputeRetailBufferByteExtent") as u32
+}
 
 pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_entry(
     image: usize,
@@ -777,7 +802,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_entry(
     if image == 0 || spill.is_null() {
         return STOCK;
     }
-    if site == GRID_PRERENDER_STORE {
+    if site == grid_prerender_store_site() {
         let a = Spill(spill);
         let (frame, root) = unsafe { (a.word(0), a.word(8)) };
         return match ambient_shell::store(image, frame, root) {
@@ -799,14 +824,14 @@ unsafe fn dispatch(image: usize, site: u32, s: Spill) -> u32 {
     else {
         return STOCK;
     };
-    let Some(rule) = DIRECT_ADMISSIONS
+    let Some(rule) = (&*DIRECT_ADMISSIONS as &[Admission])
         .iter()
-        .chain(INDIRECT_ADMISSIONS)
+        .chain((&*INDIRECT_ADMISSIONS as &[Admission]))
         .find(|r| r.site == site && r.return_elf as usize == rva)
     else {
         // r22-p2: unclaimed 025D58D0 callers go to the shared grid-root owner
         // (exact admitted return words only; everything else replays stock).
-        if site == ROOT {
+        if site == *ROOT {
             return unsafe { crate::host_services::grid_root_admit(image, rva as u32, s.0) }.unwrap_or(STOCK);
         }
         return STOCK;
@@ -816,7 +841,7 @@ unsafe fn dispatch(image: usize, site: u32, s: Spill) -> u32 {
         elf: rule.root,
     };
     let enabled = |bank: &Bank| {
-        if rule.root == DIRECT_ARGS_ROOT {
+        if rule.root == direct_args_root_site() {
             bank.indirect_images.contains(&image)
         } else {
             bank.direct_images.contains(&image)
@@ -854,11 +879,11 @@ unsafe fn dispatch_in(
     let image = root.image;
     let site = rule.site;
     let occupied = |cell: Cell| unsafe { guest_occupied(cell) };
-    let direct = rule.root == DIRECT_ROOT;
-    let indirect = rule.root == DIRECT_ARGS_ROOT;
+    let direct = rule.root == direct_root_site();
+    let indirect = rule.root == direct_args_root_site();
     let current = bank.identity(root);
     let a = |offset| unsafe { s.word(offset) };
-    if site == ROOT {
+    if site == *ROOT {
         // No stock ownership or guest-source borrowing is inferred from a raw pointer.
         if current.is_some() {
             return Ok(STOP);
@@ -938,8 +963,8 @@ unsafe fn dispatch_in(
             return Ok(STOP);
         };
         let kind = match site {
-            RAW => ViewKind::Raw,
-            SAMPLED => ViewKind::Sampled,
+            candidate if candidate == *RAW => ViewKind::Raw,
+            candidate if candidate == *SAMPLED => ViewKind::Sampled,
             _ => return Ok(STOP),
         };
         if occupied(root) || occupied(cell) || a(0x20) != 0 || a(0x30) != 0 || a(0x28) == 0 {
@@ -1079,7 +1104,7 @@ mod tests {
             let image = guest.as_ptr() as usize;
             let cell = |elf| Cell { image, elf };
             let rule = Admission {
-                site: ROOT,
+                site: *ROOT,
                 return_elf: 0x200,
                 root: 8,
                 alias: None,
@@ -1106,7 +1131,7 @@ mod tests {
             assert_eq!(run(rule, &stack)?, NATIVE);
             assert_eq!(run(rule, &stack)?, STOP); // replacement must retire prior generation first
             let alias_rule = Admission {
-                site: SAMPLED,
+                site: *SAMPLED,
                 alias: Some(16),
                 ..rule
             };
@@ -1160,17 +1185,17 @@ mod tests {
 
             // Use the real entry rules/cell addresses, with decoys at the ELF
             // offsets, and drive the exact lifecycle with a real Vulkan buffer.
-            let mut mapped = vec![0usize; (SHIFT + DIRECT_ARGS_ALIAS as usize) / 8 + 1];
-            mapped[DIRECT_ROOT as usize / 8] = usize::MAX;
-            mapped[DIRECT_ALIAS as usize / 8] = usize::MAX;
+            let mut mapped = vec![0usize; (SHIFT + direct_args_alias_site() as usize) / 8 + 1];
+            mapped[direct_root_site() as usize / 8] = usize::MAX;
+            mapped[direct_alias_site() as usize / 8] = usize::MAX;
             let image = mapped.as_ptr() as usize;
             let root_cell = Cell {
                 image,
-                elf: DIRECT_ROOT,
+                elf: direct_root_site(),
             };
             let alias_cell = Cell {
                 image,
-                elf: DIRECT_ALIAS,
+                elf: direct_alias_site(),
             };
             let mut recipe = Recipe {
                 first: 0,
@@ -1184,16 +1209,16 @@ mod tests {
             root_args[0x18 / 8] = 0x88;
             root_args[0xd8 / 8] = 0xff;
             root_args[0xe0 / 8] = 0x2a;
-            root_args[0xd0 / 8] = image + SHIFT + 0x01BC5021;
+            root_args[0xd0 / 8] = image + SHIFT + sv_core::sym!("PrimTypedgridAddress01BC5021");
             let mut alias_args = [0usize; 0xf0 / 8];
             alias_args[0x28 / 8] = (&mut recipe as *mut Recipe) as usize;
-            alias_args[0xd0 / 8] = image + SHIFT + 0x01BC508A;
+            alias_args[0xd0 / 8] = image + SHIFT + sv_core::sym!("PrimTypedgridAddress01BC508A");
             assert_eq!(
-                skylinevice_prim_typedgrid_entry(image, ROOT, root_args.as_ptr().cast()),
+                skylinevice_prim_typedgrid_entry(image, *ROOT, root_args.as_ptr().cast()),
                 STOCK
             );
-            let root_rule = DIRECT_ADMISSIONS[0];
-            let alias_rule = DIRECT_ADMISSIONS[1];
+            let root_rule = (&*DIRECT_ADMISSIONS as &[Admission])[0];
+            let alias_rule = (&*DIRECT_ADMISSIONS as &[Admission])[1];
             let run = |bank: &mut Bank, rule, args: &[usize]| {
                 dispatch_in(
                     bank,
@@ -1207,7 +1232,7 @@ mod tests {
             };
             assert_eq!(run(&mut bank, alias_rule, &alias_args)?, STOCK);
             assert_eq!(run(&mut bank, root_rule, &root_args)?, NATIVE);
-            assert_eq!(direct_lifecycle(&mut bank, image, 0x01BC4FDB)?, NATIVE);
+            assert_eq!(direct_lifecycle(&mut bank, image, sv_core::sym!("PrimTypedgridRecreate") as u32)?, NATIVE);
             assert_eq!(run(&mut bank, alias_rule, &alias_args)?, NATIVE);
             assert_eq!(recipe.count, 16);
             let first = bank.identity(root_cell).unwrap();
@@ -1237,8 +1262,8 @@ mod tests {
             );
             let submitted = frames.submit(frame.key(), vk::SubmitInfo::default())?;
             drop((binding, inline));
-            assert!(direct_lifecycle(&mut bank, image, 0x01BC5606).is_err());
-            for site in [0x01BC55DE, 0x01BC5606] {
+            assert!(direct_lifecycle(&mut bank, image, sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor7") as u32).is_err());
+            for site in [sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor6") as u32, sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor7") as u32] {
                 assert_eq!(direct_lifecycle(&mut bank, image, site)?, STOCK);
             }
             assert!(
@@ -1251,7 +1276,7 @@ mod tests {
                 "grid backing released after GPU fence"
             );
             drop(frames);
-            for sites in [[0x062F3A02, 0x062F3AA8].as_slice(), [0x03C627DD].as_slice()] {
+            for sites in [[sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor8") as u32, sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor9") as u32].as_slice(), [sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor10") as u32].as_slice()] {
                 assert_eq!(run(&mut bank, root_rule, &root_args)?, NATIVE);
                 assert_ne!(bank.identity(root_cell), Some(first));
                 let again = Recipe {
@@ -1266,25 +1291,25 @@ mod tests {
                 }
                 assert!(bank.identity(root_cell).is_none() && bank.identity(alias_cell).is_none());
             }
-            assert_eq!(direct_lifecycle(&mut bank, image, 0x01BC4FDB)?, STOCK);
+            assert_eq!(direct_lifecycle(&mut bank, image, sv_core::sym!("PrimTypedgridRecreate") as u32)?, STOCK);
 
             let indirect_cell = Cell {
                 image,
-                elf: DIRECT_ARGS_ROOT,
+                elf: direct_args_root_site(),
             };
             let indirect_view = Cell {
                 image,
-                elf: DIRECT_ARGS_ALIAS,
+                elf: direct_args_alias_site(),
             };
             let mut args_spill = root_args;
             args_spill[0x18 / 8] = 0x90;
             args_spill[0xd8 / 8] = 0x27;
             args_spill[0xe0 / 8] = 0;
-            args_spill[0xd0 / 8] = image + SHIFT + 0x01BC5059;
+            args_spill[0xd0 / 8] = image + SHIFT + sv_core::sym!("PrimTypedgridAddress01BC5059");
             let mut view_spill = alias_args;
-            view_spill[0xd0 / 8] = image + SHIFT + 0x01BC50AA;
+            view_spill[0xd0 / 8] = image + SHIFT + sv_core::sym!("PrimTypedgridAddress01BC50AA");
             assert_eq!(
-                skylinevice_prim_typedgrid_entry(image, ROOT, args_spill.as_ptr().cast()),
+                skylinevice_prim_typedgrid_entry(image, *ROOT, args_spill.as_ptr().cast()),
                 STOCK
             );
             let call = |bank: &mut Bank, rule, spill: &[usize]| {
@@ -1300,9 +1325,9 @@ mod tests {
             };
             let mut invalid = args_spill;
             invalid[0x20 / 8] = 15;
-            assert_eq!(call(&mut bank, INDIRECT_ADMISSIONS[0], &invalid)?, STOCK);
+            assert_eq!(call(&mut bank, (&*INDIRECT_ADMISSIONS as &[Admission])[0], &invalid)?, STOCK);
             assert_eq!(
-                call(&mut bank, INDIRECT_ADMISSIONS[0], &args_spill)?,
+                call(&mut bank, (&*INDIRECT_ADMISSIONS as &[Admission])[0], &args_spill)?,
                 NATIVE
             );
             (view_spill[0x28 / 8] as *mut Recipe).write(Recipe {
@@ -1311,7 +1336,7 @@ mod tests {
                 selector: 0,
             });
             assert_eq!(
-                call(&mut bank, INDIRECT_ADMISSIONS[1], &view_spill)?,
+                call(&mut bank, (&*INDIRECT_ADMISSIONS as &[Admission])[1], &view_spill)?,
                 NATIVE
             );
             let id = bank.identity(indirect_view).context("ambient args alias")?;
@@ -1326,7 +1351,7 @@ mod tests {
             );
             assert_eq!(indirect.geometry(), ARGS_GEOMETRY);
             bank.indirect_images.insert(image);
-            for site in [0x01BC55DE, 0x01BC5606] {
+            for site in [sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor6") as u32, sv_core::sym!("PrimTypedgridLifecycleWindowsAnchor7") as u32] {
                 assert_eq!(direct_lifecycle(&mut bank, image, site)?, STOCK);
             }
             assert!(

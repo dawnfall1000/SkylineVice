@@ -78,10 +78,10 @@ pub unsafe extern "sysv64" fn skylinevice_publish_ordered_ui_viewport(
         );
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
-        let manager = qword(0x0e77_f4d8) as *const u8;
+        let manager = qword((sv_core::sym!("OrderedUiManagerCell") + 0x10000)) as *const u8;
         ensure!(
             !manager.is_null() && receiver_ptr(0x9ba0) == 0
-                && qword(0x0a3f_9cc0) == 0 && qword(0x0a3f_9cc8) == 0,
+                && qword((sv_core::sym!("ThirdFinishWeakCell") + 0x10000)) == 0 && qword((sv_core::sym!("ArenaAttachGlobal1411") + 0x10000)) == 0,
             "unhandled ordered UI manager or legacy renderer context"
         );
         let slot = (0..2)
@@ -119,8 +119,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_ordered_ui_viewport(
                     && frame.mode == Some(0xbb)
                     && frame.next_frame == Some((ui.frame.epoch(), frame.output_slot))
                     && frame.commands.active().is_some_and(|active| active.key() == ui.frame)
-                    && word(0x0e7c_b964) == ui.frame.epoch()
-                    && word(0x0e7c_b968) == frame.output_slot
+                    && word((sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000)) == ui.frame.epoch()
+                    && word((sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000)) == frame.output_slot
                     && ui.output.is_some()
                     && !ui.restored,
                 "ordered UI viewport is outside the original movie update scope"

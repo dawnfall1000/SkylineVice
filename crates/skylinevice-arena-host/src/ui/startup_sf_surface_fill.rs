@@ -132,8 +132,8 @@ unsafe fn admit(image: usize, hal: usize, rbp: usize) -> Result<(usize, usize)> 
     let vt: usize = unsafe { read(hal) };
     ensure!(
         vt != 0
-            && unsafe { read::<usize>(vt + 0x118) } == image + PE + (*SLOT_118_RVA)
-            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + (*SLOT_D0_RVA),
+            && unsafe { read::<usize>(vt + 0x118) } == image + PE + *SLOT_118_RVA
+            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + *SLOT_D0_RVA,
         "unrecognized surface fill HAL methods"
     );
     ensure!(
@@ -644,14 +644,14 @@ pub(super) mod batch_solid {
 /// caller; the last is the `022ED9F0` bind, entered only from windows that the
 /// ordered temporary-target cuts already replace (`0050CB8E`, `00510DE9`).
 #[cfg(test)]
-const SERVED: [(u32, u32, u32, &str); 6] = [
-    (0x0092_11c8, 0x0092_11cd, 0x0009_0520, "08D054C8 window skips 009210C0"),
-    (0x0092_121c, 0x0092_1221, 0x0009_0520, "08D054C8 window skips 009210C0"),
-    (0x0092_129f, 0x0092_12a4, 0x0092_0e20, "08D054C8 window skips 009210C0"),
-    (0x0092_0f40, 0x0092_0f45, 0x0092_0e20, "only reached from 009210C0"),
-    (0x0092_0f81, 0x0092_0f86, 0x0092_0e20, "only reached from 009210C0"),
-    (0x022e_db77, 0x022e_db7c, 0x0023_f890, "022ED9F0 only behind gated null-context cuts"),
-];
+static SERVED: std::sync::LazyLock<[(u32, u32, u32, &str); 6]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("SfSurfaceFillAddress009211C8") as u32, sv_core::sym!("SfSurfaceFillAddress009211CD") as u32, sv_core::sym!("PublishTransientShaderConstantRecord") as u32, "08D054C8 window skips 009210C0"),
+    (sv_core::sym!("SfSurfaceFillAddress0092121C") as u32, sv_core::sym!("SfSurfaceFillAddress00921221") as u32, sv_core::sym!("PublishTransientShaderConstantRecord") as u32, "08D054C8 window skips 009210C0"),
+    (sv_core::sym!("SfSurfaceFillAddress0092129F") as u32, sv_core::sym!("SfSurfaceFillAddress009212A4") as u32, sv_core::sym!("WaterScalarRangeWriter") as u32, "08D054C8 window skips 009210C0"),
+    (sv_core::sym!("SfSurfaceFillAddress00920F40") as u32, sv_core::sym!("SfSurfaceFillAddress00920F45") as u32, sv_core::sym!("WaterScalarRangeWriter") as u32, "only reached from 009210C0"),
+    (sv_core::sym!("SfSurfaceFillAddress00920F81") as u32, sv_core::sym!("SfSurfaceFillAddress00920F86") as u32, sv_core::sym!("WaterScalarRangeWriter") as u32, "only reached from 009210C0"),
+    (sv_core::sym!("SfSurfaceFillAddress022EDB77") as u32, sv_core::sym!("SfSurfaceFillAddress022EDB7C") as u32, sv_core::sym!("RecordResourceAccessBookkeeping") as u32, "022ED9F0 only behind gated null-context cuts"),
+]);
 
 #[cfg(test)]
 mod tests {
@@ -660,18 +660,18 @@ mod tests {
     #[test]
     fn served_rows_are_calls_inside_the_skipped_callees() {
         assert!(SERVED.windows(2).all(|w| w[0].0 != w[1].0));
-        for &(site, ret, _, _) in &SERVED {
+        for &(site, ret, _, _) in &*SERVED {
             assert_eq!(ret, site + 5, "{site:#x}");
         }
         // 009210C0 body and 00920E20 body (the two sinks' only callee ranges on this path).
-        for &(site, _, _, why) in &SERVED[..5] {
+        for &(site, _, _, why) in &(*SERVED)[..5] {
             assert!(
-                (0x0092_10c0..0x0092_1300).contains(&site) || (0x0092_0e20..0x0092_10c0).contains(&site),
+                (sv_core::sym!("SfSurfaceFillBuildDrawSite17") as u32..sv_core::sym!("SfSurfaceFillAddress00921300") as u32).contains(&site) || (sv_core::sym!("WaterScalarRangeWriter") as u32..sv_core::sym!("SfSurfaceFillBuildDrawSite17") as u32).contains(&site),
                 "{site:#x} {why}"
             );
         }
         // The window the draw bridge owns starts at the 009210C0 call and ends at its CPU tail.
-        assert_eq!(0x08d0_54c8 + 5, 0x08d0_54cd);
+        assert_eq!(sv_core::sym!("SfSurfaceFillDrawSiteAnchor3") as u32 + 5, sv_core::sym!("SfSurfaceFillAnchorsAnchor12") as u32);
     }
 
     #[test]

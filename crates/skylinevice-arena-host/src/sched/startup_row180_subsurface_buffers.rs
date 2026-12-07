@@ -25,34 +25,36 @@ use ash::{Device, vk};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const PE_SHIFT: usize = 0x10000;
-const LITERAL: usize = 0x09c8_51a0;
+static LITERAL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180TiledRawBuffersSeed"));
 const SEED_LEN: usize = 32;
 const SEED_HASH: u64 = 0xdc68_b511_ddc2_e315;
 const TABLE_SIZE: u64 = 0x1800;
 const WHOLE_VIEW: [u8; 12] = [0, 0, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0];
 
 // Order of original calls, including the two explicit whole-range views.
-const PRODUCERS: [usize; 5] = [
-    0x0299_76c6,
-    0x0299_7757,
-    0x0299_7787,
-    0x0299_77bc,
-    0x0299_77df,
-];
-const GUEST_SLOTS: [usize; 5] = [
-    0x0bf1_fea0,
-    0x0bf1_fe68,
-    0x0bf1_fe70,
-    0x0bf1_fe80,
-    0x0bf1_fe88,
-];
-const RETIRE: [usize; 5] = [
-    0x064d_da26,
-    0x064d_dab6,
-    0x064d_da58,
-    0x064d_db30,
-    0x064d_dad2,
-];
+static PRODUCERS: std::sync::LazyLock<[usize; 5]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row180SubsurfaceBuffersProducersAnchor1"),
+    sv_core::sym!("Row180SubsurfaceBuffersProducersAnchor2"),
+    sv_core::sym!("Row180SubsurfaceBuffersProducersAnchor3"),
+    sv_core::sym!("Row180SubsurfaceBuffersProducersAnchor4"),
+    sv_core::sym!("Row180SubsurfaceBuffersProducersAnchor5"),
+]);
+const PAIR_COUNT: usize = 5;
+static GUEST_SLOTS: std::sync::LazyLock<[usize; PAIR_COUNT]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row180SubsurfaceBuffersAddress0BF1FEA0"),
+    sv_core::sym!("Row180SubsurfaceBuffersAddress0BF1FE68"),
+    sv_core::sym!("Row180SubsurfaceBuffersAddress0BF1FE70"),
+    sv_core::sym!("Row180SubsurfaceBuffersAddress0BF1FE80"),
+    sv_core::sym!("Row180SubsurfaceBuffersAddress0BF1FE88"),
+]);
+static RETIRE: std::sync::LazyLock<[usize; 5]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row180SubsurfaceBuffersRetireAnchor18"),
+    sv_core::sym!("Row180SubsurfaceBuffersRetireAnchor20"),
+    sv_core::sym!("Row180SubsurfaceBuffersRetireAnchor19"),
+    sv_core::sym!("Row180SubsurfaceBuffersRetireAnchor22"),
+    sv_core::sym!("Row180SubsurfaceBuffersRetireAnchor21"),
+]);
 
 struct Buffer {
     backing: Arc<OwnedBuffer>,
@@ -84,10 +86,10 @@ struct Publication {
     resource: Option<Resource>,
 }
 
-static OWNERS: Mutex<[Option<Publication>; GUEST_SLOTS.len()]> =
-    Mutex::new([const { None }; GUEST_SLOTS.len()]);
+static OWNERS: Mutex<[Option<Publication>; PAIR_COUNT]> =
+    Mutex::new([const { None }; PAIR_COUNT]);
 
-fn owners() -> Result<MutexGuard<'static, [Option<Publication>; GUEST_SLOTS.len()]>> {
+fn owners() -> Result<MutexGuard<'static, [Option<Publication>; PAIR_COUNT]>> {
     OWNERS
         .lock()
         .ok()
@@ -275,7 +277,7 @@ fn nullable(error: &anyhow::Error) -> bool {
 unsafe fn guest_slot(image: usize, index: usize) -> Result<usize> {
     ensure!(image != 0, "missing subsurface title image");
     let addr = image
-        .checked_add(PE_SHIFT + GUEST_SLOTS[index])
+        .checked_add(PE_SHIFT + (*GUEST_SLOTS)[index])
         .context("subsurface slot overflow")?;
     // SAFETY: the checked producer/retirement hook supplies the pinned PE.
     Ok(unsafe { (addr as *const usize).read_unaligned() })
@@ -283,11 +285,11 @@ unsafe fn guest_slot(image: usize, index: usize) -> Result<usize> {
 
 fn consumer_cut(site: usize) -> Option<usize> {
     match site {
-        0x0093_2742 | 0x0406_a3f5 | 0x0406_a46a | 0x0406_a4bc => Some(0),
-        0x064a_c955 | 0x064a_caec => Some(1),
-        0x064a_c0aa | 0x064a_c0f1 => Some(2),
-        0x064a_d1ba | 0x064a_d354 => Some(3),
-        0x064a_cd42 | 0x064a_cd8a => Some(4),
+        candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor6") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor7") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor8") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor9") => Some(0),
+        candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor12") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor13") => Some(1),
+        candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor10") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor11") => Some(2),
+        candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor16") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor17") => Some(3),
+        candidate if candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor14") || candidate == sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor15") => Some(4),
         _ => None,
     }
 }
@@ -375,7 +377,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_subsurface_buffer(
                     );
                     let seed = unsafe { std::slice::from_raw_parts(data as *const u8, SEED_LEN) };
                     let literal = image
-                        .checked_add(PE_SHIFT + LITERAL)
+                        .checked_add(PE_SHIFT + *LITERAL)
                         .context("subsurface literal address overflow")?;
                     let original =
                         unsafe { std::slice::from_raw_parts(literal as *const u8, SEED_LEN) };
@@ -495,15 +497,15 @@ mod tests {
     #[test]
     fn dispatch_arguments_and_view_guards_correspond() {
         for (root, view, binding, dispatch) in [
-            (1, 2, 0x064a_c0aa, 0x064a_caec),
-            (3, 4, 0x064a_cd42, 0x064a_d354),
+            (1, 2, sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor10"), sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor13")),
+            (3, 4, sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor14"), sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor17")),
         ] {
             assert_eq!(consumer_cut(binding), Some(view));
             assert_eq!(consumer_cut(dispatch), Some(root));
-            assert!(RETIRE[view] < RETIRE[root]);
-            assert_ne!(GUEST_SLOTS[root], GUEST_SLOTS[view]);
+            assert!((*RETIRE)[view] < (*RETIRE)[root]);
+            assert_ne!((*GUEST_SLOTS)[root], (*GUEST_SLOTS)[view]);
         }
-        assert_eq!(consumer_cut(0x0299_7419), None);
+        assert_eq!(consumer_cut(sv_core::sym!("Row180SubsurfaceBuffersAnchorsAnchor25")), None);
         assert_eq!(128 * 48, TABLE_SIZE);
     }
 
@@ -516,7 +518,7 @@ mod tests {
         let elf = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../_decomp/ps5-retail/eboot.elf");
         let mut file = std::fs::File::open(elf)?;
-        file.seek(std::io::SeekFrom::Start((LITERAL + 0x4000) as u64))?;
+        file.seek(std::io::SeekFrom::Start((*LITERAL + 0x4000) as u64))?;
         let mut seed = [0; SEED_LEN];
         file.read_exact(&mut seed)?;
         assert_eq!(seed_hash(&seed), SEED_HASH);
@@ -525,8 +527,8 @@ mod tests {
             "renderer pool unavailable"
         );
 
-        let mut mapped = vec![0_u8; PE_SHIFT + GUEST_SLOTS[0] + size_of::<usize>()];
-        mapped[PE_SHIFT + LITERAL..][..SEED_LEN].copy_from_slice(&seed);
+        let mut mapped = vec![0_u8; PE_SHIFT + (*GUEST_SLOTS)[0] + size_of::<usize>()];
+        mapped[PE_SHIFT + (*LITERAL)..][..SEED_LEN].copy_from_slice(&seed);
         let image = mapped.as_mut_ptr().expose_provenance();
         let mut frame = [0_u8; 0x90];
         let rbp = frame.as_mut_ptr().wrapping_add(0x90).expose_provenance();
@@ -588,12 +590,12 @@ mod tests {
         assert_ne!(first.root.backing.handle(), table.backing.handle());
         assert_ne!(first.root.upload, second.root.upload);
         assert_eq!(
-            skylinevice_guard_row180_subsurface_buffer(image, 0x064a_c0aa),
+            skylinevice_guard_row180_subsurface_buffer(image, sv_core::sym!("Row180SubsurfaceBuffersGuardsAnchor10")),
             2
         );
         for index in [0, 2, 1, 4, 3] {
             assert_eq!(
-                unsafe { skylinevice_retire_row180_subsurface_buffer(image, RETIRE[index]) },
+                unsafe { skylinevice_retire_row180_subsurface_buffer(image, (*RETIRE)[index]) },
                 1
             );
             assert!(acquire(image, index).is_err());

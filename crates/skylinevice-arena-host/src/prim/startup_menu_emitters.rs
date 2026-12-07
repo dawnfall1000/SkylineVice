@@ -13,16 +13,23 @@ use std::{cell::RefCell, sync::Arc};
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const STOP: u32 = 2;
-const DRAW_RECTANGLE: u32 = 0x0007_4a50;
-const DRAW_DIRECT_AUTO: u32 = 0x0001_f280;
-const DRAW_INSTANCED_INDEX: u32 = 0x0030_0190;
+static DRAW_RECTANGLE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("ApplyRetailRectanglePassAndDrawState") as u32);
+static DRAW_DIRECT_AUTO: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("DrawRetailDirectIndexAuto") as u32);
+static DRAW_INSTANCED_INDEX: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("EmitRetailInstancedIndexedDraw") as u32);
+// Stock fixture for the out-of-module test; runtime dispatch uses the symbol.
+#[cfg(test)]
 const DISPATCH: u32 = 0x0092_0b80;
+
+fn dispatch_site() -> u32 {
+    sv_core::sym!("RecordScheduledItemComputeDispatch") as u32
+}
 const COMPUTE_ENABLE: usize = 0x1e6a0;
 const COMPUTE_CALLBACK: usize = 0x121a0;
 const INCOMING_DIRTY: usize = 0x20;
 const COMPUTE_DIRTY: usize = 0x123b8;
 const CALLBACK_BITS: u64 = 0x300_0000_0000;
-const DIRTY_MASK_VA: usize = 0x09ab_6820;
+static DIRTY_MASK_VA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MenuEmittersDirtyMaskVa"));
 const PE_BIAS: usize = 0x10000;
 
 /// Filled by a producer that selected a prebuilt pipeline and published its
@@ -120,7 +127,7 @@ unsafe fn read<T: Copy>(p: usize) -> T {
 /// # Safety
 /// `ctx` is the live renderer context of the calling thread.
 pub(crate) unsafe fn compute_pending_state_ok(image: usize, ctx: usize) -> Result<bool> {
-    let mask = unsafe { read::<u64>(image + PE_BIAS + DIRTY_MASK_VA + 8) };
+    let mask = unsafe { read::<u64>(image + PE_BIAS + *DIRTY_MASK_VA + 8) };
     let dirty = (unsafe { read::<u64>(ctx + INCOMING_DIRTY) } & mask)
         | unsafe { read::<u64>(ctx + COMPUTE_DIRTY) };
     ensure!(
@@ -166,14 +173,14 @@ pub unsafe extern "sysv64" fn skylinevice_menu_emit(
     d: u32,
 ) -> u32 {
     match std::panic::catch_unwind(|| match entry {
-        DRAW_RECTANGLE => unsafe {
+        candidate if candidate == *DRAW_RECTANGLE => unsafe {
             crate::startup_reader_draws::rectangle_entry(image, ctx, a, b, c)
         },
-        DRAW_DIRECT_AUTO => unsafe { crate::startup_reader_draws::direct_auto_entry(image, ctx, a) },
-        DRAW_INSTANCED_INDEX => unsafe {
+        candidate if candidate == *DRAW_DIRECT_AUTO => unsafe { crate::startup_reader_draws::direct_auto_entry(image, ctx, a) },
+        candidate if candidate == *DRAW_INSTANCED_INDEX => unsafe {
             crate::startup_reader_draws::instanced_index_entry(image, ctx, a, b, c, d)
         },
-        DISPATCH => unsafe { dispatch(image, ctx, [a, b, c]) },
+        candidate if candidate == dispatch_site() => unsafe { dispatch(image, ctx, [a, b, c]) },
         _ => anyhow::bail!("unknown emitter entry {entry:#x}"),
     }) {
         Ok(Ok(status)) => status,

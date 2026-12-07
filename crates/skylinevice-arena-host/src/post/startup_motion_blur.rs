@@ -12,8 +12,10 @@ use std::sync::{Arc, Mutex};
 
 const KEY: u32 = 0xfdba_ead5;
 const EFFECT: &str = "MotionBlur";
-const FULL_READY: usize = 0x0E40_2031;
-const EFFECT_CELL: usize = 0x0C63_C1B0;
+static FULL_READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailFullModeOneFxdbReady") + 0x10000);
+static EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MotionBlurEffectCell") + 0x10000);
 static TECHNIQUE_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("MotionBlurTechniqueCell"));
 const SEMANTICS: [(u8, u32); 11] = [
@@ -125,7 +127,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
 ) -> u32 {
     effect_bridge_result("startup MotionBlur", || {
         ensure!(!image.is_null() && key == KEY, "invalid MotionBlur producer operands");
-        let ready = unsafe { (*image.add(FULL_READY).cast::<AtomicU8>()).load(Ordering::Acquire) };
+        let ready = unsafe { (*image.add(*FULL_READY).cast::<AtomicU8>()).load(Ordering::Acquire) };
         let generation = if stock_hit == 0 && ready == 1 {
             crate::startup_post_services::mounted_full_effects()?
         } else {
@@ -155,8 +157,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
         if technique == u8::MAX {
             clear_owner(&mut active);
             unsafe {
-                image.add(EFFECT_CELL).cast::<usize>().write_unaligned(0);
-                image.add((*TECHNIQUE_CELL)).write(u8::MAX);
+                image.add(*EFFECT_CELL).cast::<usize>().write_unaligned(0);
+                image.add(*TECHNIQUE_CELL).write(u8::MAX);
             }
             return Ok(1); // An effect hit without a usable selector skips all eleven queries.
         }
@@ -172,9 +174,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur(
         };
         unsafe {
             // Consumers use the typed owner. Leave the console pointer empty.
-            image.add(EFFECT_CELL).cast::<usize>().write_unaligned(0);
-            image.add((*TECHNIQUE_CELL)).write(owner.technique);
-            let semantic_words = image.add((*TECHNIQUE_CELL) + 2).cast::<u16>();
+            image.add(*EFFECT_CELL).cast::<usize>().write_unaligned(0);
+            image.add(*TECHNIQUE_CELL).write(owner.technique);
+            let semantic_words = image.add(*TECHNIQUE_CELL + 2).cast::<u16>();
             for (index, id) in owner.semantics.into_iter().enumerate() {
                 semantic_words.add(index).write_unaligned(id.map_or(0, SemanticId::value));
             }
@@ -207,14 +209,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_motion_blur_recipes(
             return Ok(0);
         }
         ensure!(
-            !image.is_null() && image.wrapping_add(EFFECT_CELL) == receiver,
+            !image.is_null() && image.wrapping_add(*EFFECT_CELL) == receiver,
             "MotionBlur recipe receiver changed"
         );
         let owner = motion_blur(image.addr())?;
         let layout = common_vertex_layout(image.addr())?;
         let read_u16 = |rva| unsafe { image.add(rva).cast::<u16>().read_unaligned() };
-        let first = read_u16(0x0E77_93F0).to_le_bytes();
-        let second = read_u16(0x0E7C_B7C0).to_le_bytes();
+        let first = read_u16((sv_core::sym!("StartupColorMaskAllStateId") + 0x10000)).to_le_bytes();
+        let second = read_u16((sv_core::sym!("WitnessR25WitnessGenG174") + 0x10000)).to_le_bytes();
         let raster = unsafe { image.add((sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1") + 0x10000)).read() };
         let recipe = |variation, recipe_lane| -> Result<_> {
             let (_, pass) = owner.pass(variation)?;

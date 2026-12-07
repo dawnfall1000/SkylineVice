@@ -46,15 +46,19 @@ use anyhow::{Context, Result, ensure};
 
 const PE: usize = 0x10000;
 /// `0E384158`: transient placement mode byte, 1 while native placement owns the frame.
-const MODE: usize = 0x0E38_4158;
+static MODE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererMode"));
 const PASS: u16 = 0x32;
-pub(crate) const SITE: u32 = 0x0386_980E;
+pub(crate) static SITE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180P2C11ContSite") as u32);
 /// `CALL 01BCA250` after the G4 depth root `03869AA4`; root cell `0BF1FB40`.
-pub(crate) const DEPTH_SITE: u32 = 0x0386_9ADA;
-const DEPTH_ROOT: usize = 0x0BF1_FB40;
+pub(crate) static DEPTH_SITE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180P2C11ContDepthSite") as u32);
+static DEPTH_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180P2C11ContDepthRoot"));
 /// Alias cell `0BF1FB20`, root cell `0BF1FAE0`.
-const ALIAS: usize = 0x0BF1_FB20;
-const ROOT: usize = 0x0BF1_FAE0;
+static ALIAS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180P2C11ContAlias"));
+static ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180P2C11ContRoot"));
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
 const REJECT: u32 = 2;
@@ -87,7 +91,7 @@ unsafe fn exact_backing(backing: usize) -> bool {
 
 unsafe fn claim(image: usize, backing: usize, request: usize, prior: usize) -> Result<u32> {
     ensure!(image != 0, "missing title image");
-    if unsafe { get::<u8>(image, MODE + PE) } != 1 || backing == 0 {
+    if unsafe { get::<u8>(image, *MODE + PE) } != 1 || backing == 0 {
         return Ok(STOCK);
     }
     if unsafe { get::<u16>(backing, 0x10) } != 0x0981 {
@@ -109,7 +113,7 @@ unsafe fn claim(image: usize, backing: usize, request: usize, prior: usize) -> R
         "wrong C11 continuation request"
     );
     ensure!(unsafe { exact_backing(backing) }, "C11 continuation backing shape mismatch");
-    let root = unsafe { get::<usize>(image, ROOT + PE) };
+    let root = unsafe { get::<usize>(image, *ROOT + PE) };
     ensure!(
         root != 0 && unsafe { get::<usize>(root, 8) } == backing,
         "C11 continuation root does not own the backing"
@@ -120,7 +124,7 @@ unsafe fn claim(image: usize, backing: usize, request: usize, prior: usize) -> R
         "wrong C11 continuation pass interval"
     );
     ensure!(
-        unsafe { get::<usize>(image, ALIAS + PE) } == 0,
+        unsafe { get::<usize>(image, *ALIAS + PE) } == 0,
         "C11 continuation alias cell is not null"
     );
     Ok(DONE)
@@ -145,7 +149,7 @@ unsafe fn exact_depth_backing(backing: usize) -> bool {
 
 unsafe fn normalize_depth(image: usize, backing: usize, request: usize, prior: usize) -> Result<u32> {
     ensure!(image != 0, "missing title image");
-    if unsafe { get::<u8>(image, MODE + PE) } != 1 || backing == 0 {
+    if unsafe { get::<u8>(image, *MODE + PE) } != 1 || backing == 0 {
         return Ok(STOCK);
     }
     if unsafe { get::<u16>(backing, 0x10) } != 0x0981 {
@@ -165,7 +169,7 @@ unsafe fn normalize_depth(image: usize, backing: usize, request: usize, prior: u
         "wrong C11 depth request"
     );
     ensure!(unsafe { exact_depth_backing(backing) }, "C11 depth backing shape mismatch");
-    let root = unsafe { get::<usize>(image, DEPTH_ROOT + PE) };
+    let root = unsafe { get::<usize>(image, *DEPTH_ROOT + PE) };
     ensure!(
         root != 0 && unsafe { get::<usize>(root, 8) } == backing,
         "C11 depth root does not own the backing"
@@ -197,8 +201,8 @@ pub unsafe extern "sysv64" fn skylinevice_row180_p2_c11_cont(
 ) -> u32 {
     let result = std::panic::catch_unwind(|| {
         match site {
-            SITE => unsafe { claim(image, rdi, rsi, rdx) },
-            DEPTH_SITE => unsafe { normalize_depth(image, rdi, rsi, rdx) },
+            candidate if candidate == *SITE => unsafe { claim(image, rdi, rsi, rdx) },
+            candidate if candidate == *DEPTH_SITE => unsafe { normalize_depth(image, rdi, rsi, rdx) },
             _ => anyhow::bail!("unknown C11 continuation cut"),
         }
     });
@@ -304,21 +308,21 @@ mod tests {
 
     #[test]
     fn unclaimed_backings_replay_stock() {
-        let mut guest = vec![0u8; MODE + PE + 1];
+        let mut guest = vec![0u8; *MODE + PE + 1];
         let image = guest.as_mut_ptr().addr();
         let req = request();
         let backing = backing_bytes();
         let go = |g: &Vec<u8>, b: usize, r: usize, p: usize| unsafe {
-            skylinevice_row180_p2_c11_cont(g.as_ptr().addr(), SITE, b, r, p)
+            skylinevice_row180_p2_c11_cont(g.as_ptr().addr(), *SITE, b, r, p)
         };
         // Decoy at the ELF offset catches a missing PE shift.
-        guest[MODE] = 1;
+        guest[*MODE] = 1;
         assert_eq!(go(&guest, backing.as_ptr().addr(), req.as_ptr().addr(), 0), STOCK);
-        guest[MODE + PE] = 1;
+        guest[*MODE + PE] = 1;
         // No native publication for this backing: the untouched planner owns it.
         assert_eq!(go(&guest, backing.as_ptr().addr(), req.as_ptr().addr(), 0), STOCK);
         assert_eq!(go(&guest, 0, req.as_ptr().addr(), 0), STOCK);
-        assert_eq!(unsafe { skylinevice_row180_p2_c11_cont(image, SITE + 1, 1, 0, 0) }, REJECT);
+        assert_eq!(unsafe { skylinevice_row180_p2_c11_cont(image, *SITE + 1, 1, 0, 0) }, REJECT);
     }
 
     struct ImageLease(ash::Device, vk::Image, vk::DeviceMemory, vk::ImageView);
@@ -365,9 +369,9 @@ mod tests {
             )?
         };
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-        let mut guest = vec![0u8; MODE + PE + 8];
+        let mut guest = vec![0u8; *MODE + PE + 8];
         let image = guest.as_mut_ptr().addr();
-        guest[MODE + PE] = 1;
+        guest[*MODE + PE] = 1;
         let req = request();
         let mut backing = backing_bytes();
         let address = backing.as_mut_ptr().addr();
@@ -375,7 +379,7 @@ mod tests {
         wrapper[8..16].copy_from_slice(&address.to_le_bytes());
         wrapper[0x13] = 0x22;
         let wrapper = wrapper.as_mut_ptr().addr();
-        guest[ROOT + PE..ROOT + PE + 8].copy_from_slice(&wrapper.to_le_bytes());
+        guest[*ROOT + PE..*ROOT + PE + 8].copy_from_slice(&wrapper.to_le_bytes());
         let info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(vk::Format::R8G8B8A8_UNORM)
@@ -416,7 +420,7 @@ mod tests {
         let owner = Arc::new(ImageLease(device.clone(), native, allocation, view));
         let lifetime = Arc::downgrade(&owner);
         let call = |b: usize, r: usize, p: usize| unsafe {
-            skylinevice_row180_p2_c11_cont(image, SITE, b, r, p)
+            skylinevice_row180_p2_c11_cont(image, *SITE, b, r, p)
         };
         assert_eq!(call(address, req.as_ptr().addr(), 0), STOCK); // not yet published
         unsafe {
@@ -439,18 +443,18 @@ mod tests {
         backing[0x3c] = 2;
         assert_eq!(call(address, req.as_ptr().addr(), 0), REJECT);
         backing[0x3c] = 1;
-        guest[ALIAS + PE] = 1;
+        guest[*ALIAS + PE] = 1;
         assert_eq!(call(address, req.as_ptr().addr(), 0), REJECT); // mixed cell
-        guest[ALIAS + PE] = 0;
+        guest[*ALIAS + PE] = 0;
         // A different wrapper at the root cell with another backing: refuse.
         let mut other = [0u8; 0x20];
-        guest[ROOT + PE..ROOT + PE + 8].copy_from_slice(&other.as_mut_ptr().addr().to_le_bytes());
+        guest[*ROOT + PE..*ROOT + PE + 8].copy_from_slice(&other.as_mut_ptr().addr().to_le_bytes());
         assert_eq!(call(address, req.as_ptr().addr(), 0), REJECT);
-        guest[ROOT + PE..ROOT + PE + 8].copy_from_slice(&wrapper.to_le_bytes());
+        guest[*ROOT + PE..*ROOT + PE + 8].copy_from_slice(&wrapper.to_le_bytes());
         assert_eq!(call(address, req.as_ptr().addr(), 0), DONE);
-        guest[MODE + PE] = 0;
+        guest[*MODE + PE] = 0;
         assert_eq!(call(address, req.as_ptr().addr(), 0), STOCK);
-        guest[MODE + PE] = 1;
+        guest[*MODE + PE] = 1;
         retire_transient_texture(image as *const u8, address)?;
         assert_eq!(call(address, req.as_ptr().addr(), 0), STOCK); // retired: stock again
         // The owner holds no lease at all: retirement dropped the last one.
@@ -502,9 +506,9 @@ mod tests {
         dwrapper[8..16].copy_from_slice(&daddress.to_le_bytes());
         dwrapper[0x13] = 0x14;
         let dwrapper = dwrapper.as_mut_ptr().addr();
-        guest[DEPTH_ROOT + PE..DEPTH_ROOT + PE + 8].copy_from_slice(&dwrapper.to_le_bytes());
+        guest[*DEPTH_ROOT + PE..*DEPTH_ROOT + PE + 8].copy_from_slice(&dwrapper.to_le_bytes());
         let dcall = |b: usize, r: usize, p: usize| unsafe {
-            skylinevice_row180_p2_c11_cont(image, DEPTH_SITE, b, r, p)
+            skylinevice_row180_p2_c11_cont(image, *DEPTH_SITE, b, r, p)
         };
         let mut dreq = depth_request();
         let layers = |r: &[u8; 16]| u32::from_le_bytes(r[8..12].try_into().unwrap());
@@ -533,10 +537,10 @@ mod tests {
         assert_eq!(dcall(daddress, dreq.as_ptr().addr(), 0), REJECT);
         dbacking[0x3c] = 1;
         assert_eq!(layers(&dreq), 0xfff);
-        guest[MODE + PE] = 0;
+        guest[*MODE + PE] = 0;
         assert_eq!(dcall(daddress, dreq.as_ptr().addr(), 0), STOCK);
         assert_eq!(layers(&dreq), 0xfff, "mode off: stock keeps the original request");
-        guest[MODE + PE] = 1;
+        guest[*MODE + PE] = 1;
         assert_eq!(dcall(daddress, dreq.as_ptr().addr(), 0), STOCK); // normalized, stock replays
         assert_eq!(layers(&dreq), 1);
         dreq[8..12].copy_from_slice(&0xfffu32.to_le_bytes());

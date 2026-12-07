@@ -20,9 +20,10 @@ use anyhow::{Context, Result, ensure};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
-const LEGACY_EFFECTS: [usize; 3] = [0x0af1_9b58, 0x0af1_9b60, 0x0af1_9b68];
-const MAP_READY: usize = 0x0af1_9d30;
-const DEFAULT_VERTEX: u32 = 0x0e7b_b878;
+static LEGACY_EFFECTS: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| [(sv_core::sym!("RetailUiMapEffect") + 0x10000), (sv_core::sym!("RetailMinimapEffect") + 0x10000), (sv_core::sym!("RetailMinimapInteriorEffect") + 0x10000)]);
+static MAP_READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoMapReadyByte") + 0x10000);
+static DEFAULT_VERTEX: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("RetailImRectangleVertexRecipeOwner") as u32);
 const DEFAULT_VERTEX_WORDS: &[u32] = &[0x0000_0300, 0x6001_8e06, 0x7002_0807];
 const MESH_PRIMITIVES: u32 = 0x000b_00b0;
 
@@ -139,7 +140,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_warmup(image: *con
         }) {
             return Ok(0);
         }
-        ensure!(unsafe { image.add(MAP_READY).read() } == 0, "map startup already complete");
+        ensure!(unsafe { image.add(*MAP_READY).read() } == 0, "map startup already complete");
         let states = map_states()?;
         let mut published = WARMUP.lock().ok().context("map warmup lock poisoned")?;
         if let Some(previous) = &*published {
@@ -158,20 +159,20 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_warmup(image: *con
         let mesh = |ready: &EffectReadiness, name, row| unsafe {
             select_technique_row(image, ready, name, row)
         };
-        let selector = |offset: usize| match unsafe { image.add(0x0af1_9b00 + offset).read() } {
+        let selector = |offset: usize| match unsafe { image.add((sv_core::sym!("MapWarmupAddress0AF09B00") + 0x10000) + offset).read() } {
             0xff => None,
             selector => Some(selector),
         };
         let map_color = |offset: u32| {
             states
-                .color(0x0af0_9b00 + offset)
+                .color(sv_core::sym!("MapWarmupAddress0AF09B00") as u32 + offset)
                 .copied()
                 .map(Color::Map)
                 .context("missing map color key")
         };
         let map_depth = |offset: u32| {
             states
-                .depth_stencil(0x0af0_9b00 + offset)
+                .depth_stencil(sv_core::sym!("MapWarmupAddress0AF09B00") as u32 + offset)
                 .copied()
                 .map(Depth::Map)
                 .context("missing map depth/stencil key")
@@ -278,7 +279,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_warmup(image: *con
 
 
 fn registered_vertex() -> Result<usize> {
-    archive_services::registered_vertex(DEFAULT_VERTEX, DEFAULT_VERTEX_WORDS)
+    archive_services::registered_vertex(*DEFAULT_VERTEX, DEFAULT_VERTEX_WORDS)
 }
 
 impl MapWarmupCache {

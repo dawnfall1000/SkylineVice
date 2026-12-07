@@ -8,9 +8,9 @@ use ash::{Device, Instance, vk};
 use crate::vk_device::with_startup_device;
 
 const SHIFT: usize = 0x10000;
-const DEST: u32 = 0x08b893fd;
-const SOURCE: u32 = 0x08b89432;
-const CLOSE: u32 = 0x06288274;
+static DEST: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180HairKeyBanksCreateSite2") as u32);
+static SOURCE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180HairKeyBanksCreateSite3") as u32);
+static CLOSE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180HairKeyBanksClose") as u32);
 const STOCK: usize = 1;
 const REJECT: usize = 2;
 const ROW_BYTES: u32 = 64 * 4;
@@ -27,38 +27,38 @@ struct Recipe {
     vk_format: vk::Format,
 }
 
-const BANKS: [Recipe; 3] = [
+static BANKS: std::sync::LazyLock<[Recipe; 3]> = std::sync::LazyLock::new(|| [
     Recipe {
-        owner: 0x0e676418,
-        parent: 0x08b89618,
-        map: 0x0626e8ac,
-        copy: 0x06f6a05d,
-        release: [0x064debd8, 0x064debbc],
+        owner: sv_core::sym!("Row180HairKeyBanksAddress0E676418"),
+        parent: sv_core::sym!("Row180HairKeyBanksAddress08B89618"),
+        map: sv_core::sym!("Row180HairKeyBanksMapSite5") as u32,
+        copy: sv_core::sym!("Row180HairKeyBanksCopySite8") as u32,
+        release: [sv_core::sym!("Row180HairKeyBanksReleaseSite11") as u32, sv_core::sym!("Row180HairKeyBanksReleaseSite10") as u32],
         height: 150,
         format: 0x1d,
         vk_format: vk::Format::R8G8B8A8_SRGB,
     },
     Recipe {
-        owner: 0x0e676480,
-        parent: 0x08b8962e,
-        map: 0x0626e7e1,
-        copy: 0x06f6a04e,
-        release: [0x064dec38, 0x064dec1c],
+        owner: sv_core::sym!("Row180HairKeyBanksAddress0E676480"),
+        parent: sv_core::sym!("Row180HairKeyBanksAddress08B8962E"),
+        map: sv_core::sym!("Row180HairKeyBanksMapSite4") as u32,
+        copy: sv_core::sym!("Row180HairKeyBanksCopySite7") as u32,
+        release: [sv_core::sym!("Row180HairKeyBanksReleaseSite13") as u32, sv_core::sym!("Row180HairKeyBanksReleaseSite12") as u32],
         height: 128,
         format: 0x1c,
         vk_format: vk::Format::R8G8B8A8_UNORM,
     },
     Recipe {
-        owner: 0x0e6764e8,
-        parent: 0x08b89644,
-        map: 0x0626e977,
-        copy: 0x06f6a06c,
-        release: [0x064dec98, 0x064dec7c],
+        owner: sv_core::sym!("Row180HairKeyBanksAddress0E6764E8"),
+        parent: sv_core::sym!("Row180HairGlobalBuffersAnchorsAnchor65"),
+        map: sv_core::sym!("Row180HairKeyBanksMapSite6") as u32,
+        copy: sv_core::sym!("Row180HairKeyBanksCopySite9") as u32,
+        release: [sv_core::sym!("Row180HairKeyBanksReleaseSite15") as u32, sv_core::sym!("Row180HairKeyBanksReleaseSite14") as u32],
         height: 320,
         format: 0x29,
         vk_format: vk::Format::R32_SFLOAT,
     },
-];
+]);
 
 fn va(base: usize, elf: usize) -> Option<usize> {
     (base != 0)
@@ -498,7 +498,7 @@ struct Owner {
 static OWNER: Mutex<Option<Owner>> = Mutex::new(None);
 
 fn specify(site: u32, image: usize, owner: usize, caller: usize) -> Option<usize> {
-    if !matches!(site, DEST | SOURCE) {
+    if ![*DEST, *SOURCE].contains(&site) {
         return None;
     }
     BANKS.iter().position(|bank| {
@@ -541,7 +541,7 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_create(
         return REJECT;
     }
     let slot = &mut state.slots[i];
-    let recipe = BANKS[i];
+    let recipe = (*BANKS)[i];
     let expected = [
         64,
         0,
@@ -562,10 +562,10 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_create(
         return REJECT;
     }
     let guest = unsafe { [get::<usize>(owner, 0), get::<usize>(owner, 8)] };
-    if prior != guest[usize::from(site == SOURCE)] {
+    if prior != guest[usize::from(site == *SOURCE)] {
         return REJECT;
     }
-    if site == DEST {
+    if site == *DEST {
         if slot.pending.is_some()
             || slot.stock_sequence
             || slot.active.as_ref().is_some_and(|g| g.leased)
@@ -658,7 +658,7 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_map(
         return 3;
     };
     let slot = &mut state.slots[i];
-    if BANKS[i].map != site {
+    if (*BANKS)[i].map != site {
         return if slot.owns() { REJECT } else { 3 };
     }
     if slot.pending.is_some() {
@@ -693,7 +693,7 @@ pub unsafe extern "sysv64" fn skylinevice_hair_key_map(
 /// stock clear stores execute in stock order before any lease is released.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_hair_key_close(image: usize, site: u32) -> usize {
-    if site != CLOSE {
+    if site != *CLOSE {
         return 0;
     }
     let Ok(mut guard) = OWNER.lock() else {
