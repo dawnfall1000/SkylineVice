@@ -557,8 +557,8 @@ def build_child_begin(base, op, iat):
     t = _Thunk(base, va + SHIFT, original, {"begin": iat})
     t.emit("4883bba09b000000")              # live command context: stock
     t.rel("0f85", "stock")
-    t.emit("4883bb5802000000")              # mixed contexts would fault in stock
-    t.rel("0f85", "reject")
+    # r78: [HAL+258] is the CPU MatrixState of an initialised HAL (InitHAL), not a
+    # second console context; the begin windows read only +9BA0.
     t.rel("488d05", caller + SHIFT)
     t.emit("48394508")                      # exact frame of this begin
     t.rel("0f85", "reject")
@@ -651,8 +651,7 @@ def build_viewport_draw_frontier(base, end_draw_iat=None):
         t.rel("0f85", "stock")
         t.emit("4883bba09b000000")              # live command context: stock
         t.rel("0f85", "stock")
-        t.emit("4883bb5802000000")              # mixed null-command path: guarded
-        t.rel("0f85", "reject")
+        # r78: [HAL+258] is the MatrixState of a live HAL; the flush reads only +9BA0.
         # (image, flush RBP, HAL = RBX, ring slot = R15, original GPR spill).
         t.emit(_move("rsi", "rbp") + _move("rdx", "rbx") + _move("rcx", "r15"))
         t.emit("4c8b842400020000")
