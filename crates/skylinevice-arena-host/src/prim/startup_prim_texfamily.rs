@@ -32,6 +32,7 @@ pub(crate) const WHICH_DEPTH_VIEW: u32 = 2; // 01BCA250
 pub(crate) const WHICH_STATE_BLOCK: u32 = 3; // 01BCB3A0
 pub(crate) const WHICH_AUX_COLOR_VIEW: u32 = 4; // 01BC71C0
 pub(crate) const WHICH_TEXTURE_BACKING: u32 = 5; // 01BCBCD0
+const WHICH_STANDALONE_COLOR_BODY: u32 = 8; // 08517340
 const WHICH_NORMALIZED_VIEW: u32 = 7; // 01BCADB0 (pool sink 01BCAE60)
 pub(crate) const WHICH_COLOR_BACKING: u32 = 6; // 01BC7E10
 
@@ -427,6 +428,8 @@ pub(crate) struct NativeImage {
     /// Applied to sampled views only.
     pub swizzle: vk::ComponentMapping,
     views: Mutex<Vec<vk::ImageView>>,
+    // Created before replacing the old generation. `views` owns the handle.
+    standalone_color_view: Option<vk::ImageView>,
     placement: Option<BorrowedPlacement>,
     /// Externally owned image (r53-z1 engine default slots): the lease keeps the owner's image,
     /// memory and sampled view alive; this record only destroys views it created itself.
@@ -629,6 +632,78 @@ pub(crate) fn register_initial_upload(upload: InitialUpload) {
 
 const CURVE_TABLE_RETURN: usize = 0x03C5_847E;
 
+// WindNew initialisation at 032A3F10. These are the immediate backing returns, not the
+// also-gated 032A46A4 tag-2 planner (040D4180), which has a different lifetime contract.
+// First three sites run twice (r14 = 0, 1); 433B/45C0 are flag 0x02, 4784/485D flag 0x20.
+fn wind_volume_format(ret: usize) -> Option<(u8, bool)> {
+    Some(match ret {
+        0x032A_4248 | 0x032A_4931 | 0x032A_4784 | 0x032A_485D => (0x0a, true),
+        0x032A_433B => (0x2a, false),
+        0x032A_4425 => (0x36, false),
+        0x032A_45C0 => (0x3d, false),
+        _ => return None,
+    })
+}
+
+/// The producer writes its rounded grid dimensions at 032A4090..032A40AD,
+/// allocates and zeros W*H*D*8 bytes at 032A412F..032A41AB, and describes exactly
+/// that span at 032A41BF..032A41E7. It passes no alternate rows or borrowed storage.
+/// Stock derives source pitches from the description at 02253D90 (kind-3 arm
+/// 022540C0 reads desc+4 as Z). The format table cell 09E8DC64 is 64 bits/texel;
+/// for this block-1 case 01BCDDEA..01BCDE41 pass the linear row and row*height
+/// strides into the swizzle copy. Thus row=W*8, slice=row*H (512/32768 bytes for
+/// the observed grid), extent depth=D, one mip and *one* array layer. 032A49A9
+/// frees the shared CPU seed only after all of its uses. At 032A42AF/032A42B4
+/// the immediate 01BC9780 consumer constructs and publishes the full view as
+/// type 10 (its kind-3 switch), not a request for D individual layers. The later
+/// 0023C11F/0023C164 state-bookkeeping access is gated by a legacy registry ID;
+/// do not fill that ID with a Vulkan handle.
+unsafe fn wind_volume_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
+    let Some((format, allows_seed)) = wind_volume_format(ret) else {
+        return Seed::Refused("not-a-wind-volume-return");
+    };
+    let d = unsafe { read_desc(a.desc) };
+    if a.tag != 0 || a.a3 != 1 || a.flags != 0x88 || a.init_a5 != 0
+        || d.kind != 3 || d.fmt != format || d.tile != 0xff || d.samples != 0
+        || d.mips != 1 || d.f11 != 0 || d.f13 != 0
+        || !(1..=0x4000).contains(&d.w) || !(1..=0x4000).contains(&d.h)
+        || !(1..=0x2000).contains(&d.cnt) || (a.cfg != 0 && !allows_seed)
+    {
+        return Seed::Refused("wind-volume-description-or-flags");
+    }
+    if a.cfg == 0 {
+        return Seed::Empty; // stock TLS-disabled lane or an intentionally unseeded sibling
+    }
+    let [source, len, borrowed, span]: [u64; 4] = unsafe {
+        [rd(a.cfg), rd(a.cfg + 8), rd(a.cfg + 16), rd(a.cfg + 24)]
+    };
+    if borrowed != 0 || span != 0 || unsafe { rd::<u32>(a.cfg + 32) != 0 || rd::<u8>(a.cfg + 36) != 0 } {
+        return Seed::Refused("wind-volume-cfg-has-non-seed-fields");
+    }
+    let table_entry: u32 = unsafe { rd(g(image, FORMAT_BITS) + 4 * (usize::from(format) - 1)) };
+    let Some(mapped) = engine_format_to_vk_mapped(format, 0) else {
+        return Seed::Refused("wind-volume-format-unmapped");
+    };
+    let bpe = bytes_per_element(format, table_entry);
+    if bpe != 8 || mapped.bytes_per_block != 8 || mapped.block_extent.width != 1
+        || mapped.block_extent.height != 1 || mapped.block_extent.depth != 1
+    {
+        return Seed::Refused("wind-volume-format-not-eight-byte-texels");
+    }
+    let row_pitch = u64::from(d.w) * u64::from(bpe);
+    let slice_pitch = row_pitch * u64::from(d.h);
+    let total = slice_pitch * u64::from(d.cnt);
+    if len != total || (source as usize).checked_add(total as usize).is_none() {
+        return Seed::Refused("wind-volume-source-not-exact-packed-span");
+    }
+    if source == 0 {
+        Seed::Empty // 01BCDAF3 skips copy on a null source, including on the second loop lane
+    } else {
+        Seed::Pixels((source as usize, total as usize))
+    }
+}
+
+
 /// CPU initial-data contract of `ConfigureRetailTextureBackingAndLayout` (`01BCC4E0`), as every
 /// seeding producer fills it: `cfg+0` source, `cfg+8` byte length, `cfg+0x10/+0x18` (borrowed
 /// storage address/span) zero, and the tail words `cfg+0x20` (dword) / `cfg+0x24` (byte) zero.
@@ -676,7 +751,7 @@ fn seed_contract(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
     Seed::Pixels((source as usize, len as usize))
 }
 
-unsafe fn cpu_seed(image: usize, a: &BackingArgs) -> Seed {
+unsafe fn cpu_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
     if a.cfg == 0 {
         return Seed::Empty;
     }
@@ -684,8 +759,37 @@ unsafe fn cpu_seed(image: usize, a: &BackingArgs) -> Seed {
         let d = read_desc(a.desc);
         let cfg = [rd(a.cfg), rd(a.cfg + 8), rd(a.cfg + 0x10), rd(a.cfg + 0x18), rd(a.cfg + 0x20)];
         let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
-        seed_contract(&d, cfg, table_entry)
+        let seed = seed_contract(&d, cfg, table_entry);
+        if ret == 0x0652_5D08 && is_block_compressed(d.fmt) {
+            return dictionary_square_bc_seed(&d, cfg, table_entry);
+        }
+        seed
     }
+}
+
+/// `06525C2D..06525CC4`: the dictionary square fallback zeroes exactly
+/// `side² * (selector_stride_bits >> 3)` bytes before initializing mip 0.
+/// The zero bytes need no row repack, but never read outside that span.
+fn dictionary_square_bc_seed(d: &Desc, cfg: [u64; 5], table_entry: u32) -> Seed {
+    let [source, len, borrowed, span, tail] = cfg;
+    if borrowed != 0 || span != 0 || tail & 0xFF_FFFF_FFFF != 0
+        || d.w == 0 || d.w != d.h || d.kind != 1 || d.mips != 1 || d.cnt != 1 || d.samples != 0
+    {
+        return Seed::Refused("dictionary-square-bc-description-or-cfg");
+    }
+    let side = u64::from(d.w);
+    let expected = side * side * u64::from(table_entry >> 3);
+    if len != expected || (source as usize).checked_add(len as usize).is_none() {
+        return Seed::Refused("dictionary-square-bc-source-span");
+    }
+    if source == 0 {
+        return Seed::Empty; // same null-source copy gate as stock
+    }
+    let tight = side.div_ceil(4).pow(2) * u64::from(bytes_per_element(d.fmt, table_entry));
+    if tight == 0 || tight > len {
+        return Seed::Refused("dictionary-square-bc-zero-span-too-small");
+    }
+    Seed::Pixels((source as usize, tight as usize))
 }
 
 #[cfg(test)]
@@ -706,6 +810,43 @@ mod seed_contract_tests {
         assert_eq!(seed_contract(&ONE, [0, 4, 0, 0, 0], 32), Seed::Empty);
         assert_eq!(seed_contract(&Desc { mips: 2, w: 2, h: 2, ..ONE }, [0x1000, 20, 0, 0, 0], 32),
             Seed::Refused("seed-not-single-2d-subresource"));
+    }
+
+    // w2-20: no return-specific texture override. Exercise the same shared
+    // seed/empty and image/view shape gates as the primitive entry.
+    #[test]
+    fn row181_river_and_ped_are_generic_texfamily_shapes() {
+        let packed = Desc { w: 256, h: 256, fmt: 0x18, ..ONE };
+        let cases = [
+            (0x0299_DC94, ONE, [0x1000, 4, 0, 0, 0], Seed::Pixels((0x1000, 4))),
+            (0x029A_36DE, ONE, [0x2000, 4, 0, 0, 0], Seed::Pixels((0x2000, 4))),
+            (0x0386_7212, packed, [0; 5], Seed::Empty),
+        ];
+        let image = 0x1000_0000;
+        for (ret, desc, cfg, expect) in cases {
+            assert!(return_admitted(image, image + PE + ret), "{ret:08X}");
+            assert!(desc_valid(&desc));
+            assert_eq!(seed_contract(&desc, cfg, 32), expect);
+        }
+        assert_eq!(engine_format_to_vk_mapped(packed.fmt, 0).unwrap().format,
+                   vk::Format::A2B10G10R10_UNORM_PACK32);
+        // 03867246: 09AB0C60 seeds {2, 0, 15, 0}; 03867232/39
+        // set the layer count and clear the format/type overrides.
+        let mut req = ViewReq { w0: 2, first_mip: 0, mips: 15, first_layer: 0,
+            layers: 0xfff, w5: 0, b24: 0, ty: 0, fmt: 0 };
+        assert_eq!(vk_view_type(view_type_kind(&packed, req.ty).0), Some(vk::ImageViewType::TYPE_2D));
+        assert_eq!(normalize_view_request(&packed, &mut req), (u32::MAX, u16::MAX));
+        assert_eq!((req.first_mip, req.mips, req.first_layer, req.layers, req.fmt), (0, 1, 0, 1, 0x18));
+    }
+
+    #[test]
+    fn dictionary_square_bc_uses_only_the_zero_filled_span() {
+        let d = Desc { w: 16, h: 16, fmt: 0x4a, ..ONE };
+        assert_eq!(dictionary_square_bc_seed(&d, [0x1000, 256, 0, 0, 0], 8), Seed::Pixels((0x1000, 256)));
+        let d = Desc { w: 5, h: 5, ..d };
+        assert_eq!(dictionary_square_bc_seed(&d, [0x1000, 25, 0, 0, 0], 8), Seed::Refused("dictionary-square-bc-zero-span-too-small"));
+        let d = Desc { fmt: 0x47, ..d };
+        assert_eq!(dictionary_square_bc_seed(&d, [0; 5], 4), Seed::Empty);
     }
 
     #[test]
@@ -863,7 +1004,7 @@ fn find_memory_type(inst: &Instance, phys: vk::PhysicalDevice, bits: u32) -> Res
 
 /// Native image for an engine description. Format features are queried; missing features take the
 /// stock path (`Ok(None)`), never a default.
-fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
+fn make_image(d: &Desc, standalone_color: bool) -> Result<Option<NativeImage>> {
     if d.samples != 0 || d.kind > 3 || d.mips == 0 {
         return Ok(None);
     }
@@ -912,6 +1053,9 @@ fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
                 usage |= vk::ImageUsageFlags::STORAGE;
             }
         }
+        if standalone_color && !usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+            return Ok(None);
+        }
         let image_type = match d.kind {
             0 => vk::ImageType::TYPE_1D,
             3 => vk::ImageType::TYPE_3D,
@@ -949,15 +1093,17 @@ fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
         });
         let memory = match alloc {
             Ok(m) => m,
-            Err(_) => {
+            Err(error) => {
                 dev.destroy_image(image, None);
-                return Ok(None);
+                // The exact standalone owner distinguishes Vulkan exhaustion
+                // (original null continuation) from an unsupported recipe.
+                return if standalone_color { Err(error) } else { Ok(None) };
             }
         };
-        if let Err(e) = dev.bind_image_memory(image, memory, 0) {
+        if let Err(error) = dev.bind_image_memory(image, memory, 0) {
             dev.destroy_image(image, None);
             dev.free_memory(memory, None);
-            bail!("bind image memory: {e}");
+            return Err(anyhow::Error::new(error).context("bind image memory"));
         }
         Ok(Some(NativeImage {
             dev: dev.clone(),
@@ -971,6 +1117,7 @@ fn make_image(d: &Desc) -> Result<Option<NativeImage>> {
             usage,
             swizzle,
             views: Mutex::new(Vec::new()),
+            standalone_color_view: None,
             placement: None,
             borrowed: None,
         }))
@@ -990,7 +1137,7 @@ fn vk_view_type(ty: u8) -> Option<vk::ImageViewType> {
     })
 }
 
-fn make_view(img: &Arc<NativeImage>, r: ViewRange, role: Role, fmt_override: Option<vk::Format>) -> Result<Option<(vk::ImageView, ViewRange)>> {
+fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<vk::Format>) -> Result<Option<(vk::ImageView, ViewRange)>> {
     let format = fmt_override.unwrap_or(img.format);
     if format != img.format {
         return Ok(None); // reinterpreting views need MUTABLE_FORMAT; not proven for any caller
@@ -1137,6 +1284,7 @@ struct Prepared {
 /// sampled view (flag 8). `None` = take stock (stock returns NULL, or the input is not lowered).
 unsafe fn prepare_backing(
     image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, placement: Option<BorrowedPlacement>,
+    standalone_color: bool,
 ) -> Result<Option<Prepared>> {
     unsafe {
         // Nonempty cfg is never treated as an empty image for an unknown caller.
@@ -1155,8 +1303,13 @@ unsafe fn prepare_backing(
         let (Some(elements), true) = (linear_elements(&d), d.fmt != 0 && bpe != 0) else {
             return Ok(None);
         };
-        let Some(mut native) = make_image(&d)? else { return Ok(None) };
+        let Some(mut native) = make_image(&d, standalone_color)? else { return Ok(None) };
         native.placement = placement;
+        if standalone_color {
+            let Some((view, _)) = make_view(&native, standalone_color_range(), Role::ColorAttachment, None)?
+            else { return Ok(None) };
+            native.standalone_color_view = Some(view);
+        }
         let native = Arc::new(native);
         // Inline sampled view (flag 8): validated and created before any guest write.
         let mut aux: Option<(Role, vk::ImageView, ViewRange, u8)> = None;
@@ -1231,17 +1384,18 @@ unsafe fn create_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> 
 unsafe fn build_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<(u32, usize)> {
     unsafe {
         if a.existing != 0 {
-            return rebuild_backing(image, a, pixels);
+            return rebuild_backing(image, a, pixels, false);
         }
-        build_fresh_backing(image, a, pixels, None)
+        build_fresh_backing(image, a, pixels, None, false)
     }
 }
 
 unsafe fn build_fresh_backing(
     image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, placement: Option<BorrowedPlacement>,
+    standalone_color: bool,
 ) -> Result<(u32, usize)> {
     unsafe {
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, placement)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, placement, standalone_color)? else { return Ok((STOCK, 0)) };
         let size = 96 + if a.flags & 8 != 0 { 32 } else { 0 };
         let Some(p) = engine_alloc(image, size, 8) else {
             if pixels.is_some() {
@@ -1249,7 +1403,8 @@ unsafe fn build_fresh_backing(
                     retire(image, 0, native.image); // upload submitted, shell not published
                 }
             }
-            return Ok((STOCK, 0));
+            // Nothing has been published: the standalone wrapper handles NULL.
+            return Ok((if standalone_color { DONE } else { STOCK }, 0));
         };
         std::ptr::write_bytes(p as *mut u8, 0, size);
         wr::<u64>(p, g(image, VT_BACKING) as u64);
@@ -1378,6 +1533,7 @@ pub(crate) unsafe fn register_borrowed_inline_backing(
             usage: b.usage,
             swizzle: vk::ComponentMapping::default(),
             views: Mutex::new(Vec::new()),
+            standalone_color_view: None,
             placement: None,
             borrowed: Some(b.keep),
         });
@@ -1453,10 +1609,12 @@ pub(crate) fn records_with_token(image: usize, mut pred: impl FnMut(usize) -> bo
 /// image lives until the last lease drops. Anything not native (legacy backing, foreign inline view)
 /// or not lowered takes stock before any guest write, so stock still owns its failure paths.
 unsafe fn reinit_backing(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
-    unsafe { rebuild_backing(image, a, None) }
+    unsafe { rebuild_backing(image, a, None, false) }
 }
 
-unsafe fn rebuild_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixels>) -> Result<(u32, usize)> {
+unsafe fn rebuild_backing(
+    image: usize, a: &BackingArgs, pixels: Option<CpuPixels>, standalone_color: bool,
+) -> Result<(u32, usize)> {
     unsafe {
         let p = a.existing;
         let Some(old) = resolve_backing(image, p) else { return Ok((STOCK, 0)) };
@@ -1470,7 +1628,7 @@ unsafe fn rebuild_backing(image: usize, a: &BackingArgs, pixels: Option<CpuPixel
         if a.flags & 8 != 0 && inline == 0 {
             return Ok((STOCK, 0)); // stock dereferences the missing inline view; keep its behaviour
         }
-        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, None)? else { return Ok((STOCK, 0)) };
+        let Some(Prepared { d, native, aux, elements, bpe }) = prepare_backing(image, a, pixels, None, standalone_color)? else { return Ok((STOCK, 0)) };
         let refs: u16 = rd(p + 70);
         write_entry_fields(p, a, elements, bpe);
         wr::<u16>(p + 70, refs);
@@ -1608,11 +1766,55 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
         let scale = if matches!(vt, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) { 6 } else { 1 };
         let (fl, nl) = if vt == vk::ImageViewType::TYPE_3D { (0, 1) } else { (work.first_layer * scale, work.layers.max(1) * scale) };
         let r = ViewRange { view_type: vt, first_mip: work.first_mip, mips: work.mips.max(1), first_layer: fl, layers: nl };
-        let Some((view, range)) = make_view(&bk.image, r, Role::Sampled, fmt_override)? else { return Ok((STOCK, 0)) };
+        let mut write_normalized_request = || {
+            req = work;
+            write_req(req_p, &req);
+            if write_type && req.ty == 0 {
+                wr::<u8>(req_p + 25, ty);
+            }
+        };
+        let (view, range) = match make_view(&bk.image, r, Role::Sampled, fmt_override) {
+            Ok(Some(view)) => view,
+            Ok(None) => return Ok((STOCK, 0)),
+            // w2-01: an exhausted native descriptor takes the same null path
+            // as 01BC9E64 / 01BCA5F5's free branch. The stock constructor had
+            // already normalized the request and consumed any prior record.
+            Err(ref e) if matches!(e.downcast_ref::<vk::Result>().copied(),
+                Some(vk::Result::ERROR_OUT_OF_HOST_MEMORY | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
+                    | vk::Result::ERROR_TOO_MANY_OBJECTS)) => {
+                write_normalized_request();
+                if existing != 0 {
+                    retire_record(image, existing);
+                    wr::<usize>(existing + 8, backing);
+                    wr::<u64>(existing + 24, 0);
+                    if write_type {
+                        // 01BC9E64: RetailTlsAllocatorFree(record, 32).
+                        let free: unsafe extern "sysv64" fn(usize, usize) =
+                            std::mem::transmute(g(image, 0x003A_4CA0));
+                        free(existing, 32);
+                    } else {
+                        // 01BCAAD2: the sampled record's deleting destructor.
+                        let destroy: unsafe extern "sysv64" fn(usize) =
+                            std::mem::transmute(rd::<usize>(g(image, vt_elf) + 8));
+                        destroy(existing);
+                    }
+                }
+                return Ok((DONE, 0));
+            }
+            Err(e) => return Err(e),
+        };
         let rec = if existing != 0 {
             existing
         } else {
-            let Some(rec) = engine_alloc(image, 32, 16) else { return Ok((STOCK, 0)) };
+            let Some(rec) = engine_alloc(image, 32, 16) else {
+                // No guest record was allocated (do not enter the console body).
+                let mut views = bk.image.views.lock().unwrap();
+                if let Some(i) = views.iter().position(|&v| v == view) {
+                    views.swap_remove(i);
+                    bk.image.dev.destroy_image_view(view, None);
+                }
+                return Ok((DONE, 0));
+            };
             wr::<u64>(rec, g(image, vt_elf) as u64);
             wr::<u64>(rec + 8, 0);
             wr::<u16>(rec + 16, if write_type { 788 } else { 532 }); // stock seeds 0x0314 / 0x0214
@@ -1621,12 +1823,7 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
             wr::<u64>(rec + 24, 0);
             rec
         };
-        // stock writes the mutated (clamped) request back
-        req = work;
-        write_req(req_p, &req);
-        if write_type && req.ty == 0 {
-            wr::<u8>(req_p + 25, ty); // 01BC9780 stores the inferred dimension in the request
-        }
+        write_normalized_request();
         wr::<u64>(rec + 8, backing as u64);
         wr::<u8>(rec + 16, (16 * ty) | k4);
         wr::<u32>(rec + 18, lo);
@@ -1879,6 +2076,111 @@ unsafe fn root_record(image: usize, a: &BackingArgs, key: u32) -> Result<(u32, u
     }
 }
 
+// ---------------------------------------------------------------- C16 standalone colour
+const STANDALONE_BACKING_RETURN: usize = 0x0386_A788;
+const STANDALONE_AUX_RETURN: usize = 0x0386_A7B9;
+const STANDALONE_BODY_RETURN: usize = 0x01BC_7318;
+
+// 0386A690's colour arm calls the backing factory with entry RSP=RBP-0x78.
+// The return to 02F2DB00 is therefore at entry RSP+0x80, not an argument.
+// From the same frame RBX's prior comes from the live publication cell.
+unsafe fn standalone_cell(image: usize, frame: *mut u64) -> Option<(usize, u8)> {
+    if unsafe { arg(frame, F_STACK - 1) } as usize != g(image, STANDALONE_BACKING_RETURN) {
+        return None;
+    }
+    let outer = (unsafe { arg(frame, F_STACK - 1 + 0x80 / 8) } as usize).checked_sub(g(image, 0))?;
+    match outer {
+        0x02F2_DE3A => Some((g(image, 0x0BE8_5BD0), 0x56)),
+        0x02F2_DE83 => Some((g(image, 0x0BE8_5BD8), 0x38)),
+        _ => None,
+    }
+}
+
+fn standalone_color_range() -> ViewRange {
+    ViewRange { view_type: vk::ImageViewType::TYPE_2D, first_mip: 0, mips: 1, first_layer: 0, layers: 1 }
+}
+
+// NULL makes 0386A78F take the original 0386A9DC error branch; the outer
+// producer then overwrites the cell. Drop only its reference to a prior
+// wrapper. Other guest refs and in-flight native leases retain their backing.
+unsafe fn standalone_null(image: usize, prior: usize) -> (u32, usize) {
+    if prior != 0 {
+        let release: unsafe extern "sysv64" fn(usize) -> u32 =
+            unsafe { std::mem::transmute(g(image, 0x039C_ED50)) };
+        unsafe { release(prior) };
+    }
+    (DONE, 0)
+}
+
+unsafe fn standalone_backing(image: usize, cell: usize, fmt: u8, a: &BackingArgs) -> (u32, usize) {
+    unsafe {
+        let d = read_desc(a.desc);
+        let prior: usize = rd(cell);
+        if a.tag != 0 || a.a3 != 1 || a.flags != 0x28 || a.init_a5 != 0 || a.plus76 != 2
+            || a.cfg != 0 || a.ptr32 != 0 || a.clear == 0
+            || d != (Desc { fmt, cnt: 1, kind: 1, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 3, ..d })
+            || (prior == 0 && a.existing != 0)
+            || (prior != 0 && (rd::<usize>(prior) != g(image, VT_COLOR)
+                || a.existing == 0 || rd::<usize>(prior + 8) != a.existing))
+        {
+            return (refuse(WHICH_COLOR_BACKING, STANDALONE_BACKING_RETURN, "standalone-input",
+                format_args!("format={fmt:#x} desc={d:?} prior={prior:#x}")), 0);
+        }
+        if !desc_valid(&d) {
+            return standalone_null(image, prior); // same null as 01BC8270; no allocation
+        }
+        let result = if a.existing == 0 {
+            build_fresh_backing(image, a, None, None, true)
+        } else {
+            rebuild_backing(image, a, None, true)
+        };
+        match result {
+            Ok((DONE, backing)) => (DONE, backing),
+            Err(error) if matches!(error.downcast_ref::<vk::Result>().copied(),
+                Some(vk::Result::ERROR_OUT_OF_HOST_MEMORY | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
+                    | vk::Result::ERROR_TOO_MANY_OBJECTS)) =>
+            {
+                eprintln!("texfamily standalone {fmt:#x} allocation: {error:#}");
+                standalone_null(image, prior)
+            }
+            other => (refuse(WHICH_COLOR_BACKING, STANDALONE_BACKING_RETURN, "standalone-backing",
+                format_args!("format={fmt:#x} {other:?}")), 0),
+        }
+    }
+}
+
+// Keep 01BC71C0's stock CPU wrapper allocation, refcounts, normalization and
+// return. 08517340 only fills its console descriptor body; replace that body
+// with the prepared view on the same backing generation.
+unsafe fn standalone_color_body(image: usize, frame: *mut u64) -> u32 {
+    unsafe {
+        let rec = arg(frame, F_RDI) as usize;
+        if rec == 0 {
+            return STOCK;
+        }
+        let backing = rd::<usize>(rec + 8);
+        let Some(bk) = resolve_backing(image, backing) else { return STOCK };
+        let Some(view) = bk.image.standalone_color_view else { return STOCK };
+        let req = arg(frame, F_RSI) as usize;
+        if arg(frame, F_STACK - 1) as usize != g(image, STANDALONE_BODY_RETURN)
+            || rd::<usize>(rec) != g(image, VT_COLOR) || req == 0
+            || [rd::<u32>(req), rd::<u32>(req + 4), rd::<u32>(req + 8)] != [0, 0, 1]
+            || rd::<u8>(req + 12) != bk.desc.fmt
+        {
+            return refuse(WHICH_STANDALONE_COLOR_BODY, STANDALONE_BODY_RETURN, "standalone-view-request",
+                format_args!("record={rec:#x} backing={backing:#x}"));
+        }
+        let token = new_token(Role::ColorAttachment, backing, rec, view, bk.generation);
+        std::ptr::write_bytes((rec + 32) as *mut u8, 0, 1056 - 32);
+        wr::<usize>(rec + 32, &*token as *const Token as usize);
+        with_bank(image, |b| b.records.insert(rec, Record {
+            role: Role::ColorAttachment, backing, view, image: bk.image.clone(),
+            range: standalone_color_range(), token,
+        }));
+        DONE // 01BC7318 returns the stock wrapper in R14, not the helper's RAX
+    }
+}
+
 // ---------------------------------------------------------------- hook entry
 unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
     unsafe { *frame.add(i) }
@@ -1899,9 +2201,11 @@ const EXISTING_ARM_RETURNS: &[u32] = &[
     0x01BC4CFD, 0x01BC4D95, 0x01BC5E6F, 0x01BC6013, 0x01BC74B5, 0x01BC74FF,
     0x01BC7881, 0x01BC7B38, 0x02993754, 0x029937F5, 0x02993847, 0x02993B0E,
     0x02993F02, 0x02993F61, 0x029A2400, 0x029A24BD, 0x029A2514, 0x029A256F,
-    0x029A25F3, 0x029A2647, 0x02F2E1EF, 0x02F2E2C8, 0x02F2E369, 0x02F2E443,
-    0x02F2E578, 0x02F2E61C, 0x02F2E6C3, 0x02F2E76A, 0x02F2E811, 0x02F2E9F5,
-    0x02F2EAC2, 0x02F2EBF3, 0x02F2EDC7, 0x02F2EE6B, 0x032FEF35, 0x03869A0B,
+    // w2-12: keep the keyed C16 G4 exclusions. The nine immediate key-0 calls
+    // below this bank's G4 guards deliberately replay with the exact return
+    // word, and belong to this shared factory, not to G4's keyed publisher.
+    0x029A25F3, 0x029A2647, 0x02F2E578, 0x02F2E6C3, 0x02F2E76A, 0x02F2E811,
+    0x02F2E9F5, 0x032FEF35, 0x03869A0B,
     0x0386BA4C, 0x0386E991, 0x0408F83B, 0x04091274, 0x041FFD70,
     0x041FFF60, 0x04236D08, 0x04236D39, 0x04236F8A, 0x04237047, 0x042371DC,
     0x04237299, 0x04237438, 0x042374F2, 0x04237DF8, 0x04237E29, 0x04238604,
@@ -1911,6 +2215,47 @@ const EXISTING_ARM_RETURNS: &[u32] = &[
     0x062B7295, 0x062B748D, 0x0643D7C7, 0x0643D851,
     0x0643DA2F, 0x064AE926, 0x064AEAF9, 0x064EF62E, 0x08B89402, 0x08B89437,
 ];
+
+#[cfg(test)]
+mod w2_12 {
+    use super::*;
+
+    // (alias return, backing-factory return, exact root selector). The five
+    // nonzero 01BC6540 roots stay with G4. The last row uses 0386A690, not
+    // 01BC6540; G4 and row 252 own its keyed backing and deferred recipe.
+    const CASCADE_ALIASES: [(usize, usize, u32); 15] = [
+        (0x02F2_E254, 0x02F2_E1EF, 0),
+        (0x02F2_E32D, 0x02F2_E2C8, 0),
+        (0x02F2_E3CE, 0x02F2_E369, 0),
+        (0x02F2_E4A8, 0x02F2_E443, 0),
+        (0x02F2_E5DD, 0x02F2_E578, 0x0047_0046),
+        (0x02F2_E681, 0x02F2_E61C, 0),
+        (0x02F2_E728, 0x02F2_E6C3, 0x0047_0046),
+        (0x02F2_E7CF, 0x02F2_E76A, 0x0047_0046),
+        (0x02F2_E876, 0x02F2_E811, 0x0047_0046),
+        (0x02F2_EA5A, 0x02F2_E9F5, 0x0047_0046),
+        (0x02F2_EB27, 0x02F2_EAC2, 0),
+        (0x02F2_EC58, 0x02F2_EBF3, 0),
+        (0x02F2_EE2C, 0x02F2_EDC7, 0),
+        (0x02F2_EED0, 0x02F2_EE6B, 0),
+        (0x02F2_F293, 0x02F2_F230, 0x0052_0036),
+    ];
+
+    #[test]
+    fn immediate_cascade_roots_are_not_excluded_as_g4_keyed() {
+        let image = 0x400000;
+        assert!(EXISTING_ARM_RETURNS.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(CASCADE_ALIASES.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        for (alias, root, key) in CASCADE_ALIASES {
+            assert!(root < alias);
+            if key != 0x0052_0036 {
+                assert_eq!(return_admitted(image, image + PE + root), key == 0, "alias {alias:08X}");
+            }
+        }
+        assert!(return_admitted(image, image + PE + 0x041D_9F93)); // CPU-seeded water detail
+        assert!(!return_admitted(image, image + PE + 0x08F6_A000)); // foreign thunk return
+    }
+}
 
 /// Admit only retail callers not owned by an existing arm. Host (Rust) or
 /// scene-code thunk return words, e.g. ph_g4's Rust replay of 01BC6540,
@@ -1931,6 +2276,170 @@ pub(crate) fn return_admitted(image: usize, ret: usize) -> bool {
     // ELF text (.elf0) is 0..08F6A000; thunk/host return words are outside.
     elf < 0x08F6_A000 && EXISTING_ARM_RETURNS.binary_search(&(elf as u32)).is_err()
 }
+
+// ---------------------------------------------------------------- w2-08
+#[cfg(test)]
+mod w2_08_tests {
+    use super::*;
+
+    // (alias return, backing/attachment producer return, alias publication offset).
+    // These are provenance assertions, not a return allow-list for 01BC9780.
+    const WATER_VIEWS: &[(u32, u32, usize)] = &[
+        (0x0615_4A71, 0x0615_49F1, 0x160), // immediate
+        (0x0615_4B7B, 0x0615_4AFB, 0x168), // immediate
+        (0x0615_4C44, 0x0615_4BD9, 0x150), // keyed, List10
+        (0x0615_4D05, 0x0615_4C9A, 0x158), // keyed, List10
+        (0x0615_4E88, 0x0615_4E1D, 0x170), // keyed, List10
+        (0x0615_5173, 0x0615_50F3, 0x178), // immediate
+        (0x0615_5286, 0x0615_5206, 0xB198), // immediate
+        (0x0615_53C9, 0x0615_535E, 0x108), // zero key immediate / keyed List10
+        (0x0615_54E8, 0x0615_5467, 0x110), // immediate
+        (0x0615_57BA, 0x0615_5756, 0x138), // keyed, List10, indexed publication
+        (0x0615_5848, 0x0615_56DB, 0x2D210), // immediate
+        (0x0615_5954, 0x0615_58D3, 0x2D218), // immediate
+        (0x0615_5A60, 0x0615_59DF, 0x2D220), // immediate
+        (0x0615_5B28, 0x0615_5ABC, 0x2D228), // keyed, List10
+        (0x0615_5BE0, 0x0615_5B74, 0x2D230), // keyed, List10
+        (0x0615_5EF8, 0x0615_5E71, 0x180), // immediate
+        (0x0615_5FBA, 0x0615_5F4E, 0x188), // keyed, List10
+        (0x0615_610E, 0x0615_60A2, 0xF0), // keyed, List10
+    ];
+
+    #[test]
+    fn water_view_census_keeps_distinct_backings_and_publications() {
+        let mut alias_returns = std::collections::BTreeSet::new();
+        let mut backing_returns = std::collections::BTreeSet::new();
+        let mut publications = std::collections::BTreeSet::new();
+        for &(alias, backing, cell) in WATER_VIEWS {
+            assert!(alias_returns.insert(alias));
+            assert!(backing_returns.insert(backing));
+            assert!(publications.insert(cell));
+            assert!(backing < alias && cell % 8 == 0);
+        }
+        assert_eq!(WATER_VIEWS.len(), 18);
+    }
+
+    #[test]
+    fn water_and_depth_calls_keep_shared_texture_admission() {
+        // Sampled G4 depth (+18h plane mode 1/2), and nonzero-key water roots.
+        // The native views are materialized by row 252; no per-call arm is needed.
+        for ret in [
+            0x0386_99AA, 0x0386_9B2C, // List08 depth/stencil routes
+            0x0615_5756, 0x0615_60A2, // keyed root publication, not alias returns
+            0x0615_49C0, 0x0615_4ACA, 0x0615_50C2, 0x0615_51D5, // standalone backings
+            0x0615_5436, 0x0615_56AA, 0x0615_58A2, 0x0615_59AE, 0x0615_5E40,
+        ] {
+            assert!(return_admitted(0, PE + ret), "w2-08 return {ret:08X}");
+        }
+        // The key bridge uses the same filter as the texfamily entry; check
+        // that it still excludes an unrelated pre-existing G4 Image arm.
+        assert!(!return_admitted(0, PE + 0x0386_9A0B));
+    }
+}
+
+// ---------------------------------------------------------------- r62-s62amb (row-189 census)
+// Package r62-s62amb: row-189 callers that the shared primitives already serve, named with
+// their contract so the census join and this owner agree. No per-callsite arm: every entry
+// below goes through the generic path of its primitive. Static evidence (private IDA copy of
+// retail.i64) and boot receipts are in target/wk-r62-s62amb/handoff.md. ELF VAs throughout.
+//
+// Stage 03C62300 InitAmbientMapSemantics: 03C627DD clears the list root/views, then
+// 03C62844 calls AmbientTypedGridRootsCreate 01BC4E90 (preset dword 0D0B548C). Its
+// stock-free order, observed through 01BC553C in the r60ambient / r61grid / r61wind boots:
+//   01BC6540 key 0 roots 0D0B54E8 / 0D0B54F0 (WxW, 7 layers, fmt 0B, flags 0x88) and
+//   0D0B5500 (fmt 1B, 5 mips) -> `root_record`; 01BCBCD0 0D0B54F8 (W/2, 7 layers, fmt 0B,
+//   cfg 0 = Seed::Empty) -> generic empty image; 01BC6540 key 0x270025 0D0B5508 -> transient
+//   STOCK here, native storage from keyedtarget `root_publish_bridge` at 01BC6691
+//   ("keyedroot_publish ... published" at 01BC51C5).
+//   01BC9780 views: on the native 0D0B54F8 / 0D0B5500 backings -> textureview entry ->
+//   `texture_view_of_native`; on the transient 0D0B5508 backing -> stock CPU record queued in
+//   TransientDeferredViewSlots 0E3D1F10 (no pool: 01BC9911 reaches 01BC9AD2 only for tag-2
+//   +0x10 == 1, which the
+//   native row-252 placement never writes), lowered by the row-252 placement drain.
+//   01BCA490 views: 01BC54F6 on 0D0B5500 -> `sampled_view`; 01BC553C on 0D0B5508 -> stock
+//   (receipt `backing_native=0`) queue arm 01BCA796 / 01BCAB30 into TransientAuxiliaryViewSlots
+//   0E3D1F08 (01BCA77B reaches the 01BCA95C pool pop only for +0x10 == 1, same argument),
+//   row-252 drain.
+// Stage 0274FF50 (SnowTracks resources, inference): 027500B0 0275054C calls 01BCBCD0 only when
+// 027507B0 left [state+0xC0] null; desc 4x4 fmt 1C, 1 mip, cfg {pixels, 64, 0, 0, 0}, flags 8
+// -> `cpu_seed` Pixels(64) -> native image + inline view. REJECT/refusal never replays stock,
+// so the stock 01BCC10C -> 01BCADB0 pool pops and the 01BCBC30 / 01BCC370 registry entries
+// below it are unreachable from this caller.
+/// (ELF return word, hooked sink, served by).
+#[cfg_attr(not(test), allow(dead_code))]
+const S62AMB_SERVED: &[(u32, u32, &str)] = &[
+    (0x01BC4F27, 0x01BC6540, "texfamily root_record (ambient array target 0D0B54E8)"),
+    (0x01BC4F7A, 0x01BC6540, "texfamily root_record (ambient array target 0D0B54F0)"),
+    (0x01BC5125, 0x01BCBCD0, "texfamily empty image (ambient half-res array 0D0B54F8)"),
+    (0x01BC5189, 0x01BC6540, "texfamily root_record (ambient 5-mip target 0D0B5500)"),
+    (0x01BC51C5, 0x01BC6540, "keyedtarget root_publish_bridge (transient 0D0B5508, key 0x270025)"),
+    (0x01BC5203, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5530)"),
+    (0x01BC5244, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5548)"),
+    (0x01BC5289, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5550)"),
+    (0x01BC52CE, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5558)"),
+    (0x01BC5313, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5560)"),
+    (0x01BC5358, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5568)"),
+    (0x01BC539D, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5570)"),
+    (0x01BC53E2, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5578)"),
+    (0x01BC5427, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5580)"),
+    (0x01BC546C, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5588)"),
+    (0x01BC54B1, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5590)"),
+    (0x01BC54F6, 0x01BCA490, "texfamily sampled_view (0D0B5598)"),
+    (0x01BC553C, 0x01BCA490, "transient queue 0E3D1F08 -> row-252 placement (0D0B55A0)"),
+    (0x01BC9762, 0x01BC9780, "01BC9700 default alias of a native root -> texture_view_of_native"),
+    (0x01BCA79D, 0x01BCA490, "queue-arm insert 0E3D1F08 (fresh record) -> row-252 placement"),
+    (0x01BCAB37, 0x01BCA490, "queue-arm insert 0E3D1F08 (reused record) -> row-252 placement"),
+    (0x02750551, 0x01BCBCD0, "texfamily cpu_seed 4x4 fmt 1C, 64 bytes (SnowTracks fallback)"),
+];
+
+#[cfg(test)]
+mod s62amb_tests {
+    use super::*;
+
+    #[test]
+    fn return_admitted_callers_are_not_existing_arms() {
+        // Return-gated entries (01BC6540 / 01BCBCD0 / 01BCA490 and the keyed-root publication,
+        // which reuses `return_admitted`) must keep admitting these callers. 01BC9780 is gated by
+        // backing ownership, not by return word.
+        let mut seen = std::collections::BTreeSet::new();
+        for &(ret, sink, _) in S62AMB_SERVED {
+            assert!(seen.insert(ret), "duplicate s62amb return {ret:08X}");
+            assert!((ret as usize) < 0x08F6_A000);
+            match sink {
+                0x01BC6540 | 0x01BCBCD0 | 0x01BCA490 => assert!(
+                    EXISTING_ARM_RETURNS.binary_search(&ret).is_err(),
+                    "{ret:08X} is listed as an existing arm"
+                ),
+                0x01BC9780 => {}
+                _ => panic!("unexpected s62amb sink {sink:08X}"),
+            }
+        }
+        assert_eq!(S62AMB_SERVED.len(), 22);
+    }
+
+    #[test]
+    fn snowtracks_fallback_is_one_tight_rgba8_seed() {
+        // 02750436..02750453: desc {4, 4, 1, kind 1, fmt 1C, tile 0, 1 mip}; 03881430 sizes the
+        // CPU span linearly (4 * 4 * 32 bits = 64 bytes); cfg {src 0275052E, len 02750531},
+        // cfg+0x10..+0x24 zeroed at 02750535 / 0275053A.
+        let d = Desc { w: 4, h: 4, cnt: 1, kind: 1, fmt: 0x1c, tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert!(desc_valid(&d));
+        assert_eq!(seed_contract(&d, [0x1000, 64, 0, 0, 0], 32), Seed::Pixels((0x1000, 64)));
+    }
+}
+
+// ---- r62-s5ba: row-189 stage 03C5BA00 voxel texture (generic admission, no arm) ----
+// `063D78B0` (two objects per `063D7D60` call, 03C5BAD6 / 03C5BC5C) builds a 3D texture next to its
+// mode-1 voxel grid (`startup_prim_grid_roots::s5ba_voxel_shape`):
+// * return `0x01BC_E045` (`01BCDFD0` call 01BCE040 -> `01BCBCD0`): tag 0, desc {W,H,D, kind 3, fmt 0x2A,
+//   tile 0, samples 0, mips 1, f11 0, f13 0} (01BCE006..01BCE028), a3 1, cfg null, flags 0x188 (inline
+//   view), init 1, clear = zeroed 16 bytes, existing = `[obj+38h]` (zero for a fresh object). Generic
+//   `return_admitted` + `cpu_seed` (cfg null -> `Seed::Empty`) -> `build_backing`, 3D R32 image.
+// * return `0x063D_7983` (`063D797E` -> `01BC9780`): request `PrimaryCompanionViewRequestSeed` {2, mip 0,
+//   mips 15, layer 0}, layers 0xFFF, type 10 (3D), fmt 0, prior `[obj+40h]`: generic sampled view of the
+//   native backing (mips clamp to 1). Release `063D7AF0`: view via `01BCBAB0`/`08521AA0`, backing via
+//   `00C87990`. Neither return is in `EXISTING_ARM_RETURNS`.
+// ---- end r62-s5ba ----
 
 /// These producers pass a borrowing contract to ConfigureRetailTextureBackingAndLayout
 /// (`01BCC4E0`, cfg+0x10), not a CPU upload (cfg+0). The contract belongs to the
@@ -1976,7 +2485,7 @@ unsafe fn admit_frame_texture(image: usize, a: &BackingArgs) -> Result<(u32, usi
         };
         let mut b = *a;
         b.storage_borrowed = true;
-        let result = build_fresh_backing(image, &b, None, Some(BorrowedPlacement { address, lease }));
+        let result = build_fresh_backing(image, &b, None, Some(BorrowedPlacement { address, lease }), false);
         if crate::startup_witness_trace::enabled() {
             if let Ok((DONE, backing)) = &result {
                 crate::startup_witness_trace::emit("g14", FRAME_TEXTURE_RETURN as u32,
@@ -2012,6 +2521,339 @@ mod borrowed_texture_tests {
         assert_eq!(borrowed_texture_status(true), REJECT);
     }
 }
+
+// ---------------------------------------------------------------- s589tex census pin (r62)
+/// Package s589tex (row-189 stage `03C589F0`, r62): every texture/target/view call of
+/// `064149E0` BuildVolumeTextureAndGridResourceBank reaches an existing shared owner. Nothing here
+/// changes admission; the table pins the static census (capstone over the original ELF, checked in
+/// IDA 9.3) so that a later deny-list entry or shape gate change that would drop one of these
+/// callers back to the console path fails a test. Arms:
+/// R0 `01BC6540` key 0 -> `WHICH_ROOT`/`root_record` (native backing + root record);
+/// RK `01BC6540` key != 0 -> stock transient arm (planner node via `040D4180`, no console storage)
+///    plus the keyedtarget publication at `01BC6691` (witnessed r61grid-165804 for 064150B7..06415775);
+/// V0 `01BC9780` over an R0 root -> `texture_view_of_native` (vtable 0A295F50);
+/// VK `01BC9780` over an RK root -> stock deferred node in `0E3D1F10` (row-252 placement / late arm);
+/// S0 `01BCA490` over an R0 root -> `sampled_view`; SK over an RK root -> stock deferred node in `0E3D1F08`.
+/// The depth-format branches (`[root+0x13]` in {0x14,0x24,0x37,0x76} -> request +0x18 = 1) are
+/// unreachable: every root format at these sites is an immediate in the description dword.
+#[cfg(test)]
+mod s589tex_census {
+    use super::*;
+
+    const R0: u8 = 0;
+    const RK: u8 = 1;
+    const V0: u8 = 2;
+    const VK: u8 = 3;
+    const S0: u8 = 4;
+    const SK: u8 = 5;
+
+    /// (ELF return word, arm) for all 162 calls of 064149E0 into 01BC6540/01BC9780/01BCA490.
+    const ROWS: &[(u32, u8)] = &[
+        (0x0641_4D9C, R0), (0x0641_4DFF, V0), (0x0641_4E62, R0), (0x0641_4EC5, V0), (0x0641_4F28, R0), (0x0641_4F8B, V0),
+        (0x0641_4FEE, R0), (0x0641_5051, V0), (0x0641_50B7, RK), (0x0641_511A, VK), (0x0641_5180, RK), (0x0641_51E3, VK),
+        (0x0641_5249, RK), (0x0641_52AC, VK), (0x0641_5312, RK), (0x0641_5375, VK), (0x0641_53DB, RK), (0x0641_543E, VK),
+        (0x0641_55DC, RK), (0x0641_563F, VK), (0x0641_56A2, RK), (0x0641_5705, VK), (0x0641_5775, RK), (0x0641_57D8, VK),
+        (0x0641_5A03, RK), (0x0641_5A78, VK), (0x0641_5AC0, SK), (0x0641_5C8C, RK), (0x0641_5D02, VK), (0x0641_5D4F, SK),
+        (0x0641_5F08, RK), (0x0641_5F72, VK), (0x0641_5FB3, SK), (0x0641_6038, RK), (0x0641_609B, VK), (0x0641_620C, RK),
+        (0x0641_6270, VK), (0x0641_62CF, RK), (0x0641_6333, VK), (0x0641_6392, RK), (0x0641_63F5, VK), (0x0641_6463, R0),
+        (0x0641_64C6, V0), (0x0641_66B4, R0), (0x0641_6722, V0), (0x0641_6774, S0), (0x0641_67E2, R0), (0x0641_684A, V0),
+        (0x0641_68BF, R0), (0x0641_692D, V0), (0x0641_697F, S0), (0x0641_69ED, R0), (0x0641_6A55, V0), (0x0641_6AC7, R0),
+        (0x0641_6B27, V0), (0x0641_6C03, R0), (0x0641_6C74, V0), (0x0641_6CDB, R0), (0x0641_6D3E, V0), (0x0641_6D8B, S0),
+        (0x0641_6DEE, RK), (0x0641_6E51, VK), (0x0641_6EBB, RK), (0x0641_6F1E, VK), (0x0641_6F81, RK), (0x0641_6FE4, VK),
+        (0x0641_71B9, VK), (0x0641_7219, RK), (0x0641_727D, VK), (0x0641_735E, VK), (0x0641_73BE, RK), (0x0641_7422, VK),
+        (0x0641_7482, RK), (0x0641_74E6, VK), (0x0641_7546, RK), (0x0641_75AA, VK), (0x0641_7694, VK), (0x0641_76F4, RK),
+        (0x0641_7758, VK), (0x0641_77FB, R0), (0x0641_7833, R0), (0x0641_7884, V0), (0x0641_78AF, S0), (0x0641_78E1, V0),
+        (0x0641_790C, S0), (0x0641_7965, RK), (0x0641_79C9, VK), (0x0641_7A54, RK), (0x0641_7AB8, VK), (0x0641_7B1B, RK),
+        (0x0641_7B7E, VK), (0x0641_7BE1, RK), (0x0641_7C44, VK), (0x0641_7CA7, RK), (0x0641_7D0A, VK), (0x0641_7D6D, RK),
+        (0x0641_7DD0, VK), (0x0641_7E33, RK), (0x0641_7E96, VK), (0x0641_7EFC, RK), (0x0641_7F5F, VK), (0x0641_8260, RK),
+        (0x0641_82CA, VK), (0x0641_832A, RK), (0x0641_838D, VK), (0x0641_83ED, RK), (0x0641_8450, VK), (0x0641_84B0, RK),
+        (0x0641_8513, VK), (0x0641_8570, RK), (0x0641_85D3, VK), (0x0641_8641, R0), (0x0641_86AB, V0), (0x0641_86F0, S0),
+        (0x0641_8753, R0), (0x0641_87B6, V0), (0x0641_8816, R0), (0x0641_8880, V0), (0x0641_88C5, S0), (0x0641_8928, R0),
+        (0x0641_898B, V0), (0x0641_89EE, RK), (0x0641_8A58, VK), (0x0641_8A99, SK), (0x0641_8B07, R0), (0x0641_8B6A, V0),
+        (0x0641_8BD3, RK), (0x0641_8C3D, VK), (0x0641_8C7F, SK), (0x0641_8CE5, RK), (0x0641_8D48, VK), (0x0641_8DA8, R0),
+        (0x0641_8E19, V0), (0x0641_8E5E, S0), (0x0641_8EA5, S0), (0x0641_8F0F, R0), (0x0641_8F79, V0), (0x0641_8FBC, S0),
+        (0x0641_9025, RK), (0x0641_908F, VK), (0x0641_90D0, SK), (0x0641_9136, RK), (0x0641_9199, VK), (0x0641_91F8, R0),
+        (0x0641_9241, V0), (0x0641_9294, R0), (0x0641_92F7, V0), (0x0641_936B, R0), (0x0641_93C2, R0), (0x0641_9425, V0),
+        (0x0641_9498, RK), (0x0641_94FB, VK), (0x0641_9549, V0), (0x0641_9577, S0), (0x0641_95BD, V0), (0x0641_95E7, S0),
+        (0x0641_962D, V0), (0x0641_9657, S0), (0x0641_969D, V0), (0x0641_96C7, S0), (0x0641_970D, V0), (0x0641_9738, S0),
+    ];
+
+    /// Key-0 root descriptions (return, kind, format, count, mips, f13). Extents are runtime
+    /// (config `+0x140/+0x1F8/+0x1FC`, cube edge 32..64, `[rbp-0xA8]/2`); 64x64 stands in.
+    const KEY0_ROOTS: &[(u32, u8, u8, u16, u8, u8)] = &[
+        (0x0641_4D9C, 3, 0x1a, 0x44, 1, 0), (0x0641_4E62, 3, 0x18, 0x44, 1, 0),
+        (0x0641_4F28, 3, 0x1a, 0x44, 1, 0), (0x0641_4FEE, 3, 0x18, 0x44, 1, 0),
+        (0x0641_6463, 3, 0x2a, 0x40, 1, 0), (0x0641_66B4, 1, 0x2a, 1, 1, 0),
+        (0x0641_67E2, 1, 0x18, 1, 1, 0), (0x0641_68BF, 1, 0x2a, 1, 1, 0),
+        (0x0641_69ED, 1, 0x18, 1, 1, 0), (0x0641_6AC7, 1, 0x29, 1, 1, 0),
+        (0x0641_6C03, 1, 0x2a, 1, 1, 0), (0x0641_6CDB, 1, 0x18, 1, 1, 0),
+        (0x0641_77FB, 2, 0x11, 6, 1, 0x10), (0x0641_7833, 2, 0x11, 6, 1, 0x10),
+        (0x0641_8641, 3, 0x2a, 8, 1, 0), (0x0641_8753, 1, 0x23, 1, 1, 0),
+        (0x0641_8816, 3, 0x2a, 8, 1, 0), (0x0641_8928, 1, 0x23, 1, 1, 0),
+        (0x0641_8B07, 1, 0x1a, 1, 1, 0), (0x0641_8DA8, 1, 0x2a, 6, 1, 0),
+        (0x0641_8F0F, 1, 0x18, 6, 1, 0), (0x0641_91F8, 2, 0x1a, 6, 1, 0x10),
+        (0x0641_9294, 1, 0x1a, 1, 1, 0), (0x0641_936B, 1, 0x0a, 1, 5, 0x10),
+        (0x0641_93C2, 1, 0x0a, 1, 1, 0),
+    ];
+
+    #[test]
+    fn every_row_is_admitted_by_return() {
+        assert_eq!(ROWS.len(), 162);
+        let mut seen = std::collections::HashSet::new();
+        for &(ret, arm) in ROWS {
+            assert!(seen.insert(ret), "{ret:08X} twice");
+            assert!(arm <= SK);
+            assert!(return_admitted(0, ret as usize + PE), "{ret:08X} not admitted");
+        }
+        let roots: Vec<u32> = ROWS.iter().filter(|r| r.1 == R0).map(|r| r.0).collect();
+        assert_eq!(roots, KEY0_ROOTS.iter().map(|r| r.0).collect::<Vec<_>>());
+        assert_eq!(ROWS.iter().filter(|r| r.1 == RK).count(), 42);
+        assert_eq!(ROWS.iter().filter(|r| matches!(r.1, V0 | S0)).count(), 44);
+        assert_eq!(ROWS.iter().filter(|r| matches!(r.1, VK | SK)).count(), 51);
+    }
+
+    #[test]
+    fn key0_roots_and_their_views_lower() {
+        for &(ret, kind, fmt, cnt, mips, f13) in KEY0_ROOTS {
+            let d = Desc { w: 64, h: 64, cnt, kind, fmt, tile: 0xff, samples: 0, mips, f11: 0, f13 };
+            assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(fmt), "{ret:08X}");
+            assert!(engine_format_to_vk_mapped(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
+            let (w, h) = (d.w as u32, d.h as u32);
+            let z = if kind == 3 { cnt as u32 } else { 1 };
+            assert!(mips as u32 <= mip_chain(w, h, z) && (kind != 2 || cnt % 6 == 0), "{ret:08X}");
+            // Inline view (flag 8 of 0x88) and the request types used by 064149E0 (0 and 6).
+            assert!(vk_view_type(view_type_kind(&d, 0).0).is_some(), "{ret:08X}");
+            if kind == 2 {
+                assert_eq!(vk_view_type(view_type_kind(&d, 6).0), Some(vk::ImageViewType::TYPE_2D_ARRAY));
+            }
+        }
+    }
+}
+
+// ---- w2-00 (wave 2, package w2-00): census pins for the row-180 deferred-tiled initializer ----
+/// `041FD000` (row 180: `064D2A90 > 0252BD20 > 041FCF00 > 041FD000`; also re-entered from
+/// `RunRetailInstallStageTwo` 041E3465/041E34B7 through 041FCF00). Static (capstone of eboot.elf +
+/// IDA 9.3 private copy), no runtime change: every texture-family row is served by the shared
+/// owners, which admit by the deny list (`EXISTING_ARM_RETURNS`) and route views by backing identity.
+/// RK `01BC6540` key != 0 -> stock transient arm (planner node `040D4180`, no console storage) +
+///    keyedtarget publication at `01BC6691` (`root_publish_bridge`, same deny list);
+/// R0 `01BC6540` key 0 -> `root_record` (fresh, or `root_reinit` for the live cell on re-entry);
+/// V0 `01BC9780` over R0 -> `texture_view_of_native`; VK `01BC9780` / SK `01BCA490` over a keyed
+///    (RK or `0386A690`) root -> stock deferred node in `0E3D1F10` / `0E3D1F08`, drained natively by
+///    the row-252 placement (`041FDD03` plane selectors 1/2: sampled role, r27-t9);
+/// KV `01BC9780` over a `0386A690` root (owner-named 041FEFE8/0BE/196/276/4C0/6C6): native iff that
+///    root is (keyedtarget key != 0, or texfamily `01BC7E10` for the key-0 loop arm);
+/// RL `01BCBAB0` (+0xA guard `release_guard`) / RD `08521AA0` (rawview retire -> textureview_late /
+///    poolviews / raw): prior-view retirement in the 041FF2FB loop, reachable only on re-entry with a
+///    live `0B9AACB0`/`0B9AACD0` root and `[cfg+0x138] != 0`; any caller.
+/// UR `01BC9780` at 041FFDDB/041FFFCB: unreachable while the scaled-target arm owns its root
+///    (041FFD6B/041FFF5B site-patched, statuses 1/3 resume with RAX = 0 -> `je 041FFDE7/041FFFD7`).
+/// All views use request seed `09AB0C60` {2, 0, 15, 0}, layers 0xFFF; no format here is in the
+/// depth set `0x80010000100000 | 0x76`, so request `+0x18` stays 0 except the 041FDD03 companions.
+#[cfg(test)]
+mod w2_00_census {
+    use super::*;
+
+    const RK: u8 = 0;
+    const R0: u8 = 1;
+    const V0: u8 = 2;
+    const VK: u8 = 3;
+    const SK: u8 = 4;
+    const KV: u8 = 5;
+    const RL: u8 = 6;
+    const RD: u8 = 7;
+    const UR: u8 = 8;
+
+    /// (ELF return word, arm) for every texture-family package row of 041FD000.
+    const ROWS: &[(u32, u8)] = &[
+        (0x041F_D336, RK), (0x041F_D3AA, VK), (0x041F_D419, RK), (0x041F_D489, VK), (0x041F_D4F8, RK),
+        (0x041F_D568, VK), (0x041F_D703, RK), (0x041F_D775, VK), (0x041F_D7D8, RK), (0x041F_D84A, VK),
+        (0x041F_D8AD, RK), (0x041F_D91F, VK), (0x041F_D982, RK), (0x041F_D9F2, VK), (0x041F_DD5D, SK),
+        (0x041F_DDCF, VK), (0x041F_DE02, VK), (0x041F_DFA1, RK), (0x041F_E011, VK), (0x041F_E080, RK),
+        (0x041F_E0F0, VK), (0x041F_E15F, RK), (0x041F_E1CF, VK), (0x041F_E248, RK), (0x041F_E2B8, VK),
+        (0x041F_E331, RK), (0x041F_E3A1, VK), (0x041F_E41A, RK), (0x041F_E48A, VK), (0x041F_EA4F, R0),
+        (0x041F_EAB3, V0), (0x041F_EB19, RK), (0x041F_EB7D, VK), (0x041F_EBE0, R0), (0x041F_EC44, V0),
+        (0x041F_ECAA, RK), (0x041F_ED0E, VK), (0x041F_ED74, RK), (0x041F_EDD8, VK), (0x041F_EE43, RK),
+        (0x041F_EEA7, VK), (0x041F_EF12, RK), (0x041F_EF76, VK), (0x041F_F04C, KV), (0x041F_F122, KV),
+        (0x041F_F1FA, KV), (0x041F_F2DA, KV), (0x041F_F42D, RL), (0x041F_F532, KV), (0x041F_F5EB, RL),
+        (0x041F_F72E, KV), (0x041F_F808, R0), (0x041F_F870, V0), (0x041F_F919, RD), (0x041F_F930, RD),
+        (0x041F_FDE0, UR), (0x041F_FFD0, UR),
+    ];
+
+    /// Root descriptions (return, key, dimension byte, format, layers/depth, flags pushed).
+    /// Extents are runtime (config `+0x140/+0x1F8/+0x1FC`, optional `[0B3D2150]` callback); 64x64
+    /// stands in. Mips 1, samples 0, tile 0xFF, f11/f13 0 at every site.
+    const ROOTS: &[(u32, u32, u8, u8, u16, u16)] = &[
+        (0x041F_D336, 0x0046_0046, 1, 0x3e, 1, 0x88), (0x041F_D419, 0x0096_003e, 1, 0x10, 1, 0x88),
+        (0x041F_D4F8, 0x0096_0046, 1, 0x2a, 1, 0x88), (0x041F_D703, 0x0046_0046, 1, 0x2a, 1, 0x88),
+        (0x041F_D7D8, 0x0046_0046, 1, 0x39, 1, 0x88), (0x041F_D8AD, 0x0046_0046, 1, 0x39, 1, 0x88),
+        (0x041F_D982, 0x0050_0046, 3, 0x2a, 13, 0x88), (0x041F_DFA1, 0x0055_003e, 1, 0x2a, 1, 0x88),
+        (0x041F_E080, 0x0046_0046, 1, 0x3e, 1, 0x88), (0x041F_E15F, 0x004e_004e, 1, 0x3d, 1, 0x88),
+        (0x041F_E248, 0x0055_0046, 1, 0x2a, 1, 0x88), (0x041F_E331, 0x0055_0046, 1, 0x3e, 1, 0x88),
+        (0x041F_E41A, 0x0055_004e, 1, 0x3d, 1, 0x88), (0x041F_EA4F, 0, 1, 0x3e, 1, 0x88),
+        (0x041F_EB19, 0x0050_004f, 1, 0x3e, 1, 0x88), (0x041F_EBE0, 0, 1, 0x3e, 1, 0x88),
+        (0x041F_ECAA, 0x0050_004f, 1, 0x3e, 1, 0x88), (0x041F_ED74, 0x0050_004f, 1, 0x39, 1, 0x88),
+        (0x041F_EE43, 0x0050_004f, 1, 0x2a, 1, 0x188), (0x041F_EF12, 0x0050_004f, 1, 0x3e, 1, 0x188),
+        (0x041F_F808, 0, 1, 0x3e, 1, 0x188),
+    ];
+
+    /// Root factory returns owned by the row-180 scaled-target arm (the UR rows' roots).
+    const SCALED_ROOT_RETURNS: [u32; 2] = [0x041F_FD70, 0x041F_FF60];
+
+    #[test]
+    fn rows_are_admitted_except_the_scaled_target_views() {
+        assert_eq!(ROWS.len(), 57); // w2-00: 67 package rows = 57 here + 9 raw views (keyedtarget census) + 0420003F (postdrain)
+        let mut seen = std::collections::HashSet::new();
+        for &(ret, arm) in ROWS {
+            assert!(seen.insert(ret), "{ret:08X} twice");
+            assert!(arm <= UR);
+            assert!(return_admitted(0, ret as usize + PE), "{ret:08X} not admitted");
+        }
+        for ret in SCALED_ROOT_RETURNS {
+            assert!(!return_admitted(0, ret as usize + PE), "{ret:08X} must stay with the scaled-target arm");
+        }
+        let roots: Vec<u32> = ROWS.iter().filter(|r| matches!(r.1, RK | R0)).map(|r| r.0).collect();
+        assert_eq!(roots, ROOTS.iter().map(|r| r.0).collect::<Vec<_>>());
+        let count = |a: u8| ROWS.iter().filter(|r| r.1 == a).count();
+        assert_eq!((count(RK), count(R0), count(V0), count(VK), count(SK), count(KV)), (18, 3, 3, 20, 1, 6));
+        assert_eq!((count(RL), count(RD), count(UR)), (2, 2, 2));
+    }
+
+    #[test]
+    fn key0_roots_and_their_views_lower() {
+        for &(ret, key, kind, fmt, cnt, flags) in ROOTS.iter().filter(|r| r.1 == 0) {
+            let d = Desc { w: 64, h: 64, cnt, kind, fmt, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+            assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(fmt), "{ret:08X}");
+            assert!(engine_format_to_vk_mapped(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
+            assert!(flags & 0x60 == 0 && flags & 8 != 0 && key == 0, "{ret:08X}: no clear colour read, inline view");
+            assert!(vk_view_type(view_type_kind(&d, 0).0).is_some(), "{ret:08X}");
+        }
+    }
+
+    #[test]
+    fn keyed_roots_pass_the_keyedtarget_recipe() {
+        for &(ret, key, kind, fmt, cnt, flags) in ROOTS.iter().filter(|r| r.1 != 0) {
+            let mut desc = [0u8; 14];
+            desc[0..2].copy_from_slice(&64u16.to_le_bytes());
+            desc[2..4].copy_from_slice(&64u16.to_le_bytes());
+            desc[4..6].copy_from_slice(&cnt.to_le_bytes());
+            desc[6] = kind;
+            desc[7] = fmt;
+            desc[8] = 0xff;
+            desc[10] = 1;
+            let mut backing = [0u8; 0x48];
+            backing[0x38..0x46].copy_from_slice(&desc);
+            // Stock keyed arm: usage = flags | 0x20 (colour attachment) on a colour root.
+            let recipe = crate::startup_prim_keyedtarget::TextureRecipe::from_backing(desc, backing, flags | 0x20)
+                .unwrap_or_else(|e| panic!("{ret:08X}: {e:#}"));
+            assert_eq!((recipe.dimension, recipe.engine_format), (kind, fmt));
+            let (first, last) = (key & 0xffff, key >> 16);
+            assert!(first != 0 && first <= last, "{ret:08X} pass interval");
+            let m = crate::vk_formats::engine_format_to_vk(fmt, 0).unwrap_or_else(|| panic!("{ret:08X} {fmt:#x}"));
+            let i = vk::ComponentSwizzle::IDENTITY;
+            assert_eq!([m.swizzle.r, m.swizzle.g, m.swizzle.b, m.swizzle.a], [i; 4], "{ret:08X}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- w2-07 census pin (r62 wave 2)
+/// Package w2-07 (row-180 root `064D2A90 > 06325480 DeclareRetailSrDenoisingEffects > 063263F0`, the
+/// C08 SR/denoising resource builder): all 21 texture-view calls of `063263F0` into `01BC9780` /
+/// `01BCA490` already reach caller-agnostic owners. No admission or arm changes; this table pins the
+/// static census (private IDA 9.3 copy of retail.i64, ELF VAs) so a later deny-list entry fails a test.
+/// `063263F0` runs only if `byte [0B3F3DD4] == 1` (`063263F0` head); the staged PE keeps the stock
+/// `mov word [0B3F3DD4], 0x0101` at `063254DF` (`attach_ps5_sr_enable` is not composed), so it is live.
+/// Every view takes `RDI = [wrapper+8]` (the backing) of the producer listed. Producers:
+/// RZ `01BC6540` key 0 (`xor edi,edi`) -> `root_record` (native backing) -> view V0 = `texture_view_of_native`;
+/// RK `01BC6540` key != 0 (constant pass keys stored at `06326C67..06326D7C`, `8B006F` / `4C004B`
+///    immediates) -> stock transient arm + keyedtarget `root_publish_bridge` (`01BC6691`, return-gated) ->
+///    view VK = stock record queued in `0E3D1F10` (pool pop `01BC9AD2` only for tag-2 `+0x10 == 1`,
+///    never written by the native row-252 placement) -> row-252 drain / textureview late arm;
+/// KT `0386A690` key != 0 -> keyedtarget transient texture (see the w2-07 block there) -> VK;
+/// CB `01BC7E10` (tag 0, flags 0xA8, clear = zeroed 16 bytes, existing = prior aux `+8`) -> `create_backing`,
+///    then `01BC71C0` -> `target_view` (colour, 2D), then V0 (`01BC9780`) and S0 (`01BCA490` ->
+///    `sampled_view`) on `[aux+8]`. The `01BCA490` request sets `+0x1B = 1`; neither `01BCA490`,
+///    `01BCABF0` nor `01BCADB0` has a `+1Bh` operand, so it does not select another descriptor kind.
+#[cfg(test)]
+mod w2_07_census {
+    use super::*;
+
+    const RZ: u8 = 0;
+    const RK: u8 = 1;
+    const KT: u8 = 2;
+    const CB: u8 = 3;
+
+    /// (site, view return, sink, producer kind, producer return word, [01BC7E10 return for CB]).
+    const ROWS: &[(u32, u32, u32, u8, u32, u32)] = &[
+        (0x0632_6F0A, 0x0632_6F0F, 0x01BC_9780, KT, 0x0632_6E9A, 0),
+        (0x0632_709F, 0x0632_70A4, 0x01BC_9780, RK, 0x0632_702D, 0),
+        (0x0632_71BC, 0x0632_71C1, 0x01BC_9780, RK, 0x0632_714A, 0),
+        (0x0632_72C2, 0x0632_72C7, 0x01BC_9780, RK, 0x0632_7252, 0),
+        (0x0632_73E0, 0x0632_73E5, 0x01BC_9780, KT, 0x0632_7370, 0),
+        (0x0632_750F, 0x0632_7514, 0x01BC_9780, RK, 0x0632_749F, 0),
+        (0x0632_768F, 0x0632_7694, 0x01BC_9780, RK, 0x0632_7623, 0),
+        (0x0632_805C, 0x0632_8061, 0x01BC_9780, RZ, 0x0632_7FF1, 0),
+        (0x0632_8131, 0x0632_8136, 0x01BC_9780, RZ, 0x0632_80C6, 0),
+        (0x0632_8282, 0x0632_8287, 0x01BC_9780, RK, 0x0632_8210, 0),
+        (0x0632_841C, 0x0632_8421, 0x01BC_9780, CB, 0x0632_8394, 0x0632_8356),
+        (0x0632_8498, 0x0632_849D, 0x01BC_A490, CB, 0x0632_8394, 0x0632_8356),
+        (0x0632_8594, 0x0632_8599, 0x01BC_9780, RZ, 0x0632_8523, 0),
+        (0x0632_870C, 0x0632_8711, 0x01BC_9780, CB, 0x0632_868A, 0x0632_864C),
+        (0x0632_87A9, 0x0632_87AE, 0x01BC_A490, CB, 0x0632_868A, 0x0632_864C),
+        (0x0632_88A1, 0x0632_88A6, 0x01BC_9780, RZ, 0x0632_882F, 0),
+        (0x0632_89C3, 0x0632_89C8, 0x01BC_9780, RK, 0x0632_8952, 0),
+        (0x0632_8F37, 0x0632_8F3C, 0x01BC_9780, RK, 0x0632_8ECF, 0),
+        (0x0632_9091, 0x0632_9096, 0x01BC_9780, RK, 0x0632_901B, 0),
+        (0x0632_9165, 0x0632_916A, 0x01BC_9780, RZ, 0x0632_90F9, 0),
+        (0x0632_9239, 0x0632_923E, 0x01BC_9780, RZ, 0x0632_91CD, 0),
+    ];
+
+    /// Key-0 / CB descriptions (producer return, fmt): `{w, h, 1, kind 1, fmt, tile FF, samples 0,
+    /// mips 1, f11 0, f13 0}` from the dword stores `0xFFkk01` at `[rbx+0B6h]` before each call.
+    /// Extents are runtime (scaled render size); 64x64 stands in.
+    const KEY0_ROOTS: &[(u32, u8)] = &[
+        (0x0632_7FF1, 0x57), (0x0632_80C6, 0x57), (0x0632_8356, 0x2A), (0x0632_8523, 0x2A),
+        (0x0632_864C, 0x2A), (0x0632_882F, 0x2A), (0x0632_90F9, 0x39), (0x0632_91CD, 0x39),
+    ];
+
+    #[test]
+    fn w2_07_producers_and_return_gated_views_are_admitted() {
+        let image = 0x7_0000_0000usize;
+        let at = |ret: u32| image + PE + ret as usize;
+        let mut seen = std::collections::BTreeSet::new();
+        for &(site, ret, sink, kind, producer, backing) in ROWS {
+            assert!(seen.insert(site) && ret == site + 5, "{site:08X}");
+            match kind {
+                // root_record (key 0) and root_publish_bridge (key != 0) both use return_admitted.
+                RZ | RK => assert!(return_admitted(image, at(producer)), "{producer:08X}"),
+                // 01BC7E10 (backing) and 01BC71C0 (aux colour view) are return-gated.
+                CB => assert!(return_admitted(image, at(producer)) && return_admitted(image, at(backing))),
+                KT => {} // keyedtarget TEXTURE_RETURNS / next2 extra (pinned in keyedtarget's w2-07 block)
+                _ => unreachable!(),
+            }
+            if sink == 0x01BC_A490 {
+                assert_eq!(kind, CB);
+                assert!(return_admitted(image, at(ret)), "{ret:08X}");
+            }
+        }
+        assert_eq!(ROWS.len(), 21);
+        // w2-07 handoff: 9 views over keyed 01BC6540 roots, 2 over 0386A690 keyed textures.
+        assert_eq!(ROWS.iter().filter(|r| r.3 == RK).count(), 9);
+        assert_eq!(ROWS.iter().filter(|r| r.3 == KT).count(), 2);
+    }
+
+    #[test]
+    fn w2_07_key0_backings_and_their_views_lower() {
+        for &(ret, fmt) in KEY0_ROOTS {
+            let d = Desc { w: 64, h: 64, cnt: 1, kind: 1, fmt, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+            assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(fmt), "{ret:08X}");
+            assert!(engine_format_to_vk_mapped(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
+            // Request seeds {2, 0, 15, 0} / word_9D1B6DA: type 0 -> inferred 2D.
+            assert_eq!(vk_view_type(view_type_kind(&d, 0).0), Some(vk::ImageViewType::TYPE_2D), "{ret:08X}");
+        }
+    }
+}
+// ---------------------------------------------------------------- end w2-07
 
 /// Legacy descriptor pools popped by stock `01BCADB0` (sinks; no native owner fills them). The
 /// texture path (`req+0x19 != 1`) traps at `01BCB387` when the free index `[0E3BEC50]` equals
@@ -2139,6 +2981,11 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if a.desc == 0 {
                     return Ok(STOCK);
                 }
+                if let Some((cell, fmt)) = standalone_cell(image, frame) {
+                    let (status, backing) = standalone_backing(image, cell, fmt, &a);
+                    if status == DONE { rax(backing); }
+                    return Ok(status);
+                }
                 if arg(frame, F_STACK - 1) as usize == g(image, PLACED_TARGET_RETURN) {
                     a.storage_borrowed = borrowed_storage_cfg(&a);
                 }
@@ -2188,6 +3035,49 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     }
                     return Ok(st);
                 }
+                if wind_volume_format(ret).is_some() {
+                    let pixels = match wind_volume_seed(image, &a, ret) {
+                        Seed::Empty => None,
+                        Seed::Pixels(p) => Some(p),
+                        Seed::Refused(check) => return Ok(texture_backing_stock(image, ret, &a, check)),
+                    };
+                    if a.existing != 0 {
+                        // Only the matched owner's immediate inline record can be rebuilt here.
+                        // Stock would release that record before reconfiguring the same CPU shell.
+                        let p = a.existing;
+                        let prior_ok = resolve_backing(image, p).is_some_and(|bk| {
+                            bk.desc.kind == 3 && bk.desc.fmt == read_desc(a.desc).fmt
+                                && p & 7 == 0 && rd::<usize>(p) == g(image, VT_BACKING)
+                                && rd::<usize>(p + 24) == 0 && rd::<usize>(p + 48) == 0
+                                && rd::<usize>(p + 40) == p + 96
+                                && with_bank(image, |b| b.records.get(&(p + 96))
+                                    .is_some_and(|r| r.backing == p && Arc::ptr_eq(&r.image, &bk.image)))
+                        });
+                        if !prior_ok {
+                            return Ok(texture_backing_stock(image, ret, &a, "wind-volume-existing-shell-mismatch"));
+                        }
+                    }
+                    match build_backing(image, &a, pixels) {
+                        Ok((DONE, p)) => { rax(p); return Ok(DONE); }
+                        Ok((REJECT, _)) => return Ok(REJECT),
+                        Ok(_) => {},
+                        Err(e) => eprintln!("texfamily WindNew volume ELF {ret:08X}: {e:#}"),
+                    }
+                    // 01BCC11E frees the failed shell (including the existing-shell arm)
+                    // and returns NULL. Rebuild has not changed guest fields on failure;
+                    // unpublish our generation before the same engine free. Uploads and
+                    // recorded readers retain their native image through queue retirement.
+                    // The title consumes NULL on its original path; 01BC9780+0x42B is
+                    // still the stock null-backing assertion when view creation is enabled.
+                    if a.existing != 0 {
+                        retire_backing(image, a.existing);
+                        let free: unsafe extern "sysv64" fn(usize) =
+                            std::mem::transmute(g(image, 0x003A_4CA0));
+                        free(a.existing);
+                    }
+                    rax(0);
+                    return Ok(DONE);
+                }
                 if ret == CURVE_TABLE_RETURN {
                     let native_old = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if a.existing != 0 && !native_old {
@@ -2227,7 +3117,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     }));
                 }
                 // Shared primitive: an empty image or one CPU-seeded subresource (`cpu_seed`).
-                let pixels = match cpu_seed(image, &a) {
+                let pixels = match cpu_seed(image, &a, ret) {
                     Seed::Empty => None,
                     Seed::Pixels(p) => Some(p),
                     Seed::Refused(check) => return Ok(texture_backing_stock(image, ret, &a, check)),
@@ -2267,6 +3157,12 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if r == 0 {
                     return Ok(STOCK);
                 }
+                if which == WHICH_AUX_COLOR_VIEW
+                    && arg(frame, F_STACK - 1) as usize == g(image, STANDALONE_AUX_RETURN)
+                    && resolve_backing(image, b).is_some_and(|bk| bk.image.standalone_color_view.is_some())
+                {
+                    return Ok(STOCK); // keep CPU wrapper work; 08517340 publishes the native body
+                }
                 let multi_view = which == WHICH_DEPTH_VIEW
                     && arg(frame, F_STACK - 1) as usize == g(image, MULTI_VIEW_TARGET_RETURN);
                 let (st, rec) = target_view(image, b, r, e, which == WHICH_DEPTH_VIEW, multi_view)?;
@@ -2284,6 +3180,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 }
                 Ok(st)
             }
+            WHICH_STANDALONE_COLOR_BODY => Ok(standalone_color_body(image, frame)),
             WHICH_NORMALIZED_VIEW => {
                 // The caller, not the descriptor helper, identifies the publication slot.
                 let ret_elf = (arg(frame, F_STACK - 1) as usize).wrapping_sub(g(image, 0));
@@ -2442,7 +3339,9 @@ pub(crate) fn release_guard(image: usize, record: usize, token: usize) -> bool {
 /// sequences) and the five inlined copies of that body (2EF1A0 x2, C8C3A0, C94A80, 626C080), `ptr` =
 /// the backing; its records, state block and backing are retired. which 2: 01BCBAB0+0xA, `ptr` = the
 /// record whose `+0x18` descriptor word is released; returns 1 when that word is a native token and
-/// the stock pool release must be skipped (DONE jumps to 01BCBB6B), else 0. All others return 0
+/// the stock pool release must be skipped (DONE jumps to 01BCBB6B), else 0. which 3 (w2-10):
+/// 04167006 in `04166FA0`, `ptr` = the backing whose state block 01BCB3A0 just produced; see
+/// `promote_states` (0 stock read, 1 native fill + epilogue, 2 UD2). All others return 0
 /// (replay the stock window).
 ///
 /// # Safety
@@ -2459,11 +3358,928 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily_free(image: usize, _fra
             0
         }
         1 => {
+            crate::startup_prim_misc::retire_count_store(image, ptr); // s686: stock count/stride shell
+            crate::startup_prim_grid_roots::retire_post_shell(image, ptr);
+            crate::startup_prim_typedgrid::retire_ambient_shell(image, ptr);
             retire_backing(image, ptr);
             0
         }
         2 if ptr != 0 => release_guard(image, ptr, unsafe { rd::<usize>(ptr + 0x18) }) as u32,
+        3 if ptr != 0 => promote_states(image, ptr),
+        4 if ptr != 0 => unsafe { promote_native_backing(image, ptr) },
         _ => 0,
     })
     .unwrap_or(0)
 }
+
+// ---------------------------------------------------------------- w2-15 census pin (r62 wave 2)
+/// Package w2-15: water, terrain-page and water-pass texture calls served by the generic arms of this
+/// family. No new arm. Static evidence: target/wk-r62-w2-15/handoff.md (private IDA copy).
+/// * `062C8020` (WaterGridRoots): two key-0 `01BC6540` roots (062C8198, 062C8242; existing = old
+///   [obj+210h]/[obj+220h]) -> `root_record`; their `01BC9780` views (062C81FC, 062C82A6) over
+///   `[wrapper+8]` -> `texture_view_of_native` (format 0x39 is outside the 062C81CC depth skip set).
+/// * `0643E0C0` terrain BC pages: `01BCBCD0` (0643E189, 0643E1C0; sibling 0643E152 is the same
+///   recipe), cfg null -> `Seed::Empty` -> `build_backing`, inline view (flags 0x108).
+/// * `0386E390` water pass target: `0386A690` with key `[BF69270]` (zero-fill, no writer) takes the
+///   key-0 colour arm `01BC7E10` (0386A783) + aux colour view `01BC71C0` (0386A7B4); the `01BC9780`
+///   view at 0386E559 is then over a native backing.
+#[cfg(test)]
+mod w2_15_census {
+    use super::*;
+
+    /// (ELF return word, hooked sink). 01BC9780 rows are gated by backing provenance, the rest by return.
+    const ROWS: &[(u32, u32)] = &[
+        (0x062C_8198, 0x01BC_6540), (0x062C_81FC, 0x01BC_9780),
+        (0x062C_8242, 0x01BC_6540), (0x062C_82A6, 0x01BC_9780),
+        (0x0643_E189, 0x01BC_BCD0), (0x0643_E1C0, 0x01BC_BCD0),
+        (0x0386_A788, 0x01BC_7E10), (0x0386_A7B9, 0x01BC_71C0), (0x0386_E55E, 0x01BC_9780),
+    ];
+
+    #[test]
+    fn w2_15_rows_reach_the_generic_arms() {
+        let image = 0x7_0000_0000usize;
+        let mut seen = std::collections::BTreeSet::new();
+        for &(ret, sink) in ROWS {
+            assert!(seen.insert(ret), "duplicate w2-15 return {ret:#010x}");
+            assert!(!is_borrowed_texture_caller(ret as usize));
+            match sink {
+                0x01BC_6540 | 0x01BC_BCD0 | 0x01BC_7E10 | 0x01BC_71C0 => assert!(
+                    return_admitted(image, image + PE + ret as usize),
+                    "w2-15 return {ret:#010x} is not admitted"
+                ),
+                0x01BC_9780 => {}
+                _ => panic!("unexpected w2-15 sink {sink:#010x}"),
+            }
+        }
+        assert_eq!(ROWS.len(), 9);
+    }
+
+    #[test]
+    fn w2_15_descriptions_lower() {
+        // 062C8150..062C817C (extent runtime): {W, H, 1, kind 1, fmt 0x39, tile FF, mips 1, f13 0}.
+        let water = Desc { w: 240, h: 135, cnt: 1, kind: 1, fmt: 0x39, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+        // 0643E122..0643E13A: BC1 pages; 0386E4C0..0386E4E3: fmt 0x2A, f13 3.
+        let page = Desc { fmt: 0x47, ..water };
+        let pass = Desc { fmt: 0x2a, f13: 3, ..water };
+        for d in [water, page, pass] {
+            assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(d.fmt), "{d:?}");
+            assert!(engine_format_to_vk_mapped(d.fmt, 0).is_some(), "format {:#x}", d.fmt);
+            assert!(linear_elements(&d).is_some());
+            assert!(vk_view_type(view_type_kind(&d, 0).0).is_some());
+        }
+    }
+}
+
+// ---------------------------------------------------------------- r62-s569 (row 189 stage 03C56960)
+/// r62-s569: row-189 stage `03C56960` callers of this family, by the arm that owns them.
+/// Evidence: `target/wk-r62-s569/handoff.md` (private IDA copy, input sha256 8864ed04...;
+/// boot `ps5-menu-r61grid-165804-menu.log.err` lines 3721..3800).
+///
+/// * `081D8040` (`03C57B90`, first init) builds one key-0 root at `081D8147`
+///   (`01BC6540(0, 0, [D51BC18], desc{16x1x1, kind 0, fmt 0x18, mips 1}, clear 0, 0; 0x88, 0)`)
+///   -> immediate arm `root_record` (native backing + root). `081D81B6` then views it through
+///   `01BC9780` (format 0x18 is outside the 081D818E/081D81A2 skip set) -> the texture-view entry
+///   serves a native immediate backing with `texture_view_of_native`; a non-lowered view traps
+///   there, it never reaches stock.
+/// * `01BC5640` (`081D8345`) declares nine keyed roots (`key 0x006E0015`) -> `root_record` keeps the
+///   transient arm stock and `keyedtarget::root_publish_bridge` (`01BC6691`) publishes the native
+///   image under the stock backing (observed `keyedroot_publish ... published` for all nine).
+///   Its eight `01BCA490` views take the stock deferred arm (backing has an unplaced tag-2 node,
+///   `[node+0x11] != 0xFF`): queued in `0E3D1F08`, lowered by the row-252 placement drain.
+/// * `00C9582F` (`00C95770` -> `002F2630`) is the release of the prior bank-ring lanes at
+///   `081D820D/0222/0238`, taken only when `[D51BD90] != 0` (written only by `081D82B1`, cleared by
+///   `081E2C20`), i.e. on a re-init; the `002F2630` entry retire cut (`skylinevice_prim_texfamily_free`
+///   which 1) owns it for every caller.
+#[cfg(test)]
+mod s569_row189_03c56960 {
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Arm {
+        /// `01BC6540` key 0: native `root_record` (admitted by return).
+        ImmediateRoot,
+        /// `01BC6540` key != 0: stock transient arm + native `root_publish_bridge` (admitted by return).
+        KeyedRoot,
+        /// `01BCA490` over a transient backing: stock deferred arm, row-252 drain (admitted by return).
+        DeferredSampledView,
+        /// `01BC9780` over a native immediate backing (admitted by backing provenance).
+        NativeTextureView,
+        /// `002F2630` entry retire cut (every caller).
+        RetireCut,
+    }
+
+    /// (ELF return word, sink, arm).
+    const S569_RETURNS: &[(u32, u32, Arm)] = &[
+        (0x081D_814C, 0x01BC_6540, Arm::ImmediateRoot),
+        (0x081D_81BB, 0x01BC_9780, Arm::NativeTextureView),
+        (0x00C9_5834, 0x002F_2630, Arm::RetireCut),
+        (0x01BC_56C0, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_573C, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_57F5, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_584F, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_5981, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_5A02, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_5A83, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_5B04, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_5B85, 0x01BC_6540, Arm::KeyedRoot),
+        (0x01BC_579C, 0x01BC_A490, Arm::DeferredSampledView),
+        (0x01BC_58B8, 0x01BC_A490, Arm::DeferredSampledView),
+        (0x01BC_58DF, 0x01BC_A490, Arm::DeferredSampledView),
+        (0x01BC_5BCE, 0x01BC_A490, Arm::DeferredSampledView),
+        (0x01BC_5BF5, 0x01BC_A490, Arm::DeferredSampledView),
+        (0x01BC_5C1C, 0x01BC_A490, Arm::DeferredSampledView),
+        (0x01BC_5C43, 0x01BC_A490, Arm::DeferredSampledView),
+        (0x01BC_5C6A, 0x01BC_A490, Arm::DeferredSampledView),
+    ];
+
+    #[test]
+    fn row189_s569_return_gated_callers_reach_the_primitive_owner() {
+        let image = 0x7_0000_0000usize;
+        let mut seen = std::collections::BTreeSet::new();
+        for &(ret, sink, arm) in S569_RETURNS {
+            assert!(seen.insert(ret), "duplicate s569 return {ret:#010x}");
+            let gated = matches!(arm, Arm::ImmediateRoot | Arm::KeyedRoot | Arm::DeferredSampledView);
+            if gated {
+                assert!(sink == 0x01BC_6540 || sink == 0x01BC_A490);
+                // Not claimed by an existing per-callsite arm: the primitive owner admits it.
+                assert!(
+                    return_admitted(image, image + PE + ret as usize),
+                    "s569 return {ret:#010x} is not admitted"
+                );
+            }
+        }
+        assert_eq!(S569_RETURNS.len(), 20);
+    }
+}
+
+// ---- w2-16: shared admission and shape pins (ELF return words) ----
+#[cfg(test)]
+mod w2_16_census {
+    use super::*;
+
+    #[test]
+    fn generic_returns_keep_shadow_sampled_and_water_roots() {
+        let image = 0x7_0000_0000usize;
+        let admitted = [
+            // Light shadow-cache tier returns to the sampled-view primitive.
+            0x01BC_9000, 0x01BC_9042, 0x01BC_907A, 0x01BC_90B2,
+            0x01BC_9581, 0x01BC_95DD, 0x01BC_9639, 0x01BC_968C,
+            // Both the immediate and keyed arms share the root return.
+            0x062E_0F80,
+            // CPU-linear texture backing and aux view precede the companion.
+            0x0399_932B, 0x0399_935C,
+        ];
+        for ret in admitted {
+            assert!(return_admitted(image, g(image, ret)), "ELF {ret:08X}");
+        }
+        // These are not new arms: do not steal the low-capability cold bank.
+        for ret in [0x062B_7295, 0x062B_748D] {
+            assert!(!return_admitted(image, g(image, ret)), "ELF {ret:08X}");
+        }
+    }
+
+    #[test]
+    fn water_companion_keeps_the_r16_float_2d_shape() {
+        let desc = Desc {
+            w: 256, h: 256, cnt: 1, kind: 1, fmt: 0x36, tile: 0xff,
+            samples: 0, mips: 1, f11: 0, f13: 0x10,
+        };
+        assert!(desc_valid(&desc));
+        assert_eq!(engine_format_to_vk_mapped(desc.fmt, 0).unwrap().format, vk::Format::R16_SFLOAT);
+        let mut req = ViewReq {
+            w0: 2, first_mip: 0, mips: 15, first_layer: 0, layers: 0xfff,
+            w5: 0, b24: 0, ty: 0, fmt: 0,
+        };
+        normalize_view_request(&desc, &mut req);
+        assert_eq!((req.first_mip, req.mips, req.first_layer, req.layers), (0, 1, 0, 1));
+        assert_eq!(vk_view_type(view_type_kind(&desc, req.ty).0), Some(vk::ImageViewType::TYPE_2D));
+    }
+}
+
+// ---------------------------------------------------------------- w2-11 census pin (wave 2)
+// Package w2-11 (`target/census/wave2/pkg-w2-11.tsv`, 33 rows). Caller-agnostic primitive owners
+// already serve 28 of them, so this block adds no runtime code and no caller gate. The table pins
+// each row as (site, return, sink, owner). A later admission or deny-list change, or an installer
+// window change, that sends one of these rows back to the console path then fails a test. The join
+// reports them as `owner-unnamed` or `stock` only because it matches literal return words. Static
+// evidence (private IDA copy of retail.i64, sha256 8864ed04..) is in
+// `target/wk-r62-w2-11/handoff.md`. Addresses are ELF VAs.
+//   MISC    014C9990 -> embedded-view cut 014C9BB4 (`prim_misc` structured_view; flags 8, selector
+//           0x2D -> structured lane): 014CC721 stride 0x20 (pmt records), 064DA1D0 stride 0x50.
+//   DRAW    0006E830 entry cut (`reader_draws` OP_DRAW_AUTO): classifies the bound state by identity.
+//   SPAN    011F7180 entry cut (`startup_command_span` ROLLOVER): requires the authenticated live ctx,
+//           no return gate. 0197B54F is a tail JMP, so it inherits its caller's return.
+//   TEXBACK 01BCBCD0 generic arm: 01BC3E00 passes tag 0, flags 0x108, a zeroed cfg (Seed::Empty)
+//           and null clear/existing. `return_admitted`: not an existing arm and not a borrowed,
+//           wind or curve caller.
+//   RELEASE 01BCBAB0 entry (rawview retire) + token skip at 01BCBABA (texfamily which 2).
+//   DESTROY 08521AA0 entry (rawview retire: textureview_late / poolviews / raw aliases).
+//   QUEUE   0852E140: CPU unlink of the 0E3D1F08 node, then 01BCBAB0 at 0852E237 (RELEASE owner) and
+//           RetailTlsAllocatorFree. It performs no console operation itself.
+//   DISPLAY 0417C020: interior SDL3 probe at 0417C02B..0417C104, with the close at 0417C77F nopped
+//           (`attach_ps5_arena` DISPLAY_PROBE / DISPLAY_CLOSE). No return gate.
+// Open rows, not pinned (see the handoff): 012096AF/01209719 (08526AE0/08527130 DCB-tail transient
+// constants), 062A8D21 (00090520), 06495776 (0023F890 access 0x83) and 06495879 (000FC310).
+#[cfg(test)]
+mod w2_11_census {
+    use super::*;
+
+    const MISC: u8 = 0;
+    const DRAW: u8 = 1;
+    const SPAN: u8 = 2;
+    const TEXBACK: u8 = 3;
+    const RELEASE: u8 = 4;
+    const DESTROY: u8 = 5;
+    const QUEUE: u8 = 6;
+    const DISPLAY: u8 = 7;
+
+    /// (ELF site, ELF return word / next instruction, sink, owner).
+    const SERVED: &[(u32, u32, u32, u8)] = &[
+        (0x014C_C721, 0x014C_C726, 0x014C_9990, MISC),
+        (0x0197_B4CE, 0x0197_B4D3, 0x0006_E830, DRAW),
+        (0x0197_B54F, 0x0197_B554, 0x011F_7180, SPAN),
+        (0x01BC_3EC4, 0x01BC_3EC9, 0x01BC_BCD0, TEXBACK),
+        (0x02C2_888F, 0x02C2_8894, 0x01BC_BAB0, RELEASE),
+        (0x02C2_88BC, 0x02C2_88C1, 0x0852_E140, QUEUE),
+        (0x0417_BFEA, 0x0417_BFEF, 0x0417_C020, DISPLAY),
+        (0x062A_8E9A, 0x062A_8E9F, 0x0006_E830, DRAW),
+        (0x062A_90AF, 0x062A_90B4, 0x011F_7180, SPAN),
+        (0x064D_A1D0, 0x064D_A1D5, 0x014C_9990, MISC),
+        (0x06F6_6C2B, 0x06F6_6C30, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6CA5, 0x06F6_6CAA, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6D1F, 0x06F6_6D24, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6D99, 0x06F6_6D9E, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6E13, 0x06F6_6E18, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6E8D, 0x06F6_6E92, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6F07, 0x06F6_6F0C, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6F81, 0x06F6_6F86, 0x01BC_BAB0, RELEASE),
+        (0x06F6_6FFB, 0x06F6_7000, 0x01BC_BAB0, RELEASE),
+        (0x06F6_8223, 0x06F6_8228, 0x0852_1AA0, DESTROY),
+        (0x06F6_823A, 0x06F6_823F, 0x0852_1AA0, DESTROY),
+        (0x06F6_8251, 0x06F6_8256, 0x0852_1AA0, DESTROY),
+        (0x06F6_8268, 0x06F6_826D, 0x0852_1AA0, DESTROY),
+        (0x06F6_827F, 0x06F6_8284, 0x0852_1AA0, DESTROY),
+        (0x06F6_8296, 0x06F6_829B, 0x0852_1AA0, DESTROY),
+        (0x06F6_82AD, 0x06F6_82B2, 0x0852_1AA0, DESTROY),
+        (0x06F6_82C4, 0x06F6_82C9, 0x0852_1AA0, DESTROY),
+        (0x06F6_82DB, 0x06F6_82E0, 0x0852_1AA0, DESTROY),
+    ];
+
+    #[test]
+    fn w2_11_rows_reach_their_shared_owner() {
+        assert_eq!(SERVED.len(), 28, "pkg-w2-11 served rows (33 total, 5 open)");
+        let mut last = 0;
+        for &(site, ret, sink, owner) in SERVED {
+            assert!(site > last, "sorted and unique: {site:#x}");
+            assert_eq!(ret, site + 5, "near call/jmp at {site:#x}");
+            let expected = match owner {
+                MISC => 0x014C_9990,
+                DRAW => crate::startup_reader_draws::OP_DRAW_AUTO,
+                SPAN => 0x011F_7180,
+                TEXBACK => 0x01BC_BCD0,
+                RELEASE => 0x01BC_BAB0,
+                DESTROY => crate::startup_prim_rawview::DEFERRED_VIEW_DESTROY,
+                QUEUE => 0x0852_E140,
+                DISPLAY => 0x0417_C020,
+                _ => unreachable!(),
+            };
+            assert_eq!(sink, expected, "{site:#x} owner {owner}");
+            last = site;
+        }
+        assert_eq!(SERVED.iter().filter(|r| r.3 == RELEASE).count(), 10);
+        assert_eq!(SERVED.iter().filter(|r| r.3 == DESTROY).count(), 9);
+    }
+
+    #[test]
+    fn w2_11_texture_backing_caller_takes_the_generic_empty_arm() {
+        let ret = 0x01BC_3EC9usize;
+        assert!(return_admitted(0, ret + PE), "01BC3E00 must stay admitted");
+        assert!(!is_borrowed_texture_caller(ret) && wind_volume_format(ret).is_none());
+        assert_ne!(ret, CURVE_TABLE_RETURN);
+        // 01BC3E86..01BC3EBA: cfg is a zeroed stack block (source 0, borrowed 0) -> empty image.
+        let d = Desc { w: 64, h: 64, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert_eq!(seed_contract(&d, [0; 5], 32), Seed::Empty);
+    }
+}
+// ---------------------------------------------------------------- end w2-11
+
+// ---------------------------------------------------------------- w2-10
+// w2-10: lazy storage promotion `04166FA0` (`+0x0E |= 0x100`, then 01BCB3A0 at 04167001 and a fill
+// of every subresource state with `0x10000001`, 04167023..04167202). Static (private IDA copy of
+// the retail ELF); not witnessed in a boot.
+
+/// State word `04166FA0` stores into every subresource of the block it just (re)allocated
+/// (immediate `0x10000001` in its fill loop, same lane layout as the 01BCB3A0 fill).
+const PROMOTED_STATE: u32 = 0x1000_0001;
+
+/// `04166FA0` entry, before registry allocation. Match the live backing and its state block under
+/// the same bank lock. A stock backing keeps the original prologue and the older interior cut.
+unsafe fn promote_native_backing(image: usize, backing: usize) -> u32 {
+    with_bank(image, |bank| unsafe {
+        let Some(native) = bank.backings.get(&backing) else { return STOCK };
+        if is_deferred(backing) {
+            return STOCK;
+        }
+        let flags: u16 = rd(backing + 0x0e);
+        if flags & 0x100 != 0 {
+            return DONE;
+        }
+        if flags & 0xe0 == 0 {
+            if rd::<u16>(backing + 0x12) != 0 {
+                return REJECT;
+            }
+            let Some(states) = bank.states.get_mut(&backing) else { return REJECT };
+            if states.generation != native.generation || states.states.is_empty() {
+                return REJECT;
+            }
+            states.states.fill(PROMOTED_STATE);
+        }
+        wr::<u16>(backing + 0x0e, flags | 0x100);
+        DONE
+    })
+}
+
+/// which 3 of [`skylinevice_prim_texfamily_free`]: cut at `04167006` (the `RendererResourceRegistry`
+/// read right after `call 01BCB3A0`). With the id freelist unpublished the 01BCB3A0 call took this
+/// owner's native state-block arm, which writes no registry id (`+0x12`) and no registry slot, so the
+/// stock read `[[0E7BBC58] + 8*[rbx+0x12] - 8]` has no engine meaning. Same gate as that arm:
+/// 0 = freelist published, stock allocated the block, replay the stock read and fill;
+/// 1 = native block re-initialised to `0x10000001` (the stock fill), rejoin the epilogue `04167208`;
+/// 2 = the native arm did not record this backing (its own STOCK replay hit the unported
+/// registry), focused UD2.
+fn promote_states(image: usize, backing: usize) -> u32 {
+    if unsafe { rd::<u64>(g(image, REGISTRY_FREELIST)) } != 0 {
+        return STOCK;
+    }
+    let promoted = with_bank(image, |bank| {
+        bank.states.get_mut(&backing).map(|block| block.states.fill(PROMOTED_STATE)).is_some()
+    });
+    if promoted { DONE } else { REJECT }
+}
+
+/// w2-10 pins: census rows (ELF call site, return word) served by this owner and its view
+/// companions without a per-callsite arm. Caller-agnostic admission (`return_admitted`) is the
+/// whole contract; these rows only must never land in `EXISTING_ARM_RETURNS`.
+#[cfg(test)]
+mod w2_10_served {
+    use super::*;
+
+    /// `01BCB3A0` state block from the serialized buffer-root fix-up `00ABE330` (`00ABE56A`:
+    /// rsi=1, rdx=1, r8=0; no registry read follows, 00ABE57F..00ABE58E only publishes the aux).
+    const STATE_BLOCK: &[(u32, u32)] = &[(0x00AB_E57A, 0x00AB_E57F)];
+    /// `01BC7390` (C16 nested, 02F2DB00 -> 02F2F0B3/02F2F0D3): views over the three keyed
+    /// `01BC6540` roots (01BC74B0 / 01BC74FA / 01BC787C, ph_g4 `C16_NESTED`). Keys are non-zero,
+    /// so the backings carry a tag-2 planner node: `is_deferred` -> stock queues the request in
+    /// 0E3D1F08 (01BCA490) / 0E3D1F10 (01BC9780) with no pool pop; the row-252 drain resolves
+    /// them against the ph_g4 G4 mip bank (`PlacedView::G4StorageMips`).
+    const C16_NESTED_VIEWS: &[(u32, u32)] = &[
+        (0x01BC_7553, 0x01BC_7558), (0x01BC_7578, 0x01BC_757D), (0x01BC_75C5, 0x01BC_75CA),
+        (0x01BC_760E, 0x01BC_7613), (0x01BC_7636, 0x01BC_763B), (0x01BC_7662, 0x01BC_7667),
+        (0x01BC_7683, 0x01BC_7688), (0x01BC_76AF, 0x01BC_76B4), (0x01BC_76D0, 0x01BC_76D5),
+        (0x01BC_76FC, 0x01BC_7701), (0x01BC_7720, 0x01BC_7725), (0x01BC_774F, 0x01BC_7754),
+        (0x01BC_7773, 0x01BC_7778), (0x01BC_77A2, 0x01BC_77A7), (0x01BC_77C6, 0x01BC_77CB),
+        (0x01BC_77F5, 0x01BC_77FA), (0x01BC_781D, 0x01BC_7822), (0x01BC_78D8, 0x01BC_78DD),
+        (0x01BC_7906, 0x01BC_790B), (0x01BC_7939, 0x01BC_793E), (0x01BC_7964, 0x01BC_7969),
+    ];
+    /// `032F1560` (RenderRow181WaterCallback -> 032F1480): two 512x512 fmt 0x1C flags 0x1A8
+    /// `0386A690` targets (032F15E8 key 0; 032F1672 key `[0BF68ED0]`), each followed by a
+    /// `01BC9780` view with seed `{2,0,15,0}`, layers 0xFFF, request fmt 0x1C (= backing fmt).
+    /// Key 0: texfamily backing at 0386A783 -> `texture_view_of_native`; key != 0: keyedtarget
+    /// publishes (032F1677 admitted) and the view is deferred (row-252 / late arm).
+    const WATER_VIEWS: &[(u32, u32)] = &[(0x032F_1628, 0x032F_162D), (0x032F_16AF, 0x032F_16B4)];
+
+    #[test]
+    fn w2_10_rows_are_admitted_by_return_word() {
+        let image = 0x1_0000_0000usize;
+        for &(site, ret) in STATE_BLOCK.iter().chain(C16_NESTED_VIEWS).chain(WATER_VIEWS) {
+            assert_eq!(ret, site + 5, "call rel32 site {site:08X}");
+            assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X} must reach the owner");
+        }
+        assert_eq!(C16_NESTED_VIEWS.len(), 21);
+        // The stock 0386A690 key-0 constructors behind WATER_VIEWS are admitted too.
+        for ret in [0x0386_A788usize, 0x0386_A7B9] {
+            assert!(return_admitted(image, image + PE + ret));
+        }
+        // ...while the three C16 root factories stay with their ph_g4 arm.
+        for ret in [0x01BC_74B5u32, 0x01BC_74FF, 0x01BC_7881] {
+            assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_ok());
+        }
+    }
+
+    #[test]
+    fn w2_10_promotion_follows_the_state_block_gate() {
+        assert_eq!(PROMOTED_STATE, 0x1000_0001);
+        // Only the freelist cell is read: place a fake image so that cell is a local qword.
+        let cell = Box::leak(Box::new(0u64)) as *mut u64 as usize;
+        let image = cell.wrapping_sub(PE + REGISTRY_FREELIST);
+        let backing = 0x7000_0000usize;
+        assert_eq!(promote_states(image, backing), REJECT, "native arm must have recorded the block");
+        with_bank(image, |b| b.states.insert(backing, StateBlock { states: vec![0x1000_0005; 6], generation: 1 }));
+        assert_eq!(promote_states(image, backing), DONE);
+        assert_eq!(resolve_state(image, backing), Some(vec![PROMOTED_STATE; 6]));
+        unsafe { *(cell as *mut u64) = 1 };
+        assert_eq!(promote_states(image, backing), STOCK, "published freelist: stock block and fill");
+    }
+}
+
+// ---------------------------------------------------------------- w2-09 (wave-2 census pin)
+/// w2-09: wave-2 callers of this family that the shared owners already serve (no new arm).
+/// Static evidence (private IDA copy, input sha256 8864ed04...): `target/wk-r62-w2-09/handoff.md`.
+///
+/// * `0386C1F0` WaterGridRoots (`0650C910 -> 02997A00 -> 02997FFA`, also `062C8AD5`): thirteen
+///   `01BC6540` roots. Key 0 (`xor edi,edi`) at `0386C68D` / `0386C770` (loop of two, desc
+///   `{W/2, H/2, 1, kind 1, fmt 0x2A, tile 0xFF, 1 mip}`, flags 0x88, ptr32 `&128.0f`) and
+///   `0386CF28` (same format, extent from `0x9AB2840/0x9AB9200` rounding) -> `root_record`.
+///   Keys `0x7A007A` / `0x7A0067` / `0x670067` / `0x7A0062` (formats 1A/18/36/22/2A/31) -> stock
+///   transient arm + `keyedtarget::root_publish_bridge`; placement by the row-252 drain.
+///   The two `01BCA490` views (`0386C6F5` / `0386C7E0`) read `[root+8]` of the key-0 roots, request
+///   `{2, 0, 15, 0, 0xFFF}` (`word 09D1B6C4` = `02 0F`) -> `sampled_view` of a native backing.
+/// * `01BC7A80` (depth-pyramid companion, `02997890 -> 029979DA`): the `01BCA490` / `01BC9780` loop
+///   `01BC7B73..01BC7BE1` follows the root at `01BC7B33`, which `startup_depth_pyramid_companion`
+///   owns (native -> resume `01BC7BE3`, past the loop; failure -> UD2). Its stock arm needs
+///   `[0B3EFC98] != 0`, written only by the skipped `01BC7B3C` (and cleared by `064DE2BF`), so the
+///   view calls never run.
+/// * `08D4E930` (`0643D8A0 -> 0643DD8F`): `0643DD88` stores 1 into stack arg 0 (`[r14+58h]`), so
+///   `08D4EA52 cmp byte [r14+58h],0; jz 08D4EAC4` never reaches the `01BCA490` call at `08D4EACE`
+///   from this caller (no backing is built either: `08D4E9CA` skips `01BCBCD0`).
+/// * `002F0BE0` DestroyRetailTypedGridRootDefault `002F0C51 -> 002F2630`: the entry retire cut
+///   (`skylinevice_prim_texfamily_free` which 1) for every caller.
+#[cfg(test)]
+mod w2_09_census {
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Arm {
+        /// `01BC6540` key 0 -> `root_record` (admitted by return).
+        ImmediateRoot,
+        /// `01BC6540` key != 0 -> stock transient arm + `root_publish_bridge` (admitted by return).
+        KeyedRoot,
+        /// `01BCA490` over a key-0 native root -> `sampled_view` (admitted by return).
+        NativeSampledView,
+        /// Skipped by the depth-pyramid companion cut at `01BC7B33`.
+        CompanionSkipped,
+        /// Unreachable from the census caller (branch above).
+        Unreachable,
+        /// `002F2630` entry retire cut.
+        RetireCut,
+    }
+
+    /// (ELF return word, sink, arm, root key, engine format).
+    const ROWS: &[(u32, u32, Arm, u32, u8)] = &[
+        (0x0386_C323, 0x01BC_6540, Arm::KeyedRoot, 0x007A_007A, 0x1a),
+        (0x0386_C3B8, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0067, 0x1a),
+        (0x0386_C44D, 0x01BC_6540, Arm::KeyedRoot, 0x007A_007A, 0x1a),
+        (0x0386_C692, 0x01BC_6540, Arm::ImmediateRoot, 0, 0x2a),
+        (0x0386_C6FA, 0x01BC_A490, Arm::NativeSampledView, 0, 0x2a),
+        (0x0386_C775, 0x01BC_6540, Arm::ImmediateRoot, 0, 0x2a),
+        (0x0386_C7E5, 0x01BC_A490, Arm::NativeSampledView, 0, 0x2a),
+        (0x0386_CA7D, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0067, 0x36),
+        (0x0386_CB12, 0x01BC_6540, Arm::KeyedRoot, 0x007A_007A, 0x18),
+        (0x0386_CBA9, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0067, 0x22),
+        (0x0386_CC43, 0x01BC_6540, Arm::KeyedRoot, 0x0067_0067, 0x22),
+        (0x0386_CF2D, 0x01BC_6540, Arm::ImmediateRoot, 0, 0x2a),
+        (0x0386_CFAB, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0062, 0x2a),
+        (0x0386_D029, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0062, 0x2a),
+        (0x0386_D0BE, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0062, 0x31),
+        (0x01BC_7BB7, 0x01BC_A490, Arm::CompanionSkipped, 0, 0x29),
+        (0x01BC_7BD2, 0x01BC_9780, Arm::CompanionSkipped, 0, 0x29),
+        (0x08D4_EAD3, 0x01BC_A490, Arm::Unreachable, 0, 0),
+        (0x002F_0C56, 0x002F_2630, Arm::RetireCut, 0, 0),
+    ];
+    /// Return word of the companion-owned root call (`01BC7B33`), an existing arm.
+    const COMPANION_ROOT_RETURN: u32 = 0x01BC_7B38;
+
+    #[test]
+    fn w2_09_rows_reach_their_shared_owner() {
+        let image = 0x7_0000_0000usize;
+        let mut seen = std::collections::BTreeSet::new();
+        for &(ret, sink, arm, key, fmt) in ROWS {
+            assert!(seen.insert(ret), "duplicate w2-09 return {ret:#010x}");
+            match arm {
+                Arm::ImmediateRoot | Arm::KeyedRoot | Arm::NativeSampledView => {
+                    assert!(sink == 0x01BC_6540 || sink == 0x01BC_A490);
+                    assert_eq!(arm == Arm::KeyedRoot, key != 0, "{ret:#010x}");
+                    assert!(return_admitted(image, image + PE + ret as usize), "{ret:#010x} not admitted");
+                    assert!(OWNER_FORMATS.contains(&fmt), "{ret:#010x} format {fmt:#x}");
+                }
+                Arm::CompanionSkipped => assert!(ret > COMPANION_ROOT_RETURN && ret < 0x01BC_7BE3),
+                Arm::Unreachable | Arm::RetireCut => {}
+            }
+        }
+        // The companion keeps its own arm: the shared owner must keep replaying 01BC7B38 stock.
+        assert!(!return_admitted(image, image + PE + COMPANION_ROOT_RETURN as usize));
+        assert_eq!(ROWS.len(), 19);
+    }
+
+    /// Formats of the rows above, all inside this owner's colour code set.
+    const OWNER_FORMATS: &[u8] = &[0x18, 0x1a, 0x22, 0x2a, 0x31, 0x36];
+
+    #[test]
+    fn w2_09_key0_water_roots_and_views_lower() {
+        // 64x64 stands in for the runtime water extent (`0386D1F0` / `0386D140`, halved).
+        let d = Desc { w: 64, h: 64, cnt: 1, kind: 1, fmt: 0x2a, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(d.fmt));
+        assert!(engine_format_to_vk_mapped(d.fmt, 0).is_some());
+        // Request `{2, 0, 15, 0, 0xFFF}`, type 0: the default 2D view of the root.
+        assert!(vk_view_type(view_type_kind(&d, 0).0).is_some());
+    }
+}
+
+// w2-06: BuildTrailMapShadowTargets (02750D50). Evidence, not runtime admission.
+#[cfg(test)]
+mod w2_06_trailmap {
+    use super::*;
+
+    #[derive(Clone, Copy)]
+    enum Root {
+        DoubleR8,      // 02750FD3 -> [0CDE6B00], texfamily, 4 mips
+        BaseRg8,       // 02750EC9 -> [0CDE6AE8], texfamily, 8 mips
+        BaseRg8Single, // 02750EF8 -> [0CDE6AF0], texfamily
+        BaseRgba8,     // 02750F96 -> [0CDE6B10], texfamily
+        KeyedRg8,      // 02750F2B -> [0CDE6AF8], keyedextra, key 000F000E
+        ScratchR8,     // 027516BF / 027517CE / 02751CA2, texfamily, 64x64
+        KeyedRgba16f,  // 02751A58 -> [0CDE7008], keyedtarget, key 0011000E
+        QuarterRg16f,  // 02751B54 -> [0CDE7018], key zero -> texfamily
+    }
+    use Root::*;
+
+    const SAMPLED: u32 = 0x01BC_A490;
+    const TEXTURE: u32 = 0x01BC_9780;
+
+    // (ELF site, return, sink, backing provenance, base mip).
+    const W2_06_SERVED: &[(u32, u32, u32, Root, u32)] = &[
+        (0x0275_1043, 0x0275_1048, SAMPLED, DoubleR8, 0),
+        (0x0275_1074, 0x0275_1079, TEXTURE, DoubleR8, 0),
+        (0x0275_10A9, 0x0275_10AE, SAMPLED, DoubleR8, 1),
+        (0x0275_10D3, 0x0275_10D8, TEXTURE, DoubleR8, 1),
+        (0x0275_1108, 0x0275_110D, SAMPLED, DoubleR8, 2),
+        (0x0275_1132, 0x0275_1137, TEXTURE, DoubleR8, 2),
+        (0x0275_1167, 0x0275_116C, SAMPLED, DoubleR8, 3),
+        (0x0275_1195, 0x0275_119A, TEXTURE, DoubleR8, 3),
+        (0x0275_11E4, 0x0275_11E9, SAMPLED, BaseRg8, 0),
+        (0x0275_1215, 0x0275_121A, TEXTURE, BaseRg8, 0),
+        (0x0275_124A, 0x0275_124F, SAMPLED, BaseRg8, 1),
+        (0x0275_1274, 0x0275_1279, TEXTURE, BaseRg8, 1),
+        (0x0275_12A9, 0x0275_12AE, SAMPLED, BaseRg8, 2),
+        (0x0275_12D3, 0x0275_12D8, TEXTURE, BaseRg8, 2),
+        (0x0275_1308, 0x0275_130D, SAMPLED, BaseRg8, 3),
+        (0x0275_1332, 0x0275_1337, TEXTURE, BaseRg8, 3),
+        (0x0275_1367, 0x0275_136C, SAMPLED, BaseRg8, 4),
+        (0x0275_1391, 0x0275_1396, TEXTURE, BaseRg8, 4),
+        (0x0275_13C6, 0x0275_13CB, SAMPLED, BaseRg8, 5),
+        (0x0275_13F0, 0x0275_13F5, TEXTURE, BaseRg8, 5),
+        (0x0275_1425, 0x0275_142A, SAMPLED, BaseRg8, 6),
+        (0x0275_144F, 0x0275_1454, TEXTURE, BaseRg8, 6),
+        (0x0275_1484, 0x0275_1489, SAMPLED, BaseRg8, 7),
+        (0x0275_14B2, 0x0275_14B7, TEXTURE, BaseRg8, 7),
+        (0x0275_1501, 0x0275_1506, SAMPLED, BaseRg8Single, 0),
+        (0x0275_152F, 0x0275_1534, TEXTURE, BaseRg8Single, 0),
+        (0x0275_157E, 0x0275_1583, SAMPLED, BaseRgba8, 0),
+        (0x0275_15AC, 0x0275_15B1, TEXTURE, BaseRgba8, 0),
+        (0x0275_15FB, 0x0275_1600, SAMPLED, KeyedRg8, 0),
+        (0x0275_1629, 0x0275_162E, TEXTURE, KeyedRg8, 0),
+        (0x0275_175F, 0x0275_1764, TEXTURE, ScratchR8, 0),
+        (0x0275_1866, 0x0275_186B, TEXTURE, ScratchR8, 0),
+        (0x0275_1AAE, 0x0275_1AB3, SAMPLED, KeyedRgba16f, 0),
+        (0x0275_1ADC, 0x0275_1AE1, TEXTURE, KeyedRgba16f, 0),
+        (0x0275_1C25, 0x0275_1C2A, SAMPLED, QuarterRg16f, 0),
+        (0x0275_1C53, 0x0275_1C58, TEXTURE, QuarterRg16f, 0),
+        (0x0275_1D4A, 0x0275_1D4F, TEXTURE, ScratchR8, 0),
+    ];
+
+    #[test]
+    fn trailmap_shared_view_owners_keep_37_sites() {
+        let image = 0x7_0000_0000usize;
+        let mut last_site = 0;
+        let mut counts = [0; 4]; // immediate sampled/texture, deferred sampled/texture
+        for &(site, ret, sink, root, mip) in W2_06_SERVED {
+            assert!(last_site < site);
+            last_site = site;
+            assert_eq!(site + 5, ret);
+            let texture = match sink {
+                SAMPLED => {
+                    assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X}");
+                    false
+                }
+                TEXTURE => true, // immediate backing provenance, or the List10 queue
+                _ => panic!("unexpected w2-06 sink {sink:08X}"),
+            };
+            // W=512 is the minimum configured side (09AAFCD0 * 09C7BD04).
+            let (side, fmt, root_mips, f13, deferred) = match root {
+                DoubleR8 => (1024, 0x3d, 4, 0x10, false),
+                BaseRg8 => (512, 0x31, 8, 0, false),
+                BaseRg8Single => (512, 0x31, 1, 0, false),
+                BaseRgba8 => (512, 0x1c, 1, 0x10, false),
+                KeyedRg8 => (512, 0x31, 1, 0, true),
+                ScratchR8 => (64, 0x3d, 1, 0x10, false),
+                KeyedRgba16f => (512, 0x0a, 1, 0x10, true),
+                QuarterRg16f => (128, 0x22, 1, 0x10, false),
+            };
+            let d = Desc {
+                w: side, h: side, cnt: 1, kind: 1, fmt, tile: 0xff, samples: 0,
+                mips: root_mips, f11: 0, f13,
+            };
+            // 09AADB60 and the companion seed both select 2. The companion requests
+            // 15 mips and inherits type; every backing there has exactly one mip.
+            let mut r = ViewReq {
+                w0: 2, first_mip: mip, mips: if matches!(root, ScratchR8) { 15 } else { 1 },
+                first_layer: 0, layers: 0xfff, w5: 0, b24: 0,
+                ty: if matches!(root, ScratchR8) { 0 } else { 4 }, fmt: 0,
+            };
+            assert!(desc_valid(&d) && !is_depth_class(&d));
+            assert!(u32::from(root_mips) <= mip_chain(side.into(), side.into(), 1));
+            let mapped = if deferred {
+                crate::vk_formats::sampled_recipe_format_to_vk(fmt, r.w0)
+            } else {
+                engine_format_to_vk_mapped(fmt, 0)
+            }.unwrap();
+            assert!(is_identity(mapped.swizzle), "w2-06 nonidentity row at {site:08X}");
+            assert_eq!(vk_view_type(view_type_kind(&d, r.ty).0), Some(vk::ImageViewType::TYPE_2D));
+            normalize_view_request(&d, &mut r);
+            assert_eq!((r.first_mip, r.mips, r.first_layer, r.layers, r.fmt), (mip, 1, 0, 1, fmt));
+            counts[(deferred as usize) * 2 + texture as usize] += 1;
+        }
+        assert_eq!(W2_06_SERVED.len(), 37);
+        assert_eq!(counts, [15, 18, 2, 2]);
+    }
+}
+
+// ---- w2-17 (wave-2 package w2-17): census pin, no admission change ----
+/// Wave-2 package w2-17 (`target/census/wave2/pkg-w2-17.tsv`, 32 open sites). Every served row
+/// reaches an existing caller-agnostic primitive owner; this table pins that so a later deny-list
+/// entry, shape gate or owner removal that drops one of them back to the console path fails here.
+/// Evidence: `target/wk-r62-w2-17/handoff.md` (private IDA copy of retail.i64, sha256 8864ed04...).
+/// ELF VAs. `ret` is the stock return word (site + 5); for `02F3695B` (tail `jmp`) the constructor
+/// sees the outer return `064D7EEC` instead.
+#[cfg(test)]
+mod w2_17_census {
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Arm {
+        /// `014C9990` flag 8 (`0x8`/`0x108`): prim_misc factory cut `014C9BB4` (native alias, any caller).
+        Structured,
+        /// `02F38DC0` named-scope shell: `attach_ps5_row180_named_scopes` graph row
+        /// (outer return `064D7EEC`, hash `F87E20C3`, kind 2, policy 1, cell `0BEFBC68`).
+        NamedScope,
+        /// `02C1F370` shell `0CC56588`: `startup_seeded_uniform` (cut `02C1F3B7`, return `03113ECC`).
+        SeededUniform,
+        /// `01BCA490` over a stock transient (keyed) backing: return-gated texfamily replays stock,
+        /// stock queues the record in `0E3D1F08` (no pool pop: `+0x10 != 1`), row-252 drain lowers it.
+        DeferredSampledView,
+        /// `01BC9780` over a transient backing: textureview entry -> stock queue `0E3D1F10`
+        /// (pre-placement, row-252 drain) or `textureview_late` (post-placement).
+        TransientTextureView,
+        /// `01BC9780` over the `062C5FB0` root: key 0 -> texfamily `01BC7E10` native backing
+        /// (via `0386A788`) -> `texture_view_of_native`; key != 0 -> keyedtarget `062C60C9` +
+        /// transient view arm. Both caller-agnostic.
+        NativeOrTransientView,
+        /// `0386A650` -> `0386A676 call 0386A690`: keyedtarget `KEY650_OUTER_RETURNS` (`03864D36`).
+        KeyedDepth650,
+        /// `0386A690` key != 0 in `03869E00`: stock transient arm (`040D4180` CPU node) and the
+        /// display-context owner publishes the native image at `03FD0D0D` (`startup_display_context`).
+        DisplayContext,
+        /// `040D4180` direct: CPU heap backing + tag-2 planner node; row-252 materialises natively.
+        TransientNode,
+        /// `01356D80`: rawview_pool array cut `0135712D` (every direct caller reaches it).
+        RawViewArray,
+        /// Not closed; see the handoff.
+        Open,
+    }
+    use Arm::*;
+
+    /// (site, return or 0 for open rows, sink, arm).
+    const ROWS: &[(u32, u32, u32, Arm)] = &[
+        (0x022E_DB77, 0, 0x0023_F890, Open),
+        (0x02F3_22E2, 0x02F3_22E7, 0x014C_9990, Structured),
+        (0x02F3_2327, 0x02F3_232C, 0x014C_9990, Structured),
+        (0x02F3_695B, 0x02F3_6960, 0x02F3_8DC0, NamedScope),
+        (0x0311_3EC7, 0x0311_3ECC, 0x02C1_F370, SeededUniform),
+        (0x0311_3FEB, 0, 0x02C1_F370, Open),
+        (0x0330_7868, 0x0330_786D, 0x014C_9990, Structured),
+        (0x0386_497A, 0x0386_497F, 0x01BC_A490, DeferredSampledView),
+        (0x0386_49C8, 0x0386_49CD, 0x01BC_A490, DeferredSampledView),
+        (0x0386_4B53, 0x0386_4B58, 0x01BC_9780, TransientTextureView),
+        (0x0386_4B96, 0x0386_4B9B, 0x01BC_9780, TransientTextureView),
+        (0x0386_4BD9, 0x0386_4BDE, 0x01BC_9780, TransientTextureView),
+        (0x0386_4C1C, 0x0386_4C21, 0x01BC_9780, TransientTextureView),
+        (0x0386_4C5F, 0x0386_4C64, 0x01BC_9780, TransientTextureView),
+        (0x0386_4CA2, 0x0386_4CA7, 0x01BC_9780, TransientTextureView),
+        (0x0386_4CE5, 0x0386_4CEA, 0x01BC_9780, TransientTextureView),
+        (0x0386_4D31, 0x0386_4D36, 0x0386_A650, KeyedDepth650),
+        (0x0386_9EA8, 0x0386_9EAD, 0x0386_A690, DisplayContext),
+        (0x0386_9EFB, 0x0386_9F00, 0x0386_A690, DisplayContext),
+        (0x0386_9F44, 0x0386_9F49, 0x0386_A690, DisplayContext),
+        (0x0386_9FB6, 0x0386_9FBB, 0x0386_A690, DisplayContext),
+        (0x0386_A006, 0x0386_A00B, 0x0386_A690, DisplayContext),
+        (0x0386_A056, 0x0386_A05B, 0x0386_A690, DisplayContext),
+        (0x0386_F0AD, 0x0386_F0B2, 0x01BC_9780, TransientTextureView),
+        (0x0386_F149, 0x0386_F14E, 0x01BC_9780, TransientTextureView),
+        (0x0386_F1F3, 0x0386_F1F8, 0x01BC_9780, TransientTextureView),
+        (0x062C_6102, 0x062C_6107, 0x01BC_9780, NativeOrTransientView),
+        (0x084E_33A7, 0x084E_33AC, 0x0135_6D80, RawViewArray),
+        (0x08D4_E530, 0x08D4_E535, 0x040D_4180, TransientNode),
+        (0x08D4_E5A7, 0x08D4_E5AC, 0x040D_4180, TransientNode),
+        (0x08D4_E61B, 0x08D4_E620, 0x040D_4180, TransientNode),
+        (0x08D4_E71B, 0x08D4_E720, 0x01BC_9780, TransientTextureView),
+    ];
+
+    #[test]
+    fn w2_17_rows_reach_their_primitive_owner() {
+        let image = 0x7_0000_0000usize;
+        let mut seen = std::collections::BTreeSet::new();
+        for &(site, ret, sink, arm) in ROWS {
+            assert!(seen.insert(site), "w2-17 site {site:08X} twice");
+            // Open rows carry no return constant: the census join treats a named return word as
+            // owner evidence, so an unserved caller must not be spelled out here.
+            assert_eq!(ret, if arm == Open { 0 } else { site + 5 }, "w2-17 {site:08X}");
+            match arm {
+                DeferredSampledView => {
+                    assert_eq!(sink, 0x01BC_A490);
+                    // Return-gated: the texfamily entry must keep admitting it (STOCK then
+                    // comes from `sampled_view` declining a non-native backing).
+                    assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X} not admitted");
+                }
+                TransientTextureView | NativeOrTransientView => assert_eq!(sink, 0x01BC_9780),
+                TransientNode => assert_eq!(sink, 0x040D_4180),
+                DisplayContext => assert_eq!(sink, 0x0386_A690),
+                KeyedDepth650 => assert_eq!(sink, 0x0386_A650),
+                Structured => assert_eq!(sink, 0x014C_9990),
+                SeededUniform => assert_eq!(sink, 0x02C1_F370),
+                NamedScope => assert_eq!(sink, 0x02F3_8DC0),
+                RawViewArray => assert_eq!(sink, 0x0135_6D80),
+                Open => {}
+            }
+        }
+        // 062C5FB0 key 0: 0386A690's colour arm reaches 01BC7E10 with return 0386A788; that
+        // generic (non-standalone) caller must stay admitted for the native immediate view.
+        assert!(return_admitted(image, image + PE + STANDALONE_BACKING_RETURN));
+        assert_eq!(ROWS.len(), 32);
+        assert_eq!(ROWS.iter().filter(|r| r.3 == Open).count(), 2);
+    }
+}
+// ---- end w2-17 ----
+
+// ---- w2-13: wave-2 package w2-13 (menu-ui, post-group, rows 183/252) ----
+// Rows of `target/census/wave2/pkg-w2-13.tsv` that an existing caller-agnostic owner already serves.
+// No admission change and no per-callsite arm. The table pins the static census so that a later
+// deny-list entry, shape gate or cut move that drops one of these callers back to the console path
+// fails a test. Evidence: `target/wk-r62-w2-13/handoff.md` (private IDA copy, input sha256 8864ed04...).
+// ELF VAs throughout. The open rows of the package are listed in the handoff only, without hex
+// constants, so the census join keeps them open.
+#[cfg(test)]
+mod w2_13_served {
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Owner {
+        /// `01BC6540` key 0: generic `return_admitted` -> `root_record` (native backing + root).
+        RootRecord,
+        /// `01BC6540` key != 0: stock transient arm + keyedtarget `root_publish_bridge` (`return_admitted`).
+        KeyedRootBridge,
+        /// `01BC6540` whose key is 0 or keyed by cascade index (`01BC63C8` cmovz): either arm above.
+        RootEither,
+        /// `01BC9780` textureview entry: native immediate -> `texture_view_of_native`, row-252 placed
+        /// transient -> LATE, unplaced transient -> stock CPU record queued in `0E3D1F10`.
+        TextureViewEntry,
+        /// `01BCBCD0` generic `return_admitted` -> `cpu_seed` (PNG pixels, flag 8 inline view).
+        TextureBackingSeed,
+        /// Inside `01BC5CB0`; the row-179 luminance arm at `01BC5E6A` serves its only caller and
+        /// resumes at `01BC5EEC`, past the view call (native) or traps (guard).
+        LuminanceArm,
+        /// `014C9990` flag 8: the `014C9BB4` structured-view cut (`prim_misc`, every caller).
+        StructuredFactoryCut,
+        /// `01BCBAB0` entry (texfamily `release_guard` at +0xA, rawview retire hook).
+        ReleaseEntry,
+        /// `08521AA0` entry (rawview retire hook, textureview_late, poolviews).
+        DeferredDestroyEntry,
+        /// `011F7180` entry (`skylinevice_command_span`, dispatch by entry, never by caller).
+        RolloverEntry,
+        /// `0006E830` entry (`skylinevice_reader_draw` OP_DRAW_AUTO).
+        DrawAutoEntry,
+        /// `01989580` entry (reader choke SELECT).
+        SelectEntry,
+        /// `08517340` reached only from `08530B9E`, inside the row-252 planner cut
+        /// `0852FEF2..08530BC3` (native placement, or INT 41/UD2; never the stock final-view drain).
+        Row252Placement,
+    }
+    use Owner::*;
+
+    /// (site, return, sink, owner).
+    const SERVED: &[(u32, u32, u32, Owner)] = &[
+        (0x0196_7F26, 0x0196_7F2B, 0x011F_7180, RolloverEntry),
+        (0x0196_7FDA, 0x0196_7FDF, 0x011F_7180, RolloverEntry),
+        (0x0196_808A, 0x0196_808F, 0x011F_7180, RolloverEntry),
+        (0x01BC_5EDD, 0x01BC_5EE2, 0x01BC_9780, LuminanceArm),
+        (0x01BC_60FD, 0x01BC_6102, 0x01BC_6540, RootRecord),
+        (0x01BC_6160, 0x01BC_6165, 0x01BC_6540, KeyedRootBridge),
+        (0x01BC_61C1, 0x01BC_61C6, 0x01BC_9780, TextureViewEntry),
+        (0x01BC_61F2, 0x01BC_61F7, 0x01BC_6540, KeyedRootBridge),
+        (0x01BC_6253, 0x01BC_6258, 0x01BC_9780, TextureViewEntry),
+        (0x01BC_628C, 0x01BC_6291, 0x01BC_6540, KeyedRootBridge),
+        (0x01BC_62ED, 0x01BC_62F2, 0x01BC_9780, TextureViewEntry),
+        (0x01BC_631E, 0x01BC_6323, 0x01BC_6540, KeyedRootBridge),
+        (0x01BC_637F, 0x01BC_6384, 0x01BC_9780, TextureViewEntry),
+        (0x01BC_63F8, 0x01BC_63FD, 0x01BC_6540, RootEither),
+        (0x01BC_644C, 0x01BC_6451, 0x01BC_6540, RootRecord),
+        (0x02BC_0C3A, 0x02BC_0C3F, 0x014C_9990, StructuredFactoryCut),
+        (0x041E_47D3, 0x041E_47D8, 0x01BC_BCD0, TextureBackingSeed),
+        (0x0449_907D, 0x0449_9082, 0x01BC_BAB0, ReleaseEntry),
+        (0x0449_9507, 0x0449_950C, 0x0852_1AA0, DeferredDestroyEntry),
+        (0x0647_FA64, 0x0647_FA69, 0x0006_E830, DrawAutoEntry),
+        (0x0647_FCEC, 0x0647_FCF1, 0x011F_7180, RolloverEntry),
+        (0x0649_3EE9, 0x0649_3EEE, 0x0198_9580, SelectEntry),
+        (0x0649_51A0, 0x0649_51A5, 0x0006_E830, DrawAutoEntry),
+        (0x0649_5412, 0x0649_5417, 0x011F_7180, RolloverEntry),
+        (0x0851_7478, 0x0851_747F, 0x0851_7340, Row252Placement),
+    ];
+
+    /// `01BC6090` description (`01BC60CC..01BC60E9`): 256x256, 1 layer, kind 1 (2D), tile 0xFF,
+    /// 1 mip, f13 0x10; only the format byte (`+7`) changes per call. (return, key-0 format).
+    const KEY0_ROOTS: &[(u32, u8)] = &[(0x01BC_6102, 0x10), (0x01BC_63FD, 0x22), (0x01BC_6451, 0x36)];
+    /// Keyed (0x80005 / 0x280004 / 0x310004) roots and the format their four views read back.
+    const KEYED_ROOTS: &[(u32, u8)] = &[
+        (0x01BC_6165, 0x22), (0x01BC_61F7, 0x22), (0x01BC_6291, 0x0a), (0x01BC_6323, 0x0a), (0x01BC_63FD, 0x22),
+    ];
+
+    fn water_desc(fmt: u8) -> Desc {
+        Desc { w: 256, h: 256, cnt: 1, kind: 1, fmt, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0x10 }
+    }
+
+    #[test]
+    fn served_rows_are_unique_and_follow_their_call() {
+        assert_eq!(SERVED.len(), 25);
+        assert!(SERVED.windows(2).all(|w| w[0].0 < w[1].0));
+        for &(site, ret, _, owner) in SERVED {
+            // 08517478 is the 7-byte RIP load of RendererResourceRegistry; every other row a near call.
+            let len = if owner == Row252Placement { 7 } else { 5 };
+            assert_eq!(ret, site + len, "{site:08X}");
+        }
+    }
+
+    #[test]
+    fn return_gated_rows_reach_the_generic_primitive_arm() {
+        let image = 0x7_0000_0000usize;
+        for &(_, ret, sink, owner) in SERVED {
+            if !matches!(sink, 0x01BC_6540 | 0x01BC_BCD0) {
+                continue;
+            }
+            assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X} not admitted");
+            assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_err(), "{ret:08X} is an existing arm");
+            if sink == 0x01BC_BCD0 {
+                // Not a borrowed/frame/curve/wind producer: the generic `cpu_seed` arm owns it.
+                let ret = ret as usize;
+                assert_eq!(owner, TextureBackingSeed);
+                assert!(!is_borrowed_texture_caller(ret) && wind_volume_format(ret).is_none());
+                assert!(ret != CURVE_TABLE_RETURN && ret != FRAME_TEXTURE_RETURN);
+            }
+        }
+        // The luminance arm's own returns keep precedence over the primitive (01BC5E6A / 01BC600E).
+        for ret in [0x01BC_5E6F, 0x01BC_6013] {
+            assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_ok());
+        }
+    }
+
+    #[test]
+    fn water_roots_lower_and_their_views_skip_the_depth_branch() {
+        for &(ret, fmt) in KEY0_ROOTS {
+            let d = water_desc(fmt);
+            assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(fmt), "{ret:08X}");
+            assert!(engine_format_to_vk_mapped(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
+            // 01BC9700 default alias (request type 0) of the root.
+            assert!(vk_view_type(view_type_kind(&d, 0).0).is_some(), "{ret:08X}");
+        }
+        for &(ret, fmt) in KEYED_ROOTS {
+            assert!(crate::vk_formats::engine_format_to_vk(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
+            // 01BC6191..01BC61B3 (and the three copies): bit test 0x80010000100000 or 0x76 sets the
+            // depth request byte. Neither water format is in that set.
+            assert!(!in_gate_set(fmt), "{ret:08X}");
+        }
+        let both: Vec<u32> = KEY0_ROOTS.iter().chain(KEYED_ROOTS).map(|r| r.0).collect();
+        for &(_, ret, sink, owner) in SERVED {
+            if sink == 0x01BC_6540 {
+                assert!(both.contains(&ret), "{ret:08X} has no recorded shape ({owner:?})");
+            }
+        }
+    }
+
+    #[test]
+    fn upstream_cuts_cover_their_interior_rows() {
+        // Luminance arm 01BC5E6A rejoins 01BC5EEC: the view call 01BC5EDD is inside the skipped span.
+        assert!((0x01BC_5E6A..0x01BC_5EEC).contains(&0x01BC_5EDDu32));
+        // Row-252 planner cut 0852FEF2 rejoins 08530BC3; the only call into 08517340 from the drain
+        // (08530B9E) is inside it, and the empty-pool branch 0852FE83 jumps past 08530BC3.
+        assert!((0x0852_FEF2..0x0853_0BC3).contains(&0x0853_0B9Eu32));
+        assert!(0x0852_FE89u32 + 0xD4C > 0x0853_0BC3);
+    }
+
+    #[test]
+    fn startup_texture_png_seed_is_one_tight_subresource() {
+        // 041E4795..041E47CE: cfg {[img+18h] pixels, [img+24h] span, 0, 0, 0} (the qword at +1Dh
+        // stores zero), flags 8, tag 0, existing 0. The loader 085465D0 sizes the span with 03881430
+        // (linear). Representative RGBA8 extent; the real extent is the PNG's.
+        let d = Desc { w: 64, h: 32, cnt: 1, kind: 1, fmt: 0x1c, tile: 0, samples: 0, mips: 1, f11: 0, f13: 0 };
+        assert_eq!(seed_contract(&d, [0x1000, 64 * 32 * 4, 0, 0, 0], 32), Seed::Pixels((0x1000, 64 * 32 * 4)));
+    }
+}
+// ---- end w2-13 ----

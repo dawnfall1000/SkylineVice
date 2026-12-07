@@ -298,6 +298,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_tiled_recipes(image: 
             );
         }
         bank.recipes = recipes;
+        drop(banks);
+        // The CS 5-278 screen bounds pipeline is built once here, outside the
+        // bank lock; a failure is kept for its dispatch cut to report.
+        crate::startup_deferred_tiled_bounds::prepare(image);
+        crate::startup_deferred_tiled_masks::prepare(image);
+        crate::startup_deferred_tiled_laser_fallback::prepare(image);
         Ok(1)
     })
     .unwrap_or(2)
@@ -311,12 +317,19 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_tiled_recipes(image: 
 fn binding_site_role(site: usize) -> &'static str {
     match site {
         0x062F_8BD6 => "compute 1/8|10 CS_LaserLightShadowRaytracing_109d5a62|8508aa62 (sv-shader: s_trap at 0xCC | decode)",
-        0x062F_8E55 => "compute 1/2 CS_ResetTilesMask (sv-shader: buffer_store_format_x texel binding 0)",
-        0x062F_91B4 => "draw 0/8 vs+ps_portal_volume (sv-shader: VS V# reformat at 0xE4, PS Wave64 v_cmp_lt_f32)",
-        0x062F_9B83 => "compute 1/3 CS_ResetShadowMaskScreenBounds (sv-shader: lowers)",
+        0x062F_8E55 => "compute 1/2 CS_ResetTilesMask (native owner \
+                        skylinevice_dispatch_tiled_tile_masks replaces this guard)",
+        0x062F_91B4 => "draw 0/8 portal PSO select (native skip skylinevice_skip_tiled_portal_pso \
+                        replaces this guard; the draw is guarded at 062FAD5A)",
+        0x062F_AD5A => "draw 0/8 vs+ps_portal_volume, selected by 062F92FA..9324 \
+                        (portal flag, light count, portal count); needs the native portal stream, \
+                        attachments and pipeline (sv-shader: VS V# reformat at 0xE4, PS Wave64 v_cmp_lt_f32)",
+        0x062F_9B83 => "compute 1/3 CS_ResetShadowMaskScreenBounds (sv-shader: lowers; native owner \
+                        skylinevice_dispatch_tiled_screen_bounds replaces this guard when armed)",
         0x062F_A67D => "compute 1/6 CS_ComputeDerivedLightClusters (sv-shader: buffer_load_format_x texel binding 0)",
         0x062F_A9A4 => "compute 1/4 CS_ComputeShadowMaskVTableOffsets (sv-shader: decode branch target 0xAC)",
-        0x062F_B8A3 => "compute 1/7 CS_LaserLightShadowRaytracingFallback (sv-shader: lowers)",
+        0x062F_B8A3 => "compute 1/7 CS_LaserLightShadowRaytracingFallback (sv-shader: lowers; native owner \
+                        skylinevice_dispatch_tiled_laser_fallback replaces this guard when armed)",
         0x062F_CF77 => "draw 0/1,5,7,3 conservative point/capsule/quad/spot light proxies in 062FCD80 over the row 181 \
                         index roots (sv-shader: VS NGG v2/s6, PS decode branch target 0x14DC)",
         _ => "unmapped site",
@@ -332,6 +345,37 @@ pub extern "sysv64" fn skylinevice_guard_deferred_tiled_consumer(image: usize, s
             binding_site_role(site)
         );
         Ok(0)
+    })
+    .unwrap_or(2)
+}
+
+/// Portal PSO cut at ELF 062F91B4. 062F91B4..91DD only binds the portal PSO
+/// [0B3EFC60] (011EE9E0) and selects TiledPixelTechnique variation 8
+/// (011DE090) for the draw. The engine decides whether to draw afterwards, at
+/// 062F92FA..9324: byte 0BED56F3[dword 0E6B6FEC] != 0, [job] != 0, and dword
+/// 0BED5700[idx*0x10690+0x10680] > 0. Only the taken branch enters 062FAD51,
+/// the single entry of the portal-draw block (cut at 062FAD5A, after the PE's
+/// fs:[0] TLS stub). That block jumps back to 062F932A
+/// at 062FB543. The untaken path 062F932A..062F9B83 issues no draw or dispatch
+/// (only 0023F890 access tags, the CPU light helper 01FA93A0, the assert
+/// 08F68980 and the CPU formatter 008D9A60). The next pass binds its own
+/// pipeline. A mounted native effect never publishes [0B3EFC60] (the
+/// recipes cut keeps the stock pass table unpublished), so the stock bind
+/// cannot replay. Skip it and rejoin at 062F91E2, and keep the portal draw
+/// refused at 062FAD5A by the consumer guard. 0 = stock, 1 = skip, else trap.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_skip_tiled_portal_pso(image: usize) -> u32 {
+    effect_bridge_result("deferred tiled portal PSO selection", || {
+        if deferred_tiled(image)?.is_none() {
+            return Ok(0);
+        }
+        // SAFETY: the byte-checked hook passes the mapped retail image base.
+        let published = unsafe { ((image + ELF_TO_PE + 0x0b3e_fc60) as *const usize).read_unaligned() };
+        ensure!(
+            published == 0,
+            "native deferred_tiled with a published stock portal PSO {published:#x}"
+        );
+        Ok(1)
     })
     .unwrap_or(2)
 }

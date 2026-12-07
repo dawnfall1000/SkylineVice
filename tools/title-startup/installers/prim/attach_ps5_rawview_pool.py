@@ -1,7 +1,7 @@
 """Native owner of the raw-view pool 0E3BEC80 consumers 01356D80, 01357CF0 and
 01375960 (ELF VAs; PE RVA = VA + 0x10000).
 
-Four byte-checked cuts, none per caller. Each replaces only the console half
+Five byte-checked cuts, none per caller. Each replaces only the console half
 (the pool pop plus the V# words); the CPU object fix-up, the auxiliary record
 and every other stock instruction stay:
 
@@ -15,6 +15,9 @@ and every other stock instruction stay:
 * ``01375960`` entry (index-buffer view, RDI=aux RSI=root RDX=&{first,count});
   its direct callers are 01375740 (call 01375859, owned by prim_misc, which
   intercepts first) and 084E59A0 (call 084E5A2A). 1 returns, 0 replays.
+* ``00AC4841`` inside 00AC46D0 (w2-10; one serialized raw-buffer root, class
+  0A3DB270): the inlined copy of the 01356D80 block, same ``array`` export with
+  RBX = root. 1 skips to ``00AC4933``, 3 takes the pool INT 41 at ``00AC4A71``.
 * ``002F2734`` in the shared root destructor 02F2630 (vtable 0A295CD0 slot 0):
   retire the alias before stock frees the auxiliary record. It sits directly
   behind the prim_misc cut at 002F272C (that cut returns "not mine" for these
@@ -64,11 +67,24 @@ INDEX_PROLOGUE = "554889e541574156"
 RETIRE = 0x002F2734  # inside 02F2630, behind the prim_misc store cut at 002F272C
 RETIRE_ORIGINAL = "4c8b732841f6461102"  # mov r14,[rbx+28h]; test byte [r14+11h],2
 
+# w2-10: 00AC46D0 (fix-up of one serialized raw-buffer root, class 0A3DB270; callers 0227409D
+# in 02274090 -> billboard banks, and the tail jmp 00AC45EC of 00AC44F0) inlines the same block
+# as 01356D80: aux publish 00AC480B..00AC4823 (0A398DE0, +8 = root, +0x10 = 0x14), then a pop
+# from the legacy buffer pool 0E3BEC80 and a stride-1 raw V# of count * stride bytes
+# (`[slot+0xC] = 0x30005004`, 00AC4882..00AC492E). Same owner/export as ARRAY with RBX = root.
+# 1 skips to the epilogue 00AC4933 (stock join of the null-aux and success paths), 3 takes the
+# stock pool INT 41 at 00AC4A71, 0 replays the two displaced instructions.
+ROOT_RAW = 0x00AC4841  # inside 00AC46D0
+ROOT_RAW_ORIGINAL = "0fb7730c8b4308"  # movzx esi,[rbx+0Ch]; mov eax,[rbx+8]
+ROOT_RAW_JOIN = 0x00AC4933
+ROOT_RAW_FAIL = 0x00AC4A71
+
 WINDOWS = (
     (PLACE, PLACE_ORIGINAL),
     (ARRAY, ARRAY_ORIGINAL),
     (INDEX, INDEX_PROLOGUE),
     (RETIRE, RETIRE_ORIGINAL),
+    (ROOT_RAW, ROOT_RAW_ORIGINAL),  # w2-10
 )
 
 # Stock edges the contract relies on (check-only).
@@ -94,6 +110,15 @@ ANCHORS = (
     (0x01356A3B, "e840030000"),
     (0x084E30E1, "e89a3ce7f8"),
     (0x084E33A7, "e8d439e7f8"),
+    # w2-10: 00AC46D0 raw-root block (aux publish, guard, pool read, V# words, join, failure).
+    (0x00AC480B, "488d0dce458d0948890848895808c640101466c74016ffffc74012ffffffff"),
+    (0x00AC4831, "488b4b284889034885c90f84f2000000"),  # rcx=[rbx+28h]; [rbx]=vt; test; jz join
+    (0x00AC48AA, "488b0dcfa38f0d"),  # 00AC46D0 pool-table base read
+    (0x00AC4914, "41c744240c04500030"),  # [slot+0Ch] = 30005004h (raw, as 01357215)
+    (ROOT_RAW_JOIN, "4883c4085b415c415d415e415f5dc3"),
+    (ROOT_RAW_FAIL, "cd410f0b"),
+    (0x0227409D, "e82e0685fe"),  # call 00AC46D0 in 02274090
+    (0x00AC45EC, "e9df000000"),  # tail jmp 00AC46D0 in 00AC44F0
 )
 # The 18 INT 41 sites of the three bodies (stock assertions that stay reachable).
 INT41_SITES = (
@@ -183,6 +208,30 @@ def _array_thunk(base, iats):
     return t.finish()
 
 
+def _root_raw_thunk(base, iats):
+    # w2-10: same contract as _array_thunk; the root lives in RBX here.
+    t = _Thunk(base, _pe(ROOT_RAW), ROOT_RAW_ORIGINAL, iats)
+    t.emit("4889de")  # mov rsi,rbx  (root)
+    t.image()
+    t.call("array")
+    t.emit("83f803")
+    t.rel("0f87", "reject")
+    t.rel("0f84", "failure")
+    t.emit("83f801")
+    t.rel("0f84", "served")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.replay()
+    t.at("served")
+    t.restore()
+    t.resume(ROOT_RAW_JOIN)
+    t.at("failure")
+    t.restore()
+    t.resume(ROOT_RAW_FAIL)
+    return t.finish()
+
+
 def _index_thunk(base, iats):
     t = _Thunk(base, _pe(INDEX), INDEX_PROLOGUE, iats)
     # RDI=aux RSI=root RDX=range  ->  RDI=image RSI=aux RDX=root RCX=range
@@ -239,6 +288,7 @@ def install_rawview_pool(scene_code, scene_code_rva, export_iat_rva, app_retarge
         (ARRAY, ARRAY_ORIGINAL, _array_thunk),
         (INDEX, INDEX_PROLOGUE, _index_thunk),
         (RETIRE, RETIRE_ORIGINAL, _retire_thunk),
+        (ROOT_RAW, ROOT_RAW_ORIGINAL, _root_raw_thunk),  # w2-10
     ):
         address = scene_code_rva + len(scene_code) + len(code)
         code.extend(build(address, iats))

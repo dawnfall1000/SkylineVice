@@ -50,7 +50,10 @@ from installers.sched.attach_ps5_row180_ph_g2 import EXPORTS as ROW180_PH_G2, in
 from installers.effects.attach_ps5_effect_registry import EXPORTS as EFFECT_REGISTRY, install_effect_registry
 from installers.effects.attach_ps5_effect_params import EXPORTS as EFFECT_PARAMS, install_effect_params
 from installers.effects.attach_ps5_effect_probe import EXPORTS as EFFECT_PROBE, install_effect_probe
-from installers.effects.attach_ps5_shadow_blit_readers import EXPORTS as SHADOW_BLIT_READERS, install_shadow_blit_readers
+from installers.effects.attach_ps5_shadow_blit_readers import (
+    BLIT_EXPORT as SHADOW_BLIT_DRAW, EXPORTS as SHADOW_BLIT_READERS,
+    install_shadow_blit_draw, install_shadow_blit_readers,
+)
 from installers.sched.attach_ps5_row180_p1_settings import install_row180_p1_settings
 from installers.sched.attach_ps5_row180_tailB import EXPORTS as ROW180_TAILB, install_row180_tailB
 from installers.sched.attach_ps5_row180_weathering3 import EXPORTS as ROW180_WEATHERING3, install_row180_weathering3
@@ -71,7 +74,12 @@ from installers.vkcore.attach_ps5_depth_pyramid_companion import EXPORTS as DEPT
 from installers.post.attach_ps5_deferred_frame_targets import EXPORTS as DEFERRED_FRAME_TARGETS, install_deferred_frame_targets
 from installers.post.attach_ps5_deferred_cpu_recipes import EXPORTS as DEFERRED_CPU_RECIPES, install_deferred_cpu_recipes
 from installers.post.attach_ps5_deferred_tiled import EXPORTS as DEFERRED_TILED, install_deferred_tiled
-from installers.post.attach_ps5_deferred_tiled_cpu import EXPORTS as DEFERRED_TILED_CPU, install_deferred_tiled_cpu
+from installers.post.attach_ps5_deferred_tiled_cpu import (
+    BASE_EXPORTS as DEFERRED_TILED_CPU, NEW_EXPORTS as TILED_MASK_PORTAL, install_deferred_tiled_cpu,
+    MASK_FENCE_SITE, MASK_RANGE_EXPORTS, install_tiled_mask_ranges,
+    LASER_EXPORTS, LASER_FALLBACK_SITE, install_tiled_laser_fallback,
+)
+from installers.post.attach_ps5_deferred_tiled_bounds import EXPORTS as DEFERRED_TILED_BOUNDS, SITES as DEFERRED_TILED_BOUNDS_SITES, install_tiled_screen_bounds
 from installers.sched.attach_ps5_row180_completion import EXPORTS as ROW180_COMPLETION, install_row180_completion
 from installers.post.attach_ps5_deferred_gbuffer_fill import EXPORTS as DEFERRED_GBUFFER_FILL, install_deferred_gbuffer_fill
 from installers.post.attach_ps5_deferred_lighting_targets import EXPORTS as DEFERRED_LIGHTING_TARGETS, install_deferred_lighting_targets
@@ -164,11 +172,14 @@ from installers.prim.attach_ps5_prim_typedgrid import EXPORTS as PRIM_TYPEDGRID,
 from installers.prim.attach_ps5_prim_rawview import EXPORTS as PRIM_RAWVIEW, install_prim_rawview
 from installers.prim.attach_ps5_prim_bindreaders import EXPORTS as PRIM_BINDREADERS, install_prim_bindreaders
 from installers.prim.attach_ps5_reader_chokes import EXPORTS as READER_CHOKES, install_reader_chokes
+from installers.prim.attach_ps5_reader_depth_arm import EXPORTS as READER_DEPTH_ARM, install_reader_depth_arm
 from installers.prim.attach_ps5_reader_deferred import EXPORTS as READER_DEFERRED, install_reader_deferred
 from installers.sched.attach_ps5_row181_terrain_copy import EXPORTS as TERRAIN_COPY, install_row181_terrain_copy
 from installers.sched.attach_ps5_row181_terrain_compute import EXPORTS as TERRAIN_COMPUTE, install_row181_terrain_compute
 from installers.sched.attach_ps5_color_picker import EXPORTS as COLOR_PICKER, install_color_picker
 from installers.prim.attach_ps5_reader_draws import EXPORTS as READER_DRAWS, install_reader_draws
+from installers.prim.attach_ps5_state_registry import SAMPLER_OBSERVER_EXPORTS, install_sampler_observer
+from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_BINDS, install_terrain_cpu_binds
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
@@ -191,13 +202,19 @@ from installers.sched.attach_ps5_row180_c08_triple import EXPORTS as ROW180_C08_
 from installers.sched.attach_ps5_row180_c08_post import EXPORTS as ROW180_C08_POST, install_row180_c08_post
 from installers.sched.attach_ps5_row180_c08_lanes import EXPORTS as ROW180_C08_LANES, install_row180_c08_lanes
 from installers.ui.attach_ps5_ui_texture import EXPORTS as UI_TEXTURE, install_ui_texture
-from installers.prim.attach_ps5_prim_misc import EXPORTS as PRIM_MISC, install_prim_misc
+from installers.prim.attach_ps5_prim_misc import (
+    COUNT_STORE_EXPORT, ROW189_SHELL_WRITE_EXPORT, EXPORTS as PRIM_MISC, install_prim_misc,
+)
 from installers.prim.attach_ps5_seeded_uniform import EXPORTS as SEEDED_UNIFORM, install_seeded_uniform
 from installers.prim.attach_ps5_seeded_uniform_guards import install_seeded_uniform_guards
 from installers.prim.attach_ps5_grid_roots import EXPORTS as GRID_ROOTS, install_grid_roots
 from installers.prim.attach_ps5_rawview_pool import EXPORTS as RAWVIEW_POOL, install_rawview_pool
 from installers.prim.attach_ps5_prim_poolviews import EXPORTS as PRIM_POOLVIEWS, install_prim_poolviews
 from installers.prim.attach_ps5_accel_pointer_slot import EXPORTS as ACCEL_POINTER_SLOT, install_accel_pointer_slot
+from installers.prim.attach_ps5_water_readback import (
+    RECEIPT_EXPORTS as WATER_READBACK, PRODUCER_EXPORTS as WATER_PRODUCER, install_water_readback,
+)
+from installers.prim.attach_ps5_ctx_interface import EXPORTS as CTX_INTERFACE, install_ctx_interface
 from installers.prim.attach_ps5_default_readers import EXPORTS as DEFAULT_READERS, install_default_readers
 from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect
 from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init
@@ -206,9 +223,11 @@ from installers.frame.attach_ps5_cmd_recorders import EXPORTS as CMD_RECORDERS, 
 # Available to fixtures; not added to names or run in the retail attach.
 from installers.frame.attach_ps5_lane_tickets import install_lane_tickets
 from installers.ui.attach_ps5_prim_menugaps import install_ordered_viewport_guard
-from installers.ui.attach_ps5_ui_context import EXPORTS as UI_CONTEXT, install_ui_context
+from installers.ui.attach_ps5_ui_context import BASE_EXPORTS as UI_CONTEXT, CHILD_BEGIN, CHILD_VIEWPORT, END_DRAW, install_ui_context
 from installers.ui.attach_ps5_ui_batches import verify_ui_batch_windows
 from installers.ui.attach_ps5_sf_publish import install_sf_publish
+from installers.ui.attach_ps5_sf_material import SF_CHILD_MATERIAL, install_sf_material
+from installers.ui.attach_ps5_sf_surface_fill import SF_SURFACE_FILL, install_sf_surface_fill
 from installers.ui.attach_ps5_ui_cache_publish import EXPORT as UI_CACHE_PUBLISH_EXPORT, install_ui_cache_publish
 from installers.post.attach_ps5_transient_transition import (
     A9_AA_EXPORTS as TRANSIENT_A9_AA,
@@ -310,7 +329,7 @@ def align_up(value, alignment):
 
 def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
            arm_c11_aliases=False, arm_c26=False, arm_p2_c11_cont=False, arm_p5_shadowzcm=False, arm_input=True,
-           arm_heap_slab=True, arm_startup_arena=False):
+           arm_heap_slab=True, arm_startup_arena=False, arm_tiled_bounds=True):
     if hashlib.sha256(data).hexdigest() != EXPECTED_PE:
         raise ValueError(f"The boot image must match the verified conversion from AnyPS5 {ANYPS5_REVISION}")
     # Unpatched image: the relocated-call pass below checks original call sites against it.
@@ -630,6 +649,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + ROW180_LATE_EFFECTS + ROW180_LATE_IM + ROW180_INTERN_ALT + ROW180_NEXT4 + ROW180_VEHICLE_EFFECTS + ROW180_ROPE + INDIRECT_LIGHTING
         + tuple(name for group in row180_effect_groups for name in ROW180_EFFECT_EXPORTS[group])
         + DEFERRED_FRAME_TARGETS + DEFERRED_CPU_RECIPES + DEFERRED_TILED + DEFERRED_TILED_CPU
+        + (DEFERRED_TILED_BOUNDS if arm_tiled_bounds else ())
         + DEFERRED_GRAPH_RECORDS + ROW180_COMPLETION + DEFERRED_GBUFFER_FILL + DEFERRED_LIGHTING_TARGETS
         + DEFERRED_LIGHTING_RUNTIME + ROW180_DESCRIPTOR_BANKS + DEFERRED_LIGHTING_BUFFERS
         + ROW180_TILED_BUFFERS + ROW180_TILED_RAW_BUFFERS + ROW180_PH_G1 + ROW180_SCALED_TARGETS
@@ -659,7 +679,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + STATE_FLUSH
         + SYNC_PRIMS
         + EFFECT_PROBE
-        + SHADOW_BLIT_READERS
+        + SHADOW_BLIT_READERS + (SHADOW_BLIT_DRAW,)
         + (UI_CACHE_PUBLISH_EXPORT,)
         + (INPUT_EXPORTS if arm_input else ())
         + (quality_live.EXPORT,)
@@ -670,6 +690,20 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + REGULAR_MODE1  # r33-z1; append; keep existing IAT ordinals
         + (HEAP_SLAB_RETIRE if arm_heap_slab else ())  # r52-u12; append; keep existing IAT ordinals
         + ACCEL_POINTER_SLOT  # r54-p11; append; keep existing IAT ordinals
+        + WATER_READBACK  # r56-n2 receipt; keep sampler observer at its original ordinal
+        + SAMPLER_OBSERVER_EXPORTS  # r56-n6; append; keep existing IAT ordinals
+        # Append new bridge names; do not extend any legacy group in-place.
+        + WATER_PRODUCER + CTX_INTERFACE + TILED_MASK_PORTAL + (CHILD_VIEWPORT,)
+        + TERRAIN_CPU_BINDS  # r57 terrain; append; keep existing IAT ordinals
+        + (MASK_RANGE_EXPORTS if arm_tiled_bounds else ())  # r59; append only
+        + (CHILD_BEGIN, END_DRAW)
+        + (SF_CHILD_MATERIAL,)  # r60 material owner; append only
+        + (COUNT_STORE_EXPORT,)  # s686 shared count/stride backing; append only
+        + (ROW189_SHELL_WRITE_EXPORT,)
+        + READER_DEPTH_ARM  # r63-toolkit 01989CBF depth/stencil clear arm; append only
+        + (LASER_EXPORTS if arm_tiled_bounds else ())  # r66 CS 5-282 laser fallback; append only
+        + (b"skylinevice_upload_startup_qr_data",)
+        + (SF_SURFACE_FILL,)  # r66 solid surface fill 08D05150; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -3268,6 +3302,46 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")
 
+    # QR payload upload, after the selected-record byte == 1 test and before
+    # 0133E600 selects a legacy child. Keep the queue consumption/epilogue.
+    site = 0x0319D908
+    original = "4901c648833dadc3250700"
+    thunk = scene_code_rva + len(scene_code)
+    t = _Thunk(thunk, site, original, {
+        "owner": va + iat + 8 * names.index(b"skylinevice_startup_qr_effect_native"),
+        "upload": va + iat + 8 * names.index(b"skylinevice_upload_startup_qr_data"),
+    })
+    t.test_mask("owner")
+    t.rel("0f84", "stock")
+    # The profiling/locking callbacks are not part of this native arm.
+    t.rel("48833d", 0x0A3F9CC0 - 1)
+    t.emit("00")
+    t.rel("0f85", "reject")
+    t.rel("48833d", 0x0A3F9C98 - 1)
+    t.emit("00")
+    t.rel("0f85", "reject")
+    t.emit("4c8b9c2400020000498b4340498d3406")
+    t.image()
+    # Resolve the title's PE TLS index, not Windows TLS slot zero.
+    t.emit("8b473c8b8407d000000085c0")
+    t.rel("0f84", "reject")
+    t.emit("488b4407108b00654c8b1425580000004d85d2")
+    t.rel("0f84", "reject")
+    t.emit("498b04c24885c0")
+    t.rel("0f84", "reject")
+    t.emit("0fb69050120000")  # edx = u8[TLS + 1340h - F0h]
+    t.call("upload")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(0x0318D8C0)
+    t.at("stock")
+    t.restore()
+    # add r14, rax followed by cmp qword [rip+disp32], 0.
+    t.replay(6, 11)
+    scene_code.extend(t.finish())
+    app_retarget(site, original, thunk, b"\xe9")
+
     # Bind the procedural texture before stock publishes the dictionary.
     site = 0x03033A25
     thunk = scene_code_rva + len(scene_code)
@@ -4704,8 +4778,21 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
                            groups=row180_effect_groups)
     install_row180_geometry(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                             read_instructions)
+    # Check the stock mask publications before the bounds owner takes the
+    # 062F89AD window. Replace the old AB00/08/10 fence only with this batch.
+    install_tiled_mask_ranges(scene_code, scene_code_rva, export_iat_rva,
+                              app_retarget, read_instructions, enable=arm_tiled_bounds)
+    # CS 5-282 laser fallback at 062FB8A3 plus the AB88 alias ranges at
+    # 062F8B36/062F944C; replaces the 062FB8A3 consumer guard below.
+    install_tiled_laser_fallback(scene_code, scene_code_rva, export_iat_rva,
+                                 app_retarget, read_instructions, enable=arm_tiled_bounds)
+    # The deferred_tiled screen bounds owner takes the 062F89AD publication
+    # and the 062F9B83 consumer guard; it must patch before both installers.
+    bounds_sites = DEFERRED_TILED_BOUNDS_SITES if arm_tiled_bounds else ()
+    install_tiled_screen_bounds(scene_code, scene_code_rva, export_iat_rva, app_retarget,
+                                read_instructions, enable=arm_tiled_bounds)
     install_row180_mode2_buffers(scene_code, scene_code_rva, export_iat_rva,
-                                  app_retarget, read_instructions)
+                                  app_retarget, read_instructions, exclude=bounds_sites)
     install_row180_synthesized_buffers(scene_code, scene_code_rva, export_iat_rva,
                                        app_retarget, read_instructions)
     install_row180_ped_metadata(scene_code, scene_code_rva, export_iat_rva, app_retarget)
@@ -4741,7 +4828,10 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_deferred_cpu_recipes(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_tiled(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                             read_instructions)
-    install_deferred_tiled_cpu(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    laser_sites = (LASER_FALLBACK_SITE,) if arm_tiled_bounds else ()
+    install_deferred_tiled_cpu(scene_code, scene_code_rva, export_iat_rva, app_retarget,
+                               exclude=tuple(bounds_sites) + laser_sites,
+                               read_bytes=read_instructions)
     install_row180_completion(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_gbuffer_fill(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_deferred_lighting_targets(scene_code, scene_code_rva, export_iat_rva, app_retarget)
@@ -4750,7 +4840,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
                                     read_instructions)
     install_deferred_lighting_buffers(scene_code, scene_code_rva, export_iat_rva, app_retarget)
     install_row180_tiled_buffers(scene_code, scene_code_rva, export_iat_rva,
-                                 app_retarget, read_instructions)
+                                  app_retarget, read_instructions,
+                                  exclude=(MASK_FENCE_SITE,) if arm_tiled_bounds else ())
     install_row180_tiled_raw_buffers(scene_code, scene_code_rva, export_iat_rva,
                                      app_retarget, read_instructions)
     install_row180_ph_g1(scene_code, scene_code_rva, export_iat_rva, app_retarget,
@@ -4771,6 +4862,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row181_terrain_ped(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_grid_readback(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r56-n2/r57-n2: CS 1409 producer entry 02846300, its eight bind call sites and the
+    # result-ring read receipt 028465B4 (nobody anchors those windows). Checks only the
+    # unpatched 0133CD19 store, so it is order-independent of ph_g2's 0133CD12 inline cut.
+    install_water_readback(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r57-n2: ctx-interface +68/+90/+168 entries (002266F0, 0195D440, 0195D300, 00226E30, 002272E0).
+    install_ctx_interface(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_terrain_consumers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row181_river(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row189_vfx_vbuffer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5013,6 +5110,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_postgroup_map(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_postgroup_p6_rows(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r63-toolkit: PrepareSelectedRenderTargets depth/stencil clear arm (01989CBF), before the
+    # lazy Toolkit bank call 01989CDA. Independent window; no other installer byte-checks it.
+    install_reader_depth_arm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_deferred(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p9 sync call sites: after reader_deferred (it byte-checks 00023127) and frame_completion.
     install_sync_primitives(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5021,10 +5121,18 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     verify_ui_batch_windows(read_instructions)
     install_ui_cache_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # SF publication checks the stock 005128DD and 00513FC3 draw calls before UI context retargets them.
     install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                        live_ring=True, read_bytes=read_instructions)
+    # r60: 01A23A60 material cut, after every installer that byte-checks 01A23A3B.
+    install_sf_material(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r66: 08D05150 solid surface fill (clip scratch 08D05372, draw window 08D054C8..08D0551D);
+    # its material owner is the 01A23A60 cut above.
+    install_sf_surface_fill(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r57 terrain page pass: 0091F1A0's six 00933580 calls publish rows/constants (ptr, size, stride).
+    install_terrain_cpu_binds(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_weathering_tiled_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r22-p2: the stage-3 uniform owner is enabled together with guards on every
     # stock F-table reader clone, and with the shared 025D58D0 grid-root owner
@@ -5058,10 +5166,12 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_sampler_observer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Direct effect-set probe 025D00E0: one miss-tail owner for the enrolled unguarded callers.
     install_effect_probe(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # shadowSmartBlit draw-time readers (0BE49930): gate on the owned effect, stock otherwise.
     install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_shadow_blit_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_row180_p1_settings(scene_code, scene_code_rva, app_retarget, read_instructions, enable=True)
     install_row180_p5_shadowzcm(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions, enable=arm_p5_shadowzcm)
     # shadowZCM recipe walks after the 00329E30 lookups: native CPU recipes, stock 08540FA0 sees count 0.
@@ -5195,7 +5305,6 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (0x0319D693, bytes.fromhex("e9b82c6a0c90909090")),  # queued frame compute
         (0x0319D6BB, bytes.fromhex("e84029e7fc")),  # weak queue-selection callback
         (0x0319D8D9, bytes.fromhex("488b8d28ffffff")),  # unported marker completion
-        (0x0319D908, bytes.fromhex("4901c648833dadc3250700")),  # selected late frame copy
         (0x0319D712, bytes.fromhex("8b05a0de620b")),  # unported scheduler status arm
         (0x0319D74E, bytes.fromhex("83f8030f8546")),  # unported scheduler request arm
         (0x06F7522D, bytes.fromhex("8b405ca801")),  # unsupported scheduler cleanup root

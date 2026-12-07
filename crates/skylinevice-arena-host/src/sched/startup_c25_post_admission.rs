@@ -226,7 +226,8 @@ impl Native for Device {
             u64::from(count) * u64::from(stride) >= size && size % 4 == 0,
             "C25 root {cell:#010x} cannot hold the {size:#x}-byte constant block"
         );
-        let buffer = backing.buffer();
+        let binding = backing.binding();
+        let buffer = binding.buffer;
         ensure!(buffer != vk::Buffer::null(), "C25 root {cell:#010x} has no Vulkan buffer");
         let lease: Lease = backing.clone();
         let barrier = |rec: &crate::startup_reader_chokes::Recording<'_>,
@@ -234,7 +235,7 @@ impl Native for Device {
                        dst: (vk::PipelineStageFlags2, vk::AccessFlags2)| {
             let barriers = [vk::BufferMemoryBarrier2::default()
                 .buffer(buffer)
-                .offset(0)
+                .offset(binding.offset)
                 .size(size)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
@@ -259,8 +260,8 @@ impl Native for Device {
             (rec.retain)(lease.clone())?;
             barrier(rec, any, copy);
             // SAFETY: outside rendering (deferred_recorder), TRANSFER_DST buffer,
-            // 4-byte aligned size <= 65536, offset 0.
-            unsafe { rec.device.cmd_update_buffer(rec.command, buffer, 0, bytes) };
+            // 4-byte aligned size <= 65536 and slice base aligned for transfer.
+            unsafe { rec.device.cmd_update_buffer(rec.command, buffer, binding.offset, bytes) };
             barrier(rec, copy, any);
             Ok(())
         })?;

@@ -62,6 +62,7 @@ fn recording_binds_and_dispatches_only_after_validation_and_retention() {
         device: &device,
         command: vk::CommandBuffer::from_raw(2),
         frame: 11,
+        key: None,
         dynamic_rendering: false,
         retain: &mut retain,
     };

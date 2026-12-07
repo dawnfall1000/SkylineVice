@@ -329,6 +329,13 @@ fn valu(w: &mut Wave, i: &Inst) -> Result<Flow> {
             "v_cndmask_b32" => {
                 if w.mask_bit(maskbase, l) == 1 { s[1] } else { s[0] }
             }
+            "v_subrev_co_ci_u32" => {
+                let cin = u64::from(w.mask_bit(maskbase, l));
+                if u64::from(s[1]) < u64::from(s[0]) + cin {
+                    carry_out[l >> 5] |= 1 << (l & 31);
+                }
+                s[1].wrapping_sub(s[0]).wrapping_sub(cin as u32)
+            }
             "v_addc_u32" => {
                 let cin = u64::from(w.mask_bit(maskbase, l));
                 let sum = u64::from(s[0]) + u64::from(s[1]) + cin;
@@ -396,7 +403,7 @@ fn valu(w: &mut Wave, i: &Inst) -> Result<Flow> {
             results.push((l, r));
         }
     }
-    if name == "v_addc_u32" {
+    if name == "v_addc_u32" || name == "v_subrev_co_ci_u32" {
         w.write_mask(m.sdst.unwrap_or(106) as usize, carry_out);
     }
     for (l, r) in results {

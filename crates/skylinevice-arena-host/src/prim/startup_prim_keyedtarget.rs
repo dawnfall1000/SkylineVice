@@ -17,11 +17,10 @@
 //!   drain (`08530C20`, `0852FF57`, `08530B9E`) materialises the node. The inputs
 //!   still carry engine meaning here (format code, extent, layers, mips, usage,
 //!   interval), so this is the engine boundary.
-//!   With `key == 0` the call is a standalone image: `01BC7E10` runs
-//!   `ConfigureRetailTextureBackingAndLayout` (console layout + memory),
-//!   `CreateRetailNormalizedTextureView` (pool `0E3BEC30`) and
-//!   `BuildColorTargetViewDescriptor` immediately. That arm is replayed stock
-//!   here; its cut belongs at `01BC7E10` (see the handoff).
+//!   With `key == 0` replay keeps the stock wrapper and its error branches.
+//!   In particular the C16 pair (`02F2DE3A` / `02F2DE83`) reaches the texfamily
+//!   backing primitive at `01BC7E10` and publishes its native attachment at
+//!   `08517340`; it has no planner node or transient owner here.
 //! * `0386A650 (key, prior, desc, clear, extra)` only computes
 //!   `flags = extra | 0x48 | ((desc[13] & 0x10) << 3)` and calls `0386A690` at
 //!   `0386A676`; it is covered through that inner call (outer caller = `[rbp+8]`).
@@ -1376,7 +1375,7 @@ pub(crate) unsafe fn entry_bridge(
         return STOCK;
     };
     if key == 0 {
-        // Standalone arm: console layout/memory/descriptor are built inside stock.
+        // Standalone backing/view ownership is decided by texfamily below this wrapper.
         return STOCK;
     }
     let stack = |n: usize| unsafe { get::<u64>(spill, spill::ARG0 + 8 * n) };
@@ -1562,6 +1561,56 @@ fn owner_of(image: usize, backing: usize) -> Option<(u32, u64)> {
 // Tests
 // ---------------------------------------------------------------------------
 
+// ---- w2-00 (wave 2, package w2-00): keyed producers of the 041FD000 raw-view rows ----
+/// `0135DB40` rows of `041FD000` (row 180 deferred-tiled initializer). Each view's root is the
+/// keyed transient buffer this owner publishes for the preceding `0386BC10` call (key != 0,
+/// usage 0x88, fmt-override 0x2D structured or fmt 0x2A typed). The raw-view entry resolves the
+/// root through `startup_row252_prim_roots::prim_row252_root -> startup_row180_c07c08::keyed_buffer_root`
+/// and takes `STATUS_LATE` (stock record + `0E3D1F10` node, native storage-buffer range); recipe
+/// `{first 0, count 0xFFFFFFFF, selector 0}` is clamped by stock before publication.
+/// The texture-family views over this owner's `0386A690` roots are pinned in
+/// `startup_prim_texfamily::w2_00_census`.
+#[cfg(test)]
+mod w2_00_buffer_census {
+    use super::*;
+
+    /// (raw-view return, producing `0386BC10` return, key, stride, fmt, fmt override).
+    /// 041FE8A8's key is `[rbx+0x10] = 9 * level + 0x4F0046` (runtime; first pass 0x46).
+    const RAW_VIEWS: &[(u32, u32, u32, u32, u32, u32)] = &[
+        (0x041F_E792, 0x041F_E769, 0x004f_004f, 0xc, 0, 0x2d),
+        (0x041F_E8CE, 0x041F_E8A8, 0, 8, 0, 0x2d),
+        (0x041F_F9EA, 0x041F_F9C2, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FA3F, 0x041F_FA1B, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FA94, 0x041F_FA70, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FAE9, 0x041F_FAC5, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FB3E, 0x041F_FB1A, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FB93, 0x041F_FB6F, 0x004f_0046, 4, 0, 0x2d),
+        (0x0420_01C3, 0x0420_018E, 0x0077_002a, 4, 0x2a, 0xff),
+    ];
+    /// `0386A690` producers whose roots the texfamily KV/SK/VK rows view.
+    const TEXTURE_PRODUCERS: &[u32] = &[
+        0x041F_DD08, 0x041F_EFE8, 0x041F_F0BE, 0x041F_F196, 0x041F_F276, 0x041F_F4C0, 0x041F_F6C6,
+    ];
+
+    #[test]
+    fn w2_00_view_roots_are_admitted_keyed_producers() {
+        let image = 0x1000_0000usize;
+        let none = |_: u32, _: u32| false;
+        assert_eq!(RAW_VIEWS.len(), 9);
+        for &(view, producer, key, stride, _, over) in RAW_VIEWS {
+            assert!(view > producer && view - producer < 0x40, "{view:08X}");
+            let ret = image + PE + producer as usize;
+            assert_eq!(unsafe { admitted_caller(image, BUFFER_ENTRY, ret, 0, none) }, Some(producer), "{producer:08X}");
+            assert!(stride != 0 && (over == 0x2d || over == 0xff), "{view:08X}");
+            assert!(key == 0 || key & 0xffff <= key >> 16, "{view:08X}");
+        }
+        for &producer in TEXTURE_PRODUCERS {
+            let ret = image + PE + producer as usize;
+            assert_eq!(unsafe { admitted_caller(image, TEXTURE_ENTRY, ret, 0, none) }, Some(producer), "{producer:08X}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1577,6 +1626,24 @@ mod tests {
 
     unsafe fn base_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> Option<u32> {
         unsafe { admitted_caller(image, entry, ret, rbp, |_, _| false) }
+    }
+
+    // ---------------------------------------------------------------- w2-08
+    #[test]
+    fn water_texture_returns_are_already_owned_before_alias_enqueue() {
+        const ROWS: &[(u32, u32)] = &[
+            (0x0615_4BD9, 0x0615_4C44),
+            (0x0615_4C9A, 0x0615_4D05),
+            (0x0615_4E1D, 0x0615_4E88),
+            (0x0615_535E, 0x0615_53C9), // nonzero key arm only
+            (0x0615_5ABC, 0x0615_5B28),
+            (0x0615_5B74, 0x0615_5BE0),
+            (0x0615_5F4E, 0x0615_5FBA),
+        ];
+        for &(root_ret, alias_ret) in ROWS {
+            assert_eq!(unsafe { base_caller(0, TEXTURE_ENTRY, PE + root_ret as usize, 0) }, Some(root_ret));
+            assert_eq!(unsafe { base_caller(0, TEXTURE_ENTRY, PE + alias_ret as usize, 0) }, None);
+        }
     }
 
     use ash::Entry;
@@ -1600,6 +1667,35 @@ mod tests {
             ),
             (94, 1, 92) // 0299_6277 moved to row-181 terrain_ped at integration
         );
+    }
+
+    /// w2-10 pins. `BuildSceneRenderTargets` `04236C21`/`04236C64` call `0386A690` with key
+    /// `0x00880087` (keyed transient arm: planner node + queued requests, no console memory);
+    /// the native image is published by the half-pair cuts after the stock stores
+    /// (`04236C3C`/`04236C7B`, `skylinevice_publish_scene_transient_half_pair`) and the queued
+    /// views by the row-252 drain, so this owner must keep replaying stock for them.
+    /// `032F15E8`/`032F1672` (water reflection pair in `032F1560`) are admitted here.
+    const W2_10_HALF_PAIR_RETURNS: [u32; 2] = [0x0423_6c26, 0x0423_6c69];
+    const W2_10_WATER_RETURNS: [u32; 2] = [0x032f_15ed, 0x032f_1677];
+
+    #[test]
+    fn w2_10_scene_half_pair_stays_with_its_publication_cut() {
+        for ret in W2_10_HALF_PAIR_RETURNS {
+            assert!(TEXTURE_RETURNS.binary_search(&ret).is_err(), "{ret:08X}");
+        }
+        for ret in W2_10_WATER_RETURNS {
+            assert!(TEXTURE_RETURNS.binary_search(&ret).is_ok(), "{ret:08X}");
+        }
+    }
+
+    /// w2-15: 062C7AAC (water view setup keyed buffer, key [obj+F0h] = 0x430042 from 040D2E83 /
+    /// 0648960C) and 0386E4FD (key [BF69270], zero-fill with no writer: key 0 falls to texfamily).
+    #[test]
+    fn w2_15_water_returns_are_admitted() {
+        assert!(BUFFER_RETURNS.binary_search(&0x062c_7ab1).is_ok());
+        // Its 0135DB40 alias (return 0x062C_7ADF) is not a keyed producer; it resolves the root.
+        assert!(BUFFER_RETURNS.binary_search(&0x062c_7adf).is_err());
+        assert!(TEXTURE_RETURNS.binary_search(&0x0386_e502).is_ok());
     }
 
     #[test]
@@ -1645,6 +1741,113 @@ mod tests {
             );
             assert_eq!(base_caller(image, TEXTURE_ENTRY, 0x1234, 0), None); // host caller
         }
+    }
+
+    // w2-04: existing C07 owners; this is evidence, not an admission table.
+    // (view return, view entry, root return, key, format, root mips or buffer
+    // stride, first requested mip, requested mip count). See the IDA-derived
+    // publication ledger in target/wk-r62-w2-04/handoff.md.
+    #[rustfmt::skip]
+    const W2_04_VIEWS: &[(u32, u32, u32, u32, u8, u8, u32, u32)] = &[
+        (0x062F_F207, 0x01BC_9780, 0x062F_F19D, 0x0051_0046, 0x18, 1, 0, 15),
+        (0x062F_F309, 0x01BC_9780, 0x062F_F29E, 0x0051_0046, 0x22, 1, 0, 15),
+        (0x062F_F3D6, 0x01BC_9780, 0x062F_F36C, 0x004B_004A, 0x22, 1, 0, 15),
+        (0x062F_F846, 0x0135_DB40, 0x062F_F810, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x062F_F8AA, 0x0135_DB40, 0x062F_F881, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x062F_F999, 0x01BC_9780, 0x062F_F930, 0x0049_0046, 0x2A, 1, 0, 15),
+        (0x062F_F9E0, 0x01BC_A490, 0x062F_F930, 0x0049_0046, 0x2A, 1, 0, 15),
+        (0x062F_FAA6, 0x01BC_9780, 0x062F_FA3D, 0x0049_0046, 0x36, 1, 0, 15),
+        (0x062F_FC29, 0x0135_DB40, 0x062F_FC01, 0x004A_0046, 0x39, 2, 0, 0),
+        (0x062F_FD52, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 15),
+        (0x062F_FDCA, 0x01BC_A490, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 1),
+        (0x062F_FDFA, 0x01BC_A490, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 4),
+        (0x062F_FE53, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 1),
+        (0x062F_FE9E, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 1, 1),
+        (0x062F_FEE9, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 2, 1),
+        (0x062F_FF37, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 3, 1),
+        (0x0630_0015, 0x01BC_9780, 0x062F_FFAC, 0x0000_0000, 0x36, 1, 0, 15),
+        (0x0630_025E, 0x01BC_9780, 0x0630_01F5, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_02B4, 0x01BC_A490, 0x0630_01F5, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_0396, 0x01BC_9780, 0x0630_032D, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_03E9, 0x01BC_A490, 0x0630_032D, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_04D2, 0x01BC_9780, 0x0630_0465, 0x0000_0000, 0x36, 1, 0, 15),
+        (0x0630_05CF, 0x01BC_9780, 0x0630_0562, 0x0000_0000, 0x31, 1, 0, 15),
+        (0x0630_06BF, 0x01BC_9780, 0x0630_0652, 0x0000_0000, 0x3E, 1, 0, 15),
+        (0x0630_09DE, 0x01BC_9780, 0x0630_0966, 0x0000_0000, 0x39, 1, 0, 15),
+        (0x0630_0B3F, 0x01BC_9780, 0x0630_0AD6, 0x004A_0049, 0x2A, 1, 0, 15),
+        (0x0630_0B87, 0x01BC_A490, 0x0630_0AD6, 0x004A_0049, 0x2A, 1, 0, 15),
+        (0x0630_0CC4, 0x01BC_9780, 0x0630_0C54, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_0D96, 0x01BC_9780, 0x0630_0D2D, 0x0000_0000, 0x29, 1, 0, 15),
+        (0x0630_0E6B, 0x01BC_9780, 0x0630_0E02, 0x0000_0000, 0x29, 1, 0, 15),
+        (0x0630_0EE2, 0x0135_DB40, 0x0630_0EAD, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_0F3E, 0x0135_DB40, 0x0630_0F16, 0x004A_0049, 0x39, 2, 0, 0),
+        (0x0630_100A, 0x01BC_9780, 0x0630_0FA1, 0x004A_004A, 0x39, 1, 0, 15),
+        (0x0630_107A, 0x0135_DB40, 0x0630_104C, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_10D2, 0x0135_DB40, 0x0630_10AE, 0x0049_0046, 0x36, 2, 0, 0),
+        (0x0630_112A, 0x0135_DB40, 0x0630_1106, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_1186, 0x0135_DB40, 0x0630_1162, 0x0049_0046, 0x39, 2, 0, 0),
+        (0x0630_1252, 0x0135_DB40, 0x0630_122A, 0x004A_0046, 0x2A, 4, 0, 0),
+        (0x0630_1314, 0x01BC_9780, 0x0630_12AB, 0x004A_0046, 0x1C, 1, 0, 15),
+        (0x0630_14A9, 0x0135_DB40, 0x0630_147A, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_1582, 0x0135_DB40, 0x0630_1551, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_17E3, 0x0135_DB40, 0x0630_17BF, 0x0049_0049, 0x39, 2, 0, 0),
+        (0x0630_1843, 0x0135_DB40, 0x0630_181B, 0x0049_0046, 0x39, 2, 0, 0),
+        (0x0630_191D, 0x01BC_9780, 0x0630_18AD, 0x004A_004A, 0x2A, 1, 0, 15),
+        (0x0630_1964, 0x01BC_A490, 0x0630_18AD, 0x004A_004A, 0x2A, 1, 0, 15),
+        (0x0630_1A26, 0x01BC_9780, 0x0630_19BD, 0x004A_004A, 0x1A, 1, 0, 15),
+        (0x0630_1AEF, 0x01BC_9780, 0x0630_1A86, 0x004A_004A, 0x1A, 1, 0, 15),
+        (0x0630_1BB8, 0x01BC_9780, 0x0630_1B4F, 0x004A_004A, 0x3E, 1, 0, 15),
+    ];
+
+    #[test]
+    fn w2_04_c07_views_use_existing_root_and_view_owners() {
+        use crate::startup_prim_rawview::{self as raw, Recipe, RootGeometry};
+        use crate::startup_prim_texfamily::{self as tex, Desc, ViewReq};
+
+        let image = 0x7_0000_0000usize;
+        let address = |ret: u32| image + PE + ret as usize;
+        let mut routes = [0; 5];
+        assert!(W2_04_VIEWS.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        for &(ret, sink, root, key, fmt, span, first, count) in W2_04_VIEWS {
+            match (sink, key) {
+                (raw::RAW_VIEW_ENTRY, 1..) => {
+                    assert_eq!(unsafe { base_caller(image, BUFFER_ENTRY, address(root), 0) }, Some(root));
+                    // Stock 0135DB40 clamps the whole-root request (0, MAX, 0)
+                    // before the range publisher. Use a nonempty synthetic root.
+                    let shape = raw::shape(
+                        image,
+                        RootGeometry { count: 16, stride: u32::from(span), flags: (u16::from(fmt) << 7) | 1 },
+                        Recipe { first: 0, count: 16, selector: 0 },
+                    ).unwrap_or_else(|e| panic!("C07 {ret:08X}: {e:#}"));
+                    assert_eq!((shape.offset, shape.range), (0, 16 * u64::from(span)));
+                    routes[0] += 1;
+                }
+                (0x01BC_9780 | 0x01BC_A490, _) => {
+                    assert!(tex::return_admitted(image, address(root)), "C07 root {root:08X}");
+                    if sink == 0x01BC_A490 {
+                        assert!(tex::return_admitted(image, address(ret)), "C07 sampled {ret:08X}");
+                    }
+                    if key == 0 {
+                        assert!(tex::formats::engine_format_to_vk_mapped(fmt, 0).is_some());
+                        let desc = Desc { w: 16, h: 16, cnt: 1, kind: 1, fmt, tile: 0xff,
+                            samples: 0, mips: span, f11: 0, f13: 0 };
+                        let mut req = ViewReq { w0: 2, first_mip: first, mips: count, first_layer: 0,
+                            layers: 0xfff, w5: 0, b24: 0, ty: 0, fmt: 0 };
+                        tex::normalize_view_request(&desc, &mut req);
+                        assert_eq!((req.first_mip, req.mips, req.layers),
+                            (first, count.min(u32::from(span) - first), 1));
+                    } else {
+                        // The keyed root publishes native storage; a fresh tag-2 node
+                        // queues the view for F10 (01BC9780) or F08 (01BCA490).
+                        assert!(engine_format_to_vk(fmt, 0).is_some());
+                    }
+                    let base = if key == 0 { 1 } else { 3 };
+                    routes[base + usize::from(sink == 0x01BC_A490)] += 1;
+                }
+                _ => panic!("unexpected C07 route at {ret:08X}"),
+            }
+        }
+        assert_eq!(routes, [14, 15, 4, 12, 3]); // w2-04 only
     }
 
     #[test]
@@ -2013,3 +2216,86 @@ mod tests {
         Ok(())
     }
 }
+
+// ---- w2-09: wave-2 census pin ----
+// `0386C8DF -> 0386BC10` (return `0386C8E4`, `0386C1F0` WaterGridRoots, key 0x670067, count `32 * gx * gy`, stride 4)
+// is a `BUFFER_RETURNS` caller; its raw view at `0386C911` (return `0x0386_C916`) resolves through
+// `startup_row180_c07c08::keyed_buffer_root` (pin in `startup_prim_rawview` w2-09).
+#[cfg(test)]
+mod w2_09_census {
+    #[test]
+    fn w2_09_water_keyed_buffer_is_admitted() {
+        assert!(super::BUFFER_RETURNS.binary_search(&0x0386_c8e4).is_ok());
+    }
+}
+// ---- end w2-09 ----
+
+// ---------------------------------------------------------------- w2-07 census pin (r62 wave 2)
+// Package w2-07 (C08 SR/denoising builder `063263F0`, root `064D2A90 > 06325480`): its keyed
+// producers are admitted here, so the 12 raw views (`0135DB40`, `RDI = 0386BC10` result) resolve
+// through this owner's buffer registry (raw-view `resolve_root` -> `Deferred { materialized: false }`
+// -> `STATUS_LATE` -> `publish`), and the two `0386A690` wrappers' `[+8]` backings carry native
+// storage for their `01BC9780` views (stock `0E3D1F10` queue -> row-252 drain). Every key is a
+// non-zero pass interval: stack stores `06326C67..06326D7C` (slots `+0/+8/+10h` of `[rbx+100h..200h]`)
+// and the immediates `4B004B` (`063292F4`), so no call takes the key-0 `025D58D0` arm. No code change.
+#[cfg(test)]
+mod w2_07_census {
+    use super::*;
+
+    /// (raw-view return word = site + 5, `0386BC10` return word, engine format).
+    const BUFFERS: &[(u32, u32, u8)] = &[
+        (0x0632_6FAC, 0x0632_6F6D, 0x2A), (0x0632_75A5, 0x0632_7563, 0x2A), (0x0632_771B, 0x0632_76E2, 0x2A),
+        (0x0632_7797, 0x0632_775C, 0x39), (0x0632_7810, 0x0632_77D3, 0x39), (0x0632_8A51, 0x0632_8A18, 0x2A),
+        (0x0632_8AC7, 0x0632_8A8D, 0x2A), (0x0632_8B29, 0x0632_8AF9, 0x2A), (0x0632_8B8B, 0x0632_8B5B, 0x2A),
+        (0x0632_8BED, 0x0632_8BBD, 0x2A), (0x0632_8C79, 0x0632_8C39, 0x2A), (0x0632_9323, 0x0632_92F9, 0x2A),
+    ];
+    /// `0386A690` return words (view sites `06326F0A`, `063273E0`), both format 0x1A.
+    const TEXTURES: &[u32] = &[0x0632_6E9A, 0x0632_7370];
+    /// Engine formats of the keyed `01BC6540` roots published by `root_publish_bridge`
+    /// (`0632702D` 22, `0632714A` 2A, `06327252` 29, `0632749F` 2A, `06327623` 39, `06328210` 0A,
+    /// `06328952` 29, `06328ECF` 2A, `0632901B` 31) and of the `0386A690` textures (1A).
+    const KEYED_TEXTURE_FORMATS: &[u8] = &[0x0A, 0x1A, 0x22, 0x29, 0x2A, 0x31, 0x39];
+
+    #[test]
+    fn w2_07_keyed_producers_are_admitted() {
+        let image = 0x1_0000_0000usize;
+        let extra = crate::startup_output::startup_row180_next2::extra_keyed_caller;
+        for &(view_ret, ret, fmt) in BUFFERS {
+            assert!(view_ret > ret && matches!(fmt, 0x2A | 0x39));
+            assert_eq!(unsafe { admitted_caller(image, BUFFER_ENTRY, image + PE + ret as usize, 0, extra) }, Some(ret));
+        }
+        for &ret in TEXTURES {
+            assert_eq!(unsafe { admitted_caller(image, TEXTURE_ENTRY, image + PE + ret as usize, 0, extra) }, Some(ret));
+        }
+        // 06327370 is in the base table; 06326E9A only through the row-180 next2 extra hook.
+        assert!(TEXTURE_RETURNS.binary_search(&0x0632_7370).is_ok());
+        assert!(TEXTURE_RETURNS.binary_search(&0x0632_6E9A).is_err());
+        for &fmt in KEYED_TEXTURE_FORMATS {
+            assert!(formats_shim::engine_format_to_vk(fmt, 0).is_some(), "format {fmt:#x}");
+        }
+        assert_eq!(BUFFERS.len(), 12);
+    }
+}
+// ---------------------------------------------------------------- end w2-07
+
+// ---- w2-17 (wave-2 package w2-17): keyed rows served without a generic return arm ----
+// `03864D31` (C26 bank, `0386A650` keyed depth, key 0x270025) is served through the inner call by
+// `KEY650_OUTER_RETURNS`. `062C6102`'s producer call `062C60C4` is a `TEXTURE_RETURNS` member.
+// The six `03869E00` calls (key 0xA40094 / 0x9E0094, roots 0C62C1D0..F8) are owned by
+// `startup_display_context` after `03FD0D08` returns (hook `03FD0D0D`); they must stay out of the
+// generic texture admission so the transient arm stays stock and there is one native owner.
+#[cfg(test)]
+mod w2_17_keyed {
+    use super::*;
+
+    #[test]
+    fn w2_17_keyed_rows_have_exactly_one_owner() {
+        assert!(KEY650_OUTER_RETURNS.contains(&0x0386_4d36));
+        assert!(TEXTURE_RETURNS.contains(&0x062c_60c9));
+        for ret in [0x0386_9eadu32, 0x0386_9f00, 0x0386_9f49, 0x0386_9fbb, 0x0386_a00b, 0x0386_a05b] {
+            assert!(!TEXTURE_RETURNS.contains(&ret), "{ret:08X} claimed by the generic keyed arm");
+            assert!(!KEY650_OUTER_RETURNS.contains(&ret));
+        }
+    }
+}
+// ---- end w2-17 ----

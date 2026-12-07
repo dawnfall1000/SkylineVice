@@ -43,6 +43,7 @@ _SYMBOLS = {
     "state_is_native": b"skylinevice_state_registry_state_is_native",
 }
 EXPORTS = tuple(_SYMBOLS.values())
+SAMPLER_OBSERVER_EXPORTS = (b"skylinevice_state_registry_observe_sampler",)
 
 KIND_COLOR, KIND_DEPTH, KIND_RASTER = 0, 1, 2
 
@@ -171,6 +172,29 @@ def _record(t, kind, resume, key, ident, setup, rip):
     t.restore()
     t.emit(setup)
     t.resume(resume)
+
+
+def install_sampler_observer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    """Publish the CPU key; never take the native-return arm or claim the legacy bank."""
+    elf, raw = _SAMPLER
+    lo, hi, digest, _ = _BODIES[-1]
+    if hashlib.sha256(read_bytes(_pe(lo), hi - lo)).hexdigest()[:16] != digest:
+        raise ValueError(f"Unexpected sampler packer body at ELF {lo:#x}")
+    # SamplerSpec reads the low-level reduction table while interpreting the key.
+    table, expected = TABLES[3]
+    expected = bytes.fromhex(expected)
+    if read_bytes(_pe(table), len(expected)) != expected:
+        raise ValueError(f"Unexpected sampler reduction table at ELF {table:#x}")
+    addr = scene_code_rva + len(scene_code)
+    t = _Thunk(addr, _pe(elf), raw, {"observe": export_iat_rva(SAMPLER_OBSERVER_EXPORTS[0])})
+    t.emit("4889f24889fe")  # rdx = slot, rsi = engine key
+    t.image()
+    t.call("observe")
+    t.restore()
+    t.replay()
+    thunk = t.finish()
+    app_retarget(_pe(elf), raw, addr, b"\xe9")
+    scene_code.extend(thunk)
 
 
 def install_state_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):

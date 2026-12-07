@@ -201,11 +201,20 @@ fn from_reflection<'a>(
     // PS context registers are in a distinct namespace; give that table priority
     // for the original SPI/CB state used by the IO handler.
     let mut regs: Vec<_> = if kind == Stage::Pixel {
-        context
+        context.clone()
     } else {
         vec![]
     };
     regs.extend(pairs(r.shader_registers.clone())?);
+    // r66 mesh: PA_CL_VS_OUT_CNTL (context 0x207) decides which POS1/POS2 exports are point size / layer / viewport /
+    // clip-cull distances. Expose it for vertex-facing stages (no collision: the SH table of these stages ends at 0xcb).
+    if kind == Stage::Vertex {
+        for (reg, value) in &context {
+            if *reg == crate::ngg::PA_CL_VS_OUT_CNTL && !regs.iter().any(|r| r.0 == *reg) {
+                regs.push((*reg, *value));
+            }
+        }
+    }
     // NGG stages: the VGT_SHADER_STAGES_EN special pair (passthrough/primgen bits) gates `ngg::prove` (r34-a1).
     // Context offset 0x2d5 does not collide with the SH-relative offsets of the shader table (0x80..0xcb).
     if kind == Stage::Vertex {

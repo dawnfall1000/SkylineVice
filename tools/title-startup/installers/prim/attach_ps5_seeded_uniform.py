@@ -19,6 +19,14 @@ ANCHORS = (
     (0x03113E6C, "4c8d355527b409ba000200004889de4c89f7e8bd39e505"),
     (0x0330C6B4, "e8d7feffff"),
     (0x0008EB2F, "4885d27407"),  # stock null branch bypasses guard
+    # w2-12: the source frame, unchanged engine bind and original false exit.
+    (0x02F2EB2F, "4c8d6d90498d4424604d89b424e8020000498dbc2470030000"),
+    (0x02F2EB84, "e8e707cfff4883c410"),
+    (0x02F30FA9, "488d1500a44a07"),              # same constant-object vtable as stage 3
+    (0x02F310C8, "48899770030000"),              # install it at owner+0x370
+    (0x0092FC54, "498d8d70030000"),
+    (0x009302E3, "498d8d70030000"),
+    (0x02C1F63A, "4531e4e956fdffff"),
 )
 
 
@@ -32,11 +40,16 @@ def thunk(base, site, raw, iat):
     t.emit("85c0")
     t.rel("0f84", "stock")
     if site == PRODUCE:
+        t.emit("83f803")
+        t.rel("0f84", "failed")
         t.emit("83f801")
         t.rel("0f85", "reject")
         t.restore()
         t.emit("41bc01000000")  # R12D is the stock return-value carrier.
         t.resume(REJOIN)         # keep the stock canary and register unwind
+        t.at("failed")
+        t.restore()
+        t.resume(0x02C1F63A)     # w2-12: stock xor r12d,r12d then epilogue
     else:
         t.rel("e9", "reject")
     t.at("stock")

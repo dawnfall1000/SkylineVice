@@ -39,6 +39,7 @@ use super::super::super::{
     with_startup_device,
 };
 use super::{record_load_scope, rendering_attachment, reuse_attachment};
+use crate::startup_reader_chokes::startup_reader_deferred::guest_thread_context;
 use crate::startup_regular_pass::AttachmentAccess;
 use crate::startup_callback_render::{
     PROGRESS_VERTEX_BYTES, PROGRESS_VERTEX_COUNT, ProgressPipeline, ProgressState,
@@ -84,6 +85,18 @@ pub(crate) mod op {
     /// `018E484E`: p0 = stock source, p1 = stock destination, p2 = TLS pointer.
     /// Currently always refuses after resolving the engine selection.
     pub const COMPOSITE_ALTERNATE: u32 = 6;
+    /// `051E23E9`: p0 = target, p1/p2 = four clear floats, p3 = clear flag.
+    pub const MOVIE_BEGIN: u32 = 7;
+    /// `051E2422`: p0 = target result, p1 = packed stock bind/push flags.
+    pub const MOVIE_END: u32 = 8;
+    /// `018E52A6`: p0 = TLS pointer, p1 = the caller's `MarkRetailOrderedUiRenderCallback`
+    /// flag byte. Always refuses after decoding the post-effect gates.
+    pub const ORDERED_POST: u32 = 9;
+    /// `0647F6F2`: p0 = TLS pointer. Always refuses after decoding the QR record.
+    pub const QR_DRAW: u32 = 10;
+    /// Absent-context frontiers of the shared post passes: p0 = TLS pointer,
+    /// p1 = the gate's ELF VA (see `absent_frontier`). Always refuses.
+    pub const ABSENT_CONTEXT: u32 = 11;
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -101,13 +114,14 @@ struct ThreadRenderState {
     dirty: bool,
     bound: Bound,
     saved: Vec<(Bound, bool)>,
+    wrapped_movie: Option<(usize, bool)>,
 }
 
 impl ThreadRenderState {
     fn reset_for(&mut self, frame: FrameGeneration) -> Result<()> {
         if self.frame != Some(frame) {
             ensure!(
-                self.saved.is_empty(),
+                self.saved.is_empty() && self.wrapped_movie.is_none(),
                 "native thread render state: unbalanced saved binding at frame change"
             );
             *self = Self {
@@ -211,8 +225,23 @@ pub unsafe extern "sysv64" fn skylinevice_thread_render_state(
 
 unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -> Result<u32> {
     match operation {
-        op::RANGE => with_state(|state| {
-            state.range = Some(u32::try_from(p[0]).context("range id")?);
+        op::RANGE => unsafe { switch_ordered_range(image, p[0]) },
+        op::MOVIE_BEGIN => unsafe { begin_wrapped_movie(image, p) },
+        op::MOVIE_END => with_state(|state| {
+            let Some((target, pushed)) = state.wrapped_movie else {
+                // +34 may become 1 during the original no-begin path; that
+                // path passes the zero target and metadata 0x100.
+                ensure!(p[0] == 0 && p[1] == 0x100, "wrapped movie end has no matching begin");
+                state.take_dirty();
+                return Ok(0);
+            };
+            ensure!(target == p[0] && (0x100 | usize::from(pushed)) == p[1],
+                "wrapped movie restore does not match the selected target/push");
+            state.take_dirty();
+            if pushed {
+                state.pop()?;
+            }
+            state.wrapped_movie = None;
             Ok(0)
         }),
         op::TAKE_DIRTY => with_state(|state| Ok(u32::from(state.take_dirty()))),
@@ -236,16 +265,169 @@ unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -> Result<u3
             })
         }
         op::FADE => {
-            unsafe { context_absent(p[0] as *const u8)? };
-            unsafe { record_fade(image) }?;
-            Ok(0)
+            unsafe { record_fade(image, p[0] as *const u8) }
         }
         op::COMPOSITE_ALTERNATE => {
             unsafe { context_absent(p[2] as *const u8)? };
             unsafe { refuse_alternate_composite(image, p[0], p[1], p[2] as *const u8) }
         }
+        op::ORDERED_POST => {
+            unsafe { context_absent(p[0] as *const u8)? };
+            unsafe { refuse_ordered_post(image, p[1] as *const u8) }
+        }
+        op::QR_DRAW => {
+            unsafe { context_absent(p[0] as *const u8)? };
+            unsafe { refuse_qr_draw(image) }
+        }
+        op::ABSENT_CONTEXT => {
+            unsafe { context_absent(p[0] as *const u8)? };
+            let (pass, sites) = absent_frontier(p[1]).context("unknown absent-context gate")?;
+            bail!(
+                "{pass} needs the legacy context (TLS-0x28 absent; stock faults at {:#010x}). Stock sites it \
+                 dominates: {sites}. No native pass owns its inputs yet",
+                p[1]
+            )
+        }
         _ => bail!("unknown thread render state operation {operation}"),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Verified absent-context frontiers of the ordered post pass.
+// ---------------------------------------------------------------------------
+
+const QR_RECORDS: usize = 0x0BF0_1080; // two records of 1966 u16 words, selected by QR_SELECTOR
+const QR_RECORD_BYTES: usize = 1966 * 2;
+const QR_SELECTOR: usize = 0x0BF0_2F8C; // u32, 0/1; 0647F440 reads record 1 - selector
+const POST_BANK: usize = 0x0CD4_E270;
+const POST_BANK_STRIDE: usize = 73296;
+const POST_BANK_INDEX: usize = 0x0E6B_6FEC; // i32, high half of qword E6B6FE8
+
+/// Gate bits of the ordered-UI post flag byte (`018E4CB0`), named by the stock
+/// bank offsets that set them. Bit 2's own derivation (`018E4F50..4F75`) is
+/// three positive floats and `(+10DF0 << 2) ^ 4`; it is listed as the
+/// `+1D38/+1D3C` group by the first float pair only.
+pub(crate) fn post_flag_names(flags: u8) -> Vec<&'static str> {
+    const NAMES: [&str; 7] = [
+        "bit0 effect strengths +1414/+1524/+1634/+1744/+1854 (RecordPostFxComposite arm)",
+        "bit1 +1A50 or +1BCC",
+        "bit2 +1D38/+1D3C group",
+        "bit3 +10C90 > 0",
+        "bit4 +1F90",
+        "bit5 +2020 == 1 with +2054",
+        "bit6 +404",
+    ];
+    NAMES.iter().enumerate().filter(|(bit, _)| flags & (1 << bit) != 0).map(|(_, n)| *n).collect()
+}
+
+/// Gate VA -> (stock pass, dominated sites). Every gate was verified in the
+/// private IDA CFG as dominating the listed sites, with the context used
+/// without a null test on all paths to them (r66 w2a2).
+pub(crate) fn absent_frontier(gate: usize) -> Option<(&'static str, &'static str)> {
+    Some(match gate {
+        0x064956CB => (
+            "footage rectangle 06495670 (binds color/depth via 011EBD40/011EB9D0, writes +123B2/+1222C/+12124)",
+            "06495776 access 83 of the footage source, 06495879 three stride-24 vertices via 000FC310",
+        ),
+        0x062BA52F => (
+            "TurbulentDisplace pass 062BA480 (reads +12228/+12210/+12218 of the context)",
+            "062BA667 access 83, 062BA944 DrawAuto(3), 062BAB9B rollover",
+        ),
+        0x062BAC94 => (
+            "TurbulentDisplace constants 062BABE0",
+            "062BAD58 PublishTransientShaderConstantRecord of 0x50 bytes (reads ctx+12620)",
+        ),
+        0x062A8C03 => (
+            "fullscreen postfx with constants 062A8B60 (reads +12210/+12218)",
+            "062A8D21 PublishTransientShaderConstantRecord of 32 bytes",
+        ),
+        0x064941CA => (
+            "RecordPostFxComposite 06493D50 input reference",
+            "064941E3 access 83 of the footage input",
+        ),
+        0x06494B6E => (
+            "RecordPostFxComposite 06493D50 constants",
+            "06494B78 PublishTransientShaderConstantRecord of 0x1C0 bytes",
+        ),
+        _ => return None,
+    })
+}
+
+unsafe fn refuse_ordered_post(image: *const u8, flags: *const u8) -> Result<u32> {
+    ensure!(!flags.is_null(), "missing ordered post flag byte");
+    let flags = unsafe { flags.read() };
+    let named = post_flag_names(flags);
+    let index = unsafe { image.add(POST_BANK_INDEX + SHIFT).cast::<i32>().read_unaligned() };
+    bail!(
+        "ordered UI post composite at 018E4F80 is active (flags {flags:#04x}: {}; post bank {index}, \
+         {:#x}) with no legacy context. Stock faults at 018E52A6. Every pass below it (RecordPostFxComposite \
+         06493D50, footage 06495670, TurbulentDisplace 062BA480/062BABE0, fullscreen constants 062A8B60, \
+         alternate composites 018E5AE3/5E24/5EE6) needs a native ordered post pass and is not lowered",
+        if named.is_empty() { "none decoded".to_owned() } else { named.join("; ") },
+        POST_BANK + POST_BANK_STRIDE * index.max(0) as usize
+    )
+}
+
+unsafe fn refuse_qr_draw(image: *const u8) -> Result<u32> {
+    let selector = unsafe { image.add(QR_SELECTOR + SHIFT).cast::<u32>().read_unaligned() } & 1;
+    let record = QR_RECORDS + QR_RECORD_BYTES * (1 - selector as usize);
+    let (enabled, published) = unsafe {
+        (image.add(record + SHIFT).read(), image.add(record + SHIFT + 1).read())
+    };
+    bail!(
+        "QR draw 0647F440 was requested (record {record:#x}: enabled {enabled}, published {published}) \
+         with no legacy context. Stock faults when it loads TLS-0x28 at 0647F6F2. The qr_code pass \
+         (access 83 at 0647F7CE, constant publication at 0647F8E7, DrawAuto 3) is not lowered"
+    )
+}
+
+/// `018E5027` starts B8; `018E58EA` ends it before the B9 effect selection.
+/// The absent guest context cannot own the stock grouped list or DCB span.
+/// Both native ranges share one recording. Preserve its backing leases and
+/// make the prior range's GPU writes visible to the successor; neither a
+/// logical range change nor this dependency is a GPU completion receipt.
+unsafe fn switch_ordered_range(image: *const u8, range: usize) -> Result<u32> {
+    let (tls, ctx) = unsafe { guest_thread_context(image as usize) };
+    ensure!(ctx == 0, "ordered range requires the absent title context");
+    with_state(|state| {
+        let close_b8 = match range {
+            0xb8 => false,
+            0xb9 if state.range == Some(0xb8) => true,
+            0xb9 => bail!("B9 without its B8 predecessor"),
+            _ => bail!("unrecognized ordered UI range {range:#x}"),
+        };
+        let key = state.frame.context("missing ordered range generation")?;
+        // Render scopes are synchronous under the worker's mutable borrow;
+        // a nested call must not emit a barrier into one of those scopes.
+        WORKER_CONTEXT.with(|cell| {
+            let worker = cell.try_borrow_mut().context("ordered range inside a native recorder")?;
+            let frame = worker.first_frame.as_ref().context("missing ordered range frame")?;
+            let (frame_image, identity) = frame.deferred_identity.context("unbound ordered range frame")?;
+            let active = frame.commands.active().context("inactive ordered range frame")?;
+            ensure!(
+                active.key() == key && frame_image == image as usize
+                    && identity.matches_context_free(image as usize, tls, key),
+                "foreign/stale ordered range image, TLS or recording"
+            );
+            if close_b8 {
+                with_startup_device(|_, _, device| {
+                    // Specific image layouts/ranges and ownership still come
+                    // from the native passes; this only orders the two ranges.
+                    let barriers = [vk::MemoryBarrier2::default()
+                        .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                        .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+                        .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                        .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+                    unsafe { device.cmd_pipeline_barrier2(active.command_buffer(),
+                        &vk::DependencyInfo::default().memory_barriers(&barriers)); }
+                    Ok(())
+                })?;
+            }
+            Ok(())
+        })?;
+        state.range = Some(range as u32);
+        Ok(0)
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +511,74 @@ unsafe fn refuse_alternate_composite(
          late-im selector 5 is CS_BLIT_UI_SDR_TO_BACKBUFFER (technique 28, pass 28, VS 0:4, \
          PS 1:23, side 36) and its pixel program needs a lowering and HDR payload plumbing"
     )
+}
+
+// 051E23E9 keeps the renderer's original wrapper and target identity. Only
+// the existing offscreen color lease can be rebound without changing where
+// the subsequent ordinary Scaleform draw records. A distinct movie-layer
+// target or depth configuration needs its own draw-time lease publication.
+unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Result<u32> {
+    let [target, rg, ba, flags] = p;
+    with_state(|state| {
+        ensure!(state.wrapped_movie.is_none(), "nested wrapped movie binding");
+        Ok(())
+    })?;
+    if target != 0 {
+        ensure!(unsafe { regular_frame_admitted(image) }, "wrapped movie outside the regular frame");
+        let clear = flags & 1 != 0 && [0x0E79_9700, 0x0E75_86B2, 0x0E79_9701]
+            .into_iter().all(|va| unsafe { image.add(va + SHIFT).read() == 0 });
+        with_startup_device(|_, _, device| {
+            WORKER_CONTEXT.with_borrow_mut(|context| {
+                let frame = context.first_frame.as_mut().context("missing movie frame")?;
+                let active = frame.commands.active().context("no active movie recording")?;
+                let pass = frame.regular_pass.as_mut().context("missing movie pass")?;
+                let ui = frame.regular_ui.as_ref().context("missing regular UI owner")?;
+                ensure!(ui.frame == active.key() && ui.frame == pass.frame
+                    && !ui.restored && ui.output.is_some() && !pass.color_is_primary
+                    && pass.depth.is_none(), "wrapped movie does not own the active color-only UI pass");
+                pass.validate_rebind(&frame.commands, target, 0)?;
+                let (lease, access) = pass.color.as_mut().context("missing movie color lease")?;
+                let color = lease.binding();
+                ensure!(std::ptr::from_ref(color.view).addr() == target
+                    && access.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                    "wrapped movie target is not the selected native UI attachment");
+                if clear {
+                    ensure!(color.format == vk::Format::R8G8B8A8_UNORM
+                        && color.range.layer_count == 1 && color.range.level_count == 1,
+                        "unsupported wrapped movie clear attachment");
+                    let floats = [rg as u32, (rg >> 32) as u32, ba as u32, (ba >> 32) as u32]
+                        .map(f32::from_bits);
+                    ensure!(floats.iter().all(|v| v.is_finite()), "nonfinite wrapped movie clear");
+                    let next = AttachmentAccess {
+                        layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                        stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+                        access: vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+                    };
+                    let attachment = rendering_attachment(*color.view, next.layout)
+                        .load_op(vk::AttachmentLoadOp::CLEAR)
+                        .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: floats } });
+                    let scope = vk::RenderingInfo::default()
+                        .layer_count(1)
+                        .render_area(vk::Rect2D::default().extent(color.extent))
+                        .color_attachments(std::slice::from_ref(&attachment));
+                    unsafe { record_load_scope(device, active.command_buffer(),
+                        &[reuse_attachment(*color.image, color.range, *access, next)], &scope,
+                        || Ok(()))?; }
+                    *access = next;
+                }
+                Ok(())
+            })
+        })?;
+    }
+    with_state(|state| {
+        let pushed = state.dirty;
+        if pushed {
+            state.push();
+        }
+        state.bind(target, 0, true);
+        state.wrapped_movie = Some((target, pushed));
+        Ok(u32::from(pushed))
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -501,15 +751,37 @@ pub(crate) unsafe fn record_fade_quad(
     Ok(())
 }
 
-unsafe fn record_fade(image: *const u8) -> Result<()> {
+unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
     let qword = |va: usize| unsafe { image.add(va + SHIFT).cast::<u32>().read_unaligned() };
-    ensure!(
-        unsafe { regular_frame_admitted(image) },
-        "fade outside an admitted regular frame"
-    );
+    ensure!(!tls.is_null(), "missing title TLS for fade");
+    let ctx = unsafe { tls.sub(0x28).cast::<usize>().read_unaligned() };
+    let scene = unsafe { image.add(SCENE_COLOR + SHIFT).cast::<usize>().read_unaligned() };
+    let bound = if ctx != 0 {
+        // A live title context can target the same engine view recorded natively.
+        // Replay foreign frames and targets; do not infer native admission from TLS alone.
+        if !unsafe { regular_frame_admitted(image) }
+            || !WORKER_CONTEXT.with_borrow(|worker| worker.first_frame.as_ref().is_some_and(|frame| {
+                frame.commands.active().is_some_and(|recording| {
+                    frame.regular_ui.as_ref().is_some_and(|ui| ui.frame == recording.key() && !ui.restored)
+                })
+            }))
+        {
+            return Ok(1);
+        }
+        let slot = |offset| unsafe { ((ctx + offset) as *const usize).read_unaligned() };
+        let count = unsafe { ((ctx + 0x1251C) as *const u32).read_unaligned() };
+        let bound = Bound { color: slot(0x124D0), depth: slot(0x12510) };
+        if scene == 0 || count != 1 || bound.color != scene || bound.depth != 0 {
+            return Ok(1);
+        }
+        bound
+    } else {
+        ensure!(unsafe { regular_frame_admitted(image) }, "fade outside an admitted regular frame");
+        STATE.with_borrow(|state| state.bound)
+    };
     let fade = f32::from_bits(qword(FADE_VALUE));
     let Some(alpha) = fade_alpha(fade) else {
-        return Ok(()); // stock: jbe 08C10CC4, nothing drawn or touched
+        return Ok(0); // stock: jbe 08C10CC4, nothing drawn or touched
     };
     let state = qword(FADE_STATE);
     let blend_id = (state >> 16) as u16;
@@ -517,13 +789,6 @@ unsafe fn record_fade(image: *const u8) -> Result<()> {
         blend_id != FADE_INIT_BLEND_ID,
         "fade blend id {blend_id:#06x} was never registered by the map warmup"
     );
-    let scene = unsafe {
-        image
-            .add(SCENE_COLOR + SHIFT)
-            .cast::<usize>()
-            .read_unaligned()
-    };
-    let bound = STATE.with_borrow(|state| state.bound);
     ensure!(
         bound.color != 0 && bound.depth == 0 && bound.color == scene,
         "fade target {:#x} is not the engine's selected scene color {scene:#x}",
@@ -648,12 +913,29 @@ unsafe fn record_fade(image: *const u8) -> Result<()> {
             )?;
             Ok(())
         })
-    })
+    })?;
+    Ok(0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absent_frontier_gates_are_complete() {
+        for gate in [0x064956CB, 0x062BA52F, 0x062BAC94, 0x062A8C03, 0x064941CA, 0x06494B6E] {
+            assert!(absent_frontier(gate).is_some(), "{gate:#x}");
+        }
+        assert!(absent_frontier(0x018E52A6).is_none());
+    }
+
+    #[test]
+    fn post_flag_names_follow_the_stock_gate_bits() {
+        assert!(post_flag_names(0).is_empty());
+        assert_eq!(post_flag_names(0x01).len(), 1);
+        assert_eq!(post_flag_names(0x7f).len(), 7);
+        assert!(post_flag_names(0x08)[0].contains("+10C90"));
+    }
 
     #[test]
     fn push_pop_restores_binding_and_flag() {

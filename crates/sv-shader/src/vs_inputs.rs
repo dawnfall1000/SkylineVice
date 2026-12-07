@@ -42,7 +42,7 @@ const VCC: u32 = 106;
 /// VDATA is unused; GLOBAL with SADDR uses one VGPR offset; the load defines
 /// the exact VDST run under EXEC. Keep the conservative model for other FLAT
 /// forms (stores/atomics, narrow/partial writes, LDS loads and scratch).
-pub(super) fn access(i: &Inst) -> Option<regs::Access> {
+pub(super) fn plain_flat_load_access(i: &Inst) -> Option<regs::Access> {
     use crate::mem::model::{BufferData, FlatKind, FlatSeg, MemEnc, MemInst};
     if i.enc == Enc::FLAT
         && i.nw == 2
@@ -66,6 +66,13 @@ pub(super) fn access(i: &Inst) -> Option<regs::Access> {
             if r >= 256 { return None; }
             a.vwrite[(r / 128) as usize] |= 1 << (r % 128);
         }
+        return Some(a);
+    }
+    None
+}
+
+pub(super) fn access(i: &Inst) -> Option<regs::Access> {
+    if let Some(a) = plain_flat_load_access(i) {
         return Some(a);
     }
     let mut a = regs::access(i)?;

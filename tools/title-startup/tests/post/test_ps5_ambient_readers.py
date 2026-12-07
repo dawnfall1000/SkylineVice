@@ -22,7 +22,9 @@ import struct
 import subprocess
 import sys
 
+import installers.post.attach_ps5_ambient_compute as compute
 import installers.post.attach_ps5_ambient_readers as mod
+import installers.prim.attach_ps5_prim_bindreaders as bindreaders
 from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
 ROOT = _SV_ROOT
@@ -30,7 +32,10 @@ ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 BASE = ROOT / 'target/ps5-boot-current/retail.exe'
 R4 = ROOT / 'target/wk-integ-r4/retail.exe'
 SHIFT = 0x10000
-WINDOWS = (*mod.WINDOWS, mod.LIST)
+WINDOWS = mod.WINDOWS
+# r60: the list access (02D75983) belongs to the compute installer, never to the reader guards.
+LIST = compute.LIST_ACCESS
+assert all(site != LIST[0] for site, _ in WINDOWS) and not hasattr(mod, 'LIST')
 FACTS = (
     (0x02D75ABA, 'ff90a0000000'), (0x062F4190, 'ff90a0000000'),
     (0x02D75B28, 'ff9098000000'), (0x02D75B51, '803dadfa330a01'),
@@ -45,6 +50,42 @@ FACTS = (
     (0x01BC4F04, '41c74706010aff00'), (0x01BC4F13, '6641c747040700'),
     (0x01BC4F3C, 'e8bf470000'), (0x01BC4F41, '488905d8054f0b'),
 )
+
+
+def combined(read, scene_rva=0x10000000):
+    """Run compute + readers + prim_bindreaders against one PE view with one shared retarget log."""
+    patches = []
+    app = lambda *p: patches.append(p)
+    iat = lambda _: 0x10010000
+    code = bytearray()
+    n_compute = compute.install_ambient_compute(code, scene_rva, iat, app, read)
+    n_readers = mod.install_ambient_readers(code, scene_rva, iat, app, read, enable=True)
+    n_bind = bindreaders.install_prim_bindreaders(code, scene_rva, iat, app, read)
+    return patches, (n_compute, n_readers, n_bind)
+
+
+def check_combined(read):
+    patches, (n_compute, n_readers, n_bind) = combined(read)
+    assert (n_compute, n_readers, n_bind) == (4, len(WINDOWS), len(bindreaders.WINDOWS))
+    sites = [p[0] for p in patches]
+    assert len(sites) == len(set(sites)), 'two installers retarget one window'
+    assert sites.count(LIST[0] + SHIFT) == 1, 'list access must have exactly one retarget (compute)'
+    list_patch = next(p for p in patches if p[0] == LIST[0] + SHIFT)
+    assert list_patch[1] == LIST[1] and list_patch[3] == b'\xe9'
+    # No two patched windows may overlap (each installer byte-checks its own stock window).
+    spans = sorted((p[0], p[0] + len(bytes.fromhex(p[1]))) for p in patches)
+    assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), 'overlapping retargets'
+    # prim_bindreaders stock anchors are untouched by reader/compute windows and still retarget once each.
+    for elf, original in bindreaders.WINDOWS:
+        assert sites.count(elf + SHIFT) == 1
+        assert (elf + SHIFT, original) in [(p[0], p[1]) for p in patches]
+        for site, raw in (*WINDOWS, *compute_windows()):
+            assert not (site <= elf < site + len(bytes.fromhex(raw))), hex(elf)
+    return len(patches)
+
+
+def compute_windows():
+    return (compute.WINDOW, compute.ARGS_ACCESS, compute.LIVE_WINDOW, compute.LIST_ACCESS)
 
 
 def preflight():
@@ -62,6 +103,18 @@ def preflight():
             assert mod.install_ambient_readers(bytearray(), 0x10000000, lambda _: 0x10010000,
                                               lambda *p: patches.append(p), read, enable=True) == len(WINDOWS)
             assert [x[0] for x in patches] == [site + SHIFT for site, _ in WINDOWS]
+            assert all(x[3] == b'\xe8' for x in patches)
+            if path == BASE:  # the r4 stage already patched the compute/prim sites
+                total = check_combined(read)
+                assert total == 4 + len(WINDOWS) + len(bindreaders.WINDOWS)
+                # A wrong byte in any compute/prim window refuses the combined install before app writes.
+                for site, raw in (*compute_windows(), *bindreaders.WINDOWS):
+                    try:
+                        combined(lambda r, n: b'\xcc' * n if r == site + SHIFT else read(r, n))
+                    except ValueError:
+                        pass
+                    else:
+                        raise AssertionError(hex(site))
             for site, _ in WINDOWS:
                 patches.clear()
                 try:
@@ -85,8 +138,7 @@ def x64(dll):
     k32.AddVectoredExceptionHandler.restype = C.c_void_p
     k32.RemoveVectoredExceptionHandler.argtypes = [C.c_void_p]
     k32.RemoveVectoredExceptionHandler.restype = C.c_uint32
-    cell = 0x0D0B5538 + SHIFT
-    pe_max = max(cell, max(site for site, _ in mod.WINDOWS) + SHIFT)
+    pe_max = max(site for site, _ in mod.WINDOWS) + SHIFT
     image = k32.VirtualAlloc(None, pe_max + 0x10000, 0x3000, 0x40)
     assert image
     write = lambda off, b: C.memmove(image + off, b, len(b))
@@ -133,24 +185,6 @@ def x64(dll):
                 write(0x6000, u64(C.cast(bridge, C.c_void_p).value))
                 assert invoke() & 0xFF == 0x5A
         assert len(traps) == len(mod.WINDOWS)
-        list_site = mod.LIST[0] + SHIFT
-        write(0x4000, bytes(mod.list_access_thunk(0x4000, 0x6000)))
-        write(cell, u64(image + 0x7000))
-        write(0x7008, u64(0x1234))
-        write(list_site, b'\xe9' + i32(0x4000 - list_site - 5))
-        write(list_site + len(bytes.fromhex(mod.LIST[1])), bytes.fromhex('89d0415cc3'))
-        write(mod.LIST_JOIN + SHIFT, bytes.fromhex('b878563412415cc3'))
-        ctx = 0x74916385
-        write(0x1000, bytes.fromhex('415449bc') + u64(ctx) + b'\x48\xb8' + u64(image + list_site) + b'\xff\xe0')
-        for status, value in [(0, 0x1234), (1, 0x12345678)]:
-            fixture = b'\x48\xb8' + u64(image) + bytes.fromhex('4839c7750e81fe') + struct.pack('<I', ctx) + b'\x75\x06\xb8' + struct.pack('<I', status) + b'\xc3\x0f\x0b'
-            write(0x1800, fixture)
-            write(0x6000, u64(image + 0x1800))
-            assert invoke() == value
-        if bridge:
-            access = C.WinDLL(str(dll.resolve())).skylinevice_ambient_list_access
-            write(0x6000, u64(C.cast(access, C.c_void_p).value))
-            assert invoke() == 0x1234
     finally:
         assert k32.RemoveVectoredExceptionHandler(handle)
         assert k32.VirtualFree(image, 0, 0x8000)
@@ -185,14 +219,19 @@ def attach(scratch):
             entry = rva + 5 + struct.unpack_from('<i', patched, 1)[0]
             expected_tail = bytes.fromhex('488944240858ffa0') + bytes.fromhex(raw)[2:]
             assert expected_tail in pe_bytes(img, entry, 0x220), hex(site)
-        rva = mod.LIST[0] + SHIFT
-        patched = pe_bytes(img, rva, len(bytes.fromhex(mod.LIST[1])))
+        # Exactly one compute retarget at the list window; stock-anchor sites of prim_bindreaders stay E9 retargets.
+        rva = LIST[0] + SHIFT
+        patched = pe_bytes(img, rva, len(bytes.fromhex(LIST[1])))
         assert patched[0] == 0xE9 and patched[5:] == b'\x90' * 6
         entry = rva + 5 + struct.unpack_from('<i', patched, 1)[0]
         code = pe_bytes(img, entry, 0x400)
-        assert any(byte == 0xE9 and entry + index + 5 + struct.unpack_from('<i', code, index + 1)[0] == mod.LIST_JOIN + SHIFT
-                   for index, byte in enumerate(code[:-4]))
-    print(f'full scratch attach: {len(mod.WINDOWS)} E8 guards, 1 E9 list lowering')
+        assert any(byte == 0xE9 and entry + index + 5 + struct.unpack_from('<i', code, index + 1)[0] == compute.ARGS_ACCESS[0] + SHIFT
+                   for index, byte in enumerate(code[:-4])), 'native list join must be the args window'
+        assert any(byte == 0xE9 and entry + index + 5 + struct.unpack_from('<i', code, index + 1)[0] == rva + len(bytes.fromhex(LIST[1]))
+                   for index, byte in enumerate(code[:-4])), 'stock list continuation must be the original +11'
+        for elf, _ in bindreaders.WINDOWS:
+            assert pe_bytes(img, elf + SHIFT, 1) == b'\xe9', hex(elf)
+    print(f'full scratch attach: {len(mod.WINDOWS)} E8 guards; list access retargeted once by compute; prim_bindreaders anchors intact')
 
 
 def vulkan(scratch):

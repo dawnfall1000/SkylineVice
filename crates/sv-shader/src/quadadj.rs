@@ -413,7 +413,9 @@ fn full_vgpr_write(i: &Inst, reg: u32) -> bool {
     if !a.writes_v(reg) || !matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P) {
         return false;
     }
-    if i.dpp_sdwa().is_some_and(|(tag, _)| tag == 249) {
+    // SDWA writes a full dword only with dst_sel = DWORD (6); any other select merges into the old value. (r66-cascade:
+    // PS 1-39 @0x22c `v_mul_f32 v2, 0.5, v0` is an SDWA DWORD write.)
+    if i.dpp_sdwa().is_some_and(|(tag, w1)| tag == 249 && (w1 >> 8) & 7 != 6) {
         return false;
     }
     // `v_pk_*` and the `v_cvt_pk*` packing conversions (r51-t3: `v_cvt_pkrtz_f16_f32`) write both halves
@@ -499,6 +501,16 @@ mod tests {
     fn words(ws: &[u32]) -> Program {
         let bytes: Vec<u8> = ws.iter().flat_map(|w| w.to_le_bytes()).collect();
         decode_program_general(&bytes).unwrap()
+    }
+
+    #[test]
+    fn sdwa_dword_destination_is_a_full_write_other_selects_are_not() {
+        // PS 1-39 @0x22c: v_mul_f32 v2, 0.5, v0 with SDWA dst_sel = DWORD (6)
+        let p = words(&[0x1004_00f9, 0x8686_06f0, 0xbf81_0000]);
+        assert!(full_vgpr_write(&p.ins[0], 2));
+        // dst_sel = WORD_0 (4) merges into the old value
+        let p = words(&[0x1004_00f9, 0x8686_04f0, 0xbf81_0000]);
+        assert!(!full_vgpr_write(&p.ins[0], 2));
     }
 
     #[test]

@@ -31,6 +31,7 @@ impl InstLower for Alu {
                 | "v_movreld_b32"
                 | "v_add_lshl_u32"
                 | "v_addc_u32"
+                | "v_subrev_co_ci_u32"
                 | "v_add_co_u32"
                 | "v_cndmask_b32"
                 | "v_mac_f32"
@@ -644,7 +645,7 @@ fn float_destination(name: &str) -> bool {
 
 fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
     let mut m = vector_operands(i)?;
-    let carry_op = matches!(i.name, "v_addc_u32" | "v_add_co_u32");
+    let carry_op = matches!(i.name, "v_addc_u32" | "v_subrev_co_ci_u32" | "v_add_co_u32");
     if carry_op && i.enc == Enc::VOP3 {
         // VOP3B uses this field for SDST, not ABS.
         m.abs = 0;
@@ -668,7 +669,7 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
         .take(if i.enc == Enc::VOP1 { 1 } else { 3 })
         .enumerate()
     {
-        if n == 2 && matches!(i.name, "v_cndmask_b32" | "v_addc_u32" | "v_add_co_u32" | "v_mac_f32" | "v_fmac_f32") {
+        if n == 2 && matches!(i.name, "v_cndmask_b32" | "v_addc_u32" | "v_subrev_co_ci_u32" | "v_add_co_u32" | "v_mac_f32" | "v_fmac_f32") {
             // Mask operands consume one lane bit. The MACs consume their tied
             // destination; the unused VOP3 SRC2 field does not read an SGPR.
             continue;
@@ -722,6 +723,17 @@ fn vector(cx: &mut Ctx, i: &Inst) -> Result<()> {
             let c1 = cx.b.ult(res, sum);
             let co = cx.b.or(c0, c1);
             write_compare(cx, m.sdst.unwrap_or(VCC), co);
+            res
+        }
+        // RDNA2 VOP2 0x2a: D = S1 - S0 - carry_in(VCC); VCC = borrow out (S1 < S0 + carry_in, evaluated without wrap).
+        "v_subrev_co_ci_u32" => {
+            let c = cx.mask_bit(mask_operand(i, m.src[2])?);
+            let diff = cx.b.sub(s[1], s[0]);
+            let res = cx.b.sub(diff, c);
+            let b0 = cx.b.ult(s[1], s[0]);
+            let b1 = cx.b.ult(diff, c);
+            let bo = cx.b.or(b0, b1);
+            write_compare(cx, m.sdst.unwrap_or(VCC), bo);
             res
         }
         "v_add_lshl_u32" => {

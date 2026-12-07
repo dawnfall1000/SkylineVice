@@ -1,7 +1,7 @@
 //! Connect the shared memory semantics to the general SPIR-V emitter.
 use super::bindless::{self, Array, IndexLoad, Selected, Table};
 use super::lower::{BinOp, Cmp, Emit, FOp, ImageReq, LdsRmw, Lowerer};
-use super::model::{AddrComp, AtomicOp, DsAtomic, DsKind, ImageKind, MemEnc, MemInst, SampleMods, SpvDim};
+use super::model::{AddrComp, AtomicOp, Buffer, BufferData, BufferKind, DsAtomic, DsKind, ImageKind, MemEnc, MemInst, SampleMods, SpvDim};
 use crate::api::{BindingDetail, Comp, DescKind, ImageDim as ApiDim, Stage};
 use crate::builder::{Builder, cap, deco, op, sc};
 use crate::ctx::Ctx;
@@ -9,7 +9,7 @@ use crate::decode::{Enc, Inst, Program, src9};
 use crate::handlers::InstLower;
 use crate::reflect::{Reflection, reflect};
 use crate::sem::{self, Be};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -17,6 +17,8 @@ use std::rc::Rc;
 mod image_lod;
 #[path = "cube.rs"]
 mod cube;
+#[path = "compute_lod.rs"]
+mod compute_lod;
 #[path = "resinfo.rs"]
 mod resinfo;
 #[path = "local_literal_r52.rs"]
@@ -237,18 +239,16 @@ impl InstLower for Memory {
         let mut texels: Vec<Option<TexVar>> = vec![None; nb];
         // Bindings updated by `image_atomic_*`: declared with an explicit R32ui format.
         let mut atomic_images = std::collections::BTreeSet::new();
-        // r43 j2: channel counts of typed texel-buffer stores, per reflection binding.
+        // OpImageWrite writes the whole native texel. The view may have no more
+        // channels than the narrowest store, including the packed D16 forms.
         let mut texel_stores: BTreeMap<usize, u8> = BTreeMap::new();
-        for i in prog.ins.iter().filter(|i| matches!(i.enc, Enc::MUBUF) && i.name.starts_with("buffer_store_format_")) {
-            let comps = match i.name.trim_start_matches("buffer_store_format_") {
-                "x" => 1,
-                "xy" => 2,
-                "xyz" => 3,
-                _ => 4,
-            };
-            if let Some(res) = reflection.site(i.pc).res {
-                let e = texel_stores.entry(res).or_insert(0);
-                *e = (*e).max(comps);
+        for i in prog.ins.iter().filter(|i| i.enc == Enc::MUBUF) {
+            if let Ok(MemInst::Buffer(Buffer { kind: BufferKind::Store, data: BufferData::Format { comps, .. }, .. })) =
+                MemInst::decode(MemEnc::Mubuf, &i.w[..usize::from(i.nw)])
+            {
+                if let Some(res) = reflection.site(i.pc).res {
+                    texel_stores.entry(res).and_modify(|n| *n = (*n).min(comps)).or_insert(comps);
+                }
             }
         }
         for i in prog.ins.iter().filter(|i| i.enc == Enc::MIMG) {
@@ -282,7 +282,8 @@ impl InstLower for Memory {
             ensure!(
                 !desc.dynamic
                     || (bindless::image_table_path(&desc) && matches!(binding.kind, DescKind::SampledImage { .. } | DescKind::StorageImage { .. }))
-                    || (bindless::sampler_table_path(&desc) && matches!(binding.kind, DescKind::Sampler { .. })),
+                    || (bindless::sampler_table_path(&desc) && matches!(binding.kind, DescKind::Sampler { .. }))
+                    || (bindless::table_path(&desc) && matches!(binding.kind, DescKind::TexelBuffer { storage: false, .. })),
                 "binding {n} has no native array declaration");
             match &binding.kind {
                 DescKind::StorageBuffer => {
@@ -360,6 +361,10 @@ impl InstLower for Memory {
                     if atomic {
                         cx.descriptors[slot as usize].detail = BindingDetail::AtomicImageR32Uint;
                     }
+                    if cx.b.has_capability(crate::interlock::PIXEL_CAP) {
+                        // GLSL450 memory model: interlock ordering must also make UAV writes visible.
+                        cx.b.decorate(var, 23, &[]); // Coherent
+                    }
                     images[n] = Some(ImgVar { var, ty, comp: *comp, dim: *dim, arrayed: *arrayed, ms: false, storage: true, atomic, single_r16: format == 38, cube_faces: false });
                     declared[n] = Some(slot);
                 }
@@ -389,7 +394,13 @@ impl InstLower for Memory {
                     } else {
                         cx.b.capability(cap::SAMPLED_BUFFER);
                     }
-                    let (slot, var) = cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty));
+                    let (slot, var) = if desc.dynamic {
+                        let (slot, var) = bindless::declare_images(cx, binding.kind.clone(), desc, ty, false);
+                        image_counts.insert(n, slot);
+                        (slot, var)
+                    } else {
+                        cx.descriptor(binding.kind.clone(), desc, binding.writable, |b| b.global_var(sc::UNIFORM_CONSTANT, ty))
+                    };
                     if *storage && !binding.writable {
                         cx.b.decorate(var, deco::NON_WRITABLE, &[]);
                     }
@@ -488,11 +499,18 @@ impl InstLower for Memory {
             if let Some(&(load, var)) = state.index_vars.get(&i.pc) {
                 load.snapshot(cx, var);
             }
+            let mut texel_index = None;
             let selected = if let Some(load) = state.reflection.buffer_indices.get(&i.pc) {
                 let res = state.reflection.site(i.pc).res.context("missing reflected array binding")?;
-                let table = state.tables.get(&res).context("missing native array declaration")?;
-                let selected = table.resolve(cx, state.index_vars[&load.pc].1);
-                Some((res, selected))
+                let index_var = state.index_vars[&load.pc].1;
+                if let Some(table) = state.tables.get(&res) {
+                    Some((res, table.resolve(cx, index_var)))
+                } else if state.texels[res].is_some() && state.image_counts.contains_key(&res) {
+                    texel_index = Some(index_var);
+                    None
+                } else {
+                    bail!("missing native array declaration");
+                }
             } else {
                 None
             };
@@ -509,7 +527,7 @@ impl InstLower for Memory {
             Lowerer {
                 refl: &state.reflection,
             }
-            .lower(&mut Emitter { cx, state: &state, selected, image_index, sampler_index, cube_face_proven }, i.pc, &inst)
+            .lower(&mut Emitter { cx, state: &state, selected, image_index, texel_index, sampler_index, cube_face_proven }, i.pc, &inst)
         };
         lower().map_err(|why| cx.unsupported(idx, format!("{why:#}")))
     }
@@ -520,6 +538,7 @@ struct Emitter<'a, 'b> {
     state: &'a State,
     selected: Option<(usize, Selected)>,
     image_index: Option<u32>,
+    texel_index: Option<u32>,
     sampler_index: Option<u32>,
     /// r47-n4: the face dword of the cube sample at this instruction is a plain `v_cubeid_f32` result.
     cube_face_proven: bool,
@@ -814,7 +833,13 @@ impl Emit for Emitter<'_, '_> {
             });
             return Ok(vals);
         }
-        let im = self.cx.b.load(ty, var);
+        let (im, pred) = if let Some(index) = self.texel_index {
+            let count = self.state.image_counts[&res];
+            let (im, live) = bindless::select_image(&mut self.cx.b, var, ty, count, index);
+            (im, self.and_bool(pred, live))
+        } else {
+            (self.cx.b.load(ty, var), pred)
+        };
         // Hardware rule: an element at or past the view's element count reads 0.
         let size = self.cx.b.emit(op::IMAGE_QUERY_SIZE, tu, &[im]);
         let lt = self.cmp(Cmp::Ult, elem, size);
@@ -830,7 +855,6 @@ impl Emit for Emitter<'_, '_> {
         let ct = comp_ty(&self.cx.b, comp);
         let vt = self.cx.b.vec(ct, 4);
         let _: Result<()> = self.cx.b.guarded(go, |b| {
-            let im = b.load(ty, var);
             let texel = if storage { b.emit(op::IMAGE_READ, vt, &[im, elem]) } else { b.emit(op::IMAGE_FETCH, vt, &[im, elem]) };
             for c in 0..4u32 {
                 let x = b.emit(op::COMPOSITE_EXTRACT, ct, &[texel, c]);
@@ -1219,11 +1243,14 @@ impl Emitter<'_, '_> {
         }
         let implicit = !(m.lz || m.lod || m.deriv == Deriv::D);
         if implicit {
-            ensure!(
-                self.cx.input.stage == Stage::Pixel,
-                "implicit-LOD sampling outside a pixel stage (the console derives LOD from quad derivatives)"
-            );
             ensure!(!req.inst.unorm, "unnormalised coordinates with an implicit LOD");
+            match self.cx.input.stage {
+                Stage::Pixel => {}
+                // r63 mem: RDNA2 compute quads are lanes 4k..4k+3 = LocalInvocationIndex 4k..4k+3, the
+                // DerivativeGroupLinearKHR groups (see `compute_lod`).
+                Stage::Compute => self.compute_implicit_lod(req, img)?,
+                _ => bail!("implicit-LOD sampling outside a pixel or compute stage (the console derives LOD from quad derivatives)"),
+            }
         }
         if req.inst.unorm {
             ensure!(m.lz, "unnormalised coordinates need LOD zero (Vulkan unnormalizedCoordinates samplers)");
@@ -1303,6 +1330,33 @@ impl Emitter<'_, '_> {
             .map(|(_, bits)| self.mask_image_sample(req, bits, live)).collect())
     }
 
+    /// r63 mem: admit an implicit-LOD compute sample through `DerivativeGroupLinearKHR` (`compute_lod`).
+    fn compute_implicit_lod(&mut self, req: &ImageReq<u32>, img: &ImgVar) -> Result<()> {
+        let c = self.cx.input.compute.as_ref().context("compute stage without workgroup metadata")?;
+        let total = c.workgroup.iter().product::<u32>();
+        ensure!(total != 0 && total % 4 == 0,
+            "implicit-LOD compute sampling: workgroup {:?} is not whole derivative groups of four", c.workgroup);
+        ensure!(matches!(img.dim, ApiDim::D1 | ApiDim::D2 | ApiDim::D3) && !img.cube_faces && !req.inst.a16,
+            "implicit-LOD compute sampling of a {:?} view (the console cube LOD has no proven native derivative)", img.dim);
+        let layout = req.inst.addr_layout()?;
+        let coords: Vec<u32> = layout.iter().enumerate()
+            .filter(|(_, c)| matches!(c, AddrComp::Coord(_)))
+            .map(|(k, _)| req.inst.addr_vgpr(k))
+            .collect();
+        if self.cx.projects_wave() {
+            // Lane-local projection: EXEC is a per-invocation predicate and EXEC skips may be per-invocation
+            // branches, so console-inactive quad members need not execute the native sample.
+            compute_lod::inactive_quad_coords_undefined(self.cx.prog, self.cx.cur, &coords, 3)
+                .map_err(|why| anyhow!("implicit-LOD compute sampling in the lane-local projection: {why}"))?;
+        }
+        // Otherwise every branch is lowered from a wave-uniform SGPR/mask condition and every VGPR write is
+        // EXEC-masked: all four members of each derivative group execute this sample, each with the register
+        // contents the console's texture unit reads (`compute_lod` module comment).
+        self.cx.b.capability(cap::COMPUTE_DERIVATIVE_GROUP_LINEAR_KHR);
+        self.cx.b.extension("SPV_KHR_compute_shader_derivatives");
+        Ok(())
+    }
+
     fn mask_image_sample(&mut self, req: &ImageReq<u32>, bits: u32, live: u32) -> u32 {
         if self.state.image_counts.contains_key(&req.image) {
             let zero = self.cx.b.ku(0);
@@ -1321,13 +1375,13 @@ impl Emitter<'_, '_> {
             img.dim
         );
         ensure!(
-            !m.clamp && !m.lod && !m.bias && m.deriv == Deriv::None,
-            "image_gather4 forms other than plain / _lz (_cl, _l, _b) are not lowered"
+            !m.clamp && !m.bias && m.deriv == Deriv::None && !(m.lod && m.compare),
+            "unsupported gather clamp, bias, derivative or explicit-LOD comparison"
         );
         // Vulkan Sampling / Texel Gathering: OpImage*Gather uses the base mip of
         // the bound image view, independent of fragment derivatives. This is the
         // native analogue of RDNA2's _lz when the view begins at the T# base mip.
-        if !m.lz {
+        if !(m.lz || m.lod) {
             ensure!(self.cx.input.stage == Stage::Pixel, "implicit-LOD image_gather4 outside a pixel stage");
         }
         ensure!(!req.inst.unorm, "image_gather4 with unnormalised coordinates");
@@ -1344,6 +1398,16 @@ impl Emitter<'_, '_> {
                 args.push(self.cx.b.ku(comp));
             }
         }
+        let mut operands = 0;
+        let mut extra = vec![];
+        if m.lod {
+            // Core OpImageGather cannot select a mip. Use the native explicit-LOD gather:
+            // four unfiltered taps with the original sampler addressing and footprint order.
+            self.cx.b.capability(cap::IMAGE_GATHER_BIAS_LOD_AMD);
+            self.cx.b.extension("SPV_AMD_texture_gather_bias_lod");
+            operands |= 2; // Lod
+            extra.push(self.cx.b.tf(Self::addr_of(req, AddrComp::Lod)?));
+        }
         if m.offset {
             // dword: x = bits 5:0, y = bits 13:8 (6-bit signed texel offsets)
             let w = Self::addr_of(req, AddrComp::Offsets)?;
@@ -1358,8 +1422,12 @@ impl Emitter<'_, '_> {
             let v2 = b.vec(ti, 2);
             let off = b.emit(op::COMPOSITE_CONSTRUCT, v2, &[xi, yi]);
             b.capability(cap::IMAGE_GATHER_EXTENDED);
-            args.push(0x10); // Offset
-            args.push(off);
+            operands |= 0x10; // Offset
+            extra.push(off);
+        }
+        if operands != 0 {
+            args.push(operands);
+            args.extend(extra);
         }
         let ct = if dref.is_some() { self.cx.b.t_f32 } else { comp_ty(&self.cx.b, img.comp) };
         let vt = self.cx.b.vec(ct, 4);

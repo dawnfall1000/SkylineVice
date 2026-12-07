@@ -551,12 +551,8 @@ impl InputOwner {
                 win_event,
                 ..
             } if Some(window_id) == self.window => match win_event {
-                WindowEvent::FocusLost => {
-                    self.focused = false;
-                    self.desktop.clear();
-            self.sampled_kbm = None;
-                }
-                WindowEvent::FocusGained => self.focused = true,
+                WindowEvent::FocusLost => self.update_focus(false, "event"),
+                WindowEvent::FocusGained => self.update_focus(true, "event"),
                 WindowEvent::CloseRequested => self.close(),
                 _ => {}
             },
@@ -690,6 +686,34 @@ impl InputOwner {
                 self.published[port] = state;
             }
         }
+    }
+
+    fn update_focus(&mut self, focused: bool, source: &str) {
+        if !focused {
+            self.desktop.clear();
+            self.sampled_kbm = None;
+        }
+        if self.focused != focused && crate::guest::tracing() {
+            eprintln!(
+                "SV_INPUT_TRACE window_focus pump={} window={:?} focus={focused} source={source}",
+                self.pump_count + 1,
+                self.window,
+            );
+        }
+        self.focused = focused;
+    }
+
+    /// Finish the production window pump, using its current SDL focus state as
+    /// the authority before publishing keyboard/mouse. Keep event-order focus
+    /// changes in handle_event; the snapshot also handles a missed transition.
+    pub fn finish_window_pump(&mut self, window: &sdl3::video::Window) {
+        if !self.closed && Some(window.id()) == self.window {
+            let focused = window.has_input_focus();
+            if self.focused != focused {
+                self.update_focus(focused, "snapshot");
+            }
+        }
+        self.finish_pump();
     }
 
     /// Sample and publish after the caller drains its SDL events.

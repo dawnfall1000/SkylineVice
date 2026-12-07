@@ -60,6 +60,10 @@ pub(crate) fn register_prim_root_resolvers() -> anyhow::Result<()> {
     startup_sched_reader_hooks::register();
     startup_prim_keyedtarget::register_texture_retirement(retire_keyed_texture);
     startup_prim_rawview::register_root_resolver(startup_row252_prim_roots::prim_row252_root)?;
+    // w2-14: the shared deferred release also detaches drain-built aliases.
+    startup_prim_rawview::register_placed_view_retirement(
+        crate::sched::row252_placement::retire_placed_view,
+    );
     startup_row181_rest::register_terrain_root_resolver()
 }
 
@@ -77,6 +81,9 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= crate::sched::startup_row180_ph_g4::retire_c17_device();
     live |= crate::startup_output::startup_row180_post_weather::retire_device();
     live |= crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::retire_device();
+    live |= crate::startup_deferred_tiled_bounds::retire_device();
+    live |= crate::startup_deferred_tiled_masks::retire_device();
+    live |= crate::startup_deferred_tiled_laser_fallback::retire_device();
     live |= startup_prim_textureview::retire_device();
     live |= startup_ui_deferred_views::retire_device();
     live |= startup_prim_viewlists::retire_device();
@@ -86,17 +93,23 @@ pub(crate) fn retire_prim_owners(device: &ash::Device) -> bool {
     live |= startup_rawview_pool::retire_device(device);
     live |= startup_row180_next4::retire_device();
     live |= crate::startup_ui_menu_graphics::retire_device();
+    live |= crate::startup_water_draws::retire_device();
+    live |= crate::startup_terrain_raster::pass::retire_device();
+    live |= crate::startup_state_registry::retire_device(device);
     live |= startup_ambient_compute::retire_device();
     live |= startup_prim_typedgrid::retire_device();
     live |= startup_postgroup_sites::retire_device();
     live |= crate::startup_seeded_uniform::retire_device();
     live |= crate::startup_grid_sampled::retire_device();
+    // CS 1409 ring receipts before the grid roots tombstone their pooled records.
+    live |= crate::startup_ctx_interface::water_readback::retire_device();
     live |= crate::startup_prim_grid_roots::retire_device();
     live |= crate::startup_texel_views::retire_device();
     live |= startup_row180_tail_a::retire_device();
     live |= startup_row180_c26::retire_device();
     live |= startup_row180_c26_planner::retire_device();
     live |= crate::startup_row181_terrain_compute::retire_device();
+    live |= crate::startup_projected_decal_dispatch::retire_device();
     live |= crate::startup_texture_compression::dispatch::retire_device();
     live |= startup_row181_rest::retire_terrain_pages();
     live |= startup_prim_keyedtarget::retire_device();

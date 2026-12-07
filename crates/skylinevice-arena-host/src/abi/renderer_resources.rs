@@ -35,6 +35,7 @@ struct ArenaResources {
     row181_indices: crate::startup_row181_indices::IndexOwners,
     row181_vertices: crate::startup_row181_vertices::VertexOwners,
     row180_ph_g2: crate::startup_row180_ph_g2::G2Owners,
+    row180_g5_slices: crate::startup_row180_g5_slices::SlicePool,
     row189_vfx_vbuffer: crate::startup_row189_vfx_vbuffer::Banks,
     row180_compute_graph: startup_row180_compute_graph::Resources,
     row180_semantic_fallback: crate::startup_row180_semantic_fallback::Resources,
@@ -48,6 +49,8 @@ impl PoolResources for ArenaResources {
             eprintln!("SkylineVice release engine completion timelines: {error:#}");
         }
         crate::startup_arena_composition::retire_prim_owners(device);
+        crate::startup_row180_ph_g5::retire_device();
+        self.row180_g5_slices.retire();
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.row180_compute_graph.clear();
         if self.stream_decoder.is_some()
@@ -143,6 +146,7 @@ fn open_renderer_pool(capacity: u64) -> Result<RendererPool> {
                 row181_indices: Default::default(),
                 row181_vertices: Default::default(),
                 row180_ph_g2: Default::default(),
+                row180_g5_slices: Default::default(),
                 row189_vfx_vbuffer: Default::default(),
                 row180_compute_graph: Default::default(),
                 row180_semantic_fallback: Default::default(),
@@ -655,6 +659,21 @@ pub(crate) fn with_job_im_upload<T>(
         graphics_family: pool.family,
     };
     work(&context)
+}
+
+/// Borrow the persistent G5 slabs of the current logical renderer device.
+pub(crate) fn with_startup_g5_slices<T>(
+    work: impl FnOnce(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        &mut crate::startup_row180_g5_slices::SlicePool,
+    ) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut pool = lock_renderer_pool()?;
+    let Some(pool) = pool.as_mut() else { return Ok(None) };
+    let (pool, resources) = pool.parts_mut::<ArenaResources>()?;
+    work(&pool.owner.instance, pool.physical, &pool.device, &mut resources.row180_g5_slices).map(Some)
 }
 
 /// The title pool producer passes its selected capacity in pages.

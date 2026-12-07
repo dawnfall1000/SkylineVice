@@ -23,6 +23,7 @@ pub mod fxdb;
 pub mod handlers;
 pub mod harness;
 pub mod io;
+mod interlock;
 pub mod mem;
 pub mod ngg;
 mod ngg_forms;
@@ -33,6 +34,8 @@ pub mod regs;
 pub mod sem;
 pub mod sr;
 pub mod vs_inputs;
+#[cfg(all(feature = "toolkit", windows, target_arch = "x86_64"))]
+pub mod toolkit;
 pub mod structurize;
 pub mod wave;
 

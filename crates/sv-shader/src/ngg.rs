@@ -35,6 +35,8 @@ use anyhow::{Result, bail, ensure};
 pub mod cascade;
 mod entry_defs;
 pub mod mesh_output;
+pub mod mesh_lower;
+pub use mesh_lower::{MeshLowered, lower_mesh};
 pub mod meshlet;
 pub mod title_mesh;
 
@@ -48,6 +50,8 @@ pub const RSRC1_GS: u32 = 0x8a;
 pub const RSRC2_GS: u32 = 0x8b;
 /// Context register offset of `VGT_SHADER_STAGES_EN` (FXDB special pair).
 pub const VGT_SHADER_STAGES_EN: u32 = 0x2d5;
+/// Context register offset of `PA_CL_VS_OUT_CNTL` (FXDB context table): POS1/POS2 export meaning.
+pub const PA_CL_VS_OUT_CNTL: u32 = 0x207;
 pub const USER_SGPR_BASE: u32 = 8;
 
 /// `(w0, w1)` of the passthrough prologue after the optional leading `s_inst_prefetch`; `None` = single dword.
@@ -91,7 +95,7 @@ pub fn is_ngg(input: &StageInput<'_>) -> bool {
 
 /// First SGPR of user dword 0.
 pub fn user_sgpr_base(input: &StageInput<'_>) -> u32 {
-    if is_ngg(input) { USER_SGPR_BASE } else { 0 }
+    if is_ngg(input) || mesh_lower::is_mesh(input) { USER_SGPR_BASE } else { 0 }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,13 +121,20 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
         let detail = match meshlet::classify(prog) {
             Ok(meshlet::MeshletFacts {
                 topology: meshlet::Topology::TableTriangle { load_pc }, ..
-            }) => format!("triangle table load at {load_pc:#x}; needs native meshlet selection, vertex fetch and body"),
+            }) => format!("triangle table load at {load_pc:#x}; lowered as a native MeshEXT workgroup by ngg::lower_mesh"),
             Ok(meshlet::MeshletFacts {
                 topology: meshlet::Topology::Generated { second_barrier_pc }, ..
-            }) => format!("generated connectivity after LDS barrier at {second_barrier_pc:#x}; needs native tessellation producer"),
+            }) => format!("generated connectivity after LDS barrier at {second_barrier_pc:#x}; lowered as a native MeshEXT workgroup by ngg::lower_mesh"),
             Err(e) => format!("unrecognized meshlet topology: {e}"),
         };
-        bail!("VGT_SHADER_STAGES_EN {stages:#x}: non-passthrough NGG creates/compacts primitives via LDS; {detail}");
+        let i = prog.ins.iter().find(|i| is_prim_export(i)).or_else(|| prog.ins.first())
+            .ok_or_else(|| anyhow::anyhow!("empty NGG program"))?;
+        return Err(crate::Unsupported {
+            pc: i.pc,
+            enc: Some(i.enc),
+            mnemonic: i.name,
+            reason: format!("VGT_SHADER_STAGES_EN {stages:#x}: non-passthrough NGG creates/compacts primitives via LDS; {detail}"),
+        }.into());
     }
     ensure!(
         stages & 0x0258_20ff == 0x0200_2000,
@@ -165,7 +176,7 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
     if es_cnt < 3 {
         dead_v |= 1 << 8;
     }
-    let what = |i: &Inst, r: String| anyhow::anyhow!("{r} (not available in a Vulkan vertex invocation) is read by {} at {:#x}", i.name, i.pc);
+
     if let Err(e) = conservative_dead(prog, &cfg, blk.first, blk.last, last, dead_s, dead_v) {
         // r43 j2: the straight-line proof only kills VGPRs written under a full EXEC. Decide the remaining reads
         // lane-exactly (if/else arms over VertexID in the deferred_tiled light proxies); loops keep the
@@ -179,7 +190,7 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
         } else {
             let dv: Vec<u32> = (0..128u32).filter(|&r| dead_v >> r & 1 == 1).collect();
             if let Err(u) = crate::vs_inputs::prove_defined(prog, &cfg, bi, last + 1, dead_s, &dv)? {
-                return Err(what(&prog.ins[u.idx], u.reg));
+                return Err(unavailable(&prog.ins[u.idx], u.reg));
             }
         }
     }
@@ -195,20 +206,28 @@ pub fn prove(input: &StageInput<'_>, prog: &Program) -> Result<Facts> {
     Ok(Facts { first, last, instance_id: es_cnt == 3, reads_vertex_id: reads_vid, reads_instance_id: reads_iid })
 }
 
+fn unavailable(i: &Inst, reg: String) -> anyhow::Error {
+    crate::Unsupported {
+        pc: i.pc,
+        enc: Some(i.enc),
+        mnemonic: i.name,
+        reason: format!("NGG entry register {reg} has no proven definition or native vertex equivalent"),
+    }.into()
+}
+
 /// The r34 straight-line proof: definitions in the prologue block kill (VGPRs only while EXEC is all lanes);
 /// anything still pending must not be read anywhere else in the reachable program.
 fn conservative_dead(prog: &Program, cfg: &crate::cfg::Cfg, blk_first: usize, blk_last: usize, last: usize, mut dead_s: u128, mut dead_v: u128) -> Result<()> {
-    let what = |i: &Inst, r: String| anyhow::anyhow!("{r} (not available in a Vulkan vertex invocation) is read by {} at {:#x}", i.name, i.pc);
     // straight-line part of the entry block: definitions kill (VGPR definitions only while EXEC is all lanes)
     let mut exec_full = true;
     for idx in last + 1..=blk_last {
         let i = &prog.ins[idx];
         let a = register_access(i).ok_or_else(|| anyhow::anyhow!("register model does not know {} at {:#x}", i.name, i.pc))?;
         if let Some(r) = (0..128).find(|&r| dead_s >> r & 1 == 1 && a.reads_s(r)) {
-            return Err(what(i, format!("s{r}")));
+            return Err(unavailable(i, format!("s{r}")));
         }
         if let Some(r) = (0..128).find(|&r| dead_v >> r & 1 == 1 && a.reads_v(r)) {
-            return Err(what(i, format!("v{r}")));
+            return Err(unavailable(i, format!("v{r}")));
         }
         dead_s &= !a.swrite;
         if exec_full {
@@ -232,10 +251,10 @@ fn conservative_dead(prog: &Program, cfg: &crate::cfg::Cfg, blk_first: usize, bl
                 continue;
             };
             if let Some(r) = (0..128).find(|&r| dead_s >> r & 1 == 1 && a.reads_s(r)) {
-                return Err(what(i, format!("s{r}")));
+                return Err(unavailable(i, format!("s{r}")));
             }
             if let Some(r) = (0..128).find(|&r| dead_v >> r & 1 == 1 && a.reads_v(r)) {
-                return Err(what(i, format!("v{r}")));
+                return Err(unavailable(i, format!("v{r}")));
             }
         }
     }
@@ -271,6 +290,9 @@ impl InstLower for Ngg {
     fn prepare(&self, cx: &mut Ctx<'_>, prog: &Program) -> Result<()> {
         if let Some(plan) = crate::pcrel::plan(prog)? {
             cx.scratch.insert(crate::pcrel::KEY, Box::new(plan));
+        }
+        if mesh_lower::is_mesh(cx.input) {
+            return mesh_lower::prepare(cx, prog);
         }
         if !is_ngg(cx.input) {
             return Ok(());
@@ -309,6 +331,14 @@ impl InstLower for Ngg {
     fn lower(&self, cx: &mut Ctx<'_>, idx: usize, i: &Inst) -> Result<()> {
         if i.enc == Enc::SOP1 && i.name == "s_getpc_b64" {
             return crate::pcrel::lower_getpc(cx, idx, i);
+        }
+        if mesh_lower::is_mesh(cx.input) {
+            if i.enc == Enc::SOPP && i.name == "s_sendmsg" {
+                return mesh_lower::sendmsg(cx, idx, i);
+            }
+            if is_prim_export(i) {
+                return mesh_lower::prim_export(cx, idx, i);
+            }
         }
         if let Some(f) = facts(cx).filter(|f| (f.first..=f.last).contains(&idx)) {
             if i.name == "v_sad_u32" {
@@ -374,7 +404,10 @@ mod tests {
         // v_mov_b32 v2, v1 (GS VGPR) after the prologue
         let code = program(&[0x7e04_0301]);
         let prog = crate::decode::decode_program_general(&code).unwrap();
-        assert!(prove(&input(&code), &prog).unwrap_err().to_string().contains("v1"));
+        let err = prove(&input(&code), &prog).unwrap_err();
+        let refusal = err.downcast_ref::<crate::Unsupported>().expect("typed unavailable input");
+        assert_eq!((refusal.pc, refusal.mnemonic), (prog.ins[13].pc, "v_mov_b32"));
+        assert!(refusal.reason.contains("v1"));
         // s_and_b32 s0, s3, 0xff again after the prologue (merged_wave_info)
         let code = program(&[0x8700_ff03, 0x0000_00ff]);
         let prog = crate::decode::decode_program_general(&code).unwrap();

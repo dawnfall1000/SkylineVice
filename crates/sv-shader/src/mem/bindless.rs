@@ -15,6 +15,7 @@ const RUNTIME_DESCRIPTOR_ARRAY: u32 = 5302;
 const STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING: u32 = 5308;
 const SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING: u32 = 5307;
 const STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING: u32 = 5309;
+const UNIFORM_TEXEL_BUFFER_ARRAY_NON_UNIFORM_INDEXING: u32 = 5311;
 
 pub(crate) fn image_table_path(path: &ResourcePath) -> bool {
     path.dynamic && path.user_sgpr == 0 && path.chain.as_slice() == [(0x10, true)]
@@ -173,7 +174,14 @@ pub(super) fn decorate_pointer(b: &mut Builder, ptr: u32, selected: bool) {
 
 pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePath, ty: u32, writable: bool) -> (u32, u32) {
     let storage = matches!(kind, DescKind::StorageImage { .. });
-    let capability = if storage { STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING } else { SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING };
+    let texel = matches!(kind, DescKind::TexelBuffer { storage: false, .. });
+    let capability = if texel {
+        UNIFORM_TEXEL_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+    } else if storage {
+        STORAGE_IMAGE_ARRAY_NON_UNIFORM_INDEXING
+    } else {
+        SAMPLED_IMAGE_ARRAY_NON_UNIFORM_INDEXING
+    };
     cx.b.extension("SPV_EXT_descriptor_indexing");
     for capability in [SHADER_NON_UNIFORM, RUNTIME_DESCRIPTOR_ARRAY, capability] {
         cx.b.capability(capability);
@@ -182,7 +190,9 @@ pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePat
         let array = b.runtime_descriptor_array(ty);
         b.global_var(sc::UNIFORM_CONSTANT, array)
     });
-    cx.descriptors[binding as usize].detail = if storage {
+    cx.descriptors[binding as usize].detail = if texel {
+        BindingDetail::RuntimeUniformTexelArray { entry_bytes: ENTRY_BYTES }
+    } else if storage {
         BindingDetail::RuntimeR16UintImageArray { entry_bytes: IMAGE_ENTRY_BYTES }
     } else {
         BindingDetail::RuntimeSampledImageArray { entry_bytes: IMAGE_ENTRY_BYTES }
@@ -192,7 +202,9 @@ pub(super) fn declare_images(cx: &mut Ctx<'_>, kind: DescKind, path: ResourcePat
 
 pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
     let path = cx.descriptors[array_binding as usize].source.clone();
-    let metadata = ResourcePath { byte: u32::MAX, ..path.clone() };
+    // The aligned dynamic path has byte 0. Keep this internal key distinct
+    // from the raw SSBO array's stride metadata when the two views coexist.
+    let metadata = ResourcePath { byte: u32::MAX - 1, ..path.clone() };
     let (binding, var) = cx.descriptor(DescKind::StorageBuffer, metadata, false, |b| {
         let block = b.struct_ty(&[b.t_u32]);
         b.decorate(block, deco::BLOCK, &[]);
@@ -200,14 +212,14 @@ pub(super) fn declare_image_count(cx: &mut Ctx<'_>, array_binding: u32) -> u32 {
         b.global_var(sc::STORAGE_BUFFER, block)
     });
     cx.b.decorate(var, deco::NON_WRITABLE, &[]);
-    let storage = matches!(cx.descriptors[array_binding as usize].detail, BindingDetail::RuntimeR16UintImageArray { .. });
+    let detail = match cx.descriptors[array_binding as usize].detail {
+        BindingDetail::RuntimeUniformTexelArray { .. } => BindingDetail::RuntimeUniformTexelCount { array_binding },
+        BindingDetail::RuntimeR16UintImageArray { .. } => BindingDetail::RuntimeStorageImageCount { array_binding },
+        _ => BindingDetail::RuntimeSampledImageCount { array_binding },
+    };
     let d = &mut cx.descriptors[binding as usize];
     d.source = path;
-    d.detail = if storage {
-        BindingDetail::RuntimeStorageImageCount { array_binding }
-    } else {
-        BindingDetail::RuntimeSampledImageCount { array_binding }
-    };
+    d.detail = detail;
     var
 }
 
@@ -279,6 +291,11 @@ mod tests {
     use crate::{ComputeIn, Options, Stage, StageInput, StageKey};
 
     fn lower_with_shift(shift: u32) -> anyhow::Result<crate::Lowered> {
+        lower_table_access(shift, [0xe030_2000, 0x8002_0000]) // buffer_load_dword v0, v0, s[8:11], 0 idxen
+    }
+
+    /// The table-selected V# consumed by one MUBUF/MTBUF instruction `access` (v0 index, s[8:11]).
+    fn lower_table_access(shift: u32, access: [u32; 2]) -> anyhow::Result<crate::Lowered> {
         // Synthetic: scalar slot from s2, root in s[0:1], V# in s[8:11]. Reuse s106 between
         // the descriptor load and MUBUF so lowering must not read the register at the use.
         let code = [
@@ -286,7 +303,7 @@ mod tests {
             0x8f6a_8002 | (shift << 8), // s_lshl_b32 s106, s2, shift
             0xf428_0204, 0xd400_0000, // s_buffer_load_dwordx4 s[8:11], s[8:11], s106
             0xbeea_0381, // s_mov_b32 s106, 1
-            0xe030_2000, 0x8002_0000, // buffer_load_dword v0, v0, s[8:11], 0 idxen
+            access[0], access[1],
             0xbf81_0000, // s_endpgm
         ].into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>();
         let mut input = StageInput::new(StageKey { family: 5, ordinal: 0 }, Stage::Compute, &code);
@@ -344,6 +361,24 @@ mod tests {
         assert_eq!(images.detail, BindingDetail::RuntimeSampledImageArray { entry_bytes: 32 });
         assert_eq!(count.detail, BindingDetail::RuntimeSampledImageCount { array_binding: images.binding });
         assert_eq!(images.source, count.source);
+    }
+
+    /// r63-desc: `tbuffer_*` keeps its format in the instruction, so a table-selected V# is the same raw
+    /// word array (plus native stride) as for a dword access; `buffer_*_format_*` needs the runtime V#
+    /// format and stays refused.
+    #[test]
+    fn tbuffer_through_runtime_table_is_a_raw_word_array() {
+        // tbuffer_load_format_xy v[0:1], v0, s[8:11], 0 idxen format:22 (BUF_FMT_32_FLOAT)
+        let lowered = lower_table_access(4, [0xe8b1_2000, 0x8002_0000]).unwrap();
+        let [array, strides] = lowered.descriptors.as_slice() else { panic!("expected table and strides") };
+        assert_eq!(array.source.key(), "USER[0]{0x20}+0x0[]");
+        assert_eq!(array.detail, BindingDetail::RuntimeBufferArray { entry_bytes: 16 });
+        assert_eq!(strides.detail, BindingDetail::RuntimeBufferStrides { array_binding: array.binding });
+        let check = crate::harness::spvcheck::check_module(&lowered.spirv);
+        assert!(check.ok(), "{:?}", check.errors);
+        // buffer_load_format_x v0, v0, s[8:11], 0 idxen: the element format lives in the runtime V#
+        let err = lower_table_access(4, [0xe000_2000, 0x8002_0000]).unwrap_err();
+        assert!(format!("{err:#}").contains("neither a raw dword nor a non-D16 tbuffer"), "{err:#}");
     }
 
     #[test]

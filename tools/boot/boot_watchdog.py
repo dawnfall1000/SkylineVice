@@ -30,7 +30,6 @@ CDB_CANDIDATES = (
     r"C:\Program Files\WindowsApps\Microsoft.WinDbg_1.2611.4001.0_x64__8wekyb3d8bbwe\amd64\cdb.exe",
     r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe",
 )
-TID = re.compile(rb"tid=([0-9a-f]+)")
 FRAME_MARK = (b"FrameGeneration", b"presented image", b"began Vulkan frame")
 
 
@@ -75,6 +74,63 @@ def survey_summary(log: pathlib.Path) -> list[str]:
     return rows
 
 
+ROOT_INDEX = re.compile(rb"\broot (0x[0-9a-f]+) cell (0x[0-9a-f]+) index (\d+)")
+TID = re.compile(rb"\btid=([0-9a-f]+)")
+GROUP_DRAIN_FIELDS = {b"pkg=w1", b"site=0449C70B", b"tag=startup_group_main_return"}
+ZERO_PENDING = re.compile(rb"(?:^|\s)pending_b0=(?:0[xX])?0+(?:\s|$)")
+
+
+class WorkerState:
+    """Per-tid attribution. A TID is only ever taken from the line itself, never inherited."""
+
+    def __init__(self) -> None:
+        self.last: dict[str, float] = {}      # tid -> time of last real progress
+        self.index: dict[str, int] = {}       # tid -> highest owner index seen
+        self.keys: dict[tuple, int] = {}      # (tid, root, cell) -> highest index (bounded)
+        self.prev_line: dict[str, bytes] = {}  # tid -> last line (duplicates are not progress)
+        self.frame: set[str] = set()          # tids whose first line was a frame line
+        self.retired: set[str] = set()
+        self.group_drained = False
+
+    def feed(self, line: bytes, now: float) -> None:
+        if self.group_drained:
+            return
+        if (b"tag=startup_group_main_return" in line and GROUP_DRAIN_FIELDS.issubset(line.split())
+                and ZERO_PENDING.search(line)):
+            self.retired.update(self.last)
+            self.group_drained = True
+            return
+        m = TID.search(line)
+        if not m:
+            return
+        tid = m.group(1).decode()
+        is_frame = any(k in line for k in FRAME_MARK)
+        if tid in self.frame or tid in self.retired:
+            return
+        if is_frame:
+            if tid not in self.last:
+                self.frame.add(tid)
+            return  # frame traffic never refreshes a worker
+
+        if self.prev_line.get(tid) == line:
+            return
+        self.prev_line[tid] = line
+        r = ROOT_INDEX.search(line)
+        if r:
+            key = (tid, r.group(1), r.group(2))
+            idx = int(r.group(3))
+            if idx <= self.keys.get(key, -1):
+                return
+            if len(self.keys) > 4096:
+                self.keys.clear()
+            self.keys[key] = idx
+            self.index[tid] = max(idx, self.index.get(tid, -1))
+        self.last[tid] = now
+
+    def live(self) -> dict[str, float]:
+        return {t: s for t, s in self.last.items() if t not in self.retired}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--batch", required=True)
@@ -86,73 +142,102 @@ def main() -> int:
     log = TARGET / f"ps5-menu-{a.batch}.log"
     err = TARGET / f"ps5-menu-{a.batch}.log.err"
     report = TARGET / f"{a.batch}-watchdog.txt"
-    t0 = time.time()
+    t0 = time.monotonic()
     pid = None
-    while pid is None and time.time() - t0 < a.start_timeout:
+    while pid is None and time.monotonic() - t0 < a.start_timeout:
         pid = pid_of()
-        time.sleep(2)
+        if pid is None:
+            time.sleep(2)
     if pid is None:
         report.write_text("no retail.exe appeared\n")
         print(f"WATCHDOG {a.batch}: title never started")
         return 1
     offsets = {log: 0, err: 0}
-    last_tid: dict[str, float] = {}
-    frame_tids: set[str] = set()
-    last_any = time.time()
+    partial = {log: b"", err: b""}
+    state = WorkerState()
+    last_any = time.monotonic()
+    active = False        # lines were produced while the current pid was current
+    dead_since = None     # set when the current pid vanished without any attributed output
     while True:
         time.sleep(a.interval)
-        now = time.time()
+        now = time.monotonic()
         current = pid_of()
         if current is not None and current != pid:
-            # The runner starts short-lived retail.exe processes (loader gate, preflight) before the
-            # real boot; follow the newest one instead of reporting the first one's exit.
-            pid = current
+            # Short-lived retail.exe processes (loader gate, preflight) precede the real boot;
+            # follow the newest one and restart its attribution.
+            pid, active, dead_since = current, False, None
+            state = WorkerState()
+            last_any = now
         alive = current == pid
         for f in (log, err):
             if not f.exists():
                 continue
             size = f.stat().st_size
-            if size <= offsets[f]:
+            if size < offsets[f]:
+                offsets[f], partial[f] = 0, b""
+            if size == offsets[f]:
                 continue
             with f.open("rb") as h:
                 h.seek(offsets[f])
                 chunk = h.read(size - offsets[f])
             offsets[f] = size
             last_any = now
-            for line in chunk.splitlines():
-                m = TID.search(line)
-                if not m:
-                    continue
-                tid = m.group(1).decode()
-                if any(k in line for k in FRAME_MARK):
-                    frame_tids.add(tid)
-                last_tid[tid] = now
+            if dead_since is None:
+                active = True
+            # retain an unterminated trailing line until its newline arrives
+            lines = (partial[f] + chunk).split(b"\n")
+            partial[f] = lines.pop()
+            for line in lines:
+                state.feed(line.rstrip(b"\r"), now)
         if not alive:
+            if dead_since is None:
+                dead_since = now
+            if not active:
+                # Never produced output: a preflight/loader process, not the real title.
+                if now - dead_since < a.start_timeout:
+                    continue
+                report.write_text("no real retail.exe title appeared after the preflight exit\n")
+                print(f"WATCHDOG {a.batch}: no real title after preflight exit")
+                return 1
             time.sleep(5)
-            if pid_of() is not None:
-                pid = pid_of()
+            again = pid_of()
+            if again is not None:
+                pid, active, dead_since = again, False, None
+                state = WorkerState()
+                last_any = time.monotonic()
                 continue
             rows = survey_summary(log)
             text = [f"WATCHDOG {a.batch}: title exited at {time.strftime('%H:%M:%S')}"] + rows[:10]
             report.write_text("\n".join(text) + "\n")
             print("\n".join(text))
             return 0
-        workers = {t: s for t, s in last_tid.items() if t not in frame_tids}
+        dead_since = None
+        workers = state.live()
         newest = max(workers.values(), default=last_any)
+        if not workers:
+            newest = last_any  # interactive/retired phase: only total log silence is a hang
         if now - newest < a.stall:
             continue
         stalled = sorted(workers, key=workers.get, reverse=True)[:4]
-        text = [f"WATCHDOG {a.batch}: HANG at {time.strftime('%H:%M:%S')}: no startup-worker line for "
+        text = [f"WATCHDOG {a.batch}: HANG at {time.strftime('%H:%M:%S')}: no startup-worker progress for "
                 f"{now - newest:.0f}s; logs last grew {now - last_any:.0f}s ago; last worker tids {stalled}"]
+        for t in sorted(workers, key=workers.get, reverse=True):
+            idx = state.index.get(t)
+            text.append(f"worker tid={t} idle={now - workers[t]:.0f}s index={'none' if idx is None else idx}")
+        if state.retired:
+            text.append(f"retired tids {sorted(state.retired)}")
         cdb = cdb_path()
         if cdb:
             cmds = "".join(f"~~[{t}]s; r; k 30; " for t in stalled) + ".echo ===ALL; ~* k 12; q"
-            out = subprocess.run([cdb, "-pv", "-p", str(pid), "-c", cmds], capture_output=True,
-                                 text=True, errors="replace", timeout=240).stdout
-            dump = TARGET / f"{a.batch}-hang-stacks.txt"
-            dump.write_text(out)
-            text.append(f"stacks: {dump}")
-            text += [l for l in out.splitlines() if "skylinevice_arena" in l][:20]
+            try:
+                out = subprocess.run([cdb, "-pv", "-p", str(pid), "-c", cmds], capture_output=True,
+                                     text=True, errors="replace", timeout=240).stdout or ""
+                dump = TARGET / f"{a.batch}-hang-stacks.txt"
+                dump.write_text(out)
+                text.append(f"stacks: {dump}")
+                text += [l for l in out.splitlines() if "skylinevice_arena" in l][:20]
+            except (subprocess.TimeoutExpired, OSError) as e:
+                text.append(f"stack capture failed: {e!r}")
         report.write_text("\n".join(text) + "\n")
         print("\n".join(text))
         if a.kill:

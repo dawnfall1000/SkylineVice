@@ -231,6 +231,11 @@ struct St {
     wf: HashSet<u32>,
     /// r47-n1: VGPRs whose value is identical in every invocation of the projection (bit r of the 256-bit set).
     uv: [u128; 2],
+    /// r66-cascade: VGPRs whose value is identical in every invocation ACTIVE under the mask `ua_exec` (written by a
+    /// lane-function of uniform operands while EXEC was `ua_exec`; every invocation active under that mask executed the
+    /// write, inactive ones keep their old value and never read it under that mask).
+    ua: [u128; 2],
+    ua_exec: u32,
 }
 
 fn uv_has(uv: &[u128; 2], r: u32) -> bool {
@@ -544,6 +549,8 @@ fn walk_program<'p>(prog: &'p Program, end: usize, wqm: Option<WqmSpan>, entry_a
         spill_gen: vec![0; banks.len()],
         wf: HashSet::new(),
         uv: [0; 2],
+        ua: [0; 2],
+        ua_exec: FALSE,
     };
     if wave32 { st.words.remove(&(EXEC + 1)); }
     let r = w.walk(entry, end, &mut st, Arm { id: None, per_lane: false });
@@ -671,7 +678,7 @@ fn numeric_only_read(i: &Inst, r: u32) -> bool {
     if is_vector(i.enc) {
         let mask_reader = matches!(
             i.name,
-            "v_cndmask_b32" | "v_addc_u32" | "v_subb_u32" | "v_subbrev_u32" | "v_addc_co_u32" | "v_subb_co_u32" | "v_subbrev_co_u32" | "v_div_fmas_f32" | "v_div_fmas_f64" | "v_readlane_b32" | "v_writelane_b32"
+            "v_cndmask_b32" | "v_addc_u32" | "v_subrev_co_ci_u32" | "v_subb_u32" | "v_subbrev_u32" | "v_addc_co_u32" | "v_subb_co_u32" | "v_subbrev_co_u32" | "v_div_fmas_f32" | "v_div_fmas_f64" | "v_readlane_b32" | "v_writelane_b32"
         );
         return !mask_reader && matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOPC | Enc::VOP3 | Enc::VOP3P) && numeric_sgpr_operands(i).contains(&r);
     }
@@ -945,7 +952,7 @@ impl Walker<'_> {
             return false;
         }
         for r in 0..256u32 {
-            if a.reads_v(r) && !uv_has(&st.uv, r) {
+            if a.reads_v(r) && !uv_has(&st.uv, r) && !(uv_has(&st.ua, r) && st.exec == st.ua_exec) {
                 return false;
             }
         }
@@ -974,19 +981,29 @@ impl Walker<'_> {
         let ops = is_vector(i.enc) && self.operands_uniform(i, a, st);
         let Some(runs) = crate::wave::vgpr_writes(i) else {
             st.uv = [0; 2];
+            st.ua = [0; 2];
             return ops;
         };
         if runs.is_empty() {
             return ops;
         }
-        let pure = ops && crate::wave::lane_function(i) && !arm.per_lane;
+        let lf = ops && crate::wave::lane_function(i);
+        let pure = lf && !arm.per_lane;
         let all = self.all_active(idx, st);
         let ex = st.exec;
         let ex_uniform = self.uniform_mask(ex);
+        // r66-cascade: a lane-function of uniform operands written under a per-lane EXEC is the same value in every
+        // invocation active under that EXEC (tracked against exactly that mask, see `St::ua`)
+        let ua_def = lf && !all && ex != FALSE && !ex_uniform;
+        if ua_def && st.ua_exec != ex {
+            st.ua = [0; 2];
+            st.ua_exec = ex;
+        }
         for (first, count) in runs {
             for r in first..first.saturating_add(count) {
                 let keep = pure && (all || (ex_uniform && uv_has(&st.uv, r)));
                 uv_set(&mut st.uv, r, keep);
+                uv_set(&mut st.ua, r, ua_def && !keep);
             }
         }
         ops
@@ -1148,6 +1165,9 @@ impl Walker<'_> {
             if uv_has(&h.uv, r) && !uv_has(&e.uv, r) {
                 d.vregs.insert(r);
             }
+            if uv_has(&h.ua, r) && !(uv_has(&e.ua, r) && e.ua_exec == h.ua_exec) {
+                d.vregs.insert(r);
+            }
         }
         Ok((d, dead))
     }
@@ -1217,6 +1237,7 @@ impl Walker<'_> {
         st.varying.extend(hv.varying.iter().copied());
         for &r in &hv.vregs {
             uv_set(&mut st.uv, r, false);
+            uv_set(&mut st.ua, r, false);
         }
         for &k in &hv.classes {
             for w in self.mask_words(k) {
@@ -1548,8 +1569,13 @@ impl Walker<'_> {
                     Some(m) => {
                         hst.uv[0] &= !m[0];
                         hst.uv[1] &= !m[1];
+                        hst.ua[0] &= !m[0];
+                        hst.ua[1] &= !m[1];
                     }
-                    None => hst.uv = [0; 2],
+                    None => {
+                        hst.uv = [0; 2];
+                        hst.ua = [0; 2];
+                    }
                 }
             }
             let mut s = hst.clone();
@@ -1703,12 +1729,9 @@ impl Walker<'_> {
         }
         let (src, jump_nz) = self.cond(idx, st)?;
         let cond_varying = self.cond_varying(st, src);
-        if let Some(w) = self.wqm {
-            // a branch whose outcome is wave-uniform keeps every quad invocation in lockstep inside the region
-            if w.restore != w.expand && idx >= w.save && idx <= w.restore && (arm.per_lane || cond_varying) {
-                return Err((idx, "per-invocation branch inside the fragment exact/whole/exact WQM region".into()));
-            }
-        }
+        let divergent_wqm_branch = self.wqm.is_some_and(|w| {
+            w.restore != w.expand && (w.save..=w.restore).contains(&idx) && (arm.per_lane || cond_varying)
+        });
         if t > self.end {
             // kill exit into the tail past the first s_endpgm
             let CondSrc::Mask(p) = src else {
@@ -1729,12 +1752,27 @@ impl Walker<'_> {
             if !self.tail_is_wave_kill(t) {
                 return Err((idx, format!("{} target is not a forward edge inside the program (a branch into the shader tail past the first s_endpgm skips the final export: no color write, not a no-op)", i.name)));
             }
+            if divergent_wqm_branch {
+                // The exact mask has already been filtered, but is not in EXEC yet.
+                // The linear continuation must publish that mask to coverage, not just
+                // avoid stores: without a terminal VM export it could keep old coverage.
+                let export = self.ins[self.end - 1];
+                let vm_done = export.enc == Enc::EXP && export.w[0] & 0x1800 == 0x1800;
+                if !self.wqm.is_some_and(|w| idx + 1 == w.restore && w.restore + 2 == self.end) || !vm_done {
+                    return Err((idx, "WQM kill exit requires an immediate exact restore and terminal VM export".into()));
+                }
+            }
             let m = self.pair_val(st, p);
             self.kills.insert(idx, (m, self.reach));
             self.plan.kill_exits.insert(idx);
             self.plan.preds.remove(&idx);
             self.plan.erased.remove(&idx);
             return Ok(idx + 1);
+        }
+        // The kill exit above emits no branch. A surviving branch must keep
+        // every quad invocation in lockstep through the exact/whole/exact span.
+        if divergent_wqm_branch {
+            return Err((idx, "per-invocation branch inside the fragment exact/whole/exact WQM region".into()));
         }
         if t > hi {
             return Err((idx, format!("{}: target leaves the enclosing region (not properly nested)", i.name)));
@@ -1982,6 +2020,12 @@ impl Walker<'_> {
         out.wf = t.wf.intersection(&e.wf).copied().collect();
         // a per-lane arm dropped every VGPR it wrote; uniform arms are taken alike by every invocation
         out.uv = [t.uv[0] & e.uv[0], t.uv[1] & e.uv[1]];
+        if t.ua_exec == e.ua_exec {
+            out.ua = [t.ua[0] & e.ua[0], t.ua[1] & e.ua[1]];
+            out.ua_exec = t.ua_exec;
+        } else {
+            out.ua = [0; 2];
+        }
         out.varying = t.varying.union(&e.varying).copied().collect();
         for r in 0..128u32 {
             let (tv, ev) = (Self::vn(t, r), Self::vn(e, r));
@@ -2119,7 +2163,7 @@ impl Walker<'_> {
         }
         let waterfall_head = i.name == "v_readfirstlane_b32" && !self.loop_stack.is_empty() && crate::wave::waterfall_read(self.prog, idx);
         // r47-n1: a read of a VGPR every invocation holds alike (the walk's uniform set) is that value in every lane
-        let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && uv_has(&st.uv, (i.w[0] & 0x1ff) - 256);
+        let walk_uniform = i.name == "v_readfirstlane_b32" && i.enc == Enc::VOP1 && i.nw == 1 && (i.w[0] & 0x1ff) >= 256 && (uv_has(&st.uv, (i.w[0] & 0x1ff) - 256) || (uv_has(&st.ua, (i.w[0] & 0x1ff) - 256) && st.exec == st.ua_exec));
         let uniform_head = i.name == "v_readfirstlane_b32" && if self.wave32 {
             self.uniform_read32(idx, st, arm)
         } else {

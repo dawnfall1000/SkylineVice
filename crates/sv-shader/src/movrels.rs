@@ -13,6 +13,10 @@ fn allocation(cx: &Ctx<'_>) -> Result<u32> {
     // GC 10.3.0 register definitions: SH offsets are relative to 0x2c00.
     // In graphics the shared count is in RSRC2 [31:28], unlike compute.
     let (rsrc1, shared) = match cx.input.stage {
+        Stage::Compute if crate::ngg::mesh_lower::is_mesh(cx.input) => (
+            crate::ngg::RSRC1_GS,
+            cx.input.register(crate::ngg::RSRC2_GS).ok_or_else(|| anyhow::anyhow!("missing GS PGM_RSRC2"))? >> 28,
+        ),
         Stage::Compute => (0x212, cx.input.register(0x228).map_or(0, |v| v & 15)),
         Stage::Pixel => (
             0x0a,

@@ -23,6 +23,7 @@ ENTRY = (0x01BC9780, "554889e54157")  # whole instructions through push r15
 CUTS = (ENTRY,)
 GUARD_SLOT = 0x0A3E9FA8
 NULL_RESULT = 0x01BC9E69
+DEFERRED_DESTROY = 0x08521AA0
 ENTRY_RESUME = 0x01BC9786  # stock body after the displaced `554889e54157`
 ANCHORS = (
     (0x01BC9786, "415641554154534883ec38"),  # remaining frame setup
@@ -37,6 +38,8 @@ ANCHORS = (
     (0x01BC992E, "488b0ddb85800c"),  # native queue replaces only this texture branch
     (0x01BC9CA5, "e806110000"),  # immediate AGC descriptor build
     (0x08530747, "4c8b35c217ea05"),  # row 252 deferred-list drain
+    # w2-01: shared descriptor retire + deferred-list destroy (rawview installs later).
+    (DEFERRED_DESTROY, "554889e541574156"),
 )
 
 
@@ -85,7 +88,16 @@ def install_prim_textureview(scene_code, scene_code_rva, export_iat_rva,
     t.image()
     t.call("late")
     t.emit("83f801")
+    t.rel("0f84", "keep")
+    t.emit("83f803")
     t.rel("0f85", "reject")
+    # w2-01: native volume view allocation failed after stock queued this
+    # record. Use the same destroyer as C06 teardown; return original null.
+    t.emit(_RESTORE)
+    t.emit("4889c74883ec08")  # RDI = record, align for the guest call
+    t.rel("e8", _pe(DEFERRED_DESTROY))
+    t.emit("4883c40831c0c3")
+    t.at("keep")
     t.emit(_RESTORE)  # RAX = stock view record
     t.at("done")
     t.emit("c3")

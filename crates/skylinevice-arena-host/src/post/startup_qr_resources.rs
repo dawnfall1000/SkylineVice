@@ -1,12 +1,12 @@
 //! Native QR generation buffer and color targets from ELF 03023600.
 
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
 use crate::startup_guard_log::effect_bridge_result;
 use crate::startup_targets::{SceneAttachment, StartupClear, TitleAttachmentDesc};
+use crate::vk_buffers::OwnedBuffer;
+use crate::vk_device::with_startup_device;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::Ordering};
 
 const ROOT_RVA: usize = 0x0bf1_2f58;
 const TARGET_RVAS: [usize; 2] = [0x0bf1_2f60, 0x0bf1_2f68];
@@ -15,24 +15,37 @@ const DICTIONARY_NAME_RVA: usize = 0x0bf1_1038;
 const TEXTURE_HASH_RVA: usize = 0x0bf1_1030;
 const SEED_TEXTURE_RVA: usize = 0x0e77_9ef0;
 const TEXTURE_HASH: u32 = 0x7edc_58cb;
-const BUFFER_BYTES: u64 = 980 * 4;
+const BUFFER_BYTES: usize = 980 * 4;
+const REQUESTS_RVA: usize = 0x0bf1_1080;
+const REQUEST_SELECTOR_RVA: usize = 0x0bf1_2f8c;
+const REQUEST_STRIDE: usize = 0xf5c;
+const APPLICATION_SERIAL_RVA: usize = 0x0e7d_53bc;
+const ROOT_SERIAL_POINTER_RVA: usize = 0x0e7d_53c8;
 const TARGET_DESC: [u8; 14] = [0x80, 3, 0x80, 3, 1, 0, 1, 0x1c, 0xff, 0, 1, 0, 0, 0];
 
-struct DataBuffer {
+pub(crate) struct QrDataBuffer {
     device: Device,
     view: vk::BufferView,
-    _buffer: OwnedBuffer,
+    buffer: OwnedBuffer,
 }
 
-impl Drop for DataBuffer {
+impl Drop for QrDataBuffer {
     fn drop(&mut self) {
         unsafe { self.device.destroy_buffer_view(self.view, None) };
     }
 }
 
+struct QrDataLane {
+    buffer: Arc<QrDataBuffer>,
+    // Stock copies only a prefix. Preserve the previously defined suffix if
+    // this write needs a new buffer because the old version is still leased.
+    initialized: Vec<u8>,
+}
+
 struct QrResources {
     image: usize,
-    _data: Option<[DataBuffer; 2]>,
+    shell: usize,
+    data: Option<[QrDataLane; 2]>,
     targets: [Option<Arc<SceneAttachment>>; 2],
     target_attempts: usize,
     dictionary: Option<QrDictionary>,
@@ -47,6 +60,214 @@ struct QrDictionary {
 }
 
 static RESOURCES: Mutex<Option<QrResources>> = Mutex::new(None);
+
+fn new_data_buffer() -> Result<QrDataBuffer> {
+    with_startup_device(|instance, physical, device| {
+        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        let format = vk::Format::R8_UINT;
+        let features = unsafe { instance.get_physical_device_format_properties(physical, format) };
+        ensure!(
+            features
+                .buffer_features
+                .contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER),
+            "QR data requires byte-addressed unsigned texel reads"
+        );
+        let buffer = unsafe {
+            OwnedBuffer::allocate(
+                device,
+                &memory,
+                BUFFER_BYTES as u64,
+                vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
+                vk::MemoryPropertyFlags::HOST_VISIBLE,
+            )
+        }?;
+        let view = unsafe {
+            device.create_buffer_view(
+                &vk::BufferViewCreateInfo::default()
+                    .buffer(buffer.handle())
+                    .format(format)
+                    .range(BUFFER_BYTES as u64),
+                None,
+            )
+        }
+        .context("create QR data view")?;
+        Ok(QrDataBuffer {
+            device: device.clone(),
+            view,
+            buffer,
+        })
+    })
+}
+
+fn new_data_lane() -> Result<QrDataLane> {
+    Ok(QrDataLane {
+        buffer: Arc::new(new_data_buffer()?),
+        initialized: Vec::new(),
+    })
+}
+
+// The serialized map advances the low word once when the serial changes;
+// the title stores the updated cursor in the original CPU shell.
+fn writer_cursor(previous: u64, serial: u32) -> u64 {
+    if (previous >> 32) as u32 == serial {
+        previous
+    } else {
+        (u64::from(serial) << 32) | u64::from((previous as u32).wrapping_add(1))
+    }
+}
+
+/// The returned Vulkan view is valid only for the published prefix and while
+/// the draw owns the Arc, including in its submission retirement list.
+pub(crate) struct QrDataRead {
+    pub(crate) buffer: Arc<QrDataBuffer>,
+    pub(crate) initialized_bytes: usize,
+}
+
+impl QrDataBuffer {
+    pub(crate) fn view(&self) -> vk::BufferView {
+        self.view
+    }
+
+    pub(crate) fn buffer(&self) -> vk::Buffer {
+        self.buffer.handle()
+    }
+}
+
+/// Non-advancing consumer selection in 0647F440, for the native mode-one/two-
+/// lane shell only. The caller supplies the same title serial selection as
+/// the engine draw's TLS branch; the owner never treats it as a Vulkan fence.
+/// # Safety
+/// `image` must be the current mapped retail image.
+pub(crate) unsafe fn startup_qr_data_for_draw(image: *const u8, serial: u32) -> Result<QrDataRead> {
+    let resources = RESOURCES
+        .lock()
+        .ok()
+        .context("QR resources lock poisoned")?;
+    let owner = resources.as_ref().context("missing QR upload owner")?;
+    ensure!(
+        owner.image == image.addr(),
+        "QR draw belongs to another image"
+    );
+    let shell = unsafe { image.add(ROOT_RVA).cast::<*const u8>().read_unaligned() };
+    ensure!(
+        !shell.is_null() && shell.addr() == owner.shell,
+        "QR draw shell changed"
+    );
+    ensure!(
+        unsafe { shell.add(0x18).cast::<u32>().read_unaligned() } == 1,
+        "unsupported QR shell rotation mode"
+    );
+    let packed = unsafe { shell.add(0x20).cast::<u64>().read_unaligned() };
+    let lane = (packed as u32).wrapping_add(u32::from((packed >> 32) as u32 > serial));
+    let lanes = owner.data.as_ref().context("QR data allocation failed")?;
+    let data = &lanes[(lane & 1) as usize];
+    ensure!(
+        !data.initialized.is_empty(),
+        "QR draw precedes its data upload"
+    );
+    Ok(QrDataRead {
+        buffer: Arc::clone(&data.buffer),
+        initialized_bytes: data.initialized.len(),
+    })
+}
+
+/// 0 replays the stock writer, 1 takes the original post-copy continuation,
+/// and 2 refuses an active native request that could not be published.
+/// # Safety
+/// The byte-checked QR late-copy arm supplies the relocated retail image,
+/// the selected request address, and the original thread's TLS flags byte.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_upload_startup_qr_data(
+    image: *const u8,
+    request: *const u8,
+    tls_flags: u32,
+) -> u32 {
+    use crate::startup_output::skylinevice_startup_qr_effect_native;
+    if skylinevice_startup_qr_effect_native.load(Ordering::Acquire) == 0 {
+        return 0;
+    }
+    effect_bridge_result("startup QR upload", || {
+        ensure!(!image.is_null(), "missing QR upload image");
+        let selector = unsafe {
+            image
+                .add(REQUEST_SELECTOR_RVA)
+                .cast::<u32>()
+                .read_unaligned()
+        };
+        ensure!(selector <= 1, "invalid QR request selector {selector}");
+        let offset = REQUESTS_RVA + (1 - selector as usize) * REQUEST_STRIDE;
+        ensure!(
+            unsafe { image.add(offset) } == request && unsafe { request.read() } == 1,
+            "QR upload is not the selected active request"
+        );
+        let count = unsafe {
+            request
+                .add(REQUEST_STRIDE - 4)
+                .cast::<i32>()
+                .read_unaligned()
+        };
+        ensure!(
+            (0..=(REQUEST_STRIDE - 4 - 8).min(BUFFER_BYTES) as i32).contains(&count),
+            "invalid QR payload length {count}"
+        );
+        let bytes = unsafe { std::slice::from_raw_parts(request.add(8), count as usize) };
+        let mut resources = RESOURCES
+            .lock()
+            .ok()
+            .context("QR resources lock poisoned")?;
+        let owner = resources
+            .as_mut()
+            .context("missing native QR upload owner")?;
+        let shell = unsafe { image.add(ROOT_RVA).cast::<*mut u8>().read_unaligned() };
+        ensure!(
+            !shell.is_null() && shell.addr() == owner.shell && owner.image == image.addr(),
+            "QR upload belongs to another shell or image"
+        );
+        ensure!(
+            unsafe { shell.add(0x18).cast::<u32>().read_unaligned() } == 1,
+            "unsupported QR shell rotation mode"
+        );
+        let serial = if tls_flags & 6 != 0 {
+            unsafe {
+                image
+                    .add(ROOT_SERIAL_POINTER_RVA)
+                    .cast::<*const u32>()
+                    .read_unaligned()
+            }
+        } else {
+            unsafe { image.add(APPLICATION_SERIAL_RVA).cast::<u32>() }
+        };
+        ensure!(!serial.is_null(), "missing QR write serial");
+        let cursor = unsafe { shell.add(0x20).cast::<u64>() };
+        let packed = writer_cursor(unsafe { cursor.read_unaligned() }, unsafe {
+            serial.read_unaligned()
+        });
+        let lanes = owner
+            .data
+            .as_mut()
+            .context("native QR buffer allocation failed")?;
+        let lane = &mut lanes[(packed as usize) & 1];
+        if !bytes.is_empty() {
+            if let Some(version) = Arc::get_mut(&mut lane.buffer) {
+                // No recorder or submission holds this version.
+                unsafe { version.buffer.write_prefix(bytes) }?;
+            } else {
+                let mut version = new_data_buffer()?;
+                let mut initialized = lane.initialized.clone();
+                initialized.resize(initialized.len().max(bytes.len()), 0);
+                initialized[..bytes.len()].copy_from_slice(bytes);
+                unsafe { version.buffer.write_prefix(&initialized) }?;
+                lane.buffer = Arc::new(version);
+            }
+            lane.initialized
+                .resize(lane.initialized.len().max(bytes.len()), 0);
+            lane.initialized[..bytes.len()].copy_from_slice(bytes);
+        }
+        unsafe { cursor.write_unaligned(packed) };
+        Ok(1)
+    })
+    .unwrap_or(2)
+}
 
 fn allocation_refused(error: &anyhow::Error) -> bool {
     matches!(
@@ -89,47 +310,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_data(
         // Stock records mode 1 even if child allocation fails. Bit 1 is clear
         // so the allocator creates two children, rotating once per write epoch.
         unsafe { shell.add(0x18).cast::<u32>().write_unaligned(1) };
-        let data = with_startup_device(|instance, physical, device| {
-            let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-            let format = vk::Format::R8_UINT;
-            let features =
-                unsafe { instance.get_physical_device_format_properties(physical, format) };
-            ensure!(
-                features
-                    .buffer_features
-                    .contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER),
-                "QR data requires byte-addressed unsigned texel reads"
-            );
-            let create = || -> Result<DataBuffer> {
-                let buffer = unsafe {
-                    OwnedBuffer::allocate(
-                        device,
-                        &memory,
-                        BUFFER_BYTES,
-                        vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
-                        vk::MemoryPropertyFlags::HOST_VISIBLE,
-                    )
-                }?;
-                let view = unsafe {
-                    device.create_buffer_view(
-                        &vk::BufferViewCreateInfo::default()
-                            .buffer(buffer.handle())
-                            .format(format)
-                            .range(BUFFER_BYTES),
-                        None,
-                    )
-                }
-                .context("create QR data view")?;
-                Ok(DataBuffer {
-                    device: device.clone(),
-                    view,
-                    _buffer: buffer,
-                })
-            };
-            // The producer has no initial source. The title's later writer
-            // supplies the used prefix before the shader reads this view.
-            Ok([create()?, create()?])
-        });
+        // Stock creates two children without uploading an initial source.
+        let data = (|| Ok([new_data_lane()?, new_data_lane()?]))();
         let data = match data {
             Err(error) if allocation_refused(&error) => None,
             other => Some(other?),
@@ -140,7 +322,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_qr_data(
         }
         *resources = Some(QrResources {
             image: image.addr(),
-            _data: data,
+            shell: shell.addr(),
+            data,
             targets: [None, None],
             target_attempts: 0,
             dictionary: None,

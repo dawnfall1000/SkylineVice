@@ -9,6 +9,9 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[path = "startup_ptx_reset.rs"]
+mod startup_ptx_reset;
+
 const EFFECT_NAME: &str = "ptx_prerender";
 const STOCK_EFFECT: usize = 0x0cdc_69d0;
 const SELECTOR_BASE: usize = 0x0cdc_6a80;

@@ -40,6 +40,7 @@ ARM_FACTS = (
     (0x02D75B58, '0f85c6020000'),     # jnz 02D75E24 (other arm)
     mod.WINDOW,
     mod.ARGS_ACCESS,
+    mod.LIST_ACCESS,                  # r60: early list access owned by this installer (was readers)
     (mod.ARGS_ACCESS_JOIN, '803de7fb330a01'),
     (0x01BC5054, 'e87708a100'),       # args root factory, return 01BC5059
     (0x01BC505D, '488905b4044f0b'),   # publish D0B5518
@@ -145,14 +146,18 @@ def preflight():
         with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             read = lambda r, n: pe_bytes(pe, r, n)
             for va, hex_bytes in ARM_FACTS:
-                expected = HISTORICAL_STAGE_FACTS.get(va, hex_bytes) if path == PES[1] else hex_bytes
+                expected = hex_bytes  # PES contains pristine converted images only.
                 assert read(va + 0x10000, len(expected) // 2) == bytes.fromhex(expected), (path, hex(va))
             patches = []
             code = bytearray()
             assert mod.install_ambient_compute(code, 0x20000000, lambda _: 0x30000000,
-                                               lambda *p: patches.append(p), read) == 3
-            sites = [mod.ARM + 0x10000, mod.ARGS_ACCESS[0] + 0x10000, mod.LIVE_WINDOW[0] + 0x10000]
+                                               lambda *p: patches.append(p), read) == 4
+            sites = [mod.ARM + 0x10000, mod.ARGS_ACCESS[0] + 0x10000, mod.LIVE_WINDOW[0] + 0x10000,
+                     mod.LIST_ACCESS[0] + 0x10000]
             assert [p[0] for p in patches] == sites
+            assert [bytes(p[1]) if not isinstance(p[1], str) else bytes.fromhex(p[1]) for p in patches] == [
+                bytes.fromhex(w[1]) for w in (mod.WINDOW, mod.ARGS_ACCESS, mod.LIVE_WINDOW, mod.LIST_ACCESS)]
+            assert all(p[3] == b'\xe9' for p in patches)
             for site in sites:
                 bad = lambda r, n: b'\xcc' * n if r == site else read(r, n)
                 code = bytearray()
@@ -160,6 +165,15 @@ def preflight():
                     mod.install_ambient_compute(code, 0x20000000, lambda _: 0x30000000,
                                                 lambda *_: (_ for _ in ()).throw(AssertionError('partial')), bad)
                     raise AssertionError('corrupt window accepted')
+                except ValueError:
+                    assert not code
+                # One wrong byte (last byte of the window) must also refuse before any patch.
+                one = lambda r, n: (read(r, n)[:-1] + b'\xcc') if r == site else read(r, n)
+                code = bytearray()
+                try:
+                    mod.install_ambient_compute(code, 0x20000000, lambda _: 0x30000000,
+                                                lambda *_: (_ for _ in ()).throw(AssertionError('partial')), one)
+                    raise AssertionError('one-byte corrupt window accepted')
                 except ValueError:
                     assert not code
     print(f'preflight: {len(ARM_FACTS)} arm facts in ELF and {len(PES)} PEs; window refuses corruption', flush=True)
@@ -251,6 +265,23 @@ def exercise_thunk():
         assert check_access() == 0x12345678
         assert access_calls == [image, image]
         assert mod.args_access_thunk(access_site, 0x2900).endswith(bytes.fromhex('0f0b'))
+        # r60 early list access at 02D75983: stock replays all 11 bytes then continues at +11 (rdx = [[D0B5538]+8]);
+        # native resumes at the args window 02D759CC without running the stock load.
+        list_site = 0x4800
+        put(list_site, mod.list_access_thunk(list_site, 0x2900))
+        put(0x1280, bytes.fromhex('4883ec28e8') + struct.pack('<i', list_site - (0x1280 + 9)) + bytes.fromhex('4883c428c3'))
+        put(0x10000 + 0x0D0B5538, struct.pack('<Q', image + 0x5000))   # list view whose +8 is 0xdecafbad
+        put(mod.LIST_ACCESS[0] + 0x10000 + 11, bytes.fromhex('4889d0c3'))   # stock continuation: return RDX
+        put(mod.ARGS_ACCESS[0] + 0x10000, bytes.fromhex('b878563412c3'))   # native join at 02D759CC
+        check_list = C.WINFUNCTYPE(C.c_size_t)(image + 0x1280)
+        before = len(access_calls)
+        status[0] = 0
+        assert check_list() == 0xdecafbad, 'list stock replay must load view+8 and continue at +11'
+        status[0] = 1
+        put(0x10000 + 0x0D0B5538, bytes(8))
+        assert check_list() == 0x12345678, 'native list access must skip the stock load and join at 02D759CC'
+        assert access_calls[before:] == [image, image]
+        assert mod.list_access_thunk(list_site, 0x2900).endswith(bytes.fromhex('0f0b')), 'status > 1 must UD2'
         code = mod.arm_thunk(site, 0x2800)
         assert code.endswith(b'\x0f\x0b'), 'status > 1 must reach the focused UD2'
 
@@ -280,7 +311,7 @@ def exercise_thunk():
     # The real helper derives RDX exactly like the stage's fs:0 shim (TEB TLS vector, title TLS index, +0x1340).
     code = mod.arm_thunk(0x3000, 0x2800)
     assert bytes.fromhex('65488b042558000000') in code and bytes.fromhex('488b04c8488d8040130000') in code
-    print('x64: stock replays, args null-view skip, native arm join with RBX and guest TLS, live upload '
+    print('x64: stock replays, args null-view skip, native arm join with RBX and guest TLS, list access stock/native/UD2, live upload '
           'capture skip, UD2 tails', flush=True)
 
 

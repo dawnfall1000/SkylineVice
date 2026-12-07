@@ -9,8 +9,9 @@ pub(super) fn upload(image: usize, target: &Arc<NativeImage>, source: usize, len
     ensure!(!target.depth && target.mips == 1 && target.layers == 1
         && target.usage.contains(vk::ImageUsageFlags::TRANSFER_DST),
         "initial CPU image needs a single transferable color subresource");
-    // The producer contract (`cpu_seed`) admits only a tightly packed mip-0 span; the copy reads
-    // exactly the image's packed size, so a mismatch must not reach the staging lease.
+    // The producer admits one tightly packed mip-0 span. For a volume, extent.depth is
+    // the whole Z range and layer_count stays one; zero BufferImageCopy row/image pitches
+    // use tightly packed texel rows. A mismatch must not reach the staging lease.
     let (packed, _) = crate::stream_upload::packed_image_layout(target.format, target.extent, 1)
         .map_err(|e| anyhow::anyhow!("initial CPU image layout: {e}"))?;
     ensure!(packed == len, "initial CPU image span {len} differs from the packed {:?} size {packed}", target.format);

@@ -299,6 +299,8 @@ fn provider(request: &draws::PipelineRequest<'_>, device: &Device) -> Result<Opt
         pipeline: set.pipeline,
         layout: set.layout,
         set_layouts: vec![set.set_layout],
+        immutable_samplers: 0,
+        extra_descriptors: vec![],
         slots,
         viewport: vk::Viewport { x: 0.0, y: 0.0, width: e.width as f32, height: e.height as f32, min_depth: 0.0, max_depth: 1.0 },
         scissor: vk::Rect2D { offset: vk::Offset2D::default(), extent: e },

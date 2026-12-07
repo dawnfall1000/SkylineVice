@@ -5,8 +5,9 @@
 //! # The draws, as the engine issues them
 //!
 //! Every water draw runs the shared trio: `BindRenderConfigurationToContext` (`0197A7F0`, native
-//! arm in `startup_config_bind`) -> `00920E20` (SH range, console half) -> the reader-draw entry
-//! (`startup_reader_draws`). The effects are served by the native registry
+//! arm in `startup_config_bind`) -> reader draw (`startup_reader_draws`). v27/v39 also publish
+//! 1/2 scalar dwords through `00920E20` between the bind and draw. v44 and SurfaceDetail do not
+//! call that writer and their mounted links allocate no scalar range. The effects are served by the native registry
 //! (`startup_row180_passtables`), so `ctx+121D8` holds a native `PassHandle`.
 //!
 //! | pass | effect cell | selector cell | record cell | bind | draw | stages |
@@ -23,42 +24,29 @@
 //!
 //! Identity by pointer only: the retained effect object and selector the title loads at the bind
 //! site, then `bound_pass_is(effect, selector, variation, pass)`; the registry name, technique
-//! hash and linked stage ordinals are checked against the mounted FXDB. Stages lower through
-//! sv-shader with the shared policy (`startup_sv_pixel_binding::lower_pass_stage`), are
-//! reflected, and are joined to the engine slots with `sv_shader::reflect::bind_map` (the
-//! `ResourcePath -> SlotKey::dword` join; VS = stage 0, PS = stage 1 as for every native pass,
-//! see `startup_native_pass_slots`). Render state comes from the engine interner tables exactly as
-//! in `startup_reader_pipelines`. Each stage gets its own descriptor set (VS 0, PS 1) and push
-//! span (VS first), relocated in the SPIR-V.
+//! hash and linked stage ordinals are checked against the mounted FXDB. The shared binder resolves
+//! roots, fields and storage classes and builds the single relocated graphics layout. The provider
+//! still owns the original draw shape, authored vertex fetches and retained stream slices.
 //!
-//! # Typed refusals (each names the pass, its bind and draw sites)
-//!
-//! * a stage that sv-shader does not lower (PS 2918: `v_interp_mov_f32` attribute read flat and
-//!   interpolated; owner p12);
-//! * reflected bindings no engine slot serves (`bind_map` unserved), runtime arrays;
-//! * a push field the engine state cannot fill: `buffer_stride_N` (the view stride is not carried
-//!   by `NativeBinding`) and direct user dwords that are not descriptor-table pointer roots;
-//! * vertex input other than the authored fetches of the bound declaration;
-//! * render state outside the decoded subsets of `startup_reader_pipelines`.
+//! Surface Detail requires the global sampled-image bank; the binder refuses until its owner joins.
+//! QuadMask needs the paired VS/PS lowering and a P0 provoking-vertex proof. Lowering in isolation
+//! cannot satisfy it, even with compatible resource slots.
 //!
 //! The provider never draws stock and never reads console words.
 #![allow(dead_code)]
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use sv_shader::reflect::{self, BindMap, EngineSlot, EngineTable, Reflection, SamplerParams, SlotPlan};
-use sv_shader::{BindingDetail, DescKind, Lowered, Stage};
-
 use crate::startup_effect_db::name_hash;
-use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
-use crate::startup_native_pass_slots::{NATIVE_STAGE_PIXEL, NATIVE_STAGE_VERTEX};
+use crate::startup_effect_readiness::{EffectReadiness, PassStages};
+use crate::startup_sv_pixel_binding::binder::{self, FixedGraphics, PassUserData, SvRoute};
 use crate::startup_output::startup_row180_passtables::owned_effect_readiness;
-use crate::startup_reader_chokes::{self as chokes, Lease, NativeBinding};
+use crate::startup_reader_chokes::{self as chokes, NativeBinding};
 use crate::startup_reader_draws::{
-    self as draws, BufferSlice, DrawCall, NativePipeline, PipelineRequest, SlotKey, SlotTarget, Table,
+    self as draws, BufferSlice, DrawCall, NativePipeline, PipelineRequest,
 };
 use crate::startup_reader_pipelines::{authored_vertex_inputs, blend_state, depth_stencil_state, raster_cull, rectangles};
 
@@ -89,8 +77,6 @@ const POOL_IDS: usize = 0x200;
 const MAX_STREAMS: usize = 8;
 const MAX_STREAM_BYTES: usize = 64 << 20;
 
-const VS: vk::ShaderStageFlags = vk::ShaderStageFlags::VERTEX;
-const FS: vk::ShaderStageFlags = vk::ShaderStageFlags::FRAGMENT;
 
 unsafe fn rd<T: Copy>(p: usize) -> T {
     unsafe { (p as *const T).read_unaligned() }
@@ -209,18 +195,6 @@ pub(crate) unsafe fn claim_for(image: usize, pass: usize) -> Option<&'static Cla
 
 // ------------------------------------------------------------------ prepare
 
-/// One lowered and reflected stage.
-pub(crate) struct StagePlan {
-    pub id: StageId,
-    pub lowered: Arc<Lowered>,
-    pub reflection: Reflection,
-}
-
-pub(crate) struct Prepared {
-    pub vertex: StagePlan,
-    pub fragment: StagePlan,
-}
-
 /// Mounted identity check: the registry name, technique hash and linked stage ordinals.
 fn identify<'a>(ready: &'a EffectReadiness, claim: &Claim, selector: usize) -> Result<&'a PassStages> {
     let entry = ready.effect(claim.effect).with_context(|| format!("{} is not mounted", claim.effect))?;
@@ -242,140 +216,6 @@ fn identify<'a>(ready: &'a EffectReadiness, claim: &Claim, selector: usize) -> R
     );
     Ok(&pass.stages)
 }
-
-fn plan_stage(ready: &EffectReadiness, pass: &PassStages, id: StageId, stage: Stage) -> Result<StagePlan> {
-    let lowered = crate::startup_sv_pixel_binding::lower_pass_stage(ready, pass, id)
-        .with_context(|| format!("sv-shader does not lower stage {}-{}", id.family, id.ordinal))?;
-    ensure!(lowered.stage == stage, "stage {}-{} lowered as {:?}", id.family, id.ordinal, lowered.stage);
-    ensure!(lowered.required_subgroup_size.is_none(), "stage {}-{} requires a fixed subgroup size", id.family, id.ordinal);
-    let input = sv_shader::fxdb::pass_stage_input(ready, pass, id)?;
-    let program = sv_shader::decode::decode_program_general(input.code)?;
-    let reflection = reflect::reflect(&program, &input, &Default::default())
-        .map_err(|error| anyhow::anyhow!("reflect stage {}-{}: {error}", id.family, id.ordinal))?;
-    // bind_map numbers bindings by reflection order; the lowering must agree.
-    ensure!(
-        lowered.descriptors.len() == reflection.bindings.len()
-            && lowered.descriptors.iter().zip(&reflection.bindings).enumerate().all(|(i, (d, b))| {
-                d.set == 0 && d.binding == i as u32 && d.kind == b.kind && d.detail == BindingDetail::Single && !d.source.dynamic
-            }),
-        "stage {}-{}: lowered descriptors do not match the reflected bindings one to one (runtime arrays are not lowered here)",
-        id.family,
-        id.ordinal
-    );
-    Ok(StagePlan { id, lowered: Arc::new(lowered), reflection })
-}
-
-fn prepare(ready: &EffectReadiness, pass: &PassStages) -> Result<Prepared> {
-    let PassStages::Graphics { vertex, fragment: Some(fragment), .. } = pass else { bail!("not a VS/PS pass") };
-    let vertex = plan_stage(ready, pass, *vertex, Stage::Vertex)?;
-    let fragment = plan_stage(ready, pass, *fragment, Stage::Pixel)?;
-    for plan in [&vertex, &fragment] {
-        crate::startup_sv_pixel_binding::check_enabled_features(&plan.lowered, Default::default())?;
-    }
-    Ok(Prepared { vertex, fragment })
-}
-
-// -------------------------------------------------------------- slot join
-
-fn engine_slot(key: &SlotKey) -> EngineSlot {
-    EngineSlot {
-        stage: key.stage,
-        table: match key.table {
-            Table::A => EngineTable::A,
-            Table::B => EngineTable::B,
-            Table::C => EngineTable::C,
-            Table::D => EngineTable::D,
-            Table::F => EngineTable::F,
-        },
-        slot: key.slot,
-        dword: key.dword,
-    }
-}
-
-/// `bind_map` for both stages over the request's slot entries. Every bound slot gets a target;
-/// a slot of a stage the program does not read is `Unused`.
-pub(crate) fn join_slots(prepared: &Prepared, keys: &[SlotKey]) -> Result<(Vec<(SlotKey, SlotTarget)>, [BindMap; 2])> {
-    let slots: Vec<EngineSlot> = keys.iter().map(engine_slot).collect();
-    let maps = [
-        reflect::bind_map(&prepared.vertex.reflection, NATIVE_STAGE_VERTEX, &slots)
-            .map_err(|error| anyhow::anyhow!("VS {} slot join: {error}", prepared.vertex.id.ordinal))?,
-        reflect::bind_map(&prepared.fragment.reflection, NATIVE_STAGE_PIXEL, &slots)
-            .map_err(|error| anyhow::anyhow!("PS {} slot join: {error}", prepared.fragment.id.ordinal))?,
-    ];
-    for (map, plan) in maps.iter().zip([&prepared.vertex, &prepared.fragment]) {
-        ensure!(
-            map.unserved.is_empty(),
-            "stage {}-{} reads resources no engine slot serves: {:?}",
-            plan.id.family,
-            plan.id.ordinal,
-            map.unserved
-        );
-    }
-    let mut targets = Vec::with_capacity(keys.len());
-    for key in keys {
-        let set = match key.stage {
-            NATIVE_STAGE_VERTEX => 0,
-            NATIVE_STAGE_PIXEL => 1,
-            _ => {
-                targets.push((*key, SlotTarget::Unused));
-                continue;
-            }
-        };
-        let plan = maps[set as usize].slots.iter().find(|(slot, _)| *slot == engine_slot(key)).map(|(_, plan)| plan);
-        let target = match plan {
-            Some(SlotPlan::Descriptor { binding, vk_type, shader_offset_ok, .. }) => SlotTarget::Descriptor {
-                set,
-                binding: *binding,
-                ty: vk::DescriptorType::from_raw(*vk_type),
-                sampler: vk::Sampler::null(),
-                shader_offset_ok: *shader_offset_ok,
-            },
-            Some(SlotPlan::Unused) | None => SlotTarget::Unused,
-        };
-        targets.push((*key, target));
-    }
-    Ok((targets, maps))
-}
-
-// ----------------------------------------------------------- push contract
-
-/// Push bytes of one stage. The `user` field holds the stage's user SGPRs; the lowering replaces
-/// every descriptor access through a pointer root by a descriptor binding (INFERENCE from the
-/// reflection provenance: roots are `Root::UserPointer`), so the root dwords are not read
-/// numerically and are pushed as zero. Any other user dword, or a `buffer_stride_N` field
-/// (the engine view stride is not carried by `NativeBinding`), is refused.
-pub(crate) fn push_bytes(plan: &StagePlan) -> Result<Vec<u8>> {
-    let lowered = &plan.lowered;
-    let mut roots = BTreeSet::new();
-    for descriptor in &lowered.descriptors {
-        if matches!(descriptor.kind, DescKind::Sampler { static_words: Some(_) }) {
-            continue;
-        }
-        roots.insert(u32::from(descriptor.source.user_sgpr));
-        roots.insert(u32::from(descriptor.source.user_sgpr) + 1);
-    }
-    for field in &lowered.push.fields {
-        match field.name.as_str() {
-            "user" => {
-                let extra: Vec<u32> = (0..field.dwords).filter(|d| !roots.contains(d)).collect();
-                ensure!(
-                    extra.is_empty() || (field.dwords == 1 && roots.is_empty()),
-                    "stage {}-{}: user dwords {extra:?} are direct constants with no engine owner mapped",
-                    plan.id.family,
-                    plan.id.ordinal
-                );
-            }
-            name => bail!(
-                "stage {}-{}: push field {name} needs a value the engine slot state does not carry",
-                plan.id.family,
-                plan.id.ordinal
-            ),
-        }
-    }
-    Ok(vec![0; lowered.push.dwords as usize * 4])
-}
-
-// ------------------------------------------------------------ render state
 
 struct EngineIds {
     recipe: usize,
@@ -447,255 +287,89 @@ unsafe fn stream_slice(image: usize, record: usize, offset: u64, stride: u32, ve
 
 // --------------------------------------------------------------- pipelines
 
-struct Built {
-    device: Device,
-    pipeline: vk::Pipeline,
-    layout: vk::PipelineLayout,
-    sets: Vec<vk::DescriptorSetLayout>,
-    samplers: Vec<vk::Sampler>,
-}
-impl Drop for Built {
-    fn drop(&mut self) {
-        unsafe {
-            if self.pipeline != vk::Pipeline::null() {
-                self.device.destroy_pipeline(self.pipeline, None);
-            }
-            if self.layout != vk::PipelineLayout::null() {
-                self.device.destroy_pipeline_layout(self.layout, None);
-            }
-            for &set in &self.sets {
-                self.device.destroy_descriptor_set_layout(set, None);
-            }
-            for &sampler in &self.samplers {
-                self.device.destroy_sampler(sampler, None);
-            }
-        }
-    }
-}
-
-fn descriptor_type(kind: &DescKind) -> vk::DescriptorType {
-    vk::DescriptorType::from_raw(reflect::vk_descriptor_type(kind))
-}
-
-fn sampler_info(params: &SamplerParams) -> Result<vk::SamplerCreateInfo<'static>> {
-    ensure!(
-        params.anisotropy.is_none() && params.reduction == 0 && !params.unnormalized && !params.approximate,
-        "static sampler {params:?} needs an unported sampler feature"
-    );
-    let address = |mode: i32| vk::SamplerAddressMode::from_raw(mode);
-    Ok(vk::SamplerCreateInfo::default()
-        .mag_filter(vk::Filter::from_raw(params.mag_filter))
-        .min_filter(vk::Filter::from_raw(params.min_filter))
-        .mipmap_mode(vk::SamplerMipmapMode::from_raw(params.mipmap_mode))
-        .address_mode_u(address(params.address[0]))
-        .address_mode_v(address(params.address[1]))
-        .address_mode_w(address(params.address[2]))
-        .mip_lod_bias(params.mip_lod_bias)
-        .min_lod(params.min_lod)
-        .max_lod(params.max_lod)
-        .border_color(vk::BorderColor::from_raw(params.border_color)))
-}
-
-/// Rewrite descriptor set 0 to `set` and offset the push block members (the general lowerer emits
-/// one push block and set 0; VS and PS share one pipeline layout).
-fn relocate(lowered: &Lowered, set: u32, push_offset: u32) -> Result<Vec<u32>> {
-    let mut code = lowered.spirv.clone();
-    ensure!(code.len() >= 5 && code[0] == 0x0723_0203, "not a SPIR-V module");
-    let mut at = 5;
-    let mut instructions = Vec::new();
-    let mut pointer_types = BTreeMap::new();
-    let mut push_struct = None;
-    while at < code.len() {
-        let n = (code[at] >> 16) as usize;
-        ensure!(n != 0 && n <= code.len() - at, "truncated SPIR-V instruction at word {at}");
-        let op = code[at] & 0xFFFF;
-        instructions.push((at, op, n));
-        // OpTypePointer %id PushConstant %pointee
-        if op == 32 && n == 4 && code[at + 2] == 9 {
-            pointer_types.insert(code[at + 1], code[at + 3]);
-        }
-        // OpVariable %ptr %id PushConstant
-        if op == 59 && n >= 4 && code[at + 3] == 9 {
-            ensure!(push_struct.replace(code[at + 1]).is_none(), "multiple push blocks");
-        }
-        at += n;
-    }
-    let push_struct = push_struct.and_then(|ptr| pointer_types.get(&ptr).copied());
-    let mut offsets = 0;
-    for (at, op, n) in instructions {
-        // OpDecorate %id DescriptorSet n
-        if op == 71 && n == 4 && code[at + 2] == 34 {
-            ensure!(code[at + 3] == 0, "descriptor set already relocated");
-            code[at + 3] = set;
-        // OpMemberDecorate %struct m Offset n
-        } else if op == 72 && n == 5 && code[at + 3] == 35 && push_struct == Some(code[at + 1]) {
-            code[at + 4] = code[at + 4].checked_add(push_offset).context("push offset overflow")?;
-            offsets += 1;
-        }
-    }
-    ensure!(lowered.push.dwords == 0 || offsets != 0, "push reflection has no SPIR-V member offsets");
-    Ok(code)
-}
-
-struct Module<'a>(&'a Device, vk::ShaderModule);
-impl Drop for Module<'_> {
-    fn drop(&mut self) {
-        unsafe { self.0.destroy_shader_module(self.1, None) };
-    }
-}
-
-fn build(device: &Device, prepared: &Prepared, maps: &[BindMap; 2], key: &StateKey, blends: &[vk::PipelineColorBlendAttachmentState], depth: &vk::PipelineDepthStencilStateCreateInfo<'_>) -> Result<Built> {
-    let mut out = Built {
-        device: device.clone(),
-        pipeline: vk::Pipeline::null(),
-        layout: vk::PipelineLayout::null(),
-        sets: Vec::new(),
-        samplers: Vec::new(),
-    };
-    let stages = [(&prepared.vertex, VS), (&prepared.fragment, FS)];
-    let mut push_ranges = Vec::new();
-    let mut push_offset = 0u32;
-    let mut offsets = [0u32; 2];
-    for (index, ((plan, flags), map)) in stages.iter().zip(maps).enumerate() {
-        let immutable: BTreeMap<u32, &SamplerParams> = map.immutable_samplers.iter().map(|(b, p)| (*b, p)).collect();
-        let mut samplers = BTreeMap::new();
-        for (&binding, params) in &immutable {
-            let sampler = unsafe { device.create_sampler(&sampler_info(params)?, None)? };
-            out.samplers.push(sampler);
-            samplers.insert(binding, [sampler]);
-        }
-        let bindings: Vec<_> = plan
-            .lowered
-            .descriptors
-            .iter()
-            .map(|d| {
-                let binding = vk::DescriptorSetLayoutBinding::default()
-                    .binding(d.binding)
-                    .descriptor_count(1)
-                    .descriptor_type(descriptor_type(&d.kind))
-                    .stage_flags(*flags);
-                match samplers.get(&d.binding) {
-                    Some(list) => binding.immutable_samplers(list),
-                    None => binding,
-                }
-            })
-            .collect();
-        ensure!(
-            plan.lowered.descriptors.iter().all(|d| !matches!(d.kind, DescKind::Sampler { static_words: Some(_) }) || samplers.contains_key(&d.binding)),
-            "stage {}-{}: static sampler without immutable sampler parameters",
-            plan.id.family,
-            plan.id.ordinal
-        );
-        out.sets.push(unsafe { device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings), None)? });
-        let size = plan.lowered.push.dwords * 4;
-        offsets[index] = push_offset;
-        if size != 0 {
-            push_ranges.push(vk::PushConstantRange::default().stage_flags(*flags).offset(push_offset).size(size));
-            push_offset += size;
-        }
-    }
-    out.layout = unsafe {
-        device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&out.sets).push_constant_ranges(&push_ranges), None)?
-    };
-    let vs_code = relocate(&prepared.vertex.lowered, 0, offsets[0])?;
-    let fs_code = relocate(&prepared.fragment.lowered, 1, offsets[1])?;
-    let vs = Module(device, unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_code), None)? });
-    let fs = Module(device, unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_code), None)? });
-    let shader_stages = [
-        vk::PipelineShaderStageCreateInfo::default().stage(VS).module(vs.1).name(c"main"),
-        vk::PipelineShaderStageCreateInfo::default().stage(FS).module(fs.1).name(c"main"),
-    ];
-    let streams: Vec<_> = key
-        .streams
-        .iter()
-        .map(|&(binding, stride)| vk::VertexInputBindingDescription { binding, stride, input_rate: vk::VertexInputRate::VERTEX })
-        .collect();
-    let attributes: Vec<_> = key
-        .attributes
-        .iter()
-        .map(|&(location, binding, format, offset)| vk::VertexInputAttributeDescription { location, binding, format, offset })
-        .collect();
-    let vertex = vk::PipelineVertexInputStateCreateInfo::default().vertex_binding_descriptions(&streams).vertex_attribute_descriptions(&attributes);
-    let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(key.topology);
-    let viewport = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
-    let raster = vk::PipelineRasterizationStateCreateInfo::default()
-        .polygon_mode(vk::PolygonMode::FILL)
-        .cull_mode(key.cull)
-        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
-        .line_width(1.0);
-    let sample_mask = [1u32];
-    let multisample = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1).sample_mask(&sample_mask);
-    crate::startup_sv_pixel_binding::check_rasterization(
-        &[
-            crate::startup_sv_pixel_binding::ShaderOrigin::SvShader(prepared.vertex.lowered.clone()),
-            crate::startup_sv_pixel_binding::ShaderOrigin::SvShader(prepared.fragment.lowered.clone()),
-        ],
-        multisample.rasterization_samples,
-    )?;
-    let color_blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(blends).blend_constants(key.blend_constants.map(f32::from_bits));
-    let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&[vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR]);
-    let (depth_format, stencil_format) = match key.depth {
-        vk::Format::UNDEFINED => (vk::Format::UNDEFINED, vk::Format::UNDEFINED),
-        vk::Format::S8_UINT => (vk::Format::UNDEFINED, key.depth),
-        vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT | vk::Format::D32_SFLOAT_S8_UINT => (key.depth, key.depth),
-        other => (other, vk::Format::UNDEFINED),
-    };
-    let mut rendering = vk::PipelineRenderingCreateInfo::default()
-        .color_attachment_formats(&key.colors)
-        .depth_attachment_format(depth_format)
-        .stencil_attachment_format(stencil_format);
-    let info = vk::GraphicsPipelineCreateInfo::default()
-        .stages(&shader_stages)
-        .vertex_input_state(&vertex)
-        .input_assembly_state(&assembly)
-        .viewport_state(&viewport)
-        .rasterization_state(&raster)
-        .multisample_state(&multisample)
-        .depth_stencil_state(depth)
-        .color_blend_state(&color_blend)
-        .dynamic_state(&dynamic)
-        .layout(out.layout)
-        .push_next(&mut rendering);
-    match unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) } {
-        Ok(pipelines) => out.pipeline = pipelines[0],
-        Err((partial, error)) => {
-            for p in partial.into_iter().filter(|p| *p != vk::Pipeline::null()) {
-                unsafe { device.destroy_pipeline(p, None) };
-            }
-            bail!("create water pipeline: {error}");
-        }
-    }
-    Ok(out)
-}
-
-// ------------------------------------------------------------------- state
-
-type PreparedKey = (usize, WaterPass);
-
 #[derive(Default)]
 struct State {
-    /// Lowering per mounted catalog and pass; a refusal is cached so a refused pass is not re-lowered per draw.
-    prepared: HashMap<PreparedKey, std::result::Result<Arc<Prepared>, String>>,
-    pipelines: HashMap<(u64, WaterPass, StateKey), Arc<Built>>,
+    /// r56-a6: keyed by the selector read at the draw too; a route is lowered for one pass only.
+    routes: HashMap<(usize, WaterPass, usize), (Arc<EffectReadiness>, Result<SvRoute<(u64, StateKey)>, String>)>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 /// Drop cached pipelines while the device is idle.
 pub(crate) fn retire_device() -> bool {
-    STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut().is_some_and(|state| {
-        let had = !state.pipelines.is_empty();
-        state.pipelines.clear();
-        had
-    })
+    let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(state) = guard.as_mut() else { return false };
+    let mut had = false;
+    for (_, route) in state.routes.values_mut() {
+        if let Ok(route) = route {
+            had |= route.retire_pipelines();
+        }
+    }
+    had
 }
 
-fn prepared_for(state: &mut State, ready: &Arc<EffectReadiness>, claim: &Claim, pass: &PassStages) -> Result<Arc<Prepared>> {
-    let key = (Arc::as_ptr(ready) as usize, claim.pass);
-    let entry = state
-        .prepared
-        .entry(key)
-        .or_insert_with(|| prepare(ready, pass).map(Arc::new).map_err(|error| format!("{error:#}")));
-    entry.clone().map_err(|error| anyhow::anyhow!("{error}"))
+const CTX_PASS: usize = 0x121D8;
+const CTX_USER_REFS: usize = 0x1E6E8;
+
+#[derive(Clone, Copy)]
+struct ScalarWrite {
+    pass: usize,
+    base: u8,
+    count: u8,
+    words: [u32; 2],
+}
+
+// 00920E20's two water callers execute synchronously before their matching
+// draw. A publication is consumed once and must match its exact ctx/pass.
+thread_local! {
+    static DRAW_SCALARS: std::cell::RefCell<HashMap<(usize, usize), ScalarWrite>> = Default::default();
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_water_scalar_range(
+    image: usize, ctx: usize, words: usize, count: u32, first: u32,
+) -> u32 {
+    const STOCK: u32 = 0;
+    const NATIVE: u32 = 1;
+    const STOP: u32 = 2;
+    if image == 0 || ctx == 0 { return STOP; }
+    // SAFETY: the two checked callsites pass their live renderer context.
+    let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
+    DRAW_SCALARS.with_borrow_mut(|values| values.remove(&(image, ctx)));
+    if !crate::startup_config_bind::pass_is_native(image, pass) { return STOCK; }
+    let result = (|| -> Result<ScalarWrite> {
+        let claim = unsafe { claim_for(image, pass) }.context("scalar callsite has another native pass")?;
+        let expected = match claim.pass {
+            WaterPass::QuadMaskDrawDisturbers => 1,
+            WaterPass::SampleFromHigherResGrid => 2,
+            _ => bail!("{} has no scalar range call", claim.label()),
+        };
+        ensure!(first == 0 && count == expected && words != 0, "{} changed scalar source/count/start", claim.label());
+        let link = crate::startup_native_pass_slots::native_pass_link(image, pass)?.context("missing native water pass link")?;
+        let user = PassUserData::from_link_bytes(link.user)?;
+        let (base, range) = user.value_range.context("water pass has no scalar range")?;
+        ensure!(base == 2 && u32::from(range) == count, "unexpected water scalar range {base}+{range}");
+        // Stock would retire resident console blocks before overwriting these
+        // qwords. The native arm owns no such references and may not drop one.
+        for pair in base / 2..=(base + range - 1) / 2 {
+            ensure!(unsafe { rd::<usize>(ctx + CTX_USER_REFS + 8 * usize::from(pair)) } == 0,
+                "water scalar range overlaps a stock user-data allocation");
+        }
+        let mut scalar = ScalarWrite { pass, base, count: range, words: [0; 2] };
+        for i in 0..usize::from(range) {
+            scalar.words[i] = unsafe { rd(words + i * 4) };
+        }
+        Ok(scalar)
+    })();
+    match result {
+        Ok(values) => {
+            DRAW_SCALARS.with_borrow_mut(|pending| pending.insert((image, ctx), values));
+            NATIVE
+        }
+        Err(error) => {
+            eprintln!("[water-draws] scalar write for ctx={ctx:#x} pass={pass:#x}: {error:#}");
+            STOP
+        }
+    }
 }
 
 // ---------------------------------------------------------------- provider
@@ -708,6 +382,8 @@ fn water_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Opti
 fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Result<NativePipeline> {
     let (image, ctx) = (request.image, request.ctx);
     ensure!(ctx != 0, "no renderer context");
+    let scalars = DRAW_SCALARS.with_borrow_mut(|pending| pending.remove(&(image, ctx)))
+        .filter(|written| written.pass == request.pass);
     ensure!(
         crate::startup_config_bind::pass_is_native(image, request.pass),
         "bound pass {:#x} is not a native pass handle (the slot stage numbering is verified only for native passes)",
@@ -715,6 +391,13 @@ fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Res
     );
     let effect = unsafe { rd::<usize>(image + PE_SHIFT + claim.effect_cell) };
     let selector = unsafe { rd::<u8>(image + PE_SHIFT + claim.selector_cell) } as usize;
+    // r57: claim_for and this reread are separate snapshots; the route cache and the a6 identity
+    // admission below are keyed by this one, so it must still name the bound pass.
+    ensure!(
+        unsafe { draws::bound_pass_is(effect, selector, claim.variation, request.pass) },
+        "effect cell/selector {selector} no longer name bound pass {:#x}",
+        request.pass
+    );
     let (name, ready) = owned_effect_readiness(image, effect).context("effect object is not owned by the native registry")?;
     ensure!(name == claim.effect, "effect object is registered as {name}, not {}", claim.effect);
     let pass = identify(&ready, claim, selector)?;
@@ -735,16 +418,27 @@ fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Res
 
     let mut guard = STATE.lock().ok().context("water provider lock poisoned")?;
     let state = guard.get_or_insert_with(State::default);
-    let prepared = prepared_for(state, &ready, claim, pass)?;
-
-    // ---- slots
-    let keys: Vec<SlotKey> = request.slots.iter().map(|(key, _)| *key).collect();
-    let (slots, maps) = join_slots(&prepared, &keys)?;
-    let push = [push_bytes(&prepared.vertex)?, push_bytes(&prepared.fragment)?];
+    ensure!(claim.pass != WaterPass::QuadMaskDrawDisturbers,
+        "PS 2918 requires paired VS 2606 and a proven stock P0 provoking vertex");
+    let (_, route) = state.routes.entry((Arc::as_ptr(&ready) as usize, claim.pass, selector))
+        .or_insert_with(|| (ready.clone(), SvRoute::from_pass(&ready, claim.effect, selector, claim.variation, pass, Default::default())
+            .map_err(|e| format!("{e:#}"))));
+    let route = route.as_mut().map_err(|e| anyhow::anyhow!("{e}"))?;
+    let plan = unsafe { binder::plan_request(request, &route.stages)? };
+    ensure!(plan.owner_claims.is_empty(), "water shader has unserved {:?}", plan.owner_claims);
+    let values = |_: vk::ShaderStageFlags, d: u16| {
+        let write = scalars?;
+        let i = d.checked_sub(u16::from(write.base))?;
+        (i < u16::from(write.count)).then(|| write.words[usize::from(i)])
+    };
+    for &(stage, dword) in &plan.value_dwords {
+        ensure!(values(stage, dword).is_some(), "{stage:?} user dword {dword} lacks a matching 00920E20 publication");
+    }
 
     // ---- vertex input
-    let vs = &prepared.vertex.lowered;
-    ensure!(vs.vertex_inputs.is_empty(), "VS {} has plain vertex inputs, not authored fetches", prepared.vertex.id.ordinal);
+    let vs = &route.stages.iter().find(|stage| stage.flags == vk::ShaderStageFlags::VERTEX)
+        .context("water draw without a mounted vertex stage")?.lowered;
+    ensure!(vs.vertex_inputs.is_empty(), "VS {} has plain vertex inputs, not authored fetches", vs.key.ordinal);
     let ids = unsafe { engine_ids(ctx) };
     let mut stream_strides = Vec::new();
     let mut attributes = Vec::new();
@@ -805,18 +499,6 @@ fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Res
         attributes,
     };
 
-    // ---- pipeline (cached per device, pass and state)
-    let cache_key = (vk::Handle::as_raw(device.handle()), claim.pass, key.clone());
-    let built = match state.pipelines.get(&cache_key) {
-        Some(built) => built.clone(),
-        None => {
-            let built = Arc::new(build(device, &prepared, &maps, &key, &blends, &depth)?);
-            eprintln!("[water-draws] pipeline created {:?} {:?}", claim.pass, key);
-            state.pipelines.insert(cache_key, built.clone());
-            built
-        }
-    };
-
     // ---- vertex streams
     let mut extra_vertex = Vec::new();
     for &(binding, stride) in &stream_strides {
@@ -833,27 +515,33 @@ fn provide(claim: &Claim, request: &PipelineRequest<'_>, device: &Device) -> Res
         extra_vertex.push((binding, unsafe { stream_slice(image, record, word >> 32, stride, vertices)? }));
     }
 
-    let mut push_ranges = Vec::new();
-    let vs_bytes = prepared.vertex.lowered.push.dwords * 4;
-    if !push[0].is_empty() {
-        push_ranges.push((VS, 0, push[0].clone()));
-    }
-    if !push[1].is_empty() {
-        push_ranges.push((FS, vs_bytes, push[1].clone()));
-    }
-    let lease: Lease = Arc::new((built.clone(), prepared.clone()));
-    Ok(NativePipeline {
-        pipeline: built.pipeline,
-        layout: built.layout,
-        set_layouts: built.sets.clone(),
-        slots,
-        viewport,
-        scissor,
-        push: push_ranges,
-        lease,
-        call: None,
-        extra_vertex,
-    })
+    let bindings: Vec<_> = key.streams.iter().map(|&(binding, stride)|
+        vk::VertexInputBindingDescription { binding, stride, input_rate: vk::VertexInputRate::VERTEX }).collect();
+    let attributes: Vec<_> = key.attributes.iter().map(|&(location, binding, format, offset)|
+        vk::VertexInputAttributeDescription { location, binding, format, offset }).collect();
+    let stencil = match key.depth {
+        vk::Format::S8_UINT | vk::Format::D16_UNORM_S8_UINT | vk::Format::D24_UNORM_S8_UINT |
+            vk::Format::D32_SFLOAT_S8_UINT => key.depth,
+        _ => vk::Format::UNDEFINED,
+    };
+    let fixed = FixedGraphics {
+        vertex_bindings: &bindings,
+        vertex_attributes: &attributes,
+        topology: key.topology,
+        cull: key.cull,
+        front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+        blend: &blends,
+        blend_constants: key.blend_constants.map(f32::from_bits),
+        depth: &depth,
+        color_formats: &key.colors,
+        depth_format: if key.depth == vk::Format::S8_UINT { vk::Format::UNDEFINED } else { key.depth },
+        stencil_format: stencil,
+        samples: vk::SampleCountFlags::TYPE_1,
+    };
+    // Key and fixed state borrow separately, so a failed allocation never mutates the cache.
+    let requested = route.identity().clone();
+    route.finish_pipeline(device, &requested, &(vk::Handle::as_raw(device.handle()), key.clone()),
+        &fixed, viewport, scissor, extra_vertex, plan, values)
 }
 
 /// Register the water providers. Each answers only for its claimed pass (pointer identity), so the
@@ -876,13 +564,131 @@ pub(crate) fn census(ready: &EffectReadiness) -> Vec<(WaterPass, std::result::Re
                     .position(|t| name_hash(&ready.catalog().bytes()[t.name.clone()]) == claim.technique_hash)
                     .context("technique not mounted")?;
                 let pass = identify(ready, claim, selector)?;
-                let prepared = prepare(ready, pass)?;
-                let want = |plan: &StagePlan| -> String {
-                    plan.reflection.bindings.iter().map(|b| format!("{}:{:?}", b.origin.key(), b.want)).collect::<Vec<_>>().join(", ")
-                };
-                Ok(format!("VS [{}] PS [{}]", want(&prepared.vertex), want(&prepared.fragment)))
+                let stages = binder::lower_pass(ready, pass, Default::default())?;
+                Ok(stages.iter().map(|stage| format!("{} {:?}", stage.lowered.key,
+                    stage.lowered.descriptors.iter().map(binder::classify).collect::<Vec<_>>()))
+                    .collect::<Vec<_>>().join("; "))
             })();
             (claim.pass, row.map_err(|error| format!("{error:#}")))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::startup_native_pass_slots::cook_side_record;
+    use crate::startup_reader_draws::{SlotKey, Table};
+    use crate::startup_sv_pixel_binding::binder::{plan, StageProgram};
+    use sv_shader::{BindingDetail, DescKind, Descriptor, Lowered, PushField, PushLayout, ResourcePath, Stage, StageKey, WaveModel};
+
+    /// Raw (uncooked) ShallowWaterSim side record 6, the only table of v39 `SampleFromHigherResGrid`
+    /// (mounted FXDB via `tools/census/r55_n1_pass_slots.py --effect ShallowWaterSim`):
+    /// block 9 qwords, A0:1d970b17/k5, B2:f65fbd7a/k2, F6:a96b9cf4/k0, F7:07487391/k0, F8:f9af7960/k0.
+    fn side6() -> Vec<u8> {
+        let entries: [(u32, u8, u8, u16); 5] = [
+            (0x1d97_0b17, 5, 0x04, 0),
+            (0xf65f_bd7a, 2, 0x01, 2),
+            (0xa96b_9cf4, 0, 0x04, 6),
+            (0x0748_7391, 0, 0x04, 7),
+            (0xf9af_7960, 0, 0x04, 8),
+        ];
+        let mut r = vec![0u8; 0x18];
+        r[8..10].copy_from_slice(&9u16.to_le_bytes());
+        r[0x0A] = 1; // A
+        r[0x0B] = 1; // B
+        r[0x0F] = 3; // F
+        for (hash, kind, flags, dword) in entries {
+            r.extend_from_slice(&hash.to_le_bytes());
+            r.extend_from_slice(&[kind, flags]);
+            r.extend_from_slice(&dword.to_le_bytes());
+        }
+        r
+    }
+
+    /// v39 `pass+0x50..+0x5B` from the census (`r55-n1-pass-slots.tsv`, ShallowWaterSim 39):
+    /// table 1 only at user dword 0, no bank, scalar range 2+2, no inline ranges.
+    const V39_USER: [u8; 12] = [0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x02, 0x02, 0xFF, 0x00, 0xFF, 0x00];
+
+    fn desc(binding: u32, kind: DescKind, chain: Vec<(u32, bool)>, byte: u32) -> Descriptor {
+        Descriptor { set: 0, binding, kind, source: ResourcePath { user_sgpr: 0, chain, byte, dynamic: false }, writable: false, detail: BindingDetail::Single }
+    }
+
+    fn lowered(stage: Stage, family: u8, ordinal: u32, descriptors: Vec<Descriptor>) -> Lowered {
+        Lowered {
+            stage,
+            key: StageKey { family, ordinal },
+            spirv: vec![],
+            workgroup: None,
+            wave: WaveModel::Subgroup,
+            required_subgroup_size: None,
+            descriptors,
+            push: PushLayout { dwords: 4, fields: vec![PushField { name: "user".into(), at: 0, dwords: 4 }] },
+            vertex_inputs: vec![],
+            vertex_fetches: vec![],
+            inputs: vec![],
+            outputs: vec![],
+            uses_lds_dwords: 0,
+            fingerprint: 0,
+            notes: vec![],
+            single_sample_contract: false,
+            requires_fragment_quad_control: false,
+        }
+    }
+
+    /// r55-n1 handoff item 3: a ShallowWaterSim graphics pass publishes engine table 1 only. Its block
+    /// (user dword 0) is read by the vertex stage as well as the pixel stage, so slot ownership must
+    /// follow the engine table index and the cooked field, never a VS=0 / PS=1 mapping.
+    #[test]
+    fn water_table_one_is_not_pixel_stage() {
+        let mut misses = Vec::new();
+        let mut ids = |class: u8, hash: u32| 4 * (1 + u16::from(class) + (hash & 0xFF) as u16);
+        let table = cook_side_record(1, 6, &side6(), &mut ids, &mut misses).expect("v39 side 6 cooks");
+        assert!(misses.is_empty());
+        let keys = table.keys.clone();
+        assert!(keys.iter().all(|k| k.stage == 1), "every key belongs to engine table 1: {keys:?}");
+        assert_eq!(
+            keys.iter().map(|k| (k.table, k.dword)).collect::<Vec<_>>(),
+            vec![(Table::A, 0), (Table::B, 2), (Table::F, 6), (Table::F, 7), (Table::F, 8)],
+            "cooked dwords are the engine table fields"
+        );
+
+        let user = PassUserData::from_link_bytes(V39_USER).expect("v39 layout");
+        assert_eq!(user.tables, [None, Some(0), None, None]);
+        assert_eq!(user.block_owner(0), Some(1));
+        assert_eq!(user.value_range, Some((2, 2)));
+
+        // VS reads the V# at field 0; PS reads the T# at field 2 and the F address at field 6.
+        let vs = lowered(Stage::Vertex, 0, 2607, vec![desc(0, DescKind::StorageBuffer, vec![], 0)]);
+        let image = DescKind::SampledImage { dim: sv_shader::ImageDim::D2, arrayed: false, ms: false, comp: sv_shader::Comp::Float };
+        let ps = lowered(Stage::Pixel, 1, 2919, vec![desc(0, image, vec![], 0x10), desc(1, DescKind::StorageBuffer, vec![(0x30, false)], 0)]);
+        let programs = [
+            StageProgram { flags: vk::ShaderStageFlags::VERTEX, lowered: &vs, vertex_tables: vec![], user_end: 4 },
+            StageProgram { flags: vk::ShaderStageFlags::FRAGMENT, lowered: &ps, vertex_tables: vec![], user_end: 4 },
+        ];
+        let bound = plan(&user, &keys, &programs).expect("table-1 block serves both stages");
+        let owner = |flags: vk::ShaderStageFlags| -> Vec<(Table, u16, u8)> {
+            bound.bindings.iter().filter(|b| b.stages.contains(flags)).filter_map(|b| b.slot).map(|k| (k.table, k.dword, k.stage)).collect()
+        };
+        assert_eq!(owner(vk::ShaderStageFlags::VERTEX), vec![(Table::A, 0, 1)], "the vertex stage is served by engine table 1");
+        assert_eq!(owner(vk::ShaderStageFlags::FRAGMENT), vec![(Table::B, 2, 1), (Table::F, 6, 1)]);
+        assert!(bound.owner_claims.is_empty(), "{:?}", bound.owner_claims);
+
+        // The scalar range is value data with no pointer producer: it refuses until 00920E20 publishes.
+        let mut values = bound.value_dwords.clone();
+        values.sort_by_key(|&(f, d)| (f.as_raw(), d));
+        assert_eq!(values, vec![(vk::ShaderStageFlags::VERTEX, 2), (vk::ShaderStageFlags::VERTEX, 3), (vk::ShaderStageFlags::FRAGMENT, 2), (vk::ShaderStageFlags::FRAGMENT, 3)]);
+        assert!(bound.push(|_, _| None).is_err(), "unpublished scalars refuse before a pipeline is built");
+        let published = bound.push(|_, d| (d >= 2).then(|| 0x100 + u32::from(d))).expect("published scalars");
+        for (_, offset, bytes) in &published {
+            assert_eq!(bytes.len(), 16, "stage block at {offset}");
+            assert_eq!(&bytes[..8], &[0; 8], "table pointer dwords are not values");
+            assert_eq!(&bytes[8..], &[0x02, 0x01, 0, 0, 0x03, 0x01, 0, 0]);
+        }
+
+        // A hardcoded VS=0 / PS=1 relabel leaves the vertex stage's block without an engine table:
+        // the binder must refuse, not bind a neighbouring entry.
+        let relabeled: Vec<SlotKey> = keys.iter().map(|k| SlotKey { stage: 0, ..*k }).collect();
+        assert!(plan(&user, &relabeled, &programs).is_err());
+    }
 }

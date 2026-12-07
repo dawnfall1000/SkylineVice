@@ -53,12 +53,55 @@ def elf_bytes(data, va, n):
     raise ValueError(f'not file-backed: {va:#x}')
 
 
+def check_prerender_owner(elf):
+    pairs = (
+        (0x029A2C50, 0x029A2C82, 0x0CDC69F0),
+        (0x029A2CB6, 0x029A2CDA, 0x0CDC6A00),
+        (0x029A2D0E, 0x029A2D32, 0x0CDC6A10),
+        (0x029A2D66, 0x029A2D8A, 0x0CDC6A20),
+        (0x029A2DC4, 0x029A2DE8, 0x0CDC6A30),
+        (0x029A2E1C, 0x029A2E40, 0x0CDC6A70),
+        (0x029A2EAE, 0x029A2ED2, 0x0CDC6A40),
+        (0x029A2F06, 0x029A2F2A, 0x0CDC6A60),
+        (0x029A2F5E, 0x029A2F83, 0x0CDC6A50),
+        (0x025D56A2, 0x025D56CD, None),
+        (0x025D56FD, 0x025D571B, None),
+        (0x025D574B, 0x025D5769, None),
+    )
+    for root, raw, cell in pairs:
+        for ret, target in ((root, mod.ROOT), (raw, mod.RAW)):
+            call = elf_bytes(elf, ret - 5, 5)
+            assert call[0] == 0xE8 and ret + struct.unpack_from('<i', call, 1)[0] == target
+        assert elf_bytes(elf, root, 4) == bytes.fromhex('4883c420')
+        if cell is not None:
+            view_store = raw if raw != 0x029A2F83 else 0x029A2F8A
+            for at, target in ((root + 4, cell), (view_store, cell + 8)):
+                store = elf_bytes(elf, at, 7)
+                assert store[:3] == bytes.fromhex('488905')
+                assert at + 7 + struct.unpack_from('<i', store, 3)[0] == target
+    for ret in (0x029A2FA3, 0x029A2FB4):
+        call = elf_bytes(elf, ret - 5, 5)
+        assert call[0] == 0xE8 and ret + struct.unpack_from('<i', call, 1)[0] == 0x025D5650
+
+    base = 0x20000000
+    code = bytes(mod.prerender_thunk(base, 0x30000000))
+    assert bytes.fromhex('4883ec1048892c2448895c24084889e2') in code
+    for rejoin in (0x025D5B25, 0x025D5AFA, 0x025D5BB0, 0x025D5BBF):
+        jumps = [i for i in range(len(code) - 4) if code[i] == 0xe9
+                 and base + i + 5 + struct.unpack_from('<i', code, i + 1)[0] == mod._pe(rejoin)]
+        assert len(jumps) == 1, hex(rejoin)
+        if rejoin == 0x025D5B25:
+            assert code[jumps[0] - 5:jumps[0]] == bytes.fromhex(mod.PRERENDER_WINDOW)
+    assert code.endswith(bytes.fromhex('0f0b'))
+
+
 def check_windows(elf_path, pe_paths):
     windows = (*mod.WINDOWS, (mod.RAW, mod.PROLOGUE))
     with elf_path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as elf:
         for va, hex_bytes in windows:
             expected = bytes.fromhex(hex_bytes)
             assert elf_bytes(elf, va, len(expected)) == expected, hex(va)
+        check_prerender_owner(elf)
     for path in pe_paths:
         with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             for va, hex_bytes in windows:

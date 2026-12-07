@@ -222,6 +222,12 @@ pub enum BindingDetail {
     /// Plain read-only SSBO: a u32 live entry count followed by one native u32 stride (bytes)
     /// per live entry of `array_binding` in the same set.
     RuntimeBufferStrides { array_binding: u32 },
+    /// A read-only native texel view per V# slot. Views implement the original X selector,
+    /// format conversion, stride and element bounds; no console descriptor bytes are uploaded.
+    /// Requires runtimeDescriptorArray and shaderUniformTexelBufferArrayNonUniformIndexing.
+    RuntimeUniformTexelArray { entry_bytes: u32 },
+    /// One u32 live-slot count. Slot 0 must have a valid view even when count is zero.
+    RuntimeUniformTexelCount { array_binding: u32 },
     /// A sampled-image descriptor array backed by engine image views, ordered by T# slot.
     /// Requires runtimeDescriptorArray and shaderSampledImageArrayNonUniformIndexing.
     RuntimeSampledImageArray { entry_bytes: u32 },
@@ -330,11 +336,53 @@ impl Lowered {
         Ok(())
     }
 
+    /// r63 mem: the module samples with implicit LOD in a compute stage (`DerivativeGroupLinearKHR`); the device
+    /// must enable `VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR::computeDerivativeGroupLinear`
+    /// (VK_KHR_compute_shader_derivatives, or the identical NV feature).
+    pub fn requires_compute_derivative_group_linear(&self) -> bool {
+        self.has_capability(crate::builder::cap::COMPUTE_DERIVATIVE_GROUP_LINEAR_KHR)
+    }
+
+    pub fn requires_fragment_pixel_interlock(&self) -> bool {
+        self.has_capability(crate::interlock::PIXEL_CAP)
+    }
+
+    pub fn requires_explicit_gather_lod(&self) -> bool {
+        self.has_capability(crate::builder::cap::IMAGE_GATHER_BIAS_LOD_AMD)
+    }
+
+    fn has_capability(&self, capability: u32) -> bool {
+        let mut at = 5;
+        while at < self.spirv.len() {
+            let (n, opc) = ((self.spirv[at] >> 16) as usize, self.spirv[at] & 0xffff);
+            if n == 0 || opc != 17 {
+                break; // OpCapability instructions lead the module
+            }
+            if self.spirv.get(at + 1) == Some(&capability) {
+                return true;
+            }
+            at += n;
+        }
+        false
+    }
+
+    /// Check the enabled device feature before creating a compute pipeline from this module.
+    pub fn check_compute_derivatives(&self, compute_derivative_group_linear: bool) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.requires_compute_derivative_group_linear() || compute_derivative_group_linear,
+            "{}: implicit-LOD compute sampling requires computeDerivativeGroupLinear (VK_KHR_compute_shader_derivatives)",
+            self.key,
+        );
+        Ok(())
+    }
+
     /// Host bind check for the r49-p3 contract: a variant lowered with `Options::single_sample_adjust_ballot` that
     /// erased an adjust ballot (`single_sample_contract`) may only be bound to a pipeline whose
     /// `rasterizationSamples` is 1 (SampleId == 0, so the erased `SampleId & 1` quad ballot is 0). Call it where the
     /// host builds the graphics pipeline from this module, with the pipeline's sample count.
     pub fn check_rasterization_samples(&self, samples: u32) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.requires_fragment_pixel_interlock() || samples == 1,
+            "{}: ordered-pixel retail UAV path has only a single-sample contract", self.key);
         anyhow::ensure!(
             !self.single_sample_contract || samples == 1,
             "{}: {} (pipeline has {samples} rasterization samples)",

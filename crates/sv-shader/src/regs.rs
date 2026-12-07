@@ -473,6 +473,18 @@ pub fn access(i: &Inst) -> Option<Access> {
             a.s(126, 2);
             mimg_vgprs(&mut a, i, &img);
         }
+        Enc::DS if matches!(n, "ds_write_b32" | "ds_read_b32") => {
+            // r66 mesh: the single-dword forms touch exactly one address and one data/destination VGPR
+            // (the blanket arm below reads two registers per field, which hides real entry-register proofs).
+            a.s(124, 1);
+            a.s(126, 2);
+            a.v(w1 & 0xff, 1);
+            if n == "ds_write_b32" {
+                a.v(w1 >> 8 & 0xff, 1);
+            } else {
+                a.vw(w1 >> 24 & 0xff, 1);
+            }
+        }
         Enc::DS => {
             a.s(124, 1);
             a.s(126, 2);

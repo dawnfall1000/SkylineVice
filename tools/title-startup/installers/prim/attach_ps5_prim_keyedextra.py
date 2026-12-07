@@ -36,6 +36,8 @@ ANCHORS = (
     (0x0386894B, "e830b88600"),                               # 03868860 -> 040D4180
     (0x085154BB, "e8303aa500"), (0x0851551A, "e8e139a500"),
     (0x0851556F, "e87c39a500"), (0x085155CE, "e82d39a500"),   # console size/fuse imports
+    # w2-18: the previous trail-map wrapper is a distinct, stock CPU planner arm.
+    (0x0386890D, "e86eb88600"),  # same 040D4180 primitive with non-null prior
 )
 
 

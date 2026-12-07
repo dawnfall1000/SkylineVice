@@ -8,4 +8,6 @@ sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .elsif (@$t19 = 2) {gn}
 sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .else {q}" 0xc0000096
 sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .else {q}" -c2 "r @$t19=0;dx @$ps5Survey(1);.if (@$t19 = 1) {gh} .else {q}" 0xc0000409
 sxe -c "r @$t19=0;dx @$ps5Survey(0);.if (@$t19 = 1) {gh} .else {q}" bpe
+$$ Guard-page touches (null-sink PAGE_GUARD ranges) pass silently to the title VEH.
+sxi -c2 "r @$t19=0;dx @$ps5Survey(1);q" gp
 dx @$ps5SurveyReady(@$tpid)

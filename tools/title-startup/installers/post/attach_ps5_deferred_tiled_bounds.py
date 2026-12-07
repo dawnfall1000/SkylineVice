@@ -1,24 +1,55 @@
-"""Opt-in checked cut for deferred_tiled 1/3, not the enclosing job.
+"""Checked cuts for deferred_tiled 1/3 (CS 5-278) and its selected alias.
 
-Do not arm until the earlier selected alias barriers and later users are
-lowered. Stock CPU formatting at 062F9B7E is outside this cut. Native success
-records the write and buffer dependency, then rejoins after the legacy
-compute command/budget checks/console barrier (062F9DD1).
+One native owner serves every in-job reader of job+108 inside 062F6D30:
+
+- 062F89AD publishes AD30[dword 0B9AAE58] into job+108. Selector 0 with a
+  native owner publishes the null guest cell (replayed load); otherwise stock.
+  Replaces the mode-two index-18 read check at this site.
+- 062F8A5E first whole-range 0x85 access of job+108; native rejoin 062F8AA6.
+- 062F9B83 nonzero dispatch after the stock CPU formatting at 062F9B7E;
+  native rejoin 062F9DD1 after the legacy compute command, budget checks and
+  console barrier. Replaces the deferred_tiled consumer guard at this site.
+- 062F9D8D shared tail (zero count from 062F9B54 and the stock nonzero paths
+  062F9D4E/062F9D87/062FB82D); native rejoin 062F9DD1 without a dispatch.
+
+Every cut replays stock on 0, rejoins on 1 and traps on anything else. Run
+before the mode-two and deferred_tiled_cpu installers, and pass SITES to them
+as their exclusion set.
 """
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-EXPORTS = (b"skylinevice_dispatch_tiled_screen_bounds",)
+PUBLISH = b"skylinevice_publish_tiled_bounds_alias"
+RANGE = b"skylinevice_tiled_bounds_range"
+DISPATCH = b"skylinevice_dispatch_tiled_screen_bounds"
+EXPORTS = (DISPATCH, PUBLISH, RANGE)
+
 SITE = 0x062F9B83
 STOCK = "488b05fe5e0f05"
 REJOIN = 0x062F9DD1
+ALIAS_SITE = 0x062F89AD
+ALIAS_STOCK = "488b0cca488b1558216b05"  # load AD30[rcx]; load 0B9AAB10
+FIRST_RANGE = 0x062F8A5E
+FIRST_RANGE_REJOIN = 0x062F8AA6
+TAIL = 0x062F9D8D
+JOB_ALIAS_LOAD = "488b8308010000"  # mov rax, [rbx+108]
+SITES = (ALIAS_SITE, FIRST_RANGE, SITE, TAIL)
+
 ANCHORS = (
+    (0x062F8979, "488d15b0236b05"),  # rdx = &0B9AAD30
+    (0x062F8999, "8b0db9246b05"),  # ecx = dword 0B9AAE58
+    (0x062F89C6, "48898b08010000"),  # job+108 = selected alias
+    (0x062F8A65, "488b50084885d27438"),  # backing test -> 062F8AA6
+    (0x062F8AA1, "e8ea6df4f9"),  # 0x85 call, returns to 062F8AA6
     (0x062F9B54, "837b28004c8b6b080f842b0200004c8b7328"),
     (0x062F9B7E, "e8ddfe5dfa"),
     (0x062F9CF6, "488b8b08010000"),
     (0x062F9D39, "e8426e62fa"),
+    (0x062F9D4E, "753d"),  # header bypass -> tail
+    (0x062F9D94, "488b50084885d27434"),  # backing test -> 062F9DD1
     (0x062F9DCC, "e8bf5af4f9"),
     (REJOIN, "448a3df55c0f05"),
+    (0x062FB82D, "e95be5ffff"),  # budget flush -> tail
 )
 
 
@@ -26,24 +57,59 @@ def install_tiled_screen_bounds(scene_code, scene_code_rva, export_iat_rva,
                                 app_retarget, read_bytes, *, enable=False):
     if not enable:
         return
-    for site, hexbytes in ANCHORS:
+    for site, hexbytes in ANCHORS + ((ALIAS_SITE, ALIAS_STOCK), (FIRST_RANGE, JOB_ALIAS_LOAD),
+                                     (SITE, STOCK), (TAIL, JOB_ALIAS_LOAD)):
         expected = bytes.fromhex(hexbytes)
         if read_bytes(_pe(site), len(expected)) != expected:
             raise ValueError(f"deferred tiled bounds anchor drift at ELF {site:#x}")
-    base = scene_code_rva + len(scene_code)
-    t = _Thunk(base, _pe(SITE), STOCK, {"dispatch": export_iat_rva(EXPORTS[0])})
-    # SysV (image, job RBX, ctx R13, count R14D).
-    t.emit("4889de4c89ea4489f1")
-    t.image()
-    t.call("dispatch")
-    t.emit("83f801")
-    t.rel("0f87", "reject")
-    t.rel("0f82", "stock")
-    t.restore()
-    t.resume(REJOIN)
-    t.at("stock")
-    t.restore()
-    t.replay(3, 7)
-    code = t.finish()
-    app_retarget(_pe(SITE), STOCK, base, b"\xe9")
-    scene_code.extend(code)
+    iats = {key: export_iat_rva(name) for key, name in
+            (("publish", PUBLISH), ("range", RANGE), ("dispatch", DISPATCH))}
+
+    def install_tiled_bounds_site(site, stock, build):
+        base = scene_code_rva + len(scene_code)
+        t = _Thunk(base, _pe(site), stock, iats)
+        build(t)
+        code = t.finish()
+        app_retarget(_pe(site), stock, base, b"\xe9")
+        scene_code.extend(code)
+
+    def outcome(t, rejoin, replay):
+        t.emit("83f801")
+        t.rel("0f87", "reject")
+        t.rel("0f82", "stock")
+        t.restore()
+        if rejoin is None:
+            t.replay(*replay)  # Native publication still performs the load.
+        else:
+            t.resume(rejoin)
+        t.at("stock")
+        t.restore()
+        t.replay(*replay)
+
+    def publish(t):
+        t.emit("89ce")  # ESI = selector (RCX zero-extended dword).
+        t.image()
+        t.call("publish")
+        outcome(t, None, (7, 11))
+
+    def alias_range(site, rejoin):
+        def build(t):
+            # SysV (image, job RBX, ctx R13, site).
+            t.emit("4889de4c89ea")
+            t.emit(b"\xb9" + site.to_bytes(4, "little"))
+            t.image()
+            t.call("range")
+            outcome(t, rejoin, ())
+        return build
+
+    def dispatch(t):
+        # SysV (image, job RBX, ctx R13, count R14D).
+        t.emit("4889de4c89ea4489f1")
+        t.image()
+        t.call("dispatch")
+        outcome(t, REJOIN, (3, 7))
+
+    install_tiled_bounds_site(ALIAS_SITE, ALIAS_STOCK, publish)
+    install_tiled_bounds_site(FIRST_RANGE, JOB_ALIAS_LOAD, alias_range(FIRST_RANGE, FIRST_RANGE_REJOIN))
+    install_tiled_bounds_site(SITE, STOCK, dispatch)
+    install_tiled_bounds_site(TAIL, JOB_ALIAS_LOAD, alias_range(TAIL, REJOIN))

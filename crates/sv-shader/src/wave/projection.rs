@@ -49,6 +49,8 @@ pub(super) fn mask_producer(i: &Inst) -> bool {
                 | "v_subrev_co_u32"
                 | "v_subb_co_u32"
                 | "v_addc_u32"
+                | "v_mad_u64_u32"
+                | "v_subrev_co_ci_u32"
                 | "v_subb_u32"
         )
 }
@@ -108,8 +110,35 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
     });
     // The title's helper inputs must come from the rasterizer or from code
     // inside the WQM region, not from stale predicated VGPR definitions.
+    // r65-wave: with whole-quad-to-the-end (no restore), an exact-only pre-WQM MRT color export and the exact-only
+    // VALU writes feeding it are admitted when every VGPR they write is fully redefined under the whole-quad EXEC
+    // before its first read (`pre_wqm_dead_for_helpers`): helper invocations then never observe the stale value, and
+    // the export publishes under the entry mask (a helper's bit is 0).
+    let to_end = later.is_empty() && restore.is_none();
+    let exact_only_prefix = |i: &Inst| -> bool {
+        if !to_end {
+            return false;
+        }
+        let Some(a) = access(i) else { return false };
+        if a.writes_s(EXEC) || a.writes_s(EXEC + 1) || a.swrite != 0 {
+            return false;
+        }
+        if i.enc == Enc::EXP {
+            // MRT color export only, and the program has no second export after the expansion
+            return (i.w[0] >> 4) & 0x3f < 8 && !ins[expand + 1..].iter().any(|x| x.enc == Enc::EXP);
+        }
+        matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3)
+            && !i.name.starts_with("v_cmp")
+            && !i.name.contains("interp")
+            && !exchange(i)
+            && !matches!(i.name, "v_readlane_b32" | "v_readfirstlane_b32" | "v_writelane_b32")
+            && (0..256u32).all(|r| !a.writes_v(r) || pre_wqm_dead_for_helpers(ins, expand, r))
+    };
     if ins[..expand].iter().any(|i| {
         let null_export = i.enc == Enc::EXP && i.w[0] & 0xf == 0 && (i.w[0] >> 4) & 0x3f == 9;
+        if exact_only_prefix(i) {
+            return false;
+        }
         // constant-lane scalar spills move one SGPR, ignore EXEC and write no VGPR lane the region reads (r38-e1)
         let scalar_spill = exchange(i) && spill_slot(i, false).is_some();
         !(null_export
@@ -147,6 +176,25 @@ fn fragment_wqm(stage: Stage, ins: &[Inst]) -> Option<Wqm> {
         restore,
         saved,
     })
+}
+
+/// r65-wave: VGPR `r`, written under the entry (exact) EXEC before `s_wqm_b64`, is dead for helper lanes: along the
+/// straight-line code after the expansion (up to the first branch, EXEC write or further expansion, i.e. while EXEC
+/// is the whole-quad mask) its first access is a full write, never a read.
+fn pre_wqm_dead_for_helpers(ins: &[Inst], expand: usize, r: u32) -> bool {
+    for i in &ins[expand + 1..] {
+        let Some(a) = access(i) else { return false };
+        if a.reads_v(r) {
+            return false;
+        }
+        if a.writes_v(r) {
+            return true;
+        }
+        if i.name.starts_with("s_cbranch") || i.name == "s_branch" || a.writes_s(EXEC) || a.writes_s(EXEC + 1) || i.name.starts_with("v_cmpx") || i.name == "s_wqm_b64" {
+            return false;
+        }
+    }
+    false
 }
 
 /// DPP16 quad permutation with full row/bank masks in a fragment shader: every invocation of the Vulkan quad (helpers
@@ -443,6 +491,21 @@ mod tests {
     }
 
     #[test]
+    fn fragment_wqm_admits_exact_only_prefix_dead_for_helpers() {
+        // r65-wave (trailmap PS 1-6362 shape): v_mov v4, 0 under the entry EXEC, then s_mov s2, exec; s_wqm exec.
+        let (pre, save, expand, end) = (0x7e08_0280, 0xbe82_047e, 0xbefe_0a7e, 0xbf81_0000);
+        let redefine = 0x7e08_02f2; // v_mov_b32 v4, 1.0 under the whole-quad EXEC
+        let read = 0x060a_0904; // v_add_f32 v5, v4, v4
+        let plan = prove_shape(Stage::Pixel, false, &shape(&[pre, save, expand, redefine, read, end]))
+            .expect("v4 is fully redefined before its first read");
+        assert_eq!(plan.wqm.map(|w| (w.expand, w.restore)), Some((2, 2)));
+        // a helper lane would read the stale exact-only v4
+        assert!(prove_shape(Stage::Pixel, false, &shape(&[pre, save, expand, read, redefine, end])).is_none());
+        // never redefined at all
+        assert!(prove_shape(Stage::Pixel, false, &shape(&[pre, save, expand, end])).is_none());
+    }
+
+    #[test]
     fn nested_strict_wqm_of_the_whole_quad_exec_is_an_identity() {
         // r49-p1 (Scaleform BlurFilters PS 1-29 / AnimImgFilter 1-3 shape): s_mov_b64 s[4:5], exec;
         // s_wqm_b64 exec, exec; s_mov_b64 vcc, exec; s_wqm_b64 exec, exec; s_mov_b64 exec, vcc;
@@ -461,6 +524,32 @@ mod tests {
         let mut input = StageInput::new(StageKey::default(), Stage::Pixel, &code);
         input.shader_registers.extend([(0x1b3, 0), (0x1b4, 0)]);
         crate::lower(&input, &Options::default())
+    }
+
+    #[test]
+    fn fragment_wqm_erases_only_proven_zero_mask_kill_before_restore() {
+        let mut words = [
+            0xbe84_047e, 0xbefe_0a7e, // save EXEC; expand entry quads
+            0x7d84_0081, 0x8a84_6a04, // compare; exact &= ~VCC
+            0xbf84_0004, // branch on zero exact mask to the null export
+            0xbefe_0404, 0xf800_1890, 0, 0xbf81_0000, // restore, exp null done vm, end
+            0xbefe_0480, 0xf800_1890, 0, 0xbf81_0000, // kill tail: exec=0, exp null done vm, end
+        ];
+        let proj = prove_shape_why(Stage::Pixel, false, &shape(&words), false)
+            .unwrap_or_else(|(_, reason)| panic!("{reason}"));
+        assert_eq!(proj.wqm.unwrap().restore, 5);
+        let plan = proj.exec.unwrap();
+        assert!(plan.kill_exits.contains(&4) && !plan.preds.contains_key(&4));
+        pixel(&words).expect("kill test cannot introduce a native branch through WQM");
+
+        let mut no_coverage = words;
+        no_coverage[6] &= !0x1000; // the continuation no longer updates valid-mask coverage
+        let reason = prove_shape_why(Stage::Pixel, false, &shape(&no_coverage), false).err().unwrap().1;
+        assert!(reason.contains("terminal VM export"), "{reason}");
+
+        words[3] = 0x8aea_6a04; // put exact & ~VCC in VCC; restore the *unfiltered* exact mask
+        let reason = prove_shape_why(Stage::Pixel, false, &shape(&words), false).err().unwrap().1;
+        assert!(reason.contains("kill exit"), "{reason}");
     }
 
     #[test]

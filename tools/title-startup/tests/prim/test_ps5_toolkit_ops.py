@@ -80,7 +80,8 @@ def preflight():
             scene, patches = bytearray(), []
             iat = lambda name: 0x30000000 + 8 * list(mod.EXPORTS).index(name)
             n = mod.install_toolkit_ops(scene, 0x20000000, iat, lambda *p: patches.append(p), read)
-            assert n == 1 and len(patches) == 1 and patches[0][0] == PE(mod.DRAW)
+            assert n == len(mod.WINDOWS)
+            assert [p[0] for p in patches] == [PE(site) for site, _ in mod.WINDOWS]
             for wrong, raw in mod.WINDOWS + mod.ANCHORS:
                 def corrupt(r, k, wrong=wrong):
                     data = bytearray(read(r, k))
@@ -232,7 +233,7 @@ def run_thunks(dll_path):
         exp = bytes.fromhex(original)
         assert C.string_at(base + site, len(exp)) == exp
         put(site, (opcode + I32.pack(target - site - 5)).ljust(len(exp), b'\x90'))
-    assert mod.install_toolkit_ops(scene, SCENE, lambda n: IAT, retarget, read) == 1
+    assert mod.install_toolkit_ops(scene, SCENE, lambda n: IAT, retarget, read) == len(mod.WINDOWS)
     put(SCENE, scene)
     CELLS = DATA + 0x30000
     # stock body after the 8-byte prologue: record rdi, rsi, rdx, rcx; pop r14 r15 rbp; ret

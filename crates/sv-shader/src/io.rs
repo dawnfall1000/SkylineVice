@@ -52,15 +52,15 @@ pub fn retail_wave32(
 }
 
 #[derive(Clone, Copy)]
-struct Export {
-    target: u32,
-    mask: u32,
-    compressed: bool,
-    valid_mask: bool,
-    src: [u32; 4],
+pub(crate) struct Export {
+    pub(crate) target: u32,
+    pub(crate) mask: u32,
+    pub(crate) compressed: bool,
+    pub(crate) valid_mask: bool,
+    pub(crate) src: [u32; 4],
 }
 
-fn export(i: &Inst) -> Export {
+pub(crate) fn export(i: &Inst) -> Export {
     let [a, b, _, _, _] = i.w;
     Export {
         target: a >> 4 & 63,
@@ -108,16 +108,46 @@ pub(crate) fn location_var(cx: &mut Ctx<'_>, storage: u32, slot: IoSlot, ty: u32
     id
 }
 
-fn param_slot(input: &StageInput, target: u32) -> Result<IoSlot> {
-    let mut matching = input.outputs.iter().filter(|w| (*w >> 8) & 255 == target);
-    let word = *matching
-        .next()
+pub(crate) fn param_slot(input: &StageInput, target: u32) -> Result<IoSlot> {
+    let all: Vec<u32> = input.outputs.iter().copied().filter(|w| (*w >> 8) & 255 == target).collect();
+    let word = *all
+        .first()
         .ok_or_else(|| anyhow::anyhow!("no FXDB semantic for PARAM{target}"))?;
     ensure!(
-        matching.next().is_none() && word >> 16 == 0,
-        "ambiguous or flagged PARAM{target} semantic"
+        all.len() == 1 && word >> 16 == 0,
+        "ambiguous or flagged PARAM{target} semantic (FXDB words {:x?})",
+        all
     );
     Ok(slot(location(word), 4, None))
+}
+
+/// FXDB output/input flag word bits 20-21 = `is_f16` = 3: the PARAM channel dwords hold two packed binary16
+/// values (low half = first, high half = second; the VS builds them with `v_cvt_pkrtz_f16_f32`) and the PS reads
+/// each half through `v_interp_p1ll_f16`/`v_interp_p2_f16` (rope_standard VS 2562 PARAM4 + PS 2882, FXDB
+/// `0x300404` / `0x300004`). Natively each half is one f32 varying.
+pub(crate) const F16_PAIR_FLAG: u32 = 0x30;
+
+/// Locations of the low-half and high-half varyings of an `is_f16` semantic. Both stages derive them from the
+/// semantic location alone, so a standalone VS and its PS agree. The high varying toggles location bit 3 (it
+/// stays inside the 16 vec4 locations Vulkan guarantees); each stage refuses when its own interface already
+/// uses that location.
+pub(crate) fn f16_locations(location: u32) -> Result<(u32, u32)> {
+    ensure!(location < 16, "is_f16 PARAM location {location} is outside the 16 guaranteed vec4 locations");
+    Ok((location, location ^ 8))
+}
+
+fn f16_param(input: &StageInput, target: u32) -> Result<Option<(IoSlot, IoSlot)>> {
+    let all: Vec<u32> = input.outputs.iter().copied().filter(|w| (*w >> 8) & 255 == target).collect();
+    let [word] = all[..] else { return Ok(None) };
+    if word >> 16 != F16_PAIR_FLAG {
+        return Ok(None);
+    }
+    let (lo, hi) = f16_locations(location(word))?;
+    ensure!(
+        !input.outputs.iter().any(|w| *w != word && location(*w) == hi),
+        "is_f16 PARAM{target} high-half location {hi} is already used by another output"
+    );
+    Ok(Some((slot(lo, 4, None), slot(hi, 4, None))))
 }
 
 pub(crate) fn pixel_enable(input: &StageInput) -> Result<u32> {
@@ -152,46 +182,65 @@ pub(crate) fn param(i: &Inst) -> Param {
     }
 }
 
+// Only plain FLAT/GLOBAL loads have an exact footprint here; the general
+// register model has no VDST write set for the other FLAT or DS forms.
+pub(crate) fn interpolation_access(i: &Inst) -> Option<crate::regs::Access> {
+    match i.enc {
+        Enc::FLAT => crate::vs_inputs::plain_flat_load_access(i),
+        Enc::DS => None,
+        _ => crate::regs::access(i),
+    }
+}
+
 /// The two hardware FMA phases fold to one SPIR-V Input load only if the intermediate (`p.dst` between P1 and P2)
-/// is unobservable and both phases see the same EXEC. Walk from the phase toward its partner across the straight-line
-/// code between them: every skipped instruction must be modelled by `regs`, must neither read nor write `p.dst`, and
-/// must not write EXEC. Independent VINTRPs (other dst) and unrelated ALU/memory work interleave freely, as the
-/// Scaleform shaders do. Any branch landing between the phases is refused.
+/// is unobservable and both phases see the same EXEC and parameter-cache base. Walk from the phase toward its
+/// partner across straight-line code: skipped instructions must neither read nor write `p.dst` or clobber P2's
+/// barycentric source. Independent interpolation and ALU/memory work can interleave. Any branch landing between
+/// the phases is refused.
 fn interpolation_pair(prog: &Program, idx: usize, p1: bool) -> bool {
-    use crate::regs;
+    use crate::decode::M0;
     let p = param(&prog.ins[idx]);
     let same = |q: Param| p.dst == q.dst && p.channel == q.channel && p.attr == q.attr;
     let partner = if p1 { "v_interp_p2_f32" } else { "v_interp_p1_f32" };
-    let order: Vec<usize> = if p1 {
-        (idx + 1..prog.ins.len()).collect()
-    } else {
-        (0..idx).rev().collect()
-    };
+    let (begin, end) = if p1 { (idx + 1, prog.ins.len()) } else { (0, idx) };
+    let mut steps = begin..end;
     let mut found = None;
-    for j in order {
+    while let Some(j) = if p1 { steps.next() } else { steps.next_back() } {
         let i = &prog.ins[j];
-        if i.enc == Enc::VINTRP {
-            let q = param(i);
-            if i.name == partner && same(q) {
-                found = Some(j);
-                break;
-            }
-            // VINTRP reads its destination in P2 and writes it in both phases.
-            if q.dst == p.dst {
-                return false;
-            }
-            continue;
+        if i.enc == Enc::VINTRP && i.name == partner && same(param(i)) {
+            found = Some(j);
+            break;
         }
-        let Some(a) = regs::access(i) else { return false };
-        if a.reads_v(p.dst) || a.writes_v(p.dst) || a.writes_s(126) || a.writes_s(127) {
+        if i.enc == Enc::SOPP
+            && (matches!(i.name, "s_endpgm" | "s_trap" | "s_branch") || i.name.starts_with("s_cbranch"))
+        {
             return false;
         }
-        if i.enc == Enc::SOPP && (i.name == "s_endpgm" || i.name == "s_branch" || i.name.starts_with("s_cbranch")) {
+        let Some(a) = interpolation_access(i) else { return false };
+        // regs::Access::swrite describes *full* writes, not conditional writes.
+        let conditional_special_write = matches!(i.enc, Enc::SOP1 | Enc::SOPK)
+            && i.name.starts_with("s_cmov")
+            && matches!(i.sdst7(), M0 | 126 | 127);
+        if a.reads_v(p.dst) || a.writes_v(p.dst) || a.writes_s(M0)
+            || a.writes_s(126) || a.writes_s(127) || conditional_special_write
+        {
             return false;
         }
     }
     let Some(j) = found else { return false };
     let (a, b) = if p1 { (idx, j) } else { (j, idx) };
+    let j_src = param(&prog.ins[b]).src;
+    // A non-VINTRP read can describe the old destination of a partial
+    // write. Until that is modelled separately, refuse it here too.
+    if p.dst == j_src
+        || prog.ins[a + 1..b].iter().any(|i| {
+            interpolation_access(i).is_none_or(|access| {
+                access.writes_v(j_src) || (i.enc != Enc::VINTRP && access.reads_v(j_src))
+            })
+        })
+    {
+        return false;
+    }
     let begin = prog.ins[a].pc;
     let end = prog.ins[b].pc;
     !prog.ins.iter().any(|i| {
@@ -200,6 +249,9 @@ fn interpolation_pair(prog: &Program, idx: usize, p1: bool) -> bool {
             && (begin < i.branch_target() && i.branch_target() <= end)
     })
 }
+
+pub(crate) const CENTER_CONTRACT: &str = "perspective-center requires the native rasterizer to evaluate this \
+    undecorated input at pixel center; Vulkan does not guarantee that location";
 
 fn pixel_param(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
     if i.name == "v_interp_mov_f32" {
@@ -239,6 +291,9 @@ fn pixel_param(cx: &mut Ctx, idx: usize, i: &Inst) -> Result<()> {
         return Err(cx.unsupported(idx, "ambiguous or flagged interpolant"));
     }
     if !p1 {
+        if !cx.notes.iter().any(|note| note == CENTER_CONTRACT) {
+            cx.note(CENTER_CONTRACT);
+        }
         let ty = cx.b.vec(cx.b.t_f32, 4);
         let ptr = location_var(cx, INPUT, slot(location(word), 4, None), ty);
         let vec = cx.b.emit(LOAD, ty, &[ptr]);
@@ -339,10 +394,50 @@ fn output_vec(cx: &mut Ctx, e: Export, slot: IoSlot, builtin: Option<u32>, packi
     })
 }
 
+/// Unpack an `is_f16` PARAM export: channel `c`'s low half goes to component `c` of `lo`, its high half to
+/// component `c` of `hi` (exact binary16 -> f32 conversions).
+fn output_vec_f16(cx: &mut Ctx, e: Export, lo: IoSlot, hi: IoSlot) -> Result<()> {
+    let f = cx.b.t_f32;
+    let vec = cx.b.vec(f, 4);
+    let lo_var = location_var(cx, OUTPUT, lo, vec);
+    let hi_var = location_var(cx, OUTPUT, hi, vec);
+    cx.if_active(|cx| {
+        for c in 0..4 {
+            if e.mask & (1 << c) == 0 {
+                continue;
+            }
+            let word = cx.v(e.src[c]);
+            let sixteen = cx.b.ku(16);
+            let high = crate::sem::Be::shr(&mut cx.b, word, sixteen);
+            for (var, half) in [(lo_var, word), (hi_var, high)] {
+                let bits = crate::sem::f16_to_f32(&mut cx.b, half);
+                let v = cx.b.tf(bits);
+                let idx = cx.b.ku(c as u32);
+                let pty = cx.b.ptr(OUTPUT, f);
+                let ptr = cx.b.emit(ACCESS_CHAIN, pty, &[var, idx]);
+                cx.b.emit_void(STORE, &[ptr, v]);
+            }
+        }
+        Ok(())
+    })
+}
+
 fn vertex_export(cx: &mut Ctx, idx: usize, e: Export) -> Result<()> {
     match e.target {
         12 if !e.compressed && e.mask == 15 => {
             output_vec(cx, e, slot(0, 4, Some("Position")), Some(0), Packing::Raw)
+        }
+        32..=63 if !e.compressed && e.mask != 0 && f16_param(cx.input, e.target - 32).is_ok_and(|p| p.is_some()) => {
+            let (lo, hi) = f16_param(cx.input, e.target - 32)
+                .ok()
+                .flatten()
+                .ok_or_else(|| cx.unsupported(idx, "is_f16 PARAM slot"))?;
+            ensure!(
+                crate::varying_link::mirror(cx, lo.semantic).is_none(),
+                "PARAM{} is_f16 semantic is also read flat (P0)",
+                e.target - 32
+            );
+            output_vec_f16(cx, e, lo, hi)
         }
         32..=63 if !e.compressed && e.mask != 0 => {
             let s = param_slot(cx.input, e.target - 32)
@@ -589,6 +684,8 @@ impl InstLower for Io {
         match i.enc {
             Enc::VINTRP => pixel_param(cx, idx, i),
             Enc::EXP if cx.input.stage == Stage::Pixel => pixel_export(cx, idx, export(i)),
+            // r66: fast-launch NGG mesh stage (derived compute-shaped input); the prim export is claimed by `ngg`
+            Enc::EXP if crate::ngg::mesh_lower::is_mesh(cx.input) => crate::ngg::mesh_lower::export(cx, idx, export(i)),
             // NGG passthrough (Primitive) stages export POS/PARAM exactly like a vertex stage; their primitive
             // export is consumed by `ngg` before this handler (r34-a1)
             Enc::EXP
@@ -612,6 +709,37 @@ impl InstLower for Io {
 mod tests {
     use super::*;
     use crate::api::StageKey;
+
+    #[test]
+    fn vintrp_pair_checks_real_flat_operands() {
+        // P1/P2 v2, attr0.x, I=v0/J=v1. GLOBAL address = s[2:3]+v4,
+        // unused VDATA = 0, actual destination = v4:v7.
+        let check = |mem: [u32; 2]| {
+            let code: Vec<_> = [0xc808_0000, mem[0], mem[1], 0xc809_0001, 0xbf81_0000u32]
+                .into_iter().flat_map(u32::to_le_bytes).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            (interpolation_pair(&prog, 0, true), interpolation_pair(&prog, 2, false))
+        };
+        assert_eq!(check([0xdc38_8000, 0x0402_0004]), (true, true));
+        assert_eq!(check([0xdc38_8000, 0x0202_0004]), (false, false)); // writes v2
+        assert_eq!(check([0xdc38_8000, 0x0402_0002]), (false, false)); // reads v2
+    }
+
+    #[test]
+    fn vintrp_pair_cannot_cross_parameter_base_change_or_read_accumulator() {
+        let check = |words: &[u32]| {
+            let code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let prog = crate::decode::decode_program_general(&code).unwrap();
+            interpolation_pair(&prog, 0, true)
+        };
+        assert!(!check(&[0xc808_0000, 0xbefc_0304, 0xc809_0001, 0xbf81_0000])); // m0 write
+        assert!(!check(&[0xc808_0000, 0xc810_0002, 0xc809_0001, 0xbf81_0000])); // reads v2
+        assert!(!check(&[0xc804_0000, 0xc805_0001, 0xbf81_0000])); // P1 clobbers J
+        assert!(!check(&[0xc808_0000, 0x7e02_0280, 0xc809_0001, 0xbf81_0000])); // writes J
+        assert!(!check(&[0xc808_0000, 0xbefe_0480, 0xc809_0001, 0xbf81_0000])); // writes EXEC
+        // The later branch can run P2 without executing P1.
+        assert!(!check(&[0xc808_0000, 0xc809_0001, 0xbf85_fffe, 0xbf81_0000]));
+    }
 
     #[test]
     fn export_fields_and_semantic_mapping_are_separate() {

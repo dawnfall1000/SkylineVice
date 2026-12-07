@@ -1,0 +1,36 @@
+diff --git a/core/libs/prx/libSceSaveDataDialog.native/Export.cpp b/core/libs/prx/libSceSaveDataDialog.native/Export.cpp
+--- a/core/libs/prx/libSceSaveDataDialog.native/Export.cpp
++++ b/core/libs/prx/libSceSaveDataDialog.native/Export.cpp
+@@ -95,6 +95,32 @@ int APS5_VABI sceSaveDataDialogOpen(const void* param) {
+   errno = savedErrno;
+   return SAVE_DATA_DIALOG_ERROR_ARG_NULL;
+  }
++ // Retail 065695C0 emits a distinct mode-3 system notice on NO_SPACE_FS.
++ // Its +0x48 pointer is a transient message record, not a directory list.
++ static_assert(offsetof(SaveDataDialogParam, size) == 0x30);
++ static_assert(offsetof(SaveDataDialogParam, mode) == 0x34);
++ static_assert(offsetof(SaveDataDialogParam, disp_type) == 0x38);
++ static_assert(offsetof(SaveDataDialogParam, items) == 0x48);
++ static_assert(offsetof(SaveDataDialogParam, sys_msg_param) == 0x58);
++ static_assert(SAVE_DATA_DIALOG_STATUS_FINISHED == 3);
++ if (p.size == 0x98 && p.mode == 3 && p.disp_type == 1 &&
++     p.anim_param != nullptr && p.items != nullptr && p.user_msg_param == nullptr &&
++     p.sys_msg_param != nullptr && p.error_code_param == nullptr && p.prog_bar_param == nullptr) {
++  std::uint32_t notice_type{};
++  if (!CopyInPreservingErrno(&notice_type, p.sys_msg_param, sizeof(notice_type))) {
++   errno = savedErrno;
++   return SAVE_DATA_DIALOG_ERROR_ARG_NULL;
++  }
++  if (notice_type == 8) {
++   // Headless acknowledgement only. Retain neither borrowed data nor a save result.
++   errno = savedErrno;
++   g_mode = p.mode;
++   g_user_data = nullptr;
++   g_dir_name[0] = '\0';
++   g_status = SAVE_DATA_DIALOG_STATUS_FINISHED;
++   return SAVE_DATA_DIALOG_OK;
++  }
++ }
+  SaveDataDialogItems items{};
+  if (p.items != nullptr && !GuestCopyIn_nid_no_patch(&items, p.items, sizeof(items))) {
+   errno = savedErrno;

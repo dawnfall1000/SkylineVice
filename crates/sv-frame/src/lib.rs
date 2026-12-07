@@ -35,7 +35,7 @@ pub mod startup_unlit_boxes;
 
 pub use frame_primary::PrimarySubmission;
 pub use renderer_context::Viewport;
-pub use startup_frame_commands::{FrameCommands, FrameGeneration, RecordingFrame};
+pub use startup_frame_commands::{FrameCommands, FrameGeneration, GenerationStatus, RecordingFrame};
 pub mod worker_recording;
 pub mod startup_regular_context_constants;
 pub mod startup_regular_decoration_mode;

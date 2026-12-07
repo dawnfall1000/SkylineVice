@@ -4,12 +4,29 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
-from merge_gates import AUDIT_SCOPES, CENSUS, COLS, read_rows, site, write_table
+from merge_gates import (AUDIT_SCOPES, CENSUS, COLS, TABLE, classify_source, gate_key,
+                         read_rows, site, write_table)
+
+
+def source_class(row):
+    """Recorded class, or the class merge_gates assigns to the row's source table.
+
+    Masters written before r53-x3 have no source_class column; their shader
+    coverage (r51-t3), overlay (r52-u13) and RAX review rows carry scope 'gate'
+    and were counted as title gates (the 670-open report).
+    """
+    if 'source_class' in row:
+        return row['source_class'] or 'title'
+    match = TABLE.fullmatch(row.get('source', ''))
+    if match is None:
+        return 'title'
+    return classify_source(match[0], int(match[1]), match[2], {**row, 'source_class': ''})[0]
 
 
 def on_menu(row):
     scope = row.get('scope', '')
     return (scope not in AUDIT_SCOPES and (bool(scope) or row['pkg'] != 'w1')
+            and source_class(row) == 'title'
             and row['fix_status'] != 'offmenu' and row.get('reached_on_menu') != 'no')
 
 
@@ -44,11 +61,22 @@ def main():
         return 1
     if args.open_rows:
         write_open_rows(args.open_rows, rows)
+    if 'source_class' not in rows[0]:
+        print('MAP GATE: warning: master predates source classification; '
+              'non-title rows reclassified from their source table (regenerate with merge_gates.py)')
     menu = [r for r in rows if on_menu(r)]
     if not menu:
         print('MAP GATE: master gate table contains no menu-path rows')
         return 1
     blockers = [r for r in menu if unresolved(r)]
+    identities = Counter(gate_key(r) for r in menu)
+    duplicate = {key: n for key, n in identities.items() if n > 1}
+    if duplicate:
+        # One gate identity is one gate; a master that repeats it double-counts.
+        print(f'MAP GATE: warning: {sum(duplicate.values()) - len(duplicate)} duplicate menu rows '
+              f'over {len(duplicate)} identities; counting unique identities')
+        seen = set()
+        blockers = [r for r in blockers if not (gate_key(r) in seen or seen.add(gate_key(r)))]
     witness = [r for r in menu if r['fix_status'] == 'witness' and r['note']]
     cut_only = sum(r.get('scope') == 'candidate' for r in blockers)
     print(f'MAP GATE: {len(menu)} menu gate rows; {len(blockers)} open '

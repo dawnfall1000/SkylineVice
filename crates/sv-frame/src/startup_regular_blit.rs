@@ -148,8 +148,7 @@ pub struct RegularBlitDraw<'a> {
 #[must_use = "retain through the recorded frame's fence or successful command buffer reset"]
 pub struct RecordedRegularBlit {
     pub frame: FrameGeneration,
-    _pipeline: Arc<BlitPipeline>,
-    _vertices: OwnedBuffer,
+    _lease: Arc<dyn Send + Sync>,
 }
 
 /// Mode-15 pipelines keyed by everything `BlitPipeline::create` bakes in:
@@ -269,6 +268,15 @@ pub unsafe fn prebuild_regular_blit(
     unsafe { blit_pipeline(device, format, shaders, draw) }.map(drop)
 }
 
+
+/// Optional native shader binder for the same validated mode-15 producer.
+/// Called within the attachment scope with the typed constants and expanded
+/// rectangle. Return everything that must outlive the recording.
+pub type BlitRecorder<'a> = dyn FnMut(
+    &Device, &vk::PhysicalDeviceMemoryProperties, super::RecordingFrame,
+    vk::Format, vk::Viewport, vk::Rect2D, &RegularBlitDraw<'_>, &[u8], &[u8; 0x60],
+) -> Result<Arc<dyn Send + Sync>> + 'a;
+
 impl RegularTargetView<'_> {
     /// Record the verified offscreen mode-15 pass outside another rendering
     /// scope. None is the original disabled-draw arm. It touches no image.
@@ -287,11 +295,25 @@ impl RegularTargetView<'_> {
         shaders: Option<RegularBlitShaders<'_>>,
         draw: &RegularBlitDraw<'_>,
     ) -> Result<Option<RecordedRegularBlit>> {
+        unsafe { self.record_regular_blit_with(commands, pass, memory, shaders, draw, None) }
+    }
+
+    /// Same checks and attachment effects with an optional shader backend.
+    /// # Safety
+    /// The caller and recorder satisfy `record_regular_blit`'s contract.
+    pub unsafe fn record_regular_blit_with(
+        &self,
+        commands: &FrameCommands,
+        pass: &mut RecordedRegularPass,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        shaders: Option<RegularBlitShaders<'_>>,
+        draw: &RegularBlitDraw<'_>,
+        mut recorder: Option<&mut BlitRecorder<'_>>,
+    ) -> Result<Option<RecordedRegularBlit>> {
         pass.validate_rebind(commands, draw.title_color, draw.title_depth)?;
         if !draw.selection.draw_enabled() {
             return Ok(None);
         }
-        let shaders = shaders.context("missing lowered mode-15 stage pair")?;
         let source = draw
             .constants
             .context("unresolved mode-15 constant binding")?;
@@ -320,18 +342,18 @@ impl RegularTargetView<'_> {
             draw.blend_constants.iter().all(|v| v.is_finite()),
             "invalid mode-15 blend constants"
         );
-        let pipeline = unsafe { blit_pipeline(self.device, target.format, shaders, &draw.pipeline_state())? };
-        let mut buffer = unsafe {
-            OwnedBuffer::allocate(
-                self.device,
-                memory,
-                vertices.len() as u64,
-                vk::BufferUsageFlags::VERTEX_BUFFER,
-                vk::MemoryPropertyFlags::HOST_VISIBLE,
-            )?
+        let hand = if recorder.is_none() {
+            let shaders = shaders.context("missing lowered mode-15 stage pair")?;
+            let pipeline = unsafe { blit_pipeline(self.device, target.format, shaders, &draw.pipeline_state())? };
+            let mut buffer = unsafe { OwnedBuffer::allocate(
+                self.device, memory, vertices.len() as u64,
+                vk::BufferUsageFlags::VERTEX_BUFFER, vk::MemoryPropertyFlags::HOST_VISIBLE,
+            )? };
+            unsafe { buffer.write_full(&vertices)? };
+            Some(Arc::new((pipeline, buffer)))
+        } else {
+            None
         };
-        unsafe { buffer.write_full(&vertices)? };
-
         // Depth/stencil was disabled at 0x0113CF82; its binding and lease
         // remain on the parent pass. It incurs no load, store or transition.
         let access = AttachmentAccess {
@@ -358,26 +380,34 @@ impl RegularTargetView<'_> {
                 access,
             );
             self.device.cmd_begin_rendering(command, &scope);
-            self.device.cmd_bind_pipeline(
-                command,
-                vk::PipelineBindPoint::GRAPHICS,
-                pipeline.pipeline,
-            );
-            self.device.cmd_set_viewport(command, 0, &[viewport]);
-            self.device.cmd_set_scissor(command, 0, &[scissor]);
-            self.device
-                .cmd_set_blend_constants(command, &draw.blend_constants);
-            self.device.cmd_push_constants(
-                command,
-                pipeline.layout,
-                vk::ShaderStageFlags::FRAGMENT,
-                0,
-                blit_colour_constants(source),
-            );
-            self.device
-                .cmd_bind_vertex_buffers(command, 0, &[buffer.handle()], &[0]);
-            self.device.cmd_draw(command, 6, 1, 0, 0);
+            let lease: Result<Arc<dyn Send + Sync>> = if let Some(record) = recorder.as_mut() {
+                record(self.device, memory, frame, target.format, viewport, scissor, draw, &vertices, source)
+            } else {
+                let resources = hand.context("missing selected hand blit pipeline")?;
+                let (pipeline, buffer) = &*resources;
+                self.device.cmd_bind_pipeline(
+                    command,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    pipeline.pipeline,
+                );
+                self.device.cmd_set_viewport(command, 0, &[viewport]);
+                self.device.cmd_set_scissor(command, 0, &[scissor]);
+                self.device
+                    .cmd_set_blend_constants(command, &draw.blend_constants);
+                self.device.cmd_push_constants(
+                    command,
+                    pipeline.layout,
+                    vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    blit_colour_constants(source),
+                );
+                self.device
+                    .cmd_bind_vertex_buffers(command, 0, &[buffer.handle()], &[0]);
+                self.device.cmd_draw(command, 6, 1, 0, 0);
+                Ok(resources)
+            };
             self.device.cmd_end_rendering(command);
+            let lease = lease?;
             // Leave the selected color in attachment layout. Make the native
             // writes visible to an ensuing attachment scope on this recording.
             image_dependency(
@@ -388,13 +418,9 @@ impl RegularTargetView<'_> {
                 access,
                 access,
             );
+            *previous = access;
+            Ok(Some(RecordedRegularBlit { frame: frame.key(), _lease: lease }))
         }
-        *previous = access;
-        Ok(Some(RecordedRegularBlit {
-            frame: frame.key(),
-            _pipeline: pipeline,
-            _vertices: buffer,
-        }))
     }
 }
 

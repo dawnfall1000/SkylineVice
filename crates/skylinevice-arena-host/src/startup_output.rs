@@ -1,7 +1,7 @@
 use crate::display::{WindowMode, window_mode};
 use crate::renderer_context::mode_zero::ModeZeroWorkerPool;
 use crate::renderer_context::{Extent, Viewport, WorkerContextKey};
-use crate::renderer_output::{RendererOutput, create_output};
+use crate::renderer_output::{RendererOutput, WindowStyle, create_output};
 use crate::renderer_resources::{
     create_startup_frame_commands, create_zero_camera_constants, upload_startup_atlas,
     upload_startup_default_texture,
@@ -153,6 +153,7 @@ pub(crate) mod startup_particle_ordinals;
 mod startup_map_warmup_selection;
 #[path = "post/startup_qr_effect.rs"]
 mod startup_qr_effect;
+pub(crate) use startup_qr_effect::skylinevice_startup_qr_effect_native;
 #[path = "post/startup_blur_effect.rs"]
 pub(crate) mod startup_blur_effect;
 #[path = "post/startup_postfx_lut.rs"]
@@ -422,19 +423,19 @@ pub unsafe extern "sysv64" fn skylinevice_create_post_default_roots(
                 PostDefaultRoots::create(instance, physical, device)
             })?;
             let first = roots
-                .binding(PostDefaultRoot::Second, 0)
+                .binding(PostDefaultRoot::Second, 0)?
                 .context("missing initialized second root slot 0")?;
             let second = roots
-                .binding(PostDefaultRoot::Second, 1)
+                .binding(PostDefaultRoot::Second, 1)?
                 .context("missing initialized second root slot 1")?;
             ensure!(
                 first.info.buffer != second.info.buffer
                     && first.info.range == 0x140
                     && second.info.range == 0x140
-                    && [0, 1].into_iter().all(|slot| {
-                        roots.binding(PostDefaultRoot::First, slot).is_none()
-                            && roots.binding(PostDefaultRoot::Third, slot).is_none()
-                    }),
+                    && roots.binding(PostDefaultRoot::First, 0)?.is_none()
+                    && roots.binding(PostDefaultRoot::First, 1)?.is_none()
+                    && roots.binding(PostDefaultRoot::Third, 0)?.is_none()
+                    && roots.binding(PostDefaultRoot::Third, 1)?.is_none(),
                 "unexpected post-default root initialization"
             );
             eprintln!(
@@ -2071,14 +2072,14 @@ impl StartupFirstFrame {
         self.sample_zero_pixels = 0xf;
     }
 
-    fn submit_selected_primary(&mut self, image: *mut u8) -> Result<u64> {
+    fn submit_selected_primary(&mut self, image: *mut u8, regular_frame: bool) -> Result<u64> {
         let (output, primary) = self.primary.take().context("missing selected primary lease")?;
         let image_index = primary.lease.image_index();
         let output_generation = primary.lease.generation();
         let primary_image = primary.image;
         let result = unsafe {
             output.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-                .submit_and_present_primary(&mut self.commands, primary, image)
+                .submit_and_present_primary(&mut self.commands, primary, image, regular_frame)
         }?;
         // An accepted title queue submit consumes the retry token even if
         // the WSI present failed. Only a genuine successful flip advances it.
@@ -3358,6 +3359,7 @@ struct StartupOutput {
     _output: SharedOutput,
     _window: sdl3::video::Window,
     initial_mode: WindowMode,
+    window_style: WindowStyle,
     events: sdl3::EventPump,
     _video: sdl3::VideoSubsystem,
     _sdl: sdl3::Sdl,
@@ -3374,13 +3376,38 @@ impl StartupOutput {
         let mut input = InputOwner::new(&sdl).map_err(anyhow::Error::msg)?;
         let video = sdl.video()?;
         let extent = primary.extent();
-        let mut window = video.window("SkylineVice", extent.width, extent.height);
+        let request = crate::renderer_output::window_request();
         // The title resolves adapter/mode 0 from SDL's primary display.
         // Windows' automatic placement may choose a different monitor.
         let display = video.get_primary_display()?;
-        let bounds = display.get_bounds()?;
-        window.position(bounds.x(), bounds.y());
-        window.vulkan().borderless();
+        let mut window = match request.style {
+            WindowStyle::Borderless => {
+                // Legacy: the swapchain images are the title-extent primaries.
+                let mut window = video.window("SkylineVice", extent.width, extent.height);
+                let bounds = display.get_bounds()?;
+                window.position(bounds.x(), bounds.y());
+                window.vulkan().borderless();
+                window
+            }
+            WindowStyle::Windowed => {
+                // Decorated and resizable; title primaries stay offscreen at
+                // the title extent and are scaled into the window's pixels.
+                let work = display.get_usable_bounds().or_else(|_| display.get_bounds())?;
+                let work = (work.x(), work.y(), work.width(), work.height());
+                let size = request
+                    .size
+                    .unwrap_or_else(|| crate::renderer_output::default_window_size(work.2, work.3));
+                let (x, y) = crate::renderer_output::centered_position(work, size);
+                let mut window = video.window("SkylineVice", size.0, size.1);
+                window.position(x, y);
+                window.vulkan().resizable();
+                eprintln!(
+                    "SkylineVice windowed output: window {}x{} at ({x}, {y}) in work area {}x{}, title primaries {}x{}",
+                    size.0, size.1, work.2, work.3, extent.width, extent.height
+                );
+                window
+            }
+        };
         // The menu milestone needs a visible window with keyboard focus (sv-input samples the
         // keyboard only while the window holds input focus). Hiding is an explicit opt-out for
         // headless fixtures; SKYLINEVICE_SHOW_WINDOW is accepted and no longer required.
@@ -3400,7 +3427,7 @@ impl StartupOutput {
         ensure!(initial_mode.display == display.to_ll().0, "startup window is on a different display");
         let events = sdl.event_pump()?;
         input.set_window(&window);
-        let output = create_output(&window, primary)?;
+        let output = create_output(&window, primary, request.style)?;
         let desktop = StartupDesktop::new(&window);
         Ok(Self {
             _config: config,
@@ -3409,6 +3436,7 @@ impl StartupOutput {
             _output: Arc::new(Mutex::new(output)),
             _window: window,
             initial_mode,
+            window_style: request.style,
             events,
             _video: video,
             _sdl: sdl,
@@ -3443,7 +3471,13 @@ impl StartupOutput {
                 self.desktop.handle_event(&event);
             }
         }
-        self.input.finish_pump();
+        self.input.finish_window_pump(&self._window);
+        if self.window_style == WindowStyle::Windowed {
+            // The renderer thread recreates the window swapchain from this;
+            // title primaries and title-facing facts are unaffected.
+            let (width, height) = self._window.size_in_pixels();
+            crate::renderer_output::publish_window_pixels(width, height, self._window.is_minimized());
+        }
         let open = output.overlay_input().is_some_and(|overlay| {
             overlay.poll_controller_toggle();
             overlay.is_open()
@@ -3454,17 +3488,28 @@ impl StartupOutput {
     }
 
     fn app_output_facts(&self) -> Result<AppOutputFacts> {
-        let mode = window_mode(&self._window)?;
         let output = self._output.lock().ok().context("startup output lock poisoned")?;
+        // The title extent (title config +0x114/+0x118), never the window size.
         let (extent, format, color_space) = output.settings();
-        ensure!(
-            self._window.size_in_pixels() == (extent.width, extent.height),
-            "app window and committed Vulkan output extents differ"
-        );
-        ensure!(
-            mode == self.initial_mode,
-            "active SDL display mode changed during startup: {mode:?}"
-        );
+        let mode = if self.window_style == WindowStyle::Borderless {
+            let mode = window_mode(&self._window)?;
+            ensure!(
+                self._window.size_in_pixels() == (extent.width, extent.height),
+                "app window and committed Vulkan output extents differ"
+            );
+            ensure!(
+                mode == self.initial_mode,
+                "active SDL display mode changed during startup: {mode:?}"
+            );
+            mode
+        } else {
+            // A resizable window may be resized or moved to another display;
+            // the title keeps the primary display mode it started with.
+            if let Ok(mode) = window_mode(&self._window) && mode != self.initial_mode {
+                eprintln!("SkylineVice window display mode {mode:?} differs from the title's startup mode {:?}", self.initial_mode);
+            }
+            self.initial_mode
+        };
         ensure!(
             self._config.title_mode == [0, 0] && !self._config.secondary_enabled,
             "unsupported title adapter/mode mapping or secondary output"
@@ -3955,6 +4000,71 @@ pub(crate) fn deferred_recorder(image: usize, ctx: usize, work: &mut dyn FnMut(&
     })
 }
 
+/// By-key GPU completion of a recording this worker's frame owner produced
+/// (`FrameCommands::generation_status`, polled, never a wait). `Ok(true)` only
+/// after the final submission's fence signalled. An open/queued recording is
+/// `Ok(false)`. An aborted generation, a foreign/unknown key, another thread or
+/// a reentrant call is an error: a CPU consumer must refuse, never publish.
+pub(crate) fn frame_generation_retired(key: FrameGeneration) -> Result<bool> {
+    use sv_frame::GenerationStatus as Status;
+    WORKER_CONTEXT.with(|cell| {
+        let mut context = cell
+            .try_borrow_mut()
+            .ok()
+            .context("frame completion query inside a worker-context borrow")?;
+        let frame = context
+            .first_frame
+            .as_mut()
+            .context("frame completion query off the renderer frame owner")?;
+        match frame.commands.generation_status(key)? {
+            Status::Retired => Ok(true),
+            Status::Recording | Status::Pending => Ok(false),
+            Status::Aborted => anyhow::bail!("frame generation {key:?} was aborted; its GPU writes are not a receipt"),
+        }
+    })
+}
+
+/// Full key of the recording this worker's frame owner has open now. A
+/// producer that records later in the same title call compares it with the
+/// recording it is handed, so a rotated or foreign frame refuses. Error off
+/// the frame owner, inside a worker-context borrow or with no open recording.
+pub(crate) fn active_frame_generation() -> Result<FrameGeneration> {
+    WORKER_CONTEXT.with(|cell| {
+        let context = cell
+            .try_borrow()
+            .ok()
+            .context("active frame query inside a worker-context borrow")?;
+        let frame = context
+            .first_frame
+            .as_ref()
+            .context("active frame query off the renderer frame owner")?;
+        Ok(frame.commands.active().context("no open native frame recording")?.key())
+    })
+}
+
+/// Capture the selection before the recorder borrows the worker mutably.
+/// A null or foreign guest context cannot consume another context's roots.
+pub(crate) fn rotating_roots_for_draw(image: usize, ctx: usize) -> Option<StartupFrameRoots> {
+    use crate::startup_reader_chokes::startup_reader_deferred as deferred;
+    if ctx == 0 {
+        return None;
+    }
+    WORKER_CONTEXT.with(|cell| {
+        let worker = cell.try_borrow().ok()?;
+        let frame = worker.first_frame.as_ref()?;
+        let (bound_image, identity) = frame.deferred_identity?;
+        let roots = frame.roots.as_ref()?;
+        if image != bound_image || worker.binding?.0 != frame.owner {
+            return None;
+        }
+        let generation = frame.commands.active()?.key();
+        // SAFETY: this is the current admitted frame's mapped title image.
+        let (tls, live_ctx) = unsafe { deferred::guest_thread_context(bound_image) };
+        (ctx == live_ctx && generation == roots.generation && identity.matches(image, tls, ctx, generation))
+            .then(|| roots.clone())
+    })
+}
+
 fn reader_recorder(_image: usize, work: &mut dyn FnMut(&mut crate::startup_reader_chokes::Recording<'_>) -> Result<()>) -> Result<bool> {
     let device = crate::vk_device::with_startup_device(|_, _, d| Ok(d.clone()))?;
     WORKER_CONTEXT.with_borrow_mut(|context| {
@@ -3964,7 +4074,7 @@ fn reader_recorder(_image: usize, work: &mut dyn FnMut(&mut crate::startup_reade
         let commands = &mut frame.commands;
         let mut retain = |lease| commands.retain(key, lease);
         work(&mut crate::startup_reader_chokes::Recording { device: &device, command: active.command_buffer(),
-            frame: key.generation(), dynamic_rendering: true, retain: &mut retain })?;
+            frame: key.generation(), key: Some(key), dynamic_rendering: true, retain: &mut retain })?;
         Ok(true)
     })
 }
@@ -5181,19 +5291,15 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
             ];
             let resolve = |(root, hash)| -> Result<_> {
                 let semantic = effects.semantics.lookup(0, hash).context("missing rotating root semantic")?;
-                let ready = roots.binding(root, serial).map(|binding| binding.info);
-                Ok((root, semantic, ready))
+                Ok((root, semantic))
             };
             let [first, third, second] = specifications.map(resolve);
-            let state = StartupFrameRoots {
-                _owner: Arc::clone(roots),
-                bindings: [first?, third?, second?],
-                serial,
-            };
-            ensure!(
-                state.bindings[0].2.is_none() && state.bindings[1].2.is_none() && state.bindings[2].2.is_some(),
-                "unexpected rotating root initialization state for first-frame binding"
-            );
+            let semantics = [first?, third?, second?];
+            // 01209740 selects views, not payload. Readiness is checked only
+            // if an exact lowered shader consumes a selected root.
+            ensure!(semantics.iter().all(|(_, id)| id.value() & 3 == 0)
+                && semantics[0].1 != semantics[1].1 && semantics[0].1 != semantics[2].1
+                && semantics[1].1 != semantics[2].1, "invalid rotating root semantic slots");
             WORKER_CONTEXT.with_borrow_mut(|context| {
                 let frame = context.first_frame.as_mut().context("missing live frame recording")?;
                 let constants = frame.constants.as_mut().context("missing frame constants")?;
@@ -5205,18 +5311,19 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
                         && selected & ROOT_PHASES == ROOT_PHASES,
                     "frame rotating root publication is outside initial dirty state"
                 );
-                for (_, semantic, _) in state.bindings {
+                let generation = frame.commands.active().context("missing root recording")?.key();
+                for (_, semantic) in semantics {
                     constants.dirty_lanes |= 1 << (semantic.value() & 3);
                 }
-                // Consume bits 4, 9 and 10 only after all root references
-                // exist. Bit 5 has a genuine mounted semantic miss.
-                if frame.commands.active().is_some_and(|active| trace_renderer_frame(active.key().epoch())) {
+                // Bit 5 remains a genuine mounted miss. Consume the selected
+                // phases after publication, not after a GPU read or host upload.
+                frame.roots = Some(StartupFrameRoots { owner: Arc::clone(roots), semantics, serial, generation });
+                if trace_renderer_frame(generation.epoch()) {
                     eprintln!(
-                        "SkylineVice retained frame root selections at serial {}, slot {} (indirect {}): {:?}",
-                        state.serial, state.serial % 2, indirect, state.bindings
+                        "SkylineVice selected frame roots at serial {serial}, lane {} (indirect {indirect}): {semantics:?}",
+                        serial & 1
                     );
                 }
-                frame.roots = Some(state);
                 unsafe { mask.write(selected & !(ROOT_PHASES | (1 << 5))) };
                 Ok(())
             })
@@ -6161,7 +6268,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             eprintln!("SkylineVice finished no-pair timing for {:?}, worker {prefix:?}, early {early:?}, elapsed {writes:?}",
                 recording.key());
 
-            let output_generation = frame.submit_selected_primary(image)?;
+            let output_generation = frame.submit_selected_primary(image, false)?;
 
             let period = word(0x0e3c_e220) as i32;
             let requested = u32::from(byte(0x0e7c_bb08));

@@ -18,8 +18,9 @@ cell outside the producer span (`_READS`) is guarded by
 `skylinevice_row180_ph_g5_status` and traps while native ownership or its
 tombstone exists. The stock teardown loads (`_TEARDOWN`) call
 `skylinevice_row180_ph_g5_retire(image, cell)` and replay the load (null).
-Address-of uses (LEA) of the cells, shell-embedded 025D3360 roots and the two
-array-pointer reloads in the 0C59FDF8/0C59FE00 release loops are not guarded;
+053B9DD0 retires withheld shell slots by the incoming shell identity before
+replaying the original destructor. Address-of uses (LEA) of the cells and the
+two array-pointer reloads in the 0C59FDF8/0C59FE00 release loops are not guarded;
 see target/handoff-ph-g5.md for the residual list.
 
 Run as a script for a byte-check preflight: it applies the installer to an
@@ -47,6 +48,7 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 _SYMBOLS = {
     "cut": b"skylinevice_row180_ph_g5_cut",
     "retire": b"skylinevice_row180_ph_g5_retire",
+    "retire_shell": b"skylinevice_row180_ph_g5_retire_shell",
     "status": b"skylinevice_row180_ph_g5_status",
 }
 EXPORTS = tuple(_SYMBOLS.values())
@@ -292,11 +294,12 @@ _ANCHORS = (
 _CHAINABLE = frozenset((0x025D3426, 0x025D3458, 0x025D3483))
 
 # Corruption-test samples (tests/preflight).
-_SAMPLES = (0x0637EE24, 0x064E14E3, 0x064DCD63, 0x01368A18)
+_SHELL_DESTROY = (0x053B9DD0, "554889e55350")  # rbp frame; push rbx; push rax
+_SAMPLES = (0x0637EE24, 0x064E14E3, 0x064DCD63, 0x01368A18, _SHELL_DESTROY[0])
 
 
 def detour_count():
-    return len(_CUTS) + len(_READS) + len(_TEARDOWN)
+    return len(_CUTS) + len(_READS) + len(_TEARDOWN) + 1
 
 
 def sample_windows():
@@ -391,6 +394,14 @@ def install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.restore()
         t.replay(len(t.original) - 4, len(t.original))
         fragment.extend(t.finish())
+
+    t = begin(*_SHELL_DESTROY)
+    t.emit("4889fe")  # RSI = original RDI (shell), before RDI gets the image base.
+    t.image()
+    t.call("retire_shell")
+    t.restore()
+    t.replay()
+    fragment.extend(t.finish())
 
     sites = sorted((site, len(bytes.fromhex(original))) for site, original, *_ in patches)
     sites = [(s - 0x10000, n) for s, n in sites]

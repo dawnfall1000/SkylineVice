@@ -14,6 +14,9 @@
 //!   no cross-lane instruction may read the bank at all.
 //!
 //! Anything the model does not know (unknown register access, indexed VGPR moves) refuses every bank.
+#[path = "spill_relative.rs"]
+mod relative;
+
 use crate::cfg::Cfg;
 use crate::decode::{Enc, Inst, Program};
 use crate::regs;
@@ -45,6 +48,11 @@ fn wide(n: &str) -> bool {
 pub(crate) fn vgpr_writes(i: &Inst) -> Option<Vec<(u32, u32)>> {
     let n = i.name;
     let (w0, w1) = (i.w[0], i.w[1]);
+    // `v_movrels_b32` is source-relative only: it writes exactly its fixed VOP1 destination (its relative
+    // *reads* are modelled by `regs::access`). The other relative forms may write any VGPR.
+    if n == "v_movrels_b32" && i.enc == Enc::VOP1 && i.nw == 1 {
+        return Some(vec![((w0 >> 17) & 0xff, 1)]);
+    }
     if n.starts_with("v_movrel") || n.starts_with("v_swaprel") {
         return None;
     }
@@ -368,13 +376,17 @@ fn check(s: &State, step: &Step, lane_covered: bool) -> Result<(), String> {
     }
 }
 
-fn prove_bank(prog: &Program, cfg: &Cfg, bank: u32, ops: &BTreeMap<usize, (u32, u32)>, lane_covered: bool) -> Result<(), (usize, String)> {
+fn prove_bank(prog: &Program, cfg: &Cfg, bank: u32, ops: &BTreeMap<usize, (u32, u32)>, lane_covered: bool, relative_sources: &relative::Sources) -> Result<(), (usize, String)> {
     let nb = cfg.blocks.len();
     let mut steps: Vec<Vec<(usize, Step)>> = Vec::with_capacity(nb);
     for b in &cfg.blocks {
         let mut v = vec![];
         for idx in b.first..=b.last {
-            v.push((idx, classify(&prog.ins[idx], bank, ops, idx).map_err(|e| (idx, e))?));
+            let mut step = classify(&prog.ins[idx], bank, ops, idx).map_err(|e| (idx, e))?;
+            if let (Step::Other { reads, .. }, Some(sources)) = (&mut step, relative_sources.get(&idx)) {
+                *reads = sources.contains(&bank);
+            }
+            v.push((idx, step));
         }
         steps.push(v);
     }
@@ -443,12 +455,13 @@ pub(crate) fn prove_with(prog: &Program, cfg: &Cfg, wave32: bool, lane_covered: 
             None => {}
         }
     }
+    let relative_sources = if candidates.is_empty() { relative::Sources::new() } else { relative::prove(prog, cfg) };
     for (bank, ops) in candidates {
         if let Some(r) = spoiled.get(&bank) {
             plan.refused.insert(bank, r.clone());
             continue;
         }
-        match prove_bank(prog, cfg, bank, &ops, lane_covered.contains(&bank)) {
+        match prove_bank(prog, cfg, bank, &ops, lane_covered.contains(&bank), &relative_sources) {
             Ok(()) => {
                 plan.banks.insert(bank);
                 plan.ops.extend(ops);
@@ -484,6 +497,23 @@ mod tests {
     fn straight_spill_is_a_private_scalar() {
         let pl = plan(&[WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], READ_S2_V48_L32[0], READ_S2_V48_L32[1], END]);
         assert!(pl.banks.contains(&48) && pl.ops.len() == 2, "{:?}", pl.refused);
+    }
+
+    /// r63-desc: `v_movrels_b32` writes only its fixed destination; its relative source window
+    /// (`regs::access`: v0 and base..v255) is an ordinary read of every bank inside it.
+    #[test]
+    fn source_relative_move_writes_one_vgpr_and_reads_its_window() {
+        const MOVRELS_V15_V4: u32 = 0x7e1e_8704; // v_movrels_b32 v15, v4
+        const MOVRELS_V15_V60: u32 = 0x7e1e_873c; // v_movrels_b32 v15, v60
+        assert_eq!(vgpr_writes(&prog(&[MOVRELS_V15_V4, END]).ins[0]), Some(vec![(15, 1)]));
+        // bank v48 is inside the window v4..v255 while it holds a spill lane: refused for the read, not
+        // for an unknown write
+        let pl = plan(&[WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], MOVRELS_V15_V4, READ_S2_V48_L32[0], READ_S2_V48_L32[1], END]);
+        let (_, why) = pl.refused.get(&48).expect("bank in the relative window");
+        assert!(why.contains("ordinary read of the bank may observe a spill lane"), "{why}");
+        // bank v48 below the window base v60 is untouched by the move
+        let pl = plan(&[WRITE_V48_L32_S1[0], WRITE_V48_L32_S1[1], MOVRELS_V15_V60, READ_S2_V48_L32[0], READ_S2_V48_L32[1], END]);
+        assert!(pl.banks.contains(&48), "{:?}", pl.refused);
     }
 
     #[test]

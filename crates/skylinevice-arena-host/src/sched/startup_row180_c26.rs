@@ -1856,6 +1856,7 @@ mod tests {
                     device,
                     command,
                     frame: 1,
+                    key: None,
                     dynamic_rendering: true,
                     retain: &mut |lease| {
                         leases.push(lease);
@@ -1969,3 +1970,28 @@ mod tests {
         });
     }
 }
+
+// ---- w2-09: wave-2 census pin ----
+// `03864AE3 -> 08543290` (the BEFBC18 keyed depth: key 0x6A0025, `W x W`, 6 layers, engine 0x14,
+// options 1, flags 0x48) reaches `040D4180` InitTransientTextureBackingNode at `0854333D` (return
+// `0x0854_3342`, prior wrapper `[BEFBC18] != 0`) or `08543380` (return `0x0854_3385`, fresh). Armed
+// (`--arm-c26`), the planner cut at `03864662` skips `03864800` entirely. Disarmed (default), the stock
+// call builds only CPU planner bookkeeping: the tag-2 node, registry id (`01BCC370`) and queued
+// F08/F18 requests. No console memory or descriptor is produced. The native row-252 placement cut
+// (`0852FEF2`, `skylinevice_place_transient_slot`) materializes the row and its views, and
+// unsupported rows reject there (UD2); they do not reach stock.
+#[cfg(test)]
+mod w2_09_census {
+    use super::*;
+
+    #[test]
+    fn w2_09_keyed_depth_planner_rows_match_the_bank_recipe() {
+        // Both 040D4180 calls of 08543290 carry the recipe the armed planner builds as FACE_DEPTH.
+        const RETURNS: [u32; 2] = [0x0854_3342, 0x0854_3385];
+        assert!(RETURNS.iter().all(|&r| (0x0854_3290..0x0854_34A6).contains(&r)));
+        let p = plan(Inputs { quality: false, levels: 8, size: 256, shadow_size: 1024, scene_flag: false }).unwrap();
+        let depth = p.images.iter().find(|i| i.slot == FACE_DEPTH).unwrap();
+        assert_eq!((depth.width, depth.flags, depth.engine_format, depth.key), (1024, 0x48, 0x14, 0x006A_0025));
+    }
+}
+// ---- end w2-09 ----

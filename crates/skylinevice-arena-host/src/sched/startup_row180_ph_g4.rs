@@ -17,8 +17,8 @@
 //!   and raw aliases are replaced, guest slots stay null, direct readers hit a
 //!   focused UD2 once a root exists.
 //!
-//! Not covered (see `target/handoff-ph-g4.md`): keyed-zero (standalone) images,
-//! `025D3360` typed buffers, `014C9990` structured pairs, C19.
+//! The C16 key-zero pair replays into the shared texfamily backing/view owner.
+//! Not covered here: `025D3360` typed buffers, `014C9990` structured pairs, C19.
 
 use crate::startup_targets::StartupClear;
 use crate::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};

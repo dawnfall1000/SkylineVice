@@ -41,6 +41,22 @@ fn main() -> Result<()> {
         if let Ok(path) = std::env::var("SV_CUBE_FACE_ARRAY") {
             reflect_opts.cube_face_arrays.insert(path);
         }
+        // Offline inspection only: these switches supply assumed native views, not runtime proof.
+        if let Ok(comp) = std::env::var("SV_INSPECT_TYPED_V_TABLE") {
+            let comp = match comp.as_str() {
+                "float" => sv_shader::Comp::Float,
+                "uint" => sv_shader::Comp::Uint,
+                "sint" => sv_shader::Comp::Sint,
+                _ => anyhow::bail!("SV_INSPECT_TYPED_V_TABLE must be float, uint or sint"),
+            };
+            reflect_opts.runtime_typed_vsharp.insert("USER[0]{0x20}+0x0[]".into(), comp);
+        }
+        if let Ok(raw16) = std::env::var("SV_INSPECT_D16_RAW16") {
+            for entry in raw16.split(';') {
+                let (path, channels) = entry.rsplit_once('=').context("expected PATH=CHANNELS")?;
+                reflect_opts.d16_raw16_buffers.insert(path.into(), channels.parse()?);
+            }
+        }
         let r = reflect(&prog, &input, &reflect_opts)?;
         for (i, b) in r.bindings.iter().enumerate() {
             println!("{i}: {:?} w={} stride={} fmt={} first_pc={:#x} origin={} dynamic={}", b.kind, b.writable, b.needs_stride, b.format_from_binding, b.first_pc, b.origin.key(), b.origin.to_path().dynamic);

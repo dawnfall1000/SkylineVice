@@ -944,6 +944,110 @@ pub(super) unsafe fn record_temp_restore(
     }
 }
 
+/// Everything the solid surface fill (`08D05150`) consumes, resolved from
+/// engine state by `startup_sf_surface_fill.rs`.
+pub(super) struct SolidFillDraw<'a> {
+    /// `B, G, R, A` bytes of the engine's colour dword (`SF_Solid` binding order).
+    pub bgra: [u8; 4],
+    /// Block id 22: the two position rows of the unit quad.
+    pub position: UiTransformRows,
+    pub state: RestoreState,
+    pub viewport: [f32; 6],
+    pub scissor: [i32; 4],
+    pub readiness: &'a EffectReadiness,
+}
+
+/// Record the solid fill through the lowered `SF_Solid` program (selector
+/// `0x800000`, the same pass `SF_BatchSolid` row 0 evaluates to once
+/// `startup_sf_surface_fill::batch_solid` admitted it). Pixels outside the
+/// quad keep their contents (LOAD).
+///
+/// # Safety
+/// `active` is the live recording; no rendering scope is open and the
+/// destination stays retained through the recording's fence.
+pub(super) unsafe fn record_solid_fill(
+    device: &Device,
+    instance: &Instance,
+    physical: vk::PhysicalDevice,
+    commands: &FrameCommands,
+    active: RecordingFrame,
+    gpu: &mut RestoreGpu,
+    dest: RestoreDest<'_>,
+    draw: &SolidFillDraw<'_>,
+) -> Result<()> {
+    ensure!(
+        draw.position.0.iter().flatten().all(|v| v.is_finite()),
+        "surface fill rows are not finite"
+    );
+    let rows: [[u32; 2]; 2] = [[0, 0x162], [0, 0]];
+    let RestoreGpu {
+        pipelines,
+        frame,
+        quad,
+    } = gpu;
+    let mut run = |targets: Arc<UiPassTargets>| -> Result<()> {
+        let state = UiDrawState {
+            vertex: UiRetailVertex {
+                stride: 8,
+                rows: &rows,
+                fetch_format: vk::Format::R32G32_SFLOAT,
+            },
+            blend: draw.state.blend,
+            blend_constants: [0.; 4],
+            depth_stencil: UiRetailDepthStencil(draw.state.depth_stencil),
+            stencil_reference: draw.state.stencil_reference,
+            raster: UiRetailRaster(draw.state.raster),
+            topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+            primitive_restart: false,
+            sample_mask: 1,
+            alpha_to_coverage: false,
+            alpha_to_one: false,
+            sample_shading: false,
+            viewport: draw.viewport,
+            scissor: draw.scissor,
+            title_color: targets.title_color,
+            title_depth_stencil: targets.title_depth_stencil,
+            title_texture: None,
+        };
+        unsafe {
+            frame.record(
+                commands,
+                pipelines,
+                instance,
+                physical,
+                draw.readiness,
+                quad,
+                targets,
+                &state,
+                UiMaterialInput {
+                    branch: UiMaterialBranch::Ordinary,
+                    fill_kind: 2,
+                    selector: 0x80_0000,
+                    position: draw.position,
+                    fill: UiFill::Solid { bgra: draw.bgra },
+                },
+                UiIndexedDraw {
+                    first_index_in_storage: 0,
+                    cache_index_byte_offset: 0,
+                    index_count: 6,
+                    instances: UiDrawInstances::Single,
+                },
+            )
+        }
+    };
+    match dest {
+        RestoreDest::Temp(parent) => unsafe { record_temp_scope(device, active, parent, &mut run) },
+        RestoreDest::Pass { pass, targets } => {
+            let targets_run = targets.clone();
+            unsafe {
+                record_attachment_scope(device, commands, active, pass, &targets, || {
+                    run(targets_run)
+                })
+            }
+        }
+    }
+}
+
 // ------------------------------------------------ SF_BatchTexTG (selector 9)
 
 /// Strict decode, exact evaluation and admission of the default restore
@@ -991,13 +1095,13 @@ pub(super) mod batch_textg {
     const END: usize = 0x228;
     const MAX_INDEX: u32 = 1 << 20;
 
-    fn fingerprint(bytes: &[u8]) -> u64 {
+    pub(in super::super) fn fingerprint(bytes: &[u8]) -> u64 {
         bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         })
     }
 
-    fn word(code: &[u8], pc: usize) -> Result<u32> {
+    pub(in super::super) fn word(code: &[u8], pc: usize) -> Result<u32> {
         let bytes = code.get(pc..pc + 4).context("truncated SF_BatchTexTG vertex stage")?;
         Ok(u32::from_le_bytes(bytes.try_into().unwrap()))
     }
@@ -1042,9 +1146,16 @@ pub(super) mod batch_textg {
     /// Decode `[0x16c, 0x228)`. Anything outside the verified instruction set
     /// refuses; waits (`s_waitcnt`) are dropped because the evaluator is in order.
     pub(in super::super) fn decode_window(code: &[u8]) -> Result<Vec<Ins>> {
+        decode_range(code, PRELUDE_END, END)
+    }
+
+    /// [`decode_window`] over `[start, end)`; the window must end exactly at
+    /// its `s_endpgm`. `SF_BatchSolid` (`startup_sf_surface_fill.rs`) shares
+    /// the instruction set with a different window.
+    pub(in super::super) fn decode_range(code: &[u8], start: usize, end: usize) -> Result<Vec<Ins>> {
         let mut out = Vec::new();
-        let mut pc = PRELUDE_END;
-        while pc < END {
+        let mut pc = start;
+        while pc < end {
             let w = word(code, pc)?;
             let here = pc;
             let at = move |what: &str| format!("{what} at {here:#x} ({w:#010x})");
@@ -1160,9 +1271,9 @@ pub(super) mod batch_textg {
             out.push(ins);
         }
         ensure!(
-            out.last() == Some(&Ins::End) && pc == 0x228,
+            out.last() == Some(&Ins::End) && pc == end,
             "vertex window does not end at s_endpgm {:#x}",
-            0x224
+            end - 4
         );
         Ok(out)
     }
@@ -1184,12 +1295,26 @@ pub(super) mod batch_textg {
         xy: [f32; 2],
         table: &dyn Fn(u32) -> [f32; 4],
     ) -> Result<Output> {
+        evaluate_with(window, index, xy, table, [16, 17, 18, 19], true)
+    }
+
+    /// [`evaluate`] with the VGPRs of the position attribute `[x, y]` and the
+    /// prelude constants `[0.0, 1.0]` given; `need_uv` false admits a program
+    /// without the parameter export (`uv` is then zero).
+    pub(in super::super) fn evaluate_with(
+        window: &[Ins],
+        index: u32,
+        xy: [f32; 2],
+        table: &dyn Fn(u32) -> [f32; 4],
+        regs: [u8; 4],
+        need_uv: bool,
+    ) -> Result<Output> {
         let mut v = [0u32; 256];
         v[0] = index;
-        v[16] = xy[0].to_bits();
-        v[17] = xy[1].to_bits();
-        v[18] = 0.0f32.to_bits();
-        v[19] = 1.0f32.to_bits();
+        v[usize::from(regs[0])] = xy[0].to_bits();
+        v[usize::from(regs[1])] = xy[1].to_bits();
+        v[usize::from(regs[2])] = 0.0f32.to_bits();
+        v[usize::from(regs[3])] = 1.0f32.to_bits();
         let f = |v: &[u32; 256], r: u8| f32::from_bits(v[usize::from(r)]);
         let mut rows = Vec::new();
         let (mut position, mut uv) = (None, None);
@@ -1231,7 +1356,12 @@ pub(super) mod batch_textg {
         }
         Ok(Output {
             position: position.context("no position export")?,
-            uv: uv.context("no parameter export")?,
+            uv: if need_uv {
+                uv.context("no parameter export")?
+            } else {
+                ensure!(uv.is_none(), "unexpected parameter export");
+                [0.0; 2]
+            },
             rows,
         })
     }
@@ -1512,6 +1642,42 @@ pub(crate) mod engine_state {
         Ok(record)
     }
 
+    /// Interned state keys of explicit ids (colour `0E389002`, depth/stencil
+    /// `0E385E9A`, raster `0E384CFC`), as [`derive`] reads them from the
+    /// pass record. Used by the surface fill, whose ids come from the native
+    /// child begin and material receipts (`startup_sf_surface_fill.rs`).
+    pub(crate) fn state_from_ids(
+        mem: &dyn GuestMemory,
+        image: usize,
+        colour: u16,
+        depth: u16,
+        raster: u8,
+        stencil_reference: u32,
+    ) -> Result<RestoreState> {
+        ensure!(
+            usize::from(colour) < POOL_IDS && usize::from(depth) < POOL_IDS,
+            "state ids {:?} outside the interner pools",
+            (colour, depth, raster)
+        );
+        ensure!(usize::from(raster) < POOL_IDS, "raster id {raster} outside the interner pool");
+        let at = |table: usize, id: u16, size: usize| image + PE_SHIFT + table + usize::from(id) * size;
+        let mut color_key = [0u8; COLOR_RECORD];
+        mem.read(at(COLOR_TABLE, colour, COLOR_RECORD), &mut color_key)?;
+        let mut depth_stencil = [0u8; DEPTH_RECORD];
+        mem.read(at(DEPTH_TABLE, depth, DEPTH_RECORD), &mut depth_stencil)?;
+        let mut raster_key = [0u8; RASTER_RECORD];
+        mem.read(at(RASTER_TABLE, u16::from(raster), RASTER_RECORD), &mut raster_key)?;
+        Ok(RestoreState {
+            blend: UiRetailBlend {
+                slot: color_key[4..12].try_into().unwrap(),
+                context_mask: 15,
+            },
+            depth_stencil,
+            raster: raster_key,
+            stencil_reference,
+        })
+    }
+
     pub(crate) fn derive(
         mem: &dyn GuestMemory,
         image: usize,
@@ -1594,7 +1760,7 @@ pub(crate) fn register_restore_provider(provider: RestoreProvider) -> Result<()>
     Ok(())
 }
 
-fn provider() -> Option<Arc<RestoreProvider>> {
+pub(super) fn provider() -> Option<Arc<RestoreProvider>> {
     PROVIDER.lock().ok()?.clone()
 }
 

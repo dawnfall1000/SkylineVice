@@ -43,7 +43,7 @@ from tests.prim.test_ps5_prim_misc import Elf, Image
 
 ROOT = _SV_ROOT
 PE = mod._pe
-DEPS = ROOT / 'target/arena-host/release/deps'
+DEPS = Path(os.environ.get('SKYLINEVICE_FIXTURE_DEPS') or ROOT / 'target/arena-host/release/deps')
 SRC = ROOT / 'crates/skylinevice-arena-host/src'
 STAGES = ('ps5-boot-current',)
 
@@ -83,7 +83,7 @@ def install(read_bytes):
     count = mod.install_rawview_pool(
         code, 0x10100000, lambda name: imports.setdefault(name, 0x10110000 + 8 * len(imports)),
         patch, read_bytes)
-    assert count == len(patches) == 4
+    assert count == len(patches) == 5  # w2-10: + 00AC4841 raw-root block
     return code, imports, patches
 
 
@@ -810,7 +810,7 @@ def main():
     parser.add_argument('--out', type=Path, default=ROOT / 'target/wk-rawviewpool')
     parser.add_argument('--elf', type=Path, default=ROOT / '_decomp/ps5-retail/eboot.elf')
     parser.add_argument('--baseline', type=Path, default=ROOT / 'target' / STAGES[0] / 'retail.exe')
-    parser.add_argument('--stage', type=Path, default=ROOT / 'target' / STAGES[1] / 'retail.exe')
+    parser.add_argument('--stage', type=Path, default=ROOT / 'target' / STAGES[-1] / 'retail.exe')
     args = parser.parse_args()
     os.environ.setdefault('VK_LOADER_LAYERS_DISABLE', '~implicit~')
     dll = args.dll or build_dll(args.out)

@@ -10,6 +10,9 @@ use ash::{Device, ext, khr, vk};
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration, SubmittedFrame};
 
 const FRAME_SLOTS: usize = 3;
+/// Layout an offscreen (windowed) title primary is left in by its final title
+/// submission; the window presenter blits from it and the next acquire starts there.
+pub(crate) const OFFSCREEN_PRESENTED_LAYOUT: vk::ImageLayout = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
 // VK_EXT_present_timing revision 3 from the Khronos registry.
@@ -138,7 +141,7 @@ pub(crate) mod present_timing {
     }
 
     #[repr(C)]
-    pub(super) struct TimingInfo {
+    pub(crate) struct TimingInfo {
         s_type: vk::StructureType,
         p_next: *const c_void,
         flags: vk::Flags,
@@ -149,7 +152,7 @@ pub(crate) mod present_timing {
     }
 
     impl TimingInfo {
-        pub(super) fn relative(clock: RelativeTiming, interval_ns: u64) -> Self {
+        pub(crate) fn relative(clock: RelativeTiming, interval_ns: u64) -> Self {
             Self {
                 s_type: vk::StructureType::from_raw(1_000_208_004),
                 p_next: null(),
@@ -163,7 +166,7 @@ pub(crate) mod present_timing {
     }
 
     #[repr(C)]
-    pub(super) struct PresentTimings<'a> {
+    pub(crate) struct PresentTimings<'a> {
         s_type: vk::StructureType,
         p_next: *const c_void,
         count: u32,
@@ -171,7 +174,7 @@ pub(crate) mod present_timing {
     }
 
     impl<'a> PresentTimings<'a> {
-        pub(super) fn single(info: &'a TimingInfo) -> Self {
+        pub(crate) fn single(info: &'a TimingInfo) -> Self {
             Self {
                 s_type: vk::StructureType::from_raw(1_000_208_003),
                 p_next: null(),
@@ -227,6 +230,8 @@ struct AcquireSlot {
 struct PresentationImage {
     rendered: vk::Semaphore,
     presented: bool,
+    /// Offscreen mode only: the last title submission that wrote this image.
+    last: Option<SubmittedFrame>,
 }
 
 struct Lease {
@@ -266,9 +271,16 @@ pub(crate) struct FrameOutput {
     closed: bool,
     external_presentation: bool,
     pacing: Option<(present_timing::RelativeTiming, u64)>,
+    /// Offscreen mode (null swapchain): leases select title-owned images
+    /// round-robin with no WSI; presentation is the window presenter's job.
+    next_offscreen: usize,
 }
 
 impl FrameOutput {
+    fn offscreen(&self) -> bool {
+        self.config.swapchain == vk::SwapchainKHR::null()
+    }
+
     pub(crate) fn can_destroy(&self) -> bool {
         self.active.is_none()
             && self.abandoned.pending.is_none()
@@ -295,10 +307,8 @@ impl FrameOutput {
         config: OutputGeneration,
     ) -> Result<Self> {
         ensure!(queue != vk::Queue::null(), "missing output queue");
-        ensure!(
-            config.swapchain != vk::SwapchainKHR::null(),
-            "missing output swapchain"
-        );
+        // A null swapchain selects offscreen mode: `image_count` title-owned
+        // primaries with no WSI acquire, semaphores or presentation.
         ensure!(
             config.title_slot_count != 0 && config.image_count != 0,
             "output requires title slots and native swapchain images"
@@ -320,6 +330,7 @@ impl FrameOutput {
             closed: false,
             external_presentation: false,
             pacing: None,
+            next_offscreen: 0,
             config,
         };
         let semaphore = vk::SemaphoreCreateInfo::default();
@@ -345,6 +356,7 @@ impl FrameOutput {
                 output.images.push(PresentationImage {
                     rendered,
                     presented: false,
+                    last: None,
                 });
             }
         }
@@ -357,6 +369,7 @@ impl FrameOutput {
         clock: present_timing::RelativeTiming,
         interval_ns: u64,
     ) -> Result<()> {
+        ensure!(!self.offscreen(), "offscreen output pacing belongs to the window presenter");
         ensure!(
             !self.closed && self.active.is_none() && self.images.iter().any(|image| image.presented),
             "flip rate requires an open output with a queued present and no live lease"
@@ -400,6 +413,9 @@ impl FrameOutput {
             .context("frame recording slot does not fit the output owner")?;
         if !retire_slot(&self.device, commands, slot, &|| 0)? {
             return Ok(AcquireResult::Busy);
+        }
+        if self.config.swapchain == vk::SwapchainKHR::null() {
+            return self.acquire_offscreen(commands, frame, title_slot, timeout_ns);
         }
         let fences = [slot.acquire_fence, slot.present_fence];
         let count = if slot.present_fence == vk::Fence::null() {
@@ -453,6 +469,37 @@ impl FrameOutput {
         Ok(AcquireResult::Acquired(acquired))
     }
 
+    /// Offscreen lease: the next title-owned image, exclusive like a swapchain
+    /// image (its previous title submission must have completed first).
+    fn acquire_offscreen(
+        &mut self,
+        commands: &mut FrameCommands,
+        frame: FrameGeneration,
+        title_slot: u32,
+        timeout_ns: u64,
+    ) -> Result<AcquireResult> {
+        let count = self.images.len();
+        let image_index = self.next_offscreen % count;
+        let image = &mut self.images[image_index];
+        if let Some(last) = image.last {
+            if !commands.wait_complete(last, timeout_ns)? {
+                return Ok(AcquireResult::Timeout);
+            }
+            image.last = None;
+        }
+        self.next_offscreen = (image_index + 1) % count;
+        let acquired = AcquiredOutput::from_acquire(
+            self.owner, frame, self.config.generation, title_slot, image_index as u32, false,
+            if image.presented { OFFSCREEN_PRESENTED_LAYOUT } else { vk::ImageLayout::UNDEFINED },
+        );
+        self.active = Some(Lease {
+            acquired,
+            submitted: false,
+            prefix_layout: None,
+        });
+        Ok(AcquireResult::Acquired(acquired))
+    }
+
     /// Consume the acquire on the first prefix only, keeping the image leased.
     /// A prefix has no present signal or final frame receipt.
     /// Caller holds the renderer queue lock and tracks the latest image layout.
@@ -464,7 +511,8 @@ impl FrameOutput {
         ensure!(!self.closed && !lease.submitted, "primary prefix lost its output lease");
         let available = [self.slots[acquired.frame().slot()].available];
         let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
-        let first = lease.prefix_layout.is_none();
+        // Offscreen leases have no WSI acquire to consume.
+        let first = lease.prefix_layout.is_none() && !self.offscreen();
         let stamp = unsafe {
             crate::startup_cmd_recorders::submit_engine_segment(
                 title_image,
@@ -527,25 +575,28 @@ impl FrameOutput {
                 }
             }
         }
-        let first = lease.prefix_layout.is_none();
+        let offscreen = self.offscreen();
+        let first = lease.prefix_layout.is_none() && !offscreen;
         let slot = &mut self.slots[acquired.frame().slot()];
         let available = [slot.available];
         let wait = if first { &available[..] } else { &[] };
         let first_stage = [first_access];
         let stages = if first { &first_stage[..] } else { &[] };
-        let signal = [self.images[acquired.image_index() as usize].rendered];
+        let rendered = [self.images[acquired.image_index() as usize].rendered];
+        // Offscreen: nothing waits for a present semaphore, so signal none.
+        let signal = if offscreen { &[][..] } else { &rendered[..] };
         let accepted = unsafe {
             if let Some(image) = title_image {
                 crate::startup_cmd_recorders::submit_engine_lane(
                     image, 0,
                     crate::startup_cmd_recorders::BinarySync {
-                        waits: wait, stages: stages, signals: &signal,
+                        waits: wait, stages: stages, signals: signal,
                     },
                     commands, acquired.frame(),
                 )
             } else {
                 commands.submit(acquired.frame(), vk::SubmitInfo::default()
-                    .wait_semaphores(wait).wait_dst_stage_mask(stages).signal_semaphores(&signal))
+                    .wait_semaphores(wait).wait_dst_stage_mask(stages).signal_semaphores(signal))
             }
         };
         let submitted = match accepted {
@@ -561,6 +612,9 @@ impl FrameOutput {
             Err(error) => return Err(error).context("submit acquired output"),
         };
         slot.rendering = Some(submitted);
+        if offscreen {
+            self.images[acquired.image_index() as usize].last = Some(submitted);
+        }
         self.active.as_mut().unwrap().submitted = true;
         Ok(submitted)
     }
@@ -580,6 +634,13 @@ impl FrameOutput {
             !self.closed && lease.submitted,
             "output is not submitted for presentation"
         );
+        if self.offscreen() {
+            // The title flip completes at its submission; the caller recorded
+            // OFFSCREEN_PRESENTED_LAYOUT and hands the image to the window presenter.
+            self.active = None;
+            self.images[acquired.image_index() as usize].presented = true;
+            return Ok(PresentResult::Presented);
+        }
         let slot = &mut self.slots[acquired.frame().slot()];
         let image = &mut self.images[acquired.image_index() as usize];
         let wait = [image.rendered];
@@ -650,6 +711,16 @@ impl FrameOutput {
     ) -> Result<()> {
         self.validate_unsubmitted(acquired)?;
         let prefix_layout = self.lease(acquired)?.prefix_layout;
+        if self.offscreen() {
+            // No WSI state to recycle. An accepted prefix may have changed the
+            // layout, so the next lease discards from UNDEFINED.
+            if prefix_layout.is_some() {
+                self.images[acquired.image_index() as usize].presented = false;
+            }
+            self.active = None;
+            eprintln!("SkylineVice recycled abandoned offscreen primary lease: {acquired:?}");
+            return Ok(());
+        }
         if self.maintenance1.is_some() && prefix_layout.is_none() {
             // No GPU work references this acquisition. Finish it on the host
             // using the acquire fence, then replace the unused binary semaphore.

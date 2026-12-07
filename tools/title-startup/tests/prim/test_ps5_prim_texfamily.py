@@ -64,8 +64,9 @@ def preflight(elf_path, images):
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_prim_texfamily(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 18 and len(iats) == 2
-    print(f"18 windows (8 entry + 10 retire) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
+    assert len(patches) == 22 + len(edge.STATE_PROMOTIONS) and len(iats) == 2
+    assert any(p[0] == edge._pe(edge.STATE_PROMOTION_ENTRY[0]) for p in patches)
+    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -676,6 +677,18 @@ def run_gap_cases(env):
     assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x12, "stock word replays the stock release"
     q(sv - base + 24, 0)
     assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x12, "empty word replays stock"
+    # drainB: the inlined releases use R12 and R13, not the formal RDI argument.
+    for elf, reg in ((0x00C890B5, "r12"), (0x00C94B92, "r13")):
+        view = call(0x01BCA490, dict(rdi=b, rsi=B(REQ), rdx=0))
+        token = u64(view - base + 24)
+        assert dll.fixture_is_token(token) == 1 and dll.fixture_info(base, view, info) == 1
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x22
+        assert dll.fixture_info(base, view, info) == 0 and dll.fixture_backing(base, b, out) == 1
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x22, "retired token before stock clear"
+        q(view - base + 24, 0x0B20_0500)
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x12, "stock descriptor word"
+        q(view - base + 24, 0)
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x12, "null descriptor word"
     dll.fixture_retire(base, 0)
     assert not traps, traps
     print("gap cuts: no-inline-view backing, 5 inlined body copies, unknown object replay, inline-view dtor tail contract, 01BCBAB0 token skip: pass", flush=True)

@@ -39,7 +39,7 @@ ANCHORS = {
     0x062F917D: ('e84e28effa', 'portal depth attach before PSO'),
     0x062F91DD: ('e8ae4eeefa', 'portal technique variation 8, before draw gate'),
     0x062F9B54: ('837b28004c8b6b080f842b020000', 'zero count branches to 062F9D8D before dispatch hook'),
-    0x062F9D8D: ('488b8308010000488b5008', 'shared bounds tail unconditionally dereferences job+108'),
+    0x062F9D8D: ('488b8308010000488b5008', 'shared bounds tail dereferences job+108; native range arm rejoins 062F9DD1'),
     0x062F9DCC: ('e8bf5af4f9', 'bounds tail whole-range 0x85; rejoin 062F9DD1'),
     0x062FA8F6: ('488b52284c8b7928', 'VTableOffsets dereferences selected inline views before bind'),
     0x062FAB7E: ('488b53288b05bc8b61048b0dba8b6104', 'VTableOffsets count and two constants'),
@@ -54,8 +54,20 @@ ANCHORS = {
 }
 EXTRA_GUARDS = {
     0x062F838F: 'skylinevice_guard_deferred_lighting_buffer',
-    0x062F8972: 'skylinevice_row180_tiled_buffer_status',
-    0x062F89AD: 'skylinevice_check_row180_mode2_buffer_read',
+    # r59: matched publication and eight live native AB00/08/10 ranges.
+    0x062F8972: 'skylinevice_publish_tiled_mask_aliases',
+    **dict.fromkeys((0x062F89D4, 0x062F8A15, 0x062F8AA6, 0x062F94C6,
+                     0x062F9514, 0x062F955F, 0x062FA435, 0x062FA4B5),
+                    'skylinevice_tiled_mask_range'),
+    # Armed screen bounds owner (attach_ps5_deferred_tiled_bounds.SITES).
+    0x062F89AD: 'skylinevice_publish_tiled_bounds_alias',
+    0x062F8A5E: 'skylinevice_tiled_bounds_range',
+    0x062F9B83: 'skylinevice_dispatch_tiled_screen_bounds',
+    0x062F9D8D: 'skylinevice_tiled_bounds_range',
+    # r58: tile mask reset owner and the portal cut moved to the draw decision.
+    0x062F8E55: 'skylinevice_dispatch_tiled_tile_masks',
+    0x062F91B4: 'skylinevice_skip_tiled_portal_pso',
+    0x062FAD5A: 'skylinevice_guard_deferred_tiled_consumer',
     0x062F8D46: 'skylinevice_check_row180_mode2_buffer_read',
     0x062FA8D5: 'skylinevice_check_row180_mode2_buffer_read',
     0x062FA8DC: 'skylinevice_check_row180_mode2_buffer_read',
@@ -124,9 +136,8 @@ def main():
             writer.writerow([f'{va:08X}', ins.bytes.hex(), original.hex(), installed.hex(),
                              f'{target:08X}' if target is not None else '', bridge, ANCHORS.get(va, ('', ''))[1]])
         assert verified == ({**GUARDS, **EXTRA_GUARDS}.keys() & sites.keys())
-        assert pe_bytes(stage, 0x062F9D8D, sites[0x062F9D8D].size) == sites[0x062F9D8D].bytes
         assert pe_bytes(stage, 0x062FB4BA, sites[0x062FB4BA].size) == sites[0x062FB4BA].bytes
-        print(f'{len(ANCHORS)} original windows; {len(verified)} staged IAT guards; zero bounds tail and portal draw still stock')
+        print(f'{len(ANCHORS)} original windows; {len(verified)} staged IAT guards; bounds cuts armed, portal draw still stock')
         verify_portal(md, elf, src.read_text(encoding='utf-8'))
     print('portal emits exactly 60 non-indexed vertices per instance in the unarmed host backend')
 

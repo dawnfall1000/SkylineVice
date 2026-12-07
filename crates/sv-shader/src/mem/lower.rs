@@ -411,7 +411,8 @@ impl Lowerer<'_> {
         if d16 {
             // Reflection has admitted a native UINT view of the exact 16-bit
             // representation. No float widening/narrowing or NaN canonicalization.
-            let elem = index.context("D16 raw16 buffer needs an element index")?;
+            // Reflection proves zero byte operands. A missing IDXEN means texel zero.
+            let elem = index.unwrap_or_else(|| x.k(0));
             let active = x.0.lane_active();
             match b.kind {
                 BufferKind::Load => {

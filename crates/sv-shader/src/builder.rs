@@ -4,6 +4,8 @@
 use crate::sem::{Be, FCmp};
 use std::collections::{BTreeSet, HashMap};
 
+mod integer_compute;
+
 /// SPIR-V opcodes (unified specification numbers).
 pub mod op {
     pub const SOURCE: u16 = 3;
@@ -166,9 +168,12 @@ pub mod op {
 }
 
 pub(crate) mod execution_mode {
+    pub const DENORM_FLUSH_TO_ZERO: u32 = 4460;
+    pub const SIGNED_ZERO_INF_NAN_PRESERVE: u32 = 4461;
     pub const QUAD_DERIVATIVES_KHR: u32 = 5088;
     pub const REQUIRE_FULL_QUADS_KHR: u32 = 5089;
     pub const MAXIMALLY_RECONVERGES_KHR: u32 = 6023;
+    pub const DERIVATIVE_GROUP_LINEAR_KHR: u32 = 5290;
 }
 
 /// SPIR-V enumerants used across modules.
@@ -234,6 +239,7 @@ pub mod cap {
     pub const INT64: u32 = 11;
     pub const INT16: u32 = 22;
     pub const IMAGE_GATHER_EXTENDED: u32 = 25;
+    pub const IMAGE_GATHER_BIAS_LOD_AMD: u32 = 5009;
     pub const SAMPLED_1D: u32 = 43;
     pub const IMAGE_1D: u32 = 44;
     pub const SAMPLED_BUFFER: u32 = 46;
@@ -250,6 +256,8 @@ pub mod cap {
     pub const GROUP_NON_UNIFORM_SHUFFLE_RELATIVE: u32 = 66;
     pub const GROUP_NON_UNIFORM_QUAD: u32 = 68;
     pub const QUAD_CONTROL_KHR: u32 = 5087;
+    /// r63 mem: SPV_KHR_compute_shader_derivatives (`computeDerivativeGroupLinear`).
+    pub const COMPUTE_DERIVATIVE_GROUP_LINEAR_KHR: u32 = 5350;
     pub const DENORM_FLUSH_TO_ZERO: u32 = 4465;
     pub const SIGNED_ZERO_INF_NAN_PRESERVE: u32 = 4466;
     pub const DEMOTE_TO_HELPER_INVOCATION: u32 = 5379;
@@ -386,6 +394,9 @@ impl Builder {
     }
     pub fn capability(&mut self, c: u32) {
         self.caps.insert(c);
+    }
+    pub fn has_capability(&self, c: u32) -> bool {
+        self.caps.contains(&c)
     }
     pub fn extension(&mut self, name: &str) {
         self.exts.insert(name.to_string());
@@ -647,9 +658,15 @@ impl Builder {
 
     /// Assemble the module. `body` must start with the entry label of the single function `main_fn` of type
     /// `void()` (created by the driver).
-    pub fn assemble(mut self, exec_model: u32, main_fn: u32, fn_ty: u32) -> Vec<u32> {
+    pub fn assemble(self, exec_model: u32, main_fn: u32, fn_ty: u32) -> Vec<u32> {
+        self.assemble_with_fp32_ftz(exec_model, main_fn, fn_ty, true)
+    }
+
+    fn assemble_with_fp32_ftz(mut self, exec_model: u32, main_fn: u32, fn_ty: u32, fp32_ftz: bool) -> Vec<u32> {
         let mut out: Vec<u32> = vec![0x0723_0203, 0x0001_0300, 0, 0, 0];
-        self.capability(cap::DENORM_FLUSH_TO_ZERO);
+        if fp32_ftz {
+            self.capability(cap::DENORM_FLUSH_TO_ZERO);
+        }
         self.capability(cap::SIGNED_ZERO_INF_NAN_PRESERVE);
         self.extension("SPV_KHR_float_controls");
         for c in &self.caps {
@@ -666,8 +683,10 @@ impl Builder {
         ep.extend(str_words("main"));
         ep.extend(&self.interface);
         put(&mut out, op::ENTRY_POINT, &ep);
-        put(&mut out, op::EXEC_MODE, &[main_fn, 4460, 32]); // DenormFlushToZero fp32
-        put(&mut out, op::EXEC_MODE, &[main_fn, 4461, 32]); // SignedZeroInfNanPreserve fp32
+        if fp32_ftz {
+            put(&mut out, op::EXEC_MODE, &[main_fn, execution_mode::DENORM_FLUSH_TO_ZERO, 32]);
+        }
+        put(&mut out, op::EXEC_MODE, &[main_fn, execution_mode::SIGNED_ZERO_INF_NAN_PRESERVE, 32]);
         out.extend(&self.exec_modes);
         out.extend(&self.debug);
         out.extend(&self.decor);

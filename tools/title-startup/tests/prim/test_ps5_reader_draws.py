@@ -235,7 +235,7 @@ def run_thunks(dll_path):
     for p in (PASS, PASS2):
         putp(p + 0x50, bytes([0, 0xFF, 0xFF, 0xFF]))
         putp(p + 0x30, U64.pack(TABLE))
-    putp(TABLE + 0x0A, bytes([1, 1, 1, 0, 0, 0]))
+    putp(TABLE + 0x0A, bytes([1, 1, 1, 0, 1, 0]))  # +0E = cooked flag (08514AF4)
     putp(TABLE + 0x18, U32.pack(3 | 4 << 16) + U32.pack(5 | 8 << 16) + U32.pack(7 | 16 << 16))
     packed = lambda stage, slot, dword: (stage << 32) | (slot << 16) | dword
     dll.fixture_set_pass.argtypes = [C.c_size_t] * 3 + [C.c_uint64] * 3

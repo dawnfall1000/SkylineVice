@@ -24,12 +24,10 @@
 //!   [`startup_shadow_depth_copy`]. `06438931` therefore stays a focused stop that only a
 //!   bypassed native cut can reach.
 //!
-//! What is not lowered (focused STOP behind a verified gate):
-//! * `02ADF9FA`, the graphics blit arm (`copyDepthBlit`, VS 2596 / PS 2910). It only runs when
-//!   `[0BE4993E]` is 0; row 180 copies its initialized mode 1 into both the active byte
-//!   and its saved copy `[0BE4993F]`, which the `0625B4F9` restore uses. Its draw goes
-//!   through `011ED3A0 -> 00074A50` with a native `PassHandle` at `ctx+121D8`, whose slot tables the
-//!   generic reader-draw entry cannot walk, so it needs a dedicated fragment-depth recorder.
+//! * `02ADF9FA`: admit the exact native configuration for the stock CPU bind;
+//!   `02ADFAEA` then owns the 1x depth-only draw before vertex reservation.
+//!   `[0BE4993E] == 0` is still required; completed row 180 normally sets mode
+//!   1 (compute). The multisample mode-zero recipe remains a focused stop.
 
 use crate::startup_output::startup_row180_passtables::{owned_effect_name, selected_pass};
 use crate::startup_effect_readiness::PassStages;
@@ -38,12 +36,15 @@ use std::sync::Mutex;
 
 #[path = "startup_shadow_depth_copy.rs"]
 pub(crate) mod startup_shadow_depth_copy;
+#[path = "startup_shadow_blit_draw.rs"]
+pub(crate) mod startup_shadow_blit_draw;
 
 const SHIFT: usize = 0x10000;
 const STOCK: u32 = 0;
 const STOP: u32 = 2;
 /// The configuration-key reader: CPU key + shared native interner (see module docs).
 const KEY_SITE: usize = 0x0642_EE76;
+const BLIT_SITE: usize = 0x02AD_F9FA;
 const EFFECT_NAME: &str = "shadowSmartBlit";
 
 /// Graphics (`0642EE76`, `02ADF9FA`) technique selector byte.
@@ -54,7 +55,7 @@ const COMPUTE_SELECTOR_CELL: usize = 0x0A91_8C28;
 /// ELF VA of the effect load, selector cell, role.
 pub(crate) const SITES: [(usize, usize, &str); 4] = [
     (0x0642_EE76, BLIT_SELECTOR_CELL, "blit configuration key"),
-    (0x02AD_F9FA, BLIT_SELECTOR_CELL, "blit configuration bind"),
+    (BLIT_SITE, BLIT_SELECTOR_CELL, "blit configuration bind"),
     (0x02AD_F11B, COMPUTE_SELECTOR_CELL, "computeDepthCopy bind"),
     (0x0643_8931, COMPUTE_SELECTOR_CELL, "computeDepthCopy bind+dispatch"),
 ];
@@ -106,6 +107,9 @@ pub extern "sysv64" fn skylinevice_shadow_blit_reader(image: usize, effect: usiz
             startup_shadow_depth_copy::prebuild();
         }
         return STOCK;
+    }
+    if site == BLIT_SITE {
+        return startup_shadow_blit_draw::admit_reader(image, effect);
     }
     // One guest byte from the mapped image (the stock reader loads it a few instructions later).
     let selector = usize::from(unsafe { std::ptr::read_volatile((image + SHIFT + cell) as *const u8) });

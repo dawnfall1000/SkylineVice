@@ -78,6 +78,18 @@ pub(crate) struct Recipe {
 }
 
 pub(crate) fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) -> Result<Recipe> {
+    normalize_kind(req, shape, schedule, false)
+}
+
+/// w2-01: C06's keyed volumes use the same request as 2D aliases. Kind 3
+/// infers type 10 (01BC9B26); `shape.layers` is the Vulkan layer count (one),
+/// not the engine Z extent. Only full-Z inheritance is supported here.
+pub(crate) fn normalize_kind(
+    req: &mut [u8; 28],
+    shape: Shape,
+    schedule: Schedule,
+    volume: bool,
+) -> Result<Recipe> {
     let word = |at: usize| u32::from_le_bytes([req[at], req[at + 1], req[at + 2], req[at + 3]]);
     // 08516CB0: depth/stencil modes, alternate format routing and dimension
     // overrides beyond color 2D require their own consumer/backing contracts.
@@ -89,11 +101,11 @@ pub(crate) fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) ->
         shape.mips != 0 && shape.mips <= 15 && (1..=0xfff).contains(&shape.layers),
         "invalid texture shape"
     );
-    let dimension = match req[25] {
-        0 if shape.layers == 1 && !shape.force_array => 4,
-        0 => 6,
-        4 => 4,
-        6 => 6,
+    let dimension = match (volume, req[25]) {
+        (true, 0) if shape.layers == 1 && !shape.force_array => 10,
+        (false, 0) if shape.layers == 1 && !shape.force_array => 4,
+        (false, 0 | 6) => 6,
+        (false, 4) => 4,
         _ => anyhow::bail!("unlowered view dimension {}", req[25]),
     };
     let engine_format = if req[26] == 0 {
@@ -203,8 +215,12 @@ pub(crate) fn create(
         usage,
         vk::FormatFeatureFlags::empty(),
     )?;
-    let view_type = engine_view_type_to_vk(recipe.dimension, 1, u32::from(backing.shape.layers))
-        .context("unsupported native 2D view dimension")?;
+    let (request_type, backing_kind) = match recipe.dimension {
+        10 => (0, 3), // full-volume view inferred from a checked 3D placement
+        other => (other, 1),
+    };
+    let view_type = engine_view_type_to_vk(request_type, backing_kind, u32::from(backing.shape.layers))
+        .context("unsupported native view dimension")?;
     let range = vk::ImageSubresourceRange {
         aspect_mask: mapped.aspect,
         base_mip_level: recipe.first_mip,
@@ -220,8 +236,8 @@ pub(crate) fn create(
         .components(mapped.swizzle)
         .subresource_range(range)
         .push_next(&mut usage_info);
-    // The emitter's typed Backing contract establishes the same Vulkan device,
-    // optimal tiling, 2D single-sampled image, verified shape and usage.
+    // The typed backing contract establishes the same device, optimal tiling,
+    // single-sample color image, verified dimension, geometry and usage.
     let view = unsafe { device.create_image_view(&info, None) }.context("vkCreateImageView")?;
     Ok(Arc::new(NativeView {
         view,
@@ -575,9 +591,14 @@ unsafe fn entry(
                 )
             }?;
             ensure!(
-                status == crate::startup_prim_texfamily::DONE && record > NATIVE_FRONTIER,
+                status == crate::startup_prim_texfamily::DONE,
                 "view of native texfamily backing {guest_backing:#x} not lowered"
             );
+            // w2-01: texfamily already handled any prior guest record on exhaustion.
+            if record == 0 {
+                return Ok(STOCK_NULL_EPILOGUE);
+            }
+            ensure!(record > NATIVE_FRONTIER, "invalid texfamily record {record:#x}");
             return Ok(record);
         }
         // A transient root natively placed by row 252: stock builds and queues the
@@ -677,4 +698,113 @@ unsafe fn entry(
     drop((retired, old_queue));
     unsafe { request.write_unaligned(bytes) };
     Ok(address)
+}
+
+// ---- w2-19 ------------------------------------------------------------------------------
+// Wave-2 package w2-19 (target/census/wave2/pkg-w2-19.tsv): boundary rows that an existing,
+// caller-agnostic primitive owner already serves, pinned with the owner that serves them. No
+// runtime change: every row below goes through the generic path of its primitive (no return
+// admission was added). Rows that stay open (Mosaic draw 062B0FD0 interior, deferred-frame sRGB
+// override at 0386AE66, the 084E4DA0 teardown tail and the live-context arm of RetailFadeDraw)
+// are deliberately NOT listed here; see target/wk-r62-w2-19/handoff.md. ELF VAs throughout.
+#[cfg(test)]
+mod w2_19_served {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Owner {
+        /// reader_draws DRAW-AUTO entry cut (0006E830): pointer-identity classification only.
+        DrawAutoEntry,
+        /// command_span rollover entry (011F7180): authenticated live TLS ctx, caller only logged.
+        RolloverEntry,
+        /// keyedextra INTERN entry (08514DC0): every caller recorded in the combination registry.
+        InternRegistry,
+        /// G2 C21 native D32S8 root at 0386A55C, then texfamily 01BCA490 (not denied) takes the
+        /// stock tag-2 queue arm (0E3D1F08); row-252 F08 lowers mode 2 / 0x14 as the stencil plane.
+        G2DepthSampledQueue,
+        /// G5 C20 cut at 0386A676 inside the 0386A650 wrapper, admitted by outer return 0386ABEA.
+        G5C20Wrapper,
+        /// Deferred-frame bank (0386B19A) prebound root + textureview STOCK queue arm (0E3D1F10)
+        /// lowered by row-252 to the prebound storage view.
+        DeferredFrameQueue,
+        /// prim_misc structured-factory cut 014C9BB4 (caller-agnostic, seeded source record).
+        StructuredFactoryCut,
+        /// textureview entry -> texfamily `texture_view_of_native` on a native immediate backing.
+        TextureViewNative,
+        /// Keyed 01BC6540 root (stock transient node) -> textureview STOCK queue arm (0E3D1F10)
+        /// -> row-252 placement drain.
+        TextureViewQueue,
+        /// rawview_pool placement cut 01357E72 inside 01357CF0 (caller-agnostic).
+        RawviewPlaceCut,
+        /// texfamily retire cut at the 002F2630 shared backing destructor entry (all routes).
+        BackingRetireEntry,
+    }
+    use Owner::*;
+
+    /// (call site, return word, sink, owner). Sorted by site.
+    const SERVED: &[(u32, u32, u32, Owner)] = &[
+        (0x01A1_F407, 0x01A1_F40C, 0x0006_E830, DrawAutoEntry),
+        (0x01A1_F47A, 0x01A1_F47F, 0x011F_7180, RolloverEntry),
+        (0x0363_D85B, 0x0363_D860, 0x0851_4DC0, InternRegistry),
+        (0x0363_D9A4, 0x0363_D9A9, 0x0851_4DC0, InternRegistry),
+        (0x0386_A5A8, 0x0386_A5AD, 0x01BC_A490, G2DepthSampledQueue),
+        (0x0386_ABE5, 0x0386_ABEA, 0x0386_A650, G5C20Wrapper),
+        (0x0386_B0A6, 0x0386_B0AB, 0x01BC_9780, DeferredFrameQueue),
+        (0x0395_0ACB, 0x0395_0AD0, 0x014C_9990, StructuredFactoryCut),
+        (0x041E_A77D, 0x041E_A782, 0x01BC_9780, TextureViewNative),
+        (0x041E_A84B, 0x041E_A850, 0x01BC_9780, TextureViewNative),
+        (0x041E_A90C, 0x041E_A911, 0x01BC_9780, TextureViewNative),
+        (0x041E_AA1A, 0x041E_AA1F, 0x01BC_9780, TextureViewNative),
+        (0x041E_AB38, 0x041E_AB3D, 0x01BC_9780, TextureViewNative),
+        (0x041E_AC09, 0x041E_AC0E, 0x01BC_9780, TextureViewQueue),
+        (0x041E_ACA9, 0x041E_ACAE, 0x01BC_9780, TextureViewQueue),
+        (0x041E_AD49, 0x041E_AD4E, 0x01BC_9780, TextureViewQueue),
+        (0x041E_B121, 0x041E_B126, 0x01BC_9780, TextureViewNative),
+        // 062B0FD0 (Mosaic draw): primitive owners are caller-agnostic, but the enclosing entry
+        // is the row-179 Mosaic guard; with the native Mosaic owner active it traps first.
+        (0x062B_126E, 0x062B_1273, 0x0006_E830, DrawAutoEntry),
+        (0x062B_1532, 0x062B_1537, 0x011F_7180, RolloverEntry),
+        (0x084E_3297, 0x084E_329C, 0x0135_7CF0, RawviewPlaceCut),
+        (0x084E_515B, 0x084E_5160, 0x002F_2630, BackingRetireEntry),
+        (0x084E_51CC, 0x084E_51D1, 0x002F_2630, BackingRetireEntry),
+        (0x084E_5492, 0x084E_5497, 0x002F_2630, BackingRetireEntry),
+        (0x08C1_0D8A, 0x08C1_0D8F, 0x011F_7180, RolloverEntry),
+    ];
+
+    const IMAGE: usize = 0x1_0000_0000;
+    const PE: usize = 0x10000;
+
+    #[test]
+    fn w2_19_rows_are_unique_direct_calls() {
+        assert_eq!(SERVED.len(), 24, "w2-19: 24 served of 32 package rows");
+        assert!(SERVED.windows(2).all(|w| w[0].0 < w[1].0), "sorted and unique by site");
+        for &(site, ret, sink, _) in SERVED {
+            assert_eq!(ret, site + 5, "{site:08X}: direct E8 call");
+            assert_ne!(sink, 0);
+        }
+    }
+
+    #[test]
+    fn w2_19_texfamily_rows_are_not_denied() {
+        // 01BCA490 / 01BC9780-over-native rows reach the texfamily primitive only if their
+        // return word is outside EXISTING_ARM_RETURNS (the per-callsite arm deny list).
+        for &(site, ret, _, owner) in SERVED {
+            if matches!(owner, G2DepthSampledQueue | TextureViewNative) {
+                assert!(
+                    crate::startup_prim_texfamily::return_admitted(IMAGE, IMAGE + PE + ret as usize),
+                    "{site:08X}: return {ret:08X} is denied by an existing texfamily arm"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn w2_19_fixed_owner_cuts_are_installed_by_their_modules() {
+        // G5 C20: the wrapper cut that serves 0386ABE5 through its outer return 0386ABEA.
+        assert!(crate::startup_row180_ph_g5::cut_sites().contains(&0x0386_A676));
+        // keyedextra intern entry is the sink itself and is not return-gated.
+        assert_eq!(crate::startup_prim_keyedextra::INTERN_ENTRY, 0x0851_4DC0);
+        assert!(SERVED
+            .iter()
+            .filter(|row| row.3 == InternRegistry)
+            .all(|row| crate::startup_prim_keyedextra::SAMPLED_RETURNS.binary_search(&row.1).is_err()));
+    }
 }

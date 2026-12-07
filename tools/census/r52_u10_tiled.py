@@ -16,7 +16,7 @@ import capstone as cs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "title-startup"))
 from installers.post.attach_ps5_deferred_tiled_bounds import (  # noqa: E402
-    ANCHORS, EXPORTS, REJOIN, SITE, STOCK, install_tiled_screen_bounds,
+    ANCHORS, EXPORTS, FIRST_RANGE_REJOIN, REJOIN, SITE, SITES, STOCK, install_tiled_screen_bounds,
 )
 
 
@@ -65,38 +65,34 @@ def verify_cut(root):
     with pe.open("rb") as p, elf.open("rb") as e, \
             mmap.mmap(p.fileno(), 0, access=mmap.ACCESS_READ) as pmap, \
             mmap.mmap(e.fileno(), 0, access=mmap.ACCESS_READ) as emap:
-        read = pe_read(pmap)
         read_elf = elf_read(emap)
+        # The staged PE carries the armed cuts; check the installer against ELF bytes.
+        read = lambda rva, n: read_elf(rva - 0x10000, n)  # noqa: E731
+        assert pe_read(pmap)(REJOIN + 0x10000, 7) == read_elf(REJOIN, 7)
         for va, hexdata in ((SITE, STOCK), *ANCHORS):
             expected = bytes.fromhex(hexdata)
             assert read_elf(va, len(expected)) == expected, hex(va)
-            assert read(va + 0x10000, len(expected)) == expected, hex(va)
         buf, patches = bytearray(), []
         base, iat = 0x1000_1000, 0x0F9F_1000
+        iats = {name: iat + 8 * i for i, name in enumerate(EXPORTS)}
 
-        def get_iat(name):
-            assert name == EXPORTS[0]
-            return iat
-
-        install_tiled_screen_bounds(buf, base, get_iat, lambda *a: patches.append(a), read)
+        install_tiled_screen_bounds(buf, base, iats.__getitem__, lambda *a: patches.append(a), read)
         assert not buf and not patches
-        install_tiled_screen_bounds(buf, base, get_iat, lambda *a: patches.append(a), read, enable=True)
-        assert patches == [(SITE + 0x10000, STOCK, base, b"\xe9")]
+        install_tiled_screen_bounds(buf, base, iats.__getitem__, lambda *a: patches.append(a), read, enable=True)
+        assert [p[0] - 0x10000 for p in patches] == list(SITES)
         disasm = cs.Cs(cs.CS_ARCH_X86, cs.CS_MODE_64)
         disasm.detail = True
         ins = list(disasm.disasm(buf, base))
         assert sum(i.size for i in ins) == len(buf)
-        assert [i.operands[0].imm for i in ins if i.mnemonic == "jmp"] == [
-            REJOIN + 0x10000, SITE + 0x10000 + len(bytes.fromhex(STOCK))]
-        operands = {(i.mnemonic, i.op_str) for i in ins}
-        assert {("mov", "rsi, rbx"), ("mov", "rdx, r13"), ("mov", "ecx, r14d")} <= operands
-        assert ins[-1].mnemonic == "ud2"
-        call, = [i for i in ins if i.mnemonic == "call"]
-        assert call.address + call.size + call.operands[0].mem.disp == iat
+        assert sum(i.mnemonic == "ud2" for i in ins) == len(SITES)
+        jumps = {i.operands[0].imm - 0x10000 for i in ins if i.mnemonic == "jmp"}
+        assert {REJOIN, FIRST_RANGE_REJOIN, SITE + len(bytes.fromhex(STOCK))} <= jumps
+        calls = sorted(i.address + i.size + i.operands[0].mem.disp for i in ins if i.mnemonic == "call")
+        assert calls == sorted(iats[n] for n in (EXPORTS[1], EXPORTS[2], EXPORTS[0], EXPORTS[2]))
         # Stock replay must load the same CPU effect global, not the thunk's RIP-relative neighbour.
         load, = [i for i in ins if i.mnemonic == "mov" and i.op_str.startswith("rax, qword ptr [rip")]
         assert load.address + load.size + load.operands[1].mem.disp == 0x0B3EFA88 + 0x10000
-        print(f"cut: {len(ANCHORS) + 1} ELF/PE windows; stock/recorded/refusal paths; {len(buf)} thunk bytes")
+        print(f"cut: {len(ANCHORS) + 4} ELF windows; {len(SITES)} cuts; {len(buf)} thunk bytes")
         return read_elf(0x062FCD80, 8).hex()
 
 

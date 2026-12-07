@@ -152,8 +152,23 @@ struct Recipe {
     source: *const u8,
 }
 
+/// Stock relocation predicate at 00AC3A03 and 00AC3A2A..4D. A texture
+/// selecting this arm needs a generation-owned writer/reader/retirement
+/// contract, not the sampled-view uploader below.
+fn needs_txd_state_record(flags: u16) -> bool {
+    flags & 0x00e0 != 0
+        || ((flags & flags.wrapping_sub(1)) != 0
+            && flags & 0x0200 == 0
+            && u32::from(flags & 0xfd17).wrapping_sub(3) <= 0xffff_fffd)
+}
+
 fn recipe(scope: &DictionaryScope, image: *const u8, texture: &[u8; 0x60]) -> Result<Recipe> {
     ensure!(image.addr() == scope.image, "TXD image owner changed");
+    let flags = half(texture, 0xe);
+    ensure!(
+        !needs_txd_state_record(flags),
+        "TXD flags {flags:#x} select an unserved generation-owned state record"
+    );
     // Flags restrict the stock geometry call to retaining supplied backing.
     // +0x41 == 0 is the witnessed non-MSAA, no override path.
     ensure!(
@@ -161,7 +176,7 @@ fn recipe(scope: &DictionaryScope, image: *const u8, texture: &[u8; 0x60]) -> Re
         "unsupported TXD backing flags"
     );
     let engine_format = texture[0x3f];
-    let sampled = resolve_txd_sampled_view(engine_format, half(texture, 0xe), half(texture, 0x4c))?;
+    let sampled = resolve_txd_sampled_view(engine_format, flags, half(texture, 0x4c))?;
     // The pinned stock base lookup at 01BCC554 uses this immutable table.
     // The sampled mapper has already bounded the engine format.
     let base_format = unsafe {

@@ -55,6 +55,27 @@ impl SubmittedFrame {
     }
 }
 
+/// Outcome of one recording generation, as asked by a consumer that only kept
+/// the `FrameGeneration` of the recording that encoded its producer (for
+/// example a CPU readback of GPU-written bytes).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GenerationStatus {
+    /// Still open on the host, or only an accepted prefix has been queued.
+    Recording,
+    /// Final submission queued, fence not yet signalled.
+    Pending,
+    /// The final submission's fence signalled: every command executed.
+    Retired,
+    /// Discarded by `abort`: its commands never ran as a frame (an accepted
+    /// prefix may have executed, its suffix did not). Never a completion.
+    Aborted,
+}
+
+/// Aborted generations kept per slot. Older aborts move `abort_floor` up, and
+/// every generation at or below the floor that is not known retired-by-submit
+/// becomes an unknown, which refuses instead of guessing.
+const ABORT_HISTORY: usize = 8;
+
 #[derive(Default)]
 struct Slot {
     command: vk::CommandBuffer,
@@ -66,6 +87,28 @@ struct Slot {
     prefix_accepted: bool,
     fence_used: bool,
     retained: Vec<Arc<dyn Send + Sync>>,
+    /// Recent aborted generations (0 = empty).
+    aborted: [u64; ABORT_HISTORY],
+    /// Highest aborted generation evicted from `aborted`.
+    abort_floor: u64,
+}
+
+impl Slot {
+    fn note_aborted(&mut self, generation: u64) {
+        if let Some(free) = self.aborted.iter_mut().find(|g| **g == 0) {
+            *free = generation;
+            return;
+        }
+        let (index, oldest) = self
+            .aborted
+            .iter()
+            .copied()
+            .enumerate()
+            .min_by_key(|&(_, g)| g)
+            .expect("nonempty abort history");
+        self.abort_floor = self.abort_floor.max(oldest);
+        self.aborted[index] = generation;
+    }
 }
 
 /// One active recording and three reusable primary graphics command buffers.
@@ -203,9 +246,12 @@ impl FrameCommands {
                 .reset_command_buffer(recording.command, vk::CommandBufferResetFlags::empty())
         } {
             self.poisoned = true;
+            self.slots[frame.slot].note_aborted(frame.generation);
             return Err(error).context("abort frame command buffer");
         }
-        self.slots[frame.slot].retained.clear();
+        let slot = &mut self.slots[frame.slot];
+        slot.retained.clear();
+        slot.note_aborted(frame.generation);
         Ok(())
     }
 
@@ -333,6 +379,46 @@ impl FrameCommands {
     /// Optional caller-driven wait. A timeout leaves the submission pending.
     pub fn wait_complete(&mut self, frame: SubmittedFrame, timeout_ns: u64) -> Result<bool> {
         self.completed(frame, Some(timeout_ns))
+    }
+
+    /// Completion by recording key, for consumers that never held the
+    /// `SubmittedFrame` (the key was captured while recording). Polls the
+    /// slot's fence without waiting. A generation is `Retired` only if its
+    /// final submission was queued and that fence signalled; an aborted
+    /// generation stays `Aborted` even after later generations of the same
+    /// slot retire. A foreign owner, a generation that was never begun, or one
+    /// older than the retained abort history is an error, never a guess.
+    pub fn generation_status(&mut self, frame: FrameGeneration) -> Result<GenerationStatus> {
+        ensure!(frame.owner == self.owner, "foreign frame generation");
+        ensure!(frame.slot < SLOT_COUNT && frame.generation != 0, "invalid frame generation");
+        let slot = &self.slots[frame.slot];
+        ensure!(frame.generation <= slot.issued, "frame generation was never begun");
+        if slot.aborted.contains(&frame.generation) {
+            return Ok(GenerationStatus::Aborted);
+        }
+        ensure!(
+            frame.generation > slot.abort_floor,
+            "frame generation {} predates the retained abort history",
+            frame.generation
+        );
+        if self.active.is_some_and(|active| active.key == frame)
+            || (slot.issued == frame.generation && slot.segment_pending)
+        {
+            return Ok(GenerationStatus::Recording);
+        }
+        if slot.pending == Some(frame.generation) {
+            return Ok(if self.retire(frame.slot, None)? {
+                GenerationStatus::Retired
+            } else {
+                GenerationStatus::Pending
+            });
+        }
+        if frame.generation <= slot.completed {
+            return Ok(GenerationStatus::Retired);
+        }
+        // Begun, not active, not pending, not aborted, not retired: only a
+        // failed queue submission (owner poisoned) leaves this state.
+        anyhow::bail!("frame generation {} has no submission", frame.generation)
     }
 
     fn require_active(&self, key: FrameGeneration) -> Result<RecordingFrame> {

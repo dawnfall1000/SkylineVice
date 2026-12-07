@@ -105,6 +105,14 @@ mod startup_eager_texture_host;
 mod input_abi;
 mod startup_output;
 mod startup_watchdog;
+#[path = "abi/startup_heartbeat_witness.rs"]
+mod startup_heartbeat_witness;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_stderr_relay.rs"]
+mod startup_stderr_relay;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_null_sink.rs"]
+mod startup_null_sink;
 #[path = "prim/startup_txd_ingress.rs"]
 mod startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
@@ -171,6 +179,8 @@ mod startup_row180_ph_g3;
 mod startup_row180_c08fix;
 #[path = "sched/startup_row180_ph_g5.rs"]
 mod startup_row180_ph_g5;
+#[path = "sched/startup_row180_g5_slices.rs"]
+mod startup_row180_g5_slices;
 #[path = "sched/startup_c25_post_admission.rs"]
 mod startup_c25_post_admission;
 #[path = "sched/startup_row180_descriptor_banks.rs"]
@@ -299,6 +309,11 @@ mod startup_reader_pipelines;
 // r51-s9: host bind check for sv-shader single-sample contract modules + hand-lowerer audit.
 #[path = "prim/startup_sv_pixel_binding.rs"]
 mod startup_sv_pixel_binding;
+// r56-a6: exact stage identity and dispositions of the selected menu passes.
+#[path = "prim/startup_menu_sv_routes.rs"]
+mod startup_menu_sv_routes;
+#[path = "prim/startup_state_registry.rs"]
+mod startup_state_registry;
 #[path = "prim/startup_terrain_raster.rs"]
 mod startup_terrain_raster;
 // r54-p7: slot entries of native (passtables) linked passes, and the water draw providers.
@@ -444,6 +459,8 @@ mod startup_particle_state;
 mod startup_row189_resources;
 #[path = "vkcore/startup_projected_decals.rs"]
 mod startup_projected_decals;
+#[path = "vkcore/startup_projected_decal_dispatch.rs"]
+mod startup_projected_decal_dispatch;
 #[path = "abi/startup_mode_two_uniforms_facade.rs"]
 pub(crate) mod startup_mode_two_uniforms;
 #[path = "effects/startup_mode_two_particles.rs"]
@@ -648,6 +665,10 @@ mod startup_deferred_tiled;
 mod startup_deferred_tiled_vk;
 #[path = "post/startup_deferred_tiled_bounds.rs"]
 mod startup_deferred_tiled_bounds;
+#[path = "post/startup_deferred_tiled_masks.rs"]
+mod startup_deferred_tiled_masks;
+#[path = "post/startup_deferred_tiled_laser_fallback.rs"]
+mod startup_deferred_tiled_laser_fallback;
 #[path = "sched/startup_row180_completion.rs"]
 mod startup_row180_completion;
 

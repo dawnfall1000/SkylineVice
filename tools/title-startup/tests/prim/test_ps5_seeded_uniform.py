@@ -71,6 +71,7 @@ def run(read):
     put(iat, U64.pack(base + bridge))
     put(PE(mod.PRODUCE) + 7, '4c89f0c3')  # return replayed r14
     put(PE(mod.REJOIN), '4489e0c3')        # return stock success carrier
+    put(PE(0x02C1F63A), '4531e44489e0c3') # w2-12: stock clears r12d on failure
     put(PE(mod.RETIRE) + 7, 'c3')          # return relocated vtable
     put(PE(mod.GUARD) + 7, '4889f0c3')    # return replayed rsi = record+18
     put(landing, 'b8adde0000c3')
@@ -121,6 +122,7 @@ def run(read):
 
         assert execute(mod.PRODUCE, 0, 0) == 0x114422
         assert execute(mod.PRODUCE, 1, 0) == 1
+        assert execute(mod.PRODUCE, 3, 0) == 0  # w2-12: no false success on exhaustion
         assert execute(mod.RETIRE, 0, 1) == base + PE(0x0A3DB2B0)
         assert execute(mod.GUARD, 0, 2) == 0x55333A
         assert execute(mod.PRODUCE, 2, 0) == 0xDEAD

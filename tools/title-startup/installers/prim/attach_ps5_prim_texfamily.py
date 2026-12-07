@@ -1,7 +1,7 @@
 """Entry hooks for the texfamily image-resource primitive owner.
 
 One native owner serves the engine entries below. The normalized helper selects only
-callers with a proved native publication slot. Seven prologues start `push rbp; mov rbp,rsp; push r15` (554889e54157,
+callers with a proved native publication slot. Eight prologues start `push rbp; mov rbp,rsp; push r15` (554889e54157,
 six position-independent bytes), so the hook is a 5-byte JMP plus one NOP; the stock replay
 re-executes the window and rejoins after it with the original live-ins.
 
@@ -43,6 +43,17 @@ ENTRIES = (
     (0x01BCBCD8, 5, "4155415453", "415e415f5d", "texture backing constructor (entry+8)"),
     (0x01BC7E10, 6, _HEAD, "", "colour-target backing constructor"),
     (0x01BCADB0, 7, _HEAD, "", "normalized sampled view publication"),
+    (0x08517340, 8, _HEAD, "", "standalone colour descriptor body"),
+)
+
+# The backing bridge reads the outer return at entry RSP+0x80. Verify the
+# wrapper frame/stack setup and the original inner calls (not the G4 sites,
+# which were already retargeted by the time this installer runs).
+STANDALONE_ANCHORS = (
+    (0x0386A690, "554889e5415741564154534883ec30"),
+    (0x0386A754, "4885db0f85760200004531e4410fb6c8440fb6f64889d64c8d5dc031ff4989c089cab9020000004154415241534156e888d635fe"),
+    (0x0386A7B4, "e807ca35fe"),
+    (0x01BC7313, "e828009506"),
 )
 
 NORMALIZED_ANCHORS = (
@@ -55,6 +66,18 @@ INITIAL_DATA_ANCHORS = (
                  "66c70610006644897e0241c1e70766c746040100c6460a01c74606010a0000"
                  "66c7460b0000488919c6460d00c5f811004c897908c5f811411048c7411d00000000"
                  "ff35483a7d0950e85238f7fd4883c410488905373a7d094885db74084889dfe80ac874fc"),
+)
+
+# WindNew: the volume description, source record, and exact immediate constructors consumed
+# by the existing which=5 dispatcher. These are byte anchors, not additional detours.
+WIND_VOLUME_ANCHORS = (
+    (0x032A4090, "66898d6affffff664489a56cffffff6689956effffffc68574ffffff01"
+                 "c78570ffffff030aff0066c78575ffffff0000c68577ffffff00"),
+    (0x032A41BF, "488d8578ffffff4c89ad40ffffffc5f857c04531f64c89284c897808"
+                 "41b5014c8d7da0c5f811401048c7401d00000000"),
+    (0x032A4243, "e8887a92fe"), (0x032A4336, "e8957992fe"), (0x032A4420, "e8ab7892fe"),
+    (0x032A45BB, "e8107792fe"), (0x032A477F, "e84c7592fe"), (0x032A4858, "e8737492fe"),
+    (0x032A492C, "e89f7392fe"), (0x032A49A1, "4d85ed74084c89efe8f20210fd"),
 )
 
 # Shared constructor return addresses used to keep borrowed backing on the stock arm.
@@ -105,12 +128,45 @@ RETIRES = (
     (0x0626D2B1, 1, "4c8b73284c89ada8fbffff", "4889d9", "inlined body copy in 0626C080 (rbx)", None),
     (0x01BCBABA, 2, "4c8b77184889fb4d85f6", "4889f9", "record descriptor release 01BCBAB0 (token skip)", ("4889fb", 0x01BCBB6B)),
 )
+# drainB: two inlined descriptor-word releases, not caller detours. The
+# existing which=2 bridge handles texfamily-owned tokens only. These rejoins
+# are the stock null-word paths (clear the word, then continue CPU teardown).
+_DRAIN_B_RELEASES = (
+    (0x00C890B5, 2, "4d8b7424184d85f6", "4c89e1", "inlined array descriptor release (r12)", ("4d8b742418", 0x00C8915A)),
+    (0x00C94B92, 2, "4d8b7d184d85ff", "4c89e9", "inlined backing auxiliary descriptor release (r13)", ("4d8b7d18", 0x00C94C40)),
+)
+_DRAIN_B_RELEASE_ANCHORS = (
+    (0x00C890BD, "0f8497000000"),
+    (0x00C8915A, "488d05bffc700949c744241800000000"),
+    (0x00C94B99, "0f84a1000000"),
+    (0x00C94C40, "49c74518000000004d8b7e28"),
+)
+RETIRES += _DRAIN_B_RELEASES
 RETIRE_BYTES = tuple((r[0], r[2]) for r in RETIRES)
+
+# w2-10: lazy storage promotion 04166FA0 (`+0x0E |= 0x100`; `call 01BCB3A0` at 04167001, then
+# `mov rax,[RendererResourceRegistry]` and a fill of every subresource state with 0x10000001).
+# Cut at that RIP-relative read with which 3 of the existing `free` export (no new IAT ordinal),
+# ptr = RBX (the backing, live in RBX since 04166FB6). 0 replays the relocated read and the
+# stock fill; 1 = the native state block was filled, rejoin the epilogue 04167208; else UD2.
+# (site ELF VA, which, window, ptr move, rel32 offset / instruction end, DONE rejoin ELF VA)
+# First two instructions at 04166FA0, without the following relative JC.
+STATE_PROMOTION_ENTRY = (0x04166FA0, "0fb7470e0fbae008")
+STATE_PROMOTIONS = (
+    (0x04167006, 3, "488b054b4c650a", "4889d9", (3, 7), 0x04167208),
+)
+STATE_PROMOTION_ANCHORS = (
+    (0x04166FA0, "0fb7470e0fbae0080f8260020000554889e55350"),  # +0E bit 8 test, frame
+    (0x04166FFB, "4889df0f45d0e89a43a6fd"),  # mov rdi,rbx; cmovnz; call 01BCB3A0
+    (0x0416700D, "0fb74b12488b44c8f80fb74868"),  # [rbx+12h] index, registry slot, +0x68 count
+    (0x04167208, "4883c4085b5dc3"),  # epilogue (rax is not consumed: 06525A2A)
+    (0x06525A25, "e87615c4fd"),  # sole caller (065254A0)
+)
 
 
 def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying each entry window against the stock bytes."""
-    for elf, window in NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS + BORROWED_CFG_ANCHORS:
+    for elf, window in NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS + WIND_VOLUME_ANCHORS + BORROWED_CFG_ANCHORS + STANDALONE_ANCHORS + _DRAIN_B_RELEASE_ANCHORS:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected texfamily caller bytes at ELF {elf:#010x}")
@@ -122,6 +178,11 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected texfamily retire bytes at ELF {elf:#010x}")
+    # w2-10: state-promotion cut windows and anchors.
+    for elf, window in tuple((p[0], p[2]) for p in STATE_PROMOTIONS) + STATE_PROMOTION_ANCHORS:
+        expected = bytes.fromhex(window)
+        if read_instructions(_pe(elf), len(expected)) != expected:
+            raise ValueError(f"Unexpected texfamily state-promotion bytes at ELF {elf:#010x}")
     iats = {"native": export_iat_rva(EXPORT), "free": export_iat_rva(EXPORT_FREE)}
     base = scene_code_rva + len(scene_code)
     fragment, patches = bytearray(), []
@@ -162,6 +223,45 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
             thunk.at("stock")
         thunk.restore()
         thunk.replay()
+        fragment.extend(thunk.finish())
+    # Native immediate backing: update the owned state block before any legacy registry access.
+    elf, window = STATE_PROMOTION_ENTRY
+    site, entry = _pe(elf), base + len(fragment)
+    thunk = _Thunk(entry, site, window, iats)
+    patches.append((site, window, entry, b"\xe9"))
+    thunk.emit("4889f9")  # RCX = original SysV RDI (backing)
+    thunk.image()
+    thunk.emit("488bb42400020000ba04000000")
+    thunk.call("free")
+    thunk.emit("85c0")
+    thunk.rel("0f84", "stock")
+    thunk.emit("83f801")
+    thunk.rel("0f85", "reject")
+    thunk.restore()
+    thunk.emit("c3")  # sole caller at 06525A25 discards RAX
+    thunk.at("stock")
+    thunk.restore()
+    thunk.replay()
+    fragment.extend(thunk.finish())
+    # w2-10: 04166FA0 state promotion (which 3 of `free`).
+    for elf, which, window, ptr_move, relocation, rejoin in STATE_PROMOTIONS:
+        site, entry = _pe(elf), base + len(fragment)
+        thunk = _Thunk(entry, site, window, iats)
+        patches.append((site, window, entry, b"\xe9"))
+        thunk.emit(ptr_move)                 # RCX = backing
+        thunk.image()
+        thunk.emit("488bb42400020000")
+        thunk.emit(b"\xba" + which.to_bytes(4, "little"))
+        thunk.call("free")
+        thunk.emit("85c0")
+        thunk.rel("0f84", "stock")           # 0 = stock registry read and fill
+        thunk.emit("83f801")
+        thunk.rel("0f85", "reject")          # 2 = native arm left no block: focused UD2
+        thunk.restore()
+        thunk.resume(rejoin)                 # 1 = native fill done: stock epilogue
+        thunk.at("stock")
+        thunk.restore()
+        thunk.replay(*relocation)            # RIP-relative read, relocated
         fragment.extend(thunk.finish())
     for patch in patches:
         app_retarget(*patch)

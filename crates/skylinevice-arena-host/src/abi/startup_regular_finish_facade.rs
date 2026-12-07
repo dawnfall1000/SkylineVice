@@ -113,6 +113,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                 // Stock 0x01A1D7FD..D861, using both real clock samples.
                 let first = unsafe { tick() };
                 unsafe { image.add(0x0e0f_75d0).cast::<u64>().write_unaligned(first) };
+                crate::startup_heartbeat_witness::note_frame_end(image, u64::from(key.epoch()));
                 let second = unsafe { tick() };
                 let prefix = calculate_worker_interval(scale, start, first, second, old)?;
                 unsafe { interval.write_unaligned(prefix.interval) };
@@ -301,17 +302,13 @@ unsafe fn finish_written_primary(
             [word(0x0e7c_b96c), word(0x0e7c_bac4)])?;
         frame.regular_output_backing = backing;
         let capture = frame.frame_capture.take();
-        let output_generation = frame.submit_selected_primary(image);
+        let output_generation = frame.submit_selected_primary(image, true);
         if let Some(capture) = capture
-            && frame.submission.as_ref().is_some_and(|(_, receipt)| {
-                receipt.submitted().key() == key
-                    && matches!(
-                        receipt.present(),
-                        Ok(PresentResult::Presented | PresentResult::Suboptimal)
-                    )
-            })
+            && let Some((_, receipt)) = frame.submission.as_ref()
+            && receipt.submitted().key() == key
+            && matches!(receipt.present(), Ok(PresentResult::Presented | PresentResult::Suboptimal))
         {
-            capture.finish(key.epoch());
+            capture.finish(receipt.submitted());
         }
         let output_generation = output_generation?;
         let (_, receipt) = frame

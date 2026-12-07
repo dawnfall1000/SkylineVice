@@ -87,8 +87,8 @@ _READS = (
     (0x036BBF8A, "488b058733040a", (3,)),
     (0x062C9C33, "488b050641ca05", (1,)),
     (0x062C9CCB, "488b0526564307", (0,)),
-    # Fence all three before the first alias load/publication. The mode-two
-    # hook owns 0x062F89AD..0x062F89B7, including the third alias load.
+    # Fallback fence when the mask publication and all eight native range
+    # arms are not installed as a batch.
     (0x062F8972, "488b0d8f216b05", (0, 1, 2)),
     (0x0631F8B5, "488b055cfa3d07", (3,)),
     (0x063362FA, "488b0517903c07", (3,)),
@@ -138,7 +138,7 @@ _ANCHORS = (
 
 
 def install_row180_tiled_buffers(scene_code, scene_code_rva, export_iat_rva,
-                                 app_retarget, read_bytes):
+                                 app_retarget, read_bytes, *, exclude=()):
     """Append the checked producer, runtime guard, and retirement thunks."""
     base = scene_code_rva + len(scene_code)
     iats = {name: export_iat_rva(symbol) for name, symbol in _SYMBOLS.items()}
@@ -239,6 +239,8 @@ def install_row180_tiled_buffers(scene_code, scene_code_rva, export_iat_rva,
         fragment.extend(thunk.finish())
 
     for site, original, indices in _READS:
+        if site in exclude:
+            continue
         thunk = begin(site, original)
         for index in indices:
             invoke(thunk, index, "status")

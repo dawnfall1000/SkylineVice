@@ -485,6 +485,9 @@ pub(crate) fn emit_schedule(
         if !has_barrier {
             return Err(reason);
         }
+        if crate::ngg::mesh_lower::outputs_site(cx).is_some() {
+            return Err(reason.context("mesh stage needs the barrier-phase schedule, which has no uniform SetMeshOutputs site"));
+        }
         return phase::emit(cx, cfg, &emit_inst, &cond_value);
     }
     let t = cx.b.t_u32;
@@ -545,6 +548,10 @@ fn emit_block(
     let t = cx.b.t_u32;
     let exit = cx.b.ku(cfg.blocks.len() as u32);
     let block = &cfg.blocks[bi];
+    if crate::ngg::mesh_lower::outputs_site(cx) == Some(bi) {
+        // r66 mesh: SetMeshOutputsEXT needs workgroup-uniform control flow, which every sweep site provides.
+        crate::ngg::mesh_lower::emit_set_outputs(cx);
+    }
     let pc = cx.b.load(t, pcv);
     let key = cx.b.ku(bi as u32);
     let entered = cx.b.ucmp(op::I_EQUAL, pc, key);

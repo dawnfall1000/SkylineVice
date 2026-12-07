@@ -292,6 +292,17 @@ impl FrameIdentity {
             && self.guest_ctx == ctx && self.generation == generation
     }
 
+    /// Match the context-free ordered UI path without claiming that a null
+    /// context owns any deferred records. A context that disappeared after
+    /// frame begin is not the context-free path.
+    #[cfg(not(reader_deferred_fixture))]
+    pub(crate) fn matches_context_free(
+        self, image: usize, tls: usize, generation: FrameGeneration,
+    ) -> bool {
+        image != 0 && tls != 0 && self.image == image && self.guest_tls == tls
+            && self.guest_ctx == 0 && self.generation == generation
+    }
+
     pub(crate) fn new(
         image: usize,
         guest_tls: usize,
@@ -371,6 +382,7 @@ pub(crate) fn record_on_frame(
         device,
         command: active.command_buffer(),
         frame: key.generation(),
+        key: Some(key),
         dynamic_rendering: false,
         retain: &mut retain,
     })?;

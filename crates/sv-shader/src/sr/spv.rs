@@ -1079,6 +1079,19 @@ impl<'a> Lw<'a> {
                 let c = self.e.to_bool(mb);
                 self.e.emit(op::SELECT, t, &[c, s[1], s[0]])
             }
+            "v_subrev_co_ci_u32" => {
+                let mb = self.e.mask_bit(maskbase);
+                let d0 = Be::sub(&mut self.e, s[1], s[0]);
+                let res = Be::sub(&mut self.e, d0, mb);
+                let c1 = Be::ult(&mut self.e, s[1], s[0]);
+                let c2 = Be::ult(&mut self.e, d0, mb);
+                let c = Be::or(&mut self.e, c1, c2);
+                let zero = self.e.ku(0);
+                let cbit = self.e.emit(op::SELECT, t, &[active_b, c, zero]);
+                let (lo, hi) = self.e.ballot(cbit);
+                self.write_mask(m.sdst.unwrap_or(106), lo, hi);
+                res
+            }
             "v_addc_u32" => {
                 let mb = self.e.mask_bit(maskbase);
                 let s0 = Be::add(&mut self.e, s[0], s[1]);

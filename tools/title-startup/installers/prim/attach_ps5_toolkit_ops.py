@@ -1,4 +1,7 @@
-"""PR5 native owner for the engine's fullscreen default clear (RecordDefaultClearDraw).
+"""Native owners for the engine's fullscreen default clear.
+
+  CLEAR 022EDB90 entry admits the color-only wrapped UI request (051E26AB)
+        on live native attachments before registry access (022EDC20).
 
 ELF VAs; PE RVA = VA + 0x10000. The bridge lives in startup_toolkit_ops.rs and
 returns 0 stock, 1 native (stock draw skipped), anything else -> focused UD2
@@ -33,6 +36,9 @@ if str(_SV_START) not in _SV_sys.path:
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
+CLEAR = 0x022EDB90
+CLEAR_PROLOGUE = "554889e54157415641554154"
+WRAPPED_UI_CLEAR = 0x051E26AB
 DRAW = 0x022EDE80
 DRAW_PROLOGUE = "554889e541574156"          # push rbp; mov rbp,rsp; push r15; push r14
 DRAW_FUNCTION_SIZE = 0x89B
@@ -42,10 +48,10 @@ CALLERS = (
 )
 # Check-only anchors the contract relies on.
 ANCHORS = CALLERS + (
-    (0x022EDB90, "554889e54157415641554154"),  # ClearRetailBoundRenderTargets entry
+    (WRAPPED_UI_CLEAR, "e8e0b410fd"),        # exact caller of the color-only producer arm
     (0x022EDE80 + 8, "415541545350488b"),   # rest of the stock prologue
 )
-WINDOWS = ((DRAW, DRAW_PROLOGUE),)
+WINDOWS = ((DRAW, DRAW_PROLOGUE), (CLEAR, CLEAR_PROLOGUE))
 SYMBOLS = {"clear": b"skylinevice_toolkit_default_clear"}
 EXPORTS = tuple(SYMBOLS.values())
 SPILL_R11 = "4c8b9c2400020000"              # mov r11, [rsp+0x200]  (saved register block)
@@ -87,9 +93,23 @@ LIVE = {
 }
 
 
-def draw_thunk(base, iats):
-    t = _Thunk(base, _pe(DRAW), DRAW_PROLOGUE, iats)
+def draw_thunk(base, iats, *, color_only=False):
+    site, original = (CLEAR, CLEAR_PROLOGUE) if color_only else (DRAW, DRAW_PROLOGUE)
+    t = _Thunk(base, _pe(site), original, iats)
     t.emit(SPILL_R11)
+    if color_only:
+        # _SAVE spill is original RSP - 0xd0. Preserve unreviewed callers,
+        # including tail callers of the common clear entry, byte-for-byte.
+        t.rel("488d05", _pe(WRAPPED_UI_CLEAR + 5))
+        t.emit("493983d0000000")  # cmp qword [r11+0xd0], rax
+        t.rel("0f85", "stock")
+        t.emit("4885ff")          # test rdi,rdi (stock requires live ctx)
+        t.rel("0f84", "stock")
+        t.emit("84c9")            # test cl,cl (depth write)
+        t.rel("0f85", "stock")
+        t.emit("4584c0")          # test r8b,r8b (stencil write)
+        t.rel("0f85", "stock")
+    t.emit("ba01000000" if color_only else "31d2")  # edx = clear request kind
     t.emit("4c89de")      # rsi = saved register block
     t.image()             # rdi = image base; xmm0 (depth) is still the guest value
     t.call("clear")
@@ -97,6 +117,7 @@ def draw_thunk(base, iats):
     t.rel("0f84", "native")
     t.emit("85c0")
     t.rel("0f85", "reject")
+    t.at("stock")
     t.restore()
     t.replay()
     t.at("native")
@@ -112,8 +133,9 @@ def install_toolkit_ops(scene_code, scene_code_rva, export_iat_rva, app_retarget
         if read_bytes(_pe(elf), len(expected)) != expected:
             raise ValueError(f"Unexpected toolkit-op bytes at ELF {elf:#010x}")
     iats = {key: export_iat_rva(name) for key, name in SYMBOLS.items()}
-    address = scene_code_rva + len(scene_code)
-    code = draw_thunk(address, iats)
-    app_retarget(_pe(DRAW), DRAW_PROLOGUE, address, b"\xe9")
-    scene_code.extend(code)
-    return 1
+    for site, original in WINDOWS:
+        address = scene_code_rva + len(scene_code)
+        code = draw_thunk(address, iats, color_only=site == CLEAR)
+        app_retarget(_pe(site), original, address, b"\xe9")
+        scene_code.extend(code)
+    return len(WINDOWS)

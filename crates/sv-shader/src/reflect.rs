@@ -70,6 +70,11 @@ pub enum Root {
     UserPointer(u16),
     /// Descriptor words held directly in user dwords starting at `k` (engine: tables A/B/C/D entry).
     UserDescriptor(u16),
+    /// The raw byte buffer whose packed qword `(address >> 4) | (16-byte units << 44)` is in user dwords
+    /// `k, k+1` (r63-desc). The stock emitter builds exactly this qword for the two inline pointer ranges
+    /// `pass[+0x58]`/`pass[+0x5A]` (ELF `0008F590..0008F5DB` from ctx+D9C0/+D9E0, `0008F6C0..0008F70B` from
+    /// ctx+DA00/+DA20) and the shader rebuilds the V# from it (see `inline_vsharp`).
+    UserInlineBuffer(u16),
 }
 
 /// One pointer load from a region: `(byte offset in the parent, the parent is the contents of a V#, runtime index)`.
@@ -91,6 +96,11 @@ pub struct Origin {
 
 /// Sentinel chain entry marking "the register itself", for [`Origin::to_path`].
 pub const DIRECT_MARK: u32 = u32::MAX;
+/// Sentinel chain entry of a [`Root::UserInlineBuffer`] path (`USER[k][0xfffffffe]+0x0`).
+pub const INLINE_MARK: u32 = u32::MAX - 1;
+/// V# word 3 the compiler pairs with an inline buffer qword: DST_SEL X/0/0/0, OOB_SELECT 3 (raw: byte
+/// bounds against NUM_RECORDS, stride 1). Only this exact word is admitted (`inline_vsharp`).
+pub const INLINE_W3: u32 = 0x3000_5004;
 
 impl Origin {
     /// Origin whose descriptor words are not behind any memory read.
@@ -143,6 +153,7 @@ impl Origin {
         let (user_sgpr, mut chain) = match self.root {
             Root::UserPointer(k) => (k, Vec::new()),
             Root::UserDescriptor(k) => (k, vec![(DIRECT_MARK, false)]),
+            Root::UserInlineBuffer(k) => (k, vec![(INLINE_MARK, false)]),
         };
         chain.extend(self.chain.iter().map(|h| (h.byte, h.through_vsharp)));
         ResourcePath { user_sgpr, chain, byte: self.byte, dynamic: self.dynamic }
@@ -167,6 +178,20 @@ enum Sym {
     PatchedLd(u32, u8),
     /// Unknown value, but this many low bits are zero on every reaching definition.
     Aligned(u8),
+    /// Steps of the V# the compiler rebuilds from an inline buffer qword in user dwords `k, k+1`
+    /// ([`Root::UserInlineBuffer`]): low / high dword of `(USER[k+1]:USER[k]) << 4`, that high dword
+    /// `& 0xffff` (BASE_ADDRESS_HI), then `| 0x10000` (+ STRIDE 1 = V# word 1), `USER[k+1] >> 12` (16-byte
+    /// units), and the low dword of `(units:0) << 4` (NUM_RECORDS in bytes = V# word 2).
+    InlineLo(u16),
+    InlineHi(u16),
+    InlineHiAddr(u16),
+    InlineW1(u16),
+    InlineUnits(u16),
+    InlineW2(u16),
+    /// The scalar a constant-lane `v_readlane_b32` at instruction index `idx` reloaded from a spill bank the
+    /// CFG proof (`wave::spill`) did not establish as a private scalar: unknown, like `Other`, but the
+    /// refusal can name the bank instead of a generic provenance failure (r63-desc).
+    UnprovenReload(u32),
     Other,
 }
 
@@ -394,6 +419,41 @@ fn scc_dead_after(prog: &Program, blocks: &[Block], block: usize, idx: usize) ->
     true
 }
 
+/// One 32-bit step of the inline buffer V# rebuild (see [`Sym::InlineLo`]); `sym_*` are the operands'
+/// provenance and `k_*` their constant values.
+fn inline_step(name: &str, sym_a: Sym, sym_b: Sym, k_a: Option<u32>, k_b: Option<u32>) -> Option<Sym> {
+    match (name, sym_a, sym_b) {
+        ("s_and_b32", Sym::InlineHi(k), _) if k_b == Some(0xffff) => Some(Sym::InlineHiAddr(k)),
+        ("s_and_b32", _, Sym::InlineHi(k)) if k_a == Some(0xffff) => Some(Sym::InlineHiAddr(k)),
+        ("s_or_b32", Sym::InlineHiAddr(k), _) if k_b == Some(0x10000) => Some(Sym::InlineW1(k)),
+        ("s_or_b32", _, Sym::InlineHiAddr(k)) if k_a == Some(0x10000) => Some(Sym::InlineW1(k)),
+        ("s_lshr_b32", Sym::Usr(hi), _) if hi >= 1 && k_b == Some(12) => Some(Sym::InlineUnits(hi - 1)),
+        _ => None,
+    }
+}
+
+/// `s_lshl_b64 d, s[r:r+1], 4` of the inline qword or of its 16-byte unit count (see [`Sym::InlineLo`]).
+fn inline_pair(lo: Sym, hi: Sym, shift: Option<u32>) -> Option<[Sym; 2]> {
+    if shift != Some(4) {
+        return None;
+    }
+    match (lo, hi) {
+        (Sym::Usr(k), Sym::Usr(k1)) if k1 == k + 1 => Some([Sym::InlineLo(k), Sym::InlineHi(k)]),
+        // `USER[k+1] >> 12` has at most 20 bits, so the high dword of `(units:0) << 4` is 0.
+        (Sym::InlineUnits(k), Sym::Const(0)) => Some([Sym::InlineW2(k), Sym::Const(0)]),
+        _ => None,
+    }
+}
+
+/// The user dword `k` of an inline buffer whose V# words are exactly the compiler's rebuild of the packed
+/// qword: BASE = qword[43:0] << 4, STRIDE 1, NUM_RECORDS = qword[63:44] * 16 bytes, word 3 [`INLINE_W3`].
+fn inline_vsharp(syms: &[Sym]) -> Option<u16> {
+    match syms {
+        [Sym::InlineLo(k), Sym::InlineW1(k1), Sym::InlineW2(k2), Sym::Const(INLINE_W3)] if k == k1 && k == k2 => Some(*k),
+        _ => None,
+    }
+}
+
 /// Apply `i` to `st`. `idx` is the instruction index (the site of a scalar load).
 fn step(st: &mut State, idx: usize, i: &Inst, wave32: bool) {
     let w = i.w[0];
@@ -447,6 +507,20 @@ fn step(st: &mut State, idx: usize, i: &Inst, wave32: bool) {
                 Some(Src::S(r)) if r <= 107 || r == 124 => st[r as usize],
                 _ => Sym::Other,
             };
+            // r63-desc: the inline buffer V# rebuild (`Root::UserInlineBuffer`), exact operand forms only.
+            if i.name == "s_lshl_b64" && dst + 1 <= 107 {
+                if let Some(Src::S(r)) = a.filter(|_| i.w[0] & 0xff <= 106) {
+                    if let Some([lo, hi]) = inline_pair(st[r as usize], st[r as usize + 1], constant(b)) {
+                        st[dst] = lo;
+                        st[dst + 1] = hi;
+                        return;
+                    }
+                }
+            }
+            if let Some(out) = inline_step(i.name, symbol(a), symbol(b), constant(a), constant(b)) {
+                st[dst] = out;
+                return;
+            }
             // r49-p3: `x | 0` is `x` bit for bit (an `_a` sampler dword 3 whose ballot bits were proven 0 by
             // `quadadj::erase_single_sample`): keep the other operand's provenance.
             if let Some(copy) = or_zero_source(st, i) {
@@ -541,6 +615,13 @@ fn step_spill(st: &mut State, slots: &mut Slots, spill: &SpillOps, idx: usize, i
                 st[d] = slots.get(&(bank, slot)).copied().unwrap_or(Sym::Other);
                 return;
             }
+        }
+    }
+    if i.name == "v_readlane_b32" && crate::wave::spill_slot(i, wave32).is_some() {
+        let d = (i.w[0] & 0xff) as usize;
+        if d < 128 {
+            st[d] = Sym::UnprovenReload(idx as u32);
+            return;
         }
     }
     step(st, idx, i, wave32);
@@ -742,7 +823,11 @@ impl Reflection {
                 source: b.origin.to_path(),
                 writable: b.writable,
                 detail: if b.origin.dynamic && bindless::table_path(&b.origin.to_path()) {
-                    crate::api::BindingDetail::RuntimeBufferArray { entry_bytes: bindless::ENTRY_BYTES }
+                    if matches!(b.kind, DescKind::TexelBuffer { .. }) {
+                        crate::api::BindingDetail::RuntimeUniformTexelArray { entry_bytes: bindless::ENTRY_BYTES }
+                    } else {
+                        crate::api::BindingDetail::RuntimeBufferArray { entry_bytes: bindless::ENTRY_BYTES }
+                    }
                 } else if b.origin.dynamic && matches!(&b.kind, DescKind::StorageImage { .. }) {
                     crate::api::BindingDetail::RuntimeR16UintImageArray { entry_bytes: bindless::IMAGE_ENTRY_BYTES }
                 } else if b.origin.dynamic && bindless::image_table_path(&b.origin.to_path()) {
@@ -759,6 +844,7 @@ impl Reflection {
             use crate::api::BindingDetail;
             let detail = match descriptor.detail {
                 BindingDetail::RuntimeBufferArray { .. } => BindingDetail::RuntimeBufferStrides { array_binding: descriptor.binding },
+                BindingDetail::RuntimeUniformTexelArray { .. } => BindingDetail::RuntimeUniformTexelCount { array_binding: descriptor.binding },
                 BindingDetail::RuntimeSampledImageArray { .. } => BindingDetail::RuntimeSampledImageCount { array_binding: descriptor.binding },
                 BindingDetail::RuntimeR16UintImageArray { .. } => BindingDetail::RuntimeStorageImageCount { array_binding: descriptor.binding },
                 BindingDetail::RuntimeSamplerArray { .. } => BindingDetail::RuntimeSamplerCount { array_binding: descriptor.binding },
@@ -805,6 +891,14 @@ pub struct ReflectOptions {
     /// and element count, linear addressing without ADD_TID, and the normal
     /// lifetime/dependency obligations.
     pub d16_raw16_buffers: BTreeMap<String, u8>,
+    /// Per-program proof for a runtime V# table. Each live slot must supply a native
+    /// texel view of this numeric class that is equivalent for X loads (including
+    /// component selection, OOB=zero, packed stride, and no ADD_TID/swizzle).
+    /// A format hint alone is not sufficient. If the table also has raw readers,
+    /// the owner must bind both views from the same slot identities and ranges.
+    /// A repacked texel view must represent the same read-only source generation.
+    /// Tables with writable aliases are not admitted.
+    pub runtime_typed_vsharp: BTreeMap<String, Comp>,
     /// Engine-proven cube-face sampling: complete groups of six layers in a native
     /// 2D-array view (relative to T# BASE_ARRAY), with no cross-face filter taps,
     /// clamp-to-edge XY sampling and finite face coordinates in signed i32 range.
@@ -824,6 +918,15 @@ struct LoadFacts {
     buffer_base: bool,
 }
 
+/// One V# slot can have separate Vulkan declarations for its texel and raw views.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum View {
+    Default,
+    RuntimeTexel,
+}
+
+type Resource = (Origin, View);
+
 #[derive(Default)]
 struct Acc {
     first_pc: u32,
@@ -837,6 +940,7 @@ struct Acc {
     scalar_buffer: bool,
     idxen: bool,
     texel: bool,
+    raw_vector_buffer: bool,
     dim: Option<ImageDim>,
     sampled: bool,
     stored: bool,
@@ -879,6 +983,10 @@ impl Resolver<'_> {
             }
             Sym::Usr(a) if vsharp && syms.iter().enumerate().all(|(k, s)| *s == Sym::Usr(a + k as u16)) => {
                 Ok(Origin { root: Root::UserDescriptor(a), chain: vec![], byte: 0, dynamic: false })
+            }
+            Sym::InlineLo(_) if vsharp && inline_vsharp(syms).is_some() => {
+                let k = inline_vsharp(syms).expect("checked");
+                Ok(Origin { root: Root::UserInlineBuffer(k), chain: vec![], byte: 0, dynamic: false })
             }
             Sym::Ld(site, k0) if syms.iter().enumerate().all(|(k, s)| *s == Sym::Ld(site, k0 + k as u8)) => {
                 let f = self.loads.get(&(site as usize)).ok_or("load without facts")?;
@@ -962,6 +1070,21 @@ impl Resolver<'_> {
         reached_load
     }
 
+    /// The first unproven spill reload (`Sym::UnprovenReload`) among `syms` or behind the bases of the scalar
+    /// loads they come from: the root cause when such an operand has no recoverable provenance.
+    fn unproven_reload(&self, syms: &[Sym], depth: u32) -> Option<u32> {
+        if depth > 16 {
+            return None;
+        }
+        syms.iter().find_map(|s| match *s {
+            Sym::UnprovenReload(idx) => Some(idx),
+            Sym::Ld(site, _) | Sym::PatchedLd(site, _) => {
+                self.loads.get(&(site as usize)).and_then(|f| self.unproven_reload(&f.base, depth + 1))
+            }
+            _ => None,
+        })
+    }
+
     /// Recover the static origin of an ordered set of descriptor words.
     fn split_descriptor(&self, syms: &[Sym], (use_idx, use_block): (usize, usize), depth: u32) -> Option<Origin> {
         let Sym::Ld(first, dword) = *syms.first()? else { return None };
@@ -997,6 +1120,9 @@ impl Resolver<'_> {
 
     /// A descriptor operand: direct user dwords, a run loaded from a region, or shader constants.
     fn descriptor(&self, syms: &[Sym], site: &Site) -> Result<DescSrc, String> {
+        if let Some(k) = inline_vsharp(syms) {
+            return Ok(DescSrc::Origin(Origin { root: Root::UserInlineBuffer(k), chain: vec![], byte: 0, dynamic: false }));
+        }
         if let Sym::Usr(a) = syms[0] {
             if syms.iter().enumerate().all(|(k, s)| *s == Sym::Usr(a + k as u16)) {
                 return Ok(DescSrc::Origin(Origin {
@@ -1052,7 +1178,8 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     // s_getpc_b64-relative constant-table loads have no descriptor (r34-a1, `pcrel`)
     let code_sites = crate::pcrel::code_sites(prog);
     // r42-h2: proven constant-lane SGPR spills (`v_writelane`/`v_readlane` private scalars) forward provenance
-    let spill = crate::wave::proven_spill_ops(input.stage, prog, input.wave32);
+    let spill_plan = crate::wave::spill_proof(input.stage, prog, input.wave32);
+    let spill = &spill_plan.ops;
     // forward dataflow (reaching definitions)
     let mut state_in: Vec<Option<(State, Slots)>> = vec![None; blocks.len()];
     state_in[0] = Some((init, Slots::new()));
@@ -1165,9 +1292,9 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     }
 
     let rs = Resolver { loads: &loads, blocks: &blocks };
-    let mut accs: BTreeMap<Origin, Acc> = BTreeMap::new();
+    let mut accs: BTreeMap<Resource, Acc> = BTreeMap::new();
     let mut samps: BTreeMap<String, SampEntry> = BTreeMap::new();
-    let mut site_keys: Vec<(u32, Option<Origin>, Option<String>)> = vec![];
+    let mut site_keys: Vec<(u32, Option<Resource>, Option<String>)> = vec![];
     // A snapshot must execute on every path to its use. A cross-block reaching Ld by
     // itself is not enough: the provenance join can merge Ld with Undef.
     let mut bypass_cache: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
@@ -1224,7 +1351,22 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
     let mut sampler_indices = BTreeMap::new();
     for (site, m) in &sites {
         let pc = prog.ins[site.idx].pc;
-        let perr = |what: String| ReflectError::Provenance { pc, what };
+        // A provenance failure whose operand is a reload from an unproven spill bank is that bank's refusal:
+        // the descriptor words are lost in the spill lanes, not assembled from an unknown source.
+        let perr_of = |syms: &[Sym], what: String| match rs.unproven_reload(syms, 0) {
+            Some(idx) => {
+                let reload = &prog.ins[idx as usize];
+                let (bank, lane) = crate::wave::spill_slot(reload, input.wave32).unwrap_or((u32::MAX, u32::MAX));
+                let why = spill_plan.refused.get(&bank).map_or_else(
+                    || "no refusal recorded".to_string(),
+                    |(at, why)| format!("at {:#x}: {why}", prog.ins[*at].pc),
+                );
+                ReflectError::Unsupported { pc, what: format!(
+                    "descriptor operand reloaded by v_readlane_b32 at {:#x} from spill bank v{bank} lane {lane}, which is not proven a private scalar ({why}); {what}",
+                    reload.pc) }
+            }
+            None => ReflectError::Provenance { pc, what },
+        };
         let unsup = |what: &str| ReflectError::Unsupported { pc, what: what.into() };
         match m {
             MemInst::Smem(s) => {
@@ -1234,15 +1376,16 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     continue;
                 }
                 let f = &loads[&site.idx];
-                let region = rs.region_of(&f.base, f.buffer_base, 0, (site.idx, site.block)).map_err(perr)?;
+                let region = rs.region_of(&f.base, f.buffer_base, 0, (site.idx, site.block)).map_err(|w| perr_of(&f.base, w))?;
                 let region = if f.buffer_base { region.canonical_buffer() } else { region };
                 if f.buffer_base && region.dynamic {
                     let index = index_at(site, f.base[0], &region, 0, s.sbase).map_err(|why|
                         unsup(&format!("runtime-indexed scalar buffer needs an aligned dominating V# table load: {why}")))?;
                     buffer_indices.insert(pc, index);
                 }
-                site_keys.push((pc, Some(region.clone()), None));
-                let acc = accs.entry(region).or_default();
+                let res = (region, View::Default);
+                site_keys.push((pc, Some(res.clone()), None));
+                let acc = accs.entry(res).or_default();
                 if !acc.is_buffer && !acc.is_region {
                     acc.first_pc = pc;
                 }
@@ -1262,26 +1405,36 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                             "shader reformats V# from load at {load_pc:#x}: native typed-buffer selection must reproduce its runtime format, channel selectors and byte offset") });
                     }
                 }
-                let DescSrc::Origin(o) = rs.descriptor(&site.syms, site).map_err(perr)? else {
+                let DescSrc::Origin(o) = rs.descriptor(&site.syms, site).map_err(|w| perr_of(&site.syms, w))? else {
                     return Err(unsup("buffer descriptor assembled from shader constants"));
                 };
+                let key = o.key();
+                let typed_table = o.dynamic && opts.runtime_typed_vsharp.contains_key(&key)
+                    && matches!((b.kind, b.data), (BufferKind::Load, BufferData::Format { comps: 1, d16: false, hi_single: false }))
+                    && b.idxen && !b.offen && b.offset == 0 && b.soffset == 128 && !b.tfe && !b.lds;
                 if o.dynamic {
                     let index = index_at(site, site.syms[0], &o, 0, b.srsrc).and_then(|index| {
-                        if matches!((b.kind, b.data), (BufferKind::Load | BufferKind::Store, BufferData::Dwords(_))) {
+                        // `tbuffer_*` carries its format in the instruction: the binding stays the raw word
+                        // array of the selected table element (`mem::lower::tbuffer` reads/writes through the
+                        // same selected `buf_words`/`buf_load`/`buf_store`/`buf_stride` as a dword access).
+                        // `buffer_load_format_x` uses a separate native texel-view contract.
+                        if typed_table || matches!((b.kind, b.data),
+                            (BufferKind::Load | BufferKind::Store, BufferData::Dwords(_))
+                            | (BufferKind::Load | BufferKind::Store, BufferData::TFormat { d16: false, .. }))
+                        {
                             Ok(index)
                         } else {
-                            Err("access is not a raw dword load/store")
+                            Err("access is neither a raw dword nor a non-D16 tbuffer load/store")
                         }
                     }).map_err(|why| unsup(&format!(
                         "runtime-indexed descriptor {} needs an aligned dominating V# table load and raw dword accesses: {why}", o.key())))?;
                     buffer_indices.insert(pc, index);
                 }
-                let key = o.key();
                 let raw16 = opts.d16_raw16_buffers.get(&key).copied();
                 match (b.data, raw16) {
                     (BufferData::Format { comps, d16: true, .. }, Some(channels))
                         if matches!(channels, 1..=4) && !opts.packed_r8_uint.contains(&key)
-                            && b.idxen && !b.offen && b.offset == 0 && b.soffset == 128
+                            && !b.offen && b.offset == 0 && b.soffset == 128 && !b.tfe && !b.lds
                             && match b.kind {
                                 BufferKind::Load => comps <= channels,
                                 BufferKind::Store => comps >= channels,
@@ -1293,8 +1446,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     (_, Some(_)) => return Err(unsup("raw16 UINT alias has a non-D16 buffer consumer")),
                     _ => {}
                 }
-                site_keys.push((pc, Some(o.clone()), None));
-                let acc = accs.entry(o).or_default();
+                let view = if typed_table { View::RuntimeTexel } else { View::Default };
+                let res = (o, view);
+                site_keys.push((pc, Some(res.clone()), None));
+                let acc = accs.entry(res).or_default();
                 if !acc.is_buffer && !acc.is_region && !acc.is_image {
                     acc.first_pc = pc;
                 }
@@ -1304,17 +1459,18 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 acc.writes |= b.writes();
                 acc.atomics |= matches!(b.kind, BufferKind::Atomic { .. });
                 // needs the V# stride: structured access, or the byte->element division of typed views
-                acc.idxen |= raw16.is_none()
+                acc.idxen |= raw16.is_none() && !typed_table
                     && (b.idxen || (matches!(b.data, BufferData::Format { .. }) && (b.offen || b.offset != 0)));
                 // `buffer_*_format_*` take the element format from the V# (the engine view: a texel-buffer
                 // binding); `tbuffer_*` carries it in the instruction (raw storage + in-shader unpack).
                 acc.texel |= matches!(b.data, BufferData::Format { .. });
+                acc.raw_vector_buffer |= !matches!(b.data, BufferData::Format { .. });
             }
             MemInst::Image(img) => {
                 if img.r128 {
                     return Err(unsup("image access through a 4-dword resource (r128)"));
                 }
-                let DescSrc::Origin(o) = rs.descriptor(&site.syms, site).map_err(perr)? else {
+                let DescSrc::Origin(o) = rs.descriptor(&site.syms, site).map_err(|w| perr_of(&site.syms, w))? else {
                     return Err(unsup("image descriptor assembled from shader constants"));
                 };
                 if o.dynamic {
@@ -1358,7 +1514,7 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 }
                 let mut samp_key = None;
                 if let Some(sy) = site.ssamp {
-                    let (key, origin, words, w3_unknown) = match rs.descriptor(&sy, site).map_err(perr)? {
+                    let (key, origin, words, w3_unknown) = match rs.descriptor(&sy, site).map_err(|w| perr_of(&sy, w))? {
                         DescSrc::Const(w) => (format!("const:{:08x}{:08x}{:08x}{:08x}", w[0], w[1], w[2], w[3]), None, Some(w), false),
                         DescSrc::ConstNoW3(w) => {
                             (format!("const3:{:08x}{:08x}{:08x}", w[0], w[1], w[2]), None, Some([w[0], w[1], w[2], 0]), true)
@@ -1380,8 +1536,9 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                     e.compare |= mods.is_some_and(|m| m.compare);
                     e.unorm |= img.unorm;
                 }
-                site_keys.push((pc, Some(o.clone()), samp_key));
-                let acc = accs.entry(o).or_default();
+                let res = (o, View::Default);
+                site_keys.push((pc, Some(res.clone()), samp_key));
+                let acc = accs.entry(res).or_default();
                 if !acc.is_image {
                     acc.first_pc = pc;
                 }
@@ -1406,9 +1563,10 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 acc.unorm |= img.unorm;
             }
             MemInst::Flat(f) => {
-                let region = rs.region_of(&site.syms, false, 0, (site.idx, site.block)).map_err(perr)?;
-                site_keys.push((pc, Some(region.clone()), None));
-                let acc = accs.entry(region).or_default();
+                let region = rs.region_of(&site.syms, false, 0, (site.idx, site.block)).map_err(|w| perr_of(&site.syms, w))?;
+                let res = (region, View::Default);
+                site_keys.push((pc, Some(res.clone()), None));
+                let acc = accs.entry(res).or_default();
                 if !acc.is_region && !acc.is_buffer {
                     acc.first_pc = pc;
                 }
@@ -1423,21 +1581,34 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
 
     // ---- bindings: buffers and images in first-use order, then samplers
     let mut out: Vec<ReflectedBinding> = vec![];
-    let mut order: Vec<(u32, Origin)> = accs.iter().map(|(o, a)| (a.first_pc, o.clone())).collect();
+    let mut res_index = BTreeMap::new();
+    let mut order: Vec<_> = accs.iter().map(|(res, a)| (a.first_pc, res.clone())).collect();
     order.sort();
-    for (_, o) in order {
-        let a = &accs[&o];
+    for (_, res) in order {
+        let (o, view) = (&res.0, res.1);
+        let a = &accs[&res];
+        res_index.insert(res.clone(), out.len());
         let key = o.key();
         let r16_array = o.dynamic && a.is_image
             && opts.storage_formats.get(&key) == Some(&StorageImageFormat::R16Uint);
-        if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (a.is_region || a.atomics || a.texel
+        let typed_table = view == View::RuntimeTexel;
+        if typed_table && (opts.packed_r8_uint.contains(&key) || accs.get(&(o.clone(), View::Default))
+            .is_some_and(|alias| alias.writes || alias.atomics || alias.is_region || alias.is_image))
+        {
+            return Err(ReflectError::Conflict { key, what: "runtime texel array has a writable or incompatible alias".into() });
+        }
+        if o.chain.iter().any(|h| h.dynamic) || (o.dynamic && (a.is_region || a.atomics || (a.texel && !typed_table)
             || (a.stored && !r16_array) || a.atomic_img || !(a.is_buffer || a.is_image))) {
             return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("runtime-indexed descriptor array at {key}") });
+        }
+        if matches!(o.root, Root::UserInlineBuffer(_)) && (a.texel || a.is_image) {
+            // The rebuilt word 3 is the raw-buffer form: no engine view format to select a texel view from.
+            return Err(ReflectError::Unsupported { pc: a.first_pc, what: format!("inline buffer {key} used through a typed format or as an image") });
         }
         if (a.is_buffer || a.is_region) && a.is_image {
             return Err(ReflectError::Conflict { key, what: "used both as a buffer and as an image".into() });
         }
-        let want = want_for(&o, a);
+        let want = want_for(o, a);
         if a.is_image {
             let dim = a.dim.expect("an image use records its dimension");
             let (mut spv_dim, mut arrayed, ms) = dim.spv();
@@ -1482,10 +1653,12 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
                 DescKind::StorageBuffer
             } else if a.texel {
                 let comp = if opts.d16_raw16_buffers.contains_key(&key) {
-                    if a.scalar_buffer || a.is_region {
+                    if a.scalar_buffer || a.is_region || a.raw_vector_buffer {
                         return Err(ReflectError::Conflict { key, what: "raw16 UINT alias has a scalar/raw consumer".into() });
                     }
                     Comp::Uint
+                } else if typed_table {
+                    opts.runtime_typed_vsharp[&key]
                 } else {
                     opts.comp_hints.get(&key).copied().unwrap_or(Comp::Float)
                 };
@@ -1509,8 +1682,6 @@ pub fn reflect(prog: &Program, input: &StageInput<'_>, opts: &ReflectOptions) ->
             });
         }
     }
-    let res_index: BTreeMap<Origin, usize> =
-        out.iter().enumerate().filter(|(_, b)| !matches!(b.kind, DescKind::Sampler { .. })).map(|(i, b)| (b.origin.clone(), i)).collect();
     let mut samp_index: BTreeMap<String, usize> = BTreeMap::new();
     let mut sv: Vec<(String, SampEntry)> = samps.into_iter().collect();
     sv.sort_by(|a, b| (a.1.first_pc, &a.0).cmp(&(b.1.first_pc, &b.0)));
@@ -2061,7 +2232,70 @@ mod tests {
         for (idx, i) in prog.ins.iter().enumerate() {
             step_spill(&mut st, &mut slots, &SpillOps::new(), idx, i, false);
         }
-        assert_eq!(st[8], Sym::Other);
+        // r63-desc: still an unknown scalar, but it names the reload so a refusal can name the bank
+        assert_eq!(st[8], Sym::UnprovenReload(5));
+    }
+
+    /// r63-desc (VS_Transform_PositionOnly 0-2536 @0x40..0x9c, user dwords 8/9 there; here a compute stage
+    /// with the qword in s[0:1]): the raw V# rebuilt from an inline buffer qword is that inline buffer.
+    fn inline_rebuild(shift: u32, w3: u32) -> Result<Reflection, ReflectError> {
+        let words = [
+            0x8f94_8400 | (shift << 8),  // s_lshl_b64 s[20:21], s[0:1], shift
+            0x9002_8c01,                 // s_lshr_b32 s2, s1, 12
+            0xbe83_0380,                 // s_mov_b32 s3, 0
+            0x876a_15ff, 0xffff,         // s_and_b32 vcc_lo, 0xffff, s21
+            0x8f96_8402,                 // s_lshl_b64 s[22:23], s[2:3], 4
+            0x8815_ff6a, 0x10000,        // s_or_b32 s21, vcc_lo, 0x10000
+            0xbe97_03ff, w3,             // s_mov_b32 s23, w3
+            0xf420_010a, 0xfa00_0000,    // s_buffer_load_dword s4, s[20:23], 0
+            0x7e00_0204,                 // v_mov_b32 v0, s4
+            0xe030_1000, 0x8005_0100,    // buffer_load_dword v1, v0, s[20:23], 0 offen
+            0xbf81_0000,
+        ];
+        let code: Vec<u8> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let mut input = StageInput::new(crate::StageKey { family: 5, ordinal: 0 }, crate::api::Stage::Compute, &code);
+        input.user_sgprs = 2;
+        input.compute = Some(crate::ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 1, ..Default::default() });
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        reflect(&prog, &input, &ReflectOptions::default())
+    }
+
+    #[test]
+    fn inline_buffer_vsharp_rebuild_is_the_user_inline_buffer() {
+        let r = inline_rebuild(4, INLINE_W3).unwrap();
+        let [b] = r.bindings.as_slice() else { panic!("{:?}", r.bindings) };
+        assert_eq!(b.origin.root, Root::UserInlineBuffer(0));
+        assert_eq!(b.origin.key(), "USER[0][0xfffffffe]+0x0");
+        assert_eq!((b.kind.clone(), b.want.clone()), (DescKind::StorageBuffer, EngineWant::Explicit));
+        // any other shift or word 3 is not the packed-qword rebuild
+        assert!(matches!(inline_rebuild(3, INLINE_W3), Err(ReflectError::Provenance { .. })));
+        assert!(matches!(inline_rebuild(4, INLINE_W3 ^ 1), Err(ReflectError::Provenance { .. })));
+    }
+
+    #[test]
+    fn descriptor_reloaded_from_an_unproven_spill_bank_names_the_bank() {
+        // r63-desc (shape of sr_tracing CS 2576 @0x51c..0x544): the SRT pointer s[4:5] is spilled to v48 lanes
+        // 0/1, the bank is read as an ordinary vector (v_mov_b32 v0, v48) while it holds the spill lanes, and the
+        // reloaded pair is the base of the V# load: the refusal is the spill bank, not a generic provenance gap.
+        let words = [
+            0xd761_0030u32, (128 << 9) | 4,       // v_writelane_b32 v48, s4, 0
+            0xd761_0030, (129 << 9) | 5,          // v_writelane_b32 v48, s5, 1
+            0x7e00_0330,                          // v_mov_b32 v0, v48 (ordinary read of the spill lanes)
+            0xd760_0004, (128 << 9) | (256 + 48), // v_readlane_b32 s4, v48, 0
+            0xd760_0005, (129 << 9) | (256 + 48), // v_readlane_b32 s5, v48, 1
+            0xf408_0202, 0xfa00_0000,             // s_load_dwordx4 s[8:11], s[4:5], 0
+            0xe030_2000, 0x8002_0100,             // buffer_load_dword v1, v0, s[8:11], 0 idxen
+            0xbf81_0000,
+        ];
+        let code: Vec<u8> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let mut input = StageInput::new(crate::StageKey { family: 5, ordinal: 0 }, crate::api::Stage::Compute, &code);
+        input.user_sgprs = 6;
+        input.compute = Some(crate::ComputeIn { workgroup: [64, 1, 1], workitem_id_components: 1, ..Default::default() });
+        let prog = crate::decode::decode_program_general(&code).unwrap();
+        let err = reflect(&prog, &input, &ReflectOptions::default()).unwrap_err();
+        let text = err.to_string();
+        assert!(matches!(err, ReflectError::Unsupported { .. }), "{text}");
+        assert!(text.contains("from spill bank v48 lane 0") && text.contains("ordinary read of the bank may observe a spill lane"), "{text}");
     }
 
     #[test]

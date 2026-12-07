@@ -300,6 +300,12 @@ mod owners {
     }
 
     pub(super) fn probe(image: usize, record: usize, field: Field) -> Result<Option<NativeBinding>> {
+        // s686: whole seeded vertex/index shells carry a CPU mapping, not a descriptor.
+        if let Some((buffer, range, format, lease)) = misc::count_store_parts(image, record) {
+            return Ok(Some(NativeBinding::Buffer {
+                owner: "count/stride", buffer, offset: 0, range, shader_offset: 0, format, lease,
+            }));
+        }
         // Texfamily: resolve the native token the record carries (+0x20 body
         // word of colour/depth records, +0x18 of sampled views) through the
         // owner's token registry; console descriptor words are never read.
@@ -348,6 +354,13 @@ mod owners {
                 lease: raw.clone(),
             }));
         }
+        if let Some((descriptor, lease)) = misc::rotating_shell_binding(image, record)? {
+            return Ok(Some(NativeBinding::Buffer {
+                owner: "row189-shell", buffer: descriptor.buffer.context("shell alias without a buffer")?,
+                offset: descriptor.offset, range: descriptor.range, shader_offset: 0,
+                format: descriptor.format, lease,
+            }));
+        }
         if misc::live_descriptor(image, record)?.is_some() {
             let descriptor = misc::with_owner(image, |owner| owner.retain(record))?
                 .context("misc owner vanished during retain")?;
@@ -362,6 +375,10 @@ mod owners {
                 format: descriptor.format,
                 lease,
             }));
+        }
+        // w2-01: placed/late 3D F10 storage aliases have a null guest slot.
+        if field == Field::Descriptor {
+            return crate::startup_prim_textureview_late::volume_binding(image, record);
         }
         Ok(None)
     }
@@ -434,8 +451,13 @@ pub(crate) fn resolve_binding(image: usize, record: usize) -> Result<Option<Nati
 pub(crate) struct Recording<'a> {
     pub device: &'a Device,
     pub command: vk::CommandBuffer,
-    /// Recording generation (FrameGeneration::generation()).
+    /// Recording generation (FrameGeneration::generation()). Per command slot,
+    /// so it repeats across the three slots: never a completion key on its own.
     pub frame: u64,
+    /// Full recording identity for by-key completion queries
+    /// (`FrameCommands::generation_status`). `None` only for fixtures with no
+    /// frame owner; a consumer that needs a GPU receipt refuses it.
+    pub key: Option<sv_frame::FrameGeneration>,
     pub dynamic_rendering: bool,
     /// Keep a resource alive until this recording's fence (FrameCommands::retain).
     pub retain: &'a mut dyn FnMut(Lease) -> Result<()>,
@@ -820,6 +842,85 @@ pub(crate) unsafe fn materialize(image: usize, site: u32, record: usize) -> Resu
     Ok(STOCK)
 }
 
+/// r63-toolkit DEPTH-ARM (ELF 0x01989CBF): the depth/stencil clear arm of
+/// `PrepareSelectedRenderTargets`, entered when `[rbp-0x8DC]` (01989A7B) is
+/// set. It first lazily builds the console Toolkit program bank
+/// (`01989CDA → 00001340`, 62 `sceAgcCreateShader`), then packs the record's
+/// console clear words (+0x9C depth, +0xA4 stencil) into HTILE fills
+/// (`031DD2E0`, `02CF6030`) and `clearTexture` (`03149700 → 08F26700`) for the
+/// mips the HTILE does not cover. 01989CDA dominates every one of those calls
+/// (IDA flowchart, target/wk-r63-toolkit/ida/dominance.txt). Every exit rejoins
+/// 01989EDA: OR ctx+0x123B8 |= 0x700002F0FF, ctx+0x18 = 0, ctx+0x1E728 = 0.
+///
+/// A native texfamily depth record (`target_view`) zeroes record+0x20..0xA8
+/// apart from the token, so the stock arm would build the console bank and
+/// then skip every GPU write (zero +0x24 format bits / +0x2C / HTILE address
+/// +0x74,+0x84): the requested clear is lost and console shader objects are
+/// created on a native device. Native: clear the depth aspect of the record's
+/// view range to the backing's creation clear (the value the 08534F70 owner
+/// also uses), then resume at 01989EDA so the stock CPU invalidations still
+/// run. A stock record replays the original arm unchanged. Stencil clears and
+/// a backing without a creation clear stop: the logical stencil value lives
+/// only in the console word +0xA4 and is not recovered.
+pub(crate) const SITE_DEPTH_ARM: u32 = 0x0198_9CBF;
+
+pub(crate) unsafe fn depth_arm(image: usize, ctx: usize, depth: bool, stencil: bool) -> Result<u32> {
+    ensure!(ctx != 0, "null renderer context");
+    let view = unsafe { rd::<usize>(ctx + CTX_DEPTH_VIEW) };
+    if view == 0 {
+        // 019899xx only selects the arm with a bound depth view; keep the
+        // original behaviour for anything else.
+        return Ok(STOCK);
+    }
+    let binding = match probe(image, view, Field::Body)? {
+        Probe::Stock => return Ok(STOCK),
+        Probe::Unresolved(why) => bail!("depth arm view {view:#x}: {why}"),
+        Probe::Native(binding) => binding,
+    };
+    let NativeBinding::Image { role, image: vk_image, format, usage, range, clear, lease, .. } = &binding else {
+        bail!("depth arm view {view:#x} resolved to a buffer");
+    };
+    ensure!(*role == ImageRole::Depth, "depth arm view {view:#x} is a {role:?} attachment");
+    ensure!(
+        !stencil,
+        "stencil clear of native depth view {view:#x} not lowered (logical value is console word +0xA4)"
+    );
+    if !depth {
+        // Neither aspect requested: the stock arm records nothing for a native
+        // record (01989DC6/01989DE3 both fall through to 01989EDA).
+        return Ok(NATIVE);
+    }
+    let value = clear.context("native depth backing has no creation clear; stock clear word +0x9C is console state")?[0];
+    ensure!((0.0..=1.0).contains(&value), "invalid native depth clear {value}");
+    ensure!(usage.contains(vk::ImageUsageFlags::TRANSFER_DST), "native depth target lacks TRANSFER_DST");
+    ensure!(aspect_of(*format).contains(vk::ImageAspectFlags::DEPTH), "depth arm format {format:?} has no depth aspect");
+    let (vk_image, format, range, lease) = (*vk_image, *format, *range, lease.clone());
+    with_recording(image, &mut |rec| {
+        prepare_attachment(rec, image, &binding)?;
+        (rec.retain)(lease.clone())?;
+        let key = (image, vk::Handle::as_raw(vk_image));
+        let aspect = aspect_of(format);
+        let dst = Tracked {
+            layout: vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            stage: vk::PipelineStageFlags2::CLEAR,
+            access: vk::AccessFlags2::TRANSFER_WRITE,
+        };
+        transition(rec, key, vk_image, aspect, false, dst)?;
+        let sub = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, ..range };
+        unsafe {
+            rec.device.cmd_clear_depth_stencil_image(
+                rec.command,
+                vk_image,
+                dst.layout,
+                &vk::ClearDepthStencilValue { depth: value, stencil: 0 },
+                &[sub],
+            );
+        }
+        transition(rec, key, vk_image, aspect, false, attachment_state(ImageRole::Depth))
+    })?;
+    Ok(NATIVE)
+}
+
 /// Descriptor read guard (DRAW-AUTO / DRAW-INDEXED / COPY).
 pub(crate) unsafe fn read_view(image: usize, site: u32, view: usize) -> Result<u32> {
     ensure!(READ_SITES.iter().any(|s| s.0 == site), "unknown read site {site:#x}");
@@ -885,6 +986,8 @@ pub(crate) enum ImageUse {
     ComputeSampled,
     Storage,
     ComputeStorageWrite,
+    /// Storage image read/modify/write (e.g. a Weathering tile flag atomic).
+    ComputeStorageReadWrite,
     TransferSrc,
     TransferDst,
     ClearDst,
@@ -902,6 +1005,8 @@ pub(crate) fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &Na
     let key = (image_base, vk::Handle::as_raw(*image));
     let read = matches!(usage, ImageUse::Sampled | ImageUse::ComputeSampled | ImageUse::TransferSrc);
     if with_state(|s| !s.images.contains_key(&key))? {
+        ensure!(usage != ImageUse::ComputeStorageReadWrite,
+            "native image {image:?} read/modified before any tracked producer wrote it");
         if *role != ImageRole::Sampled {
             prepare_attachment(rec, image_base, binding)?;
         } else {
@@ -929,6 +1034,11 @@ pub(crate) fn use_image(rec: &mut Recording<'_>, image_base: usize, binding: &Na
             layout: vk::ImageLayout::GENERAL,
             stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
             access: vk::AccessFlags2::SHADER_STORAGE_WRITE,
+        },
+        ImageUse::ComputeStorageReadWrite => Tracked {
+            layout: vk::ImageLayout::GENERAL,
+            stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+            access: vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::SHADER_STORAGE_WRITE,
         },
         ImageUse::TransferSrc => Tracked {
             layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
@@ -1022,6 +1132,12 @@ pub unsafe extern "sysv64" fn skylinevice_reader_choke_target(image: usize, site
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_reader_choke_materialize(image: usize, site: u32, record: usize) -> u32 {
     bridge("MATERIALIZE 001945B0", || unsafe { materialize(image, site, record) })
+}
+
+/// r63-toolkit: 0 stock (replay the original arm), 1 native (resume 01989EDA), else stop.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_depth_arm(image: usize, ctx: usize, depth: u32, stencil: u32) -> u32 {
+    bridge("DEPTH-ARM 01989CBF", || unsafe { depth_arm(image, ctx, depth & 0xFF != 0, stencil & 0xFF != 0) })
 }
 
 #[unsafe(no_mangle)]

@@ -26,14 +26,19 @@
 //! * Stock sets `byte [ctx+0x12124] = 1` right before the dispatch (work byte read by the draw
 //!   primitive); the owner stores the same byte.
 //!
-//! # What this does not own (exact remaining cuts)
-//!
-//! * Reset (`0315DCFC..0315DED9`): the join is **not** a pure skip. `R14D` and `[RSP+0x60]` carry
-//!   the halved-or-full pixel extents (`0315DE64..0315DEA6`, selected by the stage compare) into
-//!   `0315DF2D`; the thunk would have to reproduce that compare. Stays a typed stop.
-//! * Accumulate (`0633AF55`) and classifier (`0633BFE2`) are pure-skip windows but their 14-binding
-//!   ABIs (`USER[0]/USER[2]` paths in `target/shader-cache/r52/lower-report.tsv`) need the
-//!   `ResourcePath -> engine slot` binder of r54-p5. Stay typed stops.
+//! * **Reset** (`0315DCFC .. 0315DED9`, CS 5-3148, r55-n3): the stock window selects the stage,
+//!   uploads `{3,0,0,0}` through `WriteComputeScalarArguments` (`001537B0`) and dispatches
+//!   `((tx+7)>>3, (ty+7)>>3, 64)`. The join `0315DEDE` is **not** a pure skip, but the live
+//!   values are plain arithmetic of registers set before the window, which the installer thunk
+//!   reproduces after the native owner returns: `R14D = ((R14D >> EBX) >> 1) + 7` (`0315DD0F`,
+//!   `0315DE67`, `0315DEA2`) and `[RSP+0x60] = (R9D >> 1) + 7` (`0315DE64`, `0315DE8F`,
+//!   `0315DEA6`); `0315DF2D`/`0315DF35` consume them as `>> 3` group counts of the next stage.
+//!   (There is no compare of the stage object in that arithmetic: the halving is unconditional;
+//!   the earlier note that it depends on the stage compare was wrong, the compare at `0315DD56`
+//!   only decides the dirty bits stored at `ctx+0x10/+0x20`, which nothing after the join reads for
+//!   the owned effect.) The owner records `weathering_pass::record_reset`: C09 args from the
+//!   prebuilt `ArgsReset` (`vertex_count` 3 from `0315DCEF`), flags clear, list fill.
+//! * Accumulate (`0633AF55`) and classifier (`0633BFE2`): see `startup_weathering_compute`.
 use super::{DONE, STOCK, SHIFT, bridge, guest_u64, indirect_args, read, weathering_pass};
 use crate::startup_reader_chokes::{self as chokes, ImageRole, NativeBinding};
 use crate::startup_row180_ph_g3::{G3View, view};
@@ -55,6 +60,10 @@ pub(crate) const GENERATOR_SITE: usize = 0x0633_C8E8;
 /// Tile-resource factory window (`lea eax,[r12+0x1F]`).
 pub(crate) const EXTENT_SITE: usize = 0x041E_AFBB;
 const CTX_WORK: usize = 0x12124;
+/// Reset cut site (`mov rax,[0B3F4EB8]` that opens the reset block) and its join.
+pub(crate) const RESET_SITE: usize = 0x0315_DCFC;
+/// Tile-flags UAV view record cell (`0315DC1C..0315DCC0` stores it into slot word `0B3F53B0`).
+pub(crate) const FLAGS_UAV_CELL: usize = 0x0B3F_53A8;
 /// Widest/tallest frame the generator's two 16-bit pixel coordinates represent.
 const MAX_WIDTH: u32 = 65528;
 const MAX_HEIGHT: u32 = 65535;
@@ -180,6 +189,24 @@ fn flags_srv(image: usize, tiles: [u32; 2]) -> Result<NativeBinding> {
     Ok(binding)
 }
 
+/// Classifier binding 11 is the C09 UAV, not merely any R32_UINT view of the same size.
+/// Verify that the reset/classifier allocation is the backing the generator will sample.
+pub(super) fn check_classifier_flags(image: usize, tiles: [u32; 2], uav: &NativeBinding) -> Result<()> {
+    let srv = flags_srv(image, tiles)?;
+    let (NativeBinding::Image { image: write, format, extent, range, .. },
+         NativeBinding::Image { image: read, extent: expected, .. }) = (uav, &srv) else {
+        bail!("Weathering flag backing did not resolve to two native image views");
+    };
+    ensure!(write == read && format == &vk::Format::R32_UINT && extent == expected
+        && range.base_mip_level == 0 && range.level_count == 1
+        && range.base_array_layer == 0 && range.layer_count == 1
+        && range.aspect_mask == vk::ImageAspectFlags::COLOR,
+        "Weathering classifier UAV is not the generator's exact R32_UINT flag backing");
+    ensure!(chokes::tracked_upload_layout(image, *write)?.is_some(),
+        "Weathering classifier would read/modify flags before a tracked producer wrote them");
+    Ok(())
+}
+
 fn alias(image: usize, cell: usize, what: &str) -> Result<G3View> {
     let view = view(image, cell)?.with_context(|| format!("{what} {cell:#010x} has no native G3 view"))?;
     ensure!(view.alias, "{what} {cell:#010x} is the root, not its UAV alias");
@@ -205,6 +232,65 @@ pub(crate) unsafe fn generator_cut(image: usize, ctx: usize) -> Result<u32> {
     // 0633CA51..: byte [ctx+0x12124] = 1 right before the stock call.
     unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
     Ok(DONE)
+}
+
+/// `0315DEDE` natively: the reset of the C09 args buffer, the tile-flag image and the tile list.
+/// `Ok(DONE)` = recorded; the thunk reproduces `R14D`/`[RSP+0x60]` and resumes at the join.
+///
+/// # Safety
+/// `image` is the live attached title image and `ctx` the renderer context of the stock block
+/// (`R12` at `0315DCFC`), on the thread that owns the active recording.
+pub(crate) unsafe fn reset_cut(image: usize, ctx: usize) -> Result<u32> {
+    ensure!(image != 0 && ctx != 0, "missing reset image or context");
+    let (contract, grid) = TileContract::read(image)?;
+    let record = guest_u64(image + SHIFT + FLAGS_UAV_CELL)?;
+    ensure!(record != 0, "tile flags UAV view cell {FLAGS_UAV_CELL:#010x} is null");
+    let flags = chokes::resolve_binding(image, record)?
+        .with_context(|| format!("tile flags UAV view record {record:#x} has no native owner"))?;
+    let args = alias(image, ARGS_ALIAS_CELL, "C09 args alias")?;
+    let list = alias(image, LIST_ALIAS_CELL, "tile list alias")?;
+    let prepared = crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::reset_args(image)?;
+    let groups = [grid.groups[0], grid.groups[1], indirect_args::BINS];
+    chokes::with_recording(image, &mut |rec| {
+        let inputs = weathering_pass::ResetInputs {
+            flags_uav: &flags,
+            args_uav: &args,
+            list_uav: &list,
+            pixels: contract.pixels,
+            tiles: contract.tiles,
+            groups,
+            vertex_count: crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::RESET_VERTEX_COUNT,
+        };
+        unsafe { weathering_pass::record_reset(rec, image, &prepared, inputs)? };
+        Ok(())
+    })
+    .context("weathering reset")?;
+    // 0315DEC4: byte [ctx+0x12124] = 1 right before the stock call.
+    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
+    Ok(DONE)
+}
+
+/// Reset cut thunk ABI `(image, site, ctx)`: 0 = stock (foreign effect), 1 = native, resume at the
+/// join `0315DEDE` after the thunk reproduced the live values, 2 = focused stop.
+///
+/// # Safety
+/// `site` is the guest address of the cut instruction; `ctx` is guest `R12`.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_weathering_reset(image: usize, site: usize, ctx: usize) -> u32 {
+    let Ok(cell) = guest_u64(image + SHIFT + super::EFFECT_CELL) else {
+        return STOCK;
+    };
+    if cell == 0 || super::skylinevice_row180_passtables_is_effect(image, cell) != 1 {
+        return STOCK;
+    }
+    bridge("reset dispatch", || {
+        ensure!(
+            site.wrapping_sub(image + SHIFT) == RESET_SITE,
+            "reset cut at {:#x} is not ELF {RESET_SITE:#x}",
+            site.wrapping_sub(image + SHIFT)
+        );
+        unsafe { reset_cut(image, ctx) }
+    })
 }
 
 /// Cut thunk ABI `(image, site, ctx)`: 0 = stock (foreign effect), 1 = native, resume at the join

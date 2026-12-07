@@ -21,10 +21,14 @@
 //! the view is a STORAGE view and creation fails (record kept, no native view) when
 //! the placed image lacks STORAGE usage. Nothing here is witnessed in a boot.
 
-use crate::sched::row252_placement::{PlacedHandle, TransientKey, find_placed_transient};
+use crate::sched::row252_placement::{
+    PlacedHandle, PlacedTransient, PlacedView, TransientKey, ViewRole,
+    find_placed_transient, find_placed_view,
+};
+use crate::startup_reader_chokes::{ImageRole, Lease, NativeBinding};
 use crate::startup_prim_rawview::{Schedule as RawSchedule, schedule};
 use crate::startup_prim_textureview::{
-    Backing, NativeView, Role, Schedule, Shape, create, normalize,
+    Backing, NativeView, Role, Schedule, Shape, create, normalize_kind,
 };
 use crate::vk_device::with_startup_device;
 use crate::vk_formats::engine_format_to_vk;
@@ -35,6 +39,8 @@ use std::sync::{Arc, Mutex};
 
 pub(crate) const STATUS_KEEP: u32 = 1;
 pub(crate) const STATUS_STOP: u32 = 2;
+// w2-01: failure after the stock deferred record/queue allocation.
+const STATUS_NULL: u32 = 3;
 
 struct LateView {
     backing: usize,
@@ -81,13 +87,23 @@ impl BackingDesc {
     }
 }
 
-/// Pure decision: may a native 2D color storage view serve this backing/placement pair?
-pub(crate) fn shape_for(desc: BackingDesc, placed_layers: u32, placed_mips: u32, placed_format: vk::Format) -> Option<Shape> {
+/// Match the CPU description to the actual color placement.
+fn shape_for(
+    desc: BackingDesc,
+    placed_layers: u32,
+    placed_mips: u32,
+    placed_format: vk::Format,
+    placed_depth: u32,
+) -> Option<Shape> {
     let mapped = engine_format_to_vk(desc.format, 0)?;
-    let layers = desc.layers.max(1);
-    (desc.kind == 1
-        && desc.samples <= 1
-        && desc.mips != 0
+    let layers = match desc.kind {
+        1 if placed_depth == 1 && desc.samples <= 1 => desc.layers.max(1),
+        // w2-01: 0424A7FA/A8FE/AB0C build kind-3 roots (Z at +4 in the
+        // desc); 01BC9B26 infers a full-volume view (one Vulkan layer).
+        3 if desc.samples == 0 && desc.layers != 0 && u32::from(desc.layers) == placed_depth => 1,
+        _ => return None,
+    };
+    (desc.mips != 0
         && mapped.aspect == vk::ImageAspectFlags::COLOR
         && mapped.format == placed_format
         && u32::from(layers) == placed_layers
@@ -97,6 +113,7 @@ pub(crate) fn shape_for(desc: BackingDesc, placed_layers: u32, placed_mips: u32,
 
 struct Candidate {
     shape: Shape,
+    volume: bool,
     format: vk::Format,
     usage: vk::ImageUsageFlags,
     image: vk::Image,
@@ -115,14 +132,17 @@ fn candidate(image: usize, backing: usize) -> Result<Option<Candidate>> {
     let Some(placed) = find_placed_transient(image as *const u8, TransientKey::Guest { backing })? else {
         return Ok(None);
     };
-    let PlacedHandle::Image { image: vk_image, format, layers, mip_levels, usage, .. } = placed.handle else {
+    let PlacedHandle::Image { image: vk_image, format, layers, depth, mip_levels, usage, .. } = placed.handle else {
         return Ok(None);
     };
-    let Some(shape) = shape_for(BackingDesc::read(backing)?, layers, mip_levels, format) else {
+    let desc = BackingDesc::read(backing)?;
+    let Some(shape) = shape_for(desc, layers, mip_levels, format, depth) else {
         return Ok(None);
     };
     ensure!(placed.generation != 0, "placement generation is zero");
-    Ok(Some(Candidate { shape, format, usage, image: vk_image, generation: placed.generation, placed }))
+    Ok(Some(Candidate {
+        shape, volume: desc.kind == 3, format, usage, image: vk_image, generation: placed.generation, placed,
+    }))
 }
 
 /// Entry classifier (called by `skylinevice_prim_textureview` for an unrouted backing).
@@ -138,7 +158,7 @@ pub(crate) unsafe fn classify(image: usize, backing: usize, request: *mut [u8; 2
         return Ok(false);
     };
     let mut copy = unsafe { request.read_unaligned() };
-    if normalize(&mut copy, c.shape, Schedule::Deferred(0)).is_err() {
+    if normalize_kind(&mut copy, c.shape, Schedule::Deferred(0), c.volume).is_err() {
         return Ok(false);
     }
     // Stock reuses/rewrites `old`; its native range ends here and late republishes.
@@ -155,7 +175,7 @@ fn late(image: usize, view: usize, backing: usize, request_at: usize) -> Result<
     };
     // Stock clamped the request in place; the dry run mirrors the entry's.
     let mut request = read_guest::<28>(request_at)?;
-    let recipe = match normalize(&mut request, c.shape, Schedule::Deferred(0)) {
+    let recipe = match normalize_kind(&mut request, c.shape, Schedule::Deferred(0), c.volume) {
         Ok(r) => r,
         Err(error) => {
             eprintln!("SkylineVice late texture view {view:#x}: {error:#}");
@@ -184,6 +204,13 @@ fn late(image: usize, view: usize, backing: usize, request_at: usize) -> Result<
                 .insert((image, view), LateView { backing, generation: c.generation, native });
             drop(replaced);
         }
+        Err(error) if c.volume => {
+            match error.downcast_ref::<vk::Result>().copied() {
+                Some(vk::Result::ERROR_OUT_OF_HOST_MEMORY | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY
+                    | vk::Result::ERROR_TOO_MANY_OBJECTS) => return Ok(STATUS_NULL),
+                _ => return Err(error),
+            }
+        }
         Err(error) => eprintln!("SkylineVice late texture view {view:#x}: no native view: {error:#}"),
     }
     Ok(STATUS_KEEP)
@@ -191,7 +218,7 @@ fn late(image: usize, view: usize, backing: usize, request_at: usize) -> Result<
 
 /// Lease of the native view for a guest view record; `None` when not native or when
 /// the placement generation changed (the newer placement then owns the view).
-pub(crate) fn acquire(image: usize, view: usize) -> Result<Option<Arc<NativeView>>> {
+fn acquire(image: usize, view: usize) -> Result<Option<(Arc<NativeView>, PlacedTransient)>> {
     let Some((backing, generation, native)) = VIEWS
         .lock()
         .map_err(|_| anyhow::anyhow!("late texture-view registry poisoned"))?
@@ -202,7 +229,50 @@ pub(crate) fn acquire(image: usize, view: usize) -> Result<Option<Arc<NativeView
     };
     let live = find_placed_transient(image as *const u8, TransientKey::Guest { backing })
         .context("late texture-view placement lookup")?;
-    Ok(live.filter(|p| p.generation == generation).map(|_| native))
+    Ok(live.filter(|p| p.generation == generation).map(|p| (native, p)))
+}
+
+/// w2-01: C06 publishes the same record into the descriptor slot table with
+/// or without a subsequent drain. Resolve the newer late generation first.
+/// C06's F10 views are color storage images (e.g. 0631D3C0..D3D6, table D).
+/// Neither owner puts a descriptor at guest record +0x18.
+pub(crate) fn volume_binding(image: usize, record: usize) -> Result<Option<NativeBinding>> {
+    let (root, view, format, range, role, lease): (_, _, _, _, _, Lease) =
+        if let Some((view, root)) = acquire(image, record)? {
+            (root, view.view, view.format, view.range, ViewRole::Storage, view)
+        } else {
+            let Some(placed) = find_placed_view(image as *const u8, record) else {
+                return Ok(None);
+            };
+            let PlacedView::Image { view, format, range, .. } = placed.view else {
+                return Ok(None);
+            };
+            (placed.backing.clone(), view, format, range, placed.role, Arc::new(placed))
+        };
+    let PlacedHandle::Image { image, extent, depth, usage, .. } = root.handle else {
+        return Ok(None);
+    };
+    if range.aspect_mask != vk::ImageAspectFlags::COLOR || role != ViewRole::Storage
+        || !usage.contains(vk::ImageUsageFlags::STORAGE)
+    {
+        return Ok(None);
+    }
+    let TransientKey::Guest { backing } = root.key else { return Ok(None) };
+    // Do not admit unrelated 2D readers or confuse one-deep volumes with 2D.
+    if u64::from_le_bytes(read_guest::<8>(record + 8)?) as usize != backing
+        || BackingDesc::read(backing)?.kind != 3
+    {
+        return Ok(None);
+    }
+    Ok(Some(NativeBinding::Image {
+        owner: "row252-volume-storage",
+        role: ImageRole::Sampled, // shader texture, not an attachment; see usage below
+        image, view, format, range,
+        extent: vk::Extent3D { width: extent.width, height: extent.height, depth },
+        usage: vk::ImageUsageFlags::STORAGE,
+        clear: None,
+        lease,
+    }))
 }
 
 pub(crate) fn retire(image: usize, view: usize) -> bool {
@@ -220,7 +290,7 @@ fn word(spill: usize, offset: usize) -> Result<usize> {
 }
 
 /// After the stock deferred arm returned a non-null record in RAX.
-/// 1 = return the view, anything else = focused trap.
+/// 1 = return the view, 3 = stock unlink/free then return null, 2 = focused trap.
 ///
 /// # Safety
 /// `spill` is the `_SAVE` spill of the entry shim holding the original RDI/RSI and stock RAX.
@@ -272,11 +342,11 @@ mod tests {
     fn shape_requires_matching_placement() {
         let mapped = engine_format_to_vk(0x1c, 0).expect("0x1c is a verified color format");
         let d = desc(1, 0x1c, 1, 4, 1);
-        let s = shape_for(d, 1, 4, mapped.format).expect("matching placement");
+        let s = shape_for(d, 1, 4, mapped.format, 1).expect("matching placement");
         assert_eq!((s.engine_format, s.mips, s.layers), (0x1c, 4, 1));
-        assert!(shape_for(d, 1, 3, mapped.format).is_none(), "mip mismatch");
-        assert!(shape_for(d, 2, 4, mapped.format).is_none(), "layer mismatch");
-        assert!(shape_for(desc(2, 0x1c, 1, 4, 1), 1, 4, mapped.format).is_none(), "cube refused");
-        assert!(shape_for(desc(1, 0x1c, 4, 4, 1), 1, 4, mapped.format).is_none(), "msaa refused");
+        assert!(shape_for(d, 1, 3, mapped.format, 1).is_none(), "mip mismatch");
+        assert!(shape_for(d, 2, 4, mapped.format, 1).is_none(), "layer mismatch");
+        assert!(shape_for(desc(2, 0x1c, 1, 4, 1), 1, 4, mapped.format, 1).is_none(), "cube refused");
+        assert!(shape_for(desc(1, 0x1c, 4, 4, 1), 1, 4, mapped.format, 1).is_none(), "msaa refused");
     }
 }

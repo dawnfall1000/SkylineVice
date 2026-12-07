@@ -232,7 +232,7 @@ pub(crate) fn const_dst_is_mask(prog: &Program, idx: usize, dst: u32) -> bool {
 
 fn is_mask_reader(i: &Inst, pair: u32) -> bool {
     match i.name {
-        "v_cndmask_b32" | "v_addc_u32" | "v_subb_u32" | "v_subbrev_u32" | "v_addc_co_u32" | "v_subb_co_u32" => {
+        "v_cndmask_b32" | "v_addc_u32" | "v_subrev_co_ci_u32" | "v_subb_u32" | "v_subbrev_u32" | "v_addc_co_u32" | "v_subb_co_u32" => {
             if i.enc == Enc::VOP3 {
                 src9(i.vop3_src_raw(2), i.lit()).is_ok_and(|s| s == Src::S(pair))
             } else {

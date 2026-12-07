@@ -127,6 +127,7 @@
     (Enc::VOP3, 0x159, "v_med3_u32"),                     // 227 stages, 5-477 0x714 (d5590007)
     (Enc::VOP3, 0x15d, "v_sad_u32"),                      // 4 stages, 0-6739 0x14 (d55d0005)
     (Enc::VOP3, 0x16c, "v_mul_hi_i32"),                   // 5 stages, 5-361 0x84 (d56c0007)
+    (Enc::VOP3, 0x176, "v_mad_u64_u32"),                  // gfx1013 VOP3B; ShallowWaterSim 5-1400/1401 (literal form)
     (Enc::VOP3, 0x178, "v_xor3_b32"),                     // 84 stages, 5-384 0x198 (d5780009)
     (Enc::VOP3, 0x300, "v_lshrrev_b64"),                  // 32 stages, 5-1132 0x12bc (d7000000)
     (Enc::VOP3, 0x303, "v_add_nc_u16"),                   // 1 stages, 5-182 0x10c (d7030000)

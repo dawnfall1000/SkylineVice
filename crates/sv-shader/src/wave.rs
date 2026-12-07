@@ -36,6 +36,12 @@ pub fn spill_refusals(stage: crate::api::Stage, prog: &Program) -> Vec<String> {
 /// r42-h2 (reflection): proven constant-lane spill ops of `prog`, instruction index -> (bank, slot). The same CFG
 /// proof and EXEC lane-set cover as [`spill_refusals`]; reflection forwards SGPR provenance through these slots.
 pub(crate) fn proven_spill_ops(stage: crate::api::Stage, prog: &Program, wave32: bool) -> std::collections::BTreeMap<usize, (u32, u32)> {
+    spill_proof(stage, prog, wave32).ops
+}
+
+/// The full proof behind [`proven_spill_ops`], including the refused banks and their reasons (r63-desc:
+/// reflection names the unproven bank when a descriptor operand is a reload from it).
+pub(crate) fn spill_proof(stage: crate::api::Stage, prog: &Program, wave32: bool) -> SpillPlan {
     if !prog.ins.iter().any(projection::exchange) {
         return Default::default();
     }
@@ -44,7 +50,7 @@ pub(crate) fn proven_spill_ops(stage: crate::api::Stage, prog: &Program, wave32:
         let banks: std::collections::BTreeSet<u32> = prog.ins[..=end].iter().filter_map(|i| spill_slot(i, wave32).map(|s| s.0)).collect();
         crate::exec::spill_cover(prog, end, projection::wqm_span(stage, prog, end), stage != crate::api::Stage::Pixel, &banks)
     });
-    spill::prove_with(prog, &cfg, wave32, &covered).ops
+    spill::prove_with(prog, &cfg, wave32, &covered)
 }
 
 fn spill_plan<'c>(cx: &'c Ctx<'_>) -> Option<&'c SpillPlan> {

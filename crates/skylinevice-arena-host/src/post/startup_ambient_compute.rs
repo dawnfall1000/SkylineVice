@@ -2146,6 +2146,22 @@ pub(crate) unsafe fn arm_shape(image: usize) -> Result<ArmShape> {
 mod prebuild;
 pub(crate) use prebuild::{prepare, retire_device};
 
+/// Early tile-list descriptor bookkeeping. The replacement arm acquires the
+/// actual generation and records its storage dependency; this stock region
+/// would otherwise try to use a console access identifier for the same view.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_ambient_list_root_access(image: usize) -> u32 {
+    if image == 0 { return STOP; }
+    match grid::direct_binding(image, false) {
+        Ok(None) => STOCK,
+        Ok(Some(_)) => NATIVE,
+        Err(e) => {
+            eprintln!("SkylineVice ambient list access: {e:#}");
+            STOP
+        }
+    }
+}
+
 /// Early stock `+8` dereference is safe only when the args alias is stock.
 /// # Safety
 /// Installed only at 02D759CC with the live title image.
@@ -2612,8 +2628,8 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_grid_arm(
     if !native_cells(image) {
         return STOCK;
     }
-    // Native grid cells leave the guest publications null: the stock arm
-    // would bind and access null views, so it may never run here.
+    // The native roots do not carry console descriptors. The stock arm may
+    // not run for them even when their CPU shell publications are non-null.
     match std::panic::catch_unwind(|| unsafe { native_arm(image, tls) }) {
         Ok(Ok(())) => NATIVE,
         Ok(Err(e)) => {

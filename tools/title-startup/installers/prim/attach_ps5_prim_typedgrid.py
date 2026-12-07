@@ -35,7 +35,38 @@ LIFECYCLE_WINDOWS = (
     (0x062F3AA8, "488b3d611adc06"),  # teardown: first root release
     (0x03C627DD, "c5f811052b2d4509"),  # clear publications before init
 )
-WINDOWS = ENTRY_WINDOWS + LIFECYCLE_WINDOWS
+PRERENDER_STORE = 0x025D5B20
+PRERENDER_WINDOW = "0fafd685d2"  # imul edx,esi; test edx,edx (stock JE follows)
+WINDOWS = ENTRY_WINDOWS + LIFECYCLE_WINDOWS + ((PRERENDER_STORE, PRERENDER_WINDOW),)
+
+
+def prerender_thunk(base, iat):
+    t = _Thunk(base, _pe(PRERENDER_STORE), PRERENDER_WINDOW, {"entry": iat})
+    t.image()
+    t.emit(b"\xbe" + PRERENDER_STORE.to_bytes(4, "little"))
+    # Pass a two-word local on aligned outgoing stack space, not in _SAVE's YMM spill.
+    t.emit("4883ec1048892c2448895c24084889e2")  # [rsp]=RBP, [rsp+8]=RBX; RDX=rsp
+    t.call("entry")
+    t.emit("4883c41085c0")
+    t.rel("0f84", "stock")
+    t.emit("83f801")
+    t.rel("0f84", "ready")
+    t.emit("83f803")
+    t.rel("0f84", "allocation_failure")
+    t.emit("83f804")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(0x025D5BBF)  # stock embedded-view validation assert, not a bypass
+    t.at("allocation_failure")
+    t.restore()
+    t.resume(0x025D5BB0)  # real backing allocation failure: stock free and null
+    t.at("ready")
+    t.restore()
+    t.resume(0x025D5AFA)  # stock canary and RAX=RBX return
+    t.at("stock")
+    t.restore()
+    t.replay()  # set original flags for the stock zero-size JE
+    return t.finish()
 
 
 
@@ -104,6 +135,9 @@ def install_prim_typedgrid(scene_code, scene_code_rva, export_iat_rva, app_retar
         address = scene_code_rva + len(scene_code) + len(code)
         code.extend(lifecycle_thunk(address, elf, life_iat, original))
         patches.append((_pe(elf), original, address, b"\xe9"))
+    address = scene_code_rva + len(scene_code) + len(code)
+    code.extend(prerender_thunk(address, iat))
+    patches.append((_pe(PRERENDER_STORE), PRERENDER_WINDOW, address, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(code)

@@ -83,13 +83,62 @@ into `0315DF2D`.
   `0006B7D0`).
 * `ArgsReset` records are prebuilt at shader publication (`startup_weathering_pipeline::reset_args`).
 
+## Round 55 (n3): reset thunk, compute owners, tiled binder
+
+**Correction.** The reset window is not live on a stage compare. `R14D`/`[RSP+0x60]` at the join `0315DEDE` are
+plain register arithmetic: `R14D = ((R14D >> EBX) >> 1) + 7` (`0315DD0F` shrx, `0315DE67`, `0315DEA2`) and
+`[RSP+0x60] = (R9D >> 1) + 7` (`0315DE64`, `0315DE8F`, `0315DEA6`), with `R9D = width >> EBX` from `0315DCF7`
+and `R14D` = height from `0315DCB7`, both before the window. The compare at `0315DD56` only sets `ctx+0x10`/`ctx+0x20`
+(dirty bits) and `ctx+0x12198`; nothing after the join reads them for the owned effect (inference: no reader of
+`ctx+0x12198` was searched outside this function). The window also holds `WriteComputeScalarArguments`
+(`001537B0`, `{3,0,0,0}`) and `byte [ctx+0x12124] = 1`.
+
+* **Reset cut** (`startup_weathering_driver::reset_cut`, installer cut at `0315DCFC`, join `0315DEDE`): resolves the flags
+  UAV from `[0B3F53A8]`, the two G3 aliases, the prebuilt `ArgsReset`, `groups = ((tx+7)>>3, (ty+7)>>3, 64)`, then
+  `weathering_pass::record_reset`; stores `ctx+0x12124 = 1`. The thunk then executes the six live-value instructions
+  (`RESET_LIVE` in the installer) after `restore`, before jumping to the join.
+* **Accumulate / classifier cuts** (`startup_weathering_compute.rs`; installer cuts at `0633AF55` ctx=RBX join `0633B0F8`,
+  `0633BFE2` ctx=R14 join `0633C15F`): groups, pipeline (`startup_weathering_pipeline::compute`), the binder join
+  ([`join_stages`] -> `startup_sv_binder::plan`, targets translated to the recipe pipeline's per-stage set layout), the
+  descriptor set from the engine's own ctx slot tables (the stock ctx binds before the windows stay stock), push block, and
+  `weathering_pass::record_compute_stage`. The owned cut resolves the selected native `+C60` stage using the mounted FXDB
+  linker, records one compute dispatch if the live inputs validate, and never replays stock for an owned effect.
+* **Tiled binder**: `startup_weathering_tiled_pipeline::register()` now registers `sv_binder` (same `join_stages`, VS+PS).
+  Refuses typed on bank arrays, static samplers, a slot read by both stages (one target per key in `TiledBinding`), and
+  user value dwords (`pass[+0x56]`).
+
+### Mounted compute-stage contract (D6 static follow-up)
+
+Joining the mounted Weathering FXDB (`r55_n1_pass_slots.py` decoder) to the validated r52 reflection gives:
+
+| effect row | local CS selector → stage | side records (`metadata+0x58`) | table-0 fields read | table-1 fields read |
+| --- | --- | --- | --- | --- |
+| 0 | 1 → 5-3145 | `00 05 FF FF` | `A44 A48 B268` | `B0 B4 B8 D12 D16 D20 D24 D28 F32` |
+| 3 | 2 → 5-3146 | `00 08 FF FF` | `A48 B152 B252 B340 B344 B348` | `A0 B2 B6 D10 F14 F15` |
+
+The field suffix is the qword index within its table, **not** the engine context slot. Both compute layouts are
+`00 02 FF FF FF FF FF 00 FF 00 FF 00`: `USER[0]` is table 0 and `USER[2]` is table 1; the global-bank byte
+(`stage+0xF4`) is `FF`. Every reflected non-sampler path matched one raw entry of the correct class. This proves
+the metadata source, not a live `ctx` witness. The n3 runtime uses n1 `native_compute_link(image, stage)` on the verified
+registered stage to get *both* tables and the layout; it preserves `SlotKey.stage == 1`. Stock direct stores before
+the cuts write `ctx+0x40`/`+0x39C0`/`+0x5540`. `0092E0D0` updates the side reference at `ctx+0xE780`, not the
+view slot itself. n2's `+0x90` and `+0x168` hooks are separate paths and do not prove these direct dispatches.
+
+Both stages have literal samplers at original shader bindings 12 and 13. The compute recipe set layouts own those samplers
+and count them in descriptor pools. The join reports all missing sampler owners at the original set/binding, not shared
+binder plan indices. Each compute cut resolves its 12 non-sampler descriptors in original binding order and retains the
+pool, pipeline, and views through the recording fence. F32 (accumulate) / F14 (classifier), semantic `6719481A`, use the
+native vertex shadow behind the engine's `0B3F4F20` shell; F15 (classifier), semantic `07487391`, uses the selected pending
+`0x1e0` camera bytes. These read-only bytes are uploaded to frame-owned storage slices. A separate path verifies the
+classifier binding 11 slot is the published C09 UAV, has single-mip `R32_UINT` atomic support, and resolves to the same
+flag image the generator samples. The image tracker expresses clear → storage read/write → compute sample on an ordered
+queue; it does not prove a title cross-queue join or a same-frame reset witness.
+
 ## Remaining cuts, in order
 
-1. Reset thunk that reproduces `r14d` and `[rsp+0x60]` (or a cut at the stage compare), then
-   `weathering_pass::record_reset` with `ResetInputs` from `[0B3F53A8]` (flags UAV), the two aliases,
-   groups `((tx+7)>>3,(ty+7)>>3,64)`, vertex count 3.
-2. Accumulate and classifier owners: pure-skip windows exist; their 14-binding ABIs
-   (`target/shader-cache/r52/lower-report.tsv`, rows 3145 / 3146) need the r54-p5 binder.
-3. The r54-p5 binder registered with `tiled_indirect::provider::register_binder` for the draw stages.
-4. Mirror branch (`0633C3E5`, `0633C595`): `ClassifiedBranch::Mirror` exists; no orchestrator.
-5. Witness: pixel extent equals the cbuffer extent; resolved flags binding format/extent.
+1. Witness both selected dispatches against the real title context, including the native views, submission order and
+   classifier-to-generator visibility. This change was cargo-checked only; no live dispatch or GREEN test run is claimed.
+2. Separately, tiled graphics still needs bank/array and value ownership and a shared-set layout (or multi-target
+   `TiledBinding`) for slots read by both stages. A native pass handle must use n1 metadata, not a `+0x50` read.
+3. Mirror branch (`0633C3E5`, `0633C595`): `ClassifiedBranch::Mirror` exists; no orchestrator.
+4. Witness: reset values above; pixel extent equals the cbuffer extent; resolved flags binding format/extent.

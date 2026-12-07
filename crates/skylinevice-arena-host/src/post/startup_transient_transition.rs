@@ -35,6 +35,15 @@ pub(crate) struct G4MipViews {
     pub(crate) count: u32,
 }
 
+/// A producer-created full-range storage view whose format differs from the
+/// backing's. Only this exact guest view record may use the reinterpretation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TransientStorageAlias {
+    pub(crate) record: usize,
+    pub(crate) engine_format: u8,
+    pub(crate) format: vk::Format,
+}
+
 /// Keep a clone in the recording and in its submission until the fence completes.
 #[derive(Clone)]
 pub(crate) struct TransientTexture {
@@ -44,6 +53,7 @@ pub(crate) struct TransientTexture {
     pub(crate) image: vk::Image,
     pub(crate) views: TransientViews,
     pub(crate) g4_mips: Option<G4MipViews>,
+    pub(crate) storage_alias: Option<TransientStorageAlias>,
     pub(crate) lease: Arc<dyn Send + Sync>,
 }
 
@@ -106,7 +116,31 @@ pub(crate) unsafe fn publish_transient_texture_with_g4_mips(
     lease: Arc<dyn Send + Sync>,
     g4_mips: Option<G4MipViews>,
 ) -> Result<()> {
+    unsafe {
+        publish_transient_texture_views(
+            image, backing, first_pass, last_pass, image_handle, views, lease, g4_mips, None,
+        )
+    }
+}
+
+/// The producer's lease owns every view; a storage alias identifies the exact
+/// guest record for `views.storage` (full range, identity components).
+pub(crate) unsafe fn publish_transient_texture_views(
+    image: *const u8,
+    backing: usize,
+    first_pass: u16,
+    last_pass: u16,
+    image_handle: vk::Image,
+    views: TransientViews,
+    lease: Arc<dyn Send + Sync>,
+    g4_mips: Option<G4MipViews>,
+    storage_alias: Option<TransientStorageAlias>,
+) -> Result<()> {
     let id = unsafe { backing_id(backing)? };
+    if let Some(alias) = storage_alias {
+        ensure!(alias.record != 0 && alias.engine_format != 0 && alias.format != vk::Format::UNDEFINED
+            && views.storage.is_some() && g4_mips.is_none(), "incomplete transient storage alias");
+    }
     if let Some(bank) = g4_mips {
         let count = bank.count as usize;
         ensure!(
@@ -145,6 +179,7 @@ pub(crate) unsafe fn publish_transient_texture_with_g4_mips(
                 && current.image == image_handle
                 && current.views == views
                 && current.g4_mips == g4_mips
+                && current.storage_alias == storage_alias
                 && Arc::ptr_eq(&current.lease, &lease),
             "transient ID {id:#x} requires retirement before replacement"
         );
@@ -165,6 +200,7 @@ pub(crate) unsafe fn publish_transient_texture_with_g4_mips(
             image: image_handle,
             views,
             g4_mips,
+            storage_alias,
             lease,
         },
     );

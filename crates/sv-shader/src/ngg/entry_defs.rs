@@ -5,7 +5,7 @@
 //! set with a union at every join handles both forward edges and back edges.
 use crate::cfg::Cfg;
 use crate::decode::Program;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct State {
@@ -49,11 +49,7 @@ pub(super) fn prove(
                 None
             };
             if let Some(r) = r {
-                bail!(
-                    "{r} (not available in a Vulkan vertex invocation) is read by {} at {:#x}",
-                    i.name,
-                    i.pc
-                );
+                return Err(super::unavailable(i, r));
             }
             s.sgprs &= !a.swrite;
             if s.full_exec {

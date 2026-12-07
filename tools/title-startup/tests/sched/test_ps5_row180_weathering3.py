@@ -319,8 +319,9 @@ def fixture():
         assert r.calls('retire') == 1
         print('x64 retire: owner released first, stock destructor replayed')
 
-        # ---------------- readers (the generator window is a cut, tested below)
-        readers = [spec for spec in w.READERS if spec != w.GENERATOR]
+        # ---------------- readers (reset, accumulate, classifier and generator are cuts, tested below)
+        cuts = (w.GENERATOR, w.RESET, w.ACCUMULATE, w.CLASSIFIER)
+        readers = [spec for spec in w.READERS if spec not in cuts]
         for n, spec in enumerate(readers):
             r.reset()
             dest = (bytes.fromhex(spec[1])[2] >> 3) & 7
@@ -353,6 +354,54 @@ def fixture():
         assert cut() == 0xC0DE and caught() == before + 1             # anything else: focused stop
         r.r14 = False
         print('x64 generator cut: stock replay, native resume at 0633CA6F, focused stop, ctx = R14')
+
+        # ---------------- reset cut 0315DCFC (r55-n3): rdx = guest R12, join 0315DEDE with R14D and
+        # [RSP+0x60] reproduced: r14d = ((r14d >> ebx) >> 1) + 7, [rsp+0x60] = (r9d >> 1) + 7
+        r.reset()
+        r.q(pe(0x0B3F4EB8)).value = 0x9200
+        guard = '4154' '49c7c477770000' '4881ec00010000'               # push r12; r12 = ctx; sub rsp,0x100
+        regs = guard + 'bb01000000' '49c7c1c0030000'                   # ebx = 1, r9 = 960
+        unwind = '4881c400010000' '415c' '415e'                          # add rsp,0x100; pop r12; pop r14
+        site, size = r.stage(w.RESET, tail=bytes.fromhex(unwind))
+        r.emit(pe(w.RESET_JOIN), bytes.fromhex('8b442460' '48c1e020' '4489f1' '4809c8' + unwind) + r.EPILOGUE())
+        r.r14 = True
+        cut = r.driver(site, 42, r14=1080, extra=regs)
+        r.set_return('reset', 0)
+        assert cut() == 0x9200 and r.calls('reset') == 1               # status 0: stock load replays
+        assert [r.state('reset', o).value for o in (0, 8, 0x10)] == [img, img + site, 0x7777]
+        r.set_return('reset', 1)
+        result = cut()
+        assert result & 0xFFFFFFFF == ((1080 >> 1) >> 1) + 7 == 277, hex(result)      # r14d at the join
+        assert result >> 32 == (960 >> 1) + 7 == 487, hex(result)                      # [rsp+0x60] at the join
+        assert bytes.fromhex(w.RESET_LIVE)[:5] == bytes.fromhex('c44263f7f6')           # the stock shrx at 0315DD0F
+        r.r14 = False
+        print('x64 reset cut: stock replay, native resume at 0315DEDE with r14d=277 and [rsp+0x60]=487, ctx = R12')
+
+        # ---------------- accumulate / classifier cuts (r55-n3): rdx = guest RBX / R14, joins 0633B0F8 / 0633C15F
+        for n, (spec, join, name, ctx) in enumerate(((w.ACCUMULATE, 0x0633B0F8, 'accumulate', None),
+                                                     (w.CLASSIFIER, w.CLASSIFIER_JOIN, 'classifier', 0x6666))):
+            r.reset()
+            r.q(pe(0x0B3F4EB8)).value = 0x9300 + n
+            site, _ = r.stage(spec)
+            r.emit(site + 7, bytes.fromhex('415e') + r.EPILOGUE() if ctx else r.EPILOGUE())
+            r.emit(pe(join), bytes.fromhex('b8b1b10000') + (bytes.fromhex('415e') if ctx else b'') + r.EPILOGUE())
+            if ctx:
+                r.r14 = True
+            cut = r.driver(site, 43 + n, r14=ctx)
+            r.set_return(name, 0)
+            assert cut() & 0xFFFFFFFF == 0x9300 + n and r.calls(name) == 1
+            if ctx:
+                assert [r.state(name, o).value for o in (0, 8, 0x10)] == [img, img + site, ctx]
+            else:
+                assert [r.state(name, o).value for o in (0, 8)] == [img, img + site]
+                assert r.state(name, 0x10).value == img + r.LANE      # ctx = guest RBX (the driver sets it to the lane)
+            r.set_return(name, 1)
+            assert cut() & 0xFFFF == 0xB1B1
+            r.set_return(name, 2)
+            before = caught()
+            assert cut() == 0xC0DE and caught() == before + 1
+            r.r14 = False
+        print('x64 accumulate and classifier cuts: stock replay, native resume at the joins, focused stop')
 
         # ---------------- pixel extent capture 041EAFBB: esi = r14d (w + 31), edx = r12d (h)
         r.reset()

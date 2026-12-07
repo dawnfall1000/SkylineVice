@@ -7,6 +7,9 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
+mod toolkit;
+pub use toolkit::{resolve_toolkit_program, ToolkitProgram};
+
 const ARCHIVE_LEN: u64 = 246_563_760;
 const RECORD_OFFSET: u64 = 0x0dbd_13e4;
 const RECORD_LEN: usize = 6_156;

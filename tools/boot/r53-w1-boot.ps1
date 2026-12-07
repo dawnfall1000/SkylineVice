@@ -21,10 +21,46 @@ param(
     [string]$Stage = 'D:/SkylineVice/target/wk-integ-r21',
     [string]$ProfilesDir = 'D:/SkylineVice/target/wk-r53-w1/profiles',
     [string[]]$Only = @(),
+    [string[]]$MenuFragment = @(),
+    [string]$LibsOverrideDir = '',   # private dir of provider aliases hard-linked over the stage libs (stock never written)
     [switch]$NativeHot,
     [switch]$PrepareOnly
 )
 $ErrorActionPreference = 'Stop'
+function Invoke-WitnessProfileRunner([string]$ProfileName, [scriptblock]$Run, [string]$MenuCaptureDir = '') {
+    if ($ProfileName -ne 'menu') { & $Run; return }
+    $names = @('SKYLINEVICE_SV_MENU_PASSES')
+    if ($MenuCaptureDir) {
+        $names += 'SKYLINEVICE_CAPTURE_TITLE_FRAME', 'SKYLINEVICE_CAPTURE_TITLE_EPOCH',
+                  'SKYLINEVICE_CAPTURE_TITLE_PNG', 'SKYLINEVICE_CAPTURE_TITLE_TRIGGER_FILE'
+    }
+    $previous = @{}
+    foreach ($name in $names) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    }
+    try {
+        $env:SKYLINEVICE_SV_MENU_PASSES = '1'
+        Write-Host 'menu: enabled mounted sv-shader/binder routes for the title process'
+        if ($MenuCaptureDir) {
+            # A fresh directory is created, never the PNG or trigger. The title
+            # must arm its manual one-shot before the operator places the signal.
+            New-Item -ItemType Directory -Path $MenuCaptureDir -ErrorAction Stop | Out-Null
+            Remove-Item Env:SKYLINEVICE_CAPTURE_TITLE_FRAME, Env:SKYLINEVICE_CAPTURE_TITLE_EPOCH -ErrorAction SilentlyContinue
+            $env:SKYLINEVICE_CAPTURE_TITLE_PNG = Join-Path $MenuCaptureDir 'menu.png'
+            $env:SKYLINEVICE_CAPTURE_TITLE_TRIGGER_FILE = Join-Path $MenuCaptureDir 'menu.trigger'
+            Write-Host "menu PNG: $env:SKYLINEVICE_CAPTURE_TITLE_PNG"
+            Write-Host "manual trigger: $env:SKYLINEVICE_CAPTURE_TITLE_TRIGGER_FILE"
+            Write-Host 'Do not create the trigger until the title reports the PNG armed and the operator sees the actionable menu.'
+        }
+        & $Run
+    } finally {
+        foreach ($name in $names) {
+            $value = $previous[$name]
+            if ($null -eq $value) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+            else { Set-Item "Env:$name" $value }
+        }
+    }
+}
 Set-Location D:/SkylineVice
 $pe = "$Stage/retail.exe"
 $dll = "$Stage/skylinevice_arena.dll"
@@ -40,12 +76,26 @@ Write-Host "DLL sha256 $($hash0.dll)"
 
 $nativeArgs = @()
 if ($NativeHot) { $nativeArgs += '--native-hot' }
-py -3.12 -I (Join-Path $tools 'r53_w1_profiles.py') --pe $pe --outdir $ProfilesDir --row252-js $row252 @nativeArgs
+$selected = @($Only -split ',' | Where-Object { $_ })
+$verifyArgs = @()
+if ($selected.Count) { $verifyArgs = @('--only', ($selected -join ',')) }
+$profileArgs = @('--row252-js', $row252) + $nativeArgs
+if ($selected -contains 'menu') {
+    if ($selected.Count -ne 1) { throw 'menu is a single-boot profile; select it alone' }
+    $profileArgs = @('--menu')
+    foreach ($fragment in $MenuFragment) {
+        $profileArgs += @('--menu-fragment', (Resolve-Path -LiteralPath $fragment).Path)
+    }
+} elseif ($MenuFragment.Count) {
+    throw '-MenuFragment requires -Only menu'
+}
+py -3.12 -I (Join-Path $tools 'r53_w1_profiles.py') --pe $pe --outdir $ProfilesDir @profileArgs
 if ($LASTEXITCODE) { throw 'profile generation failed' }
-py -3.12 -I (Join-Path $tools 'r53_w1_verify.py') --stage $Stage --profiles $ProfilesDir --report "$ProfilesDir/verify-report.tsv"
+py -3.12 -I (Join-Path $tools 'r53_w1_verify.py') --stage $Stage --profiles $ProfilesDir --report "$ProfilesDir/verify-report.tsv" @verifyArgs
 if ($LASTEXITCODE) { throw 'a profile failed the loader-break verification; nothing was booted' }
 $profiles = @(Get-Content (Join-Path $ProfilesDir 'profiles.txt') | Where-Object { $_ })
 if ($Only.Count) { $profiles = @($profiles | Where-Object { $_ -in ($Only -split ',') }) }
+if (!$profiles.Count) { throw 'no profiles selected' }
 if ($PrepareOnly) { Write-Host "prepared: $($profiles -join ', ')"; return }
 
 $extras = @(Get-Content (Join-Path $ProfilesDir 'extras.txt') | Where-Object { $_ })
@@ -55,6 +105,8 @@ foreach ($p in $profiles) {
 py -3.12 -I (Join-Path $tools 'r45_input_check.py') pre $pe $dll
 if ($LASTEXITCODE) { throw 'staged PE is not armed for native sv-input (attach with --arm-input)' }
 
+$libsOverride = @{}
+if ($LibsOverrideDir) { $libsOverride.LibsOverrideDir = (Resolve-Path -LiteralPath $LibsOverrideDir).Path }
 foreach ($p in $profiles) {
     $batch = "$Prefix-$p"
     Write-Host "=== boot $batch ($Seconds s) ==="
@@ -69,9 +121,15 @@ foreach ($p in $profiles) {
     $env:APS5_TRACE_AJM = '1'
     $env:SV_INPUT_RECORD = "D:/SkylineVice/target/ps5-menu-$batch.pad-record.txt"
     $env:SV_INPUT_TRACE = '1'
-    & ./target/wk-integ-r21/run-menu-batch-r21.ps1 -Batch $batch -Survey -MinRunSeconds $Seconds -MaxRunSeconds $Seconds `
-        -PrebuiltPe $pe -PrebuiltDll $dll -LibsDir "$Stage/libs" -TraceAudio `
-        -ExtraCdb (@("$ProfilesDir/$p.cdb") + $extras)
+    $menuCaptureDir = ''
+    if ($p -eq 'menu' -and $selected -contains 'menu') {
+        $menuCaptureDir = Join-Path 'D:/SkylineVice/target' ('menu-png-' + [guid]::NewGuid().ToString('N'))
+    }
+    Invoke-WitnessProfileRunner $p {
+        & ./target/wk-integ-r21/run-menu-batch-r21.ps1 -Batch $batch -Survey -MinRunSeconds $Seconds -MaxRunSeconds $Seconds `
+            -PrebuiltPe $pe -PrebuiltDll $dll -LibsDir "$Stage/libs" @libsOverride -TraceAudio `
+            -ExtraCdb (@("$ProfilesDir/$p.cdb") + $extras)
+    } $menuCaptureDir
     $now = @{ pe = (Get-FileHash $pe -Algorithm SHA256).Hash; dll = (Get-FileHash $dll -Algorithm SHA256).Hash }
     if ($now.pe -ne $hash0.pe -or $now.dll -ne $hash0.dll) { throw "the staged build changed during $batch; the pass is not one build" }
     py -3.12 -I (Join-Path $tools 'r25_witness_parse.py') "D:/SkylineVice/target/ps5-menu-$batch.log" `

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import re
 import shutil
 import sys
@@ -42,6 +43,8 @@ import r51_s12_witness as s12  # noqa: E402
 import r51_s3_witness as s3  # noqa: E402
 import r52_u7_witness as u7  # noqa: E402
 import r53_w1_new_probes as w1  # noqa: E402
+import r56_menu_fragments as menu_fragments  # noqa: E402
+import r56_menu_probes as menu  # noqa: E402
 
 SENTINEL = "@@R53COND@@"
 ID_FIRST, ID_LAST = 4200, 4989
@@ -51,7 +54,7 @@ BASE_PLAIN_FILES = [
     Path("D:/SkylineVice/tools/boot/ps5-menu.cdb"),
     Path("D:/SkylineVice/target/ps5-boot-native-startup-regular-companion/ps5-boundary-guards.cdb"),
 ]
-BP_RE = re.compile(r"\bbp\d*\s+(/\d+\s+)?retail\+0x([0-9a-fA-F]+)")
+BP_RE = re.compile(r"\bbp\d*\s+(/\d+\s+)?retail\+0x([0-9a-fA-F]+)", re.I)
 EXTRAS = [  # name, source, plain-bp file to scan for reserved addresses
     ("r50-r4-audio.cdb", "D:/SkylineVice/target/wk-r50-r4/r50-r4-audio.cdb"),
     ("r51-s6-command-span.cdb", str(HERE.parent / "census/r51-s6-command-span.cdb")),
@@ -96,24 +99,34 @@ class ProfEmitter(g.Emitter):
         return self.regs.pop()
 
     def emit_bp(self, w, va, tag, fields, budget, cond, ins, role):
-        """The generator evaluates `cond` BEFORE its $vvalid read guards, and MASM `and` does not short-circuit, so a
-        condition such as poi(@rbp+8) = X would stop the command before `gc` on a bad pointer. Wrap the condition in
-        the same nested $vvalid levels the field reads get (found by the loader-break dry run)."""
-        levels = g.guard_levels([cond]) if cond else []
-        if not levels:
+        # Check each ordered stage before computing addresses in the next.
+        # MASM `and` does not short-circuit; rejected predicates don't spend a hit.
+        lead = menu.leading_predicate(tag) if self.name == "menu" else None
+        if self.name == "menu" and tag == "sf_batch_precut":
+            fields = fields + menu.scope_fields()
+        if not lead and not (cond and g.guard_levels([cond])):
             return super().emit_bp(w, va, tag, fields, budget, cond, ins, role)
         start = len(self.lines)
         super().emit_bp(w, va, tag, fields, budget, SENTINEL, ins, role)
-        pre = "".join(f".if ({' and '.join(level)}) {{ " for level in levels) + f".if ({cond}) {{"
+        gates = []
+        for predicate in (lead, cond):
+            if predicate:
+                gates.extend(' and '.join(level) for level in g.guard_levels([predicate]))
+                gates.append(predicate)
+        pre = ''.join(f'.if ({gate}) {{ ' for gate in gates).rstrip()
         for i in range(start, len(self.lines)):
             ln = self.lines[i]
             if f".if ({SENTINEL}) {{" in ln:
                 ln = ln.replace(f".if ({SENTINEL}) {{", pre, 1)
                 k = ln.rindex('}; gc"')
-                self.lines[i] = ln[:k] + "}" * (len(levels) + 1) + '; gc"' + ln[k + len('}; gc"'):]
+                self.lines[i] = ln[:k] + '}' * len(gates) + '; gc"' + ln[k + len('}; gc"'):]
 
     def guarded(self, head, fields):
         cmd = super().guarded(head, fields)
+        if self.name == "menu":
+            tag = re.search(r'\btag=([^ ]+)', head).group(1)
+            if scope := menu.scope_command(tag):
+                cmd += "; " + scope
         if head.endswith("tag=water_views_after_derive") or " tag=water_views_after_derive " in head:
             cmd += "; " + self.water_arm()
         return cmd
@@ -149,11 +162,11 @@ def restore(em, s):
         s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10])
 
 
-def plain_addresses(path: Path) -> set[int]:
+def plain_addresses(path: Path, *, include_one_shot=False) -> set[int]:
     if not path.is_file():
         return set()
     text = path.read_text(encoding="utf-8", errors="replace")
-    return {int(m.group(2), 16) for m in BP_RE.finditer(text) if not m.group(1)}
+    return {int(m.group(2), 16) for m in BP_RE.finditer(text) if include_one_shot or not m.group(1)}
 
 
 # ------------------------------------------------------------------------------------------------ items
@@ -271,6 +284,52 @@ def write_profile(em: ProfEmitter, outdir: Path, specs_count: int):
     return bps
 
 
+def write_menu(elf, pe, args, outdir, reserved, extras_out):
+    specs = w1.new_specs(g.W, g.q, g.d, g.dump, g.cells, g.G)
+    specs += r51_s11_probes.s11_specs(g.W, g.q, g.d, g.dump, g.cells, g.G)
+    base = list(menu.probes(specs))
+    more, ledger = menu_fragments.read_fragments(args.menu_fragment, base)
+    em = ProfEmitter(elf, pe, "menu", outdir)
+    for reg in menu.SCOPE_REGS:
+        em.regs.remove(reg)
+        em.preamble.append(f'r @${reg}=0')
+    for w in [*base, *more]:
+        key = f"{w.pkg}/{w.site:08X}/{w.tag}"
+        ins = g.decode(elf, w.site)
+        if ins is None:
+            raise ValueError(f"{key}: no stock instruction")
+        status, _ = em.classify(w.site, ins.size)
+        # Only the existing group-return observation JMP has a documented replay
+        # of this precise input. Never relocate a requested menu read by heuristic.
+        if status != "stock" and (w.tag, w.site, status) != (
+            "startup_group_main_return", 0x0449C70B, "patch-start"
+        ):
+            raise ValueError(f"{key}: {status}; owner must reconcile exact staged instruction")
+        reason = run_item(em, w_item(w.pkg, w), reserved)
+        if reason:
+            raise ValueError(f"{key}: {reason}; use explicit reuse or reconcile with the existing address owner")
+    before = len(em.manifest)
+    s12.add_row252_status(em)
+    seen = {va + g.PE_DELTA for va in em.used} | reserved
+    for row in em.manifest[before:]:
+        if not row[4]:
+            raise ValueError(f"{row[2]}: required linked row-252 owner signature not found")
+        rva = int(row[4], 16)
+        if rva in seen:
+            raise ValueError(f"{row[2]}: linked row-252 owner-return collision at RVA {rva:08X}")
+        seen.add(rva)
+    n = write_profile(em, outdir, len(base) + len(more) + len(em.manifest) - before)
+    with (outdir / "menu.sources.tsv").open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.writer(fh, delimiter="\t", lineterminator="\n")
+        writer.writerow(["owner", "fragment", "evidence", "mode", "read", "note"])
+        writer.writerows(ledger)
+    (outdir / "menu.pe.sha256").write_text(hashlib.sha256(pe.b).hexdigest() + "\n", encoding="ascii")
+    (outdir / "extras.txt").write_text("\n".join(extras_out) + "\n", encoding="ascii")
+    (outdir / "profiles.txt").write_text("menu\n", encoding="ascii")
+    print(f"profile menu: {n} breakpoints; reviewed sibling dispositions in menu.sources.tsv")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--elf", type=Path, default=Path("D:/SkylineVice/_decomp/ps5-retail/eboot.elf"))
@@ -279,11 +338,17 @@ def main() -> int:
     ap.add_argument("--native-hot", action="store_true", help="migrated owners print the 5 r25 hot sites natively")
     ap.add_argument("--row252-js", type=Path, help="row-252 decoder script (debugger-safe path, no spaces)")
     ap.add_argument("--max-profiles", type=int, default=12)
+    ap.add_argument("--menu", action="store_true", help="compose only the named menu profile")
+    ap.add_argument("--menu-fragment", action="append", type=Path, default=[], help="reviewed owner JSON (repeat)")
     args = ap.parse_args()
     outdir = args.outdir.resolve()
     outdir.mkdir(parents=True, exist_ok=True)
     row252_js = None
-    if args.row252_js:
+    if args.menu_fragment and not args.menu:
+        ap.error("--menu-fragment requires --menu")
+    if args.menu and any(ch.isspace() or ch in ';"' for ch in outdir.as_posix()):
+        ap.error("menu profile directory must be debugger-safe (no spaces, quotes or semicolons)")
+    if args.row252_js and not args.menu:
         row252_js = outdir / args.row252_js.name
         shutil.copyfile(args.row252_js, row252_js)
         if any(ch.isspace() or ch in ';"' for ch in row252_js.as_posix()):
@@ -293,7 +358,9 @@ def main() -> int:
     # extras + reserved addresses
     reserved: set[int] = set()
     for f in BASE_PLAIN_FILES:
-        reserved |= plain_addresses(f)
+        if args.menu and not f.is_file():
+            ap.error(f"active base profile missing: {f}")
+        reserved |= plain_addresses(f, include_one_shot=args.menu)
     extras_out = []
     for name, src in EXTRAS:
         sp = Path(src)
@@ -302,7 +369,13 @@ def main() -> int:
         dst = outdir / name
         shutil.copyfile(sp, dst)
         extras_out.append(dst.as_posix())
-        reserved |= plain_addresses(dst)
+        reserved |= plain_addresses(dst, include_one_shot=args.menu)
+
+    if args.menu:
+        try:
+            return write_menu(elf, pe, args, outdir, reserved, extras_out)
+        except ValueError as exc:
+            ap.error(str(exc))
 
     items = collect_items(elf, pe, args.native_hot, row252_js)
     # exact duplicates (same pkg/site/tag) are dropped, first source wins

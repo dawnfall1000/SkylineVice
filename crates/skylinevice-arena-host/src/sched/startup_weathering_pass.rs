@@ -408,6 +408,7 @@ pub(crate) struct ComputeRecord<'a> {
     pub(crate) groups: [u32; 3],
     pub(crate) frame: u64,
     pub(crate) resources: &'a [(NativeBinding, ImageUse)],
+    pub(crate) buffer_reads: &'a [vk::DescriptorBufferInfo],
     pub(crate) lease: Lease,
 }
 
@@ -433,21 +434,44 @@ impl ComputeRecord<'_> {
         for (binding, usage) in self.resources {
             startup_reader_chokes::use_image(rec, title, binding, *usage)?;
         }
-        // Include storage reads (e.g. classifier atomic OR) as well as writes.
-        let barriers = [vk::MemoryBarrier2::default()
+        // Host upload writes are visible on submission. For a live native buffer that may
+        // have a GPU writer on this queue, order only the slice this shader reads. Image
+        // hazards (including classifier RMW) are already represented by `use_image` above.
+        let barriers: Vec<_> = self.buffer_reads.iter().map(|b| vk::BufferMemoryBarrier2::default()
+            .buffer(b.buffer).offset(b.offset).size(b.range)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
             .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
             .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
             .dst_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
-            .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+            .dst_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ)).collect();
         unsafe {
-            rec.device.cmd_pipeline_barrier2(
-                rec.command,
-                &vk::DependencyInfo::default().memory_barriers(&barriers),
-            );
+            if !barriers.is_empty() {
+                rec.device.cmd_pipeline_barrier2(
+                    rec.command,
+                    &vk::DependencyInfo::default().buffer_memory_barriers(&barriers),
+                );
+            }
             self.dispatch.encode(rec.device, rec.command, self.groups);
         }
         Ok(())
     }
+}
+
+/// One accumulate or classifier dispatch of a cut (r55-n3): admit against the recipe, then barrier,
+/// resource uses and dispatch, exactly as `record_classified` does for the same record.
+///
+/// # Safety
+/// As [`ComputeRecord::record`]: active recording outside rendering; the owner joins other queues.
+pub(crate) unsafe fn record_compute_stage(
+    rec: &mut Recording<'_>,
+    title: usize,
+    record: &ComputeRecord<'_>,
+    recipe: Recipe,
+) -> Result<()> {
+    ensure!(matches!(recipe, Recipe::Accumulate | Recipe::Classify), "{recipe:?} is not a Weathering compute recipe");
+    record.admit(rec, recipe)?;
+    unsafe { record.record(rec, title) }
 }
 
 pub(crate) struct DrawRecord<'a> {
@@ -562,7 +586,7 @@ pub(crate) unsafe fn record_classified(
         classifier
             .resources
             .iter()
-            .any(|(binding, usage)| *usage == ImageUse::ComputeStorageWrite
+            .any(|(binding, usage)| *usage == ImageUse::ComputeStorageReadWrite
                 && image_identity(&reset.flags, binding)),
         "classifier is not writing the reset flag backing"
     );

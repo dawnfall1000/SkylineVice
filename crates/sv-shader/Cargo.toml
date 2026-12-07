@@ -14,9 +14,11 @@ anyhow = "1"
 # FXDB adapter (`sv_shader::fxdb`): builds a `StageInput` from a mounted `sv_effects` readiness stage.
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 sv-effects = { path = "../sv-effects", optional = true }
+ps5-shader-input = { path = "../ps5-shader-input", optional = true }
 
 [features]
 fxdb = ["dep:sv-effects"]
+toolkit = ["fxdb", "dep:ps5-shader-input"]
 
 [[bin]]
 name = "lower_all"
@@ -34,4 +36,8 @@ required-features = ["fxdb"]
 
 [[bin]]
 name = "io_probe"
+required-features = ["fxdb"]
+
+[[bin]]
+name = "mesh_probe"
 required-features = ["fxdb"]

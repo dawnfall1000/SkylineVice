@@ -2,7 +2,11 @@
 #[path = "startup_ui_continuation.rs"]
 pub(crate) mod continuation;
 
+#[path = "startup_sf_position.rs"]
+mod position;
+
 use self::continuation::UiCommandContinuation;
+use self::position::{Position, Rows2 as Rows};
 
 use std::{
     cell::RefCell,
@@ -15,10 +19,11 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 
 use crate::{
+    startup_state_registry::{Border, SAMPLER_SLOTS, SamplerSpec},
     startup_ui_menu_graphics::{self as menu, Kind, SfDraw, VariantDraw},
     startup_prim_texfamily as tex,
     startup_reader_chokes::{self as chokes, ImageRole, Lease, NativeBinding},
-    startup_reader_draws::{Table, pass_slots},
+    startup_reader_draws::{DrawCall, PipelineRequest, Table, pass_slots},
 };
 
 const SHIFT: usize = 0x10000;
@@ -28,12 +33,18 @@ const CALLERS: [usize; 2] = [0x0051_28E2, 0x0051_3FC8];
 const HAL_FILTER: usize = 0x01A1_E6E0;
 const HAL_INDEXED: usize = 0x08CF_8080;
 const TEXTURE_VPTR: usize = 0x0A3E_5C50;
+const F_R11: usize = 0;
+const F_R10: usize = 1;
 const F_RDI: usize = 4;
 const F_RSI: usize = 5;
 const F_RDX: usize = 6;
 const F_RCX: usize = 7;
-
-type Rows = [[f32; 4]; 2];
+const F_RAX: usize = 8;
+const F_R8: usize = 3;
+const SAVED_YMM_BYTES: usize = 32;
+const SAVED_GPRS_PTR_OFFSET: usize = 0x200;
+pub(crate) const SAMPLER_DWORD: u16 = 4;
+const SAMPLER_WORD: usize = 0x1E6A8 + 4 * SAMPLER_DWORD as usize;
 
 // 03866610 installs manager vptr 0A3E59A8 and interns the six authored keys.
 // 038667D4/8686A/86900 are slots 0/1/2, 0386681F/868B5/86946 are 3/4/5.
@@ -154,14 +165,16 @@ struct Capture {
     frame: usize,
     hal: usize,
     ctx: usize,
+    matrix: usize,
     batch: usize,
     cache: usize,
     fill: usize,
     kind: Kind,
-    position: Option<Rows>,
+    position: Position,
     uv: Option<Rows>,
     rgba: Option<[f32; 4]>,
     texture: Option<TextureBind>,
+    sampler_write: Option<(usize, u32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -173,10 +186,34 @@ struct TxdSampleSlot {
     plane: SampledPlane,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct SamplerDraw {
+    image: usize,
+    ctx: usize,
+    pass: usize,
+    call: DrawCall,
+    pub hal: usize,
+    pub effect: usize,
+    pub id: u32,
+    pub expected: SamplerSpec,
+}
+
 thread_local! {
     static TXD_SAMPLE: RefCell<Option<(TxdSampleSlot, NativeBinding)>> = const { RefCell::new(None) };
     static CAPTURE: RefCell<Option<Capture>> = const { RefCell::new(None) };
     static PUBLISHED: RefCell<Option<(usize, usize, usize)>> = const { RefCell::new(None) };
+    static SAMPLER_DRAW: RefCell<Option<SamplerDraw>> = const { RefCell::new(None) };
+}
+
+/// Single-use, same-thread receipt. The draw tail clears it even when the
+/// reader replays stock or never calls the menu provider.
+pub(crate) fn take_sampler_draw(request: &PipelineRequest<'_>) -> Option<SamplerDraw> {
+    SAMPLER_DRAW.with_borrow_mut(Option::take).filter(|s| {
+        (s.image, s.ctx, s.pass, s.call) == (request.image, request.ctx, request.pass, request.call)
+            && request.index_type == Some(vk::IndexType::UINT16)
+            // SAFETY: matching receipt from the live synchronous title call.
+            && unsafe { rd::<u32>(s.ctx + SAMPLER_WORD) == s.id }
+    })
 }
 
 unsafe fn rd<T: Copy>(p: usize) -> T {
@@ -238,15 +275,58 @@ unsafe fn capture_selection(
             frame,
             hal,
             ctx,
+            matrix: rd(frame - 0x138),
             batch,
             cache,
             fill,
             kind,
-            position: None,
+            position: Position::default(),
             uv: None,
             rgba: None,
             texture: None,
+            sampler_write: None,
         })
+    }
+}
+
+impl Capture {
+    /// Validate the saved matrix identity against the HAL that originally
+    /// selected this one-mesh draw. Do not infer this from render state or
+    /// from the ordered movie's bounds, or seed a null context.
+    unsafe fn selected_matrix(&self) -> Result<usize> {
+        ensure!(
+            self.matrix != 0 && unsafe { rd::<usize>(self.hal + 0x258) } == self.matrix,
+            "Scaleform CPU matrix context is missing or changed"
+        );
+        Ok(self.matrix)
+    }
+
+    unsafe fn select_affine(&mut self, save: *const u8) -> Result<()> {
+        let matrix = unsafe { self.selected_matrix()? };
+        let regs = unsafe { save.add(SAVED_GPRS_PTR_OFFSET).cast::<*const usize>().read_unaligned() };
+        ensure!(unsafe { *regs.add(F_RAX) } == matrix, "wrong live Scaleform clip source");
+        // The byte-checked hook saves the exact four source vectors. Their
+        // low 16 bytes are what the stock FMAs consume.
+        let [v0, v1, h0, h1] = std::array::from_fn(|i| unsafe {
+            save.add(i * SAVED_YMM_BYTES).cast::<[f32; 4]>().read_unaligned()
+        });
+        self.position.select_affine(unsafe { rd(matrix + 0x1e0) }, [h0, h1], [v0, v1])
+    }
+
+    unsafe fn confirm_projective(&mut self, regs: *const usize) -> Result<()> {
+        self.position.select_projective()?;
+        let matrix = unsafe { self.selected_matrix()? };
+        let output = self.frame - 0x70;
+        ensure!(
+            unsafe { *regs.add(F_RDI) } == self.hal + 0x1248
+                && unsafe { *regs.add(F_RDX) } == 0x16
+                && unsafe { *regs.add(F_RCX) } == output
+                && unsafe { *regs.add(F_R8) } == 16,
+            "wrong Scaleform projective constant block"
+        );
+        unsafe {
+            self.position.confirm_projective(rd(matrix + 0x200), rd(self.frame - 0xa0), rd(output))
+        }
     }
 }
 
@@ -306,7 +386,7 @@ pub(crate) unsafe fn take_txd_sample(
     Ok(Some(binding))
 }
 
-unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease, Option<(TxdSampleSlot, NativeBinding)>)> {
+unsafe fn textured(c: &Capture, pass: usize, call: DrawCall) -> Result<(Rows, vk::Sampler, Lease, Option<(TxdSampleSlot, NativeBinding)>, Option<SamplerDraw>)> {
     unsafe {
         let uv = c.uv.context("no first generated 2D texture matrix")?;
         let bind = c.texture.as_ref().context("no matching texture wrapper bind")?;
@@ -381,8 +461,24 @@ unsafe fn textured(c: &Capture, pass: usize) -> Result<(Rows, vk::Sampler, Lease
                 && rd::<usize>(manager) == c.image + SHIFT + MANAGER_VPTR,
             "Scaleform fill has no matching six-entry sampler-bank owner"
         );
+        let (selector, info) = sampler_info(control);
+        let sampler_draw = c.sampler_write.and_then(|(writer_pass, id)| {
+            let manager_id = rd::<u32>(manager + 0x1E8 + 4 * usize::from(selector));
+            let effects = rd::<usize>(c.hal + menu::HAL_EFFECTS);
+            let effect = (effects != 0).then(|| rd::<usize>(effects + 8 * menu::SF_TEX_ROW))?;
+            (writer_pass == pass && id < SAMPLER_SLOTS && id == manager_id
+                && id == rd::<u32>(c.ctx + SAMPLER_WORD) && effect != 0).then_some(SamplerDraw {
+                image: c.image, ctx: c.ctx, pass, call, hal: c.hal, effect, id,
+                expected: SamplerSpec {
+                    mag: info.mag_filter, min: info.min_filter, mipmap: info.mipmap_mode,
+                    address: [info.address_mode_u, info.address_mode_v, info.address_mode_w],
+                    lod_bias_sixteenths: 0, anisotropy: None, compare: None,
+                    border: Border::TransparentBlack, reduction: vk::SamplerReductionMode::WEIGHTED_AVERAGE,
+                },
+            })
+        });
         let sampler = acquire_sampler(c.image, control, format)?;
-        Ok((uv, sampler.handle, Arc::new((sampler, lease)), txd))
+        Ok((uv, sampler.handle, Arc::new((sampler, lease)), txd, sampler_draw))
     }
 }
 
@@ -397,6 +493,11 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
             || *regs.add(F_RCX) as u32 != 0
             || rd::<u64>(c.ctx + 0x49068) & 0xE000_0000 == 0
         {
+            return Ok(());
+        }
+        if matches!(c.position, Position::Projective) {
+            // Stock owns this 16-float shader path. Never publish an affine
+            // indexed-draw receipt for it.
             return Ok(());
         }
         let Ok(targets) = chokes::current_targets(c.image, c.ctx) else {
@@ -429,7 +530,7 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
             "Scaleform draw requires unlowered command continuation {continuation:?}"
         );
         menu::set_scaleform_hal(c.hal)?;
-        let position = c.position.context("missing 2D clip matrix from 01A206D7")?;
+        let position = c.position.affine().context("missing confirmed 2D clip matrix from 01A20641/01A206D7")?;
         if c.kind == Kind::SfVertex {
             // VS54 reads just these rows. Vertex fields still have to pass the
             // separate recipe admission check; do not infer them from 0x1005.
@@ -447,7 +548,7 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
             PUBLISHED.with_borrow_mut(|pending| *pending = Some((c.image, c.frame, c.ctx)));
             return Ok(());
         }
-        let (uv, rgba, sampler, lease, txd) = match c.kind {
+        let (uv, rgba, sampler, lease, txd, sampler_draw) = match c.kind {
             Kind::SfSolid => (
                 [[0.; 4]; 2],
                 c.rgba
@@ -455,10 +556,15 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
                 vk::Sampler::null(),
                 Arc::new(()) as Lease,
                 None,
+                None,
             ),
             Kind::SfTex => {
-                let (uv, sampler, lease, txd) = textured(&c, pass)?;
-                (uv, [0.; 4], sampler, lease, txd)
+                let call = DrawCall::Indexed {
+                    index_count: count, first_index: (index_byte_offset >> 1) as u32,
+                    vertex_offset: 0, instances: 1,
+                };
+                let (uv, sampler, lease, txd, id) = textured(&c, pass, call)?;
+                (uv, [0.; 4], sampler, lease, txd, id)
             }
             _ => unreachable!("variant returned above and capture_selection admits only three kinds"),
         };
@@ -475,6 +581,7 @@ unsafe fn draw(c: Capture, regs: *const usize) -> Result<()> {
             },
         )?;
         TXD_SAMPLE.with_borrow_mut(|pending| *pending = txd);
+        SAMPLER_DRAW.with_borrow_mut(|pending| *pending = sampler_draw);
         PUBLISHED.with_borrow_mut(|pending| *pending = Some((c.image, c.frame, c.ctx)));
         Ok(())
     }
@@ -490,6 +597,7 @@ fn clear_pending(image: usize, frame: usize) -> Result<()> {
     });
     if let Some(ctx) = ctx {
         TXD_SAMPLE.with_borrow_mut(|pending| *pending = None);
+        SAMPLER_DRAW.with_borrow_mut(|pending| *pending = None);
         menu::clear_sf_draw(ctx)?;
     }
     Ok(())
@@ -513,12 +621,12 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
             // r23-p5: UI mesh-cache page mirror (frame = preserved R15 batch / unused).
             7 => crate::startup_ui_cache_mirror::publish_after_miss(image, regs, frame)?,
             8 => crate::startup_ui_cache_mirror::withdraw_on_retire(image, *regs.add(F_RDI))?,
-            1..=4 | 9 => CAPTURE.with_borrow_mut(|pending| {
+            1..=4 | 9..=12 => CAPTURE.with_borrow_mut(|pending| {
                 let Some(c) = pending
                     .as_mut()
                     .filter(|c| c.image == image && c.frame == frame)
                 else {
-                    return;
+                    return Ok(());
                 };
                 match (op, c.kind) {
                     (1, Kind::SfSolid)
@@ -528,7 +636,11 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                     {
                         c.rgba = Some(rd(frame - 0x70));
                     }
-                    (2, _) => c.position = Some(rd(frame - 0x70)),
+                    (2, _) => c.position.confirm_affine(rd(frame - 0x70))?,
+                    // This op alone receives the aligned _SAVE base, not its
+                    // GPR spill. All existing operations retain their ABI.
+                    (11, _) => c.select_affine(regs.cast())?,
+                    (12, _) => c.confirm_projective(regs)?,
                     // The loop emits texgen rows in order. Only the first pair is used by SF_TexTG.
                     (3, Kind::SfTex) if c.uv.is_none() => c.uv = Some(rd(frame - 0x70)),
                     (4, Kind::SfTex) => {
@@ -555,9 +667,20 @@ unsafe fn tap(image: usize, op: u32, regs: *const usize, frame: usize) -> Result
                             bind.published = sampled_plane(image, c.ctx, bind);
                         }
                     }
+                    (10, Kind::SfTex) => {
+                        // R10 = selected linked pass; ECX = first scalar dword;
+                        // R11 = copy count (zero reaches the rejoin without writing).
+                        let pass = *regs.add(F_R10);
+                        c.sampler_write = (pass != 0 && pass == rd::<usize>(c.ctx + 0x121D8)
+                            && rd::<usize>(c.hal + 0x9BA0) == c.ctx
+                            && *regs.add(F_RCX) as u32 == u32::from(SAMPLER_DWORD)
+                            && *regs.add(F_R11) == 2)
+                            .then(|| (pass, rd::<u32>(c.ctx + SAMPLER_WORD)));
+                    }
                     _ => {}
                 }
-            }),
+                Ok::<_, anyhow::Error>(())
+            })?,
             _ => unreachable!(),
         }
         Ok(())

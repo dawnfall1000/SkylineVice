@@ -106,7 +106,44 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 /// Register the provider (idempotent). Call once the weathering shaders are published.
 pub(crate) fn register() -> Result<()> {
+    register_binder(sv_binder)?;
     register_pipeline_provider(provider)
+}
+
+/// The r54-p5 binder for the tiled stages (VS 69xx at `Recipe::Tiled`, PS 69xx): joins each reflected
+/// `ResourcePath` to the engine slot of the linked pass through `startup_sv_binder::plan` and returns
+/// the targets in the recipe pipeline's own per-stage set layout
+/// ([`weathering_compute::join_stages`]). Typed refusals, never a guessed binding, for: the global
+/// bank `USER[0]` arrays (no registry owner), static samplers (the recipe layouts create no
+/// immutable samplers), a slot read by both stages (one target per key), and user value dwords
+/// (`pass[+0x56]`, 0009B5AA, undecoded).
+fn sv_binder(request: &PipelineRequest<'_>, pipeline: &Pipeline) -> Result<TiledBinding> {
+    use crate::startup_output::startup_row180_weathering3::weathering_compute::join_stages;
+    let user = unsafe { crate::startup_sv_pixel_binding::binder::PassUserData::read(request.pass) }
+        .with_context(|| format!("tiled pass {:#x} user data", request.pass))?;
+    let keys: Vec<SlotKey> = request.slots.iter().map(|(key, _)| *key).collect();
+    let joined = join_stages(
+        pipeline,
+        &[vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT],
+        &user,
+        &keys,
+    )
+    .with_context(|| format!("tiled Weathering {:?} (linked pass {:#x})", pipeline.recipe, request.pass))?;
+    for (key, view) in request.slots {
+        let planned = joined.plan.bindings.iter().find(|b| b.slot == Some(*key));
+        match (planned, view) {
+            (Some(b), crate::startup_reader_draws::SlotView::Native(native)) => {
+                crate::startup_sv_pixel_binding::binder::check_native(b, native).with_context(|| format!("{key:?}"))?;
+            }
+            (Some(b), crate::startup_reader_draws::SlotView::Cpu { .. }) => ensure!(
+                matches!(b.ty, vk::DescriptorType::STORAGE_BUFFER | vk::DescriptorType::UNIFORM_BUFFER),
+                "{key:?}: pending CPU constants cannot back a {:?} descriptor",
+                b.ty
+            ),
+            _ => {}
+        }
+    }
+    Ok(TiledBinding { slots: joined.slots, push: joined.push, lease: Arc::new(()) })
 }
 
 /// Device teardown: drop the cached pipelines before the device is destroyed.
@@ -282,6 +319,8 @@ fn provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Option<Nat
         pipeline: handle,
         layout,
         set_layouts,
+        immutable_samplers: 0,
+        extra_descriptors: vec![],
         slots,
         viewport,
         scissor,

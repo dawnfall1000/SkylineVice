@@ -13,6 +13,8 @@ Gate thunks (``02ADF9FA``, ``0642EE76``, ``06438931``) perform the original load
 ``skylinevice_shadow_blit_reader(image, effect, site)`` and return to the next instruction.
 0 replays stock; non-zero is the focused UD2 (``_Thunk.finish`` "reject"). No guest memory is
 written. ``0642EE76`` answers 0 for the native effect (CPU key + shared native interner).
+``02ADF9FA`` also answers 0 on a verified native copyDepthBlit configuration: the
+engine still performs its CPU bind before the separate draw cut.
 
 Native cuts (r30-w1, ``startup_shadow_depth_copy.rs``):
 
@@ -24,6 +26,10 @@ Native cuts (r30-w1, ``startup_shadow_depth_copy.rs``):
   ``rbx`` = context): ``skylinevice_shadow_depth_copy_job(image, job, ctx)``. 1 rejoins at the
   ``0643898D`` epilogue, skipping the vtable binds ``+0x98/+0xD8/+0xB8``, the stage bind
   ``+0x68`` and the dispatch ``+0x168``. 0 replays the two original instructions.
+* ``02ADFAEA`` (graphics; ``r15`` TLS ctx, ``r14`` selection ctx, ``r13d`` slice,
+  ``[rbp-270h]`` source): 1 owns the depth draw and rejoins ``02ADFB75`` before
+  stock restore; 0 replays the overwritten instruction; 2 traps. The skipped
+  interval includes the stock vertex allocation and rectangle command encoder.
 
 The ``[pass+8]`` test at ``0642EEEE`` needs no thunk: native pass handles carry the marker
 (``PassHandle`` in startup_row180_passtables).
@@ -45,6 +51,7 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_shadow_blit_reader", b"skylinevice_shadow_depth_copy_inline",
            b"skylinevice_shadow_depth_copy_job")
+BLIT_EXPORT = b"skylinevice_shadow_blit_draw"
 
 EFFECT_CELL = 0x0BE49930  # g_shadowSmartBlitEffect
 
@@ -66,6 +73,11 @@ JOB_CUT = 0x0643888C
 JOB_RAW = "0fb6471c4589fc"
 JOB_REJOIN = 0x0643898D
 JOB_ARGS = "4889fe" "4889da"  # rsi = rdi (job), rdx = rbx (ctx); before rdi = image
+BLIT_CUT = 0x02ADFAEA
+BLIT_RAW = "418987c0230100"  # mov [r15+123C0], eax
+BLIT_REJOIN = 0x02ADFB75
+# SysV: rsi = r15, rdx = r14, ecx = r13d, r8 = [rbp-270h].
+BLIT_ARGS = "4c89fe" "4c89f2" "4489e9" "4c8b8590fdffff"
 # Whole-instruction context: the selector load each reader makes right after the effect load
 # (cells 0BE49B90 graphics, 0A918C28 compute: the Rust gate reads them), the stage-record
 # dereference of the compute bind that must not run on a native stage, and the pair test.
@@ -86,6 +98,16 @@ ANCHORS = (
     (0x0643898D, "488b051416fb03"),     # job rejoin: cookie check epilogue
     (0x0642EEEE, "4883780800740e"),     # cmp qword [rax+8],0 ; je 0642EF03 (PassHandle marker)
 )
+BLIT_ANCHORS = (
+    (0x02ADF355, "803de2a53609000f85730a0000"), # mode != 0 -> 02ADFDD5
+    (0x02ADF957, "440fa3e80f8301030000"),       # per-slice mask -> 02ADFC62 if not set
+    (0x02ADF9B0, "4e8b3ce8"),                  # r15 = dst list[r13]
+    (0x02ADF9CF, "e8fcbf70fe"),                # 011EB9D0 depths selection
+    (0x02ADFA20, "e8cbade9fe"),                # 0197A7F0 configuration bind
+    (0x02ADFAF1, "e81ac861fd"),                # 000FC310 legacy scratch
+    (0x02ADFB70, "e82bd870fe"),                # 011ED3A0 legacy draw
+    (0x02ADFB75, "498b86d8250100488b9d80fdffff"), # native rejoin & stock restore
+)
 
 
 def install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget,
@@ -93,6 +115,7 @@ def install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_
     for elf, raw in ((INLINE_CUT, INLINE_RAW), (JOB_CUT, JOB_RAW)):
         if read_instructions(_pe(elf), len(raw) // 2) != bytes.fromhex(raw):
             raise ValueError(f"Unexpected computeDepthCopy cut bytes at ELF {elf:#010x}")
+
     for elf, (raw, _) in SITES.items():
         if read_instructions(_pe(elf), 7) != bytes.fromhex(raw):
             raise ValueError(f"Unexpected shadowSmartBlit reader bytes at ELF {elf:#010x}")
@@ -163,6 +186,29 @@ def install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(emitted)
+
+
+def install_shadow_blit_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget,
+                             read_instructions):
+    for elf, raw in ((BLIT_CUT, BLIT_RAW), *BLIT_ANCHORS):
+        if read_instructions(_pe(elf), len(raw) // 2) != bytes.fromhex(raw):
+            raise ValueError(f"Unexpected copyDepthBlit bytes at ELF {elf:#010x}")
+    base = scene_code_rva + len(scene_code)
+    t = _Thunk(base, _pe(BLIT_CUT), BLIT_RAW, {"blit": export_iat_rva(BLIT_EXPORT)})
+    t.emit(BLIT_ARGS)
+    t.image()
+    t.call("blit")
+    t.emit("83f801")
+    t.rel("0f84", "native")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.replay()
+    t.at("native")
+    t.restore()
+    t.resume(BLIT_REJOIN)
+    scene_code.extend(t.finish())
+    app_retarget(_pe(BLIT_CUT), BLIT_RAW, base, b"\xe9")
 
 
 def _le32(value):

@@ -52,6 +52,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::startup_callback_render::lower_program as lower_im_program;
 use crate::startup_effect_readiness::EffectReadiness;
+use crate::startup_sv_pixel_binding::binder::{self, FixedGraphics, SvRoute};
 use crate::startup_ui_shader_fuse::{MenuPrograms, UiProgram};
 use crate::startup_reader_chokes::{self as chokes, Lease, NativeBinding};
 use crate::startup_reader_draws::{
@@ -60,6 +61,9 @@ use crate::startup_reader_draws::{
 use crate::startup_ui_material::{
     UiFill, UiMaterialBranch, UiMaterialInput, UiTransformRows, lower_ui_program, resolve_ui_material,
 };
+
+#[path = "startup_menu_im_rects.rs"]
+pub(crate) mod im_rects;
 
 const PE_SHIFT: usize = 0x10000;
 // ---- engine cells (ELF VA)
@@ -73,9 +77,9 @@ const RASTER_TABLE: usize = 0x0E38_4CFC;
 const RASTER_RECORD: usize = 0x10;
 const POOL_IDS: usize = 0x200;
 /// HAL effect cache (`01A239E2`) and the effect rows of the two Scaleform materials.
-const HAL_EFFECTS: usize = 0x1230;
+pub(crate) const HAL_EFFECTS: usize = 0x1230;
 const SF_SOLID_ROW: usize = 7;
-const SF_TEX_ROW: usize = 0;
+pub(crate) const SF_TEX_ROW: usize = 0;
 // ---- context fields (state flush 00129BB0 / viewport 0012A7E8 / scissor 0012A3F1)
 const CTX_VERTEX_RECIPE: usize = 0x121D0;
 const CTX_STATE_OVERRIDE: usize = 0x121E0;
@@ -208,9 +212,11 @@ struct State {
     // Lowered pairs by selector; claimed through `Kind::{SfVertex,SfBatch,SfDither}`.
     menu_variant_shaders: HashMap<u32, Arc<[Vec<u32>; 2]>>,
     variant_constants: HashMap<usize, VariantDraw>,
-    /// r54-p5: SF_Solid 188/187 through sv-shader and the shared binder (engine F fields 0/1 of the pass
-    /// block), armed by SKYLINEVICE_SV_SF_SOLID until a witness boot compares it with the hand route.
-    sv_solid: Option<crate::startup_sv_pixel_binding::binder::SvRoute<PipelineKey>>,
+    /// r56-a6: each route with the pass identity its claim proves (`bound_pass_is` ordinal, variation 0).
+    sv_routes: HashMap<Kind, Result<(SvRoute<PipelineKey>, crate::startup_menu_sv_routes::PassIdentity), String>>,
+    sv_mode15: Option<Result<im_rects::ImRectRoute, String>>,
+    // Keep this independent of the external a6 generic menu route migration.
+    textured_sv: Option<TexturedSvRoute>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -257,13 +263,52 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
         shaders: HashMap::new(),
         menu_variant_shaders,
         variant_constants: HashMap::new(),
-        sv_solid: None,
+        sv_routes: HashMap::new(),
+        sv_mode15: None,
+        textured_sv: None,
     };
-    if std::env::var_os("SKYLINEVICE_SV_SF_SOLID").is_some() {
-        let vertex = crate::startup_effect_readiness::StageId { family: 0, ordinal: 188 };
-        match crate::startup_sv_pixel_binding::binder::SvRoute::lower(&state.readiness, "scaleform_shaders_base_text", vertex, Default::default()) {
-            Ok(route) => state.sv_solid = Some(route),
-            Err(error) => eprintln!("[menu-providers] SF_Solid sv-shader route unavailable: {error:#}"),
+    let opt_in = std::env::var_os("SKYLINEVICE_SV_MENU_PASSES").is_some();
+    if opt_in {
+        state.sv_mode15 = Some(im_rects::ImRectRoute::prepare(&state.readiness, im_rects::ImRect::Mode15)
+            .map_err(|error| format!("{error:#}")));
+    }
+    for (kind, effect, technique, vs, ps) in [
+        (Kind::SfSolid, "scaleform_shaders_base_text", "SF_Solid", 188, 187),
+        (Kind::SfVertex, "scaleform_shaders_base", "SF_VertexEAlpha", 54, 119),
+        (Kind::SfBatch, "scaleform_shaders_base2", "SF_BatchVertexCxformEAlpha", 106, 127),
+        (Kind::Im, "im", "default_pos_cpv", 7, 14),
+    ] {
+        if !opt_in && !(kind == Kind::SfSolid && std::env::var_os("SKYLINEVICE_SV_SF_SOLID").is_some()) {
+            continue;
+        }
+        let prepared = (|| -> Result<_> {
+            let pair = crate::startup_reader_pipelines::program_pair(&state.readiness, effect, technique, 0)?;
+            ensure!((pair.vertex.family, pair.vertex.ordinal, pair.fragment.family, pair.fragment.ordinal) == (0, vs, 1, ps),
+                "mounted {effect}/{technique} does not select verified stages {vs}/{ps}");
+            use crate::startup_menu_sv_routes::{PassIdentity, require_binder_route};
+            require_binder_route(effect, technique, 0)?;
+            // The route is lowered for the technique *name*; the draw is admitted by the claim's
+            // own ordinal source, so a drifted ordinal table cannot reach these modules.
+            let route = SvRoute::for_identity(&state.readiness, PassIdentity::mounted(&state.readiness, effect, technique, 0)?, Default::default())?;
+            let claim_ordinal = match kind {
+                Kind::SfSolid => state.ordinals[0],
+                Kind::Im => state.ordinals[2],
+                _ => crate::startup_ui_material::MENU_TECHNIQUES[kind.variant().context("claim without a technique row")?].ordinal,
+            };
+            let claimed = PassIdentity::of_ordinal(&state.readiness, effect, claim_ordinal, 0)?;
+            crate::startup_menu_sv_routes::admit(route.identity(), &claimed)?;
+            Ok((route, claimed))
+        })().map_err(|error| {
+            let text = format!("{error:#}");
+            eprintln!("[menu-providers] {kind:?} sv-shader route unavailable: {text}");
+            text
+        });
+        state.sv_routes.insert(kind, prepared);
+    }
+    if opt_in {
+        match TexturedSvRoute::prepare(&state.readiness, state.ordinals[1]) {
+            Ok(route) => state.textured_sv = Some(route),
+            Err(error) => eprintln!("[menu-providers] SF_TexTG keeping hand route: {error:#}"),
         }
     }
     // Lower every claimed pass now (device-free CPU work). A failure is the
@@ -283,6 +328,28 @@ pub(crate) fn register_menu_providers(readiness: Arc<EffectReadiness>) -> Result
 /// Get a CPU-ready pair without claiming the guest pass or its fixed state.
 pub(crate) fn prepared_menu_variant(selector: u32) -> Result<Arc<[Vec<u32>; 2]>> {
     with_state(|s| s.menu_variant_shaders.get(&selector).cloned().context("menu variant is not prepared"))
+}
+
+pub(crate) fn mode15_uses_sv_binder() -> bool {
+    STATE.lock().ok().and_then(|state| state.as_ref().map(|s| s.sv_mode15.is_some())).unwrap_or(false)
+}
+
+pub(crate) unsafe fn record_mode15_binder(
+    device: &Device, memory: &vk::PhysicalDeviceMemoryProperties,
+    frame: crate::startup_frame_commands::RecordingFrame, format: vk::Format,
+    viewport: vk::Viewport, scissor: vk::Rect2D, draw: &crate::startup_regular_pass::startup_regular_blit::RegularBlitDraw<'_>,
+    vertices: &[u8], values: &[u8; 0x60],
+) -> Result<Lease> {
+    use crate::startup_regular_pass::startup_regular_blit::RegularBlitState;
+    let expected = RegularBlitState::retail(u32::MAX);
+    ensure!(draw.sample_mask & 1 == 1 && draw.blend == expected.blend && draw.raster.0 == expected.raster.0,
+        "mode-15 binder requires the verified single-sample rectangle state");
+    with_state(|state| {
+        let route = state.sv_mode15.as_mut().context("missing mode-15 binder route")?.as_mut()
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+        unsafe { route.record(device, memory, frame, format, viewport, scissor, draw.blend.attachment()?,
+            draw.blend_constants, vertices, values, None, None) }
+    })
 }
 
 /// Drop cached Vulkan pipelines and pending draw leases while the device is idle.
@@ -1114,6 +1181,87 @@ fn f32_bytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 
+const TEX_EFFECT: &str = "scaleform_shaders_base";
+/// SF_TexTG's own sv-shader owner. Its generic `MENU_PASSES` row stays refused:
+/// this route serves the global sampler array only as one draw-uniform,
+/// published slot (receipt from the op-10 scalar copy), not the stock bank.
+struct TexturedSvRoute {
+    route: SvRoute<PipelineKey>,
+    /// r56-a6: the pass the draw claim proves (`bound_pass_is(effect, ordinals[1], 0, pass)`).
+    claimed: crate::startup_menu_sv_routes::PassIdentity,
+    pass_ordinal: usize,
+    reported_fallback: bool,
+}
+
+impl TexturedSvRoute {
+    fn prepare(readiness: &EffectReadiness, selector: usize) -> Result<Self> {
+        use crate::startup_menu_sv_routes::{PassIdentity, admit};
+        let pass = crate::startup_ui_material::verified_texture_pass(readiness)?;
+        ensure!(selector == 0 && pass.ordinal == 0, "SF_TexTG is not the audited selector/pass 0/0");
+        // Lowered for the technique *name*; admitted against the claim's own ordinal source,
+        // and the verified pass record must be that same identity (stages, code and links).
+        let lowered = PassIdentity::mounted(readiness, TEX_EFFECT, "SF_TexTG", 0)?;
+        let claimed = PassIdentity::of_ordinal(readiness, TEX_EFFECT, selector, 0)?;
+        admit(&lowered, &claimed)?;
+        admit(&lowered, &PassIdentity::of_stages(readiness, TEX_EFFECT, selector, 0, &pass.stages)?)?;
+        let vertex = crate::startup_ui_material::lower_texture_vertex_for_binder(readiness)?;
+        let route = SvRoute::scaleform_textured(readiness, lowered, vertex)?;
+        Ok(Self { route, claimed, pass_ordinal: pass.ordinal, reported_fallback: false })
+    }
+
+    fn pipeline(
+        &mut self, readiness: &EffectReadiness, request: &PipelineRequest<'_>, device: &Device,
+        key: &PipelineKey, blend: vk::PipelineColorBlendAttachmentState,
+        depth: &vk::PipelineDepthStencilStateCreateInfo<'_>, viewport: vk::Viewport,
+        scissor: vk::Rect2D, receipt: crate::startup_sf_publish::SamplerDraw, draw: &SfDraw,
+    ) -> Result<NativePipeline> {
+        use crate::startup_sf_publish::SAMPLER_DWORD;
+        if crate::startup_config_bind::pass_is_native(request.image, request.pass) {
+            let (effect, mounted, effect_ordinal, pass_ordinal) =
+                crate::startup_output::startup_row180_passtables::native_pass_identity(request.image, request.pass)
+                    .context("SF_TexTG request has no native pass owner")?;
+            ensure!(effect == TEX_EFFECT && pass_ordinal == self.pass_ordinal
+                && readiness.effect(TEX_EFFECT).is_some_and(|e| e.ordinal == effect_ordinal)
+                && std::ptr::eq(readiness.catalog(), mounted.catalog()),
+                "SF_TexTG native pass belongs to a different mounted effect or pass");
+        }
+
+        // The audited PS 87 takes its sole S# index from s4 (+08/+18).
+        // Check the actual reflected join, not just the presence of that ordinal.
+        let mut plan = unsafe { binder::plan_request(request, &self.route.stages)? };
+        plan.set_draw_uniform_sampler(SAMPLER_DWORD, receipt.id, receipt.expected)?;
+        let mut slots = plan.bindings.iter().filter_map(|b| b.slot.map(|slot| (slot, b.ty)));
+        let image = match (slots.next(), slots.next()) {
+            (Some((slot, vk::DescriptorType::SAMPLED_IMAGE)), None) if slot.table == Table::B => slot,
+            _ => bail!("SF_TexTG binder does not read exactly its B image"),
+        };
+        ensure!(request.slots.iter().any(|(slot, view)| *slot == image && matches!(view,
+            SlotView::Native(NativeBinding::Image { role: chokes::ImageRole::Sampled, .. }))),
+            "SF_TexTG binder lacks the native sampled image");
+        let mut rows = [0; 64];
+        for (out, value) in rows.chunks_exact_mut(4).zip(draw.position.as_flattened().iter().chain(draw.uv.as_flattened())) {
+            out.copy_from_slice(&value.to_le_bytes());
+        }
+        plan.set_ui_vertex_rows(rows)?;
+        let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: key.stride, input_rate: vk::VertexInputRate::VERTEX }];
+        let attributes = [vk::VertexInputAttributeDescription {
+            location: 0, binding: 0, format: key.position.0, offset: key.position.1,
+        }];
+        let blends = [blend];
+        let formats = [key.color];
+        let (depth_format, stencil_format) = depth_aspects(key.depth);
+        let fixed = FixedGraphics {
+            vertex_bindings: &bindings, vertex_attributes: &attributes, topology: key.topology,
+            cull: key.cull, front_face: vk::FrontFace::COUNTER_CLOCKWISE, blend: &blends,
+            blend_constants: key.blend_constants.map(f32::from_bits), depth,
+            color_formats: &formats, depth_format, stencil_format, samples: vk::SampleCountFlags::TYPE_1,
+        };
+        let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
+        self.route.finish_pipeline(device, &self.claimed, key, &fixed, viewport, scissor, vec![(0, vertices)], plan,
+            |stage, dword| (stage == vk::ShaderStageFlags::FRAGMENT && dword == SAMPLER_DWORD).then_some(receipt.id))
+    }
+}
+
 /// The registered provider: claims the three menu passes, declines everything else.
 fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Option<NativePipeline>> {
     let mut guard = STATE.lock().ok().context("menu provider lock poisoned")?;
@@ -1159,39 +1307,6 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
         })?,
     };
     let (viewport, scissor) = unsafe { ctx_rectangles(request.ctx, request.extent)? };
-    if let (Kind::SfSolid, Some(route)) = (kind, state.sv_solid.as_mut()) {
-        // The engine F fields carry the transform and colour; the UI producer's typed copy is superseded.
-        state.constants.remove(&request.ctx);
-        let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: key.stride, input_rate: vk::VertexInputRate::VERTEX }];
-        let mut attributes = vec![vk::VertexInputAttributeDescription { location: 0, binding: 0, format: key.position.0, offset: key.position.1 }];
-        for (index, &(format, offset)) in key.attrs.iter().enumerate() {
-            if format != vk::Format::UNDEFINED {
-                attributes.push(vk::VertexInputAttributeDescription { location: 1 + index as u32, binding: 0, format, offset });
-            }
-        }
-        let blends = [blend];
-        let formats = [key.color];
-        let (depth_format, stencil_format) = depth_aspects(key.depth);
-        let fixed = crate::startup_sv_pixel_binding::binder::FixedGraphics {
-            vertex_bindings: &bindings,
-            vertex_attributes: &attributes,
-            topology: key.topology,
-            cull: key.cull,
-            front_face: vk::FrontFace::COUNTER_CLOCKWISE,
-            blend: &blends,
-            blend_constants: key.blend_constants.map(f32::from_bits),
-            depth: &depth,
-            color_formats: &formats,
-            depth_format,
-            stencil_format,
-            samples: vk::SampleCountFlags::TYPE_1,
-        };
-        let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
-        return unsafe { route.native_pipeline(request, device, &key, &fixed, viewport, scissor, vec![(0, vertices)]) }
-            .context("SF_Solid sv-shader route")
-            .map(Some);
-    }
-    let set = ensure_pipeline(state, device, kind, &key, blend, &depth)?;
     // ---- slot mapping and constants
     let mut slots: Vec<(SlotKey, SlotTarget)> = Vec::new();
     let mut push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)> = Vec::new();
@@ -1229,18 +1344,47 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
                 .constants
                 .remove(&request.ctx)
                 .context("no typed Scaleform constants published for this draw (UI producer must call publish_sf_draw)")?;
+            let receipt = (kind == Kind::SfTex).then(|| crate::startup_sf_publish::take_sampler_draw(request))
+                .flatten().filter(|receipt| {
+                    // This is the draw's HAL, not the last globally stored HAL or an explicit fixture override.
+                    let effects = unsafe { rd::<usize>(receipt.hal + HAL_EFFECTS) };
+                    effects != 0 && unsafe { rd::<usize>(receipt.hal + 0x9BA0) == request.ctx
+                        && rd::<usize>(effects + 8 * SF_TEX_ROW) == receipt.effect
+                        && draws::bound_pass_is(receipt.effect, state.ordinals[1], 0, request.pass) }
+                });
+            if let (Some(route), Some(receipt)) = (&mut state.textured_sv, receipt) {
+                match route.pipeline(&state.readiness, request, device, &key, blend, &depth,
+                    viewport, scissor, receipt, &draw) {
+                    Ok(mut pipeline) => {
+                        pipeline.lease = Arc::new((pipeline.lease, draw.lease));
+                        return Ok(Some(pipeline));
+                    }
+                    Err(error) if !route.reported_fallback => {
+                        route.reported_fallback = true;
+                        eprintln!("[menu-providers] SF_TexTG keeping hand route: {error:#}");
+                    }
+                    Err(_) => {}
+                }
+            }
+            // The hand fragment needs no descriptor indexing. Prefer that same
+            // published native slot here, retaining the existing authored fallback
+            // only if the typed publication cannot be used.
+            let sampler = receipt.and_then(|s| {
+                let (_, caps) = binder::sampler_device(device).ok()?;
+                crate::startup_state_registry::sampler_for_published_slot(device, &caps, request.image, s.id, &s.expected).ok()
+            }).unwrap_or(draw.sampler);
             let mut sampled = 0;
             for (key, view) in request.slots {
                 let target = match (kind, key.table) {
                     (_, Table::F) => SlotTarget::Unused,
                     (Kind::SfTex, Table::B) if matches!(view, SlotView::Native(NativeBinding::Image { .. })) => {
                         sampled += 1;
-                        ensure!(draw.sampler != vk::Sampler::null(), "Scaleform textured draw without its effective sampler");
+                        ensure!(sampler != vk::Sampler::null(), "Scaleform textured draw without its effective sampler");
                         SlotTarget::Descriptor {
                             set: 0,
                             binding: 0,
                             ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-                            sampler: draw.sampler,
+                            sampler,
                             shader_offset_ok: false,
                         }
                     }
@@ -1260,12 +1404,75 @@ fn menu_provider(request: &PipelineRequest<'_>, device: &Device) -> Result<Optio
             }
         }
     }
+    if let Some(route) = state.sv_routes.get_mut(&kind) {
+        let (route, claimed) = route.as_mut().map_err(|error| anyhow::anyhow!("{kind:?} sv-shader: {error}"))?;
+        // Preserve the typed producer checks above. In particular the table
+        // checked by check_batch_rows must be the one the generated VS reads.
+        let plan = unsafe { binder::plan_request(request, &route.stages)? };
+        plan.require_complete()?;
+        if kind == Kind::SfBatch {
+            let validated = slots.iter().find(|(_, target)| matches!(target, SlotTarget::Descriptor { .. }))
+                .map(|(slot, _)| *slot);
+            let read: Vec<_> = plan.bindings.iter().filter_map(|binding| binding.slot).collect();
+            ensure!(validated.is_some_and(|slot| read == [slot]),
+                "binder batch row table {read:?} differs from validated {validated:?}");
+        }
+        let vs = route.stages.iter().find(|stage| stage.flags == vk::ShaderStageFlags::VERTEX)
+            .context("menu route has no vertex stage")?;
+        let id = crate::startup_effect_readiness::StageId { family: vs.lowered.key.family, ordinal: vs.lowered.key.ordinal };
+        let effect = match kind {
+            Kind::SfSolid => "scaleform_shaders_base_text",
+            Kind::SfVertex => "scaleform_shaders_base",
+            Kind::SfBatch => "scaleform_shaders_base2",
+            Kind::Im => "im",
+            _ => bail!("no binder pass recipe for {kind:?}"),
+        };
+        let pass = crate::startup_sv_pixel_binding::pass_of(&state.readiness, effect, id)?;
+        let declaration = unsafe { vertex_decl::read_declaration(request.image, ids.recipe)? };
+        let bindings = [vk::VertexInputBindingDescription { binding: 0, stride: key.stride, input_rate: vk::VertexInputRate::VERTEX }];
+        let attributes: Vec<_> = if vs.lowered.vertex_fetches.is_empty() {
+            [(0, key.position), (1, key.attrs[0]), (2, key.attrs[1])].into_iter()
+                .filter(|(_, (format, _))| *format != vk::Format::UNDEFINED)
+                .map(|(location, (format, offset))| vk::VertexInputAttributeDescription { location, binding: 0, format, offset })
+                .collect()
+        } else {
+            crate::startup_reader_pipelines::authored_vertex_inputs(&state.readiness, pass, &vs.lowered,
+                declaration.flags, &declaration.words, &[key.stride])?.into_iter()
+                .map(|a| vk::VertexInputAttributeDescription { location: a.location, binding: a.binding, format: a.format, offset: a.offset })
+                .collect()
+        };
+        let blends = [blend];
+        let formats = [key.color];
+        let (depth_format, stencil_format) = depth_aspects(key.depth);
+        let fixed = FixedGraphics {
+            vertex_bindings: &bindings,
+            vertex_attributes: &attributes,
+            topology: key.topology,
+            cull: key.cull,
+            front_face: vk::FrontFace::COUNTER_CLOCKWISE,
+            blend: &blends,
+            blend_constants: key.blend_constants.map(f32::from_bits),
+            depth: &depth,
+            color_formats: &formats,
+            depth_format,
+            stencil_format,
+            samples: vk::SampleCountFlags::TYPE_1,
+        };
+        let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
+        let mut pipeline = route.finish_pipeline(device, claimed, &key, &fixed, viewport, scissor,
+            vec![(0, vertices)], plan, |_, _| None).with_context(|| format!("{kind:?} sv-shader route"))?;
+        pipeline.lease = Arc::new((pipeline.lease, leases));
+        return Ok(Some(pipeline));
+    }
+    let set = ensure_pipeline(state, device, kind, &key, blend, &depth)?;
     let vertices = unsafe { stream_zero(request.image, request.ctx, key.stride)? };
     let lease: Lease = Arc::new((set.clone(), leases));
     Ok(Some(NativePipeline {
         pipeline: set.pipeline,
         layout: set.layout,
         set_layouts: if set.set_layout == vk::DescriptorSetLayout::null() { Vec::new() } else { vec![set.set_layout] },
+        immutable_samplers: 0,
+        extra_descriptors: vec![],
         slots,
         viewport,
         scissor,

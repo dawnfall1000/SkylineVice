@@ -9,7 +9,7 @@ use crate::decode::{Enc, Inst, Src, src9};
 use crate::handlers::InstLower;
 use crate::sem::{self, Be, FCmp, SIn, ValuIn};
 use crate::sr::isa::{VOp, vop_fields};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 pub struct BaseAlu;
 pub static HANDLER: BaseAlu = BaseAlu;
@@ -86,7 +86,7 @@ fn valu_known(i: &Inst) -> bool {
     if !op16_ok(i) {
         return false;
     }
-    if matches!(n, "v_cndmask_b32" | "v_addc_u32" | "v_pk_add_f16" | "v_mad_mixlo_f16" | "v_mad_mixhi_f16") || crate::pk16::shift16_name(n) {
+    if matches!(n, "v_cndmask_b32" | "v_addc_u32" | "v_subrev_co_ci_u32" | "v_mad_u64_u32" | "v_pk_add_f16" | "v_mad_mixlo_f16" | "v_mad_mixhi_f16") || crate::pk16::shift16_name(n) {
         return true;
     }
     if cmp64(n).is_some() {
@@ -215,7 +215,7 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
     let mut s = [0u32; 3];
     let acc = crate::regs::access(i);
     for k in 0..3 {
-        if k == 2 && matches!(name, "v_cndmask_b32" | "v_addc_u32") {
+        if k == 2 && matches!(name, "v_cndmask_b32" | "v_addc_u32" | "v_subrev_co_ci_u32") {
             continue; // consumed by mask_bit below, not as a numeric word
         }
         // r44-k3: a two-source VOP3 (`v_mul_lo_u32 v1, 13, v2, s0`) carries an unused src2 field: not an operand read
@@ -236,6 +236,30 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
         } else {
             fmods(cx, x, &m, k)
         };
+    }
+    if name == "v_mad_u64_u32" {
+        // RDNA2 VOP3B 0x176: {carry, D[64]} = S0.u32 * S1.u32 + S2.u64 (carry = carry out of the 64-bit sum).
+        // The unsigned 32x32 product is exact in 64 bits, so the product never overflows on its own. A literal or
+        // inline constant in the 64-bit S2 uses the crate's `Src::K(lo, hi)` extension; modifiers other than the
+        // SDST field are refused.
+        ensure!(i.enc == Enc::VOP3 && m.omod == 0 && !m.clamp && m.dpp.is_none(), "v_mad_u64_u32 modifiers");
+        let p_lo = cx.b.mul(s[0], s[1]);
+        let p_hi = Be::mulhi_u(&mut cx.b, s[0], s[1]);
+        let (a_lo, a_hi) = match m.src[2] {
+            Src::V(r) => (cx.v(r), cx.v(r + 1)),
+            o => cx.src64(o),
+        };
+        let lo = Be::add(&mut cx.b, p_lo, a_lo);
+        let c1 = Be::ult(&mut cx.b, lo, p_lo);
+        let h1 = Be::add(&mut cx.b, p_hi, a_hi);
+        let c2 = Be::ult(&mut cx.b, h1, p_hi);
+        let hi = Be::add(&mut cx.b, h1, c1);
+        let c3 = Be::ult(&mut cx.b, hi, h1);
+        let carry = Be::or(&mut cx.b, c2, c3);
+        cx.set_lane_mask(m.sdst.unwrap_or(VCC), carry);
+        cx.set_v(m.dst, lo);
+        cx.set_v(m.dst + 1, hi);
+        return Ok(());
     }
     if let Some((kind, signed)) = cmp64(name) {
         // r43 j2: 64-bit integer compares (VOP3 form). Operands are VGPR pairs, SGPR pairs or 64-bit constants;
@@ -304,6 +328,17 @@ fn valu(cx: &mut Ctx<'_>, i: &Inst) -> Result<()> {
             let c = Be::or(&mut cx.b, c1, c2);
             cx.set_lane_mask(m.sdst.unwrap_or(VCC), c);
             sum
+        }
+        "v_subrev_co_ci_u32" => {
+            // D = S1 - S0 - carry_in; carry out = borrow = S1 < S0 + carry_in (unwrapped)
+            let mb = cx.mask_bit(maskbase);
+            let d0 = Be::sub(&mut cx.b, s[1], s[0]);
+            let res = Be::sub(&mut cx.b, d0, mb);
+            let b1 = Be::ult(&mut cx.b, s[1], s[0]);
+            let b2 = Be::ult(&mut cx.b, d0, mb);
+            let c = Be::or(&mut cx.b, b1, b2);
+            cx.set_lane_mask(m.sdst.unwrap_or(VCC), c);
+            res
         }
         "v_pk_add_f16" => {
             let opsel = i.w[0] >> 11;

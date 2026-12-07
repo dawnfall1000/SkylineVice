@@ -18,6 +18,23 @@ impl OwnedBuffer {
         usage: vk::BufferUsageFlags,
         flags: vk::MemoryPropertyFlags,
     ) -> Result<Self> {
+        unsafe { Self::allocate_limited(device, memory, size, usage, flags, u64::MAX) }
+    }
+
+    /// Like `allocate`, but reject the driver's actual memory requirement before
+    /// allocating, not just the requested VkBuffer size.
+    ///
+    /// # Safety
+    /// `memory` must describe the physical device of `device`; the device must
+    /// stay alive until the returned buffer is dropped.
+    pub unsafe fn allocate_limited(
+        device: &Device,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        size: vk::DeviceSize,
+        usage: vk::BufferUsageFlags,
+        flags: vk::MemoryPropertyFlags,
+        max_allocation: vk::DeviceSize,
+    ) -> Result<Self> {
         unsafe {
             let buffer = device
                 .create_buffer(
@@ -37,6 +54,11 @@ impl OwnedBuffer {
                 size,
             };
             let requirements = device.get_buffer_memory_requirements(buffer);
+            anyhow::ensure!(
+                requirements.size <= max_allocation,
+                "renderer buffer requires {:#x} bytes, above allocation limit {max_allocation:#x}",
+                requirements.size
+            );
             let (index, properties) = memory_type(memory, requirements, flags)?;
             resource.coherent = properties.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
             let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().buffer(buffer);

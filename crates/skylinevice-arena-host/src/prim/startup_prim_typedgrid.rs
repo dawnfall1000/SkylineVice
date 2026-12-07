@@ -9,6 +9,10 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
+#[path = "startup_prim_ambient_shell.rs"]
+mod ambient_shell;
+pub(crate) use ambient_shell::retire as retire_ambient_shell;
+
 const SHIFT: usize = 0x10000;
 const ROOT: u32 = 0x025D58D0;
 const RAW: u32 = 0x0135DB40;
@@ -241,6 +245,7 @@ pub(crate) struct Bank {
     epoch: u64,
     direct_images: BTreeSet<usize>,
     indirect_images: BTreeSet<usize>,
+    shells: BTreeMap<(usize, usize), Identity>, // (image, stock root record)
 }
 
 impl Bank {
@@ -485,6 +490,7 @@ pub(crate) fn retire_device() -> bool {
     let live = !bank.aliases.is_empty() || !bank.roots.is_empty();
     bank.direct_images.clear();
     bank.indirect_images.clear();
+    bank.shells.clear();
     bank.aliases.clear();
     bank.roots.clear();
     live
@@ -575,6 +581,9 @@ pub(crate) unsafe fn qualify_direct_pair(image: usize) -> Result<()> {
 /// caller must separately select the actual bind/dispatch operation and retain
 /// this backing through GPU completion.
 pub(crate) fn direct_binding(image: usize, inline: bool) -> Result<Option<Binding>> {
+    if let Some(binding) = ambient_shell::binding(image, false, inline)? {
+        return Ok(Some(binding));
+    }
     let bank = BANK
         .lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
@@ -621,12 +630,18 @@ pub(crate) unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
 /// The entire ambient arm must be opted in before its A8 upload can be replaced.
 pub(crate) fn ambient_arm_admitted(image: usize) -> bool {
     BANK.lock().is_ok_and(|bank| {
-        bank.direct_images.contains(&image) && bank.indirect_images.contains(&image)
+        (bank.direct_images.contains(&image) && bank.indirect_images.contains(&image))
+            || [DIRECT_ROOT, DIRECT_ARGS_ROOT].into_iter().all(|elf| {
+                bank.shells.values().any(|id| id.cell == (Cell { image, elf }))
+            })
     })
 }
 
 /// Acquire the exact full raw view of the ambient dispatch-args backing.
 pub(crate) fn direct_args_binding(image: usize) -> Result<Option<Binding>> {
+    if let Some(binding) = ambient_shell::binding(image, true, false)? {
+        return Ok(Some(binding));
+    }
     let bank = BANK
         .lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
@@ -678,6 +693,18 @@ unsafe fn direct_identities_for(
 }
 
 fn direct_lifecycle(bank: &mut Bank, image: usize, site: u32) -> Result<u32> {
+    if bank.shells.keys().any(|&(i, _)| i == image) {
+        // These are real guest records. The stock recreate/release branches own
+        // them; the shared destructors observe retirement. A cold-reset store
+        // cannot dispose of warm guest records by simply zeroing their cells.
+        ensure!(site != 0x03C627DD, "ambient cold reset with live stock shells");
+        if site == 0x01BC4FDB && !unsafe { guest_occupied(Cell { image, elf: DIRECT_ROOT }) } {
+            // Args may have succeeded independently after a list failure.
+            // Take the existing alias-before-root cleanup in that case too.
+            return Ok(NATIVE);
+        }
+        return Ok(STOCK);
+    }
     let (root, alias) = unsafe { direct_identities(bank, image)? };
     let (args_root, args_alias) = if bank.indirect_images.contains(&image) {
         unsafe { direct_identities_for(bank, image, DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS)? }
@@ -746,6 +773,18 @@ pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_entry(
 ) -> u32 {
     if image == 0 || spill.is_null() {
         return STOCK;
+    }
+    if site == crate::startup_prim_grid_roots::PRERENDER_STORE {
+        let a = Spill(spill);
+        let (frame, root) = unsafe { (a.word(0), a.word(8)) };
+        return match ambient_shell::store(image, frame, root) {
+            Ok(Some(status)) => status,
+            Ok(None) => crate::startup_prim_grid_roots::prerender_store(image, frame, root),
+            Err(error) => {
+                eprintln!("SkylineVice ambient grid backing stopped: {error:#}");
+                STOP
+            }
+        };
     }
     unsafe { dispatch(image, site, Spill(spill)) }
 }

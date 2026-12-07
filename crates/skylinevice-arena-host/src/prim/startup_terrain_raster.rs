@@ -51,12 +51,33 @@
 //! | 3, 4, 5 | static samplers | none | fixed S# words in the program |
 //! | 6 | storage buffer | `USER[0]{0x10}` | count of live array elements (`RuntimeSampledImageCount`) |
 //!
-//! Bindings 0..2 and 6 need the join of an sv-shader `ResourcePath` to the engine slot that feeds the same
-//! user-data dword (`SlotKey::dword`), which `startup_sv_pixel_binding` documents as missing at every build
-//! site; binding 1 additionally needs a native registry from descriptor-table slot (`view+24 - 0E7911F8 >> 5`)
-//! to the engine's native view. Neither exists, so the provider refuses a terrain draw with a typed message
-//! instead of the generic "no lowered pipeline". It does not guess a table.
+//! Bindings 0 and 2 are served by the shared binder join (`startup_sv_pixel_binding::binder`, V# fields 0
+//! and 4 of the `USER[4]` block, r54-p5). Bindings 1 and 6 are owned by [`bank`] (r56-a2): it collects
+//! every stock heap index PS 6100 can read (constants `+0x140/+0x144/+0x14C/+0x150`, tile-row
+//! `+0x70/+0x74/+0x78`), resolves each one to its native view (`slots::resolve_heap_index`), and rewrites
+//! copies of the two CPU buffers to dense array positions. It refuses any index without a native view.
+//!
+//! # Remaining cut (typed refusals, in order)
+//!
+//! 1. The pass is a native `PassHandle`. Its user layout (`pass+0x50..+0x5B`, `02 04 ff ff 00 ..` in the
+//!    r55-n1 census) comes only from the FXDB linker owner (`native_pass_link`, n6 candidate), so the
+//!    binder join runs only where that owner is integrated (this tree: `native_pass_link`).
+//! 2. Tile-row stride (r57, [`pass`]): `0091F1A0` binds rows and constants through `00933580` with
+//!    stride `0x80` / `0x174`; the callsite cut publishes `(ptr, size, stride)` and the PS push field
+//!    `buffer_stride_<b>` carries it. The slots are structured CPU binds (`00936560`), not pending
+//!    constants, and are named by [`pass::resolve_slot`].
+//! 3. Shared draw writer: the owner writes the rewritten constants/rows (their engine slots `Unused`),
+//!    the count buffer and the dense `SAMPLED_IMAGE` array (`DescriptorResource::ImageArray`, a
+//!    power-of-two bucket padded with element 0).
+//! 4. VS 6341 reads the expanded stream through the engine declaration of the effective recipe
+//!    (`00129BB0`: override record first); fixed state from the engine interner tables. The page target
+//!    set is the generic `chokes::current_targets` scope.
 #![allow(dead_code)]
+
+#[path = "startup_terrain_bank.rs"]
+pub(crate) mod bank;
+#[path = "startup_terrain_pass.rs"]
+pub(crate) mod pass;
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
@@ -270,25 +291,169 @@ pub(crate) unsafe fn upload_expanded(
     Ok((stream, expanded_call(request.call)?))
 }
 
+/// Lowered stages per mounted readiness (lowered once, off the frame path).
+type Routes = std::collections::HashMap<
+    usize,
+    (
+        std::sync::Arc<crate::startup_effect_readiness::EffectReadiness>,
+        std::result::Result<crate::startup_sv_pixel_binding::binder::SvRoute<u64>, String>,
+    ),
+>;
+static ROUTES: std::sync::Mutex<Option<Routes>> = std::sync::Mutex::new(None);
+
+const EFFECT_NAME: &str = "terrain_virtual_texture";
+
+/// The exact terrain route of the bound pass: the identity checks of the provider (native handle,
+/// FXDB link, owned `terrain_virtual_texture` effect, selector variation 0 = VS 6341 / PS 6100), then
+/// `f` on the mounted pass, its lowered stages and the linked user layout, under the route lock.
+fn with_route<R>(
+    image: usize,
+    pass_handle: usize,
+    f: impl FnOnce(
+        &crate::startup_effect_readiness::EffectReadiness,
+        &crate::startup_effect_readiness::PassStages,
+        &[crate::startup_sv_pixel_binding::binder::LoweredStage],
+        &crate::startup_sv_pixel_binding::binder::PassUserData,
+        usize,
+    ) -> Result<R>,
+) -> Result<R> {
+    use crate::startup_effect_readiness::PassStages;
+    use crate::startup_sv_pixel_binding::binder::{PassUserData, SvRoute};
+
+    ensure!(
+        crate::startup_config_bind::pass_is_native(image, pass_handle),
+        "terrain virtual-texture pass {pass_handle:#x} is not a native pass handle"
+    );
+    // ---- linked user layout of the native handle (FXDB linker owner, n1/n6)
+    let link = crate::startup_native_pass_slots::native_pass_link(image, pass_handle)?
+        .context("terrain pass handle has no FXDB linker metadata")?;
+    let user = PassUserData::from_link_bytes(link.user)?;
+    // ---- mounted pass and its lowered stages
+    let effect = unsafe { rd::<usize>(image + PE_SHIFT + EFFECT_CELL) };
+    let selector = unsafe { rd::<u8>(image + PE_SHIFT + SELECTOR_CELL) } as usize;
+    let (name, ready) = crate::startup_output::startup_row180_passtables::owned_effect_readiness(image, effect)
+        .context("terrain effect object is not owned by the native registry")?;
+    ensure!(name == EFFECT_NAME, "terrain effect cell holds {name}, not {EFFECT_NAME}");
+    let pass = ready
+        .effect(name)
+        .and_then(|e| e.pass(selector, 0))
+        .with_context(|| format!("{EFFECT_NAME} has no mounted pass for selector {selector} variation 0"))?;
+    match &pass.stages {
+        PassStages::Graphics { vertex, fragment: Some(fragment), .. }
+            if vertex.ordinal as u32 == VS_ORDINAL && fragment.ordinal as u32 == PS_ORDINAL => {}
+        PassStages::Graphics { vertex, fragment, .. } => bail!(
+            "{EFFECT_NAME} selector {selector} links VS {} / PS {:?}, not VS {VS_ORDINAL} / PS {PS_ORDINAL}",
+            vertex.ordinal,
+            fragment.map(|f| f.ordinal)
+        ),
+        PassStages::Compute(id) => bail!("{EFFECT_NAME} selector {selector} is compute stage {}", id.ordinal),
+        PassStages::Unlowered(reason) => bail!("{EFFECT_NAME} selector {selector} is unlowered ({reason})"),
+    }
+    let mut guard = ROUTES.lock().ok().context("terrain route lock poisoned")?;
+    let (_, route) = guard
+        .get_or_insert_with(Default::default)
+        .entry(std::sync::Arc::as_ptr(&ready) as usize)
+        .or_insert_with(|| {
+            (ready.clone(), SvRoute::from_pass(&ready, EFFECT_NAME, selector, 0, &pass.stages, Default::default()).map_err(|e| format!("{e:#}")))
+        });
+    let route = route.as_mut().map_err(|e| anyhow::anyhow!("{e}"))?;
+    f(&ready, &pass.stages, &route.stages, &user, selector)
+}
+
+/// Engine slots of the bound terrain pass that neither lowered stage reads: the binder join of the
+/// exact route maps them `SlotTarget::Unused` (no reflected descriptor of VS 6341 or PS 6100 is
+/// rooted at their block field; e.g. the VS side-0 table at user dword 2). `None` = not the terrain
+/// pass, or no complete join (nothing is proven, nothing is closed). The two CPU blocks the bank
+/// rewrites are read by PS 6100, so they are never in this set.
+fn unread_slots(image: usize, _ctx: usize, pass_handle: usize, keys: &[draws::SlotKey]) -> Option<Vec<draws::SlotKey>> {
+    use crate::startup_sv_pixel_binding::binder::{self, LoweredStage};
+    if pass_handle == 0 || !unsafe { is_terrain_pass(image, pass_handle) } {
+        return None;
+    }
+    let proven = with_route(image, pass_handle, |_, _, stages, user, _| {
+        let programs: Vec<binder::StageProgram<'_>> = stages.iter().map(LoweredStage::program).collect();
+        let plan = binder::plan(user, keys, &programs)?;
+        ensure!(plan.slots.len() == keys.len(), "binder join dropped slot keys");
+        Ok(proven_unread(&plan))
+    });
+    match proven {
+        Ok(keys) => Some(keys),
+        Err(error) => {
+            eprintln!("[terrain-pass] no unread-slot proof for pass {pass_handle:#x}: {error:#}");
+            None
+        }
+    }
+}
+
+/// Keys a complete bind plan maps to no descriptor and no vertex stream.
+pub(crate) fn proven_unread(plan: &crate::startup_sv_pixel_binding::binder::BindPlan) -> Vec<draws::SlotKey> {
+    plan.slots.iter().filter(|(_, t)| *t == draws::SlotTarget::Unused).map(|(k, _)| *k).collect()
+}
+
 fn terrain_provider(
     request: &PipelineRequest<'_>,
-    _device: &Device,
+    device: &Device,
 ) -> Result<Option<NativePipeline>> {
+    use crate::startup_sv_pixel_binding::binder;
+    use ash::vk;
+
     if request.pass == 0 || !unsafe { is_terrain_pass(request.image, request.pass) } {
         return Ok(None);
     }
-    unsafe { reservation(request.image, request.ctx, request.call, request.primitive) }
+    let image = request.image;
+    unsafe { reservation(image, request.ctx, request.call, request.primitive) }
         .context("terrain virtual-texture draw (0354C8BE -> 011ED3A0 -> 00074A50)")?;
-    bail!(
-        "terrain virtual-texture pass (VS {VS_ORDINAL} / PS {PS_ORDINAL}) has no native binder yet: PS bindings 0/2/6 need the \
-         sv-shader ResourcePath -> SlotKey::dword join and binding 1 the descriptor-table slot -> native view registry \
-         (0E7911F8 + 32*slot); the CPU reservation checks passed (target/handoff-r54-p8.md)"
-    )
+    with_route(image, request.pass, |ready, pass_stages, stages, user, selector| {
+        // ---- binder join, then the descriptor-table bank claims bindings 1/6
+        let plan = binder::bind_request(request, stages, user)?;
+        let pixel = &stages
+            .iter()
+            .find(|s| s.flags == vk::ShaderStageFlags::FRAGMENT)
+            .context("terrain route has no PS stage")?
+            .lowered
+            .descriptors;
+        let claims = bank::claim(&plan, user, pixel)?;
+        let cpu = |key: crate::startup_reader_draws::SlotKey| -> Result<Vec<u8>> {
+            match request.slots.iter().find(|(k, _)| *k == key).map(|(_, v)| v) {
+                Some(draws::SlotView::Cpu { ptr, len }) => {
+                    ensure!(*ptr != 0 && *len != 0, "{key:?}: empty CPU constants");
+                    Ok(unsafe { std::slice::from_raw_parts(*ptr as *const u8, *len) }.to_vec())
+                }
+                Some(other) => bail!("{key:?} is {other:?}; the bank rewrites only CPU constants"),
+                None => bail!("{key:?} is not bound by the terrain pass"),
+            }
+        };
+        let constants = cpu(claims.constants)?;
+        let rows = cpu(claims.rows)?;
+        bank::resolve_constants(&constants, |index| {
+            crate::startup_output::default_readers::slots::resolve_heap_index(image, index)
+        })?;
+        // ---- r57: rows stride, dense bank, owner descriptors, VS 6341 and fixed state (startup_terrain_pass)
+        unsafe { self::pass::finish(request, device, ready, pass_stages, stages, plan, &claims, &constants, &rows) }
+            .with_context(|| format!("terrain virtual-texture pass (VS {VS_ORDINAL} / PS {PS_ORDINAL}, selector {selector} variation 0)"))
+            .map(Some)
+    })
+}
+
+/// The descriptor-table bank of one terrain draw, from the CPU bytes of the two slots the bank rewrites.
+/// `rows_stride` must be the engine stride of the `USER[4]+0x20` V# (no carrier yet: see module docs).
+pub(crate) fn bank_for(
+    image: usize,
+    constants: &[u8],
+    rows: &[u8],
+    rows_stride: usize,
+) -> Result<bank::DenseBank<crate::startup_output::default_readers::slots::HeapIndexTarget>> {
+    bank::plan(constants, rows, rows_stride, |index| {
+        crate::startup_output::default_readers::slots::resolve_heap_index(image, index)
+    })
+    .context("terrain descriptor-table bank (PS 6100 bindings 1/6)")
 }
 
 /// Register the terrain provider. Providers are tried in registration order; this one answers only for the
 /// terrain pass, so it can be registered anywhere after `startup_reader_draws` is mounted.
 pub(crate) fn register() -> Result<()> {
+    draws::register_slot_resolver(pass::resolve_slot)?;
+    draws::register_unread_slots(unread_slots)?;
     draws::register_pipeline_provider(terrain_provider)
 }
 
@@ -335,6 +500,33 @@ mod tests {
             &tri[2 * VERTEX_STRIDE..]
         );
         assert_eq!(&out[5 * VERTEX_STRIDE..], &vertex(1.0, 0.0, 1.0, 0.0));
+    }
+
+    #[test]
+    fn only_unused_plan_targets_are_proven_unread() {
+        use crate::startup_reader_draws::{SlotKey, SlotTarget, Table};
+        use crate::startup_sv_pixel_binding::binder::BindPlan;
+        let key = |stage, slot, dword| SlotKey { stage, table: Table::A, slot, dword };
+        let read = SlotTarget::Descriptor {
+            set: 0,
+            binding: 0,
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            sampler: vk::Sampler::null(),
+            shader_offset_ok: false,
+        };
+        let plan = BindPlan::fixture(
+            vec![],
+            vec![
+                (key(0, 7, 0), SlotTarget::Unused),
+                (key(1, 0x10, 0), read),
+                (key(1, 0x11, 4), SlotTarget::Vertex { binding: 0 }),
+                (key(0, 8, 1), SlotTarget::Unused),
+            ],
+            vec![],
+            vec![],
+            vec![],
+        );
+        assert_eq!(proven_unread(&plan), vec![key(0, 7, 0), key(0, 8, 1)]);
     }
 
     #[test]

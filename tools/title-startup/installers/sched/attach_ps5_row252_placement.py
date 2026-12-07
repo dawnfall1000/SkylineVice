@@ -68,6 +68,10 @@ ANCHORS = (
     (0x0852FABE, "48833d6224ea0500"),              # CMP [0E3D1F28], 0 (flags for JE)
     (0x0852FACD, "0f849d020000"),
     (0x0852FD3D, "488b05f421ea05"),                # unmap reads [0E3D1F38] (native leaves 0)
+    # w2-18: the placement success jump bypasses these directory/alias loads too.
+    (0x0852FF48, "488b1509bd2806"),                # renderer resource registry
+    (0x0853036C, "4c8b250de9e805"),                # aggregate table, first F08 branch
+    (0x0853043D, "4c8b253ce8e805"),                # aggregate table, second F08 branch
 )
 
 
@@ -95,8 +99,12 @@ def install_row252_placement(scene_code, scene_code_rva, export_iat_rva,
     t.rel("0f84", "native")
     t.emit("83f803")
     t.rel("0f85", "reject")
+    # Allocation failure (3): rejoin the stock failure path with the NULL the
+    # stock planner would return (0852FEF7 test rax,rax / int 0x41). Never fall
+    # into the native arm: a skipped trap there restored the frame twice.
     t.restore()
-    t.emit("cd410f0b")
+    t.emit("31c0")  # xor eax,eax
+    t.resume(0x0852FEF7)
     t.at("native")
     t.restore()
     t.resume(REJOIN)

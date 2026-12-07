@@ -31,7 +31,8 @@ const terminal = run([0xeb, 0xfc]);
 assert.equal(terminal.events[0][1].action, 'stop');
 assert.equal(terminal.events[1][0], 'SURVEY_STOP');
 assert.equal(terminal.events[1][1].reason, 'terminal-ud2');
-assert.deepEqual(terminal.commands, []);
+// Only the lazy discovery-mode probe may run; without the null-sink symbol the stop is unchanged.
+assert.deepEqual(terminal.commands.filter(cmd => !cmd.includes('NSINK')), []);
 for (const tail of [[0x48, 0x8d], [0xeb, 0xfd], null]) {
     const ordinary = run(tail);
     assert.equal(ordinary.events.length, 1);

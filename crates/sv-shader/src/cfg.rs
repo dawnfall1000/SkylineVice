@@ -425,3 +425,64 @@ impl Cfg {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod span_tests {
+    use super::{Term, build};
+    use crate::decode::{Program, decode_program_general};
+
+    fn decode(words: &[u32]) -> Program {
+        let code: Vec<_> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        decode_program_general(&code).unwrap()
+    }
+
+    #[test]
+    fn span_reaches_endpgm_after_wide_lds_write() {
+        let p = decode(&[
+            0xbf80_0000, // s_nop 0
+            // ds_write_b128 v1, v[2:5] offset:4 (two dwords)
+            0xdb7c_0004,
+            0x0000_0201,
+            0xbf81_0000, // s_endpgm
+            0x0000_0000, // non-instruction trailer; it must not become reachable
+        ]);
+        let cfg = build(&p).unwrap();
+        assert_eq!((p.ins[1].name, p.ins[1].nw), ("ds_write_b128", 2));
+        assert_eq!(cfg.end_index, 3);
+        assert_eq!(p.ins[cfg.end_index - 1].pc, 12);
+        assert_eq!(cfg.blocks[0].term, Term::End);
+    }
+
+    #[test]
+    fn span_reaches_endpgm_after_mad_u64_with_literal() {
+        let p = decode(&[
+            0xbf80_0000, // s_nop 0
+            // v_mad_u64_u32 v[4:5], vcc, literal, v16, v[6:7]
+            0xd576_6a04,
+            0x041a_20ff,
+            0x5555_5556,
+            0xbf81_0000, // s_endpgm
+        ]);
+        let cfg = build(&p).unwrap();
+        let mad = &p.ins[1];
+        assert_eq!(mad.name, "v_mad_u64_u32");
+        assert_eq!((mad.nw, mad.lit()), (3, Some(0x5555_5556)));
+        assert_eq!(cfg.end_index, 3);
+        assert_eq!(p.ins[cfg.end_index - 1].pc, 16);
+        assert_eq!(cfg.blocks[0].term, Term::End);
+    }
+
+    #[test]
+    fn span_refuses_raw_fallthrough_without_endpgm() {
+        let p = decode(&[0xbf80_0000]); // s_nop 0; physical end without a terminator
+        let err = build(&p).err().unwrap().to_string();
+        assert!(err.contains("reachable code falls off the decoded span after 0x0"), "{err}");
+    }
+
+    #[test]
+    fn span_refuses_fallthrough_into_truncated_wide_lds_write() {
+        let p = decode(&[0xbf80_0000, 0xdb7c_0004]); // no operand dword for ds_write_b128
+        let err = build(&p).err().unwrap().to_string();
+        assert!(err.contains("instruction db7c0004 runs past the code"), "{err}");
+    }
+}

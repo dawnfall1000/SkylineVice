@@ -364,6 +364,10 @@ pub unsafe fn frame_completion_query(
         if !unsafe { native_labels(image) } {
             return Ok(0);
         }
+        if let Some(retired) = crate::startup_lane_tickets::engine_reader(image, stamp, false)? {
+            unsafe { out.write(u64::from(retired.is_some())) };
+            return Ok(1);
+        }
         let complete = with_ledger(|ledger| ledger.is_complete(stamp))?
             .with_context(|| format!("stamp {stamp:#x} was not issued by a native producer"))?;
         unsafe { out.write(u64::from(complete)) };
@@ -384,6 +388,13 @@ pub unsafe fn frame_completion_wait(
     bridge("frame completion wait", || {
         if !unsafe { native_labels(image) } {
             return Ok(0);
+        }
+        // Aggregate wait: block outside the ledger lock; advance() waits for
+        // each predecessor's physical stamp through this function's lane path.
+        if let Some(cursor) = crate::startup_lane_tickets::engine_reader(image, stamp, true)? {
+            let cursor = cursor.context("aggregate wait returned before retirement")?;
+            unsafe { out.write(cursor) };
+            return Ok(1);
         }
         loop {
             let (gate, device) = {

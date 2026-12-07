@@ -11,6 +11,7 @@ pub const WAVE_OPS: &[&str] = &[
     "v_writelane_b32",
     "v_readfirstlane_b32",
     "v_addc_u32",
+    "v_subrev_co_ci_u32",
     "v_pk_add_f16",
     "v_mad_mixlo_f16",
     "v_mad_mixhi_f16",
@@ -252,8 +253,13 @@ pub fn vop_fields(i: &Inst) -> Result<VOp> {
             if i.name.starts_with("v_cmp") {
                 o.sdst = Some(w & 0xff);
             }
-            if matches!(i.name, "v_addc_u32" | "v_add_co_u32") {
+            if matches!(i.name, "v_addc_u32" | "v_add_co_u32" | "v_mad_u64_u32") {
                 o.sdst = Some((w >> 8) & 0x7f);
+            }
+            if i.name == "v_mad_u64_u32" {
+                // VOP3B: bits 14:8 are SDST, not ABS/OPSEL
+                o.abs = 0;
+                o.opsel = 0;
             }
         }
         _ => bail!("not a VALU instruction"),

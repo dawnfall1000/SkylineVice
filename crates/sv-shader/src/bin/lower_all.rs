@@ -262,11 +262,19 @@ fn process(e: &Entry, a: &Args, ext: Option<&Path>) -> Row {
                 }
                 text
             }).collect();
-            let requires = if l.requires_fragment_quad_control {
-                "; requires=shaderQuadControl+shaderMaximalReconvergence"
-            } else {
-                ""
-            };
+            let mut requires = String::new();
+            if l.requires_fragment_quad_control {
+                requires.push_str("; requires=shaderQuadControl+shaderMaximalReconvergence");
+            }
+            if l.requires_compute_derivative_group_linear() {
+                requires.push_str("; requires=computeDerivativeGroupLinear");
+            }
+            if l.requires_fragment_pixel_interlock() {
+                requires.push_str("; requires=fragmentShaderPixelInterlock");
+            }
+            if l.requires_explicit_gather_lod() {
+                requires.push_str("; requires=VK_AMD_texture_gather_bias_lod+boundImageFormat");
+            }
             let spv_dir = a.out.join("spv");
             let stem = format!("{}-{}-{}-{}", e.member, stage.tag(), e.ordinal, e.key);
             let pair_name = paired_vs.as_ref().map(|vs| format!("{stem}-paired-vs-{}.spv", vs.key.ordinal));

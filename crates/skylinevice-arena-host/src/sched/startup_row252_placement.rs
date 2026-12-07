@@ -471,7 +471,9 @@ impl Drop for OwnedResources {
     }
 }
 
-type Placements = BTreeMap<usize, BTreeMap<usize, Arc<SlotPlacement>>>;
+// Slot maps are only accessed under PLACEMENTS; recordings retain individual
+// resource leases, not the slot map.
+type Placements = BTreeMap<usize, BTreeMap<usize, SlotPlacement>>;
 
 static PLACEMENTS: Mutex<Placements> = Mutex::new(BTreeMap::new());
 static ENROLLED: Mutex<BTreeMap<(usize, TransientKey), Enrollment>> = Mutex::new(BTreeMap::new());
@@ -635,7 +637,7 @@ fn build_native_only_slots(image: usize) -> Result<()> {
                     &BTreeMap::new(),
                     &BTreeSet::new(),
                 )?;
-                Ok((slot, Arc::new(new.placement)))
+                Ok((slot, new.placement))
             })
             .collect::<Result<Vec<_>>>()
     })
@@ -813,6 +815,25 @@ pub(crate) fn find_placed_view(image: *const u8, view_record: usize) -> Option<P
     })
 }
 
+// w2-14: 0629EF9B reaches the common deferred view destructor at 08521AA0.
+// A placed alias can outlive that guest record in an in-flight command. Remove
+// the lookup before stock reuses the address, but leave the resource and its
+// Vulkan handles pinned to their placement/recording leases.
+fn remove_placed_view(registry: &mut Placements, image: usize, view: usize) -> bool {
+    let mut removed = false;
+    if let Some(slots) = registry.get_mut(&image) {
+        for placement in slots.values_mut() {
+            removed |= placement.views.remove(&view).is_some();
+        }
+    }
+    removed
+}
+
+pub(crate) fn retire_placed_view(image: usize, view: usize) -> Result<bool> {
+    let mut registry = placements()?;
+    Ok(remove_placed_view(&mut registry, image, view))
+}
+
 /// Retire all generations of `image`. In-flight recordings keep their leases.
 pub(crate) fn retire_transient_placements(image: *const u8) -> Result<bool> {
     let retired = placements()?.remove(&image.addr());
@@ -822,6 +843,35 @@ pub(crate) fn retire_transient_placements(image: *const u8) -> Result<bool> {
 }
 
 // ---------------------------------------------------------------- guest
+
+#[cfg(test)]
+mod w2_14 {
+    use super::*;
+
+    #[test]
+    fn deferred_destroy_unpublishes_only_the_exact_view_in_this_image() {
+        let slot = || SlotPlacement {
+            generation: 1,
+            native_enrollments: BTreeMap::new(),
+            resources: BTreeMap::new(),
+            views: [0x1000, 0x2000].into_iter().map(|view| (view, ViewEntry {
+                backing: TransientKey::Guest { backing: 0x3000 },
+                role: ViewRole::Storage,
+                view: PlacedView::Buffer { buffer: vk::Buffer::null(), offset: 0, range: 16 },
+                depth_planes: None,
+                descriptor: NativeDescriptorId { generation: 1, ordinal: 7 },
+            })).collect(),
+        };
+        let mut registry = BTreeMap::from([
+            (1, BTreeMap::from([(0, slot())])),
+            (2, BTreeMap::from([(0, slot())])),
+        ]);
+        assert!(remove_placed_view(&mut registry, 1, 0x1000));
+        assert!(!remove_placed_view(&mut registry, 1, 0x1000));
+        assert!(registry[&1][&0].views.contains_key(&0x2000));
+        assert!(registry[&2][&0].views.contains_key(&0x1000));
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TextureShape {
@@ -1058,6 +1108,8 @@ enum ViewRecipe {
         view: vk::ImageView,
         format: vk::Format,
     },
+    // Exact, full-range storage companion created by the native image owner.
+    PreboundStorageAlias { format: vk::Format },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1075,7 +1127,8 @@ fn texture_recipe(fields: &[u8; 0x1c], shape: TextureShape) -> Result<ViewRecipe
     let word = |at: usize| u32::from_le_bytes(fields[at..at + 4].try_into().unwrap());
     let (mode, dimension, format) = (fields[0x18], fields[0x19], fields[0x1a]);
     ensure!(
-        mode <= 2 && (format == 0 || format == shape.format),
+        mode <= 2
+            && (format == 0 || format == shape.format),
         "texture view mode {mode:#x} dimension {dimension:#x} format {format:#x} is not lowered (backing format {:#x})",
         shape.format
     );
@@ -1155,6 +1208,26 @@ fn buffer_recipe(
         count,
         stride: shape.stride,
     })
+}
+
+// ---------------------------------------------------------------- w2-08
+#[cfg(test)]
+mod w2_08_tests {
+    use super::*;
+
+    #[test]
+    fn keyed_rt_alias_uses_the_existing_f10_buffer_range() {
+        // 063F01D7 creates a keyed root; 063F01FB queues the zero-selector
+        // whole-root view. This pins allocation/binding geometry only.
+        assert!(crate::startup_output::startup_row180_next2::extra_keyed_caller(
+            crate::startup_prim_keyedtarget::BUFFER_ENTRY,
+            0x063F_01DC,
+        ));
+        let shape = BufferShape { elements: 0x8000, stride: 0x20, size: 0x100000 };
+        let recipe = buffer_recipe(ViewRole::Storage, 0x1681, 0x88, 0, u32::MAX, 0, shape)
+            .unwrap_or_else(|e| panic!("F10 alias 0x{:08X}: {e:#}", 0x063F_0200));
+        assert_eq!(recipe, ViewRecipe::Buffer { first: 0, count: 0x8000, stride: 0x20 });
+    }
 }
 
 struct ListGuard(TitleLockOperation, *mut u8);
@@ -1340,6 +1413,24 @@ unsafe fn decode_views(
                 }
                 (_, GuestShape::Texture(texture)) => {
                     let fields = unsafe { read::<[u8; 0x1c]>(current, 0x18) };
+                    if role == ViewRole::Storage
+                        && let Some(alias) = prebound.get(&backing).and_then(|root| root.storage_alias)
+                        && alias.record == record
+                    {
+                        // 01BCABF0 leaves the explicit view format intact, and
+                        // canonicalizes 15 mips / 0xfff layers to 1 / 1 here.
+                        let word = |at: usize| u32::from_le_bytes(fields[at..at + 4].try_into().unwrap());
+                        ensure!(
+                            fields[0x1a] == alias.engine_format && fields[0x18] == 0
+                                && matches!(fields[0x19], 0 | 4) && fields[0x1b] == 0
+                                && texture.dimension == 1 && texture.mips == 1 && texture.layers == 1
+                                && [word(0), word(4), word(8), word(0xc), word(0x10)] == [2, 0, 1, 0, 1],
+                            "{}: producer-owned storage alias request changed", context()
+                        );
+                        out.push(GuestView { role, record, backing,
+                            recipe: ViewRecipe::PreboundStorageAlias { format: alias.format } });
+                        continue;
+                    }
                     let recipe = texture_recipe(&fields, texture).with_context(context)?;
                     let ViewRecipe::Texture {
                         mode,
@@ -1604,6 +1695,11 @@ unsafe fn build(
                                     ensure!(row.usage & 0x80 != 0 && u32::from(shape.mips) == bank.count,
                                         "prebound C16 G4 mip bank disagrees with its planner row");
                                     vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE
+                                } else if texture.storage_alias.is_some() {
+                                    // The producer allocated a mutable color image and
+                                    // restricted STORAGE to its UNORM companion view.
+                                    vk::ImageUsageFlags::COLOR_ATTACHMENT
+                                        | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE
                                 } else {
                                     vk::ImageUsageFlags::empty()
                                 },
@@ -1950,6 +2046,26 @@ unsafe fn build(
                 }
             }
             (
+                ViewRecipe::PreboundStorageAlias { format },
+                PlacedHandle::Image { image, format: root_format, layers: 1, mip_levels: 1, usage, .. },
+                Residence::Prebound,
+            ) => {
+                let root = prebound.get(&guest.backing).context("storage alias lost its owner")?;
+                ensure!(
+                    guest.role == ViewRole::Storage && image == root.image && format != root_format
+                        && usage.contains(vk::ImageUsageFlags::STORAGE)
+                        && root.storage_alias.is_some_and(|alias| alias.record == guest.record && alias.format == format),
+                    "{key:?}: storage alias no longer matches its producer"
+                );
+                PlacedView::Image {
+                    view: root.views.storage.context("producer did not publish the storage alias")?,
+                    format,
+                    range: vk::ImageSubresourceRange::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1),
+                    components: vk::ComponentMapping::default(),
+                }
+            }
+            (
                 ViewRecipe::Texture {
                     base_mip,
                     mips,
@@ -2051,6 +2167,7 @@ unsafe fn build(
                         guest.role
                     );
                     let existing = if guest.role == ViewRole::Storage {
+                        ensure!(texture.storage_alias.is_none(), "{key:?}: storage view needs the producer's exact alias record");
                         texture.views.storage
                     } else {
                         texture.views.sampled
@@ -2543,7 +2660,7 @@ unsafe fn place_slot(
     let previous = placements()?
         .entry(image.addr())
         .or_default()
-        .insert(slot, Arc::new(placement));
+        .insert(slot, placement);
     if previous.is_some() {
         eprintln!("SkylineVice transient slot {slot}: superseded prior native placement");
     }

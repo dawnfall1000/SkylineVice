@@ -78,7 +78,7 @@ pub(crate) fn face_is_cubeid(prog: &Program, idx: usize, r: u32) -> bool {
 }
 
 /// Instructions whose reads of a register can coincide with a (partial) write of it.
-fn may_write_vgpr(i: &crate::decode::Inst) -> bool {
+pub(super) fn may_write_vgpr(i: &crate::decode::Inst) -> bool {
     matches!(i.enc, Enc::VOP1 | Enc::VOP2 | Enc::VOP3 | Enc::VOP3P | Enc::VOPC | Enc::DS | Enc::MUBUF | Enc::MTBUF | Enc::MIMG | Enc::FLAT)
         && !i.name.starts_with("image_store") && !i.name.starts_with("buffer_store") && !i.name.starts_with("ds_write")
         && !i.name.starts_with("global_store") && !i.name.starts_with("v_cmp") && !i.name.starts_with("image_sample")

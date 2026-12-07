@@ -322,14 +322,29 @@ pub(crate) fn resolve_ui_material<T>(
         ),
     };
 
+    let (_, program) = verified_program(readiness, &technique)?;
+    Ok(UiMaterial { program, position: input.position, bindings })
+}
+
+/// Same authored pass, header and code guards as the hand-lowered route.
+pub(crate) fn verified_texture_pass(readiness: &EffectReadiness) -> Result<&crate::startup_effect_readiness::PassReadiness> {
+    verified_program(readiness, &TEXTURE).map(|(pass, _)| pass)
+}
+
+/// PS 87's generated interface declares PARAM0 float4, but only interpolates
+/// x/y (PCs 30..3c). Add the two unused components without changing XY.
+pub(crate) fn lower_texture_vertex_for_binder(readiness: &EffectReadiness) -> Result<Vec<u32>> {
+    let (_, program) = verified_program(readiness, &TEXTURE)?;
+    lower_ui_vertex(program.vertex.code, true, true)
+}
+
+fn verified_program<'a>(
+    readiness: &'a EffectReadiness, technique: &Technique,
+) -> Result<(&'a crate::startup_effect_readiness::PassReadiness, UiMaterialProgram<'a>)> {
     let bytes = readiness.catalog().bytes();
-    let effect = readiness
-        .effect(technique.effect)
-        .context("missing local UI effect")?;
-    let pass = readiness
-        .technique(effect, technique.name)
-        .and_then(|technique| effect.pass(technique.ordinal, 0))
-        .context("missing local UI technique")?;
+    let effect = readiness.effect(technique.effect).context("missing local UI effect")?;
+    let pass = readiness.technique(effect, technique.name)
+        .and_then(|technique| effect.pass(technique.ordinal, 0)).context("missing local UI technique")?;
     let PassStages::Graphics {
         vertex,
         fragment: Some(fragment),
@@ -364,14 +379,10 @@ pub(crate) fn resolve_ui_material<T>(
         );
         Ok(source)
     };
-    Ok(UiMaterial {
-        program: UiMaterialProgram {
-            vertex: stage(*vertex, 0, technique.stages[0])?,
-            fragment: stage(*fragment, 1, technique.stages[1])?,
-        },
-        position: input.position,
-        bindings,
-    })
+    Ok((pass, UiMaterialProgram {
+        vertex: stage(*vertex, 0, technique.stages[0])?,
+        fragment: stage(*fragment, 1, technique.stages[1])?,
+    }))
 }
 
 fn fingerprint(bytes: &[u8]) -> u64 {
@@ -434,7 +445,7 @@ pub(crate) fn lower_ui_program(program: &UiMaterialProgram<'_>) -> Result<[Vec<u
         );
     }
     Ok([
-        lower_ui_vertex(program.vertex.code, textured)?,
+        lower_ui_vertex(program.vertex.code, textured, false)?,
         lower_ui_fragment(textured),
     ])
 }
@@ -510,7 +521,7 @@ fn word(code: &[u8], pc: usize) -> u32 {
     u32::from_le_bytes(code[pc..pc + 4].try_into().unwrap())
 }
 
-fn lower_ui_vertex(code: &[u8], textured: bool) -> Result<Vec<u32>> {
+fn lower_ui_vertex(code: &[u8], textured: bool, binder_uv: bool) -> Result<Vec<u32>> {
     let mut spv = Spirv::default();
     let float = spv.global(Op::TypeFloat, &[32]);
     let vec2 = spv.global(Op::TypeVector, &[float, 2]);
@@ -520,8 +531,9 @@ fn lower_ui_vertex(code: &[u8], textured: bool) -> Result<Vec<u32>> {
     let position = spv.variable(vec4, OUTPUT);
     spv.decorate(&[xy, LOCATION, 0]);
     spv.decorate(&[position, 11, 0]); // BuiltIn Position
+    let uv_type = if binder_uv { vec4 } else { vec2 };
     let uv = textured.then(|| {
-        let uv = spv.variable(vec2, OUTPUT);
+        let uv = spv.variable(uv_type, OUTPUT);
         spv.decorate(&[uv, LOCATION, 0]);
         uv
     });
@@ -599,7 +611,10 @@ fn lower_ui_vertex(code: &[u8], textured: bool) -> Result<Vec<u32>> {
     spv.store(position, clip);
     let mut interface = vec![xy, position];
     if let Some(uv) = uv {
-        let coord = spv.value(Op::CompositeConstruct, vec2, &from_export(0x128)[..2]);
+        let [u, v, _, _] = from_export(0x128);
+        let zero = registers[258];
+        let components = [u, v, zero, zero];
+        let coord = spv.value(Op::CompositeConstruct, uv_type, &components[..if binder_uv { 4 } else { 2 }]);
         spv.store(uv, coord);
         interface.push(uv);
     }

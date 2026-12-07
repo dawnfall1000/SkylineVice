@@ -19,6 +19,7 @@ COLS = ('pkg root site_elf function kind owner condition stock_evidence '
         'history prior_status source_kind witness_state witness_evidence source_status '
         'source_class').split()
 ALIASES = Path(__file__).with_name('r53_gate_aliases.tsv')
+DEFERRALS = Path(__file__).with_name('r56_owner_deferrals.tsv')
 TABLE = re.compile(r'r(\d+)-gates-(.+)\.tsv\Z')
 GENERATED_PACKAGES = {'master', 'package-report'}
 OPTIONAL_TAIL = {'note', 'reached_on_menu'}
@@ -34,8 +35,17 @@ SHADER_PACKAGES = {
 }
 ACTIVE_SCOPES = {'gate', 'candidate'}
 AUDIT_SCOPES = {'forecast', 'probe', 'shader-audit', 'non-title', 'rollup', 'superseded'}
-PROBE_TABLES = {'r25-gates-w1.tsv', 'r26-gates-s14.tsv'}
+# r53-w1 is the witness-profile manifest: it copies earlier rows as probes and
+# must not re-vote them (its rows are all 'witness' by construction).
+PROBE_TABLES = {'r25-gates-w1.tsv', 'r26-gates-s14.tsv', 'r53-gates-w1.tsv'}
 FORECAST_TABLES = {'r29-gates-v7.tsv'}
+# Reachability values. 'unknown' (r53-z1, r54-p3 reader censuses) is not a proof
+# of off-menu, so it stays in the menu denominator.
+REACHED = {'yes', 'no', 'unknown'}
+# From this round the package method requires a re-judged row to keep the input
+# row's pkg and site_elf (r53-packages.md "Method"), so a rewritten predicate
+# under the same (pkg, root, site, function) supersedes by contract.
+CONTRACT_FROM_ROUND = 53
 HEX = re.compile(r'(?:0x)?[0-9a-f]{1,8}\Z', re.I)
 PLACEHOLDER = re.compile(r'%[-+ #0-9.*hlLI]*(?:[pxXdius]|\\[rn])|unreadable=', re.I)
 WITNESS_NOTE = re.compile(r'\bwitness\b', re.I)
@@ -48,6 +58,12 @@ def classify_source(name, round_no, pkg, row):
         return 'shader-coverage', 'shader-audit'
     if name == 'r52-gates-u13.tsv':
         return 'overlay', 'non-title'
+    if row['kind'] == 'shader-lowering coverage':
+        # r53-x2 / r54-p12 sv-shader lowering ledgers (title-independent counts).
+        return 'shader-coverage', 'shader-audit'
+    if row['kind'] == 'hand-lowerer-route' and name != 'r51-gates-s9.tsv':
+        # r54-p5 re-judges the r51-s9 hand-lowerer migration rows: same class.
+        return 'host-shader-migration', 'non-title'
     if name == 'r50-gates-r3.tsv' and row['kind'] == 'rax-review':
         return 'rax-review', 'non-title'
     if name == 'r43-gates-j2.tsv' and row['owner'].startswith('sv-shader'):
@@ -195,6 +211,41 @@ def reviewed_identities(source, path, tolerant=False):
     return resolved
 
 
+def reviewed_deferrals(source, path, tolerant=False):
+    """Same-round rows that explicitly defer a gate to its owner package's row.
+
+    Returns {deferring history ref: owner history ref}. Both rows are pinned by
+    identity fingerprint and must come from the same round; the deferring row
+    still stays in history, it just does not vote against its named owner.
+    """
+    if path is None or not path.is_file():
+        return {}
+    refs = {r['history']: r for r in source}
+    result = {}
+    for number, item in read_rows(path):
+        deferring, owner = item['deferring'], item['owner']
+        if deferring.rsplit(':', 1)[0] not in {r['source'] for r in source}:
+            continue
+        try:
+            if not item['basis']:
+                raise ValueError('missing basis')
+            rows = []
+            for field, ref in [('deferring', deferring), ('owner', owner)]:
+                row = refs.get(ref)
+                if row is None or identity_fingerprint(row) != item[field + '_identity_sha256']:
+                    raise ValueError(f'{ref} missing or changed identity')
+                rows.append(row)
+            if source_round(rows[0]['source']) != source_round(rows[1]['source']):
+                raise ValueError('deferral must stay within one round')
+            result[deferring] = owner
+        except ValueError as exc:
+            msg = f'{path.name}:{number}: {exc}'
+            if not tolerant:
+                raise ValueError(msg) from exc
+            print(f'warning: ignored owner deferral: {msg}', file=sys.stderr)
+    return result
+
+
 def source_id(name):
     match = TABLE.fullmatch(name)
     if match is None:
@@ -234,7 +285,7 @@ def source_rows(tables):
             row['source'] = path.name
             row['history'] = f'{path.name}:{number}'
             row['reached_on_menu'] = row['reached_on_menu'].lower() or 'yes'
-            if row['reached_on_menu'] not in ('yes', 'no'):
+            if row['reached_on_menu'] not in REACHED:
                 raise ValueError(f"{row['history']}: invalid reached_on_menu")
             # The r29 bundled key/interner row claimed the reader was served;
             # r29 first-stop proves the reader traps *before* interning. Keep the
@@ -250,12 +301,82 @@ def source_rows(tables):
                             'gate')
             row['source_kind'] = row['kind']
             row['source_status'] = row['fix_status']
+            own_rejudgement(path.name, round_no, pkg, raw, row)
             row['fix_status'] = status(row)
             if row['source_kind'] == 'guarded->native':
                 row['kind'] = 'native' if row['fix_status'] == 'closed' else 'guarded'
             yield row
         if not found:
             print(f'warning: {path.name}: no gate rows', file=sys.stderr)
+
+
+def own_rejudgement(name, round_no, pkg, raw, row):
+    """Honour a table's own re-judgement column (r54-q1 wrote r54_q1_fix_status).
+
+    The column must belong to the emitting table, use the master vocabulary and
+    carry a basis; the raw fix_status stays in source_status for provenance.
+    """
+    prefix = f'r{round_no}_{pkg}_'
+    value = raw.get(prefix + 'fix_status', '').lower()
+    if not value:
+        return
+    basis = raw.get(prefix + 'basis', '')
+    if value not in ('closed', 'open', 'witness', 'offmenu') or not basis:
+        raise ValueError(f"{row['history']}: {prefix}fix_status needs master vocabulary and a basis")
+    decision = raw.get(prefix + 'decision', '')
+    row['fix_status'] = value
+    row['note'] = ' | '.join(filter(None, (
+        row['note'], f'{prefix[:-1]} re-judgement {value} ({decision}): {basis}')))
+
+
+def contract_supersessions(source, aliases):
+    """Pair round>=CONTRACT_FROM_ROUND re-judgements whose predicate text changed.
+
+    A revision row qualifies when its pkg names an earlier package (not the
+    emitting one), its site is an address, and within (pkg, root, site,
+    function) exactly one earlier identity is not matched exactly by this table
+    and exactly one identity of this table is new. Everything else stays
+    separate and is reported as unpaired. Returns (aliases, pairs, unpaired).
+    """
+    aliases = dict(aliases)
+    groups = defaultdict(list)  # (pkg, root, site, function) -> canonical keys
+    known = set()
+    pairs, unpaired = [], []
+    by_table = defaultdict(list)
+    for row in source:
+        if row['scope'] in ACTIVE_SCOPES:
+            by_table[row['source']].append(row)
+
+    def group(row):
+        return row['pkg'], row['root'], site(row['site_elf']), row['function']
+
+    for name in sorted(by_table, key=lambda n: (source_round(n), n)):
+        round_no, emitter = source_id(name)
+        rows = by_table[name]
+        if round_no >= CONTRACT_FROM_ROUND:
+            exact = defaultdict(set)
+            fresh = defaultdict(list)
+            for row in rows:
+                key = gate_key(row)
+                if key in known or key in aliases:
+                    exact[group(row)].add(aliases.get(key, key))
+                elif (row['pkg'] != emitter and HEX.fullmatch(row['site_elf'])):
+                    fresh[group(row)].append(row)
+            for grp, revs in fresh.items():
+                prior = [k for k in dict.fromkeys(groups.get(grp, ())) if k not in exact[grp]]
+                distinct = list(dict.fromkeys(gate_key(r) for r in revs))
+                if len(prior) == 1 and len(distinct) == 1:
+                    aliases[distinct[0]] = prior[0]
+                    pairs.append((revs[0]['history'], prior[0]))
+                elif prior or any(g[:1] + g[2:3] == grp[:1] + grp[2:3] for g in groups):
+                    unpaired.extend((r['history'], len(prior)) for r in revs)
+        for row in rows:
+            key = gate_key(row)
+            canon = aliases.get(key, key)
+            known.add(key)
+            if canon not in groups[group(row)]:
+                groups[group(row)].append(canon)
+    return aliases, pairs, unpaired
 
 
 def probe_matches(row, by_site, by_tag):
@@ -325,8 +446,9 @@ def apply_known_supersessions(batches):
 
 
 def reconcile(source, by_site, by_tag, decisions, historical_decisions=(), tolerant=False,
-              aliases=None):
+              aliases=None, deferrals=None):
     aliases = aliases or {}
+    deferrals = deferrals or {}
     batches = defaultdict(list)
     site_values = defaultdict(list)
     for (pkg, pc), values in by_site.items():
@@ -357,6 +479,8 @@ def reconcile(source, by_site, by_tag, decisions, historical_decisions=(), toler
         # retain the most conservative classification for contradictory evidence.
         latest = max(source_round(row['source']) for row in versions)
         current = [row for row in versions if source_round(row['source']) == latest]
+        present = {r['history'] for r in current}
+        current = [r for r in current if deferrals.get(r['history']) not in present]
         row = min(current, key=lambda r: (rank[r['fix_status']], gate_key(r) != key))
         pkgs = {r['pkg'] for r in versions}
         pc = site(row['site_elf'])
@@ -435,6 +559,10 @@ def main():
                         help='reviewed predicate identity rewrites (default: tracked r53 table)')
     parser.add_argument('--history', type=Path,
                         help='also publish every pre-merge source row with its original disposition')
+    parser.add_argument('--deferrals', type=Path, default=DEFERRALS,
+                        help='reviewed same-round owner deferrals (default: tracked r56 table)')
+    parser.add_argument('--supersessions', type=Path,
+                        help='write the contract (pkg/site kept) supersession pairs and unpaired rows')
     args = parser.parse_args()
     master = args.master or args.census / 'r24-gates-master.tsv'
     tables = gate_tables(args.census, args.through_round, master.resolve())
@@ -489,10 +617,21 @@ def main():
                          or args.history.resolve() in {p.resolve() for p in tables}):
         parser.error('--history must not overwrite the master or a shard')
     aliases = reviewed_identities(source, args.aliases, args.tolerant)
+    aliases, contract_pairs, unpaired = contract_supersessions(source, aliases)
+    print(f'contract supersessions (r{CONTRACT_FROM_ROUND}+ pkg/site kept): {len(contract_pairs)} paired, '
+          f'{len(unpaired)} unpaired revision rows kept separate')
+    if args.supersessions:
+        write_table(args.supersessions, ['revision', 'prior_identity', 'state'], [
+            *({'revision': ref, 'prior_identity': ' | '.join(key), 'state': 'paired'}
+              for ref, key in contract_pairs),
+            *({'revision': ref, 'prior_identity': f'{n} unmatched prior identities in group',
+               'state': 'unpaired'} for ref, n in unpaired)])
     source_refs = [row['history'] for row in source]
     original = [row.copy() for row in source] if args.history else []
+    deferrals = reviewed_deferrals(source, args.deferrals, args.tolerant)
+    print(f'owner deferrals: {len(deferrals)} applied')
     rows = reconcile(source, by_site, by_tag, decisions, args.historical_decisions,
-                     tolerant=args.tolerant, aliases=aliases)
+                     tolerant=args.tolerant, aliases=aliases, deferrals=deferrals)
     verify_history(source_refs, rows)
     if args.history:
         write_table(args.history, COLS, original)

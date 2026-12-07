@@ -137,7 +137,18 @@ pub extern "sysv64" fn skylinevice_unlink_ui_deferred_view(
         return 2;
     };
     let Some(entry) = native.get_mut(&id) else {
-        return 0;
+        drop(native);
+        // w2b (08531875 / 08531907 / 084E54E4 / 084E554A): every caller of the
+        // F08/F18 unlink is a destroy of this record (`08531810` view-set
+        // release, scene/post-fx target retirement, shutdown). A view the
+        // row-252 drain built for a stock-queued record is keyed by that
+        // record address; drop the lookup before stock frees and reuses the
+        // address. In-flight recordings keep their resource/handle leases
+        // (see `remove_placed_view`). The stock unlink still runs.
+        return match crate::sched::row252_placement::retire_placed_view(image, wrapper) {
+            Ok(_) => 0,
+            Err(_) => 2,
+        };
     };
     if image.checked_add(SHIFT + continuation) != Some(return_word)
         || u32::from(entry.planner_slot) != planner_slot

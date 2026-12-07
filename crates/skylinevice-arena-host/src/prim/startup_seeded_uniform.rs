@@ -1,4 +1,4 @@
-//! Native backing for the stage-3 immutable uniform at 03113EC7 -> 02C1F370.
+//! Native backing for the seeded immutable uniforms in shared factory 02C1F370.
 //!
 //! The CPU builder at 021E91B0 and the cache stores at 020819B1..19E7 stay
 //! stock. The legacy state/heap path is replaced after the stock count check.
@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use ash::vk;
-use std::sync::{Arc, Mutex};
+use std::{collections::BTreeMap, sync::{Arc, Mutex}};
 
 const SHIFT: usize = 0x10000;
 const ROOT: usize = 0x0CC56588;
@@ -18,16 +18,26 @@ const SEED: usize = 0x0CC565C8;
 const SHELL_VTABLE: usize = 0x0A3DB3B0;
 const PRODUCER_RETURN: usize = 0x03113ECC;
 const BYTES: usize = 0x200;
+
+// w2-12: the 02F2EB84 call uses owner+370 as the shell and owner+60 as
+// the seed. 0092FC69/009302F8 publish that exact CPU shell in F slots.
+const CASCADE_RETURN: usize = 0x02F2_EB89;
+const CASCADE_OWNER_CELL: usize = 0x0C16_7830;
+const CASCADE_SHELL: usize = 0x370;
+const CASCADE_SEED: usize = 0x60;
+const CASCADE_COUNT: u32 = 15;
+
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
 const STOP: u32 = 2;
+const FAILED: u32 = 3;
 
 struct Uniform(OwnedBuffer);
 struct Publication {
-    image: usize,
     buffer: Arc<Uniform>,
+    bytes: u64,
 }
-static OWNER: Mutex<Option<Publication>> = Mutex::new(None);
+static OWNER: Mutex<BTreeMap<(usize, usize), Publication>> = Mutex::new(BTreeMap::new());
 
 fn owner_address(image: usize, record: usize) -> bool {
     image != 0 && image.checked_add(SHIFT + ROOT) == Some(record)
@@ -36,46 +46,34 @@ fn owner_address(image: usize, record: usize) -> bool {
 /// The stock context caches the shell by address, not a view. Resolve before
 /// any generic reader treats shell+0x18 as a view's descriptor word.
 pub(crate) fn resolve(image: usize, record: usize) -> Result<Option<NativeBinding>> {
-    if !owner_address(image, record) {
-        return Ok(None);
-    }
     let owner = OWNER
         .lock()
         .map_err(|_| anyhow::anyhow!("seeded uniform registry poisoned"))?;
     Ok(owner
-        .as_ref()
-        .filter(|o| o.image == image)
+        .get(&(image, record))
         .map(|p| NativeBinding::Buffer {
-            owner: "stage3-seeded-uniform",
+            owner: "seeded-uniform",
             buffer: p.buffer.0.handle(),
             offset: 0,
-            range: BYTES as u64,
+            range: p.bytes,
             shader_offset: 0,
             format: None,
             lease: p.buffer.clone(),
         }))
 }
 
-fn remove(image: Option<usize>) -> Result<bool> {
-    let retired = {
-        let mut owner = OWNER
-            .lock()
-            .map_err(|_| anyhow::anyhow!("seeded uniform registry poisoned"))?;
-        if owner
-            .as_ref()
-            .is_some_and(|p| image.is_none_or(|i| p.image == i))
-        {
-            owner.take()
-        } else {
-            None
-        }
-    };
+fn remove(image: usize, record: usize) -> Result<bool> {
+    let retired = OWNER
+        .lock()
+        .map_err(|_| anyhow::anyhow!("seeded uniform registry poisoned"))?
+        .remove(&(image, record));
     // Last release may destroy a VkBuffer. Never do so under OWNER.
     Ok(retired.is_some())
 }
 
 pub(crate) fn retire_device() -> bool {
-    remove(None).expect("stage3 uniform registry poisoned during device teardown")
+    let retired = std::mem::take(&mut *OWNER.lock().expect("seeded uniform registry poisoned during device teardown"));
+    !retired.is_empty()
 }
 
 unsafe fn get<T: Copy>(base: usize, offset: usize) -> T {
@@ -102,9 +100,24 @@ fn decode_seed(image: usize, frame: usize, desc: usize) -> Result<[u8; BYTES]> {
     Ok(seed)
 }
 
-fn fields(stride: u16, kind: u16) -> (u16, u16) {
-    // 02C1F43B..49F, with mode=0, tail=0, stride=0x10, flags=0x104.
-    ((stride & 0xF000) | 0x10, (kind & 0x8040) | 0x1600)
+fn fields(stride: u16, kind: u16, mode: u16) -> (u16, u16) {
+    // 02C1F43B..49F: tail=0, stride=0x10, flags=0x104, CL&3 is the mode.
+    ((stride & 0xF000) | 0x10, (kind & 0x8040) | 0x1600 | mode)
+}
+
+fn decode_cascade_seed(owner: usize, record: usize, frame: usize, desc: usize) -> Result<Vec<u8>> {
+    ensure!(owner != 0 && owner.checked_add(CASCADE_SHELL) == Some(record)
+        && frame.checked_sub(0x70) == Some(desc), "cascade uniform shell/source record changed");
+    let mut wire = [0u8; 0x25];
+    read_title_memory(desc as *const u8, &mut wire)?;
+    let source = usize::from_le_bytes(wire[..8].try_into()?);
+    let bytes = CASCADE_COUNT as usize * 16;
+    ensure!(owner.checked_add(CASCADE_SEED) == Some(source)
+        && usize::from_le_bytes(wire[8..16].try_into()?) == bytes
+        && wire[16..].iter().all(|&b| b == 0), "invalid cascade uniform seed span");
+    let mut seed = vec![0u8; bytes];
+    read_title_memory(source as *const u8, &mut seed)?;
+    Ok(seed)
 }
 
 fn exhaustion(error: &anyhow::Error) -> bool {
@@ -119,13 +132,13 @@ fn exhaustion(error: &anyhow::Error) -> bool {
 }
 
 unsafe fn produce(image: usize, record: usize, spill: usize, rbp: usize) -> Result<u32> {
-    if !owner_address(image, record) {
-        return Ok(STOCK);
-    }
     let return_word = unsafe { get::<usize>(rbp, 8) };
-    if image.checked_add(SHIFT + PRODUCER_RETURN) != Some(return_word) {
+    let cascade = image.checked_add(SHIFT + CASCADE_RETURN) == Some(return_word);
+    if !cascade && (!owner_address(image, record)
+        || image.checked_add(SHIFT + PRODUCER_RETURN) != Some(return_word)) {
         return Ok(STOCK);
     }
+    let (count, mode) = if cascade { (CASCADE_COUNT, 1u16) } else { (32, 0) };
     ensure!(
         unsafe {
             (
@@ -135,68 +148,77 @@ unsafe fn produce(image: usize, record: usize, spill: usize, rbp: usize) -> Resu
                 get::<u32>(spill, 0x10),
                 get::<u8>(rbp, 0x10),
             )
-        } == (32, 16, 0, 0x104, 0),
-        "stage3 uniform constructor arguments changed"
+        } == (count, 16, u32::from(mode), 0x104, 0),
+        "seeded uniform constructor arguments changed"
     );
     ensure!(
         unsafe {
+            // 02F30FA9/02F310C8 install the same constant-resource vtable.
             image.checked_add(SHIFT + SHELL_VTABLE) == Some(get::<usize>(record, 0))
                 && get::<u32>(record, 8) == 0
                 && get::<u16>(record, 0x12) == 0
                 && get::<usize>(record, 0x18) == 0
                 && get::<usize>(record, 0x28) == 0
         },
-        "stage3 uniform shell not cold"
+        "seeded uniform shell not cold"
     );
     let caller_frame = unsafe { get::<usize>(rbp, 0) };
     let desc = unsafe { get::<usize>(spill, 0x18) };
-    let seed = decode_seed(image, caller_frame, desc)?;
+    let seed = if cascade {
+        let owner = unsafe { get::<usize>(image, SHIFT + CASCADE_OWNER_CELL) };
+        decode_cascade_seed(owner, record, caller_frame, desc)?
+    } else {
+        decode_seed(image, caller_frame, desc)?.to_vec()
+    };
+    let bytes = seed.len() as u64;
     let allocation = with_startup_device(|instance, physical, device| {
         // Renderer lock first, then OWNER. No title calls or reads under OWNER.
         let mut owner = OWNER
             .lock()
             .map_err(|_| anyhow::anyhow!("seeded uniform registry poisoned"))?;
-        ensure!(owner.is_none(), "uniform overwritten without retirement");
+        ensure!(!owner.contains_key(&(image, record)), "uniform overwritten without retirement");
         let properties = unsafe { instance.get_physical_device_properties(physical) };
         ensure!(
-            u64::from(properties.limits.max_uniform_buffer_range) >= BYTES as u64,
-            "stage3 uniform exceeds Vulkan range limit"
+            u64::from(properties.limits.max_uniform_buffer_range) >= bytes,
+            "seeded uniform exceeds Vulkan range limit"
         );
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         let mut buffer = unsafe {
             OwnedBuffer::allocate(
                 device,
                 &memory,
-                BYTES as u64,
+                bytes,
                 vk::BufferUsageFlags::UNIFORM_BUFFER,
                 vk::MemoryPropertyFlags::HOST_VISIBLE,
             )?
         };
         unsafe { buffer.write_full(&seed)? };
-        *owner = Some(Publication {
-            image,
+        owner.insert((image, record), Publication {
             buffer: Arc::new(Uniform(buffer)),
+            bytes,
         });
         // SAFETY: same mutable title shell as the replaced writes. Count last
         // preserves the initialized sentinel. Stock allocation/ID bits stay clear.
         unsafe {
-            let (stride, kind) = fields(get(record, 0x0c), get(record, 0x10));
+            let (stride, kind) = fields(get(record, 0x0c), get(record, 0x10), mode);
             ((record + 0x0c) as *mut u16).write_unaligned(stride);
             ((record + 0x0e) as *mut u16).write_unaligned(0x104);
             ((record + 0x10) as *mut u16).write_unaligned(kind);
             ((record + 0x14) as *mut u32).write_unaligned(0);
-            ((record + 8) as *mut u32).write_unaligned(32);
+            ((record + 8) as *mut u32).write_unaligned(count);
         }
         Ok(DONE)
     });
     match allocation {
-        Err(error) if exhaustion(&error) => Ok(STOCK), // untouched stock allocation/diagnostic route
+        // The cascade call returns through the original 02C1F63A false exit;
+        // the incumbent stage-3 recipe keeps its original stock diagnostic path.
+        Err(error) if exhaustion(&error) => Ok(if cascade { FAILED } else { STOCK }),
         other => other,
     }
 }
 
 /// Checked producer, shell destructor and non-empty stock bind frontier.
-/// 0=replay, 1=producer committed, 2=stop. Unknown shell identities are stock.
+/// 0=replay, 1=producer committed, 2=stop, 3=original false exit (cascade).
 ///
 /// # Safety
 /// Producer spill and RBP must be the live frozen guest frame at 02C1F3B7.
@@ -210,21 +232,18 @@ pub unsafe extern "sysv64" fn skylinevice_stage3_seeded_uniform(
 ) -> u32 {
     let result = match op {
         0 => unsafe { produce(image, record, spill, rbp) },
-        1 if owner_address(image, record) => remove(Some(image)).map(|_| STOCK),
-        2 if owner_address(image, record) => resolve(image, record).and_then(|binding| {
-            ensure!(
-                binding.is_none(),
-                "native uniform entered the stock descriptor emitter"
-            );
+        1 => remove(image, record).map(|known| {
+            if !known && !owner_address(image, record) {
+                // Base release of a non-shell record: a native grid root passed as
+                // `prior` to a stock constructor (025D594E) retires its lease here.
+                crate::startup_prim_grid_roots::retire(image, record);
+            }
+            STOCK
+        }),
+        2 => resolve(image, record).and_then(|binding| {
+            ensure!(binding.is_none(), "native uniform entered the stock descriptor emitter");
             Ok(STOCK)
         }),
-        1 => {
-            // Base release of a non-shell record: a native grid root passed as
-            // `prior` to a stock constructor (025D594E) retires its lease here.
-            crate::startup_prim_grid_roots::retire(image, record);
-            Ok(STOCK)
-        }
-        2 => Ok(STOCK),
         _ => Err(anyhow::anyhow!("unknown seeded uniform operation")),
     };
     result.unwrap_or_else(|error| {
@@ -239,9 +258,28 @@ mod tests {
 
     #[test]
     fn original_scalar_bits_and_identity() {
-        assert_eq!(fields(0xBFFF, 0xFFFF), (0xB010, 0x9640));
+        assert_eq!(fields(0xBFFF, 0xFFFF, 0), (0xB010, 0x9640));
+        assert_eq!(fields(0xBFFF, 0xFFFF, 1), (0xB010, 0x9641)); // w2-12
         assert!(owner_address(0x10000, 0x20000 + ROOT));
         assert!(!owner_address(0x10000, 0x10000 + ROOT));
+    }
+
+    // w2-12: exact engine address/extent, coexisting with the stage-3 recipe.
+    #[test]
+    fn cascade_uniform_uses_only_the_live_owner_source() -> Result<()> {
+        let owner = [0xA5u8; 0x3e0];
+        let address = owner.as_ptr().addr();
+        let record = address + CASCADE_SHELL;
+        let mut descriptor = [0u8; 0x25];
+        let desc = descriptor.as_ptr().addr();
+        descriptor[..8].copy_from_slice(&(address + CASCADE_SEED).to_le_bytes());
+        descriptor[8..16].copy_from_slice(&0xf0usize.to_le_bytes());
+        assert_eq!(decode_cascade_seed(address, record, desc + 0x70, desc)?, [0xA5; 0xF0]);
+        assert!(decode_cascade_seed(address, record + 8, desc + 0x70, desc).is_err());
+        assert!(decode_cascade_seed(address, record, desc + 0x78, desc).is_err());
+        descriptor[0x10] = 1;
+        assert!(decode_cascade_seed(address, record, desc + 0x70, desc).is_err());
+        Ok(())
     }
 
     #[test]

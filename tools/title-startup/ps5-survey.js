@@ -477,6 +477,281 @@ function stallSnapshot(img) {
     });
     snapshotRecord("END", {errors, startupWaitThreads: startupWaits, summaryOmitted: Math.max(0, remaining - 80)});
 }
+// Discovery-only null sink (SKYLINEVICE_NULL_SINK=1 in the title's env; see
+// crates/skylinevice-arena-host/src/abi/startup_null_sink.rs). A first-chance
+// AV whose memory operand's base register is 0 is backed with debuggee memory
+// when that register was loaded from a cell that still holds 0: either a
+// RIP-relative global (mov reg,qword ptr [rip+disp]) or a struct field
+// (mov reg,qword ptr [r2+disp], r2 live and nonzero). The cell is written, the
+// register set, and the same instruction re-executed. Everything else keeps
+// the survey's ordinary handling.
+const nullSinkMax = 256;
+const nullSinkDefault = 0x100000;
+const nullSinkWindow = 0x400;
+const nullSinkBlocks = new Set();
+let nullSinkSymbols = null;
+const reg64 = {al: "rax", ah: "rax", ax: "rax", eax: "rax", rax: "rax", bl: "rbx", bh: "rbx", bx: "rbx", ebx: "rbx", rbx: "rbx",
+    cl: "rcx", ch: "rcx", cx: "rcx", ecx: "rcx", rcx: "rcx", dl: "rdx", dh: "rdx", dx: "rdx", edx: "rdx", rdx: "rdx",
+    sil: "rsi", si: "rsi", esi: "rsi", rsi: "rsi", dil: "rdi", di: "rdi", edi: "rdi", rdi: "rdi",
+    bpl: "rbp", bp: "rbp", ebp: "rbp", rbp: "rbp", spl: "rsp", sp: "rsp", esp: "rsp", rsp: "rsp"};
+function canonical(name) {
+    const word = String(name || "").trim().toLowerCase();
+    if (reg64[word]) return reg64[word];
+    const m = /^(r(?:[89]|1[0-5]))[bwd]?$/.exec(word);
+    return m ? m[1] : null;
+}
+const callClobbers = ["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"];
+function splitOperands(text) {
+    const out = [];
+    let depth = 0, cur = "";
+    for (const ch of text) {
+        if (ch === "[") ++depth;
+        if (ch === "]") --depth;
+        if (ch === "," && depth === 0) { out.push(cur.trim()); cur = ""; } else cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+}
+function parseInsn(text) {
+    let words = text.trim().replace(/\s+/g, " ").split(" ");
+    while (words.length > 1 && /^(?:lock|rep|repe|repz|repne|repnz|notrack|bnd|data16|addr32)$/i.test(words[0])) words = words.slice(1);
+    const mnemonic = (words[0] || "").toLowerCase();
+    return {mnemonic, operands: splitOperands(words.slice(1).join(" "))};
+}
+// Registers an instruction writes, plus a barrier flag for control transfers
+// after which the linear walk no longer describes the dataflow.
+function insnEffect(text) {
+    const {mnemonic, operands} = parseInsn(text);
+    if (/^(?:jmp|ret|retn|retf|int3|ud2|iret\w*|hlt)$/.test(mnemonic)) return {writes: [], barrier: true};
+    if (mnemonic === "call") return {writes: callClobbers, barrier: false};
+    if (/^(?:cmp\w*|test|push\w*|j\w+|nop\w*|bt|prefetch\w*|[lsm]fence|pause|clflush\w*|int)$/.test(mnemonic) &&
+        !/^cmpxchg/.test(mnemonic) && !/^cmov/.test(mnemonic)) return {writes: [], barrier: false};
+    const writes = new Set();
+    const first = canonical(operands[0]);
+    if (first) writes.add(first);
+    if (/^(?:xchg|xadd)$/.test(mnemonic)) { const second = canonical(operands[1]); if (second) writes.add(second); }
+    if (/^cmpxchg/.test(mnemonic)) writes.add("rax");
+    if (/^(?:mul|div|idiv|cqo|cdq|cwd|rdtsc\w*|rdpid)$/.test(mnemonic) || (mnemonic === "imul" && operands.length === 1)) { writes.add("rax"); writes.add("rdx"); }
+    if (/^(?:cdqe|cwde|cbw|lods\w*|lahf)$/.test(mnemonic)) writes.add("rax");
+    if (/^(?:movs[bwdq]?|stos\w*|lods\w*|cmps\w*|scas\w*)$/.test(mnemonic) && !operands.some(op => /xmm|ymm/i.test(op))) {
+        writes.add("rcx"); writes.add("rsi"); writes.add("rdi");
+    }
+    if (mnemonic === "cpuid") ["rax", "rbx", "rcx", "rdx"].forEach(r => writes.add(r));
+    if (mnemonic === "syscall") ["rax", "rcx", "r11"].forEach(r => writes.add(r));
+    if (mnemonic === "leave") { writes.add("rbp"); writes.add("rsp"); }
+    if (mnemonic === "pop") writes.add("rsp");
+    return {writes: Array.from(writes), barrier: false};
+}
+function parseDisp(text) {
+    if (!text) return 0;
+    const m = /^([+-])\s*([0-9a-f`]+)h?$/i.exec(text.trim());
+    if (!m) return null;
+    const value = parseInt(m[2].replace(/`/g, ""), 16);
+    return m[1] === "-" ? -value : value;
+}
+// Single memory operand of the faulting instruction: base register (no
+// scale), optional index and displacement. Segment-prefixed operands are
+// rejected.
+function memoryOperand(text) {
+    const {operands} = parseInsn(text);
+    const mem = operands.filter(op => op.includes("["));
+    if (mem.length !== 1 || /\b[defgcs]s:/i.test(mem[0])) return null;
+    const inner = /\[([^\]]+)\]/.exec(mem[0])[1].replace(/\s+/g, "");
+    const terms = inner.match(/[+-]?[^+-]+/g) || [];
+    const regs = [];
+    let disp = 0;
+    for (const term of terms) {
+        const body = term.replace(/^[+-]/, "");
+        if (body.includes("*")) { regs.push({reg: canonical(body.split("*")[0]), scaled: true}); continue; }
+        const reg = canonical(body);
+        if (reg) { regs.push({reg, scaled: false}); continue; }
+        const value = parseDisp(term.startsWith("+") || term.startsWith("-") ? term : "+" + term);
+        if (value === null) return null;
+        disp += value;
+    }
+    if (regs.some(r => !r.reg)) return null;
+    return {regs, disp};
+}
+function regValue(name) {
+    const line = command('.printf "REG %p\\n", @' + name).find(text => text.startsWith("REG "));
+    if (!line) throw new Error("register " + name + " unreadable");
+    return number(line.trim().split(/\s+/)[1]);
+}
+function stubReturn(regs, img, stack, executeAV) {
+    const inImage = a => a >= img.base && a < img.end;
+    const inStack = a => a >= regs.rsp && a + 16 <= stack.top;
+    try {
+        if (executeAV) {
+            // The call just pushed its return address: return straight to the caller.
+            const ret = ptr(regs.rsp);
+            if (!inImage(ret)) return null;
+            return {rip: ret, rsp: regs.rsp + 8, rbp: regs.rbp, to: hex(ret), toElf: hex(ret - img.base - 0x10000), frame: "call"};
+        }
+        // Leave the current rbp frame: rsp = rbp + 16, rip = [rbp + 8], rbp = [rbp].
+        if (!inStack(regs.rbp)) return null;
+        const ret = ptr(regs.rbp + 8), saved = ptr(regs.rbp);
+        if (!inImage(ret)) return null;
+        return {rip: ret, rsp: regs.rbp + 16, rbp: saved, to: hex(ret), toElf: hex(ret - img.base - 0x10000), frame: "rbp"};
+    } catch (_) { return null; }
+}
+let discoveryCached = null, discoveryForced = false;
+const stubbedSites = new Set();
+// Set by the launcher (ps5-survey-run.ps1) when SKYLINEVICE_NULL_SINK=1: discovery never
+// depends on resolving a DLL symbol.
+function surveyDiscovery() {
+    discoveryForced = true;
+    discoveryCached = true;
+    host.diagnostics.debugLog("SURVEY_DISCOVERY_ON\n");
+}
+function discoveryMode() {
+    if (discoveryForced) return true;
+    if (discoveryCached !== null) return discoveryCached;
+    const sym = nullSinkResolve();
+    if (!sym) return false;  // DLL symbols may not be loaded yet: ask again next event.
+    const value = tryRead(sym.enabled, 1, 4);
+    discoveryCached = !!value && value[0] === 1;
+    return discoveryCached;
+}
+function nullSinkResolve() {
+    if (nullSinkSymbols) return nullSinkSymbols;
+    try {
+        // Export lookup through the JS host first; .printf below is the fallback.
+        const enabled = host.getModuleSymbolAddress("skylinevice_arena", "SKYLINEVICE_NULL_SINK_ENABLED");
+        const ring = host.getModuleSymbolAddress("skylinevice_arena", "SKYLINEVICE_NULL_SINKS");
+        if (enabled && ring) {
+            nullSinkSymbols = {enabled: number(enabled), ring: number(ring)};
+            return nullSinkSymbols;
+        }
+    } catch (_) { /* fall through */ }
+    try {
+        const line = command('.printf "NSINK %p %p\\n", skylinevice_arena!SKYLINEVICE_NULL_SINK_ENABLED, skylinevice_arena!SKYLINEVICE_NULL_SINKS')
+            .find(text => text.startsWith("NSINK "));
+        if (!line) return null;
+        const [enabled, ring] = line.trim().split(/\s+/).slice(1).map(number);
+        if (!enabled || !ring) return null;
+        nullSinkSymbols = {enabled, ring};
+        return nullSinkSymbols;
+    } catch (_) { return null; }
+}
+function insnLines(start, end) {
+    const pattern = new RegExp("^\\s*(" + address + ")\\s+([0-9a-f]{2,30})\\s+(.+)$", "i");
+    const out = [];
+    for (const line of command("u " + hex(start) + " " + hex(end))) {
+        const m = pattern.exec(line);
+        if (!m || m[2].length % 2 !== 0) continue;
+        out.push({ip: number(m[1]), bytes: m[2].toLowerCase(), text: m[3]});
+    }
+    return out;
+}
+function functionBegin(img, ip) {
+    try {
+        const text = command(".fnent " + hex(ip)).join("\n");
+        const m = /BeginAddress\s*=\s*([0-9a-f`]+)/i.exec(text);
+        if (!m) return null;
+        const begin = img.base + number(m[1]);
+        return begin < ip && ip - begin <= 0x10000 ? begin : null;
+    } catch (_) { return null; }
+}
+// Linear walk from a decode start that lands exactly on ip. Returns the last
+// instruction writing `reg` before ip and every later write, or null.
+function lastWriter(img, ip, reg) {
+    const starts = [];
+    const begin = functionBegin(img, ip);
+    if (begin !== null) starts.push(begin);
+    for (const back of [nullSinkWindow, 0x200, 0x100, 0x80, 0x40]) if (ip - back >= img.base) starts.push(ip - back);
+    for (const start of starts) {
+        const lines = insnLines(start, ip + 1);
+        const at = lines.findIndex(line => line.ip === ip);
+        if (at < 0) continue;
+        let writer = null, after = [];
+        for (const line of lines.slice(0, at)) {
+            const effect = insnEffect(line.text);
+            if (effect.barrier) { writer = null; after = []; continue; }
+            if (effect.writes.includes(reg)) { writer = line; after = []; continue; }
+            if (writer) after.push(...effect.writes);
+        }
+        return writer ? {writer, after: new Set(after)} : null;
+    }
+    return null;
+}
+function nullSinkRegister(sym, entry) {
+    const count = ptr(sym.ring);
+    if (count >= nullSinkMax) return false;
+    const slot = sym.ring + 8 + 40 * count;
+    command("eq " + hex(slot) + " " + [entry.cell, entry.block, entry.size, entry.siteElf, entry.kind].map(hex).join(" "));
+    command("eq " + hex(sym.ring) + " " + hex(count + 1));
+    return true;
+}
+function nullSink(regs, ex, img) {
+    if (ex.code !== 0xc0000005 || (ex.access !== 0 && ex.access !== 1) || ex.fault === null) return false;
+    if (Number(ex.fault) >= nullLimit || regs.rip !== ex.ip || !codeAddress(img, ex.ip)) return false;
+    // Forced discovery sinks even when the DLL ring cannot be resolved (no guard tracing then).
+    const sym = nullSinkResolve();
+    if (!discoveryForced && (!sym || tryRead(sym.enabled, 1, 4)?.[0] !== 1)) return false;
+    if (nullSinkBlocks.size >= nullSinkMax) return false;
+    const ip = ex.ip, insn = decode(ip);
+    if (!insn) return false;
+    const operand = memoryOperand(insn.text);
+    if (!operand) return false;
+    const bases = operand.regs.filter(r => !r.scaled && r.reg !== "rsp" && regValue(r.reg) === 0);
+    if (bases.length !== 1) return false;
+    const base = bases[0].reg;
+    const found = lastWriter(img, ip, base);
+    if (!found) return false;
+    const {writer, after} = found;
+    const load = /^mov\s+(\w+)\s*,\s*qword ptr\s+\[([^\]]+)\]$/i.exec(writer.text.trim().replace(/\s+/g, " "));
+    if (!load || canonical(load[1]) !== base || canonical(load[1]) !== load[1].toLowerCase()) return false;
+    const bytes = writer.bytes, len = bytes.length / 2;
+    let cell, cellKind, fieldBase = null, kind;
+    if (len === 7 && /^4[89cd]8b/.test(bytes) && (parseInt(bytes.slice(4, 6), 16) & 0xc7) === 0x05) {
+        let disp = parseInt(bytes.slice(6, 14).match(/../g).reverse().join(""), 16);
+        if (disp >= 0x80000000) disp -= 0x100000000;
+        cell = writer.ip + len + disp;
+        cellKind = "global";
+        kind = 1;
+    } else {
+        const inner = load[2].replace(/\s+/g, "");
+        const m = /^(\w+)([+-][0-9a-f`]+h?)?$/i.exec(inner);
+        const r2 = m && canonical(m[1]);
+        if (!r2 || r2 === base || r2 === "rip" || after.has(r2)) return false;
+        const disp = parseDisp(m[2]);
+        const r2Value = regValue(r2);
+        if (disp === null || !r2Value) return false;
+        cell = r2Value + disp;
+        fieldBase = hex(r2Value);
+        cellKind = "field";
+        kind = 2;
+    }
+    if (!Number.isSafeInteger(cell) || cell <= 0) return false;
+    const current = tryRead(cell, 1, 8);
+    if (!current) return false;
+    const held = number(pointerKey(current[0]));
+    const siteElf = ip - img.base - 0x10000;
+    if (held !== 0) {
+        // Another thread's fault already sank this cell after our load.
+        if (!nullSinkBlocks.has(held)) return false;
+        command("r " + base + "=" + hex(held));
+        log("SURVEY_NULL_SINK_REUSE", {site: hex(siteElf), cellKind, cell: hex(cell), block: hex(held), tid: regs.tid});
+        return true;
+    }
+    const fault = Number(ex.fault);
+    let size = nullSinkDefault;
+    while (size <= operand.disp + 0x1000 || size <= fault + 0x1000) size *= 2;
+    const line = command(".dvalloc " + hex(size)).find(text => /starting at/i.test(text));
+    const at = line && /starting at\s+([0-9a-f`]+)/i.exec(line);
+    if (!at) return false;
+    const block = number(at[1]);
+    if (!block) return false;
+    command("eq " + hex(cell) + " " + hex(block));
+    command("r " + base + "=" + hex(block));
+    nullSinkBlocks.add(block);
+    const registered = sym ? nullSinkRegister(sym, {cell, block, size, siteElf, kind}) : false;
+    log("SURVEY_NULL_SINK", {site: hex(siteElf), cellKind, cell: hex(cell),
+        cellElf: kind === 1 ? hex(cell - img.base - 0x10000) : null, field_base: fieldBase, size: hex(size), block: hex(block),
+        reg: base, producer: hex(writer.ip - img.base - 0x10000), insn: insn.text.trim(), tid: regs.tid,
+        sinks: nullSinkBlocks.size, registered});
+    return true;
+}
 function ps5Survey(secondChance) {
     try {
         const regs = context(), ex = exception(), img = image();
@@ -485,6 +760,12 @@ function ps5Survey(secondChance) {
         if (ex.code === 0x80000003 && (ex.ip < img.base || ex.ip >= img.end) &&
             command("k 4").some(line => /ntdll!DbgUiRemoteBreakin/i.test(line))) {
             stallSnapshot(img);
+            if (discoveryMode()) {
+                // Discovery: record where everything waits, then let the title keep running.
+                log("SURVEY_STALL_CONTINUE", {ip: hex(ex.ip)});
+                command("r @$t19=1");
+                return;
+            }
             log("SURVEY_STOP", {reason: "watchdog-breakpoint", ip: hex(ex.ip)});
             return;
         }
@@ -492,6 +773,26 @@ function ps5Survey(secondChance) {
         const knownStockAV = ex.code === 0xc0000005 && regs.rip === img.base + 0x0848c55a;
         if (!secondChance && knownStockAV) {
             command("r @$t19=2"); // Known stock first-chance exception.
+            return;
+        }
+        // A witness breakpoint cleared (bc) at budget exhaustion while another thread was already
+        // trapped on its int3: CDB restored the stock byte, so this is a stale debugger event,
+        // not a title exception. Re-execute the restored instruction.
+        if (ex.code === 0x80000003 && ex.ip >= img.base && ex.ip < img.end && regs.rip === ex.ip) {
+            const now = tryRead(ex.ip, 1, 1);
+            if (now && now[0] !== 0xcc) {
+                log("SURVEY_STALE_BREAKPOINT", {site: hex(ex.ip - img.base), tid: regs.tid});
+                command("r @$t19=1");
+                return;
+            }
+        }
+        // Guard-page touches belong to the title's null-sink VEH.
+        if (!secondChance && ex.code === 0x80000001) {
+            command("r @$t19=2");
+            return;
+        }
+        if (!secondChance && nullSink(regs, ex, img)) {
+            command("r @$t19=1"); // Handled: re-execute the same instruction.
             return;
         }
         let kind = "other", resume = null, terminalUd2 = false;
@@ -559,13 +860,59 @@ function ps5Survey(secondChance) {
                 ":hash=" + claim.hash + ":job=" + claim.context;
         }
         const terminal = secondChance && (kind === "av" ? knownStockAV : !(ex.code === 0xc0000409 && kind === "int41"));
-        const reason = executeAV ? "execute-av" : sequence >= maxEvents ? "event-cap" :
-            streak && streak.sites.size >= maxDistinctAVs ? "av-streak" : terminal ? "second-chance" :
+        // Discovery boots (null sink enabled) keep the title alive so a later frame can show
+        // what it draws: the event and AV-streak caps only bound normal surveys.
+        // Asked lazily so normal surveys issue no extra debugger commands.
+        let discovery = false;
+        if (!secondChance && (executeAV || sequence >= maxEvents || terminalUd2 || resume === null ||
+            (streak && streak.sites.size >= maxDistinctAVs))) {
+            discovery = discoveryMode();
+        }
+        const eventCap = discovery ? 100000 : maxEvents, streakCap = discovery ? 1000 : maxDistinctAVs;
+        const reason = executeAV ? "execute-av" : sequence >= eventCap ? "event-cap" :
+            streak && streak.sites.size >= streakCap ? "av-streak" : terminal ? "second-chance" :
             terminalUd2 ? "terminal-ud2" : resume === null ? (kind === "av" ? "undecodable-av" : "unsupported") : null;
         event.action = reason ? "stop" : "skip";
         if (!reason && kind === "av") event.zero = resume.zero;
         if ((!reason || terminalUd2) && kind === "ud2") event.guardMessage = guardMessage(regs, img, stack);
         log("SURVEY", event);
+        // Discovery: a null-pointer AV the sink could not back (pointer from a call result or
+        // computed) returns 0 from the current function instead of skipping instructions one by one
+        // on garbage state. Logged once per site; repeats stay silent.
+        if (!reason && kind === "av" && !secondChance && ex.fault !== null && Number(ex.fault) < nullLimit &&
+            discoveryMode()) {
+            const stub = stubReturn(regs, img, stack, false);
+            if (stub) {
+                if (!stubbedSites.has(site)) {
+                    stubbedSites.add(site);
+                    log("SURVEY_STUB_RETURN", {site, elf: event.elf, reason: "null-av", fault: ex.fault,
+                        to: stub.to, toElf: stub.toElf, frame: stub.frame});
+                }
+                command("r rax=0");
+                command("r rbp=" + hex(stub.rbp));
+                command("r rsp=" + hex(stub.rsp));
+                command("r rip=" + hex(stub.rip));
+                tainted.add(identity);
+                command("r @$t19=1");
+                return;
+            }
+        }
+        if (reason && discovery && !secondChance &&
+            (reason === "terminal-ud2" || reason === "execute-av" || reason === "undecodable-av" || reason === "unsupported")) {
+            // RPCS3-style stub: an unimplemented path returns 0 to its caller and is logged once per
+            // site, so the boot continues and every stub is an addressed TODO.
+            const stub = stubReturn(regs, img, stack, executeAV);
+            if (stub) {
+                log("SURVEY_STUB_RETURN", {site, elf: event.elf, reason, kind, to: stub.to, toElf: stub.toElf, frame: stub.frame});
+                command("r rax=0");
+                command("r rbp=" + hex(stub.rbp));
+                command("r rsp=" + hex(stub.rsp));
+                command("r rip=" + hex(stub.rip));
+                tainted.add(identity);
+                command("r @$t19=1");
+                return;
+            }
+        }
         if (reason) {
             log("SURVEY_STOP", {reason});
             return;
@@ -584,5 +931,6 @@ function surveyReady(pid) {
 }
 function initializeScript() {
     return [new host.functionAlias(ps5Survey, "ps5Survey"), new host.functionAlias(frameInputSample, "ps5SurveyFrame"),
-        new host.functionAlias(surveyReady, "ps5SurveyReady")];
+        new host.functionAlias(surveyReady, "ps5SurveyReady"),
+        new host.functionAlias(surveyDiscovery, "ps5SurveyDiscovery")];
 }

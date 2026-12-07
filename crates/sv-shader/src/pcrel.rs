@@ -87,74 +87,314 @@ fn vmem_load(i: &Inst, d: u32) -> Option<crate::mem::model::Buffer> {
     }
 }
 
-/// One-block proof: a mask on all possible one bits, not an assumed draw
-/// size. Start with unknown VGPRs and reset across EXEC changes and unknown
-/// instructions so a write cannot justify lanes it did not cover.
-fn vmem_offset_mask(prog: &Program, first: usize, idx: usize, reg: u32) -> u32 {
-    let mut masks = [u32::MAX; 256];
-    for i in &prog.ins[first..idx] {
-        let [w, w1, ..] = i.w;
-        let Some(a) = crate::vs_inputs::access(i) else {
-            masks.fill(u32::MAX);
-            continue;
-        };
-        let val = |raw| match src9(raw, i.lit()) {
-            Ok(Src::K(k, _)) => k,
-            Ok(Src::V(r)) => masks[r as usize],
-            _ => u32::MAX,
-        };
-        let lhs = || val(w & 511);
-        let rhs = masks[((w >> 9) & 255) as usize];
-        let result = match (i.enc, i.name) {
-            (Enc::VOP3, "v_bfe_u32") if w & !255 == 0xd548_0000 && w1 >> 27 == 0 => {
-                konst(i, i.vop3_src_raw(2)).map(|k| (1u32 << (k & 31)) - 1)
+/// Unsigned 32-bit value interval `[lo, hi]` of one VGPR in every lane of the current EXEC, and `tz`: the value
+/// is a multiple of `2^tz` (32 = exactly zero).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Rng {
+    lo: u32,
+    hi: u32,
+    tz: u32,
+}
+
+const FULL: Rng = Rng { lo: 0, hi: u32::MAX, tz: 0 };
+
+impl Rng {
+    fn k(k: u32) -> Rng {
+        Rng { lo: k, hi: k, tz: k.trailing_zeros() }
+    }
+    fn cst(self) -> Option<u32> {
+        (self.lo == self.hi).then_some(self.lo)
+    }
+    fn tz(mut self, tz: u32) -> Rng {
+        self.tz = tz.min(32);
+        self
+    }
+    fn join(self, o: Rng) -> Rng {
+        Rng { lo: self.lo.min(o.lo), hi: self.hi.max(o.hi), tz: self.tz.min(o.tz) }
+    }
+    /// An exact integer interval reduced modulo 2^32; unknown when it straddles a wrap point.
+    fn wrap(lo: i64, hi: i64) -> Rng {
+        const M: i64 = 1 << 32;
+        if lo.div_euclid(M) == hi.div_euclid(M) {
+            let k = lo.div_euclid(M) * M;
+            Rng { lo: (lo - k) as u32, hi: (hi - k) as u32, tz: 0 }
+        } else {
+            FULL
+        }
+    }
+    fn add(self, o: Rng) -> Rng {
+        Rng::wrap(i64::from(self.lo) + i64::from(o.lo), i64::from(self.hi) + i64::from(o.hi)).tz(self.tz.min(o.tz))
+    }
+    fn sub(self, o: Rng) -> Rng {
+        Rng::wrap(i64::from(self.lo) - i64::from(o.hi), i64::from(self.hi) - i64::from(o.lo)).tz(self.tz.min(o.tz))
+    }
+    fn shl(self, s: Rng) -> Rng {
+        match s.cst() {
+            Some(s) if u64::from(self.hi) << (s & 31) <= u64::from(u32::MAX) => {
+                Rng { lo: self.lo << (s & 31), hi: self.hi << (s & 31), tz: self.tz + (s & 31) }.tz(self.tz + (s & 31))
             }
-            (Enc::VOP2, "v_lshlrev_b32") => konst(i, w & 511).map(|k| rhs << (k & 31)),
-            (Enc::VOP2, "v_and_b32") => Some(lhs() & rhs),
-            (Enc::VOP2, "v_mul_u32_u24") => konst(i, w & 511).and_then(|k| {
-                let k = k & 0x00ff_ffff;
-                if k.is_power_of_two() {
-                    Some((rhs & 0x00ff_ffff) << k.trailing_zeros())
-                } else {
-                    None
+            // A wrapping shift still produces a multiple of 2^s.
+            Some(s) => FULL.tz(self.tz + (s & 31)),
+            None => FULL,
+        }
+    }
+    fn shr(self, s: Rng) -> Rng {
+        match s.cst() {
+            Some(s) => Rng { lo: self.lo >> (s & 31), hi: self.hi >> (s & 31), tz: self.tz.saturating_sub(s & 31) },
+            None => Rng { lo: 0, hi: self.hi, tz: 0 },
+        }
+    }
+    fn and(self, o: Rng) -> Rng {
+        match (self.cst(), o.cst()) {
+            (Some(a), Some(b)) => Rng::k(a & b),
+            _ => Rng { lo: 0, hi: self.hi.min(o.hi), tz: self.tz.max(o.tz) },
+        }
+    }
+    fn or(self, o: Rng) -> Rng {
+        match (self.cst(), o.cst()) {
+            (Some(a), Some(b)) => Rng::k(a | b),
+            _ => Rng { lo: self.lo.max(o.lo), hi: Rng::fill(self.hi.max(o.hi)), tz: self.tz.min(o.tz) },
+        }
+    }
+    fn xor(self, o: Rng) -> Rng {
+        match (self.cst(), o.cst()) {
+            (Some(a), Some(b)) => Rng::k(a ^ b),
+            _ => Rng { lo: 0, hi: Rng::fill(self.hi.max(o.hi)), tz: self.tz.min(o.tz) },
+        }
+    }
+    /// Smallest all-ones value at least `x`.
+    fn fill(x: u32) -> u32 {
+        if x == 0 { 0 } else { u32::MAX >> x.leading_zeros() }
+    }
+    fn u24(self) -> Rng {
+        if self.hi <= 0x00ff_ffff { self } else { Rng { lo: 0, hi: 0x00ff_ffff, tz: self.tz } }
+    }
+    fn mul24(self, o: Rng) -> Rng {
+        let (a, b) = (self.u24(), o.u24());
+        let hi = u64::from(a.hi) * u64::from(b.hi);
+        if hi <= u64::from(u32::MAX) {
+            Rng { lo: a.lo * b.lo, hi: hi as u32, tz: 0 }.tz(self.tz + o.tz)
+        } else {
+            FULL.tz(self.tz + o.tz)
+        }
+    }
+}
+
+/// Facts about VGPRs at one program point, valid for every lane that is enabled now. Only valid inside a region
+/// in which EXEC is never widened (see `vmem_offset_range`): a definition made under the region's EXEC then
+/// covers every lane that can reach a later instruction of the region.
+struct Facts {
+    v: [Rng; 256],
+}
+
+impl Facts {
+    fn new() -> Facts {
+        Facts { v: [FULL; 256] }
+    }
+    fn opnd(&self, i: &Inst, raw: u32) -> Rng {
+        match src9(raw, i.lit()) {
+            Ok(Src::K(k, _)) => Rng::k(k),
+            Ok(Src::V(r)) => self.v[r as usize],
+            _ => FULL,
+        }
+    }
+}
+
+/// Operand ranges and destination of a VOP1/VOP2/VOP3 integer instruction, `None` when the form carries
+/// modifiers (abs/neg/omod/clamp, SDWA, DPP) or reads sources the model does not know.
+fn operands(f: &Facts, i: &Inst) -> Option<([Rng; 3], u32)> {
+    let w = i.w;
+    match i.enc {
+        Enc::VOP1 if i.dpp_sdwa().is_none() => Some(([f.opnd(i, w[0] & 511), FULL, FULL], (w[0] >> 17) & 255)),
+        Enc::VOP2 if i.dpp_sdwa().is_none() => {
+            let s0 = f.opnd(i, w[0] & 511);
+            let s1 = f.v[((w[0] >> 9) & 255) as usize];
+            Some(([s0, s1, FULL], (w[0] >> 17) & 255))
+        }
+        Enc::VOP3 => {
+            // abs[10:8] and clamp[15], neg[63:61], omod[60:59] are ignored by integer ALU only in some forms
+            // (they overlap SDST in VOP3B), so require them clear.
+            if (w[0] >> 8) & 0x87 != 0 || (w[1] >> 27) != 0 {
+                return None;
+            }
+            Some((
+                [f.opnd(i, i.vop3_src_raw(0)), f.opnd(i, i.vop3_src_raw(1)), f.opnd(i, i.vop3_src_raw(2))],
+                w[0] & 255,
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// Transfer of the modelled integer instructions. `s` = (src0, src1, src2) in encoding order.
+fn eval(name: &str, vop2: bool, s: [Rng; 3]) -> Option<Rng> {
+    let [a, b, c] = s;
+    // `*rev*` VOP2 forms swap the shift operands exactly like their VOP3 encodings do.
+    let _ = vop2;
+    Some(match name {
+        "v_mov_b32" => a,
+        "v_and_b32" => a.and(b),
+        "v_or_b32" => a.or(b),
+        "v_xor_b32" => a.xor(b),
+        "v_lshlrev_b32" => b.shl(a),
+        "v_lshrrev_b32" => b.shr(a),
+        "v_add_nc_u32" => a.add(b),
+        "v_sub_nc_u32" => a.sub(b),
+        "v_subrev_nc_u32" => b.sub(a),
+        "v_mul_u32_u24" => a.mul24(b),
+        "v_mad_u32_u24" => a.mul24(b).add(c),
+        "v_add3_u32" => a.add(b).add(c),
+        "v_lshl_add_u32" => a.shl(b).add(c),
+        "v_add_lshl_u32" => a.add(b).shl(c),
+        "v_lshl_or_b32" => a.shl(b).or(c),
+        "v_or3_b32" => a.or(b).or(c),
+        "v_and_or_b32" => a.and(b).or(c),
+        "v_min_u32" => Rng { lo: a.lo.min(b.lo), hi: a.hi.min(b.hi), tz: a.tz.min(b.tz) },
+        "v_max_u32" => Rng { lo: a.lo.max(b.lo), hi: a.hi.max(b.hi), tz: a.tz.min(b.tz) },
+        "v_cndmask_b32" => a.join(b),
+        // Lane count below this lane: lo half 0..=32, hi half 0..=31 (wave64), plus the accumulator.
+        "v_mbcnt_lo_u32_b32" => Rng::wrap(i64::from(b.lo), i64::from(b.hi) + 32).tz(0),
+        "v_mbcnt_hi_u32_b32" => Rng::wrap(i64::from(b.lo), i64::from(b.hi) + 31),
+        "v_bfe_u32" => {
+            let w = c.cst()? & 31;
+            let cap = if w == 0 { 0 } else { u32::MAX >> (32 - w) };
+            match b.cst() {
+                Some(o) => Rng { lo: 0, hi: (a.hi >> (o & 31)).min(cap), tz: 0 },
+                None => Rng { lo: 0, hi: cap, tz: 0 },
+            }
+        }
+        // The median of three lies between any two of them: two constants bound it.
+        "v_med3_i32" | "v_med3_u32" => {
+            let signed = name == "v_med3_i32";
+            let ks: Vec<u32> = [a, b, c].iter().filter_map(|r| r.cst()).collect();
+            if ks.len() < 2 || (signed && ks.iter().take(2).any(|k| k >> 31 != 0)) {
+                return None;
+            }
+            Rng { lo: ks[0].min(ks[1]), hi: ks[0].max(ks[1]), tz: a.tz.min(b.tz).min(c.tz) }
+        }
+        _ => return None,
+    })
+}
+
+/// Narrowing of EXEC by a `v_cmpx_{lt,le,gt,ge}_{u32,i32}` of a VGPR against a constant: the new EXEC lanes
+/// satisfy it, so the register's interval can be tightened (signed forms only for non-negative ranges).
+fn refine_cmpx(f: &mut Facts, i: &Inst) {
+    let (s0, s1) = match i.enc {
+        Enc::VOPC => (i.w[0] & 511, 256 + ((i.w[0] >> 9) & 255)),
+        Enc::VOP3 => (i.vop3_src_raw(0), i.vop3_src_raw(1)),
+        _ => return,
+    };
+    let signed = i.name.ends_with("_i32");
+    if !signed && !i.name.ends_with("_u32") {
+        return;
+    }
+    let op = i.name.trim_start_matches("v_cmpx_");
+    let rel = &op[..2];
+    let (Ok(a), Ok(b)) = (src9(s0, i.lit()), src9(s1, i.lit())) else { return };
+    // Normalise to `v REL k` (REL on the register side).
+    let (r, k, rel) = match (a, b) {
+        (Src::K(k, _), Src::V(r)) => (r, k, match rel { "lt" => "gt", "gt" => "lt", "le" => "ge", "ge" => "le", _ => return }),
+        (Src::V(r), Src::K(k, _)) => (r, k, rel),
+        _ => return,
+    };
+    if signed && k >> 31 != 0 {
+        return;
+    }
+    let cur = f.v[r as usize];
+    if signed && cur.hi >> 31 != 0 && cur.lo >> 31 == 0 {
+        // the register may hold a negative i32: unsigned order is not the signed order
+        if matches!(rel, "lt" | "le") {
+            return;
+        }
+    }
+    let new = match rel {
+        "lt" if k > 0 => Rng { lo: cur.lo, hi: cur.hi.min(k - 1), tz: cur.tz },
+        "le" => Rng { lo: cur.lo, hi: cur.hi.min(k), tz: cur.tz },
+        "gt" if k < u32::MAX => Rng { lo: cur.lo.max(k + 1), hi: cur.hi, tz: cur.tz },
+        "ge" => Rng { lo: cur.lo.max(k), hi: cur.hi, tz: cur.tz },
+        _ => return,
+    };
+    if signed && cur.hi >> 31 != 0 && matches!(rel, "lt" | "le") {
+        return;
+    }
+    if new.lo <= new.hi {
+        f.v[r as usize] = new;
+    }
+}
+
+/// How an instruction changes EXEC: `None` = leaves it, `Some(true)` = only narrows (EXEC &= X), `Some(false)`
+/// = any other write (widening, restore, arbitrary load).
+fn exec_effect(i: &Inst, a: &regs::Access) -> Option<bool> {
+    let writes = a.swrite & (3 << 126) != 0;
+    if i.name.contains("cmpx") {
+        return Some(true);
+    }
+    if !writes {
+        return None;
+    }
+    let narrowing = match i.name {
+        "s_and_saveexec_b64" | "s_and_saveexec_b32" => true,
+        "s_and_b64" | "s_and_b32" => {
+            let (a0, a1) = sop2_srcs(i);
+            sdst(i) == 126 && (a0 == 126 || a1 == 126)
+        }
+        _ => false,
+    };
+    // saveexec also writes its SGPR pair; that is harmless to VGPR facts.
+    Some(narrowing)
+}
+
+/// Interval of VGPR `reg` at instruction `idx` (inside block `blk`) for every lane that executes it. The
+/// proof region is the chain of single-predecessor blocks ending at `blk` (no join can add paths), starting from
+/// unknown values. Inside it, EXEC may only be narrowed (`v_cmpx`, `s_and exec`, `s_and_saveexec`): every
+/// definition then ran in all lanes that reach the load. Any other EXEC write, unknown instruction or partial
+/// definition forgets everything it could affect.
+fn vmem_offset_range(prog: &Program, cfg: &crate::cfg::Cfg, blk: usize, idx: usize, reg: u32) -> Rng {
+    let mut chain = vec![blk];
+    while let [p] = cfg.blocks[*chain.last().unwrap()].pred[..] {
+        if chain.contains(&p) {
+            break;
+        }
+        chain.push(p);
+    }
+    chain.reverse();
+    let mut f = Facts::new();
+    for b in chain {
+        let first = cfg.blocks[b].first;
+        let last = if b == blk { idx } else { cfg.blocks[b].last + 1 };
+        for i in &prog.ins[first..last] {
+            let Some(a) = regs::access(i) else {
+                f = Facts::new();
+                continue;
+            };
+            match exec_effect(i, &a) {
+                Some(true) => {
+                    if i.name.contains("cmpx") {
+                        refine_cmpx(&mut f, i);
+                    }
                 }
-            }),
-            _ => None,
-        };
-        // Forget all possible definitions, including partial VGPR writes;
-        // only the explicit, ordinary full-write forms above can restore one.
-        if a.swrite & (3 << 126) != 0
-            || !matches!(
-                i.enc,
-                Enc::SOP1 | Enc::SOP2 | Enc::SOPK | Enc::SOPC | Enc::SOPP | Enc::SMEM | Enc::EXP
-            )
-        {
-            if let Some(value) = result {
-                let dst = if i.enc == Enc::VOP3 {
-                    w & 255
-                } else {
-                    (w >> 17) & 255
-                };
-                if a.writes_v(dst) && (i.enc == Enc::VOP3 || i.dpp_sdwa().is_none()) {
-                    masks[dst as usize] = value;
-                    continue;
+                Some(false) => f = Facts::new(),
+                None => {}
+            }
+            let modelled = operands(&f, i).and_then(|(s, dst)| eval(i.name, i.enc == Enc::VOP2, s).map(|r| (r, dst)));
+            // Every written VGPR is forgotten, then the one modelled destination is restored.
+            for h in 0..2u32 {
+                let mut m = a.vwrite[h as usize];
+                while m != 0 {
+                    let k = m.trailing_zeros();
+                    m &= m - 1;
+                    f.v[(h * 128 + k) as usize] = FULL;
                 }
             }
-            // Other single-dword VALU writes with a fully modeled plain
-            // destination do not destroy facts for unrelated registers.
-            if (i.enc == Enc::VOP1 || i.enc == Enc::VOP2)
-                && a.swrite & (3 << 126) == 0
-                && (a.vwrite[0].count_ones() + a.vwrite[1].count_ones() == 1
-                    || (i.enc == Enc::VOP2 && matches!(i.name, "v_mac_f32" | "v_fmac_f32")))
-                && i.dpp_sdwa().is_none()
+            if let Some((r, dst)) = modelled
+                && a.vwrite[(dst / 128) as usize] >> (dst % 128) & 1 == 1
+                && a.vwrite[0].count_ones() + a.vwrite[1].count_ones() == 1
             {
-                masks[((w >> 17) & 255) as usize] = u32::MAX;
-            } else {
-                masks.fill(u32::MAX);
+                f.v[dst as usize] = r;
             }
         }
     }
-    masks[reg as usize]
+    f.v[reg as usize]
 }
 
 fn smem_dwords(i: &Inst, d: u32) -> Option<u32> {
@@ -183,9 +423,10 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
         .max()
         .unwrap_or(0);
     for g in getpcs {
-        let Some(blk) = cfg.blocks.iter().find(|b| b.first <= g && g <= b.last) else {
+        let Some(bidx) = cfg.blocks.iter().position(|b| b.first <= g && g <= b.last) else {
             continue;
         };
+        let blk = &cfg.blocks[bidx];
         let gi = &prog.ins[g];
         let d = sdst(gi);
         ensure!(
@@ -244,6 +485,7 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
         let mut sites = vec![];
         let mut desc: Option<(u32, u32)> = None;
         let mut vmem_extent = 0;
+        let cb = bidx;
         for idx in g + 3..=blk.last {
             let i = &prog.ins[idx];
             let a = regs::access(i)
@@ -301,10 +543,10 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
                         i.pc
                     );
                 };
-                let mask = if b.offen {
-                    vmem_offset_mask(prog, blk.first, idx, b.vaddr)
+                let range = if b.offen {
+                    vmem_offset_range(prog, &cfg, cb, idx, b.vaddr)
                 } else {
-                    0
+                    Rng::k(0)
                 };
                 ensure!(
                     w3 == 0x1000_5004
@@ -320,10 +562,10 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
                 );
                 let end = b
                     .offset
-                    .checked_add(mask)
+                    .checked_add(range.hi)
                     .and_then(|end| end.checked_add(4 * u32::from(n)));
                 ensure!(
-                    (mask | b.offset) & 3 == 0 && end.is_some_and(|end| end <= 65536),
+                    b.offset & 3 == 0 && range.tz >= 2 && end.is_some_and(|end| end <= 65536),
                     "code address s[{d}:{}] is read by {} at {:#x}: VMEM byte address needs a proven aligned, in-object range (OOB_SELECT 1 does not bound OFFEN)",
                     d + 1,
                     i.name,
@@ -373,6 +615,11 @@ pub fn plan(prog: &Program) -> Result<Option<Plan>> {
             sites,
         });
     }
+    let mut all: Vec<usize> = tables.iter().flat_map(|t| t.sites.iter().copied()).collect();
+    let n = all.len();
+    all.sort_unstable();
+    all.dedup();
+    ensure!(all.len() == n, "a pc-relative table read is claimed by two code-address pairs");
     Ok(Some(Plan { tables }))
 }
 

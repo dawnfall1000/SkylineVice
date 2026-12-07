@@ -88,6 +88,21 @@ pub(crate) const RASTER: Interner = Interner {
 
 /// `SamplerDescriptorCpuTable`: pointer to the 0x800-byte console S# table.
 pub(crate) const SAMPLER_TABLE_CELL: usize = 0x0E3B_ECD0;
+/// AGC global resource table, allocated only by `InitializeAgcDeviceState`
+/// (`0851A1C5`) alongside [`SAMPLER_TABLE_CELL`].
+pub(crate) const AGC_GLOBAL_TABLE_CELL: usize = 0x0E3B_F128;
+
+/// Unqueued diagnostic sink for lines emitted right before a likely fault.
+/// The process stderr relay registers its direct writer here; without it
+/// (fixtures, relay disabled) the line goes through `eprintln!`.
+pub(crate) static DIRECT_LOG: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
+
+fn direct_log(line: &str) {
+    match DIRECT_LOG.get() {
+        Some(write) => write(line),
+        None => eprintln!("{line}"),
+    }
+}
 /// 16-byte descriptors in the stock table (0x800 bytes).
 pub(crate) const SAMPLER_SLOTS: u32 = 0x80;
 /// Title constant pool read by the packer at `0394D453` (`flags >> 7` index).
@@ -824,6 +839,8 @@ struct Registry {
     owned_records: HashMap<(u32, u32), usize>,
     /// (device handle, spec) -> sampler. Spec-deduplicated across slots.
     samplers: HashMap<(u64, SamplerSpec), vk::Sampler>,
+    /// Full native banks, invalidated on a change to any slot key.
+    sampler_banks: HashMap<u64, std::sync::Arc<[vk::Sampler]>>,
 }
 
 static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
@@ -836,7 +853,8 @@ fn with_registry<T>(image: usize, work: impl FnOnce(&mut Registry) -> Result<T>)
     });
     ensure!(
         registry.image == image,
-        "state registry bound to another title image"
+        "state registry bound to another title image ({:#x}, asked {image:#x})",
+        registry.image
     );
     work(registry)
 }
@@ -971,21 +989,62 @@ pub(crate) fn sampler_for_slot(
     slot: u32,
     depth_compare_binding: bool,
 ) -> Result<Option<vk::Sampler>> {
+    with_registry(image, |r| sampler_in_registry(r, device, caps, slot, depth_compare_binding))
+}
+
+/// Compare and acquire under one lock: a later interner publication must not
+/// substitute a different sampler for a receipt's selected slot.
+pub(crate) fn sampler_for_published_slot(
+    device: &Device, caps: &SamplerCaps, image: usize, slot: u32, expected: &SamplerSpec,
+) -> Result<vk::Sampler> {
+    ensure!(slot < SAMPLER_SLOTS, "engine sampler ID {slot} outside the bank");
+    with_registry(image, |r| {
+        let current = r.slots.get(&slot).with_context(|| format!("engine sampler ID {slot} not published"))?;
+        ensure!(current.spec.as_ref().map_err(|error| anyhow::anyhow!("{error}"))? == expected,
+            "published sampler ID {slot} does not match the Scaleform fill");
+        sampler_in_registry(r, device, caps, slot, false)?.context("validated sampler slot disappeared")
+    })
+}
+
+fn sampler_in_registry(
+    r: &mut Registry, device: &Device, caps: &SamplerCaps, slot: u32, depth_compare_binding: bool,
+) -> Result<Option<vk::Sampler>> {
+    use ash::vk::Handle;
+    let Some(spec) = r.slots.get(&slot).map(|s| s.spec.clone()) else {
+        return Ok(None);
+    };
+    let mut spec = spec.map_err(|e| anyhow::anyhow!("{e}"))?;
+    spec.compare = depth_compare_binding.then_some(spec.compare.unwrap_or(vk::CompareOp::NEVER));
+    let key = (device.handle().as_raw(), spec);
+    if let Some(&sampler) = r.samplers.get(&key) {
+        return Ok(Some(sampler));
+    }
+    let sampler = create_sampler(device, caps, &spec)?;
+    r.samplers.insert(key, sampler);
+    Ok(Some(sampler))
+}
+
+/// A coherent snapshot of the 0x80 native slots. No shader-side proof bounds
+/// selection to observed slots yet, so refuse holes (including slot zero).
+/// The handles are owned by the registry until the device is idle at retirement.
+pub(crate) fn sampler_bank(
+    device: &Device, caps: &SamplerCaps, image: usize,
+) -> Result<std::sync::Arc<[vk::Sampler]>> {
     use ash::vk::Handle;
     with_registry(image, |r| {
-        let Some(spec) = r.slots.get(&slot).map(|s| s.spec.clone()) else {
-            return Ok(None);
-        };
-        let mut spec = spec.map_err(|e| anyhow::anyhow!("{e}"))?;
-        spec.compare =
-            depth_compare_binding.then_some(spec.compare.unwrap_or(vk::CompareOp::NEVER));
-        let key = (device.handle().as_raw(), spec);
-        if let Some(&sampler) = r.samplers.get(&key) {
-            return Ok(Some(sampler));
+        let owner = device.handle().as_raw();
+        if let Some(bank) = r.sampler_banks.get(&owner) {
+            return Ok(bank.clone());
         }
-        let sampler = create_sampler(device, caps, &spec)?;
-        r.samplers.insert(key, sampler);
-        Ok(Some(sampler))
+        let mut bank = Vec::with_capacity(SAMPLER_SLOTS as usize);
+        for slot in 0..SAMPLER_SLOTS {
+            bank.push(sampler_in_registry(r, device, caps, slot, false)
+                .with_context(|| format!("global sampler bank slot {slot} cannot be represented"))?
+                .with_context(|| format!("global sampler bank slot {slot} has not been published"))?);
+        }
+        let bank: std::sync::Arc<[_]> = bank.into();
+        r.sampler_banks.insert(owner, bank.clone());
+        Ok(bank)
     })
 }
 
@@ -1033,6 +1092,7 @@ pub(crate) fn retire_device(device: &Device) -> bool {
         return false;
     };
     let handle = device.handle().as_raw();
+    registry.sampler_banks.remove(&handle);
     let mut retired = false;
     registry.samplers.retain(|(owner, _), sampler| {
         if *owner != handle {
@@ -1100,6 +1160,34 @@ pub(crate) unsafe fn claim_sampler_table(image: usize) -> Result<()> {
     })
 }
 
+fn publish_sampler_slot(r: &mut Registry, slot: u32, key: SamplerKey, spec: Result<SamplerSpec, String>, claimed: bool) {
+    if !r.slots.get(&slot).is_some_and(|s| s.key == key && s.spec == spec) {
+        r.sampler_banks.clear();
+    }
+    r.slots.insert(slot, SamplerSlot { key, spec, claimed });
+}
+
+/// Observe the packer's CPU inputs without reading or claiming its console table.
+/// # Safety
+/// `image` is the title image; `key` points at the 36-byte description.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_observe_sampler(
+    image: *const u8, key: *const u8, slot: u32,
+) {
+    let _ = catch_unwind(|| {
+        if image.is_null() || key.is_null() || slot >= SAMPLER_SLOTS {
+            return;
+        }
+        let key = unsafe { key.cast::<SamplerKey>().read_unaligned() };
+        let spec = SamplerSpec::from_key(&key, &unsafe { guest_reduction(image.addr()) })
+            .map_err(|e| format!("{e:#}"));
+        let _ = with_registry(image.addr(), |r| {
+            publish_sampler_slot(r, slot, key, spec, false);
+            Ok(())
+        });
+    });
+}
+
 /// Entry of `PackSamplerDescriptorForSlot`. Native (1) only when the explicit
 /// owner has claimed the retired table and this slot can be represented. An
 /// unclaimed invocation or live table always replays stock. Refusal after
@@ -1122,13 +1210,27 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
             u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), SAMPLER_TABLE_CELL) });
         let spec = SamplerSpec::from_key(&key, &unsafe { guest_reduction(image.addr()) })
             .map_err(|e| format!("{e:#}"));
-        with_registry(image.addr(), |r| {
+        // Both the S# table and the AGC global resource table (`0E3BF128`) are
+        // allocated only by `InitializeAgcDeviceState` (`0851A1C5`), which the
+        // PC runtime never runs. Two null cells of that one initializer establish
+        // the retired-device cut (not one null cell alone); the table's other
+        // readers are inside `0851A1C5` (`0851A4DC`) or the phase-6 teardown
+        // (`0853217A`/`085321C4`), and slot consumers use `sampler_is_native`.
+        let global =
+            u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), AGC_GLOBAL_TABLE_CELL) });
+        let decision = with_registry(image.addr(), |r| {
+            if !r.sampler_owner && table == 0 && global == 0 {
+                r.sampler_owner = true;
+                eprintln!(
+                    "SkylineVice state registry claimed the retired sampler table [0E3BECD0] at slot {slot} (AGC device init 0851A1C5 not run)"
+                );
+            }
             let admitted = r.sampler_owner && table == 0;
             if slot >= SAMPLER_SLOTS {
                 return Ok(if admitted { STOP } else { STOCK });
             }
             let claimed = admitted && spec.is_ok();
-            r.slots.insert(slot, SamplerSlot { key, spec, claimed });
+            publish_sampler_slot(r, slot, key, spec, claimed);
             Ok(if claimed {
                 NATIVE
             } else if admitted {
@@ -1136,8 +1238,28 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
             } else {
                 STOCK
             })
-        })
-        .unwrap_or(STOCK)
+        });
+        let status = match &decision {
+            Ok(status) => *status,
+            Err(_) => STOCK,
+        };
+        static TRACE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        if TRACE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 8 {
+            direct_log(&format!(
+                "SkylineVice state registry pack_sampler call: slot {slot}, image {:#x}, table [0E3BECD0]={table:#x}, global [0E3BF128]={global:#x}, status {status}, registry {:?}",
+                image.addr(),
+                decision.as_ref().err().map(|e| format!("{e:#}"))
+            ));
+        }
+        if status == STOCK && table == 0 {
+            // Stock would write through the null S# table and fault: record why, unqueued.
+            direct_log(&format!(
+                "SkylineVice state registry pack_sampler replays stock over a null table: slot {slot}, global [0E3BF128]={global:#x}, image {:#x}, registry {:?}",
+                image.addr(),
+                decision.as_ref().err().map(|e| format!("{e:#}"))
+            ));
+        }
+        status
     })
     .unwrap_or(STOP)
 }

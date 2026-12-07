@@ -91,8 +91,7 @@ def add_exact(em, row, extra=None):
 
 
 def add_row252_status(em):
-    from r25_witness_gen import PE_DELTA, d, q
-    from r36_c2_witness import placement_status
+    from r25_witness_gen import d, q
 
     def emit(source, rva, tag, fields):
         head = f'pkg=s12 site={source:08X} tag={tag}'
@@ -111,19 +110,27 @@ def add_row252_status(em):
         em.manifest.append(['s12', f'{source:08X}', tag, '', hex(rva), str(bid), 'owner-return',
                             '1', 'patch-start', '', names, 'EAX before thunk restore'])
 
-    try:
-        placement = placement_status(em.pe)
-    except (ValueError, TypeError):
-        placement = None
+    placement, status_rva = row252_status_rvas(em.elf, em.pe)
     emit(0x0852FEF2, placement, 'row252_native_status',
          [d('status', '@eax'), q('frame', '@rbp'), q('slot', 'poi(@rbx+0x18)')])
+    emit(0x08530BEA, status_rva, 'row252_finish_status', [d('status', '@eax'), q('frame', '@rbp')])
 
+
+def row252_status_rvas(elf, pe):
+    """Resolve exact pre-restore status instructions on the staged image."""
+    from r25_witness_gen import PE_DELTA
+    from r36_c2_witness import placement_status
+
+    try:
+        placement = placement_status(pe)
+    except (ValueError, TypeError):
+        placement = None
     finish = 0x08530BEA
-    cut = em.pe.read(finish + PE_DELTA, 7)
+    cut = pe.read(finish + PE_DELTA, 7)
     status_rva = None
     if cut and cut[:1] == b'\xe9' and cut[5:] == b'\x90\x90':
         thunk = finish + PE_DELTA + 5 + struct.unpack_from('<i', cut, 1)[0]
-        code = em.pe.read(thunk, 0x200)
+        code = pe.read(thunk, 0x200)
         # call [rip+IAT]; test status; je commit; cmp status,3;
         # jne reject. Commit must replay the original ready store.
         if code:
@@ -131,8 +138,8 @@ def add_row252_status(em):
             if len(matches) == 1:
                 m = matches[0]
                 commit = thunk + m.start() + 14 + struct.unpack('<i', m[1])[0]
-                replay = em.pe.read(commit, 0xc0)
-                if replay and em.elf.read(finish, 7)[:2] == b'\xc6\x05':
+                replay = pe.read(commit, 0xc0)
+                if replay and elf.read(finish, 7)[:2] == b'\xc6\x05':
                     for i in range(len(replay) - 6):
                         if replay[i:i+2] != b'\xc6\x05' or replay[i+6] != 1:
                             continue
@@ -140,4 +147,4 @@ def add_row252_status(em):
                         if target == 0x0E384158 + PE_DELTA:
                             status_rva = thunk + m.start() + 6
                             break
-    emit(finish, status_rva, 'row252_finish_status', [d('status', '@eax'), q('frame', '@rbp')])
+    return placement, status_rva

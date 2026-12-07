@@ -3,6 +3,7 @@ use super::{
     CTX_DEFERRED, CopyImage, NativeBinding, OBJECT_KIND, Region, chokes, owners, rd, upload,
 };
 use crate::startup_prim_misc;
+use crate::startup_prim_rawview::RootBacking;
 use crate::startup_prim_texfamily;
 use crate::startup_toolkit_ops::{self as toolkit, BufferRange};
 use anyhow::{Context, Result, ensure};
@@ -26,6 +27,24 @@ fn bounds(offset: u64, size: u64, capacity: u64) -> Result<()> {
         "copy range outside engine backing"
     );
     Ok(())
+}
+
+fn buffer_root(image: usize, object: usize) -> Result<Option<RootBacking>> {
+    if let Some(root) = crate::startup_row180_c08_triple::resolve_root(image, object)
+        .or_else(|| crate::startup_prim_grid_roots::resolve_g5_root(image, object))
+    {
+        return Ok(Some(root));
+    }
+    Ok(startup_prim_misc::copy_root(image, object)?.map(|(lease, size)| RootBacking {
+        buffer: lease.handle(), base: 0, size, generation: 0, lease,
+    }))
+}
+
+fn copy_window(root: &RootBacking, offset: u64, size: u64) -> Result<BufferRange> {
+    bounds(offset, size, root.size)?;
+    let absolute = root.base.checked_add(offset).context("copy base plus offset overflows")?;
+    absolute.checked_add(size).context("copy absolute end overflows")?;
+    Ok(BufferRange { buffer: root.buffer, offset: absolute, size: root.size - offset })
 }
 
 /// The Toolkit's post-copy dependency handles the next same-lane operation.
@@ -173,11 +192,11 @@ pub(super) unsafe fn try_copy(
     s: &Region,
 ) -> Result<bool> {
     let cpu = s.kind == 1;
-    let d_root = startup_prim_misc::copy_root(image, d.object)?;
+    let d_root = buffer_root(image, d.object)?;
     let s_root = if cpu {
         None
     } else {
-        startup_prim_misc::copy_root(image, s.object)?
+        buffer_root(image, s.object)?
     };
     if d_root.is_none() && s_root.is_none() {
         if cpu {
@@ -223,7 +242,8 @@ pub(super) unsafe fn try_copy(
         unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0,
         "buffer copy with pending deferred operations"
     );
-    let (to, size_dst) = d_root.context("native buffer copy has a stock destination")?;
+    let to = d_root.context("native buffer copy has a stock destination")?;
+    let size_dst = to.size;
     let dst_offset = unsafe { rd::<u64>(dst + 0x10) };
     let (source, size, source_lease): (_, _, chokes::Lease) = if cpu {
         let size = unsafe { rd::<u64>(src + 0x10) };
@@ -249,7 +269,8 @@ pub(super) unsafe fn try_copy(
             staging.lease,
         )
     } else {
-        let (from, size_src) = s_root.context("native buffer copy has a stock source")?;
+        let from = s_root.context("native buffer copy has a stock source")?;
+        let size_src = from.size;
         ensure!(
             unsafe { rd::<u16>(s.object + OBJECT_KIND) } & 0x1f80 != 0x980,
             "raw buffer copy selected a texture source"
@@ -268,15 +289,10 @@ pub(super) unsafe fn try_copy(
             size != 0 && size <= 0xfffff0 && (size | offset | dst_offset) % 16 == 0,
             "raw copy is not an exact 16-byte block range"
         );
-        bounds(offset, size, size_src)?;
         (
-            BufferRange {
-                buffer: from.handle(),
-                offset,
-                size: size_src - offset,
-            },
+            copy_window(&from, offset, size)?,
             size,
-            from,
+            from.lease,
         )
     };
     bounds(dst_offset, size, size_dst)?;
@@ -284,20 +300,16 @@ pub(super) unsafe fn try_copy(
         size <= source.size && source.offset.checked_add(size).is_some(),
         "invalid transfer source range"
     );
-    let target = BufferRange {
-        buffer: to.handle(),
-        offset: dst_offset,
-        size: size_dst - dst_offset,
-    };
+    let target = copy_window(&to, dst_offset, size)?;
     ensure!(
         source.buffer != target.buffer
-            || source.offset + size <= dst_offset
-            || dst_offset + size <= source.offset,
+            || source.offset + size <= target.offset
+            || target.offset + size <= source.offset,
         "raw copy has overlapping buffer ranges"
     );
     record_on_owner(image, ctx, &mut |rec| {
         (rec.retain)(source_lease.clone())?;
-        (rec.retain)(to.clone())?;
+        (rec.retain)(to.lease.clone())?;
         before_copy(rec);
         toolkit::copy_buffer(rec, &source, &target, size)?;
         Ok(())
@@ -314,6 +326,17 @@ mod tests {
         assert!(bounds(16, 8, 24).is_ok());
         assert!(bounds(16, 9, 24).is_err());
         assert!(bounds(u64::MAX, 1, u64::MAX).is_err());
+    }
+
+    #[test]
+    fn copy_window_applies_the_slice_base_after_logical_bounds() {
+        let root = RootBacking {
+            buffer: vk::Buffer::null(), base: 0x400, size: 0x80,
+            generation: 1, lease: std::sync::Arc::new(()),
+        };
+        let range = copy_window(&root, 0x10, 0x70).unwrap();
+        assert_eq!((range.offset, range.size), (0x410, 0x70));
+        assert!(copy_window(&root, 0x10, 0x71).is_err());
     }
 
     #[test]

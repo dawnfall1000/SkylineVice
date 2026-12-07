@@ -215,3 +215,20 @@ pub unsafe extern "sysv64" fn skylinevice_command_span(
         }
     }
 }
+
+// ---- w2-15: census pin ----
+// `01969FC0` ActivateRetailCameraConstants (root 183, `036DCC70`) calls the rollover entry at
+// `0196AD9F`/`0196AE60` (RDI = live ctx RBX, ESI = 1) only when the ring check at `0196AD61..78`
+// fails. The `011F7180` entry detour serves every caller; the return word is diagnostic only.
+#[cfg(test)]
+mod w2_15_census {
+    const ROWS: &[(u32, u32)] = &[(0x0196_AD9F, 0x0196_ADA4), (0x0196_AE60, 0x0196_AE65)];
+
+    #[test]
+    fn w2_15_rollover_calls_use_the_shared_entry() {
+        assert_eq!(super::ROLLOVER, 0x011f_7180);
+        for &(site, ret) in ROWS {
+            assert_eq!(ret, site + 5);
+        }
+    }
+}

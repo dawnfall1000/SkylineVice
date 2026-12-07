@@ -71,6 +71,8 @@ pub(crate) mod weathering_pass;
 pub(crate) mod weathering_recipes;
 #[path = "startup_weathering_driver.rs"]
 pub(crate) mod weathering_driver;
+#[path = "startup_weathering_compute.rs"]
+pub(crate) mod weathering_compute;
 
 const NAME: &str = "weathering";
 // Variations the stock loop at 0252F993 reads through `+C78`: the bank technique's 128

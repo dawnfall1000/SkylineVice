@@ -66,6 +66,7 @@ fn lower_impl(
                 .with_context(|| format!("adjust ballot of {}", input.key))? > 0;
         }
     }
+    let interlock = crate::interlock::prepare(input, &mut prog)?;
     let cfg = cfg::build(&prog).with_context(|| format!("control flow of {}", input.key))?;
     // every reachable instruction must be claimed before anything is emitted
     for b in &cfg.blocks {
@@ -120,6 +121,13 @@ fn lower_impl(
     if !mirrors.is_empty() {
         cx.scratch.insert("flat_varying_mirrors", Box::new(mirrors.clone()));
     }
+    if let Some(section) = interlock {
+        cx.b.capability(crate::interlock::PIXEL_CAP);
+        cx.b.extension("SPV_EXT_fragment_shader_interlock");
+        put(&mut cx.b.exec_modes, op::EXEC_MODE, &[main_fn, crate::interlock::ORDERED]);
+        cx.scratch.insert("pixel_interlock", Box::new(section));
+        notes.push("ordered-pixel interlock (retail POPS section)".into());
+    }
     cx.notes.append(&mut notes);
     cx.init_entry()?;
     if cx.projects_wave() {
@@ -172,6 +180,10 @@ fn lower_impl(
             let w = input.compute.as_ref().map_or([64, 1, 1], |c| c.workgroup);
             let ops = [main_fn, 17, w[0], w[1], w[2]];
             put(&mut cx.b.exec_modes, op::EXEC_MODE, &ops);
+            if !crate::ngg::mesh_lower::is_mesh(input) && cx.b.has_capability(crate::builder::cap::COMPUTE_DERIVATIVE_GROUP_LINEAR_KHR) {
+                // r63 mem: implicit-LOD compute samples (`mem::compute_lod`); quads = LocalInvocationIndex 4k..4k+3.
+                put(&mut cx.b.exec_modes, op::EXEC_MODE, &[main_fn, execution_mode::DERIVATIVE_GROUP_LINEAR_KHR]);
+            }
             Some(w)
         }
         Stage::Pixel => {
@@ -197,9 +209,17 @@ fn lower_impl(
     };
     let required_subgroup_size = (wave == WaveModel::Subgroup && input.wave32 && !cx.projects_wave()).then_some(32);
     let lds_dwords = cx.workgroup_dwords();
-    let Ctx { b, descriptors, push_fields, inputs, outputs, vertex_inputs, notes, .. } = cx;
+    let Ctx { b, descriptors, push_fields, inputs, outputs, vertex_inputs, mut notes, .. } = cx;
     let push_dwords = push_fields.iter().map(|f| f.at + f.dwords).max().unwrap_or(0);
-    let spirv = b.assemble(input.stage.execution_model(), main_fn, fn_ty);
+    let spirv = if crate::ngg::mesh_lower::is_mesh(input) {
+        crate::ngg::mesh_lower::assemble(b, main_fn, fn_ty)
+    } else if input.stage == Stage::Compute && input.key.family == 5 && matches!(input.key.ordinal, 277 | 278) {
+        // Retail deferred_tiled masks/bounds. An ID selects candidates, never the proof:
+        // audit the final emitted shader (including engine-witnessed descriptor types).
+        b.assemble_integer_compute(main_fn, fn_ty, &mut notes)
+    } else {
+        b.assemble(input.stage.execution_model(), main_fn, fn_ty)
+    };
     Ok(Lowered {
         stage: input.stage,
         key: input.key,
@@ -224,6 +244,13 @@ fn lower_impl(
 fn emit_inst(cx: &mut Ctx<'_>, idx: usize) -> Result<()> {
     let i = cx.prog.ins[idx];
     cx.cur = idx;
+    if let Some(section) = cx.scratch.get("pixel_interlock").and_then(|v| v.downcast_ref::<crate::interlock::Section>()) {
+        if i.pc == section.begin {
+            cx.b.emit_void(crate::interlock::BEGIN, &[]);
+        } else if i.pc == section.end {
+            cx.b.emit_void(crate::interlock::END, &[]);
+        }
+    }
     if cx.lower_wave_step(idx, &i) {
         return Ok(());
     }

@@ -18,6 +18,9 @@ use crate::startup_ui_ingress::{
 use crate::startup_ui_material::{UiMaterialBranch, UiTransformRows};
 use crate::startup_ui_mesh::UiIndexedDraw;
 
+#[path = "startup_ui_transform.rs"]
+pub(crate) mod transform;
+
 // === package 12b (composite/fallback; owner: startup_ui_composite.rs) ===
 #[path = "startup_ui_composite.rs"]
 mod composite;
@@ -26,6 +29,16 @@ pub(crate) use composite::prebuild_fade_pipeline;
 // === package 12c (temporary group target + typed surface restore; owner: startup_ui_restore.rs) ===
 #[path = "startup_ui_restore.rs"]
 mod restore;
+#[path = "startup_sf_child_viewport.rs"]
+mod child_viewport;
+#[path = "startup_sf_child_begin.rs"]
+mod child_begin;
+#[path = "startup_sf_child_material.rs"]
+mod child_material;
+#[path = "startup_sf_surface_fill.rs"]
+mod surface_fill;
+#[allow(unused_imports, reason = "the nonempty ordered draw owner reads the material identity")]
+pub(crate) use child_material::{SfChildMaterial, ordered_draw_material};
 // Registration entry points for the owner of the menu providers
 // (`startup_output.rs`, next to `register_menu_providers`).
 #[allow(unused_imports)]
@@ -79,6 +92,11 @@ struct RecordScope {
 #[derive(Default)]
 pub(super) struct OrderedUiContent {
     scope: Option<RecordScope>,
+    child_viewport: Option<child_viewport::State>,
+    // Clip rows handed to 08D05150 at 08D05372, consumed by its draw window.
+    surface_fill: Option<surface_fill::Pending>,
+    // Native 0050E380 begin receipt; never a legacy context cell.
+    child_begin: Option<child_begin::Receipt>,
     gpu: Option<(UiIngressFrame, UiDrawPipelines)>,
     // Renderer-local requested output mask, not a legacy context cell.
     output_masks: [Option<(NonZeroUsize, u8)>; 2],
@@ -118,6 +136,9 @@ impl OrderedUiContent {
         }
         self.require_scope(image, child_rbp)?;
         self.scope = None;
+        self.child_viewport = None;
+        self.surface_fill = None;
+        self.child_begin = None;
         Ok(true)
     }
 }
@@ -243,6 +264,14 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_context_gate(
                 // not visit a single target record. Restrict the continuation
                 // to the existing full-color pass and to 005135BE's short arm.
                 let requested = unsafe { receiver.add(0x9f6b).read() };
+                if flags & 6 == 6 {
+                    // r59: the end of a native 00514750 -> 0050E380 begin.
+                    // +9F6B is the saved ctx primitive (0050E4C8 / 00513582 /
+                    // 08CF7AC6; 0xFF = none), not a colour mask; the native
+                    // begin saved none. Status 4 runs the stock 00511EA0.
+                    return child_begin::arm_end(image.addr(), receiver.addr(), child_rbp)
+                        .with_context(|| format!("native child end (00513576), flags {flags:#x} saved primitive {requested:#x}"));
+                }
                 ensure!(flags & 6 != 6 && requested == 0xf
                     && unsafe { receiver.add(0x9f00).read() } != 1,
                     "active target flush or non-full color mask (00513576), flags {flags:#x} mask {requested:#x}");

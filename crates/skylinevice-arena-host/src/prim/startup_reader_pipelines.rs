@@ -1274,6 +1274,8 @@ fn reader_pipeline_provider(request: &PipelineRequest<'_>, device: &Device) -> R
         pipeline: set.pipeline,
         layout: set.layouts.layout,
         set_layouts: if set.layouts.set_layout == vk::DescriptorSetLayout::null() { Vec::new() } else { vec![set.layouts.set_layout] },
+        immutable_samplers: 0,
+        extra_descriptors: vec![],
         slots,
         viewport,
         scissor,

@@ -152,14 +152,13 @@ unsafe fn read<T: Copy>(p: usize) -> T {
     unsafe { (p as *const T).read_unaligned() }
 }
 
-unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
-    let pass = COMPUTE.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .filter(|s| s.image == image && s.ctx == ctx)
-            .map(|s| s.pass.clone())
-    });
-    let Some(pass) = pass else { return Ok(STOCK) };
+/// Engine branches of `00920B80` a native compute recording must honour: refuses while a stock
+/// compute-state callback is pending; `Ok(false)` when the dispatch-enable bit is clear (the stock
+/// no-packet return at `00920C63`), `Ok(true)` when a recording is due.
+///
+/// # Safety
+/// `ctx` is the live renderer context of the calling thread.
+pub(crate) unsafe fn compute_pending_state_ok(image: usize, ctx: usize) -> Result<bool> {
     let mask = unsafe { read::<u64>(image + PE_BIAS + DIRTY_MASK_VA + 8) };
     let dirty = (unsafe { read::<u64>(ctx + INCOMING_DIRTY) } & mask)
         | unsafe { read::<u64>(ctx + COMPUTE_DIRTY) };
@@ -167,7 +166,22 @@ unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
         dirty & CALLBACK_BITS == 0 || unsafe { read::<usize>(ctx + COMPUTE_CALLBACK) } == 0,
         "pending stock compute-state callback"
     );
-    if unsafe { read::<u32>(ctx + COMPUTE_ENABLE) } & 1 == 0 {
+    Ok(unsafe { read::<u32>(ctx + COMPUTE_ENABLE) } & 1 != 0)
+}
+
+unsafe fn dispatch(image: usize, ctx: usize, groups: [u32; 3]) -> Result<u32> {
+    let pass = COMPUTE.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .filter(|s| s.image == image && s.ctx == ctx)
+            .map(|s| s.pass.clone())
+    });
+    let Some(pass) = pass else {
+        // No scoped producer: a projected-decal compute stage (stage shell at ctx+0x10) is served by
+        // its own owner; every other dispatch replays stock.
+        return unsafe { crate::startup_projected_decal_dispatch::dispatch(image, ctx, groups) };
+    };
+    if !unsafe { compute_pending_state_ok(image, ctx)? } {
         // 00920C63 takes the no-packet return. Do not start a recording.
         return Ok(NATIVE);
     }

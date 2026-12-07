@@ -4,6 +4,9 @@ use crate::decode::{Enc, Inst, Program};
 use crate::structurize::{self, Node, Plan};
 use crate::{Options, Stage, StageInput, StageKey, ComputeIn};
 
+mod branch_boundary;
+mod tiled_ftz;
+
 /// Synthetic program from (mnemonic, branch target index) pairs; every instruction is one dword at pc = 4 * index.
 fn prog(spec: &[(&'static str, Option<usize>)]) -> Program {
     let ins = spec

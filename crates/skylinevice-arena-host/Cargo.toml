@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 anyhow = "1"
 ash = "0.38"
+png = "0.18"
 sv-av = { path = "../sv-av" }
 sv-input = { path = "../sv-input" }
 sv-quality = { path = "../sv-quality" }

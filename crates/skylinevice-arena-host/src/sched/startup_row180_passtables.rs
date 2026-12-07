@@ -599,6 +599,30 @@ pub(crate) fn native_pass_key(image: usize, pass: usize) -> Option<u64> {
     Some(h.finish().max(1))
 }
 
+/// r55-n1: registry name, mounted readiness, effect ordinal and pass ordinal of an owned `+C78`
+/// pass handle (the 16-byte [`PassHandle`] whose address the registry published). `None` when
+/// `pass` is not a handle this owner published for `image`. No guest dereference: the handle is
+/// matched by address against the owner's own `pairs` arrays.
+pub(crate) fn native_pass_identity(
+    image: usize,
+    pass: usize,
+) -> Option<(&'static str, Arc<EffectReadiness>, usize, usize)> {
+    if image == 0 || pass == 0 {
+        return None;
+    }
+    let owner = OWNER.lock().ok()?;
+    owner.passes.get(&(image, pass))?;
+    for ((base, name), tables) in &owner.effects {
+        if *base != image {
+            continue;
+        }
+        if let Some(ordinal) = tables.pairs.iter().position(|&p| p == pass) {
+            return Some((name, Arc::clone(&tables.ready), tables.effect, ordinal));
+        }
+    }
+    None
+}
+
 /// r54-p7: registry name, readiness and stage identity of a published `+C60` compute entry
 /// (a Rust `StageReadiness` address, or its zeroed shell for stubbed effects). Title code
 /// passes these to the renderer context interface (`+0x68` set stage `002266F0`); the
@@ -679,6 +703,50 @@ mod tests {
     use super::*;
     use crate::startup_effect_db::{MountedMember, decode_mode_one};
     use std::io::{Read, Seek, SeekFrom};
+
+    #[test]
+    fn binder_does_not_read_adjacent_native_handle_layout() -> Result<()> {
+        use crate::startup_reader_draws::{DrawCall, PipelineRequest};
+        use crate::startup_sv_pixel_binding::binder::plan_request;
+        use ash::vk;
+
+        let mut handles: [PassHandle; 6] = std::array::from_fn(|ordinal| PassHandle { ordinal, linked: 1 });
+        assert_eq!(std::mem::size_of::<PassHandle>(), 0x10);
+        // Make offset +0x50 of the first handle a valid stock layout in-bounds
+        // of the fixture. A stock fallthrough would accept it as table 1 at dword 0.
+        handles[5].ordinal = usize::from_le_bytes([0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0]);
+        handles[5].linked = usize::from_le_bytes([0xFF, 0, 0xFF, 0, 0, 0, 0, 0]);
+        let pass = std::ptr::from_ref(&handles).expose_provenance();
+        let image = pass;
+        let request = PipelineRequest {
+            image,
+            ctx: 0,
+            pass,
+            recipe: 0,
+            primitive: 0,
+            call: DrawCall::Auto { vertex_count: 3, first_vertex: 0, instances: 1 },
+            index_type: None,
+            color_formats: &[],
+            depth_format: vk::Format::UNDEFINED,
+            extent: vk::Extent2D { width: 1, height: 1 },
+            slots: &[],
+        };
+        // SAFETY: the fixture provides the entire stock layout read by plan_request.
+        unsafe { plan_request(&request, &[]) }?;
+        // Model a recognized native identity with no mounted FXDB link. The
+        // registry lookup must suppress the stock read even on this error path.
+        OWNER.lock().unwrap().passes.insert((image, pass), GraphicsStages([None; COMPUTE]));
+        let recognized = crate::startup_config_bind::pass_is_native(image, pass);
+        // SAFETY: the identity and adjacent layout remain live for the call.
+        let routed = unsafe { plan_request(&request, &[]) };
+        OWNER.lock().unwrap().passes.remove(&(image, pass));
+        assert!(recognized, "fixture did not register a native pass");
+        match routed {
+            Err(error) => assert!(error.to_string().contains("native pass"), "{error:#}"),
+            Ok(_) => panic!("binder accepted layout bytes belonging to an adjacent native handle"),
+        }
+        Ok(())
+    }
 
     #[test]
     fn passtables_mounted_sr_denoising_and_color_picker() -> Result<()> {

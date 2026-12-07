@@ -341,6 +341,11 @@ pub const BUF_FMTS: &[BufFmt] = &[
     fmt1!(27, Uint, 2, [(0, 16), (16, 16)], 4),
     fmt1!(28, Sint, 2, [(0, 16), (16, 16)], 4),
     fmt1!(29, Float, 2, [(0, 16), (16, 16)], 4),
+    // 50 = BUF_FMT_10_10_10_2_UNORM: X/Y/Z 10 bits at 0/10/20, W 2 bits at 30 (the packed A2B10G10R10 word).
+    // Retail witness: tbuffer_load_format_xyz e9921000 (rope_standard VS 2543/2545/2562/2564 at 0xb8). KytyPS5
+    // `gpu_defs.h` numbers 44..49 as 2_10_10_10 and 50..55 as 10_10_10_2 (agrees). Only 50 is listed: the bit
+    // order of the 2_10_10_10 family (44..49) is not established from the dump and stays refused.
+    fmt1!(50, Unorm, 4, [(0, 10), (10, 10), (20, 10), (30, 2)], 4),
     fmt1!(56, Unorm, 4, [(0, 8), (8, 8), (16, 8), (24, 8)], 4),
     fmt1!(57, Snorm, 4, [(0, 8), (8, 8), (16, 8), (24, 8)], 4),
     fmt1!(58, Uscaled, 4, [(0, 8), (8, 8), (16, 8), (24, 8)], 4),

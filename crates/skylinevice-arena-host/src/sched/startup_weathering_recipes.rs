@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
+use crate::startup_sv_pixel_binding::binder;
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::{
@@ -272,6 +273,14 @@ pub(crate) struct Pipeline {
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) sets: Vec<vk::DescriptorSetLayout>,
     pub(crate) stages: Vec<StageAbi>,
+    // These are the original SPIR-V set/binding coordinates, not the shared binder's
+    // relocated numbering. The handles must outlive the layouts, sets and their use.
+    immutable_samplers: BTreeMap<(u32, u32), ImmutableSampler>,
+}
+
+struct ImmutableSampler {
+    words: [u32; 4],
+    handle: vk::Sampler,
 }
 
 impl Drop for Pipeline {
@@ -281,6 +290,9 @@ impl Drop for Pipeline {
             self.device.destroy_pipeline_layout(self.layout, None);
             for &set in &self.sets {
                 self.device.destroy_descriptor_set_layout(set, None);
+            }
+            for sampler in self.immutable_samplers.values() {
+                self.device.destroy_sampler(sampler.handle, None);
             }
         }
     }
@@ -477,6 +489,7 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
             layout: vk::PipelineLayout::null(),
             sets: vec![],
             stages: vec![],
+            immutable_samplers: BTreeMap::new(),
         };
         let mut offset = 0_u32;
         let mut pushes = Vec::new();
@@ -488,23 +501,34 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
                 "Weathering shader requires unsupported subgroup size"
             );
             let mut bindings = BTreeMap::new();
+            let set = index as u32;
             for d in &lowered.descriptors {
                 ensure!(
-                    d.set == 0
-                        && bindings
-                            .insert(
-                                d.binding,
-                                vk::DescriptorSetLayoutBinding::default()
-                                    .binding(d.binding)
-                                    .descriptor_count(1)
-                                    .descriptor_type(descriptor(&d.kind))
-                                    .stage_flags(stage)
-                            )
-                            .is_none(),
+                    d.set == 0 && !bindings.contains_key(&d.binding),
                     "unsupported Weathering descriptor reflection"
                 );
+                bindings.insert(d.binding, d);
+                // This package owns only the two compute recipes. Leave graphics admission
+                // unchanged until it has the shared-slot and array owners it needs.
+                if stage == vk::ShaderStageFlags::COMPUTE {
+                    if let DescKind::Sampler { static_words: Some(words) } = d.kind {
+                        let handle = binder::static_sampler(&self.device, words)
+                            .with_context(|| format!("Weathering {recipe:?} binding {} static sampler", d.binding))?;
+                        out.immutable_samplers.insert((set, d.binding), ImmutableSampler { words, handle });
+                    }
+                }
             }
-            let bindings: Vec<_> = bindings.into_values().collect();
+            let bindings: Vec<_> = bindings.into_values().map(|d| {
+                let mut binding = vk::DescriptorSetLayoutBinding::default()
+                    .binding(d.binding)
+                    .descriptor_count(1)
+                    .descriptor_type(descriptor(&d.kind))
+                    .stage_flags(stage);
+                if let Some(sampler) = out.immutable_samplers.get(&(set, d.binding)) {
+                    binding = binding.immutable_samplers(std::slice::from_ref(&sampler.handle));
+                }
+                binding
+            }).collect();
             out.sets.push(unsafe {
                 self.device.create_descriptor_set_layout(
                     &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
@@ -513,7 +537,7 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
             }?);
             out.stages.push(StageAbi {
                 lowered: lowered.clone(),
-                set: index as u32,
+                set,
                 push_offset: offset,
             });
             let size = lowered
@@ -550,6 +574,14 @@ impl<K: Clone + Eq + std::hash::Hash> PipelineCache<K> {
 }
 
 impl Pipeline {
+    pub(crate) fn has_immutable_sampler(&self, set: u32, binding: u32, words: [u32; 4]) -> bool {
+        self.immutable_samplers.get(&(set, binding)).is_some_and(|s| s.words == words)
+    }
+
+    pub(crate) fn immutable_sampler_count(&self, set: u32) -> u32 {
+        self.immutable_samplers.range((set, 0)..=(set, u32::MAX)).count() as u32
+    }
+
     pub(crate) fn on_device(&self, device: &Device) -> bool {
         self.device.handle() == device.handle()
     }
@@ -594,5 +626,67 @@ fn one(
             }
             Err(error).context("create Weathering pipeline")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::weathering_compute::join_stages;
+    use super::*;
+    use crate::startup_reader_draws::{SlotKey, Table};
+    use crate::startup_sv_pixel_binding::binder::PassUserData;
+    use sv_shader::{BindingDetail, Comp, Descriptor, ImageDim, PushField, PushLayout, ResourcePath, WaveModel};
+
+    #[test]
+    fn weathering_refuses_missing_sampler_before_submit() {
+        // CS 5-3145: the mounted stage uses table 0 at USER[0] and table 1 at USER[2]
+        // (native linker layout 00 02 ff ff ff ff ff 00 ff 00 ff 00). Reduce the
+        // reflection to one descriptor from each side record and the two literal samplers.
+        let descriptor = |binding, kind, source| Descriptor {
+            set: 0, binding, kind, source, writable: false, detail: BindingDetail::Single,
+        };
+        let sampler = |binding, filter| {
+            descriptor(binding, DescKind::Sampler {
+                static_words: Some([0, 16_773_120, filter, 0]),
+            }, ResourcePath { user_sgpr: u16::MAX, chain: vec![(u32::MAX, false)], byte: 0, dynamic: false })
+        };
+        let lowered = Lowered {
+            stage: Stage::Compute,
+            key: StageKey { family: 5, ordinal: 3145 },
+            spirv: Vec::new(),
+            workgroup: Some([8, 8, 1]),
+            wave: WaveModel::Workgroup,
+            required_subgroup_size: None,
+            descriptors: vec![
+                descriptor(1, DescKind::StorageBuffer, ResourcePath::user(0, 0x180)),
+                descriptor(2, DescKind::SampledImage { dim: ImageDim::D2, arrayed: false, ms: false, comp: Comp::Float }, ResourcePath::user(2, 0x40)),
+                sampler(12, 173_015_040),
+                sampler(13, 83_886_080),
+            ],
+            push: PushLayout { dwords: 4, fields: vec![PushField { name: "user".into(), at: 0, dwords: 4 }] },
+            vertex_inputs: vec![], vertex_fetches: vec![], inputs: vec![], outputs: vec![],
+            uses_lds_dwords: 0, fingerprint: 0, notes: vec![], single_sample_contract: false,
+            requires_fragment_quad_control: false,
+        };
+        // Exercise the real join (the gate before recording), with no Vulkan entry points.
+        // The metadata-only Pipeline cannot run its Vulkan destructor.
+        let pipeline = std::mem::ManuallyDrop::new(Pipeline {
+            device: unsafe { Device::load_with(|_| std::ptr::null(), vk::Device::null()) },
+            recipe: Recipe::Accumulate,
+            pipeline: vk::Pipeline::null(), layout: vk::PipelineLayout::null(), sets: vec![],
+            stages: vec![StageAbi { lowered: Arc::new(lowered), set: 0, push_offset: 0 }],
+            immutable_samplers: BTreeMap::new(),
+        });
+        let user = PassUserData { tables: [Some(0), Some(2), None, None], ..Default::default() };
+        // Fields/classes match side records 0 and 5, respectively. Context slot numbers
+        // are sentinels here: join admission doesn't dereference a context.
+        let keys = [
+            SlotKey { stage: 0, table: Table::A, slot: 13, dword: 0x180 / 8 },
+            SlotKey { stage: 1, table: Table::B, slot: 19, dword: 0x40 / 8 },
+        ];
+        let error = join_stages(&pipeline, &[vk::ShaderStageFlags::COMPUTE], &user, &keys)
+            .err().expect("an incomplete plan must not reach recording").to_string();
+        assert!(error.contains("binding 12") && error.contains("binding 13") && error.contains("static sampler"),
+            "refusal must identify both missing static samplers by shader binding: {error}");
     }
 }

@@ -52,7 +52,7 @@ pub(crate) enum ShaderOrigin {
 
 impl ShaderOrigin {
     pub(crate) fn single_sample_contract(&self) -> bool {
-        matches!(self, ShaderOrigin::SvShader(lowered) if lowered.single_sample_contract)
+        matches!(self, ShaderOrigin::SvShader(lowered) if lowered.single_sample_contract || lowered.requires_fragment_pixel_interlock())
     }
 }
 
@@ -175,10 +175,32 @@ pub(crate) fn lower_pass_stage_with_features(
 
 /// Final check on the logical device that will own the module.
 pub(crate) fn check_enabled_features(lowered: &Lowered, enabled: EnabledShaderFeatures) -> Result<()> {
+    if lowered.requires_fragment_pixel_interlock() {
+        enabled.check_fragment_pixel_interlock()?;
+    }
+    if lowered.requires_explicit_gather_lod() {
+        enabled.check_explicit_gather_lod()?;
+        // Unlike a device feature, this also needs a format query for the actual bound image.
+        anyhow::bail!("{}: runtime-LOD gather needs a bound-image TextureLODGatherFormatPropertiesAMD proof", lowered.key);
+    }
     ensure!(
         !lowered.requires_fragment_quad_control || enabled.fragment_quad_control(),
         "sv-shader fragment module needs enabled quad control and maximal reconvergence"
     );
+    // OpCapability instructions precede every other instruction in a SPIR-V module.
+    // RuntimeDescriptorArray and SampledImageArrayNonUniformIndexing are separate
+    // Vulkan feature bits; the latter also governs arrays of standalone samplers.
+    for words in lowered.spirv.get(5..).unwrap_or_default().chunks_exact(2) {
+        if words[0] != ((2 << 16) | 17) {
+            break;
+        }
+        match words[1] {
+            5302 => ensure!(enabled.runtime_descriptor_array(), "{} needs enabled runtimeDescriptorArray", lowered.key),
+            5307 => ensure!(enabled.sampled_image_array_non_uniform_indexing(),
+                "{} needs enabled shaderSampledImageArrayNonUniformIndexing", lowered.key),
+            _ => {}
+        }
+    }
     Ok(())
 }
 
