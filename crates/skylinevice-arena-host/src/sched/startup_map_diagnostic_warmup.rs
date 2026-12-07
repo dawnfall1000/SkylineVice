@@ -11,7 +11,6 @@ use anyhow::{Context, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};
 
-const LEGACY_IM_EFFECT: usize = 0x0e7c_b868;
 const TECHNIQUE: &str = "default_pos_cpv";
 
 struct DiagnosticWarmup {
@@ -32,7 +31,13 @@ static DIAGNOSTIC_WARMUP: Mutex<Option<DiagnosticWarmup>> = Mutex::new(None);
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_map_diagnostic(image: *const u8) -> u32 {
     effect_bridge_result("startup map diagnostic warmup", || {
         ensure!(!image.is_null(), "missing guarded map image");
-        if unsafe { image.add(LEGACY_IM_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe {
+            image
+                .add(sv_core::sym!("RetailEarlyImEffectOwner") + 0x10000)
+                .cast::<usize>()
+                .read_unaligned()
+        } != 0
+        {
             return Ok(0);
         }
 

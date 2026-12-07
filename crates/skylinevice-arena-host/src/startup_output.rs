@@ -349,15 +349,15 @@ pub(crate) fn with_effect_owner<T>(
 
 
 
-const POST_DEFAULT_CPU_TABLES: [(usize, usize); 7] = [
-    (0x0c04_21b0, 0x280),
-    (0x0c04_2430, 0x154),
-    (0x0c04_2590, 0x6a4),
-    (0x0c04_2c40, 0x27ec),
-    (0x0c04_5430, 0xcd0),
-    (0x0c04_6100, 0x3c),
-    (0x0c04_6834, 0x140),
-];
+static POST_DEFAULT_CPU_TABLES: std::sync::LazyLock<[(usize, usize); 7]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("RetailFrameBitZeroConstantSource") + 0x10000, 0x280),
+    (sv_core::sym!("RetailFrameCameraBasisConstants") + 0x10000, 0x154),
+    (sv_core::sym!("RetailFrameCameraProjectionConstants") + 0x10000, 0x6a4),
+    (sv_core::sym!("RetailFrameEarlySemanticConstants") + 0x10000, 0x27ec),
+    (sv_core::sym!("RetailPostDefaultCpuTableTail") + 0x10000, 0xcd0),
+    (sv_core::sym!("RetailFramePostSemanticConstants") + 0x10000, 0x3c),
+    (sv_core::sym!("RetailPostDefaultSecondRootInitializerBytes") + 0x10000, 0x140),
+]);
 
 
 /// # Safety
@@ -376,24 +376,24 @@ pub unsafe extern "sysv64" fn skylinevice_create_post_default_roots(
             "unsupported title TLS state for post-default CPU initialization"
         );
         for rva in [
-            0x0e76_8020,
-            0x0e76_8028,
-            0x0e76_8030,
-            0x0e76_8038,
-            0x0c04_6980,
-            0x0c04_6988,
-            0x0c04_6990,
-            0x0a3f_9cc0,
-            0x0a3f_9cd0,
-            0x0a3f_9cd8,
-            0x0a3f_9d68,
+            sv_core::sym!("RetailPostDefaultCallbackSlot0") + 0x10000,
+            sv_core::sym!("RetailPostDefaultCallbackSlot1") + 0x10000,
+            sv_core::sym!("RetailPostDefaultCallbackSlot2") + 0x10000,
+            sv_core::sym!("RetailPostDefaultCallbackSlot3") + 0x10000,
+            sv_core::sym!("RetailFirstPostDefaultRootSlot") + 0x10000,
+            sv_core::sym!("RetailSecondPostDefaultRootSlot") + 0x10000,
+            sv_core::sym!("RetailThirdPostDefaultRootSlot") + 0x10000,
+            sv_core::sym!("ThirdFinishWeakCell") + 0x10000,
+            sv_core::sym!("RetailPostCameraFirstWeakCell") + 0x10000,
+            sv_core::sym!("RetailPostCameraSecondWeakCell") + 0x10000,
+            sv_core::sym!("RetailFrameConstantsWeakCell") + 0x10000,
         ] {
             ensure!(
                 unsafe { image.add(rva).cast::<u64>().read_unaligned() } == 0,
                 "noncold post-default root, callback or weak slot at RVA {rva:#x}"
             );
         }
-        for (rva, length) in POST_DEFAULT_CPU_TABLES {
+        for (rva, length) in *POST_DEFAULT_CPU_TABLES {
             let bytes = unsafe { std::slice::from_raw_parts(image.add(rva), length) };
             ensure!(
                 bytes.iter().all(|&byte| byte == 0),
@@ -639,7 +639,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_default_tail(image: *const u8)
 pub unsafe extern "sysv64" fn skylinevice_publish_early_im(image: *const u8) -> bool {
     effect_bridge("early im", || {
         ensure!(
-            unsafe { image.add(0x0e7c_b868).cast::<u64>().read_unaligned() } == 0,
+            unsafe {
+                image
+                    .add(sv_core::sym!("RetailEarlyImEffectOwner") + 0x10000)
+                    .cast::<u64>()
+                    .read_unaligned()
+            } == 0,
             "noncold early im guest owner"
         );
         let (key, readiness, early) = with_effect_owner(|archive, owner| {
@@ -665,7 +670,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_early_im(image: *const u8) -> 
             ensure!(
                 prepared
                     .textures
-                    .view(0x0e3d_1cb8)
+                    .view(sv_core::sym!("RetailWhite2dDefaultViewIndex") as u32)
                     .is_some_and(|id| id.renderer == owner),
                 "early im default view belongs to another renderer"
             );
@@ -723,14 +728,30 @@ pub unsafe extern "sysv64" fn skylinevice_publish_early_im(image: *const u8) -> 
 pub unsafe extern "sysv64" fn skylinevice_publish_im_startup(image: *const u8) -> bool {
     effect_bridge("im startup", || {
         ensure!(
-            unsafe { image.add(0x0e40_2030).read() } == 1,
+            unsafe {
+                image
+                    .add(sv_core::sym!("RetailFxdbCompletionReady") + 0x10000)
+                    .read()
+            } == 1,
             "FXDB CPU owner is not ready"
         );
         for (rva, label) in [
-            (0x0e77_9ee8, "optional image binding"),
-            (0x0e39_3d80, "effect owner"),
-            (0x0e39_3cc8, "position buffer"),
-            (0x0e39_3cd0, "position recipe"),
+            (
+                sv_core::sym!("RetailImOptionalContextImage") + 0x10000,
+                "optional image binding",
+            ),
+            (
+                sv_core::sym!("StartupImEffectOwner") + 0x10000,
+                "effect owner",
+            ),
+            (
+                sv_core::sym!("StartupImPredecessorColdAggregate") + 0x10000,
+                "position buffer",
+            ),
+            (
+                sv_core::sym!("RetailImPositionRecipeIdentity") + 0x10000,
+                "position recipe",
+            ),
         ] {
             ensure!(
                 unsafe { image.add(rva).cast::<u64>().read_unaligned() } == 0,
@@ -1039,7 +1060,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_record_samplers(object
 pub unsafe extern "sysv64" fn skylinevice_prepare_auxiliary_inputs(image: *const u8) -> bool {
     effect_bridge("auxiliary inputs", || {
         ensure!(
-            unsafe { image.add(0x0e40_2030).read() } == 1,
+            unsafe {
+                image
+                    .add(sv_core::sym!("RetailFxdbCompletionReady") + 0x10000)
+                    .read()
+            } == 1,
             "FXDB CPU owner is not ready"
         );
         with_effect_owner(|archive, key| {
@@ -1098,7 +1123,12 @@ pub unsafe extern "sysv64" fn skylinevice_select_auxiliary_samples(image: *const
     let result = catch_unwind(|| -> Result<u8> {
         let adapter = unsafe { image.add((sv_core::sym!("RendererConfiguredAdapterIndex") + 0x10000)).cast::<u32>().read_unaligned() };
         ensure!(adapter == 0, "unmapped auxiliary adapter index {adapter}");
-        for rva in [0x0e3e_1c98, 0x0e3e_1ca0, 0x0e3e_1cd8, 0x0e3e_1ce0] {
+        for rva in [
+            sv_core::sym!("RendererInitialAuxiliaryColorBacking") + 0x10000,
+            sv_core::sym!("RendererInitialAuxiliaryDepthBacking") + 0x10000,
+            sv_core::sym!("RendererInitialAuxiliaryColorView") + 0x10000,
+            sv_core::sym!("RendererInitialAuxiliaryDepthView") + 0x10000,
+        ] {
             ensure!(
                 unsafe { image.add(rva).cast::<u64>().read_unaligned() } == 0,
                 "noncold auxiliary attachment/view at RVA {rva:#x}"
@@ -1307,29 +1337,166 @@ impl DefaultTextureSpec {
 const PRE_AUXILIARY_DEFAULTS: usize = 13;
 
 // Original sampled producers at ELF 01BC4461..01BC4D90 in call order.
-const SAMPLED_DEFAULTS: [DefaultTextureSpec; 21] = [
-    DefaultTextureSpec::new(0x3eb2f795d1a81bc6, 0x0e769ee8, 0x1c, 1, 0xffffffff),
-    DefaultTextureSpec::new(0xe1cf9b4386918fb6, 0x0e769ef8, 0x1c, 1, 0x00ffffff),
-    DefaultTextureSpec::new(0xbe88ee8eeeeec7ec, 0x0e769ef0, 0x1c, 1, 0xff000000),
-    DefaultTextureSpec::new(0xaecce893245d6d52, 0x0e3d1c40, 0x1e, 1, 0xff000000),
-    DefaultTextureSpec::new(0xe3d98a2ede4bcd1a, 0x0e77d1f8, 0x1c, 1, 0x00000000),
-    DefaultTextureSpec::new(0xf244536df586b603, 0x0e3d1c58, 0x1c, 1, 0xff808080),
-    DefaultTextureSpec::new(0xff4c648120288e8f, 0x0e3d1c30, 0x29, 1, 0x00000000),
-    DefaultTextureSpec::new(0xd4af9c313f7add6e, 0x0e3d1c38, 0x29, 1, 0x3f800000),
-    DefaultTextureSpec::new(0xef74b00ad6fc57b0, 0x0e53fcd0, 0x1c, 3, 0xffffffff),
-    DefaultTextureSpec::new(0x086decc6fddafcf4, 0x0e3d1c48, 0x1c, 3, 0xff000000),
-    DefaultTextureSpec::new(0x5e624fcc948443da, 0x0e3d1c50, 0x1c, 3, 0x00000000),
-    DefaultTextureSpec::new(0xd70fa274003fc3d7, 0x0e5401e0, 0x1c, 1, 0xffff8080),
-    DefaultTextureSpec::new(0x20bf3dc790a3970a, 0x0e3d1ca8, 0x29, 1, 0xffffffff),
-    DefaultTextureSpec::new(0xaf9f993ee08c6627, 0x0e3d1c60, 0x1c, 2, 0).dimensions(1, 6),
-    DefaultTextureSpec::new(0x4722e04331187a88, 0x0e3d1c68, 0x1c, 1, 0).dimensions(1, 6),
-    DefaultTextureSpec::new(0x35fc642bfe7369ce, 0x0e3d1c70, 0x1c, 2, 0xffffffff).dimensions(1, 6),
-    DefaultTextureSpec::new(0x640c61a3add8a96e, 0x0e3d1c78, 0x1c, 1, 0xffffffff).dimensions(1, 6),
-    DefaultTextureSpec::new(0x70d31edb5cf82e6c, 0x0e3d1c80, 0x1c, 2, 0xffffffff).dimensions(1, 12),
-    DefaultTextureSpec::new(0xc58c722337700c91, 0x0e3d1c88, 0x1c, 2, 0).dimensions(1, 12),
-    DefaultTextureSpec::new(0x10a8cddbde2712aa, 0x0e3d1c90, 0x1c, 1, 0xffff8080).dimensions(1, 2),
-    DefaultTextureSpec::new(0xfe3f9dad8e7d4205, 0x0e3d1cb0, 0x1d, 0, 0xffffffff).dimensions(256, 1),
-];
+static SAMPLED_DEFAULTS: std::sync::LazyLock<[DefaultTextureSpec; 21]> =
+    std::sync::LazyLock::new(|| {
+        [
+            DefaultTextureSpec::new(
+                0x3eb2f795d1a81bc6,
+                sv_core::sym!("RetailImOptionalContextImage"),
+                0x1c,
+                1,
+                0xffffffff,
+            ),
+            DefaultTextureSpec::new(
+                0xe1cf9b4386918fb6,
+                sv_core::sym!("RetailDefaultWhiteZeroAlpha2dSlot"),
+                0x1c,
+                1,
+                0x00ffffff,
+            ),
+            DefaultTextureSpec::new(
+                0xbe88ee8eeeeec7ec,
+                sv_core::sym!("RetailDefaultBlackOpaque2dSlot"),
+                0x1c,
+                1,
+                0xff000000,
+            ),
+            DefaultTextureSpec::new(
+                0xaecce893245d6d52,
+                sv_core::sym!("RetailDefaultBlackOpaqueUint2dSlot"),
+                0x1e,
+                1,
+                0xff000000,
+            ),
+            DefaultTextureSpec::new(
+                0xe3d98a2ede4bcd1a,
+                sv_core::sym!("RetailDefaultTransparentBlack2dSlot"),
+                0x1c,
+                1,
+                0x00000000,
+            ),
+            DefaultTextureSpec::new(
+                0xf244536df586b603,
+                sv_core::sym!("RetailDefaultGrayOpaque2dSlot"),
+                0x1c,
+                1,
+                0xff808080,
+            ),
+            DefaultTextureSpec::new(
+                0xff4c648120288e8f,
+                sv_core::sym!("RetailDefaultZeroScalar2dSlot"),
+                0x29,
+                1,
+                0x00000000,
+            ),
+            DefaultTextureSpec::new(
+                0xd4af9c313f7add6e,
+                sv_core::sym!("RetailDefaultOneScalar2dSlot"),
+                0x29,
+                1,
+                0x3f800000,
+            ),
+            DefaultTextureSpec::new(
+                0xef74b00ad6fc57b0,
+                sv_core::sym!("RetailDefaultWhite3dSlot"),
+                0x1c,
+                3,
+                0xffffffff,
+            ),
+            DefaultTextureSpec::new(
+                0x086decc6fddafcf4,
+                sv_core::sym!("RetailDefaultBlackOpaque3dSlot"),
+                0x1c,
+                3,
+                0xff000000,
+            ),
+            DefaultTextureSpec::new(
+                0x5e624fcc948443da,
+                sv_core::sym!("RetailDefaultTransparentBlack3dSlot"),
+                0x1c,
+                3,
+                0x00000000,
+            ),
+            DefaultTextureSpec::new(
+                0xd70fa274003fc3d7,
+                sv_core::sym!("RetailDefaultMidRedGreenBlueOne2dSlot"),
+                0x1c,
+                1,
+                0xffff8080,
+            ),
+            DefaultTextureSpec::new(
+                0x20bf3dc790a3970a,
+                sv_core::sym!("RetailDefaultAllOnesScalar2dSlot"),
+                0x29,
+                1,
+                0xffffffff,
+            ),
+            DefaultTextureSpec::new(
+                0xaf9f993ee08c6627,
+                sv_core::sym!("RetailDefaultBlackCubeSlot"),
+                0x1c,
+                2,
+                0,
+            )
+            .dimensions(1, 6),
+            DefaultTextureSpec::new(
+                0x4722e04331187a88,
+                sv_core::sym!("RetailDefaultBlackArray6Slot"),
+                0x1c,
+                1,
+                0,
+            )
+            .dimensions(1, 6),
+            DefaultTextureSpec::new(
+                0x35fc642bfe7369ce,
+                sv_core::sym!("RetailDefaultWhiteCubeSlot"),
+                0x1c,
+                2,
+                0xffffffff,
+            )
+            .dimensions(1, 6),
+            DefaultTextureSpec::new(
+                0x640c61a3add8a96e,
+                sv_core::sym!("RetailDefaultWhiteArray6Slot"),
+                0x1c,
+                1,
+                0xffffffff,
+            )
+            .dimensions(1, 6),
+            DefaultTextureSpec::new(
+                0x70d31edb5cf82e6c,
+                sv_core::sym!("RetailDefaultWhiteCubeArraySlot"),
+                0x1c,
+                2,
+                0xffffffff,
+            )
+            .dimensions(1, 12),
+            DefaultTextureSpec::new(
+                0xc58c722337700c91,
+                sv_core::sym!("RetailDefaultBlackCubeArraySlot"),
+                0x1c,
+                2,
+                0,
+            )
+            .dimensions(1, 12),
+            DefaultTextureSpec::new(
+                0x10a8cddbde2712aa,
+                sv_core::sym!("RetailDefaultBlueArray2Slot"),
+                0x1c,
+                1,
+                0xffff8080,
+            )
+            .dimensions(1, 2),
+            DefaultTextureSpec::new(
+                0xfe3f9dad8e7d4205,
+                sv_core::sym!("RetailDefaultWhiteSrgb1dSlot"),
+                0x1d,
+                0,
+                0xffffffff,
+            )
+            .dimensions(256, 1),
+        ]
+    });
 
 /// # Safety
 /// The descriptor, source record, outgoing stack and image belong to the
@@ -1747,12 +1914,36 @@ pub unsafe extern "sysv64" fn skylinevice_decode_startup_effect_stream(
 pub unsafe extern "sysv64" fn skylinevice_publish_effect_semantics(image: *const u8) -> bool {
     let result = catch_unwind(|| -> Result<()> {
         let cold_ranges = [
-            (0x0e3a_2ae0, 8, "class counters"),
-            (0x0e3b_6af8, 0x80, "numeric registries"),
-            (0x0e3a_2a60, 0x80, "rich registries"),
-            (0x0e3b_6af0, 8, "name-pool cursor"),
-            (0x0e77_9ee8, 8, "im prior resource"),
-            (0x0e40_2030, 1, "renderer effect ready byte"),
+            (
+                sv_core::sym!("RetailSemanticClassCounters") + 0x10000,
+                8,
+                "class counters",
+            ),
+            (
+                sv_core::sym!("FxdbSemanticPrimaryClassTables") + 0x10000,
+                0x80,
+                "numeric registries",
+            ),
+            (
+                sv_core::sym!("RetailSemanticRichPrimaryDescriptors") + 0x10000,
+                0x80,
+                "rich registries",
+            ),
+            (
+                sv_core::sym!("RetailSemanticNamePoolCursor") + 0x10000,
+                8,
+                "name-pool cursor",
+            ),
+            (
+                sv_core::sym!("RetailImOptionalContextImage") + 0x10000,
+                8,
+                "im prior resource",
+            ),
+            (
+                sv_core::sym!("RetailFxdbCompletionReady") + 0x10000,
+                1,
+                "renderer effect ready byte",
+            ),
         ];
         for (rva, size, name) in cold_ranges {
             let bytes = unsafe { std::slice::from_raw_parts(image.wrapping_add(rva), size) };
@@ -1760,7 +1951,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_effect_semantics(image: *const
         }
         let limits = unsafe {
             image
-                .wrapping_add(0x09ca_5ab0)
+                .wrapping_add(sv_core::sym!("RetailSemanticClassCountLimits") + 0x10000)
                 .cast::<[u16; 4]>()
                 .read_unaligned()
         };
@@ -2107,9 +2298,13 @@ impl StartupFirstFrame {
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let (lock, unlock, ring_lock) = unsafe { frame_ring_lock(image) };
         unsafe { lock(ring_lock) };
-        let frame_matches = word(0x0e7c_b964) == submitted.key().epoch()
-            && word(0x0e7c_b968) == self.output_slot
-            && word(0x0e7c_b96c) == self.output_count;
+        let frame_matches =
+            word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000)
+                == submitted.key().epoch()
+                && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000)
+                    == self.output_slot
+                && word(sv_core::sym!("OutputInitializeFramePublicationImageOperand17") + 0x10000)
+                    == self.output_count;
         if frame_matches {
             let next_slot = (self.output_slot + 1) % self.output_count;
             let next_epoch = submitted.key().epoch().wrapping_add(1);
@@ -2123,7 +2318,7 @@ impl StartupFirstFrame {
         ensure!(frame_matches, "title epoch or output slot changed before frame advance");
         if trace_renderer_frame(submitted.key().epoch()) {
             eprintln!("SkylineVice retained native completion {submitted:?}; advanced title epoch to {} and slot to {}/{}",
-                word(0x0e7c_b964), word(0x0e7c_b968), self.output_count);
+                word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000), word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000), self.output_count);
         }
         Ok(releases)
     }
@@ -2139,13 +2334,13 @@ pub unsafe extern "sysv64" fn skylinevice_flush_scheduler_handoff(
 ) -> bool {
     effect_bridge("scheduler renderer handoff", || {
         ensure!(legacy_context == 0, "scheduler still has a legacy renderer context");
-        ensure!(unsafe { image.add(0x0e6c_6f90) }.addr() == scheduler,
+        ensure!(unsafe { image.add(sv_core::sym!("g_retailBootstrapSchedulerThreadRecord") + 0x10000) }.addr() == scheduler,
             "unexpected scheduler thread record");
         WORKER_CONTEXT.with_borrow_mut(|context| {
             let (owner, _) = context.binding.context("scheduler has no native renderer on this thread")?;
             context.slot.cpu_state(owner)?;
             let frame = context.first_frame.as_mut().context("scheduler has no recording owner")?;
-            ensure!(unsafe { image.add(0x0e6c_70a8).cast::<usize>().read_unaligned() } == frame.timing_owner.get(),
+            ensure!(unsafe { image.add(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000).cast::<usize>().read_unaligned() } == frame.timing_owner.get(),
                 "scheduler handoff changed title timing owner");
             frame.flush_scheduler_handoff(owner)?;
             eprintln!("SkylineVice completed native scheduler renderer handoff for {owner:?}");
@@ -2425,40 +2620,40 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
     effect_bridge_result("startup scene target", || {
         // PE RVAs. The stock stores are emitted by the attachment at each site.
         let (index, slots, expected) = match site {
-            0x0424_6f85 => (0, [0x0bf2_a3d0, 0x0bf2_a3e0, 0x0bf2_a3f0], (0x2a, 0x88)),
-            0x0424_71d7 => (1, [0x0bf2_a3d8, 0x0bf2_a3e8, 0x0bf2_a3f8], (0x2a, 0x88)),
-            0x0424_7433 => (2, [0x0bf2_a3b0, 0x0bf2_a3b8, 0x0bf2_a3c0], (0x2a, 0x88)),
-            0x0424_7561 => (3, [0x0bf2_a400, 0x0bf2_a408, 0], (0x56, 0xa8)),
-            0x0424_7865 => (4, [0x0bf1_34f8, 0x0bf1_3500, 0], (0x2a, 0xa8)),
-            0x0424_7a44 => (5, [0x0bf1_34d8, 0x0bf1_34e0, 0], (0x10, 0xa8)),
-            0x0424_7b24 => (6, [0x0bf1_34e8, 0x0bf1_34f0, 0], (0x3d, 0xa8)),
-            0x0424_7bfe => (7, [0x0bf1_3510, 0x0bf1_3518, 0], (0x11, 0xa8)),
-            0x0424_7ce5 => (8, [0x0bf1_3520, 0x0bf1_3528, 0], (0x2a, 0xa8)),
-            0x0424_8217 => (9, [0x0d70_f330, 0x0bf2_a410, 0], (0x3d, 0xa8)),
-            0x0424_82e9 => (10, [0x0bf2_a418, 0x0bf2_a420, 0], (0x2a, 0xa8)),
-            0x0424_7df3 => (11, [0x0bf1_3530, 0x0bf1_3538, 0], (0x3e, 0xa8)),
-            0x0424_83bd => (12, [0x0bf2_a450, 0x0bf2_a458, 0], (0x14, 0x1c8)),
-            0x0424_86aa => (13, [0x0c05_2d08, 0x0bf2_a430, 0], (0x29, 0x88)),
-            0x0424_88b7 => (14, [0x0bf2_a508, 0x0bf2_a510, 0], (0x14, 0x148)),
-            0x0424_8967 => (15, [0x0bf2_a5e8, 0x0bf2_a5f0, 0], (0x14, 0x48)),
-            0x0424_89e4 => (16, [0x0bf2_a5d8, 0x0bf2_a5e0, 0], (0x29, 0x88)),
-            0x0424_8b38 => (17, [0x0cd5_e250, 0x0bf2_a620, 0], (0, 0xa8)),
-            0x0424_8c19 => (18, [0x0bf2_a628, 0x0bf2_a630, 0], (0, 0xa8)),
-            0x0424_947d => (19, [0x0bf2_a470, 0x0bf2_a478, 0], (0x10, 0x88)),
-            0x0424_9514 => (20, [0x0bf2_a480, 0x0bf2_a488, 0], (0x29, 0x88)),
-            0x0424_95af => (21, [0x0bf2_a490, 0x0bf2_a498, 0], (0x2a, 0x88)),
-            0x0424_97af => (22, [0x0bf2_a4a0, 0x0bf2_a4a8, 0], (0x3e, 0x88)),
-            0x0424_9998 => (23, [0x0bf2_a4b0, 0x0bf2_a4b8, 0], (0x1f, 0x88)),
-            0x0424_9b67 => (24, [0x0bf2_a4c0, 0x0bf2_a4c8, 0], (0x1f, 0x88)),
-            0x0424_9c29 => (25, [0x0bf2_a4d0, 0x0bf2_a4d8, 0], (0x29, 0x88)),
-            0x0424_9e0a => (26, [0x0bf2_a4e0, 0x0bf2_a4e8, 0], (0x3e, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailStartupHalfResolutionSceneTarget") + 0x10000 => (0, [sv_core::sym!("ArenaAttachGlobal687") + 0x10000, sv_core::sym!("ArenaAttachGlobal688") + 0x10000, sv_core::sym!("ArenaAttachGlobal689") + 0x10000], (0x2a, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailStartupSecondHalfResolutionSceneTarget") + 0x10000 => (1, [sv_core::sym!("ArenaAttachGlobal694") + 0x10000, sv_core::sym!("ArenaAttachGlobal695") + 0x10000, sv_core::sym!("ArenaAttachGlobal696") + 0x10000], (0x2a, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailStartupThirdHalfResolutionSceneTarget") + 0x10000 => (2, [sv_core::sym!("ArenaAttachGlobal701") + 0x10000, sv_core::sym!("ArenaAttachGlobal702") + 0x10000, sv_core::sym!("ArenaAttachGlobal703") + 0x10000], (0x2a, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailStartupPackedColorTarget") + 0x10000 => (3, [sv_core::sym!("RetailPackedSceneColorPrimary") + 0x10000, sv_core::sym!("RetailPackedSceneColorWritableCompanion") + 0x10000, 0], (0x56, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailStartupNarrowWritableSceneColor") + 0x10000 => (4, [sv_core::sym!("g_retailStartupNarrowWritableSceneColorPrimary") + 0x10000, sv_core::sym!("ArenaAttachGlobal337") + 0x10000, 0], (0x2a, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailStartupSceneFormat10Attachment") + 0x10000 => (5, [sv_core::sym!("g_retailSceneFormat10Primary") + 0x10000, sv_core::sym!("g_retailSceneFormat10WritableView") + 0x10000, 0], (0x10, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneR8UintTarget") + 0x10000 => (6, [sv_core::sym!("g_retailSceneR8UintPrimary") + 0x10000, sv_core::sym!("g_retailSceneR8UintWritableView") + 0x10000, 0], (0x3d, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneRg32UintTarget") + 0x10000 => (7, [sv_core::sym!("g_retailSceneRg32UintPrimary") + 0x10000, sv_core::sym!("g_retailSceneRg32UintWritableView") + 0x10000, 0], (0x11, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneHalfResolutionR32UintTarget") + 0x10000 => (8, [sv_core::sym!("g_retailSceneHalfResolutionR32UintPrimary") + 0x10000, sv_core::sym!("g_retailSceneHalfResolutionR32UintWritableView") + 0x10000, 0], (0x2a, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneSecondR8UintTarget") + 0x10000 => (9, [sv_core::sym!("g_retailSceneSecondR8UintPrimary") + 0x10000, sv_core::sym!("g_retailSceneSecondR8UintWritableView") + 0x10000, 0], (0x3d, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneFullResolutionR32UintTarget") + 0x10000 => (10, [sv_core::sym!("g_retailSceneFullResolutionR32UintPrimary") + 0x10000, sv_core::sym!("g_retailSceneFullResolutionR32UintWritableView") + 0x10000, 0], (0x2a, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneQuarterUintBacking") + 0x10000 => (11, [sv_core::sym!("g_retailSceneQuarterUintPrimary") + 0x10000, sv_core::sym!("g_retailSceneQuarterUintWritableView") + 0x10000, 0], (0x3e, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneSampledDepthTarget") + 0x10000 => (12, [sv_core::sym!("g_retailSceneSampledDepthAttachment") + 0x10000, sv_core::sym!("g_retailSceneSampledDepthShaderView") + 0x10000, 0], (0x14, 0x1c8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneFirstWritableFloatTarget") + 0x10000 => (13, [sv_core::sym!("g_retailSceneFirstWritableFloatBacking") + 0x10000, sv_core::sym!("g_retailSceneFirstWritableFloatView") + 0x10000, 0], (0x29, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneFullResolutionDepthPair") + 0x10000 => (14, [sv_core::sym!("g_retailSceneFullResolutionDepthPrimary") + 0x10000, sv_core::sym!("g_retailSceneFullResolutionDepthCompanion") + 0x10000, 0], (0x14, 0x148)),
+            rva if rva == sv_core::sym!("CreateRetailSceneHalfResolutionDepthPair") + 0x10000 => (15, [sv_core::sym!("g_retailSceneHalfResolutionDepthPrimary") + 0x10000, sv_core::sym!("g_retailSceneHalfResolutionDepthCompanion") + 0x10000, 0], (0x14, 0x48)),
+            rva if rva == sv_core::sym!("CreateRetailSceneSmallWritableFloatTarget") + 0x10000 => (16, [sv_core::sym!("g_retailSceneSmallWritableFloatPrimary") + 0x10000, sv_core::sym!("g_retailSceneSmallWritableFloatCompanion") + 0x10000, 0], (0x29, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailPrimaryColorTarget") + 0x10000 => (17, [sv_core::sym!("g_retailSceneTailPrimaryColorTarget") + 0x10000, sv_core::sym!("g_retailSceneTailPrimaryColorCompanion") + 0x10000, 0], (0, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailSecondColorTarget") + 0x10000 => (18, [sv_core::sym!("g_retailSceneTailSecondColorTarget") + 0x10000, sv_core::sym!("g_retailSceneTailSecondColorCompanion") + 0x10000, 0], (0, 0xa8)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTileWritableTexture") + 0x10000 => (19, [sv_core::sym!("g_retailSceneTileFormat10Primary") + 0x10000, sv_core::sym!("g_retailSceneTileFormat10Companion") + 0x10000, 0], (0x10, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneSecondTileTarget") + 0x10000 => (20, [sv_core::sym!("g_retailSceneSecondTileTarget") + 0x10000, sv_core::sym!("g_retailSceneSecondTileTargetCompanion") + 0x10000, 0], (0x29, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneOptionalTileTarget") + 0x10000 => (21, [sv_core::sym!("g_retailSceneOptionalTileTargetPrimary") + 0x10000, sv_core::sym!("g_retailSceneOptionalTileTargetCompanion") + 0x10000, 0], (0x2a, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailTextureA4A0") + 0x10000 => (22, [sv_core::sym!("g_retailSceneTailTextureA4A0") + 0x10000, sv_core::sym!("g_retailSceneTailTextureA4A0Companion") + 0x10000, 0], (0x3e, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailTextureA4B0") + 0x10000 => (23, [sv_core::sym!("g_retailSceneTailTextureA4B0") + 0x10000, sv_core::sym!("g_retailSceneTailTextureA4B0Companion") + 0x10000, 0], (0x1f, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailTextureA4C0") + 0x10000 => (24, [sv_core::sym!("g_retailSceneTailTextureA4C0") + 0x10000, sv_core::sym!("g_retailSceneTailTextureA4C0Companion") + 0x10000, 0], (0x1f, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailTextureA4D0") + 0x10000 => (25, [sv_core::sym!("g_retailSceneTailTextureA4D0") + 0x10000, sv_core::sym!("g_retailSceneTailTextureA4D0Companion") + 0x10000, 0], (0x29, 0x88)),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailTextureA4E0") + 0x10000 => (26, [sv_core::sym!("g_retailSceneTailTextureA4E0") + 0x10000, sv_core::sym!("g_retailSceneTailTextureA4E0Companion") + 0x10000, 0], (0x3e, 0x88)),
             _ => bail!("unrecognized scene producer {site:#x}"),
         };
         let fields = unsafe { description.read_unaligned() };
         let word = |offset| u16::from_le_bytes([fields[offset], fields[offset + 1]]);
         let clear_input = if expected.0 == 0x14 {
             let [depth, stencil] = unsafe { clear.cast::<[u32; 2]>().read_unaligned() };
-            let expected_stencil = if site == 0x0424_8967 { 0 } else { 7 };
+            let expected_stencil = if site == sv_core::sym!("CreateRetailSceneHalfResolutionDepthPair") + 0x10000 { 0 } else { 7 };
             ensure!([depth, stencil] == [0, expected_stencil], "unexpected paired depth clear at {site:#x}");
             [depth, stencil, 0, 0]
         } else {
@@ -2502,7 +2697,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
             let output = output._output.lock().ok().context("scene output lock poisoned")?;
             Ok(output.generation())
         })?;
-        if site == 0x0424_7561 {
+        if site == sv_core::sym!("CreateRetailStartupPackedColorTarget") + 0x10000 {
             // Format 0x56: CPU view record + native A1R5G5B5 backing and R16_UINT
             // companion. Format, extent, usage and clear come from the engine
             // description above; no shader evidence is needed to realize it.
@@ -2692,7 +2887,10 @@ pub unsafe extern "sysv64" fn skylinevice_bind_regular_footage(
     image: *const u8,
 ) -> u32 {
     effect_bridge_result("regular renderer postfx_footage", || {
-        ensure!(owner == unsafe { image.add(0x0b3e_2320) }, "unexpected footage owner");
+        ensure!(
+            owner == unsafe { image.add(sv_core::sym!("g_retailPostFxFootageOwner") + 0x10000) },
+            "unexpected footage owner"
+        );
         let generation = initial_scene_output_generation()?;
         let mut archive = ARCHIVE_STARTUP
             .lock()
@@ -2816,14 +3014,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_bink_script_effect(image: *con
         if effects.readiness.effect("bink_script_utils").is_none() {
             return Ok(0);
         }
-        let secondary = byte(0x0e7c_baac);
-        let secondary_format = || word(0x0e7c_bb40) as u8;
-        let policy_format = if secondary & byte(0x0e7c_bbb4) != 0 {
+        let secondary = byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000);
+        let secondary_format = || word(sv_core::sym!("RendererConfiguredSecondaryColorFormat") + 0x10000) as u8;
+        let policy_format = if secondary & byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000) != 0 {
             secondary_format()
         } else {
-            let slot = word(0x0e7c_bbac) as usize;
+            let slot = word(sv_core::sym!("RetailBinkPrimaryDisplayPolicyIndex") + 0x10000) as usize;
             ensure!(slot < 4, "invalid Bink primary display policy index");
-            word(0x09e9_07a0 + 40 * slot + 0x20) as u8
+            word(sv_core::sym!("RetailOutputFormatPolicyTable") + 0x10000 + 40 * slot + 0x20) as u8
         };
         let formats = BinkScriptOutputFormats {
             policy_format,
@@ -2878,7 +3076,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_job_im(image: *const u8, calle
             (Arc::clone(&effects.readiness), im.ordinal)
         };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        ensure!(qword(0x0b9d_7d50) == 0 && qword(0x0b9d_7d58) == 0 && qword(0x0b9d_7d60) == 0,
+        ensure!(qword(sv_core::sym!("g_retailModeTwoImEffect") + 0x10000) == 0 && qword(sv_core::sym!("g_retailModeTwoImFirstLegacyMipShell") + 0x10000) == 0 && qword(sv_core::sym!("g_retailModeTwoImSecondLegacyMipShell") + 0x10000) == 0,
             "mode-2 startup im has live legacy owners");
         let mut published = STARTUP_JOB_IM.lock().ok().context("mode-2 owner lock poisoned")?;
         ensure!(published.is_none(), "mode-2 startup im owner is already published");
@@ -2985,13 +3183,13 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_mips(
 ) -> usize {
     effect_bridge_result("startup scene mips", || {
         let (index, levels, option, format, native_format) = match site {
-            0x0424_7622 => (0, 6, 0x10, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32),
-            0x0424_76a9 => (1, 5, 0x10, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32),
-            0x0424_7787 => (2, 5, 0, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32),
+            rva if rva == sv_core::sym!("CreateRetailStartupSceneMipChain") + 0x10000 => (0, 6, 0x10, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32),
+            rva if rva == sv_core::sym!("CreateRetailStartupHalfResolutionMipChain") + 0x10000 => (1, 5, 0x10, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32),
+            rva if rva == sv_core::sym!("CreateRetailStartupHalfResolutionMipChainSibling") + 0x10000 => (2, 5, 0, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32),
             // Engine format 0x36 maps to AGC 0x0D, also identified by the
             // pinned TextureFormat table. Each producer has its own slot.
-            0x0424_79b7 => (3, 5, 0x10, 0x36, vk::Format::R16_SFLOAT),
-            0x0424_79dd => (4, 5, 0x10, 0x36, vk::Format::R16_SFLOAT),
+            rva if rva == sv_core::sym!("CreateRetailStartupSmallFloatMipChain") + 0x10000 => (3, 5, 0x10, 0x36, vk::Format::R16_SFLOAT),
+            rva if rva == sv_core::sym!("CreateRetailStartupSmallFloatMipChainSibling") + 0x10000 => (4, 5, 0x10, 0x36, vk::Format::R16_SFLOAT),
             _ => bail!("unrecognized scene mip producer {site:#x}"),
         };
         let fields = unsafe { description.read_unaligned() };
@@ -3034,7 +3232,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_rw_mips(
         let fields = unsafe { description.read_unaligned() };
         ensure!(usage == 0x88 && fields[4..] == [1, 0, 1, 0x29, 0xff, 0, 2, 0, 0, 0x10],
             "unexpected writable scene mip description {fields:02x?}");
-        let previous = [0x0bf2_a438, 0x0bf2_a440, 0x0bf2_a448]
+        let previous = [sv_core::sym!("g_retailSceneWritableFloatMipBacking") + 0x10000, sv_core::sym!("g_retailSceneWritableFloatMipZero") + 0x10000, sv_core::sym!("g_retailSceneWritableFloatMipOne") + 0x10000]
             .map(|rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() });
         let generation = initial_scene_output_generation()?;
         let mut owner = SCENE_RW_MIPS.lock().ok().context("startup writable scene mip lock poisoned")?;
@@ -3050,7 +3248,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_rw_mips(
             std::ptr::from_ref(&chain.storage_mips()[0]).addr(),
             std::ptr::from_ref(&chain.storage_mips()[1]).addr(),
         ];
-        eprintln!("SkylineVice scene writable mips 0x4248767 {}x{} image {:?}, mip bindings {:?}",
+        eprintln!("SkylineVice scene writable mips {}x{} image {:?}, mip bindings {:?}",
             extent.width, extent.height, chain.image(), chain.storage_mips());
         Ok(std::ptr::from_ref(publication).addr())
     })
@@ -3069,23 +3267,23 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
 ) -> usize {
     effect_bridge_result("startup scene attachment", || {
         let (index, format, expected_usage, option, options) = match site {
-            0x0424_7735 => (0, 0x1a, 0x28, 0, 0),
-            0x0424_77fc => (1, 0x14, 0x48, 2, 1),
-            0x0424_793c => (2, 0x29, 0x28, 3, 0),
-            0x0424_84a0 => (3, 0x14, 0x48, 0, 0),
-            0x0424_8581 => (4, 0x22, 0x28, 0, 0),
-            0x0424_85ff => (5, 0x14, 0x148, 2, 1),
-            0x0424_8d2d => (6, 0x1a, 0xa8, 0x10, 0),
-            0x0424_8dfd => (7, 0x1c, 0x28, 3, 0),
-            0x0424_8f0b => (8, 0x1d, 0x128, 3, 0),
-            0x0424_8f51 => (9, 0x1c, 0x128, 3, 0),
-            0x0424_8f95 => (10, 0x1c, 0x128, 3, 0),
-            0x0424_90ea => (11, 0x0a, 0x28, 0, 0),
-            0x0424_915a => (12, 0x1a, 0x28, 0, 0),
-            0x0424_91be => (13, 0x22, 0x28, 0, 0),
-            0x0424_9224 => (14, 0x1a, 0x28, 0, 0),
-            0x0424_9290 => (15, 0x23, 0x28, 0, 0),
-            0x0424_92f3 => (16, 0x0a, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("ArenaAttachAnchor706") + 0x10000 => (0, 0x1a, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("CreateRetailStartupFullResolutionSceneDepth") + 0x10000 => (1, 0x14, 0x48, 2, 1),
+            rva if rva == sv_core::sym!("CreateRetailStartupFloatSceneAttachment") + 0x10000 => (2, 0x29, 0x28, 3, 0),
+            rva if rva == sv_core::sym!("CreateRetailSceneOptionalDisplayDepth") + 0x10000 => (3, 0x14, 0x48, 0, 0),
+            rva if rva == sv_core::sym!("CreateRetailSceneRg16Attachment") + 0x10000 => (4, 0x22, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("construct_scene_depth_backing") + 0x10000 => (5, 0x14, 0x148, 2, 1),
+            rva if rva == sv_core::sym!("CreateRetailSceneModeSelectedColorTarget") + 0x10000 => (6, 0x1a, 0xa8, 0x10, 0),
+            rva if rva == sv_core::sym!("CreateRetailSceneOutputExtentColorAttachment") + 0x10000 => (7, 0x1c, 0x28, 3, 0),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailColorAttachmentFirst") + 0x10000 => (8, 0x1d, 0x128, 3, 0),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailColorAttachmentSecond") + 0x10000 => (9, 0x1c, 0x128, 3, 0),
+            rva if rva == sv_core::sym!("CreateRetailSceneTailColorAttachmentThird") + 0x10000 => (10, 0x1c, 0x128, 3, 0),
+            rva if rva == sv_core::sym!("CreateRetailScene256SquareFormat0AAttachment") + 0x10000 => (11, 0x0a, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("CreateRetailScene256SquareFormat1AAttachment") + 0x10000 => (12, 0x1a, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("CreateRetailScene256SquareFormat22Attachment") + 0x10000 => (13, 0x22, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("CreateRetailScene64By2Attachment") + 0x10000 => (14, 0x1a, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("CreateRetailScene127By128Attachment") + 0x10000 => (15, 0x23, 0x28, 0, 0),
+            rva if rva == sv_core::sym!("CreateRetailScene64SquareAttachment") + 0x10000 => (16, 0x0a, 0x28, 0, 0),
             _ => bail!("unrecognized scene attachment producer {site:#x}"),
         };
         let fields = unsafe { description.read_unaligned() };
@@ -3149,7 +3347,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_depth_aliases(
     image: *const u8,
 ) -> usize {
     effect_bridge_result("startup scene depth aliases", || {
-        let previous = [0x0d70_abf8, 0x0d67_63e0, 0x0d70_abb8, 0x0bf2_a500]
+        let previous = [sv_core::sym!("g_retailSceneReconstructionDepthSampledAlias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth11Alias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth10Alias") + 0x10000, sv_core::sym!("g_retailSceneReconstructionDepth01Alias") + 0x10000]
             .map(|rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() });
         let generation = initial_scene_output_generation()?;
         let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
@@ -3296,8 +3494,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_target(
 ) -> usize {
     effect_bridge_result("regular renderer attachment", || {
         let (index, kind) = match site {
-            0x0531_7b86 => (0, RegularTargetSite::Color),
-            0x0531_7ece => (1, RegularTargetSite::Depth),
+            rva if rva == sv_core::sym!("CreateRetailRegularCallbackColorTarget") + 0x10000 => {
+                (0, RegularTargetSite::Color)
+            }
+            rva if rva == sv_core::sym!("CreateRetailRegularCallbackDepthTarget") + 0x10000 => {
+                (1, RegularTargetSite::Depth)
+            }
             _ => bail!("unrecognized regular renderer attachment site {site:#x}"),
         };
         let fields = unsafe { description.read_unaligned() };
@@ -3679,7 +3881,11 @@ fn guarded_app_output(image: *const u8) -> Result<AppOutputFacts> {
 pub unsafe extern "sysv64" fn skylinevice_app_primary_extent(image: *const u8) -> u64 {
     let result = catch_unwind(|| -> Result<u64> {
         ensure!(
-            unsafe { image.add(0x0e7c_baac).read() } == 0,
+            unsafe {
+                image
+                    .add(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000)
+                    .read()
+            } == 0,
             "app secondary output is unsupported"
         );
         WORKER_CONTEXT.with_borrow(|context| -> Result<()> {
@@ -3782,10 +3988,23 @@ pub unsafe extern "sysv64" fn skylinevice_validate_app_listeners(
     effect_bridge("app listeners", || {
         guarded_app_output(image)?;
         let address = |rva| image.wrapping_add(rva) as usize;
-        let nodes = [0x0afa_2318, 0x0afa_23c0, 0x0afa_2468, 0x0afb_9020].map(address);
-        let receivers = [0x0afa_22a0, 0x0afa_2348, 0x0afa_23f0, 0x0af1_8880].map(address);
-        let ordinary = address(0x02bb_e030);
-        let final_callback = address(0x02bb_dde0);
+        let nodes = [
+            sv_core::sym!("RetailFirstSettingsListenerNode") + 0x10000,
+            sv_core::sym!("RetailSecondSettingsListenerNode") + 0x10000,
+            sv_core::sym!("RetailThirdSettingsListenerNode") + 0x10000,
+            sv_core::sym!("RetailFourthSettingsListenerNode") + 0x10000,
+        ]
+        .map(address);
+        let receivers = [
+            sv_core::sym!("RetailFirstSettingsListenerReceiver") + 0x10000,
+            sv_core::sym!("RetailSecondSettingsListenerReceiver") + 0x10000,
+            sv_core::sym!("RetailThirdSettingsListenerReceiver") + 0x10000,
+            sv_core::sym!("RetailFourthSettingsListenerReceiver") + 0x10000,
+        ]
+        .map(address);
+        let ordinary = address(sv_core::sym!("CheckRetailSettingsListenerEnable") + 0x10000);
+        let final_callback =
+            address(sv_core::sym!("CheckFourthRetailSettingsListenerEnable") + 0x10000);
         let rows = [
             [receivers[0], ordinary, 0, nodes[1]],
             [receivers[1], ordinary, 0, nodes[2]],
@@ -3830,7 +4049,11 @@ pub unsafe extern "sysv64" fn skylinevice_app_retain_mode(
             output.title_mode
         );
         ensure!(
-            unsafe { image.add(0x0e39_418c).read() } == 1,
+            unsafe {
+                image
+                    .add(sv_core::sym!("RetailAppRetainModeReadyByte") + 0x10000)
+                    .read()
+            } == 1,
             "app mode requires the initialized renderer retain path"
         );
         ensure!(
@@ -3843,9 +4066,11 @@ pub unsafe extern "sysv64" fn skylinevice_app_retain_mode(
         );
         let vtable = unsafe { app.cast::<*const u8>().read_unaligned() };
         ensure!(
-            vtable == image.wrapping_add(0x0a3e_8378)
+            vtable
+                == image
+                    .wrapping_add(sv_core::sym!("ConcreteAppRendererLifecycleVtable") + 0x10000)
                 && unsafe { vtable.add(0x50).cast::<*const u8>().read_unaligned() }
-                    == image.wrapping_add(0x01d3_b6b0),
+                    == image.wrapping_add(sv_core::sym!("GetRetailAppSettingsStorage") + 0x10000),
             "unverified app settings virtual owner"
         );
         crate::startup_quality_live::publish_owner(image, app, output);
@@ -3877,7 +4102,11 @@ pub unsafe extern "sysv64" fn skylinevice_app_sdr_policy(
             "app SDR policy does not match the active Vulkan surface"
         );
         ensure!(
-            unsafe { image.add(0x0e7c_bbb4).read() } == 0,
+            unsafe {
+                image
+                    .add(sv_core::sym!("RendererHdrOutputEnable") + 0x10000)
+                    .read()
+            } == 0,
             "unsupported existing app color-policy transition"
         );
         startup_postfx_lut_bake::publish_sdr_mode(
@@ -3955,7 +4184,11 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
         WORKER_CONTEXT.with_borrow_mut(|context| {
             // The replaced device path establishes the first empty deferred
             // bucket (0851C422–0851C46A) and the title slot count (0851C485).
-            let image = unsafe { copied_config.cast_mut().sub(0x0e7c_b970) };
+            let image = unsafe {
+                copied_config
+                    .cast_mut()
+                    .sub(sv_core::sym!("RendererStartupConfig") + 0x10000)
+            };
             ensure!(config.title_target_count > 0, "missing title output slots");
             unsafe { initialize_frame_publication(image, config.title_target_count) }?;
             let key = context.slot.install(config.worker, title_owner)?;
@@ -4871,15 +5104,15 @@ fn log_begin_decline(epoch: u32, predecessor: Option<FrameGeneration>, reason: &
 /// `image` is the live mapped title and the caller is a title-attached thread.
 unsafe fn sweep_transient_pool_locks(image: *mut u8) -> Result<()> {
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-    let active = qword(0x0e3e_1f28);
+    let active = qword(sv_core::sym!("RetailTransientRendererSlotCount") + 0x10000);
     if active == 0 {
         return Ok(());
     }
     ensure!(
-        active <= qword(0x0e3e_1f30),
+        active <= qword(sv_core::sym!("RetailTransientRendererSlotCapacity") + 0x10000),
         "transient frame sweep: {active} active pools exceed the allocated count"
     );
-    let pools = qword(0x0e3e_1f00) as *mut u8;
+    let pools = qword(sv_core::sym!("WitnessR25WitnessGenG181") + 0x10000) as *mut u8;
     ensure!(!pools.is_null(), "transient frame sweep: missing physical pool array");
     let (lock, unlock, _) = unsafe { frame_ring_lock(image) };
     for slot in 0..active {
@@ -4902,42 +5135,54 @@ unsafe fn begin_owned_frame(
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
     let timing_owner = NonZeroUsize::new(timing_owner).context("missing title frame timing owner")?;
-    ensure!(qword(0x0e6c_70a8) == timing_owner.get(), "frame timing owner changed");
+    ensure!(qword(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) == timing_owner.get(), "frame timing owner changed");
     if regular {
         ensure!(unsafe { regular_frame_admitted(image) }, "regular callback has no title admission");
     }
     ensure!(
-        byte(0x0e7c_bb13) == 0 && byte(0x0e7c_baac) == 0,
+        byte(sv_core::sym!("StartupAuxiliaryClearSelectionMode") + 0x10000) == 0
+            && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0,
         "only the single-output mode-zero frame is admitted"
     );
-    let profile = byte(0x0e76_8040);
-    let latency = byte(0x0e3c_eb40);
+    let profile = byte(sv_core::sym!("RetailFrameProfileEnable") + 0x10000);
+    let latency = byte(sv_core::sym!("RendererFrameInstrumentationEnable") + 0x10000);
     ensure!(profile == 0 && latency == 0,
         "unported frame profiling: E758040={profile:#x}, E3BEB40={latency:#x}, tag={:#x}, mode={:#x}",
-        qword(0x0abb_4020), byte(0x0e3c_e228));
-    let transient_mode = byte(0x0e39_4158);
+        qword(sv_core::sym!("RetailFrameProfilingTag") + 0x10000),
+        byte(sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000)
+    );
+    let transient_mode = byte(sv_core::sym!("RetailTransientRendererMode") + 0x10000);
     ensure!(transient_mode <= 1,
         "unported frame resource lock or transient mode: E384158={transient_mode:#x}, E3D1F28={:#x}, E3D1F00={:#x}",
-        qword(0x0e3e_1f28), qword(0x0e3e_1f00));
+        qword(sv_core::sym!("RetailTransientRendererSlotCount") + 0x10000),
+        qword(sv_core::sym!("WitnessR25WitnessGenG181") + 0x10000)
+    );
     // Mode 1 is stored by the row 252 drain (08530BEA) after every slot was placed
     // (natively, here). The only mode-1 work in the stock begin is the pool-lock
     // sweep at 019893B6..019893FD, reproduced exactly instead of refusing.
     if transient_mode == 1 {
         unsafe { sweep_transient_pool_locks(image)? };
     }
-    let accounting = word(0x0e39_4150);
+    let accounting = word(sv_core::sym!("RendererPackedSubmissionAccounting") + 0x10000);
     ensure!(accounting & 0x00ff_ff00 == 0,
         "unported frame submission accounting: E384150={accounting:#010x}, E6B6668={:#x}",
-        word(0x0e6c_6668));
+        word(sv_core::sym!("RetiredConsoleSubmissionAccounting") + 0x10000)
+    );
     ensure!(
-        byte(0x0e7c_b960) == 0
-            && (0x0e7c_bbbc..0x0e7c_bbc8).step_by(4).all(|rva| word(rva) == 0)
-            && (0x0e7c_bbc8..0x0e7c_bc08).step_by(8).all(|rva| qword(rva) == 0)
-            && qword(0x0e40_1f50) == 0,
+        byte(sv_core::sym!("RendererFrameRecordingReadyByte") + 0x10000) == 0
+            && (sv_core::sym!("RendererContextPublicationZeroField") + 0x10000
+                ..sv_core::sym!("RetailLegacyFrameTimingRecords") + 0x10000)
+                .step_by(4)
+                .all(|rva| word(rva) == 0)
+            && (sv_core::sym!("RetailLegacyFrameTimingRecords") + 0x10000
+                ..sv_core::sym!("RetailLegacyFrameTimingRecordsEnd") + 0x10000)
+                .step_by(8)
+                .all(|rva| qword(rva) == 0)
+            && qword(sv_core::sym!("RendererInitialFrameSetupObject") + 0x10000) == 0,
         "unexpected legacy frame publication"
     );
-    let epoch = word(0x0e7c_b964);
-    let output_slot = word(0x0e7c_b968);
+    let epoch = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000);
+    let output_slot = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000);
     let scissor = unsafe { image.add((sv_core::sym!("OutputBeginOwnedFrameImageOperand18") + 0x10000)).cast::<[u32; 4]>().read_unaligned() };
     ensure!(scissor == [0, 0, 0x3fff, 0x3fff], "unexpected frame scissor seed");
     let scissor = vk::Rect2D {
@@ -4952,8 +5197,8 @@ unsafe fn begin_owned_frame(
             context.post_default.is_some()
                 && context.primary_format == Some(0x1c)
                 && output_slot < output.title_target_count
-                && word(0x0e7c_b96c) == output.title_target_count
-                && [word(0x0e7c_ba84), word(0x0e7c_ba88)] == [output.extent.width, output.extent.height],
+                && word(sv_core::sym!("OutputInitializeFramePublicationImageOperand17") + 0x10000) == output.title_target_count
+                && [word(sv_core::sym!("OutputSkylineviceAppRatioAxisImageOperand12") + 0x10000), word(sv_core::sym!("RendererConfiguredOutputHeight") + 0x10000)] == [output.extent.width, output.extent.height],
             "frame begin is outside the committed startup output state"
         );
         let timer = context.timer.as_mut().context("missing native frame timer")?;
@@ -5079,27 +5324,27 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
             let record = frame.commands.active().context("frame recording was closed")?;
             ensure!(
                 context.binding.is_some_and(|(key, _)| key == frame.owner)
-                    && qword(0x0e6c_70a8) == frame.timing_owner.get()
-                    && word(0x0e7c_b964) == record.key().epoch(),
+                    && qword(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) == frame.timing_owner.get()
+                    && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == record.key().epoch(),
                 "scheduler owner or epoch changed"
             );
             if !clock_helper {
                 ensure!(
-                    qword(0x0a3f_9cc0) == 0 && word(0x0e40_5374) != 0x29a5_ee15,
+                    qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0 && word(sv_core::sym!("RetailFrameProgressMarkerMagic") + 0x10000) != 0x29a5_ee15,
                     "unported frame marker or weak callback is enabled"
                 );
                 // With no transition request the status bit is a stock CPU
                 // publication at 0318CA8F. Even when set, D712 only mutates
                 // transition state for request 4 and always rejoins CA9D.
-                let pair = 0x0e7c_b7a0 + 0x10 * (record.key().epoch() as usize & 1);
+                let pair = sv_core::sym!("WitnessR25WitnessGenG178") + 0x10000 + 0x10 * (record.key().epoch() as usize & 1);
                 ensure!(
-                    word(0x0e7c_b5b0) == 0 && qword(pair) == 0 && qword(pair + 8) == 0,
+                    word(sv_core::sym!("RetailFrameSchedulerTransitionPending") + 0x10000) == 0 && qword(pair) == 0 && qword(pair + 8) == 0,
                     "unported scheduler transition or epoch resource is pending"
                 );
                 return Ok(());
             }
 
-            if byte(0x0af1_8870) != 1 {
+            if byte(sv_core::sym!("RetailFrameSchedulerEnableByte") + 0x10000) != 1 {
                 return Ok(());
             }
             let scheduler_state = unsafe { image.add((sv_core::sym!("OutputSkylineviceValidateFrameSchedulerImageOperand20") + 0x10000)).cast::<[u8; 8]>().read_unaligned() };
@@ -5111,26 +5356,26 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
                 [0, 0, 0, 0, 0, 0, 0, 0]
                 | [0, 1, 1, 1, 0, 0, 0, 0]
                 | [1, 1, 0, 1, 1, 0, 0, 0]);
-            let cleanup = qword(0x0af9_d9f8);
+            let cleanup = qword(sv_core::sym!("RetailFrameSchedulerCleanupRoot") + 0x10000);
             ensure!(
-                byte(0x0afb_9500) != 0
-                    && word(0x0af1_9c50) == 0
+                byte(sv_core::sym!("RetailFrameSchedulerOwnerOnceByte") + 0x10000) != 0
+                    && word(sv_core::sym!("RetailFrameSchedulerPendingRecordCount") + 0x10000) == 0
                     && cpu_only_state
                     && (cleanup == 0 || unsafe {
                         (cleanup as *const u8).add(0x5c).cast::<u32>().read_unaligned() & 1 == 0
                     }),
                 "enabled scheduler has an untranslated state {scheduler_state:02x?}"
             );
-            let source_cell = 0x0c38_34b8;
+            let source_cell = sv_core::sym!("RetailSchedulerSourceRowIndexCell") + 0x10000;
             ensure!(
-                qword(0x0c39_cc28) == image.wrapping_add(source_cell) as usize
-                    && word(0x0e77_f254) & 0x7fff_ffff != 0,
+                qword(sv_core::sym!("RetailFrameSchedulerClockSourceIndexPointer") + 0x10000) == image.wrapping_add(source_cell) as usize
+                    && word(sv_core::sym!("RetailSchedulerStockTscCalibration") + 0x10000) & 0x7fff_ffff != 0,
                 "unverified enabled scheduler clock identity or calibration"
             );
             let source = word(source_cell) as usize;
-            let destination = word(0x0dce_b950) as usize;
+            let destination = word(sv_core::sym!("RetailSchedulerDestinationClockRow") + 0x10000) as usize;
             ensure!(source < 5 && destination < 5, "invalid scheduler timing row");
-            let row = |index| 0x0c39_ca70 + 0x58 * index;
+            let row = |index| sv_core::sym!("RetailSchedulerClockRowTable") + 0x10000 + 0x58 * index;
             ensure!(
                 word(row(source) + 0x18) == 0 && word(row(destination) + 0x18) == 0,
                 "scheduler timing row requests an unported follow-up"
@@ -5154,7 +5399,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_frame_constants(
     effect_bridge("frame constants", || {
         let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
         ensure!(
-            [0x0a3f_9cc0, 0x0a3f_9cd0, 0x0a3f_9cd8, 0x0a3f_9d68]
+            [sv_core::sym!("ThirdFinishWeakCell") + 0x10000, sv_core::sym!("RetailPostCameraFirstWeakCell") + 0x10000, sv_core::sym!("RetailPostCameraSecondWeakCell") + 0x10000, sv_core::sym!("RetailFrameConstantsWeakCell") + 0x10000]
                 .into_iter().all(|rva| qword(rva) == 0),
             "unported frame binding callback is enabled"
         );
@@ -5177,13 +5422,48 @@ pub unsafe extern "sysv64" fn skylinevice_publish_frame_constants(
             ensure!(effects.semantics.lookup(0, 0x6e87_25e4) == Some(root_semantic),
                 "first rotating root semantic changed");
             let rows = [
-                (0, early[3], 0x0c04_21b0, 0x80),
-                (1, early[4], 0x0c04_2430, 0x44),
-                (2, early[5], 0x0c04_2590, 0x154),
-                (8, effects.semantics.lookup(0, 0x8e78_e380), 0x0c04_6100, 0x0c),
-                (11, early[6], 0x0c04_6140, 0x120),
-                (12, effects.semantics.lookup(0, 0x6f5b_f8ab), 0x0c04_66e0, 0x44),
-                (3, early[2], 0x0c04_2c40, 0x7fc),
+                (
+                    0,
+                    early[3],
+                    sv_core::sym!("RetailFrameBitZeroConstantSource") + 0x10000,
+                    0x80,
+                ),
+                (
+                    1,
+                    early[4],
+                    sv_core::sym!("RetailFrameCameraBasisConstants") + 0x10000,
+                    0x44,
+                ),
+                (
+                    2,
+                    early[5],
+                    sv_core::sym!("RetailFrameCameraProjectionConstants") + 0x10000,
+                    0x154,
+                ),
+                (
+                    8,
+                    effects.semantics.lookup(0, 0x8e78_e380),
+                    sv_core::sym!("RetailFramePostSemanticConstants") + 0x10000,
+                    0x0c,
+                ),
+                (
+                    11,
+                    early[6],
+                    sv_core::sym!("RetailCameraProjectionParameterRows") + 0x10000,
+                    0x120,
+                ),
+                (
+                    12,
+                    effects.semantics.lookup(0, 0x6f5b_f8ab),
+                    sv_core::sym!("RetailFrameLateSemanticConstantSource") + 0x10000,
+                    0x44,
+                ),
+                (
+                    3,
+                    early[2],
+                    sv_core::sym!("RetailFrameEarlySemanticConstants") + 0x10000,
+                    0x7fc,
+                ),
             ];
             ensure!([0, 1, 2, 4, 6].into_iter().all(|index| rows[index].1.is_some()),
                 "missing required frame constant semantic");
@@ -5242,21 +5522,22 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_frame_roots(
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         ensure!(
-            [0x0a3f_9c98, 0x0a3f_9cc0, 0x0a3f_9cd0, 0x0a3f_9cd8]
+            [sv_core::sym!("ArenaAttachGlobal934") + 0x10000, sv_core::sym!("ThirdFinishWeakCell") + 0x10000, sv_core::sym!("RetailPostCameraFirstWeakCell") + 0x10000, sv_core::sym!("RetailPostCameraSecondWeakCell") + 0x10000]
                 .into_iter().all(|rva| qword(rva) == 0),
             "unported frame root callback"
         );
         // The stock empty compute tail is retained. Refuse an index for
         // which this native startup owner has not established the CPU span.
         ensure!(
-            word(0x0e6c_6fec) == 0 && word(0x0bf1_2f8c) <= 1,
+            word(sv_core::sym!("DeferredTiledCpuPortalIndex") + 0x10000) == 0
+                && word(sv_core::sym!("QrResourcesRequestSelectorRva") + 0x10000) <= 1,
             "unported frame compute or copy selector"
         );
-        let direct_cell = 0x0e7d_53bc;
-        let scheduler_cell = 0x0e7d_53c0;
+        let direct_cell = sv_core::sym!("Row180PostDepthMode7FrameGlobal46") + 0x10000;
+        let scheduler_cell = sv_core::sym!("g_retailApplicationSecondaryRootSerial") + 0x10000;
         let indirect = unsafe { tls.sub(0xf0).read() } & 6 != 0;
         let serial_cell = if indirect {
-            let selected = qword(0x0e7d_53c8);
+            let selected = qword(sv_core::sym!("g_retailApplicationRootSerialPointer") + 0x10000);
             [direct_cell, scheduler_cell].into_iter()
                 .find(|&cell| image.wrapping_add(cell).addr() == selected)
                 .with_context(|| format!("unverified indirect frame root serial {selected:#x}"))?
@@ -5369,21 +5650,25 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
         // `[BF1A5B8]` flag stored as 1 at 04238D3D, and 04238DFD (scene attachment 7, format 0x1C,
         // usage 0x28) creates and publishes it. The handoff factories (05317B86/05317ECE) are skipped
         // in mode 1, so this published scene color plays the role the handoff color has in mode 0.
-        let mode = byte(0x0e39_4158);
+        let mode = byte(sv_core::sym!("RetailTransientRendererMode") + 0x10000);
         let scene_color = if mode == 1 { Some(mode1_scene_color_target(image, color)?) } else { None };
         ensure!(
             mode == 0 || scene_color.is_some(),
             "regular attachments in transient mode {mode} selected an unsupported color: selected color \
              {color:#x}, depth {depth:#x}, BF1A5B8={:#x}, BF1A5C0={:#x}, BF1A5C8={:#x}, BF1A428={:#x}, E7BBBB4={:#x}",
-            byte(0x0bf2_a5b8), qword(0x0bf2_a5c0), qword(0x0bf2_a5c8), qword(0x0bf2_a428), byte(0x0e7c_bbb4)
+            byte(sv_core::sym!("ArenaAttachGlobal1232") + 0x10000),
+            qword(sv_core::sym!("OutputMode1SceneColorTargetImageOperand24") + 0x10000),
+            qword(sv_core::sym!("g_retailSceneOptionalDisplayDepth") + 0x10000),
+            qword(sv_core::sym!("TemporalReconstructionInputReference08") + 0x10000),
+            byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000)
         );
         ensure!(unsafe { regular_frame_admitted(image) }
-            && byte(0x0bf2_a5b8) == 1
-            && byte(0x0e7c_bbb4) == 0
-            && byte(0x0e7c_baac) == 0
+            && byte(sv_core::sym!("ArenaAttachGlobal1232") + 0x10000) == 1
+            && byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000) == 0
+            && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
             && mode <= 1
-            && qword(0x0e7c_bb58) == 0
-            && qword(0x0a3f_9cc0) == 0,
+            && qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0
+            && qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0,
             "regular attachments are outside the ordinary output arm");
         let (color_target, depth_target) = match scene_color {
             Some(color_target) => {
@@ -5415,8 +5700,8 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             let recording = frame.commands.active().context("regular recording is inactive")?;
             ensure!(frame.owner == owner
                 && frame.next_frame == Some((recording.key().epoch(), frame.output_slot))
-                && word(0x0e7c_b964) == recording.key().epoch()
-                && word(0x0e7c_b968) == frame.output_slot
+                && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == recording.key().epoch()
+                && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == frame.output_slot
                 && frame.mode == Some(0xbb) && frame.primary.is_none() && frame.regular_pass.is_none(),
                 "regular attachments do not match the admitted title frame");
             let area = vk::Rect2D { offset: vk::Offset2D::default(), extent: facts.extent };
@@ -5478,18 +5763,18 @@ unsafe fn regular_tail_stock_depth(image: *const u8) -> Result<usize> {
     let byte = |rva| unsafe { image.add(rva).read() };
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-    Ok(match byte(0x0e39_4158) {
+    Ok(match byte(sv_core::sym!("RetailTransientRendererMode") + 0x10000) {
         1 => {
-            let same = word(0x0c05_2d18) == word(0x0d70_abb0) && word(0x0cd8_4850) == word(0x0d70_abb4);
-            if same && word(0x0bf2_a638) == 0 && byte(0x0e7c_baac) == 0 {
-                qword(0x0bf2_a428)
+            let same = word(sv_core::sym!("RetailRegularTailFirstDepthExtent") + 0x10000) == word(sv_core::sym!("TransientTransitionSkylinevicePublishSceneTransientHalfPairImageOperand1") + 0x10000) && word(sv_core::sym!("RetailRegularTailSecondDepthExtent") + 0x10000) == word(sv_core::sym!("RetailRegularTailExpectedSecondDepthExtent") + 0x10000);
+            if same && word(sv_core::sym!("RetailRegularTailDepthAliasSelector") + 0x10000) == 0 && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0 {
+                qword(sv_core::sym!("TemporalReconstructionInputReference08") + 0x10000)
             } else {
-                qword(0x0bf2_a5c8)
+                qword(sv_core::sym!("g_retailSceneOptionalDisplayDepth") + 0x10000)
             }
         }
         0 => {
-            let owner = qword(0x0afb_ee10);
-            if word(0x0afb_edf0) == 4 && owner != 0 { qword(owner + 8) } else { 0 }
+            let owner = qword(sv_core::sym!("g_retailRegularCallbackDepthOwner") + 0x10000);
+            if word(sv_core::sym!("g_retailRegularRendererAdmissionState") + 0x10000) == 4 && owner != 0 { qword(owner + 8) } else { 0 }
         }
         mode => bail!("unknown transient renderer mode {mode}"),
     })
@@ -5545,15 +5830,16 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
     ensure!(unsafe { regular_frame_admitted(image) }
-        && byte(0x0e7c_bbb4) == 0
-        && byte(0x0e7c_baac) == 0
-        && qword(0x0e7c_bb58) == 0
-        && qword(0x0a3f_9cc0) == 0,
+        && byte(sv_core::sym!("RendererHdrOutputEnable") + 0x10000) == 0
+        && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
+        && qword(sv_core::sym!("WitnessR36C2WitnessG55") + 0x10000) == 0
+        && qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0,
         "selected-primary regular attachments are outside the SDR primary arm");
     let expected = unsafe { regular_tail_stock_depth(image) }?;
     ensure!(depth == expected,
         "regular tail depth {depth:#x} differs from the stock selection {expected:#x} (mode {})",
-        byte(0x0e39_4158));
+        byte(sv_core::sym!("RetailTransientRendererMode") + 0x10000)
+    );
     let depth_target = regular_tail_depth_owner(depth)?;
     let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
     ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
@@ -5566,8 +5852,8 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
         let recording = frame.commands.active().context("regular recording is inactive")?;
         ensure!(frame.owner == owner
             && frame.next_frame == Some((recording.key().epoch(), frame.output_slot))
-            && word(0x0e7c_b964) == recording.key().epoch()
-            && word(0x0e7c_b968) == frame.output_slot
+            && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == recording.key().epoch()
+            && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == frame.output_slot
             && frame.mode == Some(0xbb) && frame.primary.is_none() && frame.regular_pass.is_none(),
             "selected-primary attachments do not match the admitted title frame");
         let area = vk::Rect2D { offset: vk::Offset2D::default(), extent: facts.extent };
@@ -5614,7 +5900,7 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
         context.slot.set_attachment_extent(owner, Some(Extent::new(area.extent.width, area.extent.height)?), true)?;
         if trace_renderer_frame(recording.key().epoch()) {
             eprintln!("SkylineVice recorded regular selected-primary clear with depth {depth:#x} (mode {}) for {:?}",
-                byte(0x0e39_4158), recording.key());
+                byte(sv_core::sym!("RetailTransientRendererMode") + 0x10000), recording.key());
         }
         Ok(())
     })
@@ -5675,9 +5961,16 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_primary(image: *const 
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let byte = |rva| unsafe { image.add(rva).read() };
         ensure!(
-            unsafe { image.add(0x0a3f_9cc0).cast::<usize>().read_unaligned() } == 0
-                && byte(0x0e7c_bb13) == 0 && byte(0x0e7c_baac) == 0
-                && word(0x0e6c_6fec) == 0 && word(0x0c38_6c44) == 0,
+            unsafe {
+                image
+                    .add(sv_core::sym!("ThirdFinishWeakCell") + 0x10000)
+                    .cast::<usize>()
+                    .read_unaligned()
+            } == 0
+                && byte(sv_core::sym!("StartupAuxiliaryClearSelectionMode") + 0x10000) == 0
+                && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
+                && word(sv_core::sym!("DeferredTiledCpuPortalIndex") + 0x10000) == 0
+                && word(sv_core::sym!("RetailStartupPrimaryPriorOutputAccess") + 0x10000) == 0,
             "unported primary hook, mode or prior output access"
         );
         WORKER_CONTEXT.with_borrow_mut(|context| {
@@ -5691,8 +5984,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_primary(image: *const 
                 frame.owner == owner && frame.primary.is_none() && frame.roots.is_some()
                     && active.key().epoch() == 0 && frame.output_slot == 0
                     && frame.output_count == facts.title_target_count
-                    && [word(0x0e7c_ba84), word(0x0e7c_ba88)] == [facts.extent.width, facts.extent.height]
-                    && byte(0x0e7c_ba94) == 0x1c,
+                    && [
+                        word(
+                            sv_core::sym!("OutputSkylineviceAppRatioAxisImageOperand12") + 0x10000
+                        ),
+                        word(sv_core::sym!("RendererConfiguredOutputHeight") + 0x10000)
+                    ] == [facts.extent.width, facts.extent.height]
+                    && byte(sv_core::sym!("RendererConfiguredPrimaryColorFormat") + 0x10000)
+                        == 0x1c,
                 "primary prepare disagrees with the committed first frame"
             );
             let fixed = context.fixed_defaults.as_ref().context("missing clear write masks")?;
@@ -5738,11 +6037,11 @@ pub unsafe extern "sysv64" fn skylinevice_select_post_primary_camera(
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<()> {
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         ensure!(
-            [0x0a3f_9cc8, 0x0a3f_9cd0, 0x0a3f_9cd8]
+            [sv_core::sym!("ArenaAttachGlobal1411") + 0x10000, sv_core::sym!("RetailPostCameraFirstWeakCell") + 0x10000, sv_core::sym!("RetailPostCameraSecondWeakCell") + 0x10000]
                 .into_iter().all(|rva| qword(rva) == 0),
             "unported post-prepare camera callback"
         );
-        ensure!(unsafe { image.add(0x0e3e_036c).read() } == 1, "camera slots are not ready");
+        ensure!(unsafe { image.add(sv_core::sym!("StartupCameraSlotsInitialized") + 0x10000).read() } == 1, "camera slots are not ready");
         let old_active = NonZeroUsize::new(unsafe { tls.sub(0x20).cast::<usize>().read_unaligned() });
         let alternate = unsafe { tls.sub(0x3f8).read() };
         let local = unsafe { tls.sub(0x144).read() };
@@ -5761,7 +6060,7 @@ pub unsafe extern "sysv64" fn skylinevice_select_post_primary_camera(
             let camera = cameras.prepared.get(index).copied().flatten().context("selected camera unavailable")?;
             ensure!(
                 cameras.active == old_active && cameras.constants.is_some()
-                    && qword(0x0e3e_0370 + index * 8) == camera.get(),
+                    && qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8) == camera.get(),
                 "selected camera disagrees with title slot"
             );
             eprintln!(
@@ -5806,14 +6105,28 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
             _ => anyhow::bail!("unknown camera operation"),
         };
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        let camera_callback = qword(0x0e3e_03e0);
+        let camera_callback =
+            qword(sv_core::sym!("RetailCameraProjectionCallbackPublication") + 0x10000);
         ensure!(
             (mode == 1 || step == CameraStep::Refreshed)
-                && unsafe { image.add(0x0e3e_036c).read() } == 1
-                && qword(0x0a3f_9cc8) == 0
+                && unsafe {
+                    image
+                        .add(sv_core::sym!("StartupCameraSlotsInitialized") + 0x10000)
+                        .read()
+                } == 1
+                && qword(sv_core::sym!("ArenaAttachGlobal1411") + 0x10000) == 0
                 && (camera_callback == 0
-                    || camera_callback == image.wrapping_add(0x0655_c590).addr())
-                && unsafe { image.add(0x0e7c_baac).read() } == 0,
+                    || camera_callback
+                        == image
+                            .wrapping_add(
+                                sv_core::sym!("RetailFullReadyCameraProjectionCallback") + 0x10000
+                            )
+                            .addr())
+                && unsafe {
+                    image
+                        .add(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000)
+                        .read()
+                } == 0,
             "unported camera activation mode or published callback"
         );
         ensure!(
@@ -5830,7 +6143,7 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
             // camera contributes the remaining +1 in the stock selector.
             ensure!(unsafe { tls.sub(0x20).cast::<usize>().read_unaligned() } != 0,
                 "temporary selection requires a published active camera");
-            qword(0x0e3e_0378) as *mut u8
+            qword(sv_core::sym!("StartupCameraSlot1") + 0x10000) as *mut u8
         } else {
             original_camera
         };
@@ -5873,7 +6186,7 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
                         && (regular || frame.worker_defaults.is_some() == prior_step.is_some())
                         && title_old == expected_old && cameras.active == expected_old
                         && cameras.prepared[index] == Some(camera)
-                        && qword(0x0e3e_0370 + index * 8) == camera.get(),
+                        && qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8) == camera.get(),
                     "camera activation disagrees with title slot or frame sequence"
                 );
                 let default = cameras.constants.as_ref().context("missing native camera range")?;
@@ -5990,7 +6303,7 @@ pub unsafe extern "sysv64" fn skylinevice_apply_post_camera_defaults(
     let applied = effect_bridge("post-camera worker defaults", || {
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         ensure!(
-            [0x0a3f_9cc0, 0x0a3f_9cc8, 0x0a3f_9cd0, 0x0a3f_9cd8, 0x0a3f_9d68]
+            [sv_core::sym!("ThirdFinishWeakCell") + 0x10000, sv_core::sym!("ArenaAttachGlobal1411") + 0x10000, sv_core::sym!("RetailPostCameraFirstWeakCell") + 0x10000, sv_core::sym!("RetailPostCameraSecondWeakCell") + 0x10000, sv_core::sym!("RetailFrameConstantsWeakCell") + 0x10000]
                 .into_iter().all(|rva| qword(rva) == 0),
             "unported post-camera defaults or normalization callback"
         );
@@ -6003,9 +6316,13 @@ pub unsafe extern "sysv64" fn skylinevice_apply_post_camera_defaults(
             "unported post-camera normalization selector"
         );
         let value = |rva| unsafe { image.add(rva).cast::<f32>().read_unaligned() };
-        let one = value(0x09c8_a2dc);
+        let one = value(
+            sv_core::sym!("RegularUiSkylinevicePrepareRegularUiOutputImageOperand2") + 0x10000,
+        );
         ensure!(
-            one == 1.0 && value(0x0c04_21bc) == one && value(0x0c04_2438) == 0.0,
+            one == 1.0
+                && value(sv_core::sym!("RetailPostCameraOneConstant") + 0x10000) == one
+                && value(sv_core::sym!("RetailPostCameraZeroConstant") + 0x10000) == 0.0,
             "post-camera normalization needs the source-changing arm"
         );
         WORKER_CONTEXT.with_borrow_mut(|context| {
@@ -6021,8 +6338,8 @@ pub unsafe extern "sysv64" fn skylinevice_apply_post_camera_defaults(
                 frame.owner == owner && active.key().epoch() == 0 && frame.camera.is_some()
                     && frame.primary_prepare_pending && frame.worker_defaults.is_none()
                     && cameras.prepared[0] == Some(camera)
-                    && qword(0x0e3e_0378) == temporary.get()
-                    && unsafe { image.add(0x0e7c_baac).read() } == 0
+                    && qword(sv_core::sym!("StartupCameraSlot1") + 0x10000) == temporary.get()
+                    && unsafe { image.add(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000).read() } == 0
                     && camera.get() == unsafe { tls.sub(0x20).cast::<usize>().read_unaligned() },
                 "post-camera defaults do not match the first prepared frame"
             );
@@ -6048,7 +6365,7 @@ pub unsafe extern "sysv64" fn skylinevice_apply_post_camera_defaults(
             // The second stock write repeats the other pending defaults.
             // Invalidate all thirteen phases for every selector-zero slot.
             for index in 0..15 {
-                let mask = unsafe { image.add(0x0c04_6a00 + index * 4).cast::<u32>() };
+                let mask = unsafe { image.add(sv_core::sym!("OutputSkylinevicePublishFrameConstantsImageOperand21") + 0x10000 + index * 4).cast::<u32>() };
                 unsafe { mask.write_unaligned(mask.read_unaligned() | 0x1fff) };
             }
             pending.dirty |= 1 << 40;
@@ -6105,7 +6422,7 @@ pub unsafe extern "sysv64" fn skylinevice_abort_regular_frame(
             ensure!(frame.owner == owner && frame.timing_owner.get() == timing_owner
                     && title_owner == timing_owner
                     && frame.next_frame == Some((recording.epoch(), frame.output_slot))
-                    && word(0x0e7c_b964) == recording.epoch() && word(0x0e7c_b968) == frame.output_slot,
+                    && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == recording.epoch() && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == frame.output_slot,
                 "regular rollback owner or epoch changed");
             let timer = context.timer.as_mut().context("missing regular frame timer")?;
             let result = frame.abort_recording(recording);
@@ -6121,9 +6438,17 @@ pub unsafe extern "sysv64" fn skylinevice_abort_regular_frame(
 pub unsafe extern "sysv64" fn skylinevice_set_first_frame_mode(image: *const u8) -> bool {
     let applied = effect_bridge("first frame mode", || {
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        ensure!(qword(0x0a3f_9cc0) == 0, "unported post-restore callback");
         ensure!(
-            unsafe { image.add(0x0afb_9500).read() } == 1 && qword(0x0af9_d9f8) == 0,
+            qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0,
+            "unported post-restore callback"
+        );
+        ensure!(
+            unsafe {
+                image
+                    .add(sv_core::sym!("RetailFrameSchedulerOwnerOnceByte") + 0x10000)
+                    .read()
+            } == 1
+                && qword(sv_core::sym!("RetailFrameSchedulerCleanupRoot") + 0x10000) == 0,
             "scheduler tail requires once initialization or cleanup work"
         );
         WORKER_CONTEXT.with_borrow_mut(|context| {
@@ -6167,24 +6492,37 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
         let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
         let store_tick = |value| unsafe { image.add((sv_core::sym!("RetailFrameEndGlobalClockSample") + 0x10000)).cast::<u64>().write_unaligned(value) };
         ensure!(
-            qword(0x0a3f_9cc0) == 0 && byte(0x0afb_9500) == 1
-                && qword(0x0af9_d9f8) == 0 && byte(0x0af1_8870) == 1,
+            qword(sv_core::sym!("ThirdFinishWeakCell") + 0x10000) == 0
+                && byte(sv_core::sym!("RetailFrameSchedulerOwnerOnceByte") + 0x10000) == 1
+                && qword(sv_core::sym!("RetailFrameSchedulerCleanupRoot") + 0x10000) == 0
+                && byte(sv_core::sym!("RetailFrameSchedulerEnableByte") + 0x10000) == 1,
             "scheduler tail or frame-end hook changed"
         );
         ensure!(
-                byte(0x0e7c_bb13) == 0 && byte(0x0e7c_baac) == 0
-                && byte(0x0e7c_b960) == 0 && word(0x0e7c_b964) == 0
-                && word(0x0e7c_b968) == 0,
+            byte(sv_core::sym!("StartupAuxiliaryClearSelectionMode") + 0x10000) == 0
+                && byte(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000) == 0
+                && byte(sv_core::sym!("RendererFrameRecordingReadyByte") + 0x10000) == 0
+                && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == 0
+                && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == 0,
             "first native output diverges from cold guest output state"
         );
         ensure!(
-            qword(0x0e40_1f50) == 0
-                && word(0x0e3c_5298) == u32::MAX && qword(0x0e3c_52a0) == 0
-                && (0x0e7c_bbbc..0x0e7c_bbc8).step_by(4).all(|rva| word(rva) == 0)
-                && (0x0e7c_bbc8..0x0e7c_bc08).step_by(8).all(|rva| qword(rva) == 0),
+            qword(sv_core::sym!("RendererInitialFrameSetupObject") + 0x10000) == 0
+                && word(sv_core::sym!("FrameSlotFreeListHead") + 0x10000) == u32::MAX
+                && qword(sv_core::sym!("FrameSlotFreeListLinks") + 0x10000) == 0
+                && (sv_core::sym!("RendererContextPublicationZeroField") + 0x10000
+                    ..sv_core::sym!("RetailLegacyFrameTimingRecords") + 0x10000)
+                    .step_by(4)
+                    .all(|rva| word(rva) == 0)
+                && (sv_core::sym!("RetailLegacyFrameTimingRecords") + 0x10000
+                    ..sv_core::sym!("RetailLegacyFrameTimingRecordsEnd") + 0x10000)
+                    .step_by(8)
+                    .all(|rva| qword(rva) == 0),
             "legacy timing records require a supported GPU timing path"
         );
-        let scale = TickScale::from_bits(word(0x0e76_8098))?;
+        let scale = TickScale::from_bits(word(
+            sv_core::sym!("RetailFrameEndCalibratedTscScale") + 0x10000,
+        ))?;
         // Stock 0852239A..085226CF, outside the frame-owner borrow.
         unsafe { promote_render_configurations(image)? };
         let releases = WORKER_CONTEXT.with_borrow_mut(|context| {
@@ -6196,7 +6534,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             let cameras = context.camera_preparation.as_ref().context("missing final camera owner")?;
             ensure!(
                 frame.owner == owner && frame.timing_owner.get() == timing_owner
-                    && qword(0x0e6c_70a8) == timing_owner as u64
+                    && qword(sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) == timing_owner as u64
                     && frame.mode == Some(0xc0) && frame.output_slot == 0
                     && recording.key().epoch() == 0 && frame.submission.is_none()
                     && frame.timing_indices == [1, -6, -7]
@@ -6209,9 +6547,9 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             ensure!(context.primary_output.as_ref().is_some_and(|known| Arc::ptr_eq(known, output)),
                 "recorded primary output differs from renderer owner");
             ensure!(
-                frame.output_count == word(0x0e7c_b96c)
-                    && frame.output_count == word(0x0e7c_bac4) && frame.output_count > 0
-                    && byte(0x0e3c_eb40) == 0
+                frame.output_count == word(sv_core::sym!("OutputInitializeFramePublicationImageOperand17") + 0x10000)
+                    && frame.output_count == word(sv_core::sym!("RendererConfiguredTargetCount") + 0x10000) && frame.output_count > 0
+                    && byte(sv_core::sym!("RendererFrameInstrumentationEnable") + 0x10000) == 0
                     && unsafe { stamp_ring_is_native(image) },
                 "unported post-submit instrumentation or console completion is active"
             );
@@ -6240,7 +6578,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
                     defaults.dirty |= 1 << 20;
                 }
             }
-            let smoothers = [0x0e40_1f64, 0x0e40_1f68, 0x0e40_1f6c].map(|rva| f32::from_bits(word(rva)));
+            let smoothers = [sv_core::sym!("RetailFramePacingFirstPhaseSmoother") + 0x10000, sv_core::sym!("RetailFramePacingSecondPhaseSmoother") + 0x10000, sv_core::sym!("RetailFramePacingThirdPhaseSmoother") + 0x10000].map(|rva| f32::from_bits(word(rva)));
             let pending = timer.no_pair.begin_end(scale, second, unsafe { tick() }, smoothers)?;
             let early = pending.early_writes();
             store_tick(early.stamp);
@@ -6248,7 +6586,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
             let late = pending.finish(unsafe { tick() })?;
             let writes = late.writes();
             late.commit();
-            for (rva, value) in [0x0e40_1f64, 0x0e40_1f68, 0x0e40_1f6c].into_iter().zip(writes.phase_smoothers) {
+            for (rva, value) in [sv_core::sym!("RetailFramePacingFirstPhaseSmoother") + 0x10000, sv_core::sym!("RetailFramePacingSecondPhaseSmoother") + 0x10000, sv_core::sym!("RetailFramePacingThirdPhaseSmoother") + 0x10000].into_iter().zip(writes.phase_smoothers) {
                 unsafe { image.add(rva).cast::<f32>().write_unaligned(value) };
             }
             eprintln!("SkylineVice finished no-pair timing for {:?}, worker {prefix:?}, early {early:?}, elapsed {writes:?}",
@@ -6256,13 +6594,13 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_first_frame(
 
             let output_generation = frame.submit_selected_primary(image, false)?;
 
-            let period = word(0x0e3c_e220) as i32;
-            let requested = u32::from(byte(0x0e7c_bb08));
-            ensure!(period > 0 && byte(0x0e3c_e228) != 2, "unsupported pacing input");
+            let period = word(sv_core::sym!("RetailAppPacingIntervalUsec") + 0x10000) as i32;
+            let requested = u32::from(byte(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand30") + 0x10000));
+            ensure!(period > 0 && byte(sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000) != 2, "unsupported pacing input");
             let frequency = (1_000_000.0_f32 / period as f32) as u32;
             ensure!(frequency > 0, "invalid frame pacing frequency");
             ensure!(
-                requested != word(0x0e3c_f2d4) || frequency != word(0x0e3c_f2d8),
+                requested != word(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000) || frequency != word(sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000),
                 "steady pacing requires the post-present epoch owner"
             );
             let rate = if requested == 0xff {

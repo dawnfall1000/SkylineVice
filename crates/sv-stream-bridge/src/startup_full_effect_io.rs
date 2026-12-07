@@ -102,10 +102,13 @@ impl MountedEffectReader {
             "unexpected full FXDB mounted class"
         );
         let image = expected_vtable
-            .checked_sub(0x0A3ECA50)
+            .checked_sub(sv_core::sym!("ArenaAttachGlobal231") + 0x10000)
             .context("invalid retail mount table")?;
         let slot = unsafe { (vtable as *const usize).add(0x58 / 8).read() };
-        ensure!(slot == image + 0x01CB5AD0, "unexpected full FXDB read slot");
+        ensure!(
+            slot == image + sv_core::sym!("ReadMountedFxdbDeviceMember") + 0x10000,
+            "unexpected full FXDB read slot"
+        );
         let read: ReadMember = unsafe { std::mem::transmute(slot) };
         let mut buffer = zeroed_buffer(length)?;
         let destination = buffer.as_mut_ptr();

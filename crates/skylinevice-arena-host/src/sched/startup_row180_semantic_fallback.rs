@@ -10,7 +10,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const BYTES: usize = 0x50;
-const OWNER_RVA: usize = 0x0E68_6050;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const REJECT: u32 = 2;
@@ -96,7 +95,7 @@ fn read<const N: usize>(address: usize) -> Result<[u8; N]> {
 fn owner_cell(image: usize) -> Result<usize> {
     ensure!(image != 0, "missing title image");
     image
-        .checked_add(OWNER_RVA)
+        .checked_add(sv_core::sym!("Row180SemanticFallbackOwner") + 0x10000)
         .context("title owner cell overflow")
 }
 
