@@ -70,6 +70,12 @@ SITES = (
     ("fade_bind_a", sym("UiContextLegacyFrontiersAnchor33"), "e8ca9bf9fb", "call", dict(reg="rdi", callee=sym("UiCompositeSitesSite41"), op=OP_BIND, args="bind_fade", rejoin=sym("UiCompositeSitesSite42"))),
     ("fade_bind_b", sym("UiContextLegacyFrontiersAnchor35"), "e8be9af9fb", "call", dict(reg="rdi", callee=sym("UiCompositeSitesSite41"), op=OP_BIND, args="bind_fade", rejoin=sym("UiCompositeSitesSite44"))),
     ("fade_restore", sym("UiCompositeSitesSite17"), "e8e687f8fb", "call", dict(reg="rdi", callee=sym("PopRendererStateStack"), op=OP_POP, args=None)),
+    # 05210900 non-direct arm (DrawRetailUiVideoLayerRecord): 05210AAF loads TLS-0x28
+    # and tests +0x1222C; set -> inline 0648E6C0 push and 05210B3C, clear -> 05210B64.
+    # Native PEEK_PUSH is the same push; the dirty arm pops at 05210B5D after 051D8D30.
+    ("video_layer_peek", sym("ReadRetailUiVideoLayerDirtyFlag"), "488b80d8ffffff8a882c22010084c90f84a0000000", "video_peek",
+     dict(clean=sym("ResumeRetailUiVideoLayerCleanArm"), dirty=sym("ResumeRetailUiVideoLayerDirtyArm"))),
+    ("video_layer_pop", sym("PopRetailUiVideoLayerTarget"), "e85e9efcfb", "call", dict(reg="rdi", callee=sym("PopRendererStateStack"), op=OP_POP, args=None)),
     # 08C10070 entry: Rust checks the selected target for a live context.
     ("fade_draw", sym("UiCompositeSitesSite18"), "554889e54157", "entry", dict()),
     # Verified null-context frontiers (r66 w2a2). Each window is the first
@@ -174,6 +180,29 @@ def build(base, row, iat):
             t.rel("", SECONDARY_OUTPUT + SHIFT - 1)  # trailing imm8 follows the rel32
             t.emit("01")
             t.rel("e9", extra["dirty"] + SHIFT)
+    elif kind == "video_peek":
+        # RAX is the guest TLS pointer; the window ends with `jz clean`.
+        t.emit("488378d800")  # cmp qword [rax-0x28], 0
+        t.rel("0f85", "stock")
+        t.emit(b"\xbe" + struct.pack("<I", OP_PEEK_PUSH))
+        t.image()
+        t.call("state")
+        t.emit("83f802")
+        t.rel("0f83", "reject")
+        t.emit("89c0")
+        t.keep_result()
+        t.restore()
+        t.emit("85c0")
+        t.rel("0f84", extra["clean"] + SHIFT)
+        t.rel("e9", extra["dirty"] + SHIFT)
+        t.at("stock")
+        t.restore()
+        stock = bytes.fromhex(original)
+        assert stock[-6:-4] == b"\x0f\x84", "video peek window must end with its jz"
+        t.emit(stock[:-6])
+        t.rel("0f84", extra["clean"] + SHIFT)
+        t.resume()
+        return t
     elif kind == "entry":
         _tls_context(t, require_absent=False)
         t.emit("488d9040130000")  # p0 = TLS + 0x1340

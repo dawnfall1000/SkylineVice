@@ -25,6 +25,9 @@ pub(crate) mod transform;
 // === package 12b (composite/fallback; owner: startup_ui_composite.rs) ===
 #[path = "startup_ui_composite.rs"]
 mod composite;
+// UI video layer frame-texture draw (05210900 -> 051D9200 -> 081A8A40).
+#[path = "startup_bink_ui_frame.rs"]
+pub(crate) mod bink_ui_frame;
 pub(crate) use composite::prebuild_fade_pipeline;
 // === end package 12b ===
 // === package 12c (temporary group target + typed surface restore; owner: startup_ui_restore.rs) ===

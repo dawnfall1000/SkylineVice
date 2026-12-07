@@ -214,6 +214,12 @@ fn with_state<T>(work: impl FnOnce(&mut ThreadRenderState) -> Result<T>) -> Resu
     })
 }
 
+/// The native binding the thread's absent legacy context would hold at
+/// `+0x124D0`/`+0x12510` (colour, depth), for draws that target it.
+pub(super) fn bound_target() -> Result<(usize, usize)> {
+    with_state(|state| Ok((state.bound.color, state.bound.depth)))
+}
+
 /// Windows TLS pointer is `TLS + 0x1340`; `TLS-0x28` is the legacy context.
 unsafe fn context_absent(tls: *const u8) -> Result<()> {
     ensure!(!tls.is_null(), "missing title TLS");

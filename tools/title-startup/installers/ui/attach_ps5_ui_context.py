@@ -34,7 +34,10 @@ CHILD_VIEWPORT = b"skylinevice_ordered_sf_child_viewport"
 # === package 12b: composite/fallback null-context owner (attach_ps5_ui_composite.py) ===
 from installers.ui.attach_ps5_ui_composite import (  # noqa: E402
     EXPORTS as COMPOSITE_EXPORTS, OWNED as COMPOSITE_OWNED, install_ui_composite)
-BASE_EXPORTS = (BEGIN, GATE, END) + RESTORE_EXPORTS + COMPOSITE_EXPORTS
+# UI video layer frame-texture quad (attach_ps5_bink_ui_frame.py, ui/startup_bink_ui_frame.rs).
+from installers.ui.attach_ps5_bink_ui_frame import (  # noqa: E402
+    EXPORTS as BINK_UI_FRAME_EXPORTS, install_bink_ui_frame)
+BASE_EXPORTS = (BEGIN, GATE, END) + RESTORE_EXPORTS + COMPOSITE_EXPORTS + BINK_UI_FRAME_EXPORTS
 EXPORTS = BASE_EXPORTS + (CHILD_VIEWPORT,)
 # === end package 12b ===
 
@@ -685,3 +688,5 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         app_retarget(t.site, END_JOIN[1], t.base, b"\xe9")
     # package 12b: null thread render state, HDR composite stop, fade fallback
     install_ui_composite(scene_code, scene_code_rva, export_iat_rva, app_retarget)
+    # 051D8DF5 state cut and 081A8A40 entry; 081A8A40 replaces the former ArenaSite110 guard.
+    install_bink_ui_frame(scene_code, scene_code_rva, export_iat_rva, app_retarget)

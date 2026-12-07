@@ -2390,6 +2390,25 @@ impl StartupCameraBindings {
         default: vk::Buffer,
     ) -> Self {
         let [transform_id, projection_id, default_id] = semantics;
+        let (transforms, projection) = camera_constant_blocks(camera);
+        let dirty_lanes = (1 << (transform_id.value() & 3))
+            | (0x1000 << (projection_id.value() & 3))
+            | (0x1000 << (default_id.value() & 3));
+        Self {
+            step,
+            transforms: (transform_id, transforms),
+            projection: (projection_id, projection),
+            default: (default_id, vk::DescriptorBufferInfo::default().buffer(default).range(0x80)),
+            dirty_lanes,
+            regular_projection: None,
+        }
+    }
+}
+
+/// The camera transform (`0x1D970B17`, 0x80 bytes) and projection
+/// (`0x07487391`, 0x1E0 bytes) constant blocks of the camera `+0x240` span.
+pub(crate) fn camera_constant_blocks(camera: &[u8; 0x1d0]) -> ([u8; 0x80], [u8; 0x1e0]) {
+    {
         let mut transforms = [0; 0x80];
         transforms[..0x40].copy_from_slice(&camera[..0x40]);
         transforms[0x40..].copy_from_slice(&camera[0x100..0x140]);
@@ -2412,17 +2431,7 @@ impl StartupCameraBindings {
         projection[0xe0..0x160].copy_from_slice(&camera[0x140..0x1c0]);
         compose_camera_matrix(&camera[0x40..0xc0], &mut projection[0x160..0x1a0]);
         compose_camera_matrix(&camera[0x140..0x1c0], &mut projection[0x1a0..0x1e0]);
-        let dirty_lanes = (1 << (transform_id.value() & 3))
-            | (0x1000 << (projection_id.value() & 3))
-            | (0x1000 << (default_id.value() & 3));
-        Self {
-            step,
-            transforms: (transform_id, transforms),
-            projection: (projection_id, projection),
-            default: (default_id, vk::DescriptorBufferInfo::default().buffer(default).range(0x80)),
-            dirty_lanes,
-            regular_projection: None,
-        }
+        (transforms, projection)
     }
 }
 
