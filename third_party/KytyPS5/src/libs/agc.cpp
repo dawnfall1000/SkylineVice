@@ -23,7 +23,7 @@
 #include "kernel/pthread.h"
 #include "libs/errno.h"
 #include "libs/libs.h"
-#include "common/svTrace.h"
+#include "trace/svtrace.h"
 
 // SkylineVice render trace: every AGC import records its guest caller while a capture is armed.
 #undef PRINT_NAME
@@ -33,8 +33,14 @@
 		if (PRINT_NAME_ENABLED) {                                                                  \
 			Libs::PrintName(g_library, g_module, __func__);                                        \
 		}                                                                                          \
-		if (SvTrace::On()) {                                                                       \
-			SvTrace::Call(__func__, __builtin_return_address(0), __builtin_frame_address(0));      \
+		if (SvTrace::On(SvTrace::Channel::Agc)) {                                                  \
+			SvTrace::Chain sv_chain;                                                               \
+			SvTrace::CaptureChain(__builtin_return_address(0), __builtin_frame_address(0),         \
+			                      sv_chain);                                                       \
+			SvTrace::SetCurrentCall(SvTrace::Event(SvTrace::Channel::Agc, "agc.call")              \
+			                            .S("fn", __func__)                                         \
+			                            .C(sv_chain)                                               \
+			                            .Commit());                                                \
 		}                                                                                          \
 	} while (false)
 #include "loader/systemContent.h"
@@ -350,8 +356,8 @@ struct CommandBuffer {
 		}
 		auto* ret_ptr = cursor_up;
 		cursor_up += size_dw;
-		if (SvTrace::On()) {
-			SvTrace::Alloc(ret_ptr, size_dw);
+		if (SvTrace::On(SvTrace::Channel::Agc)) {
+			SvTrace::NoteCommandWrite(ret_ptr, size_dw, SvTrace::CurrentCall());
 		}
 		return ret_ptr;
 	}

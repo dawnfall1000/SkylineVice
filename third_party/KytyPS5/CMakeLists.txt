@@ -251,6 +251,8 @@ if(SKYLINEVICE_PKGFS_INCLUDE AND SKYLINEVICE_PKGFS_LIB)
 endif()
 
 file(GLOB kyty_emulator_src CONFIGURE_DEPENDS
+	"${KYTY_SOURCE_DIR}/trace/*.cpp"
+	"${KYTY_SOURCE_DIR}/trace/*.h"
 	"${KYTY_SOURCE_DIR}/libs/*.cpp"
 	"${KYTY_SOURCE_DIR}/libs/*.h"
 	"${KYTY_SOURCE_DIR}/graphics/*.cpp"
