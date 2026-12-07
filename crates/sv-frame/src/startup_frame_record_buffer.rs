@@ -7,7 +7,6 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};
 
-const OWNER_RVA: usize = 0x0b54_6598;
 const MODE: u32 = 2;
 const ROWS: u32 = 0x68;
 const STRIDE: u32 = 0x88;
@@ -28,7 +27,7 @@ unsafe fn matches_owner(image: *const u8, shell: *const u8) -> bool {
         && !shell.is_null()
         && unsafe {
             image
-                .wrapping_add(OWNER_RVA)
+                .wrapping_add(sv_core::sym!("RetailFrameRecordShellOwnerCell") + 0x10000)
                 .cast::<*const u8>()
                 .read_unaligned()
         } == shell

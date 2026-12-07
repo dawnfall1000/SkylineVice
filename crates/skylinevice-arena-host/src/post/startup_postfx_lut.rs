@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 
 const EFFECT_NAME: &str = "postfx_lut";
 const EFFECT_HASH: u32 = 0xcab9_a5fc;
-const RECEIVER: usize = 0x0d70_f3f0;
 const LEGACY_EFFECT: usize = 0x98b0;
 
 const LUT_BAKE_SEMANTICS: [(u8, u32); 3] = [
@@ -85,7 +84,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_lut(
     effect_bridge_result("startup postfx_lut", || {
         ensure!(!image.is_null() && !receiver.is_null(), "missing postfx LUT owner");
         ensure!(
-            unsafe { image.add(RECEIVER).cast::<usize>().read_unaligned() } == receiver.addr(),
+            unsafe { image.add(sv_core::sym!("ArenaAttachGlobal550") + 0x10000).cast::<usize>().read_unaligned() } == receiver.addr(),
             "unexpected postfx LUT receiver"
         );
         if unsafe { receiver.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
