@@ -1,1 +1,2 @@
 *.sh text eol=lf
+tools/title-startup/installers/retail-1.0-symbols.tsv merge=union
