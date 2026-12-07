@@ -7588,6 +7588,12 @@ RetailMapFogLegacyUiMapEffect	global	0x0af0a528	0		tools/title-startup/installer
 RetailFogGpsVertexBankShell	global	0x0af0a548	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4163 (0x0AF1A548 PE RVA); IDA-Names-PS5-Retail.md
 ArenaAttachGlobal508	global	0x0af0ad82	0		tools/title-startup/installers/abi/attach_ps5_arena.py:4136 (0x0AF1AD82 PE RVA)
 OutputSkylineviceValidateFrameSchedulerImageOperand20	global	0x0af92ad8	0		crates/skylinevice-arena-host/src/startup_output.rs:5105 (skylinevice_validate_frame_scheduler explicit image operand)
+RetailSchedulerTimelineMovieControllerCell	global	0x0af92a60	0		ELF 02752E6A; AF08880+8A1C8+18; nullable GFx controller
+RetailSchedulerSecondaryAudioGraphCell	global	0x0cd2af50	0		ELF 02752596; secondary release gate, separate from voice handle
+RetailSchedulerCurrentTimelineDefinitionHolderCell	global	0x0af92ab0	0		ELF 02752495; AF08880+8A178+B8; nullable definition holder
+RetailSchedulerNextTimelineDefinitionHolderCell	global	0x0af92ac0	0		ELF 027524B8; AF08880+8A178+C8; nullable definition holder
+ValidateRetailPendingModeDispatch	site	0x0275217c	9	418a8659a2080084c0	ELF 0275217C; latch requested mode after pending exchange
+ResumeRetailFrameAfterStockScheduler	site	0x0318cac5	9	64488b042500000000	ELF 0318CAC5; frame-helper return chain of the stock scheduler tail
 g_RetailFrameSchedulerCleanupRoot_First	global	0x0af9d9f0	0		crates/sv-prim/src/startup_prim_agcdirect.rs:7 (CLEANUP_CELL_FIRST); IDA-Names-PS5-Retail.md
 PrimAgcdirectCleanupCellSecond	global	0x0af9d9f8	0		crates/sv-prim/src/startup_prim_agcdirect.rs:8 (CLEANUP_CELL_SECOND)
 MenuWitnessR56MenuN5Operand0AFAA0C0	global	0x0afaa0c0	0		tools/boot/r56-menu-n5.json: MASM PE RVA 0xafba0c0

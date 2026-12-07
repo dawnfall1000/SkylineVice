@@ -5332,6 +5332,8 @@ unsafe fn begin_owned_frame(
 }
 
 
+mod scheduler;
+
 /// # Safety
 /// The byte-verified shims call this from the staged outer frame, before the
 /// stock scheduler branch and again immediately before its second helper.
@@ -5372,25 +5374,19 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
             if byte(sv_core::sym!("RetailFrameSchedulerEnableByte") + 0x10000) != 1 {
                 return Ok(());
             }
-            let scheduler_state = unsafe { image.add((sv_core::sym!("OutputSkylineviceValidateFrameSchedulerImageOperand20") + 0x10000)).cast::<[u8; 8]>().read_unaligned() };
-            // The observed 0-to-1 request runs only the stock CPU stores at
-            // ELF 02752330/027523A0 before returning to the calibrated clock.
-            // Admit its resulting steady state as well. Other requests can
-            // enter the hardware resource paths and stay guarded.
-            let cpu_only_state = matches!(scheduler_state,
-                [0, 0, 0, 0, 0, 0, 0, 0]
-                | [0, 1, 1, 1, 0, 0, 0, 0]
-                | [1, 1, 0, 1, 1, 0, 0, 0]);
+            let scheduler_state = unsafe { scheduler::read_mode(image) };
             let cleanup = qword(sv_core::sym!("RetailFrameSchedulerCleanupRoot") + 0x10000);
             ensure!(
                 byte(sv_core::sym!("RetailFrameSchedulerOwnerOnceByte") + 0x10000) != 0
                     && word(sv_core::sym!("RetailFrameSchedulerPendingRecordCount") + 0x10000) == 0
-                    && cpu_only_state
                     && (cleanup == 0 || unsafe {
                         (cleanup as *const u8).add(0x5c).cast::<u32>().read_unaligned() & 1 == 0
                     }),
                 "enabled scheduler has an untranslated state {scheduler_state:02x?}"
             );
+            // Preflight without consuming the request. The dispatch detour
+            // checks the actual byte selected after the stock exchange again.
+            unsafe { scheduler::validate_mode(image, scheduler_state, false) }?;
             let source_cell = sv_core::sym!("RetailSchedulerSourceRowIndexCell") + 0x10000;
             ensure!(
                 qword(sv_core::sym!("RetailFrameSchedulerClockSourceIndexPointer") + 0x10000) == image.wrapping_add(source_cell) as usize

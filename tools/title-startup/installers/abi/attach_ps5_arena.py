@@ -163,6 +163,7 @@ from installers.post.attach_ps5_row179_postfx_history import EXPORTS as ROW179_P
 from installers.post.attach_ps5_row179_sweep import GROUP_EXPORTS as ROW179_SWEEP_EXPORTS, install_row179_sweep
 from installers.post.attach_ps5_row179_taa import EXPORTS as ROW179_TAA, install_row179_taa
 from installers.sched.attach_ps5_row188_189 import EXPORTS as ROW188_189, _Thunk, install_row188_189
+from installers.sched import attach_ps5_scheduler_mode as scheduler_mode
 from installers.sched.attach_ps5_row189_resources import EXPORTS as ROW189_RESOURCES, install_row189_resources
 from installers.effects.attach_ps5_trail_geometry import EXPORTS as TRAIL_GEOMETRY, install_trail_intersect_geometry
 from installers.post.attach_ps5_regular_decoration import install_regular_decoration_frontiers
@@ -713,6 +714,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (SF_SURFACE_FILL,)  # r66 solid surface fill 08D05150; append only
         + SAMPLER_OWNER_EXPORTS  # r77 claiming 0394D3F0 owner; append only
         + SHADER_INSTANCE  # r77 drawable shader-instance effect + view guard; append only
+        + (scheduler_mode.EXPORT,)
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -4587,6 +4589,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
 
     def export_iat_rva(name):
         return va + iat + 8 * names.index(name)
+
+    scheduler_mode.install(scene_code, scene_code_rva, export_iat_rva(scheduler_mode.EXPORT),
+                           read_instructions, app_retarget)
 
     # The ordered UI renderer has an actual viewport descriptor and no legacy
     # GPU context. Keep the CPU clipping setup and its later stock predicates.
