@@ -250,7 +250,7 @@ class Census:
             val = int.from_bytes(data, 'little')
             if val and is_code(val):
                 return val, 'ELF pointer table'
-        if ida_fixup.get_fixup(slot) is not None:
+        if ida_fixup.exists_fixup(slot):  # IDA 9.x: get_fixup(fd, source) fills a fixup_data_t
             val = B.get_qword(slot)
             if val and is_code(val):
                 return val, 'IDA fixup'

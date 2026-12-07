@@ -137,3 +137,31 @@ function(skylinevice_add_fixed_host_arena_bridge)
 endfunction()
 
 cmake_language(DEFER CALL skylinevice_add_fixed_host_arena_bridge)
+
+function(skylinevice_add_reserve_no_overwrite_bridge)
+    set(memory "core/libs/prx/libkernel/DirectMemory/DirectMemory.cpp")
+    set(overlay "${CMAKE_BINARY_DIR}/skylinevice-provider-src")
+    set(scratch "${overlay}/reserve-patch-input")
+    set(patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/reserve-fixed-no-overwrite-anyps5.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
+
+    configure_file("${CMAKE_SOURCE_DIR}/${memory}" "${scratch}/${memory}" COPYONLY)
+    find_package(Git REQUIRED)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${overlay}"
+            "${GIT_EXECUTABLE}" apply --no-index "${patch}"
+        WORKING_DIRECTORY "${scratch}"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+    configure_file("${scratch}/${memory}" "${overlay}/${memory}" COPYONLY)
+    get_target_property(sources libkernel SOURCES)
+    list(FIND sources "${CMAKE_SOURCE_DIR}/${memory}" memory_index)
+    if(memory_index LESS 0)
+        message(FATAL_ERROR "AnyPS5 libkernel DirectMemory source layout changed")
+    endif()
+    list(REMOVE_AT sources ${memory_index})
+    list(INSERT sources ${memory_index} "${overlay}/${memory}")
+    set_property(TARGET libkernel PROPERTY SOURCES "${sources}")
+endfunction()
+
+cmake_language(DEFER CALL skylinevice_add_reserve_no_overwrite_bridge)

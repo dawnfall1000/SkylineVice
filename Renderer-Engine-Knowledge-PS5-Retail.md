@@ -14,6 +14,17 @@ Executable addresses are PS5 ELF virtual addresses. Offsets written as `+0x…` 
 - [Text, UI, and movies](#text-ui-and-movies)
 - [Mounted data and texture streaming](#mounted-data-and-texture-streaming)
 - [Temporal reconstruction and output sizing](#temporal-reconstruction-and-output-sizing)
+- [Regular frame admission and frame modes](#regular-frame-admission-and-frame-modes)
+- [Effect registry and fixed-name effect lookups](#effect-registry-and-fixed-name-effect-lookups)
+- [Descriptor pools and resource primitives](#descriptor-pools-and-resource-primitives)
+- [Row-181 world callback and water](#row-181-world-callback-and-water)
+- [Shadow depth copy](#shadow-depth-copy)
+- [Shader program patterns on the menu path](#shader-program-patterns-on-the-menu-path)
+- [Input and title audio](#input-and-title-audio)
+- [First-boot flow and menu admission](#first-boot-flow-and-menu-admission)
+- [UI draw path to the UI root](#ui-draw-path-to-the-ui-root)
+- [Draw resource binding and pass slot tables](#draw-resource-binding-and-pass-slot-tables)
+- [Row 180 G5 buffers, row 189 bank ring, and the alias camera](#row-180-g5-buffers-row-189-bank-ring-and-the-alias-camera)
 - [Detailed engine reference tables](#detailed-engine-reference-tables)
 
 ## Startup, render heaps, and state
@@ -169,6 +180,134 @@ The frame producer `0x03837D00` builds the engine record and calls the active ob
 Scene D32 depth view `0x0BF1A428` reaches input `+0x08`. RG16F motion attachment `0x0D6FABE0` reaches `+0x28` and has a same-backing sampled view at `0x0BF031A0`. `taa_utilities` binds both at `0x03839DEB/0x03839F0E` and records compute at `0x0383A412`. A separate geometry path binds motion as color slot 7. A single-motion-attachment branch records a three-vertex draw at `0x0120C39D`. These bindings establish independent depth and motion roles, with motion units and jitter conventions still unresolved.
 
 PSML selects RGBA16F output owner `+0x150` via `+0x88` when populated, otherwise `+0x58`. The returned record group comes from `+0x58/+0x70`. On an unequal-size branch, the subsequent draw binds `+0x70/+0x88` at `0x062E765D` and records at `0x062E7883`. The conditional draw and returned-record provenance follow separate paths when the third backing is selected. Camera, attachment and output extents remain separate throughout reconstruction.
+
+## Regular frame admission and frame modes
+
+`0x0113C930` calls `0x000B55E0`, which runs the regular post-admission work. Its enabled path requires both bytes `0x0C62B9EE` (written at `0x064D896D`) and `0x0C59FDE0` (written at `0x064D8421`) to equal 1. The path at `0x000B561C` clears both flags, copies a `0x44`-byte block into `0x0C59FE30` and continues at `0x000B83A8` when no emitters are registered. The menu emitter count read at `0x000B5631` is zero in the examined static samples; a nonzero count is not yet observed.
+
+The regular attachment path has two modes. Mode 0 holds until the first row-252 drain. Every later regular frame runs in mode 1, which records a primary preclear and selects color and depth independently. The regular owner's retire path releases its records before the stock destructor runs.
+
+## Effect registry and fixed-name effect lookups
+
+`0x03948FC0` is the registered-effect lookup and `0x03948E30` the by-name wrapper. A miss formats a message at `0x039491F9` and traps with INT 41 at `0x039491FE`. Across the ELF, 174 callers pass a literal effect name, and all 174 names are present in the mounted full FXDB. A further 23 callers compute the name at runtime.
+
+Name presence does not mean the effect loads. Of the 912 full-FXDB effects, 377 contain at least one pass (465 passes in total) whose stage uses a shader type outside the ordinary graphics and compute families. Most are voxelize stages or an extended compute type. `rope_standard` is ordinal 314 with 89 passes; pass 88 is its voxelize technique. The rope lookup is at `0x02C1E60B` (name string `0x09C5FCCB`), reached from the row-181 callback through `0x02C1E510 → 0x02C1E617`.
+
+Five sites bypass the registry and read the effect table directly by fixed name, storing the result without a null check:
+
+| Site | Effect |
+| --- | --- |
+| `0x041CCA1B` | `ShallowWaterSim`, inside water simulation init `0x041CC950`; `0x041CCA24` reads through the result |
+| `0x041CD0C9` | `WaterSimMgr`, same function |
+| `0x03C6338A` | `ShotTrajectory` |
+| two sites | `trailmap` |
+
+`0x06154860 → 0x02530310` later selects pass 44 of `ShallowWaterSim`, an ordinary graphics pass.
+
+## Descriptor pools and resource primitives
+
+`0x0011FFF0` pops the legacy descriptor pool. It reads a cursor/limit pair at `0x0E3BEC80` and returns a slot pointer. Its encoders are `0x025D1FC0` (buffer view) and `0x025D21D0` (index or raw view); both store the slot at view `+0x18`. The third direct caller is `0x0148C511`, the single `call 0x0011FFF0` inside `CreateRetailPointerSlotAuxRecord`, whose only direct parent is `0x014A2C8E` in `0x014A2AA0`. That path sizes its request with helpers `0x013666F0` and `0x01365FF0`, which the triangle acceleration-structure path `0x02C22A80 → 0x01364A80` also uses (inference: it allocates acceleration-structure backing, not an ordinary buffer view; the exact structure class is not established). An empty pool reaches a typed INT 41: `0x014CA5DB` in the slot-child path `0x014C9990`, and `0x01BCB387` (after the `0x01BCB385` UD2 that follows `call 0x08F68A00`) in the texture-view path.
+
+| Primitive | Role and callers |
+| --- | --- |
+| `0x025D58D0` | Typed grid-root buffer constructor. Most callers pass a null source, kind 1 and prior 0 on first creation, then call `0x0135DB40`. `0x02F3FB60` (structured bank ring, 30 callers including `0x02992389`, `0x0386750F`, `0x025D373C`, `0x041D9EDE`, `0x0394FFAC`) reaches it through `0x0532612E`. |
+| `0x025D3360` | Root/view triple helper with 22 callers. Its calls at `0x025D3426`, `0x025D3458` and `0x025D3483` return to `0x025D342B/345D/3488`. |
+| `0x025D3676` | Water readback triple parent: three `0x100 × 4` roots, kind 2, flags `0x88`, mode 2, tag `0x2D/0`, seed exactly `0x400`. Consumers are ring rotation `0x02846300` (through `0x0133CA50`, a CPU copy from root `+0x18`, and raw-view binds) and teardown `0x06156C3D`. |
+| `0x01BCBCD0` | Texture family entry. Its stock body calls `0x01BCADB0` at `0x01BCC10C` (return `0x01BCC111`), which pops the texture pool. `0x03006321` is a separate direct caller. |
+| `0x0386A690`, `0x0386BC10` | Keyed render-target lookups. Key `0xD000C` belongs to ColorPicker; the planner returns are `0x0386B3D0` and `0x0386A67B` (ColorPicker site `0x0386B3CB`). |
+| `0x02C1F370`, `0x014C9990` | Buffer-view and slot-child primitives selected by argument shape rather than by caller. |
+| `0x02F3FB60` closure record | The shared bank-ring factory reads an 8-pointer closure record at `[rbp−0x90]` of its caller's frame. The lane constructor (`0x053260E0` or `0x05326140`) is selected by flags bit 7. Row 189 reaches it through the two shells `0x025D4A5D` and `0x0394FE90`; the only two callers of the wrapper `0x0394FF90` are those shells. Caller `0x0394FDEE` passes flags `0x108`, which reaches the legacy registry `0x01BCB3A0` through `0x014C9990`. |
+
+## Row-181 world callback and water
+
+The row-181 scheduler job uses callback `0x069A1160` with hash `0x2F4335A5`. Its static walk visits `0x064ADF50`, water `0x0650C910`, terrain `0x0643D700` (called at `0x0699D076`) and PED `0x05B98F70`. The call `0x0699CB89 → 0x0650C910` passes mode 2. Its continuation `0x0699CB8E` leads to silhouette, river, terrain, PED and CPU tables. The terrain per-frame path at `0x011F50A5` runs only when byte `0x0C373101` equals 1.
+
+The row-181 vertex thunk at `0x02C19A2D` reads the vertex declaration from `0x02C17170`. Generated meshes use element `0x500`, engine format `0x0A` (RGBA16F) and stride 8. The authored mesh uses element `0x300`, R32G32B32F and stride 12. The index-root readers are `0x062FA395` and `0x062FA412` in job `0x0369E590 → 0x062F6D30`; the draw site is `0x062FCD80` and the vertex record reader is `0x0120E17A`.
+
+The hair bank factory `0x040B98F0` has five keyed calls (`0x040B998D`, `0x040B9A21`, `0x040B9B12`, `0x040B9BA6`, `0x040B9BD7`). The mode-zero wrapper `0x040B9860` passes constant mode 0, and the branch at `0x040B9949` skips all five. Mode 1 enters from `0x0647E376` and `0x0647E963`.
+
+Water setup runs in this order after the registry serves the water effects:
+
+1. `0x0650CC2D` calls the water view bank, which returns 2 at `0x0650CC32`. `0x0650CF76` calls `0x062E5710`, which returns no value; the caller does not read RAX.
+2. `0x041CC950` initializes `ShallowWaterSim` and `WaterSimMgr`.
+3. Water shading init `0x041D9D40` looks up `water_shading_surface_detail` at `0x041D9DF9`. At `0x041D9F8E` it requests a 1×1 texture with engine format `0x1C` (RGBA8 UNORM), flags 8 and a four-byte CPU seed `0x00008080` through `0x01BCBCD0`. `water_micro_geom` is already served earlier, so the unchecked read at `0x041DA087` is safe.
+4. `0x041DA05F` interns the render configuration for `water_shading_surface_detail`, which pairs VS 6805 with PS 6865.
+5. The water grid clear `0x0386F6EE`, reached through `0x0386DCEF → 0x0386F249`, calls `memset([0x0BF68C60], 0, [0x0BF68BD8] × [0x0BF68BDC] × 4)`. `0x0BF68C60` is not a separate allocation. It is the CPU view pointer at `+0x10` of the first of ten water-grid tile cells at `0x0BF68C50 + k × 0x20`. `0x0386F520` creates each tile through `0x062C5FB0` (R32F for k 0–4, RG32F for k 5–9, edge `[0x0BF68BD8]`), derives the view as `[[cell]+8]+0x18` at `0x0386F5AC` and `0x0386F639`, and clears every view. `0x0386F260` copies the views into `0xE8`-byte sample records, which CPU sampler `0x01158EE0` reads row-major. The other stores to `0x0BF68C60` are static initializer `0x0648A51C` and teardowns `0x0651078F` and `0x0650C044`; the arm at `0x06511242` frees.
+
+`0x06154860 → 0x0299A240` performs the water effect and render-configuration lookups and registration.
+
+## Shadow depth copy
+
+Row 180 calls `shadowZCM` at `0x0642E6F0` from `0x064D89A6`. The `shadowSmartBlit` readers are:
+
+- `0x0642EE76`: blit configuration key, pass 0, VS 2596 / PS 2910.
+- `0x06438931`: compute bind and dispatch, family-5 stage 1335 `CS_DepthCopy` (masked variant 1336). The job route is `0x0643888C → 0x0643898D`.
+- `0x02ADF11B`: inline copy path that continues at `0x02ADF2A1`.
+
+The graphics blit arm at `0x02ADF9FA` requires byte `0x0BE4993E == 0`, which retail never selects. `PS_copyDepth` (PS 2910) therefore does not run on the retail path.
+
+## Shader program patterns on the menu path
+
+The menu-path inventory links 4,005 passes to 3,625 unique stages through 6,432 links. 33 pass selections are exact. The rest are candidates. `deferred_tiled` contributes 27 stages.
+
+The light-proxy draws at `0x062FCD80` use conservative variations 1, 5, 7 and 3, all paired with pixel shader 1-344 `ps_light_proxy_conservative`, which contains five per-lane loops. The `LaserLightShadowRaytracing` and `ComputeClosestDepth` passes (5-283/284) run only when manager `[0x0BED1BF8]` has nonzero `+0xAC` or `+0x9C` (gate at `0x062F8BB0`). Programs 5-285/286 are selected only when `sceKernelHasTrinityMode()` returns nonzero, published at `0x0851CA82`; the base tier selects variations 8 and 9. The 32 `*_bvh8` stages use MIMG opcode `0xE5` for BVH traversal.
+
+Recurring compiler patterns in the retail stages:
+
+- **Pixel kill.** `s_mov_b64 live, exec; s_wqm_b64 exec, exec`, then per-lane `v_cmp` and `s_andn2_b64 live, live, vcc`, an `s_cbranch_scc0` exit taken only when every lane is dead, and `s_wqm_b64 exec, live` to keep helper lanes for derivatives.
+- **Wave-any skip.** `s_cbranch_vccz/vccnz` also follows per-lane `v_cmp` results (weathering programs), so a VCC branch is not wave-uniform by itself.
+- **Waterfall.** `v_readfirstlane` heads and descriptor fetches indexed per invocation, often single-trip.
+- **Scalar spills.** Descriptor words spilled into VGPR lanes with `v_writelane_b32` and reloaded with `v_readlane_b32` before image instructions (39 stages).
+- **Sample select.** 206 stages ballot a per-lane test with `s_quadmask_b64`, shift it left by 12 and OR it into sampler dword 3 of an `image_sample_*_a`. Bits 12–27 of that dword are reserved in the plain sampler layout, and their effect on gfx1013 is unmeasured. In `PS_copyDepth` and water PS 6865 the test is SampleId bit 0 (`v_bfe_u32 vN, vN, 8, 1`).
+- **LOD query.** All 54 `image_get_lod` sites in 27 weathering shaders feed the clamped LOD into an explicit sample on the same image and sampler.
+- **Cube sampling.** Cube coordinates arrive in face space from `v_cubeid_f32`.
+- **NGG.** 78 vertex stages with `VGT_SHADER_STAGES_EN` value `0x82030` build primitive connectivity through LDS and barriers; 73 read it from a table and 5 generate it (PNTri wrappers).
+
+## Input and title audio
+
+The engine pad poll calls `scePadReadState` at `0x084123FD`. Return site `0x08412402` validates the result: `[RBX+0x5B0]` holds the handle, `[RBP−0xA0]` the sample buttons and `[RBP−0x54]` the connected byte. Its entry is `0x084123B0` and its caller `0x0840F780`.
+
+The menu music asset is `menu_music_om7_rev2.awc`: eight Opus stems at 48 kHz. On the examined startup path the Bink decoder opens a stinger only for metadata and closes it at `0x089E1854`. The real-open writer `0x089E06F0` does not run before the first menu-path frames, and the AJM instance has no decode work. The engine decision that starts the music cue is not yet identified. The menu music banks are three 8-stem banks; all 24 stems are standard Opus.
+
+## First-boot flow and menu admission
+
+This flow is mapped statically and has not yet been observed in a boot.
+
+- **The save system is not the menu selector.** `0x06565930`, `0x06573070`, `0x0535AD90` and table `0x0C047B70` manage save slots (`SARC%04d`, 16 records of 200 bytes, stage id at `+8`). On a fresh install the stage id stays 1: `[0x0A6B8188]`, `[0x0A6B8184]`, `[0x0A5F236C]` and `[0x0A921E64]` are 1 in `.data`.
+- **The selector is the game-mode session object `[0x0DCECDE8]`,** created by a startup scheduler row through `0x0555DEA0`. In game state 13, mode-8 init runs `0x03DAEDD0`, which requests `americas://Story000/startContent?MODE=Current&NEWGAME#Code` through `0x0555D4D0` when the save count `[0x0C31F5E8]` is 0, and the load path otherwise.
+- That request moves session state `+0x7C` from 7 to 0. On the next frame the per-frame session update `0x0555E500` calls `0x0449BF50(1, 0)` at `0x0555ECBE`, the first run of init modes `0x10` and `0x20`. `0x0555D4D0` has an INT 41 assert at `0x0555D506` that session case 9 triggers; reaching state 9 is the original failure path.
+- **Waits.** State 6 runs its own job inside the wait loop (`0x0449B9B0 → 0x06574F70/0x065751F0 →` handler `0x065901C0`). The state-13 wait at `0x0449AF32` needs the boot save enumeration `0x065901C0 → 0x06572760 → 0x0656D5B0`, answered by the save-data provider. The save no-space dialog callback uses mode 3 (not progress mode 5), and the title does not call Close on that path.
+- `0x0449C820` returns immediately: no init entry is registered for mode 2, so `0x08C01D50(&0x0AD94C58, 2)` does nothing. `0x0449B3E2` is only the state 3→4 write.
+- **Stage-3 handshake.** The `0x01848C99` branch depends on `[[0x0DCECDE8]+0x1B3]`, which is 0 after construction; the only static writer found clears it. If both gate bytes are 1, stock waits for the renderer's signal, publishes word 4 and restarts stage two.
+- **`0x050DB320`** is CPU-only: it registers a task record `{0, 0x050DF3C0, 0}` and seeds a flat hash map at `0x0AEFB8B0` with 191 (name hash, id 8–699) pairs. Its indirect calls are the thread allocator's virtual slots. The handler `0x050DF3C0`, run by task-ring worker `0x089F5920`, posts continuations; `0x050DFC70` is CPU-only and `0x050DFB80` reaches `RolloverRendererCommandContext` statically in 9 hops (not proven to run on the menu path).
+
+## UI draw path to the UI root
+
+The UI root `0x01A1FFA0` is reached on every regular frame, independent of game state: `0x0113C130` at `0x0113D118 → 0x031B6BA0 → DrawOrderedUiRecordBanks → 0x051E23C0 → 0x018E48C0 → 0x018E4A50 → 0x00512B40`, then either `0x005126D0` or `0x00513D50`. Its only gates are `g_menuSlideshowActiveByte != 1` and records in the active ordered UI bank, published by `0x01751090`. The `0x0524F7B0` route never reaches the draw. Which ordered record is the main-menu movie is not identified; the names are hashed.
+
+- `0x00513FC3`: the draw parent ends when `[RBX+0x258] == 0` (empty draw). Nonempty draws need the clip and transform context.
+- `0x01A1BE06`: RawImage upload for first-use textures. `0x00AC3A23`: the stateful TXD branch; the menu TXD and its generation-owned readers are not established.
+- `0x01A20E72` stores `ctx+0x121D0`. It may point at the vertex-declaration object built at `0x0135A322` (count `+0x54`, elements `+0x118`, read by flush `0x00129BB0`). Unverified.
+- Scaleform vertex formats come from builder `0x005157A0`. Emulating `0x01A27FA0` gives descriptors `[0x204, 0x1204, 0x104]` for formats `0x1005`/`0x100E` and `[0x1204, 0x104]` for `0x40006`. Factor bytes: T0Weight8 at b, instance byte at b+2, FactorAlpha8 at b+3; colour code `0x251` maps to `0x214`; VS 106 scales by 1020.04.
+
+## Draw resource binding and pass slot tables
+
+- **User-data blocks** (from `RendererDrawIndexed` `0x0008DF30`). A slot key's dword is an 8-byte field index inside a per-stage block (block + 8 × field), not a user-data dword. The block pointer goes into user dword `pass[+0x50+stage]` of one user-data mirror at `ctx+0x1E6A8` that every hardware stage reads, so vertex and pixel stages see the same user dwords. SF_Solid VS 188 reads `USER[2][0x0]` and PS 187 reads `USER[2][0x8]`: fields 0 and 1 of the same block.
+- `pass[+0x54]` receives the global descriptor-bank pointer `[0x0E3BF130]`. `pass[+0x58..+0x5B]` are inline pointer ranges. `pass[+0x56]` carries numeric values (written at `0x0009B5AA`), not pointers.
+- **Pass slot tables.** The four tables at `pass+0x30..+0x48` are the effect's side records at `+0xCE8[row[0x18+s]]`. The linker `0x0851E830` passes them to `0x08514DC0`. `0x08515FC0` builds interpolant and primitive state, not slot tables.
+  - Before linking, `0x085146B0` (`CookRetailFxdbSideRecordSlots`) cooks each side record once. Slot = `(0x0299ADE0(hash, class) >> 2) & 0x7FF`, where class is 0 for tables A/B, 1 for C/D and 3 for F. Dword = `& 0x3FF`. It then sets `+0x0E = 1`, so every linked table has `+0x0E == 1`.
+  - `0x08514DC0` derives the user-dword layout bytes `pass+0x50..+0x5B` from each linked stage's effect-database metadata bytes 8–16. Compute stages carry the same 12 bytes at `stage+0xF0..+0xFB`.
+  - The mounted effect database holds 912 effects, 24,457 graphics passes, 3,836 compute passes and 76,436 tables. Every table the passes use is well formed, and every layout fits the 16-dword user-data mirror.
+  - A pass record at `ctx+0x121D8` points at the tables.
+- **Context interface.** Of the vtable slots `+0x68`, `+0x90`, `+0x98` and `+0x168`, only `+0x90` and `+0x168` emit console commands; `+0x68` and `+0x98` are CPU-only. ShallowWaterSim's compute readback at `0x0284687C` calls `+0x90` and `+0x168` on its compute stage.
+- Terrain raster: the draw expands `3N` rectangle vertices to `6N` triangle vertices. The BA20 copy at `0x0354D139` follows a compression write at `0x0354CEE6` on the same command buffer.
+
+## Row 180 G5 buffers, row 189 bank ring, and the alias camera
+
+- **Row 180 G5 loop** `0x064D8745–0x064D87C3`: each iteration calls `0x014C9990` twice (`0x064D876A`: `0x104 × 4` bytes, `0x064D87A3`: `0x100 × 0x10` bytes, flags `0x108`) and stores the results at `[0x0C59FDF8][i × 8]` and `[0x0C59FE00][i × 8]`. The bound is dword `[0x0C62B9E8]` (compare at `0x064D87BA`). The loop is skipped when `[0x0C62B9E8]` equals the zero register at `0x064D8724`. The bound's writer and its first-boot value are not established. A boot (`r54w1-cold1`) logged index 1,185 at both sites and was still counting.
+- **Weathering reset join `0x0315DEDE`.** The live values there are `R14D = ((R14D >> EBX) >> 1) + 7` and `[RSP+0x60] = (R9D >> 1) + 7`. They do not depend on the stage compare.
+- **Alias camera.** After the regular clear, `0x0113CCD9` activates the camera at `[0x0DCCA198]+0x10` whenever that global is set. It is filled at `0x0196055C` from the camera list, for an object with vptr `0x0A2EA158`. CPU helper `0x00136AE0` performs the activation; `0x0113D1EE` calls it in the same frame.
+- **Key lookup `0x03C5E130`.** At `0x03C5E153`, `eax & 0x3FFFFF` was `0x71` on the one observed read, so the lookup hit; `0x3FFFFF` is the miss value.
 
 ## Detailed engine reference tables
 
