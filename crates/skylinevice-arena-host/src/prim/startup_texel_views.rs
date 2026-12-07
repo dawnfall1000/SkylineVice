@@ -246,7 +246,12 @@ pub(crate) fn binding_from_placed(placed: &PlacedTransientView) -> Result<Native
     let lease: Lease = Arc::new(placed.backing.clone());
     match placed.view {
         PlacedView::Texel { buffer, view, format, offset, range } => {
-            // The placed buffer carries both texel usages; its view is created for the uniform role.
+            // Cache for the role whose format features the placement owner checked.
+            let role = if placed.role == crate::sched::row252_placement::ViewRole::Storage {
+                TexelRole::Storage
+            } else {
+                TexelRole::Sampled
+            };
             let device = with_startup_device(|_, _, device| Ok(device.clone()))?;
             let shared = Arc::new(TexelView { device, view, owned: false, _lease: lease });
             let key = Key {
@@ -254,7 +259,7 @@ pub(crate) fn binding_from_placed(placed: &PlacedTransientView) -> Result<Native
                 format: format.as_raw(),
                 offset,
                 range,
-                role: TexelRole::Sampled,
+                role,
             };
             lock(&VIEWS).insert(key, Arc::downgrade(&shared));
             let weak: Weak<dyn Send + Sync> = Arc::downgrade(&(shared.clone() as Arc<dyn Send + Sync>));

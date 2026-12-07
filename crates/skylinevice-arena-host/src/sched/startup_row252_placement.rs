@@ -1079,7 +1079,7 @@ enum ViewRecipe {
         layers: u32,
         mode: u8,
         selector: u32,
-        alternate: Option<EngineVkFormat>,
+        format_override: Option<EngineVkFormat>,
         view_type: vk::ImageViewType,
     },
     Buffer {
@@ -1132,36 +1132,87 @@ fn texture_recipe(fields: &[u8; 0x1c], shape: TextureShape) -> Result<ViewRecipe
     let word = |at: usize| u32::from_le_bytes(fields[at..at + 4].try_into().unwrap());
     let (mode, dimension, format) = (fields[0x18], fields[0x19], fields[0x1a]);
     ensure!(
-        mode <= 2
-            && (format == 0 || format == shape.format),
+        mode <= 2 && (mode == 0 || format == 0 || format == shape.format),
         "texture view mode {mode:#x} dimension {dimension:#x} format {format:#x} is not lowered (backing format {:#x})",
         shape.format
     );
     let mips = u32::from(shape.mips);
-    let layers = if shape.dimension == 3 { 1 } else { u32::from(shape.layers) };
-    // C11 0386980E: dimension 4 on a one-layer dimension-1 root is
-    // exactly the same TYPE_2D view as inheritance. No alias is dropped.
-    let view_type = match (dimension, shape.dimension, layers) {
-        (0, 1 | 3, _) | (4, 1, 1) => engine_view_type_to_vk(dimension, shape.dimension, layers),
+    let faces = u32::from(shape.layers);
+    // 01BCAFCF / 01BCAFEB explicitly select 2D / 2D array, and
+    // 08530725 divides by six for a cube recipe. The 0x0B volume
+    // arm keeps stock Z bookkeeping; Vulkan selects the whole mip depth.
+    let view_type = match (dimension, shape.dimension) {
+        (0 | 0x0b, 3) => Some(vk::ImageViewType::TYPE_3D),
+        (0 | 2 | 3, 0) | (0 | 4 | 6, 1) | (0 | 4 | 6 | 8, 2) =>
+            engine_view_type_to_vk(dimension, shape.dimension, faces),
         _ => None,
     }
     .with_context(|| format!("texture view dimension {dimension:#x} over backing dimension {:#x} is not lowered", shape.dimension))?;
+    let face_stride = if matches!(view_type, vk::ImageViewType::CUBE | vk::ImageViewType::CUBE_ARRAY) { 6 } else { 1 };
+    let layers = match (dimension, shape.dimension) {
+        (0x0b, 3) => faces,
+        (_, 3) => 1,
+        _ => faces / face_stride,
+    };
     ensure!(mips != 0 && layers != 0, "view over empty texture");
     let base_mip = word(4).min(mips - 1);
     let base_layer = word(0xc).min(layers - 1);
-    let mips = word(8).min(mips - base_mip);
+    let end_mip = base_mip + word(8).min(mips - base_mip);
+    // 01BCB05F..8F encodes first mip=max(clamped first, recipe+0x14),
+    // without extending the normalized exclusive end.
+    let base_mip = base_mip.max(word(0x14));
     let layers = word(0x10).min(layers - base_layer);
-    ensure!(mips != 0 && layers != 0, "empty normalized texture view range");
+    ensure!(base_mip < end_mip && layers != 0, "empty normalized texture view range");
+    let mips = end_mip - base_mip;
+    // The AGC type-10 volume descriptor consumes mip fields but does not
+    // encode an array range (01BCB096..125). Normalize the 3D view to one
+    // Vulkan array layer, even when 0x0B clamped the stock range in Z units.
+    if matches!(view_type, vk::ImageViewType::TYPE_1D | vk::ImageViewType::TYPE_2D | vk::ImageViewType::CUBE) {
+        ensure!(layers == 1, "non-array view selects {layers} layers");
+    }
     Ok(ViewRecipe::Texture {
         base_mip,
         mips,
-        base_layer,
-        layers,
+        base_layer: if shape.dimension == 3 { 0 } else { base_layer * face_stride },
+        layers: if shape.dimension == 3 { 1 } else { layers * face_stride },
         mode,
         selector: word(0),
-        alternate: None,
+        format_override: None,
         view_type,
     })
+}
+
+/// F08 0853021E and F10 08530826 substitute the backing format only for
+/// an absent format byte. 08516D84 passes the full recipe dword on ordinary
+/// roots; the usage-0x20 path at 08516DC6 calls 00256950 with selector 2.
+fn color_recipe_override(
+    fields: &[u8; 0x1c], shape: TextureShape, usage: u16, alternate: u8, packed_rgba8: bool,
+) -> Result<Option<EngineVkFormat>> {
+    if fields[0x18] != 0 {
+        return Ok(None);
+    }
+    let requested = fields[0x1a];
+    let selector = u32::from_le_bytes(fields[..4].try_into().unwrap());
+    let ordinary_selector = if usage & 0x20 != 0 { 2 } else { selector };
+    let use_alternate = fields[0x1b] == 1 && alternate != 0;
+    let code = if use_alternate { alternate } else if requested == 0 { shape.format } else { requested };
+    if !use_alternate && code == shape.format {
+        if code == 0x3d && sampled_recipe_format_to_vk(code, ordinary_selector).is_none() {
+            return Err(allocation(format!("0x3D recipe selector {ordinary_selector:#x} has no proven native route")));
+        }
+        return Ok(None);
+    }
+    let view = if use_alternate {
+        alternate_recipe_format_to_vk(code, selector)
+    } else {
+        sampled_recipe_format_to_vk(code, ordinary_selector)
+    }.ok_or_else(|| allocation(format!("no native view for engine format {code:#x} selector {selector:#x}")))?;
+    if packed_rgba8 || !texture_format(shape.format, usage)
+        .is_some_and(|root| recipe_view_formats_compatible(root, view))
+    {
+        return Err(allocation(format!("incompatible view format {code:#x} over backing format {:#x}", shape.format)));
+    }
+    Ok(Some(view))
 }
 
 fn depth_attachment_layer_count(shape: TextureShape, first_layer: u32, requested: u32) -> u32 {
@@ -1178,41 +1229,90 @@ fn buffer_recipe(
     role: ViewRole, kind: u16, usage: u16, first: u32, count: u32,
     typed: u32, shape: BufferShape,
 ) -> Result<ViewRecipe> {
-    if typed != 0 {
-        // Both drains use the literal request stride for kind 0x1600.
-        // F08's two builders still address/count in the *backing* stride.
-        // F10 -> 025D1FC0 instead addresses/counts in the requested stride;
-        // bit 1 selects 025D21D0's distinct, still-unlowered format lane.
-        ensure!(
-            kind & KIND_MASK == TYPED_BUFFER_KIND
-                && match role {
-                    ViewRole::Sampled => usage & 2 == 0 || typed == shape.stride,
-                    ViewRole::Storage => usage & 2 == 0 && typed <= 0x3fff,
-                    ViewRole::Attachment => false,
-                },
-            "unlowered {role:?} buffer view word {typed:#x}, kind {kind:#x}, usage {usage:#x}"
-        );
-        let desc = crate::sched::row252_bufview::BufferDesc {
-            elements: shape.elements, stride: shape.stride, kind_word: u32::from(kind),
-        };
-        let (first, count) = crate::sched::row252_bufview::clamp_request(&desc, typed, first, count)?;
-        let stride = if role == ViewRole::Sampled { shape.stride } else { typed };
-        ensure!(
-            count != 0 && first.checked_mul(stride).is_some() && count.checked_mul(stride).is_some(),
-            "{role:?} view {first}+{count} elements at stride {stride} has no exact native range"
-        );
-        return Ok(ViewRecipe::Buffer { first, count, stride });
+    buffer_recipe_with_bits(role, kind, usage, first, count, typed, shape, &[])
+}
+
+#[allow(clippy::too_many_arguments)]
+fn buffer_recipe_with_bits(
+    role: ViewRole, kind: u16, usage: u16, first: u32, count: u32,
+    typed: u32, shape: BufferShape, bits: &[u32],
+) -> Result<ViewRecipe> {
+    ensure!(role != ViewRole::Attachment, "buffer recipe cannot be an attachment");
+    let structured = kind & KIND_MASK == TYPED_BUFFER_KIND;
+    if !structured && role == ViewRole::Storage {
+        // 0135E42D's explicit byte view precedes the format-driven arms.
+        if typed == 1 {
+            let desc = crate::sched::row252_bufview::BufferDesc {
+                elements: shape.elements, stride: shape.stride, kind_word: u32::from(kind),
+            };
+            let (first, count) = crate::sched::row252_bufview::clamp_request(&desc, 1, first, count)?;
+            ensure!(count != 0, "empty storage byte view");
+            return Ok(ViewRecipe::Buffer { first, count, stride: 1 });
+        }
     }
-    ensure!(shape.stride != 0, "buffer view over zero stride");
-    let total = shape.elements;
-    ensure!(total != 0, "buffer view over empty buffer");
-    let first = if first >= total { total - 1 } else { first };
-    let count = count.min(total - first);
-    Ok(ViewRecipe::Buffer {
-        first,
-        count,
-        stride: shape.stride,
-    })
+    let buffer_kind = (kind >> 7) & 0x3f;
+    let request_stride = if typed == 0 {
+        shape.stride
+    } else if structured || matches!(buffer_kind, 19 | 39 | 44 | 45) {
+        typed
+    } else {
+        let selector = typed as u8;
+        ensure!((selector as i8) > 0, "invalid F10 view format word {typed:#x}");
+        bits.get(usize::from(selector - 1)).context("F10 view format not in bits table")? >> 3
+    };
+    let desc = crate::sched::row252_bufview::BufferDesc {
+        elements: shape.elements, stride: shape.stride, kind_word: u32::from(kind),
+    };
+    let (first, count) = crate::sched::row252_bufview::clamp_request(&desc, request_stride, first, count)?;
+    if !structured && role == ViewRole::Storage {
+        // 0135E21C / 0135E387: raw kind uses dword-scaled first and retains
+        // the entire backing length; a nonzero start must still fit natively.
+        if kind & KIND_MASK == 0x1380 {
+            let start = first.checked_mul(4).context("F10 raw first overflow")?;
+            let offset = start.checked_mul(request_stride).context("F10 raw offset overflow")?;
+            let len = shape.elements.checked_mul(shape.stride).context("F10 raw length overflow")?;
+            ensure!(len != 0 && u64::from(offset) + u64::from(len) <= shape.size,
+                "F10 raw view extends past its backing");
+            return Ok(ViewRecipe::Buffer { first: offset, count: len, stride: 1 });
+        }
+        // 0135E26D..0135E303: zero inherits the kind selector (except 0x2d);
+        // explicit nonzero chooses the low byte, and routing is fixed at 2.
+        let code = if typed != 0 { typed as u8 } else if buffer_kind == 0x2d { 0 } else { buffer_kind as u8 };
+        // 0x2D -> zero format denotes this keyed untyped range, not a
+        // numeric reinterpretation and not a zero-sized view.
+        if typed == 0 && buffer_kind == 0x2d {
+            ensure!(count != 0, "empty keyed F10 storage range");
+            return Ok(ViewRecipe::Buffer { first, count, stride: shape.stride });
+        }
+        let mapped = sampled_recipe_format_to_vk(code, 2)
+            .filter(|m| m.block_extent.width == 1 && m.block_extent.height == 1 && identity(m.swizzle))
+            .with_context(|| format!("F10 storage buffer code {code:#x} has no exact native texel format"))?;
+        let elem = mapped.bytes_per_block;
+        let offset = first.checked_mul(request_stride).context("F10 texel offset overflow")?;
+        let len = count.checked_mul(elem).context("F10 texel length overflow")?;
+        ensure!(len != 0 && offset % elem == 0 && u64::from(offset) + u64::from(len) <= shape.size,
+            "F10 texel view {offset:#x}+{len:#x} is unaligned, empty or exceeds the backing");
+        return Ok(ViewRecipe::Texel { format: mapped.format, offset, len, elem });
+    }
+    // F08 clamps in request units but its inline builders encode in backing
+    // units (085303B5/085304AF); F10 pool encoders use the request stride.
+    let stride = if role == ViewRole::Sampled { shape.stride } else { request_stride };
+    let offset = first.checked_mul(stride).context("buffer view byte offset overflow")?;
+    let len = count.checked_mul(stride).context("buffer view byte length overflow")?;
+    ensure!(len != 0 && u64::from(offset) + u64::from(len) <= shape.size,
+        "{role:?} view {first}+{count} elements at stride {stride} exceeds the backing or is empty");
+    // 085304B5 and 025D2218 choose UINT index descriptors only for 2/4
+    // bytes. Larger/smaller strides on the same lane describe raw bytes.
+    if structured && usage & 2 != 0 && matches!(stride, 2 | 4) {
+        let code = if stride == 2 { 0x39 } else { 0x2a };
+        let mapped = engine_format_to_vk(code, 0).context("missing stock UINT index view format")?;
+        return Ok(ViewRecipe::Texel { format: mapped.format, offset, len, elem: stride });
+    }
+    ensure!(
+        !structured || role != ViewRole::Storage || usage & 2 != 0 || typed <= 0x3fff,
+        "F10 structured stride {typed:#x} exceeds its 14-bit descriptor field"
+    );
+    Ok(ViewRecipe::Buffer { first, count, stride })
 }
 
 // ---------------------------------------------------------------- w2-08
@@ -1233,6 +1333,26 @@ mod w2_08_tests {
             .unwrap_or_else(|e| panic!("F10 alias 0x{:08X}: {e:#}", 0x063F_0200));
         assert!(matches!(recipe, ViewRecipe::Buffer { first: 0, count: 0x8000, stride: 0x20 }));
     }
+    #[test]
+    fn index_buffer_recipes_keep_their_distinct_stride_units() -> Result<()> {
+        let shape = BufferShape { elements: 16, stride: 4, size: 64 };
+        assert!(matches!(buffer_recipe(ViewRole::Sampled, 0x1600, 2, 1, 4, 8, shape)?,
+            ViewRecipe::Texel { format: vk::Format::R32_UINT, offset: 4, len: 16, elem: 4 }));
+        assert!(matches!(buffer_recipe(ViewRole::Storage, 0x1600, 2, 1, 12, 2, shape)?,
+            ViewRecipe::Texel { format: vk::Format::R16_UINT, offset: 2, len: 24, elem: 2 }));
+        assert!(matches!(buffer_recipe(ViewRole::Storage, 0x1600, 2, 1, 4, 8, shape)?,
+            ViewRecipe::Buffer { first: 1, count: 4, stride: 8 }));
+        assert!(matches!(buffer_recipe(ViewRole::Storage, 0x0100, 0x80, 2, 3, 1, shape)?,
+            ViewRecipe::Buffer { first: 2, count: 3, stride: 1 }));
+        let mut bits = [0; 0x7f];
+        bits[0x39 - 1] = 16;
+        assert!(matches!(buffer_recipe_with_bits(ViewRole::Storage, 0x1500, 0x80,
+            1, 12, 0x39, shape, &bits)?,
+            ViewRecipe::Texel { format: vk::Format::R16_UINT, offset: 2, len: 24, elem: 2 }));
+        assert!(buffer_recipe(ViewRole::Sampled, 0x1600, 2, 1, 80, 2, shape).is_err());
+        Ok(())
+    }
+
 }
 
 struct ListGuard(TitleLockOperation, *mut u8);
@@ -1439,8 +1559,7 @@ unsafe fn decode_views(
                     let mut recipe = texture_recipe(&fields, texture).with_context(context)?;
                     let ViewRecipe::Texture {
                         mode,
-                        selector,
-                        ref mut alternate,
+                        ref mut format_override,
                         ..
                     } = recipe
                     else {
@@ -1454,33 +1573,10 @@ unsafe fn decode_views(
                         // sampled slot table, not a writable depth descriptor.
                         native_role = ViewRole::Sampled;
                     }
-                    // 08516E77..98 replaces the format AND swizzle after
-                    // constructing descriptor geometry. Nonzero modes bypass this branch.
-                    let code: u8 = unsafe { read(backing as *const u8, 0x4b) };
-                    if mode == 0 && fields[0x1b] == 1 && code != 0 {
-                        let view = alternate_recipe_format_to_vk(code, selector)
-                            .ok_or_else(|| allocation(format!(
-                                "{}: no native alternate format {code:#x} selector {selector:#x}", context()
-                            )))?;
-                        let root = texture_format(texture.format, usage)
-                            .filter(|root| recipe_view_formats_compatible(*root, view));
-                        if root.is_none() || packed_rgba8.contains(&backing) {
-                            return Err(allocation(format!(
-                                "{}: alternate {code:#x} incompatible with backing format {:#x}",
-                                context(), texture.format
-                            )));
-                        }
-                        *alternate = Some(view);
-                    }
-                    if alternate.is_none() && mode == 0
-                        && texture.format == 0x3d
-                        && sampled_recipe_format_to_vk(texture.format, selector).is_none()
-                    {
-                        return Err(allocation(format!(
-                            "{}: 0x3D recipe selector {selector:#x} has no proven native route",
-                            context()
-                        )));
-                    }
+                    let alternate_code: u8 = unsafe { read(backing as *const u8, 0x4b) };
+                    *format_override = color_recipe_override(
+                        &fields, texture, usage, alternate_code, packed_rgba8.contains(&backing),
+                    ).with_context(context)?;
                     recipe
                 }
                 (_, GuestShape::Buffer(buffer)) => {
@@ -1519,7 +1615,13 @@ unsafe fn decode_views(
                     }
                     let [first, count] = unsafe { read::<[u32; 2]>(current, 0x34) };
                     let typed: u32 = unsafe { read(current, 0x3c) };
-                    buffer_recipe(role, kind, usage, first, count, typed, buffer).with_context(context)?
+                    if role == ViewRole::Storage && !typed_kind && typed > 1 {
+                        unsafe { crate::startup_prim_misc::with_guest_tables(image, |tables| {
+                            buffer_recipe_with_bits(role, kind, usage, first, count, typed, buffer, tables.bits)
+                        }) }.with_context(context)?
+                    } else {
+                        buffer_recipe(role, kind, usage, first, count, typed, buffer).with_context(context)?
+                    }
                 }
             };
             out.push(GuestView {
@@ -1651,13 +1753,14 @@ unsafe fn build(
         })
         .collect();
     let mut pending = Vec::with_capacity(sources.len());
-    let mut alternate_views = BTreeMap::<usize, Vec<(EngineVkFormat, ViewRole)>>::new();
+    let mut format_views = BTreeMap::<usize, Vec<(EngineVkFormat, ViewRole)>>::new();
     for guest in &views {
-        if let ViewRecipe::Texture { alternate: Some(mapped), .. } = guest.recipe {
-            alternate_views.entry(guest.backing).or_default().push((mapped, guest.role));
+        if let ViewRecipe::Texture { format_override: Some(mapped), .. } = guest.recipe {
+            format_views.entry(guest.backing).or_default().push((mapped, guest.role));
         }
     }
     let mut guest_codes = BTreeMap::new();
+    let mut guest_usages = BTreeMap::new();
     for (key, source) in sources {
         match source {
             Source::Guest(row) => {
@@ -1670,7 +1773,13 @@ unsafe fn build(
                         ))
                     })?;
                         ensure!(
-                            (shape.dimension == 1 || (shape.dimension == 3 && row.usage & 0x60 == 0))
+                            (match shape.dimension {
+                                0 => shape.height == 1 && row.usage & 0x60 == 0,
+                                1 => true,
+                                2 => shape.width == shape.height && shape.layers % 6 == 0 && row.usage & 0x60 == 0,
+                                3 => row.usage & 0x60 == 0,
+                                _ => false,
+                            })
                                 && shape.samples == 0
                                 && shape.width != 0
                                 && shape.height != 0
@@ -1686,6 +1795,7 @@ unsafe fn build(
                             mapped.format
                         };
                         guest_codes.insert(key, shape.format);
+                        guest_usages.insert(key, row.usage);
                         if let Some(texture) = prebound.get(&row.backing) {
                             ensure!(
                                 texture.id == row.id
@@ -1740,8 +1850,8 @@ unsafe fn build(
                         };
                         pending.push(unsafe {
                             create_pending(
-                                instance, physical, device, &mut owned, key, desc, volume_depth,
-                                alternate_views.get(&row.backing).map(Vec::as_slice).unwrap_or_default(),
+                                instance, physical, device, &mut owned, key, desc, volume_depth, shape.dimension,
+                                format_views.get(&row.backing).map(Vec::as_slice).unwrap_or_default(),
                                 row.first, row.last,
                             )?
                         });
@@ -1750,7 +1860,7 @@ unsafe fn build(
                         let desc = NativeTransientDesc::Buffer { size: shape.size };
                         pending.push(unsafe {
                             create_pending(
-                                instance, physical, device, &mut owned, key, desc, None, &[],
+                                instance, physical, device, &mut owned, key, desc, None, 1, &[],
                                 row.first, row.last,
                             )?
                         });
@@ -1783,6 +1893,7 @@ unsafe fn build(
                     key,
                     enrollment.desc,
                     None,
+                    1,
                     &[],
                     enrollment.first_pass,
                     enrollment.last_pass,
@@ -1993,8 +2104,8 @@ unsafe fn build(
                 let offset = u64::from(first) * u64::from(stride);
                 let range = u64::from(count) * u64::from(stride);
                 ensure!(
-                    offset + range <= size,
-                    "{key:?} buffer view {offset:#x}+{range:#x} exceeds {size:#x}"
+                    range != 0 && offset.checked_add(range).is_some_and(|end| end <= size),
+                    "{key:?} empty or out-of-bounds buffer view {offset:#x}+{range:#x} exceeds {size:#x}"
                 );
                 if range > u64::from(limits.max_storage_buffer_range) {
                     return Err(allocation(format!(
@@ -2020,15 +2131,9 @@ unsafe fn build(
             ) => {
                 let (offset, range) = (u64::from(offset), u64::from(len));
                 ensure!(
-                    offset + range <= size,
-                    "{key:?} texel buffer view {offset:#x}+{range:#x} exceeds {size:#x}"
+                    range != 0 && offset.checked_add(range).is_some_and(|end| end <= size),
+                    "{key:?} empty or out-of-bounds texel buffer view {offset:#x}+{range:#x} exceeds {size:#x}"
                 );
-                if range > u64::from(limits.max_storage_buffer_range) {
-                    return Err(allocation(format!(
-                        "storage range {range:#x} exceeds maxStorageBufferRange {:#x}",
-                        limits.max_storage_buffer_range
-                    )));
-                }
                 let features =
                     unsafe { instance.get_physical_device_format_properties(physical, format) }
                         .buffer_features;
@@ -2037,8 +2142,13 @@ unsafe fn build(
                 // Keyed prebound buffers carry STORAGE_BUFFER but not texel usage.
                 // As with an unsupported texel format/alignment, publish the
                 // byte range rather than constructing an invalid VkBufferView.
+                let required = if guest.role == ViewRole::Storage {
+                    vk::FormatFeatureFlags::STORAGE_TEXEL_BUFFER
+                } else {
+                    vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER
+                };
                 if residence != Residence::Prebound
-                    && features.contains(vk::FormatFeatureFlags::UNIFORM_TEXEL_BUFFER)
+                    && features.contains(required)
                     && elements <= u64::from(limits.max_texel_buffer_elements)
                     && offset % alignment == 0
                 {
@@ -2061,11 +2171,17 @@ unsafe fn build(
                         range,
                     }
                 } else {
-                    PlacedView::Buffer {
-                        buffer,
-                        offset,
-                        range,
+                    // A storage texel recipe has an exact format. A byte-range
+                    // binding cannot substitute for a storage imageBuffer.
+                    if guest.role == ViewRole::Storage {
+                        return Err(allocation(format!(
+                            "{key:?}: storage texel view {format:?} at {offset:#x}+{range:#x} lacks native usage, features or alignment"
+                        )));
                     }
+                    if range > u64::from(limits.max_storage_buffer_range) {
+                        return Err(allocation(format!("{key:?}: texel fallback range {range:#x} exceeds maxStorageBufferRange")));
+                    }
+                    PlacedView::Buffer { buffer, offset, range }
                 }
             }
             (
@@ -2096,7 +2212,7 @@ unsafe fn build(
                     layers,
                     mode,
                     selector,
-                    alternate,
+                    format_override,
                     view_type,
                 },
                 PlacedHandle::Image {
@@ -2109,10 +2225,15 @@ unsafe fn build(
                 },
                 residence,
             ) => {
+                if view_type == vk::ImageViewType::CUBE_ARRAY &&
+                    unsafe { instance.get_physical_device_features(physical) }.image_cube_array == 0
+                {
+                    return Err(allocation(format!("{key:?}: device lacks imageCubeArray")));
+                }
                 let code = guest_codes[&key];
                 let depth = image_aspects(format) != vk::ImageAspectFlags::COLOR;
-                let mapped = if alternate.is_some() {
-                    alternate
+                let mapped = if format_override.is_some() {
+                    format_override
                 } else if depth {
                     // Mode 0 for 28/37 is a scalar color encoding of the same depth plane.
                     // 14/76 use the stock special plane builders, not a byte-compatible
@@ -2130,12 +2251,14 @@ unsafe fn build(
                     } else if format == vk::Format::B8G8R8A8_UNORM {
                         engine_bgra_attachment_to_vk(code)
                     } else {
+                        // A render-target root selects the format with fixed route 2.
+                        let selector = if guest_usages[&key] & 0x20 != 0 { 2 } else { selector };
                         sampled_recipe_format_to_vk(code, selector)
                     }
                 } else {
                     None
                 }
-                .filter(|recipe| alternate.is_some() || recipe.format == format)
+                .filter(|recipe| format_override.is_some() || recipe.format == format)
                 .ok_or_else(|| {
                     allocation(format!(
                         "{key:?}: format {code:#x} mode {mode:#x} has no compatible native view"
@@ -2153,7 +2276,7 @@ unsafe fn build(
                     vk::ImageUsageFlags::SAMPLED
                 };
                 let storage_features = guest.role != ViewRole::Storage ||
-                    !alternate_views.contains_key(&guest.backing) ||
+                    !format_views.contains_key(&guest.backing) ||
                     unsafe { instance.get_physical_device_format_properties(physical, mapped.format) }
                         .optimal_tiling_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE);
                 if guest.role == ViewRole::Storage && (depth || !identity(mapped.swizzle) || !storage_features) {
@@ -2161,12 +2284,12 @@ unsafe fn build(
                         "{key:?}: depth/non-identity storage view has no exact native mapping"
                     )));
                 }
-                if alternate.is_some() && residence == Residence::Prebound {
+                if format_override.is_some() && residence == Residence::Prebound {
                     // A borrowed image cannot be retrofitted with a format list. Even
                     // for the same VkFormat, don't relabel its existing view's swizzle.
                     if mapped.format != format {
                         return Err(allocation(format!(
-                            "{key:?}: prebound owner did not publish the alternate {:?} view", mapped.format
+                            "{key:?}: prebound owner did not publish the requested {:?} view", mapped.format
                         )));
                     }
                     let root = &prebound[&guest.backing];
@@ -2497,7 +2620,8 @@ unsafe fn create_pending(
     key: TransientKey,
     desc: NativeTransientDesc,
     volume_depth: Option<u32>,
-    alternate: &[(EngineVkFormat, ViewRole)],
+    dimension: u8,
+    formats: &[(EngineVkFormat, ViewRole)],
     first: u32,
     last: u32,
 ) -> Result<Pending> {
@@ -2510,12 +2634,14 @@ unsafe fn create_pending(
             mip_levels,
         } => {
             let mut usage = image_usage(instance, physical, format)?;
-            let image_type = if volume_depth.is_some() {
-                // No stock attachment role is admitted for volume rows.
+            if dimension != 1 {
+                // No stock attachment role has been admitted on these roots.
                 usage &= !vk::ImageUsageFlags::COLOR_ATTACHMENT;
-                vk::ImageType::TYPE_3D
-            } else {
-                vk::ImageType::TYPE_2D
+            }
+            let image_type = match dimension {
+                0 => vk::ImageType::TYPE_1D,
+                3 => vk::ImageType::TYPE_3D,
+                _ => vk::ImageType::TYPE_2D,
             };
             let depth = volume_depth.unwrap_or(1);
             let max_dimension = extent.width.max(extent.height).max(depth);
@@ -2523,17 +2649,17 @@ unsafe fn create_pending(
             // ALIAS_BIT is not set: aliases never reinterpret each other's
             // contents; they discard via UNDEFINED (resources.md 11970–11976).
             let mut view_formats = vec![format];
-            for &(view, role) in alternate {
+            for &(view, role) in formats {
                 let (required_usage, required_features) = match role {
                     ViewRole::Sampled => (vk::ImageUsageFlags::SAMPLED, view.required_features),
                     ViewRole::Storage if identity(view.swizzle) => (vk::ImageUsageFlags::STORAGE,
                         vk::FormatFeatureFlags::STORAGE_IMAGE),
-                    _ => return Err(allocation(format!("{key:?}: alternate {:?} has no exact {role:?} view", view.format))),
+                    _ => return Err(allocation(format!("{key:?}: view format {:?} has no exact {role:?} view", view.format))),
                 };
                 let features = unsafe { instance.get_physical_device_format_properties(physical, view.format) }
                     .optimal_tiling_features;
                 if !features.contains(required_features) {
-                    return Err(allocation(format!("{key:?}: alternate {:?} lacks {required_features:?}", view.format)));
+                    return Err(allocation(format!("{key:?}: view format {:?} lacks {required_features:?}", view.format)));
                 }
                 usage |= required_usage;
                 if !view_formats.contains(&view.format) {
@@ -2546,11 +2672,15 @@ unsafe fn create_pending(
                 vk::ImageCreateFlags::MUTABLE_FORMAT | vk::ImageCreateFlags::EXTENDED_USAGE
             } else {
                 vk::ImageCreateFlags::empty()
+            } | if dimension == 2 {
+                vk::ImageCreateFlags::CUBE_COMPATIBLE
+            } else {
+                vk::ImageCreateFlags::empty()
             };
             let mut query_list = vk::ImageFormatListCreateInfo::default().view_formats(&view_formats);
             let mut query = vk::PhysicalDeviceImageFormatInfo2::default()
                 .format(format).ty(image_type).tiling(vk::ImageTiling::OPTIMAL).usage(usage).flags(flags);
-            if !flags.is_empty() {
+            if view_formats.len() > 1 {
                 query = query.push_next(&mut query_list);
             }
             let mut limits = vk::ImageFormatProperties2::default();
@@ -2585,7 +2715,7 @@ unsafe fn create_pending(
                 .usage(usage)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE)
                 .initial_layout(vk::ImageLayout::UNDEFINED);
-            if !flags.is_empty() {
+            if view_formats.len() > 1 {
                 info = info.push_next(&mut create_list);
             }
             let image = unsafe { device.create_image(&info, None) }
@@ -2828,6 +2958,14 @@ mod first_drain_tests {
             vk::Format::E5B9G9R9_UFLOAT_PACK32);
         assert!(texture_recipe(&recipe, flat).is_ok());
         assert!(color_recipe_override(&recipe, TextureShape { format: 0x3d, ..flat }, 0, 0, false).is_err());
+        recipe[0x1a] = 0x3d;
+        assert!(color_recipe_override(&recipe, TextureShape { format: 0x3e, ..flat }, 0, 0, false).is_err());
+        recipe[..4].copy_from_slice(&0x204_u32.to_le_bytes());
+        assert_eq!(color_recipe_override(&recipe, TextureShape { format: 0x3e, ..flat }, 0, 0, false)?.unwrap().format,
+            vk::Format::R8_UNORM);
+        recipe[..4].copy_from_slice(&0_u32.to_le_bytes());
+        assert_eq!(color_recipe_override(&recipe, TextureShape { format: 0x3e, ..flat }, 0x20, 0, false)?.unwrap().format,
+            vk::Format::R8_UNORM);
         recipe[0x1b] = 1;
         assert_eq!(color_recipe_override(&recipe, flat, 0, 0x2b, false)?.unwrap().format,
             vk::Format::R32_SINT);
@@ -2854,6 +2992,22 @@ mod first_drain_tests {
         recipe[0x19] = 0;
         assert!(matches!(texture_recipe(&recipe, volume)?, ViewRecipe::Texture {
             view_type: vk::ImageViewType::TYPE_3D, base_layer: 0, layers: 1, ..
+        }));
+        recipe[0x19] = 6;
+        assert!(matches!(texture_recipe(&recipe, TextureShape { layers: 4, ..flat })?, ViewRecipe::Texture {
+            view_type: vk::ImageViewType::TYPE_2D_ARRAY, layers: 4, ..
+        }));
+        recipe[0x19] = 8;
+        recipe[0x0c] = 1;
+        assert!(matches!(texture_recipe(&recipe, TextureShape { dimension: 2, layers: 12, ..flat })?, ViewRecipe::Texture {
+            view_type: vk::ImageViewType::CUBE_ARRAY, base_layer: 6, layers: 6, ..
+        }));
+        recipe[0x19] = 0;
+        recipe[0x0c] = 0;
+        recipe[0x08] = 4;
+        recipe[0x14] = 2;
+        assert!(matches!(texture_recipe(&recipe, TextureShape { mips: 4, ..flat })?, ViewRecipe::Texture {
+            base_mip: 2, mips: 2, ..
         }));
         assert_eq!(depth_attachment_layer_count(flat, 0, 0xfff), 1);
         assert_eq!(depth_attachment_layer_count(flat, 1, 0xfff), 0xfff);

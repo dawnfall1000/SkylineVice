@@ -648,8 +648,8 @@ def execute(scene, iats, patches, dll_path):
             assert place(len(rows)) == 0x1111, hex(accepted)
             assert dll.fixture_live(base, base + ta) == 1
             assert run(reset_stub) == 0x2201
-        def sampled_recipe(selector=0, mode=0, route_override=0):
-            return struct.pack("<IIIII4xBBBB", selector, 0, 1, 0, 1, mode, 0, 0, route_override)
+        def sampled_recipe(selector=0, mode=0, route_override=0, fmt=0):
+            return struct.pack("<IIIII4xBBBB", selector, 0, 1, 0, 1, mode, 0, fmt, route_override)
 
         for fmt, selector in ((0x41, 0), (0x57, 0), (0x73, 0), (0x7F, 0), (0x3D, 2), (0x3D, 0x204)):
             backing(ta, 0x0981, 0x31, 0, w=64, h=32, fmt=fmt)
@@ -657,6 +657,18 @@ def execute(scene, iats, patches, dll_path):
             assert place(1) == 0x1111, (fmt, selector)
             assert dll.fixture_sampled(base, base + sa, fmt) == 1
             assert run(reset_stub) == 0x2201
+
+        # r77b view 88: plain RGB9E5 over an R32_UINT root (no route option).
+        for root_fmt, succeeds in ((0x2A, True), (0x3D, False)):
+            backing(ta, 0x0981, 0x31, 0, w=64, h=32, fmt=root_fmt)
+            setup([(ta, 0x10, 0x12)], ([view(sa, ta, recipe=sampled_recipe(2, fmt=0x43))], [], []))
+            if succeeds:
+                assert place(1) == 0x1111
+                assert dll.fixture_sampled(base, base + sa, 0x43) == 1
+                assert run(reset_stub) == 0x2201
+            else:
+                trap(INT41, lambda: place(1))
+                assert dll.fixture_live(base, base + ta) == 0
 
         # Option 1 chooses the alternate descriptor format and component route.
         for fmt, option, alternate, expected in (
