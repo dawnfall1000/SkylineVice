@@ -23,9 +23,13 @@ pub(crate) const SR_ENABLED_DEFAULT: bool = false;
 pub(crate) const SR_ENABLED_ENV: &str = "SKYLINEVICE_SR_ENABLED";
 
 /// ELF VA of the immediate byte inside `mov word [B3F3DD4], 0x0101`.
-pub(crate) const SR_MASTER_ENABLE_IMMEDIATE_VA: u32 = 0x0632_54E6;
+#[allow(dead_code)]
+pub(crate) static SR_MASTER_ENABLE_IMMEDIATE_VA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SrEnableMasterEnableImmediate"));
 /// ELF VA of `byte_B3F3DD4` itself, the cell the immediate initializes.
-pub(crate) const SR_MASTER_ENABLE_CELL_VA: u32 = 0x0B3F_3DD4;
+#[allow(dead_code)]
+pub(crate) static SR_MASTER_ENABLE_CELL_VA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SrEnableSrGlobal2"));
 /// PE RVA = ELF VA + 0x10000.
 pub(crate) const PE_SHIFT: u32 = 0x1_0000;
 
@@ -96,7 +100,7 @@ mod tests {
         // mov word [rip+disp], 0x0101: low byte is B3F3DD4, high byte B3F3DD5.
         assert_eq!(master_enable_immediate(true), 0x01);
         assert_eq!(master_enable_immediate(false), 0x00);
-        assert_eq!(SR_MASTER_ENABLE_IMMEDIATE_VA, 0x0632_54DF + 7);
+        assert_eq!(*SR_MASTER_ENABLE_IMMEDIATE_VA, sv_core::sym!("SrEnableSrSite1") + 7);
         assert_eq!(check_staged_immediate(0x00, false), Ok(()));
         assert_eq!(check_staged_immediate(0x01, true), Ok(()));
         assert!(check_staged_immediate(0x01, false).is_err());

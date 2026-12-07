@@ -16,9 +16,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
-const LABELS: usize = 0x0e3c_f118;
-const STOCK_RING: usize = 0x0e3c_eef8;
-const LAST_STAMP: usize = 0x0e3c_ed00;
+static LABELS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000);
+static STOCK_RING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("LaneTicketsStockRing") + 0x10000);
+static LAST_STAMP: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("LaneTicketsLastStamp") + 0x10000);
 const MASK: u64 = (1 << 56) - 1;
 const HALF: u64 = 1 << 55;
 const CAPACITY: usize = 64;
@@ -72,7 +75,7 @@ impl Lane {
         let previous = self.live.get(i).context("unknown aggregate issue serial")?;
         ensure!(*previous == Receipt::Pending, "ticket is not pending");
         // Queuing the handler may precede actual issue. Never let a younger
-        // ticket publish LAST_STAMP while an older one in this lane is pending
+        // ticket publish (*LAST_STAMP) while an older one in this lane is pending
         // or failed: the older issue could regress the guest's latest stamp
         // and the ordered retirement cursor would hide the younger work.
         ensure!(
@@ -282,8 +285,8 @@ impl PendingTicket {
             "binary wait/stage mismatch"
         );
         let image = self.book.image as *mut u8;
-        let physical = unsafe { cell(image, LAST_STAMP + 8 * physical_lane) };
-        let logical = unsafe { cell(image, LAST_STAMP + 8 * self.lane) };
+        let physical = unsafe { cell(image, (*LAST_STAMP) + 8 * physical_lane) };
+        let logical = unsafe { cell(image, (*LAST_STAMP) + 8 * self.lane) };
         with_ledger(|ledger| {
             let previous = physical.load(Ordering::Acquire);
             ensure!(
@@ -385,8 +388,8 @@ pub unsafe fn lane_ticket_enter(
             !image.is_null() && !spill.is_null(),
             "missing aggregate entry frame"
         );
-        let labels = unsafe { cell(image, LABELS) }.load(Ordering::Acquire);
-        let ring = unsafe { cell(image, STOCK_RING) }.load(Ordering::Acquire);
+        let labels = unsafe { cell(image, (*LABELS)) }.load(Ordering::Acquire);
+        let ring = unsafe { cell(image, (*STOCK_RING)) }.load(Ordering::Acquire);
         // Mirror the original guard's legacy replay. No native ownership claim.
         if labels != 0 || ring != 0 {
             return Ok(0);
@@ -404,7 +407,7 @@ pub unsafe fn lane_ticket_enter(
         };
         ensure!(read(0x20) == 0, "unexpected stock ring argument");
         ensure!(
-            matches!(entry.return_rva, 0xC35B9 | 0x308DD5 | 0x1327023 | 0x8BD1F7D),
+            [(sv_core::sym!("LaneTicketsAggregateCaller0") + 0x10000), (sv_core::sym!("LaneTicketsAggregateCaller1") + 0x10000), (sv_core::sym!("LaneTicketsAggregateCaller2") + 0x10000), (sv_core::sym!("LaneTicketsAggregateCaller3") + 0x10000)].contains(&entry.return_rva),
             "unknown aggregate caller"
         );
         let lane = entry.lane as usize;
@@ -413,7 +416,7 @@ pub unsafe fn lane_ticket_enter(
             "bad aggregate lane/record"
         );
         ensure!(
-            entry.destination == entry.image + LAST_STAMP + 8 * lane,
+            entry.destination == entry.image + (*LAST_STAMP) + 8 * lane,
             "wrong aggregate receipt cell"
         );
         let handler = ADMISSION
@@ -532,11 +535,11 @@ mod tests {
         let mut spill = [0u64; 28];
         let entry = Entry {
             image: image as usize,
-            return_rva: 0xc35b9,
+            return_rva: (sv_core::sym!("LaneTicketsAggregateCaller0") + 0x10000),
             group,
             lane: lane as u32,
             record: 0xabcdef,
-            destination: image as usize + LAST_STAMP + lane * 8,
+            destination: image as usize + (*LAST_STAMP) + lane * 8,
             chain_40: 0x1234,
             chain_38: 0x5678,
         };
@@ -579,19 +582,19 @@ mod tests {
     #[test]
     fn command_span_keeps_fifo_until_child_retires() -> Result<()> {
         reset_quiescent()?;
-        let mut cells = vec![0u64; (LABELS + 8) / 8];
+        let mut cells = vec![0u64; ((*LABELS) + 8) / 8];
         let image = cells.as_mut_ptr().cast::<u8>();
         for i in 0..13 {
-            unsafe { cell(image, LAST_STAMP + i * 8) }.store(join(i, 0), Ordering::Release);
+            unsafe { cell(image, (*LAST_STAMP) + i * 8) }.store(join(i, 0), Ordering::Release);
         }
         let child = |lane: usize, group: u32, cell_lane: usize| {
             let entry = Entry {
                 image: image as usize,
-                return_rva: 0x1327023,
+                return_rva: (sv_core::sym!("LaneTicketsAggregateCaller2") + 0x10000),
                 group,
                 lane: lane as u32,
                 record: 0xc41d_0000,
-                destination: image as usize + LAST_STAMP + 8 * cell_lane,
+                destination: image as usize + (*LAST_STAMP) + 8 * cell_lane,
                 chain_40: 0x1234,
                 chain_38: 0x5678,
             };
@@ -653,11 +656,11 @@ mod tests {
                 .is_err()
         );
         assert_eq!(
-            unsafe { cell(image, LAST_STAMP + 9 * 8) }.load(Ordering::Acquire),
+            unsafe { cell(image, (*LAST_STAMP) + 9 * 8) }.load(Ordering::Acquire),
             join(9, 0)
         );
         assert_eq!(
-            unsafe { cell(image, LAST_STAMP + 8) }.load(Ordering::Acquire),
+            unsafe { cell(image, (*LAST_STAMP) + 8) }.load(Ordering::Acquire),
             join(1, 0)
         );
         let mut out = 0xffff;
@@ -686,14 +689,14 @@ mod tests {
     #[test]
     fn aggregate_initial_cell_waits_for_first_ticket() -> Result<()> {
         reset_quiescent()?;
-        let mut cells = vec![0u64; (LABELS + 8) / 8];
+        let mut cells = vec![0u64; ((*LABELS) + 8) / 8];
         let image = cells.as_mut_ptr().cast::<u8>();
         for i in 0..13 {
-            unsafe { cell(image, LAST_STAMP + i * 8) }.store(join(i, 0), Ordering::Release);
+            unsafe { cell(image, (*LAST_STAMP) + i * 8) }.store(join(i, 0), Ordering::Release);
         }
         // Arm the book through another lane; lane 9 has issued nothing yet.
         let armed = unsafe { enter(image, 8, 0) }?;
-        let initial = unsafe { cell(image, LAST_STAMP + 9 * 8) }.load(Ordering::Acquire);
+        let initial = unsafe { cell(image, (*LAST_STAMP) + 9 * 8) }.load(Ordering::Acquire);
         assert_eq!(initial, join(9, 0));
         let mut out = 0xffff;
         assert_eq!(unsafe { frame_completion_query(image, initial, &mut out) }, 1);
@@ -724,10 +727,10 @@ mod tests {
     #[test]
     fn rtx_5080_receipts_gate_real_nonempty_submit() -> Result<()> {
         unsafe {
-            let mut cells = vec![0u64; (LABELS + 8) / 8];
+            let mut cells = vec![0u64; ((*LABELS) + 8) / 8];
             let image = cells.as_mut_ptr().cast::<u8>();
             for i in 0..13 {
-                cell(image, LAST_STAMP + i * 8).store(join(i, 0), Ordering::Release);
+                cell(image, (*LAST_STAMP) + i * 8).store(join(i, 0), Ordering::Release);
             }
             // Stock sub_70 reads the aggregate retired cursor for lanes 8–12
             // (0xBF..0xFD), not the zero-initialized physical label array.
@@ -875,15 +878,15 @@ mod tests {
                 })?;
             }
             assert_eq!(
-                cell(image, LAST_STAMP + 8).load(Ordering::Acquire),
+                cell(image, (*LAST_STAMP) + 8).load(Ordering::Acquire),
                 join(1, 1)
             );
             assert_eq!(
-                cell(image, LAST_STAMP + 7 * 8).load(Ordering::Acquire),
+                cell(image, (*LAST_STAMP) + 7 * 8).load(Ordering::Acquire),
                 join(7, 5)
             );
             assert_eq!(
-                cell(image, LAST_STAMP + 8 * 8).load(Ordering::Acquire),
+                cell(image, (*LAST_STAMP) + 8 * 8).load(Ordering::Acquire),
                 join(8, 1)
             );
             assert_eq!(resolve(image, join(8, 0), false)?, None);
@@ -909,11 +912,11 @@ mod tests {
                     .is_err()
             );
             assert_eq!(
-                cell(image, LAST_STAMP + 8).load(Ordering::Acquire),
+                cell(image, (*LAST_STAMP) + 8).load(Ordering::Acquire),
                 join(1, 1)
             );
             assert_eq!(
-                cell(image, LAST_STAMP + 8 * 8).load(Ordering::Acquire),
+                cell(image, (*LAST_STAMP) + 8 * 8).load(Ordering::Acquire),
                 join(8, 1)
             );
             assert!(resolve(image, join(8, 2), true).is_err());

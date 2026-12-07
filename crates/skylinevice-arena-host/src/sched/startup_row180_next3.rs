@@ -30,7 +30,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 const PE_SHIFT: usize = 0x10000;
 /// `&unk_A295D80`, the vtable `InternRetailImBufferRecipeWords` stores at `+0`.
-pub(crate) const LAYOUT_VTABLE: usize = 0x0A29_5D80;
+pub(crate) static LAYOUT_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MenuVertexDeclDeclarationVtable"));
 pub(crate) const LAYOUT_FLAGS: usize = 0x55;
 pub(crate) const LAYOUT_HASH: usize = 0x60;
 /// Bytes the identity needs (through the 64-bit hash).
@@ -73,7 +74,7 @@ pub(crate) unsafe fn layout_hash(image: usize, ptr: usize) -> Result<u64> {
         "unaligned layout record {ptr:#x}"
     );
     let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, LAYOUT_SPAN) };
-    let hash = layout_identity((image + PE_SHIFT + LAYOUT_VTABLE) as u64, bytes)?;
+    let hash = layout_identity((image + PE_SHIFT + (*LAYOUT_VTABLE)) as u64, bytes)?;
     let seen = LAYOUTS.fetch_add(1, Ordering::Relaxed) + 1;
     if seen <= 8 || seen.is_power_of_two() {
         eprintln!("ENGINE_ROW180_NEXT3_LAYOUT record={ptr:#x} hash={hash:#018x} seen={seen}");
@@ -99,23 +100,23 @@ pub(crate) struct Site {
 /// `rtdirectionalshadows` (`0299DE94`, name chosen at run time between it and `_bvh8`) is
 /// deliberately not admitted: its owner-slot readers are still unresolved
 /// (`target/handoff-row180-effects2.md`).
-pub(crate) const SITES: &[Site] = &[
+pub(crate) static SITES: std::sync::LazyLock<Vec<Site>> = std::sync::LazyLock::new(|| vec![
     Site {
-        call: 0x02F2_FBEE,
+        call: sv_core::sym!("Row180Next3CascadeshadowsProcessing") as u32,
         effect: "cascadeshadows_processing",
         reader: "02F2F9A0: selector scans at 02F2FBFA..02F2FCCB",
     },
     Site {
-        call: 0x02F2_FE64,
+        call: sv_core::sym!("LoadRetailCascadedShadowRasterEffect") as u32,
         effect: "cascadeshadows_rendering",
         reader: "02F2F9A0: selector scans at 02F2FE70..02F2FFDF; 02F31430 +C68/+C78",
     },
     Site {
-        call: 0x02F3_19F3,
+        call: sv_core::sym!("Row180Next3FlagsZeroSite4") as u32,
         effect: "im",
         reader: "02F31430: +CF8/+C80 at 02F319F8/A0D, +C68/+C78 at 02F31A4C/A53",
     },
-];
+]);
 
 /// Technique name hashes the engine scans for right after each declaration (`cmp dword
 /// [hashes + i*4], imm32`, re-derived from the ELF by the test). A missing hash makes the
@@ -259,7 +260,7 @@ mod tests {
     #[test]
     fn layout_hash_reads_only_after_the_vtable_check() {
         let image = 0x1000usize;
-        let vt = (image + PE_SHIFT + LAYOUT_VTABLE) as u64;
+        let vt = (image + PE_SHIFT + (*LAYOUT_VTABLE)) as u64;
         #[repr(align(16))]
         struct Aligned([u8; 0x80]);
         let mut good = Aligned([0; 0x80]);
@@ -291,7 +292,7 @@ mod tests {
             bail!("no mounted FXDB")
         }
         let ret = |site: &Site| image + PE_SHIFT + site.call as usize + 5;
-        for site in SITES {
+        for site in SITES.iter() {
             let name = format!("{}\0", site.effect);
             let got = unsafe { declare_with(stub, image, name.as_ptr(), 0, ret(site)) }.unwrap();
             assert_eq!(got, 0x9000 + site.effect.len(), "{}", site.effect);
@@ -349,7 +350,7 @@ mod tests {
             },
             bytes,
         )?);
-        for site in SITES {
+        for site in SITES.iter() {
             if db.effect(site.effect).is_none() {
                 // `im` lives in the startup member (covered by the late_im mounted test).
                 eprintln!("mounted {}: not in the full member, skipped", site.effect);

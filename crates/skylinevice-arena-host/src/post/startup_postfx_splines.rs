@@ -32,7 +32,8 @@ const RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     base_array_layer: 0,
     layer_count: 1,
 };
-const OWNER_RVA: usize = 0x0bf7_def0;
+static OWNER_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxSplinesOwnerRva") + 0x10000);
 static GUEST_EFFECT_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxSplinesGuestEffectRva") + 0x10000);
 static GUEST_PHASE_RVA: sv_core::startup_symbols::Address =
@@ -275,9 +276,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_splines(
         ensure!(!image.is_null() && root != 0, "missing spline title owner");
         unsafe {
             ensure!(
-                image.add(OWNER_RVA).cast::<usize>().read_unaligned() == root
-                    && image.add((*GUEST_EFFECT_RVA)).cast::<usize>().read_unaligned() == 0
-                    && image.add((*GUEST_PHASE_RVA)).cast::<u32>().read_unaligned() == 0,
+                image.add(*OWNER_RVA).cast::<usize>().read_unaligned() == root
+                    && image.add(*GUEST_EFFECT_RVA).cast::<usize>().read_unaligned() == 0
+                    && image.add(*GUEST_PHASE_RVA).cast::<u32>().read_unaligned() == 0,
                 "spline declaration requires a native-only registration"
             );
         }
@@ -317,7 +318,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_spline_lut(
             !image.is_null() && !shell.is_null() && !normalization.is_null() && !shaper.is_null(),
             "missing spline LUT recipe operands"
         );
-        if unsafe { image.add(OWNER_RVA).cast::<usize>().read_unaligned() } != root {
+        if unsafe { image.add(*OWNER_RVA).cast::<usize>().read_unaligned() } != root {
             return Ok(0);
         }
         let mut slot = OWNER

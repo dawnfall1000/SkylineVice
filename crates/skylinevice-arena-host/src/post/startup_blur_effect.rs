@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex};
 
 const EFFECT_NAME: &str = "BlurFilters";
 const EFFECT_KEY: u32 = 0x1bcc_250f;
-const RECEIVER: usize = 0x0cd5_e258;
+static RECEIVER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailBlurFiltersOwner") + 0x10000);
 const PARENT_COLOR: [u8; 68] = parent_color();
 
 const SEMANTICS: [(u8, u32, usize); 11] = [
@@ -95,7 +96,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_effect(
     effect_bridge_result("startup BlurFilters", || {
         ensure!(!image.is_null() && !receiver.is_null(), "missing BlurFilters owner");
         ensure!(
-            unsafe { image.add(RECEIVER).cast::<usize>().read_unaligned() } == receiver.addr(),
+            unsafe { image.add((*RECEIVER)).cast::<usize>().read_unaligned() } == receiver.addr(),
             "BlurFilters receiver changed"
         );
         if unsafe { receiver.cast::<usize>().read_unaligned() } != 0 {

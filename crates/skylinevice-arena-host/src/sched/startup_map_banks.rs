@@ -32,15 +32,15 @@ impl BankKind {
 
     fn shell_rva(self) -> usize {
         match self {
-            Self::Vertex => 0x0af1_a548,
-            Self::Index => 0x0af1_a550,
+            Self::Vertex => (sv_core::sym!("RetailFogGpsVertexBankShell") + 0x10000),
+            Self::Index => (sv_core::sym!("RetailFogGpsIndexBankShell") + 0x10000),
         }
     }
 
     fn gate_rva(self) -> usize {
         match self {
-            Self::Vertex => 0x0e77_9e00,
-            Self::Index => 0x0e77_9e04,
+            Self::Vertex => (sv_core::sym!("MapBanksVertexGateRva") + 0x10000),
+            Self::Index => (sv_core::sym!("MapBanksIndexGateRva") + 0x10000),
         }
     }
 
