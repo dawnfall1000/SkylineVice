@@ -172,23 +172,56 @@ const fn shape(
     }
 }
 
-const C15: u32 = 0x064D_740F;
-const C22: u32 = 0x064D_7FCB;
-const C25: u32 = 0x064E_8D2D;
-const C27: u32 = 0x066F_F1D6;
-const C20_TRIPLE: u32 = 0x0252_3D6F;
-const C24_TRIPLE: u32 = 0x0648_06E6;
+/// Resolved ELF VA of a retail 1.0 title symbol, narrowed to the `u32` coordinates of the cut tables.
+macro_rules! elf32 {
+    ($name:literal) => {
+        sv_core::sym!($name) as u32
+    };
+}
+
+/// Enclosing return word of a cut, resolved from the title symbols on first use.
+#[derive(Clone, Copy)]
+struct Ret(fn() -> u32);
+
+impl Ret {
+    const fn new(resolve: fn() -> u32) -> Self {
+        Self(resolve)
+    }
+
+    fn get(self) -> u32 {
+        (self.0)()
+    }
+}
+
+impl From<Ret> for u32 {
+    fn from(ret: Ret) -> u32 {
+        ret.get()
+    }
+}
+
+macro_rules! ret_word {
+    ($name:literal) => {
+        Ret::new(|| elf32!($name))
+    };
+}
+
+const C15: Ret = ret_word!("Row180PhG5C15ReturnWord");
+const C22: Ret = ret_word!("Row180P4CensusAnchorsSite13");
+const C25: Ret = ret_word!("Row180PhG1AncestrySite93");
+const C27: Ret = ret_word!("Row180PhG5C27ReturnWord");
+const C20_TRIPLE: Ret = ret_word!("Row180PhG5C20TripleReturnWord");
+const C24_TRIPLE: Ret = ret_word!("Row180PhG5C24TripleReturnWord");
 /// C08 builder `063263F0`: `call 025D3360` at 063294F8, enclosing return word 063294FD.
-const C08_TRIPLE: u32 = 0x0632_94FD;
+const C08_TRIPLE: Ret = ret_word!("Row180PhG5C08TripleReturnWord");
 /// C16 cascade-lighting owner builder `02996430` (`ConfigureRetailCascadeLightingFromSettings`
 /// helper): `call 025D3360` at 02996A72, enclosing return word 02996A77. r17 survey 1 stop.
-const C16_TRIPLE: u32 = 0x0299_6A77;
+const C16_TRIPLE: Ret = ret_word!("Row180PhG5C16TripleReturnWord");
 /// GPU-written readback ring bank `03A6DAF0` (three 24-byte entries at `0C099E60`, count `0C099EA8`, lock
 /// `0C099E40`), reached from the row 180 mode-two producer `066FEEB0` (`066FEEF3`). Each entry's shell is built
 /// by `03A6DB80`: `call 025D3360` at 03A6DBD4, enclosing return word 03A6DBD9. r26-witness stop: the stock
 /// roots hit the `014CA270` aux-view pool pop (INT41 `014CA5DB`, via `025D5AF2`) and the raw view at
 /// `025D3512` the `0135E150` pool pop (INT41 `0135E49C`).
-const READBACK_TRIPLE: u32 = 0x03A6_DBD9;
+const READBACK_TRIPLE: Ret = ret_word!("Row180PhG5ReadbackTripleReturnWord");
 /// r46-m1: water readback triple. `06154860` (water subtree init, `06156169`) calls `025D35E0`, which zeroes a
 /// 0x78-byte shell at `[owner+220740h]` and calls `025D3360(shell, 0, 0x100, 4, 2, &desc; 2, 0x2d, 0, 0)` at
 /// 025D3671, enclosing return word 025D3676. `desc` (`rbp-48h`, 025D3603..3623) is `{owner+220340h, 0x400,
@@ -198,24 +231,24 @@ const READBACK_TRIPLE: u32 = 0x03A6_DBD9;
 /// `02846300` (via `0133CA50` ring rotation over the shell's own `+40h..+54h` words) copies `count*stride` bytes
 /// from the current root's `+18h` CPU pointer into `owner+220340h` and binds `[shell+58h+8*slot]` raw views
 /// (built by 025D3512/3538/355E through `0135DB40`, the raw-view owner); teardown `06156C3D -> 053B9DD0`.
-const WATER_READBACK_TRIPLE: u32 = 0x025D_3676;
+const WATER_READBACK_TRIPLE: Ret = ret_word!("Row180PhG5WaterReadbackTripleReturnWord");
 /// Row 189 WindNew (`032A3F10`) grid triple: `call 025D3360` at 032A4AFD, enclosing return word 032A4B02
 /// (r61wind first unskipped stop: INT41 `014CA5DB` via `025D5AF2` <- `025D342B` <- `032A4B02`). The shell is
 /// the object stored at `[root+130h]` (032A4A23). Call shape `025D3360(shell, 1, n, 4, 2, &desc; 2, 0x27, 0, 0)`
 /// where `n` is the rounded half-grid product (032A4A33..47) and `desc` (`rbp-60h`, 032A4AE2..AEF) is
 /// `{zeroed span [root+240h], n*4, backing 0}` (allocation 032A4A92, memset 032A4AB9). A zero `n` skips the
 /// allocation (032A4A81) and passes a null payload, which [`Seed::Optional`] treats as stock's skipped copy.
-const WIND_TRIPLE: u32 = 0x032A_4B02;
+const WIND_TRIPLE: Ret = ret_word!("Row180PhG5WindTripleReturnWord");
 // ---- r62-s8c0: row-189 stage 03C589F0 (mode-2 call 03C5E8C0) typed triples ----
 /// Stage `03C589F0` (`InitializeParticleAmbientAndVolumeResourcesByMode`, mode 2) first triple: zeroed 0x78-byte
 /// shell from `0006B700` stored at `[0BE44D20]` (03C58D54), `call 025D3360` at 03C58D7F, enclosing return word
 /// 03C58D84. Call shape `025D3360(shell, 2, 4, 0x10, 2, &desc; 2, 0x2d, 0, 0)` with `desc` = `rbx+58h`
 /// `{rbx+20E0h 64-byte stack block, 0x40, backing 0}` (zeroed, then 4 x 1.0f at +0x20; 03C58CE5..03C58D28).
-const S8C0_PARAM_TRIPLE: u32 = 0x03C5_8D84;
+const S8C0_PARAM_TRIPLE: Ret = ret_word!("WitnessR25WitnessGenG179");
 /// Stage `03C589F0` second triple: shell at `[0BE44D28]` (03C58DDA), `call 025D3360` at 03C58E0B, enclosing
 /// return word 03C58E10. Call shape `025D3360(shell, 2, 0x400, 8, 2, &desc; 2, 0x2d, 0, 0)` with `desc` = `rbx+30h`
 /// `{r14 stack span, 0x2000, backing 0}` zero-filled by `memset` at 03C58D92 (descriptor stores 03C58D9C..03C58DB1).
-const S8C0_LIST_TRIPLE: u32 = 0x03C5_8E10;
+const S8C0_LIST_TRIPLE: Ret = ret_word!("WitnessR25WitnessGenG180");
 // ---- end r62-s8c0 constants ----
 // ---- r66-triple: remaining uncovered callers of the triple primitive 025D3360 (enclosing return words) ----
 // Full caller census (22 call xrefs, IDA private copy): target/wk-r66-triple/handoff.md. Every row below is a
@@ -224,36 +257,36 @@ const S8C0_LIST_TRIPLE: u32 = 0x03C5_8E10;
 /// zeroed 0x78-byte shell stored at `[0D42B058]` (03C55B7F), `call 025D3360` at 03C55BAF. Call shape
 /// `025D3360(shell, 2, 1, 0x10, 2, &desc; 2, 0x2d, 0, 0)` (r10=2, r12=0x2D, r13=0); `desc` = `rbx+18h`
 /// `{rbx (16 zero bytes, 03C55B5B), 0x10, backing 0}` (03C55B4A..03C55B5F).
-const NAMED_GRID_TRIPLE: u32 = 0x03C5_5BB4;
+const NAMED_GRID_TRIPLE: Ret = ret_word!("Row180PhG5NamedGridTripleReturnWord");
 /// `025D30D0` (`BuildRetailPairedTypedBufferTripleOwners`, callers 025D2F80 tail, 037471DD, 05251CE5, 08CA3BF0 tail)
 /// first triple: shell `[rbx+818h]` (025D3207), `call 025D3360` at 025D3232 with
 /// `(shell, 2, 1, 0x10, 2, &{rbx+870h zeroed, 0x10, 0}; 2, 0x2d, 0, 0)` (025D31A1..025D31C5).
-const PAIRED_TRIPLE_A: u32 = 0x025D_3237;
+const PAIRED_TRIPLE_A: Ret = ret_word!("Row180PhG5PairedTripleAReturnWord");
 /// `025D30D0` second triple: shell `[rbx+820h]` (025D3294), `call 025D3360` at 025D32C2 with
 /// `(shell, 2, 1, 0x10, 1, &{rbp-E0h zeroed, 0x10, 0}; 2, 0x2d, 2, 0x80)`: inner roots are kind 1, alt tag 2,
 /// options `0x80 | 0x88 = 0x88`.
-const PAIRED_TRIPLE_B: u32 = 0x025D_32C7;
+const PAIRED_TRIPLE_B: Ret = ret_word!("Row180PhG5PairedTripleBReturnWord");
 /// `03113D70` (`InitDeferredLightingEffect`, caller 03115858): shell `[0CC56918]` (03113FA6), `call 025D3360` at
 /// 03113FC5 with `(shell, 0, 1, 4, 2, null; 2, 0xff, 0x29, rbx=0)`. Unseeded 1 x 4 ring, tag FF/29 like C16.
-const DEFERRED_LIGHTING_TRIPLE: u32 = 0x0311_3FCA;
+const DEFERRED_LIGHTING_TRIPLE: Ret = ret_word!("Row180PhG5DeferredLightingTripleReturnWord");
 /// `0394C8C0` (`InitVfxLightningStrikeEffect`, caller 03C5F1AE `InitLightningByMode`) first triple: shell at
 /// `0D0C96E8` (0394CCB5), `call 025D3360` at 0394CCDF with `(shell, 2, 3, 0x10, 2, &{stack 0x30 bytes, 0x30, 0};
 /// 2, 0x2d, 0, 0)` (r13=2, r15=0x2D, r12=0; seed = broadcast constant 0394CC58..0394CC86).
-const LIGHTNING_PARAM_TRIPLE: u32 = 0x0394_CCE4;
+const LIGHTNING_PARAM_TRIPLE: Ret = ret_word!("Row180PhG5LightningParamTripleReturnWord");
 /// `0394C8C0` second triple: shell at `0D0C96F0` (0394CD45), `call 025D3360` at 0394CD6F with
 /// `(shell, 2, 3, 8, 2, &{stack 0x18 bytes, 0x18, 0}; 2, 0x2d, 0, 0)` (seed 0394CCED..0394CD21).
-const LIGHTNING_POINT_TRIPLE: u32 = 0x0394_CD74;
+const LIGHTNING_POINT_TRIPLE: Ret = ret_word!("Row180PhG5LightningPointTripleReturnWord");
 /// `03C59DE0` (`InitVfxTriangleClipEffect`, caller 03C5EF7A): 0xE8-byte object (shell at +0) published at
 /// `[0D173B70]`, `call 025D3360` at 03C5A569 with `(obj, 1, n=[obj+84h], 4, 2, &{alloc n*4, n*4, 0};
 /// 3, 0x27, 0, 0x100)`: inner roots are mode 3, options `0x100 | 0x88 = 0x188`; `n` is the configured
 /// dword `0D173BA4` (03C5A505), the seed a fresh `RetailTlsAllocatorAllocate(4n)` span (03C5A515).
-const TRIANGLE_CLIP_TRIPLE: u32 = 0x03C5_A56E;
+const TRIANGLE_CLIP_TRIPLE: Ret = ret_word!("Row180PhG5TriangleClipTripleReturnWord");
 // ---- end r66-triple constants ----
-const C24_TARGETS: u32 = 0x064D_829E;
-const C20_WRAPPER: u32 = 0x0386_ABEA;
-const C20_DIRECT: u32 = 0x0252_3CE6;
-const C29_FIRST: u32 = 0x0409_0E38;
-const C29_SECOND: u32 = 0x0409_0E9B;
+const C24_TARGETS: Ret = ret_word!("Row180PhG5C24TargetsReturnWord");
+const C20_WRAPPER: Ret = ret_word!("Row180PhG5C20WrapperReturnWord");
+const C20_DIRECT: Ret = ret_word!("Row180PhG5C20DirectReturnWord");
+const C29_FIRST: Ret = ret_word!("Row180PhG5C29FirstReturnWord");
+const C29_SECOND: Ret = ret_word!("Row180PhG5C29SecondReturnWord");
 
 const C15_FIRST: RootShape = shape(Count::Fixed(0x10), 4, 1, 0x90, (0xff, 0x2a), Seed::None);
 const C15_STREAM: RootShape = shape(Count::Fixed(0x1000), 4, 1, 0x88, (0xff, 0x2a), Seed::None);
@@ -374,10 +407,10 @@ const TRIANGLE_CLIP_ROOT: RootShape = RootShape {
 // ---- end r66-triple shapes ----
 const D16: [u8; 10] = [1, 0, 1, 0x37, 0xff, 0, 1, 1, 0, 0];
 
-const fn target(cell_va: u32, va: u32) -> Row {
+fn target(cell_va: u32, va: u32) -> Row {
     Row {
         va,
-        ret: C24_TARGETS,
+        ret: C24_TARGETS.get(),
         cell: cell_va,
         role: Role::Image(ImageShape {
             key: 0,
@@ -416,40 +449,40 @@ const fn triple(va: u32, ret: u32, slot: u32, s: RootShape) -> Row {
     }
 }
 
-const ROWS: &[Row] = &[
+static ROWS: std::sync::LazyLock<Vec<Row>> = std::sync::LazyLock::new(|| vec![
     // C15: 0637DDB0 buffer subfamily. All three roots store over themselves
     // (prior root = own cell) with stack (0xff, 0x2a); views use the
     // {0, UINT_MAX, 0} recipe at rbp-0xc0 with RDX = 0.
-    root(0x0637_ECE3, C15, 0x0CDE_6ED8, C15_FIRST),
-    root(0x0637_ED1A, C15, 0x0CDE_6EE0, C15_STREAM),
-    root(0x0637_ED51, C15, 0x0CDE_6EE8, C15_STREAM),
-    view(0x0637_ED85, C15, 0x0CDE_6EF0, 0x0CDE_6ED8, false),
-    view(0x0637_EDA4, C15, 0x0CDE_6EF8, 0x0CDE_6EE0, false),
-    view(0x0637_EDC3, C15, 0x0CDE_6F00, 0x0CDE_6EE8, false),
+    root(elf32!("Row180PhG5CutsAnchor23"), C15.get(), elf32!("Row180PhG5ReadsGlobal158"), C15_FIRST),
+    root(elf32!("Row180PhG5CutsAnchor24"), C15.get(), elf32!("Row180PhG5TeardownGlobal300"), C15_STREAM),
+    root(elf32!("Row180PhG5CutsAnchor25"), C15.get(), elf32!("Row180PhG5TeardownGlobal302"), C15_STREAM),
+    view(elf32!("Row180PhG5CutsAnchor26"), C15.get(), elf32!("Row180PhG5ReadsGlobal142"), elf32!("Row180PhG5ReadsGlobal158"), false),
+    view(elf32!("Row180PhG5CutsAnchor27"), C15.get(), elf32!("Row180PhG5ReadsGlobal144"), elf32!("Row180PhG5TeardownGlobal300"), false),
+    view(elf32!("Row180PhG5CutsAnchor28"), C15.get(), elf32!("Row180PhG5ReadsGlobal146"), elf32!("Row180PhG5TeardownGlobal302"), false),
     // The two secondary views reach 014CCAA0 -> 014CA270 -> 014CA2B0 ->
     // 014CA5DB (descriptor-pool capacity assertion) on the unavailable arm.
-    view(0x0637_EE24, C15, 0x0CDE_6F08, 0x0CDE_6EE0, true),
-    view(0x0637_EE43, C15, 0x0CDE_6F10, 0x0CDE_6EE8, true),
+    view(elf32!("Row180PhG5CutsAnchor29"), C15.get(), elf32!("Row180PhG5ReadsGlobal148"), elf32!("Row180PhG5TeardownGlobal300"), true),
+    view(elf32!("Row180PhG5CutsAnchor30"), C15.get(), elf32!("Row180PhG5ReadsGlobal150"), elf32!("Row180PhG5TeardownGlobal302"), true),
     // C22: 014CCE00, unseeded 6000 x 48 structured backing, prior literal 0.
     root(
-        0x014C_CE3B,
-        C22,
-        0x0C37_6C20,
+        elf32!("Row180PhG5CutsAnchor6"),
+        C22.get(),
+        elf32!("Row180PhG5ReadsGlobal130"),
         shape(Count::Fixed(6000), 0x30, 1, 0x108, (0x2d, 0), Seed::None),
     ),
     // C25: inline in the row function; the second count is 3 * dword[0C62B9E0].
     root(
-        0x064D_864B,
-        C25,
-        0x0C59_FE08,
+        elf32!("Row180PhG5CutsAnchor37"),
+        C25.get(),
+        elf32!("Row180PhG5ReadsGlobal120"),
         shape(Count::Fixed(0x1_ADC0), 0x64, 1, 0x188, C25_TAG, Seed::None),
     ),
     root(
-        0x064D_8683,
-        C25,
-        0x0C59_FE10,
+        elf32!("Row180PhG5CutsAnchor38"),
+        C25.get(),
+        elf32!("Row180PhG5ReadsGlobal122"),
         shape(
-            Count::GuestTimes(0x0C62_B9E0, 3),
+            Count::GuestTimes(elf32!("Row180PhG5C25ConfigCountDword"), 3),
             0x4c,
             1,
             0x188,
@@ -458,17 +491,17 @@ const ROWS: &[Row] = &[
         ),
     ),
     root(
-        0x064D_86B7,
-        C25,
-        0x0C59_FE18,
+        elf32!("Row180PhG5CutsAnchor39"),
+        C25.get(),
+        elf32!("Row180PhG5ReadsGlobal124"),
         shape(Count::Fixed(0xffff), 0x40, 1, 0x108, C25_TAG, Seed::None),
     ),
-    view(0x064D_86F0, C25, 0x0C59_FE20, 0x0C59_FE08, false),
-    view(0x064D_8718, C25, 0x0C59_FE28, 0x0C59_FE10, false),
+    view(elf32!("Row180PhG5CutsAnchor40"), C25.get(), elf32!("Row180PhG5ReadsGlobal56"), elf32!("Row180PhG5ReadsGlobal120"), false),
+    view(elf32!("Row180PhG5CutsAnchor41"), C25.get(), elf32!("Row180PhG5ReadsGlobal58"), elf32!("Row180PhG5ReadsGlobal122"), false),
     Row {
-        va: 0x064D_876A,
-        ret: C25,
-        cell: 0x0C59_FDF8,
+        va: elf32!("Row180PhG5CutsAnchor42"),
+        ret: C25.get(),
+        cell: elf32!("Row180PhG5ReadsGlobal100"),
         role: Role::Loop(shape(
             Count::Fixed(0x104),
             4,
@@ -479,9 +512,9 @@ const ROWS: &[Row] = &[
         )),
     },
     Row {
-        va: 0x064D_87A3,
-        ret: C25,
-        cell: 0x0C59_FE00,
+        va: elf32!("Row180PhG5CutsAnchor43"),
+        ret: C25.get(),
+        cell: elf32!("Row180PhG5ReadsGlobal104"),
         role: Role::Loop(shape(
             Count::Fixed(0x100),
             0x10,
@@ -492,112 +525,112 @@ const ROWS: &[Row] = &[
         )),
     },
     root(
-        0x064D_880E,
-        C25,
-        0x0C59_FE30,
+        elf32!("Row180PhG5CutsAnchor44"),
+        C25.get(),
+        elf32!("Row180PhG5ReadsGlobal108"),
         shape(Count::Fixed(1), 0x44, 1, 0x108, C25_TAG, Seed::Exact(0x44)),
     ),
     // C27: 025D4490 child; two seeded 4-byte roots, two 0x40000 x 4 roots.
-    root(0x025D_4533, C27, 0x0B3F_5A00, C27_SEEDED),
-    view(0x025D_4565, C27, 0x0B3F_59C0, 0x0B3F_5A00, false),
-    root(0x025D_45AE, C27, 0x0B3F_5980, C27_UNSEEDED),
-    view(0x025D_45D9, C27, 0x0B3F_5A10, 0x0B3F_5980, true),
-    view(0x025D_4604, C27, 0x0B3F_5A50, 0x0B3F_5980, false),
-    root(0x025D_467B, C27, 0x0B3F_5A08, C27_SEEDED),
-    view(0x025D_46B4, C27, 0x0B3F_59C8, 0x0B3F_5A08, false),
-    root(0x025D_46FD, C27, 0x0B3F_5988, C27_UNSEEDED),
-    view(0x025D_472C, C27, 0x0B3F_5A18, 0x0B3F_5988, true),
-    view(0x025D_4751, C27, 0x0B3F_5A58, 0x0B3F_5988, false),
+    root(elf32!("Row180PhG5CutsAnchor10"), C27.get(), elf32!("Row180PhG5TeardownGlobal272"), C27_SEEDED),
+    view(elf32!("Row180PhG5CutsAnchor11"), C27.get(), elf32!("Row180PhG5TeardownGlobal270"), elf32!("Row180PhG5TeardownGlobal272"), false),
+    root(elf32!("Row180PhG5CutsAnchor12"), C27.get(), elf32!("Row180PhG5TeardownGlobal274"), C27_UNSEEDED),
+    view(elf32!("Row180PhG5CutsAnchor13"), C27.get(), elf32!("Row180PhG5TeardownGlobal268"), elf32!("Row180PhG5TeardownGlobal274"), true),
+    view(elf32!("Row180PhG5CutsAnchor14"), C27.get(), elf32!("Row180PhG5TeardownGlobal266"), elf32!("Row180PhG5TeardownGlobal274"), false),
+    root(elf32!("Row180PhG5CutsAnchor15"), C27.get(), elf32!("Row180PhG5TeardownGlobal282"), C27_SEEDED),
+    view(elf32!("Row180PhG5CutsAnchor16"), C27.get(), elf32!("Row180PhG5TeardownGlobal280"), elf32!("Row180PhG5TeardownGlobal282"), false),
+    root(elf32!("Row180PhG5CutsAnchor17"), C27.get(), elf32!("Row180PhG5TeardownGlobal284"), C27_UNSEEDED),
+    view(elf32!("Row180PhG5CutsAnchor18"), C27.get(), elf32!("Row180PhG5TeardownGlobal278"), elf32!("Row180PhG5TeardownGlobal284"), true),
+    view(elf32!("Row180PhG5CutsAnchor19"), C27.get(), elf32!("Row180PhG5TeardownGlobal276"), elf32!("Row180PhG5TeardownGlobal284"), false),
     // C20/C24: the three roots of 025D3360 (shell at RBX, slots 0..2). The
     // views at 025D3512/3538/355E sit behind `test rdi, rdi` on the shell
     // root, so with null roots they are skipped; the native triple owns the
     // full-range views implicitly.
-    triple(0x025D_3426, C20_TRIPLE, 0, C20_ROOT),
-    triple(0x025D_3458, C20_TRIPLE, 1, C20_ROOT),
-    triple(0x025D_3483, C20_TRIPLE, 2, C20_ROOT),
-    triple(0x025D_3426, C24_TRIPLE, 0, C24_ROOT),
-    triple(0x025D_3458, C24_TRIPLE, 1, C24_ROOT),
-    triple(0x025D_3483, C24_TRIPLE, 2, C24_ROOT),
-    triple(0x025D_3426, C16_TRIPLE, 0, C16_ROOT),
-    triple(0x025D_3458, C16_TRIPLE, 1, C16_ROOT),
-    triple(0x025D_3483, C16_TRIPLE, 2, C16_ROOT),
-    triple(0x025D_3426, C08_TRIPLE, 0, C08_ROOT),
-    triple(0x025D_3458, C08_TRIPLE, 1, C08_ROOT),
-    triple(0x025D_3483, C08_TRIPLE, 2, C08_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), C20_TRIPLE.get(), 0, C20_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), C20_TRIPLE.get(), 1, C20_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), C20_TRIPLE.get(), 2, C20_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), C24_TRIPLE.get(), 0, C24_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), C24_TRIPLE.get(), 1, C24_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), C24_TRIPLE.get(), 2, C24_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), C16_TRIPLE.get(), 0, C16_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), C16_TRIPLE.get(), 1, C16_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), C16_TRIPLE.get(), 2, C16_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), C08_TRIPLE.get(), 0, C08_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), C08_TRIPLE.get(), 1, C08_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), C08_TRIPLE.get(), 2, C08_ROOT),
     // Readback ring shells (03A6DB80, three per bank): native records, stock views (raw-view owner).
-    triple(0x025D_3426, READBACK_TRIPLE, 0, READBACK_ROOT),
-    triple(0x025D_3458, READBACK_TRIPLE, 1, READBACK_ROOT),
-    triple(0x025D_3483, READBACK_TRIPLE, 2, READBACK_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), READBACK_TRIPLE.get(), 0, READBACK_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), READBACK_TRIPLE.get(), 1, READBACK_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), READBACK_TRIPLE.get(), 2, READBACK_ROOT),
     // r46-m1: water readback ring (025D35E0 under 06154860): native records, stock views (raw-view owner).
-    triple(0x025D_3426, WATER_READBACK_TRIPLE, 0, WATER_READBACK_ROOT),
-    triple(0x025D_3458, WATER_READBACK_TRIPLE, 1, WATER_READBACK_ROOT),
-    triple(0x025D_3483, WATER_READBACK_TRIPLE, 2, WATER_READBACK_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), WATER_READBACK_TRIPLE.get(), 0, WATER_READBACK_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), WATER_READBACK_TRIPLE.get(), 1, WATER_READBACK_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), WATER_READBACK_TRIPLE.get(), 2, WATER_READBACK_ROOT),
     // r61: row 189 WindNew grid triple (025D3360 under 032A3F10): native records, stock views (raw-view owner).
-    triple(0x025D_3426, WIND_TRIPLE, 0, WIND_ROOT),
-    triple(0x025D_3458, WIND_TRIPLE, 1, WIND_ROOT),
-    triple(0x025D_3483, WIND_TRIPLE, 2, WIND_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), WIND_TRIPLE.get(), 0, WIND_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), WIND_TRIPLE.get(), 1, WIND_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), WIND_TRIPLE.get(), 2, WIND_ROOT),
     // ---- r62-s8c0 block (6 rows): row-189 stage 03C589F0 triples (025D3360 at 03C58D7F / 03C58E0B):
     // native records, stock views (raw-view owner). Separate from the 03C66630 (8DC) block.
-    triple(0x025D_3426, S8C0_PARAM_TRIPLE, 0, S8C0_PARAM_ROOT),
-    triple(0x025D_3458, S8C0_PARAM_TRIPLE, 1, S8C0_PARAM_ROOT),
-    triple(0x025D_3483, S8C0_PARAM_TRIPLE, 2, S8C0_PARAM_ROOT),
-    triple(0x025D_3426, S8C0_LIST_TRIPLE, 0, S8C0_LIST_ROOT),
-    triple(0x025D_3458, S8C0_LIST_TRIPLE, 1, S8C0_LIST_ROOT),
-    triple(0x025D_3483, S8C0_LIST_TRIPLE, 2, S8C0_LIST_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), S8C0_PARAM_TRIPLE.get(), 0, S8C0_PARAM_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), S8C0_PARAM_TRIPLE.get(), 1, S8C0_PARAM_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), S8C0_PARAM_TRIPLE.get(), 2, S8C0_PARAM_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), S8C0_LIST_TRIPLE.get(), 0, S8C0_LIST_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), S8C0_LIST_TRIPLE.get(), 1, S8C0_LIST_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), S8C0_LIST_TRIPLE.get(), 2, S8C0_LIST_ROOT),
     // ---- end r62-s8c0 block ----
     // ---- r66-triple block (21 rows): every remaining reachable uncovered 025D3360 caller:
     // native records, stock views (raw-view owner).
-    triple(0x025D_3426, NAMED_GRID_TRIPLE, 0, SEEDED_16_ROOT),
-    triple(0x025D_3458, NAMED_GRID_TRIPLE, 1, SEEDED_16_ROOT),
-    triple(0x025D_3483, NAMED_GRID_TRIPLE, 2, SEEDED_16_ROOT),
-    triple(0x025D_3426, PAIRED_TRIPLE_A, 0, SEEDED_16_ROOT),
-    triple(0x025D_3458, PAIRED_TRIPLE_A, 1, SEEDED_16_ROOT),
-    triple(0x025D_3483, PAIRED_TRIPLE_A, 2, SEEDED_16_ROOT),
-    triple(0x025D_3426, PAIRED_TRIPLE_B, 0, PAIRED_B_ROOT),
-    triple(0x025D_3458, PAIRED_TRIPLE_B, 1, PAIRED_B_ROOT),
-    triple(0x025D_3483, PAIRED_TRIPLE_B, 2, PAIRED_B_ROOT),
-    triple(0x025D_3426, DEFERRED_LIGHTING_TRIPLE, 0, DEFERRED_LIGHTING_ROOT),
-    triple(0x025D_3458, DEFERRED_LIGHTING_TRIPLE, 1, DEFERRED_LIGHTING_ROOT),
-    triple(0x025D_3483, DEFERRED_LIGHTING_TRIPLE, 2, DEFERRED_LIGHTING_ROOT),
-    triple(0x025D_3426, LIGHTNING_PARAM_TRIPLE, 0, LIGHTNING_PARAM_ROOT),
-    triple(0x025D_3458, LIGHTNING_PARAM_TRIPLE, 1, LIGHTNING_PARAM_ROOT),
-    triple(0x025D_3483, LIGHTNING_PARAM_TRIPLE, 2, LIGHTNING_PARAM_ROOT),
-    triple(0x025D_3426, LIGHTNING_POINT_TRIPLE, 0, LIGHTNING_POINT_ROOT),
-    triple(0x025D_3458, LIGHTNING_POINT_TRIPLE, 1, LIGHTNING_POINT_ROOT),
-    triple(0x025D_3483, LIGHTNING_POINT_TRIPLE, 2, LIGHTNING_POINT_ROOT),
-    triple(0x025D_3426, TRIANGLE_CLIP_TRIPLE, 0, TRIANGLE_CLIP_ROOT),
-    triple(0x025D_3458, TRIANGLE_CLIP_TRIPLE, 1, TRIANGLE_CLIP_ROOT),
-    triple(0x025D_3483, TRIANGLE_CLIP_TRIPLE, 2, TRIANGLE_CLIP_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), NAMED_GRID_TRIPLE.get(), 0, SEEDED_16_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), NAMED_GRID_TRIPLE.get(), 1, SEEDED_16_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), NAMED_GRID_TRIPLE.get(), 2, SEEDED_16_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), PAIRED_TRIPLE_A.get(), 0, SEEDED_16_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), PAIRED_TRIPLE_A.get(), 1, SEEDED_16_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), PAIRED_TRIPLE_A.get(), 2, SEEDED_16_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), PAIRED_TRIPLE_B.get(), 0, PAIRED_B_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), PAIRED_TRIPLE_B.get(), 1, PAIRED_B_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), PAIRED_TRIPLE_B.get(), 2, PAIRED_B_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), DEFERRED_LIGHTING_TRIPLE.get(), 0, DEFERRED_LIGHTING_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), DEFERRED_LIGHTING_TRIPLE.get(), 1, DEFERRED_LIGHTING_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), DEFERRED_LIGHTING_TRIPLE.get(), 2, DEFERRED_LIGHTING_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), LIGHTNING_PARAM_TRIPLE.get(), 0, LIGHTNING_PARAM_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), LIGHTNING_PARAM_TRIPLE.get(), 1, LIGHTNING_PARAM_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), LIGHTNING_PARAM_TRIPLE.get(), 2, LIGHTNING_PARAM_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), LIGHTNING_POINT_TRIPLE.get(), 0, LIGHTNING_POINT_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), LIGHTNING_POINT_TRIPLE.get(), 1, LIGHTNING_POINT_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), LIGHTNING_POINT_TRIPLE.get(), 2, LIGHTNING_POINT_ROOT),
+    triple(elf32!("Row189ResourcesRoot"), TRIANGLE_CLIP_TRIPLE.get(), 0, TRIANGLE_CLIP_ROOT),
+    triple(elf32!("Row189ResourcesRoot2"), TRIANGLE_CLIP_TRIPLE.get(), 1, TRIANGLE_CLIP_ROOT),
+    triple(elf32!("Row189ResourcesRoot3"), TRIANGLE_CLIP_TRIPLE.get(), 2, TRIANGLE_CLIP_ROOT),
     // ---- end r66-triple block ----
     // C24: six D16 targets, slots 0BF03050..0BF03078.
-    target(0x0BF0_3050, 0x0648_0424),
-    target(0x0BF0_3058, 0x0648_048E),
-    target(0x0BF0_3060, 0x0648_0500),
-    target(0x0BF0_3068, 0x0648_0572),
-    target(0x0BF0_3070, 0x0648_05E4),
-    target(0x0BF0_3078, 0x0648_0656),
+    target(elf32!("Row180PhG5ReadsGlobal220"), elf32!("Row180PhG5CutsAnchor31")),
+    target(elf32!("Row180PhG5ReadsGlobal222"), elf32!("Row180PhG5CutsAnchor32")),
+    target(elf32!("Row180PhG5ReadsGlobal224"), elf32!("Row180PhG5CutsAnchor33")),
+    target(elf32!("Row180PhG5ReadsGlobal226"), elf32!("Row180PhG5CutsAnchor34")),
+    target(elf32!("Row180PhG5ReadsGlobal228"), elf32!("Row180PhG5CutsAnchor35")),
+    target(elf32!("Row180PhG5ReadsGlobal230"), elf32!("Row180PhG5CutsAnchor36")),
     // C29: 04091160 builds one 128 x 1 default texture per record (format by
     // record type), seeded with 0x1000/0x400/0x100 bytes of CPU data. The
     // result is stored by 04090E10 into 0CC65B20 / 0CC65B30.
     Row {
-        va: 0x0409_126F,
-        ret: C29_FIRST,
-        cell: 0x0CC6_5B20,
+        va: elf32!("Row180PhG5CutsAnchor22"),
+        ret: C29_FIRST.get(),
+        cell: elf32!("Row180PhG5ReadsGlobal248"),
         role: Role::Texture,
     },
     Row {
-        va: 0x0409_126F,
-        ret: C29_SECOND,
-        cell: 0x0CC6_5B30,
+        va: elf32!("Row180PhG5CutsAnchor22"),
+        ret: C29_SECOND.get(),
+        cell: elf32!("Row180PhG5TeardownGlobal324"),
         role: Role::Texture,
     },
     // C20: 0386AB80's two keyed 64x64 targets (D16 via the 0386A650 wrapper
     // and R32_SFLOAT directly). The key 0x880038 selects the stock transient
     // pool; native targets are independent images (inference).
     Row {
-        va: 0x0386_A676,
-        ret: C20_WRAPPER,
-        cell: 0x0BE8_4900,
+        va: elf32!("CallKeyedTextureFromDepthWrapper"),
+        ret: C20_WRAPPER.get(),
+        cell: elf32!("Row180PhG5ReadsGlobal140"),
         role: Role::Image(ImageShape {
             key: 0x88_0038,
             usage: 0x48,
@@ -607,9 +640,9 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        va: 0x0386_AC3D,
-        ret: C20_DIRECT,
-        cell: 0x0BE8_4908,
+        va: elf32!("Row180PhG5CutsAnchor21"),
+        ret: C20_DIRECT.get(),
+        cell: elf32!("Row180PhG5ReadsGlobal134"),
         role: Role::Image(ImageShape {
             key: 0x88_0038,
             usage: 0x28,
@@ -618,7 +651,7 @@ const ROWS: &[Row] = &[
             clear0: 0,
         }),
     },
-];
+]);
 
 /// ELF call sites cut by this owner (tests compare against the installer).
 pub fn cut_sites() -> Vec<u32> {
@@ -1370,7 +1403,7 @@ fn decide_root<G: Guest, A: Alloc>(
         Err(error) => {
             bank.drop_views_of(handle);
             bank.map.remove(&handle);
-            if row.ret == C08_TRIPLE {
+            if row.ret == C08_TRIPLE.get() {
                 bank.map.insert(handle, Entry::C08Failed);
             }
             eprintln!("SkylineVice row 180 G5 root {va:#010x} native allocation failed: {error:#}");
@@ -1997,7 +2030,7 @@ mod tests {
             }
             Role::Texture => {
                 // Formats cycle with the cell: 0x0a/0x1000 first, 0x22/0x400 second.
-                let (fmt, size) = if row.cell == 0x0CC6_5B20 {
+                let (fmt, size) = if row.cell == elf32!("Row180PhG5ReadsGlobal248") {
                     (0x0a, 0x1000u64)
                 } else {
                     (0x22, 0x400)
@@ -2044,7 +2077,8 @@ mod tests {
         (g, regs)
     }
 
-    fn row(va: u32, ret: u32) -> Row {
+    fn row(va: u32, ret: impl Into<u32>) -> Row {
+        let ret = ret.into();
         *ROWS
             .iter()
             .find(|r| r.va == va && r.ret == ret)
@@ -2254,10 +2288,10 @@ mod tests {
             let mut live = Vec::new();
             for index in 0..32_u32 {
                 for (site, count, size, seed_len) in [
-                    (0x064D_876A, 0x104, 0x410, 0x404),
-                    (0x064D_87A3, 0x100, 0x1000, 0x1000),
+                    (elf32!("Row180PhG5CutsAnchor42"), 0x104, 0x410, 0x404),
+                    (elf32!("Row180PhG5CutsAnchor43"), 0x100, 0x1000, 0x1000),
                 ] {
-                    let row = row(site, C25);
+                    let row = row(site, C25.get());
                     let (mut guest, mut regs) = setup(&row, count);
                     regs.r13 = u64::from(index);
                     guest.put64(0x6000_0000 + 8 * index as usize, 0);
@@ -2301,7 +2335,7 @@ mod tests {
     #[test]
     fn table_is_unique_and_views_have_roots() {
         let mut seen = std::collections::BTreeSet::new();
-        for r in ROWS {
+        for r in ROWS.iter() {
             assert!(
                 seen.insert((r.va, r.ret)),
                 "duplicate {:#x}/{:#x}",
@@ -2330,7 +2364,7 @@ mod tests {
 
     #[test]
     fn every_root_view_and_image_row_admits_and_a_changed_recipe_refuses() {
-        for r in ROWS {
+        for r in ROWS.iter() {
             let count = match r.role {
                 Role::Root(RootShape {
                     count: Count::Fixed(n),
@@ -2368,14 +2402,14 @@ mod tests {
                         _ => 12,
                     },
                 );
-                pg.elf(0x0C62_B9E0, 4);
+                pg.elf(elf32!("Row180PhG5C25ConfigCountDword"), 4);
                 assert_eq!(
                     decide(&mut bank, &pg, &mut alloc, IMAGE, parent.va, &pregs).unwrap(),
                     NATIVE
                 );
             }
             let (mut g, regs) = setup(r, count);
-            g.elf(0x0C62_B9E0, 4);
+            g.elf(elf32!("Row180PhG5C25ConfigCountDword"), 4);
             let record = matches!(r.role, Role::Triple(RootShape { record: true, .. }));
             assert_eq!(
                 decide(&mut bank, &g, &mut alloc, IMAGE, r.va, &regs).unwrap(),
@@ -2402,7 +2436,7 @@ mod tests {
 
     #[test]
     fn root_recipe_mismatches_refuse() {
-        let r = row(0x0637_ECE3, C15);
+        let r = row(elf32!("Row180PhG5CutsAnchor23"), C15.get());
         let mut mutate: Vec<Box<dyn Fn(&mut Fake, &mut Regs)>> = vec![
             Box::new(|_, regs| regs.rdi = 0x11),
             Box::new(|_, regs| regs.rsi = 8),
@@ -2428,7 +2462,7 @@ mod tests {
 
     #[test]
     fn occupied_cell_is_stock_failure_is_null_and_zero_count_is_stock() {
-        let r = row(0x014C_CE3B, C22);
+        let r = row(elf32!("Row180PhG5CutsAnchor6"), C22.get());
         let (mut g, regs) = setup(&r, 6000);
         let mut bank = Bank::default();
         g.elf(r.cell, 0x1234_5678);
@@ -2445,9 +2479,9 @@ mod tests {
         );
         assert!(bank.is_empty());
         // Config-derived zero count (C25 second root) keeps the stock rejection.
-        let r2 = row(0x064D_8683, C25);
+        let r2 = row(elf32!("Row180PhG5CutsAnchor38"), C25.get());
         let (mut g2, mut regs2) = setup(&r2, 0);
-        g2.elf(0x0C62_B9E0, 0);
+        g2.elf(elf32!("Row180PhG5C25ConfigCountDword"), 0);
         regs2.rdi = 0;
         assert_eq!(
             decide(&mut bank, &g2, &mut counting(), IMAGE, r2.va, &regs2).unwrap(),
@@ -2458,8 +2492,8 @@ mod tests {
 
     #[test]
     fn views_need_a_native_root_a_null_root_cell_and_the_full_range_recipe() {
-        let root = row(0x0637_ED1A, C15);
-        let v = row(0x0637_EE24, C15);
+        let root = row(elf32!("Row180PhG5CutsAnchor24"), C15.get());
+        let v = row(elf32!("Row180PhG5CutsAnchor29"), C15.get());
         let mut bank = Bank::default();
         let (gv, regs_v) = setup(&v, 0);
         // No native root: stock continues (stock root, or the null-root diagnostic).
@@ -2476,22 +2510,22 @@ mod tests {
             decide(&mut bank, &gv, &mut counting(), IMAGE, v.va, &regs_v).unwrap(),
             NATIVE
         );
-        assert!(bank.owns_cell(IMAGE, 0x0CDE_6F08) && bank.owns_cell(IMAGE, 0x0CDE_6EE0));
+        assert!(bank.owns_cell(IMAGE, elf32!("Row180PhG5ReadsGlobal148")) && bank.owns_cell(IMAGE, elf32!("Row180PhG5TeardownGlobal300")));
         // Partial recipes refuse.
-        let (mut gp, regs_p) = setup(&row(0x0637_EDA4, C15), 0);
+        let (mut gp, regs_p) = setup(&row(elf32!("Row180PhG5CutsAnchor27"), C15.get()), 0);
         gp.put(DESC as usize + 8, &[1, 0, 0, 0]);
-        assert!(decide(&mut bank, &gp, &mut counting(), IMAGE, 0x0637_EDA4, &regs_p).is_err());
+        assert!(decide(&mut bank, &gp, &mut counting(), IMAGE, elf32!("Row180PhG5CutsAnchor27"), &regs_p).is_err());
         // Root recreation drops its views.
         assert_eq!(
             decide(&mut bank, &gr, &mut counting(), IMAGE, root.va, &regs_r).unwrap(),
             NATIVE
         );
-        assert!(!bank.owns_cell(IMAGE, 0x0CDE_6F08));
+        assert!(!bank.owns_cell(IMAGE, elf32!("Row180PhG5ReadsGlobal148")));
     }
 
     #[test]
     fn seeds_are_copied_borrowed_memory_refuses_and_loops_key_by_index() {
-        let r = row(0x064D_880E, C25);
+        let r = row(elf32!("Row180PhG5CutsAnchor44"), C25.get());
         let (mut g, regs) = setup(&r, 1);
         let mut alloc = counting();
         let mut bank = Bank::default();
@@ -2513,7 +2547,7 @@ mod tests {
             .is_err()
         );
         // Loop element roots: distinct indices coexist and retire together.
-        let l = row(0x064D_876A, C25);
+        let l = row(elf32!("Row180PhG5CutsAnchor42"), C25.get());
         let (mut gl, mut regs_l) = setup(&l, 0x104);
         let mut bank = Bank::default();
         for idx in [3u64, 4] {
@@ -2525,18 +2559,18 @@ mod tests {
             );
         }
         assert_eq!(bank.map.len(), 2);
-        assert!(bank.owns_cell(IMAGE, 0x0C59_FDF8));
-        assert!(bank.retire_cell(IMAGE, 0x0C59_FDF8));
+        assert!(bank.owns_cell(IMAGE, elf32!("Row180PhG5ReadsGlobal100")));
+        assert!(bank.retire_cell(IMAGE, elf32!("Row180PhG5ReadsGlobal100")));
         assert!(
-            bank.owns_cell(IMAGE, 0x0C59_FDF8),
+            bank.owns_cell(IMAGE, elf32!("Row180PhG5ReadsGlobal100")),
             "tombstones keep readers trapped"
         );
-        assert!(!bank.retire_cell(IMAGE, 0x0C59_FE00));
+        assert!(!bank.retire_cell(IMAGE, elf32!("Row180PhG5ReadsGlobal104")));
     }
 
     #[test]
     fn triples_key_by_shell_and_slot_and_follow_the_caller_recipe() {
-        let t = row(0x025D_3426, C24_TRIPLE);
+        let t = row(elf32!("Row189ResourcesRoot"), C24_TRIPLE.get());
         let (g, regs) = setup(&t, 4096);
         let mut bank = Bank::default();
         assert_eq!(
@@ -2557,11 +2591,11 @@ mod tests {
         // Triples publish no ELF cell, so there is nothing for readers to test.
         assert!(!bank.owns_cell(IMAGE, 0));
         // The C20 recipe is rejected under the C24 return word and vice versa.
-        let c20 = row(0x025D_3426, C20_TRIPLE);
+        let c20 = row(elf32!("Row189ResourcesRoot"), C20_TRIPLE.get());
         let (mut g3, regs3) = setup(&c20, 0x1000);
         g3.put64(
             RBP as usize + 8,
-            (IMAGE + ELF_TO_PE) as u64 + u64::from(C24_TRIPLE),
+            (IMAGE + ELF_TO_PE) as u64 + u64::from(C24_TRIPLE.get()),
         );
         assert!(
             decide(
@@ -2581,8 +2615,8 @@ mod tests {
     /// keeps nothing; the constructor inputs handed to the shared grid-root owner are the stock ones.
     #[test]
     fn readback_ring_triples_publish_records_through_the_grid_root_owner() {
-        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
-            let r = row(va, READBACK_TRIPLE);
+        for (slot, va) in [elf32!("Row189ResourcesRoot"), elf32!("Row189ResourcesRoot2"), elf32!("Row189ResourcesRoot3")].into_iter().enumerate() {
+            let r = row(va, READBACK_TRIPLE.get());
             assert_eq!(r.cell as usize, slot);
             let (g, regs) = setup(&r, 0x2004);
             let mut bank = Bank::default();
@@ -2616,8 +2650,8 @@ mod tests {
     /// `025D35E0` takes native seeded engine records through the shared grid-root owner.
     #[test]
     fn water_readback_triples_publish_seeded_records() {
-        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
-            let r = row(va, WATER_READBACK_TRIPLE);
+        for (slot, va) in [elf32!("Row189ResourcesRoot"), elf32!("Row189ResourcesRoot2"), elf32!("Row189ResourcesRoot3")].into_iter().enumerate() {
+            let r = row(va, WATER_READBACK_TRIPLE.get());
             assert_eq!(r.cell as usize, slot);
             let (g, regs) = setup(&r, 0x100);
             let mut bank = Bank::default();
@@ -2646,8 +2680,8 @@ mod tests {
     #[test]
     fn c16_cascade_scalar_triple_is_admitted_by_its_own_return_word() {
         let mut bank = Bank::default();
-        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
-            let r = row(va, C16_TRIPLE);
+        for (slot, va) in [elf32!("Row189ResourcesRoot"), elf32!("Row189ResourcesRoot2"), elf32!("Row189ResourcesRoot3")].into_iter().enumerate() {
+            let r = row(va, C16_TRIPLE.get());
             assert!(matches!(r.role, Role::Triple(s) if s.count == Count::Fixed(1) && s.stride == 4));
             assert_eq!(r.cell as usize, slot);
             let (g, regs) = setup(&r, 1);
@@ -2664,7 +2698,7 @@ mod tests {
             assert!(decide(&mut Bank::default(), &g3, &mut counting(), IMAGE, va, &regs3).is_err());
             // Another enclosing return word is not this caller: stock replay.
             let (mut g4, regs4) = setup(&r, 1);
-            g4.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + 0x0299_6A78);
+            g4.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + u64::from(C16_TRIPLE.get()) + 1);
             assert_eq!(
                 decide(&mut Bank::default(), &g4, &mut counting(), IMAGE, va, &regs4).unwrap(),
                 STOCK
@@ -2672,7 +2706,7 @@ mod tests {
         }
         assert_eq!(bank.map.len(), 3);
         // A non-null guest root means stock owns the slot.
-        let r = row(0x025D_3426, C16_TRIPLE);
+        let r = row(elf32!("Row189ResourcesRoot"), C16_TRIPLE.get());
         let (mut g, regs) = setup(&r, 1);
         g.put64(0x5000_0000, 0x7000_0000);
         assert_eq!(
@@ -2687,16 +2721,16 @@ mod tests {
     #[test]
     fn r66_remaining_triple_callers_publish_records_by_return_word() {
         let parents = [
-            (NAMED_GRID_TRIPLE, 1u32, 0x10u32, 2u32, 0x88u32, 2u32, (0x2d, 0), Some(0x10u64)),
-            (PAIRED_TRIPLE_A, 1, 0x10, 2, 0x88, 2, (0x2d, 0), Some(0x10)),
-            (PAIRED_TRIPLE_B, 1, 0x10, 1, 0x88, 2, (0x2d, 2), Some(0x10)),
-            (DEFERRED_LIGHTING_TRIPLE, 1, 4, 2, 0x88, 2, (0xff, 0x29), None),
-            (LIGHTNING_PARAM_TRIPLE, 3, 0x10, 2, 0x88, 2, (0x2d, 0), Some(0x30)),
-            (LIGHTNING_POINT_TRIPLE, 3, 8, 2, 0x88, 2, (0x2d, 0), Some(0x18)),
-            (TRIANGLE_CLIP_TRIPLE, 0x7d0, 4, 2, 0x188, 3, (0x27, 0), None),
+            (NAMED_GRID_TRIPLE.get(), 1u32, 0x10u32, 2u32, 0x88u32, 2u32, (0x2d, 0), Some(0x10u64)),
+            (PAIRED_TRIPLE_A.get(), 1, 0x10, 2, 0x88, 2, (0x2d, 0), Some(0x10)),
+            (PAIRED_TRIPLE_B.get(), 1, 0x10, 1, 0x88, 2, (0x2d, 2), Some(0x10)),
+            (DEFERRED_LIGHTING_TRIPLE.get(), 1, 4, 2, 0x88, 2, (0xff, 0x29), None),
+            (LIGHTNING_PARAM_TRIPLE.get(), 3, 0x10, 2, 0x88, 2, (0x2d, 0), Some(0x30)),
+            (LIGHTNING_POINT_TRIPLE.get(), 3, 8, 2, 0x88, 2, (0x2d, 0), Some(0x18)),
+            (TRIANGLE_CLIP_TRIPLE.get(), 0x7d0, 4, 2, 0x188, 3, (0x27, 0), None),
         ];
         for (ret, count, stride, kind, opts, mode, tag, seed) in parents {
-            for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483]
+            for (slot, va) in [elf32!("Row189ResourcesRoot"), elf32!("Row189ResourcesRoot2"), elf32!("Row189ResourcesRoot3")]
                 .into_iter()
                 .enumerate()
             {
@@ -2749,7 +2783,7 @@ mod tests {
 
     #[test]
     fn targets_check_descriptor_clear_extent_and_unknown_formats() {
-        let t = row(0x0648_0424, C24_TARGETS);
+        let t = row(elf32!("Row180PhG5CutsAnchor31"), C24_TARGETS.get());
         let (mut g, regs) = setup(&t, 0);
         let mut alloc = counting();
         let mut bank = Bank::default();
@@ -2778,7 +2812,7 @@ mod tests {
             )
             .is_err()
         );
-        let w = row(0x0386_A676, C20_WRAPPER);
+        let w = row(elf32!("CallKeyedTextureFromDepthWrapper"), C20_WRAPPER.get());
         let (mut gw, regs_w) = setup(&w, 0);
         gw.put(DESC as usize + 4 + 5, &[0x99]);
         assert!(
@@ -2793,7 +2827,7 @@ mod tests {
             .is_err()
         );
         assert!(format_of(0x37).is_ok() && format_of(0x29).is_ok() && format_of(0x1a).is_err());
-        let d = row(0x0386_AC3D, C20_DIRECT);
+        let d = row(elf32!("Row180PhG5CutsAnchor21"), C20_DIRECT.get());
         let (gd, regs_d) = setup(&d, 0);
         assert_eq!(
             decide(
@@ -2811,8 +2845,8 @@ mod tests {
 
     #[test]
     fn record_textures_copy_their_cpu_seed_and_refuse_changed_recipes() {
-        let first = row(0x0409_126F, C29_FIRST);
-        let second = row(0x0409_126F, C29_SECOND);
+        let first = row(elf32!("Row180PhG5CutsAnchor22"), C29_FIRST.get());
+        let second = row(elf32!("Row180PhG5CutsAnchor22"), C29_SECOND.get());
         let mut bank = Bank::default();
         let mut alloc = counting();
         for r in [first, second] {
@@ -2833,8 +2867,8 @@ mod tests {
                 .iter()
                 .all(|s| (s.width, s.height, s.sampled) == (128, 1, true))
         );
-        let a = acquire_image_in(&bank, 0x0CC6_5B20).unwrap();
-        let b = acquire_image_in(&bank, 0x0CC6_5B30).unwrap();
+        let a = acquire_image_in(&bank, elf32!("Row180PhG5ReadsGlobal248")).unwrap();
+        let b = acquire_image_in(&bank, elf32!("Row180PhG5TeardownGlobal324")).unwrap();
         assert_eq!(a.pending_upload().unwrap().len(), 128 * 8);
         assert_eq!(b.pending_upload().unwrap().len(), 128 * 4);
         assert_eq!(a.pending_upload().unwrap()[..4], [0, 1, 2, 3]);
@@ -2913,8 +2947,8 @@ mod tests {
         // Separate synthetic image id: the shared static is only touched here.
         let image = 0x7000_0000usize;
         unsafe {
-            assert_eq!(skylinevice_row180_ph_g5_status(image, 0x0C37_6C20), STOCK);
-            assert_eq!(skylinevice_row180_ph_g5_retire(image, 0x0C37_6C20), STOCK);
+            assert_eq!(skylinevice_row180_ph_g5_status(image, elf32!("Row180PhG5ReadsGlobal130")), STOCK);
+            assert_eq!(skylinevice_row180_ph_g5_retire(image, elf32!("Row180PhG5ReadsGlobal130")), STOCK);
             assert_eq!(skylinevice_row180_ph_g5_status(0, 1), REFUSE);
         }
         with_bank(|bank| {
@@ -2922,7 +2956,7 @@ mod tests {
                 Handle {
                     image,
                     owner: 0,
-                    cell: 0x0C37_6C20,
+                    cell: elf32!("Row180PhG5ReadsGlobal130"),
                     index: 0,
                 },
                 Entry::Live(Res::Buffer(Arc::new(Backing {
@@ -2937,9 +2971,9 @@ mod tests {
         })
         .unwrap();
         unsafe {
-            assert_eq!(skylinevice_row180_ph_g5_status(image, 0x0C37_6C20), NATIVE);
-            assert_eq!(skylinevice_row180_ph_g5_retire(image, 0x0C37_6C20), NATIVE);
-            assert_eq!(skylinevice_row180_ph_g5_status(image, 0x0C37_6C20), NATIVE);
+            assert_eq!(skylinevice_row180_ph_g5_status(image, elf32!("Row180PhG5ReadsGlobal130")), NATIVE);
+            assert_eq!(skylinevice_row180_ph_g5_retire(image, elf32!("Row180PhG5ReadsGlobal130")), NATIVE);
+            assert_eq!(skylinevice_row180_ph_g5_status(image, elf32!("Row180PhG5ReadsGlobal130")), NATIVE);
         }
         with_bank(|bank| {
             bank.clear();
@@ -2991,8 +3025,8 @@ mod tests {
                 .unwrap();
             let mut alloc = DeviceAlloc { instance: &instance, physical, device: &device };
             let mut bank = Bank::default();
-            for va in [0x025D_3426u32, 0x025D_3458, 0x025D_3483] {
-                let r = row(va, C08_TRIPLE);
+            for va in [elf32!("Row189ResourcesRoot"), elf32!("Row189ResourcesRoot2"), elf32!("Row189ResourcesRoot3")] {
+                let r = row(va, C08_TRIPLE.get());
                 let (g, regs) = setup(&r, 0x2000);
                 assert_eq!(decide(&mut bank, &g, &mut alloc, IMAGE, va, &regs).unwrap(), NATIVE);
             }
@@ -3026,9 +3060,9 @@ mod tests {
             })
             .unwrap();
             // Another enclosing return word is not this caller: stock replay.
-            let r = row(0x025D_3426, C08_TRIPLE);
+            let r = row(elf32!("Row189ResourcesRoot"), C08_TRIPLE.get());
             let (mut g, regs) = setup(&r, 0x2000);
-            g.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + 0x0632_94FE);
+            g.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + u64::from(C08_TRIPLE.get()) + 1);
             assert_eq!(decide(&mut Bank::default(), &g, &mut alloc, IMAGE, r.va, &regs).unwrap(), STOCK);
             // Changed count and changed seed size are refused (focused UD2 upstream).
             let (g, mut regs) = setup(&r, 0x2001);
@@ -3090,9 +3124,9 @@ mod tests {
             let mut bank = Bank::default();
             // C25's largest root, a seeded C25 final root, a C27 view pair.
             for (va, ret, count) in [
-                (0x064D_864Bu32, C25, 0x1_ADC0u32),
-                (0x064D_880E, C25, 1),
-                (0x025D_45AE, C27, 0x4_0000),
+                (elf32!("Row180PhG5CutsAnchor37"), C25.get(), 0x1_ADC0u32),
+                (elf32!("Row180PhG5CutsAnchor44"), C25.get(), 1),
+                (elf32!("Row180PhG5CutsAnchor12"), C27.get(), 0x4_0000),
             ] {
                 let r = row(va, ret);
                 let (g, regs) = setup(&r, count);
@@ -3101,8 +3135,8 @@ mod tests {
                     NATIVE
                 );
             }
-            for va in [0x025D_45D9u32, 0x025D_4604] {
-                let r = row(va, C27);
+            for va in [elf32!("Row180PhG5CutsAnchor13"), elf32!("Row180PhG5CutsAnchor14")] {
+                let r = row(va, C27.get());
                 let (g, regs) = setup(&r, 0);
                 assert_eq!(
                     decide(&mut bank, &g, &mut alloc, IMAGE, va, &regs).unwrap(),
@@ -3113,7 +3147,7 @@ mod tests {
                 .buffer_of(Handle {
                     image: IMAGE,
                     owner: 0,
-                    cell: 0x0C59_FE08,
+                    cell: elf32!("Row180PhG5ReadsGlobal120"),
                     index: 0,
                 })
                 .unwrap();
@@ -3123,16 +3157,16 @@ mod tests {
                 .buffer_of(Handle {
                     image: IMAGE,
                     owner: 0,
-                    cell: 0x0C59_FE30,
+                    cell: elf32!("Row180PhG5ReadsGlobal108"),
                     index: 0,
                 })
                 .unwrap();
             assert!(seeded.seeded() && seeded.binding().range == 0x44);
             // Targets.
             for (va, ret) in [
-                (0x0648_0424u32, C24_TARGETS),
-                (0x0386_A676, C20_WRAPPER),
-                (0x0386_AC3D, C20_DIRECT),
+                (elf32!("Row180PhG5CutsAnchor31"), C24_TARGETS.get()),
+                (elf32!("CallKeyedTextureFromDepthWrapper"), C20_WRAPPER.get()),
+                (elf32!("Row180PhG5CutsAnchor21"), C20_DIRECT.get()),
             ] {
                 let r = row(va, ret);
                 let (g, regs) = setup(&r, 0);
@@ -3141,40 +3175,40 @@ mod tests {
                     NATIVE
                 );
             }
-            let c29 = row(0x0409_126F, C29_FIRST);
+            let c29 = row(elf32!("Row180PhG5CutsAnchor22"), C29_FIRST.get());
             let (g, regs) = setup(&c29, 0);
             assert_eq!(
                 decide(&mut bank, &g, &mut alloc, IMAGE, c29.va, &regs).unwrap(),
                 NATIVE
             );
-            let lut = acquire_image_in(&bank, 0x0CC6_5B20).unwrap();
+            let lut = acquire_image_in(&bank, elf32!("Row180PhG5ReadsGlobal248")).unwrap();
             assert_eq!(
                 (lut.extent().width, lut.extent().height, lut.format()),
                 (128, 1, 0x0a)
             );
             assert_ne!(lut.view(), vk::ImageView::null());
             assert_eq!(lut.pending_upload().unwrap().len(), 1024);
-            let d16 = acquire_image_in(&bank, 0x0BF0_3050).unwrap();
+            let d16 = acquire_image_in(&bank, elf32!("Row180PhG5ReadsGlobal220")).unwrap();
             assert_eq!(
                 (d16.extent().width, d16.extent().height, d16.format()),
                 (640, 360, 0x37)
             );
             assert_ne!(d16.view(), vk::ImageView::null());
-            let f32t = acquire_image_in(&bank, 0x0BE8_4908).unwrap();
+            let f32t = acquire_image_in(&bank, elf32!("Row180PhG5ReadsGlobal134")).unwrap();
             assert_eq!(f32t.extent().width, 64);
             // Teardown: views and roots retire; a held lease survives.
-            let held = acquire_image_in(&bank, 0x0BF0_3050).unwrap();
+            let held = acquire_image_in(&bank, elf32!("Row180PhG5ReadsGlobal220")).unwrap();
             for cell in [
-                0x0C59_FE08,
-                0x0C59_FE30,
-                0x0B3F_5980,
-                0x0B3F_5A10,
-                0x0B3F_5A50,
-                0x0BF0_3050,
+                elf32!("Row180PhG5ReadsGlobal120"),
+                elf32!("Row180PhG5ReadsGlobal108"),
+                elf32!("Row180PhG5TeardownGlobal274"),
+                elf32!("Row180PhG5TeardownGlobal268"),
+                elf32!("Row180PhG5TeardownGlobal266"),
+                elf32!("Row180PhG5ReadsGlobal220"),
             ] {
                 assert!(bank.retire_cell(IMAGE, cell));
             }
-            assert!(bank.retire_cell(IMAGE, 0x0CC6_5B20));
+            assert!(bank.retire_cell(IMAGE, elf32!("Row180PhG5ReadsGlobal248")));
             assert_ne!(held.view(), vk::ImageView::null());
             drop(held);
             drop(d16);

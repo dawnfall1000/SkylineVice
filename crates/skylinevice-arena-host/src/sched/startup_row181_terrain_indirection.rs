@@ -27,9 +27,12 @@ const EFFECT: &str = "terrain_indirection_texture";
 /// `name_hash` of the technique the title's clear/remap/update rows belong to (compute.rs CLEAR).
 const TECHNIQUE: u32 = 0x2971_3f23;
 /// 0354D8CB/D9D7 select the row by `[0C36C318]`; the row is the technique ordinal.
-const ROW_SELECTOR: usize = 0x0C36_C318;
-const REMAP_SITE: u32 = 0x0354_D6F4;
-const UPDATE_SITE: u32 = 0x0354_E126;
+static ROW_SELECTOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181TerrainIndirectionRowSelector"));
+static REMAP_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainIndirectionNonemptyRemapProducer"));
+static UPDATE_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainIndirectionNonemptyUpdateProducer"));
 /// Job kind dword at job+0xC that selects the +0x30/+0x48 path (0354D7F9).
 const MIP_JOB: u32 = 0xC3;
 const JOB_BYTES: usize = 32;
@@ -290,8 +293,8 @@ unsafe fn route(image: usize, batch: usize, count: u32, site: u32) -> Result<u32
     if count == 0 {
         return Ok(0);
     }
-    let remap = site == REMAP_SITE;
-    ensure!(remap || site == UPDATE_SITE, "unknown terrain indirection site {site:08x}");
+    let remap = site == (*REMAP_SITE as u32);
+    ensure!(remap || site == (*UPDATE_SITE as u32), "unknown terrain indirection site {site:08x}");
     let page = terrain::terrain_paged_image(image)?
         .context("terrain indirection batch has no native paged image 0C36C2D0")?;
     let (side, mips) = unsafe { (cell::<u32>(image, SIDE), cell::<u32>(image, MIPS)) };
@@ -312,7 +315,7 @@ unsafe fn route(image: usize, batch: usize, count: u32, site: u32) -> Result<u32
         let data = unsafe { std::slice::from_raw_parts((batch + 8) as *const u8, bytes) };
         if remap { remap_steps(data, count, side, mips)? } else { update_steps(data, count)? }
     };
-    let selector = unsafe { cell::<u8>(image, ROW_SELECTOR) };
+    let selector = unsafe { cell::<u8>(image, (*ROW_SELECTOR)) };
     let mut recipes = Vec::new();
     for variation in 0..4 {
         recipes.push(if steps.iter().any(|s| s.variation == variation) {

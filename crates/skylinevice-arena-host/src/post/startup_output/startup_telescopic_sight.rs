@@ -11,26 +11,41 @@ use std::sync::{Arc, Mutex};
 
 const EFFECT: &str = "TelescopicSight";
 const PE_BIAS: usize = 0x10000;
-const STOCK_EFFECT: usize = 0x0d74_9108;
-const STOCK_SELECTORS: usize = 0x0d74_9110;
-const STOCK_SEMANTICS: usize = 0x0d74_9128;
-const STOCK_HASH_CAPACITY: usize = 0x0e3f_2000;
-const STOCK_HASH_ROWS: usize = 0x0e3f_2008;
-const BLUR_RECEIVER: usize = 0x0cd4_e258;
-const BLUR_BANK_FIRST: usize = 0x0d74_91b8;
-const DISABLED_DEPTH_STATE: usize = 0x0e7b_b7c0;
-const STENCIL_EQUAL_STATE: usize = 0x0d74_9124;
-const STENCIL_NOT_EQUAL_STATE: usize = 0x0d74_9126;
-const SWEEP_RECEIVER: usize = 0x0d74_8e10;
+static STOCK_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightStockEffect"));
+static STOCK_SELECTORS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightStockSelectors"));
+static STOCK_SEMANTICS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightStockSemantics"));
+static STOCK_HASH_CAPACITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1"));
+static STOCK_HASH_ROWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2"));
+static BLUR_RECEIVER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailBlurFiltersOwner"));
+static BLUR_BANK_FIRST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightBlurBankFirst"));
+static DISABLED_DEPTH_STATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR25WitnessGenG174"));
+static STENCIL_EQUAL_STATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightStencilEqualState"));
+static STENCIL_NOT_EQUAL_STATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightStencilNotEqualState"));
+static SWEEP_RECEIVER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightSweepReceiver"));
 const SWEEP_EFFECT: usize = 0x2f8;
 const SWEEP_SELECTORS: usize = 0x300;
 const SWEEP_MASK_DEPTH: usize = 0x310;
 const SWEEP_CLEAR_DEPTH: usize = 0x312;
 const SWEEP_LEGACY_CONFIGURATIONS: usize = 0x328;
-const COLOR_WRITE_ALL: usize = 0x0e76_93f0;
-const COLOR_BLEND_STATE: usize = 0x0e76_91c8;
-const RASTER_STATE: usize = 0x0e76_91c6;
-const FORMAT_LANE: usize = 0x0e7b_bbb4;
+static COLOR_WRITE_ALL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StartupColorMaskAllStateId"));
+static COLOR_BLEND_STATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StartupBlendPreset2StateId"));
+static RASTER_STATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1"));
+static FORMAT_LANE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TelescopicSightFormatLane"));
 const NO_DEPTH_OVERRIDE: u16 = 0x1ff;
 
 // Two selectors have duplicate stores in the original sequence.
@@ -137,11 +152,11 @@ unsafe fn read<T: Copy>(image: *const u8, elf_address: usize) -> T {
 /// Mirror only the membership predicate at 039490C1..0394917A. A hit,
 /// including one with a zero stock payload offset, remains stock.
 unsafe fn stock_has_effect(image: *const u8) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, STOCK_HASH_CAPACITY) };
+    let capacity = unsafe { read::<u32>(image, (*STOCK_HASH_CAPACITY)) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u8>(image, STOCK_HASH_ROWS) };
+    let rows = unsafe { read::<*const u8>(image, (*STOCK_HASH_ROWS)) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"
@@ -221,7 +236,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sweep(
 ) -> u32 {
     effect_bridge_result("startup TelescopicSight final sweep", || {
         ensure!(!image.is_null(), "missing TelescopicSight PE image");
-        if receiver != unsafe { image.add(PE_BIAS + SWEEP_RECEIVER) }
+        if receiver != unsafe { image.add(PE_BIAS + (*SWEEP_RECEIVER)) }
             || unsafe { receiver.add(SWEEP_EFFECT).cast::<usize>().read_unaligned() } != 0
         {
             return Ok(0);
@@ -238,14 +253,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sweep(
             receiver.add(SWEEP_LEGACY_CONFIGURATIONS).cast::<[usize; SELECTOR_HASHES.len()]>().read_unaligned()
         };
         ensure!(legacy.iter().all(|&entry| entry == 0), "TelescopicSight sweep already has stock configurations");
-        let colors = unsafe { [read::<u16>(image, COLOR_WRITE_ALL), read::<u16>(image, COLOR_BLEND_STATE)] };
+        let colors = unsafe { [read::<u16>(image, (*COLOR_WRITE_ALL)), read::<u16>(image, (*COLOR_BLEND_STATE))] };
         let depths = unsafe { [
-            read::<u16>(image, DISABLED_DEPTH_STATE),
+            read::<u16>(image, (*DISABLED_DEPTH_STATE)),
             receiver.add(SWEEP_MASK_DEPTH).cast::<u16>().read_unaligned(),
             receiver.add(SWEEP_CLEAR_DEPTH).cast::<u16>().read_unaligned(),
         ] };
-        let states = sweep_states(colors, depths, unsafe { read::<u8>(image, RASTER_STATE) });
-        let lane = usize::from(unsafe { read::<u8>(image, FORMAT_LANE) } != 0);
+        let states = sweep_states(colors, depths, unsafe { read::<u8>(image, (*RASTER_STATE)) });
+        let lane = usize::from(unsafe { read::<u8>(image, (*FORMAT_LANE)) } != 0);
         let declaration = effect.readiness.effect(EFFECT).context("missing TelescopicSight sweep effect")?;
         let mut configurations = std::array::from_fn(|_| None);
         for (index, ((output, selector), state)) in configurations.iter_mut()
@@ -297,7 +312,7 @@ pub(super) fn telescopic_sight_sweep_inputs(
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sight(image: *mut u8) -> u32 {
     effect_bridge_result("startup TelescopicSight declaration", || {
         ensure!(!image.is_null(), "missing TelescopicSight PE image");
-        if unsafe { read::<usize>(image, STOCK_EFFECT) != 0 || stock_has_effect(image)? } {
+        if unsafe { read::<usize>(image, (*STOCK_EFFECT)) != 0 || stock_has_effect(image)? } {
             return Ok(0);
         }
         let Ok(catalog) = full_effects() else { return Ok(0) };
@@ -330,10 +345,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_sight(image
             }
         };
         for (index, selector) in effect.selectors.iter().copied().enumerate() {
-            unsafe { image.add(PE_BIAS + STOCK_SELECTORS + index).write(selector) };
+            unsafe { image.add(PE_BIAS + (*STOCK_SELECTORS) + index).write(selector) };
         }
         for (index, semantic) in effect.semantic_ids.iter().copied().enumerate() {
-            unsafe { image.add(PE_BIAS + STOCK_SEMANTICS + index * 2).cast::<u16>().write_unaligned(semantic) };
+            unsafe { image.add(PE_BIAS + (*STOCK_SEMANTICS) + index * 2).cast::<u16>().write_unaligned(semantic) };
         }
         skylinevice_startup_telescopic_sight_native.store(1, Ordering::Release);
         Ok(1)
@@ -357,7 +372,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_recipes(
         if receiver.is_null() || unsafe { receiver.cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
-        ensure!(unsafe { read::<*const u8>(image, BLUR_RECEIVER) } == receiver,
+        ensure!(unsafe { read::<*const u8>(image, (*BLUR_RECEIVER)) } == receiver,
             "TelescopicSight BlurFilters receiver changed");
         let blur = blur_recipe_inputs()?;
         ensure!(blur.receiver == receiver.addr(), "native BlurFilters receiver changed");
@@ -369,16 +384,16 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_telescopic_recipes(
             return Ok(1);
         }
         let depths = unsafe { [
-            read::<u16>(image, DISABLED_DEPTH_STATE),
-            read::<u16>(image, STENCIL_EQUAL_STATE),
-            read::<u16>(image, STENCIL_NOT_EQUAL_STATE),
+            read::<u16>(image, (*DISABLED_DEPTH_STATE)),
+            read::<u16>(image, (*STENCIL_EQUAL_STATE)),
+            read::<u16>(image, (*STENCIL_NOT_EQUAL_STATE)),
         ] };
         // All three format pairs in each of these calls are equal, so the
         // helper's selected format lane makes no difference to these banks.
         let rgba = Arc::new(build_configurations(&blur, [[0x18; 2]; 3], 0)?);
         let alternate = Arc::new(build_configurations(&blur, [[0x1a; 2]; 3], 0)?);
         let banks = std::array::from_fn(|index| BlurBank {
-            title_rva: PE_BIAS + BLUR_BANK_FIRST + index * 0x10,
+            title_rva: PE_BIAS + (*BLUR_BANK_FIRST) + index * 0x10,
             base: Arc::clone(if index < 3 { &rgba } else { &alternate }),
             second_flags: [0, 0x14, 0x14][index % 3],
             second_depth: Some(depths[index % 3]).filter(|&depth| depth != NO_DEPTH_OVERRIDE),

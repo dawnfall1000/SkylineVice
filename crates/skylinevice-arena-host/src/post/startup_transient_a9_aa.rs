@@ -13,7 +13,8 @@ use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const BANK_RVA: usize = 0x0c07_4600;
+static BANK_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientA9AaBankRva") + 0x10000);
 const FIRST_PASS: u16 = 0xa9;
 const LAST_PASS: u16 = 0xaa;
 #[cfg(test)]
@@ -160,7 +161,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_transient_a9_aa(
 ) -> u32 {
     effect_bridge_result("publish A9–AA transient bank", || {
         ensure!(!image.is_null(), "missing A9–AA mapped image");
-        if image.addr().checked_add(BANK_RVA) != Some(bank) {
+        if image.addr().checked_add((*BANK_RVA)) != Some(bank) {
             return Ok(0);
         }
         let mut current = BANK.lock().ok().context("A9–AA bank lock poisoned")?;
@@ -169,7 +170,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_transient_a9_aa(
         // These original mode-zero backings are CPU records published before
         // any native GPU work. A mode-one rebuild needs its own data contract.
         ensure!(
-            unsafe { image.add(0x0e39_4158).read() } == 0,
+            unsafe { image.add((sv_core::sym!("RetailTransientRendererMode") + 0x10000)).read() } == 0,
             "A9–AA alternate-mode rebuild"
         );
         // Keep the bank's all-or-nothing publication and stock aliases. Both
@@ -243,7 +244,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_transient_a9_aa(
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_retire_transient_a9_aa(image: *const u8, bank: usize) -> u32 {
     effect_bridge_result("retire A9–AA transient bank", || {
-        if image.addr().checked_add(BANK_RVA) != Some(bank) {
+        if image.addr().checked_add((*BANK_RVA)) != Some(bank) {
             return Ok(0);
         }
         let mut current = BANK.lock().ok().context("A9–AA bank lock poisoned")?;

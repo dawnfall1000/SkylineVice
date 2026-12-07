@@ -24,29 +24,34 @@ use ash::vk;
 use std::{collections::BTreeMap, sync::Arc};
 
 const ELF_TO_PE: usize = 0x10000;
-const CALLER_RETURN: usize = 0x0252_35c3 + ELF_TO_PE;
-const VIEW_CELL: usize = 0x0d06_9c08 + ELF_TO_PE;
+static CALLER_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189VfxVbufferCallerReturn") + 0x10000);
+static VIEW_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189VfxVbufferViewCell") + 0x10000);
 const COUNT: u32 = 0x1000;
 const STRIDE: u32 = 0x0c;
 const SIZE: vk::DeviceSize = COUNT as u64 * STRIDE as u64;
 
 // Exact RIP-relative reader sites in the retail executable, excluding the
 // constructor's previous-view read and the lifecycle retirement read below.
-const CAPACITY_READERS: [usize; 3] = [0x002f_0f98, 0x002f_1472, 0x0092_161e];
-const BINDERS: [usize; 5] = [
-    0x0207_84b0,
-    0x0207_8521,
-    0x0208_14fd,
-    0x023f_defe,
-    0x0649_04d1,
-];
-const TRACKERS: [usize; 5] = [
-    0x02f9_266d,
-    0x02f9_3028,
-    0x031d_8ad6,
-    0x031d_98fa,
-    0x06f6_daf2,
-];
+static CAPACITY_READERS: std::sync::LazyLock<[usize; 3]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("Row189VfxVbufferReadsAnchor6"), sv_core::sym!("Row189VfxVbufferReadsAnchor7"), sv_core::sym!("Row189VfxVbufferReadsAnchor8")]);
+static BINDERS: std::sync::LazyLock<[usize; 5]> =
+    std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row189VfxVbufferReadsAnchor9"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor10"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor11"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor12"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor13"),
+]);
+static TRACKERS: std::sync::LazyLock<[usize; 5]> =
+    std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row189VfxVbufferReadsAnchor14"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor15"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor16"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor17"),
+    sv_core::sym!("Row189VfxVbufferReadsAnchor18"),
+]);
 
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -93,11 +98,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_vfx_vbuffer(
     caller: usize,
 ) -> u32 {
     effect_bridge_result("prepare row 189 VFX vbuffer", || {
-        if caller.checked_sub(image) != Some(CALLER_RETURN) {
+        if caller.checked_sub(image) != Some((*CALLER_RETURN)) {
             return Ok(STOCK);
         }
         let cell = image
-            .checked_add(VIEW_CELL)
+            .checked_add((*VIEW_CELL))
             .context("VFX vbuffer cell overflow")?;
         // SAFETY: An admitted bridge call provides the mapped publication cell.
         let occupied = unsafe { (cell as *const usize).read_unaligned() != 0 };

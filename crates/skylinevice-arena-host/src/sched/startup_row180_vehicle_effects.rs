@@ -10,22 +10,24 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE: usize = 0x10000;
-const DEFORM: Lane = Lane {
+static DEFORM: std::sync::LazyLock<Lane> =
+    std::sync::LazyLock::new(|| Lane {
     name: "vehicle_deform",
-    root: 0x0d66_5038,
-    selector: 0x0d66_5040,
+    root: sv_core::sym!("Row180VehicleEffectsDeformRoot"),
+    selector: sv_core::sym!("Row180VehicleEffectsDeformSelector"),
     technique: 0xdc6d_cda9,
     stage: 2814,
     workgroup_x: 64,
-};
-const TINT: Lane = Lane {
+});
+static TINT: std::sync::LazyLock<Lane> =
+    std::sync::LazyLock::new(|| Lane {
     name: "standard_vehicle_2lyr_compute",
-    root: 0x0c59_fde8,
-    selector: 0x0c59_fdf0,
+    root: sv_core::sym!("Row180VehicleEffectsTintRoot"),
+    selector: sv_core::sym!("Row180VehicleEffectsTintSelector"),
     technique: 0xbf73_8056,
     stage: 2406,
     workgroup_x: 32,
-};
+});
 
 struct Lane {
     name: &'static str,
@@ -68,11 +70,11 @@ unsafe fn read<T: Copy>(image: *const u8, offset: usize) -> T {
 }
 
 unsafe fn stock_contains(image: *const u8, key: u32) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, 0x0e40_2000) };
+    let capacity = unsafe { read::<u32>(image, (sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000)) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u8>(image, 0x0e40_2008) };
+    let rows = unsafe { read::<*const u8>(image, (sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000)) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"
@@ -142,11 +144,11 @@ unsafe fn semantic(image: *mut u8, target: usize, id: Option<SemanticId>) {
 
 unsafe fn publish_deform(image: *mut u8, registry: &EffectSemantics, selector: u8) {
     unsafe {
-        semantic(image, 0x0d66_5042, registry.lookup(0, 0x4c5f_ee6c));
-        semantic(image, 0x0d66_5044, registry.lookup(1, 0x9e74_4091));
+        semantic(image, sv_core::sym!("Row180VehicleEffectsDeformSemantic0"), registry.lookup(0, 0x4c5f_ee6c));
+        semantic(image, sv_core::sym!("Row180VehicleEffectsDeformSemantic1"), registry.lookup(1, 0x9e74_4091));
         image.add(PE + DEFORM.selector).write(selector);
-        semantic(image, 0x0d66_5046, registry.lookup(0, 0xd7b1_754f));
-        semantic(image, 0x0d66_5048, registry.lookup(1, 0xdac8_55d8));
+        semantic(image, sv_core::sym!("Row180VehicleEffectsDeformSemantic2"), registry.lookup(0, 0xd7b1_754f));
+        semantic(image, sv_core::sym!("Row180VehicleEffectsDeformSemantic3"), registry.lookup(1, 0xdac8_55d8));
     }
 }
 
@@ -157,20 +159,20 @@ unsafe fn publish_tint(image: *mut u8, registry: &EffectSemantics, selector: u8)
             unsafe { semantic(image, target, Some(id)) };
         }
     };
-    publish_rich(0x0c59_fdd0, 0x6437_8121);
-    publish_rich(0x0c59_fdd2, 0x0fe0_de3c);
-    publish_rich(0x0c59_fdd6, 0x6d4b_64b0);
-    publish_rich(0x0c59_fdd8, 0x025b_5b12);
-    publish_rich(0x0c59_fdda, 0x9db1_e7dd);
+    publish_rich(sv_core::sym!("g_RetailC25BankRows"), 0x6437_8121);
+    publish_rich(sv_core::sym!("Row180VehicleEffectsTintRich1"), 0x0fe0_de3c);
+    publish_rich(sv_core::sym!("Row180VehicleEffectsTintRich3"), 0x6d4b_64b0);
+    publish_rich(sv_core::sym!("Row180VehicleEffectsTintRich4"), 0x025b_5b12);
+    publish_rich(sv_core::sym!("Row180VehicleEffectsTintRich5"), 0x9db1_e7dd);
     unsafe {
-        semantic(image, 0x0c59_fddc, registry.lookup(1, 0x4e6b_31b0));
-        semantic(image, 0x0c59_fdde, registry.lookup(1, 0xb136_ec37));
+        semantic(image, sv_core::sym!("Row180VehicleEffectsTintSemantic0"), registry.lookup(1, 0x4e6b_31b0));
+        semantic(image, sv_core::sym!("Row180VehicleEffectsTintSemantic1"), registry.lookup(1, 0xb136_ec37));
     }
-    let enabled = [0x0c59_fdd6, 0x0c59_fdd8, 0x0c59_fdda]
+    let enabled = [sv_core::sym!("Row180VehicleEffectsTintRich3"), sv_core::sym!("Row180VehicleEffectsTintRich4"), sv_core::sym!("Row180VehicleEffectsTintRich5")]
         .into_iter()
         .all(|address| unsafe { read::<u16>(image, PE + address) } != 0);
-    unsafe { image.add(PE + 0x0c59_fde0).write(u8::from(enabled)) };
-    publish_rich(0x0c59_fdd4, 0x0dd6_24b5);
+    unsafe { image.add(PE + sv_core::sym!("g_RetailC25TechniquesResolved")).write(u8::from(enabled)) };
+    publish_rich(sv_core::sym!("Row180VehicleEffectsTintRich2"), 0x0dd6_24b5);
 }
 
 /// # Safety

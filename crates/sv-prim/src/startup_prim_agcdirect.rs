@@ -11,7 +11,8 @@ static CLEANUP_CELL_SECOND: sv_core::startup_symbols::Address =
 /// Vtables of the two statically proven classes (ELF A3E60E0 / A3E64A0).
 /// A3E60E0 slots +0x118/+0xD0 are `lea rax,[rdi+9E88h]`/`[rdi+9DD0h]` leaves.
 /// A3E64A0 +0x118 returns the static null-object `E7C1AA0` and +0xD0 returns 0.
-const CLEANUP_KNOWN_VTABLES: [usize; 2] = [0x0a3f_60e0, 0x0a3f_64a0];
+static CLEANUP_KNOWN_VTABLES: std::sync::LazyLock<[usize; 2]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("PrimAgcdirectCleanupVtableFirst") + 0x10000, sv_core::sym!("PrimAgcdirectCleanupVtableSecond") + 0x10000]);
 
 static CLEANUP_LIVE_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CLEANUP_LAST_VTABLES: [std::sync::atomic::AtomicUsize; 2] = [
@@ -87,13 +88,13 @@ mod tests {
     #[test]
     fn cleanup_roots_null_invalid_live() {
         let base = 0x1_4000_0000usize;
-        let vt = |p: usize| if p == 0x20008 { base + 0x0a3f_60e0 } else { 0x1234 };
+        let vt = |p: usize| if p == 0x20008 { base + (sv_core::sym!("PrimAgcdirectCleanupVtableFirst") + 0x10000) } else { 0x1234 };
         assert_eq!(classify_cleanup_root(0, base, vt), CleanupRoot::NullWhileLive);
         assert_eq!(classify_cleanup_root(0x20, base, vt), CleanupRoot::Invalid);
         assert_eq!(classify_cleanup_root(0x10003, base, vt), CleanupRoot::Invalid);
         assert_eq!(
             classify_cleanup_root(0x20008, base, vt),
-            CleanupRoot::Live { vtable: base + 0x0a3f_60e0, known: true }
+            CleanupRoot::Live { vtable: base + (sv_core::sym!("PrimAgcdirectCleanupVtableFirst") + 0x10000), known: true }
         );
         assert_eq!(
             classify_cleanup_root(0x30000, base, vt),
@@ -109,7 +110,7 @@ mod tests {
         let base = image as usize;
         let obj = guest.as_mut_ptr() as usize + 0x1000; // 8-aligned inside buffer
         unsafe {
-            (obj as *mut usize).write(base + 0x0a3f_64a0);
+            (obj as *mut usize).write(base + (sv_core::sym!("PrimAgcdirectCleanupVtableSecond") + 0x10000));
             image.add((*CLEANUP_CELL_SECOND)).cast::<usize>().write_unaligned(obj);
         }
         // F0 null while F8 live: stock would fault, so trap.
@@ -128,28 +129,28 @@ mod tests {
         let put =
             |rva: usize, value| unsafe { image.add(rva).cast::<u32>().write_unaligned(value) };
         unsafe {
-            put(0x0e3c_e220, 33_333);
-            put(0x0e3c_f2d4, 17);
+            put((sv_core::sym!("RetailAppPacingIntervalUsec") + 0x10000), 33_333);
+            put((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000), 17);
             image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand30") + 0x10000)).write(0xff);
             assert_eq!(RegularPacing::read(image).unwrap(), RegularPacing::ARM_30HZ);
             assert!(
                 RegularPacing::ARM_30HZ
                     .after_present(image, |rate, us, hz| {
                         assert_eq!((rate, us, hz), (2, 33_333, 60));
-                        assert_eq!(word(0x0e3c_f2d4), 17);
-                        assert_eq!(word(0x0e3c_f2d8), 30);
-                        assert_eq!(word(0x0e3c_f1ac), 33_333);
+                        assert_eq!(word((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000)), 17);
+                        assert_eq!(word((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000)), 30);
+                        assert_eq!(word((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand32") + 0x10000)), 33_333);
                         anyhow::bail!("synthetic pacing failure");
                     })
                     .is_err()
             );
-            assert_eq!(word(0x0e3c_f2d4), 17);
-            assert_eq!(word(0x0e3c_f2d0), 0);
+            assert_eq!(word((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000)), 17);
+            assert_eq!(word((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand35") + 0x10000)), 0);
             RegularPacing::ARM_30HZ
                 .after_present(image, |_, _, _| Ok(()))
                 .unwrap();
-            assert_eq!(word(0x0e3c_f2d4), 2);
-            assert_eq!(word(0x0e3c_f2d0), 1);
+            assert_eq!(word((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000)), 2);
+            assert_eq!(word((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand35") + 0x10000)), 1);
             assert_eq!(
                 RegularPacing::read(image).unwrap(),
                 RegularPacing::Unchanged
@@ -159,12 +160,12 @@ mod tests {
                 .unwrap();
             // Mode 2 is the stock interval-count arm (0x085222CF), not a refusal.
             image.add((sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000)).write(2);
-            put(0x0e3c_f2d8, 0);
+            put((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000), 0);
             assert!(matches!(
                 RegularPacing::read(image).unwrap(),
                 RegularPacing::Arm(arm) if arm.mode_two.is_some_and(|two| two.intervals == 2)
             ));
-            put(0x0e3c_e220, 0);
+            put((sv_core::sym!("RetailAppPacingIntervalUsec") + 0x10000), 0);
             assert!(RegularPacing::read(image).is_err());
         }
     }

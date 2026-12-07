@@ -88,11 +88,14 @@ use crate::startup_reader_draws::{
 
 const PE_SHIFT: usize = 0x10000;
 /// Cell holding the retained `terrain_virtual_texture` effect object (`g_terrainVirtualTextureEffectCell`).
-pub(crate) const EFFECT_CELL: usize = 0x0C36_C290;
+pub(crate) static EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestTerrainEffectCell"));
 /// Technique selector byte read at `0354BD19` (`byte_C36C298`).
-pub(crate) const SELECTOR_CELL: usize = 0x0C36_C298;
+pub(crate) static SELECTOR_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestTerrainScanGlobal109"));
 /// `RetailImRectangleVertexRecipeOwner`, stored at `ctx+121D0` before the reservation.
-pub(crate) const IM_RECTANGLE_RECIPE: usize = 0x0E7B_B878;
+pub(crate) static IM_RECTANGLE_RECIPE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailImRectangleVertexRecipeOwner"));
 /// Constant at `009C7AF7C`: the tile step `s` of step 4 (`dword_9C7AF7C`).
 pub(crate) static TILE_STEP_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainRasterTileStepCell"));
@@ -205,8 +208,8 @@ pub(crate) fn expanded_call(call: DrawCall) -> Result<DrawCall> {
 /// Whether the bound linked pass is the terrain virtual-texture pass the title selected for this draw.
 pub(crate) unsafe fn is_terrain_pass(image: usize, pass: usize) -> bool {
     unsafe {
-        let effect = rd::<usize>(image + PE_SHIFT + EFFECT_CELL);
-        let selector = rd::<u8>(image + PE_SHIFT + SELECTOR_CELL) as usize;
+        let effect = rd::<usize>(image + PE_SHIFT + (*EFFECT_CELL));
+        let selector = rd::<u8>(image + PE_SHIFT + (*SELECTOR_CELL)) as usize;
         draws::bound_pass_is(effect, selector, 0, pass)
     }
 }
@@ -220,7 +223,7 @@ unsafe fn reservation(
 ) -> Result<(usize, usize)> {
     unsafe {
         let recipe = rd::<usize>(ctx + CTX_RECIPE);
-        let owner = rd::<usize>(image + PE_SHIFT + IM_RECTANGLE_RECIPE);
+        let owner = rd::<usize>(image + PE_SHIFT + (*IM_RECTANGLE_RECIPE));
         ensure!(
             owner != 0 && recipe == owner,
             "terrain draw vertex recipe {recipe:#x} is not RetailImRectangleVertexRecipeOwner {owner:#x}"
@@ -330,8 +333,8 @@ fn with_route<R>(
         .context("terrain pass handle has no FXDB linker metadata")?;
     let user = PassUserData::from_link_bytes(link.user)?;
     // ---- mounted pass and its lowered stages
-    let effect = unsafe { rd::<usize>(image + PE_SHIFT + EFFECT_CELL) };
-    let selector = unsafe { rd::<u8>(image + PE_SHIFT + SELECTOR_CELL) } as usize;
+    let effect = unsafe { rd::<usize>(image + PE_SHIFT + (*EFFECT_CELL)) };
+    let selector = unsafe { rd::<u8>(image + PE_SHIFT + (*SELECTOR_CELL)) } as usize;
     let (name, ready) = crate::startup_output::startup_row180_passtables::owned_effect_readiness(image, effect)
         .context("terrain effect object is not owned by the native registry")?;
     ensure!(name == EFFECT_NAME, "terrain effect cell holds {name}, not {EFFECT_NAME}");

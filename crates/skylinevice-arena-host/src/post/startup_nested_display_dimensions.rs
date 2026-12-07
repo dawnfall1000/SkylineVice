@@ -13,16 +13,25 @@ use ash::vk;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-const CHAIN: u32 = 0x0386_8f2d;
-const LENS_TARGET: u32 = 0x0386_b97b;
-const UINT_TARGET: u32 = 0x0386_b9e1;
-const UINT_SAMPLED: u32 = 0x0386_b9fb;
-const UINT_WRITABLE: u32 = 0x0386_ba47;
+static CHAIN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailRow179PackedDisplayTarget"));
+static LENS_TARGET: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailPackedLensDisplayTarget"));
+static UINT_TARGET: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailUintDisplayDimensionTarget"));
+static UINT_SAMPLED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailUintDisplaySampledAlias"));
+static UINT_WRITABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailUintDisplayWritableAlias"));
 
-const DIMENSIONS: usize = 0x0bf1_e788;
-const TRANSIENT_MODE: usize = 0x0e39_4158;
-const UINT_SAMPLED_SLOT: usize = 0x0bf1_e758;
-const UINT_WRITABLE_SLOT: usize = 0x0bf1_e760;
+static DIMENSIONS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayDimensionsDimensions") + 0x10000);
+static TRANSIENT_MODE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererMode") + 0x10000);
+static UINT_SAMPLED_SLOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayDimensionsUintSampledSlot") + 0x10000);
+static UINT_WRITABLE_SLOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("NestedDisplayDimensionsUintWritableSlot") + 0x10000);
 
 struct Recipe {
     slot: usize,
@@ -32,9 +41,9 @@ struct Recipe {
 
 fn recipe(site: u32) -> Result<Recipe> {
     let (slot, passes, format, levels, options) = match site {
-        CHAIN => (0x0bf1_e748, (0x94, 0x95), 0x1a, 8, 0x10),
-        LENS_TARGET => (0x0bf1_e768, (0x94, 0xa4), 0x1a, 1, 3),
-        UINT_TARGET => (0x0bf1_e750, (0x94, 0x95), 0x2a, 1, 0x13),
+        _ if site == (*CHAIN as u32) => (sv_core::sym!("NestedDisplayDimensionsChainSlot") + 0x10000, (0x94, 0x95), 0x1a, 8, 0x10),
+        _ if site == (*LENS_TARGET as u32) => (sv_core::sym!("NestedDisplayDimensionsLensTargetSlot") + 0x10000, (0x94, 0xa4), 0x1a, 1, 3),
+        _ if site == (*UINT_TARGET as u32) => (sv_core::sym!("NestedDisplayDimensionsUintTargetSlot") + 0x10000, (0x94, 0x95), 0x2a, 1, 0x13),
         _ => anyhow::bail!("unknown dimension factory ELF {site:08x}"),
     };
     Ok(Recipe {
@@ -79,13 +88,13 @@ pub unsafe extern "sysv64" fn skylinevice_check_nested_dimensions_create(
             "dimension target restoration needs the original retirement edge"
         );
         ensure!(
-            unsafe { read::<u8>(image, TRANSIENT_MODE) } == 0,
+            unsafe { read::<u8>(image, (*TRANSIENT_MODE)) } == 0,
             "dimension target creation requires the stock mode-zero metadata path"
         );
-        if site == UINT_TARGET {
+        if site == (*UINT_TARGET as u32) {
             ensure!(
-                unsafe { read::<usize>(image, UINT_SAMPLED_SLOT) } == 0
-                    && unsafe { read::<usize>(image, UINT_WRITABLE_SLOT) } == 0,
+                unsafe { read::<usize>(image, (*UINT_SAMPLED_SLOT)) } == 0
+                    && unsafe { read::<usize>(image, (*UINT_WRITABLE_SLOT)) } == 0,
                 "dimension uint aliases must retire before replacement"
             );
         }
@@ -124,7 +133,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_root(
         );
         let fields = unsafe { description.read_unaligned() };
         let extent = scene_extent(&fields);
-        let [width, height] = unsafe { read::<[u32; 2]>(image, DIMENSIONS) };
+        let [width, height] = unsafe { read::<[u32; 2]>(image, (*DIMENSIONS)) };
         ensure!(
             fields[4..] == recipe.tail
                 && unsafe { clear.read_unaligned() } == [0; 4]
@@ -159,10 +168,10 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_root(
         );
         let native = with_startup_device(|instance, physical, device| unsafe {
             Ok(match site {
-                CHAIN => DimensionImage::Mips(SceneMipChain::create_display_chain(
+                _ if site == (*CHAIN as u32) => DimensionImage::Mips(SceneMipChain::create_display_chain(
                     instance, physical, device, extent,
                 )?),
-                LENS_TARGET => {
+                _ if site == (*LENS_TARGET as u32) => {
                     DimensionImage::Attachment(SceneAttachment::create_nested_display_color(
                         instance,
                         physical,
@@ -171,7 +180,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_root(
                         vk::Format::B10G11R11_UFLOAT_PACK32,
                     )?)
                 }
-                UINT_TARGET => {
+                _ if site == (*UINT_TARGET as u32) => {
                     DimensionImage::Attachment(SceneAttachment::create_nested_display_uint(
                         instance, physical, device, extent,
                     )?)
@@ -192,7 +201,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_root(
             !roots.contains_key(&key),
             "dimension owner already published"
         );
-        if site != UINT_TARGET {
+        if site != (*UINT_TARGET as u32) {
             unsafe { publish(image, site, &root)? };
         }
         roots.insert(key, root);
@@ -221,7 +230,7 @@ unsafe fn publish(image: *const u8, site: u32, root: &Root) -> Result<()> {
             (
                 *binding.image,
                 TransientViews {
-                    sampled: (site == LENS_TARGET || root.sampled != 0).then_some(view),
+                    sampled: (site == (*LENS_TARGET as u32) || root.sampled != 0).then_some(view),
                     storage: (root.writable != 0).then_some(view),
                     attachment: Some(view),
                 },
@@ -251,8 +260,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_alias(
 ) -> bool {
     effect_bridge("nested display dimensions alias", || {
         let slot = match site {
-            UINT_SAMPLED => UINT_SAMPLED_SLOT,
-            UINT_WRITABLE => UINT_WRITABLE_SLOT,
+            _ if site == (*UINT_SAMPLED as u32) => (*UINT_SAMPLED_SLOT),
+            _ if site == (*UINT_WRITABLE as u32) => (*UINT_WRITABLE_SLOT),
             _ => anyhow::bail!("unknown dimension alias ELF {site:08x}"),
         };
         ensure!(
@@ -260,7 +269,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_alias(
             "dimension alias store changed"
         );
         let mut roots = ROOTS.lock().ok().context("dimension roots poisoned")?;
-        let Some(root) = roots.get_mut(&(image.addr(), UINT_TARGET)) else {
+        let Some(root) = roots.get_mut(&(image.addr(), (*UINT_TARGET as u32))) else {
             ensure!(alias.is_null(), "dimension alias has no native root");
             return Ok(());
         };
@@ -270,7 +279,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_alias(
                 "dimension alias changed backing"
             );
         }
-        if site == UINT_SAMPLED {
+        if site == (*UINT_SAMPLED as u32) {
             ensure!(root.sampled == 0, "dimension sampled alias already exists");
             root.sampled = alias.addr();
         } else {
@@ -279,7 +288,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_nested_dimensions_alias(
                 "dimension writable alias already exists"
             );
             root.writable = alias.addr();
-            unsafe { publish(image, UINT_TARGET, root)? };
+            unsafe { publish(image, (*UINT_TARGET as u32), root)? };
         }
         Ok(())
     })
@@ -295,8 +304,8 @@ pub unsafe extern "sysv64" fn skylinevice_retire_nested_dimensions(
 ) -> bool {
     effect_bridge("nested display dimensions retire", || {
         let (owner, slot) = match site {
-            UINT_SAMPLED => (UINT_TARGET, UINT_SAMPLED_SLOT),
-            UINT_WRITABLE => (UINT_TARGET, UINT_WRITABLE_SLOT),
+            _ if site == (*UINT_SAMPLED as u32) => ((*UINT_TARGET as u32), (*UINT_SAMPLED_SLOT)),
+            _ if site == (*UINT_WRITABLE as u32) => ((*UINT_TARGET as u32), (*UINT_WRITABLE_SLOT)),
             _ => (site, recipe(site)?.slot),
         };
         ensure!(
@@ -309,12 +318,12 @@ pub unsafe extern "sysv64" fn skylinevice_retire_nested_dimensions(
             return Ok(());
         };
         match site {
-            UINT_SAMPLED => {
+            _ if site == (*UINT_SAMPLED as u32) => {
                 ensure!(root.sampled == wrapper, "sampled release changed identity");
                 retire_transient_texture(image, root.backing)?;
                 root.sampled = 0;
             }
-            UINT_WRITABLE => {
+            _ if site == (*UINT_WRITABLE as u32) => {
                 ensure!(
                     root.writable == wrapper,
                     "writable release changed identity"
@@ -345,7 +354,7 @@ pub(crate) fn acquire_display_mips(
 ) -> Result<Arc<DimensionImage>> {
     let roots = ROOTS.lock().ok().context("dimension roots poisoned")?;
     let root = roots
-        .get(&(image.addr(), CHAIN))
+        .get(&(image.addr(), (*CHAIN as u32)))
         .context("missing dimension mip root")?;
     ensure!(
         wrapper == root.wrapper,

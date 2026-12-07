@@ -4,7 +4,8 @@ use ash::vk;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const TITLE_SHELL: usize = 0x0BF1_4DF0;
+static TITLE_SHELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailFullReadyRotatingBufferShell") + 0x10000);
 const ELEMENT_BYTES: u32 = 0x7FC;
 const BUFFER_BYTES: u64 = 0x800;
 
@@ -42,7 +43,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_rotating_buffer(
             "unexpected rotating buffer shape: {flags:#x}/{elements}/{stride:#x}/{source:#x}/{mode}"
         );
         ensure!(
-            unsafe { image.add(TITLE_SHELL).cast::<*const u8>().read_unaligned() } == shell
+            unsafe { image.add((*TITLE_SHELL)).cast::<*const u8>().read_unaligned() } == shell
                 && unsafe { std::slice::from_raw_parts(shell, 0x40) }
                     .iter()
                     .all(|&byte| byte == 0),

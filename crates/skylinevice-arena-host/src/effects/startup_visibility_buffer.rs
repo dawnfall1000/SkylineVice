@@ -16,25 +16,30 @@ pub static skylinevice_startup_visibility_buffer_native: AtomicU8 = AtomicU8::ne
 const EFFECT_NAME: &str = "visibility_buffer";
 const EFFECT_KEY: u32 = 0x84af_01cd;
 const TECHNIQUE_KEY: u32 = 0xdfff_cb6e;
-const FULL_READY: usize = 0x0e40_2031;
-const STOCK_EFFECT: usize = 0x0e3e_1d40;
-const SELECTOR: usize = 0x0e3e_1d48;
+static FULL_READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailFullModeOneFxdbReady") + 0x10000);
+static STOCK_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailVisibilityBufferLegacyEffect") + 0x10000);
+static SELECTOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR36C2WitnessG54") + 0x10000);
 const NO_TECHNIQUE: u8 = 0xff;
 
 // ELF 0x0411BBE4..0x0411BC22 surrounds the effect producer with three
 // unconditional class-zero lookups. The addresses below are mapped PE RVAs.
-const SEMANTICS: [(u32, usize); 3] = [
-    (0x9a93_1722, 0x0e3e_03ea),
-    (0x4ada_f522, 0x0e3e_03ec),
-    (0xe0bf_99e7, 0x0e3e_036a),
-];
-const RESET_TABLES: [(usize, u8); 3] = [(0x0e3e_1d20, 0), (0x0e3e_1d30, 0), (0x0ab2_fa10, 0xff)];
+static SEMANTICS: std::sync::LazyLock<[(u32, usize); 3]> =
+    std::sync::LazyLock::new(|| [
+    (0x9a93_1722, sv_core::sym!("VisibilityBufferSemanticCell0") + 0x10000),
+    (0x4ada_f522, sv_core::sym!("VisibilityBufferSemanticCell1") + 0x10000),
+    (0xe0bf_99e7, sv_core::sym!("VisibilityBufferSemanticCell2") + 0x10000),
+]);
+static RESET_TABLES: std::sync::LazyLock<[(usize, u8); 3]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("g_RetailVisibilityDrawOrdinalByThread") + 0x10000, 0), (sv_core::sym!("VisibilityBufferResetTable1") + 0x10000, 0), (sv_core::sym!("VisibilityBufferResetTable2") + 0x10000, 0xff)]);
 
 struct Binding {
     image: usize,
     catalog: Arc<FullEffectCatalog>,
     _readiness: Arc<EffectReadiness>,
-    semantics: [u16; SEMANTICS.len()],
+    semantics: [u16; 3],
 }
 
 static BINDING: Mutex<Option<Binding>> = Mutex::new(None);
@@ -51,14 +56,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_visibility_buffer(imag
         ensure!(!image.is_null(), "missing visibility-buffer title image");
         let full = full_effects()?;
         ensure!(
-            unsafe { image.add(FULL_READY).read() } == 1,
+            unsafe { image.add((*FULL_READY)).read() } == 1,
             "stock full FXDB ready byte is cold"
         );
         if !full.contains_effect(EFFECT_NAME) {
             return Ok(0);
         }
         ensure!(
-            unsafe { image.add(STOCK_EFFECT).cast::<usize>().read_unaligned() } == 0,
+            unsafe { image.add((*STOCK_EFFECT)).cast::<usize>().read_unaligned() } == 0,
             "visibility buffer already has a stock effect owner"
         );
         let mut slot = BINDING
@@ -104,12 +109,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_visibility_buffer(imag
         unsafe {
             image.add(SEMANTICS[0].1).cast::<u16>().write_unaligned(binding.semantics[0]);
             image.add(SEMANTICS[1].1).cast::<u16>().write_unaligned(binding.semantics[1]);
-            for (destination, fill) in RESET_TABLES {
+            for (destination, fill) in *RESET_TABLES {
                 image.add(destination).cast::<[u8; 16]>().write_unaligned([fill; 16]);
             }
             // The stock miss bypasses the resource block and its six
             // conditional semantic stores at ELF 0x0411BECB..0x0411C225.
-            image.add(SELECTOR).write(NO_TECHNIQUE);
+            image.add((*SELECTOR)).write(NO_TECHNIQUE);
             image.add(SEMANTICS[2].1).cast::<u16>().write_unaligned(binding.semantics[2]);
         }
         skylinevice_startup_visibility_buffer_native.store(1, Ordering::Release);

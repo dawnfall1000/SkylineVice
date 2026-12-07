@@ -14,9 +14,12 @@
 use super::{LEASES, STREAMING_MEMORY};
 use anyhow::{Context, Result, ensure};
 
-const POINTER: usize = 0x0e64_9d00;
-const CAPACITY: usize = 0x0e64_9d90;
-const TOKEN: usize = 0x0e64_9fc0;
+static POINTER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassSlots") + 0x10000);
+static CAPACITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassCapacities") + 0x10000);
+static TOKEN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassZeroAllocationToken") + 0x10000);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClassZeroSpan {
@@ -34,9 +37,9 @@ pub struct ClassZeroSpan {
 /// with geometry writers and with the original token release.
 pub unsafe fn verify_class_zero(image: *const u8) -> Result<ClassZeroSpan> {
     ensure!(!image.is_null(), "missing class-zero title image");
-    let token = unsafe { image.add(TOKEN).cast::<u32>().read_unaligned() };
-    let base = unsafe { image.add(POINTER).cast::<usize>().read_unaligned() };
-    let bytes = unsafe { image.add(CAPACITY).cast::<u32>().read_unaligned() } as usize;
+    let token = unsafe { image.add((*TOKEN)).cast::<u32>().read_unaligned() };
+    let base = unsafe { image.add((*POINTER)).cast::<usize>().read_unaligned() };
+    let bytes = unsafe { image.add((*CAPACITY)).cast::<u32>().read_unaligned() } as usize;
     ensure!(
         token & 0x1000_0000 != 0 && token & 0x0fff_ffff != 0x0fff_ffff,
         "unresolved class-zero token {token:#x}"
