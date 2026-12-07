@@ -144,6 +144,21 @@ pub fn sampled_recipe_format_to_vk(code: u8, selector: u32) -> Option<EngineVkFo
     engine_format_to_vk(code, 0)
 }
 
+#[cfg(test)]
+#[test]
+fn row252_option_one_uses_the_second_engine_format_and_its_own_route() {
+    use vk::{ComponentSwizzle as S, Format as F};
+    let root = engine_format_to_vk(0x2a, 0).unwrap();
+    let rgb9e5 = sampled_recipe_format_to_vk(0x43, 2).unwrap();
+    assert_eq!(rgb9e5.format, F::E5B9G9R9_UFLOAT_PACK32);
+    assert!(recipe_view_formats_compatible(root, rgb9e5));
+    assert!(!recipe_view_formats_compatible(engine_format_to_vk(0x3d, 0).unwrap(), rgb9e5));
+    assert!(recipe_view_formats_compatible(engine_format_to_vk(0x47, 0).unwrap(), engine_format_to_vk(0x48, 0).unwrap()));
+    assert!(!recipe_view_formats_compatible(engine_format_to_vk(0x4a, 0).unwrap(), engine_format_to_vk(0x4d, 0).unwrap()));
+    assert_eq!(sampled_recipe_format_to_vk(0x5b, 2).unwrap().swizzle.r, S::B);
+    assert!(sampled_recipe_format_to_vk(0x3d, 3).is_none());
+}
+
 /// Render-produced 0x57 uses logical RGBA over native BGRA channel order.
 /// Unlike the sampled-only backing row, this route incorporates the red/blue
 /// exchange in the image format so attachment views can use identity.
