@@ -680,15 +680,16 @@ def _log_frontier(t, va):
 
 
 def _ring_scope(t):
-    """r78: a live console context [HAL+9BA0] runs stock; otherwise only the
-    two ordered ring callers reach the checks below (others are refused)."""
+    """r78: a live console context [HAL+9BA0] and any caller other than the two
+    ordered ring callers replay stock; the admitted callers fall through to
+    the frontier checks below."""
     t.emit("4883bba09b000000")
     t.rel("0f85", "stock")
     for ret in RING_CALLER_RETURNS:
         t.rel("488d05", ret + SHIFT)
         t.emit("48394508")
         t.rel("0f84", f"caller_{ret:x}")
-    t.rel("e9", "reject")
+    t.rel("e9", "stock")
     for ret in RING_CALLER_RETURNS:
         t.at(f"caller_{ret:x}")
     # fall through: admitted caller
@@ -699,6 +700,10 @@ def build_ring_vcall(base, row, *, log_iat=None):
     va, original, targets = row
     t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
     _ring_scope(t)
+    # The thunk prologue clobbered RAX: read the guest's from the GPR spill
+    # (r11, r10, r9, r8, rdi, rsi, rdx, rcx, rax).
+    t.emit("4c8b9c2400020000")                            # mov r11,[rsp+0x200]
+    t.emit("498b4340")                                    # mov rax,[r11+0x40]
     for target in targets:
         t.rel("488d0d", target + SHIFT)                   # lea rcx,[target]
         t.emit("4839c8")                                  # cmp rax,rcx

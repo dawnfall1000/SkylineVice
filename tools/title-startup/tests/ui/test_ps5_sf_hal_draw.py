@@ -59,8 +59,10 @@ def preflight(elf):
     assert jz + 2 + elf.read(jz + 1, 1)[0] == mod.COLOUR_SITE[2]
     # 01A21276 is the RendererDrawIndexed call the submit cut replaces.
     assert elf.read(sym('SubmitRetailUiIndexedBatch'), 5) == bytes.fromhex('e8b5cc66fe')
+    # One owner: the submit taps are no longer installed by sf_publish / listed by ui_batches.
+    assert not {va for _, va, *_ in mod.PUBLISH_TAPS} & {va for va, *_ in pub.SITES}
     assert mod.SUBMIT_SITE[2] == sym('SubmitRetailUiIndexedBatch') + 0x1A
-    owned = [(va, raw) for va, raw, _ in mod.SITES]
+    owned = [(va, raw) for va, raw, _ in mod.SITES] + [(va, raw) for _, va, raw, _ in mod.PUBLISH_TAPS]
     others = list(pub.WINDOWS) + [(va, sig) for va, sig, *_ in (*ui.CALLS, *ui.RING_FRONTIERS, *ui.RING_VCALLS)]
     others += [(va, raw) for va, raw in init.windows()]
     others += [(va, raw) for va, raw, *_ in getattr(mat, 'SITES', ())]
@@ -135,7 +137,8 @@ def main():
     elf = Elf(a.elf)
     print('preflight windows', preflight(elf))
     n, code, imports, patches = install(lambda rva, count: elf.read(rva - 0x10000, count))
-    assert n == len(mod.SITES) and list(imports) == [mod.EXPORT], imports
+    assert n == len(mod.SITES) + len(mod.PUBLISH_TAPS) and list(imports) == [mod.EXPORT, mod.PUBLISH_EXPORT], imports
+    assert len(patches) == n and all(rva - 0x10000 in {va for va, *_ in mod.SITES} | {va for _, va, *_ in mod.PUBLISH_TAPS} for rva in patches)
     print('installed', n, 'thunks,', len(code), 'bytes')
     print('damaged windows refused', damaged(elf))
     print('ring rows', ring(elf))

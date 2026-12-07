@@ -21,6 +21,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 import ctypes as C
+import os
 import re
 import struct
 import subprocess
@@ -33,7 +34,9 @@ sys.path.insert(0, str(HERE))
 import installers.ui.attach_ps5_prim_menugaps as mg  # noqa: E402
 
 ELF = ROOT / "_decomp/ps5-retail/eboot.elf"
-PES = {name: ROOT / "target" / name / "retail.exe" for name in ("ps5-boot-current",)}
+# Worktrees have no target/: SKYLINEVICE_BASELINE_PE points at the read-only baseline conversion.
+PES = {name: Path(os.environ.get("SKYLINEVICE_BASELINE_PE", ROOT / "target" / name / "retail.exe"))
+       for name in ("ps5-boot-current",)}
 SHIFT = 0x10000
 
 

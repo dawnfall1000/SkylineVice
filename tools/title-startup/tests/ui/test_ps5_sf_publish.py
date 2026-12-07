@@ -26,8 +26,12 @@ import sys
 
 import capstone
 import installers.ui.attach_ps5_sf_publish as sf
+import installers.ui.attach_ps5_sf_hal_draw as hd
 import tests.av.test_ps5_menu_providers as menu
 from tests.ui.test_ps5_prim_menugaps import HERE, PES, pe_reader
+
+# r78: the submit taps (ops 5/6) are owned by attach_ps5_sf_hal_draw.
+TAPS = tuple((va, raw, callee) for _, va, raw, callee in hd.PUBLISH_TAPS)
 
 ROOT, SRC, DEPS = menu.ROOT, menu.SRC, menu.DEPS
 OUT = ROOT / 'target/wk-sfpub'
@@ -63,7 +67,7 @@ pub(crate) unsafe fn scaleform_draw_matches(hal: usize, kind: Kind, pass: usize)
 def preflight():
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     elf = (ROOT / '_decomp/ps5-retail/eboot.elf').read_bytes()
-    for va, raw, target in sf.SITES:
+    for va, raw, target in sf.SITES + TAPS:
         data = bytes.fromhex(raw)
         assert menu.elf_bytes(elf, va, len(data)) == data
         decoded = list(md.disasm(data, va))
@@ -73,7 +77,7 @@ def preflight():
             assert int(decoded[0].op_str, 16) == target
     for name, pe in PES.items():
         read = pe_reader(pe)
-        for va, raw in sf.WINDOWS:
+        for va, raw in sf.WINDOWS + tuple((va, raw) for va, raw, _ in TAPS):
             assert read(va, len(raw)//2) == bytes.fromhex(raw), (name, hex(va))
     for va, raw in sf.WINDOWS:
         for n in range(len(raw) // 2):
@@ -115,7 +119,7 @@ def attach():
         subprocess.run([sys.executable, str(original), str(baseline), str(exe),
                         '--arm-startup-arena', '--arm-input'], check=True, cwd=ROOT)
         read = pe_reader(exe)
-        assert all(read(va, 1) == b'\xe9' for va, _ in sf.WINDOWS)
+        assert all(read(va, 1) == b'\xe9' for va, _ in sf.WINDOWS + tuple((va, raw) for va, raw, _ in TAPS))
         print('Full scratch attach: all taps installed after existing window checks', flush=True)
     finally:
         exe.unlink(missing_ok=True)
@@ -199,10 +203,10 @@ def build_dll():
 
 
 INSTALL_FIXTURE = '''
-    for va, raw in sf.WINDOWS + sf.ANCHORS:
+    for va, raw in sf.WINDOWS + sf.ANCHORS + tuple((va, raw) for va, raw, _ in TAPS):
         commit(PE(va), len(raw)//2 + 8)
         put(PE(va), bytes.fromhex(raw))
-    for va, raw, callee in sf.SITES:
+    for va, raw, callee in sf.SITES + TAPS:
         if callee is not None and callee != mod.OP_DRAW_INDEXED:
             commit(PE(callee), 32)
             # Assert the original guest return word is on the stack, then return.
@@ -211,7 +215,7 @@ INSTALL_FIXTURE = '''
             effects = bytes.fromhex('48c7879800000000000000') if va == 0x01A204F2 else b''
             put(addr, bytes.fromhex('488d05') + I32.pack(PE(va)+5-addr-7)
                 + bytes.fromhex('483904247401cc') + effects + b'\\xc3')
-    for va, raw, _ in sf.SITES:
+    for va, raw, _ in sf.SITES + TAPS:
         if va not in (0x01A21276, 0x01A2127B, 0x01A204F2):
             put(PE(va) + len(raw)//2, b'\\xc3')
     put(PE(0x01A21282), b'\\xc3')
@@ -221,6 +225,7 @@ INSTALL_FIXTURE = '''
     assert ptr
     put(iat_slots[sym], U64.pack(ptr))
     assert sf.install_sf_publish(scene, SCENE, lambda n: iat_slots[n], retarget, read) == len(sf.SITES)
+    assert hd.install_publish_taps(scene, SCENE, lambda n: iat_slots[n], retarget, read) == len(TAPS)
 '''
 
 STOCK_OBJECTS = '''
@@ -364,7 +369,7 @@ def run(dll_path):
     source = replace(source, anchor, extra + '\n' + anchor)
     # The reader trap's fixture landing returns to the guest original continuation;
     # that path also exercises receipt cleanup before returning to the Python shim.
-    g = {'__name__': 'sf_fixture', '__file__': menu.__file__, 'sf': sf}
+    g = {'__name__': 'sf_fixture', '__file__': menu.__file__, 'sf': sf, 'hd': hd, 'TAPS': TAPS}
     exec(compile(source, menu.__file__, 'exec'), g)
     return g['run'](dll_path)
 

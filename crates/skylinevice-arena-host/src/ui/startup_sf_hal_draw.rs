@@ -173,10 +173,13 @@ unsafe fn op_constants(hal: usize, regs: *const usize, rbp: usize, rbx: usize, r
             if word == 0 {
                 return Ok(());
             }
-            let bytes = (end.wrapping_sub(start) as u32).wrapping_shl(4);
-            if bytes == 0 {
-                return Ok(()); // 01A20D9A / 01A20DF3: no dirty vec4, the slot keeps its span
+            // 01A20D9A / 01A20DF3: an empty dirty range (end <= start, e.g. the
+            // stock-probed PS reset pair end -1 / start 0x7FFFFFFF) publishes
+            // nothing and the slot keeps its span.
+            if end <= start {
+                return Ok(());
             }
+            let bytes = ((end - start) as u32) << 4;
             ensure!(bytes <= 0x1_0000 && first >= 0, "Scaleform constant range {start}..{end} at {first} is not a span");
             let src = base + 4 * first as usize;
             let data = std::slice::from_raw_parts(src as *const u8, bytes as usize).to_vec();

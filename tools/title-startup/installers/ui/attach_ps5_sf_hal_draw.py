@@ -74,7 +74,7 @@ ANCHORS = (
     (sym("SfHalDrawColourStore") + 7, "0f8581150000"),                    # jnz 01A2267D after the compare
     (sym("SfHalDrawColourResume"), "41889c2412020000"),                   # 01A210FC: HAL+212 = bl
     (sym("SfHalDrawStreamResume"), "498b908000000048d1ea"),               # 01A21239: rdx=[r8+80]>>1
-    (sym("SfHalDrawSubmitContextLoad") + 8, "31c94c89f7e8b5cc66fe"),      # xor ecx; mov rdi,r14; call RendererDrawIndexed
+    (sym("SfHalDrawSubmitContextLoad") + 8, "31c94c89f7"),                # xor ecx; mov rdi,r14 (then PUBLISH_TAPS[0])
     (sym("ScaleformPostDrawCpuContinuation"), "498b0424"),                # 01A21290: CPU continuation
     (sym("SfHalDrawInstancedSubmit") + 9, "4531c9e82a5f2d07"),            # xor r9d; call 08CF8180
 )
@@ -180,9 +180,42 @@ def build_instanced(base, iat):
 
 SITES = (CONST_SITE, DECL_SITE, TEX_SITE, BLEND_LOAD, COLOUR_SITE, STREAM_SITE, SUBMIT_SITE, INSTANCED_SITE)
 
+# The indexed submit has one owner (this installer). With a live console
+# context the stock route continues from 01A21271 into these two typed taps of
+# the Scaleform publication bridge (startup_sf_publish.rs ops 5/6), moved here
+# from attach_ps5_sf_publish: (op, ELF VA, original bytes, callee).
+#   01A21276 call RendererDrawIndexed: publish the receipt for this draw, then
+#            tail-transfer to the callee with the original return word 01A2127B;
+#   01A2127B mov r15,[r14+12118]: clear an unconsumed receipt and replay.
+# With a null context op 5 at 01A21269 records the draw natively and resumes
+# the CPU continuation 01A21290, so neither tap runs (the publication bridge
+# has nothing to publish without a context).
+PUBLISH_EXPORT = b"skylinevice_sf_publish"
+PUBLISH_TAPS = (
+    (5, sym("SubmitRetailUiIndexedBatch"), "e8b5cc66fe", sym("RendererDrawIndexed")),
+    (6, sym("SfPublishSitesAnchor11"), "4d8bbe18210100", None),
+)
+
 
 def windows():
-    return tuple((va, raw) for va, raw, _ in SITES) + ANCHORS
+    return (tuple((va, raw) for va, raw, _ in SITES) + ANCHORS
+            + tuple((va, raw) for _, va, raw, _ in PUBLISH_TAPS))
+
+
+def install_publish_taps(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
+    from installers.ui.attach_ps5_sf_publish import build_tap
+    for _, va, raw, _ in PUBLISH_TAPS:
+        if read_instructions(_pe(va), len(raw) // 2) != bytes.fromhex(raw):
+            raise ValueError(f"Unexpected Scaleform submit tap bytes at ELF {va:#010x}")
+    iats = {"bridge": export_iat_rva(PUBLISH_EXPORT)}
+    patches = []
+    for op, va, raw, callee in PUBLISH_TAPS:
+        entry = scene_code_rva + len(scene_code)
+        scene_code.extend(build_tap(entry, op, va, raw, callee, iats).finish())
+        patches.append((_pe(va), raw, entry, b"\xe9"))
+    for patch in patches:
+        app_retarget(*patch)
+    return len(patches)
 
 
 def install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
@@ -204,4 +237,5 @@ def install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget
         patches.append((t.site, raw, t.base, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
-    return len(patches)
+    return len(patches) + install_publish_taps(scene_code, scene_code_rva, export_iat_rva, app_retarget,
+                                               read_instructions)
