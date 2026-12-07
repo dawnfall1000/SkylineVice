@@ -182,7 +182,7 @@ from installers.sched.attach_ps5_row181_terrain_copy import EXPORTS as TERRAIN_C
 from installers.sched.attach_ps5_row181_terrain_compute import EXPORTS as TERRAIN_COMPUTE, install_row181_terrain_compute
 from installers.sched.attach_ps5_color_picker import EXPORTS as COLOR_PICKER, install_color_picker
 from installers.prim.attach_ps5_reader_draws import EXPORTS as READER_DRAWS, install_reader_draws
-from installers.prim.attach_ps5_state_registry import SAMPLER_OBSERVER_EXPORTS, install_sampler_observer
+from installers.prim.attach_ps5_state_registry import SAMPLER_OBSERVER_EXPORTS, SAMPLER_OWNER_EXPORTS, install_sampler_owner
 from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_BINDS, install_terrain_cpu_binds
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
@@ -709,6 +709,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (LASER_EXPORTS if arm_tiled_bounds else ())  # r66 CS 5-282 laser fallback; append only
         + (b"skylinevice_upload_startup_qr_data",)
         + (SF_SURFACE_FILL,)  # r66 solid surface fill 08D05150; append only
+        + SAMPLER_OWNER_EXPORTS  # r77 claiming 0394D3F0 owner; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -5171,7 +5172,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_row180_weathering3(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_registry(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_effect_params(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
-    install_sampler_observer(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r77: claiming owner of 0394D3F0 (replaces the r56-n6 observer on the same window;
+    # the native device stage claims [0E3BECD0], so stock never writes a legacy S# table).
+    install_sampler_owner(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Direct effect-set probe 025D00E0: one miss-tail owner for the enrolled unguarded callers.
     install_effect_probe(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # shadowSmartBlit draw-time readers (0BE49930): gate on the owned effect, stock otherwise.

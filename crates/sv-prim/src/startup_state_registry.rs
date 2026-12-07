@@ -23,10 +23,12 @@
 //!
 //! The sampler packer has no CPU object of its own to keep: it exists only to
 //! write the S# into the legacy table whose base (`0E3BECD0`) is retired in the
-//! native device cut, so stock would fault. The native owner therefore
-//! *claims* it only after explicit owner admission and with a null table cell,
-//! records `slot -> SamplerSpec`, and returns without touching the table. When a live table exists the packer is
-//! observed and the stock body runs unchanged.
+//! native device cut, so stock would fault. The native device stage (which
+//! replaces `InitializeAgcDeviceState`, the table's only allocator) claims it
+//! through [`claim_sampler_table`]; the packer then records
+//! `slot -> SamplerSpec` and returns without touching the table. When a live
+//! table exists the stock body runs unchanged. With a null table and no claim
+//! the packer stops at its thunk instead of faulting in the stock body.
 //!
 //! Evidence for every field below is in `target/handoff-state-registry.md`.
 //! Where a mapping is an inference it is marked `inferred`; references: the
@@ -1150,13 +1152,23 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_intern(
 }
 
 /// Called only by the owner that has retired the legacy table and owns its
-/// descriptor consumers. A null guest cell alone does not establish ownership.
-/// The claim lasts until the renderer has quiesced and the registry is retired.
+/// descriptor consumers: the native device stage that replaces
+/// `InitializeAgcDeviceState` (`0854399C -> 08517CA0`, whose `0851A3BB` is the
+/// only allocating writer of `[0E3BECD0]`). A null guest cell alone does not
+/// establish ownership. The claim lasts until the renderer has quiesced and
+/// the registry is retired. The cell stays null: no table pointer is published.
 /// # Safety
-/// Every route that would use the absent descriptor table must be native or guarded.
+/// `image` is the title image. Every route that would use the absent
+/// descriptor table must be native or guarded.
 pub unsafe fn claim_sampler_table(image: usize) -> Result<()> {
     ensure!(image != 0, "missing title image");
     with_registry(image, |r| {
+        let table =
+            u64::from_le_bytes(unsafe { read_guest::<8>(image, *SAMPLER_TABLE_CELL) });
+        ensure!(
+            table == 0,
+            "legacy sampler table [0E3BECD0]={table:#x} is live; the native owner cannot claim it"
+        );
         r.sampler_owner = true;
         Ok(())
     })
@@ -1189,10 +1201,14 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_observe_sampler(
     });
 }
 
-/// Entry of `PackSamplerDescriptorForSlot`. Native (1) only when the explicit
-/// owner has claimed the retired table and this slot can be represented. An
-/// unclaimed invocation or live table always replays stock. Refusal after
-/// admission (2) stops before publishing a slot that cannot be bound.
+/// Entry of `PackSamplerDescriptorForSlot` (all six callers: interner miss
+/// `0394D33D`, PSML refresh `062E63FA/062E7BBC/062E9830/062ECE52`, LOD-bias
+/// rebuild `08514677`). Native (1) only when the device stage has claimed the
+/// retired table and the key and slot can be represented: the slot is
+/// published to the registry and the stock body (S# words and the border
+/// palette `0E3BF340/0E3BF360/0E3BF370`, which only this body touches) is
+/// skipped. A live table always replays stock (0). With a null table every
+/// other case stops (2) at the thunk UD2, since the stock body would fault.
 ///
 /// # Safety
 /// `image` is the title image; `key` points at the 36-byte description.
@@ -1210,30 +1226,33 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
             u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), (*SAMPLER_TABLE_CELL)) });
         let spec = SamplerSpec::from_key(&key, &unsafe { guest_reduction(image.addr()) })
             .map_err(|e| format!("{e:#}"));
-        // Both the S# table and the AGC global resource table (`0E3BF128`) are
-        // allocated only by `InitializeAgcDeviceState` (`0851A1C5`), which the
-        // PC runtime never runs. Two null cells of that one initializer establish
-        // the retired-device cut (not one null cell alone); the table's other
-        // readers are inside `0851A1C5` (`0851A4DC`) or the phase-6 teardown
-        // (`0853217A`/`085321C4`), and slot consumers use `sampler_is_native`.
+        let key_error = spec.as_ref().err().cloned();
+        // The S# table is allocated only by `InitializeAgcDeviceState`
+        // (`0851A3A0`/`0851A3BB`). Its single caller `0854399C` is retargeted to
+        // the native device stage, which claims the table explicitly through
+        // [`claim_sampler_table`]. The ELF holds five direct `[0E3BECD0]` sites:
+        // this load (`0394D3F7`), the retired initializer (`0851A3BB` write,
+        // `0851A4DB` bank V# build) and the null-tolerant teardown
+        // (`08532179` test/free, `085321C3` clear). The S# contents reach the GPU
+        // only through that bank V#, whose shader reader is lowered by the
+        // binder onto `sampler_bank`/`sampler_for_published_slot`.
+        // `[0E3BF128]` is logged only; it does not decide ownership (a
+        // discovery debugger sink can back it without allocating an S# table).
         let global =
             u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), (*AGC_GLOBAL_TABLE_CELL)) });
         let decision = with_registry(image.addr(), |r| {
-            if !r.sampler_owner && table == 0 && global == 0 {
-                r.sampler_owner = true;
-                eprintln!(
-                    "SkylineVice state registry claimed the retired sampler table [0E3BECD0] at slot {slot} (AGC device init 0851A1C5 not run)"
-                );
-            }
             let admitted = r.sampler_owner && table == 0;
             if slot >= SAMPLER_SLOTS {
-                return Ok(if admitted { STOP } else { STOCK });
+                // Stock would write past the 0x800-byte table.
+                return Ok(if table == 0 { STOP } else { STOCK });
             }
             let claimed = admitted && spec.is_ok();
             publish_sampler_slot(r, slot, key, spec, claimed);
             Ok(if claimed {
                 NATIVE
-            } else if admitted {
+            } else if table == 0 {
+                // Unrepresentable key under the owner, or no owner at all: the
+                // stock body would fault on the null table. Stop at the thunk.
                 STOP
             } else {
                 STOCK
@@ -1241,6 +1260,7 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
         });
         let status = match &decision {
             Ok(status) => *status,
+            Err(_) if table == 0 => STOP,
             Err(_) => STOCK,
         };
         static TRACE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -1251,10 +1271,16 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
                 decision.as_ref().err().map(|e| format!("{e:#}"))
             ));
         }
-        if status == STOCK && table == 0 {
-            // Stock would write through the null S# table and fault: record why, unqueued.
+        if status == STOP {
+            // The thunk is about to UD2: record why, unqueued.
+            let owner = REGISTRY
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .is_some_and(|r| r.image == image.addr() && r.sampler_owner);
             direct_log(&format!(
-                "SkylineVice state registry pack_sampler replays stock over a null table: slot {slot}, global [0E3BF128]={global:#x}, image {:#x}, registry {:?}",
+                "SkylineVice state registry pack_sampler stops over the null table [0E3BECD0]: slot {slot}, owner claimed {owner}, key error {:?}, global [0E3BF128]={global:#x}, image {:#x}, registry {:?}",
+                key_error,
                 image.addr(),
                 decision.as_ref().err().map(|e| format!("{e:#}"))
             ));

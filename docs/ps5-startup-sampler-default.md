@@ -57,6 +57,18 @@ Require the existing renderer publication and successful stencil, raster, color-
 
 Only the logical default is required here ahead of its CPU readers. Tagged sampler refresh, alternate sampler records and unrelated blend or text defaults can remain deferred up to their own verified consumers. Earlier fixed-state presets required by post-AMPR lookup still have to be available at that lookup. Keep the legacy ID, descriptor table, PSML refresh and their CPU readers guarded wherever unported. Do not publish a fake numeric ID or a Vulkan handle into `0x0E392A58`.
 
+## Native table owner (r77)
+
+`0x0854399C` is the only caller of `0x08517CA0`, which is the only allocator of the S# table (`0x0851A3A0` → `0x0851A3BB`). The stage retargets that call to `skylinevice_initialize_device_stage`, so that stage claims the table explicitly (`claim_sampler_table`). The cell stays null. `install_sampler_owner` is the sole hook at `0x0394D3F0`. Under the claim it publishes `slot → SamplerSpec` and returns to the caller. It skips the stock S# writes and the custom border palette (`0x0E3BF340/0x0E3BF360/0x0E3BF370`); nothing else references that palette.
+
+The behavior depends on the table cell and the claim:
+
+- **Live table:** the packer runs stock.
+- **Null table with no claim:** the packer stops at the thunk's UD2.
+- **Unrepresentable key or slot ≥ 0x80:** the packer stops at the thunk's UD2.
+
+The ELF has five direct `[0x0E3BECD0]` sites: `0x0394D3F7`, `0x0851A3BB`, `0x0851A4DB`, `0x08532179` and `0x085321C3`. They are confirmed by a raw disp32 scan and decode. There are no LEA or relocation references. The two teardown sites are null-tolerant. S# contents reach the GPU only through the bank V# built at `0x0851A4DB`. Its shader reader `USER[0]{0x0}[]` is lowered by the binder onto `sampler_bank` and `sampler_for_published_slot`.
+
 ## Byte verification
 
 ELF SHA-256 `8864ed044f9348e2121ad1828fa64f9356daf5884e47dbb7c0024d40e04a679a` and stock pinned PE `target/ps5-boot-current/retail.exe` SHA-256 `f0936493384d705dced134b125c0ce6ccdefc4cb865a685bf1e18f18c0b8c2c4`. The pinned AnyPS5 checkout is `184c5100c16702818cf09639a47ff1b17024943a`. For text, ELF file offset is VA+`0x4000`, SELF offset is VA+`0x485D0`, and PE RVA is VA+`0x10000`. Window ends are exclusive.

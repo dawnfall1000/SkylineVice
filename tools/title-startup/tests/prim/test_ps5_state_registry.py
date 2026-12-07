@@ -144,6 +144,47 @@ def sampler_key(tag, axes, bias, aniso, compare, flags, border, tail=(0.0, 12.0)
     return bytes(key)
 
 
+def check_sampler_owner(elf, baseline, stage, code, imports, patches, ends):
+    """The arena's sole 0394D3F0 owner is byte-identical to the S5-driven thunk."""
+    site = PE(0x0394D3F0)
+    target, original = patches[site]
+    size = ends[ends.index(target) + 1] - target
+    pack = mod.SAMPLER_OWNER_EXPORTS[0]
+    assert pack == mod._SYMBOLS['pack']
+
+    def owner(read_bytes, at=target):
+        out, retargets, names = bytearray(), [], []
+
+        def iat(name):
+            names.append(name)
+            return imports[name]
+        mod.install_sampler_owner(out, at, iat, lambda *a: retargets.append(a), read_bytes)
+        return out, retargets, names
+
+    for name, image in (('baseline', baseline), ('stage', stage)):
+        out, retargets, names = owner(image.read)
+        assert names == [pack] and retargets == [(site, original.hex(), target, b'\xe9')], retargets
+        assert bytes(out) == bytes(code[target - 0x10100000:target - 0x10100000 + size]), name
+    rejected = 0
+    probes = [(0x0394D3F0, 6), (0x0394D3F6, 4), (0x0394D400, 1), (0x0394D6D2, 1), (mod.TABLES[3][0], 4)]
+    for va, n in probes:
+        for delta in range(n):
+            def damaged(rva, size, va=va, delta=delta):
+                good = baseline.read(rva, size)
+                at = PE(va) + delta - rva
+                if 0 <= at < size:
+                    good = good[:at] + bytes((good[at] ^ 1,)) + good[at + 1:]
+                return good
+            try:
+                owner(damaged)
+            except ValueError:
+                rejected += 1
+                continue
+            raise AssertionError(f'sampler owner accepted a damaged byte at {va:#x}+{delta}')
+    print(f'sampler owner 0394D3F0: one cut, one import, thunk identical to the driven claim thunk; '
+          f'{rejected} damaged prologue/anchor/body/reduction bytes rejected')
+
+
 def run(elf, baseline, stage, dll_path):
     print(f'preflight: {preflight(elf, {"baseline": baseline, "stage": stage})} windows/tables/bodies identical '
           'in ELF, baseline PE and staged PE (TLS shim windows masked)')
@@ -154,6 +195,7 @@ def run(elf, baseline, stage, dll_path):
     code, imports, patches = install(baseline.read)
     ends = sorted(t for t, _ in patches.values()) + [0x10100000 + len(code)]
     reject = {t: e - 2 for t, e in zip(ends, ends[1:])}
+    check_sampler_owner(elf, baseline, stage, code, imports, patches, ends)
 
     # Every damaged byte of every window, anchor and table head, every TLS window byte
     # and a stride over the stock bodies is rejected before any retarget.
@@ -521,7 +563,8 @@ def run(elf, baseline, stage, dll_path):
         for mask, key in zip(range(255, -1, -1), mask_keys, strict=True):
             assert dll.fixture_default_mask(mask) == sum(key[11 + 8*i] << (4*i) for i in range(8))
         print('S5 existing publication recipes: 1 exact sampler, 12 blend defaults and 256 logical colour masks')
-        assert invoke(0x10120020, (image, base + scratch(default), 7)) & 0xffffffff == 0
+        # No claim and a null table: stop (2) at the thunk UD2, never the faulting stock body.
+        assert invoke(0x10120020, (image, base + scratch(default), 7)) & 0xffffffff == 2
         assert guard_sampler(image, 7) == 0  # null cell alone does not claim stock
         assert dll.fixture_claim_sampler(image + 1) == 0 and dll.fixture_claim_sampler(image) == 1
         invoke(PE(0x0394D3F0), (base + scratch(default), 7))

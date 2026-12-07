@@ -45,6 +45,7 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 SAMPLER_OBSERVER_EXPORTS = (b"skylinevice_state_registry_observe_sampler",)
+SAMPLER_OWNER_EXPORTS = (b"skylinevice_state_registry_pack_sampler",)
 
 KIND_COLOR, KIND_DEPTH, KIND_RASTER = 0, 1, 2
 
@@ -193,6 +194,39 @@ def install_sampler_observer(scene_code, scene_code_rva, export_iat_rva, app_ret
     t.call("observe")
     t.restore()
     t.replay()
+    thunk = t.finish()
+    app_retarget(_pe(elf), raw, addr, b"\xe9")
+    scene_code.extend(thunk)
+
+
+def install_sampler_owner(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
+    """Sole owner of 0394D3F0 PackSamplerDescriptorForSlot (claiming arm).
+
+    The native device stage claims the retired S# table [0E3BECD0]; then the
+    thunk publishes ``slot -> SamplerSpec`` and returns through the caller's
+    return address without running the stock body (the S# writes and the
+    0E3BF340/0E3BF360/0E3BF370 border palette, which nothing else reads). A live
+    table replays stock. A null table with no claim, an unrepresentable key or
+    a slot >= 0x80 stops at the focused UD2. Replaces install_sampler_observer
+    (same window); install exactly one of the two.
+    """
+    elf, raw = _SAMPLER
+    if read_bytes(_pe(elf), len(raw) // 2) != bytes.fromhex(raw):
+        raise ValueError(f"Unexpected sampler packer prologue at ELF {elf:#x}")
+    anchor, expected = _ANCHORS[3]
+    if read_bytes(_pe(anchor), len(expected) // 2) != bytes.fromhex(expected):
+        raise ValueError(f"Unexpected sampler packer table load at ELF {anchor:#x}")
+    lo, hi, digest, _ = _BODIES[-1]
+    if hashlib.sha256(read_bytes(_pe(lo), hi - lo)).hexdigest()[:16] != digest:
+        raise ValueError(f"Unexpected sampler packer body at ELF {lo:#x}")
+    # SamplerSpec reads the low-level reduction table while interpreting the key.
+    table, expected = TABLES[3]
+    expected = bytes.fromhex(expected)
+    if read_bytes(_pe(table), len(expected)) != expected:
+        raise ValueError(f"Unexpected sampler reduction table at ELF {table:#x}")
+    addr = scene_code_rva + len(scene_code)
+    t = _Thunk(addr, _pe(elf), raw, {"pack": export_iat_rva(SAMPLER_OWNER_EXPORTS[0])})
+    _pack(t)
     thunk = t.finish()
     app_retarget(_pe(elf), raw, addr, b"\xe9")
     scene_code.extend(thunk)

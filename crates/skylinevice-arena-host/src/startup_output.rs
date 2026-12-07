@@ -4196,8 +4196,14 @@ pub unsafe extern "sysv64" fn skylinevice_initialize_device_stage(
             unsafe { crate::startup_cmd_recorders::initialize_engine_stamps(image) }?;
             context.primary_format = Some(config.attachment.format);
             crate::startup_frame_completion::publish_native_primary_output(config.attachment.format);
+            // This stage replaces 0854399C -> 08517CA0, the only allocator of the
+            // S# table [0E3BECD0] (0851A3A0/0851A3BB). Own that table natively:
+            // PackSamplerDescriptorForSlot (0394D3F0) publishes into the state
+            // registry and the cell stays null.
+            unsafe { crate::startup_state_registry::claim_sampler_table(image.addr()) }
+                .context("claim the retired sampler descriptor table")?;
             eprintln!(
-                "SkylineVice installed native renderer context {key:?} on {:?}",
+                "SkylineVice installed native renderer context {key:?} on {:?}; native sampler table owner claimed [0E3BECD0]",
                 config.worker
             );
             Ok(())
