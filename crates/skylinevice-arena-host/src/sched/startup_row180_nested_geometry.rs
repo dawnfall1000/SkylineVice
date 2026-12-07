@@ -494,7 +494,7 @@ mod tests {
             assert_eq!(prepare(4), TRAP);
             assert_eq!(skylinevice_mirror_nested_bank_active.load(Ordering::Acquire), 0);
             // A zero-sized stock request keys the owner without a resource.
-            assert_eq!(skylinevice_create_mirror_nested_buffer(0x0386_ea31, own, 0, 8, 0), 0);
+            assert_eq!(skylinevice_create_mirror_nested_buffer(sv_core::sym!("Row181MirrorBuffersAnchor48"), own, 0, 8, 0), 0);
             assert_eq!(skylinevice_mirror_nested_bank_active.load(Ordering::Acquire), 1);
             assert_eq!(prepare(5), TRAP);
             assert_eq!(child.cast::<[u8; SHELL_BYTES]>().read(), [0; SHELL_BYTES]);

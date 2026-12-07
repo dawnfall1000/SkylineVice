@@ -15,7 +15,8 @@ use std::{collections::BTreeMap, sync::{Arc, Mutex}};
 const SHIFT: usize = 0x10000;
 const ROOT: usize = 0x0CC56588;
 const SEED: usize = 0x0CC565C8;
-const SHELL_VTABLE: usize = 0x0A3DB3B0;
+static SHELL_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CameraConstantResourceRecordVtable"));
 static PRODUCER_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("SeededUniformProducerReturn"));
 const BYTES: usize = 0x200;
@@ -157,7 +158,7 @@ unsafe fn produce(image: usize, record: usize, spill: usize, rbp: usize) -> Resu
     ensure!(
         unsafe {
             // 02F30FA9/02F310C8 install the same constant-resource vtable.
-            image.checked_add(SHIFT + SHELL_VTABLE) == Some(get::<usize>(record, 0))
+            image.checked_add(SHIFT + (*SHELL_VTABLE)) == Some(get::<usize>(record, 0))
                 && get::<u32>(record, 8) == 0
                 && get::<u16>(record, 0x12) == 0
                 && get::<usize>(record, 0x18) == 0

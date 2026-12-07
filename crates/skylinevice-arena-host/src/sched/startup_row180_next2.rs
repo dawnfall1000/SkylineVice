@@ -49,7 +49,7 @@ static ELF_CODE_END: sv_core::startup_symbols::Address =
 
 /// Stock entry hooked by `attach_ps5_row180_next2.py`.
 #[allow(dead_code)]
-pub(crate) const SEMANTIC_ENTRY: u32 = 0x0299_ADE0;
+pub(crate) static SEMANTIC_ENTRY: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("LookupClassedFxdbSemanticId") as u32);
 
 /// Pure policy: the id to publish for a stock miss.
 ///
@@ -137,7 +137,7 @@ pub(crate) const KEYED_TEXTURE_EXTRA: &[u32] = &[
 ];
 
 /// `0386BC10` direct callers (ELF return words) outside every existing owner.
-pub(crate) const KEYED_BUFFER_EXTRA: &[u32] = &[0x063f_01dc];
+pub(crate) static KEYED_BUFFER_EXTRA: std::sync::LazyLock<[u32; 1]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32]);
 
 #[allow(dead_code)]
 pub(crate) fn extra_keyed_caller(entry: u32, elf_return: u32) -> bool {
@@ -185,7 +185,7 @@ mod tests {
         let at = |elf: usize| image + PE_SHIFT + elf;
         assert!(caller_in_image(image, at(0x0252_f38e)));
         assert!(caller_in_image(image, at(0x08f6_657f)));
-        assert!(!caller_in_image(image, at((*ELF_CODE_END))));
+        assert!(!caller_in_image(image, at(*ELF_CODE_END)));
         assert!(!caller_in_image(image, image + PE_SHIFT - 1));
         assert!(!caller_in_image(image, 0));
         assert!(!caller_in_image(image, usize::MAX));
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn keyed_tables_are_sorted_unique_and_disjoint() {
-        for table in [KEYED_TEXTURE_EXTRA, KEYED_BUFFER_EXTRA] {
+        for table in [KEYED_TEXTURE_EXTRA, &KEYED_BUFFER_EXTRA[..]] {
             assert!(table.windows(2).all(|w| w[0] < w[1]));
         }
         assert!(
@@ -210,7 +210,7 @@ mod tests {
                 .all(|r| KEYED_BUFFER_EXTRA.binary_search(r).is_err())
         );
         assert!(extra_texture_return(0x0632_6e9a));
-        assert!(extra_buffer_return(0x063f_01dc));
+        assert!(extra_buffer_return(sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32));
         assert!(!extra_texture_return(0x0632_7370));
     }
 }

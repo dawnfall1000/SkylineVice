@@ -15,9 +15,10 @@ const EFFECT_NAME: &str = "weathering";
 const EFFECT_HASH: u32 = 0x4e39_b2c1;
 const VOLUME_HASH: u32 = 0xe71b_0d34;
 const VOLUME_SEMANTIC: u32 = 0x6ca6_5d30;
-const LEGACY_EFFECT: usize = 0x0c32_3ec8;
-const VOLUME_SELECTOR: usize = LEGACY_EFFECT + 8;
-const SEMANTIC_ID: usize = LEGACY_EFFECT + 10;
+static LEGACY_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ArenaAttachGlobal481") + 0x10000);
+static VOLUME_SELECTOR: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| (*LEGACY_EFFECT) + 8);
+static SEMANTIC_ID: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| (*LEGACY_EFFECT) + 10);
 
 const fn raster(cull: u8) -> UiRetailRaster {
     UiRetailRaster([3, cull, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0])
@@ -72,7 +73,7 @@ pub(crate) fn weathering(image: usize) -> Result<Arc<Weathering>> {
 pub unsafe extern "sysv64" fn skylinevice_prepare_startup_weathering(image: *mut u8) -> u32 {
     effect_bridge_result("startup weathering", || {
         ensure!(!image.is_null(), "missing guarded weathering image");
-        if unsafe { image.add(LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add(*LEGACY_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
         let full = full_effects()?;
@@ -120,8 +121,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_weathering(image: *mut
         }
         let owner = state.as_ref().context("missing weathering owner")?;
         unsafe {
-            image.add(VOLUME_SELECTOR).write(owner.selector);
-            image.add(SEMANTIC_ID).cast::<u16>()
+            image.add(*VOLUME_SELECTOR).write(owner.selector);
+            image.add(*SEMANTIC_ID).cast::<u16>()
                 .write_unaligned(owner.semantic.map_or(0, SemanticId::value));
         }
         skylinevice_startup_weathering_native.store(1, Ordering::Release);

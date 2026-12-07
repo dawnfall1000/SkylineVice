@@ -29,8 +29,9 @@ use crate::{
 const SHIFT: usize = 0x10000;
 // Exact return PCs, not the sampled call's last byte. The first is
 // 005126D0's viewport path, the second is 00513D50's ordered ring.
-const CALLERS: [usize; 2] = [0x0051_28E2, 0x0051_3FC8];
-const HAL_FILTER: usize = 0x01A1_E6E0;
+static CALLERS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("UiContextEndAnchorsAnchor116"), 0x0051_3FC8]);
+static HAL_FILTER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextAdmitNoWorkDrawSite124"));
 const HAL_INDEXED: usize = 0x08CF_8080;
 const TEXTURE_VPTR: usize = 0x0A3E_5C50;
 const F_R11: usize = 0;
@@ -253,7 +254,7 @@ unsafe fn capture_selection(
         }
         let vt: usize = rd(hal);
         if vt == 0
-            || rd::<usize>(vt + 0x118) != image + SHIFT + HAL_FILTER
+            || rd::<usize>(vt + 0x118) != image + SHIFT + (*HAL_FILTER)
             || rd::<usize>(vt + 0x380) != image + SHIFT + HAL_INDEXED
         {
             return None;

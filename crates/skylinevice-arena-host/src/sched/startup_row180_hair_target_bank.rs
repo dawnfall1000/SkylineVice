@@ -13,9 +13,10 @@ use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-pub(crate) const INITIAL_CALL: u32 = 0x0647_e376;
-pub(crate) const RECREATE_CALL: u32 = 0x0647_e963;
-const SHELL_RVA: usize = 0x0bef_ffe8 + 0x10000;
+pub(crate) static INITIAL_CALL: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180HairExtentBankSite4") as u32);
+pub(crate) static RECREATE_CALL: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180HairExtentBankSite5") as u32);
+static SHELL_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180HairExtentBankShell") + 0x10000);
 pub(crate) const GUEST_SLOTS: [u8; 13] = [
     0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x40, 0x48, 0x50, 0x58, 0x60,
 ];
@@ -359,12 +360,12 @@ impl HairTargetBankOwner {
         guest_slots: [usize; GUEST_SLOTS.len()],
         allocate: impl FnOnce(BankPlan) -> Result<HairTargetBank>,
     ) -> Result<HairTargetDisposition> {
-        if !matches!(call.site, INITIAL_CALL | RECREATE_CALL) {
+        if ![(*INITIAL_CALL), (*RECREATE_CALL)].contains(&call.site) {
             self.guard_stock_access(call.shell, call.site)?;
             return Ok(HairTargetDisposition::Stock); // Includes the mode-0 mirror wrapper.
         }
         ensure!(
-            call.image_base != 0 && call.image_base.checked_add(SHELL_RVA) == Some(call.shell),
+            call.image_base != 0 && call.image_base.checked_add(*SHELL_RVA) == Some(call.shell),
             "row 180 hair target shell mismatch"
         );
         ensure!(
@@ -373,7 +374,7 @@ impl HairTargetBankOwner {
         );
         if let Some((owned_shell, _)) = &self.native {
             ensure!(
-                call.site == RECREATE_CALL && *owned_shell == call.shell,
+                call.site == (*RECREATE_CALL) && *owned_shell == call.shell,
                 "duplicate or foreign hair target owner"
             );
             ensure!(
@@ -461,7 +462,7 @@ impl LiveEntry {
 static LIVE: Mutex<BTreeMap<(usize, usize), LiveEntry>> = Mutex::new(BTreeMap::new());
 
 fn owner_key(image: usize, shell: usize) -> Option<(usize, usize)> {
-    (image != 0 && image.checked_add(SHELL_RVA) == Some(shell)).then_some((image, shell))
+    (image != 0 && image.checked_add(*SHELL_RVA) == Some(shell)).then_some((image, shell))
 }
 
 fn logged(site: u32, fallback: u64, run: impl FnOnce() -> Result<u64>) -> u64 {
@@ -526,10 +527,10 @@ unsafe fn prepare_via(
     let Some(key) = owner_key(image, shell.addr()) else {
         return 0;
     };
-    let site = [INITIAL_CALL, RECREATE_CALL]
+    let site = [(*INITIAL_CALL), (*RECREATE_CALL)]
         .into_iter()
         .find(|&site| image.checked_add(0x10000 + site as usize + 5) == Some(return_pc));
-    logged(site.unwrap_or(INITIAL_CALL), 3, || {
+    logged(site.unwrap_or(*INITIAL_CALL), 3, || {
         let mut state = LIVE
             .lock()
             .map_err(|_| anyhow::anyhow!("hair owner lock poisoned"))?;
@@ -553,7 +554,7 @@ unsafe fn prepare_via(
             "overlapping hair build"
         );
         ensure!(
-            !owned || site == RECREATE_CALL,
+            !owned || site == (*RECREATE_CALL),
             "duplicate initial hair build"
         );
         let entry = state.entry(key).or_default();
@@ -638,7 +639,7 @@ fn with_owned(
 /// 0 = stock; 1 = failed/retired (UD2); bit 32 + packed H:W = native extent.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_hair_extent(image: usize, shell: usize) -> u64 {
-    logged(0x0628_aa0a, 1, || {
+    logged(sv_core::sym!("Row180HairExtentBankSite6") as u32, 1, || {
         with_owned(image, shell, |entry| {
             let [w, h] = entry.bank()?.full.plan.extent;
             Ok(0x1_0000_0000 | (u64::from(h) << 16) | u64::from(w))
@@ -653,7 +654,7 @@ pub extern "sysv64" fn skylinevice_attach_row180_hair_extent_plane(
     shell: usize,
     context: usize,
 ) -> u64 {
-    logged(0x011e_a1a8, 2, || {
+    logged(sv_core::sym!("Row180HairExtentBankSite7") as u32, 2, || {
         with_owned(image, shell, |entry| {
             entry.record_attach(context)?;
             Ok(1)
@@ -687,7 +688,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_hair_extent_bank(
     image: usize,
     shell: *mut u8,
 ) -> u64 {
-    logged(0x064d_edd5, 2, || {
+    logged(sv_core::sym!("Row180HairExtentBankSite8") as u32, 2, || {
         with_owned(image, shell.addr(), |entry| {
             ensure!(!entry.pending, "retirement overlaps hair build");
             ensure!(
@@ -729,9 +730,9 @@ mod tests {
     fn initial_call() -> HairTargetCall {
         let image_base = 0x003f_0000;
         HairTargetCall {
-            site: INITIAL_CALL,
+            site: (*INITIAL_CALL),
             image_base,
-            shell: image_base + SHELL_RVA,
+            shell: image_base + (*SHELL_RVA),
             width: 1921,
             height: 1081,
             ordinals: [0x20, 0x2c, 0x94],
@@ -827,7 +828,7 @@ mod tests {
                 .is_err()
         );
         assert!(owner.native.is_none());
-        owner.guard_stock_access(call.shell, 0x0647_e4a0)?;
+        owner.guard_stock_access(call.shell, sv_core::sym!("Row180HairExtentBankAnchorsSite23") as u32)?;
         Ok(())
     }
 
@@ -838,7 +839,7 @@ mod tests {
         h: u32,
         use_device: impl FnOnce(&mut AllocateBank<'_>) -> Result<()>,
     ) -> u64 {
-        let image = shell.addr() - SHELL_RVA;
+        let image = shell.addr() - (*SHELL_RVA);
         unsafe {
             prepare_via(
                 image,
@@ -857,8 +858,8 @@ mod tests {
     fn admitted_bridge_failure_is_named_and_preserves_every_guest_slot() {
         let mut storage = [0u64; 16];
         let shell = storage.as_mut_ptr().cast::<u8>();
-        let image = shell.addr() - SHELL_RVA;
-        let pc = image + INITIAL_CALL as usize + 0x10005;
+        let image = shell.addr() - (*SHELL_RVA);
+        let pc = image + (*INITIAL_CALL) as usize + 0x10005;
         let invoke = |pc, mode| unsafe {
             skylinevice_prepare_row180_hair_extent_bank(
                 image, pc, shell, 1921, 1081, 0x20, 0x2c, 0x94, mode,
@@ -872,7 +873,7 @@ mod tests {
         storage[3] = 0;
         storage[15] = 0x887766A544332211;
         assert_eq!(
-            bridge_call(INITIAL_CALL, shell, 1921, 1081, |_| bail!(
+            bridge_call((*INITIAL_CALL), shell, 1921, 1081, |_| bail!(
                 "injected device failure"
             )),
             2
@@ -885,11 +886,11 @@ mod tests {
             2
         );
         assert_eq!(
-            skylinevice_guard_row180_hair_extent_bank(image, shell.addr(), 0x011e986c),
+            skylinevice_guard_row180_hair_extent_bank(image, shell.addr(), sv_core::sym!("Row180HairExtentBankGuardSite31") as u32),
             1
         );
         assert_eq!(
-            skylinevice_guard_row180_hair_extent_bank(image, shell.addr() + 8, 0x011e986c),
+            skylinevice_guard_row180_hair_extent_bank(image, shell.addr() + 8, sv_core::sym!("Row180HairExtentBankGuardSite31") as u32),
             0
         );
         assert_eq!(invoke(pc, 0), 3);
@@ -983,13 +984,13 @@ mod tests {
     ) -> Result<()> {
         let mut storage = [0u64; 16];
         let shell = storage.as_mut_ptr().cast::<u8>();
-        let image = shell.addr() - SHELL_RVA;
+        let image = shell.addr() - (*SHELL_RVA);
         let key = (image, shell.addr());
         let use_device = |allocate: &mut AllocateBank<'_>| allocate(instance, physical, device);
         let dims = || skylinevice_row180_hair_extent(image, shell.addr());
         let recorder = 0xDEADBEEF;
         ensure!(
-            bridge_call(INITIAL_CALL, shell, 1921, 1081, use_device) == 1,
+            bridge_call((*INITIAL_CALL), shell, 1921, 1081, use_device) == 1,
             "bridge allocate"
         );
         ensure!(
@@ -1017,7 +1018,7 @@ mod tests {
         // Bad dimensions use the real planning path to fail without replacing
         // the prior complete generation; readers may not treat it as success.
         ensure!(
-            bridge_call(RECREATE_CALL, shell, 0, 39, use_device) == 2,
+            bridge_call((*RECREATE_CALL), shell, 0, 39, use_device) == 2,
             "failed recreate status"
         );
         ensure!(
@@ -1025,7 +1026,7 @@ mod tests {
             "failed recreation leaked success or old bank"
         );
         ensure!(
-            bridge_call(RECREATE_CALL, shell, 75, 39, use_device) == 1,
+            bridge_call((*RECREATE_CALL), shell, 75, 39, use_device) == 1,
             "bridge recreate"
         );
         ensure!(
@@ -1137,11 +1138,11 @@ mod tests {
         for target in buffers {
             assert_eq!(target.alias.request, [0, u32::MAX, 0]);
         }
-        for site in [0x011e_a2a0, 0x030f_5c43, 0x0647_e4a0] {
+        for site in [0x011e_a2a0, 0x030f_5c43, sv_core::sym!("Row180HairExtentBankAnchorsSite23") as u32] {
             assert!(owner.guard_stock_access(call.shell, site).is_err());
         }
         owner.guard_stock_access(call.shell + 0x100, 0x011e_a2a0)?;
-        for site in [INITIAL_CALL, 0x040b_98d4] {
+        for site in [(*INITIAL_CALL), 0x040b_98d4] {
             let second_call = HairTargetCall { site, ..call };
             assert!(
                 owner
@@ -1155,7 +1156,7 @@ mod tests {
         assert_eq!(bank.segments.root.handle(), handles[0]);
         let retained = bank.clone();
         let recreate = HairTargetCall {
-            site: RECREATE_CALL,
+            site: (*RECREATE_CALL),
             width: 75,
             height: 39,
             ..call

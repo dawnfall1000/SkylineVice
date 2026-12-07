@@ -65,9 +65,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-const PHYSICAL_POOLS: usize = 0x0e3e_1f00;
-const SAMPLED_VIEWS: usize = 0x0e3e_1f08;
-const STORAGE_VIEWS: usize = 0x0e3e_1f10;
+static PHYSICAL_POOLS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR25WitnessGenG181") + 0x10000);
+static SAMPLED_VIEWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MenuWitnessR56MenuN5Operand0E3D1F08") + 0x10000);
+static STORAGE_VIEWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MenuWitnessR56MenuN5Operand0E3D1F10") + 0x10000);
 const FINAL_VIEWS: usize = 0x0e3e_1f18;
 const PHYSICAL_CAPACITIES: usize = 0x0e7c_bb30;
 const VIEW_CAPACITIES: usize = 0x0e7c_bb38;
@@ -949,7 +952,7 @@ unsafe fn decode_rows(
         PlannerPool::read(
             image,
             slot,
-            PHYSICAL_POOLS,
+            (*PHYSICAL_POOLS),
             PHYSICAL_CAPACITIES,
             PHYSICAL_STRIDE,
         )?
@@ -1221,7 +1224,7 @@ mod w2_08_tests {
         // whole-root view. This pins allocation/binding geometry only.
         assert!(crate::startup_output::startup_row180_next2::extra_keyed_caller(
             crate::startup_prim_keyedtarget::BUFFER_ENTRY,
-            0x063F_01DC,
+            sv_core::sym!("Row180PhG1AnchorsAnchor81") as u32,
         ));
         let shape = BufferShape { elements: 0x8000, stride: 0x20, size: 0x100000 };
         let recipe = buffer_recipe(ViewRole::Storage, 0x1681, 0x88, 0, u32::MAX, 0, shape)
@@ -1250,8 +1253,8 @@ unsafe fn decode_views(
     let (lock, unlock, _) = unsafe { frame_ring_lock(image.cast_mut()) };
     let mut out = Vec::new();
     for (pool_rva, stride, role) in [
-        (SAMPLED_VIEWS, DEFERRED_STRIDE, ViewRole::Sampled),
-        (STORAGE_VIEWS, DEFERRED_STRIDE, ViewRole::Storage),
+        ((*SAMPLED_VIEWS), DEFERRED_STRIDE, ViewRole::Sampled),
+        ((*STORAGE_VIEWS), DEFERRED_STRIDE, ViewRole::Storage),
         (FINAL_VIEWS, FINAL_STRIDE, ViewRole::Attachment),
     ] {
         let pool = unsafe { PlannerPool::read(image, slot, pool_rva, VIEW_CAPACITIES, stride)? };

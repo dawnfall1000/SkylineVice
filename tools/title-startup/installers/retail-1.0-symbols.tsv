@@ -8083,3 +8083,25 @@ WitnessR36C2WitnessG55	global	0x0e7bbb58	0		tools/boot/r36_c2_witness.py:47 (G)
 RetailFxdbExtendedStageGate	global	0x0e7c2180	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1308 (0x0E7D2180 PE RVA); IDA-Names-PS5-Retail.md
 Row180PostDepthMode7FrameGlobal46	global	0x0e7c53bc	0		tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:147 (0x0E7C53BC ELF VA)
 g_retailApplicationRootSerialPointer	global	0x0e7c53c8	0		tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:142 (0x0E7C53C8 ELF VA); IDA-Names-PS5-Retail.md
+RetailMeshletTessellationUint1Root	global	0x0bdb04b0	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB04B0 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletTessellationUint2Binding	global	0x0bdb04d0	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB04D0 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletTessellationUint3Root	global	0x0bdb04e0	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB04E0 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletTessellationIndirect4Binding	global	0x0bdb0500	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB0500 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletCullingUint6Root	global	0x0bdb0518	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB0518 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletCullingUint6Binding	global	0x0bdb0528	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB0528 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletCullingIndirect8Root	global	0x0bdb0538	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB0538 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletCullingIndirect8Binding	global	0x0bdb0558	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB0558 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletCullingIndirect9Root	global	0x0bdb0540	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB0540 ELF VA; IDA-Names-PS5-Retail.md
+RetailMeshletCullingIndirect9Binding	global	0x0bdb0560	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_resources.rs) 0x0BDB0560 ELF VA; IDA-Names-PS5-Retail.md
+RetailAlternateContextConstantSemantic	global	0x0bf0d700	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_tessellation.rs) 0x0BF0D700 ELF VA; IDA-Names-PS5-Retail.md
+RetailThirdPostRdpSemantic	global	0x0bf0d704	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_meshlet_tessellation.rs) 0x0BF0D704 ELF VA; IDA-Names-PS5-Retail.md
+RetailRow180StructuredDefaultBufferLegacySlot	global	0x0c02f010	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_default_buffer.rs) 0x0C02F010 ELF VA; IDA-Names-PS5-Retail.md
+ResumeRetailAfterWeatheringModeTwoCallbackIteration	site	0x064d2e4f	16	488b0db2672c08488985d8eaffff4c8b	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_default_buffer.rs) 0x064D2E4F ELF VA; IDA-Names-PS5-Retail.md
+RetailNamedRegistryRecordBacking	global	0x0e3bef00	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_named_scopes.rs) 0x0E3BEF00 ELF VA; IDA-Names-PS5-Retail.md
+invoke_mode_one_main_effect_database_loader	site	0x0654d2a0	16	e83bacff0180bd9afeffff01751448c7	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row181_terrain_compute.rs) 0x0654D2A0 ELF VA; IDA-Names-PS5-Retail.md
+g_retailSceneSecondR8UintPrimary	global	0x0d6ff330	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_scene_retire.rs) 0x0D6FF330 ELF VA; IDA-Names-PS5-Retail.md
+TemporalReconstructionInputReference08	global	0x0bf1a428	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_scene_retire.rs) 0x0BF1A428 ELF VA; IDA-Names-PS5-Retail.md
+rollover_process_final_deferred_batch	site	0x011f7282	16	e859b5e2fec78390e601000000000048	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_reader_deferred.rs) 0x011F7282 ELF VA; IDA-Names-PS5-Retail.md
+RendererAlternateOutputTargetArray	global	0x0e7bbb68	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_reader_deferred.rs) 0x0E7BBB68 ELF VA; IDA-Names-PS5-Retail.md
+RetailPrimaryVideoOutHandle	global	0x0e3bd530	0		crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_reader_deferred.rs) 0x0E3BD530 ELF VA; IDA-Names-PS5-Retail.md
+DispatchRetailWeatheringCompute_Candidate	site	0x0633aa60	16	554889e5415741565350803dd7aa0b05	crates/skylinevice-arena-host,sv-frame,sv-prim hardcoded literal (startup_row180_c06c09.rs) 0x0633AA60 ELF VA; IDA-Names-PS5-Retail.md

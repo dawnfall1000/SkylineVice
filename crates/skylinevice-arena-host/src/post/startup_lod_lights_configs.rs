@@ -15,7 +15,8 @@ use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
 const LEGACY_LOD_EFFECT: usize = 0x0b5f_ab80;
-const LEGACY_DISTANT_EFFECT: usize = 0x0cd3_9000;
+static LEGACY_DISTANT_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailDistantObjectsLegacyEffect") + 0x10000);
 const DISTANT_EFFECT: &str = "DistantObjects";
 const DISTANT_RASTER: [u8; 16] = [3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x3f, 1, 1, 0, 0];
 const HORIZON_RASTER: [u8; 16] = [3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2];
@@ -257,7 +258,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_distant_objects_raster(image: 
         ensure!(!image.is_null(), "missing DistantObjects image");
         if unsafe {
             image
-                .add(LEGACY_DISTANT_EFFECT)
+                .add(*LEGACY_DISTANT_EFFECT)
                 .cast::<usize>()
                 .read_unaligned()
         } != 0
@@ -299,7 +300,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_distant_objects_recipes(image:
         ensure!(!image.is_null(), "missing DistantObjects image");
         if unsafe {
             image
-                .add(LEGACY_DISTANT_EFFECT)
+                .add(*LEGACY_DISTANT_EFFECT)
                 .cast::<usize>()
                 .read_unaligned()
         } != 0
@@ -385,7 +386,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_distant_horizon_recipes(image:
         ensure!(!image.is_null(), "missing horizon light image");
         if unsafe {
             image
-                .add(LEGACY_DISTANT_EFFECT)
+                .add(*LEGACY_DISTANT_EFFECT)
                 .cast::<usize>()
                 .read_unaligned()
         } != 0

@@ -44,10 +44,12 @@ const ELF_TO_PE: usize = 0x10000;
 const SLICE_TABLE: usize = 0x0BEF_BC48;
 
 /// Slice-table loop reads (first dereference of the table entry).
-pub(crate) const SLICE_LOOP_A: u32 = 0x0647_6991;
-pub(crate) const SLICE_LOOP_B: u32 = 0x0647_6DE9;
+pub(crate) static SLICE_LOOP_A: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180C26PlannerSliceLoopsAnchor6") as u32);
+pub(crate) static SLICE_LOOP_B: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180C26PlannerSliceLoopsAnchor9") as u32);
 /// `mov rax,[LUT]; ... call [rax+0D8h]` texture setter windows.
-pub(crate) const SET_TEXTURE_SITES: [u32; 3] = [0x0164_F7FB, 0x0165_34E6, 0x0642_7617];
+pub(crate) static SET_TEXTURE_SITES: std::sync::LazyLock<[u32; 3]> = std::sync::LazyLock::new(|| {
+    [sv_core::sym!("Row180C26GuardsAnchor26") as u32, sv_core::sym!("Row180C26GuardsAnchor27") as u32, sv_core::sym!("Row180C26GuardsAnchor35") as u32]
+});
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -162,7 +164,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26p_slice(
 ) -> u32 {
     bridge("slice", || {
         ensure!(
-            site == SLICE_LOOP_A || site == SLICE_LOOP_B,
+            site == (*SLICE_LOOP_A) || site == (*SLICE_LOOP_B),
             "{site:08X} is not a C26 slice loop reader"
         );
         // No native planner bank for this image: the stock objects (or the quality bank,
@@ -229,20 +231,20 @@ mod tests {
 
     #[test]
     fn no_bank_replays_stock_and_unknown_sites_stop() {
-        for site in [SLICE_LOOP_A, SLICE_LOOP_B] {
+        for site in [(*SLICE_LOOP_A), (*SLICE_LOOP_B)] {
             assert_eq!(
                 unsafe { skylinevice_row180_c26p_slice(0x10000, site, 3, 0) },
                 STOCK
             );
         }
-        for site in SET_TEXTURE_SITES {
+        for site in *SET_TEXTURE_SITES {
             assert_eq!(
                 unsafe { skylinevice_row180_c26p_settexture(0x10000, site, 0x34, 8) },
                 STOCK
             );
         }
         assert_eq!(
-            unsafe { skylinevice_row180_c26p_slice(0x10000, 0x0647_6977, 3, 0) },
+            unsafe { skylinevice_row180_c26p_slice(0x10000, sv_core::sym!("Row180C26GuardsAnchor49") as u32, 3, 0) },
             REFUSE
         );
         assert_eq!(
@@ -326,7 +328,7 @@ mod tests {
             test_publish_bank(inst, phys, device, image, inputs).unwrap();
             let base = table.as_ptr() as usize;
 
-            for site in [SLICE_LOOP_A, SLICE_LOOP_B] {
+            for site in [(*SLICE_LOOP_A), (*SLICE_LOOP_B)] {
                 assert_eq!(skylinevice_row180_c26p_slice(image, site, 0, base), NATIVE);
                 assert_eq!(skylinevice_row180_c26p_slice(image, site, 79, base), NATIVE);
                 // Not published by the 5-level bank, wrong table, or a stock-written entry.
@@ -339,19 +341,19 @@ mod tests {
             }
             table[7] = 0xDEAD_0000;
             assert_eq!(
-                skylinevice_row180_c26p_slice(image, SLICE_LOOP_A, 7, base),
+                skylinevice_row180_c26p_slice(image, (*SLICE_LOOP_A), 7, base),
                 REFUSE
             );
             table[7] = 0;
             // A different image has no native bank.
             assert_eq!(
-                skylinevice_row180_c26p_slice(image + 0x10000, SLICE_LOOP_A, 7, base),
+                skylinevice_row180_c26p_slice(image + 0x10000, (*SLICE_LOOP_A), 7, base),
                 STOCK
             );
 
             let ctx = 0x7000_1230usize;
             let mut tokens = Vec::new();
-            for (n, site) in SET_TEXTURE_SITES.into_iter().enumerate() {
+            for (n, site) in (*SET_TEXTURE_SITES).into_iter().enumerate() {
                 let slot = 0x34 + 4 * n as u32;
                 assert_eq!(
                     skylinevice_row180_c26p_settexture(image, site, slot, ctx),
@@ -389,7 +391,7 @@ mod tests {
             assert!(selections(image).is_empty());
             test_unpublish_bank(image);
             assert_eq!(
-                skylinevice_row180_c26p_slice(image, SLICE_LOOP_A, 7, base),
+                skylinevice_row180_c26p_slice(image, (*SLICE_LOOP_A), 7, base),
                 STOCK
             );
             assert_eq!(

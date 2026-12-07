@@ -10,14 +10,18 @@ use anyhow::{Context, Result, ensure};
 use crate::startup_named_scope_registry::{NamedScopeRegistry, ScopeHandle, ScopeKey};
 
 const PE_SHIFT: usize = 0x10000;
-const STOCK_BACKING: usize = 0x0e3bef00 + PE_SHIFT;
-const CELLS: [(usize, u32, u8, u8); 5] = [
-    (0x0bf00068, 0x825c49f7, 1, 2),
-    (0x0bf00070, 0xb3eeca53, 2, 1),
-    (0x0bf00078, 0xb5534d20, 2, 2),
-    (0x0bf00088, 0x082d9447, 1, 2),
-    (0x0bf00090, 0xe6338380, 2, 1),
-];
+static STOCK_BACKING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailNamedRegistryRecordBacking") + PE_SHIFT);
+const CELLS_LEN: usize = 5;
+static CELLS: std::sync::LazyLock<[(usize, u32, u8, u8); CELLS_LEN]> = std::sync::LazyLock::new(|| {
+    [
+        (sv_core::sym!("Row180NamedScopesCtorsGlobal9"), 0x825c49f7, 1, 2),
+        (sv_core::sym!("Row180NamedScopesCtorsGlobal12"), 0xb3eeca53, 2, 1),
+        (sv_core::sym!("Row180NamedScopesCtorsGlobal15"), 0xb5534d20, 2, 2),
+        (sv_core::sym!("Row180NamedScopesCtorsGlobal18"), 0x082d9447, 1, 2),
+        (sv_core::sym!("Row180NamedScopesCtorsGlobal22"), 0xe6338380, 2, 1),
+    ]
+});
 
 #[derive(Clone, Copy)]
 struct BoundScope {
@@ -38,7 +42,8 @@ struct GraphEntry {
     static_cell: Option<usize>,
 }
 
-const GRAPH: [GraphEntry; 6] = [
+static GRAPH: std::sync::LazyLock<[GraphEntry; 6]> = std::sync::LazyLock::new(|| {
+    [
     // 038701F0 compute_graph_ops: sub_2F38D60(obj, 59994470, 1EF94FC0).
     GraphEntry { hash: 0x5999_4470, kind: 1, policy: 2, pair: 0, second: false, static_cell: None },
     GraphEntry { hash: 0x1ef9_4fc0, kind: 2, policy: 1, pair: 0, second: true, static_cell: None },
@@ -46,9 +51,10 @@ const GRAPH: [GraphEntry; 6] = [
     GraphEntry { hash: 0x5019_564c, kind: 1, policy: 2, pair: 1, second: false, static_cell: None },
     GraphEntry { hash: 0x6025_7299, kind: 2, policy: 1, pair: 1, second: true, static_cell: None },
     // 02F365B0 global pair BEFBC60/BEFBC68.
-    GraphEntry { hash: 0x56a2_2f7a, kind: 1, policy: 2, pair: 2, second: false, static_cell: Some(0x0befbc60) },
-    GraphEntry { hash: 0xf87e_20c3, kind: 2, policy: 1, pair: 2, second: true, static_cell: Some(0x0befbc68) },
-];
+    GraphEntry { hash: 0x56a2_2f7a, kind: 1, policy: 2, pair: 2, second: false, static_cell: Some(sv_core::sym!("Row180NamedScopesGraphGlobal35")) },
+    GraphEntry { hash: 0xf87e_20c3, kind: 2, policy: 1, pair: 2, second: true, static_cell: Some(sv_core::sym!("Row180NamedScopesGraphGlobal37")) },
+    ]
+});
 
 struct GraphScope {
     entry: usize,
@@ -69,7 +75,7 @@ struct GenericScope {
 struct Owner {
     image: usize,
     registry: NamedScopeRegistry,
-    bindings: [Option<BoundScope>; CELLS.len()],
+    bindings: [Option<BoundScope>; CELLS_LEN],
     graph: Vec<GraphScope>,
     generic: Vec<GenericScope>,
 }
@@ -129,7 +135,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_named_scope(
         unsafe {
             ensure!(cell.read() == 0, "title cell already published");
             ensure!(
-                image.add(STOCK_BACKING).cast::<usize>().read() == 0,
+                image.add(*STOCK_BACKING).cast::<usize>().read() == 0,
                 "stock completion backing is active; a mixed namespace is not implemented"
             );
         }
@@ -139,7 +145,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_named_scope(
             *state = Some(Owner {
                 image: image.addr(),
                 registry: NamedScopeRegistry::new()?,
-                bindings: [None; CELLS.len()],
+                bindings: [None; CELLS_LEN],
                 graph: Vec::new(),
                 generic: Vec::new(),
             });
@@ -230,7 +236,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_graph_scope(
         unsafe {
             ensure!(cell.read() == 0, "graph cell already published");
             ensure!(
-                image.add(STOCK_BACKING).cast::<usize>().read() == 0,
+                image.add(*STOCK_BACKING).cast::<usize>().read() == 0,
                 "stock completion backing is active; a mixed namespace is not implemented"
             );
         }
@@ -239,7 +245,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_graph_scope(
             *state = Some(Owner {
                 image: image.addr(),
                 registry: NamedScopeRegistry::new()?,
-                bindings: [None; CELLS.len()],
+                bindings: [None; CELLS_LEN],
                 graph: Vec::new(),
                 generic: Vec::new(),
             });
@@ -427,10 +433,10 @@ mod w2_09_generic_keys {
 #[test]
 fn w2_18_water_shells_are_generic_keys() {
     let rows = [
-        (0x0650_D3B0u32, (1, 2)),
-        (0x0650_D3CB, (2, 1)),
-        (0x0650_D3E6, (1, 2)),
-        (0x0650_D401, (2, 1)),
+        (sv_core::sym!("Row181RestScopeCallsAnchor59") as u32, (1, 2)),
+        (sv_core::sym!("Row181RestScopeCallsAnchor60") as u32, (2, 1)),
+        (sv_core::sym!("Row181RestScopeCallsAnchor61") as u32, (1, 2)),
+        (sv_core::sym!("Row181RestScopeCallsAnchor62") as u32, (2, 1)),
     ];
     for (site, key) in rows {
         assert!(GENERIC_KEYS.contains(&key), "ELF site {site:08X}");
@@ -451,7 +457,7 @@ fn w2_20_row181_named_scopes_keep_generic_admission() {
         (0x05B9_9080, (2, 1)),
         (0x05B9_909B, (1, 2)),
         (0x05B9_90B6, (2, 1)),
-        (0x05B9_90D1, (1, 2)),
+        (sv_core::sym!("Row181EffectsRow181EffectsAnchor29") as u32, (1, 2)),
     ];
     for (ret, key) in rows {
         assert!(GENERIC_KEYS.contains(&key), "{ret:08X}");
@@ -494,7 +500,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_generic_scope(
             return Ok(GENERIC_STOCK);
         }
         // SAFETY: the checked image maps the stock backing cell.
-        if unsafe { image.add(STOCK_BACKING).cast::<usize>().read() } != 0 {
+        if unsafe { image.add(*STOCK_BACKING).cast::<usize>().read() } != 0 {
             // A live stock namespace: the stock constructor is correct as-is.
             return Ok(GENERIC_STOCK);
         }
@@ -503,7 +509,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_generic_scope(
             *state = Some(Owner {
                 image: image.addr(),
                 registry: NamedScopeRegistry::new()?,
-                bindings: [None; CELLS.len()],
+                bindings: [None; CELLS_LEN],
                 graph: Vec::new(),
                 generic: Vec::new(),
             });

@@ -9,9 +9,11 @@ use std::ptr;
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const SLOT: usize = 0x0C02_F010 + PE_SHIFT;
+static SLOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailRow180StructuredDefaultBufferLegacySlot") + PE_SHIFT);
 const VIRTUAL_RETURN: usize = 0x03DF_11FD + PE_SHIFT;
-const ROW_RETURN: usize = 0x064D_2E4F + PE_SHIFT;
+static ROW_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResumeRetailAfterWeatheringModeTwoCallbackIteration") + PE_SHIFT);
 const BYTES: usize = 0x240;
 
 pub(crate) struct Row180DefaultBuffer {
@@ -58,8 +60,8 @@ unsafe fn prepare(image: usize, saved: usize, frame: usize) -> Result<u32> {
         .map_err(|_| anyhow::anyhow!("row 180 buffer lock poisoned"))?;
     let frame_return = unsafe { word(frame, 8) };
     let on_route = frame_return == image + VIRTUAL_RETURN
-        && unsafe { word(word(frame, 0), 8) } == image + ROW_RETURN;
-    let stock = unsafe { word(image, SLOT) };
+        && unsafe { word(word(frame, 0), 8) } == image + (*ROW_RETURN);
+    let stock = unsafe { word(image, (*SLOT)) };
     if !on_route || stock != 0 {
         ensure!(
             owner.is_none(),
@@ -166,7 +168,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_default_buffer(image: us
     let Some(buffer) = owner.as_ref() else {
         return true;
     };
-    if buffer.image != image || unsafe { word(image, SLOT) } != 0 {
+    if buffer.image != image || unsafe { word(image, (*SLOT)) } != 0 {
         eprintln!("SkylineVice row 180 default buffer retirement lost slot ownership");
         return false;
     }

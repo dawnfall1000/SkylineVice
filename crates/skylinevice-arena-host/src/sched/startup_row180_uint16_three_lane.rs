@@ -13,15 +13,18 @@ const PE: usize = 0x10000;
 const SHELL: usize = 0x0e4b_53c8;
 const MAP: usize = 0x0e4b_53d0;
 const CACHE: usize = 0x0e4b_5418;
-const ROW_RETURN: usize = 0x064d_3dac;
+static ROW_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180ComputeGraphAnchorsAnchor11"));
 static FACTORY_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Uint16ThreeLaneFactoryReturn"));
-const ROOTS: u32 = 0x025d_1e02;
-const ALIASES: u32 = 0x025d_1e59;
-const PREWARM: [u32; LANES] = [0x025d_3e87, 0x025d_3e97, 0x025d_3ea7];
-const MAP_GUARD: u32 = 0x06aa_d200;
-const READER_GUARD: u32 = 0x025d_aed6;
-const RETIRE: u32 = 0x064d_faae;
+static ROOTS: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneRoot") as u32);
+static ALIASES: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor3") as u32);
+static PREWARM: std::sync::LazyLock<[u32; LANES]> = std::sync::LazyLock::new(|| {
+    [sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor4") as u32, sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor5") as u32, sv_core::sym!("Row180Uint16ThreeLaneStartupAnchor6") as u32]
+});
+static MAP_GUARD: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneGuardsAnchor7") as u32);
+static READER_GUARD: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneGuardsAnchor8") as u32);
+static RETIRE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| sv_core::sym!("Row180Uint16ThreeLaneRetireAnchor2") as u32);
 
 const LANES: usize = 3;
 const MODE: u32 = 3;
@@ -262,15 +265,15 @@ pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
             .lock()
             .map_err(|_| anyhow::anyhow!("row 180 primary bank lock poisoned"))?;
 
-        if site == ROOTS {
+        if site == (*ROOTS) {
             let shell = arg(0x20); // RDI, also RBX in this factory.
             ensure!(
                 slot.is_none() && shell_cell() == 0 && cache_empty() && shell != 0 && shell == rbx,
                 "row 180 primary factory identity changed"
             );
             ensure!(
-                unsafe { read::<usize>(frame, 8) } == at((*FACTORY_RETURN))
-                    && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(ROW_RETURN),
+                unsafe { read::<usize>(frame, 8) } == at(*FACTORY_RETURN)
+                    && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(*ROW_RETURN),
                 "unexpected row 180 primary factory caller"
             );
             ensure!(
@@ -322,7 +325,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
 
         let Some(bank) = slot.as_mut() else {
             ensure!(
-                matches!(site, MAP_GUARD | READER_GUARD | RETIRE),
+                [(*MAP_GUARD), (*READER_GUARD), (*RETIRE)].contains(&site),
                 "missing row 180 primary native owner"
             );
             return Ok(STOCK);
@@ -340,23 +343,23 @@ pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
         );
 
         match site {
-            ALIASES => {
+            s if s == (*ALIASES) => {
                 ensure!(
                     shell == arg(0x20)
                         && shell == rbx
                         && shell_cell() == 0
-                        && unsafe { read::<usize>(frame, 8) } == at((*FACTORY_RETURN))
-                        && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(ROW_RETURN),
+                        && unsafe { read::<usize>(frame, 8) } == at(*FACTORY_RETURN)
+                        && unsafe { read::<usize>(read::<usize>(frame, 0), 8) } == at(*ROW_RETURN),
                     "unexpected row 180 primary explicit view caller"
                 );
                 with_startup_device(|_, _, device| bank.publish_aliases(device))?;
             }
-            MAP_GUARD | READER_GUARD => {
+            s if s == (*MAP_GUARD) || s == (*READER_GUARD) => {
                 ensure!(
                     shell_cell() == shell && arg(0x20) == shell,
                     "row 180 primary consumer owner changed"
                 );
-                if site == MAP_GUARD {
+                if site == (*MAP_GUARD) {
                     ensure!(
                         arg(0x28) == at(MAP),
                         "row 180 primary map destination changed"
@@ -364,14 +367,14 @@ pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
                 }
                 anyhow::bail!(
                     "row 180 primary unlowered {} at ELF {site:08X}",
-                    if site == MAP_GUARD {
+                    if site == (*MAP_GUARD) {
                         "CPU map/writer"
                     } else {
                         "batch view/recording"
                     }
                 );
             }
-            RETIRE => {
+            s if s == (*RETIRE) => {
                 ensure!(
                     shell_cell() == shell && unsafe { read::<usize>(at(MAP), 0) } == 0,
                     "row 180 primary teardown encountered a changed owner or open map"
@@ -392,7 +395,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_uint16_three_lane(
                         && arg(0x20) == frame - 0x48
                         && arg(0x28) == at(CACHE)
                         && arg(0x30) == 0
-                        && unsafe { read::<usize>(frame, 8) } == at(ROW_RETURN),
+                        && unsafe { read::<usize>(frame, 8) } == at(*ROW_RETURN),
                     "row 180 primary prewarm caller/cache changed"
                 );
                 // ECX is a byte offset; the stock caller supplies zero.

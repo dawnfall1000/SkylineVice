@@ -11,7 +11,8 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-const FULL_READY: usize = 0x0e40_2031;
+static FULL_READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailFullModeOneFxdbReady") + 0x10000);
 static STARTUP_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("MeshletTessellationStartupReturn"));
 const TESSELLATION: Registration = Registration {
@@ -23,20 +24,22 @@ const TESSELLATION: Registration = Registration {
     technique_rva: 0x0a92_679f,
     semantic_rva: 0x0bdc_04a8,
 };
-const CULLING: Registration = Registration {
+static CULLING: std::sync::LazyLock<Registration> = std::sync::LazyLock::new(|| Registration {
     name: "meshlet_culling",
     effect_key: 0xf7bf_a529,
     technique_key: 0x711b_6e86,
     semantic_key: (1, 0x6573_2cce),
-    effect_rva: 0x0bdc_0488,
+    effect_rva: sv_core::sym!("AggregateComputePassObjectFamily") + 0x10000,
     technique_rva: 0x0a92_679e,
     semantic_rva: 0x0bdc_0492,
-};
-const SUFFIX_SEMANTICS: [(u8, u32, usize); 3] = [
-    (3, 0xc153_fe56, 0x0bf1_d700),
-    (0, 0x9a48_9633, 0x0bf1_d702),
-    (0, 0x3906_2357, 0x0bf1_d704),
-];
+});
+static SUFFIX_SEMANTICS: std::sync::LazyLock<[(u8, u32, usize); 3]> = std::sync::LazyLock::new(|| {
+    [
+        (3, 0xc153_fe56, sv_core::sym!("RetailAlternateContextConstantSemantic") + 0x10000),
+        (0, 0x9a48_9633, sv_core::sym!("RetailOrdinaryContextConstantSemantic") + 0x10000),
+        (0, 0x3906_2357, sv_core::sym!("RetailThirdPostRdpSemantic") + 0x10000),
+    ]
+});
 
 struct Binding {
     image: usize,
@@ -71,10 +74,10 @@ pub unsafe extern "sysv64" fn skylinevice_publish_post_rdp_semantics(image: *mut
         ensure!(!image.is_null(), "missing post-RDP title image");
         let full = full_effects()?;
         ensure!(
-            unsafe { image.add(FULL_READY).read() } == 1,
+            unsafe { image.add(*FULL_READY).read() } == 1,
             "stock full FXDB ready byte is cold"
         );
-        for (class, hash, destination) in SUFFIX_SEMANTICS {
+        for (class, hash, destination) in *SUFFIX_SEMANTICS {
             let id = full
                 .semantics()
                 .lookup(class, hash)
@@ -115,7 +118,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_meshlet_culling(
     caller: usize,
 ) -> u32 {
     effect_bridge_result("startup meshlet culling effect", || {
-        if image.addr().checked_add((*STARTUP_RETURN)) != Some(caller) {
+        if image.addr().checked_add(*STARTUP_RETURN) != Some(caller) {
             return Ok(0);
         }
         let native_prefix = {
@@ -146,12 +149,12 @@ unsafe fn publish_effect(
     registration: &Registration,
 ) -> Result<u32> {
     ensure!(!image.is_null(), "missing meshlet title image");
-    if image.addr().checked_add((*STARTUP_RETURN)) != Some(caller) {
+    if image.addr().checked_add(*STARTUP_RETURN) != Some(caller) {
         return Ok(0);
     }
     let full = full_effects()?;
     ensure!(
-        unsafe { image.add(FULL_READY).read() } == 1,
+        unsafe { image.add(*FULL_READY).read() } == 1,
         "stock full FXDB ready byte is cold"
     );
     if !full.contains_effect(registration.name) {

@@ -107,8 +107,8 @@ fn image_recipe(
     usage: u32,
 ) -> Result<(u8, vk::Extent2D, vk::Format, u32)> {
     let (slot, engine_format, format, levels) = match site {
-        0x0386_e98c => (0, 0x39, vk::Format::R16_UINT, 1),
-        0x0386_ed5a => (0x90, 0x0a, vk::Format::R16G16B16A16_SFLOAT, 4),
+        s if s == sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor26") => (0, 0x39, vk::Format::R16_UINT, 1),
+        s if s == sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor29") => (0x90, 0x0a, vk::Format::R16G16B16A16_SFLOAT, 4),
         _ => bail!("unknown subsurface image site {site:#x}"),
     };
     ensure!(
@@ -246,7 +246,7 @@ pub extern "sysv64" fn skylinevice_create_row180_nested_image_view(
             "wrong subsurface R16 backing"
         );
         let result = unsafe { OwnedImageView::create(root, vk::ImageUsageFlags::STORAGE) };
-        let Some(alias) = nullable(0x0386_e9ef, result)? else {
+        let Some(alias) = nullable(sv_core::sym!("Row180NestedSubsurfaceAnchorsAnchor16"), result)? else {
             return Ok(0);
         };
         let alias = Box::new(alias);
@@ -256,16 +256,18 @@ pub extern "sysv64" fn skylinevice_create_row180_nested_image_view(
     })
 }
 
-const PAIRS: [(usize, usize, u8, u8, u32); 8] = [
-    (0x0386_ea31, 0x0386_ea5d, 0x10, 0x18, 8),
-    (0x0386_ea95, 0x0386_eab3, 0x20, 0x28, 4),
-    (0x0386_eae3, 0x0386_eb01, 0x30, 0x38, 8),
-    (0x0386_eb37, 0x0386_eb59, 0x40, 0x48, 4),
-    (0x0386_eb9b, 0x0386_ebc6, 0x50, 0x70, 4),
-    (0x0386_ec02, 0x0386_ec2d, 0x58, 0x78, 4),
-    (0x0386_ec6b, 0x0386_ec99, 0x60, 0x80, 4),
-    (0x0386_ecda, 0x0386_ed08, 0x68, 0x88, 4),
-];
+static PAIRS: std::sync::LazyLock<[(usize, usize, u8, u8, u32); 8]> = std::sync::LazyLock::new(|| {
+    [
+        (sv_core::sym!("Row181MirrorBuffersAnchor48"), sv_core::sym!("Row181MirrorBufferViewsAnchor56"), 0x10, 0x18, 8),
+        (sv_core::sym!("Row181MirrorBuffersAnchor49"), sv_core::sym!("Row181MirrorBufferViewsAnchor57"), 0x20, 0x28, 4),
+        (sv_core::sym!("Row181MirrorBuffersAnchor50"), sv_core::sym!("Row181MirrorBufferViewsAnchor58"), 0x30, 0x38, 8),
+        (sv_core::sym!("Row181MirrorBuffersAnchor51"), sv_core::sym!("Row181MirrorBufferViewsAnchor59"), 0x40, 0x48, 4),
+        (sv_core::sym!("Row181MirrorBuffersAnchor52"), sv_core::sym!("Row181MirrorBufferViewsAnchor60"), 0x50, 0x70, 4),
+        (sv_core::sym!("Row181MirrorBuffersAnchor53"), sv_core::sym!("Row181MirrorBufferViewsAnchor61"), 0x58, 0x78, 4),
+        (sv_core::sym!("Row181MirrorBuffersAnchor54"), sv_core::sym!("Row181MirrorBufferViewsAnchor62"), 0x60, 0x80, 4),
+        (sv_core::sym!("Row181MirrorBuffersAnchor55"), sv_core::sym!("Row181MirrorBufferViewsAnchor63"), 0x68, 0x88, 4),
+    ]
+});
 
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_create_row180_nested_buffer(
@@ -428,14 +430,14 @@ mod tests {
         let uint = [32, 0, 16, 0, 1, 0, 1, 0x39, 0xff, 0, 1, 0, 0, 0];
         let float = [128, 0, 64, 0, 1, 0, 1, 0x0a, 0xff, 0, 4, 0, 0, 0];
         let root = unsafe {
-            skylinevice_create_row180_nested_image(0x0386_e98c, owner, &uint, 0x88, &[0; 4], 0)
+            skylinevice_create_row180_nested_image(sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor26"), owner, &uint, 0x88, &[0; 4], 0)
         };
         assert!(valid(root));
         let alias = skylinevice_create_row180_nested_image_view(owner, root, 0);
         assert!(valid(alias) && alias != root);
         let float_root = unsafe {
             skylinevice_create_row180_nested_image(
-                0x0386_ed5a,
+                sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor29"),
                 owner,
                 &float,
                 0x88,
@@ -445,7 +447,7 @@ mod tests {
         };
         assert!(valid(float_root) && float_root != root);
         let mut tokens = std::collections::BTreeSet::from([root, alias, float_root]);
-        for (root_site, alias_site, root_slot, _, stride) in PAIRS {
+        for (root_site, alias_site, root_slot, _, stride) in *PAIRS {
             let count = if matches!(root_slot, 0x20 | 0x40) {
                 1
             } else {
@@ -459,7 +461,7 @@ mod tests {
         assert_eq!(tokens.len(), 19);
         let bank = BANK.lock().map_err(|_| anyhow::anyhow!("bank poisoned"))?;
         assert_eq!(bank.images[&0x90].spec.range.level_count, 4);
-        for (_, _, root, alias, stride) in PAIRS {
+        for (_, _, root, alias, stride) in *PAIRS {
             assert_eq!(bank.buffer_aliases[&alias].view.is_some(), stride == 4);
             assert_eq!(bank.buffers[&root].texel, stride == 4);
         }

@@ -65,7 +65,7 @@ pub(super) fn shape(ret: u32, outer: Option<u32>) -> Option<(PrerenderShape, See
         // r62-s5ba: 03C5BAD6 / 03C5BC5C -> 063D7D60 -> 063D7DFD 063D78B0 -> 063D7937: voxel grid
         // `15*W*H*D x 4`, flags 0x108 (stored 0x188, embedded aux), tag 2D, null source, MODE 1
         // (see `mode`). Single caller chain, so no outer word.
-        0x063D_793C => (None, 4, 0x188, 0x2d, Null),
+        ret if ret == sv_core::sym!("MenuWitnessR63VoxelGridReturn") as u32 => (None, 4, 0x188, 0x2d, Null),
         // ---- w2-15 (wave-2 package 15; evidence target/wk-r62-w2-15/handoff.md) ----
         // 02522950 deferred-lighting warmup (root 180, caller 02529434): two 0x180 x 16 roots, null
         // source, kind 1, mode 0, tag 2D, prior = old B5E8ED0/B5E8ED8. Reached only when the 02522979
@@ -90,7 +90,7 @@ pub(super) fn shape(ret: u32, outer: Option<u32>) -> Option<(PrerenderShape, See
 /// only changes the console allocation rounding (025D5B37..025D5B49); every other row is mode 0.
 pub(super) const MODE_BITS: u16 = 0x18;
 pub(super) fn mode(ret: u32) -> u16 {
-    if ret == 0x063D_793C { 1 } else { 0 } // r62-s5ba voxel grid
+    if ret == sv_core::sym!("MenuWitnessR63VoxelGridReturn") as u32 { 1 } else { 0 } // r62-s5ba voxel grid
 }
 
 pub(super) fn uses_outer(ret: u32) -> bool {

@@ -15,7 +15,8 @@ const EFFECTS: [(&str, u32, usize, usize, usize); 3] = [
     ("vfx_proj_decal_trail", 0x377d_c733, 836, 6, 46),
     ("vfx_proj_decal_vbuffer", 0x6fa9_1bdd, 837, 3, 9),
 ];
-const LEGACY_ROOT: usize = 0x0cd9_0628;
+static LEGACY_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR51S11ProbesG89") + 0x10000);
 const HIT_DETECTION_SELECTOR: usize = 0x0d0c_5178;
 
 struct ProjectedDecals {
@@ -50,7 +51,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_projected_decals(
         );
         let roots = unsafe {
             image
-                .add(LEGACY_ROOT)
+                .add(*LEGACY_ROOT)
                 .cast::<[usize; EFFECTS.len()]>()
                 .read_unaligned()
         };
@@ -246,14 +247,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_decal_trail_techniques
 
 /// Pure technique-index scans of the vbuffer root `[0CD80638]` in 02F921C0,
 /// keyed by ELF site: the `+C80` hash each one searches.
-const VBUFFER_SCANS: [(u32, u32); 3] = [
+static VBUFFER_SCANS: std::sync::LazyLock<[(u32, u32); 3]> = std::sync::LazyLock::new(|| [
     // r12 <- ComputeProjDecalResolve (stock 02F9224F..02F92284).
-    (0x02f9_224f, 0xe3a5_891e),
+    (sv_core::sym!("DecalVbufferTechniqueSelectorLookup") as u32, 0xe3a5_891e),
     // [rbp-0x91] <- r12b; r12d <- ComputeProjDecalClassify (02F92378..02F924EF).
-    (0x02f9_2378, 0xfadf_e20f),
+    (sv_core::sym!("Row188189Row188189Anchor54") as u32, 0xfadf_e20f),
     // AL <- RenderProjDecalResolve (02F92B97..02F92BCA).
-    (0x02f9_2b97, 0xec3b_22c2),
-];
+    (sv_core::sym!("Row188189Row188189Anchor56") as u32, 0xec3b_22c2),
+]);
 
 /// Native technique index for one of [`VBUFFER_SCANS`]. The register effects
 /// at each site are reproduced by its thunk (see `attach_ps5_row188_189.py`).
@@ -288,36 +289,36 @@ pub extern "sysv64" fn skylinevice_prepare_startup_decal_vbuffer_technique(
 /// draw list), and none is needed by an empty menu frame.
 /// `(ELF site, root, technique, pass ordinal, program)`.
 #[rustfmt::skip]
-const DEEP_READERS: [(u32, &str, &str, &str, &str); 28] = [
-    (0x0318_34da, "hit", "HitDetection", "0", "CS 2819"),
-    (0x0318_3801, "hit", "HitDetection", "1", "CS 2820"),
-    (0x0318_3b59, "hit", "HitDetection", "5", "CS 2824"),
-    (0x0318_3e89, "hit", "HitDetection", "6", "CS 2825"),
-    (0x0318_2ff3, "trail", "ProjDecalTrailUpdateMeshIndices", "21", "CS 2844"),
-    (0x0815_7af2, "trail", "ProjDecalTrailRemoval", "22", "CS 2845"),
-    (0x0815_7e2c, "trail", "ProjDecalTrailRemoval", "23", "CS 2846"),
-    (0x0815_83a6, "trail", "ProjDecalTrailUpdate", "4", "CS 2832"),
-    (0x0815_866d, "trail", "ProjDecalTrailUpdate", "10+[rbp-0x68]", "CS 2838/2839/2830/2840"),
-    (0x0815_867e, "trail", "ProjDecalTrailUpdate", "10+[rbp-0x68]", "CS 2838/2839/2830/2840"),
-    (0x0815_868e, "trail", "ProjDecalTrailUpdate", "10+[rbp-0x68]", "CS 2838/2839/2830/2840"),
-    (0x0815_8acd, "trail", "ProjDecalTrailUpdate", "13", "CS 2840"),
-    (0x0815_8f35, "trail", "ProjDecalTrailUpdate", "15", "CS 2833"),
-    (0x0815_91f5, "trail", "ProjDecalTrailUpdate", "16", "CS 2841"),
-    (0x0815_9759, "trail", "ProjDecalTrailUpdate", "19", "CS 2837"),
-    (0x0815_9af6, "trail", "ProjDecalTrailUpdate", "20", "CS 2843"),
-    (0x0815_9f2f, "trail", "ProjDecalTrailUpdate", "18", "CS 2836"),
-    (0x0815_a1ac, "trail", "ProjDecalTrailUpdate", "17", "CS 2842"),
-    (0x02f9_2bf6, "vbuffer", "RenderProjDecalResolve", "0 (011DE090 bind)", "VS 6741 / PS 6792"),
-    (0x02f9_2c2f, "vbuffer", "RenderProjDecalResolve", "0 (011DE090 bind)", "VS 6741 / PS 6792"),
-    (0x02f9_3457, "vbuffer", "ComputeProjDecalClassify", "1", "CS 2859"),
-    (0x02f9_374f, "vbuffer", "ComputeProjDecalClassify", "2", "CS 2860"),
-    (0x02f9_3a8d, "vbuffer", "ComputeProjDecalClassify", "3", "CS 2861"),
-    (0x02f9_3cb6, "vbuffer", "ComputeProjDecalClassify", "4", "CS 2862"),
-    (0x02f9_3ce6, "vbuffer", "ComputeProjDecalClassify", "4", "CS 2862"),
-    (0x02f9_4550, "vbuffer", "ComputeProjDecalResolve", "7", "CS 2865"),
-    (0x02f9_4795, "vbuffer", "ComputeProjDecalResolve", "8", "CS 2866"),
-    (0x02f9_47c5, "vbuffer", "ComputeProjDecalResolve", "8", "CS 2866"),
-];
+static DEEP_READERS: std::sync::LazyLock<[(u32, &str, &str, &str, &str); 28]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("Row188189Row188189Anchor58") as u32, "hit", "HitDetection", "0", "CS 2819"),
+    (sv_core::sym!("Row188189Row188189Anchor59") as u32, "hit", "HitDetection", "1", "CS 2820"),
+    (sv_core::sym!("Row188189Row188189Anchor60") as u32, "hit", "HitDetection", "5", "CS 2824"),
+    (sv_core::sym!("Row188189Row188189Anchor61") as u32, "hit", "HitDetection", "6", "CS 2825"),
+    (sv_core::sym!("Row188189Row188189Anchor62") as u32, "trail", "ProjDecalTrailUpdateMeshIndices", "21", "CS 2844"),
+    (sv_core::sym!("Row188189Row188189Anchor63") as u32, "trail", "ProjDecalTrailRemoval", "22", "CS 2845"),
+    (sv_core::sym!("Row188189Row188189Anchor64") as u32, "trail", "ProjDecalTrailRemoval", "23", "CS 2846"),
+    (sv_core::sym!("Row188189Row188189Anchor65") as u32, "trail", "ProjDecalTrailUpdate", "4", "CS 2832"),
+    (sv_core::sym!("Row188189Row188189Anchor66") as u32, "trail", "ProjDecalTrailUpdate", "10+[rbp-0x68]", "CS 2838/2839/2830/2840"),
+    (sv_core::sym!("Row188189Row188189Anchor67") as u32, "trail", "ProjDecalTrailUpdate", "10+[rbp-0x68]", "CS 2838/2839/2830/2840"),
+    (sv_core::sym!("Row188189Row188189Anchor68") as u32, "trail", "ProjDecalTrailUpdate", "10+[rbp-0x68]", "CS 2838/2839/2830/2840"),
+    (sv_core::sym!("Row188189Row188189Anchor69") as u32, "trail", "ProjDecalTrailUpdate", "13", "CS 2840"),
+    (sv_core::sym!("Row188189Row188189Anchor70") as u32, "trail", "ProjDecalTrailUpdate", "15", "CS 2833"),
+    (sv_core::sym!("Row188189Row188189Anchor71") as u32, "trail", "ProjDecalTrailUpdate", "16", "CS 2841"),
+    (sv_core::sym!("Row188189Row188189Anchor72") as u32, "trail", "ProjDecalTrailUpdate", "19", "CS 2837"),
+    (sv_core::sym!("Row188189Row188189Anchor73") as u32, "trail", "ProjDecalTrailUpdate", "20", "CS 2843"),
+    (sv_core::sym!("Row188189Row188189Anchor74") as u32, "trail", "ProjDecalTrailUpdate", "18", "CS 2836"),
+    (sv_core::sym!("Row188189Row188189Anchor75") as u32, "trail", "ProjDecalTrailUpdate", "17", "CS 2842"),
+    (sv_core::sym!("Row188189Row188189Anchor76") as u32, "vbuffer", "RenderProjDecalResolve", "0 (011DE090 bind)", "VS 6741 / PS 6792"),
+    (sv_core::sym!("Row188189Row188189Anchor77") as u32, "vbuffer", "RenderProjDecalResolve", "0 (011DE090 bind)", "VS 6741 / PS 6792"),
+    (sv_core::sym!("Row188189Row188189Anchor78") as u32, "vbuffer", "ComputeProjDecalClassify", "1", "CS 2859"),
+    (sv_core::sym!("Row188189Row188189Anchor79") as u32, "vbuffer", "ComputeProjDecalClassify", "2", "CS 2860"),
+    (sv_core::sym!("Row188189Row188189Anchor80") as u32, "vbuffer", "ComputeProjDecalClassify", "3", "CS 2861"),
+    (sv_core::sym!("Row188189Row188189Anchor81") as u32, "vbuffer", "ComputeProjDecalClassify", "4", "CS 2862"),
+    (sv_core::sym!("Row188189Row188189Anchor82") as u32, "vbuffer", "ComputeProjDecalClassify", "4", "CS 2862"),
+    (sv_core::sym!("Row188189Row188189Anchor83") as u32, "vbuffer", "ComputeProjDecalResolve", "7", "CS 2865"),
+    (sv_core::sym!("Row188189Row188189Anchor84") as u32, "vbuffer", "ComputeProjDecalResolve", "8", "CS 2866"),
+    (sv_core::sym!("Row188189Row188189Anchor85") as u32, "vbuffer", "ComputeProjDecalResolve", "8", "CS 2866"),
+]);
 
 /// ELF sites of [`DEEP_READERS`], in table order.
 #[cfg(test)]

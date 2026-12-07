@@ -1534,7 +1534,7 @@ pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, calle
     let s = unsafe { read_region(src) };
     // Stock replay reaches the incumbent G2 interior arm at 0026AA1C for
     // this return word. Do not steal it, even when operands have native roots.
-    if caller.checked_sub(image) == Some(PE_SHIFT + 0x011f_5fb4) {
+    if caller.checked_sub(image) == Some(PE_SHIFT + sv_core::sym!("DefaultReadersEmitReaderSite10")) {
         return Ok(STOCK);
     }
     #[cfg(not(reader_chokes_fixture))]
