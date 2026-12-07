@@ -20,36 +20,39 @@ struct Recipe {
     heap_result: bool,
 }
 
-const RECIPES: [Recipe; 4] = [
-    Recipe {
-        group: 0,
-        root: 0x0b3f_2d08,
-        count: 0x23,
-        stride: 0x10,
-        heap_result: false,
-    },
-    Recipe {
-        group: 1,
-        root: 0x0b3f_0440,
-        count: 0x22,
-        stride: 0x10,
-        heap_result: false,
-    },
-    Recipe {
-        group: 2,
-        root: 0x0b3f_4668,
-        count: 0x34,
-        stride: 0x10,
-        heap_result: false,
-    },
-    Recipe {
-        group: 0,
-        root: 0x0b3f_2d50,
-        count: 0x1c,
-        stride: 0x80,
-        heap_result: true,
-    },
-];
+const RECIPES_COUNT: usize = 4;
+static RECIPES: std::sync::LazyLock<[Recipe; RECIPES_COUNT]> = std::sync::LazyLock::new(|| {
+    [
+        Recipe {
+            group: 0,
+            root: sv_core::sym!("IndirectLightingRootReadsGlobal23"),
+            count: 0x23,
+            stride: 0x10,
+            heap_result: false,
+        },
+        Recipe {
+            group: 1,
+            root: sv_core::sym!("IndirectLightingRootReadsGlobal24"),
+            count: 0x22,
+            stride: 0x10,
+            heap_result: false,
+        },
+        Recipe {
+            group: 2,
+            root: sv_core::sym!("IndirectLightingRootReadsGlobal25"),
+            count: 0x34,
+            stride: 0x10,
+            heap_result: false,
+        },
+        Recipe {
+            group: 0,
+            root: sv_core::sym!("IndirectLightingRootReadsGlobal26"),
+            count: 0x1c,
+            stride: 0x80,
+            heap_result: true,
+        },
+    ]
+});
 
 pub(crate) struct IndirectLightingBuffer {
     backing: OwnedBuffer,
@@ -77,7 +80,7 @@ struct Owner {
     backing: Option<Arc<IndirectLightingBuffer>>,
 }
 
-static OWNERS: Mutex<[Option<Owner>; RECIPES.len()]> = Mutex::new([const { None }; RECIPES.len()]);
+static OWNERS: Mutex<[Option<Owner>; RECIPES_COUNT]> = Mutex::new([const { None }; RECIPES_COUNT]);
 
 /// Acquire a native binding by the original engine-owned root address.
 pub(crate) fn acquire(image: usize, root: usize) -> Result<Option<Arc<IndirectLightingBuffer>>> {

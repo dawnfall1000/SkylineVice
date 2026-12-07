@@ -67,11 +67,16 @@ pub const PE_SHIFT: usize = 0x10000;
 /// ELF VA of `RetailTextureSampledAuxiliaryVtable` (the vtable stock stores into the aux record).
 pub static AUX_VTABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTextureSampledAuxiliaryVtable"));
-const CONVERSION_TABLE: usize = 0x09EC_51A0;
-const ALIAS_TABLE: usize = 0x09EC_5760;
-const BITS_TABLE: usize = 0x09E8_DC40;
-const MAP_FORMAT: usize = 0x0134_2F90;
-const VALIDATE: usize = 0x0136_4420;
+static CONVERSION_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ClearFormatNumericConversionTable"));
+static ALIAS_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ClearAliasFormatTable"));
+static BITS_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEngineSelectorStrideBits"));
+static MAP_FORMAT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MapRetailBufferViewFormat"));
+static VALIDATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimMiscBodiesSite33"));
 const CONVERSION_LEN: usize = 0xB7;
 const ALIAS_ROWS: usize = 0x3D;
 const BITS_LEN: usize = 0x7F;
@@ -100,13 +105,13 @@ unsafe fn with_guest_tables<T>(
     let (conversion, alias, bits, map, validate) = unsafe {
         (
             std::slice::from_raw_parts(
-                image.add(CONVERSION_TABLE + PE_SHIFT).cast::<u64>(),
+                image.add(*CONVERSION_TABLE + PE_SHIFT).cast::<u64>(),
                 CONVERSION_LEN,
             ),
-            std::slice::from_raw_parts(image.add(ALIAS_TABLE + PE_SHIFT), ALIAS_ROWS * 10),
-            std::slice::from_raw_parts(image.add(BITS_TABLE + PE_SHIFT).cast::<u32>(), BITS_LEN),
-            std::mem::transmute::<*const u8, MapFn>(image.add(MAP_FORMAT + PE_SHIFT)),
-            std::mem::transmute::<*const u8, ValidateFn>(image.add(VALIDATE + PE_SHIFT)),
+            std::slice::from_raw_parts(image.add(*ALIAS_TABLE + PE_SHIFT), ALIAS_ROWS * 10),
+            std::slice::from_raw_parts(image.add(*BITS_TABLE + PE_SHIFT).cast::<u32>(), BITS_LEN),
+            std::mem::transmute::<*const u8, MapFn>(image.add(*MAP_FORMAT + PE_SHIFT)),
+            std::mem::transmute::<*const u8, ValidateFn>(image.add(*VALIDATE + PE_SHIFT)),
         )
     };
     let map_format = move |code: i32, a2: u32| unsafe { map(code, a2) };
@@ -152,7 +157,7 @@ unsafe fn read_object(
             return Ok(None); // cold slot only: a published slot belongs to someone else
         }
         if contract == Contract::Placed {
-            let vtable = image.add((*AUX_VTABLE) + PE_SHIFT).addr();
+            let vtable = image.add(*AUX_VTABLE + PE_SHIFT).addr();
             if aux.cast::<usize>().read() != vtable
                 || aux.add(8).cast::<usize>().read() != obj.addr()
                 || aux.add(0x10).read() != 0x14
@@ -754,30 +759,53 @@ mod tests {
     /// `084E5A2A` is the second direct caller of `01375960`, served by the caller-agnostic
     /// entry cut (`skylinevice_rawview_pool_index`); `00AC48AA` is the pool-table read inside
     /// the `00AC46D0` block now owned by the `00AC4841` array cut.
-    const W2_10_ROWS: &[(u32, u32, u32)] = &[
-        (0x084E_5A2A, 0x084E_5A2F, 0x0137_5960),
-        (0x00AC_48AA, 0x00AC_48B1, 0x00AC_4841),
-    ];
+    static W2_10_ROWS: std::sync::LazyLock<[(u32, u32, u32); 2]> = std::sync::LazyLock::new(|| {
+        [
+            (
+                sv_core::sym!("RawviewPoolAnchorsAnchor64") as u32,
+                sv_core::sym!("RawviewPoolSite084E5A2F") as u32,
+                sv_core::sym!("RawviewPoolIndex") as u32,
+            ),
+            (
+                sv_core::sym!("RawviewPoolAnchorsAnchor76") as u32,
+                sv_core::sym!("RawviewPoolSite00AC48B1") as u32,
+                sv_core::sym!("RawviewPoolRootRaw") as u32,
+            ),
+        ]
+    });
 
     /// w2-15: `013567E0` (post-group, `0117B9F0`) places a bank through `01356D80` at `01356A3B`
     /// (return 0x0135_6A40); the `0135712D` array cut keys on the aux record, not the caller.
-    const W2_15_ROWS: &[(u32, u32, u32)] = &[(0x0135_6A3B, 0x0135_6A40, 0x0135_712D)];
+    static W2_15_ROWS: std::sync::LazyLock<[(u32, u32, u32); 1]> = std::sync::LazyLock::new(|| {
+        [(
+            sv_core::sym!("RawviewPoolAnchorsAnchor71") as u32,
+            sv_core::sym!("RawviewPoolSite01356A40") as u32,
+            sv_core::sym!("RawviewPoolArray") as u32,
+        )]
+    });
 
     #[test]
     fn w2_15_bank_placement_reaches_the_array_cut() {
-        for &(site, ret, cut) in W2_15_ROWS {
+        for &(site, ret, cut) in &*W2_15_ROWS {
             assert_eq!(ret, site + 5);
             // The cut lies inside 01356D80 (01356D80..01357CEC), the callee of the row.
-            assert!((0x0135_6D80..0x0135_7CEC).contains(&cut));
+            assert!(
+                (sv_core::sym!("RawviewPoolMaskedBodySite30") as u32
+                    ..sv_core::sym!("RawviewPoolMaskedBodySite31") as u32)
+                    .contains(&cut)
+            );
         }
     }
 
     #[test]
     fn w2_10_rows_reach_a_rawview_cut() {
-        for &(site, next, cut) in W2_10_ROWS {
+        for &(site, next, cut) in &*W2_10_ROWS {
             assert!(next > site && next - site <= 7);
             // The cut precedes the console half on the same straight-line path.
-            assert!(cut <= site || cut == 0x0137_5960, "{site:08X}");
+            assert!(
+                cut <= site || cut == sv_core::sym!("RawviewPoolIndex") as u32,
+                "{site:08X}"
+            );
         }
         // 00AC46D0 encodes exactly the 01356D80 array plan (stride-1 raw, whole root).
         let object = Object { count: 0x30, stride: 0x10, kind_word: 0, backing: 0 };

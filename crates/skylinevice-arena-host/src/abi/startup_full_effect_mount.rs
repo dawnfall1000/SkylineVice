@@ -41,9 +41,18 @@ impl Drop for ArchiveLockWait {
     }
 }
 
-const MODE_ONE_READY: usize = 0x0E40_2031;
-const PENDING_STOCK_SHADER_COPIES: usize = 0x0E3E_0358;
-const EXTENDED_STAGES: usize = 0x0E7D_2180;
+static MODE_ONE_READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("g_retailFullModeOneFxdbReady") + 0x10000
+    });
+static PENDING_STOCK_SHADER_COPIES: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RendererCompletionEventCounter") + 0x10000
+    });
+static EXTENDED_STAGES: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RetailFxdbExtendedStageGate") + 0x10000
+    });
 
 /// The arena adapts the borrowed stream handle to the CPU catalog API.
 struct StreamMember(MountedEffectReader);
@@ -130,12 +139,13 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
 ) -> bool {
     let result = std::panic::catch_unwind(|| -> Result<()> {
         ensure!(
-            expected_vtable.checked_sub(0x0A3E_CA50) == Some(image.addr()),
+            expected_vtable.checked_sub(sv_core::sym!("ArenaAttachGlobal231") + 0x10000)
+                == Some(image.addr()),
             "unexpected full FXDB image"
         );
         let cold = || unsafe {
-            (*image.add(MODE_ONE_READY).cast::<AtomicU8>()).load(Ordering::Acquire) == 0
-                && (*image.add(PENDING_STOCK_SHADER_COPIES).cast::<AtomicU32>())
+            (*image.add(*MODE_ONE_READY).cast::<AtomicU8>()).load(Ordering::Acquire) == 0
+                && (*image.add(*PENDING_STOCK_SHADER_COPIES).cast::<AtomicU32>())
                     .load(Ordering::Acquire)
                     == 0
         };
@@ -144,7 +154,7 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             "full FXDB already ready or stock shader copies pending"
         );
         let tid = std::thread::current().id();
-        let extended = unsafe { image.add(EXTENDED_STAGES).read() } & 1 != 0;
+        let extended = unsafe { image.add(*EXTENDED_STAGES).read() } & 1 != 0;
         let (initial, semantics) = {
             let wait_started = Instant::now();
             let _wait;

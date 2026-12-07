@@ -9,11 +9,27 @@ use ash::{Device, vk};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const ROW_RETURN: usize = 0x064d_3dac;
-const SHELLS: [usize; 2] = [0x0e4b_5428, 0x0e4b_54b8];
+static ROW_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180ComputeGraphAnchorsAnchor11"));
+static SHELLS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("Row180StrideTwoShells0E4B5428"),
+        sv_core::sym!("Row180StrideTwoShells0E4B54B8"),
+    ]
+});
 const COUNTS: [u32; 2] = [0x82000, 0x460];
-const CALLER_REJOINS: [usize; 2] = [0x025d_3e34, 0x025d_3e45];
-const CACHE: [usize; 2] = [0x0e4b_54a8, 0x0e4b_5538];
+static CALLER_REJOINS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("Row180StrideTwoCallerRejoins025D3E34"),
+        sv_core::sym!("Row180StrideTwoCallerRejoins025D3E45"),
+    ]
+});
+static CACHE: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("Row180StrideTwoCache0E4B54A8"),
+        sv_core::sym!("Row180StrideTwoCache0E4B5538"),
+    ]
+});
 const ROOT: usize = 0x68;
 const VIEW: usize = 0x70;
 const FORMAT: vk::Format = vk::Format::R16_UINT;
@@ -180,8 +196,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_stride_two(
     effect_bridge_result("row 180 stride-two producer", || {
         let return_pc = unsafe { read::<usize>(frame, 8) };
         let arg = |offset| unsafe { read::<usize>(saved, offset) };
-        let (index, alias) = match site {
-            0x025d_43d0 | 0x025d_43fa => {
+        let (index, alias) = match site as usize {
+            candidate
+                if candidate == sv_core::sym!("Row180StrideTwoProducersAnchor1")
+                    || candidate == sv_core::sym!("Row180StrideTwoProducersAnchor2") =>
+            {
                 let Some(index) = SHELLS
                     .iter()
                     .position(|&elf| image + elf + PE_SHIFT == shell)
@@ -191,23 +210,27 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_stride_two(
                 ensure!(
                     return_pc == image + CALLER_REJOINS[index] + PE_SHIFT
                         && unsafe { read::<usize>(read::<usize>(frame, 0), 8) }
-                            == image + ROW_RETURN + PE_SHIFT,
+                            == image + *ROW_RETURN + PE_SHIFT,
                     "unexpected stride-two factory caller"
                 );
                 (index, false)
             }
-            0x025d_3ec0 | 0x025d_3ed9 => {
-                let index = usize::from(site == 0x025d_3ed9);
+            candidate
+                if candidate == sv_core::sym!("Row180StrideTwoProducersAnchor3")
+                    || candidate == sv_core::sym!("Row180StrideTwoProducersAnchor4") =>
+            {
+                let index =
+                    usize::from(site as usize == sv_core::sym!("Row180StrideTwoProducersAnchor4"));
                 ensure!(
-                    return_pc == image + ROW_RETURN + PE_SHIFT
-                        && arg(0x28) == image + CACHE[index] + PE_SHIFT,
+                    return_pc == image + *ROW_RETURN + PE_SHIFT
+                        && arg(0x28) == image + (*CACHE)[index] + PE_SHIFT,
                     "unexpected stride-two cache registration"
                 );
                 (index, true)
             }
             _ => anyhow::bail!("unknown stride-two producer {site:#x}"),
         };
-        let shell = image + SHELLS[index] + PE_SHIFT;
+        let shell = image + (*SHELLS)[index] + PE_SHIFT;
         let stock = unsafe { read::<usize>(shell, ROOT) | read::<usize>(shell, VIEW) };
         let mut banks = BANKS
             .lock()
@@ -236,7 +259,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_stride_two(
                 .as_ref()
                 .context("missing stride-two explicit view")?;
             bank.cached = Some(create_view(&explicit.device, explicit.backing.clone())?);
-        } else if site == 0x025d_43d0 {
+        } else if site as usize == sv_core::sym!("Row180StrideTwoProducersAnchor1") {
             let count = u32::try_from(arg(0x20))?;
             ensure!(
                 slot.is_none()
@@ -292,7 +315,11 @@ pub extern "sysv64" fn skylinevice_check_row180_stride_two(
     owner: usize,
     site: u32,
 ) -> bool {
-    let owners = if site == 0x025d_be00 { CACHE } else { SHELLS };
+    let owners = if site as usize == sv_core::sym!("Row180StrideTwoRow180StrideTwoAnchor16") {
+        *CACHE
+    } else {
+        *SHELLS
+    };
     let Some(index) = owners
         .iter()
         .position(|&elf| image + elf + PE_SHIFT == owner)

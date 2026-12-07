@@ -61,12 +61,16 @@ use crate::startup_ui_material::{
 
 const PE_SHIFT: usize = 0x10000;
 // ---- engine cells (ELF VA)
-const IM_EFFECT_CELL: usize = 0x0E7B_B868;
-const COLOR_TABLE: usize = 0x0E38_9002;
+static IM_EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEarlyImEffectOwner"));
+static COLOR_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderPipelinesColorTable"));
 const COLOR_RECORD: usize = 0x44;
-const DEPTH_TABLE: usize = 0x0E38_5E9A;
+static DEPTH_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderPipelinesDepthTable"));
 const DEPTH_RECORD: usize = 0x18;
-const RASTER_TABLE: usize = 0x0E38_4CFC;
+static RASTER_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderPipelinesRasterTable"));
 const RASTER_RECORD: usize = 0x10;
 const POOL_IDS: usize = 0x200;
 const HAL_EFFECTS: usize = 0x1230;
@@ -930,7 +934,7 @@ unsafe fn effect_object(state: &State, image: usize, claim: &Claim) -> usize {
     }
     unsafe {
         match claim.source {
-            EffectSource::Cell => rd::<usize>(image + PE_SHIFT + IM_EFFECT_CELL),
+            EffectSource::Cell => rd::<usize>(image + PE_SHIFT + *IM_EFFECT_CELL),
             EffectSource::HalRow(row) => {
                 if state.hal == 0 {
                     return 0;
@@ -1134,9 +1138,10 @@ fn reader_pipeline_provider(request: &PipelineRequest<'_>, device: &Device) -> R
         (ids.color, ids.depth, ids.raster)
     );
     let at = |va: usize| request.image + PE_SHIFT + va;
-    let color_key: [u8; 0x44] = unsafe { rd(at(COLOR_TABLE) + ids.color as usize * COLOR_RECORD) };
-    let depth_key: [u8; 24] = unsafe { rd(at(DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD) };
-    let raster_key: [u8; 16] = unsafe { rd(at(RASTER_TABLE) + ids.raster as usize * RASTER_RECORD) };
+    let color_key: [u8; 0x44] = unsafe { rd(at(*COLOR_TABLE) + ids.color as usize * COLOR_RECORD) };
+    let depth_key: [u8; 24] = unsafe { rd(at(*DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD) };
+    let raster_key: [u8; 16] =
+        unsafe { rd(at(*RASTER_TABLE) + ids.raster as usize * RASTER_RECORD) };
     // Slot 0 (key bytes 4..11); target 0 either way.
     let slot: [u8; 8] = color_key[4..12].try_into().unwrap();
     let write_mask = (unsafe { rd::<u64>(request.ctx + CTX_WRITE_MASK) } & 0xF) as u8;

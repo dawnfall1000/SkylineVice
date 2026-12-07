@@ -16,7 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const COLOR_MODE: usize = 0x0e7b_bbb4;
+static COLOR_MODE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DisplayDirectColorMode"));
 const PROJECTOR_COUNT: u32 = 5;
 
 #[derive(Clone, Copy)]
@@ -59,33 +60,140 @@ impl Factory {
     }
 }
 
-const FACTORIES: [Factory; 15] = [
-    Factory::new(0x0bf0_f1e8, 0x93, 0x96, 0x1a).div(4),
-    Factory::new(0x0bf0_f1d8, 0x93, 0x96, 0x1a).div(8),
-    Factory::new(0x0bf0_e710, 0x70, 0xaf, 0x36).div(4),
-    Factory::new(0x0bf0_f1e0, 0x93, 0x96, 0x36).div(8),
-    Factory::new(0x0bf0_f158, 0x94, 0xa4, 0x1a).div(2).view(),
-    Factory::new(0x0bf0_f160, 0x94, 0x95, 0x1a).div(4).view(),
-    Factory::new(0x0bf0_f168, 0x94, 0xa4, 0x1a).div(8).view(),
-    Factory::new(0x0bf0_f170, 0x94, 0x95, 0x1a).view(),
-    Factory::new(0x0bf0_f178, 0x94, 0x95, 0x1a).view(),
-    Factory::new(0x0bf0_f180, 0x94, 0x95, 0x1a).view(),
-    Factory::new(0x0bf0_f188, 0x94, 0x95, 0x1a).view(),
-    Factory::new(0x0bf0_f190, 0x94, 0x95, 0x1a).view(),
-    Factory::new(0x0bf0_f208, 0xa3, 0xae, 0x1a).div(1),
-    Factory::new(0x0bf0_f200, 0x9c, 0xa4, 0x1a).div(1),
-    Factory::new(0x0bf0_f340, 0xb8, 0xb9, 0x1a),
-];
-const FINAL_OUTPUT: [Factory; 2] = [
-    Factory {
-        view_slot: Some(0x0bf0_f150),
-        ..Factory::new(0x0bf0_f148, 0x8f, 0xa4, 0x0a)
-    },
-    Factory {
-        view_slot: Some(0x0bf0_f338),
-        ..Factory::new(0x0bf0_f0f0, 0xad, 0xb9, 0x18).div(1)
-    },
-];
+static FACTORIES: std::sync::LazyLock<[Factory; 15]> = std::sync::LazyLock::new(|| {
+    [
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell63"),
+            0x93,
+            0x96,
+            0x1a,
+        )
+        .div(4),
+        Factory::new(
+            sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal16"),
+            0x93,
+            0x96,
+            0x1a,
+        )
+        .div(8),
+        Factory::new(
+            sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal12"),
+            0x70,
+            0xaf,
+            0x36,
+        )
+        .div(4),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell66"),
+            0x93,
+            0x96,
+            0x36,
+        )
+        .div(8),
+        Factory::new(
+            sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal14"),
+            0x94,
+            0xa4,
+            0x1a,
+        )
+        .div(2)
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell68"),
+            0x94,
+            0x95,
+            0x1a,
+        )
+        .div(4)
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell69"),
+            0x94,
+            0xa4,
+            0x1a,
+        )
+        .div(8)
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell70"),
+            0x94,
+            0x95,
+            0x1a,
+        )
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell71"),
+            0x94,
+            0x95,
+            0x1a,
+        )
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell72"),
+            0x94,
+            0x95,
+            0x1a,
+        )
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell73"),
+            0x94,
+            0x95,
+            0x1a,
+        )
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell74"),
+            0x94,
+            0x95,
+            0x1a,
+        )
+        .view(),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell75"),
+            0xa3,
+            0xae,
+            0x1a,
+        )
+        .div(1),
+        Factory::new(
+            sv_core::sym!("DisplayDirectFactoryCell76"),
+            0x9c,
+            0xa4,
+            0x1a,
+        )
+        .div(1),
+        Factory::new(
+            sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal8"),
+            0xb8,
+            0xb9,
+            0x1a,
+        ),
+    ]
+});
+static FINAL_OUTPUT: std::sync::LazyLock<[Factory; 2]> = std::sync::LazyLock::new(|| {
+    [
+        Factory {
+            view_slot: Some(sv_core::sym!("DisplayDirectViewCell81")),
+            ..Factory::new(
+                sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal10"),
+                0x8f,
+                0xa4,
+                0x0a,
+            )
+        },
+        Factory {
+            view_slot: Some(sv_core::sym!("DisplayDirectViewCell85")),
+            ..Factory::new(
+                sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal22"),
+                0xad,
+                0xb9,
+                0x18,
+            )
+            .div(1)
+        },
+    ]
+});
 
 fn projector_factories(format: u8) -> Vec<(Factory, bool)> {
     let mut factories = Vec::with_capacity((4 * PROJECTOR_COUNT + 5) as usize);
@@ -96,23 +204,43 @@ fn projector_factories(format: u8) -> Vec<(Factory, bool)> {
         let divisor = 2 << level;
         for (factory, view, context_extent) in [
             (
-                Factory::new(0x0bf0_f220, 0xab, 0xac, format),
-                0x0bf0_f250,
+                Factory::new(
+                    sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal54"),
+                    0xab,
+                    0xac,
+                    format,
+                ),
+                sv_core::sym!("DisplayDirectFactoryCell100"),
                 false,
             ),
             (
-                Factory::new(0x0bf0_f2e0, 0xad, 0xad, format),
-                0x0bf0_f310,
+                Factory::new(
+                    sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal33"),
+                    0xad,
+                    0xad,
+                    format,
+                ),
+                sv_core::sym!("DisplayDirectFactoryCell105"),
                 false,
             ),
             (
-                Factory::new(0x0bf0_f350, 0xb8, 0xb8, format),
-                0x0bf0_f380,
+                Factory::new(
+                    sv_core::sym!("DisplayDirectFactoryCell109"),
+                    0xb8,
+                    0xb8,
+                    format,
+                ),
+                sv_core::sym!("DisplayDirectFactoryCell110"),
                 true,
             ),
             (
-                Factory::new(0x0bf0_f280, 0xab, 0xac, 0x36),
-                0x0bf0_f2b0,
+                Factory::new(
+                    sv_core::sym!("DisplayDirectFactoryCell114"),
+                    0xab,
+                    0xac,
+                    0x36,
+                ),
+                sv_core::sym!("DisplayDirectFactoryCell115"),
                 false,
             ),
         ] {
@@ -120,11 +248,56 @@ fn projector_factories(format: u8) -> Vec<(Factory, bool)> {
         }
     }
     factories.extend([
-        (Factory::new(0x0b3d_1240, 0xab, 0xae, format).div(2), false),
-        (Factory::new(0x0b3d_1248, 0xab, 0xae, format).div(2), false),
-        (Factory::new(0x0bf0_f2d8, 0xab, 0xac, format).div(4), false),
-        (Factory::new(0x0bf0_f1f0, 0x98, 0xa4, 0x23).div(1), false),
-        (Factory::new(0x0bf0_f1f8, 0x98, 0xa4, 0x23).div(1), false),
+        (
+            Factory::new(
+                sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal29"),
+                0xab,
+                0xae,
+                format,
+            )
+            .div(2),
+            false,
+        ),
+        (
+            Factory::new(
+                sv_core::sym!("DisplayDirectFactoryCell124"),
+                0xab,
+                0xae,
+                format,
+            )
+            .div(2),
+            false,
+        ),
+        (
+            Factory::new(
+                sv_core::sym!("DisplayDirectFactoryCell125"),
+                0xab,
+                0xac,
+                format,
+            )
+            .div(4),
+            false,
+        ),
+        (
+            Factory::new(
+                sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal27"),
+                0x98,
+                0xa4,
+                0x23,
+            )
+            .div(1),
+            false,
+        ),
+        (
+            Factory::new(
+                sv_core::sym!("DisplayDirectFactoryCell127"),
+                0x98,
+                0xa4,
+                0x23,
+            )
+            .div(1),
+            false,
+        ),
     ]);
     factories
 }
@@ -231,7 +404,9 @@ unsafe fn inspect(
         height: u32::from(unsafe { read::<u16>(backing, 0x3a) }),
     };
     ensure!(
-        (format == factory.format || (factory.slot == 0x0bf0_f0f0 && format == 0x1a))
+        (format == factory.format
+            || (factory.slot == sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal22")
+                && format == 0x1a))
             && unsafe { read::<u8>(backing, 0x3f) } == format
             && unsafe { read::<u16>(backing, 0x3c) } == 1
             && unsafe { read::<u8>(backing, 0x3e) } == 1
@@ -403,7 +578,7 @@ fn display_caller(image: *const u8, caller: usize) -> bool {
     !image.is_null()
         && matches!(
             caller.checked_sub(image.addr()),
-            Some(0x03fd_fe9b | 0x064c_0b6d)
+            Some(site) if site == sv_core::sym!("DisplayDirectSite03FCFE9B") + 0x10000 || site == sv_core::sym!("DisplayDirectSite064B0B6D") + 0x10000
         )
 }
 
@@ -429,8 +604,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_bank(
         );
         let input = vk::Extent2D { width, height };
         let factories: &[Factory] = match stage {
-            0 => &FACTORIES,
-            1 => &FINAL_OUTPUT,
+            0 => &*FACTORIES,
+            1 => &*FINAL_OUTPUT,
             _ => anyhow::bail!("unexpected direct display factory stage"),
         };
         let count = publish_roots(
@@ -472,7 +647,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_projectors(
             width: inputs.context_width,
             height: inputs.context_height,
         };
-        let mode = unsafe { read::<u8>(image.addr(), COLOR_MODE + PE_SHIFT) };
+        let mode = unsafe { read::<u8>(image.addr(), *COLOR_MODE + PE_SHIFT) };
         ensure!(
             mode <= 1,
             "projector at 03FD1271 has display mode {mode:#x}, input {input:?}, context {context:?}"

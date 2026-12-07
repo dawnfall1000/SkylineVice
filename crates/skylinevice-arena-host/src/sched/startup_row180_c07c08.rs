@@ -37,10 +37,13 @@ mod c09_bind {
     const SHIFT: usize = 0x10000;
     /// `mov rax,[0B3F53D0]` (the C09 typed-grid alias, guest cell null for a native owner) followed by
     /// `mov rax,[rax+28h]` and the slot-table store at `0633CB6E..0633CBAB`.
-    pub(crate) const C09_BIND_SITE: u32 = 0x0633_CB02;
-    pub(crate) const C09_BIND_CELL: usize = 0x0B3F_53D0;
+    pub(crate) static C09_BIND_SITE: std::sync::LazyLock<u32> =
+        std::sync::LazyLock::new(|| sv_core::sym!("Row180C07c08C09BindAnchor21") as u32);
+    pub(crate) static C09_BIND_CELL: sv_core::startup_symbols::Address =
+        sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C07c08C09BindGlobal22"));
     /// `movzx ecx, word [..]` at `0633CB6E`: the sampled slot id the stock code binds `[cell]+28h` to.
-    const C09_BIND_SLOT_WORD: usize = 0x0B3F_53E2;
+    static C09_BIND_SLOT_WORD: sv_core::startup_symbols::Address =
+        sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C07c08C09BindSlotWord"));
 
     static SELECTED: std::sync::Mutex<std::collections::BTreeMap<(usize, u16), usize>> =
         std::sync::Mutex::new(std::collections::BTreeMap::new());
@@ -88,23 +91,23 @@ mod c09_bind {
         use anyhow::ensure;
         ensure!(image != 0, "missing title image");
         ensure!(
-            site == C09_BIND_SITE && cell as usize == C09_BIND_CELL,
+            site == *C09_BIND_SITE && cell as usize == *C09_BIND_CELL,
             "unknown C09 binding reader {site:08X}/{cell:08X}"
         );
         // Not a native-owned cell: the stock load and bookkeeping run unchanged.
-        let Some(native) = crate::startup_row180_ph_g3::view(image, C09_BIND_CELL)? else {
+        let Some(native) = crate::startup_row180_ph_g3::view(image, *C09_BIND_CELL)? else {
             return Ok(0);
         };
         ensure!(
-            guest::<8>(image, C09_BIND_CELL)? == [0; 8],
+            guest::<8>(image, *C09_BIND_CELL)? == [0; 8],
             "C09 view cell {C09_BIND_CELL:08X} has a conflicting guest handle"
         );
-        let slot = u16::from_le_bytes(guest::<2>(image, C09_BIND_SLOT_WORD)?);
+        let slot = u16::from_le_bytes(guest::<2>(image, *C09_BIND_SLOT_WORD)?);
         let _ = native;
         SELECTED
             .lock()
             .map_err(|_| anyhow::anyhow!("C09 selection lock poisoned"))?
-            .insert((image, slot), C09_BIND_CELL);
+            .insert((image, slot), *C09_BIND_CELL);
         Ok(1)
     }
 
@@ -127,8 +130,8 @@ mod c09_bind {
 
         #[test]
         fn selection_registry_is_keyed_by_image_and_slot() {
-            SELECTED.lock().unwrap().insert((1, 7), C09_BIND_CELL);
-            assert_eq!(selected_bind(1, 7), Some(C09_BIND_CELL));
+            SELECTED.lock().unwrap().insert((1, 7), *C09_BIND_CELL);
+            assert_eq!(selected_bind(1, 7), Some(*C09_BIND_CELL));
             assert_eq!(selected_bind(2, 7), None);
             SELECTED.lock().unwrap().clear();
         }

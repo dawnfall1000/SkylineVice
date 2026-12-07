@@ -14,13 +14,24 @@ use crate::startup_guard_log::effect_bridge_result;
 use sv_stream_bridge::startup_stream_scratch::startup_class_zero::verify_class_zero;
 
 const PE: usize = 0x10000;
-const SLOTS: usize = 0x0e63_9d00;
-const CAPACITY: usize = 0x0e63_9d90;
-const REPLICAS: usize = 0x0e63_9db0;
-const SELECTED: usize = 0x0e63_9e24;
-const ACTIVE: usize = 0x0e63_9e30;
-const CURSOR: usize = 0x0e63_9e60;
-const EPOCH: usize = 0x0e63_9fb4;
+static SLOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassSlots"));
+static CAPACITY: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RetailModeTwoGeometryClassCapacities")
+});
+static REPLICAS: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RetailModeTwoGeometryClassReplicaCounts")
+});
+static SELECTED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("GeometryRotationSelected"));
+static ACTIVE: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RetailModeTwoGeometryActiveClassPointers")
+});
+static CURSOR: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RetailModeTwoGeometryClassCapacityAndCursor")
+});
+static EPOCH: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("GeometryRotationEpoch"));
 const BANKS: [RangeBank; 5] = [
     RangeBank::Second,
     RangeBank::Second,
@@ -75,16 +86,16 @@ impl GeometryRotation {
         ensure!(image != 0, "missing geometry rotation image");
         let zero = unsafe { verify_class_zero(image as *const u8)? };
         let build_class = |class| -> Result<Class> {
-            let count = unsafe { title::<u32>(image, REPLICAS + class * 4) } as usize;
-            let bytes = unsafe { title::<u32>(image, CAPACITY + class * 4) };
-            let selected = unsafe { title::<u8>(image, SELECTED + class) } as usize;
+            let count = unsafe { title::<u32>(image, *REPLICAS + class * 4) } as usize;
+            let bytes = unsafe { title::<u32>(image, *CAPACITY + class * 4) };
+            let selected = unsafe { title::<u8>(image, *SELECTED + class) } as usize;
             ensure!(
                 (1..=3).contains(&count) && selected < count && bytes != 0,
                 "invalid geometry rotation class {class}"
             );
             let mut replicas = Vec::with_capacity(count);
             for index in 0..count {
-                let base = unsafe { title::<usize>(image, SLOTS + class * 24 + index * 8) };
+                let base = unsafe { title::<usize>(image, *SLOTS + class * 24 + index * 8) };
                 let slot = if class == 0 {
                     ensure!(
                         count == 1 && zero.base == base && zero.bytes == bytes as usize,
@@ -154,15 +165,15 @@ impl GeometryRotation {
     ) -> Result<()> {
         for (index, class) in classes.iter().enumerate() {
             let current = selected[index];
-            let packed = unsafe { &*((image + PE + CURSOR + index * 8) as *const AtomicU64) }
+            let packed = unsafe { &*((image + PE + *CURSOR + index * 8) as *const AtomicU64) }
                 .load(Ordering::Acquire);
             let cursor = packed as u32;
-            let active = unsafe { title::<usize>(image, ACTIVE + index * 8) };
+            let active = unsafe { title::<usize>(image, *ACTIVE + index * 8) };
             ensure!(
-                unsafe { title::<u32>(image, CAPACITY + index * 4) } == class.bytes
-                    && unsafe { title::<u32>(image, REPLICAS + index * 4) } as usize
+                unsafe { title::<u32>(image, *CAPACITY + index * 4) } == class.bytes
+                    && unsafe { title::<u32>(image, *REPLICAS + index * 4) } as usize
                         == class.replicas.len()
-                    && unsafe { title::<u8>(image, SELECTED + index) } as usize == current
+                    && unsafe { title::<u8>(image, *SELECTED + index) } as usize == current
                     && (active == class.replicas[current].base
                         || !rotated && index == 0 && active == 0)
                     && (packed >> 32) as u32 == class.bytes
@@ -172,7 +183,7 @@ impl GeometryRotation {
             );
             for (replica, expected) in class.replicas.iter().enumerate() {
                 ensure!(
-                    unsafe { title::<usize>(image, SLOTS + index * 24 + replica * 8) }
+                    unsafe { title::<usize>(image, *SLOTS + index * 24 + replica * 8) }
                         == expected.base,
                     "geometry class {index} replica {replica} no longer owns its slot",
                 );
@@ -213,7 +224,7 @@ impl GeometryRotation {
         })?;
         state.pending = Some(Pending {
             increment,
-            epoch_after: unsafe { title::<u32>(image, EPOCH) }.wrapping_add(increment),
+            epoch_after: unsafe { title::<u32>(image, *EPOCH) }.wrapping_add(increment),
             next,
             writes,
         });
@@ -231,7 +242,7 @@ impl GeometryRotation {
             .context("missing prepared geometry rotation")?;
         ensure!(
             pending.increment == increment
-                && pending.epoch_after == unsafe { title::<u32>(image, EPOCH) },
+                && pending.epoch_after == unsafe { title::<u32>(image, *EPOCH) },
             "geometry rotation epoch changed"
         );
         unsafe { Self::check_stock(image, &state.classes, pending.next, true, true)? };
@@ -345,11 +356,27 @@ pub unsafe extern "sysv64" fn skylinevice_check_geometry_rotation(image: usize, 
             return Ok(());
         };
         unsafe {
-            match site {
-                0x08b2_5b3b => rotation.before(image, 3),
-                0x08b2_5c71 => rotation.after(image, 3),
-                0x064f_e44e => rotation.before(image, 1),
-                0x064f_e57c => rotation.after(image, 1),
+            match site as usize {
+                candidate
+                    if candidate == sv_core::sym!("GeometryRotationGeometryRotationAnchor3") =>
+                {
+                    rotation.before(image, 3)
+                }
+                candidate
+                    if candidate == sv_core::sym!("GeometryRotationGeometryRotationAnchor4") =>
+                {
+                    rotation.after(image, 3)
+                }
+                candidate
+                    if candidate == sv_core::sym!("GeometryRotationGeometryRotationAnchor5") =>
+                {
+                    rotation.before(image, 1)
+                }
+                candidate
+                    if candidate == sv_core::sym!("GeometryRotationGeometryRotationAnchor6") =>
+                {
+                    rotation.after(image, 1)
+                }
                 _ => anyhow::bail!("unknown geometry rotation hook {site:#x}"),
             }
         }

@@ -276,7 +276,7 @@ unsafe fn prepare(image: usize) -> Result<u32> {
     if let Some(owned) = cell.as_ref() {
         ensure!(owned.image == image, "GPU scratch image changed");
     }
-    let stock = unsafe { guest(image, (*SCRATCH_CELL)) };
+    let stock = unsafe { guest(image, *SCRATCH_CELL) };
     if stock != 0 {
         // A console reservation already exists: the stock jnz skips the block.
         ensure!(cell.is_none(), "mixed title and Vulkan GPU scratch");
@@ -285,7 +285,7 @@ unsafe fn prepare(image: usize) -> Result<u32> {
     if cell.is_some() {
         return Ok(PRESENT);
     }
-    if unsafe { guest(image, (*GLOBAL_TABLE_CELL)) } != 0 {
+    if unsafe { guest(image, *GLOBAL_TABLE_CELL) } != 0 {
         // The console global table exists; the stock path is complete.
         return Ok(STOCK);
     }
@@ -333,7 +333,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_row180_gpu_scratch(image: usize
     let Some(owned) = cell.as_ref() else {
         return true;
     };
-    if owned.image != image || unsafe { guest(image, (*SCRATCH_CELL)) } != 0 {
+    if owned.image != image || unsafe { guest(image, *SCRATCH_CELL) } != 0 {
         return false;
     }
     cell.take();
@@ -364,13 +364,13 @@ mod tests {
     /// Backing for the two guest cells only (calloc-backed, untouched pages
     /// stay unmapped); `base` is the synthetic image address.
     fn image() -> (Vec<u8>, usize) {
-        let bytes = vec![0; (*GLOBAL_TABLE_CELL) - (*SCRATCH_CELL) + 8];
-        let base = bytes.as_ptr() as usize - PE_SHIFT - (*SCRATCH_CELL);
+        let bytes = vec![0; *GLOBAL_TABLE_CELL - *SCRATCH_CELL + 8];
+        let base = bytes.as_ptr() as usize - PE_SHIFT - *SCRATCH_CELL;
         (bytes, base)
     }
 
     fn set(image: &mut [u8], cell: usize, value: usize) {
-        let at = cell - (*SCRATCH_CELL);
+        let at = cell - *SCRATCH_CELL;
         image[at..at + 8].copy_from_slice(&value.to_le_bytes());
     }
 
@@ -378,15 +378,18 @@ mod tests {
     #[test]
     fn stock_and_guard_routes() {
         let (mut bytes, base) = image();
-        set(&mut bytes, (*SCRATCH_CELL), 0x1000);
+        set(&mut bytes, *SCRATCH_CELL, 0x1000);
         assert_eq!(
             unsafe { skylinevice_prepare_row180_gpu_scratch(base) },
             STOCK
         );
-        assert!(skylinevice_guard_row180_gpu_scratch(base, 0x063f5859));
+        assert!(skylinevice_guard_row180_gpu_scratch(
+            base,
+            sv_core::sym!("Row180GpuScratchWindowsAnchor11") as u32
+        ));
         assert!(unsafe { skylinevice_retire_row180_gpu_scratch(base) });
-        set(&mut bytes, (*SCRATCH_CELL), 0);
-        set(&mut bytes, (*GLOBAL_TABLE_CELL), 0x2000);
+        set(&mut bytes, *SCRATCH_CELL, 0);
+        set(&mut bytes, *GLOBAL_TABLE_CELL, 0x2000);
         assert_eq!(
             unsafe { skylinevice_prepare_row180_gpu_scratch(base) },
             STOCK

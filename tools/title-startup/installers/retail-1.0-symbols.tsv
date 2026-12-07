@@ -8083,3 +8083,330 @@ WitnessR36C2WitnessG55	global	0x0e7bbb58	0		tools/boot/r36_c2_witness.py:47 (G)
 RetailFxdbExtendedStageGate	global	0x0e7c2180	0		tools/title-startup/installers/abi/attach_ps5_arena.py:1308 (0x0E7D2180 PE RVA); IDA-Names-PS5-Retail.md
 Row180PostDepthMode7FrameGlobal46	global	0x0e7c53bc	0		tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:147 (0x0E7C53BC ELF VA)
 g_retailApplicationRootSerialPointer	global	0x0e7c53c8	0		tools/title-startup/installers/sched/attach_ps5_row180_post_depth_mode7.py:142 (0x0E7C53C8 ELF VA); IDA-Names-PS5-Retail.md
+RenderConfigurationSharedCache	global	0x0e3b5318	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:33 (0x0e3c_5318 PE RVA); writable PT_LOAD zero-fill
+RenderConfigurationPendingCache	global	0x0e3b5328	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:34 (0x0e3c_5328 PE RVA); writable PT_LOAD zero-fill
+RenderConfigurationCacheMutationLock	global	0x0e3b5340	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:35 (0x0e3c_5340 PE RVA); writable PT_LOAD zero-fill
+RenderConfigurationCacheReaderGate	global	0x0e3b5360	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:36 (0x0e3c_5360 PE RVA); writable PT_LOAD zero-fill
+RenderConfigurationCacheWriterGateCompanion	global	0x0e3b5370	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:37 (0x0e3c_5370 PE RVA); writable PT_LOAD zero-fill
+RenderConfigurationBucketAllocator	global	0x0e7911b0	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:38 (0x0e7a_11b0 PE RVA); writable PT_LOAD zero-fill
+DeferredReleaseRing	global	0x0e3b53b0	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:42 (0x0e3c_53b0 PE RVA); writable PT_LOAD zero-fill
+RetailSubmitStampRing	global	0x0e3bd3c0	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:44 (0x0e3c_d3c0 PE RVA); writable PT_LOAD zero-fill
+FrameRetireStampReaderSequence	global	0x0e3bd3d8	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:45 (0x0e3c_d3d8 PE RVA); writable PT_LOAD zero-fill
+RetailSubmitStampPushed	global	0x0e3bd3dc	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:46 (0x0e3c_d3dc PE RVA); writable PT_LOAD zero-fill
+GrowRenderConfigurationBuckets	site	0x0252eeb0	16	554889e541574156415541545350488b	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:52 (0x0253_eeb0 PE RVA)
+RetailCountingSemaphoreWaitSlowPath	site	0x00e8c1f0	16	554889e54157415641554154534883ec	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:53 (0x00e9_c1f0 PE RVA)
+ReleaseExclusiveReaderGate	site	0x017ade80	16	554889e54157415641554154534883ec	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:54 (0x017b_de80 PE RVA)
+PromoteRenderConfigurationsAtFrameEnd_inline	site	0x0852239a	16	8b05c02fe90549bc00000000ffffffff	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:247 (0x0852_239a ELF VA)
+DrainRetailPreviousDeferredReleaseMarker	site	0x02de7cb0	16	8b05ead65c0b488d1df3d65c0bffc025	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:343 (0x02DE_7CB0 ELF VA)
+RetailExecutableLoadLastByte	table	0x08f692db	0		crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:380 (0x08f7_92dc PE RVA exclusive end, minus one byte)
+RendererCompletionEventCounter	global	0x0e3d0358	0		crates/skylinevice-arena-host/src/abi/startup_full_effect_mount.rs:45 (0x0E3E_0358 PE RVA); writable PT_LOAD zero-fill
+RendererDefaultGeometryGridSlots	global	0x0e77d040	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:11 (0x0e77_d040 ELF VA); writable PT_LOAD zero-fill
+RendererDefaultGeometryGridVertexCounts	global	0x0e77d160	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:12 (0x0e77_d160 ELF VA); writable PT_LOAD zero-fill
+RendererDefaultGeometryGridReplicas	global	0x0e77d1b0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:13 (0x0e77_d1b0 ELF VA); writable PT_LOAD zero-fill
+RendererDefaultGeometrySeed17	table	0x09c882e0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:17 (0x09c8_82e0 ELF VA)
+RendererDefaultGeometrySeed18	table	0x09c92d80	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:18 (0x09c9_2d80 ELF VA)
+RendererDefaultGeometrySeed19	table	0x09c92d60	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:19 (0x09c9_2d60 ELF VA)
+RendererDefaultGeometrySeed20	table	0x09c8eaa0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:20 (0x09c8_eaa0 ELF VA)
+RendererDefaultGeometrySeed21	table	0x09c81280	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:21 (0x09c8_1280 ELF VA)
+RendererDefaultGeometrySeed22	table	0x09c82940	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:22 (0x09c8_2940 ELF VA)
+RendererDefaultGeometrySeed25	table	0x09c8ff00	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:25 (0x09c8_ff00 ELF VA)
+RendererDefaultGeometrySeed26	table	0x09c90ac0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:26 (0x09c9_0ac0 ELF VA)
+RendererDefaultGeometrySeed27	table	0x09c90ae0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:27 (0x09c9_0ae0 ELF VA)
+RendererDefaultGeometrySeed28	table	0x09c920e0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:28 (0x09c9_20e0 ELF VA)
+RendererDefaultGeometrySeed29	table	0x09c7fe40	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:29 (0x09c7_fe40 ELF VA)
+RendererDefaultGeometrySeed30	table	0x09c807c0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:30 (0x09c8_07c0 ELF VA)
+RendererDefaultGeometrySeed31	table	0x09c86780	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:31 (0x09c8_6780 ELF VA)
+RendererDefaultGeometrySeed32	table	0x09c812a0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:32 (0x09c8_12a0 ELF VA)
+RendererDefaultGeometrySeed33	table	0x09c8aa20	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:33 (0x09c8_aa20 ELF VA)
+RendererDefaultGeometrySeed34	table	0x09c90b00	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:34 (0x09c9_0b00 ELF VA)
+RendererDefaultGeometrySeed37	table	0x09c7f240	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:37 (0x09c7_f240 ELF VA)
+RendererDefaultGeometrySeed38	table	0x09c85ce0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:38 (0x09c8_5ce0 ELF VA)
+RendererDefaultGeometrySeed39	table	0x09c8eac0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:39 (0x09c8_eac0 ELF VA)
+RendererDefaultGeometrySeed40	table	0x09c807e0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:40 (0x09c8_07e0 ELF VA)
+RendererDefaultGeometrySeed41	table	0x09c92da0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:41 (0x09c9_2da0 ELF VA)
+RendererDefaultGeometrySeed42	table	0x09c7f260	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:42 (0x09c7_f260 ELF VA)
+RendererDefaultGeometrySeed43	table	0x09c8aa40	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:43 (0x09c8_aa40 ELF VA)
+RendererDefaultGeometrySeed44	table	0x09c92dc0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:44 (0x09c9_2dc0 ELF VA)
+RendererDefaultGeometrySeed45	table	0x09c88300	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:45 (0x09c8_8300 ELF VA)
+RendererDefaultGeometrySeed46	table	0x09c8eae0	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:46 (0x09c8_eae0 ELF VA)
+RendererDefaultGeometrySeed47	table	0x09c89620	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:47 (0x09c8_9620 ELF VA)
+RendererDefaultGeometrySeed48	table	0x09c92100	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:48 (0x09c9_2100 ELF VA)
+RendererDefaultGeometrySite02C1F840	site	0x02c1f840	16	554889e54157415641554154534883e4	crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:209 (0x02c1_f840 ELF VA)
+RendererDefaultGeometrySite02C1FA55	site	0x02c1fa55	16	e8e67d3406488d8300030000c5f857c0	crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:213 (0x02c1_fa55 ELF VA)
+RendererDefaultGeometrySite02C1FB1A	site	0x02c1fb1a	16	e8719e8afe4883c420488905ded4b50b	crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:214 (0x02c1_fb1a ELF VA)
+RendererDefaultGeometrySite02C1FE5D	site	0x02c1fe5d	16	e80ef5ffff4883c41084c0750d498b04	crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:215 (0x02c1_fe5d ELF VA)
+RendererDefaultGeometryTable09EBD390	table	0x09ebd390	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:238 (0x09eb_d390 ELF VA)
+RendererDefaultGeometryTable09EBD420	table	0x09ebd420	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:239 (0x09eb_d420 ELF VA)
+RendererDefaultGeometryTable09AB1560	table	0x09ab1560	0		crates/skylinevice-arena-host/src/effects/startup_renderer_default_geometry.rs:271 (0x09ab_1560 ELF VA)
+DisplayDirectColorMode	global	0x0e7bbbb4	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:19 (0x0e7b_bbb4 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell63	global	0x0bf0f1e8	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:63 (0x0bf0_f1e8 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell66	global	0x0bf0f1e0	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:66 (0x0bf0_f1e0 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell68	global	0x0bf0f160	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:68 (0x0bf0_f160 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell69	global	0x0bf0f168	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:69 (0x0bf0_f168 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell70	global	0x0bf0f170	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:70 (0x0bf0_f170 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell71	global	0x0bf0f178	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:71 (0x0bf0_f178 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell72	global	0x0bf0f180	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:72 (0x0bf0_f180 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell73	global	0x0bf0f188	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:73 (0x0bf0_f188 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell74	global	0x0bf0f190	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:74 (0x0bf0_f190 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell75	global	0x0bf0f208	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:75 (0x0bf0_f208 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell76	global	0x0bf0f200	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:76 (0x0bf0_f200 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectViewCell81	global	0x0bf0f150	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:81 (0x0bf0_f150 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectViewCell85	global	0x0bf0f338	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:85 (0x0bf0_f338 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell100	global	0x0bf0f250	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:100 (0x0bf0_f250 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell105	global	0x0bf0f310	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:105 (0x0bf0_f310 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell109	global	0x0bf0f350	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:109 (0x0bf0_f350 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell110	global	0x0bf0f380	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:110 (0x0bf0_f380 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell114	global	0x0bf0f280	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:114 (0x0bf0_f280 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell115	global	0x0bf0f2b0	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:115 (0x0bf0_f2b0 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell124	global	0x0b3d1248	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:124 (0x0b3d_1248 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell125	global	0x0bf0f2d8	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:125 (0x0bf0_f2d8 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectFactoryCell127	global	0x0bf0f1f8	0		crates/skylinevice-arena-host/src/post/startup_display_direct.rs:127 (0x0bf0_f1f8 ELF VA); writable PT_LOAD zero-fill
+DisplayDirectSite03FCFE9B	site	0x03fcfe9b	16	c6052e164007014883c4085b415e415f	crates/skylinevice-arena-host/src/post/startup_display_direct.rs:406 (0x03fd_fe9b PE RVA)
+DisplayDirectSite064B0B6D	site	0x064b0b6d	16	e82eeeb1fde819f3dfffe8247f3bfdc5	crates/skylinevice-arena-host/src/post/startup_display_direct.rs:406 (0x064c_0b6d PE RVA)
+RetailRow179PostEffectsParent	global	0x0c31d4a0	0		crates/skylinevice-arena-host/src/post/startup_job_footage_sweep.rs:20 (0x0c32_d4a0 PE RVA); writable PT_LOAD zero-fill
+LocalExposureLegacyEffect	global	0x0b3cf900	0		crates/skylinevice-arena-host/src/post/startup_local_exposure.rs:37 (0x0b3d_f900 PE RVA); writable PT_LOAD zero-fill
+LocalExposureLegacyPrimaryConfiguration	global	0x0b3cf910	0		crates/skylinevice-arena-host/src/post/startup_local_exposure.rs:38 (0x0b3d_f910 PE RVA); writable PT_LOAD zero-fill
+FxdbSemanticPrimaryClassTables	global	0x0e3a6af8	0		crates/skylinevice-arena-host/src/prim/startup_native_pass_slots.rs:72 (0x0E3A_6AF8 ELF VA); writable PT_LOAD zero-fill
+FxdbSemanticFallbackClassTables	global	0x0e3a6b38	0		crates/skylinevice-arena-host/src/prim/startup_native_pass_slots.rs:75 (0x0E3A_6B38 ELF VA); writable PT_LOAD zero-fill
+ReaderPipelinesColorTable	global	0x0e389002	0		crates/skylinevice-arena-host/src/prim/startup_reader_pipelines.rs:65 (0x0E38_9002 ELF VA); writable PT_LOAD zero-fill
+ReaderPipelinesDepthTable	global	0x0e385e9a	0		crates/skylinevice-arena-host/src/prim/startup_reader_pipelines.rs:67 (0x0E38_5E9A ELF VA); writable PT_LOAD zero-fill
+ReaderPipelinesRasterTable	global	0x0e384cfc	0		crates/skylinevice-arena-host/src/prim/startup_reader_pipelines.rs:69 (0x0E38_4CFC ELF VA); writable PT_LOAD zero-fill
+RetailModeTwoGeometryClassReplicaCounts	global	0x0e639db0	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:19 (0x0e63_9db0 ELF VA); writable PT_LOAD zero-fill
+GeometryRotationSelected	global	0x0e639e24	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:20 (0x0e63_9e24 ELF VA); writable PT_LOAD zero-fill
+RetailModeTwoGeometryActiveClassPointers	global	0x0e639e30	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:21 (0x0e63_9e30 ELF VA); writable PT_LOAD zero-fill
+RetailModeTwoGeometryClassCapacityAndCursor	global	0x0e639e60	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:22 (0x0e63_9e60 ELF VA); writable PT_LOAD zero-fill
+GeometryRotationEpoch	global	0x0e639fb4	0		crates/skylinevice-arena-host/src/sched/startup_geometry_rotation.rs:23 (0x0e63_9fb4 ELF VA); writable PT_LOAD zero-fill
+RetailRow179FirstPostFxHistoryRoot	global	0x0bf0f080	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:16 (0x0bf0_f080 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupMatrixDestinations0B3D14D8	global	0x0b3d14d8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:17 (0x0b3d_14d8 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupMatrixDestinations0B3D14E8	global	0x0b3d14e8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:17 (0x0b3d_14e8 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupMatrixDestinations0B3D14F8	global	0x0b3d14f8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:17 (0x0b3d_14f8 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0A91CCD6	global	0x0a91ccd6	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:190 (0x0a91_ccd6 ELF VA)
+MainPostfxWarmupGlobal0A91CCD8	global	0x0a91ccd8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:191 (0x0a91_ccd8 ELF VA)
+MainPostfxWarmupGlobal0E7BBBAC	global	0x0e7bbbac	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:199 (0x0e7b_bbac ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupTable09E807A0	table	0x09e807a0	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:204 (0x09e8_07a0 ELF VA)
+StartupBlendPreset2StateId	global	0x0e7691c8	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:219 (0x0e76_91c8 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0A2DEB48	global	0x0a2deb48	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:287 (0x0a2d_eb48 ELF VA)
+MainPostfxWarmupTable09C86180	table	0x09c86180	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:323 (0x09c8_6180 ELF VA)
+MainPostfxWarmupTable09C93CE0	table	0x09c93ce0	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:324 (0x09c9_3ce0 ELF VA)
+MainPostfxWarmupGlobal0E7BBB40	global	0x0e7bbb40	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:333 (0x0e7b_bb40 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D14D2	global	0x0b3d14d2	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:337 (0x0b3d_14d2 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D14D4	global	0x0b3d14d4	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:338 (0x0b3d_14d4 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D1518	global	0x0b3d1518	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:342 (0x0b3d_1518 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D1508	global	0x0b3d1508	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:343 (0x0b3d_1508 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D1510	global	0x0b3d1510	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:344 (0x0b3d_1510 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D1520	global	0x0b3d1520	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:345 (0x0b3d_1520 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D1530	global	0x0b3d1530	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:346 (0x0b3d_1530 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D1528	global	0x0b3d1528	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:347 (0x0b3d_1528 ELF VA); writable PT_LOAD zero-fill
+MainPostfxWarmupGlobal0B3D1538	global	0x0b3d1538	0		crates/skylinevice-arena-host/src/sched/startup_main_postfx_warmup.rs:348 (0x0b3d_1538 ELF VA); writable PT_LOAD zero-fill
+RetailMinimapEffect	global	0x0af09b60	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:17 (0x0af1_9b60 PE RVA); writable PT_LOAD zero-fill
+RetailMinimapInteriorEffect	global	0x0af09b68	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:18 (0x0af1_9b68 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell1	global	0x0af09b7a	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:135 (0x0af1_9b7a PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell2	global	0x0af09b7c	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:136 (0x0af1_9b7c PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell3	global	0x0af09b7e	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:137 (0x0af1_9b7e PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell4	global	0x0af09b80	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:138 (0x0af1_9b80 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell5	global	0x0af09b82	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:139 (0x0af1_9b82 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell6	global	0x0af09b84	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:140 (0x0af1_9b84 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell7	global	0x0af09b86	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:141 (0x0af1_9b86 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell8	global	0x0af09b88	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:142 (0x0af1_9b88 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell9	global	0x0af09b8a	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:143 (0x0af1_9b8a PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell10	global	0x0af09b8c	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:144 (0x0af1_9b8c PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell11	global	0x0af09b8e	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:145 (0x0af1_9b8e PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell12	global	0x0af09b96	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:146 (0x0af1_9b96 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell13	global	0x0af09b90	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:147 (0x0af1_9b90 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell14	global	0x0af09b92	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:148 (0x0af1_9b92 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell15	global	0x0af09b94	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:149 (0x0af1_9b94 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell16	global	0x0af09b98	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:150 (0x0af1_9b98 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell17	global	0x0af09b9a	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:151 (0x0af1_9b9a PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell18	global	0x0af09b9c	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:152 (0x0af1_9b9c PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell19	global	0x0af09b9e	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:153 (0x0af1_9b9e PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell20	global	0x0af09ba0	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:154 (0x0af1_9ba0 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell21	global	0x0af09ba2	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:155 (0x0af1_9ba2 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell22	global	0x0af09ba4	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:156 (0x0af1_9ba4 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell23	global	0x0af09ba6	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:157 (0x0af1_9ba6 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell24	global	0x0af09ba8	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:158 (0x0af1_9ba8 PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell25	global	0x0af09baa	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:159 (0x0af1_9baa PE RVA); writable PT_LOAD zero-fill
+RetailMapSemanticCell26	global	0x0af09bac	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:160 (0x0af1_9bac PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell1	global	0x0af09bae	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:165 (0x0af1_9bae PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell2	global	0x0af09baf	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:166 (0x0af1_9baf PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell3	global	0x0af09bb0	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:167 (0x0af1_9bb0 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell4	global	0x0af09bb1	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:168 (0x0af1_9bb1 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell5	global	0x0af09bb2	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:169 (0x0af1_9bb2 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell6	global	0x0af09bb5	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:170 (0x0af1_9bb5 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell7	global	0x0af09bb6	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:171 (0x0af1_9bb6 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell8	global	0x0af09bb3	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:172 (0x0af1_9bb3 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell9	global	0x0af09bb4	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:173 (0x0af1_9bb4 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell10	global	0x0af09bb7	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:174 (0x0af1_9bb7 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell11	global	0x0af09bb8	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:175 (0x0af1_9bb8 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell12	global	0x0af09bb9	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:176 (0x0af1_9bb9 PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell13	global	0x0af09bba	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:177 (0x0af1_9bba PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell14	global	0x0af09bbb	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:178 (0x0af1_9bbb PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell15	global	0x0af09bbc	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:179 (0x0af1_9bbc PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell16	global	0x0af09bbd	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:180 (0x0af1_9bbd PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell17	global	0x0af09bbe	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:181 (0x0af1_9bbe PE RVA); writable PT_LOAD zero-fill
+RetailMapSelectorCell18	global	0x0af09bbf	0		crates/skylinevice-arena-host/src/sched/startup_map_effects.rs:182 (0x0af1_9bbf PE RVA); writable PT_LOAD zero-fill
+Row180C07c08C09BindSlotWord	global	0x0b3f53e2	0		crates/skylinevice-arena-host/src/sched/startup_row180_c07c08.rs:43 (0x0B3F_53E2 ELF VA); writable PT_LOAD zero-fill
+Row180C08ReaderFunction	site	0x002292d0	16	554889e55350803df7aa1c0b010f8556	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:52 (0x0022_92D0 ELF VA)
+Row180C08ReaderCell	global	0x0b3f4600	0		crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:52 (0x0B3F_4600 ELF VA); writable PT_LOAD zero-fill
+Row180C08ReaderFunction2	site	0x00256170	16	554889e55350803d8f9c190b010f85cd	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:53 (0x0025_6170 ELF VA)
+Row180C08ReaderFunction3	site	0x0630c720	16	803de5360e05010f85ce000000803d8c	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:56 (0x0630_C720 ELF VA)
+Row180C08ReaderFunction4	site	0x0630d1d0	16	554889e54157415641554154534883ec	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:57 (0x0630_D1D0 ELF VA)
+Row180C08ReaderFunction5	site	0x0369e590	16	554889e54157415641554154534883e4	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:61 (0x0369_E590 ELF VA)
+Row180C08ReaderCell2	global	0x0b3f4610	0		crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:61 (0x0B3F_4610 ELF VA); writable PT_LOAD zero-fill
+Row180C08TeardownSite	site	0x0632a52a	16	488b1dcfa00c054c8b35d8a00c054d85	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:66 (0x0632_A52A ELF VA)
+Row180C08TeardownSite2	site	0x0632a531	16	4c8b35d8a00c054d85f67447498b4608	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:67 (0x0632_A531 ELF VA)
+Row180C08TeardownSite3	site	0x0632a59a	16	4889055fa00c05488b1d60a00c054c8b	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:68 (0x0632_A59A ELF VA)
+Row180C08TeardownSite4	site	0x0632a5a1	16	488b1d60a00c054c8b3569a00c054d85	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:69 (0x0632_A5A1 ELF VA)
+Row180C08TeardownCell	global	0x0b3f4608	0		crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:69 (0x0B3F_4608 ELF VA); writable PT_LOAD zero-fill
+Row180C08TeardownSite5	site	0x0632a5a8	16	4c8b3569a00c054d85f67447498b4608	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:70 (0x0632_A5A8 ELF VA)
+Row180C08TeardownCell2	global	0x0b3f4618	0		crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:70 (0x0B3F_4618 ELF VA); writable PT_LOAD zero-fill
+Row180C08TeardownSite6	site	0x0632a618	16	488905e99f0c054885db7452488b4308	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:71 (0x0632_A618 ELF VA)
+Row180C08TripleCallReturn	site	0x063294fd	16	4883c4204d89e6813d2ab10c05ff1f00	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:100 (0x0632_94FD ELF VA)
+Row180C08ReadersGuards	site	0x03256cb0	16	554889e54157415641554154534881ec	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:133 (0x0325_6CB0 ELF VA)
+Row180C08ReadersSite06328282	site	0x06328282	16	e8f9148afb488d0d92c20c054989040f	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:195 (0x0632_8282 ELF VA)
+Row180C08ReadersSite0632839F	site	0x0632839f	16	e8ecf595fa41be000000004d85e40f84	crates/skylinevice-arena-host/src/sched/startup_row180_c08_readers.rs:207 (0x0632_839F ELF VA)
+Row180InternAltTable09E806C0	table	0x09e806c0	0		crates/skylinevice-arena-host/src/sched/startup_row180_intern_alt.rs:245 (0x09e806c0 ELF VA)
+RenderConfigurationStateTokens	global	0x0e384190	0		crates/skylinevice-arena-host/src/sched/startup_row180_intern_alt.rs:315 (0x0e384190 ELF VA); writable PT_LOAD zero-fill
+Row180InternAltGlobal0E3851E0	global	0x0e3851e0	0		crates/skylinevice-arena-host/src/sched/startup_row180_intern_alt.rs:324 (0x0e3851e0 ELF VA); writable PT_LOAD zero-fill
+Row180InternAltGlobal0E384990	global	0x0e384990	0		crates/skylinevice-arena-host/src/sched/startup_row180_intern_alt.rs:325 (0x0e384990 ELF VA); writable PT_LOAD zero-fill
+Row180StrideTwoShells0E4B5428	global	0x0e4b5428	0		crates/skylinevice-arena-host/src/sched/startup_row180_stride_two.rs:13 (0x0e4b_5428 ELF VA); writable PT_LOAD zero-fill
+Row180StrideTwoShells0E4B54B8	global	0x0e4b54b8	0		crates/skylinevice-arena-host/src/sched/startup_row180_stride_two.rs:13 (0x0e4b_54b8 ELF VA); writable PT_LOAD zero-fill
+Row180StrideTwoCallerRejoins025D3E34	site	0x025d3e34	16	488d3d7d16ee0bbe60040000e8bb0000	crates/skylinevice-arena-host/src/sched/startup_row180_stride_two.rs:15 (0x025d_3e34 ELF VA)
+Row180StrideTwoCallerRejoins025D3E45	site	0x025d3e45	16	488d3dac16ee0bbe40000000e8eaa5ff	crates/skylinevice-arena-host/src/sched/startup_row180_stride_two.rs:15 (0x025d_3e45 ELF VA)
+Row180StrideTwoCache0E4B54A8	global	0x0e4b54a8	0		crates/skylinevice-arena-host/src/sched/startup_row180_stride_two.rs:16 (0x0e4b_54a8 ELF VA); writable PT_LOAD zero-fill
+Row180StrideTwoCache0E4B5538	global	0x0e4b5538	0		crates/skylinevice-arena-host/src/sched/startup_row180_stride_two.rs:16 (0x0e4b_5538 ELF VA); writable PT_LOAD zero-fill
+Row181RiverOwnerCell	global	0x0bf1a6a0	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:24 (0xbf1a6a0 ELF VA); writable PT_LOAD zero-fill
+g_WaterGridState	global	0x0bf68980	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:36 (0xbf68980 ELF VA); writable PT_LOAD zero-fill
+Row181RiverWaterCells0BF68E00	global	0x0bf68e00	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:36 (0xbf68e00 ELF VA); writable PT_LOAD zero-fill
+g_WaterWaveState	global	0x0bf6e058	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:36 (0xbf6e058 ELF VA); writable PT_LOAD zero-fill
+Row181RiverWaterCells0BF6E300	global	0x0bf6e300	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:36 (0xbf6e300 ELF VA); writable PT_LOAD zero-fill
+g_WaterGridTiles	global	0x0bf68c50	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:223 (0xbf68c50 ELF VA); writable PT_LOAD zero-fill
+Row181RiverGridCells0BF68D90	global	0x0bf68d90	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:223 (0xbf68d90 ELF VA); writable PT_LOAD zero-fill
+Row181RiverGridSecondFamily	global	0x0bf68cf0	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:224 (0xbf68cf0 ELF VA); writable PT_LOAD zero-fill
+g_WaterGridEdge	global	0x0bf68bd8	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:225 (0xbf68bd8 ELF VA); writable PT_LOAD zero-fill
+Row181RiverWaveCells0BF6E290	global	0x0bf6e290	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:226 (0xbf6e290 ELF VA); writable PT_LOAD zero-fill
+Row181RiverWaveCells0BF6E5F0	global	0x0bf6e5f0	0		crates/skylinevice-arena-host/src/sched/startup_row181_river.rs:226 (0xbf6e5f0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesTemplateCaller	site	0x025d4a0b	16	4883c420488d3dd2fa190cba00060000	crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:18 (0x025d4a0b ELF VA)
+Row189ResourcesShellParent	site	0x025d4a5d	16	bf00400600e8996ca9fd4989c641895c	crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:20 (0x025d4a5d ELF VA)
+Row189ResourcesTemplateOwner	global	0x0e774b68	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:21 (0x0e774b68 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesRotatingOwner	global	0x0e77cbb0	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:22 (0x0e77cbb0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesNestedTemplateCaller	site	0x025d66fe	16	4883c418bf00080000be30000000ba01	crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:24 (0x025d66fe ELF VA)
+Row189ResourcesTailConstructorParent	site	0x025d4b8b	16	48c74308040000004589274c893b4883	crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:26 (0x025d4b8b ELF VA)
+Row189ResourcesNestedTemplateOwner	global	0x0e77bb90	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:27 (0x0e77bb90 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesTailShellOwner	global	0x0e77cde0	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:28 (0x0e77cde0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B08	global	0x0e774b08	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:47 (0x0e774b08 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B10	global	0x0e774b10	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:47 (0x0e774b10 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B18	global	0x0e774b18	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:54 (0x0e774b18 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B20	global	0x0e774b20	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:54 (0x0e774b20 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC00	global	0x0e77cc00	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:61 (0x0e77cc00 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC10	global	0x0e77cc10	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:61 (0x0e77cc10 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC08	global	0x0e77cc08	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:68 (0x0e77cc08 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC18	global	0x0e77cc18	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:68 (0x0e77cc18 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B28	global	0x0e774b28	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:137 (0x0e774b28 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B38	global	0x0e774b38	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:137 (0x0e774b38 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B30	global	0x0e774b30	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:146 (0x0e774b30 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B40	global	0x0e774b40	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:146 (0x0e774b40 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B48	global	0x0e774b48	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:155 (0x0e774b48 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B50	global	0x0e774b50	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:155 (0x0e774b50 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC20	global	0x0e77cc20	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:164 (0x0e77cc20 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC28	global	0x0e77cc28	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:164 (0x0e77cc28 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B58	global	0x0e774b58	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:173 (0x0e774b58 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E774B60	global	0x0e774b60	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:173 (0x0e774b60 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CCE0	global	0x0e77cce0	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:182 (0x0e77cce0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CCE8	global	0x0e77cce8	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:182 (0x0e77cce8 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CCF0	global	0x0e77ccf0	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:191 (0x0e77ccf0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CCF8	global	0x0e77ccf8	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:191 (0x0e77ccf8 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CD10	global	0x0e77cd10	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:200 (0x0e77cd10 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CD18	global	0x0e77cd18	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:200 (0x0e77cd18 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC30	global	0x0e77cc30	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:209 (0x0e77cc30 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC38	global	0x0e77cc38	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:209 (0x0e77cc38 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC40	global	0x0e77cc40	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:218 (0x0e77cc40 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CC48	global	0x0e77cc48	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:218 (0x0e77cc48 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CD00	global	0x0e77cd00	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:227 (0x0e77cd00 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CD08	global	0x0e77cd08	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:227 (0x0e77cd08 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77BB70	global	0x0e77bb70	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:236 (0x0e77bb70 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77BB78	global	0x0e77bb78	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:236 (0x0e77bb78 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77BB80	global	0x0e77bb80	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:245 (0x0e77bb80 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77BB88	global	0x0e77bb88	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:245 (0x0e77bb88 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CBA0	global	0x0e77cba0	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:254 (0x0e77cba0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CBA8	global	0x0e77cba8	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:254 (0x0e77cba8 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CDC0	global	0x0e77cdc0	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:266 (0x0e77cdc0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CDC8	global	0x0e77cdc8	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:275 (0x0e77cdc8 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CDD0	global	0x0e77cdd0	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:284 (0x0e77cdd0 ELF VA); writable PT_LOAD zero-fill
+Row189ResourcesGlobal0E77CDD8	global	0x0e77cdd8	0		crates/skylinevice-arena-host/src/sched/startup_row189_resources.rs:293 (0x0e77cdd8 ELF VA); writable PT_LOAD zero-fill
+SfEndFlushOrdinaryPrepare	site	0x08ed7740	16	4883c7f0e957dc63f7cccccccccccccc	crates/skylinevice-arena-host/src/ui/startup_sf_end_flush.rs:14 (0x08ed_7740 ELF VA)
+SfEndFlushOrdinaryDraw	site	0x08ed7980	16	53837a3000757e4889d0483bb2080100	crates/skylinevice-arena-host/src/ui/startup_sf_end_flush.rs:15 (0x08ed_7980 ELF VA)
+RetailCameraProjectionCallbackPublication	global	0x0e3d03e0	0		crates/sv-frame/src/startup_frame_projection.rs:5 (0x0e3e_03e0 PE RVA); writable PT_LOAD zero-fill
+RetailFullReadyCameraProjectionCallback	site	0x0654c590	16	554889e54157415641554154534883e4	crates/sv-frame/src/startup_frame_projection.rs:6 (0x0655_c590 PE RVA)
+RetailCameraProjectionParameterRows	global	0x0c036140	0		crates/sv-frame/src/startup_frame_projection.rs:7 (0x0c04_6140 PE RVA); writable PT_LOAD zero-fill
+FrameProjectionGlobal0A3E9CD0	global	0x0a3e9cd0	0		crates/sv-frame/src/startup_frame_projection.rs:42 (0x0a3f_9cd0 PE RVA)
+FrameProjectionGlobal0A3E9CD8	global	0x0a3e9cd8	0		crates/sv-frame/src/startup_frame_projection.rs:43 (0x0a3f_9cd8 PE RVA)
+FrameProjectionGlobal0A3E9D68	global	0x0a3e9d68	0		crates/sv-frame/src/startup_frame_projection.rs:44 (0x0a3f_9d68 PE RVA)
+RawviewPoolSite084E5A2F	site	0x084e5a2f	16	488d057a57ef01488903498b06483b45	crates/sv-prim/src/startup_rawview_pool.rs:758 (0x084E_5A2F ELF VA)
+RawviewPoolSite00AC48B1	site	0x00ac48b1	16	8b05e9a38f0d4189d40faf15d3a38f0d	crates/sv-prim/src/startup_rawview_pool.rs:759 (0x00AC_48B1 ELF VA)
+RawviewPoolSite01356A40	site	0x01356a40	16	498b46184885c0745b498b4d000fb611	crates/sv-prim/src/startup_rawview_pool.rs:764 (0x0135_6A40 ELF VA)
+AgcToolkitCsSetUintCProgramCell	global	0x0e7c1ea8	0		crates/sv-prim/src/startup_toolkit_ops.rs:69 (0x0E7C1EA8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsSetUint4CProgramCell	global	0x0e7c1eb0	0		crates/sv-prim/src/startup_toolkit_ops.rs:70 (0x0E7C1EB0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsSetUintMaskCProgramCell	global	0x0e7c1eb8	0		crates/sv-prim/src/startup_toolkit_ops.rs:71 (0x0E7C1EB8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsSetUint4MaskCProgramCell	global	0x0e7c1ec0	0		crates/sv-prim/src/startup_toolkit_ops.rs:72 (0x0E7C1EC0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsSetUintFastCProgramCell	global	0x0e7c1ec8	0		crates/sv-prim/src/startup_toolkit_ops.rs:73 (0x0E7C1EC8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopybufferCProgramCell	global	0x0e7c1ed0	0		crates/sv-prim/src/startup_toolkit_ops.rs:74 (0x0E7C1ED0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture1dCProgramCell	global	0x0e7c1ed8	0		crates/sv-prim/src/startup_toolkit_ops.rs:75 (0x0E7C1ED8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture1dF2sCProgramCell	global	0x0e7c1ee0	0		crates/sv-prim/src/startup_toolkit_ops.rs:76 (0x0E7C1EE0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture1dF2uCProgramCell	global	0x0e7c1ee8	0		crates/sv-prim/src/startup_toolkit_ops.rs:77 (0x0E7C1EE8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture1dS2fCProgramCell	global	0x0e7c1ef0	0		crates/sv-prim/src/startup_toolkit_ops.rs:78 (0x0E7C1EF0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture1dU2fCProgramCell	global	0x0e7c1ef8	0		crates/sv-prim/src/startup_toolkit_ops.rs:79 (0x0E7C1EF8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture2dCProgramCell	global	0x0e7c1f00	0		crates/sv-prim/src/startup_toolkit_ops.rs:80 (0x0E7C1F00 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture2dF2sCProgramCell	global	0x0e7c1f08	0		crates/sv-prim/src/startup_toolkit_ops.rs:81 (0x0E7C1F08 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture2dF2uCProgramCell	global	0x0e7c1f10	0		crates/sv-prim/src/startup_toolkit_ops.rs:82 (0x0E7C1F10 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture2dS2fCProgramCell	global	0x0e7c1f18	0		crates/sv-prim/src/startup_toolkit_ops.rs:83 (0x0E7C1F18 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture2dU2fCProgramCell	global	0x0e7c1f20	0		crates/sv-prim/src/startup_toolkit_ops.rs:84 (0x0E7C1F20 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture3dCProgramCell	global	0x0e7c1f28	0		crates/sv-prim/src/startup_toolkit_ops.rs:85 (0x0E7C1F28 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture3dF2sCProgramCell	global	0x0e7c1f30	0		crates/sv-prim/src/startup_toolkit_ops.rs:86 (0x0E7C1F30 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture3dF2uCProgramCell	global	0x0e7c1f38	0		crates/sv-prim/src/startup_toolkit_ops.rs:87 (0x0E7C1F38 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture3dS2fCProgramCell	global	0x0e7c1f40	0		crates/sv-prim/src/startup_toolkit_ops.rs:88 (0x0E7C1F40 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopytexture3dU2fCProgramCell	global	0x0e7c1f48	0		crates/sv-prim/src/startup_toolkit_ops.rs:89 (0x0E7C1F48 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopyrawtexture1dCProgramCell	global	0x0e7c1f50	0		crates/sv-prim/src/startup_toolkit_ops.rs:90 (0x0E7C1F50 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopyrawtexture2dCProgramCell	global	0x0e7c1f58	0		crates/sv-prim/src/startup_toolkit_ops.rs:91 (0x0E7C1F58 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCopyrawtexture3dCProgramCell	global	0x0e7c1f60	0		crates/sv-prim/src/startup_toolkit_ops.rs:92 (0x0E7C1F60 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCleartexture1dCProgramCell	global	0x0e7c1f68	0		crates/sv-prim/src/startup_toolkit_ops.rs:93 (0x0E7C1F68 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCleartexture2dCProgramCell	global	0x0e7c1f70	0		crates/sv-prim/src/startup_toolkit_ops.rs:94 (0x0E7C1F70 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCleartexture2dFrag0CProgramCell	global	0x0e7c1f78	0		crates/sv-prim/src/startup_toolkit_ops.rs:95 (0x0E7C1F78 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCleartexture2dFrag23CProgramCell	global	0x0e7c1f80	0		crates/sv-prim/src/startup_toolkit_ops.rs:96 (0x0E7C1F80 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCleartexture2dFrag234567CProgramCell	global	0x0e7c1f88	0		crates/sv-prim/src/startup_toolkit_ops.rs:97 (0x0E7C1F88 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsCleartexture3dCProgramCell	global	0x0e7c1f90	0		crates/sv-prim/src/startup_toolkit_ops.rs:98 (0x0E7C1F90 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsDccRetile32bppCProgramCell	global	0x0e7c1f98	0		crates/sv-prim/src/startup_toolkit_ops.rs:99 (0x0E7C1F98 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsDccRetile64bppCProgramCell	global	0x0e7c1fa0	0		crates/sv-prim/src/startup_toolkit_ops.rs:100 (0x0E7C1FA0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsDccCleartopixelCProgramCell	global	0x0e7c1fa8	0		crates/sv-prim/src/startup_toolkit_ops.rs:101 (0x0E7C1FA8 ELF VA); writable PT_LOAD zero-fill
+ClearToPixelComputeProgram	global	0x0e7c1fb0	0		crates/sv-prim/src/startup_toolkit_ops.rs:102 (0x0E7C1FB0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsHtileFixupCProgramCell	global	0x0e7c1fb8	0		crates/sv-prim/src/startup_toolkit_ops.rs:103 (0x0E7C1FB8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsHtileHisFixupCProgramCell	global	0x0e7c1fc0	0		crates/sv-prim/src/startup_toolkit_ops.rs:104 (0x0E7C1FC0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsVrsCmaskToTexCProgramCell	global	0x0e7c1fc8	0		crates/sv-prim/src/startup_toolkit_ops.rs:105 (0x0E7C1FC8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsVrsTexToHtile2bitCProgramCell	global	0x0e7c1fd0	0		crates/sv-prim/src/startup_toolkit_ops.rs:106 (0x0E7C1FD0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsVrsTexToHtile4bitCProgramCell	global	0x0e7c1fd8	0		crates/sv-prim/src/startup_toolkit_ops.rs:107 (0x0E7C1FD8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsMemsetUintCProgramCell	global	0x0e7c1fe0	0		crates/sv-prim/src/startup_toolkit_ops.rs:108 (0x0E7C1FE0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsMemsetUint3CProgramCell	global	0x0e7c1fe8	0		crates/sv-prim/src/startup_toolkit_ops.rs:109 (0x0E7C1FE8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsMemsetUint3RemCProgramCell	global	0x0e7c1ff0	0		crates/sv-prim/src/startup_toolkit_ops.rs:110 (0x0E7C1FF0 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsMemsetUint3RemUnalignedCProgramCell	global	0x0e7c1ff8	0		crates/sv-prim/src/startup_toolkit_ops.rs:111 (0x0E7C1FF8 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsMemsetUint4CProgramCell	global	0x0e7c2000	0		crates/sv-prim/src/startup_toolkit_ops.rs:112 (0x0E7C2000 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsMemsetUint4RemCProgramCell	global	0x0e7c2008	0		crates/sv-prim/src/startup_toolkit_ops.rs:113 (0x0E7C2008 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitCsMemsetUint4RemUnalignedCProgramCell	global	0x0e7c2010	0		crates/sv-prim/src/startup_toolkit_ops.rs:114 (0x0E7C2010 ELF VA); writable PT_LOAD zero-fill
+DeferredClearVertexProgram	global	0x0e7c2018	0		crates/sv-prim/src/startup_toolkit_ops.rs:115 (0x0E7C2018 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixDummyExp32grPProgramCell	global	0x0e7c2020	0		crates/sv-prim/src/startup_toolkit_ops.rs:116 (0x0E7C2020 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixDummyExp32abgrPProgramCell	global	0x0e7c2028	0		crates/sv-prim/src/startup_toolkit_ops.rs:117 (0x0E7C2028 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixDummyPProgramCell	global	0x0e7c2030	0		crates/sv-prim/src/startup_toolkit_ops.rs:118 (0x0E7C2030 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClearPProgramCell	global	0x0e7c2038	0		crates/sv-prim/src/startup_toolkit_ops.rs:119 (0x0E7C2038 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixGenerateMipMaps2dPProgramCell	global	0x0e7c2040	0		crates/sv-prim/src/startup_toolkit_ops.rs:120 (0x0E7C2040 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixGenerateMipMaps3dPProgramCell	global	0x0e7c2048	0		crates/sv-prim/src/startup_toolkit_ops.rs:121 (0x0E7C2048 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClear32AbgrPProgramCell	global	0x0e7c2050	0		crates/sv-prim/src/startup_toolkit_ops.rs:122 (0x0E7C2050 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClear32ArPProgramCell	global	0x0e7c2058	0		crates/sv-prim/src/startup_toolkit_ops.rs:123 (0x0E7C2058 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClear32GrPProgramCell	global	0x0e7c2060	0		crates/sv-prim/src/startup_toolkit_ops.rs:124 (0x0E7C2060 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClear32RPProgramCell	global	0x0e7c2068	0		crates/sv-prim/src/startup_toolkit_ops.rs:125 (0x0E7C2068 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClearFp16AbgrPProgramCell	global	0x0e7c2070	0		crates/sv-prim/src/startup_toolkit_ops.rs:126 (0x0E7C2070 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClearSint16AbgrPProgramCell	global	0x0e7c2078	0		crates/sv-prim/src/startup_toolkit_ops.rs:127 (0x0E7C2078 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClearSnorm16AbgrPProgramCell	global	0x0e7c2080	0		crates/sv-prim/src/startup_toolkit_ops.rs:128 (0x0E7C2080 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClearUint16AbgrPProgramCell	global	0x0e7c2088	0		crates/sv-prim/src/startup_toolkit_ops.rs:129 (0x0E7C2088 ELF VA); writable PT_LOAD zero-fill
+AgcToolkitPixClearUnorm16AbgrPProgramCell	global	0x0e7c2090	0		crates/sv-prim/src/startup_toolkit_ops.rs:130 (0x0E7C2090 ELF VA); writable PT_LOAD zero-fill
+ClearStencilStateId	global	0x0e392a54	0		crates/sv-prim/src/startup_toolkit_ops.rs:730 (0x0E39_2A54 ELF VA); writable PT_LOAD zero-fill
+ClearDepthWriteStencilStateId	global	0x0e7693e0	0		crates/sv-prim/src/startup_toolkit_ops.rs:731 (0x0E76_93E0 ELF VA); writable PT_LOAD zero-fill
+ClearDepthTestStateId	global	0x0e392a4e	0		crates/sv-prim/src/startup_toolkit_ops.rs:732 (0x0E39_2A4E ELF VA); writable PT_LOAD zero-fill
+FrameEndDeferredMutationUnlock	site	0x00001000	16	488b074c8b4708ff4f1875374989c148	crates/skylinevice-arena-host/src/abi/startup_frame_end_deferred.rs:51 (0x0001_1000 PE RVA; verified helper prologue)

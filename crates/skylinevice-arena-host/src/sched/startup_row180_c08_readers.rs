@@ -48,28 +48,100 @@ use Disposition::{GuardedBookkeeping as G, PointerCopy as P};
 
 /// Every direct reader of the cells `0B3F4600/4608` (roots) and `0B3F4610/4618` (views), from a
 /// whole-image scan of the ELF. `063263F0` (writer) and `063296C0` (teardown) are not listed.
-pub(crate) const READERS: &[Reader] = &[
-    r(0x0022_9479, 0x0022_92D0, 0x0B3F_4600, G),
-    r(0x0025_64C0, 0x0025_6170, 0x0B3F_4600, G),
-    r(0x0092_2D60, 0x0092_1860, 0x0B3F_4600, G),
-    r(0x0092_397D, 0x0092_1860, 0x0B3F_4600, G),
-    r(0x0630_C9B7, 0x0630_C720, 0x0B3F_4600, P),
-    r(0x0630_DF33, 0x0630_D1D0, 0x0B3F_4600, P),
-    r(0x0632_F3E5, 0x0632_F110, 0x0B3F_4600, G),
-    r(0x0633_39F3, 0x0633_3430, 0x0B3F_4600, P),
-    r(0x0633_3B4B, 0x0633_3430, 0x0B3F_4600, P),
-    r(0x036A_1D1F, 0x0369_E590, 0x0B3F_4610, G),
-];
+pub(crate) static READERS: std::sync::LazyLock<[Reader; 10]> = std::sync::LazyLock::new(|| {
+    [
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite12") as u32,
+            sv_core::sym!("Row180C08ReaderFunction") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            G,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite13") as u32,
+            sv_core::sym!("Row180C08ReaderFunction2") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            G,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite14") as u32,
+            sv_core::sym!("RtTraceRecorderWindowsSite7") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            G,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite15") as u32,
+            sv_core::sym!("RtTraceRecorderWindowsSite7") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            G,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite16") as u32,
+            sv_core::sym!("Row180C08ReaderFunction3") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            P,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite17") as u32,
+            sv_core::sym!("Row180C08ReaderFunction4") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            P,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite18") as u32,
+            sv_core::sym!("RtTraceRecorderWindowsSite3") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            G,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite19") as u32,
+            sv_core::sym!("RtTraceRecorderWindowsSite8") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            P,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite20") as u32,
+            sv_core::sym!("RtTraceRecorderWindowsSite8") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+            P,
+        ),
+        r(
+            sv_core::sym!("Row180C08ReadersReadersSite21") as u32,
+            sv_core::sym!("Row180C08ReaderFunction5") as u32,
+            sv_core::sym!("Row180C08ReaderCell2") as u32,
+            G,
+        ),
+    ]
+});
 
 /// Stock cell teardown sites in `063296C0` (retired by the texfamily windows).
-pub(crate) const TEARDOWN: &[(u32, u32)] = &[
-    (0x0632_A52A, 0x0B3F_4600),
-    (0x0632_A531, 0x0B3F_4610),
-    (0x0632_A59A, 0x0B3F_4600),
-    (0x0632_A5A1, 0x0B3F_4608),
-    (0x0632_A5A8, 0x0B3F_4618),
-    (0x0632_A618, 0x0B3F_4608),
-];
+pub(crate) static TEARDOWN: std::sync::LazyLock<[(u32, u32); 6]> = std::sync::LazyLock::new(|| {
+    [
+        (
+            sv_core::sym!("Row180C08TeardownSite") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+        ),
+        (
+            sv_core::sym!("Row180C08TeardownSite2") as u32,
+            sv_core::sym!("Row180C08ReaderCell2") as u32,
+        ),
+        (
+            sv_core::sym!("Row180C08TeardownSite3") as u32,
+            sv_core::sym!("Row180C08ReaderCell") as u32,
+        ),
+        (
+            sv_core::sym!("Row180C08TeardownSite4") as u32,
+            sv_core::sym!("Row180C08TeardownCell") as u32,
+        ),
+        (
+            sv_core::sym!("Row180C08TeardownSite5") as u32,
+            sv_core::sym!("Row180C08TeardownCell2") as u32,
+        ),
+        (
+            sv_core::sym!("Row180C08TeardownSite6") as u32,
+            sv_core::sym!("Row180C08TeardownCell") as u32,
+        ),
+    ]
+});
 
 /// The engine's own id guard in front of every bookkeeping call: `dec ecx` on the legacy id at
 /// `backing+0x12`, `cmp cx,[0E7BBC50]`, `jae` skips. A native record has id 0.
@@ -95,9 +167,9 @@ pub(crate) struct Triple {
     pub cuts: [u32; 3],
 }
 
-pub(crate) const TRIPLE: Triple = Triple {
-    call_site: 0x0632_94F8,
-    return_word: 0x0632_94FD,
+pub(crate) static TRIPLE: std::sync::LazyLock<Triple> = std::sync::LazyLock::new(|| Triple {
+    call_site: sv_core::sym!("Row180C08ReadersTripleCallAnchor22") as u32,
+    return_word: sv_core::sym!("Row180C08TripleCallReturn") as u32,
     count: 0x2000,
     stride: 8,
     kind: 2,
@@ -105,8 +177,12 @@ pub(crate) const TRIPLE: Triple = Triple {
     r9: 2,
     stack_tag: (0x2d, 0),
     seed_size: 0x1_0000,
-    cuts: [0x025D_3426, 0x025D_3458, 0x025D_3483],
-};
+    cuts: [
+        sv_core::sym!("Row189ResourcesRoot") as u32,
+        sv_core::sym!("Row189ResourcesRoot2") as u32,
+        sv_core::sym!("Row189ResourcesRoot3") as u32,
+    ],
+});
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Verdict {
@@ -127,20 +203,22 @@ pub(crate) struct Guard {
 }
 
 /// Owner-qualified guards on the unguarded shell dereferences.
-pub(crate) const GUARDS: &[Guard] = &[
-    Guard {
-        site: 0x0325_DF1F,
-        function: 0x0325_6CB0,
-        window: "498b060fb7480c",
-        failure: "AV at 0325DF22: movzx ecx,[rax+0Ch] with rax = [shell+0] = 0",
-    },
-    Guard {
-        site: 0x0633_24DF,
-        function: 0x0632_F110,
-        window: "488b44d658488b5008",
-        failure: "AV at 063324E4: mov rdx,[rax+8] with rax = [shell+rdx*8+58h] = 0",
-    },
-];
+pub(crate) static GUARDS: std::sync::LazyLock<[Guard; 2]> = std::sync::LazyLock::new(|| {
+    [
+        Guard {
+            site: sv_core::sym!("Row180C08ReadersGuardsAnchor26") as u32,
+            function: sv_core::sym!("Row180C08ReadersGuards") as u32,
+            window: "498b060fb7480c",
+            failure: "AV at 0325DF22: movzx ecx,[rax+0Ch] with rax = [shell+0] = 0",
+        },
+        Guard {
+            site: sv_core::sym!("Row180C08ReadersGuardsAnchor27") as u32,
+            function: sv_core::sym!("RtTraceRecorderWindowsSite3") as u32,
+            window: "488b44d658488b5008",
+            failure: "AV at 063324E4: mov rdx,[rax+8] with rax = [shell+rdx*8+58h] = 0",
+        },
+    ]
+});
 
 pub(crate) fn guard_verdict(loaded: u64) -> Verdict {
     if loaded == 0 {
@@ -170,60 +248,62 @@ pub(crate) struct Block {
 
 /// Execution order inside `063263F0` after `06327FEC` (call sites; the ledger text is in
 /// `target/handoff-row180-c08-readers.md`).
-pub(crate) const ORDER: &[Block] = &[
-    Block {
-        va: 0x0632_7FEC,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_805C,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_80C1,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_8131,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_820B,
-        status: Status::Open,
-    },
-    Block {
-        va: 0x0632_8282,
-        status: Status::Open,
-    },
-    Block {
-        va: 0x0632_8351,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_838F,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_839F,
-        status: Status::StockCpu,
-    },
-    Block {
-        va: 0x0632_841C,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_8498,
-        status: Status::Native,
-    },
-    Block {
-        va: 0x0632_932A,
-        status: Status::Open,
-    },
-    Block {
-        va: 0x0632_94F8,
-        status: Status::ThisWork,
-    },
-];
+pub(crate) static ORDER: std::sync::LazyLock<[Block; 13]> = std::sync::LazyLock::new(|| {
+    [
+        Block {
+            va: sv_core::sym!("Row180C06c09CallsSite50") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersCallsSite2") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C06c09CallsSite51") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersCallsSite4") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C06c09CallsSite52") as u32,
+            status: Status::Open,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersSite06328282") as u32,
+            status: Status::Open,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersCallsSite6") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersCallsSite7") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersSite0632839F") as u32,
+            status: Status::StockCpu,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersCallsSite8") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersCallsSite9") as u32,
+            status: Status::Native,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08PostAnchorsAnchor12") as u32,
+            status: Status::Open,
+        },
+        Block {
+            va: sv_core::sym!("Row180C08ReadersTripleCallAnchor22") as u32,
+            status: Status::ThisWork,
+        },
+    ]
+});
 
 #[cfg(test)]
 mod tests {
@@ -251,12 +331,16 @@ mod tests {
         assert!(
             READERS
                 .iter()
-                .all(|r| matches!(r.cell, 0x0B3F_4600 | 0x0B3F_4610))
+                .all(|r| matches!(r.cell, cell if cell == sv_core::sym!("Row180C08ReaderCell") as u32 || cell == sv_core::sym!("Row180C08ReaderCell2") as u32))
         );
-        let cleared: Vec<u32> = [0x0092_1860, 0x0369_E590, 0x0633_3430]
-            .into_iter()
-            .filter(|f| READERS.iter().any(|r| r.function == *f))
-            .collect();
+        let cleared: Vec<u32> = [
+            sv_core::sym!("RtTraceRecorderWindowsSite7") as u32,
+            sv_core::sym!("Row180C08ReaderFunction5") as u32,
+            sv_core::sym!("RtTraceRecorderWindowsSite8") as u32,
+        ]
+        .into_iter()
+        .filter(|f| READERS.iter().any(|r| r.function == *f))
+        .collect();
         assert_eq!(
             cleared.len(),
             3,
@@ -266,7 +350,7 @@ mod tests {
 
     #[test]
     fn triple_recipe_is_self_consistent() {
-        let t = TRIPLE;
+        let t = &*TRIPLE;
         assert_eq!(
             u64::from(t.count) * u64::from(t.stride),
             u64::from(t.seed_size)
@@ -280,7 +364,7 @@ mod tests {
         assert_eq!(guard_verdict(0), Verdict::Trap);
         assert_eq!(guard_verdict(0x7FF6_0000_1000), Verdict::Replay);
         assert_eq!(GUARDS.len(), 2);
-        for g in GUARDS {
+        for g in GUARDS.iter() {
             assert!(g.window.len() / 2 >= 5, "a jmp rel32 must fit");
         }
     }

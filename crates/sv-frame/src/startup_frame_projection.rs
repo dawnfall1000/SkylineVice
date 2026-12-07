@@ -2,10 +2,21 @@
 
 use anyhow::{Result, ensure};
 
-const PUBLICATION: usize = 0x0e3e_03e0;
-const CALLBACK: usize = 0x0655_c590;
-const PARAMETERS: usize = 0x0c04_6140;
-const PHASE_MASKS: usize = 0x0c04_6a00;
+static PUBLICATION: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RetailCameraProjectionCallbackPublication") + 0x10000
+    });
+static CALLBACK: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("RetailFullReadyCameraProjectionCallback") + 0x10000
+});
+static PARAMETERS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("RetailCameraProjectionParameterRows") + 0x10000
+    });
+static PHASE_MASKS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("OutputSkylinevicePublishFrameConstantsImageOperand21") + 0x10000
+    });
 pub const NATIVE_PARAMETER_DIRTY: u64 = 1 << 40;
 
 /// A preflight for the byte-verified stock CPU-only activation. The caller
@@ -26,22 +37,22 @@ impl RegularProjectionActivation {
     /// The zero-selector regular route has parameter row zero and camera slot one.
     pub unsafe fn prepare(image: *const u8, tls: *const u8) -> Result<Option<Self>> {
         let word = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-        let callback = word(PUBLICATION);
+        let callback = word(*PUBLICATION);
         if callback == 0 {
             return Ok(None);
         }
         ensure!(
-            callback == image.wrapping_add(CALLBACK).addr(),
+            callback == image.wrapping_add(*CALLBACK).addr(),
             "unknown camera parameter publication"
         );
         ensure!(
             [
-                0x0a3f_9c98,
-                0x0a3f_9cc0,
-                0x0a3f_9cc8,
-                0x0a3f_9cd0,
-                0x0a3f_9cd8,
-                0x0a3f_9d68
+                sv_core::sym!("ArenaAttachGlobal934") + 0x10000,
+                sv_core::sym!("ThirdFinishWeakCell") + 0x10000,
+                sv_core::sym!("ArenaAttachGlobal1411") + 0x10000,
+                sv_core::sym!("FrameProjectionGlobal0A3E9CD0") + 0x10000,
+                sv_core::sym!("FrameProjectionGlobal0A3E9CD8") + 0x10000,
+                sv_core::sym!("FrameProjectionGlobal0A3E9D68") + 0x10000
             ]
             .into_iter()
             .all(|rva| word(rva) == 0),
@@ -84,8 +95,8 @@ impl RegularProjectionActivation {
     ) -> Result<RegularProjectionParameters> {
         ensure!(
             unsafe {
-                image.add(PUBLICATION).cast::<usize>().read_unaligned()
-                    == image.wrapping_add(CALLBACK).addr()
+                image.add(*PUBLICATION).cast::<usize>().read_unaligned()
+                    == image.wrapping_add(*CALLBACK).addr()
                     && tls.sub(0x10c1).read() == self.expected_initialized
                     && tls.sub(0x1190).cast::<u16>().read_unaligned() == self.expected_flags
             },
@@ -93,8 +104,11 @@ impl RegularProjectionActivation {
         );
         Ok(unsafe {
             RegularProjectionParameters {
-                bytes: image.add(PARAMETERS).cast::<[u8; 0x120]>().read_unaligned(),
-                phase_masks: image.add(PHASE_MASKS).cast::<[u32; 15]>().read_unaligned(),
+                bytes: image
+                    .add(*PARAMETERS)
+                    .cast::<[u8; 0x120]>()
+                    .read_unaligned(),
+                phase_masks: image.add(*PHASE_MASKS).cast::<[u32; 15]>().read_unaligned(),
             }
         })
     }
