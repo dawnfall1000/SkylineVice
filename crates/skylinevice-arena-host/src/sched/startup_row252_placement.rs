@@ -2440,7 +2440,11 @@ unsafe fn build(
                     if format_override.is_some() && residence == Residence::Prebound {
                         // A borrowed image cannot be retrofitted with a format list. Even
                         // for the same VkFormat, don't relabel its existing view's swizzle.
-                        if mapped.format != format {
+                        // The keyed owner publishes the formats of its image's format list
+                        // (`KeyedImageInfo::reinterpret_formats`, SAMPLED views only).
+                        let owner_lists = keyed.get(&guest.backing).is_some_and(|info| info.views_as(mapped.format))
+                            && guest.role != ViewRole::Storage;
+                        if mapped.format != format && !owner_lists {
                             return Err(allocation(format!(
                                 "{key:?}: prebound owner did not publish the requested {:?} view", mapped.format
                             )));

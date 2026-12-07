@@ -4,7 +4,7 @@ use sv_core::startup_guard_log::effect_bridge;
 use sv_core::startup_guard_log::effect_bridge_result;
 use sv_vkcore::vk_device::with_startup_device;
 use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
-use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
+use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc, TransientStorageView};
 use sv_vkcore::vk_targets::StartupClear;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
@@ -500,6 +500,12 @@ unsafe fn inspect_color_rebuilds(
     Ok(())
 }
 
+/// Half-pair root and its optional storage view; the view drops first.
+struct HalfPairLease {
+    storage: Option<TransientStorageView>,
+    target: SceneAttachment,
+}
+
 /// Realize the half-resolution pair following the stock CPU registration and
 /// publication at ELF 0x04236C35 or 0x04236C74.
 ///
@@ -552,8 +558,17 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
                 && unsafe { clear.read_unaligned() } == [0; 4],
             "scene transient half-pair recipe changed"
         );
+        // The backing's own usage word (+0x0E) says whether the engine writes this
+        // resource as storage (0x80); the stock planner then requests storage views
+        // of it (row 252 refused them "prebound image lacks STORAGE").
+        let engine_usage: u16 = unsafe { read(backing as *const u8, 0x0e) };
+        ensure!(
+            engine_usage & 0x20 != 0 && engine_usage & !0xa8 == 0,
+            "scene transient half-pair backing usage {engine_usage:#x} is outside the lowered set"
+        );
+        let storage = engine_usage & 0x80 != 0;
         let target = with_startup_device(|instance, physical, device| unsafe {
-            SceneAttachment::create(
+            let target = SceneAttachment::create(
                 instance,
                 physical,
                 device,
@@ -567,13 +582,14 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
                     mip_levels: 1,
                     options: 0,
                     option_byte: 3,
-                    usage_flags: 0x28,
+                    usage_flags: if storage { 0xa8 } else { 0x28 },
                     clear: StartupClear::Color([0.0; 4]),
                 },
-            )
+            )?;
+            let storage = storage.then(|| target.create_transient_storage_view()).transpose()?;
+            Ok(Arc::new(HalfPairLease { storage, target }))
         })?;
-        let target = Arc::new(target);
-        let binding = target.binding();
+        let binding = target.target.binding();
         let handle = *binding.image;
         let view = *binding.view;
         unsafe {
@@ -585,7 +601,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
                 handle,
                 TransientViews {
                     sampled: Some(view),
-                    storage: None,
+                    storage: target.storage.as_ref().map(TransientStorageView::handle),
                     attachment: Some(view),
                 },
                 target,
