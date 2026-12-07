@@ -29,11 +29,11 @@ members = [
     "crates/sv-rt",
     "crates/sv-shader",
     "crates/sv-stream-bridge",
+    "crates/ps5-shader-input",
 ]
 exclude = [
     "crates/skylinevice-bvh-convert",
     "crates/overlay-fixture",
-    "crates/ps5-shader-input",
     "crates/ps5-wave-lowering",
     "crates/sdk-fingerprints",
     "crates/sdk-index",

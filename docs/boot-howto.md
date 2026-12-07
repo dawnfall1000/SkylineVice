@@ -4,11 +4,13 @@ Boot scripts live under `tools/boot/` (a parallel worker is moving the remaining
 
 ## Order of work
 
-1. Offline attach and gates (no boot): `NO_BOOT=1 bash <stage>/cycle.sh <label>` runs build, attach, audit and loader gates and ends with `gates passed, boot skipped`. Inspect `cycles/<label>/{head.txt,audit.log,loader.log}` for the exact SHA, zero byte mismatches and no unresolved armed imports. `NO_BOOT` exits before `map_gate`; run `tools/census/map_gate.py` separately.
+1. Offline attach and gates (no boot): `bash tools/boot/stage-gate.sh [--stage <dir>] --label <name>` (stage default `target/stage`; `CARGO_TARGET_DIR` default `D:/SkylineVice/target/wk-r57`, override via env; `LLVM_READOBJ`, `STOCK_PE`, `ELF` also overridable). It touches the crate sources (shared target dir, identical path-crate hashes across worktrees), builds the arena DLL, runs `attach_ps5_arena.py` against the stock PE, `tools/boot/stage_audit.py` (traces every `app_retarget` row with its owner, checks ELF stock bytes and staged-PE bytes), `llvm-readobj` and `tools/boot/check_loader.py <stage>`. It ends with `gates passed, boot skipped`; logs are in `<stage>/cycles/<label>/{head.txt,audit.log,loader.log,<label>-app-windows.tsv,<label>-owners.tsv}`. Expected on the current build: 3970 retarget rows, 0 ELF stock-byte mismatches, 0 staged-PE mismatches, 903 arena imports, 958 DLL exports, `unresolved armed: []`. Run `tools/census/map_gate.py` separately.
 2. Menu boot: `pwsh -NoProfile -File tools/boot/r53-w1-boot.ps1 -Worktree <tree> -Stage <stage> -ProfilesDir <profiles> -Prefix <label> -Only menu`. The `menu` profile composes the cold1 reads with menu fragments `a1,a3,a4,a8,a10,n5` (`tools/boot/r56-menu-*.json`, `r53_w1_profiles.py`, verifier `r53_w1_verify.py`). `-PrepareOnly` generates and loader-verifies the profiles without booting. The script refuses to start while a `retail.exe` or `cdb.exe` runs.
 3. Watchdog in a second shell: `py -3.12 -B tools/boot/boot_watchdog.py --batch <label>-menu --stall 75 --kill`. It binds to the real title process, not the preflight. Omit `--kill` for discovery boots.
 4. Discovery boot: add `SKYLINEVICE_NULL_SINK=1` (and optionally `SKYLINEVICE_AGC_SINK=<tsv>`) to the environment. See [discovery boots](discovery-boots.md).
 5. Coverage boot for indirect-target resolution: `tools/boot/coverage-capture.ps1` then `coverage_resolve.py`.
+
+Verify a finished boot log with `py -3.12 -B tools/boot/verify_startup_return.py <log>` (exit 0 only when the startup group drained after row189 success, before any skip/stop).
 
 Boot once per integrated batch. Workers do not run boots or tests.
 
