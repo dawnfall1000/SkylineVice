@@ -238,6 +238,7 @@ from installers.ui.attach_ps5_sf_material import SF_CHILD_MATERIAL, install_sf_m
 from installers.ui.attach_ps5_sf_surface_fill import SF_SURFACE_FILL, install_sf_surface_fill
 from installers.ui.attach_ps5_ui_cache_publish import EXPORT as UI_CACHE_PUBLISH_EXPORT, install_ui_cache_publish
 from installers.ui.attach_ps5_sf_hal_init import EXPORT as SF_HAL_INIT_EXPORT, install_sf_hal_init
+from installers.ui.attach_ps5_sf_hal_draw import EXPORTS as SF_HAL_DRAW_EXPORTS, install_sf_hal_draw
 from installers.post.attach_ps5_transient_transition import (
     A9_AA_EXPORTS as TRANSIENT_A9_AA,
     EXPORTS as TRANSIENT_TRANSITION,
@@ -719,6 +720,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (scheduler_mode.EXPORT,)
         + bink_frames.EXPORTS  # r77 stock codec completion and native movie passes; append only
         + (SF_HAL_INIT_EXPORT,)  # r78 Scaleform HAL init + ring frontier log; append only
+        + SF_HAL_DRAW_EXPORTS  # r78 Scaleform prepared-batch draw (null console context); append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -5137,6 +5139,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     # its material owner is the 01A23A60 cut above.
     install_sf_surface_fill(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # r78: the null-context windows of 01A1FFA0 (after reader_deferred byte-checks 01A21269).
+    install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r57 terrain page pass: 0091F1A0's six 00933580 calls publish rows/constants (ptr, size, stride).
     install_terrain_cpu_binds(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_weathering_tiled_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
@@ -5248,7 +5252,8 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         (pe_sym("ArenaAttachAnchor1294"), bytes.fromhex("488b1593bcdb08")),
         (pe_sym("ArenaAttachAnchor1295"), bytes.fromhex("488b0557000e09")),  # additional tile backing
         (pe_sym("ArenaAttachAnchor1296"), bytes.fromhex("488b05c4ff0d09")),
-        (pe_sym("SelectActiveSchedulerCleanupRoots"), bytes.fromhex("488b3da2e1d305")),  # active scheduler cleanup
+        # r78: 0524F80F (HAL-initialised scheduler arm) is admitted by the scheduler
+        # validator (begin_frame_admission, ui/startup_sf_hal_init.rs) and runs stock.
         (pe_sym("BindRetailRegularSelectedColor"), bytes.fromhex("e8c5f00a00")),  # regular renderer legacy binding
         (pe_sym("FinishRetailRegularFrameAfterNullTarget"), bytes.fromhex("e8840d8e00")),  # same finish on null selected target
         (pe_sym("ReadRetailAnimImgFilterFirstSemanticForBind"), bytes.fromhex("0fb70d4b571105")),  # legacy AnimImgFilter semantic binding

@@ -16,7 +16,7 @@ CALLS = (
     (sym("DispatchRetailUiPreparedPrimitiveDraw"), 'e8d8bf5001', sym("DrawRetailUiPreparedPrimitiveBatches"), '49833f00418b442414'),
     (sym("BindRetailUiMaterialFromOrdinarySelector"), 'e870340000', sym("ApplyRetailUiMaterialSelection"), '4c89ad18ffffff'),
     (sym("PrepareRetailUiTextureBinding"), 'e829280000', sym("SfPublishSitesSite8"), '410fb6cf498b4628'),
-    (sym("SubmitRetailUiIndexedBatch"), 'e8b5cc66fe', sym("RendererDrawIndexed"), '4d8bbe18210100'),
+    # r78: 01A21276 SubmitRetailUiIndexedBatch is owned (and byte-checked) by attach_ps5_sf_hal_draw.
 )
 ANCHORS = {
     sym("ReaderDrawsAnchorsAnchor15"): '498b44f440',  # selected slot read, not the reader's patch window

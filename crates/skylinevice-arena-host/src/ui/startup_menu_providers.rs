@@ -71,13 +71,13 @@ static IM_EFFECT_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEarlyImEffectOwner"));
 static IM_TECHNIQUE_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEarlyImDefaultPosCpvTechnique"));
-const COLOR_TABLE: usize = 0x0E38_9002;
-const COLOR_RECORD: usize = 0x44;
-const DEPTH_TABLE: usize = 0x0E38_5E9A;
-const DEPTH_RECORD: usize = 0x18;
-const RASTER_TABLE: usize = 0x0E38_4CFC;
-const RASTER_RECORD: usize = 0x10;
-const POOL_IDS: usize = 0x200;
+pub(crate) const COLOR_TABLE: usize = 0x0E38_9002;
+pub(crate) const COLOR_RECORD: usize = 0x44;
+pub(crate) const DEPTH_TABLE: usize = 0x0E38_5E9A;
+pub(crate) const DEPTH_RECORD: usize = 0x18;
+pub(crate) const RASTER_TABLE: usize = 0x0E38_4CFC;
+pub(crate) const RASTER_RECORD: usize = 0x10;
+pub(crate) const POOL_IDS: usize = 0x200;
 /// HAL effect cache (`01A239E2`) and the effect rows of the two Scaleform materials.
 pub(crate) const HAL_EFFECTS: usize = 0x1230;
 const SF_SOLID_ROW: usize = 7;
@@ -652,7 +652,7 @@ fn tech_batch_params(state: &State, tech: crate::startup_ui_material::MenuTechni
     tech.batch_index_params(&state.readiness)
 }
 
-fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlendAttachmentState> {
+pub(crate) fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlendAttachmentState> {
     let [enable, src, dst, op, src_a, dst_a, op_a, mask] = slot;
     ensure!(enable <= 1 && (context_mask | mask) <= 15, "invalid menu blend enable or write mask");
     let state = vk::PipelineColorBlendAttachmentState::default()
@@ -700,7 +700,7 @@ fn blend_state(slot: [u8; 8], context_mask: u8) -> Result<vk::PipelineColorBlend
         .alpha_blend_op(operation(op_a)?))
 }
 
-fn depth_stencil_state(
+pub(crate) fn depth_stencil_state(
     k: [u8; 24],
     depth: vk::Format,
     stencil_reference: u32,
@@ -742,7 +742,7 @@ fn depth_stencil_state(
     Ok(state)
 }
 
-fn raster_cull(key: [u8; 16]) -> Result<vk::CullModeFlags> {
+pub(crate) fn raster_cull(key: [u8; 16]) -> Result<vk::CullModeFlags> {
     match key {
         [3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0] => Ok(vk::CullModeFlags::NONE),
         [3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0] => Ok(vk::CullModeFlags::BACK),
@@ -839,7 +839,7 @@ fn topology(primitive: u8, kind: Kind) -> Result<vk::PrimitiveTopology> {
     })
 }
 
-fn depth_aspects(format: vk::Format) -> (vk::Format, vk::Format) {
+pub(crate) fn depth_aspects(format: vk::Format) -> (vk::Format, vk::Format) {
     use vk::Format as F;
     match format {
         F::UNDEFINED => (F::UNDEFINED, F::UNDEFINED),

@@ -1816,7 +1816,9 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_temp_acquire(
     surface: *const u8,
 ) -> u32 {
     effect_bridge_result("acquire temporary UI target", || {
-        if renderer.is_null() || unsafe { word::<usize>(renderer, 0x258) } != 0 {
+        // r78: `+0x258` is the CPU MatrixState of an initialised HAL; only a
+        // live console context (`+0x9BA0`) keeps the stock-only acquire.
+        if renderer.is_null() || unsafe { word::<usize>(renderer, 0x9ba0) } != 0 {
             return Ok(0);
         }
         let Some(surface) = NonZeroUsize::new(surface.addr()) else {
@@ -1894,7 +1896,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_temp_begin(
             "temporary begin flags {flags:#x}"
         );
         ensure!(
-            unsafe { word::<usize>(renderer, 0x258) } == 0,
+            unsafe { word::<usize>(renderer, 0x9ba0) } == 0,
             "begin with a legacy context"
         );
         let surface = NonZeroUsize::new(surface.addr()).context("null temporary surface")?;
@@ -2024,7 +2026,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_restore_draw(
     IMAGE.store(image.addr(), std::sync::atomic::Ordering::Relaxed);
     effect_bridge_result("restore temporary UI target", || {
         ensure!(
-            unsafe { word::<usize>(renderer, 0x258) } == 0,
+            unsafe { word::<usize>(renderer, 0x9ba0) } == 0,
             "typed restore with a legacy context"
         );
         let provider = provider().context("restore draw state has no native owner")?;

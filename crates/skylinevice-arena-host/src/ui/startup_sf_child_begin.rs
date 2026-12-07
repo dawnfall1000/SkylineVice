@@ -195,7 +195,7 @@ unsafe fn chain(image: usize, begin_rbp: usize) -> Result<(usize, usize, usize)>
 
 unsafe fn check_hal(image: usize, hal: usize) -> Result<u32> {
     ensure!(
-        unsafe { read::<usize>(hal + 0x258) } == 0 && unsafe { read::<usize>(hal + 0x9ba0) } == 0,
+        unsafe { read::<usize>(hal + 0x9ba0) } == 0,
         "child begin with a legacy context"
     );
     let vt: usize = unsafe { read(hal) };

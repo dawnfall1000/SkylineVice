@@ -302,6 +302,208 @@ pub unsafe extern "sysv64" fn skylinevice_sf_hal_init(image: usize, op: u32, obj
     }
 }
 
+// ---------------------------------------------------------------- r78 BeginFrame admission
+//
+// `0524F7B0` (render callback `0113C928`, stock probe ui_frame_fn) takes its
+// "HAL initialised" arm when `[AF8D9F8]+0x5C` bit 0 is set (base InitHAL
+// `02F38221`). That arm (`0524F80F..0524F8B3`, then rejoins `0524F90B`):
+//   1. `022969B0` drains the two deferred-release queues `[AF8D9B8]`/`[AF8D9C0]`
+//      (each pending item: `[[obj]+0x10](obj, ...)` then release `00504A80`);
+//   2. HAL::BeginFrame `01A1E700` on `[AF8D9F0]` and `[AF8D9F8]` (returns
+//      `0524F833`/`0524F83F`): notify list `HAL+0x148` (event 4), vslot +118
+//      getter, `bt [HAL+5C],0xD`, `or [HAL+5C],2` at `01A1E7A7`, render-target
+//      kill list `[HAL+240]`, glyph cache creation `038B4550` through the
+//      texture manager `[HAL+248]` (first frame; textures through
+//      `01A1ABD4 -> 01A1B2F9`, texfamily lane), mesh-owner registration at
+//      `[HAL+FD0]+9BC0` (mesh vslot +40 byte getter), `[HAL+FF0]` frame cursor,
+//      mesh vslot +20 (`000012D0`), vslot +D0 -> `HAL+9DD0` vslot +18
+//      (`0050A620`, CPU frame-pending release ring);
+//   3. the movie capture loop over `[AF8DA08]` (`[AF8DA04]` entries) into
+//      `SubmitRetailUiMovieCaptureToRenderer 018E4A50` -> `00512B40` from a
+//      parent the ordered UI owners do not admit.
+// Every console-touching step of 2 is already owned (texture creation: texfamily;
+// texture uploads in the texture manager's event-4 handler `01A1A710 ->
+// 01A1A740 -> 01A1B580`: ui_texture map/unmap). The admission below proves the
+// live objects are exactly the mapped classes and refuses, naming the object,
+// anything else: unknown notify handlers, a non-empty render-target kill list,
+// pending deferred-release items and movie captures (no native owner yet).
+
+/// Title identities of the BeginFrame arm (live = image + ELF VA + 0x10000).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FrameIds {
+    pub hal_vptr: usize,
+    pub mesh_vptr: usize,
+    pub pending_vptr: usize,
+    pub manager_vptr: usize,
+    pub forwarder: usize,
+    pub init_only: usize,
+    pub reset_only: usize,
+    pub manager_begin: usize,
+    pub slot118: usize,
+    pub slot_d0: usize,
+    pub null_ret: usize,
+    pub owner_flag: usize,
+    pub pending_begin: usize,
+}
+
+/// Live globals the arm reads.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FrameRoots {
+    pub hals: [usize; 2],
+    pub queues: [usize; 2],
+    pub captures: u32,
+}
+
+const HAL_NOTIFY_HEAD: usize = 0x148;
+const HAL_NOTIFY_FIRST: usize = 0x158;
+const HAL_KILL_LIST: usize = 0x240;
+const HAL_MANAGER: usize = 0x248;
+const HAL_MESH_OWNER: usize = 0xFD0;
+const HAL_FRAME_CURSOR: usize = 0xFF0;
+const HAL_PENDING: usize = 0x9DD0;
+const NOTIFY_LIMIT: usize = 64;
+
+fn dword(guest: &impl Guest, address: usize) -> Result<u32> {
+    Ok(guest.word(address)? as u32)
+}
+
+/// One HAL root of `01A1E700`.
+pub(crate) fn check_begin_frame_hal(guest: &impl Guest, ids: FrameIds, hal: usize) -> Result<()> {
+    ensure!(hal % 8 == 0 && hal >= 0x10000, "Scaleform HAL root {hal:#x} is not an object");
+    let vptr = guest.word(hal)?;
+    ensure!(vptr == ids.hal_vptr, "HAL root {hal:#x} has vptr {vptr:#x}, not the PS5 HAL A3E60E0");
+    ensure!(
+        guest.word(vptr + 0x118)? == ids.slot118 && guest.word(vptr + 0xD0)? == ids.slot_d0,
+        "HAL {hal:#x} vslots +118/+D0 are not the mapped getters"
+    );
+    ensure!(guest.word(hal + HAL_CONTEXT)? == 0, "HAL {hal:#x} has a console context; BeginFrame is stock-console only");
+    let mesh = guest.word(hal + HAL_MESH_CACHE)?;
+    ensure!(
+        mesh == ids.mesh_vptr && guest.word(mesh + 0x20)? == ids.null_ret && guest.word(mesh + 0x40)? == ids.owner_flag,
+        "HAL {hal:#x} mesh cache class {mesh:#x} is not the mapped A3E5500"
+    );
+    let pending = guest.word(hal + HAL_PENDING)?;
+    ensure!(
+        pending == ids.pending_vptr && guest.word(pending + 0x18)? == ids.pending_begin,
+        "HAL {hal:#x} frame-pending object +9DD0 has class {pending:#x}, not A3E5720"
+    );
+    let owner = guest.word(hal + HAL_MESH_OWNER)?;
+    ensure!(
+        owner != 0 && guest.word(owner)? == ids.hal_vptr && guest.word(owner + HAL_MESH_CACHE)? == ids.mesh_vptr,
+        "HAL {hal:#x} mesh owner [+FD0] {owner:#x} is not a PS5 HAL"
+    );
+    ensure!(guest.word(hal + HAL_FRAME_CURSOR)? != 0, "HAL {hal:#x} has no frame cursor [+FF0]");
+    ensure!(guest.word(hal + HAL_MANAGER)? != 0, "HAL {hal:#x} has no texture manager [+248]");
+    let kill = guest.word(hal + HAL_KILL_LIST)?;
+    ensure!(kill != 0, "HAL {hal:#x} has no render-target kill list [+240]");
+    let first = guest.word(kill + 0x48)?;
+    ensure!(
+        first == kill + 0x38,
+        "HAL {hal:#x} render-target kill list {kill:#x} is not empty (first {first:#x}): its releases have no mapped owner"
+    );
+    let head = hal + HAL_NOTIFY_HEAD;
+    let mut node = guest.word(hal + HAL_NOTIFY_FIRST)?;
+    for _ in 0..NOTIFY_LIMIT {
+        if node == head {
+            return Ok(());
+        }
+        ensure!(node != 0, "HAL {hal:#x} notify list is broken");
+        let node_vptr = guest.word(node)?;
+        let handler = guest.word(node_vptr + 0x10)?;
+        if handler == ids.forwarder {
+            // 01A1E783: event 4 goes to (node-0x18) vslot +0x70.
+            let owner = node - 0x18;
+            let class = guest.word(owner)?;
+            let target = guest.word(class + 0x70)?;
+            ensure!(
+                class == ids.manager_vptr && target == ids.manager_begin,
+                "HAL {hal:#x} notify node {node:#x}: owner {owner:#x} class {class:#x} BeginFrame {target:#x} is not the mapped texture manager"
+            );
+        } else if handler != ids.init_only && handler != ids.reset_only {
+            bail!("HAL {hal:#x} notify node {node:#x} (vptr {node_vptr:#x}) handler {handler:#x} has no mapped BeginFrame event");
+        }
+        node = guest.word(node + 0x10)?;
+    }
+    bail!("HAL {hal:#x} notify list longer than {NOTIFY_LIMIT}")
+}
+
+/// The whole arm (`0524F80F..0524F8B3`).
+pub(crate) fn check_begin_frame(guest: &impl Guest, ids: FrameIds, roots: FrameRoots) -> Result<()> {
+    ensure!(roots.hals[1] != 0, "HAL-initialised arm without its cleanup root");
+    for (index, queue) in roots.queues.into_iter().enumerate() {
+        ensure!(queue != 0, "deferred-release queue {index} is null (0524F80F would fault)");
+        let read = dword(guest, queue + 0x14)?;
+        let write = dword(guest, queue + 0x18)?;
+        if read != write {
+            let size = dword(guest, queue + 0x10)?;
+            let slot = (read & size.wrapping_sub(1)) as usize;
+            let item = guest.word(guest.word(queue + 0x28)? + 8 * slot)?;
+            let object = if item != 0 { guest.word(item)? } else { 0 };
+            let handler = if object != 0 { guest.word(guest.word(object)? + 0x10)? } else { 0 };
+            bail!(
+                "deferred-release queue {index} has pending items ({read}..{write}); first object {object:#x} handler {handler:#x} has no mapped owner"
+            );
+        }
+    }
+    // 0524F827: stock calls BeginFrame on [AF8D9F0] without a null test.
+    ensure!(roots.hals[0] != 0, "primary HAL root AF8D9F0 is null (01A1E71F would fault)");
+    for hal in roots.hals {
+        check_begin_frame_hal(guest, ids, hal)?;
+    }
+    ensure!(
+        roots.captures == 0,
+        "{} movie captures queued at AF8DA08: 018E4A50 from 0524FC5x has no admitted ordered parent",
+        roots.captures
+    );
+    Ok(())
+}
+
+fn frame_ids(image: usize) -> FrameIds {
+    const PE: usize = 0x10000;
+    let at = |elf: usize| image + elf + PE;
+    FrameIds {
+        hal_vptr: at(sv_core::sym!("RetailFrameCleanupVtableA")),
+        mesh_vptr: at(sv_core::sym!("RetailScaleformHalMeshCacheVtable")),
+        pending_vptr: at(sv_core::sym!("SfHalFramePendingVtable")),
+        manager_vptr: at(sv_core::sym!("SfHalTextureManagerVtable")),
+        forwarder: at(sv_core::sym!("SfHalNotifyForwarder")),
+        init_only: at(sv_core::sym!("SfHalNotifyInitOnly")),
+        reset_only: at(sv_core::sym!("SfHalNotifyResetOnly")),
+        manager_begin: at(sv_core::sym!("SfHalTextureManagerBeginFrame")),
+        slot118: at(sv_core::sym!("UiContextAdmitNoWorkDrawSite124")),
+        slot_d0: at(sv_core::sym!("UiContextAdmitNoWorkDrawSite125")),
+        null_ret: at(sv_core::sym!("SfHalNullVirtualRet")),
+        owner_flag: at(sv_core::sym!("SfHalMeshCacheOwnerFlag")),
+        pending_begin: at(sv_core::sym!("SfHalFramePendingBeginFrame")),
+    }
+}
+
+/// Scheduler validator term for `[AF8D9F8]+0x5C & 1` (startup_output.rs).
+/// Refusals are logged synchronously before the caller traps.
+pub(crate) fn begin_frame_admission(image: usize) -> Result<()> {
+    const PE: usize = 0x10000;
+    let word = |elf: usize| unsafe { ((image + elf + PE) as *const usize).read_unaligned() };
+    let roots = FrameRoots {
+        hals: [word(sv_core::sym!("RetailFrameSchedulerPrimaryHal")), word(sv_core::sym!("RetailFrameSchedulerCleanupRoot"))],
+        queues: [word(sv_core::sym!("RetailFrameSchedulerCommandQueueA")), word(sv_core::sym!("RetailFrameSchedulerCommandQueueB"))],
+        captures: word(sv_core::sym!("RetailFrameSchedulerMovieCaptureCount")) as u32,
+    };
+    let result = check_begin_frame(&Raw, frame_ids(image), roots);
+    static ADMITTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    match &result {
+        Ok(()) => {
+            if !ADMITTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                log(&format!(
+                    "SkylineVice sf-hal: BeginFrame arm 0524F80F admitted for HALs {:#x}/{:#x} (null console context, mapped notify/mesh/pending classes)",
+                    roots.hals[0], roots.hals[1]
+                ));
+            }
+        }
+        Err(error) => log(&format!("SkylineVice sf-hal: BeginFrame arm 0524F80F refused: {error:#}")),
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -378,4 +580,111 @@ mod tests {
         sites.dedup();
         assert_eq!(sites.len(), 10);
     }
+
+    const FIDS: FrameIds = FrameIds {
+        hal_vptr: 0x7000_A3E6_00E0,
+        mesh_vptr: 0x7000_A3E5_5500,
+        pending_vptr: 0x7000_A3E5_5720,
+        manager_vptr: 0x7000_A3E5_59A8,
+        forwarder: 0x7000_02F3_8040,
+        init_only: 0x7000_02F3_8330,
+        reset_only: 0x7000_02F3_8300,
+        manager_begin: 0x7000_01A1_A710,
+        slot118: 0x7000_01A1_E6E0,
+        slot_d0: 0x7000_01A1_E6F0,
+        null_ret: 0x7000_0000_12D0,
+        owner_flag: 0x7000_01A1_D7E0,
+        pending_begin: 0x7000_0050_A620,
+    };
+    const HAL2: usize = 0x2_1000_0000;
+    const Q0: usize = 0x5_0000_0000;
+    const Q1: usize = 0x5_0000_1000;
+
+    /// Two HALs as InitHAL leaves them natively (stock-probed stock layout):
+    /// the texture manager's notify node (+18, forwarder class) and a
+    /// mesh-cache init-only node on the list, empty kill lists and queues.
+    fn frame_world() -> Mem {
+        let mut m = HashMap::new();
+        let class = |m: &mut HashMap<usize, usize>| {
+            m.insert(FIDS.hal_vptr + 0x118, FIDS.slot118);
+            m.insert(FIDS.hal_vptr + 0xD0, FIDS.slot_d0);
+            m.insert(FIDS.mesh_vptr + 0x20, FIDS.null_ret);
+            m.insert(FIDS.mesh_vptr + 0x40, FIDS.owner_flag);
+            m.insert(FIDS.pending_vptr + 0x18, FIDS.pending_begin);
+            m.insert(FIDS.manager_vptr + 0x70, FIDS.manager_begin);
+            m.insert(0x7000_A3E5_58B8 + 0x10, FIDS.forwarder);
+            m.insert(0x7000_A3E5_5858 + 0x10, FIDS.init_only);
+        };
+        class(&mut m);
+        for (n, hal) in [HAL, HAL2].into_iter().enumerate() {
+            let manager = 0x3_0000_0000 + n * 0x10_0000;
+            let kill = 0x4_0000_0000 + n * 0x1000;
+            let other = 0x3_8000_0000 + n * 0x1000;
+            m.insert(hal, FIDS.hal_vptr);
+            m.insert(hal + HAL_MESH_CACHE, FIDS.mesh_vptr);
+            m.insert(hal + HAL_PENDING, FIDS.pending_vptr);
+            m.insert(hal + HAL_MESH_OWNER, hal);
+            m.insert(hal + HAL_FRAME_CURSOR, hal + 0x5000);
+            m.insert(hal + HAL_MANAGER, manager);
+            m.insert(hal + HAL_KILL_LIST, kill);
+            m.insert(kill + 0x48, kill + 0x38);
+            m.insert(manager, FIDS.manager_vptr);
+            m.insert(manager + 0x18, 0x7000_A3E5_58B8);
+            m.insert(other, 0x7000_A3E5_5858);
+            // notify list: head -> manager node -> other -> head
+            m.insert(hal + HAL_NOTIFY_FIRST, manager + 0x18);
+            m.insert(manager + 0x18 + 0x10, other);
+            m.insert(other + 0x10, hal + HAL_NOTIFY_HEAD);
+        }
+        for q in [Q0, Q1] {
+            m.insert(q + 0x10, 64);
+            m.insert(q + 0x14, 7);
+            m.insert(q + 0x18, 7);
+        }
+        Mem(m)
+    }
+
+    fn roots() -> FrameRoots {
+        FrameRoots { hals: [HAL, HAL2], queues: [Q0, Q1], captures: 0 }
+    }
+
+    #[test]
+    fn begin_frame_arm_admits_the_mapped_native_hals() {
+        check_begin_frame(&frame_world(), FIDS, roots()).unwrap();
+    }
+
+    #[test]
+    fn begin_frame_arm_refuses_each_unmapped_piece_by_name() {
+        let refuse = |m: Mem, r: FrameRoots, needle: &str| {
+            let e = format!("{:#}", check_begin_frame(&m, FIDS, r).unwrap_err());
+            assert!(e.contains(needle), "{e}");
+        };
+        let mut m = frame_world();
+        m.0.insert(HAL2 + HAL_CONTEXT, 0x1004d7d200);
+        refuse(m, roots(), "console context");
+        let mut m = frame_world();
+        m.0.insert(0x3_8000_1000, 0x7000_DEAD_0000);
+        m.0.insert(0x7000_DEAD_0010, 0x7000_0BAD_F00D);
+        refuse(m, roots(), "handler 0x70000badf00d");
+        let mut m = frame_world();
+        m.0.insert(0x3_0000_0000, 0x7000_1111_0000);
+        refuse(m, roots(), "not the mapped texture manager");
+        let mut m = frame_world();
+        m.0.insert(0x4_0000_0000 + 0x48, 0x9_0000_0000);
+        refuse(m, roots(), "kill list");
+        let mut m = frame_world();
+        m.0.insert(Q1 + 0x18, 8);
+        m.0.insert(Q1 + 0x28, 0x6_0000_0000);
+        m.0.insert(0x6_0000_0000 + 8 * 7, 0x6_1000_0000);
+        m.0.insert(0x6_1000_0000, 0x6_2000_0000);
+        m.0.insert(0x6_2000_0000, 0x7000_AAAA_0000);
+        m.0.insert(0x7000_AAAA_0010, 0x7000_BBBB_0000);
+        refuse(m, roots(), "queue 1 has pending items (7..8)");
+        refuse(frame_world(), FrameRoots { captures: 2, ..roots() }, "2 movie captures");
+        refuse(frame_world(), FrameRoots { hals: [0, HAL2], ..roots() }, "AF8D9F0 is null");
+        let mut m = frame_world();
+        m.0.insert(HAL + HAL_PENDING, 0x7000_0000_0001);
+        refuse(m, roots(), "+9DD0");
+    }
+
 }

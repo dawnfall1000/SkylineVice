@@ -50,10 +50,13 @@ RESTORE = 2
 # distinct: its +258/+2A0 input and surface draw are still guarded.
 TARGET_REJOIN = sym("UiContextTargetRejoin")
 RING_PROLOGUE = "554889e541574156"
+# r78: the gates key on the console context [HAL+9BA0]. [HAL+258] is the
+# CPU MatrixState that the now-successful InitHAL (02F38090) allocates; it
+# no longer selects the stock-only path.
 CALLS = (
-    (sym("UiContextCallsAnchor19"), "e8300e0000", sym("ProcessRetailUiOrderedPrimitiveRing"), 0x258, RING),
+    (sym("UiContextCallsAnchor19"), "e8300e0000", sym("ProcessRetailUiOrderedPrimitiveRing"), 0x9BA0, RING),
     (sym("UiContextCallsAnchor21"), "e825e9ffff", sym("UiContextCallsSite22"), 0x9BA0, TARGET),
-    (sym("UiContextCallsAnchor23"), "e8bed5ffff", sym("UiContextCallsSite24"), 0x258, RESTORE),
+    (sym("UiContextCallsAnchor23"), "e8bed5ffff", sym("UiContextCallsSite24"), 0x9BA0, RESTORE),
 )
 RETURN = (sym("UiContextReturnAnchor8"), "488d65d85b")  # normal post-cookie epilogue, before RBP is popped
 SURFACE_DRAW = (sym("UiContextSurfaceDrawAnchor9"), "41ff9130020000")
@@ -130,7 +133,7 @@ def build_temp_begin(base, begin_iat):
     """Null-context arm of 0050C0F0 (flags 8): replaces 0050CB8E..0050CC3B."""
     va, original = TEMP_BEGIN_SITE
     t = _Thunk(base, va + SHIFT, original, {"begin": begin_iat})
-    t.emit("4883bb5802000000")
+    t.emit("4883bba09b000000")  # r78: live console context [rbx+9BA0]: stock
     t.rel("0f85", "stock")
     t.rel("488d05", TEMP_BEGIN_RETURN + SHIFT)
     t.emit("48394508")  # cmp [rbp+8],rax: only the 00514E8A call
@@ -145,12 +148,20 @@ def build_temp_begin(base, begin_iat):
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
+    # r78: an initialised HAL has its MatrixState at [rbx+258]; the window
+    # 0050CB8E..0050CC3B is then pure CPU on it (034668A0 SetLegacyCtxTransform
+    # writes MatrixState +120..+1FC, 0050CC20/0050CC34 its +1BC/+280, 0050CC26
+    # HAL+118C) and runs stock after the native begin.
+    t.emit("4883bb5802000000")
+    t.rel("0f85", "matrix_state")
     # 0050CBC1..: r9d/r8/r10 reload, then the CPU store of 0050CC26.
     t.emit("448b8d3cffffff")
     t.emit("4c8b8528ffffff")
     t.emit(_move("r10", "r13"))
     t.emit("808b8c11000001")
     t.rel("e9", TEMP_BEGIN_REJOIN + SHIFT)
+    t.at("matrix_state")
+    t.replay(8, 12)  # mov rdi,[rbx+258]; call 034668A0; resume 0050CB9A
     t.at("stock")
     t.restore()
     t.replay(8, 12)  # mov rdi,[rbx+258] then the relative call 034668A0
@@ -161,7 +172,7 @@ def build_restore_pop(base, pop_iat):
     """00510DE9: with a null ctx skip the ctx restore block, keep the CPU pop."""
     va, original = RESTORE_POP_SITE
     t = _Thunk(base, va + SHIFT, original, {"pop": pop_iat})
-    t.emit("4883bb5802000000")
+    t.emit("4883bba09b000000")  # r78: live console context [rbx+9BA0]: stock
     t.rel("0f85", "stock")
     t.emit(_move("rsi", "rbx"))
     t.image()
@@ -169,7 +180,13 @@ def build_restore_pop(base, pop_iat):
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
+    # r78: with a MatrixState ([rbx+258], InitHAL) the block 00510DE9..0051122D
+    # is CPU-only on it (no +9BA0 read, no call): run it stock.
+    t.emit("4883bb5802000000")
+    t.rel("0f85", "stock_block")
     t.rel("e9", RESTORE_POP_REJOIN + SHIFT)
+    t.at("stock_block")
+    t.replay()
     t.at("stock")
     t.restore()
     t.replay()
@@ -306,18 +323,35 @@ LEGACY_FRONTIERS = (
 # Keep the ordinary CPU queue and preparation; stop at the first unserved
 # draw or alternative dispatch. For short indirect calls check/replay the preceding
 # setup bytes, preserving the exact original *call* and its return address.
+# r78 (HAL live): narrowed to the routes the static map does not serve.
+# Served and therefore no longer frontiers (census/r78-sfhal-map.tsv):
+#   00513FC3 call 01A1FFA0: its console windows have the null-context owner
+#            attach_ps5_sf_hal_draw.py (ui/startup_sf_hal_draw.rs);
+#   00513F5E / 00514010 transform pushes 00514430 / 005141F0: CPU only
+#            (MatrixState [HAL+258] rows and the HAL+190/+1D8 stacks);
+#   00514075 emit vcall and 005140D0 prepare vcall: admitted only for the
+#            complex-mesh item methods (RING_VCALLS below).
 RING_FRONTIERS = (
-    (sym("UiContextRingFrontiersAnchor37"), "498b3f488b55d0", None, None),  # retry prepare vcall
-    (sym("DispatchRetailUiPreparedPrimitiveDraw"), "e8d8bf5001", sym("DrawRetailUiPreparedPrimitiveBatches"), None),  # nonempty draw, not safe to enter material publication
-    (sym("UiContextRingFrontiersAnchor40"), "e8cd040000", sym("UiContextRingFrontiersSite41"), None),  # 64-byte state stack, NOT temporary-target creation
-    (sym("UiContextRingFrontiersAnchor42"), "e8db010000", sym("UiContextRingFrontiersSite43"), None),  # transform record
-    (sym("UiContextRingFrontiersAnchor44"), "488b55d04889f7", None, None),  # arbitrary draw vcall
+    (sym("UiContextRingFrontiersAnchor37"), "498b3f488b55d0", None, None),  # retry prepare vcall (cache full, wait=1)
     (sym("UiContextRingFrontiersAnchor45"), "e8ed3a9c08", sym("UiContextRingFrontiersSite46"), None),  # full/grow drains
-    (sym("UiContextRingFrontiersAnchor47"), "488b55d083e101", None, None),  # arbitrary prepare vcall
     (sym("UiContextRingFrontiersAnchor48"), "488bbbd80f0000", None, 0xFD8),  # nonnull auxiliary callback
     (sym("UiContextRingFrontiersAnchor49"), "488bbbe00f0000", None, 0xFE0),
     (sym("UiContextRingFrontiersAnchor50"), "498b4c240889c0", None, None),  # follow-up draw vcall
 )
+# (site, original, admitted RAX targets): the complex-mesh ring item.
+# Emit (vptr +18): 01A1FD90 / 08F0A490 tail-jump to 01A1FDF0, which calls 01A1FFA0.
+# Prepare (vptr +10): 005162B0 / 08F0A360, the complex-mesh prepare (guard
+# [item+2C]==0) that fills the mesh cache through 02FE2440 (ui cache mirror op 7).
+RING_VCALLS = (
+    (sym("UiContextRingFrontiersAnchor44"), "488b55d04889f7",
+     (sym("SfHalComplexEmitDispatch"), sym("SfHalComplexEmitDispatchAlt"))),
+    (sym("UiContextRingFrontiersAnchor47"), "488b55d083e101",
+     (sym("SfHalAlternatePrepare"), sym("SfHalAlternatePrepareAlt"))),
+)
+# The two ordered callers of the ring: 00512F1B (return 00512F20) and the
+# explicit-state dispatch 00514190 (005141C6, return 005141CB) reached from
+# 00512F40 inside the same 00512B40 frame.
+RING_CALLER_RETURNS = (sym("UiContextBuildFrontierSite128"), sym("SfHalExplicitRingReturn"))
 
 
 # This incoming edge also reaches the stock no-work epilogue. Verify the
@@ -369,8 +403,8 @@ def build_child_viewport(base, op, iat):
     t.rel("488d05", sym("UiContextBuildChildViewportSite122") + SHIFT)
     t.emit("48394508")                     # [RBP+8] is producer caller
     t.rel("0f85", "stock")
-    t.emit("4883bb5802000000")              # HAL+258 is not the command context
-    t.rel("0f85", "stock")
+    # r78: HAL+258 is the CPU MatrixState (InitHAL 02F38090); only a live
+    # console context +9BA0 keeps the stock-only path.
     t.emit("4883bba09b000000")
     t.rel("0f85", "stock")
     # (image, HAL, selected child record, producer RBP, op)
@@ -381,13 +415,60 @@ def build_child_viewport(base, op, iat):
     t.emit("83f801")
     t.rel("0f85", "reject")
     t.restore()
+    # r78: with a MatrixState the original CPU work runs after the native
+    # record: op 0 the MatrixState window 00514850..00514A74 (no +9BA0 read,
+    # no call), op 1 the stock 00514F10 whose console tail 00515217 has its
+    # own null-context cut (CHILD_VIEWPORT_TAIL).
+    t.emit("4883bb5802000000")
+    t.rel("0f85", "matrix_state")
     t.resume(rejoin)
+    t.at("matrix_state")
+    if op == 0:
+        t.replay()
+    else:
+        _exact_call(t, sym("UiContextBuildChildViewportSite123"))
     t.at("stock")
     t.restore()
     if op == 0:
         t.replay()
     else:
         _exact_call(t, sym("UiContextBuildChildViewportSite123"))
+    return t
+
+
+# r78: 00515217 `mov rax,[rdi+9BA0]` in UpdateRetailViewportMatrices 00514F10:
+# the console viewport compare/store (ctx+121E8..). The CPU part above it
+# computed the integer viewport [rbp-0x30] (x, y, w, h as f32) and the depth
+# lanes [rbp-0x20]. With a null context the bridge (op 2) checks them against
+# the native child publication and the thunk resumes at the cookie epilogue
+# 00515247. Only the op-1 edge (return 00514B57) is admitted.
+CHILD_VIEWPORT_TAIL = (sym("SfHalViewportMatricesContextLoad"), "488b87a09b0000",
+                       sym("SfHalViewportMatricesEpilogue"), sym("UiContextChildViewportAnchorsAnchor78"))
+
+
+def build_child_viewport_tail(base, iat):
+    va, original, epilogue, op1_return = CHILD_VIEWPORT_TAIL
+    t = _Thunk(base, va + SHIFT, original, {"viewport": iat})
+    t.emit("4883bfa09b000000")              # live console context: stock
+    t.rel("0f85", "stock")
+    t.rel("488d05", op1_return + SHIFT)
+    t.emit("48394508")                      # [rbp+8]: the 00514B52 call only
+    t.rel("0f85", "reject")
+    # (image, HAL = RDI, child record = [[rbp]-0x70], producer RBP = [rbp], op 2, tail RBP in R9)
+    t.emit("4889fe")                        # mov rsi,rdi
+    t.emit("488b4d00")                      # mov rcx,[rbp]
+    t.emit("488b5190")                      # mov rdx,[rcx-0x70]
+    t.emit(b"\x41\xb8" + struct.pack("<I", 2))
+    t.emit(_move("r9", "rbp"))
+    t.image()
+    t.call("viewport")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(epilogue)
+    t.at("stock")
+    t.restore()
+    t.replay()
     return t
 
 
@@ -598,18 +679,50 @@ def _log_frontier(t, va):
     t.rel("e9", "reject")
 
 
+def _ring_scope(t):
+    """r78: a live console context [HAL+9BA0] and any caller other than the two
+    ordered ring callers replay stock; the admitted callers fall through to
+    the frontier checks below."""
+    t.emit("4883bba09b000000")
+    t.rel("0f85", "stock")
+    for ret in RING_CALLER_RETURNS:
+        t.rel("488d05", ret + SHIFT)
+        t.emit("48394508")
+        t.rel("0f84", f"caller_{ret:x}")
+    t.rel("e9", "stock")
+    for ret in RING_CALLER_RETURNS:
+        t.at(f"caller_{ret:x}")
+    # fall through: admitted caller
+
+
+def build_ring_vcall(base, row, *, log_iat=None):
+    """r78: admit an indirect ring call only for the mapped item methods."""
+    va, original, targets = row
+    t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
+    _ring_scope(t)
+    # The thunk prologue clobbered RAX: read the guest's from the GPR spill
+    # (r11, r10, r9, r8, rdi, rsi, rdx, rcx, rax).
+    t.emit("4c8b9c2400020000")                            # mov r11,[rsp+0x200]
+    t.emit("498b4340")                                    # mov rax,[r11+0x40]
+    for target in targets:
+        t.rel("488d0d", target + SHIFT)                   # lea rcx,[target]
+        t.emit("4839c8")                                  # cmp rax,rcx
+        t.rel("0f84", "stock")
+    t.rel("e9", "reject")
+    t.at("stock")
+    t.restore()
+    t.replay()
+    if log_iat is not None:
+        _log_frontier(t, va)
+    return t
+
+
 def build_frontier(base, row, *, ring=False, log_iat=None):
     va, original, a, b = row
     t = _Thunk(base, va + SHIFT, original, {} if log_iat is None else {"frontier_log": log_iat})
     if ring:
         callee, optional_slot = a, b
-        t.rel("488d05", sym("UiContextBuildFrontierSite128") + SHIFT)
-        t.emit("48394508")
-        t.rel("0f85", "stock")
-        t.emit("4883bb5802000000")
-        t.rel("0f85", "stock")
-        if va == ORDERED_DRAW:
-            _admit_no_work_draw(t)
+        _ring_scope(t)
         if optional_slot is not None:
             t.emit(b"\x48\x83\xbb" + struct.pack("<I", optional_slot) + b"\x00")
             t.rel("0f84", "stock")
@@ -647,7 +760,7 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                    (sym("UiBatchesCallsAnchor30"), "e810150000"))
         if read_bytes is None:
             raise ValueError("live ordered ring requires original byte checks")
-        for va, hex_bytes in anchors + ORDERED_DRAW_EMPTY_ANCHORS + tuple((va, sig) for va, sig, _, _ in (*RING_FRONTIERS, VIEWPORT_DRAW)):
+        for va, hex_bytes in anchors + ORDERED_DRAW_EMPTY_ANCHORS + tuple((va, sig) for va, sig, _, _ in (*RING_FRONTIERS, VIEWPORT_DRAW)) + tuple((va, sig) for va, sig, _ in RING_VCALLS):
             value = bytes.fromhex(hex_bytes)
             if read_bytes(va + SHIFT, len(value)) != value:
                 raise ValueError(f"unexpected ordered ring bytes at ELF {va:08X}")
@@ -687,6 +800,11 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             scene_code.extend(t.finish())
             app_retarget(t.site, row[1], t.base, b"\xe9")
     if live_ring:
+        for row in RING_VCALLS:
+            t = build_ring_vcall(scene_code_rva + len(scene_code), row,
+                                 log_iat=export_iat_rva(frontier_log) if frontier_log else None)
+            scene_code.extend(t.finish())
+            app_retarget(t.site, row[1], t.base, b"\xe9")
         t = build_viewport_draw_frontier(scene_code_rva + len(scene_code), export_iat_rva(END_DRAW))
         scene_code.extend(t.finish())
         app_retarget(t.site, VIEWPORT_DRAW[1], t.base, b"\xe9")
@@ -695,6 +813,9 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             t = build_child_viewport(scene_code_rva + len(scene_code), op, iat)
             scene_code.extend(t.finish())
             app_retarget(t.site, raw, t.base, b"\xe9")
+        t = build_child_viewport_tail(scene_code_rva + len(scene_code), iat)
+        scene_code.extend(t.finish())
+        app_retarget(t.site, CHILD_VIEWPORT_TAIL[1], t.base, b"\xe9")
         iat = export_iat_rva(CHILD_BEGIN)
         for op, (_, raw, _, _) in enumerate(CHILD_BEGIN_SITES):
             t = build_child_begin(scene_code_rva + len(scene_code), op, iat)

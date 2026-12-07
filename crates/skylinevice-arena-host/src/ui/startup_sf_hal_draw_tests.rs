@@ -1,0 +1,511 @@
+//! Real-device fixtures of the 01A1FFA0 native draw (`native_draw`).
+//!
+//! Both menu pairs of the stock capture (`svtrace-stock2/cap-001-flip3000`) are
+//! taken from the mounted FXDB by their stage identities, not by name:
+//! * `scaleform_shaders_base2` VS 0-102 (`VBatchVertexEAlpha`, capture
+//!   f2f6af20bb917844) + PS 1-119 (`FVertexEAlpha`, 44dbed3fe69fc2b4);
+//! * VS 0-106 (`VBatchVertexCxformEAlpha`, 86f7ddcb5cce2701) + PS 1-127
+//!   (`FVertexCxformEAlpha`, dd676f6833d36e5b).
+//!
+//! (The capture shader binaries equal the code bytes of those SGA programs.)
+//! Each pass is lowered by sv-shader, joined with its FXDB link
+//! (`link_graphics_pass`: user-data layout and pass-table keys) by the shared
+//! binder, and drawn through `native_draw` + `record_in_scope` on the real
+//! device with the stock capture's fixed state: R8G8B8A8_UNORM target, blend
+//! SRC_ALPHA/ONE_MINUS_SRC_ALPHA (alpha ONE/ONE_MINUS_SRC_ALPHA), no
+//! depth/stencil, no cull, Y-flipped viewport, the stride-16 Scaleform batch
+//! layout (colour RGBA8 @0, factor RGBA8 @4, position RG32F @8; declaration
+//! words as `0252B410` packs them, `startup_menu_vertex_decl`), UINT16 indices,
+//! and the VS uniform rows as the pass-table F span (`00090520`).
+//!
+//! When `SKYLINEVICE_SF_BATCH_DUMP` names a stock probe capture of
+//! `svtrace-sf5.probes` (events.jsonl + images/), the first menu batch is
+//! replayed from its dumped bytes and compared with the stock image.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::{Context, Result, ensure};
+use ash::vk;
+
+use super::*;
+use crate::startup_effect_db::{MountedMember, decode_mode_zero};
+use crate::startup_effect_readiness::{EffectReadiness, PassReadiness, StageId};
+use crate::startup_reader_chokes::{Lease, Recording};
+use crate::startup_regular_pass::AttachmentAccess;
+use super::super::{record_load_scope, rendering_attachment, reuse_attachment};
+
+const EFFECT: &str = "scaleform_shaders_base2";
+/// Stock capture blend slot 0 in the colour interner encoding (`blend_state`).
+const STOCK_BLEND: [u8; 8] = [1, 5, 6, 1, 2, 6, 1, 0xf];
+const NO_DEPTH: [u8; 24] = [0; 24];
+const NO_CULL: [u8; 16] = [3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0];
+
+fn fixture_fxdb() -> Option<std::path::PathBuf> {
+    std::env::var_os("SKYLINEVICE_UI_FIXTURE_FXDB").map(Into::into).or_else(|| {
+        let default = std::path::PathBuf::from("D:/SkylineVice/target/ps5-fxdb-mounted-input.bin");
+        default.exists().then_some(default)
+    })
+}
+
+fn readiness(path: &std::path::Path) -> Result<EffectReadiness> {
+    let bytes = std::fs::read(path)?;
+    let name = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
+    let catalog = decode_mode_zero(
+        MountedMember { expected_path: name, opened_path: name, logical_len: bytes.len(), extended_stages: false },
+        bytes.into(),
+    )?;
+    Ok(EffectReadiness::build_for_effect(Arc::new(catalog), false, EFFECT)?)
+}
+
+/// `0252B410`: `usage | index << 3 | fmt << 7 | offset << 13 | semantic << 26`.
+fn decl_word(semantic: u32, format: u32, offset: u32) -> u32 {
+    (semantic << 26) | (format << 7) | (offset << 13)
+}
+
+/// The 0x1005/0x100e batch layout: semantic 24 RGBA8 @0, 25 RGBA8 @4, 0 RG32F @8.
+fn batch_declaration() -> menu::vertex_decl::Declaration {
+    menu::vertex_decl::Declaration {
+        flags: 1,
+        words: vec![decl_word(24, 0x1c, 0), decl_word(25, 0x1c, 4), decl_word(0, 0x10, 8)],
+    }
+}
+
+/// (technique, variation, pass) of the pass linking `vertex` + `fragment`.
+fn find_pass<'a>(ready: &'a EffectReadiness, vertex: u32, fragment: u32) -> Result<(usize, usize, &'a PassReadiness)> {
+    let entry = ready.effect(EFFECT).context("no scaleform_shaders_base2")?;
+    for technique in &entry.techniques {
+        for variation in 0..technique.passes.len() {
+            let pass = entry.pass(technique.ordinal, variation).context("pass")?;
+            if let PassStages::Graphics { vertex: v, fragment: Some(f), .. } = &pass.stages
+                && *v == (StageId { family: 0, ordinal: vertex })
+                && *f == (StageId { family: 1, ordinal: fragment })
+            {
+                return Ok((technique.ordinal, variation, pass));
+            }
+        }
+    }
+    anyhow::bail!("{EFFECT}: no pass links VS 0-{vertex} with PS 1-{fragment}")
+}
+
+struct Gpu {
+    instance: ash::Instance,
+    device: Option<ash::Device>,
+    objects: Vec<Box<dyn FnOnce(&ash::Device)>>,
+}
+
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        unsafe {
+            if let Some(device) = &self.device {
+                let _ = device.device_wait_idle();
+                for destroy in self.objects.drain(..).rev() {
+                    destroy(device);
+                }
+                device.destroy_device(None);
+            }
+            self.instance.destroy_instance(None);
+        }
+    }
+}
+
+/// One batch to draw: vertex bytes (stride 16), UINT16 indices, the VS F span.
+struct Replay {
+    vertices: Vec<u8>,
+    indices: Vec<u16>,
+    rows: Vec<u8>,
+    prior: [u8; 4],
+}
+
+/// Draw `replay` through the lowered pass and `native_draw`; returns the W x H target.
+fn draw_batch(ready: &EffectReadiness, vertex: u32, fragment: u32, replay: &Replay, w: u32, h: u32) -> Result<Vec<[u8; 4]>> {
+    let (technique, variation, pass) = find_pass(ready, vertex, fragment)?;
+    let entry = ready.effect(EFFECT).context("effect")?;
+    let mut ids = HashMap::new();
+    let link = crate::startup_native_pass_slots::link_graphics_pass(ready, entry, EFFECT, pass.ordinal, &mut |class, hash| {
+        let next = ids.len() as u16 + 1;
+        *ids.entry((class, hash)).or_insert(next)
+    })?;
+    let user = binder::PassUserData::from_link_bytes(link.user)?;
+    let slots = link.keys();
+    let mut route: SvRoute<DrawKey> = SvRoute::from_pass(ready, EFFECT, technique, variation, &pass.stages, Default::default())?;
+    // The F span the VS reads (stage 0); the PS has no uniforms (stock psend -1).
+    let programs: Vec<_> = route.stages.iter().map(binder::LoweredStage::program).collect();
+    let plan = binder::plan(&user, &slots, &programs)?;
+    let f_slots: Vec<_> = plan
+        .bindings
+        .iter()
+        .filter_map(|b| b.slot.filter(|k| k.table == Table::F).map(|k| (k, b.stages)))
+        .collect();
+    // One F span, read by the VS only (the PS has no uniforms: stock psend -1).
+    ensure!(
+        f_slots.len() == 1 && f_slots[0].1 == vk::ShaderStageFlags::VERTEX,
+        "{vertex}/{fragment}: F slots {f_slots:?}"
+    );
+    let f_slots: Vec<_> = f_slots.into_iter().map(|(k, _)| k).collect();
+    let constants = HashMap::from([((0u8, f_slots[0].slot), Arc::new(replay.rows.clone()))]);
+    eprintln!(
+        "sf-hal fixture: {EFFECT} technique {technique} variation {variation} (VS 0-{vertex} PS 1-{fragment}), F slot {:?}, {} rows bytes",
+        f_slots[0],
+        replay.rows.len()
+    );
+    unsafe {
+        let entry = ash::Entry::load()?;
+        let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+        let mut gpu = Gpu { instance: entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)?, device: None, objects: Vec::new() };
+        let instance = gpu.instance.clone();
+        let (physical, family) = instance
+            .enumerate_physical_devices()?
+            .into_iter()
+            .find_map(|p| {
+                instance
+                    .get_physical_device_queue_family_properties(p)
+                    .iter()
+                    .position(|q| q.queue_flags.contains(vk::QueueFlags::GRAPHICS))
+                    .map(|family| (p, family as u32))
+            })
+            .context("no Vulkan graphics device")?;
+        let mem = instance.get_physical_device_memory_properties(physical);
+        let mut features13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
+        let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
+        gpu.device = Some(instance.create_device(physical, &vk::DeviceCreateInfo::default().queue_create_infos(&queues).push_next(&mut features13), None)?);
+        let device = gpu.device.clone().unwrap();
+        let choose = |req: vk::MemoryRequirements, flags: vk::MemoryPropertyFlags| -> Result<vk::DeviceMemory> {
+            let index = (0..mem.memory_type_count)
+                .find(|&i| req.memory_type_bits & (1 << i) != 0 && mem.memory_types[i as usize].property_flags.contains(flags))
+                .context("fixture memory type unavailable")?;
+            Ok(device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(index), None)?)
+        };
+        let objects = std::cell::RefCell::new(Vec::<Box<dyn FnOnce(&ash::Device)>>::new());
+        let host_buffer = |bytes: &[u8], usage: vk::BufferUsageFlags| -> Result<(vk::Buffer, vk::DeviceMemory)> {
+            let size = bytes.len().max(4) as u64;
+            let buffer = device.create_buffer(&vk::BufferCreateInfo::default().size(size).usage(usage), None)?;
+            let memory = choose(device.get_buffer_memory_requirements(buffer), vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT)?;
+            device.bind_buffer_memory(buffer, memory, 0)?;
+            if !bytes.is_empty() {
+                let mapped = device.map_memory(memory, 0, size, vk::MemoryMapFlags::empty())?;
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), mapped.cast::<u8>(), bytes.len());
+                device.unmap_memory(memory);
+            }
+            objects.borrow_mut().push(Box::new(move |d: &ash::Device| {
+                d.destroy_buffer(buffer, None);
+                d.free_memory(memory, None);
+            }));
+            Ok((buffer, memory))
+        };
+        let lease: Lease = Arc::new(());
+        let slice = |buffer| BufferSlice { buffer, offset: 0, range: vk::WHOLE_SIZE, lease: lease.clone() };
+        let (vb, _) = host_buffer(&replay.vertices, vk::BufferUsageFlags::VERTEX_BUFFER)?;
+        let index_bytes: Vec<u8> = replay.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+        let (ib, _) = host_buffer(&index_bytes, vk::BufferUsageFlags::INDEX_BUFFER)?;
+        let (readback, readback_memory) = host_buffer(&vec![0u8; (w * h * 4) as usize], vk::BufferUsageFlags::TRANSFER_DST)?;
+        let range = vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1);
+        let format = vk::Format::R8G8B8A8_UNORM; // stock RT fmt 10 / vk 37
+        let target = device.create_image(
+            &vk::ImageCreateInfo::default()
+                .image_type(vk::ImageType::TYPE_2D)
+                .format(format)
+                .extent(vk::Extent3D { width: w, height: h, depth: 1 })
+                .mip_levels(1)
+                .array_layers(1)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC),
+            None,
+        )?;
+        let target_memory = choose(device.get_image_memory_requirements(target), vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
+        device.bind_image_memory(target, target_memory, 0)?;
+        let view = device.create_image_view(&vk::ImageViewCreateInfo::default().image(target).view_type(vk::ImageViewType::TYPE_2D).format(format).subresource_range(range), None)?;
+        objects.borrow_mut().push(Box::new(move |d: &ash::Device| {
+            d.destroy_image_view(view, None);
+            d.destroy_image(target, None);
+            d.free_memory(target_memory, None);
+        }));
+
+        let extent = vk::Extent2D { width: w, height: h };
+        // Stock viewport {x 0, y H, w W, h -H, 0..1}; scissor full target.
+        let viewport = vk::Viewport { x: 0.0, y: h as f32, width: w as f32, height: -(h as f32), min_depth: 0.0, max_depth: 1.0 };
+        let scissor = vk::Rect2D { offset: vk::Offset2D::default(), extent };
+        let batch = Batch {
+            ids: (1, 0, 0, 4),
+            colour_slot: STOCK_BLEND,
+            depth_key: NO_DEPTH,
+            raster_key: NO_CULL,
+            context_mask: 0xf,
+            stencil_reference: 0,
+            declaration: batch_declaration(),
+            stride: 16,
+            color_format: format,
+            viewport,
+            scissor,
+            vertex: slice(vb),
+            index: slice(ib),
+            count: replay.indices.len() as u32,
+            first_index: 0,
+        };
+        let (draw, blend) = native_draw(&mut route, &device, ready, &pass.stages, &user, &slots, &batch, &constants, &mut |bytes| {
+            let (buffer, _) = host_buffer(bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER)?;
+            Ok(BufferSlice { buffer, offset: 0, range: bytes.len() as u64, lease: lease.clone() })
+        })?;
+        ensure!(blend.src_color_blend_factor == vk::BlendFactor::SRC_ALPHA && blend.dst_color_blend_factor == vk::BlendFactor::ONE_MINUS_SRC_ALPHA);
+
+        let mut commands = crate::startup_frame_commands::FrameCommands::new(&device, device.get_device_queue(family, 0), family)?;
+        let frame = commands.begin(8)?.context("fixture recording busy")?;
+        let cb = frame.command_buffer();
+        let color = AttachmentAccess {
+            layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+            stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
+            access: vk::AccessFlags2::COLOR_ATTACHMENT_READ | vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+        };
+        let undefined = AttachmentAccess { layout: vk::ImageLayout::UNDEFINED, stage: vk::PipelineStageFlags2::NONE, access: vk::AccessFlags2::NONE };
+        let area = vk::Rect2D::default().extent(extent);
+        let prior = replay.prior.map(|c| f32::from(c) / 255.0);
+        let init = [rendering_attachment(view, color.layout)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: prior } })];
+        record_load_scope(&device, cb, &[reuse_attachment(target, range, undefined, color)],
+            &vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&init), || Ok(()))?;
+        let mut retained: Vec<Lease> = vec![];
+        {
+            let mut rec = Recording {
+                device: &device,
+                command: cb,
+                frame: frame.key().generation(),
+                key: Some(frame.key()),
+                dynamic_rendering: true,
+                retain: &mut |lease| {
+                    retained.push(lease);
+                    Ok(())
+                },
+            };
+            draws::prepare_reads(&mut rec, 0x7b1d_0000_0000, &draw)?;
+            let attachment = [rendering_attachment(view, color.layout)];
+            record_load_scope(&device, cb, &[reuse_attachment(target, range, color, color)],
+                &vk::RenderingInfo::default().layer_count(1).render_area(area).color_attachments(&attachment),
+                || draws::record_in_scope(&mut rec, &draw))?;
+        }
+        commands.retain(frame.key(), Arc::new(retained))?;
+        let copy = AttachmentAccess { layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL, stage: vk::PipelineStageFlags2::COPY, access: vk::AccessFlags2::TRANSFER_READ };
+        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&[reuse_attachment(target, range, color, copy)]));
+        device.cmd_copy_image_to_buffer(cb, target, copy.layout, readback, &[vk::BufferImageCopy::default()
+            .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
+            .image_extent(vk::Extent3D { width: w, height: h, depth: 1 })]);
+        device.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&[vk::MemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::COPY)
+            .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::HOST)
+            .dst_access_mask(vk::AccessFlags2::HOST_READ)]));
+        let submitted = commands.submit(frame.key(), vk::SubmitInfo::default())?;
+        ensure!(commands.wait_complete(submitted, u64::MAX)?, "fixture GPU did not complete");
+        let mapped = device.map_memory(readback_memory, 0, u64::from(w * h * 4), vk::MemoryMapFlags::empty())?;
+        let pixels = std::slice::from_raw_parts(mapped.cast::<[u8; 4]>(), (w * h) as usize).to_vec();
+        device.unmap_memory(readback_memory);
+        drop(commands);
+        drop(draw);
+        let _ = route.retire_pipelines();
+        gpu.objects.extend(objects.into_inner());
+        Ok(pixels)
+    }
+}
+
+/// Asymmetric clip rectangle (x in [X0, X1], y in [Y0, Y1]) so a swapped
+/// position row would move the coverage.
+const X0: f32 = -0.5;
+const X1: f32 = 0.25;
+const Y0: f32 = -0.25;
+const Y1: f32 = 0.75;
+
+/// Two triangles covering the rectangle, one colour, factor (0, 0, batch 0, EAlpha).
+fn quad(color: [u8; 4], ealpha: u8) -> (Vec<u8>, Vec<u16>) {
+    let mut v = Vec::new();
+    for (x, y) in [(X0, Y0), (X0, Y1), (X1, Y0), (X1, Y1)] {
+        v.extend(color);
+        v.extend([0u8, 0, 0, ealpha]);
+        v.extend(x.to_le_bytes());
+        v.extend(y.to_le_bytes());
+    }
+    (v, vec![0, 1, 2, 2, 1, 3])
+}
+
+fn covered(x: u32, y: u32, w: u32) -> bool {
+    let cx = 2.0 * (x as f32 + 0.5) / w as f32 - 1.0;
+    let cy = 1.0 - 2.0 * (y as f32 + 0.5) / w as f32;
+    (X0..X1).contains(&cx) && (Y0..Y1).contains(&cy)
+}
+
+/// SRC_ALPHA / ONE_MINUS_SRC_ALPHA colour, ONE / ONE_MINUS_SRC_ALPHA alpha.
+fn blend(src: [f32; 4], dst: [u8; 4]) -> [u8; 4] {
+    let d = dst.map(|c| f32::from(c) / 255.0);
+    let a = src[3].clamp(0.0, 1.0);
+    let mut out = [0u8; 4];
+    for c in 0..3 {
+        out[c] = ((src[c].clamp(0.0, 1.0) * a + d[c] * (1.0 - a)) * 255.0).round() as u8;
+    }
+    out[3] = ((a + d[3] * (1.0 - a)) * 255.0).round().min(255.0) as u8;
+    out
+}
+
+fn compare(pixels: &[[u8; 4]], w: u32, inside: [u8; 4], outside: [u8; 4]) -> Result<u8> {
+    let mut worst = 0u8;
+    for y in 0..w {
+        for x in 0..w {
+            let want = if covered(x, y, w) { inside } else { outside };
+            let got = pixels[(y * w + x) as usize];
+            for c in 0..4 {
+                worst = worst.max(got[c].abs_diff(want[c]));
+            }
+            ensure!(got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2), "pixel ({x},{y}): got {got:?}, want {want:?}");
+        }
+    }
+    Ok(worst)
+}
+
+fn rows(values: &[[f32; 4]]) -> Vec<u8> {
+    values.iter().flatten().flat_map(|f| f.to_le_bytes()).collect()
+}
+
+/// VS 0-102 / PS 1-119 (VBatchVertexEAlpha / FVertexEAlpha). Rows per batch:
+/// 2 (index z*510 + 0.1 / + 1.1, literals at code +0x208 / +0x200): position
+/// x = dot(row0, (x, y, 0, 1)), y = dot(row1, ...). Output colour = vertex
+/// colour with alpha * factor.w (EAlpha), blended over the prior content.
+#[test]
+fn batch_vertex_ealpha_pair_draws_through_the_owner_on_the_real_device() -> Result<()> {
+    let Some(path) = fixture_fxdb() else {
+        eprintln!("sf-hal Vulkan fixture skipped: no mounted FXDB");
+        return Ok(());
+    };
+    let ready = readiness(&path)?;
+    let color = [200u8, 40, 90, 200];
+    let ealpha = 192u8;
+    let (vertices, indices) = quad(color, ealpha);
+    let replay = Replay { vertices, indices, rows: rows(&[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]]), prior: [20, 60, 100, 255] };
+    const W: u32 = 16;
+    let pixels = draw_batch(&ready, 102, 119, &replay, W, W)?;
+    let c = color.map(|v| f32::from(v) / 255.0);
+    let src = [c[0], c[1], c[2], c[3] * f32::from(ealpha) / 255.0];
+    let worst = compare(&pixels, W, blend(src, replay.prior), replay.prior)?;
+    eprintln!("sf-hal fixture VS 0-102/PS 1-119: {} pixels within {worst} of the reference", W * W);
+    Ok(())
+}
+
+/// VS 0-106 / PS 1-127 (VBatchVertexCxformEAlpha / FVertexCxformEAlpha). Rows per
+/// batch: 4 (index z*1020.04 + bias, literals at code +0x218 / +0x210 / +0x208 /
+/// +0x200 = 0.1 / 1.1 / 2.1 / 3.1): row 0 Cxform add, row 1 Cxform mul, rows 2/3
+/// position. Output colour = colour * mul + add, alpha * factor.w.
+#[test]
+fn batch_vertex_cxform_pair_draws_through_the_owner_on_the_real_device() -> Result<()> {
+    let Some(path) = fixture_fxdb() else {
+        eprintln!("sf-hal Vulkan fixture skipped: no mounted FXDB");
+        return Ok(());
+    };
+    let ready = readiness(&path)?;
+    let color = [200u8, 40, 90, 200];
+    let ealpha = 192u8;
+    let (vertices, indices) = quad(color, ealpha);
+    let add = [0.125f32, 0.25, 0.0, 0.0];
+    let mul = [0.5f32, 1.0, 0.75, 1.0];
+    let replay = Replay {
+        vertices,
+        indices,
+        rows: rows(&[add, mul, [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]]),
+        prior: [20, 60, 100, 255],
+    };
+    const W: u32 = 16;
+    let pixels = draw_batch(&ready, 106, 127, &replay, W, W)?;
+    let c = color.map(|v| f32::from(v) / 255.0);
+    let mut src = [0f32; 4];
+    for i in 0..4 {
+        src[i] = c[i] * mul[i] + add[i];
+    }
+    src[3] *= f32::from(ealpha) / 255.0;
+    let worst = compare(&pixels, W, blend(src, replay.prior), replay.prior)?;
+    eprintln!("sf-hal fixture VS 0-106/PS 1-127: {} pixels within {worst} of the reference", W * W);
+    Ok(())
+}
+
+/// Minimal field reader for one svtrace JSONL record (flat `"key": value` pairs).
+fn json_field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let at = line.find(&format!("\"{key}\":"))? + key.len() + 3;
+    let rest = line[at..].trim_start();
+    let end = rest.find([',', '}']).unwrap_or(rest.len());
+    Some(rest[..end].trim().trim_matches('"'))
+}
+
+fn png_rgba(path: &std::path::Path) -> Result<(u32, u32, Vec<[u8; 4]>)> {
+    let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path)?));
+    let mut reader = decoder.read_info()?;
+    let mut buf = vec![0; reader.output_buffer_size().context("png size")?];
+    let info = reader.next_frame(&mut buf)?;
+    ensure!(info.color_type == png::ColorType::Rgba && info.bit_depth == png::BitDepth::Eight, "{path:?} is not RGBA8");
+    let px = buf[..info.buffer_size()].chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect();
+    Ok((info.width, info.height, px))
+}
+
+/// Replays the first menu batch of a stock probe capture (`svtrace-sf5.probes`,
+/// probe `sf_batch_dump` at 01A21269) through `native_draw` and compares the
+/// target with the stock image after that draw. The prior content is the stock
+/// image after the previous draw into the same target.
+#[test]
+fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
+    let Some(capture) = std::env::var_os("SKYLINEVICE_SF_BATCH_DUMP").map(std::path::PathBuf::from) else {
+        eprintln!("sf-hal stock replay skipped: SKYLINEVICE_SF_BATCH_DUMP (stock svtrace-sf5 capture) not set");
+        return Ok(());
+    };
+    let Some(path) = fixture_fxdb() else { anyhow::bail!("stock replay needs the mounted FXDB") };
+    let ready = readiness(&path)?;
+    let events = std::fs::read_to_string(capture.join("events.jsonl"))?;
+    let dump = events
+        .lines()
+        .find(|l| l.contains("\"k\": \"probe\"") && l.contains("\"name\": \"sf_batch_dump\""))
+        .context("no sf_batch_dump probe record")?;
+    let value = |k: &str| -> Result<u64> {
+        let v = json_field(dump, k).with_context(|| format!("dump has no {k}"))?;
+        ensure!(v != "null", "dump value {k} unreadable");
+        Ok(v.parse()?)
+    };
+    let count = value("count")? as usize;
+    ensure!(value("stride")? == 16 && value("btype")? == 0, "first batch is not the stride-16 indexed batch");
+    let words: Vec<u32> = (0..3).map(|k| value(&format!("dw{k}")).map(|v| v as u32)).collect::<Result<_>>()?;
+    ensure!(words == batch_declaration().words, "stock declaration words {words:08x?} differ from the static 0252B410 layout");
+    let index_bytes: Vec<u8> = (0..15).map(|k| value(&format!("i{k}"))).collect::<Result<Vec<_>>>()?.iter().flat_map(|q| q.to_le_bytes()).collect();
+    let indices: Vec<u16> = index_bytes.chunks_exact(2).take(count).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    ensure!(indices.len() == count && indices.iter().all(|&i| i < 48), "dump holds {} of {count} indices / vertices beyond 48", indices.len());
+    let vertices: Vec<u8> = (0..96).map(|k| value(&format!("v{k}"))).collect::<Result<Vec<_>>>()?.iter().flat_map(|q| q.to_le_bytes()).collect();
+    let rows: Vec<u8> = (0..4).map(|k| value(&format!("c{k}"))).collect::<Result<Vec<_>>>()?.iter().flat_map(|q| q.to_le_bytes()).collect();
+    // The matching stock draw and its before/after images.
+    let draws: Vec<&str> = events.lines().filter(|l| l.contains("\"k\": \"gpu.draw\"")).collect();
+    let at = draws
+        .iter()
+        .position(|l| json_field(l, "count") == Some(&count.to_string()) && l.contains("f2f6af20bb917844"))
+        .context("no stock VS 0-102 draw with the dumped count")?;
+    let seq = |l: &str| json_field(l, "seq").unwrap_or("0").to_owned();
+    ensure!(at > 0, "the dumped draw has no previous draw image");
+    let (w, h, before) = png_rgba(&capture.join(format!("images/{}.png", seq(draws[at - 1]))))?;
+    let (w2, h2, after) = png_rgba(&capture.join(format!("images/{}.png", seq(draws[at]))))?;
+    ensure!((w, h) == (w2, h2), "image sizes differ");
+    // Prior content: replay into a target cleared to the before image is not
+    // possible with a clear colour; compare the changed pixels instead.
+    let replay = Replay { vertices, indices, rows, prior: [0, 0, 0, 0] };
+    let drawn = draw_batch(&ready, 102, 119, &replay, w, h)?;
+    let mut checked = 0usize;
+    let mut worst = 0u8;
+    for i in 0..(w * h) as usize {
+        if before[i] == after[i] && drawn[i] == [0, 0, 0, 0] {
+            continue;
+        }
+        // Over a transparent black prior, the stock result equals src*a over before;
+        // reconstruct stock src contribution from before/after where before is known.
+        let (b, a) = (before[i], after[i]);
+        let src_a = f32::from(drawn[i][3]) / 255.0;
+        let want: Vec<u8> = (0..3)
+            .map(|c| (f32::from(drawn[i][c]) + f32::from(b[c]) * (1.0 - src_a)).round().min(255.0) as u8)
+            .collect();
+        for c in 0..3 {
+            worst = worst.max(want[c].abs_diff(a[c]));
+        }
+        checked += 1;
+    }
+    ensure!(checked > 0, "stock draw changed no pixel");
+    ensure!(worst <= 3, "native replay differs from the stock image by {worst} over {checked} pixels");
+    eprintln!("sf-hal stock replay: draw {} ({count} indices), {checked} pixels within {worst} of the stock image", seq(draws[at]));
+    Ok(())
+}

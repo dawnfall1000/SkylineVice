@@ -35,7 +35,7 @@
 //!
 //! The draw consumer reads the identity with [`ordered_draw_material`], keyed
 //! by the `01A1FFA0` frame and its selected batch.
-use anyhow::{Context, Result, ensure};
+use anyhow::{bail, Context, Result, ensure};
 
 use super::child_begin::{self, BeginState};
 use super::{PARENT_RETURN_RVA, effect_bridge_result};
@@ -208,18 +208,43 @@ unsafe fn material_chain(image: usize, rbp: usize) -> Result<(usize, usize)> {
 }
 
 /// `01A1FFA0` frame -> ordered parent frame (`00512B40`, return `018E4B82`).
+///
+/// r78 (HAL live): the draw frame returns either to the ordinary ring draw
+/// (`00513FC3`, return `00513FC8`) or to the complex-mesh emit `01A1FDF0`
+/// (`01A1FE91`, return `01A1FE96`), whose own frame returns to the ring's item
+/// vcall (`0051407F`, return `00514081`; `01A1FD90`/`08F0A490` tail-jump).
+/// The ring frame returns to `00512F1B` (return `00512F20`) or to the
+/// explicit-state dispatch `00514190` (`005141C6`, return `005141CB`), whose
+/// frame returns to `00512F40` (return `00512F42`) in the same parent.
 unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
     ensure!(draw != 0, "missing ordered draw frame");
-    ensure!(
-        unsafe { read::<usize>(draw + 8) } == image + draw_return(),
-        "material draw is not the ordered ring draw 00513FC3 (end flush 005128DD is not admitted)"
-    );
-    let ring: usize = unsafe { read(draw) };
-    ensure!(
-        ring != 0 && unsafe { read::<usize>(ring + 8) } == image + ring_return(),
-        "ordered draw is outside the ordered ring 00512F1B"
-    );
-    let parent: usize = unsafe { read(ring) };
+    let draw_ret: usize = unsafe { read(draw + 8) };
+    let ring = if draw_ret == image + draw_return() {
+        unsafe { read::<usize>(draw) }
+    } else if draw_ret == image + PE + sv_core::sym!("SfHalComplexDrawReturn") {
+        let emit: usize = unsafe { read(draw) };
+        ensure!(
+            emit != 0 && unsafe { read::<usize>(emit + 8) } == image + PE + sv_core::sym!("SfHalComplexEmitReturn"),
+            "complex-mesh draw is outside the ring's item emit 0051407F"
+        );
+        unsafe { read::<usize>(emit) }
+    } else {
+        bail!("material draw is not the ordered ring draw 00513FC3 or the complex-mesh emit 01A1FE91");
+    };
+    ensure!(ring != 0, "missing ordered ring frame");
+    let ring_ret: usize = unsafe { read(ring + 8) };
+    let parent = if ring_ret == image + ring_return() {
+        unsafe { read::<usize>(ring) }
+    } else if ring_ret == image + PE + sv_core::sym!("SfHalExplicitRingReturn") {
+        let dispatch: usize = unsafe { read(ring) };
+        ensure!(
+            dispatch != 0 && unsafe { read::<usize>(dispatch + 8) } == image + PE + sv_core::sym!("SfHalNestedDispatchReturn"),
+            "explicit-state ring dispatch is outside the ordered parent's 00512F40"
+        );
+        unsafe { read::<usize>(dispatch) }
+    } else {
+        bail!("ordered draw is outside the ordered ring 00512F1B / 005141C6");
+    };
     ensure!(
         parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
         "ordered ring is outside the ordered parent"
@@ -242,7 +267,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_material(
     effect_bridge_result("ordered Scaleform child material", || {
         ensure!(image != 0 && hal != 0 && effect != 0, "missing Scaleform material identity");
         ensure!(
-            unsafe { read::<usize>(hal + 0x9ba0) } == 0 && unsafe { read::<usize>(hal + 0x258) } == 0,
+            unsafe { read::<usize>(hal + 0x9ba0) } == 0,
             "Scaleform material with a legacy context"
         );
         ensure!(
@@ -334,6 +359,11 @@ pub(crate) fn ordered_draw_material(image: usize, hal: usize, draw_rbp: usize) -
         );
         Ok(material)
     })
+}
+
+/// r78: the ordered parent frame of an admitted `01A1FFA0` frame.
+pub(crate) fn draw_parent(image: usize, draw_rbp: usize) -> Result<usize> {
+    unsafe { draw_chain(image, draw_rbp) }
 }
 
 /// Material identity of the solid surface fill in `fill_rbp` (an `08D05150`

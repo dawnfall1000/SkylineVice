@@ -332,11 +332,32 @@ def thunk_fixture():
             if optional_slot is not None:
                 word(receiver + optional_slot, 1)
             assert invoke(0, parent=0x00512F20) == (1, 0, 0)
+            # r78: the explicit-state ring caller 005141C6 is admitted the same way.
+            assert invoke(0, parent=ui.RING_CALLER_RETURNS[1]) == (1, 0, 0)
             # Unrelated caller replays the original setup or calls stock.
             assert invoke(0, parent=0) == (0, 0, base + link if callee is not None else 0)
+            # A live console context [HAL+9BA0] keeps the stock ring.
+            word(receiver + 0x9BA0, 1)
+            assert invoke(0, parent=0x00512F20) == (0, 0, base + link if callee is not None else 0)
+            word(receiver + 0x9BA0, 0)
             if optional_slot is not None:
                 word(receiver + optional_slot, 0)
                 assert invoke(0, parent=0x00512F20) == (0, 0, 0)
+
+        # r78: item vcalls are admitted only for the mapped complex-mesh methods.
+        for row in ui.RING_VCALLS:
+            va, sig, targets = row
+            put(code, ui.build_ring_vcall(code, row).finish())
+            link = va + ui.SHIFT + len(bytes.fromhex(sig))
+            put(link, rip(link, "e9", exit_))
+            for target in targets:
+                word(raxcell, base + target + ui.SHIFT)
+                got = invoke(0, parent=0x00512F20)
+                assert got == (0, 0, 0), (hex(target), got)
+            word(raxcell, base + 0x1234)
+            assert invoke(0, parent=0x00512F20) == (1, 0, 0)
+            assert invoke(0, parent=0) == (0, 0, 0)
+            word(raxcell, 0x69)
 
         for row in ui.LEGACY_FRONTIERS:
             va, sig, test_reg, callee = row
@@ -398,10 +419,16 @@ def thunk_fixture():
         assert word(receiver + 0x118C) & 0xFF == 1  # the CPU store of 0050CC26
         assert invoke(1, parent=0) == (1, 0, 0)  # unrelated caller: focused UD2 before any bridge call
         assert invoke(2, parent=ui.TEMP_BEGIN_RETURN) == (1, 1, 0)
-        word(receiver + 0x258, 1)  # legacy context: the replayed mov+call 034668A0
+        # r78: +0x258 is the CPU MatrixState of a live HAL; only a console context
+        # [HAL+9BA0] keeps the stock-only begin.
+        word(receiver + 0x258, 1)
+        got = invoke(1, parent=ui.TEMP_BEGIN_RETURN)
+        assert got[:2] == (0, 1), got
+        word(receiver + 0x258, 0)
+        word(receiver + 0x9BA0, 1)  # console context: the replayed mov+call 034668A0
         traps_, native_, stock_ret_ = invoke(1, parent=0)  # the replay is a real call from the thunk
         assert (traps_, native_) == (0, 0) and stock_ret_ != 0
-        word(receiver + 0x258, 0)
+        word(receiver + 0x9BA0, 0)
 
         # 00510DE9: skip only the ctx block of 00510D00, continue at the CPU part.
         site = ui.RESTORE_POP_SITE[0] + ui.SHIFT
@@ -411,9 +438,12 @@ def thunk_fixture():
         capture_link(ui.RESTORE_POP_REJOIN + ui.SHIFT)
         assert invoke(1) == (0, 1, 0) and [field("a0"), field("a1")] == [base, base + receiver]
         assert invoke(2) == (1, 1, 0)
-        word(receiver + 0x258, 1)
-        assert invoke(1) == (0, 0, 0)
+        word(receiver + 0x258, 1)  # r78: MatrixState of a live HAL: native pop, then the CPU block stock
+        assert invoke(1) == (0, 1, 0)
         word(receiver + 0x258, 0)
+        word(receiver + 0x9BA0, 1)  # console context: stock
+        assert invoke(1) == (0, 0, 0)
+        word(receiver + 0x9BA0, 0)
 
         # 00513778: block A is written to [RDX] by the bridge, then loaded into YMM0.
         site = ui.RESTORE_POSITION_SITE[0] + ui.SHIFT

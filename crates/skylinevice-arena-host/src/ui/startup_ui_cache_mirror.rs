@@ -303,6 +303,32 @@ pub(crate) unsafe fn withdraw_on_retire(image: usize, entry: usize) -> Result<()
     }
 }
 
+/// r78: the native Scaleform draw (`startup_sf_hal_draw`, null console
+/// context at `01A211E2`/`01A21269`). Makes both ranges of the drawn cache
+/// entry current at the draw point and returns the page buffers with their
+/// leases. A range written after its op-7 publication (the alternate prepare
+/// `005163F0` and the stock conversion share `02FE2440`) is copied again here;
+/// a page still leased by an in-flight recording gets a fresh buffer instead
+/// (`sync_range`), so the GPU never reads a range the CPU cache has reused.
+pub(crate) unsafe fn draw_entry(image: usize, entry: usize) -> Result<(Lease, vk::Buffer, Lease, vk::Buffer)> {
+    unsafe {
+        let e = read_entry(entry)?;
+        chokes::register_resolver(reader_resolver)?;
+        crate::vk_device::with_startup_device(|instance, physical, device| {
+            let memory = instance.get_physical_device_memory_properties(physical);
+            let mut pages = PAGES.lock().ok().context("UI cache mirror poisoned")?;
+            let pages = pages.get_or_insert_with(Default::default);
+            sync_range(device, &memory, pages, (image, e.vertex_record), e.vertex_base, e.vertex)?;
+            sync_range(device, &memory, pages, (image, e.index_record), e.index_base, e.index)?;
+            let vertex = pages.get(&(image, e.vertex_record)).context("UI vertex page vanished")?;
+            let index = pages.get(&(image, e.index_record)).context("UI index page vanished")?;
+            let (vl, vb): (Lease, _) = (vertex.mirror.clone(), vertex.mirror.handle);
+            let (il, ib): (Lease, _) = (index.mirror.clone(), index.mirror.handle);
+            Ok((vl, vb, il, ib))
+        })
+    }
+}
+
 /// Reader-choke resolver (registered by the first publication).
 pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBinding> {
     let pages = PAGES.lock().ok()?;

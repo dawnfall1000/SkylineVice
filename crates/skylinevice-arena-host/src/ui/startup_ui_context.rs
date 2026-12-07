@@ -58,6 +58,9 @@ mod child_begin;
 mod child_material;
 #[path = "startup_sf_surface_fill.rs"]
 mod surface_fill;
+// r78: console half of 01A1FFA0 with a null context (attach_ps5_sf_hal_draw.py).
+#[path = "startup_sf_hal_draw.rs"]
+mod sf_hal_draw;
 #[allow(unused_imports, reason = "the nonempty ordered draw owner reads the material identity")]
 pub(crate) use child_material::{SfChildMaterial, ordered_draw_material};
 // Registration entry points for the owner of the menu providers
@@ -328,7 +331,8 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_context_gate(
                 // 0051373D: null-context restore of the temporary target. The
                 // thunk then runs the stock 00510D00, whose ctx block (00510DE9)
                 // is skipped by the pop hook and whose CPU pop is stock.
-                ensure!(unsafe { receiver.add(0x258).cast::<usize>().read_unaligned() } == 0,
+                // r78: +258 is the CPU MatrixState; the console context is +9BA0.
+                ensure!(unsafe { receiver.add(0x9ba0).cast::<usize>().read_unaligned() } == 0,
                     "temporary restore gate with a legacy context");
                 restore::arm_restore(image, receiver)
                     .with_context(|| format!("saved target restore (0051373D), capture {:#x} packet {:#x} flags {flags:#x}", scope.capture, scope.packet))?;

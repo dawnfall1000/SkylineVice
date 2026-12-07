@@ -5400,12 +5400,15 @@ pub unsafe extern "sysv64" fn skylinevice_validate_frame_scheduler(
             let cleanup = qword(sv_core::sym!("RetailFrameSchedulerCleanupRoot") + 0x10000);
             ensure!(
                 byte(sv_core::sym!("RetailFrameSchedulerOwnerOnceByte") + 0x10000) != 0
-                    && word(sv_core::sym!("RetailFrameSchedulerPendingRecordCount") + 0x10000) == 0
-                    && (cleanup == 0 || unsafe {
-                        (cleanup as *const u8).add(0x5c).cast::<u32>().read_unaligned() & 1 == 0
-                    }),
+                    && word(sv_core::sym!("RetailFrameSchedulerPendingRecordCount") + 0x10000) == 0,
                 "enabled scheduler has an untranslated state {scheduler_state:02x?}"
             );
+            // r78: [cleanup+0x5C] bit 0 is "HAL initialised" (base InitHAL 02F38221).
+            // Its arm 0524F80F (queue drains, BeginFrame on both HALs, movie
+            // captures) runs stock once the live objects are the mapped classes.
+            if cleanup != 0 && unsafe { (cleanup as *const u8).add(0x5c).cast::<u32>().read_unaligned() } & 1 != 0 {
+                crate::startup_sf_hal_init::begin_frame_admission(image as usize)?;
+            }
             // Preflight without consuming the request. The dispatch detour
             // checks the actual byte selected after the stock exchange again.
             unsafe { scheduler::validate_mode(image, scheduler_state, false) }?;

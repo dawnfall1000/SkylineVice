@@ -24,14 +24,15 @@ SITES = (
     (sym("StageRetailScaleformClipRows2D"), "488b0f488b5118", None),    # 2D clip rows in the parent scratch
     (sym("SfPublishSitesAnchor6"), "488b0f488b5118", None),    # generated UV rows in the same scratch
     (sym("PrepareRetailUiTextureBinding"), "e829280000", sym("SfPublishSitesSite8")),  # texture wrapper (RDI)
-    (sym("SubmitRetailUiIndexedBatch"), "e8b5cc66fe", sym("RendererDrawIndexed")),  # publish just for this draw
-    (sym("SfPublishSitesAnchor11"), "4d8bbe18210100", None),    # clear unconsumed receipt and replay
+    # r78: ops 5 (01A21276, publish just for this draw) and 6 (01A2127B, clear the
+    # unconsumed receipt) moved to the single submit owner attach_ps5_sf_hal_draw
+    # (PUBLISH_TAPS), which also owns the null-context native draw at 01A21269.
     (sym("CaptureScaleformCompletedTextureBind_inline"), "410fb6cf498b4628", None),  # completed B slot (op 9)
     (sym("SfPublishSitesAnchor13"), "c5f96ec3498d948ea8e60100", None),  # both scalar-copy tails (op 10)
     (sym("SfPublishSitesAnchor14"), "c4e3310ca0e001000008", None), # selected CPU clip and four live XMM inputs
     (sym("SfPublishSitesAnchor15"), "e8ffd4ffff", sym("SfPublishSitesSite16")), # projective constant id 0x16, 16 floats
 )
-OP_IDS = (0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12)
+OP_IDS = (0, 1, 2, 3, 4, 9, 10, 11, 12)
 WINDOWS = tuple((va, raw) for va, raw, _ in SITES)
 ANCHORS = (
     (sym("DrawPreparedViewportRingBatchCall"), "e8bed65001"),           # viewport parent / return 005128E2
@@ -66,25 +67,30 @@ def install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     patches = []
     for op, (va, raw, callee) in zip(OP_IDS, SITES, strict=True):
         entry = scene_code_rva + len(scene_code) + len(fragment)
-        t = _Thunk(entry, _pe(va), raw, iats)
-        t.image()
-        t.emit(b"\xbe" + op.to_bytes(4, "little"))   # ESI = operation
-        # RDX = full _SAVE block for affine, GPR spill for all other ops.
-        t.emit("4889e24889e9" if op == 11 else "488b9424000200004889e9")
-        t.call("bridge")
-        t.restore()
-        if callee is None:
-            t.replay()
-        else:
-            # Replay the CALL as a tail transfer with the exact original guest
-            # return word; callees still see the original stack args and RAX.
-            t.emit("50")
-            t.rel("488d05", _pe(va) + 5)
-            t.emit("48870424")
-            t.rel("e9", _pe(callee))
-        fragment.extend(t.finish())
+        fragment.extend(build_tap(entry, op, va, raw, callee, iats).finish())
         patches.append((_pe(va), raw, entry, b"\xe9"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(fragment)
     return len(patches)
+
+
+def build_tap(entry, op, va, raw, callee, iats):
+    """One typed tap: bridge(op) then replay the window or tail-transfer the CALL."""
+    t = _Thunk(entry, _pe(va), raw, iats)
+    t.image()
+    t.emit(b"\xbe" + op.to_bytes(4, "little"))   # ESI = operation
+    # RDX = full _SAVE block for affine, GPR spill for all other ops.
+    t.emit("4889e24889e9" if op == 11 else "488b9424000200004889e9")
+    t.call("bridge")
+    t.restore()
+    if callee is None:
+        t.replay()
+    else:
+        # Replay the CALL as a tail transfer with the exact original guest
+        # return word; callees still see the original stack args and RAX.
+        t.emit("50")
+        t.rel("488d05", _pe(va) + 5)
+        t.emit("48870424")
+        t.rel("e9", _pe(callee))
+    return t
