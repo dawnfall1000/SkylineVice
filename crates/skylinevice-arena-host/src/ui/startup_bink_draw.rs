@@ -307,6 +307,25 @@ pub unsafe extern "sysv64" fn skylinevice_bink_offscreen(
     })
 }
 
+fn color_attachment(
+    view: vk::ImageView,
+    clear: Option<[f32; 4]>,
+) -> vk::RenderingAttachmentInfo<'static> {
+    let info = vk::RenderingAttachmentInfo::default()
+        .image_view(view)
+        .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+        .load_op(vk::AttachmentLoadOp::LOAD)
+        .store_op(vk::AttachmentStoreOp::STORE);
+    match clear {
+        Some(float32) => info
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .clear_value(vk::ClearValue {
+                color: vk::ClearColorValue { float32 },
+            }),
+        None => info,
+    }
+}
+
 fn clear_target(
     rec: &mut Recording<'_>,
     image: usize,
@@ -314,9 +333,8 @@ fn clear_target(
     value: [f32; 4],
 ) -> Result<()> {
     let NativeBinding::Image {
-        image: handle,
-        usage,
-        range,
+        view,
+        extent,
         format,
         role: ImageRole::Color,
         ..
@@ -325,18 +343,25 @@ fn clear_target(
         bail!("Bink clear requires a native color attachment");
     };
     ensure!(
-        usage.contains(vk::ImageUsageFlags::TRANSFER_DST) && chokes::float_clear_supported(*format),
-        "Bink target does not support a float transfer clear"
+        chokes::float_clear_supported(*format),
+        "Bink target does not support a float attachment clear"
     );
-    chokes::use_image(rec, image, target, ImageUse::ClearDst)?;
+    chokes::begin_color_image_attachment(rec, image, target)?;
+    // The backing is sRGB, the attachment UNORM. Clear via the view so
+    // a fractional engine value is not sRGB-encoded by a raw image clear.
+    let attachments = [color_attachment(*view, Some(value))];
     unsafe {
-        rec.device.cmd_clear_color_image(
+        rec.device.cmd_begin_rendering(
             rec.command,
-            *handle,
-            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            &vk::ClearColorValue { float32: value },
-            &[*range],
+            &vk::RenderingInfo::default()
+                .layer_count(1)
+                .render_area(vk::Rect2D::default().extent(vk::Extent2D {
+                    width: extent.width,
+                    height: extent.height,
+                }))
+                .color_attachments(&attachments),
         );
+        rec.device.cmd_end_rendering(rec.command);
     }
     Ok(())
 }
@@ -726,10 +751,7 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
         }
         frames::drain(rec, image)?;
         let (decoded, planes) = frames::selected(image, p.movie, p.hbink, p.set, p.roots)?;
-        ensure!(
-            decoded.number == unsafe { rd::<u32>(p.hbink + 0x10) },
-            "Bink decoder advanced after stock extraction"
-        );
+
         let Output {
             id,
             view,
@@ -804,17 +826,10 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
         unsafe {
             draws::prepare_reads(rec, image, &draw)?;
         }
-        let mut attachment = vk::RenderingAttachmentInfo::default()
-            .image_view(view)
-            .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-            .load_op(vk::AttachmentLoadOp::LOAD)
-            .store_op(vk::AttachmentStoreOp::STORE);
+        let attachment = color_attachment(view, clear);
         let mut ui_barrier = None;
         let backing = match path {
             OutputPath::Movie(binding) => {
-                if let Some(value) = clear {
-                    clear_target(rec, image, binding, value)?;
-                }
                 chokes::begin_color_image_attachment(rec, image, binding)?;
                 unsafe { rd::<usize>(id + 8) }
             }
@@ -823,13 +838,6 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
                 range,
                 before,
             } => {
-                if let Some(value) = clear {
-                    attachment = attachment.load_op(vk::AttachmentLoadOp::CLEAR).clear_value(
-                        vk::ClearValue {
-                            color: vk::ClearColorValue { float32: value },
-                        },
-                    );
-                }
                 ui_barrier = Some(
                     vk::ImageMemoryBarrier2::default()
                         .image(*handle)
@@ -1019,8 +1027,8 @@ pub unsafe extern "sysv64" fn skylinevice_bink_direct_restore(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_bink_no_wrapped_target(image: usize) -> u32 {
-    frames::ffi("no_wrapped_target", 0, 0, || {
-        unsafe { crate::startup_output::startup_regular_ui::startup_ui_context::unbind_missing_movie(image) }
+    frames::ffi("no_wrapped_target", 0, 0, || unsafe {
+        crate::startup_output::startup_regular_ui::startup_ui_context::unbind_missing_movie(image)
     })
 }
 

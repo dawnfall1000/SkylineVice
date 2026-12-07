@@ -177,14 +177,78 @@ unsafe fn pixels(
             lease: owner,
         })
     };
-    let target = make(
-        ImageRole::Color,
-        rgba,
-        vk::ImageUsageFlags::COLOR_ATTACHMENT
-            | vk::ImageUsageFlags::TRANSFER_SRC
-            | vk::ImageUsageFlags::TRANSFER_DST,
+    // Reproduce the movie's actual image/view pair: raw clear of the sRGB
+    // backing would encode the fixture's fractional RGB values incorrectly.
+    let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC;
+    let spec = AttachmentSpec {
         extent,
-    )?;
+        format: vk::Format::R8G8B8A8_SRGB,
+        usage,
+        samples: vk::SampleCountFlags::TYPE_1,
+        range: RANGE,
+        clear: StartupClear::Color([0.0; 4]),
+    };
+    let formats = [rgba, spec.format];
+    let flags = vk::ImageCreateFlags::MUTABLE_FORMAT;
+    let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&formats);
+    let mut support = vk::ImageFormatProperties2::default();
+    unsafe {
+        instance.get_physical_device_image_format_properties2(
+            physical,
+            &vk::PhysicalDeviceImageFormatInfo2::default()
+                .format(spec.format)
+                .ty(vk::ImageType::TYPE_2D)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(usage)
+                .flags(flags)
+                .push_next(&mut list),
+            &mut support,
+        )?;
+    }
+    let owner = Arc::new(unsafe {
+        OwnedAttachment::allocate(
+            instance,
+            physical,
+            device,
+            spec,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT,
+            &spec.image_info().flags(flags).push_next(&mut list),
+            support.image_format_properties,
+        )?
+    });
+    struct Alias(ash::Device, vk::ImageView, Arc<OwnedAttachment>);
+    impl Drop for Alias {
+        fn drop(&mut self) {
+            unsafe { self.0.destroy_image_view(self.1, None) };
+        }
+    }
+    let view = unsafe {
+        device.create_image_view(
+            &vk::ImageViewCreateInfo::default()
+                .image(owner.image)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(rgba)
+                .subresource_range(RANGE),
+            None,
+        )?
+    };
+    let alias = Arc::new(Alias(device.clone(), view, owner));
+    let target = NativeBinding::Image {
+        owner: "bink_fixture_mutable_target",
+        role: ImageRole::Color,
+        image: alias.2.image,
+        view,
+        format: rgba,
+        extent: vk::Extent3D {
+            width: extent.width,
+            height: extent.height,
+            depth: 1,
+        },
+        usage,
+        range: RANGE,
+        clear: None,
+        lease: alias,
+    };
     let NativeBinding::Image {
         image: output,
         view,
@@ -347,7 +411,10 @@ unsafe fn pixels(
         rgba,
         vk::Format::UNDEFINED,
         viewport,
-        region,
+        vk::Rect2D::default().extent(vk::Extent2D {
+            width: extent.width - 1,
+            height: extent.height,
+        }),
         &views,
         15,
         &vertices,
@@ -398,22 +465,8 @@ unsafe fn pixels(
         unsafe {
             draws::prepare_reads(&mut rec, image_base, &draw)?;
         }
-        chokes::use_image(&mut rec, image_base, &target, ImageUse::ClearDst)?;
-        unsafe {
-            device.cmd_clear_color_image(
-                cmd,
-                output,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                &vk::ClearColorValue { float32: [0.0; 4] },
-                &[RANGE],
-            );
-        }
         chokes::begin_color_image_attachment(&mut rec, image_base, &target)?;
-        let infos = [vk::RenderingAttachmentInfo::default()
-            .image_view(view)
-            .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-            .load_op(vk::AttachmentLoadOp::LOAD)
-            .store_op(vk::AttachmentStoreOp::STORE)];
+        let infos = [color_attachment(view, Some([0.25, 0.5, 0.75, 0.0]))];
         unsafe {
             device.cmd_begin_rendering(
                 cmd,
@@ -465,10 +518,17 @@ unsafe fn pixels(
     let data = unsafe { std::slice::from_raw_parts(address, w * h * 4) };
     let expected = expected(samples);
     eprintln!("Bink fixture: pixel={:?} CPU={expected:?}", &data[..4]);
-    ensure!(
-        data.chunks_exact(4)
-            .all(|p| p.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1)),
-        "Bink framebuffer differs from the CPU reference: {data:?}"
+    let clear = [64, 128, 191, 0];
+    for (i, pixel) in data.chunks_exact(4).enumerate() {
+        let want = if i % w == w - 1 { clear } else { expected };
+        ensure!(
+            pixel.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1),
+            "Bink pixel {i} is {pixel:?}, expected {want:?}"
+        );
+    }
+    eprintln!(
+        "Bink fixture: clear-only pixel={:?} expected={clear:?}",
+        &data[(w - 1) * 4..w * 4]
     );
     Ok(())
 }
