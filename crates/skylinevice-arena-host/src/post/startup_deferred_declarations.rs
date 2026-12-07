@@ -12,10 +12,14 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const CACHE_CAPACITY: usize = 0x0e3f_2000 + PE_SHIFT;
-const CACHE_TABLE: usize = 0x0e3f_2008 + PE_SHIFT;
-const CAPABILITY: usize = 0x0e7c_2180 + PE_SHIFT;
-const STOCK_ROOTS: usize = 0x0b3e_f9d0 + PE_SHIFT;
+static CACHE_CAPACITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000);
+static CACHE_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000);
+static CAPABILITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailFxdbExtendedStageGate") + 0x10000);
+static STOCK_ROOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredDeclarationsStockRoots") + 0x10000);
 
 #[repr(usize)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -206,13 +210,13 @@ fn cache_start(key: u32) -> u32 {
 }
 
 pub(crate) unsafe fn stock_cache_has_selected_key(image: *const u8, names: &[&str]) -> Result<bool> {
-    let capacity = unsafe { image.add(CACHE_CAPACITY).cast::<u32>().read_unaligned() };
+    let capacity = unsafe { image.add((*CACHE_CAPACITY)).cast::<u32>().read_unaligned() };
     if capacity == 0 {
         return Ok(false);
     }
     let table = unsafe {
         image
-            .add(CACHE_TABLE)
+            .add((*CACHE_TABLE))
             .cast::<*const [u32; 2]>()
             .read_unaligned()
     };
@@ -252,7 +256,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_declarations(image: *
         ensure!(
             (0..NAMES.len()).all(|i| unsafe {
                 image
-                    .add(STOCK_ROOTS + i * 8)
+                    .add((*STOCK_ROOTS) + i * 8)
                     .cast::<usize>()
                     .read_unaligned()
                     == 0
@@ -267,7 +271,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_declarations(image: *
         *active = None;
 
         let mut names = NAMES;
-        if unsafe { image.add(CAPABILITY).read() } != 0 {
+        if unsafe { image.add((*CAPABILITY)).read() } != 0 {
             names[DeferredEffect::Shadowmask as usize] = "shadowmask_bvh8";
         }
         let Ok(generation) = full_effects() else {

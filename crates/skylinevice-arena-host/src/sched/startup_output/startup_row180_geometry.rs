@@ -16,12 +16,16 @@ use std::sync::{
 const PE: usize = 0x10000;
 static INITIALIZER_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180GeometryInitializerReturn"));
-const SLOTS: [usize; 4] = [0x0bf0_0f28, 0x0bf0_0f30, 0x0bf0_0f38, 0x0bf0_0f40];
-const BUILDER_RETURNS: [usize; 4] = [0x02c2_3c11, 0x02c2_31cd, 0x02c2_357f, 0x02c2_4533];
-const PARENT_RETURNS: [usize; 4] = [0x02c2_2f49, 0x02c2_2f55, 0x02c2_2f61, 0x02c2_2f6d];
+static SLOTS: std::sync::LazyLock<[usize; 4]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("Row180GeometrySlot0"), sv_core::sym!("WitnessR51S11ProbesG100"), sv_core::sym!("Row180GeometrySlot2"), sv_core::sym!("Row180GeometrySlot3")]);
+static BUILDER_RETURNS: std::sync::LazyLock<[usize; 4]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("Row180GeometryBuilderReturn0"), sv_core::sym!("Row180GeometryBuilderReturn1"), sv_core::sym!("Row180GeometryBuilderReturn2"), sv_core::sym!("Row180GeometryBuilderReturn3")]);
+static PARENT_RETURNS: std::sync::LazyLock<[usize; 4]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("Row180GeometryParentReturn0"), sv_core::sym!("Row180GeometryParentReturn1"), sv_core::sym!("Row180GeometryParentReturn2"), sv_core::sym!("Row180GeometryParentReturn3")]);
 const COUNTS: [[u32; 2]; 4] = [[256, 1440], [24, 36], [32, 180], [130, 768]];
 const STRIDES: [u32; 2] = [24, 2];
-const ALLOCATOR: usize = 0x0e79_11c0;
+static ALLOCATOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180GpuScratchCommandStorageAllocator"));
 const INDEX_FINGERPRINTS: [u64; 4] = [
     0x87bc_ddba_589c_75e5,
     0x8407_c22e_2ea3_b795,
@@ -197,7 +201,7 @@ pub unsafe extern "sysv64" fn skylinevice_upload_row180_geometry(
             Err(error) if matches!(error.downcast_ref::<vk::Result>().copied(),
                 Some(vk::Result::ERROR_OUT_OF_HOST_MEMORY | vk::Result::ERROR_OUT_OF_DEVICE_MEMORY |
                      vk::Result::ERROR_TOO_MANY_OBJECTS)) => {
-                let allocator = unsafe { read::<usize>(image, PE + ALLOCATOR) };
+                let allocator = unsafe { read::<usize>(image, PE + (*ALLOCATOR)) };
                 ensure!(allocator != 0, "missing stock geometry allocation policy");
                 eprintln!("SkylineVice row 180 mesh {mesh_index} stream {stream} allocation failed: {error:#}");
                 if unsafe { read::<u8>(allocator, 0x18) } == 1 { 4 } else { 3 }

@@ -16,9 +16,12 @@ use std::sync::{Arc, Mutex};
 #[allow(dead_code)] // plan_non_aliasing is kept for initialized resources.
 pub(crate) mod placement_plan;
 
-const MODE: usize = 0x0e39_4158;
-const REQUEST: usize = 0x0afb_ee19;
-const ADMISSION: usize = 0x0afb_edf0;
+static MODE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererMode") + 0x10000);
+static REQUEST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientTransitionRequest") + 0x10000);
+static ADMISSION: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailRegularRendererAdmissionState") + 0x10000);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TransientViews {
@@ -225,7 +228,7 @@ pub(crate) unsafe fn acquire_transient_texture(
     pass: u16,
 ) -> Result<TransientTexture> {
     ensure!(
-        !image.is_null() && unsafe { image.add(MODE).read() } == 1,
+        !image.is_null() && unsafe { image.add((*MODE)).read() } == 1,
         "transient mode is inactive"
     );
     let textures = TEXTURES
@@ -262,8 +265,10 @@ pub(crate) unsafe fn read<T: Copy>(base: *const u8, offset: usize) -> T {
     unsafe { base.add(offset).cast::<T>().read_unaligned() }
 }
 
-const HALF_PAIR_FIRST_ROOT: usize = 0x0bf2_a4f0;
-const A9_AA_FIRST_ROOT: usize = 0x0c07_4608;
+static HALF_PAIR_FIRST_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientTransitionHalfPairFirstRoot") + 0x10000);
+static A9_AA_FIRST_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientTransitionA9AaFirstRoot") + 0x10000);
 
 /// Resolve the exact full-color rebuild at ELF 0x08530B9E for the
 /// half-resolution pair and A9–AA bank. The corresponding 0x08517340
@@ -293,9 +298,9 @@ pub(crate) unsafe fn resolve_transient_color_rebuild(
                 .then_some(first + index * 8)
         })
     };
-    let (root, engine_format, format, lifetime) = if let Some(root) = in_bank(HALF_PAIR_FIRST_ROOT, 2) {
+    let (root, engine_format, format, lifetime) = if let Some(root) = in_bank((*HALF_PAIR_FIRST_ROOT), 2) {
         (root, 0x0a, vk::Format::R16G16B16A16_SFLOAT, (0x87, 0x88))
-    } else if let Some(root) = in_bank(A9_AA_FIRST_ROOT, 7) {
+    } else if let Some(root) = in_bank((*A9_AA_FIRST_ROOT), 7) {
         (root, 0x1a, vk::Format::B10G11R11_UFLOAT_PACK32, (0xa9, 0xaa))
     } else {
         anyhow::bail!("unresolved color view rebuild for transient ID {id:02x}")
@@ -345,8 +350,10 @@ pub(crate) unsafe fn resolve_transient_color_rebuild(
 // 08543605..1A passes the configured pool count and the two capacity
 // arrays to 03E0FC20. Pool initializers allocate stable node slabs from
 // those arrays (03E0FAA0 for physical rows, 03E0FEA0 for final views).
-const PLANNER_ACTIVE_POOLS: usize = 0x0e3e_1f28;
-const PLANNER_ALLOCATED_POOLS: usize = 0x0e3e_1f30;
+static PLANNER_ACTIVE_POOLS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererSlotCount") + 0x10000);
+static PLANNER_ALLOCATED_POOLS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientTransitionPlannerAllocatedPools") + 0x10000);
 
 pub(crate) struct PlannerPool {
     pub(crate) address: *mut u8,
@@ -363,8 +370,8 @@ impl PlannerPool {
         capacities_rva: usize,
         stride: usize,
     ) -> Result<Self> {
-        let active: usize = unsafe { read(image, PLANNER_ACTIVE_POOLS) };
-        let allocated: usize = unsafe { read(image, PLANNER_ALLOCATED_POOLS) };
+        let active: usize = unsafe { read(image, (*PLANNER_ACTIVE_POOLS)) };
+        let allocated: usize = unsafe { read(image, (*PLANNER_ALLOCATED_POOLS)) };
         ensure!(
             slot < active && active <= allocated,
             "transient pool {slot} outside active/allocated bounds {active}/{allocated}"
@@ -417,7 +424,7 @@ unsafe fn inspect_color_rebuilds(
 ) -> Result<()> {
     // Match the exact wrapper and backing selected by the final stock walk
     // at 08530B61. Multiple view records may refer to a single backing.
-    let pool = unsafe { PlannerPool::read(image, slot, 0x0e3e_1f18, 0x0e7c_bb38, 0x28)? };
+    let pool = unsafe { PlannerPool::read(image, slot, (sv_core::sym!("TransientTransitionPlannerPool2Slots") + 0x10000), (sv_core::sym!("TransientTransitionPlannerPool2Capacity") + 0x10000), 0x28)? };
     let list = pool.address;
     let (lock, unlock, _) = unsafe { sv_frame::startup_frame_ring_lock::frame_ring_lock(image.cast_mut()) };
     struct HeldList(sv_core::startup_title_memory::TitleLockOperation, *mut u8);
@@ -451,12 +458,12 @@ unsafe fn inspect_color_rebuilds(
         let flags: u8 = unsafe { read(wrapper, 0x12) };
         let consumer = if flags & 1 == 0 && usage & 0x40 != 0 {
             if flags & 0x80 == 0 {
-                0x0853_0b8e
+                ((sv_core::sym!("BuildRetailDeferredDepthAttachment")) as u32)
             } else {
-                0x0853_0bb4
+                ((sv_core::sym!("BuildRetailDeferredCompoundDepth")) as u32)
             }
         } else if usage & 0x20 != 0 {
-            0x0853_0b9e
+            ((sv_core::sym!("BuildRetailDeferredColorAttachment")) as u32)
         } else {
             node = unsafe { read(current, 8) };
             continue;
@@ -471,7 +478,7 @@ unsafe fn inspect_color_rebuilds(
                 native.id, native.first_pass, native.last_pass
             )
         };
-        ensure!(consumer == 0x0853_0b9e, "{}", context());
+        ensure!(consumer == ((sv_core::sym!("BuildRetailDeferredColorAttachment")) as u32), "{}", context());
         let view = unsafe { resolve_transient_color_rebuild(image, wrapper, current.add(0x18)) }
             .with_context(context)?;
         eprintln!(
@@ -513,7 +520,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
             index < 2 && !image.is_null(),
             "invalid scene transient owner"
         );
-        let root = 0x0bf2_a4f0 + 8 * index;
+        let root = *HALF_PAIR_FIRST_ROOT + 8 * index;
         ensure!(
             unsafe { image.add(root).cast::<usize>().read_unaligned() } == wrapper,
             "stock scene transient publication changed"
@@ -595,7 +602,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_scene_transient_half_pair(
 ) -> bool {
     effect_bridge("retire scene transient half pair", || {
         ensure!(!image.is_null(), "missing title image");
-        for root in [0x0bf2_a4f0, 0x0bf2_a4f8] {
+        for root in [*HALF_PAIR_FIRST_ROOT, *HALF_PAIR_FIRST_ROOT + 8] {
             let wrapper = unsafe { image.add(root).cast::<usize>().read_unaligned() };
             if wrapper != 0 {
                 let backing = unsafe { ((wrapper + 8) as *const usize).read_unaligned() };
@@ -616,14 +623,14 @@ pub unsafe extern "sysv64" fn skylinevice_quiesce_regular_transient_handoff(
 ) -> u32 {
     effect_bridge_result("regular transient handoff", || {
         ensure!(!image.is_null(), "missing title image");
-        let request = unsafe { image.add(REQUEST).read() };
+        let request = unsafe { image.add((*REQUEST)).read() };
         if request == 0 {
             return Ok(0);
         }
-        let admission = unsafe { &*image.add(ADMISSION).cast::<AtomicU32>() };
+        let admission = unsafe { &*image.add((*ADMISSION)).cast::<AtomicU32>() };
         ensure!(
             request == 1
-                && unsafe { image.add(MODE).read() } == 0
+                && unsafe { image.add((*MODE)).read() } == 0
                 && admission.load(Ordering::Acquire) == 2,
             "unexpected transient render handoff state"
         );
@@ -648,7 +655,7 @@ pub unsafe extern "sysv64" fn skylinevice_report_transient_planner_coverage(
             !image.is_null() && !rows.is_null() && count != 0,
             "missing stock transient planner input (pool {slot}, count {count})"
         );
-        let pool = unsafe { PlannerPool::read(image, slot, 0x0e3e_1f00, 0x0e7c_bb30, 0x30)? };
+        let pool = unsafe { PlannerPool::read(image, slot, (sv_core::sym!("WitnessR25WitnessGenG181") + 0x10000), (sv_core::sym!("TransientTransitionPlannerPool0Capacity") + 0x10000), 0x30)? };
         ensure!(
             count == unsafe { pool.count()? },
             "transient pool {slot} changed during scratch collection (count {count})"
@@ -776,7 +783,7 @@ mod survey_stop1_tests {
             let w = wrapper.as_mut_ptr().cast::<u8>();
             put(w, 8, b.addr());
             // Ordinal 1 of the half pair (second stock store at ELF 04236C74).
-            put(image, HALF_PAIR_FIRST_ROOT + 8, w.addr());
+            put(image, (*HALF_PAIR_FIRST_ROOT) + 8, w.addr());
             let recipe_bytes = {
                 let mut raw = [0_u8; 13];
                 raw[..12].copy_from_slice(
@@ -809,7 +816,7 @@ mod survey_stop1_tests {
             assert_eq!(view.view, vk::ImageView::from_raw(9));
 
             // A wrapper that no root cell owns is still refused.
-            put(image, HALF_PAIR_FIRST_ROOT + 8, 0_usize);
+            put(image, (*HALF_PAIR_FIRST_ROOT) + 8, 0_usize);
             assert!(resolve_transient_color_rebuild(image, w, recipe_bytes.as_ptr()).is_err());
             retire_transient_texture(image, b.addr()).unwrap();
         }

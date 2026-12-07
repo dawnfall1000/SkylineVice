@@ -14,15 +14,19 @@ use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
 const FIRST_PASS: u16 = 0x94;
-const ROOTS: [usize; 6] = [
-    0x0c62_c1d0,
-    0x0c62_c1d8,
-    0x0c62_c1e0,
-    0x0c62_c1e8,
-    0x0c62_c1f0,
-    0x0c62_c1f8,
-];
-const ALIASES: [(usize, usize); 3] = [(0x0c62_c200, 1), (0x0c62_c208, 4), (0x0c62_c210, 5)];
+const ROOT_COUNT: usize = 6;
+const ALIAS_COUNT: usize = 3;
+static ROOTS: std::sync::LazyLock<[usize; 6]> =
+    std::sync::LazyLock::new(|| [
+    sv_core::sym!("RetailRow179C62DisplayRootBank"),
+    sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal5"),
+    sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal7"),
+    sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal9"),
+    sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal11"),
+    sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal13"),
+]);
+static ALIASES: std::sync::LazyLock<[(usize, usize); 3]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal15"), 1), (sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal17"), 4), (sv_core::sym!("Row179DisplayContextRow179DisplayContextGlobal19"), 5)]);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct StockRoot {
@@ -64,8 +68,8 @@ impl ContextTarget {
 #[derive(Default)]
 struct Bank {
     image: usize,
-    roots: [Option<Arc<ContextTarget>>; ROOTS.len()],
-    aliases: [bool; ALIASES.len()],
+    roots: [Option<Arc<ContextTarget>>; ROOT_COUNT],
+    aliases: [bool; ALIAS_COUNT],
 }
 
 static BANK: Mutex<Option<Bank>> = Mutex::new(None);
@@ -195,7 +199,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_context(
         let tiles = vk::Extent2D { width: width.div_ceil(16), height: height.div_ceil(16) };
         let half = vk::Extent2D { width: width / 2, height: height / 2 };
         let extents = [vk::Extent2D { width: tiles.width, height }, tiles, tiles, half, half, half];
-        let mut stocks = [None; ROOTS.len()];
+        let mut stocks = [None; ROOT_COUNT];
         let mut ids = BTreeSet::new();
         for (index, extent) in extents.into_iter().enumerate() {
             stocks[index] = unsafe { inspect_root(image.addr(), index, extent)? };
@@ -203,8 +207,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_context(
                 ensure!(ids.insert(stock.id), "repeated display context ID {:#x}", stock.id);
             }
         }
-        let mut aliases = [false; ALIASES.len()];
-        for (index, (slot, root)) in ALIASES.into_iter().enumerate() {
+        let mut aliases = [false; ALIAS_COUNT];
+        for (index, (slot, root)) in (*ALIASES).into_iter().enumerate() {
             let wrapper = unsafe { read::<usize>(image.addr(), slot + PE_SHIFT) };
             if wrapper != 0 {
                 let stock = stocks[root].context("live context alias has no stock root")?;

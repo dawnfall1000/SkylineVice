@@ -18,8 +18,10 @@ use std::sync::{Arc, Mutex};
 mod recipes;
 
 const PE_SHIFT: usize = 0x10000;
-const RECEIVER: usize = 0x0bf6_def8;
-const INDIRECT_TEMPLATE: usize = 0x09dc_8c40;
+static RECEIVER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row179LensReceiver"));
+static INDIRECT_TEMPLATE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row179LensIndirectTemplate"));
 const TECHNIQUES: [u32; 20] = [
     0xc7452a9f, 0x3ffc6f68, 0x8d6711bd, 0xfb6b2f09, 0xa14546c2, 0xc4cdbdc4, 0x0eb93c24, 0x97d0ed9a,
     0xc2f5a810, 0x66f01c2e, 0xdb2f983c, 0x4c3dfa98, 0xd8d76728, 0x9a392097, 0xe8224959, 0x8ca71c03,
@@ -98,7 +100,7 @@ unsafe fn store<T: Copy>(base: *mut u8, offset: usize, value: T) {
 }
 
 unsafe fn receiver(image: *const u8) -> usize {
-    unsafe { load::<usize>(image, RECEIVER + PE_SHIFT) }
+    unsafe { load::<usize>(image, (*RECEIVER) + PE_SHIFT) }
 }
 
 fn nullable<T>(result: Result<T>) -> Result<Option<T>> {
@@ -359,7 +361,7 @@ pub unsafe extern "sysv64" fn skylinevice_allocate_startup_depth_of_field(
         with_startup_device(|instance, physical, device| {
             let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
             match site {
-                0x025d000b => {
+                _ if site == sv_core::sym!("CreateRetailDepthOfFieldImageRoots") => {
                     ensure!(
                         owner.phase == 0 && width == w && height == h,
                         "unexpected DepthOfField root input"
@@ -413,14 +415,14 @@ pub unsafe extern "sysv64" fn skylinevice_allocate_startup_depth_of_field(
                         },
                     )
                 }
-                0x025d0016 => {
+                _ if site == sv_core::sym!("CreateRetailDepthOfFieldIndirectAndTileBuffers") => {
                     ensure!(owner.phase == 1, "DepthOfField buffer order");
                     owner.phase = 2;
                     if entries == 0 {
                         return Ok(3);
                     }
                     let source = unsafe {
-                        std::slice::from_raw_parts(image.add(PE_SHIFT + INDIRECT_TEMPLATE), 80)
+                        std::slice::from_raw_parts(image.add(PE_SHIFT + (*INDIRECT_TEMPLATE)), 80)
                     };
                     let sizes = [128_u64, 80, u64::from(entries) * 16];
                     let max = unsafe { instance.get_physical_device_properties(physical) }
@@ -449,7 +451,7 @@ pub unsafe extern "sysv64" fn skylinevice_allocate_startup_depth_of_field(
                         3
                     })
                 }
-                0x025d0022 => {
+                _ if site == sv_core::sym!("CreateRetailDepthOfFieldWritableViews") => {
                     ensure!(owner.phase == 2, "DepthOfField view order");
                     let rgb = vk::Format::B10G11R11_UFLOAT_PACK32;
                     for (slot, (root, format)) in [
@@ -517,8 +519,8 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_depth_of_field_quad(
         };
         let owner = Arc::get_mut(owner).context("DepthOfField quad already has readers")?;
         let (i, bytes, usage) = match site {
-            0x02c20d55 => (0, 80_u64, vk::BufferUsageFlags::VERTEX_BUFFER),
-            0x02c20de6 => (1, 8, vk::BufferUsageFlags::INDEX_BUFFER),
+            _ if site == sv_core::sym!("UploadRetailDepthOfFieldQuadVertexSpan") => (0, 80_u64, vk::BufferUsageFlags::VERTEX_BUFFER),
+            _ if site == sv_core::sym!("UploadRetailDepthOfFieldQuadIndexSpan") => (1, 8, vk::BufferUsageFlags::INDEX_BUFFER),
             _ => anyhow::bail!("unexpected DepthOfField quad site"),
         };
         ensure!(

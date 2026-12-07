@@ -43,6 +43,7 @@ pub(crate) fn deferred_frame_formats(
 }
 
 const SHIFT: usize = 0x10000;
+const ROOT_COUNT: usize = 3;
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
 const STOP: u32 = 2;
@@ -56,29 +57,30 @@ struct Recipe {
     source: Option<usize>,
 }
 
-const ROOTS: [Recipe; 3] = [
+static ROOTS: std::sync::LazyLock<[Recipe; 3]> =
+    std::sync::LazyLock::new(|| [
     Recipe {
-        root: 0x0bda_f880,
-        ret: 0x02c2_0c18,
-        parent: 0x0252_c4e4,
+        root: sv_core::sym!("Row180PostdrainResetGlobal25"),
+        ret: sv_core::sym!("CountStoreDeferredTiledModeTwoConstant128Return"),
+        parent: sv_core::sym!("Row180PostdrainParent0"),
         count: 128,
-        source: Some(0x0bda_f8c0),
+        source: Some(sv_core::sym!("Row180PostdrainSource0")),
     },
     Recipe {
-        root: 0x0bdb_0110,
-        ret: 0x02c1_d1a0,
-        parent: 0x0252_c4e9,
+        root: sv_core::sym!("Row180PostdrainResetGlobal27"),
+        ret: sv_core::sym!("CountStoreDeferredC11Constant48Return"),
+        parent: sv_core::sym!("Row180PostdrainParent1"),
         count: 48,
-        source: Some(0x0bdb_0150),
+        source: Some(sv_core::sym!("Row180PostdrainSource1")),
     },
     Recipe {
-        root: 0x0b9a_ae60,
-        ret: 0x0420_003f,
-        parent: 0x0252_c74d,
+        root: sv_core::sym!("Row180DescriptorBanksRow180DescriptorBanksGlobal36"),
+        ret: sv_core::sym!("Row180PostdrainRet2"),
+        parent: sv_core::sym!("Row180PostdrainParent2"),
         count: 34,
         source: None,
     },
-];
+]);
 
 pub(crate) struct PostDrainVertex {
     buffer: OwnedBuffer,
@@ -96,7 +98,7 @@ struct Owner {
     vertex: Arc<PostDrainVertex>,
 }
 
-static OWNERS: Mutex<[Option<Owner>; ROOTS.len()]> = Mutex::new([const { None }; ROOTS.len()]);
+static OWNERS: Mutex<[Option<Owner>; ROOT_COUNT]> = Mutex::new([const { None }; ROOT_COUNT]);
 
 pub(crate) fn acquire(image: usize, root: usize) -> Result<Option<Arc<PostDrainVertex>>> {
     let Some(index) = ROOTS.iter().position(|row| row.root == root) else {
@@ -377,7 +379,7 @@ mod tests {
                     assert!(deferred_frame_formats(&instance, physical, 0).is_err());
                     let mut guest = vec![0_u8; SHIFT + 0x0bdb_0500];
                     let image = guest.as_mut_ptr().addr();
-                    for row in ROOTS {
+                    for row in ROOTS.iter() {
                         let shell = image + SHIFT + row.root;
                         let mut spill = [0_u8; 0xe8 + 0x220];
                         let saved = spill.as_mut_ptr().addr();

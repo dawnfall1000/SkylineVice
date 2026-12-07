@@ -7,8 +7,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const STOCK_COMPLETION_POOL: usize = 0x0e3b_ef00 + PE_SHIFT;
-const CELLS: [usize; 3] = [0x0bdb_7b30, 0x0bdb_7b38, 0x0bdb_7b40];
+static STOCK_COMPLETION_POOL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailNamedRegistryRecordBacking") + 0x10000);
+static CELLS: std::sync::LazyLock<[usize; 3]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("Row180BvhMarkersCell0"), sv_core::sym!("Row180BvhMarkersCell1"), sv_core::sym!("Row180BvhMarkersCell2")]);
 const RECIPES: [(u32, u32, u32); 3] = [
     (0xcf82_834d, 1, 2),
     (0x4171_0ff6, 2, 1),
@@ -70,7 +72,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_bvh_marker(
             .context("BVH label owner lock poisoned")?;
         if unsafe {
             image
-                .add(STOCK_COMPLETION_POOL)
+                .add((*STOCK_COMPLETION_POOL))
                 .cast::<usize>()
                 .read_unaligned()
         } != 0

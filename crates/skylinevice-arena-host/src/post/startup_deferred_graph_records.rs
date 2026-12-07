@@ -6,8 +6,10 @@ use std::ptr;
 const PE_SHIFT: usize = 0x10000;
 static GRAPH_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGraphRecordsGraphReturn"));
-const LANES: [(usize, usize); 2] = [(0x0394_C679, 0x0B3E_FB60), (0x0394_C6A5, 0x0B3E_FB70)];
-const FREE: usize = 0x003A_4CA0;
+static LANES: std::sync::LazyLock<[(usize, usize); 2]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("DeferredGraphRecordsLane0Site"), sv_core::sym!("DeferredGraphRecordsLane0Record")), (sv_core::sym!("DeferredGraphRecordsLane1Site"), sv_core::sym!("DeferredGraphRecordsLane1Record"))]);
+static FREE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGraphRecordsDeferredGraphRecordsAnchor6"));
 const GRAPH_CAPACITY: u32 = 0x1f40;
 const RECORD_BYTES: usize = 16;
 const RECORD_ALIGNMENT: usize = 4;
@@ -78,7 +80,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_deferred_graph_record_growth(
         // The published bytes stay in the title heap, so the original release
         // service owns both the prior record prefix and any later replacement.
         let free: unsafe extern "sysv64" fn(*mut MaybeUninit<u8>) =
-            unsafe { std::mem::transmute(image + PE_SHIFT + FREE) };
+            unsafe { std::mem::transmute(image + PE_SHIFT + (*FREE)) };
         unsafe { free(previous.records) };
     }
 

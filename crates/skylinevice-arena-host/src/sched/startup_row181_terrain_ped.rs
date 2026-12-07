@@ -13,16 +13,17 @@ use std::{
     sync::{Arc, Mutex},
 };
 const SHIFT: usize = 0x10000;
-const CELLS: [[usize; 2]; 7] = [
-    [0xc2fcf38, 0],
-    [0xc2fcf48, 0],
-    [0xc36ba40, 0xc36ba48],
-    [0xbf03118, 0xbf03120],
-    [0xbf03140, 0xbf03148],
+static CELLS: std::sync::LazyLock<[[usize; 2]; 7]> =
+    std::sync::LazyLock::new(|| [
+    [sv_core::sym!("Row181TerrainPedCell0"), 0],
+    [sv_core::sym!("Row181TerrainPedCell1"), 0],
+    [sv_core::sym!("Row181TerrainPedCell2Root"), sv_core::sym!("Row181TerrainPedRow181TerrainPedGlobal46")],
+    [sv_core::sym!("Row181TerrainPedCell3Root"), sv_core::sym!("Row181TerrainPedCell3View")],
+    [sv_core::sym!("Row181TerrainPedCell4Root"), sv_core::sym!("Row181TerrainPedCell4View")],
     // terrain_geometry (02996140): 4 MiB raw root/view and 32-byte root/view.
-    [0xbdcaa10, 0xbdcaa18],
-    [0xbdcaa20, 0xbdcaa28],
-];
+    [sv_core::sym!("Row181TerrainPedCell5Root"), sv_core::sym!("Row181TerrainPedCell5View")],
+    [sv_core::sym!("Row181TerrainPedCell6Root"), sv_core::sym!("Row181TerrainPedCell6View")],
+]);
 const COUNTS: [u32; 2] = [0x640000, 0xc80000];
 /// Raw 32-bit-element counts by ordinal: PED (3, 4) then terrain_geometry (5, 6).
 const ELEMENTS: [u32; 4] = [0x640000, 0xc80000, 0x10_0000, 8];
@@ -60,10 +61,10 @@ impl BufferView {
 }
 pub(crate) fn ped_alias(image: usize, slot_elf: usize) -> Option<BufferView> {
     let id = match slot_elf {
-        0xbf03120 => 3,
-        0xbf03148 => 4,
-        0xbdcaa18 => 5,
-        0xbdcaa28 => 6,
+        _ if slot_elf == sv_core::sym!("Row181TerrainPedCell3View") => 3,
+        _ if slot_elf == sv_core::sym!("Row181TerrainPedCell4View") => 4,
+        _ if slot_elf == sv_core::sym!("Row181TerrainPedCell5View") => 5,
+        _ if slot_elf == sv_core::sym!("Row181TerrainPedCell6View") => 6,
         _ => return None,
     };
     let bank = BANK.lock().ok()?;
@@ -74,8 +75,8 @@ pub(crate) fn ped_alias(image: usize, slot_elf: usize) -> Option<BufferView> {
 }
 pub(crate) fn seed_texture(image: usize, slot_elf: usize) -> Option<Arc<DefaultTexture>> {
     let id = match slot_elf {
-        0xc2fcf38 => 0,
-        0xc2fcf48 => 1,
+        _ if slot_elf == sv_core::sym!("Row181TerrainPedCell0") => 0,
+        _ if slot_elf == sv_core::sym!("Row181TerrainPedCell1") => 1,
         _ => return None,
     };
     let bank = BANK.lock().ok()?;
@@ -105,15 +106,15 @@ fn cold(image: usize, id: usize) -> bool {
 fn recipe(image: usize, id: usize, alias: bool, bp: usize, spill: usize) -> bool {
     let caller = word(bp + 8);
     let expected = match id {
-        0 | 1 => 0x699d07b,
-        2 => 0x643d87d,
-        5 | 6 => 0x643d882,
-        _ => 0x699d080,
+        0 | 1 => sv_core::sym!("Row181TerrainPedRecipeCallerDirect"),
+        2 => sv_core::sym!("Row181TerrainPedRecipeCallerPed"),
+        5 | 6 => sv_core::sym!("Row181TerrainPedRecipeCallerTerrain"),
+        _ => sv_core::sym!("Row181TerrainPedRecipeCallerDefault"),
     };
     if caller != image + SHIFT + expected {
         return false;
     }
-    if matches!(id, 2 | 5 | 6) && word(word(bp) + 8) != image + SHIFT + 0x699d07b {
+    if matches!(id, 2 | 5 | 6) && word(word(bp) + 8) != image + SHIFT + sv_core::sym!("Row181TerrainPedRecipeCallerDirect") {
         return false;
     }
     let reg = |offset: usize| word(spill + offset);

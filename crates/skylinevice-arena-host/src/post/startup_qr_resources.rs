@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 
 static ROOT_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("QrResourcesRootRva") + 0x10000);
-const TARGET_RVAS: [usize; 2] = [0x0bf1_2f60, 0x0bf1_2f68];
+static TARGET_RVAS: std::sync::LazyLock<[usize; 2]> =
+    std::sync::LazyLock::new(|| [sv_core::sym!("RetailQrNamedColorTargetShell") + 0x10000, sv_core::sym!("RetailQrAnonymousColorTargetShell") + 0x10000]);
 static DICTIONARY_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailQrProceduralDictionary") + 0x10000);
 static DICTIONARY_NAME_RVA: sv_core::startup_symbols::Address =

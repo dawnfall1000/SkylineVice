@@ -17,8 +17,8 @@ fn word(address: usize) -> Result<usize> {
 pub(super) fn store(image: usize, frame: usize, shell: usize) -> Result<Option<u32>> {
     let return_pc = word(frame + 8)?;
     let (root_elf, indirect) = match return_pc.checked_sub(image + SHIFT) {
-        Some(0x01BC5021) => (DIRECT_ROOT, false),
-        Some(0x01BC5059) => (DIRECT_ARGS_ROOT, true),
+        Some(ret) if ret == sv_core::sym!("PrimAmbientShellDirectRootReturn") => (DIRECT_ROOT, false),
+        Some(ret) if ret == sv_core::sym!("PrimAmbientShellDirectArgsRootReturn") => (DIRECT_ARGS_ROOT, true),
         _ => return Ok(None),
     };
     // Both calls (including 062F4476's tail entry) are the no-seed branch.
@@ -47,7 +47,7 @@ pub(super) fn store(image: usize, frame: usize, shell: usize) -> Result<Option<u
     };
     let inline = if indirect { 0 } else { shell + 0x40 };
     ensure!(
-        ptr_at(0) == image + SHIFT + 0x0A3DB2F0
+        ptr_at(0) == image + SHIFT + sv_core::sym!("RetailTypedGridRootVtable")
             && ptr_at(0x18) == 0
             && ptr_at(0x28) == inline
             && ptr_at(0x30) == 0
