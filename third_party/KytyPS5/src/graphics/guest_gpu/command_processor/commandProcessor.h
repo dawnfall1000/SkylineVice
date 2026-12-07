@@ -1,6 +1,8 @@
 #ifndef GRAPHICS_GUEST_GPU_COMMAND_PROCESSOR_COMMAND_PROCESSOR_H
 #define GRAPHICS_GUEST_GPU_COMMAND_PROCESSOR_COMMAND_PROCESSOR_H
 
+#include "trace/svtraceGpu.h"
+
 #include "common/assert.h"
 #include "common/emulatorConfig.h"
 #include "graphics/guest_gpu/hardwareContext.h"
@@ -43,6 +45,10 @@ private:
 	struct BufferCursor {
 		std::span<const uint32_t> commands;
 		uint32_t                  offset_dw = 0;
+		SvTrace::Gpu::Origin       trace_parent;
+		uint32_t                  trace_nesting = 0;
+		uint32_t                  trace_last_offset = UINT32_MAX;
+		uint64_t                  trace_last_seq = 0;
 	};
 
 	std::vector<BufferCursor> m_buffer_stack;

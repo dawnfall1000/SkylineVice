@@ -282,6 +282,7 @@ ShaderModule& PipelineCache::CompileModule(Program& program, const ProgramKey& k
 	if (program.call_source == nullptr) {
 		StoreModule(key, program, module, result.spirv);
 	}
+	if (SvTrace::Gpu::PreserveSpirv()) module.trace_spirv = std::move(result.spirv);
 	return module;
 }
 
@@ -806,12 +807,20 @@ void PipelineCache::GetGraphicsPrograms(const CommandBuffer& command, DrawRender
 	for (uint32_t i = 0; i < (tess_active ? 3u : 1u); i++) {
 		GetProgram(vertex_params[i], vertex_info[i], push_data);
 	}
+	if (SvTrace::On(SvTrace::Gpu::DrawChannels)) {
+		for (uint32_t i = 0; i < (tess_active ? 3u : 1u); ++i) {
+			state.trace_sources[i] = {vertex_params[i].code, vertex_params[i].back_code};
+		}
+		if (pixel_active) state.trace_sources.back() = {pixel_params.code, pixel_params.back_code};
+	}
 }
 
 const ShaderModule* PipelineCache::GetComputeProgram(const HW::ComputeShaderInfo& regs,
-                                                     ShaderComputeInputInfo&      input_info) {
+                                                     ShaderComputeInputInfo&      input_info,
+                                                     SvTrace::Gpu::ShaderSource* trace_source) {
 	input_info.host_subgroup_size = m_graphics.SupportsComputeWave64() ? 64u : 32u;
 	const auto        params      = PrepareProgram(regs, input_info);
+	if (trace_source) *trace_source = {params.code, params.back_code};
 	input_info.lds_storage = input_info.lds_size_dwords * 4u >
 	    m_graphics.GetPhysicalDeviceProperties().limits.maxComputeSharedMemorySize;
 	ShaderRecompiler::IR::PushData::Window push_data;
@@ -824,7 +833,8 @@ const ShaderModule* PipelineCache::GetComputeProgram(const HW::ComputeShaderInfo
 
 PipelineCache::Pipeline& PipelineCache::GetGraphicsPipeline(const CommandBuffer&   command,
                                                             const DrawRenderState& state,
-                                                            const DrawTargets&     targets) {
+                                                            const DrawTargets&     targets,
+                                                            PipelineStaticParameters* trace_params) {
 	const auto* colors        = targets.colors;
 	const auto& depth         = targets.depth;
 	const auto  vertex_info   = state.VertexStages();
@@ -992,6 +1002,7 @@ PipelineCache::Pipeline& PipelineCache::GetGraphicsPipeline(const CommandBuffer&
 		}
 	}
 
+	if (trace_params) *trace_params = static_params;
 	auto [iter, inserted] = m_graphics_pipelines.try_emplace(key);
 	auto& pipeline        = iter->second;
 	if (!inserted) {
