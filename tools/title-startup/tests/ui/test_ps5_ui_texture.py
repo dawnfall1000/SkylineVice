@@ -33,13 +33,43 @@ ROOT = _SV_ROOT
 HERE = _SV_START
 SRC = ROOT / "crates/skylinevice-arena-host/src"
 OUT = ROOT / "target/wk-ui-texture"
-DEPS = ROOT / "target/arena-host/release/deps"
-ASH = DEPS / "libash-1a73d902eb6b27d5.rlib"
-ANYHOW = DEPS / "libanyhow-f75d33db06c286de.rlib"
-STREAMING = DEPS / "libskylinevice_native_streaming-961ad782e38a8f4a.rlib"
+def _deps():
+    """rlibs of the current CARGO_TARGET_DIR build (worktree builds have no target/ of their own)."""
+    import os
+    roots = [Path(os.environ["CARGO_TARGET_DIR"]) / p for p in ("debug/deps", "release/deps")] if os.environ.get("CARGO_TARGET_DIR") else []
+    roots.append(ROOT / "target/arena-host/release/deps")
+    for d in roots:
+        if list(d.glob("libash-*.rlib")):
+            return d
+    return roots[-1]
+
+
+DEPS = _deps()
+_latest = lambda pattern: max(DEPS.glob(pattern), key=lambda p: p.stat().st_mtime, default=DEPS / pattern)
+ASH = _latest("libash-*.rlib")
+ANYHOW = _latest("libanyhow-*.rlib")
+STREAMING = _latest("libskylinevice_native_streaming-*.rlib")
 pe = lambda elf: elf + 0x10000
 SCENE, IAT = 0x10010000, 0x10020000
 MARK = 0x57C0
+
+
+def branch_targets(elf, start, end):
+    """Direct branch targets of the ELF function [start, end) (capstone)."""
+    import capstone
+    phoff, = struct.unpack_from("<Q", elf, 32)
+    entsize, count = struct.unpack_from("<HH", elf, 54)
+    code = None
+    for i in range(count):
+        kind, _, offset, vstart, _, filesz = struct.unpack_from("<IIQQQQ", elf, phoff + entsize * i)
+        if kind == 1 and vstart <= start and end <= vstart + filesz:
+            code = elf[offset + start - vstart:offset + end - vstart]
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    out = []
+    for i in md.disasm(code, start):
+        if (i.mnemonic.startswith("j") or i.mnemonic == "call") and i.op_str.startswith("0x"):
+            out.append(int(i.op_str, 16))
+    return out
 
 
 def preflight(elf_path, images):
@@ -48,7 +78,7 @@ def preflight(elf_path, images):
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
     for image_path in images:
         read_elf, read_pe = readers(elf, Path(image_path).read_bytes())
-        for e, w in edge.WINDOWS + edge._MAP_ANCHORS + edge.RAW_ANCHORS:
+        for e, w in edge.WINDOWS + edge._MAP_ANCHORS + edge.RAW_ANCHORS + edge.ABORT_ANCHORS:
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
@@ -63,8 +93,14 @@ def preflight(elf_path, images):
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_ui_texture(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 5 and len(iats) == 5
-    print(f"5 patch windows and {len(edge._MAP_ANCHORS + edge.RAW_ANCHORS)} live-in anchors match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
+    # r78: no branch target of 01A1C240 lies inside a patched window (the old 01A1C7DB cut
+    # covered the success exit's target 01A1C7DD).
+    targets = branch_targets(elf, 0x01A1C240, 0x01A1C8E2)
+    for e, w in edge.WINDOWS:
+        inside = [t for t in targets if e < t < e + len(w) // 2]
+        assert not inside, (hex(e), [hex(t) for t in inside])
+    assert len(patches) == 6 and len(iats) == 5
+    print(f"6 patch windows and {len(edge._MAP_ANCHORS + edge.RAW_ANCHORS)} live-in anchors match ELF and {len(images)} PE(s); no overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -296,7 +332,15 @@ def execute(scene, iats, patches, dll_path):
     put(pe(edge.MAP_TARGET), b"\xb8" + struct.pack("<I", MARK | 1) + b"\xc3")
     abort = pe(edge.ABORT_SITE)
     put(abort, b"\xe9" + struct.pack("<i", patches[abort] - abort - 5))
-    put(abort + len(bytes.fromhex(edge.ABORT_BYTES)), b"\xc3")
+    assert abort + len(bytes.fromhex(edge.ABORT_BYTES)) == pe(edge.ABORT_EXIT)
+    put(pe(edge.ABORT_EXIT), b"\xc3")          # shared false exit (01A1C7DB) -> back to the caller
+    early = pe(edge.EARLY_SITE)
+    put(early, b"\xe9" + struct.pack("<i", patches[early] - early - 5))
+    put(pe(edge.EARLY_NEXT), b"\xc3")
+    # The re-encoded `mov rdx,[stack guard slot]` reads ELF 0A3E9FA8.
+    guard = pe(edge.ABORT_EXIT) + 0x089CD7CD
+    k.VirtualAlloc(base + (guard & ~0xFFF), 0x1000, 0x1000, 0x04)
+    put(guard, struct.pack("<Q", base + MAPDESC))
     for elf, window, key, _ in edge.ENTRIES:
         rva = pe(elf)
         marker = MARK | (2 if key == "unmap" else 3)
@@ -331,7 +375,7 @@ def execute(scene, iats, patches, dll_path):
     def call(elf, regs, ret_elf=None, *, dimensions=(64, 32), total=1, remaining=1):
         """Synthetic retail caller: `push rbp; mov rbp,rsp; mov regs; call elf` returning to ELF ret_elf."""
         regs_code = bytearray()
-        for name, op in (("rdi", b"\x48\xbf"), ("rsi", b"\x48\xbe"), ("rdx", b"\x48\xba"), ("rcx", b"\x48\xb9"), ("r8", b"\x49\xb8"), ("r9", b"\x49\xb9"), ("rbx", b"\x48\xbb")):
+        for name, op in (("rax", b"\x48\xb8"), ("rdi", b"\x48\xbf"), ("rsi", b"\x48\xbe"), ("rdx", b"\x48\xba"), ("rcx", b"\x48\xb9"), ("r8", b"\x49\xb8"), ("r9", b"\x49\xb9"), ("rbx", b"\x48\xbb")):
             if name in regs:
                 regs_code += op + struct.pack("<Q", regs[name])
         pre = b"\x55\x48\x89\xe5\x53\x41\x55\x57\x56"  # preserve Win64 RBX/R13/RDI/RSI
@@ -433,6 +477,13 @@ def execute(scene, iats, patches, dll_path):
     assert dll.fixture_pending(base + CTX) == 1
     assert call(edge.ABORT_SITE, dict(rbx=base + CTX, rdx=base + MAPDESC)) == 0
     assert dll.fixture_pending(base + CTX) == 0
+    # r78: the early format exit (cmp ax,400h; je 01A1C7DB) drops leases only on its taken arm.
+    assert call(edge.MAP_SITE, dict(rdi=mapdesc(b1), rbx=base + CTX)) & 0xFF == 1
+    assert dll.fixture_pending(base + CTX) == 1
+    call(edge.EARLY_SITE, dict(rbx=base + CTX, rax=0))
+    assert dll.fixture_pending(base + CTX) == 1, "not-taken arm must keep the map transaction"
+    call(edge.EARLY_SITE, dict(rbx=base + CTX, rax=0x400))
+    assert dll.fixture_pending(base + CTX) == 0, "taken arm is the false exit"
     assert read(b1) == pattern(2, W * H * 4)
     print("failure paths: unknown plane layout, staging exhausted, repeated subresource -> AL=0; no stray state: pass", flush=True)
 
@@ -481,16 +532,72 @@ def integrated_attach(base_pe):
     assert raw + replay + 7 + struct.unpack_from('<i', thunk, replay + 3)[0] == pe(0x01A1BE0C)
     assert image.get_data(pe(edge.RAW_SITE) + 5, 1) == b'\x90'
 
-    from installers.ui.attach_ps5_ui_context import ORDERED_DRAW, ORDERED_DRAW_EMPTY_ANCHORS
-    _, thunk = detour(ORDERED_DRAW)
-    assert bytes.fromhex('4883bb5802000000') in thunk  # nonzero +258 still replays stock
-    assert bytes.fromhex('48398818010000') in thunk    # prove the HAL slot before the two tests
-    assert bytes.fromhex('f6475c08') in thunk and bytes.fromhex('837e4000') in thunk
-    assert bytes.fromhex('0f0b') in thunk            # nonempty +258==0 still stops
-    for elf, raw in ORDERED_DRAW_EMPTY_ANCHORS:
-        assert image.get_data(pe(elf), len(raw)//2) == bytes.fromhex(raw), hex(elf)
+    # r78: the ordered draw 00513FC3 is no longer a ring frontier; its console windows
+    # inside 01A1FFA0 are owned by attach_ps5_sf_hal_draw (checked by test_ps5_sf_hal_draw).
+    for elf, _ in edge.WINDOWS:
+        target, thunk = detour(elf)
+        assert bytes.fromhex('0f0b') in thunk, hex(elf)  # every edge keeps its focused stop
     assert image.get_data(pe(0x00AC3A23), 5) == bytes.fromhex('0f0b909090')
-    print("full offline attach: five UI texture imports, RawImage stock continuation, guarded ring, TXD UD2 intact", flush=True)
+    print("full offline attach: five UI texture imports, six edges installed, RawImage stock continuation, TXD UD2 intact", flush=True)
+
+
+def edges_x64(scene, iats, patches):
+    """r78: execute the two abort edges (01A1C7D4, 01A1C4AC) as generated, in a synthetic
+    mapping, with an assembly stub as the abort export (records RDI, counts calls)."""
+    import ctypes as C
+    k = C.WinDLL("kernel32", use_last_error=True)
+    k.VirtualAlloc.restype = C.c_void_p
+    k.VirtualAlloc.argtypes = (C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong)
+    base = k.VirtualAlloc(None, 0x10030000, 0x2000, 0x40)
+    assert base, C.WinError(C.get_last_error())
+    committed = set()
+
+    def put(rva, data):
+        for page in range(rva & ~0xFFF, (rva + len(data) + 0xFFF) & ~0xFFF, 0x1000):
+            if page not in committed:
+                assert k.VirtualAlloc(base + page, 0x1000, 0x1000, 0x40), C.WinError(C.get_last_error())
+                committed.add(page)
+        C.memmove(base + rva, bytes(data), len(data))
+
+    def q(rva, value):
+        put(rva, struct.pack("<Q", value))
+
+    def get(rva):
+        return C.c_uint64.from_address(base + rva).value
+
+    put(SCENE, scene)
+    STUB, CELLS, CODE = 0x10028000, 0x10029000, 0x1002A000
+    # abort stub (sysv64): [CELLS] = rdi; [CELLS+8] += 1; ret
+    put(STUB, bytes.fromhex("48893d") + struct.pack("<i", CELLS - (STUB + 7)) +
+        bytes.fromhex("48ff05") + struct.pack("<i", CELLS + 8 - (STUB + 14)) + b"\xc3")
+    q(CELLS, 0)
+    q(CELLS + 8, 0)
+    for name, slot in iats.items():
+        q(slot, base + STUB)
+    for site, entry in patches.items():
+        put(site, b"\xe9" + struct.pack("<i", entry - site - 5))
+    guard = pe(edge.ABORT_EXIT) + 0x089CD7CD
+    q(guard, 0x6A6A6A6A)
+    marks = {pe(edge.ABORT_EXIT): 1, pe(edge.EARLY_NEXT): 2}
+    # landing pads: mov eax,mark; store rdx in [CELLS+16]; ret
+    for rva, mark in marks.items():
+        put(rva, b"\xb8" + struct.pack("<I", mark) + bytes.fromhex("488915") +
+            struct.pack("<i", CELLS + 16 - (rva + 12)) + b"\xc3")
+
+    def run(site_elf, rax, rbx):
+        # push rbx; mov rax,imm; mov rbx,imm; call site; pop rbx; ret
+        code = (b"\x53" + b"\x48\xb8" + struct.pack("<Q", rax) + b"\x48\xbb" + struct.pack("<Q", rbx) +
+                b"\xe8" + struct.pack("<i", pe(site_elf) - (CODE + 21 + 5)) + b"\x5b\xc3")
+        put(CODE, code)
+        return C.CFUNCTYPE(C.c_uint32)(base + CODE)()
+
+    ctx = 0x0BAD_C0DE_0000
+    assert run(edge.ABORT_SITE, 0, ctx) == 1 and get(CELLS) == ctx and get(CELLS + 8) == 1
+    assert get(CELLS + 16) == 0x6A6A6A6A, "rdx reloaded from the stack-guard slot"
+    assert run(edge.EARLY_SITE, 0x0400, ctx + 1) == 1 and get(CELLS) == ctx + 1 and get(CELLS + 8) == 2
+    assert run(edge.EARLY_SITE, 0x0401, ctx + 2) == 2 and get(CELLS + 8) == 2, "not-taken arm calls no abort"
+    assert run(edge.EARLY_SITE, 0x1400, ctx + 3) == 2, "only AX compares"
+    print("abort edges x64: 01A1C7D4 drops leases and reloads RDX; 01A1C4AC taken arm aborts, other arm resumes 01A1C4B6: pass", flush=True)
 
 
 if __name__ == "__main__":
@@ -502,6 +609,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     sys.argv[1] = a.elf
     scene, iats, patches = preflight(a.elf, a.images)
+    edges_x64(scene, iats, patches)
     if not a.no_gpu:
         execute(scene, iats, patches, compile_fixture())
     if a.integrate:

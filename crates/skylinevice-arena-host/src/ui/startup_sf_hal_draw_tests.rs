@@ -58,17 +58,13 @@ fn readiness(path: &std::path::Path) -> Result<EffectReadiness> {
     Ok(EffectReadiness::build_for_effect(Arc::new(catalog), false, EFFECT)?)
 }
 
-/// `0252B410`: `usage | index << 3 | fmt << 7 | offset << 13 | semantic << 26`.
-fn decl_word(semantic: u32, format: u32, offset: u32) -> u32 {
-    (semantic << 26) | (format << 7) | (offset << 13)
-}
+/// The 0x1005/0x100e batch declaration as the stock record holds it (stock probe
+/// `sf_batch_dump`, record `[[[HAL+2578]+10]+10]`, flags 1, 3 words): semantic 24
+/// (acolor) RGBA8 0x1c @0, 25 (afactor) RGBA8 0x1c @4, 0 (pos) RG32F 0x10 @8.
+const STOCK_DECL_WORDS: [u32; 3] = [0x6000_0E06, 0x6400_8E0E, 0x0001_0800];
 
-/// The 0x1005/0x100e batch layout: semantic 24 RGBA8 @0, 25 RGBA8 @4, 0 RG32F @8.
 fn batch_declaration() -> menu::vertex_decl::Declaration {
-    menu::vertex_decl::Declaration {
-        flags: 1,
-        words: vec![decl_word(24, 0x1c, 0), decl_word(25, 0x1c, 4), decl_word(0, 0x10, 8)],
-    }
+    menu::vertex_decl::Declaration { flags: 1, words: STOCK_DECL_WORDS.to_vec() }
 }
 
 /// (technique, variation, pass) of the pass linking `vertex` + `fragment`.
@@ -440,14 +436,14 @@ fn png_rgba(path: &std::path::Path) -> Result<(u32, u32, Vec<[u8; 4]>)> {
     Ok((info.width, info.height, px))
 }
 
-/// Replays the first menu batch of a stock probe capture (`svtrace-sf5.probes`,
-/// probe `sf_batch_dump` at 01A21269) through `native_draw` and compares the
-/// target with the stock image after that draw. The prior content is the stock
-/// image after the previous draw into the same target.
+/// Replays the first menu batch of the stock r5 capture (`svtrace-sf5-hex.probes`,
+/// probe `sf_batch_dump` at 01A21269: scalars + `idx` / `vtx0..6` / `cst` hex dumps)
+/// through `native_draw` over the stock image before that draw, and compares the
+/// whole 3840x2160 target with the stock image after it.
 #[test]
 fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
     let Some(capture) = std::env::var_os("SKYLINEVICE_SF_BATCH_DUMP").map(std::path::PathBuf::from) else {
-        eprintln!("sf-hal stock replay skipped: SKYLINEVICE_SF_BATCH_DUMP (stock svtrace-sf5 capture) not set");
+        eprintln!("sf-hal stock replay skipped: SKYLINEVICE_SF_BATCH_DUMP (stock r5 capture dir) not set");
         return Ok(());
     };
     let Some(path) = fixture_fxdb() else { anyhow::bail!("stock replay needs the mounted FXDB") };
@@ -455,24 +451,37 @@ fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
     let events = std::fs::read_to_string(capture.join("events.jsonl"))?;
     let dump = events
         .lines()
-        .find(|l| l.contains("\"k\": \"probe\"") && l.contains("\"name\": \"sf_batch_dump\""))
+        .find(|l| json_field(l, "name") == Some("sf_batch_dump") && l.contains("\"vals\""))
         .context("no sf_batch_dump probe record")?;
     let value = |k: &str| -> Result<u64> {
         let v = json_field(dump, k).with_context(|| format!("dump has no {k}"))?;
         ensure!(v != "null", "dump value {k} unreadable");
         Ok(v.parse()?)
     };
+    let hex = |k: &str| -> Result<Vec<u8>> {
+        let v = json_field(dump, k).with_context(|| format!("dump has no {k}"))?;
+        ensure!(v.len() % 2 == 0, "odd hex field {k}");
+        (0..v.len()).step_by(2).map(|i| Ok(u8::from_str_radix(&v[i..i + 2], 16)?)).collect()
+    };
     let count = value("count")? as usize;
-    ensure!(value("stride")? == 16 && value("btype")? == 0, "first batch is not the stride-16 indexed batch");
+    let vlen = value("vlen")? as usize;
+    ensure!(value("stride")? == 16 && value("btype")? != 2 && value("ilen")? as usize == 2 * count, "not the stride-16 indexed batch");
     let words: Vec<u32> = (0..3).map(|k| value(&format!("dw{k}")).map(|v| v as u32)).collect::<Result<_>>()?;
-    ensure!(words == batch_declaration().words, "stock declaration words {words:08x?} differ from the static 0252B410 layout");
-    let index_bytes: Vec<u8> = (0..15).map(|k| value(&format!("i{k}"))).collect::<Result<Vec<_>>>()?.iter().flat_map(|q| q.to_le_bytes()).collect();
-    let indices: Vec<u16> = index_bytes.chunks_exact(2).take(count).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    ensure!(indices.len() == count && indices.iter().all(|&i| i < 48), "dump holds {} of {count} indices / vertices beyond 48", indices.len());
-    let vertices: Vec<u8> = (0..96).map(|k| value(&format!("v{k}"))).collect::<Result<Vec<_>>>()?.iter().flat_map(|q| q.to_le_bytes()).collect();
-    let rows: Vec<u8> = (0..4).map(|k| value(&format!("c{k}"))).collect::<Result<Vec<_>>>()?.iter().flat_map(|q| q.to_le_bytes()).collect();
-    // The matching stock draw and its before/after images.
-    let draws: Vec<&str> = events.lines().filter(|l| l.contains("\"k\": \"gpu.draw\"")).collect();
+    ensure!(words == STOCK_DECL_WORDS && value("dflags")? == 1 && value("dcount")? == 3, "declaration {words:08x?} changed");
+    let index_bytes = hex("idx")?;
+    ensure!(index_bytes.len() == 2 * count, "idx holds {} bytes for {count} indices", index_bytes.len());
+    let indices: Vec<u16> = index_bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let mut vertices = Vec::new();
+    for k in 0..7 {
+        vertices.extend(hex(&format!("vtx{k}"))?);
+    }
+    ensure!(vertices.len() >= vlen && vlen % 16 == 0, "vertex dump {} < vlen {vlen}", vertices.len());
+    vertices.truncate(vlen);
+    ensure!(indices.iter().all(|&i| (i as usize) < vlen / 16), "index beyond the batch's vertices");
+    let rows = hex("cst")?;
+    ensure!(rows.len() == 32, "cst is {} bytes", rows.len());
+    // The matching stock draw (VS 0-102, same count) and its before/after images.
+    let draws: Vec<&str> = events.lines().filter(|l| json_field(l, "k") == Some("gpu.draw")).collect();
     let at = draws
         .iter()
         .position(|l| json_field(l, "count") == Some(&count.to_string()) && l.contains("f2f6af20bb917844"))
@@ -482,30 +491,21 @@ fn stock_menu_batch_replays_through_the_owner() -> Result<()> {
     let (w, h, before) = png_rgba(&capture.join(format!("images/{}.png", seq(draws[at - 1]))))?;
     let (w2, h2, after) = png_rgba(&capture.join(format!("images/{}.png", seq(draws[at]))))?;
     ensure!((w, h) == (w2, h2), "image sizes differ");
-    // Prior content: replay into a target cleared to the before image is not
-    // possible with a clear colour; compare the changed pixels instead.
+    // The previous draw left the target transparent black (stock image), the
+    // replay starts from the same content.
+    ensure!(before.iter().all(|p| *p == [0, 0, 0, 0]), "stock prior content is not cleared; replay needs a seeded target");
     let replay = Replay { vertices, indices, rows, prior: [0, 0, 0, 0] };
     let drawn = draw_batch(&ready, 102, 119, &replay, w, h)?;
-    let mut checked = 0usize;
     let mut worst = 0u8;
+    let mut differing = 0usize;
     for i in 0..(w * h) as usize {
-        if before[i] == after[i] && drawn[i] == [0, 0, 0, 0] {
-            continue;
+        let d = (0..4).map(|c| drawn[i][c].abs_diff(after[i][c])).max().unwrap();
+        worst = worst.max(d);
+        if d > 1 {
+            differing += 1;
         }
-        // Over a transparent black prior, the stock result equals src*a over before;
-        // reconstruct stock src contribution from before/after where before is known.
-        let (b, a) = (before[i], after[i]);
-        let src_a = f32::from(drawn[i][3]) / 255.0;
-        let want: Vec<u8> = (0..3)
-            .map(|c| (f32::from(drawn[i][c]) + f32::from(b[c]) * (1.0 - src_a)).round().min(255.0) as u8)
-            .collect();
-        for c in 0..3 {
-            worst = worst.max(want[c].abs_diff(a[c]));
-        }
-        checked += 1;
     }
-    ensure!(checked > 0, "stock draw changed no pixel");
-    ensure!(worst <= 3, "native replay differs from the stock image by {worst} over {checked} pixels");
-    eprintln!("sf-hal stock replay: draw {} ({count} indices), {checked} pixels within {worst} of the stock image", seq(draws[at]));
+    ensure!(worst <= 2, "native replay differs from the stock image: worst {worst}, {differing} pixels > 1");
+    eprintln!("sf-hal stock replay: draw {} ({count} indices, {} vertices), {} pixels within {worst} of the stock image", seq(draws[at]), vlen / 16, w * h);
     Ok(())
 }
