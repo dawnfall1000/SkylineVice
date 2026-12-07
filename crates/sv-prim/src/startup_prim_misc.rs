@@ -27,7 +27,7 @@
 //! "Buffer Views").
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
@@ -344,9 +344,13 @@ pub struct Gpu<'a> {
 
 struct Root {
     generation: u64,
-    buffer: OwnedBuffer,
+    buffer: Arc<OwnedBuffer>,
     size: u64,
     aliases: usize,
+    // s686: a mapped count/stride root belongs to the engine shell, not its first alias.
+    count_store: Option<CountStore>,
+    // BE44DB8 owns an independently updated CPU prefix in each stock lane.
+    rotating_prefix: Option<(usize, usize)>, // (initialized bytes, persistent host mapping)
 }
 
 struct View {
@@ -378,6 +382,13 @@ pub struct ViewOwner {
 
 static OWNER: Mutex<Option<ViewOwner>> = Mutex::new(None);
 
+/// Extra owners of auxiliary views retire with the shared destructor cut (`002F272C`).
+static AUX_RETIRE_HOOK: std::sync::OnceLock<fn(usize, usize)> = std::sync::OnceLock::new();
+
+pub fn register_aux_retire_hook(hook: fn(usize, usize)) {
+    let _ = AUX_RETIRE_HOOK.set(hook);
+}
+
 fn is_exhaustion(error: &anyhow::Error) -> bool {
     matches!(
         error.root_cause().downcast_ref::<vk::Result>().copied(),
@@ -402,8 +413,9 @@ impl ViewOwner {
     /// root buffer is created with the first alias and shared with later ones.
     ///
     /// # Safety
-    /// `backing` is the object's current CPU backing for its logical size and
+    /// `backing` is the initialized prefix of the object's CPU backing and
     /// stays valid until the call returns; no device work reads the new root.
+    /// A caller must arrange the first write to any uninitialized suffix.
     pub unsafe fn bind(
         &mut self,
         gpu: &Gpu<'_>,
@@ -428,7 +440,7 @@ impl ViewOwner {
         let generation = self.next_generation;
         self.next_generation += 1;
         if !plan.unbacked {
-            ensure!(backing.len() as u64 == logical, "backing length disagrees with the object");
+            ensure!(backing.len() as u64 <= logical, "initialized prefix exceeds the object");
             if !self.roots.contains_key(&obj_addr) {
                 let memory = unsafe { gpu.instance.get_physical_device_memory_properties(gpu.physical) };
                 let limits = unsafe { gpu.instance.get_physical_device_properties(gpu.physical) }.limits;
@@ -456,14 +468,12 @@ impl ViewOwner {
                         vk::MemoryPropertyFlags::HOST_VISIBLE,
                     )
                 }?;
-                if logical == 0 {
-                    // Nothing to copy; the 4 bytes stay as allocated.
-                } else {
+                if !backing.is_empty() {
                     unsafe { buffer.write_prefix(backing) }?;
                 }
                 self.roots.insert(
                     obj_addr,
-                    Root { generation, buffer, size: logical, aliases: 0 },
+                    Root { generation, buffer: Arc::new(buffer), size: logical, aliases: 0, count_store: None, rotating_prefix: None },
                 );
             }
             self.roots.get_mut(&obj_addr).context("root")?.aliases += 1;
@@ -494,7 +504,7 @@ impl ViewOwner {
     pub unsafe fn refresh(&mut self, obj_addr: usize, backing: &[u8]) -> Result<()> {
         let root = self.roots.get_mut(&obj_addr).context("no native root for this object")?;
         ensure!(backing.len() as u64 == root.size, "backing length changed");
-        unsafe { root.buffer.write_prefix(backing) }
+        unsafe { Arc::get_mut(&mut root.buffer).context("buffer retained by an active copy")?.write_prefix(backing) }
     }
 
     /// Lazily create the texel view of a typed alias (VkBufferView, UNIFORM
@@ -568,7 +578,7 @@ impl ViewOwner {
         self.views.remove(&aux);
         if let Some(root) = self.roots.get_mut(&obj) {
             root.aliases -= 1;
-            if root.aliases == 0 {
+            if root.aliases == 0 && root.count_store.is_none() {
                 self.roots.remove(&obj);
             }
         }
@@ -596,7 +606,7 @@ type ValidateFn = unsafe extern "sysv64" fn(*mut u32, u32, u32) -> u64;
 /// # Safety
 /// `image` is the checked retail image: the table RVAs are readable and the
 /// two functions are the verified pure leaf routines.
-unsafe fn with_guest_tables<T>(image: *const u8, run: impl FnOnce(&Tables<'_>) -> Result<T>) -> Result<T> {
+pub unsafe fn with_guest_tables<T>(image: *const u8, run: impl FnOnce(&Tables<'_>) -> Result<T>) -> Result<T> {
     // SAFETY: caller contract.
     let (conversion, alias, bits, map, validate) = unsafe {
         (
@@ -635,13 +645,14 @@ unsafe fn read_object(obj: *const u8, aux: *const u8) -> Result<Object> {
     }
 }
 
-fn backing_slice<'a>(obj: &Object) -> Result<&'a [u8]> {
-    let bytes = obj.logical_bytes().context("object size overflows the stock width")?;
-    if obj.backing == 0 {
+fn backing_slice<'a>(obj: &Object, initialized: Option<u64>) -> Result<&'a [u8]> {
+    let logical = obj.logical_bytes().context("object size overflows the stock width")?;
+    let bytes = initialized.map_or(logical, |prefix| prefix.min(logical));
+    if obj.backing == 0 || bytes == 0 {
         return Ok(&[]);
     }
-    // SAFETY: the engine owns `backing` for at least its logical size (its CPU
-    // allocation is sized count*stride, rounded up for view objects).
+    // SAFETY: the caller proved this prefix initialized and the engine owns
+    // (or retains) the backing for its logical size.
     Ok(unsafe { std::slice::from_raw_parts(obj.backing as *const u8, bytes as usize) })
 }
 
@@ -651,19 +662,41 @@ fn finish_bind(
     obj_ptr: *const u8,
     obj: Object,
     plan: Option<Plan>,
+    initialized: Option<u64>,
+) -> Result<u32> {
+    finish_bind_with_policy(image, aux, obj_ptr, obj, plan, initialized, false)
+}
+
+fn finish_bind_with_policy(
+    image: *const u8,
+    aux: *const u8,
+    obj_ptr: *const u8,
+    obj: Object,
+    plan: Option<Plan>,
+    initialized: Option<u64>,
+    rotating: bool,
 ) -> Result<u32> {
     let Some(plan) = plan else {
         return Ok(STOCK);
     };
-    let backing = backing_slice(&obj)?;
     with_startup_device(|instance, physical, device| {
         let gpu = Gpu { instance, physical, device };
         let mut state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
         let owner = state.get_or_insert_with(|| ViewOwner::new(image.addr()));
         ensure!(owner.image == image.addr(), "title image changed");
+        let mapping = owner.roots.get(&obj_ptr.addr()).and_then(|r| r.count_store);
+        let backing = if let Some(mapping) = mapping {
+            ensure!(obj.backing == mapping.host, "native count/stride host address changed");
+            &[][..] // GPU and CPU already share this mapped allocation.
+        } else { backing_slice(&obj, initialized)? };
         // SAFETY: the thunk runs on the title thread at the exact constructor cut.
         match unsafe { owner.bind(&gpu, aux.addr(), obj_ptr.addr(), &obj, plan, backing) } {
-            Ok(_) => Ok(NATIVE),
+            Ok(_) => {
+                if rotating {
+                    owner.roots.get_mut(&obj_ptr.addr()).expect("backed ring view").rotating_prefix = Some((0, 0));
+                }
+                Ok(NATIVE)
+            }
             Err(error) if is_exhaustion(&error) => {
                 eprintln!("[arena] misc buffer view allocation refused: {error:#}");
                 Ok(STOCK)
@@ -671,6 +704,208 @@ fn finish_bind(
             Err(error) => Err(error),
         }
     })
+}
+
+// s686 — owned, seeded allocation lane in 02C1F370. The ordinary constructor
+// set the shell and registry fields before this cut; the stock view and caller
+// still publish the original CPU records. No separate copy backs those views.
+#[derive(Clone, Copy)]
+struct CountStore {
+    host: usize,
+    index: bool,
+}
+
+const S686_SHIFT: usize = 0x10000;
+const S686_INDEX_WRAPPER_RETURN: usize = 0x02C1_6F93;
+
+// w2-20: wrappers with a program-specific span (not a caller-independent
+// constant). Only their checked rope call chains join our exact-seed lane.
+const W2_20_ROPE_INDEX_RETURN: usize = 0x02C1_E974;
+const W2_20_ROPE_VERTEX_RETURN: usize = 0x02C2_0286;
+
+// w2-20: one allocation owner at 02C1F56E, no detours at these calls.
+#[cfg(test)]
+mod w2_20_count_store {
+    use super::*;
+
+    #[test]
+    fn row181_seeded_count_stride_shapes() {
+        // Each row pins the original post-call address, optional immediate
+        // wrapper return, element count (None = live geometry), stride,
+        // R9D flags and the stock kind word before ownership publication.
+        let rows = [
+            (0x014C_78BD, None, Some(3), 16, 4, 0x1600),
+            (0x0299_22E0, None, Some(3), 16, 4, 0x1600),
+            (0x0386_377C, None, Some(1), 16, 4, 0x1600),
+            (0x02C1_E974, Some(0x02C1_E438), None, 2, 0x0A, 0x1601),
+            (0x02C1_E974, Some(0x02C1_E4C4), None, 2, 0x0A, 0x1601),
+            (0x02C2_0286, Some(0x02C1_A4F8), None, 4, 9, 0x1601),
+        ];
+        for (ret, wrapper, count, stride, flags, kind) in rows {
+            assert_eq!(count_store_shape(ret, wrapper), Some((count, stride, flags, kind)));
+        }
+        assert_eq!(count_store_shape(0x02C1_E974, Some(0x02C1_CCDD)), None);
+        assert_eq!(count_store_shape(0x02C2_0286, Some(0x0252_2505)), None);
+        // r62 integration: w2-09 admits 02997A7C (w2-20 was written before w2-09 landed).
+        assert_eq!(count_store_shape(0x0299_7A7C, None), Some((Some(25), 16, 0x104, 0x1601)));
+    }
+}
+
+fn count_store_shape(ret: usize, wrapper: Option<usize>) -> Option<(Option<u32>, u32, u16, u16)> {
+    // Fixed count (None = live geometry count from the CPU shell), stride, flags, and stock
+    // kind/format word before ownership bit 4.
+    Some(match (ret, wrapper) {
+        (0x03C6_AB9C, None) => (Some(8), 20, 9, 0x1600),
+        (0x03C6_AC6A, None) => (Some(36), 2, 0x0a, 0x1600),
+        (0x02F3_F3C4, None) => (Some(192), 2, 0x0a, 0x1601),
+        (S686_INDEX_WRAPPER_RETURN, Some(0x02C1_602A)) => (Some(12), 12, 1, 0x1600),
+        (S686_INDEX_WRAPPER_RETURN, Some(0x02C1_6071)) => (Some(42), 2, 2, 0x1600),
+        // w2-14: water surface-detail strip. 02C17766 adds selector 0x0A to
+        // an initially empty declaration (8 bytes); 02C17892 passes 22 such
+        // vertices, flags 1, and a live, exactly sized stack seed. The stock
+        // wrapper publishes the shell or destroys it on the false exit.
+        (S686_INDEX_WRAPPER_RETURN, Some(0x02C1_7897)) => (Some(22), 8, 1, 0x1600),
+        // ---- w2-09 ----
+        // `02997A00` (water setup, `0650C910 -> 02997A00`): `02997A77 call 02C1F370` builds the
+        // static record `0B3D3858` (vtable `0A3DB3B0`) with RDI=0B3D3858, ESI=0x19, EDX=0x10, ECX=1,
+        // R8={&[rsp+60h], 0x190, 0, 0}, R9D=0x104, [rsp]=0 -> kind 0x1601, no view (flag 8 clear).
+        // Release: `062C8AF0 -> 0330C590` frees `+18` only with ownership bit 4, then tail-calls the
+        // patched `002F2630` (retire cut, which 1) -- the s686 release contract.
+        (0x0299_7A7C, None) => (Some(25), 16, 0x104, 0x1601),
+        // ---- end w2-09 ----
+        // ---- w2-15: 02C1D030 (row 180, caller 0252C4E4) seeds shell BDB0110 with 48 x 16 bytes
+        // from the static span BDB0150 (written at 02C1D074..02C1D173; +0x20 of each 48-byte group
+        // is the zero-filled BSS). Kind 1, flags 0x104 (no aux view), mode 0. ----
+        (0x02C1_D1A0, None) => (Some(48), 16, 0x104, 0x1601),
+        // ---- w2b: `02C20B90` (sole caller `0252C4DF`, deferred tiled mode two) zero-fills the
+        // static span `0BDAF8C0` (2048 bytes, loop `02C20BB4..BCD`) and seeds shell `0BDAF880` with
+        // 128 x 16, kind 1, flags 0x104 (no aux view, no registry ID), `02C20BEF..C13`. Same shape
+        // class as the w2-15 / w2-09 0x104 constant records; the span is exactly count * stride. ----
+        (0x02C2_0C18, None) => (Some(128), 16, 0x104, 0x1601),
+        // ---- w2-20: PED constants and authored rope geometry. The latter uses the live count
+        // from the CPU shell; the span must agree exactly. ----
+        (0x014C_78BD | 0x0299_22E0, None) => (Some(3), 16, 4, 0x1600),
+        (0x0386_377C, None) => (Some(1), 16, 4, 0x1600),
+        (W2_20_ROPE_INDEX_RETURN, Some(0x02C1_E438 | 0x02C1_E4C4)) => (None, 2, 0x0a, 0x1601),
+        (W2_20_ROPE_VERTEX_RETURN, Some(0x02C1_A4F8)) => (None, 4, 9, 0x1601),
+        _ => return None,
+    })
+}
+
+/// Shared allocation cut at 02C1F56E. 0 replays the original multiply/test;
+/// 1 resumes at 02C1F4B5 with RAX=host; 3 takes the original false exit.
+/// # Safety
+/// `frame` is the stock constructor frame; `saved` is the `_SAVE` spill
+/// (R8 source span); `object` is stock R14. An admitted source is live through the call.
+pub unsafe extern "sysv64" fn skylinevice_prim_misc_count_store(image: usize, frame: usize, saved: usize, object: usize) -> u32 {
+    bridge("count/stride store", || unsafe {
+        let frame_word = |base, offset| ((base + offset) as *const usize).read_unaligned();
+        let elf = |address: usize| address.checked_sub(image + S686_SHIFT);
+        let Some(ret) = elf(frame_word(frame, 8)) else { return Ok(STOCK) };
+        let wrapper = if matches!(ret, S686_INDEX_WRAPPER_RETURN | W2_20_ROPE_INDEX_RETURN | W2_20_ROPE_VERTEX_RETURN) {
+            elf(frame_word(frame_word(frame, 0), 8))
+        } else { None };
+        let Some((count, stride, flags, kind)) = count_store_shape(ret, wrapper) else { return Ok(STOCK) };
+        let source = frame_word(saved, 0x18); // saved R8
+        let word = |at| ((object + at) as *const u16).read_unaligned();
+        let actual = ((object + 8) as *const u32).read_unaligned();
+        if actual == 0 || word(0xc) & 0xfff == 0 { return Ok(STOCK) }
+        ensure!(count.is_none_or(|fixed| fixed == actual) && u32::from(word(0xc) & 0xfff) == stride
+            && word(0xe) == flags && word(0x10) & !0x8040 == kind && frame_word(object, 0x18) == 0,
+            "count/stride recipe changed at ELF {ret:08X}");
+        let bytes = actual.checked_mul(stride).context("count/stride seed exceeds the stock size width")? as usize;
+        let start = if source != 0 { frame_word(source, 0) } else { 0 };
+        ensure!(start != 0 && start.checked_add(bytes).is_some() && frame_word(source, 0x10) == 0
+            && frame_word(source, 8) == bytes,
+            "count/stride seed changed at ELF {ret:08X}");
+        // All admitted records carry a live static or stack seed. The s686 seeds are initialized;
+        // w2-09 `02997A7C` hands the 400-byte stack span `[rsp+60h]` that 02997A00 has not written
+        // yet (the stock memcpy in 02C1F370 copies the same indeterminate bytes).
+        // w2-20: the stock constructor memcpy's the authored span, including any layout padding;
+        // copy it raw into the mapping rather than materializing a Rust &[u8] over it.
+        let bytes = bytes as u64;
+        let built = with_startup_device(|instance, physical, device| {
+            let memory = instance.get_physical_device_memory_properties(physical);
+            let index = flags & 2 != 0;
+            let mut buffer = OwnedBuffer::allocate(
+                device, &memory, bytes,
+                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC
+                    | vk::BufferUsageFlags::TRANSFER_DST
+                    | if index { vk::BufferUsageFlags::INDEX_BUFFER } else { vk::BufferUsageFlags::VERTEX_BUFFER }
+                    // w2-09: neither vertex (1) nor index (2) flag (0x104 constant record): also UBO-bindable.
+                    | if flags & 3 == 0 { vk::BufferUsageFlags::UNIFORM_BUFFER } else { vk::BufferUsageFlags::empty() },
+                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            )?;
+            let mapped = buffer.map_coherent()?;
+            let host = mapped as usize;
+            ensure!(host & 15 == 0, "count/stride mapping does not meet the stock 16-byte alignment");
+            // SAFETY: fresh host-coherent mapping of exactly `bytes`; the validated seed is live for
+            // the call and cannot overlap it.
+            std::ptr::copy_nonoverlapping(start as *const u8, mapped.cast::<u8>(), bytes as usize);
+            let mut state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
+            let owner = state.get_or_insert_with(|| ViewOwner::new(image));
+            ensure!(owner.image == image && !owner.roots.contains_key(&object), "count/stride root already owned");
+            let generation = owner.next_generation;
+            owner.next_generation += 1;
+            owner.roots.insert(object, Root {
+                generation, buffer: Arc::new(buffer), size: bytes, aliases: 0,
+                count_store: Some(CountStore { host, index }), rotating_prefix: None,
+            });
+            Ok(host)
+        });
+        match built {
+            Ok(host) => {
+                ((saved + 0x40) as *mut usize).write_unaligned(host);
+                Ok(NATIVE)
+            }
+            Err(error) if is_exhaustion(&error) => Ok(3),
+            Err(error) => Err(error),
+        }
+    })
+}
+
+/// s686: the native buffer behind a seeded count/stride shell, as plain parts
+/// (buffer, byte range, texel format for index shells, lease). The reader choke
+/// (`startup_reader_chokes`) builds its binding from these, so this owner does not
+/// depend on the reader module (the fixtures build this file standalone).
+pub fn count_store_parts(
+    image: usize,
+    object: usize,
+) -> Option<(vk::Buffer, vk::DeviceSize, Option<vk::Format>, Arc<OwnedBuffer>)> {
+    let state = OWNER.lock().ok()?;
+    let owner = state.as_ref().filter(|o| o.image == image)?;
+    let root = owner.roots.get(&object)?;
+    let store = root.count_store?;
+    Some((root.buffer.handle(), root.size, store.index.then_some(vk::Format::R16_UINT), root.buffer.clone()))
+}
+
+/// Called from the existing shared backing destructor before stock frees the
+/// shell. A recorded bind has its own Arc; aliases retain their own last use.
+pub fn retire_count_store(image: usize, object: usize) {
+    let removed = {
+        let Ok(mut state) = OWNER.lock() else { return };
+        let Some(owner) = state.as_mut().filter(|o| o.image == image) else { return };
+        let Some(root) = owner.roots.get_mut(&object) else { return };
+        if root.count_store.take().is_none() || root.aliases != 0 { return }
+        owner.roots.remove(&object)
+    };
+    drop(removed);
+}
+
+/// Shared-owner entry for other primitive cuts (r41-h1 `startup_prim_poolviews`): bind the alias of
+/// `aux` over the whole CPU backing of the engine object `obj` (one root buffer per object, shared
+/// with this owner's aliases). Same statuses as the misc cuts: NATIVE, or STOCK on Vulkan exhaustion.
+pub fn bind_alias(image: usize, aux: usize, obj: usize, object: Object, plan: Plan) -> Result<u32> {
+    ensure!(image != 0 && aux != 0 && obj != 0, "missing image, alias or object");
+    finish_bind(image as *const u8, aux as *const u8, obj as *const u8, object, Some(plan), None)
+}
+
+/// Retire an alias bound through [`bind_alias`] (same path as the shared destructor cut).
+pub fn retire_alias(image: usize, aux: usize) -> Result<()> {
+    // SAFETY: called under the engine's serialized release/free of `aux`.
+    let status = unsafe { skylinevice_prim_misc_retire(image as *const u8, aux as *const u8) };
+    ensure!(status != STOP, "misc alias {aux:#x} could not retire (leased or device error)");
+    Ok(())
 }
 
 /// Cut at `014C9990 -> call 014CA270` (ELF 014C9BB4) with the stock arguments
@@ -686,13 +921,69 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_view(
     obj: *const u8,
     range: *const u32,
 ) -> u32 {
+    structured_view(image, aux, obj, range, None, 0)
+}
+
+/// The `014C9990` factory cut has the original `a4` source record in
+/// `[rbp-0x50]`. Do not snapshot the uninitialized portion of an owned CPU
+/// allocation. `014C9C70` wrote exactly `a4[1]` bytes, and only if `a4[0]`
+/// was nonnull. Borrowed backing follows the existing retained-data contract.
+///
+/// # Safety
+/// The arguments are the checked stock live-ins. If nonnull, `source_record`
+/// is the live source record and contains two readable, initialized qwords.
+pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_structured_factory(
+    image: *const u8,
+    aux: *const u8,
+    obj: *const u8,
+    range: *const u32,
+    source_record: *const u64,
+    frame: usize,
+) -> u32 {
+    structured_view(image, aux, obj, range, Some(source_record), frame)
+}
+
+#[path = "startup_prim_misc_row189_shell.rs"]
+pub mod row189_shell;
+pub use row189_shell::rotating_shell_binding;
+
+fn structured_view(
+    image: *const u8,
+    aux: *const u8,
+    obj: *const u8,
+    range: *const u32,
+    factory_source: Option<*const u64>,
+    frame: usize,
+) -> u32 {
     bridge("structured view", || {
         ensure!(!image.is_null() && !range.is_null() && range.addr() & 3 == 0, "bad view arguments");
         // SAFETY: stock stack range of three dwords; checked object/aux layout.
         let (object, range) = unsafe { (read_object(obj, aux)?, [range.read(), range.add(1).read(), range.add(2).read()]) };
         // SAFETY: the image is the title image; the guest functions are pure leaves.
         let plan = unsafe { with_guest_tables(image, |tables| plan_buffer_view(&object, range, tables)) }?;
-        finish_bind(image, aux, obj, object, plan)
+        let initialized = if object.kind_word & 4 != 0 {
+            factory_source.map(|source| {
+                // SAFETY: 014C9990 already read this record on the path to the cut.
+                if source.is_null() || unsafe { source.read_unaligned() } == 0 {
+                    0
+                } else {
+                    unsafe { source.add(1).read_unaligned() }
+                }
+            })
+        } else {
+            None
+        };
+        let rotating = unsafe { row189_shell::matches_frame(image.addr(), frame) };
+        if rotating {
+            ensure!(obj.addr().checked_add(0x40) == Some(aux.addr())
+                && initialized == Some(0) && object.count == 256 && object.stride == 20
+                && object.kind_word as u16 == 0x168d
+                && unsafe { obj.add(0xe).cast::<u16>().read() } == 8
+                && plan.as_ref().is_none_or(|p| p.layout == Layout::Structured
+                    && !p.unbacked && p.byte_offset == 0 && p.byte_len == row189_shell::BYTES as u64),
+                "BE44DB8 structured child recipe changed");
+        }
+        finish_bind_with_policy(image, aux, obj, object, plan, initialized, rotating)
     })
 }
 
@@ -711,7 +1002,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_read_view(
         ensure!(!image.is_null(), "missing title image");
         // SAFETY: checked object/aux layout.
         let object = unsafe { read_object(obj, aux)? };
-        finish_bind(image, aux, obj, object, plan_read_view(&object))
+        finish_bind(image, aux, obj, object, plan_read_view(&object), None)
     })
 }
 
@@ -731,7 +1022,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_range_view(
         ensure!(!image.is_null() && !range.is_null() && range.addr() & 3 == 0, "bad view arguments");
         // SAFETY: stock stack range of two clipped dwords.
         let (object, range) = unsafe { (read_object(obj, aux)?, [range.read(), range.add(1).read(), 0]) };
-        finish_bind(image, aux, obj, object, plan_range_view(&object, range))
+        finish_bind(image, aux, obj, object, plan_range_view(&object, range), None)
     })
 }
 
@@ -744,6 +1035,10 @@ pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_range_view(
 /// `aux` is the auxiliary view being destroyed under the engine's serialized
 /// teardown; the recorder has stopped issuing it.
 pub unsafe extern "sysv64" fn skylinevice_prim_misc_retire(image: *const u8, aux: *const u8) -> u32 {
+    // r23-p7: other aux owners (grid sampled views) end here too; their hook takes only leaf locks.
+    if let Some(hook) = AUX_RETIRE_HOOK.get() {
+        hook(image.addr(), aux.addr());
+    }
     bridge("retire", || {
         // Lock order is renderer pool, then owner (as in the bind path): decide
         // under the owner lock alone whether the device is needed, then retake.
@@ -786,6 +1081,16 @@ pub fn live_descriptor(image: usize, aux: usize) -> Result<Option<Descriptor>> {
         Some(owner) if owner.image == image && owner.views.contains_key(&aux) => Ok(Some(owner.descriptor(aux)?)),
         _ => Ok(None),
     }
+}
+
+/// Actual whole backing of a copy endpoint, not a possibly clipped alias.
+/// The owned buffer is created with both transfer usage bits. Return an Arc so
+/// GPU work continues pinning the exact allocation if the object is recycled.
+pub fn copy_root(image: usize, object: usize) -> Result<Option<(Arc<OwnedBuffer>, u64)>> {
+    let state = OWNER.lock().ok().context("misc buffer view owner lock poisoned")?;
+    Ok(state.as_ref().filter(|o| o.image == image).and_then(|owner| {
+        owner.roots.get(&object).map(|root| (root.buffer.clone(), root.size))
+    }))
 }
 
 /// Device teardown (renderer pool drop, device idle, pool lock held: do not
@@ -831,6 +1136,18 @@ pub extern "sysv64" fn skylinevice_prim_misc_is_native(image: *const u8, aux: *c
 mod tests {
     use super::*;
     use ash::Entry;
+
+    #[test]
+    fn w2_14_water_surface_detail_uses_the_seeded_vertex_lane() {
+        let rows = [
+            (0x02C1_6F93, Some(0x02C1_7897), Some((Some(22), 8, 1, 0x1600))),
+            (0x02C1_6F93, Some(0x02C1_7898), None),
+            (0x02C1_7897, None, None),
+        ];
+        for (inner, outer, expected) in rows {
+            assert_eq!(count_store_shape(inner, outer), expected);
+        }
+    }
 
     // Stand-ins for the title's pure functions/tables, covering only the codes
     // the tests use. Production reads the real tables from the image.
@@ -882,6 +1199,19 @@ mod tests {
         Object { count, stride, kind_word: kind, backing }
     }
 
+    // ---------------------------------------------------------------- w2-08
+    #[test]
+    fn structured_factory_0395_45b3_keeps_the_324_byte_element_width() {
+        // 039545AE -> 014C9990: kind 2D, flags 8, count from [owner+2C].
+        let count = 3;
+        let obj = object(count, 0x144, (0x2d << 7) | 4, 0x1000);
+        let plan = with_tables(|t| plan_buffer_view(&obj, [0, count, 0], t))
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.layout, Layout::Structured);
+        assert_eq!((plan.byte_offset, plan.byte_len, plan.stride), (0, 0x3cc, 0x144));
+    }
+
     #[test]
     fn structured_plan_matches_the_stock_range_arithmetic() {
         // kind 0x2C << 7 == 0x1600, first = 0, count = 16 elements of 0x10 bytes
@@ -895,6 +1225,32 @@ mod tests {
         let obj = object(16, 0, 0x1600, 0x1000);
         let bytes = with_tables(|t| plan_buffer_view(&obj, [0, 16, 0], t)).unwrap().unwrap();
         assert_eq!((bytes.stride, bytes.byte_len), (0, 16));
+    }
+
+    // w2-18: these 014C9990 flag-0x108 constructors enter the shared view cut
+    // (014C9BB4) with a stock shell and unseeded CPU allocation; no caller gate.
+    #[test]
+    fn w2_18_factory_rows_keep_their_distinct_view_layouts() {
+        let typed = Layout::Typed { code: 0x2a, agc: 0x14 };
+        let rows = [
+            (0x0331_26E8u32, 256, 36, 0x2d, Layout::Structured),
+            (0x0394_ADA4, 450, 4, 0x2a, typed),
+            (0x0394_ADEB, 16, 4, 0x2a, typed),
+        ];
+        // The water counts are dynamic (*[owner+0x48] and *[owner+0x2d80]);
+        // use distinct positive fixture values, not assumed live counts.
+        for (site, count, stride, selector, layout) in rows {
+            let obj = object(count, stride, (selector << 7) | 5, 0x4000);
+            let plan = with_tables(|t| plan_buffer_view(&obj, [0, count, 0], t))
+                .unwrap()
+                .unwrap();
+            assert_eq!(plan.layout, layout, "ELF site {site:08X}");
+            assert_eq!(
+                (plan.byte_offset, plan.byte_len, plan.stride, plan.unbacked),
+                (0, u64::from(count) * u64::from(stride), stride, false),
+                "ELF site {site:08X}"
+            );
+        }
     }
 
     #[test]
@@ -1140,10 +1496,63 @@ mod tests {
         assert!(owner.roots.is_empty());
     }
 
+    /// w2-15: the 02C1D030 seeded shell reaches the shared count/stride cut by its exact return word only.
+    #[test]
+    fn w2_15_seeded_shell_is_a_count_store_row() {
+        assert_eq!(count_store_shape(0x02C1_D1A0, None), Some((Some(48), 16, 0x104, 0x1601)));
+        assert_eq!(count_store_shape(0x02C1_D1A0, Some(0x02C1_602A)), None);
+        assert_eq!(count_store_shape(0x02C1_D19B, None), None);
+        assert_eq!(count_store_shape(0x02C1_D1A1, None), None);
+    }
+
+    /// w2b: `02C20B90` seeds its 128 x 16 constant shell through the shared count/stride cut.
+    #[test]
+    fn w2b_zero_seeded_constant_shell_is_a_count_store_row() {
+        assert_eq!(count_store_shape(0x02C2_0C18, None), Some((Some(128), 16, 0x104, 0x1601)));
+        assert_eq!(count_store_shape(0x02C2_0C18, Some(0x02C1_602A)), None);
+        assert_eq!(count_store_shape(0x02C2_0C13, None), None);
+        assert_eq!(0x02C2_0C13 + 5, 0x02C2_0C18);
+    }
+
+    /// w2-15: `014C9990` rows served by the `014C9BB4` factory cut (every caller, no entry hook).
+    /// `03305734` (return 0x0330_5739): 1700 x 4, kind 1, flags 0x108, tag 0x27, null source.
+    /// `029939D7` (return 0x0299_39DC): 1 x 16, kind 0, flags 8, tag 0x2D, 16-byte copied seed (only
+    /// when the luminance window owner replays its region; see `startup_luminance_resources`).
+    #[test]
+    fn w2_15_structured_factory_rows_plan_natively() {
+        let raw = object(1700, 4, (0x27 << 7) | 5, 0x1000);
+        let plan = with_tables(|t| plan_buffer_view(&raw, [0, 1700, 0], t)).unwrap().unwrap();
+        assert_eq!(plan.layout, Layout::Raw);
+        assert_eq!((plan.byte_offset, plan.byte_len, plan.stride), (0, 1700 * 4, 1));
+        let one = object(1, 16, (0x2d << 7) | 4, 0x1000);
+        let plan = with_tables(|t| plan_buffer_view(&one, [0, 1, 0], t)).unwrap().unwrap();
+        assert_eq!(plan.layout, Layout::Structured);
+        assert_eq!((plan.byte_offset, plan.byte_len, plan.stride), (0, 16, 16));
+    }
+
     impl ViewOwner {
         fn bind_second_alias_for_test(&mut self, gpu: &Gpu<'_>, aux: usize, obj_addr: usize, obj: &Object, plan: Plan) {
-            let bytes = backing_slice(obj).unwrap();
+            let bytes = backing_slice(obj, None).unwrap();
             unsafe { self.bind(gpu, aux, obj_addr, obj, plan, bytes) }.unwrap();
         }
     }
 }
+
+// ---- w2-09: wave-2 census pin ----
+// * `02997A77 -> 02C1F370` (return `0x0299_7A7C`): admitted by `count_store_shape` above.
+// * `0401538A -> 014C9990` (return `0x0401_538F`, `040152E0 -> 04015320`, structured `0x20000 x 4`,
+//   R8D 8 = flag-8 embedded view, kind 0x2A, prior `[0B3F3DC0]`): no entry hook, by design. The CPU
+//   object/backing half stays stock; its embedded view is the `014C9BB4` factory cut
+//   (`skylinevice_prim_misc_bind_structured_factory`, every caller), and the following sampled alias
+//   (`040153BC`) is the row-180 C08 post arm (`startup_row180_c08_post`, return `040153C1`).
+#[cfg(test)]
+mod w2_09_census {
+    #[test]
+    fn w2_09_water_record_is_a_count_store() {
+        assert_eq!(super::count_store_shape(0x0299_7A7C, None), Some((Some(25), 16, 0x104, 0x1601)));
+        // 25 x 16 = the 0x190-byte span the caller hands in R8+8.
+        assert_eq!(25 * 16, 0x190);
+        assert_eq!(super::count_store_shape(0x0299_7A7C, Some(0x02C1_602A)), None);
+    }
+}
+// ---- end w2-09 ----

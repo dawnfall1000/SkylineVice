@@ -5,7 +5,10 @@ each damaged window, then runs the emitted thunks with the original ELF
 continuations copied into a fake image: nine distinct generated selectors,
 per-selector native failure injection, stock replay with the original return
 word and stack argument, the authored 20-vertex split, the 0120E17A consumer
-guard, native-aware retirement and the reset stores.
+guard, native-aware retirement and the reset stores. Generated meshes carry
+the engine's inline declaration (element 0x500, stride word 8), the authored
+mesh element 0x300 (stride 12); both are passed as the eighth argument, and
+every failed bridge guard reports a typed (cut, guard, value) refusal first.
 """
 
 from pathlib import Path as _SV_Path
@@ -54,7 +57,7 @@ def run(read_elf, read_pe):
 
     cut.install_row181_vertices(code, scene, lambda n: imports.setdefault(n, iat + 8 * len(imports)),
                                 retarget, read)
-    assert len(patches) == 14 and len(imports) == 4
+    assert len(patches) == 14 and len(imports) == 5
     spans = sorted((rva, rva + len(raw)) for rva, (_, raw) in patches.items())
     assert all(end <= following for (_, end), (following, _) in zip(spans, spans[1:]))
     checked = sorted(set(windows))
@@ -99,7 +102,7 @@ def run(read_elf, read_pe):
 
     # Data layout (RVA offsets inside the data page block).
     SAVED, CAP_EPI, CAP_PREP, CAP_STAT, CAP_RESET = (data + o for o in (0x0, 0x20, 0x60, 0xb0, 0xe0))
-    CAP_STOCK, CAP_DTOR, CAP_RETIRE = data + 0x100, data + 0x160, data + 0x200
+    CAP_STOCK, CAP_DTOR, CAP_RETIRE, CAP_REFUSE = data + 0x100, data + 0x160, data + 0x200, data + 0x380
     PREP_RET, RETIRE_RET, STAT_RET, RESET_RET, STOCK_RET = (data + o for o in (0x400, 0x440, 0x480, 0x484, 0x488))
     FRAMES, BUILDER = data + 0x1000, data + 0x2000
     SHELLS, SOURCE = data + 0x3000, data + 0x4000
@@ -108,11 +111,11 @@ def run(read_elf, read_pe):
     def stub(rva, body):
         put(rva, body.code if isinstance(body, _Thunk) else body)
 
-    # prepare(image, ordinal, shell, source, count, stride, [rsp+8] byte_len)
+    # prepare(image, ordinal, shell, source, count, stride, [rsp+8] byte_len, [rsp+0x10] element)
     t = _Thunk(harness + 0x1000)
     t.rel('4c8d15', CAP_PREP)
     t.raw('49893a498972084989521049894a184d8942204d894a28')
-    t.raw('488b44240849894230' '4889e083e00f49894238' '49ff4240')
+    t.raw('488b44240849894230' '4889e083e00f49894238' '49ff4240' '488b44241049894248')
     t.rel('488d05', PREP_RET)
     t.raw('8b04b0c3')
     stub(t.base, t)
@@ -142,11 +145,16 @@ def run(read_elf, read_pe):
         t.rel('488b05', STOCK_RET)
         t.raw('c3')
         stub(rva, t)
+    t = _Thunk(harness + 0x1500)      # refuse(image, cut, guard, value)
+    t.rel('4c8d15', CAP_REFUSE)
+    t.raw('49893a' '49897208' '49895210' '49894a18' '49ff4220' 'c3')
+    stub(t.base, t)
     t = _Thunk(harness + 0x1400)      # Shell destructor (vtable +8).
     t.rel('4c8d15', CAP_DTOR)
     t.raw('49893a49ff4208c3')
     stub(t.base, t)
-    for name, target in (('prepare', 0x1000), ('status', 0x1100), ('retire', 0x1200), ('reset', 0x1300)):
+    for name, target in (('prepare', 0x1000), ('status', 0x1100), ('retire', 0x1200), ('reset', 0x1300),
+                         ('refuse', 0x1500)):
         value(imports[cut._SYMBOLS[name]], base + harness + target)
     value(PE(SHELL_VTABLE), 0)
     value(PE(SHELL_VTABLE) + 8, base + harness + 0x1400)
@@ -234,8 +242,8 @@ def run(read_elf, read_pe):
             value(r + 8, base + PE(row))
             return base + d
 
-        def generated(ordinal, *, ret=None, rec=None, mode=0, flags=1, stack=0, stride=12,
-                      parent=cut.PARENT_RETURN, r8_delta=0, prep=1, stock_al=1):
+        def generated(ordinal, *, ret=None, rec=None, mode=0, flags=1, stack=0, stride=8,
+                      parent=cut.PARENT_RETURN, r8_delta=0, prep=1, stock_al=1, elements=1):
             count = cut.vertex_count(ordinal)
             record = PE(cut.record(ordinal))
             value(record, count, '<I')
@@ -244,10 +252,12 @@ def run(read_elf, read_pe):
             put(shell, struct.pack('<Q', base + PE(SHELL_VTABLE)) + bytes(0x38))
             put(SOURCE, bytes(range(256)) * 4)
             value(BUILDER + 0x30, base + PE(cut.record(ordinal) if rec is None else rec))
-            put(BUILDER + 0x1f0, struct.pack('<4Q', base + SOURCE, count * 12, 0, 0))
+            put(BUILDER + 0x1f0, struct.pack('<4Q', base + SOURCE, count * 8, 0, 0))
+            value(BUILDER + 0x4f8, 0x500, '<I')     # 02C18D7F inline declaration element
+            value(BUILDER + 0x578, elements, '<H')  # 02C18D86 element count word
             value(PREP_RET + 4 * ordinal, prep, '<I')
             value(STOCK_RET, stock_al)
-            for capture in (CAP_PREP, CAP_STOCK, CAP_DTOR):
+            for capture in (CAP_PREP, CAP_STOCK, CAP_DTOR, CAP_REFUSE):
                 put(capture, bytes(0x50))
             result = execute(PE(0x02C19A2D), {
                 'rbp': frames(cut.GENERATED[ordinal][0] if ret is None else ret, parent),
@@ -259,14 +269,15 @@ def run(read_elf, read_pe):
         for ordinal, (ret, _) in enumerate(cut.GENERATED):
             result, record, shell, count = generated(ordinal)
             assert result == 0x600d
-            prep = struct.unpack('<9Q', C.string_at(base + CAP_PREP, 72))
-            assert prep == (image, ordinal, base + shell, base + SOURCE, count, 12, count * 12, 8, 1), (ordinal, prep)
+            prep = struct.unpack('<10Q', C.string_at(base + CAP_PREP, 80))
+            assert prep[:9] == (image, ordinal, base + shell, base + SOURCE, count, 8, count * 8, 8, 1), (ordinal, prep)
+            assert prep[9] & 0xffffffff == 0x500, (ordinal, prep)
             assert fetch(record + 8) == base + shell and fetch(CAP_DTOR + 8) == 0
             assert fetch(CAP_EPI + 0x18) == base + shell
             assert fetch(CAP_STOCK + 0x40) == 0
         counts = [cut.vertex_count(o) for o in range(10)]
         assert counts == [288, 1200, 4000, 192, 328, 2016, 192, 520, 776, 20]
-        print('nine distinct generated selectors: ordinal, record, count, stride 12, 7th stack arg, '
+        print('nine distinct generated selectors: ordinal, record, count, declaration stride 8, 7th/8th stack args, '
               'aligned call and real-shell +8 store checked')
 
         for failing in range(9):
@@ -283,7 +294,7 @@ def run(read_elf, read_pe):
         result, record, shell, count = generated(0, prep=0)
         stock = struct.unpack('<9Q', C.string_at(base + CAP_STOCK, 72))
         assert result == 0x600d and fetch(CAP_PREP + 0x40) == 1
-        assert stock == (base + shell, count, 12, 0, base + BUILDER + 0x1f0, 1,
+        assert stock == (base + shell, count, 8, 0, base + BUILDER + 0x1f0, 1,
                          base + PE(0x02C19A32), 0, 1)
         assert fetch(record + 8) == base + shell
         result, record, shell, _ = generated(0, prep=0, stock_al=0)
@@ -293,23 +304,32 @@ def run(read_elf, read_pe):
         assert fetch(CAP_STOCK + 0x30) == base + PE(0x02C19A32) and fetch(CAP_STOCK + 0x38) == 0
         print('stock replay: host stock answer and unrelated builder caller keep original return word/stack slot')
 
-        for kwargs in ({'rec': cut.record(1)}, {'mode': 1}, {'flags': 0}, {'stack': 1}, {'stride': 16},
-                       {'parent': 0x02F34C0C}, {'r8_delta': 8}, {'prep': 3}):
+        for kwargs, guard in (({'rec': cut.record(1)}, cut.G_RECORD), ({'mode': 1}, cut.G_MODE),
+                              ({'flags': 0}, cut.G_FLAGS), ({'stack': 1}, cut.G_STACK),
+                              ({'elements': 2}, cut.G_ELEMENTS), ({'parent': 0x02F34C0C}, cut.G_PARENT),
+                              ({'r8_delta': 8}, cut.G_DESCRIPTOR), ({'prep': 3}, cut.G_HOST)):
             result = generated(2, **kwargs)[0]
             trapped(0x02C19A2D, result)
             assert fetch(CAP_STOCK + 0x40) == 0
-        print('generated rejects: wrong record, mode, flags, stack word, stride, ancestry, descriptor, host refusal')
+            refusal = struct.unpack('<5Q', C.string_at(base + CAP_REFUSE, 40))
+            assert refusal[:3] == (image, cut.CUT_GENERATED, guard) and refusal[4] == 1, (kwargs, refusal)
+        # The stride is the declaration's word, not a bridge guard: a 12 reaches the host.
+        assert generated(2, stride=12, prep=0)[0] == 0x600d and fetch(CAP_PREP + 0x28) == 12
+        print('generated rejects: typed record, mode, flags, stack word, element count, ancestry, descriptor, host refusal')
 
         # ---------------- Authored 20-vertex mesh (02C169A7).
         authored_payload = bytes(range(240))
 
-        def authored(*, prep=1, ret=cut.AUTHORED_RETURN, edi=20, esi=12, slot=0, length=240, stock_rax=0x1234):
+        def authored(*, prep=1, ret=cut.AUTHORED_RETURN, edi=20, esi=12, slot=0, length=240, stock_rax=0x1234,
+                     elements=1):
             value(PE(cut.AUTHORED_SLOT), slot)
             put(SOURCE, authored_payload)
             put(BUILDER + 0x18, struct.pack('<4Q', base + SOURCE, length, 0, 0))
+            value(BUILDER + 0x40, 0x300, '<I')      # 02C168B9 declaration element
+            value(BUILDER + 0xc0, elements, '<H')   # its element count word
             value(PREP_RET + 4 * 9, prep, '<I')
             value(STOCK_RET, stock_rax)
-            for capture in (CAP_PREP, CAP_STOCK):
+            for capture in (CAP_PREP, CAP_STOCK, CAP_REFUSE):
                 put(capture, bytes(0x50))
             d, r = FRAMES, FRAMES + 0x80
             value(d, base + r)
@@ -321,8 +341,9 @@ def run(read_elf, read_pe):
 
         for prep in (1, 2):
             assert authored(prep=prep) == 0x600d and fetch(CAP_EPI) == 0
-            prep_args = struct.unpack('<9Q', C.string_at(base + CAP_PREP, 72))
-            assert prep_args == (image, 9, 0, base + SOURCE, 20, 12, 240, 8, 1), prep_args
+            prep_args = struct.unpack('<10Q', C.string_at(base + CAP_PREP, 80))
+            assert prep_args[:9] == (image, 9, 0, base + SOURCE, 20, 12, 240, 8, 1), prep_args
+            assert prep_args[9] & 0xffffffff == 0x300, prep_args
             assert fetch(PE(cut.AUTHORED_SLOT)) == 0 and fetch(CAP_STOCK + 0x40) == 0
         assert authored(prep=0) == 0x600d
         stock = struct.unpack('<9Q', C.string_at(base + CAP_STOCK, 72))
@@ -331,8 +352,13 @@ def run(read_elf, read_pe):
         assert fetch(PE(cut.AUTHORED_SLOT)) == 0x1234 and fetch(CAP_EPI) == 0x1234
         assert authored(ret=0x02F34C07) == 0x600d and fetch(CAP_PREP + 0x40) == 0
         assert authored(slot=0x77) == 0x600d and fetch(CAP_PREP + 0x40) == 0 and fetch(CAP_STOCK + 0x40) == 1
-        for kwargs in ({'edi': 21}, {'esi': 16}, {'length': 248}, {'prep': 3}):
+        for kwargs, guard in (({'edi': 21}, cut.G_COUNT), ({'elements': 0}, cut.G_ELEMENTS),
+                              ({'prep': 3}, cut.G_HOST)):
             trapped(0x02C169A7, authored(**kwargs))
+            refusal = struct.unpack('<5Q', C.string_at(base + CAP_REFUSE, 40))
+            assert refusal[:3] == (image, cut.CUT_AUTHORED, guard) and refusal[4] == 1, (kwargs, refusal)
+        # Stride and length belong to the declaration and are checked by the host.
+        assert authored(esi=16, length=320, prep=0) == 0x600d and fetch(CAP_PREP + 0x28) == 16
         print('authored 20-vertex: native/failure RAX=0 store, stock replay, unrelated return, published slot, rejects')
 
         # ---------------- First consumer guard (0120E17A).

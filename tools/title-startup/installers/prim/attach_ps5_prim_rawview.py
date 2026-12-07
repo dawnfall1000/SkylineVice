@@ -12,9 +12,9 @@ deferred-view destroyer 08521AA0 (ELF VAs; PE RVA = VA + 0x10000).
           skylinevice_prim_rawview_late: 1 -> return the view, 3 -> destroy it
           through stock 08521AA0 and return null (original failure value);
      anything else -> focused UD2.
-  3. Immediate stock construction reaches 0135DC79 after clamp: the separate
-     call thunk resolves a native root, returns true/false into the original
-     continuation, or tail-calls the exact stock descriptor builder.
+  3. The immediate and materialized arms reach 0135DC79 / 0135E0BD after
+     clamp. The shared call thunk resolves a native root, returns true/false
+     into the original continuation, or tail-calls the stock builder.
 08521AA0 and 01BCBAB0: unpublish native identity before stock unlink/release.
 """
 
@@ -41,7 +41,9 @@ RELEASE = 0x01BCBAB0
 IMMEDIATE = 0x0135DC79
 DESCRIPTOR = 0x0135E150
 IMMEDIATE_CALL = "e8d2040000"
-WINDOWS = ((RAW, PROLOGUE), (DESTROY, PROLOGUE), (RELEASE, PROLOGUE), (IMMEDIATE, IMMEDIATE_CALL))
+# w2-01: the same descriptor primitive when tag-2 entry +0x10 == 1.
+MATERIALIZED = (0x0135E0BD, "e88e000000")
+WINDOWS = ((RAW, PROLOGUE), (DESTROY, PROLOGUE), (RELEASE, PROLOGUE), (IMMEDIATE, IMMEDIATE_CALL), MATERIALIZED)
 # Check-only anchors: stock record/queue/drain edges this contract relies on.
 ANCHORS = (
     (0x0135DB69, "4885ff0f84c6040000"),          # null root -> 0135E038
@@ -52,6 +54,9 @@ ANCHORS = (
     (0x0135E038, "cd41e933fbffff"),              # null-root assertion
     (0x0135E49C, "cd414531e4e949fdffff"),        # raw pool assertion
     (0x0853093B, "e810d8e2f8"),                  # drain -> 0135E150
+    # w2-01: materialized live-ins and original success/free continuations.
+    (0x0135E0B4, "4c89e74c89fe4889da"),
+    (0x0135E0C2, "488b4db884c00f8546fdffffbe200000004c89e7e8c56b04ff"),
 )
 SYMBOLS = {
     "grid": b"skylinevice_prim_typedgrid_entry",
@@ -131,9 +136,9 @@ def retire_thunk(base, site, iats):
     return t.finish()
 
 
-def immediate_thunk(base, site, descriptor, iats):
+def immediate_thunk(base, site, descriptor, iats, stock=IMMEDIATE_CALL):
     """Preserve the exact stock caller return for unclaimed descriptor calls."""
-    t = _Thunk(base, site, IMMEDIATE_CALL, iats)
+    t = _Thunk(base, site, stock, iats)
     t.emit("4889d14889f24889fe")  # RCX recipe, RDX root, RSI view
     t.image()
     t.call("immediate")
@@ -177,9 +182,10 @@ def install_prim_rawview(scene_code, scene_code_rva, export_iat_rva, app_retarge
     address = scene_code_rva + len(scene_code) + len(code)
     code.extend(retire_thunk(address, _pe(RELEASE), iats))
     patches.append((_pe(RELEASE), PROLOGUE, address, b"\xe9"))
-    address = scene_code_rva + len(scene_code) + len(code)
-    code.extend(immediate_thunk(address, _pe(IMMEDIATE), _pe(DESCRIPTOR), iats))
-    patches.append((_pe(IMMEDIATE), IMMEDIATE_CALL, address, b"\xe8"))
+    for elf, stock in ((IMMEDIATE, IMMEDIATE_CALL), MATERIALIZED):
+        address = scene_code_rva + len(scene_code) + len(code)
+        code.extend(immediate_thunk(address, _pe(elf), _pe(DESCRIPTOR), iats, stock))
+        patches.append((_pe(elf), stock, address, b"\xe8"))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(code)

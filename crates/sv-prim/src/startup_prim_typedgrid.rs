@@ -10,6 +10,10 @@ use std::{
     sync::{Arc, LazyLock, Mutex},
 };
 
+#[path = "startup_prim_ambient_shell.rs"]
+mod ambient_shell;
+pub use ambient_shell::retire as retire_ambient_shell;
+
 const SHIFT: usize = 0x10000;
 const ROOT: u32 = 0x025D58D0;
 const RAW: u32 = 0x0135DB40;
@@ -242,6 +246,7 @@ pub struct Bank {
     epoch: u64,
     direct_images: BTreeSet<usize>,
     indirect_images: BTreeSet<usize>,
+    shells: BTreeMap<(usize, usize), Identity>, // (image, stock root record)
 }
 
 impl Bank {
@@ -486,6 +491,7 @@ pub fn retire_device() -> bool {
     let live = !bank.aliases.is_empty() || !bank.roots.is_empty();
     bank.direct_images.clear();
     bank.indirect_images.clear();
+    bank.shells.clear();
     bank.aliases.clear();
     bank.roots.clear();
     live
@@ -576,6 +582,9 @@ pub unsafe fn qualify_direct_pair(image: usize) -> Result<()> {
 /// caller must separately select the actual bind/dispatch operation and retain
 /// this backing through GPU completion.
 pub fn direct_binding(image: usize, inline: bool) -> Result<Option<Binding>> {
+    if let Some(binding) = ambient_shell::binding(image, false, inline)? {
+        return Ok(Some(binding));
+    }
     let bank = BANK
         .lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
@@ -622,12 +631,18 @@ pub unsafe fn qualify_indirect_pair(image: usize) -> Result<()> {
 /// The entire ambient arm must be opted in before its A8 upload can be replaced.
 pub fn ambient_arm_admitted(image: usize) -> bool {
     BANK.lock().is_ok_and(|bank| {
-        bank.direct_images.contains(&image) && bank.indirect_images.contains(&image)
+        (bank.direct_images.contains(&image) && bank.indirect_images.contains(&image))
+            || [DIRECT_ROOT, DIRECT_ARGS_ROOT].into_iter().all(|elf| {
+                bank.shells.values().any(|id| id.cell == (Cell { image, elf }))
+            })
     })
 }
 
 /// Acquire the exact full raw view of the ambient dispatch-args backing.
 pub fn direct_args_binding(image: usize) -> Result<Option<Binding>> {
+    if let Some(binding) = ambient_shell::binding(image, true, false)? {
+        return Ok(Some(binding));
+    }
     let bank = BANK
         .lock()
         .map_err(|_| anyhow::anyhow!("grid owner lock poisoned"))?;
@@ -679,6 +694,18 @@ unsafe fn direct_identities_for(
 }
 
 fn direct_lifecycle(bank: &mut Bank, image: usize, site: u32) -> Result<u32> {
+    if bank.shells.keys().any(|&(i, _)| i == image) {
+        // These are real guest records. The stock recreate/release branches own
+        // them; the shared destructors observe retirement. A cold-reset store
+        // cannot dispose of warm guest records by simply zeroing their cells.
+        ensure!(site != 0x03C627DD, "ambient cold reset with live stock shells");
+        if site == 0x01BC4FDB && !unsafe { guest_occupied(Cell { image, elf: DIRECT_ROOT }) } {
+            // Args may have succeeded independently after a list failure.
+            // Take the existing alias-before-root cleanup in that case too.
+            return Ok(NATIVE);
+        }
+        return Ok(STOCK);
+    }
     let (root, alias) = unsafe { direct_identities(bank, image)? };
     let (args_root, args_alias) = if bank.indirect_images.contains(&image) {
         unsafe { direct_identities_for(bank, image, DIRECT_ARGS_ROOT, DIRECT_ARGS_ALIAS)? }
@@ -738,6 +765,10 @@ impl Spill {
 /// before deciding whether its other native families or stock own the arguments.
 /// # Safety
 /// Called only from the entry shim with its live spill and mapped retail image.
+/// Grid prerender store site `025D5B20`: the ambient shell answers first, then the
+/// shared grid-root owner (`startup_prim_grid_roots::PRERENDER_STORE` aliases this).
+pub const GRID_PRERENDER_STORE: u32 = 0x025D_5B20;
+
 pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_entry(
     image: usize,
     site: u32,
@@ -745,6 +776,18 @@ pub unsafe extern "sysv64" fn skylinevice_prim_typedgrid_entry(
 ) -> u32 {
     if image == 0 || spill.is_null() {
         return STOCK;
+    }
+    if site == GRID_PRERENDER_STORE {
+        let a = Spill(spill);
+        let (frame, root) = unsafe { (a.word(0), a.word(8)) };
+        return match ambient_shell::store(image, frame, root) {
+            Ok(Some(status)) => status,
+            Ok(None) => crate::host_services::grid_root_prerender_store(image, frame, root).unwrap_or(STOCK),
+            Err(error) => {
+                eprintln!("SkylineVice ambient grid backing stopped: {error:#}");
+                STOP
+            }
+        };
     }
     unsafe { dispatch(image, site, Spill(spill)) }
 }
@@ -761,6 +804,11 @@ unsafe fn dispatch(image: usize, site: u32, s: Spill) -> u32 {
         .chain(INDIRECT_ADMISSIONS)
         .find(|r| r.site == site && r.return_elf as usize == rva)
     else {
+        // r22-p2: unclaimed 025D58D0 callers go to the shared grid-root owner
+        // (exact admitted return words only; everything else replays stock).
+        if site == ROOT {
+            return unsafe { crate::host_services::grid_root_admit(image, rva as u32, s.0) }.unwrap_or(STOCK);
+        }
         return STOCK;
     };
     let root = Cell {

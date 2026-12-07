@@ -23,24 +23,13 @@ pub fn lower_pass(code: &[u8], row: &catalog::SrPassRow) -> Result<spv::Lowered>
     let plan = plan::plan(&prog, end, meta.user_dwords, meta.wave32)?;
     spv::lower(&prog, &plan, end, &meta, &Default::default())
 }
-#[path = "startup_rt_sr_lower/decode.rs"]
-pub mod decode;
+// The decoder, semantics, plan, interpreter and SPIR-V emitter moved unchanged into the shared `sv-shader` crate (r31
+// x1); the SR-specific catalog and constants stay here.
+pub use sv_shader::sr::{cpu, decode, interp, isa, plan, sem, spv};
 #[path = "startup_rt_sr_lower/catalog.rs"]
 pub mod catalog;
 #[path = "startup_rt_sr_lower/denoise_consts.rs"]
 pub mod denoise_consts;
-#[path = "startup_rt_sr_lower/cpu.rs"]
-pub mod cpu;
-#[path = "startup_rt_sr_lower/isa.rs"]
-pub mod isa;
-#[path = "startup_rt_sr_lower/interp.rs"]
-pub mod interp;
-#[path = "startup_rt_sr_lower/plan.rs"]
-pub mod plan;
-#[path = "startup_rt_sr_lower/sem.rs"]
-pub mod sem;
-#[path = "startup_rt_sr_lower/spv.rs"]
-pub mod spv;
 
 #[cfg(test)]
 mod tests {

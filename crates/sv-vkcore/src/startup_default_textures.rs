@@ -466,6 +466,11 @@ impl DefaultTexture {
         self.image
     }
 
+    /// Device that owns the image and view (borrowed by the image-family registry, r53-z1).
+    pub fn device(&self) -> &Device {
+        &self.device
+    }
+
     unsafe fn create(
         device: &Device,
         memory: &vk::PhysicalDeviceMemoryProperties,

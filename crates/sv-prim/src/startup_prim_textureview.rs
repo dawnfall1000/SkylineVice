@@ -20,6 +20,8 @@ const VIEW_VTABLE_RVA: usize = 0x0a295f50 + PE_SHIFT;
 const STOCK: usize = 0;
 const STOCK_NULL_EPILOGUE: usize = 1;
 const NATIVE_FRONTIER: usize = 2;
+/// Entry result: run stock as a subroutine, then `skylinevice_prim_textureview_late`.
+pub const LATE: usize = 3;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ViewKey {
@@ -64,7 +66,7 @@ pub enum Role {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Recipe {
+pub struct Recipe {
     dimension: u8,
     first_mip: u32,
     mips: u32,
@@ -75,7 +77,19 @@ struct Recipe {
     packed_extent: u16,
 }
 
-fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) -> Result<Recipe> {
+pub fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) -> Result<Recipe> {
+    normalize_kind(req, shape, schedule, false)
+}
+
+/// w2-01: C06's keyed volumes use the same request as 2D aliases. Kind 3
+/// infers type 10 (01BC9B26); `shape.layers` is the Vulkan layer count (one),
+/// not the engine Z extent. Only full-Z inheritance is supported here.
+pub fn normalize_kind(
+    req: &mut [u8; 28],
+    shape: Shape,
+    schedule: Schedule,
+    volume: bool,
+) -> Result<Recipe> {
     let word = |at: usize| u32::from_le_bytes([req[at], req[at + 1], req[at + 2], req[at + 3]]);
     // 08516CB0: depth/stencil modes, alternate format routing and dimension
     // overrides beyond color 2D require their own consumer/backing contracts.
@@ -87,11 +101,11 @@ fn normalize(req: &mut [u8; 28], shape: Shape, schedule: Schedule) -> Result<Rec
         shape.mips != 0 && shape.mips <= 15 && (1..=0xfff).contains(&shape.layers),
         "invalid texture shape"
     );
-    let dimension = match req[25] {
-        0 if shape.layers == 1 && !shape.force_array => 4,
-        0 => 6,
-        4 => 4,
-        6 => 6,
+    let dimension = match (volume, req[25]) {
+        (true, 0) if shape.layers == 1 && !shape.force_array => 10,
+        (false, 0) if shape.layers == 1 && !shape.force_array => 4,
+        (false, 0 | 6) => 6,
+        (false, 4) => 4,
         _ => anyhow::bail!("unlowered view dimension {}", req[25]),
     };
     let engine_format = if req[26] == 0 {
@@ -170,7 +184,7 @@ impl NativeView {
     }
 }
 
-fn create(
+pub fn create(
     instance: &Instance,
     physical: vk::PhysicalDevice,
     device: &Device,
@@ -201,8 +215,12 @@ fn create(
         usage,
         vk::FormatFeatureFlags::empty(),
     )?;
-    let view_type = engine_view_type_to_vk(recipe.dimension, 1, u32::from(backing.shape.layers))
-        .context("unsupported native 2D view dimension")?;
+    let (request_type, backing_kind) = match recipe.dimension {
+        10 => (0, 3), // full-volume view inferred from a checked 3D placement
+        other => (other, 1),
+    };
+    let view_type = engine_view_type_to_vk(request_type, backing_kind, u32::from(backing.shape.layers))
+        .context("unsupported native view dimension")?;
     let range = vk::ImageSubresourceRange {
         aspect_mask: mapped.aspect,
         base_mip_level: recipe.first_mip,
@@ -218,8 +236,8 @@ fn create(
         .components(mapped.swizzle)
         .subresource_range(range)
         .push_next(&mut usage_info);
-    // The emitter's typed Backing contract establishes the same Vulkan device,
-    // optimal tiling, 2D single-sampled image, verified shape and usage.
+    // The typed backing contract establishes the same device, optimal tiling,
+    // single-sample color image, verified dimension, geometry and usage.
     let view = unsafe { device.create_image_view(&info, None) }.context("vkCreateImageView")?;
     Ok(Arc::new(NativeView {
         view,
@@ -572,10 +590,20 @@ unsafe fn entry(
                 )
             }?;
             ensure!(
-                status == crate::startup_prim_texfamily::DONE && record > NATIVE_FRONTIER,
+                status == crate::startup_prim_texfamily::DONE,
                 "view of native texfamily backing {guest_backing:#x} not lowered"
             );
+            // w2-01: texfamily already handled any prior guest record on exhaustion.
+            if record == 0 {
+                return Ok(STOCK_NULL_EPILOGUE);
+            }
+            ensure!(record > NATIVE_FRONTIER, "invalid texfamily record {record:#x}");
             return Ok(record);
+        }
+        // A transient root natively placed by row 252: stock builds and queues the
+        // guest record, the late arm publishes the native view beside it.
+        if unsafe { crate::host_services::textureview_late_classify(image, guest_backing, request, old) }? {
+            return Ok(LATE);
         }
         return Ok(STOCK);
     }
@@ -670,3 +698,5 @@ unsafe fn entry(
     unsafe { request.write_unaligned(bytes) };
     Ok(address)
 }
+
+

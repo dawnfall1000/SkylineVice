@@ -21,6 +21,8 @@ from installers.prim.attach_ps5_txd_views import _SAVE
 _SYMBOLS = {key: f"skylinevice_row181_rest_{key}".encode() for key in (
     "effect", "effect_state", "retire_effects", "upload", "water_retire", "grid", "grid_state",
     "terrain_lookup", "terrain_selectors", "terrain_warmup", "atlas", "atlas_retire",
+    "terrain_object", "terrain_record",
+
 )}
 _SYMBOLS["scope"] = b"skylinevice_project_row180_named_scope"
 # `scope` is already registered by ROW180_NAMED_SCOPES.
@@ -49,12 +51,19 @@ TERRAIN_BANK_ANCHORS = (
     (0x0643E2E2, "488b051fd7f205"), (0x0643E375, "c605fc11f30501"),
     (0x0643E782, "e8e9060000"), (0x0643EE70, "488b0579b03208"),
 )
-TERRAIN_READS = (
-    (0x0354A58A, "488b1dff1ce208"), (0x0354A982, "488b1d0719e208"),
-    (0x0354AC29, "488b1d6016e208"), (0x0354BCC8, "4c8b35c105e208"),
-    (0x0354BD02, "4c8b358705e208"), (0x0354BD12, "488b0d9705e208"),
-    (0x06445F7E, "4c8b350b63f205"),
+# Reads of the terrain effect cell 0C36C290, which the native owner leaves null
+# (r27 t5): served with the native passtables object (+C60 zeroed compute shells,
+# +C68 words, +C70 rows, +C78 typed pass handles). The mov below copies RAX into
+# the register the original instruction loaded; RBX/R14 are callee-saved, so the
+# _RESTORE sequence keeps them.
+TERRAIN_OBJECT_READS = (
+    (0x0354A58A, "488b1dff1ce208", "4889c3"), (0x0354BCC8, "4c8b35c105e208", "4989c6"),
+    (0x0354BD02, "4c8b358705e208", "4989c6"), (0x06445F7E, "4c8b350b63f205", "4989c6"),
 )
+# Reader of the recipe cell 0C36C2B0 (the stock publication at 0643DBBB stores the
+# native record the warmup's 0252DC90 call interned): checked, then replayed.
+TERRAIN_RECORD_READ = (0x0354BD12, "488b0d9705e208")
+# Per-frame compute and copy cuts live in the terrain_compute/terrain_copy installers.
 TERRAIN_ANCHORS = (
     (0x0643D8D0, "488905b9e9f205"),
     (0x0643D903, "88158fe9f205"),
@@ -108,7 +117,8 @@ GRID = (
 )
 GRID_CELL = 0x0C36BA50
 GRID_READS = (
-    (0x0354A3C7, "488b358216e208"), (0x0354A4B5, "4c8b059415e208"),
+    # The terrain compute owner handles the first feedback-setup read at A3C7.
+    (0x0354A4B5, "4c8b059415e208"),
     (0x0354A7E8, "488b356112e208"), (0x0354AE80, "488b35c90be208"),
     (0x0354AEFB, "4c8b3d4e0be208"), (0x0354AFF0, "4c8b35590ae208"),
     (0x0354B049, "4c8b35000ae208"),
@@ -246,12 +256,42 @@ def install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
         t.rel("0f84", "stock")
         t.emit("83f801")
         t.rel("0f85", "reject")
+        # r27 t5: the stock continuation now runs. R8 (the effect cell value the
+        # original loaded) becomes the native passtables object, so 0643DB84..DBAA
+        # select the native +C78 pass handle and the original 0252DC90 call is
+        # served by the shared interner owners with a native configuration record
+        # that the original store at 0643DBBB publishes into 0C36C2B0.
+        t.image()
+        t.call("terrain_object")
+        t.emit("4883f801")
+        t.rel("0f86", "reject")  # 0/1: no object although the warmup was admitted
+        t.emit("4c8b9c2400020000" "49894318")  # saved R8 = object
         t.restore()
-        t.emit("c6471611b800000000")  # Keep the scalar byte and original null guest publication.
-        t.resume(0x0643DBB3)
+        t.replay()  # original mov rdx,[r8+0C68]; resume at 0643DB8B
         t.at("stock")
         t.restore()
         t.replay()
+
+    def terrain_object_read(t, move):
+        t.image()
+        t.call("terrain_object")
+        t.emit("4883f801")
+        t.rel("0f84", "reject")  # owner present, object unavailable
+        t.rel("0f82", "stock")  # no native owner: stock load
+        t.emit(move)
+        t.restore()
+        t.resume()
+        t.at("stock")
+        t.restore()
+        t.replay(3, len(t.original))
+
+    def terrain_record_read(t):
+        t.image()
+        t.call("terrain_record")
+        t.emit("85c0")
+        t.rel("0f85", "reject")
+        t.restore()
+        t.replay(3, len(t.original))
 
     def no_native(t, key, idx=None, cell=None):
         if key == "terrain_selectors":
@@ -355,8 +395,9 @@ def install_row181_rest(scene_code, scene_code_rva, export_iat_rva, app_retarget
         check(site, raw)
     build(*ATLAS_PUBLISH, atlas_publish)
     build(*ATLAS_RETIRE, atlas_retire)
-    for site, raw in TERRAIN_READS:
-        build(site, raw, lambda t: no_native(t, "terrain_selectors"))
+    for site, raw, move in TERRAIN_OBJECT_READS:
+        build(site, raw, lambda t, m=move: terrain_object_read(t, m))
+    build(*TERRAIN_RECORD_READ, terrain_record_read)
     for site, raw, idx, rejoin, reg, caller in SCANS:
         build(site, raw, lambda t, i=idx, r=rejoin, g=reg, c=caller: scan(t, i, r, g, c))
     for site, raw, idx in EFFECT_READS:

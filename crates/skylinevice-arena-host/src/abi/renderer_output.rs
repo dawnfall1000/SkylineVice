@@ -12,18 +12,32 @@ use crate::startup_effect_readiness::EffectReadiness;
 use crate::startup_frame_capture::{TitleFrameCapture, TitleFrameCaptureWindow};
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame};
 use crate::startup_frame_output::{
-    AcquireResult, AcquiredOutput, FrameOutput, OutputGeneration, PresentCompletion, Retirement,
+    AcquireResult, AcquiredOutput, FrameOutput, OutputGeneration, PresentCompletion, PresentResult,
     present_timing,
 };
 use crate::startup_targets::{PrimaryOutputTarget, StartupClear};
 use anyhow::{Context, Result, ensure};
-use ash::{Device, khr, vk};
+use ash::{Device, ext, khr, vk};
 use sdl3::video::Window;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::frame_primary::{PrimarySubmission, RecordedPrimary};
 use crate::vk_device::lock_renderer_pool;
+use sv_quality::overlay::{OutputDesc, Overlay, Target, VulkanContext};
+#[path = "startup_overlay_mount.rs"]
+mod startup_overlay_mount;
+use startup_overlay_mount::MountedOverlay;
+#[path = "startup_title_png.rs"]
+mod startup_title_png;
+#[path = "startup_window_present.rs"]
+mod startup_window_present;
+pub(crate) use startup_window_present::{
+    WindowStyle, centered_position, default_window_size, publish_window_pixels,
+    window_request,
+};
+use startup_window_present::{WindowPresent, WindowPresenter};
+use crate::startup_frame_output::OFFSCREEN_PRESENTED_LAYOUT;
 
 static NEXT_OUTPUT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -42,21 +56,36 @@ pub(crate) struct RendererOutput {
     loader: khr::surface::Instance,
     surface: vk::SurfaceKHR,
     swapchains: khr::swapchain::Device,
+    maintenance1: Option<ext::swapchain_maintenance1::Device>,
     swapchain: vk::SwapchainKHR,
     images: Vec<vk::Image>,
     views: Vec<vk::ImageView>,
     companion_views: Vec<vk::ImageView>,
     generation: u64,
     queue: vk::Queue,
+    queue_family: u32,
     frame_output: Option<FrameOutput>,
     capture_window: Option<TitleFrameCaptureWindow>,
+    title_png: Option<startup_title_png::Capture>,
     composition: Option<Arc<CompositionPipeline>>,
+    overlay: Option<MountedOverlay>,
     sampler_anisotropy_enabled: bool,
     max_sampler_anisotropy: f32,
+    memory_properties: vk::PhysicalDeviceMemoryProperties,
     relative_present_timing: std::result::Result<vk::Flags, &'static str>,
+    /// Windowed mode: `images` are title-owned offscreen primaries backed by
+    /// `offscreen_memory`, scaled into the window by `presenter`. Borderless
+    /// (legacy) mode: `images` are the swapchain images themselves.
+    windowed: bool,
+    offscreen_memory: Vec<vk::DeviceMemory>,
+    presenter: Option<WindowPresenter>,
 }
 
 impl RendererOutput {
+    pub(crate) fn overlay_input(&mut self) -> Option<&mut Overlay> {
+        self.overlay.as_mut()?.input()
+    }
+
     /// Fetch the existing HWND and instance only for the selected diagnostic epoch.
     pub(crate) fn begin_frame_capture(
         output: &Mutex<Self>,
@@ -76,17 +105,14 @@ impl RendererOutput {
         })
     }
 
-    /// Lazily realize the immutable mounted im selection for this output.
-    /// Supply the same published effect and technique throughout this output's
-    /// lifetime. Frame receipts retain the pipeline independently of this cache.
-    pub(crate) fn composition_pipeline(
+    /// Compile the mounted im selection before the early-im producer publishes.
+    /// A frame receipt retains the pipeline independently of this output.
+    pub(crate) fn prebuild_composition(
         &mut self,
         readiness: &EffectReadiness,
         early_im: &EarlyImUse,
-    ) -> Result<Arc<CompositionPipeline>> {
-        if let Some(pipeline) = &self.composition {
-            return Ok(Arc::clone(pipeline));
-        }
+    ) -> Result<()> {
+        ensure!(self.composition.is_none(), "composition pipeline already prebuilt");
         let pipeline = unsafe {
             CompositionPipeline::new(
                 &self.device,
@@ -94,10 +120,43 @@ impl RendererOutput {
                 early_im,
                 self.sampler_anisotropy_enabled,
                 self.max_sampler_anisotropy,
+                self.memory_properties,
             )?
         };
-        self.composition = Some(Arc::clone(&pipeline));
-        Ok(pipeline)
+        self.composition = Some(pipeline);
+        self.prebuild_menu_pipelines(readiness);
+        Ok(())
+    }
+
+    /// Pipelines the menu frame otherwise compiles inside its first recording.
+    /// Both are static: the fade target is the RGBA8 scene colour (the recorder
+    /// refuses any other) and the mode-15 blit state is the literal retail recipe
+    /// at 0x0113CF82.. with the frame-default sample mask. Best effort: a failure is
+    /// logged and the recorder builds lazily exactly as before.
+    fn prebuild_menu_pipelines(&self, readiness: &EffectReadiness) {
+        use crate::startup_output::startup_regular_ui::startup_ui_context::prebuild_fade_pipeline;
+        use sv_frame::startup_regular_pass::startup_regular_blit::{RegularBlitState, prebuild_regular_blit};
+        if let Err(error) = prebuild_fade_pipeline(&self.device, readiness) {
+            eprintln!("SkylineVice fade pipeline prebuild skipped: {error:#}");
+        } else {
+            eprintln!("SkylineVice prebuilt the fade pipeline (R8G8B8A8_UNORM)");
+        }
+        let blit = crate::startup_ui_prepass_shader::lower_blit_colour(readiness).and_then(|shaders| unsafe {
+            prebuild_regular_blit(
+                &self.device,
+                vk::Format::R8G8B8A8_UNORM,
+                &shaders,
+                &RegularBlitState::retail(u32::MAX),
+            )
+        });
+        match blit {
+            Ok(()) => eprintln!("SkylineVice prebuilt the mode-15 blit pipeline (R8G8B8A8_UNORM, sample mask 0xFFFFFFFF)"),
+            Err(error) => eprintln!("SkylineVice mode-15 blit prebuild skipped: {error:#}"),
+        }
+    }
+
+    pub(crate) fn composition_pipeline(&self) -> Result<Arc<CompositionPipeline>> {
+        self.composition.as_ref().cloned().context("missing prebuilt composition pipeline")
     }
 
     pub(crate) fn generation(&self) -> u64 {
@@ -126,10 +185,23 @@ impl RendererOutput {
             generation == self.generation,
             "flip-rate output generation changed"
         );
+        // r28-u9: the stock arm (0852221C..0852235A) takes the title's own
+        // period and request for every steady change, so the host honours
+        // any decoded rate 0..=4 (VideoOut rate-1, floored) whose period lies
+        // in 7.1..120 Hz instead of only the first pinned 30 Hz tuple. The
+        // period, not the request, drives the relative-timing interval.
         ensure!(
-            (rate, interval_us, logical_hz) == (2, 33_333, 60),
+            logical_hz == 60 && rate <= 4 && (8_000..=140_000).contains(&interval_us),
             "unverified retail flip rate {rate}, interval {interval_us} us, logical basis {logical_hz} Hz"
         );
+        if let Some(presenter) = self.presenter.as_mut() {
+            // Windowed: the title's flip period paces the window swapchain.
+            presenter.set_flip_interval(u64::from(interval_us) * 1_000)?;
+            eprintln!(
+                "SkylineVice armed window FIFO relative presentation timing for generation {generation}: rate {rate}, interval {interval_us} us, logical basis {logical_hz} Hz"
+            );
+            return Ok(());
+        }
         let stages = self
             .relative_present_timing
             .map_err(|reason| anyhow::anyhow!("native flip pacing unavailable: {reason}"))?;
@@ -228,11 +300,19 @@ impl RendererOutput {
                     &self.device,
                     &self.swapchains,
                     self.queue,
+                    self.queue_family,
+                    // Recycle refused frames with a WSI-only present. The
+                    // VK_EXT_swapchain_maintenance1 release path left the next
+                    // submission on the recycled slot waiting forever in the WSI
+                    // probe (startup_frame_output tests), so it stays off.
+                    None,
                     OutputGeneration {
-                        swapchain: self.swapchain,
+                        // Null selects offscreen leases over the title-owned primaries.
+                        swapchain: if self.windowed { vk::SwapchainKHR::null() } else { self.swapchain },
                         image_count: self.images.len(),
                         title_slot_count: self._primary.title_slot_count(),
                         generation,
+                        // Keep steady-state per-image semaphore reuse unchanged.
                         present_completion: PresentCompletion::Reacquire,
                     },
                 )?
@@ -281,8 +361,11 @@ impl RendererOutput {
             );
             let layout = vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL;
             let stage = vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT;
+            // Offscreen primaries were last read by the window blit (or an
+            // abandoned prefix) earlier on this queue rather than released by WSI.
+            let src_stage = if self.windowed { vk::PipelineStageFlags2::ALL_COMMANDS } else { stage };
             let barrier = vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(stage)
+                .src_stage_mask(src_stage)
                 .dst_stage_mask(stage)
                 .dst_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE)
                 .old_layout(acquired.old_layout())
@@ -425,6 +508,24 @@ impl RendererOutput {
         Ok(())
     }
 
+    /// Submit and retire the current prefix without presenting. The accepted
+    /// prefix consumes the acquire once; the next segment owns the same lease.
+    pub(crate) unsafe fn rollover_primary(
+        &mut self, commands: &mut FrameCommands, primary: &RecordedPrimary,
+        title_image: *mut u8,
+    ) -> Result<u64> {
+        self.primary_frame(commands, primary)?;
+        let output = self.frame_output.as_mut().context("missing primary output synchronization")?;
+        let stamp = {
+            let _queue = lock_renderer_pool()?;
+            unsafe { output.submit_prefix(commands, primary.lease, primary.layout, title_image)? }
+        };
+        // Bounded only by the hang watchdog, not the normal frame budget.
+        commands.resume_segment(primary.lease.frame(), 120_000_000_000)?;
+        sv_frame::startup_sync_owner::pump_labels();
+        Ok(stamp)
+    }
+
     /// An outer error abandons the unsubmitted lease. An accepted submission
     /// retains its receipt even when WSI rejects the presentation.
     ///
@@ -438,6 +539,7 @@ impl RendererOutput {
         commands: &mut FrameCommands,
         primary: RecordedPrimary,
         title_image: *mut u8,
+        regular_frame: bool,
     ) -> Result<PrimarySubmission> {
         let lease = primary.lease;
         let result = (|| {
@@ -446,38 +548,84 @@ impl RendererOutput {
                 primary.access == vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
                 "recorded primary does not have the expected color attachment access"
             );
+            let (extent, _, _) = self.settings();
+            // The final title store is already recorded; LOAD composites onto this
+            // exact acquired image and leaves its attachment layout unchanged.
+            let overlay_recorded = if let Some(overlay) = self.overlay.as_mut() {
+                unsafe { overlay.record(commands, frame.command_buffer(), &Target {
+                    image: primary.image, view: primary.view, extent, layout: primary.layout,
+                })? }
+            } else { false };
             let output = self
                 .frame_output
                 .as_mut()
                 .context("missing primary output synchronization")?;
+            // Windowed primaries end readable by the window blit instead of WSI.
+            let (final_layout, final_stage, final_access) = if self.windowed {
+                (OFFSCREEN_PRESENTED_LAYOUT, vk::PipelineStageFlags2::ALL_TRANSFER,
+                    vk::AccessFlags2::TRANSFER_READ)
+            } else {
+                (vk::ImageLayout::PRESENT_SRC_KHR, vk::PipelineStageFlags2::NONE,
+                    vk::AccessFlags2::NONE)
+            };
+            let png = if regular_frame {
+                self.title_png.as_ref().and_then(|capture| unsafe {
+                    capture.record(&self.device, commands, frame, &primary,
+                        (final_layout, final_stage, final_access))
+                })
+            } else { None };
             // Other renderer submissions serialize on this same queue lock.
-            let _queue = lock_renderer_pool()?;
+            let queue = lock_renderer_pool()?;
             let barrier = vk::ImageMemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
                 .src_access_mask(primary.access)
-                .dst_stage_mask(vk::PipelineStageFlags2::NONE)
+                .dst_stage_mask(final_stage)
+                .dst_access_mask(final_access)
                 .old_layout(primary.layout)
-                .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+                .new_layout(final_layout)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .image(primary.image)
                 .subresource_range(primary.range);
             unsafe {
-                self.device.cmd_pipeline_barrier2(
-                    frame.command_buffer(),
-                    &vk::DependencyInfo::default().image_memory_barriers(&[barrier]),
-                );
-                let submitted = output.submit(
+                if png.is_none() {
+                    self.device.cmd_pipeline_barrier2(
+                        frame.command_buffer(),
+                        &vk::DependencyInfo::default().image_memory_barriers(&[barrier]),
+                    );
+                }
+                let accepted = output.submit(
                     commands,
                     lease,
                     vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
                     Some(title_image),
-                )?;
+                );
+                if let Err(error) = &accepted && png.is_some() {
+                    eprintln!("SkylineVice title PNG submit failed for {lease:?}: {error:#}");
+                }
+                let submitted = accepted?;
+                if overlay_recorded && let Some(overlay) = self.overlay.as_mut() {
+                    overlay.submitted(submitted);
+                }
                 let present = output.present(lease);
-                Ok(PrimarySubmission::new(submitted, present))
+                drop(queue);
+                if matches!(present, Ok(PresentResult::Presented)) && let Some(presenter) = self.presenter.as_mut() {
+                    // The title flip is complete; window trouble (resize,
+                    // minimize, out-of-date) never reaches the title receipt.
+                    match presenter.present(primary.image, extent) {
+                        Ok(WindowPresent::Presented | WindowPresent::Skipped(_)) => {}
+                        Err(error) => eprintln!("SkylineVice window present failed for {lease:?}: {error:#}"),
+                    }
+                }
+                let receipt = PrimarySubmission::new(submitted, present);
+                if let Some(png) = png {
+                    png.finish(commands, lease, &receipt);
+                }
+                Ok(receipt)
             }
         })();
         if result.is_err() {
+            if let Some(overlay) = self.overlay.as_mut() { overlay.fail(); }
             self.abandon_primary_after_error(commands, lease);
         }
         result
@@ -492,21 +640,24 @@ impl RendererOutput {
             .frame_output
             .as_mut()
             .context("missing primary output synchronization")?;
-        output.abandon(lease)?;
-        let aborted = if commands
-            .active()
-            .is_some_and(|frame| frame.key() == lease.frame())
-        {
-            unsafe { commands.abort(lease.frame()) }
-        } else {
-            Ok(())
-        };
-        match output.retire(commands, 1_000_000_000) {
-            Ok(Retirement::Ready) => eprintln!("SkylineVice retired abandoned primary acquisition"),
-            Ok(state) => eprintln!("SkylineVice retained abandoned primary resources: {state:?}"),
-            Err(error) => return Err(error).context("retire abandoned primary acquisition"),
+        let image = *self.images.get(lease.image_index() as usize)
+            .context("abandoned image is outside the swapchain")?;
+        output.validate_unsubmitted(lease)?;
+        ensure!(!commands.segment_pending(lease.frame()),
+            "cannot recycle while an accepted graphics prefix is still pending");
+        if let Some(frame) = commands.active() {
+            ensure!(frame.key() == lease.frame(), "abandoned lease belongs to another recording");
+            // Discard only the unsubmitted suffix. WSI uses the layout of
+            // the last accepted prefix (or the acquire-time layout).
+            unsafe { commands.abort(lease.frame()) }?;
         }
-        aborted
+        sv_frame::startup_sync_owner::on_primary_aborted();
+        let _queue = lock_renderer_pool()?;
+        unsafe { output.recycle_unsubmitted(lease, image) }
+    }
+
+    pub(crate) fn poll_abandoned_primary(&mut self) -> Result<bool> {
+        self.frame_output.as_mut().map_or(Ok(true), FrameOutput::poll_abandoned)
     }
 
     pub(crate) fn abandon_primary_after_error(
@@ -530,10 +681,32 @@ impl Drop for RendererOutput {
             eprintln!("SkylineVice retained primary swapchain resources pending WSI retirement");
             return;
         }
+        let used = self.frame_output.is_some();
         drop(self.frame_output.take());
         unsafe {
+            if self.windowed && used {
+                // Window blits and title work may still reference the offscreen
+                // primaries. (Never taken during create_output, which holds the lock.)
+                match lock_renderer_pool() {
+                    Ok(_queue) => { let _ = self.device.queue_wait_idle(self.queue); }
+                    Err(error) => {
+                        eprintln!("SkylineVice retained windowed output resources: {error:#}");
+                        return;
+                    }
+                }
+            }
+            if let Some(mut presenter) = self.presenter.take() { presenter.destroy(); }
+            if let Some(mut overlay) = self.overlay.take() { overlay.destroy(); }
             for view in self.views.drain(..).chain(self.companion_views.drain(..)) {
                 self.device.destroy_image_view(view, None);
+            }
+            if self.windowed {
+                for image in self.images.drain(..) {
+                    self.device.destroy_image(image, None);
+                }
+            }
+            for memory in self.offscreen_memory.drain(..) {
+                self.device.free_memory(memory, None);
             }
             if self.swapchain != vk::SwapchainKHR::null() {
                 self.swapchains.destroy_swapchain(self.swapchain, None);
@@ -546,6 +719,7 @@ impl Drop for RendererOutput {
 pub(crate) fn create_output(
     window: &Window,
     primary: PrimaryOutputTarget,
+    style: WindowStyle,
 ) -> Result<RendererOutput> {
     let pool = lock_renderer_pool()?;
     let pool = pool
@@ -567,6 +741,8 @@ pub(crate) fn create_output(
             loader: khr::surface::Instance::new(&pool.owner.entry, instance),
             surface: window.vulkan_create_surface(instance.handle())?,
             swapchains: khr::swapchain::Device::new(instance, &pool.device),
+            maintenance1: pool.swapchain_maintenance1
+                .then(|| ext::swapchain_maintenance1::Device::new(instance, &pool.device)),
             swapchain: vk::SwapchainKHR::null(),
             images: Vec::new(),
             views: Vec::new(),
@@ -575,12 +751,19 @@ pub(crate) fn create_output(
                 .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
                 .map_err(|_| anyhow::anyhow!("output generations exhausted"))?,
             queue: pool.device.get_device_queue(pool.family, 0),
+            queue_family: pool.family,
             frame_output: None,
             capture_window: TitleFrameCaptureWindow::from_window(window),
+            title_png: None,
             composition: None,
+            overlay: None,
             sampler_anisotropy_enabled: pool.core_features.sampler_anisotropy == vk::TRUE,
             max_sampler_anisotropy: pool.max_sampler_anisotropy,
+            memory_properties: pool.owner.instance.get_physical_device_memory_properties(pool.physical),
             relative_present_timing: Err("swapchain timing has not been queried"),
+            windowed: style == WindowStyle::Windowed,
+            offscreen_memory: Vec::new(),
+            presenter: None,
         };
         ensure!(
             output.loader.get_physical_device_surface_support(
@@ -641,16 +824,24 @@ pub(crate) fn create_output(
         let format = output._primary.image_format();
         let color_space = output.color_space;
         ensure!(
-            formats.iter().any(|available| {
+            output.windowed || formats.iter().any(|available| {
                 available.format == format && available.color_space == color_space
             }),
             "the SDL surface cannot present logical {format:?} in {color_space:?}"
         );
-        let usage = output._primary.image_usage();
+        // Windowed primaries are also the window blit and title PNG source.
+        let usage = if output.windowed {
+            output._primary.image_usage() | vk::ImageUsageFlags::TRANSFER_SRC
+        } else {
+            output._primary.image_usage()
+        };
         let storage_companion = usage.contains(vk::ImageUsageFlags::STORAGE);
         let mut features = vk::FormatFeatureFlags::COLOR_ATTACHMENT;
         if storage_companion {
             features |= vk::FormatFeatureFlags::STORAGE_IMAGE;
+        }
+        if output.windowed {
+            features |= vk::FormatFeatureFlags::TRANSFER_SRC | vk::FormatFeatureFlags::BLIT_SRC;
         }
         ensure!(
             instance
@@ -680,51 +871,146 @@ pub(crate) fn create_output(
         .context("the SDL surface has no supported alpha mode")?;
         let extent = output._primary.extent();
         let vk::Extent2D { width, height } = extent;
-        ensure!(
-            window.size_in_pixels() == (width, height)
-                && width <= image_limits.max_extent.width
-                && height <= image_limits.max_extent.height
-                && (caps.current_extent.width == u32::MAX || caps.current_extent == extent)
-                && (caps.min_image_extent.width..=caps.max_image_extent.width).contains(&width)
-                && (caps.min_image_extent.height..=caps.max_image_extent.height).contains(&height),
-            "the SDL surface cannot provide the requested {width}x{height} pixel extent"
-        );
-        ensure!(
-            caps.supported_usage_flags.contains(usage),
-            "the SDL surface does not support requested {usage:?} usage"
-        );
-        let title_target_count = output._primary.title_slot_count();
-        let count = caps.min_image_count.max(title_target_count);
-        ensure!(
-            caps.max_image_count == 0 || count <= caps.max_image_count,
-            "the SDL surface cannot support {title_target_count} requested targets"
-        );
-        let timing_flag = timing_stages.map_or_else(
-            |_| vk::SwapchainCreateFlagsKHR::empty(),
-            |_| present_timing::SWAPCHAIN_FLAG,
-        );
-        let info = vk::SwapchainCreateInfoKHR::default()
-            .flags(timing_flag)
-            .surface(output.surface)
-            .min_image_count(count)
-            .image_format(format)
-            .image_color_space(color_space)
-            .image_extent(extent)
-            .image_array_layers(1)
-            .image_usage(usage)
-            .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .pre_transform(caps.current_transform)
-            .composite_alpha(alpha)
-            .present_mode(vk::PresentModeKHR::FIFO)
-            .clipped(true);
-        output._primary.check_swapchain(&info)?;
-        output.swapchain = output.swapchains.create_swapchain(&info, None)?;
-        output.relative_present_timing = timing_stages;
-        output.images = output.swapchains.get_swapchain_images(output.swapchain)?;
-        ensure!(
-            output.images.len() >= count as usize,
-            "the Vulkan swapchain returned too few images"
-        );
+        if output.windowed {
+            ensure!(
+                width <= image_limits.max_extent.width && height <= image_limits.max_extent.height,
+                "the Vulkan device cannot create {width}x{height} offscreen title primaries"
+            );
+            // Same slot count rule as the legacy swapchain, on title-owned images.
+            let count = output._primary.swapchain_image_request(&caps)?;
+            for _ in 0..count {
+                let image = pool.device.create_image(
+                    &vk::ImageCreateInfo::default()
+                        .image_type(vk::ImageType::TYPE_2D)
+                        .format(format)
+                        .extent(vk::Extent3D { width, height, depth: 1 })
+                        .mip_levels(1)
+                        .array_layers(1)
+                        .samples(vk::SampleCountFlags::TYPE_1)
+                        .tiling(vk::ImageTiling::OPTIMAL)
+                        .usage(usage)
+                        .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                        .initial_layout(vk::ImageLayout::UNDEFINED),
+                    None,
+                ).context("create offscreen title primary")?;
+                output.images.push(image);
+                let requirements = pool.device.get_image_memory_requirements(image);
+                let memory_type = output
+                    .memory_properties
+                    .memory_types_as_slice()
+                    .iter()
+                    .enumerate()
+                    .find(|(index, memory)| {
+                        requirements.memory_type_bits & (1 << index) != 0
+                            && memory.property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                    })
+                    .map(|(index, _)| index as u32)
+                    .context("no device-local memory for offscreen title primaries")?;
+                let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
+                let memory = pool.device.allocate_memory(
+                    &vk::MemoryAllocateInfo::default()
+                        .allocation_size(requirements.size)
+                        .memory_type_index(memory_type)
+                        .push_next(&mut dedicated),
+                    None,
+                ).context("allocate offscreen title primary")?;
+                output.offscreen_memory.push(memory);
+                pool.device.bind_image_memory(image, memory, 0)
+                    .context("bind offscreen title primary")?;
+            }
+            if let Some(request) = startup_title_png::request() {
+                match startup_title_png::Capture::new(request, output.memory_properties, extent, format) {
+                    Ok(capture) => output.title_png = Some(capture),
+                    Err(error) => eprintln!("SkylineVice title PNG unavailable: {error:#}"),
+                }
+            }
+            let (pixel_width, pixel_height) = window.size_in_pixels();
+            publish_window_pixels(pixel_width, pixel_height, window.is_minimized());
+            output.presenter = Some(WindowPresenter::new(
+                instance,
+                pool.physical,
+                &pool.device,
+                output.queue,
+                pool.family,
+                &output.loader,
+                &output.swapchains,
+                output.surface,
+                format,
+                timing_stages,
+                vk::Extent2D { width: pixel_width, height: pixel_height },
+            ).context("create the window presenter (SKYLINEVICE_WINDOW=borderless restores direct presentation)")?);
+            output.relative_present_timing = timing_stages;
+        } else {
+            ensure!(
+                window.size_in_pixels() == (width, height)
+                    && width <= image_limits.max_extent.width
+                    && height <= image_limits.max_extent.height
+                    && (caps.current_extent.width == u32::MAX || caps.current_extent == extent)
+                    && (caps.min_image_extent.width..=caps.max_image_extent.width).contains(&width)
+                    && (caps.min_image_extent.height..=caps.max_image_extent.height).contains(&height),
+                "the SDL surface cannot provide the requested {width}x{height} pixel extent"
+            );
+            ensure!(
+                caps.supported_usage_flags.contains(usage),
+                "the SDL surface does not support requested {usage:?} usage"
+            );
+            let count = output._primary.swapchain_image_request(&caps)?;
+            let timing_flag = timing_stages.map_or_else(
+                |_| vk::SwapchainCreateFlagsKHR::empty(),
+                |_| present_timing::SWAPCHAIN_FLAG,
+            );
+            let info = vk::SwapchainCreateInfoKHR::default()
+                .flags(timing_flag)
+                .surface(output.surface)
+                .min_image_count(count)
+                .image_format(format)
+                .image_color_space(color_space)
+                .image_extent(extent)
+                .image_array_layers(1)
+                .image_usage(usage)
+                .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
+                .pre_transform(caps.current_transform)
+                .composite_alpha(alpha)
+                .present_mode(vk::PresentModeKHR::FIFO)
+                .clipped(true);
+            output._primary.check_swapchain(&info)?;
+            if let Some(request) = startup_title_png::request() {
+                let transfer_src = vk::ImageUsageFlags::TRANSFER_SRC;
+                let capture_usage = usage | transfer_src;
+                let capture = (|| -> Result<_> {
+                    ensure!(caps.supported_usage_flags.contains(capture_usage), "surface does not support TRANSFER_SRC");
+                    ensure!(instance.get_physical_device_format_properties(pool.physical, format)
+                        .optimal_tiling_features.contains(vk::FormatFeatureFlags::TRANSFER_SRC),
+                        "surface format {format:?} does not support TRANSFER_SRC");
+                    let limits = instance.get_physical_device_image_format_properties(pool.physical, format,
+                        vk::ImageType::TYPE_2D, vk::ImageTiling::OPTIMAL, capture_usage, vk::ImageCreateFlags::empty())
+                        .context("query title PNG swapchain usage")?;
+                    ensure!(width <= limits.max_extent.width && height <= limits.max_extent.height,
+                        "title PNG swapchain extent exceeds TRANSFER_SRC limits");
+                    let capture = startup_title_png::Capture::new(request,
+                        instance.get_physical_device_memory_properties(pool.physical), extent, format)?;
+                    let chain = output.swapchains.create_swapchain(&info.image_usage(capture_usage), None)
+                        .context("create TRANSFER_SRC title swapchain")?;
+                    Ok((capture, chain))
+                })();
+                match capture {
+                    Ok((capture, chain)) => {
+                        output.title_png = Some(capture);
+                        output.swapchain = chain;
+                    }
+                    Err(error) => eprintln!("SkylineVice title PNG unavailable: {error:#}"),
+                }
+            }
+            if output.swapchain == vk::SwapchainKHR::null() {
+                output.swapchain = output.swapchains.create_swapchain(&info, None)?;
+            }
+            output.relative_present_timing = timing_stages;
+            output.images = output.swapchains.get_swapchain_images(output.swapchain)?;
+            ensure!(
+                output.images.len() >= count as usize,
+                "the Vulkan swapchain returned too few images"
+            );
+        }
         let color = vk::ImageSubresourceRange::default()
             .aspect_mask(vk::ImageAspectFlags::COLOR)
             .level_count(1)
@@ -755,6 +1041,16 @@ pub(crate) fn create_output(
             output.companion_views.len(),
             pool.family
         );
+        let desc = OutputDesc { format: output.settings().1, color_space: output.color_space, paper_white_nits: 203.0 };
+        match MountedOverlay::new(VulkanContext {
+            instance, physical_device: pool.physical, device: &pool.device, queue_family: pool.family,
+        }, desc) {
+            Ok(mount) => output.overlay = Some(mount),
+            Err(error) => eprintln!("SkylineVice overlay unavailable: {error:#}"),
+        }
+        if let Some(capture) = &output.title_png {
+            capture.armed(output.generation);
+        }
         Ok(output)
     }
 }

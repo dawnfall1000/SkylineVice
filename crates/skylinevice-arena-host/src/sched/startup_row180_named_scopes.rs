@@ -391,6 +391,73 @@ pub(crate) const GENERIC_EXHAUSTED: u32 = 3;
 /// 02F38DC0: (kind, policy) is (1,2), (2,1) or (2,2); nothing else is admitted.
 const GENERIC_KEYS: [(u8, u8); 3] = [(1, 2), (2, 1), (2, 2)];
 
+/// s589tex (r62 row-189 stage `03C589F0`): `03C5993D` (hash D1C493E9, kind 1, policy 2) and
+/// `03C59958` (hash 8EFB512F, kind 2, policy 1) construct the two particle-ambient named shells
+/// (cells `0BE44D58`/`0BE44D60`) through the generic claim; pinned so a narrowed key set fails.
+#[cfg(test)]
+mod s589tex_generic_keys {
+    #[test]
+    fn particle_ambient_shells_are_generic_keys() {
+        let pins: [(u32, (u8, u8)); 2] = [(0x03C5_9942, (1, 2)), (0x03C5_995D, (2, 1))];
+        for (ret, key) in pins {
+            assert!(super::GENERIC_KEYS.contains(&key), "{ret:08X}");
+        }
+    }
+}
+
+/// w2-09 (wave-2 census): `02997A00` (water setup, `0650C910 -> 02997A00`) builds its two named
+/// shells at `02997FA9` (cell `0B3D3588`, hash 84EF7745, kind 1, policy 2) and `02997FC4` (cell
+/// `0B3D3590`, hash 76E7D27C, kind 2, policy 1) through the generic claim; their retirement is
+/// `062C8AF0 -> 03E11690` (the generic destructor bridge). Pinned so a narrowed key set fails.
+#[cfg(test)]
+mod w2_09_generic_keys {
+    #[test]
+    fn water_shells_are_generic_keys() {
+        let pins: [(u32, (u8, u8)); 2] = [(0x0299_7FAE, (1, 2)), (0x0299_7FC9, (2, 1))];
+        for (ret, key) in pins {
+            assert!(super::GENERIC_KEYS.contains(&key), "{ret:08X}");
+        }
+    }
+}
+
+// w2-18: the water callback's four CPU shells take the caller-agnostic claim.
+// The two-shell wrapper JMP at 02F38DB0 has no local return; the exact
+// 038701F0 graph chain is pinned by the named-scopes installer/PE test.
+#[cfg(test)]
+#[test]
+fn w2_18_water_shells_are_generic_keys() {
+    let rows = [
+        (0x0650_D3B0u32, (1, 2)),
+        (0x0650_D3CB, (2, 1)),
+        (0x0650_D3E6, (1, 2)),
+        (0x0650_D401, (2, 1)),
+    ];
+    for (site, key) in rows {
+        assert!(GENERIC_KEYS.contains(&key), "ELF site {site:08X}");
+    }
+}
+
+// w2-20: water reaches the generic constructor; PED uses the same keys if
+// the existing native skinning prelude declines (otherwise skips to 05B990D1).
+#[cfg(test)]
+#[test]
+fn w2_20_row181_named_scopes_keep_generic_admission() {
+    let rows = [
+        (0x0650_D3B5, (1, 2)),
+        (0x0650_D3D0, (2, 1)),
+        (0x0650_D3EB, (1, 2)),
+        (0x0650_D406, (2, 1)),
+        (0x05B9_9065, (1, 2)),
+        (0x05B9_9080, (2, 1)),
+        (0x05B9_909B, (1, 2)),
+        (0x05B9_90B6, (2, 1)),
+        (0x05B9_90D1, (1, 2)),
+    ];
+    for (ret, key) in rows {
+        assert!(GENERIC_KEYS.contains(&key), "{ret:08X}");
+    }
+}
+
 /// Generic claim for every caller of the stock constructor that is not one of
 /// the five hair or six compute-graph registrations. It runs at the same
 /// cut as the hair claim (after the 0x58-byte shell is initialised, before the

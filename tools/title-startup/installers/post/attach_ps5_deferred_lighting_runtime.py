@@ -18,11 +18,23 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+import struct
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _move
 
 _STATUS = b"skylinevice_deferred_lighting_runtime_status"
-EXPORTS = (_STATUS,)
+_MIPGEN = b"skylinevice_deferred_lighting_mipgen"
+EXPORTS = (_STATUS, _MIPGEN)
+
+# r28-u7: the two child mip calls. Both are `mov rdi,[r15+field]; call 01987B40` with r15 = the
+# child; the native child leaves the field null, so a null rdi is "owned by the host child"
+# (stock would fault at [rdi+8] in 01987B4A / 08540930). Status 0 replays the stock call,
+# 1 skips it (chain recorded natively), else a focused UD2.
+GENERATE_MIPS = 0x01987B40
+_MIP_CALLS = (
+    (0x01985A41, 0x7FE8),  # format 0x1c RGBA8 512^2, 6 mips
+    (0x01986435, 0x8028),  # format 0x31 R8G8 1024^2, 6 mips
+)
 
 # ELF VA, original complete instruction, verified child register before it.
 # 019853C1 takes r15 from [r15+0x90], with r15 loaded from D7000F0 at
@@ -57,7 +69,7 @@ _GUARDS = (
 
 def install_deferred_lighting_runtime(scene_code, scene_code_rva, export_iat_rva, app_retarget):
     """Append checked guard thunks; creation, CPU recipes and release are separate."""
-    iats = {"status": export_iat_rva(_STATUS)}
+    iats = {"status": export_iat_rva(_STATUS), "mipgen": export_iat_rva(_MIPGEN)}
     for elf, stock, child in _GUARDS:
         base = scene_code_rva + len(scene_code)
         site = _pe(elf)
@@ -76,4 +88,28 @@ def install_deferred_lighting_runtime(scene_code, scene_code_rva, export_iat_rva
         thunk.replay()
         code = thunk.finish()  # Nonzero path restores state before its UD2.
         app_retarget(site, stock, base, b"\xe9")
+        scene_code.extend(code)
+
+    for site, field in _MIP_CALLS:
+        original = b"\xe8" + struct.pack("<i", GENERATE_MIPS - (site + 5))
+        base = scene_code_rva + len(scene_code)
+        thunk = _Thunk(base, _pe(site), original.hex(), iats)
+        thunk.emit("4885ff")  # test rdi,rdi: nonnull = a stock wrapper, replay the stock call
+        thunk.rel("0f85", "stock")
+        thunk.emit(_move("rsi", "r15"))
+        thunk.emit(b"\xba" + struct.pack("<I", field))
+        thunk.image()
+        thunk.call("mipgen")
+        thunk.emit("83f801")
+        thunk.rel("0f84", "native")
+        thunk.emit("85c0")
+        thunk.rel("0f85", "reject")
+        thunk.at("stock")
+        thunk.restore()
+        thunk.replay(1, 5)  # relocated call 01987B40, then resume at site+5
+        thunk.at("native")
+        thunk.restore()
+        thunk.resume()
+        code = thunk.finish()
+        app_retarget(_pe(site), original.hex(), base, b"\xe9")
         scene_code.extend(code)

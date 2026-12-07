@@ -3,6 +3,8 @@
 //! `--cfg reader_chokes_fixture`, whose only differences are the owner lookup
 //! tables. Driven by tools/title-startup/test_ps5_reader_draws.py through the
 //! emitted x64 entry thunks, on a real Vulkan device.
+// Built by the fixture scripts with `--cfg reader_chokes_fixture`; compiled out of plain `cargo check --tests`.
+#![cfg(reader_chokes_fixture)]
 #![allow(dead_code, clippy::missing_safety_doc)]
 
 #[path = "../src/abi/startup_prim_exports.rs"]
@@ -298,11 +300,14 @@ fn provider(request: &draws::PipelineRequest<'_>, device: &Device) -> Result<Opt
         pipeline: set.pipeline,
         layout: set.layout,
         set_layouts: vec![set.set_layout],
+        immutable_samplers: 0,
+        extra_descriptors: vec![],
         slots,
         viewport: vk::Viewport { x: 0.0, y: 0.0, width: e.width as f32, height: e.height as f32, min_depth: 0.0, max_depth: 1.0 },
         scissor: vk::Rect2D { offset: vk::Offset2D::default(), extent: e },
         push: Vec::new(),
         lease: set,
+        call: None,
         extra_vertex: Vec::new(),
     }))
 }

@@ -12,7 +12,7 @@ use crate::startup_fixed_state_presets::DepthOnlyState;
 use crate::startup_frame_commands::FrameCommands;
 use crate::startup_regular_pass::RecordedRegularPass;
 use crate::startup_regular_pass::startup_regular_blit::{
-    RecordedRegularBlit, RegularBlitDraw, RegularBlitSelection, RegularBlitShaders,
+    BlitRecorder, RecordedRegularBlit, RegularBlitDraw, RegularBlitSelection, RegularBlitShaders,
 };
 use anyhow::Result;
 use ash::vk;
@@ -37,6 +37,18 @@ pub(crate) trait RegularOutputLender {
         memory: &vk::PhysicalDeviceMemoryProperties,
         shaders: Option<RegularBlitShaders<'_>>,
         draw: &RegularBlitDraw<'_>,
+    ) -> Result<Option<RecordedRegularBlit>>;
+
+    /// # Safety
+    /// Same contract as `RegularTargetView::record_regular_blit_with` (r56 sv-binder mode 15).
+    unsafe fn record_regular_blit_with(
+        &self,
+        commands: &FrameCommands,
+        pass: &mut RecordedRegularPass,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        shaders: Option<RegularBlitShaders<'_>>,
+        draw: &RegularBlitDraw<'_>,
+        recorder: Option<&mut BlitRecorder<'_>>,
     ) -> Result<Option<RecordedRegularBlit>>;
 }
 
@@ -116,12 +128,17 @@ pub(crate) type WithContext = fn(&mut dyn FnMut(&UiContext<'_>));
 pub(crate) type WithContextMut = fn(&mut dyn FnMut(&mut UiContextMut<'_>));
 /// Checks the bound renderer and the FXDB owner thread, then snapshots.
 pub(crate) type EffectViewProvider = fn(want_blit: bool) -> Result<UiEffectView>;
+/// r66 ordered UI ranges (018E5027 B8 / 018E58EA B9): validates the worker's
+/// context-free frame identity and, when closing B8, records the range barrier.
+pub(crate) type OrderedRangeBarrier =
+    fn(image: usize, tls: usize, key: crate::startup_frame_commands::FrameGeneration, close_b8: bool) -> Result<()>;
 
 #[derive(Clone, Copy)]
 pub(crate) struct UiHost {
     pub(crate) with_context: WithContext,
     pub(crate) with_context_mut: WithContextMut,
     pub(crate) effect_view: EffectViewProvider,
+    pub(crate) ordered_range_barrier: OrderedRangeBarrier,
 }
 
 static HOST: OnceLock<UiHost> = OnceLock::new();
@@ -162,6 +179,15 @@ impl UiWorkerContext {
 
 pub(crate) fn effect_view(want_blit: bool) -> Result<UiEffectView> {
     (host().effect_view)(want_blit)
+}
+
+pub(crate) fn ordered_range_barrier(
+    image: usize,
+    tls: usize,
+    key: crate::startup_frame_commands::FrameGeneration,
+    close_b8: bool,
+) -> Result<()> {
+    (host().ordered_range_barrier)(image, tls, key, close_b8)
 }
 
 pub(crate) fn with_effect_view<T>(

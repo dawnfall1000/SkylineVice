@@ -9,6 +9,7 @@ fixture-support = []
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 anyhow = "1"
 ash = "0.38"
+sv-core = { path = "../sv-core" }
 sv-frame = { path = "../sv-frame" }
 sv-stream-bridge = { path = "../sv-stream-bridge" }
 sv-vkcore = { path = "../sv-vkcore" }

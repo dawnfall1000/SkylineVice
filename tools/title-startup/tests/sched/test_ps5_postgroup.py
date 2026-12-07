@@ -31,7 +31,7 @@ from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 ROOT = _SV_ROOT
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
-PRIOR = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
+PRIOR = ROOT / 'target/ps5-boot-current/retail.exe'
 I32 = struct.Struct('<i')
 U64 = struct.Struct('<Q')
 

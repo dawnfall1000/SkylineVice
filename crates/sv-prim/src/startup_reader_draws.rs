@@ -48,11 +48,19 @@ pub const STOCK: u32 = 0;
 pub const NATIVE: u32 = 1;
 pub const STOP: u32 = 2;
 
+/// Owner tag of the ordered-UI mounted TXD sample (`startup_sf_publish` publishes it).
+pub const MOUNTED_TXD_SAMPLE_OWNER: &str = "ordered-ui-mounted-txd";
+/// Terrain rectangle-list primitive (`startup_terrain_raster::RECT_LIST_PRIMITIVE`).
+pub const TERRAIN_RECT_LIST_PRIMITIVE: u8 = 0x11;
 pub const OP_DRAW_INDEXED: u32 = 0x0008_DF30;
 pub const OP_DRAW_AUTO: u32 = 0x0006_E830;
 pub const OP_COPY: u32 = 0x0026_A900;
+/// Mip generation (r27-t3): compute arm / library arm, both `(wrapper, first source mip)`.
+pub const OP_MIPGEN_IM: u32 = 0x0198_7BE0;
+pub const OP_MIPGEN_LIB: u32 = 0x0854_0930;
 
-const PE_SHIFT: usize = 0x10000;
+#[doc(hidden)]
+pub const PE_SHIFT: usize = 0x10000;
 
 // ---- renderer context (static, ELF disassembly of 0008DF30 / 0006E830)
 /// Pending dirty qword merged at entry (0008DF6E) with this mask (xmmword 09AB6820).
@@ -71,8 +79,32 @@ const CTX_SLOTS_F: usize = 0x5540;
 const CTX_PENDING_A: usize = 0x6200;
 const CTX_PENDING_F: usize = 0x7080;
 const SLOT_COUNT: usize = 0x800; // 11-bit slot index
+
+/// Bind an owner-qualified native storage range at the engine's class-A bind
+/// choke. Only the CPU slot identity is published, never a descriptor or
+/// Vulkan handle. An ordinary engine rebinding of the same slot supersedes it.
+/// `token` must be admitted by the shared early resolver, even after retirement.
+pub unsafe fn bind_graphics_storage(ctx: usize, semantic: u16, token: usize) -> Result<()> {
+    if semantic == 0 {
+        return Ok(());
+    }
+    let slot = (semantic >> 2) as usize;
+    ensure!(ctx != 0 && slot < SLOT_COUNT && token != 0, "invalid graphics storage bind");
+    unsafe {
+        let pending = (ctx + CTX_PENDING_A + 2 * slot) as *mut u16;
+        let word = (ctx + CTX_SLOTS_AB + 8 * slot) as *mut usize;
+        if word.read_unaligned() != token || pending.read_unaligned() != 0 {
+            word.write_unaligned(token);
+            pending.write_unaligned(0);
+            let dirty = (ctx + CTX_DIRTY) as *mut u64;
+            dirty.write_unaligned(dirty.read_unaligned() | (1 << (semantic & 3)));
+        }
+    }
+    Ok(())
+}
 /// Linked pass and colour recipe installed by 011DE090.
-const CTX_PASS: usize = 0x121D8;
+#[doc(hidden)]
+pub const CTX_PASS: usize = 0x121D8;
 const CTX_RECIPE: usize = 0x125D8;
 const CTX_WORK: usize = 0x12124;
 /// Engine primitive code (0006E98E; 0x13 = quad list).
@@ -94,7 +126,9 @@ const PASS_TABLES: usize = 0x30;
 const PASS_STAGE_BYTES: usize = 0x50;
 const STAGES: usize = 4;
 const TABLE_COUNTS: usize = 0x0A; // A,B,C,D at +A..+D, F at +F
-const TABLE_UNUSED_E: usize = 0x0E;
+/// Cooked flag: 085146B0 sets it to 1 (08514AF4) on every side record it cooks, and 0851F840 cooks
+/// every +CE8 record before 08514DC0 links it, so a linked stock table always reads 1 (r55-n1).
+const TABLE_COOKED: usize = 0x0E;
 const TABLE_ENTRIES: usize = 0x18;
 // ---- copy region records (0026A900 a2/a3)
 const REGION_KIND: usize = 0x00;
@@ -105,7 +139,8 @@ const OBJECT_KIND: usize = 0x10; // u16; (& 0x1F80) == 0x980 = texture backing
 const OBJECT_VIEW: usize = 0x28;
 const BACKING_FLAGS: usize = 0x0E;
 
-unsafe fn rd<T: Copy>(p: usize) -> T {
+#[doc(hidden)]
+pub unsafe fn rd<T: Copy>(p: usize) -> T {
     unsafe { (p as *const T).read_unaligned() }
 }
 
@@ -162,8 +197,8 @@ pub unsafe fn pass_slots(pass: usize) -> Result<Vec<SlotKey>> {
         let table = unsafe { rd::<usize>(pass + PASS_TABLES + 8 * stage) };
         ensure!(table != 0, "stage {stage} has no resource table");
         ensure!(
-            unsafe { rd::<u8>(table + TABLE_UNUSED_E) } == 0,
-            "stage {stage} table +0E count is not consumed by the stock emitter"
+            unsafe { rd::<u8>(table + TABLE_COOKED) } == 1,
+            "stage {stage} table +0E is not the cooked flag 085146B0 sets"
         );
         let mut cursor = table + TABLE_ENTRIES;
         for (field, kind) in [(0usize, Table::A), (1, Table::B), (2, Table::C), (3, Table::D), (5, Table::F)] {
@@ -203,6 +238,15 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
         Table::F => (CTX_SLOTS_F, Some(CTX_PENDING_F)),
     };
     let word = unsafe { rd::<usize>(ctx + table + 8 * slot) };
+    #[cfg(not(reader_chokes_fixture))]
+    if key.table == Table::B {
+        let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
+        match unsafe { crate::host_services::take_txd_sample(image, ctx, pass, key, word) } {
+            Ok(Some(binding)) => return Classified::View(SlotView::Native(binding)),
+            Ok(None) => (),
+            Err(error) => return Classified::Unresolved(format!("{error:#}")),
+        }
+    }
     if let Some(sizes) = pending {
         // 0008E4E4/0008EB66: a nonzero pending size means the slot holds the
         // CPU source of constants the stock copies into the ring. It is not
@@ -216,11 +260,76 @@ unsafe fn classify_slot(image: usize, ctx: usize, key: SlotKey) -> Classified {
             };
         }
     }
+    if let Some(view) = owner_slot_view(image, ctx, key, word) {
+        return Classified::View(view);
+    }
     if key.table == Table::F && word == 0 {
         // 0008EB28: a null F slot binds the stock global default address.
         return Classified::Stock;
     }
     unsafe { classify_record(image, word) }
+}
+
+/// Owner resolver for an engine slot record the generic classifier cannot name: the owner that
+/// published the record's engine inputs answers with their view (r57: the terrain structured CPU
+/// binds of `00936560`, `startup_terrain_raster::pass::resolve_slot`). `None` = not its record.
+pub type SlotResolver = fn(image: usize, ctx: usize, key: SlotKey, word: usize) -> Option<SlotView>;
+static SLOT_RESOLVERS: Mutex<Vec<SlotResolver>> = Mutex::new(Vec::new());
+
+pub fn register_slot_resolver(resolver: SlotResolver) -> Result<()> {
+    let mut all = SLOT_RESOLVERS.lock().ok().context("reader draw slot resolver lock poisoned")?;
+    if !all.iter().any(|known| *known as usize == resolver as usize) {
+        all.push(resolver);
+    }
+    Ok(())
+}
+
+fn owner_slot_view(image: usize, ctx: usize, key: SlotKey, word: usize) -> Option<SlotView> {
+    if word == 0 {
+        return None;
+    }
+    let resolvers = SLOT_RESOLVERS.lock().ok()?.clone();
+    resolvers.into_iter().find_map(|resolve| resolve(image, ctx, key, word))
+}
+
+/// Owner proof that slots of the bound pass are never read by the pass's lowered program: the owner of
+/// the exact pass identity joins its lowered stages with `keys` and answers the keys that join maps to
+/// no descriptor and no vertex stream (`SlotTarget::Unused`). `None` = not its pass / nothing proven.
+pub type UnreadSlots = fn(image: usize, ctx: usize, pass: usize, keys: &[SlotKey]) -> Option<Vec<SlotKey>>;
+static UNREAD_SLOTS: Mutex<Vec<UnreadSlots>> = Mutex::new(Vec::new());
+
+pub fn register_unread_slots(owner: UnreadSlots) -> Result<()> {
+    let mut all = UNREAD_SLOTS.lock().ok().context("reader draw unread-slot owner lock poisoned")?;
+    if !all.iter().any(|known| *known as usize == owner as usize) {
+        all.push(owner);
+    }
+    Ok(())
+}
+
+/// Keys of `keys` the first answering owner proves unread (empty when no owner answers).
+fn proven_unread_slots(image: usize, ctx: usize, pass: usize, keys: &[SlotKey]) -> Vec<SlotKey> {
+    let Ok(owners) = UNREAD_SLOTS.lock().map(|o| o.clone()) else { return vec![] };
+    owners.into_iter().find_map(|owner| owner(image, ctx, pass, keys)).unwrap_or_default()
+}
+
+/// Split the classified pass slots: a stock/unresolved slot is closed (bound as `SlotView::Null`,
+/// never written) only when it is in `unread`; every other one stays a refusal. Views are kept.
+fn close_unread(classified: Vec<(SlotKey, Classified)>, unread: &[SlotKey]) -> (Vec<(SlotKey, SlotView)>, Vec<SlotKey>, Vec<String>) {
+    let mut slots = Vec::new();
+    let mut closed = Vec::new();
+    let mut problems = Vec::new();
+    for (key, class) in classified {
+        match class {
+            Classified::View(view) => slots.push((key, view)),
+            _ if unread.contains(&key) => {
+                closed.push(key);
+                slots.push((key, SlotView::Null));
+            }
+            Classified::Stock => problems.push(format!("{key:?} is a stock console view")),
+            Classified::Unresolved(why) => problems.push(format!("{key:?}: {why}")),
+        }
+    }
+    (slots, closed, problems)
 }
 
 // ------------------------------------------------------- pipeline providers
@@ -260,6 +369,9 @@ pub enum SlotTarget {
         shader_offset_ok: bool,
     },
     Vertex { binding: u32 },
+    /// Exact reflected, read-only A-table buffer. Only this target admits a
+    /// rotating root fallback when the title deliberately left A null.
+    ReadOnlyFrameRoot { binding: u32, ty: vk::DescriptorType },
     /// Bound by the engine but not read by the lowered program.
     Unused,
 }
@@ -270,12 +382,18 @@ pub struct NativePipeline {
     pub pipeline: vk::Pipeline,
     pub layout: vk::PipelineLayout,
     pub set_layouts: Vec<vk::DescriptorSetLayout>,
+    pub immutable_samplers: u32,
+    /// Provider-owned descriptors not backed by a pass-table SlotKey.
+    pub extra_descriptors: Vec<DescriptorWrite>,
     pub slots: Vec<(SlotKey, SlotTarget)>,
     pub viewport: vk::Viewport,
     pub scissor: vk::Rect2D,
     pub push: Vec<(vk::ShaderStageFlags, u32, Vec<u8>)>,
     pub lease: Lease,
-    /// Provider-owned vertex streams (engine vertex table), bound after the slot vertices.
+    /// Replacement direct nonindexed draw for a provider-owned stream/topology.
+    /// `None` preserves the engine call.
+    pub call: Option<DrawCall>,
+    /// Provider-owned vertex streams (engine vertex table or expanded geometry).
     pub extra_vertex: Vec<(u32, BufferSlice)>,
 }
 
@@ -340,12 +458,51 @@ pub fn upload(image: usize, bytes: &[u8], usage: vk::BufferUsageFlags) -> Result
     uploader(image, bytes, usage)
 }
 
+// ------------------------------------------------------- texel buffer views
+
+/// A texel-buffer view for a native buffer binding, plus the lease that keeps the
+/// view's buffer (and the view itself when it is owned) alive until the recording's fence.
+#[derive(Clone)]
+pub struct TexelBinding {
+    pub view: vk::BufferView,
+    pub lease: Lease,
+}
+
+/// Resolves a native buffer binding to a texel view for a `UNIFORM_TEXEL_BUFFER` /
+/// `STORAGE_TEXEL_BUFFER` descriptor (`startup_texel_views::provide`). The owner validates the
+/// format features, texel-buffer limits and view window; an `Err` is a focused stop at bind.
+pub type TexelProvider = fn(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding>;
+static TEXEL_PROVIDER: Mutex<Option<TexelProvider>> = Mutex::new(None);
+
+pub fn register_texel_provider(provider: TexelProvider) -> Result<()> {
+    *TEXEL_PROVIDER.lock().ok().context("reader draw texel provider lock poisoned")? = Some(provider);
+    Ok(())
+}
+
+fn texel_binding(binding: &NativeBinding, ty: vk::DescriptorType) -> Result<TexelBinding> {
+    let provider = TEXEL_PROVIDER
+        .lock()
+        .ok()
+        .context("reader draw texel provider lock poisoned")?
+        .context("no native texel view owner registered for texel buffer descriptors")?;
+    provider(binding, ty)
+}
+
 // ------------------------------------------------------- generic draw record
 
 #[derive(Clone)]
 pub enum DescriptorResource {
     Image { binding: NativeBinding, layout_use: ImageUse },
     Buffer(BufferSlice),
+    /// A separately reflected sampler has no image view or image barrier.
+    Sampler(Lease),
+    /// Fully populated array; registry owns its handles until idle device retirement.
+    SamplerArray(Arc<[vk::Sampler]>),
+    /// `UNIFORM_TEXEL_BUFFER` / `STORAGE_TEXEL_BUFFER`: a typed buffer view (`texel_buffer_view`).
+    Texel(TexelBinding),
+    /// Owner-written `SAMPLED_IMAGE` array, element `i` at array element `i`. Every element of the
+    /// layout's `descriptor_count` must be present (no partially bound arrays).
+    ImageArray(Arc<[NativeBinding]>),
 }
 
 #[derive(Clone)]
@@ -364,6 +521,7 @@ pub struct NativeDraw {
     pub pipeline: vk::Pipeline,
     pub layout: vk::PipelineLayout,
     pub set_layouts: Vec<vk::DescriptorSetLayout>,
+    pub immutable_samplers: u32,
     pub descriptors: Vec<DescriptorWrite>,
     /// Vertex buffers by binding number.
     pub vertex: Vec<(u32, BufferSlice)>,
@@ -389,14 +547,41 @@ impl Drop for PoolLease {
 /// scope: image layouts through the reader_chokes tracker, and one memory
 /// dependency from earlier GPU writes to vertex/index/shader buffer reads.
 pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &NativeDraw) -> Result<()> {
+    let prepare = |rec: &mut Recording<'_>, binding: &NativeBinding, layout_use: ImageUse| -> Result<()> {
+        #[cfg(not(reader_chokes_fixture))]
+        if let NativeBinding::Image { owner, role, usage, lease, .. } = binding {
+            if *owner == MOUNTED_TXD_SAMPLE_OWNER {
+                ensure!(layout_use == ImageUse::Sampled && *role == ImageRole::Sampled
+                    && *usage == vk::ImageUsageFlags::SAMPLED,
+                    "ordered mounted TXD view is not an immutable sample");
+                // Its lease owns the eager upload point, image and view.
+                // Publication follows upload submission on graphics queue 0;
+                // its final full-range barrier orders subsequent sampled reads
+                // on that same queue. This read-only view never enters the
+                // mutable image-layout tracker.
+                (rec.retain)(lease.clone())?;
+                return Ok(());
+            }
+        }
+        chokes::use_image(rec, image, binding, layout_use)
+    };
     for write in &draw.descriptors {
-        if let DescriptorResource::Image { binding, layout_use } = &write.resource {
-            chokes::use_image(rec, image, binding, *layout_use)?;
+        match &write.resource {
+            DescriptorResource::Image { binding, layout_use } => prepare(rec, binding, *layout_use)?,
+            DescriptorResource::ImageArray(bindings) => {
+                for binding in bindings.iter() {
+                    prepare(rec, binding, ImageUse::Sampled)?;
+                }
+            }
+            _ => {}
         }
     }
     let buffers = !draw.vertex.is_empty()
         || draw.index.is_some()
-        || draw.descriptors.iter().any(|w| matches!(w.resource, DescriptorResource::Buffer(_)));
+        || draw
+            .descriptors
+            .iter()
+            .any(|w| matches!(w.resource, DescriptorResource::Buffer(_) | DescriptorResource::Texel(_)));
     if buffers {
         let barrier = vk::MemoryBarrier2::default()
             .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
@@ -410,7 +595,8 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
                 vk::AccessFlags2::VERTEX_ATTRIBUTE_READ
                     | vk::AccessFlags2::INDEX_READ
                     | vk::AccessFlags2::UNIFORM_READ
-                    | vk::AccessFlags2::SHADER_STORAGE_READ,
+                    | vk::AccessFlags2::SHADER_STORAGE_READ
+                    | vk::AccessFlags2::SHADER_SAMPLED_READ,
             );
         unsafe {
             rec.device
@@ -423,6 +609,14 @@ pub unsafe fn prepare_reads(rec: &mut Recording<'_>, image: usize, draw: &Native
 /// Scope-free draw: binds and draws inside the caller's rendering scope.
 /// Image layouts must already be prepared ([`prepare_reads`]).
 pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Result<()> {
+    unsafe { record_in_scope_inner(rec, draw, None) }
+}
+
+unsafe fn record_in_scope_inner(
+    rec: &mut Recording<'_>,
+    draw: &NativeDraw,
+    indirect: Option<(vk::Buffer, vk::DeviceSize)>,
+) -> Result<()> {
     let device = rec.device;
     for lease in &draw.leases {
         (rec.retain)(lease.clone())?;
@@ -432,9 +626,28 @@ pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Res
     if !draw.set_layouts.is_empty() {
         let mut sizes: Vec<vk::DescriptorPoolSize> = Vec::new();
         for write in &draw.descriptors {
+            let count = match &write.resource {
+                DescriptorResource::SamplerArray(samplers) => {
+                    ensure!(write.ty == vk::DescriptorType::SAMPLER && !samplers.is_empty(),
+                        "invalid standalone sampler array descriptor");
+                    u32::try_from(samplers.len())?
+                }
+                DescriptorResource::ImageArray(images) => {
+                    ensure!(write.ty == vk::DescriptorType::SAMPLED_IMAGE && !images.is_empty(),
+                        "invalid sampled image array descriptor");
+                    u32::try_from(images.len())?
+                }
+                _ => 1,
+            };
             match sizes.iter_mut().find(|s| s.ty == write.ty) {
-                Some(size) => size.descriptor_count += 1,
-                None => sizes.push(vk::DescriptorPoolSize { ty: write.ty, descriptor_count: 1 }),
+                Some(size) => size.descriptor_count += count,
+                None => sizes.push(vk::DescriptorPoolSize { ty: write.ty, descriptor_count: count }),
+            }
+        }
+        if draw.immutable_samplers != 0 {
+            match sizes.iter_mut().find(|s| s.ty == vk::DescriptorType::SAMPLER) {
+                Some(size) => size.descriptor_count += draw.immutable_samplers,
+                None => sizes.push(vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: draw.immutable_samplers }),
             }
         }
         if sizes.is_empty() {
@@ -457,7 +670,10 @@ pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Res
             )?
         };
         let mut images = Vec::new();
+        let mut sampler_arrays = Vec::new();
+        let mut image_arrays = Vec::new();
         let mut buffers = Vec::new();
+        let mut texels = Vec::new();
         for write in &draw.descriptors {
             ensure!((write.set as usize) < sets.len(), "descriptor set {} outside the layout", write.set);
             match &write.resource {
@@ -470,9 +686,40 @@ pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Res
                     };
                     images.push((write, vk::DescriptorImageInfo { sampler: write.sampler, image_view: *view, image_layout: layout }));
                 }
+                DescriptorResource::Sampler(lease) => {
+                    ensure!(write.ty == vk::DescriptorType::SAMPLER && write.sampler != vk::Sampler::null(),
+                        "invalid standalone sampler descriptor");
+                    (rec.retain)(lease.clone())?;
+                    images.push((write, vk::DescriptorImageInfo::default().sampler(write.sampler)));
+                }
+                DescriptorResource::SamplerArray(samplers) => {
+                    ensure!(samplers.iter().all(|&s| s != vk::Sampler::null()), "unpopulated sampler array element");
+                    sampler_arrays.push((write, samplers.iter().map(|&s| vk::DescriptorImageInfo::default().sampler(s)).collect::<Vec<_>>()));
+                }
+                DescriptorResource::ImageArray(bindings) => {
+                    let mut infos = Vec::with_capacity(bindings.len());
+                    for binding in bindings.iter() {
+                        let NativeBinding::Image { view, lease, .. } = binding else { bail!("buffer in a sampled image array") };
+                        (rec.retain)(lease.clone())?;
+                        infos.push(vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: *view, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL });
+                    }
+                    image_arrays.push((write, infos));
+                }
                 DescriptorResource::Buffer(slice) => {
                     (rec.retain)(slice.lease.clone())?;
                     buffers.push((write, vk::DescriptorBufferInfo { buffer: slice.buffer, offset: slice.offset, range: slice.range }));
+                }
+                DescriptorResource::Texel(texel) => {
+                    ensure!(
+                        matches!(
+                            write.ty,
+                            vk::DescriptorType::UNIFORM_TEXEL_BUFFER | vk::DescriptorType::STORAGE_TEXEL_BUFFER
+                        ),
+                        "texel view bound to descriptor {:?}",
+                        write.ty
+                    );
+                    (rec.retain)(texel.lease.clone())?;
+                    texels.push((write, texel.view));
                 }
             }
         }
@@ -495,6 +742,25 @@ pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Res
                     .buffer_info(std::slice::from_ref(info)),
             );
         }
+        for (write, infos) in &sampler_arrays {
+            writes.push(vk::WriteDescriptorSet::default()
+                .dst_set(sets[write.set as usize]).dst_binding(write.binding)
+                .descriptor_type(vk::DescriptorType::SAMPLER).image_info(infos));
+        }
+        for (write, infos) in &image_arrays {
+            writes.push(vk::WriteDescriptorSet::default()
+                .dst_set(sets[write.set as usize]).dst_binding(write.binding)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(infos));
+        }
+        for (write, view) in &texels {
+            writes.push(
+                vk::WriteDescriptorSet::default()
+                    .dst_set(sets[write.set as usize])
+                    .dst_binding(write.binding)
+                    .descriptor_type(write.ty)
+                    .texel_buffer_view(std::slice::from_ref(view)),
+            );
+        }
         unsafe { device.update_descriptor_sets(&writes, &[]) };
     }
     unsafe {
@@ -511,6 +777,10 @@ pub unsafe fn record_in_scope(rec: &mut Recording<'_>, draw: &NativeDraw) -> Res
         for (binding, slice) in &draw.vertex {
             (rec.retain)(slice.lease.clone())?;
             device.cmd_bind_vertex_buffers(cb, *binding, &[slice.buffer], &[slice.offset]);
+        }
+        if let Some((buffer, offset)) = indirect {
+            device.cmd_draw_indirect(cb, buffer, offset, 1, DRAW_INDIRECT_BYTES);
+            return Ok(());
         }
         match draw.call {
             DrawCall::Indexed { index_count, first_index, vertex_offset, instances } => {
@@ -541,6 +811,71 @@ pub unsafe fn record_draw(rec: &mut Recording<'_>, image: usize, ctx: usize, dra
 
 // -------------------------------------------------------- ctx-driven draws
 
+const DRAW_INDIRECT_BYTES: u32 = std::mem::size_of::<vk::DrawIndirectCommand>() as u32;
+
+fn indirect_record_offset(args: &BufferSlice, byte_offset: u32) -> Result<vk::DeviceSize> {
+    let byte_offset = u64::from(byte_offset);
+    ensure!(
+        byte_offset + u64::from(DRAW_INDIRECT_BYTES) <= args.range,
+        "indirect draw record exceeds the owned argument range"
+    );
+    let offset = args
+        .offset
+        .checked_add(byte_offset)
+        .context("indirect draw offset overflow")?;
+    ensure!(
+        args.buffer != vk::Buffer::null()
+            && offset % 4 == 0
+            && offset.checked_add(u64::from(DRAW_INDIRECT_BYTES)).is_some(),
+        "invalid indirect draw address"
+    );
+    Ok(offset)
+}
+
+/// Shared native recording half of the non-indexed indirect primitive. It
+/// uses the same pipeline, descriptors and dynamic rendering as direct draws.
+/// No argument readback: the dispatch writes the Vulkan command on the GPU.
+///
+/// # Safety
+/// `args` must have INDIRECT_BUFFER usage and name an initialized Vulkan
+/// DrawIndirectCommand written by compute on this queue. The caller owns
+/// stock draw-enable/flush/bookkeeping decisions and any earlier cross-queue
+/// dependency. In particular the writer must emit firstInstance=0 unless the
+/// logical device has enabled drawIndirectFirstInstance.
+pub unsafe fn record_indirect_draw(
+    rec: &mut Recording<'_>,
+    image: usize,
+    ctx: usize,
+    draw: &NativeDraw,
+    args: &BufferSlice,
+    byte_offset: u32,
+) -> Result<vk::Extent2D> {
+    ensure!(matches!(draw.call, DrawCall::Auto { .. }) && draw.index.is_none(),
+        "non-indexed indirect draw requires a non-indexed pipeline recipe");
+    let offset = indirect_record_offset(args, byte_offset)?;
+    (rec.retain)(args.lease.clone())?;
+    unsafe { prepare_reads(rec, image, draw)? };
+    let barrier = vk::BufferMemoryBarrier2::default()
+        .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+        .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+        .dst_stage_mask(vk::PipelineStageFlags2::DRAW_INDIRECT)
+        .dst_access_mask(vk::AccessFlags2::INDIRECT_COMMAND_READ)
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .buffer(args.buffer)
+        .offset(offset)
+        .size(u64::from(DRAW_INDIRECT_BYTES));
+    unsafe {
+        rec.device.cmd_pipeline_barrier2(
+            rec.command, &vk::DependencyInfo::default().buffer_memory_barriers(&[barrier]),
+        );
+        let extent = chokes::begin_rendering(rec, image, ctx)?;
+        let result = record_in_scope_inner(rec, draw, Some((args.buffer, offset)));
+        rec.device.cmd_end_rendering(rec.command);
+        result.map(|()| extent)
+    }
+}
+
 fn buffer_slice(binding: &NativeBinding, shader_offset_ok: bool) -> Result<BufferSlice> {
     let NativeBinding::Buffer { buffer, offset, range, shader_offset, lease, .. } = binding else {
         bail!("image bound where the lowered program reads a buffer");
@@ -567,6 +902,38 @@ fn image_handle(binding: &NativeBinding) -> Option<vk::Image> {
 /// arguments after ctx: indexed (count, first index, vertex offset), auto
 /// (count, first vertex, -).
 pub unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, op, ctx, a, b, c, 1, false, false, 0) }
+}
+
+/// Shared draw owner for 00074A50 (count, instance count, offset).
+/// Keep the offset's unresolved UC register semantics out of the Native path.
+pub unsafe fn rectangle_entry(image: usize, ctx: usize, count: u32, instances: u32, offset: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, OP_DRAW_AUTO, ctx, count, 0, 0, instances, true, true, offset) }
+}
+
+/// Retail direct auto (`0001F280`): no quad conversion or explicit UC write.
+pub unsafe fn direct_auto_entry(image: usize, ctx: usize, count: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, OP_DRAW_AUTO, ctx, count, 0, 0, 1, true, false, 0) }
+}
+
+/// Retail instanced indexed (`00300190`): count, instances, first index, UC.
+/// The final draw receives an index address, not a vertex-base adjustment.
+pub unsafe fn instanced_index_entry(image: usize, ctx: usize, count: u32, instances: u32, first_index: u32, uc: u32) -> Result<u32> {
+    unsafe { draw_primitive(image, OP_DRAW_INDEXED, ctx, count, first_index, 0, instances, true, false, uc) }
+}
+
+unsafe fn draw_primitive(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, scoped: bool, rectangle: bool, uc: u32) -> Result<u32> {
+    unsafe { draw_primitive_with(image, op, ctx, a, b, c, instances, scoped, rectangle, uc, None) }
+}
+
+/// Records the native draw on the active recording instead of the direct
+/// [`record_draw`] (r53-g1: the shared non-indexed indirect primitive `0006B7D0`).
+#[doc(hidden)]
+pub type IndirectRecorder<'a> = &'a mut dyn FnMut(&mut Recording<'_>, &NativeDraw) -> Result<vk::Extent2D>;
+
+#[allow(clippy::too_many_arguments)]
+#[doc(hidden)]
+pub unsafe fn draw_primitive_with(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u32, instances: u32, scoped: bool, rectangle: bool, uc: u32, mut indirect: Option<IndirectRecorder<'_>>) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     let indexed = op == OP_DRAW_INDEXED;
     let primitive = unsafe { rd::<u8>(ctx + CTX_PRIMITIVE) };
@@ -591,28 +958,61 @@ pub unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
             false
         }
     };
+    #[cfg(not(reader_chokes_fixture))]
+    let row181_vertex = if unsafe { rd::<u32>(ctx + 0x123C0) } != 0 {
+        let shell = unsafe { rd::<usize>(ctx + 0x122B0) };
+        let vertex = crate::host_services::draw_stream_zero(image, shell)?;
+        native_needed |= vertex.is_some();
+        vertex
+    } else {
+        None
+    };
     let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };
     let mut slots = Vec::new();
+    let mut closed_slots: Vec<SlotKey> = Vec::new();
+    // r54-p7: a native (passtables / row-180 interner) pass is not a stock linked pass. Walking it
+    // reads neighbouring PassHandles as table pointers; stock cannot draw it either.
+    #[cfg(not(reader_chokes_fixture))]
+    let native_pass = pass != 0 && crate::host_services::pass_is_native(image, pass);
+    #[cfg(reader_chokes_fixture)]
+    let native_pass = false;
+    native_needed |= native_pass;
     if pass != 0 {
-        match unsafe { pass_slots(pass) } {
+        #[cfg(not(reader_chokes_fixture))]
+        let keys = if native_pass {
+            crate::host_services::native_pass_slots(image, pass)
+        } else {
+            unsafe { pass_slots(pass) }
+        };
+        #[cfg(reader_chokes_fixture)]
+        let keys = unsafe { pass_slots(pass) };
+        match keys {
             Ok(keys) => {
-                for key in keys {
-                    match unsafe { classify_slot(image, ctx, key) } {
-                        Classified::Stock => problems.push(format!("{key:?} is a stock console view")),
-                        Classified::Unresolved(why) => problems.push(format!("{key:?}: {why}")),
-                        Classified::View(view) => {
-                            native_needed |= matches!(view, SlotView::Native(_));
-                            slots.push((key, view));
-                        }
-                    }
-                }
+                let classified: Vec<(SlotKey, Classified)> =
+                    keys.iter().map(|&key| (key, unsafe { classify_slot(image, ctx, key) })).collect();
+                // Only a slot the pass owner proves unread is closed; any other stock or
+                // unresolved slot still refuses the draw below.
+                // Asked only for a draw that is native anyway (a stock draw replays stock).
+                let native_view = classified.iter().any(|(_, c)| matches!(c, Classified::View(SlotView::Native(_))));
+                let unread = if (native_needed || native_view)
+                    && classified.iter().any(|(_, c)| !matches!(c, Classified::View(_)))
+                {
+                    proven_unread_slots(image, ctx, pass, &keys)
+                } else {
+                    vec![]
+                };
+                let (views, closed, refused) = close_unread(classified, &unread);
+                native_needed |= views.iter().any(|(_, view)| matches!(view, SlotView::Native(_)));
+                slots = views;
+                closed_slots = closed;
+                problems.extend(refused);
             }
             Err(error) => problems.push(format!("pass tables: {error:#}")),
         }
     } else {
         problems.push("no linked pass bound".into());
     }
-    let quads = !indexed && primitive == PRIMITIVE_QUADS;
+    let quads = !indexed && primitive == PRIMITIVE_QUADS && (!scoped || rectangle);
     let index_object = if indexed {
         Some(unsafe { rd::<usize>(ctx + CTX_INDEX_OBJECT) })
     } else if quads {
@@ -636,21 +1036,52 @@ pub unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
         return Ok(STOCK);
     }
     ensure!(target_state, "native draw without a fully native attachment set: {problems:?}");
-    ensure!(problems.is_empty(), "native draw with stock/unresolved inputs: {problems:?}");
+    // Only the terrain pass proves RCX is an allocator-relative first vertex
+    // (000FC310 -> E7BB8E0 -> 011ED3CF). Other passes retain the UC guard.
+    #[cfg(not(reader_chokes_fixture))]
+    let terrain_rectangle = rectangle && !indexed
+        && primitive == TERRAIN_RECT_LIST_PRIMITIVE
+        && unsafe { crate::host_services::is_terrain_pass(image, pass) };
+    #[cfg(reader_chokes_fixture)]
+    let terrain_rectangle = false;
+    // 0354C716 skips filling the stream, but still calls 011ED3A0 with count 0.
+    let empty_terrain = terrain_rectangle && a == 0;
+    ensure!(empty_terrain || problems.is_empty(), "native draw with stock/unresolved inputs: {problems:?}");
     // ---- engine branches the native path must honour
     let pending = (unsafe { rd::<u64>(ctx + CTX_DIRTY) } & DIRTY_MASK) | unsafe { rd::<u64>(ctx + CTX_DIRTY_MERGED) };
     ensure!(
         pending & CALLBACK_BITS == 0 || unsafe { rd::<usize>(ctx + CTX_CALLBACK) } == 0,
         "draw callback at ctx+121A0 is pending (not lowered)"
     );
+    // These native entries bypass 00129BB0; do not skip its deferred drain.
+    ensure!(!scoped || unsafe { rd::<u32>(ctx + CTX_DEFERRED) } == 0, "draw has pending deferred renderer operations");
+    ensure!(!scoped || rectangle || indexed || primitive != PRIMITIVE_QUADS,
+        "direct nonindexed quad topology is not lowered");
+    #[cfg(not(reader_chokes_fixture))]
+    let _scope = if scoped { crate::host_services::enter_native_emitter(ctx) } else { None };
     let enabled = unsafe { rd::<u64>(ctx + CTX_DRAW_MODIFIER) } & DRAW_ENABLE != 0;
-    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
-    if !enabled {
-        // Stock emits no draw packet with these modifier bits clear.
+    if !enabled || empty_terrain {
+        // No visible draw work; leave 011ED3A0's stock CPU cleanup in place.
+        unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
         return Ok(NATIVE);
     }
+    ensure!(uc == 0 || terrain_rectangle, "draw uses an unverified nonzero UC value {uc:#x}");
     let index_type = if indexed || quads {
-        Some(match if quads { 1 } else { unsafe { rd::<u8>(ctx + CTX_INDEX_SHIFT) } } {
+        Some(match if quads {
+            1
+        } else if scoped {
+            // FlushRetailPendingDrawState would derive 49064 from the engine
+            // index object when dirty. This native entry never writes that cache.
+            let object = index_object.context("missing index object")?;
+            ensure!(object != 0, "null index object");
+            match unsafe { rd::<u16>(object + 0x0c) } & 0x0fff {
+                2 => 1,
+                4 => 2,
+                element => bail!("unsupported index element {element}"),
+            }
+        } else {
+            unsafe { rd::<u8>(ctx + CTX_INDEX_SHIFT) }
+        } {
             1 => vk::IndexType::UINT16,
             2 => vk::IndexType::UINT32,
             shift => bail!("unsupported index size shift {shift}"),
@@ -662,12 +1093,22 @@ pub unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
     // native quad index object must be 16-bit (its stock DrawIndex uses the
     // context index size, so require a native owner for that object).
     let call = if indexed {
-        DrawCall::Indexed { index_count: a, first_index: b, vertex_offset: c as i32, instances: 1 }
+        DrawCall::Indexed { index_count: a, first_index: b, vertex_offset: c as i32, instances }
     } else if quads {
-        DrawCall::Indexed { index_count: (6 * a) >> 2, first_index: 0, vertex_offset: b as i32, instances: 1 }
+        DrawCall::Indexed { index_count: a.wrapping_mul(6) >> 2, first_index: 0, vertex_offset: b as i32, instances }
     } else {
-        DrawCall::Auto { vertex_count: a, first_vertex: b, instances: 1 }
+        DrawCall::Auto { vertex_count: a, first_vertex: if terrain_rectangle { uc } else { b }, instances }
     };
+    if scoped {
+        if let (DrawCall::Indexed { first_index, index_count, .. }, Some(binding), Some(ty)) =
+            (call, index_binding.as_ref(), index_type)
+        {
+            let buffer = buffer_slice(binding, false)?;
+            let bytes = u64::from(if ty == vk::IndexType::UINT16 { 2u32 } else { 4u32 });
+            ensure!(buffer.offset % bytes == 0 && (u64::from(first_index) + u64::from(index_count)) * bytes <= buffer.range,
+                "indexed draw exceeds native buffer range");
+        }
+    }
     let targets = targets?;
     let mut color_formats = Vec::new();
     let mut extent: Option<vk::Extent2D> = None;
@@ -717,14 +1158,49 @@ pub unsafe fn draw_entry(image: usize, op: u32, ctx: usize, a: u32, b: u32, c: u
         extent: extent.context("no bound native attachment")?,
         slots: &slots,
     };
+    #[cfg(not(reader_chokes_fixture))]
+    let roots = slots.iter().any(|(slot, view)| slot.table == Table::A && matches!(view, SlotView::Null))
+        .then(|| crate::host_services::rotating_roots_for_draw(image, ctx)).flatten();
     chokes::with_recording(image, &mut |rec| {
         let pipeline = select_pipeline(&request, rec.device)?;
-        let built = unsafe { build_draw(image, &request, pipeline, index_binding.clone(), &attachment_images) }?;
-        let _extent = unsafe { record_draw(rec, image, ctx, &built)? };
+        for key in &closed_slots {
+            ensure!(
+                pipeline.slots.iter().any(|(k, t)| k == key && *t == SlotTarget::Unused),
+                "{key:?} was closed as unread, but the selected pipeline does not map it Unused"
+            );
+        }
+        ensure!(indirect.is_none() || pipeline.call.is_none(),
+            "an indirect draw cannot replace its CPU draw packet");
+        ensure!(!terrain_rectangle || pipeline.call.is_some(),
+            "terrain rectangle pipeline did not supply the expanded draw");
+        #[cfg(not(reader_chokes_fixture))]
+        let resolve_root = |slot| match (&roots, rec.key) {
+            (Some(roots), Some(generation)) => roots(slot, generation),
+            _ => Ok(None),
+        };
+        #[cfg(reader_chokes_fixture)]
+        let resolve_root = |_| Ok(None);
+        let built = unsafe { build_draw(image, &request, pipeline, index_binding.clone(), &attachment_images, resolve_root) }?;
+        #[cfg(not(reader_chokes_fixture))]
+        if let Some(vertex) = &row181_vertex {
+            ensure!(matches!(request.call, DrawCall::Auto { vertex_count, first_vertex, .. }
+                if u64::from(first_vertex) + u64::from(vertex_count) <= u64::from(vertex.vertex_count)),
+                "row 181 vertex record 0 has an unknown draw topology or range");
+            ensure!(built.vertex.iter().any(|(binding, slice)| *binding == 0 && slice.buffer == vertex.buffer),
+                "row 181 vertex record 0 pipeline did not bind its native vertex buffer");
+        }
+        let _extent = match indirect.as_mut() {
+            Some(record) => record(rec, &built)?,
+            None => unsafe { record_draw(rec, image, ctx, &built)? },
+        };
         Ok(())
     })?;
+    unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
     Ok(NATIVE)
 }
+
+// `0006B7D0` DRAW-INDIRECT (r53-g1): the shared tiled Weathering draw primitive lives in the
+// arena (`startup_weathering_tiled_draw`, r72 merge) and records through [`draw_primitive_with`].
 
 unsafe fn any_native_target(image: usize, ctx: usize) -> bool {
     const CTX_COLOR_VIEWS: usize = 0x124D0;
@@ -758,21 +1234,38 @@ unsafe fn build_draw(
     pipeline: NativePipeline,
     index: Option<NativeBinding>,
     attachments: &[vk::Image],
+    mut resolve_root: impl FnMut(u16) -> Result<Option<BufferSlice>>,
 ) -> Result<NativeDraw> {
+    if pipeline.call.is_some() {
+        ensure!(matches!(request.call, DrawCall::Auto { .. })
+            && matches!(pipeline.call, Some(DrawCall::Auto { .. }))
+            && request.index_type.is_none() && index.is_none() && !pipeline.extra_vertex.is_empty(),
+            "draw override requires a direct nonindexed draw with a provider-owned stream");
+    }
     let mut draw = NativeDraw {
         pipeline: pipeline.pipeline,
         layout: pipeline.layout,
         set_layouts: pipeline.set_layouts.clone(),
-        descriptors: Vec::new(),
+        immutable_samplers: pipeline.immutable_samplers,
+        descriptors: pipeline.extra_descriptors,
         vertex: Vec::new(),
         index: None,
-        call: request.call,
+        call: pipeline.call.unwrap_or(request.call),
         viewport: pipeline.viewport,
         scissor: pipeline.scissor,
         push: pipeline.push.clone(),
         leases: vec![pipeline.lease.clone()],
     };
     draw.vertex.extend(pipeline.extra_vertex.iter().cloned());
+    for write in &draw.descriptors {
+        if let DescriptorResource::ImageArray(bindings) = &write.resource {
+            ensure!(
+                bindings.iter().all(|b| image_handle(b).is_some_and(|handle| !attachments.contains(&handle))),
+                "binding {}: sampled image array element is not an image or is a bound attachment (feedback loop)",
+                write.binding
+            );
+        }
+    }
     for (key, view) in request.slots {
         let target = pipeline
             .slots
@@ -780,7 +1273,25 @@ unsafe fn build_draw(
             .find(|(k, _)| k == key)
             .map(|(_, t)| *t)
             .with_context(|| format!("lowered pipeline does not map bound slot {key:?}"))?;
+        let target = match target {
+            SlotTarget::ReadOnlyFrameRoot { binding, ty } => {
+                ensure!(key.table == Table::A && matches!(ty, vk::DescriptorType::STORAGE_BUFFER | vk::DescriptorType::UNIFORM_BUFFER),
+                    "invalid reflected frame-root target: {key:?}, {ty:?}");
+                if matches!(view, SlotView::Null) {
+                    if let Some(slice) = resolve_root(key.slot)? {
+                        draw.descriptors.push(DescriptorWrite { set: 0, binding, ty,
+                            sampler: vk::Sampler::null(), resource: DescriptorResource::Buffer(slice) });
+                        continue;
+                    }
+                }
+                // A real slot writer is authoritative. Otherwise the ordinary
+                // null-input failure below still applies to an unclaimed slot.
+                SlotTarget::Descriptor { set: 0, binding, ty, sampler: vk::Sampler::null(), shader_offset_ok: false }
+            }
+            other => other,
+        };
         match (target, view) {
+            (SlotTarget::ReadOnlyFrameRoot { .. }, _) => unreachable!(),
             (SlotTarget::Unused, _) => {}
             (_, SlotView::Null) => bail!("{key:?}: null slot read by the lowered program (no null descriptors)"),
             (SlotTarget::Vertex { binding }, SlotView::Native(b)) => draw.vertex.push((binding, buffer_slice(b, false)?)),
@@ -803,6 +1314,10 @@ unsafe fn build_draw(
                         let bytes = unsafe { cpu_bytes(*ptr, *len) };
                         DescriptorResource::Buffer(upload(image, &bytes, usage)?)
                     }
+                    (
+                        vk::DescriptorType::UNIFORM_TEXEL_BUFFER | vk::DescriptorType::STORAGE_TEXEL_BUFFER,
+                        SlotView::Native(b @ NativeBinding::Buffer { .. }),
+                    ) => DescriptorResource::Texel(texel_binding(b, ty)?),
                     (
                         vk::DescriptorType::SAMPLED_IMAGE
                         | vk::DescriptorType::COMBINED_IMAGE_SAMPLER
@@ -831,6 +1346,64 @@ unsafe fn build_draw(
         draw.index = Some((buffer_slice(&binding, false)?, ty));
     }
     Ok(draw)
+}
+
+/// Compute counterpart of the slot join in [`draw_primitive_with`]/[`build_draw`] for an engine
+/// compute dispatch (projected decals): every key of the linked compute stage is classified from the
+/// live ctx tables, and the planned descriptor targets receive native buffers. Only buffer-class
+/// descriptors are admitted (storage/uniform buffers and texel buffers); a stock console view, an
+/// unresolved record, a null slot read by the program, or an image/sampler/vertex target is a typed
+/// refusal naming the slot, never a guessed binding.
+///
+/// # Safety
+/// `ctx` is the live renderer context of the dispatching thread.
+pub unsafe fn compute_descriptors(
+    image: usize,
+    ctx: usize,
+    keys: &[SlotKey],
+    targets: &[(SlotKey, SlotTarget)],
+) -> Result<Vec<DescriptorWrite>> {
+    let mut writes = Vec::new();
+    for &key in keys {
+        let target = targets
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, t)| *t)
+            .with_context(|| format!("lowered compute program does not map bound slot {key:?}"))?;
+        if target == SlotTarget::Unused {
+            continue;
+        }
+        let view = match unsafe { classify_slot(image, ctx, key) } {
+            Classified::View(view) => view,
+            Classified::Stock => bail!("{key:?} is a stock console view"),
+            Classified::Unresolved(why) => bail!("{key:?}: {why}"),
+        };
+        let SlotTarget::Descriptor { set, binding, ty, sampler, shader_offset_ok } = target else {
+            bail!("{key:?}: compute dispatch admits descriptor targets only, got {target:?}");
+        };
+        let resource = match (ty, &view) {
+            (_, SlotView::Null) => bail!("{key:?}: null slot read by the lowered program (no null descriptors)"),
+            (vk::DescriptorType::UNIFORM_BUFFER | vk::DescriptorType::STORAGE_BUFFER, SlotView::Native(b)) => {
+                DescriptorResource::Buffer(buffer_slice(b, shader_offset_ok)?)
+            }
+            (vk::DescriptorType::UNIFORM_BUFFER | vk::DescriptorType::STORAGE_BUFFER, SlotView::Cpu { ptr, len }) => {
+                let usage = if ty == vk::DescriptorType::UNIFORM_BUFFER {
+                    vk::BufferUsageFlags::UNIFORM_BUFFER
+                } else {
+                    vk::BufferUsageFlags::STORAGE_BUFFER
+                };
+                let bytes = unsafe { cpu_bytes(*ptr, *len) };
+                DescriptorResource::Buffer(upload(image, &bytes, usage)?)
+            }
+            (
+                vk::DescriptorType::UNIFORM_TEXEL_BUFFER | vk::DescriptorType::STORAGE_TEXEL_BUFFER,
+                SlotView::Native(b @ NativeBinding::Buffer { .. }),
+            ) => DescriptorResource::Texel(texel_binding(b, ty)?),
+            (ty, view) => bail!("{key:?}: {view:?} cannot back compute descriptor {ty:?}"),
+        };
+        writes.push(DescriptorWrite { set, binding, ty, sampler, resource });
+    }
+    Ok(writes)
 }
 
 // ------------------------------------------------------------------- copy
@@ -945,11 +1518,28 @@ fn subresource(sub: u32, img: &CopyImage) -> Result<Option<(u32, u32)>> {
     Ok(Some((sub % img.mips, (sub % per_plane) / img.mips)))
 }
 
-/// COPY entry. Native when both regions name native texture backings.
-pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize) -> Result<u32> {
+#[cfg(not(reader_chokes_fixture))]
+#[path = "startup_copy_transfer.rs"]
+mod copy_transfer;
+
+#[cfg(not(reader_chokes_fixture))]
+#[path = "startup_mipgen.rs"]
+pub mod mipgen;
+
+/// COPY entry. Check transfer-backed CPU/raw regions before the image-image arm.
+pub unsafe fn copy_entry(image: usize, ctx: usize, dst: usize, src: usize, caller: usize) -> Result<u32> {
     ensure!(ctx != 0 && dst != 0 && src != 0, "null copy argument");
     let d = unsafe { read_region(dst) };
     let s = unsafe { read_region(src) };
+    // Stock replay reaches the incumbent G2 interior arm at 0026AA1C for
+    // this return word. Do not steal it, even when operands have native roots.
+    if caller.checked_sub(image) == Some(PE_SHIFT + 0x011f_5fb4) {
+        return Ok(STOCK);
+    }
+    #[cfg(not(reader_chokes_fixture))]
+    if unsafe { copy_transfer::try_copy(image, ctx, dst, src, &d, &s)? } {
+        return Ok(NATIVE);
+    }
     // Src kind 1 = engine CPU bytes (0026A900 first arm); only the
     // destination object can be native then.
     let dst_native = if d.object != 0 { unsafe { owners::copy_image(image, d.object)? } } else { None };
@@ -1098,10 +1688,163 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(image: usize, op: u32, ctx
     match op {
         OP_DRAW_INDEXED => bridge("DRAW-INDEXED 0008DF30", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
         OP_DRAW_AUTO => bridge("DRAW-AUTO 0006E830", || unsafe { draw_entry(image, op, ctx, a as u32, b as u32, c as u32) }),
-        OP_COPY => bridge("COPY 0026A900", || unsafe { copy_entry(image, ctx, a, b) }),
+        OP_COPY => bridge("COPY 0026A900", || unsafe { copy_entry(image, ctx, a, b, c) }),
+        // ctx = wrapper (stock rdi), a = first source mip (stock esi).
+        #[cfg(not(reader_chokes_fixture))]
+        OP_MIPGEN_IM | OP_MIPGEN_LIB => bridge("MIPGEN 01987BE0/08540930", || unsafe { mipgen::mipgen_entry(image, ctx, a as u32) }),
         _ => {
             eprintln!("SkylineVice reader draw: unknown op {op:#x}");
             STOP
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One stage resource table as 085146B0 leaves it after cooking: counts at +0A..+0F (A,B,C,D,_,F),
+    /// cooked flag at +0E (08514AF4), cooked words `slot | dword << 16` from +18.
+    fn table(flag_0e: u8) -> Vec<u8> {
+        let mut t = vec![0u8; 0x18 + 8];
+        t[0x0A + 1] = 1; // one B entry
+        t[0x0A + 5] = 1; // one F entry
+        t[0x0E] = flag_0e;
+        t[0x18..0x1C].copy_from_slice(&(0x123u32 | 4 << 16).to_le_bytes());
+        t[0x1C..0x20].copy_from_slice(&(0x45u32 | 8 << 16).to_le_bytes());
+        t
+    }
+
+    /// A linked stock pass with only engine table 1 present (`+0x50..+0x53 = FF 00 FF FF`, the
+    /// ShallowWaterSim / shadowSmartBlit shape) and its table pointer at `+0x30 + 8*1`.
+    fn pass(table: &[u8]) -> Vec<u8> {
+        let mut p = vec![0u8; 0x60];
+        p[0x50..0x54].copy_from_slice(&[0xFF, 0x00, 0xFF, 0xFF]);
+        p[0x38..0x40].copy_from_slice(&(table.as_ptr() as usize).to_le_bytes());
+        p
+    }
+
+    /// r55-n1: every linked stock table reads `+0E == 1`; an uncooked (0) or any other value is
+    /// not a table the stock emitter consumes and must be refused, never decoded.
+    #[test]
+    fn stock_pass_slots_accept_cooked_table_only() {
+        let cooked = table(1);
+        let linked = pass(&cooked);
+        let keys = unsafe { pass_slots(linked.as_ptr() as usize) }.expect("a cooked linked stock table is accepted");
+        assert_eq!(
+            keys,
+            vec![
+                SlotKey { stage: 1, table: Table::B, slot: 0x123, dword: 4 },
+                SlotKey { stage: 1, table: Table::F, slot: 0x45, dword: 8 },
+            ]
+        );
+        for flag in [0u8, 2, 0xFF] {
+            let malformed = table(flag);
+            let linked = pass(&malformed);
+            assert!(unsafe { pass_slots(linked.as_ptr() as usize) }.is_err(), "+0E = {flag:#x} must be refused");
+        }
+    }
+
+    /// r59: only a stock/unresolved slot the pass owner proves unread is closed; any other one still
+    /// refuses, and a classified view is never replaced.
+    #[test]
+    fn unread_slots_close_only_proven_keys() {
+        let key = |slot| SlotKey { stage: 0, table: Table::A, slot, dword: 2 };
+        let classified = vec![
+            (key(1), Classified::Stock),
+            (key(2), Classified::Unresolved("stale".into())),
+            (key(3), Classified::Stock),
+            (key(4), Classified::View(SlotView::Cpu { ptr: 0x1000, len: 4 })),
+        ];
+        let (slots, closed, problems) = close_unread(classified, &[key(1), key(2), key(4)]);
+        assert_eq!(closed, vec![key(1), key(2)]);
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].contains("slot: 3"), "{problems:?}");
+        assert!(matches!(slots.as_slice(), [(k1, SlotView::Null), (k2, SlotView::Null), (k4, SlotView::Cpu { ptr: 0x1000, len: 4 })]
+            if *k1 == key(1) && *k2 == key(2) && *k4 == key(4)));
+        let (_, closed, problems) = close_unread(vec![(key(1), Classified::Stock)], &[]);
+        assert!(closed.is_empty() && problems.len() == 1, "no proof closes nothing");
+    }
+}
+
+// ---- w2-05 (wave-2 package pkg-w2-05.tsv): RendererDrawAuto interior sites
+//
+// All 46 wave-2 open rows of package w2-05 are calls *inside* the DRAW-AUTO body
+// `0006E830..000718CD` (one chunk, IDA size 0x309D): 45 raw libSceAgc calls plus the
+// `FlushRetailPendingDrawState` call at 0006E944. IDA (retail.i64, sha256 8864ed04..)
+// lists 131 external code xrefs into the function, every one a `call` to the entry
+// 0006E830; no jump, tail call or data reference reaches the body. The entry is cut
+// caller-agnostically by `attach_ps5_reader_draws` -> `skylinevice_reader_draw`
+// (`draw_entry`): native inputs are recorded natively and return (1), mixed inputs stop
+// (2), and only an all-stock bound state replays the stock body (0). These sites are
+// therefore that unclaimed stock replay, served by the existing primitive owner; no
+// per-callsite code is added. (site, return, console callee)
+#[cfg(test)]
+mod w2_05_draw_auto_interior {
+    use super::OP_DRAW_AUTO;
+
+    /// End of the single DRAW-AUTO chunk (IDA `0006E830..000718CD`).
+    const DRAW_AUTO_END: u32 = 0x0007_18CD;
+
+    const SERVED: &[(u32, u32, &str)] = &[
+        (0x0006_E944, 0x0006_E949, "FlushRetailPendingDrawState"),
+        (0x0006_E9BB, 0x0006_E9C0, "sceAgcDcbDrawIndexAuto"),
+        (0x0006_EB50, 0x0006_EB55, "sceAgcDcbSetNumInstances"),
+        (0x0006_EB7B, 0x0006_EB80, "sceAgcDcbSetUcRegisterDirect"),
+        (0x0006_EBB2, 0x0006_EBB7, "sceAgcDcbDrawIndex"),
+        (0x0006_F105, 0x0006_F10A, "sceAgcCbNopGetSize"),
+        (0x0006_F1D5, 0x0006_F1DA, "sceAgcDcbCondExec"),
+        (0x0006_F251, 0x0006_F256, "sceAgcDcbJump"),
+        (0x0006_F300, 0x0006_F305, "sceAgcJumpPatchSetTarget_0300"),
+        (0x0006_F763, 0x0006_F768, "sceAgcCbNopGetSize"),
+        (0x0006_F828, 0x0006_F82D, "sceAgcDcbCondExec"),
+        (0x0006_F8A2, 0x0006_F8A7, "sceAgcDcbJump"),
+        (0x0006_F951, 0x0006_F956, "sceAgcJumpPatchSetTarget_0300"),
+        (0x0006_FBBF, 0x0006_FBC4, "sceAgcCbNopGetSize"),
+        (0x0006_FC81, 0x0006_FC86, "sceAgcDcbCondExec"),
+        (0x0006_FCF4, 0x0006_FCF9, "sceAgcDcbJump"),
+        (0x0007_0071, 0x0007_0076, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_0190, 0x0007_0195, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_025D, 0x0007_0262, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_037B, 0x0007_0380, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_0455, 0x0007_045A, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_0751, 0x0007_0756, "sceAgcCbNopGetSize"),
+        (0x0007_080B, 0x0007_0810, "sceAgcDcbCondExec"),
+        (0x0007_0971, 0x0007_0976, "sceAgcCbNopGetSize"),
+        (0x0007_0A2B, 0x0007_0A30, "sceAgcDcbCondExec"),
+        (0x0007_0A9F, 0x0007_0AA4, "sceAgcDcbJump"),
+        (0x0007_0B5D, 0x0007_0B62, "sceAgcDcbJump"),
+        (0x0007_0C29, 0x0007_0C2E, "sceAgcJumpPatchSetTarget_0300"),
+        (0x0007_0C9E, 0x0007_0CA3, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_0CAF, 0x0007_0CB4, "sceAgcGetDataPacketPayloadAddress_0090"),
+        (0x0007_0D2A, 0x0007_0D2F, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_0D3B, 0x0007_0D40, "sceAgcGetDataPacketPayloadAddress_0090"),
+        (0x0007_0DB6, 0x0007_0DBB, "sceAgcCbSetShRegisterRangeDirect"),
+        (0x0007_0DC7, 0x0007_0DCC, "sceAgcGetDataPacketPayloadAddress_0090"),
+        (0x0007_1000, 0x0007_1005, "sceAgcJumpPatchSetTarget_0300"),
+        (0x0007_1012, 0x0007_1017, "sceAgcJumpPatchSetTarget_0300"),
+        (0x0007_1692, 0x0007_1697, "sceAgcCondExecPatchSetEnd"),
+        (0x0007_16B6, 0x0007_16BB, "sceAgcCondExecPatchSetEnd"),
+        (0x0007_16C4, 0x0007_16C9, "sceAgcSetNop"),
+        (0x0007_16CB, 0x0007_16D0, "sceAgcSetNop"),
+        (0x0007_16E8, 0x0007_16ED, "sceAgcCondExecPatchSetEnd"),
+        (0x0007_16F6, 0x0007_16FB, "sceAgcSetNop"),
+        (0x0007_1713, 0x0007_1718, "sceAgcCondExecPatchSetEnd"),
+        (0x0007_1737, 0x0007_173C, "sceAgcCondExecPatchSetEnd"),
+        (0x0007_1745, 0x0007_174A, "sceAgcSetNop"),
+        (0x0007_174C, 0x0007_1751, "sceAgcSetNop"),
+    ];
+
+    #[test]
+    fn w2_05_rows_are_interior_to_the_draw_auto_entry_cut() {
+        assert_eq!(SERVED.len(), 46, "pkg-w2-05 row count");
+        let mut last = OP_DRAW_AUTO;
+        for &(site, ret, callee) in SERVED {
+            assert!(site > last, "sorted and unique: {site:#x}");
+            assert!(site > OP_DRAW_AUTO + 8 && ret <= DRAW_AUTO_END, "{site:#x} outside the cut body");
+            assert_eq!(ret, site + 5, "near call at {site:#x}");
+            assert!(!callee.is_empty());
+            last = site;
         }
     }
 }

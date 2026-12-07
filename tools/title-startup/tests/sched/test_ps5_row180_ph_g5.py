@@ -1,12 +1,9 @@
 """Run the G5 owner tests and the G5 installer preflight.
 
-Pass the pinned full-feature ash and anyhow rlibs from the same arena build.
-A temporary fixture crate compiles the real owner module against the real
-`startup_font_atlas` allocator and a stub `renderer_memory::with_startup_device`
-with the integration signature from the handoff. With --pe the installer is
-byte-checked against one or more PEs (no output PE is written), a corrupted
-anchor/detour window is shown to be refused, and the Rust cut table is checked
-against the installer's cut table.
+Run the locked release tests in the real arena crate, including its workspace
+allocator and owner dependencies. With --pe, also verify the installer against
+one or more PEs without writing an output PE, reject a corrupted window, and
+check the Rust cut table against the installer's cut table.
 """
 
 from pathlib import Path as _SV_Path
@@ -23,46 +20,19 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 import argparse
-import json
 from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
-
-STUB = '''
-pub(crate) mod renderer_memory {
-    use ash::{Device, Instance, vk};
-    pub(crate) fn with_startup_device<T>(
-        _work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> anyhow::Result<T>,
-    ) -> anyhow::Result<T> {
-        anyhow::bail!("no renderer device in the fixture")
-    }
-}
-'''
 
 
-def run_rust(args, arena):
-    path = lambda name: json.dumps((arena / name).as_posix())
-    root = f'''#![allow(dead_code)]
-#[path = {path('ui/startup_font_atlas.rs')}]
-mod startup_font_atlas;
-{STUB}
-#[path = {path('sched/startup_row180_ph_g5.rs')}]
-mod startup_row180_ph_g5;
-'''
-    with tempfile.TemporaryDirectory(prefix="row180-ph-g5-") as temp:
-        source = Path(temp) / "fixture.rs"
-        binary = Path(temp) / "fixture.exe"
-        source.write_text(root, encoding="utf-8")
-        command = ["rustc", "--edition=2024", "--test", str(source), "-o", str(binary)]
-        for crate, rlib in {"ash": args.ash.resolve(), "anyhow": args.anyhow.resolve()}.items():
-            command += ["-L", f"dependency={rlib.parent}", "--extern", f"{crate}={rlib}"]
-        subprocess.run(command, check=True)
-        runner = [str(binary), "--nocapture", "startup_row180_ph_g5::"]
-        if args.vulkan:
-            runner.append("--include-ignored")
-        subprocess.run(runner, check=True, timeout=120)
+def run_rust(args):
+    command = ["cargo", "test", "--locked", "--release", "-p",
+               "skylinevice-arena-host", "--lib", "startup_row180_ph_g5",
+               "--", "--test-threads=1"]
+    if args.vulkan:
+        command.append("--include-ignored")
+    subprocess.run(command, cwd=_SV_ROOT, check=True)
 
 
 def load_pe(pe_path):
@@ -192,15 +162,13 @@ def run_chain_check(module, pe_path, data, sections):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ash", type=Path, required=True)
-    parser.add_argument("--anyhow", type=Path, required=True)
-    parser.add_argument("--vulkan", action="store_true", help="also run the real-device test")
+    parser.add_argument("--vulkan", action="store_true", help="also run the real-device tests")
     parser.add_argument("--pe", type=Path, action="append", default=[],
                         help="retail.exe for the installer preflight (repeatable)")
     parser.add_argument("--skip-rust", action="store_true")
     args = parser.parse_args()
     if not args.skip_rust:
-        run_rust(args, _SV_ROOT / "crates/skylinevice-arena-host" / "src")
+        run_rust(args)
     if args.pe:
         run_preflight(args.pe, None)
 

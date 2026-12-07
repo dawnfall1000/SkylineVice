@@ -19,13 +19,27 @@ use crate::startup_ui_ingress::{
 use crate::startup_ui_material::{UiMaterialBranch, UiTransformRows};
 use crate::startup_ui_mesh::UiIndexedDraw;
 
+#[path = "startup_ui_transform.rs"]
+pub(crate) mod transform;
+
 // === package 12b (composite/fallback; owner: startup_ui_composite.rs) ===
 #[path = "startup_ui_composite.rs"]
 mod composite;
+pub(crate) use composite::prebuild_fade_pipeline;
 // === end package 12b ===
 // === package 12c (temporary group target + typed surface restore; owner: startup_ui_restore.rs) ===
 #[path = "startup_ui_restore.rs"]
 mod restore;
+#[path = "startup_sf_child_viewport.rs"]
+mod child_viewport;
+#[path = "startup_sf_child_begin.rs"]
+mod child_begin;
+#[path = "startup_sf_child_material.rs"]
+mod child_material;
+#[path = "startup_sf_surface_fill.rs"]
+mod surface_fill;
+#[allow(unused_imports, reason = "the nonempty ordered draw owner reads the material identity")]
+pub(crate) use child_material::{SfChildMaterial, ordered_draw_material};
 // Registration entry points for the owner of the menu providers
 // (`startup_output.rs`, next to `register_menu_providers`).
 #[allow(unused_imports)]
@@ -38,9 +52,8 @@ const PARENT_RETURN_RVA: usize = 0x018f_4b82;
 const RING_BYPASS_METHOD_RVA: usize = 0x0a2e_cc90;
 const RING_ORDINARY_METHOD_RVA: usize = 0x0002_1550;
 
-// Status 3 enters the checked CPU ring driver, not the public entry guard.
-// This status is actionable only with package 11's preparation and draw hooks
-// and the alternative dispatch stops installed together.
+// Status 3 enters the stock CPU ring driver. The installer must also pin
+// the shared cache publisher and guard unserved draw/alternative dispatches.
 fn ordered_ring_status(image: usize, flags: u32, method: usize, has_payload: bool) -> Result<u32> {
     if ring_proven_empty(image, flags, method, has_payload) {
         return Ok(1);
@@ -80,6 +93,11 @@ struct RecordScope {
 #[derive(Default)]
 pub(super) struct OrderedUiContent {
     scope: Option<RecordScope>,
+    child_viewport: Option<child_viewport::State>,
+    // Clip rows handed to 08D05150 at 08D05372, consumed by its draw window.
+    surface_fill: Option<surface_fill::Pending>,
+    // Native 0050E380 begin receipt; never a legacy context cell.
+    child_begin: Option<child_begin::Receipt>,
     gpu: Option<(UiIngressFrame, UiDrawPipelines)>,
     // Renderer-local requested output mask, not a legacy context cell.
     output_masks: [Option<(NonZeroUsize, u8)>; 2],
@@ -119,6 +137,9 @@ impl OrderedUiContent {
         }
         self.require_scope(image, child_rbp)?;
         self.scope = None;
+        self.child_viewport = None;
+        self.surface_fill = None;
+        self.child_begin = None;
         Ok(true)
     }
 }
@@ -145,6 +166,12 @@ pub unsafe extern "sysv64" fn skylinevice_begin_ordered_ui_context(
         ensure!(
             image.addr().checked_add(PARENT_RETURN_RVA) == Some(saved_return),
             "ordered UI parent changed"
+        );
+        crate::startup_witness_trace::ordered_viewport(
+            image.addr(),
+            saved_return,
+            receiver.addr(),
+            descriptor.addr(),
         );
         // Child pushes the parent's R14 at [RBP-0x10]. Parent R14 is the
         // retained capture cell at 018E4A6C/018E4B60, not an address-sized ID
@@ -238,6 +265,14 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_context_gate(
                 // not visit a single target record. Restrict the continuation
                 // to the existing full-color pass and to 005135BE's short arm.
                 let requested = unsafe { receiver.add(0x9f6b).read() };
+                if flags & 6 == 6 {
+                    // r59: the end of a native 00514750 -> 0050E380 begin.
+                    // +9F6B is the saved ctx primitive (0050E4C8 / 00513582 /
+                    // 08CF7AC6; 0xFF = none), not a colour mask; the native
+                    // begin saved none. Status 4 runs the stock 00511EA0.
+                    return child_begin::arm_end(image.addr(), receiver.addr(), child_rbp)
+                        .with_context(|| format!("native child end (00513576), flags {flags:#x} saved primitive {requested:#x}"));
+                }
                 ensure!(flags & 6 != 6 && requested == 0xf
                     && unsafe { receiver.add(0x9f00).read() } != 1,
                     "active target flush or non-full color mask (00513576), flags {flags:#x} mask {requested:#x}");

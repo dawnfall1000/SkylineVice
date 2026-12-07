@@ -23,10 +23,10 @@ from tests.sched.test_ps5_row180_weathering import BASELINE, ELF, stock_windows
 import installers.sched.attach_ps5_row180_weathering3 as w
 import installers.sched.attach_ps5_row180_weathering as v1
 
-R13 = ROOT / 'target/wk-integ-r13/retail.exe'
-SMH = ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'
-OUT = ROOT / 'target/wk-stop-r13-1a'
-OWN = (w.UPDATE, w.RETIRE, *w.READERS)          # windows no other round has patched
+R13 = ROOT / 'target/ps5-boot-current/retail.exe'
+SMH = ROOT / 'target/ps5-boot-current/retail.exe'
+OUT = ROOT / 'target/wk-stop-r16-1a'
+OWN = (w.UPDATE, w.RETIRE, *w.READERS, w.EXTENT)  # windows no other round has patched
 V1_SPECS = (v1.DECLARE, v1.SECOND, v1.BUFFER, v1.RECIPE, *v1.SEM_WINDOWS)
 
 
@@ -111,6 +111,8 @@ class Rig:
             self.thunk[site] = (base, end)
             self.ud2.add(self.image + end - 2)
         self.pad = False
+        self.r14 = False                      # driver saves r14 (callee-saved) so a test may set it
+        self.emit(self.repaired + 0x80, bytes.fromhex('b8dec00000415e') + self.EPILOGUE())
         self.emit(self.repaired, bytes.fromhex('b8dec00000') + self.EPILOGUE())
         self.emit(self.repaired + 0x40, bytes.fromhex('b8dec00000') + self.EPILOGUE(True))
         self.sites = {}
@@ -160,11 +162,12 @@ class Rig:
     def EPILOGUE(pad=False):
         return (b'\x48\x83\xc4\x10' if pad else b'') + bytes.fromhex('415f5f5e5d5bc3')
 
-    def driver(self, site, n, *, extra='', pad=False):
+    def driver(self, site, n, *, extra='', pad=False, r14=None):
         start = self.ENTRY + 0x100 * n
         prefix = (bytes.fromhex('535556574157') + self.imm('48bb', self.image + self.LANE)
                   + self.imm('48bd', self.image + self.LANE + 0x200) + self.imm('48bf', 0xFEDCBA9988776655)
-                  + self.imm('49bf', 0x123405678) + bytes.fromhex(extra)
+                  + self.imm('49bf', 0x123405678) + (bytes.fromhex('4156' '49c7c6') + struct.pack('<i', r14) if r14 is not None else b'')
+                  + bytes.fromhex(extra)
                   + (bytes.fromhex('4883ec08' '6a00') if pad else b''))
         self.emit(start, prefix + self.rel('e9', start + len(prefix), site))
         return c.WINFUNCTYPE(c.c_uint64)(self.image + start)
@@ -176,7 +179,7 @@ class Rig:
             if c.c_uint32.from_address(info[0]).value != 0xC000001D or rip.value not in self.ud2:
                 return 0
             self.caught.append(rip.value)
-            rip.value = self.image + self.repaired + (0x40 if self.pad else 0)
+            rip.value = self.image + self.repaired + (0x80 if self.r14 else 0x40 if self.pad else 0)
             return -1
         self.h = handler
         self.cookie = self.k.AddVectoredExceptionHandler(1, handler)
@@ -264,7 +267,9 @@ def fixture():
         r.reset()
         site, _ = r.stage(w.RECIPE)                                    # site+7 = 0252F99A epilogue
         r.q(pe(0x0B3F4EB8)).value = 0x7B7B
-        gate = r.driver(site, 3)
+        r.emit(site + 7, bytes.fromhex('415e') + r.EPILOGUE())      # driver saved r14
+        r.r14 = True
+        gate = r.driver(site, 3, r14=0x40)
         r.q(lane + 0x70).value = 0
         assert gate() == 0x7B7B and r.calls('gate') == 0              # stock replay (rax = cell)
         r.q(lane + 0x70).value = img + snap
@@ -272,10 +277,21 @@ def fixture():
         assert gate() == 0x7B7B and r.calls('gate') == 1              # loop continues in stock
         assert [r.state('gate', o).value for o in (0, 8, 0x10, 0x18)] == [
             img, img + snap, img + lane, img + parent]
+        r.reset()
+        first = r.driver(site, 20, r14=0x40)           # r14 = 0x40: iteration 0
+        r.set_return('gate', 1)
+        assert first() == 0x7B7B and r.calls('gate') == 1
         r.set_return('gate', 2)
         before = caught()
-        assert gate() == 0xC0DE and caught() == before + 1
-        print('x64 recipe gate: stock replay, pass-through to the stock loop, focused stop')
+        assert first() == 0xC0DE and caught() == before + 1           # refusal on iteration 0 only
+        for n, r14 in enumerate((0x41, 0x7F, 0x140)):                 # iterations 1..63: stock body, no gate
+            r.reset()
+            r.set_return('gate', 2)
+            skip = r.driver(site, 21 + n, r14=r14)
+            before = caught()
+            assert skip() == 0x7B7B and r.calls('gate') == 0 and caught() == before
+        r.r14 = False
+        print('x64 recipe gate: stock replay, iteration-0-only gate, pass-through to the stock loop, focused stop')
 
         # ---------------- update 03160A1F
         r.reset()
@@ -303,8 +319,10 @@ def fixture():
         assert r.calls('retire') == 1
         print('x64 retire: owner released first, stock destructor replayed')
 
-        # ---------------- readers
-        for n, spec in enumerate(w.READERS):
+        # ---------------- readers (reset, accumulate, classifier and generator are cuts, tested below)
+        cuts = (w.GENERATOR, w.RESET, w.ACCUMULATE, w.CLASSIFIER)
+        readers = [spec for spec in w.READERS if spec not in cuts]
+        for n, spec in enumerate(readers):
             r.reset()
             dest = (bytes.fromhex(spec[1])[2] >> 3) & 7
             r.q(pe(0x0B3F4EB8)).value = 0x9000 + n
@@ -316,7 +334,85 @@ def fixture():
             r.set_return('reader', 2)
             before = caught()
             assert reader() == 0xC0DE and caught() == before + 1
-        print(f'x64 readers: {len(w.READERS)} sites replay the exact load or take the focused stop')
+        print(f'x64 readers: {len(readers)} sites replay the exact load or take the focused stop')
+
+        # ---------------- generator cut 0633C8E8 (r54-p9): rdx = guest R14, join 0633CA6F
+        r.reset()
+        r.q(pe(0x0B3F4EB8)).value = 0x9100
+        site, _ = r.stage(w.GENERATOR)
+        r.emit(site + 7, bytes.fromhex('415e') + r.EPILOGUE())       # stock continuation: rax = cell
+        r.emit(pe(w.GENERATOR_JOIN), bytes.fromhex('b8a5a50000' '415e') + r.EPILOGUE())
+        r.r14 = True
+        cut = r.driver(site, 40, r14=0x7777)
+        r.set_return('generator', 0)
+        assert cut() == 0x9100 and r.calls('generator') == 1          # status 0: stock load replays
+        assert [r.state('generator', o).value for o in (0, 8, 0x10)] == [img, img + site, 0x7777]
+        r.set_return('generator', 1)
+        assert cut() & 0xFFFFFFFF == 0xA5A5                           # status 1: skip to the join
+        r.set_return('generator', 2)
+        before = caught()
+        assert cut() == 0xC0DE and caught() == before + 1             # anything else: focused stop
+        r.r14 = False
+        print('x64 generator cut: stock replay, native resume at 0633CA6F, focused stop, ctx = R14')
+
+        # ---------------- reset cut 0315DCFC (r55-n3): rdx = guest R12, join 0315DEDE with R14D and
+        # [RSP+0x60] reproduced: r14d = ((r14d >> ebx) >> 1) + 7, [rsp+0x60] = (r9d >> 1) + 7
+        r.reset()
+        r.q(pe(0x0B3F4EB8)).value = 0x9200
+        guard = '4154' '49c7c477770000' '4881ec00010000'               # push r12; r12 = ctx; sub rsp,0x100
+        regs = guard + 'bb01000000' '49c7c1c0030000'                   # ebx = 1, r9 = 960
+        unwind = '4881c400010000' '415c' '415e'                          # add rsp,0x100; pop r12; pop r14
+        site, size = r.stage(w.RESET, tail=bytes.fromhex(unwind))
+        r.emit(pe(w.RESET_JOIN), bytes.fromhex('8b442460' '48c1e020' '4489f1' '4809c8' + unwind) + r.EPILOGUE())
+        r.r14 = True
+        cut = r.driver(site, 42, r14=1080, extra=regs)
+        r.set_return('reset', 0)
+        assert cut() == 0x9200 and r.calls('reset') == 1               # status 0: stock load replays
+        assert [r.state('reset', o).value for o in (0, 8, 0x10)] == [img, img + site, 0x7777]
+        r.set_return('reset', 1)
+        result = cut()
+        assert result & 0xFFFFFFFF == ((1080 >> 1) >> 1) + 7 == 277, hex(result)      # r14d at the join
+        assert result >> 32 == (960 >> 1) + 7 == 487, hex(result)                      # [rsp+0x60] at the join
+        assert bytes.fromhex(w.RESET_LIVE)[:5] == bytes.fromhex('c44263f7f6')           # the stock shrx at 0315DD0F
+        r.r14 = False
+        print('x64 reset cut: stock replay, native resume at 0315DEDE with r14d=277 and [rsp+0x60]=487, ctx = R12')
+
+        # ---------------- accumulate / classifier cuts (r55-n3): rdx = guest RBX / R14, joins 0633B0F8 / 0633C15F
+        for n, (spec, join, name, ctx) in enumerate(((w.ACCUMULATE, 0x0633B0F8, 'accumulate', None),
+                                                     (w.CLASSIFIER, w.CLASSIFIER_JOIN, 'classifier', 0x6666))):
+            r.reset()
+            r.q(pe(0x0B3F4EB8)).value = 0x9300 + n
+            site, _ = r.stage(spec)
+            r.emit(site + 7, bytes.fromhex('415e') + r.EPILOGUE() if ctx else r.EPILOGUE())
+            r.emit(pe(join), bytes.fromhex('b8b1b10000') + (bytes.fromhex('415e') if ctx else b'') + r.EPILOGUE())
+            if ctx:
+                r.r14 = True
+            cut = r.driver(site, 43 + n, r14=ctx)
+            r.set_return(name, 0)
+            assert cut() & 0xFFFFFFFF == 0x9300 + n and r.calls(name) == 1
+            if ctx:
+                assert [r.state(name, o).value for o in (0, 8, 0x10)] == [img, img + site, ctx]
+            else:
+                assert [r.state(name, o).value for o in (0, 8)] == [img, img + site]
+                assert r.state(name, 0x10).value == img + r.LANE      # ctx = guest RBX (the driver sets it to the lane)
+            r.set_return(name, 1)
+            assert cut() & 0xFFFF == 0xB1B1
+            r.set_return(name, 2)
+            before = caught()
+            assert cut() == 0xC0DE and caught() == before + 1
+            r.r14 = False
+        print('x64 accumulate and classifier cuts: stock replay, native resume at the joins, focused stop')
+
+        # ---------------- pixel extent capture 041EAFBB: esi = r14d (w + 31), edx = r12d (h)
+        r.reset()
+        site, _ = r.stage(w.EXTENT, tail=bytes.fromhex('415c415e'))
+        r.r14 = True
+        capture = r.driver(site, 41, r14=1951, extra='4154' '49c7c438040000')   # r14d = 1920 + 31, r12 = 1080
+        r.set_return('extent', 0)
+        assert capture() & 0xFFFFFFFF == 1080 + 31                    # the factory's own lea replays
+        assert [r.state('extent', o).value for o in (0, 8, 0x10)] == [img, 1951, 1080]
+        r.r14 = False
+        print('x64 extent capture: (w + 31, h) published, original lea replayed')
     finally:
         r.close()
 
@@ -324,15 +420,16 @@ def fixture():
 def scratch_attach():
     tools = ROOT / 'tools/title-startup'
     text = (tools / "installers/abi/attach_ps5_arena.py").read_text(encoding='utf-8')
-    assert 'install_row180_weathering2(' in text, 'tree does not carry weathering2 yet'
-    text = text.replace('attach_ps5_row180_weathering2 import', 'attach_ps5_row180_weathering3 import')
-    text = text.replace('install_row180_weathering2', 'install_row180_weathering3')
-    assert 'ROW180_WEATHERING2' in text
+    if 'install_row180_weathering3(' not in text:    # tree still on round 2: swap it in
+        assert 'install_row180_weathering2(' in text, 'tree carries neither weathering2 nor 3'
+        text = text.replace('attach_ps5_row180_weathering2 import', 'attach_ps5_row180_weathering3 import')
+        text = text.replace('install_row180_weathering2', 'install_row180_weathering3')
+    OUT.mkdir(parents=True, exist_ok=True)
     script = OUT / 'scratch_attach.py'
     script.write_text(text, encoding='utf-8')
     dest = OUT / 'retail-weathering3.exe'
     dest.unlink(missing_ok=True)
-    subprocess.run(['py', '-3.12', '-B', str(script), str(BASELINE), str(dest)], check=True,
+    subprocess.run([_SV_sys.executable, '-B', str(script), str(BASELINE), str(dest)], check=True,
                    cwd=ROOT, env={**os.environ, 'PYTHONPATH': str(tools)})
     sites = [(va, 1) for va, _ in w.WINDOWS]
     assert len({a for a, _ in sites}) == len(sites)

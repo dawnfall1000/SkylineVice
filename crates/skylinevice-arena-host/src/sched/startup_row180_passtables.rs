@@ -23,11 +23,25 @@ enum StageIdentity {
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Debug)]
 struct GraphicsStages([Option<StageIdentity>; COMPUTE]);
 
+/// Native `+C78` graphics pass handle. Stock readers treat a non-null `+C78` entry as a
+/// linked pass and test `[pass+8] != 0` before interning its render configuration
+/// (`0642EEEE`, `02524DCD`). Rust struct layout is unspecified, so a bare readiness
+/// record made that test depend on the compiler. This handle pins it: `+0` ordinal,
+/// `+8` nonzero marker (never a guest pointer; the interner owner resolves the pass by
+/// the handle's address and nothing dereferences `+8`).
+#[repr(C)]
+pub(crate) struct PassHandle {
+    pub ordinal: usize,
+    pub linked: usize,
+}
+
 struct Tables {
     object: Box<[u64; 0x1000 / 8]>,
     ready: Arc<EffectReadiness>,
     effect: usize,
     stages: [Box<[usize]>; COMPUTE + 1],
+    /// Typed `+C78` pass handles (see [`PassHandle`]); `pairs` holds their addresses.
+    handles: Box<[PassHandle]>,
     words: Box<[u32]>,
     rows: Box<[[u8; 24]]>,
     /// The stock `+C70` image: pass rows followed by the per-pass list region.
@@ -37,7 +51,15 @@ struct Tables {
     pairs: Box<[usize]>,
     hashes: Box<[u32]>,
     graphics: Box<[Option<GraphicsStages>]>,
+    /// Zeroed stock-sized stage shells when `+C60` compute entries are stubbed
+    /// (see `Tables::stub_compute_stages`); empty otherwise.
+    stubs: Box<[[u64; STAGE_STUB_QWORDS]]>,
 }
+
+/// Bytes `0..0x100` of a stock compute stage object: the retail stage compare in
+/// the compute-stage setup reads `[stage+0xD0..0xE8]` (pointers) and the bytes
+/// `+0xF0..0xF3`, and treats a null pointer as "differs".
+const STAGE_STUB_QWORDS: usize = 0x100 / 8;
 
 /// Variations a stock reader dereferences, by technique hash. Unlisted variations
 /// (for example a compute pass whose `+C78` entry stock never reads) are not required
@@ -108,14 +130,17 @@ impl Tables {
                 StageIdentity::Packaged,
             )
         };
-        let mut pairs = Vec::new();
+        let mut handles = Vec::with_capacity(e.passes.len());
         let mut rows = Vec::new();
         let mut graphics = Vec::new();
         for (i, pass) in e.passes.iter().enumerate() {
             ensure!(pass.ordinal == i, "sparse FXDB pass ordinals");
             let row: [u8; 24] = bytes[pass.record.clone()].try_into()?;
             let combo = match pass.stages {
-                PassStages::Compute(_) => None,
+                // An unlowered pass (stage without a native program, e.g. the
+                // voxelization VS/GS pair) gets a null +C78 entry: stock readers test
+                // the entry before interning, exactly as for a compute variation.
+                PassStages::Compute(_) | PassStages::Unlowered(_) => None,
                 PassStages::Graphics {
                     vertex, fragment, ..
                 } => Some(GraphicsStages([
@@ -128,14 +153,25 @@ impl Tables {
             };
             // Exactly as stock, compute resolves via row byte 5 and +C60, not
             // +C78. Graphics entries are typed pass handles (not AGC pairs).
-            pairs.push(if combo.is_some() {
-                std::ptr::from_ref(pass).addr()
-            } else {
-                0
+            handles.push(PassHandle {
+                ordinal: i,
+                linked: 1,
             });
             graphics.push(combo);
             rows.push(row);
         }
+        let handles = handles.into_boxed_slice();
+        let pairs: Vec<usize> = handles
+            .iter()
+            .zip(&graphics)
+            .map(|(handle, combo)| {
+                if combo.is_some() {
+                    std::ptr::from_ref(handle).addr()
+                } else {
+                    0
+                }
+            })
+            .collect();
         let effect = e.ordinal;
         let layout = startup_effect_params::layout(bytes, src)?;
         let pass_block = startup_effect_params::pass_block(bytes, src, &layout);
@@ -144,6 +180,7 @@ impl Tables {
             ready: Arc::clone(&ready),
             effect,
             stages,
+            handles,
             words,
             rows: rows.into_boxed_slice(),
             pass_block,
@@ -151,6 +188,7 @@ impl Tables {
             pairs: pairs.into_boxed_slice(),
             hashes,
             graphics: graphics.into_boxed_slice(),
+            stubs: Box::default(),
         };
         for (family, list) in tables.stages.iter().enumerate() {
             tables.object[(0xC38 + family * 8) / 8] = list.as_ptr().addr() as u64;
@@ -189,11 +227,28 @@ impl Tables {
         }
         tables.check(required)?;
         tables.check_slots(slots)?;
+        tables.check_water_readers(name)?;
         Ok(tables)
     }
 
     fn address(&self) -> usize {
         self.object.as_ptr().addr()
+    }
+
+    /// Replace every non-null `+C60` compute entry by a distinct zeroed stage
+    /// shell. The retail compute-stage setup (`0354A9E5..AAF1` and its siblings)
+    /// dereferences `[stage+0xD0]` of both the context's current stage and the
+    /// selected one; a Rust `Stage` has no such layout. A null `+0xD0` makes the
+    /// stock compare take its "differs" arm (all stage groups dirty), the
+    /// conservative answer for a native stage. Consumers resolve the compute
+    /// pass through the row, never through this pointer.
+    fn stub_compute_stages(&mut self) {
+        let live = self.stages[COMPUTE].iter().filter(|&&p| p != 0).count();
+        self.stubs = vec![[0u64; STAGE_STUB_QWORDS]; live].into_boxed_slice();
+        let mut next = self.stubs.iter();
+        for slot in self.stages[COMPUTE].iter_mut().filter(|p| **p != 0) {
+            *slot = next.next().expect("one shell per live stage").as_ptr().addr();
+        }
     }
 
     fn find(&self, selector: usize, variation: usize) -> Option<&PassReadiness> {
@@ -221,6 +276,67 @@ impl Tables {
                 ensure!(
                     self.pairs.get(start + v).is_some_and(|&p| p != 0),
                     "configuration recipe requires a graphics pass: {hash:08x} variation {v} is not graphics"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Retail water producers index the selected technique's pass range without
+    /// checking its selector for the 0xff miss sentinel or checking its extent.
+    /// Validate the publication once, before either registry can cache it. This
+    /// is CPU table compatibility, not admission to a draw or compute recorder.
+    fn check_water_readers(&self, name: &str) -> Result<()> {
+        let requirements: &[(u32, usize)] = match name {
+            // 02530357: v44 and 0299A890/A8F7: v27/v39 read +C78. The ring
+            // also reads v14 byte 5 through +C70/+C60, not the graphics table.
+            "ShallowWaterSim" => &[(0xf26c_5b5a, 44)],
+            // 0299A7A8/A7EA/A82D select orthographic v12–14. The 0650E7C2
+            // tail uses the additional selectors published by 0299E220.
+            // Stock permits null pairs here; keep those branches.
+            "water_micro_geom_renderer" => &[
+                (0x5062_19c8, 14),
+                (0x9040_88bf, 6),
+                (0x7963_8fa3, 1),
+                (0x8e70_1513, 1),
+                (0x3bb8_78aa, 1),
+                (0xd843_a61f, 0),
+            ],
+            // 0650EEE3..0650F1E6 read v20 and v22–28.
+            "water_shading" => &[(0x529d_5a88, 28)],
+            // 0650F304..0650F4E0 consume v0/v1 of the two 03949E30 selectors.
+            "water_underwater_mask_mesh_helper" => &[(0xd91b_5227, 1), (0x83d3_667f, 1)],
+            // 041DA048 indexes the first pass of the 041D9E43 selection.
+            "water_shading_surface_detail" => &[(0x8602_3e32, 0)],
+            "water_micro_geom" => {
+                // 041DA087..A093 dereferences this projection with no null check.
+                ensure!(
+                    self.params.is_some(),
+                    "{name}: CPU parameter layout required by 041DA087"
+                );
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+        for &(hash, last) in requirements {
+            let selector = self
+                .hashes
+                .iter()
+                .position(|&value| value == hash)
+                .with_context(|| format!("{name}: missing water technique {hash:08x}"))?;
+            ensure!(
+                selector < 0xff && self.find(selector, last).is_some(),
+                "{name}: water technique {hash:08x} cannot index variation {last}"
+            );
+            if name == "ShallowWaterSim" {
+                self.check_slots(&[(hash, &[27, 39, 44])])
+                    .context("ShallowWaterSim render-config publications")?;
+                let pass = self
+                    .find(selector, 14)
+                    .context("water readback row missing")?;
+                ensure!(
+                    matches!(pass.stages, PassStages::Compute(_)),
+                    "ShallowWaterSim: water readback variation 14 must select compute"
                 );
             }
         }
@@ -348,6 +464,28 @@ pub(crate) fn retain_effect_slots_with(
     required: &[(u32, usize)],
     slots: Slots<'_>,
 ) -> Result<usize> {
+    retain_inner(host, image, name, required, slots, false)
+}
+
+/// `retain_effect_slots_with` for an effect whose compute stages the title selects
+/// through `+C60` and whose setup walks the stage object (terrain). The `+C60`
+/// compute entries are zeroed shells, never Rust stage addresses.
+pub(crate) fn retain_effect_stubbed_with(
+    host: &dyn EffectHost,
+    image: usize,
+    name: &'static str,
+) -> Result<usize> {
+    retain_inner(host, image, name, &[], &[], true)
+}
+
+fn retain_inner(
+    host: &dyn EffectHost,
+    image: usize,
+    name: &'static str,
+    required: &[(u32, usize)],
+    slots: Slots<'_>,
+    stub_compute: bool,
+) -> Result<usize> {
     ensure!(image != 0, "missing title image");
     {
         let registry = OWNER
@@ -356,10 +494,35 @@ pub(crate) fn retain_effect_slots_with(
         if let Some(tables) = registry.effects.get(&(image, name)) {
             tables.check(required)?;
             tables.check_slots(slots)?;
+            ensure!(
+                !stub_compute || !tables.stubs.is_empty() || tables.stages[COMPUTE].iter().all(|&p| p == 0),
+                "effect `{name}` was retained without stubbed compute stages"
+            );
             return Ok(tables.address());
         }
     }
-    let candidate = Tables::build(host.readiness(name)?, name, required, slots)?;
+    let mut candidate = Tables::build(host.readiness(name)?, name, required, slots)?;
+    if let Some(effect) = candidate.ready.effect(name) {
+        let unlowered: Vec<_> = effect
+            .passes
+            .iter()
+            .filter_map(|pass| match pass.stages {
+                PassStages::Unlowered(reason) => Some((pass.ordinal, reason)),
+                _ => None,
+            })
+            .collect();
+        if let Some(&(first, reason)) = unlowered.first() {
+            // Witness: these passes carry a null +C78 entry (no native stage program).
+            eprintln!(
+                "SkylineVice effect tables '{name}': {} of {} passes unlowered (first pass {first}: {reason})",
+                unlowered.len(),
+                effect.passes.len()
+            );
+        }
+    }
+    if stub_compute {
+        candidate.stub_compute_stages();
+    }
     let mut registry = OWNER
         .lock()
         .map_err(|_| anyhow::anyhow!("pass table owner poisoned"))?;
@@ -426,6 +589,97 @@ pub unsafe extern "sysv64" fn skylinevice_row180_passtables_intern(
     owner.intern(image, stages, raw)
 }
 
+/// Stage-combination identity of an owned `+C78` pass handle (nonzero), or
+/// `None` when `pass` is not one. See `startup_config_bind` (ELF `0197A7F0`).
+pub(crate) fn native_pass_key(image: usize, pass: usize) -> Option<u64> {
+    let owner = OWNER.lock().ok()?;
+    let stages = owner.passes.get(&(image, pass))?;
+    let mut h = DefaultHasher::new();
+    stages.hash(&mut h);
+    Some(h.finish().max(1))
+}
+
+/// r55-n1: registry name, mounted readiness, effect ordinal and pass ordinal of an owned `+C78`
+/// pass handle (the 16-byte [`PassHandle`] whose address the registry published). `None` when
+/// `pass` is not a handle this owner published for `image`. No guest dereference: the handle is
+/// matched by address against the owner's own `pairs` arrays.
+pub(crate) fn native_pass_identity(
+    image: usize,
+    pass: usize,
+) -> Option<(&'static str, Arc<EffectReadiness>, usize, usize)> {
+    if image == 0 || pass == 0 {
+        return None;
+    }
+    let owner = OWNER.lock().ok()?;
+    owner.passes.get(&(image, pass))?;
+    for ((base, name), tables) in &owner.effects {
+        if *base != image {
+            continue;
+        }
+        if let Some(ordinal) = tables.pairs.iter().position(|&p| p == pass) {
+            return Some((name, Arc::clone(&tables.ready), tables.effect, ordinal));
+        }
+    }
+    None
+}
+
+/// r54-p7: registry name, readiness and stage identity of a published `+C60` compute entry
+/// (a Rust `StageReadiness` address, or its zeroed shell for stubbed effects). Title code
+/// passes these to the renderer context interface (`+0x68` set stage `002266F0`); the
+/// interface's `+0x90` / `+0x168` bodies read `[stage+0xF6]`, `[stage+0x108]` and the stock
+/// resource tables, which a native entry does not have. The bool is true for a zeroed stage
+/// shell (`retain_effect_stubbed_with`), false for a Rust `StageReadiness` address. No guest
+/// dereference.
+pub(crate) fn native_compute_stage(
+    image: usize,
+    stage: usize,
+) -> Option<(&'static str, Arc<EffectReadiness>, StageId, bool)> {
+    if image == 0 || stage == 0 {
+        return None;
+    }
+    let owner = OWNER.lock().ok()?;
+    for ((base, name), tables) in &owner.effects {
+        if *base != image {
+            continue;
+        }
+        let Some(k) = tables.stages[COMPUTE].iter().position(|&p| p == stage) else {
+            continue;
+        };
+        if k == 0 {
+            continue;
+        }
+        let effect = tables.ready.effects().iter().find(|e| e.ordinal == tables.effect)?;
+        let id = *effect.local_stages[COMPUTE].get(k - 1)?;
+        return Some((name, Arc::clone(&tables.ready), id, !tables.stubs.is_empty()));
+    }
+    None
+}
+
+/// Name an owned effect object was registered under (no guest dereference).
+pub(crate) fn owned_effect_name(image: usize, effect: usize) -> Option<&'static str> {
+    let owner = OWNER.lock().ok()?;
+    owner
+        .effects
+        .iter()
+        .find(|((base, _), t)| *base == image && t.address() == effect)
+        .map(|((_, name), _)| *name)
+}
+
+/// Registered name and mounted readiness of an owned effect object (no guest
+/// dereference). Callsite owners that replace a stock `08541150` walk resolve
+/// techniques and stages from this, never from the guest `+C68/+C78` arrays.
+pub(crate) fn owned_effect_readiness(
+    image: usize,
+    effect: usize,
+) -> Option<(&'static str, Arc<EffectReadiness>)> {
+    let owner = OWNER.lock().ok()?;
+    owner
+        .effects
+        .iter()
+        .find(|((base, _), t)| *base == image && t.address() == effect)
+        .map(|((_, name), t)| (*name, Arc::clone(&t.ready)))
+}
+
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_passtables_is_effect(image: usize, effect: usize) -> u32 {
     u32::from(OWNER.lock().is_ok_and(|owner| {
@@ -449,6 +703,50 @@ mod tests {
     use super::*;
     use crate::startup_effect_db::{MountedMember, decode_mode_one};
     use std::io::{Read, Seek, SeekFrom};
+
+    #[test]
+    fn binder_does_not_read_adjacent_native_handle_layout() -> Result<()> {
+        use crate::startup_reader_draws::{DrawCall, PipelineRequest};
+        use crate::startup_sv_pixel_binding::binder::plan_request;
+        use ash::vk;
+
+        let mut handles: [PassHandle; 6] = std::array::from_fn(|ordinal| PassHandle { ordinal, linked: 1 });
+        assert_eq!(std::mem::size_of::<PassHandle>(), 0x10);
+        // Make offset +0x50 of the first handle a valid stock layout in-bounds
+        // of the fixture. A stock fallthrough would accept it as table 1 at dword 0.
+        handles[5].ordinal = usize::from_le_bytes([0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0]);
+        handles[5].linked = usize::from_le_bytes([0xFF, 0, 0xFF, 0, 0, 0, 0, 0]);
+        let pass = std::ptr::from_ref(&handles).expose_provenance();
+        let image = pass;
+        let request = PipelineRequest {
+            image,
+            ctx: 0,
+            pass,
+            recipe: 0,
+            primitive: 0,
+            call: DrawCall::Auto { vertex_count: 3, first_vertex: 0, instances: 1 },
+            index_type: None,
+            color_formats: &[],
+            depth_format: vk::Format::UNDEFINED,
+            extent: vk::Extent2D { width: 1, height: 1 },
+            slots: &[],
+        };
+        // SAFETY: the fixture provides the entire stock layout read by plan_request.
+        unsafe { plan_request(&request, &[]) }?;
+        // Model a recognized native identity with no mounted FXDB link. The
+        // registry lookup must suppress the stock read even on this error path.
+        OWNER.lock().unwrap().passes.insert((image, pass), GraphicsStages([None; COMPUTE]));
+        let recognized = crate::startup_config_bind::pass_is_native(image, pass);
+        // SAFETY: the identity and adjacent layout remain live for the call.
+        let routed = unsafe { plan_request(&request, &[]) };
+        OWNER.lock().unwrap().passes.remove(&(image, pass));
+        assert!(recognized, "fixture did not register a native pass");
+        match routed {
+            Err(error) => assert!(error.to_string().contains("native pass"), "{error:#}"),
+            Ok(_) => panic!("binder accepted layout bytes belonging to an adjacent native handle"),
+        }
+        Ok(())
+    }
 
     #[test]
     fn passtables_mounted_sr_denoising_and_color_picker() -> Result<()> {
@@ -504,7 +802,11 @@ mod tests {
         for i in 0..8 {
             let pass = tables.find(1, i).unwrap();
             assert_eq!(pass.ordinal, 27 + i);
-            assert_eq!(tables.pairs[pass.ordinal], std::ptr::from_ref(pass).addr());
+            assert_eq!(
+                tables.pairs[pass.ordinal],
+                std::ptr::from_ref(&tables.handles[pass.ordinal]).addr()
+            );
+            assert_eq!(tables.handles[pass.ordinal].linked, 1);
             assert_eq!(tables.rows[pass.ordinal], db.bytes()[pass.record.clone()]);
             addresses.push(tables.pairs[pass.ordinal]);
         }
@@ -609,6 +911,118 @@ mod tests {
             );
         }
         assert!(Tables::build(ready, name, &[], &[(0x4e39_b2c1, &[1, 2]), (0xdead_beef, &[0])]).is_err());
+        Ok(())
+    }
+
+    /// Replays the stock reader at ELF `02F31FAD..02F32025` (the ColorPicker
+    /// declaration, `sub_2F31F10`) over the published object bytes only:
+    /// technique count `+CF8`, hash array `+C80`, word table `+C68`, pass rows
+    /// `+C70` (24 bytes, stage ordinal at byte 5) and compute stage list `+C60`.
+    /// Returns the two values stock stores to `0BED1A08` and `0BED1A10`.
+    fn stock_color_picker_reader(object: &[u64; 0x1000 / 8]) -> Option<(usize, usize)> {
+        const SELECTOR: u32 = 0x9e33_354b;
+        let count = (object[0xcf8 / 8] & 0xffff) as usize;
+        if count == 0 {
+            return None;
+        }
+        // SAFETY: every pointer was published by `Tables::build` from boxes
+        // that the same `Tables` keeps alive for the duration of the test.
+        unsafe {
+            let hashes = object[0xc80 / 8] as *const u32;
+            let technique = (0..count).find(|&i| hashes.add(i).read() == SELECTOR)?;
+            if technique == 0xff {
+                return None;
+            }
+            let words = object[0xc68 / 8] as *const u32;
+            let rows = object[0xc70 / 8] as *const u8;
+            let stages = object[0xc60 / 8] as *const usize;
+            let first = ((words.add(technique).read() >> 15) & 0x1ff) as usize;
+            let stage = |pass: usize| stages.add(usize::from(rows.add(pass * 24 + 5).read())).read();
+            Some((stage(first), stage(first + 1)))
+        }
+    }
+
+    /// What the title-visible fields of a registry-served effect must satisfy for
+    /// the stock readers at `+C60/+C68/+C70/+C80/+CF8` to run unmodified. This is
+    /// the shape contract; whether the stage values may be dereferenced as console
+    /// stage objects is a separate question (they may not: see the handoff).
+    fn assert_stock_reader_shape(tables: &Tables, name: &str) {
+        let object = &tables.object;
+        let count = (object[0xcf8 / 8] & 0xffff) as usize;
+        let passes = ((object[0xcf8 / 8] >> 16) & 0xffff) as usize;
+        assert_eq!(count, tables.hashes.len(), "{name}: +CF8 technique count");
+        assert_eq!(passes, tables.rows.len(), "{name}: +CF8 pass count");
+        assert_eq!(object[0xc80 / 8] as usize, tables.hashes.as_ptr().addr(), "{name}: +C80");
+        assert_eq!(object[0xc68 / 8] as usize, tables.words.as_ptr().addr(), "{name}: +C68");
+        assert_eq!(object[0xc70 / 8] as usize, tables.pass_block.as_ptr().addr(), "{name}: +C70");
+        assert_eq!(object[0xc60 / 8] as usize, tables.stages[5].as_ptr().addr(), "{name}: +C60");
+        assert_eq!(tables.stages[5][0], 0, "{name}: ordinal zero is the null selector");
+        let e = tables.ready.effect(name).expect("effect");
+        for pass in &e.passes {
+            // The row bytes the reader indexes with agree with the typed pass.
+            let row = &tables.rows[pass.ordinal];
+            if let PassStages::Compute(id) = pass.stages {
+                let want = tables
+                    .ready
+                    .stage(id)
+                    .filter(|stage| stage.program.is_some())
+                    .map_or(0, |stage| std::ptr::from_ref(stage).addr());
+                assert_eq!(
+                    tables.stages[5][usize::from(row[5])],
+                    want,
+                    "{name}: pass {} compute stage",
+                    pass.ordinal
+                );
+                assert_eq!(tables.pairs[pass.ordinal], 0, "{name}: compute pass has no pair");
+            } else {
+                assert_ne!(tables.pairs[pass.ordinal], 0, "{name}: graphics pass handle");
+            }
+        }
+    }
+
+    /// Every field the stock ColorPicker declaration reads is populated on the owned
+    /// object, so the original reader would run to completion. Registry-served
+    /// effects share this builder: check a spread of them, not one arm.
+    #[test]
+    fn passtables_owned_object_satisfies_stock_reader_for_served_effects() -> Result<()> {
+        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
+            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(0x40000))?;
+        let mut bytes = vec![0; 0x0E90_0DBF];
+        file.read_exact(&mut bytes)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5.fxdb";
+        let db = Arc::new(decode_mode_one(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes,
+        )?);
+        for name in ["ColorPicker", "sr_denoising", "weathering", "cascadeshadows_rendering"] {
+            let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, name)?);
+            let tables = Tables::new(Arc::clone(&ready), name, &[])?;
+            assert_stock_reader_shape(&tables, name);
+            if name != "ColorPicker" {
+                continue;
+            }
+            let selected = tables.hashes.iter().position(|&h| h == 0x9e33_354b).unwrap();
+            let (first, second) = stock_color_picker_reader(&tables.object)
+                .expect("stock reader completes over the owned object");
+            for (variation, got) in [first, second].into_iter().enumerate() {
+                let pass = tables.find(selected, variation).unwrap();
+                let PassStages::Compute(id) = pass.stages else {
+                    panic!("ColorPicker selected passes are compute")
+                };
+                assert_ne!(got, 0, "variation {variation}: stage slot is never null");
+                assert_eq!(got, std::ptr::from_ref(ready.stage(id).unwrap()).addr());
+            }
+            // The two selected passes are the first two of the technique, so the
+            // reader's `start`/`start + 1` indexing matches `find(selected, 0/1)`.
+            assert_eq!(first == second, false, "two distinct compute stages");
+        }
         Ok(())
     }
 

@@ -430,7 +430,7 @@ pub fn clear_image_range(
             base_array_layer: range.base_array_layer + sub.first_layer,
             layer_count: sub.last_layer - sub.first_layer + 1,
         };
-        chokes::use_image(rec, image_base, binding, ImageUse::TransferDst)?;
+        chokes::use_image(rec, image_base, binding, ImageUse::ClearDst)?;
         unsafe {
             rec.device.cmd_clear_color_image(
                 rec.command,
@@ -817,7 +817,7 @@ pub fn lower_default_clear(
                 aspect |= vk::ImageAspectFlags::STENCIL;
             }
             if !aspect.is_empty() {
-                chokes::use_image(rec, image_base, binding, ImageUse::TransferDst)?;
+                chokes::use_image(rec, image_base, binding, ImageUse::ClearDst)?;
                 // The tracker transitions all aspects of the image; a combined format must
                 // be cleared in one call per aspect set that the transition covered.
                 let sub = vk::ImageSubresourceRange { aspect_mask: aspect, ..*range };
@@ -860,11 +860,19 @@ struct Saved {
 /// `image` is the guest image base; `saved` the thunk's register block; the
 /// guest context, view records and carriers are readable guest memory.
 pub unsafe fn default_clear_draw(image: usize, saved: *const u64, depth: f32) -> Result<u32> {
+    unsafe { clear_draw(image, saved, depth, false) }
+}
+
+/// The color-only caller of ClearRetailBoundRenderTargets has not entered the
+/// stock clear-state scope yet. Its write flags, not the current depth state,
+/// govern this operation. Use the same target resolution and ordered Vulkan
+/// clear as the inner draw, before any stock registry access.
+unsafe fn clear_draw(image: usize, saved: *const u64, depth: f32, color_only: bool) -> Result<u32> {
     let s = unsafe { &*(saved as *const Saved) };
     let ctx = s.rdi as usize;
     ensure!(ctx != 0, "null renderer context");
     let count = (unsafe { rd::<u32>(ctx + CTX_COLOR_COUNT) } as usize).min(MAX_COLOR);
-    let mask = (s.rsi as u32) & if count == 0 { 0 } else { (1u32 << count) - 1 };
+    let mut mask = (s.rsi as u32) & ((1u32 << count) - 1);
     let mut colors: [Option<NativeBinding>; MAX_COLOR] = Default::default();
     let mut formats: Vec<Option<u8>> = Vec::with_capacity(count);
     let (mut native, mut stock) = (0, 0);
@@ -872,6 +880,9 @@ pub unsafe fn default_clear_draw(image: usize, saved: *const u64, depth: f32) ->
         let view = unsafe { rd::<usize>(ctx + CTX_COLOR_VIEWS + 8 * slot) };
         if view == 0 {
             formats.push(None);
+            if color_only {
+                mask &= !(1 << slot); // The outer stock loop excludes missing wrappers.
+            }
             continue;
         }
         formats.push(Some(unsafe { rd::<u8>(view + VIEW_FORMAT_BYTE) }));
@@ -886,14 +897,18 @@ pub unsafe fn default_clear_draw(image: usize, saved: *const u64, depth: f32) ->
             None => stock += 1,
         }
     }
-    let stencil_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_STENCIL) };
-    let both_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DEPTH_WRITE_STENCIL) };
-    let test_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DEPTH_TEST) };
-    let off_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DISABLED) };
-    let state = unsafe { rd::<u16>(ctx + CTX_DEPTH_STENCIL_STATE) };
-    let writes = writes_of_state(state, stencil_id, both_id, test_id, off_id)
-        .with_context(|| format!("depth/stencil state id {state:#x} is none of the four clear ids"))?;
-    let depth_view = unsafe { rd::<usize>(ctx + CTX_DEPTH_VIEW) };
+    let (writes, depth_view) = if color_only {
+        (DepthStencilWrites { depth: false, stencil: false }, 0)
+    } else {
+        let stencil_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_STENCIL) };
+        let both_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DEPTH_WRITE_STENCIL) };
+        let test_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DEPTH_TEST) };
+        let off_id = unsafe { rd::<u16>(image + PE_SHIFT + ID_DISABLED) };
+        let state = unsafe { rd::<u16>(ctx + CTX_DEPTH_STENCIL_STATE) };
+        let writes = writes_of_state(state, stencil_id, both_id, test_id, off_id)
+            .with_context(|| format!("depth/stencil state id {state:#x} is none of the four clear ids"))?;
+        (writes, unsafe { rd::<usize>(ctx + CTX_DEPTH_VIEW) })
+    };
     let mut depth_binding = None;
     if (writes.depth || writes.stencil) && depth_view != 0 {
         match chokes::resolve_attachment(image, depth_view) {
@@ -915,7 +930,7 @@ pub unsafe fn default_clear_draw(image: usize, saved: *const u64, depth: f32) ->
         mask,
         carriers,
         depth,
-        stencil: (unsafe { rd::<u32>(ctx + CTX_STENCIL_VALUE) } & 0xff) as u8,
+        stencil: if writes.stencil { unsafe { rd::<u8>(ctx + CTX_STENCIL_VALUE) } } else { 0 },
         writes,
     };
     chokes::with_recording(image, &mut |rec| {
@@ -942,8 +957,16 @@ fn bridge(name: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
 ///
 /// # Safety
 /// See `default_clear_draw`.
-pub unsafe extern "sysv64" fn skylinevice_toolkit_default_clear(image: usize, saved: *const u64, depth: f32) -> u32 {
-    bridge("default clear", || unsafe { default_clear_draw(image, saved, depth) })
+pub unsafe extern "sysv64" fn skylinevice_toolkit_default_clear(
+    image: usize, saved: *const u64, color_only: u32, depth: f32,
+) -> u32 {
+    bridge("default clear", || unsafe {
+        match color_only {
+            0 => default_clear_draw(image, saved, depth),
+            1 => clear_draw(image, saved, depth, true),
+            _ => bail!("invalid toolkit clear request {color_only}"),
+        }
+    })
 }
 
 #[cfg(test)]

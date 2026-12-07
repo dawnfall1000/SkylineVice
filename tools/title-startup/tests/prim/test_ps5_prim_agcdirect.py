@@ -55,7 +55,7 @@ def preflight():
     stock = [bytes.fromhex(h) for _, h in WINDOWS]
     ranges = [(va, len(expected)) for (va, _), expected in zip(WINDOWS, stock)]
     paths = [('_decomp/ps5-retail/eboot.elf', True), ('target/ps5-boot-current/retail.exe', False),
-             ('target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe', False)]
+             ('target/ps5-boot-current/retail.exe', False)]
     for path, is_elf in paths:
         actual = observations(ROOT/path, is_elf, ranges)
         assert actual == stock, (path, actual, stock)

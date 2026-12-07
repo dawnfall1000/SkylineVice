@@ -48,7 +48,34 @@ ANCHORS = {
     0x13550e5: '488bbde86ffeff',
     0x62c60c4: 'e8c7455afd',                    # call 0386A690 (CreateKeyedRenderTargetAndView)
     0x62c6102: 'e8793690fb',                    # call 01BC9780 (ConstructTextureViewOfExistingBacking)
+    # CPU-view sites (op 4): the 062C5FB0 calls that create the tiles, the grid memset block
+    # that consumes the view, and the 039992A0 record fill.
+    0x386f574: 'e8376aa502',                    # call 062C5FB0 (grid, format 0x29)
+    0x386f5db: 'e8d069a502',                    # call 062C5FB0 (grid, format 0x10)
+    0x386f6dd: '488b3d7c956f08',                # mov rdi,[BF68C60] (first memset target)
+    0x386f6ee: 'e83d816f05',                    # call memset 08F67830
+    0x386fb0f: '488b4dd0',                      # mov rcx,[rbp-30h] (S3 base)
+    0x386fdf5: '488b4dd0',                      # mov rcx,[rbp-30h] (S9 base)
+    0x3999415: '498b46084c897310',              # mov rax,[r14+8]; mov [rbx+10h],r14
 }
+# op 4: the eleven stock CPU-view derivations `data = [[cell]+8]+0x18; [slot] = data`
+# (site, stock bytes, setup RDX=cell / RCX=slot). Status 1 = native view written into the slot
+# (resume after the window), 0 = replay stock, else UD2.
+CPU_VIEWS = (
+    (0x386F5AC, '498b06488b4008488b401849894610', '4c89f2' '498d4e10'),
+    (0x386F639, '498b86a0000000488b4008488b4018498986b0000000', '498d96a0000000' '498d8eb0000000'),
+    (0x386FB13, '488b8138020000488b4008488b401848898148020000', '488d9138020000' '488d8948020000'),
+    (0x386FB8B, '4b8b842750020000488b4008488b40184b89842760020000',
+     '4b8d942750020000' '4b8d8c2760020000'),
+    (0x386FC14, '488b03488b4008488b401848894310', '4889da' '488d4b10'),
+    (0x386FC7F, '4b8b442618488b4008488b40184b89442628', '4b8d542618' '4b8d4c2628'),
+    (0x386FD00, '4b8b442638488b4008488b40184b89442648', '4b8d542638' '4b8d4c2648'),
+    (0x386FD72, '4b8b442650488b4008488b40184b89442660', '4b8d542650' '4b8d4c2660'),
+    (0x386FDF9, '488b8160040000488b4008488b401848898170040000', '488d9160040000' '488d8970040000'),
+    (0x386FE71, '4b8b842778040000488b4008488b40184b89842788040000',
+     '4b8d942778040000' '4b8d8c2788040000'),
+    (0x3999473, '488b401848894318', '4889da' '488d4b18'),
+)
 
 
 def install_row181_river(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
@@ -97,6 +124,25 @@ def install_row181_river(scene_code, scene_code_rva, export_iat_rva, app_retarge
                 t.replay(rip, len(bytes.fromhex(h)))
             else:
                 t.replay()
+        fragment.extend(t.finish())
+        pending.append((_pe(site), h, at, b'\xe9'))
+    for site, h, setup in CPU_VIEWS:
+        check(site, h)
+        at = base + len(fragment)
+        t = _Thunk(at, _pe(site), h, iats)
+        t.image()                                   # RDI = image base
+        t.emit(setup)                               # RDX = cell, RCX = slot (from live registers)
+        t.emit(b'\xbe' + struct.pack('<I', 4))      # ESI = op 4
+        t.call('op')
+        t.emit('83f801')
+        t.rel('0f84', 'handled')                    # 1 = native CPU view published
+        t.emit('85c0')
+        t.rel('0f85', 'reject')
+        t.restore()
+        t.replay()                                  # 0 = stock derivation
+        t.at('handled')
+        t.restore()
+        t.resume()
         fragment.extend(t.finish())
         pending.append((_pe(site), h, at, b'\xe9'))
     for p in pending:

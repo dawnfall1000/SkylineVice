@@ -379,7 +379,7 @@ def main():
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     images = args.pe or [ROOT / f"target/{stage}/retail.exe" for stage in (
-        "ps5-boot-current", "ps5-boot-native-menu-regular-ui-post-depth")]
+        "ps5-boot-current",)]
     result = preflight(images)
     if not args.preflight_only:
         execute_thunks(*result)

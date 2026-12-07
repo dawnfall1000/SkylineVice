@@ -20,7 +20,7 @@ import subprocess
 
 from installers.sched.attach_ps5_row188_189 import _pe
 from installers.sched.attach_ps5_row180_passtables import (
-    ANCHORS, APPEND, BIND, COLOR, EXPORTS, INTERN, SR_BIND_INPUT, SR_EFFECT_CELL, SR_EFFECT_READS, WINDOWS,
+    ANCHORS, APPEND, BIND, COLOR, COLOR_ADMIT, EXPORTS, INTERN, SR_BIND_INPUT, SR_EFFECT_CELL, SR_EFFECT_READS, WINDOWS,
     install_row180_passtables as install, passtables_recipe_iat,
 )
 from installers.sched.attach_ps5_row180_recipe_effects import EXPORTS as RECIPE_EXPORTS, _rel32
@@ -31,6 +31,7 @@ BASELINE = ROOT / 'target/ps5-boot-current/retail.exe'
 ELF = ROOT / '_decomp/ps5-retail/eboot.elf'
 SOURCE = ROOT / 'tools/title-startup/installers/abi/attach_ps5_arena.py'
 ALL = {**WINDOWS, **ANCHORS}
+FIXTURE_IMPORTS = (*EXPORTS, COLOR_ADMIT)
 
 
 def synth(scene, iats, raw=ALL):
@@ -44,7 +45,7 @@ def preflight():
     for path, is_elf in ((ELF, True), (BASELINE, False)):
         got = observations(path, is_elf, [(va, len(raw)) for va, raw in ALL.items()])
         assert got == list(ALL.values()), [(hex(v), a.hex(), b.hex()) for v, a, b in zip(ALL, got, ALL.values()) if a != b]
-    iats = {name: 0x10010000 + i * 8 for i, name in enumerate(EXPORTS)}
+    iats = {name: 0x10010000 + i * 8 for i, name in enumerate(FIXTURE_IMPORTS)}
     for va, raw in ALL.items():
         for index in {0, len(raw)-1}:
             mutated = bytearray(raw)
@@ -74,6 +75,7 @@ def fixture():
     assert reserve
     scene, iat, mock, state, shim = 0xEE00000, 0xEE10000, 0xEE20000, 0xEE30000, 0xEE40000
     traps, allowed = [], set()
+    color_trap = None
     u64 = lambda n: struct.pack('<Q', n)
     q = c.c_uint64.from_address
 
@@ -84,6 +86,11 @@ def fixture():
         if c.c_uint32.from_address(exc).value != 0xC000001D or rip.value not in allowed:
             return 0
         traps.append(rip.value)
+        if rip.value == color_trap and traps.count(color_trap) == 1:
+            # Reproduce the old survey's blind UD2 skip. The marker must
+            # return to this same trap, never enter the adjacent SR thunk.
+            rip.value += 2
+            return -1
         rsp = q(ctx + 152)
         rip.value = q(rsp.value).value
         rsp.value += 8
@@ -97,12 +104,12 @@ def fixture():
     handler = k32.AddVectoredExceptionHandler(1, catch)
     assert handler
     try:
-        selectors = {key: iat + idx * 8 for idx, key in enumerate(EXPORTS)}
+        selectors = {key: iat + idx * 8 for idx, key in enumerate(FIXTURE_IMPORTS)}
         code, patches = synth(scene, selectors)
         emit(scene, code)
-        emit(iat, b''.join(u64(reserve + mock + idx * 0x100) for idx in range(len(EXPORTS))), 4)
+        emit(iat, b''.join(u64(reserve + mock + idx * 0x100) for idx in range(len(FIXTURE_IMPORTS))), 4)
         emit(state, b'\0' * 64, 4)
-        for idx in range(2, 5):
+        for idx in range(2, len(FIXTURE_IMPORTS)):
             emit(mock + idx * 0x100, b'\x48\xb8' + u64(reserve + state)
                  + bytes.fromhex('48893848897008488b4010c3'))
         for n, (rva, original, target, opcode) in enumerate(patches):
@@ -110,8 +117,13 @@ def fixture():
             size = len(bytes.fromhex(original))
             emit(rva, _rel32(opcode, rva, target).ljust(size, b'\x90'))
             end = (patches[n + 1][2] - scene) if n + 1 < len(patches) else len(code)
-            assert code[end - 2:end] == b'\x0f\x0b'
-            allowed.add(reserve + scene + end - 2)
+            if elf == COLOR:
+                assert code[end - 4:end] == b'\x0f\x0b\xeb\xfc'
+                color_trap = reserve + scene + end - 4
+                allowed.add(color_trap)
+            else:
+                assert code[end - 2:end] == b'\x0f\x0b'
+                allowed.add(reserve + scene + end - 2)
             # After the replayed prologue, undo precisely those pushes and
             # return the untouched stock return address to the fixture caller.
             if elf in (*INTERN, APPEND):
@@ -144,8 +156,17 @@ def fixture():
             continuation_result = {COLOR: 0xCCDD, SR_BIND_INPUT: 0x5566, **dict.fromkeys(SR_EFFECT_READS, 0xFADE)}
             assert invoke() == continuation_result.get(elf, guest_ret)
             assert q(reserve + state).value == reserve
-            assert q(reserve + state + 8).value == want
-            result.value = 1
+            if elf == BIND:
+                # The shared bind owner receives the _SAVE block, whose saved RCX
+                # (+0x38) is the record; it was live on the guest stack.
+                spill = q(reserve + state + 8).value
+                assert spill and spill % 8 == 0 and spill != want
+                result.value = 1  # native: registers restored, straight back to the caller
+                assert invoke() == c.addressof(effect)
+                result.value = 2
+            else:
+                assert q(reserve + state + 8).value == want
+                result.value = 1
             assert invoke() == 0xBAD
             if elf in SR_EFFECT_READS:
                 cell = q(reserve + _pe(SR_EFFECT_CELL))
@@ -155,7 +176,8 @@ def fixture():
             if elf in INTERN:
                 result.value = 0x1234567887654321
                 assert invoke() == result.value
-        assert set(traps) == allowed and len(traps) == len(WINDOWS)
+        assert set(traps) == allowed and len(traps) == len(WINDOWS) + 1
+        assert traps.count(color_trap) == 2
     finally:
         k32.RemoveVectoredExceptionHandler(handler)
         k32.VirtualFree(reserve, 0, 0x8000)
@@ -190,8 +212,12 @@ def scratch_attach():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--attach', action='store_true')
+    parser.add_argument('--elf', type=_SV_Path, default=ELF)
+    parser.add_argument('--baseline', type=_SV_Path, default=BASELINE)
     args = parser.parse_args()
+    ELF, BASELINE = args.elf, args.baseline
     preflight()
     fixture()
+    print('Pass-table fixture: stock continuations, COLOR admission, and focused rejects passed')
     if args.attach:
         scratch_attach()

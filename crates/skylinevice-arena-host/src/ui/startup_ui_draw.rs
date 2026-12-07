@@ -6,7 +6,8 @@ use std::{any::Any, collections::HashMap, num::NonZeroUsize, sync::Arc};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 
-use crate::startup_effect_readiness::EffectReadiness;
+use crate::startup_effect_readiness::{EffectReadiness, StageId};
+use crate::startup_sf_publish::continuation::UiCommandContinuation;
 pub(crate) use crate::startup_regular_blit_state::{UiRetailBlend, UiRetailRaster, ui_rectangles};
 use crate::startup_frame_commands::{FrameCommands, RecordingFrame, SubmittedFrame};
 use crate::startup_prim_texfamily::{Role, resolve_backing, resolve_token};
@@ -182,45 +183,16 @@ impl UiPlaneReceipt {
     }
 }
 
-/// The stock successor at 01A2127B chooses a CPU tail or a legacy
-/// poll/rollover. Do not fabricate its command word when no ring exists.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum UiCommandContinuation {
-    CpuCacheTail,
-    LegacyRollover,
-    LegacyPoll,
-}
-
 impl UiCommandContinuation {
     pub(crate) fn inspect(
         guest: &impl UiGuestRead,
         image: usize,
         ctx: NonZeroUsize,
     ) -> Result<Self> {
-        let dword = |base, offset| guest_word(guest, base, offset).map(u32::from_le_bytes);
         let ctx = ctx.get();
         let header = usize::from_le_bytes(guest_word(guest, ctx, 0x12118)?);
-        ensure!(header != 0, "UI legacy command continuation has no header");
-        let flags = dword(header, 0)?;
-        if flags & 0x0c00_0000 != 0 {
-            return Ok(Self::CpuCacheTail);
-        }
-        let limit = dword(image, 0x0abb_4028)? >> 1;
-        if (flags >> 8) & 0xff <= limit {
-            let capacity = dword(ctx, 0x12138)?;
-            let tail = dword(ctx, 0x1213c)?;
-            let head = dword(ctx, 0x12140)?;
-            let used = head
-                .wrapping_sub(tail)
-                .wrapping_add(if head < tail { capacity } else { 0 });
-            if used <= capacity >> 1 {
-                return Ok(Self::CpuCacheTail);
-            }
-        }
-        Ok(if flags & 0x0e00_0000 == 0x0200_0000 {
-            Self::LegacyRollover
-        } else {
-            Self::LegacyPoll
+        Self::inspect_with(image, ctx, Some(header), |addr| {
+            guest_word(guest, addr, 0).map(u32::from_le_bytes)
         })
     }
 }
@@ -250,7 +222,6 @@ impl UiDirectDispatch {
                 && base_vertex == 0,
             "UI reader does not match the live one-mesh indexed call"
         );
-        ticket.check_linked_publication(guest, self.key)?;
         ensure!(
             UiCommandContinuation::inspect(guest, self.image, ctx)?
                 == UiCommandContinuation::CpuCacheTail,
@@ -292,7 +263,7 @@ impl UiDirectDispatch {
         position: UiTransformRows,
         plane: Option<UiPlaneReceipt>,
     ) -> Result<UiSelectedDraw<'a, G>> {
-        ticket.check_publication(guest, self.key)?;
+        ticket.check_linked_publication(guest, self.key)?;
         let sampled_record = plane.as_ref().map(|plane| plane.view_record);
         let texture = plane.map(|plane| plane.resolve(self.image)).transpose()?;
         let fill = usize::from_le_bytes(guest_word(guest, self.primitive.get(), 0x18)?);
@@ -660,6 +631,9 @@ impl UiDrawState<'_> {
 
 #[derive(Eq, Hash, PartialEq)]
 struct PipelineKey {
+    // Several Scaleform techniques share the same texture binding mode but
+    // need different shader stages and potentially different push layouts.
+    stages: [StageId; 2],
     textured: bool,
     stride: u32,
     position: (vk::Format, u32),
@@ -713,6 +687,16 @@ impl UiDrawPipelines {
     ) -> Result<Arc<Pipeline>> {
         if let Some(entry) = self.entries.get(&key) {
             return Ok(Arc::clone(entry));
+        }
+        if crate::startup_witness_trace::enabled() {
+            let text = format!(
+                "stages={:?} textured={} stride={} position={:?} blend_slot={:02x?} blend_mask={:#x} depth_stencil={:02x?} cull={:?} topology={:?} formats={:?} samples={:?} sample_mask={:#x}",
+                key.stages, key.textured, key.stride, key.position, key.blend.slot, key.blend.context_mask, key.depth_stencil.0,
+                key.cull, key.topology, key.formats, key.samples, key.sample_mask
+            );
+            if crate::startup_witness_trace::first("ui_draw_pipeline_key", crate::startup_witness_trace::key_of(&text)) {
+                crate::startup_witness_trace::emit("g11", 0, "ui_draw_pipeline_key", format_args!("key={text}"));
+            }
         }
         let device = &self.device;
         let mut result = Pipeline {
@@ -1006,6 +990,7 @@ impl UiDrawFrame {
             attributes: &attributes,
         };
         let key = PipelineKey {
+            stages: [material.program.vertex.id, material.program.fragment.id],
             textured: sampled.is_some(),
             stride: state.vertex.stride,
             position: (format, offset),

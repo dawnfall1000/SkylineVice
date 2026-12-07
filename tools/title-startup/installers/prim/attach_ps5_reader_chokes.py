@@ -12,6 +12,9 @@ return 0 stock, 1 native, anything else -> focused UD2 (registers restored).
   READ        ten `mov reg,[reg+18h]; vmov load` pairs in 0006E830 (DRAW-AUTO),
               0008DF30 (DRAW-INDEXED) and 0026A900 (COPY): stock only;
               native/unresolved -> UD2 after the binding is recorded.
+  READ-SLOT   r41-h1: the same pair in the other stock emitters (SLOT_READS, 96 sites in
+              20 emitters incl. the SH bind builder table copy 085267F0 and the
+              scheduled-compute flush 00B76890). Null [view+18] only -> bridge -> UD2.
 """
 
 from pathlib import Path as _SV_Path
@@ -54,6 +57,112 @@ READS = (
     (0x0026B877, "488b4018c5fc1000", 0x40),
     (0x0026BA64, "488b4018c5fc1000", 0x40),
 )
+# r41-h1 READ-SLOT: the slot-table descriptor copies of the remaining stock draw/dispatch
+# emitters (ELF VA, original 8 bytes, view register spill offset 0x40 RAX / 0x30 RDX / 0x18 R8,
+# emitter entry). Static scan of the ELF (tools/census/r41_h1/guard_sites.json); the
+# view comes from the context slot tables ctx+0x40 / ctx+0x39C0 (085267F0: DCB-relative
+# -0x125D0 / -0xEC50, the same tables). No direct branch targets the second instruction.
+# The thunk tests [view+0x18] inline (flags preserved, red zone skipped) and calls
+# skylinevice_reader_choke_read_slot only for a null slot, which stock would dereference.
+SLOT_READS = (
+    (0x00011AB8, "488b4018c5fa6f00", 0x40, 0x000115B0),
+    (0x00012000, "488b5218c5fe6f02", 0x30, 0x000115B0),
+    (0x00012050, "488b5218c5fa6f02", 0x30, 0x000115B0),
+    (0x000120A0, "488b5218c5fe6f02", 0x30, 0x000115B0),
+    (0x00014B17, "488b4018c5fa6f00", 0x40, 0x00014620),
+    (0x00015060, "488b5218c5fe6f02", 0x30, 0x00014620),
+    (0x000150B0, "488b5218c5fa6f02", 0x30, 0x00014620),
+    (0x00015100, "488b5218c5fe6f02", 0x30, 0x00014620),
+    (0x0001F797, "488b4018c5fa6f00", 0x40, 0x0001F280),
+    (0x00020000, "488b5218c5fe6f02", 0x30, 0x0001F280),
+    (0x00020050, "488b5218c5fa6f02", 0x30, 0x0001F280),
+    (0x000200A0, "488b5218c5fe6f02", 0x30, 0x0001F280),
+    (0x000526D7, "488b4018c5fa6f00", 0x40, 0x000500F0),
+    (0x00052C40, "488b5218c5fe6f02", 0x30, 0x000500F0),
+    (0x00052C90, "488b5218c5fa6f02", 0x30, 0x000500F0),
+    (0x00052CE0, "488b5218c5fe6f02", 0x30, 0x000500F0),
+    (0x0006BD08, "488b4018c5fa6f00", 0x40, 0x0006B7D0),
+    (0x0006C250, "488b5218c5fe6f02", 0x30, 0x0006B7D0),
+    (0x0006C2A0, "488b5218c5fa6f02", 0x30, 0x0006B7D0),
+    (0x0006C2F0, "488b5218c5fe6f02", 0x30, 0x0006B7D0),
+    (0x00071EB7, "488b4018c5fa6f00", 0x40, 0x00071980),
+    (0x00072400, "488b5218c5fe6f02", 0x30, 0x00071980),
+    (0x00072450, "488b5218c5fa6f02", 0x30, 0x00071980),
+    (0x000724A0, "488b5218c5fe6f02", 0x30, 0x00071980),
+    (0x00074FF7, "488b4018c5fa6f00", 0x40, 0x00074A50),
+    (0x00075560, "488b5218c5fe6f02", 0x30, 0x00074A50),
+    (0x000755B0, "488b5218c5fa6f02", 0x30, 0x00074A50),
+    (0x00075600, "488b5218c5fe6f02", 0x30, 0x00074A50),
+    (0x0009DAA7, "488b4018c5fa6f00", 0x40, 0x0009B250),
+    (0x0009E062, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x0009E0B1, "488b5218c5fa6f02", 0x30, 0x0009B250),
+    (0x0009E105, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x000A07E7, "488b4018c5fa6f00", 0x40, 0x0009B250),
+    (0x000A0D90, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x000A0DE0, "488b5218c5fa6f02", 0x30, 0x0009B250),
+    (0x000A0E30, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x000A2907, "488b4018c5fa6f00", 0x40, 0x0009B250),
+    (0x000A2EC3, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x000A2F12, "488b5218c5fa6f02", 0x30, 0x0009B250),
+    (0x000A2F66, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x000A3CE4, "488b4018c5fa6f00", 0x40, 0x0009B250),
+    (0x000A4429, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x000A4475, "488b5218c5fa6f02", 0x30, 0x0009B250),
+    (0x000A44C1, "488b5218c5fe6f02", 0x30, 0x0009B250),
+    (0x000B02E7, "488b4018c5fa6f00", 0x40, 0x000AF2A0),
+    (0x000B0870, "488b5218c5fe6f02", 0x30, 0x000AF2A0),
+    (0x000B08C0, "488b5218c5fa6f02", 0x30, 0x000AF2A0),
+    (0x000B0910, "488b5218c5fe6f02", 0x30, 0x000AF2A0),
+    (0x000B6247, "488b4018c5fa6f00", 0x40, 0x000B55E0),
+    (0x000B67C0, "488b5218c5fe6f02", 0x30, 0x000B55E0),
+    (0x000B6810, "488b5218c5fa6f02", 0x30, 0x000B55E0),
+    (0x000B6860, "488b5218c5fe6f02", 0x30, 0x000B55E0),
+    (0x000F49A7, "488b4018c5fa6f00", 0x40, 0x000F22A0),
+    (0x000F4F20, "488b5218c5fe6f02", 0x30, 0x000F22A0),
+    (0x000F4F70, "488b5218c5fa6f02", 0x30, 0x000F22A0),
+    (0x000F4FC0, "488b5218c5fe6f02", 0x30, 0x000F22A0),
+    (0x000F94D7, "488b4018c5fa6f00", 0x40, 0x000F22A0),
+    (0x000F9D50, "488b5218c5fe6f02", 0x30, 0x000F22A0),
+    (0x000F9DA0, "488b5218c5fa6f02", 0x30, 0x000F22A0),
+    (0x000F9DF0, "488b5218c5fe6f02", 0x30, 0x000F22A0),
+    (0x001240F7, "488b4018c5fa6f00", 0x40, 0x001236D0),
+    (0x00124990, "488b5218c5fe6f02", 0x30, 0x001236D0),
+    (0x001249E0, "488b5218c5fa6f02", 0x30, 0x001236D0),
+    (0x00124A30, "488b5218c5fe6f02", 0x30, 0x001236D0),
+    (0x00127EC7, "488b4018c5fa6f00", 0x40, 0x001279C0),
+    (0x00128400, "488b5218c5fe6f02", 0x30, 0x001279C0),
+    (0x00128450, "488b5218c5fa6f02", 0x30, 0x001279C0),
+    (0x001284A0, "488b5218c5fe6f02", 0x30, 0x001279C0),
+    (0x00134847, "488b4018c5fa6f00", 0x40, 0x0012B530),
+    (0x00134DA0, "488b5218c5fe6f02", 0x30, 0x0012B530),
+    (0x00134DF0, "488b5218c5fa6f02", 0x30, 0x0012B530),
+    (0x00134E40, "488b5218c5fe6f02", 0x30, 0x0012B530),
+    (0x00151147, "488b4018c5fa6f00", 0x40, 0x0014D220),
+    (0x001516D0, "488b5218c5fe6f02", 0x30, 0x0014D220),
+    (0x00151720, "488b5218c5fa6f02", 0x30, 0x0014D220),
+    (0x00151770, "488b5218c5fe6f02", 0x30, 0x0014D220),
+    (0x002E6927, "488b4018c5fa6f00", 0x40, 0x002E2040),
+    (0x002E6EB0, "488b5218c5fe6f02", 0x30, 0x002E2040),
+    (0x002E6F00, "488b5218c5fa6f02", 0x30, 0x002E2040),
+    (0x002E6F50, "488b5218c5fe6f02", 0x30, 0x002E2040),
+    (0x00303C47, "488b4018c5fa6f00", 0x40, 0x00301320),
+    (0x003041B0, "488b5218c5fe6f02", 0x30, 0x00301320),
+    (0x00304200, "488b5218c5fa6f02", 0x30, 0x00301320),
+    (0x00304250, "488b5218c5fe6f02", 0x30, 0x00301320),
+    (0x00B77083, "488b4018c5fa6f00", 0x40, 0x00B76890),
+    (0x00B7742D, "488b5218c5fe6f02", 0x30, 0x00B76890),
+    (0x00B77473, "488b5218c5fa6f02", 0x30, 0x00B76890),
+    (0x00B774B9, "488b5218c5fe6f02", 0x30, 0x00B76890),
+    (0x02E3454C, "488b4018c5fa6f00", 0x40, 0x02E33470),
+    (0x02E347EE, "488b5218c5fe6f02", 0x30, 0x02E33470),
+    (0x02E34838, "488b5218c5fa6f02", 0x30, 0x02E33470),
+    (0x02E34882, "488b5218c5fe6f02", 0x30, 0x02E33470),
+    (0x08526913, "488b4018c5f81000", 0x40, 0x085267F0),
+    (0x08526969, "498b7818c5fc100f", 0x18, 0x085267F0),
+    (0x085269BA, "498b7818c5f8100f", 0x18, 0x085267F0),
+    (0x08526A0B, "498b7818c5fc100f", 0x18, 0x085267F0),
+)
+_SLOT_CMP = {0x40: "4883781800", 0x30: "48837a1800", 0x18: "4983781800"}  # cmp qword [reg+18h], 0
 # Check-only anchors: the stock edges the contracts rely on.
 ANCHORS = (
     (0x0012A4C8, "4d8bb4d9d0240100"),        # r14 = ctx+124D0[rbx]
@@ -67,12 +176,14 @@ ANCHORS = (
     (0x0026BA57, "498b4628"),                # COPY: view = backing+28
 )
 WINDOWS = ((SELECT, SELECT_PROLOGUE), (RT_COLOR, RT_COLOR_BYTES), (RT_DEPTH, RT_DEPTH_BYTES)) \
-    + CLEAR_CALLS + tuple((va, raw) for va, raw, _ in READS)
+    + CLEAR_CALLS + tuple((va, raw) for va, raw, _ in READS) \
+    + tuple((va, raw) for va, raw, _, _ in SLOT_READS)
 SYMBOLS = {
     "select": b"skylinevice_reader_choke_select",
     "target": b"skylinevice_reader_choke_target",
     "materialize": b"skylinevice_reader_choke_materialize",
     "read": b"skylinevice_reader_choke_read",
+    "read_slot": b"skylinevice_reader_choke_read_slot",
 }
 EXPORTS = tuple(SYMBOLS.values())
 
@@ -155,6 +266,28 @@ def read_thunk(base, site, original, spill_offset, iats):
     return t.finish()
 
 
+def slot_thunk(base, site, original, spill_offset, iats):
+    """Inline null-slot test, then the READ-SLOT bridge only for a null [view+0x18]."""
+    restore_rsp = "488da42480000000"  # lea rsp,[rsp+0x80]
+    head = bytearray.fromhex("488d642480" "9c" + _SLOT_CMP[spill_offset])  # lea rsp,-0x80; pushfq; cmp
+    fast = bytearray.fromhex("9d" + restore_rsp + original)
+    head += b"\x74" + bytes((len(fast) + 5,))  # je slow
+    head += fast
+    head += b"\xe9" + (_pe(site) + len(original) // 2 - (base + len(head) + 5)).to_bytes(4, "little", signed=True)
+    head += bytes.fromhex("9d" + restore_rsp)  # slow: flags and rsp back to the site state
+    t = _Thunk(base + len(head), _pe(site), original, iats)
+    t.emit(SPILL_R11)
+    t.emit("498b53" + f"{spill_offset:02x}")  # rdx = view register
+    t.emit(_mov_esi(site))
+    t.image()
+    t.call("read_slot")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.replay()
+    return bytes(head) + t.finish()
+
+
 def install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
     """All byte checks precede any retarget. Returns the number of cuts."""
     for elf, original in WINDOWS + ANCHORS:
@@ -182,6 +315,8 @@ def install_reader_chokes(scene_code, scene_code_rva, export_iat_rva, app_retarg
         add(site, original, lambda a, s=site, o=original: clear_thunk(a, s, o, iats))
     for site, original, spill in READS:
         add(site, original, lambda a, s=site, o=original, r=spill: read_thunk(a, s, o, r, iats))
+    for site, original, spill, _emitter in SLOT_READS:
+        add(site, original, lambda a, s=site, o=original, r=spill: slot_thunk(a, s, o, r, iats))
     for patch in patches:
         app_retarget(*patch)
     scene_code.extend(code)

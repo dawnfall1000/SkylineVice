@@ -1,0 +1,9 @@
+[package]
+name = "skylinevice-color-picker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+ash = "0.38"

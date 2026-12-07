@@ -2,14 +2,17 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 mod device_service;
+pub mod host_services;
 #[cfg(feature = "fixture-support")]
 pub use device_service::register_fixture_device;
 
 pub mod startup_default_readers;
+pub mod startup_direct_compute;
 pub mod startup_prim_agcdirect;
 pub mod startup_prim_bindreaders;
 pub mod startup_prim_keyedtarget;
 pub mod startup_prim_misc;
+pub mod startup_prim_poolviews;
 pub mod startup_prim_rawview;
 pub mod startup_prim_texfamily;
 pub mod startup_prim_textureview;
@@ -18,6 +21,7 @@ pub mod startup_prim_viewlists;
 pub mod startup_rawview_pool;
 pub mod startup_reader_chokes;
 pub mod startup_reader_draws;
+pub mod startup_state_registry;
 pub mod startup_toolkit_ops;
 pub mod startup_txd_ingress;
 pub mod startup_txd_view;
@@ -26,5 +30,3 @@ pub mod startup_txd_views;
 // Dormant in the arena production graph.
 #[cfg(any(test, feature = "fixture-support"))]
 pub mod startup_bindblock;
-#[cfg(any(test, feature = "fixture-support"))]
-pub mod startup_state_registry;

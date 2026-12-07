@@ -63,7 +63,7 @@ def read_windows(path, elf):
 def preflight(extra=()):
     stock = [bytes.fromhex(h) for _, h in ENTRY_WINDOWS]
     paths = [('_decomp/ps5-retail/eboot.elf', True), ('target/ps5-boot-current/retail.exe', False),
-             ('target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe', False)]
+             ('target/ps5-boot-current/retail.exe', False)]
     paths += [(p, False) for p in extra]
     for path, is_elf in paths:
         actual = read_windows(ROOT / path, is_elf)

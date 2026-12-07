@@ -3,6 +3,9 @@
 use std::ffi::{c_char, c_void};
 #[path = "abi/startup_arena_composition.rs"]
 mod startup_arena_composition;
+pub(crate) use sv_frame::startup_witness_trace;
+#[path = "abi/startup_quality_live.rs"]
+mod startup_quality_live;
 #[path = "sched/startup_row180_smh_bridge.rs"]
 mod startup_row180_smh_bridge;
 #[path = "sched/startup_row252_views.rs"]
@@ -13,11 +16,15 @@ mod startup_row252_prim_roots;
 mod startup_sched_reader_hooks;
 #[path = "abi/startup_prim_exports.rs"]
 mod startup_prim_exports;
+#[path = "abi/startup_prim_host.rs"]
+mod startup_prim_host;
 pub(crate) use sv_prim::startup_prim_agcdirect;
 
 #[path = "av/sv_av_facade.rs"]
 mod sv_av_facade;
 pub(crate) use sv_av::display;
+// Remap C entries (`sv_input_remap_*`); linking the module keeps them in the DLL's export table.
+pub use sv_input_remap::ffi as sv_input_remap_ffi;
 #[allow(dead_code)] // Context readers after the legacy descriptor guard are untranslated.
 pub(crate) use sv_frame::renderer_context;
 pub(crate) use sv_frame::frame_primary;
@@ -89,7 +96,18 @@ mod startup_frame_output;
 mod startup_im_resources;
 pub(crate) use sv_av::startup_input;
 use sv_stream_bridge::startup_eager_texture_host;
+#[path = "abi/input.rs"]
+mod input_abi;
 mod startup_output;
+mod startup_watchdog;
+#[path = "abi/startup_heartbeat_witness.rs"]
+mod startup_heartbeat_witness;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_stderr_relay.rs"]
+mod startup_stderr_relay;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_null_sink.rs"]
+mod startup_null_sink;
 pub(crate) use sv_prim::startup_txd_ingress;
 #[path = "abi/startup_stream_entry.rs"]
 mod startup_stream_entry;
@@ -163,6 +181,10 @@ mod startup_row180_ph_g3;
 mod startup_row180_c08fix;
 #[path = "sched/startup_row180_ph_g5.rs"]
 mod startup_row180_ph_g5;
+#[path = "sched/startup_row180_g5_slices.rs"]
+mod startup_row180_g5_slices;
+#[path = "sched/startup_c25_post_admission.rs"]
+mod startup_c25_post_admission;
 #[path = "sched/startup_row180_descriptor_banks.rs"]
 mod startup_row180_descriptor_banks;
 #[path = "sched/startup_row180_tiled_buffers.rs"]
@@ -193,12 +215,16 @@ mod startup_row180_named_scopes;
 mod startup_postgroup;
 #[path = "sched/startup_postgroup_map.rs"]
 mod startup_postgroup_map;
+#[path = "sched/startup_postgroup_p6_rows.rs"]
+mod startup_postgroup_p6_rows;
 pub(crate) use sv_prim::startup_prim_viewlists;
 #[path = "ui/startup_ui_deferred_views.rs"]
 mod startup_ui_deferred_views;
 #[path = "ui/startup_ui_shader_fuse.rs"]
 mod startup_ui_shader_fuse;
 pub(crate) use sv_prim::startup_prim_textureview;
+#[path = "prim/startup_prim_textureview_late.rs"]
+mod startup_prim_textureview_late;
 pub(crate) use sv_prim::startup_prim_typedgrid;
 #[cfg(all(windows, target_arch = "x86_64"))]
 #[path = "post/startup_ambient_compute.rs"]
@@ -212,6 +238,9 @@ pub(crate) use sv_prim::startup_prim_rawview;
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub(crate) use sv_prim::startup_prim_bindreaders;
 pub(crate) use sv_prim::startup_prim_keyedtarget;
+#[allow(dead_code)]
+#[path = "prim/startup_prim_keyedextra.rs"]
+mod startup_prim_keyedextra;
 #[path = "sched/startup_row180_c07c08.rs"]
 mod startup_row180_c07c08;
 pub(crate) use sv_prim::startup_prim_texfamily;
@@ -227,20 +256,86 @@ mod startup_row180_c08_triple;
 #[path = "sched/startup_row180_c08_post.rs"]
 mod startup_row180_c08_post;
 pub(crate) use sv_prim::startup_prim_misc;
+#[path = "prim/startup_seeded_uniform.rs"]
+mod startup_seeded_uniform;
+#[path = "prim/startup_prim_grid_roots.rs"]
+mod startup_prim_grid_roots;
+#[path = "prim/startup_bank_ring.rs"]
+mod startup_bank_ring;
+#[path = "abi/startup_regular_alias_camera.rs"]
+mod startup_regular_alias_camera;
+#[path = "prim/startup_grid_sampled.rs"]
+mod startup_grid_sampled;
+#[path = "prim/startup_texel_views.rs"]
+mod startup_texel_views;
 pub(crate) use sv_prim::startup_rawview_pool;
+pub(crate) use sv_prim::startup_prim_poolviews;
+#[path = "prim/startup_accel_pointer_slot.rs"]
+mod startup_accel_pointer_slot;
 #[path = "sched/startup_row180_next4.rs"]
 mod startup_row180_next4;
+#[path = "sched/startup_row180_p5_shadowzcm.rs"]
+mod startup_row180_p5_shadowzcm;
+#[path = "sched/startup_shadow_blit_readers.rs"]
+mod startup_shadow_blit_readers;
 mod startup_crenderer_init;
 pub(crate) use sv_prim::startup_reader_chokes;
+#[path = "prim/startup_packed_scene_reader.rs"]
+mod startup_packed_scene_reader;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "prim/startup_fire_volumes_stencil.rs"]
+mod startup_fire_volumes_stencil;
 pub(crate) use sv_prim::startup_reader_draws;
+// r72: the shared tiled Weathering draw primitive (0006B7D0), formerly `startup_reader_draws::tiled_indirect`.
+#[path = "prim/startup_weathering_tiled_draw.rs"]
+mod startup_weathering_tiled_draw;
+// Compile the alternate provider, without registering it alongside the menu owner.
+#[path = "prim/startup_reader_pipelines.rs"]
+mod startup_reader_pipelines;
+// r51-s9: host bind check for sv-shader single-sample contract modules + hand-lowerer audit.
+#[path = "prim/startup_sv_pixel_binding.rs"]
+mod startup_sv_pixel_binding;
+// r56-a6: exact stage identity and dispositions of the selected menu passes.
+#[path = "prim/startup_menu_sv_routes.rs"]
+mod startup_menu_sv_routes;
+pub(crate) use sv_prim::startup_state_registry;
+#[path = "prim/startup_terrain_raster.rs"]
+mod startup_terrain_raster;
+// r54-p7: slot entries of native (passtables) linked passes, and the water draw providers.
+#[path = "prim/startup_native_pass_slots.rs"]
+mod startup_native_pass_slots;
+#[path = "prim/startup_water_draws.rs"]
+mod startup_water_draws;
+#[path = "prim/startup_ctx_interface.rs"]
+mod startup_ctx_interface;
+#[path = "ui/startup_menu_variant_layout.rs"]
+mod startup_menu_variant_layout;
+#[path = "abi/startup_heap_slab_retire.rs"]
+mod startup_heap_slab_retire;
+#[path = "prim/startup_state_flush.rs"]
+mod startup_state_flush;
+#[path = "prim/startup_config_bind.rs"]
+mod startup_config_bind;
+#[path = "prim/startup_menu_emitters.rs"]
+mod startup_menu_emitters;
+// r72: census pins joining sv-prim tables with arena owners.
+#[cfg(test)]
+#[path = "prim/startup_prim_seam_tests.rs"]
+mod startup_prim_seam_tests;
 #[path = "ui/startup_menu_providers.rs"]
 mod startup_ui_menu_graphics;
 mod startup_menu_providers {
     pub(crate) use crate::startup_ui_menu_graphics::register_menu_providers;
 }
-// Compiled for fixtures/export; the typed publisher is not installed in retail.
+// Typed producer installed at the checked ordered Scaleform sites.
 #[path = "ui/startup_sf_publish.rs"]
 mod startup_sf_publish;
+#[path = "ui/startup_sf_vertex_format.rs"]
+mod startup_sf_vertex_format;
+#[path = "ui/startup_ui_cache_mirror.rs"]
+mod startup_ui_cache_mirror;
+#[path = "sched/startup_row181_grid_roots.rs"]
+mod startup_row181_grid_roots;
 #[path = "sched/startup_row181_rest.rs"]
 mod startup_row181_rest;
 #[path = "sched/startup_row181_terrain_consumers.rs"]
@@ -249,12 +344,16 @@ mod startup_row181_terrain_consumers;
 mod startup_row181_terrain_copy;
 #[path = "sched/startup_row181_terrain_compute.rs"]
 mod startup_row181_terrain_compute;
+#[path = "sched/startup_color_picker.rs"]
+mod startup_color_picker;
 #[path = "sched/startup_row189_rest.rs"]
 mod startup_row189_rest;
 #[path = "sched/startup_row180_c26.rs"]
 mod startup_row180_c26;
 #[path = "sched/startup_row180_c26_planner.rs"]
 mod startup_row180_c26_planner;
+#[path = "sched/startup_row180_c26_readers3.rs"]
+mod startup_row180_c26_readers3;
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub(crate) use sv_prim::startup_toolkit_ops;
 #[path = "sched/startup_row180_tailA.rs"]
@@ -270,6 +369,9 @@ pub(crate) mod startup_cmd_recorders;
 #[allow(dead_code)]
 #[path = "abi/startup_lane_tickets_facade.rs"]
 pub(crate) mod startup_lane_tickets;
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[path = "abi/startup_sync_owner_facade.rs"]
+mod startup_sync_owner;
 #[path = "sched/startup_row181_indices.rs"]
 mod startup_row181_indices;
 #[path = "sched/startup_row181_vertices.rs"]
@@ -345,6 +447,8 @@ mod startup_particle_state;
 mod startup_row189_resources;
 #[path = "vkcore/startup_projected_decals.rs"]
 mod startup_projected_decals;
+#[path = "vkcore/startup_projected_decal_dispatch.rs"]
+mod startup_projected_decal_dispatch;
 #[path = "abi/startup_mode_two_uniforms_facade.rs"]
 pub(crate) mod startup_mode_two_uniforms;
 #[path = "effects/startup_mode_two_particles.rs"]
@@ -455,6 +559,45 @@ pub extern "sysv64" fn skylinevice_release_startup_resource_arena_backing(
     sv_core::startup_resource_arena::release_backing(base, bytes)
 }
 
+/// Engine CPU heap slab owner for `0847EC30` (see `sv_core::startup_heap_slab`).
+/// `bump` is the engine cell `[0AAF1C00]` holding the requested base, `out` is
+/// the stack cell the stock code reads the mapped base from. Returns 1 when
+/// the slab is claimed and `*out` is set, 0 for the stock failure edge.
+///
+/// # Safety
+/// `bump` and `out` must be the title's valid, writable 8-byte cells.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_engine_heap_slab(
+    bytes: usize,
+    kind: u32,
+    bump: *const usize,
+    out: *mut usize,
+) -> u32 {
+    if bump.is_null() || out.is_null() {
+        return 0;
+    }
+    let hint = unsafe { bump.read() };
+    let witness = startup_witness_trace::heap_slab_claim(hint, bytes, kind);
+    match sv_core::startup_heap_slab::claim(hint, bytes, kind) {
+        Ok(base) => {
+            unsafe { out.write(base) };
+            if let Some((hit, tid)) = witness {
+                startup_witness_trace::emit(
+                    "g14",
+                    0x0847_ECCB,
+                    "heap_slab_rejoin",
+                    format_args!("tid={tid:x} hit={hit:x} phase=out_published ptr={base:016x}"),
+                );
+            }
+            1
+        }
+        Err(error) => {
+            eprintln!("SkylineVice heap slab {hint:#x}+{bytes:#x} rejected: {error:?}");
+            0
+        }
+    }
+}
+
 /// Return an application-content error when both metadata files are absent.
 ///
 /// # Safety
@@ -506,6 +649,14 @@ mod startup_deferred_cpu_recipes;
 mod startup_deferred_declarations;
 #[path = "post/startup_deferred_tiled.rs"]
 mod startup_deferred_tiled;
+#[path = "post/startup_deferred_tiled_vk.rs"]
+mod startup_deferred_tiled_vk;
+#[path = "post/startup_deferred_tiled_bounds.rs"]
+mod startup_deferred_tiled_bounds;
+#[path = "post/startup_deferred_tiled_masks.rs"]
+mod startup_deferred_tiled_masks;
+#[path = "post/startup_deferred_tiled_laser_fallback.rs"]
+mod startup_deferred_tiled_laser_fallback;
 #[path = "sched/startup_row180_completion.rs"]
 mod startup_row180_completion;
 

@@ -1,6 +1,7 @@
 //! Value and ownership checks for the mixed postfx planner bank, IDs 0x13–0x23.
 
 use sv_core::startup_guard_log::effect_bridge_result;
+use crate::startup_prim_keyedtarget::planner_node;
 use crate::startup_output::startup_transient_transition::TransientTexture;
 use crate::startup_output::startup_transient_transition::TransientViews;
 use crate::startup_output::startup_transient_transition::acquire_transient_texture;
@@ -18,7 +19,8 @@ const MODE_RVA: usize = 0x0e39_4158;
 const KIND: u16 = 0x0981;
 const FIRST_ID: u16 = 0x13;
 const SCRATCH_COUNT: usize = 4;
-const UNRESOLVED: usize = 3;
+const VOLUME_WRITE_ALIAS_BASE: usize = 0x97f0;
+const RECREATE_SITE: u32 = 0x0649_2439;
 
 #[derive(Clone, Copy)]
 struct Record {
@@ -38,8 +40,9 @@ const fn volume(slot: usize, first_pass: u16, last_pass: u16) -> Record {
 }
 
 // Original receiver +0x9858 scratch family (0386AA00), then the distinct
-// receiver +0x9788 volume family (0398B0A0). The intervals come from the normal
-// type-0981 snapshot. Equal geometry or intervals permit no resource sharing.
+// receiver +0x9788 volume family (0398B0A0). Index by the receiver slot, not
+// the live allocator ID. The keyed factory receives these exact intervals.
+// Equal geometry or intervals permit no resource sharing.
 const RECORDS: [Record; 0x11] = [
     Record {
         slot: 0x9858,
@@ -235,9 +238,6 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
         );
         let mut prepared = Vec::new();
         for index in range {
-            if index == UNRESOLVED {
-                continue; // One observation slot at the common planner's first missing-record check.
-            }
             let record = RECORDS[index];
             let id = FIRST_ID + index as u16;
             let wrapper = unsafe { read::<*const u8>(receiver, record.slot) };
@@ -268,7 +268,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
                 create_scratch(extent)?
             } else {
                 let alias =
-                    unsafe { read::<*const u8>(receiver, 0x97f0 + 8 * (index - SCRATCH_COUNT)) };
+                    unsafe { read::<*const u8>(receiver, VOLUME_WRITE_ALIAS_BASE + 8 * (index - SCRATCH_COUNT)) };
                 ensure!(
                     alias.is_null() || unsafe { read::<*const u8>(alias, 8) } == backing,
                     "postfx LUT ID {id:#x} writable view has another backing"
@@ -325,25 +325,58 @@ pub extern "sysv64" fn skylinevice_retire_postfx_transient_bank(
 }
 
 /// # Safety
-/// Selected engine clauses pass the mapped title and its live guest wrapper.
+/// Selected engine clauses pass the mapped title and its live guest wrapper
+/// (the receiver itself at the recreate cut).
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_guard_postfx_transient_use(
     image: *const u8,
-    wrapper: usize,
+    operand: usize,
+    site: u32,
 ) -> u32 {
     effect_bridge_result("guard selected postfx transient use", || {
         ensure!(!image.is_null(), "missing title image");
-        if unsafe { read::<u8>(image, MODE_RVA) } == 0 || wrapper == 0 {
-            return Ok(1);
-        }
+        let mode = unsafe { read::<u8>(image, MODE_RVA) };
         let receiver = unsafe { read::<*const u8>(image, OWNER_RVA) };
-        if !receiver.is_null()
-            && RECORDS
-                .iter()
-                .any(|record| (unsafe { read::<usize>(receiver, record.slot) }) == wrapper)
-        {
-            anyhow::bail!("selected postfx transient use requires the native pass recorder");
+        let mut record_slot = None;
+        if mode != 0 && operand != 0 && !receiver.is_null() && site != RECREATE_SITE {
+            record_slot = RECORDS.iter().find_map(|record| {
+                (unsafe { read::<usize>(receiver, record.slot) } == operand).then_some(record.slot)
+            });
+            // LUT bake can receive the distinct writable alias. Match the
+            // exact installed alias cell and the published native backing.
+            // Never dereference a caller's unrelated operand.
+            if record_slot.is_none() && site == 0x0649_288C {
+                let banks = BANK
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("postfx transient bank lock poisoned"))?;
+                if let Some(bank) = banks.as_ref().filter(|bank| {
+                    (bank.image, bank.receiver) == (image.addr(), receiver.addr())
+                }) {
+                    record_slot = bank.records.iter().enumerate().skip(SCRATCH_COUNT).find_map(
+                        |(index, published)| {
+                            let published = published.as_ref()?;
+                            let alias = VOLUME_WRITE_ALIAS_BASE + 8 * (index - SCRATCH_COUNT);
+                            if unsafe { read::<usize>(receiver, alias) } != operand {
+                                return None;
+                            }
+                            (unsafe { read::<usize>(operand as *const u8, 8) } == published.backing)
+                                .then_some(alias)
+                        },
+                    );
+                }
+            }
         }
+        if crate::startup_witness_trace::enabled()
+            && crate::startup_witness_trace::first(
+                "postfx_guard",
+                (u64::from(site) << 32) | (u64::from(mode) << 24) | record_slot.unwrap_or(0) as u64,
+            )
+        {
+            crate::startup_witness_trace::emit("g4", site, "postfx_transient_guard", format_args!(
+                "mode={mode} receiver={receiver:p} operand={operand:#x} bank_slot={:#x}", record_slot.unwrap_or(0)));
+        }
+        ensure!(site != RECREATE_SITE, "postfx transient resize needs a native bank replacement");
+        ensure!(record_slot.is_none(), "selected postfx transient use requires the native pass recorder");
         Ok(1)
     })
     .unwrap_or(2)
@@ -364,12 +397,11 @@ pub(crate) unsafe fn publish_postfx_bank_texture(
     owner: PostfxBankOwner,
 ) -> Result<()> {
     let (record, backing) = unsafe { check_record(image, receiver, id, wrapper) }?;
-    // ID 16 has a known allocator and destructor, but its selected binding
-    // through receiver+0x9870 has yet to be verified.
-    ensure!(
-        id != 0x16,
-        "postfx bank ID 16 has no verified view consumer"
-    );
+    // This proves the allocation contract, not the later pass binding.
+    // In particular 0386AB48 stores its B9-only result in receiver+0x9870.
+    let key = (u32::from(record.last_pass) << 16) | u32::from(record.first_pass);
+    unsafe { planner_node(backing.addr(), key) }
+        .with_context(|| format!("postfx bank slot {:#x} planner interval changed", record.slot))?;
     ensure!(
         owner.image != vk::Image::null(),
         "missing postfx native image"
@@ -510,7 +542,7 @@ unsafe fn check_record(
         )
     };
     ensure!(
-        kind == KIND && actual_id == id && format == record.format,
+        kind == KIND && actual_id != 0 && format == record.format,
         "postfx bank ID {id:02x} has unexpected type, identity or format"
     );
     Ok((record, backing))

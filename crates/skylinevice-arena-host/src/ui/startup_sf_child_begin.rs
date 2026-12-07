@@ -1,0 +1,493 @@
+//! Native owner of the nonempty ordered child begin `00514750 -> 0050E380`
+//! (ELF VA; PE RVA = VA + 0x10000). Static evidence from the original ELF only.
+//!
+//! With both HAL contexts null the stock begin is CPU-safe up to two reads:
+//!
+//! * `0050E49E -> 0050DFB0`: the `+0x158` callback walk, the zero surface-stack
+//!   refusal `0050E064 -> 0050E2E1` (kept stock), the CPU resets at
+//!   `0050E08C..0050E0A4`, the null-checked colour refresh `0050E0AD`, the
+//!   `+0x2A8/+0x2B0` mode setter (`0050E320` null-checks `+9BA0`) and the
+//!   `+0x1F8` store `0050E110` are all stock. `0050E138` is the inlined
+//!   `08CF7C50(hal, 1, 0)` (only taken when HAL vslot `+0x2C8` is that method);
+//!   it reads `+9BA0` unconditionally. Its logical writes are the depth/stencil
+//!   id `u16 hal+9F56 -> ctx+1221E` (dirty bit 20), the stencil reference `0 ->
+//!   ctx+12218` (bit 25), the colour id `u16 hal[+9F02 + 2*idx] -> ctx+12228`
+//!   with `idx = (hal+210 ? 0x14 : 0) + hal+20C` (`+123B2 |= 0x20`), and when
+//!   `hal+200 != 3` the raster id `u8 hal[+9F68 + hal+200] -> ctx+1221C`
+//!   (bit 19). Its CPU writes are `hal+1F8 = 1, +1FC = 0`, `+204 = +208 =
+//!   hal+200`; `0050E1F0` then sets flag 4 and returns true.
+//! * `0050E4AB` (begin success): `ctx+124C8` (bound index object) is cleared
+//!   with dirty bit 24, the previous `ctx+1222D` primitive code is saved in
+//!   `hal+9F6B`, and primitive 4 is selected (dirty bit 18 unless cached).
+//!   `hal+9F6B` is **not** a colour mask: `03F78F76`, `005135B7` and
+//!   `08CF7AFF` store the `0xFF` "nothing saved" sentinel and `00513582` /
+//!   `08CF7AC6` restore `ctx+1222D` from it. The null context has no current
+//!   primitive, so the native begin saves nothing and leaves `hal+9F6B` as is.
+//!
+//! The native owner records those values keyed by the selected child record,
+//! the `00514670` producer frame and the ordered target. It writes no legacy
+//! context cell and seeds neither `+258` nor `+9BA0`. Every other caller,
+//! frame chain or non-null context replays stock or takes the focused stop.
+//!
+//! Material and draw-time precedence (static, `01A238B0`): the material path
+//! resolves the linked pass at `01A23A3B..5A` and publishes `ctx+125D8 =
+//! effect+C70 + 24*pass`. When that record's flag byte `+0xA & 0xF` is nonzero,
+//! `01A242C3..01A243BD` overrides the begin state: bit 0 raster `+6`, bit 1 depth
+//! `+7 (+0x100 if bit 6)`, bit 3 stencil reference `+9`, bit 2 colour `+8
+//! (+0x100 if bit 7)`. [`BeginState::with_pass_override`] applies exactly that.
+use anyhow::{Context, Result, bail, ensure};
+
+use super::{OrderedUiTarget, PARENT_RETURN_RVA, WORKER_CONTEXT, effect_bridge_result, ordered_ui_target};
+
+#[path = "startup_sf_end_flush.rs"]
+mod end_flush;
+use end_flush::EndFlush;
+
+const PE: usize = 0x10000;
+const CHILD_RETURN: usize = 0x0051_2e68 + PE; // 00512E63 -> 00514670
+const BEGIN_RETURN: usize = 0x0051_4755 + PE; // 00514750 -> 0050E380
+const SURFACE_RETURN: usize = 0x0050_e4a3 + PE; // 0050E49E -> 0050DFB0
+/// HAL vslots whose stock identities make `0050E380`/`0050DFB0` take the
+/// inlined, null-checked arms (`0050E3AA`, `0050DFF*`, `0050E07C`, `0050E0EE`,
+/// `08EE8243`, `0050E12B`, `00514747`).
+const HAL_SLOTS: [(usize, usize); 6] = [
+    (0x80, 0x0050_e380),
+    (0x118, 0x01a1_e6e0),
+    (0x288, 0x08cf_7900),
+    (0x2a8, 0x08ee_8230),
+    (0x2b0, 0x0050_e320),
+    (0x2c8, 0x08cf_7c50),
+];
+/// `0050E4D3`: the begin's temporary primitive code.
+pub(crate) const BEGIN_PRIMITIVE: u8 = 4;
+const NO_SAVED_PRIMITIVE: u8 = 0xff;
+/// `00513566`: HAL vslot `+88` (end) inlined as `00511EA0` + primitive restore.
+const END_METHOD: usize = 0x08cf_7ab0;
+/// `00511EF2`: HAL vslot `+D0`, the inlined CPU cache tail.
+const CACHE_TAIL: usize = 0x01a1_e6f0;
+
+/// Fixed-function ids the stock begin publishes into the legacy context.
+/// Ids index the interned tables used by `engine_state` (colour `0E389002`,
+/// depth/stencil `0E385E9A`, raster `0E384CFC`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BeginState {
+    pub depth_stencil: u16,
+    pub stencil_reference: u32,
+    pub colour: u16,
+    /// `None` when `hal+200 == 3`: `0050E1CE` leaves `ctx+1221C` untouched.
+    pub raster: Option<u8>,
+    /// `None` until `0050E4AB` (index object cleared, primitive 4 selected).
+    pub primitive: Option<u8>,
+}
+
+impl BeginState {
+    /// `0050E138..0050E1EA` on a CPU snapshot of the HAL fields it reads.
+    pub(crate) fn surface(
+        depth_stencil: u16,
+        colour_table: impl Fn(usize) -> u16,
+        flag_210: u8,
+        selector_20c: u32,
+        raster_select: u32,
+        raster_table: impl Fn(usize) -> u8,
+    ) -> Result<Self> {
+        ensure!(raster_select <= 3, "unrecognized raster selector {raster_select}");
+        let index = if flag_210 != 0 { 0x14 } else { 0 } + selector_20c as usize;
+        ensure!(index <= 0x28, "colour selector {index:#x} outside the HAL table");
+        Ok(Self {
+            depth_stencil,
+            stencil_reference: 0,
+            colour: colour_table(index),
+            raster: (raster_select != 3).then(|| raster_table(raster_select as usize)),
+            primitive: None,
+        })
+    }
+
+    /// `01A242C3..01A243BD`: the linked pass override record (24 bytes).
+    /// Applied by the material owner (`startup_sf_child_material.rs`).
+    pub(crate) fn with_pass_override(self, record: &[u8; 24]) -> Self {
+        let flags = record[0xa];
+        let mut state = self;
+        if flags & 1 != 0 {
+            state.raster = Some(record[6]);
+        }
+        if flags & 2 != 0 {
+            state.depth_stencil = u16::from(record[7]) + if flags & 0x40 != 0 { 0x100 } else { 0 };
+        }
+        if flags & 8 != 0 {
+            state.stencil_reference = u32::from(record[9]);
+        }
+        if flags & 4 != 0 {
+            state.colour = u16::from(record[8]) + if flags & 0x80 != 0 { 0x100 } else { 0 };
+        }
+        state
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    /// `0050DFB0` returned true natively; `0050E4AB` still pending.
+    Surface,
+    /// `0050E380` returned true natively (`00514755` takes the success arm).
+    Begun,
+    /// Gate kind 1 at `00513576` admitted the stock `00511EA0` end; the
+    /// `0051357B` primitive restore join is pending.
+    Ending(EndFlush),
+}
+
+/// Native receipt of one child begin. Retired at the `0051357B` end join
+/// ([`arm_end`] then op 2) or with its record scope.
+#[derive(Clone, Copy)]
+#[allow(dead_code, reason = "the material consumer is a separate cut")]
+pub(super) struct Receipt {
+    target: OrderedUiTarget,
+    hal: usize,
+    producer: usize,
+    child: usize,
+    state: BeginState,
+    stage: Stage,
+    /// `01A23A60` material of the current draw (stock `ctx+121D8/+125D8`).
+    material: Option<super::child_material::SfChildMaterial>,
+}
+
+impl Receipt {
+    #[allow(dead_code, reason = "read by the material owner")]
+    pub(super) fn begun_state(&self, hal: usize) -> Option<BeginState> {
+        (self.stage == Stage::Begun && self.hal == hal).then_some(self.state)
+    }
+}
+
+unsafe fn read<T: Copy>(address: usize) -> T {
+    unsafe { (address as *const T).read_unaligned() }
+}
+
+unsafe fn write<T: Copy>(address: usize, value: T) {
+    unsafe { (address as *mut T).write_unaligned(value) }
+}
+
+/// Exact return chain: hooked frame -> `0050E380` -> `00514670` -> parent.
+/// Returns `(producer RBP, parent RBP, selected child record)`.
+unsafe fn chain(image: usize, begin_rbp: usize) -> Result<(usize, usize, usize)> {
+    ensure!(begin_rbp != 0, "missing ordered child begin frame");
+    let producer: usize = unsafe { read(begin_rbp) };
+    ensure!(
+        unsafe { read::<usize>(begin_rbp + 8) } == image + BEGIN_RETURN && producer != 0,
+        "child begin has another caller"
+    );
+    let parent: usize = unsafe { read(producer) };
+    ensure!(
+        unsafe { read::<usize>(producer + 8) } == image + CHILD_RETURN
+            && parent != 0
+            && unsafe { read::<usize>(parent + 8) } == image + PARENT_RETURN_RVA,
+        "child begin is outside the ordered child producer"
+    );
+    // 005146A4 spills the selected record; 00514716 reloads it.
+    let child: usize = unsafe { read(producer - 0x70) };
+    ensure!(child != 0, "missing selected child record");
+    Ok((producer, parent, child))
+}
+
+unsafe fn check_hal(image: usize, hal: usize) -> Result<u32> {
+    ensure!(
+        unsafe { read::<usize>(hal + 0x258) } == 0 && unsafe { read::<usize>(hal + 0x9ba0) } == 0,
+        "child begin with a legacy context"
+    );
+    let vt: usize = unsafe { read(hal) };
+    ensure!(vt != 0, "missing child begin HAL vtable");
+    for (slot, elf) in HAL_SLOTS {
+        ensure!(
+            unsafe { read::<usize>(vt + slot) } == image + PE + elf,
+            "unrecognized child begin HAL method +{slot:#x}"
+        );
+    }
+    let flags: u32 = unsafe { read(hal + 0x5c) };
+    ensure!(
+        unsafe { read::<u8>(hal + 0x9f00) } == 0
+            && unsafe { read::<u8>(hal + 0x9f6b) } == NO_SAVED_PRIMITIVE,
+        "child begin has a pending context flush or an unmatched saved primitive"
+    );
+    Ok(flags)
+}
+
+unsafe fn end_cache_tail_is_cpu_only(hal: usize) -> Result<()> {
+    // 00511F02..15: the inlined 01A1E6F0 cache tail is a no-op unless
+    // [HAL+9E48] <= 2 and [HAL+9E30] != 0 (then 005122FB pools cache objects
+    // through unverified vcalls).
+    ensure!(
+        unsafe { read::<i32>(hal + 0x9e48) } > 2 || unsafe { read::<usize>(hal + 0x9e30) } == 0,
+        "end cache tail 005122FB has a pending object"
+    );
+    Ok(())
+}
+
+/// `00511F1B..0051208D`: the end releases the bottom stack entry's target.
+/// Stock reaches a destructor only through a final release: `00512126`
+/// (entry), `0051217F` (target texture, whose `+28` child can cascade into
+/// `00504A80 -> 01A19F10`), `005121D8` (holder reference) or `005123EB`
+/// (`[holder+28]+10` word). Admit only the analyzed method identities and
+/// counts that keep every release non-final; otherwise this is the first
+/// unmet operation of the end.
+unsafe fn end_stack_release_is_refcount_only(image: usize, hal: usize) -> Result<()> {
+    if unsafe { read::<usize>(hal + 0x1b0) } == 0 {
+        return Ok(()); // 00511F23 -> 0051208D
+    }
+    let entries: usize = unsafe { read(hal + 0x1a8) };
+    let entry: usize = unsafe { read(entries) };
+    if entry == 0 {
+        return Ok(()); // 0051245A: only [entries+330] = 0
+    }
+    let method = |object: usize, slot: usize| -> usize { unsafe { read(read::<usize>(object) + slot) } };
+    let (add_ref, release) = (image + PE + 0x0050_4fd0, image + PE + 0x0050_aa40);
+    ensure!(
+        method(entry, 0x10) == add_ref
+            && method(entry, 0x18) == release
+            && unsafe { read::<i32>(entry + 8) } >= 1,
+        "end stack entry has unanalyzed reference methods or no reference"
+    );
+    let holder: usize = unsafe { read(entry + 0x18) };
+    if holder == 0 {
+        return Ok(()); // 0051244B
+    }
+    let texture: usize = unsafe { read(holder + 8) };
+    if texture == 0 {
+        return Ok(());
+    }
+    ensure!(
+        method(texture, 0x10) == add_ref && method(texture, 0x18) == release,
+        "end target texture has unanalyzed reference methods"
+    );
+    let view: usize = unsafe { read(texture + 0x28) };
+    if view != 0 {
+        // 005124BB/005124D5: an AddRef/00504A80 pair, never final.
+        ensure!(unsafe { read::<i32>(view + 8) } >= 1, "dead end target view");
+    }
+    if unsafe { read::<u32>(texture + 0xc) } != 5 {
+        return Ok(()); // 005124E2: only the paired temporary reference
+    }
+    ensure!(
+        method(holder, 0x10) == image + PE + 0x08d0_4980 && method(holder, 0x18) == image + PE + 0x08cf_82e0,
+        "end target holder has unanalyzed release methods"
+    );
+    ensure!(
+        unsafe { read::<i32>(texture + 8) } >= 2,
+        "end would destroy the stack target texture (0051217F; first unmet operation)"
+    );
+    let resource: usize = unsafe { read(holder + 0x28) };
+    ensure!(
+        resource == 0 || unsafe { read::<i16>(resource + 0x10) } >= 2,
+        "end would free the stack target resource (005123EB; first unmet operation)"
+    );
+    Ok(())
+}
+
+/// Gate kind 1 at `00513576` with `flags & 6 == 6`: the matching end of a
+/// native begin. Status 4 runs the stock `00511EA0` with its exact return
+/// `0051357B`; the CPU stack release `00511F1B..0051208D`, the flag-4 clear
+/// `0051208D` and the `+158` walk stay stock. `hal+9F6B` must still be the
+/// `0xFF` sentinel: the native begin saved no context primitive.
+pub(super) fn arm_end(image: usize, hal: usize, parent: usize) -> Result<u32> {
+    let flags = unsafe { check_hal(image, hal)? };
+    ensure!(flags & 6 == 6, "end without an active begin");
+    let vt: usize = unsafe { read(hal) };
+    ensure!(
+        unsafe { read::<usize>(vt + 0x88) } == image + PE + END_METHOD
+            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + CACHE_TAIL,
+        "unrecognized end HAL methods +88/+D0"
+    );
+    let flush = unsafe { EndFlush::inspect(image, hal)? };
+    unsafe { end_cache_tail_is_cpu_only(hal)? };
+    unsafe { end_stack_release_is_refcount_only(image, hal)? };
+    let target = ordered_ui_target(image, parent)?;
+    with_scope(image, parent, target, |slot| {
+        let receipt = slot.as_mut().context("end without a native child begin")?;
+        ensure!(
+            receipt.stage == Stage::Begun && receipt.hal == hal && receipt.target.frame() == target.frame(),
+            "end does not match the native child begin"
+        );
+        receipt.stage = Stage::Ending(flush);
+        Ok(4)
+    })
+}
+
+/// The Begun receipt of `hal` in the admitted record scope of `parent`, with
+/// its live state and the current material binding (`child_material`).
+pub(super) fn with_begun<R>(
+    image: usize,
+    hal: usize,
+    parent: usize,
+    f: impl FnOnce(&mut BeginState, &mut Option<super::child_material::SfChildMaterial>) -> Result<R>,
+) -> Result<R> {
+    let target = ordered_ui_target(image, parent)?;
+    ensure!(target.renderer().get() == hal, "foreign ordered child renderer");
+    with_scope(image, parent, target, |slot| {
+        let receipt = slot.as_mut().context("Scaleform material without a native child begin")?;
+        ensure!(
+            receipt.stage == Stage::Begun && receipt.hal == hal && receipt.target.frame() == target.frame(),
+            "Scaleform material does not match the native child begin"
+        );
+        f(&mut receipt.state, &mut receipt.material)
+    })
+}
+
+fn with_scope<R>(
+    image: usize,
+    parent: usize,
+    target: OrderedUiTarget,
+    f: impl FnOnce(&mut Option<Receipt>) -> Result<R>,
+) -> Result<R> {
+    WORKER_CONTEXT.with_borrow_mut(|context| {
+        let frame = context.first_frame.as_mut().context("missing ordered child frame")?;
+        ensure!(
+            frame.commands.active().is_some_and(|active| active.key() == target.frame()),
+            "ordered child begin frame changed"
+        );
+        let ui = frame.regular_ui.as_mut().context("missing ordered child UI")?;
+        ui.ordered_content.require_scope(image, parent)?;
+        f(&mut ui.ordered_content.child_begin)
+    })
+}
+
+/// Op 0 at `0050E138` (RBP = `0050DFB0` frame), op 1 at `0050E4AB` (RBP =
+/// `0050E380` frame), op 2 at the end join `0051357B` (RBP = parent frame).
+/// Status 1 continues natively; anything else is the focused stop, because
+/// all three stock windows dereference the null context.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
+    image: usize,
+    hal: usize,
+    rbp: usize,
+    op: u32,
+) -> u32 {
+    effect_bridge_result("ordered Scaleform child begin", || {
+        ensure!(image != 0 && hal != 0 && rbp != 0, "missing ordered child begin identity");
+        let flags = unsafe { check_hal(image, hal)? };
+        match op {
+            0 => {
+                ensure!(
+                    unsafe { read::<usize>(rbp + 8) } == image + SURFACE_RETURN,
+                    "surface begin has another caller"
+                );
+                let begin_rbp: usize = unsafe { read(rbp) };
+                let (producer, parent, child) = unsafe { chain(image, begin_rbp)? };
+                // 00514712 sets 8; 0050DFB0 requires 2; 00514734 skipped the
+                // begin when 4 was already set.
+                ensure!(flags & 0xe == 0xa, "unexpected child begin flags {flags:#x}");
+                ensure!(
+                    unsafe { read::<usize>(hal + 0x1b0) } != 0
+                        && unsafe { read::<u8>(hal + 0x212) } == 1
+                        && unsafe { read::<u64>(hal + 0x1f8) } == 0xffff_ffff_0000_0000,
+                    "child begin did not take the stock nonempty CPU arm"
+                );
+                let target = ordered_ui_target(image, parent)?;
+                ensure!(target.renderer().get() == hal, "foreign ordered child renderer");
+                let raster_select: u32 = unsafe { read(hal + 0x200) };
+                let state = BeginState::surface(
+                    unsafe { read(hal + 0x9f56) },
+                    |i| unsafe { read(hal + 0x9f02 + 2 * i) },
+                    unsafe { read(hal + 0x210) },
+                    unsafe { read(hal + 0x20c) },
+                    raster_select,
+                    |i| unsafe { read(hal + 0x9f68 + i) },
+                )?;
+                with_scope(image, parent, target, |slot| {
+                    ensure!(slot.is_none(), "unretired ordered child begin");
+                    // Stock CPU stores of 0050E160/0050E1AA/0050E1B4..0050E1EA.
+                    unsafe {
+                        write::<u64>(hal + 0x1f8, 1);
+                        write::<u32>(hal + 0x204, raster_select);
+                        write::<u32>(hal + 0x208, raster_select);
+                    }
+                    *slot = Some(Receipt {
+                        target,
+                        hal,
+                        producer,
+                        child,
+                        state,
+                        stage: Stage::Surface,
+                        material: None,
+                    });
+                    Ok(1)
+                })
+            }
+            1 => {
+                let (producer, parent, child) = unsafe { chain(image, rbp)? };
+                ensure!(flags & 6 == 6, "child begin returned without flag 4");
+                let target = ordered_ui_target(image, parent)?;
+                with_scope(image, parent, target, |slot| {
+                    let receipt = slot.as_mut().context("missing child surface begin")?;
+                    ensure!(
+                        receipt.stage == Stage::Surface
+                            && receipt.target == target
+                            && receipt.hal == hal
+                            && receipt.producer == producer
+                            && receipt.child == child,
+                        "ordered child changed during begin"
+                    );
+                    receipt.state.primitive = Some(BEGIN_PRIMITIVE);
+                    receipt.stage = Stage::Begun;
+                    Ok(1)
+                })
+            }
+            2 => {
+                // 0051357B..B0: restore ctx+1222D from hal+9F6B. Nothing was
+                // saved (0xFF, checked above); 005135B7 stores the sentinel.
+                ensure!(
+                    unsafe { read::<usize>(rbp + 8) } == image + PARENT_RETURN_RVA,
+                    "end join outside the ordered parent"
+                );
+                ensure!(flags & 4 == 0, "00511EA0 did not clear the begin flag");
+                let target = ordered_ui_target(image, rbp)?;
+                with_scope(image, rbp, target, |slot| {
+                    ensure!(
+                        slot.is_some_and(|r| matches!(r.stage, Stage::Ending(_)) && r.hal == hal),
+                        "end join without an admitted native end"
+                    );
+                    *slot = None;
+                    Ok(1)
+                })
+            }
+            _ => bail!("unknown ordered child begin operation {op}"),
+        }
+    })
+    .unwrap_or(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table(i: usize) -> u16 {
+        0x100 + i as u16
+    }
+
+    #[test]
+    fn surface_state_follows_0050e138() {
+        let s = BeginState::surface(0x33, table, 0, 0, 3, |_| unreachable!()).unwrap();
+        assert_eq!(
+            s,
+            BeginState { depth_stencil: 0x33, stencil_reference: 0, colour: 0x100, raster: None, primitive: None }
+        );
+        let s = BeginState::surface(7, table, 1, 2, 1, |i| 0x40 + i as u8).unwrap();
+        assert_eq!((s.colour, s.raster), (0x116, Some(0x41)));
+        assert!(BeginState::surface(7, table, 0, 0, 4, |_| 0).is_err());
+        assert!(BeginState::surface(7, table, 1, 0x15, 0, |_| 0).is_err());
+    }
+
+    #[test]
+    fn pass_override_follows_01a242c3() {
+        let base = BeginState { depth_stencil: 1, stencil_reference: 0, colour: 2, raster: None, primitive: Some(4) };
+        let mut record = [0u8; 24];
+        assert_eq!(base.with_pass_override(&record), base);
+        record[6] = 9;
+        record[7] = 5;
+        record[8] = 6;
+        record[9] = 0x80;
+        record[0xa] = 0x0f | 0x40 | 0x80;
+        let s = base.with_pass_override(&record);
+        assert_eq!(
+            (s.raster, s.depth_stencil, s.colour, s.stencil_reference, s.primitive),
+            (Some(9), 0x105, 0x106, 0x80, Some(4))
+        );
+        record[0xa] = 2;
+        assert_eq!(base.with_pass_override(&record).depth_stencil, 5);
+    }
+}

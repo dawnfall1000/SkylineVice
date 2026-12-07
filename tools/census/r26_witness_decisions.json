@@ -1,0 +1,68 @@
+[
+  {
+    "source": "r25-gates-c10.tsv",
+    "site_elf": "0649C4EB",
+    "function": "OpenDecorationAuxiliaryFile",
+    "condition": "Do not infer graphics reach or mark stock-safe without selected target.",
+    "status": "closed",
+    "kind": "stock-safe",
+    "witness": [
+      ["g4", "0649C4EB", "decoration_open_aux_file", "target_rva=000000000395e8d0"],
+      ["g4", "0649C4EB", "decoration_open_aux_file_ret", "rax=ffffffffffffffff"]
+    ],
+    "note": "Close the exact observed indirect file-service edge only. PE RVA 0395E8D0 gives ELF 0394E8D0, which opens/stats the path; on -1 the caller branches at 0649C4F5 to 0649C964. This does not resolve errno, prove the optional successful-file path, or close the separate continuation hook at 0649C983."
+  },
+  {
+    "source": "r25-gates-c10.tsv",
+    "site_elf": "0649D81C",
+    "function": "AllocateDecorationStartupStorage",
+    "condition": "Do not infer graphics reach or mark stock-safe without selected target.",
+    "status": "closed",
+    "kind": "stock-safe",
+    "witness": [
+      ["g4", "0649D81C", "decoration_alloc_storage", "target_rva=000000000079b340 rdi=000000000e4efb40 rsi=0000000000000038 rdx=0000000000000008"],
+      ["g4", "0649D81C", "decoration_alloc_storage_ret", "rax=0000001016224e80"]
+    ],
+    "note": "Witnessed 0x38-byte, 8-aligned CPU allocation returned non-null. PE RVA 0079B340 resolves to ELF 0078B340; this pair selects the small size class and tail 0004FA10, not a graphics allocation. No claim about the resource initialization performed after allocation."
+  },
+  {
+    "source": "r25-gates-c10.tsv",
+    "site_elf": "0649DAEC",
+    "function": "AllocateDecorationBlendManager",
+    "condition": "Do not infer graphics reach or mark stock-safe without selected target.",
+    "status": "closed",
+    "kind": "stock-safe",
+    "witness": [
+      ["g4", "0649DAEC", "decoration_alloc_blend_manager", "target_rva=000000000079b340 rdi=000000000e4efb40 rsi=00000000000006a0 rdx=0000000000000010"],
+      ["g4", "0649DAEC", "decoration_alloc_blend_manager_ret", "rax=0000001012ef3950"]
+    ],
+    "note": "Witnessed 0x6A0-byte, 16-aligned CPU heap allocation returned non-null. ELF 0078B388/0078B38C selects 000F1E00 for the size. This classifies only the selected object allocation, not the blend manager constructor or renderer data it later publishes."
+  },
+  {
+    "source": "r24-gates-g8.tsv",
+    "site_elf": "064B1A24",
+    "function": "Install HDR listener slot +E0",
+    "condition": "global receiver nonnull; app vtable slot +E0",
+    "status": "open",
+    "witness": [["g8", "064B1A24", "hdr_listener_e0", "target_rva=0000000002bbe2d0"]],
+    "note": "Outer target is ELF 02BAE2D0: CPU listener list insertion, then indirect tail at 02BAE335/02BAE341. Need descriptor +00/+08/+10 and the actual tail target (including resolved vtable slot if +08 is tagged), before marking the entire call stock-safe."
+  },
+  {
+    "source": "r24-gates-g8.tsv",
+    "site_elf": "064B1A73",
+    "function": "Second renderer listener slot +E0",
+    "condition": "global receiver nonnull; app vtable slot +E0",
+    "status": "open",
+    "witness": [["g8", "064B1A73", "renderer_listener_e0", "target_rva=0000000002bbe2d0"]],
+    "note": "Outer target is ELF 02BAE2D0, but its selected listener tail is still needed for this descriptor. Capture +00/+08/+10 and actual target at 02BAE335/02BAE341; do not borrow the HDR listener's receiver-specific target."
+  },
+  {
+    "source": "r24-gates-g2.tsv",
+    "site_elf": "0524F7DF",
+    "function": "WarmSchedulerOnceAndCleanup",
+    "condition": "enable 1 and once cold, live cleanup flag or nonempty listeners",
+    "status": "open",
+    "witness": [["g2", "0524F7DF", "warm_scheduler_once", "bAF08870=1 bAFA9500=1 qAF8D9F0=0000000000000000 qAF8D9F8=0000000000000000 qAF09C40=0000000000000000"]],
+    "note": "Readable sample is warm and empty; it does not prove cold/occupied startup handling. Still need first enabled invocation's once byte and actual cleanup/listener target if populated, or owner's cold/occupied branch disposition."
+  }
+]

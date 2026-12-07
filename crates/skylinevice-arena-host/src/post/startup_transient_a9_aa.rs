@@ -7,6 +7,7 @@ use crate::startup_output::startup_transient_transition::publish_transient_textu
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use sv_vkcore::startup_targets::{SceneAttachment, TitleAttachmentDesc};
 use sv_vkcore::vk_targets::StartupClear;
+use crate::startup_prim_keyedtarget::{TextureRecipe, create_texture};
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -171,14 +172,24 @@ pub unsafe extern "sysv64" fn skylinevice_publish_transient_a9_aa(
             unsafe { image.add(0x0e39_4158).read() } == 0,
             "A9–AA alternate-mode rebuild"
         );
+        // Keep the bank's all-or-nothing publication and stock aliases. Both
+        // it and the generic entry owner now realize the same keyed recipe;
+        // the five 0xA8 pyramid members also expose their storage views.
         let resources = with_startup_device(|instance, physical, device| {
             stocks
                 .iter()
                 .map(|stock| {
-                    unsafe {
-                        SceneAttachment::create(instance, physical, device, stock.description)
-                    }
-                    .map(Arc::new)
+                    let desc = stock.description;
+                    let recipe = TextureRecipe {
+                        width: desc.extent.width,
+                        height: desc.extent.height,
+                        depth_or_layers: desc.layers.into(),
+                        dimension: desc.kind,
+                        engine_format: desc.format,
+                        mips: desc.mip_levels.into(),
+                        usage: u16::try_from(desc.usage_flags)?,
+                    };
+                    unsafe { create_texture(instance, physical, device, &recipe) }.map(Arc::new)
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
@@ -187,11 +198,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_transient_a9_aa(
             published: [None; COUNT],
         };
         for (index, (stock, owner)) in stocks.iter().zip(resources).enumerate() {
-            let binding = owner.binding();
+            let (handle, binding) = owner.binding();
             let views = TransientViews {
-                sampled: Some(*binding.view),
-                storage: None,
-                attachment: Some(*binding.view),
+                sampled: binding.sampled,
+                storage: binding.storage,
+                attachment: binding.attachment,
             };
             let registration = unsafe {
                 publish_transient_texture(
@@ -199,7 +210,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_transient_a9_aa(
                     stock.backing,
                     FIRST_PASS,
                     LAST_PASS,
-                    *binding.image,
+                    handle,
                     views,
                     owner,
                 )

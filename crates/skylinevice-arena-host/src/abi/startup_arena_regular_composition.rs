@@ -4,12 +4,69 @@ use super::{
     CameraStep, StartupCameraBindings, WORKER_CONTEXT, effect_bridge, read_camera_float,
     regular_frame_admitted, with_effect_owner,
 };
+use super::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
 use crate::startup_composition::CompositionInput;
 use crate::startup_frame_projection::NATIVE_PARAMETER_DIRTY;
 use crate::startup_ui_draw::ui_rectangles;
-use anyhow::{Context, ensure};
+use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::num::NonZeroUsize;
+
+/// Native title identity of the selected primary output (r33-z1).
+///
+/// Stock `064AA3C0(0)` (called at ELF 0x0113D77D when the tail selected no
+/// color: only the post-drain mode-0 arm, where `[AFAEDF8]` is gone and RBX is zero;
+/// r40-g3: mode 1 selects the nonnull published scene color `[0BF1A5C0]` instead, see
+/// `skylinevice_record_regular_attachments`) returns `E7BBB58[E7BB968]`, the current output slot's
+/// console target. That table stays null natively, so the fallback returns the
+/// address of this cell instead. No stock reader dereferences the token on the
+/// SDR path: CB41..CCD9, CD34..CD8B and D4B7..D4C3 are native cuts and D20A
+/// (composition) is skipped while RBX is zero. Identity only, never read.
+static REGULAR_PRIMARY_TOKEN: u64 = 0x5052_494d_4152_5900; // "PRIMARY"
+
+pub(crate) fn regular_primary_token() -> usize {
+    std::ptr::from_ref(&REGULAR_PRIMARY_TOKEN).addr()
+}
+
+/// Selected-color fallback at ELF 0x0113D77B (`xor edi,edi; call 064AA3C0`).
+/// Returns the native primary token, or 0 when the stock selector would not
+/// return the SDR primary (HDR mode-1 `[0BF1A5B0]` arm, instrumentation hook).
+///
+/// # Safety
+/// The byte-checked thunk passes the mapped title image.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_regular_primary_color_token(image: *const u8) -> usize {
+    let mut token = 0;
+    let admitted = effect_bridge("regular selected-color fallback", || {
+        let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
+        let byte = |rva| unsafe { image.add(rva).read() };
+        // 064AA3C6: `[E7BBBB4]==1 && [E384158]==1` selects [0BF1A5B0] (HDR);
+        // 064AA3CF: `[A3E9CC0]!=0` calls the instrumentation hook.
+        ensure!(
+            unsafe { regular_frame_admitted(image) }
+                && byte(0x0e7c_bbb4) == 0
+                && byte(0x0e7c_baac) == 0
+                && qword(0x0a3f_9cc0) == 0
+                && qword(0x0e7c_bb58) == 0,
+            "selected-color fallback outside the SDR primary arm: E7BBBB4={:#x}, E7BBAAC={:#x}, \
+             A3E9CC0={:#x}, E7BBB58={:#x}",
+            byte(0x0e7c_bbb4), byte(0x0e7c_baac), qword(0x0a3f_9cc0), qword(0x0e7c_bb58)
+        );
+        WORKER_CONTEXT.with_borrow(|context| {
+            let (owner, _) = context.binding.context("missing regular renderer")?;
+            let frame = context.first_frame.as_ref().context("missing regular frame")?;
+            ensure!(
+                frame.owner == owner && frame.mode == Some(0xbb) && frame.regular_pass.is_none(),
+                "selected-color fallback outside the admitted regular tail"
+            );
+            Ok(())
+        })
+    });
+    if admitted {
+        token = regular_primary_token();
+    }
+    token
+}
 
 /// # Safety
 /// The byte-checked D213 bridge supplies the original color token and null
@@ -22,12 +79,33 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
     tls: *const u8,
 ) -> bool {
     effect_bridge("regular UI composition", || {
+        ensure!(destination == 0, "regular composition has an explicit destination");
+        unsafe { regular_output(image, Some(color), tls) }
+    })
+}
+
+/// Stock D1FC..D1FF skips `02F5F0C0` while RBX (the tail's own color owner) is
+/// zero: transient mode 1 and the post-drain mode 0 render straight into the
+/// primary (`[rbp-0xA0]` is the fallback primary). The D1EE camera activation
+/// still ran; publish the same restored camera and a direct primary write.
+///
+/// # Safety
+/// The byte-checked D1FC bridge passes the image and the active title TLS.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_record_regular_direct_primary(
+    image: *const u8,
+    tls: *const u8,
+) -> bool {
+    effect_bridge("regular direct primary output", || unsafe { regular_output(image, None, tls) })
+}
+
+/// `color` is the composed source token, or None on the direct primary arm.
+unsafe fn regular_output(image: *const u8, color: Option<usize>, tls: *const u8) -> Result<()> {
         let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
         let byte = |rva| unsafe { image.add(rva).read() };
         ensure!(
             unsafe { regular_frame_admitted(image) }
-                && destination == 0
                 && byte(0x0e7c_bbb4) == 0
                 && byte(0x0e7c_baac) == 0
                 && qword(0x0e7c_bb58) == 0
@@ -184,7 +262,7 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                     bindings.regular_projection = Some(parameters);
                     bindings.dirty_lanes |= NATIVE_PARAMETER_DIRTY;
                 }
-                let mut renderer = output.lock().ok().context("regular output lock poisoned")?;
+                let renderer = output.lock().ok().context("regular output lock poisoned")?;
                 let (extent, _, _) = renderer.settings();
                 let area = vk::Rect2D {
                     offset: vk::Offset2D::default(),
@@ -209,8 +287,34 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                     extent,
                     area,
                 )?;
-                let pipeline =
-                    renderer.composition_pipeline(&effects.readiness, &tail.prepared.early_im)?;
+                let Some(color) = color else {
+                    // Direct arm: the tail's selected clear and every later
+                    // attachment write already target the acquired primary.
+                    ensure!(
+                        pass.color_is_primary && pass.color.is_none()
+                            && pass.frame == state.frame
+                            && primary.frame == state.frame
+                            && primary.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL
+                            && primary.access == vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
+                        "direct regular output has no recorded primary write"
+                    );
+                    drop(renderer);
+                    state.primary_write = Some(RegularPrimaryWrite {
+                        frame: state.frame,
+                        destination: primary.image,
+                        source: RegularPrimarySource::Direct,
+                    });
+                    cameras.active = Some(camera);
+                    frame.camera = Some(bindings);
+                    if super::trace_renderer_frame(state.frame.epoch()) {
+                        eprintln!(
+                            "SkylineVice regular tail wrote primary slot {} directly for {:?}",
+                            frame.output_slot, state.frame
+                        );
+                    }
+                    return Ok(());
+                };
+                let pipeline = renderer.composition_pipeline()?;
                 let sample = unsafe {
                     renderer.regular_target_view().prepare_regular_color_sampling(&frame.commands, pass, color)?
                 };
@@ -241,5 +345,4 @@ pub unsafe extern "sysv64" fn skylinevice_compose_regular_ui(
                 Ok(())
             })
         })
-    })
 }

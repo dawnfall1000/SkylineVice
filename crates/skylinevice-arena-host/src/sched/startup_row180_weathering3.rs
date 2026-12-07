@@ -62,6 +62,19 @@ const EFFECT_CELL: usize = 0x0B3F_4EB8;
 const SELECTOR_CELL: usize = 0x0B3F_4EC0;
 const VERTEX_CELL: usize = 0x0B3F_4F20;
 const BANK_CELL: usize = 0x0B3F_4FA0;
+/// `mov rax,[0B3F4EB8]` at the head of the shared tiled consumer `0633D990`.
+const TILED_CONSUMER_EFFECT_LOAD: usize = 0x0633_D99A;
+#[path = "startup_weathering_args.rs"]
+pub(crate) mod indirect_args;
+#[path = "startup_weathering_pass.rs"]
+pub(crate) mod weathering_pass;
+#[path = "startup_weathering_recipes.rs"]
+pub(crate) mod weathering_recipes;
+#[path = "startup_weathering_driver.rs"]
+pub(crate) mod weathering_driver;
+#[path = "startup_weathering_compute.rs"]
+pub(crate) mod weathering_compute;
+
 const NAME: &str = "weathering";
 // Variations the stock loop at 0252F993 reads through `+C78`: the bank technique's 128
 // slots, and only variations 1 and 2 of the auxiliary technique (`0252FA63`, `0252FAB9`:
@@ -471,10 +484,10 @@ fn gate_inner(
         guest_u64(frame + 0x70)? == snapshot,
         "weathering snapshot is not in this frame"
     );
-    ensure!(
-        read::<{ BANK_SLOTS * 8 }>(image + SHIFT + BANK_CELL)? == [0; BANK_SLOTS * 8],
-        "stock weathering recipes already published"
-    );
+    // A published bank is not a refusal: the stock function can run more than once
+    // (per-frame job re-entry) and its loop rewrites every slot with the same cached
+    // interner records. The thunk only calls the gate on the loop's first iteration
+    // (`r14 == 0x40`), never at the loop head of the 63 later ones.
     let template = read::<0x20>(frame + 0x38)?;
     ensure!(
         template[8..16]
@@ -514,11 +527,17 @@ fn gate_inner(
         Ok(())
     };
     let first = band(selectors[1], BANK_SLOTS)?;
+    let mut bank = Vec::with_capacity(BANK_SLOTS);
     for i in 0..64 {
         for slot in [i, i + 64] {
-            run(&format!("bank slot {slot}"), template, pass_at(first + slot)?)?;
+            let pass = pass_at(first + slot)?;
+            run(&format!("bank slot {slot}"), template, pass)?;
+            bank.push((pass, slot as u8));
         }
     }
+    // r53-g1: the shared tiled draw primitive (0006B7D0) names its recipe slot by the
+    // linked pass the native bind published in ctx+121D8; hand it the same 128 passes.
+    crate::startup_weathering_tiled_draw::register_bank(image, &bank)?;
     let first = band(selectors[0], 3)?;
     let mut aux = template;
     aux[0x15..0x17].copy_from_slice(&0x0400_u16.to_le_bytes());
@@ -529,7 +548,8 @@ fn gate_inner(
     Ok(DONE)
 }
 
-/// `0252F993`: 1 = the stock loop may run under the interner owner.
+/// `0252F993` (first loop iteration only, `r14 == 0x40`): 1 = the stock loop may run
+/// under the interner owner.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row180_weathering3_gate(
     image: usize,
@@ -558,6 +578,15 @@ pub extern "sysv64" fn skylinevice_row180_weathering3_reader(image: usize, site:
         return STOCK;
     };
     if cell == 0 || skylinevice_row180_passtables_is_effect(image, cell) != 1 {
+        return STOCK;
+    }
+    // r53-g1: the tiled consumer `0633D990` runs stock around the shared draw primitive
+    // (`0006B7D0`, `startup_reader_draws::tiled_indirect`) once the generator owner has
+    // published its record in the active recording. The bind it performs is native
+    // (`0197A7F0`); the draw refuses typed on any missing input.
+    if site.wrapping_sub(image + SHIFT) == TILED_CONSUMER_EFFECT_LOAD
+        && matches!(indirect_args::with_generator(image, |_| Ok(())), Ok(Some(())))
+    {
         return STOCK;
     }
     if let Ok(mut seen) = REPORTED.lock()
@@ -669,6 +698,22 @@ mod tests {
         })
         .is_err());
         assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn gate_accepts_an_already_published_bank() {
+        // Job re-entry: the stock loop rewrites the same slots, so a non-zero bank is not a stop.
+        let mut w = banked([1, 6]);
+        let (image, snapshot, frame, rbp) = arm(&mut w, true);
+        let effect = w.object.as_ptr().addr();
+        w.put(BANK_CELL, &[0xAB; BANK_SLOTS * 8]);
+        let mut n = 0;
+        let status = gate_body(image, snapshot, frame, rbp, effect, &mut |_| {
+            n += 1;
+            0x1000
+        })
+        .unwrap();
+        assert_eq!((status, n), (DONE, 130));
     }
 
     #[test]

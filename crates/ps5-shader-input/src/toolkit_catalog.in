@@ -1,0 +1,128 @@
+// drainB: metadata from the pinned 00001340 original ELF program bank.
+// Stock register/name cells identify each row; no payload bytes are included.
+&[
+    // Agc::Toolkit::cs_set_uint_c
+    Spec { cell: 0x0e7c1ea8, header: 0x0a3f0000, code: 0x0a41c000, header_len: 0x130, code_len: 0x190, stage: 0, digest: "39a924156f32323f18feb21af021c6e75925f2fb0773896b7f22c0d6a55d0b67" },
+    // Agc::Toolkit::cs_set_uint4_c
+    Spec { cell: 0x0e7c1eb0, header: 0x0a3f0130, code: 0x0a41c200, header_len: 0x130, code_len: 0xf0, stage: 0, digest: "8b2a2afe6ad05063f53f98e25bd583b8902d070dbb4fda239f73a7a11760456a" },
+    // Agc::Toolkit::cs_set_uint_mask_c
+    Spec { cell: 0x0e7c1eb8, header: 0x0a3f0260, code: 0x0a41c300, header_len: 0x130, code_len: 0x1d0, stage: 0, digest: "47ff99e947259d2f8ec2218c9a74843d28c486c386785c0ec546d38494877ae3" },
+    // Agc::Toolkit::cs_set_uint4_mask_c
+    Spec { cell: 0x0e7c1ec0, header: 0x0a3f0390, code: 0x0a41c500, header_len: 0x130, code_len: 0x100, stage: 0, digest: "07a33ba1e0c625e65b6ab95464f1e420d2fe3c9ca6ab93fd2c1200fe9db3d621" },
+    // Agc::Toolkit::cs_set_uint_fast_c
+    Spec { cell: 0x0e7c1ec8, header: 0x0a3f04c0, code: 0x0a41c600, header_len: 0x148, code_len: 0x140, stage: 0, digest: "1bd25c5a978f1157822923daeb1f9e82484b35c8f8906647f87a1c3f4b3c6c19" },
+    // Agc::Toolkit::cs_copybuffer_c
+    Spec { cell: 0x0e7c1ed0, header: 0x0a3f0608, code: 0x0a41c800, header_len: 0x130, code_len: 0x100, stage: 0, digest: "f6749e743648f9e341856b82e292a1bb2f5c2a5f257b25eb404e0e9110faa112" },
+    // Agc::Toolkit::cs_copytexture1d_c
+    Spec { cell: 0x0e7c1ed8, header: 0x0a3f0738, code: 0x0a41c900, header_len: 0x130, code_len: 0x100, stage: 0, digest: "54884b2432e9f583069e2abb8834ed399c23ec9d1dbbcf6dba0fae34e763b44a" },
+    // Agc::Toolkit::cs_copytexture1d_f2s_c
+    Spec { cell: 0x0e7c1ee0, header: 0x0a3f0868, code: 0x0a41ca00, header_len: 0x130, code_len: 0x110, stage: 0, digest: "0795f008b0921139feccd68181fe3cfa42e138922c10e1c9c6cc3cd426621a88" },
+    // Agc::Toolkit::cs_copytexture1d_f2u_c
+    Spec { cell: 0x0e7c1ee8, header: 0x0a3f0998, code: 0x0a41cc00, header_len: 0x130, code_len: 0x110, stage: 0, digest: "73c4a123ef775ba9fc40bf195756a6c028a5cfeddc4a7a674ebe2fdf1921a72c" },
+    // Agc::Toolkit::cs_copytexture1d_s2f_c
+    Spec { cell: 0x0e7c1ef0, header: 0x0a3f0ac8, code: 0x0a41ce00, header_len: 0x130, code_len: 0x110, stage: 0, digest: "daf4025960be03c6d90d283229303b7f2da0e6563738be54a2f3fee87e32c982" },
+    // Agc::Toolkit::cs_copytexture1d_u2f_c
+    Spec { cell: 0x0e7c1ef8, header: 0x0a3f0bf8, code: 0x0a41d000, header_len: 0x130, code_len: 0x110, stage: 0, digest: "6f645fe3c461e60f21986c1140503fb87d27d49808f6bef2907b2befd62041ba" },
+    // Agc::Toolkit::cs_copytexture2d_c
+    Spec { cell: 0x0e7c1f00, header: 0x0a3f0d28, code: 0x0a41d200, header_len: 0x130, code_len: 0x110, stage: 0, digest: "b62974c5a9f14ace32e76a09435d0442063194a92855a828ab5dd81faea62a7c" },
+    // Agc::Toolkit::cs_copytexture2d_f2s_c
+    Spec { cell: 0x0e7c1f08, header: 0x0a3f0e58, code: 0x0a41d400, header_len: 0x130, code_len: 0x120, stage: 0, digest: "4e9ec3e52d35e477e5b8c44505940be72be39c6d51d95262de22276c3468aaa8" },
+    // Agc::Toolkit::cs_copytexture2d_f2u_c
+    Spec { cell: 0x0e7c1f10, header: 0x0a3f0f88, code: 0x0a41d600, header_len: 0x130, code_len: 0x120, stage: 0, digest: "bb1331da4ce48eca969074f5108393b614b739c8741644a892a757ca36e98bc1" },
+    // Agc::Toolkit::cs_copytexture2d_s2f_c
+    Spec { cell: 0x0e7c1f18, header: 0x0a3f10b8, code: 0x0a41d800, header_len: 0x130, code_len: 0x120, stage: 0, digest: "1b134e30ef6fcfc316344facf99af55b02a283821e266f463670898733adbfc6" },
+    // Agc::Toolkit::cs_copytexture2d_u2f_c
+    Spec { cell: 0x0e7c1f20, header: 0x0a3f11e8, code: 0x0a41da00, header_len: 0x130, code_len: 0x120, stage: 0, digest: "9d2991ed8a0a6659d03230e039093d86cae5deb5c8b84fb207df9baf9d71df95" },
+    // Agc::Toolkit::cs_copytexture3d_c
+    Spec { cell: 0x0e7c1f28, header: 0x0a3f1318, code: 0x0a41dc00, header_len: 0x130, code_len: 0x150, stage: 0, digest: "851128c6250c4947f48c4c24ffd85a6336deca71031540f083dd79d3b37938b1" },
+    // Agc::Toolkit::cs_copytexture3d_f2s_c
+    Spec { cell: 0x0e7c1f30, header: 0x0a3f1448, code: 0x0a41de00, header_len: 0x130, code_len: 0x160, stage: 0, digest: "aecf0e9af61a3d17ab6315832845057248f164249e950e17e7b1da9cd6adc0a3" },
+    // Agc::Toolkit::cs_copytexture3d_f2u_c
+    Spec { cell: 0x0e7c1f38, header: 0x0a3f1578, code: 0x0a41e000, header_len: 0x130, code_len: 0x160, stage: 0, digest: "67063b2cdfae64304e3a7c028e0a1eeceafe42f2044a9cd3cb7bbfc07f45f7e6" },
+    // Agc::Toolkit::cs_copytexture3d_s2f_c
+    Spec { cell: 0x0e7c1f40, header: 0x0a3f16a8, code: 0x0a41e200, header_len: 0x130, code_len: 0x160, stage: 0, digest: "0595cb8adcf19a336dfd2ecfab22e965abddd5e05f9b8753f5ef5f371563f76a" },
+    // Agc::Toolkit::cs_copytexture3d_u2f_c
+    Spec { cell: 0x0e7c1f48, header: 0x0a3f17d8, code: 0x0a41e400, header_len: 0x130, code_len: 0x160, stage: 0, digest: "adc1c38e9329ab3d75fd14ea1107abf0d6f699b5f0913dd910bb921ad1819a08" },
+    // Agc::Toolkit::cs_copyrawtexture1d_c
+    Spec { cell: 0x0e7c1f50, header: 0x0a3f1908, code: 0x0a41e600, header_len: 0x130, code_len: 0x100, stage: 0, digest: "54884b2432e9f583069e2abb8834ed399c23ec9d1dbbcf6dba0fae34e763b44a" },
+    // Agc::Toolkit::cs_copyrawtexture2d_c
+    Spec { cell: 0x0e7c1f58, header: 0x0a3f1a38, code: 0x0a41e700, header_len: 0x130, code_len: 0x110, stage: 0, digest: "b62974c5a9f14ace32e76a09435d0442063194a92855a828ab5dd81faea62a7c" },
+    // Agc::Toolkit::cs_copyrawtexture3d_c
+    Spec { cell: 0x0e7c1f60, header: 0x0a3f1b68, code: 0x0a41e900, header_len: 0x130, code_len: 0x150, stage: 0, digest: "851128c6250c4947f48c4c24ffd85a6336deca71031540f083dd79d3b37938b1" },
+    // Agc::Toolkit::cs_cleartexture1d_c
+    Spec { cell: 0x0e7c1f68, header: 0x0a3f1c98, code: 0x0a41eb00, header_len: 0x130, code_len: 0xf0, stage: 0, digest: "469ff3649c3ce9185927687d47f532bb4f61209e8f50777e9f105742b9c10638" },
+    // Agc::Toolkit::cs_cleartexture2d_c
+    Spec { cell: 0x0e7c1f70, header: 0x0a3f1dc8, code: 0x0a41ec00, header_len: 0x130, code_len: 0xf0, stage: 0, digest: "818baf2e40aa700ce1acd7c5255445fcbad2298b302abbc680f2d2f735ec9b69" },
+    // Agc::Toolkit::cs_cleartexture2d_frag0_c
+    Spec { cell: 0x0e7c1f78, header: 0x0a3f1ef8, code: 0x0a41ed00, header_len: 0x130, code_len: 0x100, stage: 0, digest: "be4867edd50d5a6da67077397d3a757734bfe39c1d8309d50ee4da2fa61c709b" },
+    // Agc::Toolkit::cs_cleartexture2d_frag23_c
+    Spec { cell: 0x0e7c1f80, header: 0x0a3f2028, code: 0x0a41ee00, header_len: 0x130, code_len: 0x120, stage: 0, digest: "bb4ed48ef180076c5821c29e2325667135bd9755d2f8b5ee46c34c711a80271d" },
+    // Agc::Toolkit::cs_cleartexture2d_frag234567_c
+    Spec { cell: 0x0e7c1f88, header: 0x0a3f2158, code: 0x0a41f000, header_len: 0x130, code_len: 0x190, stage: 0, digest: "1ecc0bad1ee64f08f91f3baf84c4a66755c8ce557e22e636c0e0b14a5a81ddee" },
+    // Agc::Toolkit::cs_cleartexture3d_c
+    Spec { cell: 0x0e7c1f90, header: 0x0a3f2288, code: 0x0a41f200, header_len: 0x130, code_len: 0x100, stage: 0, digest: "f9b2ae4412a588451a078ba7966a8da3e52b5d3945a780816e4274a4ef1b0188" },
+    // Agc::Toolkit::cs_dcc_retile_32bpp_c
+    Spec { cell: 0x0e7c1f98, header: 0x0a3f23b8, code: 0x0a41f300, header_len: 0x130, code_len: 0x490, stage: 0, digest: "559bdc9c219e0971e50ea9f1ac19b1a03d6368b2ac753b7a4f7024fb92d62a7e" },
+    // Agc::Toolkit::cs_dcc_retile_64bpp_c
+    Spec { cell: 0x0e7c1fa0, header: 0x0a3f24e8, code: 0x0a41f800, header_len: 0x130, code_len: 0x3d0, stage: 0, digest: "3f8492f11e075bfcfd5b873d923239a44e6bcb6b2b7717471ac0e6bd2f97151e" },
+    // Agc::Toolkit::cs_dcc_cleartopixel_c
+    Spec { cell: 0x0e7c1fa8, header: 0x0a3f2618, code: 0x0a41fc00, header_len: 0x130, code_len: 0xf0, stage: 0, digest: "bca41432fa0bf528ba677c5ca41dff4863b2a5759f75bab11abb1575cc8cefa4" },
+    // Agc::Toolkit::cs_dcc_cleartopixel_frags_c
+    Spec { cell: 0x0e7c1fb0, header: 0x0a3f2748, code: 0x0a41fd00, header_len: 0x130, code_len: 0x1e0, stage: 0, digest: "1a52cde39fcaecae8395f5b3b8d3a2972759b92f20b0451bb0c40c83ede30160" },
+    // Agc::Toolkit::cs_htile_fixup_c
+    Spec { cell: 0x0e7c1fb8, header: 0x0a3f2878, code: 0x0a41ff00, header_len: 0x130, code_len: 0x190, stage: 0, digest: "c8388e02ab82c12ff421e9868b40c654cd4dd37f1c4a0bb266895d8ebd3a4168" },
+    // Agc::Toolkit::cs_htile_his_fixup_c
+    Spec { cell: 0x0e7c1fc0, header: 0x0a3f29a8, code: 0x0a420100, header_len: 0x130, code_len: 0x210, stage: 0, digest: "186e73f796c1ecf682cfbb8ea28f6be643c921e04dd3acf24412fa14113165fb" },
+    // Agc::Toolkit::cs_vrs_cmask_to_tex_c
+    Spec { cell: 0x0e7c1fc8, header: 0x0a3f2ad8, code: 0x0a420400, header_len: 0x130, code_len: 0x450, stage: 0, digest: "121384210fbfbafc68d219bdb1dd075c887883595045a9e60a4f06ab285d28de" },
+    // Agc::Toolkit::cs_vrs_tex_to_htile_2bit_c
+    Spec { cell: 0x0e7c1fd0, header: 0x0a3f2c08, code: 0x0a420900, header_len: 0x130, code_len: 0x4d0, stage: 0, digest: "b9a75439ab42408c438aff9f02d71002261fa52e6aef82b062b15d84bca53e5a" },
+    // Agc::Toolkit::cs_vrs_tex_to_htile_4bit_c
+    Spec { cell: 0x0e7c1fd8, header: 0x0a3f2d38, code: 0x0a420e00, header_len: 0x130, code_len: 0x4d0, stage: 0, digest: "c6cc958144b159f8785f31f601600fa058d7937a9ee2a608316033976435884e" },
+    // Agc::Toolkit::cs_memset_uint_c
+    Spec { cell: 0x0e7c1fe0, header: 0x0a3f2e68, code: 0x0a421300, header_len: 0x130, code_len: 0xe0, stage: 0, digest: "cbbe20bae6e0ed4fe0c913d7f46b1007b74bfe090b69c41dfe2c15baed5fb534" },
+    // Agc::Toolkit::cs_memset_uint3_c
+    Spec { cell: 0x0e7c1fe8, header: 0x0a3f2f98, code: 0x0a421400, header_len: 0x130, code_len: 0x1a0, stage: 0, digest: "7d0f87c85304cd6652a81186a4c5be7bfc0e4eea1b8f9af469948916101fa777" },
+    // Agc::Toolkit::cs_memset_uint3_rem_c
+    Spec { cell: 0x0e7c1ff0, header: 0x0a3f30c8, code: 0x0a421600, header_len: 0x130, code_len: 0x120, stage: 0, digest: "e581e0afbf7f6c048a11cacde5854875bdf3232e1dfecaefe3575858d078d606" },
+    // Agc::Toolkit::cs_memset_uint3_rem_unaligned_c
+    Spec { cell: 0x0e7c1ff8, header: 0x0a3f31f8, code: 0x0a421800, header_len: 0x130, code_len: 0x190, stage: 0, digest: "0edb28be0d01397bcb2f819b309ab2e78f6d2e1d6cf9228dfe0eee7d78a88cac" },
+    // Agc::Toolkit::cs_memset_uint4_c
+    Spec { cell: 0x0e7c2000, header: 0x0a3f3328, code: 0x0a421a00, header_len: 0x130, code_len: 0xf0, stage: 0, digest: "8b2a2afe6ad05063f53f98e25bd583b8902d070dbb4fda239f73a7a11760456a" },
+    // Agc::Toolkit::cs_memset_uint4_rem_c
+    Spec { cell: 0x0e7c2008, header: 0x0a3f3458, code: 0x0a421b00, header_len: 0x130, code_len: 0x120, stage: 0, digest: "2e79327e8dc54436eff7764821554cd56b6856fe2d91b4fe1386d78448aa0add" },
+    // Agc::Toolkit::cs_memset_uint4_rem_unaligned_c
+    Spec { cell: 0x0e7c2010, header: 0x0a3f3588, code: 0x0a421d00, header_len: 0x130, code_len: 0x190, stage: 0, digest: "7556f7a54e636adfec46464d4dcbc5fdbcfd0f7c0890f6f93e8ffdb9b79bda2d" },
+    // Agc::Toolkit::vex_clear_vv
+    Spec { cell: 0x0e7c2018, header: 0x0a3f36b8, code: 0x0a421f00, header_len: 0x160, code_len: 0x120, stage: 2, digest: "ef1acc2a46f44cd4fbf8feb827954ad7c07798b55a62f597a0c566d55a472937" },
+    // Agc::Toolkit::pix_dummy_exp32gr_p
+    Spec { cell: 0x0e7c2020, header: 0x0a3f3818, code: 0x0a422100, header_len: 0x158, code_len: 0xa0, stage: 1, digest: "d923219a11ac7eb9712786235ba203819b8d93d3479756d7c3ee5a583654ff9b" },
+    // Agc::Toolkit::pix_dummy_exp32abgr_p
+    Spec { cell: 0x0e7c2028, header: 0x0a3f3970, code: 0x0a422200, header_len: 0x158, code_len: 0xa0, stage: 1, digest: "8a3b004562d1e66264a681e052a27e6c9088d547873da29b0e7b663f485311d1" },
+    // Agc::Toolkit::pix_dummy_p
+    Spec { cell: 0x0e7c2030, header: 0x0a3f3ac8, code: 0x0a422300, header_len: 0x158, code_len: 0xa0, stage: 1, digest: "54e419f7de5b2affcf12160e503cdd50efff3a7c3aeb41d7f78c482776e9dcb8" },
+    // Agc::Toolkit::pix_clear_p
+    Spec { cell: 0x0e7c2038, header: 0x0a3f3c20, code: 0x0a422400, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "1d450fc31b16509b4b08049cb79a8efda94228ffade204738a621296065816f5" },
+    // Agc::Toolkit::pix_generateMipMaps_2d_p
+    Spec { cell: 0x0e7c2040, header: 0x0a3f3d78, code: 0x0a422500, header_len: 0x158, code_len: 0x110, stage: 1, digest: "9ee0fbe637c0850311501c80fc981a74ebe97b6486abdb6e55cc485c30fd5b6a" },
+    // Agc::Toolkit::pix_generateMipMaps_3d_p
+    Spec { cell: 0x0e7c2048, header: 0x0a3f3ed0, code: 0x0a422700, header_len: 0x158, code_len: 0x110, stage: 1, digest: "0f1144977a517cbe252905d6d8dfeb3e7acaa31182ab0c8e6e655bacfd152841" },
+    // Agc::Toolkit::pix_clear_32_abgr_p
+    Spec { cell: 0x0e7c2050, header: 0x0a3f4028, code: 0x0a422900, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "e453efb4e9ad5b47fc807a949501ada3eeb87415eecfb08a5b8da64869f3d7d2" },
+    // Agc::Toolkit::pix_clear_32_ar_p
+    Spec { cell: 0x0e7c2058, header: 0x0a3f4180, code: 0x0a422a00, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "371a7698b65669114996d973e0c98a2e45c4f382d3e3ed1210139538730d957d" },
+    // Agc::Toolkit::pix_clear_32_gr_p
+    Spec { cell: 0x0e7c2060, header: 0x0a3f42d8, code: 0x0a422b00, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "55e229c71562808f9f6291a25aac6b59c12430ee4a5622cdd1b9cab02431494d" },
+    // Agc::Toolkit::pix_clear_32_r_p
+    Spec { cell: 0x0e7c2068, header: 0x0a3f4430, code: 0x0a422c00, header_len: 0x158, code_len: 0xa0, stage: 1, digest: "00369b6399ed930251423fbb78e20fcdfbe9d51685096293ed6446dbd16d03ec" },
+    // Agc::Toolkit::pix_clear_fp16_abgr_p
+    Spec { cell: 0x0e7c2070, header: 0x0a3f4588, code: 0x0a422d00, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "28135d5aa98fb28fdde0cca78d68aa4d8124fd8bf760a4c159cba76ba95b247d" },
+    // Agc::Toolkit::pix_clear_sint16_abgr_p
+    Spec { cell: 0x0e7c2078, header: 0x0a3f46e0, code: 0x0a422e00, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "afcbfd480d3f193030f8fb8269916383b026e34a4fe7b39a1cd5faaf7ab4e3d5" },
+    // Agc::Toolkit::pix_clear_snorm16_abgr_p
+    Spec { cell: 0x0e7c2080, header: 0x0a3f4838, code: 0x0a422f00, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "6e02376c83bfc1cc68d205062622f5696c31f154b6fb5ccf5c8e7f59149d3c21" },
+    // Agc::Toolkit::pix_clear_uint16_abgr_p
+    Spec { cell: 0x0e7c2088, header: 0x0a3f4990, code: 0x0a423000, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "a3f9898e9fd57ed45e6a69184c3c74dd9abdd52e90f5d30d9370498e26e11aaa" },
+    // Agc::Toolkit::pix_clear_unorm16_abgr_p
+    Spec { cell: 0x0e7c2090, header: 0x0a3f4ae8, code: 0x0a423100, header_len: 0x158, code_len: 0xb0, stage: 1, digest: "c73996c81b189da6a625e46218c55926aad12fea03b6e9ca2cdb211d42fdeafe" },
+]

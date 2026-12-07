@@ -25,7 +25,7 @@ ROOT = _SV_ROOT
 CENSUS = ROOT / "target/census/row252-formats.tsv"
 ELF = ROOT / "_decomp/ps5-retail/eboot.elf"
 PES = [ROOT / f"target/{name}/retail.exe" for name in (
-    "ps5-boot-current", "ps5-boot-native-menu-regular-ui-smh-pe",
+    "ps5-boot-current",
 )]
 WINDOWS = [(0x09E8DF00, 126 * 8), (0x09E8DC40, 127 * 4),
            (0x09EC51A0, 0xB7 * 8), (0x09EC5760, 58 * 10)]

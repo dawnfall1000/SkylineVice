@@ -59,6 +59,7 @@ pub(crate) struct ProgramSpec {
     pub name: &'static str,
     pub workgroup: [u16; 3],
     pub lds_dwords: u32,
+    key: u64,
     header: u64,
     code: u64,
     side: usize,
@@ -74,6 +75,7 @@ pub(crate) const PROGRAMS: [ProgramSpec; 7] = [
         name: "ambient_map:CS_AmbientMapClassifyClear_2b2a5ce7_Wrapped",
         workgroup: [1, 1, 1],
         lds_dwords: 0,
+        key: 0x37d3_495d_625e_3146,
         header: 0x958a_f5d0_7bc6_00dd,
         code: 0x6dad_2950_9ecf_6f7b,
         side: 6,
@@ -84,6 +86,7 @@ pub(crate) const PROGRAMS: [ProgramSpec; 7] = [
         name: "ambient_map:CS_AmbientMapClassify16_32_b11cd4f9_Wrapped",
         workgroup: [8, 8, 1],
         lds_dwords: 0,
+        key: 0x4bf8_e9d0_b1ec_e4ad,
         header: 0xbf9a_11a0_c5ac_6895,
         code: 0xcf66_f985_2b0b_8d50,
         side: 3,
@@ -94,6 +97,7 @@ pub(crate) const PROGRAMS: [ProgramSpec; 7] = [
         name: "ambient_map:CS_AmbientMapClassify64_128_b11cd4f9_Wrapped",
         workgroup: [8, 8, 1],
         lds_dwords: 0,
+        key: 0x52cd_84a2_e3da_b3e2,
         header: 0xc930_1343_56f0_f40f,
         code: 0x3537_7bc8_7fb2_c27e,
         side: 3,
@@ -104,6 +108,7 @@ pub(crate) const PROGRAMS: [ProgramSpec; 7] = [
         name: "ambient_map:CS_AmbientMapSkyClassified16_5761c336_Wrapped",
         workgroup: [16, 4, 1],
         lds_dwords: 896,
+        key: 0xb2a5_cb0f_1e2c_c461,
         header: 0x178a_3a3e_bb05_c1c3,
         code: 0x9f63_9855_71a1_0280,
         side: 7,
@@ -114,6 +119,7 @@ pub(crate) const PROGRAMS: [ProgramSpec; 7] = [
         name: "ambient_map:CS_AmbientMapSkyClassified32_5761c336_Wrapped",
         workgroup: [32, 2, 1],
         lds_dwords: 896,
+        key: 0x75a9_e200_cae3_5bf1,
         header: 0xffbb_fdd8_b7c5_f2a7,
         code: 0x8f64_dc25_8adf_f3c3,
         side: 7,
@@ -124,6 +130,7 @@ pub(crate) const PROGRAMS: [ProgramSpec; 7] = [
         name: "ambient_map:CS_AmbientMapSkyClassified64_5761c336_Wrapped",
         workgroup: [64, 1, 1],
         lds_dwords: 896,
+        key: 0xa900_314a_e5c0_f9d1,
         header: 0xc6d2_6992_f566_ebce,
         code: 0xc8fd_2362_8c81_bfe6,
         side: 7,
@@ -134,6 +141,7 @@ pub(crate) const PROGRAMS: [ProgramSpec; 7] = [
         name: "ambient_map:CS_AmbientMapSkyClassified128_5761c336_Wrapped",
         workgroup: [128, 1, 1],
         lds_dwords: 896,
+        key: 0x1ffb_dc2e_972d_76cd,
         header: 0x47d4_3558_014a_3adc,
         code: 0xb5d8_2d8a_885e_6d92,
         side: 7,
@@ -200,7 +208,7 @@ pub(crate) fn resolve(readiness: &EffectReadiness) -> Result<ArmPrograms<'_>> {
         );
         let stage = readiness.stage(id).context("missing ambient_map stage")?;
         ensure!(
-            &bytes[stage.name.clone()] == spec.name.as_bytes(),
+            stage.key == spec.key && &bytes[stage.name.clone()] == spec.name.as_bytes(),
             "ambient_map pass {} is not {}",
             spec.pass,
             spec.name
@@ -1112,17 +1120,29 @@ fn lower_classify(program: &Classify, workgroup: [u16; 3]) -> Result<Vec<u32>> {
 // Pipelines and recording.
 
 /// One compute pipeline with `bindings` storage-buffer descriptors in set 0.
-pub(crate) struct ComputePipe {
+/// Device-owned immutable compute state. Each recording gets a separate set.
+pub(crate) struct ComputeExecutable {
     device: Device,
-    module: vk::ShaderModule,
     set_layout: vk::DescriptorSetLayout,
     pub layout: vk::PipelineLayout,
     pub pipeline: vk::Pipeline,
+    bindings: Box<[vk::DescriptorType]>,
+}
+
+pub(crate) struct ComputePipe {
+    executable: Arc<ComputeExecutable>,
     pool: vk::DescriptorPool,
     pub set: vk::DescriptorSet,
-    bindings: Box<[vk::DescriptorType]>,
     constants: Vec<Arc<sv_vkcore::vk_buffers::OwnedBuffer>>,
     classify_budget: Option<ClassifyBudget>,
+}
+
+impl std::ops::Deref for ComputePipe {
+    type Target = ComputeExecutable;
+
+    fn deref(&self) -> &Self::Target {
+        &self.executable
+    }
 }
 
 struct ClassifyBudget {
@@ -1152,68 +1172,28 @@ impl ComputePipe {
         bindings: &[vk::DescriptorType],
         constants: Vec<Arc<sv_vkcore::vk_buffers::OwnedBuffer>>,
     ) -> Result<Arc<Self>> {
+        let executable = unsafe { ComputeExecutable::new(device, spirv, bindings)? };
+        unsafe { Self::allocate(executable, constants) }
+    }
+
+    unsafe fn allocate(
+        executable: Arc<ComputeExecutable>,
+        constants: Vec<Arc<OwnedBuffer>>,
+    ) -> Result<Arc<Self>> {
         let mut pipe = Self {
-            device: device.clone(),
-            module: vk::ShaderModule::null(),
-            set_layout: vk::DescriptorSetLayout::null(),
-            layout: vk::PipelineLayout::null(),
-            pipeline: vk::Pipeline::null(),
+            executable,
             pool: vk::DescriptorPool::null(),
             set: vk::DescriptorSet::null(),
-            bindings: bindings.into(),
             constants,
             classify_budget: None,
         };
         unsafe {
-            pipe.module = device
-                .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(spirv), None)
-                .context("create ambient compute module")?;
-            let slots: Vec<_> = bindings
-                .iter()
-                .copied()
-                .enumerate()
-                .map(|(binding, ty)| {
-                    vk::DescriptorSetLayoutBinding::default()
-                        .binding(binding as u32)
-                        .descriptor_type(ty)
-                        .descriptor_count(1)
-                        .stage_flags(vk::ShaderStageFlags::COMPUTE)
-                })
-                .collect();
-            pipe.set_layout = device.create_descriptor_set_layout(
-                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&slots),
-                None,
-            )?;
-            let set_layouts = [pipe.set_layout];
-            pipe.layout = device.create_pipeline_layout(
-                &vk::PipelineLayoutCreateInfo::default().set_layouts(&set_layouts),
-                None,
-            )?;
-            let stage = vk::PipelineShaderStageCreateInfo::default()
-                .stage(vk::ShaderStageFlags::COMPUTE)
-                .module(pipe.module)
-                .name(c"main");
-            pipe.pipeline = device
-                .create_compute_pipelines(
-                    vk::PipelineCache::null(),
-                    &[vk::ComputePipelineCreateInfo::default()
-                        .stage(stage)
-                        .layout(pipe.layout)],
-                    None,
-                )
-                .map_err(|(made, e)| {
-                    for p in made {
-                        device.destroy_pipeline(p, None);
-                    }
-                    e
-                })
-                .context("create ambient compute pipeline")?[0];
             let mut sizes = Vec::new();
             for ty in [
                 vk::DescriptorType::STORAGE_BUFFER,
                 vk::DescriptorType::UNIFORM_BUFFER,
             ] {
-                let count = bindings.iter().filter(|&&b| b == ty).count() as u32;
+                let count = pipe.bindings.iter().filter(|&&b| b == ty).count() as u32;
                 if count != 0 {
                     sizes.push(
                         vk::DescriptorPoolSize::default()
@@ -1222,13 +1202,14 @@ impl ComputePipe {
                     );
                 }
             }
-            pipe.pool = device.create_descriptor_pool(
+            pipe.pool = pipe.device.create_descriptor_pool(
                 &vk::DescriptorPoolCreateInfo::default()
                     .max_sets(1)
                     .pool_sizes(&sizes),
                 None,
             )?;
-            pipe.set = device.allocate_descriptor_sets(
+            let set_layouts = [pipe.set_layout];
+            pipe.set = pipe.device.allocate_descriptor_sets(
                 &vk::DescriptorSetAllocateInfo::default()
                     .descriptor_pool(pipe.pool)
                     .set_layouts(&set_layouts),
@@ -1262,15 +1243,78 @@ impl ComputePipe {
     }
 }
 
+impl ComputeExecutable {
+    unsafe fn new(device: &Device, spirv: &[u32], bindings: &[vk::DescriptorType]) -> Result<Arc<Self>> {
+        let mut executable = Self {
+            device: device.clone(),
+            set_layout: vk::DescriptorSetLayout::null(),
+            layout: vk::PipelineLayout::null(),
+            pipeline: vk::Pipeline::null(),
+            bindings: bindings.into(),
+        };
+        unsafe {
+            let slots: Vec<_> = bindings
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(binding, ty)| {
+                    vk::DescriptorSetLayoutBinding::default()
+                        .binding(binding as u32)
+                        .descriptor_type(ty)
+                        .descriptor_count(1)
+                        .stage_flags(vk::ShaderStageFlags::COMPUTE)
+                })
+                .collect();
+            executable.set_layout = device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&slots),
+                None,
+            )?;
+            let set_layouts = [executable.set_layout];
+            executable.layout = device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&set_layouts),
+                None,
+            )?;
+            let module = device.create_shader_module(
+                &vk::ShaderModuleCreateInfo::default().code(spirv), None,
+            ).context("create ambient compute module")?;
+            let stage = vk::PipelineShaderStageCreateInfo::default()
+                .stage(vk::ShaderStageFlags::COMPUTE)
+                .module(module)
+                .name(c"main");
+            let result = device
+                .create_compute_pipelines(
+                    vk::PipelineCache::null(),
+                    &[vk::ComputePipelineCreateInfo::default()
+                        .stage(stage)
+                        .layout(executable.layout)],
+                    None,
+                );
+            device.destroy_shader_module(module, None);
+            executable.pipeline = result
+                .map_err(|(made, e)| {
+                    for p in made {
+                        device.destroy_pipeline(p, None);
+                    }
+                    e
+                })
+                .context("create ambient compute pipeline")?[0];
+        }
+        Ok(Arc::new(executable))
+    }
+}
+
 impl Drop for ComputePipe {
     fn drop(&mut self) {
+        unsafe { self.device.destroy_descriptor_pool(self.pool, None) }
+    }
+}
+
+impl Drop for ComputeExecutable {
+    fn drop(&mut self) {
         unsafe {
-            self.device.destroy_descriptor_pool(self.pool, None);
             self.device.destroy_pipeline(self.pipeline, None);
             self.device.destroy_pipeline_layout(self.layout, None);
-            self.device
-                .destroy_descriptor_set_layout(self.set_layout, None);
-            self.device.destroy_shader_module(self.module, None);
+            self.device.destroy_descriptor_set_layout(self.set_layout, None);
         }
     }
 }
@@ -1283,6 +1327,11 @@ pub(crate) unsafe fn classify_clear_pipe(
     device: &Device,
     programs: &ArmPrograms<'_>,
 ) -> Result<Arc<ComputePipe>> {
+    let executable = unsafe { compile_clear(device, programs)? };
+    unsafe { ComputePipe::allocate(executable, Vec::new()) }
+}
+
+unsafe fn compile_clear(device: &Device, programs: &ArmPrograms<'_>) -> Result<Arc<ComputeExecutable>> {
     let spec = PROGRAMS[CLASSIFY_CLEAR];
     let decoded = decode_classify_clear(programs.code[CLASSIFY_CLEAR])?;
     // Side record 6 binds D0B55D4 (args view) at SRT byte 0.
@@ -1291,7 +1340,7 @@ pub(crate) unsafe fn classify_clear_pipe(
         "ClassifyClear reads another SRT slot"
     );
     let spirv = lower_classify_clear(&decoded, spec.workgroup)?;
-    unsafe { ComputePipe::new(device, &spirv, 1) }
+    unsafe { ComputeExecutable::new(device, &spirv, &[vk::DescriptorType::STORAGE_BUFFER]) }
 }
 
 /// Live camera inputs for semantic 0x07487391, before command preparation.
@@ -1404,6 +1453,33 @@ pub(crate) unsafe fn classify_pipe(
         8 => 2,
         _ => bail!("not a Classify pass: {pass}"),
     };
+    let executable = unsafe { compile_classify(device, programs, index)? };
+    unsafe { bind_classify(executable, memory, pass, args, list, ambient, ambient_width, camera, table) }
+}
+
+unsafe fn compile_classify(device: &Device, programs: &ArmPrograms<'_>, index: usize) -> Result<Arc<ComputeExecutable>> {
+    let spec = PROGRAMS[index];
+    let decoded = decode_classify(programs.code[index], spec.pass)?;
+    let spirv = lower_classify(&decoded, spec.workgroup)?;
+    use vk::DescriptorType as T;
+    unsafe { ComputeExecutable::new(device, &spirv, &[
+        T::STORAGE_BUFFER, T::STORAGE_BUFFER, T::STORAGE_BUFFER,
+        T::UNIFORM_BUFFER, T::STORAGE_BUFFER,
+    ]) }
+}
+
+unsafe fn bind_classify(
+    executable: Arc<ComputeExecutable>,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    pass: u8,
+    args: vk::DescriptorBufferInfo,
+    list: vk::DescriptorBufferInfo,
+    ambient: Arc<OwnedBuffer>,
+    ambient_width: u32,
+    camera: ClassifyCameraOrigin,
+    table: ClassifyTableWords,
+) -> Result<Arc<ComputePipe>> {
+    let device = &executable.device;
     ensure!(
         camera.position.iter().all(|v| v.is_finite())
             && table.at_6d0.is_finite()
@@ -1427,8 +1503,6 @@ pub(crate) unsafe fn classify_pipe(
         groups: ambient_width / 16,
         max_indirect_x: tiles * if pass == 7 { 2 } else { 4 },
     };
-    let decoded = decode_classify(programs.code[index], pass as usize)?;
-    let spirv = lower_classify(&decoded, PROGRAMS[index].workgroup)?;
     let mut constants = Vec::new();
     for words in [camera.words(), table.words()] {
         let bytes = words
@@ -1460,21 +1534,7 @@ pub(crate) unsafe fn classify_pipe(
         info(&constants[1], 8),
     ];
     constants.push(ambient);
-    use vk::DescriptorType as T;
-    let mut pipe = unsafe {
-        ComputePipe::new_bound(
-            device,
-            &spirv,
-            &[
-                T::STORAGE_BUFFER,
-                T::STORAGE_BUFFER,
-                T::STORAGE_BUFFER,
-                T::UNIFORM_BUFFER,
-                T::STORAGE_BUFFER,
-            ],
-            constants,
-        )?
-    };
+    let mut pipe = unsafe { ComputePipe::allocate(executable, constants)? };
     Arc::get_mut(&mut pipe)
         .context("new Classify pipe unexpectedly shared")?
         .classify_budget = Some(budget);
@@ -1621,12 +1681,24 @@ pub(crate) unsafe fn sky_dispatch(
     constants: &SkyConstants,
     images: SkyImages,
 ) -> Result<Arc<SkyDispatch>> {
+    let executable = unsafe { sky::SkyExecutable::new(device, spec, code, LowerOptions::default(), false)? };
+    unsafe { bind_sky(device, memory, executable, list, constants, images) }
+}
+
+unsafe fn bind_sky(
+    device: &Device,
+    memory: &vk::PhysicalDeviceMemoryProperties,
+    executable: Arc<sky::SkyExecutable>,
+    list: vk::DescriptorBufferInfo,
+    constants: &SkyConstants,
+    images: SkyImages,
+) -> Result<Arc<SkyDispatch>> {
     ensure!(
         constants.camera.words().iter().all(|w| f32::from_bits(*w).is_finite())
             && constants.ambient.handle() != vk::Buffer::null(),
         "invalid SkyClassified constants"
     );
-    let pipe = unsafe { SkyPipe::new(device, spec, code, LowerOptions::default(), false)? };
+    let pipe = unsafe { SkyPipe::allocate(executable)? };
     let mut buffers = vec![constants.ambient.clone()];
     let mut keep = images.keep;
     keep.push(constants.luminance.1.clone());
@@ -1945,6 +2017,22 @@ pub(crate) unsafe fn record_arm_into(
     let [Some(first), Some(second)] = &arm.classified else {
         bail!("ambient SkyClassified owners missing");
     };
+    use crate::startup_menu_emitters::DirectCompute;
+    fn direct(pipe: &ComputePipe, limits: [u32; 3]) -> DirectCompute<'_> {
+        DirectCompute {
+            pipeline: pipe.pipeline,
+            layout: pipe.layout,
+            sets: std::slice::from_ref(&pipe.set),
+            push: &[],
+            limits,
+        }
+    }
+    let clear_dispatch = direct(clear, arm.group_limits);
+    let classify_dispatch = direct(classify, arm.group_limits);
+    let clear_grid = [1, 1, 1];
+    let classify_grid = [arm.classify_groups, arm.classify_groups, 1];
+    clear_dispatch.validate(cb, clear_grid)?;
+    classify_dispatch.validate(cb, classify_grid)?;
     retain(clear.clone())?;
     retain(classify.clone())?;
     retain(first.clone())?;
@@ -1962,11 +2050,9 @@ pub(crate) unsafe fn record_arm_into(
 
     unsafe {
         fence(before);
-        clear.bind(device, cb);
-        device.cmd_dispatch(cb, 1, 1, 1);
+        clear_dispatch.encode(device, cb, clear_grid);
         fence(after_clear);
-        classify.bind(device, cb);
-        device.cmd_dispatch(cb, arm.classify_groups, arm.classify_groups, 1);
+        classify_dispatch.encode(device, cb, classify_grid);
         fence(after_classify);
         first.bind(device, cb);
         device.cmd_dispatch_indirect(cb, arm.args.buffer, arm.args.offset);
@@ -2056,26 +2142,24 @@ pub(crate) unsafe fn arm_shape(image: usize) -> Result<ArmShape> {
 // ---------------------------------------------------------------------------
 // Arm entry.
 
-/// Prepared state from the integrator: verified programs for this catalog.
-struct Prepared {
-    readiness: Arc<EffectReadiness>,
-}
-static PREPARED: Mutex<Option<Prepared>> = Mutex::new(None);
+#[path = "startup_ambient_prebuild.rs"]
+mod prebuild;
+pub(crate) use prebuild::{prepare, retire_device};
 
-/// Integration: call once the full effect database is resident. Refuses an
-/// unrecognized mounted `ambient_map` so the arm stays stock-only.
-pub(crate) fn prepare(readiness: Arc<EffectReadiness>) -> Result<()> {
-    resolve(&readiness)?;
-    *PREPARED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Prepared { readiness });
-    Ok(())
-}
-
-pub(crate) fn retire_device() -> bool {
-    PREPARED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-        .is_some()
+/// Early tile-list descriptor bookkeeping. The replacement arm acquires the
+/// actual generation and records its storage dependency; this stock region
+/// would otherwise try to use a console access identifier for the same view.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_ambient_list_root_access(image: usize) -> u32 {
+    if image == 0 { return STOP; }
+    match grid::direct_binding(image, false) {
+        Ok(None) => STOCK,
+        Ok(Some(_)) => NATIVE,
+        Err(e) => {
+            eprintln!("SkylineVice ambient list access: {e:#}");
+            STOP
+        }
+    }
 }
 
 /// Early stock `+8` dereference is safe only when the args alias is stock.
@@ -2309,15 +2393,6 @@ unsafe fn arm_inputs(image: usize, tls: usize) -> Result<ArmInputs> {
 #[cfg(not(test))]
 unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
     use crate::startup_reader_chokes::{self as chokes, ImageUse, NativeBinding};
-    let readiness = PREPARED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .context("ambient_map programs were not prepared")?
-        .readiness
-        .clone();
-    let programs = resolve(&readiness)?;
-    let sky_programs = sky::resolve_sky(&readiness)?;
     let list = grid::direct_binding(image, false)?
         .context("native list alias D0B5538 is not published")?;
     let root =
@@ -2404,7 +2479,8 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
         group_limits: [u32; 3],
     }
     let built = sv_vkcore::vk_device::with_startup_device(|instance, physical, device| {
-        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        let bank = prebuild::lookup(image, device)?;
+    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
         let mut a8 = unsafe {
             OwnedBuffer::allocate(
@@ -2417,13 +2493,12 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
         };
         unsafe { a8.write_full(&inputs.payload)? };
         let a8 = Arc::new(a8);
-        let clear = unsafe { classify_clear_pipe(device, &programs)? };
+        let clear = unsafe { ComputePipe::allocate(Arc::clone(&bank.clear), Vec::new())? };
         unsafe { clear.write(&[args.descriptor()])? };
         let classify = unsafe {
-            classify_pipe(
-                device,
+            bind_classify(
+                Arc::clone(&bank.classify[shape.classifier as usize]),
                 &memory,
-                &programs,
                 shape.passes[1],
                 args.descriptor(),
                 list.descriptor(),
@@ -2461,16 +2536,12 @@ unsafe fn native_arm(image: usize, tls: usize) -> Result<()> {
         )?;
         let make = |index: usize| -> Result<Arc<dyn SkyClassified>> {
             let pass = shape.passes[2 + index];
-            let spec = SKY_SPECS
-                .iter()
-                .find(|s| s.pass == usize::from(pass))
-                .with_context(|| format!("no SkyClassified lowering for pass {pass}"))?;
+            let executable = bank.sky_pass(pass)?;
             let dispatch = unsafe {
-                sky_dispatch(
+                bind_sky(
                     device,
                     &memory,
-                    spec,
-                    sky_programs.code[usize::from(pass) - 10],
+                    executable,
                     root.descriptor(),
                     &SkyConstants {
                         camera: inputs.camera,
@@ -2557,8 +2628,8 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_grid_arm(
     if !native_cells(image) {
         return STOCK;
     }
-    // Native grid cells leave the guest publications null: the stock arm
-    // would bind and access null views, so it may never run here.
+    // The native roots do not carry console descriptors. The stock arm may
+    // not run for them even when their CPU shell publications are non-null.
     match std::panic::catch_unwind(|| unsafe { native_arm(image, tls) }) {
         Ok(Ok(())) => NATIVE,
         Ok(Err(e)) => {

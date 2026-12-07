@@ -298,12 +298,20 @@ fn rows<'a>(text: &'a str, header: &[&str]) -> Result<Vec<Vec<&'a str>>, String>
 
 impl Ps5Table {
     pub fn embedded() -> Self {
-        Self::parse(
+        let mut table = Self::parse(
             include_str!("startup_quality_knobs_ps5.tsv"),
             include_str!("startup_quality_knobs_ps5_sites.tsv"),
             include_str!("startup_quality_knobs_pro.tsv"),
         )
-        .expect("embedded PS5 knob tables are well formed")
+        .expect("embedded PS5 knob tables are well formed");
+        for row in rows(include_str!("overlay/quality-knobs-overlay.tsv"), &["key", "pro_value"])
+            .expect("embedded graphics census is well formed")
+        {
+            if let Some(value) = leading_number(row[1]) {
+                table.pro.insert(row[0].to_owned(), value);
+            }
+        }
+        table
     }
 
     pub fn parse(knobs: &str, sites: &str, pro: &str) -> Result<Self, String> {
@@ -473,10 +481,8 @@ impl QualitySettings {
         let base = ps5.base_value(knob);
         let value = match self.profile {
             Profile::Console(Tier::Base) => base,
-            // Pro tier: the Trinity census value when verified; until then Ultra (max quality).
-            Profile::Console(Tier::Pro) => {
-                ps5.pro.get(knob.key).copied().or_else(|| knob.preset_value(3)).unwrap_or(base)
-            }
+            // Never substitute Scarlett Ultra for a missing Trinity value.
+            Profile::Console(Tier::Pro) => ps5.pro.get(knob.key).copied().unwrap_or(base),
             Profile::Custom => self.custom.get(knob.key).copied().unwrap_or(base),
             p => p.preset_index().and_then(|i| knob.preset_value(i)).unwrap_or(base),
         };
@@ -846,17 +852,24 @@ impl SettingsObject for RawObject {
 /// console overrides ran. Bounds-checked; one write outside the object fails the whole call with
 /// nothing written.
 pub fn write_initial(object: &mut dyn SettingsObject, plan: &Plan) -> Result<u32, String> {
-    for w in plan.initial() {
-        if w.offset as usize + usize::from(w.size) > object.len() {
-            return Err(format!("{} +{:#x} outside the settings object", w.key, w.offset));
+    validate_writes(object, &plan.writes)?;
+    Ok(write_batch(object, &plan.writes))
+}
+
+fn validate_writes(object: &dyn SettingsObject, writes: &[Write]) -> Result<(), String> {
+    for w in writes {
+        if !matches!(w.size, 1 | 4) || w.offset as usize + usize::from(w.size) > object.len() {
+            return Err(format!("{} +{:#x}: invalid settings write size {}", w.key, w.offset, w.size));
         }
     }
-    let mut written = 0;
-    for w in plan.initial() {
+    Ok(())
+}
+
+fn write_batch(object: &mut dyn SettingsObject, writes: &[Write]) -> u32 {
+    for w in writes {
         object.write(w.offset, &w.bytes[..usize::from(w.size)]);
-        written += 1;
     }
-    Ok(written)
+    writes.len() as u32
 }
 
 /// Installer-free initial-values tranche: the (key, offset, console bytes) of every PS5-verified
@@ -903,9 +916,15 @@ pub fn drain_live(object: &mut dyn SettingsObject, apply: &mut dyn MasterApply) 
     if engine != Some(std::thread::current().id()) {
         return Ok(0);
     }
-    let Some(writes) = PENDING.lock().map_err(|e| e.to_string())?.take() else { return Ok(0) };
-    let plan = Plan { writes, ..Plan::default() };
-    let n = write_initial(object, &plan)?;
+    let writes = {
+        let mut pending = PENDING.lock().map_err(|e| e.to_string())?;
+        let Some(writes) = pending.as_deref() else { return Ok(0) };
+        validate_writes(object, writes)?;
+        std::mem::take(&mut *pending).unwrap_or_default()
+    };
+    // The host must supply a staged settings object, not the current app snapshot:
+    // the stock apply computes diffs against that snapshot and owns publication.
+    let n = write_batch(object, &writes);
     apply.apply(false)?;
     Ok(n)
 }
@@ -1335,12 +1354,12 @@ mod tests {
     }
 
     #[test]
-    fn pro_tier_uses_census_values_then_ultra() {
+    fn pro_tier_uses_census_values_without_ultra_fallback() {
         let mut ps5 = synthetic_table();
         let mut s = QualitySettings::default();
         s.set_profile(Profile::Console(Tier::Pro));
         let bvh = knob("advancedGraphics.bvhQuality").unwrap();
-        assert_eq!(s.effective(bvh, &ps5), 3.0); // Ultra fallback until the Trinity census lands
+        assert_eq!(s.effective(bvh, &ps5), ps5.base_value(bvh));
         ps5.pro.insert(bvh.key.into(), 2.0);
         assert_eq!(s.effective(bvh, &ps5), 2.0);
     }
@@ -1401,7 +1420,7 @@ mod tests {
                      graphics.hairQuality\t0x5C\tenum32\t0 (ctor retained by checked override)\t0x03F73560\t\t\tverified\tx\n\
                      graphics.particleQuality\t0x6C\tenum32\t1080\t0x08D37CC0\t\t\tverified\ty\n\
                      graphics.textureQuality\t0x80\tenum32\t0\t\t\t\tinferred\tz\n";
-        let sites = "site\telf_va\tbytes\tstatus\tevidence\nsettings_vtable\t0x0A91D248\t\tverified\tt\nsettings_apply_master\t\t\tunverified\tt\n";
+        let sites = "site\telf_va\tbytes\tstatus\tevidence\nsettings_vtable\t0x0A91D248\t\tverified\tt\nsettings_apply_master\t0x03F73560\t554889e5\tunverified\tt\n";
         let pro = "knob\tpro_value\tstatus\tevidence\nadvancedGraphics.bvhQuality\t2\tverified\tt\nx\t1\tunverified\tt\n";
         let t = Ps5Table::parse(knobs, sites, pro).unwrap();
         let hair = knob("graphics.hairQuality").unwrap();
@@ -1467,6 +1486,11 @@ mod tests {
         assert!(live > 0);
         *ENGINE_THREAD.lock().unwrap() = Some(std::thread::current().id());
         publish_live(&p);
+        let mut small = Buffer(vec![0; 1]);
+        let mut not_applied = Apply(0);
+        assert!(drain_live(&mut small, &mut not_applied).is_err());
+        assert_eq!(not_applied.0, 0);
+        assert_eq!(small.0, vec![0]);
         let len = 0x20 + 4 * KNOBS.len() + 8;
         // Another thread must not drain and must not consume the queue.
         let other = std::thread::spawn(move || {

@@ -12,6 +12,17 @@
 //!   authored-index split: native success and native allocation failure both
 //!   return RAX=0 to 02C169AC; native ownership tells them apart.
 //!
+//! Vertex layout comes from the engine's own one-element declaration, passed
+//! by the bridge as the element dword (ELF 02C17FC0 encoding: semantic bits
+//! 0..6, engine format code bits 7..12, offset bits 13..19, stream bits 20..23)
+//! and the declaration's stride word. Generated meshes use the inline
+//! declaration stored at 02C18D7F/02C18D86 (element 0x500: format 0x0A, four
+//! halves written by 02C1A71D `vcvtps2ph`, stride word 8); the authored mesh
+//! uses 02C168B9 (element 0x300: format 0x06, three floats, stride 12). The
+//! format maps through `vk_formats::engine_format_to_vk`, whose 09E8DC40
+//! stride table the title itself uses for the stride word. The r34-witness-b
+//! boot refused ordinal 0 at the old fixed stride-12 guard (EDX was 8).
+//!
 //! Each upload copies exactly the title's CPU bytes into a host-visible staging
 //! buffer, then records `vkCmdCopyBuffer` into a device-local
 //! `VERTEX_BUFFER | TRANSFER_DST` buffer followed by a COPY -> VERTEX_ATTRIBUTE
@@ -32,7 +43,6 @@ use ash::{
 use std::{collections::BTreeMap, sync::Arc};
 
 const PE_SHIFT: usize = 0x10000;
-const STRIDE: u32 = 12;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const STOCK_NULL: u32 = 2;
@@ -62,6 +72,62 @@ static FAIL_NEXT_UPLOAD: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 struct Recipe {
     /// `(n, d)` passed to builder 02C18CD0, or `None` for the authored mesh.
     shape: Option<(u32, u32)>,
+}
+
+/// Engine format codes the stock declarations carry (see module docs).
+const GENERATED_FORMAT: u8 = 0x0a;
+const AUTHORED_FORMAT: u8 = 0x06;
+
+/// One decoded vertex-declaration element (ELF 02C17FC0 layout).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct VertexElement {
+    pub(crate) semantic: u32,
+    pub(crate) format: u8,
+    pub(crate) offset: u32,
+    pub(crate) stream: u32,
+}
+
+impl VertexElement {
+    fn decode(element: u32) -> Self {
+        Self {
+            semantic: element & 0x7f,
+            format: ((element >> 7) & 0x3f) as u8,
+            offset: (element >> 13) & 0x7f,
+            stream: (element >> 20) & 0xf,
+        }
+    }
+}
+
+/// Vulkan vertex input for one row 181 mesh, derived from the declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct VertexLayout {
+    pub(crate) format: vk::Format,
+    pub(crate) stride: u32,
+}
+
+/// Validate the engine declaration for `ordinal` and map it to Vulkan.
+fn vertex_layout(ordinal: u32, element: u32, stride: u32) -> Result<VertexLayout> {
+    let decoded = VertexElement::decode(element);
+    let expected = if ordinal == AUTHORED { AUTHORED_FORMAT } else { GENERATED_FORMAT };
+    ensure!(
+        decoded.semantic == 0 && decoded.offset == 0 && decoded.stream == 0 && element >> 24 == 0,
+        "row 181 vertex {ordinal} declaration element {element:#x} is not a lone position at offset 0 ({decoded:?})"
+    );
+    ensure!(
+        decoded.format == expected,
+        "row 181 vertex {ordinal} declaration format {:#x} != stock {expected:#x} (element {element:#x})",
+        decoded.format
+    );
+    let mapped = crate::vk_formats::engine_format_to_vk(decoded.format, 0).with_context(|| {
+        format!("row 181 vertex {ordinal} declaration format {:#x} has no Vulkan mapping", decoded.format)
+    })?;
+    ensure!(
+        mapped.bytes_per_block == stride,
+        "row 181 vertex {ordinal} declaration stride word {stride} != {} bytes of {:?}",
+        mapped.bytes_per_block,
+        mapped.format
+    );
+    Ok(VertexLayout { format: mapped.format, stride })
 }
 
 const RECIPES: [Recipe; 10] = [
@@ -121,6 +187,7 @@ fn record_address(image: usize, ordinal: u32) -> usize {
 
 struct Publication {
     buffer: Arc<OwnedBuffer>,
+    layout: VertexLayout,
     /// Real guest CPU shell for generated ordinals; zero for authored.
     shell: usize,
     count: u32,
@@ -419,6 +486,8 @@ pub(crate) struct Row181VertexLease {
     buffer: Arc<OwnedBuffer>,
     pub(crate) vertex_count: u32,
     pub(crate) stride: u32,
+    /// Attribute 0 format from the engine declaration (offset 0, binding 0).
+    pub(crate) format: vk::Format,
     /// Private upload timeline value; the upload's barrier already orders the
     /// copy before later vertex input on the same queue.
     pub(crate) upload_value: u64,
@@ -426,9 +495,18 @@ pub(crate) struct Row181VertexLease {
 
 #[allow(dead_code)] // Used by the native draw consumer once 0120E20C is lowered.
 impl Row181VertexLease {
-    /// Bind at offset zero with a 12-byte binding stride.
+    /// Bind at offset zero with `stride` as the binding stride.
     pub(crate) fn buffer(&self) -> vk::Buffer {
         self.buffer.handle()
+    }
+
+    pub(crate) fn slice(&self) -> crate::startup_reader_draws::BufferSlice {
+        crate::startup_reader_draws::BufferSlice {
+            buffer: self.buffer(),
+            offset: 0,
+            range: u64::from(self.vertex_count) * u64::from(self.stride),
+            lease: self.buffer.clone(),
+        }
     }
 
     /// Keep the backing alive through abort or submission fence completion.
@@ -452,7 +530,8 @@ pub(crate) fn row181_vertices(image: usize, ordinal: u32) -> Result<Option<Row18
             .map(|root| Row181VertexLease {
                 buffer: Arc::clone(&root.buffer),
                 vertex_count: root.count,
-                stride: STRIDE,
+                stride: root.layout.stride,
+                format: root.layout.format,
                 upload_value: root.upload_value,
             }))
     })?
@@ -478,8 +557,9 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 /// `R8 == RBX+0x1F0`; `shell` is the real CPU shell. Authored (ordinal 9, ELF
 /// 02C169A7): `shell` is zero and the bridge checked EDX/R8D/R9D and the source
 /// descriptor. `source` is borrowed for `byte_len` bytes for this call only.
-/// Returns 0 replay stock, 1 native publication, 2 native allocation failure
-/// (no publication), 3 trap.
+/// `stride` is the declaration's stride word and `element` its single
+/// element dword. Returns 0 replay stock, 1 native publication, 2 native
+/// allocation failure (no publication), 3 trap.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_prepare_row181_vertices(
     image: usize,
@@ -489,13 +569,16 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_vertices(
     count: u32,
     stride: u32,
     byte_len: u64,
+    element: u32,
 ) -> u32 {
     effect_bridge_result("row 181 vertex upload", || {
         let recipe = Recipe::get(ordinal)?;
         ensure!(image != 0, "missing row 181 title image");
+        let layout = vertex_layout(ordinal, element, stride)?;
         ensure!(
-            count == recipe.count() && stride == STRIDE && byte_len == u64::from(count) * u64::from(STRIDE),
-            "row 181 vertex {ordinal} shape changed: count {count}, stride {stride}, bytes {byte_len}"
+            count == recipe.count() && byte_len == u64::from(count) * u64::from(stride),
+            "row 181 vertex {ordinal} shape changed: count {count} (stock {}), stride {stride}, bytes {byte_len}",
+            recipe.count()
         );
         let len = byte_len as usize;
         ensure!(
@@ -545,13 +628,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_vertices(
                 return Ok(STOCK_NULL);
             };
             let handle = buffer.handle().as_raw();
-            let publication = Publication { buffer: Arc::new(buffer), shell, count, upload_value, retired: false };
+            let publication =
+                Publication { buffer: Arc::new(buffer), layout, shell, count, upload_value, retired: false };
             if let Some(previous) = owners.roots.insert(key, publication) {
                 owners.superseded.push(previous.buffer);
             }
             eprintln!(
                 "SkylineVice row 181 vertex {ordinal} image {image:#x}: published device-local VkBuffer={handle:#x} \
-                 shell={shell:#x} {count}x{stride} upload timeline {upload_value}, FNV1a {hash:016x}"
+                 shell={shell:#x} {count}x{stride} {:?} upload timeline {upload_value}, FNV1a {hash:016x}",
+                layout.format
             );
             Ok(NATIVE)
         })?
@@ -560,9 +645,67 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row181_vertices(
     .unwrap_or(TRAP)
 }
 
-/// Guard before the old `record+8` dereference at ELF 0120E17A. The bridge
-/// calls this only for records inside 0B423800..0B4238F0. Nonzero fences the
-/// legacy draw path, including after native retirement.
+/// Bridge guard names, indexed by the ids in attach_ps5_row181_vertices.py.
+const REFUSALS: [(&str, &str); 17] = [
+    ("unknown", ""),
+    ("record", "[RBX+0x30] == record of the matched caller return"),
+    ("parent_return", "02C17060 frame return 02F34C07"),
+    ("row_return", "02F34B00 frame return 0699BF1E (row 181 mode 2)"),
+    ("declaration_elements", "declaration element count word == 1"),
+    ("mode", "ECX == 0"),
+    ("flags", "R9D == 1"),
+    ("stack_word", "pushed stack word == 0"),
+    ("shell", "saved RDI == R14 (fresh CPU shell)"),
+    ("descriptor", "source descriptor == RBX+0x1F0 (authored: RBX+0x18)"),
+    ("descriptor_10", "descriptor +0x10 == 0"),
+    ("descriptor_18", "descriptor +0x18 == 0"),
+    ("host", "prepare status 0, 1 or 2 (host reason logged above)"),
+    ("count", "EDI == 20 authored vertices"),
+    ("edx", "EDX == 0"),
+    ("r8d", "R8D == 1"),
+    ("r9d", "R9D == 0"),
+];
+
+/// Typed log for a failed row 181 vertex bridge guard; the bridge executes
+/// its UD2 after this returns. `cut` 1 = generated (02C19A2D), 2 = authored
+/// (02C169A7); `value` is the observed operand.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_refuse_row181_vertices(image: usize, cut: u32, guard: u32, value: u64) {
+    let site = match cut {
+        1 => "generated mesh bridge 02C19A2D",
+        2 => "authored mesh bridge 02C169A7",
+        _ => "unknown row 181 vertex bridge",
+    };
+    let (name, expected) = REFUSALS.get(guard as usize).copied().unwrap_or(REFUSALS[0]);
+    eprintln!(
+        "SkylineVice row 181 vertex {site} refused (image {image:#x}): guard {guard} {name} observed {value:#x}, expected {expected}"
+    );
+}
+
+/// Resolve native record 0 by its stock CPU shell identity, without reading
+/// the zeroed console fields. A retired shell must never replay stock.
+pub(crate) fn draw_stream_zero(image: usize, shell: usize) -> Result<Option<Row181VertexLease>> {
+    if shell == 0 {
+        return Ok(None);
+    }
+    Ok(with_startup_row181_vertices(|_, _, _, _, owners| {
+        let Some(root) = owners.roots.get(&(image, 0)).filter(|r| r.shell == shell) else {
+            return Ok(None);
+        };
+        ensure!(!root.retired, "draw uses the retired row 181 vertex record 0 shell {shell:#x}");
+        Ok(Some(Row181VertexLease {
+            buffer: root.buffer.clone(),
+            vertex_count: root.count,
+            stride: root.layout.stride,
+            format: root.layout.format,
+            upload_value: root.upload_value,
+        }))
+    })?.flatten())
+}
+
+/// First reader at 0120E17A. 0 replays the original dereference; 1/3 stop;
+/// 0x10000 | stride keeps the CPU shell and rejoins before stock stream stores.
+/// The bridge only admits record 0, the generated mesh read by 02609760.
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row181_vertices_status(
     image: usize,
@@ -579,6 +722,12 @@ pub extern "sysv64" fn skylinevice_row181_vertices_status(
             "unaligned row 181 vertex record {record:#x}"
         );
         let ordinal = (offset / RECORD_STRIDE) as u32;
+        if ordinal == 0 {
+            if let Some(lease) = draw_stream_zero(image, shell)? {
+                ensure!((1..=0xfff).contains(&lease.stride), "invalid native vertex stride");
+                return Ok(0x10000 | lease.stride);
+            }
+        }
         Ok(with_startup_row181_vertices(|_, _, _, _, owners| {
             Ok(match owners.roots.get(&(image, ordinal)) {
                 None => STOCK,
@@ -670,6 +819,30 @@ pub extern "sysv64" fn skylinevice_reset_row181_vertices(image: usize) -> u32 {
 mod tests {
     use super::*;
     use std::sync::atomic::Ordering;
+
+    const GENERATED_ELEMENT: u32 = 0x500;
+    const AUTHORED_ELEMENT: u32 = 0x300;
+    const STRIDE: u32 = 8;
+    const AUTHORED_STRIDE: u32 = 12;
+
+    #[test]
+    fn declarations_map_through_vk_formats() {
+        assert_eq!(
+            vertex_layout(0, GENERATED_ELEMENT, 8).unwrap(),
+            VertexLayout { format: vk::Format::R16G16B16A16_SFLOAT, stride: 8 }
+        );
+        assert_eq!(
+            vertex_layout(AUTHORED, AUTHORED_ELEMENT, 12).unwrap(),
+            VertexLayout { format: vk::Format::R32G32B32_SFLOAT, stride: 12 }
+        );
+        // The r34-witness-b refusal: stride word 8 is right for 0x500.
+        assert!(vertex_layout(0, GENERATED_ELEMENT, 12).is_err());
+        assert!(vertex_layout(0, AUTHORED_ELEMENT, 12).is_err());
+        assert!(vertex_layout(AUTHORED, GENERATED_ELEMENT, 8).is_err());
+        assert!(vertex_layout(0, GENERATED_ELEMENT | 1 << 13, 8).is_err());
+        assert!(vertex_layout(0, GENERATED_ELEMENT | 1 << 20, 8).is_err());
+        assert!(vertex_layout(0, GENERATED_ELEMENT | 1, 8).is_err());
+    }
 
     #[test]
     fn counts_match_handoff_table() {
@@ -804,10 +977,12 @@ mod tests {
                         count,
                         stride,
                         len,
+                        GENERATED_ELEMENT,
                     )
                 };
                 assert_eq!(prepare(count + 4, STRIDE, len + 48), TRAP);
                 assert_eq!(prepare(count, 16, u64::from(count * 16)), TRAP);
+                assert_eq!(prepare(count, 12, u64::from(count * 12)), TRAP);
                 assert_eq!(prepare(count, STRIDE, len - 1), TRAP);
                 if ordinal == 3 {
                     FAIL_NEXT_UPLOAD.store(true, Ordering::SeqCst);
@@ -829,6 +1004,7 @@ mod tests {
                 assert_eq!(prepare(count, STRIDE, len), TRAP);
                 let lease = row181_vertices(image, ordinal)?.context("missing lease")?;
                 assert_eq!((lease.vertex_count, lease.stride), (count, STRIDE));
+                assert_eq!(lease.format, vk::Format::R16G16B16A16_SFLOAT);
                 assert_eq!(readback(&lease)?, source, "ordinal {ordinal}");
                 assert_eq!(
                     skylinevice_row181_vertices_status(
@@ -847,7 +1023,7 @@ mod tests {
             dirty[3] = 1;
             let record = record_address(other_image, 0);
             ((record) as *mut u32).write_unaligned(288);
-            let bytes = vec![0u8; 288 * 12];
+            let bytes = vec![0u8; 288 * 8];
             assert_eq!(
                 skylinevice_prepare_row181_vertices(
                     other_image,
@@ -855,8 +1031,9 @@ mod tests {
                     dirty.as_ptr().addr(),
                     bytes.as_ptr(),
                     288,
-                    12,
-                    3456
+                    8,
+                    2304,
+                    GENERATED_ELEMENT
                 ),
                 TRAP
             );
@@ -872,8 +1049,9 @@ mod tests {
                     0,
                     payload.as_ptr(),
                     20,
-                    12,
-                    240
+                    AUTHORED_STRIDE,
+                    240,
+                    AUTHORED_ELEMENT
                 ),
                 TRAP
             );
@@ -885,8 +1063,9 @@ mod tests {
                     0x1000,
                     payload.as_ptr(),
                     20,
-                    12,
-                    240
+                    AUTHORED_STRIDE,
+                    240,
+                    AUTHORED_ELEMENT
                 ),
                 TRAP
             );
@@ -897,12 +1076,14 @@ mod tests {
                     0,
                     payload.as_ptr(),
                     20,
-                    12,
-                    240
+                    AUTHORED_STRIDE,
+                    240,
+                    AUTHORED_ELEMENT
                 ),
                 NATIVE
             );
             let lease = row181_vertices(image, AUTHORED)?.context("missing authored lease")?;
+            assert_eq!((lease.stride, lease.format), (AUTHORED_STRIDE, vk::Format::R32G32B32_SFLOAT));
             assert_eq!(readback(&lease)?, payload);
             // Copies are complete, so the private timeline retires staging.
             with_startup_row181_vertices(|_, _, _, _, owners| {
@@ -951,7 +1132,7 @@ mod tests {
             // A retired root can be republished; its old backing is superseded.
             set_record(0, 288, 0);
             let fresh = [vtable, 0, 0, 0, 0, 0, 0, 0];
-            let bytes = vec![7u8; 288 * 12];
+            let bytes = vec![7u8; 288 * 8];
             assert_eq!(
                 skylinevice_prepare_row181_vertices(
                     image,
@@ -959,8 +1140,9 @@ mod tests {
                     fresh.as_ptr().addr(),
                     bytes.as_ptr(),
                     288,
-                    12,
-                    3456
+                    8,
+                    2304,
+                    GENERATED_ELEMENT
                 ),
                 NATIVE
             );

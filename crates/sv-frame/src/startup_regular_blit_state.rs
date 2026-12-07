@@ -99,6 +99,7 @@ impl UiRetailBlend {
 
 /// Selected logical raster key passed to 0x02f35760. Accept the two verified
 /// filled presets with unclamped depth, zero bias and first provoking vertex.
+#[derive(Clone, Copy)]
 pub struct UiRetailRaster(pub [u8; 16]);
 
 impl UiRetailRaster {

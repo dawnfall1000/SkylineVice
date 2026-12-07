@@ -29,11 +29,12 @@ RESTORE_POP = b"skylinevice_ordered_ui_restore_pop"
 RESTORE_POSITION = b"skylinevice_ordered_ui_restore_position"
 RESTORE_DRAW = b"skylinevice_ordered_ui_restore_draw"
 RESTORE_EXPORTS = (ACQUIRE, TEMP_BEGIN, RESTORE_POP, RESTORE_POSITION, RESTORE_DRAW)
-EXPORTS = (BEGIN, GATE, END) + RESTORE_EXPORTS
+CHILD_VIEWPORT = b"skylinevice_ordered_sf_child_viewport"
 # === package 12b: composite/fallback null-context owner (attach_ps5_ui_composite.py) ===
 from installers.ui.attach_ps5_ui_composite import (  # noqa: E402
     EXPORTS as COMPOSITE_EXPORTS, OWNED as COMPOSITE_OWNED, install_ui_composite)
-EXPORTS = EXPORTS + COMPOSITE_EXPORTS
+BASE_EXPORTS = (BEGIN, GATE, END) + RESTORE_EXPORTS + COMPOSITE_EXPORTS
+EXPORTS = BASE_EXPORTS + (CHILD_VIEWPORT,)
 # === end package 12b ===
 
 CALLER_RETURN = 0x018E4B82
@@ -215,7 +216,7 @@ def _exact_call(t, callee, *, ring_prologue=False):
     t.rel("488d05", t.site + 5)
     t.emit("48870424")
     if ring_prologue:
-        t.emit(RING_PROLOGUE)  # bypass only the independent public-entry guard
+        t.emit(RING_PROLOGUE)  # incumbent public entry independently byte-checks this window
         callee += len(bytes.fromhex(RING_PROLOGUE))
     t.rel("e9", callee + SHIFT)
 
@@ -245,6 +246,9 @@ def build_gate(base, row, gate_iat, *, live_ring=False):
         if kind == RING and live_ring:
             t.emit("83f803")
             t.rel("0f84", "native_ring")
+        if kind == TARGET and live_ring:
+            t.emit("83f804")                # r59: end of a native child begin
+            t.rel("0f84", "native_end")
         t.emit("83f801")
         t.rel("0f85", "reject")
         t.restore()
@@ -255,6 +259,11 @@ def build_gate(base, row, gate_iat, *, live_ring=False):
         t.at("native_ring")
         t.restore()
         _exact_call(t, callee, ring_prologue=True)
+    if kind == TARGET and live_ring:
+        # Stock 00511EA0 with its exact return 0051357B (END_JOIN below).
+        t.at("native_end")
+        t.restore()
+        _exact_call(t, callee)
     t.at("stock")
     t.restore()
     _exact_call(t, callee)
@@ -290,11 +299,12 @@ LEGACY_FRONTIERS = (
     (0x0525227D, "e8be9af9fb", "rdi", 0x011EBD40),
 )
 
-# Opt-in CPU ring: stops on the original alternative dispatches before a
-# null-context call. For short indirect calls check/replay the preceding
+# Keep the ordinary CPU queue and preparation; stop at the first unserved
+# draw or alternative dispatch. For short indirect calls check/replay the preceding
 # setup bytes, preserving the exact original *call* and its return address.
 RING_FRONTIERS = (
     (0x00513E97, "498b3f488b55d0", None, None),  # retry prepare vcall
+    (0x00513FC3, "e8d8bf5001", 0x01A1FFA0, None),  # nonempty draw, not safe to enter material publication
     (0x00513F5E, "e8cd040000", 0x00514430, None),  # 64-byte state stack, NOT temporary-target creation
     (0x00514010, "e8db010000", 0x005141F0, None),  # transform record
     (0x00514075, "488b55d04889f7", None, None),  # arbitrary draw vcall
@@ -304,6 +314,271 @@ RING_FRONTIERS = (
     (0x00514141, "488bbbe00f0000", None, 0xFE0),
     (0x0051415C, "498b4c240889c0", None, None),  # follow-up draw vcall
 )
+
+
+# This incoming edge also reaches the stock no-work epilogue. Verify the
+# identity/flags/count tests before admitting only that route without +258.
+ORDERED_DRAW = 0x00513FC3
+VIEWPORT_DRAW = (0x005128DD, "e8bed65001", 0x01A1FFA0, None)
+ORDERED_DRAW_EMPTY_ANCHORS = (
+    (0x00513FA8, "488bbbd00f0000"),                  # RDI=[ring+FD0] (HAL)
+    (0x00513FBF, "4883c6f0"),                        # adjusted draw packet
+    (0x01A1FFC8, "488d0d11e7ffff"),                  # HAL slot +118 identity
+    (0x01A1FFDD, "488b07488b80180100004839c80f85f8220000"),
+    (0x01A1FFF0, "418b44245ca8080f8483140000"),      # bit 3 clear -> 01A21480
+    (0x01A1FFFD, "837e40000f8479140000"),            # zero draw count -> 01A21480
+    (0x01A20007, "4885db0f84e9220000483b9dc0feffff0f842d140000"),
+    (0x01A2007E, "488b4b204885c90f8409130000"),      # absent cache -> 01A21394
+    (0x01A21394, "488b5b08483b9dc0feffff0f85d9ecffffe9a0000000"),
+    (0x01A2144A, "498b0424488d1d9bd2ffff488b80d00000004839d80f859d0e0000"),
+    (0x01A21465, "4981c4d09d000041837c2478017f0c49837c2460000f8597010000"),
+    (0x01A21480, "488b05218b9c08488b00483b45d00f85b1090000"),  # only cookie + return
+    (0x005126D0, "554889e541574156"),
+    (0x005128C2, "488bbbd00f0000"),
+    (0x005128D9, "4883c6f0"),
+    (0x00513490, "e83bf2ffff"),
+    (0x0051382D, "e89eeeffff"),
+    (0x018E4B7D, "e8bedfc2fe"),
+)
+
+# 00512E63 is the actual child viewport producer call, not the root-bounds
+# store or the 005128DD draw dispatch. Keep the 00514755 begin-failure gate.
+CHILD_VIEWPORT_SITES = (
+    (0x00514850, "488bb358020000488b06", 0x00514A74),
+    (0x00514B52, "e8b9030000", 0x00514B57),
+)
+CHILD_VIEWPORT_ANCHORS = (
+    (0x00512E63, "e808180000"),
+    (0x00514716, "4c8b7590"),                 # R14 = selected input, saved in the callee
+    (0x00514755, "84c00f8413050000"),        # refusal bypasses both new sites
+    (0x00514A74, "c5f81045a8c5fc104dac"),    # original integer record reload
+    (0x00514B32, "c5fa119b90110000"),        # CPU rectangle commit precedes op 1
+    (0x00514B57, "41807e4001"),              # optional temp branch remains stock
+    (0x00514C80, "83635cf7"),                # original begin-failure flag clear
+    (0x00515217, "488b87a09b0000"),          # first command viewport load
+)
+
+
+def build_child_viewport(base, op, iat):
+    va, original, rejoin = CHILD_VIEWPORT_SITES[op]
+    t = _Thunk(base, va + SHIFT, original, {"viewport": iat})
+    t.rel("488d05", 0x00512E68 + SHIFT)
+    t.emit("48394508")                     # [RBP+8] is producer caller
+    t.rel("0f85", "stock")
+    t.emit("4883bb5802000000")              # HAL+258 is not the command context
+    t.rel("0f85", "stock")
+    t.emit("4883bba09b000000")
+    t.rel("0f85", "stock")
+    # (image, HAL, selected child record, producer RBP, op)
+    t.emit(_move("rsi", "rbx") + _move("rdx", "r14") + _move("rcx", "rbp"))
+    t.emit(b"\x41\xb8" + struct.pack("<I", op))
+    t.image()
+    t.call("viewport")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(rejoin)
+    t.at("stock")
+    t.restore()
+    if op == 0:
+        t.replay()
+    else:
+        _exact_call(t, 0x00514F10)
+    return t
+
+
+# 00514750 -> 0050E380 nonempty child begin (startup_sf_child_begin.rs). Only
+# the two windows that dereference the null +9BA0 are cut; the callback walk,
+# CPU resets, mode setter and the empty-stack refusal 0050E064 stay stock.
+# op 0: the inlined 08CF7C50(hal, 1, 0) inside 0050DFB0, rejoining 0050E1F0
+# (flag 4, AL=1, epilogue). op 1: the 0050E380 success tail, rejoining the
+# cookie epilogue 0050E4FC with AL=1. A live context replays stock; any other
+# null-context caller is the focused stop, since stock would fault there.
+CHILD_BEGIN = b"skylinevice_ordered_sf_child_begin"
+END_DRAW = b"skylinevice_ordered_sf_end_draw"
+EXPORTS = EXPORTS + (CHILD_BEGIN, END_DRAW)
+CHILD_BEGIN_SITES = (
+    # (ELF VA, original, rejoin, required [RBP+8] return)
+    (0x0050E138, "488b83a09b0000", 0x0050E1F0, 0x0050E4A3),
+    (0x0050E4AB, "488b8ba09b0000", 0x0050E4FC, 0x00514755),
+)
+CHILD_BEGIN_ANCHORS = (
+    (0x00514750, "e82b9cffff84c00f8413050000"),  # sole direct begin call + success test
+    (0x0050E49E, "e80dfbffff84c0"),               # sole 0050DFB0 call + result test
+    (0x0050E064, "4883bbb001000000"),             # empty surface stack: stock false
+    (0x0050E12B, "483981c8020000"),               # vslot +2C8 == 08CF7C50 guards op 0
+    (0x0050E13F, "0fb793569f0000"),               # depth/stencil id at HAL+9F56
+    (0x0050E1F0, "834b5c04b001"),                 # flag 4, AL=1, epilogue
+    (0x0050E4B2, "4883b9c824010000"),             # ctx index object (+124C8)
+    (0x0050E4C8, "88936b9f0000"),                 # saved primitive store (+9F6B)
+    (0x0050E4FC, "498b0f483b4dd8"),               # cookie epilogue, EAX preserved
+    (0x005135B7, "c6836b9f0000ff"),               # end restores the 0xFF sentinel
+)
+# Matching end: gate kind 1 status 4 runs stock 00511EA0 (flags & 6 == 6), then
+# 0051357B, the inlined 08CF7AB0 restore of ctx+1222D from +9F6B, joins
+# 005135B7 natively (op 2). The flush leaf 00511EE3 -> 005126D0 may take
+# the guarded stock CPU iterator; no legacy material or draw may run there.
+END_JOIN = (0x0051357B, "488b83a09b0000", 0x005135B7)
+END_ANCHORS = (
+    (0x00513559, "488b03488d0d4d457e084889df488b80880000004839c8"),  # vslot +88 == 08CF7AB0
+    (0x00513582, "8a936b9f0000"),                 # saved primitive read (+9F6B)
+    (0x00511EB1, "8b475c83e0068945bc83f8060f854d"),  # flags & 6 selects the flush
+    (0x00511EE3, "e8e8070000"),                   # flush leaf 005126D0, return 00511EE8
+    (0x00511EF9, "4c39f00f8571050000"),           # vslot +D0 == 01A1E6F0 (inlined tail)
+    (0x00511F09, "41837e78027f0b49837e6000"),     # cache-tail no-op predicate
+    (0x0051208D, "83635cfb"),                     # flag 4 cleared after the stack release
+    (0x00512110, "837dbc060f94c0"),               # returns flags&6 == 6
+    (0x005126DE, "83bff80f000000"),               # +FF8 / +FE8 callback arm
+    (0x0051270E, "8b8310100000413b442410"),       # prepare cursor == ring+10
+    (0x0051271F, "488b8b08100000488d3523eeafff"), # prepare storage +1008, skip method
+    (0x0051279F, "e8fc2b00004c89e64d89f085c074a0"), # result zero skips retry/drain
+    (0x00512813, "418b4424143b8310100000"),       # draw cursor == +1010
+    (0x00512827, "498b4c240889c048c1e004488b34014c8d3c01"),  # [ring+8][index], R15=slot
+    (0x0051287F, "83bb0010000000755a"),          # ordinary draw suppression
+    (0x00512888, "4c3bbbd81000000f849b020000"),   # same-slot +10E0 reuse
+    (0x005128A7, "4c3bbb181000000f8507010000"),   # scoped limit vs intrusive list
+    (0x005128B4, "488b8b7010000048898be0100000"), # scoped RCX published to +10E0
+    (0x005128C9, "8b4630448b46404139c00f8243010000"),  # alternate watermark walk
+    (0x005128E2, "49833f00418b442414"),           # exact stock slot retirement/rejoin
+    (0x005129BB, "488b4610488b4808"),             # non-scoped sentinel load into RCX
+    (0x005153B8, "4531ed498b06488945d0837a2c000f853d030000"), # early prepare refusal
+    (0x00515712, "4489e8"),                       # return cleared result on refusal
+)
+
+
+def build_end_join(base, iat):
+    va, original, rejoin = END_JOIN
+    t = _Thunk(base, va + SHIFT, original, {"begin": iat})
+    t.emit("4883bba09b000000")              # live command context: stock restore
+    t.rel("0f85", "stock")
+    _check_caller(t, "reject")
+    # (image, HAL, parent RBP, op 2)
+    t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
+    t.emit(b"\xb9" + struct.pack("<I", 2))
+    t.image()
+    t.call("begin")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.resume(rejoin)
+    t.at("stock")
+    t.restore()
+    t.replay()
+    return t
+
+
+def build_child_begin(base, op, iat):
+    va, original, rejoin, caller = CHILD_BEGIN_SITES[op]
+    t = _Thunk(base, va + SHIFT, original, {"begin": iat})
+    t.emit("4883bba09b000000")              # live command context: stock
+    t.rel("0f85", "stock")
+    t.emit("4883bb5802000000")              # mixed contexts would fault in stock
+    t.rel("0f85", "reject")
+    t.rel("488d05", caller + SHIFT)
+    t.emit("48394508")                      # exact frame of this begin
+    t.rel("0f85", "reject")
+    # (image, HAL, frame RBP, op)
+    t.emit(_move("rsi", "rbx") + _move("rdx", "rbp"))
+    t.emit(b"\xb9" + struct.pack("<I", op))
+    t.image()
+    t.call("begin")
+    t.emit("83f801")
+    t.rel("0f85", "reject")
+    t.restore()
+    if op == 1:
+        t.emit("b001")                      # 0050E4C6: begin result true
+    t.resume(rejoin)
+    t.at("stock")
+    t.restore()
+    t.replay()
+    return t
+
+
+def _admit_no_work_draw(t):
+    """Preserve only paths proven not to reach material/command publication."""
+    t.emit("4839df")                           # cmp rdi,rbx
+    t.rel("0f85", "reject")
+    t.emit("4c8b1f4d85db")                     # load HAL vptr without changing args
+    t.rel("0f84", "reject")
+    t.rel("488d05", 0x01A1E6E0 + SHIFT)
+    t.emit("49398318010000")                  # vslot +118 is the stock CPU test
+    t.rel("0f85", "reject")
+    t.emit("f6475c08")                         # draw-disabled or empty primitive
+    t.rel("0f84", "stock")
+    t.emit("837e4000")
+    t.rel("0f84", "stock")
+    # RDX here is the original first batch, RCX is end. Keep the failed cache
+    # branch only for a single node; otherwise a sibling could render stock.
+    t.emit("4885d2")                          # null first takes a separate stock branch
+    t.rel("0f84", "reject")
+    t.emit("4839ca")                          # first == end: stock empty range
+    t.rel("0f84", "cpu_tail")
+    t.emit("48394a08")                        # exact one node
+    t.rel("0f85", "reject")
+    t.emit("48837a2000")                      # +20 cache == null
+    t.rel("0f85", "reject")
+    t.at("cpu_tail")
+    t.rel("488d05", 0x01A1E6F0 + SHIFT)
+    t.emit("493983d0000000")                  # exact CPU cache-tail helper
+    t.rel("0f85", "reject")
+    t.emit("83bf489e000001")                  # [HAL+9DD0+78] > 1 (signed)
+    t.rel("0f8f", "stock")
+    t.emit("4883bf309e000000")                # otherwise only with no +60 object
+    t.rel("0f84", "stock")
+    t.rel("e9", "reject")
+
+
+def build_viewport_draw_frontier(base, end_draw_iat=None):
+    va, original, callee, _ = VIEWPORT_DRAW
+    t = _Thunk(base, va + SHIFT, original, {} if end_draw_iat is None else {"end_draw": end_draw_iat})
+    if end_draw_iat is not None:
+        t.rel("488d05", 0x00511EE8 + SHIFT)
+        t.emit("48394508")                     # flush caller -> 00511EA0
+        t.rel("0f84", "end_flush")
+    # The same leaf is reached from other 005126D0 callers; retain them, and
+    # the original non-null-context path including projective matrices.
+    for pc in (0x00513495, 0x00513832):
+        t.rel("488d05", pc + SHIFT)
+        t.emit("48394508")
+        t.rel("0f84", "parent")
+    t.rel("e9", "stock")
+    t.at("parent")
+    t.emit("4c8b5d00")
+    t.rel("488d05", CALLER_RETURN + SHIFT)
+    t.emit("49394308")
+    t.rel("0f85", "stock")
+    t.emit("4883bb5802000000")
+    t.rel("0f85", "stock")
+    t.emit("4883bba09b000000")
+    t.rel("0f85", "stock")
+    _admit_no_work_draw(t)
+    if end_draw_iat is not None:
+        t.at("end_flush")
+        t.emit("4c8b5d004d85db")               # end RBP
+        t.rel("0f84", "stock")
+        t.rel("488d05", 0x0051357B + SHIFT)
+        t.emit("49394308")                     # end caller -> 00512B40
+        t.rel("0f85", "stock")
+        t.emit("4d8b1b4d85db")                 # ordered parent RBP
+        t.rel("0f84", "stock")
+        t.rel("488d05", CALLER_RETURN + SHIFT)
+        t.emit("49394308")                     # ordered parent caller -> 018E4A50
+        t.rel("0f85", "stock")
+        t.emit("4883bba09b000000")              # live command context: stock
+        t.rel("0f85", "stock")
+        t.emit("4883bb5802000000")              # mixed null-command path: guarded
+        t.rel("0f85", "reject")
+        # (image, flush RBP, HAL = RBX, ring slot = R15, original GPR spill).
+        t.emit(_move("rsi", "rbp") + _move("rdx", "rbx") + _move("rcx", "r15"))
+        t.emit("4c8b842400020000")
+        t.image()
+        t.call("end_draw")
+        t.emit("83f801")
+        t.rel("0f85", "reject")                # no native result: never retire a real draw
+    t.at("stock")
+    t.restore()
+    _exact_call(t, callee)
+    return t
 
 
 def build_frontier(base, row, *, ring=False):
@@ -316,6 +591,8 @@ def build_frontier(base, row, *, ring=False):
         t.rel("0f85", "stock")
         t.emit("4883bb5802000000")
         t.rel("0f85", "stock")
+        if va == ORDERED_DRAW:
+            _admit_no_work_draw(t)
         if optional_slot is not None:
             t.emit(b"\x48\x83\xbb" + struct.pack("<I", optional_slot) + b"\x00")
             t.rel("0f84", "stock")
@@ -341,11 +618,28 @@ def build_frontier(base, row, *, ring=False):
 
 def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget, *,
                        live_ring=False, read_bytes=None):
-    """Install the context and checked edges, after the optional package 11 hooks."""
+    """Install context and checked edges, with optional guarded CPU ring traversal."""
     if live_ring:
-        if read_bytes is None or any(read_bytes(va + SHIFT, 1) != b"\xe9"
-                                     for va in (0x00513E8B, 0x00513FC3)):
-            raise ValueError("live ordered ring requires installed preparation and draw hooks")
+        anchors = ((0x00513D58, "415541545350"),  # first intact instructions after public entry cut
+                   (0x00512F0F, "48c78424c800000000000000"),  # caller zeros pair payload
+                   (0x00513D6E, "483948200f8590030000"),
+                   (0x00514108, "488d0d818bdc094839c8"),
+                   (0x00513E8B, "e810150000"))
+        if read_bytes is None:
+            raise ValueError("live ordered ring requires original byte checks")
+        for va, hex_bytes in anchors + ORDERED_DRAW_EMPTY_ANCHORS + tuple((va, sig) for va, sig, _, _ in (*RING_FRONTIERS, VIEWPORT_DRAW)):
+            value = bytes.fromhex(hex_bytes)
+            if read_bytes(va + SHIFT, len(value)) != value:
+                raise ValueError(f"unexpected ordered ring bytes at ELF {va:08X}")
+        for va, hex_bytes in CHILD_VIEWPORT_ANCHORS + tuple((va, sig) for va, sig, _ in CHILD_VIEWPORT_SITES):
+            value = bytes.fromhex(hex_bytes)
+            if read_bytes(va + SHIFT, len(value)) != value:
+                raise ValueError(f"unexpected Scaleform child viewport bytes at ELF {va:08X}")
+        for va, hex_bytes in (CHILD_BEGIN_ANCHORS + END_ANCHORS + (END_JOIN[:2],)
+                              + tuple((va, sig) for va, sig, _, _ in CHILD_BEGIN_SITES)):
+            value = bytes.fromhex(hex_bytes)
+            if read_bytes(va + SHIFT, len(value)) != value:
+                raise ValueError(f"unexpected Scaleform child begin bytes at ELF {va:08X}")
     for row in CALLS:
         t = build_gate(scene_code_rva + len(scene_code), row, export_iat_rva(GATE), live_ring=live_ring)
         scene_code.extend(t.finish())
@@ -371,5 +665,22 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             t = build_frontier(scene_code_rva + len(scene_code), row, ring=is_ring)
             scene_code.extend(t.finish())
             app_retarget(t.site, row[1], t.base, b"\xe9")
+    if live_ring:
+        t = build_viewport_draw_frontier(scene_code_rva + len(scene_code), export_iat_rva(END_DRAW))
+        scene_code.extend(t.finish())
+        app_retarget(t.site, VIEWPORT_DRAW[1], t.base, b"\xe9")
+        iat = export_iat_rva(CHILD_VIEWPORT)
+        for op, (_, raw, _) in enumerate(CHILD_VIEWPORT_SITES):
+            t = build_child_viewport(scene_code_rva + len(scene_code), op, iat)
+            scene_code.extend(t.finish())
+            app_retarget(t.site, raw, t.base, b"\xe9")
+        iat = export_iat_rva(CHILD_BEGIN)
+        for op, (_, raw, _, _) in enumerate(CHILD_BEGIN_SITES):
+            t = build_child_begin(scene_code_rva + len(scene_code), op, iat)
+            scene_code.extend(t.finish())
+            app_retarget(t.site, raw, t.base, b"\xe9")
+        t = build_end_join(scene_code_rva + len(scene_code), iat)
+        scene_code.extend(t.finish())
+        app_retarget(t.site, END_JOIN[1], t.base, b"\xe9")
     # package 12b: null thread render state, HDR composite stop, fade fallback
     install_ui_composite(scene_code, scene_code_rva, export_iat_rva, app_retarget)

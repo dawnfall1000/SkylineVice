@@ -242,11 +242,12 @@ def hdr_gate_fixture():
 
 def _fixture_tls(fx, row, build):
     """Replace only the three Windows-TLS instructions of the verified D213 bridge."""
-    def tls_context(t):
+    def tls_context(t, *, require_absent=True):
         t.emit("488b05")
         t.rel("", fx.TLSB + 0x100)  # cell holding the fake TLS block address
-        t.emit("4883b8" + struct.pack("<I", comp.CTX_SLOT).hex() + "00")
-        t.rel("0f85", "stock")
+        if require_absent:
+            t.emit("4883b8" + struct.pack("<I", comp.CTX_SLOT).hex() + "00")
+            t.rel("0f85", "stock")
     old = comp._tls_context
     comp._tls_context = tls_context
     try:
@@ -297,11 +298,13 @@ def thunk_fixture():
 
             if kind == "entry" or kind == "composite":
                 ctx_live = fx.base + fx.DATA + 0x10000
-                # Live context -> stock path, native never called.
-                r = run(ctx=ctx_live, rdi=0x1111, rsi=0)
-                assert r["native"] == 0 and r["traps"] == 0, (name, r)
+                # Fade asks its owner even with a live context; alternate composite does not.
+                r = run(status=1, ctx=ctx_live, rdi=0x1111, rsi=0)
+                assert r["native"] == (1 if kind == "entry" else 0) and r["traps"] == 0, (name, r)
                 if kind == "entry":
-                    assert r["marker"] == 1 and r["stock_hits"] == 0, (name, r)  # original bytes replayed
+                    assert r["marker"] == 1 and r["stock_hits"] == 0, (name, r)
+                    r = run(status=0, ctx=ctx_live)
+                    assert r["native"] == 1 and r["marker"] == 0 and r["traps"] == 0, (name, r)
                 else:
                     assert r["stock_hits"] == 1 and r["stock_ret"] == fx.base + site + 5, (name, r)
                 # Null context -> native with the title TLS pointer in the documented slot.
@@ -316,6 +319,23 @@ def thunk_fixture():
                 # Refusal -> focused UD2 and no continuation.
                 r = run(status=2, ctx=0)
                 assert r["traps"] == 1 and r["marker"] == 0, (name, r)
+                ok += 1
+                continue
+
+            if kind == "ctx_refuse":
+                # Live context: original instruction replayed, native never called.
+                r = run(ctx=live, rax=live)
+                assert r["native"] == 0 and r["traps"] == 0 and r["marker"] in (1, 2, 3, 4), (name, r)
+                # Absent context: documented operation, then the focused UD2 (no continuation).
+                frame = fx.base + fx.DATA + 0x20000
+                r = run(status=0, ctx=0, rax=0, rbp=frame)
+                tls = fx.base + fx.TLSB + 0x1340
+                assert r["native"] == 1 and r["traps"] == 1 and r["marker"] == 0, (name, r)
+                assert r["args"][1] == extra["op"] and r["args"][2] == tls, (name, r)
+                if "flags_rbp" in extra:
+                    assert r["args"][3] == frame + extra["flags_rbp"], (name, r)
+                if "arg" in extra:
+                    assert r["args"][3] == extra["arg"], (name, r)
                 ok += 1
                 continue
 

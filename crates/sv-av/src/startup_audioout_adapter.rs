@@ -167,6 +167,7 @@ pub unsafe extern "C" fn skylinevice_audio_out_put(id: u32, data: *const c_void,
         return 0;
     }
     port.puts += 1;
+    crate::audio_witness::legacy_put(id, port.channels, port.float, pcm);
     if trace_enabled() && !FIRST_NONZERO_REPORTED.load(Ordering::Relaxed) {
         if let Some(level) = peak(pcm, port.float)
             && level > 0.0

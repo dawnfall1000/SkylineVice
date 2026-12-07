@@ -144,7 +144,7 @@ mod tests {
         // (the address of the view handle moves with the struct, so it must not be taken before the insert).
         let publication = {
             let mut owners = SCENE_ATTACHMENTS.lock().unwrap();
-            let owner = owners[SCENE_DEPTH_INDEX].insert(PublishedSceneAttachment { generation: 1, fields, target });
+            let owner = owners[SCENE_DEPTH_INDEX].insert(PublishedSceneAttachment::new(1, fields, target));
             std::ptr::from_ref(owner.target.binding().view).addr()
         };
 

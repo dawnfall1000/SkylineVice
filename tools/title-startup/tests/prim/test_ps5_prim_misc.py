@@ -399,8 +399,47 @@ def run(elf, baseline, stage, dll_path):
         assert d6 and d6['range'] == 64 and gpu_bytes(d6) == wdata
         print('S4 02C16D50: shell allocated by the stock wrapper, view bound natively')
 
-        # ---- direct status contract of the bridges ------------------------------------------
-        assert dll.fixture_live_views(image) == 6
+        # The 03305xxx raw outputs have no initializer. A readable CPU backing
+        # is deliberately NOT provided to the bridge; the Vulkan range must
+        # still publish without touching those bytes.
+        free = kernel.VirtualFree
+        free.argtypes, free.restype = (C.c_void_p, C.c_size_t, C.c_ulong), C.c_int
+        pages = va_alloc(None, 0x2000, 0x2000, 0x01)  # reserved / inaccessible
+        assert pages and va_alloc(pages, 0x1000, 0x1000, 0x04) == pages
+        alloc_body = C.string_at(base + 0x10132400, 32)
+        partial = bytes(range(16, 32))
+        small_rec, _ = payload(partial)
+        put(PE(0x01BCB3A0), 'c3')  # CPU registry; not part of this test
+        try:
+            put(0x10132400, b'\x48\xb8' + struct.pack('<Q', pages + 0x1000) + b'\xc3')
+            empty = invoke(PE(0x014C9990), (8, 4, 1, 0, 0x108, 0), (0x27, 0, 0))
+            raw = describe(empty + 0x40)
+            assert raw and raw['range'] == 32 and raw['buffer'] and raw['layout'] == 2
+            assert mem(empty - base + 0x18) == (pages + 0x1000,)
+            assert mem(empty - base + 0x58) == (0,)
+
+            put(0x10132400, b'\x48\xb8' + struct.pack('<Q', pages + 0xff0) + b'\xc3')
+            clipped = invoke(PE(0x014C9990), (4, 8, 0, small_rec, 8, 0), (0x2d, 0, 0))
+            clipped_view = describe(clipped + 0x40)
+            assert clipped_view and clipped_view['range'] == 32 and clipped_view['layout'] == 1
+            assert gpu_bytes(clipped_view, len(partial)) == partial
+            assert mem(clipped - base + 0x58) == (0,)
+        finally:
+            put(0x10132400, alloc_body)
+            assert free(pages, 0, 0x8000)
+        print('S4b raw allocation without a seed and short owned seed: no uninitialized CPU read')
+
+        # Exact stock return PC on fallback; false must take the caller's INT 41.
+        stock = C.string_at(base + PE(0x014CA270), 17)
+        slot = 0x10132510
+        setq(slot, 0)
+        put(PE(0x014CA270), b'\x48\x8b\x04\x24\x48\xa3' + struct.pack('<Q', base + slot) + b'\x31\xc0\xc3')
+        try:
+            invoke(PE(0x014C9990), (8, 4, 0, trec2, 8, 0), (0xff, 0x30, 0), trap=PE(0x014C9CC9))
+            assert mem(slot) == (base + PE(0x014C9BB9),)
+        finally:
+            put(PE(0x014CA270), stock)
+        assert dll.fixture_live_views(image) == 8
 
         # ---- S5: retire at the shared destructor join point -----------------------------------
         retire_site = PE(0x002F272C)
@@ -411,7 +450,7 @@ def run(elf, baseline, stage, dll_path):
         assert dll.fixture_retain(image, aux) == 1
         invoke(retire_site, (), (), preload='49bd' + struct.pack('<Q', aux).hex(), trap=rj)
         assert dll.fixture_release(image, aux) == 1 and dll.fixture_release(image, aux) == 0
-        for a in (aux, obj2 + 0x40, obj3 + 0x40, aux2, aux3, waux):
+        for a in (aux, obj2 + 0x40, obj3 + 0x40, aux2, aux3, waux, empty + 0x40, clipped + 0x40):
             assert invoke(retire_site, (), (), preload='49bd' + struct.pack('<Q', a).hex()) == 0xbeef
             assert describe(a) is None
         # a non-native auxiliary replays the stock clear and continues
@@ -431,7 +470,7 @@ if __name__ == '__main__':
     parser.add_argument('--elf', type=Path, default=ROOT / '_decomp/ps5-retail/eboot.elf')
     parser.add_argument('--baseline', type=Path, default=ROOT / 'target/ps5-boot-current/retail.exe')
     parser.add_argument('--stage', type=Path,
-                        default=ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe')
+                        default=ROOT / 'target/ps5-boot-current/retail.exe')
     parser.add_argument('--out', type=Path, default=Path.cwd())
     args = parser.parse_args()
     dll = args.dll or build_dll(args.out)

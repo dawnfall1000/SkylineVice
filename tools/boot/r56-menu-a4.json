@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "owner": "a4",
+  "evidence": "target/handoff-r56-a4.md; tools/census/r51-s6-command-span.cdb; r54-p10 and r57-a4: docs/ps5-command-span-admission.md; 08BD23B0/23B5/23BA stock instructions",
+  "reads": [
+    {"mode": "probe", "site": "08BBEF53", "tag": "span_selected_worker_job", "expect": "call qword ptr [r13 + 8]", "fields": [["job", "@r13", "p"], ["target", "poi(@r13+8)-retail", "p"], ["arg", "@rdi", "p"], ["arg_word", "@esi", "x"], ["worker_ctx", "@rbx", "p"], ["worker_byte", "@r14b", "x"]], "note": "Target selected from job+8, arguments set by 08BBEF4B/4F. Do not equate any sampled job with the typed target; no all-lane hot reader.", "budget": 4},
+    {"mode": "probe", "site": "08BD23BA", "tag": "span_active_worker_job", "expect": "call qword ptr [r12 + 8]", "fields": [["job", "@r12", "p"], ["target", "poi(@r12+8)-retail", "p"], ["arg", "@rdi", "p"], ["arg_word", "@esi", "x"], ["job_class", "dwo(@r12+0x1c)", "x"]], "note": "Separate active path: R12 is the job and 08BD23B0/23B5 load its arguments. A callback hit identifies invocation, not the subsequent direct close, submit, or retirement.", "budget": 4},
+    {"mode": "no-extra", "receipt": "R51_S6 primary / closed / direct_child / worker_credit / worker_close", "note": "Existing bp5101-5105 supply child lane, node/span, retire0/1 and credit; single samples are not FIFO retirement or child admission."}
+  ]
+}

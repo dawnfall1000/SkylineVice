@@ -359,38 +359,19 @@ impl BindBlock {
             .filter(|frame| frame.key() == key.generation)
             .context("inactive or stale bind-block generation")?;
         let command = active.command_buffer();
-        ensure!(
-            groups
-                .into_iter()
-                .zip(self.group_limits)
-                .all(|(value, max)| value <= max),
-            "dispatch group count exceeds limits"
-        );
+        let dispatch = crate::startup_direct_compute::DirectCompute {
+            pipeline: self.pipeline,
+            layout: self.layout,
+            sets: std::slice::from_ref(&self.set),
+            push: &self.push,
+            limits: self.group_limits,
+        };
+        dispatch.validate(command, groups)?;
         for owner in &self.owners {
             commands.retain(key.generation, owner.clone())?;
         }
-        unsafe {
-            device.cmd_bind_pipeline(command, vk::PipelineBindPoint::COMPUTE, self.pipeline);
-            device.cmd_bind_descriptor_sets(
-                command,
-                vk::PipelineBindPoint::COMPUTE,
-                self.layout,
-                0,
-                &[self.set],
-                &[],
-            );
-            if !self.push.is_empty() {
-                device.cmd_push_constants(
-                    command,
-                    self.layout,
-                    vk::ShaderStageFlags::COMPUTE,
-                    0,
-                    &self.push,
-                );
-            }
-            let [x, y, z] = groups;
-            device.cmd_dispatch(command, x, y, z);
-        }
+        // SAFETY: this is the validated active generation, with all owners now retained.
+        unsafe { dispatch.encode(device, command, groups) };
         Ok(())
     }
 }

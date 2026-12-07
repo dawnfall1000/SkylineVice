@@ -270,7 +270,7 @@ def c09_bind():
     PE, SCENE = 0x10000, 0x20000000
     iat = lambda name: 0x30000000
     files = (ROOT / '_decomp/ps5-retail/eboot.elf', ROOT / 'target/ps5-boot-current/retail.exe',
-             ROOT / 'target/ps5-boot-native-menu-graph-g345/retail.exe')
+             ROOT / 'target/ps5-boot-current/retail.exe')
     built = []
     for path, factory in zip(files, (elf_reader, pe_reader, pe_reader), strict=True):
         with path.open('rb') as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:

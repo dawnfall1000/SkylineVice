@@ -25,6 +25,10 @@ _SYMBOLS = {
     "decals_native": "startup_projected_decals_native",
     "decals_retire": "retire_startup_projected_decals",
     "hit_selector": "prepare_startup_decal_hit_selector",
+    "hit_technique": "prepare_startup_decal_hit_technique",
+    "trail_techniques": "prepare_startup_decal_trail_techniques",
+    "vbuffer_technique": "prepare_startup_decal_vbuffer_technique",
+    "decal_reader": "guard_startup_projected_decal_reader",
     "uniform": "prepare_startup_mode_two_uniform",
     "uniform_native": "startup_mode_two_uniforms_native",
     "uniform_retire": "retire_startup_mode_two_uniforms",
@@ -42,6 +46,7 @@ _SYMBOLS = {
     "attach_tree": "publish_startup_particle_attach_tree",
     "emit_semantic": "publish_startup_particle_emit_semantic",
     "prerender": "prepare_startup_ptx_prerender",
+    "prerender_reset": "startup_ptx_modedata_reset",
     "prerender_aux": "publish_startup_ptx_prerender_aux",
     "prerender_native": "startup_ptx_prerender_native",
     "geometry": "prepare_renderer_default_geometry",
@@ -190,10 +195,17 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
         install(elf, original, build)
 
     def guard(elf, original, key, *, mask=0xff, relocate=None, stock=None,
-              matching_slots=None, candidate=None):
+              matching_slots=None, candidate=None, null_cell=None):
         def build(t):
             t.test_mask(key, mask)
-            if matching_slots is None:
+            if null_cell is not None:
+                # Native owner present: the stock reader only has work when the
+                # legacy cell is nonnull. A null cell takes the stock early-out.
+                t.rel("0f84", "stock")
+                t.rel("488b05", _pe(null_cell))  # mov rax, [cell]
+                t.emit("4885c0")
+                t.rel("0f85", "reject")
+            elif matching_slots is None:
                 t.rel("0f85", "reject")
             else:
                 t.rel("0f84", "stock")
@@ -217,13 +229,187 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
     retire(0x041697f1, "c5fc110d2f6ec108", "decals_retire", relocate=(4, 8))
     publish(0x03c5cb8b, "488b15963a1209", "hit_selector",
             rejoin=0x03c5cbee, relocate=(3, 7))
-    for elf, original, relocate in (
-        (0x0318412f, "48833d3910f30900", (3, 8)),
-        (0x03182954, "4c8b35cddcbf09", (3, 7)),
-        (0x0299ef9e, "4c8b358b163e0a", (3, 7)),
-        (0x02f9224f, "488b0de2e3de09", (3, 7)),
+    # 03C6731B (row 189 stage 03C66630): `mov rdx, [0CD80628]`, then the stock
+    # scan of [rdx+C80][0..+CF8] for HitDetection 70A0E26E -> AL (0xFF absent),
+    # stored to [0CD80624] at 03C67353. With the native owner the root is null
+    # by contract, so the native scan of the retained declaration supplies AL and
+    # rejoins 03C6734C (RCX/RDX/RSI dead there). 0 replays the stock load.
+    def hit_technique(t):
+        t.image()
+        t.call("hit_technique")
+        t.emit("85c0")
+        t.rel("0f84", "stock")
+        t.emit("3d00010000")
+        t.rel("0f82", "reject")
+        t.emit("3dff010000")
+        t.rel("0f87", "reject")
+        t.keep_result(low_byte=True)
+        t.restore()
+        t.resume(0x03c6734c)
+        t.at("stock")
+        t.restore()
+        t.replay(3, 7)
+    check(0x03c6734c, "bfad32412f")
+    install(0x03c6731b, "488b1506931109", hit_technique)
+    # 0318412F: `cmp qword [0D0B5170], 0; je 031844FC`. The cell is the hit-detection
+    # effect object that only 03C5CB92 (skipped by the native selector arm at
+    # 03C5CB8B -> 03C5CBEE) and nothing else publishes; 081CA3E6 zeroes it. With the
+    # native decal owner it stays null, so the original compare takes the stock
+    # no-work early-out; a nonnull cell with a native owner is an ownership conflict.
+    guard(0x0318412f, "48833d3910f30900", "decals_native", relocate=(3, 8),
+          null_cell=0x0d0b5170)
+    # 0299EF9E (0299EF10, reached by the stock skeleton init 03C5E790 -> row 189): loads the
+    # trail root CD80630 into R14, whose only use is `mov rsi, r14; call 041C2B20`; that
+    # routine stores RSI at [obj+0x28] and returns at once for a null effect
+    # (041C2B24 test/je 041C2EC5 -> ret). A null cell with the native owner is therefore
+    # the stock null-effect path; a nonnull cell stays an ownership conflict.
+    guard(0x0299ef9e, "4c8b358b163e0a", "decals_native", relocate=(3, 7),
+          null_cell=0x0cd80630)
+    guard(0x03182954, "4c8b35cddcbf09", "decals_native", relocate=(3, 7))
+
+    # Remaining readers of the three null decal roots (r63 decal-readers census,
+    # target/shader-r63/registry/handoff.md). Pure +C80 technique scans get the
+    # native index with the stock register contract; 0 replays the stock load
+    # when the native owner is inactive, anything outside 0x100..0x1FF is UD2.
+    def ranged(t):
+        t.emit("85c0")
+        t.rel("0f84", "stock")
+        t.emit("3d00010000")
+        t.rel("0f82", "reject")
+        t.emit("3dff010000")
+        t.rel("0f87", "reject")
+
+    # 0299F016..0299F0CA (Row189StageBufferViewProducer 0299EF10, reached from
+    # 03C66630 at 03C67643): four trail scans. Native writes 0CDA4038/39/3A and
+    # returns the Render index for DL; RAX/RCX/RSI are dead at 0299F0CA.
+    def trail_techniques(t):
+        t.image()
+        t.call("trail_techniques")
+        ranged(t)
+        t.emit("4c8b9c2400020000" + "41884330")  # saved RDX low byte = DL
+        t.restore()
+        t.resume(0x0299f0ca)
+        t.at("stock")
+        t.restore()
+        t.replay(3, 7)
+    check(0x0299f0ca, "bf93d2a9a7")
+    install(0x0299f016, "488b0d13163e0a", trail_techniques)
+
+    # 02F921C0 vbuffer scans. Each thunk reproduces the stock register effects
+    # at its rejoin; RAX/RCX/RDX and flags are dead at all three rejoins.
+    def vbuffer_scan(site, epilogue, rejoin):
+        def build(t):
+            t.image()
+            t.emit(b"\xbe" + struct.pack("<I", site))
+            t.call("vbuffer_technique")
+            ranged(t)
+            t.keep_result(low_byte=True)
+            t.restore()
+            epilogue(t, rejoin)
+            t.at("stock")
+            t.restore()
+            t.replay(3, 7)
+        return build
+
+    def selector_r12(t, rejoin):
+        # Stock: absent -> r12b = FF (upper r12 kept); found -> r12d = index.
+        t.emit("3cff7508")   # cmp al, FF; jne found
+        t.emit("4188c4")     # mov r12b, al
+        t.resume(rejoin)
+        t.emit("440fb6e0")   # found: movzx r12d, al
+        t.resume(rejoin)
+
+    def classify_r12(t, rejoin):
+        # Stock 02F9237F: [rbp-0x91] = r12b; r12d = index or FF (zero-extended).
+        t.emit("4488a56fffffff")
+        t.emit("440fb6e0")
+        t.resume(rejoin)
+
+    def selector_al(t, rejoin):
+        t.resume(rejoin)     # AL only; stock 02F92BD2 movzx ebx, al
+
+    for site, original, rejoin, rejoin_bytes, epilogue in (
+        (0x02f9224f, "488b0de2e3de09", 0x02f92284, "c7458800000000", selector_r12),
+        (0x02f92378, "488b0db9e2de09", 0x02f924ef, "48833dc977450700", classify_r12),
+        (0x02f92b97, "488b159adade09", 0x02f92bca, "48833dee70450700", selector_al),
     ):
-        guard(elf, original, "decals_native", relocate=relocate)
+        check(rejoin, rejoin_bytes)
+        install(site, original, vbuffer_scan(site, epilogue, rejoin))
+
+    # Deep readers (+C68/+C70 pass selection, +C60 stage bind, or 011DE090
+    # technique bind). Each is `mov REG, [rip+root]` of a null legacy root.
+    # `decal_reader(image, site)` answers in RAX: 0 = owner inactive, replay the
+    # stock load; 1 = refusal (a program that does not lower, a graphics bind or
+    # unserved bindings: named log line, UD2); otherwise the address of the
+    # native effect object (+C60 stage shells, +C68, +C70, +C80, +CF8), which is
+    # loaded into REG so stock runs unmodified up to the shared compute dispatch
+    # 00920B80, where startup_projected_decal_dispatch records the native pass.
+    # The legacy cell stays null. Registers outside _SAVE (rbx, r12..r15) are set
+    # directly; saved ones (rax, rdx, rdi) through their spill slot (+0x40/+0x30/+0x20).
+    def root_register(original):
+        raw = bytes.fromhex(original)
+        assert raw[1] == 0x8b and raw[2] & 0xc7 == 0x05, original
+        return ((raw[0] >> 2) & 1) << 3 | ((raw[2] >> 3) & 7)
+
+    _SPILL = {0: 0x40, 2: 0x30, 7: 0x20}
+
+    def decal_reader(site, original):
+        reg = root_register(original)
+        def build(t):
+            t.image()
+            t.emit(b"\xbe" + struct.pack("<I", site))
+            t.call("decal_reader")
+            t.emit("4885c0")      # test rax, rax
+            t.rel("0f84", "stock")
+            t.emit("4883f801")    # cmp rax, 1
+            t.rel("0f84", "reject")
+            if reg in _SPILL:
+                t.emit("4c8b9c2400020000" + "498943" + "%02x" % _SPILL[reg])
+            else:
+                assert reg in (3, 12, 13, 14, 15), reg
+                t.emit(bytes((0x48 | (reg >> 3), 0x89, 0xc0 | (reg & 7))))
+            t.restore()
+            t.resume()
+            t.at("stock")
+            t.restore()
+            t.replay(3, 7)
+        return build
+
+    for site, original in (
+        # hit root [0CD80628] in 03180380 (data-gated on [0CD7DB10] lists)
+        (0x031834da, "488b0547d1bf09"),
+        (0x03183801, "488b0520cebf09"),
+        (0x03183b59, "488b05c8cabf09"),
+        (0x03183e89, "488b0598c7bf09"),
+        # trail root [0CD80630]: 03180380 (item count [0CDA4394]) and 081571D0
+        # (called at 031840D0; entry gate [0CDA406C] and trail buffers)
+        (0x03182ff3, "4c8b3d36d6bf09"),
+        (0x08157af2, "488b1d378bc204"),
+        (0x08157e2c, "488b1dfd87c204"),
+        (0x081583a6, "4c8b2d8382c204"),
+        (0x0815866d, "4c8b25bc7fc204"),
+        (0x0815867e, "4c8b25ab7fc204"),
+        (0x0815868e, "4c8b259b7fc204"),
+        (0x08158acd, "488b1d5c7bc204"),
+        (0x08158f35, "488b1df476c204"),
+        (0x081591f5, "488b1d3474c204"),
+        (0x08159759, "4c8b35d06ec204"),
+        (0x08159af6, "4c8b35336bc204"),
+        (0x08159f2f, "4c8b35fa66c204"),
+        (0x0815a1ac, "4c8b357d64c204"),
+        # vbuffer root [0CD80638] in 02F921C0 (behind 02F921E7 / 02F9266D / 02F93028)
+        (0x02f92bf6, "4c8b353bdade09"),
+        (0x02f92c2f, "488b3d02dade09"),
+        (0x02f93457, "4c8b35dad1de09"),
+        (0x02f9374f, "4c8b35e2cede09"),
+        (0x02f93a8d, "4c8b35a4cbde09"),
+        (0x02f93cb6, "4c8b357bc9de09"),
+        (0x02f93ce6, "4c8b354bc9de09"),
+        (0x02f94550, "4c8b35e1c0de09"),
+        (0x02f94795, "4c8b359cbede09"),
+        (0x02f947c5, "4c8b356cbede09"),
+    ):
+        install(site, original, decal_reader(site, original))
 
     # Row 189, conditional preset loop. Both native AL outcomes stay in the
     # original shell append path. No upload is performed when the loop is empty.
@@ -290,6 +476,15 @@ def install_row188_189(scene_code, scene_code_rva, export_iat_rva, app_retarget,
             on_success="4531ff", relocate=(1, 5))
     publish(0x029a2e47, "488d35783c420a", "prerender_aux",
             rejoin=0x029a2e7b, relocate=(3, 7))
+    # LightModeData_Reset: after the original setup, before access preparation;
+    # R12 is the live wrapper. Native consumes the whole reset and two trailing
+    # transitions. Stock replays the displaced RIP-relative root load exactly.
+    publish(0x08210aad, "488b353c5fbb04", "prerender_reset", setup="4c89e6",
+            rejoin=0x08210ba8, relocate=(3, 7))
+    # The next independent selected pass (CS1124) is not a reset. Refuse at
+    # its first guest-only stage load on the mounted path; never dispatch it
+    # with stale stock bindings. This is a deferral, not native CS1124 support.
+    guard(0x08210e40, "488b05895bbb04", "prerender_native", relocate=(3, 7))
     guard(0x0325849e, "488b052be5b609", "prerender_native", relocate=(3, 7))
     publish(0x02f397ca, "e87160ceff", "geometry", required=True)
     retire(0x081e41da, "488b3d278e5906", "geometry_retire", relocate=(3, 7))

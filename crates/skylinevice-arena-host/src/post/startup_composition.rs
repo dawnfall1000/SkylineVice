@@ -21,6 +21,8 @@ use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, SideSour
 use sv_frame::startup_frame_commands::RecordingFrame;
 use sv_frame::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
 use sv_frame::startup_regular_targets::RegularTarget;
+use crate::startup_ui_menu_graphics::im_rects::{ImRect, ImRectRoute};
+use crate::startup_reader_chokes::{ImageRole, Lease, NativeBinding};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
 use std::sync::{Arc, Mutex};
@@ -311,6 +313,8 @@ pub(crate) struct CompositionPipeline {
     layout: vk::PipelineLayout,
     pipeline: vk::Pipeline,
     sampled_descriptor: Mutex<Option<Arc<CompositionDescriptor>>>,
+    sv_route: Option<Mutex<ImRectRoute>>,
+    memory: vk::PhysicalDeviceMemoryProperties,
 }
 
 struct ShaderModule<'a>(&'a Device, vk::ShaderModule);
@@ -358,6 +362,18 @@ impl Drop for CompositionPipeline {
     }
 }
 
+fn composition_blend() -> vk::PipelineColorBlendAttachmentState {
+    vk::PipelineColorBlendAttachmentState::default()
+                .blend_enable(true)
+                .src_color_blend_factor(vk::BlendFactor::ONE)
+                .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .color_blend_op(vk::BlendOp::ADD)
+                .src_alpha_blend_factor(vk::BlendFactor::ONE)
+                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .alpha_blend_op(vk::BlendOp::ADD)
+                .color_write_mask(vk::ColorComponentFlags::RGBA)
+}
+
 impl CompositionPipeline {
     /// # Safety
     /// The device must outlive the pipeline and all recorded draws. Dynamic
@@ -370,6 +386,7 @@ impl CompositionPipeline {
         early_im: &EarlyImUse,
         sampler_anisotropy_enabled: bool,
         max_sampler_anisotropy: f32,
+        memory: vk::PhysicalDeviceMemoryProperties,
     ) -> Result<Arc<Self>> {
         ensure!(
             sampler_anisotropy_enabled,
@@ -388,7 +405,15 @@ impl CompositionPipeline {
             layout: vk::PipelineLayout::null(),
             pipeline: vk::Pipeline::null(),
             sampled_descriptor: Mutex::new(None),
+            sv_route: None,
+            memory,
         };
+        if std::env::var_os("SKYLINEVICE_SV_MENU_PASSES").is_some() {
+            let route = ImRectRoute::prepare(readiness, ImRect::Composition)?
+                .with_sampler_limit(max_sampler_anisotropy);
+            result.sv_route = Some(Mutex::new(route));
+            return Ok(Arc::new(result));
+        }
         let vertex = vertex_words();
         let fragment = fragment_words(fs)?;
         unsafe {
@@ -455,16 +480,13 @@ impl CompositionPipeline {
                 .polygon_mode(vk::PolygonMode::FILL);
             let multisample = vk::PipelineMultisampleStateCreateInfo::default()
                 .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+            // r51-s9: hand-lowered pass 92 pair; shared sv-shader sample-contract rule.
+            crate::startup_sv_pixel_binding::check_rasterization(
+                &[crate::startup_sv_pixel_binding::ShaderOrigin::Hand("startup_composition")],
+                multisample.rasterization_samples,
+            )?;
             // 0x02F5F1BA selects the recipe published at 0x085441FF.
-            let attachment = [vk::PipelineColorBlendAttachmentState::default()
-                .blend_enable(true)
-                .src_color_blend_factor(vk::BlendFactor::ONE)
-                .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-                .color_blend_op(vk::BlendOp::ADD)
-                .src_alpha_blend_factor(vk::BlendFactor::ONE)
-                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-                .alpha_blend_op(vk::BlendOp::ADD)
-                .color_write_mask(vk::ColorComponentFlags::RGBA)];
+            let attachment = [composition_blend()];
             let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachment);
             let dynamic_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
             let dynamic =
@@ -677,12 +699,11 @@ impl CompositionPipeline {
         let device = &self.device;
         let command = frame.command_buffer();
         unsafe {
-            let descriptor = self.descriptor(source, &sample)?;
-            let set = descriptor.set;
-            let backing = Arc::new(CompositionRecording {
-                _descriptor: descriptor,
-                _pipeline: Arc::clone(self),
-            });
+            let hand_descriptor = if self.sv_route.is_none() {
+                Some(self.descriptor(source, &sample)?)
+            } else {
+                None
+            };
             let dependency = [vk::ImageMemoryBarrier2::default()
                 .src_stage_mask(COLOR_STAGE)
                 .src_access_mask(COLOR_WRITE)
@@ -713,26 +734,68 @@ impl CompositionPipeline {
                     .layer_count(1)
                     .color_attachments(&color),
             );
-            device.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, self.pipeline);
-            device.cmd_bind_descriptor_sets(
-                command,
-                vk::PipelineBindPoint::GRAPHICS,
-                self.layout,
-                0,
-                &[set],
-                &[],
-            );
-            device.cmd_push_constants(
-                command,
-                self.layout,
-                vk::ShaderStageFlags::VERTEX,
-                0,
-                &bytes,
-            );
-            device.cmd_set_viewport(command, 0, &[vp]);
-            device.cmd_set_scissor(command, 0, &[scissor]);
-            device.cmd_draw(command, 4, 1, 0, 0);
+            let backing: Result<Lease> = if let Some(route) = &self.sv_route {
+                (|| {
+                    let mut route = route.lock().map_err(|_| anyhow::anyhow!("composition binder lock poisoned"))?;
+                    let w = extent.width as f32;
+                    let h = extent.height as f32;
+                    // The hand transform check above proved constant Z/W and
+                    // affine axis-aligned coverage. Supply the original xyz/UV
+                    // records plus the matching fourth corner to the mounted VS.
+                    let mut vertices = [0u8; 4 * 24];
+                    for (dst, row) in vertices.chunks_exact_mut(24).zip([
+                        [0.0, h, 0.0, 0.0, 1.0], [w, h, 0.0, 1.0, 1.0],
+                        [0.0, 0.0, 0.0, 0.0, 0.0], [w, 0.0, 0.0, 1.0, 0.0],
+                    ]) {
+                        for (offset, value) in [0, 4, 8, 16, 20].into_iter().zip(row) {
+                            dst[offset..offset+4].copy_from_slice(&value.to_le_bytes());
+                        }
+                        dst[12..16].fill(0xff);
+                    }
+                    let mut a = [0; 0x40];
+                    for (dst, value) in a.chunks_exact_mut(4).zip(input.a.as_flattened()) {
+                        dst.copy_from_slice(&value.to_le_bytes());
+                    }
+                    let mut b = [0; 0x1a0];
+                    for (dst, value) in b[0x160..].chunks_exact_mut(4).zip(input.b.as_flattened()) {
+                        dst.copy_from_slice(&value.to_le_bytes());
+                    }
+                    let image = NativeBinding::Image {
+                        owner: "regular composition", role: ImageRole::Sampled, image: sample.image,
+                        view: sample.view, format: binding.format, extent: vk::Extent3D { width: sample.extent.width,
+                            height: sample.extent.height, depth: 1 }, usage: vk::ImageUsageFlags::SAMPLED,
+                        range: binding.range, clear: None, lease: Arc::new(source.clone()),
+                    };
+                    route.record(device, &self.memory, frame, FORMAT, vp, scissor, composition_blend(),
+                        [0.0; 4], &vertices, &a, Some(&b), Some(&image))
+                })()
+            } else if let Some(descriptor) = hand_descriptor {
+                let set = descriptor.set;
+                device.cmd_bind_pipeline(command, vk::PipelineBindPoint::GRAPHICS, self.pipeline);
+                device.cmd_bind_descriptor_sets(
+                    command,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.layout,
+                    0,
+                    &[set],
+                    &[],
+                );
+                device.cmd_push_constants(
+                    command,
+                    self.layout,
+                    vk::ShaderStageFlags::VERTEX,
+                    0,
+                    &bytes,
+                );
+                device.cmd_set_viewport(command, 0, &[vp]);
+                device.cmd_set_scissor(command, 0, &[scissor]);
+                device.cmd_draw(command, 4, 1, 0, 0);
+                Ok(Arc::new(CompositionRecording { _descriptor: descriptor, _pipeline: Arc::clone(self) }))
+            } else {
+                Err(anyhow::anyhow!("composition has neither shader backend"))
+            };
             device.cmd_end_rendering(command);
+            let backing = backing?;
             primary.access = COLOR_WRITE;
             Ok(RegularPrimaryWrite {
                 frame: frame.key(),

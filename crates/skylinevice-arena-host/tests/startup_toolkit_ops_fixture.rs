@@ -2,6 +2,8 @@
 //! (cfg reader_chokes_fixture: only the owner lookup is a table) and
 //! startup_default_clear.rs, on a real Vulkan device. Driven by
 //! tools/title-startup/test_ps5_toolkit_ops.py (ctypes + emitted x64 thunks).
+// Built by the fixture scripts with `--cfg reader_chokes_fixture`; compiled out of plain `cargo check --tests`.
+#![cfg(reader_chokes_fixture)]
 #![allow(dead_code, clippy::missing_safety_doc)]
 
 #[path = "../src/abi/startup_prim_exports.rs"]

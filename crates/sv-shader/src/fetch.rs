@@ -1,0 +1,551 @@
+//! Embedded retail vertex fetches lowered at the engine vertex declaration.
+//!
+//! The stock interner copies authored declarations to `recipe+0x118` (ELF
+//! 0252B939..94A). The stage materializer decodes the FXDB extension's 1-based
+//! attribute remap to stage+0xd8 (08505D70..5FF5). On a cache miss the draw
+//! flush joins those two by the authored semantic (0012B247..261), lowers
+//! engine format and routing (0012B28B..361), and publishes the per-shader
+//! table at ctx+0x49078. The separate stream table comes from the stream's
+//! engine base + bound offset and stride (0012A330..3A6). Neither console table
+//! is a native renderer input.
+//!
+//! The audited shaders use bits 0..4 of a table word for the V# index, bits
+//! 5..6 for lane routing, 7..13 for the format override, 14..25 for byte offset
+//! and bit 26 to select vertex or instance ID. Mapping each proven fetch to a
+//! native attribute avoids encoding any of these fields as a GPU descriptor.
+use crate::api::{Stage, StageInput, fnv1a64};
+use crate::decode::{Enc, Inst, Program};
+use crate::regs;
+use anyhow::{Context, Result, ensure};
+
+mod stream;
+
+/// The audited contracts record an engine semantic directly. Generic
+/// embedded fetches instead use the FXDB attribute-table index; the mounted
+/// stage's extension must resolve it before any pipeline is bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchSource {
+    EngineSemantic(u8),
+    TableSlot(u8),
+}
+
+/// One native float32 Vulkan vertex input. The shader declaration does not
+/// select storage format: the engine recipe does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fetch {
+    pub location: u32,
+    pub source: FetchSource,
+    pub components: u8,
+}
+
+impl Fetch {
+    fn engine_semantic(self) -> Result<u8> {
+        match self.source {
+            FetchSource::EngineSemantic(semantic) => Ok(semantic),
+            FetchSource::TableSlot(slot) => anyhow::bail!(
+                "Location {} needs the mounted FXDB remap for attribute slot {slot}",
+                self.location
+            ),
+        }
+    }
+}
+
+/// One element of an authored, non-remapped engine declaration (no V#).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeclarationElement {
+    pub semantic: u8,
+    pub engine_format: u8,
+    pub offset: u32,
+    pub stream: u8,
+}
+
+impl DeclarationElement {
+    /// Interned recipe's `+0x118` word in the ordinary (non-remapped) arm.
+    /// The caller verifies `recipe[0x55] & 0x80 == 0`. Reserved/offset aliases
+    /// (`0x6000`, interner 0252B91C) are not part of this contract.
+    pub fn from_engine_word(word: u32) -> Result<Self> {
+        let semantic = (word >> 26) as u8;
+        // The interner has other semantic encodings; the ordinary draw arm
+        // indexes directly by bits 26..31. Reject reserved layout aliases.
+        ensure!(
+            semantic < 52 && word & 0x6000 == 0 && ((word >> 7) & 63) != 0,
+            "unsupported retail vertex declaration word {word:#010x}"
+        );
+        let stream = ((word >> 20) & 15) as u8;
+        let offset = (word >> 13) & 0x7f;
+        Ok(Self {
+            semantic,
+            engine_format: ((word >> 7) & 63) as u8,
+            offset,
+            stream,
+        })
+    }
+}
+
+/// Result for the pipeline builder; the format is an engine selector for the
+/// shared `vk_formats::engine_format_to_vk`, not an AGC enum.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Attribute {
+    pub location: u32,
+    pub binding: u8,
+    pub engine_format: u8,
+    pub offset: u32,
+}
+
+/// Resolve ordinary per-vertex inputs by semantic, not offset order. Strides
+/// are the bound stream strides, not guessed from the end of the last field.
+/// The recorder still validates live vertex/index windows and Vulkan format
+/// features, includes formats/offsets/strides in the pipeline key, and retains
+/// the streams through GPU consumption. No instance divisor, remap or
+/// offset/format inheritance is admitted by this API.
+pub fn attributes(
+    fetches: &[Fetch],
+    elements: &[DeclarationElement],
+    strides: &[u32],
+) -> Result<Vec<Attribute>> {
+    fetches.iter().map(|fetch| {
+        let semantic = fetch.engine_semantic()?;
+        let mut matches = elements.iter().filter(|e| e.semantic == semantic);
+        let elem = matches.next().with_context(|| format!("missing vertex semantic {semantic} for Location {}", fetch.location))?;
+        ensure!(matches.next().is_none(), "duplicate vertex semantic {semantic}");
+        // 09E8DC40 widths and 01342F90(mode 2) format/route. These types
+        // give float inputs and RGBA ordering, with xy(z)0/1 completion
+        // exactly like Vulkan when fewer channels are stored. No BGR,
+        // packed integer reinterpretation, or fallback VkFormat.
+        let (bytes, align) = match elem.engine_format {
+            0x02 => (16, 4), // 32_32_32_32 FLOAT
+            0x06 => (12, 4), // 32_32_32 FLOAT
+            0x0a | 0x0b | 0x0d => (8, 2), // 16_16_16_16 FLOAT/UNORM/SNORM
+            0x10 => (8, 4), // 32_32 FLOAT
+            0x1c => (4, 1), // 8_8_8_8 UNORM
+            0x22 | 0x23 | 0x25 => (4, 2), // 16_16 FLOAT/UNORM/SNORM
+            0x29 => (4, 4), // 32 FLOAT
+            0x31 | 0x33 => (2, 1), // 8_8 UNORM/SNORM
+            code => anyhow::bail!("vertex semantic {semantic}: unproved format selector {code:#x}"),
+        };
+        let stride = *strides.get(usize::from(elem.stream)).with_context(|| format!("vertex semantic {semantic} has no bound stream {}", elem.stream))?;
+        ensure!(elem.offset % align == 0 && stride % align == 0 && elem.offset.checked_add(bytes).is_some_and(|end| end <= stride),
+            "vertex semantic {semantic}: offset {}, element bytes {bytes}, alignment {align}, stride {stride}", elem.offset);
+        Ok(Attribute { location: fetch.location, binding: elem.stream, engine_format: elem.engine_format, offset: elem.offset })
+    }).collect()
+}
+
+/// Resolve the ordinary recipe as one transaction. Use words from the authored
+/// layout/registry, not the compact Scaleform copy recipe or GPU fetch table.
+/// `flags` is the interned recipe's byte +0x55; native producers that already
+/// publish typed layout elements can use [`attributes`] instead.
+pub fn authored_attributes(
+    fetches: &[Fetch],
+    flags: u8,
+    words: &[u32],
+    strides: &[u32],
+) -> Result<Vec<Attribute>> {
+    ensure!(
+        flags & 0x80 == 0,
+        "remapped retail vertex declaration is not admitted"
+    );
+    ensure!(
+        (1..=52).contains(&words.len()),
+        "invalid authored vertex declaration length {}",
+        words.len()
+    );
+    let semantics = fetches
+        .iter()
+        .map(|f| f.engine_semantic())
+        .collect::<Result<Vec<_>>>()?;
+    let mut elements = Vec::new();
+    for &word in words {
+        // Ignore attributes the pass does not read. The stock remap has 0xff
+        // for those semantics, so their stream/format is not consumed here.
+        if semantics.contains(&((word >> 26) as u8)) {
+            elements.push(DeclarationElement::from_engine_word(word)?);
+        }
+    }
+    attributes(fetches, &elements, strides)
+}
+
+/// Resolve shader-side FXDB slots to authored engine semantics. Never infer
+/// them from SGA Location, slot order, or a pipeline's stream/byte offsets.
+pub fn resolve_slots(fetches: &[Fetch], extension: &[u8]) -> Result<Vec<Fetch>> {
+    fetches
+        .iter()
+        .map(|f| {
+            let FetchSource::TableSlot(slot) = f.source else {
+                return Ok(*f);
+            };
+            let mut matches = (0..52).filter(|&s| extension_slot(extension, s) == Some(slot));
+            let semantic = matches.next().with_context(|| {
+                format!("FXDB remap has no engine semantic for attribute slot {slot}")
+            })?;
+            ensure!(
+                matches.next().is_none(),
+                "FXDB remap is ambiguous for attribute slot {slot}"
+            );
+            Ok(Fetch {
+                source: FetchSource::EngineSemantic(semantic),
+                ..*f
+            })
+        })
+        .collect()
+}
+
+/// Decode the actual table used by the stock stage materializer, independent
+/// of SGPRs or VkFormat. Each stage's audited pairing below was checked against
+/// this table in `shaders.rpf`; callers with mounted data can repeat the check.
+pub fn extension_slot(extension: &[u8], semantic: u8) -> Option<u8> {
+    if semantic >= 52 {
+        return None;
+    }
+    let field = |at| {
+        Some(usize::from(u16::from_le_bytes(
+            extension.get(at..at + 2)?.try_into().ok()?,
+        )))
+    };
+    let offset = 9 + 24 * (field(0)? + field(2)?) + 8 * field(4)?;
+    let slot = extension
+        .get(offset + usize::from(semantic))?
+        .checked_sub(1)?;
+    (slot < 32).then_some(slot) // reject both missing/special and out-of-table slots
+}
+
+// The fingerprint ends at the audited `s_endpgm`, not at the start of the
+// linker data guessed by an instruction sweep. PCs are shader-relative.
+struct Case {
+    ordinal: u32,
+    end_pc: u32,
+    hash: u64,
+    inputs: &'static [u32],
+    roots: [u16; 2], // FXDB direct vertex-buffer table and attribute table
+    // (fetch PC, engine semantic, SGA Location, table slot, read components)
+    loads: &'static [(u32, u8, u32, u8, u8)],
+}
+
+const CASES: &[Case] = &[
+    Case {
+        ordinal: 48,
+        end_pc: 0x1ec,
+        hash: 0x97b6bc30c65de78c,
+        inputs: &[0x40900, 0x20d01],
+        roots: [4, 6],
+        loads: &[(0xe8, 0, 0, 1, 2), (0x16c, 24, 1, 0, 4)],
+    },
+    Case {
+        ordinal: 54,
+        end_pc: 0x224,
+        hash: 0xe67891f872d1332e,
+        inputs: &[0x40900, 0x40d01, 0x21102],
+        roots: [4, 6],
+        loads: &[
+            (0xf0, 0, 0, 2, 2),
+            (0x194, 24, 1, 0, 4),
+            (0x1e4, 25, 2, 1, 4),
+        ],
+    },
+    Case {
+        ordinal: 106,
+        end_pc: 0x2a4,
+        hash: 0x69e9068bcc9d53b0,
+        inputs: &[0x40900, 0x40d01, 0x21102],
+        roots: [4, 6],
+        loads: &[
+            (0xf4, 25, 2, 1, 4),
+            (0x174, 0, 0, 2, 2),
+            (0x1f0, 24, 1, 0, 4),
+        ],
+    },
+    Case {
+        ordinal: 2596,
+        end_pc: 0x208,
+        hash: 0xfb27fdda802c35fb,
+        inputs: &[0x30900, 0x20c01, 0x40e02],
+        roots: [0, 2],
+        loads: &[
+            (0x160, 0, 0, 0, 3),
+            (0x174, 24, 2, 2, 1),
+            (0x1d8, 28, 1, 1, 2),
+        ],
+    },
+    Case {
+        ordinal: 7018,
+        end_pc: 0x180,
+        hash: 0xe1a68cd6c9c5d312,
+        inputs: &[0x30900],
+        roots: [4, 6],
+        loads: &[(0xec, 0, 0, 0, 3)],
+    },
+];
+
+fn find(input: &StageInput<'_>) -> Option<&'static Case> {
+    if input.key.family != 0 || input.stage != Stage::Vertex {
+        return None;
+    }
+    CASES.iter().find(|c| {
+        c.ordinal == input.key.ordinal
+            && input
+                .code
+                .get(..c.end_pc as usize + 4)
+                .is_some_and(|code| fnv1a64(code) == c.hash)
+    })
+}
+
+/// Contract for the selected stage. Generic fetches obtained without the
+/// mounted FXDB extension keep slot identities; callers must resolve them
+/// before passing them to [`attributes`] or [`authored_attributes`].
+pub fn contract(input: &StageInput<'_>, extension: Option<&[u8]>) -> Result<Vec<Fetch>> {
+    let Some(c) = find(input) else {
+        // Mounted stage construction calls this for *all* stage types. Do
+        // not let an unrelated decode failure change that adapter's behavior.
+        if input.stage != Stage::Vertex || !crate::ngg::is_ngg(input) {
+            return Ok(vec![]);
+        }
+        let Ok(prog) = crate::decode::decode_program_general(input.code) else {
+            return Ok(vec![]);
+        };
+        let (_, fetches) = stream::prepare(input, prog)?;
+        return match extension {
+            Some(ext) => resolve_slots(&fetches, ext),
+            None => Ok(fetches),
+        };
+    };
+    ensure!(
+        input
+            .code
+            .get(..c.end_pc as usize + 4)
+            .is_some_and(|code| fnv1a64(code) == c.hash)
+            && input.inputs == c.inputs
+            && [input.direct_user_dwords[8], input.direct_user_dwords[10]] == c.roots.map(Some),
+        "{}: embedded vertex-fetch shader fingerprint, semantics, or table roots changed",
+        input.key
+    );
+    let mut fetches = Vec::new();
+    for &(_, semantic, location, slot, components) in c.loads {
+        ensure!(
+            extension.is_none_or(|ext| extension_slot(ext, semantic) == Some(slot)),
+            "{}: FXDB remap for vertex semantic {semantic} is not attribute slot {slot}",
+            input.key
+        );
+        fetches.push(Fetch {
+            location,
+            source: FetchSource::EngineSemantic(semantic),
+            components,
+        });
+    }
+    fetches.sort_by_key(|f| f.location);
+    Ok(fetches)
+}
+
+const SCALAR: &[&str] = &[
+    "s_lshl_b32",
+    "s_lshl4_add_u32",
+    "s_bfe_u32",
+    "s_bfe_u64",
+    "s_and_b32",
+    "s_or_b32",
+    "s_cmp_eq_u32",
+    "s_cselect_b64",
+    "s_cselect_b32",
+    "s_mov_b32",
+];
+const ONE: &str = "native_vertex_fetch_b32";
+const TWO: &str = "native_vertex_fetch_b64";
+
+pub(crate) fn is_component(i: &Inst) -> bool {
+    matches!(i.name, ONE | TWO)
+}
+
+/// IO pseudo-instructions use the VOP1 def/use shape: 1/2 written VGPRs,
+/// inline source (no register read), and EXEC. Each original two-dword load
+/// occupies at most two of these slots, so all source PCs stay unchanged.
+fn component(pc: u32, dst: u32, fetch: Fetch, first: u32) -> Inst {
+    let words = (u32::from(fetch.components) - first).min(2);
+    Inst {
+        pc: pc + first * 2,
+        enc: Enc::VOP1,
+        op: 1,
+        nw: if fetch.components <= 2 { 2 } else { 1 },
+        name: if words == 2 { TWO } else { ONE },
+        w: [
+            0x7e00_0280 | ((dst + first) << 17),
+            fetch.location,
+            u32::from(fetch.components),
+            first,
+            words,
+        ],
+    }
+}
+
+fn nop(i: &Inst) -> Inst {
+    Inst {
+        pc: i.pc,
+        enc: Enc::SOPP,
+        op: 0,
+        nw: i.nw,
+        name: "s_nop",
+        w: [0xbf80_0000, 0, 0, 0, 0],
+    }
+}
+
+pub(crate) fn prepare(input: &StageInput<'_>, mut prog: Program) -> Result<(Program, Vec<Fetch>)> {
+    let Some(c) = find(input) else {
+        return if input.stage == Stage::Vertex && crate::ngg::is_ngg(input) {
+            stream::prepare(input, prog)
+        } else {
+            Ok((prog, vec![]))
+        };
+    };
+    let fetches = contract(input, None)?;
+    let (_, prologue) = crate::ngg::prologue(&prog).context("unproved NGG fetch prologue")?;
+    let end = prog.index_of(c.end_pc).context("missing audited endpgm")?;
+    let first_load = c.loads[0].0;
+    let last_load = c.loads.last().context("empty fetch recipe")?.0;
+    ensure!(
+        prog.ins[end].name == "s_endpgm",
+        "unexpected fetch-stage terminator"
+    );
+    let attr_base = u32::from(c.roots[1]) + crate::ngg::USER_SGPR_BASE;
+    let vbase = u32::from(c.roots[0]) + crate::ngg::USER_SGPR_BASE;
+    let mut ixs = Vec::with_capacity(c.loads.len());
+    for &(pc, semantic, location, _, components) in c.loads {
+        let ix = prog
+            .index_of(pc)
+            .with_context(|| format!("missing fetch instruction {pc:#x}"))?;
+        let i = prog.ins[ix];
+        ensure!(
+            i.enc == Enc::MUBUF
+                && i.w[0] == 0xe000_2000 | ((u32::from(components) - 1) << 18)
+                && i.w[1] & 0x00e0_0000 == 0
+                && i.nw == 2,
+            "unproved formatted read at {pc:#x}"
+        );
+        let dst = (i.w[1] >> 8) & 0xff;
+        let fetch = Fetch {
+            location,
+            source: FetchSource::EngineSemantic(semantic),
+            components,
+        };
+        prog.ins[ix] = component(pc, dst, fetch, 0);
+        ixs.push((ix, (components > 2).then(|| component(pc, dst, fetch, 2))));
+    }
+    // Walk the straight-line body backwards. Removing a SGPR write must not
+    // remove a value (including SCC or either VCC word) read anywhere in the
+    // native body. Only allow the audited recipe arithmetic, masked index
+    // selection, and loads from the two direct tables to be dropped. In
+    // particular keep SRT/CB loads and all flat batch-row reads.
+    let (mut s, mut v, mut scc) = (0u128, [0u128; 2], false);
+    let (mut descriptors, mut attrs) = (0, 0);
+    for idx in (prologue + 1..=end).rev() {
+        let i = &prog.ins[idx];
+        ensure!(
+            !i.name.starts_with("s_cbranch")
+                && !matches!(i.name, "s_branch" | "s_setpc_b64" | "s_swappc_b64"),
+            "branch in audited vertex-fetch body at {:#x}",
+            i.pc
+        );
+        let mut a = regs::access(i)
+            .with_context(|| format!("vertex-fetch liveness: {} at {:#x}", i.name, i.pc))?;
+        if let Some(extra) = ixs
+            .iter()
+            .find(|(ix, _)| *ix == idx)
+            .and_then(|(_, extra)| extra.as_ref())
+        {
+            let extra = regs::access(extra).context("unmodeled second fetch write")?;
+            a.vwrite[0] |= extra.vwrite[0];
+            a.vwrite[1] |= extra.vwrite[1];
+        }
+        // s_lshl4_add changes SCC; older register liveness missed that form.
+        let writes_scc = a.scc_write || i.name == "s_lshl4_add_u32";
+        let smem_base = (i.w[0] & 0x3f) * 2;
+        let attr_load = i.pc < last_load
+            && smem_base == attr_base
+            && matches!(i.name, "s_load_dword" | "s_load_dwordx2")
+            && i.w[1] >> 25 == 125;
+        let desc_load = i.pc < last_load
+            && smem_base == vbase
+            && i.name == "s_load_dwordx4"
+            && i.w[1] >> 25 != 125;
+        let index_select = i.name == "v_cndmask_b32"
+            && i.enc == Enc::VOP3
+            && i.vop3_src_raw(0) == 264
+            && i.vop3_src_raw(1) == 261;
+        let dead = a.swrite & s == 0
+            && a.vwrite[0] & v[0] == 0
+            && a.vwrite[1] & v[1] == 0
+            && !(writes_scc && scc);
+        if dead
+            && (attr_load
+                || desc_load
+                || (i.pc < last_load && (index_select || SCALAR.contains(&i.name))))
+        {
+            descriptors += usize::from(desc_load);
+            attrs += usize::from(attr_load);
+            prog.ins[idx] = Inst {
+                pc: i.pc,
+                enc: Enc::SOPP,
+                op: 0,
+                nw: i.nw,
+                name: "s_nop",
+                w: [0xbf80_0000, 0, 0, 0, 0],
+            };
+        } else {
+            ensure!(
+                !(attr_load || desc_load),
+                "live console vertex-fetch table result at {:#x}",
+                i.pc
+            );
+            s = (s & !a.swrite) | a.sread;
+            v = [
+                (v[0] & !a.vwrite[0]) | a.vread[0],
+                (v[1] & !a.vwrite[1]) | a.vread[1],
+            ];
+            scc = (scc && !writes_scc) || a.scc_read;
+        }
+    }
+    ensure!(
+        descriptors == c.loads.len() && attrs != 0 && first_load > prog.ins[prologue].pc,
+        "{}: did not prove every vertex descriptor dead after replacing its load ({descriptors} / {})",
+        input.key,
+        c.loads.len()
+    );
+    // Also protect against an ignored fetch field becoming live via a stray
+    // indirect entry. These audited stages have none; insertion is in reverse
+    // order to preserve pending instruction indices.
+    for (ix, extra) in ixs.into_iter().rev() {
+        if let Some(extra) = extra {
+            prog.ins.insert(ix + 1, extra);
+        }
+    }
+    Ok((prog, fetches))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slot_is_resolved_by_the_mounted_extension_not_location() {
+        let fetches = [Fetch {
+            location: 2,
+            source: FetchSource::TableSlot(2),
+            components: 4,
+        }];
+        let mut extension = [0; 61];
+        extension[9 + 24] = 3;
+        let words = [(24 << 26) | (1 << 20) | (0x1c << 7)];
+        assert!(authored_attributes(&fetches, 0, &words, &[0, 4]).is_err());
+        let resolved = resolve_slots(&fetches, &extension).unwrap();
+        assert_eq!(resolved[0].source, FetchSource::EngineSemantic(24));
+        let attrs = authored_attributes(&resolved, 0, &words, &[0, 4]).unwrap();
+        assert_eq!(
+            attrs[0],
+            Attribute {
+                location: 2,
+                binding: 1,
+                engine_format: 0x1c,
+                offset: 0
+            }
+        );
+        assert!(authored_attributes(&resolved, 0x80, &words, &[0, 4]).is_err());
+        extension[9 + 25] = 3;
+        assert!(resolve_slots(&fetches, &extension).is_err());
+    }
+}

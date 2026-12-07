@@ -69,7 +69,7 @@ pub(crate) struct PendingFontAtlas(PendingSampledImage);
 impl PendingFontAtlas {
     pub(crate) fn wait_for_capture(&self) -> Result<()> {
         self.0
-            .wait(5_000_000_000)
+            .wait(crate::startup_watchdog::STARTUP_WATCHDOG.as_nanos() as u64)
             .map_err(|error| error.context("wait for title atlas capture fence"))
     }
 

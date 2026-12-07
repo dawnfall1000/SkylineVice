@@ -1,5 +1,5 @@
 {
-  "_comment": "Wave 2 subset of arch-policy.json (Wave 1b + sv-rt + sv-stream-bridge + sv-frame; arena is NOT allowed to depend on sv-rt: dormant): only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row.",
+  "_comment": "Wave 2 subset of arch-policy.json (Wave 1b + sv-rt + sv-stream-bridge + sv-frame; arena is NOT allowed to depend on sv-rt: dormant): only crates that exist. Extend per extracted sv-* crate with its arch-policy.json row. r72 main merge: integ/r62-menu crates admitted with their actual edges (arena -> sv-input, sv-input-remap, sv-quality, sv-shader; sv-input, sv-quality -> sv-input-remap; sv-shader -> sv-effects; sv-rt -> sv-shader). Open: sv-shader -> ps5-shader-input (optional path dep on a workspace-excluded crate; the checker cannot admit non-members).",
   "packages": {
     "skylinevice": [
       "skylinevice-render-capture"
@@ -13,16 +13,24 @@
       "sv-frame",
       "sv-prim",
       "skylinevice-native-streaming",
-      "skylinevice-render-capture"
+      "skylinevice-render-capture",
+      "skylinevice-color-picker",
+      "sv-input",
+      "sv-input-remap",
+      "sv-quality",
+      "sv-shader"
     ],
     "sv-core": [],
     "sv-av": [
       "sv-core"
     ],
-    "sv-quality": [],
+    "sv-quality": [
+      "sv-input-remap"
+    ],
     "sv-rt": [
       "sv-effects",
-      "sv-vkcore"
+      "sv-vkcore",
+      "sv-shader"
     ],
     "sv-effects": [
       "sv-core"
@@ -49,6 +57,14 @@
       "skylinevice-render-capture"
     ],
     "skylinevice-native-streaming": [],
-    "skylinevice-render-capture": []
+    "skylinevice-color-picker": [],
+    "skylinevice-render-capture": [],
+    "sv-input": [
+      "sv-input-remap"
+    ],
+    "sv-input-remap": [],
+    "sv-shader": [
+      "sv-effects"
+    ]
   }
 }

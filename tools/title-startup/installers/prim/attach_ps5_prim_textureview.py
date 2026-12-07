@@ -14,12 +14,17 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
+from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
-EXPORTS = (b"skylinevice_prim_textureview",)
+EXPORTS = (b"skylinevice_prim_textureview", b"skylinevice_prim_textureview_late",
+           b"skylinevice_prim_textureview_late_status")
+SPILL_RSI = "488bb42400020000"  # mov rsi, [rsp+0x200] (_SAVE spill pointer)
 ENTRY = (0x01BC9780, "554889e54157")  # whole instructions through push r15
 CUTS = (ENTRY,)
 GUARD_SLOT = 0x0A3E9FA8
 NULL_RESULT = 0x01BC9E69
+DEFERRED_DESTROY = 0x08521AA0
+ENTRY_RESUME = 0x01BC9786  # stock body after the displaced `554889e54157`
 ANCHORS = (
     (0x01BC9786, "415641554154534883ec38"),  # remaining frame setup
     (0x01BC9794, "488b350d088208"),  # stock stack-canary slot
@@ -33,6 +38,8 @@ ANCHORS = (
     (0x01BC992E, "488b0ddb85800c"),  # native queue replaces only this texture branch
     (0x01BC9CA5, "e806110000"),  # immediate AGC descriptor build
     (0x08530747, "4c8b35c217ea05"),  # row 252 deferred-list drain
+    # w2-01: shared descriptor retire + deferred-list destroy (rawview installs later).
+    (DEFERRED_DESTROY, "554889e541574156"),
 )
 
 
@@ -45,7 +52,7 @@ def install_prim_textureview(scene_code, scene_code_rva, export_iat_rva,
             raise ValueError(f"Unexpected texture-view bytes at ELF {elf:#010x}")
     elf, stock = ENTRY
     target = scene_code_rva + len(scene_code)
-    t = _Thunk(target, _pe(elf), stock, {"entry": export_iat_rva(EXPORTS[0])})
+    t = _Thunk(target, _pe(elf), stock, {"entry": export_iat_rva(EXPORTS[0]), "late": export_iat_rva(EXPORTS[1])})
     # _SAVE: 0x80 red zone + 10 pushed qwords = 0xd0. Read untouched
     # guest return address, not the native bridge's synthetic return address.
     t.emit("4c8b9c24000200004d8b83d0000000")  # R8=[saved_sp+0xd0]
@@ -58,12 +65,45 @@ def install_prim_textureview(scene_code, scene_code_rva, export_iat_rva,
     t.rel("0f84", "null")
     t.emit("4883f802")
     t.rel("0f84", "reject")
+    t.emit("4883f803")
+    t.rel("0f84", "late")
     t.keep_result()
     t.restore()
     t.emit("c3")
     t.at("stock")
     t.restore()
     t.replay()
+    # LATE (transient root natively placed by row 252): entry RSP is 8 mod 16.
+    # Run the stock constructor as a subroutine (guest record and 0E3D1F10 queue
+    # stay stock), then publish the native view beside the returned record.
+    t.at("late")
+    t.restore()
+    t.emit("575652")  # push rdi, rsi, rdx -> RSP 0 mod 16
+    t.rel("e8", "stock_body")
+    t.emit("5a5e5f")  # pop rdx, rsi, rdi
+    t.emit("4885c0")
+    t.rel("0f84", "done")  # stock NULL result stands
+    t.emit(_SAVE)
+    t.emit(SPILL_RSI)
+    t.image()
+    t.call("late")
+    t.emit("83f801")
+    t.rel("0f84", "keep")
+    t.emit("83f803")
+    t.rel("0f85", "reject")
+    # w2-01: native volume view allocation failed after stock queued this
+    # record. Use the same destroyer as C06 teardown; return original null.
+    t.emit(_RESTORE)
+    t.emit("4889c74883ec08")  # RDI = record, align for the guest call
+    t.rel("e8", _pe(DEFERRED_DESTROY))
+    t.emit("4883c40831c0c3")
+    t.at("keep")
+    t.emit(_RESTORE)  # RAX = stock view record
+    t.at("done")
+    t.emit("c3")
+    t.at("stock_body")
+    t.emit(stock)
+    t.rel("e9", _pe(ENTRY_RESUME))
     t.at("null")
     t.restore()
     # Establish the original frame and canary expected by 01BC9E69/CBA.

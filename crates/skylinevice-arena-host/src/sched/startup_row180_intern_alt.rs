@@ -165,16 +165,47 @@ pub(crate) fn register_effect(
         ensure!(Arc::ptr_eq(old, &ready), "native effect identity rebound");
         return Ok(());
     }
+    // The stock interner keys on the `+C78` entry the reader copied into key `+0`.
+    // Owners publish either the `PassReadiness` address itself (late `im`, recipe
+    // effects) or a typed `PassHandle` (passtables, since r23). Register both
+    // identities of every pass so the shared entry serves every owner; a
+    // handle-only key otherwise fell through to REPLAY (status 0) and the stock
+    // routine walked the native handle (r23d `weathering3 ... bank slot 0`).
+    let published = published_pass_entries(object, effect.passes.len());
     owner.effects.try_reserve(1)?;
-    owner.passes.try_reserve(effect.passes.len())?;
-    for pass in &effect.passes {
-        owner.passes.insert(
-            (image, std::ptr::from_ref(pass).addr()),
-            describe(&ready, effect, pass).map_or(Pass::Unsupported, Pass::Graphics),
-        );
+    owner.passes.try_reserve(2 * effect.passes.len())?;
+    for (ordinal, pass) in effect.passes.iter().enumerate() {
+        let kind = describe(&ready, effect, pass).map_or(Pass::Unsupported, Pass::Graphics);
+        owner.passes.insert((image, std::ptr::from_ref(pass).addr()), kind);
+        if let Some(&entry) = published.as_ref().and_then(|table| table.get(ordinal))
+            && entry > RETAIL_ASSERT
+        {
+            owner.passes.insert((image, entry), kind);
+        }
     }
     owner.effects.insert((image, object), ready);
+    // From now on a native pass identity can reach `ctx+121D8` (011DE090 or the
+    // shared bind 0197A7F0): the stock shader-resource builder must stop on it.
+    crate::startup_state_flush::register_native_pass_probe(crate::startup_config_bind::pass_is_native);
     Ok(())
+}
+
+/// The owner's published `+C78` table (one entry per dense pass ordinal), read
+/// from the host CPU object. `None` when the object is not readable (synthetic
+/// identities in fixtures) or has no table; compute entries stay null.
+fn published_pass_entries(object: usize, passes: usize) -> Option<Vec<usize>> {
+    let table = usize::from_le_bytes(read::<8>(object.checked_add(0xC78)?)?);
+    if table == 0 || passes == 0 {
+        return None;
+    }
+    let mut bytes = vec![0u8; passes.checked_mul(8)?];
+    read_title_memory(table as *const u8, &mut bytes).ok()?;
+    Some(
+        bytes
+            .chunks_exact(8)
+            .map(|c| usize::from_le_bytes(c.try_into().unwrap()))
+            .collect(),
+    )
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -340,6 +371,23 @@ pub(crate) fn configuration_inputs(image: usize, address: usize) -> Option<[u8; 
         .copied()
 }
 
+/// Native pass identity registered by an effect owner (a `PassReadiness`
+/// address or a published `+C78` handle): its stage-combination hash, `Some(0)`
+/// for a native pass without a lowered graphics combination. `None` = not a
+/// native identity (a stock AGC pair). Used by the shared configuration bind
+/// (`startup_config_bind`, ELF `0197A7F0`) instead of the stock stage walk.
+pub(crate) fn native_pass_key(image: usize, address: usize) -> Option<u64> {
+    OWNER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .passes
+        .get(&(image, address))
+        .map(|pass| match pass {
+            Pass::Graphics(graphics) => graphics.pair_hash.max(1),
+            Pass::Unsupported => 0,
+        })
+}
+
 #[unsafe(no_mangle)]
 pub extern "sysv64" fn skylinevice_row180_intern_alt_is_config(
     image: usize,
@@ -368,6 +416,11 @@ pub extern "sysv64" fn skylinevice_row180_intern_alt(image: usize, key: usize) -
         return REPLAY;
     };
     let Pass::Graphics(pass) = pass else {
+        // Typed refusal (r48-o1): a registered native pass without a lowered graphics stage
+        // pair (missing program materialization or a compute row). The thunk then UD2s.
+        eprintln!(
+            "SkylineVice render-config intern refused: pass {address:#x} (key {key:#x}) has no lowered graphics stage pair"
+        );
         return REJECT;
     };
     let Some(raw) = read::<32>(key) else {
@@ -492,6 +545,64 @@ mod tests {
             eprintln!(
                 "im slot={index:x} selector={t:x} pass={:x} layout-free={} pair={:016x}",
                 pass.ordinal, g.layout_free, g.pair_hash
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn published_entries_read_the_object_table() {
+        // Handle-shaped +C78 (passtables): entry i is a distinct address, compute null.
+        let handles = [[0usize, 1], [1, 1], [2, 1]];
+        let table = [
+            std::ptr::from_ref(&handles[0]).addr(),
+            0,
+            std::ptr::from_ref(&handles[2]).addr(),
+        ];
+        let mut object = Box::new([0u64; 0x1000 / 8]);
+        object[0xC78 / 8] = table.as_ptr().addr() as u64;
+        let at = object.as_ptr().addr();
+        assert_eq!(published_pass_entries(at, 3), Some(table.to_vec()));
+        // Unreadable synthetic identities (fixtures) and empty tables register
+        // only the PassReadiness addresses.
+        assert_eq!(published_pass_entries(0x4444, 3), None);
+        object[0xC78 / 8] = 0;
+        assert_eq!(published_pass_entries(at, 3), None);
+    }
+
+    /// r23d stop: a passtables-style object publishes `PassHandle` addresses at
+    /// `+C78`; the interner must resolve those, not only `&PassReadiness`.
+    #[test]
+    fn intern_alt_mounted_handle_keys_are_owned() -> Result<()> {
+        let file = std::env::var("SKYLINEVICE_UI_FIXTURE_FXDB")
+            .unwrap_or_else(|_| "D:/SkylineVice/target/ps5-fxdb-mounted-input.bin".into());
+        let bytes = std::fs::read(file)?;
+        let path = "platform:/shaders/v2/fxdb/sga_ps5_final_init.fxdb";
+        let db = Arc::new(decode_mode_zero(
+            MountedMember {
+                expected_path: path,
+                opened_path: path,
+                logical_len: bytes.len(),
+                extended_stages: false,
+            },
+            bytes.into(),
+        )?);
+        let ready = Arc::new(EffectReadiness::build_for_effect(Arc::clone(&db), false, "im")?);
+        let e = ready.effect("im").unwrap();
+        let handles: Vec<[usize; 2]> = (0..e.passes.len()).map(|i| [i, 1]).collect();
+        let table: Vec<usize> = handles.iter().map(|h| std::ptr::from_ref(h).addr()).collect();
+        let mut object = Box::new([0u64; 0x1000 / 8]);
+        object[0xC78 / 8] = table.as_ptr().addr() as u64;
+        let image = 0x150000000;
+        register_effect(image, object.as_ptr().addr(), Arc::clone(&ready), "im")?;
+        let owner = OWNER.lock().unwrap();
+        for (ordinal, pass) in e.passes.iter().enumerate() {
+            let by_ready = owner.passes.get(&(image, std::ptr::from_ref(pass).addr())).copied();
+            let by_handle = owner.passes.get(&(image, table[ordinal])).copied();
+            assert!(by_handle.is_some(), "handle of pass {ordinal} not registered");
+            assert_eq!(
+                matches!(by_ready, Some(Pass::Graphics(_))),
+                matches!(by_handle, Some(Pass::Graphics(_)))
             );
         }
         Ok(())

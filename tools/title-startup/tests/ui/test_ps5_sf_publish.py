@@ -19,7 +19,6 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 import argparse
-import os
 from pathlib import Path
 import struct
 import subprocess
@@ -110,27 +109,16 @@ def preflight():
 
 def attach():
     original = HERE / "installers/abi/attach_ps5_arena.py"
-    code = original.read_text(encoding='utf-8')
-    code = replace(code, 'from installers.prim.attach_ps5_reader_draws import',
-        'from installers.ui.attach_ps5_sf_publish import EXPORTS as SF_PUBLISH, install_sf_publish\nfrom attach_ps5_reader_draws import')
-    code = replace(code, ' + READER_DRAWS + SCENE_RETIRE', ' + READER_DRAWS + SCENE_RETIRE + SF_PUBLISH')
-    line = '    install_reader_draws(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)'
-    code = replace(code, line, line + '\n    install_sf_publish(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)')
     baseline = PES['ps5-boot-current']
     exe = OUT / 'sf-publish-retail.exe'
-    script = OUT / 'attach_integrated.py'
-    script.write_text(code, encoding='utf-8')
-    env = {**os.environ, 'PYTHONPATH': str(HERE)}
-    runner = 'import sys; _,p,*sys.argv=sys.argv; f=sys.argv[0]; exec(compile(open(p, encoding="utf-8").read(), f, "exec"), {"__file__":f,"__name__":"__main__"})'
     try:
-        subprocess.run([sys.executable, '-c', runner, str(script), str(original), str(baseline), str(exe)],
-                       check=True, cwd=ROOT, env=env)
+        subprocess.run([sys.executable, str(original), str(baseline), str(exe),
+                        '--arm-startup-arena', '--arm-input'], check=True, cwd=ROOT)
         read = pe_reader(exe)
         assert all(read(va, 1) == b'\xe9' for va, _ in sf.WINDOWS)
         print('Full scratch attach: all taps installed after existing window checks', flush=True)
     finally:
         exe.unlink(missing_ok=True)
-        script.unlink(missing_ok=True)
 
 
 FIXTURE_OWNERS = '''
@@ -211,7 +199,7 @@ def build_dll():
 
 
 INSTALL_FIXTURE = '''
-    for va, raw in sf.WINDOWS:
+    for va, raw in sf.WINDOWS + sf.ANCHORS:
         commit(PE(va), len(raw)//2 + 8)
         put(PE(va), bytes.fromhex(raw))
     for va, raw, callee in sf.SITES:
@@ -219,10 +207,12 @@ INSTALL_FIXTURE = '''
             commit(PE(callee), 32)
             # Assert the original guest return word is on the stack, then return.
             addr = PE(callee)
+            # 01A22FCD clears the four authored words before returning.
+            effects = bytes.fromhex('48c7879800000000000000') if va == 0x01A204F2 else b''
             put(addr, bytes.fromhex('488d05') + I32.pack(PE(va)+5-addr-7)
-                + bytes.fromhex('483904247401ccc3'))
+                + bytes.fromhex('483904247401cc') + effects + b'\\xc3')
     for va, raw, _ in sf.SITES:
-        if va != 0x01A21276 and va != 0x01A2127B:
+        if va not in (0x01A21276, 0x01A2127B, 0x01A204F2):
             put(PE(va) + len(raw)//2, b'\\xc3')
     put(PE(0x01A21282), b'\\xc3')
     sym = sf.EXPORTS[0]
@@ -265,7 +255,8 @@ PUBLISH_FIXTURE = '''
             if textured:
                 writeptr(MANAGER, 0 if sampler is False else base+PE(0x0A3E59A8))
                 putp(FILL+0x18, struct.pack('<H', 0x0102 if sampler is True else sampler))
-                call(PE(0x01A204F2), {'rbp': FRAME, 'rdi': WRAP})
+                putp(WRAP+0x9A, struct.pack('<H', (SL_B << 2) | 1))
+                call(PE(0x01A204F2), {'rbp': FRAME, 'rdi': WRAP, 'r14': WRAP, 'rsi': 1})
             else:
                 putp(FRAME-0x70, f32(*rgba))
                 call(PE(0x01A22184), {'rbp': FRAME, 'rdi': HAL+0x1248, 'rdx': 8, 'rcx': FRAME-0x70})
@@ -296,13 +287,17 @@ def run(dll_path):
 ''', PUBLISH_FIXTURE)
     source = replace(source, "        draw_indexed = lambda n=6: call(PE(mod.OP_DRAW_INDEXED), {'rdi': CTX, 'rsi': n, 'rdx': 0, 'rcx': 0})\n", DRAW_FIXTURE)
     source = replace(source, "        putp(CTX, b'\\0' * 0x4A000)",
-        "        putp(CTX, b'\\0' * 0x4A000)\n        writeptr(CTX+0x12118, CPU_RECIPE+0x80)")
+        "        putp(CTX, b'\\0' * 0x4A000)\n        writeptr(CTX+0x12118, CPU_RECIPE+0x80)"
+        "\n        putp(CPU_RECIPE+0x80, U32.pack(0x04000000))")
     source = replace(source, '        add(SAMPLED_TEX, 2, tex)', '''        add(SAMPLED_TEX, 2, tex)
         dll.fixture_set_sf_plane.argtypes = [C.c_size_t]*4
         assert dll.fixture_set_sf_plane(img, BACKING, SAMPLED_TEX, tex) == 0''')
     source = replace(source, "        print(f'Vulkan device: {name.value.decode()}', flush=True)",
                               "        assert b'RTX 5080' in name.value\n        print(f'Vulkan device: {name.value.decode()}', flush=True)")
     extra = '''
+        limit = PE(0x0ABA4028)
+        commit(limit, 4)
+        put(limit, U32.pack(20))
         def sample_bank(control, u):
             target = D(0x8600)
             assert dll.fixture_begin() == 0
@@ -339,8 +334,20 @@ def run(dll_path):
         check('stale sampled token -> focused UD2', r == 0xdead and len(traps) == 1)
         assert dll.fixture_submit() == 0
 
+        assert dll.fixture_begin() == 0
+        set_ctx(TARGETS[7], pass_ptr=PASS_TEX, recipe=R_SF, stream_ptr=VB_SOLID, stream_count=1, index=IB, slots=tex_slots)
+        stream(8)
+        traps.clear()
+        publish(pos_left, uv, (0,0,0,0), True)
+        putp(WRAP+0x9A, struct.pack('<H', (SL_B+1) << 2))
+        r = draw_indexed()
+        check('slot reassigned after bind -> no publication, focused UD2', r == 0xdead and len(traps) == 1)
+        assert dll.fixture_submit() == 0
+
         for label, field, invalid in [('wrong enclosing HAL caller', FRAME+8, base+PE(0x513FCD)),
-                                      ('absent original command continuation', CTX+0x12118, 0)]:
+                                      ('absent original command continuation', CTX+0x12118, 0),
+                                      ('legacy rollover required', CPU_RECIPE+0x80, 0x02000B00),
+                                      ('legacy poll required', CPU_RECIPE+0x80, 0x00000B00)]:
             assert dll.fixture_begin() == 0
             set_ctx(TARGETS[7], pass_ptr=PASS_SOLID, recipe=R_SF, stream_ptr=VB_SOLID, stream_count=1, index=IB, slots=solid_slots)
             stream(8)

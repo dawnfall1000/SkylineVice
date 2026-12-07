@@ -35,7 +35,7 @@ DEPS = ROOT / "target/arena-host/release/deps"
 ASH = DEPS / "libash-1a73d902eb6b27d5.rlib"
 ELF = ROOT / "_decomp/ps5-retail/eboot.elf"
 BASE_PE = ROOT / "target/ps5-boot-current/retail.exe"
-STAGE_PE = ROOT / "target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe"
+STAGE_PE = ROOT / "target/ps5-boot-current/retail.exe"
 SCENE, IAT, WORK = 0x10010000, 0x10020000, 0x10030000
 pe = edge._pe
 

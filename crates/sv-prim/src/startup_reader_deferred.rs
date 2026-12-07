@@ -14,13 +14,240 @@ const NATIVE: u32 = 1;
 const STOP: u32 = 2;
 
 // 22DF0 receives normalized 24-byte records (not the initial guest list).
-// Exact low-29-bit 0x40 is the address-independent global acquire path:
-// 23006 -> 230E7 -> 23127 (base=0,length=0, coherency 0x20), with the
-// local 0x40 bit removed at 23133. A zero mask emits no work.
-const BARRIER: u32 = 0x40;
+// Low-29-bit 0x20, 0x40 and 0x60 are the address-independent global acquire
+// path: 22EE5..22EF8 counts any record with bits 5/6, 23006 tests `r15b & 0x60`,
+// 230E7 maps bit 5 to the 0x20380 cache-action mask and bit 6 to GCR 0x20, and
+// 23127 issues one AcquireMem (base=0,length=0); 23133 then removes both bits
+// from the per-range acquire mask. Bits 8/10 (22EC1/22ECD) request
+// EventWrite + ReleaseMem/WaitRegMem on the *same* DCB. The release writes
+// the incremented DCB-local sequence (+78) to the DCB-local label (+70),
+// and its adjacent wait consumes that exact address and value (22FA4..23002).
+// For groups with no other work the event is a same-queue dependency, not
+// presentation-acquire, an external semaphore, or a label visible to the CPU.
+const ACQUIRE_MASK: u32 = 0x60;
+const LOCAL_EVENT_MASK: u32 = (1 << 8) | (1 << 10);
+// 22DF0 loads [0x800, 8, 2, 1] from 09C95500; the first lane
+// becomes the presentation-safe wait predicate at 22F17..22F2F.
+const PRESENT_SAFE_MASK: u32 = 0x800;
+// 235DF..235EE extracts bit 7 into the per-range cache action unless the
+// bit-8 event already performed it. 235F1..2360A does the same for bits 9/10.
+// A conservative device-memory dependency on the active native queue covers
+// these range cache actions without mapping the console address to a VkBuffer.
+const RANGE_CACHE_MASK: u32 = (1 << 7) | (1 << 9);
+// Non-typed records only. Normalization reconstructs range bits 0..3 from
+// the active interval counters (23432..23482) and bit 4 from the next
+// counter (234C5..23503). Bits 1/2 select group cache acquires at
+// 23154..2326B; bit 0 selects a release/wait on the same DCB label at
+// 2315A/232CC..23343. Bit 3 selects the address/length cache acquire at
+// 3192D..31959; bit 4 marks the last range acquire in the decoder
+// (22EB2, 23569, 23681). None selects a draw, transfer, external label, or
+// child queue. A same-queue memory dependency conservatively subsumes
+// them on the admitted primary.
+const LOW_RANGE_MASK: u32 = 0x1f;
+const RANGE_BARRIER_MASK: u32 = LOW_RANGE_MASK | ACQUIRE_MASK | LOCAL_EVENT_MASK | RANGE_CACHE_MASK;
+const SUPPORTED_RANGE_MASK: u32 = RANGE_BARRIER_MASK | PRESENT_SAFE_MASK;
 const RECORD_STRIDE: usize = 0x18;
 const LOGICAL_MASK: u32 = 0x1FFF_FFFF;
 const OP_RECORD: u32 = 0x2000_0000;
+// ELF 000315D6: the op-2 skip and the two DCC-retile branches converge
+// on this CPU cache invalidation. It isn't a write into the DCB span.
+#[cfg(not(reader_deferred_fixture))]
+const CTX_DIRTY: usize = 0x123b8;
+#[cfg(not(reader_deferred_fixture))]
+const CTX_CACHED_TARGET: usize = 0x18;
+#[cfg(not(reader_deferred_fixture))]
+const DCB_DEFERRED_CACHE_COUNT: usize = 0xc118;
+#[cfg(not(reader_deferred_fixture))]
+const RETILE_DIRTY: u64 = 0x0070_0002_f0ff;
+
+#[cfg(not(reader_deferred_fixture))]
+mod witness {
+    use super::{FrameIdentity, RECORD_STRIDE, guest_thread_context};
+    use sv_frame::startup_witness_trace as trace;
+    use std::fmt::Write;
+
+    const MAX_RECORDS: usize = 128;
+    const SITE: u32 = 0x00022DF0;
+    const NORMALIZED: &str = "deferred_normalized_native";
+    const BINDING: &str = "deferred_frame_binding";
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThreadId() -> u32;
+        fn GetCurrentProcess() -> isize;
+        fn ReadProcessMemory(
+            process: isize,
+            address: *const u8,
+            out: *mut u8,
+            len: usize,
+            read: *mut usize,
+        ) -> i32;
+    }
+
+    pub(super) fn binding(owner: FrameIdentity) {
+        if !trace::enabled() {
+            return;
+        }
+        let tid = unsafe { GetCurrentThreadId() };
+        // Sample each owning thread/context pair without logging every epoch.
+        let key = trace::key_of(&format!(
+            "{tid:x}:{:x}:{:x}",
+            owner.guest_tls, owner.guest_ctx
+        ));
+        if trace::first(BINDING, key) {
+            trace::emit(
+                "g5",
+                0x0113C928,
+                BINDING,
+                format_args!(
+                    "tid={tid:x} image={:x} tls={:x} ctx={:x} epoch={:x} bank={:x} generation={:x}",
+                    owner.image,
+                    owner.guest_tls,
+                    owner.guest_ctx,
+                    owner.generation.epoch(),
+                    owner.generation.slot(),
+                    owner.generation.generation(),
+                ),
+            );
+        }
+    }
+
+    fn copy_guest_bytes(address: usize, bytes: &mut [u8]) -> bool {
+        let mut read = 0;
+        let ok = unsafe {
+            ReadProcessMemory(
+                GetCurrentProcess(),
+                address as *const u8,
+                bytes.as_mut_ptr(),
+                bytes.len(),
+                &mut read,
+            )
+        };
+        ok != 0 && read == bytes.len()
+    }
+
+    fn snapshot(records: usize, count: usize) -> (usize, String, &'static str) {
+        let sample = count.min(MAX_RECORDS);
+        let len = sample * RECORD_STRIDE;
+        let mut bytes = [0u8; MAX_RECORDS * RECORD_STRIDE];
+        // Some handlers never read parts of these records. Copy raw bytes,
+        // never dereference their operands (which can also be packed keys).
+        let complete = copy_guest_bytes(records, &mut bytes[..len]);
+        let captured = if complete { sample } else { 0 };
+        let unreadable = if complete { "" } else { " unreadable=1" };
+        let mut ordered = String::new();
+        if complete {
+            for row in bytes[..len].chunks_exact(RECORD_STRIDE) {
+                let header = u32::from_le_bytes(row[0..4].try_into().expect("header width"));
+                let selector = u64::from_le_bytes(row[8..16].try_into().expect("selector width"));
+                let backing = u64::from_le_bytes(row[16..24].try_into().expect("backing width"));
+                if !ordered.is_empty() {
+                    ordered.push(',');
+                }
+                let _ = write!(ordered, "{header:08x}:{selector:016x}:{backing:016x}");
+            }
+        }
+        (captured, ordered, unreadable)
+    }
+
+    pub(super) fn rejected_rollover(ctx: usize, records: usize, count: u32) {
+        if !trace::enabled() {
+            return;
+        }
+        let tid = unsafe { GetCurrentThreadId() };
+        let (captured, ordered, unreadable) = snapshot(records, count as usize);
+        let key = trace::key_of(&format!("{tid:x}:{ctx:x}:{count:x}:{ordered}"));
+        if trace::first("deferred_rollover_rejected", key) {
+            trace::emit(
+                "s6",
+                0x011F_7282,
+                "deferred_rollover_rejected",
+                format_args!(
+                    "tid={tid:x} ctx={ctx:x} count={count:x} captured={captured:x} records={ordered}{unreadable}"
+                ),
+            );
+        }
+    }
+
+    pub(super) unsafe fn normalized(
+        image: usize,
+        ctx: usize,
+        records: usize,
+        count: u32,
+        ret: usize,
+        locals: usize,
+    ) {
+        if !trace::enabled() {
+            return;
+        }
+        let tid = unsafe { GetCurrentThreadId() };
+        // The thunk passes the current retail PE, not an arbitrary resource owner.
+        let (tls, tls_ctx) = unsafe { guest_thread_context(image) };
+        let caller = trace::elf_va(image, ret);
+        let owner = crate::host_services::deferred_owner();
+        let identity_key = owner.map(|(bound_image, identity, active, slot, primary)| {
+            (
+                bound_image,
+                identity.guest_ctx,
+                active == identity.generation,
+                slot,
+                primary,
+            )
+        });
+        let (captured, ordered, unreadable) = snapshot(records, count as usize);
+        let key = trace::key_of(&format!(
+            "{tid:x}:{ctx:x}:{tls_ctx:x}:{caller:x}:{count:x}:{identity_key:?}:{ordered}"
+        ));
+        if trace::first(NORMALIZED, key) {
+            let binding = if let Some((bound_image, identity, active, slot, primary)) = owner {
+                format!(
+                    "bound_image={bound_image:x} bound_tls={:x} bound_ctx={:x} bound_generation={:x} epoch={:x} bank={:x} generation={:x} slot={slot:x} primary={}",
+                    identity.guest_tls,
+                    identity.guest_ctx,
+                    identity.generation.generation(),
+                    active.epoch(),
+                    active.slot(),
+                    active.generation(),
+                    u8::from(primary),
+                )
+            } else {
+                String::from("no_active_binding=1")
+            };
+            trace::emit(
+                "g5",
+                SITE,
+                NORMALIZED,
+                format_args!(
+                    "tid={tid:x} ctx={ctx:x} tls={tls:x} tls_ctx={tls_ctx:x} ret={caller:08x} group={key:x} {binding} count={count:x} captured={captured:x} records={ordered}{unreadable}",
+                ),
+            );
+            // Every nonempty normalized result comes through the nonzero raw
+            // count edge. 22861 and 22886 save the source span in these locals.
+            // Record the first corresponding pre-normalization span, not an
+            // alleged raw writer. Only snapshot bytes, never operand pointees.
+            let mut raw_count = [0; 4];
+            let mut raw = [0; 8];
+            let have_locals = locals.checked_add(0x418).is_some()
+                && copy_guest_bytes(locals + 0x40, &mut raw_count)
+                && copy_guest_bytes(locals + 0x410, &mut raw);
+            let raw_count = u32::from_le_bytes(raw_count);
+            let raw = u64::from_le_bytes(raw) as usize;
+            let (captured, ordered, unreadable) = if have_locals {
+                snapshot(raw, raw_count as usize)
+            } else {
+                (0, String::new(), " unreadable=1")
+            };
+            trace::emit(
+                "g5",
+                SITE,
+                "deferred_raw_native",
+                format_args!(
+                    "tid={tid:x} ctx={ctx:x} ret={caller:08x} group={key:x} raw={raw:x} count={raw_count:x} captured={captured:x} records={ordered}{unreadable}",
+                ),
+            );
+        }
+    }
+}
 
 pub type DeferredRecorder =
     fn(usize, usize, &mut dyn FnMut(&mut Recording<'_>) -> Result<()>) -> Result<bool>;
@@ -46,18 +273,39 @@ pub struct FrameIdentity {
 }
 
 impl FrameIdentity {
+    pub fn matches(
+        self, image: usize, tls: usize, ctx: usize, generation: FrameGeneration,
+    ) -> bool {
+        image != 0 && tls != 0 && ctx != 0 && self.image == image && self.guest_tls == tls
+            && self.guest_ctx == ctx && self.generation == generation
+    }
+
+    /// Match the context-free ordered UI path without claiming that a null
+    /// context owns any deferred records. A context that disappeared after
+    /// frame begin is not the context-free path.
+    #[cfg(not(reader_deferred_fixture))]
+    pub fn matches_context_free(
+        self, image: usize, tls: usize, generation: FrameGeneration,
+    ) -> bool {
+        image != 0 && tls != 0 && self.image == image && self.guest_tls == tls
+            && self.guest_ctx == 0 && self.generation == generation
+    }
+
     pub fn new(
         image: usize,
         guest_tls: usize,
         guest_ctx: usize,
         generation: FrameGeneration,
     ) -> Self {
-        Self {
+        let identity = Self {
             image,
             guest_tls,
             guest_ctx,
             generation,
-        }
+        };
+        #[cfg(not(reader_deferred_fixture))]
+        witness::binding(identity);
+        identity
     }
 }
 
@@ -121,13 +369,14 @@ pub fn record_on_frame(
         device,
         command: active.command_buffer(),
         frame: key.generation(),
+        key: Some(key),
         dynamic_rendering: false,
         retain: &mut retain,
     })?;
     Ok(true)
 }
 
-fn record(
+pub fn record(
     image: usize,
     ctx: usize,
     work: &mut dyn FnMut(&mut Recording<'_>) -> Result<()>,
@@ -153,9 +402,16 @@ fn memory_barrier(rec: &mut Recording<'_>) {
     }
 }
 
-/// The stock caller groups records by the top two header bits. No typed opcode
-/// or extra flag is translated here: the whole group must be barrier-only.
-unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
+#[derive(Default)]
+struct GroupPlan {
+    dependency: bool,
+    present_safe: bool,
+    retile_primary: bool,
+}
+
+/// Validate the entire normalized span before emitting anything. A dependency
+/// may be coalesced only because none of the admitted records writes content.
+unsafe fn plan_group(records: usize, count: u32) -> Result<GroupPlan> {
     ensure!(
         records != 0 && count != 0,
         "bad normalized deferred record span"
@@ -167,19 +423,146 @@ unsafe fn barrier_group(records: usize, count: u32) -> Result<bool> {
         records.checked_add(len).is_some(),
         "record pointer overflow"
     );
-    let mut barrier = false;
+    let mut plan = GroupPlan::default();
     for i in 0..count as usize {
         // SAFETY: stock normalization owns `count` records at the site; only
         // the first dword of each record is read, and may be unaligned.
         let flags = unsafe { ((records + i * RECORD_STRIDE) as *const u32).read_unaligned() };
         let logical = flags & LOGICAL_MASK;
+        if flags & OP_RECORD != 0 {
+            // 23A54 selects the current output using globals, not either
+            // record operand. Enqueue at 23B1C3/246891 attaches the
+            // preincrement ordinal (capacity 0x800) at bits 8..18, and
+            // the high two bits are the caller's sort group. The decoder
+            // copies typed headers verbatim and dispatches on the low byte.
+            if logical & !0x0007_ff00 == 2 {
+                plan.retile_primary = true;
+                continue;
+            }
+            // The prepass skips all typed records (22E74); 236A0 skips low
+            // bytes >6 without reading either operand or mutating state.
+            let opcode = flags as u8;
+            ensure!(
+                opcode > 6,
+                "unlowered deferred typed op {opcode} at {i}/{count}, header={flags:#010x}"
+            );
+            continue;
+        }
         ensure!(
-            flags & OP_RECORD == 0 && matches!(logical, 0 | BARRIER),
-            "unlowered deferred record {i}/{count}, header={flags:#010x}"
+            logical & !SUPPORTED_RANGE_MASK == 0,
+            "unlowered deferred range {i}/{count}, header={flags:#010x}, unsupported={:#x}",
+            logical & !SUPPORTED_RANGE_MASK,
         );
-        barrier |= logical == BARRIER;
+        plan.present_safe |= logical & PRESENT_SAFE_MASK != 0;
+        plan.dependency |= logical & RANGE_BARRIER_MASK != 0;
     }
-    Ok(barrier)
+    Ok(plan)
+}
+
+/// Snapshot the primary lease before `record` mutably borrows the worker.
+#[cfg(not(reader_deferred_fixture))]
+fn acquired_primary_slot() -> Option<(FrameGeneration, u32, u32)> {
+    crate::host_services::acquired_primary_slot()
+}
+
+/// Validate only the ordinary native output slot; do not treat null legacy
+/// tables as positive ownership. `record_on_frame` independently checks
+/// image, TLS context and active generation before the callback runs.
+#[cfg(not(reader_deferred_fixture))]
+unsafe fn validate_selected_primary(
+    image: usize,
+    generation: u64,
+    primary_slot: Option<(FrameGeneration, u32, u32)>,
+) -> Result<()> {
+    let (key, slot, count) = primary_slot.context("retile has no acquired native primary")?;
+    // PE RVAs (ELF + 0x10000), not offsets into the acquired image.
+    let word = |rva| unsafe { ((image + rva) as *const u32).read_unaligned() };
+    let qword = |rva| unsafe { ((image + rva) as *const u64).read_unaligned() };
+    let byte = |rva| unsafe { ((image + rva) as *const u8).read() };
+    ensure!(
+        key.generation() == generation
+            && word(0x0e7c_b964) == key.epoch()
+            && word(0x0e7c_b968) == slot
+            && word(0x0e7c_b96c) == count
+            && (2..=3).contains(&count)
+            && slot < count,
+        "retile output slot or generation changed"
+    );
+    ensure!(
+        qword(0x0e7c_bb58) == 0
+            && qword(0x0e7c_bb68) == 0
+            && byte(0x0e7c_baac) == 0
+            && byte(0x0e7c_bbb4) == 0
+            && qword(0x0e3c_ee28 + 32 * slot as usize) == 0,
+        "retile selected a legacy or alternate backing"
+    );
+    Ok(())
+}
+
+#[cfg(not(reader_deferred_fixture))]
+unsafe fn validate_present_safe(image: usize) -> Result<()> {
+    // 00022F1F loads the title VideoOut handle. Require the unopened native
+    // value. Native WSI consumes acquire when it submits the first segment;
+    // subsequent segments own the same lease and must not wait on it again.
+    ensure!(
+        unsafe { ((image + 0x0e3c_d530) as *const u32).read_unaligned() } == 0,
+        "deferred presentation-safe wait selected a stock VideoOut port"
+    );
+    Ok(())
+}
+
+/// Lower the rollover's engine-owned raw operations whose result is independent
+/// of sort/group boundaries. Only cache dependencies, the same primary WSI
+/// lease and metadata invalidation are admitted. No content op is admitted.
+#[cfg(not(reader_deferred_fixture))]
+pub unsafe fn record_rollover_ranges(image: usize, ctx: usize, count: u32) -> Result<()> {
+    // +12690..+1E690 is exactly 0x800 24-byte records (ELF 011F71E8).
+    ensure!(
+        (1..=0x800).contains(&count),
+        "invalid rollover deferred count {count}"
+    );
+    let records = ctx + 0x12690;
+    let plan = match unsafe { plan_group(records, count) } {
+        Ok(plan) => plan,
+        Err(err) => {
+            witness::rejected_rollover(ctx, records, count);
+            return Err(err);
+        }
+    };
+    for i in 0..count as usize {
+        let entry = (records + i * RECORD_STRIDE) as *const u8;
+        let flags = unsafe { entry.cast::<u32>().read_unaligned() };
+        if flags & OP_RECORD == 0 {
+            // Normalization at 228BC/228D3/228D7 operates on half-open
+            // intervals. Only admit nonempty nonwrapping inputs when skipping
+            // the interval splitter. The address is never dereferenced.
+            let len = unsafe { entry.add(8).cast::<u32>().read_unaligned() };
+            let address = unsafe { entry.add(16).cast::<u64>().read_unaligned() };
+            ensure!(
+                len != 0 && address.checked_add(u64::from(len)).is_some(),
+                "invalid raw rollover range {i}/{count}: header={flags:#010x}, len={len:#x}"
+            );
+        }
+    }
+    let primary_slot = acquired_primary_slot();
+    ensure!(
+        record(image, ctx, &mut |rec| {
+            if plan.retile_primary || plan.present_safe {
+                unsafe { validate_selected_primary(image, rec.frame, primary_slot)? };
+            }
+            if plan.present_safe {
+                unsafe { validate_present_safe(image)? };
+            }
+            // Stock CPU invalidation runs after prefix acceptance. None of
+            // the accepted records inserts a content op between dependencies.
+            if plan.dependency {
+                memory_barrier(rec);
+            }
+            Ok(())
+        })?,
+        "rollover deferred work has no native recorder"
+    );
+    Ok(())
 }
 
 struct DepthRoot {
@@ -293,11 +676,53 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
     dcb: usize,
     records: usize,
     count: u32,
+    _caller_ret: usize,
+    _decoder_locals: usize,
 ) -> u32 {
     status(0x00022DF0, || {
         ensure!(dcb >= 0x12610, "invalid deferred DCB pointer");
-        let active = record(image, dcb - 0x12610, &mut |rec| {
-            if unsafe { barrier_group(records, count)? } {
+        let ctx = dcb - 0x12610;
+        ensure!(image != 0, "missing deferred image");
+        #[cfg(not(reader_deferred_fixture))]
+        if unsafe { ((image + 0x0e3c_f118) as *const u64).read_unaligned() } != 0 {
+            // Same positive legacy device discriminator as cmd_recorder_guard.
+            // Once the native device registered its recorder, a populated
+            // legacy label base is conflicting ownership, not stock fallback.
+            ensure!(
+                DEFERRED_RECORDER.get().is_none(),
+                "legacy labels on a native deferred device"
+            );
+            return Ok(STOCK);
+        }
+        #[cfg(not(reader_deferred_fixture))]
+        let primary_slot = acquired_primary_slot();
+        #[cfg(not(reader_deferred_fixture))]
+        unsafe {
+            witness::normalized(image, ctx, records, count, _caller_ret, _decoder_locals);
+        }
+        let active = record(image, ctx, &mut |rec| {
+            let plan = unsafe { plan_group(records, count)? };
+            if plan.retile_primary || plan.present_safe {
+                #[cfg(reader_deferred_fixture)]
+                anyhow::bail!("fixture has no acquired native primary");
+                #[cfg(not(reader_deferred_fixture))]
+                unsafe {
+                    validate_selected_primary(image, rec.frame, primary_slot)?;
+                    if plan.present_safe {
+                        validate_present_safe(image)?;
+                    }
+                    if plan.retile_primary {
+                        // The DCC32/64 arms and their skip paths converge at
+                        // 000315C8. Native has no DCC buffers, but must keep
+                        // all three stock CPU cache invalidation stores.
+                        let dirty = (ctx + CTX_DIRTY) as *mut u64;
+                        dirty.write_unaligned(dirty.read_unaligned() | RETILE_DIRTY);
+                        ((ctx + CTX_CACHED_TARGET) as *mut u64).write_unaligned(0);
+                        ((dcb + DCB_DEFERRED_CACHE_COUNT) as *mut u32).write_unaligned(0);
+                    }
+                }
+            }
+            if plan.dependency {
                 memory_barrier(rec);
             }
             Ok(())

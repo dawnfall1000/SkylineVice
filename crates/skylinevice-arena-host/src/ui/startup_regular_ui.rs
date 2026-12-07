@@ -62,6 +62,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                 && unsafe { image.add(0x0a3f_9cc0).cast::<usize>().read_unaligned() } == 0,
             "regular UI prepass has a legacy or weak renderer override"
         );
+        let use_sv = crate::startup_ui_menu_graphics::mode15_uses_sv_binder();
         let (selection, shaders) = with_effect_view(true, |view| {
             let owner = view.owner;
             let effects = view
@@ -84,8 +85,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                     && bindings.semantics[1].map(SemanticId::value) == selected.constant_semantic,
                 "mode-15 selection changed from original startup registration"
             );
-            let shaders = selected
-                .draw_enabled()
+            let shaders = (selected.draw_enabled() && !use_sv)
                 .then(|| lower_blit_colour(&effects.readiness))
                 .transpose()?;
             Ok((selected, shaders))
@@ -136,8 +136,24 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
                 sample_mask: inherited.sample_mask as u32,
             };
             let output = frame.primary.context("missing regular output owner")?;
-            let blit = unsafe {
-                output.record_regular_blit(frame.commands, pass, &memory, shaders.as_ref(), &draw)?
+            let blit = if pass.color_is_primary {
+                // r33-z1: after a selected-primary tail the rebind at ELF 0x0113D4B7
+                // (`11EBD40`, ESI 0) leaves no color bound and CF82 disabled depth, so
+                // the mode-15 rectangle writes no attachment. Record nothing.
+                pass.validate_rebind(frame.commands, color, depth)?;
+                None
+            } else {
+                unsafe {
+                    if use_sv {
+                        output.record_regular_blit_with(frame.commands, pass, &memory,
+                            None, &draw, Some(&mut |device, memory, frame, format, viewport, scissor, draw, vertices, source| {
+                                crate::startup_ui_menu_graphics::record_mode15_binder(device, memory, frame, format,
+                                    viewport, scissor, draw, vertices, source)
+                            }))?
+                    } else {
+                        output.record_regular_blit(frame.commands, pass, &memory, shaders.as_ref(), &draw)?
+                    }
+                }
             };
             ensure!(blit.as_ref().is_none_or(|recorded| recorded.frame == pass.frame),
                 "rectangle belongs to a different recording");

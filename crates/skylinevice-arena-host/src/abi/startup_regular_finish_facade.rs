@@ -1,5 +1,5 @@
 //! Arena composition for the regular finish phases. Owns worker TLS and WSI calls.
-pub(crate) use sv_frame::startup_regular_finish::RegularPrimaryWrite;
+pub(crate) use sv_frame::startup_regular_finish::{RegularPrimarySource, RegularPrimaryWrite};
 use sv_frame::startup_regular_finish::{FinishDisposition, FinishTarget, RegularPresentReceipt, finish_regular_frame};
 use crate::startup_frame_commands::FrameGeneration;
 use crate::startup_frame_end_timing::{TickScale, calculate_worker_interval};
@@ -10,6 +10,15 @@ use crate::startup_frame_output::PresentResult;
 use crate::startup_frame_pacing::RegularPacing;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
+
+/// Native owner of the stock frame end's console-free deferred work
+/// (render-configuration promotion, deferred release ring, stamp ring).
+#[path = "startup_frame_end_deferred.rs"]
+pub(crate) mod frame_end_deferred;
+use frame_end_deferred::{DeferredReleases, stamp_ring_is_native};
+#[path = "startup_regular_present_tail.rs"]
+mod regular_present_tail;
+use regular_present_tail::RegularPresentTail;
 
 struct RegularTimingDone(FrameGeneration);
 
@@ -26,6 +35,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
     timing_owner: usize,
     tick: SampleTitleTick,
 ) -> bool {
+    let mut presented_tail = None;
     match finish_regular_frame(|progress| {
             ensure!(
                 unsafe { regular_frame_admitted(image) },
@@ -103,6 +113,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                 // Stock 0x01A1D7FD..D861, using both real clock samples.
                 let first = unsafe { tick() };
                 unsafe { image.add(0x0e0f_75d0).cast::<u64>().write_unaligned(first) };
+                crate::startup_heartbeat_witness::note_frame_end(image, u64::from(key.epoch()));
                 let second = unsafe { tick() };
                 let prefix = calculate_worker_interval(scale, start, first, second, old)?;
                 unsafe { interval.write_unaligned(prefix.interval) };
@@ -122,11 +133,18 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                 Ok((key, second, write))
             })?;
             let timing = unsafe { finish_no_pair_timing(image, key, second, tick)? };
-            let receipt = unsafe { finish_written_primary(image, timing, write)? };
+            let (receipt, releases, tail) = unsafe { finish_written_primary(image, timing, write)? };
             receipt.trace();
+            presented_tail = Some((tail, releases));
             Ok(())
     }) {
-        FinishDisposition::Presented => true,
+        FinishDisposition::Presented => {
+            // Accepted queue work and the title successor cannot be rolled back.
+            let (tail, releases) = presented_tail.expect("committed regular present tail");
+            crate::startup_guard_log::effect_bridge("regular post-present CPU tail", || unsafe {
+                tail.complete(image, releases)
+            })
+        }
         FinishDisposition::Refused => false,
         FinishDisposition::AbortUnsubmitted => {
             abort_unsubmitted_frame_end();
@@ -221,7 +239,7 @@ unsafe fn finish_written_primary(
     image: *mut u8,
     timing: RegularTimingDone,
     write: RegularPrimaryWrite,
-) -> Result<RegularPresentReceipt> {
+) -> Result<(RegularPresentReceipt, DeferredReleases, RegularPresentTail)> {
     ensure!(
         unsafe { regular_frame_admitted(image) },
         "no regular frame admission"
@@ -233,20 +251,28 @@ unsafe fn finish_written_primary(
     let byte = |rva| unsafe { image.add(rva).read() };
     let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
     let qword = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
+    // Secondary output (0E7BBAAC), the stock recording-ready byte (0E7BB960,
+    // set only by the replaced stock begin 01989506) and stock pacing
+    // instrumentation (0E3BEB40, set only by the replaced device init
+    // 0851C3A6) stay off under the native owner.
     ensure!(
-        byte(0x0e7c_baac) == 0
-            && byte(0x0e7c_b960) == 0
-            && byte(0x0e3c_eb40) == 0
-            && word(0x0e3c_5328) == 0
-            && word(0x0e3c_532c) == 0
-            && word(0x0e3c_5360) == 0
-            && word(0x0e3c_d3d8) == 0
-            && word(0x0e3c_d3dc) == 0,
-        "unported regular flip, instrumentation or deferred work"
+        byte(0x0e7c_baac) == 0 && byte(0x0e7c_b960) == 0 && byte(0x0e3c_eb40) == 0,
+        "unported secondary flip or stock frame instrumentation"
     );
-    // Stock ELF 0x0852221C..2254: steady arm skips the rate setter; request
-    // 2/FF with a changed committed rate arms the native 30 Hz change.
+    // Stock drains (0113D5B5/0113E135/064DAAD3/0852FA75) push only -1 into
+    // the two-entry submit-stamp ring; a real stamp needs stock completion.
+    ensure!(
+        unsafe { stamp_ring_is_native(image) },
+        "stock submit stamp outstanding: retired {}, pushed {}",
+        word(0x0e3c_d3d8),
+        word(0x0e3c_d3dc)
+    );
+    // Stock ELF 0x0852221C..2254: steady arm skips the rate setter.
     let pacing = unsafe { RegularPacing::read(image)? };
+    let pacing_witness = (matches!(pacing, RegularPacing::Arm(_))
+        && crate::startup_witness_trace::enabled()).then(|| {
+        (byte(0x0e7c_bb08), word(0x0e3c_f2d4), word(0x0e3c_f2d8), byte(0x0e3c_e228))
+    });
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular renderer owner")?;
         context.slot.cpu_state(owner)?;
@@ -264,6 +290,7 @@ unsafe fn finish_written_primary(
             .context("missing regular attachment record")?;
         let active = frame.commands.active().context("regular finish does not match the recorded primary lease")?;
         let key = write.frame;
+        let tail = RegularPresentTail::new(&write, primary.lease);
         let (image_index, backing) = FinishTarget {
             frame: frame.recording_snapshot(owner, active.key()),
             timing_owner: frame.timing_owner.get(),
@@ -275,17 +302,13 @@ unsafe fn finish_written_primary(
             [word(0x0e7c_b96c), word(0x0e7c_bac4)])?;
         frame.regular_output_backing = backing;
         let capture = frame.frame_capture.take();
-        let output_generation = frame.submit_selected_primary(image);
+        let output_generation = frame.submit_selected_primary(image, true);
         if let Some(capture) = capture
-            && frame.submission.as_ref().is_some_and(|(_, receipt)| {
-                receipt.submitted().key() == key
-                    && matches!(
-                        receipt.present(),
-                        Ok(PresentResult::Presented | PresentResult::Suboptimal)
-                    )
-            })
+            && let Some((_, receipt)) = frame.submission.as_ref()
+            && receipt.submitted().key() == key
+            && matches!(receipt.present(), Ok(PresentResult::Presented | PresentResult::Suboptimal))
         {
-            capture.finish(key.epoch());
+            capture.finish(receipt.submitted());
         }
         let output_generation = output_generation?;
         let (_, receipt) = frame
@@ -296,13 +319,20 @@ unsafe fn finish_written_primary(
         unsafe {
             pacing.after_present(image, |rate, us, hz| {
                 let (output, _) = frame.submission.as_ref().context("missing primary receipt")?;
-                output
+                let result = output
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
-                    .set_flip_rate(output_generation, rate, us, hz)
+                    .set_flip_rate(output_generation, rate, us, hz);
+                if let Some((request, committed_rate, committed_hz, mode)) = pacing_witness {
+                    let host = result.as_ref().map_or_else(|error| format!("{error:#}"), |_| "ok".into());
+                    crate::startup_witness_trace::emit("c1", 0x0852_232e, "regular_flip_rate", format_args!(
+                        "epoch={} output={output_generation} request={request:#x} committed_rate={committed_rate} committed_hz={committed_hz} mode={mode} rate={rate} videoout_rate={} period_us={us} logical_hz={hz} host={host}",
+                        key.epoch(), rate.saturating_sub(1)));
+                }
+                result
             })?;
         }
-        unsafe { frame.advance_presented_frame(image)? };
-        Ok(receipt)
+        let releases = unsafe { frame.advance_presented_frame(image)? };
+        Ok((receipt, releases, tail))
     })
 }

@@ -258,10 +258,12 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
     dcb: usize,
     records: usize,
     count: u32,
+    caller_ret: usize,
+    decoder_locals: usize,
 ) -> u32 {
     unsafe {
         sv_prim::startup_reader_chokes::startup_reader_deferred::skylinevice_reader_deferred_ranges(
-            image, dcb, records, count,
+            image, dcb, records, count, caller_ret, decoder_locals,
         )
     }
 }
@@ -294,9 +296,12 @@ pub unsafe extern "sysv64" fn skylinevice_reader_draw(
 pub unsafe extern "sysv64" fn skylinevice_toolkit_default_clear(
     image: usize,
     saved: *const u64,
+    color_only: u32,
     depth: f32,
 ) -> u32 {
-    unsafe { sv_prim::startup_toolkit_ops::skylinevice_toolkit_default_clear(image, saved, depth) }
+    unsafe {
+        sv_prim::startup_toolkit_ops::skylinevice_toolkit_default_clear(image, saved, color_only, depth)
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -348,4 +353,69 @@ pub extern "sysv64" fn skylinevice_txd_view_edge(
     operation: u32,
 ) -> i32 {
     sv_prim::startup_txd_views::skylinevice_txd_view_edge(texture, auxiliary, token, operation)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_misc_count_store(image: usize, frame: usize, saved: usize, object: usize) -> u32 {
+    unsafe { sv_prim::startup_prim_misc::skylinevice_prim_misc_count_store(image, frame, saved, object) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_misc_bind_structured_factory(image: *const u8, aux: *const u8, obj: *const u8, range: *const u32, source_record: *const u64, frame: usize) -> u32 {
+    unsafe { sv_prim::startup_prim_misc::skylinevice_prim_misc_bind_structured_factory(image, aux, obj, range, source_record, frame) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_misc_row189_shell_write(image: usize, lock: usize, dst: usize, src: usize, len: usize) -> u32 {
+    unsafe { sv_prim::startup_prim_misc::row189_shell::skylinevice_prim_misc_row189_shell_write(image, lock, dst, src, len) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_poolview_buffer(image: usize, view: usize, root: usize, recipe: usize, ret: usize) -> u32 {
+    unsafe { sv_prim::startup_prim_poolviews::skylinevice_prim_poolview_buffer(image, view, root, recipe, ret) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_prim_poolview_typed(image: usize, view: usize, root: usize, recipe: usize, ret: usize) -> u32 {
+    unsafe { sv_prim::startup_prim_poolviews::skylinevice_prim_poolview_typed(image, view, root, recipe, ret) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_depth_arm(image: usize, ctx: usize, depth: u32, stencil: u32) -> u32 {
+    unsafe { sv_prim::startup_reader_chokes::skylinevice_reader_choke_depth_arm(image, ctx, depth, stencil) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_reader_choke_read_slot(image: usize, site: u32, view: usize) -> u32 {
+    unsafe { sv_prim::startup_reader_chokes::skylinevice_reader_choke_read_slot(image, site, view) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_intern(image: *const u8, key: *const u8, kind: u32) -> u32 {
+    unsafe { sv_prim::startup_state_registry::skylinevice_state_registry_intern(image, key, kind) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_observe_sampler(image: *const u8, key: *const u8, slot: u32) {
+    unsafe { sv_prim::startup_state_registry::skylinevice_state_registry_observe_sampler(image, key, slot) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(image: *const u8, key: *const u8, slot: u32) -> u32 {
+    unsafe { sv_prim::startup_state_registry::skylinevice_state_registry_pack_sampler(image, key, slot) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_state_registry_sampler_is_native(image: *const u8, slot: u32) -> u32 {
+    sv_prim::startup_state_registry::skylinevice_state_registry_sampler_is_native(image, slot)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_record(image: *const u8, key: *const u8, record: *mut u8, kind: u32, id: u32) -> u32 {
+    unsafe { sv_prim::startup_state_registry::skylinevice_state_registry_record(image, key, record, kind, id) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_state_registry_state_is_native(image: *const u8, kind: u32, id: u32) -> u32 {
+    unsafe { sv_prim::startup_state_registry::skylinevice_state_registry_state_is_native(image, kind, id) }
 }

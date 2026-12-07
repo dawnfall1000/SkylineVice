@@ -13,6 +13,9 @@ use crate::startup_regular_blit_state::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, vk};
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex};
 
 const VERTEX_BYTES: usize = BLIT_COLOUR_VERTEX_STRIDE as usize;
 
@@ -145,9 +148,134 @@ pub struct RegularBlitDraw<'a> {
 #[must_use = "retain through the recorded frame's fence or successful command buffer reset"]
 pub struct RecordedRegularBlit {
     pub frame: FrameGeneration,
-    _pipeline: BlitPipeline,
-    _vertices: OwnedBuffer,
+    _lease: Arc<dyn Send + Sync>,
 }
+
+/// Mode-15 pipelines keyed by everything `BlitPipeline::create` bakes in:
+/// device, target format, sample mask, the retail blend recipe and a digest of
+/// the lowered stage pair. The state is retail-constant on the menu path, so the
+/// first draw builds once and every later draw reuses the pipeline instead of
+/// compiling inside the frame. Recordings retain their `Arc` through the fence.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct BlitKey {
+    device: u64,
+    format: vk::Format,
+    sample_mask: u32,
+    blend: UiRetailBlend,
+    shaders: u64,
+}
+
+static BLIT_PIPELINES: Mutex<Option<HashMap<BlitKey, Arc<BlitPipeline>>>> = Mutex::new(None);
+
+fn shader_digest(shaders: RegularBlitShaders<'_>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for code in shaders {
+        code.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Drop the cached pipelines. Call while the device is idle, before destroying it.
+pub fn retire_blit_pipelines() -> bool {
+    BLIT_PIPELINES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .is_some_and(|m| !m.is_empty())
+}
+
+/// The pipeline-affecting subset of [`RegularBlitDraw`].
+#[derive(Clone, Copy)]
+pub struct RegularBlitState {
+    pub blend: UiRetailBlend,
+    pub raster: UiRetailRaster,
+    pub sample_mask: u32,
+}
+
+impl RegularBlitState {
+    /// The retail mode-15 recipe at 0x0113CF82..: slot-zero blend off with
+    /// write mask 15, raster preset [3,3,1,..] (fill, no cull for RECT_LIST) and
+    /// the writer's inherited sample mask (`u64::MAX` truncated, the frame default).
+    pub fn retail(sample_mask: u32) -> Self {
+        Self {
+            blend: UiRetailBlend { slot: [0, 0, 0, 0, 0, 0, 0, 15], context_mask: 15 },
+            raster: UiRetailRaster([3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0]),
+            sample_mask,
+        }
+    }
+}
+
+impl RegularBlitDraw<'_> {
+    pub fn pipeline_state(&self) -> RegularBlitState {
+        RegularBlitState { blend: self.blend, raster: self.raster, sample_mask: self.sample_mask }
+    }
+}
+
+unsafe fn blit_pipeline(
+    device: &Device,
+    format: vk::Format,
+    shaders: RegularBlitShaders<'_>,
+    draw: &RegularBlitState,
+) -> Result<Arc<BlitPipeline>> {
+    use ash::vk::Handle;
+    let key = BlitKey {
+        device: device.handle().as_raw(),
+        format,
+        sample_mask: draw.sample_mask,
+        blend: draw.blend,
+        shaders: shader_digest(shaders),
+    };
+    if let Some(hit) = BLIT_PIPELINES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("mode-15 pipeline cache poisoned"))?
+        .as_ref()
+        .and_then(|m| m.get(&key))
+    {
+        return Ok(Arc::clone(hit));
+    }
+    // Build outside the lock; a racing builder's duplicate is dropped.
+    // Round-25 witness (diagnostic, SKYLINEVICE_TRACE_WITNESS=1): the live key that
+    // a prebuild_regular_blit caller must reproduce. Cache misses only.
+    if std::env::var_os("SKYLINEVICE_TRACE_WITNESS").is_some_and(|v| v == "1") {
+        use std::io::Write;
+        let line = format!(
+            "R25W pkg=g11 site=00000000 tag=regular_blit_pipeline_key src=native key=format={:?} sample_mask={:#x} blend_slot={:02x?} blend_mask={:#x} shaders={:#x}\n",
+            key.format, key.sample_mask, key.blend.slot, key.blend.context_mask, key.shaders
+        );
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
+    }
+    let built = Arc::new(unsafe { BlitPipeline::create(device, format, shaders, draw)? });
+    let mut guard = BLIT_PIPELINES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("mode-15 pipeline cache poisoned"))?;
+    Ok(Arc::clone(
+        guard.get_or_insert_with(HashMap::new).entry(key).or_insert(built),
+    ))
+}
+
+/// Build the mode-15 pipeline for the retail state before the first frame
+/// records it (shader pair from `resolve_regular_blit` lowering, live blend and
+/// sample-mask recipe from the context). Idempotent.
+///
+/// # Safety
+/// `device` must be the live device the recorder will use.
+pub unsafe fn prebuild_regular_blit(
+    device: &Device,
+    format: vk::Format,
+    shaders: RegularBlitShaders<'_>,
+    draw: &RegularBlitState,
+) -> Result<()> {
+    unsafe { blit_pipeline(device, format, shaders, draw) }.map(drop)
+}
+
+
+/// Optional native shader binder for the same validated mode-15 producer.
+/// Called within the attachment scope with the typed constants and expanded
+/// rectangle. Return everything that must outlive the recording.
+pub type BlitRecorder<'a> = dyn FnMut(
+    &Device, &vk::PhysicalDeviceMemoryProperties, super::RecordingFrame,
+    vk::Format, vk::Viewport, vk::Rect2D, &RegularBlitDraw<'_>, &[u8], &[u8; 0x60],
+) -> Result<Arc<dyn Send + Sync>> + 'a;
 
 impl RegularTargetView<'_> {
     /// Record the verified offscreen mode-15 pass outside another rendering
@@ -167,11 +295,25 @@ impl RegularTargetView<'_> {
         shaders: Option<RegularBlitShaders<'_>>,
         draw: &RegularBlitDraw<'_>,
     ) -> Result<Option<RecordedRegularBlit>> {
+        unsafe { self.record_regular_blit_with(commands, pass, memory, shaders, draw, None) }
+    }
+
+    /// Same checks and attachment effects with an optional shader backend.
+    /// # Safety
+    /// The caller and recorder satisfy `record_regular_blit`'s contract.
+    pub unsafe fn record_regular_blit_with(
+        &self,
+        commands: &FrameCommands,
+        pass: &mut RecordedRegularPass,
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        shaders: Option<RegularBlitShaders<'_>>,
+        draw: &RegularBlitDraw<'_>,
+        mut recorder: Option<&mut BlitRecorder<'_>>,
+    ) -> Result<Option<RecordedRegularBlit>> {
         pass.validate_rebind(commands, draw.title_color, draw.title_depth)?;
         if !draw.selection.draw_enabled() {
             return Ok(None);
         }
-        let shaders = shaders.context("missing lowered mode-15 stage pair")?;
         let source = draw
             .constants
             .context("unresolved mode-15 constant binding")?;
@@ -200,18 +342,18 @@ impl RegularTargetView<'_> {
             draw.blend_constants.iter().all(|v| v.is_finite()),
             "invalid mode-15 blend constants"
         );
-        let pipeline = unsafe { BlitPipeline::create(self.device, target.format, shaders, draw)? };
-        let mut buffer = unsafe {
-            OwnedBuffer::allocate(
-                self.device,
-                memory,
-                vertices.len() as u64,
-                vk::BufferUsageFlags::VERTEX_BUFFER,
-                vk::MemoryPropertyFlags::HOST_VISIBLE,
-            )?
+        let hand = if recorder.is_none() {
+            let shaders = shaders.context("missing lowered mode-15 stage pair")?;
+            let pipeline = unsafe { blit_pipeline(self.device, target.format, shaders, &draw.pipeline_state())? };
+            let mut buffer = unsafe { OwnedBuffer::allocate(
+                self.device, memory, vertices.len() as u64,
+                vk::BufferUsageFlags::VERTEX_BUFFER, vk::MemoryPropertyFlags::HOST_VISIBLE,
+            )? };
+            unsafe { buffer.write_full(&vertices)? };
+            Some(Arc::new((pipeline, buffer)))
+        } else {
+            None
         };
-        unsafe { buffer.write_full(&vertices)? };
-
         // Depth/stencil was disabled at 0x0113CF82; its binding and lease
         // remain on the parent pass. It incurs no load, store or transition.
         let access = AttachmentAccess {
@@ -238,26 +380,34 @@ impl RegularTargetView<'_> {
                 access,
             );
             self.device.cmd_begin_rendering(command, &scope);
-            self.device.cmd_bind_pipeline(
-                command,
-                vk::PipelineBindPoint::GRAPHICS,
-                pipeline.pipeline,
-            );
-            self.device.cmd_set_viewport(command, 0, &[viewport]);
-            self.device.cmd_set_scissor(command, 0, &[scissor]);
-            self.device
-                .cmd_set_blend_constants(command, &draw.blend_constants);
-            self.device.cmd_push_constants(
-                command,
-                pipeline.layout,
-                vk::ShaderStageFlags::FRAGMENT,
-                0,
-                blit_colour_constants(source),
-            );
-            self.device
-                .cmd_bind_vertex_buffers(command, 0, &[buffer.handle()], &[0]);
-            self.device.cmd_draw(command, 6, 1, 0, 0);
+            let lease: Result<Arc<dyn Send + Sync>> = if let Some(record) = recorder.as_mut() {
+                record(self.device, memory, frame, target.format, viewport, scissor, draw, &vertices, source)
+            } else {
+                let resources = hand.context("missing selected hand blit pipeline")?;
+                let (pipeline, buffer) = &*resources;
+                self.device.cmd_bind_pipeline(
+                    command,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    pipeline.pipeline,
+                );
+                self.device.cmd_set_viewport(command, 0, &[viewport]);
+                self.device.cmd_set_scissor(command, 0, &[scissor]);
+                self.device
+                    .cmd_set_blend_constants(command, &draw.blend_constants);
+                self.device.cmd_push_constants(
+                    command,
+                    pipeline.layout,
+                    vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    blit_colour_constants(source),
+                );
+                self.device
+                    .cmd_bind_vertex_buffers(command, 0, &[buffer.handle()], &[0]);
+                self.device.cmd_draw(command, 6, 1, 0, 0);
+                Ok(resources)
+            };
             self.device.cmd_end_rendering(command);
+            let lease = lease?;
             // Leave the selected color in attachment layout. Make the native
             // writes visible to an ensuing attachment scope on this recording.
             image_dependency(
@@ -268,13 +418,9 @@ impl RegularTargetView<'_> {
                 access,
                 access,
             );
+            *previous = access;
+            Ok(Some(RecordedRegularBlit { frame: frame.key(), _lease: lease }))
         }
-        *previous = access;
-        Ok(Some(RecordedRegularBlit {
-            frame: frame.key(),
-            _pipeline: pipeline,
-            _vertices: buffer,
-        }))
     }
 }
 
@@ -328,7 +474,7 @@ impl BlitPipeline {
         device: &Device,
         format: vk::Format,
         shaders: RegularBlitShaders<'_>,
-        draw: &RegularBlitDraw<'_>,
+        draw: &RegularBlitState,
     ) -> Result<Self> {
         // Validate the inherited filled raster key even though RECT_LIST
         // coverage is independent of triangle face culling. The pinned

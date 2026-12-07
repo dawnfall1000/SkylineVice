@@ -6,6 +6,7 @@ use crate::startup_cmd_recorders::BinarySync;
 use crate::startup_frame_completion::{
     join, frame_completion_wait, split, with_ledger,
 };
+use crate::startup_sync_owner::WAIT_SLICE;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::cell::Cell;
@@ -13,6 +14,7 @@ use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Instant;
 
 const LABELS: usize = 0x0e3c_f118;
 const STOCK_RING: usize = 0x0e3c_eef8;
@@ -45,14 +47,39 @@ impl Lane {
     }
 
     fn resolve(&self, ticket: u64) -> Result<u64> {
-        let last = self
-            .next
-            .checked_sub(1)
-            .context("no logical ticket issued")?;
+        // Stock ring ctor 08519B21..08519DE7: retired cursor +200 = ~0, issue
+        // cursor +208 = 0, all 64 slots 0xFF00..00 (unsubmitted sentinel).
+        // 0158DA5D..76 hands out the pre-increment cursor, so the first ticket
+        // is serial 0, equal to the initial E3BED00 cell join(lane, 0)
+        // (0851A0E9/0851A0F9). Readers see it unretired: sub_70 000000FD ->
+        // 0000013D returns 0; sub_255CC0 00255D67 -> 00255DA8 blocks on the
+        // event flag until it is submitted and complete.
+        let Some(last) = self.next.checked_sub(1) else {
+            ensure!(ticket & MASK == 0, "unknown logical ticket {ticket:#x} before first issue");
+            return Ok(0);
+        };
         let age = last.wrapping_sub(ticket) & MASK;
         ensure!(age < HALF, "future or ambiguous logical ticket {ticket:#x}");
         last.checked_sub(age)
             .context("unknown logical ticket before bootstrap")
+    }
+
+    fn pending_in_issue_order(&self, serial: u64) -> Result<usize> {
+        let i = serial
+            .checked_sub(self.first())
+            .and_then(|i| usize::try_from(i).ok())
+            .context("aggregate issue serial already retired")?;
+        let previous = self.live.get(i).context("unknown aggregate issue serial")?;
+        ensure!(*previous == Receipt::Pending, "ticket is not pending");
+        // Queuing the handler may precede actual issue. Never let a younger
+        // ticket publish LAST_STAMP while an older one in this lane is pending
+        // or failed: the older issue could regress the guest's latest stamp
+        // and the ordered retirement cursor would hide the younger work.
+        ensure!(
+            self.live.iter().take(i).all(|r| matches!(r, Receipt::Submitted(_))),
+            "aggregate issue out of order or prior receipt failed"
+        );
+        Ok(i)
     }
 }
 
@@ -96,6 +123,8 @@ impl TicketBook {
         loop {
             let (first, stamp) = {
                 let mut lanes = self.lanes.lock().unwrap_or_else(|e| e.into_inner());
+                let started = Instant::now();
+                let mut logged = 0u64;
                 loop {
                     let l = &lanes[index];
                     let first = l.first();
@@ -104,14 +133,38 @@ impl TicketBook {
                         // not physical label minus stamp.
                         return Ok(Some((first - 1) & MASK));
                     }
-                    match l.live.front().context("missing logical mapping")? {
-                        Receipt::Submitted(stamp) => break (first, *stamp),
+                    // Empty FIFO with target == next: only the pre-issue initial
+                    // cell (Lane::resolve); stock sentinel slot, not retired.
+                    let front = match l.live.front() {
+                        Some(front) => *front,
+                        None if target == l.next => Receipt::Pending,
+                        None => bail!("missing logical mapping"),
+                    };
+                    match front {
+                        Receipt::Submitted(stamp) => break (first, stamp),
                         Receipt::Failed => {
                             bail!("aggregate ticket {}:{} failed", lane, first & MASK)
                         }
                         Receipt::Pending if !block => return Ok(None),
                         Receipt::Pending => {
-                            lanes = self.changed.wait(lanes).unwrap_or_else(|e| e.into_inner());
+                            // Stock waits on the event flag (00255DA8 / 0158DB86)
+                            // with no E0E75CC bracket: the engine watchdog stays
+                            // armed while the issuing CPU thread is late, so no
+                            // PauseGuard here. Slice only to leave a diagnostic.
+                            lanes = self
+                                .changed
+                                .wait_timeout(lanes, WAIT_SLICE)
+                                .unwrap_or_else(|e| e.into_inner())
+                                .0;
+                            let secs = started.elapsed().as_secs();
+                            if secs >= 2 && secs / 5 >= logged {
+                                logged = secs / 5 + 1;
+                                eprintln!(
+                                    "SkylineVice aggregate wait on unsubmitted {}:{:#x} for {secs}s",
+                                    lane,
+                                    first & MASK
+                                );
+                            }
                         }
                     }
                 }
@@ -173,6 +226,32 @@ pub fn resolve(image: *const u8, stamp: u64, block: bool) -> Result<Option<u64>>
     book.advance(lane, target, block)
 }
 
+/// Engine `sub_70` (`00000070`, aggregate branch `000000BF`) and `sub_255CC0`
+/// (`00255CE2`) answer lanes 8–12 from the aggregate retired cursor (ring
+/// lane record `+0x200`, FIFO over 64 physical stamps), never a physical label.
+/// Once this book owns a lane, a logical stamp is retired only through
+/// `advance`: in order, and only after its own physical receipt completes.
+/// `Ok(None)`: not an aggregate lane or no native book; the caller keeps its
+/// existing answer. Otherwise `Some(None)` means not retired (non-blocking)
+/// and `Some(Some(cursor))` is the stock untagged retired cursor.
+pub fn engine_reader(image: *const u8, stamp: u64, block: bool) -> Result<Option<Option<u64>>> {
+    if !logical_lane(split(stamp).0) {
+        return Ok(None);
+    }
+    let armed = BOOK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|b| b.image);
+    match armed {
+        None => Ok(None),
+        Some(owner) => {
+            ensure!(owner == image as usize, "logical ticket image mismatch");
+            resolve(image, stamp, block).map(Some)
+        }
+    }
+}
+
 pub struct PendingTicket {
     book: Arc<TicketBook>,
     lane: usize,
@@ -215,13 +294,7 @@ impl PendingTicket {
             // publications after acceptance; readers reenter the ledger later.
             let mut lanes = self.book.lanes.lock().unwrap_or_else(|e| e.into_inner());
             let l = &mut lanes[self.lane - 8];
-            let i = (self.serial - l.first()) as usize;
-            ensure!(
-                !l.live.iter().take(i).any(|r| *r == Receipt::Failed),
-                "earlier receipt failed in logical lane {}",
-                self.lane
-            );
-            ensure!(l.live[i] == Receipt::Pending, "ticket already published");
+            let i = l.pending_in_issue_order(self.serial)?;
             let (stamp, result) =
                 ledger.submit_gpu_after(previous, |stamp| sync.with_timeline(stamp, submit))?;
             physical.store(stamp.stamp, Ordering::Release);
@@ -390,6 +463,26 @@ mod tests {
     use std::{sync::mpsc, time::Duration};
 
     #[test]
+    fn aggregate_issue_never_overtakes_pending_or_failed_ticket() -> Result<()> {
+        let mut lane = Lane {
+            next: 66,
+            live: VecDeque::from([Receipt::Pending, Receipt::Pending]),
+        };
+        assert!(lane.pending_in_issue_order(63).is_err());
+        assert!(lane.pending_in_issue_order(66).is_err());
+        assert_eq!(lane.pending_in_issue_order(64)?, 0);
+        assert!(lane.pending_in_issue_order(65).is_err());
+        lane.live[0] = Receipt::Failed;
+        assert!(lane.pending_in_issue_order(65).is_err());
+        lane.live[0] = Receipt::Submitted(join(7, 9));
+        assert!(lane.pending_in_issue_order(64).is_err());
+        assert_eq!(lane.pending_in_issue_order(65)?, 1);
+        lane.live.pop_front();
+        assert_eq!(lane.pending_in_issue_order(65)?, 0);
+        Ok(())
+    }
+
+    #[test]
     fn full_ring_blocks_reuse_and_serials_wrap() -> Result<()> {
         let mut lane = Lane {
             next: MASK + 2,
@@ -399,7 +492,10 @@ mod tests {
         assert_eq!(lane.resolve(MASK)?, MASK);
         assert!(lane.resolve(1).is_err());
         lane.next = 0;
-        assert!(lane.resolve(0).is_err());
+        // The stock initial cell names ticket zero before issue; naming it is
+        // not completion (aggregate_initial_cell_waits_for_first_ticket).
+        assert_eq!(lane.resolve(0)?, 0);
+        assert!(lane.resolve(1).is_err());
         let book = Arc::new(TicketBook {
             image: 0,
             lanes: Mutex::default(),
@@ -474,6 +570,157 @@ mod tests {
         Ok(ticket)
     }
 
+    /// r56-a4. Child ACB lanes come only from the 0x1F bitmap (init 08504FB7,
+    /// claim 03B2A28F..03B2A2C3: lowest free bit k -> lane 8+k, exhausted -> 7,
+    /// release 08536ABD/08536BAD); 0131701E (return 01317023) issues them.
+    /// Retail sub_70 (00000070, lanes 8–12 at 000000BF) and sub_255CC0
+    /// (00255CE2) answer those stamps from the aggregate retired cursor, never
+    /// a physical label. GPU-free: no ticket is submitted here.
+    #[test]
+    fn command_span_keeps_fifo_until_child_retires() -> Result<()> {
+        reset_quiescent()?;
+        let mut cells = vec![0u64; (LABELS + 8) / 8];
+        let image = cells.as_mut_ptr().cast::<u8>();
+        for i in 0..13 {
+            unsafe { cell(image, LAST_STAMP + i * 8) }.store(join(i, 0), Ordering::Release);
+        }
+        let child = |lane: usize, group: u32, cell_lane: usize| {
+            let entry = Entry {
+                image: image as usize,
+                return_rva: 0x1327023,
+                group,
+                lane: lane as u32,
+                record: 0xc41d_0000,
+                destination: image as usize + LAST_STAMP + 8 * cell_lane,
+                chain_40: 0x1234,
+                chain_38: 0x5678,
+            };
+            let mut spill = [0u64; 28];
+            spill[0xd0 / 8] = (entry.image + entry.return_rva) as u64;
+            spill[0xd8 / 8] = entry.chain_38 as u64;
+            spill[0x38 / 8] = entry.record as u64;
+            spill[0x30 / 8] = entry.lane as u64;
+            spill[0x28 / 8] = entry.group as u64;
+            spill[0x18 / 8] = entry.destination as u64;
+            spill[0x10 / 8] = entry.chain_40 as u64;
+            (entry, spill)
+        };
+        // Wrong lane: bitmap exhaustion, an unassignable lane, and a record
+        // whose receipt cell belongs to another child.
+        for (lane, cell_lane) in [(7, 7), (13, 13), (9, 10)] {
+            let (entry, mut spill) = child(lane, 0, cell_lane);
+            let mut status = 0;
+            let admitted = unsafe {
+                with_entry(entry, queue, || {
+                    status = lane_ticket_enter(image, spill.as_mut_ptr());
+                })
+            };
+            assert_eq!(status, 2, "child lane {lane} with cell {cell_lane} admitted");
+            assert!(admitted.is_err());
+            assert!(QUEUED.with(Cell::take).is_none());
+        }
+        let issue = |group: u32| -> Result<PendingTicket> {
+            let (entry, mut spill) = child(9, group, 9);
+            let status =
+                unsafe { with_entry(entry, queue, || lane_ticket_enter(image, spill.as_mut_ptr())) }?;
+            assert_eq!(status, 1);
+            let ticket = QUEUED.with(Cell::take).context("no queued child ticket")?;
+            assert_eq!(spill[0x40 / 8], ticket.logical_stamp());
+            Ok(ticket)
+        };
+        let first = issue(0)?;
+        let second = issue(1)?;
+        assert_eq!(
+            (first.logical_stamp(), second.logical_stamp()),
+            (join(9, 0), join(9, 1))
+        );
+        // Unfinished child: the engine's own completion readers must not
+        // retire either receipt (012DADD0 storage / successor reuse keys on it).
+        for ticket in [&first, &second] {
+            let stamp = ticket.logical_stamp();
+            let mut out = 0xffff;
+            assert_eq!(unsafe { frame_completion_query(image, stamp, &mut out) }, 1);
+            assert_eq!(out, 0, "child receipt {stamp:#x} retired before submission");
+        }
+        assert_eq!(resolve(image, first.logical_stamp(), false)?, None);
+        // No receipt ahead of its predecessor: the younger record never reaches
+        // the queue or either publication cell.
+        assert!(
+            second
+                .submit(1, BinarySync::default(), |_| -> Result<()> {
+                    panic!("younger child receipt reached the queue")
+                })
+                .is_err()
+        );
+        assert_eq!(
+            unsafe { cell(image, LAST_STAMP + 9 * 8) }.load(Ordering::Acquire),
+            join(9, 0)
+        );
+        assert_eq!(
+            unsafe { cell(image, LAST_STAMP + 8) }.load(Ordering::Acquire),
+            join(1, 0)
+        );
+        let mut out = 0xffff;
+        assert_eq!(
+            unsafe { frame_completion_query(image, first.logical_stamp(), &mut out) },
+            1
+        );
+        assert_eq!(out, 0, "predecessor retired by a refused younger issue");
+        // A failed younger record poisons the lane rather than being reused.
+        let (entry, mut spill) = child(9, 2, 9);
+        assert_eq!(
+            unsafe { with_entry(entry, queue, || lane_ticket_enter(image, spill.as_mut_ptr())) }?,
+            2
+        );
+        assert!(QUEUED.with(Cell::take).is_none());
+        drop(first);
+        reset_quiescent()?;
+        drop(cells);
+        Ok(())
+    }
+
+    /// Stock ring ctor 08519B21..08519DE7 (retired ~0, issue 0, sentinel
+    /// slots): the initial E3BED00 cell join(lane, 0) is the lane's first
+    /// ticket and reads unretired until that ticket retires; sub_255CC0 blocks
+    /// for it. Natively it must neither trap nor read retired. GPU-free.
+    #[test]
+    fn aggregate_initial_cell_waits_for_first_ticket() -> Result<()> {
+        reset_quiescent()?;
+        let mut cells = vec![0u64; (LABELS + 8) / 8];
+        let image = cells.as_mut_ptr().cast::<u8>();
+        for i in 0..13 {
+            unsafe { cell(image, LAST_STAMP + i * 8) }.store(join(i, 0), Ordering::Release);
+        }
+        // Arm the book through another lane; lane 9 has issued nothing yet.
+        let armed = unsafe { enter(image, 8, 0) }?;
+        let initial = unsafe { cell(image, LAST_STAMP + 9 * 8) }.load(Ordering::Acquire);
+        assert_eq!(initial, join(9, 0));
+        let mut out = 0xffff;
+        assert_eq!(unsafe { frame_completion_query(image, initial, &mut out) }, 1);
+        assert_eq!(out, 0, "initial aggregate cell read retired");
+        assert_eq!(resolve(image, initial, false)?, None);
+        assert!(resolve(image, join(9, 1), false).is_err());
+        let address = image as usize;
+        let (tx, rx) = mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            tx.send(resolve(address as *const u8, join(9, 0), true).map_err(|e| e.to_string()))
+                .unwrap();
+        });
+        assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+        let first = unsafe { enter(image, 9, 0) }?;
+        assert_eq!(first.logical_stamp(), initial);
+        assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+        // The waiter follows the first ticket: a discarded record fails it.
+        drop(first);
+        let woke = rx.recv_timeout(Duration::from_secs(5))?;
+        assert!(woke.is_err_and(|e| e.contains("failed")));
+        waiter.join().unwrap();
+        drop(armed);
+        reset_quiescent()?;
+        drop(cells);
+        Ok(())
+    }
+
     #[test]
     fn rtx_5080_receipts_gate_real_nonempty_submit() -> Result<()> {
         unsafe {
@@ -482,19 +729,16 @@ mod tests {
             for i in 0..13 {
                 cell(image, LAST_STAMP + i * 8).store(join(i, 0), Ordering::Release);
             }
+            // Stock sub_70 reads the aggregate retired cursor for lanes 8–12
+            // (0xBF..0xFD), not the zero-initialized physical label array.
+            // Exercise the ticket owner directly: its retail hook is not armed.
             let mut out = 0xffff;
-            assert_eq!(
-                frame_completion_query(image, join(8, 0), &mut out),
-                2
-            );
-            assert_eq!(out, 0xffff);
+            assert_eq!(frame_completion_query(image, join(7, 0), &mut out), 1);
+            assert_eq!(out, 1);
+            assert!(resolve(image, join(8, 0), false).is_err());
             let first = enter(image, 8, 0)?;
             assert_eq!(first.logical_stamp(), join(8, 0));
-            assert_eq!(
-                frame_completion_query(image, first.logical_stamp(), &mut out),
-                1
-            );
-            assert_eq!(out, 0);
+            assert_eq!(resolve(image, first.logical_stamp(), false)?, None);
             let second = enter(image, 8, 1)?;
             assert_eq!(second.logical_stamp(), join(8, 1));
             let host = ash::Entry::load()?;
@@ -642,26 +886,17 @@ mod tests {
                 cell(image, LAST_STAMP + 8 * 8).load(Ordering::Acquire),
                 join(8, 1)
             );
-            assert_eq!(
-                frame_completion_query(image, join(8, 1), &mut out),
-                1
-            );
-            assert_eq!(out, 0);
+            assert_eq!(resolve(image, join(8, 0), false)?, None);
+            assert_eq!(resolve(image, join(8, 1), false)?, None);
             let address = image as usize;
             let worker = std::thread::spawn(move || {
-                let (mut value, mut status) = (u64::MAX, 0);
-                status +=
-                    frame_completion_wait(address as *const u8, join(8, 1), &mut value);
-                (status, value)
+                resolve(address as *const u8, join(8, 1), true)
             });
             device
                 .signal_semaphore(&vk::SemaphoreSignalInfo::default().semaphore(gate).value(1))?;
-            assert_eq!(worker.join().unwrap(), (1, 1));
-            assert_eq!(
-                frame_completion_wait(image, join(8, 0), &mut out),
-                1
-            );
-            assert_eq!(out, 1); // cursor, not a physical counter or a delta
+            assert_eq!(worker.join().unwrap()?, Some(1));
+            // Querying the older ticket still returns the untagged retired cursor.
+            assert_eq!(resolve(image, join(8, 0), true)?, Some(1));
             let ptr = device.map_memory(memory, 0, 4, vk::MemoryMapFlags::empty())?;
             assert_eq!(ptr.cast::<u32>().read(), 0x1337cafe);
             device.unmap_memory(memory);

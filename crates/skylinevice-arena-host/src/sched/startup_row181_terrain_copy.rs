@@ -94,7 +94,8 @@ pub(crate) unsafe fn page_table_descriptor(
 /// Existing Vk layout state is mandatory. In particular a stock dispatch or
 /// allocation of the R32G32 image does not prove that the atlas contains BC1.
 unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usize) -> Result<u32> {
-    if !matches!(return_va, 0x0374_5726 | 0x0374_5CA9) {
+    let frame = return_va == 0x0354_D13E;
+    if !frame && !matches!(return_va, 0x0374_5726 | 0x0374_5CA9) {
         return Ok(STOCK);
     }
     ensure!(
@@ -108,7 +109,11 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
     } else {
         None
     };
-    let root = if d != 0 && d == bc0 {
+    let root = if d == 0 {
+        None
+    } else if frame {
+        unsafe { super::startup_row181_terrain_consumers::bc_access(image, d) }?
+    } else if d == bc0 {
         terrain_bc_root(image, 0)?
     } else {
         None
@@ -137,8 +142,12 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
         );
     }
     let [x, y, z, x1, y1, z1] = unsafe { read::<[u32; 6]>(dst + 0x20) };
+    let [sx, sy, sz, sx1, sy1, sz1] = unsafe { read::<[u32; 6]>(src + 0x20) };
     ensure!(
-        unsafe { read::<[u32; 6]>(src + 0x20) } == [0, 0, 0, BLOCKS, BLOCKS, 1]
+        (frame || (sx == 0 && sy == 0))
+            && sz == 0 && sz1 == 1
+            && sx.checked_add(BLOCKS) == Some(sx1) && sy.checked_add(BLOCKS) == Some(sy1)
+            && sx1 <= 330 && sy1 <= 330
             && x % PAGE == 0
             && y % PAGE == 0
             && z == 0
@@ -202,6 +211,7 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
     // is in source texels; Vulkan scales it by the destination block extent.
     let region = vk::ImageCopy::default()
         .src_subresource(layers)
+        .src_offset(vk::Offset3D { x: sx as i32, y: sy as i32, z: 0 })
         .dst_subresource(layers)
         .dst_offset(vk::Offset3D {
             x: x as i32,
@@ -218,6 +228,11 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
         .context("terrain copy has no primary recorder")?;
     ensure!(
         rec(image, ctx, &mut |rec| {
+            if frame {
+                crate::startup_texture_compression::dispatch::require_frame_write(
+                    rec, image, ctx, src_handle, [sx1, sy1],
+                )?;
+            }
             chokes::use_image(rec, image, &src_binding, ImageUse::TransferSrc)?;
             chokes::use_image(rec, image, &dst_binding, ImageUse::TransferDst)?;
             unsafe {
@@ -230,6 +245,19 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
                     &[region],
                 );
             }
+            use crate::startup_witness_trace::{emit, enabled, first, tid};
+            if enabled() && first("terrain_page_copy_recorded", return_va as u64) {
+                let tid = tid();
+                let generation = rec.frame;
+                emit(
+                    "s2",
+                    (return_va - 5) as u32,
+                    "terrain_page_copy_recorded",
+                    format_args!(
+                        "tid={tid:x} ctx={ctx:#x} generation={generation} dst={d:#x} src={s:#x} x={x} y={y} sx={sx} sy={sy} recorded=1"
+                    ),
+                );
+            }
             Ok(())
         })?,
         "terrain copy is not on its active primary"
@@ -238,7 +266,7 @@ unsafe fn copy(image: usize, return_va: usize, ctx: usize, dst: usize, src: usiz
     Ok(NATIVE)
 }
 
-/// The two exact native page-loop callers only. 0 replays the original CALL
+/// The three exact native page-loop callers only. 0 replays the original CALL
 /// with its original return word, 1 rejoins, 2 diagnoses an actual copy.
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row181_terrain_copy(

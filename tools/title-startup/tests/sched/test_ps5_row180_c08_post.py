@@ -329,7 +329,7 @@ if __name__ == '__main__':
     parser.add_argument('--dll', type=Path, default=None)
     parser.add_argument('--elf', type=Path, default=ROOT / '_decomp/ps5-retail/eboot.elf')
     parser.add_argument('--baseline', type=Path, default=ROOT / 'target/ps5-boot-current/retail.exe')
-    parser.add_argument('--stage', type=Path, default=ROOT / 'target/wk-integ-r10/retail.exe')
+    parser.add_argument('--stage', type=Path, default=ROOT / 'target/ps5-boot-current/retail.exe')
     parser.add_argument('--out', type=Path, default=ROOT / 'target/wk-stop-r10-1b')
     args = parser.parse_args()
     dll = args.dll or build_dll(args.out)

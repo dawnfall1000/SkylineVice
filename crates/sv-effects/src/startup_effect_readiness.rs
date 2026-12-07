@@ -45,6 +45,8 @@ pub struct Reflection {
     pub context_registers: Range<usize>,
     pub shader_registers: Range<usize>,
     pub specials: Range<usize>,
+    /// r47-n4: shader target 15 (PS5 Pro "Trinity") header; false for the base-console target 14.
+    pub trinity: bool,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -68,6 +70,20 @@ pub struct StageReadiness {
     pub extension: Range<usize>,
     /// An intentional retail skip retains identity and source but has no program.
     pub program: Option<StageProgram>,
+    /// Retail materializes this stage, but its family/binary type or reflection is not
+    /// lowered natively (r45-l1: voxelization VS type 4 + GS family 2 type 6, compute
+    /// type 8, unsupported direct resources). `program` is `None`; every pass that selects
+    /// it is [`PassStages::Unlowered`], so no native pass can reach it.
+    pub unlowered: Option<UnloweredStage>,
+}
+
+/// Why a retail-materialized stage has no native program.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UnloweredStage {
+    pub binary_type: u8,
+    /// Absolute catalog offset and reason of the reflection refusal.
+    pub offset: usize,
+    pub reason: &'static str,
 }
 
 pub struct StageProgram {
@@ -98,6 +114,11 @@ pub enum PassStages {
         interpolants: Vec<Interpolant>,
     },
     Compute(StageId),
+    /// The pass row is retained (ordinal, record, technique coverage) but selects a stage
+    /// that has no native program, or a stage linkage the native path does not lower
+    /// (middle graphics families, no vertex producer). Native owners publish no pass
+    /// handle for it; a consumer that selects it must refuse with this reason.
+    Unlowered(&'static str),
 }
 
 pub struct PassReadiness {
@@ -341,12 +362,25 @@ fn decode_stage(
             "stage materialization disagrees with catalog gate",
         ));
     }
-    let program = stage
-        .program
-        .as_ref()
-        .map(|program| decode_program(bytes, id, program))
-        .transpose()?;
-    Ok(StageReadiness::from_stage(id, stage, program))
+    let (program, unlowered) = match stage.program.as_ref() {
+        None => (None, None),
+        Some(program) => match decode_program(bytes, id, program) {
+            Ok(program) => (Some(program), None),
+            // A reflection refusal is per stage: the effect's other stages and passes
+            // stay native and only the passes selecting this stage are unlowered.
+            Err(error) => (
+                None,
+                Some(UnloweredStage {
+                    binary_type: program.binary_type,
+                    offset: error.offset,
+                    reason: error.reason,
+                }),
+            ),
+        },
+    };
+    let mut readiness = StageReadiness::from_stage(id, stage, program);
+    readiness.unlowered = unlowered;
+    Ok(readiness)
 }
 
 impl StageReadiness {
@@ -360,6 +394,7 @@ impl StageReadiness {
             metadata: stage.metadata.clone(),
             extension: stage.extension.clone(),
             program,
+            unlowered: None,
         }
     }
 }
@@ -371,8 +406,39 @@ fn decode_program(
 ) -> Result<StageProgram, ReadinessError> {
     let start = program.header.start;
     let h = &bytes[program.header.clone()];
+    Ok(StageProgram {
+        binary_type: program.binary_type,
+        header: program.header.clone(),
+        code: program.code.clone(),
+        reflection: reflect_program_header(h, start, id, program.binary_type, false)?,
+    })
+}
+
+/// Reflect an extracted sgaProg header, using the same validation as mounted readiness.
+/// Returned byte ranges are relative to the header slice.
+pub fn reflect_stage_header(id: StageId, header: &[u8]) -> Result<(u8, Reflection), ReadinessError> {
+    let binary_type = *header.get(0x5a).ok_or_else(|| invalid(0, "short shader header"))?;
+    Ok((binary_type, reflect_program_header(header, 0, id, binary_type, false)?))
+}
+
+/// Same validation as [`reflect_stage_header`], additionally admitting shader target 15 (PS5 Pro "Trinity", the
+/// quality-floor tier). Only the target number is relaxed: the embedded code pointer must still be empty and every
+/// table/user-data/register layout check is unchanged, so a Trinity header with any other layout difference
+/// is still refused with its exact field. The mounted-readiness path (`decode_program`) keeps admitting target 14
+/// only until the host wires Trinity stage selection.
+pub fn reflect_stage_header_admitting_trinity(id: StageId, header: &[u8]) -> Result<(u8, Reflection), ReadinessError> {
+    let binary_type = *header.get(0x5a).ok_or_else(|| invalid(0, "short shader header"))?;
+    Ok((binary_type, reflect_program_header(header, 0, id, binary_type, true)?))
+}
+
+fn reflect_program_header(
+    h: &[u8], start: usize, id: StageId, binary_type: u8, admit_trinity: bool,
+) -> Result<Reflection, ReadinessError> {
+    if h.len() < 0x60 {
+        return Err(invalid(start, "short shader header"));
+    }
     let header = Header { bytes: h, start };
-    let program_register = match (id.family, program.binary_type) {
+    let program_register = match (id.family, binary_type) {
         (0, 2) => 0xc8,
         (1, 1) => 0x08,
         (5, 0) => 0x20c,
@@ -383,7 +449,8 @@ fn decode_program(
             ));
         }
     };
-    if le32(h, 0x4c) != 14 || h[0x10..0x18] != [0; 8] {
+    let target = le32(h, 0x4c);
+    if !(target == 14 || (admit_trinity && target == 15)) || h[0x10..0x18] != [0; 8] {
         return Err(invalid(
             start + 0x10,
             "unsupported shader target or embedded code pointer",
@@ -505,22 +572,18 @@ fn decode_program(
     } else {
         None
     };
-    Ok(StageProgram {
-        binary_type: program.binary_type,
-        header: program.header.clone(),
-        code: program.code.clone(),
-        reflection: Reflection {
-            inputs,
-            outputs,
-            direct_user_dwords,
-            user_data_dwords: user_start..user_end,
-            srt_dwords,
-            compute,
-            embedded_constant_buffer_dqw: le32(h, 0x48),
-            context_registers: header.source(context),
-            shader_registers: header.source(shader),
-            specials: header.source(specials),
-        },
+    Ok(Reflection {
+        trinity: target == 15,
+        inputs,
+        outputs,
+        direct_user_dwords,
+        user_data_dwords: user_start..user_end,
+        srt_dwords,
+        compute,
+        embedded_constant_buffer_dqw: le32(h, 0x48),
+        context_registers: header.source(context),
+        shader_registers: header.source(shader),
+        specials: header.source(specials),
     })
 }
 
@@ -614,18 +677,46 @@ fn decode_effect(
     let (pass_rows, _) = bytes[effect.passes.clone()].as_chunks::<PASS_SIZE>();
     for (ordinal, row) in pass_rows.iter().enumerate() {
         let start = effect.passes.start + ordinal * PASS_SIZE;
-        let resolve = |family: usize| {
+        // Structural: a nonzero selector must name a stage of this effect. A listed stage
+        // without a native program (retail skip or unlowered) makes the pass unlowered.
+        let resolve = |family: usize| -> Result<Option<&StageReadiness>, ReadinessError> {
             if row[family] == 0 {
                 return Ok(None);
             }
-            let stage = local_stages[family]
+            local_stages[family]
                 .get(usize::from(row[family]) - 1)
                 .and_then(|id| stages[family].get(id.ordinal as usize))
                 .and_then(Option::as_ref)
-                .filter(|stage| stage.program.is_some())
-                .ok_or_else(|| invalid(start + family, "pass selects an unavailable stage"))?;
-            Ok(Some(stage))
+                .map(Some)
+                .ok_or_else(|| invalid(start + family, "pass selects a stage outside its effect"))
         };
+        let mut unlowered = None;
+        for family in 0..FAMILY_COUNT {
+            if let Some(stage) = resolve(family)?
+                && stage.program.is_none()
+            {
+                unlowered.get_or_insert(match stage.unlowered {
+                    Some(stage) => stage.reason,
+                    None => "pass selects a stage retail does not materialize",
+                });
+            }
+        }
+        if unlowered.is_none() && row[COMPUTE_FAMILY] == 0 {
+            if row[2..5] != [0; 3] {
+                unlowered = Some("unsupported middle-family graphics linkage");
+            } else if row[0] == 0 {
+                unlowered = Some("graphics pass has no vertex producer");
+            }
+        }
+        if let Some(reason) = unlowered {
+            passes.push(PassReadiness {
+                ordinal,
+                stages: PassStages::Unlowered(reason),
+                record: start..start + PASS_SIZE,
+                side_indices: [None; 4],
+            });
+            continue;
+        }
         let (pass_stages, selectors, side_offset) = if let Some(compute) = resolve(COMPUTE_FAMILY)?
         {
             let offset = compute.metadata.start + 0x58;

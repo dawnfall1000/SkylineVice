@@ -1,7 +1,7 @@
 //! Device service uses the same Vulkan owner as the arena. Standalone fixtures
 //! may explicitly borrow their own device without creating an arena/WSI owner.
 #[cfg(not(feature = "fixture-support"))]
-pub(crate) use sv_vkcore::vk_device::with_startup_device;
+pub use sv_vkcore::vk_device::with_startup_device;
 
 #[cfg(feature = "fixture-support")]
 mod testing {
@@ -16,7 +16,7 @@ mod testing {
         FIXTURE.get_or_init(|| device);
     }
 
-    pub(crate) fn with_startup_device<T>(
+    pub fn with_startup_device<T>(
         work: impl FnOnce(&Instance, vk::PhysicalDevice, &Device) -> Result<T>,
     ) -> Result<T> {
         if let Some(device) = FIXTURE.get() {
@@ -31,4 +31,4 @@ mod testing {
 #[cfg(feature = "fixture-support")]
 pub use testing::register_fixture_device;
 #[cfg(feature = "fixture-support")]
-pub(crate) use testing::with_startup_device;
+pub use testing::with_startup_device;

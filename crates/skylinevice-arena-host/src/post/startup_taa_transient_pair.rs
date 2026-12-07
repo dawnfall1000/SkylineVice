@@ -103,9 +103,11 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
         let Some(second) = (unsafe { stock_target(receiver, SLOTS[1])? }) else {
             return Ok(0);
         };
-        ensure!(first.backing != second.backing
-            && matches!((first.id, second.id), (0x24, 0x25) | (0x25, 0x24)),
-            "unexpected TAA2 base transient IDs {:#x}/{:#x}", first.id, second.id);
+        // The factory identifies the pair by receiver slots and the shared
+        // backing of each root/view. The planner IDs come from stock registration
+        // order; the shared registry publishes the actual IDs, not fixed ordinals.
+        ensure!(first.backing != second.backing && first.id != second.id,
+            "aliased TAA2 base transient backings or IDs {:#x}/{:#x}", first.id, second.id);
         let [w0, w1, h0, h1, fields @ ..] = unsafe { description.read() };
         let width = u32::from(u16::from_le_bytes([w0, w1]));
         let height = u32::from(u16::from_le_bytes([h0, h1]));
@@ -114,9 +116,12 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
             && unsafe { (read::<u32>(receiver, 0x4c), read::<u32>(receiver, 0x50)) } == (width, height),
             "unsupported TAA2 descriptor or truncated output dimensions");
 
+        let format = crate::vk_formats::engine_format_to_vk(fields[3], 0)
+            .context("unsupported TAA2 descriptor format")?
+            .format;
         let spec = AttachmentSpec {
             extent: vk::Extent2D { width, height },
-            format: vk::Format::R16G16B16A16_SFLOAT,
+            format,
             usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
             samples: vk::SampleCountFlags::TYPE_1,
             range: vk::ImageSubresourceRange::default()
@@ -211,8 +216,9 @@ pub unsafe extern "sysv64" fn skylinevice_guard_taa_transient_use(
     image: *const u8,
     receiver: usize,
     slot: usize,
+    site: u32,
 ) -> u32 {
-    effect_bridge_result("guard TAA2 transient base use", || {
+    let result = effect_bridge_result("guard TAA2 transient base use", || {
         let state = PAIR.lock().ok().context("TAA2 base target lock poisoned")?;
         let Some(pair) = state
             .as_ref()
@@ -240,5 +246,16 @@ pub unsafe extern "sysv64" fn skylinevice_guard_taa_transient_use(
         }
         anyhow::bail!("unexpected TAA2 base wrapper at use +{slot:x}");
     })
-    .unwrap_or(2)
+    .unwrap_or(2);
+    if crate::startup_witness_trace::enabled()
+        && crate::startup_witness_trace::first("taa2_transient_use", (u64::from(site) << 32) | u64::from(result))
+    {
+        let slot_valid = SLOTS.iter().any(|&(root, sampled)| root == slot || sampled == slot);
+        let wrapper = if receiver != 0 && slot_valid { unsafe { read::<usize>(receiver, slot) } } else { 0 };
+        let other_root = if receiver != 0 && site == 0x062E_CB84 { unsafe { read::<usize>(receiver, 0x70) } } else { 0 };
+        crate::startup_witness_trace::emit("g8", site, "taa2_transient_consumer", format_args!(
+            "slot={slot:#x} receiver={receiver:#x} wrapper={wrapper:#x} other_root={other_root:#x} mode={} status={result}",
+            if image.is_null() { 0xff } else { unsafe { read::<u8>(image.addr(), 0x0e39_4158) } }));
+    }
+    result
 }

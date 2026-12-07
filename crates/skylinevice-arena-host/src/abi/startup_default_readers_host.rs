@@ -7,6 +7,7 @@ use ash::vk;
 use std::sync::Arc;
 use sv_frame::renderer_context::WorkerContextKey;
 pub(crate) use sv_prim::startup_default_readers::DefaultReaderState;
+pub(crate) use sv_prim::startup_default_readers::slots;
 use sv_prim::startup_default_readers::{
     C28_COLD_WORDS, DefaultSampledViews, PE_SHIFT, TRANSPARENT_BLACK, TRANSPARENT_BLACK_VIEW,
 };

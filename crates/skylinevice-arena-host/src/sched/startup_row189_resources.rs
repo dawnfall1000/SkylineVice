@@ -694,26 +694,26 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row189_resources(
                     && shell == unsafe { read(at(image, cell), 0) }
                     && *owner_shell == 0
                     && arg(0x28) as u32 == mode
-                    && arg(0x38) == at(image, 0x05326140)
+                    && arg(0x38) == at(image, crate::startup_bank_ring::CHILD_THUNK_ELF)
                     && [0, 8, 0x10, 0x18]
                         .into_iter()
                         .all(|off| unsafe { read::<usize>(shell, off) } == 0),
                 "row 189 rotating shell identity changed"
             );
-            let args = arg(0x30);
+            // r54-q1: the closure record is {&count, &stride, &kind, &source, &flags,
+            // &lane mode (1), &tag, &alt} (02F3FBF2..02F3FC69). The r53 check read it one
+            // slot early (source as flags), so every row-189 shell was refused at 02F3FC79.
+            let request = unsafe {
+                crate::startup_bank_ring::decode(image, frame, shell, mode, arg(0x30), arg(0x38))
+            }?;
             ensure!(
-                args != 0
-                    && unsafe {
-                        read::<u32>(read::<usize>(args, 0), 0) == count as u32
-                            && read::<u32>(read::<usize>(args, 8), 0) == stride as u32
-                            && read::<usize>(frame - 0x48, 0) == 0
-                            && read::<u32>(read::<usize>(args, 0x18), 0) == 8
-                            && read::<u8>(read::<usize>(args, 0x20), 0) == 1
-                            && read::<u8>(read::<usize>(args, 0x10), 0) == 1
-                            && read::<u8>(read::<usize>(args, 0x28), 0) == 0x2d
-                            && read::<u8>(read::<usize>(args, 0x30), 0) == 0
-                    },
-                "row 189 rotating shell shape changed"
+                request.count == count as u32
+                    && request.stride == stride as u32
+                    && request.source == 0
+                    && request.flags == 8
+                    && request.is_wrapper_shape()
+                    && request.lanes() == if mode == 2 { 3 } else { 2 },
+                "row 189 rotating shell shape changed: {request:?}"
             );
             unsafe {
                 (shell as *mut u8)

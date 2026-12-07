@@ -43,6 +43,8 @@ impl PoolResources for ArenaResources {
             eprintln!("SkylineVice release engine completion timelines: {error:#}");
         }
         crate::startup_arena_composition::retire_prim_owners(device);
+        crate::startup_row180_ph_g5::retire_device();
+        self.scheduler.row180_g5_slices.retire();
         // Graph dispatch is guarded, so no queue work can reference these roots.
         self.scheduler.row180_compute_graph.clear();
         if self.stream_decoder.is_some()
@@ -383,6 +385,24 @@ pub(crate) fn upload_startup_sampled_batch(
         )
     }
 }
+
+pub(crate) fn with_job_im_upload<T>(
+    work: impl FnOnce(&ImageUploadContext<'_>) -> Result<T>,
+) -> Result<T> {
+    let pool = lock_renderer_pool()?;
+    let pool = pool
+        .as_ref()
+        .context("missing renderer for mode-2 im textures")?;
+    let context = ImageUploadContext {
+        instance: &pool.owner.instance,
+        physical_device: pool.physical,
+        device: &pool.device,
+        graphics_queue: unsafe { pool.device.get_device_queue(pool.family, 0) },
+        graphics_family: pool.family,
+    };
+    work(&context)
+}
+
 
 /// The title pool producer passes its selected capacity in pages.
 #[unsafe(no_mangle)]

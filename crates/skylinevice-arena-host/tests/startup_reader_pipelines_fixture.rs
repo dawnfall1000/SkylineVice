@@ -4,6 +4,8 @@
 //! startup_ui_material.rs and the FXDB decoders, under `--cfg reader_chokes_fixture`
 //! (only the owner lookup tables differ). Driven through emitted x64 entry thunks
 //! on a real Vulkan device.
+// Built by the fixture scripts with `--cfg reader_chokes_fixture`; compiled out of plain `cargo check --tests`.
+#![cfg(reader_chokes_fixture)]
 #![allow(dead_code, clippy::missing_safety_doc, unexpected_cfgs)]
 
 #[path = "../src/abi/startup_prim_exports.rs"]
@@ -18,7 +20,9 @@ use sv_effects::startup_effect_db;
 use sv_effects::startup_effect_readiness;
 #[path = "../src/ui/startup_ui_material.rs"]
 mod startup_ui_material;
-#[path = "support/startup_reader_pipelines.rs"]
+use sv_frame::startup_witness_trace;
+use sv_vkcore::vk_formats;
+#[path = "../src/prim/startup_reader_pipelines.rs"]
 mod startup_reader_pipelines;
 
 use anyhow::{Context, Result, ensure};

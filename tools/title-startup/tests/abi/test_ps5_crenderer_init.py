@@ -33,7 +33,6 @@ if str(_SV_START) not in _SV_sys.path:
 
 import argparse
 import ctypes as C
-import os
 import struct
 import subprocess
 import sys
@@ -348,29 +347,16 @@ def run_fixture(elf, baseline, dll_path):
     return n
 
 
-def attach_scratch(scratch):
-    """Full integrated attach on a scratch copy of attach_ps5_arena.py."""
-    scratch = Path(scratch)
+def attach_scratch(scratch, baseline):
+    """Exercise the shipped integration; only the output PE goes in scratch."""
+    scratch = Path(scratch).resolve()
     scratch.mkdir(parents=True, exist_ok=True)
-    src = (ROOT / 'tools/title-startup/installers/abi/attach_ps5_arena.py').read_text(encoding='utf-8')
-    imp = 'from installers.prim.attach_ps5_prim_agcdirect import EXPORTS as PRIM_AGCDIRECT, install_prim_agcdirect\n'
-    assert src.count(imp) == 1
-    src = src.replace(imp, imp + 'from installers.abi.attach_ps5_crenderer_init import EXPORTS as CRENDERER_INIT, install_crenderer_init\n')
-    names = '+ PRIM_TEXFAMILY + PRIM_MISC + PRIM_AGCDIRECT + ROW180_GPU_SCRATCH + DEFAULT_READERS\n'
-    assert src.count(names) == 1
-    src = src.replace(names, names.rstrip('\n') + ' + CRENDERER_INIT\n')
-    call = '    install_prim_misc(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n'
-    assert src.count(call) == 1
-    src = src.replace(call, call + '    install_crenderer_init(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)\n')
-    # The scratch copy lives outside the tree; sibling installers come from PYTHONPATH.
-    script = scratch / 'attach_ps5_arena_crenderer.py'
-    script.write_text(src, encoding='utf-8')
+    script = ROOT / 'tools/title-startup/installers/abi/attach_ps5_arena.py'
     out = scratch / 'crenderer-attach.exe'
     if out.exists():
         out.unlink()
-    env = dict(os.environ, PYTHONPATH=str(ROOT / 'tools/title-startup'))
-    subprocess.run([sys.executable, str(script), str(ROOT / 'target/ps5-boot-current/retail.exe'), str(out)],
-                   check=True, cwd=ROOT, env=env)
+    subprocess.run([sys.executable, str(script), str(baseline.resolve()), str(out)],
+                   check=True, cwd=ROOT)
     image = Image(out)
     for va, raw in (mod.TRANSFER, mod.RETIRE):
         got = image.read(PE(va), len(bytes.fromhex(raw)))
@@ -386,7 +372,7 @@ if __name__ == '__main__':
     parser.add_argument('--elf', type=Path, default=ROOT / '_decomp/ps5-retail/eboot.elf')
     parser.add_argument('--baseline', type=Path, default=ROOT / 'target/ps5-boot-current/retail.exe')
     parser.add_argument('--stage', type=Path,
-                        default=ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe')
+                        default=ROOT / 'target/ps5-boot-current/retail.exe')
     parser.add_argument('--out', type=Path, default=ROOT / 'target/wk-crenderer/fixture')
     parser.add_argument('--dll', type=Path, default=None)
     parser.add_argument('--attach-scratch', type=Path, default=None)
@@ -414,4 +400,4 @@ if __name__ == '__main__':
     print('installer rejects every damaged window and anchor byte')
     run_fixture(elf, baseline, (args.dll or build_dll(args.out)).resolve())
     if args.attach_scratch:
-        attach_scratch(args.attach_scratch)
+        attach_scratch(args.attach_scratch, args.baseline)

@@ -1,0 +1,17 @@
+$$ One-shot path witnesses. ELF VA + 0x10000 = retail PE RVA.
+$$ Material query and each draw lane can have different receivers or targets.
+.echo COLOR_PICKER_R46_WITNESS_ARMED
+bp /1 retail+0x01327dff ".if ($vvalid(poi(@rbp-0x78)+0x34a8,0x12)) { .printf \"CP_RASTER_SELECT tid=%x ctx=%p color=%p depth=%p mask=%x z=%u s=%u explicit=%u scene=%u\\n\", @$tid, @rdi, poi(retail+0x0bee19f0), poi(retail+0x0bee19f8), @esi, @edx, @ecx, by(poi(@rbp-0x78)+0x34a8), by(poi(@rbp-0x78)+0x34b8) }; gc"
+bp /1 retail+0x01329283 ".if ($vvalid(@rax+0x48,8)) { .printf \"CP_RASTER_QUERY tid=%x receiver=%p vtbl=%p callee=%p\\n\", @$tid, @rdi, @rax, poi(@rax+0x48) }; gc"
+bp /1 retail+0x01329351 ".if ($vvalid(@rax+0x30,8)) { .printf \"CP_RASTER_DRAW_0 tid=%x receiver=%p args=%p callee=%p\\n\", @$tid, @rdi, @rsi, poi(@rax+0x30) }; gc"
+bp /1 retail+0x013294f8 ".if ($vvalid(@rax+0x30,8)) { .printf \"CP_RASTER_DRAW_3 tid=%x receiver=%p args=%p callee=%p\\n\", @$tid, @rdi, @rsi, poi(@rax+0x30) }; gc"
+bp /1 retail+0x0132964b ".if ($vvalid(@rax+0x30,8)) { .printf \"CP_RASTER_DRAW_2 tid=%x receiver=%p args=%p callee=%p\\n\", @$tid, @rdi, @rsi, poi(@rax+0x30) }; gc"
+bp /1 retail+0x013282fd ".if ($vvalid(@rdi+0x39a8,1)) { .printf \"CP_REDUCTION tid=%x receiver=%p tiles=%u color=%p depth=%p\\n\", @$tid, @rdi, by(@rdi+0x39a8), poi(retail+0x0bee19f0), poi(retail+0x0bee19f8) }; gc"
+bp /1 retail+0x013494fe ".printf \"CP_TABLE_BIND tid=%x semantic=%x\\n\", @$tid, wo(retail+0x0c046ad4); k 6; gc"
+bp /1 retail+0x01328e3a ".printf \"CP_RASTER_EXPLICIT tid=%x ctxid=%x item=%p args=%p\\n\", @$tid, @edi, @rsi, @rdx; gc"
+bp /1 retail+0x0132810a ".printf \"CP_RASTER_CULLED_SURVIVOR tid=%x ctxid=%x item=%p args=%p\\n\", @$tid, @edi, @rsi, @rdx; gc"
+bp /1 retail+0x0132761d ".printf \"CP_FIXED_REQUESTS tid=%x recv=%p count=%u\\n\", @$tid, @rdi, @ebx; gc"
+bp /1 retail+0x01328263 ".printf \"CP_RASTER_DRAIN tid=%x recv=%p\\n\", @$tid, @rdi; gc"
+$$ r51-s5: sole producer of the +ED4/+17A4/+1D54 request queues (copied by 0036E3F0 into +34A8/+34B8/+49AC).
+bp /1 retail+0x01ec3210 ".printf \"CP_QUEUE_REQUEST tid=%x ret=%p req=%p\\n\", @$tid, poi(@rsp), @rdi; k 4; gc"
+bp /1 retail+0x01327d61 ".printf \"CP_RASTER_NONEMPTY tid=%x recv=%p explicit=%u scene=%u tiles=%u\\n\", @$tid, @rcx, by(@rcx+0x34a8), by(@rcx+0x34b8), by(@rcx+0x39a8); gc"

@@ -45,6 +45,25 @@ impl UiCore {
         }
     }
 
+    /// True while the Controls page waits for a button to bind (Escape then cancels the
+    /// capture instead of closing the panel).
+    pub fn controls_page(&mut self) -> &mut super::controls::Page {
+        &mut self.state.controls_page
+    }
+
+    pub fn controls_active(&self) -> bool {
+        self.state.tab == super::panel::Tab::Controls
+    }
+
+    pub fn capturing(&self) -> bool {
+        self.state.controls_page.capturing()
+    }
+
+    /// Show the Controls tab (fixtures, tests, and "open straight to controls").
+    pub fn show_controls_tab(&mut self) {
+        self.state.tab = super::panel::Tab::Controls;
+    }
+
     /// Points-to-pixels: display height over 1080 (1x..3x), times the panel size choice.
     pub fn pixels_per_point(settings: &Settings, display_height: f32) -> f32 {
         ((display_height / REFERENCE_HEIGHT).clamp(1.0, 3.0) * settings.basics.panel_size.factor())
@@ -99,7 +118,24 @@ impl UiCore {
                         phase: egui::TouchPhase::Move,
                         modifiers: egui::Modifiers::NONE,
                     }),
+                    InputEvent::Key {
+                        key: Some(key),
+                        modifiers,
+                        pressed,
+                        repeat,
+                        ..
+                    } => {
+                        raw.modifiers = modifiers;
+                        raw.events.push(Event::Key {
+                            key,
+                            physical_key: None,
+                            pressed,
+                            repeat,
+                            modifiers,
+                        });
+                    }
                     InputEvent::Left => raw.events.push(Event::PointerGone),
+                    InputEvent::Key { .. } => {}
                 }
             }
         }
@@ -136,8 +172,12 @@ impl UiCore {
         });
         let ppp = output.pixels_per_point;
         collect_textures(output.textures_delta, out);
-        let primitives = self.context.tessellate(output.shapes, ppp);
-        collect_primitives(&primitives, ppp, request.display, out);
+        // A close action can arrive while building the panel. Keep its texture delta
+        // for the next open, but do not composite the geometry of the closing frame.
+        if !outcome.close {
+            let primitives = self.context.tessellate(output.shapes, ppp);
+            collect_primitives(&primitives, ppp, request.display, out);
+        }
         outcome
     }
 }
@@ -230,11 +270,77 @@ fn sane(value: f32) -> f32 {
     if value.is_finite() { value } else { 0.0 }
 }
 
+/// Standalone overlay fixture entry: tessellate the actual Graphics tab without SDL/Vulkan.
+#[doc(hidden)]
+pub fn headless_graphics_pages() -> anyhow::Result<Vec<(&'static str, usize, usize)>> {
+    use super::{
+        graphics::Page,
+        model::{HostStats, Timing},
+        panel::Tab,
+    };
+    let stats = HostStats::default();
+    let timing = Timing::new(std::time::Instant::now());
+    let view = View {
+        stats: &stats,
+        timing: &timing,
+        gpu_timing_supported: false,
+        hotkey: "F10",
+        controls: &super::controls::Feed::default(),
+    };
+    let request = FrameRequest {
+        display: [1280, 720],
+        delta_seconds: 1.0 / 60.0,
+        open: true,
+        hud: false,
+        hint_alpha: 0.0,
+        hint_text: "",
+        cursor_px: [0.0, 0.0],
+    };
+    let mut meshes = Vec::new();
+    for page in Page::ALL {
+        let mut core = UiCore::new();
+        core.state.tab = Tab::Graphics;
+        core.state.graphics_page = page;
+        let mut settings = Settings::default();
+        let mut out = DrawData::default();
+        for _ in 0..3 {
+            core.run(&request, &[], &mut settings, &view, &mut out);
+        }
+        anyhow::ensure!(
+            out.vertices.len() > 100 && !out.calls.is_empty(),
+            "{page:?}: no fixture mesh"
+        );
+        anyhow::ensure!(
+            out.calls.iter().all(
+                |c| c.index_offset + c.index_count <= out.indices.len() as u32
+                    && c.clip[0] + c.clip[2] <= 1280
+                    && c.clip[1] + c.clip[3] <= 720
+            ),
+            "{page:?}: invalid fixture mesh ranges"
+        );
+        let (vertices, indices) = (out.vertices.len(), out.indices.len());
+        anyhow::ensure!(
+            !meshes
+                .iter()
+                .any(|&(_, v, i)| v == vertices && i == indices),
+            "{page:?}: identical fixture mesh counts"
+        );
+        meshes.push((page.label(), vertices, indices));
+    }
+    Ok(meshes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::model::{HostStats, Timing};
     use super::*;
     use std::time::Instant;
+
+    #[test]
+    fn graphics_pages_produce_distinct_scissored_meshes() {
+        let pages = headless_graphics_pages().unwrap();
+        assert_eq!(pages.len(), 5);
+    }
 
     #[test]
     fn open_panel_produces_draws_and_a_font_atlas() {
@@ -247,6 +353,7 @@ mod tests {
             timing: &timing,
             gpu_timing_supported: true,
             hotkey: "F10",
+            controls: &super::super::controls::Feed::default(),
         };
         let mut out = DrawData::default();
         let request = FrameRequest {
@@ -267,5 +374,17 @@ mod tests {
             assert!(call.clip[0] + call.clip[2] <= 1280 && call.clip[1] + call.clip[3] <= 720);
         }
         assert!(core.controls.tabs.iter().all(Option::is_some));
+
+        let close = super::super::controls::Feed {
+            nav: vec![super::super::controls::NavEvent::Back],
+            ..Default::default()
+        };
+        let view = View {
+            controls: &close,
+            ..view
+        };
+        let outcome = core.run(&request, &[], &mut settings, &view, &mut out);
+        assert!(outcome.close);
+        assert!(out.calls.is_empty(), "closing frame emitted geometry");
     }
 }

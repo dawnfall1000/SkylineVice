@@ -433,6 +433,12 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_place(
 /// Cut inside `01356D80` at ELF `0135712D` (R13 = root). 0 replays the stock
 /// block, 1 skips to `0135723B`, 3 takes the stock INT 41 at `01357C38`, 2 traps.
 ///
+/// w2-10: the same export serves the inlined copy of this block in `00AC46D0`
+/// (one serialized raw-buffer root, class `0A3DB270`; cut at ELF `00AC4841`,
+/// RBX = root): identical aux publish (`00AC480B..00AC4823`) and stride-1 raw V#
+/// of `count * stride` bytes (`[slot+0xC] = 0x30005004`). 1 skips to the epilogue
+/// `00AC4933`, 3 takes the pool INT 41 at `00AC4A71`.
+///
 /// # Safety
 /// As [`skylinevice_rawview_pool_place`].
 pub unsafe extern "sysv64" fn skylinevice_rawview_pool_array(
@@ -741,5 +747,41 @@ mod tests {
         // size >= 2^32 - stride: the stock `cmp edx, eax; jbe` selects -1 records
         assert_eq!(whole_root_range(0x4000_0001, 4), Some((0, 1)));
         assert_eq!(whole_root_range(0x3FFF_FFFF, 4), Some((0, 0xFFFF_FFFF)));
+    }
+
+    /// w2-10 census pins (ELF call site / inline pool read, return or next word, owner cut).
+    /// `084E5A2A` is the second direct caller of `01375960`, served by the caller-agnostic
+    /// entry cut (`skylinevice_rawview_pool_index`); `00AC48AA` is the pool-table read inside
+    /// the `00AC46D0` block now owned by the `00AC4841` array cut.
+    const W2_10_ROWS: &[(u32, u32, u32)] = &[
+        (0x084E_5A2A, 0x084E_5A2F, 0x0137_5960),
+        (0x00AC_48AA, 0x00AC_48B1, 0x00AC_4841),
+    ];
+
+    /// w2-15: `013567E0` (post-group, `0117B9F0`) places a bank through `01356D80` at `01356A3B`
+    /// (return 0x0135_6A40); the `0135712D` array cut keys on the aux record, not the caller.
+    const W2_15_ROWS: &[(u32, u32, u32)] = &[(0x0135_6A3B, 0x0135_6A40, 0x0135_712D)];
+
+    #[test]
+    fn w2_15_bank_placement_reaches_the_array_cut() {
+        for &(site, ret, cut) in W2_15_ROWS {
+            assert_eq!(ret, site + 5);
+            // The cut lies inside 01356D80 (01356D80..01357CEC), the callee of the row.
+            assert!((0x0135_6D80..0x0135_7CEC).contains(&cut));
+        }
+    }
+
+    #[test]
+    fn w2_10_rows_reach_a_rawview_cut() {
+        for &(site, next, cut) in W2_10_ROWS {
+            assert!(next > site && next - site <= 7);
+            // The cut precedes the console half on the same straight-line path.
+            assert!(cut <= site || cut == 0x0137_5960, "{site:08X}");
+        }
+        // 00AC46D0 encodes exactly the 01356D80 array plan (stride-1 raw, whole root).
+        let object = Object { count: 0x30, stride: 0x10, kind_word: 0, backing: 0 };
+        let plan = array_plan(&object).unwrap().unwrap();
+        assert_eq!((plan.stride, plan.byte_offset, plan.byte_len), (1, 0, 0x300));
+        assert!(array_plan(&Object { count: 0, ..object }).unwrap().is_none());
     }
 }

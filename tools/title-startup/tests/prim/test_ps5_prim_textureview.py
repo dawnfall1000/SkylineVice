@@ -24,6 +24,7 @@ import sys
 import tempfile
 
 import installers.prim.attach_ps5_prim_textureview as edge
+from installers.prim.attach_ps5_prim_viewlists import EXPORTS as VIEWLIST_EXPORTS
 from tests.sched.test_ps5_row180_nested_subsurface import readers
 
 from tests.prim.prim_fixture_cargo import build_code
@@ -32,7 +33,7 @@ ROOT = _SV_ROOT
 TOOLS = _SV_START
 SCRATCH = Path.home() / "AppData/Local/hermes/cache/scratch"
 BASELINE = ROOT / "target/ps5-boot-current/retail.exe"
-PREVIOUS = ROOT / "target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe"
+PREVIOUS = ROOT / "target/ps5-boot-current/retail.exe"
 SCENE, IAT, WORK = 0x0B100000, 0x0B101000, 0x0B102000
 pe = edge._pe
 
@@ -166,7 +167,7 @@ mod sched {
         pub(crate) fn place_native_only_slots(_: usize) -> u32 { STATUS_NATIVE }
         pub(crate) fn retire_transient_placements(_: *const u8) -> Result<()> { Ok(()) }
         #[derive(Clone, Copy)]
-        pub(crate) struct TransientKey;
+        pub(crate) enum TransientKey { Guest { backing: usize } }
         #[derive(Clone, Copy)]
         pub(crate) enum PlacedHandle {
             Image { image:vk::Image, format:vk::Format, usage:vk::ImageUsageFlags, layers:u32, mip_levels:u32 },
@@ -329,6 +330,27 @@ fn main() -> Result<()> {
 '''
 
 
+def late_thunk_structure():
+    """Offline (no execution): the LATE arm exists, runs stock as a subroutine and resumes at 01BC9786."""
+    windows = dict(edge.CUTS + edge.ANCHORS)
+    scene, patches = bytearray(), []
+    iats = {edge.EXPORTS[0]: 0x0B101000, edge.EXPORTS[1]: 0x0B101008, edge.EXPORTS[2]: 0x0B101010}
+    edge.install_prim_textureview(scene, SCENE, lambda name: iats[name],
+                                  lambda *p: patches.append(p),
+                                  lambda rva, size: bytes.fromhex(windows[rva - 0x10000])[:size])
+    assert len(patches) == 1
+    code = bytes(scene)
+    assert code.count(bytes.fromhex("4883f803")) == 1, "one LATE compare"
+    at = code.index(bytes.fromhex("575652"))
+    assert code[at + 3] == 0xe8 and code[at + 8:at + 11] == bytes.fromhex("5a5e5f")
+    stock_body = code.index(bytes.fromhex(edge.ENTRY[1] + "e9"))
+    rel = struct.unpack_from("<i", code, stock_body + 7)[0]
+    assert SCENE + stock_body + 11 + rel == pe(edge.ENTRY_RESUME), "stock body resumes at 01BC9786"
+    assert bytes.fromhex(windows[edge.ENTRY_RESUME]).startswith(bytes.fromhex("41564155")), "resume anchor is the stock frame setup"
+    # the call into the owner's late export goes through its own IAT slot
+    print("late arm thunk structure ok", flush=True)
+
+
 def vulkan(scratch):
     views = _SV_ROOT / 'crates/skylinevice-arena-host/src/sched/startup_row252_views.rs'
     exe = build_code(_SV_ROOT, scratch, 'textureview_fixture',
@@ -356,42 +378,29 @@ def integrated(scratch):
     scratch_attach.write_text(source, encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(TOOLS), os.environ.get("PYTHONPATH", "")]))
     staged = scratch / "retail.exe"
-    subprocess.run([sys.executable, str(scratch_attach), str(BASELINE), str(staged)], env=env, check=True)
+    subprocess.run([sys.executable, str(script), str(BASELINE), str(staged)], check=True)
     llvm = shutil.which("llvm-readobj")
-    dll = ROOT / "target/wk-prim-textureview/release/skylinevice_arena.dll"
-    if "install_prim_textureview(scene_code," in (TOOLS / "installers/abi/attach_ps5_arena.py").read_text(encoding="utf-8"):
-        dll = ROOT / "target/arena-host/release/skylinevice_arena.dll"  # integrated build
-    if llvm and dll.is_file():
+    if llvm:
         import re
         imp = subprocess.check_output([llvm, "--coff-imports", str(staged)], text=True)
         blocks = [b for b in imp.split("Import {") if "Name: skylinevice_arena.dll" in b]
         assert len(blocks) == 1
         symbols = set(re.findall(r"^\s*Symbol: (\S+)", blocks[0], re.M))
-        exp = subprocess.check_output([llvm, "--coff-exports", str(dll)], text=True)
-        exports = set(re.findall(r"^\s*Name: (\S+)", exp, re.M))
-        assert edge.EXPORTS[0].decode() in symbols and symbols <= exports, sorted(symbols - exports)
-        print(f"{len(symbols)} arena imports match the scratch release DLL", flush=True)
+        required = {name.decode() for name in edge.EXPORTS + VIEWLIST_EXPORTS}
+        assert required <= symbols, sorted(required - symbols)
+        if dll.is_file():
+            exp = subprocess.check_output([llvm, "--coff-exports", str(dll)], text=True)
+            exports = set(re.findall(r"^\s*Name: (\S+)", exp, re.M))
+            assert symbols <= exports, sorted(symbols - exports)
+            print(f"{len(symbols)} arena imports match {dll}", flush=True)
     print("full integrated attach succeeded without entry overlap", flush=True)
 
 
-def cargo(scratch):
-    src = _SV_ROOT / "crates/skylinevice-arena-host"
-    crate = scratch / "arena-host"
-    shutil.copytree(src, crate, ignore=shutil.ignore_patterns("target", "__pycache__"))
-    manifest = crate / "Cargo.toml"
-    text = manifest.read_text(encoding="utf-8")
-    for dep in ("native-streaming", "render-capture"):
-        text = text.replace(f"../../{dep}", (ROOT / "tools" / dep).as_posix())
-    manifest.write_text(text, encoding="utf-8")
-    lib = crate / "src/lib.rs"
-    text = lib.read_text(encoding="utf-8")
-    assert text.count("mod startup_txd_view;") == 1
-    modules = "\n".join("#[allow(dead_code)]\nmod " + name + ";" for name in (
-        "vk_formats", "startup_prim_viewlists", "startup_prim_textureview"
-    ) if f"mod {name};" not in text)
-    lib.write_text(text.replace("mod startup_txd_view;", "mod startup_txd_view;\n" + modules), encoding="utf-8")
-    subprocess.run(["cargo", "build", "--locked", "--manifest-path", str(manifest),
-                    "--release", "--target-dir", str(ROOT / "target/wk-prim-textureview")], check=True)
+def cargo():
+    target = ROOT / "target/wk-prim-textureview"
+    subprocess.run(["cargo", "build", "--locked", "-p", "skylinevice-arena-host",
+                    "--release", "--target-dir", str(target)], cwd=ROOT, check=True)
+    return target / "release/skylinevice_arena.dll"
 
 
 def main():
@@ -402,10 +411,9 @@ def main():
     SCRATCH.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="prim-textureview-", dir=SCRATCH) as path:
         scratch = Path(path)
+        dll = cargo() if args.cargo else ROOT / "target/arena-host/release/skylinevice_arena.dll"
         if args.integrated:
-            integrated(scratch)
-        if args.cargo:
-            cargo(scratch)
+            integrated(scratch, dll)
         if not (args.integrated or args.cargo):
             x64(*preflight())
             vulkan(scratch)

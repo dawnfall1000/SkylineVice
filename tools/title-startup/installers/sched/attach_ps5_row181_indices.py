@@ -4,7 +4,12 @@ SysV exports (all statuses and scalar arguments are u32):
   prepare(image, root, source, count, stride, byte_len): 0 = stock,
       1 = native published, 2 = allocation/upload failed, no publication.
       Source is borrowed only for this call; copy it before returning.
-  status(image, root): 0 = stock; nonzero fences an unlowered reader.
+  object(image, root) -> u64: after prepare == 1, the live root's CPU index
+      object (r39-f1). The bridge returns it in RAX so the title's own store
+      (02C170FC / 02C17180) puts it in the slot; 0 traps.
+  status(image, root): 0 = replay the reader (no native root, or the slot
+      holds the live root's CPU object, resolved by the native 00300190
+      entry); nonzero fences the reader (retired root / foreign slot).
   retire(image, root): 0 = stock, 1 = native (including already retired),
       other = refuse. Classify and retire as one operation. Keep native
       ownership recognizable to status after retirement, and defer physical
@@ -30,6 +35,7 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
     "prepare": b"skylinevice_prepare_row181_indices",
+    "object": b"skylinevice_row181_index_object",
     "status": b"skylinevice_row181_indices_status",
     "retire": b"skylinevice_retire_row181_indices",
 }
@@ -120,12 +126,23 @@ def install_row181_indices(scene_code, scene_code_rva, export_iat_rva,
         thunk.call("prepare")
         thunk.emit("83f801")
         thunk.rel("0f82", "stock")
+        thunk.rel("0f84", "native")
         thunk.emit("83f802")
         thunk.rel("0f87", "reject")
         thunk.restore()
-        # Never put a host handle into the guest shell. The caller's count
+        # Status 2: stock-null failure. The caller stores null; its count
         # and all following setup still execute. MOV preserves saved flags.
         thunk.emit("b800000000")
+        thunk.resume()
+        # Status 1: hand back the CPU index object (no Vulkan handle, null
+        # console address) in RAX, as the stock shell; the title stores it.
+        thunk.at("native")
+        root_argument(thunk, root)
+        thunk.call("object")
+        thunk.emit("4885c0")
+        thunk.rel("0f84", "reject")
+        thunk.keep_result()
+        thunk.restore()
         thunk.resume()
         thunk.at("stock")
         thunk.restore()

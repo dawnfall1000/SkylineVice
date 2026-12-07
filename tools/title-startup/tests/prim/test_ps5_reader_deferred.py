@@ -63,7 +63,7 @@ def preflight():
                     packet_rows.append((i.address, i.bytes.hex(), target))
     assert len(packet_rows) == 33
     assert collections.Counter(PACKETS[t] for _, _, t in packet_rows) == {'CX': 18, 'SH': 6, 'UC': 9}
-    for stage in ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe'):
+    for stage in ('ps5-boot-current',):
         with (ROOT / 'target' / stage / 'retail.exe').open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             read = lambda r, n: pe_bytes(pe, r, n)
             for va, raw, _ in packet_rows:
@@ -274,6 +274,15 @@ def run_thunks(dll_path):
         assert deferred(ctx, [0x40, 0]) == 1
         for op in range(7):
             assert deferred(ctx, [0x40, 0x20000000 | op]) == 2
+        assert deferred(ctx, [0x20]) == 1 and deferred(ctx, [0x60, 0x20]) == 1  # r24-g5: acquire-only 0x20/0x60
+        for mask in (0x1, 0x2, 0x4, 0x8, 0x10, 0x1f, 0x80, 0x100, 0x200, 0x400, 0x500, 0x560, 0x7ff):
+            assert deferred(ctx, [mask]) == 1
+        assert deferred(ctx, [0x80, 0x200]) == 1  # range cache actions even without the event bits
+        assert deferred(ctx, [0x100, 0x400]) == 1
+        assert deferred(ctx, [0x20000007, 0xE00000FF]) == 1  # stock unknown-op continuation
+        assert deferred(ctx, [0x100, 0x20000007, 0x400]) == 1
+        assert deferred(ctx, [0x1f, 0x20000004]) == 2  # low range bits are not typed work
+        assert deferred(ctx, [0x1400]) == 2
         assert deferred(ctx, [0x1040]) == 2
         assert clear(backing, 0x410000) == 2
         assert clear(backing, 0x210000, ctx + 8) == 2

@@ -1,0 +1,44 @@
+[
+  {
+    "va": "0x08530682",
+    "name": "SelectRetailDeferredSampledBufferClampStride",
+    "kind": "code",
+    "expected_bytes": "b807060000",
+    "comment": "08530682..C5: F08 nonzero request word is literal stride for kind indices 19/39/44/45, otherwise signed low-byte format selector via 09E8DC40. Total at 085302D9 uses backing stride."
+  },
+  {
+    "va": "0x08530A83",
+    "name": "SelectRetailDeferredStorageBufferClampStride",
+    "kind": "code",
+    "expected_bytes": "b807060000",
+    "comment": "08530A83..AC9: F10 twin of F08 explicit request units; capacity uses the backing stride at 085308E1."
+  },
+  {
+    "va": "0x025D1FE5",
+    "name": "TestRetailDeferredStructuredStorageStrideOverride",
+    "kind": "code",
+    "expected_bytes": "743b",
+    "comment": "F10 structured helper 025D1FC0: nonzero request+8 is a byte stride, offset=first*stride and records=count. F10 usage bit 1 selects other helper 025D21D0; not assumed equivalent."
+  },
+  {
+    "va": "0x08530416",
+    "name": "AssertRetailRejectedDeferredSampledBufferView",
+    "kind": "code",
+    "expected_bytes": "cd41",
+    "comment": "014CA270 returned false. The native slot bridge retains the INT 41 class only for the corresponding stock validator failure, not for unlowered native format or contract errors."
+  },
+  {
+    "va": "0x08530B98",
+    "name": "SkipRetailFinalTransientViewWithoutAttachmentRole",
+    "kind": "code",
+    "expected_bytes": "74c2",
+    "comment": "08530B78..B98: wrapper flag bit 0 chooses whether depth is eligible; if no depth branch and usage bit 0x20 is clear, advance without reading a native placement/descriptor. Applies before kind/slot admission."
+  },
+  {
+    "va": "0x01BCA1B7",
+    "name": "ResetRetailDeferredCompoundDepthArrays",
+    "kind": "code",
+    "expected_bytes": "4c89f7",
+    "comment": "Non-null refresh entry from F18 08530BB4. Calls 08531810 and frees/resets capacities/counts/array pointers at wrapper+20..3F before rebuilding. Consumer plane/layer ownership remains unwitnessed."
+  }
+]

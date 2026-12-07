@@ -83,7 +83,8 @@ pub(crate) const SHELL_FLAGS: u32 = 2;
 #[derive(Clone)]
 pub(crate) struct TripleSlot {
     pub(crate) buffer: vk::Buffer,
-    /// Persistent coherent host mapping of `buffer`, valid while `lease` lives.
+    pub(crate) base: vk::DeviceSize,
+    /// Persistent coherent host address of this slot, not the slab mapping base.
     pub(crate) host: usize,
     pub(crate) size: u64,
     pub(crate) count: u32,
@@ -94,6 +95,9 @@ pub(crate) struct TripleSlot {
 /// Source of the native slots (production: the G5 bank).
 pub(crate) trait Source {
     fn slot(&self, image: usize, shell: usize, slot: u32) -> Result<Option<TripleSlot>>;
+    /// Release pending producer ownership after the cold slots were read.
+    /// `true` identifies an actual native allocation failure, not an unknown caller.
+    fn finish(&self, _image: usize, _shell: usize) -> Result<bool> { Ok(false) }
 }
 
 /// Guest memory and engine primitives (production: the live process; tests: a model).
@@ -245,6 +249,9 @@ pub(crate) fn publish<G: Guest, S: Source>(
     let mut slots = Vec::with_capacity(SLOTS);
     for i in 0..SLOTS {
         slots.push(src.slot(image, shell, i as u32)?);
+    }
+    if src.finish(image, shell)? {
+        return Ok(Outcome::Skipped("native slot allocation failed"));
     }
     if slots.iter().all(Option::is_none) {
         // G5 declined or its native allocation failed: stock null roots and the original failure path.
@@ -452,6 +459,9 @@ mod production {
         fn slot(&self, image: usize, shell: usize, slot: u32) -> Result<Option<TripleSlot>> {
             crate::startup_row180_ph_g5::acquire_triple_slot(image, shell, slot)
         }
+        fn finish(&self, image: usize, shell: usize) -> Result<bool> {
+            crate::startup_row180_ph_g5::finish_c08_slots(image, shell)
+        }
     }
 
     pub(super) static REGISTRY: Mutex<Registry> = Mutex::new(Registry {
@@ -474,7 +484,7 @@ mod production {
         };
         Some(RootBacking {
             buffer: slot.buffer,
-            base: 0,
+            base: slot.base,
             size: slot.size,
             generation,
             lease: slot.lease,
@@ -500,6 +510,19 @@ mod production {
             .map_err(|_| anyhow::anyhow!("C08 triple registry poisoned"))?;
         publish(&mut reg, guest, src, image, shell)
     }
+}
+
+/// Resolve the borrowed root for the shared native copy producer.
+#[cfg(not(c08_standalone))]
+pub(crate) use production::resolve_root;
+
+/// The real root destructor releases the borrowed C08 slot. Raw views and
+/// frame recordings keep their independent leases until their own retirement.
+#[cfg(not(c08_standalone))]
+pub(crate) fn retire_root(image: usize, root: usize) {
+    let removed = production::REGISTRY.lock().unwrap_or_else(|e| e.into_inner())
+        .roots.remove(&(image, root));
+    drop(removed);
 }
 
 /// Device teardown: drop the root registry (the raw views of these roots are retired first by the raw-view owner).
@@ -636,6 +659,7 @@ mod tests {
 
     fn slot(host: usize) -> TripleSlot {
         TripleSlot {
+            base: 0,
             buffer: vk::Buffer::null(),
             host,
             size: ROOT_BYTES,
@@ -1048,23 +1072,23 @@ mod tests {
                 | vk::BufferUsageFlags::TRANSFER_DST;
             let flags =
                 vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
-            // three slots exactly as the G5 seeded root: zero seed, then one persistent mapping
-            let mut owned = Vec::new();
+            // Three seeded slots of one mapping, so the GPU update must use the resolver base.
+            let mut buffer = OwnedBuffer::allocate(&device, &memory, 3 * ROOT_BYTES, usage, flags).unwrap();
+            buffer.zero().unwrap();
+            let host = buffer.map_coherent().unwrap() as usize;
+            let owned = Arc::new(buffer);
             let mut slots = Vec::new();
-            for _ in 0..3 {
-                let mut b =
-                    OwnedBuffer::allocate(&device, &memory, ROOT_BYTES, usage, flags).unwrap();
-                b.write_prefix(&vec![0u8; ROOT_BYTES as usize]).unwrap();
-                let host = b.map_coherent().unwrap() as usize;
+            for i in 0..3 {
+                let base = i * ROOT_BYTES;
                 slots.push(TripleSlot {
-                    buffer: b.handle(),
-                    host,
+                    base,
+                    buffer: owned.handle(),
+                    host: host + base as usize,
                     size: ROOT_BYTES,
                     count: ROOT_COUNT,
                     stride: ROOT_STRIDE,
-                    lease: Arc::new(()),
+                    lease: owned.clone(),
                 });
-                owned.push(b);
             }
             let mut m = fresh();
             let mut reg = Registry::default();
@@ -1083,6 +1107,7 @@ mod tests {
             let root2 = u64::from_le_bytes(m.get(SHELL + 16, 8).try_into().unwrap()) as usize;
             let (s, _) = reg.lookup(&m, IMAGE, root2).unwrap();
             assert_eq!(s.buffer, slots[2].buffer);
+            assert_eq!(s.base, 2 * ROOT_BYTES);
             // seed visible: no record carries epoch 0 - 2
             assert!(scan(slots[2].host as *const u8, 0x2000, 5).is_empty());
             assert_eq!(
@@ -1113,7 +1138,7 @@ mod tests {
                 data.extend_from_slice(&(100 + i).to_le_bytes());
                 data.extend_from_slice(&5u32.to_le_bytes());
             }
-            device.cmd_update_buffer(cb, slots[2].buffer, 0, &data);
+            device.cmd_update_buffer(cb, s.buffer, s.base, &data);
             let barrier = [vk::MemoryBarrier::default()
                 .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
                 .dst_access_mask(vk::AccessFlags::HOST_READ)];
@@ -1143,11 +1168,14 @@ mod tests {
             // epoch 7: the engine collects records written at epoch 5 = 7 - 2, ids 100..116
             let got = scan(slots[2].host as *const u8, 0x2000, 7);
             assert_eq!(got, (100..116).collect::<Vec<u32>>());
-            // slots 0 and 1 are different buffers: untouched
+            // Adjacent slots on the same buffer must stay untouched.
             assert!(scan(slots[0].host as *const u8, 0x2000, 7).is_empty());
+            assert!(scan(slots[1].host as *const u8, 0x2000, 7).is_empty());
             device.destroy_fence(fence, None);
             device.destroy_command_pool(pool, None);
             drop(reg);
+            drop(s);
+            drop(slots);
             drop(owned);
             device.destroy_device(None);
             instance.destroy_instance(None);

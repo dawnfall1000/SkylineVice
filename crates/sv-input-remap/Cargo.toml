@@ -1,0 +1,15 @@
+[package]
+name = "sv-input-remap"
+version = "0.1.0"
+edition = "2024"
+
+# Pure std: controller / keyboard+mouse remap model, TOML persistence, and the shared handle
+# sv-input (publisher) and the overlay Controls page (editor) both hold. No SDL, no egui.
+# The optional `c-abi` feature adds `sv_input_remap_*` extern "C" entries; only the arena host
+# turns it on.
+[lib]
+name = "sv_input_remap"
+crate-type = ["rlib"]
+
+[features]
+c-abi = []

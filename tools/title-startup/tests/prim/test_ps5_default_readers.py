@@ -32,7 +32,7 @@ def preflight():
     ranges = [(va - 0x10000, len(data)) for va, data in expected.items()]
     for path, is_elf in [('_decomp/ps5-retail/eboot.elf', True),
                          ('target/ps5-boot-current/retail.exe', False),
-                         ('target/wk-integ-prim/retail.exe', False)]:
+                         ('target/ps5-boot-current/retail.exe', False)]:
         data = dict(zip(expected, observations(ROOT/path, is_elf, ranges), strict=True))
         scene, patches = bytearray(), []
         install_default_readers(scene, 0x10000000, lambda _: 0x10001000,

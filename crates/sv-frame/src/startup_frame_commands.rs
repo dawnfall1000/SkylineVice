@@ -55,6 +55,27 @@ impl SubmittedFrame {
     }
 }
 
+/// Outcome of one recording generation, as asked by a consumer that only kept
+/// the `FrameGeneration` of the recording that encoded its producer (for
+/// example a CPU readback of GPU-written bytes).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GenerationStatus {
+    /// Still open on the host, or only an accepted prefix has been queued.
+    Recording,
+    /// Final submission queued, fence not yet signalled.
+    Pending,
+    /// The final submission's fence signalled: every command executed.
+    Retired,
+    /// Discarded by `abort`: its commands never ran as a frame (an accepted
+    /// prefix may have executed, its suffix did not). Never a completion.
+    Aborted,
+}
+
+/// Aborted generations kept per slot. Older aborts move `abort_floor` up, and
+/// every generation at or below the floor that is not known retired-by-submit
+/// becomes an unknown, which refuses instead of guessing.
+const ABORT_HISTORY: usize = 8;
+
 #[derive(Default)]
 struct Slot {
     command: vk::CommandBuffer,
@@ -62,7 +83,32 @@ struct Slot {
     issued: u64,
     completed: u64,
     pending: Option<u64>,
+    segment_pending: bool,
+    prefix_accepted: bool,
+    fence_used: bool,
     retained: Vec<Arc<dyn Send + Sync>>,
+    /// Recent aborted generations (0 = empty).
+    aborted: [u64; ABORT_HISTORY],
+    /// Highest aborted generation evicted from `aborted`.
+    abort_floor: u64,
+}
+
+impl Slot {
+    fn note_aborted(&mut self, generation: u64) {
+        if let Some(free) = self.aborted.iter_mut().find(|g| **g == 0) {
+            *free = generation;
+            return;
+        }
+        let (index, oldest) = self
+            .aborted
+            .iter()
+            .copied()
+            .enumerate()
+            .min_by_key(|&(_, g)| g)
+            .expect("nonempty abort history");
+        self.abort_floor = self.abort_floor.max(oldest);
+        self.aborted[index] = generation;
+    }
 }
 
 /// One active recording and three reusable primary graphics command buffers.
@@ -136,6 +182,8 @@ impl FrameCommands {
     pub fn begin(&mut self, epoch: u32) -> Result<Option<RecordingFrame>> {
         ensure!(!self.poisoned, "frame command owner has failed");
         ensure!(self.active.is_none(), "a frame is already recording");
+        ensure!(self.slots.iter().all(|slot| !slot.segment_pending),
+            "an accepted frame prefix is still pending");
         let index = (epoch % SLOT_COUNT as u32) as usize;
         if self.slots[index].pending.is_some() && !self.retire(index, None)? {
             return Ok(None);
@@ -152,6 +200,7 @@ impl FrameCommands {
             return Err(error).context("begin frame command buffer");
         }
         slot.issued = generation;
+        slot.prefix_accepted = false;
         let frame = RecordingFrame {
             key: FrameGeneration {
                 owner: self.owner,
@@ -197,10 +246,72 @@ impl FrameCommands {
                 .reset_command_buffer(recording.command, vk::CommandBufferResetFlags::empty())
         } {
             self.poisoned = true;
+            self.slots[frame.slot].note_aborted(frame.generation);
             return Err(error).context("abort frame command buffer");
         }
-        self.slots[frame.slot].retained.clear();
+        let slot = &mut self.slots[frame.slot];
+        slot.retained.clear();
+        slot.note_aborted(frame.generation);
         Ok(())
+    }
+
+    /// Submit a prefix of this frame without issuing a final frame receipt.
+    /// Keep the frame key and all retained owners live across the boundary.
+    ///
+    /// # Safety
+    /// Same queue, command-buffer and semaphore contract as `submit`. Call
+    /// `resume_segment` before allowing any producer to reuse this recorder.
+    pub(crate) unsafe fn submit_segment(
+        &mut self, frame: FrameGeneration, sync: vk::SubmitInfo<'_>,
+    ) -> Result<()> {
+        unsafe { self.queue_recording(frame, sync, true) }
+    }
+
+    /// Wait on the accepted prefix (bounded by the caller's watchdog), then
+    /// reopen the *same* command buffer. The CPU wait also protects frame-local
+    /// mapped state which the next producer may overwrite in this generation.
+    /// This is deliberately separate from queue submission and its queue lock.
+    pub fn resume_segment(&mut self, frame: FrameGeneration, timeout_ns: u64) -> Result<()> {
+        ensure!(!self.poisoned && self.active.is_none() && frame.owner == self.owner,
+            "cannot resume a foreign or active frame segment");
+        let slot = &mut self.slots[frame.slot];
+        ensure!(slot.issued == frame.generation && slot.segment_pending,
+            "unknown frame segment");
+        unsafe {
+            self.device.wait_for_fences(&[slot.fence], true, timeout_ns)
+                .context("wait for accepted graphics command prefix")?;
+        }
+        slot.segment_pending = false;
+        let begin = vk::CommandBufferBeginInfo::default()
+            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        if let Err(error) = unsafe { self.device.begin_command_buffer(slot.command, &begin) } {
+            self.poisoned = true;
+            return Err(error).context("reopen primary command buffer after prefix");
+        }
+        // Execution completion protects host reuse. The new GPU command buffer
+        // still needs a memory dependency on same-queue writes in the prefix.
+        let barriers = [vk::MemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+        unsafe {
+            self.device.cmd_pipeline_barrier2(slot.command,
+                &vk::DependencyInfo::default().memory_barriers(&barriers));
+        }
+        self.active = Some(RecordingFrame { key: frame, command: slot.command });
+        Ok(())
+    }
+
+    pub fn segment_pending(&self, frame: FrameGeneration) -> bool {
+        frame.owner == self.owner && self.slots[frame.slot].issued == frame.generation
+            && self.slots[frame.slot].segment_pending
+    }
+
+    /// An accepted prefix may have side effects even if its suffix is aborted.
+    pub fn has_accepted_prefix(&self, frame: FrameGeneration) -> bool {
+        frame.owner == self.owner && self.slots[frame.slot].issued == frame.generation
+            && self.slots[frame.slot].prefix_accepted
     }
 
     /// Ends and submits exactly the active primary command buffer. The caller
@@ -214,23 +325,28 @@ impl FrameCommands {
     pub unsafe fn submit(
         &mut self,
         frame: FrameGeneration,
-        mut sync: vk::SubmitInfo<'_>,
+        sync: vk::SubmitInfo<'_>,
     ) -> Result<SubmittedFrame> {
+        unsafe { self.queue_recording(frame, sync, false) }?;
+        Ok(SubmittedFrame(frame))
+    }
+
+    unsafe fn queue_recording(
+        &mut self, frame: FrameGeneration, mut sync: vk::SubmitInfo<'_>, segment: bool,
+    ) -> Result<()> {
         let recording = self.require_active(frame)?;
-        ensure!(
-            sync.command_buffer_count == 0,
-            "frame submit accepts synchronization only"
-        );
+        ensure!(sync.command_buffer_count == 0, "frame submit accepts synchronization only");
         let slot = &mut self.slots[frame.slot];
         let submitted = unsafe {
             (|| -> Result<()> {
                 self.device
                     .end_command_buffer(recording.command)
                     .context("end frame command buffer")?;
-                if slot.completed != 0 {
+                if slot.fence_used {
                     self.device
                         .reset_fences(&[slot.fence])
                         .context("reset frame completion fence")?;
+                    slot.fence_used = false;
                 }
                 // Point into this stack frame only for the duration of queue_submit.
                 sync.command_buffer_count = 1;
@@ -245,8 +361,14 @@ impl FrameCommands {
             self.poisoned = true;
         }
         submitted?;
-        slot.pending = Some(frame.generation);
-        Ok(SubmittedFrame(frame))
+        slot.fence_used = true;
+        if segment {
+            slot.segment_pending = true;
+            slot.prefix_accepted = true;
+        } else {
+            slot.pending = Some(frame.generation);
+        }
+        Ok(())
     }
 
     /// Polls only the fence that protects this slot, or uses a known retirement.
@@ -257,6 +379,46 @@ impl FrameCommands {
     /// Optional caller-driven wait. A timeout leaves the submission pending.
     pub fn wait_complete(&mut self, frame: SubmittedFrame, timeout_ns: u64) -> Result<bool> {
         self.completed(frame, Some(timeout_ns))
+    }
+
+    /// Completion by recording key, for consumers that never held the
+    /// `SubmittedFrame` (the key was captured while recording). Polls the
+    /// slot's fence without waiting. A generation is `Retired` only if its
+    /// final submission was queued and that fence signalled; an aborted
+    /// generation stays `Aborted` even after later generations of the same
+    /// slot retire. A foreign owner, a generation that was never begun, or one
+    /// older than the retained abort history is an error, never a guess.
+    pub fn generation_status(&mut self, frame: FrameGeneration) -> Result<GenerationStatus> {
+        ensure!(frame.owner == self.owner, "foreign frame generation");
+        ensure!(frame.slot < SLOT_COUNT && frame.generation != 0, "invalid frame generation");
+        let slot = &self.slots[frame.slot];
+        ensure!(frame.generation <= slot.issued, "frame generation was never begun");
+        if slot.aborted.contains(&frame.generation) {
+            return Ok(GenerationStatus::Aborted);
+        }
+        ensure!(
+            frame.generation > slot.abort_floor,
+            "frame generation {} predates the retained abort history",
+            frame.generation
+        );
+        if self.active.is_some_and(|active| active.key == frame)
+            || (slot.issued == frame.generation && slot.segment_pending)
+        {
+            return Ok(GenerationStatus::Recording);
+        }
+        if slot.pending == Some(frame.generation) {
+            return Ok(if self.retire(frame.slot, None)? {
+                GenerationStatus::Retired
+            } else {
+                GenerationStatus::Pending
+            });
+        }
+        if frame.generation <= slot.completed {
+            return Ok(GenerationStatus::Retired);
+        }
+        // Begun, not active, not pending, not aborted, not retired: only a
+        // failed queue submission (owner poisoned) leaves this state.
+        anyhow::bail!("frame generation {} has no submission", frame.generation)
     }
 
     fn require_active(&self, key: FrameGeneration) -> Result<RecordingFrame> {
@@ -307,7 +469,7 @@ impl Drop for FrameCommands {
         let mut fences = [vk::Fence::null(); SLOT_COUNT];
         let mut count = 0;
         for slot in &self.slots {
-            if slot.pending.is_some() {
+            if slot.pending.is_some() || slot.segment_pending {
                 fences[count] = slot.fence;
                 count += 1;
             }
@@ -323,7 +485,7 @@ impl Drop for FrameCommands {
                     // objects allocated on this exceptional path.
                     Err(_) => {
                         for slot in &mut self.slots {
-                            if slot.pending.is_some() {
+                            if slot.pending.is_some() || slot.segment_pending {
                                 std::mem::forget(std::mem::take(&mut slot.retained));
                             }
                         }

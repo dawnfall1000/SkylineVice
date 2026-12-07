@@ -24,8 +24,27 @@ WINDOWS = (
     (CLEAR, 'c5f8100d30ec5801'),
 )
 ANCHORS = (
+    (0x000227E0, '554889e5'),  # original caller word at [RBP+8]
+    (0x00022802, '48897b78'),  # incoming DCB saved at [RBX+78]
+    (0x00022861, '48895340'),  # raw record count at [RBX+40]
+    (0x00022886, '4889b310040000'),  # raw records at [RBX+410]
     (0x00022DE7, '4585db0f8474eb0000'),  # normalized count and empty edge
+    (0x00022E08, 'b90a010000'),  # bit-10 extraction control
+    (0x00022E57, 'b808010000'),  # bit-8 extraction control
+    (0x00022E74, '41f7c10000002075e3'),  # typed records bypass range prepass
+    (0x00022EC1, 'c44278f7d9c5e1dbd94508dec44270f7d9'),  # local event flag extraction
+    (0x00022F1F, '8b350ba6390e8b153d8a790e488b7b78'),  # title VideoOut port/slot and owning DCB
+    (0x00022FD5, 'e8665ff408'),  # DCB-local release
+    (0x00022FFD, 'e8de61f408'),  # matching wait
     (0x00023006, '41f6c7600f94c00a03a8010f84d0000000'),  # global acquire predicate
+    (0x000236A0, '4180fe060f87e9feffff'),  # unrecognized typed byte goes to next record
+    (0x00023A54, '8b050e7f790e488b0df780790e'),  # op 2 selects current output (not record operands)
+    (0x000315C8, '488b4b7848b8fff0020070000000480981a8fdffff'),  # ctx+123B8 dirty OR
+    (0x000315E4, '48c78108dafeff00000000c78118c1000000000000'),  # ctx+18 and DCB+C118 invalidation
+    (0x00031938, '4d8b4710458b4f08'),  # resource-local trailing acquire: address and length
+    (0x0003D36F, '488d0d224c780e'),  # retile program cell A
+    (0x000407CA, '488d0dcf17780e'),  # retile program cell B
+    (0x0023B1BB, '4489e2c1e20809d18908'),  # typed ordinal in header
     (0x00023127, 'e8445ff408'),
     (DEFERRED_EXIT, '488b053d863b0a'),
     (0x09C95500, '0008080002000100'),  # decoder masks (ELF rodata)
@@ -56,6 +75,8 @@ def emit_thunk(base, site, original, iats):
         t.emit('488b7378')  # RSI = stock DCB (ctx+12610)
         t.emit('4c89fa')  # RDX = normalized record array
         t.emit('4c8b9c2400020000418b0b')  # ECX = saved r11d (normalized count)
+        t.emit('4c8b4508')  # R8 = original ProcessDeferredRendererOperations return PC
+        t.emit('4989d9')  # R9 = stock decoder locals (witness only)
         key, done, displacement = 'deferred', DEFERRED_EXIT, 5
     elif site == CLEAR:
         t.emit('488bb5a8f9ffff')  # RSI = ctx

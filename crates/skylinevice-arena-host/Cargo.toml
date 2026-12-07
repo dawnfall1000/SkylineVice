@@ -10,17 +10,26 @@ crate-type = ["cdylib"]
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 anyhow = "1"
 ash = "0.38"
+png = "0.18"
 sv-av = { path = "../sv-av" }
+sv-input = { path = "../sv-input" }
+sv-quality = { path = "../sv-quality" }
 sv-core = { path = "../sv-core" }
 sv-vkcore = { path = "../sv-vkcore" }
 sv-stream-bridge = { path = "../sv-stream-bridge" }
 sv-effects = { path = "../sv-effects" }
+sv-shader = { path = "../sv-shader", features = ["fxdb"] }
 sv-frame = { path = "../sv-frame" }
 sv-prim = { path = "../sv-prim" }
+sv-input-remap = { path = "../sv-input-remap", features = ["c-abi"] }
 skylinevice-native-streaming = { path = "../skylinevice-native-streaming" }
 skylinevice-render-capture = { path = "../skylinevice-render-capture" }
+skylinevice-color-picker = { path = "../skylinevice-color-picker" }
 sdl3 = { version = "=0.23.0", features = ["ash", "build-from-source-static"] }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
 sv-prim = { path = "../sv-prim", features = ["fixture-support"] }
 sv-vkcore = { path = "../sv-vkcore", features = ["test-support"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(reader_chokes_fixture)', 'cfg(reader_deferred_fixture)', 'cfg(c07c08_fixture)', 'cfg(crenderer_init_fixture)'] }

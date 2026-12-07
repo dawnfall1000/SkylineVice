@@ -36,6 +36,23 @@ impl RegularOutputLender for OutputLender {
                 .record_regular_blit(commands, pass, memory, shaders, draw)
         }
     }
+
+    unsafe fn record_regular_blit_with(
+        &self,
+        commands: &FrameCommands,
+        pass: &mut RecordedRegularPass,
+        memory: &ash::vk::PhysicalDeviceMemoryProperties,
+        shaders: Option<RegularBlitShaders<'_>>,
+        draw: &RegularBlitDraw<'_>,
+        recorder: Option<&mut crate::startup_regular_pass::startup_regular_blit::BlitRecorder<'_>>,
+    ) -> anyhow::Result<Option<RecordedRegularBlit>> {
+        let renderer = self.0.lock().ok().context("regular output lock poisoned")?;
+        unsafe {
+            renderer
+                .regular_target_view()
+                .record_regular_blit_with(commands, pass, memory, shaders, draw, recorder)
+        }
+    }
 }
 
 fn camera(camera: &Option<StartupCameraBindings>) -> Option<UiCamera> {
@@ -120,10 +137,51 @@ fn effect_view(want_blit: bool) -> anyhow::Result<UiEffectView> {
     })
 }
 
+/// r66 ordered UI B8/B9 range switch (moved from `startup_ui_composite`, r72):
+/// the worker frame must be the context-free ordered recording of `key`.
+fn ordered_range_barrier(
+    image: usize,
+    tls: usize,
+    key: crate::startup_frame_commands::FrameGeneration,
+    close_b8: bool,
+) -> anyhow::Result<()> {
+    use anyhow::ensure;
+    use ash::vk;
+    // Render scopes are synchronous under the worker's mutable borrow;
+    // a nested call must not emit a barrier into one of those scopes.
+    WORKER_CONTEXT.with(|cell| {
+        let worker = cell.try_borrow_mut().context("ordered range inside a native recorder")?;
+        let frame = worker.first_frame.as_ref().context("missing ordered range frame")?;
+        let (frame_image, identity) = frame.deferred_identity.context("unbound ordered range frame")?;
+        let active = frame.commands.active().context("inactive ordered range frame")?;
+        ensure!(
+            active.key() == key && frame_image == image
+                && identity.matches_context_free(image, tls, key),
+            "foreign/stale ordered range image, TLS or recording"
+        );
+        if close_b8 {
+            crate::vk_device::with_startup_device(|_, _, device| {
+                // Specific image layouts/ranges and ownership still come
+                // from the native passes; this only orders the two ranges.
+                let barriers = [vk::MemoryBarrier2::default()
+                    .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                    .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+                    .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                    .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+                unsafe { device.cmd_pipeline_barrier2(active.command_buffer(),
+                    &vk::DependencyInfo::default().memory_barriers(&barriers)); }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    })
+}
+
 pub(crate) fn register() {
     crate::startup_output::startup_regular_ui::startup_ui_host::register(UiHost {
         with_context,
         with_context_mut,
         effect_view,
+        ordered_range_barrier,
     });
 }

@@ -95,7 +95,7 @@ impl<T> PublishedDefaultTextures<T> {
     }
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TechniqueLink {
     pub technique: usize,
     pub pass: usize,
@@ -131,7 +131,7 @@ pub const EARLY_IM_SEMANTIC_HASHES: [u32; 7] = [
     0x314b_8c17,
 ];
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EarlyImUse {
     pub effect_ordinal: usize,
     pub techniques: [TechniqueLink; 2],

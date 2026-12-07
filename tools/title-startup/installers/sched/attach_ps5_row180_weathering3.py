@@ -11,7 +11,23 @@ second-selector, seed, recipe and 42 semantic windows are the same bytes).
   through the render-configuration interner; the stock loop then runs unchanged.
 * ``03160A1F`` per-frame update ``026A900`` and ``0633A1FE`` shell destructor
   ``0330C590`` for the native shell.
-* Eight direct loads of ``0B3F4EB8`` get owner-qualified focused traps.
+* Eight direct loads of ``0B3F4EB8`` get owner-qualified focused traps, except the generator
+  block (r54-p9, below).
+* ``0633C8E8`` (generator, CS 5-3147) is a **cut**: the window from the effect-cell reader through
+  the ``call 00920B80`` at ``0633CA6A`` is skipped and the thunk resumes at the join ``0633CA6F``
+  after the native owner recorded the same dispatch. ``tools/census/r54_p9_cut_liveness.py`` proves
+  the skip pure: no callee-saved register or stack slot written by the window is read after the
+  join, and no branch from outside lands inside it.
+* ``0315DCFC`` (reset, CS 5-3148) is a **cut** (r55-n3): the window through the ``call 00920B80`` at
+  ``0315DED9`` is skipped after the native owner recorded the reset; the thunk then reproduces the
+  two values the stock window leaves live at the join ``0315DEDE``: ``R14D = ((R14D >> EBX) >> 1) + 7``
+  and ``[RSP+0x60] = (R9D >> 1) + 7`` (``0315DD0F``, ``0315DE64..0315DEA6``).
+* ``0633AF55`` (accumulate, CS 5-3145, ctx = ``RBX``) and ``0633BFE2`` (classifier, CS 5-3146, ctx =
+  ``R14``) are **cuts** of the same kind (r55-n3): pure skips through their ``call 00920B80``
+  (``0633B0F3``/``0633C15A``), join ``0633B0F8``/``0633C15F``. The ctx slot binds before the windows stay
+  stock; the native owner reads the engine's ctx slot tables (``startup_weathering_compute``).
+* ``041EAFBB`` (tile-resource factory ``041EA650``): captures the pixel extent
+  (``R14D = w + 31``, ``R12D = h``) that the tile counts in ``[0B3F53E4/E8]`` no longer carry.
 """
 
 from pathlib import Path as _SV_Path
@@ -43,8 +59,14 @@ EXPORTS = (
     b'skylinevice_row180_weathering3_update',
     b'skylinevice_row180_weathering3_retire',
     b'skylinevice_row180_weathering3_reader',
+    b'skylinevice_weathering_generator',
+    b'skylinevice_weathering_extent',
+    b'skylinevice_weathering_reset',
+    b'skylinevice_weathering_accumulate',
+    b'skylinevice_weathering_classifier',
 )
-_KEYS = ('drop', 'prepare', 'effect', 'seed', 'gate', 'update', 'retire', 'reader')
+_KEYS = ('drop', 'prepare', 'effect', 'seed', 'gate', 'update', 'retire', 'reader',
+         'generator', 'extent', 'reset', 'accumulate', 'classifier')
 
 UPDATE = (0x03160A1F, 'e8dc9e10fd')   # call 026A900 (full-range type-1 update of the shell)
 RETIRE = (0x0633A1FE, 'e88d23fdfc')   # call 0330C590 (shell destructor)
@@ -54,10 +76,60 @@ READERS = (                           # mov reg,[0B3F4EB8]; each 7 bytes, rip-re
     (0x0633BFE2, '488b05cf8e0b05'), (0x0633C3E5, '488b3dcc8a0b05'),
     (0x0633C8E8, '488b05c9850b05'), (0x0633D99A, '488b0517750b05'),
 )
-WINDOWS = (DECLARE, SECOND, BUFFER, RECIPE, *SEM_WINDOWS, UPDATE, RETIRE, *READERS)
+RESET = READERS[2]                     # 0315DCFC mov rax,[0B3F4EB8]: the reset cut, not a reader
+assert RESET[0] == 0x0315DCFC
+RESET_JOIN = 0x0315DEDE                # first byte after `call 00920B80` at 0315DED9
+RESET_CTX = '4c89e2'                   # mov rdx,r12 (ctx, [r12+12198] is the first window store)
+# Registers live at the join, reproduced from the entry values (EBX = mip shift, R9D = width >> EBX
+# from 0315DCF7, R14D = height from 0315DCB7): 0315DD0F, 0315DE64, 0315DE8F, 0315DEA2, 0315DEA6.
+RESET_LIVE = ('c44263f7f6'       # shrx r14d,r14d,ebx
+              '41d1e9'           # shr r9d,1
+              '41d1ee'           # shr r14d,1
+              '4183c107'         # add r9d,7
+              '4183c607'         # add r14d,7
+              '44894c2460')      # mov [rsp+0x60],r9d
+ACCUMULATE = READERS[3]                # 0633AF55 mov rax,[0B3F4EB8]: the accumulate cut
+CLASSIFIER = READERS[4]                # 0633BFE2 mov rax,[0B3F4EB8]: the classifier cut
+assert (ACCUMULATE[0], CLASSIFIER[0]) == (0x0633AF55, 0x0633BFE2)
+ACCUMULATE_JOIN = 0x0633B0F8           # first byte after `call 00920B80` at 0633B0F3
+CLASSIFIER_JOIN = 0x0633C15F           # first byte after `call 00920B80` at 0633C15A
+ACCUMULATE_CTX = '4889da'              # mov rdx,rbx (ctx: the window stores [rbx+12198])
+CLASSIFIER_CTX = '4c89f2'              # mov rdx,r14 (ctx: the window stores [r14+12198])
+GENERATOR = READERS[6]                 # 0633C8E8 mov rax,[0B3F4EB8]: the generator cut, not a reader
+assert GENERATOR[0] == 0x0633C8E8
+GENERATOR_JOIN = 0x0633CA6F            # first byte after `call 00920B80` at 0633CA6A
+GENERATOR_CTX = '4c89f2'               # mov rdx,r14 (ctx, set at 0633C728 before the window)
+EXTENT = (0x041EAFBB, '418d44241f')    # lea eax,[r12+0x1F] in the tile-resource factory 041EA650
+WINDOWS = (DECLARE, SECOND, BUFFER, RECIPE, *SEM_WINDOWS, UPDATE, RETIRE, *READERS, EXTENT)
 ANCHORS = (
     *V1_ANCHORS,
     (0x0633D9AE, '488d0deb750b05'),   # bank 0B3F4FA0 reader behind 0633D99A (covered by it)
+    # generator window: the skipped call and the join (r54_p9_cut_liveness.py)
+    (0x0633C728, '4c8bb0d8ffffff'),   # r14 = ctx (tls) before the window
+    (0x0633CA6A, 'e811415efa'),       # call 00920B80 (the stock dispatch the cut replaces)
+    (0x0633CA6F, '4d8bbe18210100'),   # join: mov r15,[r14+12118]
+    # reset window: the live-value computation the thunk reproduces and its join (r55-n3)
+    (0x0633B0F3, 'e8885a5efa'),       # call 00920B80 (accumulate dispatch the cut replaces)
+    (0x0633B0F8, '4c8bb318210100'),   # accumulate join: mov r14,[rbx+12118]
+    (0x0633C15A, 'e8214a5efa'),       # call 00920B80 (classifier dispatch the cut replaces)
+    (0x0633C15F, '4d8ba618210100'),   # classifier join: mov r12,[r14+12118]
+    (0x0315DCF7, 'c46263f7c8'),       # shrx r9d,eax,ebx (runs before the window)
+    (0x0315DD0F, 'c44263f7f6'),       # shrx r14d,r14d,ebx
+    (0x0315DE64, '41d1e941d1ee'),     # shr r9d,1 ; shr r14d,1
+    (0x0315DE8F, '4183c107'),         # add r9d,7
+    (0x0315DEA2, '4183c607'),         # add r14d,7
+    (0x0315DEA6, '44894c2460'),       # mov [rsp+0x60],r9d
+    (0x0315DED9, 'e8a22c7cfd'),       # call 00920B80 (the stock dispatch the cut replaces)
+    (0x0315DEDE, '498b9c2418210100'), # join: mov rbx,[r12+12118]
+    (0x0315DF2D, 'c16c246003'),       # shr dword [rsp+0x60],3 (reader of the reproduced value)
+    # factory: R14D = w + 31 after cmovns, R12D = h at the window (extent capture)
+    (0x041EAF43, '418d461f'),         # lea eax,[r14+1F]
+    (0x041EAF47, '4183c63e'),         # add r14d,3E
+    (0x041EAF55, '85c0'),             # test eax,eax
+    (0x041EAF57, '440f49f0'),         # cmovns r14d,eax
+    # 041EAFB2 `mov rcx,fs:[0]` is rewritten by the PE conversion (jmp + 4 nops that resume at
+    # 041EAFBB), so the extent window starts exactly at that resume point and is not anchored here.
+    (0x041EAFE7, '41c1fe0541c1fc05'),    # sar r14d,5 ; sar r12d,5 (tile counts)
 )
 # 026A900's own entry is owned by startup_reader_draws (COPY), so it is not an anchor here:
 # the UPDATE cut sits at its call site and replays the stock call into that entry cut.
@@ -157,16 +229,26 @@ def build(scene_code_rva, iats, scene_len=0):
     stock_call(t, BUFFER[0])
     fragment.extend(t.finish())
 
-    # 0252F993: gate, then the stock loop under the interner owner.
+    # 0252F993: gate on the first iteration only (r14=0x40 set at 0252F96C), then the stock loop.
     t = begin(RECIPE)
+    # Keep the r16 thunk footprint: both branches to the nearby stock tail
+    # use rel8, and balanced pushes/pops marshal the two arguments in 4 bytes.
     t.emit('488b73704885f6')
-    t.rel('0f84', 'stock')
-    t.emit('4889da4889e9')                   # RDX = frame, RCX = RBP
+    no_snapshot = len(t.code)
+    t.emit('7400')                           # je stock
+    t.emit('4983fe40')                       # cmp r14,0x40: 0252F993 is the loop head (64 iterations)
+    later_iteration = len(t.code)
+    t.emit('7500')                           # jne stock: only iteration 0 runs the gate
+    t.emit('5355595a')                       # push rbx; push rbp; pop rcx; pop rdx
     t.image()
     t.call('gate')
     t.emit('83f801')
     t.rel('0f85', 'reject')
     t.at('stock')
+    for branch in (no_snapshot, later_iteration):
+        displacement = t.labels['stock'] - t.base - (branch + 2)
+        assert 0 <= displacement <= 0x7f
+        t.code[branch + 1] = displacement
     t.restore()
     t.replay(3, 7)
     fragment.extend(t.finish())
@@ -223,8 +305,11 @@ def build(scene_code_rva, iats, scene_len=0):
     stock_call(t, RETIRE[0])
     fragment.extend(t.finish())
 
-    # Eight direct readers of the effect cell.
+    # Four direct readers of the effect cell (0315DCFC reset, 0633AF55 accumulate, 0633BFE2 classifier and
+    # 0633C8E8 generator are cuts).
     for spec in READERS:
+        if spec in (GENERATOR, RESET, ACCUMULATE, CLASSIFIER):
+            continue
         t = begin(spec)
         t.rel('488d35', _pe(spec[0]))        # RSI = address of this site
         t.image()
@@ -234,6 +319,70 @@ def build(scene_code_rva, iats, scene_len=0):
         t.restore()
         t.replay(3, 7)
         fragment.extend(t.finish())
+
+    # 0315DCFC: reset cut. 0 stock (foreign effect), 1 native -> join with the live values, else stop.
+    t = begin(RESET)
+    t.rel('488d35', _pe(RESET[0]))           # RSI = address of this site
+    t.emit(RESET_CTX)                        # RDX = ctx (guest R12)
+    t.image()
+    t.call('reset')
+    t.emit('83f802')
+    t.rel('0f84', 'reject')
+    t.emit('83f801')
+    t.rel('0f84', 'native')
+    t.restore()
+    t.replay(3, 7)
+    t.at('native')
+    t.restore()
+    t.emit(RESET_LIVE)
+    t.resume(RESET_JOIN)
+    fragment.extend(t.finish())
+
+    # 0633AF55 / 0633BFE2: accumulate and classifier cuts, same protocol as the generator.
+    for spec, ctx_reg, join, name in ((ACCUMULATE, ACCUMULATE_CTX, ACCUMULATE_JOIN, 'accumulate'),
+                                      (CLASSIFIER, CLASSIFIER_CTX, CLASSIFIER_JOIN, 'classifier')):
+        t = begin(spec)
+        t.rel('488d35', _pe(spec[0]))        # RSI = address of this site
+        t.emit(ctx_reg)                      # RDX = ctx
+        t.image()
+        t.call(name)
+        t.emit('83f802')
+        t.rel('0f84', 'reject')
+        t.emit('83f801')
+        t.rel('0f84', 'native')
+        t.restore()
+        t.replay(3, 7)
+        t.at('native')
+        t.restore()
+        t.resume(join)
+        fragment.extend(t.finish())
+
+    # 0633C8E8: generator cut. 0 stock (foreign effect), 1 native -> join, else focused stop.
+    t = begin(GENERATOR)
+    t.rel('488d35', _pe(GENERATOR[0]))       # RSI = address of this site
+    t.emit(GENERATOR_CTX)                    # RDX = ctx (guest R14)
+    t.image()
+    t.call('generator')
+    t.emit('83f802')
+    t.rel('0f84', 'reject')
+    t.emit('83f801')
+    t.rel('0f84', 'native')
+    t.restore()
+    t.replay(3, 7)
+    t.at('native')
+    t.restore()
+    t.resume(GENERATOR_JOIN)
+    fragment.extend(t.finish())
+
+    # 041EAFBB: publish the pixel extent, then replay the factory's own `lea eax,[r12+1F]`.
+    t = begin(EXTENT)
+    t.emit('4489f6')                         # mov esi,r14d  (w + 31)
+    t.emit('4489e2')                         # mov edx,r12d  (h)
+    t.image()
+    t.call('extent')
+    t.restore()
+    t.replay()
+    fragment.extend(t.finish())
     return fragment, patches
 
 

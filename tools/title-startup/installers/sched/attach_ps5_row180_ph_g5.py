@@ -8,15 +8,19 @@ every stack argument and the cold guest cell match the pinned recipe. Results:
 0 replays the stock call with its original return word and stack arguments;
 1 (native) and 3 (native allocation failed) resume after the call with RAX = 0,
 so the stock store publishes null exactly as a failed stock factory does;
-anything else is a focused UD2.
+4 (record) resumes after the call with the saved RAX, which the owner set to a
+native engine root record built by the shared grid-root owner (readback ring
+shells of 03A6DB80, enclosing return word 03A6DBD9); anything else is a focused
+UD2.
 
 Guest cells stay null for admitted owners. Every direct RIP load of a withheld
 cell outside the producer span (`_READS`) is guarded by
 `skylinevice_row180_ph_g5_status` and traps while native ownership or its
 tombstone exists. The stock teardown loads (`_TEARDOWN`) call
 `skylinevice_row180_ph_g5_retire(image, cell)` and replay the load (null).
-Address-of uses (LEA) of the cells, shell-embedded 025D3360 roots and the two
-array-pointer reloads in the 0C59FDF8/0C59FE00 release loops are not guarded;
+053B9DD0 retires withheld shell slots by the incoming shell identity before
+replaying the original destructor. Address-of uses (LEA) of the cells and the
+two array-pointer reloads in the 0C59FDF8/0C59FE00 release loops are not guarded;
 see target/handoff-ph-g5.md for the residual list.
 
 Run as a script for a byte-check preflight: it applies the installer to an
@@ -44,6 +48,7 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 _SYMBOLS = {
     "cut": b"skylinevice_row180_ph_g5_cut",
     "retire": b"skylinevice_row180_ph_g5_retire",
+    "retire_shell": b"skylinevice_row180_ph_g5_retire_shell",
     "status": b"skylinevice_row180_ph_g5_status",
 }
 EXPORTS = tuple(_SYMBOLS.values())
@@ -267,6 +272,8 @@ _ANCHORS = (
     (0x066FF1D1, "e8ba52edfb"),  # -> 025D4490, return word 066FF1D6
     (0x02523D6A, "e8f1f50a00"),  # -> 025D3360, return word 02523D6F
     (0x064806E1, "e87a2c15fc"),  # -> 025D3360, return word 064806E6
+    (0x02996430, "554889e541574156"),  # C16 cascade-lighting owner builder
+    (0x02996A72, "e8e9c8c3ff"),  # -> 025D3360, return word 02996A77 (r17 survey 1)
     (0x02523CE1, "e89a6e3401"),  # -> 0386AB80, return word 02523CE6
     (0x0386ABE5, "e866faffff"),  # -> 0386A650, return word 0386ABEA
     (0x064E8D28, "e8639dfeff"),  # -> 064D2A90, return word 064E8D2D (row completion)
@@ -287,11 +294,12 @@ _ANCHORS = (
 _CHAINABLE = frozenset((0x025D3426, 0x025D3458, 0x025D3483))
 
 # Corruption-test samples (tests/preflight).
-_SAMPLES = (0x0637EE24, 0x064E14E3, 0x064DCD63, 0x01368A18)
+_SHELL_DESTROY = (0x053B9DD0, "554889e55350")  # rbp frame; push rbx; push rax
+_SAMPLES = (0x0637EE24, 0x064E14E3, 0x064DCD63, 0x01368A18, _SHELL_DESTROY[0])
 
 
 def detour_count():
-    return len(_CUTS) + len(_READS) + len(_TEARDOWN)
+    return len(_CUTS) + len(_READS) + len(_TEARDOWN) + 1
 
 
 def sample_windows():
@@ -346,6 +354,8 @@ def install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.rel("0f84", "native")
         t.emit("83f803")
         t.rel("0f84", "native")
+        t.emit("83f804")
+        t.rel("0f84", "record")
         t.emit("85c0")
         t.rel("0f85", "reject")
         t.restore()
@@ -359,6 +369,11 @@ def install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.at("native")
         t.restore()
         t.emit("b800000000")  # the stock store publishes a null guest object
+        t.resume()
+        # 4: the shared grid-root owner wrote a native engine root record into the
+        # saved RAX (spill + 0x40); the stock store and its views keep that record.
+        t.at("record")
+        t.restore()
         t.resume()
         fragment.extend(t.finish())
 
@@ -379,6 +394,14 @@ def install_row180_ph_g5(scene_code, scene_code_rva, export_iat_rva, app_retarge
         t.restore()
         t.replay(len(t.original) - 4, len(t.original))
         fragment.extend(t.finish())
+
+    t = begin(*_SHELL_DESTROY)
+    t.emit("4889fe")  # RSI = original RDI (shell), before RDI gets the image base.
+    t.image()
+    t.call("retire_shell")
+    t.restore()
+    t.replay()
+    fragment.extend(t.finish())
 
     sites = sorted((site, len(bytes.fromhex(original))) for site, original, *_ in patches)
     sites = [(s - 0x10000, n) for s, n in sites]

@@ -54,6 +54,13 @@ function Copy-SurveyProfile([string]$path, [bool]$isRoot) {
             }
             ".echo SURVEY_INCLUDE_BEGIN $include"
         }
+        # Discovery boots (SKYLINEVICE_NULL_SINK=1): switch the survey into stub-and-continue mode
+        # right after it loads, independent of any DLL symbol lookup.
+        if ($line -match '^\s*\.scriptload\s+ps5-survey\.js\s*$' -and $env:SKYLINEVICE_NULL_SINK -eq '1') {
+            $line
+            'dx @$ps5SurveyDiscovery()'
+            continue
+        }
         # Share an existing one-shot witness without installing a second breakpoint.
         # Do not add JS work to an explicitly recurring external breakpoint.
         if ($line -match '^(\s*b[pu](?:\d+)?\s+/1\s+retail\+(?:0x)?0*19986af\s+")(.*)$') {
@@ -182,6 +189,12 @@ try {
                     $sites[$event.site].instructionBytes = $event.instructionBytes
                 }
                 ++$sites[$event.site].count
+            } elseif ($line.StartsWith('SURVEY_STALL_CONTINUE ')) {
+                # Discovery boot: the stall snapshot is written and the title resumed; re-arm the idle timer.
+                $timeout = $false
+                $snapshotEnded = $null
+                $target = $null
+                $lastProgress = $clock.Elapsed.TotalSeconds
             } elseif ($line.StartsWith('SURVEY_STOP ')) {
                 if (-not $forced) { $quitReason = ($line.Substring(12) | ConvertFrom-Json).reason }
             }

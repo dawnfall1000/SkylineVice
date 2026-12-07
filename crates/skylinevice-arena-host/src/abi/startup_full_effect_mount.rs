@@ -2,6 +2,7 @@
 //! Adapts the title archive reader to `effects::MemberSource`, owns the
 //! `ARCHIVE_STARTUP` lookups and the post-publication ambient-compute hook.
 //! The CPU catalog itself lives in `startup_full_effects`.
+use crate::startup_row181_terrain_compute as terrain_compute;
 use super::{
     startup_effect_producers_slots::Slots,
     startup_full_effects as catalog,
@@ -15,6 +16,9 @@ use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
+
+#[path = "../sched/startup_weathering_pipeline.rs"]
+pub(crate) mod startup_weathering_pipeline;
 
 pub(crate) type FullEffectCatalog = catalog::FullEffectCatalog<Slots>;
 
@@ -176,16 +180,34 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             prepare_started.elapsed().as_micros(),
             owner.is_ok(),
         );
-        let owner = owner?;
+        let owner = Arc::new(owner?);
+        // Prebuild this independently optional producer without holding the
+        // archive lock. A refusal remains a localized native terrain miss,
+        // not an unrelated full-catalog loader failure.
+        if let Err(error) = terrain_compute::prebuild(&owner) {
+            eprintln!("SkylineVice terrain pipeline prebuild refused: {error:#}");
+        }
+        if let Err(error) = owner.prepare_effect("ambient_map").and_then(|readiness| {
+            crate::startup_ambient_compute::prepare(image.addr(), &readiness)
+        }) {
+            eprintln!("SkylineVice ambient pipeline prebuild refused: {error:#}");
+        }
+        let mut weathering_shaders = match owner.prepare_effect("weathering") {
+            Ok(readiness) => Some(startup_weathering_pipeline::prepare(&readiness)),
+            Err(error) => {
+                eprintln!("SkylineVice Weathering FXDB readiness refused: {error:#}");
+                None
+            }
+        };
         let wait_started = Instant::now();
         let _wait;
-        let archive = ARCHIVE_STARTUP.lock();
+        let archive_guard = ARCHIVE_STARTUP.lock();
         _wait = ArchiveLockWait {
             phase: "publish",
             elapsed: wait_started.elapsed(),
         };
-        let mut archive = archive.ok().context("archive owner lock poisoned")?;
-        let archive = archive.as_mut().context("missing native archive bank")?;
+        let mut archive_guard = archive_guard.ok().context("archive owner lock poisoned")?;
+        let archive = archive_guard.as_mut().context("missing native archive bank")?;
         let init = archive
             .composition.effects
             .as_ref()
@@ -202,10 +224,13 @@ pub unsafe extern "sysv64" fn skylinevice_load_full_effect_member(
             owner.catalog.stages.each_ref().map(Vec::len),
             owner.semantics.counters(),
         );
-        let owner = Arc::new(owner);
+        let publish_weathering = weathering_shaders.is_some().then(|| {
+            startup_weathering_pipeline::publish(image.addr(), &mut weathering_shaders)
+        });
         archive.composition.full_effects = Some(Arc::clone(&owner));
-        if let Ok(readiness) = owner.prepare_effect("ambient_map") {
-            let _ = crate::startup_ambient_compute::prepare(readiness);
+        drop(archive_guard);
+        if let Some(Err(error)) = publish_weathering {
+            eprintln!("SkylineVice Weathering shaders publication refused: {error:#}");
         }
         Ok(())
     });

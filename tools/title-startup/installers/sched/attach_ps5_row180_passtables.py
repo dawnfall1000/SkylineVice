@@ -15,7 +15,10 @@ if str(_SV_START) not in _SV_sys.path:
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 P = b"skylinevice_row180_passtables_"
-EXPORTS = tuple(P + x for x in (b"declare", b"load", b"intern", b"is_effect", b"is_config"))
+# Native owner of BindRenderConfigurationToContext 0197A7F0 (startup_config_bind.rs):
+# (image, saved-register block) -> 0 stock replay, 1 native (ret), else focused UD2.
+BIND_EXPORT = b"skylinevice_render_config_bind"
+EXPORTS = (*(P + x for x in (b"declare", b"load", b"intern", b"is_effect", b"is_config")), BIND_EXPORT)
 
 # Preserve the existing SR declaration, load and callsite guards. The first
 # two IAT slots take an adapter that first calls the existing Rust owner and
@@ -27,6 +30,7 @@ def passtables_recipe_iat(export_iat_rva):
     return lambda name: export_iat_rva(aliases.get(name, name))
 
 
+COLOR_ADMIT = b'skylinevice_color_picker_admit'
 INTERN = (0x025263C0, 0x0252DC90)
 BIND = 0x0197A7F0
 APPEND = 0x08541150
@@ -69,7 +73,10 @@ def install_row180_passtables(scene_code, scene_code_rva, export_iat_rva,
         if read_instructions(_pe(elf), len(raw)) != raw:
             raise ValueError(f'Unexpected row 180 pass-table bytes at ELF {elf:#010x}')
     iats = {key: export_iat_rva(name) for key, name in
-            zip(('intern', 'effect', 'config'), EXPORTS[2:], strict=True)}
+            zip(('intern', 'effect', 'config', 'bind'), EXPORTS[2:], strict=True)}
+    # ColorPicker's declaration load asks the native owner whether the owned effect is the
+    # verified decoded pair (0 = run the stock reader on it, else keep the focused trap).
+    iats['color'] = export_iat_rva(COLOR_ADMIT)
     emitted, patches = bytearray(), []
     for site, raw in WINDOWS.items():
         base = scene_code_rva + len(scene_code) + len(emitted)
@@ -92,13 +99,31 @@ def install_row180_passtables(scene_code, scene_code_rva, export_iat_rva,
         if site in INTERN:
             t.emit('4889fe')      # guest RDI (input key) -> RSI
             key = 'intern'
-        elif site in (BIND, SR_BIND_INPUT):
+        elif site == BIND:
+            # The shared native bind needs all six stock arguments: hand it the
+            # saved-register block ([rsp+0x200] after _SAVE) instead of RCX alone.
+            t.emit('488bb42400020000')  # mov rsi, [rsp+0x200]
+            t.image()
+            t.call('bind')
+            t.emit('83f801')
+            t.rel('0f84', 'native')
+            t.emit('85c0')
+            t.rel('0f85', 'reject')
+            t.restore()
+            t.replay()
+            t.at('native')
+            t.restore()
+            t.emit('c3')          # 0197A7F0 returns nothing its callers read
+            emitted.extend(t.finish())
+            patches.append((_pe(site), raw.hex(), base, b'\xe9'))
+            continue
+        elif site == SR_BIND_INPUT:
             t.emit('4889ce')      # guest RCX (record) -> RSI
             key = 'config'
         else:
             if site == COLOR:
                 t.emit('4889c6')  # guest RAX (effect) -> RSI
-            key = 'effect'       # APPEND already has the effect in RSI
+            key = 'color' if site == COLOR else 'effect'  # APPEND already has the effect in RSI
         t.image()
         t.call(key)
         if site in INTERN:
@@ -116,6 +141,10 @@ def install_row180_passtables(scene_code, scene_code_rva, export_iat_rva,
         t.restore()
         t.replay()
         emitted.extend(t.finish())
+        if site == COLOR:
+            # Terminal guard marker: a debugger that blindly advances past UD2
+            # must not execute the adjacent SR bind thunk with ColorPicker's live-ins.
+            emitted.extend(b'\xeb\xfc')  # JMP back to the just-emitted UD2
         patches.append((_pe(site), raw.hex(), base, b'\xe9'))
     for patch in patches:
         app_retarget(*patch)

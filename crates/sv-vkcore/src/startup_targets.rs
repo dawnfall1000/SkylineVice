@@ -415,6 +415,11 @@ impl SceneAttachment {
         Ok(Self { depth_aliases: None, primary })
     }
 
+    /// Usage of the published image (COLOR_ATTACHMENT | SAMPLED for the 0x1C/0x28 scene color).
+    pub fn image_usage(&self) -> vk::ImageUsageFlags {
+        self.primary.spec.usage
+    }
+
     pub fn binding(&self) -> AttachmentBinding<'_> {
         self.primary.spec.binding(&self.primary.image, &self.primary.view)
     }
@@ -422,6 +427,13 @@ impl SceneAttachment {
     /// All four aliases share the live reconstruction depth backing. The
     /// final three views have read-only masks for both planes, depth only and
     /// stencil only, respectively. Their pass bindings apply those masks.
+    /// Addresses of already created depth aliases, without exclusive access.
+    pub fn published_depth_aliases(&self) -> Option<[usize; 4]> {
+        self.depth_aliases.as_ref().map(|views| {
+            std::array::from_fn(|index| std::ptr::from_ref(&views[index].view).addr())
+        })
+    }
+
     pub fn depth_aliases(&mut self, previous: [usize; 4]) -> Result<[usize; 4]> {
         let addresses = |views: &[OwnedImageView; 4]| {
             std::array::from_fn(|index| std::ptr::from_ref(&views[index].view).addr())
@@ -605,7 +617,9 @@ impl SceneTarget {
                 (0x2a, 0xa8, 3, StartupClear::Color(rgba)) if rgba == [f32::INFINITY; 4] => {
                     (vk::Format::R32_UINT, color_sampled, false, desc.clear)
                 }
-                (0x56, ..) => bail!("packed scene target publication awaits title shader evidence"),
+                // Format 0x56 is owned by PackedSceneTarget (CPU view record plus
+                // two views); it is never a plain SceneTarget.
+                (0x56, ..) => bail!("format 0x56 publishes through PackedSceneTarget, not SceneTargetBatch"),
                 // 0x042386AA/0x0423870E and 0x042389E4/0x04238A3E;
                 // AGC 0x16, float class 7. 0x0315E4C7 and 0x0315E343
                 // track writes through the companions. These are color-aspect
@@ -695,16 +709,27 @@ impl SceneTarget {
 }
 
 /// Resource lease for the 0x04237561 primary and 0x042375C5 companion.
-/// The title publication path stays gated in SceneTarget::describe.
-#[allow(dead_code)]
+/// The title publication path (`skylinevice_create_startup_scene_target`, site
+/// 0x04247561) realizes it here rather than in `SceneTarget::describe`: the
+/// engine record published to ELF 0x0BF1A400 is a CPU view record, not a bare
+/// Vulkan view, so it needs its own owner.
 pub struct PackedSceneTarget {
     // Both views must be destroyed before the shared backing.
     storage: OwnedImageView,
     primary: OwnedAttachment,
 }
 
-#[allow(dead_code)]
 impl PackedSceneTarget {
+    /// The engine description the stock producer at ELF 0x04237531..0x0423755C
+    /// passes for this target: format 0x56, usage 0xA8, no option byte, white
+    /// clear. The extent is the engine's own (2560x1440 in the observed boot).
+    pub fn accepts(desc: &TitleAttachmentDesc) -> bool {
+        desc.format == 0x56
+            && desc.usage_flags == 0xa8
+            && desc.option_byte == 0
+            && desc.clear == StartupClear::Color([1.0; 4])
+    }
+
     /// Realize the backing and views for the retail format-0x56 producer.
     ///
     /// # Safety
@@ -736,12 +761,18 @@ impl PackedSceneTarget {
         // selects it as an MRT, and 0x0092FE67 binds the writable companion.
         let packed = vk::Format::A1R5G5B5_UNORM_PACK16;
         let uint = vk::Format::R16_UINT;
-        let primary_usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT;
+        // TRANSFER_DST serves the engine's creation clear (white), recorded by the
+        // reader choke at first attachment use (`prepare_attachment`).
+        let primary_usage = vk::ImageUsageFlags::SAMPLED
+            | vk::ImageUsageFlags::COLOR_ATTACHMENT
+            | vk::ImageUsageFlags::TRANSFER_DST;
         let storage_usage = vk::ImageUsageFlags::STORAGE;
         for (format, required) in [
             (
                 packed,
-                vk::FormatFeatureFlags::SAMPLED_IMAGE | vk::FormatFeatureFlags::COLOR_ATTACHMENT,
+                vk::FormatFeatureFlags::SAMPLED_IMAGE
+                    | vk::FormatFeatureFlags::COLOR_ATTACHMENT
+                    | vk::FormatFeatureFlags::TRANSFER_DST,
             ),
             (uint, vk::FormatFeatureFlags::STORAGE_IMAGE),
         ] {
@@ -823,6 +854,22 @@ impl PackedSceneTarget {
         );
         Ok(&self.storage.view)
     }
+
+    /// Usage of the shared backing (sampled, colour attachment, creation clear, storage).
+    pub fn image_usage(&self) -> vk::ImageUsageFlags {
+        self.primary.spec.usage
+    }
+
+    /// Typed format of the writable companion view.
+    pub fn storage_format(&self) -> vk::Format {
+        vk::Format::R16_UINT
+    }
+
+    /// Stable identity of the writable (R16_UINT) companion view for the
+    /// title-visible publication cell. Not a use of the view.
+    pub fn storage_identity(&self) -> &vk::ImageView {
+        &self.storage.view
+    }
 }
 
 
@@ -861,6 +908,19 @@ impl PrimaryOutputTarget {
         self.spec.usage
     }
 
+    /// Prefer the title's buffering depth where possible, but Vulkan owns the
+    /// physical image count. The engine ordinal is a frame input, not an image index.
+    pub fn swapchain_image_request(&self, caps: &vk::SurfaceCapabilitiesKHR) -> Result<u32> {
+        let min = caps.min_image_count;
+        let max = caps.max_image_count;
+        ensure!(
+            min != 0 && (max == 0 || max >= min),
+            "invalid surface image count bounds"
+        );
+        let preferred = min.max(self.title_slot_count);
+        Ok(if max == 0 { preferred } else { preferred.min(max) })
+    }
+
     /// Validate the parameters used by the output owner's successful creation.
     pub fn check_swapchain(&self, info: &vk::SwapchainCreateInfoKHR<'_>) -> Result<()> {
         ensure!(
@@ -894,10 +954,6 @@ impl PrimaryOutputTarget {
         ensure!(
             title_slot < self.title_slot_count,
             "title primary output slot is out of range"
-        );
-        ensure!(
-            images.len() >= self.title_slot_count as usize,
-            "swapchain has fewer images than the title's slot count"
         );
         ensure!(
             images.len() == views.len(),
@@ -971,6 +1027,22 @@ mod tests {
             .image_array_layers(1)
             .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT);
         primary.check_swapchain(&compatible)?;
+        let caps = vk::SurfaceCapabilitiesKHR::default().min_image_count(1);
+        assert_eq!(primary.swapchain_image_request(&caps)?, 2);
+        assert_eq!(primary.swapchain_image_request(&caps.max_image_count(1))?, 1);
+        assert_eq!(primary.swapchain_image_request(&caps.min_image_count(3))?, 3);
+        assert!(primary.swapchain_image_request(&caps.min_image_count(2).max_image_count(1)).is_err());
+        use ash::vk::Handle as _;
+        let image = [vk::Image::from_raw(1)];
+        let view = [vk::ImageView::from_raw(2)];
+        // These stand-ins are only borrowed and compared, never sent to Vulkan.
+        unsafe {
+            let binding = primary.bind_acquired(&compatible, &image, &view, 1, 0)?;
+            assert_eq!(binding.image, &image[0]);
+            assert_eq!(binding.view, &view[0]);
+            assert!(primary.bind_acquired(&compatible, &image, &view, 2, 0).is_err());
+            assert!(primary.bind_acquired(&compatible, &image, &view, 1, 1).is_err());
+        }
         assert!(
             primary
                 .check_swapchain(&compatible.image_format(vk::Format::B8G8R8A8_UNORM))

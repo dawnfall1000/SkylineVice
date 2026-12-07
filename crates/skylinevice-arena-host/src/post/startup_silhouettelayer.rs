@@ -15,6 +15,9 @@ const EFFECT_HASH: u32 = 0x79d1_4e7a;
 // and third slots in reverse order. Configuration warmup uses storage order.
 const SELECTOR_HASHES: [u32; 4] = [0x8602_3e32, 0xe5ea_a1b3, 0x6475_ff94, 0x5f69_1cf9];
 const NO_TECHNIQUE: u8 = 0xff;
+// The installer passes the PE image base, not an ELF-biased base. These
+// globals are named in ELF space; only image-relative addressing needs the bias.
+const ELF_TO_PE: usize = 0x1_0000;
 const STOCK_EFFECT: usize = 0x0c16_b5e0;
 const SELECTOR_BASE: usize = 0x0c16_b5e8;
 const STOCK_WARMUP_READY: usize = 0x0bf0_5160;
@@ -24,6 +27,10 @@ const STARTUP_RASTER_PRESET_1: usize = 0x0e76_91c2;
 const WATER_COLOR_ID: usize = 0x0c16_b64a;
 const MAIN_DEPTH_ID: usize = 0x0c16_b644;
 const WATER_DEPTH_ID: usize = 0x0c16_b646;
+
+unsafe fn guest_cell<T>(image: *mut u8, elf_va: usize) -> *mut T {
+    unsafe { image.add(ELF_TO_PE + elf_va).cast() }
+}
 
 // Descriptor bytes, before the stock fixed-state interners assign identities.
 pub(crate) const DEPTH_STENCIL_WATER: [u8; 24] = [
@@ -70,6 +77,7 @@ pub(crate) struct SilhouetteState {
 }
 
 pub(crate) struct SilhouetteWarmup<'a> {
+    slot: usize,
     pub(crate) selector: u8,
     pub(crate) pass: &'a PassReadiness,
     pub(crate) state: SilhouetteState,
@@ -188,6 +196,7 @@ impl SilhouetteLayer {
                     }
                 };
                 Some(SilhouetteWarmup {
+                    slot,
                     selector,
                     pass,
                     state,
@@ -229,7 +238,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_silhouettelayer(image:
             .lock()
             .ok()
             .context("silhouettelayer owner lock poisoned")?;
-        if unsafe { image.add(STOCK_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { guest_cell::<usize>(image, STOCK_EFFECT).read_unaligned() } != 0 {
             ensure!(
                 active.is_none(),
                 "conflicting stock and native silhouette owners"
@@ -259,7 +268,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_silhouettelayer(image:
             .expect("prepared silhouette owner")
             .layer
             .selectors();
-        unsafe { image.add(SELECTOR_BASE).cast::<[u8; 4]>().write(selectors) };
+        unsafe { guest_cell::<[u8; 4]>(image, SELECTOR_BASE).write(selectors) };
         Ok(1)
     })
     .unwrap_or(2)
@@ -283,19 +292,19 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_silhouettelayer(image:
             return Ok(0);
         };
         ensure!(owner.image == image.addr(), "silhouettelayer image changed");
-        let word = |offset| unsafe { image.add(offset).cast::<u16>().read_unaligned() };
+        let word = |offset| unsafe { guest_cell::<u16>(image, offset).read_unaligned() };
         let default_color = word(STARTUP_COLOR_MASK_ALL);
         let water_color = word(WATER_COLOR_ID);
         let main_depth = word(MAIN_DEPTH_ID);
         let water_depth = word(WATER_DEPTH_ID);
-        let raster = unsafe { image.add(STARTUP_RASTER_PRESET_1).read() };
+        let raster = unsafe { guest_cell::<u8>(image, STARTUP_RASTER_PRESET_1).read() };
         let mut configurations = [None; 4];
-        for (destination, recipe) in configurations.iter_mut().zip(owner.layer.warmups()) {
+        for recipe in owner.layer.warmups() {
             let (color, depth) = match recipe.state.color {
                 SilhouetteColor::StartupColorMaskAll => (default_color, main_depth),
                 SilhouetteColor::Water => (water_color, water_depth),
             };
-            *destination = Some(Configuration {
+            configurations[recipe.slot] = Some(Configuration {
                 selector: recipe.selector,
                 pass: recipe.pass.ordinal,
                 state: recipe.state,
@@ -303,8 +312,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_silhouettelayer(image:
             });
         }
         owner.configurations = Some(configurations);
-        // The stock write at 0699CF30 is still consumed at 0625B7E1.
-        unsafe { image.add(STOCK_WARMUP_READY).write(1) };
+        // The stock write at 0699CF30 is tested at 0625ACBA; 0625B7E1 is the taken arm.
+        unsafe { guest_cell::<u8>(image, STOCK_WARMUP_READY).write(1) };
         Ok(1)
     })
     .unwrap_or(2)

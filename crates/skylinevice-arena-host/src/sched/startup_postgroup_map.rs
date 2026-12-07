@@ -404,6 +404,7 @@ struct Claim {
     end: u64,
     owner: u64,
     lease: Lease,
+    reusable: bool,
 }
 
 #[derive(Default)]
@@ -421,6 +422,16 @@ impl PlacementRegistry {
     /// same owner with a different extent, over a live range is refused: the
     /// engine decides aliasing explicitly and this registry never guesses it.
     pub(crate) fn claim(&mut self, address: u64, span: u64, owner: u64) -> Result<Lease> {
+        self.claim_impl(address, span, owner, true)
+    }
+
+    /// A frame texture owns its claim independently of other image generations, even at
+    /// the same address. Combine the overlap test and claim under the registry lock.
+    pub(crate) fn claim_exclusive(&mut self, address: u64, span: u64, owner: u64) -> Result<Lease> {
+        self.claim_impl(address, span, owner, false)
+    }
+
+    fn claim_impl(&mut self, address: u64, span: u64, owner: u64, reusable: bool) -> Result<Lease> {
         ensure!(address != 0 && span != 0, "empty placement range");
         let end = address.checked_add(span).context("placement range wraps")?;
         if let Some((&start, c)) = self
@@ -430,7 +441,7 @@ impl PlacementRegistry {
             .filter(|(_, c)| c.end > address)
         {
             ensure!(
-                start == address && c.end == end && c.owner == owner,
+                reusable && c.reusable && start == address && c.end == end && c.owner == owner,
                 "placement {address:#x}+{span:#x} overlaps live claim {start:#x}..{:#x} of owner {:#x}",
                 c.end,
                 c.owner
@@ -443,7 +454,7 @@ impl PlacementRegistry {
             id: self.next,
             generation: self.generation,
         };
-        self.claims.insert(address, Claim { end, owner, lease });
+        self.claims.insert(address, Claim { end, owner, lease, reusable });
         Ok(lease)
     }
 
@@ -452,6 +463,21 @@ impl PlacementRegistry {
         let before = self.claims.len();
         self.claims.retain(|_, c| c.owner != owner);
         before - self.claims.len()
+    }
+
+    /// Releases the claim that starts at `address` (backing retirement).
+    pub(crate) fn release_address(&mut self, address: u64) -> bool {
+        self.claims.remove(&address).is_some()
+    }
+
+    /// An old image must not remove a replacement's claim after address reuse.
+    pub(crate) fn release_lease(&mut self, address: u64, lease: Lease) -> bool {
+        if self.claims.get(&address).is_some_and(|c| c.lease == lease) {
+            self.claims.remove(&address);
+            true
+        } else {
+            false
+        }
     }
 
     pub(crate) fn live(&self) -> usize {
@@ -763,6 +789,19 @@ mod tests {
     }
 
     #[test]
+    fn exclusive_placement_does_not_share_or_release_a_new_generation() {
+        let mut p = PlacementRegistry::default();
+        let old = p.claim_exclusive(0x1000, 0x1000, 1).unwrap();
+        assert!(p.claim_exclusive(0x1000, 0x1000, 1).is_err());
+        assert!(p.claim(0x1000, 0x1000, 1).is_err());
+        assert!(p.release_lease(0x1000, old));
+        let new = p.claim_exclusive(0x1000, 0x1000, 1).unwrap();
+        assert_ne!(old, new);
+        assert!(!p.release_lease(0x1000, old));
+        assert!(p.release_lease(0x1000, new));
+    }
+
+    #[test]
     fn placement_refuses_overlap_and_releases_with_the_owner() {
         let mut p = PlacementRegistry::default();
         let a = p.claim(0x1000, 0x1000, 1).unwrap();
@@ -783,6 +822,11 @@ mod tests {
         let b = p.claim(0x2000, 0x1000, 2).unwrap();
         assert_ne!(a.id, b.id);
         assert_eq!(p.retire_owner(1), 1);
+        let l = p.claim(0x9000, 0x1000, 9).unwrap();
+        assert!(p.release_address(0x9000));
+        assert!(!p.release_address(0x9000));
+        assert_ne!(p.claim(0x9000, 0x1000, 9).unwrap().generation, l.generation);
+        assert!(p.release_address(0x9000));
         assert_eq!(p.live(), 1);
         let c = p.claim(0x1000, 0x1000, 3).unwrap();
         assert!(c.generation > b.generation, "reuse gets a fresh generation");

@@ -22,6 +22,7 @@ pub(crate) struct SchedResources {
     pub(crate) row189_vfx_vbuffer: crate::startup_row189_vfx_vbuffer::Banks,
     pub(crate) row180_compute_graph: startup_row180_compute_graph::Resources,
     pub(crate) row180_semantic_fallback: crate::startup_row180_semantic_fallback::Resources,
+    pub(crate) row180_g5_slices: crate::startup_row180_g5_slices::SlicePool,
 }
 
 /// Map initialization can run before the main thread has a renderer TLS context.
@@ -278,4 +279,21 @@ pub(crate) fn with_startup_row189_vfx_vbuffer<T>(
         &mut resources.row189_vfx_vbuffer,
     )
     .map(Some)
+}
+
+/// Borrow the persistent G5 slabs of the current logical renderer device.
+pub(crate) fn with_startup_g5_slices<T>(
+    work: impl FnOnce(
+        &Instance,
+        vk::PhysicalDevice,
+        &Device,
+        &mut crate::startup_row180_g5_slices::SlicePool,
+    ) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut pool = lock_renderer_pool()?;
+    let Some(pool) = pool.as_mut() else {
+        return Ok(None);
+    };
+    let (pool, resources) = pool.component_mut::<SchedResources>()?;
+    work(&pool.owner.instance, pool.physical, &pool.device, &mut resources.row180_g5_slices).map(Some)
 }

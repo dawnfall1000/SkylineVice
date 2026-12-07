@@ -13,6 +13,10 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::{collections::BTreeMap, sync::Arc};
 
+#[path = "startup_row180_billboard_blas.rs"]
+mod billboard_blas;
+use billboard_blas::{BillboardBlasInput, PositionStream};
+
 const PE: usize = 0x10000;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -408,6 +412,10 @@ struct Publication {
     _upload_value: u64,
     _generation: u64,
     guest: usize,
+    /// Immutable authored bytes of the BB4/BB32 lanes, kept for the native BLAS
+    /// input (r32-y3). The upload is a one-way snapshot, so this is the only
+    /// CPU copy once the stock builder's temporary source is gone.
+    cpu: Option<Arc<[u8]>>,
 }
 
 #[derive(Default)]
@@ -421,9 +429,21 @@ pub(crate) struct G2Owners {
     billboards: BTreeMap<(usize, usize), BillboardBank>,
     layouts: BTreeMap<(usize, usize), BillboardLayout>,
     finalized: BTreeMap<(usize, usize), u64>,
+    /// Decoded native BLAS input per billboard cell, or the decoder refusal.
+    blas: BTreeMap<(usize, usize), std::result::Result<BillboardBlasInput, String>>,
 }
 
 impl G2Owners {
+    /// Native BLAS input for BB4 / BB32 (`cell`), valid from the finalizer
+    /// (035095D4/035095E0) until retirement (0699E640/0699E677).
+    pub(crate) fn billboard_blas_input(&self, image: usize, cell: usize) -> Result<&BillboardBlasInput> {
+        match self.blas.get(&(image, cell)) {
+            Some(Ok(input)) => Ok(input),
+            Some(Err(why)) => anyhow::bail!("billboard BLAS input refused: {why}"),
+            None => anyhow::bail!("billboard cell {cell:#x} has no finalized native geometry"),
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.roots.is_empty()
             && self.uploader.is_none()
@@ -437,6 +457,7 @@ impl G2Owners {
         self.uploader = None;
         self.layouts.clear();
         self.finalized.clear();
+        self.blas.clear();
         for (_, owner) in std::mem::take(&mut self.billboards) {
             owner.retire();
         }
@@ -508,6 +529,7 @@ impl G2Owners {
                 _upload_value: value,
                 _generation: generation,
                 guest: recipe.guest,
+                cpu: (matches!(recipe.cell, BB4 | BB32) && len <= 0x1_0000).then(|| Arc::from(bytes)),
             },
         );
         eprintln!(
@@ -534,8 +556,14 @@ const QUAD: usize = 0x0bdb7db8;
 const MESH864: usize = 0x0bdb7e30;
 const SEEDED: usize = 0x0bf1fbb0;
 const GENERATED: usize = 0x0bed1ee8;
-const BB32: usize = 0x0bf2b000;
-const BB4: usize = 0x0bf2b008;
+// Cells by retail stores, not by name order: 0350956E/035095A1 publish the
+// shell that 035095BC passes to the 32-vertex builder 02C1CA30 (edi=0x20 at
+// 02C1CC94, 48 indices) in 0BF2B008; 035095B5 publishes the shell that
+// 035095C8 passes to the 4-vertex builder 02C1CDB0 (edi=4, 6 indices) in
+// 0BF2B000. Both builders store their RDI shell at [rbx+18h] (02C1CB02,
+// 02C1CE6C). r28 refused 'billboard CPU shell differs' with these swapped.
+const BB32: usize = 0x0bf2b008;
+const BB4: usize = 0x0bf2b000;
 
 // A checked x64 detour gives us mapped retail code and its real frame, not
 // caller-supplied arbitrary data. Values are borrowed only during the call.
@@ -1543,10 +1571,104 @@ fn finalize_billboard(g: Guest, cell: usize, bank: &mut G2Owners) -> Result<u32>
     // compiling Sony fetch programs / additional split-regime console streams.
     // No dispatch is implied: the draw callsites remain guarded.
     bank.finalized.insert(k, vertex._generation);
+    let decoded = decode_billboard_blas(g.image, cell, bank);
+    bank.blas.insert(k, decoded);
     Ok(NATIVE)
 }
 
+/// Engine-meaning decode of the finalized shell: the position stream of the
+/// original packed layout and the 16-bit index lane become canonical BLAS
+/// input. A decoder refusal is stored, not raised, so it only stops the RT
+/// consumer (06401496), never the raster finalizer.
+fn decode_billboard_blas(
+    image: usize,
+    cell: usize,
+    bank: &G2Owners,
+) -> std::result::Result<BillboardBlasInput, String> {
+    let k = (image, cell);
+    let run = || -> Result<BillboardBlasInput> {
+        let layout = bank.layouts.get(&k).context("no packed layout")?;
+        let vertex = bank.roots.get(&(image, cell, 0)).context("no vertex root")?;
+        let index = bank.roots.get(&(image, cell, 1)).context("no index root")?;
+        let vbytes = vertex.cpu.as_deref().context("vertex bytes not retained")?;
+        let ibytes = index.cpu.as_deref().context("index bytes not retained")?;
+        let flags = u32::from_le_bytes(layout.bytes[0x138..0x13c].try_into()?);
+        let stream = if flags & 1 == 0 {
+            let s = layout.streams.first().context("packed layout has no stream")?;
+            PositionStream { format: 0, offset: s.offset as usize, stride: s._stride as usize }
+        } else {
+            let s = layout
+                .streams
+                .iter()
+                .find(|s| s._selector == 0)
+                .context("split layout has no slot-0 position stream")?;
+            PositionStream {
+                format: s._format_code,
+                offset: s.offset as usize,
+                stride: s._stride as usize,
+            }
+        };
+        let (logical, indices) = if cell == BB4 { (4, 6) } else { (32, 48) };
+        billboard_blas::build(vertex._generation, vbytes, ibytes, stream, logical, indices)
+    };
+    run().map_err(|e| format!("{e:#}"))
+}
+
+fn billboard_geometry_edge(g: Guest, site: usize, bank: &G2Owners) -> Result<Option<u32>> {
+    let (shell, role) = match site {
+        0x0634a296 => (g.rdi(), "material packet"),
+        0x0634a2aa => (g.rdi(), "mesh draw"),
+        0x06401496 => (g.rdx(), "BLAS geometry input"),
+        _ => return Ok(None),
+    };
+    if shell == 0 {
+        return Ok(Some(STOCK));
+    }
+    let cells: &[usize] = if site == 0x06401496 {
+        &[BB32]
+    } else {
+        &[BB32, BB4]
+    };
+    for &cell in cells {
+        for (lane, offset) in [(0, 8), (1, 0x10)] {
+            let Some(root) = bank.roots.get(&(g.image, cell, lane)) else {
+                continue;
+            };
+            if shell.checked_add(offset) != Some(root.guest) {
+                continue;
+            }
+            ensure!(
+                read::<usize>(g.pe(cell)) == shell && read::<usize>(root.guest) == 0,
+                "G2 {role} at {site:#x} has a stale or mixed geometry owner for {cell:#x}"
+            );
+            let blas = if site == 0x06401496 {
+                match bank.billboard_blas_input(g.image, cell) {
+                    Ok(input) => format!(
+                        "; native BLAS input ready ({} positions, {} triangles, generation {}), \
+                         RT scene registry not wired at 064019E5",
+                        input.positions.len(),
+                        input.triangles.len(),
+                        input.generation
+                    ),
+                    Err(why) => format!("; {why:#}"),
+                }
+            } else {
+                String::new()
+            };
+            anyhow::bail!(
+                "G2 {role} at {site:#x} needs a native consumer{blas}: shell {shell:#x}, cell {cell:#x}, \
+                 ctx/caller RBX {:#x}, RSI {:#x}, RDX {:#x}, RCX {:#x}, R8 {:#x}, generation {}",
+                g.rbx, g.rsi(), g.rdx(), g.rcx(), g.r8(), root._generation,
+            );
+        }
+    }
+    Ok(Some(STOCK))
+}
+
 fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
+    if let Some(result) = billboard_geometry_edge(g, site, bank)? {
+        return Ok(Some(result));
+    }
     if site == 0x064e1ad2 {
         // 064E1AD7/064E1B05 read the companion cells next, and stock sees null
         // there (the destructor 00C95770 tests RDI). Retire both before that.
@@ -1584,10 +1706,8 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
         | 0x06505b4a | 0x06505baa | 0x06505bbc | 0x065079d4 | 0x06507ef3 | 0x06508cdf
         | 0x065092e7 => (SEEDED, 0, false),
         0x064e1ad2 => (SEEDED, 0, true),
-        0x0634a261 | 0x0634a27b | 0x064013d0 => (BB4, 0, false),
-        0x0634a284 | 0x0634a29d => (BB32, 0, false),
-        0x0699e640 => (BB4, 0, true),
-        0x0699e677 => (BB32, 0, true),
+        0x0699e640 => (BB32, 0, true),
+        0x0699e677 => (BB4, 0, true),
         0x0699e6a3 => (0x0bf2af00, 0, true),
         0x0699e6bf => (0x0bf2af10, 0, true),
         0x0021c667 | 0x063f5a82 | 0x06405d7c => (0x0bf2af00, 0, false),
@@ -1606,6 +1726,7 @@ fn edge(g: Guest, site: usize, bank: &mut G2Owners) -> Result<Option<u32>> {
     if matches!(cell, BB4 | BB32) && retire {
         bank.finalized.remove(&(g.image, cell));
         bank.layouts.remove(&(g.image, cell));
+        bank.blas.remove(&(g.image, cell));
         for lane in 0..=1 {
             if let Some(owner) = bank.roots.get(&(g.image, cell, lane)) {
                 ensure!(
@@ -1688,8 +1809,9 @@ fn operate(
         0x02c1ccd8 => (BB32, 1, 16, &[0x035095c1, 0x064d899c]),
         0x02c1cf9a => (BB4, 0, 8, &[0x035095cd, 0x064d899c]),
         0x02c1cfc2 => (BB4, 1, 16, &[0x035095cd, 0x064d899c]),
-        0x035095d4 => (BB4, 0, 0, &[0x064d899c]),
-        0x035095e0 => (BB32, 0, 0, &[0x064d899c]),
+        // 035095CD loads 0BF2B008 (32), 035095D9 loads 0BF2B000 (4).
+        0x035095d4 => (BB32, 0, 0, &[0x064d899c]),
+        0x035095e0 => (BB4, 0, 0, &[0x064d899c]),
         0x03509891 => (0x0bf2af10, 0, 0, &[0x064d899c]),
         0x035098ec => (0x0bf2af00, 0, 0, &[0x064d899c]),
         0x035099de => (0x0bf2af40, 0, 0, &[0x064d899c]),
@@ -2110,7 +2232,7 @@ mod tests {
         device: &Device,
         family: u32,
     ) -> Result<()> {
-        let mut fake = vec![0u8; PE + BB4 + 0x1000];
+        let mut fake = vec![0u8; PE + BB32 + 0x1000];
         let image = fake.as_mut_ptr().addr();
         let mut frame = [0usize; 2];
         let outer = [0usize, image + PE + 0x064d899c];
@@ -2209,14 +2331,14 @@ mod tests {
         assert_eq!(run(mesh_guest, 0x02c1cfc2, &mut bank)?, NATIVE);
         frame[1] = outer[1];
         regs[4] = owned_shell_ptr;
-        assert_eq!(run(g, 0x035095d4, &mut bank)?, NATIVE);
+        assert_eq!(run(g, 0x035095e0, &mut bank)?, NATIVE);
         assert_eq!(bank.layouts[&(image, BB4)].streams[0].bytes, 64);
         assert_eq!(
             bank.finalized[&(image, BB4)],
             bank.roots[&(image, BB4, 0)]._generation
         );
         assert_eq!(owned_shell, [0; 9]);
-        assert_eq!(run(g, 0x0699e640, &mut bank)?, STOCK);
+        assert_eq!(run(g, 0x0699e677, &mut bank)?, STOCK);
         assert!(bank.layouts.is_empty() && bank.finalized.is_empty());
         bank.clear();
         std::hint::black_box((&frame, &regs, &mesh));
@@ -2271,7 +2393,7 @@ mod tests {
                 let mut bank = G2Owners::default();
                 // Synthetic PE image plus stock frame and descriptor. Source
                 // bytes are distinct, including the final byte in each span.
-                let mut fake = vec![0u8; PE + BB4 + 0x1000];
+                let mut fake = vec![0u8; PE + BB32 + 0x1000];
                 let image = fake.as_mut_ptr().addr();
                 let mut frame = [0usize, image + PE + 0x064d4628];
                 let mut regs = [0usize; 32];

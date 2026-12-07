@@ -7,11 +7,11 @@ recording and resumes at the common join 02D75ECB with RBX set exactly as the
 stock arm leaves it (`lea rbx, E3CF390` at 02D75D13; 02D75F97 reads RBX).
 Any other status stops at a focused UD2.
 
-Three windows (all RIP-relative loads replayed byte-exact on the stock path):
+Four windows (all RIP-relative loads replayed byte-exact on the stock path):
 
 * `02D75B5E` the arm itself; the native callback also receives guest TLS
   (RDX = title TLS block + 0x1340) for the renderer context and frame-phase bytes.
-* `02D759CC` the early `D0B5540` view dereference.
+* `02D75983` and `02D759CC` the early list/args descriptor access bookkeeping.
 * `03184B3A` the live ambient uniform upload in `03180380`: status 1 captures
   the 0x120-byte payload at `[rbp-0x760]` (the exact bytes the stock
   `0026A900` copy at `03184BFE` uploads into `D0B54A8`), skips the console
@@ -39,6 +39,7 @@ EXPORTS = (
     b"skylinevice_ambient_grid_arm",
     b"skylinevice_ambient_args_access",
     b"skylinevice_ambient_live_upload",
+    b"skylinevice_ambient_list_root_access",
 )
 ARM = 0x02D75B5E
 JOIN = 0x02D75ECB
@@ -46,6 +47,7 @@ RBX_AT_JOIN = 0x0E3CF390
 WINDOW = (ARM, "0fb73571fa330a")  # movzx esi, word [D0B55D6]
 ARGS_ACCESS = (0x02D759CC, "488b056dfb330a488b5008")  # load D0B5540 and deref view+8
 ARGS_ACCESS_JOIN = 0x02D75A15
+LIST_ACCESS = (0x02D75983, "488b05aefb330a488b5008")
 LIVE_WINDOW = (0x03184B3A, "0fb7057909f309")  # movzx eax, word [D0B54BA]
 LIVE_JOIN = 0x03184C03  # cmp byte [C38C658], 1 after the stock upload call
 # The staged PE rewrote every guest `mov rax, fs:0` into a jmp to a TLS shim; the
@@ -81,8 +83,8 @@ def arm_thunk(base, iat):
     return th.finish()
 
 
-def args_access_thunk(base, iat):
-    elf, original = ARGS_ACCESS
+def access_thunk(base, iat, window, join):
+    elf, original = window
     th = _Thunk(base, _pe(elf), original, {"access": iat})
     th.image()
     th.call("access")
@@ -91,11 +93,19 @@ def args_access_thunk(base, iat):
     th.rel("0f82", "stock")
     th.restore()
     # Native access is represented by the record_arm pre-write dependency.
-    th.resume(ARGS_ACCESS_JOIN)
+    th.resume(join)
     th.at("stock")
     th.restore()
     th.replay(3, 7)
     return th.finish()
+
+
+def args_access_thunk(base, iat):
+    return access_thunk(base, iat, ARGS_ACCESS, ARGS_ACCESS_JOIN)
+
+
+def list_access_thunk(base, iat):
+    return access_thunk(base, iat, LIST_ACCESS, ARGS_ACCESS[0])
 
 
 def live_upload_thunk(base, iat):
@@ -118,7 +128,8 @@ def live_upload_thunk(base, iat):
 
 
 def install_ambient_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
-    plans = ((WINDOW, arm_thunk), (ARGS_ACCESS, args_access_thunk), (LIVE_WINDOW, live_upload_thunk))
+    plans = ((WINDOW, arm_thunk), (ARGS_ACCESS, args_access_thunk),
+             (LIVE_WINDOW, live_upload_thunk), (LIST_ACCESS, list_access_thunk))
     for (elf, original), _ in plans:
         expected = bytes.fromhex(original)
         if read_bytes(_pe(elf), len(expected)) != expected:

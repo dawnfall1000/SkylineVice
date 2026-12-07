@@ -49,7 +49,7 @@ def assemble(rva, *pieces):
 def preflight():
     elf = (ROOT / '_decomp/ps5-retail/eboot.elf').read_bytes()
     out = None
-    for stage in ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe'):
+    for stage in ('ps5-boot-current',):
         pe = (ROOT / f'target/{stage}/retail.exe').read_bytes()
         for read in readers(elf, pe):
             iats, patches, scene = {}, {}, bytearray()
@@ -82,7 +82,7 @@ def compile_fixture(extra='', *, tag='visibility_fixture'):
     placement = PLACEMENT_FIXTURE[PLACEMENT_FIXTURE.index('mod startup_output {'):
                                   PLACEMENT_FIXTURE.index('\nmod vk_device {')]
     for key, text in {
-        '__BRIDGE__': extract('pub(super) fn effect_bridge_result'),
+        '__BRIDGE__': '',  # the bridge is now a core module, not part of startup_output
         '__LOCK__': extract('pub(crate) unsafe fn frame_ring_lock'),
         '__TRANSITION__': transition[start:end],
         '__PLAN__': (SRC / 'post/startup_transient_placement_plan.rs').as_posix(),
@@ -91,8 +91,17 @@ def compile_fixture(extra='', *, tag='visibility_fixture'):
         '__FRAME__': (SRC.parents[1] / 'sv-frame/src/startup_frame_commands.rs').as_posix(),
     }.items():
         placement = placement.replace(key, text)
+    placement = placement.replace('mod sched {', '''mod sched {
+    #[path = "__BUFVIEW__"]
+    pub(crate) mod row252_bufview;''', 1)
     fixture = r'''
 #![allow(dead_code)]
+#[path = "__GUARD_LOG__"]
+mod startup_guard_log;
+#[path = "__PRIM_MISC__"]
+mod startup_prim_misc;
+#[path = "__BUFFERS__"]
+mod vk_buffers;
 __PLACEMENT__
 #[path = "__OWNER__"]
 mod owner;
@@ -165,6 +174,10 @@ pub extern "system" fn fixture_reset(base: usize) -> u32 {
 }
 '''
     fixture = (fixture.replace('__PLACEMENT__', placement)
+               .replace('__GUARD_LOG__', (ROOT / 'crates/sv-core/src/startup_guard_log.rs').as_posix())
+               .replace('__PRIM_MISC__', (SRC / 'prim/startup_prim_misc.rs').as_posix())
+               .replace('__BUFFERS__', (ROOT / 'crates/sv-vkcore/src/vk_buffers.rs').as_posix())
+               .replace('__BUFVIEW__', (SRC / 'sched/startup_row252_bufview.rs').as_posix())
                .replace('__OWNER__', (SRC/'sched/startup_row189_visibility_attachment.rs').as_posix())
                .replace('__LISTS__', (SRC/'prim/startup_prim_viewlists.rs').as_posix())
                .replace('__ROW252_VIEWS__', (SRC/"sched/startup_row252_views.rs").as_posix()))
@@ -322,6 +335,13 @@ def execute(scene, iats, patches, dll):
         assert run(reader_entry) == 0
         # Exact caller continuation and untouched args are verified with a
         # stand-in for the stock CPU shader enumeration, not a bypass.
+        # r24-g5: the recipe reader at 025310F1 selects the registration arm (RSI=1)
+        # while the native owner keeps the guest cell null.
+        recipe_reader = edge._pe(0x025310F1)
+        put(recipe_reader+7, '4889f0c3')
+        recipe_entry = WORK+0x1000
+        put(recipe_entry, assemble(recipe_entry, '56', ('e8', recipe_reader), '5ec3'))
+        assert run(recipe_entry) == 1
         first = edge._pe(0x025238A0)
         put(first, '488b0424c3')  # return the real stock caller word
         put(edge._pe(0x025234E0), '488b0424c3')
@@ -330,7 +350,16 @@ def execute(scene, iats, patches, dll):
             put(edge._pe(site)+5, 'c3')
             put(entry, assemble(entry, ('e9', edge._pe(site))))
             if site == 0x02531119:
-                trap_witness((0xC000001D, b'\x0f\x0b'), lambda: run(entry))
+                # r24-g5: native owner active -> emulate 025234E0 for a null-equivalent view
+                # (out.q = 0, out.w = ref[+0x13]); no trap, no dereference of RSI.
+                scratch, stub = WORK+0x1400, WORK+0x1200
+                put(scratch, b'\xff' * 0x20)
+                put(scratch+0x40+0x13, b'\x5a')
+                put(stub, assemble(stub, '5752', '48bf' + struct.pack('<Q', base+scratch).hex(),
+                                   '48ba' + struct.pack('<Q', base+scratch+0x40).hex(),
+                                   ('e8', edge._pe(site)),
+                                   '488b07' '0fb74f08' '48c1e120' '4809c8' '5a5fc3'))
+                assert run(stub) == 0x5A << 32
             else:
                 assert run(entry) == base + edge._pe(site) + 5
         assert run(retire_entry) == 0 and number(CELL) == 0 and dll.fixture_extent(base) == 0

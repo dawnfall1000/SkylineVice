@@ -6,8 +6,8 @@
 //! or any reader. The stock global cells stay unmodified on the native path.
 
 use crate::sched::renderer_banks::with_startup_row180_tiled_buffers;
-use crate::vk_buffers::OwnedBuffer;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
+use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
@@ -122,6 +122,10 @@ impl TiledBuffer {
 
     pub(crate) fn geometry(&self) -> (u32, u32) {
         (self.backing.count, STRIDE)
+    }
+
+    pub(crate) fn byte_range(&self) -> vk::DeviceSize {
+        self.backing.range
     }
 
     pub(crate) fn retain_for_recording(
@@ -239,6 +243,41 @@ pub(crate) fn acquire(image: usize, slot_elf: usize) -> Result<Option<Arc<TiledB
             .and_then(|pair| pair.acquire(part)))
     })?
     .flatten())
+}
+
+/// Admit the mask job only with all three alias publications live, or with
+/// none of the three pairs owned. Check the bank in one transaction so a
+/// pending alias or a retired tombstone cannot be mistaken for stock.
+///
+/// # Safety
+/// `image` is the mapped retail PE on the engine path serialized against
+/// the three pairs' publication and retirement.
+pub(crate) unsafe fn mask_aliases_published(image: usize) -> Result<bool> {
+    ensure!(image != 0, "missing title image for tile mask publication");
+    Ok(with_startup_row180_tiled_buffers(|_, _, _, bank| {
+        let keys = [Kind::First, Kind::Second, Kind::Third].map(|kind| (image, kind));
+        if keys.iter().all(|key| !bank.pairs.contains_key(key)) {
+            return Ok(false);
+        }
+        for key in keys {
+            let [_, cell] = key.1.cells();
+            let pair = bank.pairs.get(&key).with_context(|| {
+                format!("mixed stock/native tile mask aliases: no owner for {cell:#x}")
+            })?;
+            ensure!(
+                matches!(&pair.alias, Alias::Published(_)) && pair.root.is_some(),
+                "tile mask alias {cell:#x} pending or retired"
+            );
+            // SAFETY: the caller lends the retail image and the serialized
+            // engine publication path. Both guest cells must still be null.
+            ensure!(
+                !unsafe { stock_occupied(key) }?,
+                "mixed stock/native tile mask cells for {cell:#x}"
+            );
+        }
+        Ok(true)
+    })?
+    .unwrap_or(false))
 }
 
 fn allocate(

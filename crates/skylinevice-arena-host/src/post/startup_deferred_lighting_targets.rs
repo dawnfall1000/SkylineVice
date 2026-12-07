@@ -26,6 +26,7 @@ use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use crate::startup_post_services::with_startup_deferred_lighting;
 use sv_frame::startup_frame_commands::{FrameCommands, FrameGeneration};
 use sv_core::startup_guard_log::effect_bridge_result;
+use crate::startup_reader_chokes::{ImageRole, Lease, NativeBinding};
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
@@ -80,7 +81,12 @@ impl DeferredLightingSlot {
             },
             format,
             usage: if self.mip_levels() > 1 {
-                usage | vk::ImageUsageFlags::STORAGE
+                // TRANSFER_*: the native mip-generation owner (prim/startup_mipgen.rs)
+                // blits level N-1 -> N for the 01985A41/01986435 callers.
+                usage
+                    | vk::ImageUsageFlags::STORAGE
+                    | vk::ImageUsageFlags::TRANSFER_SRC
+                    | vk::ImageUsageFlags::TRANSFER_DST
             } else {
                 usage
             },
@@ -234,6 +240,27 @@ impl DeferredLightingTarget {
             .map(|views| views.storage.view)
     }
 
+    /// Whole-image colour binding for the native mip-generation owner (r28-u7). The base
+    /// attachment's `AttachmentSpec` carries the one-mip extent; the chain length is the slot's.
+    pub(crate) fn mip_binding(self: &Arc<Self>) -> NativeBinding {
+        NativeBinding::Image {
+            owner: "deferred-lighting child",
+            role: ImageRole::Color,
+            image: self.base.image,
+            view: vk::ImageView::null(),
+            format: self.base.spec.format,
+            extent: vk::Extent3D {
+                width: self.base.spec.extent.width,
+                height: self.base.spec.extent.height,
+                depth: 1,
+            },
+            usage: self.base.spec.usage,
+            range: color_mips(0, self.slot.mip_levels()),
+            clear: None,
+            lease: self.clone() as Lease,
+        }
+    }
+
     pub(crate) fn retain_for_recording(
         self: &Arc<Self>,
         commands: &mut FrameCommands,
@@ -353,6 +380,42 @@ pub extern "sysv64" fn skylinevice_retire_deferred_lighting_targets(image: usize
             Ok(1)
         })?.unwrap_or(0))
     }).unwrap_or(2)
+}
+
+/// Native mip generation for the two child mip calls `01985A41` (`rdi = [child+0x7fe8]`, format
+/// 0x1c) and `01986435` (`rdi = [child+0x8028]`, format 0x31), both `call 01987B40` with first
+/// source mip 0. The native child leaves those fields null, so a null `rdi` at these two calls
+/// can only mean "owned by the host child": 0 = not owned (replay the stock call), 1 = recorded
+/// natively (skip the call), 2 = focused stop. `field` is the child field offset.
+///
+/// # Safety
+/// `child` is the live engine child at ELF 0x03868434 (r15 at both call sites).
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_deferred_lighting_mipgen(image: usize, child: usize, field: u32) -> u32 {
+    effect_bridge_result("native deferred-lighting child mip generation", || {
+        let slot = SLOTS
+            .into_iter()
+            .find(|s| s.child_offset() == field as usize && s.mip_levels() > 1)
+            .with_context(|| format!("child field {field:#x} is not a mipped deferred-lighting slot"))?;
+        let target = with_startup_deferred_lighting(|_, _, _, owners| {
+            Ok(owners.get(&(image, child)).and_then(|g| g.acquire(slot)))
+        })?
+        .flatten();
+        let Some(target) = target else { return Ok(0) };
+        let stock = unsafe { child_field(child, slot) };
+        ensure!(stock == 0, "mixed stock/native deferred-lighting child at {slot:?}");
+        let binding = target.mip_binding();
+        let done = unsafe {
+            crate::startup_reader_draws::mipgen::mipgen_native(image, &binding, slot.mip_levels(), 1, 0, None)
+        }?;
+        ensure!(done == 1, "native child mip generation returned {done}");
+        Ok(1)
+    })
+    .unwrap_or(2)
+}
+
+unsafe fn child_field(child: usize, slot: DeferredLightingSlot) -> usize {
+    unsafe { (child as *const u8).add(slot.child_offset()).cast::<usize>().read_unaligned() }
 }
 
 #[unsafe(no_mangle)]

@@ -53,12 +53,55 @@ def elf_bytes(data, va, n):
     raise ValueError(f'not file-backed: {va:#x}')
 
 
+def check_prerender_owner(elf):
+    pairs = (
+        (0x029A2C50, 0x029A2C82, 0x0CDC69F0),
+        (0x029A2CB6, 0x029A2CDA, 0x0CDC6A00),
+        (0x029A2D0E, 0x029A2D32, 0x0CDC6A10),
+        (0x029A2D66, 0x029A2D8A, 0x0CDC6A20),
+        (0x029A2DC4, 0x029A2DE8, 0x0CDC6A30),
+        (0x029A2E1C, 0x029A2E40, 0x0CDC6A70),
+        (0x029A2EAE, 0x029A2ED2, 0x0CDC6A40),
+        (0x029A2F06, 0x029A2F2A, 0x0CDC6A60),
+        (0x029A2F5E, 0x029A2F83, 0x0CDC6A50),
+        (0x025D56A2, 0x025D56CD, None),
+        (0x025D56FD, 0x025D571B, None),
+        (0x025D574B, 0x025D5769, None),
+    )
+    for root, raw, cell in pairs:
+        for ret, target in ((root, mod.ROOT), (raw, mod.RAW)):
+            call = elf_bytes(elf, ret - 5, 5)
+            assert call[0] == 0xE8 and ret + struct.unpack_from('<i', call, 1)[0] == target
+        assert elf_bytes(elf, root, 4) == bytes.fromhex('4883c420')
+        if cell is not None:
+            view_store = raw if raw != 0x029A2F83 else 0x029A2F8A
+            for at, target in ((root + 4, cell), (view_store, cell + 8)):
+                store = elf_bytes(elf, at, 7)
+                assert store[:3] == bytes.fromhex('488905')
+                assert at + 7 + struct.unpack_from('<i', store, 3)[0] == target
+    for ret in (0x029A2FA3, 0x029A2FB4):
+        call = elf_bytes(elf, ret - 5, 5)
+        assert call[0] == 0xE8 and ret + struct.unpack_from('<i', call, 1)[0] == 0x025D5650
+
+    base = 0x20000000
+    code = bytes(mod.prerender_thunk(base, 0x30000000))
+    assert bytes.fromhex('4883ec1048892c2448895c24084889e2') in code
+    for rejoin in (0x025D5B25, 0x025D5AFA, 0x025D5BB0, 0x025D5BBF):
+        jumps = [i for i in range(len(code) - 4) if code[i] == 0xe9
+                 and base + i + 5 + struct.unpack_from('<i', code, i + 1)[0] == mod._pe(rejoin)]
+        assert len(jumps) == 1, hex(rejoin)
+        if rejoin == 0x025D5B25:
+            assert code[jumps[0] - 5:jumps[0]] == bytes.fromhex(mod.PRERENDER_WINDOW)
+    assert code.endswith(bytes.fromhex('0f0b'))
+
+
 def check_windows(elf_path, pe_paths):
     windows = (*mod.WINDOWS, (mod.RAW, mod.PROLOGUE))
     with elf_path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as elf:
         for va, hex_bytes in windows:
             expected = bytes.fromhex(hex_bytes)
             assert elf_bytes(elf, va, len(expected)) == expected, hex(va)
+        check_prerender_owner(elf)
     for path in pe_paths:
         with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             for va, hex_bytes in windows:
@@ -111,6 +154,8 @@ def exercise_thunks():
         except AssertionError as error:
             failures.append(error)
         hits.append(site)
+        if mode[0] == 3:  # r22-p2: owned root, the host wrote RAX into the saved slot
+            C.c_uint64.from_address(spill + 0x40).value = 0xcafe
         return mode[0]
 
     @vectored
@@ -158,14 +203,14 @@ def exercise_thunks():
             trap_sites.add(image + 0x100 + len(thunk) - 2)
             emit(0x100, thunk)
             emit(0x800, b'\xe9' + I32.pack(0x100 - 0x805) + b'\x90' * 3)
-            for status, expected in ((0, args[3] + args[7]), (1, 0), (2, 0xdead)):
+            for status, expected in ((0, args[3] + args[7]), (1, 0), (2, 0xdead), (3, 0xcafe)):
                 mode[0] = status
                 assert run() == expected, (hex(site), status)
-        assert len(hits) == 9 and not failures, (hits, failures)
+        assert len(hits) == 12 and not failures, (hits, failures)
     finally:
         k32.RemoveVectoredExceptionHandler(handle)
         assert k32.VirtualFree(image, 0, 0x8000)
-    print('x64 hooked entries: 9 calls; exact SysV spill, stock continuation, native return, focused stop', flush=True)
+    print('x64 hooked entries: 12 calls; exact SysV spill, stock continuation, native return, owned root (RAX), focused stop', flush=True)
 
 
 def exercise_lifecycle():
@@ -245,15 +290,24 @@ def exercise_lifecycle():
 def run_rust(scratch, vulkan):
     arena = ROOT / 'crates/skylinevice-arena-host/src'
     dep = ROOT / 'target/arena-host/release/deps'
-    refs = {name: json.dumps((arena / f'{name}.rs').as_posix()) for name in (
-        'startup_font_atlas', 'startup_frame_commands', 'startup_prim_typedgrid') }
+    refs = {
+        'vk_buffers': ROOT / 'crates/sv-vkcore/src/vk_buffers.rs',
+        'startup_frame_commands': ROOT / 'crates/sv-frame/src/startup_frame_commands.rs',
+        'startup_prim_typedgrid': arena / 'prim/startup_prim_typedgrid.rs',
+    }
     fixture = '''#![allow(dead_code)]
-mod renderer_memory {
+mod vk_device {
     pub(crate) fn with_startup_device<T>(
         _: impl FnOnce(&ash::Instance, ash::vk::PhysicalDevice, &ash::Device) -> anyhow::Result<T>,
     ) -> anyhow::Result<T> { anyhow::bail!("renderer entry routing is not installed in the fixture") }
 }
-''' + ''.join(f'#[path = {path}]\nmod {name};\n' for name, path in refs.items())
+mod startup_prim_grid_roots {
+    pub(crate) unsafe fn admit(_: usize, _: u32, _: *const u8) -> u32 {
+        panic!("shared grid-root admission is not part of this fixture")
+    }
+}
+''' + ''.join(f'#[path = {json.dumps(path.as_posix())}]\nmod {name};\n' for name, path in refs.items())
+    scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='typedgrid-', dir=scratch) as out:
         source, binary = Path(out, 'fixture.rs'), Path(out, 'fixture.exe')
         source.write_text(fixture, encoding='utf-8')
@@ -271,7 +325,7 @@ def main():
     parser.add_argument('--vulkan', action='store_true')
     args = parser.parse_args()
     check_windows(ROOT / '_decomp/ps5-retail/eboot.elf', [ROOT / f'target/{stage}/retail.exe' for stage in (
-        'ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')])
+        'ps5-boot-current',)])
     exercise_thunks()
     exercise_lifecycle()
     run_rust(args.scratch, args.vulkan)

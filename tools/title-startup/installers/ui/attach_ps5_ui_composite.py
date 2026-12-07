@@ -4,6 +4,8 @@ menu pass's alternate composite (018E484E) and the fade fallback (05251F00).
 The ELF/PE windows are byte-checked by ``attach_ps5_arena.app_retarget``. Every
 hook is a *call-site or entry* hook that admits only a null TLS-0x28 context; a
 live context replays the original bytes, so unrelated callers are unchanged.
+``ctx_refuse`` rows are focused refusals at the first unconditional use of the
+absent context (see SITES); they never continue natively.
 The one export is ``skylinevice_thread_render_state(image, op, p0..p3)``
 (``startup_ui_composite.rs``): 0/1 = handled, 2 = refused (focused UD2).
 """
@@ -34,7 +36,8 @@ TLS_INDEX = 0x0F621028  # PE RVA of the translated title TLS index cell
 CTX_SLOT = 0x1318  # TLS block + 0x1340 (fs:0) - 0x28
 SECONDARY_OUTPUT = 0x0E7BBAAC  # ELF VA, RendererConfiguredSecondaryOutputEnable
 
-OP_RANGE, OP_TAKE_DIRTY, OP_PEEK_PUSH, OP_POP, OP_BIND, OP_FADE, OP_COMPOSITE = range(7)
+(OP_RANGE, OP_TAKE_DIRTY, OP_PEEK_PUSH, OP_POP, OP_BIND, OP_FADE, OP_COMPOSITE,
+ OP_MOVIE_BEGIN, OP_MOVIE_END, OP_ORDERED_POST, OP_QR_DRAW, OP_ABSENT_CONTEXT) = range(12)
 
 
 # (name, ELF VA, original bytes, kind, extra)
@@ -43,6 +46,12 @@ OP_RANGE, OP_TAKE_DIRTY, OP_PEEK_PUSH, OP_POP, OP_BIND, OP_FADE, OP_COMPOSITE = 
 SITES = (
     # 018E4F80 -> 011F5120(TLS-0x28, 0xB8): range boundary of the legacy command context.
     ("range_b8", 0x018E5027, "e8f40091ff", "call", dict(reg="rdi", callee=0x011F5120, op=OP_RANGE, args="range")),
+    ("range_b9", 0x018E58EA, "e831f890ff", "call", dict(reg="rdi", callee=0x011F5120, op=OP_RANGE, args="range")),
+    # Wrapped vtable +30 only. The CPU +34 gate, resolved-target null gate,
+    # base movie draw and the second +34 test stay stock. The other caller,
+    # DrawRetailUiVideoLayerRecord, is deliberately not admitted.
+    ("wrapped_movie_begin", 0x051E23E9, "e852000000", "movie_begin", dict(callee=0x051E2440)),
+    ("wrapped_movie_end", 0x051E2422, "e9c9020000", "movie_end", dict(callee=0x051E26F0)),
     # 018E4600(0): inline `if (flag == 1) flag = 0` on +0x1222C, both occurrences.
     ("dirty_pre", 0x018E47B4, "80bf2c22010001", "skip", dict(reg="rdi", op=OP_TAKE_DIRTY, rejoin=0x018E47C4)),
     ("dirty_post", 0x018E4816, "80b82c22010001", "skip", dict(reg="rax", op=OP_TAKE_DIRTY, rejoin=0x018E4826)),
@@ -60,8 +69,36 @@ SITES = (
     ("fade_bind_a", 0x05252171, "e8ca9bf9fb", "call", dict(reg="rdi", callee=0x011EBD40, op=OP_BIND, args="bind_fade", rejoin=0x0525219C)),
     ("fade_bind_b", 0x0525227D, "e8be9af9fb", "call", dict(reg="rdi", callee=0x011EBD40, op=OP_BIND, args="bind_fade", rejoin=0x052522A8)),
     ("fade_restore", 0x052521D5, "e8e687f8fb", "call", dict(reg="rdi", callee=0x011DA9C0, op=OP_POP, args=None)),
-    # 08C10070 entry: every caller (52521B1, 52522B9, 52523B1) with a null context.
+    # 08C10070 entry: Rust checks the selected target for a live context.
     ("fade_draw", 0x08C10070, "554889e54157", "entry", dict()),
+    # Verified null-context frontiers (r66 w2a2). Each window is the first
+    # unconditional TLS-0x28 use that dominates the listed stock sites in the
+    # private IDA CFG; with a live context the original bytes replay. With an
+    # absent context stock would fault at this very instruction, so these are
+    # focused refusals, not lowerings.
+    #   018E52A6: 018E4F80 once MarkRetailOrderedUiRenderCallback (018E4CB0) is
+    #   nonzero; dominates 018E58EA/5AE3/5E24/5EE6 and the 018E5536/5BA2/5C19/
+    #   5C6E callees (06493D50, 062BA480, 062A8B60 and their publication sites).
+    ("ordered_post_gate", 0x018E52A6, "80b82c22010001", "ctx_refuse", dict(op=OP_ORDERED_POST, flags_rbp=-0x621)),
+    #   0647F6F2: 0647F440 (QR draw) after its record/key gates; dominates
+    #   0647F7CE and 0647F8E7.
+    ("qr_draw_gate", 0x0647F6F2, "4c8bb8d8ffffff", "ctx_refuse", dict(op=OP_QR_DRAW)),
+    #   The remaining gates share OP_ABSENT_CONTEXT; p1 is the gate's ELF VA and
+    #   names the stock pass in the export's refusal. Each loads or first
+    #   dereferences the context unconditionally on every path to the listed sites.
+    #   064956CB: 06495670 (footage rectangle), on entry; 06495776, 06495879.
+    ("footage_rect_gate", 0x064956CB, "4c8ba8d8ffffff", "ctx_refuse", dict(op=OP_ABSENT_CONTEXT, arg=0x064956CB)),
+    #   062BA52F: 062BA480 (TurbulentDisplace pass), merge of both TLS arms with
+    #   RAX = context; 062BA667, 062BA944, 062BAB9B.
+    ("turbulent_pass_gate", 0x062BA52F, "66398828220100", "ctx_refuse", dict(op=OP_ABSENT_CONTEXT, arg=0x062BA52F)),
+    #   062BAC94: 062BABE0 (turbulent constants); 062BAD58.
+    ("turbulent_constants_gate", 0x062BAC94, "488b98d8ffffff", "ctx_refuse", dict(op=OP_ABSENT_CONTEXT, arg=0x062BAC94)),
+    #   062A8C03: 062A8B60 (fullscreen postfx constants), merge with RAX = context; 062A8D21.
+    ("fullscreen_constants_gate", 0x062A8C03, "4883b810220100ff", "ctx_refuse", dict(op=OP_ABSENT_CONTEXT, arg=0x062A8C03)),
+    #   064941CA / 06494B6E: 06493D50 (RecordPostFxComposite) footage input
+    #   reference and constants; 064941E3 and 06494B78.
+    ("postfx_input_gate", 0x064941CA, "488bb8d8ffffff", "ctx_refuse", dict(op=OP_ABSENT_CONTEXT, arg=0x064941CA)),
+    ("postfx_constants_gate", 0x06494B6E, "488b98d8ffffff", "ctx_refuse", dict(op=OP_ABSENT_CONTEXT, arg=0x06494B6E)),
 )
 OWNED = frozenset(va for _, va, *_ in SITES)
 
@@ -90,13 +127,14 @@ def _args(t, op, kind):
     t.image()
 
 
-def _tls_context(t):
+def _tls_context(t, *, require_absent=True):
     """RAX = title TLS block, ZF/branch: stock when TLS-0x28 is live."""
     t.emit("65488b042558000000")
     t.rel("8b0d", TLS_INDEX)
     t.emit("488b04c8")
-    t.emit("4883b8" + struct.pack("<I", CTX_SLOT).hex() + "00")  # cmp qword [rax+0x1318],0
-    t.rel("0f85", "stock")
+    if require_absent:
+        t.emit("4883b8" + struct.pack("<I", CTX_SLOT).hex() + "00")  # cmp qword [rax+0x1318],0
+        t.rel("0f85", "stock")
 
 
 def build(base, row, iat):
@@ -136,15 +174,55 @@ def build(base, row, iat):
             t.emit("01")
             t.rel("e9", extra["dirty"] + SHIFT)
     elif kind == "entry":
-        _tls_context(t)
+        _tls_context(t, require_absent=False)
         t.emit("488d9040130000")  # p0 = TLS + 0x1340
         t.emit(b"\xbe" + struct.pack("<I", OP_FADE))
         t.image()
         t.call("state")
-        t.emit("83f802")
-        t.rel("0f84", "reject")
+        t.emit("83f801")
+        t.rel("0f84", "stock")
+        t.rel("0f87", "reject")
         t.restore()
         t.emit("c3")  # stock fade returns to the 5251F00 arm or its tail-jump caller
+    elif kind in ("movie_begin", "movie_end"):
+        _tls_context(t)
+        if kind == "movie_begin":
+            # p0 = target; p1 = RG bits from RCX; p2 = BA bits from XMM0;
+            # p3 = clear flag from DL. The wrapper's ESI=1 is stock metadata.
+            t.emit(_move("r9", "rdx") + _move("rdx", "rdi") + bytes.fromhex("66490f7ec0"))
+            op = OP_MOVIE_BEGIN
+        else:
+            t.emit(_move("rdx", "rdi") + _move("rcx", "rsi"))
+            op = OP_MOVIE_END
+        t.emit(b"\xbe" + struct.pack("<I", op))
+        t.image()
+        t.call("state")
+        t.emit("83f801")
+        t.rel("0f87", "reject")
+        if kind == "movie_begin":
+            t.emit("89c0")
+            t.keep_result()
+            t.restore()
+            # Stock aggregate result: RAX=target, RDX=0x100 | old_dirty.
+            t.emit("488d90000100004889f8")
+            t.resume()
+        else:
+            t.restore()
+            t.emit("c3")  # The wrapper already popped its frame.
+    elif kind == "ctx_refuse":
+        _tls_context(t)
+        t.emit("488d9040130000")  # p0 = TLS + 0x1340
+        if "flags_rbp" in extra:
+            # p1 = the caller frame's flag byte (stock RBP is still live).
+            t.emit("488d8d" + struct.pack("<i", extra["flags_rbp"]).hex())
+        elif "arg" in extra:
+            t.emit(b"\xb9" + struct.pack("<I", extra["arg"]))  # p1 = gate VA
+        else:
+            t.emit("31c9")
+        t.emit(b"\xbe" + struct.pack("<I", extra["op"]))
+        t.image()
+        t.call("state")
+        t.rel("e9", "reject")  # no native continuation exists; the export always refuses
     elif kind == "composite":
         _tls_context(t)
         t.emit(_move("rdx", "rdi") + _move("rcx", "rsi") + bytes.fromhex("4c8d8040130000"))
@@ -159,9 +237,9 @@ def build(base, row, iat):
         raise ValueError(kind)
     t.at("stock")
     t.restore()
-    if kind in ("call", "composite"):
+    if kind in ("call", "composite", "movie_begin"):
         _exact_call(t, extra["callee"])
-    elif kind == "tail":
+    elif kind in ("tail", "movie_end"):
         t.rel("e9", extra["callee"] + SHIFT)
     else:
         t.replay()

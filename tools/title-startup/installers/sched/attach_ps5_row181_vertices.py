@@ -1,14 +1,27 @@
 """Byte-checked row 181 Cut A vertex uploads and their ownership edges.
 
 SysV exports (statuses are u32):
-  prepare(image, ordinal, shell, source, count, stride, [stack] byte_len):
+  prepare(image, ordinal, shell, source, count, stride, [stack] byte_len,
+          [stack] element):
       0 = replay stock, 1 = native published, 2 = native allocation failure
       (nothing published), other = refuse. Ordinals 0..8 are the generated
       meshes at ELF 02C19A2D with the real CPU shell; ordinal 9 is the authored
       20-vertex mesh at ELF 02C169A7 with shell 0. Source is borrowed only for
-      this call. The seventh argument occupies the aligned outgoing stack slot.
-  status(image, record, shell): 0 = stock; nonzero fences the legacy draw
-      reader at ELF 0120E17A (only called for records 0B423800..0B4238F0).
+      this call. The seventh and eighth arguments occupy the aligned outgoing
+      stack slots. `element` is the engine's single vertex-declaration
+      element dword (ELF 02C17FC0 layout: semantic bits 0..6, engine format
+      code bits 7..12, offset bits 13..19, stream bits 20..23): generated
+      meshes carry the inline declaration stored at 02C18D7F (0x500, format
+      0x0A = R16G16B16A16 float, 8 bytes, see 02C1A71D vcvtps2ph), the
+      authored mesh the 02C168B9 declaration (0x300, format 0x06 = R32G32B32
+      float, 12 bytes). The stride is the declaration's stride word, read by
+      the stock caller (02C199AA / 02C168D9); the host derives the format and
+      checks the stride through vk_formats.
+  refuse(image, cut, guard, value): typed refusal log for a failed bridge
+      guard (cut 1 generated, 2 authored); the bridge then executes its UD2.
+      Consumer, retire and reset refusals are logged by their own exports.
+  status(image, record, shell): 0 = stock; 0x10000 | stride = native record
+      0; all other statuses fence the legacy draw reader at ELF 0120E17A.
   retire(image, ordinal, current_slot): 0 = stock, 1 = native handled,
       other = refuse. Either way the original load then runs, so the real CPU
       shell destructor (generated) or the null-slot skip (authored) is stock.
@@ -38,6 +51,7 @@ _SYMBOLS = {
     "status": b"skylinevice_row181_vertices_status",
     "retire": b"skylinevice_retire_row181_vertices",
     "reset": b"skylinevice_reset_row181_vertices",
+    "refuse": b"skylinevice_refuse_row181_vertices",
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
@@ -54,6 +68,11 @@ PARENT_RETURN = 0x02F34C07   # 02F34C02 -> 02C17060
 AUTHORED_RETURN = 0x02F34C0C  # 02F34C07 -> 02C16840
 ROW_RETURN = 0x0699BF1E       # 0699BF19 -> 02F34B00 (mode 2)
 AUTHORED_SLOT = 0x0B4238E0
+
+# Typed refusal ids shared with startup_row181_vertices.rs (REFUSALS).
+CUT_GENERATED, CUT_AUTHORED = 1, 2
+G_RECORD, G_PARENT, G_ROW, G_ELEMENTS, G_MODE, G_FLAGS, G_STACK, G_SHELL = 1, 2, 3, 4, 5, 6, 7, 8
+G_DESCRIPTOR, G_DESC_10, G_DESC_18, G_HOST, G_COUNT, G_EDX, G_R8D, G_R9D = 9, 10, 11, 12, 13, 14, 15, 16
 
 GENERATED_CALL = (0x02C19A2D, "e83e590000", 0x02C19A32)
 AUTHORED_CALL = (0x02C169A7, "e8a4030000", 0x02C169AC)
@@ -130,9 +149,10 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
         return _Thunk(address, _pe(site), original, iats)
 
     def stack_argument_call(thunk):
-        # RAX holds the seventh argument. _SAVE leaves RSP 32-byte aligned,
-        # so a 16-byte outgoing area keeps the SysV call alignment.
-        thunk.emit("4883ec1048890424")
+        # RAX holds the seventh argument, R10D the eighth (declaration
+        # element). _SAVE leaves RSP 32-byte aligned, so a 16-byte outgoing
+        # area keeps the SysV call alignment.
+        thunk.emit("4883ec10488904244c89542408")
         thunk.call("prepare")
         thunk.emit("4883c410")
 
@@ -143,6 +163,19 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
         call.stock_call(thunk.site - 0x10000, thunk.original)
         thunk.emit(call.code)
 
+    def refusal(thunk, cut_id, guards):
+        """Per-guard labels load the observed value into RCX and log it."""
+        for guard, value in guards:
+            thunk.at(f"refuse{guard}")
+            thunk.emit(value)
+            thunk.emit("ba" + guard.to_bytes(4, "little").hex())
+            thunk.rel("e9", "refuse")
+        thunk.at("refuse")
+        thunk.image()
+        thunk.emit("be" + cut_id.to_bytes(4, "little").hex())
+        thunk.call("refuse")
+        thunk.rel("e9", "reject")
+
     # --- Generated meshes: exact caller return selects record and ordinal.
     site, original, rejoin = GENERATED_CALL
     t = begin(site, original)
@@ -152,7 +185,7 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
         t.rel("0f85", f"next{ordinal}")
         t.rel("488d05", _pe(record(ordinal)))
         t.emit("48394330")              # cmp [rbx+0x30], rax
-        t.rel("0f85", "reject")
+        t.rel("0f85", f"refuse{G_RECORD}")
         t.emit("be" + ordinal.to_bytes(4, "little").hex())
         t.rel("e9", "matched")
         t.at(f"next{ordinal}")
@@ -161,26 +194,29 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
     t.emit("4c8b5500")                  # r10 = 02C17060 frame
     t.rel("488d05", _pe(PARENT_RETURN))
     t.emit("49394208")
-    t.rel("0f85", "reject")
+    t.rel("0f85", f"refuse{G_PARENT}")
     t.emit("4d8b12")                    # r10 = 02F34B00 frame
     t.rel("488d05", _pe(ROW_RETURN))
     t.emit("49394208")
-    t.rel("0f85", "reject")
-    for guard in ("83fa0c",                     # EDX stride 12 (09E8DC40[7])
-                  "85c9",                       # ECX mode 0
-                  "4183f901",                   # R9D flags 1
-                  "4983bbd000000000",           # pushed stack word 0
-                  "4d397320",                   # saved RDI == R14 shell
-                  "488d83f00100004939c0",       # R8 == RBX+0x1F0
-                  "4983781000", "4983781800"):  # descriptor +0x10/+0x18 zero
-        t.emit(guard)
-        t.rel("0f85", "reject")
+    t.rel("0f85", f"refuse{G_ROW}")
+    # The stride (EDX = R12D) is the declaration's own stride word loaded at
+    # 02C199AA; the element is checked by the host, not pinned here.
+    for guard, test in ((G_ELEMENTS, "6683bb7805000001"),   # one decl element
+                        (G_MODE, "85c9"),                   # ECX mode 0
+                        (G_FLAGS, "4183f901"),              # R9D flags 1
+                        (G_STACK, "4983bbd000000000"),      # pushed stack word 0
+                        (G_SHELL, "4d397320"),              # saved RDI == R14 shell
+                        (G_DESCRIPTOR, "488d83f00100004939c0"),  # R8 == RBX+0x1F0
+                        (G_DESC_10, "4983781000"), (G_DESC_18, "4983781800")):
+        t.emit(test)
+        t.rel("0f85", f"refuse{guard}")
     t.emit("4d89c2"                     # r10 = descriptor
            "4c89f2"                     # rdx = shell
            "498b0a"                     # rcx = source
            "458b4328"                   # r8d = count (saved ESI)
            "458b4b30"                   # r9d = stride (saved EDX)
-           "498b4208")                  # rax = byte_len
+           "498b4208"                   # rax = byte_len
+           "448b93f8040000")            # r10d = decl element [rbx+0x4f8]
     t.image()
     stack_argument_call(t)
     t.emit("83f801")
@@ -188,7 +224,7 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
     t.emit("83f802")
     t.rel("0f84", "failed")
     t.emit("85c0")
-    t.rel("0f85", "reject")
+    t.rel("0f85", f"refuse{G_HOST}")
     stock_call(t)
     t.at("native")
     t.restore()
@@ -198,6 +234,11 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
     t.restore()
     t.emit("31c0")                      # AL=0: real destructor, null store.
     t.resume(rejoin)
+    refusal(t, CUT_GENERATED, (
+        (G_RECORD, "488b4b30"), (G_PARENT, "498b4a08"), (G_ROW, "498b4a08"),
+        (G_ELEMENTS, "0fb78b78050000"), (G_MODE, "89c9"), (G_FLAGS, "4c89c9"),
+        (G_STACK, "498b8bd0000000"), (G_SHELL, "498b4b20"), (G_DESCRIPTOR, "4c89c1"),
+        (G_DESC_10, "498b4810"), (G_DESC_18, "498b4818"), (G_HOST, "89c1")))
     fragment.extend(t.finish())
 
     # --- Authored 20-vertex mesh: null guest shell on the native path.
@@ -209,36 +250,44 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
     t.emit("4c8b5500")
     t.rel("488d05", _pe(ROW_RETURN))
     t.emit("49394208")
-    t.rel("0f85", "reject")
+    t.rel("0f85", f"refuse{G_ROW}")
     t.rel("488b05", _pe(AUTHORED_SLOT))
     t.emit("4885c0")
     t.rel("0f85", "stock")              # Never take over a published stock shell.
-    for guard in ("83ff14", "83fe0c", "85d2", "4183f801", "4585c9",
-                  "488d43184839c1",             # RCX == RBX+0x18
-                  "48817908f0000000",           # 240 source bytes
-                  "4883791000", "4883791800"):
-        t.emit(guard)
-        t.rel("0f85", "reject")
+    # ESI is the declaration stride word (02C168D9); the host checks it
+    # against the declaration element.
+    for guard, test in ((G_COUNT, "83ff14"), (G_EDX, "85d2"), (G_R8D, "4183f801"),
+                        (G_R9D, "4585c9"),
+                        (G_DESCRIPTOR, "488d43184839c1"),       # RCX == RBX+0x18
+                        (G_ELEMENTS, "6683bbc000000001"),       # one decl element
+                        (G_DESC_10, "4883791000"), (G_DESC_18, "4883791800")):
+        t.emit(test)
+        t.rel("0f85", f"refuse{guard}")
     t.emit("4989ca"                     # r10 = descriptor
            "498b0a"                     # rcx = source
            "4189f8"                     # r8d = count
            "4189f1"                     # r9d = stride
            "be09000000"                 # esi = ordinal 9
            "31d2"                       # rdx = no guest shell
-           "498b4208")
+           "498b4208"                   # rax = byte_len
+           "448b5340")                  # r10d = decl element [rbx+0x40]
     t.image()
     stack_argument_call(t)
     t.emit("83f801")
     t.rel("0f82", "stock")
     t.emit("83f802")
-    t.rel("0f87", "reject")
+    t.rel("0f87", f"refuse{G_HOST}")
     t.restore()
     t.emit("b800000000")                # Same caller RAX=0 as authored indices.
     t.resume(rejoin)
     stock_call(t)
+    refusal(t, CUT_AUTHORED, (
+        (G_ROW, "498b4a08"), (G_COUNT, "89f9"), (G_EDX, "89d1"), (G_R8D, "4c89c1"),
+        (G_R9D, "4c89c9"), (G_DESCRIPTOR, "4889c9"), (G_ELEMENTS, "0fb78bc0000000"),
+        (G_DESC_10, "488b4910"), (G_DESC_18, "488b4918"), (G_HOST, "89c1")))
     fragment.extend(t.finish())
 
-    # --- First consumer: refuse the legacy record+8 dereference for natives.
+    # --- First consumer: substitute native stride for the null console field.
     site, original, rejoin = CONSUMER
     t = begin(site, original)
     t.code = bytearray()                # RCX/RDX/flags are dead at this cut.
@@ -253,7 +302,17 @@ def install_row181_vertices(scene_code, scene_code_rva, export_iat_rva,
     t.emit("4c89f6498b5608")            # rsi = record, rdx = current shell
     t.call("status")
     t.emit("85c0")
-    t.rel("0f85", "reject")
+    t.rel("0f84", "stock_consumer")
+    t.emit("3d01000100")             # eax >= 0x10001
+    t.rel("0f82", "reject")
+    t.emit("3dff0f0100")             # eax <= 0x10fff
+    t.rel("0f87", "reject")
+    t.emit("4c8b9c2400020000"       # r11 = saved register frame
+           "49894330")              # saved RDX = encoded stride
+    t.restore()
+    t.emit("498b4e08")              # RCX = CPU shell; AL (TLS cache flag) is untouched
+    t.resume(rejoin)                 # stock AND EDX,0xfff; stores/cache/draw remain
+    t.at("stock_consumer")
     t.restore()
     t.replay()
     fragment.extend(t.finish())

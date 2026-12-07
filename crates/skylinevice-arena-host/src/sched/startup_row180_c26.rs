@@ -29,11 +29,9 @@
 //! chain) return STOCK so `03868860`/`08543290` return null and the title's own INT 41
 //! assertions run (`03864D42..7C`, `038647F3`); a Vulkan failure is a focused stop.
 
-use crate::vk_device::with_startup_device;
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration};
-use crate::vk_formats::{
-    EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk,
-};
+use crate::vk_device::with_startup_device;
+use crate::vk_formats::{EngineVkFormat, engine_depth_attachment_to_vk, engine_format_to_vk};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::{
@@ -44,6 +42,8 @@ use std::{
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
 const REFUSE: u32 = 2;
+/// Prepare-call guard only: the mip chain was generated natively; skip the stock `call 01987B40`.
+const MIPPED: u32 = 3;
 const ELF_TO_PE: usize = 0x10000;
 
 // Guest cells (ELF VAs).
@@ -986,7 +986,6 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
             return Ok(STOCK);
         };
         ensure!(image == image_hint, "planner image base mismatch");
-        let mut all = banks()?;
         let cold = cells_cold(image)?;
         if !cold {
             return Ok(STOCK); // stock objects already published
@@ -997,16 +996,28 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
             levels,
             size,
             shadow_size: word(image, SHADOW_SIZE)?,
-            scene_flag: u64::from_le_bytes(guest::<8>(image, SCENE_FLAG)?) != 0,
+            // r26-s1: a native im declaration leaves the root null; stock would see it.
+            scene_flag: u64::from_le_bytes(guest::<8>(image, SCENE_FLAG)?) != 0
+                || crate::startup_output::startup_row180_late_effects::im_declared_native(),
         };
         let Ok(plan) = plan(inputs) else {
             return Ok(STOCK); // the stock null return and INT 41 stay in charge
         };
-        let generation = next_generation()?;
-        let bank = with_startup_device(|instance, physical, device| {
-            build_bank(instance, physical, device, &plan, inputs, generation)
+        // The shared renderer lock may be held by a reader entering BANKS.
+        // Never nest renderer acquisition under BANKS. No guest calls in this closure.
+        let generation = with_startup_device(|instance, physical, device| {
+            let mut all = banks()?;
+            ensure!(
+                cells_cold(image)?,
+                "C26 guest cells changed during planning"
+            );
+            let generation = next_generation()?;
+            let bank = build_bank(instance, physical, device, &plan, inputs, generation)?;
+            let retired = all.insert(image, bank);
+            drop(all);
+            drop(retired);
+            Ok(generation)
         })?;
-        all.insert(image, bank); // replaces (and retires) any earlier native generation
         eprintln!(
             "SkylineVice row 180 C26 bank generation {generation}: quality {} size {size} levels {levels}, {} images {} views",
             inputs.quality as u8,
@@ -1021,8 +1032,8 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_plan(
 #[unsafe(no_mangle)]
 pub unsafe extern "sysv64" fn skylinevice_row180_c26_slice(image: usize, rbp: usize) -> u32 {
     bridge("slice", || {
-        let mut all = banks()?;
-        let Some(bank) = all.get_mut(&image) else {
+        let all = banks()?;
+        let Some(bank) = all.get(&image) else {
             return Ok(STOCK);
         };
         ensure!(cells_cold(image)?, "mixed stock/native C26 ownership");
@@ -1046,19 +1057,32 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_slice(image: usize, rbp: us
             index == u64::from(expect),
             "slice index {index} != {expect}"
         );
-        let parent = bank
-            .images
-            .get(&BANK_ROOT)
-            .context("slice without a probe array")?
-            .clone();
         let recipe = slice_recipes(bank.levels)
             .into_iter()
             .find(|(i, _)| *i == expect)
             .map(|(_, r)| r)
             .context("slice recipe")?;
-        let view =
-            with_startup_device(|_, _, device| unsafe { create_view(device, &parent, &recipe) })?;
-        bank.slices.insert(expect, Arc::new(view));
+        let generation = bank.generation;
+        drop(all);
+        with_startup_device(|_, _, device| {
+            let mut all = banks()?;
+            let bank = all
+                .get_mut(&image)
+                .context("C26 bank retired during slice build")?;
+            ensure!(
+                bank.generation == generation,
+                "C26 bank changed during slice build"
+            );
+            let parent = bank
+                .images
+                .get(&BANK_ROOT)
+                .context("slice without a probe array")?;
+            let view = unsafe { create_view(device, parent, &recipe) }?;
+            let retired = bank.slices.insert(expect, Arc::new(view));
+            drop(all);
+            drop(retired);
+            Ok(())
+        })?;
         Ok(NATIVE)
     })
 }
@@ -1437,11 +1461,73 @@ pub unsafe extern "sysv64" fn skylinevice_row180_c26_guard(
         let Some(bank) = all.get(&image) else {
             return Ok(STOCK);
         };
-        if !owns(bank, cell as usize) {
+        let owner = owns(bank, cell as usize);
+        // These entries are past the stock nonempty gates, and unconditionally
+        // dereference or hand off a planner resource. An absent resource in a
+        // live native bank (e.g. quality mismatch) is not a stock alternative.
+        let choke = match (site, cell as usize) {
+            (0x02D7_419D | 0x0647_7D8D, LUT) => "LUT render-target setup",
+            (0x0647_2E5D, FACE_A) => "face render-target setup",
+            (0x0647_2F77, CUBE) => "cube render-target setup",
+            (0x0647_79A5, FACE_A) => "face descriptor bind builder",
+            (0x02D7_45F2, LUT) | (0x0647_668A | 0x0647_78FF, CUBE) => {
+                "image preparation / clear selection"
+            }
+            (0x0647_6516, SLICE_TABLE) => "required probe slice bind",
+            _ => "reader",
+        };
+        if !owner && choke == "reader" {
             return Ok(STOCK);
         }
+        // r28-u7: the three `call 01987B40` prepare sites (`mov rdi,[cell]` first). A bank-owned
+        // cell is null in the guest, so stock could only fault at `[rdi+8]`: the native bank
+        // generates the chain from the image the planner published (base level written by its
+        // render passes; the mip owner refuses a never-written base).
+        if owner
+            && matches!(
+                (site, cell as usize),
+                (0x02D7_45F2, LUT) | (0x0647_668A | 0x0647_78FF, CUBE)
+            )
+        {
+            let parent = bank.images.get(&(cell as usize)).cloned().with_context(|| {
+                format!("C26 cell {cell:08X} is a view, mip generation needs the image")
+            })?;
+            let (format, depth) = image_formats(&parent.recipe)?;
+            ensure!(!depth, "C26 mip generation of a depth image (cell {cell:08X})");
+            let role = if parent.recipe.flags & 0x20 != 0 {
+                crate::startup_reader_chokes::ImageRole::Color
+            } else {
+                crate::startup_reader_chokes::ImageRole::Sampled
+            };
+            let (mips, layers) = (parent.recipe.mips, parent.recipe.layers);
+            let binding = crate::startup_reader_chokes::NativeBinding::Image {
+                owner: "C26 probe bank",
+                role,
+                image: parent.image(),
+                view: vk::ImageView::null(),
+                format: parent.format,
+                extent: vk::Extent3D { width: parent.recipe.width, height: parent.recipe.height, depth: 1 },
+                usage: image_usage(&parent.recipe, depth)?,
+                range: vk::ImageSubresourceRange {
+                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                    base_mip_level: 0,
+                    level_count: mips,
+                    base_array_layer: 0,
+                    layer_count: layers,
+                },
+                clear: None,
+                lease: parent.clone() as crate::startup_reader_chokes::Lease,
+            };
+            let _ = format;
+            drop(all);
+            let done = unsafe {
+                crate::startup_reader_draws::mipgen::mipgen_native(image, &binding, mips, layers, 0, None)
+            }?;
+            ensure!(done == 1, "C26 native mip generation returned {done}");
+            return Ok(MIPPED);
+        }
         eprintln!(
-            "SkylineVice row 180 C26 reader {site:08X} (cell {cell:08X}) reached a native bank without a native consumer"
+            "SkylineVice row 180 C26 {choke} {site:08X} (cell {cell:08X}) reached a native bank without a native consumer"
         );
         Ok(REFUSE)
     })
@@ -1770,6 +1856,7 @@ mod tests {
                     device,
                     command,
                     frame: 1,
+                    key: None,
                     dynamic_rendering: true,
                     retain: &mut |lease| {
                         leases.push(lease);
@@ -1883,3 +1970,28 @@ mod tests {
         });
     }
 }
+
+// ---- w2-09: wave-2 census pin ----
+// `03864AE3 -> 08543290` (the BEFBC18 keyed depth: key 0x6A0025, `W x W`, 6 layers, engine 0x14,
+// options 1, flags 0x48) reaches `040D4180` InitTransientTextureBackingNode at `0854333D` (return
+// `0x0854_3342`, prior wrapper `[BEFBC18] != 0`) or `08543380` (return `0x0854_3385`, fresh). Armed
+// (`--arm-c26`), the planner cut at `03864662` skips `03864800` entirely. Disarmed (default), the stock
+// call builds only CPU planner bookkeeping: the tag-2 node, registry id (`01BCC370`) and queued
+// F08/F18 requests. No console memory or descriptor is produced. The native row-252 placement cut
+// (`0852FEF2`, `skylinevice_place_transient_slot`) materializes the row and its views, and
+// unsupported rows reject there (UD2); they do not reach stock.
+#[cfg(test)]
+mod w2_09_census {
+    use super::*;
+
+    #[test]
+    fn w2_09_keyed_depth_planner_rows_match_the_bank_recipe() {
+        // Both 040D4180 calls of 08543290 carry the recipe the armed planner builds as FACE_DEPTH.
+        const RETURNS: [u32; 2] = [0x0854_3342, 0x0854_3385];
+        assert!(RETURNS.iter().all(|&r| (0x0854_3290..0x0854_34A6).contains(&r)));
+        let p = plan(Inputs { quality: false, levels: 8, size: 256, shadow_size: 1024, scene_flag: false }).unwrap();
+        let depth = p.images.iter().find(|i| i.slot == FACE_DEPTH).unwrap();
+        assert_eq!((depth.width, depth.flags, depth.engine_format, depth.key), (1024, 0x48, 0x14, 0x006A_0025));
+    }
+}
+// ---- end w2-09 ----

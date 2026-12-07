@@ -30,7 +30,8 @@ const TEMPORAL_INDEX: usize = 0x0E76B398;
 const C06_CELLS: std::ops::Range<usize> = 0x0B3F2360..0x0B3F2C48;
 const C07_CELLS: std::ops::Range<usize> = 0x0B3F0190..0x0B3F0418;
 const C08_CELLS: std::ops::Range<usize> = 0x0B3F4038..0x0B3F4460;
-const C09_CELLS: std::ops::Range<usize> = 0x0B3F53B8..0x0B3F53E0;
+const C09_DRAW_ARGS: usize = 0x0B3F53B8;
+const C09_CELLS: std::ops::Range<usize> = C09_DRAW_ARGS..0x0B3F53E0;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 struct Key {
@@ -119,6 +120,38 @@ pub(crate) fn view(image: usize, cell: usize) -> Result<Option<G3View>> {
     Ok(bank()?.resources.get(&Key { image, cell }).cloned())
 }
 
+/// Resolve the exact C09 publication whose UAV alias feeds the non-indexed
+/// draw at 0633D9EF. Compare with the writer's retained view rather than
+/// silently reacquiring a replacement between dispatch and draw.
+///
+/// # Safety
+/// `image` is the live attached title image, serialized with bank changes.
+pub(crate) unsafe fn weathering_indirect_root(
+    image: usize,
+    written_alias: &G3View,
+) -> Result<G3View> {
+    ensure!(image != 0, "missing title image");
+    let registry = bank()?;
+    let lookup = |cell| registry.resources.get(&Key { image, cell });
+    let root = lookup(C09_DRAW_ARGS).context("C09 indirect root missing")?;
+    let alias = lookup(C09_DRAW_ARGS + 8).context("C09 indirect write alias missing")?;
+    ensure!(
+        !root.alias && root.offset == 0 && root.range == 0x400 && root.stride == 4
+            && alias.alias && alias.offset == 0 && alias.range == root.range
+            && written_alias.generation == alias.generation
+            && written_alias.offset == alias.offset && written_alias.range == alias.range
+            && Arc::ptr_eq(&alias.buffer, &root.buffer)
+            && Arc::ptr_eq(&written_alias.buffer, &root.buffer),
+        "C09 indirect write no longer owns the exact args range"
+    );
+    ensure!(
+        unsafe { word(image + SHIFT + C09_DRAW_ARGS) } == 0
+            && unsafe { word(image + SHIFT + C09_DRAW_ARGS + 8) } == 0,
+        "C09 indirect args have conflicting guest handles"
+    );
+    Ok(root.clone())
+}
+
 /// Renderer teardown fallback, after recording/fence users have retired.
 pub(crate) fn retire_device() -> bool {
     let mut registry = BANK.lock().unwrap_or_else(|error| error.into_inner());
@@ -128,8 +161,16 @@ pub(crate) fn retire_device() -> bool {
     live
 }
 
-fn allocate(size: u64, generation: u64) -> Result<Arc<G3Buffer>> {
+fn allocate(size: u64, generation: u64, indirect: bool) -> Result<Arc<G3Buffer>> {
     with_startup_device(|instance, physical, device| {
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            | vk::BufferUsageFlags::TRANSFER_SRC
+            | vk::BufferUsageFlags::TRANSFER_DST
+            | if indirect {
+                vk::BufferUsageFlags::INDIRECT_BUFFER
+            } else {
+                vk::BufferUsageFlags::empty()
+            };
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         if size == 0 || size > u64::from(limits.max_storage_buffer_range) {
@@ -141,9 +182,7 @@ fn allocate(size: u64, generation: u64) -> Result<Arc<G3Buffer>> {
                 device,
                 &memory,
                 size,
-                vk::BufferUsageFlags::STORAGE_BUFFER
-                    | vk::BufferUsageFlags::TRANSFER_SRC
-                    | vk::BufferUsageFlags::TRANSFER_DST,
+                usage,
                 vk::MemoryPropertyFlags::DEVICE_LOCAL,
             )?
         };
@@ -638,7 +677,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g3_produce(
             lane,
             local,
             frame,
-            allocate,
+            |size, generation| allocate(size, generation, site == 0x041E_B039),
         )
     } {
         Ok(result) => result,
@@ -684,6 +723,21 @@ unsafe fn bank_reader(image: usize, site: u32, cell: usize, mode: u32) -> Result
     let Some(native) = view(image, cell)? else { return Ok(0); };
     ensure!(unsafe { word(image + SHIFT + cell) } == 0,
         "bank cell {cell:08X} has a conflicting guest handle");
+    // r53-g1: the C09 args load right before the shared tiled draw (0633D9DE ->
+    // 0006B7D0). With the generator record published in the active recording the
+    // stock load runs (rsi = the cell's guest word, 0 for a native root) and the draw
+    // primitive's own owner (`startup_reader_draws::tiled_indirect`) consumes the
+    // native root; without it this stays the focused stop below.
+    if mode == 1
+        && site == 0x0633_D9DE
+        && cell == C09_DRAW_ARGS
+        && matches!(
+            crate::startup_output::startup_row180_weathering3::indirect_args::with_generator(image, |_| Ok(())),
+            Ok(Some(()))
+        )
+    {
+        return Ok(0);
+    }
     ensure!(mode == 0, "selected GPU operation awaits native binding for {cell:08X}");
     ensure!(!native.alias && native.offset == 0 && native.stride != 0 &&
         native.range % u64::from(native.stride) == 0, "expected a whole typed-grid root");

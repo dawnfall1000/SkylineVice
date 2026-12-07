@@ -43,6 +43,12 @@ pub(crate) struct WorkerStartupContext {
     pub(crate) post_default: Option<PostDefaultContext>,
     pub(crate) app_output: Option<AppOutputFacts>,
     pub(crate) primary_output: Option<SharedOutput>,
+    /// Early im publishes before the app output exists; its composition prebuild waits here
+    /// until the primary output is created, and runs before the first frame can record.
+    pub(crate) pending_composition: Option<(
+        Arc<crate::startup_effect_readiness::EffectReadiness>,
+        crate::startup_default_tail::EarlyImUse,
+    )>,
     pub(crate) clear_configurations: Option<StartupClearConfigurations>,
     pub(crate) camera_preparation: Option<StartupCamera>,
     pub(crate) text: Option<StartupText>,
@@ -94,11 +100,29 @@ pub(crate) struct StartupFrameConstants {
     pub(crate) regular_context: Option<startup_regular_context_constants::RegularContextConstants>,
 }
 
+#[derive(Clone)]
 pub(crate) struct StartupFrameRoots {
-    // Keep the actual backing owner alive for the lifetime of these bindings.
-    pub(crate) _owner: Arc<PostDefaultRoots>,
-    pub(crate) bindings: [(PostDefaultRoot, SemanticId, Option<vk::DescriptorBufferInfo>); 3],
+    pub(crate) owner: Arc<PostDefaultRoots>,
+    pub(crate) semantics: [(PostDefaultRoot, SemanticId); 3],
     pub(crate) serial: u32,
+    pub(crate) generation: sv_frame::FrameGeneration,
+}
+
+impl StartupFrameRoots {
+    pub(crate) fn read_slot(
+        &self,
+        slot: u16,
+        generation: sv_frame::FrameGeneration,
+    ) -> anyhow::Result<Option<crate::startup_reader_draws::BufferSlice>> {
+        anyhow::ensure!(self.generation == generation, "rotating root read crossed frame generations");
+        let Some((root, _)) = self.semantics.iter().find(|(_, id)| id.value() >> 2 == slot) else {
+            return Ok(None);
+        };
+        let binding = self.owner.binding(*root, self.serial)?
+            .ok_or_else(|| anyhow::anyhow!("{root:?} rotating root has no writer receipt for lane {} (serial {})",
+                self.serial & 1, self.serial))?;
+        Ok(Some(binding.into_buffer_slice()))
+    }
 }
 
 pub(crate) struct StartupCamera {

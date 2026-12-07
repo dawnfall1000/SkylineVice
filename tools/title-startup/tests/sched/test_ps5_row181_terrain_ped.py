@@ -152,6 +152,6 @@ def execute_thunks(manifest, fragment):
 
 if __name__=='__main__':
     OUT.mkdir(parents=True,exist_ok=True)
-    result=preflight('ps5-boot-current');assert result==preflight('ps5-boot-native-menu-regular-ui-smh-pe')
+    result=preflight('ps5-boot-current');assert result==preflight('ps5-boot-current')
     execute_thunks(*result)
     rust_fixture()

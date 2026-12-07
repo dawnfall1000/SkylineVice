@@ -2,10 +2,7 @@
 
 use anyhow::{Context, Result, ensure};
 use ash::{Device, Instance, vk};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PostDefaultRoot {
@@ -37,21 +34,62 @@ impl PostDefaultRoot {
     }
 }
 
-/// Retain in the native renderer and in every recording/submission that
-/// references a backing until cancellation or GPU completion.
-pub(crate) struct PostDefaultRoots {
-    first: [Backing; 2],
-    second: [Backing; 2],
-    third: [Backing; 2],
+// Only the title's selected serial chooses a lane. The native command bank
+// and the swapchain have independent rotations.
+fn root_lane(engine_serial: u32) -> usize {
+    (engine_serial & 1) as usize
 }
 
-/// A selected, CPU-initialized byte range. The translated shader consumer owns
-/// the descriptor type, binding and synchronization.
-pub(crate) struct PostDefaultRootBinding<'a> {
-    pub info: vk::DescriptorBufferInfo,
-    pub layout: PostDefaultRootLayout,
-    pub slot: usize,
-    _owner: &'a PostDefaultRoots,
+/// The slot lock serializes read issuance against writes. GPU users retain the
+/// exact backing via the recording's native fence lease, not the whole ring.
+struct RootSlot<T> {
+    backing: Arc<T>,
+    ready: bool,
+}
+
+impl<T> RootSlot<T> {
+    fn new(backing: T) -> Self {
+        Self { backing: Arc::new(backing), ready: false }
+    }
+
+    fn read(&self) -> Option<Arc<T>> {
+        self.ready.then(|| Arc::clone(&self.backing))
+    }
+
+    fn write(&mut self, update: impl FnOnce(&mut T) -> Result<()>) -> Result<()> {
+        let backing = Arc::get_mut(&mut self.backing)
+            .context("frame root lane still has a recording/submission reader")?;
+        self.ready = false;
+        update(backing)?;
+        self.ready = true;
+        Ok(())
+    }
+}
+
+type BackingPair = [Mutex<RootSlot<Backing>>; 2];
+
+/// Keep the ring owner in the renderer; recordings retain individual reads.
+pub(crate) struct PostDefaultRoots {
+    first: BackingPair,
+    second: BackingPair,
+    third: BackingPair,
+}
+
+/// A selected CPU-initialized range and its precise lifetime token.
+pub(crate) struct PostDefaultRootBinding {
+    pub(crate) info: vk::DescriptorBufferInfo,
+    lease: Arc<Backing>,
+}
+
+impl PostDefaultRootBinding {
+    pub(crate) fn into_buffer_slice(self) -> crate::startup_reader_draws::BufferSlice {
+        crate::startup_reader_draws::BufferSlice {
+            buffer: self.info.buffer,
+            offset: self.info.offset,
+            range: self.info.range,
+            lease: self.lease,
+        }
+    }
 }
 
 impl PostDefaultRoots {
@@ -85,9 +123,10 @@ impl PostDefaultRoots {
             "renderer buffer range limits are too small for the cold default roots"
         );
 
-        let allocate_pair = |root: PostDefaultRoot| -> Result<[Backing; 2]> {
+        let allocate_pair = |root: PostDefaultRoot| -> Result<BackingPair> {
             let size = root.layout().byte_len() as u64;
-            let allocate = || unsafe { Backing::allocate(device, &memory, size, usage) };
+            let allocate = || unsafe { Backing::allocate(device, &memory, size, usage) }
+                .map(|backing| Mutex::new(RootSlot::new(backing)));
             Ok([allocate()?, allocate()?])
         };
         let owner = Self {
@@ -96,13 +135,14 @@ impl PostDefaultRoots {
                 .context("allocate second default root")?,
             third: allocate_pair(PostDefaultRoot::Third).context("allocate third default root")?,
         };
-        for backing in &owner.second {
-            unsafe { backing.write(&[0; 0x140]) }.context("initialize second default root")?;
+        for serial in 0..2 {
+            owner.write_full(PostDefaultRoot::Second, serial, &[0; 0x140])
+                .context("initialize second default root")?;
         }
         Ok(Arc::new(owner))
     }
 
-    fn backing(&self, root: PostDefaultRoot, slot: usize) -> &Backing {
+    fn backing(&self, root: PostDefaultRoot, slot: usize) -> &Mutex<RootSlot<Backing>> {
         let pair = match root {
             PostDefaultRoot::First => &self.first,
             PostDefaultRoot::Second => &self.second,
@@ -111,49 +151,38 @@ impl PostDefaultRoots {
         &pair[slot]
     }
 
-    /// The serial belongs to the engine caller. A freshly allocated first or
-    /// third backing remains unavailable until its CPU producer writes it.
+    /// A selected backing remains absent until the actual CPU producer has
+    /// finished that lane. Do not recover pending bytes from the other lane.
     pub(crate) fn binding(
         &self,
         root: PostDefaultRoot,
         engine_serial: u32,
-    ) -> Option<PostDefaultRootBinding<'_>> {
-        let slot = (engine_serial % 2) as usize;
-        let backing = self.backing(root, slot);
-        backing.initialized.load(Ordering::Acquire).then(|| {
-            let layout = root.layout();
-            PostDefaultRootBinding {
-                info: vk::DescriptorBufferInfo::default()
-                    .buffer(backing.handle)
-                    .offset(0)
-                    .range(layout.byte_len() as u64),
-                layout,
-                slot,
-                _owner: self,
-            }
-        })
+    ) -> Result<Option<PostDefaultRootBinding>> {
+        let slot = self.backing(root, root_lane(engine_serial)).lock()
+            .ok().context("frame root lane lock poisoned")?;
+        Ok(slot.read().map(|lease| PostDefaultRootBinding {
+            info: vk::DescriptorBufferInfo::default()
+                .buffer(lease.handle)
+                .offset(0)
+                .range(root.layout().byte_len() as u64),
+            lease,
+        }))
     }
 
-    /// Publish an entire CPU-produced range for the selected backing.
-    ///
-    /// # Safety
-    /// The caller must exclusively own the backing for this update. Wait for
-    /// all previous users of the slot to retire and order the host write before
-    /// the next GPU consumer. Serial parity alone cannot establish retirement.
-    pub(crate) unsafe fn write_full(
+    /// Publish an entire engine-produced payload. A rejected update never
+    /// changes readiness, and a failed map/flush never exposes partial bytes.
+    /// Call only after the actual root writer is quiescent and its range is
+    /// proven; serial alone is not a GPU retirement receipt.
+    pub(crate) fn write_full(
         &self,
         root: PostDefaultRoot,
         engine_serial: u32,
         bytes: &[u8],
     ) -> Result<()> {
-        ensure!(
-            bytes.len() == root.layout().byte_len(),
-            "default root update has the wrong byte length"
-        );
-        unsafe {
-            self.backing(root, (engine_serial % 2) as usize)
-                .write(bytes)
-        }
+        ensure!(bytes.len() == root.layout().byte_len(), "default root update has the wrong byte length");
+        self.backing(root, root_lane(engine_serial)).lock()
+            .ok().context("frame root lane lock poisoned")?
+            .write(|backing| unsafe { backing.write(bytes) })
     }
 }
 
@@ -162,7 +191,6 @@ struct Backing {
     handle: vk::Buffer,
     memory: vk::DeviceMemory,
     coherent: bool,
-    initialized: AtomicBool,
 }
 
 impl Backing {
@@ -184,7 +212,6 @@ impl Backing {
             handle,
             memory: vk::DeviceMemory::null(),
             coherent: false,
-            initialized: AtomicBool::new(false),
         };
         let requirements = unsafe { device.get_buffer_memory_requirements(handle) };
         let (index, memory_type) = memory.memory_types[..memory.memory_type_count as usize]
@@ -221,8 +248,7 @@ impl Backing {
         Ok(backing)
     }
 
-    unsafe fn write(&self, bytes: &[u8]) -> Result<()> {
-        self.initialized.store(false, Ordering::Release);
+    unsafe fn write(&mut self, bytes: &[u8]) -> Result<()> {
         let pointer = unsafe {
             self.device
                 .map_memory(self.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
@@ -240,9 +266,7 @@ impl Backing {
             }
         };
         unsafe { self.device.unmap_memory(self.memory) };
-        result.context("flush default root memory")?;
-        self.initialized.store(true, Ordering::Release);
-        Ok(())
+        result.context("flush default root memory")
     }
 }
 
@@ -252,5 +276,85 @@ impl Drop for Backing {
             self.device.destroy_buffer(self.handle, None);
             self.device.free_memory(self.memory, None);
         }
+    }
+}
+
+#[cfg(test)]
+mod rotating_root_lifetime {
+    use super::*;
+
+    #[test]
+    fn rotating_root_lifetime_writes_selected_lane_only() {
+        let mut ring = [RootSlot::new([0_u8; 4]), RootSlot::new([0_u8; 4])];
+        let odd = root_lane(u32::MAX);
+        assert_eq!(odd, 1);
+        assert_eq!(root_lane(0), 0);
+        assert!(ring[0].read().is_none());
+        assert!(ring[1].read().is_none());
+        ring[odd]
+            .write(|dst| {
+                *dst = [7; 4];
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(*ring[1].read().unwrap(), [7; 4]);
+        assert!(ring[0].read().is_none());
+        ring[0]
+            .write(|dst| {
+                *dst = [3; 4];
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(*ring[0].read().unwrap(), [3; 4]);
+        assert_eq!(*ring[1].read().unwrap(), [7; 4]);
+    }
+
+    #[test]
+    fn rotating_root_lifetime_retains_exact_backing_past_recording_drop() {
+        let mut slot = RootSlot::new([0_u8; 4]);
+        slot.write(|dst| {
+            *dst = [4; 4];
+            Ok(())
+        })
+        .unwrap();
+        let recorded = slot.read().unwrap();
+        let pending_fence = Arc::clone(&recorded);
+        drop(recorded);
+        assert!(
+            slot.write(|_| panic!("a leased slot cannot enter its CPU writer"))
+                .is_err()
+        );
+        assert_eq!(*pending_fence, [4; 4]);
+        drop(pending_fence);
+        slot.write(|dst| {
+            *dst = [9; 4];
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(*slot.read().unwrap(), [9; 4]);
+    }
+
+    #[test]
+    fn rotating_root_lifetime_failed_write_never_publishes_partial_data() {
+        let mut slot = RootSlot::new([0_u8; 4]);
+        slot.write(|dst| {
+            *dst = [4; 4];
+            Ok(())
+        })
+        .unwrap();
+        assert!(
+            slot.write(|dst| {
+                dst[0] = 9;
+                anyhow::bail!("flush failed")
+            })
+            .is_err()
+        );
+        assert!(slot.read().is_none());
+        slot.write(|dst| {
+            *dst = [7; 4];
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(*slot.read().unwrap(), [7; 4]);
     }
 }

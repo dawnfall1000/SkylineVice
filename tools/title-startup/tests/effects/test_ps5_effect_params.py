@@ -3,15 +3,16 @@
     py -3.12 tools/title-startup/tests/effects/test_ps5_effect_params.py [--attach] [--cargo] [--diff]
 
 * preflight: the two planner merge-point windows and anchors in the ELF, the baseline PE and
-  the integrated r10 PE; damaged edge bytes are rejected atomically.
+  the staged r21 integration PE; damaged edge bytes are rejected atomically.
 * proof: Capstone re-derives (ELF only) that the wrapper constructor ``03949320`` reads
   ``effect+0`` as a header (``+0/+1`` counts, ``+6`` extent, ``+0x18/+0x20/+0x50`` arrays), that
   the stock FXDB completion stores ``[effect] = 0851FE00(new 0x70, effect)`` right after
   ``0851E830`` and that ``0851FE00`` reads only ``+C88/+C70/+CFA/+CFD`` plus the semantic
   registry ``0299ADE0``; the two inline planner probes are re-derived.
-* x64 fixture: each emitted thunk runs in-process: a stock probe hit and a not-ready FXDB replay
+* x64 fixture: the planner probes run in-process: a stock probe hit and a not-ready FXDB replay
   the stock store; an owner object replaces the stored register with every other register
-  intact; zero replays the stock null.
+  intact; zero replays the planner stock null. The distinct ready-zero water trap branches
+  are checked without execution by ``tools/census/r48_o2_water_bytes.py``.
 * --diff: differential against the *stock* builder. The ELF bytes of ``0851FE00`` are executed
   under Unicorn (allocator, memcpy and ``0299ADE0`` hooked) on the real inputs of every effect
   of the mounted FXDB (the Rust test dumps them) and compared byte for byte with the Rust layout.
@@ -55,7 +56,7 @@ SRC = ROOT / 'crates/skylinevice-arena-host/src/effects/startup_effect_params.rs
 ELF = INPUT_ROOT / '_decomp/ps5-retail/eboot.elf'
 IMAGES = [('_decomp/ps5-retail/eboot.elf', True),
           ('target/ps5-boot-current/retail.exe', False),
-          ('target/wk-integ-r10/retail.exe', False)]  # read-only comparison
+          ('target/wk-integ-r21/retail.exe', False)]  # read-only comparison
 
 
 def _elf(va, n):
@@ -73,6 +74,15 @@ def preflight():
         assert full.is_file(), path
         got = dict(zip(expected, observations(full, is_elf, [(va, len(b)) for va, b in expected.items()]),
                        strict=True))
+        if 'wk-integ-' in path:
+            # The staged integration PE already carries this owner: every differing window must be
+            # exactly the installed `jmp rel32` + 2 nops over a probe site, never anything else.
+            probe_rva = {_pe(p[0]) - 0x10000 for p in PROBES}
+            for va, want in expected.items():
+                if got[va] != want:
+                    assert got[va][0] == 0xE9 and got[va][5:7] == b'\x90\x90' and len(got[va]) == len(want) \
+                        and va in probe_rva, (path, hex(va), got[va].hex())
+                    got[va] = want  # installed form accepted; compare the rest as stock
         assert got == expected, (path, [hex(v) for v in expected if got[v] != expected[v]])
         scene, patches = bytearray(), []
         _install(lambda rva, n: got[rva - 0x10000][:n], scene, patches)
@@ -135,6 +145,22 @@ def proof():
     assert p[0x0637E351] == 'cmp edi, 0xa0062d75' and p[0x0637E3D1] == 'cmp edi, 0xcf1931ca'
     assert p[0x0637E459] == 'movzx ebx, word ptr [r14 + 0xcf8]'          # unconditional trailmap+CF8 read
     assert 0x0637E332 + 6 + 0x8073CC8 == 0x0E3F2000
+    # r45-l1 inline probes: water simulation init and shot trajectory (same E3F2000 set).
+    w = text(0x041CC999, 0xA0)
+    assert w[0x041CC9B9] == 'cmp r8d, 0xf26c5b5a' and w[0x041CCA19] == 'xor edx, edx'
+    assert w[0x041CCA1B] == 'mov qword ptr [rip + 0x6faabd6], rdx'
+    assert w[0x041CCA24] == 'movzx ecx, word ptr [rdx + 0xcf8]'           # unconditional +CF8 read
+    assert text(0x041CDC0E, 0x10)[0x041CDC17] == 'jmp 0x41cca1b'            # hit merge
+    m = text(0x041CD043, 0x94)
+    assert m[0x041CD062] == 'cmp edi, 0x9be32e94' and m[0x041CD0C7] == 'xor ecx, ecx'
+    assert m[0x041CD0C9] == 'mov qword ptr [r13 + 0x446980], rcx'
+    assert m[0x041CD0D0] == 'movzx edx, word ptr [rcx + 0xcf8]'
+    t = text(0x03C63306, 0x92)
+    assert t[0x03C63329] == 'cmp edi, 0x671a1765' and t[0x03C63388] == 'xor ecx, ecx'
+    assert t[0x03C6338A] == 'mov qword ptr [rip + 0x98b837f], rcx'
+    assert t[0x03C63391] == 'movzx eax, word ptr [rcx + 0xcf8]'
+    assert 0x041CC999 + 6 + 0xA225661 == 0x0E3F2000 and 0x041CD043 + 6 + 0xA224FB7 == 0x0E3F2000
+    assert 0x03C63306 + 6 + 0xA78ECF4 == 0x0E3F2000
     print('proof: wrapper header reads, FXDB completion store, builder inputs, deserializer layout and the '
           'two inline probes verified from the ELF')
 
@@ -157,7 +183,7 @@ def fixture():
     installed = {va: bytes.fromhex(h) for va, h in WINDOWS}
     install_effect_params(scene, scene_rva, lambda name: iat_rva, lambda *p: patches.append(p),
                           lambda rva, n: installed[rva - 0x10000][:n])
-    assert len(patches) == 2
+    assert len(patches) == len(PROBES)
     emit(scene_rva, scene)
     emit(iat_rva, struct.pack('<Q', image + mock_rva), 0x04)
     emit(cell_rva, b'\0' * 256, 0x04)
@@ -170,7 +196,7 @@ def fixture():
     for va in cells:
         emit(_pe(va) & ~0xFFF, b'\0' * 0x1000, 0x04)
     pad = {}
-    for (site, stock, which, test, _), patch in zip(PROBES, patches):
+    for (site, stock, which, test, *_), patch in zip(PROBES, patches):
         assert patch[0] == _pe(site) and len(bytes.fromhex(stock)) == 7
         # Detour jump + the continuation `ret`: the stock code after the store returns to the driver.
         emit(_pe(site), b'\xe9' + struct.pack('<i', patch[2] - patch[0] - 5) + b'\x90\x90' + b'\xc3')

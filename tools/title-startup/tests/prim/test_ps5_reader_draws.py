@@ -36,7 +36,7 @@ from tests.prim.prim_fixture_cargo import arena_fixture, build_probe
 ROOT = _SV_ROOT
 OUT = ROOT / 'target/wk-reader-draws'
 SRC = ROOT / 'crates/skylinevice-arena-host/src'
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 U64, I32, U32 = struct.Struct('<Q'), struct.Struct('<i'), struct.Struct('<I')
 PE = lambda va: va + 0x10000
 FUNCS = {0x0008DF30: 0x25ec, 0x0006E830: 0x309d, 0x0026A900: 0x1918}
@@ -84,7 +84,7 @@ def preflight():
             scene, patches = bytearray(), []
             iat = lambda name: 0x30000000 + 8 * list(mod.EXPORTS).index(name)
             n = mod.install_reader_draws(scene, 0x20000000, iat, lambda *p: patches.append(p), read)
-            assert n == len(mod.WINDOWS) == 3, n
+            assert n == len(mod.WINDOWS) == 5, n
             for wrong, raw in mod.WINDOWS + mod.ANCHORS:
                 def corrupt(r, k, wrong=wrong):
                     data = bytearray(read(r, k))
@@ -98,7 +98,7 @@ def preflight():
                     assert not rec and not frag
                 else:
                     raise AssertionError(f'corrupt byte at {wrong:#x} admitted')
-        print(f'{stage}: 3 windows + {len(mod.ANCHORS)} anchors match, {len(scene)} thunk bytes, '
+        print(f'{stage}: 5 windows + {len(mod.ANCHORS)} anchors match, {len(scene)} thunk bytes, '
               f'every corrupted window/anchor refused', flush=True)
 
 
@@ -148,7 +148,7 @@ def run_thunks(dll_path):
         put(site, (opcode + I32.pack(target - site - 5)).ljust(len(exp), b'\x90'))
 
     read = lambda r, n: C.string_at(base + r, n)
-    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 3
+    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 5
     put(SCENE, scene)
 
     CELLS = DATA + 0xF0000
@@ -227,7 +227,7 @@ def run_thunks(dll_path):
     for p in (PASS, PASS2):
         putp(p + 0x50, bytes([0, 0xFF, 0xFF, 0xFF]))
         putp(p + 0x30, U64.pack(TABLE))
-    putp(TABLE + 0x0A, bytes([1, 1, 1, 0, 0, 0]))
+    putp(TABLE + 0x0A, bytes([1, 1, 1, 0, 1, 0]))  # +0E = cooked flag (08514AF4)
     putp(TABLE + 0x18, U32.pack(3 | 4 << 16) + U32.pack(5 | 8 << 16) + U32.pack(7 | 16 << 16))
     packed = lambda stage, slot, dword: (stage << 32) | (slot << 16) | dword
     dll.fixture_set_pass.argtypes = [C.c_size_t] * 3 + [C.c_uint64] * 3

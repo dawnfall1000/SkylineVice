@@ -46,6 +46,25 @@ unsafe fn guest<T: Copy>(image: usize, elf: usize) -> T {
     unsafe { ((image + SHIFT + elf) as *const T).read_unaligned() }
 }
 
+/// A stock owner exists when the effect cell is set or the recipe cell holds
+/// something other than a native configuration record. The native warmup hands
+/// the stock publication at `0643DBBB` a native record (interned by the shared
+/// `0252DC90` owners), so that cell is ours once it holds one.
+unsafe fn stock_terrain_cells(image: usize) -> bool {
+    unsafe {
+        guest::<usize>(image, TERRAIN_EFFECT_CELL) != 0
+            || (guest::<usize>(image, TERRAIN_RECIPE_CELL) != 0
+                && !native_recipe_record(image))
+    }
+}
+
+unsafe fn native_recipe_record(image: usize) -> bool {
+    let record = unsafe { guest::<usize>(image, TERRAIN_RECIPE_CELL) };
+    record != 0
+        && crate::startup_output::startup_row180_effect_hooks::configuration_inputs(image, record)
+            .is_some()
+}
+
 // 039490C1..0394917A uses open addressing on this exact key. A stock
 // hit must use the original lookup, including its null-payload assertion.
 unsafe fn stock_has_terrain_effect(image: usize) -> Result<bool> {
@@ -90,9 +109,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_terrain_lookup(
             "terrain effect lookup inputs changed"
         );
         let stock = unsafe {
-            guest::<usize>(image, TERRAIN_EFFECT_CELL) != 0
-                || guest::<usize>(image, TERRAIN_RECIPE_CELL) != 0
-                || stock_has_terrain_effect(image)?
+            stock_terrain_cells(image) || stock_has_terrain_effect(image)?
         };
         let full = if stock { None } else { full_effects().ok() };
         let mut owners = TERRAIN_EFFECTS
@@ -167,6 +184,57 @@ pub extern "sysv64" fn skylinevice_row181_rest_terrain_selectors(image: usize) -
     })
 }
 
+/// Stock-shaped native terrain effect object (`+C60` zeroed compute shells,
+/// `+C68` technique words, `+C70` pass rows, `+C78` typed pass handles, `+CF8`
+/// counts) for the reads of cell `0C36C290` that the native owner leaves null:
+/// `0354A58A/A982/AC29/BCC8/BD02`, `06445F7E` and the warmup's `0643DB84`.
+/// Returns 0 = no native terrain owner (stock replay), 1 = owner present but
+/// the object cannot be described (focused stop), else the object address.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row181_rest_terrain_object(image: usize) -> usize {
+    let owned = TERRAIN_EFFECTS
+        .lock()
+        .map(|owners| owners.contains_key(&image))
+        .unwrap_or(false);
+    if !owned {
+        return 0;
+    }
+    match crate::startup_output::startup_row180_effect_hooks::retain_effect_stubbed(
+        image,
+        TERRAIN_EFFECT,
+    ) {
+        Ok(object) if object > 1 => object,
+        Ok(_) => 1,
+        Err(error) => {
+            eprintln!("[arena] row 181 rest: native terrain effect object refused: {error:#}");
+            1
+        }
+    }
+}
+
+/// Reader of the recipe cell `0C36C2B0` (`0354BD12`). 0 = stock replay (no native
+/// owner, or the cell holds the native record the stock publication stored);
+/// 2 = native owner but the cell holds no native configuration record, which
+/// stock would read as null and fault.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_row181_rest_terrain_record(image: usize) -> u32 {
+    report(|| {
+        let owned = TERRAIN_EFFECTS
+            .lock()
+            .ok()
+            .context("terrain effect lock poisoned")?
+            .contains_key(&image);
+        if !owned {
+            return Ok(0);
+        }
+        ensure!(
+            unsafe { native_recipe_record(image) },
+            "terrain recipe cell holds no native configuration record (warmup interner refused or not run)"
+        );
+        Ok(0)
+    })
+}
+
 fn terrain_recipe(pass: &PassReadiness, selector: u8, desc: [u8; 32]) -> Result<TerrainWarmup> {
     // 0252EB20 takes the default depth-id cell for +1F == 0. Stock
     // also supplies it in +12. +16 is written after the cut; the other
@@ -208,10 +276,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_terrain_warmup(
             return Ok(0);
         };
         ensure!(
-            unsafe {
-                guest::<usize>(image, TERRAIN_EFFECT_CELL) == 0
-                    && guest::<usize>(image, TERRAIN_RECIPE_CELL) == 0
-            },
+            unsafe { !stock_terrain_cells(image) },
             "terrain warmup overlaps stock owner"
         );
         let selector = unsafe { guest::<u8>(image, TERRAIN_SELECTORS) };
@@ -310,6 +375,10 @@ const GRID_CALLER: usize = 0x0643_d87d;
 struct Grid {
     shell: usize,
     roots: [Arc<OwnedBuffer>; 3],
+    /// Persistent coherent host mapping of each root (the `+18h` CPU pointer of its engine record).
+    hosts: [usize; 3],
+    /// Engine root records published into `[shell+8*i]` (r51-s1, `startup_row181_grid_roots.rs`).
+    records: Option<[usize; 3]>,
     aliases: Option<[GridRange; 3]>,
 }
 
@@ -328,14 +397,38 @@ impl GridRange {
 
 static GRIDS: Mutex<BTreeMap<usize, Grid>> = Mutex::new(BTreeMap::new());
 
+/// Ring snapshot for the `0354B085` readback gate. `busy` counts clones beyond the owner's own
+/// (`roots` + published `aliases`): a recording retains a `GridRange` until its frame retires.
+pub(crate) fn grid_ring(image: usize) -> Result<Option<crate::startup_row181_grid_roots::GridRing>> {
+    let state = GRIDS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("grid lock poisoned"))?;
+    Ok(state.get(&image).map(|owner| {
+        let baseline = 1 + usize::from(owner.aliases.is_some());
+        crate::startup_row181_grid_roots::GridRing {
+            shell: owner.shell,
+            hosts: owner.hosts,
+            records: owner.records,
+            busy: owner.roots.each_ref().map(|root| Arc::strong_count(root) > baseline),
+        }
+    }))
+}
+
 pub(crate) fn terrain_grid_ranges(image: usize, shell: usize) -> Result<Option<[GridRange; 3]>> {
     let state = GRIDS
         .lock()
         .map_err(|_| anyhow::anyhow!("grid lock poisoned"))?;
-    Ok(state
-        .get(&image)
-        .filter(|owner| owner.shell == shell)
-        .and_then(|owner| owner.aliases.clone()))
+    let Some(owner) = state.get(&image) else {
+        return Ok(None);
+    };
+    // Once native owns the roots, the CPU shell has console-null slots.
+    // Neither a changed shell nor an unpublished alias bank may replay stock.
+    ensure!(owner.shell == shell, "terrain grid live shell changed");
+    ensure!(
+        owner.aliases.is_some(),
+        "terrain grid aliases not published"
+    );
+    Ok(owner.aliases.clone())
 }
 
 /// At 025D33DE (after stock cleanup/TLS init) or 025D34E9 (valid TLS alias arm).
@@ -382,6 +475,11 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
             grid.aliases = Some(grid.roots.each_ref().map(|root| GridRange {
                 buffer: root.clone(),
             }));
+            // r51-s1: engine-shaped root records over the native mappings, so the per-frame stock
+            // readback lock `0354B085 -> 0133CA50 -> 0133D230` and teardown `053B9DD0` run unchanged.
+            grid.records = Some(unsafe {
+                crate::startup_row181_grid_roots::publish_roots(image, shell, grid.hosts)?
+            });
             return Ok(1);
         }
         ensure!(
@@ -410,32 +508,24 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
         );
         // The title clears this actual seed global immediately before construction.
         let seed = unsafe { std::slice::from_raw_parts(source as *const u8, GRID_BYTES) };
+        // Each slot is GPU-written (0354AE19) and CPU-read back (0354B0BE): host-visible, persistently
+        // mapped and coherent so the engine record's `+18h` pointer stays valid for the shell's lifetime.
         let roots = with_startup_device(|instance, physical, device| {
-            Ok([
-                Arc::new(initialized_buffer(
+            let slot = || -> Result<(Arc<OwnedBuffer>, usize)> {
+                let mut buffer = initialized_buffer(
                     instance,
                     physical,
                     device,
                     seed,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
-                )?),
-                Arc::new(initialized_buffer(
-                    instance,
-                    physical,
-                    device,
-                    seed,
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                )?),
-                Arc::new(initialized_buffer(
-                    instance,
-                    physical,
-                    device,
-                    seed,
-                    vk::BufferUsageFlags::STORAGE_BUFFER,
-                )?),
-            ])
+                )?;
+                let host = unsafe { buffer.map_coherent()? } as usize;
+                Ok((Arc::new(buffer), host))
+            };
+            let (a, b, c) = (slot()?, slot()?, slot()?);
+            Ok(([a.0, b.0, c.0], [a.1, b.1, c.1]))
         });
-        let roots = match roots {
+        let (roots, hosts) = match roots {
             Ok(roots) => roots,
             Err(err) => {
                 eprintln!("[arena] row 181 terrain grid allocation: {err:#}");
@@ -447,6 +537,8 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
             Grid {
                 shell,
                 roots,
+                hosts,
+                records: None,
                 aliases: None,
             },
         );
@@ -900,8 +992,16 @@ pub(crate) struct PagedImage {
     _lease: Arc<tex::NativeImage>,
 }
 
-#[allow(dead_code)]
-pub(crate) fn terrain_paged_image(image: usize) -> Result<Option<PagedImage>> {
+/// The clear dispatch needs only the live native backing. Its storage views
+/// are created and retained by the dispatch, not taken from the guest vector.
+pub(crate) struct PagedBacking {
+    pub(crate) image: vk::Image,
+    pub(crate) side: u32,
+    pub(crate) mips: u32,
+    lease: Arc<tex::NativeImage>,
+}
+
+fn paged_backing(image: usize) -> Result<Option<(usize, PagedBacking)>> {
     let owner = unsafe { guest::<usize>(image, PAGED_OWNER_CELL) };
     if owner == 0 {
         return Ok(None);
@@ -922,29 +1022,53 @@ pub(crate) fn terrain_paged_image(image: usize) -> Result<Option<PagedImage>> {
             && u32::from(d.h) == side
             && u32::from(d.mips) == mips
             && mips != 0
-            && native.image.mips == mips,
-        "terrain paged image shape does not match its bookkeeping cells"
+            && native.image.mips == mips
+            && native.image.format == vk::Format::R16_UINT
+            && native.image.usage.contains(vk::ImageUsageFlags::STORAGE),
+        "terrain paged image shape or storage usage does not match its bookkeeping cells"
     );
+    Ok(Some((owner, PagedBacking {
+        image: native.image.image,
+        side,
+        mips,
+        lease: native.image.clone(),
+    })))
+}
+
+pub(crate) fn terrain_paged_backing(image: usize) -> Result<Option<PagedBacking>> {
+    Ok(paged_backing(image)?.map(|(_, backing)| backing))
+}
+
+pub(crate) fn terrain_paged_image(image: usize) -> Result<Option<PagedImage>> {
+    let Some((owner, backing)) = paged_backing(image)? else {
+        return Ok(None);
+    };
     // 03DEB6D2..B739: [owner+48] holds one record per mip (index = mip * stride).
     let vector = unsafe { ((owner + 0x48) as *const usize).read_unaligned() };
     let mut mip_views = Vec::new();
     if vector != 0 {
-        for mip in 0..mips as usize {
-            let record = unsafe { ((vector + 8 * mip) as *const usize).read_unaligned() };
-            let (_, view, _, range) = tex::resolve_view(image, record).context("paged mip view is not native")?;
+        let kind = unsafe { ((owner + 0x76) as *const u8).read() };
+        let count = unsafe { ((owner + 0x74) as *const u16).read_unaligned() };
+        let stride = if kind == 3 { 1 } else { count / if kind == 2 { 6 } else { 1 } };
+        ensure!(stride != 0, "terrain paged image has a zero mip-view stride");
+        for mip in 0..backing.mips as usize {
+            let record = unsafe { ((vector + 8 * mip * usize::from(stride)) as *const usize).read_unaligned() };
+            let (_, view, root, range) = tex::resolve_view(image, record).context("paged mip view is not native")?;
             ensure!(
-                range.base_mip_level == mip as u32 && range.level_count == 1,
-                "paged mip view {mip} covers a different range"
+                Arc::ptr_eq(&root, &backing.lease)
+                    && range.base_mip_level == mip as u32 && range.level_count == 1
+                    && range.base_array_layer == 0 && range.layer_count == 1,
+                "paged mip view {mip} belongs to a different root or range"
             );
             mip_views.push(view);
         }
     }
     Ok(Some(PagedImage {
-        image: native.image.image,
-        side,
-        mips,
+        image: backing.image,
+        side: backing.side,
+        mips: backing.mips,
         mip_views,
-        _lease: native.image.clone(),
+        _lease: backing.lease,
     }))
 }
 
@@ -972,6 +1096,7 @@ pub(crate) struct AtlasLease {
     pub(crate) image: vk::Image,
     pub(crate) views: TransientViews,
     pub(crate) alias_view: Option<vk::ImageView>,
+    pub(crate) alias_record: Option<usize>,
     _root: Arc<dyn Send + Sync>,
 }
 #[allow(dead_code)]
@@ -982,6 +1107,7 @@ pub(crate) fn terrain_atlas(image: usize) -> Result<Option<AtlasLease>> {
         image: a.image,
         views: a.views,
         alias_view: a.alias.as_ref().map(|alias| alias.view),
+        alias_record: a.alias.as_ref().map(|alias| alias.record),
         _root: a.root.clone(),
     }))
 }

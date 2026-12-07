@@ -111,7 +111,7 @@ def install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
         (0x064B921F, "48833d990af40300"),  # live flags at the silhouette read
         (0x05BA8F92, "e8d969e0fc"),  # stock CPU helper before the lookup
         (0x05BA90D1, "48b80300000034000000"),  # first independent buffer inputs
-        (0x029A2514, "bf5cec20bc"),  # first stock context-table key
+        (0x029A2514, "bf5cec20bc668905f0859e09"),  # key, then final semantic AX store
     ):
         expected = bytes.fromhex(original)
         if read_bytes(rva, len(expected)) != expected:
@@ -156,10 +156,15 @@ def install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
         commit(site, original, thunk)
 
     for site, original, export, rejoin in _LOOKUPS:
-        # Silhouette's fourth selector is written by the original instruction
-        # at 0699CC77 after this jump.
-        dl = ("8a15", 0x0C17B5EB) if export == _SILHOUETTE else None
-        conditional_call(site, original, export, rejoin, dl)
+        live_out = None
+        if export == _SILHOUETTE:
+            # The original instruction at 0699CC77 publishes selector DL.
+            live_out = ("8a15", 0x0C17B5EB)
+        elif export == _PROCESSING:
+            # 02992519 still stores AX, the result of the skipped final
+            # class-1 semantic lookup. Reload it from the owner's PE cell.
+            live_out = ("668b05", 0x0C38AB10)
+        conditional_call(site, original, export, rejoin, live_out)
     conditional_call(*_WARMUP, _SILHOUETTE_WARMUP, 0x069AD06C, ("488b1d", 0x0A3F9FA8))
     conditional_call(*_SILHOUETTE_READ, _SILHOUETTE_NATIVE)
 

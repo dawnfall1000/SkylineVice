@@ -39,9 +39,13 @@
 //! served. Borrowed backing ownership (`shell+0x48 bit 2`) is unaffected: the existing-backing arm never
 //! reaches `01A1C240`, and a borrowed (non-texfamily) backing is not in the registry so it replays stock.
 //!
-//! Not covered (stay stock, listed in target/handoff-ui-texture.md): the converter arm (`v62`), the CPU
-//! RawImage + `vtable+0xB8` update arm (`08CF9840 -> 0026A900`), mip generation, compressed formats,
-//! the initial-data arm of `01A1AFD0`, and any `a4 > 1` multi-mip map (stock repeats subresource 0).
+//! The RawImage fallback uses `raw_update` after the engine has finished producing ImageData.
+//! Its native arm admits an initial full, single-plane upload in the proved byte-linear formats.
+//! Unsupported native converter/layout/ordered rewrite paths stop at the update, not inside AGC.
+//! Map-loop levels are taken from the stock loop, not the legacy descriptor's constant subresource zero.
+
+#[path = "startup_ui_raw_image.rs"]
+mod raw_update;
 
 use anyhow::{Result, ensure};
 use ash::vk;
@@ -67,9 +71,11 @@ const VT_TEXTURE: usize = 0x0A3E_5C50;
 const VT_TEXTURE_BUILD: usize = 0x0A3E_5D30;
 /// Return word of the failing-decode unmap call `01A1B8DC` (`xor esi,esi`).
 const RET_UNMAP_DISCARD: usize = 0x01A1_B8DF;
+const RET_UNMAP_PUBLISH: usize = 0x01A1_B7F5;
 
 // Saved-register frame written by the shared thunk prologue, qword indices.
 const F_RDI: usize = 4;
+const F_RSI: usize = 5;
 const F_STACK: usize = 27; // first stack slot; the return address is index 26
 
 unsafe fn rd<T: Copy>(p: usize) -> T {
@@ -143,9 +149,9 @@ fn target(nb: &NativeBacking, mip: u32, layer: u32, written: bool) -> ImageTarge
         // Never-written subresources hold nothing worth keeping; written ones were left sampled.
         old_layout: if written { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL } else { vk::ImageLayout::UNDEFINED },
         new_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-        // A rewrite must wait for every earlier use on this queue (execution dependency only).
+        // Order prior sampled reads and make earlier writes available before replacing pixels.
         before: if written {
-            AccessScope { stages: vk::PipelineStageFlags2::ALL_COMMANDS, access: vk::AccessFlags2::NONE }
+            AccessScope { stages: vk::PipelineStageFlags2::ALL_COMMANDS, access: vk::AccessFlags2::MEMORY_WRITE }
         } else {
             AccessScope::NONE
         },
@@ -168,7 +174,7 @@ fn reserve(arena: &UploadArena, bytes: usize, align: u64) -> Result<WriteLease> 
 }
 
 /// `01A1C5B2` (`call 0133D230`) inside `01A1C240`. `rdi` = map desc, `ctx` = RBX (the map context).
-fn map(image: usize, frame: *mut u64, ctx: usize) -> Result<u32> {
+fn map(image: usize, frame: *mut u64, ctx: usize, level: u32, extent: u64, base: u32) -> Result<u32> {
     unsafe {
         let desc = *frame.add(F_RDI) as usize;
         if ctx == 0 || desc == 0 || rd::<usize>(ctx) != g(image, VT_MAP_CTX) {
@@ -182,8 +188,17 @@ fn map(image: usize, frame: *mut u64, ctx: usize) -> Result<u32> {
         let Some(nb) = resolve_backing(image, backing) else { return Ok(STOCK) };
         let ni = &nb.image;
         // From here the stock map would have returned null (backing+0x18 is null): serve it or fail.
-        let sub = rd::<u32>(desc + 0x38);
-        let (mip, layer) = (sub % ni.mips.max(1), sub / ni.mips.max(1));
+        // The stock descriptor carries zero for every iteration. The actual engine request
+        // is the mapper's base and its loop level, and the plane dimensions use ctx+0x10.
+        let Some(mip) = base.checked_add(level).filter(|&m| m < ni.mips && m < 32) else {
+            eprintln!("ui_texture map {backing:#x}: level {base}+{level} outside image");
+            return Ok(FAIL);
+        };
+        let layer = 0;
+        if rd::<u32>(desc + 0x38) != 0 || base != rd::<u32>(ctx + 0x10) || ni.layers != 1 {
+            eprintln!("ui_texture map {backing:#x}: unexpected native plane layer or mip origin");
+            return Ok(FAIL);
+        }
         let reason = (|| {
             if !ni.usage.contains(vk::ImageUsageFlags::TRANSFER_DST) {
                 return Some("image lacks TRANSFER_DST");
@@ -208,10 +223,16 @@ fn map(image: usize, frame: *mut u64, ctx: usize) -> Result<u32> {
         let width = (ni.extent.width >> mip).max(1);
         let height = (ni.extent.height >> mip).max(1);
         let fmt = rd::<u32>(ctx + 24);
-        let row = bytes as u32 / height;
+        let Ok(slice_bytes) = u32::try_from(bytes) else {
+            eprintln!("ui_texture map {backing:#x}: staging slice exceeds the engine pitch field");
+            return Ok(FAIL);
+        };
+        let row = slice_bytes / height;
         // The engine sizes the plane itself (`01A1C240`: size = sub_8EDB780(fmt, w) * h); the staging
         // layout must be byte-identical or a decoder honouring that size would overrun / mis-stride.
-        if engine_row_bytes(fmt, width) != Some(row) || row as usize * height as usize != bytes {
+        if extent != (u64::from(width) | (u64::from(height) << 32))
+            || engine_row_bytes(fmt, width) != Some(row) || row as usize * height as usize != bytes
+        {
             eprintln!("ui_texture map {backing:#x}: engine plane layout (fmt {fmt:#x}) differs from tight {row}x{height}");
             return Ok(FAIL);
         }
@@ -219,7 +240,6 @@ fn map(image: usize, frame: *mut u64, ctx: usize) -> Result<u32> {
             s.pending.get(&ctx).is_some_and(|v| v.iter().any(|p| p.backing == backing && p.mip == mip && p.layer == layer))
         });
         if duplicate {
-            // `01A1C240` with a4 > 1 maps subresource 0 repeatedly; one staging slice cannot hold levels.
             eprintln!("ui_texture map {backing:#x}: repeated subresource {mip}/{layer} in one map cycle");
             return Ok(FAIL);
         }
@@ -242,7 +262,7 @@ fn map(image: usize, frame: *mut u64, ctx: usize) -> Result<u32> {
         wr::<u32>(desc + 24, rd::<u32>(backing + 8).wrapping_mul(rd::<u16>(backing + 12) as u32 & 0xFFF));
         wr::<usize>(desc, ptr);
         wr::<u32>(desc + 8, row);
-        wr::<u32>(desc + 12, row * rd::<u16>(backing + 58) as u32);
+        wr::<u32>(desc + 12, slice_bytes);
         with_state(|s| s.pending.entry(ctx).or_default().push(Pending { image, backing, native: nb, mip, layer, lease }));
         Ok(OK)
     }
@@ -250,27 +270,38 @@ fn map(image: usize, frame: *mut u64, ctx: usize) -> Result<u32> {
 
 /// Seal and submit the pending maps of `ctx`. The decoder has returned (single guest thread), so every
 /// staging byte is initialised.
-fn commit(ctx: usize, discard: bool) -> Result<Option<UploadPoint>> {
+fn commit(ctx: usize) -> Result<Option<UploadPoint>> {
     let items = with_state(|s| s.pending.remove(&ctx));
     let Some(items) = items else { return Ok(None) };
-    if discard {
-        return Ok(None); // leases drop here, returning the staging slices
-    }
+    submit_items(items, false).map(Some)
+}
+
+fn submit_items(items: Vec<Pending>, fresh_only: bool) -> Result<UploadPoint> {
     with_uploads(|q| {
         q.collect()?;
         let mut keys = Vec::new();
         let mut copies = Vec::new();
         for p in items {
+            ensure!(resolve_backing(p.image, p.backing).is_some_and(|live| live.generation == p.native.generation),
+                "native texture backing changed during decode");
             let handle = p.native.image.image;
-            let written = with_state(|s| {
-                s.layouts
-                    .get(&(p.image, p.backing))
-                    .filter(|l| l.generation == p.native.generation)
-                    .is_some_and(|l| l.written.get((p.layer * p.native.image.mips + p.mip) as usize).copied().unwrap_or(false))
+            let (written, previously_written, map_pending) = with_state(|s| {
+                let layout = s.layouts.get(&(p.image, p.backing))
+                    .filter(|l| l.generation == p.native.generation);
+                let written = layout.and_then(|l| l.written.get((p.layer * p.native.image.mips + p.mip) as usize))
+                    .copied().unwrap_or(false);
+                let map_pending = fresh_only && s.pending.values().flatten().any(|other|
+                    other.image == p.image && other.backing == p.backing && other.native.generation == p.native.generation);
+                (written, layout.is_some(), map_pending)
             });
             // An eager submission must not use a layout that only exists in a
-            // not-yet-submitted reader command buffer. Leave this rewrite gated.
-            if let Some(layout) = tracked_upload_layout(p.image, handle)? {
+            // not-yet-submitted reader command buffer. The RawImage arm accepts
+            // only a complete first upload, not any rewrite or pending map.
+            let tracked = tracked_upload_layout(p.image, handle)?;
+            if fresh_only {
+                ensure!(!previously_written && !map_pending && tracked.is_none(),
+                    "RawImage rewrite or concurrent CPU map needs an ordered upload");
+            } else if let Some(layout) = tracked {
                 ensure!(written && layout == vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
                     "ui_texture rewrite does not own the tracked sampled layout");
             }
@@ -296,23 +327,9 @@ fn commit(ctx: usize, discard: bool) -> Result<Option<UploadPoint>> {
             });
             publish_upload_layout(image, handle, complete.then_some(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL))
         };
-        match unsafe { q.submit(&mut copies) } {
-            Ok(point) => {
-                for key in keys { publish(key, point)?; }
-                Ok(Some(point))
-            }
-            Err(UploadError::Invalid(_)) => {
-                // Track even successful prefixes if a later separate submit fails.
-                let mut last = None;
-                for (key, copy) in keys.into_iter().zip(copies) {
-                    let point = unsafe { q.submit(&mut vec![copy]) }?;
-                    publish(key, point)?;
-                    last = Some(point);
-                }
-                Ok(last)
-            }
-            Err(e) => Err(e.into()),
-        }
+        let point = unsafe { q.submit(&mut copies) }?;
+        for key in keys { publish(key, point)?; }
+        Ok(point)
     })
 }
 
@@ -324,10 +341,14 @@ fn unmap(image: usize, frame: *mut u64) -> Result<u32> {
             return Ok(STOCK);
         }
         let ret = *frame.add(F_STACK - 1) as usize;
-        let discard = ret == g(image, RET_UNMAP_DISCARD);
-        if let Err(e) = commit(ctx, discard) {
-            // Stock unmap cannot fail; the texture simply stays at its previous contents.
-            eprintln!("ui_texture unmap: upload dropped: {e:#}");
+        let flag = *frame.add(F_RSI) as u32;
+        if ret == g(image, RET_UNMAP_DISCARD) && flag == 0 {
+            abort_map(ctx);
+        } else if ret == g(image, RET_UNMAP_PUBLISH) && flag == 1 {
+            commit(ctx)?;
+        } else {
+            abort_map(ctx);
+            anyhow::bail!("unverified unmap continuation {ret:#x} flag={flag}");
         }
         Ok(STOCK)
     }
@@ -431,7 +452,7 @@ fn guarded(which: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => {
             eprintln!("ui_texture {which}: {e:#}");
-            STOCK
+            3
         }
         Err(_) => 3,
     }
@@ -442,12 +463,26 @@ fn guarded(which: &str, f: impl FnOnce() -> Result<u32>) -> u32 {
 /// # Safety
 /// `image` is the mapped retail image, `frame` the saved-register frame, `ctx` the live map context.
 #[unsafe(no_mangle)]
-pub unsafe extern "sysv64" fn skylinevice_ui_texture_map(image: usize, frame: *mut u64, ctx: usize) -> u32 {
-    // An internal error replays stock; stock on a native backing is the null-pointer failure result.
-    guarded("map", || map(image, frame, ctx))
+pub unsafe extern "sysv64" fn skylinevice_ui_texture_map(
+    image: usize, frame: *mut u64, ctx: usize, level: u32, extent: u64, base: u32,
+) -> u32 {
+    guarded("map", || map(image, frame, ctx, level, extent, base))
 }
 
-/// Unmap entry `0050A590`. Always STOCK (the stock body replays after the native commit).
+fn abort_map(ctx: usize) {
+    // Drop after releasing the ledger lock. Lease drop takes the arena lock.
+    let unpublished = with_state(|s| s.pending.remove(&ctx));
+    drop(unpublished);
+}
+
+/// Shared false exit of 01A1C240. Stock did not expose a successful map, so
+/// release all staging slices from partially successful iterations.
+#[unsafe(no_mangle)]
+pub extern "sysv64" fn skylinevice_ui_texture_abort_map(ctx: usize) {
+    abort_map(ctx);
+}
+
+/// Unmap entry `0050A590`. Replay on success or discard; refuse other native completions.
 ///
 /// # Safety
 /// As for the map export.

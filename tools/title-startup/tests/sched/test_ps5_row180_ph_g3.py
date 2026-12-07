@@ -26,7 +26,7 @@ import installers.sched.attach_ps5_row180_ph_g3 as g3
 ROOT = _SV_ROOT
 ELF = ROOT / "_decomp/ps5-retail/eboot.elf"
 BASELINE = ROOT / "target/ps5-boot-current/retail.exe"
-PREVIOUS = ROOT / "target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe"
+PREVIOUS = ROOT / "target/ps5-boot-current/retail.exe"
 OUT = ROOT / "target/wk-ilt/g3"
 DEPS = ROOT / "target/arena-host/release/deps"
 

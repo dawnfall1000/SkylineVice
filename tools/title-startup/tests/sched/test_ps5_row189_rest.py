@@ -32,7 +32,7 @@ STOCK = ROOT / 'target/ps5-boot-current/retail.exe'
 def preflight():
     elf = (ROOT / '_decomp/ps5-retail/eboot.elf').read_bytes()
     result = None
-    for path in (STOCK, ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'):
+    for path in (STOCK, ROOT / 'target/ps5-boot-current/retail.exe'):
         pe = path.read_bytes()
         for read in readers(elf, pe):
             for site, want in edge._CHECKS:

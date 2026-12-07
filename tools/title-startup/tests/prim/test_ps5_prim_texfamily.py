@@ -2,6 +2,9 @@
 mapping against the real Rust owner, and created resources on the actual Vulkan device. No boot.
 
     py -3.12 test_ps5_prim_texfamily.py <eboot.elf> <baseline retail.exe> [staged retail.exe]
+
+Set SKYLINEVICE_TEXFAMILY_FIXTURE_DEPS to a Cargo release deps directory,
+or CARGO_TARGET_DIR to the target root used for the release build.
 """
 
 from pathlib import Path as _SV_Path
@@ -19,6 +22,8 @@ if str(_SV_START) not in _SV_sys.path:
 
 import ctypes as C
 from pathlib import Path
+import json
+import os
 import struct
 import subprocess
 import sys
@@ -30,10 +35,7 @@ from tests.prim.prim_fixture_cargo import build_code
 
 ROOT = _SV_ROOT
 SRC = ROOT / "crates/skylinevice-arena-host/src"
-OUT = ROOT / "target/wk-prim-texfamily"
-DEPS = ROOT / "target/arena-host/release/deps"
-ASH = DEPS / "libash-1a73d902eb6b27d5.rlib"
-ANYHOW = DEPS / "libanyhow-f75d33db06c286de.rlib"
+OUT = Path(os.environ.get("SKYLINEVICE_TEXFAMILY_FIXTURE_OUT", ROOT / "target/wk-prim-texfamily"))
 pe = lambda elf: elf + 0x10000
 SCENE, IAT, WORK = 0x10010000, 0x10020000, 0x10030000
 HEAD = "554889e54157"
@@ -50,6 +52,10 @@ def preflight(elf_path, images):
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
+        for e, w in edge.NORMALIZED_ANCHORS + edge.INITIAL_DATA_ANCHORS + edge.BORROWED_CFG_ANCHORS:
+            expected = bytes.fromhex(w)
+            assert read_elf(pe(e), len(expected)) == expected, hex(e)
+            assert read_pe(pe(e), len(expected)) == expected, (hex(e), image_path)
         # ph_g5 anchors the first eight bytes of 01BCBCD0; the hook must leave them stock
         assert read_pe(pe(0x01BCBCD0), 8) == bytes.fromhex("554889e541574156")
     scene, iats, patches = bytearray(), {}, {}
@@ -60,8 +66,9 @@ def preflight(elf_path, images):
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_prim_texfamily(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 17 and len(iats) == 2
-    print(f"17 windows (7 entry + 10 retire: 3 sized frees, 2F2630 entry, 5 inlined body copies, 01BCBABA release) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
+    assert len(patches) == 22 + len(edge.STATE_PROMOTIONS) and len(iats) == 2
+    assert any(p[0] == edge._pe(edge.STATE_PROMOTION_ENTRY[0]) for p in patches)
+    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -105,6 +112,15 @@ mod startup_prim_exports;
 use sv_prim::startup_prim_texfamily;
 use startup_prim_texfamily::*;
 use ash::vk;
+
+fn initial_upload(_: usize, target: &std::sync::Arc<NativeImage>, source: usize, len: usize) -> anyhow::Result<()> {
+    anyhow::ensure!(target.format == vk::Format::R16G16B16A16_SFLOAT && target.extent.height == 4 && len == 512);
+    let pixels = unsafe { std::slice::from_raw_parts(source as *const u8, len) };
+    anyhow::ensure!(pixels[0] == 0x37 && pixels[511] == 0xd1, "fixture upload refusal");
+    Ok(())
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn fixture_arm_initial_upload() { register_initial_upload(initial_upload); }
 
 static mut CURSOR: usize = 0;
 static mut LIMIT: usize = 0;
@@ -189,13 +205,82 @@ pub extern "system" fn fixture_is_token(p: usize) -> u32 { is_token(p) as u32 }
 pub extern "system" fn fixture_release_guard(base: usize, rec: usize, token: usize) -> u32 { release_guard(base, rec, token) as u32 }
 #[unsafe(no_mangle)]
 pub extern "system" fn fixture_retire(base: usize, backing: usize) -> u32 { unsafe { skylinevice_prim_texfamily_retire(base, backing) } }
+
+// CPU-only admission ABI fixture. No image, descriptor or Vulkan handle is fabricated.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn fixture_normalized_abi(image: usize, frame: *mut u64, selector: u32) -> u32 {
+    unsafe {
+        if selector != 7 || *frame.add(26) as usize != image + 0x0301_6321 ||
+            *frame.add(4) != 0x5511223344 || *frame.add(5) != 0x6611223344 || *frame.add(6) != 0x7711223344 {
+            return 2;
+        }
+        *frame.add(8) = 0x1234_5678_89AB_CDEF;
+        1
+    }
+}
 """
+
+
+def find_rlib(deps: Path, crate: str, features: set[str]) -> Path:
+    candidates = []
+    for rlib in deps.glob(f"lib{crate}-*.rlib"):
+        if not rlib.is_file():
+            continue
+        fingerprint = deps.parent / ".fingerprint" / rlib.stem[3:] / f"lib-{crate}.json"
+        try:
+            enabled = set(json.loads(json.loads(fingerprint.read_text(encoding="utf-8"))["features"]))
+        except FileNotFoundError:
+            enabled = None  # An explicitly supplied deps directory may have been copied alone.
+        if enabled is None or features <= enabled:
+            candidates.append((enabled is not None, rlib))
+    if not candidates or (len(candidates) > 1 and not any(known for known, _ in candidates)):
+        raise FileNotFoundError(
+            f"no unambiguous lib{crate}-*.rlib with features {sorted(features)} in {deps}"
+        )
+    # Prefer Cargo-confirmed features, then the newest build in this profile.
+    return max(candidates, key=lambda pair: (pair[0], pair[1].stat().st_mtime_ns, pair[1].name))[1]
+
+
+def fixture_rlibs() -> tuple[Path, Path, Path]:
+    override = os.environ.get("SKYLINEVICE_TEXFAMILY_FIXTURE_DEPS")
+    cargo_target = os.environ.get("CARGO_TARGET_DIR")
+    if override:
+        dirs = [Path(override)]
+    elif cargo_target:
+        dirs = [Path(cargo_target) / "release/deps"]
+    else:
+        targets = [ROOT / "target"]
+        try:
+            common = subprocess.check_output(
+                ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                cwd=ROOT, stderr=subprocess.DEVNULL, text=True,
+            ).strip()
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            pass  # The fixture can also run from an exported source tree.
+        else:
+            common_git = Path(common)
+            if common_git.name == ".git":
+                targets.append(common_git.parent / "target")
+        dirs = [target / layout for layout in ("wk-r21/release/deps", "release/deps", "arena-host/release/deps")
+                for target in targets]
+
+    errors = []
+    for deps in dict.fromkeys(path.resolve() for path in dirs):
+        try:
+            return deps, find_rlib(deps, "ash", {"loaded", "debug"}), find_rlib(deps, "anyhow", {"std"})
+        except FileNotFoundError as exc:
+            errors.append(str(exc))
+    raise FileNotFoundError(
+        "Build the arena host in release mode, then set SKYLINEVICE_TEXFAMILY_FIXTURE_DEPS "
+        "to its release/deps directory or CARGO_TARGET_DIR to its target root.\n"
+        + "\n".join(errors)
+    )
 
 
 def compile_fixture():
     return build_code(ROOT, OUT, 'texfamily_fixture', FIXTURE.replace('__EXPORTS__', (ROOT / 'crates/skylinevice-arena-host/src/abi/startup_prim_exports.rs').as_posix()))
 
-def execute(scene, iats, patches, dll_path):
+def execute(scene, iats, patches, dll_path, *, init_vulkan=True):
     dll = C.WinDLL(str(dll_path))
     dll.fixture_allocator.restype = C.c_size_t
     dll.fixture_set_heap.argtypes = [C.c_size_t, C.c_size_t]
@@ -212,7 +297,8 @@ def execute(scene, iats, patches, dll_path):
     bad = dll.fixture_pure()
     assert bad == 0, f"pure engine math mismatches: {bad:#x}"
     print("pure engine math (root bits, view normalisation, type bytes, bytes/element): pass", flush=True)
-    assert dll.fixture_init() == 1, "no Vulkan device"
+    if init_vulkan:
+        assert dll.fixture_init() == 1, "no Vulkan device"
     k = C.WinDLL("kernel32", use_last_error=True)
     k.VirtualAlloc.argtypes = C.c_void_p, C.c_size_t, C.c_ulong, C.c_ulong
     k.VirtualAlloc.restype = C.c_void_p
@@ -281,16 +367,18 @@ def execute(scene, iats, patches, dll_path):
             return -1
         return 0
     veh = k.AddVectoredExceptionHandler(1, handler)
+    assert veh
+    dll._fixture_veh = (veh, handler)  # ctypes callback must outlive execute()
     put(WORK + 0x2F0, b"\xb8\xad\xde\x00\x00\xc3")
     # Synthetic retail callers live in ELF text (08000000, unused here): the
     # integrated owner admits only retail return words (census owner rule).
     codepos = [pe(0x0800_0000)]
 
-    def call(elf, regs, stack=(), ret_elf=None, host=False):
+    def call(elf, regs, stack=(), ret_elf=None, host=False, rejoin=b""):
         a = WORK + 0x400 if host else codepos[0]
         if ret_elf is not None:
             # place the stub so its CALL returns exactly to ELF `ret_elf`
-            body = 31 + 15 * len(stack) + 10 * (6 + sum(k in regs for k in EXTRA))
+            body = 31 + 15 * len(stack) + 10 * (6 + ("rbx" in regs) + sum(k in regs for k in EXTRA))
             a = pe(ret_elf) - body - 5
         # push rbp; mov rbp,rsp; sub rsp,0x600; save rbx,r12-r15 (windows hold inlined stock instructions)
         code = bytearray(b"\x55\x48\x89\xe5\x48\x81\xec\x00\x06\x00\x00\x48\x89\x5d\xf8\x4c\x89\x65\xf0\x4c\x89\x6d\xe8\x4c\x89\x75\xe0\x4c\x89\x7d\xd8")
@@ -305,7 +393,7 @@ def execute(scene, iats, patches, dll_path):
                 code += op + struct.pack("<Q", regs[name])
         if ret_elf is not None:
             assert a + len(code) + 5 == pe(ret_elf), "stub layout"
-        code += b"\xe8" + struct.pack("<i", pe(elf) - (a + len(code)) - 5) + b"\x48\x8b\x5d\xf8\x4c\x8b\x65\xf0\x4c\x8b\x6d\xe8\x4c\x8b\x75\xe0\x4c\x8b\x7d\xd8\xc9\xc3"
+        code += b"\xe8" + struct.pack("<i", pe(elf) - (a + len(code)) - 5) + rejoin + b"\x48\x8b\x5d\xf8\x4c\x8b\x65\xf0\x4c\x8b\x6d\xe8\x4c\x8b\x75\xe0\x4c\x8b\x7d\xd8\xc9\xc3"
         put(a, code)
         if ret_elf is None and not host:
             codepos[0] = (a + len(code) + 0x20) & ~0xF
@@ -345,6 +433,24 @@ def run_cases(env):
     info = (C.c_uint64 * 8)()
     assert dll.fixture_info(base, inline, info) == 1 and info[2] == (0 | 9 << 16 | 0 | 1 << 48), hex(info[2])
     print("01BCBCD0 backing: guest fields, tag-5 entry, inline view token, state block, Vulkan image created", flush=True)
+    # The normalized helper must return a token, not a record, and the original
+    # caller's store must publish it in the exact inline cell at 03006321.
+    put(REQ, struct.pack("<IIIIIIBBB", 2, 0, 9, 0, 1, 0, 0, 0, 28) + b"\0")
+    norm_regs = dict(rdi=b1, rsi=B(REQ), rdx=0, rbx=inline)
+    assert call(0x01BCADB0, norm_regs) == MARK | 7, "unrelated caller must replay"
+    assert call(0x01BCADB0, dict(norm_regs, rdi=B(DESC)), ret_elf=0x03006321) == MARK | 7, "legacy backing must replay"
+    assert call(0x01BCADB0, dict(norm_regs, rdx=1), ret_elf=0x03006321) == 0xDEAD
+    assert len(traps) == 1 and u64(inline - base + 24) == tok
+    traps.clear()
+    store = bytes.fromhex("488943184885c0")  # actual MOV / TEST at 03006321
+    assert call(0x01BCADB0, norm_regs, ret_elf=0x03006321, rejoin=store) == tok
+    assert call(0x01BCBABA, dict(rdi=inline)) == MARK | 0x22
+    assert not dll.fixture_info(base, inline, info)
+    q(inline - base + 24, 0)  # stock release-tail store; executed in run_chain_cases
+    rebuilt = call(0x01BCADB0, norm_regs, ret_elf=0x03006321, rejoin=store)
+    assert rebuilt == u64(inline - base + 24) and dll.fixture_is_token(rebuilt) == 1
+    assert dll.fixture_info(base, inline, info) == 1 and info[2] == (9 << 16 | 1 << 48)
+    print("01BCADB0: emitted native reuse/rebuild, stock publication, foreign replay, and reject", flush=True)
     # ---- 01BC7E10 same shape (args shifted)
     # Census owner rule: an existing arm's caller (return 01BC4466, patched
     # call site 01BC4461) and a thunk/host return word both replay stock.
@@ -550,6 +656,18 @@ def run_gap_cases(env):
     assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x12, "stock word replays the stock release"
     q(sv - base + 24, 0)
     assert call(0x01BCBABA, dict(rdi=sv)) == MARK | 0x12, "empty word replays stock"
+    # drainB: the inlined releases use R12 and R13, not the formal RDI argument.
+    for elf, reg in ((0x00C890B5, "r12"), (0x00C94B92, "r13")):
+        view = call(0x01BCA490, dict(rdi=b, rsi=B(REQ), rdx=0))
+        token = u64(view - base + 24)
+        assert dll.fixture_is_token(token) == 1 and dll.fixture_info(base, view, info) == 1
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x22
+        assert dll.fixture_info(base, view, info) == 0 and dll.fixture_backing(base, b, out) == 1
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x22, "retired token before stock clear"
+        q(view - base + 24, 0x0B20_0500)
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x12, "stock descriptor word"
+        q(view - base + 24, 0)
+        assert call(elf, dict(rdi=sv, **{reg: view})) == MARK | 0x12, "null descriptor word"
     dll.fixture_retire(base, 0)
     assert not traps, traps
     print("gap cuts: no-inline-view backing, 5 inlined body copies, unknown object replay, inline-view dtor tail contract, 01BCBAB0 token skip: pass", flush=True)
@@ -675,11 +793,82 @@ def run_chain_cases(env, patches, read_elf):
     print("chain: native raw-view view (status 1) then texfamily replay -> stock continuation exact", flush=True)
 
 
+def run_normalized_cpu(env, iats):
+    dll, k, base, _, _, q, _, _, _, u64, call, traps, mark, _ = env
+    rec = 0x0B00_0100
+    regs = dict(rdi=0x5511223344, rsi=0x6611223344, rdx=0x7711223344, rbx=base + rec)
+    # Real Rust bridge: admitted caller with foreign backing, and unrelated caller.
+    assert call(0x01BCADB0, regs, ret_elf=0x03006321) == mark | 7
+    assert call(0x01BCADB0, regs) == mark | 7
+    mock = k.GetProcAddress(dll._handle, b"fixture_normalized_abi")
+    assert mock
+    q(iats[edge.EXPORT], mock)
+    sentinel = 0x1234567889ABCDEF
+    assert call(0x01BCADB0, regs, ret_elf=0x03006321, rejoin=bytes.fromhex("488943184885c0")) == sentinel
+    assert u64(rec + 24) == sentinel
+    assert call(0x01BCADB0, dict(regs, rdx=0), ret_elf=0x03006321) == 0xDEAD
+    assert len(traps) == 1 and u64(rec + 24) == sentinel
+    print("normalized x64: real stock replay; mocked ABI success, original publication and reject", flush=True)
+
+
+def run_initial_data(env):
+    dll, _, base, g, put, q, _, _, _, u64, call, _, mark, heap = env
+    slot = g(0x0D42BEC0)
+    desc, cfg, pixels = 0x0B00_0000, 0x0B00_0100, 0x0B00_0200
+    put(g(0x0D42BCBC), struct.pack("<I", 3))
+    put(desc, struct.pack("<HHHBBBBBHB", 16, 4, 1, 1, 0x0A, 0, 0, 1, 0, 0))
+    put(cfg, struct.pack("<QQQ", base + pixels, 512, 0))
+    put(pixels, b"\x37" + bytes(510) + b"\xd1")
+    regs = dict(rdi=0, rsi=base + desc, rdx=0, rcx=base + cfg, r8=8)
+    dll.fixture_arm_initial_upload()
+    # The exact stock RIP-relative global store at the return, not a second store in Rust.
+    publish = bytes.fromhex("488905373a7d09")
+    assert call(0x01BCBCD0, regs, (0, 0)) == mark | 5
+    first = call(0x01BCBCD0, regs, (0, 0), ret_elf=0x03C5847E, rejoin=b"\x90" * 4 + publish)
+    assert first >= base + heap and first == u64(slot)
+    assert u64(first - base + 0x18) == 0
+    token = u64(first - base + 0x78)
+    assert dll.fixture_is_token(token) == 1
+    assert call(0x01BCBCD0, regs, (0, first), ret_elf=0x03C5847E) == first
+    assert token != u64(first - base + 0x78)
+    assert call(0x002F2630, dict(rdi=first)) == mark | 0x11
+    assert dll.fixture_backing(base, first, (C.c_uint64 * 2)()) == 0
+    q(cfg + 0x10, base + pixels)  # borrowed is not a CPU payload
+    assert call(0x01BCBCD0, regs, (0, 0), ret_elf=0x03C5847E) == mark | 5
+    q(cfg + 0x10, 0)
+    put(pixels + 511, b"\x00")
+    assert call(0x01BCBCD0, regs, (0, 0), ret_elf=0x03C5847E, rejoin=b"\x90" * 4 + publish) == 0
+    assert u64(slot) == 0  # same NULL publication and source cleanup continuation as stock
+
+
+def run_borrowed_cfg(env):
+    _, _, base, _, put, _, _, _, _, _, call, traps, mark, _ = env
+    desc, cfg, source = 0x0B00_0000, 0x0B00_0100, 0x0B00_0200
+    # Valid shape deliberately admissible on the generic immediate-image arm.
+    put(desc, struct.pack("<HHHBBBBBHB", 16, 4, 1, 1, 0x0A, 0, 0, 1, 0, 0))
+    regs = dict(rdi=0, rsi=base + desc, rdx=2, rcx=base + cfg, r8=0x108, r9=1)
+    before = len(traps)
+    for pointer in (0, base + source):
+        put(cfg, struct.pack("<QQQQQ", 0, 0, pointer, 512, 0))
+        for ret in (0x03005995, 0x03FB04DF, 0x081A249D, 0x08D4E9FD):
+            assert call(0x01BCBCD0, regs, (0, 0), ret_elf=ret) == mark | 5
+    assert len(traps) == before
+
+
 def main():
-    elf, baseline, *staged = sys.argv[1:]
+    args = sys.argv[1:]
+    cpu_only = "--cpu-only" in args
+    if cpu_only:
+        args.remove("--cpu-only")
+    elf, baseline, *staged = args
     scene, iats, patches = preflight(elf, [baseline, *staged])
     dll = compile_fixture()
-    env = execute(scene, iats, patches, dll)
+    env = execute(scene, iats, patches, dll, init_vulkan=not cpu_only)
+    run_borrowed_cfg(env)
+    if cpu_only:
+        run_normalized_cpu(env, iats)
+        return
+    run_initial_data(env)
     run_cases(env)
     run_retire_cases(env)
     run_gap_cases(env)

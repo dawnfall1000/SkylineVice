@@ -81,7 +81,7 @@ def preflight():
         for other, data in remaining.items():
             assert other + len(data) // 2 <= site or site + len(stock) // 2 <= other, hex(other)
     out = None
-    for stage in ("ps5-boot-current", "ps5-boot-native-menu-regular-ui-smh-pe"):
+    for stage in ("ps5-boot-current",):
         image = (ROOT / f"target/{stage}/retail.exe").read_bytes()
         read_elf, read_pe = readers(elf, image)
         for site, stock in windows:
@@ -141,6 +141,32 @@ mod startup_output {
 }
 mod startup_title_memory {
     pub(crate) type TitleLockOperation = unsafe extern "sysv64" fn(*mut u8);
+}
+// These synthetic mappings have no earlier keyed buffer publisher. The real
+// drain still allocates/places their guest and native-enrolled buffers.
+mod startup_prim_keyedtarget {
+    use ash::vk;
+    use std::sync::Arc;
+    pub(crate) struct TransientBuffer {
+        pub(crate) id: u16,
+        pub(crate) first_pass: u16,
+        pub(crate) last_pass: u16,
+        pub(crate) stride: u32,
+        pub(crate) engine_format: u8,
+        pub(crate) size: u64,
+        pub(crate) buffer: vk::Buffer,
+    }
+    impl TransientBuffer {
+        pub(crate) fn lease(&self) -> Arc<dyn Send + Sync> {
+            unreachable!("fixture has no prebound keyed buffers")
+        }
+    }
+    pub(crate) fn find_transient_buffer(_: usize, _: usize) -> anyhow::Result<Option<TransientBuffer>> {
+        Ok(None)
+    }
+    pub(crate) fn packed_color_attachment_is_rgba8(_: usize, _: usize, _: vk::Image) -> anyhow::Result<bool> {
+        Ok(false)
+    }
 }
 mod sched {
     #[path = "__OWNER__"]

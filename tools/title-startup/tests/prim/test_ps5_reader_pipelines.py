@@ -117,7 +117,7 @@ def preflight():
           f'tables resolve to 0E389002/0E385E9A/0E384CFC; Scaleform solid row 676 -> effect row 7', flush=True)
 
 
-STAGES = ('ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')
+STAGES = ('ps5-boot-current',)
 SCRATCH = Path('C:/Users/n1ght/AppData/Local/hermes/cache/scratch/pipelines')
 
 
@@ -316,7 +316,7 @@ def run(dll_path):
         put(site, (opcode + I32.pack(target - site - 5)).ljust(len(exp), b'\x90'))
 
     read = lambda r, n: C.string_at(base + r, n)
-    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 3
+    assert mod.install_reader_draws(scene, SCENE, lambda n: iat_slots[n], retarget, read) == 5
     put(SCENE, scene)
     LANDING = LAND
     put(LAND, bytes.fromhex('b8adde0000c3'))

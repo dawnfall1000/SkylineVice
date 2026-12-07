@@ -201,7 +201,9 @@ _VIEWS = (1, 7, 10, 12, 14, 16, 18)
 
 
 def install_row180_mode2_buffers(scene_code, scene_code_rva, export_iat_rva,
-                                  app_retarget, read_bytes):
+                                  app_retarget, read_bytes, *, exclude=()):
+    """`exclude`: ELF sites already owned by a native consumer installer
+    (attach_ps5_deferred_tiled_bounds.SITES owns the 062F89AD publication)."""
     base = scene_code_rva + len(scene_code)
     iats = {
         "prepare": export_iat_rva(_PREPARE),
@@ -300,6 +302,8 @@ def install_row180_mode2_buffers(scene_code, scene_code_rva, export_iat_rva,
             fragment.extend(thunk.finish())
 
     for site, original, index, predicate, disp_offset, rip_end in _INDEXED:
+        if site in exclude:
+            continue
         thunk = begin(site, original, index)
         thunk.emit(predicate)
         thunk.rel("0f85", "stock")

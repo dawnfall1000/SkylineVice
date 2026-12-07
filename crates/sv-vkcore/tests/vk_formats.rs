@@ -147,6 +147,40 @@ fn lane_plane_shape_and_hard_rejections() {
 }
 
 #[test]
+fn packed_73_round_trips_every_texel_through_the_sampled_view_route() {
+    use vk::ComponentSwizzle as S;
+    let m = engine_format_to_vk(0x73, 0).unwrap();
+    assert_eq!(m.format, vk::Format::B4G4R4A4_UNORM_PACK16);
+    assert_eq!(m.bytes_per_block, 2);
+    // Decode the ELF route independently: four packed 3-bit selectors,
+    // 4..7 pick source nibble 0..3, in order from low bits to high.
+    let selectors = [0, 3, 6, 9].map(|shift| (0xf2eu16 >> shift & 7) - 4);
+    // Vulkan B4G4R4A4 places R/G/B/A at bit 4/8/12/0, respectively.
+    let view_shifts = [m.swizzle.r, m.swizzle.g, m.swizzle.b, m.swizzle.a].map(|lane| match lane {
+        S::R => 4,
+        S::G => 8,
+        S::B => 12,
+        S::A => 0,
+        _ => panic!("expected a permutation, got {lane:?}"),
+    });
+    let decode = |packed: u16| view_shifts.map(|shift| (packed >> shift) & 0xf);
+    let encode = |rgba: [u16; 4]| {
+        u16::from_le_bytes(
+            rgba.into_iter()
+                .zip(view_shifts)
+                .fold(0u16, |word, (value, shift)| word | (value << shift))
+                .to_le_bytes(),
+        )
+    };
+    assert_eq!(decode(u16::from_le_bytes([0x21, 0x43])), [3, 2, 1, 4]);
+    for word in 0..=u16::MAX {
+        let expected = selectors.map(|nibble| (word >> (4 * nibble)) & 0xf);
+        assert_eq!(decode(word), expected);
+        assert_eq!(encode(expected), word);
+    }
+}
+
+#[test]
 #[ignore = "requires a live RTX 5080; run explicitly"]
 fn rtx5080_format_features_and_device_images() {
     unsafe { probe_device() };
@@ -311,6 +345,56 @@ unsafe fn probe_device() {
             failures.push(format!("shape {shape:?}: {e}"));
         }
     }
+    // Exact usage sets at the r19 refusal sites, not just individual feature bits.
+    for (code, usage) in [
+        (0x23, U::SAMPLED | U::STORAGE),          // G4 01BC74B0/FA flags 0x88
+        (0x38, U::SAMPLED | U::STORAGE),          // G4 01BC787C flags 0x88
+        (0x1d, U::SAMPLED | U::COLOR_ATTACHMENT), // G4 0386B3CB flags 0x28
+        (0x73, U::SAMPLED | U::TRANSFER_DST),     // sampled-only subset of 041EB2F5
+    ] {
+        let m = engine_format_to_vk(code, 0).unwrap();
+        let available =
+            unsafe { instance.get_physical_device_format_properties(physical, m.format) }
+                .optimal_tiling_features;
+        m.check_optimal_features(available, usage, F::empty())
+            .unwrap();
+        unsafe { create_view(&instance, physical, &device, &memory, m, usage, m.view_type) }
+            .unwrap_or_else(|e| panic!("r19 selector {code:#x} {usage:?}: {e}"));
+        println!("r19 {code:#x} {usage:?} {available:?}: created");
+    }
+    let packed = engine_format_to_vk(0x73, 0).unwrap();
+    let attachment_usage = U::SAMPLED | U::TRANSFER_DST | U::COLOR_ATTACHMENT;
+    let available =
+        unsafe { instance.get_physical_device_format_properties(physical, packed.format) }
+            .optimal_tiling_features;
+    let validation = packed.check_optimal_features(available, attachment_usage, F::empty());
+    assert_eq!(
+        validation,
+        if available.contains(F::COLOR_ATTACHMENT) {
+            Err(EngineFormatError::NonIdentityComponents)
+        } else {
+            Err(EngineFormatError::MissingOptimalFeatures(
+                F::COLOR_ATTACHMENT,
+            ))
+        },
+    );
+    let attachment_properties = unsafe {
+        instance.get_physical_device_image_format_properties(
+            physical,
+            packed.format,
+            vk::ImageType::TYPE_2D,
+            vk::ImageTiling::OPTIMAL,
+            attachment_usage,
+            vk::ImageCreateFlags::empty(),
+        )
+    };
+    if !available.contains(F::COLOR_ATTACHMENT) {
+        assert_eq!(
+            attachment_properties.unwrap_err(),
+            vk::Result::ERROR_FORMAT_NOT_SUPPORTED
+        );
+    }
+    println!("r19 0x73 {attachment_usage:?}: {validation:?}; image: {attachment_properties:?}");
     unsafe {
         device.destroy_device(None);
         instance.destroy_instance(None);

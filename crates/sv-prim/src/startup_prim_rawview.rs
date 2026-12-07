@@ -38,7 +38,7 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub const ELF_TO_PE: usize = 0x10000;
 pub const RAW_VIEW_ENTRY: u32 = 0x0135_DB40;
@@ -160,7 +160,7 @@ pub enum Schedule {
     Deferred { slot: u8, materialized: bool },
 }
 
-fn schedule(root: usize) -> Result<Schedule> {
+pub fn schedule(root: usize) -> Result<Schedule> {
     if u8_at(root + 0x10)? & 4 != 0 {
         return Ok(Schedule::Immediate);
     }
@@ -311,6 +311,7 @@ pub struct RootBacking {
     pub buffer: vk::Buffer,
     /// Byte offset of root data inside `buffer`.
     pub base: vk::DeviceSize,
+    /// Logical byte length of the root, excluding the slab base and padding.
     pub size: vk::DeviceSize,
     /// Owner generation (e.g. row 252 placement generation).
     pub generation: u64,
@@ -440,6 +441,8 @@ pub fn retire_device() -> bool {
     let mut reg = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
     let live = !reg.views.is_empty();
     reg.views.clear();
+    drop(reg);
+    let live = crate::host_services::textureview_late_retire_device() | live;
     live
 }
 
@@ -472,12 +475,11 @@ fn entry(image: usize, root: usize, recipe_at: usize, prior: usize) -> Result<u3
                 Recipe::read(recipe_at)?; // recipe must be readable before stock clamps it
                 STATUS_LATE
             }
-            Schedule::Deferred { materialized: true, .. } => {
-                bail!("root {root:#x} is native-owned but its tag-2 entry is stock-materialized")
-            }
-            // Keep the real guest allocator, reuse/release and 32-bit clamp.
-            // The checked call at 0135DC79 owns the descriptor substitution.
-            Schedule::Immediate => STATUS_STOCK,
+            // w2-01: Keep the real guest allocator, release and 32-bit clamp.
+            // 0135DC79 (immediate) and 0135E0BD (tag-2 already materialized)
+            // share the descriptor substitution. The latter also rejoins the
+            // stock deferred-list insert/update on success.
+            Schedule::Immediate | Schedule::Deferred { materialized: true, .. } => STATUS_STOCK,
         }
     };
     if prior_native {
@@ -518,6 +520,45 @@ fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: Ro
     let recipe = Recipe::read(recipe_at)?; // clamped in place by stock
     let geometry = RootGeometry::read(root)?;
     let shape = shape(image, geometry, recipe)?;
+    publish_shape(image, view, root, recipe, shape, backing)
+}
+
+/// Native root owner of `root`, if any (the resolvers registered with this module).
+pub fn native_root(image: usize, root: usize) -> Result<Option<RootBacking>> {
+    resolve_root(image, root)
+}
+
+/// Drop the native view of `view` without touching guest memory (r41-h1 pool-view retirement).
+pub fn forget(image: usize, view: usize) -> bool {
+    registry().map(|mut reg| reg.views.remove(&(image, view)).is_some()).unwrap_or(false)
+}
+
+/// Drop views of an exact retiring root, after its resolver has been removed.
+/// Recorded view/backing leases are independent of these registry entries.
+pub fn forget_root(image: usize, root: usize) {
+    let Ok(mut reg) = registry() else { return };
+    let keys: Vec<_> = reg.views.iter().filter_map(|(key, view)|
+        (key.0 == image && view.root == root).then_some(*key)).collect();
+    let removed: Vec<_> = keys.iter().filter_map(|key| reg.views.remove(key)).collect();
+    drop(reg);
+    drop(removed);
+}
+
+/// Publish a view whose geometry another primitive owner derived from its own stock encoder
+/// (`startup_prim_poolviews`: `025D1FC0` / `025D21D0`). Same record contract and device-limit
+/// handling as the `0135E150` arm; `STATUS_FAILURE` when the range leaves the backing.
+pub fn publish_shape(
+    image: usize,
+    view: usize,
+    root: usize,
+    recipe: Recipe,
+    shape: ViewShape,
+    backing: RootBacking,
+) -> Result<u32> {
+    ensure!(
+        guest_view_matches(image, view, root)?,
+        "view record {view:#x} does not match its raw-view contract"
+    );
     let end = shape
         .offset
         .checked_add(shape.range)
@@ -525,10 +566,10 @@ fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: Ro
     let built = with_startup_device(|instance, physical, _device| {
         // SAFETY: physical belongs to instance.
         let limits = unsafe { instance.get_physical_device_properties(physical) }.limits;
-        let Some(absolute_end) = backing.base.checked_add(end) else { return Ok(None); };
-        if shape.range == 0 || absolute_end > backing.size {
+        if shape.range == 0 || end > backing.size {
             return Ok(None);
         }
+        let Some(absolute_end) = backing.base.checked_add(end) else { return Ok(None); };
         let absolute = absolute_end - shape.range;
         let align = limits.min_storage_buffer_offset_alignment.max(1);
         let offset = absolute / align * align;
@@ -567,10 +608,145 @@ fn publish(image: usize, view: usize, root: usize, recipe_at: usize, backing: Ro
     Ok(STATUS_NATIVE)
 }
 
+// ---- r62-s5ba: row-189 stages 03C5BA00 / 03C59DE0 callers of this owner (by identity, no arm) ----
+// Raw aliases served through `resolve_root` once their root is native at the `025D5B20` post-shell cut:
+// `0x063D_79A5` (voxel grid, `[obj+30h]`, r62-s5ba); with the r62-s8dc rows: `0x03C5_BDE6` (0D82F218),
+// `0x03C5_BE34` (0D82F210), `0x0386_DF80` (0D82F208), `0x03C5_A46C` (0D173B90), `0x0411_EE64` / `0x0411_EEE2` /
+// `0x0411_EFB2` (`[obj+98h/B0h/90h]`). Retirement entries (`01BCBAB0` entry and `08521AA0`, any caller):
+// `0x063D_7B47` / `0x063D_7BB1` (01BCBAB0) and `0x063D_7BF2` / `0x063D_7C05` (08521AA0) in `063D7AF0` (voxel object
+// destructor: texture view `[obj+40h]`, raw alias `[obj+30h]`); `0x025D_2116` (01BCBAB0 prior reuse in
+// `025D2050`, pool-view alias of `025D2340` / 03C5A265). The `063D75B0` rows are unreachable in row 189
+// (their cells stay null: every `03F7A790` construction there passes `a8 = 0`).
+// ---- end r62-s5ba ----
+
+// w2-14: drain-created aliases do not live in the late texture/raw registries.
+type PlacedViewRetirement = fn(usize, usize) -> Result<bool>;
+static PLACED_VIEW_RETIREMENT: OnceLock<PlacedViewRetirement> = OnceLock::new();
+
+pub fn register_placed_view_retirement(retire: PlacedViewRetirement) {
+    let _ = PLACED_VIEW_RETIREMENT.set(retire);
+}
+
+// ---- w2-03: wave-2 package w2-03, water-slot teardown `041F0610` (served by identity, no arm) ----
+// `041F0610` (callers `02997A00` at 02997FC9 under RenderRow181WaterCallback init case 2, `062C8AA0`
+// re-create from the regular callback `0650BFB0` gated by `byte_BF6DB10 == 1`, `062C8AF0` from
+// WaterSystem_ReleaseResources) releases the 27 water view/target slots `0B3D35B8..0B3D3778`. Their only
+// writers are in WaterGridRoots_0386C1F0 (column 4), which runs after `041F0610` on both create paths, and the
+// slots are bss (no file bytes, load7), so the first startup call skips every release on the null slot test.
+// On re-create/teardown each slot takes one of two arms on its backing's tag-2 entry (`+0x11 == 0xFF`):
+// `01BCBAB0` + sized free, or the out-of-line `08521AA0` tail; both entries carry the caller-agnostic retire
+// cut (`skylinevice_prim_rawview_retire` -> textureview_late / poolviews / raw registry, plus the texfamily
+// `01BCBABA` token skip). Slot `0B3D3640` is a CreateKeyedRenderTargetAndView wrapper (key 0x670067): its
+// deferred arm `03E47AE0` is F18, whose `03E47B11` unlink cut replays stock for wrappers that are not
+// native-only (the CPU 0E3D1F18 request unlink), then `C87990` -> `03E934C0` reaches the keyed-target retire cut
+// at `03E93563` by backing identity. Columns: ELF return, sink, slot global, producer write in 0386C1F0.
+#[cfg(test)]
+mod w2_03_served {
+    use super::*;
+
+    const RELEASE: u32 = 0x01BC_BAB0;
+    const F18_UNLINK: u32 = 0x03E4_7AE0;
+    const SLOT_FIRST: u32 = 0x0B3D_35B8;
+    const SLOT_LAST: u32 = 0x0B3D_3778;
+    const PRODUCER: (u32, u32) = (0x0386_C1F0, 0x0386_D140); // WaterGridRoots_0386C1F0 .. next function
+
+    const SERVED: &[(u32, u32, u32, u32)] = &[
+    (0x041F_065D, 0x01BC_BAB0, 0x0B3D_3600, 0x0386_C69F),
+    (0x041F_06DF, 0x01BC_BAB0, 0x0B3D_3670, 0x0386_C785),
+    (0x041F_0768, 0x01BC_BAB0, 0x0B3D_36B0, 0x0386_C863),
+    (0x041F_07D8, 0x01BC_BAB0, 0x0B3D_3608, 0x0386_C69F),
+    (0x041F_085A, 0x01BC_BAB0, 0x0B3D_3678, 0x0386_C785),
+    (0x041F_08E3, 0x01BC_BAB0, 0x0B3D_36B8, 0x0386_C863),
+    (0x041F_095A, 0x01BC_BAB0, 0x0B3D_3758, 0x0386_CFC6),
+    (0x041F_09D1, 0x01BC_BAB0, 0x0B3D_3768, 0x0386_D044),
+    (0x041F_0A48, 0x01BC_BAB0, 0x0B3D_3778, 0x0386_D0D9),
+    (0x041F_0ABF, 0x01BC_BAB0, 0x0B3D_35B8, 0x0386_C2AE),
+    (0x041F_0B36, 0x01BC_BAB0, 0x0B3D_35E8, 0x0386_C3D3),
+    (0x041F_0BAD, 0x01BC_BAB0, 0x0B3D_3650, 0x0386_C468),
+    (0x041F_0C24, 0x01BC_BAB0, 0x0B3D_36E8, 0x0386_CBC4),
+    (0x041F_0C9B, 0x01BC_BAB0, 0x0B3D_36F8, 0x0386_CC5E),
+    (0x041F_0D12, 0x01BC_BAB0, 0x0B3D_35C8, 0x0386_C33E),
+    (0x041F_0D89, 0x01BC_BAB0, 0x0B3D_3628, 0x0386_CA03),
+    (0x041F_0E00, 0x01BC_BAB0, 0x0B3D_3698, 0x0386_CB2D),
+    (0x041F_0E77, 0x01BC_BAB0, 0x0B3D_3638, 0x0386_CA98),
+    (0x041F_0EEE, 0x01BC_BAB0, 0x0B3D_35D8, 0x0386_C506),
+    (0x041F_0F5E, 0x01BC_BAB0, 0x0B3D_36C8, 0x0386_C916),
+    (0x041F_0FD8, 0x01BC_BAB0, 0x0B3D_36D8, 0x0386_C971),
+    (0x041F_1051, 0x03E4_7AE0, 0x0B3D_3640, 0x0386_C590),
+    (0x041F_10CA, 0x01BC_BAB0, 0x0B3D_3748, 0x0386_CF48),
+    (0x041F_113A, 0x01BC_BAB0, 0x0B3D_3708, 0x0386_CDCA),
+    (0x041F_11B4, 0x01BC_BAB0, 0x0B3D_3718, 0x0386_CD25),
+    (0x041F_122E, 0x01BC_BAB0, 0x0B3D_3728, 0x0386_CE28),
+    (0x041F_12A8, 0x01BC_BAB0, 0x0B3D_3738, 0x0386_CE83),
+    (0x041F_130F, 0x0852_1AA0, 0x0B3D_3600, 0x0386_C69F),
+    (0x041F_1326, 0x0852_1AA0, 0x0B3D_3670, 0x0386_C785),
+    (0x041F_133D, 0x0852_1AA0, 0x0B3D_3608, 0x0386_C69F),
+    (0x041F_1354, 0x0852_1AA0, 0x0B3D_3678, 0x0386_C785),
+    (0x041F_136B, 0x0852_1AA0, 0x0B3D_36B8, 0x0386_C863),
+    (0x041F_1382, 0x0852_1AA0, 0x0B3D_3758, 0x0386_CFC6),
+    (0x041F_1399, 0x0852_1AA0, 0x0B3D_3768, 0x0386_D044),
+    (0x041F_13B0, 0x0852_1AA0, 0x0B3D_3778, 0x0386_D0D9),
+    (0x041F_13C7, 0x0852_1AA0, 0x0B3D_35B8, 0x0386_C2AE),
+    (0x041F_13DE, 0x0852_1AA0, 0x0B3D_35E8, 0x0386_C3D3),
+    (0x041F_13F5, 0x0852_1AA0, 0x0B3D_3650, 0x0386_C468),
+    (0x041F_140C, 0x0852_1AA0, 0x0B3D_36E8, 0x0386_CBC4),
+    (0x041F_1423, 0x0852_1AA0, 0x0B3D_36F8, 0x0386_CC5E),
+    (0x041F_143A, 0x0852_1AA0, 0x0B3D_35C8, 0x0386_C33E),
+    (0x041F_1451, 0x0852_1AA0, 0x0B3D_3628, 0x0386_CA03),
+    (0x041F_1468, 0x0852_1AA0, 0x0B3D_3698, 0x0386_CB2D),
+    (0x041F_147F, 0x0852_1AA0, 0x0B3D_3638, 0x0386_CA98),
+    (0x041F_1496, 0x0852_1AA0, 0x0B3D_35D8, 0x0386_C506),
+    (0x041F_14AD, 0x0852_1AA0, 0x0B3D_36C8, 0x0386_C916),
+    (0x041F_14C4, 0x0852_1AA0, 0x0B3D_36D8, 0x0386_C971),
+    (0x041F_14DB, 0x0852_1AA0, 0x0B3D_3748, 0x0386_CF48),
+    (0x041F_14F2, 0x0852_1AA0, 0x0B3D_3708, 0x0386_CDCA),
+    (0x041F_1509, 0x0852_1AA0, 0x0B3D_3718, 0x0386_CD25),
+    (0x041F_1520, 0x0852_1AA0, 0x0B3D_3728, 0x0386_CE28),
+    (0x041F_1537, 0x0852_1AA0, 0x0B3D_3738, 0x0386_CE83),
+    (0x041F_154E, 0x0852_1AA0, 0x0B3D_36B0, 0x0386_C863),
+    ];
+
+    #[test]
+    fn water_teardown_rows_hit_identity_retire_entries() {
+        let mut returns = std::collections::BTreeSet::new();
+        let mut arms = std::collections::BTreeMap::<u32, (usize, usize, usize)>::new();
+        for &(ret, sink, slot, write) in SERVED {
+            assert!(returns.insert(ret), "duplicate w2-03 return {ret:08X}");
+            assert!((0x041F_0610..0x041F_1553).contains(&ret));
+            assert!((SLOT_FIRST..=SLOT_LAST).contains(&slot) && slot % 8 == 0);
+            assert!((PRODUCER.0..PRODUCER.1).contains(&write));
+            let arm = arms.entry(slot).or_default();
+            match sink {
+                RELEASE => arm.0 += 1,
+                DEFERRED_VIEW_DESTROY => arm.1 += 1,
+                F18_UNLINK => arm.2 += 1,
+                _ => panic!("unexpected w2-03 sink {sink:08X}"),
+            }
+        }
+        // 26 view slots with one release and one deferred-destroy arm each, plus the keyed wrapper.
+        assert_eq!(arms.len(), 27);
+        for (slot, arm) in arms {
+            let want = if slot == 0x0B3D_3640 { (0, 0, 1) } else { (1, 1, 0) };
+            assert_eq!(arm, want, "slot {slot:08X}");
+        }
+        assert_eq!(SERVED.len(), 53);
+    }
+}
+// ---- end w2-03 ----
 fn retire(image: usize, view: usize) -> Result<u32> {
-    Ok(match registry()?.views.remove(&(image, view)) {
-        Some(_) => STATUS_NATIVE,
-        None => STATUS_STOCK,
+    // 08521AA0 is shared by raw and texture deferred views.
+    let texture = crate::host_services::textureview_late_retire(image, view);
+    // 01BCBAB0 also releases the slot of a reused 025D1EF0/025D2050 record (pool-view owner).
+    let pool = crate::startup_prim_poolviews::retire(image, view)?;
+    let raw = registry()?.views.remove(&(image, view)).is_some();
+    let placed = match PLACED_VIEW_RETIREMENT.get() {
+        Some(retire) => retire(image, view)?,
+        None => false,
+    };
+    Ok(if raw || texture || pool || placed {
+        STATUS_NATIVE
+    } else {
+        STATUS_STOCK
     })
 }
 
@@ -671,3 +847,6 @@ mod tests {
         assert!(shape(image, st, Recipe { first: 0x0800_0000, count: 1, selector: 0 }).is_err());
     }
 }
+
+
+// ---- end w2-09 ----

@@ -50,7 +50,7 @@ def preflight():
     assert len({row['op_id'] for row in inventory}) == len(inventory)
     assert all(len(row) == 5 and all(row.values()) for row in inventory)
     assert [(row['op_id'], int(row['handler_elf_va'], 16)) for row in inventory if row['op_id'].isdigit()] == list(zip(map(str, range(7)), TARGETS))
-    for path in (BASELINE, ROOT / 'target/ps5-boot-native-menu-regular-ui-smh-pe/retail.exe'):
+    for path in (BASELINE, ROOT / 'target/ps5-boot-current/retail.exe'):
         with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as pe:
             def apply(rd):
                 scene, patches = bytearray(), []

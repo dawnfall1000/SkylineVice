@@ -1,0 +1,8 @@
+$$ R29 v6 rollover slots and retirement. Supplemental to r28-u2-rollover.cdb.
+$$ Load after generic witness only if these addresses are not already used.
+$$ Absence downstream of a guard does not prove stock would skip that arm.
+bp /1 retail+0x000c46e5 ".if ($vvalid(@rbp-0x58,8)) { .printf \"R29V6 stage=recorder_gate tid=%x node=%p span_dwords=%x span=%p block=%p label_base=%p storage_tail=%p\\n\", @$tid, poi(@rbp-0x58), @r10d, @r14, @r8, poi(retail+0x0e3cf118), poi(retail+0x0e3cedb0) }; gc"
+bp /1 retail+0x01207723 ".if ($vvalid(@r12+0x90,0x10)) { .printf \"R29V6 stage=before_dep_stamp tid=%x ctx=%p node=%p lane=%x counter=%x dep_a=%p dep_b=%p\\n\", @$tid, @rbx, @r12, @eax, @ecx, poi(@r12+0x90), poi(@r12+0x98) }; gc"
+bp /1 retail+0x01207957 ".if ($vvalid(@r14+0x20,4) and $vvalid(@rbx+0x12180,12)) { .printf \"R29V6 stage=drop_old_block_ref tid=%x ctx=%p block=%p refs=%x pending_tail=%p count=%x\\n\", @$tid, @rbx, @r14, dwo(@r14+0x20), poi(@rbx+0x12180), dwo(@rbx+0x12188) }; gc"
+bp /1 retail+0x01207b77 ".printf \"R29V6 stage=child_rollover tid=%x parent=%p child=%p child_recorder=%p\\n\", @$tid, @rbx, @rsi, @rdi; gc"
+.echo R29_V6_ROLLOVER_ARMED

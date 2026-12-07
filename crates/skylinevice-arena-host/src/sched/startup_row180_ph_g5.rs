@@ -8,6 +8,7 @@
 //! | C20 | 025D3426/3458/3483 triple roots (025D3360), 0386A676/0386AC3D keyed targets | 02523D6F; 0386ABEA; 02523CE6 |
 //! | C22 | 014CCE3B 6000x48 structured root | 064D7FCB |
 //! | C24 | 06480424..06480656 six D16 targets, 025D3426/3458/3483 triple roots | 064D829E; 064806E6 |
+//! | r46-m1 | 025D3426/3458/3483 water readback triple (025D35E0), native records | 025D3676 |
 //! | C25 | 064D864B/8683/86B7 roots, 86F0/8718 aliases, 876A/87A3 loop roots, 880E seeded root | 064E8D2D |
 //! | C27 | 025D4533/45AE/467B/46FD roots, 4565/45D9/4604/46B4/472C/4751 views | 066FF1D6 |
 //!
@@ -23,8 +24,8 @@
 //! returns and registers nothing, so the original null-root diagnostics run.
 //!
 //! Representation (Vulkan 1.3 spec chapters cited per type below): buffers are
-//! one `VkBuffer` per root; raw and structured full-range views are storage
-//! buffer ranges `(buffer, 0, count*stride)`, not texel views, because the
+//! leased slices of renderer-owned slabs; raw and structured full-range views are storage
+//! buffer ranges `(buffer, slice_base, count*stride)`, not texel views, because the
 //! element counts exceed the guaranteed `maxTexelBufferElements` (limits.md)
 //! and `{0, UINT_MAX, 0}` is the full-range recipe (descriptorsets.md,
 //! VUID-VkDescriptorBufferInfo-range-00341/00342 and
@@ -40,8 +41,10 @@
 //! until lowered; the shell-embedded `025D3360` roots have no static cell, so
 //! their readers cannot be enumerated and are listed as residual.
 
-use crate::vk_device::with_startup_device;
-use crate::vk_buffers::OwnedBuffer;
+use crate::sched::renderer_banks::with_startup_g5_slices;
+#[cfg(test)]
+use crate::startup_row180_g5_slices::Limits;
+use crate::startup_row180_g5_slices::{BufferSlice, Class, SlicePool};
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Device, Instance, vk};
 use std::collections::BTreeMap;
@@ -56,6 +59,9 @@ pub const NATIVE: u32 = 1;
 pub const REFUSE: u32 = 2;
 /// Native allocation failed before any publication; stock stores null.
 pub const FAILED: u32 = 3;
+/// Native engine root record published in the saved RAX (frame + 0x40); the
+/// thunk restores the frame and resumes after the call with that RAX.
+pub const RECORD: u32 = 4;
 
 // Saved-register frame written by attach_ps5_txd_views._SAVE: the address in
 // [spill+0x200] points at the pushed R11; the original RSP is +0xD0.
@@ -65,6 +71,7 @@ const F_RDI: usize = 4;
 const F_RSI: usize = 5;
 const F_RDX: usize = 6;
 const F_RCX: usize = 7;
+const F_RAX: usize = 8;
 /// Original RSP is the frame address + 0xD0 (not a stored value).
 const F_SP_BYTES: u64 = 0xd0;
 
@@ -97,6 +104,11 @@ struct RootShape {
     stack0: u64,
     stack1: u64,
     seed: Seed,
+    /// Triple only: publish a native engine root record (shared grid-root
+    /// owner, `startup_prim_grid_roots::publish_g5_record`) as the constructor's
+    /// RAX instead of a null root, so the stock `025D3360` continuation keeps
+    /// the root and builds its raw views through the raw-view owner.
+    record: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -156,6 +168,7 @@ const fn shape(
         stack0: tag.0,
         stack1: tag.1,
         seed,
+        record: false,
     }
 }
 
@@ -167,6 +180,75 @@ const C20_TRIPLE: u32 = 0x0252_3D6F;
 const C24_TRIPLE: u32 = 0x0648_06E6;
 /// C08 builder `063263F0`: `call 025D3360` at 063294F8, enclosing return word 063294FD.
 const C08_TRIPLE: u32 = 0x0632_94FD;
+/// C16 cascade-lighting owner builder `02996430` (`ConfigureRetailCascadeLightingFromSettings`
+/// helper): `call 025D3360` at 02996A72, enclosing return word 02996A77. r17 survey 1 stop.
+const C16_TRIPLE: u32 = 0x0299_6A77;
+/// GPU-written readback ring bank `03A6DAF0` (three 24-byte entries at `0C099E60`, count `0C099EA8`, lock
+/// `0C099E40`), reached from the row 180 mode-two producer `066FEEB0` (`066FEEF3`). Each entry's shell is built
+/// by `03A6DB80`: `call 025D3360` at 03A6DBD4, enclosing return word 03A6DBD9. r26-witness stop: the stock
+/// roots hit the `014CA270` aux-view pool pop (INT41 `014CA5DB`, via `025D5AF2`) and the raw view at
+/// `025D3512` the `0135E150` pool pop (INT41 `0135E49C`).
+const READBACK_TRIPLE: u32 = 0x03A6_DBD9;
+/// r46-m1: water readback triple. `06154860` (water subtree init, `06156169`) calls `025D35E0`, which zeroes a
+/// 0x78-byte shell at `[owner+220740h]` and calls `025D3360(shell, 0, 0x100, 4, 2, &desc; 2, 0x2d, 0, 0)` at
+/// 025D3671, enclosing return word 025D3676. `desc` (`rbp-48h`, 025D3603..3623) is `{owner+220340h, 0x400,
+/// backing 0}`, so each inner root is `025D58D0(0x100, 4, kind 2, &desc, 0x88, mode 2; 0x2d, 0, prior 0)` seeded
+/// with the same 0x400 CPU bytes. r45-witness stop: the stock roots hit the `014CA270` aux-view pool pop (INT41
+/// `014CA5DB` via `025D5AF2`, three times). Consumers read only the record fields the native record keeps:
+/// `02846300` (via `0133CA50` ring rotation over the shell's own `+40h..+54h` words) copies `count*stride` bytes
+/// from the current root's `+18h` CPU pointer into `owner+220340h` and binds `[shell+58h+8*slot]` raw views
+/// (built by 025D3512/3538/355E through `0135DB40`, the raw-view owner); teardown `06156C3D -> 053B9DD0`.
+const WATER_READBACK_TRIPLE: u32 = 0x025D_3676;
+/// Row 189 WindNew (`032A3F10`) grid triple: `call 025D3360` at 032A4AFD, enclosing return word 032A4B02
+/// (r61wind first unskipped stop: INT41 `014CA5DB` via `025D5AF2` <- `025D342B` <- `032A4B02`). The shell is
+/// the object stored at `[root+130h]` (032A4A23). Call shape `025D3360(shell, 1, n, 4, 2, &desc; 2, 0x27, 0, 0)`
+/// where `n` is the rounded half-grid product (032A4A33..47) and `desc` (`rbp-60h`, 032A4AE2..AEF) is
+/// `{zeroed span [root+240h], n*4, backing 0}` (allocation 032A4A92, memset 032A4AB9). A zero `n` skips the
+/// allocation (032A4A81) and passes a null payload, which [`Seed::Optional`] treats as stock's skipped copy.
+const WIND_TRIPLE: u32 = 0x032A_4B02;
+// ---- r62-s8c0: row-189 stage 03C589F0 (mode-2 call 03C5E8C0) typed triples ----
+/// Stage `03C589F0` (`InitializeParticleAmbientAndVolumeResourcesByMode`, mode 2) first triple: zeroed 0x78-byte
+/// shell from `0006B700` stored at `[0BE44D20]` (03C58D54), `call 025D3360` at 03C58D7F, enclosing return word
+/// 03C58D84. Call shape `025D3360(shell, 2, 4, 0x10, 2, &desc; 2, 0x2d, 0, 0)` with `desc` = `rbx+58h`
+/// `{rbx+20E0h 64-byte stack block, 0x40, backing 0}` (zeroed, then 4 x 1.0f at +0x20; 03C58CE5..03C58D28).
+const S8C0_PARAM_TRIPLE: u32 = 0x03C5_8D84;
+/// Stage `03C589F0` second triple: shell at `[0BE44D28]` (03C58DDA), `call 025D3360` at 03C58E0B, enclosing
+/// return word 03C58E10. Call shape `025D3360(shell, 2, 0x400, 8, 2, &desc; 2, 0x2d, 0, 0)` with `desc` = `rbx+30h`
+/// `{r14 stack span, 0x2000, backing 0}` zero-filled by `memset` at 03C58D92 (descriptor stores 03C58D9C..03C58DB1).
+const S8C0_LIST_TRIPLE: u32 = 0x03C5_8E10;
+// ---- end r62-s8c0 constants ----
+// ---- r66-triple: remaining uncovered callers of the triple primitive 025D3360 (enclosing return words) ----
+// Full caller census (22 call xrefs, IDA private copy): target/wk-r66-triple/handoff.md. Every row below is a
+// static recipe from the retail ELF; all publish native engine records (stock shells, stock raw views).
+/// r65 stop. Row 189 named scene grids `03C55780` (`CreateRow189NamedSceneGridBuffers`, via 03C5EEFA -> 03C5E570):
+/// zeroed 0x78-byte shell stored at `[0D42B058]` (03C55B7F), `call 025D3360` at 03C55BAF. Call shape
+/// `025D3360(shell, 2, 1, 0x10, 2, &desc; 2, 0x2d, 0, 0)` (r10=2, r12=0x2D, r13=0); `desc` = `rbx+18h`
+/// `{rbx (16 zero bytes, 03C55B5B), 0x10, backing 0}` (03C55B4A..03C55B5F).
+const NAMED_GRID_TRIPLE: u32 = 0x03C5_5BB4;
+/// `025D30D0` (`BuildRetailPairedTypedBufferTripleOwners`, callers 025D2F80 tail, 037471DD, 05251CE5, 08CA3BF0 tail)
+/// first triple: shell `[rbx+818h]` (025D3207), `call 025D3360` at 025D3232 with
+/// `(shell, 2, 1, 0x10, 2, &{rbx+870h zeroed, 0x10, 0}; 2, 0x2d, 0, 0)` (025D31A1..025D31C5).
+const PAIRED_TRIPLE_A: u32 = 0x025D_3237;
+/// `025D30D0` second triple: shell `[rbx+820h]` (025D3294), `call 025D3360` at 025D32C2 with
+/// `(shell, 2, 1, 0x10, 1, &{rbp-E0h zeroed, 0x10, 0}; 2, 0x2d, 2, 0x80)`: inner roots are kind 1, alt tag 2,
+/// options `0x80 | 0x88 = 0x88`.
+const PAIRED_TRIPLE_B: u32 = 0x025D_32C7;
+/// `03113D70` (`InitDeferredLightingEffect`, caller 03115858): shell `[0CC56918]` (03113FA6), `call 025D3360` at
+/// 03113FC5 with `(shell, 0, 1, 4, 2, null; 2, 0xff, 0x29, rbx=0)`. Unseeded 1 x 4 ring, tag FF/29 like C16.
+const DEFERRED_LIGHTING_TRIPLE: u32 = 0x0311_3FCA;
+/// `0394C8C0` (`InitVfxLightningStrikeEffect`, caller 03C5F1AE `InitLightningByMode`) first triple: shell at
+/// `0D0C96E8` (0394CCB5), `call 025D3360` at 0394CCDF with `(shell, 2, 3, 0x10, 2, &{stack 0x30 bytes, 0x30, 0};
+/// 2, 0x2d, 0, 0)` (r13=2, r15=0x2D, r12=0; seed = broadcast constant 0394CC58..0394CC86).
+const LIGHTNING_PARAM_TRIPLE: u32 = 0x0394_CCE4;
+/// `0394C8C0` second triple: shell at `0D0C96F0` (0394CD45), `call 025D3360` at 0394CD6F with
+/// `(shell, 2, 3, 8, 2, &{stack 0x18 bytes, 0x18, 0}; 2, 0x2d, 0, 0)` (seed 0394CCED..0394CD21).
+const LIGHTNING_POINT_TRIPLE: u32 = 0x0394_CD74;
+/// `03C59DE0` (`InitVfxTriangleClipEffect`, caller 03C5EF7A): 0xE8-byte object (shell at +0) published at
+/// `[0D173B70]`, `call 025D3360` at 03C5A569 with `(obj, 1, n=[obj+84h], 4, 2, &{alloc n*4, n*4, 0};
+/// 3, 0x27, 0, 0x100)`: inner roots are mode 3, options `0x100 | 0x88 = 0x188`; `n` is the configured
+/// dword `0D173BA4` (03C5A505), the seed a fresh `RetailTlsAllocatorAllocate(4n)` span (03C5A515).
+const TRIANGLE_CLIP_TRIPLE: u32 = 0x03C5_A56E;
+// ---- end r66-triple constants ----
 const C24_TARGETS: u32 = 0x064D_829E;
 const C20_WRAPPER: u32 = 0x0386_ABEA;
 const C20_DIRECT: u32 = 0x0252_3CE6;
@@ -196,10 +278,100 @@ const C08_ROOT: RootShape = RootShape {
     r9: 2,
     ..shape(Count::Fixed(0x2000), 8, 2, 0x88, (0x2d, 0), Seed::Exact(0x1_0000))
 };
+/// C16 scalar ring (`02996430`, shell at owner+0xB0, owner cell `0BE846A8`): three 1 x 4-byte typed
+/// roots seeded with the stack float `1.0f` (`{&1.0f, 4, backing 0}` at `rbp-0x58`), call shape
+/// `esi 2, edx 1, ecx 4, r8d 2, r9 &desc, stack 2/0xff/0x29/0` (inner roots see
+/// `r8d 0x88, r9d 2, stack 0xff/0x29/prior 0`).
+const C16_ROOT: RootShape = RootShape {
+    r9: 2,
+    ..shape(Count::Fixed(1), 4, 2, 0x88, (0xff, 0x29), Seed::Exact(4))
+};
+/// Readback ring roots (`03A6DB80`): `025D3360(shell, 1, 0x2004, 4, 2, null; 2, 0x2d, 0, 0)` -> inner
+/// `025D58D0(0x2004, 4, kind 2, null, 0x88, mode 2; 0x2d, 0, prior 0)` (shell zeroed by `03A6DB80`). Consumers
+/// (frame job `0134EF90` at 0134FC0E..0134FD43 binds `[shell+58h+8*slot]` as a write access; CPU readers
+/// `0625AE79`, `061E7A64`; teardown `064DC3E6 -> 053B9DD0`) read the record fields the native record keeps
+/// (count, stride, flags word, `+18h` CPU pointer, id 0 at `+12h`), never the embedded auxiliary view.
+const READBACK_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(0x2004), 4, 2, 0x88, (0x2d, 0), Seed::None)
+};
+/// Water readback roots (`025D35E0`, see [`WATER_READBACK_TRIPLE`]): 0x100 x 4 typed, seeded with exactly the
+/// 0x400-byte span the stock factory copies (`backing 0`), native engine records like [`READBACK_ROOT`].
+const WATER_READBACK_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(0x100), 4, 2, 0x88, (0x2d, 0), Seed::Exact(0x400))
+};
 const C24_ROOT: RootShape = RootShape {
     r9: 2,
     ..shape(Count::Positive, 4, 2, 0x88, (0x2d, 0), Seed::None)
 };
+/// WindNew triple roots ([`WIND_TRIPLE`]): `n` x 4-byte typed roots seeded from the zeroed `n*4` span, published as
+/// native engine records like [`WATER_READBACK_ROOT`] so the stock continuation keeps its roots and raw views.
+const WIND_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Positive, 4, 2, 0x88, (0x27, 0), Seed::Optional)
+};
+// ---- r62-s8c0 shapes: native engine records (pooled HostRecord slices), stock raw views ----
+/// [`S8C0_PARAM_TRIPLE`] roots: inner `025D58D0(4, 0x10, kind 2, &desc, 0x88, mode 2; 0x2d, 0, prior 0)`, each seeded
+/// with the same 0x40 bytes. Consumers: frame function `03256CB0` (0325B030/B184/B312/B40A) and `06428460`
+/// (064293F5) read the shell; teardown `06420840` (06421D59..06421D8A).
+const S8C0_PARAM_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(4), 0x10, 2, 0x88, (0x2d, 0), Seed::Exact(0x40))
+};
+/// [`S8C0_LIST_TRIPLE`] roots: inner `025D58D0(0x400, 8, kind 2, &desc, 0x88, mode 2; 0x2d, 0, prior 0)`, each seeded
+/// with the 0x2000 zero bytes. Consumers: `03256CB0` (0325B0D9/B280/B38B/B899/B8A7) and `06428460` (0642942F);
+/// teardown `06420840` (06421D95..06421DB6).
+const S8C0_LIST_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(0x400), 8, 2, 0x88, (0x2d, 0), Seed::Exact(0x2000))
+};
+// ---- end r62-s8c0 shapes ----
+// ---- r66-triple shapes: native engine records (pooled HostRecord slices), stock raw views ----
+/// [`NAMED_GRID_TRIPLE`], [`PAIRED_TRIPLE_A`]: inner `025D58D0(1, 0x10, kind 2, &desc, 0x88, mode 2; 0x2d, 0, prior 0)`,
+/// each seeded with the 16 zero bytes.
+const SEEDED_16_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(1), 0x10, 2, 0x88, (0x2d, 0), Seed::Exact(0x10))
+};
+/// [`PAIRED_TRIPLE_B`]: inner `025D58D0(1, 0x10, kind 1, &desc, 0x88, mode 2; 0x2d, 2, prior 0)`.
+const PAIRED_B_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(1), 0x10, 1, 0x88, (0x2d, 2), Seed::Exact(0x10))
+};
+/// [`DEFERRED_LIGHTING_TRIPLE`]: inner `025D58D0(1, 4, kind 2, null, 0x88, mode 2; 0xff, 0x29, prior 0)`.
+const DEFERRED_LIGHTING_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(1), 4, 2, 0x88, (0xff, 0x29), Seed::None)
+};
+/// [`LIGHTNING_PARAM_TRIPLE`]: inner `025D58D0(3, 0x10, kind 2, &desc, 0x88, mode 2; 0x2d, 0, prior 0)`.
+const LIGHTNING_PARAM_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(3), 0x10, 2, 0x88, (0x2d, 0), Seed::Exact(0x30))
+};
+/// [`LIGHTNING_POINT_TRIPLE`]: inner `025D58D0(3, 8, kind 2, &desc, 0x88, mode 2; 0x2d, 0, prior 0)`.
+const LIGHTNING_POINT_ROOT: RootShape = RootShape {
+    r9: 2,
+    record: true,
+    ..shape(Count::Fixed(3), 8, 2, 0x88, (0x2d, 0), Seed::Exact(0x18))
+};
+/// [`TRIANGLE_CLIP_TRIPLE`]: inner `025D58D0(n, 4, kind 2, &desc, 0x188, mode 3; 0x27, 0, prior 0)`; the seed span is
+/// exactly `n*4` (copied as stock does) or null when the TLS allocation failed (stock skips the copy).
+const TRIANGLE_CLIP_ROOT: RootShape = RootShape {
+    r9: 3,
+    record: true,
+    ..shape(Count::Positive, 4, 2, 0x188, (0x27, 0), Seed::Optional)
+};
+// ---- end r66-triple shapes ----
 const D16: [u8; 10] = [1, 0, 1, 0x37, 0xff, 0, 1, 1, 0, 0];
 
 const fn target(cell_va: u32, va: u32) -> Row {
@@ -346,9 +518,57 @@ const ROWS: &[Row] = &[
     triple(0x025D_3426, C24_TRIPLE, 0, C24_ROOT),
     triple(0x025D_3458, C24_TRIPLE, 1, C24_ROOT),
     triple(0x025D_3483, C24_TRIPLE, 2, C24_ROOT),
+    triple(0x025D_3426, C16_TRIPLE, 0, C16_ROOT),
+    triple(0x025D_3458, C16_TRIPLE, 1, C16_ROOT),
+    triple(0x025D_3483, C16_TRIPLE, 2, C16_ROOT),
     triple(0x025D_3426, C08_TRIPLE, 0, C08_ROOT),
     triple(0x025D_3458, C08_TRIPLE, 1, C08_ROOT),
     triple(0x025D_3483, C08_TRIPLE, 2, C08_ROOT),
+    // Readback ring shells (03A6DB80, three per bank): native records, stock views (raw-view owner).
+    triple(0x025D_3426, READBACK_TRIPLE, 0, READBACK_ROOT),
+    triple(0x025D_3458, READBACK_TRIPLE, 1, READBACK_ROOT),
+    triple(0x025D_3483, READBACK_TRIPLE, 2, READBACK_ROOT),
+    // r46-m1: water readback ring (025D35E0 under 06154860): native records, stock views (raw-view owner).
+    triple(0x025D_3426, WATER_READBACK_TRIPLE, 0, WATER_READBACK_ROOT),
+    triple(0x025D_3458, WATER_READBACK_TRIPLE, 1, WATER_READBACK_ROOT),
+    triple(0x025D_3483, WATER_READBACK_TRIPLE, 2, WATER_READBACK_ROOT),
+    // r61: row 189 WindNew grid triple (025D3360 under 032A3F10): native records, stock views (raw-view owner).
+    triple(0x025D_3426, WIND_TRIPLE, 0, WIND_ROOT),
+    triple(0x025D_3458, WIND_TRIPLE, 1, WIND_ROOT),
+    triple(0x025D_3483, WIND_TRIPLE, 2, WIND_ROOT),
+    // ---- r62-s8c0 block (6 rows): row-189 stage 03C589F0 triples (025D3360 at 03C58D7F / 03C58E0B):
+    // native records, stock views (raw-view owner). Separate from the 03C66630 (8DC) block.
+    triple(0x025D_3426, S8C0_PARAM_TRIPLE, 0, S8C0_PARAM_ROOT),
+    triple(0x025D_3458, S8C0_PARAM_TRIPLE, 1, S8C0_PARAM_ROOT),
+    triple(0x025D_3483, S8C0_PARAM_TRIPLE, 2, S8C0_PARAM_ROOT),
+    triple(0x025D_3426, S8C0_LIST_TRIPLE, 0, S8C0_LIST_ROOT),
+    triple(0x025D_3458, S8C0_LIST_TRIPLE, 1, S8C0_LIST_ROOT),
+    triple(0x025D_3483, S8C0_LIST_TRIPLE, 2, S8C0_LIST_ROOT),
+    // ---- end r62-s8c0 block ----
+    // ---- r66-triple block (21 rows): every remaining reachable uncovered 025D3360 caller:
+    // native records, stock views (raw-view owner).
+    triple(0x025D_3426, NAMED_GRID_TRIPLE, 0, SEEDED_16_ROOT),
+    triple(0x025D_3458, NAMED_GRID_TRIPLE, 1, SEEDED_16_ROOT),
+    triple(0x025D_3483, NAMED_GRID_TRIPLE, 2, SEEDED_16_ROOT),
+    triple(0x025D_3426, PAIRED_TRIPLE_A, 0, SEEDED_16_ROOT),
+    triple(0x025D_3458, PAIRED_TRIPLE_A, 1, SEEDED_16_ROOT),
+    triple(0x025D_3483, PAIRED_TRIPLE_A, 2, SEEDED_16_ROOT),
+    triple(0x025D_3426, PAIRED_TRIPLE_B, 0, PAIRED_B_ROOT),
+    triple(0x025D_3458, PAIRED_TRIPLE_B, 1, PAIRED_B_ROOT),
+    triple(0x025D_3483, PAIRED_TRIPLE_B, 2, PAIRED_B_ROOT),
+    triple(0x025D_3426, DEFERRED_LIGHTING_TRIPLE, 0, DEFERRED_LIGHTING_ROOT),
+    triple(0x025D_3458, DEFERRED_LIGHTING_TRIPLE, 1, DEFERRED_LIGHTING_ROOT),
+    triple(0x025D_3483, DEFERRED_LIGHTING_TRIPLE, 2, DEFERRED_LIGHTING_ROOT),
+    triple(0x025D_3426, LIGHTNING_PARAM_TRIPLE, 0, LIGHTNING_PARAM_ROOT),
+    triple(0x025D_3458, LIGHTNING_PARAM_TRIPLE, 1, LIGHTNING_PARAM_ROOT),
+    triple(0x025D_3483, LIGHTNING_PARAM_TRIPLE, 2, LIGHTNING_PARAM_ROOT),
+    triple(0x025D_3426, LIGHTNING_POINT_TRIPLE, 0, LIGHTNING_POINT_ROOT),
+    triple(0x025D_3458, LIGHTNING_POINT_TRIPLE, 1, LIGHTNING_POINT_ROOT),
+    triple(0x025D_3483, LIGHTNING_POINT_TRIPLE, 2, LIGHTNING_POINT_ROOT),
+    triple(0x025D_3426, TRIANGLE_CLIP_TRIPLE, 0, TRIANGLE_CLIP_ROOT),
+    triple(0x025D_3458, TRIANGLE_CLIP_TRIPLE, 1, TRIANGLE_CLIP_ROOT),
+    triple(0x025D_3483, TRIANGLE_CLIP_TRIPLE, 2, TRIANGLE_CLIP_ROOT),
+    // ---- end r66-triple block ----
     // C24: six D16 targets, slots 0BF03050..0BF03078.
     target(0x0BF0_3050, 0x0648_0424),
     target(0x0BF0_3058, 0x0648_048E),
@@ -486,21 +706,16 @@ impl Guest for Process {
 
 /// Backing store of one root. `buffer` is `None` only in device-less tests.
 pub(crate) struct Backing {
-    buffer: Option<OwnedBuffer>,
+    buffer: Option<BufferSlice>,
     count: u32,
     stride: u32,
     range: vk::DeviceSize,
     seeded: bool,
-    /// Persistent host mapping of a seeded (HOST_VISIBLE | HOST_COHERENT) buffer, 0 otherwise.
-    /// Valid while this `Backing` is alive: `OwnedBuffer` unmaps on drop.
-    host: usize,
 }
 
 impl Backing {
     pub(crate) fn buffer(&self) -> vk::Buffer {
-        self.buffer
-            .as_ref()
-            .map_or(vk::Buffer::null(), OwnedBuffer::handle)
+        self.binding().buffer
     }
 
     pub(crate) fn geometry(&self) -> (u32, u32) {
@@ -509,10 +724,10 @@ impl Backing {
 
     /// Full `{0, UINT_MAX, 0}` view as a storage-buffer range.
     pub(crate) fn binding(&self) -> vk::DescriptorBufferInfo {
-        vk::DescriptorBufferInfo::default()
-            .buffer(self.buffer())
-            .offset(0)
-            .range(self.range)
+        self.buffer.as_ref().map_or_else(
+            || vk::DescriptorBufferInfo::default().range(self.range),
+            BufferSlice::binding,
+        )
     }
 
     pub(crate) fn seeded(&self) -> bool {
@@ -521,7 +736,7 @@ impl Backing {
 
     /// Host address of the coherent mapping (0 for device-local or fixture buffers).
     pub(crate) fn host_ptr(&self) -> usize {
-        self.host
+        self.buffer.as_ref().map_or(0, BufferSlice::host_ptr)
     }
 }
 
@@ -605,6 +820,8 @@ enum Entry {
     Live(Res),
     /// Retired: stays native for the status guard until recreated or cleared.
     Tombstone,
+    /// C08 constructor wrote stock null; its publication must cancel the triple.
+    C08Failed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -620,6 +837,8 @@ pub(crate) struct Bank {
     map: BTreeMap<Handle, Entry>,
     /// View handle -> root handle, so a root recreation drops its views.
     parents: BTreeMap<Handle, Handle>,
+    #[cfg(test)]
+    slices: SlicePool,
 }
 
 impl Bank {
@@ -656,6 +875,15 @@ impl Bank {
         !handles.is_empty()
     }
 
+    fn remove_shell_slots(&mut self, image: usize, shell: usize) -> bool {
+        let mut failed = false;
+        for cell in 0..3 {
+            let old = self.map.remove(&Handle { image, owner: shell, cell, index: 0 });
+            failed |= matches!(old, Some(Entry::C08Failed));
+        }
+        failed
+    }
+
     fn drop_views_of(&mut self, root: Handle) {
         let views: Vec<Handle> = self
             .parents
@@ -688,10 +916,19 @@ impl Bank {
     pub(crate) fn clear(&mut self) {
         self.parents.clear();
         self.map.clear();
+        #[cfg(test)]
+        self.slices.retire();
     }
 }
 
 static BANK: Mutex<Option<Bank>> = Mutex::new(None);
+
+/// Device idle and frame/borrowed aliases retired. No Vulkan-backed publication
+/// survives into the next renderer generation.
+pub(crate) fn retire_device() {
+    let mut guard = BANK.lock().unwrap_or_else(|e| e.into_inner());
+    drop(guard.take());
+}
 
 fn with_bank<T>(work: impl FnOnce(&mut Bank) -> Result<T>) -> Result<T> {
     let mut guard = BANK
@@ -752,10 +989,11 @@ pub(crate) fn acquire_triple_slot(
             index: 0,
         };
         Ok(match bank.map.get(&h) {
-            Some(Entry::Live(Res::Buffer(b))) if b.host != 0 && b.seeded => {
+            Some(Entry::Live(Res::Buffer(b))) if b.host_ptr() != 0 && b.seeded => {
                 Some(crate::startup_row180_c08_triple::TripleSlot {
                     buffer: b.buffer(),
-                    host: b.host,
+                    base: b.binding().offset,
+                    host: b.host_ptr(),
                     size: b.range,
                     count: b.count,
                     stride: b.stride,
@@ -771,61 +1009,17 @@ pub(crate) fn acquire_triple_slot(
 // Allocation (device) abstraction
 // ---------------------------------------------------------------------------
 
+/// C08 has read the pending slots. Transfer ownership to its local/borrowed
+/// records; on failure there is no publication and those local leases drop.
+pub(crate) fn finish_c08_slots(image: usize, shell: usize) -> Result<bool> {
+    with_bank(|bank| Ok(bank.remove_shell_slots(image, shell)))
+}
+
 trait Alloc {
-    fn buffer(&mut self, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>>;
+    fn buffer(&mut self, bank: &mut Bank, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>>;
     fn image(&mut self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>>;
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Limits {
-    max_storage_buffer_range: u64,
-    max_memory_allocation_size: u64,
-    max_buffer_size: Option<u64>,
-}
-
-impl Limits {
-    fn query(instance: &Instance, physical: vk::PhysicalDevice) -> Self {
-        let mut maintenance3 = vk::PhysicalDeviceMaintenance3Properties::default();
-        let mut maintenance4 = vk::PhysicalDeviceMaintenance4Properties::default();
-        // SAFETY: physical belongs to instance.
-        let api = unsafe { instance.get_physical_device_properties(physical) }.api_version;
-        let has4 = vk::api_version_major(api) > 1 || vk::api_version_minor(api) >= 3;
-        let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut maintenance3);
-        if has4 {
-            properties = properties.push_next(&mut maintenance4);
-        }
-        // SAFETY: Vulkan 1.1 core query with valid chained output structs.
-        unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
-        let max_storage_buffer_range =
-            u64::from(properties.properties.limits.max_storage_buffer_range);
-        Self {
-            max_storage_buffer_range,
-            max_memory_allocation_size: maintenance3.max_memory_allocation_size,
-            max_buffer_size: has4.then_some(maintenance4.max_buffer_size),
-        }
-    }
-
-    fn check(self, range: vk::DeviceSize) -> Result<()> {
-        ensure!(range != 0, "zero-sized G5 buffer");
-        ensure!(
-            range <= self.max_storage_buffer_range,
-            "G5 buffer {range:#x} bytes exceeds maxStorageBufferRange {:#x}",
-            self.max_storage_buffer_range
-        );
-        ensure!(
-            range <= self.max_memory_allocation_size,
-            "G5 buffer {range:#x} bytes exceeds maxMemoryAllocationSize {:#x}",
-            self.max_memory_allocation_size
-        );
-        if let Some(max) = self.max_buffer_size {
-            ensure!(
-                range <= max,
-                "G5 buffer {range:#x} bytes exceeds maxBufferSize {max:#x}"
-            );
-        }
-        Ok(())
-    }
-}
 
 /// Engine format byte -> (Vulkan format, aspect, depth).
 fn format_of(byte: u8) -> Result<(vk::Format, vk::ImageAspectFlags, bool)> {
@@ -866,46 +1060,21 @@ struct DeviceAlloc<'a> {
     device: &'a Device,
 }
 
-impl Alloc for DeviceAlloc<'_> {
-    fn buffer(&mut self, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
+impl DeviceAlloc<'_> {
+    fn buffer(&self, pool: &mut SlicePool, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
         let range = u64::from(count) * u64::from(stride);
-        Limits::query(self.instance, self.physical).check(range)?;
-        // SAFETY: physical belongs to instance.
-        let memory = unsafe {
-            self.instance
-                .get_physical_device_memory_properties(self.physical)
-        };
-        let location = if seed.is_some() {
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT
-        } else {
-            vk::MemoryPropertyFlags::DEVICE_LOCAL
-        };
-        let usage = vk::BufferUsageFlags::STORAGE_BUFFER
-            | vk::BufferUsageFlags::TRANSFER_SRC
-            | vk::BufferUsageFlags::TRANSFER_DST;
-        // SAFETY: nothing else can reference the new buffer.
-        let mut buffer =
-            unsafe { OwnedBuffer::allocate(self.device, &memory, range, usage, location) }
-                .context("G5 buffer allocation failed")?;
-        let mut host = 0;
-        if let Some(bytes) = seed {
-            // Unmapped new storage has no in-flight users; written once before publication.
-            unsafe { buffer.write_prefix(bytes) }?;
-            // Seeded roots are the CPU-visible class (coherent by construction above). The one
-            // persistent mapping is what a CPU consumer of GPU-written entries reads (C08 ring).
-            host = unsafe { buffer.map_coherent() }.context("map seeded G5 buffer")? as usize;
-        }
+        let class = if seed.is_some() { Class::HostStorage } else { Class::DeviceStorage };
+        let buffer = pool.allocate(self.instance, self.physical, self.device, class, range, seed.unwrap_or_default())?;
         Ok(Arc::new(Backing {
             buffer: Some(buffer),
             count,
             stride,
             range,
             seeded: seed.is_some(),
-            host,
         }))
     }
 
-    fn image(&mut self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>> {
+    fn image(&self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>> {
         let (format, aspect, depth) = format_of(spec.format)?;
         let usage = image_usage(depth, spec.sampled, spec.usage);
         let device = self.device;
@@ -1012,6 +1181,30 @@ impl Alloc for DeviceAlloc<'_> {
 // ---------------------------------------------------------------------------
 // Admission
 // ---------------------------------------------------------------------------
+
+struct RendererAlloc<'a> {
+    device: DeviceAlloc<'a>,
+    slices: &'a mut SlicePool,
+}
+
+impl Alloc for RendererAlloc<'_> {
+    fn buffer(&mut self, _: &mut Bank, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
+        self.device.buffer(self.slices, count, stride, seed)
+    }
+    fn image(&mut self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>> {
+        self.device.image(spec, upload)
+    }
+}
+
+#[cfg(test)]
+impl Alloc for DeviceAlloc<'_> {
+    fn buffer(&mut self, bank: &mut Bank, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
+        DeviceAlloc::buffer(self, &mut bank.slices, count, stride, seed)
+    }
+    fn image(&mut self, spec: ImageSpec, upload: Option<&[u8]>) -> Result<Arc<NativeImage>> {
+        DeviceAlloc::image(self, spec, upload)
+    }
+}
 
 struct Regs {
     rdi: u64,
@@ -1149,20 +1342,37 @@ fn decide_root<G: Guest, A: Alloc>(
     }
     let total = u64::from(count) * u64::from(shape.stride);
     let seed = read_seed(guest, regs.rcx, shape.seed, total, va)?;
+    if shape.record {
+        // The shared grid-root owner publishes after the bank and device locks are released
+        // (`skylinevice_row180_ph_g5_cut`); the slot never enters this bank.
+        require(
+            matches!(row.role, Role::Triple(_)) && !existing,
+            "record publication outside a fresh triple slot",
+            va,
+        )?;
+        return Ok(RECORD);
+    }
     if existing {
         eprintln!("SkylineVice row 180 G5 recreate {va:#010x} cell {cell:#010x}");
     }
-    match alloc.buffer(count, shape.stride, seed.as_deref()) {
+    match alloc.buffer(bank, count, shape.stride, seed.as_deref()) {
         Ok(backing) => {
             bank.insert_root(handle, Res::Buffer(backing));
-            eprintln!(
-                "SkylineVice row 180 G5 root {va:#010x} cell {cell:#010x} index {index} bytes {total:#x}"
-            );
+            if !matches!(row.role, Role::Loop(_)) || index == 0 ||
+                (index.is_power_of_two() && crate::startup_witness_trace::enabled()) {
+                eprintln!(
+                    "SkylineVice row 180 G5 root {va:#010x} cell {cell:#010x} index {index} bytes {total:#x} tid={:x}",
+                    crate::startup_witness_trace::tid()
+                );
+            }
             Ok(NATIVE)
         }
         Err(error) => {
             bank.drop_views_of(handle);
             bank.map.remove(&handle);
+            if row.ret == C08_TRIPLE {
+                bank.map.insert(handle, Entry::C08Failed);
+            }
             eprintln!("SkylineVice row 180 G5 root {va:#010x} native allocation failed: {error:#}");
             Ok(FAILED)
         }
@@ -1476,7 +1686,8 @@ fn tri_state(op: &str, work: impl FnOnce() -> Result<u32>) -> u32 {
 // ---------------------------------------------------------------------------
 
 /// One producer cut. Returns STOCK (replay the stock call), NATIVE or FAILED
-/// (resume after the call with RAX = 0) or REFUSE (UD2).
+/// (resume after the call with RAX = 0), RECORD (resume with the native engine
+/// root record this export wrote to the saved RAX at frame + 0x40) or REFUSE (UD2).
 ///
 /// # Safety
 /// `frame` is the saved-register frame of the detoured call (R11 at [0], R9 at
@@ -1513,30 +1724,65 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_cut(
             sp: frame as u64 + F_SP_BYTES,
             ..regs
         };
-        with_bank(|bank| {
-            let guest = Process;
-            match with_startup_device(|instance, physical, device| {
-                let mut alloc = DeviceAlloc {
-                    instance,
-                    physical,
-                    device,
-                };
-                decide(bank, &guest, &mut alloc, image, site, &regs)
+        let decided = match with_startup_g5_slices(|instance, physical, device, slices| {
+            let mut alloc = RendererAlloc { device: DeviceAlloc { instance, physical, device }, slices };
+            with_bank(|bank| decide(bank, &Process, &mut alloc, image, site, &regs))
+        })? {
+            Some(result) => result,
+            // Still distinguish invalid recipes, stock callers and native null.
+            None => with_bank(|bank| decide(bank, &Process, &mut NoDevice, image, site, &regs))?,
+        };
+        if decided != RECORD {
+            return Ok(decided);
+        }
+        // Bank and renderer-pool locks are released here: the shared owner takes the pool, calls the
+        // engine allocator and takes its own registry lock.
+        let inputs = record_inputs(&Process, &regs)?;
+        // SAFETY: live PE base; no lock of this module is held.
+        // A missing renderer device or a registry failure takes the same null-root path as a failed
+        // native allocation: nothing is published, the stock views are skipped (`test rdi, rdi`).
+        match unsafe { crate::startup_prim_grid_roots::publish_g5_record(image, &inputs) }
+            .unwrap_or_else(|error| {
+                eprintln!("SkylineVice row 180 G5 record {site:#010x}: {error:#}");
+                None
             }) {
-                Ok(result) => Ok(result),
-                // No renderer device yet: native allocation cannot run. Decide
-                // with an allocator that reports it, so admission errors still
-                // refuse and admitted calls take the original null path.
-                Err(_) => decide(bank, &guest, &mut NoDevice, image, site, &regs),
+            Some(record) => {
+                // SAFETY: frame + 0x40 is the saved RAX the thunk restores (`_SAVE` layout).
+                unsafe { frame.add(F_RAX).cast_mut().write(record as u64) };
+                eprintln!(
+                    "SkylineVice row 180 G5 record {site:#010x} shell {rbx:#x} root {record:#x} bytes {:#x}",
+                    u64::from(inputs.count) * u64::from(inputs.stride)
+                );
+                Ok(RECORD)
             }
-        })
+            None => {
+                eprintln!("SkylineVice row 180 G5 record {site:#010x}: native root unavailable, null root");
+                Ok(FAILED)
+            }
+        }
+    })
+}
+
+/// Constructor inputs of an admitted record cut, read from the saved registers and the stack
+/// arguments of the detoured `call 025D58D0` (`[sp]` tag, `[sp+8]` alt tag, `[sp+10h]` prior).
+fn record_inputs<G: Guest>(guest: &G, regs: &Regs) -> Result<crate::startup_prim_grid_roots::Inputs> {
+    Ok(crate::startup_prim_grid_roots::Inputs {
+        count: regs.rdi as u32,
+        stride: regs.rsi as u32,
+        kind: regs.rdx as u32,
+        source: regs.rcx as usize,
+        flags: regs.r8 as u32,
+        mode: regs.r9 as u32,
+        tag: stack(guest, regs, 0)? as u8,
+        alt_tag: stack(guest, regs, 1)? as u8,
+        prior: stack(guest, regs, 2)? as usize,
     })
 }
 
 struct NoDevice;
 
 impl Alloc for NoDevice {
-    fn buffer(&mut self, _: u32, _: u32, _: Option<&[u8]>) -> Result<Arc<Backing>> {
+    fn buffer(&mut self, _: &mut Bank, _: u32, _: u32, _: Option<&[u8]>) -> Result<Arc<Backing>> {
         bail!("no renderer device")
     }
 
@@ -1565,6 +1811,26 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_retire(image: usize, cell
     })
 }
 
+/// ELF 053B9DD0, the stock triple destructor. Remove the withheld, shell-keyed
+/// slots only; the original destructor still tears down its views and records.
+/// # Safety
+/// The hook passes the live module base and the stock destructor's shell value.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_retire_shell(image: usize, shell: usize) {
+    if image == 0 || shell == 0 {
+        return;
+    }
+    {
+        let mut guard = BANK.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(bank) = guard.as_mut() {
+            bank.remove_shell_slots(image, shell);
+        }
+    }
+    // The water readback ring is such a shell (`025D35E0`, `[owner+220740h]`): its CS 1409
+    // receipts end with it (leaf lock of their own, taken after BANK is released).
+    crate::startup_ctx_interface::water_readback::retire_ring(image, shell);
+}
+
 /// Ownership guard for direct stock readers of a withheld cell. Pending,
 /// published and retired cells are all native so unported readers trap.
 ///
@@ -1587,6 +1853,11 @@ pub unsafe extern "sysv64" fn skylinevice_row180_ph_g5_status(image: usize, cell
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod slice_regressions {
+        use super::*;
+        include!("startup_row180_g5_regressions.rs");
+    }
 
     const IMAGE: usize = 0x4000_0000;
     const SP: u64 = 0x1000_0000;
@@ -1633,7 +1904,7 @@ mod tests {
     }
 
     impl Alloc for Counting {
-        fn buffer(&mut self, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
+        fn buffer(&mut self, _: &mut Bank, count: u32, stride: u32, seed: Option<&[u8]>) -> Result<Arc<Backing>> {
             ensure!(!self.fail, "injected allocation failure");
             self.buffers.push((count, stride, seed.map(<[u8]>::to_vec)));
             Ok(Arc::new(Backing {
@@ -1642,7 +1913,6 @@ mod tests {
                 stride,
                 range: u64::from(count) * u64::from(stride),
                 seeded: seed.is_some(),
-                host: 0,
             }))
         }
 
@@ -1781,6 +2051,253 @@ mod tests {
             .expect("row")
     }
 
+    // Synthetic Vulkan dispatch: count real DeviceAlloc backing calls without
+    // loading Vulkan, substituting only the driver, not the allocator.
+    mod counting_vk {
+        use super::*;
+        use ash::vk::Handle as _;
+        use std::{cell::RefCell, ffi::c_void};
+
+        #[derive(Default)]
+        struct Driver {
+            next: u64,
+            allocations: usize,
+            buffers: BTreeMap<u64, u64>,
+            memories: BTreeMap<u64, Vec<u8>>,
+        }
+
+        thread_local! {
+            static DRIVER: RefCell<Driver> = RefCell::new(Driver::default());
+        }
+
+        unsafe extern "system" fn properties(
+            _: vk::PhysicalDevice,
+            out: *mut vk::PhysicalDeviceProperties,
+        ) {
+            let mut props = vk::PhysicalDeviceProperties {
+                api_version: vk::API_VERSION_1_1,
+                ..Default::default()
+            };
+            props.limits.max_storage_buffer_range = 1 << 27;
+            props.limits.min_storage_buffer_offset_alignment = 256;
+            props.limits.non_coherent_atom_size = 64;
+            unsafe { out.write(props) };
+        }
+
+        unsafe extern "system" fn properties2(
+            physical: vk::PhysicalDevice,
+            out: *mut vk::PhysicalDeviceProperties2<'_>,
+        ) {
+            unsafe {
+                properties(physical, &mut (*out).properties);
+                let mut next = (*out).p_next.cast::<vk::BaseOutStructure<'_>>();
+                while !next.is_null() {
+                    if (*next).s_type == vk::StructureType::PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES {
+                        (*next.cast::<vk::PhysicalDeviceMaintenance3Properties<'_>>())
+                            .max_memory_allocation_size = 1 << 30;
+                    }
+                    next = (*next).p_next;
+                }
+            }
+        }
+
+        unsafe extern "system" fn memory_properties(
+            _: vk::PhysicalDevice,
+            out: *mut vk::PhysicalDeviceMemoryProperties,
+        ) {
+            let mut props = vk::PhysicalDeviceMemoryProperties {
+                memory_type_count: 1,
+                memory_heap_count: 1,
+                ..Default::default()
+            };
+            props.memory_types[0].property_flags = vk::MemoryPropertyFlags::HOST_VISIBLE
+                | vk::MemoryPropertyFlags::HOST_COHERENT
+                | vk::MemoryPropertyFlags::DEVICE_LOCAL;
+            props.memory_heaps[0].size = 1 << 30;
+            unsafe { out.write(props) };
+        }
+
+        unsafe extern "system" fn create_buffer(
+            _: vk::Device,
+            info: *const vk::BufferCreateInfo<'_>,
+            _: *const vk::AllocationCallbacks<'_>,
+            out: *mut vk::Buffer,
+        ) -> vk::Result {
+            DRIVER.with_borrow_mut(|d| {
+                d.next += 1;
+                let id = d.next;
+                d.buffers.insert(id, unsafe { (*info).size });
+                unsafe { out.write(vk::Buffer::from_raw(id)) };
+            });
+            vk::Result::SUCCESS
+        }
+
+        unsafe extern "system" fn requirements(
+            _: vk::Device,
+            buffer: vk::Buffer,
+            out: *mut vk::MemoryRequirements,
+        ) {
+            let size = DRIVER.with_borrow(|d| d.buffers[&buffer.as_raw()]);
+            unsafe {
+                out.write(vk::MemoryRequirements {
+                    size: size.next_multiple_of(256),
+                    alignment: 256,
+                    memory_type_bits: 1,
+                });
+            }
+        }
+
+        unsafe extern "system" fn requirements2(
+            device: vk::Device,
+            info: *const vk::BufferMemoryRequirementsInfo2<'_>,
+            out: *mut vk::MemoryRequirements2<'_>,
+        ) {
+            // Chained dedicated requirements are false, their initial values.
+            unsafe { requirements(device, (*info).buffer, &mut (*out).memory_requirements) };
+        }
+
+        unsafe extern "system" fn allocate_memory(
+            _: vk::Device,
+            info: *const vk::MemoryAllocateInfo<'_>,
+            _: *const vk::AllocationCallbacks<'_>,
+            out: *mut vk::DeviceMemory,
+        ) -> vk::Result {
+            DRIVER.with_borrow_mut(|d| {
+                d.next += 1;
+                d.allocations += 1;
+                let id = d.next;
+                d.memories.insert(id, vec![0; unsafe { (*info).allocation_size } as usize]);
+                unsafe { out.write(vk::DeviceMemory::from_raw(id)) };
+            });
+            vk::Result::SUCCESS
+        }
+
+        unsafe extern "system" fn bind(
+            _: vk::Device,
+            _: vk::Buffer,
+            _: vk::DeviceMemory,
+            _: vk::DeviceSize,
+        ) -> vk::Result {
+            vk::Result::SUCCESS
+        }
+
+        unsafe extern "system" fn map(
+            _: vk::Device,
+            memory: vk::DeviceMemory,
+            offset: vk::DeviceSize,
+            _: vk::DeviceSize,
+            _: vk::MemoryMapFlags,
+            out: *mut *mut c_void,
+        ) -> vk::Result {
+            DRIVER.with_borrow_mut(|d| {
+                let bytes = d.memories.get_mut(&memory.as_raw()).unwrap();
+                unsafe { out.write(bytes.as_mut_ptr().add(offset as usize).cast()) };
+            });
+            vk::Result::SUCCESS
+        }
+
+        unsafe extern "system" fn unmap(_: vk::Device, _: vk::DeviceMemory) {}
+
+        unsafe extern "system" fn free(
+            _: vk::Device,
+            memory: vk::DeviceMemory,
+            _: *const vk::AllocationCallbacks<'_>,
+        ) {
+            DRIVER.with_borrow_mut(|d| d.memories.remove(&memory.as_raw()));
+        }
+
+        unsafe extern "system" fn destroy(
+            _: vk::Device,
+            buffer: vk::Buffer,
+            _: *const vk::AllocationCallbacks<'_>,
+        ) {
+            DRIVER.with_borrow_mut(|d| d.buffers.remove(&buffer.as_raw()));
+        }
+
+        #[test]
+        fn g5_loop_roots_share_backing_not_ranges() {
+            DRIVER.with_borrow_mut(|d| *d = Driver::default());
+            let instance = unsafe {
+                Instance::load_with(
+                    |name| match name.to_bytes() {
+                        b"vkGetPhysicalDeviceProperties" => properties as *const c_void,
+                        b"vkGetPhysicalDeviceProperties2" => properties2 as *const c_void,
+                        b"vkGetPhysicalDeviceMemoryProperties" => memory_properties as *const c_void,
+                        _ => std::ptr::null(),
+                    },
+                    vk::Instance::from_raw(1),
+                )
+            };
+            let device = unsafe {
+                Device::load_with(
+                    |name| match name.to_bytes() {
+                        b"vkCreateBuffer" => create_buffer as *const c_void,
+                        b"vkGetBufferMemoryRequirements" => requirements as *const c_void,
+                        b"vkGetBufferMemoryRequirements2" => requirements2 as *const c_void,
+                        b"vkAllocateMemory" => allocate_memory as *const c_void,
+                        b"vkBindBufferMemory" => bind as *const c_void,
+                        b"vkMapMemory" => map as *const c_void,
+                        b"vkUnmapMemory" => unmap as *const c_void,
+                        b"vkFreeMemory" => free as *const c_void,
+                        b"vkDestroyBuffer" => destroy as *const c_void,
+                        _ => std::ptr::null(),
+                    },
+                    vk::Device::from_raw(1),
+                )
+            };
+            let mut bank = Bank::default();
+            let mut alloc = DeviceAlloc {
+                instance: &instance,
+                physical: vk::PhysicalDevice::from_raw(1),
+                device: &device,
+            };
+            let mut live = Vec::new();
+            for index in 0..32_u32 {
+                for (site, count, size, seed_len) in [
+                    (0x064D_876A, 0x104, 0x410, 0x404),
+                    (0x064D_87A3, 0x100, 0x1000, 0x1000),
+                ] {
+                    let row = row(site, C25);
+                    let (mut guest, mut regs) = setup(&row, count);
+                    regs.r13 = u64::from(index);
+                    guest.put64(0x6000_0000 + 8 * index as usize, 0);
+                    regs.rcx = DESC;
+                    let marker = index as u8 + 1;
+                    guest.put64(DESC as usize, DESC + 0x100);
+                    guest.put64(DESC as usize + 8, seed_len as u64);
+                    guest.put64(DESC as usize + 0x10, 0);
+                    guest.put(DESC as usize + 0x100, &vec![marker; seed_len]);
+                    assert_eq!(decide(&mut bank, &guest, &mut alloc, IMAGE, site, &regs).unwrap(), NATIVE);
+                    let root = bank.buffer_of(super::Handle {
+                        image: IMAGE,
+                        owner: 0,
+                        cell: row.cell,
+                        index,
+                    }).unwrap();
+                    live.push((root, size, seed_len, marker));
+                }
+            }
+            let allocations = DRIVER.with_borrow(|d| d.allocations);
+            assert!(allocations <= 2, "64 live roots used {allocations} backing allocations; expected at most two slabs");
+            let mut by_buffer = BTreeMap::<u64, Vec<(u64, u64)>>::new();
+            for (root, size, seed_len, marker) in live {
+                let binding = root.binding();
+                assert_eq!(binding.range, size);
+                assert_eq!(binding.offset % 256, 0);
+                assert_ne!(root.host_ptr(), 0);
+                let bytes = unsafe { std::slice::from_raw_parts(root.host_ptr() as *const u8, seed_len) };
+                assert!(bytes.iter().all(|&b| b == marker), "a later reservation overwrote a live seed");
+                by_buffer.entry(binding.buffer.as_raw()).or_default()
+                    .push((binding.offset, binding.offset + binding.range));
+            }
+            assert!(by_buffer.len() <= 2);
+            for spans in by_buffer.values_mut() {
+                spans.sort_unstable();
+                assert!(spans.windows(2).all(|pair| pair[0].1 <= pair[1].0));
+            }
+        }
+    }
+
     #[test]
     fn table_is_unique_and_views_have_roots() {
         let mut seen = std::collections::BTreeSet::new();
@@ -1801,7 +2318,11 @@ mod tests {
                 );
             }
         }
-        assert_eq!(ROWS.len(), 46);
+        // 52 + the three r46-m1 water readback triple rows (parent 025D3676)
+        // + the three r61 WindNew triple rows (parent 032A4B02)
+        // + r62-s8c0: six stage-03C589F0 triple rows (parents 03C58D84 / 03C58E10)
+        // + r66-triple: 21 triple rows (seven parents, see the r66-triple block).
+        assert_eq!(ROWS.len(), 58 + 6 + 21);
         // 39 distinct cut addresses: the three triple sites repeat per caller and
         // the two C29 rows share 0409126F.
         assert_eq!(cut_sites().len(), 39);
@@ -1855,9 +2376,10 @@ mod tests {
             }
             let (mut g, regs) = setup(r, count);
             g.elf(0x0C62_B9E0, 4);
+            let record = matches!(r.role, Role::Triple(RootShape { record: true, .. }));
             assert_eq!(
                 decide(&mut bank, &g, &mut alloc, IMAGE, r.va, &regs).unwrap(),
-                NATIVE,
+                if record { RECORD } else { NATIVE },
                 "{:#x}",
                 r.va
             );
@@ -2054,6 +2576,177 @@ mod tests {
         );
     }
 
+    /// r26-witness stop (INT41 014CA5DB x3 via 025D5AF2, INT41 0135E49C via 025D3517): the readback ring
+    /// shells of `03A6DB80` (return word 03A6DBD9) take native engine records, not null roots. The bank
+    /// keeps nothing; the constructor inputs handed to the shared grid-root owner are the stock ones.
+    #[test]
+    fn readback_ring_triples_publish_records_through_the_grid_root_owner() {
+        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
+            let r = row(va, READBACK_TRIPLE);
+            assert_eq!(r.cell as usize, slot);
+            let (g, regs) = setup(&r, 0x2004);
+            let mut bank = Bank::default();
+            assert_eq!(
+                decide(&mut bank, &g, &mut counting(), IMAGE, va, &regs).unwrap(),
+                RECORD
+            );
+            assert!(bank.map.is_empty());
+            let inputs = record_inputs(&g, &regs).unwrap();
+            assert_eq!(
+                (inputs.count, inputs.stride, inputs.kind, inputs.source, inputs.flags, inputs.mode),
+                (0x2004, 4, 2, 0, 0x88, 2)
+            );
+            assert_eq!((inputs.tag, inputs.alt_tag, inputs.prior), (0x2d, 0, 0));
+            assert_eq!(inputs.record_bytes(), 0x60);
+            assert_eq!(inputs.bytes(), Some(0x8010));
+            // A root the stock already holds stays stock; a changed recipe refuses.
+            let (mut held, regs2) = setup(&r, 0x2004);
+            held.put64(0x5000_0000 + 8 * slot, 0x7777_0000);
+            assert_eq!(
+                decide(&mut Bank::default(), &held, &mut counting(), IMAGE, va, &regs2).unwrap(),
+                STOCK
+            );
+            let (g3, mut bad) = setup(&r, 0x2004);
+            bad.rsi = 8;
+            assert!(decide(&mut Bank::default(), &g3, &mut counting(), IMAGE, va, &bad).is_err());
+        }
+    }
+
+    /// r45-witness stop (INT41 014CA5DB x3 via 025D5AF2, frames 025D3676): the water readback triple of
+    /// `025D35E0` takes native seeded engine records through the shared grid-root owner.
+    #[test]
+    fn water_readback_triples_publish_seeded_records() {
+        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
+            let r = row(va, WATER_READBACK_TRIPLE);
+            assert_eq!(r.cell as usize, slot);
+            let (g, regs) = setup(&r, 0x100);
+            let mut bank = Bank::default();
+            assert_eq!(
+                decide(&mut bank, &g, &mut counting(), IMAGE, va, &regs).unwrap(),
+                RECORD
+            );
+            assert!(bank.map.is_empty());
+            let inputs = record_inputs(&g, &regs).unwrap();
+            assert_eq!(
+                (inputs.count, inputs.stride, inputs.kind, inputs.source, inputs.flags, inputs.mode),
+                (0x100, 4, 2, DESC as usize, 0x88, 2)
+            );
+            assert_eq!((inputs.tag, inputs.alt_tag, inputs.prior), (0x2d, 0, 0));
+            assert_eq!(inputs.bytes(), Some(0x400));
+            // A changed seed size is a recognised caller with a changed recipe.
+            let (mut g2, regs2) = setup(&r, 0x100);
+            g2.put64(DESC as usize + 8, 0x200);
+            assert!(decide(&mut Bank::default(), &g2, &mut counting(), IMAGE, va, &regs2).is_err());
+        }
+    }
+
+    /// r17 survey 1 stop: the C16 cascade-lighting scalar ring (`02996A72 -> 025D3360`, return word
+    /// 02996A77) is the fourth admitted caller of the shared triple primitive. Admitted by recipe,
+    /// refused on a changed recipe (focused UD2 upstream), stock for any other return word.
+    #[test]
+    fn c16_cascade_scalar_triple_is_admitted_by_its_own_return_word() {
+        let mut bank = Bank::default();
+        for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483].into_iter().enumerate() {
+            let r = row(va, C16_TRIPLE);
+            assert!(matches!(r.role, Role::Triple(s) if s.count == Count::Fixed(1) && s.stride == 4));
+            assert_eq!(r.cell as usize, slot);
+            let (g, regs) = setup(&r, 1);
+            assert_eq!(
+                decide(&mut bank, &g, &mut counting(), IMAGE, va, &regs).unwrap(),
+                NATIVE
+            );
+            // Changed count, stride or seed size: recognised caller with a changed recipe.
+            let (g2, mut bad) = setup(&r, 1);
+            bad.rdi = 2;
+            assert!(decide(&mut Bank::default(), &g2, &mut counting(), IMAGE, va, &bad).is_err());
+            let (mut g3, regs3) = setup(&r, 1);
+            g3.put64(DESC as usize + 8, 8);
+            assert!(decide(&mut Bank::default(), &g3, &mut counting(), IMAGE, va, &regs3).is_err());
+            // Another enclosing return word is not this caller: stock replay.
+            let (mut g4, regs4) = setup(&r, 1);
+            g4.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + 0x0299_6A78);
+            assert_eq!(
+                decide(&mut Bank::default(), &g4, &mut counting(), IMAGE, va, &regs4).unwrap(),
+                STOCK
+            );
+        }
+        assert_eq!(bank.map.len(), 3);
+        // A non-null guest root means stock owns the slot.
+        let r = row(0x025D_3426, C16_TRIPLE);
+        let (mut g, regs) = setup(&r, 1);
+        g.put64(0x5000_0000, 0x7000_0000);
+        assert_eq!(
+            decide(&mut Bank::default(), &g, &mut counting(), IMAGE, r.va, &regs).unwrap(),
+            STOCK
+        );
+    }
+
+    /// r66-triple: the r65 stop (`03C55BAF -> 025D3360`, return word 03C55BB4, INT41 014CA5DB via 025D5AF2 <-
+    /// 025D342B) and the six other uncovered triple callers publish native records with their own recipe;
+    /// a changed recipe is refused and any other enclosing return word replays stock.
+    #[test]
+    fn r66_remaining_triple_callers_publish_records_by_return_word() {
+        let parents = [
+            (NAMED_GRID_TRIPLE, 1u32, 0x10u32, 2u32, 0x88u32, 2u32, (0x2d, 0), Some(0x10u64)),
+            (PAIRED_TRIPLE_A, 1, 0x10, 2, 0x88, 2, (0x2d, 0), Some(0x10)),
+            (PAIRED_TRIPLE_B, 1, 0x10, 1, 0x88, 2, (0x2d, 2), Some(0x10)),
+            (DEFERRED_LIGHTING_TRIPLE, 1, 4, 2, 0x88, 2, (0xff, 0x29), None),
+            (LIGHTNING_PARAM_TRIPLE, 3, 0x10, 2, 0x88, 2, (0x2d, 0), Some(0x30)),
+            (LIGHTNING_POINT_TRIPLE, 3, 8, 2, 0x88, 2, (0x2d, 0), Some(0x18)),
+            (TRIANGLE_CLIP_TRIPLE, 0x7d0, 4, 2, 0x188, 3, (0x27, 0), None),
+        ];
+        for (ret, count, stride, kind, opts, mode, tag, seed) in parents {
+            for (slot, va) in [0x025D_3426u32, 0x025D_3458, 0x025D_3483]
+                .into_iter()
+                .enumerate()
+            {
+                let r = row(va, ret);
+                assert_eq!(r.cell as usize, slot);
+                let (g, regs) = setup(&r, count);
+                let mut bank = Bank::default();
+                assert_eq!(
+                    decide(&mut bank, &g, &mut counting(), IMAGE, va, &regs).unwrap(),
+                    RECORD,
+                    "{ret:#x} slot {slot}"
+                );
+                assert!(bank.map.is_empty());
+                let inputs = record_inputs(&g, &regs).unwrap();
+                assert_eq!(
+                    (inputs.count, inputs.stride, inputs.kind, inputs.flags, inputs.mode),
+                    (count, stride, kind, opts, mode)
+                );
+                assert_eq!((u64::from(inputs.tag), u64::from(inputs.alt_tag)), tag);
+                assert_eq!(inputs.source != 0, seed.is_some());
+                // Changed count (fixed rows) or stride: recognised caller, changed recipe.
+                let (g2, mut bad) = setup(&r, count);
+                bad.rsi = u64::from(stride) + 4;
+                assert!(decide(&mut Bank::default(), &g2, &mut counting(), IMAGE, va, &bad).is_err());
+                if let Some(size) = seed {
+                    let (mut g3, regs3) = setup(&r, count);
+                    g3.put64(DESC as usize + 8, size + 8);
+                    assert!(
+                        decide(&mut Bank::default(), &g3, &mut counting(), IMAGE, va, &regs3)
+                            .is_err()
+                    );
+                }
+                // Another enclosing return word is not this caller: stock replay.
+                let (mut g4, regs4) = setup(&r, count);
+                g4.put64(RBP as usize + 8, (IMAGE + ELF_TO_PE) as u64 + u64::from(ret) + 1);
+                assert_eq!(
+                    decide(&mut Bank::default(), &g4, &mut counting(), IMAGE, va, &regs4).unwrap(),
+                    STOCK
+                );
+                // A live stock root in the slot keeps stock ownership.
+                let (mut g5, regs5) = setup(&r, count);
+                g5.put64(0x5000_0000 + 8 * slot, 0x7000_0000);
+                assert_eq!(
+                    decide(&mut Bank::default(), &g5, &mut counting(), IMAGE, va, &regs5).unwrap(),
+                    STOCK
+                );
+            }
+        }
+    }
+
     #[test]
     fn targets_check_descriptor_clear_extent_and_unknown_formats() {
         let t = row(0x0648_0424, C24_TARGETS);
@@ -2238,7 +2931,6 @@ mod tests {
                     stride: 1,
                     range: 1,
                     seeded: false,
-                    host: 0,
                 }))),
             );
             Ok(())
@@ -2262,6 +2954,8 @@ mod tests {
             max_storage_buffer_range: 1 << 27,
             max_memory_allocation_size: 1 << 30,
             max_buffer_size: Some(1 << 30),
+            storage_alignment: 256,
+            texel_alignment: 256,
         };
         // Largest G5 buffer: C25 first root 0x1ADC0 * 0x64.
         assert!(minimum.check(0x1_ADC0 * 0x64).is_ok());
@@ -2304,7 +2998,7 @@ mod tests {
             }
             assert_eq!(bank.map.len(), 3);
             // The C08 native ring service leases the slots through the global bank: persistent
-            // coherent mappings, zero seed, 0x2000 x 8 bytes, one distinct buffer per slot.
+            // coherent mappings, logical lengths, distinct windows of a shared buffer.
             let shell = 0x5000_0000usize;
             with_bank(|global| {
                 std::mem::swap(global, &mut bank);
@@ -2318,10 +3012,11 @@ mod tests {
                 // the test guest's seed payload (0xAB) is visible through the persistent mapping
                 let bytes = unsafe { std::slice::from_raw_parts(s.host as *const u8, 0x1_0000) };
                 assert!(bytes.iter().all(|b| *b == 0xAB));
-                seen.push(s.buffer);
+                seen.push((s.buffer, s.base));
             }
             seen.dedup();
             assert_eq!(seen.len(), 3);
+            assert!(seen.iter().all(|&(buffer, _)| buffer == seen[0].0));
             assert!(acquire_triple_slot(IMAGE, shell, 3).unwrap().is_none());
             assert!(acquire_triple_slot(IMAGE, shell + 8, 0).unwrap().is_none());
             assert!(acquire_triple_slot(IMAGE + 1, shell, 0).unwrap().is_none());

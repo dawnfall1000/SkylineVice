@@ -195,6 +195,14 @@ def slot_for_operand(ea, n, ins):
     return r, -off if sign == '-' else off
 
 
+def _has_fixup(ea):
+    """IDA 9.x changed get_fixup() to take a fixup_data_t out-parameter."""
+    try:
+        return bool(ida_fixup.contains_fixups(ea, 8))
+    except Exception:
+        return False
+
+
 class Census:
     def __init__(self, repo, out, depth):
         self.out, self.depth = out, depth

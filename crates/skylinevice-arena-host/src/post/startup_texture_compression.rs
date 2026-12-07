@@ -1,5 +1,8 @@
 //! CPU effect and first-pass stage cache for retail texture compression.
 
+#[path = "startup_texture_compression_dispatch.rs"]
+pub(crate) mod dispatch;
+
 use sv_effects::startup_effect_db::name_hash;
 use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId};
 use sv_core::startup_guard_log::effect_bridge_result;

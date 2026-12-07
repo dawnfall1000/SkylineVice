@@ -478,3 +478,33 @@ pub extern "sysv64" fn skylinevice_retire_luminance_resources(image: usize) -> u
     })
     .unwrap_or(2)
 }
+
+// ---- w2-15: census pin ----
+// `029936B0` (`01BC5CB0` tail jump from `03868C30`) builds this bank. The windows installed by
+// `attach_ps5_row179_luminance_resources` (region 0: `0299389F..02993AD9`, region 1:
+// `02993B8E..02993BD2`) replace every typed root, raw alias and structured child below and rejoin
+// past them when `skylinevice_create_luminance_resource_buffers` claims the bank. The only other
+// path into 029936B0 (`038651DA`, stack receiver, SIL 1) needs scePthreadSelf() == -1 at
+// `03864DDE`, which the AnyPS5 provider never returns.
+#[cfg(test)]
+mod w2_15_census {
+    /// (call site, return, region, receiver cell the stock path publishes; the owner leaves it null).
+    const ROWS: &[(u32, u32, u32, usize)] = &[
+        (0x0299_38F3, 0x0299_38F8, 0, 0x38), (0x0299_3922, 0x0299_3927, 0, 0x48),
+        (0x0299_395D, 0x0299_3962, 0, 0x40), (0x0299_397B, 0x0299_3980, 0, 0x50),
+        (0x0299_39D7, 0x0299_39DC, 0, 0x58), (0x0299_3A4A, 0x0299_3A4F, 0, 0x60),
+        (0x0299_3A6F, 0x0299_3A74, 0, 0x68), (0x0299_3AAB, 0x0299_3AB0, 0, 0x70),
+        (0x0299_3AD0, 0x0299_3AD5, 0, 0x78), (0x0299_3BB9, 0x0299_3BBE, 1, 0x378),
+    ];
+
+    #[test]
+    fn w2_15_rows_lie_inside_the_luminance_windows() {
+        const WINDOWS: [(u32, u32); 2] = [(0x0299_389F, 0x0299_3AD9), (0x0299_3B8E, 0x0299_3BD2)];
+        for &(site, ret, region, offset) in ROWS {
+            let (start, rejoin) = WINDOWS[region as usize];
+            assert!(start <= site && ret <= rejoin && ret == site + 5, "{site:08X}");
+            assert_eq!(offset % 8, 0);
+        }
+        assert_eq!(super::BANK, 0x0bf1_3728, "PE RVA of ELF 0BF03728");
+    }
+}

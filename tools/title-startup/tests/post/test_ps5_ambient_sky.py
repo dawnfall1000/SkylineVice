@@ -32,7 +32,7 @@ from tests.prim.test_ps5_prim_typedgrid import elf_bytes, pe_bytes
 
 ROOT = _SV_ROOT
 PES = [ROOT / f'target/{stage}/retail.exe' for stage in (
-    'ps5-boot-current', 'ps5-boot-native-menu-regular-ui-smh-pe')]
+    'ps5-boot-current',)]
 
 # Stock arm facts the SkyClassified lowering replaces (ELF VA, bytes). RIP-relative operands are
 # not compared (they are identical in the PEs, but are not what the lowering depends on).

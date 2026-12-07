@@ -18,6 +18,199 @@ use crate::startup_callback_render::{
 };
 use crate::startup_effect_readiness::{EffectReadiness, PassStages, Reflection, StageId};
 
+#[path = "startup_ui_menu_lower.rs"]
+mod menu_lower;
+use menu_lower::Variant as MenuVariant;
+
+/// CPU identity only. None of these selectors shares the shader IO of
+/// SF_Solid or SF_TexTG; finding a pass is not permission to record a draw.
+#[derive(Clone, Copy)]
+pub(crate) struct MenuTechnique {
+    pub selector: u32,
+    pub material_row: u16,
+    pub hal_effect_row: u8,
+    pub effect: &'static str,
+    pub technique: &'static str,
+    pub ordinal: usize,
+    pub stages: [u32; 2],
+    pub interface: MenuInterface,
+}
+
+/// Console-free binding contract of a resolved pass, read from the mounted
+/// program headers and the fingerprinted ISA. It names the logical inputs the
+/// live batch must supply; shader readiness does not resolve producer state.
+/// Semantic words are `SemanticWord` values: low byte semantic, next byte
+/// hardware mapping, high nibble a component-count candidate (an inference
+/// from VSolid/VTexTG 0x20900 = float2 position; the live vertex recipe
+/// decides the VkFormat).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct MenuInterface {
+    pub vertex_inputs: &'static [u32],
+    pub vertex_outputs: &'static [u32],
+    pub fragment_inputs: &'static [u32],
+    /// Vertex SRT dwords at user data 0 (direct resource 1); all three
+    /// vertex programs also use direct resources 8 (user dword 4) and 10
+    /// (user dword 6) exactly as SF_Solid/SF_TexTG do.
+    pub vertex_srt_dwords: u16,
+    /// Fragment SRT dwords: 0 means the fragment stage reads no table
+    /// (vertex-colour pass); 5 is the SF_TexTG texture+sampler+constants table.
+    pub fragment_srt_dwords: u16,
+    /// What the live producer must still supply (the remaining witness).
+    pub live: &'static [MenuLiveInput],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MenuLiveInput {
+    /// Two position rows, as for SF_Solid/SF_TexTG (vertex SRT).
+    PositionRows,
+    /// Per-vertex colour and EAlpha attributes from the engine vertex recipe.
+    VertexColorAttributes,
+    /// Cxform multiply/add rows (fragment or vertex SRT) from the Scaleform
+    /// batch constants; observed at 01A21276 ctx+125D8 only once reached.
+    CxformConstants,
+    /// Per-batch vec4 table indexed by VS106 from the factor's Z channel.
+    BatchRows,
+    /// Two generated-coordinate rows for VS48.
+    TexGenRows,
+    /// One sampled 2D texture and sampler (fragment SRT), from the 01A204F2
+    /// binding receipt.
+    SampledTexture,
+    /// Fragment layer scalar plus the native 2D-array dither image; the
+    /// shader's indirections are known, the live provider is not yet mapped.
+    DitherState,
+}
+
+const VERTEX_EALPHA_IO: MenuInterface = MenuInterface {
+    vertex_inputs: &[0x40900, 0x40d01, 0x21102],
+    vertex_outputs: &[0x0, 0x101],
+    fragment_inputs: &[0x0, 0x1],
+    vertex_srt_dwords: 4,
+    fragment_srt_dwords: 0,
+    live: &[MenuLiveInput::PositionRows, MenuLiveInput::VertexColorAttributes],
+};
+
+const BATCH_VERTEX_CXFORM_EALPHA_IO: MenuInterface = MenuInterface {
+    vertex_inputs: &[0x40900, 0x40d01, 0x21102],
+    vertex_outputs: &[0x0, 0x101, 0x202, 0x303],
+    fragment_inputs: &[0x0, 0x1, 0x2, 0x3],
+    vertex_srt_dwords: 4,
+    fragment_srt_dwords: 0,
+    live: &[
+        MenuLiveInput::PositionRows,
+        MenuLiveInput::VertexColorAttributes,
+        MenuLiveInput::BatchRows,
+    ],
+};
+
+const TEXTG_CXFORM_EALPHA_DITHER_IO: MenuInterface = MenuInterface {
+    vertex_inputs: &[0x40900, 0x20d01],
+    vertex_outputs: &[0x0, 0x101, 0x202, 0x303],
+    fragment_inputs: &[0x0, 0x1, 0x2, 0x3],
+    vertex_srt_dwords: 4,
+    fragment_srt_dwords: 5,
+    live: &[
+        MenuLiveInput::PositionRows,
+        MenuLiveInput::VertexColorAttributes,
+        MenuLiveInput::TexGenRows,
+        MenuLiveInput::SampledTexture,
+        MenuLiveInput::CxformConstants,
+        MenuLiveInput::DitherState,
+    ],
+};
+
+// 09EB9368 material-row keys, joined to the original init member's actual
+// technique/pass arrays (target/census/r24-g10-materials.py).
+pub(crate) const MENU_TECHNIQUES: [MenuTechnique; 3] = [
+    MenuTechnique { selector: 0x1005, material_row: 32, hal_effect_row: 0,
+        effect: "scaleform_shaders_base", technique: "SF_VertexEAlpha", ordinal: 32,
+        stages: [54, 119],
+        interface: VERTEX_EALPHA_IO },
+    MenuTechnique { selector: 0x100e, material_row: 232, hal_effect_row: 2,
+        effect: "scaleform_shaders_base2", technique: "SF_BatchVertexCxformEAlpha", ordinal: 32,
+        stages: [106, 127],
+        interface: BATCH_VERTEX_CXFORM_EALPHA_IO },
+    MenuTechnique { selector: 0x40006, material_row: 16, hal_effect_row: 0,
+        effect: "scaleform_shaders_base", technique: "SF_TexTGCxformEAlphaDither", ordinal: 16,
+        stages: [48, 103],
+        interface: TEXTG_CXFORM_EALPHA_DITHER_IO },
+];
+
+impl MenuTechnique {
+    /// Resolve the exact mounted pass before lowering either stage.
+    pub(crate) fn lower(self, readiness: &EffectReadiness) -> Result<[Vec<u32>; 2]> {
+        let [vertex, fragment] = self.resolve(readiness)?;
+        let bytes = readiness.catalog().bytes();
+        let source = |id| -> Result<UiShaderSource<'_>> {
+            let program = readiness.stage(id).and_then(|stage| stage.program.as_ref())
+                .context("missing local Scaleform menu stage")?;
+            Ok(UiShaderSource {
+                id,
+                header: &bytes[program.header.clone()],
+                code: &bytes[program.code.clone()],
+                reflection: &program.reflection,
+            })
+        };
+        lower_ui_program(&UiMaterialProgram { vertex: source(vertex)?, fragment: source(fragment)? })
+    }
+
+    /// VS106 row-index parameters read from the mounted ISA: the factor.z scale
+    /// literal (PC 0x68) and the four per-row biases (PC 0x200/208/210/218).
+    /// Admits only the `0x100e` pass; the lowerer reads the same words.
+    pub(crate) fn batch_index_params(self, readiness: &EffectReadiness) -> Result<(f32, [f32; 4])> {
+        ensure!(self.selector == 0x100e, "selector {:#x} has no batch row table", self.selector);
+        let [vertex, _] = self.resolve(readiness)?;
+        let bytes = readiness.catalog().bytes();
+        let program = readiness.stage(vertex).and_then(|stage| stage.program.as_ref())
+            .context("missing local Scaleform batch vertex stage")?;
+        let code = &bytes[program.code.clone()];
+        ensure!(code.len() >= 0x21c, "Scaleform batch vertex code is truncated");
+        let float = |pc| f32::from_bits(word(code, pc));
+        Ok((float(0x68), [0x200, 0x208, 0x210, 0x218].map(float)))
+    }
+
+    pub(crate) fn resolve(self, readiness: &EffectReadiness) -> Result<[StageId; 2]> {
+        let effect = readiness.effect(self.effect).context("Scaleform effect absent")?;
+        let technique = readiness.technique(effect, self.technique).context("Scaleform technique absent")?;
+        ensure!(technique.ordinal == self.ordinal, "Scaleform technique ordinal changed");
+        let pass = effect.pass(self.ordinal, 0).context("Scaleform first pass absent")?;
+        let PassStages::Graphics { vertex, fragment: Some(fragment), .. } = &pass.stages else {
+            bail!("Scaleform first pass is not a VS/PS pair");
+        };
+        let expected = [StageId { family: 0, ordinal: self.stages[0] },
+                        StageId { family: 1, ordinal: self.stages[1] }];
+        ensure!(pass.ordinal == self.ordinal && [*vertex, *fragment] == expected,
+            "Scaleform first pass or stage identity changed");
+        ensure!(expected.iter().all(|&id| readiness.stage(id).and_then(|stage| stage.program.as_ref()).is_some()),
+            "Scaleform stage has no mounted program");
+        self.check_interface(readiness, expected)?;
+        Ok(expected)
+    }
+}
+
+impl MenuTechnique {
+    /// Refuse when the mounted headers no longer match the recorded binding
+    /// contract, so a changed FXDB cannot silently reuse a stale plan.
+    fn check_interface(self, readiness: &EffectReadiness, ids: [StageId; 2]) -> Result<()> {
+        let [vs, fs] = ids.map(|id| readiness.stage(id).and_then(|stage| stage.program.as_ref()));
+        let (Some(vs), Some(fs)) = (vs, fs) else { bail!("Scaleform stage has no mounted program") };
+        let words = |list: &[crate::startup_effect_readiness::SemanticWord]| -> Vec<u32> {
+            list.iter().map(|word| word.0).collect()
+        };
+        let want = &self.interface;
+        ensure!(
+            words(&vs.reflection.inputs) == want.vertex_inputs
+                && words(&vs.reflection.outputs) == want.vertex_outputs
+                && words(&fs.reflection.inputs) == want.fragment_inputs
+                && fs.reflection.outputs.is_empty()
+                && vs.reflection.srt_dwords == want.vertex_srt_dwords
+                && fs.reflection.srt_dwords == want.fragment_srt_dwords,
+            "Scaleform stage interface changed for selector {:#x}",
+            self.selector
+        );
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum UiMaterialBranch {
     Ordinary,
@@ -129,14 +322,29 @@ pub(crate) fn resolve_ui_material<T>(
         ),
     };
 
+    let (_, program) = verified_program(readiness, &technique)?;
+    Ok(UiMaterial { program, position: input.position, bindings })
+}
+
+/// Same authored pass, header and code guards as the hand-lowered route.
+pub(crate) fn verified_texture_pass(readiness: &EffectReadiness) -> Result<&crate::startup_effect_readiness::PassReadiness> {
+    verified_program(readiness, &TEXTURE).map(|(pass, _)| pass)
+}
+
+/// PS 87's generated interface declares PARAM0 float4, but only interpolates
+/// x/y (PCs 30..3c). Add the two unused components without changing XY.
+pub(crate) fn lower_texture_vertex_for_binder(readiness: &EffectReadiness) -> Result<Vec<u32>> {
+    let (_, program) = verified_program(readiness, &TEXTURE)?;
+    lower_ui_vertex(program.vertex.code, true, true)
+}
+
+fn verified_program<'a>(
+    readiness: &'a EffectReadiness, technique: &Technique,
+) -> Result<(&'a crate::startup_effect_readiness::PassReadiness, UiMaterialProgram<'a>)> {
     let bytes = readiness.catalog().bytes();
-    let effect = readiness
-        .effect(technique.effect)
-        .context("missing local UI effect")?;
-    let pass = readiness
-        .technique(effect, technique.name)
-        .and_then(|technique| effect.pass(technique.ordinal, 0))
-        .context("missing local UI technique")?;
+    let effect = readiness.effect(technique.effect).context("missing local UI effect")?;
+    let pass = readiness.technique(effect, technique.name)
+        .and_then(|technique| effect.pass(technique.ordinal, 0)).context("missing local UI technique")?;
     let PassStages::Graphics {
         vertex,
         fragment: Some(fragment),
@@ -171,14 +379,10 @@ pub(crate) fn resolve_ui_material<T>(
         );
         Ok(source)
     };
-    Ok(UiMaterial {
-        program: UiMaterialProgram {
-            vertex: stage(*vertex, 0, technique.stages[0])?,
-            fragment: stage(*fragment, 1, technique.stages[1])?,
-        },
-        position: input.position,
-        bindings,
-    })
+    Ok((pass, UiMaterialProgram {
+        vertex: stage(*vertex, 0, technique.stages[0])?,
+        fragment: stage(*fragment, 1, technique.stages[1])?,
+    }))
 }
 
 fn fingerprint(bytes: &[u8]) -> u64 {
@@ -195,6 +399,17 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 /// effective sampler for the stock `image_sample_a` operation. Descriptor
 /// mapping, view swizzle, and orientation belong to the live renderer.
 pub(crate) fn lower_ui_program(program: &UiMaterialProgram<'_>) -> Result<[Vec<u32>; 2]> {
+    if program.vertex.id.family == 0 && program.fragment.id.family == 1 {
+        let variant = match (program.vertex.id.ordinal, program.fragment.id.ordinal) {
+            (54, 119) => Some(MenuVariant::Vertex),
+            (106, 127) => Some(MenuVariant::Batch),
+            (48, 103) => Some(MenuVariant::Dither),
+            _ => None,
+        };
+        if let Some(variant) = variant {
+            return variant.lower(program);
+        }
+    }
     let textured = match (program.vertex.id, program.fragment.id) {
         (
             StageId {
@@ -230,7 +445,7 @@ pub(crate) fn lower_ui_program(program: &UiMaterialProgram<'_>) -> Result<[Vec<u
         );
     }
     Ok([
-        lower_ui_vertex(program.vertex.code, textured)?,
+        lower_ui_vertex(program.vertex.code, textured, false)?,
         lower_ui_fragment(textured),
     ])
 }
@@ -306,7 +521,7 @@ fn word(code: &[u8], pc: usize) -> u32 {
     u32::from_le_bytes(code[pc..pc + 4].try_into().unwrap())
 }
 
-fn lower_ui_vertex(code: &[u8], textured: bool) -> Result<Vec<u32>> {
+fn lower_ui_vertex(code: &[u8], textured: bool, binder_uv: bool) -> Result<Vec<u32>> {
     let mut spv = Spirv::default();
     let float = spv.global(Op::TypeFloat, &[32]);
     let vec2 = spv.global(Op::TypeVector, &[float, 2]);
@@ -316,8 +531,9 @@ fn lower_ui_vertex(code: &[u8], textured: bool) -> Result<Vec<u32>> {
     let position = spv.variable(vec4, OUTPUT);
     spv.decorate(&[xy, LOCATION, 0]);
     spv.decorate(&[position, 11, 0]); // BuiltIn Position
+    let uv_type = if binder_uv { vec4 } else { vec2 };
     let uv = textured.then(|| {
-        let uv = spv.variable(vec2, OUTPUT);
+        let uv = spv.variable(uv_type, OUTPUT);
         spv.decorate(&[uv, LOCATION, 0]);
         uv
     });
@@ -395,7 +611,10 @@ fn lower_ui_vertex(code: &[u8], textured: bool) -> Result<Vec<u32>> {
     spv.store(position, clip);
     let mut interface = vec![xy, position];
     if let Some(uv) = uv {
-        let coord = spv.value(Op::CompositeConstruct, vec2, &from_export(0x128)[..2]);
+        let [u, v, _, _] = from_export(0x128);
+        let zero = registers[258];
+        let components = [u, v, zero, zero];
+        let coord = spv.value(Op::CompositeConstruct, uv_type, &components[..if binder_uv { 4 } else { 2 }]);
         spv.store(uv, coord);
         interface.push(uv);
     }
@@ -471,6 +690,14 @@ impl UiMaterialPipeline {
         program: &UiMaterialProgram<'_>,
         lower: impl FnOnce(&UiMaterialProgram<'_>) -> Result<[Vec<u32>; 2]>,
     ) -> Result<Self> {
+        // r51-s9: hand-lowered modules carry no sv-shader single-sample contract;
+        // the check keeps this build site on the shared bind rule.
+        unsafe {
+            crate::startup_sv_pixel_binding::check_create_info(
+                &[crate::startup_sv_pixel_binding::ShaderOrigin::Hand("startup_ui_material::lower_ui_program")],
+                &state,
+            )
+        }?;
         let [vertex, fragment] = lower(program)?;
         let create_shader = |code: &[u32]| unsafe {
             device

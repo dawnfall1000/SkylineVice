@@ -17,11 +17,10 @@
 //!   drain (`08530C20`, `0852FF57`, `08530B9E`) materialises the node. The inputs
 //!   still carry engine meaning here (format code, extent, layers, mips, usage,
 //!   interval), so this is the engine boundary.
-//!   With `key == 0` the call is a standalone image: `01BC7E10` runs
-//!   `ConfigureRetailTextureBackingAndLayout` (console layout + memory),
-//!   `CreateRetailNormalizedTextureView` (pool `0E3BEC30`) and
-//!   `BuildColorTargetViewDescriptor` immediately. That arm is replayed stock
-//!   here; its cut belongs at `01BC7E10` (see the handoff).
+//!   With `key == 0` replay keeps the stock wrapper and its error branches.
+//!   In particular the C16 pair (`02F2DE3A` / `02F2DE83`) reaches the texfamily
+//!   backing primitive at `01BC7E10` and publishes its native attachment at
+//!   `08517340`; it has no planner node or transient owner here.
 //! * `0386A650 (key, prior, desc, clear, extra)` only computes
 //!   `flags = extra | 0x48 | ((desc[13] & 0x10) << 3)` and calls `0386A690` at
 //!   `0386A676`; it is covered through that inner call (outer caller = `[rbp+8]`).
@@ -55,11 +54,53 @@ pub struct KeyedHooks {
     pub publish_texture: unsafe fn(usize, usize, u16, u16, vk::Image, KeyedViews, Arc<dyn Send + Sync>) -> Result<()>,
 }
 
-const PE: usize = 0x10000;
+#[doc(hidden)]
+pub const PE: usize = 0x10000;
 pub const TEXTURE_ENTRY: u32 = 0x0386_a690;
 pub const BUFFER_ENTRY: u32 = 0x0386_bc10;
 /// Return word of the `0386A676` call inside the `0386A650` wrapper.
 const KEY650_RETURN: u32 = 0x0386_a67b;
+
+const COLOR_PICKER_KEY: u32 = 0x000d_000c;
+const COLOR_PICKER_COLOR_RETURN: u32 = 0x0386_b3d0;
+const COLOR_PICKER_DEPTH_RETURN: u32 = 0x0386_b404;
+std::thread_local! {
+    static G4_COLOR_PICKER_DEPTH_REPLAY: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// The stock KEY650 wrapper is called from Rust by G4. Its outer return is
+/// therefore not an ELF VA. Mark only this invocation so we can distinguish
+/// it from all the other calls that share the 0386A67B inner return.
+pub fn with_g4_color_picker_depth_replay<T>(image: usize, run: impl FnOnce() -> T) -> T {
+    struct Reset(Option<usize>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            G4_COLOR_PICKER_DEPTH_REPLAY.set(self.0);
+        }
+    }
+    let _reset = Reset(G4_COLOR_PICKER_DEPTH_REPLAY.replace(Some(image)));
+    run()
+}
+
+unsafe fn color_picker_replay(
+    image: usize, entry: u32, ret: u32, rbp: usize, key: u32,
+) -> Option<u32> {
+    if entry != TEXTURE_ENTRY || key != COLOR_PICKER_KEY {
+        return None;
+    }
+    match ret {
+        COLOR_PICKER_COLOR_RETURN => Some(COLOR_PICKER_COLOR_RETURN),
+        KEY650_RETURN if G4_COLOR_PICKER_DEPTH_REPLAY.get() == Some(image) => {
+            Some(COLOR_PICKER_DEPTH_RETURN)
+        }
+        KEY650_RETURN if rbp != 0 && rbp.is_multiple_of(8) => {
+            // SAFETY: KEY650's original prologue has established RBP at this call.
+            (unsafe { get::<usize>(rbp, 8) } == image + PE + COLOR_PICKER_DEPTH_RETURN as usize)
+                .then_some(COLOR_PICKER_DEPTH_RETURN)
+        }
+        _ => None,
+    }
+}
 
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
@@ -87,7 +128,8 @@ mod spill {
 /// Return words (call site + 5) of every direct `0386A690` caller not claimed by
 /// an existing owner. 172 other sites stay with their modules (ph_g2/g4/g5,
 /// display_*, nested_display_*, transient_*, taa, mirror, hair, ...).
-const TEXTURE_RETURNS: &[u32] = &[
+#[doc(hidden)]
+pub const TEXTURE_RETURNS: &[u32] = &[
     0x0252_2f5b,
     0x025d_0404,
     0x0275_190d,
@@ -291,7 +333,8 @@ unsafe fn get<T: Copy>(base: usize, offset: usize) -> T {
 /// Which admitted caller (ELF return word) is behind this entry, or `None` for
 /// stock replay (host caller such as ph_g4's own stock call, unknown/indirect
 /// caller, or a site that an existing module owns).
-unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extra: fn(u32, u32) -> bool) -> Option<u32> {
+#[doc(hidden)]
+pub unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extra: fn(u32, u32) -> bool) -> Option<u32> {
     let base = image.checked_add(PE)?;
     let elf = u32::try_from(ret.checked_sub(base)?).ok()?;
     match entry {
@@ -324,7 +367,8 @@ unsafe fn admitted_caller(image: usize, entry: u32, ret: usize, rbp: usize, extr
 /// `use sv_vkcore::vk_formats::{EngineVkFormat, engine_format_to_vk};`
 /// once it lands. Rows from target/census/row252-formats.tsv (table 09E8DF00),
 /// render-target subset only; `view_mode` 0 (default full view) only.
-mod formats_shim {
+#[doc(hidden)]
+pub mod formats_shim {
     //! Integrated: the central title table (`sv_vkcore::vk_formats`),
     //! restricted to this owner's verified render-target code set. This owner
     //! creates views without a component mapping, so codes whose title lane
@@ -332,7 +376,7 @@ mod formats_shim {
     //! of being sampled with swapped lanes.
     pub use sv_vkcore::vk_formats::EngineVkFormat;
 
-    const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x57, 0x5b, 0x76];
+    const OWNER_CODES: &[u8] = &[0x02, 0x03, 0x04, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x14, 0x15, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2a, 0x2b, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3d, 0x3e, 0x3f, 0x40, 0x41, 0x43, 0x57, 0x5b, 0x73, 0x76];
 
     pub fn engine_format_to_vk(code: u8, view_mode: u8) -> Option<EngineVkFormat> {
         if view_mode != 0 || !OWNER_CODES.contains(&code) {
@@ -342,7 +386,12 @@ mod formats_shim {
             .filter(|m| {
                 let i = ash::vk::ComponentSwizzle::IDENTITY;
                 let c = m.swizzle;
+                // 0x73 (B4G4R4A4) has a swizzled sampled row but is always lowered
+                // through the shared per-usage fallback (`usage_fallbacks`, r20-b):
+                // the native packed format has no colour-attachment support on the
+                // RTX 5080 and would write Vulkan lane order, not the title route.
                 [c.r, c.g, c.b, c.a] == [i; 4]
+                    || (code == 0x73 && !sv_vkcore::vk_formats::usage_fallbacks(code).is_empty())
             })
     }
 }
@@ -385,11 +434,13 @@ pub struct TextureRecipe {
 const KNOWN_USAGE: u16 = 0x1e8;
 
 impl TextureRecipe {
-    /// `desc` is the 14-byte engine description the caller passed; the copy at
-    /// backing `+0x38` must equal it (`InitializeTargetResourceRegistryEntry`).
+    /// `01BCC370` copies the engine description at `01BCC453/57`, then
+    /// unconditionally overwrites backing `+0x40` with the console layout
+    /// selected by `03819340` (`01BCC45B`). Compare all other bytes; the Vulkan
+    /// recipe uses the engine description and never consumes that layout byte.
     pub fn from_backing(desc: [u8; 14], backing: [u8; 0x48], usage: u16) -> Result<Self> {
         ensure!(
-            backing[0x38..0x46] == desc,
+            backing[0x38..0x40] == desc[..8] && backing[0x41..0x46] == desc[9..],
             "backing description differs from the caller's"
         );
         let word = |at: usize| u32::from(u16::from_le_bytes([desc[at], desc[at + 1]]));
@@ -447,6 +498,11 @@ struct VkRecipe {
     attachment_aspect: vk::ImageAspectFlags,
     sampled_aspect: vk::ImageAspectFlags,
     features: vk::FormatFeatureFlags,
+    /// Sampled-view component mapping (identity except for a swizzled fallback row).
+    sampled_swizzle: vk::ComponentMapping,
+    /// Per-channel grid the engine format keeps when the image is a wider
+    /// stand-in (`[0; 4]` = none). Writers must quantise with `vk_formats::quantise_unorm`.
+    quantise_bits: [u8; 4],
 }
 
 fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
@@ -481,9 +537,27 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
         features |= vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT;
     }
+    if recipe.mips > 1 {
+        // The native mip-generation owner (startup_mipgen.rs) blits level N-1 -> N.
+        usage |= vk::ImageUsageFlags::TRANSFER_SRC;
+        features |= vk::FormatFeatureFlags::TRANSFER_SRC;
+    }
     let mut storage_format = None;
-    if recipe.usage & 0x80 != 0 {
-        ensure!(!recipe.depth(), "storage depth root not lowered");
+    // r27-t9: the 0x80 bit on a depth-class root (041FDD03, key 00550046, flags C8) is the
+    // console's "readable as a texture" request, not a UAV. Static proof (ELF): the caller
+    // builds only a 01BCA490 sampled alias (0B9AABA8), a 01BCA250 depth attachment alias
+    // and two 01BC9780 plane selectors (+0x18 = 1/2), never a 01BC71C0 aux/storage view,
+    // and the alias consumers 009231B9/06333AF6 install it in the shared resource-slot
+    // table at +0x40 by pointer with no store path. Vulkan cannot create a D32/D16 STORAGE
+    // image, so the depth root keeps SAMPLED|DEPTH_STENCIL_ATTACHMENT with no storage view.
+    // The tag-2 plane selectors resolve to depth/stencil sampled views of the same image.
+    if recipe.usage & 0x80 != 0 && recipe.depth() {
+        ensure!(
+            recipe.usage & !0xc8 == 0 && recipe.dimension == 1 && recipe.depth_or_layers == 1 && recipe.mips == 1,
+            "storage depth root outside the proven shape (usage {:#x}, dim {}, layers {}, mips {})",
+            recipe.usage, recipe.dimension, recipe.depth_or_layers, recipe.mips
+        );
+    } else if recipe.usage & 0x80 != 0 {
         usage |= vk::ImageUsageFlags::STORAGE;
         storage_format = Some(match format {
             vk::Format::R8G8B8A8_SRGB => vk::Format::R8G8B8A8_UNORM,
@@ -545,6 +619,8 @@ fn vk_recipe(recipe: &TextureRecipe) -> Result<VkRecipe> {
         attachment_aspect,
         sampled_aspect,
         features,
+        sampled_swizzle: vk::ComponentMapping::default(),
+        quantise_bits: [0; 4],
     })
 }
 
@@ -580,6 +656,16 @@ pub struct NativeTexture {
     memory: vk::DeviceMemory,
     views: Vec<vk::ImageView>,
     handles: KeyedViews,
+    /// See `VkRecipe::quantise_bits`; `[0; 4]` when the image has the engine's own grid.
+    pub quantise_bits: [u8; 4],
+    /// Format of the native image (the engine row, or its per-usage fallback).
+    pub format: vk::Format,
+}
+
+impl NativeTexture {
+    pub fn binding(&self) -> (vk::Image, KeyedViews) {
+        (self.image, self.handles)
+    }
 }
 
 impl Drop for NativeTexture {
@@ -607,8 +693,26 @@ pub unsafe fn create_texture(
     device: &Device,
     recipe: &TextureRecipe,
 ) -> Result<NativeTexture> {
-    let vkr = vk_recipe(recipe)?;
+    let mut vkr = vk_recipe(recipe)?;
     unsafe {
+        // Per-usage fallback from the shared vk_formats table (r20-b): only a row
+        // that the table marks as a fallback replaces the engine row; every other
+        // format keeps the path below untouched.
+        if !recipe.depth() {
+            if let Ok(chosen) = sv_vkcore::vk_formats::engine_format_for_usage(
+                recipe.engine_format,
+                vkr.usage,
+                |f| instance.get_physical_device_format_properties(physical, f).optimal_tiling_features,
+            ) {
+                if chosen.fallback.is_some() {
+                    vkr.format = chosen.format;
+                    vkr.sampled_swizzle = chosen.sampled_swizzle;
+                    vkr.quantise_bits = chosen.quantise_bits;
+                    // Storage on the wide stand-in is native (no sRGB sibling needed).
+                    vkr.storage_format = vkr.storage_format.map(|_| chosen.format);
+                }
+            }
+        }
         let features = instance
             .get_physical_device_format_properties(physical, vkr.format)
             .optimal_tiling_features;
@@ -700,6 +804,8 @@ pub unsafe fn create_texture(
                 storage: None,
                 attachment: None,
             },
+            quantise_bits: vkr.quantise_bits,
+            format: vkr.format,
         };
         let requirements = device.get_image_memory_requirements(texture.image);
         let memory = instance.get_physical_device_memory_properties(physical);
@@ -722,6 +828,7 @@ pub unsafe fn create_texture(
             .context("bind keyed image memory")?;
         let make = |texture: &mut NativeTexture,
                     format: vk::Format,
+                    swizzle: vk::ComponentMapping,
                     aspect: vk::ImageAspectFlags,
                     usage: vk::ImageUsageFlags,
                     mips: u32|
@@ -731,6 +838,7 @@ pub unsafe fn create_texture(
                 .image(texture.image)
                 .view_type(vkr.view_type)
                 .format(format)
+                .components(swizzle)
                 .subresource_range(
                     vk::ImageSubresourceRange::default()
                         .aspect_mask(aspect)
@@ -747,6 +855,7 @@ pub unsafe fn create_texture(
         let sampled = make(
             &mut texture,
             vkr.format,
+            vkr.sampled_swizzle,
             vkr.sampled_aspect,
             vk::ImageUsageFlags::SAMPLED,
             vkr.mips,
@@ -756,6 +865,7 @@ pub unsafe fn create_texture(
             Some(format) => Some(make(
                 &mut texture,
                 format,
+                vk::ComponentMapping::default(),
                 vkr.sampled_aspect,
                 vk::ImageUsageFlags::STORAGE,
                 1,
@@ -771,6 +881,7 @@ pub unsafe fn create_texture(
             Some(make(
                 &mut texture,
                 vkr.format,
+                vk::ComponentMapping::default(),
                 vkr.attachment_aspect,
                 attachment_usage,
                 1,
@@ -868,9 +979,9 @@ pub unsafe fn create_buffer(
 // Stock backing validation (planner node written by 040D4180 / 0386BC10)
 // ---------------------------------------------------------------------------
 
-/// Returns `(id, first, last)` after checking the tag-2 transient node that links
+/// Returns the live ID after checking the tag-2 transient node that links
 /// the backing (`+0x30`) to its pass interval.
-unsafe fn planner_node(backing: usize, key: u32) -> Result<u16> {
+pub unsafe fn planner_node(backing: usize, key: u32) -> Result<u16> {
     ensure!(
         backing != 0 && backing % 8 == 0,
         "missing or unaligned stock backing"
@@ -901,11 +1012,30 @@ unsafe fn planner_node(backing: usize, key: u32) -> Result<u16> {
 struct Generation {
     caller: u32,
     generation: u64,
+    image: vk::Image,
+    format: vk::Format,
 }
 
 /// Texture backings this owner published (the handles live in the shared
 /// transient registry; this only tracks ownership and generation).
 static TEXTURES: Mutex<BTreeMap<(usize, usize), Generation>> = Mutex::new(BTreeMap::new());
+
+/// The exact 041EB2F0 packed attachment already chooses its shared RGBA8
+/// stand-in at allocation. Row 252 must report the *published* image format,
+/// not infer the raw packed format from the retained CPU descriptor.
+pub fn packed_color_attachment_is_rgba8(
+    title: usize,
+    backing: usize,
+    image: vk::Image,
+) -> Result<bool> {
+    Ok(TEXTURES
+        .lock()
+        .map_err(|_| anyhow::anyhow!("keyed texture registry poisoned"))?
+        .get(&(title, backing))
+        .is_some_and(|g| {
+            g.caller == 0x041e_b2f5 && g.image == image && g.format == vk::Format::R8G8B8A8_UNORM
+        }))
+}
 
 /// Keep a clone in the recording and in its submission until the fence completes.
 #[derive(Clone)]
@@ -964,6 +1094,16 @@ pub fn acquire_transient_buffer(
         known.last_pass
     );
     Ok(known.clone())
+}
+
+/// Unqualified lookup only for the placement owner at the row-252 drain.
+/// The drain must check the stock planner row's ID, interval and byte layout.
+pub fn find_transient_buffer(image: usize, backing: usize) -> Result<Option<TransientBuffer>> {
+    Ok(BUFFERS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("keyed buffer registry poisoned"))?
+        .get(&(image, backing))
+        .cloned())
 }
 
 #[allow(dead_code)]
@@ -1032,19 +1172,37 @@ pub fn retire_device() -> bool {
 // Publication after the stock factory returned
 // ---------------------------------------------------------------------------
 
-struct TextureCall {
-    key: u32,
-    prior: usize,
-    desc: usize,
+pub struct TextureCall {
+    pub key: u32,
+    pub prior: usize,
+    pub desc: usize,
 }
 
-fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
+pub fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
     ensure!(wrapper % 8 == 0, "unaligned stock wrapper");
     let backing: usize = unsafe { get(wrapper, 8) };
-    let id = unsafe { planner_node(backing, call.key) }?;
-    let (desc, fields, usage, kind) = unsafe {
+    let desc = unsafe { get::<[u8; 14]>(call.desc, 0) };
+    ensure!(
+        unsafe { get::<u8>(wrapper, 0x13) } == desc[7],
+        "wrapper format differs from the description"
+    );
+    publish_backing(image, caller, call.key, call.prior, desc, backing, hooks, retire_texture)?;
+    if caller == 0x041f_dd08 && sv_frame::startup_witness_trace::enabled()
+        && sv_frame::startup_witness_trace::first("keyed_depth_publish", backing as u64)
+    {
+        sv_frame::startup_witness_trace::emit("g9", caller, "keyed_depth_publish", format_args!(
+            "wrapper={wrapper:#x} backing={backing:#x} key={:#x} desc={desc:02x?}", call.key));
+    }
+    Ok(())
+}
+
+/// Native storage for one stock transient texture backing (`040D4180` tag-2
+/// arm). Shared by the `0386A690` factory and the `01BC6540` root factory:
+/// both queue the same planner node and differ only in the wrapper they build.
+fn publish_backing(image: usize, caller: u32, key: u32, prior: usize, desc: [u8; 14], backing: usize, hooks: &KeyedHooks, retire_texture: fn(usize, usize) -> Result<()>) -> Result<()> {
+    let id = unsafe { planner_node(backing, key) }?;
+    let (fields, usage, kind) = unsafe {
         (
-            get::<[u8; 14]>(call.desc, 0),
             get::<[u8; 0x48]>(backing, 0),
             get::<u16>(backing, 0x0e),
             get::<u16>(backing, 0x10),
@@ -1054,10 +1212,6 @@ fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize
         kind == 0x0981,
         "backing kind {kind:#x} is not a transient texture"
     );
-    ensure!(
-        unsafe { get::<u8>(wrapper, 0x13) } == desc[7],
-        "wrapper format differs from the description"
-    );
     let recipe = TextureRecipe::from_backing(desc, fields, usage)?;
     let mut owned = TEXTURES
         .lock()
@@ -1065,10 +1219,10 @@ fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize
         .context("keyed texture registry poisoned")?;
     let generation = match owned.get(&(image, backing)) {
         Some(old) => old.generation + 1,
-        None if call.prior != 0 => {
+        None if prior != 0 => {
             bail!(
                 "prior wrapper {:#x} reuses backing {backing:#x} this owner never published",
-                call.prior
+                prior
             )
         }
         None => 1,
@@ -1081,20 +1235,24 @@ fn publish_texture(image: usize, caller: u32, call: &TextureCall, wrapper: usize
         create_texture(instance, physical, device, &recipe)
     })?;
     let (handle, views) = (texture.image, texture.handles);
+    let format = texture.format;
     let lease: Arc<dyn Send + Sync> = Arc::new(texture);
     unsafe {
         (hooks.publish_texture)(
             image,
             backing,
-            (call.key & 0xffff) as u16,
-            (call.key >> 16) as u16,
+            (key & 0xffff) as u16,
+            (key >> 16) as u16,
             handle,
             views,
             lease,
         )
     }?;
     debug_assert!(u32::from(id) != 0);
-    owned.insert((image, backing), Generation { caller, generation });
+    owned.insert(
+        (image, backing),
+        Generation { caller, generation, image: handle, format },
+    );
     Ok(())
 }
 
@@ -1196,13 +1354,31 @@ pub unsafe fn entry_bridge(
         return STOP;
     }
     let reg = |at: usize| unsafe { get::<u64>(spill, at) };
+    let ret = sv_frame::startup_witness_trace::elf_va(image, reg(spill::RET) as usize);
+    let key = reg(spill::RDI) as u32;
+    // G4 owns publication at these callsites. Its inner stock planner call
+    // must not allocate a second native image in the generic primitive.
+    if let Some(outer) = unsafe { color_picker_replay(image, entry, ret, rbp, key) } {
+        if sv_frame::startup_witness_trace::enabled()
+            && sv_frame::startup_witness_trace::first("keyedtarget_g4_stock", u64::from(outer))
+        {
+            sv_frame::startup_witness_trace::emit("g9", ret, "keyedtarget_g4_stock",
+                format_args!("ret={ret:08X} outer={outer:08X} entry={entry:08X} key={key:#x}"));
+        }
+        return STOCK;
+    }
     let Some(caller) = (unsafe { admitted_caller(image, entry, reg(spill::RET) as usize, rbp, hooks.extra_caller) })
     else {
+        if sv_frame::startup_witness_trace::enabled() {
+            if sv_frame::startup_witness_trace::first("keyedtarget_unadmitted", (u64::from(entry) << 32) | u64::from(ret)) {
+                sv_frame::startup_witness_trace::emit("g9", ret, "keyedtarget_unadmitted_return",
+                    format_args!("ret={ret:08X} entry={entry:08X} key={:#x}", reg(spill::RDI)));
+            }
+        }
         return STOCK;
     };
-    let key = reg(spill::RDI) as u32;
     if key == 0 {
-        // Standalone arm: console layout/memory/descriptor are built inside stock.
+        // Standalone backing/view ownership is decided by texfamily below this wrapper.
         return STOCK;
     }
     let stack = |n: usize| unsafe { get::<u64>(spill, spill::ARG0 + 8 * n) };
@@ -1290,6 +1466,88 @@ fn report(what: &str, caller: u32, result: std::thread::Result<Result<()>>) {
     }
 }
 
+/// ELF of the instruction after `call 040D4180` in the `01BC6540` root factory's
+/// keyed (`key != 0`) arm (`add rsp,0x20; test byte [rax+0x10],4`, 8 bytes).
+/// Mid-function hook; the keyed arm is the only way to reach it.
+pub const ROOT_PUBLISH_SITE: u32 = 0x01bc_6691;
+
+/// Pass interval of the tag-2 planner node `040D4180` linked to `backing`,
+/// rebuilt as the factory key (`last << 16 | first`). The root factory consumes
+/// its key register before this hook, so the node is the only carrier.
+unsafe fn node_key(backing: usize) -> Result<u32> {
+    ensure!(backing != 0 && backing % 8 == 0, "missing or unaligned stock backing");
+    unsafe {
+        let link: usize = get(backing, 0x30);
+        ensure!(
+            link > 0x18 && link % 8 == 0 && get::<usize>(link, 0) & 7 == 2,
+            "backing has no tag-2 planner node"
+        );
+        let node = link - 0x18;
+        let (first, last) = (get::<u32>(node, 0x20), get::<u32>(node, 0x24));
+        ensure!(first <= 0xffff && last <= 0xffff, "planner interval {first:#x}..={last:#x} exceeds 16 bits");
+        Ok((last << 16) | first)
+    }
+}
+
+/// Native storage for the transient backing of a keyed `01BC6540` root, the
+/// producer the `0386A690` owner does not see (the root factory calls the
+/// planner `040D4180` itself). Runs after the stock planner call and never
+/// changes stock state: the planner node, wrapper record and queued view
+/// requests stay the engine's; this only adds the Vulkan image under the
+/// backing identity so the planner drain finds a native producer.
+///
+/// Callers owned by an existing per-callsite arm (texfamily
+/// `EXISTING_ARM_RETURNS`, host and scene-code return words) keep their own
+/// publication and are skipped here, so no backing is published twice.
+///
+/// `prior` is the live `RBX` (the caller's existing wrapper, 0 for a fresh
+/// root), `rbp` the factory's own frame. Always returns 0: stock continues.
+///
+/// # Safety
+/// `spill` is the live `_SAVE` block of the checked thunk (guest RAX = the
+/// stock backing at `spill::RAX`); `rbp` is the `01BC6540` frame.
+pub unsafe fn root_publish_bridge(
+    image: usize,
+    spill: usize,
+    prior: usize,
+    rbp: usize,
+    hooks: &KeyedHooks,
+    retire_texture: fn(usize, usize) -> Result<()>,
+) -> u32 {
+    if image == 0 || spill == 0 || rbp == 0 || rbp % 8 != 0 {
+        return STOCK;
+    }
+    let ret: usize = unsafe { get(rbp, 8) };
+    if !crate::startup_prim_texfamily::return_admitted(image, ret) {
+        return STOCK;
+    }
+    let caller = (ret - image - PE) as u32;
+    let backing = unsafe { get::<u64>(spill, spill::RAX) } as usize;
+    let key = unsafe { node_key(backing) };
+    let result = std::panic::catch_unwind(|| -> Result<()> {
+        let key = key?;
+        let desc = unsafe { get::<[u8; 14]>(backing, 0x38) };
+        publish_backing(image, caller, key, prior, desc, backing, hooks, retire_texture)
+    });
+    if sv_frame::startup_witness_trace::enabled()
+        && sv_frame::startup_witness_trace::first("keyedroot_publish", u64::from(caller))
+    {
+        let state = match &result {
+            Ok(Ok(())) => "published".to_string(),
+            Ok(Err(e)) => format!("left_stock({e:#})"),
+            Err(_) => "panicked".to_string(),
+        };
+        sv_frame::startup_witness_trace::emit(
+            "g9",
+            caller,
+            "keyedroot_publish",
+            format_args!("ret={caller:08X} backing={backing:#x} prior={prior:#x} {state}"),
+        );
+    }
+    report("root texture", caller, result);
+    STOCK
+}
+
 #[allow(dead_code)]
 fn owner_of(image: usize, backing: usize) -> Option<(u32, u64)> {
     if let Some(g) = TEXTURES.lock().ok()?.get(&(image, backing)) {
@@ -1306,6 +1564,56 @@ fn owner_of(image: usize, backing: usize) -> Option<(u32, u64)> {
 // Tests
 // ---------------------------------------------------------------------------
 
+// ---- w2-00 (wave 2, package w2-00): keyed producers of the 041FD000 raw-view rows ----
+/// `0135DB40` rows of `041FD000` (row 180 deferred-tiled initializer). Each view's root is the
+/// keyed transient buffer this owner publishes for the preceding `0386BC10` call (key != 0,
+/// usage 0x88, fmt-override 0x2D structured or fmt 0x2A typed). The raw-view entry resolves the
+/// root through `startup_row252_prim_roots::prim_row252_root -> startup_row180_c07c08::keyed_buffer_root`
+/// and takes `STATUS_LATE` (stock record + `0E3D1F10` node, native storage-buffer range); recipe
+/// `{first 0, count 0xFFFFFFFF, selector 0}` is clamped by stock before publication.
+/// The texture-family views over this owner's `0386A690` roots are pinned in
+/// `startup_prim_texfamily::w2_00_census`.
+#[cfg(test)]
+mod w2_00_buffer_census {
+    use super::*;
+
+    /// (raw-view return, producing `0386BC10` return, key, stride, fmt, fmt override).
+    /// 041FE8A8's key is `[rbx+0x10] = 9 * level + 0x4F0046` (runtime; first pass 0x46).
+    const RAW_VIEWS: &[(u32, u32, u32, u32, u32, u32)] = &[
+        (0x041F_E792, 0x041F_E769, 0x004f_004f, 0xc, 0, 0x2d),
+        (0x041F_E8CE, 0x041F_E8A8, 0, 8, 0, 0x2d),
+        (0x041F_F9EA, 0x041F_F9C2, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FA3F, 0x041F_FA1B, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FA94, 0x041F_FA70, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FAE9, 0x041F_FAC5, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FB3E, 0x041F_FB1A, 0x004f_0046, 4, 0, 0x2d),
+        (0x041F_FB93, 0x041F_FB6F, 0x004f_0046, 4, 0, 0x2d),
+        (0x0420_01C3, 0x0420_018E, 0x0077_002a, 4, 0x2a, 0xff),
+    ];
+    /// `0386A690` producers whose roots the texfamily KV/SK/VK rows view.
+    const TEXTURE_PRODUCERS: &[u32] = &[
+        0x041F_DD08, 0x041F_EFE8, 0x041F_F0BE, 0x041F_F196, 0x041F_F276, 0x041F_F4C0, 0x041F_F6C6,
+    ];
+
+    #[test]
+    fn w2_00_view_roots_are_admitted_keyed_producers() {
+        let image = 0x1000_0000usize;
+        let none = |_: u32, _: u32| false;
+        assert_eq!(RAW_VIEWS.len(), 9);
+        for &(view, producer, key, stride, _, over) in RAW_VIEWS {
+            assert!(view > producer && view - producer < 0x40, "{view:08X}");
+            let ret = image + PE + producer as usize;
+            assert_eq!(unsafe { admitted_caller(image, BUFFER_ENTRY, ret, 0, none) }, Some(producer), "{producer:08X}");
+            assert!(stride != 0 && (over == 0x2d || over == 0xff), "{view:08X}");
+            assert!(key == 0 || key & 0xffff <= key >> 16, "{view:08X}");
+        }
+        for &producer in TEXTURE_PRODUCERS {
+            let ret = image + PE + producer as usize;
+            assert_eq!(unsafe { admitted_caller(image, TEXTURE_ENTRY, ret, 0, none) }, Some(producer), "{producer:08X}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1321,6 +1629,24 @@ mod tests {
 
     unsafe fn base_caller(image: usize, entry: u32, ret: usize, rbp: usize) -> Option<u32> {
         unsafe { admitted_caller(image, entry, ret, rbp, |_, _| false) }
+    }
+
+    // ---------------------------------------------------------------- w2-08
+    #[test]
+    fn water_texture_returns_are_already_owned_before_alias_enqueue() {
+        const ROWS: &[(u32, u32)] = &[
+            (0x0615_4BD9, 0x0615_4C44),
+            (0x0615_4C9A, 0x0615_4D05),
+            (0x0615_4E1D, 0x0615_4E88),
+            (0x0615_535E, 0x0615_53C9), // nonzero key arm only
+            (0x0615_5ABC, 0x0615_5B28),
+            (0x0615_5B74, 0x0615_5BE0),
+            (0x0615_5F4E, 0x0615_5FBA),
+        ];
+        for &(root_ret, alias_ret) in ROWS {
+            assert_eq!(unsafe { base_caller(0, TEXTURE_ENTRY, PE + root_ret as usize, 0) }, Some(root_ret));
+            assert_eq!(unsafe { base_caller(0, TEXTURE_ENTRY, PE + alias_ret as usize, 0) }, None);
+        }
     }
 
     use ash::Entry;
@@ -1344,6 +1670,35 @@ mod tests {
             ),
             (94, 1, 92) // 0299_6277 moved to row-181 terrain_ped at integration
         );
+    }
+
+    /// w2-10 pins. `BuildSceneRenderTargets` `04236C21`/`04236C64` call `0386A690` with key
+    /// `0x00880087` (keyed transient arm: planner node + queued requests, no console memory);
+    /// the native image is published by the half-pair cuts after the stock stores
+    /// (`04236C3C`/`04236C7B`, `skylinevice_publish_scene_transient_half_pair`) and the queued
+    /// views by the row-252 drain, so this owner must keep replaying stock for them.
+    /// `032F15E8`/`032F1672` (water reflection pair in `032F1560`) are admitted here.
+    const W2_10_HALF_PAIR_RETURNS: [u32; 2] = [0x0423_6c26, 0x0423_6c69];
+    const W2_10_WATER_RETURNS: [u32; 2] = [0x032f_15ed, 0x032f_1677];
+
+    #[test]
+    fn w2_10_scene_half_pair_stays_with_its_publication_cut() {
+        for ret in W2_10_HALF_PAIR_RETURNS {
+            assert!(TEXTURE_RETURNS.binary_search(&ret).is_err(), "{ret:08X}");
+        }
+        for ret in W2_10_WATER_RETURNS {
+            assert!(TEXTURE_RETURNS.binary_search(&ret).is_ok(), "{ret:08X}");
+        }
+    }
+
+    /// w2-15: 062C7AAC (water view setup keyed buffer, key [obj+F0h] = 0x430042 from 040D2E83 /
+    /// 0648960C) and 0386E4FD (key [BF69270], zero-fill with no writer: key 0 falls to texfamily).
+    #[test]
+    fn w2_15_water_returns_are_admitted() {
+        assert!(BUFFER_RETURNS.binary_search(&0x062c_7ab1).is_ok());
+        // Its 0135DB40 alias (return 0x062C_7ADF) is not a keyed producer; it resolves the root.
+        assert!(BUFFER_RETURNS.binary_search(&0x062c_7adf).is_err());
+        assert!(TEXTURE_RETURNS.binary_search(&0x0386_e502).is_ok());
     }
 
     #[test]
@@ -1391,6 +1746,162 @@ mod tests {
         }
     }
 
+    // w2-04: existing C07 owners; this is evidence, not an admission table.
+    // (view return, view entry, root return, key, format, root mips or buffer
+    // stride, first requested mip, requested mip count). See the IDA-derived
+    // publication ledger in target/wk-r62-w2-04/handoff.md.
+    #[rustfmt::skip]
+    const W2_04_VIEWS: &[(u32, u32, u32, u32, u8, u8, u32, u32)] = &[
+        (0x062F_F207, 0x01BC_9780, 0x062F_F19D, 0x0051_0046, 0x18, 1, 0, 15),
+        (0x062F_F309, 0x01BC_9780, 0x062F_F29E, 0x0051_0046, 0x22, 1, 0, 15),
+        (0x062F_F3D6, 0x01BC_9780, 0x062F_F36C, 0x004B_004A, 0x22, 1, 0, 15),
+        (0x062F_F846, 0x0135_DB40, 0x062F_F810, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x062F_F8AA, 0x0135_DB40, 0x062F_F881, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x062F_F999, 0x01BC_9780, 0x062F_F930, 0x0049_0046, 0x2A, 1, 0, 15),
+        (0x062F_F9E0, 0x01BC_A490, 0x062F_F930, 0x0049_0046, 0x2A, 1, 0, 15),
+        (0x062F_FAA6, 0x01BC_9780, 0x062F_FA3D, 0x0049_0046, 0x36, 1, 0, 15),
+        (0x062F_FC29, 0x0135_DB40, 0x062F_FC01, 0x004A_0046, 0x39, 2, 0, 0),
+        (0x062F_FD52, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 15),
+        (0x062F_FDCA, 0x01BC_A490, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 1),
+        (0x062F_FDFA, 0x01BC_A490, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 4),
+        (0x062F_FE53, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 0, 1),
+        (0x062F_FE9E, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 1, 1),
+        (0x062F_FEE9, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 2, 1),
+        (0x062F_FF37, 0x01BC_9780, 0x062F_FCDA, 0x0000_0000, 0x2A, 4, 3, 1),
+        (0x0630_0015, 0x01BC_9780, 0x062F_FFAC, 0x0000_0000, 0x36, 1, 0, 15),
+        (0x0630_025E, 0x01BC_9780, 0x0630_01F5, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_02B4, 0x01BC_A490, 0x0630_01F5, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_0396, 0x01BC_9780, 0x0630_032D, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_03E9, 0x01BC_A490, 0x0630_032D, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_04D2, 0x01BC_9780, 0x0630_0465, 0x0000_0000, 0x36, 1, 0, 15),
+        (0x0630_05CF, 0x01BC_9780, 0x0630_0562, 0x0000_0000, 0x31, 1, 0, 15),
+        (0x0630_06BF, 0x01BC_9780, 0x0630_0652, 0x0000_0000, 0x3E, 1, 0, 15),
+        (0x0630_09DE, 0x01BC_9780, 0x0630_0966, 0x0000_0000, 0x39, 1, 0, 15),
+        (0x0630_0B3F, 0x01BC_9780, 0x0630_0AD6, 0x004A_0049, 0x2A, 1, 0, 15),
+        (0x0630_0B87, 0x01BC_A490, 0x0630_0AD6, 0x004A_0049, 0x2A, 1, 0, 15),
+        (0x0630_0CC4, 0x01BC_9780, 0x0630_0C54, 0x0000_0000, 0x2A, 1, 0, 15),
+        (0x0630_0D96, 0x01BC_9780, 0x0630_0D2D, 0x0000_0000, 0x29, 1, 0, 15),
+        (0x0630_0E6B, 0x01BC_9780, 0x0630_0E02, 0x0000_0000, 0x29, 1, 0, 15),
+        (0x0630_0EE2, 0x0135_DB40, 0x0630_0EAD, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_0F3E, 0x0135_DB40, 0x0630_0F16, 0x004A_0049, 0x39, 2, 0, 0),
+        (0x0630_100A, 0x01BC_9780, 0x0630_0FA1, 0x004A_004A, 0x39, 1, 0, 15),
+        (0x0630_107A, 0x0135_DB40, 0x0630_104C, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_10D2, 0x0135_DB40, 0x0630_10AE, 0x0049_0046, 0x36, 2, 0, 0),
+        (0x0630_112A, 0x0135_DB40, 0x0630_1106, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_1186, 0x0135_DB40, 0x0630_1162, 0x0049_0046, 0x39, 2, 0, 0),
+        (0x0630_1252, 0x0135_DB40, 0x0630_122A, 0x004A_0046, 0x2A, 4, 0, 0),
+        (0x0630_1314, 0x01BC_9780, 0x0630_12AB, 0x004A_0046, 0x1C, 1, 0, 15),
+        (0x0630_14A9, 0x0135_DB40, 0x0630_147A, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_1582, 0x0135_DB40, 0x0630_1551, 0x0049_0046, 0x2A, 4, 0, 0),
+        (0x0630_17E3, 0x0135_DB40, 0x0630_17BF, 0x0049_0049, 0x39, 2, 0, 0),
+        (0x0630_1843, 0x0135_DB40, 0x0630_181B, 0x0049_0046, 0x39, 2, 0, 0),
+        (0x0630_191D, 0x01BC_9780, 0x0630_18AD, 0x004A_004A, 0x2A, 1, 0, 15),
+        (0x0630_1964, 0x01BC_A490, 0x0630_18AD, 0x004A_004A, 0x2A, 1, 0, 15),
+        (0x0630_1A26, 0x01BC_9780, 0x0630_19BD, 0x004A_004A, 0x1A, 1, 0, 15),
+        (0x0630_1AEF, 0x01BC_9780, 0x0630_1A86, 0x004A_004A, 0x1A, 1, 0, 15),
+        (0x0630_1BB8, 0x01BC_9780, 0x0630_1B4F, 0x004A_004A, 0x3E, 1, 0, 15),
+    ];
+
+    #[test]
+    fn w2_04_c07_views_use_existing_root_and_view_owners() {
+        use crate::startup_prim_rawview::{self as raw, Recipe, RootGeometry};
+        use crate::startup_prim_texfamily::{self as tex, Desc, ViewReq};
+
+        let image = 0x7_0000_0000usize;
+        let address = |ret: u32| image + PE + ret as usize;
+        let mut routes = [0; 5];
+        assert!(W2_04_VIEWS.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        for &(ret, sink, root, key, fmt, span, first, count) in W2_04_VIEWS {
+            match (sink, key) {
+                (raw::RAW_VIEW_ENTRY, 1..) => {
+                    assert_eq!(unsafe { base_caller(image, BUFFER_ENTRY, address(root), 0) }, Some(root));
+                    // Stock 0135DB40 clamps the whole-root request (0, MAX, 0)
+                    // before the range publisher. Use a nonempty synthetic root.
+                    let shape = raw::shape(
+                        image,
+                        RootGeometry { count: 16, stride: u32::from(span), flags: (u16::from(fmt) << 7) | 1 },
+                        Recipe { first: 0, count: 16, selector: 0 },
+                    ).unwrap_or_else(|e| panic!("C07 {ret:08X}: {e:#}"));
+                    assert_eq!((shape.offset, shape.range), (0, 16 * u64::from(span)));
+                    routes[0] += 1;
+                }
+                (0x01BC_9780 | 0x01BC_A490, _) => {
+                    assert!(tex::return_admitted(image, address(root)), "C07 root {root:08X}");
+                    if sink == 0x01BC_A490 {
+                        assert!(tex::return_admitted(image, address(ret)), "C07 sampled {ret:08X}");
+                    }
+                    if key == 0 {
+                        assert!(tex::formats::engine_format_to_vk_mapped(fmt, 0).is_some());
+                        let desc = Desc { w: 16, h: 16, cnt: 1, kind: 1, fmt, tile: 0xff,
+                            samples: 0, mips: span, f11: 0, f13: 0 };
+                        let mut req = ViewReq { w0: 2, first_mip: first, mips: count, first_layer: 0,
+                            layers: 0xfff, w5: 0, b24: 0, ty: 0, fmt: 0 };
+                        tex::normalize_view_request(&desc, &mut req);
+                        assert_eq!((req.first_mip, req.mips, req.layers),
+                            (first, count.min(u32::from(span) - first), 1));
+                    } else {
+                        // The keyed root publishes native storage; a fresh tag-2 node
+                        // queues the view for F10 (01BC9780) or F08 (01BCA490).
+                        assert!(engine_format_to_vk(fmt, 0).is_some());
+                    }
+                    let base = if key == 0 { 1 } else { 3 };
+                    routes[base + usize::from(sink == 0x01BC_A490)] += 1;
+                }
+                _ => panic!("unexpected C07 route at {ret:08X}"),
+            }
+        }
+        assert_eq!(routes, [14, 15, 4, 12, 3]); // w2-04 only
+    }
+
+    #[test]
+    fn caller_041eb2f5_is_admitted_with_the_packed_4444_target() {
+        let image = 0x1_0000_0000usize;
+        unsafe {
+            assert_eq!(
+                base_caller(image, TEXTURE_ENTRY, image + PE + 0x041e_b2f5, 0),
+                Some(0x041e_b2f5)
+            );
+        }
+        // Recipe as written at 041EB2AF..2B3 (2D, format 0x73, 1 mip) with flags 0x28.
+        let d = desc(480, 270, 1, 1, 0x73, 1);
+        let recipe = TextureRecipe::from_backing(d, backing_with(d), 0x28).unwrap();
+        assert!(engine_format_to_vk(0x73, 0).is_some(), "owner shim admits 0x73");
+        let v = vk_recipe(&recipe).unwrap();
+        assert_eq!(v.format, vk::Format::B4G4R4A4_UNORM_PACK16); // engine row; fallback is chosen against the device
+        assert!(v.usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT));
+        // No other packed or non-identity row slipped through the filter.
+        for code in [0x55u8, 0x56, 0x7f, 0x15] {
+            assert!(engine_format_to_vk(code, 0).is_none(), "{code:#x}");
+        }
+    }
+
+    #[test]
+    fn device_lowers_0x73_attachment_through_the_shared_fallback() -> Result<()> {
+        let t = test_device()?;
+        let d = desc(480, 270, 1, 1, 0x73, 1);
+        let recipe = TextureRecipe::from_backing(d, backing_with(d), 0x28)?;
+        let texture = unsafe { create_texture(&t.instance, t.physical, &t.device, &recipe) }
+            .context("0x73 sampled+color target")?;
+        let native = unsafe {
+            t.instance.get_physical_device_format_properties(t.physical, vk::Format::B4G4R4A4_UNORM_PACK16)
+        }
+        .optimal_tiling_features
+        .contains(vk::FormatFeatureFlags::COLOR_ATTACHMENT);
+        eprintln!("0x73: native 4444 colour attachment={native}, image format {:?}", texture.format);
+        // Forced wide stand-in whether or not the device renders 4444 (lane order).
+        assert_eq!(texture.format, vk::Format::R8G8B8A8_UNORM);
+        assert_eq!(texture.quantise_bits, [4; 4]);
+        assert!(texture.handles.sampled.is_some() && texture.handles.attachment.is_some());
+        assert!(texture.handles.storage.is_none());
+        drop(texture);
+        // Sampled-only 0x73 (usage without 0x20) keeps the bit-exact packed row.
+        let sampled = unsafe { create_texture(&t.instance, t.physical, &t.device, &TextureRecipe::from_backing(d, backing_with(d), 0x08)?) }?;
+        assert_eq!(sampled.format, vk::Format::B4G4R4A4_UNORM_PACK16);
+        assert_eq!(sampled.quantise_bits, [0; 4]);
+        unsafe { t.device.device_wait_idle()? };
+        Ok(())
+    }
+
     fn desc(w: u16, h: u16, layers: u16, dim: u8, fmt: u8, mips: u8) -> [u8; 14] {
         let mut d = [0u8; 14];
         d[0..2].copy_from_slice(&w.to_le_bytes());
@@ -1407,6 +1918,20 @@ mod tests {
         let mut b = [0u8; 0x48];
         b[0x38..0x46].copy_from_slice(&d);
         b
+    }
+
+    #[test]
+    fn keyed_backing_may_have_a_resolved_console_layout() {
+        let d = desc(1280, 720, 1, 1, 0x1a, 1);
+        let mut backing = backing_with(d);
+        backing[0x40] = 5; // Retail 01BCC45B can replace the request byte (0xff).
+        let recipe = TextureRecipe::from_backing(d, backing, 0xa8).unwrap();
+        let native = vk_recipe(&recipe).unwrap();
+        assert_eq!(native.storage_format, Some(vk::Format::B10G11R11_UFLOAT_PACK32));
+        assert_eq!(native.extent.width, 1280);
+        assert_eq!(native.extent.height, 720);
+        backing[0x45] = 0x10;
+        assert!(TextureRecipe::from_backing(d, backing, 0xa8).is_err());
     }
 
     #[test]
@@ -1446,6 +1971,15 @@ mod tests {
         )
         .unwrap();
         assert!(vk_recipe(&not_depth).is_err());
+        // r27-t9: 041FDD03 (flags 0xC8, depth + readable): no STORAGE usage, no storage view.
+        let d = desc(64, 64, 1, 1, 0x37, 1);
+        let readable = vk_recipe(&TextureRecipe::from_backing(d, backing_with(d), 0xc8).unwrap()).unwrap();
+        assert!(!readable.usage.contains(vk::ImageUsageFlags::STORAGE));
+        assert!(readable.usage.contains(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT));
+        assert!(readable.storage_format.is_none());
+        // Outside the proven shape (layers/mips) the refusal stays.
+        let d2 = desc(64, 64, 2, 1, 0x37, 1);
+        assert!(vk_recipe(&TextureRecipe::from_backing(d2, backing_with(d2), 0xc8).unwrap()).is_err());
     }
 
     #[test]
@@ -1685,3 +2219,41 @@ mod tests {
         Ok(())
     }
 }
+
+// ---- w2-09: wave-2 census pin ----
+// `0386C8DF -> 0386BC10` (return `0386C8E4`, `0386C1F0` WaterGridRoots, key 0x670067, count `32 * gx * gy`, stride 4)
+// is a `BUFFER_RETURNS` caller; its raw view at `0386C911` (return `0x0386_C916`) resolves through
+// `startup_row180_c07c08::keyed_buffer_root` (pin in `startup_prim_rawview` w2-09).
+#[cfg(test)]
+mod w2_09_census {
+    #[test]
+    fn w2_09_water_keyed_buffer_is_admitted() {
+        assert!(super::BUFFER_RETURNS.binary_search(&0x0386_c8e4).is_ok());
+    }
+}
+// ---- end w2-09 ----
+
+
+// ---------------------------------------------------------------- end w2-07
+
+// ---- w2-17 (wave-2 package w2-17): keyed rows served without a generic return arm ----
+// `03864D31` (C26 bank, `0386A650` keyed depth, key 0x270025) is served through the inner call by
+// `KEY650_OUTER_RETURNS`. `062C6102`'s producer call `062C60C4` is a `TEXTURE_RETURNS` member.
+// The six `03869E00` calls (key 0xA40094 / 0x9E0094, roots 0C62C1D0..F8) are owned by
+// `startup_display_context` after `03FD0D08` returns (hook `03FD0D0D`); they must stay out of the
+// generic texture admission so the transient arm stays stock and there is one native owner.
+#[cfg(test)]
+mod w2_17_keyed {
+    use super::*;
+
+    #[test]
+    fn w2_17_keyed_rows_have_exactly_one_owner() {
+        assert!(KEY650_OUTER_RETURNS.contains(&0x0386_4d36));
+        assert!(TEXTURE_RETURNS.contains(&0x062c_60c9));
+        for ret in [0x0386_9eadu32, 0x0386_9f00, 0x0386_9f49, 0x0386_9fbb, 0x0386_a00b, 0x0386_a05b] {
+            assert!(!TEXTURE_RETURNS.contains(&ret), "{ret:08X} claimed by the generic keyed arm");
+            assert!(!KEY650_OUTER_RETURNS.contains(&ret));
+        }
+    }
+}
+// ---- end w2-17 ----

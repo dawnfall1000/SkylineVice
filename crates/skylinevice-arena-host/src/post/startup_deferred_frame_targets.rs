@@ -4,8 +4,10 @@ use sv_vkcore::vk_targets::{AttachmentBinding, StartupClear};
 use sv_vkcore::vk_targets::{AttachmentSpec, OwnedAttachment, OwnedImageView};
 use sv_vkcore::vk_device::with_startup_device;
 use sv_core::startup_guard_log::effect_bridge_result;
-use crate::startup_output::startup_transient_transition::TransientViews;
-use crate::startup_output::startup_transient_transition::publish_transient_texture;
+use sv_vkcore::vk_formats::engine_format_to_vk;
+use crate::startup_output::startup_transient_transition::{
+    TransientStorageAlias, TransientViews, publish_transient_texture_views,
+};
 use crate::startup_output::startup_transient_transition::retire_transient_texture;
 use anyhow::{Context, Result, ensure};
 use ash::vk;
@@ -13,6 +15,9 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 const SHIFT: usize = 0x10000;
+const MUTABLE_ROOT_FORMAT: u8 = 0x1d;
+// 0386AE52 writes this explicit reinterpretation for the 0386AE66 companion.
+const MUTABLE_VIEW_FORMAT: u8 = 0x1c;
 
 struct Factory {
     root: usize,
@@ -88,6 +93,7 @@ struct StockRoot {
     id: u16,
     extent: vk::Extent2D,
     format: u8,
+    storage_record: usize,
 }
 
 pub(crate) struct DeferredFrameTarget {
@@ -95,6 +101,7 @@ pub(crate) struct DeferredFrameTarget {
     sampled_alias: OwnedImageView,
     sampled_root: Option<OwnedImageView>,
     storage: OwnedImageView,
+    storage_alias: Option<TransientStorageAlias>,
     attachment: OwnedAttachment,
 }
 
@@ -125,7 +132,7 @@ impl DeferredFrameTarget {
 
     fn views(&self) -> TransientViews {
         TransientViews {
-            sampled: Some(self.sampled_alias.view),
+            sampled: Some(self.sampled_view(false)),
             storage: Some(self.storage.view),
             attachment: Some(self.attachment.view),
         }
@@ -207,6 +214,11 @@ unsafe fn inspect(
             id,
             extent,
             format: factory.format,
+            // The producer kept the 0386AE66 CPU view and stock List10 linkage.
+            // Only a deferred (descriptor-free) companion can name the native alias.
+            storage_record: if factory.format == MUTABLE_ROOT_FORMAT && view != 0
+                && unsafe { read::<u16>(view, 0x10) == 0x0341 && read::<usize>(view, 0x18) == 0 }
+            { view } else { 0 },
         },
         view != 0,
     )))
@@ -214,14 +226,11 @@ unsafe fn inspect(
 
 fn allocate(stock: StockRoot, factory: &Factory) -> Result<Arc<DeferredFrameTarget>> {
     with_startup_device(|instance, physical, device| {
-        let mutable = factory.format == 0x1d;
-        let unorm = vk::Format::R8G8B8A8_UNORM;
-        let format = match factory.format {
-            0x1d => vk::Format::R8G8B8A8_SRGB,
-            0x1c => unorm,
-            0x22 => vk::Format::R16G16_SFLOAT,
-            _ => anyhow::bail!("unsupported deferred frame format"),
-        };
+        let mutable = factory.format == MUTABLE_ROOT_FORMAT;
+        let format = engine_format_to_vk(factory.format, 0)
+            .context("unsupported deferred frame format")?.format;
+        let unorm = engine_format_to_vk(MUTABLE_VIEW_FORMAT, 0)
+            .context("unsupported deferred frame companion format")?.format;
         let color = vk::ImageUsageFlags::COLOR_ATTACHMENT;
         let sampled = vk::ImageUsageFlags::SAMPLED;
         let writable = vk::ImageUsageFlags::STORAGE;
@@ -293,6 +302,11 @@ fn allocate(stock: StockRoot, factory: &Factory) -> Result<Arc<DeferredFrameTarg
             sampled_alias,
             sampled_root,
             storage,
+            storage_alias: (stock.storage_record != 0).then_some(TransientStorageAlias {
+                record: stock.storage_record,
+                engine_format: MUTABLE_VIEW_FORMAT,
+                format: view_format,
+            }),
             attachment,
         }))
     })
@@ -339,8 +353,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_frame_targets(
         for (index, target) in changes {
             if let Some(target) = target {
                 let (first, last) = FACTORIES[index].passes;
-                unsafe { publish_transient_texture(image, target.stock.backing, first, last,
-                    target.attachment.image, target.views(), target.clone())? };
+                unsafe { publish_transient_texture_views(image, target.stock.backing, first, last,
+                    target.attachment.image, target.views(), target.clone(), None, target.storage_alias)? };
                 bank.roots[index] = Some(target);
             }
         }

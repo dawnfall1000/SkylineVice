@@ -31,7 +31,7 @@ import sys
 import installers.sched.attach_ps5_row180_c26 as c26
 from tests.sched.test_ps5_row180_ph_g1 import elf_reader, pe_reader
 
-REPO = _SV_ROOT
+REPO = Path(os.environ.get("SKYLINEVICE_FIXTURE_REPO", _SV_ROOT))
 SCENE = 0x20000000
 PE = 0x10000
 
@@ -43,7 +43,7 @@ def iat(name):
 def preflight(out):
     files = (REPO / "_decomp/ps5-retail/eboot.elf",
              REPO / "target/ps5-boot-current/retail.exe",
-             REPO / "target/ps5-boot-native-menu-graph-g345/retail.exe")
+             REPO / "target/ps5-boot-current/retail.exe")
     built = []
     for path, factory in zip(files, (elf_reader, pe_reader, pe_reader), strict=True):
         with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:
@@ -57,7 +57,7 @@ def preflight(out):
             print(f"{path.name} ({path.parent.name}): verified {len(result[0])} windows", flush=True)
             if factory is not elf_reader:
                 for site in (c26.PLAN[0], c26.SLICE[0] + 20, c26.RETIRE[1][0], 0x03868800,
-                             c26.GUARDS[0][0], c26.GUARDS[-1][0], c26.SKIP_READERS[0][0],
+                             c26.GUARDS[0][0], c26.GUARDS[-2][0], c26.SKIP_READERS[0][0],
                              c26.SKIP_READERS[0][0] + 7 + 5, c26.LUT_CONTEXT[0] + 9, c26.PRESENCE[0],
                              0x03864704 + 0x20, 0x03864778):
                     frag, patched = bytearray(), []
@@ -78,7 +78,17 @@ def preflight(out):
                     assert not frag and not patched
     assert built[0] == built[1] == built[2]
     patches, code = built[0]
-    assert len(patches) == 5 + len(c26.GUARDS) + len(c26.SKIP_READERS) + 2, len(patches)
+    from installers.sched import attach_ps5_row180_c26_planner as plan, attach_ps5_row180_c26_readers3 as third
+    omitted = (plan.REPLACED_GUARDS | third.REPLACED_GUARDS | c26.COALESCED_GUARDS
+               | {site for site, *_ in c26.PREPARE_CALLS}
+               | {site for site, *_ in c26.BINDS} | {site for site, *_ in c26.SCALARS})
+    expected = ({c26.PLAN[0], c26.SLICE[0], c26.LUT_CONTEXT[0], c26.PRESENCE[0]}
+                | {s for s, *_ in c26.RETIRE + c26.SKIP_READERS + c26.BINDS}
+                | {s for s, *_ in c26.GUARDS} - omitted
+                | {s for _, s, *_ in c26.SCALARS}
+                | {s for _, _, s, *_ in c26.PREPARE_CALLS})
+    assert {rva - PE for rva, *_ in patches} == expected
+    assert len(patches) == len(expected)
     ranges = sorted((rva - PE, rva - PE + len(bytes.fromhex(stock))) for rva, stock, _, _ in patches)
     assert all(a[1] <= b[0] for a, b in zip(ranges, ranges[1:])), "overlapping windows"
     assert all(op == b"\xe9" and SCENE <= entry < SCENE + len(code) for _, _, entry, op in patches)
@@ -341,9 +351,8 @@ def execute(patches, code):
 
         # --- reader guards: stock replay for every register-load form ------------------------
         tested = 0
-        replaced = {logical for logical, *_ in c26.SCALARS} | {site for site, *_ in c26.BINDS}
         for site, original, disp in c26.GUARDS:
-            if site in replaced:
+            if by_site.get(site, (None,))[0] != original or any(site == cut for cut, *_ in c26.BINDS):
                 continue
             raw = bytes.fromhex(original)
             if raw[0] not in (0x48, 0x4C) or raw[1] != 0x8B:
@@ -361,6 +370,25 @@ def execute(patches, code):
             assert run(b"", site) == 0x1000 + tested, hex(site)
             tested += 1
         print(f"actual x64: {tested} guarded register loads replay stock when no native bank exists", flush=True)
+
+        # Preparation guard must reach the exact stock callee with the original
+        # return address, and must trap before the callee on a native claim.
+        put(0x01987B40 + PE, bytes.fromhex("488b0424c3"))
+        for _, _, site, _, cell in c26.PREPARE_CALLS:
+            n = install(site)
+            put(site + n + PE, b"\xc3")
+            args = ["4839c7", f"81fe{struct.pack('<I', site).hex()}",
+                    f"81fa{struct.pack('<I', cell).hex()}"]
+            stub(c26._SYMBOLS["guard"], args, 0)
+            assert run(b"", site) == image + site + PE + n
+            stub(c26._SYMBOLS["guard"], args, 2)
+            try:
+                run(b"", site)
+            except OSError as error:
+                assert error.winerror & 0xFFFFFFFF == 0xC000001D, error
+            else:
+                raise AssertionError(f"preparation guard {site:08X} failed closed")
+        print("actual x64: three preparation CALLs replay exact return word or stop before the consumer", flush=True)
     finally:
         assert k.VirtualFree(image, 0, 0x8000)
 
@@ -445,7 +473,7 @@ def witness_preflight():
     lines = [line for line in witness.read_text().splitlines() if line.startswith("bp ")]
     sites = {}
     for line in lines:
-        m = re.search(r"^bp retail\+0x([0-9A-F]{8}).*\bva=([0-9A-F]{8})\b", line)
+        m = re.search(r"^bp (?:/1 )?retail\+0x([0-9A-F]{8}).*\bva=([0-9A-F]{8})\b", line)
         assert m and line.endswith('gc"'), line
         rva, site = (int(value, 16) for value in m.groups())
         assert rva == site + PE and site not in sites

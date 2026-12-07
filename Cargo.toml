@@ -15,6 +15,7 @@ default-members = ["."]
 members = [
     "crates/skylinevice-arena-host",
     "crates/skylinevice-render-capture",
+    "crates/skylinevice-color-picker",
     "crates/skylinevice-native-streaming",
     "crates/sv-core",
     "crates/sv-vkcore",
@@ -23,7 +24,10 @@ members = [
     "crates/sv-prim",
     "crates/sv-av",
     "crates/sv-quality",
+    "crates/sv-input",
+    "crates/sv-input-remap",
     "crates/sv-rt",
+    "crates/sv-shader",
     "crates/sv-stream-bridge",
 ]
 exclude = [
