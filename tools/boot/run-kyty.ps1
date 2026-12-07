@@ -20,6 +20,16 @@ eboot.elf hard link (and any file deliberately placed there to replace a package
 resolves every other /app0 path, including the LLE-loaded sce_module PRXs, from the package.
 -Elf is required with a package (its eboot.bin is a SELF; the plan pins the unwrapped ELF).
 
+-Stock runs the vendored Kyty with its own renderer (window, VideoOut, AGC GPU): no plan, no
+arena DLL and none of the SKYLINEVICE_KYTY_* variables (the bridge stays inert without a plan).
+This is the ground-truth run for svtrace (docs/kyty-trace.md).
+
+-Trace <dir> enables svtrace in either mode: KYTY_SVTRACE=<dir> plus -TraceChannels,
+-TraceFrames, -TraceAt (flip indices) and -TraceProbes (probe spec file). The run also exports
+KYTY_SVTRACE_ELF_SHA256, KYTY_SVTRACE_SV_COMMIT, KYTY_SVTRACE_KYTY_PINNED and KYTY_SVTRACE_MODE
+for meta.json. Without -Trace every KYTY_SVTRACE* variable is cleared. Request a capture while it
+runs with: Add-Content <dir>/control 'capture 2'.
+
 Logs: target/ps5-kyty-<Prefix>.log (stdout) and .log.err (stderr; arena DLL eprintln).
 Kyty's sandbox directories (_TempData, _DownloadData) live in target/kyty-run.
 
@@ -28,6 +38,8 @@ pwsh tools/boot/run-kyty.ps1 -Prefix dry -DryRun
 pwsh tools/boot/run-kyty.ps1 -Prefix drypkg -DryRun -Pkg G:/PS5DumpV1-002/<title>.pkg -Elf _decomp/ps5-retail/eboot.elf
 pwsh tools/boot/run-kyty.ps1 -Prefix r72a -TimeoutSeconds 600
 pwsh tools/boot/run-kyty.ps1 -Prefix r72s -Survey -Discovery -AgcSink census/agc-cells.tsv
+pwsh tools/boot/run-kyty.ps1 -Prefix stock -Stock -Trace target/svtrace/stock -TraceAt 600 -TimeoutSeconds 300
+pwsh tools/boot/run-kyty.ps1 -Prefix sv -Trace target/svtrace/sv -TraceChannels agc,gpu,res -TraceFrames 2
 #>
 [CmdletBinding()]
 param(
@@ -58,9 +70,24 @@ param(
     # Keep Kyty's own window/VideoOut/GPU (diagnostic; fights the arena's presenter).
     [switch]$KytyPresenter,
     [int]$TimeoutSeconds = 0,
-    [string[]]$KytyArgs = @()
+    [string[]]$KytyArgs = @(),
+    # Vendored Kyty with its own renderer: no plan, no arena, no SKYLINEVICE_KYTY_* variables.
+    [switch]$Stock,
+    # svtrace output directory (KYTY_SVTRACE); enables the tracer.
+    [string]$Trace = '',
+    # KYTY_SVTRACE_CHANNELS (default in Kyty: agc,gpu,probe,res; also shader, image, all).
+    [string]$TraceChannels = '',
+    # KYTY_SVTRACE_FRAMES: frames per capture (default 2).
+    [int]$TraceFrames = 0,
+    # KYTY_SVTRACE_AT: flip indices that start a capture, e.g. '600' or '600,1200'.
+    [string]$TraceAt = '',
+    # KYTY_SVTRACE_PROBES: probe spec file.
+    [string]$TraceProbes = ''
 )
 $ErrorActionPreference = 'Stop'
+if ($Stock -and ($DryRun -or $DumpImage -or $KytyPresenter -or $Discovery -or $AgcSink -or $CdbScript)) {
+    throw '-Stock runs Kyty without the bridge: -DryRun, -DumpImage, -KytyPresenter, -Discovery, -AgcSink and -CdbScript need the plan'
+}
 . (Join-Path $PSScriptRoot '../dump-path.ps1')
 if ($Pkg -and $Dump) { throw 'pass -Dump or -Pkg, not both' }
 $Dump = Get-SkylineViceDumpRoot $(if ($Pkg) { $Pkg } else { $Dump })
@@ -85,18 +112,22 @@ if (-not $App0) { $App0 = if ($fromPackage) { "target/kyty-app0/$elfHash-pkg" } 
 $Kyty, $Plan, $Arena, $App0, $RunDir = ($Kyty, $Plan, $Arena, $App0, $RunDir) | ForEach-Object { Repo $_ }
 # dump_path.py (PRX checks below) uses the sv-pkgfs build from the arena's cargo target.
 if ($fromPackage -and -not $env:SKYLINEVICE_PKGFS_BIN) { $env:SKYLINEVICE_PKGFS_BIN = Split-Path $Arena }
-$symbolSidecar = [IO.Path]::ChangeExtension($Plan, '.svsym')
-$planSummary = [IO.Path]::ChangeExtension($Plan, '.json')
-foreach ($file in $Kyty, $Plan, $Arena, $symbolSidecar, $planSummary) {
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "missing $file" }
+if ($Stock) {
+    if (-not (Test-Path -LiteralPath $Kyty -PathType Leaf)) { throw "missing $Kyty" }
+} else {
+    $symbolSidecar = [IO.Path]::ChangeExtension($Plan, '.svsym')
+    $planSummary = [IO.Path]::ChangeExtension($Plan, '.json')
+    foreach ($file in $Kyty, $Plan, $Arena, $symbolSidecar, $planSummary) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "missing $file" }
+    }
+    $metadata = Get-Content -Raw -LiteralPath $planSummary | ConvertFrom-Json
+    if ($metadata.elf_sha256 -ne $elfHash) { throw "Plan $Plan does not identify ELF SHA-256 $elfHash" }
+    if ((Get-FileHash -LiteralPath $symbolSidecar -Algorithm SHA256).Hash -ne $metadata.symbols_sha256) {
+        throw "Symbol sidecar $symbolSidecar does not match $planSummary"
+    }
+    # The arena DLL loads its title symbols from here; without it every sym! lookup refuses.
+    $env:SKYLINEVICE_RUNTIME_SYMBOLS = $symbolSidecar
 }
-$metadata = Get-Content -Raw -LiteralPath $planSummary | ConvertFrom-Json
-if ($metadata.elf_sha256 -ne $elfHash) { throw "Plan $Plan does not identify ELF SHA-256 $elfHash" }
-if ((Get-FileHash -LiteralPath $symbolSidecar -Algorithm SHA256).Hash -ne $metadata.symbols_sha256) {
-    throw "Symbol sidecar $symbolSidecar does not match $planSummary"
-}
-# The arena DLL loads its title symbols from here; without it every sym! lookup refuses.
-$env:SKYLINEVICE_RUNTIME_SYMBOLS = $symbolSidecar
 foreach ($prx in 'libc.prx', 'libSceNpCppWebApi.prx') {
     $item = Get-SkylineViceDumpItem $Dump "sce_module/$prx"
     $shown = if ($fromPackage) { "$Dump!/sce_module/$prx" } else { Join-Path $Dump "sce_module/$prx" }
@@ -134,22 +165,59 @@ if (-not (Test-Path -LiteralPath $eboot) -or (Get-FileHash -LiteralPath $eboot -
     catch { Copy-Item -LiteralPath $Elf -Destination $eboot }
 }
 
-# 2. Bridge environment (tools/kyty/bridge/sv_kyty_bridge.h).
-$env:SKYLINEVICE_KYTY_PLAN = $Plan
-$env:SKYLINEVICE_KYTY_ARENA = $Arena
-$env:SKYLINEVICE_KYTY_DRY_RUN = if ($DryRun) { '1' } else { $null }
-$env:SKYLINEVICE_KYTY_DUMP = if ($DryRun -and $DumpImage) { Repo $DumpImage } else { $null }
-$env:SKYLINEVICE_KYTY_PRESENTER = if ($KytyPresenter) { 'kyty' } else { $null }
-$env:SKYLINEVICE_NULL_SINK = if ($Discovery) { '1' } else { $env:SKYLINEVICE_NULL_SINK }
-if ($AgcSink) { $env:SKYLINEVICE_AGC_SINK = Repo $AgcSink }
-$env:PATH = "$(Split-Path $Arena);$env:PATH"
+# 2. Bridge environment (tools/kyty/bridge/sv_kyty_bridge.h); -Stock clears all of it.
+if ($Stock) {
+    Get-ChildItem env: | Where-Object { $_.Name -like 'SKYLINEVICE_KYTY_*' } |
+        ForEach-Object { Remove-Item -LiteralPath "env:$($_.Name)" }
+    $env:SKYLINEVICE_RUNTIME_SYMBOLS = $null
+} else {
+    $env:SKYLINEVICE_KYTY_PLAN = $Plan
+    $env:SKYLINEVICE_KYTY_ARENA = $Arena
+    $env:SKYLINEVICE_KYTY_DRY_RUN = if ($DryRun) { '1' } else { $null }
+    $env:SKYLINEVICE_KYTY_DUMP = if ($DryRun -and $DumpImage) { Repo $DumpImage } else { $null }
+    $env:SKYLINEVICE_KYTY_PRESENTER = if ($KytyPresenter) { 'kyty' } else { $null }
+    $env:SKYLINEVICE_NULL_SINK = if ($Discovery) { '1' } else { $env:SKYLINEVICE_NULL_SINK }
+    if ($AgcSink) { $env:SKYLINEVICE_AGC_SINK = Repo $AgcSink }
+    $env:PATH = "$(Split-Path $Arena);$env:PATH"
+}
+
+# 2b. svtrace (docs/kyty-trace.md), read by Kyty and, in bridge mode, by the arena.
+Get-ChildItem env: | Where-Object { $_.Name -like 'KYTY_SVTRACE*' } |
+    ForEach-Object { Remove-Item -LiteralPath "env:$($_.Name)" }
+if ($Trace) {
+    $traceDir = Repo $Trace
+    New-Item -ItemType Directory -Force -Path $traceDir | Out-Null
+    $env:KYTY_SVTRACE = $traceDir
+    if ($TraceChannels) { $env:KYTY_SVTRACE_CHANNELS = $TraceChannels }
+    if ($TraceFrames -gt 0) { $env:KYTY_SVTRACE_FRAMES = "$TraceFrames" }
+    if ($TraceAt) { $env:KYTY_SVTRACE_AT = $TraceAt }
+    if ($TraceProbes) {
+        $probes = Repo $TraceProbes
+        if (-not (Test-Path -LiteralPath $probes -PathType Leaf)) { throw "missing probe spec $probes" }
+        $env:KYTY_SVTRACE_PROBES = (Resolve-Path -LiteralPath $probes).Path
+    }
+    $env:KYTY_SVTRACE_MODE = if ($Stock) { 'stock' } else { 'bridge' }
+    $env:KYTY_SVTRACE_ELF_SHA256 = $elfHash
+    $svCommit = git -C $repo rev-parse HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $svCommit) { $env:KYTY_SVTRACE_SV_COMMIT = $svCommit }
+    $pinnedFile = Join-Path $repo 'third_party/KytyPS5/PINNED'
+    if (Test-Path -LiteralPath $pinnedFile) {
+        $pinnedCommit = (Get-Content -LiteralPath $pinnedFile | Where-Object { $_ -match '^commit ' }) -replace '^commit ', ''
+        if ($pinnedCommit) { $env:KYTY_SVTRACE_KYTY_PINNED = $pinnedCommit }
+    }
+    Write-Host "svtrace: $traceDir (mode $env:KYTY_SVTRACE_MODE; capture on demand: Add-Content '$traceDir/control' 'capture 2')"
+}
 
 $arguments = @('--game', "`"$eboot`"", '--no-splash')
 if ($fromPackage) { $arguments += @('--pkg', "`"$Dump`"") }
 $arguments += $KytyArgs
 $log = Join-Path $repo "target/ps5-kyty-$Prefix.log"
 Write-Host "KytyPS5: $Kyty $($arguments -join ' ')"
-Write-Host "plan $Plan; arena $Arena; logs $log(.err)$(if ($DryRun) { '; DRY RUN' })"
+if ($Stock) {
+    Write-Host "STOCK Kyty (own renderer, no plan/arena); logs $log(.err)"
+} else {
+    Write-Host "plan $Plan; arena $Arena; logs $log(.err)$(if ($DryRun) { '; DRY RUN' })"
+}
 
 if ($Survey -or $CdbScript) {
     if (-not $Cdb) {

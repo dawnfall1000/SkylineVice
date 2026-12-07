@@ -37,7 +37,9 @@ param(
     # Cargo target directory for sv-pkgfs (default: $env:CARGO_TARGET_DIR, else target/wk-r57).
     [string]$CargoTarget = "",
     # Build without .pkg support (no sv-pkgfs).
-    [switch]$NoPkgFs
+    [switch]$NoPkgFs,
+    # CMake targets (comma-separated or array), e.g. kyty_emulator,svtrace_tests.
+    [string[]]$Targets = @('kyty_emulator')
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -131,7 +133,8 @@ $cmakeArgs = @('-S', $kyty, '-B', $Build, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$Co
 cmake @cmakeArgs
 if ($LASTEXITCODE) { throw 'KytyPS5 configure failed' }
 if ($ConfigureOnly) { return }
-cmake --build $Build --target kyty_emulator --parallel
+$Targets = @($Targets | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+cmake --build $Build --target @Targets --parallel
 if ($LASTEXITCODE) { throw 'KytyPS5 build failed' }
 if ($pkgfsDll) { Copy-Item -LiteralPath $pkgfsDll -Destination $Build -Force }
 Write-Host "Built $(Join-Path $Build 'kyty_emulator.exe')"
