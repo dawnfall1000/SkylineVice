@@ -1141,6 +1141,11 @@ void RuntimeLinker::RelocateProgram(Program* program) {
 	if (!GamePatch::ApplyPending(program)) {
 		EXIT("Failed to apply pending game cheat\n");
 	}
+	if (SvTrace::ProbesOn()) {
+		// The core address table already registered the mapping. Probe bounds go live
+		// only after relocation; a named late PRX is then available for reload/on.
+		SvTrace::Probe::RegisterImage(*program);
+	}
 }
 
 void RuntimeLinker::UnloadProgram(Program* program) {
@@ -1151,6 +1156,9 @@ void RuntimeLinker::UnloadProgram(Program* program) {
 	auto it = std::find(m_programs.begin(), m_programs.end(), program);
 	EXIT_IF(it == m_programs.end());
 	m_programs.erase(it);
+	if (SvTrace::Enabled()) {
+		SvTrace::UnregisterModule(program->base_vaddr);
+	}
 
 	for (auto* importer: m_programs) {
 		const auto& info = *importer->dynamic_info;
@@ -1232,6 +1240,14 @@ Program* RuntimeLinker::LoadProgram(const std::filesystem::path& elf_name) {
 	}
 
 	m_programs.push_back(program_owner.release());
+
+	// SkylineVice tracer: every module (main image, libc, PRXs loaded later through
+	// sceKernelLoadStartModule) enters the guest address table as soon as it is mapped.
+	if (SvTrace::Enabled()) {
+		SvTrace::RegisterModule(elf_name.filename().string(), program->base_vaddr,
+		                        program->base_size_aligned, !program->elf->IsShared());
+		SvTrace::SetModulePath(program->base_vaddr, elf_name);
+	}
 
 	if (!program->elf->IsShared()) {
 		program->fail_if_global_not_resolved = false;
@@ -1322,8 +1338,6 @@ void RuntimeLinker::Execute(const std::filesystem::path& game_patch) {
 	if (SvTrace::Enabled()) {
 		for (auto* p: m_programs) {
 			if (p != nullptr && p->elf != nullptr) {
-				SvTrace::RegisterModule(p->file_name.filename().string(), p->base_vaddr,
-				                        p->base_size_aligned, !p->elf->IsShared());
 				SvTrace::Probe::RegisterImage(*p);
 			}
 		}

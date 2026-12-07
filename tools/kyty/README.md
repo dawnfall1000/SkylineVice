@@ -16,7 +16,8 @@ input replacements and owns the window, swapchain and pad input through SDL3.
 | `tools/kyty/verify_kyty_plan.py` | offline `simulate` and dry-run `dump` verification |
 | `tools/kyty/build-kyty.ps1` | Windows build (clang-cl, Ninja) with the bridge |
 | `tools/kyty/vendor_kyty.py` | `check` the vendored tree, `export` a patch, `apply` an external patch |
-| `tools/boot/run-kyty.ps1` | launch (or `-DryRun`) the title under Kyty (`-Dump` folder or `-Pkg` package); optional cdb survey |
+| `tools/boot/run-kyty.ps1` | launch (or `-DryRun`) the title under Kyty (`-Dump` folder or `-Pkg` package); optional cdb survey; `-Stock` and `-Trace*` (svtrace) |
+| `tools/kyty/svtrace_agc_table.py`, `svtrace_regnames.py` | regenerate the svtrace AGC import table and register/opcode names |
 | `crates/sv-pkgfs` | package reader (C ABI `sv_pkgfs.h`) linked by the Kyty build for `--pkg` |
 
 ## Patch series
@@ -48,11 +49,54 @@ input replacements and owns the window, swapchain and pad input through SDL3.
    take an overlay folder whose files shadow the package (directory listings are merged);
    `/hostapp` mounts the overlay.
 
+8. `0008-svtrace` — the svtrace ground-truth tracer ([design](../../docs/kyty-trace.md)): `src/trace/*`
+   (core, AGC import layer, GPU layer, guest probes), the call sites in `src/libs/agc.cpp`,
+   `libAgcDriver.cpp`, `libVideoOut.cpp` (imports registered through `SVTRACE_LIB_FUNC`),
+   `src/loader/runtimeLinker.cpp` (module table), `src/graphics/**` (GPU layer),
+   `tests/SvTraceTests.cpp` and `CMakeLists.txt` (`trace/` sources, `svtrace_tests`). Inert unless
+   `KYTY_SVTRACE` is set: the imports then register the plain HLE functions.
+
 Accept a new Kyty-root-relative patch (HLE gap workers):
 
     py -3 tools/kyty/vendor_kyty.py apply path/to/kyty-xyz.patch      # applies + records
     # equivalent: git apply --directory=third_party/KytyPS5 path/to/kyty-xyz.patch
     py -3 tools/kyty/vendor_kyty.py check                              # tree == pristine + series
+
+Regenerate a patch from the vendored tree (all files it touches, Kyty-root relative):
+
+    py -3 tools/kyty/vendor_kyty.py export 0008-svtrace <file>...
+
+## svtrace (ground-truth tracer)
+
+Design, event schema and file layout: [docs/kyty-trace.md](../../docs/kyty-trace.md).
+
+    # stock Kyty (own renderer, no plan/arena), capture 2 frames at flip 600
+    pwsh tools/boot/run-kyty.ps1 -Prefix stock -Stock -Trace target/svtrace/stock -TraceAt 600 -TimeoutSeconds 300
+    # SkylineVice run (bridge + arena), same tracer, capture on demand
+    pwsh tools/boot/run-kyty.ps1 -Prefix sv -Trace target/svtrace/sv
+    Add-Content target/svtrace/sv/control 'capture 2'
+
+| run-kyty | Variable | Meaning |
+|---|---|---|
+| `-Trace <dir>` | `KYTY_SVTRACE` | output directory; unset: tracer off (imports are not even wrapped) |
+| `-TraceChannels` | `KYTY_SVTRACE_CHANNELS` | `agc,gpu,probe,res,shader,image` or `all` (default `agc,gpu,probe,res`) |
+| `-TraceFrames` | `KYTY_SVTRACE_FRAMES` | frames per capture (default 2) |
+| `-TraceAt` | `KYTY_SVTRACE_AT` | flip indices that start a capture (the core counts flips from 0) |
+| `-TraceProbes` | `KYTY_SVTRACE_PROBES` | probe spec file |
+| (always) | `KYTY_SVTRACE_MODE`, `_ELF_SHA256`, `_SV_COMMIT`, `_KYTY_PINNED` | meta.json identity |
+
+Control file `<dir>/control`, one command per line, taken at every flip and once per second:
+`capture [frames]`, `stop`, `mark <text>`, `probes reload`, `probe on|off <name>`. A capture
+requested while the title flips starts at the next flip; when no flip happened for 2 s it starts
+immediately as `cap-NNN-noflipF` and counts one frame per second. Outputs: `cap-NNN-flipF/`
+(`events.jsonl`, `meta.json`), `session.jsonl` (resource, shader and VideoOut registrations made
+outside captures, channels `res`/`shader`), `probes.jsonl` (probes with `when=always`, marks
+outside captures), `shaders/<fnv1a64>.bin` (channel `shader`). Events carry a global `seq`; an
+`agc.call` reserves its seq when the call starts and is written when it returns, so sort by
+`seq` (files are in commit order).
+
+Unit tests (standalone, no title): `pwsh tools/kyty/build-kyty.ps1 ... -Targets svtrace_tests`, then
+`<build>/svtrace_tests.exe`.
 
 ## Runtime contract
 

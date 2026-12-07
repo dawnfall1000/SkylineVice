@@ -1273,21 +1273,29 @@ bool RunControlFixture() {
 		state.images.push_back(std::move(image));
 	}
 	RegisterModule("fixture", base, 8192, false);
-	InstallFromEnv();
+	SvTrace::OnGuestImageMapped();
 	const auto fn         = reinterpret_cast<int (*)(int)>(buf.bytes);
 	const auto capture_fn = reinterpret_cast<int (*)(int)>(buf.bytes + 0x10);
 	const auto detoured   = [&] { return buf.bytes[0] == 0xe9 && buf.bytes[0x10] == 0xe9; };
 	const auto restored   = [&](size_t offset) {
 		return !std::memcmp(buf.bytes + offset, original, sizeof(original));
 	};
+	const auto command = [&](const char* text) {
+		std::ofstream control(path.parent_path() / "control", std::ios::trunc);
+		control << text << '\n';
+		control.close();
+		if (!control) return false;
+		SvTrace::OnFlip(0);
+		return true;
+	};
 	bool ok = detoured() && fn(10) == 55 && fn(20) == 55 && fn(30) == 55 && fn(40) == 55 &&
 	          capture_fn(99) == 55;
-	ok      = ok && write("bad fixture:0 flags=u32[\n") && !ReloadFromEnv() && detoured();
-	ok      = ok && SetEnabled("control", false) && restored(0) && fn(80) == 55 &&
-	          SetEnabled("control", true) && detoured();
-	ok      = ok && write("control fixture:0 limit=1 sample=rcx\n") && ReloadFromEnv() &&
+	ok      = ok && write("bad fixture:0 flags=u32[\n") && command("probes reload") && detoured();
+	ok      = ok && command("probe off control") && restored(0) && fn(80) == 55 &&
+	          command("probe on control") && detoured();
+	ok      = ok && write("control fixture:0 limit=1 sample=rcx\n") && command("probes reload") &&
 	          buf.bytes[0] == 0xe9 && restored(0x10) && fn(50) == 55;
-	ok      = RemoveAll() && ok;
+	ok      = command("stop") && ok;
 	ok      = ok && restored(0) && restored(0x10);
 	ForgetImage(base);
 	return ok;
