@@ -16,24 +16,31 @@ use std::sync::{Arc, Mutex};
 
 const PE_BIAS: usize = 0x10000;
 pub(crate) const EFFECT: &str = "deferred_to_gbuffer_fill";
-const STOCK_ROOT: usize = 0x0b3e_dcd8;
-const SELECTOR: usize = 0x0a90_e14c;
+static STOCK_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGbufferFillGlobal0B3EDCD8"));
+static SELECTOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGbufferFillSitesGlobal3"));
 const DRAW_SELECTOR_HASH: u32 = 0x5488_cc10;
-const FIRST_BINDING: usize = 0x0b3e_f9b0;
-const STOCK_RECIPES: [usize; 2] = [0x0b3e_dce0, 0x0b3e_dce8];
-const BLEND_IDS: [usize; 2] = [0x0a90_e142, 0x0a90_e144];
-const DEPTH_STATE_ID: usize = 0x0a90_e146;
-const RASTER_ID: usize = 0x0e76_91c2;
-const VERTEX_DESTINATION: u32 = 0x0e7b_b878;
+static FIRST_BINDING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGbufferFillGlobal0B3EF9B0"));
+static STOCK_RECIPES: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("DeferredGbufferFillGlobal0B3EDCE0"), sv_core::sym!("DeferredGbufferFillGlobal0B3EDCE8")]);
+static BLEND_IDS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("DeferredGbufferFillGlobal0A90E142"), sv_core::sym!("DeferredGbufferFillGlobal0A90E144")]);
+static DEPTH_STATE_ID: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGbufferFillGlobal0A90E146"));
+static RASTER_ID: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1"));
+static VERTEX_DESTINATION: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailImRectangleVertexRecipeOwner"));
 const VERTEX_WORDS: &[u32] = &[0x0000_0300, 0x6001_8e06, 0x7002_0807];
-const COLOR_ROOTS: [usize; 5] = [
-    0x0d6f_abc0,
-    0x0d6f_abc8,
-    0x0d6f_abd0,
-    0x0d6f_abd8,
-    0x0d6f_abe0,
-];
-const DEPTH_ROOT: usize = 0x0bf1_a428;
+static COLOR_ROOTS: std::sync::LazyLock<[usize; 5]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal29"),
+    sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal5"),
+    sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal7"),
+    sv_core::sym!("DeferredFrameTargetsDeferredFrameTargetsGlobal9"),
+    sv_core::sym!("TemporalReconstructionInputReference28"),
+]);
+static DEPTH_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGbufferFillGlobal0BF1A428"));
 const SEMANTICS: [(u8, u32); 7] = [
     (1, 0xcd29_8441),
     (1, 0xfae2_dfb3),
@@ -146,7 +153,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
         ensure!(!image.is_null(), "missing G-buffer fill title image");
         let stock = unsafe {
             image
-                .add(PE_BIAS + STOCK_ROOT)
+                .add(PE_BIAS + (*STOCK_ROOT))
                 .cast::<usize>()
                 .read_unaligned()
         };
@@ -217,7 +224,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill(image: *
         owner.recipes = None;
         unsafe {
             image
-                .add(PE_BIAS + SELECTOR)
+                .add(PE_BIAS + (*SELECTOR))
                 .write(owner.declaration.selector)
         };
         skylinevice_deferred_gbuffer_fill_native.store(1, Ordering::Release);
@@ -257,7 +264,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_deferred_gbuffer_fill_bindings
         for (index, id) in owner.declaration.bindings.iter().enumerate() {
             unsafe {
                 image
-                    .add(PE_BIAS + FIRST_BINDING + index * 2)
+                    .add(PE_BIAS + (*FIRST_BINDING) + index * 2)
                     .cast::<u16>()
                     .write_unaligned(*id)
             };
@@ -285,7 +292,7 @@ unsafe fn color_format(image: *const u8, slot: usize) -> Result<Option<u8>> {
 }
 
 unsafe fn depth_format(image: *const u8) -> Result<u8> {
-    let publication = unsafe { read_global::<*const u8>(image, DEPTH_ROOT) };
+    let publication = unsafe { read_global::<*const u8>(image, (*DEPTH_ROOT)) };
     ensure!(
         !publication.is_null(),
         "missing G-buffer fill depth attachment"
@@ -376,14 +383,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
     effect_bridge_result("prepare deferred G-buffer fill CPU recipes", || {
         ensure!(!image.is_null(), "missing G-buffer fill title image");
         let Some(declaration) = deferred_gbuffer_fill(image.addr())? else { return Ok(0) };
-        ensure!(unsafe { read_global::<usize>(image, STOCK_ROOT) } == 0
-            && unsafe { read_global::<u8>(image, SELECTOR) } == declaration.selector,
+        ensure!(unsafe { read_global::<usize>(image, (*STOCK_ROOT)) } == 0
+            && unsafe { read_global::<u8>(image, (*SELECTOR)) } == declaration.selector,
             "G-buffer fill declaration publication changed");
         let vertex_layout = crate::startup_post_services::with_archive(|archive| {
             let tail = archive.as_ref().and_then(|archive| archive.composition.default_tail.as_ref())
                 .context("missing G-buffer fill default vertex owner")?;
             let layout = tail.prepared.registrations().into_iter().find_map(|entry| match entry {
-                RecipeRegistration::Vertex { destination: VERTEX_DESTINATION, key } => Some(key),
+                RecipeRegistration::Vertex { destination, key } if destination == (*VERTEX_DESTINATION as u32) => Some(key),
                 _ => None,
             }).context("missing G-buffer fill vertex declaration")?;
             ensure!(layout.words == VERTEX_WORDS, "G-buffer fill vertex declaration changed");
@@ -402,10 +409,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_gbuffer_fill_recipes(
         }
         let [first_formats, second_formats] = color_formats(formats);
         let depth_format = unsafe { depth_format(image) }?;
-        let depth_id = unsafe { read_global::<u16>(image, DEPTH_STATE_ID) };
-        let raster_id = unsafe { read_global::<u8>(image, RASTER_ID) };
-        let [first_blend, second_blend] = blend_keys(unsafe { read_global(image, 0x09c8_efa0) },
-            unsafe { read_global(image, 0x09c9_3ce0) });
+        let depth_id = unsafe { read_global::<u16>(image, (*DEPTH_STATE_ID)) };
+        let raster_id = unsafe { read_global::<u8>(image, (*RASTER_ID)) };
+        let [first_blend, second_blend] = blend_keys(unsafe { read_global(image, sv_core::sym!("DeferredGbufferFillTable09C8EFA0")) },
+            unsafe { read_global(image, sv_core::sym!("DeferredGbufferFillTable09C93CE0")) });
         let make = |variation: usize, color_formats, blend, depth_format| -> Result<_> {
             let pass = declaration.pass(variation)?;
             // These are the two graphics rows with linked fragment programs

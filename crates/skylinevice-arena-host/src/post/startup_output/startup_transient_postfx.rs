@@ -14,14 +14,16 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};
 
-const OWNER_RVA: usize = 0x0d70_f3f0;
+static OWNER_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("ArenaAttachGlobal550") + 0x10000));
 static MODE_RVA: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererMode") + 0x10000);
 const KIND: u16 = 0x0981;
 const FIRST_ID: u16 = 0x13;
 const SCRATCH_COUNT: usize = 4;
 const VOLUME_WRITE_ALIAS_BASE: usize = 0x97f0;
-const RECREATE_SITE: u32 = 0x0649_2439;
+static RECREATE_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResizeRetailPostfxScratchBankCall"));
 
 #[derive(Clone, Copy)]
 struct Record {
@@ -213,7 +215,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_postfx_transient_bank(
             "missing postfx receiver"
         );
         ensure!(
-            unsafe { read::<usize>(image, OWNER_RVA) } == receiver.addr(),
+            unsafe { read::<usize>(image, (*OWNER_RVA)) } == receiver.addr(),
             "unexpected postfx bank receiver"
         );
         ensure!(
@@ -337,16 +339,16 @@ pub unsafe extern "sysv64" fn skylinevice_guard_postfx_transient_use(
     effect_bridge_result("guard selected postfx transient use", || {
         ensure!(!image.is_null(), "missing title image");
         let mode = unsafe { read::<u8>(image, (*MODE_RVA)) };
-        let receiver = unsafe { read::<*const u8>(image, OWNER_RVA) };
+        let receiver = unsafe { read::<*const u8>(image, (*OWNER_RVA)) };
         let mut record_slot = None;
-        if mode != 0 && operand != 0 && !receiver.is_null() && site != RECREATE_SITE {
+        if mode != 0 && operand != 0 && !receiver.is_null() && site != (*RECREATE_SITE as u32) {
             record_slot = RECORDS.iter().find_map(|record| {
                 (unsafe { read::<usize>(receiver, record.slot) } == operand).then_some(record.slot)
             });
             // LUT bake can receive the distinct writable alias. Match the
             // exact installed alias cell and the published native backing.
             // Never dereference a caller's unrelated operand.
-            if record_slot.is_none() && site == 0x0649_288C {
+            if record_slot.is_none() && site == (sv_core::sym!("ReadRetailPostfxLutBakeTargetView") as u32) {
                 let banks = BANK
                     .lock()
                     .map_err(|_| anyhow::anyhow!("postfx transient bank lock poisoned"))?;
@@ -376,7 +378,7 @@ pub unsafe extern "sysv64" fn skylinevice_guard_postfx_transient_use(
             crate::startup_witness_trace::emit("g4", site, "postfx_transient_guard", format_args!(
                 "mode={mode} receiver={receiver:p} operand={operand:#x} bank_slot={:#x}", record_slot.unwrap_or(0)));
         }
-        ensure!(site != RECREATE_SITE, "postfx transient resize needs a native bank replacement");
+        ensure!(site != (*RECREATE_SITE as u32), "postfx transient resize needs a native bank replacement");
         ensure!(record_slot.is_none(), "selected postfx transient use requires the native pass recorder");
         Ok(1)
     })
@@ -523,7 +525,7 @@ unsafe fn check_record(
     let record = *RECORDS
         .get(usize::from(index))
         .context("not a postfx bank ID")?;
-    let published_receiver = unsafe { image.add(OWNER_RVA).cast::<usize>().read_unaligned() };
+    let published_receiver = unsafe { image.add((*OWNER_RVA)).cast::<usize>().read_unaligned() };
     ensure!(
         published_receiver == receiver.addr(),
         "unexpected postfx bank receiver"

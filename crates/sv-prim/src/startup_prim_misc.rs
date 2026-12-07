@@ -734,20 +734,20 @@ mod w2_20_count_store {
         // wrapper return, element count (None = live geometry), stride,
         // R9D flags and the stock kind word before ownership publication.
         let rows = [
-            (0x014C_78BD, None, Some(3), 16, 4, 0x1600),
-            (0x0299_22E0, None, Some(3), 16, 4, 0x1600),
-            (0x0386_377C, None, Some(1), 16, 4, 0x1600),
-            (0x02C1_E974, Some(0x02C1_E438), None, 2, 0x0A, 0x1601),
-            (0x02C1_E974, Some(0x02C1_E4C4), None, 2, 0x0A, 0x1601),
-            (0x02C2_0286, Some(0x02C1_A4F8), None, 4, 9, 0x1601),
+            (sv_core::sym!("CountStorePedConstant3PrimaryReturn"), None, Some(3), 16, 4, 0x1600),
+            (sv_core::sym!("CountStorePedConstant3SecondaryReturn"), None, Some(3), 16, 4, 0x1600),
+            (sv_core::sym!("CountStorePedConstant1Return"), None, Some(1), 16, 4, 0x1600),
+            (sv_core::sym!("CountStoreSharedRopeIndexReturn"), Some(sv_core::sym!("CountStoreRopeIndicesFirstWrapperReturn")), None, 2, 0x0A, 0x1601),
+            (sv_core::sym!("CountStoreSharedRopeIndexReturn"), Some(sv_core::sym!("CountStoreRopeIndicesSecondWrapperReturn")), None, 2, 0x0A, 0x1601),
+            (sv_core::sym!("CountStoreSharedRopeVertexReturn"), Some(sv_core::sym!("CountStoreRopeVerticesWrapperReturn")), None, 4, 9, 0x1601),
         ];
         for (ret, wrapper, count, stride, flags, kind) in rows {
             assert_eq!(count_store_shape(ret, wrapper), Some((count, stride, flags, kind)));
         }
-        assert_eq!(count_store_shape(0x02C1_E974, Some(0x02C1_CCDD)), None);
-        assert_eq!(count_store_shape(0x02C2_0286, Some(0x0252_2505)), None);
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreSharedRopeIndexReturn"), Some(sv_core::sym!("PrimMiscSite02C1CCDD"))), None);
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreSharedRopeVertexReturn"), Some(sv_core::sym!("PrimMiscSite02522505"))), None);
         // r62 integration: w2-09 admits 02997A7C (w2-20 was written before w2-09 landed).
-        assert_eq!(count_store_shape(0x0299_7A7C, None), Some((Some(25), 16, 0x104, 0x1601)));
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreWaterStaticRecordReturn"), None), Some((Some(25), 16, 0x104, 0x1601)));
     }
 }
 
@@ -1144,9 +1144,9 @@ mod tests {
     #[test]
     fn w2_14_water_surface_detail_uses_the_seeded_vertex_lane() {
         let rows = [
-            (0x02C1_6F93, Some(0x02C1_7897), Some((Some(22), 8, 1, 0x1600))),
-            (0x02C1_6F93, Some(0x02C1_7898), None),
-            (0x02C1_7897, None, None),
+            (sv_core::sym!("CountStoreSurfaceIndexWrapperReturn"), Some(sv_core::sym!("CountStoreWaterSurfaceDetailWrapperReturn")), Some((Some(22), 8, 1, 0x1600))),
+            (sv_core::sym!("CountStoreSurfaceIndexWrapperReturn"), Some(sv_core::sym!("PrimMiscSite02C17898")), None),
+            (sv_core::sym!("CountStoreWaterSurfaceDetailWrapperReturn"), None, None),
         ];
         for (inner, outer, expected) in rows {
             assert_eq!(count_store_shape(inner, outer), expected);
@@ -1237,9 +1237,9 @@ mod tests {
     fn w2_18_factory_rows_keep_their_distinct_view_layouts() {
         let typed = Layout::Typed { code: 0x2a, agc: 0x14 };
         let rows = [
-            (0x0331_26E8u32, 256, 36, 0x2d, Layout::Structured),
-            (0x0394_ADA4, 450, 4, 0x2a, typed),
-            (0x0394_ADEB, 16, 4, 0x2a, typed),
+            ((sv_core::sym!("CrendererInitAnchorsAnchor18") as u32), 256, 36, 0x2d, Layout::Structured),
+            ((sv_core::sym!("PrimMiscSite0394ADA4") as u32), 450, 4, 0x2a, typed),
+            ((sv_core::sym!("PrimMiscSite0394ADEB") as u32), 16, 4, 0x2a, typed),
         ];
         // The water counts are dynamic (*[owner+0x48] and *[owner+0x2d80]);
         // use distinct positive fixture values, not assumed live counts.
@@ -1503,19 +1503,19 @@ mod tests {
     /// w2-15: the 02C1D030 seeded shell reaches the shared count/stride cut by its exact return word only.
     #[test]
     fn w2_15_seeded_shell_is_a_count_store_row() {
-        assert_eq!(count_store_shape(0x02C1_D1A0, None), Some((Some(48), 16, 0x104, 0x1601)));
-        assert_eq!(count_store_shape(0x02C1_D1A0, Some(0x02C1_602A)), None);
-        assert_eq!(count_store_shape(0x02C1_D19B, None), None);
-        assert_eq!(count_store_shape(0x02C1_D1A1, None), None);
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreDeferredC11Constant48Return"), None), Some((Some(48), 16, 0x104, 0x1601)));
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreDeferredC11Constant48Return"), Some(sv_core::sym!("CountStoreSurfaceBaseVerticesWrapperReturn"))), None);
+        assert_eq!(count_store_shape(sv_core::sym!("Row180PostdrainAnchorsAnchor35"), None), None);
+        assert_eq!(count_store_shape(sv_core::sym!("PrimMiscSite02C1D1A1"), None), None);
     }
 
     /// w2b: `02C20B90` seeds its 128 x 16 constant shell through the shared count/stride cut.
     #[test]
     fn w2b_zero_seeded_constant_shell_is_a_count_store_row() {
-        assert_eq!(count_store_shape(0x02C2_0C18, None), Some((Some(128), 16, 0x104, 0x1601)));
-        assert_eq!(count_store_shape(0x02C2_0C18, Some(0x02C1_602A)), None);
-        assert_eq!(count_store_shape(0x02C2_0C13, None), None);
-        assert_eq!(0x02C2_0C13 + 5, 0x02C2_0C18);
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreDeferredTiledModeTwoConstant128Return"), None), Some((Some(128), 16, 0x104, 0x1601)));
+        assert_eq!(count_store_shape(sv_core::sym!("CountStoreDeferredTiledModeTwoConstant128Return"), Some(sv_core::sym!("CountStoreSurfaceBaseVerticesWrapperReturn"))), None);
+        assert_eq!(count_store_shape(sv_core::sym!("Row180PostdrainAnchorsAnchor34"), None), None);
+        assert_eq!(sv_core::sym!("Row180PostdrainAnchorsAnchor34") + 5, sv_core::sym!("CountStoreDeferredTiledModeTwoConstant128Return"));
     }
 
     /// w2-15: `014C9990` rows served by the `014C9BB4` factory cut (every caller, no entry hook).
@@ -1553,10 +1553,10 @@ mod tests {
 mod w2_09_census {
     #[test]
     fn w2_09_water_record_is_a_count_store() {
-        assert_eq!(super::count_store_shape(0x0299_7A7C, None), Some((Some(25), 16, 0x104, 0x1601)));
+        assert_eq!(super::count_store_shape(sv_core::sym!("CountStoreWaterStaticRecordReturn"), None), Some((Some(25), 16, 0x104, 0x1601)));
         // 25 x 16 = the 0x190-byte span the caller hands in R8+8.
         assert_eq!(25 * 16, 0x190);
-        assert_eq!(super::count_store_shape(0x0299_7A7C, Some(0x02C1_602A)), None);
+        assert_eq!(super::count_store_shape(sv_core::sym!("CountStoreWaterStaticRecordReturn"), Some(sv_core::sym!("CountStoreSurfaceBaseVerticesWrapperReturn"))), None);
     }
 }
 // ---- end w2-09 ----

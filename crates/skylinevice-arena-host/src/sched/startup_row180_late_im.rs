@@ -26,8 +26,10 @@ use std::sync::{Arc, Mutex};
 const PE_SHIFT: usize = 0x10000;
 const EFFECT: &str = "im";
 /// `RetailLateImRecipeSelectorBytes` (30 byte cells) then `byte_BF1B12E`.
-const SELECTOR_CELLS: usize = 0x0BF1_B110;
-const SELECTOR_LAST: usize = 0x0BF1_B12E;
+static SELECTOR_CELLS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180LateImGlobal0BF1B110"));
+static SELECTOR_LAST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180LateImGlobal0BF1B12E"));
 
 /// Technique name hashes scanned by `03946310` in store order: entry `k < 30`
 /// lands in `0BF1B110 + k`, entry 30 in `0BF1B12E` (re-derived from the ELF by
@@ -78,11 +80,11 @@ pub(crate) fn selector_bytes(technique_hashes: &[u32]) -> [u8; 31] {
 }
 
 /// Guest cell (ELF VA) of selector `k`.
-pub(crate) const fn selector_cell(k: usize) -> usize {
+pub(crate) fn selector_cell(k: usize) -> usize {
     if k < 30 {
-        SELECTOR_CELLS + k
+        (*SELECTOR_CELLS) + k
     } else {
-        SELECTOR_LAST
+        (*SELECTOR_LAST)
     }
 }
 
@@ -241,9 +243,9 @@ mod tests {
         assert_eq!(sel[1], 1, "first match wins");
         assert!(sel[2..].iter().all(|&b| b == 0xFF));
         assert_eq!(selector_bytes(&[]), [0xFF; 31]);
-        assert_eq!(selector_cell(0), 0x0BF1_B110);
-        assert_eq!(selector_cell(29), 0x0BF1_B12D);
-        assert_eq!(selector_cell(30), 0x0BF1_B12E);
+        assert_eq!(selector_cell(0), sv_core::sym!("Row180LateImGlobal0BF1B110"));
+        assert_eq!(selector_cell(29), sv_core::sym!("Row180LateImGlobal0BF1B12D"));
+        assert_eq!(selector_cell(30), sv_core::sym!("Row180LateImGlobal0BF1B12E"));
         let mut seen = BTreeSet::new();
         assert!(
             SELECTOR_TECHNIQUES.iter().all(|h| seen.insert(*h)),

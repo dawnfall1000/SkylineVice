@@ -14,10 +14,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 // ELF VAs E3BF118, E3BEEF8, E3BED00, respectively, plus PE delta 0x10000.
-const LABEL_BASE: usize = 0x0e3c_f118;
-const AGGREGATE_RING: usize = 0x0e3c_eef8;
-const LAST_STAMP: usize = 0x0e3c_ed00;
-const STORAGE_LIST_TAIL: usize = 0x0e3c_edb0;
+static LABEL_BASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000));
+static AGGREGATE_RING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("CmdRecordersGlobal0E3BEEF8") + 0x10000));
+static LAST_STAMP: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("CmdRecordersGlobal0E3BED00") + 0x10000));
+static STORAGE_LIST_TAIL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("CmdRecordersGlobal0E3BEDB0") + 0x10000));
 
 /// The stock device replacement must still initialize the *CPU* stamp array.
 /// Does not allocate a label array or initialize any console command pool.
@@ -30,10 +34,10 @@ pub unsafe fn initialize_engine_stamps(image: *mut u8) -> Result<()> {
         "missing title image for completion stamps"
     );
     ensure!(
-        unsafe { image.add(LABEL_BASE).cast::<u64>().read_unaligned() } == 0,
+        unsafe { image.add((*LABEL_BASE)).cast::<u64>().read_unaligned() } == 0,
         "legacy labels own the stamp initialization"
     );
-    let base = unsafe { image.add(LAST_STAMP).cast::<u64>() };
+    let base = unsafe { image.add((*LAST_STAMP)).cast::<u64>() };
     ensure!(base.is_aligned(), "misaligned engine stamp array");
     let cells = unsafe { std::slice::from_raw_parts_mut(base, PUBLISHED_LANES) };
     if cells
@@ -68,14 +72,14 @@ pub unsafe fn cmd_recorder_guard(
         return 2;
     }
     let read = |rva| unsafe { image.add(rva).cast::<u64>().read_unaligned() };
-    if read(LABEL_BASE) != 0 {
+    if read((*LABEL_BASE)) != 0 {
         return 0;
     }
     match kind {
         // Empty spans also reach the stock retirement-list tail; the native
         // device does not manufacture this CPU/console storage list.
-        0 if value == 0 && read(STORAGE_LIST_TAIL) != 0 => 0,
-        1 | 2 if read(AGGREGATE_RING) != 0 => 0, // Preserve existing ring ownership.
+        0 if value == 0 && read((*STORAGE_LIST_TAIL)) != 0 => 0,
+        1 | 2 if read((*AGGREGATE_RING)) != 0 => 0, // Preserve existing ring ownership.
         _ => {
             let _ = std::io::Write::write_fmt(
                 &mut std::io::stderr(),
@@ -181,9 +185,9 @@ pub unsafe fn submit_engine_lane(
     frame: FrameGeneration,
 ) -> Result<SubmittedFrame> {
     validate_engine_lane(image, lane)?;
-    let labels = unsafe { image.add(LABEL_BASE).cast::<u64>().read_unaligned() };
+    let labels = unsafe { image.add((*LABEL_BASE)).cast::<u64>().read_unaligned() };
     ensure!(labels == 0, "legacy labels own engine lane {lane}");
-    let address = unsafe { image.add(LAST_STAMP + 8 * lane).cast::<u64>() };
+    let address = unsafe { image.add((*LAST_STAMP) + 8 * lane).cast::<u64>() };
     ensure!(address.is_aligned(), "misaligned engine stamp");
     let publication = unsafe { AtomicU64::from_ptr(address) };
     with_ledger(|ledger| {
@@ -205,9 +209,9 @@ pub unsafe fn submit_engine_segment(
     frame: FrameGeneration,
 ) -> Result<u64> {
     validate_engine_lane(image, 0)?;
-    ensure!(unsafe { image.add(LABEL_BASE).cast::<u64>().read_unaligned() } == 0,
+    ensure!(unsafe { image.add((*LABEL_BASE)).cast::<u64>().read_unaligned() } == 0,
         "legacy labels own the graphics segment");
-    let address = unsafe { image.add(LAST_STAMP).cast::<u64>() };
+    let address = unsafe { image.add((*LAST_STAMP)).cast::<u64>() };
     ensure!(address.is_aligned(), "misaligned engine stamp");
     let publication = unsafe { AtomicU64::from_ptr(address) };
     with_ledger(|ledger| {
@@ -422,10 +426,10 @@ mod tests {
             }
         }
         unsafe {
-            let image = VirtualAlloc(std::ptr::null_mut(), LABEL_BASE + 0x1000, 0x2000, 4);
+            let image = VirtualAlloc(std::ptr::null_mut(), (*LABEL_BASE) + 0x1000, 0x2000, 4);
             ensure!(!image.is_null(), "reserve synthetic image");
             let _mapping = Mapping(image);
-            let page = image.add(LAST_STAMP & !0xfff);
+            let page = image.add((*LAST_STAMP) & !0xfff);
             ensure!(
                 VirtualAlloc(page, 0x2000, 0x1000, 4) == page,
                 "commit stamp/label pages"
@@ -434,26 +438,26 @@ mod tests {
             initialize_engine_stamps(image)?; // idempotent while cold
             let cell = |offset| image.add(offset).cast::<u64>();
             for lane in 0..PUBLISHED_LANES {
-                assert_eq!(cell(LAST_STAMP + 8 * lane).read(), join(lane, 0));
+                assert_eq!(cell((*LAST_STAMP) + 8 * lane).read(), join(lane, 0));
             }
-            cell(LAST_STAMP + 8 * 8).write(join(8, 1));
+            cell((*LAST_STAMP) + 8 * 8).write(join(8, 1));
             assert!(initialize_engine_stamps(image).is_err());
-            assert_eq!(cell(LAST_STAMP + 8 * 8).read(), join(8, 1));
+            assert_eq!(cell((*LAST_STAMP) + 8 * 8).read(), join(8, 1));
             let guard = |kind, value| cmd_recorder_guard(image, kind, value);
             assert_eq!(guard(0, 0), 2); // no retirement-list tail
-            cell(STORAGE_LIST_TAIL).write(1);
+            cell((*STORAGE_LIST_TAIL)).write(1);
             assert_eq!(guard(0, 0), 0);
             assert_eq!(guard(0, 7), 2);
             assert_eq!(guard(1, 8), 2);
             assert_eq!(guard(2, 12), 2);
-            cell(AGGREGATE_RING).write(1);
+            cell((*AGGREGATE_RING)).write(1);
             assert_eq!(guard(1, 8), 0);
             assert_eq!(guard(2, 12), 0);
             for lane in 8..=12 {
                 let error = validate_engine_lane(image, lane).unwrap_err();
                 assert!(error.to_string().contains("logical-to-physical"));
             }
-            cell(LABEL_BASE).write(1);
+            cell((*LABEL_BASE)).write(1);
             assert_eq!(guard(0, 7), 0);
         }
         Ok(())

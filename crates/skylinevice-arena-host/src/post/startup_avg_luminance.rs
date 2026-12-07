@@ -14,7 +14,8 @@ const EFFECT: &str = "avgLuminanceCompute";
 const TECHNIQUE: u32 = 0xb715_84aa;
 const NO_TECHNIQUE: u8 = 0xff;
 const PE_SHIFT: usize = 0x10000;
-const RECEIVER: usize = 0x0bf0_3728 + PE_SHIFT;
+static RECEIVER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row179SweepRow179SweepGlobal23") + PE_SHIFT);
 const EFFECT_SLOT: usize = 0x90;
 const SELECTOR_SLOT: usize = 0x98;
 
@@ -83,10 +84,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_avg_luminance(
 ) -> u32 {
     effect_bridge_result("startup average luminance declaration", || {
         ensure!(!image.is_null(), "missing average luminance image");
-        if image.addr().checked_add(RECEIVER) != Some(receiver) {
+        if image.addr().checked_add((*RECEIVER)) != Some(receiver) {
             return Ok(0);
         }
-        let receiver = unsafe { image.add(RECEIVER) };
+        let receiver = unsafe { image.add((*RECEIVER)) };
         let mut active = OWNER
             .lock()
             .ok()
@@ -170,7 +171,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_avg_luminance(
 ) -> u32 {
     effect_bridge_result("startup average luminance configurations", || {
         ensure!(!image.is_null(), "missing average luminance image");
-        if image.addr().checked_add(RECEIVER) != Some(receiver) {
+        if image.addr().checked_add((*RECEIVER)) != Some(receiver) {
             return Ok(0);
         }
         let mut active = OWNER
@@ -200,14 +201,14 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_avg_luminance(
             );
             Ok(unsafe { header.add(0x13).read() })
         };
-        let quarter = read_format(0x0bf0_f1e8)?;
-        let eighth = read_format(0x0bf0_f1d8)?;
-        let second = read_format(0x0bf0_f1e0)?;
-        let alternate = read_format(0x0bf0_e710)?;
+        let quarter = read_format(sv_core::sym!("AvgLuminanceGlobal0BF0F1E8"))?;
+        let eighth = read_format(sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal16"))?;
+        let second = read_format(sv_core::sym!("AvgLuminanceGlobal0BF0F1E0"))?;
+        let alternate = read_format(sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal12"))?;
         let word = |elf| unsafe { image.add(elf + PE_SHIFT).cast::<u16>().read_unaligned() };
         let mut base = [0; 16];
-        base[..2].copy_from_slice(&word(0x0e76_93f0).to_le_bytes());
-        base[2..4].copy_from_slice(&word(0x0e7b_b7c0).to_le_bytes());
+        base[..2].copy_from_slice(&word(sv_core::sym!("StartupColorMaskAllStateId")).to_le_bytes());
+        base[2..4].copy_from_slice(&word(sv_core::sym!("WitnessR25WitnessGenG174")).to_le_bytes());
         base[4] = unsafe { image.add(sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") + PE_SHIFT).read() };
         base[5..7].copy_from_slice(&0x0400_u16.to_le_bytes());
         let effect = owner

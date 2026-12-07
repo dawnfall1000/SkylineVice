@@ -43,13 +43,13 @@ pub(crate) fn post_semantic_source()
 /// water simulation init (`041CC950`, `041CCF..`, reached from `0650CC2D -> 041CC8A0`);
 /// 4 `ShotTrajectory` (`03C63306`). Each consumer dereferences `effect+0xCF8`/`+0xC80`
 /// right after the store with no null test (r43-witness AVs at `041CCA24`/`041CCA30`).
-const INLINE_PROBES: [(&str, usize); 5] = [
-    ("trailmap", 0x0637_E3B8),
-    ("trailmapCompute", 0x0637_E43F),
-    ("ShallowWaterSim", 0x041C_CA1B),
-    ("WaterSimMgr", 0x041C_D0C9),
-    ("ShotTrajectory", 0x03C6_338A),
-];
+static INLINE_PROBES: std::sync::LazyLock<[(&str, usize); 5]> = std::sync::LazyLock::new(|| [
+    ("trailmap", sv_core::sym!("EffectParamsProbesAnchor2")),
+    ("trailmapCompute", sv_core::sym!("EffectParamsProbesAnchor3")),
+    ("ShallowWaterSim", sv_core::sym!("WaterSim_StoreShallowWaterSimEffect")),
+    ("WaterSimMgr", sv_core::sym!("WaterSim_StoreWaterSimMgrEffect")),
+    ("ShotTrajectory", sv_core::sym!("ShotTrajectory_StoreEffect")),
+]);
 
 /// Miss continuation of the inline registry probes listed in [`INLINE_PROBES`]. Returns
 /// the CPU effect object or 0 (stock publishes null).
@@ -85,10 +85,10 @@ pub unsafe extern "sysv64" fn skylinevice_effect_params_inline_lookup(
 /// null), and the per-site arms that call the probe from their own thunks (`025CFFE8`
 /// DepthOfField, `02993FB4` meshlet_tessellation, `0299D149` motion blur) whose return words
 /// are inside the thunks.
-const PROBE_CALLERS: [(usize, u32, &str); 2] = [
-    (0x029A_0E27, 0x8db4_42bb, "shadowSmartBlit"),
-    (0x0299_F2A3, 0xb47b_c16e, "fallen_snow"),
-];
+static PROBE_CALLERS: std::sync::LazyLock<[(usize, u32, &str); 2]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("EffectParamsUnenrolledReturnSite"), 0x8db4_42bb, "shadowSmartBlit"),
+    (sv_core::sym!("EffectParamsSite0299F2A3"), 0xb47b_c16e, "fallen_snow"),
+]);
 
 /// Miss continuation of `025D00E0` (thunk at `025D01A1`, FXDB completion ready). `key` is
 /// the guest `EDI`, `ret` the guest return word. Returns the CPU effect object the
@@ -121,13 +121,13 @@ mod tests {
 
     #[test]
     fn probe_callers_match_the_stock_keys() {
-        for (_, key, name) in PROBE_CALLERS {
+        for &(_, key, name) in PROBE_CALLERS.iter() {
             assert_eq!(name_hash(name.as_bytes()), key, "{name}");
         }
         unsafe {
             // Unenrolled return word and a wrong key both keep the stock null.
-            assert_eq!(skylinevice_effect_registry_probe_miss(0x4000_0000 as *mut u8, 0x8db4_42bb, 0x4000_0000 + 0x10000 + 0x0299_D14E), 0);
-            assert_eq!(skylinevice_effect_registry_probe_miss(0x4000_0000 as *mut u8, 1, 0x4000_0000 + 0x10000 + 0x029A_0E27), 0);
+            assert_eq!(skylinevice_effect_registry_probe_miss(0x4000_0000 as *mut u8, 0x8db4_42bb, 0x4000_0000 + 0x10000 + sv_core::sym!("Row179PostEffectsStockReturnSite97")), 0);
+            assert_eq!(skylinevice_effect_registry_probe_miss(0x4000_0000 as *mut u8, 1, 0x4000_0000 + 0x10000 + sv_core::sym!("EffectParamsUnenrolledReturnSite")), 0);
         }
     }
 

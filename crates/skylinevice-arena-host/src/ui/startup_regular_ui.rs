@@ -59,7 +59,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_ui_prepass(
         ensure!(
             unsafe { regular_frame_admitted(image) }
                 && legacy_context == 0
-                && unsafe { image.add(0x0a3f_9cc0).cast::<usize>().read_unaligned() } == 0,
+                && unsafe { image.add((sv_core::sym!("ThirdFinishWeakCell") + 0x10000)).cast::<usize>().read_unaligned() } == 0,
             "regular UI prepass has a legacy or weak renderer override"
         );
         let use_sv = crate::startup_ui_menu_graphics::mode15_uses_sv_binder();
@@ -240,10 +240,10 @@ pub unsafe extern "sysv64" fn skylinevice_restore_regular_ui_attachments(
         ensure!(
             unsafe { regular_frame_admitted(image) }
                 && [
-                    0x0a3f_9cc0,
-                    0x0a3f_9cc8,
-                    0x0a3f_9cd0,
-                    0x0a3f_9cd8
+                    (sv_core::sym!("ThirdFinishWeakCell") + 0x10000),
+                    (sv_core::sym!("ArenaAttachGlobal1411") + 0x10000),
+                    (sv_core::sym!("RegularUiGlobal0A3E9CD0") + 0x10000),
+                    (sv_core::sym!("RegularUiGlobal0A3E9CD8") + 0x10000)
                 ]
                 .into_iter()
                 .all(|rva| qword(rva) == 0),
@@ -303,7 +303,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_ui_output(
     effect_bridge("regular UI output state", || {
         ensure!(
             unsafe { regular_frame_admitted(image) }
-                && unsafe { image.add(0x0a3f_9cc0).cast::<usize>().read_unaligned() } == 0,
+                && unsafe { image.add((sv_core::sym!("ThirdFinishWeakCell") + 0x10000)).cast::<usize>().read_unaligned() } == 0,
             "regular UI output has an unhandled renderer callback"
         );
         // The original first UI consumer indexes these two rotating records.

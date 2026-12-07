@@ -45,21 +45,24 @@ const STOP: u32 = 2;
 /// The configuration-key reader: CPU key + shared native interner (see module docs).
 static KEY_SITE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("BuildShadowSmartBlitConfigurationKey"));
-const BLIT_SITE: usize = 0x02AD_F9FA;
+static BLIT_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("BindShadowSmartBlitRenderConfiguration"));
 const EFFECT_NAME: &str = "shadowSmartBlit";
 
 /// Graphics (`0642EE76`, `02ADF9FA`) technique selector byte.
-const BLIT_SELECTOR_CELL: usize = 0x0BE4_9B90;
+static BLIT_SELECTOR_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ShadowBlitReadersGlobal0BE49B90"));
 /// Compute (`02ADF11B`, `06438931`) technique selector byte.
-const COMPUTE_SELECTOR_CELL: usize = 0x0A91_8C28;
+static COMPUTE_SELECTOR_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ShadowBlitReadersGlobal0A918C28"));
 
 /// ELF VA of the effect load, selector cell, role.
-pub(crate) const SITES: [(usize, usize, &str); 4] = [
-    (0x0642_EE76, BLIT_SELECTOR_CELL, "blit configuration key"),
-    (BLIT_SITE, BLIT_SELECTOR_CELL, "blit configuration bind"),
-    (0x02AD_F11B, COMPUTE_SELECTOR_CELL, "computeDepthCopy bind"),
-    (0x0643_8931, COMPUTE_SELECTOR_CELL, "computeDepthCopy bind+dispatch"),
-];
+pub(crate) static SITES: std::sync::LazyLock<[(usize, usize, &str); 4]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("BuildShadowSmartBlitConfigurationKey"), (*BLIT_SELECTOR_CELL), "blit configuration key"),
+    ((*BLIT_SITE), (*BLIT_SELECTOR_CELL), "blit configuration bind"),
+    (sv_core::sym!("BindShadowSmartBlitComputeStage"), (*COMPUTE_SELECTOR_CELL), "computeDepthCopy bind"),
+    (sv_core::sym!("BindDispatchShadowSmartBlitComputeStage"), (*COMPUTE_SELECTOR_CELL), "computeDepthCopy bind+dispatch"),
+]);
 
 static REPORTED: Mutex<BTreeSet<usize>> = Mutex::new(BTreeSet::new());
 
@@ -109,7 +112,7 @@ pub extern "sysv64" fn skylinevice_shadow_blit_reader(image: usize, effect: usiz
         }
         return STOCK;
     }
-    if site == BLIT_SITE {
+    if site == (*BLIT_SITE) {
         return startup_shadow_blit_draw::admit_reader(image, effect);
     }
     // One guest byte from the mapped image (the stock reader loads it a few instructions later).
@@ -132,19 +135,19 @@ mod tests {
     #[test]
     fn foreign_null_and_unknown_sites_replay_stock() {
         let image = 0x4000_0000;
-        assert_eq!(skylinevice_shadow_blit_reader(0, 0x1000, 0x0642_EE76), STOCK);
-        assert_eq!(skylinevice_shadow_blit_reader(image, 0, 0x0642_EE76), STOCK);
-        assert_eq!(skylinevice_shadow_blit_reader(image, 0x1000, 0x0642_EE77), STOCK);
+        assert_eq!(skylinevice_shadow_blit_reader(0, 0x1000, sv_core::sym!("BuildShadowSmartBlitConfigurationKey")), STOCK);
+        assert_eq!(skylinevice_shadow_blit_reader(image, 0, sv_core::sym!("BuildShadowSmartBlitConfigurationKey")), STOCK);
+        assert_eq!(skylinevice_shadow_blit_reader(image, 0x1000, sv_core::sym!("ShadowBlitReadersSite0642EE77")), STOCK);
         // Not an owned effect in this process: stock, without touching guest memory.
-        assert_eq!(skylinevice_shadow_blit_reader(image, 0x1000, 0x02AD_F11B), STOCK);
+        assert_eq!(skylinevice_shadow_blit_reader(image, 0x1000, sv_core::sym!("BindShadowSmartBlitComputeStage")), STOCK);
     }
 
     #[test]
     fn selector_cells_are_the_disassembled_rip_targets() {
         // next-instruction + disp32 at each selector load (ELF disassembly).
-        assert_eq!(0x02AD_F12A + 0x07E3_9AFE, COMPUTE_SELECTOR_CELL);
-        assert_eq!(0x0643_893F + 0x044E_02E9, COMPUTE_SELECTOR_CELL);
-        assert_eq!(0x02AD_F9F2 + 0x0936_A19E, BLIT_SELECTOR_CELL);
-        assert_eq!(0x0642_EE89 + 0x05A1_AD07, BLIT_SELECTOR_CELL);
+        assert_eq!(sv_core::sym!("ShadowBlitReadersSite02ADF12A") + 0x07E3_9AFE, (*COMPUTE_SELECTOR_CELL));
+        assert_eq!(sv_core::sym!("ShadowBlitReadersSite0643893F") + 0x044E_02E9, (*COMPUTE_SELECTOR_CELL));
+        assert_eq!(sv_core::sym!("ShadowBlitReadersSite02ADF9F2") + 0x0936_A19E, (*BLIT_SELECTOR_CELL));
+        assert_eq!(sv_core::sym!("ShadowBlitReadersSite0642EE89") + 0x05A1_AD07, (*BLIT_SELECTOR_CELL));
     }
 }

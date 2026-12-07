@@ -92,31 +92,31 @@ fn recipe(site: usize) -> Result<Recipe> {
     let zero = [0; 4];
     let one = 1.0_f32.to_bits();
     let (slot, format, options, option, usage, clear) = match site {
-        0x064a_e181 => (0x0bf0_c268, 0x1a, 1, 0, 0x28, zero),
-        0x064a_e1c1 => (0x0bf6_dd80, 0x1a, 1, 0, 0x28, zero),
-        0x064a_e201 => (0x0bf6_dd88, 0x1a, 1, 0, 0x28, zero),
-        0x064a_e272 => (0x0bf6_ddb8, 0x2a, 0, 3, 0x28, zero),
-        0x064a_e2e3 => (0x0bf0_c220, 0x1d, 0, 0x13, 0x1a8, zero),
-        0x064a_e374 => (0x0bf0_c228, 0x1c, 0, 0x13, 0x1a8, zero),
-        0x064a_e41d => (0x0bf0_c238, 0x1c, 0, 0x13, 0x1a8, zero),
-        0x064a_e4c6 => (0x0bf0_c230, 0x1c, 0, 0x13, 0x1a8, zero),
-        0x064a_e56f => (0x0bf0_c248, 0x1c, 0, 0x13, 0xa8, zero),
-        0x064a_e644 => (0x0bf0_c240, 0x22, 0, 0x13, 0x1a8, [0xc61c_4000; 4]),
-        0x064a_e6f4 => (
-            0x0bf0_c250,
+        _ if site == sv_core::sym!("CreateRetailDeferredMirrorPrimaryColorAttachment") => (sv_core::sym!("MirrorTargetsGlobal0BF0C268"), 0x1a, 1, 0, 0x28, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor7") => (sv_core::sym!("MirrorTargetsGlobal0BF6DD80"), 0x1a, 1, 0, 0x28, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor8") => (sv_core::sym!("MirrorTargetsGlobal0BF6DD88"), 0x1a, 1, 0, 0x28, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor9") => (sv_core::sym!("MirrorTargetsGlobal0BF6DDB8"), 0x2a, 0, 3, 0x28, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor10") => (sv_core::sym!("MirrorTargetsGlobal0BF0C220"), 0x1d, 0, 0x13, 0x1a8, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor11") => (sv_core::sym!("MirrorTargetsGlobal0BF0C228"), 0x1c, 0, 0x13, 0x1a8, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor12") => (sv_core::sym!("MirrorTargetsGlobal0BF0C238"), 0x1c, 0, 0x13, 0x1a8, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor13") => (sv_core::sym!("MirrorTargetsGlobal0BF0C230"), 0x1c, 0, 0x13, 0x1a8, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor14") => (sv_core::sym!("MirrorTargetsGlobal0BF0C248"), 0x1c, 0, 0x13, 0xa8, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor15") => (sv_core::sym!("MirrorTargetsGlobal0BF0C240"), 0x22, 0, 0x13, 0x1a8, [0xc61c_4000; 4]),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor16") => (
+            sv_core::sym!("MirrorTargetsGlobal0BF0C250"),
             0x1c,
             0,
             0x13,
             0xa8,
             [0x3f00_0000, 0x3f00_0000, 0x3f00_0000, one],
         ),
-        0x064a_e7a1 => (0x0bf0_c258, 0x1c, 0, 0x13, 0xa8, [0, 0, 0, one]),
-        0x064a_e86d => (0x0bf6_dda8, 0x37, 1, 0, 0x48, zero),
-        0x064a_e921 => (0x0bf6_dda0, 0x2a, 0, 0, 0x88, zero),
-        0x064a_eaba => (0x0bf0_c260, 0x14, 1, 0x12, 0xc8, [one, 7, 0, 0]),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor17") => (sv_core::sym!("MirrorTargetsGlobal0BF0C258"), 0x1c, 0, 0x13, 0xa8, [0, 0, 0, one]),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor18") => (sv_core::sym!("Row181MirrorBuildGlobal106"), 0x37, 1, 0, 0x48, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor19") => (sv_core::sym!("MirrorTargetsGlobal0BF6DDA0"), 0x2a, 0, 0, 0x88, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor20") => (sv_core::sym!("MirrorTargetsGlobal0BF0C260"), 0x14, 1, 0x12, 0xc8, [one, 7, 0, 0]),
         // BF0C2D0 remains the original CPU owner. This entry names its
         // first attachment child, which stock publishes at owner +0.
-        0x040b_9c91 => (0x0bf0_c2d0, 0x11, 0, 3, 0x28, zero),
+        _ if site == sv_core::sym!("Row181MirrorAttachmentsAnchor21") => (sv_core::sym!("MirrorTargetsGlobal0BF0C2D0"), 0x11, 0, 3, 0x28, zero),
         _ => bail!("unsupported mirror attachment site {site:#x}"),
     };
     Ok(Recipe {
@@ -304,7 +304,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_attachment(
     bridge(|| {
         let recipe = recipe(site)?;
         // The half-size depth call initializes only depth and stencil words.
-        let clear = if site == 0x064a_eaba {
+        let clear = if site == sv_core::sym!("Row181MirrorAttachmentsAnchor20") {
             let [depth, stencil] = unsafe { clear.cast::<[u32; 2]>().read_unaligned() };
             [depth, stencil, 0, 0]
         } else {
@@ -317,7 +317,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_attachment(
             "mirror attachment replacement requires retirement"
         );
         if spec.extent.width == 0 || spec.extent.height == 0 {
-            ensure!(site == 0x064a_e921, "invalid full-size mirror extent");
+            ensure!(site == sv_core::sym!("Row181MirrorAttachmentsAnchor19"), "invalid full-size mirror extent");
             return Ok(0);
         }
         let attachment = with_startup_device(|instance, physical, device| unsafe {
@@ -350,19 +350,19 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_view(
 ) -> usize {
     bridge(|| {
         let (slot, owner) = match site {
-            0x064a_e32e => (0x0bf0_c270, 0x0bf0_c220),
-            0x064a_e3d8 => (0x0bf0_c278, 0x0bf0_c228),
-            0x064a_e481 => (0x0bf0_c288, 0x0bf0_c238),
-            0x064a_e52a => (0x0bf0_c280, 0x0bf0_c230),
-            0x064a_e5d3 => (0x0bf0_c298, 0x0bf0_c248),
-            0x064a_e68f => (0x0bf0_c290, 0x0bf0_c240),
-            0x064a_e758 => (0x0bf0_c2a0, 0x0bf0_c250),
-            0x064a_e805 => (0x0bf0_c2a8, 0x0bf0_c258),
-            0x064a_e8b7 => (0x0bf0_c2c0, 0x0bf6_dda8),
-            0x064a_e985 => (0x0bf6_ddb0, 0x0bf6_dda0),
-            0x064a_eaf4 => (0x0bf0_c2c8, 0x0bf0_c260),
-            0x064a_eb3d => (0x0bf0_c2b0, 0x0bf0_c260),
-            0x064a_eb8b => (0x0bf0_c2b8, 0x0bf0_c260),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite23") => (sv_core::sym!("MirrorTargetsGlobal0BF0C270"), sv_core::sym!("MirrorTargetsGlobal0BF0C220")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite25") => (sv_core::sym!("MirrorTargetsGlobal0BF0C278"), sv_core::sym!("MirrorTargetsGlobal0BF0C228")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite27") => (sv_core::sym!("MirrorTargetsGlobal0BF0C288"), sv_core::sym!("MirrorTargetsGlobal0BF0C238")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite29") => (sv_core::sym!("MirrorTargetsGlobal0BF0C280"), sv_core::sym!("MirrorTargetsGlobal0BF0C230")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite31") => (sv_core::sym!("MirrorTargetsGlobal0BF0C298"), sv_core::sym!("MirrorTargetsGlobal0BF0C248")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite33") => (sv_core::sym!("MirrorTargetsGlobal0BF0C290"), sv_core::sym!("MirrorTargetsGlobal0BF0C240")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite35") => (sv_core::sym!("MirrorTargetsGlobal0BF0C2A0"), sv_core::sym!("MirrorTargetsGlobal0BF0C250")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite37") => (sv_core::sym!("MirrorTargetsGlobal0BF0C2A8"), sv_core::sym!("MirrorTargetsGlobal0BF0C258")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite39") => (sv_core::sym!("MirrorTargetsGlobal0BF0C2C0"), sv_core::sym!("Row181MirrorBuildGlobal106")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite41") => (sv_core::sym!("MirrorTargetsGlobal0BF6DDB0"), sv_core::sym!("MirrorTargetsGlobal0BF6DDA0")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite43") => (sv_core::sym!("MirrorTargetsGlobal0BF0C2C8"), sv_core::sym!("MirrorTargetsGlobal0BF0C260")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite45") => (sv_core::sym!("MirrorTargetsGlobal0BF0C2B0"), sv_core::sym!("MirrorTargetsGlobal0BF0C260")),
+            _ if site == sv_core::sym!("Row181MirrorViewsSite47") => (sv_core::sym!("MirrorTargetsGlobal0BF0C2B8"), sv_core::sym!("MirrorTargetsGlobal0BF0C260")),
             _ => bail!("unsupported mirror view site {site:#x}"),
         };
         let mut targets = TARGETS.lock().ok().context("mirror view lock poisoned")?;
@@ -375,8 +375,8 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_view(
             .get(&owner)
             .context("missing mirror view backing")?;
         ensure!(source == token(&owner.view), "mirror view source changed");
-        let view = if site == 0x064a_eb3d || site == 0x064a_eb8b {
-            let aspect = if site == 0x064a_eb3d {
+        let view = if site == sv_core::sym!("Row181MirrorViewsSite45") || site == sv_core::sym!("Row181MirrorViewsSite47") {
+            let aspect = if site == sv_core::sym!("Row181MirrorViewsSite45") {
                 vk::ImageAspectFlags::DEPTH
             } else {
                 vk::ImageAspectFlags::STENCIL
@@ -390,7 +390,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_view(
                 .subresource_range(owner.spec.range.aspect_mask(aspect))
                 .push_next(&mut view_usage);
             unsafe { owner.device.create_image_view(&info, None) }
-        } else if site == 0x064a_e32e {
+        } else if site == sv_core::sym!("Row181MirrorViewsSite23") {
             unsafe {
                 owner.create_view_with_format(
                     vk::Format::R8G8B8A8_UNORM,
@@ -398,9 +398,9 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_view(
                 )
             }
         } else {
-            let usage = if site == 0x064a_e8b7 {
+            let usage = if site == sv_core::sym!("Row181MirrorViewsSite39") {
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED
-            } else if site == 0x064a_eaf4 {
+            } else if site == sv_core::sym!("Row181MirrorViewsSite43") {
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
             } else {
                 vk::ImageUsageFlags::STORAGE
@@ -429,7 +429,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_view(
 /// the image's backing format. Only call this for the factory wrappers.
 pub(crate) fn mirror_view_header_format(slot: usize, title_view: usize) -> Result<u8> {
     ensure!(
-        slot != 0x0bf6_dda0,
+        slot != sv_core::sym!("MirrorTargetsGlobal0BF6DDA0"),
         "mirror raw texture is not a factory attachment"
     );
     let targets = TARGETS.lock().ok().context("mirror target lock poisoned")?;
@@ -491,8 +491,8 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_nested_image(
 ) -> usize {
     bridge(|| {
         let (slot, engine_format, format, levels) = match site {
-            0x0386_e98c => (0, 0x39, vk::Format::R16_UINT, 1),
-            0x0386_ed5a => (0x90, 0x0a, vk::Format::R16G16B16A16_SFLOAT, 4),
+            _ if site == sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor26") => (0, 0x39, vk::Format::R16_UINT, 1),
+            _ if site == sv_core::sym!("Row180NestedSubsurfaceRow180NestedSubsurfaceAnchor29") => (0x90, 0x0a, vk::Format::R16G16B16A16_SFLOAT, 4),
             _ => bail!("unknown mirror auxiliary image site {site:#x}"),
         };
         let desc = unsafe { desc.read_unaligned() };
@@ -603,7 +603,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_nested_image_view(
             "mirror auxiliary R16 source changed"
         );
         let result = unsafe { OwnedImageView::create(image, vk::ImageUsageFlags::STORAGE) };
-        let Some(view) = nullable_allocation(0x0386_e9ef, result)? else {
+        let Some(view) = nullable_allocation(sv_core::sym!("Row180NestedSubsurfaceAnchorsAnchor16"), result)? else {
             return Ok(0);
         };
         Ok(token(
@@ -614,14 +614,14 @@ pub unsafe extern "sysv64" fn skylinevice_create_mirror_nested_image_view(
 
 fn nested_buffer(site: usize) -> Result<(usize, usize, bool)> {
     Ok(match site {
-        0x0386_ea31 | 0x0386_ea5d => (0x10, 0x18, false),
-        0x0386_ea95 | 0x0386_eab3 => (0x20, 0x28, true),
-        0x0386_eae3 | 0x0386_eb01 => (0x30, 0x38, false),
-        0x0386_eb37 | 0x0386_eb59 => (0x40, 0x48, true),
-        0x0386_eb9b | 0x0386_ebc6 => (0x50, 0x70, true),
-        0x0386_ec02 | 0x0386_ec2d => (0x58, 0x78, true),
-        0x0386_ec6b | 0x0386_ec99 => (0x60, 0x80, true),
-        0x0386_ecda | 0x0386_ed08 => (0x68, 0x88, true),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor48") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor56") => (0x10, 0x18, false),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor49") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor57") => (0x20, 0x28, true),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor50") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor58") => (0x30, 0x38, false),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor51") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor59") => (0x40, 0x48, true),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor52") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor60") => (0x50, 0x70, true),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor53") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor61") => (0x58, 0x78, true),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor54") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor62") => (0x60, 0x80, true),
+        _ if site == sv_core::sym!("Row181MirrorBuffersAnchor55") || site == sv_core::sym!("Row181MirrorBufferViewsAnchor63") => (0x68, 0x88, true),
         _ => bail!("unknown mirror auxiliary buffer site {site:#x}"),
     })
 }

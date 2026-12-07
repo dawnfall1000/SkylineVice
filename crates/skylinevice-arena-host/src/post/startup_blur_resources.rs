@@ -8,8 +8,10 @@ use ash::{Device, vk};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const BLUR_OWNER: usize = 0x0cd5_e258;
-const BLOB_ROOT: usize = 0x0bdc_0570;
+static BLUR_OWNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("RetailBlurFiltersOwner") + 0x10000));
+static BLOB_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("RetailBlurWorkerMountedBlobLegacyRoot") + 0x10000));
 const FILTER_TABLE_COUNT: u32 = 0x270;
 const FILTER_TABLE_STRIDE: u32 = 8;
 const FILTER_WEIGHTS_COUNT: u32 = 49;
@@ -122,7 +124,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_blur_buffers(
             "missing BlurFilters owner"
         );
         ensure!(
-            unsafe { image.add(BLUR_OWNER).cast::<*const u8>().read_unaligned() } == owner,
+            unsafe { image.add((*BLUR_OWNER)).cast::<*const u8>().read_unaligned() } == owner,
             "BlurFilters title owner changed"
         );
         let legacy = unsafe { owner.cast::<usize>().read_unaligned() };
@@ -216,7 +218,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_job_blob(
                 && unsafe { std::slice::from_raw_parts(init.add(0x10), 0x15) }
                     .iter()
                     .all(|&byte| byte == 0)
-                && unsafe { image.add(BLOB_ROOT).cast::<usize>().read_unaligned() } == 0,
+                && unsafe { image.add((*BLOB_ROOT)).cast::<usize>().read_unaligned() } == 0,
             "job blob source range or stock root changed"
         );
         let mut published = BLOB.lock().ok().context("job blob lock poisoned")?;

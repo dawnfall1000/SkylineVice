@@ -10,9 +10,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const SLOTS: [usize; 8] = [
-    0x0bdb05a8, 0x0bdb05a0, 0x0bdb0628, 0x0bdb0638, 0x0bdb0640, 0x0bdb7ea8, 0x0bdb0630, 0x0bdb7eb0,
-];
+const SLOTS_LEN: usize = 8;
+static SLOTS: std::sync::LazyLock<[usize; SLOTS_LEN]> = std::sync::LazyLock::new(|| [
+    sv_core::sym!("Row180RotatingBanksGlobal0BDB05A8"), sv_core::sym!("Row180RotatingBanksGlobal0BDB05A0"), sv_core::sym!("Row180RotatingBanksGlobal0BDB0628"), sv_core::sym!("Row180RotatingBanksGlobal0BDB0638"), sv_core::sym!("Row180RotatingBanksGlobal0BDB0640"), sv_core::sym!("Row180RotatingBanksGlobal0BDB7EA8"), sv_core::sym!("Row180RotatingBanksGlobal0BDB0630"), sv_core::sym!("Row180RotatingBanksGlobal0BDB7EB0"),
+]);
 const LANE_COUNT: usize = 2;
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -59,7 +60,7 @@ impl RotatingBankLane {
     }
 }
 
-static BANKS: Mutex<[Option<Arc<Bank>>; SLOTS.len()]> = Mutex::new([const { None }; SLOTS.len()]);
+static BANKS: Mutex<[Option<Arc<Bank>>; SLOTS_LEN]> = Mutex::new([const { None }; SLOTS_LEN]);
 static WRITERS: Mutex<()> = Mutex::new(());
 
 /// Pass the lane selected by the original owner. The native bank carries
@@ -133,7 +134,7 @@ unsafe fn prepare(image: usize, index: usize, saved: usize) -> Result<u32> {
             "rotating bank replaced its CPU owner without retirement"
         );
     }
-    let large = unsafe { read::<u8>(image, PE_SHIFT + 0x0bdca9c0) };
+    let large = unsafe { read::<u8>(image, PE_SHIFT + sv_core::sym!("WitnessR36C2WitnessG58")) };
     ensure!(large <= 1, "invalid rotating bank mode flag");
     let (count, stride) = match index {
         0 => (if large == 0 { 0x1800 } else { 0x4000 }, 0xb0),
@@ -141,7 +142,7 @@ unsafe fn prepare(image: usize, index: usize, saved: usize) -> Result<u32> {
         2 => (0x2000, 0x44),
         3 => (0x1f, 4),
         4 => {
-            let config = unsafe { read::<usize>(image, PE_SHIFT + 0x0e6c70d8) };
+            let config = unsafe { read::<usize>(image, PE_SHIFT + sv_core::sym!("Row180RotatingBanksGlobal0E6C70D8")) };
             ensure!(
                 config != 0,
                 "missing renderer rotating-bank capacity configuration"
