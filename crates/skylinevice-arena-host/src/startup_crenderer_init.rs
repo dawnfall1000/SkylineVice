@@ -49,7 +49,8 @@ const PE_SHIFT: usize = 0x10000;
 pub(crate) static KEY_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("CrendererInitKeyCell"));
 /// `unk_BF0FEF0`: the CPU staging the transfer copies from.
-pub(crate) const KEY_SOURCE: usize = 0x0BF0_FEF0;
+pub(crate) static KEY_SOURCE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CrendererInitKeySource"));
 pub(crate) const KEY_BYTES: u64 = 0x2400;
 pub(crate) const KEY_COUNT: u32 = 256;
 pub(crate) const KEY_STRIDE: u32 = 0x24;
@@ -60,8 +61,12 @@ pub(crate) const KEY_SELECTOR: u32 = 0x2D;
 /// `[ctx + 0x1E690]`: deferred renderer operations `0026A900` flushes first.
 pub(crate) const CTX_PENDING: usize = 0x1E690;
 
-pub(crate) const SITE_TRANSFER: u32 = 0x06F6_C49B;
-pub(crate) const SITE_RETIRE: u32 = 0x064D_B8C8;
+#[allow(dead_code)]
+pub(crate) static SITE_TRANSFER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CrendererInitTransferAnchor2"));
+#[allow(dead_code)]
+pub(crate) static SITE_RETIRE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CrendererInitRetireAnchor3"));
 
 /// The stock copy records `0026A900(ctx, dst, src)` reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,7 +359,7 @@ pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
         let cell = unsafe { (guest(image, (*KEY_CELL))? as *const usize).read() };
         let object = if cell != 0 && records.dst_obj == cell { unsafe { read_object(cell) } } else { None };
         let pending = unsafe { ((ctx + CTX_PENDING) as *const u32).read() };
-        let admission = admit(cell, guest(image, KEY_SOURCE)?, &records, object.as_ref(), pending, |aux| {
+        let admission = admit(cell, guest(image, (*KEY_SOURCE))?, &records, object.as_ref(), pending, |aux| {
             owner::is_native(image, aux)
         });
         if crate::startup_witness_trace::enabled() {
@@ -363,12 +368,12 @@ pub unsafe extern "sysv64" fn skylinevice_crenderer_key_transfer(
                 Admission::Stop(reason) => format!("stop:{reason}"),
                 Admission::Native { .. } => "native".to_string(),
             };
-            let trigger = unsafe { (guest(image, 0x0BF1_3920)? as *const u8).read() };
+            let trigger = unsafe { (guest(image, sv_core::sym!("CrendererInitKeyTrigger"))? as *const u8).read() };
             if crate::startup_witness_trace::first(
                 "crenderer_key_transfer",
                 crate::startup_witness_trace::key_of(&format!("{trigger}:{pending}:{outcome}")),
             ) {
-                crate::startup_witness_trace::emit("g8", 0x06F6_C49B, "crenderer_key_upload", format_args!(
+                crate::startup_witness_trace::emit("g8", sv_core::sym!("CrendererInitTransferAnchor2") as u32, "crenderer_key_upload", format_args!(
                     "trigger={trigger:#x} ctx={ctx:#x} ctx_pending={pending:#x} cell={cell:#x} dst_obj={:#x} src_ptr={:#x} aux={:#x} outcome={outcome}",
                     records.dst_obj, records.src_ptr, object.as_ref().map_or(0, |o| o.aux)));
             }

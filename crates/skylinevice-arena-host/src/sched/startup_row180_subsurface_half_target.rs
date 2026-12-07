@@ -22,8 +22,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const PE_SHIFT: usize = 0x10000;
-const ROOT_SLOT: usize = 0x0bf1_fe50;
-const ALIAS_SLOT: usize = 0x0bf1_fe58;
+static ROOT_SLOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SubsurfaceHalfTargetRootSlot"));
+static ALIAS_SLOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SubsurfaceHalfTargetAliasSlot"));
 const OPTIONS: [u8; 10] = [1, 0, 1, 0x3e, 0xff, 0, 1, 0, 0, 0];
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -136,12 +138,12 @@ fn spec(desc: [u8; 14], clear: [u32; 4]) -> Result<AttachmentSpec> {
 }
 
 fn token(image: usize) -> usize {
-    image + PE_SHIFT + ROOT_SLOT
+    image + PE_SHIFT + (*ROOT_SLOT)
 }
 
 unsafe fn guest_slots(image: usize) -> [usize; 2] {
     // SAFETY: bridge supplies the live pinned retail mapping and these cells.
-    [ROOT_SLOT, ALIAS_SLOT]
+    [(*ROOT_SLOT), (*ALIAS_SLOT)]
         .map(|slot| unsafe { ptr::read_unaligned((image + PE_SHIFT + slot) as *const usize) })
 }
 

@@ -10,7 +10,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 const DESCRIPTION: [u8; 14] = [1, 0, 1, 0, 1, 0, 1, 0x1c, 0xff, 0, 1, 0, 0, 0];
-const ROOTS: [usize; 4] = [0x0bf2_89c0, 0x0bf2_89c8, 0x0bf2_89d8, 0x0bf2_89d0];
+static ROOTS: std::sync::LazyLock<[usize; 4]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("ArenaAttachGlobal1069") + 0x10000), (sv_core::sym!("ArenaAttachGlobal1203") + 0x10000), (sv_core::sym!("ArenaAttachGlobal1073") + 0x10000), (sv_core::sym!("ArenaAttachGlobal1071") + 0x10000)]);
 
 static SCENE_DEFAULT_COLORS: Mutex<Option<[DefaultTexture; 4]>> = Mutex::new(None);
 

@@ -16,10 +16,14 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::Arc;
 
-const RECEIVER: usize = 0x0bf1_efa8;
-const STOCK_IM: usize = 0x0bf2_b100;
-const FORMAT_LANE: usize = 0x0e7c_bbb4;
-const VERTEX_DESTINATION: u32 = 0x0e7b_b878;
+static RECEIVER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("BlurredEdgesConfigurationsReceiver") + 0x10000);
+static STOCK_IM: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailLateImRecipeEffect") + 0x10000);
+static FORMAT_LANE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("BlurredEdgesConfigurationsFormatLane") + 0x10000);
+static VERTEX_DESTINATION: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailImRectangleVertexRecipeOwner"));
 const FORMATS: [vk::Format; 2] = [
     vk::Format::A2B10G10R10_UNORM_PACK32,
     vk::Format::B10G11R11_UFLOAT_PACK32,
@@ -137,7 +141,7 @@ impl BlurredEdgesConfigurations {
         let (_, slot) = tail
             .vertex_slots
             .iter()
-            .find(|&&(destination, _)| destination == VERTEX_DESTINATION)
+            .find(|&&(destination, _)| destination == (*VERTEX_DESTINATION) as u32)
             .context("missing immediate vertex declaration slot")?;
         let vertex_words = im
             .recipes
@@ -148,7 +152,7 @@ impl BlurredEdgesConfigurations {
             tail.prepared.registrations().iter().any(|entry| matches!(
                 entry,
                 RecipeRegistration::Vertex { destination, key }
-                    if *destination == VERTEX_DESTINATION && key.words == vertex_words
+                    if *destination == (*VERTEX_DESTINATION) as u32 && key.words == vertex_words
             )),
             "immediate vertex declaration changed"
         );
@@ -184,23 +188,23 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_blurred_edges_configurations(
 ) -> u32 {
     effect_bridge_result("BlurredEdges configurations", || {
         ensure!(!image.is_null(), "missing BlurredEdges image");
-        if image.addr().checked_add(RECEIVER) != Some(receiver) {
+        if image.addr().checked_add(*RECEIVER) != Some(receiver) {
             return Ok(0);
         }
         let read = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
         let owner = blurred_edges(image.addr())?;
-        if read(RECEIVER + 8) != 0 {
+        if read((*RECEIVER) + 8) != 0 {
             ensure!(owner.is_none(), "conflicting BlurredEdges legacy and native owners");
             return Ok(0);
         }
         let owner = owner.context("missing BlurredEdges declaration for the installed callback")?;
         ensure!(
-            read(STOCK_IM) == 0
-                && unsafe { image.add(RECEIVER + 0x10).cast::<[u8; 4]>().read_unaligned() } == owner.selectors
-                && (0x18..0x38).step_by(8).all(|offset| read(RECEIVER + offset) == 0),
+            read(*STOCK_IM) == 0
+                && unsafe { image.add((*RECEIVER) + 0x10).cast::<[u8; 4]>().read_unaligned() } == owner.selectors
+                && (0x18..0x38).step_by(8).all(|offset| read((*RECEIVER) + offset) == 0),
             "unexpected BlurredEdges selector, legacy configuration, or legacy im owner"
         );
-        let lane = usize::from(unsafe { image.add(FORMAT_LANE).read() } != 0);
+        let lane = usize::from(unsafe { image.add(*FORMAT_LANE).read() } != 0);
         crate::startup_post_services::with_archive(|archive| {
         let archive = archive.context("missing archive owner")?;
         let mut published = owner.configurations.lock().ok().context("BlurredEdges configurations lock poisoned")?;

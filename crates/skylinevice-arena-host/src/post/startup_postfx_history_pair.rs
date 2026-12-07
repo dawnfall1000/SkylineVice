@@ -10,9 +10,12 @@ use ash::vk;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const ROOTS: usize = 0x0bf1_f080;
-const ALIASES: [usize; 2] = [0x0bf1_d510, 0x0bf1_d530];
-const VIEW_FLAGS: usize = 0x0bf1_d5d0;
+static ROOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailRow179FirstPostFxHistoryRoot") + 0x10000);
+static ALIASES: std::sync::LazyLock<[usize; 2]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("PostfxHistoryPairAlias0") + 0x10000), (sv_core::sym!("PostfxHistoryPairAlias1") + 0x10000)]);
+static VIEW_FLAGS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxHistoryPairViewFlags") + 0x10000);
 const FORMAT: vk::Format = vk::Format::R32G32B32A32_SFLOAT;
 const EXTENT: vk::Extent3D = vk::Extent3D {
     width: 1,
@@ -75,7 +78,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_history_pair(
     effect_bridge_result("startup postfx history pair", || {
         ensure!(!image.is_null() && !source.is_null(), "missing history constructor inputs");
         let mut state = HISTORY.lock().map_err(|_| anyhow::anyhow!("history owner lock poisoned"))?;
-        let guest = unsafe { [qword(image, ROOTS), qword(image, ROOTS + 8)] };
+        let guest = unsafe { [qword(image, (*ROOTS)), qword(image, (*ROOTS) + 8)] };
         if state.is_none() && guest.into_iter().any(|root| root != 0) {
             return Ok(0);
         }
@@ -128,8 +131,8 @@ pub unsafe extern "sysv64" fn skylinevice_bind_startup_postfx_history_views(imag
         };
         owner.aliases = Some([Arc::clone(a), Arc::clone(b)]);
         unsafe {
-            image.add(VIEW_FLAGS).write(0);
-            image.add(VIEW_FLAGS + 1).write(0);
+            image.add(*VIEW_FLAGS).write(0);
+            image.add((*VIEW_FLAGS) + 1).write(0);
         }
         eprintln!(
             "SkylineVice retained two postfx history views from their existing image backings"
@@ -168,8 +171,8 @@ pub extern "sysv64" fn skylinevice_retire_startup_postfx_history(
         };
         ensure!(owner.image == image.addr(), "history retire image mismatch");
         match site {
-            0x062afe9d => owner.aliases = None,
-            0x062b4b12 => owner.roots = Default::default(),
+            site if site == sv_core::sym!("RetireRetailRow179HistoryViewReferences") => owner.aliases = None,
+            site if site == sv_core::sym!("Row179PostfxHistoryRow179PostfxHistoryAnchor5") => owner.roots = Default::default(),
             _ => anyhow::bail!("unknown postfx history retirement site {site:#x}"),
         }
         if owner.roots.iter().all(Option::is_none) && owner.aliases.is_none() {

@@ -37,18 +37,26 @@ const WHICH_NORMALIZED_VIEW: u32 = 7; // 01BCADB0 (pool sink 01BCAE60)
 pub const WHICH_COLOR_BACKING: u32 = 6; // 01BC7E10
 
 const PE: usize = 0x10000;
-const VT_BACKING: usize = 0x0A39_8C50;
-const VT_ROOT: usize = 0x0A39_8DB8;
-const VT_DEPTH: usize = 0x0A39_8D78;
-const VT_COLOR: usize = 0x0A39_8CF8;
-const VT_VIEW: usize = 0x0A39_8DE0;
-const VT_TEXTURE_VIEW: usize = 0x0A29_5F50; // 01BC9780 record vtable
+static VT_BACKING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyBackingVtable"));
+static VT_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyRootVtable"));
+static VT_DEPTH: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyDepthVtable"));
+static VT_COLOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyColorVtable"));
+static VT_VIEW: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTextureSampledAuxiliaryVtable"));
+static VT_TEXTURE_VIEW: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyTextureViewVtable")); // 01BC9780 record vtable
 static ALLOCATOR_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RendererTailFallbackAllocator"));
-const FORMAT_BITS: usize = 0x09E8_DC40; // dword per engine format-1
+static FORMAT_BITS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEngineSelectorStrideBits")); // dword per engine format-1
 static STATE_TABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStateTable")); // dword per resource state kind
-const REGISTRY_FREELIST: usize = 0x0E3B_51E0; // qword; null until unported device init runs
+static REGISTRY_FREELIST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR51S11ProbesG85")); // qword; null until unported device init runs
 pub const TOKEN_MAGIC: u32 = 0x3146_5854; // "TXF1"
 
 // Saved-register frame written by the shared thunk prologue (`_SAVE`), qword indices.
@@ -637,10 +645,10 @@ static CURVE_TABLE_RETURN: sv_core::startup_symbols::Address =
 // First three sites run twice (r14 = 0, 1); 433B/45C0 are flag 0x02, 4784/485D flag 0x20.
 fn wind_volume_format(ret: usize) -> Option<(u8, bool)> {
     Some(match ret {
-        0x032A_4248 | 0x032A_4931 | 0x032A_4784 | 0x032A_485D => (0x0a, true),
-        0x032A_433B => (0x2a, false),
-        0x032A_4425 => (0x36, false),
-        0x032A_45C0 => (0x3d, false),
+        r if [sv_core::sym!("PrimTexfamilySite032A4248"), sv_core::sym!("PrimTexfamilySite032A4931"), sv_core::sym!("PrimTexfamilySite032A4784"), sv_core::sym!("PrimTexfamilySite032A485D")].contains(&r) => (0x0a, true),
+        r if r == sv_core::sym!("PrimTexfamilySite032A433B") => (0x2a, false),
+        r if r == sv_core::sym!("PrimTexfamilySite032A4425") => (0x36, false),
+        r if r == sv_core::sym!("PrimTexfamilySite032A45C0") => (0x3d, false),
         _ => return None,
     })
 }
@@ -680,7 +688,7 @@ unsafe fn wind_volume_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
     if borrowed != 0 || span != 0 || unsafe { rd::<u32>(a.cfg + 32) != 0 || rd::<u8>(a.cfg + 36) != 0 } {
         return Seed::Refused("wind-volume-cfg-has-non-seed-fields");
     }
-    let table_entry: u32 = unsafe { rd(g(image, FORMAT_BITS) + 4 * (usize::from(format) - 1)) };
+    let table_entry: u32 = unsafe { rd(g(image, (*FORMAT_BITS)) + 4 * (usize::from(format) - 1)) };
     let Some(mapped) = engine_format_to_vk_mapped(format, 0) else {
         return Seed::Refused("wind-volume-format-unmapped");
     };
@@ -758,9 +766,9 @@ unsafe fn cpu_seed(image: usize, a: &BackingArgs, ret: usize) -> Seed {
     unsafe {
         let d = read_desc(a.desc);
         let cfg = [rd(a.cfg), rd(a.cfg + 8), rd(a.cfg + 0x10), rd(a.cfg + 0x18), rd(a.cfg + 0x20)];
-        let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
+        let table_entry: u32 = rd(g(image, (*FORMAT_BITS)) + 4 * (d.fmt as usize).wrapping_sub(1));
         let seed = seed_contract(&d, cfg, table_entry);
-        if ret == 0x0652_5D08 && is_block_compressed(d.fmt) {
+        if ret == sv_core::sym!("PrimTexfamilySite06525D08") && is_block_compressed(d.fmt) {
             return dictionary_square_bc_seed(&d, cfg, table_entry);
         }
         seed
@@ -818,9 +826,9 @@ mod seed_contract_tests {
     fn row181_river_and_ped_are_generic_texfamily_shapes() {
         let packed = Desc { w: 256, h: 256, fmt: 0x18, ..ONE };
         let cases = [
-            (0x0299_DC94, ONE, [0x1000, 4, 0, 0, 0], Seed::Pixels((0x1000, 4))),
-            (0x029A_36DE, ONE, [0x2000, 4, 0, 0, 0], Seed::Pixels((0x2000, 4))),
-            (0x0386_7212, packed, [0; 5], Seed::Empty),
+            (sv_core::sym!("PrimTexfamilySite0299DC94"), ONE, [0x1000, 4, 0, 0, 0], Seed::Pixels((0x1000, 4))),
+            (sv_core::sym!("PrimTexfamilySite029A36DE"), ONE, [0x2000, 4, 0, 0, 0], Seed::Pixels((0x2000, 4))),
+            (sv_core::sym!("PrimTexfamilySite03867212"), packed, [0; 5], Seed::Empty),
         ];
         let image = 0x1000_0000;
         for (ret, desc, cfg, expect) in cases {
@@ -1301,7 +1309,7 @@ unsafe fn prepare_backing(
         if a.flags & 0x60 != 0 && a.clear == 0 {
             return Ok(None); // stock dereferences the clear colour; keep its behaviour
         }
-        let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
+        let table_entry: u32 = rd(g(image, (*FORMAT_BITS)) + 4 * (d.fmt as usize).wrapping_sub(1));
         let bpe = bytes_per_element(d.fmt, table_entry);
         let (Some(elements), true) = (linear_elements(&d), d.fmt != 0 && bpe != 0) else {
             return Ok(None);
@@ -1410,7 +1418,7 @@ unsafe fn build_fresh_backing(
             return Ok((if standalone_color { DONE } else { STOCK }, 0));
         };
         std::ptr::write_bytes(p as *mut u8, 0, size);
-        wr::<u64>(p, g(image, VT_BACKING) as u64);
+        wr::<u64>(p, g(image, (*VT_BACKING)) as u64);
         wr::<u16>(p + 60, 1);
         wr::<u8>(p + 66, 1);
         wr::<u32>(p + 62, 0x00FF_0001);
@@ -1434,7 +1442,7 @@ unsafe fn build_fresh_backing(
         let states = initial_states(image, a, &d);
         let aux_record = aux.map(|(role, view, range, tk)| {
             let rec = p + 96;
-            wr::<u64>(rec, g(image, VT_VIEW) as u64);
+            wr::<u64>(rec, g(image, (*VT_VIEW)) as u64);
             wr::<u64>(rec + 8, p as u64);
             wr::<u16>(rec + 16, 532);
             wr::<u8>(rec + 16, tk);
@@ -1505,7 +1513,7 @@ pub unsafe fn register_borrowed_inline_backing(
         );
         let d = read_desc(a.desc);
         anyhow::ensure!(desc_valid(&d) && d.samples == 0 && d.mips == 1, "borrowed backing description {d:?}");
-        let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
+        let table_entry: u32 = rd(g(image, (*FORMAT_BITS)) + 4 * (d.fmt as usize).wrapping_sub(1));
         let bpe = bytes_per_element(d.fmt, table_entry);
         let elements = linear_elements(&d).filter(|_| d.fmt != 0 && bpe != 0).context("borrowed backing element count")?;
         let mapped = engine_format_to_vk_mapped(d.fmt, 0).context("borrowed backing engine format")?;
@@ -1555,7 +1563,7 @@ pub unsafe fn register_borrowed_inline_backing(
             None
         };
         std::ptr::write_bytes(p as *mut u8, 0, size);
-        wr::<u64>(p, g(image, VT_BACKING) as u64);
+        wr::<u64>(p, g(image, (*VT_BACKING)) as u64);
         wr::<u16>(p + 60, 1);
         wr::<u8>(p + 66, 1);
         wr::<u32>(p + 62, 0x00FF_0001);
@@ -1571,7 +1579,7 @@ pub unsafe fn register_borrowed_inline_backing(
         let backing = Arc::new(NativeBacking { image: native.clone(), desc: d, generation, clear: [0.0; 4] });
         let states = initial_states(image, &args, &d);
         let rec = p + 96;
-        wr::<u64>(rec, g(image, VT_VIEW) as u64);
+        wr::<u64>(rec, g(image, (*VT_VIEW)) as u64);
         wr::<u64>(rec + 8, p as u64);
         wr::<u16>(rec + 16, 532);
         wr::<u8>(rec + 16, (16 * ty) | k4);
@@ -1621,7 +1629,7 @@ unsafe fn rebuild_backing(
     unsafe {
         let p = a.existing;
         let Some(old) = resolve_backing(image, p) else { return Ok((STOCK, 0)) };
-        if p & 7 != 0 || rd::<u64>(p) != g(image, VT_BACKING) as u64 {
+        if p & 7 != 0 || rd::<u64>(p) != g(image, (*VT_BACKING)) as u64 {
             return Ok((STOCK, 0));
         }
         let inline: usize = rd(p + 40);
@@ -1712,7 +1720,7 @@ unsafe fn init_header(rec: usize, vt: usize, w18: u16) {
 }
 
 unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usize) -> Result<(u32, usize)> {
-    unsafe { view_record(image, backing, req_p, existing, VT_VIEW, false) }
+    unsafe { view_record(image, backing, req_p, existing, (*VT_VIEW), false) }
 }
 
 /// 01BC9780 ConstructTextureViewOfExistingBacking for a backing this owner
@@ -1725,7 +1733,7 @@ unsafe fn sampled_view(image: usize, backing: usize, req_p: usize, existing: usi
 /// # Safety
 /// `backing`, `req_p` (28-byte request) and `existing` are the stock arguments.
 pub unsafe fn texture_view_of_native(image: usize, backing: usize, req_p: usize, existing: usize) -> Result<(u32, usize)> {
-    unsafe { view_record(image, backing, req_p, existing, VT_TEXTURE_VIEW, true) }
+    unsafe { view_record(image, backing, req_p, existing, (*VT_TEXTURE_VIEW), true) }
 }
 
 /// True if `backing` is a live backing of this owner on the immediate arm.
@@ -1793,7 +1801,7 @@ unsafe fn view_record(image: usize, backing: usize, req_p: usize, existing: usiz
                     if write_type {
                         // 01BC9E64: RetailTlsAllocatorFree(record, 32).
                         let free: unsafe extern "sysv64" fn(usize, usize) =
-                            std::mem::transmute(g(image, 0x003A_4CA0));
+                            std::mem::transmute(g(image, sv_core::sym!("DeferredGraphRecordsDeferredGraphRecordsAnchor6")));
                         free(existing, 32);
                     } else {
                         // 01BCAAD2: the sampled record's deleting destructor.
@@ -1886,7 +1894,7 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
             return Ok((STOCK, 0)); // role/class mismatch (e.g. depth view of a colour-class image)
         }
         if existing != 0 {
-            let vt = g(image, if depth { VT_DEPTH } else { VT_COLOR }) as u64;
+            let vt = g(image, if depth { (*VT_DEPTH) } else { (*VT_COLOR) }) as u64;
             if rd::<u64>(existing) != vt || rd::<usize>(existing + 8) != backing {
                 return Ok((STOCK, 0)); // stock would release/retarget the old backing reference
             }
@@ -1915,7 +1923,7 @@ unsafe fn target_view(image: usize, backing: usize, req_p: usize, existing: usiz
             existing
         } else {
             let Some(rec) = engine_alloc(image, size, 16) else { return Ok((STOCK, 0)) };
-            init_header(rec, g(image, if depth { VT_DEPTH } else { VT_COLOR }), if depth { 0 } else { 1 });
+            init_header(rec, g(image, if depth { (*VT_DEPTH) } else { (*VT_COLOR) }), if depth { 0 } else { 1 });
             wr::<u64>(rec + 8, backing as u64);
             let rc: u16 = rd(backing + 70);
             wr::<u16>(backing + 70, rc.wrapping_add(1));
@@ -2026,7 +2034,7 @@ unsafe fn write_target_request(p: usize, mip: u32, s0: u32, ns: u32, fmt: u8) {
 unsafe fn root_reinit(image: usize, a: &BackingArgs) -> Result<(u32, usize)> {
     unsafe {
         let root = a.existing;
-        if root & 7 != 0 || rd::<u64>(root) != g(image, VT_ROOT) as u64 {
+        if root & 7 != 0 || rd::<u64>(root) != g(image, (*VT_ROOT)) as u64 {
             return Ok((STOCK, 0));
         }
         let backing: usize = rd(root + 8);
@@ -2067,7 +2075,7 @@ unsafe fn root_record(image: usize, a: &BackingArgs, key: u32) -> Result<(u32, u
             return Ok((REJECT, 0));
         };
         let d = read_desc(a.desc);
-        init_header(rec, g(image, VT_ROOT), 0);
+        init_header(rec, g(image, (*VT_ROOT)), 0);
         wr::<u64>(rec + 8, backing as u64);
         let (lo, hi, flag) = root_bits(&d);
         wr::<u32>(rec + 24, lo);
@@ -2096,8 +2104,8 @@ unsafe fn standalone_cell(image: usize, frame: *mut u64) -> Option<(usize, u8)> 
     }
     let outer = (unsafe { arg(frame, F_STACK - 1 + 0x80 / 8) } as usize).checked_sub(g(image, 0))?;
     match outer {
-        0x02F2_DE3A => Some((g(image, 0x0BE8_5BD0), 0x56)),
-        0x02F2_DE83 => Some((g(image, 0x0BE8_5BD8), 0x38)),
+        o if o == sv_core::sym!("PrimTexfamilySite02F2DE3A") => Some((g(image, sv_core::sym!("PrimTexfamilyStandaloneCellA")), 0x56)),
+        o if o == sv_core::sym!("PrimTexfamilySite02F2DE83") => Some((g(image, sv_core::sym!("PrimTexfamilyStandaloneCellB")), 0x38)),
         _ => None,
     }
 }
@@ -2112,7 +2120,7 @@ fn standalone_color_range() -> ViewRange {
 unsafe fn standalone_null(image: usize, prior: usize) -> (u32, usize) {
     if prior != 0 {
         let release: unsafe extern "sysv64" fn(usize) -> u32 =
-            unsafe { std::mem::transmute(g(image, 0x039C_ED50)) };
+            unsafe { std::mem::transmute(g(image, sv_core::sym!("Row189VisibilityAttachmentReleaseTarget"))) };
         unsafe { release(prior) };
     }
     (DONE, 0)
@@ -2126,7 +2134,7 @@ unsafe fn standalone_backing(image: usize, cell: usize, fmt: u8, a: &BackingArgs
             || a.cfg != 0 || a.ptr32 != 0 || a.clear == 0
             || d != (Desc { fmt, cnt: 1, kind: 1, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 3, ..d })
             || (prior == 0 && a.existing != 0)
-            || (prior != 0 && (rd::<usize>(prior) != g(image, VT_COLOR)
+            || (prior != 0 && (rd::<usize>(prior) != g(image, (*VT_COLOR))
                 || a.existing == 0 || rd::<usize>(prior + 8) != a.existing))
         {
             return (refuse(WHICH_COLOR_BACKING, (*STANDALONE_BACKING_RETURN), "standalone-input",
@@ -2169,7 +2177,7 @@ unsafe fn standalone_color_body(image: usize, frame: *mut u64) -> u32 {
         let Some(view) = bk.image.standalone_color_view else { return STOCK };
         let req = arg(frame, F_RSI) as usize;
         if arg(frame, F_STACK - 1) as usize != g(image, (*STANDALONE_BODY_RETURN))
-            || rd::<usize>(rec) != g(image, VT_COLOR) || req == 0
+            || rd::<usize>(rec) != g(image, (*VT_COLOR)) || req == 0
             || [rd::<u32>(req), rd::<u32>(req + 4), rd::<u32>(req + 8)] != [0, 0, 1]
             || rd::<u8>(req + 12) != bk.desc.fmt
         {
@@ -2199,28 +2207,29 @@ unsafe fn arg(frame: *mut u64, i: usize) -> u64 {
 /// sorted; generated from the integrated PE vs ps5-boot-current.
 /// 04249131 / 062FF19D / 041EA6E4 (former row-180 G3 frontiers, removed): the
 /// indirect-lighting banks now reach this owner for those calls.
-const EXISTING_ARM_RETURNS: &[u32] = &[
-    0x00AC3A28, 0x01BC4466, 0x01BC44A6, 0x01BC44F0, 0x01BC4530, 0x01BC4577,
-    0x01BC45BB, 0x01BC4606, 0x01BC464A, 0x01BC4695, 0x01BC46D9, 0x01BC4719,
-    0x01BC4761, 0x01BC47A5, 0x01BC489C, 0x01BC48DB, 0x01BC4922, 0x01BC493F,
-    0x01BC4A70, 0x01BC4AEC, 0x01BC4B37, 0x01BC4BB3, 0x01BC4C26, 0x01BC4C90,
-    0x01BC4CFD, 0x01BC4D95, 0x01BC5E6F, 0x01BC6013, 0x01BC74B5, 0x01BC74FF,
-    0x01BC7881, 0x01BC7B38, 0x02993754, 0x029937F5, 0x02993847, 0x02993B0E,
-    0x02993F02, 0x02993F61, 0x029A2400, 0x029A24BD, 0x029A2514, 0x029A256F,
+static EXISTING_ARM_RETURNS: std::sync::LazyLock<Vec<u32>> =
+    std::sync::LazyLock::new(|| { let mut v = vec![
+    (sv_core::sym!("PrimTexfamilySite00AC3A28") as u32), (sv_core::sym!("PrimTexfamilySite01BC4466") as u32), (sv_core::sym!("PrimTexfamilySite01BC44A6") as u32), (sv_core::sym!("PrimTexfamilySite01BC44F0") as u32), (sv_core::sym!("PrimTexfamilySite01BC4530") as u32), (sv_core::sym!("PrimTexfamilySite01BC4577") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC45BB") as u32), (sv_core::sym!("PrimTexfamilySite01BC4606") as u32), (sv_core::sym!("PrimTexfamilySite01BC464A") as u32), (sv_core::sym!("PrimTexfamilySite01BC4695") as u32), (sv_core::sym!("PrimTexfamilySite01BC46D9") as u32), (sv_core::sym!("PrimTexfamilySite01BC4719") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC4761") as u32), (sv_core::sym!("StopBeforeAuxiliaryAdapterCapabilityRead") as u32), (sv_core::sym!("PrimTexfamilySite01BC489C") as u32), (sv_core::sym!("ArenaAttachSite253") as u32), (sv_core::sym!("PrimTexfamilySite01BC4922") as u32), (sv_core::sym!("RejoinRetailCpuTexturePrepAfterNativeAuxiliaryPair") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC4A70") as u32), (sv_core::sym!("PrimTexfamilySite01BC4AEC") as u32), (sv_core::sym!("PrimTexfamilySite01BC4B37") as u32), (sv_core::sym!("PrimTexfamilySite01BC4BB3") as u32), (sv_core::sym!("PrimTexfamilySite01BC4C26") as u32), (sv_core::sym!("PrimTexfamilySite01BC4C90") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC4CFD") as u32), (sv_core::sym!("StoreOriginalRetailDefaultWhiteSrgb1d") as u32), (sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32), (sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32),
+    (sv_core::sym!("PrimTexfamilySite01BC7881") as u32), (sv_core::sym!("DepthPyramidCompanionPrepareSite18") as u32), (sv_core::sym!("PrimTexfamilySite02993754") as u32), (sv_core::sym!("PrimTexfamilySite029937F5") as u32), (sv_core::sym!("PrimTexfamilySite02993847") as u32), (sv_core::sym!("PrimTexfamilySite02993B0E") as u32),
+    (sv_core::sym!("PrimTexfamilySite02993F02") as u32), (sv_core::sym!("PrimTexfamilySite02993F61") as u32), (sv_core::sym!("PrimTexfamilySite029A2400") as u32), (sv_core::sym!("PrimTexfamilySite029A24BD") as u32), (sv_core::sym!("Row181EffectsLookupsSite8") as u32), (sv_core::sym!("PrimTexfamilySite029A256F") as u32),
     // w2-12: keep the keyed C16 G4 exclusions. The nine immediate key-0 calls
     // below this bank's G4 guards deliberately replay with the exact return
     // word, and belong to this shared factory, not to G4's keyed publisher.
-    0x029A25F3, 0x029A2647, 0x02F2E578, 0x02F2E6C3, 0x02F2E76A, 0x02F2E811,
-    0x02F2E9F5, 0x032FEF35, 0x03869A0B,
-    0x0386BA4C, 0x0386E991, 0x0408F83B, 0x04091274, 0x041FFD70,
-    0x041FFF60, 0x04236D08, 0x04236D39, 0x04236F8A, 0x04237047, 0x042371DC,
-    0x04237299, 0x04237438, 0x042374F2, 0x04237DF8, 0x04237E29, 0x04238604,
-    0x0423863B, 0x042386AF, 0x0423876C, 0x042388FB, 0x042389A7, 0x042389E9,
-    0x04238FF2, 0x0423902F, 0x04239054, 0x0423907A, 0x04239482, 0x04239519,
-    0x042395B4, 0x042397B4, 0x0423999D, 0x04239B6C, 0x04239C2E, 0x04239E0F,
-    0x062B7295, 0x062B748D, 0x0643D7C7, 0x0643D851,
-    0x0643DA2F, 0x064AE926, 0x064AEAF9, 0x064EF62E, 0x08B89402, 0x08B89437,
-];
+    (sv_core::sym!("PrimTexfamilySite029A25F3") as u32), (sv_core::sym!("PrimTexfamilySite029A2647") as u32), (sv_core::sym!("PrimTexfamilySite02F2E578") as u32), (sv_core::sym!("PrimTexfamilySite02F2E6C3") as u32), (sv_core::sym!("PrimTexfamilySite02F2E76A") as u32), (sv_core::sym!("PrimTexfamilySite02F2E811") as u32),
+    (sv_core::sym!("PrimTexfamilySite02F2E9F5") as u32), (sv_core::sym!("stop_after_native_atlas_fence_before_legacy_font_stores") as u32), (sv_core::sym!("PrimTexfamilySite03869A0B") as u32),
+    (sv_core::sym!("PrimTexfamilySite0386BA4C") as u32), (sv_core::sym!("PrimTexfamilySite0386E991") as u32), (sv_core::sym!("PrimTexfamilySite0408F83B") as u32), (sv_core::sym!("PrimTexfamilySite04091274") as u32), (sv_core::sym!("Row180ScaledTargetsAnchorsSite20") as u32),
+    (sv_core::sym!("Row180ScaledTargetsAnchorsSite23") as u32), (sv_core::sym!("PrimTexfamilySite04236D08") as u32), (sv_core::sym!("PrimTexfamilySite04236D39") as u32), (sv_core::sym!("PrimTexfamilySite04236F8A") as u32), (sv_core::sym!("PrimTexfamilySite04237047") as u32), (sv_core::sym!("PrimTexfamilySite042371DC") as u32),
+    (sv_core::sym!("PrimTexfamilySite04237299") as u32), (sv_core::sym!("PrimTexfamilySite04237438") as u32), (sv_core::sym!("PrimTexfamilySite042374F2") as u32), (sv_core::sym!("PrimTexfamilySite04237DF8") as u32), (sv_core::sym!("PrimTexfamilySite04237E29") as u32), (sv_core::sym!("PrimTexfamilySite04238604") as u32),
+    (sv_core::sym!("PrimTexfamilySite0423863B") as u32), (sv_core::sym!("PrimTexfamilySite042386AF") as u32), (sv_core::sym!("PrimTexfamilySite0423876C") as u32), (sv_core::sym!("PublishRetailSceneFullResolutionDepthCompanion") as u32), (sv_core::sym!("ArenaAttachSite752") as u32), (sv_core::sym!("PrimTexfamilySite042389E9") as u32),
+    (sv_core::sym!("PrimTexfamilySite04238FF2") as u32), (sv_core::sym!("PrimTexfamilySite0423902F") as u32), (sv_core::sym!("PrimTexfamilySite04239054") as u32), (sv_core::sym!("ArenaAttachSite367") as u32), (sv_core::sym!("PrimTexfamilySite04239482") as u32), (sv_core::sym!("PrimTexfamilySite04239519") as u32),
+    (sv_core::sym!("PrimTexfamilySite042395B4") as u32), (sv_core::sym!("PrimTexfamilySite042397B4") as u32), (sv_core::sym!("PrimTexfamilySite0423999D") as u32), (sv_core::sym!("PrimTexfamilySite04239B6C") as u32), (sv_core::sym!("PrimTexfamilySite04239C2E") as u32), (sv_core::sym!("PrimTexfamilySite04239E0F") as u32),
+    (sv_core::sym!("PrimTexfamilySite062B7295") as u32), (sv_core::sym!("PrimTexfamilySite062B748D") as u32), (sv_core::sym!("Row181TerrainPedAnchorsSite3") as u32), (sv_core::sym!("Row181TerrainPedAnchorsSite5") as u32),
+    (sv_core::sym!("Row181TerrainPedAnchorsSite6") as u32), (sv_core::sym!("PrimTexfamilySite064AE926") as u32), (sv_core::sym!("PrimTexfamilySite064AEAF9") as u32), (sv_core::sym!("PrimTexfamilySite064EF62E") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor21") as u32), (sv_core::sym!("Row180HairKeyBanksWitnessesAnchor22") as u32),
+]; v.sort_unstable(); v });
 
 #[cfg(test)]
 mod w2_12 {
@@ -2229,36 +2238,37 @@ mod w2_12 {
     // (alias return, backing-factory return, exact root selector). The five
     // nonzero 01BC6540 roots stay with G4. The last row uses 0386A690, not
     // 01BC6540; G4 and row 252 own its keyed backing and deferred recipe.
-    const CASCADE_ALIASES: [(usize, usize, u32); 15] = [
-        (0x02F2_E254, 0x02F2_E1EF, 0),
-        (0x02F2_E32D, 0x02F2_E2C8, 0),
-        (0x02F2_E3CE, 0x02F2_E369, 0),
-        (0x02F2_E4A8, 0x02F2_E443, 0),
-        (0x02F2_E5DD, 0x02F2_E578, 0x0047_0046),
-        (0x02F2_E681, 0x02F2_E61C, 0),
-        (0x02F2_E728, 0x02F2_E6C3, 0x0047_0046),
-        (0x02F2_E7CF, 0x02F2_E76A, 0x0047_0046),
-        (0x02F2_E876, 0x02F2_E811, 0x0047_0046),
-        (0x02F2_EA5A, 0x02F2_E9F5, 0x0047_0046),
-        (0x02F2_EB27, 0x02F2_EAC2, 0),
-        (0x02F2_EC58, 0x02F2_EBF3, 0),
-        (0x02F2_EE2C, 0x02F2_EDC7, 0),
-        (0x02F2_EED0, 0x02F2_EE6B, 0),
-        (0x02F2_F293, 0x02F2_F230, 0x0052_0036),
-    ];
+    static CASCADE_ALIASES: std::sync::LazyLock<[(usize, usize, u32); 15]> =
+    std::sync::LazyLock::new(|| [
+        (sv_core::sym!("PrimTexfamilySite02F2E254"), sv_core::sym!("PrimTexfamilySite02F2E1EF"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2E32D"), sv_core::sym!("PrimTexfamilySite02F2E2C8"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2E3CE"), sv_core::sym!("PrimTexfamilySite02F2E369"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2E4A8"), sv_core::sym!("PrimTexfamilySite02F2E443"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2E5DD"), sv_core::sym!("PrimTexfamilySite02F2E578"), 0x0047_0046),
+        (sv_core::sym!("PrimTexfamilySite02F2E681"), sv_core::sym!("PrimTexfamilySite02F2E61C"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2E728"), sv_core::sym!("PrimTexfamilySite02F2E6C3"), 0x0047_0046),
+        (sv_core::sym!("PrimTexfamilySite02F2E7CF"), sv_core::sym!("PrimTexfamilySite02F2E76A"), 0x0047_0046),
+        (sv_core::sym!("PrimTexfamilySite02F2E876"), sv_core::sym!("PrimTexfamilySite02F2E811"), 0x0047_0046),
+        (sv_core::sym!("PrimTexfamilySite02F2EA5A"), sv_core::sym!("PrimTexfamilySite02F2E9F5"), 0x0047_0046),
+        (sv_core::sym!("PrimTexfamilySite02F2EB27"), sv_core::sym!("PrimTexfamilySite02F2EAC2"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2EC58"), sv_core::sym!("PrimTexfamilySite02F2EBF3"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2EE2C"), sv_core::sym!("PrimTexfamilySite02F2EDC7"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2EED0"), sv_core::sym!("PrimTexfamilySite02F2EE6B"), 0),
+        (sv_core::sym!("PrimTexfamilySite02F2F293"), sv_core::sym!("PrimTexfamilySite02F2F230"), 0x0052_0036),
+    ]);
 
     #[test]
     fn immediate_cascade_roots_are_not_excluded_as_g4_keyed() {
         let image = 0x400000;
         assert!(EXISTING_ARM_RETURNS.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(CASCADE_ALIASES.windows(2).all(|pair| pair[0].0 < pair[1].0));
-        for (alias, root, key) in CASCADE_ALIASES {
+        for (alias, root, key) in CASCADE_ALIASES.iter().copied() {
             assert!(root < alias);
             if key != 0x0052_0036 {
                 assert_eq!(return_admitted(image, image + PE + root), key == 0, "alias {alias:08X}");
             }
         }
-        assert!(return_admitted(image, image + PE + 0x041D_9F93)); // CPU-seeded water detail
+        assert!(return_admitted(image, image + PE + sv_core::sym!("PrimTexfamilySite041D9F93"))); // CPU-seeded water detail
         assert!(!return_admitted(image, image + PE + 0x08F6_A000)); // foreign thunk return
     }
 }
@@ -2290,33 +2300,34 @@ mod w2_08_tests {
 
     // (alias return, backing/attachment producer return, alias publication offset).
     // These are provenance assertions, not a return allow-list for 01BC9780.
-    const WATER_VIEWS: &[(u32, u32, usize)] = &[
-        (0x0615_4A71, 0x0615_49F1, 0x160), // immediate
-        (0x0615_4B7B, 0x0615_4AFB, 0x168), // immediate
-        (0x0615_4C44, 0x0615_4BD9, 0x150), // keyed, List10
-        (0x0615_4D05, 0x0615_4C9A, 0x158), // keyed, List10
-        (0x0615_4E88, 0x0615_4E1D, 0x170), // keyed, List10
-        (0x0615_5173, 0x0615_50F3, 0x178), // immediate
-        (0x0615_5286, 0x0615_5206, 0xB198), // immediate
-        (0x0615_53C9, 0x0615_535E, 0x108), // zero key immediate / keyed List10
-        (0x0615_54E8, 0x0615_5467, 0x110), // immediate
-        (0x0615_57BA, 0x0615_5756, 0x138), // keyed, List10, indexed publication
-        (0x0615_5848, 0x0615_56DB, 0x2D210), // immediate
-        (0x0615_5954, 0x0615_58D3, 0x2D218), // immediate
-        (0x0615_5A60, 0x0615_59DF, 0x2D220), // immediate
-        (0x0615_5B28, 0x0615_5ABC, 0x2D228), // keyed, List10
-        (0x0615_5BE0, 0x0615_5B74, 0x2D230), // keyed, List10
-        (0x0615_5EF8, 0x0615_5E71, 0x180), // immediate
-        (0x0615_5FBA, 0x0615_5F4E, 0x188), // keyed, List10
-        (0x0615_610E, 0x0615_60A2, 0xF0), // keyed, List10
-    ];
+    static WATER_VIEWS: std::sync::LazyLock<Vec<(u32, u32, usize)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite06154A71") as u32, (sv_core::sym!("PrimTexfamilySite061549F1") as u32), 0x160), // immediate
+        (sv_core::sym!("PrimTexfamilySite06154B7B") as u32, (sv_core::sym!("PrimTexfamilySite06154AFB") as u32), 0x168), // immediate
+        (sv_core::sym!("PrimTexfamilySite06154C44") as u32, (sv_core::sym!("PrimTexfamilySite06154BD9") as u32), 0x150), // keyed, List10
+        (sv_core::sym!("PrimTexfamilySite06154D05") as u32, (sv_core::sym!("PrimTexfamilySite06154C9A") as u32), 0x158), // keyed, List10
+        (sv_core::sym!("PrimTexfamilySite06154E88") as u32, (sv_core::sym!("PrimTexfamilySite06154E1D") as u32), 0x170), // keyed, List10
+        (sv_core::sym!("PrimTexfamilySite06155173") as u32, (sv_core::sym!("PrimTexfamilySite061550F3") as u32), 0x178), // immediate
+        (sv_core::sym!("PrimTexfamilySite06155286") as u32, (sv_core::sym!("PrimTexfamilySite06155206") as u32), 0xB198), // immediate
+        (sv_core::sym!("PrimTexfamilySite061553C9") as u32, (sv_core::sym!("PrimTexfamilySite0615535E") as u32), 0x108), // zero key immediate / keyed List10
+        (sv_core::sym!("PrimTexfamilySite061554E8") as u32, (sv_core::sym!("PrimTexfamilySite06155467") as u32), 0x110), // immediate
+        (sv_core::sym!("PrimTexfamilySite061557BA") as u32, (sv_core::sym!("PrimTexfamilySite06155756") as u32), 0x138), // keyed, List10, indexed publication
+        (sv_core::sym!("PrimTexfamilySite06155848") as u32, (sv_core::sym!("PrimTexfamilySite061556DB") as u32), 0x2D210), // immediate
+        (sv_core::sym!("PrimTexfamilySite06155954") as u32, (sv_core::sym!("PrimTexfamilySite061558D3") as u32), 0x2D218), // immediate
+        (sv_core::sym!("PrimTexfamilySite06155A60") as u32, (sv_core::sym!("PrimTexfamilySite061559DF") as u32), 0x2D220), // immediate
+        (sv_core::sym!("PrimTexfamilySite06155B28") as u32, (sv_core::sym!("PrimTexfamilySite06155ABC") as u32), 0x2D228), // keyed, List10
+        (sv_core::sym!("PrimTexfamilySite06155BE0") as u32, (sv_core::sym!("PrimTexfamilySite06155B74") as u32), 0x2D230), // keyed, List10
+        (sv_core::sym!("PrimTexfamilySite06155EF8") as u32, (sv_core::sym!("PrimTexfamilySite06155E71") as u32), 0x180), // immediate
+        (sv_core::sym!("PrimTexfamilySite06155FBA") as u32, (sv_core::sym!("PrimTexfamilySite06155F4E") as u32), 0x188), // keyed, List10
+        (sv_core::sym!("PrimTexfamilySite0615610E") as u32, (sv_core::sym!("PrimTexfamilySite061560A2") as u32), 0xF0), // keyed, List10
+    ]);
 
     #[test]
     fn water_view_census_keeps_distinct_backings_and_publications() {
         let mut alias_returns = std::collections::BTreeSet::new();
         let mut backing_returns = std::collections::BTreeSet::new();
         let mut publications = std::collections::BTreeSet::new();
-        for &(alias, backing, cell) in WATER_VIEWS {
+        for &(alias, backing, cell) in WATER_VIEWS.iter() {
             assert!(alias_returns.insert(alias));
             assert!(backing_returns.insert(backing));
             assert!(publications.insert(cell));
@@ -2330,16 +2341,16 @@ mod w2_08_tests {
         // Sampled G4 depth (+18h plane mode 1/2), and nonzero-key water roots.
         // The native views are materialized by row 252; no per-call arm is needed.
         for ret in [
-            0x0386_99AA, 0x0386_9B2C, // List08 depth/stencil routes
-            0x0615_5756, 0x0615_60A2, // keyed root publication, not alias returns
-            0x0615_49C0, 0x0615_4ACA, 0x0615_50C2, 0x0615_51D5, // standalone backings
-            0x0615_5436, 0x0615_56AA, 0x0615_58A2, 0x0615_59AE, 0x0615_5E40,
+            sv_core::sym!("PrimTexfamilySite038699AA"), sv_core::sym!("PrimTexfamilySite03869B2C"), // List08 depth/stencil routes
+            sv_core::sym!("PrimTexfamilySite06155756"), sv_core::sym!("PrimTexfamilySite061560A2"), // keyed root publication, not alias returns
+            sv_core::sym!("PrimTexfamilySite061549C0"), sv_core::sym!("PrimTexfamilySite06154ACA"), sv_core::sym!("PrimTexfamilySite061550C2"), sv_core::sym!("PrimTexfamilySite061551D5"), // standalone backings
+            sv_core::sym!("PrimTexfamilySite06155436"), sv_core::sym!("PrimTexfamilySite061556AA"), sv_core::sym!("PrimTexfamilySite061558A2"), sv_core::sym!("PrimTexfamilySite061559AE"), sv_core::sym!("PrimTexfamilySite06155E40"),
         ] {
             assert!(return_admitted(0, PE + ret), "w2-08 return {ret:08X}");
         }
         // The key bridge uses the same filter as the texfamily entry; check
         // that it still excludes an unrelated pre-existing G4 Image arm.
-        assert!(!return_admitted(0, PE + 0x0386_9A0B));
+        assert!(!return_admitted(0, PE + sv_core::sym!("PrimTexfamilySite03869A0B")));
     }
 }
 
@@ -2373,30 +2384,31 @@ mod w2_08_tests {
 // below it are unreachable from this caller.
 /// (ELF return word, hooked sink, served by).
 #[cfg_attr(not(test), allow(dead_code))]
-const S62AMB_SERVED: &[(u32, u32, &str)] = &[
-    (0x01BC4F27, 0x01BC6540, "texfamily root_record (ambient array target 0D0B54E8)"),
-    (0x01BC4F7A, 0x01BC6540, "texfamily root_record (ambient array target 0D0B54F0)"),
-    (0x01BC5125, 0x01BCBCD0, "texfamily empty image (ambient half-res array 0D0B54F8)"),
-    (0x01BC5189, 0x01BC6540, "texfamily root_record (ambient 5-mip target 0D0B5500)"),
-    (0x01BC51C5, 0x01BC6540, "keyedtarget root_publish_bridge (transient 0D0B5508, key 0x270025)"),
-    (0x01BC5203, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5530)"),
-    (0x01BC5244, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5548)"),
-    (0x01BC5289, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5550)"),
-    (0x01BC52CE, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5558)"),
-    (0x01BC5313, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5560)"),
-    (0x01BC5358, 0x01BC9780, "textureview -> texture_view_of_native (0D0B5568)"),
-    (0x01BC539D, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5570)"),
-    (0x01BC53E2, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5578)"),
-    (0x01BC5427, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5580)"),
-    (0x01BC546C, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5588)"),
-    (0x01BC54B1, 0x01BC9780, "transient queue 0E3D1F10 -> row-252 placement (0D0B5590)"),
-    (0x01BC54F6, 0x01BCA490, "texfamily sampled_view (0D0B5598)"),
-    (0x01BC553C, 0x01BCA490, "transient queue 0E3D1F08 -> row-252 placement (0D0B55A0)"),
-    (0x01BC9762, 0x01BC9780, "01BC9700 default alias of a native root -> texture_view_of_native"),
-    (0x01BCA79D, 0x01BCA490, "queue-arm insert 0E3D1F08 (fresh record) -> row-252 placement"),
-    (0x01BCAB37, 0x01BCA490, "queue-arm insert 0E3D1F08 (reused record) -> row-252 placement"),
-    (0x02750551, 0x01BCBCD0, "texfamily cpu_seed 4x4 fmt 1C, 64 bytes (SnowTracks fallback)"),
-];
+static S62AMB_SERVED: std::sync::LazyLock<Vec<(u32, u32, &str)>> =
+    std::sync::LazyLock::new(|| vec![
+    (sv_core::sym!("PrimTexfamilySite01BC4F27") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), "texfamily root_record (ambient array target 0D0B54E8)"),
+    (sv_core::sym!("PrimTexfamilySite01BC4F7A") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), "texfamily root_record (ambient array target 0D0B54F0)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5125") as u32, (sv_core::sym!("CreateRetailTextureBacking") as u32), "texfamily empty image (ambient half-res array 0D0B54F8)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5189") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), "texfamily root_record (ambient 5-mip target 0D0B5500)"),
+    (sv_core::sym!("PrimTexfamilySite01BC51C5") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), "keyedtarget root_publish_bridge (transient 0D0B5508, key 0x270025)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5203") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "textureview -> texture_view_of_native (0D0B5530)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5244") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "textureview -> texture_view_of_native (0D0B5548)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5289") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "textureview -> texture_view_of_native (0D0B5550)"),
+    (sv_core::sym!("PrimTexfamilySite01BC52CE") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "textureview -> texture_view_of_native (0D0B5558)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5313") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "textureview -> texture_view_of_native (0D0B5560)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5358") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "textureview -> texture_view_of_native (0D0B5568)"),
+    (sv_core::sym!("PrimTexfamilySite01BC539D") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "transient queue 0E3D1F10 -> row-252 placement (0D0B5570)"),
+    (sv_core::sym!("PrimTexfamilySite01BC53E2") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "transient queue 0E3D1F10 -> row-252 placement (0D0B5578)"),
+    (sv_core::sym!("PrimTexfamilySite01BC5427") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "transient queue 0E3D1F10 -> row-252 placement (0D0B5580)"),
+    (sv_core::sym!("PrimTexfamilySite01BC546C") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "transient queue 0E3D1F10 -> row-252 placement (0D0B5588)"),
+    (sv_core::sym!("PrimTexfamilySite01BC54B1") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "transient queue 0E3D1F10 -> row-252 placement (0D0B5590)"),
+    (sv_core::sym!("PrimTexfamilySite01BC54F6") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), "texfamily sampled_view (0D0B5598)"),
+    (sv_core::sym!("PrimTexfamilySite01BC553C") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), "transient queue 0E3D1F08 -> row-252 placement (0D0B55A0)"),
+    (sv_core::sym!("PrimTexfamilySite01BC9762") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), "01BC9700 default alias of a native root -> texture_view_of_native"),
+    (sv_core::sym!("PrimTexfamilySite01BCA79D") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), "queue-arm insert 0E3D1F08 (fresh record) -> row-252 placement"),
+    (sv_core::sym!("PrimTexfamilySite01BCAB37") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), "queue-arm insert 0E3D1F08 (reused record) -> row-252 placement"),
+    (sv_core::sym!("PrimTexfamilySite02750551") as u32, (sv_core::sym!("CreateRetailTextureBacking") as u32), "texfamily cpu_seed 4x4 fmt 1C, 64 bytes (SnowTracks fallback)"),
+]);
 
 #[cfg(test)]
 mod s62amb_tests {
@@ -2408,15 +2420,15 @@ mod s62amb_tests {
         // which reuses `return_admitted`) must keep admitting these callers. 01BC9780 is gated by
         // backing ownership, not by return word.
         let mut seen = std::collections::BTreeSet::new();
-        for &(ret, sink, _) in S62AMB_SERVED {
+        for &(ret, sink, _) in S62AMB_SERVED.iter() {
             assert!(seen.insert(ret), "duplicate s62amb return {ret:08X}");
             assert!((ret as usize) < 0x08F6_A000);
             match sink {
-                0x01BC6540 | 0x01BCBCD0 | 0x01BCA490 => assert!(
+                s if [(sv_core::sym!("CreateRetailColorTargetBacking") as u32), (sv_core::sym!("CreateRetailTextureBacking") as u32), (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32)].contains(&s) => assert!(
                     EXISTING_ARM_RETURNS.binary_search(&ret).is_err(),
                     "{ret:08X} is listed as an existing arm"
                 ),
-                0x01BC9780 => {}
+                s if s == (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32) => {}
                 _ => panic!("unexpected s62amb sink {sink:08X}"),
             }
         }
@@ -2454,7 +2466,7 @@ mod s62amb_tests {
 fn is_borrowed_texture_caller(ret: usize) -> bool {
     // 0184DDFE has two cfg setup paths. Both carry a borrowed owner span
     // (0184DB70 common storage and 0184DD7D handle-backed storage).
-    matches!(ret, 0x0184DE03 | 0x03005995 | 0x03FB04DF | 0x081A249D | 0x08D4E9FD)
+    [sv_core::sym!("PrimTexfamilyFrameTextureReturn"), sv_core::sym!("PrimTexfamilySite03005995"), sv_core::sym!("PrimTexfamilySite03FB04DF"), sv_core::sym!("PrimTexfamilySite081A249D"), sv_core::sym!("PrimTexfamilySite08D4E9FD")].contains(&ret)
 }
 
 /// Return word of `0184DDFE call 01BCBCD0` in the regular-frame texture owner `0184DAF0`. Both of
@@ -2512,14 +2524,14 @@ mod borrowed_texture_tests {
 
     #[test]
     fn producer_contract_does_not_depend_on_the_pointer_or_on_an_adjacent_site() {
-        for ret in [0x0184DE03, 0x03005995, 0x03FB04DF, 0x081A249D, 0x08D4E9FD] {
+        for ret in [sv_core::sym!("PrimTexfamilyFrameTextureReturn"), sv_core::sym!("PrimTexfamilySite03005995"), sv_core::sym!("PrimTexfamilySite03FB04DF"), sv_core::sym!("PrimTexfamilySite081A249D"), sv_core::sym!("PrimTexfamilySite08D4E9FD")] {
             assert!(is_borrowed_texture_caller(ret));
             assert!(!is_borrowed_texture_caller(ret - 5));
             assert!(!is_borrowed_texture_caller(ret + 1));
         }
         assert!(!is_borrowed_texture_caller((*CURVE_TABLE_RETURN)));
         // Direct slab reconfigure enters 01BCC4E0 without passing this hook.
-        assert!(!is_borrowed_texture_caller(0x03006263));
+        assert!(!is_borrowed_texture_caller(sv_core::sym!("PrimTexfamilySite03006263")));
         assert_eq!(borrowed_texture_status(false), STOCK);
         assert_eq!(borrowed_texture_status(true), REJECT);
     }
@@ -2551,59 +2563,61 @@ mod s589tex_census {
     const SK: u8 = 5;
 
     /// (ELF return word, arm) for all 162 calls of 064149E0 into 01BC6540/01BC9780/01BCA490.
-    const ROWS: &[(u32, u8)] = &[
-        (0x0641_4D9C, R0), (0x0641_4DFF, V0), (0x0641_4E62, R0), (0x0641_4EC5, V0), (0x0641_4F28, R0), (0x0641_4F8B, V0),
-        (0x0641_4FEE, R0), (0x0641_5051, V0), (0x0641_50B7, RK), (0x0641_511A, VK), (0x0641_5180, RK), (0x0641_51E3, VK),
-        (0x0641_5249, RK), (0x0641_52AC, VK), (0x0641_5312, RK), (0x0641_5375, VK), (0x0641_53DB, RK), (0x0641_543E, VK),
-        (0x0641_55DC, RK), (0x0641_563F, VK), (0x0641_56A2, RK), (0x0641_5705, VK), (0x0641_5775, RK), (0x0641_57D8, VK),
-        (0x0641_5A03, RK), (0x0641_5A78, VK), (0x0641_5AC0, SK), (0x0641_5C8C, RK), (0x0641_5D02, VK), (0x0641_5D4F, SK),
-        (0x0641_5F08, RK), (0x0641_5F72, VK), (0x0641_5FB3, SK), (0x0641_6038, RK), (0x0641_609B, VK), (0x0641_620C, RK),
-        (0x0641_6270, VK), (0x0641_62CF, RK), (0x0641_6333, VK), (0x0641_6392, RK), (0x0641_63F5, VK), (0x0641_6463, R0),
-        (0x0641_64C6, V0), (0x0641_66B4, R0), (0x0641_6722, V0), (0x0641_6774, S0), (0x0641_67E2, R0), (0x0641_684A, V0),
-        (0x0641_68BF, R0), (0x0641_692D, V0), (0x0641_697F, S0), (0x0641_69ED, R0), (0x0641_6A55, V0), (0x0641_6AC7, R0),
-        (0x0641_6B27, V0), (0x0641_6C03, R0), (0x0641_6C74, V0), (0x0641_6CDB, R0), (0x0641_6D3E, V0), (0x0641_6D8B, S0),
-        (0x0641_6DEE, RK), (0x0641_6E51, VK), (0x0641_6EBB, RK), (0x0641_6F1E, VK), (0x0641_6F81, RK), (0x0641_6FE4, VK),
-        (0x0641_71B9, VK), (0x0641_7219, RK), (0x0641_727D, VK), (0x0641_735E, VK), (0x0641_73BE, RK), (0x0641_7422, VK),
-        (0x0641_7482, RK), (0x0641_74E6, VK), (0x0641_7546, RK), (0x0641_75AA, VK), (0x0641_7694, VK), (0x0641_76F4, RK),
-        (0x0641_7758, VK), (0x0641_77FB, R0), (0x0641_7833, R0), (0x0641_7884, V0), (0x0641_78AF, S0), (0x0641_78E1, V0),
-        (0x0641_790C, S0), (0x0641_7965, RK), (0x0641_79C9, VK), (0x0641_7A54, RK), (0x0641_7AB8, VK), (0x0641_7B1B, RK),
-        (0x0641_7B7E, VK), (0x0641_7BE1, RK), (0x0641_7C44, VK), (0x0641_7CA7, RK), (0x0641_7D0A, VK), (0x0641_7D6D, RK),
-        (0x0641_7DD0, VK), (0x0641_7E33, RK), (0x0641_7E96, VK), (0x0641_7EFC, RK), (0x0641_7F5F, VK), (0x0641_8260, RK),
-        (0x0641_82CA, VK), (0x0641_832A, RK), (0x0641_838D, VK), (0x0641_83ED, RK), (0x0641_8450, VK), (0x0641_84B0, RK),
-        (0x0641_8513, VK), (0x0641_8570, RK), (0x0641_85D3, VK), (0x0641_8641, R0), (0x0641_86AB, V0), (0x0641_86F0, S0),
-        (0x0641_8753, R0), (0x0641_87B6, V0), (0x0641_8816, R0), (0x0641_8880, V0), (0x0641_88C5, S0), (0x0641_8928, R0),
-        (0x0641_898B, V0), (0x0641_89EE, RK), (0x0641_8A58, VK), (0x0641_8A99, SK), (0x0641_8B07, R0), (0x0641_8B6A, V0),
-        (0x0641_8BD3, RK), (0x0641_8C3D, VK), (0x0641_8C7F, SK), (0x0641_8CE5, RK), (0x0641_8D48, VK), (0x0641_8DA8, R0),
-        (0x0641_8E19, V0), (0x0641_8E5E, S0), (0x0641_8EA5, S0), (0x0641_8F0F, R0), (0x0641_8F79, V0), (0x0641_8FBC, S0),
-        (0x0641_9025, RK), (0x0641_908F, VK), (0x0641_90D0, SK), (0x0641_9136, RK), (0x0641_9199, VK), (0x0641_91F8, R0),
-        (0x0641_9241, V0), (0x0641_9294, R0), (0x0641_92F7, V0), (0x0641_936B, R0), (0x0641_93C2, R0), (0x0641_9425, V0),
-        (0x0641_9498, RK), (0x0641_94FB, VK), (0x0641_9549, V0), (0x0641_9577, S0), (0x0641_95BD, V0), (0x0641_95E7, S0),
-        (0x0641_962D, V0), (0x0641_9657, S0), (0x0641_969D, V0), (0x0641_96C7, S0), (0x0641_970D, V0), (0x0641_9738, S0),
-    ];
+    static ROWS: std::sync::LazyLock<Vec<(u32, u8)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite06414D9C") as u32, R0), (sv_core::sym!("PrimTexfamilySite06414DFF") as u32, V0), (sv_core::sym!("PrimTexfamilySite06414E62") as u32, R0), (sv_core::sym!("PrimTexfamilySite06414EC5") as u32, V0), (sv_core::sym!("PrimTexfamilySite06414F28") as u32, R0), (sv_core::sym!("PrimTexfamilySite06414F8B") as u32, V0),
+        (sv_core::sym!("PrimTexfamilySite06414FEE") as u32, R0), (sv_core::sym!("PrimTexfamilySite06415051") as u32, V0), (sv_core::sym!("PrimTexfamilySite064150B7") as u32, RK), (sv_core::sym!("PrimTexfamilySite0641511A") as u32, VK), (sv_core::sym!("PrimTexfamilySite06415180") as u32, RK), (sv_core::sym!("PrimTexfamilySite064151E3") as u32, VK),
+        (sv_core::sym!("PrimTexfamilySite06415249") as u32, RK), (sv_core::sym!("PrimTexfamilySite064152AC") as u32, VK), (sv_core::sym!("PrimTexfamilySite06415312") as u32, RK), (sv_core::sym!("PrimTexfamilySite06415375") as u32, VK), (sv_core::sym!("PrimTexfamilySite064153DB") as u32, RK), (sv_core::sym!("PrimTexfamilySite0641543E") as u32, VK),
+        (sv_core::sym!("PrimTexfamilySite064155DC") as u32, RK), (sv_core::sym!("PrimTexfamilySite0641563F") as u32, VK), (sv_core::sym!("PrimTexfamilySite064156A2") as u32, RK), (sv_core::sym!("PrimTexfamilySite06415705") as u32, VK), (sv_core::sym!("PrimTexfamilySite06415775") as u32, RK), (sv_core::sym!("PrimTexfamilySite064157D8") as u32, VK),
+        (sv_core::sym!("PrimTexfamilySite06415A03") as u32, RK), (sv_core::sym!("PrimTexfamilySite06415A78") as u32, VK), (sv_core::sym!("PrimTexfamilySite06415AC0") as u32, SK), (sv_core::sym!("PrimTexfamilySite06415C8C") as u32, RK), (sv_core::sym!("PrimTexfamilySite06415D02") as u32, VK), (sv_core::sym!("PrimTexfamilySite06415D4F") as u32, SK),
+        (sv_core::sym!("PrimTexfamilySite06415F08") as u32, RK), (sv_core::sym!("PrimTexfamilySite06415F72") as u32, VK), (sv_core::sym!("PrimTexfamilySite06415FB3") as u32, SK), (sv_core::sym!("PrimTexfamilySite06416038") as u32, RK), (sv_core::sym!("PrimTexfamilySite0641609B") as u32, VK), (sv_core::sym!("PrimTexfamilySite0641620C") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite06416270") as u32, VK), (sv_core::sym!("PrimTexfamilySite064162CF") as u32, RK), (sv_core::sym!("PrimTexfamilySite06416333") as u32, VK), (sv_core::sym!("PrimTexfamilySite06416392") as u32, RK), (sv_core::sym!("PrimTexfamilySite064163F5") as u32, VK), (sv_core::sym!("PrimTexfamilySite06416463") as u32, R0),
+        (sv_core::sym!("PrimTexfamilySite064164C6") as u32, V0), (sv_core::sym!("PrimTexfamilySite064166B4") as u32, R0), (sv_core::sym!("PrimTexfamilySite06416722") as u32, V0), (sv_core::sym!("PrimTexfamilySite06416774") as u32, S0), (sv_core::sym!("PrimTexfamilySite064167E2") as u32, R0), (sv_core::sym!("PrimTexfamilySite0641684A") as u32, V0),
+        (sv_core::sym!("PrimTexfamilySite064168BF") as u32, R0), (sv_core::sym!("PrimTexfamilySite0641692D") as u32, V0), (sv_core::sym!("PrimTexfamilySite0641697F") as u32, S0), (sv_core::sym!("PrimTexfamilySite064169ED") as u32, R0), (sv_core::sym!("PrimTexfamilySite06416A55") as u32, V0), (sv_core::sym!("PrimTexfamilySite06416AC7") as u32, R0),
+        (sv_core::sym!("PrimTexfamilySite06416B27") as u32, V0), (sv_core::sym!("PrimTexfamilySite06416C03") as u32, R0), (sv_core::sym!("PrimTexfamilySite06416C74") as u32, V0), (sv_core::sym!("PrimTexfamilySite06416CDB") as u32, R0), (sv_core::sym!("PrimTexfamilySite06416D3E") as u32, V0), (sv_core::sym!("PrimTexfamilySite06416D8B") as u32, S0),
+        (sv_core::sym!("PrimTexfamilySite06416DEE") as u32, RK), (sv_core::sym!("PrimTexfamilySite06416E51") as u32, VK), (sv_core::sym!("PrimTexfamilySite06416EBB") as u32, RK), (sv_core::sym!("PrimTexfamilySite06416F1E") as u32, VK), (sv_core::sym!("PrimTexfamilySite06416F81") as u32, RK), (sv_core::sym!("PrimTexfamilySite06416FE4") as u32, VK),
+        (sv_core::sym!("PrimTexfamilySite064171B9") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417219") as u32, RK), (sv_core::sym!("PrimTexfamilySite0641727D") as u32, VK), (sv_core::sym!("PrimTexfamilySite0641735E") as u32, VK), (sv_core::sym!("PrimTexfamilySite064173BE") as u32, RK), (sv_core::sym!("PrimTexfamilySite06417422") as u32, VK),
+        (sv_core::sym!("PrimTexfamilySite06417482") as u32, RK), (sv_core::sym!("PrimTexfamilySite064174E6") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417546") as u32, RK), (sv_core::sym!("PrimTexfamilySite064175AA") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417694") as u32, VK), (sv_core::sym!("PrimTexfamilySite064176F4") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite06417758") as u32, VK), (sv_core::sym!("PrimTexfamilySite064177FB") as u32, R0), (sv_core::sym!("PrimTexfamilySite06417833") as u32, R0), (sv_core::sym!("PrimTexfamilySite06417884") as u32, V0), (sv_core::sym!("PrimTexfamilySite064178AF") as u32, S0), (sv_core::sym!("PrimTexfamilySite064178E1") as u32, V0),
+        (sv_core::sym!("PrimTexfamilySite0641790C") as u32, S0), (sv_core::sym!("PrimTexfamilySite06417965") as u32, RK), (sv_core::sym!("PrimTexfamilySite064179C9") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417A54") as u32, RK), (sv_core::sym!("PrimTexfamilySite06417AB8") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417B1B") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite06417B7E") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417BE1") as u32, RK), (sv_core::sym!("PrimTexfamilySite06417C44") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417CA7") as u32, RK), (sv_core::sym!("PrimTexfamilySite06417D0A") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417D6D") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite06417DD0") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417E33") as u32, RK), (sv_core::sym!("PrimTexfamilySite06417E96") as u32, VK), (sv_core::sym!("PrimTexfamilySite06417EFC") as u32, RK), (sv_core::sym!("PrimTexfamilySite06417F5F") as u32, VK), (sv_core::sym!("PrimTexfamilySite06418260") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite064182CA") as u32, VK), (sv_core::sym!("PrimTexfamilySite0641832A") as u32, RK), (sv_core::sym!("PrimTexfamilySite0641838D") as u32, VK), (sv_core::sym!("PrimTexfamilySite064183ED") as u32, RK), (sv_core::sym!("PrimTexfamilySite06418450") as u32, VK), (sv_core::sym!("PrimTexfamilySite064184B0") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite06418513") as u32, VK), (sv_core::sym!("PrimTexfamilySite06418570") as u32, RK), (sv_core::sym!("PrimTexfamilySite064185D3") as u32, VK), (sv_core::sym!("PrimTexfamilySite06418641") as u32, R0), (sv_core::sym!("PrimTexfamilySite064186AB") as u32, V0), (sv_core::sym!("PrimTexfamilySite064186F0") as u32, S0),
+        (sv_core::sym!("PrimTexfamilySite06418753") as u32, R0), (sv_core::sym!("PrimTexfamilySite064187B6") as u32, V0), (sv_core::sym!("PrimTexfamilySite06418816") as u32, R0), (sv_core::sym!("PrimTexfamilySite06418880") as u32, V0), (sv_core::sym!("PrimTexfamilySite064188C5") as u32, S0), (sv_core::sym!("PrimTexfamilySite06418928") as u32, R0),
+        (sv_core::sym!("PrimTexfamilySite0641898B") as u32, V0), (sv_core::sym!("PrimTexfamilySite064189EE") as u32, RK), (sv_core::sym!("PrimTexfamilySite06418A58") as u32, VK), (sv_core::sym!("PrimTexfamilySite06418A99") as u32, SK), (sv_core::sym!("PrimTexfamilySite06418B07") as u32, R0), (sv_core::sym!("PrimTexfamilySite06418B6A") as u32, V0),
+        (sv_core::sym!("PrimTexfamilySite06418BD3") as u32, RK), (sv_core::sym!("PrimTexfamilySite06418C3D") as u32, VK), (sv_core::sym!("PrimTexfamilySite06418C7F") as u32, SK), (sv_core::sym!("PrimTexfamilySite06418CE5") as u32, RK), (sv_core::sym!("PrimTexfamilySite06418D48") as u32, VK), (sv_core::sym!("PrimTexfamilySite06418DA8") as u32, R0),
+        (sv_core::sym!("PrimTexfamilySite06418E19") as u32, V0), (sv_core::sym!("PrimTexfamilySite06418E5E") as u32, S0), (sv_core::sym!("PrimTexfamilySite06418EA5") as u32, S0), (sv_core::sym!("PrimTexfamilySite06418F0F") as u32, R0), (sv_core::sym!("PrimTexfamilySite06418F79") as u32, V0), (sv_core::sym!("PrimTexfamilySite06418FBC") as u32, S0),
+        (sv_core::sym!("PrimTexfamilySite06419025") as u32, RK), (sv_core::sym!("PrimTexfamilySite0641908F") as u32, VK), (sv_core::sym!("PrimTexfamilySite064190D0") as u32, SK), (sv_core::sym!("PrimTexfamilySite06419136") as u32, RK), (sv_core::sym!("PrimTexfamilySite06419199") as u32, VK), (sv_core::sym!("PrimTexfamilySite064191F8") as u32, R0),
+        (sv_core::sym!("PrimTexfamilySite06419241") as u32, V0), (sv_core::sym!("PrimTexfamilySite06419294") as u32, R0), (sv_core::sym!("PrimTexfamilySite064192F7") as u32, V0), (sv_core::sym!("PrimTexfamilySite0641936B") as u32, R0), (sv_core::sym!("PrimTexfamilySite064193C2") as u32, R0), (sv_core::sym!("PrimTexfamilySite06419425") as u32, V0),
+        (sv_core::sym!("PrimTexfamilySite06419498") as u32, RK), (sv_core::sym!("PrimTexfamilySite064194FB") as u32, VK), (sv_core::sym!("PrimTexfamilySite06419549") as u32, V0), (sv_core::sym!("PrimTexfamilySite06419577") as u32, S0), (sv_core::sym!("PrimTexfamilySite064195BD") as u32, V0), (sv_core::sym!("PrimTexfamilySite064195E7") as u32, S0),
+        (sv_core::sym!("PrimTexfamilySite0641962D") as u32, V0), (sv_core::sym!("PrimTexfamilySite06419657") as u32, S0), (sv_core::sym!("PrimTexfamilySite0641969D") as u32, V0), (sv_core::sym!("PrimTexfamilySite064196C7") as u32, S0), (sv_core::sym!("PrimTexfamilySite0641970D") as u32, V0), (sv_core::sym!("PrimTexfamilySite06419738") as u32, S0),
+    ]);
 
     /// Key-0 root descriptions (return, kind, format, count, mips, f13). Extents are runtime
     /// (config `+0x140/+0x1F8/+0x1FC`, cube edge 32..64, `[rbp-0xA8]/2`); 64x64 stands in.
-    const KEY0_ROOTS: &[(u32, u8, u8, u16, u8, u8)] = &[
-        (0x0641_4D9C, 3, 0x1a, 0x44, 1, 0), (0x0641_4E62, 3, 0x18, 0x44, 1, 0),
-        (0x0641_4F28, 3, 0x1a, 0x44, 1, 0), (0x0641_4FEE, 3, 0x18, 0x44, 1, 0),
-        (0x0641_6463, 3, 0x2a, 0x40, 1, 0), (0x0641_66B4, 1, 0x2a, 1, 1, 0),
-        (0x0641_67E2, 1, 0x18, 1, 1, 0), (0x0641_68BF, 1, 0x2a, 1, 1, 0),
-        (0x0641_69ED, 1, 0x18, 1, 1, 0), (0x0641_6AC7, 1, 0x29, 1, 1, 0),
-        (0x0641_6C03, 1, 0x2a, 1, 1, 0), (0x0641_6CDB, 1, 0x18, 1, 1, 0),
-        (0x0641_77FB, 2, 0x11, 6, 1, 0x10), (0x0641_7833, 2, 0x11, 6, 1, 0x10),
-        (0x0641_8641, 3, 0x2a, 8, 1, 0), (0x0641_8753, 1, 0x23, 1, 1, 0),
-        (0x0641_8816, 3, 0x2a, 8, 1, 0), (0x0641_8928, 1, 0x23, 1, 1, 0),
-        (0x0641_8B07, 1, 0x1a, 1, 1, 0), (0x0641_8DA8, 1, 0x2a, 6, 1, 0),
-        (0x0641_8F0F, 1, 0x18, 6, 1, 0), (0x0641_91F8, 2, 0x1a, 6, 1, 0x10),
-        (0x0641_9294, 1, 0x1a, 1, 1, 0), (0x0641_936B, 1, 0x0a, 1, 5, 0x10),
-        (0x0641_93C2, 1, 0x0a, 1, 1, 0),
-    ];
+    static KEY0_ROOTS: std::sync::LazyLock<Vec<(u32, u8, u8, u16, u8, u8)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite06414D9C") as u32, 3, 0x1a, 0x44, 1, 0), (sv_core::sym!("PrimTexfamilySite06414E62") as u32, 3, 0x18, 0x44, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite06414F28") as u32, 3, 0x1a, 0x44, 1, 0), (sv_core::sym!("PrimTexfamilySite06414FEE") as u32, 3, 0x18, 0x44, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite06416463") as u32, 3, 0x2a, 0x40, 1, 0), (sv_core::sym!("PrimTexfamilySite064166B4") as u32, 1, 0x2a, 1, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite064167E2") as u32, 1, 0x18, 1, 1, 0), (sv_core::sym!("PrimTexfamilySite064168BF") as u32, 1, 0x2a, 1, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite064169ED") as u32, 1, 0x18, 1, 1, 0), (sv_core::sym!("PrimTexfamilySite06416AC7") as u32, 1, 0x29, 1, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite06416C03") as u32, 1, 0x2a, 1, 1, 0), (sv_core::sym!("PrimTexfamilySite06416CDB") as u32, 1, 0x18, 1, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite064177FB") as u32, 2, 0x11, 6, 1, 0x10), (sv_core::sym!("PrimTexfamilySite06417833") as u32, 2, 0x11, 6, 1, 0x10),
+        (sv_core::sym!("PrimTexfamilySite06418641") as u32, 3, 0x2a, 8, 1, 0), (sv_core::sym!("PrimTexfamilySite06418753") as u32, 1, 0x23, 1, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite06418816") as u32, 3, 0x2a, 8, 1, 0), (sv_core::sym!("PrimTexfamilySite06418928") as u32, 1, 0x23, 1, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite06418B07") as u32, 1, 0x1a, 1, 1, 0), (sv_core::sym!("PrimTexfamilySite06418DA8") as u32, 1, 0x2a, 6, 1, 0),
+        (sv_core::sym!("PrimTexfamilySite06418F0F") as u32, 1, 0x18, 6, 1, 0), (sv_core::sym!("PrimTexfamilySite064191F8") as u32, 2, 0x1a, 6, 1, 0x10),
+        (sv_core::sym!("PrimTexfamilySite06419294") as u32, 1, 0x1a, 1, 1, 0), (sv_core::sym!("PrimTexfamilySite0641936B") as u32, 1, 0x0a, 1, 5, 0x10),
+        (sv_core::sym!("PrimTexfamilySite064193C2") as u32, 1, 0x0a, 1, 1, 0),
+    ]);
 
     #[test]
     fn every_row_is_admitted_by_return() {
         assert_eq!(ROWS.len(), 162);
         let mut seen = std::collections::HashSet::new();
-        for &(ret, arm) in ROWS {
+        for &(ret, arm) in ROWS.iter() {
             assert!(seen.insert(ret), "{ret:08X} twice");
             assert!(arm <= SK);
             assert!(return_admitted(0, ret as usize + PE), "{ret:08X} not admitted");
@@ -2617,7 +2631,7 @@ mod s589tex_census {
 
     #[test]
     fn key0_roots_and_their_views_lower() {
-        for &(ret, kind, fmt, cnt, mips, f13) in KEY0_ROOTS {
+        for &(ret, kind, fmt, cnt, mips, f13) in KEY0_ROOTS.iter() {
             let d = Desc { w: 64, h: 64, cnt, kind, fmt, tile: 0xff, samples: 0, mips, f11: 0, f13 };
             assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(fmt), "{ret:08X}");
             assert!(engine_format_to_vk_mapped(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
@@ -2668,51 +2682,54 @@ mod w2_00_census {
     const UR: u8 = 8;
 
     /// (ELF return word, arm) for every texture-family package row of 041FD000.
-    const ROWS: &[(u32, u8)] = &[
-        (0x041F_D336, RK), (0x041F_D3AA, VK), (0x041F_D419, RK), (0x041F_D489, VK), (0x041F_D4F8, RK),
-        (0x041F_D568, VK), (0x041F_D703, RK), (0x041F_D775, VK), (0x041F_D7D8, RK), (0x041F_D84A, VK),
-        (0x041F_D8AD, RK), (0x041F_D91F, VK), (0x041F_D982, RK), (0x041F_D9F2, VK), (0x041F_DD5D, SK),
-        (0x041F_DDCF, VK), (0x041F_DE02, VK), (0x041F_DFA1, RK), (0x041F_E011, VK), (0x041F_E080, RK),
-        (0x041F_E0F0, VK), (0x041F_E15F, RK), (0x041F_E1CF, VK), (0x041F_E248, RK), (0x041F_E2B8, VK),
-        (0x041F_E331, RK), (0x041F_E3A1, VK), (0x041F_E41A, RK), (0x041F_E48A, VK), (0x041F_EA4F, R0),
-        (0x041F_EAB3, V0), (0x041F_EB19, RK), (0x041F_EB7D, VK), (0x041F_EBE0, R0), (0x041F_EC44, V0),
-        (0x041F_ECAA, RK), (0x041F_ED0E, VK), (0x041F_ED74, RK), (0x041F_EDD8, VK), (0x041F_EE43, RK),
-        (0x041F_EEA7, VK), (0x041F_EF12, RK), (0x041F_EF76, VK), (0x041F_F04C, KV), (0x041F_F122, KV),
-        (0x041F_F1FA, KV), (0x041F_F2DA, KV), (0x041F_F42D, RL), (0x041F_F532, KV), (0x041F_F5EB, RL),
-        (0x041F_F72E, KV), (0x041F_F808, R0), (0x041F_F870, V0), (0x041F_F919, RD), (0x041F_F930, RD),
-        (0x041F_FDE0, UR), (0x041F_FFD0, UR),
-    ];
+    static ROWS: std::sync::LazyLock<Vec<(u32, u8)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite041FD336") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FD3AA") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FD419") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FD489") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FD4F8") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite041FD568") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FD703") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FD775") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FD7D8") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FD84A") as u32, VK),
+        (sv_core::sym!("PrimTexfamilySite041FD8AD") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FD91F") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FD982") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FD9F2") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FDD5D") as u32, SK),
+        (sv_core::sym!("PrimTexfamilySite041FDDCF") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FDE02") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FDFA1") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FE011") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FE080") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite041FE0F0") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FE15F") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FE1CF") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FE248") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FE2B8") as u32, VK),
+        (sv_core::sym!("PrimTexfamilySite041FE331") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FE3A1") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FE41A") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FE48A") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FEA4F") as u32, R0),
+        (sv_core::sym!("PrimTexfamilySite041FEAB3") as u32, V0), (sv_core::sym!("PrimTexfamilySite041FEB19") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FEB7D") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FEBE0") as u32, R0), (sv_core::sym!("PrimTexfamilySite041FEC44") as u32, V0),
+        (sv_core::sym!("PrimTexfamilySite041FECAA") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FED0E") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FED74") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FEDD8") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FEE43") as u32, RK),
+        (sv_core::sym!("PrimTexfamilySite041FEEA7") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FEF12") as u32, RK), (sv_core::sym!("PrimTexfamilySite041FEF76") as u32, VK), (sv_core::sym!("PrimTexfamilySite041FF04C") as u32, KV), (sv_core::sym!("PrimTexfamilySite041FF122") as u32, KV),
+        (sv_core::sym!("PrimTexfamilySite041FF1FA") as u32, KV), (sv_core::sym!("PrimTexfamilySite041FF2DA") as u32, KV), (sv_core::sym!("PrimTexfamilySite041FF42D") as u32, RL), (sv_core::sym!("PrimTexfamilySite041FF532") as u32, KV), (sv_core::sym!("PrimTexfamilySite041FF5EB") as u32, RL),
+        (sv_core::sym!("PrimTexfamilySite041FF72E") as u32, KV), (sv_core::sym!("PrimTexfamilySite041FF808") as u32, R0), (sv_core::sym!("PrimTexfamilySite041FF870") as u32, V0), (sv_core::sym!("PrimTexfamilySite041FF919") as u32, RD), (sv_core::sym!("PrimTexfamilySite041FF930") as u32, RD),
+        (sv_core::sym!("PrimTexfamilySite041FFDE0") as u32, UR), (sv_core::sym!("PrimTexfamilySite041FFFD0") as u32, UR),
+    ]);
 
     /// Root descriptions (return, key, dimension byte, format, layers/depth, flags pushed).
     /// Extents are runtime (config `+0x140/+0x1F8/+0x1FC`, optional `[0B3D2150]` callback); 64x64
     /// stands in. Mips 1, samples 0, tile 0xFF, f11/f13 0 at every site.
-    const ROOTS: &[(u32, u32, u8, u8, u16, u16)] = &[
-        (0x041F_D336, 0x0046_0046, 1, 0x3e, 1, 0x88), (0x041F_D419, 0x0096_003e, 1, 0x10, 1, 0x88),
-        (0x041F_D4F8, 0x0096_0046, 1, 0x2a, 1, 0x88), (0x041F_D703, 0x0046_0046, 1, 0x2a, 1, 0x88),
-        (0x041F_D7D8, 0x0046_0046, 1, 0x39, 1, 0x88), (0x041F_D8AD, 0x0046_0046, 1, 0x39, 1, 0x88),
-        (0x041F_D982, 0x0050_0046, 3, 0x2a, 13, 0x88), (0x041F_DFA1, 0x0055_003e, 1, 0x2a, 1, 0x88),
-        (0x041F_E080, 0x0046_0046, 1, 0x3e, 1, 0x88), (0x041F_E15F, 0x004e_004e, 1, 0x3d, 1, 0x88),
-        (0x041F_E248, 0x0055_0046, 1, 0x2a, 1, 0x88), (0x041F_E331, 0x0055_0046, 1, 0x3e, 1, 0x88),
-        (0x041F_E41A, 0x0055_004e, 1, 0x3d, 1, 0x88), (0x041F_EA4F, 0, 1, 0x3e, 1, 0x88),
-        (0x041F_EB19, 0x0050_004f, 1, 0x3e, 1, 0x88), (0x041F_EBE0, 0, 1, 0x3e, 1, 0x88),
-        (0x041F_ECAA, 0x0050_004f, 1, 0x3e, 1, 0x88), (0x041F_ED74, 0x0050_004f, 1, 0x39, 1, 0x88),
-        (0x041F_EE43, 0x0050_004f, 1, 0x2a, 1, 0x188), (0x041F_EF12, 0x0050_004f, 1, 0x3e, 1, 0x188),
-        (0x041F_F808, 0, 1, 0x3e, 1, 0x188),
-    ];
+    static ROOTS: std::sync::LazyLock<Vec<(u32, u32, u8, u8, u16, u16)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite041FD336") as u32, 0x0046_0046, 1, 0x3e, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FD419") as u32, 0x0096_003e, 1, 0x10, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FD4F8") as u32, 0x0096_0046, 1, 0x2a, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FD703") as u32, 0x0046_0046, 1, 0x2a, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FD7D8") as u32, 0x0046_0046, 1, 0x39, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FD8AD") as u32, 0x0046_0046, 1, 0x39, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FD982") as u32, 0x0050_0046, 3, 0x2a, 13, 0x88), (sv_core::sym!("PrimTexfamilySite041FDFA1") as u32, 0x0055_003e, 1, 0x2a, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FE080") as u32, 0x0046_0046, 1, 0x3e, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FE15F") as u32, 0x004e_004e, 1, 0x3d, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FE248") as u32, 0x0055_0046, 1, 0x2a, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FE331") as u32, 0x0055_0046, 1, 0x3e, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FE41A") as u32, 0x0055_004e, 1, 0x3d, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FEA4F") as u32, 0, 1, 0x3e, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FEB19") as u32, 0x0050_004f, 1, 0x3e, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FEBE0") as u32, 0, 1, 0x3e, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FECAA") as u32, 0x0050_004f, 1, 0x3e, 1, 0x88), (sv_core::sym!("PrimTexfamilySite041FED74") as u32, 0x0050_004f, 1, 0x39, 1, 0x88),
+        (sv_core::sym!("PrimTexfamilySite041FEE43") as u32, 0x0050_004f, 1, 0x2a, 1, 0x188), (sv_core::sym!("PrimTexfamilySite041FEF12") as u32, 0x0050_004f, 1, 0x3e, 1, 0x188),
+        (sv_core::sym!("PrimTexfamilySite041FF808") as u32, 0, 1, 0x3e, 1, 0x188),
+    ]);
 
     /// Root factory returns owned by the row-180 scaled-target arm (the UR rows' roots).
-    const SCALED_ROOT_RETURNS: [u32; 2] = [0x041F_FD70, 0x041F_FF60];
+    static SCALED_ROOT_RETURNS: std::sync::LazyLock<[u32; 2]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("Row180ScaledTargetsAnchorsSite20") as u32), (sv_core::sym!("Row180ScaledTargetsAnchorsSite23") as u32)]);
 
     #[test]
     fn rows_are_admitted_except_the_scaled_target_views() {
         assert_eq!(ROWS.len(), 57); // w2-00: 67 package rows = 57 here + 9 raw views (keyedtarget census) + 0420003F (postdrain)
         let mut seen = std::collections::HashSet::new();
-        for &(ret, arm) in ROWS {
+        for &(ret, arm) in ROWS.iter() {
             assert!(seen.insert(ret), "{ret:08X} twice");
             assert!(arm <= UR);
             assert!(return_admitted(0, ret as usize + PE), "{ret:08X} not admitted");
         }
-        for ret in SCALED_ROOT_RETURNS {
+        for ret in SCALED_ROOT_RETURNS.iter().copied() {
             assert!(!return_admitted(0, ret as usize + PE), "{ret:08X} must stay with the scaled-target arm");
         }
         let roots: Vec<u32> = ROWS.iter().filter(|r| matches!(r.1, RK | R0)).map(|r| r.0).collect();
@@ -2787,44 +2804,46 @@ mod w2_07_census {
     const CB: u8 = 3;
 
     /// (site, view return, sink, producer kind, producer return word, [01BC7E10 return for CB]).
-    const ROWS: &[(u32, u32, u32, u8, u32, u32)] = &[
-        (0x0632_6F0A, 0x0632_6F0F, 0x01BC_9780, KT, 0x0632_6E9A, 0),
-        (0x0632_709F, 0x0632_70A4, 0x01BC_9780, RK, 0x0632_702D, 0),
-        (0x0632_71BC, 0x0632_71C1, 0x01BC_9780, RK, 0x0632_714A, 0),
-        (0x0632_72C2, 0x0632_72C7, 0x01BC_9780, RK, 0x0632_7252, 0),
-        (0x0632_73E0, 0x0632_73E5, 0x01BC_9780, KT, 0x0632_7370, 0),
-        (0x0632_750F, 0x0632_7514, 0x01BC_9780, RK, 0x0632_749F, 0),
-        (0x0632_768F, 0x0632_7694, 0x01BC_9780, RK, 0x0632_7623, 0),
-        (0x0632_805C, 0x0632_8061, 0x01BC_9780, RZ, 0x0632_7FF1, 0),
-        (0x0632_8131, 0x0632_8136, 0x01BC_9780, RZ, 0x0632_80C6, 0),
-        (0x0632_8282, 0x0632_8287, 0x01BC_9780, RK, 0x0632_8210, 0),
-        (0x0632_841C, 0x0632_8421, 0x01BC_9780, CB, 0x0632_8394, 0x0632_8356),
-        (0x0632_8498, 0x0632_849D, 0x01BC_A490, CB, 0x0632_8394, 0x0632_8356),
-        (0x0632_8594, 0x0632_8599, 0x01BC_9780, RZ, 0x0632_8523, 0),
-        (0x0632_870C, 0x0632_8711, 0x01BC_9780, CB, 0x0632_868A, 0x0632_864C),
-        (0x0632_87A9, 0x0632_87AE, 0x01BC_A490, CB, 0x0632_868A, 0x0632_864C),
-        (0x0632_88A1, 0x0632_88A6, 0x01BC_9780, RZ, 0x0632_882F, 0),
-        (0x0632_89C3, 0x0632_89C8, 0x01BC_9780, RK, 0x0632_8952, 0),
-        (0x0632_8F37, 0x0632_8F3C, 0x01BC_9780, RK, 0x0632_8ECF, 0),
-        (0x0632_9091, 0x0632_9096, 0x01BC_9780, RK, 0x0632_901B, 0),
-        (0x0632_9165, 0x0632_916A, 0x01BC_9780, RZ, 0x0632_90F9, 0),
-        (0x0632_9239, 0x0632_923E, 0x01BC_9780, RZ, 0x0632_91CD, 0),
-    ];
+    static ROWS: std::sync::LazyLock<Vec<(u32, u32, u32, u8, u32, u32)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite06326F0A") as u32, (sv_core::sym!("PrimTexfamilySite06326F0F") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), KT, (sv_core::sym!("PrimTexfamilySite06326E9A") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite0632709F") as u32, (sv_core::sym!("PrimTexfamilySite063270A4") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite0632702D") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite063271BC") as u32, (sv_core::sym!("PrimTexfamilySite063271C1") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite0632714A") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite063272C2") as u32, (sv_core::sym!("PrimTexfamilySite063272C7") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite06327252") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite063273E0") as u32, (sv_core::sym!("PrimTexfamilySite063273E5") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), KT, (sv_core::sym!("PrimTexfamilySite06327370") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite0632750F") as u32, (sv_core::sym!("PrimTexfamilySite06327514") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite0632749F") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite0632768F") as u32, (sv_core::sym!("PrimTexfamilySite06327694") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite06327623") as u32), 0),
+        (sv_core::sym!("Row180C08ReadersCallsSite2") as u32, (sv_core::sym!("PrimTexfamilySite06328061") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RZ, (sv_core::sym!("PrimTexfamilySite06327FF1") as u32), 0),
+        (sv_core::sym!("Row180C08ReadersCallsSite4") as u32, (sv_core::sym!("PrimTexfamilySite06328136") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RZ, (sv_core::sym!("PrimTexfamilySite063280C6") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite06328282") as u32, (sv_core::sym!("PrimTexfamilySite06328287") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite06328210") as u32), 0),
+        (sv_core::sym!("Row180C08ReadersCallsSite8") as u32, (sv_core::sym!("PrimTexfamilySite06328421") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), CB, (sv_core::sym!("PrimTexfamilySite06328394") as u32), (sv_core::sym!("PrimTexfamilySite06328356") as u32)),
+        (sv_core::sym!("Row180C08ReadersCallsSite9") as u32, (sv_core::sym!("PrimTexfamilySite0632849D") as u32), (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), CB, (sv_core::sym!("PrimTexfamilySite06328394") as u32), (sv_core::sym!("PrimTexfamilySite06328356") as u32)),
+        (sv_core::sym!("PrimTexfamilySite06328594") as u32, (sv_core::sym!("PrimTexfamilySite06328599") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RZ, (sv_core::sym!("PrimTexfamilySite06328523") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite0632870C") as u32, (sv_core::sym!("PrimTexfamilySite06328711") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), CB, (sv_core::sym!("PrimTexfamilySite0632868A") as u32), (sv_core::sym!("PrimTexfamilySite0632864C") as u32)),
+        (sv_core::sym!("PrimTexfamilySite063287A9") as u32, (sv_core::sym!("PrimTexfamilySite063287AE") as u32), (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), CB, (sv_core::sym!("PrimTexfamilySite0632868A") as u32), (sv_core::sym!("PrimTexfamilySite0632864C") as u32)),
+        (sv_core::sym!("PrimTexfamilySite063288A1") as u32, (sv_core::sym!("PrimTexfamilySite063288A6") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RZ, (sv_core::sym!("PrimTexfamilySite0632882F") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite063289C3") as u32, (sv_core::sym!("PrimTexfamilySite063289C8") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite06328952") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite06328F37") as u32, (sv_core::sym!("PrimTexfamilySite06328F3C") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite06328ECF") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite06329091") as u32, (sv_core::sym!("PrimTexfamilySite06329096") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RK, (sv_core::sym!("PrimTexfamilySite0632901B") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite06329165") as u32, (sv_core::sym!("PrimTexfamilySite0632916A") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RZ, (sv_core::sym!("PrimTexfamilySite063290F9") as u32), 0),
+        (sv_core::sym!("PrimTexfamilySite06329239") as u32, (sv_core::sym!("PrimTexfamilySite0632923E") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), RZ, (sv_core::sym!("PrimTexfamilySite063291CD") as u32), 0),
+    ]);
 
     /// Key-0 / CB descriptions (producer return, fmt): `{w, h, 1, kind 1, fmt, tile FF, samples 0,
     /// mips 1, f11 0, f13 0}` from the dword stores `0xFFkk01` at `[rbx+0B6h]` before each call.
     /// Extents are runtime (scaled render size); 64x64 stands in.
-    const KEY0_ROOTS: &[(u32, u8)] = &[
-        (0x0632_7FF1, 0x57), (0x0632_80C6, 0x57), (0x0632_8356, 0x2A), (0x0632_8523, 0x2A),
-        (0x0632_864C, 0x2A), (0x0632_882F, 0x2A), (0x0632_90F9, 0x39), (0x0632_91CD, 0x39),
-    ];
+    static KEY0_ROOTS: std::sync::LazyLock<Vec<(u32, u8)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite06327FF1") as u32, 0x57), (sv_core::sym!("PrimTexfamilySite063280C6") as u32, 0x57), (sv_core::sym!("PrimTexfamilySite06328356") as u32, 0x2A), (sv_core::sym!("PrimTexfamilySite06328523") as u32, 0x2A),
+        (sv_core::sym!("PrimTexfamilySite0632864C") as u32, 0x2A), (sv_core::sym!("PrimTexfamilySite0632882F") as u32, 0x2A), (sv_core::sym!("PrimTexfamilySite063290F9") as u32, 0x39), (sv_core::sym!("PrimTexfamilySite063291CD") as u32, 0x39),
+    ]);
 
     #[test]
     fn w2_07_producers_and_return_gated_views_are_admitted() {
         let image = 0x7_0000_0000usize;
         let at = |ret: u32| image + PE + ret as usize;
         let mut seen = std::collections::BTreeSet::new();
-        for &(site, ret, sink, kind, producer, backing) in ROWS {
+        for &(site, ret, sink, kind, producer, backing) in ROWS.iter() {
             assert!(seen.insert(site) && ret == site + 5, "{site:08X}");
             match kind {
                 // root_record (key 0) and root_publish_bridge (key != 0) both use return_admitted.
@@ -2834,7 +2853,7 @@ mod w2_07_census {
                 KT => {} // keyedtarget TEXTURE_RETURNS / next2 extra (pinned in keyedtarget's w2-07 block)
                 _ => unreachable!(),
             }
-            if sink == 0x01BC_A490 {
+            if sink == (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32) {
                 assert_eq!(kind, CB);
                 assert!(return_admitted(image, at(ret)), "{ret:08X}");
             }
@@ -2847,7 +2866,7 @@ mod w2_07_census {
 
     #[test]
     fn w2_07_key0_backings_and_their_views_lower() {
-        for &(ret, fmt) in KEY0_ROOTS {
+        for &(ret, fmt) in KEY0_ROOTS.iter() {
             let d = Desc { w: 64, h: 64, cnt: 1, kind: 1, fmt, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
             assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(fmt), "{ret:08X}");
             assert!(engine_format_to_vk_mapped(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
@@ -2862,10 +2881,14 @@ mod w2_07_census {
 /// texture path (`req+0x19 != 1`) traps at `01BCB387` when the free index `[0E3BEC50]` equals
 /// `[0E3BEC44]`; the buffer path (`req+0x19 == 1`) traps at `01BCB390` when `[0E3BECA0]` equals
 /// `[0E3BEC94]` (01BCAE33..01BCAE48, 01BCB234..01BCB240).
-const TEXTURE_POOL_FREE: usize = 0x0E3B_EC50;
-const TEXTURE_POOL_END: usize = 0x0E3B_EC44;
-const BUFFER_POOL_FREE: usize = 0x0E3B_ECA0;
-const BUFFER_POOL_END: usize = 0x0E3B_EC94;
+static TEXTURE_POOL_FREE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_texAliasPoolFreeListHead"));
+static TEXTURE_POOL_END: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyTexturePoolEnd"));
+static BUFFER_POOL_FREE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_LegacyBufferDescriptorPoolFreeIndex"));
+static BUFFER_POOL_END: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyBufferPoolEnd"));
 /// Return word of `03006321`'s `call 01BCADB0`: the one publication the native view serves.
 static NORMALIZED_INLINE_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PublishNormalizedInlineTextureView"));
@@ -2920,7 +2943,7 @@ unsafe fn backing_decline_reason(image: usize, a: &BackingArgs) -> &'static str 
         if a.flags & 0x60 != 0 && a.clear == 0 {
             return "clear-colour-pointer-null";
         }
-        let table_entry: u32 = rd(g(image, FORMAT_BITS) + 4 * (d.fmt as usize).wrapping_sub(1));
+        let table_entry: u32 = rd(g(image, (*FORMAT_BITS)) + 4 * (d.fmt as usize).wrapping_sub(1));
         if d.fmt == 0 || bytes_per_element(d.fmt, table_entry) == 0 || linear_elements(&d).is_none() {
             return "format-table-or-size";
         }
@@ -3051,7 +3074,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                         let p = a.existing;
                         let prior_ok = resolve_backing(image, p).is_some_and(|bk| {
                             bk.desc.kind == 3 && bk.desc.fmt == read_desc(a.desc).fmt
-                                && p & 7 == 0 && rd::<usize>(p) == g(image, VT_BACKING)
+                                && p & 7 == 0 && rd::<usize>(p) == g(image, (*VT_BACKING))
                                 && rd::<usize>(p + 24) == 0 && rd::<usize>(p + 48) == 0
                                 && rd::<usize>(p + 40) == p + 96
                                 && with_bank(image, |b| b.records.get(&(p + 96))
@@ -3076,7 +3099,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     if a.existing != 0 {
                         retire_backing(image, a.existing);
                         let free: unsafe extern "sysv64" fn(usize) =
-                            std::mem::transmute(g(image, 0x003A_4CA0));
+                            std::mem::transmute(g(image, sv_core::sym!("DeferredGraphRecordsDeferredGraphRecordsAnchor6")));
                         free(a.existing);
                     }
                     rax(0);
@@ -3200,9 +3223,9 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     }
                     let buffer = rd::<u8>(req + 0x19) == 1;
                     let (pool, free, end) = if buffer {
-                        ("buffer pool 0E3BEC80 (INT 41 at 01BCB390)", BUFFER_POOL_FREE, BUFFER_POOL_END)
+                        ("buffer pool 0E3BEC80 (INT 41 at 01BCB390)", (*BUFFER_POOL_FREE), (*BUFFER_POOL_END))
                     } else {
-                        ("texture pool 0E3BEC30 (INT 41 at 01BCB387)", TEXTURE_POOL_FREE, TEXTURE_POOL_END)
+                        ("texture pool 0E3BEC30 (INT 41 at 01BCB387)", (*TEXTURE_POOL_FREE), (*TEXTURE_POOL_END))
                     };
                     let (free, end) = (rd::<u32>(g(image, free)), rd::<u32>(g(image, end)));
                     if free == end {
@@ -3236,14 +3259,14 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
             WHICH_STATE_BLOCK => {
                 let (b, mips, slices, flags) = (arg(frame, F_RDI) as usize, arg(frame, F_RSI) as u32, arg(frame, F_RDX) as u32, arg(frame, F_RCX) as u8);
                 // Admitted only while the unported device init has not published the id freelist.
-                if b == 0 || rd::<u64>(g(image, REGISTRY_FREELIST)) != 0 {
+                if b == 0 || rd::<u64>(g(image, (*REGISTRY_FREELIST))) != 0 {
                     if sv_frame::startup_witness_trace::enabled() {
                         // r26-s11: the 0E3B51E0 freelist gate. Value and receiver at the first stock replay per caller.
                         let ret = sv_frame::startup_witness_trace::elf_va(image, arg(frame, F_STACK - 1) as usize);
                         if sv_frame::startup_witness_trace::first("texfamily_state_gate", u64::from(ret)) {
                             sv_frame::startup_witness_trace::emit("g7", ret, "texfamily_state_block_gate", format_args!(
                                 "ret={ret:08X} receiver={b:#x} freelist_0E3B51E0={:#x} mips={mips} slices={slices} flags={flags:#x}",
-                                rd::<u64>(g(image, REGISTRY_FREELIST))));
+                                rd::<u64>(g(image, (*REGISTRY_FREELIST)))));
                         }
                     }
                     return Ok(STOCK);
@@ -3289,7 +3312,7 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(image: usize, frame: *m
                         WHICH_SAMPLED_VIEW | WHICH_DEPTH_VIEW | WHICH_AUX_COLOR_VIEW => format!(
                             " backing_native={}",
                             resolve_backing(image, unsafe { arg(frame, F_RDI) } as usize).is_some() as u8),
-                        WHICH_STATE_BLOCK => format!(" freelist={:#x}", unsafe { rd::<u64>(g(image, REGISTRY_FREELIST)) }),
+                        WHICH_STATE_BLOCK => format!(" freelist={:#x}", unsafe { rd::<u64>(g(image, (*REGISTRY_FREELIST))) }),
                         _ => String::new(),
                     };
                     sv_frame::startup_witness_trace::emit("g9", ret, "texfamily_stock_return", format_args!(
@@ -3389,26 +3412,27 @@ mod w2_15_census {
     use super::*;
 
     /// (ELF return word, hooked sink). 01BC9780 rows are gated by backing provenance, the rest by return.
-    const ROWS: &[(u32, u32)] = &[
-        (0x062C_8198, 0x01BC_6540), (0x062C_81FC, 0x01BC_9780),
-        (0x062C_8242, 0x01BC_6540), (0x062C_82A6, 0x01BC_9780),
-        (0x0643_E189, 0x01BC_BCD0), (0x0643_E1C0, 0x01BC_BCD0),
-        (0x0386_A788, 0x01BC_7E10), (0x0386_A7B9, 0x01BC_71C0), (0x0386_E55E, 0x01BC_9780),
-    ];
+    static ROWS: std::sync::LazyLock<Vec<(u32, u32)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite062C8198") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32)), (sv_core::sym!("PrimTexfamilySite062C81FC") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32)),
+        (sv_core::sym!("PrimTexfamilySite062C8242") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32)), (sv_core::sym!("PrimTexfamilySite062C82A6") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32)),
+        (sv_core::sym!("PrimTexfamilySite0643E189") as u32, (sv_core::sym!("CreateRetailTextureBacking") as u32)), (sv_core::sym!("PrimTexfamilySite0643E1C0") as u32, (sv_core::sym!("CreateRetailTextureBacking") as u32)),
+        (sv_core::sym!("PrimTexfamilyStandaloneBackingReturn") as u32, (sv_core::sym!("CreateColorTargetBacking") as u32)), (sv_core::sym!("PrimTexfamilyStandaloneAuxReturn") as u32, (sv_core::sym!("BuildAuxiliaryColorTargetView") as u32)), (sv_core::sym!("PrimTexfamilySite0386E55E") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32)),
+    ]);
 
     #[test]
     fn w2_15_rows_reach_the_generic_arms() {
         let image = 0x7_0000_0000usize;
         let mut seen = std::collections::BTreeSet::new();
-        for &(ret, sink) in ROWS {
+        for &(ret, sink) in ROWS.iter() {
             assert!(seen.insert(ret), "duplicate w2-15 return {ret:#010x}");
             assert!(!is_borrowed_texture_caller(ret as usize));
             match sink {
-                0x01BC_6540 | 0x01BC_BCD0 | 0x01BC_7E10 | 0x01BC_71C0 => assert!(
+                s if [(sv_core::sym!("CreateRetailColorTargetBacking") as u32), (sv_core::sym!("CreateRetailTextureBacking") as u32), (sv_core::sym!("CreateColorTargetBacking") as u32), (sv_core::sym!("BuildAuxiliaryColorTargetView") as u32)].contains(&s) => assert!(
                     return_admitted(image, image + PE + ret as usize),
                     "w2-15 return {ret:#010x} is not admitted"
                 ),
-                0x01BC_9780 => {}
+                s if s == (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32) => {}
                 _ => panic!("unexpected w2-15 sink {sink:#010x}"),
             }
         }
@@ -3470,38 +3494,39 @@ mod s569_row189_03c56960 {
     }
 
     /// (ELF return word, sink, arm).
-    const S569_RETURNS: &[(u32, u32, Arm)] = &[
-        (0x081D_814C, 0x01BC_6540, Arm::ImmediateRoot),
-        (0x081D_81BB, 0x01BC_9780, Arm::NativeTextureView),
-        (0x00C9_5834, 0x002F_2630, Arm::RetireCut),
-        (0x01BC_56C0, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_573C, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_57F5, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_584F, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_5981, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_5A02, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_5A83, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_5B04, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_5B85, 0x01BC_6540, Arm::KeyedRoot),
-        (0x01BC_579C, 0x01BC_A490, Arm::DeferredSampledView),
-        (0x01BC_58B8, 0x01BC_A490, Arm::DeferredSampledView),
-        (0x01BC_58DF, 0x01BC_A490, Arm::DeferredSampledView),
-        (0x01BC_5BCE, 0x01BC_A490, Arm::DeferredSampledView),
-        (0x01BC_5BF5, 0x01BC_A490, Arm::DeferredSampledView),
-        (0x01BC_5C1C, 0x01BC_A490, Arm::DeferredSampledView),
-        (0x01BC_5C43, 0x01BC_A490, Arm::DeferredSampledView),
-        (0x01BC_5C6A, 0x01BC_A490, Arm::DeferredSampledView),
-    ];
+    static S569_RETURNS: std::sync::LazyLock<Vec<(u32, u32, Arm)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite081D814C") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::ImmediateRoot),
+        (sv_core::sym!("PrimTexfamilySite081D81BB") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), Arm::NativeTextureView),
+        (sv_core::sym!("PrimTexfamilySite00C95834") as u32, (sv_core::sym!("PrimTexfamilyRetiresSite41") as u32), Arm::RetireCut),
+        (sv_core::sym!("PrimTexfamilySite01BC56C0") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC573C") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC57F5") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC584F") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC5981") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC5A02") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC5A83") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC5B04") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC5B85") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot),
+        (sv_core::sym!("PrimTexfamilySite01BC579C") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite01BC58B8") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite01BC58DF") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite01BC5BCE") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite01BC5BF5") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite01BC5C1C") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite01BC5C43") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite01BC5C6A") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::DeferredSampledView),
+    ]);
 
     #[test]
     fn row189_s569_return_gated_callers_reach_the_primitive_owner() {
         let image = 0x7_0000_0000usize;
         let mut seen = std::collections::BTreeSet::new();
-        for &(ret, sink, arm) in S569_RETURNS {
+        for &(ret, sink, arm) in S569_RETURNS.iter() {
             assert!(seen.insert(ret), "duplicate s569 return {ret:#010x}");
             let gated = matches!(arm, Arm::ImmediateRoot | Arm::KeyedRoot | Arm::DeferredSampledView);
             if gated {
-                assert!(sink == 0x01BC_6540 || sink == 0x01BC_A490);
+                assert!(sink == (sv_core::sym!("CreateRetailColorTargetBacking") as u32) || sink == (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32));
                 // Not claimed by an existing per-callsite arm: the primitive owner admits it.
                 assert!(
                     return_admitted(image, image + PE + ret as usize),
@@ -3523,18 +3548,18 @@ mod w2_16_census {
         let image = 0x7_0000_0000usize;
         let admitted = [
             // Light shadow-cache tier returns to the sampled-view primitive.
-            0x01BC_9000, 0x01BC_9042, 0x01BC_907A, 0x01BC_90B2,
-            0x01BC_9581, 0x01BC_95DD, 0x01BC_9639, 0x01BC_968C,
+            sv_core::sym!("PrimTexfamilySite01BC9000"), sv_core::sym!("PrimTexfamilySite01BC9042"), sv_core::sym!("PrimTexfamilySite01BC907A"), sv_core::sym!("PrimTexfamilySite01BC90B2"),
+            sv_core::sym!("PrimTexfamilySite01BC9581"), sv_core::sym!("PrimTexfamilySite01BC95DD"), sv_core::sym!("PrimTexfamilySite01BC9639"), sv_core::sym!("PrimTexfamilySite01BC968C"),
             // Both the immediate and keyed arms share the root return.
-            0x062E_0F80,
+            sv_core::sym!("PrimTexfamilySite062E0F80"),
             // CPU-linear texture backing and aux view precede the companion.
-            0x0399_932B, 0x0399_935C,
+            sv_core::sym!("PrimTexfamilySite0399932B"), sv_core::sym!("PrimTexfamilySite0399935C"),
         ];
         for ret in admitted {
             assert!(return_admitted(image, g(image, ret)), "ELF {ret:08X}");
         }
         // These are not new arms: do not steal the low-capability cold bank.
-        for ret in [0x062B_7295, 0x062B_748D] {
+        for ret in [sv_core::sym!("PrimTexfamilySite062B7295"), sv_core::sym!("PrimTexfamilySite062B748D")] {
             assert!(!return_admitted(image, g(image, ret)), "ELF {ret:08X}");
         }
     }
@@ -3595,53 +3620,54 @@ mod w2_11_census {
     const DISPLAY: u8 = 7;
 
     /// (ELF site, ELF return word / next instruction, sink, owner).
-    const SERVED: &[(u32, u32, u32, u8)] = &[
-        (0x014C_C721, 0x014C_C726, 0x014C_9990, MISC),
-        (0x0197_B4CE, 0x0197_B4D3, 0x0006_E830, DRAW),
-        (0x0197_B54F, 0x0197_B554, 0x011F_7180, SPAN),
-        (0x01BC_3EC4, 0x01BC_3EC9, 0x01BC_BCD0, TEXBACK),
-        (0x02C2_888F, 0x02C2_8894, 0x01BC_BAB0, RELEASE),
-        (0x02C2_88BC, 0x02C2_88C1, 0x0852_E140, QUEUE),
-        (0x0417_BFEA, 0x0417_BFEF, 0x0417_C020, DISPLAY),
-        (0x062A_8E9A, 0x062A_8E9F, 0x0006_E830, DRAW),
-        (0x062A_90AF, 0x062A_90B4, 0x011F_7180, SPAN),
-        (0x064D_A1D0, 0x064D_A1D5, 0x014C_9990, MISC),
-        (0x06F6_6C2B, 0x06F6_6C30, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6CA5, 0x06F6_6CAA, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6D1F, 0x06F6_6D24, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6D99, 0x06F6_6D9E, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6E13, 0x06F6_6E18, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6E8D, 0x06F6_6E92, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6F07, 0x06F6_6F0C, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6F81, 0x06F6_6F86, 0x01BC_BAB0, RELEASE),
-        (0x06F6_6FFB, 0x06F6_7000, 0x01BC_BAB0, RELEASE),
-        (0x06F6_8223, 0x06F6_8228, 0x0852_1AA0, DESTROY),
-        (0x06F6_823A, 0x06F6_823F, 0x0852_1AA0, DESTROY),
-        (0x06F6_8251, 0x06F6_8256, 0x0852_1AA0, DESTROY),
-        (0x06F6_8268, 0x06F6_826D, 0x0852_1AA0, DESTROY),
-        (0x06F6_827F, 0x06F6_8284, 0x0852_1AA0, DESTROY),
-        (0x06F6_8296, 0x06F6_829B, 0x0852_1AA0, DESTROY),
-        (0x06F6_82AD, 0x06F6_82B2, 0x0852_1AA0, DESTROY),
-        (0x06F6_82C4, 0x06F6_82C9, 0x0852_1AA0, DESTROY),
-        (0x06F6_82DB, 0x06F6_82E0, 0x0852_1AA0, DESTROY),
-    ];
+    static SERVED: std::sync::LazyLock<Vec<(u32, u32, u32, u8)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite014CC721") as u32, (sv_core::sym!("PrimTexfamilySite014CC726") as u32), (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32), MISC),
+        (sv_core::sym!("EnterRetailImAutoIndexDrawPreparation") as u32, (sv_core::sym!("PrimTexfamilySite0197B4D3") as u32), (sv_core::sym!("RendererDrawAuto") as u32), DRAW),
+        (sv_core::sym!("PrimTexfamilySite0197B54F") as u32, (sv_core::sym!("PrimTexfamilySite0197B554") as u32), (sv_core::sym!("RolloverRendererCommandContext") as u32), SPAN),
+        (sv_core::sym!("PostgroupSitesSitesBySinkSite44") as u32, (sv_core::sym!("PrimTexfamilySite01BC3EC9") as u32), (sv_core::sym!("CreateRetailTextureBacking") as u32), TEXBACK),
+        (sv_core::sym!("PrimTexfamilySite02C2888F") as u32, (sv_core::sym!("PrimTexfamilySite02C28894") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite02C288BC") as u32, (sv_core::sym!("PrimTexfamilySite02C288C1") as u32), (sv_core::sym!("WalkDeferredTransientQueueAndReleaseDescriptors") as u32), QUEUE),
+        (sv_core::sym!("ProbeRetailAdapterVideoOutDisplayState") as u32, (sv_core::sym!("PrimTexfamilySite0417BFEF") as u32), (sv_core::sym!("PopulateDisplayCapabilities") as u32), DISPLAY),
+        (sv_core::sym!("PrimTexfamilySite062A8E9A") as u32, (sv_core::sym!("PrimTexfamilySite062A8E9F") as u32), (sv_core::sym!("RendererDrawAuto") as u32), DRAW),
+        (sv_core::sym!("PrimTexfamilySite062A90AF") as u32, (sv_core::sym!("PrimTexfamilySite062A90B4") as u32), (sv_core::sym!("RolloverRendererCommandContext") as u32), SPAN),
+        (sv_core::sym!("Row180C28recWindowsSite3") as u32, (sv_core::sym!("PrimTexfamilySite064DA1D5") as u32), (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32), MISC),
+        (sv_core::sym!("PrimTexfamilySite06F66C2B") as u32, (sv_core::sym!("PrimTexfamilySite06F66C30") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66CA5") as u32, (sv_core::sym!("PrimTexfamilySite06F66CAA") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66D1F") as u32, (sv_core::sym!("PrimTexfamilySite06F66D24") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66D99") as u32, (sv_core::sym!("PrimTexfamilySite06F66D9E") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66E13") as u32, (sv_core::sym!("PrimTexfamilySite06F66E18") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66E8D") as u32, (sv_core::sym!("PrimTexfamilySite06F66E92") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66F07") as u32, (sv_core::sym!("PrimTexfamilySite06F66F0C") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66F81") as u32, (sv_core::sym!("PrimTexfamilySite06F66F86") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F66FFB") as u32, (sv_core::sym!("PrimTexfamilySite06F67000") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), RELEASE),
+        (sv_core::sym!("PrimTexfamilySite06F68223") as u32, (sv_core::sym!("PrimTexfamilySite06F68228") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F6823A") as u32, (sv_core::sym!("PrimTexfamilySite06F6823F") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F68251") as u32, (sv_core::sym!("PrimTexfamilySite06F68256") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F68268") as u32, (sv_core::sym!("PrimTexfamilySite06F6826D") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F6827F") as u32, (sv_core::sym!("PrimTexfamilySite06F68284") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F68296") as u32, (sv_core::sym!("PrimTexfamilySite06F6829B") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F682AD") as u32, (sv_core::sym!("PrimTexfamilySite06F682B2") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F682C4") as u32, (sv_core::sym!("PrimTexfamilySite06F682C9") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+        (sv_core::sym!("PrimTexfamilySite06F682DB") as u32, (sv_core::sym!("PrimTexfamilySite06F682E0") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DESTROY),
+    ]);
 
     #[test]
     fn w2_11_rows_reach_their_shared_owner() {
         assert_eq!(SERVED.len(), 28, "pkg-w2-11 served rows (33 total, 5 open)");
         let mut last = 0;
-        for &(site, ret, sink, owner) in SERVED {
+        for &(site, ret, sink, owner) in SERVED.iter() {
             assert!(site > last, "sorted and unique: {site:#x}");
             assert_eq!(ret, site + 5, "near call/jmp at {site:#x}");
             let expected = match owner {
-                MISC => 0x014C_9990,
+                MISC => (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32),
                 DRAW => crate::startup_reader_draws::OP_DRAW_AUTO,
-                SPAN => 0x011F_7180,
-                TEXBACK => 0x01BC_BCD0,
-                RELEASE => 0x01BC_BAB0,
+                SPAN => (sv_core::sym!("RolloverRendererCommandContext") as u32),
+                TEXBACK => (sv_core::sym!("CreateRetailTextureBacking") as u32),
+                RELEASE => (sv_core::sym!("PrimRawviewRelease") as u32),
                 DESTROY => crate::startup_prim_rawview::DEFERRED_VIEW_DESTROY,
-                QUEUE => 0x0852_E140,
-                DISPLAY => 0x0417_C020,
+                QUEUE => (sv_core::sym!("WalkDeferredTransientQueueAndReleaseDescriptors") as u32),
+                DISPLAY => (sv_core::sym!("PopulateDisplayCapabilities") as u32),
                 _ => unreachable!(),
             };
             assert_eq!(sink, expected, "{site:#x} owner {owner}");
@@ -3653,7 +3679,7 @@ mod w2_11_census {
 
     #[test]
     fn w2_11_texture_backing_caller_takes_the_generic_empty_arm() {
-        let ret = 0x01BC_3EC9usize;
+        let ret = sv_core::sym!("PrimTexfamilySite01BC3EC9");
         assert!(return_admitted(0, ret + PE), "01BC3E00 must stay admitted");
         assert!(!is_borrowed_texture_caller(ret) && wind_volume_format(ret).is_none());
         assert_ne!(ret, (*CURVE_TABLE_RETURN));
@@ -3709,7 +3735,7 @@ unsafe fn promote_native_backing(image: usize, backing: usize) -> u32 {
 /// 2 = the native arm did not record this backing (its own STOCK replay hit the unported
 /// registry), focused UD2.
 fn promote_states(image: usize, backing: usize) -> u32 {
-    if unsafe { rd::<u64>(g(image, REGISTRY_FREELIST)) } != 0 {
+    if unsafe { rd::<u64>(g(image, (*REGISTRY_FREELIST))) } != 0 {
         return STOCK;
     }
     let promoted = with_bank(image, |bank| {
@@ -3727,42 +3753,45 @@ mod w2_10_served {
 
     /// `01BCB3A0` state block from the serialized buffer-root fix-up `00ABE330` (`00ABE56A`:
     /// rsi=1, rdx=1, r8=0; no registry read follows, 00ABE57F..00ABE58E only publishes the aux).
-    const STATE_BLOCK: &[(u32, u32)] = &[(0x00AB_E57A, 0x00AB_E57F)];
+    static STATE_BLOCK: std::sync::LazyLock<Vec<(u32, u32)>> =
+    std::sync::LazyLock::new(|| vec![(sv_core::sym!("PostgroupSitesSitesBySinkSite21") as u32, (sv_core::sym!("PrimTexfamilySite00ABE57F") as u32))]);
     /// `01BC7390` (C16 nested, 02F2DB00 -> 02F2F0B3/02F2F0D3): views over the three keyed
     /// `01BC6540` roots (01BC74B0 / 01BC74FA / 01BC787C, ph_g4 `C16_NESTED`). Keys are non-zero,
     /// so the backings carry a tag-2 planner node: `is_deferred` -> stock queues the request in
     /// 0E3D1F08 (01BCA490) / 0E3D1F10 (01BC9780) with no pool pop; the row-252 drain resolves
     /// them against the ph_g4 G4 mip bank (`PlacedView::G4StorageMips`).
-    const C16_NESTED_VIEWS: &[(u32, u32)] = &[
-        (0x01BC_7553, 0x01BC_7558), (0x01BC_7578, 0x01BC_757D), (0x01BC_75C5, 0x01BC_75CA),
-        (0x01BC_760E, 0x01BC_7613), (0x01BC_7636, 0x01BC_763B), (0x01BC_7662, 0x01BC_7667),
-        (0x01BC_7683, 0x01BC_7688), (0x01BC_76AF, 0x01BC_76B4), (0x01BC_76D0, 0x01BC_76D5),
-        (0x01BC_76FC, 0x01BC_7701), (0x01BC_7720, 0x01BC_7725), (0x01BC_774F, 0x01BC_7754),
-        (0x01BC_7773, 0x01BC_7778), (0x01BC_77A2, 0x01BC_77A7), (0x01BC_77C6, 0x01BC_77CB),
-        (0x01BC_77F5, 0x01BC_77FA), (0x01BC_781D, 0x01BC_7822), (0x01BC_78D8, 0x01BC_78DD),
-        (0x01BC_7906, 0x01BC_790B), (0x01BC_7939, 0x01BC_793E), (0x01BC_7964, 0x01BC_7969),
-    ];
+    static C16_NESTED_VIEWS: std::sync::LazyLock<Vec<(u32, u32)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite01BC7553") as u32, (sv_core::sym!("PrimTexfamilySite01BC7558") as u32)), (sv_core::sym!("PrimTexfamilySite01BC7578") as u32, (sv_core::sym!("PrimTexfamilySite01BC757D") as u32)), (sv_core::sym!("PrimTexfamilySite01BC75C5") as u32, (sv_core::sym!("PrimTexfamilySite01BC75CA") as u32)),
+        (sv_core::sym!("CallCreateC16FirstStorageMipAlias") as u32, (sv_core::sym!("PrimTexfamilySite01BC7613") as u32)), (sv_core::sym!("PrimTexfamilySite01BC7636") as u32, (sv_core::sym!("PrimTexfamilySite01BC763B") as u32)), (sv_core::sym!("PrimTexfamilySite01BC7662") as u32, (sv_core::sym!("PrimTexfamilySite01BC7667") as u32)),
+        (sv_core::sym!("PrimTexfamilySite01BC7683") as u32, (sv_core::sym!("PrimTexfamilySite01BC7688") as u32)), (sv_core::sym!("PrimTexfamilySite01BC76AF") as u32, (sv_core::sym!("PrimTexfamilySite01BC76B4") as u32)), (sv_core::sym!("PrimTexfamilySite01BC76D0") as u32, (sv_core::sym!("PrimTexfamilySite01BC76D5") as u32)),
+        (sv_core::sym!("PrimTexfamilySite01BC76FC") as u32, (sv_core::sym!("PrimTexfamilySite01BC7701") as u32)), (sv_core::sym!("PrimTexfamilySite01BC7720") as u32, (sv_core::sym!("PrimTexfamilySite01BC7725") as u32)), (sv_core::sym!("PrimTexfamilySite01BC774F") as u32, (sv_core::sym!("PrimTexfamilySite01BC7754") as u32)),
+        (sv_core::sym!("PrimTexfamilySite01BC7773") as u32, (sv_core::sym!("PrimTexfamilySite01BC7778") as u32)), (sv_core::sym!("PrimTexfamilySite01BC77A2") as u32, (sv_core::sym!("PrimTexfamilySite01BC77A7") as u32)), (sv_core::sym!("PrimTexfamilySite01BC77C6") as u32, (sv_core::sym!("PrimTexfamilySite01BC77CB") as u32)),
+        (sv_core::sym!("PrimTexfamilySite01BC77F5") as u32, (sv_core::sym!("PrimTexfamilySite01BC77FA") as u32)), (sv_core::sym!("PrimTexfamilySite01BC781D") as u32, (sv_core::sym!("PrimTexfamilySite01BC7822") as u32)), (sv_core::sym!("PrimTexfamilySite01BC78D8") as u32, (sv_core::sym!("PrimTexfamilySite01BC78DD") as u32)),
+        (sv_core::sym!("PrimTexfamilySite01BC7906") as u32, (sv_core::sym!("PrimTexfamilySite01BC790B") as u32)), (sv_core::sym!("PrimTexfamilySite01BC7939") as u32, (sv_core::sym!("PrimTexfamilySite01BC793E") as u32)), (sv_core::sym!("PrimTexfamilySite01BC7964") as u32, (sv_core::sym!("PrimTexfamilySite01BC7969") as u32)),
+    ]);
     /// `032F1560` (RenderRow181WaterCallback -> 032F1480): two 512x512 fmt 0x1C flags 0x1A8
     /// `0386A690` targets (032F15E8 key 0; 032F1672 key `[0BF68ED0]`), each followed by a
     /// `01BC9780` view with seed `{2,0,15,0}`, layers 0xFFF, request fmt 0x1C (= backing fmt).
     /// Key 0: texfamily backing at 0386A783 -> `texture_view_of_native`; key != 0: keyedtarget
     /// publishes (032F1677 admitted) and the view is deferred (row-252 / late arm).
-    const WATER_VIEWS: &[(u32, u32)] = &[(0x032F_1628, 0x032F_162D), (0x032F_16AF, 0x032F_16B4)];
+    static WATER_VIEWS: std::sync::LazyLock<Vec<(u32, u32)>> =
+    std::sync::LazyLock::new(|| vec![(sv_core::sym!("PrimTexfamilySite032F1628") as u32, (sv_core::sym!("PrimTexfamilySite032F162D") as u32)), (sv_core::sym!("PrimTexfamilySite032F16AF") as u32, (sv_core::sym!("PrimTexfamilySite032F16B4") as u32))]);
 
     #[test]
     fn w2_10_rows_are_admitted_by_return_word() {
         let image = 0x1_0000_0000usize;
-        for &(site, ret) in STATE_BLOCK.iter().chain(C16_NESTED_VIEWS).chain(WATER_VIEWS) {
+        for &(site, ret) in STATE_BLOCK.iter().chain(C16_NESTED_VIEWS.iter()).chain(WATER_VIEWS.iter()) {
             assert_eq!(ret, site + 5, "call rel32 site {site:08X}");
             assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X} must reach the owner");
         }
         assert_eq!(C16_NESTED_VIEWS.len(), 21);
         // The stock 0386A690 key-0 constructors behind WATER_VIEWS are admitted too.
-        for ret in [0x0386_A788usize, 0x0386_A7B9] {
+        for ret in [sv_core::sym!("PrimTexfamilyStandaloneBackingReturn"), sv_core::sym!("PrimTexfamilyStandaloneAuxReturn")] {
             assert!(return_admitted(image, image + PE + ret));
         }
         // ...while the three C16 root factories stay with their ph_g4 arm.
-        for ret in [0x01BC_74B5u32, 0x01BC_74FF, 0x01BC_7881] {
+        for ret in [(sv_core::sym!("PrimTexfamilySite01BC74B5") as u32), (sv_core::sym!("PrimTexfamilySite01BC74FF") as u32), (sv_core::sym!("PrimTexfamilySite01BC7881") as u32)] {
             assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_ok());
         }
     }
@@ -3772,7 +3801,7 @@ mod w2_10_served {
         assert_eq!(PROMOTED_STATE, 0x1000_0001);
         // Only the freelist cell is read: place a fake image so that cell is a local qword.
         let cell = Box::leak(Box::new(0u64)) as *mut u64 as usize;
-        let image = cell.wrapping_sub(PE + REGISTRY_FREELIST);
+        let image = cell.wrapping_sub(PE + (*REGISTRY_FREELIST));
         let backing = 0x7000_0000usize;
         assert_eq!(promote_states(image, backing), REJECT, "native arm must have recorded the block");
         with_bank(image, |b| b.states.insert(backing, StateBlock { states: vec![0x1000_0005; 6], generation: 1 }));
@@ -3826,49 +3855,51 @@ mod w2_09_census {
     }
 
     /// (ELF return word, sink, arm, root key, engine format).
-    const ROWS: &[(u32, u32, Arm, u32, u8)] = &[
-        (0x0386_C323, 0x01BC_6540, Arm::KeyedRoot, 0x007A_007A, 0x1a),
-        (0x0386_C3B8, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0067, 0x1a),
-        (0x0386_C44D, 0x01BC_6540, Arm::KeyedRoot, 0x007A_007A, 0x1a),
-        (0x0386_C692, 0x01BC_6540, Arm::ImmediateRoot, 0, 0x2a),
-        (0x0386_C6FA, 0x01BC_A490, Arm::NativeSampledView, 0, 0x2a),
-        (0x0386_C775, 0x01BC_6540, Arm::ImmediateRoot, 0, 0x2a),
-        (0x0386_C7E5, 0x01BC_A490, Arm::NativeSampledView, 0, 0x2a),
-        (0x0386_CA7D, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0067, 0x36),
-        (0x0386_CB12, 0x01BC_6540, Arm::KeyedRoot, 0x007A_007A, 0x18),
-        (0x0386_CBA9, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0067, 0x22),
-        (0x0386_CC43, 0x01BC_6540, Arm::KeyedRoot, 0x0067_0067, 0x22),
-        (0x0386_CF2D, 0x01BC_6540, Arm::ImmediateRoot, 0, 0x2a),
-        (0x0386_CFAB, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0062, 0x2a),
-        (0x0386_D029, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0062, 0x2a),
-        (0x0386_D0BE, 0x01BC_6540, Arm::KeyedRoot, 0x007A_0062, 0x31),
-        (0x01BC_7BB7, 0x01BC_A490, Arm::CompanionSkipped, 0, 0x29),
-        (0x01BC_7BD2, 0x01BC_9780, Arm::CompanionSkipped, 0, 0x29),
-        (0x08D4_EAD3, 0x01BC_A490, Arm::Unreachable, 0, 0),
-        (0x002F_0C56, 0x002F_2630, Arm::RetireCut, 0, 0),
-    ];
+    static ROWS: std::sync::LazyLock<Vec<(u32, u32, Arm, u32, u8)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite0386C323") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_007A, 0x1a),
+        (sv_core::sym!("PrimTexfamilySite0386C3B8") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0067, 0x1a),
+        (sv_core::sym!("PrimTexfamilySite0386C44D") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_007A, 0x1a),
+        (sv_core::sym!("PrimTexfamilySite0386C692") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::ImmediateRoot, 0, 0x2a),
+        (sv_core::sym!("PrimTexfamilySite0386C6FA") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::NativeSampledView, 0, 0x2a),
+        (sv_core::sym!("PrimTexfamilySite0386C775") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::ImmediateRoot, 0, 0x2a),
+        (sv_core::sym!("PrimTexfamilySite0386C7E5") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::NativeSampledView, 0, 0x2a),
+        (sv_core::sym!("PrimTexfamilySite0386CA7D") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0067, 0x36),
+        (sv_core::sym!("PrimTexfamilySite0386CB12") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_007A, 0x18),
+        (sv_core::sym!("PrimTexfamilySite0386CBA9") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0067, 0x22),
+        (sv_core::sym!("PrimTexfamilySite0386CC43") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x0067_0067, 0x22),
+        (sv_core::sym!("PrimTexfamilySite0386CF2D") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::ImmediateRoot, 0, 0x2a),
+        (sv_core::sym!("PrimTexfamilySite0386CFAB") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0062, 0x2a),
+        (sv_core::sym!("PrimTexfamilySite0386D029") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0062, 0x2a),
+        (sv_core::sym!("PrimTexfamilySite0386D0BE") as u32, (sv_core::sym!("CreateRetailColorTargetBacking") as u32), Arm::KeyedRoot, 0x007A_0062, 0x31),
+        (sv_core::sym!("PrimTexfamilySite01BC7BB7") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::CompanionSkipped, 0, 0x29),
+        (sv_core::sym!("PrimTexfamilySite01BC7BD2") as u32, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), Arm::CompanionSkipped, 0, 0x29),
+        (sv_core::sym!("PrimTexfamilySite08D4EAD3") as u32, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), Arm::Unreachable, 0, 0),
+        (sv_core::sym!("PrimTexfamilySite002F0C56") as u32, (sv_core::sym!("PrimTexfamilyRetiresSite41") as u32), Arm::RetireCut, 0, 0),
+    ]);
     /// Return word of the companion-owned root call (`01BC7B33`), an existing arm.
-    const COMPANION_ROOT_RETURN: u32 = 0x01BC_7B38;
+    static COMPANION_ROOT_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DepthPyramidCompanionPrepareSite18"));
 
     #[test]
     fn w2_09_rows_reach_their_shared_owner() {
         let image = 0x7_0000_0000usize;
         let mut seen = std::collections::BTreeSet::new();
-        for &(ret, sink, arm, key, fmt) in ROWS {
+        for &(ret, sink, arm, key, fmt) in ROWS.iter() {
             assert!(seen.insert(ret), "duplicate w2-09 return {ret:#010x}");
             match arm {
                 Arm::ImmediateRoot | Arm::KeyedRoot | Arm::NativeSampledView => {
-                    assert!(sink == 0x01BC_6540 || sink == 0x01BC_A490);
+                    assert!(sink == (sv_core::sym!("CreateRetailColorTargetBacking") as u32) || sink == (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32));
                     assert_eq!(arm == Arm::KeyedRoot, key != 0, "{ret:#010x}");
                     assert!(return_admitted(image, image + PE + ret as usize), "{ret:#010x} not admitted");
                     assert!(OWNER_FORMATS.contains(&fmt), "{ret:#010x} format {fmt:#x}");
                 }
-                Arm::CompanionSkipped => assert!(ret > COMPANION_ROOT_RETURN && ret < 0x01BC_7BE3),
+                Arm::CompanionSkipped => assert!(ret > (*COMPANION_ROOT_RETURN as u32) && ret < (sv_core::sym!("DepthPyramidCompanionPrepareSite6") as u32)),
                 Arm::Unreachable | Arm::RetireCut => {}
             }
         }
         // The companion keeps its own arm: the shared owner must keep replaying 01BC7B38 stock.
-        assert!(!return_admitted(image, image + PE + COMPANION_ROOT_RETURN as usize));
+        assert!(!return_admitted(image, image + PE + (*COMPANION_ROOT_RETURN as u32) as usize));
         assert_eq!(ROWS.len(), 19);
     }
 
@@ -3904,65 +3935,68 @@ mod w2_06_trailmap {
     }
     use Root::*;
 
-    const SAMPLED: u32 = 0x01BC_A490;
-    const TEXTURE: u32 = 0x01BC_9780;
+    static SAMPLED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyEntriesSite3"));
+    static TEXTURE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ConstructTextureViewOfExistingBacking"));
 
     // (ELF site, return, sink, backing provenance, base mip).
-    const W2_06_SERVED: &[(u32, u32, u32, Root, u32)] = &[
-        (0x0275_1043, 0x0275_1048, SAMPLED, DoubleR8, 0),
-        (0x0275_1074, 0x0275_1079, TEXTURE, DoubleR8, 0),
-        (0x0275_10A9, 0x0275_10AE, SAMPLED, DoubleR8, 1),
-        (0x0275_10D3, 0x0275_10D8, TEXTURE, DoubleR8, 1),
-        (0x0275_1108, 0x0275_110D, SAMPLED, DoubleR8, 2),
-        (0x0275_1132, 0x0275_1137, TEXTURE, DoubleR8, 2),
-        (0x0275_1167, 0x0275_116C, SAMPLED, DoubleR8, 3),
-        (0x0275_1195, 0x0275_119A, TEXTURE, DoubleR8, 3),
-        (0x0275_11E4, 0x0275_11E9, SAMPLED, BaseRg8, 0),
-        (0x0275_1215, 0x0275_121A, TEXTURE, BaseRg8, 0),
-        (0x0275_124A, 0x0275_124F, SAMPLED, BaseRg8, 1),
-        (0x0275_1274, 0x0275_1279, TEXTURE, BaseRg8, 1),
-        (0x0275_12A9, 0x0275_12AE, SAMPLED, BaseRg8, 2),
-        (0x0275_12D3, 0x0275_12D8, TEXTURE, BaseRg8, 2),
-        (0x0275_1308, 0x0275_130D, SAMPLED, BaseRg8, 3),
-        (0x0275_1332, 0x0275_1337, TEXTURE, BaseRg8, 3),
-        (0x0275_1367, 0x0275_136C, SAMPLED, BaseRg8, 4),
-        (0x0275_1391, 0x0275_1396, TEXTURE, BaseRg8, 4),
-        (0x0275_13C6, 0x0275_13CB, SAMPLED, BaseRg8, 5),
-        (0x0275_13F0, 0x0275_13F5, TEXTURE, BaseRg8, 5),
-        (0x0275_1425, 0x0275_142A, SAMPLED, BaseRg8, 6),
-        (0x0275_144F, 0x0275_1454, TEXTURE, BaseRg8, 6),
-        (0x0275_1484, 0x0275_1489, SAMPLED, BaseRg8, 7),
-        (0x0275_14B2, 0x0275_14B7, TEXTURE, BaseRg8, 7),
-        (0x0275_1501, 0x0275_1506, SAMPLED, BaseRg8Single, 0),
-        (0x0275_152F, 0x0275_1534, TEXTURE, BaseRg8Single, 0),
-        (0x0275_157E, 0x0275_1583, SAMPLED, BaseRgba8, 0),
-        (0x0275_15AC, 0x0275_15B1, TEXTURE, BaseRgba8, 0),
-        (0x0275_15FB, 0x0275_1600, SAMPLED, KeyedRg8, 0),
-        (0x0275_1629, 0x0275_162E, TEXTURE, KeyedRg8, 0),
-        (0x0275_175F, 0x0275_1764, TEXTURE, ScratchR8, 0),
-        (0x0275_1866, 0x0275_186B, TEXTURE, ScratchR8, 0),
-        (0x0275_1AAE, 0x0275_1AB3, SAMPLED, KeyedRgba16f, 0),
-        (0x0275_1ADC, 0x0275_1AE1, TEXTURE, KeyedRgba16f, 0),
-        (0x0275_1C25, 0x0275_1C2A, SAMPLED, QuarterRg16f, 0),
-        (0x0275_1C53, 0x0275_1C58, TEXTURE, QuarterRg16f, 0),
-        (0x0275_1D4A, 0x0275_1D4F, TEXTURE, ScratchR8, 0),
-    ];
+    static W2_06_SERVED: std::sync::LazyLock<Vec<(u32, u32, u32, Root, u32)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite02751043") as u32, (sv_core::sym!("PrimTexfamilySite02751048") as u32), (*SAMPLED as u32), DoubleR8, 0),
+        (sv_core::sym!("PrimTexfamilySite02751074") as u32, (sv_core::sym!("PrimTexfamilySite02751079") as u32), (*TEXTURE as u32), DoubleR8, 0),
+        (sv_core::sym!("PrimTexfamilySite027510A9") as u32, (sv_core::sym!("PrimTexfamilySite027510AE") as u32), (*SAMPLED as u32), DoubleR8, 1),
+        (sv_core::sym!("PrimTexfamilySite027510D3") as u32, (sv_core::sym!("PrimTexfamilySite027510D8") as u32), (*TEXTURE as u32), DoubleR8, 1),
+        (sv_core::sym!("PrimTexfamilySite02751108") as u32, (sv_core::sym!("PrimTexfamilySite0275110D") as u32), (*SAMPLED as u32), DoubleR8, 2),
+        (sv_core::sym!("PrimTexfamilySite02751132") as u32, (sv_core::sym!("PrimTexfamilySite02751137") as u32), (*TEXTURE as u32), DoubleR8, 2),
+        (sv_core::sym!("PrimTexfamilySite02751167") as u32, (sv_core::sym!("PrimTexfamilySite0275116C") as u32), (*SAMPLED as u32), DoubleR8, 3),
+        (sv_core::sym!("PrimTexfamilySite02751195") as u32, (sv_core::sym!("PrimTexfamilySite0275119A") as u32), (*TEXTURE as u32), DoubleR8, 3),
+        (sv_core::sym!("PrimTexfamilySite027511E4") as u32, (sv_core::sym!("PrimTexfamilySite027511E9") as u32), (*SAMPLED as u32), BaseRg8, 0),
+        (sv_core::sym!("PrimTexfamilySite02751215") as u32, (sv_core::sym!("PrimTexfamilySite0275121A") as u32), (*TEXTURE as u32), BaseRg8, 0),
+        (sv_core::sym!("PrimTexfamilySite0275124A") as u32, (sv_core::sym!("PrimTexfamilySite0275124F") as u32), (*SAMPLED as u32), BaseRg8, 1),
+        (sv_core::sym!("PrimTexfamilySite02751274") as u32, (sv_core::sym!("PrimTexfamilySite02751279") as u32), (*TEXTURE as u32), BaseRg8, 1),
+        (sv_core::sym!("PrimTexfamilySite027512A9") as u32, (sv_core::sym!("PrimTexfamilySite027512AE") as u32), (*SAMPLED as u32), BaseRg8, 2),
+        (sv_core::sym!("PrimTexfamilySite027512D3") as u32, (sv_core::sym!("PrimTexfamilySite027512D8") as u32), (*TEXTURE as u32), BaseRg8, 2),
+        (sv_core::sym!("PrimTexfamilySite02751308") as u32, (sv_core::sym!("PrimTexfamilySite0275130D") as u32), (*SAMPLED as u32), BaseRg8, 3),
+        (sv_core::sym!("PrimTexfamilySite02751332") as u32, (sv_core::sym!("PrimTexfamilySite02751337") as u32), (*TEXTURE as u32), BaseRg8, 3),
+        (sv_core::sym!("PrimTexfamilySite02751367") as u32, (sv_core::sym!("PrimTexfamilySite0275136C") as u32), (*SAMPLED as u32), BaseRg8, 4),
+        (sv_core::sym!("PrimTexfamilySite02751391") as u32, (sv_core::sym!("PrimTexfamilySite02751396") as u32), (*TEXTURE as u32), BaseRg8, 4),
+        (sv_core::sym!("PrimTexfamilySite027513C6") as u32, (sv_core::sym!("PrimTexfamilySite027513CB") as u32), (*SAMPLED as u32), BaseRg8, 5),
+        (sv_core::sym!("PrimTexfamilySite027513F0") as u32, (sv_core::sym!("PrimTexfamilySite027513F5") as u32), (*TEXTURE as u32), BaseRg8, 5),
+        (sv_core::sym!("PrimTexfamilySite02751425") as u32, (sv_core::sym!("PrimTexfamilySite0275142A") as u32), (*SAMPLED as u32), BaseRg8, 6),
+        (sv_core::sym!("PrimTexfamilySite0275144F") as u32, (sv_core::sym!("PrimTexfamilySite02751454") as u32), (*TEXTURE as u32), BaseRg8, 6),
+        (sv_core::sym!("PrimTexfamilySite02751484") as u32, (sv_core::sym!("PrimTexfamilySite02751489") as u32), (*SAMPLED as u32), BaseRg8, 7),
+        (sv_core::sym!("PrimTexfamilySite027514B2") as u32, (sv_core::sym!("PrimTexfamilySite027514B7") as u32), (*TEXTURE as u32), BaseRg8, 7),
+        (sv_core::sym!("PrimTexfamilySite02751501") as u32, (sv_core::sym!("PrimTexfamilySite02751506") as u32), (*SAMPLED as u32), BaseRg8Single, 0),
+        (sv_core::sym!("PrimTexfamilySite0275152F") as u32, (sv_core::sym!("PrimTexfamilySite02751534") as u32), (*TEXTURE as u32), BaseRg8Single, 0),
+        (sv_core::sym!("PrimTexfamilySite0275157E") as u32, (sv_core::sym!("PrimTexfamilySite02751583") as u32), (*SAMPLED as u32), BaseRgba8, 0),
+        (sv_core::sym!("PrimTexfamilySite027515AC") as u32, (sv_core::sym!("PrimTexfamilySite027515B1") as u32), (*TEXTURE as u32), BaseRgba8, 0),
+        (sv_core::sym!("PrimTexfamilySite027515FB") as u32, (sv_core::sym!("PrimTexfamilySite02751600") as u32), (*SAMPLED as u32), KeyedRg8, 0),
+        (sv_core::sym!("PrimTexfamilySite02751629") as u32, (sv_core::sym!("PrimTexfamilySite0275162E") as u32), (*TEXTURE as u32), KeyedRg8, 0),
+        (sv_core::sym!("PrimTexfamilySite0275175F") as u32, (sv_core::sym!("PrimTexfamilySite02751764") as u32), (*TEXTURE as u32), ScratchR8, 0),
+        (sv_core::sym!("PrimTexfamilySite02751866") as u32, (sv_core::sym!("PrimTexfamilySite0275186B") as u32), (*TEXTURE as u32), ScratchR8, 0),
+        (sv_core::sym!("PrimTexfamilySite02751AAE") as u32, (sv_core::sym!("PrimTexfamilySite02751AB3") as u32), (*SAMPLED as u32), KeyedRgba16f, 0),
+        (sv_core::sym!("PrimTexfamilySite02751ADC") as u32, (sv_core::sym!("PrimTexfamilySite02751AE1") as u32), (*TEXTURE as u32), KeyedRgba16f, 0),
+        (sv_core::sym!("PrimTexfamilySite02751C25") as u32, (sv_core::sym!("PrimTexfamilySite02751C2A") as u32), (*SAMPLED as u32), QuarterRg16f, 0),
+        (sv_core::sym!("PrimTexfamilySite02751C53") as u32, (sv_core::sym!("PrimTexfamilySite02751C58") as u32), (*TEXTURE as u32), QuarterRg16f, 0),
+        (sv_core::sym!("PrimTexfamilySite02751D4A") as u32, (sv_core::sym!("PrimTexfamilySite02751D4F") as u32), (*TEXTURE as u32), ScratchR8, 0),
+    ]);
 
     #[test]
     fn trailmap_shared_view_owners_keep_37_sites() {
         let image = 0x7_0000_0000usize;
         let mut last_site = 0;
         let mut counts = [0; 4]; // immediate sampled/texture, deferred sampled/texture
-        for &(site, ret, sink, root, mip) in W2_06_SERVED {
+        for &(site, ret, sink, root, mip) in W2_06_SERVED.iter() {
             assert!(last_site < site);
             last_site = site;
             assert_eq!(site + 5, ret);
             let texture = match sink {
-                SAMPLED => {
+                s if s == (*SAMPLED as u32) => {
                     assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X}");
                     false
                 }
-                TEXTURE => true, // immediate backing provenance, or the List10 queue
+                s if s == (*TEXTURE as u32) => true, // immediate backing provenance, or the List10 queue
                 _ => panic!("unexpected w2-06 sink {sink:08X}"),
             };
             // W=512 is the minimum configured side (09AAFCD0 * 09C7BD04).
@@ -4050,65 +4084,66 @@ mod w2_17_census {
     use Arm::*;
 
     /// (site, return or 0 for open rows, sink, arm).
-    const ROWS: &[(u32, u32, u32, Arm)] = &[
-        (0x022E_DB77, 0, 0x0023_F890, Open),
-        (0x02F3_22E2, 0x02F3_22E7, 0x014C_9990, Structured),
-        (0x02F3_2327, 0x02F3_232C, 0x014C_9990, Structured),
-        (0x02F3_695B, 0x02F3_6960, 0x02F3_8DC0, NamedScope),
-        (0x0311_3EC7, 0x0311_3ECC, 0x02C1_F370, SeededUniform),
-        (0x0311_3FEB, 0, 0x02C1_F370, Open),
-        (0x0330_7868, 0x0330_786D, 0x014C_9990, Structured),
-        (0x0386_497A, 0x0386_497F, 0x01BC_A490, DeferredSampledView),
-        (0x0386_49C8, 0x0386_49CD, 0x01BC_A490, DeferredSampledView),
-        (0x0386_4B53, 0x0386_4B58, 0x01BC_9780, TransientTextureView),
-        (0x0386_4B96, 0x0386_4B9B, 0x01BC_9780, TransientTextureView),
-        (0x0386_4BD9, 0x0386_4BDE, 0x01BC_9780, TransientTextureView),
-        (0x0386_4C1C, 0x0386_4C21, 0x01BC_9780, TransientTextureView),
-        (0x0386_4C5F, 0x0386_4C64, 0x01BC_9780, TransientTextureView),
-        (0x0386_4CA2, 0x0386_4CA7, 0x01BC_9780, TransientTextureView),
-        (0x0386_4CE5, 0x0386_4CEA, 0x01BC_9780, TransientTextureView),
-        (0x0386_4D31, 0x0386_4D36, 0x0386_A650, KeyedDepth650),
-        (0x0386_9EA8, 0x0386_9EAD, 0x0386_A690, DisplayContext),
-        (0x0386_9EFB, 0x0386_9F00, 0x0386_A690, DisplayContext),
-        (0x0386_9F44, 0x0386_9F49, 0x0386_A690, DisplayContext),
-        (0x0386_9FB6, 0x0386_9FBB, 0x0386_A690, DisplayContext),
-        (0x0386_A006, 0x0386_A00B, 0x0386_A690, DisplayContext),
-        (0x0386_A056, 0x0386_A05B, 0x0386_A690, DisplayContext),
-        (0x0386_F0AD, 0x0386_F0B2, 0x01BC_9780, TransientTextureView),
-        (0x0386_F149, 0x0386_F14E, 0x01BC_9780, TransientTextureView),
-        (0x0386_F1F3, 0x0386_F1F8, 0x01BC_9780, TransientTextureView),
-        (0x062C_6102, 0x062C_6107, 0x01BC_9780, NativeOrTransientView),
-        (0x084E_33A7, 0x084E_33AC, 0x0135_6D80, RawViewArray),
-        (0x08D4_E530, 0x08D4_E535, 0x040D_4180, TransientNode),
-        (0x08D4_E5A7, 0x08D4_E5AC, 0x040D_4180, TransientNode),
-        (0x08D4_E61B, 0x08D4_E620, 0x040D_4180, TransientNode),
-        (0x08D4_E71B, 0x08D4_E720, 0x01BC_9780, TransientTextureView),
-    ];
+    static ROWS: std::sync::LazyLock<Vec<(u32, u32, u32, Arm)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite022EDB77") as u32, 0, (sv_core::sym!("RecordResourceAccessBookkeeping") as u32), Open),
+        (sv_core::sym!("Row180P4CensusAnchorsSite21") as u32, (sv_core::sym!("PrimTexfamilySite02F322E7") as u32), (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32), Structured),
+        (sv_core::sym!("Row180P4CensusAnchorsSite22") as u32, (sv_core::sym!("PrimTexfamilySite02F3232C") as u32), (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32), Structured),
+        (sv_core::sym!("Row180NamedScopesRow180NamedScopesSite69") as u32, (sv_core::sym!("PrimTexfamilySite02F36960") as u32), (sv_core::sym!("ConstructRetailNamedRecordRegistryShell") as u32), NamedScope),
+        (sv_core::sym!("CallInitializeStage3SeededConstantBacking") as u32, (sv_core::sym!("SeededUniformProducerReturn") as u32), (sv_core::sym!("InitializeRetailCountStrideBufferBacking") as u32), SeededUniform),
+        (sv_core::sym!("CallInitializeStage3Unseeded16ByteBacking") as u32, 0, (sv_core::sym!("InitializeRetailCountStrideBufferBacking") as u32), Open),
+        (sv_core::sym!("PostgroupSitesSitesBySinkSite41") as u32, (sv_core::sym!("PrimTexfamilySite0330786D") as u32), (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32), Structured),
+        (sv_core::sym!("PrimTexfamilySite0386497A") as u32, (sv_core::sym!("PrimTexfamilySite0386497F") as u32), (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite038649C8") as u32, (sv_core::sym!("PrimTexfamilySite038649CD") as u32), (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32), DeferredSampledView),
+        (sv_core::sym!("PrimTexfamilySite03864B53") as u32, (sv_core::sym!("PrimTexfamilySite03864B58") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite03864B96") as u32, (sv_core::sym!("PrimTexfamilySite03864B9B") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite03864BD9") as u32, (sv_core::sym!("PrimTexfamilySite03864BDE") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite03864C1C") as u32, (sv_core::sym!("PrimTexfamilySite03864C21") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite03864C5F") as u32, (sv_core::sym!("PrimTexfamilySite03864C64") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite03864CA2") as u32, (sv_core::sym!("PrimTexfamilySite03864CA7") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite03864CE5") as u32, (sv_core::sym!("PrimTexfamilySite03864CEA") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("Row180C26AnchorsAnchor20") as u32, (sv_core::sym!("PrimTexfamilySite03864D36") as u32), (sv_core::sym!("Row180PhG5AnchorsAnchor330") as u32), KeyedDepth650),
+        (sv_core::sym!("CreateRetailC62DisplayFirstStripRoot") as u32, (sv_core::sym!("PrimTexfamilySite03869EAD") as u32), (sv_core::sym!("PrimKeyedtargetTexture") as u32), DisplayContext),
+        (sv_core::sym!("CreateRetailC62DisplayFirstGridRoot") as u32, (sv_core::sym!("PrimTexfamilySite03869F00") as u32), (sv_core::sym!("PrimKeyedtargetTexture") as u32), DisplayContext),
+        (sv_core::sym!("CreateRetailC62DisplaySecondGridRoot") as u32, (sv_core::sym!("PrimTexfamilySite03869F49") as u32), (sv_core::sym!("PrimKeyedtargetTexture") as u32), DisplayContext),
+        (sv_core::sym!("CreateRetailC62DisplayFirstHalfExtentRoot") as u32, (sv_core::sym!("PrimTexfamilySite03869FBB") as u32), (sv_core::sym!("PrimKeyedtargetTexture") as u32), DisplayContext),
+        (sv_core::sym!("CreateRetailC62DisplaySecondHalfExtentRoot") as u32, (sv_core::sym!("PrimTexfamilySite0386A00B") as u32), (sv_core::sym!("PrimKeyedtargetTexture") as u32), DisplayContext),
+        (sv_core::sym!("CreateRetailC62DisplayPackedHalfExtentRoot") as u32, (sv_core::sym!("PrimTexfamilySite0386A05B") as u32), (sv_core::sym!("PrimKeyedtargetTexture") as u32), DisplayContext),
+        (sv_core::sym!("PrimTexfamilySite0386F0AD") as u32, (sv_core::sym!("PrimTexfamilySite0386F0B2") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite0386F149") as u32, (sv_core::sym!("PrimTexfamilySite0386F14E") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("PrimTexfamilySite0386F1F3") as u32, (sv_core::sym!("PrimTexfamilySite0386F1F8") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+        (sv_core::sym!("Row181RiverAnchorsSite10") as u32, (sv_core::sym!("PrimTexfamilySite062C6107") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), NativeOrTransientView),
+        (sv_core::sym!("RawviewPoolAnchorsAnchor73") as u32, (sv_core::sym!("PrimTexfamilySite084E33AC") as u32), (sv_core::sym!("RawviewPoolMaskedBodySite30") as u32), RawViewArray),
+        (sv_core::sym!("PrimTexfamilySite08D4E530") as u32, (sv_core::sym!("PrimTexfamilySite08D4E535") as u32), (sv_core::sym!("InitTransientTextureBackingNode") as u32), TransientNode),
+        (sv_core::sym!("PrimTexfamilySite08D4E5A7") as u32, (sv_core::sym!("PrimTexfamilySite08D4E5AC") as u32), (sv_core::sym!("InitTransientTextureBackingNode") as u32), TransientNode),
+        (sv_core::sym!("PrimTexfamilySite08D4E61B") as u32, (sv_core::sym!("PrimTexfamilySite08D4E620") as u32), (sv_core::sym!("InitTransientTextureBackingNode") as u32), TransientNode),
+        (sv_core::sym!("PrimTexfamilySite08D4E71B") as u32, (sv_core::sym!("PrimTexfamilySite08D4E720") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TransientTextureView),
+    ]);
 
     #[test]
     fn w2_17_rows_reach_their_primitive_owner() {
         let image = 0x7_0000_0000usize;
         let mut seen = std::collections::BTreeSet::new();
-        for &(site, ret, sink, arm) in ROWS {
+        for &(site, ret, sink, arm) in ROWS.iter() {
             assert!(seen.insert(site), "w2-17 site {site:08X} twice");
             // Open rows carry no return constant: the census join treats a named return word as
             // owner evidence, so an unserved caller must not be spelled out here.
             assert_eq!(ret, if arm == Open { 0 } else { site + 5 }, "w2-17 {site:08X}");
             match arm {
                 DeferredSampledView => {
-                    assert_eq!(sink, 0x01BC_A490);
+                    assert_eq!(sink, (sv_core::sym!("PrimTexfamilyEntriesSite3") as u32));
                     // Return-gated: the texfamily entry must keep admitting it (STOCK then
                     // comes from `sampled_view` declining a non-native backing).
                     assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X} not admitted");
                 }
-                TransientTextureView | NativeOrTransientView => assert_eq!(sink, 0x01BC_9780),
-                TransientNode => assert_eq!(sink, 0x040D_4180),
-                DisplayContext => assert_eq!(sink, 0x0386_A690),
-                KeyedDepth650 => assert_eq!(sink, 0x0386_A650),
-                Structured => assert_eq!(sink, 0x014C_9990),
-                SeededUniform => assert_eq!(sink, 0x02C1_F370),
-                NamedScope => assert_eq!(sink, 0x02F3_8DC0),
-                RawViewArray => assert_eq!(sink, 0x0135_6D80),
+                TransientTextureView | NativeOrTransientView => assert_eq!(sink, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32)),
+                TransientNode => assert_eq!(sink, (sv_core::sym!("InitTransientTextureBackingNode") as u32)),
+                DisplayContext => assert_eq!(sink, (sv_core::sym!("PrimKeyedtargetTexture") as u32)),
+                KeyedDepth650 => assert_eq!(sink, (sv_core::sym!("Row180PhG5AnchorsAnchor330") as u32)),
+                Structured => assert_eq!(sink, (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32)),
+                SeededUniform => assert_eq!(sink, (sv_core::sym!("InitializeRetailCountStrideBufferBacking") as u32)),
+                NamedScope => assert_eq!(sink, (sv_core::sym!("ConstructRetailNamedRecordRegistryShell") as u32)),
+                RawViewArray => assert_eq!(sink, (sv_core::sym!("RawviewPoolMaskedBodySite30") as u32)),
                 Open => {}
             }
         }
@@ -4167,41 +4202,44 @@ mod w2_13_served {
     use Owner::*;
 
     /// (site, return, sink, owner).
-    const SERVED: &[(u32, u32, u32, Owner)] = &[
-        (0x0196_7F26, 0x0196_7F2B, 0x011F_7180, RolloverEntry),
-        (0x0196_7FDA, 0x0196_7FDF, 0x011F_7180, RolloverEntry),
-        (0x0196_808A, 0x0196_808F, 0x011F_7180, RolloverEntry),
-        (0x01BC_5EDD, 0x01BC_5EE2, 0x01BC_9780, LuminanceArm),
-        (0x01BC_60FD, 0x01BC_6102, 0x01BC_6540, RootRecord),
-        (0x01BC_6160, 0x01BC_6165, 0x01BC_6540, KeyedRootBridge),
-        (0x01BC_61C1, 0x01BC_61C6, 0x01BC_9780, TextureViewEntry),
-        (0x01BC_61F2, 0x01BC_61F7, 0x01BC_6540, KeyedRootBridge),
-        (0x01BC_6253, 0x01BC_6258, 0x01BC_9780, TextureViewEntry),
-        (0x01BC_628C, 0x01BC_6291, 0x01BC_6540, KeyedRootBridge),
-        (0x01BC_62ED, 0x01BC_62F2, 0x01BC_9780, TextureViewEntry),
-        (0x01BC_631E, 0x01BC_6323, 0x01BC_6540, KeyedRootBridge),
-        (0x01BC_637F, 0x01BC_6384, 0x01BC_9780, TextureViewEntry),
-        (0x01BC_63F8, 0x01BC_63FD, 0x01BC_6540, RootEither),
-        (0x01BC_644C, 0x01BC_6451, 0x01BC_6540, RootRecord),
-        (0x02BC_0C3A, 0x02BC_0C3F, 0x014C_9990, StructuredFactoryCut),
-        (0x041E_47D3, 0x041E_47D8, 0x01BC_BCD0, TextureBackingSeed),
-        (0x0449_907D, 0x0449_9082, 0x01BC_BAB0, ReleaseEntry),
-        (0x0449_9507, 0x0449_950C, 0x0852_1AA0, DeferredDestroyEntry),
-        (0x0647_FA64, 0x0647_FA69, 0x0006_E830, DrawAutoEntry),
-        (0x0647_FCEC, 0x0647_FCF1, 0x011F_7180, RolloverEntry),
-        (0x0649_3EE9, 0x0649_3EEE, 0x0198_9580, SelectEntry),
-        (0x0649_51A0, 0x0649_51A5, 0x0006_E830, DrawAutoEntry),
-        (0x0649_5412, 0x0649_5417, 0x011F_7180, RolloverEntry),
-        (0x0851_7478, 0x0851_747F, 0x0851_7340, Row252Placement),
-    ];
+    static SERVED: std::sync::LazyLock<Vec<(u32, u32, u32, Owner)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite01967F26") as u32, (sv_core::sym!("PrimTexfamilySite01967F2B") as u32), (sv_core::sym!("RolloverRendererCommandContext") as u32), RolloverEntry),
+        (sv_core::sym!("PrimTexfamilySite01967FDA") as u32, (sv_core::sym!("PrimTexfamilySite01967FDF") as u32), (sv_core::sym!("RolloverRendererCommandContext") as u32), RolloverEntry),
+        (sv_core::sym!("PrimTexfamilySite0196808A") as u32, (sv_core::sym!("PrimTexfamilySite0196808F") as u32), (sv_core::sym!("RolloverRendererCommandContext") as u32), RolloverEntry),
+        (sv_core::sym!("PrimTexfamilySite01BC5EDD") as u32, (sv_core::sym!("PrimTexfamilySite01BC5EE2") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), LuminanceArm),
+        (sv_core::sym!("PrimTexfamilySite01BC60FD") as u32, (sv_core::sym!("PrimTexfamilySite01BC6102") as u32), (sv_core::sym!("CreateRetailColorTargetBacking") as u32), RootRecord),
+        (sv_core::sym!("PrimTexfamilySite01BC6160") as u32, (sv_core::sym!("PrimTexfamilySite01BC6165") as u32), (sv_core::sym!("CreateRetailColorTargetBacking") as u32), KeyedRootBridge),
+        (sv_core::sym!("PrimTexfamilySite01BC61C1") as u32, (sv_core::sym!("PrimTexfamilySite01BC61C6") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TextureViewEntry),
+        (sv_core::sym!("PrimTexfamilySite01BC61F2") as u32, (sv_core::sym!("PrimTexfamilySite01BC61F7") as u32), (sv_core::sym!("CreateRetailColorTargetBacking") as u32), KeyedRootBridge),
+        (sv_core::sym!("PrimTexfamilySite01BC6253") as u32, (sv_core::sym!("PrimTexfamilySite01BC6258") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TextureViewEntry),
+        (sv_core::sym!("PrimTexfamilySite01BC628C") as u32, (sv_core::sym!("PrimTexfamilySite01BC6291") as u32), (sv_core::sym!("CreateRetailColorTargetBacking") as u32), KeyedRootBridge),
+        (sv_core::sym!("PrimTexfamilySite01BC62ED") as u32, (sv_core::sym!("PrimTexfamilySite01BC62F2") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TextureViewEntry),
+        (sv_core::sym!("PrimTexfamilySite01BC631E") as u32, (sv_core::sym!("PrimTexfamilySite01BC6323") as u32), (sv_core::sym!("CreateRetailColorTargetBacking") as u32), KeyedRootBridge),
+        (sv_core::sym!("PrimTexfamilySite01BC637F") as u32, (sv_core::sym!("PrimTexfamilySite01BC6384") as u32), (sv_core::sym!("ConstructTextureViewOfExistingBacking") as u32), TextureViewEntry),
+        (sv_core::sym!("PrimTexfamilySite01BC63F8") as u32, (sv_core::sym!("PrimTexfamilySite01BC63FD") as u32), (sv_core::sym!("CreateRetailColorTargetBacking") as u32), RootEither),
+        (sv_core::sym!("PrimTexfamilySite01BC644C") as u32, (sv_core::sym!("PrimTexfamilySite01BC6451") as u32), (sv_core::sym!("CreateRetailColorTargetBacking") as u32), RootRecord),
+        (sv_core::sym!("PrimTexfamilySite02BC0C3A") as u32, (sv_core::sym!("PrimTexfamilySite02BC0C3F") as u32), (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as u32), StructuredFactoryCut),
+        (sv_core::sym!("PostgroupSitesSitesBySinkSite45") as u32, (sv_core::sym!("PrimTexfamilySite041E47D8") as u32), (sv_core::sym!("CreateRetailTextureBacking") as u32), TextureBackingSeed),
+        (sv_core::sym!("PrimTexfamilySite0449907D") as u32, (sv_core::sym!("PrimTexfamilySite04499082") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), ReleaseEntry),
+        (sv_core::sym!("PrimTexfamilySite04499507") as u32, (sv_core::sym!("PrimTexfamilySite0449950C") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), DeferredDestroyEntry),
+        (sv_core::sym!("PrimTexfamilySite0647FA64") as u32, (sv_core::sym!("PrimTexfamilySite0647FA69") as u32), (sv_core::sym!("RendererDrawAuto") as u32), DrawAutoEntry),
+        (sv_core::sym!("PrimTexfamilySite0647FCEC") as u32, (sv_core::sym!("PrimTexfamilySite0647FCF1") as u32), (sv_core::sym!("RolloverRendererCommandContext") as u32), RolloverEntry),
+        (sv_core::sym!("PrimTexfamilySite06493EE9") as u32, (sv_core::sym!("PrimTexfamilySite06493EEE") as u32), (sv_core::sym!("PrepareSelectedRenderTargets") as u32), SelectEntry),
+        (sv_core::sym!("PrimTexfamilySite064951A0") as u32, (sv_core::sym!("PrimTexfamilySite064951A5") as u32), (sv_core::sym!("RendererDrawAuto") as u32), DrawAutoEntry),
+        (sv_core::sym!("PrimTexfamilySite06495412") as u32, (sv_core::sym!("PrimTexfamilySite06495417") as u32), (sv_core::sym!("RolloverRendererCommandContext") as u32), RolloverEntry),
+        (sv_core::sym!("PrimTexfamilySite08517478") as u32, (sv_core::sym!("PrimTexfamilySite0851747F") as u32), (sv_core::sym!("BuildColorTargetViewDescriptor") as u32), Row252Placement),
+    ]);
 
     /// `01BC6090` description (`01BC60CC..01BC60E9`): 256x256, 1 layer, kind 1 (2D), tile 0xFF,
     /// 1 mip, f13 0x10; only the format byte (`+7`) changes per call. (return, key-0 format).
-    const KEY0_ROOTS: &[(u32, u8)] = &[(0x01BC_6102, 0x10), (0x01BC_63FD, 0x22), (0x01BC_6451, 0x36)];
+    static KEY0_ROOTS: std::sync::LazyLock<Vec<(u32, u8)>> =
+    std::sync::LazyLock::new(|| vec![(sv_core::sym!("PrimTexfamilySite01BC6102") as u32, 0x10), (sv_core::sym!("PrimTexfamilySite01BC63FD") as u32, 0x22), (sv_core::sym!("PrimTexfamilySite01BC6451") as u32, 0x36)]);
     /// Keyed (0x80005 / 0x280004 / 0x310004) roots and the format their four views read back.
-    const KEYED_ROOTS: &[(u32, u8)] = &[
-        (0x01BC_6165, 0x22), (0x01BC_61F7, 0x22), (0x01BC_6291, 0x0a), (0x01BC_6323, 0x0a), (0x01BC_63FD, 0x22),
-    ];
+    static KEYED_ROOTS: std::sync::LazyLock<Vec<(u32, u8)>> =
+    std::sync::LazyLock::new(|| vec![
+        (sv_core::sym!("PrimTexfamilySite01BC6165") as u32, 0x22), (sv_core::sym!("PrimTexfamilySite01BC61F7") as u32, 0x22), (sv_core::sym!("PrimTexfamilySite01BC6291") as u32, 0x0a), (sv_core::sym!("PrimTexfamilySite01BC6323") as u32, 0x0a), (sv_core::sym!("PrimTexfamilySite01BC63FD") as u32, 0x22),
+    ]);
 
     fn water_desc(fmt: u8) -> Desc {
         Desc { w: 256, h: 256, cnt: 1, kind: 1, fmt, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0x10 }
@@ -4211,7 +4249,7 @@ mod w2_13_served {
     fn served_rows_are_unique_and_follow_their_call() {
         assert_eq!(SERVED.len(), 25);
         assert!(SERVED.windows(2).all(|w| w[0].0 < w[1].0));
-        for &(site, ret, _, owner) in SERVED {
+        for &(site, ret, _, owner) in SERVED.iter() {
             // 08517478 is the 7-byte RIP load of RendererResourceRegistry; every other row a near call.
             let len = if owner == Row252Placement { 7 } else { 5 };
             assert_eq!(ret, site + len, "{site:08X}");
@@ -4221,13 +4259,13 @@ mod w2_13_served {
     #[test]
     fn return_gated_rows_reach_the_generic_primitive_arm() {
         let image = 0x7_0000_0000usize;
-        for &(_, ret, sink, owner) in SERVED {
-            if !matches!(sink, 0x01BC_6540 | 0x01BC_BCD0) {
+        for &(_, ret, sink, owner) in SERVED.iter() {
+            if ![(sv_core::sym!("CreateRetailColorTargetBacking") as u32), (sv_core::sym!("CreateRetailTextureBacking") as u32)].contains(&sink) {
                 continue;
             }
             assert!(return_admitted(image, image + PE + ret as usize), "{ret:08X} not admitted");
             assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_err(), "{ret:08X} is an existing arm");
-            if sink == 0x01BC_BCD0 {
+            if sink == (sv_core::sym!("CreateRetailTextureBacking") as u32) {
                 // Not a borrowed/frame/curve/wind producer: the generic `cpu_seed` arm owns it.
                 let ret = ret as usize;
                 assert_eq!(owner, TextureBackingSeed);
@@ -4236,29 +4274,29 @@ mod w2_13_served {
             }
         }
         // The luminance arm's own returns keep precedence over the primitive (01BC5E6A / 01BC600E).
-        for ret in [0x01BC_5E6F, 0x01BC_6013] {
+        for ret in [(sv_core::sym!("PrimTexfamilySite01BC5E6F") as u32), (sv_core::sym!("PrimTexfamilySite01BC6013") as u32)] {
             assert!(EXISTING_ARM_RETURNS.binary_search(&ret).is_ok());
         }
     }
 
     #[test]
     fn water_roots_lower_and_their_views_skip_the_depth_branch() {
-        for &(ret, fmt) in KEY0_ROOTS {
+        for &(ret, fmt) in KEY0_ROOTS.iter() {
             let d = water_desc(fmt);
             assert!(desc_valid(&d) && !is_depth_class(&d) && !in_gate_set(fmt), "{ret:08X}");
             assert!(engine_format_to_vk_mapped(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
             // 01BC9700 default alias (request type 0) of the root.
             assert!(vk_view_type(view_type_kind(&d, 0).0).is_some(), "{ret:08X}");
         }
-        for &(ret, fmt) in KEYED_ROOTS {
+        for &(ret, fmt) in KEYED_ROOTS.iter() {
             assert!(sv_vkcore::vk_formats::engine_format_to_vk(fmt, 0).is_some(), "{ret:08X} format {fmt:#x}");
             // 01BC6191..01BC61B3 (and the three copies): bit test 0x80010000100000 or 0x76 sets the
             // depth request byte. Neither water format is in that set.
             assert!(!in_gate_set(fmt), "{ret:08X}");
         }
-        let both: Vec<u32> = KEY0_ROOTS.iter().chain(KEYED_ROOTS).map(|r| r.0).collect();
-        for &(_, ret, sink, owner) in SERVED {
-            if sink == 0x01BC_6540 {
+        let both: Vec<u32> = KEY0_ROOTS.iter().chain(KEYED_ROOTS.iter()).map(|r| r.0).collect();
+        for &(_, ret, sink, owner) in SERVED.iter() {
+            if sink == (sv_core::sym!("CreateRetailColorTargetBacking") as u32) {
                 assert!(both.contains(&ret), "{ret:08X} has no recorded shape ({owner:?})");
             }
         }
@@ -4267,11 +4305,11 @@ mod w2_13_served {
     #[test]
     fn upstream_cuts_cover_their_interior_rows() {
         // Luminance arm 01BC5E6A rejoins 01BC5EEC: the view call 01BC5EDD is inside the skipped span.
-        assert!((0x01BC_5E6A..0x01BC_5EEC).contains(&0x01BC_5EDDu32));
+        assert!(((sv_core::sym!("Row179LuminancePyramidRow179LuminancePyramidAnchor1") as u32)..(sv_core::sym!("Row179LuminancePyramidRow179LuminancePyramidSite2") as u32)).contains(&(sv_core::sym!("PrimTexfamilySite01BC5EDD") as u32)));
         // Row-252 planner cut 0852FEF2 rejoins 08530BC3; the only call into 08517340 from the drain
         // (08530B9E) is inside it, and the empty-pool branch 0852FE83 jumps past 08530BC3.
-        assert!((0x0852_FEF2..0x0853_0BC3).contains(&0x0853_0B9Eu32));
-        assert!(0x0852_FE89u32 + 0xD4C > 0x0853_0BC3);
+        assert!(((sv_core::sym!("renderer_call_plan_transient_resources") as u32)..(sv_core::sym!("Row252PlacementRejoin") as u32)).contains(&(sv_core::sym!("BuildRetailDeferredColorAttachment") as u32)));
+        assert!(sv_core::sym!("PrimTexfamilySite0852FE89") as u32 + 0xD4C > (sv_core::sym!("Row252PlacementRejoin") as u32));
     }
 
     #[test]

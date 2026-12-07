@@ -10,9 +10,12 @@ use crate::startup_effect_semantics::SemanticId;
 use anyhow::{Context, Result, ensure};
 
 const PE_SHIFT: usize = 0x10000;
-const CALLER_RETURN: usize = PE_SHIFT + 0x064d_68c2;
-const NAME: usize = PE_SHIFT + 0x09c5_9639;
-const STOCK_EFFECT: usize = PE_SHIFT + 0x0b3f_4eb8;
+static CALLER_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| PE_SHIFT + sv_core::sym!("Row180WeatheringCallerReturn"));
+static NAME: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| PE_SHIFT + sv_core::sym!("Row180WeatheringAnchorsAnchor50"));
+static STOCK_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| PE_SHIFT + sv_core::sym!("Row180Weathering3BuildGlobal44"));
 const EFFECT: &str = "weathering";
 const SELECTORS: [u32; 4] = [0x4e39_b2c1, 0xdd28_cdc9, 0x1b4f_a78d, 0xc536_c366];
 
@@ -102,10 +105,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_weathering(
     effect_bridge_result("row 180 weathering FXDB declaration", || {
         let base = image.addr();
         if image.is_null()
-            || base.checked_add(NAME) != Some(name)
-            || base.checked_add(CALLER_RETURN) != Some(parent_return)
+            || base.checked_add(*NAME) != Some(name)
+            || base.checked_add(*CALLER_RETURN) != Some(parent_return)
             || flags != 0
-            || unsafe { image.add(STOCK_EFFECT).cast::<usize>().read_unaligned() } != 0
+            || unsafe { image.add(*STOCK_EFFECT).cast::<usize>().read_unaligned() } != 0
         {
             return Ok(std::ptr::null_mut());
         }

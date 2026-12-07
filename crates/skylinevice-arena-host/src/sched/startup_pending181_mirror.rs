@@ -16,25 +16,14 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-const IM_EFFECT: usize = 0x0bf1_1028;
-const MIRROR_EFFECT: usize = 0x0bf1_c688;
-const SELECTORS: [(u32, usize); 4] = [
-    (0x8e44_bf95, 0x0a92_c128),
-    (0x2e0a_6eb1, 0x0a93_1bf4),
-    (0x6359_cc58, 0x0a92_c129),
-    (0x6e41_3d11, 0x0a93_1bf5),
-];
-const SEMANTICS: [(u8, u32, usize); 9] = [
-    (3, 0xfbbc_74b0, 0x0bf1_c680),
-    (3, 0x8567_075a, 0x0bf1_c682),
-    (0, 0xf3b6_cac3, 0x0bf7_deb6),
-    (0, 0x2d20_27ea, 0x0bf7_deb0),
-    (0, 0x820a_9e39, 0x0bf7_deb2),
-    (0, 0x84dc_94b9, 0x0bf7_deb4),
-    (0, 0x4405_5162, 0x0bf7_deb8),
-    (0, 0x7b6a_a182, 0x0bf1_c6a2),
-    (1, 0x9517_d460, 0x0bf1_c6a0),
-];
+static IM_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Pending181MirrorImEffect") + 0x10000);
+static MIRROR_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Pending181MirrorMirrorEffect") + 0x10000);
+static SELECTORS: std::sync::LazyLock<[(u32, usize); 4]> =
+    std::sync::LazyLock::new(|| [(0x8e44_bf95, (sv_core::sym!("Pending181MirrorSelector0") + 0x10000)), (0x2e0a_6eb1, (sv_core::sym!("Pending181MirrorSelector1") + 0x10000)), (0x6359_cc58, (sv_core::sym!("Pending181MirrorSelector2") + 0x10000)), (0x6e41_3d11, (sv_core::sym!("Pending181MirrorSelector3") + 0x10000))]);
+static SEMANTICS: std::sync::LazyLock<[(u8, u32, usize); 9]> =
+    std::sync::LazyLock::new(|| [(3, 0xfbbc_74b0, (sv_core::sym!("Pending181MirrorSemantic0") + 0x10000)), (3, 0x8567_075a, (sv_core::sym!("Pending181MirrorSemantic1") + 0x10000)), (0, 0xf3b6_cac3, (sv_core::sym!("Pending181MirrorSemantic2") + 0x10000)), (0, 0x2d20_27ea, (sv_core::sym!("Pending181MirrorSemantic3") + 0x10000)), (0, 0x820a_9e39, (sv_core::sym!("Pending181MirrorSemantic4") + 0x10000)), (0, 0x84dc_94b9, (sv_core::sym!("Pending181MirrorSemantic5") + 0x10000)), (0, 0x4405_5162, (sv_core::sym!("Pending181MirrorSemantic6") + 0x10000)), (0, 0x7b6a_a182, (sv_core::sym!("Pending181MirrorSemantic7") + 0x10000)), (1, 0x9517_d460, (sv_core::sym!("Pending181MirrorSemantic8") + 0x10000))]);
 
 type ImPublication = (usize, Arc<EffectReadiness>);
 static IM: Mutex<Option<ImPublication>> = Mutex::new(None);
@@ -112,7 +101,7 @@ fn color_key(custom: bool) -> MapColorKey {
 pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_im(image: *const u8) -> u32 {
     effect_bridge_result("startup callback im", || {
         ensure!(!image.is_null(), "missing title image");
-        if unsafe { image.add(IM_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add(*IM_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
         let catalog = full_effects()?;
@@ -237,7 +226,7 @@ impl MirrorInputs {
             add(
                 0,
                 variation,
-                0x0bf1_c690 + variation * 8,
+                (sv_core::sym!("Pending181MirrorDestinationDepthOnly") + 0x10000) + variation * 8,
                 default_depth(default),
                 mask_all,
                 0,
@@ -249,7 +238,7 @@ impl MirrorInputs {
             add(
                 1,
                 variation,
-                0x0bf7_ddc0 + variation * 8,
+                (sv_core::sym!("Pending181MirrorDestinationClassified") + 0x10000) + variation * 8,
                 Depth::Custom(classified_depth),
                 mask_all,
                 1,
@@ -261,7 +250,7 @@ impl MirrorInputs {
             add(
                 2,
                 variation,
-                0x0bf1_c6b0 + variation * 8,
+                (sv_core::sym!("Pending181MirrorDestinationPost") + 0x10000) + variation * 8,
                 Depth::Custom(self.depth[3 + variation]),
                 color,
                 0,
@@ -273,7 +262,7 @@ impl MirrorInputs {
             add(
                 3,
                 variation,
-                0x0bf7_dec0 + variation * 8,
+                (sv_core::sym!("Pending181MirrorDestinationPostfx") + 0x10000) + variation * 8,
                 default_depth(7),
                 mask_all,
                 1,
@@ -295,7 +284,7 @@ impl MirrorInputs {
 pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror(image: *mut u8) -> u32 {
     effect_bridge_result("startup deferred mirror declaration", || {
         ensure!(!image.is_null(), "missing title image");
-        if unsafe { image.add(MIRROR_EFFECT).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add(*MIRROR_EFFECT).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
         let generation = full_effects()?;
@@ -312,10 +301,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror(image: *mut 
             *active = Some(MirrorInputs::prepare(image.addr(), generation)?);
         }
         let owner = active.as_ref().context("missing mirror owner")?;
-        for ((_, rva), selector) in SELECTORS.into_iter().zip(owner.selectors) {
+        for ((_, rva), selector) in (*SELECTORS).into_iter().zip(owner.selectors) {
             unsafe { image.add(rva).write(selector) };
         }
-        for (class, hash, rva) in SEMANTICS {
+        for (class, hash, rva) in *SEMANTICS {
             let id = owner.generation.semantics().lookup(class, hash);
             unsafe {
                 image
@@ -346,8 +335,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_pending181_mirror_recipes(
         ensure!(current < 2, "invalid deferred mirror color slot");
         let mut formats = [0; 5];
         for (format, slot) in formats.iter_mut().zip([
-            0x0bf6_dda8, 0x0bf0_c268, 0x0bf6_ddb8, 0x0bf0_c260,
-            0x0bf6_dd80 + current * 8,
+            sv_core::sym!("Row181MirrorBuildGlobal106"), sv_core::sym!("Pending181MirrorFormatSlot1"),
+            sv_core::sym!("Pending181MirrorFormatSlot2"), sv_core::sym!("Pending181MirrorFormatSlot3"),
+            sv_core::sym!("Pending181MirrorFormatSlot4") + current * 8,
         ]) {
             let token = unsafe { image.add(slot + 0x10000).cast::<usize>().read_unaligned() };
             *format = mirror_view_header_format(slot, token)?;
