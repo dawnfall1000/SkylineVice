@@ -83,9 +83,10 @@ fn trace_row(
 }
 const SELECTOR: usize = 0x0B3F465A;
 const CONFIG_FIRST: usize = 0x0B3F4720;
-const CALLS: [usize; 8] = [
-    0x06325B62, 0x06325B9B, 0x06325BD4, 0x06325C0D, 0x06325C46, 0x06325C7F, 0x06325CB8, 0x06325CF1,
-];
+static CALLS: std::sync::LazyLock<[usize; 8]> =
+    std::sync::LazyLock::new(|| [
+    (sv_core::sym!("Row180RecipeEffectsRecipesSite14") as _), (sv_core::sym!("Row180RecipeEffectsRecipesSite15") as _), (sv_core::sym!("Row180RecipeEffectsRecipesSite16") as _), (sv_core::sym!("Row180RecipeEffectsRecipesSite17") as _), (sv_core::sym!("Row180RecipeEffectsRecipesSite18") as _), (sv_core::sym!("Row180RecipeEffectsRecipesSite19") as _), (sv_core::sym!("Row180RecipeEffectsRecipesSite20") as _), (sv_core::sym!("Row180RecipeEffectsRecipesSite21") as _),
+]);
 
 #[derive(Debug, Hash, Eq, PartialEq)]
 pub(crate) struct SrConfiguration {

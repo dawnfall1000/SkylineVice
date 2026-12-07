@@ -7,7 +7,8 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 const ELF_TO_PE: usize = 0x10000;
-const BVH8: usize = 0x0e7c_2180;
+static BVH8: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailFxdbExtendedStageGate"));
 static NATIVE_SELECTORS: AtomicU8 = AtomicU8::new(0);
 
 pub(super) fn selectors_are_native(group: usize) -> bool {
@@ -67,14 +68,15 @@ const TRACING: Declaration = Declaration {
     }],
 };
 
-const DENOISING: Declaration = Declaration {
-    variants: [("sr_denoising", 0x09c5_8596); 2],
-    legacy_slot: 0x0b3f_4650,
+static DENOISING: std::sync::LazyLock<Declaration> =
+    std::sync::LazyLock::new(|| Declaration {
+    variants: [("sr_denoising", (sv_core::sym!("Row180RecipeEffectsAnchorsTable23") as _)); 2],
+    legacy_slot: (sv_core::sym!("Row180PasstablesSrEffectCell") as _),
     selectors: &[Selector {
         hash: 0x147f_e5a7,
         destination: 0x0b3f_4659,
     }],
-};
+});
 
 fn resolve(
     catalog: &EffectCatalog,
@@ -127,7 +129,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_indirect_lighting_selectors(
 ) -> u32 {
     effect_bridge_result("indirect lighting FXDB selectors", || {
         ensure!(!image.is_null(), "missing indirect lighting title image");
-        let bvh8 = unsafe { image.add(ELF_TO_PE + BVH8).read() } != 0;
+        let bvh8 = unsafe { image.add(ELF_TO_PE + (*BVH8)).read() } != 0;
         let selected = selected_name.addr().checked_sub(image.addr() + ELF_TO_PE);
         let (group, declarations): (usize, &[&Declaration]) =
             if selected == Some(PROBES.variants[bvh8 as usize].1) {

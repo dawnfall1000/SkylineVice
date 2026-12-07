@@ -9,7 +9,8 @@ use super::{
 
 type Rows = [[f32; 4]; 2];
 const PE: usize = 0x10000;
-const CHILD_RETURN: usize = 0x0051_2e68 + PE;
+static CHILD_RETURN: std::sync::LazyLock<usize> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("UiContextBuildChildViewportSite122") as usize) + PE);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Child {
@@ -310,7 +311,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
         let parent: usize = unsafe { read(rbp) };
         ensure!(
             parent != 0
-                && unsafe { read::<usize>(rbp + 8) } == image + CHILD_RETURN
+                && unsafe { read::<usize>(rbp + 8) } == image + *CHILD_RETURN
                 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA)
                 && unsafe { read::<usize>(rbp - 0x70) } == child
                 && unsafe { read::<usize>(hal + 0x258) } == 0
@@ -320,7 +321,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_viewport(
         let vt: usize = unsafe { read(hal) };
         ensure!(
             vt != 0
-                && unsafe { read::<usize>(vt + 0x118) } == image + PE + 0x01a1_e6e0
+                && unsafe { read::<usize>(vt + 0x118) } == image + PE + (sv_core::sym!("UiContextAdmitNoWorkDrawSite124") as usize)
                 && unsafe { read::<usize>(vt + 0x270) } == image + PE + 0x08ee_9590
                 && unsafe { read::<usize>(vt + 0x278) } == image + PE + 0x08cf_7bb0,
             "unrecognized ordered child HAL methods"

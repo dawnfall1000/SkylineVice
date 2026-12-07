@@ -18,7 +18,8 @@ const TERRAIN_EFFECT: &str = "terrain_virtual_texture";
 const TERRAIN_LITERAL: usize = 0x09c6_ab8c;
 static TERRAIN_EFFECT_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestTerrainEffectCell"));
-const TERRAIN_SELECTORS: usize = 0x0c36_c298;
+static TERRAIN_SELECTORS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestTerrainScanGlobal109"));
 static TERRAIN_RECIPE_CELL: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181RestTerrainRecipeCell"));
 static TERRAIN_VERTEX_CELL: sv_core::startup_symbols::Address =
@@ -71,11 +72,11 @@ unsafe fn native_recipe_record(image: usize) -> bool {
 // 039490C1..0394917A uses open addressing on this exact key. A stock
 // hit must use the original lookup, including its null-payload assertion.
 unsafe fn stock_has_terrain_effect(image: usize) -> Result<bool> {
-    let capacity = unsafe { guest::<u32>(image, 0x0e3f_2000) };
+    let capacity = unsafe { guest::<u32>(image, (sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") as _)) };
     if capacity == 0 {
         return Ok(false);
     }
-    let buckets = unsafe { guest::<*const u64>(image, 0x0e3f_2008) };
+    let buckets = unsafe { guest::<*const u64>(image, (sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") as _)) };
     ensure!(
         capacity.is_power_of_two() && !buckets.is_null(),
         "invalid stock FXDB index"
@@ -282,7 +283,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_terrain_warmup(
             unsafe { !stock_terrain_cells(image) },
             "terrain warmup overlaps stock owner"
         );
-        let selector = unsafe { guest::<u8>(image, TERRAIN_SELECTORS) };
+        let selector = unsafe { guest::<u8>(image, (*TERRAIN_SELECTORS)) };
         ensure!(
             selector == owner.selectors[0],
             "terrain warmup selector changed"
@@ -503,7 +504,7 @@ pub unsafe extern "sysv64" fn skylinevice_row181_rest_grid(
                 && word(bp + 0x28) == 0,
             "terrain grid arguments changed"
         );
-        let source = image + SHIFT + 0x0c36_ba68;
+        let source = image + SHIFT + (sv_core::sym!("g_terrainFeedbackGridCpu") as usize);
         ensure!(
             word(desc) == source
                 && word(desc + 8) == GRID_BYTES

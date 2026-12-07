@@ -13,8 +13,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE: usize = 0x10000;
-const STOCK_CAPACITY: usize = 0x0e40_2000;
-const STOCK_ROWS: usize = 0x0e40_2008;
+static STOCK_CAPACITY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") + 0x10000);
+static STOCK_ROWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") + 0x10000);
 const STOCK_SEMANTIC: u32 = 0x10000;
 const DIAGNOSTIC: u32 = 0x10001;
 const STUDIO: usize = 0;
@@ -24,45 +26,47 @@ const PED_SHELL: usize = PE + 0x0b17_0730;
 struct Lookup {
     name: &'static str,
     root: usize,
-    selectors: &'static [(u32, usize)],
+    selectors: Vec<(u32, usize)>,
 }
 
 // Keep the declaration slots distinct even where the mounted catalog is shared.
-const LOOKUPS: [Lookup; 4] = [
+const LOOKUP_COUNT: usize = 4;
+static LOOKUPS: std::sync::LazyLock<[Lookup; LOOKUP_COUNT]> =
+    std::sync::LazyLock::new(|| [
     Lookup {
         name: "deferred_studio_shot",
         root: 0x0bf1_fba8,
-        selectors: &[
+        selectors: vec![
             (0x4257_e3d4, 0x0a91_e9dd),
             (0x8e44_bf95, 0x0a91_e9dc),
-            (0x0c9d_354d, 0x0a91_e9de),
+            (0x0c9d_354d, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal93") as _)),
         ],
     },
     Lookup {
         name: "im",
-        root: 0x0bf1_a5a8,
-        selectors: &[
-            (0x117d_54a6, 0x0bf1_a548),
-            (0x8cbe_a8c4, 0x0bf1_a570),
-            (0x61b6_effc, 0x0a91_d630),
+        root: (sv_core::sym!("g_imEffect") as _),
+        selectors: vec![
+            (0x117d_54a6, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal8") as _)),
+            (0x8cbe_a8c4, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal11") as _)),
+            (0x61b6_effc, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal14") as _)),
         ],
     },
     Lookup {
         name: "puddleDetectCS",
         root: 0x0be8_4910,
-        selectors: &[(0x2aa0_7b2c, 0x0be8_4918)],
+        selectors: vec![(0x2aa0_7b2c, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal94") as _))],
     },
     Lookup {
         name: "ped_standard_head_cs",
         root: 0x0b17_06e8,
-        selectors: &[
+        selectors: vec![
             (0x62bd_9868, 0x0b17_06f0),
             (0xb6d7_0bbf, 0x0b17_06f1),
-            (0xe814_c65c, 0x0b17_06f2),
-            (0xa318_ddc2, 0x0b17_06f3),
+            (0xe814_c65c, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal95") as _)),
+            (0xa318_ddc2, (sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal23") as _)),
         ],
     },
-];
+]);
 
 struct Published {
     image: usize,
@@ -72,7 +76,7 @@ struct Published {
 }
 
 #[derive(Default)]
-pub(super) struct Declarations(Mutex<[Option<Published>; LOOKUPS.len()]>);
+pub(super) struct Declarations(Mutex<[Option<Published>; LOOKUP_COUNT]>);
 
 impl Drop for Declarations {
     fn drop(&mut self) {
@@ -104,11 +108,11 @@ unsafe fn read<T: Copy>(image: *const u8, rva: usize) -> T {
 }
 
 unsafe fn stock_contains(image: *const u8, key: u32) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, STOCK_CAPACITY) };
+    let capacity = unsafe { read::<u32>(image, (*STOCK_CAPACITY)) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u8>(image, STOCK_ROWS) };
+    let rows = unsafe { read::<*const u8>(image, (*STOCK_ROWS)) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"
@@ -381,10 +385,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_studio_recipes(image: *
         let byte = |field| unsafe { read::<u8>(image, PE + field) };
         let pre = byte(0x0a91_e9dc);
         let classified = byte(0x0a91_e9dd);
-        let post = byte(0x0a91_e9de);
-        let color = word(0x0e76_93f0);
-        let depth = word(0x0e39_2a4e);
-        let raster = byte(0x0e76_91c2);
+        let post = byte((sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal93") as _));
+        let color = word((sv_core::sym!("StartupColorMaskAllStateId") as _));
+        let depth = word((sv_core::sym!("ClearDepthTestStateId") as _));
+        let raster = byte((sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1") as _));
         let key = |depth_stencil, rasterizer, first, second, depth_format| PipelineState {
             layout: 0,
             blend: color,
@@ -407,12 +411,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_studio_recipes(image: *
             0x0bf1_fc18,
             pre,
             1,
-            key(word(0x0e7b_b7c0), raster, color_a, 0, 0),
+            key(word((sv_core::sym!("WitnessR25WitnessGenG174") as _)), raster, color_a, 0, 0),
             true,
         )?;
         let lit = key(
             word(0x0bf6_df94),
-            byte(0x0e76_91c6),
+            byte((sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") as _)),
             color_a,
             color_b,
             depth_format,
@@ -494,7 +498,7 @@ pub unsafe extern "sysv64" fn skylinevice_allocate_row180_ped_head(
         );
         ensure!(
             shell == unsafe { read::<*const u8>(image, PED_SHELL) }
-                && unsafe { read::<*const u8>(shell, 0) } == unsafe { image.add(PE + 0x0a3d_b3b0) },
+                && unsafe { read::<*const u8>(shell, 0) } == unsafe { image.add(PE + (sv_core::sym!("CameraConstantResourceRecordVtable") as usize)) },
             "unexpected ped buffer shell identity"
         );
         if unsafe { read::<u32>(shell, 8) } != 0 {
@@ -562,7 +566,7 @@ pub unsafe extern "sysv64" fn skylinevice_allocate_row180_ped_head(
             {
                 // Stock class 4 with ECX=0 selects this allocator. Its byte
                 // +18 chooses nullable failure versus the explicit diagnostic.
-                let allocator = unsafe { read::<*const u8>(image, PE + 0x0e79_11c0) };
+                let allocator = unsafe { read::<*const u8>(image, PE + (sv_core::sym!("Row180GpuScratchCommandStorageAllocator") as usize)) };
                 ensure!(
                     !allocator.is_null() && unsafe { read::<u8>(allocator, 0x18) } != 1,
                     "ped head allocator refuses recoverable failure"

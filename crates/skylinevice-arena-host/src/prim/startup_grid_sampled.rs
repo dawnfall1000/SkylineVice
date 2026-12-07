@@ -57,7 +57,8 @@ use std::{
 };
 
 const SHIFT: usize = 0x10000;
-const AUX_VTABLE_ELF: usize = 0x0A39_8DE0;
+static AUX_VTABLE_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTextureSampledAuxiliaryVtable"));
 const AUX_TYPE: u8 = 0x14;
 
 pub(crate) const STOCK: u32 = 0;
@@ -209,7 +210,7 @@ pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBindi
     let view = lock().get(&(image, record)).cloned()?;
     // The aux must still be the object we published for (a freed-and-recycled address never resolves).
     let guest = read_aux(record).ok()?;
-    if word(&guest, 0) != image + SHIFT + AUX_VTABLE_ELF
+    if word(&guest, 0) != image + SHIFT + (*AUX_VTABLE_ELF)
         || word(&guest, 8) != view.root
         || guest[0x10] != AUX_TYPE
         || word(&guest, 0x18) != 0

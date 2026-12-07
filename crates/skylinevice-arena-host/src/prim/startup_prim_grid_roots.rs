@@ -92,8 +92,10 @@ mod row189;
 
 const SHIFT: usize = 0x10000;
 const ALLOC_ENTRY: usize = 0x005D_0100;
-const ROOT_VTABLE_ELF: usize = 0x0A3D_B2F0;
-const AUX_VTABLE_ELF: usize = 0x0A39_8DE0;
+static ROOT_VTABLE_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTypedGridRootVtable"));
+static AUX_VTABLE_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTextureSampledAuxiliaryVtable"));
 /// Largest admitted native root (host-visible, persistently mapped).
 pub(crate) const MAX_BYTES: u64 = 64 << 20;
 
@@ -106,7 +108,8 @@ pub(crate) const ROOT: u32 = 3;
 /// viewed through `0135DB40` afterwards (p1 handoff r21; static walk in
 /// `target/handoff-r22-p2.md`). Siblings extend this list only after the same
 /// proof for their callers.
-pub(crate) const ADMITTED_CALLS: &[u32] = &[
+pub(crate) static ADMITTED_CALLS: std::sync::LazyLock<Vec<u32>> =
+    std::sync::LazyLock::new(|| vec![
     // 02993F90 (six typed/raw roots, views 029941E3..0299441E)
     0x0299_41C3,
     0x0299_4295,
@@ -120,7 +123,7 @@ pub(crate) const ADMITTED_CALLS: &[u32] = &[
     0x025D_B717,
     // 029A17C0 (029A1F6B) and 03113D70 (031140A6): 16-byte seeded bank
     0x029A_1F70,
-    0x0311_40AB,
+    (sv_core::sym!("PostgroupSitesWindowsAnchor100") as _),
     // r43-j3: `0532612E`, the `call 025D58D0` inside the closure thunk `053260E0` that
     // `02F3FB60` (initialized structured/typed bank ring) hands to `08541E80` once per lane
     // (`02F3FC6D lea rcx,[053260E0]`; the thunk has no other xref). Its arguments are the
@@ -154,7 +157,7 @@ pub(crate) const ADMITTED_CALLS: &[u32] = &[
     0x0615_5048,
     0x062C_8410,
     0x062C_84A3,
-];
+]);
 
 struct RootBuffer {
     buffer: OwnedBuffer,
@@ -477,8 +480,8 @@ unsafe fn publish_record_with(image: usize, inputs: &Inputs, pooled: bool) -> Re
     }
     let bytes_of_record = root_record(
         record,
-        image + SHIFT + ROOT_VTABLE_ELF,
-        image + SHIFT + AUX_VTABLE_ELF,
+        image + SHIFT + (*ROOT_VTABLE_ELF),
+        image + SHIFT + (*AUX_VTABLE_ELF),
         inputs,
         host,
     );
@@ -639,7 +642,7 @@ pub(crate) fn prerender_store(image: usize, frame: usize, record: usize) -> u32 
         let count = u32::from_le_bytes(header[8..12].try_into().unwrap());
         let stride = u32::from(w(0xc)) & 0xfff;
         if count == 0 { return Ok(STOCK) } // stock product-zero branch
-        ensure!(q(0) == image + SHIFT + ROOT_VTABLE_ELF && q(0x18) == 0
+        ensure!(q(0) == image + SHIFT + (*ROOT_VTABLE_ELF) && q(0x18) == 0
             && w(0x10) & row189::MODE_BITS == row189::mode(ret) << 3
             && shape.matches(count, stride, w(0xe), w(0x10) & !row189::MODE_BITS),
             "unexpected post-shell root recipe at {ret:#x}");
@@ -747,7 +750,7 @@ fn live_entry(image: usize, root: usize) -> Option<Entry> {
     // A freed record whose destroy hook did not run must not resolve.
     let mut vtable = [0u8; 8];
     read_title_memory(root as *const u8, &mut vtable).ok()?;
-    if usize::from_le_bytes(vtable) != image + SHIFT + ROOT_VTABLE_ELF {
+    if usize::from_le_bytes(vtable) != image + SHIFT + (*ROOT_VTABLE_ELF) {
         return None;
     }
     Some(entry)
@@ -995,7 +998,7 @@ mod tests {
             assert!(!shape.matches(0x20, 8, 0x88, (0x2a << 7) | 1));
             assert!(!shape.matches(0x20, 4, 0x90, (0x2a << 7) | 1));
         }
-        for ret in [0x029a_2c50, 0x0532_612e, 0x025d_342b, 0x0641_5823, 0x0641_585a] {
+        for ret in [0x029a_2c50, 0x0532_612e, 0x025d_342b, (sv_core::sym!("CreateVolumeOneElementGridRoot") as _), 0x0641_585a] {
             assert!(row189::shape(ret, None).is_none());
         }
     }
@@ -1003,10 +1006,10 @@ mod tests {
     /// r62-s5ba: `063D793C` is the only mode-1 post-shell row.
     #[test]
     fn row189_s5ba_voxel_grid_is_mode_one_and_exact() {
-        let (shape, seed) = row189::shape(0x063D_793C, None).unwrap();
+        let (shape, seed) = row189::shape((sv_core::sym!("MenuWitnessR63VoxelGridReturn") as _), None).unwrap();
         assert!(seed == row189::Seed::Null);
-        assert_eq!(row189::mode(0x063D_793C), 1);
-        assert!(prerender_shape(0x063D_793C, None).is_none());
+        assert_eq!(row189::mode((sv_core::sym!("MenuWitnessR63VoxelGridReturn") as _)), 1);
+        assert!(prerender_shape((sv_core::sym!("MenuWitnessR63VoxelGridReturn") as _), None).is_none());
         let word: u16 = (0x2d << 7) | (1 << 3) | 1;
         for count in [15 * 32 * 32 * 36, 15 * 64 * 64] {
             assert!(shape.matches(count, 4, 0x188, word & !row189::MODE_BITS));

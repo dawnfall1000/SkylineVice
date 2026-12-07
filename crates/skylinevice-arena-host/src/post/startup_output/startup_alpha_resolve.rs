@@ -99,11 +99,11 @@ unsafe fn read<T: Copy>(image: *const u8, elf_address: usize) -> T {
 }
 
 unsafe fn registered_stock_effect(image: *const u8) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, 0x0e3f_2000) };
+    let capacity = unsafe { read::<u32>(image, (sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1") as _)) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u8>(image, 0x0e3f_2008) };
+    let rows = unsafe { read::<*const u8>(image, (sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2") as _)) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"
@@ -215,18 +215,18 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
         }
         let alpha_depth = unsafe { scene_depth_format(image, 1, 0x0bf0_34c0) }?
             .context("missing alpha transmission depth attachment at 0BF034C0")?;
-        let motion = match deferred_frame_target(image, 0x0d6f_abe0)? {
+        let motion = match deferred_frame_target(image, (sv_core::sym!("TemporalReconstructionInputReference28") as _))? {
             Some((target, _)) => target.engine_format(),
-            None => unsafe { stock_view_format(image, 0x0d6f_abe0) }
+            None => unsafe { stock_view_format(image, (sv_core::sym!("TemporalReconstructionInputReference28") as _)) }
                 .context("missing motion field attachment at 0D6FABE0")?,
         };
-        let scene_depth = unsafe { scene_depth_format(image, 5, 0x0bf1_a428) }?
+        let scene_depth = unsafe { scene_depth_format(image, 5, (sv_core::sym!("TemporalReconstructionInputReference08") as _)) }?
             .context("missing scene depth attachment at 0BF1A428")?;
-        let blend = unsafe { read::<u16>(image, 0x0e76_91c8) };
-        let mask_all = unsafe { read::<u16>(image, 0x0e76_93f0) };
-        let stencil = unsafe { read::<u16>(image, 0x0e39_2a4e) };
-        let disabled = unsafe { read::<u16>(image, 0x0e7b_b7c0) };
-        let raster = unsafe { read::<u8>(image, 0x0e76_91c6) };
+        let blend = unsafe { read::<u16>(image, (sv_core::sym!("StartupBlendPreset2StateId") as _)) };
+        let mask_all = unsafe { read::<u16>(image, (sv_core::sym!("StartupColorMaskAllStateId") as _)) };
+        let stencil = unsafe { read::<u16>(image, (sv_core::sym!("ClearDepthTestStateId") as _)) };
+        let disabled = unsafe { read::<u16>(image, (sv_core::sym!("WitnessR25WitnessGenG174") as _)) };
+        let raster = unsafe { read::<u8>(image, (sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") as _)) };
         let effect = owner.readiness.effect(EFFECT).context("missing alphaResolve recipe declaration")?;
         let make = |index: usize, color_state, depth_state, color_format, depth_format| -> Result<_> {
             let selector = owner.selectors[index];

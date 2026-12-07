@@ -201,7 +201,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_heat_haze(
             return Ok(0);
         };
         let read = |rva| unsafe { image.add(rva).cast::<u16>().read_unaligned() };
-        let color = read(0x0e77_93f0);
+        let color = read(((sv_core::sym!("StartupColorMaskAllStateId") + 0x10000) as _));
         let depth = read(0x0a92_ccd8);
         let raster = unsafe { image.add((sv_core::sym!("HeatHazeSkylinevicePublishStartupHeatHazeImageOperand1") + 0x10000)).read() };
         let read_format = |offset| -> Result<u8> {

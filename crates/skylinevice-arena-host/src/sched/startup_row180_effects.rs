@@ -33,7 +33,9 @@ struct Declaration {
     bindings: &'static [Binding],
 }
 
-const DECLARATIONS: [Declaration; 2] = [
+const DECLARATION_COUNT: usize = 2;
+static DECLARATIONS: std::sync::LazyLock<[Declaration; DECLARATION_COUNT]> =
+    std::sync::LazyLock::new(|| [
     Declaration {
         name: "subsurfacescatter",
         root: 0x0bf1_fd80,
@@ -83,7 +85,7 @@ const DECLARATIONS: [Declaration; 2] = [
             (0, 0xcad8_6f76, 0x0b3e_fdc8),
         ],
     },
-];
+]);
 
 const SUBSURFACE_LATE: &[Binding] = bindings![
     (0, 0xce94_cde4, 0x0bf1_fea8),
@@ -108,7 +110,7 @@ struct Prepared {
 }
 
 #[derive(Default)]
-pub(super) struct Declarations(Mutex<[Option<Prepared>; DECLARATIONS.len()]>);
+pub(super) struct Declarations(Mutex<[Option<Prepared>; DECLARATION_COUNT]>);
 
 impl Drop for Declarations {
     fn drop(&mut self) {
@@ -313,9 +315,9 @@ impl Prepared {
             0x11
         };
         let mut defaults = [0; 16];
-        defaults[..2].copy_from_slice(&word(0x0e76_9e06).to_le_bytes());
+        defaults[..2].copy_from_slice(&word((sv_core::sym!("StartupBlendPreset1StateId") as _)).to_le_bytes());
         defaults[2..4].copy_from_slice(&word(0x0bf6_df94).to_le_bytes());
-        defaults[4] = byte(0x0e76_91c6);
+        defaults[4] = byte((sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") as _));
         // 03FD2340 supplies four format/coverage tuples. 02524EC0
         // chooses variation (coverage ^ 3) and builds the configuration key.
         Ok([

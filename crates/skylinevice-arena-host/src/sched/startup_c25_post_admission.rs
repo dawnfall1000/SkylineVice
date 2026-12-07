@@ -53,22 +53,31 @@ pub const NATIVE: u32 = 1;
 pub const REFUSE: u32 = 2;
 
 const PE: usize = 0x10000;
-const ENABLE_READY: u32 = 0x0C62_B9EE;
-const ENABLE_TECHNIQUES: u32 = 0x0C59_FDE0;
-const BANK_INDEX: u32 = 0x0E6B_6FEC;
-const ROWS: u32 = 0x0C59_FDD0;
+static ENABLE_READY: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25Ready")) as u32);
+static ENABLE_TECHNIQUES: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25TechniquesResolved")) as u32);
+static BANK_INDEX: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("DeferredTiledCpuPortalIndex")) as u32);
+static ROWS: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25BankRows")) as u32);
 const ROW_STRIDE: u32 = 0x1_F91C;
 const ROW_ACTIVE: u32 = 0x84;
 /// Rows that fit before the per-bank word arrays at `ROWS + 0x8BBB8` (written
 /// at `000B81C4/CC`); the live index has only been seen through these reads.
 const MAX_ROWS: i32 = 4;
-const UPLOAD_PENDING: u32 = 0x0C62_B9EC;
-const UPLOAD_ARMED: u32 = 0x0C62_B9ED;
-const CONSTANTS_CPU: u32 = 0x0C59_FE48;
-const CONSTANTS_ROOT: u32 = 0x0C59_FE30;
+static UPLOAD_PENDING: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("WitnessR25WitnessGenG183")) as u32);
+static UPLOAD_ARMED: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("WitnessR25WitnessGenG184")) as u32);
+static CONSTANTS_CPU: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25ConstantCpuBlock")) as u32);
+static CONSTANTS_ROOT: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("Row180PhG5ReadsGlobal108")) as u32);
 const CONSTANTS_BYTES: usize = 0x44;
 /// Roots whose only zero-arm use is the null-gated console bookkeeping.
-const BOOKKEEPING_ROOTS: [u32; 3] = [0x0C59_FE08, 0x0C59_FE10, 0x0C59_FE18];
+static BOOKKEEPING_ROOTS: std::sync::LazyLock<[u32; 3]> =
+    std::sync::LazyLock::new(|| [(sv_core::sym!("Row180PhG5ReadsGlobal120") as _), (sv_core::sym!("Row180PhG5ReadsGlobal122") as _), (sv_core::sym!("Row180PhG5ReadsGlobal124") as _)]);
 /// Renderer context pending deferred-operation count (0026A945 drains it).
 const CTX_DEFERRED: usize = 0x1_E690;
 
@@ -99,22 +108,22 @@ enum Done {
 
 fn run<G: Guest, N: Native>(guest: &mut G, native: &mut N) -> Result<Done> {
     ensure!(
-        guest.u8_at(ENABLE_READY) == 1 && guest.u8_at(ENABLE_TECHNIQUES) == 1,
+        guest.u8_at((*ENABLE_READY)) == 1 && guest.u8_at((*ENABLE_TECHNIQUES)) == 1,
         "post-admission cut reached with a cold enable byte"
     );
-    let bank = guest.u32_at(BANK_INDEX) as i32;
+    let bank = guest.u32_at((*BANK_INDEX)) as i32;
     ensure!((0..MAX_ROWS).contains(&bank), "C25 bank index {bank} outside the row table");
-    let row = ROWS + bank as u32 * ROW_STRIDE;
+    let row = (*ROWS) + bank as u32 * ROW_STRIDE;
     let active = guest.u32_at(row + ROW_ACTIVE);
     if crate::startup_witness_trace::enabled() {
-        let pending = guest.u8_at(UPLOAD_PENDING);
-        let armed = guest.u8_at(UPLOAD_ARMED);
+        let pending = guest.u8_at((*UPLOAD_PENDING));
+        let armed = guest.u8_at((*UPLOAD_ARMED));
         // Sample each bank and idle/upload/active class once, without a hot
         // debugger breakpoint on either the admitted or the cold frame path.
         let class = if active != 0 { 2 } else { u32::from(pending == 1 && armed == 1) };
         let bit = 1u64 << (bank as u32 * 3 + class);
         if WITNESS_CLASSES.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
-            crate::startup_witness_trace::emit("g3", 0x000B5631, "c25_post_admission",
+            crate::startup_witness_trace::emit("g3", (sv_core::sym!("WitnessR25WitnessGenC25PostAdmission38") as _), "c25_post_admission",
                 format_args!("bank={bank:x} row={row:x} active={active:x} pending={pending:x} armed={armed:x}"));
         }
     }
@@ -129,7 +138,7 @@ fn run<G: Guest, N: Native>(guest: &mut G, native: &mut N) -> Result<Done> {
     // Every C25 root the zero arm touches must be the G5 native owner's, with
     // the guest cell null so the stock bookkeeping is skipped by its null tests.
     let mut native_cells = 0;
-    for cell in BOOKKEEPING_ROOTS.into_iter().chain([CONSTANTS_ROOT]) {
+    for cell in BOOKKEEPING_ROOTS.into_iter().chain([(*CONSTANTS_ROOT)]) {
         let owned = native.owns(cell)?;
         ensure!(
             guest.u64_at(cell) == 0 || !owned,
@@ -141,25 +150,25 @@ fn run<G: Guest, N: Native>(guest: &mut G, native: &mut N) -> Result<Done> {
         native_cells == BOOKKEEPING_ROOTS.len() + 1,
         "C25 roots are not all native ({native_cells}/4); stock console bookkeeping and DMA are not lowered"
     );
-    if guest.u8_at(UPLOAD_PENDING) != 1 {
+    if guest.u8_at((*UPLOAD_PENDING)) != 1 {
         return Ok(Done::Idle);
     }
     // 000B82CC/D3/E7: clear the first byte, then test and clear the second.
-    guest.set_u8(UPLOAD_PENDING, 0);
-    if guest.u8_at(UPLOAD_ARMED) != 1 {
+    guest.set_u8((*UPLOAD_PENDING), 0);
+    if guest.u8_at((*UPLOAD_ARMED)) != 1 {
         return Ok(Done::Cleared);
     }
-    guest.set_u8(UPLOAD_ARMED, 0);
+    guest.set_u8((*UPLOAD_ARMED), 0);
     let deferred = guest.pending_deferred()?;
     ensure!(
         deferred == 0,
         "C25 constant upload with {deferred} pending deferred renderer operations (0026A945 drains them first)"
     );
-    let source = usize::try_from(guest.u64_at(CONSTANTS_CPU))?;
+    let source = usize::try_from(guest.u64_at((*CONSTANTS_CPU)))?;
     ensure!(source != 0, "C25 CPU constant block 0C59FE48 is null");
     let mut bytes = [0u8; CONSTANTS_BYTES];
     guest.bytes(source, &mut bytes);
-    native.upload(CONSTANTS_ROOT, &bytes)?;
+    native.upload((*CONSTANTS_ROOT), &bytes)?;
     Ok(Done::Uploaded)
 }
 
@@ -328,10 +337,10 @@ mod tests {
         }
         fn enabled() -> Self {
             let mut f = Fake::default();
-            f.put(ENABLE_READY, &[1]);
-            f.put(ENABLE_TECHNIQUES, &[1]);
-            f.put(BANK_INDEX, &1u32.to_le_bytes());
-            f.put(CONSTANTS_CPU, &0x10u64.to_le_bytes());
+            f.put((*ENABLE_READY), &[1]);
+            f.put((*ENABLE_TECHNIQUES), &[1]);
+            f.put((*BANK_INDEX), &1u32.to_le_bytes());
+            f.put((*CONSTANTS_CPU), &0x10u64.to_le_bytes());
             f.heap = (0..0x60u8).collect();
             f
         }
@@ -388,33 +397,33 @@ mod tests {
     #[test]
     fn armed_flags_upload_the_cpu_block_and_clear_like_stock() {
         let mut g = Fake::enabled();
-        g.put(UPLOAD_PENDING, &[1, 1]);
+        g.put((*UPLOAD_PENDING), &[1, 1]);
         let mut n = owner();
         assert_eq!(run(&mut g, &mut n).unwrap(), Done::Uploaded);
-        assert_eq!(n.uploads, vec![(CONSTANTS_ROOT, (0x10..0x54u8).collect())]);
-        assert_eq!((g.u8_at(UPLOAD_PENDING), g.u8_at(UPLOAD_ARMED)), (0, 0));
+        assert_eq!(n.uploads, vec![((*CONSTANTS_ROOT), (0x10..0x54u8).collect())]);
+        assert_eq!((g.u8_at((*UPLOAD_PENDING)), g.u8_at((*UPLOAD_ARMED))), (0, 0));
         // Only the first flag: cleared, nothing copied.
-        g.put(UPLOAD_PENDING, &[1, 0]);
+        g.put((*UPLOAD_PENDING), &[1, 0]);
         assert_eq!(run(&mut g, &mut n).unwrap(), Done::Cleared);
         assert_eq!(n.uploads.len(), 1);
-        assert_eq!(g.u8_at(UPLOAD_PENDING), 0);
+        assert_eq!(g.u8_at((*UPLOAD_PENDING)), 0);
     }
 
     #[test]
     fn active_emitters_stock_roots_and_pending_deferred_work_refuse() {
         let mut g = Fake::enabled();
-        g.put(ROWS + ROW_STRIDE + ROW_ACTIVE, &2u32.to_le_bytes());
+        g.put((*ROWS) + ROW_STRIDE + ROW_ACTIVE, &2u32.to_le_bytes());
         assert!(run(&mut g, &mut owner()).is_err());
 
         let mut g = Fake::enabled();
         assert!(run(&mut g, &mut Owner { owned: false, uploads: Vec::new() }).is_err());
 
         let mut g = Fake::enabled();
-        g.put(BANK_INDEX, &7u32.to_le_bytes());
+        g.put((*BANK_INDEX), &7u32.to_le_bytes());
         assert!(run(&mut g, &mut owner()).is_err());
 
         let mut g = Fake::enabled();
-        g.put(UPLOAD_PENDING, &[1, 1]);
+        g.put((*UPLOAD_PENDING), &[1, 1]);
         g.deferred = 3;
         let mut n = owner();
         assert!(run(&mut g, &mut n).is_err());
@@ -424,7 +433,7 @@ mod tests {
     #[test]
     fn a_native_cell_holding_a_guest_object_refuses() {
         let mut g = Fake::enabled();
-        g.put(CONSTANTS_ROOT, &0x1234u64.to_le_bytes());
+        g.put((*CONSTANTS_ROOT), &0x1234u64.to_le_bytes());
         assert!(run(&mut g, &mut owner()).is_err());
     }
 }

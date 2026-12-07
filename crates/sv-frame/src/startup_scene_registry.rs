@@ -108,12 +108,14 @@ pub struct PackedVtables {
 }
 
 impl PackedVtables {
-    pub const ELF: [usize; 4] = [0x0a39_8c50, 0x0a39_8cf8, 0x0a39_8de0, 0x0a29_5f50];
+    pub fn elf() -> [usize; 4] {
+        [0x0a39_8c50, 0x0a39_8cf8, (sv_core::sym!("RetailTextureSampledAuxiliaryVtable") as _), 0x0a29_5f50]
+    }
 
     /// `image` is the PE base; PE RVA = ELF VA + 0x10000.
     pub fn from_image(image: usize) -> Self {
         let [backing, color_view, sampled_view, companion_view] =
-            Self::ELF.map(|elf| image + 0x10000 + elf);
+            Self::elf().map(|elf| image + 0x10000 + elf);
         Self { backing, color_view, sampled_view, companion_view }
     }
 }
@@ -425,8 +427,10 @@ mod packed_tests {
     use std::mem::{offset_of, size_of};
     use sv_vkcore::startup_targets::{StartupClear, TitleAttachmentDesc};
 
-    const PRIMARY_CELL: usize = 0x0bf1_a400;
-    const COMPANION_CELL: usize = 0x0bf1_a408;
+    static PRIMARY_CELL: std::sync::LazyLock<usize> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("RetailPackedSceneColorPrimary") as _));
+    static COMPANION_CELL: std::sync::LazyLock<usize> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("RetailPackedSceneColorWritableCompanion") as _));
 
     unsafe fn read<T: Copy>(base: usize, offset: usize) -> T {
         unsafe { ((base + offset) as *const T).read_unaligned() }
@@ -590,12 +594,12 @@ mod packed_tests {
         let primary: usize = unsafe { read(publication_at, 0) };
         let companion: usize = unsafe { read(publication_at, 8) };
         unsafe {
-            cell(PRIMARY_CELL).write_unaligned(primary);
-            cell(COMPANION_CELL).write_unaligned(companion);
+            cell(*PRIMARY_CELL).write_unaligned(primary);
+            cell(*COMPANION_CELL).write_unaligned(companion);
         }
 
         // Reader replays over the published cell contents. ELF VAs.
-        let primary: usize = unsafe { cell(PRIMARY_CELL).read_unaligned() };
+        let primary: usize = unsafe { cell(*PRIMARY_CELL).read_unaligned() };
         assert_ne!(primary, 0, "stock null branch must not be taken");
         unsafe {
             // 2F318E5/2F31979 (+2F318EF/2F31983): movzx ecx, byte [rcx+13h].
@@ -610,7 +614,7 @@ mod packed_tests {
             // 644E7A5/644EC91: `cmp rbx,1; sbb esi,0` -> two attachments.
             assert_eq!(2 - u32::from(primary < 1), 2);
         }
-        let companion: usize = unsafe { cell(COMPANION_CELL).read_unaligned() };
+        let companion: usize = unsafe { cell(*COMPANION_CELL).read_unaligned() };
         assert_ne!(companion, 0);
 
         // Identity lookups (the reader choke's only access): all three live objects resolve,
@@ -631,13 +635,13 @@ mod packed_tests {
 
         // 64E6D05 retirement owner: a mixed publication is refused (UD2 route),
         // the matched pair retires once, a cold call replays stock.
-        unsafe { cell(COMPANION_CELL).write_unaligned(0) };
-        assert_eq!(unsafe { retire_startup_scene_group(image, 0x064e_6d05) }, 2);
-        unsafe { cell(COMPANION_CELL).write_unaligned(companion) };
+        unsafe { cell(*COMPANION_CELL).write_unaligned(0) };
+        assert_eq!(unsafe { retire_startup_scene_group(image, (sv_core::sym!("SceneRetireCutsAnchor13") as _)) }, 2);
+        unsafe { cell(*COMPANION_CELL).write_unaligned(companion) };
         assert!(PACKED_SCENE.lock().unwrap().is_some());
         // A recording still holds the target: retirement proceeds, the lease keeps the
         // Vulkan objects alive until it is dropped.
-        assert_eq!(unsafe { retire_startup_scene_group(image, 0x064e_6d05) }, 1);
+        assert_eq!(unsafe { retire_startup_scene_group(image, (sv_core::sym!("SceneRetireCutsAnchor13") as _)) }, 1);
         assert_eq!(std::sync::Arc::strong_count(&lease.target), 1);
         assert!(PACKED_SCENE.lock().unwrap().is_none());
         // A stale table entry now resolves as retired, never as unknown/stock.
@@ -646,10 +650,10 @@ mod packed_tests {
         assert!(matches!(lookup_packed(companion)?, PackedLookup::Retired));
         drop(lease);
         unsafe {
-            assert_eq!(cell(PRIMARY_CELL).read_unaligned(), 0);
-            assert_eq!(cell(COMPANION_CELL).read_unaligned(), 0);
+            assert_eq!(cell(*PRIMARY_CELL).read_unaligned(), 0);
+            assert_eq!(cell(*COMPANION_CELL).read_unaligned(), 0);
         }
-        assert_eq!(unsafe { retire_startup_scene_group(image, 0x064e_6d05) }, 0);
+        assert_eq!(unsafe { retire_startup_scene_group(image, (sv_core::sym!("SceneRetireCutsAnchor13") as _)) }, 0);
         unsafe {
             device.destroy_device(None);
             instance.destroy_instance(None);
