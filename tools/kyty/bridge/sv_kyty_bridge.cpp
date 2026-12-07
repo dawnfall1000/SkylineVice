@@ -576,6 +576,21 @@ bool Active() {
 	return LoadedPlan() != nullptr;
 }
 
+bool OverlapsPlanWrite(uint64_t elf_va, uint64_t size) {
+	const auto* plan = LoadedPlan();
+	if (!plan || !size) return false;
+	const auto overlaps = [=](uint64_t start, uint64_t length) {
+		return length != 0 && (start <= elf_va ? elf_va - start < length : start - elf_va < size);
+	};
+	for (const auto& w: plan->writes) {
+		if (overlaps(w.elf_va, w.replacement.size())) return true;
+	}
+	for (const auto rva: plan->tls_fixups) {
+		if (rva >= plan->pe_bias && overlaps(rva - plan->pe_bias, 4)) return true;
+	}
+	return false;
+}
+
 bool ExternalPresenter() {
 	static const bool external = [] {
 		if (!Active()) {

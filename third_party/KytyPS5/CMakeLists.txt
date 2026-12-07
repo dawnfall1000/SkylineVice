@@ -485,6 +485,12 @@ if(SKYLINEVICE_KYTY_BRIDGE_DIR)
 endif()
 configure_macos_guest_address_space(kyty_emulator_core)
 
+if(WIN32)
+	add_kyty_full_emulator_test(svtrace_probe_tests tests/SvTraceProbeTests.cpp)
+	if(BUILD_TESTING)
+		add_test(NAME svtrace_probe_tests COMMAND svtrace_probe_tests)
+	endif()
+endif()
 add_kyty_full_emulator_test(shader_cfg_tests "${KYTY_TESTS_DIR}/shaderCfgTests.cpp")
 
 add_executable(scalar_provenance_tests EXCLUDE_FROM_ALL

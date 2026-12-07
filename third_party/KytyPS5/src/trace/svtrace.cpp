@@ -1,4 +1,5 @@
 #include "trace/svtrace.h"
+#include "trace/svtraceProbe.h"
 
 #include <chrono>
 #include <cinttypes>
@@ -245,7 +246,9 @@ void RegisterModule(std::string_view name, uint64_t base, uint64_t size, bool ma
 	g_modules.push_back({std::string(name), base, size, main_image});
 }
 
-void OnGuestImageMapped() { Init(); }
+void OnGuestImageMapped() {
+	if (Init()) Probe::InstallFromEnv();
+}
 
 void RequestCapture(int frames) {
 	if (!Init()) {
