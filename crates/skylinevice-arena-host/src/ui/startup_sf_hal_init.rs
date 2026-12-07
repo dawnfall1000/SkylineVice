@@ -389,7 +389,10 @@ pub(crate) fn check_begin_frame_hal(guest: &impl Guest, ids: FrameIds, hal: usiz
     let pending = guest.word(hal + HAL_PENDING)?;
     ensure!(
         pending == ids.pending_vptr && guest.word(pending + 0x18)? == ids.pending_begin,
-        "HAL {hal:#x} frame-pending object +9DD0 has class {pending:#x}, not A3E5720"
+        // Observed in stock and in our build (probe at 0524F80F, both HALs): class
+        // 0A3E56C0, whose +0x18 is 0050A610 = `inc qword [rdi+0xA0]; jmp 0050A620`
+        // (frame counter, then the mapped CPU release ring). 0A3E5720 is its base.
+        "HAL {hal:#x} frame-pending object +9DD0 has class {pending:#x}, not A3E56C0"
     );
     let owner = guest.word(hal + HAL_MESH_OWNER)?;
     ensure!(
