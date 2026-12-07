@@ -2781,7 +2781,9 @@ pub unsafe extern "sysv64" fn skylinevice_place_transient_slot(
             Err(error) if error.downcast_ref::<AllocationFailure>().is_some()
                 || error.downcast_ref::<crate::sched::row252_bufview::StockViewValidationFailed>().is_some() =>
             {
-                eprintln!("SkylineVice transient placement slot {slot} failed: {error:#}");
+                sv_core::startup_guard_log::log_now(&format!(
+                    "SkylineVice transient placement slot {slot} failed: {error:#}"
+                ));
                 Ok(STATUS_ALLOCATION)
             }
             Err(error) => Err(error),

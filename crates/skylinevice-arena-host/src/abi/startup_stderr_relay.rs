@@ -77,6 +77,7 @@ extern "C" fn install() {
         } else {
             ORIGINAL.store(original, std::sync::atomic::Ordering::Release);
             let _ = crate::startup_state_registry::DIRECT_LOG.set(write_now);
+            let _ = sv_core::startup_guard_log::DIRECT_LOG.set(write_now);
         }
     }
 }
