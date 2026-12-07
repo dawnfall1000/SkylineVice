@@ -161,10 +161,24 @@ pub unsafe extern "sysv64" fn skylinevice_deferred_cpu_selectors(
         match stage {
             0 => {} // Preserve the entry predicate for a mounted Lighting declaration.
             1 => unsafe {
-                write(image, 0x0b3e_fa50 + SHIFT, lighting(LIGHTING_A));
-                write(image, 0x0b3e_fa51 + SHIFT, lighting(LIGHTING_B));
+                write(
+                    image,
+                    sv_core::sym!("DeferredCpuRecipesDeferredLightingSelectorA0B3EFA50") + SHIFT,
+                    lighting(LIGHTING_A),
+                );
+                write(
+                    image,
+                    sv_core::sym!("DeferredCpuRecipesDeferredLightingSelectorB0B3EFA51") + SHIFT,
+                    lighting(LIGHTING_B),
+                );
             },
-            2 => unsafe { write(image, 0x0a91_2a58 + SHIFT, lighting(0x0ac75b06)) },
+            2 => unsafe {
+                write(
+                    image,
+                    sv_core::sym!("DeferredCpuRecipesDeferredCpuRecipesGlobal57") + SHIFT,
+                    lighting(0x0ac75b06),
+                )
+            },
             3 => {
                 ensure!(receiver != 0, "missing deferred lighting volume owner");
                 unsafe { write(receiver, 6, lighting(0x6dca94ac)) };
@@ -176,7 +190,11 @@ pub unsafe extern "sysv64" fn skylinevice_deferred_cpu_selectors(
             5 => unsafe {
                 let selectors =
                     TILED_SELECTORS.map(|(kind, hash)| lookup(&declarations, kind, hash));
-                write(image, 0x0b9a_aaf2 + SHIFT, selectors);
+                write(
+                    image,
+                    sv_core::sym!("DeferredCpuRecipesDeferredShadowmaskSelectors0B9AAAF2") + SHIFT,
+                    selectors,
+                );
             },
             _ => anyhow::bail!("unexpected deferred selector stage {stage}"),
         }
@@ -239,12 +257,42 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_cpu_recipes(
             0 => {
                 let mut state = unsafe { pipeline(packet) };
                 for (slot, root, hash, variant) in [
-                    (0x0b3e_fa20, 0x0bf1_a518, LIGHTING_A, 0),
-                    (0x0b3e_fa28, 0x0bf1_a520, LIGHTING_A, 1),
-                    (0x0b3e_fa30, 0x0bf1_a528, LIGHTING_A, 2),
-                    (0x0b3e_fa38, 0x0bf1_a530, LIGHTING_A, 3),
-                    (0x0b3e_fa48, 0x0bf1_a540, LIGHTING_A, 4),
-                    (0x0b3e_fa40, 0x0bf1_a538, LIGHTING_B, 0),
+                    (
+                        sv_core::sym!("DeferredCpuRecipesDeferredLightingRecipeAndRoot0B3EFA20"),
+                        sv_core::sym!("g_retailScene256SquareFormat0AAttachment"),
+                        LIGHTING_A,
+                        0,
+                    ),
+                    (
+                        sv_core::sym!("DeferredCpuRecipesDeferredLightingRecipeAndRoot0B3EFA28"),
+                        sv_core::sym!("g_retailScene256SquareFormat1AAttachment"),
+                        LIGHTING_A,
+                        1,
+                    ),
+                    (
+                        sv_core::sym!("DeferredCpuRecipesDeferredLightingRecipeAndRoot0B3EFA30"),
+                        sv_core::sym!("g_retailScene256SquareFormat22Attachment"),
+                        LIGHTING_A,
+                        2,
+                    ),
+                    (
+                        sv_core::sym!("DeferredCpuRecipesDeferredLightingRecipeAndRoot0B3EFA38"),
+                        sv_core::sym!("g_retailScene64By2Attachment"),
+                        LIGHTING_A,
+                        3,
+                    ),
+                    (
+                        sv_core::sym!("DeferredCpuRecipesDeferredLightingRecipeAndRoot0B3EFA48"),
+                        sv_core::sym!("g_retailScene64SquareAttachment"),
+                        LIGHTING_A,
+                        4,
+                    ),
+                    (
+                        sv_core::sym!("DeferredCpuRecipesDeferredLightingRecipeAndRoot0B3EFA40"),
+                        sv_core::sym!("g_retailScene127By128Attachment"),
+                        LIGHTING_B,
+                        0,
+                    ),
                 ] {
                     state.formats[2] = unsafe { root_format(image, root) }?;
                     add(image + SHIFT + slot, Lighting, hash, variant, state);
@@ -255,10 +303,22 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_cpu_recipes(
             1 => {
                 ensure!(receiver != 0, "missing deferred volume recipe owner");
                 let state = PipelineState {
-                    layout: unsafe { global(image, 0x0e3d_1ed0) },
+                    layout: unsafe {
+                        global(
+                            image,
+                            sv_core::sym!("DeferredCpuRecipesDeferredObjectLightingLayout0E3D1ED0"),
+                        )
+                    },
                     blend,
                     depth_stencil: unsafe { read(receiver, 0x8a) },
-                    rasterizer: unsafe { global(image, 0x0e76_91c6) },
+                    rasterizer: unsafe {
+                        global(
+                            image,
+                            sv_core::sym!(
+                                "AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1"
+                            ),
+                        )
+                    },
                     formats: [0, 4, 0x0a, 0, 0, 0, 0, 0, 0, 0, format],
                 };
                 add(receiver + 8, Lighting, 0x6dca94ac, 0, state);
@@ -279,8 +339,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_cpu_recipes(
                 add(receiver + 0x8010, Lighting, LIGHTING_OBJECT[3], 0, state);
                 state.formats[2] = format;
                 state.formats[1] = 0x11;
-                state.blend = unsafe { global(image, 0x0e76_93f0) };
-                state.layout = unsafe { global(image, 0x0e7b_b878) };
+                state.blend = unsafe { global(image, sv_core::sym!("StartupColorMaskAllStateId")) };
+                state.layout =
+                    unsafe { global(image, sv_core::sym!("RetailImRectangleVertexRecipeOwner")) };
                 add(receiver + 0x8018, Lighting, LIGHTING_OBJECT[4], 0, state);
                 state.formats[2] = unsafe { read(packet - 2, 0) };
                 state.formats[1] = 4;
@@ -294,7 +355,13 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_deferred_cpu_recipes(
                 for variation in 0..30 {
                     for (group, &(kind, hash)) in TILED_SELECTORS[3..11].iter().enumerate() {
                         add(
-                            image + SHIFT + 0x0b9a_aed8 + group * 0xf0 + variation * 8,
+                            image
+                                + SHIFT
+                                + sv_core::sym!(
+                                    "DeferredCpuRecipesDeferredShadowmaskRecipeBank0B9AAED8"
+                                )
+                                + group * 0xf0
+                                + variation * 8,
                             kind,
                             hash,
                             variation,

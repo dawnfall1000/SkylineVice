@@ -17,11 +17,18 @@ use std::{
 };
 
 const SHIFT: usize = 0x10_000;
-const PARENT_RETURN: usize = 0x064D_68C2;
-const EFFECT_CELL: usize = 0x0B3F_4EB8;
-const SELECTOR_CELL: usize = 0x0B3F_4EC0;
-const VERTEX_CELL: usize = 0x0B3F_4F20;
-const BANK_CELL: usize = 0x0B3F_4FA0;
+static PARENT_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row180Weathering2ParentReturn064D68C2")
+    });
+static EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering3BuildGlobal44"));
+static SELECTOR_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering3BuildGlobal45"));
+static VERTEX_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2VertexCell0B3F4F20"));
+static BANK_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2BankCell0B3F4FA0"));
 const NAME: &str = "weathering";
 const COUNT: u32 = 11;
 const STRIDE: u16 = 16;
@@ -96,11 +103,11 @@ fn admitted(image: usize, snapshot: usize, rbp: usize) -> Result<()> {
         "missing weathering lane identity"
     );
     ensure!(
-        qword(&read::<8>(rbp + 8)?, 0) == image + SHIFT + PARENT_RETURN,
+        qword(&read::<8>(rbp + 8)?, 0) == image + SHIFT + *PARENT_RETURN,
         "weathering parent changed"
     );
     ensure!(
-        read::<8>(image + SHIFT + EFFECT_CELL)? == [0; 8],
+        read::<8>(image + SHIFT + *EFFECT_CELL)? == [0; 8],
         "stock weathering effect already published"
     );
     Ok(())
@@ -148,7 +155,7 @@ unsafe fn prepare_seed(
 ) -> Result<u32> {
     admitted(image, snapshot, rbp)?;
     let args = read::<0xD8>(spill)?;
-    let shell = image + SHIFT + VERTEX_CELL;
+    let shell = image + SHIFT + *VERTEX_CELL;
     ensure!(
         qword(&args, 0x20) == shell
             && (args[0x28], args[0x30], args[0x38], args[0xD0]) == (11, 16, 1, 0)
@@ -427,7 +434,7 @@ fn prepare_recipes(
     // Stock ignores the seed constructor's AL, including false. Its
     // recipe metadata does not depend on vertex allocation success.
     ensure!(
-        read::<{ RECIPE_COUNT * 8 }>(image + SHIFT + BANK_CELL)? == [0; RECIPE_COUNT * 8],
+        read::<{ RECIPE_COUNT * 8 }>(image + SHIFT + *BANK_CELL)? == [0; RECIPE_COUNT * 8],
         "stock weathering recipes already published"
     );
     let config = read::<0x20>(frame + 0x38)?;
@@ -445,7 +452,7 @@ fn prepare_recipes(
         state_15: word(&config, 0x15),
         depth_format: config[0x1F],
     };
-    let selectors = read::<2>(image + SHIFT + SELECTOR_CELL)?;
+    let selectors = read::<2>(image + SHIFT + *SELECTOR_CELL)?;
     ensure!(
         read::<2>(snapshot)? == selectors,
         "weathering selector publication changed"
@@ -559,12 +566,12 @@ mod tests {
         );
         // Exercise the real publisher with a cold native recipe bank and no
         // vertex owner (stock also continues if its vertex allocation fails).
-        let mut guest = Box::new([0_u8; BANK_CELL - EFFECT_CELL + RECIPE_COUNT * 8]);
-        guest[SELECTOR_CELL - EFFECT_CELL..SELECTOR_CELL - EFFECT_CELL + 2]
+        let mut guest = vec![0_u8; *BANK_CELL - *EFFECT_CELL + RECIPE_COUNT * 8];
+        guest[*SELECTOR_CELL - *EFFECT_CELL..*SELECTOR_CELL - *EFFECT_CELL + 2]
             .copy_from_slice(&selectors);
-        let image = guest.as_mut_ptr().expose_provenance() - SHIFT - EFFECT_CELL;
+        let image = guest.as_mut_ptr().expose_provenance() - SHIFT - *EFFECT_CELL;
         let snapshot = selectors.as_ptr().addr();
-        let mut caller = [0_usize, image + SHIFT + PARENT_RETURN];
+        let mut caller = [0_usize, image + SHIFT + *PARENT_RETURN];
         let rbp = caller.as_mut_ptr().addr();
         let mut frame = [0_u8; 0x80];
         frame[0x70..0x78].copy_from_slice(&snapshot.to_le_bytes());
@@ -596,7 +603,7 @@ mod tests {
             DONE
         );
         assert!(Arc::ptr_eq(&publication, &acquire_recipes(image)?.unwrap()));
-        assert!(guest[BANK_CELL - EFFECT_CELL..].iter().all(|&b| b == 0));
+        assert!(guest[*BANK_CELL - *EFFECT_CELL..].iter().all(|&b| b == 0));
         assert_eq!(guest[..8], [0; 8]);
         RECIPES.lock().unwrap().remove(&image);
         std::hint::black_box((&mut frame, &mut caller, &mut guest));
@@ -662,12 +669,12 @@ mod tests {
         }
         let mut globals = Box::new([0_u8; 0x100]);
         let shell = globals.as_mut_ptr().expose_provenance() + 0x68;
-        let image = shell - SHIFT - VERTEX_CELL;
+        let image = shell - SHIFT - *VERTEX_CELL;
         let mut spill = Aligned([0; 0x190]);
         let mut desc = [0_u8; 0x28];
         let mut frame = [0_u8; 0x10];
         let rbp = frame.as_ptr().addr();
-        put(&mut frame, 8, image + SHIFT + PARENT_RETURN);
+        put(&mut frame, 8, image + SHIFT + *PARENT_RETURN);
         let mut snap = 1u32;
         let snapshot = std::ptr::from_mut(&mut snap).addr();
         let saved = spill.0.as_ptr().addr();

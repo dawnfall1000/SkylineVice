@@ -27,48 +27,55 @@ use std::sync::{Arc, Mutex};
 const PE_SHIFT: usize = 0x10000;
 pub(crate) const EFFECT: &str = "billboard_nobump";
 /// Guest cell holding the stock effect pointer (`03508417` result store).
-const EFFECT_CELL: usize = 0x0bf2_0ea8;
+static EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180TailBEffectCell0BF20EA8"));
 const MISSING: u8 = u8::MAX;
 
 /// ELF `03508483..035088DE`: `(technique name hash, selector byte cell)`. First
 /// match wins; no match stores `FF`. Extracted from the retail bytes by
 /// `target/wk-row180-tailB/extract.py` and re-verified by the installer test.
-pub(crate) const SELECTORS: &[(u32, usize)] = &[
-    (0x5bfe48ef, 0x0bf2_0ed6),
-    (0x653fa597, 0x0bf2_0eb8),
-    (0x2d0688ed, 0x0bf2_0eb9),
-    (0xd308ec62, 0x0bf2_0eba),
-    (0x0da83f9e, 0x0bf2_0ebb),
-    (0x2cf4c058, 0x0bf2_0ebc),
-    (0xd14d492e, 0x0bf2_0ebd),
-    (0x7b4a6b78, 0x0bf2_0ebe),
-    (0xb403afad, 0x0bf2_0ebf),
-    (0x76bc3c84, 0x0bf2_0ec0),
-    (0xd62cbe1f, 0x0bf2_0ec1),
-    (0x4975b439, 0x0bf2_0ed2),
-    (0xf89c1748, 0x0bf2_0ed3),
-    (0x857521fd, 0x0bf2_0ed4),
-    (0xb3584614, 0x0bf2_0ed5),
-    (0xf5a48d6b, 0x0bf2_0ec2),
-    (0x98bb3530, 0x0bf2_0ec3),
-    (0x8005941a, 0x0bf2_0ec4),
-    (0x74569536, 0x0bf2_0ec5),
-    (0x89e946ac, 0x0bf2_0ec6),
-    (0xf7b1a7cb, 0x0bf2_0ec7),
-    (0xd299bddf, 0x0bf2_0ec8),
-    (0x91a1f693, 0x0bf2_0ec9),
-    (0xfac53be8, 0x0bf2_0eca),
-    (0x8c7c82dd, 0x0bf2_0ecb),
-    (0xe0ec940e, 0x0bf2_0ecc),
-    (0xeb163f47, 0x0bf2_0ecd),
-    (0x5d23af8f, 0x0bf2_0ece),
-    (0x87ab_b043, 0x0bf2_0ecf),
-    (0x2220_08d9, 0x0bf2_0ed0),
-    // 035088C9 (RSI loop, result carried in DL to the store at 035088F2).
-    (0xcfbc_9966, 0x0bf2_0ed1),
-    // 035099F6..03509A30: second scan, stored by the stock `mov [0BF2AF48], al`.
-    (0x6ac7_10c2, 0x0bf2_af48),
-];
+pub(crate) static SELECTORS: std::sync::LazyLock<[(u32, usize); 32]> =
+    std::sync::LazyLock::new(|| {
+        [
+            (
+                0x5bfe48ef,
+                sv_core::sym!("Row180BillboardReadersAsSelectorCell"),
+            ),
+            (0x653fa597, sv_core::sym!("Row180TailBSelectors20BF20EB8")),
+            (0x2d0688ed, sv_core::sym!("Row180TailBSelectors30BF20EB9")),
+            (0xd308ec62, sv_core::sym!("Row180TailBSelectors40BF20EBA")),
+            (0x0da83f9e, sv_core::sym!("Row180TailBSelectors50BF20EBB")),
+            (0x2cf4c058, sv_core::sym!("Row180TailBSelectors60BF20EBC")),
+            (0xd14d492e, sv_core::sym!("Row180TailBSelectors70BF20EBD")),
+            (0x7b4a6b78, sv_core::sym!("Row180TailBSelectors80BF20EBE")),
+            (0xb403afad, sv_core::sym!("Row180TailBSelectors90BF20EBF")),
+            (0x76bc3c84, sv_core::sym!("Row180TailBSelectors100BF20EC0")),
+            (0xd62cbe1f, sv_core::sym!("Row180TailBSelectors110BF20EC1")),
+            (0x4975b439, sv_core::sym!("Row180TailBSelectors120BF20ED2")),
+            (0xf89c1748, sv_core::sym!("Row180TailBSelectors130BF20ED3")),
+            (0x857521fd, sv_core::sym!("Row180TailBSelectors140BF20ED4")),
+            (0xb3584614, sv_core::sym!("Row180TailBSelectors150BF20ED5")),
+            (0xf5a48d6b, sv_core::sym!("Row180TailBSelectors160BF20EC2")),
+            (0x98bb3530, sv_core::sym!("Row180TailBSelectors170BF20EC3")),
+            (0x8005941a, sv_core::sym!("Row180TailBSelectors180BF20EC4")),
+            (0x74569536, sv_core::sym!("Row180TailBSelectors190BF20EC5")),
+            (0x89e946ac, sv_core::sym!("Row180TailBSelectors200BF20EC6")),
+            (0xf7b1a7cb, sv_core::sym!("Row180TailBSelectors210BF20EC7")),
+            (0xd299bddf, sv_core::sym!("Row180TailBSelectors220BF20EC8")),
+            (0x91a1f693, sv_core::sym!("Row180TailBSelectors230BF20EC9")),
+            (0xfac53be8, sv_core::sym!("Row180TailBSelectors240BF20ECA")),
+            (0x8c7c82dd, sv_core::sym!("Row180TailBSelectors250BF20ECB")),
+            (0xe0ec940e, sv_core::sym!("Row180TailBSelectors260BF20ECC")),
+            (0xeb163f47, sv_core::sym!("Row180TailBSelectors270BF20ECD")),
+            (0x5d23af8f, sv_core::sym!("Row180TailBSelectors280BF20ECE")),
+            (0x87ab_b043, sv_core::sym!("Row180TailBSelectors290BF20ECF")),
+            (0x2220_08d9, sv_core::sym!("Row180TailBSelectors300BF20ED0")),
+            // 035088C9 (RSI loop, result carried in DL to the store at 035088F2).
+            (0xcfbc_9966, sv_core::sym!("Row180TailBSelectorEd1")),
+            // 035099F6..03509A30: second scan, stored by the stock `mov [0BF2AF48], al`.
+            (0x6ac7_10c2, sv_core::sym!("Row180TailBSelectorAf48")),
+        ]
+    });
 
 struct Prepared {
     image: usize,
@@ -109,7 +116,12 @@ unsafe fn prepare(image: *mut u8) -> Result<u32> {
         .context("billboard declaration lock poisoned")?;
     // Cold stock pointer and a mounted effect are the only admission. Anything
     // else replays the stock declaration (original failure path).
-    if unsafe { image.add(PE_SHIFT + EFFECT_CELL).cast::<usize>().read_unaligned() } != 0
+    if unsafe {
+        image
+            .add(PE_SHIFT + *EFFECT_CELL)
+            .cast::<usize>()
+            .read_unaligned()
+    } != 0
         || !full.contains_effect(EFFECT)
     {
         ensure!(slot.is_none(), "conflicting stock owner for {EFFECT}");
@@ -205,8 +217,11 @@ mod tests {
         order[4] = 0x6ac7_10c2;
         let out = resolve(&order);
         let get = |cell| out.iter().find(|x| x.0 == cell).unwrap().1;
-        assert_eq!(get(0x0bf2_0eb8), 3);
-        assert_eq!(get(0x0bf2_af48), 4);
-        assert_eq!(get(0x0bf2_0ed6), MISSING);
+        assert_eq!(get(sv_core::sym!("Row180TailBSelectors20BF20EB8")), 3);
+        assert_eq!(get(sv_core::sym!("Row180TailBSelectorAf48")), 4);
+        assert_eq!(
+            get(sv_core::sym!("Row180BillboardReadersAsSelectorCell")),
+            MISSING
+        );
     }
 }

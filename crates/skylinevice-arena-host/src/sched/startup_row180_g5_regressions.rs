@@ -210,9 +210,9 @@ fn g5_retire_preserves_live_alias() {
         physical: vk::PhysicalDevice::from_raw(1),
     };
     let mut bank = Bank::default();
-    let filler = row(0x025D_4533, C27);
-    let root = row(0x025D_467B, C27);
-    let view = row(0x025D_46B4, C27);
+    let filler = row((sv_core::sym!("Row180PhG5CutsAnchor10")) as u32, C27);
+    let root = row((sv_core::sym!("Row180PhG5CutsAnchor15")) as u32, C27);
+    let view = row((sv_core::sym!("Row180PhG5CutsAnchor16")) as u32, C27);
     let publish = |bank: &mut Bank, alloc: &mut DeviceAlloc<'_>, row: Row, count| {
         let (guest, regs) = setup(&row, count);
         assert_eq!(
@@ -244,7 +244,7 @@ fn g5_retire_preserves_live_alias() {
     assert_eq!(unsafe { *(lease.host_ptr() as *const u8) }, 0xAB);
     assert_eq!(unsafe { *(replacement.host_ptr() as *const u8) }, 0xCD);
     drop(lease);
-    let next = row(0x064D_880E, C25);
+    let next = row((sv_core::sym!("Row180PhG5CutsAnchor44")) as u32, C25);
     publish(&mut bank, &mut alloc, next, 1);
     assert_ne!(
         bank.buffer_of(key(&next)).unwrap().binding().offset,
@@ -275,8 +275,8 @@ fn g5_exhaustion_preserves_stock_null() {
             physical: vk::PhysicalDevice::from_raw(1),
         };
         let mut bank = Bank::default();
-        let root = row(0x025D_4533, C27);
-        let view = row(0x025D_4565, C27);
+        let root = row((sv_core::sym!("Row180PhG5CutsAnchor10")) as u32, C27);
+        let view = row((sv_core::sym!("Row180PhG5CutsAnchor11")) as u32, C27);
         let (g, regs) = setup(&root, 1);
         let (g_view, view_regs) = setup(&view, 0);
         assert_eq!(
@@ -362,7 +362,7 @@ fn g5_shell_retirement_removes_only_that_shell() {
         physical: vk::PhysicalDevice::from_raw(1),
     };
     let mut bank = Bank::default();
-    let row = row(0x025D_3426, C16_TRIPLE);
+    let row = row((sv_core::sym!("Row189ResourcesRoot")) as u32, C16_TRIPLE);
     let (mut guest, mut regs) = setup(&row, 1);
     let old_shell = regs.rbx as usize;
     assert_eq!(

@@ -12,22 +12,47 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const MAIN_COLOR: usize = 0x0cd2_6080;
-const DEPTH: usize = 0x0bf0_f130;
-const DEPTH_SAMPLED: usize = 0x0bf0_f138;
-const DEPTH_ATTACHMENT: usize = 0x0bf0_f140;
-const MAIN_SAMPLED: usize = 0x0bf0_f210;
-const REDUCED_COLOR_0: usize = 0x0cd4_e240;
-const REDUCED_COLOR_1: usize = 0x0cd4_e248;
-const REDUCED_MASK: usize = 0x0cd2_6088;
+static MAIN_COLOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal16")
+    });
+static DEPTH: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal10")
+});
+static DEPTH_SAMPLED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal8")
+    });
+static DEPTH_ATTACHMENT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal12")
+    });
+static MAIN_SAMPLED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal4")
+    });
+static REDUCED_COLOR_0: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal18")
+    });
+static REDUCED_COLOR_1: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal28")
+    });
+static REDUCED_MASK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| {
+        sv_core::sym!("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal24")
+    });
 // Retire in the stock root release order after its first view retirement edge.
-const RETIRE_ORDER: [usize; 5] = [
-    DEPTH,
-    MAIN_COLOR,
-    REDUCED_COLOR_0,
-    REDUCED_COLOR_1,
-    REDUCED_MASK,
-];
+static RETIRE_ORDER: std::sync::LazyLock<[usize; 5]> = std::sync::LazyLock::new(|| {
+    [
+        *DEPTH,
+        *MAIN_COLOR,
+        *REDUCED_COLOR_0,
+        *REDUCED_COLOR_1,
+        *REDUCED_MASK,
+    ]
+});
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Root {
@@ -282,7 +307,13 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_suffix(
         ensure!(
             base != 0
                 && !extents.is_null()
-                && matches!(caller.checked_sub(base), Some(0x03fd_fe9b | 0x064c_0b6d)),
+                && caller.checked_sub(base).is_some_and(|rva| [
+                    (sv_core::sym!("DisplayDirectSuffixDisplayDirectSuffixCallerReturn03FCFE9B")
+                        + 0x10000),
+                    (sv_core::sym!("DisplayDirectSuffixDisplayDirectSuffixCallerReturn064B0B6D")
+                        + 0x10000)
+                ]
+                .contains(&rva)),
             "unexpected direct display suffix caller"
         );
         let extents = unsafe { extents.read_unaligned() };
@@ -294,43 +325,51 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_suffix(
             width: extents.reduced_width as u16 as u32,
             height: extents.reduced_height as u16 as u32,
         };
-        let mode = unsafe { global::<u8>(base, 0x0e7b_bbb4) };
+        let mode = unsafe { global::<u8>(base, sv_core::sym!("BlurRecipesFormatLane0E7BBBB4")) };
         ensure!(mode <= 1, "unexpected display suffix color mode {mode:#x}");
         let packed = 0x18 | (mode << 1);
         let equal = unsafe {
-            global::<[u32; 2]>(base, 0x0d6f_abb0) == global::<[u32; 2]>(base, 0x0d6f_f360)
+            global::<[u32; 2]>(
+                base,
+                sv_core::sym!(
+                    "TransientTransitionSkylinevicePublishSceneTransientHalfPairImageOperand1"
+                ),
+            ) == global::<[u32; 2]>(
+                base,
+                sv_core::sym!("DisplayDirectSuffixDisplayDimensions0D6FF360"),
+            )
         };
         let recipes = [
             Recipe {
-                slot: MAIN_COLOR,
+                slot: *MAIN_COLOR,
                 extent: full,
                 format: packed,
                 options: 0x10,
                 last_pass: 0xaf,
             },
             Recipe {
-                slot: DEPTH,
+                slot: *DEPTH,
                 extent: full,
                 format: 0x28,
                 options: if equal { 0 } else { 0x10 },
                 last_pass: 0xae,
             },
             Recipe {
-                slot: REDUCED_COLOR_0,
+                slot: *REDUCED_COLOR_0,
                 extent: reduced,
                 format: packed,
                 options: 0,
                 last_pass: 0xa6,
             },
             Recipe {
-                slot: REDUCED_COLOR_1,
+                slot: *REDUCED_COLOR_1,
                 extent: reduced,
                 format: packed,
                 options: 0,
                 last_pass: 0xa6,
             },
             Recipe {
-                slot: REDUCED_MASK,
+                slot: *REDUCED_MASK,
                 extent: reduced,
                 format: 0x3d,
                 options: 0,
@@ -344,15 +383,18 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_suffix(
             let stock = unsafe { inspect(base, recipe) }?;
             let backing = stock.map_or(0, |root| root.backing);
             let (sampled_alias, depth_alias) = match recipe.slot {
-                MAIN_COLOR => (unsafe { view_matches(base, MAIN_SAMPLED, backing) }?, false),
-                DEPTH => (
-                    unsafe { view_matches(base, DEPTH_SAMPLED, backing) }?,
-                    unsafe { view_matches(base, DEPTH_ATTACHMENT, backing) }?,
+                value if value == *MAIN_COLOR => (
+                    unsafe { view_matches(base, *MAIN_SAMPLED, backing) }?,
+                    false,
+                ),
+                value if value == *DEPTH => (
+                    unsafe { view_matches(base, *DEPTH_SAMPLED, backing) }?,
+                    unsafe { view_matches(base, *DEPTH_ATTACHMENT, backing) }?,
                 ),
                 _ => (false, false),
             };
             ensure!(
-                recipe.slot != DEPTH || !equal || !sampled_alias,
+                recipe.slot != *DEPTH || !equal || !sampled_alias,
                 "equal display extents must leave the depth sampled alias null"
             );
             let previous = roots.get(&(base, recipe.slot));
@@ -429,7 +471,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_display_direct_suffix(
 pub extern "sysv64" fn skylinevice_retire_display_direct_suffix(image: *const u8) -> u32 {
     effect_bridge_result("retire direct display suffix", || {
         let mut roots = roots()?;
-        for slot in RETIRE_ORDER {
+        for slot in RETIRE_ORDER.iter().copied() {
             let key = (image.addr(), slot);
             if let Some(root) = roots.get(&key) {
                 retire_transient_texture(image, root.stock.backing)?;
@@ -449,13 +491,13 @@ pub extern "sysv64" fn skylinevice_guard_display_direct_suffix(
 ) -> u32 {
     effect_bridge_result("guard direct display suffix consumer", || {
         let root_slot = match slot {
-            MAIN_SAMPLED => MAIN_COLOR,
-            DEPTH_SAMPLED | DEPTH_ATTACHMENT => DEPTH,
+            value if value == *MAIN_SAMPLED => *MAIN_COLOR,
+            value if [*DEPTH_SAMPLED, *DEPTH_ATTACHMENT].contains(&value) => *DEPTH,
             _ => slot,
         };
         if let Some(root) = display_suffix_root(image, root_slot)?.filter(|root| match slot {
-            MAIN_SAMPLED | DEPTH_SAMPLED => root.sampled_alias,
-            DEPTH_ATTACHMENT => root.depth_alias,
+            value if [*MAIN_SAMPLED, *DEPTH_SAMPLED].contains(&value) => root.sampled_alias,
+            value if value == *DEPTH_ATTACHMENT => root.depth_alias,
             _ => true,
         }) {
             anyhow::bail!(

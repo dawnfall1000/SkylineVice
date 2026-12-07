@@ -9,7 +9,9 @@ use std::ptr;
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const PARENT: usize = 0x0386_8C82;
+static PARENT: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("ResumeRetailAfterNestedDisplayGridConstruction")
+});
 const STRUCTURED_COUNT: usize = 7;
 const ROOTS: [usize; 16] = [
     0x6B8, 0x6C0, 0x698, 0x6A0, 0x6C8, 0x6D0, 0x6D8, 0x680, 0x678, 0x688, 0x690, 0x6B0, 0x6A8,
@@ -19,7 +21,9 @@ const VIEWS: [usize; 16] = [
     0x738, 0x740, 0x718, 0x720, 0x748, 0x750, 0x758, 0x700, 0x6F8, 0x708, 0x710, 0x730, 0x728,
     0x760, 0x768, 0x770,
 ];
-const GLOBALS: usize = 0x0B3C_F000;
+static GLOBALS: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("NestedDisplayGridBuffersGlobals0B3CF000")
+});
 
 struct Backing {
     backing: OwnedBuffer,
@@ -83,7 +87,7 @@ pub fn acquire(
 ) -> Result<Option<Arc<DisplayGridBuffer>>> {
     let index = ROOTS
         .iter()
-        .position(|slot| GLOBALS + slot == root_elf)
+        .position(|slot| *GLOBALS + slot == root_elf)
         .context("unknown nested display grid root")?;
     let members = MEMBERS
         .lock()
@@ -232,10 +236,10 @@ unsafe fn prepare(
         image != 0 && index < ROOTS.len(),
         "invalid display grid hook"
     );
-    if unsafe { read::<usize>(frame, 8) } != image + PE_SHIFT + PARENT {
+    if unsafe { read::<usize>(frame, 8) } != image + PE_SHIFT + *PARENT {
         return Ok(0);
     }
-    let globals = image + PE_SHIFT + GLOBALS;
+    let globals = image + PE_SHIFT + *GLOBALS;
     let root_slot = unsafe { read::<usize>(globals, ROOTS[index]) };
     let view_slot = unsafe { read::<usize>(globals, VIEWS[index]) };
     let mut members = MEMBERS
@@ -358,7 +362,7 @@ pub unsafe fn retire_nested_display_grid_buffer(
     let Some(member) = cell.as_mut() else {
         return true;
     };
-    let globals = image + PE_SHIFT + GLOBALS;
+    let globals = image + PE_SHIFT + *GLOBALS;
     if member.image != image
         || unsafe {
             read::<usize>(globals, ROOTS[index]) != 0 || read::<usize>(globals, VIEWS[index]) != 0
@@ -386,7 +390,7 @@ pub fn check_nested_display_grid_read(
     let Some(root) = ROOTS.get(index) else {
         return false;
     };
-    if matches!(acquire(image, GLOBALS + root, explicit), Ok(None)) {
+    if matches!(acquire(image, *GLOBALS + root, explicit), Ok(None)) {
         return true;
     }
     eprintln!("SkylineVice display grid binding awaits native recording at ELF {site:08X}");

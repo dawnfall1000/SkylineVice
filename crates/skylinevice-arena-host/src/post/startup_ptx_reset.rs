@@ -10,8 +10,18 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::Arc;
 
-const ROOT_CELLS: [usize; 2] = [0x0cdc_69f0, 0x0cdc_6a00];
-const SEMANTIC_CELLS: [usize; 2] = [0x0cdc_6a9c, 0x0cdc_6a9e];
+static ROOT_CELLS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("PtxResetRootCells10CDC69F0"),
+        sv_core::sym!("PtxResetRootCells20CDC6A00"),
+    ]
+});
+static SEMANTIC_CELLS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("PtxResetSemanticCells10CDC6A9C"),
+        sv_core::sym!("PtxResetSemanticCells20CDC6A9E"),
+    ]
+});
 const RESET: StageId = StageId {
     family: 5,
     ordinal: 1136,
@@ -70,13 +80,20 @@ fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
     ensure!(wrapper != 0, "missing particle reset renderer wrapper");
     let table = u64_at(wrapper)? as usize;
     ensure!(
-        [elf + 0x0a3d_c2c8, elf + 0x0a3d_c5e8].contains(&table),
+        [
+            elf + sv_core::sym!("RetailGfxContextWrapperVtable"),
+            elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9")
+        ]
+        .contains(&table),
         "unknown particle reset ctx vtable {table:#x}"
     );
     // Pin both the mounted selector and the executable contents underlying the
     // exact equivalent fill. Never promote readiness alone to a GPU recipe.
     let mut selector = [0; 1];
-    read_title_memory((elf + 0x0cdc_6a8c) as *const u8, &mut selector)?;
+    read_title_memory(
+        (elf + sv_core::sym!("PtxResetPtxResetTechniqueSelector0CDC6A8C")) as *const u8,
+        &mut selector,
+    )?;
     ensure!(
         selector[0] == owner.selectors[12],
         "particle reset selector publication changed"
@@ -135,7 +152,7 @@ fn record_reset(image: usize, wrapper: usize) -> Result<u32> {
     // +168 runs a distinct stock callback when this mask is set. Do not elide
     // it or call it from the Rust recording; it needs its own ordered owner.
     let mut dirty = u64_at(context + 0x20)?;
-    if table == elf + 0x0a3d_c5e8 {
+    if table == elf + sv_core::sym!("RtSceneHooksPsrVtablesTable9") {
         dirty |= u64_at(context + 0x123b8)?;
     }
     ensure!(

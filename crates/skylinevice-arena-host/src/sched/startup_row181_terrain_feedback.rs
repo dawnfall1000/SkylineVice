@@ -13,11 +13,19 @@ use std::sync::{Arc, Mutex};
 use sv_shader::{BindingDetail, Comp, DescKind, ImageDim, Options, ResourcePath};
 
 const EFFECT: &str = "terrain_virtual_texture";
-const LOOKUP: usize = 0x0C36_BA48;
-const SELECTOR: usize = 0x0C36_C299;
+static LOOKUP: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("Row181TerrainPedRow181TerrainPedGlobal46")
+});
+static SELECTOR: sv_core::startup_symbols::Address = sv_core::startup_symbols::Address::new(|| {
+    sv_core::sym!("Row181TerrainFeedbackSelector0C36C299")
+});
 const CS: vk::ShaderStageFlags = vk::ShaderStageFlags::COMPUTE;
-const PROCESS: u32 = 0x0354_AB6F;
-const LIST: u32 = 0x0354_AE19;
+static PROCESS: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
+    (sv_core::sym!("Row181TerrainComputeFeedbackAnchorsAnchor21")) as u32
+});
+static LIST: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
+    (sv_core::sym!("Row181TerrainComputeFeedbackAnchorsAnchor22")) as u32
+});
 const TYPES_PROCESS: [vk::DescriptorType; 2] = [
     vk::DescriptorType::SAMPLED_IMAGE,
     vk::DescriptorType::STORAGE_BUFFER,
@@ -204,7 +212,12 @@ fn memory_barrier(rec: &Recording<'_>, before: bool) {
 
 unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Result<u32> {
     let state = terrain::skylinevice_row181_rest_terrain_selectors(image);
-    if matches!(site, 0x0354_D6F4 | 0x0354_E126) {
+    if [
+        (sv_core::sym!("TerrainIndirectionNonemptyRemapProducer")) as u32,
+        (sv_core::sym!("TerrainIndirectionNonemptyUpdateProducer")) as u32,
+    ]
+    .contains(&site)
+    {
         // Both hooks run on the taken nonempty edge, before uploads, effect
         // table reads, and transition recording. Preserve stock only when
         // neither the virtual-texture selectors nor the paged image is native.
@@ -222,8 +235,11 @@ unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Resu
         state & 0x10000 != 0,
         "native terrain effect has no feedback selector"
     );
-    let list = site == LIST;
-    ensure!(list || site == PROCESS, "unknown terrain compute site {site:08x}");
+    let list = site == *LIST;
+    ensure!(
+        list || site == *PROCESS,
+        "unknown terrain compute site {site:08x}"
+    );
     let side = unsafe { cell::<u32>(image, SIDE) };
     let mips = unsafe { cell::<u32>(image, MIPS) };
     // 0354AB4E..AB6D and 0354ADF5..AE17 derive these from B8/BC.
@@ -277,10 +293,15 @@ unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Resu
         } else {
             1
         };
-        let epoch = unsafe { cell::<u32>(image, 0x0E7B_B964) };
+        let epoch = unsafe {
+            cell::<u32>(
+                image,
+                sv_core::sym!("OutputAdvancePresentedFrameImageOperand5"),
+            )
+        };
         (None, Some(grid[grid_slot(rotation, epoch, slots)].clone()))
     } else {
-        let source = unsafe { binding(image, cell(image, LOOKUP)) }?
+        let source = unsafe { binding(image, cell(image, *LOOKUP)) }?
             .context("terrain feedback input BA48 is not native")?;
         ensure!(
             matches!(source, NativeBinding::Image { format: vk::Format::R32_UINT, extent, usage, range, .. }
@@ -290,7 +311,7 @@ unsafe fn route(image: usize, batch: usize, groups: [u32; 3], site: u32) -> Resu
         );
         (Some(source), None)
     };
-    let r = recipe(list, usize::from(unsafe { cell::<u8>(image, SELECTOR) }))?;
+    let r = recipe(list, usize::from(unsafe { cell::<u8>(image, *SELECTOR) }))?;
     let mut push = vec![0; r.push_bytes];
     let scalar = r.user_offset + 8;
     push[scalar..scalar + 4].copy_from_slice(&side.to_le_bytes());

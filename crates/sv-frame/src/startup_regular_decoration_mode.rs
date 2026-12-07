@@ -85,9 +85,9 @@ pub fn receiver_admission(
 pub unsafe fn validate_receiver(image: *const u8, receiver: usize) -> Result<()> {
     let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
     receiver_admission(
-        qword(0x0bf8_1bd0),
+        qword((sv_core::sym!("RetailDecorationBlendManager") + 0x10000)),
         startup_frame_work::decoration_owner()?,
-        qword(0x0a3f_9cc0),
+        qword((sv_core::sym!("ThirdFinishWeakCell") + 0x10000)),
         receiver,
     )?;
     let lock = unsafe { AtomicU8::from_ptr((receiver + 0x694) as *mut u8) };

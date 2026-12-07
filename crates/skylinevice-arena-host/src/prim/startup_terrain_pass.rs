@@ -102,7 +102,16 @@ const CTX_STRUCTURED_RECORDS: usize = 0x1E840;
 const STRUCTURED_RECORD_BYTES: usize = 32;
 const CTX_PASS: usize = 0x121D8;
 /// The six `00933580` calls of `0091F1A0` (installer checks the bytes).
-pub(crate) const BIND_CALLS: [u32; 6] = [0x0091_F28B, 0x0091_F2CD, 0x0091_F305, 0x0091_F3B3, 0x0091_F338, 0x0091_F3E6];
+pub(crate) static BIND_CALLS: std::sync::LazyLock<[u32; 6]> = std::sync::LazyLock::new(|| {
+    [
+        (sv_core::sym!("TerrainCpuBindsCallsSite2")) as u32,
+        (sv_core::sym!("TerrainCpuBindsCallsSite3")) as u32,
+        (sv_core::sym!("TerrainCpuBindsCallsSite4")) as u32,
+        (sv_core::sym!("TerrainCpuBindsCallsSite5")) as u32,
+        (sv_core::sym!("TerrainCpuBindsCallsSite6")) as u32,
+        (sv_core::sym!("TerrainCpuBindsCallsSite7")) as u32,
+    ]
+});
 
 // ---- renderer context (00129BB0 state flush; same fields as startup_water_draws)
 const CTX_VERTEX_RECIPE: usize = 0x121D0;
@@ -116,11 +125,14 @@ const CTX_DEPTH_ID: usize = 0x1221E;
 const CTX_COLOR_ID: usize = 0x12228;
 const CTX_BLEND_CONSTANTS: usize = 0x121C0;
 // ---- interner tables (startup_reader_pipelines)
-const COLOR_TABLE: usize = 0x0E38_9002;
+static COLOR_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainPassColorTable0E389002"));
 const COLOR_RECORD: usize = 0x44;
-const DEPTH_TABLE: usize = 0x0E38_5E9A;
+static DEPTH_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainPassDepthTable0E385E9A"));
 const DEPTH_RECORD: usize = 0x18;
-const RASTER_TABLE: usize = 0x0E38_4CFC;
+static RASTER_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainPassRasterTable0E384CFC"));
 const RASTER_RECORD: usize = 0x10;
 const POOL_IDS: usize = 0x200;
 
@@ -594,9 +606,11 @@ pub(crate) unsafe fn finish(
         (ids.color, ids.depth, ids.raster)
     );
     let at = |va: usize| image + PE_SHIFT + va;
-    let color_key: [u8; COLOR_RECORD] = unsafe { rd(at(COLOR_TABLE) + ids.color as usize * COLOR_RECORD) };
-    let depth_key: [u8; 24] = unsafe { rd(at(DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD) };
-    let raster_key: [u8; 16] = unsafe { rd(at(RASTER_TABLE) + ids.raster as usize * RASTER_RECORD) };
+    let color_key: [u8; COLOR_RECORD] =
+        unsafe { rd(at(*COLOR_TABLE) + ids.color as usize * COLOR_RECORD) };
+    let depth_key: [u8; 24] = unsafe { rd(at(*DEPTH_TABLE) + ids.depth as usize * DEPTH_RECORD) };
+    let raster_key: [u8; 16] =
+        unsafe { rd(at(*RASTER_TABLE) + ids.raster as usize * RASTER_RECORD) };
     let write_mask = unsafe { rd::<u64>(ctx + CTX_WRITE_MASK) };
     ensure!(request.color_formats.len() <= 8, "more than 8 colour attachments");
     let mut blend_keys = Vec::new();
