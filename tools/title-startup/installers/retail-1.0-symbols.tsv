@@ -1,6 +1,10 @@
 name	kind	va	size	stock_bytes	evidence
 RetailBinkRingRegistered	site	0x004f6f1a	16	488b0d8730ef09c683b801000000488b	stock Bink ring registration return
 RetailBinkFrameCompleted	site	0x04478631	16	8b83cc060000894334c783e002000000	both sync and async stock decoder finish after frame publish
+RetailBinkSliceWriterCall	site	0x04478d1f	5	e88c430000	video slice writer on the 04492510 true arm
+RetailBinkAlternateSliceWriterCall	site	0x04478d57	5	e8945c0100	video slice writer on the 04492510 false arm
+RetailBinkSliceWriter	function	0x0447d0b0	0		stock Bink1/Bink2 pixel writer dispatcher
+RetailBinkAlternateSliceWriter	function	0x0448e9f0	0		stock alternate pixel writer
 RetailBinkClose	site	0x044790c0	16	4885ff0f848b000000554889e5415741	stock decoder close entry
 RetailBinkRejoinConstPack	site	0x089e0f32	16	c5f857c0c5f8118510ffffffc5f81185	stock Bink constant pack
 RetailBinkStageNativePass	site	0x089e0fbe	16	48833dfa8ca001007405e833f061f70f	stock Bink constant block is complete

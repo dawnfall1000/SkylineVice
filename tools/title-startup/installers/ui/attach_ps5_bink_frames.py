@@ -21,6 +21,7 @@ EXPORTS = (
     b"skylinevice_bink_direct_wrap",
     b"skylinevice_bink_direct_restore",
     b"skylinevice_bink_no_wrapped_target",
+    b"skylinevice_bink_wrote_video",
 )
 
 
@@ -30,7 +31,7 @@ def pe(name):
 
 def install(scene, base, iats, tls_index, read, retarget):
     (reg, done, close, prepare, direct_draw, direct_context, target, offscreen_draw,
-     offscreen_clear, cpu_planes, direct_wrap, direct_restore, no_wrapped_target) = iats
+     offscreen_clear, cpu_planes, direct_wrap, direct_restore, no_wrapped_target, wrote_video) = iats
 
     def tls(out, rel):
         out('65488b042558000000')
@@ -77,6 +78,21 @@ def install(scene, base, iats, tls_index, read, retarget):
         out('8b83cc060000')
         rel('e9', site + 6)
     emit('RetailBinkFrameCompleted', '8b83cc060000', completion)
+
+    def writer(callee):
+        def wrote(site, out, rel, call, check):
+            # JMP detour leaves original stack arguments in place. Mark only
+            # after an actual writer call, never at the no-video D63 join.
+            rel('e8', pe(callee))
+            out('4883ec10488904244c89ee')  # RSI=HBINK; save writer result
+            rel('488d3d', 0)
+            call(wrote_video)
+            check()
+            out('488b04244883c410')
+            rel('e9', site+5)
+        return wrote
+    emit('RetailBinkSliceWriterCall', 'e88c430000', writer('RetailBinkSliceWriter'))
+    emit('RetailBinkAlternateSliceWriterCall', 'e8945c0100', writer('RetailBinkAlternateSliceWriter'))
 
     def closing(site, out, rel, call, check):
         # BinkClose entry RSP=8 mod 16. Save the original HBINK and recreate
@@ -204,6 +220,7 @@ def install(scene, base, iats, tls_index, read, retarget):
         rel('488d3d', 0)
         call(direct_draw)  # XMM0 is the fourth SysV operand (packed u64 as f64)
         check()
+        out('488b5d884c8b75b8')  # wrapper target/metadata used at 05210A8D
         rel('e9', pe('RetailBinkDirectCameraRestore'))
     emit('RetailBinkDirectAuthor', '4c8bb8d8ffffff', direct)
 

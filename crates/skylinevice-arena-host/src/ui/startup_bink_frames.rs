@@ -24,6 +24,7 @@ struct Registration {
     movie: usize,
     sets: Vec<[Option<PlaneId>; 5]>,
     epoch: u64,
+    wrote_set: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +132,7 @@ unsafe fn registration(image: usize, movie: usize) -> Result<Option<Registration
         movie,
         sets: ring,
         epoch: 0,
+        wrote_set: None,
     }))
 }
 
@@ -242,7 +244,7 @@ unsafe fn complete(image: usize, hbink: usize) -> Result<()> {
     let Some(bank) = all.get_mut(&image) else {
         return Ok(());
     };
-    let Some(registered) = bank.registrations.get(&hbink) else {
+    let Some(registered) = bank.registrations.get_mut(&hbink) else {
         return Ok(());
     };
     let movie = registered.movie;
@@ -251,13 +253,19 @@ unsafe fn complete(image: usize, hbink: usize) -> Result<()> {
             && unsafe { rd::<usize>(hbink + 0xb0) } == movie + 0x58,
         "completed Bink codec lost its registered framebuffer"
     );
-    if unsafe { rd::<u32>(hbink + 0x44) } == 0 {
-        return Ok(()); // Codec finalized audio/time without a video writer.
-    }
-    // 0447D110/0448E9F0 use cursor[5] as the reference and the
-    // wrapped successor as the destination. 044783F0 fixes seams on
-    // that successor, then publishes it before the frame number.
+    let Some(written_set) = registered.wrote_set.take() else {
+        // Stock advances the ring even on its no-writer finish. The
+        // selected image retains its prior pixels; don't invent an upload
+        // or compare that receipt's ordinal with the new stock ordinal.
+        return Ok(()); // Codec finalized without calling a pixel writer.
+    };
+    // The writer targets the wrapped successor. Stock fixes seams on that
+    // same row and publishes it before the completed frame number.
     let set = unsafe { rd::<u32>(movie + 0x6c) } as usize;
+    ensure!(
+        set == written_set,
+        "Bink published set {set}, but its writer used {written_set}"
+    );
     let ids = *registered
         .sets
         .get(set)
@@ -461,6 +469,40 @@ pub(crate) fn retire_device() -> bool {
     let live = !all.is_empty();
     all.clear();
     live
+}
+
+/// Called after a stock slice writer returns, before its worker publishes
+/// done. Multiple slices for the same next set coalesce into one marker.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_bink_wrote_video(image: usize, hbink: usize) -> u32 {
+    ffi("video_writer", 0, hbink, || {
+        let mut all = banks()
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Bink frames poisoned"))?;
+        let Some(reg) = all
+            .get_mut(&image)
+            .and_then(|b| b.registrations.get_mut(&hbink))
+        else {
+            return Ok(());
+        };
+        let ring = unsafe { rd::<usize>(hbink + 0xb0) };
+        ensure!(
+            ring == reg.movie + 0x58,
+            "codec changed framebuffer during a native slice write"
+        );
+        let slot = unsafe { rd::<u32>(ring + 0x14) } as usize;
+        ensure!(
+            slot < reg.sets.len(),
+            "out-of-range native Bink writer ring cursor"
+        );
+        let next = (slot + 1) % reg.sets.len();
+        ensure!(
+            reg.wrote_set.is_none_or(|written| written == next),
+            "concurrent Bink writers target different ring sets"
+        );
+        reg.wrote_set = Some(next);
+        Ok(())
+    })
 }
 
 // ELF 004F6F1A, after the stock 044764F0 registration return.
