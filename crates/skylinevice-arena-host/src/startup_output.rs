@@ -227,6 +227,8 @@ mod startup_row180_p3_bind;
 pub(crate) use sv_effects::startup_effect_registry;
 #[path = "effects/startup_effect_params.rs"]
 pub(crate) mod startup_effect_params;
+#[path = "effects/startup_shader_instance.rs"]
+pub(crate) mod startup_shader_instance;
 #[path = "sched/startup_row180_tail.rs"]
 mod startup_row180_tail;
 #[path = "abi/startup_unlit_publication.rs"]

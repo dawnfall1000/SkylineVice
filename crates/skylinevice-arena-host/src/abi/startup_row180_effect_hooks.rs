@@ -60,6 +60,12 @@ pub(crate) fn serve_literal(image: usize, name: &str, caller_elf: usize) -> Resu
     startup_effect_registry::serve_literal(&Mounted, image, name, caller_elf)
 }
 
+/// Key-only registry lookup against the mounted FXDB (see
+/// `startup_effect_registry::serve_key`): same verdicts and objects as the name paths.
+pub(crate) fn serve_key(image: usize, key: u32, caller_elf: usize) -> Result<usize> {
+    startup_effect_registry::serve_key(&Mounted, image, key, caller_elf)
+}
+
 /// Miss-branch entry (SysV): `image` = PE base, `name` = guest `RDI`, `flags` =
 /// guest `RSI`, `hash` = guest `EBX` (the stock key), `ret` = the guest return
 /// word of `RequireRetailRegisteredShaderEffect` (`[RBP+8]`). Returns the CPU

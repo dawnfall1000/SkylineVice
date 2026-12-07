@@ -177,6 +177,42 @@ pub fn serve_literal(
     )
 }
 
+/// Serve an effect for a caller that carries only the stored registry key, not the name
+/// (the drawable shader-instance placement `0854A590` reads it from `[instance+0]`).
+/// The key is the same [`name_hash`] the stock set `E3F2000` is keyed by. The mounted
+/// catalogs supply the canonical name; the object, verdict cache and logging are the
+/// ones [`serve`] uses, so a name and a key always resolve to the same CPU object.
+/// `Ok(0)`: zero key, unknown key, or a construction refusal (the caller refuses).
+pub fn serve_key(source: &dyn Source, image: usize, hash: u32, caller_elf: usize) -> Result<usize> {
+    if image == 0 || hash == 0 {
+        return Ok(0);
+    }
+    {
+        let guard = STATE.lock().ok().context("effect registry lock poisoned")?;
+        if let Some(state) = guard.as_ref() {
+            anyhow::ensure!(state.image == 0 || state.image == image, "effect registry image changed");
+            match state.by_hash.get(&hash).copied() {
+                Some(Verdict::Owned(object)) => return Ok(object),
+                Some(Verdict::Unknown) => return Ok(0),
+                None => {}
+            }
+        }
+    }
+    let Some(canonical) = source.canonical(hash)? else {
+        let mut guard = STATE.lock().ok().context("effect registry lock poisoned")?;
+        let state = guard.get_or_insert_with(State::default);
+        if state.image == 0 {
+            state.image = image;
+        }
+        state.by_hash.insert(hash, Verdict::Unknown);
+        eprintln!(
+            "SkylineVice effect registry: key {hash:#010x} (caller ELF {caller_elf:#x}) is not in the mounted FXDB"
+        );
+        return Ok(0);
+    };
+    serve_literal(source, image, &canonical, caller_elf)
+}
+
 /// # Safety
 /// `name` is null or a readable guest string (the engine's own `RDI`).
 pub unsafe fn read_name(name: *const u8) -> Vec<u8> {
@@ -498,6 +534,41 @@ mod tests {
             0x7000_0000,
             "unavailable was not cached"
         );
+        clear();
+    }
+
+    #[test]
+    fn key_only_callers_share_the_name_verdicts() {
+        let _s = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        clear();
+        let mock = Mock::new(&["sky_system", "standard_rdp_base"]);
+        let key = name_hash(b"sky_system");
+        // The shader-instance key the r77v boot faulted on.
+        assert_eq!(key, 0xbd37_f63e);
+        let caller = 0x00aa_94e5;
+        let object = serve_key(&mock, IMAGE, key, caller).unwrap();
+        assert_eq!(object, 0x7000_0000);
+        // Same object for the name path, published once.
+        assert_eq!(ask(&mock, "sky_system", key), object);
+        assert_eq!(serve_key(&mock, IMAGE, key, caller).unwrap(), object);
+        assert_eq!(mock.published.borrow().len(), 1);
+        // Zero key, unknown key (cached as unknown), null image.
+        assert_eq!(serve_key(&mock, IMAGE, 0, caller).unwrap(), 0);
+        assert_eq!(serve_key(&mock, IMAGE, 0x1234_5678, caller).unwrap(), 0);
+        assert_eq!(serve_key(&mock, IMAGE, 0x1234_5678, caller).unwrap(), 0);
+        assert_eq!(serve_key(&mock, 0, key, caller).unwrap(), 0);
+        // A different image never aliases objects.
+        assert!(serve_key(&mock, IMAGE + 1, key, caller).is_err());
+        clear();
+        // Construction failure is not cached; unavailable catalogs are an error.
+        let mut mock = Mock::new(&["sky_system"]);
+        mock.fail = true;
+        assert_eq!(serve_key(&mock, IMAGE, key, caller).unwrap(), 0);
+        mock.fail = false;
+        assert_eq!(serve_key(&mock, IMAGE, key, caller).unwrap(), 0x7000_0000);
+        clear();
+        mock.unavailable = true;
+        assert!(serve_key(&mock, IMAGE, key, caller).is_err());
         clear();
     }
 
