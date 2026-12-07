@@ -1150,6 +1150,9 @@ void RuntimeLinker::UnloadProgram(Program* program) {
 	auto it = std::find(m_programs.begin(), m_programs.end(), program);
 	EXIT_IF(it == m_programs.end());
 	m_programs.erase(it);
+	if (SvTrace::Enabled()) {
+		SvTrace::UnregisterModule(program->base_vaddr);
+	}
 
 	for (auto* importer: m_programs) {
 		const auto& info = *importer->dynamic_info;
@@ -1231,6 +1234,14 @@ Program* RuntimeLinker::LoadProgram(const std::filesystem::path& elf_name) {
 	}
 
 	m_programs.push_back(program_owner.release());
+
+	// SkylineVice tracer: every module (main image, libc, PRXs loaded later through
+	// sceKernelLoadStartModule) enters the guest address table as soon as it is mapped.
+	if (SvTrace::Enabled()) {
+		SvTrace::RegisterModule(elf_name.filename().string(), program->base_vaddr,
+		                        program->base_size_aligned, !program->elf->IsShared());
+		SvTrace::SetModulePath(program->base_vaddr, elf_name);
+	}
 
 	if (!program->elf->IsShared()) {
 		program->fail_if_global_not_resolved = false;
