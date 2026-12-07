@@ -11,10 +11,14 @@ use std::sync::{Arc, Mutex};
 
 const EFFECT: &str = "BilateralGrid";
 const TECHNIQUE: u32 = 0xe243_3728;
-const STOCK_EFFECT: usize = 0x0b3d_ed18;
-const STOCK_RECEIVER_EFFECT: usize = 0x0b3d_ed80;
-const PHASE: usize = 0x0b3d_ed88;
-const READY: usize = 0x0b3d_ed90;
+static STOCK_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("BilateralGridGlobal0B3CED18") + 0x10000));
+static STOCK_RECEIVER_EFFECT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("BilateralGridGlobal0B3CED80") + 0x10000));
+static PHASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("ArenaAttachGlobal1063") + 0x10000));
+static READY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("BilateralGridGlobal0B3CED90") + 0x10000));
 
 const ADMITTED: u32 = 2;
 const REJECTED: u32 = 3;
@@ -126,10 +130,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_bilateral_grid(image: 
             .ok()
             .context("BilateralGrid owner lock poisoned")?;
         let word = |offset| unsafe { image.add(offset).cast::<usize>().read_unaligned() };
-        let phase = unsafe { image.add(PHASE).cast::<u32>() };
+        let phase = unsafe { image.add((*PHASE)).cast::<u32>() };
         let prior_phase = unsafe { phase.read_unaligned() };
-        if word(STOCK_EFFECT) != 0
-            || word(STOCK_RECEIVER_EFFECT) != 0
+        if word((*STOCK_EFFECT)) != 0
+            || word((*STOCK_RECEIVER_EFFECT)) != 0
             || (active.is_none() && prior_phase != 0)
         {
             ensure!(
@@ -178,7 +182,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_bilateral_grid(image: 
         // ready byte can admit a frame to the original binding path.
         unsafe { phase.write_unaligned(phase_value) };
         skylinevice_startup_bilateral_grid_native.store(1, Ordering::Release);
-        unsafe { image.add(READY).write(u8::from(admitted)) };
+        unsafe { image.add((*READY)).write(u8::from(admitted)) };
         Ok(if admitted { 1 } else { 3 })
     })
     .unwrap_or(2)
@@ -205,7 +209,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_bilateral_grid(image: *
             publication.image == image.addr(),
             "BilateralGrid reset image changed"
         );
-        unsafe { image.add(READY).write(0) };
+        unsafe { image.add((*READY)).write(0) };
         let retired = active.take();
         skylinevice_startup_bilateral_grid_native.store(0, Ordering::Release);
         drop(active);

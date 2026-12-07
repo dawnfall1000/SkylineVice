@@ -20,10 +20,14 @@ use std::{
 pub(crate) mod readers;
 
 const SHIFT: usize = 0x10000;
-const SKY: usize = 0x0d51_b820;
-const AMBIENT: usize = 0x0d0b_54a8;
-const SKY_ROOT: usize = 0x0d51_bc10;
-const SKY_VIEW: usize = 0x0d51_bd88;
+static SKY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189RestGlobal1"));
+static AMBIENT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189RestGlobal2"));
+static SKY_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189RestGlobal3"));
+static SKY_VIEW: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189RestGlobal0D51BD88"));
 const STOCK: u64 = 0;
 const NATIVE: u64 = 1;
 const REJECT: u64 = 2;
@@ -52,7 +56,7 @@ pub(crate) fn acquire(image: usize, cell: usize) -> Option<Row189Buffer> {
         .lock()
         .ok()?
         .get(&(image, cell))
-        .filter(|buffer| cell != SKY_ROOT || buffer.alias_bytes.is_some())
+        .filter(|buffer| cell != (*SKY_ROOT) || buffer.alias_bytes.is_some())
         .cloned()
 }
 
@@ -119,9 +123,9 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_buffer(
         let rcx: usize = unsafe { guest(spill, 0x38) };
         let stack: usize = spill + 0xd8;
         let cell = match site {
-            0x0299_fc8b => SKY,
-            0x03c6_2835 => AMBIENT,
-            0x081d_80bc | 0x081d_80ee => SKY_ROOT,
+            _ if site == (sv_core::sym!("Row189RestProducersAnchor6") as u32) => (*SKY),
+            _ if site == (sv_core::sym!("Row189RestProducersAnchor9") as u32) => (*AMBIENT),
+            _ if site == (sv_core::sym!("Row189RestProducersAnchor12") as u32) || site == (sv_core::sym!("Row189RestProducersAnchor14") as u32) => (*SKY_ROOT),
             _ => anyhow::bail!("unknown row 189 buffer site {site:#x}"),
         };
         let object = image + SHIFT + cell;
@@ -129,8 +133,8 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_buffer(
             .lock()
             .ok()
             .context("row 189 buffer registry poisoned")?;
-        if site == 0x081d_80ee {
-            let Some(root) = registry.get_mut(&(image, SKY_ROOT)) else {
+        if site == (sv_core::sym!("Row189RestProducersAnchor14") as u32) {
+            let Some(root) = registry.get_mut(&(image, (*SKY_ROOT))) else {
                 return Ok(STOCK);
             };
             ensure!(
@@ -138,14 +142,14 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_buffer(
                     && rdx == 0
                     && rsi == frame - 0x200
                     && unsafe { guest::<[u32; 3]>(rsi, 0) } == [0, u32::MAX, 0]
-                    && unsafe { guest::<usize>(image + SHIFT + SKY_VIEW, 0) } == 0
+                    && unsafe { guest::<usize>(image + SHIFT + (*SKY_VIEW), 0) } == 0
                     && root.alias_bytes.is_none(),
                 "unexpected sky full-range alias"
             );
             root.alias_bytes = Some(0x180);
             return Ok(NATIVE);
         }
-        let is_root = cell == SKY_ROOT;
+        let is_root = cell == (*SKY_ROOT);
         let old = if is_root {
             unsafe { guest::<usize>(object, 0) != 0 }
         } else {
@@ -174,7 +178,7 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_buffer(
                     && r9 as u32 == 0
                     && rcx == frame - 0x1d8
                     && unsafe { guest::<[usize; 3]>(stack, 0) } == [0x2d, 0, 0]
-                    && unsafe { guest::<usize>(image + SHIFT + SKY_VIEW, 0) } == 0,
+                    && unsafe { guest::<usize>(image + SHIFT + (*SKY_VIEW), 0) } == 0,
                 "unexpected sky buffer factory arguments"
             );
             (
@@ -184,7 +188,7 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_buffer(
                 vk::BufferUsageFlags::STORAGE_BUFFER,
             )
         } else {
-            let count = if cell == SKY { 0xf } else { 0x12 };
+            let count = if cell == (*SKY) { 0xf } else { 0x12 };
             ensure!(
                 rdi == object
                     && rsi as u32 == count
@@ -193,7 +197,7 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_buffer(
                     && r9 as u32 == 0x104
                     && unsafe { guest::<usize>(stack, 0) } == 0
                     && r8
-                        == ((frame - if cell == SKY { 0x18 } else { 0x10 }) & !0x1f) - 0x60 + 0x18
+                        == ((frame - if cell == (*SKY) { 0x18 } else { 0x10 }) & !0x1f) - 0x60 + 0x18
                     && unsafe { guest::<usize>(object, 0x18) } == 0
                     && unsafe { guest::<usize>(object, 0x28) } == 0,
                 "unexpected sky/ambient uniform factory arguments"
@@ -263,7 +267,7 @@ pub extern "sysv64" fn skylinevice_row189_rest_lifetime(
 ) -> u32 {
     effect_bridge_result("row 189 buffer lifetime", || {
         ensure!(
-            matches!(cell, SKY | AMBIENT | SKY_ROOT),
+            [*SKY, *AMBIENT, *SKY_ROOT].contains(&cell),
             "unexpected row 189 buffer cell"
         );
         let mut registry = BUFFERS
@@ -287,11 +291,16 @@ pub extern "sysv64" fn skylinevice_row189_rest_lifetime(
 // Vehicle interior depth-bounds color state and warmup (03C5CE50 / 03C5CED0)
 // ---------------------------------------------------------------------------
 
-const VEHICLE_PASS_GLOBAL: usize = 0x0aae_2448;
-const VEHICLE_STATE_GLOBAL: usize = 0x0aae_244c;
-const VEHICLE_DEPTH_GLOBAL: usize = 0x0e7b_b7c0;
-const VEHICLE_RASTER_GLOBAL: usize = 0x0e76_91c6;
-const FXDB_PUBLISHED: usize = 0x0e3f_2000;
+static VEHICLE_PASS_GLOBAL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189RestGlobal0AAE2448"));
+static VEHICLE_STATE_GLOBAL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189VehicleDepthStateStateGlobal"));
+static VEHICLE_DEPTH_GLOBAL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR25WitnessGenG174"));
+static VEHICLE_RASTER_GLOBAL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1"));
+static FXDB_PUBLISHED: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1"));
 const VEHICLE_STAGE_MASK: u32 = 0x000f_ffff;
 /// Retail attachment bytes of the warmup record at 03C5CF67..03C5CF6E:
 /// color slot 0 = engine format 0x22, depth/stencil = engine format 0x14.
@@ -405,7 +414,7 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_vehicle_warmup(
 ) -> u64 {
     effect_bridge_result("row 189 vehicle warmup", || {
         ensure!(
-            image != 0 && spill != 0 && frame != 0 && site == 0x03c5_cfb2,
+            image != 0 && spill != 0 && frame != 0 && site == (sv_core::sym!("Row189RestVehicleWarmupAnchor5") as u32),
             "missing vehicle warmup frame"
         );
         if !readers::vehicle_cuts_enabled(image) {
@@ -418,10 +427,10 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_vehicle_warmup(
         let rdx: usize = unsafe { guest(spill, 0x30) };
         let rcx: usize = unsafe { guest(spill, 0x38) };
         let stack = spill + 0xd8; // `_SAVE` +0xD0 is the original return word.
-        let pass = unsafe { guest::<u32>(image + SHIFT + VEHICLE_PASS_GLOBAL, 0) };
-        let state_id = unsafe { guest::<u16>(image + SHIFT + VEHICLE_STATE_GLOBAL, 0) };
-        let depth_id = unsafe { guest::<u16>(image + SHIFT + VEHICLE_DEPTH_GLOBAL, 0) };
-        let raster_id = unsafe { guest::<u8>(image + SHIFT + VEHICLE_RASTER_GLOBAL, 0) };
+        let pass = unsafe { guest::<u32>(image + SHIFT + (*VEHICLE_PASS_GLOBAL), 0) };
+        let state_id = unsafe { guest::<u16>(image + SHIFT + (*VEHICLE_STATE_GLOBAL), 0) };
+        let depth_id = unsafe { guest::<u16>(image + SHIFT + (*VEHICLE_DEPTH_GLOBAL), 0) };
+        let raster_id = unsafe { guest::<u8>(image + SHIFT + (*VEHICLE_RASTER_GLOBAL), 0) };
         ensure!(
             rdi == usize::from(pass as u8)
                 && pass <= 0xff
@@ -457,7 +466,7 @@ pub unsafe extern "sysv64" fn skylinevice_row189_rest_vehicle_warmup(
         let slot = registry.get_mut(&image).context("vehicle warmup without its interned color state")?;
         let (interned, color) = slot.interned.context("vehicle warmup without its interned color state")?;
         ensure!(interned == state_id, "vehicle warmup state id changed");
-        let stock_effects = unsafe { guest::<u32>(image + SHIFT + FXDB_PUBLISHED, 0) } != 0;
+        let stock_effects = unsafe { guest::<u32>(image + SHIFT + (*FXDB_PUBLISHED), 0) } != 0;
         let color_format = engine_format_to_vk(VEHICLE_ATTACHMENTS[0], 0)
             .context("vehicle color format has no Vulkan mapping")?;
         let depth_format = engine_depth_attachment_to_vk(VEHICLE_ATTACHMENTS[8])

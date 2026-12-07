@@ -10,12 +10,13 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x1_0000;
-const CALLER_RETURN: usize = 0x02f3_df6e + PE_SHIFT;
-const ROOT_SITES: [usize; 2] = [0x025d_47ef, 0x025d_4868];
-const VIEW_SITES: [usize; 2] = [0x025d_4824, 0x025d_488c];
-const ROOT_SLOTS: [usize; 2] = [0x0e77_4ae8, 0x0e77_4af0];
-const VIEW_SLOTS: [usize; 2] = [0x0e77_4af8, 0x0e77_4b00];
-const CLEANUP_SITES: [usize; 2] = [0x081e_46f1, 0x081e_47fd];
+static CALLER_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row188189Row188189Anchor15") + PE_SHIFT);
+static ROOT_SITES: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row188189StateRoot"), sv_core::sym!("Row188189StateRoot2")]);
+static VIEW_SITES: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row188189StateView"), sv_core::sym!("Row188189StateView2")]);
+static ROOT_SLOTS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("ParticleStateBridgeRootSlot0"), sv_core::sym!("ParticleStateBridgeRootSlot1")]);
+static VIEW_SLOTS: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("ParticleStateBridgeViewSlot0"), sv_core::sym!("ParticleStateBridgeViewSlot1")]);
+static CLEANUP_SITES: std::sync::LazyLock<[usize; 2]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row188189Row188189Anchor44"), sv_core::sym!("Row188189Row188189Anchor45")]);
 
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -90,7 +91,7 @@ fn bank_for(sites: [usize; 2], site: usize) -> Result<usize> {
 
 fn native_caller(image: *const u8, caller: usize) -> bool {
     !image.is_null()
-        && image.addr().checked_add(CALLER_RETURN) == Some(caller)
+        && image.addr().checked_add((*CALLER_RETURN)) == Some(caller)
         && skylinevice_startup_particle_effects_native.load(Ordering::Acquire) != 0
 }
 
@@ -122,7 +123,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_particle_state_root(
         if !native_caller(image, caller) {
             return Ok(STOCK);
         }
-        let bank = bank_for(ROOT_SITES, site)?;
+        let bank = bank_for(*ROOT_SITES, site)?;
         ensure!(
             !spill.is_null() && unsafe { CallSpill(spill).root_matches() },
             "unexpected particle state factory inputs at ELF {site:#x}"
@@ -189,7 +190,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_particle_state_view(
         if !native_caller(image, caller) {
             return Ok(STOCK);
         }
-        let bank = bank_for(VIEW_SITES, site)?;
+        let bank = bank_for(*VIEW_SITES, site)?;
         ensure!(
             !spill.is_null() && unsafe { CallSpill(spill).view_matches() },
             "unexpected particle state view inputs at ELF {site:#x}"
@@ -230,7 +231,7 @@ pub extern "sysv64" fn skylinevice_guard_startup_particle_state_reader(
     slot: usize,
 ) -> u32 {
     effect_bridge_result("particle state legacy reader", || {
-        let bank = bank_for(ROOT_SLOTS, slot).or_else(|_| bank_for(VIEW_SLOTS, slot))?;
+        let bank = bank_for(*ROOT_SLOTS, slot).or_else(|_| bank_for(*VIEW_SLOTS, slot))?;
         let active = OWNER.lock().ok().context("particle state lock poisoned")?;
         let Some(owner) = active.as_ref() else {
             return Ok(STOCK);
@@ -254,7 +255,7 @@ pub(crate) fn startup_particle_state_root(
     image: usize,
     slot: usize,
 ) -> Result<Arc<ParticleStateRoot>> {
-    let bank = bank_for(ROOT_SLOTS, slot)?;
+    let bank = bank_for(*ROOT_SLOTS, slot)?;
     OWNER
         .lock()
         .ok()
@@ -269,7 +270,7 @@ pub(crate) fn startup_particle_state_view(
     image: usize,
     slot: usize,
 ) -> Result<Arc<ParticleStateView>> {
-    let bank = bank_for(VIEW_SLOTS, slot)?;
+    let bank = bank_for(*VIEW_SLOTS, slot)?;
     OWNER
         .lock()
         .ok()
@@ -294,7 +295,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_particle_state(
     site: usize,
 ) -> u32 {
     effect_bridge_result("retire startup particle state", || {
-        let bank = bank_for(CLEANUP_SITES, site)?;
+        let bank = bank_for(*CLEANUP_SITES, site)?;
         let mut active = OWNER.lock().ok().context("particle state lock poisoned")?;
         let Some(owner) = active.as_mut() else {
             return Ok(STOCK);

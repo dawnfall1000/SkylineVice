@@ -8,7 +8,8 @@ use anyhow::{Context, Result, ensure};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-const PARENT_SLOT: usize = 0x0c32_d4a0;
+static PARENT_SLOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| (sv_core::sym!("JobFootageGlobal0C31D4A0") + 0x10000));
 const FIELD: usize = 0x1270;
 const STOCK: u32 = 0;
 const NATIVE: u32 = 1;
@@ -33,7 +34,7 @@ unsafe fn check_receiver(image: *const u8, receiver: *const u8) -> Result<()> {
         !image.is_null() && !receiver.is_null(),
         "missing row-179 footage receiver"
     );
-    let parent = unsafe { image.add(PARENT_SLOT).cast::<usize>().read_unaligned() };
+    let parent = unsafe { image.add((*PARENT_SLOT)).cast::<usize>().read_unaligned() };
     ensure!(
         parent != 0 && parent.checked_add(FIELD) == Some(receiver.addr()),
         "row-179 footage receiver differs from the published parent"

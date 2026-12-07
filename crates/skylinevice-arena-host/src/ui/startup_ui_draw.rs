@@ -320,7 +320,7 @@ impl UiDirectDispatch {
         // Exact single-node range only, so success cannot drop a sibling.
         ensure!(
             self.image != 0
-                && self.record_method == method(0x08ee_7980)?
+                && self.record_method == method((sv_core::sym!("UiDrawSite08ED7980") + 0x10000))?
                 && dword(ring, 0x1000)? == 0
                 && word(ring, 0xfd0)? == hal
                 && self.first_batch.get() == batch
@@ -332,8 +332,8 @@ impl UiDirectDispatch {
         let vtable = word(hal, 0)?;
         ensure!(
             vtable != 0
-                && word(vtable, 0x118)? == method(0x01a2_e6e0)?
-                && word(vtable, 0x380)? == method(0x08d0_8080)?
+                && word(vtable, 0x118)? == method((sv_core::sym!("UiContextAdmitNoWorkDrawSite124") + 0x10000))?
+                && word(vtable, 0x380)? == method((sv_core::sym!("UiDrawSite08CF8080") + 0x10000))?
                 && dword(hal, 0x5c)? & 0x28 == hal_flags
                 && dword(self.primitive.get(), 0x40)? != 0
                 && dword(batch, 0x28)? != 2,
@@ -417,7 +417,7 @@ mod batch_tests {
             primitive: nz(0x50000),
             first_batch: nz(0x30000),
             end_batch: 0x70000,
-            record_method: 0x1000000 + 0x08ee_7980,
+            record_method: (sv_core::sym!("UiDrawSite00FF0000") + 0x10000) + (sv_core::sym!("UiDrawSite08ED7980") + 0x10000),
             selector: 0x800000,
             sampled_wrapper: None,
         };
@@ -427,8 +427,8 @@ mod batch_tests {
             (0x30008, 0x70000),
             (0x30040, 0x50000),
             (0x40000, 0x60000),
-            (0x60118, d.image + 0x01a2_e6e0),
-            (0x60380, d.image + 0x08d0_8080),
+            ((sv_core::sym!("UiDrawSite00050118") + 0x10000), d.image + (sv_core::sym!("UiContextAdmitNoWorkDrawSite124") + 0x10000)),
+            ((sv_core::sym!("UiDrawSite00050380") + 0x10000), d.image + (sv_core::sym!("UiDrawSite08CF8080") + 0x10000)),
         ] {
             fields.0.insert(addr, value.to_le_bytes().to_vec());
         }

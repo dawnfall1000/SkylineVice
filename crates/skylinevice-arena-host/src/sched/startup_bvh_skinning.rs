@@ -22,14 +22,15 @@ struct Declaration {
 }
 
 // Mapped PE RVAs. The stock effect slots are left available to the fallback.
-const DECLARATIONS: [Declaration; 2] = [
+const DECLARATION_COUNT: usize = 2;
+static DECLARATIONS: std::sync::LazyLock<[Declaration; DECLARATION_COUNT]> = std::sync::LazyLock::new(|| [
     Declaration {
         name: "bvh_skinning",
         stock_hash: 0x9937_741c,
         technique_hash: 0x08db_c0d5,
-        stock_effect: 0x0bdc_7ca8,
-        selector: 0x0bdc_7cb8,
-        first_binding: 0x0bdc_05fa,
+        stock_effect: (sv_core::sym!("BvhSkinningGlobal0BDB7CA8") + 0x10000),
+        selector: (sv_core::sym!("BvhSkinningGlobal0BDB7CB8") + 0x10000),
+        first_binding: (sv_core::sym!("BvhSkinningGlobal0BDB05FA") + 0x10000),
         bindings: &[
             (1, 0x42de_ed2a),
             (0, 0x4862_f212),
@@ -43,14 +44,14 @@ const DECLARATIONS: [Declaration; 2] = [
         name: "bvh_skinning_smh",
         stock_hash: 0x21b4_b2f8,
         technique_hash: 0x864b_03ae,
-        stock_effect: 0x0bdc_7cb0,
-        selector: 0x0bdc_7cb9,
-        first_binding: 0x0bdc_0602,
+        stock_effect: (sv_core::sym!("BvhSkinningGlobal0BDB7CB0") + 0x10000),
+        selector: (sv_core::sym!("BvhSkinningGlobal0BDB7CB9") + 0x10000),
+        first_binding: (sv_core::sym!("BvhSkinningGlobal0BDB0602") + 0x10000),
         bindings: &[(0, 0x1193_4694), (1, 0xa923_170d), (1, 0xbf88_8c45)],
         stage_ordinals: 110..112,
         group_x: 64,
     },
-];
+]);
 
 pub(crate) struct BvhSkinning {
     image: usize,
@@ -62,7 +63,7 @@ pub(crate) struct BvhSkinning {
 // Stock entries are owned by the registered FXDB and have no destructor in
 // the nearby buffer release. Both native entries follow their FXDB generation.
 #[derive(Default)]
-pub(super) struct Declarations(Mutex<[Option<Arc<BvhSkinning>>; DECLARATIONS.len()]>);
+pub(super) struct Declarations(Mutex<[Option<Arc<BvhSkinning>>; DECLARATION_COUNT]>);
 
 fn declaration(lane: u32) -> Result<&'static Declaration> {
     DECLARATIONS

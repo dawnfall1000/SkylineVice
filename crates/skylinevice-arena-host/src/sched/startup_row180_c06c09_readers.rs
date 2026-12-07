@@ -29,40 +29,40 @@ pub(crate) struct Cleared {
 
 const SETTER: &str =
     "calls 0092E0D0 with RDX=0 (or a 00090C10 block); the E780 array never holds a view/token";
-pub(crate) const CLEARED: &[Cleared] = &[
+pub(crate) static CLEARED: std::sync::LazyLock<Vec<Cleared>> = std::sync::LazyLock::new(|| vec![
     Cleared {
-        function: 0x0255_7720,
+        function: (sv_core::sym!("Row180C06c09ReadersSite02557720") as u32),
         why: "02557FE4: guarded null cell, token arithmetic only reaches a constant-block store",
     },
     Cleared {
-        function: 0x0369_E590,
+        function: (sv_core::sym!("Row180C06c09ReadersSite0369E590") as u32),
         why: SETTER,
     },
     Cleared {
-        function: 0x0092_1860,
+        function: (sv_core::sym!("RtTraceRecorderWindowsSite7") as u32),
         why: SETTER,
     },
     Cleared {
-        function: 0x0630_51F0,
+        function: (sv_core::sym!("Row180C06c09ReadersSite063051F0") as u32),
         why: SETTER,
     },
     Cleared {
-        function: 0x0630_8CA0,
+        function: (sv_core::sym!("Row180C06c09ReadersSite06308CA0") as u32),
         why: SETTER,
     },
     Cleared {
-        function: 0x0631_9F50,
+        function: (sv_core::sym!("Row180C06c09ReadersSite06319F50") as u32),
         why: SETTER,
     },
     Cleared {
-        function: 0x0631_A4D0,
+        function: (sv_core::sym!("Row180C06c09ReadersSite0631A4D0") as u32),
         why: SETTER,
     },
     Cleared {
-        function: 0x0631_E720,
+        function: (sv_core::sym!("Row180C06c09ReadersSite0631E720") as u32),
         why: SETTER,
     },
-];
+]);
 
 pub(crate) fn is_cleared(function: u32) -> bool {
     CLEARED.iter().any(|c| c.function == function)
@@ -117,15 +117,15 @@ mod tests {
         assert_eq!(
             left,
             [
-                0x0020_7390,
-                0x0021_F2D0,
-                0x0164_8150,
-                0x062C_93B0,
-                0x062C_A910,
-                0x062F_DBB0,
-                0x0633_2F60,
-                0x0633_3430,
-                0x0633_5980
+                (sv_core::sym!("Row180C06c09ReadersSite00207390") as u32),
+                (sv_core::sym!("Row180C06c09ReadersSite0021F2D0") as u32),
+                (sv_core::sym!("Row180C06c09ReadersSite01648150") as u32),
+                (sv_core::sym!("Row180C06c09ReadersSite062C93B0") as u32),
+                (sv_core::sym!("Row180C06c09ReadersSite062CA910") as u32),
+                (sv_core::sym!("Row180C06c09ReadersSite062FDBB0") as u32),
+                (sv_core::sym!("RtTraceRecorderWindowsSite4") as u32),
+                (sv_core::sym!("RtTraceRecorderWindowsSite8") as u32),
+                (sv_core::sym!("RtTraceRecorderWindowsSite5") as u32)
             ]
         );
         assert!(
@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn cleared_functions_are_real_open_readers() {
-        for c in CLEARED {
+        for c in CLEARED.iter() {
             assert!(
                 SITES.iter().any(|s| s.open.contains(&c.function)),
                 "{:#010x} is not an open reader of any site",

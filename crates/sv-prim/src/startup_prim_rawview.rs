@@ -43,7 +43,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub const ELF_TO_PE: usize = 0x10000;
 pub const RAW_VIEW_ENTRY: u32 = 0x0135_DB40;
 pub const DEFERRED_VIEW_DESTROY: u32 = 0x0852_1AA0;
-const VIEW_VTABLE_ELF: usize = 0x0a29_5f50;
+static VIEW_VTABLE_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewGlobal0A295F50"));
 static BITS_PER_FORMAT_ELF: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailEngineSelectorStrideBits"));
 const VIEW_TYPE_RAW: u8 = 0x14;
@@ -419,7 +420,7 @@ pub fn acquire(image: usize, view_record: usize) -> Result<Option<Arc<NativeRawV
 }
 
 fn guest_view_matches(image: usize, view: usize, root: usize) -> Result<bool> {
-    Ok(u64_at(view)? as usize == image + ELF_TO_PE + VIEW_VTABLE_ELF
+    Ok(u64_at(view)? as usize == image + ELF_TO_PE + (*VIEW_VTABLE_ELF)
         && u64_at(view + 8)? as usize == root
         && u8_at(view + 0x10)? == VIEW_TYPE_RAW
         && u64_at(view + 0x18)? == 0)
@@ -645,89 +646,96 @@ pub fn register_placed_view_retirement(retire: PlacedViewRetirement) {
 mod w2_03_served {
     use super::*;
 
-    const RELEASE: u32 = 0x01BC_BAB0;
-    const F18_UNLINK: u32 = 0x03E4_7AE0;
-    const SLOT_FIRST: u32 = 0x0B3D_35B8;
-    const SLOT_LAST: u32 = 0x0B3D_3778;
-    const PRODUCER: (u32, u32) = (0x0386_C1F0, 0x0386_D140); // WaterGridRoots_0386C1F0 .. next function
+    static RELEASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewRelease"));
+    static F18_UNLINK: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiShaderFuseAnchorsSite6"));
+    static SLOT_FIRST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewGlobal0B3D35B8"));
+    static SLOT_LAST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimRawviewGlobal0B3D3778"));
+    static PRODUCER: std::sync::LazyLock<(u32, u32)> = std::sync::LazyLock::new(|| ((sv_core::sym!("PrimRawviewSite0386C1F0") as u32), (sv_core::sym!("PrimRawviewSite0386D140") as u32))); // WaterGridRoots_0386C1F0 .. next function
 
-    const SERVED: &[(u32, u32, u32, u32)] = &[
-    (0x041F_065D, 0x01BC_BAB0, 0x0B3D_3600, 0x0386_C69F),
-    (0x041F_06DF, 0x01BC_BAB0, 0x0B3D_3670, 0x0386_C785),
-    (0x041F_0768, 0x01BC_BAB0, 0x0B3D_36B0, 0x0386_C863),
-    (0x041F_07D8, 0x01BC_BAB0, 0x0B3D_3608, 0x0386_C69F),
-    (0x041F_085A, 0x01BC_BAB0, 0x0B3D_3678, 0x0386_C785),
-    (0x041F_08E3, 0x01BC_BAB0, 0x0B3D_36B8, 0x0386_C863),
-    (0x041F_095A, 0x01BC_BAB0, 0x0B3D_3758, 0x0386_CFC6),
-    (0x041F_09D1, 0x01BC_BAB0, 0x0B3D_3768, 0x0386_D044),
-    (0x041F_0A48, 0x01BC_BAB0, 0x0B3D_3778, 0x0386_D0D9),
-    (0x041F_0ABF, 0x01BC_BAB0, 0x0B3D_35B8, 0x0386_C2AE),
-    (0x041F_0B36, 0x01BC_BAB0, 0x0B3D_35E8, 0x0386_C3D3),
-    (0x041F_0BAD, 0x01BC_BAB0, 0x0B3D_3650, 0x0386_C468),
-    (0x041F_0C24, 0x01BC_BAB0, 0x0B3D_36E8, 0x0386_CBC4),
-    (0x041F_0C9B, 0x01BC_BAB0, 0x0B3D_36F8, 0x0386_CC5E),
-    (0x041F_0D12, 0x01BC_BAB0, 0x0B3D_35C8, 0x0386_C33E),
-    (0x041F_0D89, 0x01BC_BAB0, 0x0B3D_3628, 0x0386_CA03),
-    (0x041F_0E00, 0x01BC_BAB0, 0x0B3D_3698, 0x0386_CB2D),
-    (0x041F_0E77, 0x01BC_BAB0, 0x0B3D_3638, 0x0386_CA98),
-    (0x041F_0EEE, 0x01BC_BAB0, 0x0B3D_35D8, 0x0386_C506),
-    (0x041F_0F5E, 0x01BC_BAB0, 0x0B3D_36C8, 0x0386_C916),
-    (0x041F_0FD8, 0x01BC_BAB0, 0x0B3D_36D8, 0x0386_C971),
-    (0x041F_1051, 0x03E4_7AE0, 0x0B3D_3640, 0x0386_C590),
-    (0x041F_10CA, 0x01BC_BAB0, 0x0B3D_3748, 0x0386_CF48),
-    (0x041F_113A, 0x01BC_BAB0, 0x0B3D_3708, 0x0386_CDCA),
-    (0x041F_11B4, 0x01BC_BAB0, 0x0B3D_3718, 0x0386_CD25),
-    (0x041F_122E, 0x01BC_BAB0, 0x0B3D_3728, 0x0386_CE28),
-    (0x041F_12A8, 0x01BC_BAB0, 0x0B3D_3738, 0x0386_CE83),
-    (0x041F_130F, 0x0852_1AA0, 0x0B3D_3600, 0x0386_C69F),
-    (0x041F_1326, 0x0852_1AA0, 0x0B3D_3670, 0x0386_C785),
-    (0x041F_133D, 0x0852_1AA0, 0x0B3D_3608, 0x0386_C69F),
-    (0x041F_1354, 0x0852_1AA0, 0x0B3D_3678, 0x0386_C785),
-    (0x041F_136B, 0x0852_1AA0, 0x0B3D_36B8, 0x0386_C863),
-    (0x041F_1382, 0x0852_1AA0, 0x0B3D_3758, 0x0386_CFC6),
-    (0x041F_1399, 0x0852_1AA0, 0x0B3D_3768, 0x0386_D044),
-    (0x041F_13B0, 0x0852_1AA0, 0x0B3D_3778, 0x0386_D0D9),
-    (0x041F_13C7, 0x0852_1AA0, 0x0B3D_35B8, 0x0386_C2AE),
-    (0x041F_13DE, 0x0852_1AA0, 0x0B3D_35E8, 0x0386_C3D3),
-    (0x041F_13F5, 0x0852_1AA0, 0x0B3D_3650, 0x0386_C468),
-    (0x041F_140C, 0x0852_1AA0, 0x0B3D_36E8, 0x0386_CBC4),
-    (0x041F_1423, 0x0852_1AA0, 0x0B3D_36F8, 0x0386_CC5E),
-    (0x041F_143A, 0x0852_1AA0, 0x0B3D_35C8, 0x0386_C33E),
-    (0x041F_1451, 0x0852_1AA0, 0x0B3D_3628, 0x0386_CA03),
-    (0x041F_1468, 0x0852_1AA0, 0x0B3D_3698, 0x0386_CB2D),
-    (0x041F_147F, 0x0852_1AA0, 0x0B3D_3638, 0x0386_CA98),
-    (0x041F_1496, 0x0852_1AA0, 0x0B3D_35D8, 0x0386_C506),
-    (0x041F_14AD, 0x0852_1AA0, 0x0B3D_36C8, 0x0386_C916),
-    (0x041F_14C4, 0x0852_1AA0, 0x0B3D_36D8, 0x0386_C971),
-    (0x041F_14DB, 0x0852_1AA0, 0x0B3D_3748, 0x0386_CF48),
-    (0x041F_14F2, 0x0852_1AA0, 0x0B3D_3708, 0x0386_CDCA),
-    (0x041F_1509, 0x0852_1AA0, 0x0B3D_3718, 0x0386_CD25),
-    (0x041F_1520, 0x0852_1AA0, 0x0B3D_3728, 0x0386_CE28),
-    (0x041F_1537, 0x0852_1AA0, 0x0B3D_3738, 0x0386_CE83),
-    (0x041F_154E, 0x0852_1AA0, 0x0B3D_36B0, 0x0386_C863),
-    ];
+    static SERVED: std::sync::LazyLock<Vec<(u32, u32, u32, u32)>> = std::sync::LazyLock::new(|| vec![
+    ((sv_core::sym!("PrimRawviewSite041F065D") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3600") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F06DF") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3670") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0768") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B0") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F07D8") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3608") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F085A") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3678") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F08E3") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B8") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F095A") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3758") as u32), (sv_core::sym!("PrimRawviewSite0386CFC6") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F09D1") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3768") as u32), (sv_core::sym!("PrimRawviewSite0386D044") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0A48") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3778") as u32), (sv_core::sym!("PrimRawviewSite0386D0D9") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0ABF") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35B8") as u32), (sv_core::sym!("PrimRawviewSite0386C2AE") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0B36") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35E8") as u32), (sv_core::sym!("PrimRawviewSite0386C3D3") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0BAD") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3650") as u32), (sv_core::sym!("PrimRawviewSite0386C468") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0C24") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36E8") as u32), (sv_core::sym!("PrimRawviewSite0386CBC4") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0C9B") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36F8") as u32), (sv_core::sym!("PrimRawviewSite0386CC5E") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0D12") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35C8") as u32), (sv_core::sym!("PrimRawviewSite0386C33E") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0D89") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3628") as u32), (sv_core::sym!("PrimRawviewSite0386CA03") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0E00") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3698") as u32), (sv_core::sym!("PrimRawviewSite0386CB2D") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0E77") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3638") as u32), (sv_core::sym!("PrimRawviewSite0386CA98") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0EEE") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35D8") as u32), (sv_core::sym!("PrimRawviewSite0386C506") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0F5E") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36C8") as u32), (sv_core::sym!("PrimRawviewSite0386C916") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F0FD8") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36D8") as u32), (sv_core::sym!("PrimRawviewSite0386C971") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1051") as u32), (sv_core::sym!("UiShaderFuseAnchorsSite6") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3640") as u32), (sv_core::sym!("PrimRawviewSite0386C590") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F10CA") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3748") as u32), (sv_core::sym!("PrimRawviewSite0386CF48") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F113A") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3708") as u32), (sv_core::sym!("PrimRawviewSite0386CDCA") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F11B4") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3718") as u32), (sv_core::sym!("PrimRawviewSite0386CD25") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F122E") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3728") as u32), (sv_core::sym!("PrimRawviewSite0386CE28") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F12A8") as u32), (sv_core::sym!("PrimRawviewRelease") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3738") as u32), (sv_core::sym!("PrimRawviewSite0386CE83") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F130F") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3600") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1326") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3670") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F133D") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3608") as u32), (sv_core::sym!("PrimRawviewSite0386C69F") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1354") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3678") as u32), (sv_core::sym!("PrimRawviewSite0386C785") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F136B") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B8") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1382") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3758") as u32), (sv_core::sym!("PrimRawviewSite0386CFC6") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1399") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3768") as u32), (sv_core::sym!("PrimRawviewSite0386D044") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F13B0") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3778") as u32), (sv_core::sym!("PrimRawviewSite0386D0D9") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F13C7") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35B8") as u32), (sv_core::sym!("PrimRawviewSite0386C2AE") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F13DE") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35E8") as u32), (sv_core::sym!("PrimRawviewSite0386C3D3") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F13F5") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3650") as u32), (sv_core::sym!("PrimRawviewSite0386C468") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F140C") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36E8") as u32), (sv_core::sym!("PrimRawviewSite0386CBC4") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1423") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36F8") as u32), (sv_core::sym!("PrimRawviewSite0386CC5E") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F143A") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35C8") as u32), (sv_core::sym!("PrimRawviewSite0386C33E") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1451") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3628") as u32), (sv_core::sym!("PrimRawviewSite0386CA03") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1468") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3698") as u32), (sv_core::sym!("PrimRawviewSite0386CB2D") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F147F") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3638") as u32), (sv_core::sym!("PrimRawviewSite0386CA98") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1496") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D35D8") as u32), (sv_core::sym!("PrimRawviewSite0386C506") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F14AD") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36C8") as u32), (sv_core::sym!("PrimRawviewSite0386C916") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F14C4") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36D8") as u32), (sv_core::sym!("PrimRawviewSite0386C971") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F14DB") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3748") as u32), (sv_core::sym!("PrimRawviewSite0386CF48") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F14F2") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3708") as u32), (sv_core::sym!("PrimRawviewSite0386CDCA") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1509") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3718") as u32), (sv_core::sym!("PrimRawviewSite0386CD25") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1520") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3728") as u32), (sv_core::sym!("PrimRawviewSite0386CE28") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F1537") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D3738") as u32), (sv_core::sym!("PrimRawviewSite0386CE83") as u32)),
+    ((sv_core::sym!("PrimRawviewSite041F154E") as u32), (sv_core::sym!("PrimRawviewDestroy") as u32), (sv_core::sym!("PrimRawviewGlobal0B3D36B0") as u32), (sv_core::sym!("PrimRawviewSite0386C863") as u32)),
+    ]);
 
     #[test]
     fn water_teardown_rows_hit_identity_retire_entries() {
         let mut returns = std::collections::BTreeSet::new();
         let mut arms = std::collections::BTreeMap::<u32, (usize, usize, usize)>::new();
-        for &(ret, sink, slot, write) in SERVED {
+        for &(ret, sink, slot, write) in SERVED.iter() {
             assert!(returns.insert(ret), "duplicate w2-03 return {ret:08X}");
-            assert!((0x041F_0610..0x041F_1553).contains(&ret));
-            assert!((SLOT_FIRST..=SLOT_LAST).contains(&slot) && slot % 8 == 0);
+            assert!(((sv_core::sym!("PrimRawviewSite041F0610") as u32)..(sv_core::sym!("PrimRawviewSite041F1553") as u32)).contains(&ret));
+            assert!(((*SLOT_FIRST as u32)..=(*SLOT_LAST as u32)).contains(&slot) && slot % 8 == 0);
             assert!((PRODUCER.0..PRODUCER.1).contains(&write));
             let arm = arms.entry(slot).or_default();
-            match sink {
-                RELEASE => arm.0 += 1,
-                DEFERRED_VIEW_DESTROY => arm.1 += 1,
-                F18_UNLINK => arm.2 += 1,
-                _ => panic!("unexpected w2-03 sink {sink:08X}"),
+            if sink == (*RELEASE as u32) {
+                arm.0 += 1;
+            } else if sink == DEFERRED_VIEW_DESTROY {
+                arm.1 += 1;
+            } else if sink == (*F18_UNLINK as u32) {
+                arm.2 += 1;
+            } else {
+                panic!("unexpected w2-03 sink {sink:08X}");
             }
         }
         // 26 view slots with one release and one deferred-destroy arm each, plus the keyed wrapper.
         assert_eq!(arms.len(), 27);
         for (slot, arm) in arms {
-            let want = if slot == 0x0B3D_3640 { (0, 0, 1) } else { (1, 1, 0) };
+            let want = if slot == (sv_core::sym!("PrimRawviewGlobal0B3D3640") as u32) { (0, 0, 1) } else { (1, 1, 0) };
             assert_eq!(arm, want, "slot {slot:08X}");
         }
         assert_eq!(SERVED.len(), 53);

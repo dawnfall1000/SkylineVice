@@ -14,9 +14,12 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
-const LUMINANCE: usize = 0x0bf0_3728;
-const BLOOM: usize = 0x0bf0_e1e0;
-const TEMPORAL: usize = 0x0bf0_e2d0;
+static LUMINANCE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row179SweepRow179SweepGlobal23"));
+static BLOOM: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row179SweepRow179SweepGlobal25"));
+static TEMPORAL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row179SweepRow179SweepGlobal27"));
 
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -341,11 +344,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_luminance_recipes(
     receiver: *const u8,
 ) -> u32 {
     effect_bridge_result("row 179 avgLuminance graphics recipes", || {
-        check_receiver(image, receiver, LUMINANCE)?;
+        check_receiver(image, receiver, (*LUMINANCE))?;
         let Some([quarter, eighth, reduction, previous]) = (unsafe {
             root_formats(
                 image,
-                [0x0bf0_f1e8, 0x0bf0_f1d8, 0x0bf0_f1e0, 0x0bf0_e710],
+                [sv_core::sym!("AvgLuminanceGlobal0BF0F1E8"), sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal16"), sv_core::sym!("AvgLuminanceGlobal0BF0F1E0"), sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal12")],
                 false,
             )?
         }) else {
@@ -354,7 +357,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_luminance_recipes(
         let (declaration, stock) = unsafe {
             mounted_stock_technique(
                 image,
-                LUMINANCE + 0x90,
+                (*LUMINANCE) + 0x90,
                 "avgLuminanceCompute",
                 0xb715_84aa,
                 4,
@@ -365,7 +368,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_luminance_recipes(
             declaration,
             slots: BTreeMap::new(),
         };
-        let mut key = unsafe { default_key(image, 0x0e76_93f0, 0x0e7b_b7c0, 0x0e76_91c6) };
+        let mut key = unsafe { default_key(image, sv_core::sym!("StartupColorMaskAllStateId"), sv_core::sym!("WitnessR25WitnessGenG174"), sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1")) };
         for (variation, slot, formats) in [
             (19, 0x398, [quarter, 0]),
             (20, 0x3a0, [eighth, reduction]),
@@ -373,7 +376,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_luminance_recipes(
         ] {
             key.color_formats[..2].copy_from_slice(&formats);
             set.add(
-                LUMINANCE + slot,
+                (*LUMINANCE) + slot,
                 variation,
                 &mut key,
                 false,
@@ -395,16 +398,16 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_bloom_recipes(
     receiver: *const u8,
 ) -> u32 {
     effect_bridge_result("row 179 Bloom graphics recipes", || {
-        check_receiver(image, receiver, BLOOM)?;
+        check_receiver(image, receiver, (*BLOOM))?;
         let native = skylinevice_startup_bloom_native.load(Ordering::Acquire) != 0;
-        let Some([format]) = (unsafe { root_formats(image, [0x0bf0_f158], native)? }) else {
+        let Some([format]) = (unsafe { root_formats(image, [sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal14")], native)? }) else {
             return Ok(0);
         };
         let (declaration, stock) = if native {
             (Declaration::Bloom(startup_bloom(image.addr())?), None)
         } else {
             let (declaration, stock) = unsafe {
-                mounted_stock_technique(image, BLOOM + 0xb0, "Bloom", 0x4d0d_ded7, 8, 4)?
+                mounted_stock_technique(image, (*BLOOM) + 0xb0, "Bloom", 0x4d0d_ded7, 8, 4)?
             };
             (declaration, Some(stock))
         };
@@ -412,14 +415,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_bloom_recipes(
             declaration,
             slots: BTreeMap::new(),
         };
-        let mut key = unsafe { default_key(image, 0x0e76_91c8, 0x0e7b_b7c0, 0x0e76_91c6) };
+        let mut key = unsafe { default_key(image, sv_core::sym!("Row179ImageRecipesGlobal0E7691C8"), sv_core::sym!("WitnessR25WitnessGenG174"), sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1")) };
         key.color_formats[0] = format;
         for (variation, slot) in [(2, 0xd8), (0, 0xc8), (3, 0xe0), (1, 0xd0)] {
             if variation == 0 {
-                key.color_state = unsafe { global(image, 0x0e76_93f0) };
+                key.color_state = unsafe { global(image, sv_core::sym!("StartupColorMaskAllStateId")) };
             }
             set.add(
-                BLOOM + slot,
+                (*BLOOM) + slot,
                 variation,
                 &mut key,
                 true,
@@ -443,25 +446,25 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_temporal_recipes(
     receiver: *const u8,
 ) -> u32 {
     effect_bridge_result("row 179 TemporalAA graphics recipes", || {
-        check_receiver(image, receiver, TEMPORAL)?;
+        check_receiver(image, receiver, (*TEMPORAL))?;
         if unsafe {
-            global::<u8>(image, 0x0e3b_dd41) != 0
-                || global::<u8>(image, 0x0b3d_2128) == 0
-                || global::<u32>(image, 0x0b3d_2130) > 1
+            global::<u8>(image, sv_core::sym!("Row179ImageRecipesGlobal0E3BDD41")) != 0
+                || global::<u8>(image, sv_core::sym!("Row179ImageRecipesGlobal0B3D2128")) == 0
+                || global::<u32>(image, sv_core::sym!("Row179ImageRecipesGlobal0B3D2130")) > 1
         } {
             return Ok(0);
         }
-        let Some([format]) = (unsafe { root_formats(image, [0x0bf0_f148], false)? }) else {
+        let Some([format]) = (unsafe { root_formats(image, [sv_core::sym!("Row179DisplayDirectRow179DisplayDirectGlobal10")], false)? }) else {
             return Ok(0);
         };
         let (declaration, stock) = unsafe {
-            mounted_stock_technique(image, TEMPORAL, "TemporalAA", 0x5be3_3c89, 760, 13)?
+            mounted_stock_technique(image, (*TEMPORAL), "TemporalAA", 0x5be3_3c89, 760, 13)?
         };
         let mut set = RecipeSet {
             declaration,
             slots: BTreeMap::new(),
         };
-        let defaults = unsafe { default_key(image, 0x0e76_93f0, 0x0a91_ccd8, 0x0a91_ccd4) };
+        let defaults = unsafe { default_key(image, sv_core::sym!("StartupColorMaskAllStateId"), sv_core::sym!("Row179ImageRecipesGlobal0A91CCD8"), sv_core::sym!("HeatHazeSkylinevicePublishStartupHeatHazeImageOperand1")) };
         for (variation, extra) in [false, true, true, true, true, false, true, false, true]
             .into_iter()
             .enumerate()
@@ -478,7 +481,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_temporal_recipes(
                 0,
             ];
             set.add(
-                TEMPORAL + 0x2c8 + 8 * variation,
+                (*TEMPORAL) + 0x2c8 + 8 * variation,
                 variation,
                 &mut key,
                 true,
@@ -487,10 +490,10 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_temporal_recipes(
         }
         for (variation, slot, first, second) in [(11, 0x310, 0x50, 0x60), (12, 0x318, 0x70, 0x78)] {
             let mut key = defaults;
-            key.color_formats[0] = unsafe { stock_format(image, TEMPORAL + first)? };
-            key.color_formats[1] = unsafe { stock_format(image, TEMPORAL + second)? };
+            key.color_formats[0] = unsafe { stock_format(image, (*TEMPORAL) + first)? };
+            key.color_formats[1] = unsafe { stock_format(image, (*TEMPORAL) + second)? };
             set.add(
-                TEMPORAL + slot,
+                (*TEMPORAL) + slot,
                 variation,
                 &mut key,
                 true,
@@ -498,15 +501,15 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row179_temporal_recipes(
             )?;
         }
         let mut key = defaults;
-        let active_pair = unsafe { global::<u16>(image, 0x0b3d_14d2) };
-        let alternate_pair = if unsafe { global::<u8>(image, 0x0b3d_14d4) } != 0 {
+        let active_pair = unsafe { global::<u16>(image, sv_core::sym!("Row179ImageRecipesGlobal0B3D14D2")) };
+        let alternate_pair = if unsafe { global::<u8>(image, sv_core::sym!("Row179ImageRecipesGlobal0B3D14D4")) } != 0 {
             0x1a18
         } else {
             0
         };
         for (pair, slot9, slot10) in [
-            (active_pair, 0x0b3d_18c8, 0x0b3d_18d8),
-            (alternate_pair, 0x0b3d_18d0, 0x0b3d_18e0),
+            (active_pair, sv_core::sym!("Row179ImageRecipesGlobal0B3D18C8"), sv_core::sym!("Row179ImageRecipesGlobal0B3D18D8")),
+            (alternate_pair, sv_core::sym!("Row179ImageRecipesGlobal0B3D18D0"), sv_core::sym!("Row179ImageRecipesGlobal0B3D18E0")),
         ] {
             key.set_format_pair(pair);
             for (variation, slot) in [(9, slot9), (10, slot10)] {

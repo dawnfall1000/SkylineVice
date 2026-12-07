@@ -329,25 +329,27 @@ pub struct RecorderSite {
 
 use DispatchSource::*;
 use PassSelection::*;
-const MODE_ARGS: u32 = 0x0b3f4370;
-const BIN_ARGS: u32 = 0x0b3f4038;
-const fn indirect(elf_cell: u32, mode_indexed: bool, offset: ArgumentOffset) -> DispatchSource {
+static MODE_ARGS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RtTraceSrtGlobal0B3F4370"));
+static BIN_ARGS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C07c08ReadersGlobal34"));
+fn indirect(elf_cell: u32, mode_indexed: bool, offset: ArgumentOffset) -> DispatchSource {
     Indirect {
         elf_cell,
         mode_indexed,
         offset,
     }
 }
-const fn mode_offset(second_slot: bool) -> DispatchSource {
-    indirect(MODE_ARGS, true, ArgumentOffset::ExtentClass { second_slot })
+fn mode_offset(second_slot: bool) -> DispatchSource {
+    indirect((*MODE_ARGS as u32), true, ArgumentOffset::ExtentClass { second_slot })
 }
-const fn shader_bin(indexed_bank: bool) -> DispatchSource {
+fn shader_bin(indexed_bank: bool) -> DispatchSource {
     ShaderBinArguments {
-        elf_cell: 0x0b3f41e0,
+        elf_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F41E0") as u32),
         indexed_bank,
     }
 }
-const fn site(
+fn site(
     recorder: u32,
     dispatch_call: u32,
     passes: PassSelection,
@@ -365,28 +367,28 @@ const fn site(
 
 /// ELF VAs. `scalar_count` describes the preceding stock writer, not active SGPRs.
 #[rustfmt::skip]
-pub const RECORDER_SITES: &[RecorderSite] = &[
-    site(0x0632d750,0x0632dd8b,Fixed(0),Some(4),ScheduledGroups),
-    site(0x0632d750,0x0632de46,Fixed(0),Some(4),ScheduledGroups),
-    site(0x0632d750,0x0632ea09,Range(1,3),Some(4),ScheduledGroups),
-    site(0x0632eaf0,0x0632f078,Fixed(13),Some(1),mode_offset(false)),
-    site(0x0632f110,0x0632fb3d,Fixed(14),Some(2),ScheduledGroups),
-    site(0x0632f110,0x0633089e,Range(4,9),Some(2),mode_offset(false)),
-    site(0x0632f110,0x06330bd8,Fixed(10),Some(1),ScheduledGroups),
-    site(0x0632f110,0x0633127a,Range(11,12),Some(1),mode_offset(false)),
-    site(0x0632f110,0x06331703,Fixed(15),Some(2),ScheduledGroups),
-    site(0x0632f110,0x06331989,Fixed(16),Some(2),ScheduledGroups),
-    site(0x0632f110,0x06331e00,Fixed(17),Some(2),mode_offset(false)),
-    site(0x0632f110,0x06332bc4,Range(18,19),Some(4),mode_offset(true)),
-    site(0x0632f110,0x06332d11,Range(20,27),Some(4),indirect(BIN_ARGS,false,ArgumentOffset::Zero)),
-    site(0x06332f60,0x06333390,Range(32,33),Some(1),mode_offset(false)),
-    site(0x06335980,0x0633602e,Fixed(31),Some(4),indirect(BIN_ARGS,false,ArgumentOffset::Zero)),
-    site(0x063374a0,0x06337d7b,MaterialEffect,Some(4),shader_bin(true)),
-    site(0x063374a0,0x063383b6,Fixed(41),Some(3),shader_bin(false)),
-    site(0x063374a0,0x063387ab,Fixed(36),Some(1),mode_offset(true)),
-    site(0x063374a0,0x06338ac7,Fixed(34),Some(3),shader_bin(false)),
-    site(0x063374a0,0x06339154,Range(38,40),Some(1),mode_offset(true)),
-];
+pub static RECORDER_SITES: std::sync::LazyLock<Vec<RecorderSite>> = std::sync::LazyLock::new(|| vec![
+    site((sv_core::sym!("RtTraceRecorderWindowsSite1") as u32),(sv_core::sym!("RtTraceSrtSite0632DD8B") as u32),Fixed(0),Some(4),ScheduledGroups),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite1") as u32),(sv_core::sym!("RtTraceSrtSite0632DE46") as u32),Fixed(0),Some(4),ScheduledGroups),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite1") as u32),(sv_core::sym!("RtTraceSrtSite0632EA09") as u32),Range(1,3),Some(4),ScheduledGroups),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite2") as u32),(sv_core::sym!("RtTraceSrtSite0632F078") as u32),Fixed(13),Some(1),mode_offset(false)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("Row180C07c08GatesSite18") as u32),Fixed(14),Some(2),ScheduledGroups),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite0633089E") as u32),Range(4,9),Some(2),mode_offset(false)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite06330BD8") as u32),Fixed(10),Some(1),ScheduledGroups),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite0633127A") as u32),Range(11,12),Some(1),mode_offset(false)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite06331703") as u32),Fixed(15),Some(2),ScheduledGroups),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite06331989") as u32),Fixed(16),Some(2),ScheduledGroups),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite06331E00") as u32),Fixed(17),Some(2),mode_offset(false)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite06332BC4") as u32),Range(18,19),Some(4),mode_offset(true)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite3") as u32),(sv_core::sym!("RtTraceSrtSite06332D11") as u32),Range(20,27),Some(4),indirect((*BIN_ARGS as u32),false,ArgumentOffset::Zero)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite4") as u32),(sv_core::sym!("RtTraceSrtSite06333390") as u32),Range(32,33),Some(1),mode_offset(false)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite5") as u32),(sv_core::sym!("RtTraceSrtSite0633602E") as u32),Fixed(31),Some(4),indirect((*BIN_ARGS as u32),false,ArgumentOffset::Zero)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite6") as u32),(sv_core::sym!("RtTraceSrtSite06337D7B") as u32),MaterialEffect,Some(4),shader_bin(true)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite6") as u32),(sv_core::sym!("RtTraceSrtSite063383B6") as u32),Fixed(41),Some(3),shader_bin(false)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite6") as u32),(sv_core::sym!("RtTraceSrtSite063387AB") as u32),Fixed(36),Some(1),mode_offset(true)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite6") as u32),(sv_core::sym!("RtTraceSrtSite06338AC7") as u32),Fixed(34),Some(3),shader_bin(false)),
+    site((sv_core::sym!("RtTraceRecorderWindowsSite6") as u32),(sv_core::sym!("RtTraceSrtSite06339154") as u32),Range(38,40),Some(1),mode_offset(true)),
+]);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EngineSemantic {
@@ -406,29 +408,29 @@ pub enum EngineSource {
 }
 use EngineSource::*;
 #[rustfmt::skip]
-pub const ENGINE_BINDINGS: &[(EngineSemantic, EngineSource)] = &[
-    (EngineSemantic { id_cell: 0x0bdb05f0, hash: 0x4c24f4e0, class: 0 }, SceneRootArray(0x08)),
-    (EngineSemantic { id_cell: 0x0bdb05f2, hash: 0x7a032465, class: 0 }, SceneRootArray(0x08)),
-    (EngineSemantic { id_cell: 0x0bed1a6c, hash: 0xe670e259, class: 0 }, SceneRootArray(0x08)),
-    (EngineSemantic { id_cell: 0x0bdb05f6, hash: 0x3d66a9cf, class: 0 }, SceneVersionedViewArray(0x68)),
-    (EngineSemantic { id_cell: 0x0bdb05f8, hash: 0x95fb3cde, class: 0 }, SceneVersionedViewArray(0x68)),
-    (EngineSemantic { id_cell: 0x0b3f46da, hash: 0x80a5868d, class: 0 }, Cell(0x0b3f4108)), // p17
-    (EngineSemantic { id_cell: 0x0b3f46d6, hash: 0x0c0c53c3, class: 0 }, ModeCell(0x0b3f4050)),
-    (EngineSemantic { id_cell: 0x0b3f46d2, hash: 0x046e49bd, class: 0 }, ModeCell(0x0b3f4000)), // p36 VBuffer read
-    (EngineSemantic { id_cell: 0x0b3f46e0, hash: 0x92e97155, class: 0 }, ModeCell(0x0b3f42f0)),
-    (EngineSemantic { id_cell: 0x0b3f46dc, hash: 0xa4587316, class: 0 }, ModeCell(0x0b3f4130)),
-    (EngineSemantic { id_cell: 0x0b3f46de, hash: 0x64da7a60, class: 0 }, Cell(0x0b3f4118)),
-    (EngineSemantic { id_cell: 0x0b3f4708, hash: 0x23c22abf, class: 1 }, Cell(0x0b3f4040)), // p14,15
-    (EngineSemantic { id_cell: 0x0b3f46f4, hash: 0xfb8f659a, class: 1 }, Cell(0x0b3f4170)), // p14,16,17
-    (EngineSemantic { id_cell: 0x0b3f46f4, hash: 0xfb8f659a, class: 1 }, Cell(0x0b3f4190)), // p18-27
-    (EngineSemantic { id_cell: 0x0b3f46f4, hash: 0xfb8f659a, class: 1 }, ModeCell(0x0b3f4020)), // p31
-    (EngineSemantic { id_cell: 0x0b3f46f6, hash: 0x253fb8fa, class: 1 }, ModeCell(0x0b3f4150)), // p17
-    (EngineSemantic { id_cell: 0x0b3f46f6, hash: 0x253fb8fa, class: 1 }, ModeCell(0x0b3f4020)), // p18-27
-    (EngineSemantic { id_cell: 0x0b3f46f8, hash: 0xda622340, class: 1 }, Cell(0x0b3f4198)), // p18-27
-    (EngineSemantic { id_cell: 0x0b3f46fa, hash: 0xec4bc713, class: 1 }, ModeCell(0x0b3f40b0)),
-    (EngineSemantic { id_cell: 0x0b3f46ea, hash: 0x3419adf4, class: 1 }, ModeCell(0x0b3f3ee0)), // p36,38-41
-    (EngineSemantic { id_cell: 0x0b3f46ec, hash: 0x28ec979a, class: 1 }, ModeCell(0x0b3f3f20)),
-    (EngineSemantic { id_cell: 0x0b3f46f2, hash: 0xaad070d1, class: 1 }, ModeCell(0x0b3f42b0)),
-    (EngineSemantic { id_cell: 0x0b3f4702, hash: 0x7658ce48, class: 1 }, ModeCell(0x0b3f4070)),
-    (EngineSemantic { id_cell: 0x0b3f4706, hash: 0xbab4d547, class: 1 }, ModeCell(0x0b3f3f60)),
-];
+pub static ENGINE_BINDINGS: std::sync::LazyLock<Vec<(EngineSemantic, EngineSource)>> = std::sync::LazyLock::new(|| vec![
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0BDB05F0") as u32), hash: 0x4c24f4e0, class: 0 }, SceneRootArray(0x08)),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0BDB05F2") as u32), hash: 0x7a032465, class: 0 }, SceneRootArray(0x08)),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0BED1A6C") as u32), hash: 0xe670e259, class: 0 }, SceneRootArray(0x08)),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0BDB05F6") as u32), hash: 0x3d66a9cf, class: 0 }, SceneVersionedViewArray(0x68)),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0BDB05F8") as u32), hash: 0x95fb3cde, class: 0 }, SceneVersionedViewArray(0x68)),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46DA") as u32), hash: 0x80a5868d, class: 0 }, Cell((sv_core::sym!("Row180C07c08ReadersGlobal28") as u32))), // p17
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46D6") as u32), hash: 0x0c0c53c3, class: 0 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F4050") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46D2") as u32), hash: 0x046e49bd, class: 0 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F4000") as u32))), // p36 VBuffer read
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46E0") as u32), hash: 0x92e97155, class: 0 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F42F0") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46DC") as u32), hash: 0xa4587316, class: 0 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F4130") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46DE") as u32), hash: 0x64da7a60, class: 0 }, Cell((sv_core::sym!("RtTraceSrtGlobal0B3F4118") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F4708") as u32), hash: 0x23c22abf, class: 1 }, Cell((sv_core::sym!("Row180C07c08ReadersGlobal31") as u32))), // p14,15
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46F4") as u32), hash: 0xfb8f659a, class: 1 }, Cell((sv_core::sym!("RtTraceSrtGlobal0B3F4170") as u32))), // p14,16,17
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46F4") as u32), hash: 0xfb8f659a, class: 1 }, Cell((sv_core::sym!("RtTraceSrtGlobal0B3F4190") as u32))), // p18-27
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46F4") as u32), hash: 0xfb8f659a, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F4020") as u32))), // p31
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46F6") as u32), hash: 0x253fb8fa, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F4150") as u32))), // p17
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46F6") as u32), hash: 0x253fb8fa, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F4020") as u32))), // p18-27
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46F8") as u32), hash: 0xda622340, class: 1 }, Cell((sv_core::sym!("RtTraceSrtGlobal0B3F4198") as u32))), // p18-27
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46FA") as u32), hash: 0xec4bc713, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F40B0") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46EA") as u32), hash: 0x3419adf4, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F3EE0") as u32))), // p36,38-41
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46EC") as u32), hash: 0x28ec979a, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F3F20") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F46F2") as u32), hash: 0xaad070d1, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F42B0") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F4702") as u32), hash: 0x7658ce48, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F4070") as u32))),
+    (EngineSemantic { id_cell: (sv_core::sym!("RtTraceSrtGlobal0B3F4706") as u32), hash: 0xbab4d547, class: 1 }, ModeCell((sv_core::sym!("RtTraceSrtGlobal0B3F3F60") as u32))),
+]);

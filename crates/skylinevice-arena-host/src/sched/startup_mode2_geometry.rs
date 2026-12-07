@@ -9,19 +9,26 @@ use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
 const PE: usize = 0x10000;
-const MODE_TWO_RETURN: usize = 0x064e_8d2d + PE;
+static MODE_TWO_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180PhG1AncestrySite93") + PE);
 static SLOT_TABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassSlots"));
 static SIZE_TABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassCapacities"));
-const REPLICAS: usize = 0x0e63_9db0;
+static REPLICAS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Mode2GeometryGlobal0E639DB0"));
 static BIAS_TABLE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailModeTwoGeometryClassAlignmentBiases"));
-const ROW_ITEMS: usize = 0x0e63_9de8;
-const ROW_ROOTS: usize = 0x0e63_9df8;
-const ROW_COUNT: usize = 0x0e63_9e00;
-const ARCHIVE_SIZE: usize = 0x0e63_9e98;
-const LEGACY_RANGES: usize = 0x0e63_a760;
+static ROW_ITEMS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Mode2GeometryGlobal0E639DE8"));
+static ROW_ROOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Mode2GeometryGlobal0E639DF8"));
+static ROW_COUNT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Mode2GeometryGlobal0E639E00"));
+static ARCHIVE_SIZE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Mode2GeometryGlobal0E639E98"));
+static LEGACY_RANGES: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Mode2GeometryGlobal0E63A760"));
 const INSTANCE_BYTES: u64 = 48;
 const CLASS_BANKS: [RangeBank; 5] = [
     RangeBank::Second,
@@ -191,19 +198,19 @@ unsafe fn engine_plan(image: *const u8, frame: *const u8) -> Result<RowPlan> {
             .context("geometry class size overflow")?;
         ensure!(*size != 0, "unsupported empty geometry class");
     }
-    let replicas: [u32; 6] = unsafe { read(image, REPLICAS) };
+    let replicas: [u32; 6] = unsafe { read(image, (*REPLICAS)) };
     ensure!(
         replicas == [1, 2, 3, 3, 1, 2],
         "geometry replica contract changed"
     );
 
-    let count = usize::from(unsafe { read::<u16>(image, ROW_COUNT) });
+    let count = usize::from(unsafe { read::<u16>(image, (*ROW_COUNT)) });
     ensure!(
         count != 0 && unsafe { stack::<u8>(frame, 0x1514) } == 0,
         "unsupported empty geometry row table"
     );
     let rows = unsafe { stack::<*const [u32; 2]>(frame, 0x14c8) };
-    let copied_items = unsafe { read::<*const u32>(image, ROW_ITEMS) };
+    let copied_items = unsafe { read::<*const u32>(image, (*ROW_ITEMS)) };
     ensure!(
         !rows.is_null() && !copied_items.is_null(),
         "missing stock geometry row copy"
@@ -235,11 +242,11 @@ unsafe fn engine_plan(image: *const u8, frame: *const u8) -> Result<RowPlan> {
         });
     }
     ensure!(
-        variable_bytes == unsafe { read::<u32>(image, 0x0e63_9f60) },
+        variable_bytes == unsafe { read::<u32>(image, sv_core::sym!("Mode2GeometryGlobal0E639F60")) },
         "geometry row receipt changed"
     );
-    let archive_bytes = unsafe { read::<u32>(image, ARCHIVE_SIZE) };
-    let archive_count = unsafe { read::<u32>(image, 0x0c16_b4b8) };
+    let archive_bytes = unsafe { read::<u32>(image, (*ARCHIVE_SIZE)) };
+    let archive_count = unsafe { read::<u32>(image, sv_core::sym!("Mode2GeometryGlobal0C16B4B8")) };
     ensure!(
         archive_count.checked_mul(INSTANCE_BYTES as u32) == Some(archive_bytes),
         "geometry archive size changed"
@@ -300,7 +307,7 @@ impl Startup {
             "geometry class zero changed"
         );
         for (class, capacity) in self.plan.sizes.into_iter().enumerate() {
-            let packed: u64 = unsafe { read(image, 0x0e63_9e60 + class * 8) };
+            let packed: u64 = unsafe { read(image, sv_core::sym!("Mode2GeometryGlobal0E639E60") + class * 8) };
             ensure!(
                 packed == u64::from(capacity) << 32,
                 "geometry class {class} cursor changed"
@@ -312,7 +319,7 @@ impl Startup {
             let base = self.arena.base(bank);
             let size = u64::from(self.plan.sizes[class]);
             ensure!(
-                pointer(0x0e63_9e30 + class * 8) == base + layout.offset as usize
+                pointer(sv_core::sym!("Mode2GeometryGlobal0E639E30") + class * 8) == base + layout.offset as usize
                     && unsafe { read::<u32>(image, (*BIAS_TABLE) + class * 4) } == layout.relative,
                 "geometry class {class} publication changed"
             );
@@ -325,10 +332,10 @@ impl Startup {
                 self.arena.slice(bank, offset, size)?;
             }
         }
-        let rows: *const *const u8 = unsafe { read(image, ROW_ROOTS) };
+        let rows: *const *const u8 = unsafe { read(image, (*ROW_ROOTS)) };
         ensure!(
             !rows.is_null()
-                && usize::from(unsafe { read::<u16>(image, ROW_COUNT) }) == self.plan.rows.len(),
+                && usize::from(unsafe { read::<u16>(image, (*ROW_COUNT)) }) == self.plan.rows.len(),
             "geometry CPU row ownership changed"
         );
         let mut offset = self.layout.template - self.plan.variable_bytes;
@@ -354,36 +361,36 @@ impl Startup {
             offset += bytes;
         }
         ensure!(
-            unsafe { read::<u32>(image, 0x0e63_9e20) } as u64 == self.plan.extra_bytes,
+            unsafe { read::<u32>(image, sv_core::sym!("Mode2GeometryGlobal0E639E20")) } as u64 == self.plan.extra_bytes,
             "extra geometry byte count changed"
         );
         for (slot, bank, offset, bytes) in [
             (
-                0x0e63_9e08,
+                sv_core::sym!("Mode2GeometryGlobal0E639E08"),
                 RangeBank::Second,
                 self.layout.template,
                 self.plan.template_bytes,
             ),
             (
-                0x0e63_9e90,
+                sv_core::sym!("Mode2GeometryGlobal0E639E90"),
                 RangeBank::Second,
                 self.layout.archive,
                 self.plan.archive_bytes,
             ),
             (
-                0x0e63_9eb0,
+                sv_core::sym!("Mode2GeometryGlobal0E639EB0"),
                 RangeBank::Second,
                 self.layout.aux,
                 self.plan.aux_bytes,
             ),
             (
-                0x0e63_9ea0,
+                sv_core::sym!("Mode2GeometryGlobal0E639EA0"),
                 RangeBank::First,
                 self.layout.bitmap,
                 self.plan.bitmap_bytes,
             ),
             (
-                0x0e63_9e18,
+                sv_core::sym!("Mode2GeometryGlobal0E639E18"),
                 RangeBank::First,
                 self.layout.extra,
                 self.plan.extra_bytes,
@@ -413,13 +420,13 @@ impl Startup {
         // table. Its cached current/auxiliary aliases also borrow our mapping.
         let slots = (3..18).map(|index| (*SLOT_TABLE) + index * 8);
         let aliases = slots
-            .chain((1..=5).map(|class| 0x0e63_9e30 + class * 8))
+            .chain((1..=5).map(|class| sv_core::sym!("Mode2GeometryGlobal0E639E30") + class * 8))
             .chain([
-                0x0e63_9e08,
-                0x0e63_9e18,
-                0x0e63_9e90,
-                0x0e63_9ea0,
-                0x0e63_9eb0,
+                sv_core::sym!("Mode2GeometryGlobal0E639E08"),
+                sv_core::sym!("Mode2GeometryGlobal0E639E18"),
+                sv_core::sym!("Mode2GeometryGlobal0E639E90"),
+                sv_core::sym!("Mode2GeometryGlobal0E639EA0"),
+                sv_core::sym!("Mode2GeometryGlobal0E639EB0"),
             ]);
         for slot in aliases {
             let field = unsafe { image.add(slot + PE).cast::<usize>() };
@@ -442,7 +449,7 @@ pub unsafe extern "sysv64" fn skylinevice_mode2_geometry_operand(
     effect_bridge_result("mode-two geometry arena", || {
         ensure!(!image.is_null() && !frame.is_null(), "missing geometry invocation");
         let mut state = STARTUP.lock().map_err(|_| anyhow::anyhow!("geometry startup lock poisoned"))?;
-        if site == 0x064e_4feb {
+        if site == (sv_core::sym!("ClearRetailModeTwoGeometrySlotsAfterStockTeardown") as u32) {
             if let Some(active) = state.as_ref() {
                 ensure!(active.image == image.addr(), "geometry retirement image changed");
                 if let Some(rotation) = &active.rotation {
@@ -454,11 +461,11 @@ pub unsafe extern "sysv64" fn skylinevice_mode2_geometry_operand(
             return Ok(0);
         }
         let caller = unsafe { frame.add(8).cast::<usize>().read_unaligned() };
-        if caller.checked_sub(image.addr()) != Some(MODE_TWO_RETURN) {
+        if caller.checked_sub(image.addr()) != Some((*MODE_TWO_RETURN)) {
             return Ok(0);
         }
-        if site == 0x064d_33a1 {
-            let legacy: [usize; 4] = unsafe { read(image, LEGACY_RANGES) };
+        if site == (sv_core::sym!("ReadRetailModeTwoGeometryFirstBankBase") as u32) {
+            let legacy: [usize; 4] = unsafe { read(image, (*LEGACY_RANGES)) };
             if legacy != [0; 4] {
                 ensure!(state.is_none(), "geometry stock and native banks overlap");
                 return Ok(0);
@@ -477,11 +484,11 @@ pub unsafe extern "sysv64" fn skylinevice_mode2_geometry_operand(
         ensure!(active.image == image.addr() && active.frame == frame.addr() && !active.published,
             "geometry startup identity changed");
         match site {
-            0x064d_33f7 => Ok(active.arena.base(RangeBank::First)),
-            0x064d_3487 => Ok(active.arena.base(RangeBank::Second)),
-            0x064d_350e => active.capacity(RangeBank::First, operand),
-            0x064d_3519 => active.capacity(RangeBank::Second, operand),
-            0x064d_3b9d => {
+            _ if site == (sv_core::sym!("ReadRetailModeTwoGeometrySharedOrigin") as u32) => Ok(active.arena.base(RangeBank::First)),
+            _ if site == (sv_core::sym!("legacy_consumer_read_second_post_device_range_base") as u32) => Ok(active.arena.base(RangeBank::Second)),
+            _ if site == (sv_core::sym!("CheckRetailModeTwoGeometryFirstBankCapacity") as u32) => active.capacity(RangeBank::First, operand),
+            _ if site == (sv_core::sym!("CheckRetailModeTwoGeometrySecondBankCapacity") as u32) => active.capacity(RangeBank::Second, operand),
+            _ if site == (sv_core::sym!("ResumeRetailAfterModeTwoGeometryArenaPublication") as u32) => {
                 unsafe { active.check_publication(image) }?;
                 active.rotation = Some(unsafe { GeometryRotation::register(image.addr(), &active.arena)? });
                 active.published = true;

@@ -65,14 +65,14 @@ impl Row181Index {
         match self {
             // ELF 02C170EF: 09C8D0C0[32], 09C82F00[32], imm64 0x0006000700050005.
             Self::Indices36 => Recipe {
-                slot: 0x0be4_5c58,
+                slot: sv_core::sym!("g_Row181IndexRoot36"),
                 count: 36,
 
                 fingerprint: 0xbfc4_c307_30f6_b775,
             },
             // ELF 02C17169: 09C8F980[32], 09C8EFE0[32], 09AC0350[16], imm32 0x00060002.
             Self::Indices42 => Recipe {
-                slot: 0x0b3e_fc88,
+                slot: sv_core::sym!("g_Row181IndexRoot42"),
                 count: 42,
 
                 fingerprint: 0xc8d0_e0ee_0ba4_f1b0,
@@ -147,8 +147,10 @@ pub(crate) fn reader_resolver(image: usize, record: usize) -> Option<NativeBindi
 
 // ---- deferred_tiled light-proxy draws (062FCD80 <- 062FA3B4/D8/FC/424)
 /// Root record 062FA06D: [+0] retained effect, [+8] runtime technique byte.
-const DEFERRED_TILED_ROOT: usize = 0x0B3E_FA88;
-const DEFERRED_TILED_TECHNIQUE: usize = 0x0B3E_FA90;
+static DEFERRED_TILED_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181IndicesGlobal0B3EFA88"));
+static DEFERRED_TILED_TECHNIQUE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row181IndicesGlobal0B3EFA90"));
 /// TiledPixelTechnique variations (local FXDB, archive 0x40000). 062FA3B4 /
 /// 062FA3D8 / 062FA3FC / 062FA424 select 1 / 5 / 7 / 3: the conservative
 /// point, capsule and quad proxies over root 36 and the spot proxy over root 42.
@@ -176,8 +178,8 @@ fn light_proxy_provider(
     // both cells are plain CPU fields of the deferred_tiled root record.
     let (effect, technique) = unsafe {
         (
-            (base + DEFERRED_TILED_ROOT) as *const usize,
-            (base + DEFERRED_TILED_TECHNIQUE) as *const u8,
+            (base + (*DEFERRED_TILED_ROOT)) as *const usize,
+            (base + (*DEFERRED_TILED_TECHNIQUE)) as *const u8,
         )
     };
     let (effect, technique) = unsafe { (effect.read_unaligned(), technique.read_unaligned()) };

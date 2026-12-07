@@ -14,43 +14,50 @@ use std::sync::{Arc, Mutex};
 const EFFECT: &str = "hair_resolve";
 const PE_BIAS: usize = 0x10000;
 const MISSING: u8 = 0xff;
-const FIRST_ROOT: usize = 0x0bf0_3330;
-const SECOND_ROOT: usize = 0x0bf0_32e8;
-const FIRST_SINGLE: usize = 0x0bf0_3348;
-const ROW_BASE: usize = 0x0bf0_3370;
-const ROW_TAIL: usize = 0x0bf0_3460;
+static FIRST_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180HairGlobal0BF03330"));
+static SECOND_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180HairGlobal0BF032E8"));
+static FIRST_SINGLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180HairGlobal0BF03348"));
+static ROW_BASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180HairGlobal0BF03370"));
+static ROW_TAIL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180HairGlobal0BF03460"));
 const ROW_SLOTS: usize = 15;
 const FIRST_ROWS: usize = 2;
 
 // The second lookup declares distinct selectors and semantics, despite using
 // the same FXDB effect as the first lookup. Preserve their original fields.
-const SECOND_SELECTORS: [(usize, u32); 7] = [
-    (0x0bf0_3323, 0xf83e_c81b),
-    (0x0bf0_331c, 0xfd7d_21d4),
-    (0x0bf0_331d, 0xabd9_4246),
-    (0x0bf0_331e, 0xe93b_700e),
-    (0x0bf0_3322, 0xdca9_60f1),
-    (0x0bf0_3324, 0x59ca_84eb),
-    (0x0bf0_32f0, 0xdd65_68cd),
-];
+const SECOND_SELECTORS_LEN: usize = 7;
+static SECOND_SELECTORS: std::sync::LazyLock<[(usize, u32); SECOND_SELECTORS_LEN]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("Row180HairGlobal0BF03323"), 0xf83e_c81b),
+    (sv_core::sym!("Row180HairGlobal0BF0331C"), 0xfd7d_21d4),
+    (sv_core::sym!("Row180HairGlobal0BF0331D"), 0xabd9_4246),
+    (sv_core::sym!("Row180HairGlobal0BF0331E"), 0xe93b_700e),
+    (sv_core::sym!("Row180HairGlobal0BF03322"), 0xdca9_60f1),
+    (sv_core::sym!("Row180HairGlobal0BF03324"), 0x59ca_84eb),
+    (sv_core::sym!("Row180HairGlobal0BF032F0"), 0xdd65_68cd),
+]);
 const SECOND_PREWARM: usize = 5;
-const SECOND_BINDINGS: [(usize, u32, u8); 15] = [
-    (0x0bf0_3300, 0xd7e2_a2fd, 1),
-    (0x0bf0_3302, 0x4797_dbba, 1),
-    (0x0bf0_3304, 0xbffb_8942, 1),
-    (0x0bf0_3306, 0x6b32_1844, 1),
-    (0x0bf0_3308, 0x52d9_0a96, 1),
-    (0x0bf0_330a, 0xd16f_4004, 1),
-    (0x0bf0_330c, 0xad20_8fe2, 1),
-    (0x0bf0_330e, 0xf8c3_72e2, 1),
-    (0x0bf0_3310, 0x9fbe_50fa, 0),
-    (0x0bf0_3318, 0x49c1_fd46, 0),
-    (0x0bf0_3316, 0x8140_14c9, 1),
-    (0x0bf0_331a, 0x3a02_59c0, 1),
-    (0x0bf0_3314, 0xb091_f206, 3),
-    (0x0bf0_32f2, 0x2f54_38dc, 1),
-    (0x0bf0_3312, 0xbf34_c81d, 0),
-];
+const SECOND_BINDINGS_LEN: usize = 15;
+static SECOND_BINDINGS: std::sync::LazyLock<[(usize, u32, u8); SECOND_BINDINGS_LEN]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("Row180HairGlobal0BF03300"), 0xd7e2_a2fd, 1),
+    (sv_core::sym!("Row180HairGlobal0BF03302"), 0x4797_dbba, 1),
+    (sv_core::sym!("Row180HairGlobal0BF03304"), 0xbffb_8942, 1),
+    (sv_core::sym!("Row180HairGlobal0BF03306"), 0x6b32_1844, 1),
+    (sv_core::sym!("Row180HairGlobal0BF03308"), 0x52d9_0a96, 1),
+    (sv_core::sym!("Row180HairGlobal0BF0330A"), 0xd16f_4004, 1),
+    (sv_core::sym!("Row180HairGlobal0BF0330C"), 0xad20_8fe2, 1),
+    (sv_core::sym!("Row180HairGlobal0BF0330E"), 0xf8c3_72e2, 1),
+    (sv_core::sym!("Row180HairGlobal0BF03310"), 0x9fbe_50fa, 0),
+    (sv_core::sym!("Row180HairGlobal0BF03318"), 0x49c1_fd46, 0),
+    (sv_core::sym!("Row180HairGlobal0BF03316"), 0x8140_14c9, 1),
+    (sv_core::sym!("Row180HairGlobal0BF0331A"), 0x3a02_59c0, 1),
+    (sv_core::sym!("Row180HairGlobal0BF03314"), 0xb091_f206, 3),
+    (sv_core::sym!("Row180HairGlobal0BF032F2"), 0x2f54_38dc, 1),
+    (sv_core::sym!("Row180HairGlobal0BF03312"), 0xbf34_c81d, 0),
+]);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct RecipeState {
@@ -96,15 +103,15 @@ impl FirstBank {
     /// A known but disabled slot returns `Ok(None)`. Unrelated publications are errors.
     #[allow(dead_code)]
     pub(super) fn at(&self, elf_slot: usize) -> Result<Option<Recipe>> {
-        if elf_slot == FIRST_SINGLE {
+        if elf_slot == (*FIRST_SINGLE) {
             return Ok(Some(self.single));
         }
-        if let Some(slot) = elf_slot.checked_sub(ROW_BASE).filter(|n| n % 8 == 0) {
+        if let Some(slot) = elf_slot.checked_sub((*ROW_BASE)).filter(|n| n % 8 == 0) {
             if let Some(row) = self.rows.get(slot / (ROW_SLOTS * 8)) {
                 return Ok(row[slot / 8 % ROW_SLOTS]);
             }
         }
-        if let Some(slot) = elf_slot.checked_sub(ROW_TAIL).filter(|n| n % 8 == 0) {
+        if let Some(slot) = elf_slot.checked_sub((*ROW_TAIL)).filter(|n| n % 8 == 0) {
             if let Some(&recipe) = self.tails.get(slot / 8) {
                 return Ok(Some(recipe));
             }
@@ -116,8 +123,8 @@ impl FirstBank {
 pub(super) struct SecondBank {
     image: usize,
     pub effect: Arc<EffectReadiness>,
-    pub selectors: [u8; SECOND_SELECTORS.len()],
-    pub semantics: [u16; SECOND_BINDINGS.len()],
+    pub selectors: [u8; SECOND_SELECTORS_LEN],
+    pub semantics: [u16; SECOND_BINDINGS_LEN],
     // ELF 0647E170 is a cache warmup; its result is not published to a slot.
     pub prewarm: Recipe,
 }
@@ -184,11 +191,11 @@ unsafe fn write<T>(image: *mut u8, elf: usize, value: T) {
 // 039490C1..0394917A: a stock key hit (including a zero payload) goes
 // through the original 03948FC0 lookup. Do not mask the stock assertion path.
 unsafe fn stock_has_hair(image: *const u8) -> Result<bool> {
-    let capacity = unsafe { read::<u32>(image, 0x0e3f_2000) };
+    let capacity = unsafe { read::<u32>(image, sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand1")) };
     if capacity == 0 {
         return Ok(false);
     }
-    let rows = unsafe { read::<*const u64>(image, 0x0e3f_2008) };
+    let rows = unsafe { read::<*const u64>(image, sv_core::sym!("PedEffectMetadataStockHasEffectImageOperand2")) };
     ensure!(
         capacity.is_power_of_two() && !rows.is_null(),
         "invalid stock FXDB index"
@@ -253,7 +260,7 @@ fn first_rows(
         state.flags = [0x0a, 0x43][index];
         for (slot, (entry, selector)) in rows[index].iter_mut().zip(selectors).enumerate() {
             if selector != MISSING {
-                let pass = resolve(0x0bf0_3358 + slot, selector, &mut state)?;
+                let pass = resolve(sv_core::sym!("Row180HairGlobal0BF03358") + slot, selector, &mut state)?;
                 *entry = Some(Recipe {
                     selector,
                     pass,
@@ -261,7 +268,7 @@ fn first_rows(
                 });
             }
         }
-        let pass = resolve(0x0bf0_336a, tail_selector, &mut state)?;
+        let pass = resolve(sv_core::sym!("Row180HairGlobal0BF0336A"), tail_selector, &mut state)?;
         Ok(Recipe {
             selector: tail_selector,
             pass,
@@ -282,7 +289,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_hair_first_declaration(
 ) -> u32 {
     effect_bridge_result("row 180 first hair declaration", || {
         ensure!(!image.is_null(), "missing hair PE image");
-        if unsafe { read::<usize>(image, FIRST_ROOT) != 0 || stock_has_hair(image)? } {
+        if unsafe { read::<usize>(image, (*FIRST_ROOT)) != 0 || stock_has_hair(image)? } {
             ensure!(
                 super::startup_row180_hair_graph::skylinevice_row180_hair_graph_native
                     .load(Ordering::Acquire)
@@ -331,11 +338,11 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_hair_first_recipes(imag
         );
         ensure!(
             unsafe {
-                read::<usize>(image, FIRST_ROOT) == 0 && read::<usize>(image, FIRST_SINGLE) == 0
+                read::<usize>(image, (*FIRST_ROOT)) == 0 && read::<usize>(image, (*FIRST_SINGLE)) == 0
             },
             "first hair stock root or single recipe is already published"
         );
-        for (base, count) in [(ROW_BASE, ROW_SLOTS * FIRST_ROWS), (ROW_TAIL, FIRST_ROWS)] {
+        for (base, count) in [((*ROW_BASE), ROW_SLOTS * FIRST_ROWS), ((*ROW_TAIL), FIRST_ROWS)] {
             for i in 0..count {
                 ensure!(
                     unsafe { read::<usize>(image, base + i * 8) } == 0,
@@ -350,22 +357,22 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_hair_first_recipes(imag
         );
         let row = effect.effect(EFFECT).context("missing first hair effect")?;
         let initial = RecipeState {
-            color_state: unsafe { read(image, 0x0bf0_333e) },
-            depth_state: unsafe { read(image, 0x0e7b_b7c0) },
-            raster_state: unsafe { read(image, 0x0e76_91c2) },
+            color_state: unsafe { read(image, sv_core::sym!("Row180HairGlobal0BF0333E")) },
+            depth_state: unsafe { read(image, sv_core::sym!("WitnessR25WitnessGenG174")) },
+            raster_state: unsafe { read(image, sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1")) },
             primitive: 0x0400,
             formats: [0x3d, 0, 0, 0, 0, 0, 0, 0],
             flags: 0,
         };
-        let selector = unsafe { read::<u8>(image, 0x0bf0_3350) };
-        let pass = required_pass(row, 0x0bf0_3350, selector)?;
+        let selector = unsafe { read::<u8>(image, sv_core::sym!("Row180HairGlobal0BF03350")) };
+        let pass = required_pass(row, sv_core::sym!("Row180HairGlobal0BF03350"), selector)?;
         let single = Recipe {
             selector,
             pass: pass.ordinal,
             state: initial,
         };
-        let selectors = unsafe { read(image, 0x0bf0_3358) };
-        let tail = unsafe { read(image, 0x0bf0_336a) };
+        let selectors = unsafe { read(image, sv_core::sym!("Row180HairGlobal0BF03358")) };
+        let tail = unsafe { read(image, sv_core::sym!("Row180HairGlobal0BF0336A")) };
         let (rows, tails) = first_rows(initial, selectors, tail, |field, selector, state| {
             let pass = required_pass(row, field, selector)?;
             state.apply_overrides(&effect.catalog().bytes()[pass.record.clone()]);
@@ -395,7 +402,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_hair_second(image: *mut
     effect_bridge_result("row 180 second hair declaration and recipes", || {
         ensure!(!image.is_null(), "missing hair PE image");
         let native = skylinevice_row180_hair_recipe_native.load(Ordering::Acquire) & 2 != 0;
-        if unsafe { read::<usize>(image, SECOND_ROOT) != 0 || stock_has_hair(image)? } {
+        if unsafe { read::<usize>(image, (*SECOND_ROOT)) != 0 || stock_has_hair(image)? } {
             ensure!(
                 !native,
                 "stock hair appeared while the second declaration is native"
@@ -435,9 +442,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_hair_second(image: *mut
         let selector = selectors[SECOND_PREWARM];
         let pass = required_pass(row, SECOND_SELECTORS[SECOND_PREWARM].0, selector)?;
         let state = RecipeState {
-            color_state: unsafe { read(image, 0x0e76_93f0) },
-            depth_state: unsafe { read(image, 0x0bf1_fd32) },
-            raster_state: unsafe { read(image, 0x0e76_91c6) },
+            color_state: unsafe { read(image, sv_core::sym!("StartupColorMaskAllStateId")) },
+            depth_state: unsafe { read(image, sv_core::sym!("Row180HairGlobal0BF1FD32")) },
+            raster_state: unsafe { read(image, sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1")) },
             primitive: 0x0400,
             formats: [0; 8],
             flags: 0x14,
@@ -501,9 +508,9 @@ mod tests {
                 side_indices: [None; 4],
             }],
         };
-        assert_eq!(required_pass(&row, 0x0bf0_3324, 0xff)?.ordinal, 13);
+        assert_eq!(required_pass(&row, sv_core::sym!("Row180HairGlobal0BF03324"), 0xff)?.ordinal, 13);
         row.techniques.pop();
-        assert!(required_pass(&row, 0x0bf0_3324, 0xff).is_err());
+        assert!(required_pass(&row, sv_core::sym!("Row180HairGlobal0BF03324"), 0xff).is_err());
         Ok(())
     }
 
@@ -528,7 +535,7 @@ mod tests {
                 state.color_state,
                 state.raster_state,
             ));
-            if field == 0x0bf0_336a {
+            if field == sv_core::sym!("Row180HairGlobal0BF0336A") {
                 let mut pass = [0; 24];
                 pass[6..9].copy_from_slice(&[4, 2, 5]);
                 pass[0xa] = 0xc7;
@@ -539,10 +546,10 @@ mod tests {
         assert_eq!(
             requests,
             [
-                (0x0bf0_3359, 9, 21, 29, 3),
-                (0x0bf0_336a, 255, 21, 29, 3),
-                (0x0bf0_3359, 9, 258, 0, 4),
-                (0x0bf0_336a, 255, 258, 0, 4)
+                (sv_core::sym!("Row180HairGlobal0BF03359"), 9, 21, 29, 3),
+                (sv_core::sym!("Row180HairGlobal0BF0336A"), 255, 21, 29, 3),
+                (sv_core::sym!("Row180HairGlobal0BF03359"), 9, 258, 0, 4),
+                (sv_core::sym!("Row180HairGlobal0BF0336A"), 255, 258, 0, 4)
             ]
         );
         assert!(rows.iter().all(|row| row.iter().flatten().count() == 1));

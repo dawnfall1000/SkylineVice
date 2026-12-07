@@ -20,16 +20,24 @@ use std::sync::{
 
 // Hooks pass the staged PE module base; annotated global offsets are ELF VAs.
 const PE_SHIFT: usize = 0x1_0000;
-const CONFIG: usize = 0x0e79_9608;
+static CONFIG: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E799608"));
 const CAPACITY_KEY: u32 = 0xec72_813f;
-const STOCK_POOL: usize = 0x0e67_6388;
-const STOCK_ALIASES: usize = 0x0e67_65f8;
-const STOCK_ALIAS_LEN: usize = 0x0e67_65f4;
-const PHASE: usize = 0x0e67_d849;
-const MIGRATION_BACKING: usize = 0x0e67_6558;
-const MIGRATION_SLOTS: usize = 0x0e67_6560;
-const MIGRATION_LIVE: usize = 0x0e67_6568;
-const ACTIVE: [usize; 3] = [0x0e67_65b4, 0x0e67_6594, 0x0e67_65a4];
+static STOCK_POOL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E676388"));
+static STOCK_ALIASES: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E6765F8"));
+static STOCK_ALIAS_LEN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E6765F4"));
+static PHASE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E67D849"));
+static MIGRATION_BACKING: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E676558"));
+static MIGRATION_SLOTS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E676560"));
+static MIGRATION_LIVE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180SmhBridgeGlobal0E676568"));
+static ACTIVE: std::sync::LazyLock<[usize; 3]> = std::sync::LazyLock::new(|| [sv_core::sym!("Row180SmhBridgeGlobal0E6765B4"), sv_core::sym!("Row180SmhBridgeImageGlobalsUsePeRvasWithoutTouchingElfOffsetDecoysImageOperand3"), sv_core::sym!("Row180SmhBridgeGlobal0E6765A4")]);
 
 struct Owner {
     image: usize,
@@ -100,19 +108,19 @@ unsafe fn configured_capacity(config: *const u8) -> Result<Option<i32>> {
 unsafe fn guest_empty(image: *const u8) -> Result<u32> {
     ensure!(
         unsafe {
-            read_global::<usize>(image, STOCK_POOL) == 0
-                && read_global::<usize>(image, STOCK_ALIASES) == 0
-                && read_global::<u32>(image, STOCK_ALIAS_LEN) == 0
-                && read_global::<u32>(image, 0x0e67_65b0) == 0 // 0626E579 record-table walk
+            read_global::<usize>(image, (*STOCK_POOL)) == 0
+                && read_global::<usize>(image, (*STOCK_ALIASES)) == 0
+                && read_global::<u32>(image, (*STOCK_ALIAS_LEN)) == 0
+                && read_global::<u32>(image, sv_core::sym!("Row180SmhBridgeGlobal0E6765B0")) == 0 // 0626E579 record-table walk
         },
         "SMH stock pool/aliases already published"
     );
     ensure!(
         unsafe {
-            read_global::<u8>(image, PHASE) == 0
-                && read_global::<usize>(image, MIGRATION_BACKING) == 0
-                && read_global::<usize>(image, MIGRATION_SLOTS) == 0
-                && read_global::<u64>(image, MIGRATION_LIVE) == 0
+            read_global::<u8>(image, (*PHASE)) == 0
+                && read_global::<usize>(image, (*MIGRATION_BACKING)) == 0
+                && read_global::<usize>(image, (*MIGRATION_SLOTS)) == 0
+                && read_global::<u64>(image, (*MIGRATION_LIVE)) == 0
         },
         "SMH migration phase/backing is not cold"
     );
@@ -124,18 +132,18 @@ unsafe fn guest_empty(image: *const u8) -> Result<u32> {
 
 unsafe fn publish_init_scalars(image: *mut u8, frame: u32, wave_available: bool) {
     // 03947E56 and 03947EC8 (final aggregate after stage-pointer checks).
-    unsafe { write_global(image, 0x0e67_d848, 1_u8) };
-    unsafe { write_global(image, 0x0e67_6730, u8::from(wave_available)) };
+    unsafe { write_global(image, sv_core::sym!("Row180SmhBridgeGlobal0E67D848"), 1_u8) };
+    unsafe { write_global(image, sv_core::sym!("Row180SmhBridgeGlobal0E676730"), u8::from(wave_available)) };
     // 03948BF4–03948C55: invalidate history without discarding the original
     // frame selection or setting any active count as a completion receipt.
-    unsafe { write_global(image, 0x0e67_6729, 0_u8) };
-    unsafe { write_global(image, 0x0e67_672b, 0_u8) };
-    unsafe { write_global(image, 0x0e67_6650, [0_u32; 4]) };
+    unsafe { write_global(image, sv_core::sym!("Row180SmhBridgeGlobal0E676729"), 0_u8) };
+    unsafe { write_global(image, sv_core::sym!("Row180SmhBridgeGlobal0E67672B"), 0_u8) };
+    unsafe { write_global(image, sv_core::sym!("Row180SmhBridgeGlobal0E676650"), [0_u32; 4]) };
     let stamp = frame.wrapping_sub(255);
-    for site in [0x0e67_6718, 0x0e67_671c, 0x0e67_6720] {
+    for site in [sv_core::sym!("Row180SmhBridgeGlobal0E676718"), sv_core::sym!("Row180SmhBridgeGlobal0E67671C"), sv_core::sym!("Row180SmhBridgeGlobal0E676720")] {
         unsafe { write_global(image, site, stamp) };
     }
-    unsafe { write_global(image, 0x0e67_672a, 2_u8) };
+    unsafe { write_global(image, sv_core::sym!("Row180SmhBridgeGlobal0E67672A"), 2_u8) };
 }
 
 /// # Safety
@@ -148,8 +156,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_smh(image: *mut u8, fra
         let mut owner = OWNER.lock().ok().context("SMH owner lock")?;
         ensure!(owner.is_none(), "SMH recreation is not ported");
         ensure!(unsafe { guest_empty(image)? } == 0, "nonempty SMH admission");
-        ensure!(unsafe { read_global::<u8>(image, 0x0e67_d848) } == 0, "SMH registration was requested previously");
-        let config = unsafe { read_global::<*const u8>(image, CONFIG) };
+        ensure!(unsafe { read_global::<u8>(image, sv_core::sym!("Row180SmhBridgeGlobal0E67D848")) } == 0, "SMH registration was requested previously");
+        let config = unsafe { read_global::<*const u8>(image, (*CONFIG)) };
         let pool = SmhInstancePool::new(unsafe { configured_capacity(config)? })?;
         let full = full_effects()?;
         let registry = SmhRegistry::build(full.full_catalog(), full.semantics())?;
@@ -232,10 +240,10 @@ mod tests {
             assert_eq!(guest_empty(image)?, 3);
 
             publish_init_scalars(image, 7, true);
-            assert_eq!(image.add(0x0e68_d848).read(), 1);
-            assert_eq!(image.add(0x0e67_d848).read(), 77);
+            assert_eq!(image.add((sv_core::sym!("Row180SmhBridgeGlobal0E67D848") + 0x10000)).read(), 1);
+            assert_eq!(image.add(sv_core::sym!("Row180SmhBridgeGlobal0E67D848")).read(), 77);
             assert_eq!(
-                image.add(0x0e68_6718).cast::<u32>().read(),
+                image.add((sv_core::sym!("Row180SmhBridgeGlobal0E676718") + 0x10000)).cast::<u32>().read(),
                 7_u32.wrapping_sub(255),
             );
         }

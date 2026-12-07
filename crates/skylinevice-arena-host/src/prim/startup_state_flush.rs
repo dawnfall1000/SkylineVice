@@ -65,9 +65,11 @@ pub(crate) const NATIVE: u32 = 1;
 pub(crate) const STOP: u32 = 2;
 
 /// `FlushRetailPendingDrawState`.
-pub(crate) const SITE_FLUSH: u32 = 0x0012_9BB0;
+pub(crate) static SITE_FLUSH: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StateFlushSiteFlush"));
 /// Shader-resource (SH user data) bind builder; tail target of the flush.
-pub(crate) const SITE_SH_BIND: u32 = 0x002E_C680;
+pub(crate) static SITE_SH_BIND: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StateFlushSiteShBind"));
 
 /// Pending deferred renderer operation count (`mov r12d,[r9+1E690h]` at `00129D74`).
 pub(crate) const CTX_DEFERRED_COUNT: usize = 0x1E690;
@@ -139,7 +141,7 @@ pub(crate) fn decide(
     in_scope: bool,
     read_u32: &dyn Fn(usize) -> u32,
 ) -> Result<u32, String> {
-    if site != SITE_FLUSH && site != SITE_SH_BIND {
+    if site != (*SITE_FLUSH as u32) && site != (*SITE_SH_BIND as u32) {
         return Err(format!("unknown state-flush site {site:#010x}"));
     }
     if ctx == 0 {
@@ -193,7 +195,7 @@ fn native_pass(image: usize, pass: usize) -> bool {
 /// linked pass's stage tables. A native pass identity has none: stop here
 /// with the identity instead of letting the stock body read past it.
 pub(crate) fn stock_walk_of_native_pass(site: u32, ctx: usize, pass: usize, native: bool) -> Result<(), String> {
-    if site == SITE_SH_BIND && native {
+    if site == (*SITE_SH_BIND as u32) && native {
         return Err(format!(
             "stock shader-resource builder {site:#010x} on native linked pass {pass:#x} (ctx {ctx:#x}+121D8): no native emitter owns this draw"
         ));
@@ -268,7 +270,7 @@ mod tests {
     #[test]
     fn no_scope_is_stock_for_both_entries() {
         let (_m, ctx) = ctx_with_deferred(7);
-        for site in [SITE_FLUSH, SITE_SH_BIND] {
+        for site in [(*SITE_FLUSH as u32), (*SITE_SH_BIND as u32)] {
             assert_eq!(unsafe { state_flush_entry(site, ctx, 0xFF) }, STOCK);
         }
     }
@@ -279,20 +281,20 @@ mod tests {
         {
             let _scope = enter_native_emitter(ctx);
             assert!(in_native_emitter(ctx));
-            for site in [SITE_FLUSH, SITE_SH_BIND] {
+            for site in [(*SITE_FLUSH as u32), (*SITE_SH_BIND as u32)] {
                 assert_eq!(unsafe { state_flush_entry(site, ctx, 0x20800000) }, NATIVE);
             }
         }
         assert!(!in_native_emitter(ctx));
-        assert_eq!(unsafe { state_flush_entry(SITE_FLUSH, ctx, 1) }, STOCK);
+        assert_eq!(unsafe { state_flush_entry((*SITE_FLUSH as u32), ctx, 1) }, STOCK);
     }
 
     #[test]
     fn pending_deferred_work_stops_inside_a_scope_only() {
         let (_m, ctx) = ctx_with_deferred(3);
-        assert_eq!(unsafe { state_flush_entry(SITE_FLUSH, ctx, 1) }, STOCK);
+        assert_eq!(unsafe { state_flush_entry((*SITE_FLUSH as u32), ctx, 1) }, STOCK);
         let _scope = enter_native_emitter(ctx);
-        assert_eq!(unsafe { state_flush_entry(SITE_FLUSH, ctx, 1) }, STOP);
+        assert_eq!(unsafe { state_flush_entry((*SITE_FLUSH as u32), ctx, 1) }, STOP);
     }
 
     #[test]
@@ -300,8 +302,8 @@ mod tests {
         let (_a, ctx_a) = ctx_with_deferred(0);
         let (_b, ctx_b) = ctx_with_deferred(0);
         let _scope = enter_native_emitter(ctx_a);
-        assert_eq!(unsafe { state_flush_entry(SITE_FLUSH, ctx_b, 1) }, STOCK);
-        let seen = std::thread::spawn(move || unsafe { state_flush_entry(SITE_FLUSH, ctx_a, 1) })
+        assert_eq!(unsafe { state_flush_entry((*SITE_FLUSH as u32), ctx_b, 1) }, STOCK);
+        let seen = std::thread::spawn(move || unsafe { state_flush_entry((*SITE_FLUSH as u32), ctx_a, 1) })
             .join()
             .unwrap();
         assert_eq!(seen, STOCK, "the scope is thread-local");
@@ -324,7 +326,7 @@ mod tests {
     #[test]
     fn null_context_unknown_site_and_counters() {
         let before = counters();
-        assert_eq!(unsafe { state_flush_entry(SITE_FLUSH, 0, 0) }, STOP);
+        assert_eq!(unsafe { state_flush_entry((*SITE_FLUSH as u32), 0, 0) }, STOP);
         assert_eq!(unsafe { state_flush_entry(0x1234, 8, 0) }, STOP);
         let after = counters();
         assert!(
@@ -335,13 +337,13 @@ mod tests {
 
     #[test]
     fn stock_builder_never_walks_a_native_linked_pass() {
-        assert!(stock_walk_of_native_pass(SITE_SH_BIND, 8, 0x1000, true).is_err());
-        assert!(stock_walk_of_native_pass(SITE_SH_BIND, 8, 0x1000, false).is_ok());
+        assert!(stock_walk_of_native_pass((*SITE_SH_BIND as u32), 8, 0x1000, true).is_err());
+        assert!(stock_walk_of_native_pass((*SITE_SH_BIND as u32), 8, 0x1000, false).is_ok());
         // The flush entry itself does not read the pass; its tail jump re-enters
         // the builder thunk, which carries the gate.
-        assert!(stock_walk_of_native_pass(SITE_FLUSH, 8, 0x1000, true).is_ok());
+        assert!(stock_walk_of_native_pass((*SITE_FLUSH as u32), 8, 0x1000, true).is_ok());
         // Without an image the entry keeps the original stock contract.
         let (_m, ctx) = ctx_with_deferred(0);
-        assert_eq!(unsafe { state_flush_entry_for(0, SITE_SH_BIND, ctx, 0) }, STOCK);
+        assert_eq!(unsafe { state_flush_entry_for(0, (*SITE_SH_BIND as u32), ctx, 0) }, STOCK);
     }
 }
