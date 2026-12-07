@@ -364,7 +364,11 @@ const HAL_PENDING: usize = 0x9DD0;
 const NOTIFY_LIMIT: usize = 64;
 
 fn dword(guest: &impl Guest, address: usize) -> Result<u32> {
-    Ok(guest.word(address)? as u32)
+    // Dword fields sit at +4 within a machine word (queue cursors at +0x14);
+    // boot r80a refused `bad guest word address 0x1001422594` here.
+    ensure!(address % 4 == 0, "bad guest dword address {address:#x}");
+    let word = guest.word(address & !7)?;
+    Ok((word >> ((address & 4) * 8)) as u32)
 }
 
 /// One HAL root of `01A1E700`.
