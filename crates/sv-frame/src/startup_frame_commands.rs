@@ -4,7 +4,8 @@ use anyhow::{Context, Result, ensure};
 use ash::{Device, vk};
 use std::sync::Arc;
 
-const SLOT_COUNT: usize = 3;
+use crate::startup_recording_labels::{BANKS as SLOT_COUNT, RecordingLabels};
+
 static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -118,6 +119,7 @@ pub struct FrameCommands {
     owner: u64,
     pool: vk::CommandPool,
     slots: [Slot; SLOT_COUNT],
+    recording_labels: Option<Arc<RecordingLabels>>,
     active: Option<RecordingFrame>,
     poisoned: bool,
 }
@@ -147,6 +149,7 @@ impl FrameCommands {
             owner,
             pool: vk::CommandPool::null(),
             slots: std::array::from_fn(|_| Slot::default()),
+            recording_labels: None,
             active: None,
             poisoned: false,
         };
@@ -175,6 +178,38 @@ impl FrameCommands {
             }
         }
         Ok(frames)
+    }
+
+    /// Enables native GPU-written epoch labels before the first frame begins.
+    /// `properties` must describe this owner's physical device.
+    ///
+    /// # Safety
+    /// The logical device must still be live and match `properties`.
+    pub unsafe fn enable_recording_labels(
+        &mut self,
+        properties: &vk::PhysicalDeviceMemoryProperties,
+    ) -> Result<()> {
+        ensure!(self.recording_labels.is_none() && self.slots.iter().all(|slot| slot.issued == 0),
+            "recording labels must be enabled once, before frame begin");
+        self.recording_labels = Some(Arc::new(unsafe { RecordingLabels::new(&self.device, properties)? }));
+        Ok(())
+    }
+
+    /// Poll the exact bank generation without waiting. After bank reuse the
+    /// old value is no longer available. A pending/aborted frame is not proof
+    /// that its epoch was published, even if a prefix may have executed.
+    pub fn completed_recording_epoch(&mut self, frame: FrameGeneration) -> Result<Option<u32>> {
+        ensure!(frame.owner == self.owner, "foreign frame generation");
+        if self.slots.get(frame.slot).is_none_or(|slot| slot.issued != frame.generation) {
+            return Ok(None);
+        }
+        if self.recording_labels.is_none() || self.generation_status(frame)? != GenerationStatus::Retired {
+            return Ok(None);
+        }
+        let labels = self.recording_labels.as_ref().context("missing frame-recording label banks")?;
+        let epoch = unsafe { labels.read_epoch(frame.slot) };
+        ensure!(epoch == u64::from(frame.epoch), "GPU frame-recording epoch mismatch");
+        Ok(Some(frame.epoch))
     }
 
     /// Begins epoch % 3. Returns None if that slot's real submission is pending.
@@ -210,6 +245,10 @@ impl FrameCommands {
             },
             command: slot.command,
         };
+        if let Some(labels) = &self.recording_labels {
+            unsafe { labels.record_epoch(frame.command, index, epoch) };
+            slot.retained.push(labels.clone());
+        }
         self.active = Some(frame);
         Ok(Some(frame))
     }
@@ -641,6 +680,7 @@ mod tests {
                 None,
             )?;
             let mut frames = FrameCommands::new(device, queue, family)?;
+            frames.enable_recording_labels(&memory)?;
             let fill = |frame: RecordingFrame, word: u64, value: u32| {
                 let command = frame.command_buffer();
                 device.cmd_fill_buffer(command, gpu.buffer, word * 4, 4, value);
@@ -691,6 +731,7 @@ mod tests {
                 fill(three, 2, 0x1122_3302);
                 let three_done = frames.submit(three.key(), vk::SubmitInfo::default())?;
                 ensure!(!frames.is_complete(first_done)? && !frames.wait_complete(first_done, 0)?);
+                ensure!(frames.completed_recording_epoch(first.key())?.is_none());
                 ensure!(frames.begin(3)?.is_none() && frames.active().is_none());
                 Ok([two_done, three_done])
             })();
@@ -702,19 +743,23 @@ mod tests {
             let [two_done, three_done] = blocked?;
             ensure!(frames.wait_complete(first_done, 5_000_000_000)?);
             ensure!(device.get_semaphore_counter_value(gpu.timeline)? == 2);
+            ensure!(frames.completed_recording_epoch(first.key())? == Some(0));
 
             let four = frames.begin(3)?.context("retired slot 0")?;
+            ensure!(frames.completed_recording_epoch(first.key())?.is_none());
             ensure!(four.key().slot() == 0 && four.key().generation() == 2);
             ensure!(four.command_buffer() == first.command_buffer());
             fill(four, 3, 0x1122_3303);
             let four_done = frames.submit(four.key(), vk::SubmitInfo::default())?;
             ensure!(frames.wait_complete(four_done, 5_000_000_000)?);
+            ensure!(frames.completed_recording_epoch(four.key())? == Some(3));
             ensure!(frames.is_complete(first_done)? && frames.is_complete(three_done)?);
 
             let abandoned = frames.begin(4)?.context("retired slot 1")?;
             ensure!(frames.is_complete(two_done)?);
             fill(abandoned, 4, 0xdead_beef);
             frames.abort(abandoned.key())?;
+            ensure!(frames.completed_recording_epoch(abandoned.key())?.is_none());
             ensure!(frames.active().is_none());
             let replacement = frames.begin(4)?.context("aborted slot 1 reusable")?;
             ensure!(replacement.key().generation() == 3 && replacement.key().slot() == 1);

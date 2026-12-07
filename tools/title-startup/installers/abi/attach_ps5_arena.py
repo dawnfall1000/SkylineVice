@@ -187,6 +187,7 @@ from installers.prim.attach_ps5_terrain_cpu_binds import EXPORTS as TERRAIN_CPU_
 from installers.sched.attach_ps5_weathering_tiled_draw import EXPORTS as WEATHERING_TILED_DRAW, install_weathering_tiled_draw
 from installers.prim.attach_ps5_menu_emitters import EXPORTS as MENU_EMITTERS, install_menu_emitters
 from installers.prim.attach_ps5_state_flush import EXPORTS as STATE_FLUSH, install_state_flush
+from installers.frame.attach_ps5_agc_cells import install_agc_cells
 from installers.frame.attach_ps5_sync_primitives import EXPORTS as SYNC_PRIMS, install_sync_primitives
 from installers.frame.attach_ps5_third_finish import install_third_finish
 from installers.post.attach_ps5_ambient_compute import EXPORTS as AMBIENT_COMPUTE, install_ambient_compute
@@ -5148,6 +5149,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_menu_emitters(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # r21-p7 state-flush entries 00129BB0/002EC680: after reader_draws, before keyedtarget.
     install_state_flush(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    install_agc_cells(scene_code, scene_code_rva, app_retarget, read_instructions)
     install_row181_terrain_copy(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Terrain feedback setup and pending indirection clear share a recorder.
     install_row181_terrain_compute(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
