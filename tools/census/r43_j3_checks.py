@@ -3,7 +3,7 @@
 1. 040B98F0 callers: 040B98D4 (via the mode-0 wrapper 040B9860, [rsp]=0 -> al==0 -> 040B9C64) can never reach the
    five keyed calls 040B998D/9A21/9B12/9BA6/9BD7 (all after `test al,al; je 040B9C64`).
 2. 03948FC0 (effect registry) callers whose RDI is a literal: every name is in the mounted FXDB (needs
-   `G:/GTAVIPS5/shaders.rpf` listing in fx_names.txt via r30_w4_programs; optional).
+   `$SKYLINEVICE_DUMP/shaders.rpf` listing in fx_names.txt via r30_w4_programs; optional).
 3. 025D58D0 call sites listed in r43-gates-j3.tsv are followed by `call 0135DB40` within 0x40 bytes.
 """
 import re

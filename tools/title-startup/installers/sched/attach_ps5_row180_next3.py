@@ -28,44 +28,45 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_next3_declare",)
-ENTRY = 0x03948FC0
+ENTRY = sym("RequireRetailRegisteredShaderEffect")
 
 # (ELF call site, effect, bytes of the `lea rdi,[name]` that loads its literal, ELF VA of the lea);
 # `xor esi,esi` (flags = 0) is at FLAGS_ZERO[call] (some sites store the previous result in between).
-FLAGS_ZERO = {0x02F2FBEE: 0x02F2FBE5, 0x02F2FE64: 0x02F2FE5B, 0x02F319F3: 0x02F319F1}
+FLAGS_ZERO = {sym("Row180Next3CascadeshadowsProcessing"): sym("Row180Next3FlagsZeroSite5"), sym("LoadRetailCascadedShadowRasterEffect"): sym("Row180Next3FlagsZeroSite6"), sym("Row180Next3FlagsZeroSite4"): sym("Row180Next3FlagsZeroSite7")}
 SITES = (
-    (0x02F2FBEE, "cascadeshadows_processing", "488d3d2a31d206", 0x02F2FBDE),
-    (0x02F2FE64, "cascadeshadows_rendering", "488d3dd7c2d206", 0x02F2FE54),
-    (0x02F319F3, "im", "488d3d7217d206", 0x02F319EA),
+    (sym("Row180Next3CascadeshadowsProcessing"), "cascadeshadows_processing", "488d3d2a31d206", sym("Row180Next3SitesSite26")),
+    (sym("LoadRetailCascadedShadowRasterEffect"), "cascadeshadows_rendering", "488d3dd7c2d206", sym("Row180Next3SitesSite28")),
+    (sym("Row180Next3FlagsZeroSite4"), "im", "488d3d7217d206", sym("Row180Next3SitesSite30")),
 )
 
 # Whole-instruction anchors. HashRenderConfiguration reads the optional identity (key+8) only when
 # the pass pair has a fragment stage and uses [rec+0x55] sign / [rec+0x60]; the recipe record is
 # written by InternRetailImBufferRecipeWords (vtable 0A295D80 at +0, flags +0x55, hash +0x60).
 ANCHORS = {
-    0x0252EB53: "4885f6",           # test rsi,rsi (jnz 0252ED2D): optional identity == key+8
-    0x0252ED2D: "4d8b4908",         # mov r9,[r9+8]               (fragment stage of the pair)
-    0x0252ED31: "4d85c9",           # test r9,r9 (jz -> identity 0)
-    0x0252ED49: "807e5500",         # cmp byte [rsi+55h],0        (sign bit: derive from stage inputs)
-    0x0252ED4F: "488b7660",         # mov rsi,[rsi+60h]           (cached layout hash)
-    0x0252B801: "488d0578a5d607",   # lea rax,[A295D80]           (record vtable)
-    0x0252BAA1: "488d05d8a2d607",   # lea rax,[A295D80]
-    0x0252BA83: "8b85b0feffff",     # mov eax,[rbp-150h]          (a4)
-    0x0252BA8D: "c0e00700d8fec0f6", # shl al,7; add al,bl; inc al (flags = a4<<7 + count + 1)
-    0x0252BA9B: "41884555",         # mov [r13+55h],al
-    0x0252BAEF: "c0e007048141",     # shl al,7; add al,81h        (empty record: bit7 = !a4... +0x81)
-    0x0252BAF4: "41884555",
-    0x0252B88B: "49894d60",         # mov [r13+60h],rcx           (content hash)
+    sym("test_optional_render_configuration_identity"): "4885f6",           # test rsi,rsi (jnz 0252ED2D): optional identity == key+8
+    sym("Row180Next3AnchorsSite9"): "4d8b4908",         # mov r9,[r9+8]               (fragment stage of the pair)
+    sym("Row180Next3AnchorsSite10"): "4d85c9",           # test r9,r9 (jz -> identity 0)
+    sym("Row180Next3AnchorsSite11"): "807e5500",         # cmp byte [rsi+55h],0        (sign bit: derive from stage inputs)
+    sym("Row180Next3AnchorsSite12"): "488b7660",         # mov rsi,[rsi+60h]           (cached layout hash)
+    sym("Row180Next3AnchorsSite13"): "488d0578a5d607",   # lea rax,[A295D80]           (record vtable)
+    sym("Row180Next3AnchorsSite14"): "488d05d8a2d607",   # lea rax,[A295D80]
+    sym("Row180Next3AnchorsSite15"): "8b85b0feffff",     # mov eax,[rbp-150h]          (a4)
+    sym("Row180Next3AnchorsSite16"): "c0e00700d8fec0f6", # shl al,7; add al,bl; inc al (flags = a4<<7 + count + 1)
+    sym("Row180Next3AnchorsSite17"): "41884555",         # mov [r13+55h],al
+    sym("Row180Next3AnchorsSite18"): "c0e007048141",     # shl al,7; add al,81h        (empty record: bit7 = !a4... +0x81)
+    sym("Row180Next3AnchorsSite19"): "41884555",
+    sym("Row180Next3AnchorsSite20"): "49894d60",         # mov [r13+60h],rcx           (content hash)
     # the four startup layout recipes are built with option a4 = ecx = 0
-    0x0252B291: "31d231c9",
-    0x0252B2EE: "31d231c9",
-    0x0252B340: "31d231c9",
-    0x0252B392: "31d231c9",
+    sym("Row180Next3AnchorsSite21"): "31d231c9",
+    sym("Row180Next3AnchorsSite22"): "31d231c9",
+    sym("Row180Next3AnchorsSite23"): "31d231c9",
+    sym("Row180Next3AnchorsSite24"): "31d231c9",
 }
 
 

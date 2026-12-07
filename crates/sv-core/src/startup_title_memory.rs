@@ -41,14 +41,14 @@ pub unsafe fn title_path(pointer: *const u8, capacity: usize) -> Result<String> 
 }
 
 pub unsafe fn app_title_mode(image: *const u8) -> [u32; 2] {
-    unsafe { image.add(0x0e7c_bae0).cast::<[u32; 2]>().read_unaligned() }
+    unsafe { image.add(crate::sym!("RendererConfiguredAdapterIndex") + 0x10000).cast::<[u32; 2]>().read_unaligned() }
 }
 
 pub unsafe fn regular_frame_admitted(image: *const u8) -> bool {
     use std::sync::atomic::AtomicU32;
 
     // ELF 0x0AFAEDF0, as used by the stock acquire and false-release CAS.
-    let admission = unsafe { AtomicU32::from_ptr(image.add(0x0afb_edf0).cast_mut().cast()) };
+    let admission = unsafe { AtomicU32::from_ptr(image.add(crate::sym!("g_retailRegularRendererAdmissionState") + 0x10000).cast_mut().cast()) };
     admission.load(Ordering::Acquire) == 4
 }
 

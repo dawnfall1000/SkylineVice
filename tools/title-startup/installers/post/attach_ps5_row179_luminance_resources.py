@@ -15,6 +15,7 @@ if str(_SV_START) not in _SV_sys.path:
 
 from struct import pack
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -27,25 +28,25 @@ EXPORTS = tuple(_SYMBOLS.values())
 
 # Exact load sites. Keep their stock scheduler, branch and producer selection.
 _DIRECT_CONSUMERS = (
-    (0x000F61B6, "488b1d9bd5e00b"), (0x000F61E0, "488b0569d5e00b"),
-    (0x000F6568, "4c8b2511d5e00b"), (0x000F74AE, "488b0d9bc2e00b"),
-    (0x000F74E0, "488b05a9c2e00b"), (0x000F7543, "488b0556c2e00b"),
-    (0x000F7634, "488b0d55c1e00b"), (0x000F768D, "488b0d0cc1e00b"),
-    (0x000F7B18, "488b1571bce00b"), (0x000F7B7C, "488b151dbce00b"),
-    (0x000F7F63, "488b0536bbe00b"), (0x000F7FE2, "488b0db7bae00b"),
-    (0x000F80B5, "488b0dd4b6e00b"), (0x000F810E, "488b0d8bb6e00b"),
-    (0x000F8165, "488b0544b6e00b"), (0x000F81CD, "488b15dcb5e00b"),
-    (0x000F8470, "488b0539b3e00b"), (0x000F84F3, "488b05a6b5e00b"),
-    (0x012DE07F, "488b0d125ac20a"), (0x012DE0BE, "4c8b258b56c20a"),
-    (0x012DE435, "4c8b251453c20a"), (0x0322A68A, "488b3def90cd08"),
-    (0x038477DC, "488b056dbf6b08"), (0x0384782C, "488b051dbf6b08"),
-    (0x038479BA, "4c8b05e7bd6b08"), (0x0384833A, "488b150fb46b08"),
-    (0x03848477, "488b05d2b26b08"), (0x038490FF, "488b1d4aa66b08"),
-    (0x038496C4, "488b0d85a06b08"), (0x0384A987, "488b1dc28d6b08"),
-    (0x03856AA0, "488b0da9cc6a08"), (0x03856B9D, "488b0dd4ce6a08"),
-    (0x03856C14, "488b0575ce6a08"), (0x03856C92, "488b15f7cd6a08"),
-    (0x03857108, "488b0581c96a08"), (0x062E6EAF, "488b0dd2cbc105"),
-    (0x0649107F, "488b3dfa26a705"), (0x064914CC, "488b3dad22a705"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor1"), "488b1d9bd5e00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor2"), "488b0569d5e00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor3"), "4c8b2511d5e00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor4"), "488b0d9bc2e00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor5"), "488b05a9c2e00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor6"), "488b0556c2e00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor7"), "488b0d55c1e00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor8"), "488b0d0cc1e00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor9"), "488b1571bce00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor10"), "488b151dbce00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor11"), "488b0536bbe00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor12"), "488b0db7bae00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor13"), "488b0dd4b6e00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor14"), "488b0d8bb6e00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor15"), "488b0544b6e00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor16"), "488b15dcb5e00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor17"), "488b0539b3e00b"), (sym("Row179LuminanceResourcesDirectConsumersAnchor18"), "488b05a6b5e00b"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor19"), "488b0d125ac20a"), (sym("Row179LuminanceResourcesDirectConsumersAnchor20"), "4c8b258b56c20a"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor21"), "4c8b251453c20a"), (sym("Row179LuminanceResourcesDirectConsumersAnchor22"), "488b3def90cd08"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor23"), "488b056dbf6b08"), (sym("Row179LuminanceResourcesDirectConsumersAnchor24"), "488b051dbf6b08"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor25"), "4c8b05e7bd6b08"), (sym("Row179LuminanceResourcesDirectConsumersAnchor26"), "488b150fb46b08"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor27"), "488b05d2b26b08"), (sym("Row179LuminanceResourcesDirectConsumersAnchor28"), "488b1d4aa66b08"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor29"), "488b0d85a06b08"), (sym("Row179LuminanceResourcesDirectConsumersAnchor30"), "488b1dc28d6b08"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor31"), "488b0da9cc6a08"), (sym("Row179LuminanceResourcesDirectConsumersAnchor32"), "488b0dd4ce6a08"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor33"), "488b0575ce6a08"), (sym("Row179LuminanceResourcesDirectConsumersAnchor34"), "488b15f7cd6a08"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor35"), "488b0581c96a08"), (sym("Row179LuminanceResourcesDirectConsumersAnchor36"), "488b0dd2cbc105"),
+    (sym("Row179LuminanceResourcesDirectConsumersAnchor37"), "488b3dfa26a705"), (sym("Row179LuminanceResourcesDirectConsumersAnchor38"), "488b3dad22a705"),
 )
 
 
@@ -93,19 +94,19 @@ def install_row179_luminance_resources(scene_code, scene_code_rva, export_iat_rv
         install(elf, before, build)
 
     for elf, before, slot, rejoin in (
-        (0x0299374F, "e8ec2d23ff", 0x28, 0x02993774),
-        (0x029937F0, "e84b2d23ff", 0x08, 0x02993815),
-        (0x02993842, "e8f92c23ff", 0x10, 0x02993867),
-        (0x02993B09, "e8322a23ff", 0x80, 0x02993B30),
-        (0x02993EFD, "e83e2623ff", 0x350, 0x02993782),
-        (0x02993F5C, "e8df2523ff", 0x360, 0x02993886),
+        (sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor45"), "e8ec2d23ff", 0x28, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite46")),
+        (sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor47"), "e84b2d23ff", 0x08, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite48")),
+        (sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor49"), "e8f92c23ff", 0x10, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite50")),
+        (sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor51"), "e8322a23ff", 0x80, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite52")),
+        (sym("CreateRetailAlternateLuminancePmtSecondTarget"), "e83e2623ff", 0x350, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite54")),
+        (sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor55"), "e8df2523ff", 0x360, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite56")),
     ):
         producer(elf, before, "image", slot, rejoin, outgoing=0x10, clear_r15=slot == 0x80)
 
     # Dispatched after the original global flag store. Region 1 starts at the
     # actual final buffer call and rejoins before the separate FXDB declaration.
-    producer(0x0299389F, "c78552faffff01000100", "buffers", 0, 0x02993AD9)
-    producer(0x02993B8E, "e83d1dc4ff", "buffers", 1, 0x02993BD2, outgoing=0x20)
+    producer(sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor39"), "c78552faffff01000100", "buffers", 0, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite40"))
+    producer(sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor41"), "e83d1dc4ff", "buffers", 1, sym("Row179LuminanceResourcesRow179LuminanceResourcesSite42"), outgoing=0x20)
 
     def retire(thunk):
         thunk.image()
@@ -116,7 +117,7 @@ def install_row179_luminance_resources(scene_code, scene_code_rva, export_iat_rv
         thunk.replay(3, 7)
 
     # Original stock root cleanup, reached after the outer alias cleanup.
-    install(0x03865E46, "488b1d3bdc6908", retire)
+    install(sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor43"), "488b1d3bdc6908", retire)
 
     def guard(elf, before, *, rip=True):
         def build(thunk):
@@ -132,4 +133,4 @@ def install_row179_luminance_resources(scene_code, scene_code_rva, export_iat_rv
     for elf, original in _DIRECT_CONSUMERS:
         guard(elf, original)
     # This alternative stock binder resolves an indexed +38/+40 root when RDI is null.
-    guard(0x0091E352, "488d0dcf535e0b")
+    guard(sym("Row179LuminanceResourcesRow179LuminanceResourcesAnchor44"), "488d0dcf535e0b")

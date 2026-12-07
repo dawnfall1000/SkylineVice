@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row180_binning import EXPORTS as BINNING_EXPORTS, install_row180_binning
@@ -121,11 +122,11 @@ def install_row180_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
     if "sss_depth" in groups:
         iats = {key: export_iat_rva(symbol)
                 for key, symbol in _GROUP_SYMBOLS["sss_depth"].items()}
-        publish(iats, 0x0299742E, "e88d1bfb00", "sss", 0x029976A2,
+        publish(iats, sym("Row180EffectsRow180EffectsSite1"), "e88d1bfb00", "sss", sym("Row180SubsurfaceBuffersAnchorsAnchor26"),
                 live_out=lambda thunk: thunk.emit("41bc00000000"))
-        publish(iats, 0x0299789D, "e81e17fb00", "depth", 0x029979A6,
-                live_out=lambda thunk: thunk.rel("0fb705", _pe(0x0B3EFDC8)))
-        publish(iats, 0x0299784A, "e8f1aa6301", "resolve", 0x0299784F)
+        publish(iats, sym("Row180EffectsRow180EffectsSite3"), "e81e17fb00", "depth", sym("Row180EffectsRow180EffectsSite4"),
+                live_out=lambda thunk: thunk.rel("0fb705", _pe(sym("Row180EffectsRow180EffectsGlobal44"))))
+        publish(iats, sym("Row180EffectsRow180EffectsSite5"), "e8f1aa6301", "resolve", sym("Row180EffectsRow180EffectsSite6"))
 
         def binding(thunk):
             thunk.emit("89f289fe")  # EDX = stock class, ESI = stock hash.
@@ -142,25 +143,25 @@ def install_row180_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
             stock_call(thunk)
 
         for elf, stock in (
-            (0x029976DD, "e8fe360000"),
-            (0x029976F0, "e8eb360000"),
-            (0x029977F5, "e8e6350000"),
+            (sym("Row180EffectsRow180EffectsAnchor17"), "e8fe360000"),
+            (sym("Row180EffectsRow180EffectsAnchor18"), "e8eb360000"),
+            (sym("Row180EffectsRow180EffectsAnchor19"), "e8e6350000"),
         ):
             install(elf, stock, iats, binding)
 
-        retire(iats, 0x064DE2CD, "e87e45efff")
+        retire(iats, sym("Row180EffectsRow180EffectsSite7"), "e87e45efff")
         for elf, stock in (
-            (0x064AB4C0, "4c8b0db948a705"),
-            (0x064AB962, "488b051744a705"),
-            (0x064AC12C, "488b054d3ca705"),
-            (0x064AC991, "488b0de833a705"),
-            (0x064ACDC5, "488b05b42fa705"),
-            (0x064AD1F7, "488b0d822ba705"),
-            (0x064AD829, "488b055025a705"),
+            (sym("Row180EffectsRow180EffectsAnchor20"), "4c8b0db948a705"),
+            (sym("Row180EffectsRow180EffectsAnchor21"), "488b051744a705"),
+            (sym("Row180EffectsRow180EffectsAnchor22"), "488b054d3ca705"),
+            (sym("Row180EffectsRow180EffectsAnchor23"), "488b0de833a705"),
+            (sym("Row180EffectsRow180EffectsAnchor24"), "488b05b42fa705"),
+            (sym("Row180EffectsRow180EffectsAnchor25"), "488b0d822ba705"),
+            (sym("Row180EffectsRow180EffectsAnchor26"), "488b055025a705"),
         ):
             guard(iats, elf, stock, 1)
-        guard(iats, 0x013526AD, "4c8b1dfcd6090a", 2)
-        guard(iats, 0x01352D43, "4c8b0d66d0090a", 2)
+        guard(iats, sym("Row180EffectsRow180EffectsSite8"), "4c8b1dfcd6090a", 2)
+        guard(iats, sym("Row180EffectsRow180EffectsSite9"), "4c8b0d66d0090a", 2)
 
     if "alpha_resolve" in groups:
         iats = {key: export_iat_rva(symbol)
@@ -168,25 +169,25 @@ def install_row180_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
 
         def alpha_publication(thunk):
             thunk.emit("31db")
-            thunk.rel("0fb705", 0x0BF135D8)
+            thunk.rel("0fb705", sym("Row180EffectsAlphaPublicationGlobal27"))
 
-        publish(iats, 0x064D5BE1, "e8da3347fd", "declare", 0x064D5FF3,
+        publish(iats, sym("RequireRetailRow180LateAlphaResolveEffect"), "e8da3347fd", "declare", sym("Row180EffectsRow180EffectsSite11"),
                 live_out=alpha_publication)
-        publish(iats, 0x02525292, "488b35c7e29d09", "recipes", 0x025253B1, rip=True)
-        retire(iats, 0x064DFFAF, "488b3d0a35a205", rip=True)
+        publish(iats, sym("Row180EffectsRow180EffectsSite12"), "488b35c7e29d09", "recipes", sym("InvokeRetailRow180AlphaResolveIndependentRecipeChild"), rip=True)
+        retire(iats, sym("Row180EffectsRow180EffectsSite14"), "488b3d0a35a205", rip=True)
         # These selected branches dereference the legacy alphaResolve pass tables.
         for elf, stock in (
-            (0x0120BBD9, "488b058079cf0a"),
-            (0x0120C292, "488b05c772cf0a"),
-            (0x02E54BA8, "488b0db1e90a09"),
-            (0x03073DC2, "488b0597f7e808"),
-            (0x030744E5, "4c8b0d74f0e808"),
-            (0x03074766, "488b05f3ede808"),
-            (0x03075179, "488b05e0e3e808"),
-            (0x0307536C, "488b05ede1e808"),
-            (0x0307570B, "488b054edee808"),
-            (0x03075AFD, "488b055cdae808"),
-            (0x0307628F, "488b05cad2e808"),
+            (sym("Row180EffectsRow180EffectsAnchor28"), "488b058079cf0a"),
+            (sym("Row180EffectsRow180EffectsAnchor29"), "488b05c772cf0a"),
+            (sym("Row180EffectsRow180EffectsAnchor30"), "488b0db1e90a09"),
+            (sym("Row180EffectsRow180EffectsAnchor31"), "488b0597f7e808"),
+            (sym("Row180EffectsRow180EffectsAnchor32"), "4c8b0d74f0e808"),
+            (sym("Row180EffectsRow180EffectsAnchor33"), "488b05f3ede808"),
+            (sym("Row180EffectsRow180EffectsAnchor34"), "488b05e0e3e808"),
+            (sym("Row180EffectsRow180EffectsAnchor35"), "488b05ede1e808"),
+            (sym("Row180EffectsRow180EffectsAnchor36"), "488b054edee808"),
+            (sym("Row180EffectsRow180EffectsAnchor37"), "488b055cdae808"),
+            (sym("Row180EffectsRow180EffectsAnchor38"), "488b05cad2e808"),
         ):
             guard(iats, elf, stock, 1)
 
@@ -195,13 +196,13 @@ def install_row180_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
                 for key, symbol in _GROUP_SYMBOLS["deferred_lighting"].items()}
         # Rejoin the original TLS scope close. The next initialization owns
         # generation refresh, and the mounted catalog retains the declarations.
-        publish(iats, 0x03949AF9, "e8c2f4ffff", "declare", 0x03949BBF)
+        publish(iats, sym("Row180EffectsRow180EffectsSite15"), "e8c2f4ffff", "declare", sym("Row180EffectsRow180EffectsSite16"))
         for elf, stock in (
-            (0x019850E6, "488b05e3a8a609"),
-            (0x06F6A4A5, "4c8b2524554804"),
-            (0x06F6AEA5, "4c8b3d244b4804"),
-            (0x06F6B2EA, "488b05df464804"),
-            (0x06F6B648, "4c8b3d81434804"),
+            (sym("Row180EffectsRow180EffectsAnchor39"), "488b05e3a8a609"),
+            (sym("Row180EffectsRow180EffectsAnchor40"), "4c8b2524554804"),
+            (sym("Row180EffectsRow180EffectsAnchor41"), "4c8b3d244b4804"),
+            (sym("Row180EffectsRow180EffectsAnchor42"), "488b05df464804"),
+            (sym("Row180EffectsRow180EffectsAnchor43"), "4c8b3d81434804"),
         ):
             guard(iats, elf, stock, 1)
 

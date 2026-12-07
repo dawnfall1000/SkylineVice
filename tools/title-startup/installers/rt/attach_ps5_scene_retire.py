@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import hashlib
 import struct
 
@@ -27,20 +28,20 @@ EXPORTS = tuple(_EXPORTS.values())
 # the jump. The remaining originals are still in place for cold stock replay.
 # 8074 rejoins at the null TEST of the final sampled alias; RDI must be zero.
 CUTS = (
-    (0x064E6DC5, "488b1d4436a305", 0x064E6E85, ((0x0BF1A400, False),), ""),
-    (0x064E71B1, "488b1d8832a305", 0x064E727E, (), "bb00000000"),
-    (0x064E7485, "488b1ddc2fa305", 0x064E74F4, (), "bb00000000"),
-    (0x064E78BC, "488b3d35332107", 0x064E79FF, ((0x0BF1A618, False),), "bb00000000"),
-    (0x064E8074, "488b1d3523a305", 0x064E8102,
-     ((0x0BF1A4D8, True), (0x0BF1A4D0, True)), "b800000000bf00000000"),
+    (sym("ReadRetailSceneFullSizeTailGroupForRetirement"), "488b1d4436a305", sym("SceneRetireCutsSite2"), ((sym("RetailPackedSceneColorPrimary"), False),), ""),
+    (sym("SceneRetireCutsAnchor3"), "488b1d8832a305", sym("SceneRetireCutsSite4"), (), "bb00000000"),
+    (sym("ReadRetailSceneTailBufferCompanionForRetirement"), "488b1ddc2fa305", sym("SceneRetireCutsSite6"), (), "bb00000000"),
+    (sym("SceneRetireCutsAnchor7"), "488b3d35332107", sym("SceneRetireCutsSite8"), ((sym("g_retailSceneTailColorAttachmentThird"), False),), "bb00000000"),
+    (sym("SceneRetireCutsAnchor9"), "488b1d3523a305", sym("SceneRetireCutsSite10"),
+     ((sym("g_retailSceneTailTextureA4D0Companion"), True), (sym("g_retailSceneTailTextureA4D0"), True)), "b800000000bf00000000"),
     # The reconstruction primary is unpublished before the four aliases.
     # Keep the native image alive here until the alias group retires.
-    (0x064E70D1, "488b1d5033a305", 0x064E7137, ((0x0BF1A5D0, False),), ""),
+    (sym("SceneRetireCutsAnchor11"), "488b1d5033a305", sym("SceneRetireCutsSite12"), ((sym("g_retailSceneRg16Attachment"), False),), ""),
     # Packed tinted-shadow pair (companion 0BF1A408, primary 0BF1A400). Stock
     # would pass the native CPU record to the engine free and its virtual
     # destructor. Native rejoin is the primary-slot retirement cut above
     # (064E6DC5); the skipped stock store is RetailSceneColorAttachment (0BF1A3A0).
-    (0x064E6D05, "488b1dfc36a305", 0x064E6DC5, ((0x0BF1A3A0, False),), ""),
+    (sym("SceneRetireCutsAnchor13"), "488b1dfc36a305", sym("ReadRetailSceneFullSizeTailGroupForRetirement"), ((sym("RetailSceneColorAttachment"), False),), ""),
 )
 
 

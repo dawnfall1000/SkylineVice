@@ -13,12 +13,13 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import pe_sym, sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
 
 _PE_OFFSET = 0x10000
-_MODE_RVA = 0x0E394158
+_MODE_RVA = pe_sym("RetailTransientRendererMode")
 _PUBLISH = b"skylinevice_publish_postfx_transient_bank"
 _RETIRE = b"skylinevice_retire_postfx_transient_bank"
 _GUARD = b"skylinevice_guard_postfx_transient_use"
@@ -26,7 +27,7 @@ EXPORTS = (_PUBLISH, _RETIRE, _GUARD)
 
 # The only verified B9 pass entry. The conditional body at 018E58FD is the
 # next observation cut for ID 16, whose exact binding is still unverified.
-ID16_OBSERVATION = (0x018E58FD, "488db510f6ffff")
+ID16_OBSERVATION = (sym("TransientPostfxId16ObservationAnchor2"), "488db510f6ffff")
 
 
 def install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_retarget):
@@ -58,9 +59,9 @@ def install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_ret
                 thunk.rel("e9", elf + _PE_OFFSET + len(stock))
         install(elf, original, build)
 
-    publish(0x0274E676, "488dbb88970000", False)
-    publish(0x0274E68C, "e86f202500", True)
-    publish(0x06492441, "e83ae7adfd", False)
+    publish(sym("TransientPostfxTransientPostfxAnchor3"), "488dbb88970000", False)
+    publish(sym("CallRetailRequiredPostFxLutEffectSetup"), "e86f202500", True)
+    publish(sym("TransientPostfxTransientPostfxAnchor5"), "e83ae7adfd", False)
 
     def mode_zero_branch(thunk):
         # Preserve flags and the red zone at the original instruction.
@@ -85,21 +86,21 @@ def install_transient_postfx(scene_code, scene_code_rva, export_iat_rva, app_ret
         thunk.raw("0f0b")
         thunk.bind([cold])
         thunk.raw("9d488da42480000000")
-        thunk.stock_call(0x06492439, stock)
+        thunk.stock_call(sym("ResizeRetailPostfxScratchBankCall"), stock)
 
-    install(0x06492439, "e8c2853dfd", recreate)
+    install(sym("ResizeRetailPostfxScratchBankCall"), "e8c2853dfd", recreate)
 
     def retire(thunk, stock):
         call(thunk, _RETIRE, "4c89e6")  # Receiver in R12.
         thunk.code.extend(stock)
-        thunk.rel("e9", 0x064B21B1 + _PE_OFFSET)
+        thunk.rel("e9", sym("TransientPostfxRetireSite12") + _PE_OFFSET)
 
-    install(0x064B21A9, "498b9c24f0970000", retire)
+    install(sym("TransientPostfxTransientPostfxAnchor7"), "498b9c24f0970000", retire)
 
     for elf, stock, arguments in (
-        (0x062BAE96, "488b4308d0ea", "4889de"),  # Scratch after its effect/extent gates.
-        (0x06493D9E, "4d89c689d3", "4c89fe"),  # Scratch selected by the LUT recipe.
-        (0x0649288C, "498b56080fb74212", "4c89f6"),  # Selected LUT bake view.
+        (sym("TransientPostfxTransientPostfxAnchor9"), "488b4308d0ea", "4889de"),  # Scratch after its effect/extent gates.
+        (sym("TransientPostfxTransientPostfxAnchor10"), "4d89c689d3", "4c89fe"),  # Scratch selected by the LUT recipe.
+        (sym("ReadRetailPostfxLutBakeTargetView"), "498b56080fb74212", "4c89f6"),  # Selected LUT bake view.
     ):
         def guard(thunk, before):
             cold = mode_zero_branch(thunk)

@@ -51,7 +51,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// ELF VA of `RetailTextureSampledAuxiliaryVtable`.
-const AUX_VTABLE_VA: usize = 0x0A39_8DE0;
+static AUX_VTABLE_VA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTextureSampledAuxiliaryVtable"));
 const PE_SHIFT: usize = 0x1_0000;
 /// Aux `+0x10` kind word written by `0148C4FB`.
 const AUX_KIND: u16 = 0x2C4;
@@ -82,7 +83,7 @@ fn slab() -> &'static Slab {
 
 /// Pure admission of an aux record: vptr, kind and a nonzero backing pointer.
 fn admitted(vptr: usize, kind: u16, image: usize, backing: usize) -> bool {
-    vptr == image + AUX_VTABLE_VA + PE_SHIFT && kind == AUX_KIND && backing != 0
+    vptr == image + (*AUX_VTABLE_VA) + PE_SHIFT && kind == AUX_KIND && backing != 0
 }
 
 /// Hand out the cell for `aux`; the same aux always gets the same cell. `None` when exhausted.
@@ -168,7 +169,7 @@ mod tests {
     #[test]
     fn admission_is_vptr_kind_and_backing() {
         let image = 0x1000_0000usize;
-        let vptr = image + AUX_VTABLE_VA + PE_SHIFT;
+        let vptr = image + (*AUX_VTABLE_VA) + PE_SHIFT;
         assert!(admitted(vptr, 0x2C4, image, 0x20_0000));
         assert!(!admitted(vptr, 0x2C4, image, 0));
         assert!(!admitted(vptr, 0x2C3, image, 0x20_0000));

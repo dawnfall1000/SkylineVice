@@ -27,6 +27,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.prim.attach_ps5_reader_draws import ENTRIES
 
 PE_SHIFT = 0x10000
@@ -35,24 +36,24 @@ PE_SHIFT = 0x10000
 # write mask, 0012A0D5 blend constants, 0012A336/0012A343 stream 0, 0012AD51 primitive, 000FC3E9 transient
 # vertex allocator, interner store sites for the colour / depth-stencil / raster tables.
 ANCHORS = (
-    (0x011DE090, "4c8b87680c000089d0ba0f0900004c8b8f780c0000c4c268f70480488b96d821010001c8498b0cc14839ca7567488b97700c0000488d0440"),
-    (0x01A23A3B, "410fb65708488bb8680c0000498b8d18130000be0f0900004c8b80780c0000c4e248f71497488b89a09b0000488bb9d8210100498b34d04839f7756b488b80700c0000"),
-    (0x01A239E2, "498b8730120000"),
-    (0x0012A3F1, "418b810c220100c5fa6f0590b8aa0a41038104220100498b9100220100c4e279581de11bb509"),
-    (0x0012A7E8, "c4c17b1081e8210100c4c17b1089f0210100c4c17a1091fc210100c4c17a10a1f8210100"),
-    (0x00129BD8, "488b87e02101004885c0"),
-    (0x00129BFD, "498d89d0210100498d9128220100498db11e220100498d811c220100498bb9d8210100488b09"),
-    (0x00129BEC, "488d701a"),
-    (0x00129BF0, "4883c01c"),
-    (0x0012A083, "498b8110220100"),
-    (0x0012A0D5, "c4c1781081c0210100"),
-    (0x0012A336, "498bbcd1b0220100"),
-    (0x0012A343, "498bb4d1c82301004989f04189f249c1e8204c0347188b7f0841c1e2104181e20000ff3f"),
-    (0x0012AD51, "418a812d220100"),
-    (0x000FC3E9, "4c89b34025010044898b6c25010044898368250100b800f0ffff"),
-    (0x0135D6B2, "8b4b40c1e0064a8d04a041898c0552180000c5fc1003c5fc104b20c4c17c118c0532180000c4c17c11840512180000"),
-    (0x02F346D5, "4b8d0476488b4b1049898cc4ca0c0000c5f81003c4c1781184c4ba0c0000"),
-    (0x02F359C0, "c5f81007c1e004c4a1781184106c030000")
+    (sym("ResolveRetailTechniquePassAndRecipe"), "4c8b87680c000089d0ba0f0900004c8b8f780c0000c4c268f70480488b96d821010001c8498b0cc14839ca7567488b97700c0000488d0440"),
+    (sym("SelectRetailUiMaterialLinkedPass"), "410fb65708488bb8680c0000498b8d18130000be0f0900004c8b80780c0000c4e248f71497488b89a09b0000488bb9d8210100498b34d04839f7756b488b80700c0000"),
+    (sym("ReaderPipelinesAnchorsAnchor3"), "498b8730120000"),
+    (sym("ConsumeRetailPendingDrawScissor"), "418b810c220100c5fa6f0590b8aa0a41038104220100498b9100220100c4e279581de11bb509"),
+    (sym("ConsumeRetailPendingDrawViewport"), "c4c17b1081e8210100c4c17b1089f0210100c4c17a1091fc210100c4c17a10a1f8210100"),
+    (sym("ReaderPipelinesAnchorsAnchor6"), "488b87e02101004885c0"),
+    (sym("ReaderPipelinesAnchorsAnchor7"), "498d89d0210100498d9128220100498db11e220100498d811c220100498bb9d8210100488b09"),
+    (sym("ReaderPipelinesAnchorsAnchor8"), "488d701a"),
+    (sym("ReaderPipelinesAnchorsAnchor9"), "4883c01c"),
+    (sym("ReadIndependentRetailRectangleContextColorState"), "498b8110220100"),
+    (sym("ReaderPipelinesAnchorsAnchor11"), "c4c1781081c0210100"),
+    (sym("ReadRetailImContextStreamOwnerForFetch"), "498bbcd1b0220100"),
+    (sym("ReadRetailImContextStreamOffsetAndStride"), "498bb4d1c82301004989f04189f249c1e8204c0347188b7f0841c1e2104181e20000ff3f"),
+    (sym("ReaderPipelinesAnchorsAnchor14"), "418a812d220100"),
+    (sym("ReaderPipelinesAnchorsAnchor15"), "4c89b34025010044898b6c25010044898368250100b800f0ffff"),
+    (sym("ReaderPipelinesAnchorsAnchor16"), "8b4b40c1e0064a8d04a041898c0552180000c5fc1003c5fc104b20c4c17c118c0532180000c4c17c11840512180000"),
+    (sym("ReaderPipelinesAnchorsAnchor17"), "4b8d0476488b4b1049898cc4ca0c0000c5f81003c4c1781184c4ba0c0000"),
+    (sym("ReaderPipelinesAnchorsAnchor18"), "c5f81007c1e004c4a1781184106c030000")
 )
 
 

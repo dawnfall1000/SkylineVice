@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -55,7 +56,7 @@ def install_row179_blurred_heat(scene_code, scene_code_rva, export_iat_rva, app_
             thunk.raw("48394508")
             fallback = [thunk.branch("0f85")]
             thunk.raw("4c8b5500")  # Parent frame saved by the stock prologue.
-            thunk.rel("488d05", 0x064B1524 + _PE)
+            thunk.rel("488d05", sym("ResumeRetailRow179AfterBlurredEdgesFamily") + _PE)
             thunk.raw("49394208")
             fallback.append(thunk.branch("0f85"))
             thunk.rel("488d3d", 0)
@@ -69,7 +70,7 @@ def install_row179_blurred_heat(scene_code, scene_code_rva, export_iat_rva, app_
             thunk.bind([native])
             thunk.code.extend(_RESTORE)
             # Balance exactly the one stock scope that is already pushed.
-            thunk.rel("e8", 0x01C9CC60 + _PE)
+            thunk.rel("e8", sym("ArenaAttachSite1238") + _PE)
             thunk.raw("ff88000c0000")
             thunk.rel("e9", cookie + _PE)
 
@@ -95,30 +96,30 @@ def install_row179_blurred_heat(scene_code, scene_code_rva, export_iat_rva, app_
 
         install(elf, stock, emit)
 
-    declaration(0x0394A7EF, "e8cce7ffff", _BLURRED, 0x0299341A, 0x0394A8E9)
-    retire(0x064B31E0, "488905d1bda505", _BLURRED_RETIRE)
-    retire(0x0629563E, "4c893d6b99c705", _BLURRED_RETIRE)
+    declaration(sym("RequireRetailBlurredEdgesEffect"), "e8cce7ffff", _BLURRED, sym("Row179BlurredHeatRow179BlurredHeatSite2"), sym("Row179BlurredHeatRow179BlurredHeatSite3"))
+    retire(sym("Row179BlurredHeatRow179BlurredHeatAnchor4"), "488905d1bda505", _BLURRED_RETIRE)
+    retire(sym("Row179BlurredHeatRow179BlurredHeatAnchor5"), "4c893d6b99c705", _BLURRED_RETIRE)
     for elf, stock in (
-        (0x0384DB3B, "0fb7057a146c08"),
-        (0x0384E063, "0fb705520f6c08"),
-        (0x0384E52C, "0fb705890a6c08"),
-        (0x0384EBE6, "0fb705cf036c08"),
-        (0x0384F6C0, "0fb705f5f86b08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor10"), "0fb7057a146c08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor11"), "0fb705520f6c08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor12"), "0fb705890a6c08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor13"), "0fb705cf036c08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor14"), "0fb705f5f86b08"),
     ):
         guard(elf, stock, _BLURRED_ACTIVE)
 
     # Keep the original file/parser and TXD dictionary producer before this.
-    declaration(0x02992F99, "e82260fb00", _HEAT, 0x02993436, 0x02993076)
-    retire(0x064B3352, "488b3d17aaa505", _HEAT_RETIRE)
+    declaration(sym("Row179BlurredHeatRow179BlurredHeatAnchor6"), "e82260fb00", _HEAT, sym("Row179BlurredHeatRow179BlurredHeatSite7"), sym("Row179BlurredHeatRow179BlurredHeatSite8"))
+    retire(sym("Row179BlurredHeatRow179BlurredHeatAnchor9"), "488b3d17aaa505", _HEAT_RETIRE)
     for elf, stock in (
-        (0x0383ADF2, "0fb735b12e6d08"),
-        (0x0383B33C, "0fb70569296d08"),
-        (0x0383B68B, "0fb7051c266d08"),
-        (0x0383B699, "0fb7050e266d08"),
-        (0x0383AFE8, "488b05b12c6d08"),
-        (0x0383B38E, "488b050b296d08"),
-        (0x0383B75A, "488b053f256d08"),
-        (0x0383BE4D, "e80eeabe02"),
-        (0x0383BE9B, "e8c0e9be02"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor15"), "0fb735b12e6d08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor16"), "0fb70569296d08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor17"), "0fb7051c266d08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor18"), "0fb7050e266d08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor19"), "488b05b12c6d08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor20"), "488b050b296d08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor21"), "488b053f256d08"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor22"), "e80eeabe02"),
+        (sym("Row179BlurredHeatRow179BlurredHeatAnchor23"), "e8c0e9be02"),
     ):
         guard(elf, stock, _HEAT_ACTIVE)

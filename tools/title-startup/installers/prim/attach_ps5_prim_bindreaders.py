@@ -13,12 +13,13 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_prim_bindreaders_retire",)
-HAIR = 0x0647E4A7
-NEAR = 0x062E1064
-NEAR_CELL = 0x0BF68E80
+HAIR = sym("PrimBindreadersHair")
+NEAR = sym("PrimBindreadersNear")
+NEAR_CELL = sym("PrimBindreadersNearCell")
 WINDOWS = (
     (HAIR, "4c8b77084889fb"),  # first alias load, before any guest free
     (NEAR, "488b1d157ec805"),  # near-surface alias, before its guest free

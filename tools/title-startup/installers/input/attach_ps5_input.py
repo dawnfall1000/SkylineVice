@@ -42,6 +42,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 _PE_SHIFT = 0x10000
@@ -58,62 +59,62 @@ def _call(site, stub_elf):
 
 # import stub (ELF VA) -> (export key, export symbol)
 STUBS = {
-    0x08F67370: ("pad_init", b"sv_input_pad_init"),
-    0x08F67380: ("pad_open", b"sv_input_pad_open"),
-    0x08F67390: ("pad_read_state", b"sv_input_pad_read_state"),
-    0x08F673A0: ("pad_get_info", b"sv_input_pad_get_controller_information"),
-    0x08F673B0: ("pad_is_remote", b"sv_input_pad_is_remote"),
-    0x08F673C0: ("pad_close", b"sv_input_pad_close"),
-    0x08F673D0: ("pad_trigger_effect", b"sv_input_pad_set_trigger_effect"),
-    0x08F673E0: ("pad_vibration", b"sv_input_pad_set_vibration"),
-    0x08F673F0: ("pad_light_bar", b"sv_input_pad_set_light_bar"),
-    0x08F67400: ("pad_reset_light_bar", b"sv_input_pad_reset_light_bar"),
-    0x08F67410: ("pad_trigger_state", b"sv_input_pad_get_trigger_effect_state"),
-    0x08F67050: ("user_init", b"sv_input_user_initialize"),
-    0x08F66A40: ("user_initial", b"sv_input_user_get_initial_user"),
-    0x08F67060: ("user_list", b"sv_input_user_get_login_user_id_list"),
-    0x08F68440: ("user_event", b"sv_input_user_get_event"),
+    sym("InputSitesSite17"): ("pad_init", b"sv_input_pad_init"),
+    sym("InputSitesSite19"): ("pad_open", b"sv_input_pad_open"),
+    sym("InputSitesSite21"): ("pad_read_state", b"sv_input_pad_read_state"),
+    sym("InputSitesSite25"): ("pad_get_info", b"sv_input_pad_get_controller_information"),
+    sym("InputSitesSite29"): ("pad_is_remote", b"sv_input_pad_is_remote"),
+    sym("InputSitesSite33"): ("pad_close", b"sv_input_pad_close"),
+    sym("InputSitesSite41"): ("pad_trigger_effect", b"sv_input_pad_set_trigger_effect"),
+    sym("InputSitesSite43"): ("pad_vibration", b"sv_input_pad_set_vibration"),
+    sym("InputSitesSite47"): ("pad_light_bar", b"sv_input_pad_set_light_bar"),
+    sym("InputSitesSite49"): ("pad_reset_light_bar", b"sv_input_pad_reset_light_bar"),
+    sym("InputSitesSite51"): ("pad_trigger_state", b"sv_input_pad_get_trigger_effect_state"),
+    sym("InputSitesSite55"): ("user_init", b"sv_input_user_initialize"),
+    sym("InputSitesSite57"): ("user_initial", b"sv_input_user_get_initial_user"),
+    sym("InputSitesSite69"): ("user_list", b"sv_input_user_get_login_user_id_list"),
+    sym("InputSitesSite71"): ("user_event", b"sv_input_user_get_event"),
 }
 EXPORTS = tuple(symbol for _, symbol in STUBS.values())
 
 # (call site ELF VA, import stub ELF VA, owning engine function)
 SITES = (
-    (0x06F52773, 0x08F67370, "06F525F0"),
-    (0x06F527E9, 0x08F67380, "06F525F0"),
-    (0x06F52802, 0x08F67390, "06F525F0"),
-    (0x084123FD, 0x08F67390, "084123B0"),
-    (0x06F5285C, 0x08F673A0, "06F525F0"),
-    (0x084125F5, 0x08F673A0, "084123B0"),
-    (0x06F5286B, 0x08F673B0, "06F525F0"),
-    (0x0841260B, 0x08F673B0, "084123B0"),
-    (0x06F545D1, 0x08F673C0, "06F54410"),
-    (0x06F545E8, 0x08F673C0, "06F54410"),
-    (0x06F545FF, 0x08F673C0, "06F54410"),
-    (0x06F54616, 0x08F673C0, "06F54410"),
-    (0x08412F02, 0x08F673D0, "084123B0"),
-    (0x08412FF8, 0x08F673E0, "084123B0"),
-    (0x008B8356, 0x08F673E0, "008B8330"),
-    (0x08412EE0, 0x08F673F0, "084123B0"),
-    (0x01685FB1, 0x08F67400, "01685C30"),
-    (0x08412885, 0x08F67410, "084123B0"),
-    (0x08412893, 0x08F67410, "084123B0"),
-    (0x0419892E, 0x08F67050, "041987F0"),
-    (0x0352B2A2, 0x08F66A40, "0352B280"),
-    (0x03F71DEA, 0x08F66A40, "03F71D00"),
-    (0x0419893A, 0x08F66A40, "041987F0"),
-    (0x065742CA, 0x08F66A40, "06574290"),
-    (0x06F65B83, 0x08F66A40, "06F65AA0"),
-    (0x085C5938, 0x08F66A40, "085C5880"),
-    (0x0419894F, 0x08F67060, "041987F0"),
-    (0x085AEFD2, 0x08F68440, "085AEF50"),
+    (sym("InputSitesSite16"), sym("InputSitesSite17"), "06F525F0"),
+    (sym("call_scePadOpen_6f527e9"), sym("InputSitesSite19"), "06F525F0"),
+    (sym("InputSitesSite20"), sym("InputSitesSite21"), "06F525F0"),
+    (sym("InputSitesSite22"), sym("InputSitesSite21"), "084123B0"),
+    (sym("InputSitesSite24"), sym("InputSitesSite25"), "06F525F0"),
+    (sym("InputSitesSite26"), sym("InputSitesSite25"), "084123B0"),
+    (sym("InputSitesSite28"), sym("InputSitesSite29"), "06F525F0"),
+    (sym("InputSitesSite30"), sym("InputSitesSite29"), "084123B0"),
+    (sym("InputSitesSite32"), sym("InputSitesSite33"), "06F54410"),
+    (sym("InputSitesSite34"), sym("InputSitesSite33"), "06F54410"),
+    (sym("InputSitesSite36"), sym("InputSitesSite33"), "06F54410"),
+    (sym("InputSitesSite38"), sym("InputSitesSite33"), "06F54410"),
+    (sym("InputSitesSite40"), sym("InputSitesSite41"), "084123B0"),
+    (sym("InputSitesSite42"), sym("InputSitesSite43"), "084123B0"),
+    (sym("InputSitesSite44"), sym("InputSitesSite43"), "008B8330"),
+    (sym("InputSitesSite46"), sym("InputSitesSite47"), "084123B0"),
+    (sym("InputSitesSite48"), sym("InputSitesSite49"), "01685C30"),
+    (sym("InputSitesSite50"), sym("InputSitesSite51"), "084123B0"),
+    (sym("InputSitesSite52"), sym("InputSitesSite51"), "084123B0"),
+    (sym("call_sceUserServiceInitialize_419892e"), sym("InputSitesSite55"), "041987F0"),
+    (sym("InputSitesSite56"), sym("InputSitesSite57"), "0352B280"),
+    (sym("InputSitesSite58"), sym("InputSitesSite57"), "03F71D00"),
+    (sym("InputSitesSite60"), sym("InputSitesSite57"), "041987F0"),
+    (sym("InputSitesSite62"), sym("InputSitesSite57"), "06574290"),
+    (sym("InputSitesSite64"), sym("InputSitesSite57"), "06F65AA0"),
+    (sym("InputSitesSite66"), sym("InputSitesSite57"), "085C5880"),
+    (sym("InputSitesSite68"), sym("InputSitesSite69"), "041987F0"),
+    (sym("InputSitesSite70"), sym("InputSitesSite71"), "085AEF50"),
 )
 PATCHES = tuple((site, _call(site, stub), stub) for site, stub, _ in SITES)
 
 # Engine anchors: the state machine this installer relies on and must not touch.
 ANCHORS = (
-    (0x08412415, "488b05"),       # mov rax,[0E064D38]: connect callback pointer (+8 of the member pair)
-    (0x084123B0, "55"),           # pad device class update prologue
-    (0x0840F780, "55"),           # per-frame pad update (calls 084123B0 for the four pad objects)
+    (sym("InputAnchorsAnchor72"), "488b05"),       # mov rax,[0E064D38]: connect callback pointer (+8 of the member pair)
+    (sym("InputAnchorsSite73"), "55"),           # pad device class update prologue
+    (sym("InputAnchorsSite74"), "55"),           # per-frame pad update (calls 084123B0 for the four pad objects)
 )
 
 _JMP_IAT = bytes.fromhex("ff25")  # jmp qword ptr [rip+disp32]

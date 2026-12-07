@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -44,9 +45,9 @@ def install_row179_display_direct_suffix(scene_code, scene_code_rva, export_iat_
 
     # RSI=original caller, RDX=live RBP-0xC0 dimensions. The five 0386A690
     # factories and all view stores/conditional release already ran.
-    install(0x03FD1707, "8a05a7a47e0a", "publish", "488b7508488d9540ffffff", (2, 6))
+    install(sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor1"), "8a05a7a47e0a", "publish", "488b7508488d9540ffffff", (2, 6))
     # Before the first owned view release. Replay all original cleanup.
-    install(0x062B4A32, "488b1dffa6c505", "retire", relocation=(3, 7))
+    install(sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor2"), "488b1dffa6c505", "retire", relocation=(3, 7))
 
     def guard(site, stock, slot, relocation=(1, 5)):
         args = b"\xbe" + struct.pack("<I", slot) + b"\xba" + struct.pack("<I", site)
@@ -55,21 +56,21 @@ def install_row179_display_direct_suffix(scene_code, scene_code_rva, export_iat_
     # Actual stock render binds after the original size, residency and selection
     # checks. The recipe/dimension-only reads keep their original headers.
     for site, stock, slot in (
-        (0x0384AF6C, "e81f499ffc", 0x0BF0F130),
-        (0x0384B191, "e8fa469ffc", 0x0BF0F138),
-        (0x0384B5FD, "e88e429ffc", 0x0BF0F130),
-        (0x0384B6C0, "e80b039afd", 0x0BF0F140),
-        (0x0385396C, "e85f8099fd", 0x0BF0F130),
-        (0x0384C4F4, "e847f899fd", 0x0CD26080),
-        (0x0816804D, "e8ee3c08f9", 0x0CD4E240),
-        (0x0816A805, "e8361508f9", 0x0CD4E240),
-        (0x0816A883, "e8b81408f9", 0x0CD4E240),
-        (0x0816A1E2, "e8591b08f9", 0x0CD26088),
-        (0x0816A247, "e8f41a08f9", 0x0CD26088),
-        (0x0816AAE8, "e8136813fe", 0x0CD4E248),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor5"), "e81f499ffc", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal10")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor7"), "e8fa469ffc", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal8")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor9"), "e88e429ffc", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal10")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor11"), "e80b039afd", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal12")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor13"), "e85f8099fd", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal10")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor15"), "e847f899fd", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal16")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor17"), "e8ee3c08f9", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal18")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor19"), "e8361508f9", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal18")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor21"), "e8b81408f9", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal18")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor23"), "e8591b08f9", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal24")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor25"), "e8f41a08f9", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal24")),
+        (sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor27"), "e8136813fe", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal28")),
     ):
         guard(site, stock, slot)
 
     # This alternative renderer branch copies the selected color-view record
     # into the next stock effect call. Keep the optional-null branch stock.
-    guard(0x0384CA1C, "c5f8108c24a0020000", 0x0BF0F210, ())
+    guard(sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixAnchor3"), "c5f8108c24a0020000", sym("Row179DisplayDirectSuffixRow179DisplayDirectSuffixGlobal4"), ())

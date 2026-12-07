@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -49,23 +50,23 @@ def install_transient_b2_b5(scene_code, scene_code_rva, export_iat_rva,
 
     # Fixed/dynamic argument setup, dynamic peer, and actual depth-view bind.
     for elf, original in (
-        (0x040A789D, "bab200b300be9ae95d62b9e203000041b870020000"),
-        (0x040A791A, "e9115d2801"),
-        (0x0532DA23, "e908fcffff"),
-        (0x0532D8F0, "49894718"),
-        (0x0532D910, "e83bc989fc"),
-        (0x035AC569, "e8d2f7c3fd"),  # Ordered two-color bind.
-        (0x035AD597, "488b93a0070000"),
-        (0x035AD60C, "488b93a8070000"),
+        (sym("SelectRetailB2B5TransientPassInterval"), "bab200b300be9ae95d62b9e203000041b870020000"),
+        (sym("TransientB2B5TransientB2B5Anchor2"), "e9115d2801"),
+        (sym("TransientB2B5TransientB2B5Anchor3"), "e908fcffff"),
+        (sym("TransientB2B5TransientB2B5Anchor4"), "49894718"),
+        (sym("site_B2B5DepthView"), "e83bc989fc"),
+        (sym("TransientB2B5TransientB2B5Anchor6"), "e8d2f7c3fd"),  # Ordered two-color bind.
+        (sym("TransientB2B5TransientB2B5Anchor7"), "488b93a0070000"),
+        (sym("TransientB2B5TransientB2B5Anchor8"), "488b93a8070000"),
     ):
         verify(elf, original)
 
     for elf, original in (
-        (0x0532D7F5, "e896ce53fe"),
-        (0x0532D82A, "e861ce53fe"),
-        (0x0532D873, "e818ce53fe"),
-        (0x0532D8E0, "e8abcd53fe"),
-        (0x0532D96C, "e81fcd53fe"),
+        (sym("CreateRetailB2B5FirstColorResource"), "e896ce53fe"),
+        (sym("TransientB2B5TransientB2B5Anchor10"), "e861ce53fe"),
+        (sym("TransientB2B5TransientB2B5Anchor11"), "e818ce53fe"),
+        (sym("TransientB2B5TransientB2B5Anchor12"), "e8abcd53fe"),
+        (sym("TransientB2B5TransientB2B5Anchor13"), "e81fcd53fe"),
     ):
         t = begin(elf, original)
         t.emit("4889f28b758c")  # RDX = prior wrapper, ESI = original hash.
@@ -74,11 +75,11 @@ def install_transient_b2_b5(scene_code, scene_code_rva, export_iat_rva,
         fragment.extend(t.finish())
 
     for elf, original, prefix, factory, descriptor, clear in (
-        (0x0532D7FE, "49890741c6450d00", 3, 0x0532D7F5, -0x82, -0x50),
-        (0x0532D83A, "49894728b800000000", 4, 0x0532D82A, -0x82, -0x50),
-        (0x0532D889, "49894708488d9570ffffff", 4, 0x0532D873, -0x82, -0x50),
-        (0x0532D922, "49894720c5f9efc0", 4, None, -0x90, -0x60),
-        (0x0532D971, "4883c42049894730", 8, 0x0532D96C, -0xAE, -0x70),
+        (sym("PublishRetailB2B5FirstColorWrapper"), "49890741c6450d00", 3, sym("CreateRetailB2B5FirstColorResource"), -0x82, -0x50),
+        (sym("PublishRetailB2B5SecondaryColorWrapper"), "49894728b800000000", 4, sym("TransientB2B5TransientB2B5Anchor10"), -0x82, -0x50),
+        (sym("PublishRetailB2B5AdditionalColorWrapper"), "49894708488d9570ffffff", 4, sym("TransientB2B5TransientB2B5Anchor11"), -0x82, -0x50),
+        (sym("PublishRetailB2B5SampledDepthCompanion"), "49894720c5f9efc0", 4, None, -0x90, -0x60),
+        (sym("PublishRetailB2B5FinalColorWrapper"), "4883c42049894730", 8, sym("TransientB2B5TransientB2B5Anchor13"), -0xAE, -0x70),
     ):
         t = begin(elf, original)
         t.code[:0] = t.original[:prefix]  # Keep the actual CPU publication.

@@ -16,13 +16,16 @@ const SHIFT: usize = 0x10000;
 const ROOT: usize = 0x0CC56588;
 const SEED: usize = 0x0CC565C8;
 const SHELL_VTABLE: usize = 0x0A3DB3B0;
-const PRODUCER_RETURN: usize = 0x03113ECC;
+static PRODUCER_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SeededUniformProducerReturn"));
 const BYTES: usize = 0x200;
 
 // w2-12: the 02F2EB84 call uses owner+370 as the shell and owner+60 as
 // the seed. 0092FC69/009302F8 publish that exact CPU shell in F slots.
-const CASCADE_RETURN: usize = 0x02F2_EB89;
-const CASCADE_OWNER_CELL: usize = 0x0C16_7830;
+static CASCADE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SeededUniformCascadeReturn"));
+static CASCADE_OWNER_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SeededUniformCascadeOwnerCell"));
 const CASCADE_SHELL: usize = 0x370;
 const CASCADE_SEED: usize = 0x60;
 const CASCADE_COUNT: u32 = 15;
@@ -133,9 +136,9 @@ fn exhaustion(error: &anyhow::Error) -> bool {
 
 unsafe fn produce(image: usize, record: usize, spill: usize, rbp: usize) -> Result<u32> {
     let return_word = unsafe { get::<usize>(rbp, 8) };
-    let cascade = image.checked_add(SHIFT + CASCADE_RETURN) == Some(return_word);
+    let cascade = image.checked_add(SHIFT + (*CASCADE_RETURN)) == Some(return_word);
     if !cascade && (!owner_address(image, record)
-        || image.checked_add(SHIFT + PRODUCER_RETURN) != Some(return_word)) {
+        || image.checked_add(SHIFT + (*PRODUCER_RETURN)) != Some(return_word)) {
         return Ok(STOCK);
     }
     let (count, mode) = if cascade { (CASCADE_COUNT, 1u16) } else { (32, 0) };
@@ -165,7 +168,7 @@ unsafe fn produce(image: usize, record: usize, spill: usize, rbp: usize) -> Resu
     let caller_frame = unsafe { get::<usize>(rbp, 0) };
     let desc = unsafe { get::<usize>(spill, 0x18) };
     let seed = if cascade {
-        let owner = unsafe { get::<usize>(image, SHIFT + CASCADE_OWNER_CELL) };
+        let owner = unsafe { get::<usize>(image, SHIFT + (*CASCADE_OWNER_CELL)) };
         decode_cascade_seed(owner, record, caller_frame, desc)?
     } else {
         decode_seed(image, caller_frame, desc)?.to_vec()

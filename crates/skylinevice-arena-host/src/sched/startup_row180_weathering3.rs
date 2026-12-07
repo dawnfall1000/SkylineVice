@@ -793,8 +793,7 @@ mod tests {
 
     #[test]
     fn mounted_index_math_matches_typed_ordinals() -> Result<()> {
-        let archive = std::env::var("SKYLINEVICE_SHADERS_RPF")
-            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".to_owned());
+        let Some(archive) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
         let mut file = std::fs::File::open(archive)?;
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];

@@ -32,10 +32,14 @@ use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// PE RVAs (ELF VA + 0x10000).
-const CLOCK_RVA: usize = 0x0e0f_75d0;
-const PAUSE_RVA: usize = 0x0e0f_75cc;
-const SUSPEND_RVA: usize = 0x0e0f_75c8;
-const STOP_RVA: usize = 0x0e0f_75d8;
+static CLOCK_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailFrameEndGlobalClockSample") + 0x10000);
+static PAUSE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PumpWatchdogPauseGuard") + 0x10000);
+static SUSPEND_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("HeartbeatWitnessSuspendRva") + 0x10000);
+static STOP_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("HeartbeatWitnessStopRva") + 0x10000);
 
 const POLL: Duration = Duration::from_millis(250);
 const DEFAULT_THRESHOLD: Duration = Duration::from_secs(12);
@@ -137,21 +141,21 @@ impl Tracker {
 }
 
 fn watch(image: usize, config: Config) {
-    let clock = || unsafe { ((image + CLOCK_RVA) as *const u64).read_volatile() };
+    let clock = || unsafe { ((image + (*CLOCK_RVA)) as *const u64).read_volatile() };
     let byte = |rva: usize| unsafe { ((image + rva) as *const u8).read_volatile() };
     // SAFETY: the pause count is the engine's own `lock inc/dec` dword.
-    let pause = unsafe { &*((image + PAUSE_RVA) as *const AtomicI32) };
+    let pause = unsafe { &*((image + (*PAUSE_RVA)) as *const AtomicI32) };
     let mut tracker = Tracker::new(clock(), Instant::now());
     let mut held: Option<Instant> = None;
     loop {
         std::thread::sleep(POLL);
-        if byte(STOP_RVA) != 0 {
+        if byte((*STOP_RVA)) != 0 {
             break;
         }
         let now = Instant::now();
         let value = clock();
         // The title watchdog counts only with no pause and no suspend.
-        let armed = held.is_some() || (pause.load(Ordering::Acquire) == 0 && byte(SUSPEND_RVA) == 0);
+        let armed = held.is_some() || (pause.load(Ordering::Acquire) == 0 && byte((*SUSPEND_RVA)) == 0);
         match tracker.step(value, armed, config.threshold, now) {
             Step::Moving | Step::Quiet => {}
             Step::Report { stalled, first } => {

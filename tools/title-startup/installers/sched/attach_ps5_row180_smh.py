@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row180_hair_recipes import _original_call
 from installers.sched.attach_ps5_row180_post_depth_mode7 import _frame
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -37,10 +38,10 @@ def _register(t):
     t.emit("83f801")
     t.rel("0f85", "reject")  # no stock retry once a native recipe selected this path
     t.restore()
-    t.resume(0x0647E1A1)
+    t.resume(sym("Row180SmhRow180SmhAnchor19"))
     t.at("stock")
     t.restore()
-    _original_call(t, 0x03947E20)
+    _original_call(t, sym("Row180SmhRegisterSite2"))
 
 
 def _capacity(t):
@@ -71,10 +72,10 @@ def _pool_read(t):
     # its transient allocation, even for zero bytes. No host scratch pointer
     # is published into the stock arena or passed to the later key-bank code.
     t.emit("c5f857c0")
-    t.rel("c5f81105", _pe(0x0E676600))
-    t.rel("c5f81105", _pe(0x0E67660C))
+    t.rel("c5f81105", _pe(sym("Row180SmhPoolReadGlobal14")))
+    t.rel("c5f81105", _pe(sym("Row180SmhPoolReadGlobal15")))
     t.emit("b900200000ba01000000be0400000041bf01000000")
-    t.resume(0x0626E6F4)
+    t.resume(sym("Row180SmhRow180SmhAnchor22"))
     t.at("stock")
     t.restore()
     t.replay(3, 7)
@@ -90,37 +91,37 @@ def _guard(t, disp):
 # Guard the selected operations, not their unconditional wrappers. The real
 # 0628A6C2 zero-active branch and 0628A8F0 mask publication stay stock.
 _GUARDS = (
-    (0x0628A6D1, "4c8b25c0be3e08", (3, 7)),   # first nonempty mask-list read
-    (0x0423AB27, "488b155ab8430a", (3, 7)),    # instance insertion
-    (0x0423B6EF, "8b15dbae430a", (2, 6)),      # selected nonempty alias queue
-    (0x011ABFC8, "488b35b9a34c0d", (3, 7)),    # instance release A
-    (0x011BBEF7, "488b358aa44b0d", (3, 7)),    # instance release B
-    (0x08B89A35, "f00fc10debcbae05", (4, 8)),  # nonempty scratch reservation
-    (0x0626EC20, "488b1561774008", (3, 7)),    # migration with live records
-    (0x0626EF80, "8b05ca754008", (2, 6)),      # migration backing request
-    (0x0647E7C0, "554889e54157", None),        # unported recreation
-    (0x064DE872, "8b1d7c7d1908", (2, 6)),      # first SMH-specific teardown read
+    (sym("Row180SmhGuardsAnchor4"), "4c8b25c0be3e08", (3, 7)),   # first nonempty mask-list read
+    (sym("Row180SmhGuardsAnchor5"), "488b155ab8430a", (3, 7)),    # instance insertion
+    (sym("Row180SmhGuardsAnchor6"), "8b15dbae430a", (2, 6)),      # selected nonempty alias queue
+    (sym("Row180SmhGuardsAnchor7"), "488b35b9a34c0d", (3, 7)),    # instance release A
+    (sym("Row180SmhGuardsAnchor8"), "488b358aa44b0d", (3, 7)),    # instance release B
+    (sym("Row180SmhGuardsAnchor9"), "f00fc10debcbae05", (4, 8)),  # nonempty scratch reservation
+    (sym("Row180SmhGuardsAnchor10"), "488b1561774008", (3, 7)),    # migration with live records
+    (sym("Row180SmhGuardsAnchor11"), "8b05ca754008", (2, 6)),      # migration backing request
+    (sym("Row180SmhGuardsAnchor12"), "554889e54157", None),        # unported recreation
+    (sym("Row180SmhGuardsAnchor13"), "8b1d7c7d1908", (2, 6)),      # first SMH-specific teardown read
 )
 
 
 def install_row180_smh(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
     """Install as one unit; remove 0647E19C from the old recipe installer first."""
     specs = [
-        (0x0647E19C, "e87f9c4cfd", _register),
-        (0x0626E3F7, "f68010ffffff06", _before_resets),
-        (0x0626E6C1, "488b05c07c4008", _pool_read),
+        (sym("Row180SmhSpecsAnchor16"), "e87f9c4cfd", _register),
+        (sym("Row180SmhSpecsAnchor17"), "f68010ffffff06", _before_resets),
+        (sym("Row180SmhSpecsAnchor18"), "488b05c07c4008", _pool_read),
         *((elf, raw, lambda t, disp=disp: _guard(t, disp)) for elf, raw, disp in _GUARDS),
     ]
     for elf, stock in (
         *((elf, stock) for elf, stock, _ in specs),
-        (0x0647E1A1, "8b1de95dc904"),
-        (0x0626E69B, "31c08905117f40088905eb7e40088905f57e4008"),
-        (0x0626E6C8, "c5f857c0c5f811052c7f4008c5f81105307f4008b900200000ba01000000be0400000041bf010000008b400c"),
-        (0x0626E6F4, "3d002000000f42c8"),
-        (0x0626E71E, "e8fd9d23fb"),
-        (0x09C7B784, "0000003f"),
-        (0x0628A6C2, "8b05ccbe3e084885c00f841f020000"),
-        (0x0628A8F0, "31db4531f64c893504bd3e0848891d05bd3e08"),
+        (sym("Row180SmhRow180SmhAnchor19"), "8b1de95dc904"),
+        (sym("Row180SmhRow180SmhAnchor20"), "31c08905117f40088905eb7e40088905f57e4008"),
+        (sym("Row180SmhRow180SmhAnchor21"), "c5f857c0c5f811052c7f4008c5f81105307f4008b900200000ba01000000be0400000041bf010000008b400c"),
+        (sym("Row180SmhRow180SmhAnchor22"), "3d002000000f42c8"),
+        (sym("Row180SmhRow180SmhAnchor23"), "e8fd9d23fb"),
+        (sym("Row180SmhRow180SmhAnchor24"), "0000003f"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor86"), "8b05ccbe3e084885c00f841f020000"),
+        (sym("Row180NamedScopesRow180NamedScopesAnchor87"), "31db4531f64c893504bd3e0848891d05bd3e08"),
     ):
         raw = bytes.fromhex(stock)
         if read_bytes(_pe(elf), len(raw)) != raw:

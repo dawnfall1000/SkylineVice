@@ -406,9 +406,8 @@ mod tests {
 
         // Exercise the real lowerer and shared binder on the exact mounted
         // classification row; no Vulkan device or title is involved.
-        let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
-            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
-        let mut file = std::fs::File::open(&path).with_context(|| format!("open {path}"))?;
+        let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
+        let mut file = std::fs::File::open(&path).with_context(|| format!("open {}", path.display()))?;
         file.seek(SeekFrom::Start(0x40000))?;
         let mut bytes = vec![0; 0x0E90_0DBF];
         file.read_exact(&mut bytes)?;

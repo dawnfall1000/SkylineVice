@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -23,58 +24,58 @@ _GUARD = b"skylinevice_guard_row180_rotating_bank"
 EXPORTS = (_PREPARE, _RETIRE, _GUARD)
 
 _FACTORIES = (
-    (0x063EFC19, "e842ffb4fc4883c42084c0752e", 0),
-    (0x063EFCD4, "e887feb4fc4883c42084c0752e", 1),
-    (0x063EFD8F, "e8ccfdb4fc4883c42084c0752e", 2),
-    (0x063EFE4A, "e811fdb4fc4883c42084c0752e", 3),
-    (0x063EFF0C, "e84ffcb4fc4883c42084c0752e", 4),
-    (0x063EFFCE, "e88dfbb4fc4883c42084c0752e", 5),
-    (0x063F00B8, "e8a3fab4fc4883c42084c0752e", 6),
-    (0x063F0297, "e8c4f8b4fc4883c42084c0752e", 7),
+    (sym("Row180RotatingBanksFactoriesAnchor1"), "e842ffb4fc4883c42084c0752e", 0),
+    (sym("Row180RotatingBanksFactoriesAnchor2"), "e887feb4fc4883c42084c0752e", 1),
+    (sym("Row180RotatingBanksFactoriesAnchor3"), "e8ccfdb4fc4883c42084c0752e", 2),
+    (sym("Row180RotatingBanksFactoriesAnchor4"), "e811fdb4fc4883c42084c0752e", 3),
+    (sym("Row180RotatingBanksFactoriesAnchor5"), "e84ffcb4fc4883c42084c0752e", 4),
+    (sym("Row180RotatingBanksFactoriesAnchor6"), "e88dfbb4fc4883c42084c0752e", 5),
+    (sym("Row180RotatingBanksFactoriesAnchor7"), "e8a3fab4fc4883c42084c0752e", 6),
+    (sym("Row180RotatingBanksFactoriesAnchor8"), "e8c4f8b4fc4883c42084c0752e", 7),
 )
 
 _RETIREMENT = (
-    (0x04179A5B, "488b1d466bc307", 0),
-    (0x04179A0B, "488b1d8e6bc307", 1),
-    (0x04179A1B, "488b1d066cc307", 2),
-    (0x04179A3B, "488b1df66bc307", 3),
-    (0x04179A4B, "488b1dee6bc307", 4),
-    (0x04179A7B, "488b1d26e4c307", 5),
-    (0x04179A2B, "488b1dfe6bc307", 6),
-    (0x04179A8B, "488b1d1ee4c307", 7),
+    (sym("Row180RotatingBanksRetirementAnchor9"), "488b1d466bc307", 0),
+    (sym("Row180RotatingBanksRetirementAnchor10"), "488b1d8e6bc307", 1),
+    (sym("Row180RotatingBanksRetirementAnchor11"), "488b1d066cc307", 2),
+    (sym("Row180RotatingBanksRetirementAnchor12"), "488b1df66bc307", 3),
+    (sym("Row180RotatingBanksRetirementAnchor13"), "488b1dee6bc307", 4),
+    (sym("Row180RotatingBanksRetirementAnchor14"), "488b1d26e4c307", 5),
+    (sym("Row180RotatingBanksRetirementAnchor15"), "488b1dfe6bc307", 6),
+    (sym("Row180RotatingBanksRetirementAnchor16"), "488b1d1ee4c307", 7),
 )
 
 _READS = (
-    (0x0021B57B, "4c8b351e50b90b", 1),
-    (0x0021B600, "4c8b352150b90b", 2),
-    (0x00925663, "4c8b353eaf480b", 0),
-    (0x009257F0, "4c8b35b1ad480b", 0),
-    (0x00935E7B, "4c8b351ea7470b", 1),
-    (0x00935F34, "4c8b35eda6470b", 2),
-    (0x00935FEA, "4c8b3547a6470b", 3),
-    (0x009360A0, "4c8b3589a5470b", 6),
-    (0x00936156, "4c8b35e3a4470b", 4),
-    (0x03232AE7, "488b1dc253b808", 7),
-    (0x03232B3F, "488b1d5adab708", 1),
-    (0x0323366B, "488b1d3648b808", 5),
-    (0x03233899, "488b1d00cdb708", 1),
-    (0x0323391F, "488b3d02cdb708", 2),
-    (0x0323396C, "488b1db5ccb708", 2),
-    (0x032339CF, "488b1d5accb708", 6),
-    (0x03233C17, "488b1d12cab708", 6),
-    (0x03233C65, "488b3dccc9b708", 3),
-    (0x03233CAF, "488b1d82c9b708", 3),
-    (0x03233CFD, "488b3d3cc9b708", 4),
-    (0x03233D4B, "488b1deec8b708", 4),
-    (0x03233ECD, "488b05d4c6b708", 0),
-    (0x032359FE, "488b1da3abb708", 0),
-    (0x03235A9A, "488b1d07abb708", 0),
-    (0x063F45F4, "4c8b3dad389c05", 5),
-    (0x063F5A9B, "4c8b3d0e249c05", 7),
-    (0x063F5B09, "4c8b25a0239c05", 7),
-    (0x0640585E, "4c8b3543ad9a05", 0),
-    (0x06405D2A, "4c8b357f219b05", 7),
-    (0x06405E73, "4c8b352e209b05", 5),
+    (sym("Row180RotatingBanksReadsAnchor17"), "4c8b351e50b90b", 1),
+    (sym("Row180RotatingBanksReadsAnchor18"), "4c8b352150b90b", 2),
+    (sym("Row180RotatingBanksReadsAnchor19"), "4c8b353eaf480b", 0),
+    (sym("Row180RotatingBanksReadsAnchor20"), "4c8b35b1ad480b", 0),
+    (sym("Row180RotatingBanksReadsAnchor21"), "4c8b351ea7470b", 1),
+    (sym("Row180RotatingBanksReadsAnchor22"), "4c8b35eda6470b", 2),
+    (sym("Row180RotatingBanksReadsAnchor23"), "4c8b3547a6470b", 3),
+    (sym("Row180RotatingBanksReadsAnchor24"), "4c8b3589a5470b", 6),
+    (sym("Row180RotatingBanksReadsAnchor25"), "4c8b35e3a4470b", 4),
+    (sym("Row180RotatingBanksReadsAnchor26"), "488b1dc253b808", 7),
+    (sym("Row180RotatingBanksReadsAnchor27"), "488b1d5adab708", 1),
+    (sym("Row180RotatingBanksReadsAnchor28"), "488b1d3648b808", 5),
+    (sym("Row180RotatingBanksReadsAnchor29"), "488b1d00cdb708", 1),
+    (sym("Row180RotatingBanksReadsAnchor30"), "488b3d02cdb708", 2),
+    (sym("Row180RotatingBanksReadsAnchor31"), "488b1db5ccb708", 2),
+    (sym("Row180RotatingBanksReadsAnchor32"), "488b1d5accb708", 6),
+    (sym("Row180RotatingBanksReadsAnchor33"), "488b1d12cab708", 6),
+    (sym("Row180RotatingBanksReadsAnchor34"), "488b3dccc9b708", 3),
+    (sym("Row180RotatingBanksReadsAnchor35"), "488b1d82c9b708", 3),
+    (sym("Row180RotatingBanksReadsAnchor36"), "488b3d3cc9b708", 4),
+    (sym("Row180RotatingBanksReadsAnchor37"), "488b1deec8b708", 4),
+    (sym("Row180RotatingBanksReadsAnchor38"), "488b05d4c6b708", 0),
+    (sym("Row180RotatingBanksReadsAnchor39"), "488b1da3abb708", 0),
+    (sym("Row180RotatingBanksReadsAnchor40"), "488b1d07abb708", 0),
+    (sym("Row180RotatingBanksReadsAnchor41"), "4c8b3dad389c05", 5),
+    (sym("Row180RotatingBanksReadsAnchor42"), "4c8b3d0e249c05", 7),
+    (sym("Row180RotatingBanksReadsAnchor43"), "4c8b25a0239c05", 7),
+    (sym("Row180RotatingBanksReadsAnchor44"), "4c8b3543ad9a05", 0),
+    (sym("Row180RotatingBanksReadsAnchor45"), "4c8b357f219b05", 7),
+    (sym("Row180RotatingBanksReadsAnchor46"), "4c8b352e209b05", 5),
 )
 
 
@@ -106,9 +107,9 @@ def install_row180_rotating_banks(
         thunk.emit(b"\xbe" + struct.pack("<I", index))
         return thunk
 
-    check(0x063EF5E0, "554889e541574156")
-    check(0x02F3FB60, "554889e541574156")
-    check(0x04179A00, "554889e55350")
+    check(sym("Row180RenderFamilyRow180RenderFamilyAnchor94"), "554889e541574156")
+    check(sym("CreateRetailRotatingSlotTableChildren"), "554889e541574156")
+    check(sym("Row180RotatingBanksRow180RotatingBanksAnchor49"), "554889e55350")
     for site, window, index in _FACTORIES:
         check(site + 5, window[10:])
         thunk = begin(site, window[:10], index)

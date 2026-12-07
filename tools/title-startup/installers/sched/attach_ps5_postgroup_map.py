@@ -30,6 +30,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -39,9 +40,9 @@ EXPORTS = (EXPORT,)
 
 # (site, window, replay args, id) -- id is the ELF VA, passed in ESI.
 NOTES = (
-    (0x0449C70B, "488b1d8ef58309", (3, 7), "outer return"),
-    (0x041E4C7F, "66c740120300", None, "stage-3 publish"),
-    (0x04498849, "488b0598458509", (3, 7), "stage-3 enter"),
+    (sym("MenuWitnessStartupGroupMainReturn"), "488b1d8ef58309", (3, 7), "outer return"),
+    (sym("PublishRetailInstallLifecycleStageThree"), "66c740120300", None, "stage-3 publish"),
+    (sym("PostgroupMapNotesAnchor4"), "488b0598458509", (3, 7), "stage-3 enter"),
 )
 CUTS = tuple((site, window) for site, window, _, _ in NOTES)
 
@@ -49,24 +50,24 @@ CUTS = tuple((site, window) for site, window, _, _ in NOTES)
 # in the round-4 stage except 01BCBCD8, which texfamily owns (its JMP is
 # checked separately by the test).
 ANCHORS = (
-    (0x0184DAF0, "554889e54157"),  # MenuLifecycleFrameTextures entry
-    (0x0184DB13, "488b7f40"),      # mov rdi,[rdi+0x40] (existing root)
-    (0x0184DB20, "807b7101"),      # cmp byte [rbx+0x71],1 (fixed arm)
-    (0x0184DB26, "488b05bbae6c0a"),  # mov rax,[0BF189E8]
-    (0x0184DB97, "c5fa7e4330"),    # vmovq xmm0,[rbx+0x30] (owner arm)
-    (0x0184DD7D, "e82e9898ff"),    # call 011D75B0
-    (0x0184DD8A, "e8d1353d01"),    # call 02C21360
-    (0x0184DDFE, "e8cdde3700"),    # call 01BCBCD0 (borrowed cfg)
-    (0x0184DE42, "e879933700"),    # call BuildAuxiliaryColorTargetView
-    (0x08D57C70, "554889e54157"),  # AvPlayer output scheduler entry
-    (0x08D57DC6, "e805d8ffff"),    # call 08D555D0
-    (0x08D57E20, "554889e54156"),  # AvPlayer output pair producer
-    (0x08D57EC5, "e8063ee7f8"),    # call 01BCBCD0 (rcx = 0, flags 0x28)
-    (0x08D57EF1, "e8caf2e6f8"),    # call BuildAuxiliaryColorTargetView
-    (0x081A2498, "e83398a2f9"),    # Bink plane root
-    (0x03FB04DA, "e8f1b7c1fd"),    # AllocateRetailBinkPlaneBacking root
+    (sym("PostgroupMapAnchorsAnchor5"), "554889e54157"),  # MenuLifecycleFrameTextures entry
+    (sym("PostgroupMapAnchorsAnchor6"), "488b7f40"),      # mov rdi,[rdi+0x40] (existing root)
+    (sym("PostgroupMapAnchorsAnchor7"), "807b7101"),      # cmp byte [rbx+0x71],1 (fixed arm)
+    (sym("PostgroupMapAnchorsAnchor8"), "488b05bbae6c0a"),  # mov rax,[0BF189E8]
+    (sym("PostgroupMapAnchorsAnchor9"), "c5fa7e4330"),    # vmovq xmm0,[rbx+0x30] (owner arm)
+    (sym("PostgroupMapAnchorsAnchor10"), "e82e9898ff"),    # call 011D75B0
+    (sym("PostgroupMapAnchorsAnchor11"), "e8d1353d01"),    # call 02C21360
+    (sym("CreateBorrowedOwnerFrameTextureBacking"), "e8cdde3700"),    # call 01BCBCD0 (borrowed cfg)
+    (sym("PostgroupMapAnchorsAnchor13"), "e879933700"),    # call BuildAuxiliaryColorTargetView
+    (sym("PostgroupMapAnchorsAnchor14"), "554889e54157"),  # AvPlayer output scheduler entry
+    (sym("PostgroupMapAnchorsAnchor15"), "e805d8ffff"),    # call 08D555D0
+    (sym("PostgroupMapAnchorsAnchor16"), "554889e54156"),  # AvPlayer output pair producer
+    (sym("PostgroupMapAnchorsAnchor17"), "e8063ee7f8"),    # call 01BCBCD0 (rcx = 0, flags 0x28)
+    (sym("PostgroupMapAnchorsAnchor18"), "e8caf2e6f8"),    # call BuildAuxiliaryColorTargetView
+    (sym("cfg_arg_site_081A1290_01BCBCD0"), "e83398a2f9"),    # Bink plane root
+    (sym("CreateRetailBinkPlaneTextureView"), "e8f1b7c1fd"),    # AllocateRetailBinkPlaneBacking root
 )
-TEXFAMILY_ENTRY8 = (0x01BCBCD8, "4155415453")
+TEXFAMILY_ENTRY8 = (sym("PostgroupMapTexfamilyEntry8Anchor1"), "4155415453")
 
 
 def build_note(base, iat, elf, window, replay, *, site=None):

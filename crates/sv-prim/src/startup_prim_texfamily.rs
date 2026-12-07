@@ -43,9 +43,11 @@ const VT_DEPTH: usize = 0x0A39_8D78;
 const VT_COLOR: usize = 0x0A39_8CF8;
 const VT_VIEW: usize = 0x0A39_8DE0;
 const VT_TEXTURE_VIEW: usize = 0x0A29_5F50; // 01BC9780 record vtable
-const ALLOCATOR_CELL: usize = 0x0E79_11A8;
+static ALLOCATOR_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RendererTailFallbackAllocator"));
 const FORMAT_BITS: usize = 0x09E8_DC40; // dword per engine format-1
-const STATE_TABLE: usize = 0x09E8_0880; // dword per resource state kind
+static STATE_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStateTable")); // dword per resource state kind
 const REGISTRY_FREELIST: usize = 0x0E3B_51E0; // qword; null until unported device init runs
 pub const TOKEN_MAGIC: u32 = 0x3146_5854; // "TXF1"
 
@@ -404,7 +406,7 @@ impl Drop for BorrowedPlacement {
     fn drop(&mut self) {
         let released = crate::host_services::placement_release(self.address, self.lease);
         if sv_frame::startup_witness_trace::enabled() {
-            sv_frame::startup_witness_trace::emit("g14", FRAME_TEXTURE_RETURN as u32,
+            sv_frame::startup_witness_trace::emit("g14", (*FRAME_TEXTURE_RETURN) as u32,
                 "frame_texture_placement_drop", format_args!("address={:#x} lease_id={} lease_generation={} released={released}",
                     self.address, self.lease.id, self.lease.generation));
         }
@@ -627,7 +629,8 @@ pub fn register_initial_upload(upload: InitialUpload) {
     INITIAL_UPLOAD.get_or_init(|| upload);
 }
 
-const CURVE_TABLE_RETURN: usize = 0x03C5_847E;
+static CURVE_TABLE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyCurveTableReturn"));
 
 // WindNew initialisation at 032A3F10. These are the immediate backing returns, not the
 // also-gated 032A46A4 tag-2 planner (040D4180), which has a different lifetime contract.
@@ -858,13 +861,16 @@ mod seed_contract_tests {
 /// it as borrowed storage: cfg `{0, 0, block, span, 0, 1}` (stock `01BCC4E0` stores cfg+0x10 at
 /// backing+0x18 and returns before any initial-data copy). The three targets of a tier alias the
 /// block; the builder records the alias set itself in tag-2 entries after creation.
-const PLACED_TARGET_RETURN: usize = 0x01BC_7D16;
+static PLACED_TARGET_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyPlacedTargetReturn"));
 /// Return word of `01BCA0EC call 01BCA250` in the per-subresource view builder `01BC9F70`, which
 /// creates one 168-byte target-view record (vtable `0A398D78`) per mip x slice for every backing,
 /// colour or depth. For a colour backing stock encodes the console target descriptor from the
 /// registry id and backing+0x18 (`08517A80`).
-const MULTI_VIEW_TARGET_RETURN: usize = 0x01BC_A0F1;
-const CURVE_TABLE_ROWS: usize = 0x0D42_BCBC;
+static MULTI_VIEW_TARGET_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyMultiViewTargetReturn"));
+static CURVE_TABLE_ROWS: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyCurveTableRows"));
 
 // 03C582D0 stores sixteen RGBA half-float texels per row, then rounds the
 // allocated height to four rows. cfg+0/+8 is that CPU span; cfg+0x10 is
@@ -1183,7 +1189,7 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
 // ---------------------------------------------------------------- guest allocation
 unsafe fn engine_alloc(image: usize, size: usize, align: usize) -> Option<usize> {
     unsafe {
-        let cell: usize = rd(g(image, ALLOCATOR_CELL));
+        let cell: usize = rd(g(image, (*ALLOCATOR_CELL)));
         if cell == 0 {
             return None;
         }
@@ -1353,7 +1359,7 @@ unsafe fn write_entry_fields(p: usize, a: &BackingArgs, elements: u64, bpe: u32)
 /// Per-subresource state block (the `01BCB3A0` contents) for a freshly (re)initialised backing.
 unsafe fn initial_states(image: usize, a: &BackingArgs, d: &Desc) -> Vec<u32> {
     unsafe {
-        let initial: u32 = rd::<u32>(g(image, STATE_TABLE) + 4 * state_kind(a.flags as u8) as usize) | 0x1000_0000;
+        let initial: u32 = rd::<u32>(g(image, (*STATE_TABLE)) + 4 * state_kind(a.flags as u8) as usize) | 0x1000_0000;
         let slices = if d.kind == 3 { 1 } else { d.cnt.max(1) as usize };
         vec![initial; d.mips as usize * slices]
     }
@@ -2074,15 +2080,18 @@ unsafe fn root_record(image: usize, a: &BackingArgs, key: u32) -> Result<(u32, u
 }
 
 // ---------------------------------------------------------------- C16 standalone colour
-const STANDALONE_BACKING_RETURN: usize = 0x0386_A788;
-const STANDALONE_AUX_RETURN: usize = 0x0386_A7B9;
-const STANDALONE_BODY_RETURN: usize = 0x01BC_7318;
+static STANDALONE_BACKING_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStandaloneBackingReturn"));
+static STANDALONE_AUX_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStandaloneAuxReturn"));
+static STANDALONE_BODY_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyStandaloneBodyReturn"));
 
 // 0386A690's colour arm calls the backing factory with entry RSP=RBP-0x78.
 // The return to 02F2DB00 is therefore at entry RSP+0x80, not an argument.
 // From the same frame RBX's prior comes from the live publication cell.
 unsafe fn standalone_cell(image: usize, frame: *mut u64) -> Option<(usize, u8)> {
-    if unsafe { arg(frame, F_STACK - 1) } as usize != g(image, STANDALONE_BACKING_RETURN) {
+    if unsafe { arg(frame, F_STACK - 1) } as usize != g(image, (*STANDALONE_BACKING_RETURN)) {
         return None;
     }
     let outer = (unsafe { arg(frame, F_STACK - 1 + 0x80 / 8) } as usize).checked_sub(g(image, 0))?;
@@ -2120,7 +2129,7 @@ unsafe fn standalone_backing(image: usize, cell: usize, fmt: u8, a: &BackingArgs
             || (prior != 0 && (rd::<usize>(prior) != g(image, VT_COLOR)
                 || a.existing == 0 || rd::<usize>(prior + 8) != a.existing))
         {
-            return (refuse(WHICH_COLOR_BACKING, STANDALONE_BACKING_RETURN, "standalone-input",
+            return (refuse(WHICH_COLOR_BACKING, (*STANDALONE_BACKING_RETURN), "standalone-input",
                 format_args!("format={fmt:#x} desc={d:?} prior={prior:#x}")), 0);
         }
         if !desc_valid(&d) {
@@ -2140,7 +2149,7 @@ unsafe fn standalone_backing(image: usize, cell: usize, fmt: u8, a: &BackingArgs
                 eprintln!("texfamily standalone {fmt:#x} allocation: {error:#}");
                 standalone_null(image, prior)
             }
-            other => (refuse(WHICH_COLOR_BACKING, STANDALONE_BACKING_RETURN, "standalone-backing",
+            other => (refuse(WHICH_COLOR_BACKING, (*STANDALONE_BACKING_RETURN), "standalone-backing",
                 format_args!("format={fmt:#x} {other:?}")), 0),
         }
     }
@@ -2159,12 +2168,12 @@ unsafe fn standalone_color_body(image: usize, frame: *mut u64) -> u32 {
         let Some(bk) = resolve_backing(image, backing) else { return STOCK };
         let Some(view) = bk.image.standalone_color_view else { return STOCK };
         let req = arg(frame, F_RSI) as usize;
-        if arg(frame, F_STACK - 1) as usize != g(image, STANDALONE_BODY_RETURN)
+        if arg(frame, F_STACK - 1) as usize != g(image, (*STANDALONE_BODY_RETURN))
             || rd::<usize>(rec) != g(image, VT_COLOR) || req == 0
             || [rd::<u32>(req), rd::<u32>(req + 4), rd::<u32>(req + 8)] != [0, 0, 1]
             || rd::<u8>(req + 12) != bk.desc.fmt
         {
-            return refuse(WHICH_STANDALONE_COLOR_BODY, STANDALONE_BODY_RETURN, "standalone-view-request",
+            return refuse(WHICH_STANDALONE_COLOR_BODY, (*STANDALONE_BODY_RETURN), "standalone-view-request",
                 format_args!("record={rec:#x} backing={backing:#x}"));
         }
         let token = new_token(Role::ColorAttachment, backing, rec, view, bk.generation);
@@ -2454,7 +2463,8 @@ fn is_borrowed_texture_caller(ret: usize) -> bool {
 /// readers of that placement are the frame passes, which reach the root through the native
 /// view owners, so the native image owns its own memory and the placement is held as a lease
 /// (`PlacementRegistry`) until the last native image reference is dropped.
-const FRAME_TEXTURE_RETURN: usize = 0x0184_DE03;
+static FRAME_TEXTURE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimTexfamilyFrameTextureReturn"));
 
 /// Admission of the frame-texture root over borrowed storage. `(STOCK, 0)` replays stock (null
 /// placement, unsupported recipe, or an allocation failure) with the claim released again;
@@ -2481,7 +2491,7 @@ unsafe fn admit_frame_texture(image: usize, a: &BackingArgs) -> Result<(u32, usi
         let result = build_fresh_backing(image, &b, None, Some(BorrowedPlacement { address, lease }), false);
         if sv_frame::startup_witness_trace::enabled() {
             if let Ok((DONE, backing)) = &result {
-                sv_frame::startup_witness_trace::emit("g14", FRAME_TEXTURE_RETURN as u32,
+                sv_frame::startup_witness_trace::emit("g14", (*FRAME_TEXTURE_RETURN) as u32,
                     "frame_texture_placement_publish", format_args!("backing={backing:#x} address={address:#x} span={span:#x} lease_id={} lease_generation={}",
                         lease.id, lease.generation));
             }
@@ -2507,7 +2517,7 @@ mod borrowed_texture_tests {
             assert!(!is_borrowed_texture_caller(ret - 5));
             assert!(!is_borrowed_texture_caller(ret + 1));
         }
-        assert!(!is_borrowed_texture_caller(CURVE_TABLE_RETURN));
+        assert!(!is_borrowed_texture_caller((*CURVE_TABLE_RETURN)));
         // Direct slab reconfigure enters 01BCC4E0 without passing this hook.
         assert!(!is_borrowed_texture_caller(0x03006263));
         assert_eq!(borrowed_texture_status(false), STOCK);
@@ -2857,7 +2867,8 @@ const TEXTURE_POOL_END: usize = 0x0E3B_EC44;
 const BUFFER_POOL_FREE: usize = 0x0E3B_ECA0;
 const BUFFER_POOL_END: usize = 0x0E3B_EC94;
 /// Return word of `03006321`'s `call 01BCADB0`: the one publication the native view serves.
-const NORMALIZED_INLINE_RETURN: usize = 0x0300_6321;
+static NORMALIZED_INLINE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PublishNormalizedInlineTextureView"));
 
 /// Typed refusal of an admitted caller: the stock body would reach a console sink (legacy
 /// descriptor pool pop at `01BCADB0`, or console storage from the `0E7911A8` allocators in
@@ -2979,7 +2990,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     if status == DONE { rax(backing); }
                     return Ok(status);
                 }
-                if arg(frame, F_STACK - 1) as usize == g(image, PLACED_TARGET_RETURN) {
+                if arg(frame, F_STACK - 1) as usize == g(image, (*PLACED_TARGET_RETURN)) {
                     a.storage_borrowed = borrowed_storage_cfg(&a);
                 }
                 let (st, p) = create_backing(image, &a)?;
@@ -3010,7 +3021,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 }
                 if is_borrowed_texture_caller(ret) {
                     let native_shell = a.existing != 0 && resolve_backing(image, a.existing).is_some();
-                    if ret == FRAME_TEXTURE_RETURN && a.existing == 0 {
+                    if ret == (*FRAME_TEXTURE_RETURN) && a.existing == 0 {
                         let (st, p) = admit_frame_texture(image, &a)?;
                         if st == DONE {
                             rax(p);
@@ -3071,7 +3082,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     rax(0);
                     return Ok(DONE);
                 }
-                if ret == CURVE_TABLE_RETURN {
+                if ret == (*CURVE_TABLE_RETURN) {
                     let native_old = a.existing != 0 && resolve_backing(image, a.existing).is_some();
                     if a.existing != 0 && !native_old {
                         return Ok(texture_backing_stock(image, ret, &a, "existing-backing-not-native"));
@@ -3081,7 +3092,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     {
                         let source: usize = rd(a.cfg);
                         let d = read_desc(a.desc);
-                        let rows: u32 = rd(g(image, CURVE_TABLE_ROWS));
+                        let rows: u32 = rd(g(image, (*CURVE_TABLE_ROWS)));
                         let length: usize = rd(a.cfg + 8);
                         curve_table_bytes(&d, rows, length)
                             .filter(|&bytes| source != 0 && source.checked_add(bytes).is_some())
@@ -3151,13 +3162,13 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     return Ok(STOCK);
                 }
                 if which == WHICH_AUX_COLOR_VIEW
-                    && arg(frame, F_STACK - 1) as usize == g(image, STANDALONE_AUX_RETURN)
+                    && arg(frame, F_STACK - 1) as usize == g(image, (*STANDALONE_AUX_RETURN))
                     && resolve_backing(image, b).is_some_and(|bk| bk.image.standalone_color_view.is_some())
                 {
                     return Ok(STOCK); // keep CPU wrapper work; 08517340 publishes the native body
                 }
                 let multi_view = which == WHICH_DEPTH_VIEW
-                    && arg(frame, F_STACK - 1) as usize == g(image, MULTI_VIEW_TARGET_RETURN);
+                    && arg(frame, F_STACK - 1) as usize == g(image, (*MULTI_VIEW_TARGET_RETURN));
                 let (st, rec) = target_view(image, b, r, e, which == WHICH_DEPTH_VIEW, multi_view)?;
                 if st == DONE {
                     rax(rec);
@@ -3177,7 +3188,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
             WHICH_NORMALIZED_VIEW => {
                 // The caller, not the descriptor helper, identifies the publication slot.
                 let ret_elf = (arg(frame, F_STACK - 1) as usize).wrapping_sub(g(image, 0));
-                if ret_elf != NORMALIZED_INLINE_RETURN {
+                if ret_elf != (*NORMALIZED_INLINE_RETURN) {
                     // Every other caller's stock body pops a legacy descriptor pool. Stock
                     // `01BCC10C` (inline view of a stock-built 01BCBCD0 backing) is unreachable
                     // for admitted 01BCBCD0 callers now (r48-o1); the stock bodies of 01BC7E10
@@ -3243,7 +3254,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     if n == 0 || n > 0x10000 {
                         return Ok(STOCK);
                     }
-                    let initial = rd::<u32>(g(image, STATE_TABLE) + 4 * state_kind(flags) as usize) | 0x1000_0000;
+                    let initial = rd::<u32>(g(image, (*STATE_TABLE)) + 4 * state_kind(flags) as usize) | 0x1000_0000;
                     let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
                     with_bank(image, |bank| bank.states.insert(b, StateBlock { states: vec![initial; n], generation }));
                 }
@@ -3645,7 +3656,7 @@ mod w2_11_census {
         let ret = 0x01BC_3EC9usize;
         assert!(return_admitted(0, ret + PE), "01BC3E00 must stay admitted");
         assert!(!is_borrowed_texture_caller(ret) && wind_volume_format(ret).is_none());
-        assert_ne!(ret, CURVE_TABLE_RETURN);
+        assert_ne!(ret, (*CURVE_TABLE_RETURN));
         // 01BC3E86..01BC3EBA: cfg is a zeroed stack block (source 0, borrowed 0) -> empty image.
         let d = Desc { w: 64, h: 64, cnt: 1, kind: 1, fmt: 0x1c, tile: 0xff, samples: 0, mips: 1, f11: 0, f13: 0 };
         assert_eq!(seed_contract(&d, [0; 5], 32), Seed::Empty);
@@ -4103,7 +4114,7 @@ mod w2_17_census {
         }
         // 062C5FB0 key 0: 0386A690's colour arm reaches 01BC7E10 with return 0386A788; that
         // generic (non-standalone) caller must stay admitted for the native immediate view.
-        assert!(return_admitted(image, image + PE + STANDALONE_BACKING_RETURN));
+        assert!(return_admitted(image, image + PE + (*STANDALONE_BACKING_RETURN)));
         assert_eq!(ROWS.len(), 32);
         assert_eq!(ROWS.iter().filter(|r| r.3 == Open).count(), 2);
     }
@@ -4221,7 +4232,7 @@ mod w2_13_served {
                 let ret = ret as usize;
                 assert_eq!(owner, TextureBackingSeed);
                 assert!(!is_borrowed_texture_caller(ret) && wind_volume_format(ret).is_none());
-                assert!(ret != CURVE_TABLE_RETURN && ret != FRAME_TEXTURE_RETURN);
+                assert!(ret != (*CURVE_TABLE_RETURN) && ret != (*FRAME_TEXTURE_RETURN));
             }
         }
         // The luminance arm's own returns keep precedence over the primitive (01BC5E6A / 01BC600E).

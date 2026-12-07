@@ -32,6 +32,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _SAVE
@@ -39,40 +40,40 @@ from installers.prim.attach_ps5_txd_views import _SAVE
 _SYMBOLS = {"reader": b"skylinevice_row180_billboard_reader"}
 EXPORTS = tuple(_SYMBOLS.values())
 
-WARM = (0x02524170, "554889e541574156")
-BIND = (0x0134F931, "488b057015bd0a")
-DRAW = (0x06349DF5, "488b05ac70bd05")
-AS_BIND = (0x063F5A13, "488b058eb4b205")
-RETIRE = (0x0699E79E, "e80d9f28fc")
+WARM = (sym("Row180BillboardReadersWarmAnchor2"), "554889e541574156")
+BIND = (sym("Row180BillboardReadersBindAnchor3"), "488b057015bd0a")
+DRAW = (sym("Row180BillboardReadersDrawAnchor4"), "488b05ac70bd05")
+AS_BIND = (sym("Row180BillboardReadersAsBindAnchor5"), "488b058eb4b205")
+RETIRE = (sym("Row180BillboardReadersRetireAnchor6"), "e80d9f28fc")
 WINDOWS = (WARM, BIND, DRAW, AS_BIND, RETIRE)
 
-_REJOIN_BIND_EMPTY = 0x0134FB9C
+_REJOIN_BIND_EMPTY = sym("Row180BillboardReadersRejoinBindEmpty")
 
 # Byte-checked context: the instructions around every window and the gates the
 # classification relies on (see target/handoff-billboard-readers.md).
 ANCHORS = (
-    (0x0134F7EE, "48833d4ab7bd0a00"),      # cmp [0BF2AF40],0   (root gate)
-    (0x0134F7FC, "448b3581b7bd0a"),        # mov r14d,[0BF2AF84] (count)
-    (0x0134F803, "440fb6253db7bd0a"),      # movzx r12d,[0BF2AF48] (selector)
-    (0x0134F938, "b90f090000488b90680c00"),  # stock continuation of BIND
-    (0x0134FB9C, "4181c6ff030000"),        # add r14d,3FF (reservation, kept)
-    (0x06349DFC, "0fb68d40ffffff"),        # movzx ecx,[rbp-0C0] (selector)
-    (0x06349E03, "bf0f090000"),
-    (0x063F59FC, "803de0209c0500"),        # cmp [0BDB7AE3],0
-    (0x063F5A03, "0f8443030000"),          # je (gate of AS_BIND)
-    (0x063F5A1A, "0fb60db5b4b205"),        # movzx ecx,[0BF20ED6]
-    (0x0699E78F, "488b1d1a275805"),        # mov rbx,[0BF20EB0]
-    (0x0699E7A3, "be40000000"),            # mov esi,40 (free size, kept)
-    (0x0699E7B0, "48c705f526580500000000"),  # mov [0BF20EB0],0 (kept)
-    (0x025241B4, "e897cf0106"),            # call 08541150
-    (0x02524178, "415541545348"),
-    (0x0252417D, "4883ec18"),
-    (0x025241B9, "498b5c2408"),
-    (0x0642EB87, "e894560ffc"),            # call 02524220 (startup, 0642E6F0)
-    (0x03FBB810, "e80b8a56fe"),            # call 02524220 (03FBB0F0)
-    (0x03FBE6E5, "e8a65756fe"),            # call 02523E90 (03FBCC50)
-    (0x03FBE70B, "e8805756fe"),
-    (0x063F66FC, "488b1dada7b205"),        # mov rbx,[0BF20EB0] (left stock)
+    (sym("FrameJobBillboardRootGate"), "48833d4ab7bd0a00"),      # cmp [0BF2AF40],0   (root gate)
+    (sym("Row180BillboardReadersAnchorsAnchor8"), "448b3581b7bd0a"),        # mov r14d,[0BF2AF84] (count)
+    (sym("Row180BillboardReadersAnchorsAnchor9"), "440fb6253db7bd0a"),      # movzx r12d,[0BF2AF48] (selector)
+    (sym("Row180BillboardReadersAnchorsAnchor10"), "b90f090000488b90680c00"),  # stock continuation of BIND
+    (sym("Row180BillboardReadersRejoinBindEmpty"), "4181c6ff030000"),        # add r14d,3FF (reservation, kept)
+    (sym("Row180BillboardReadersAnchorsAnchor12"), "0fb68d40ffffff"),        # movzx ecx,[rbp-0C0] (selector)
+    (sym("Row180BillboardReadersAnchorsAnchor13"), "bf0f090000"),
+    (sym("Row180BillboardReadersAnchorsAnchor14"), "803de0209c0500"),        # cmp [0BDB7AE3],0
+    (sym("Row180BillboardReadersAnchorsAnchor15"), "0f8443030000"),          # je (gate of AS_BIND)
+    (sym("Row180BillboardReadersAnchorsAnchor16"), "0fb60db5b4b205"),        # movzx ecx,[0BF20ED6]
+    (sym("Row180BillboardReadersAnchorsAnchor17"), "488b1d1a275805"),        # mov rbx,[0BF20EB0]
+    (sym("Row180BillboardReadersAnchorsAnchor18"), "be40000000"),            # mov esi,40 (free size, kept)
+    (sym("Row180BillboardReadersAnchorsAnchor19"), "48c705f526580500000000"),  # mov [0BF20EB0],0 (kept)
+    (sym("Row180BillboardReadersAnchorsAnchor20"), "e897cf0106"),            # call 08541150
+    (sym("Row180BillboardReadersAnchorsAnchor21"), "415541545348"),
+    (sym("Row180BillboardReadersAnchorsAnchor22"), "4883ec18"),
+    (sym("Row180BillboardReadersAnchorsAnchor23"), "498b5c2408"),
+    (sym("Row180BillboardReadersAnchorsAnchor24"), "e894560ffc"),            # call 02524220 (startup, 0642E6F0)
+    (sym("Row180BillboardReadersAnchorsAnchor25"), "e80b8a56fe"),            # call 02524220 (03FBB0F0)
+    (sym("Row180BillboardReadersAnchorsAnchor26"), "e8a65756fe"),            # call 02523E90 (03FBCC50)
+    (sym("Row180BillboardReadersAnchorsAnchor27"), "e8805756fe"),
+    (sym("Row180BillboardReadersAnchorsAnchor28"), "488b1dada7b205"),        # mov rbx,[0BF20EB0] (left stock)
 )
 
 # register shuffles executed after the spill, before the image argument

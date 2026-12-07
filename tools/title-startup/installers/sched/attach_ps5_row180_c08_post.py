@@ -20,26 +20,27 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import hashlib
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 SYMBOL = b"skylinevice_row180_c08_post_view"
 EXPORTS = (SYMBOL,)
-CUT = (0x014CCBB9, "e8b2d6ffff")  # call 014CA270
+CUT = (sym("sampled_alias_descriptor_pop_cut_014CCAA0"), "e8b2d6ffff")  # call 014CA270
 # Check-only anchors: prologue, caller chain, failure arm, root factory call and the embedded cut.
 ANCHORS = (
-    (0x014CCBBE, "84c00f8401010000"),  # test al,al; je 014CCCC7 (release aux, return null)
-    (0x014CCCC7, "498b074c89ff"),
-    (0x014CA5DB, "cd41"),  # stock pool-empty assertion, kept reachable
-    (0x04015320, "554889e54156534883ec40"),
-    (0x0401538A, "e801464bfd"),  # call 014C9990
-    (0x040153AB, "488905"),  # mov [0B3F3DC0], rax
-    (0x040153BC, "e8df764bfd"),  # call 014CCAA0 (return 040153C1)
-    (0x040153C1, "488905"),  # mov [0B3F3DC8], rax
-    (0x0632932A, "e8b1bfcefd"),  # call 040152E0
+    (sym("Row180C08PostAnchorsAnchor4"), "84c00f8401010000"),  # test al,al; je 014CCCC7 (release aux, return null)
+    (sym("Row180C08PostAnchorsAnchor5"), "498b074c89ff"),
+    (sym("AssertRetailSlotChildDescriptorPoolCapacity"), "cd41"),  # stock pool-empty assertion, kept reachable
+    (sym("Row180C08PostAnchorsAnchor7"), "554889e54156534883ec40"),
+    (sym("Row180C08PostAnchorsAnchor8"), "e801464bfd"),  # call 014C9990
+    (sym("Row180C08PostAnchorsAnchor9"), "488905"),  # mov [0B3F3DC0], rax
+    (sym("Row180C08PostAnchorsAnchor10"), "e8df764bfd"),  # call 014CCAA0 (return 040153C1)
+    (sym("Row180C08PostAnchorsAnchor11"), "488905"),  # mov [0B3F3DC8], rax
+    (sym("Row180C08PostAnchorsAnchor12"), "e8b1bfcefd"),  # call 040152E0
 )
-BODY = (0x014CA270, 0x014CA635, "0f797780e543af52")  # sub_14CA270 (stock validation + pool pop)
+BODY = (sym("CreateRetailBufferViewDescriptor"), sym("PrimMiscBodiesSite28"), "0f797780e543af52")  # sub_14CA270 (stock validation + pool pop)
 
 
 def install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_bytes):
@@ -50,7 +51,7 @@ def install_row180_c08_post(scene_code, scene_code_rva, export_iat_rva, app_reta
 
     check(*CUT)
     # Prologue: stock, or the typed-grid/raw-view entry JMP (e9 rel32 + 3 nops) that replays it for unclaimed roots.
-    head = read_bytes(_pe(0x014CCAA0), 8)
+    head = read_bytes(_pe(sym("CreateRetailBufferSampledViewAlias")), 8)
     if head != bytes.fromhex("554889e541574156") and not (head[0] == 0xE9 and head[5:] == b"\x90\x90\x90"):
         raise ValueError("Unexpected 014CCAA0 prologue")
     for elf, raw in ANCHORS:

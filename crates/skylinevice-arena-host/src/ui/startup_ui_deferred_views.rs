@@ -13,8 +13,10 @@ use std::{
 const SHIFT: usize = 0x10000;
 const F08: u32 = 0x03E93650;
 const F18: u32 = 0x03E47B11;
-const F08_RETURN: usize = 0x03E934FC;
-const F18_RETURN: usize = 0x0532D2BD;
+static F08_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiDeferredViewsF08Return"));
+static F18_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiDeferredViewsF18Return"));
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Identity {
@@ -126,8 +128,8 @@ pub extern "sysv64" fn skylinevice_unlink_ui_deferred_view(
     return_word: usize,
 ) -> u32 {
     let (lane, continuation) = match entry_va {
-        F08 => (ViewLane::List08, F08_RETURN),
-        F18 => (ViewLane::List18, F18_RETURN),
+        F08 => (ViewLane::List08, (*F08_RETURN)),
+        F18 => (ViewLane::List18, (*F18_RETURN)),
         _ => return 2,
     };
     let Ok(id) = identity(image, lane, wrapper) else {
@@ -184,8 +186,8 @@ mod tests {
         let image = 0x800000;
         let wrapper = 0xf000;
         for (lane, site, ret) in [
-            (ViewLane::List08, F08, F08_RETURN),
-            (ViewLane::List18, F18, F18_RETURN),
+            (ViewLane::List08, F08, (*F08_RETURN)),
+            (ViewLane::List18, F18, (*F18_RETURN)),
         ] {
             let key = ViewKey {
                 owner: OwnerKey {
@@ -276,7 +278,7 @@ mod tests {
         .unwrap();
         let resident = resolve_native(ViewLane::List18, wrapper, 2, key).unwrap();
         assert_eq!(
-            skylinevice_unlink_ui_deferred_view(image, wrapper, 2, F18, image + SHIFT + F18_RETURN),
+            skylinevice_unlink_ui_deferred_view(image, wrapper, 2, F18, image + SHIFT + (*F18_RETURN)),
             1
         );
         assert!(weak.upgrade().is_some());

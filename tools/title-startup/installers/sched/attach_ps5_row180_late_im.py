@@ -17,19 +17,20 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_late_im_load", b"skylinevice_row180_late_im_guard")
-CELL, INTERN = 0x0BF1B100, 0x0252DC90
+CELL, INTERN = sym("RetailLateImRecipeEffect"), sym("InternRenderConfigurationAlternateEntry")
 # (site, destination register): `mov r8/rsi, [rip + CELL]`. Spill offsets from `_SAVE`:
 # [r11+0x18] = R8, [r11+0x28] = RSI.
 LOADS = (
-    (0x0252BCAA, "r8"), (0x025319AA, "rsi"), (0x02531A27, "r8"), (0x02531AD2, "rsi"),
-    (0x02531B78, "r8"), (0x02531C23, "rsi"), (0x02531CC5, "r8"),
+    (sym("LoadRetailLateImRecipeEffect"), "r8"), (sym("Row180LateImLoadsSite11"), "rsi"), (sym("Row180LateImLoadsSite12"), "r8"), (sym("Row180LateImLoadsSite13"), "rsi"),
+    (sym("Row180LateImLoadsSite14"), "r8"), (sym("Row180LateImLoadsSite15"), "rsi"), (sym("Row180LateImLoadsSite16"), "r8"),
 )
-CALLS = (0x0252BCF7, 0x02531A22, 0x02531ACD, 0x02531B73, 0x02531C18, 0x02531CC0, 0x02531D63)
+CALLS = (sym("ConsumeRetailStartupImSelectorRecipeDescriptor"), sym("Row180LateImCallsSite4"), sym("Row180LateImCallsSite5"), sym("Row180LateImCallsSite6"), sym("Row180LateImCallsSite7"), sym("Row180LateImCallsSite8"), sym("Row180LateImCallsSite9"))
 _LOAD = {"r8": ("4c8b05", "18"), "rsi": ("488b35", "28")}
 
 

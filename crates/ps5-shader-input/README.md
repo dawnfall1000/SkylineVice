@@ -54,8 +54,8 @@ Run from the repository root.
 
 ```powershell
 cargo test --locked --manifest-path crates/ps5-shader-input/Cargo.toml
-cargo run --locked --manifest-path crates/ps5-shader-input/Cargo.toml -- G:/GTAVIPS5 clear-to-pixel
-cargo run --locked --manifest-path crates/ps5-shader-input/Cargo.toml -- G:/GTAVIPS5
+cargo run --locked --manifest-path crates/ps5-shader-input/Cargo.toml -- $SKYLINEVICE_DUMP clear-to-pixel
+cargo run --locked --manifest-path crates/ps5-shader-input/Cargo.toml -- $SKYLINEVICE_DUMP
 ```
 
-The CLI defaults to `collect-triangles` when the program argument is omitted. On `G:/GTAVIPS5` it reports clear-to-pixel as compute target 14, 480 bytes, `8 × 8 × 1`, Wave64 and CollectTriangles as compute target 14, 5,776 bytes, `1024 × 1 × 1`, Wave64. Synthetic tests cover valid inputs, wrong stages, truncations, invalid extents or array pointers, and structurally valid header or payload changes.
+The CLI defaults to `collect-triangles` when the program argument is omitted. On `$SKYLINEVICE_DUMP` it reports clear-to-pixel as compute target 14, 480 bytes, `8 × 8 × 1`, Wave64 and CollectTriangles as compute target 14, 5,776 bytes, `1024 × 1 × 1`, Wave64. Synthetic tests cover valid inputs, wrong stages, truncations, invalid extents or array pointers, and structurally valid header or payload changes.

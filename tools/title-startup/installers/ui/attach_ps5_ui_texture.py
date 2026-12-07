@@ -28,6 +28,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORT_MAP = b"skylinevice_ui_texture_map"
@@ -36,34 +37,34 @@ EXPORT_RETIRE = b"skylinevice_ui_texture_retire"
 EXPORT_ABORT = b"skylinevice_ui_texture_abort_map"
 EXPORT_RAW = b"skylinevice_ui_texture_raw_update"
 EXPORTS = (EXPORT_MAP, EXPORT_UNMAP, EXPORT_RETIRE, EXPORT_ABORT, EXPORT_RAW)
-RAW_SITE = 0x01A1BE06
+RAW_SITE = sym("UpdateScaleformTextureFromCpuImageData")
 RAW_BYTES = "ff90b8000000"
 RAW_ANCHORS = (
-    (0x01A1B7D6, "4d8b7e50498d47184939c5"),       # mapped data vs separate ImageData
-    (0x01A1BDFD, "498b064c89f74c89ee"),           # RAX vtable, RDI shell, RSI ImageData
-    (0x01A1BE0C, "488b1d95e19c084c8d75b0e9fff9ffff"),  # rejoin original cleanup
-    (0x08CF9929, "e8721c1e00"),                   # resolve plane + mip
-    (0x08CF9A74, "e8870e57f7"),                   # first raw console copy
+    (sym("UiTextureRawAnchorsAnchor5"), "4d8b7e50498d47184939c5"),       # mapped data vs separate ImageData
+    (sym("UiTextureRawAnchorsAnchor6"), "498b064c89f74c89ee"),           # RAX vtable, RDI shell, RSI ImageData
+    (sym("UiTextureRawAnchorsAnchor7"), "488b1d95e19c084c8d75b0e9fff9ffff"),  # rejoin original cleanup
+    (sym("UiTextureRawAnchorsAnchor8"), "e8721c1e00"),                   # resolve plane + mip
+    (sym("UiTextureRawAnchorsAnchor9"), "e8870e57f7"),                   # first raw console copy
 )
-ABORT_SITE = 0x01A1C7DB
+ABORT_SITE = sym("AbortUnpublishedScaleformPlaneMap")
 ABORT_BYTES = "31c0488b0a"
 
-MAP_SITE = 0x01A1C5B2
+MAP_SITE = sym("MapScaleformNativeWritePlane")
 MAP_BYTES = "e8790c92ff"  # call 0133D230 (rel32 -0x6DF387)
-MAP_TARGET = 0x0133D230
+MAP_TARGET = sym("UiTextureMapTarget")
 # (site, window, export key, role)
 ENTRIES = (
-    (0x0050A590, "554889e55350", "unmap", "map-context unmap (push rbp; mov rbp,rsp; push rbx; push rax)"),
-    (0x01A1A0F0, "554889e54157", "retire", "Scaleform plane release (push rbp; mov rbp,rsp; push r15)"),
+    (sym("FinishScaleformPlaneWrite"), "554889e55350", "unmap", "map-context unmap (push rbp; mov rbp,rsp; push rbx; push rax)"),
+    (sym("UiTextureRetire"), "554889e54157", "retire", "Scaleform plane release (push rbp; mov rbp,rsp; push r15)"),
 )
 WINDOWS = ((MAP_SITE, MAP_BYTES), (ABORT_SITE, ABORT_BYTES), (RAW_SITE, RAW_BYTES)) + tuple((e, w) for e, w, _, _ in ENTRIES)
 # The native mapper uses stock loop live-ins that the overwritten call does
 # not carry. Pin their definitions independently of the actual patch window.
 _MAP_ANCHORS = (
-    (0x01A1C505, "894d884c89458048898568ffffff"),  # ECX total (u32), qword copy at -0x98
-    (0x01A1C573, "4c8bad68ffffff488d45b0c5f97f8540ffffff"),
-    (0x01A1C6E9, "49ffcd"),                        # R13 iteration countdown
-    (0x01A1C4BE, "44894d8c"),                      # requested base mip
+    (sym("UiTextureMapAnchorsAnchor12"), "894d884c89458048898568ffffff"),  # ECX total (u32), qword copy at -0x98
+    (sym("UiTextureMapAnchorsAnchor13"), "4c8bad68ffffff488d45b0c5f97f8540ffffff"),
+    (sym("UiTextureMapAnchorsAnchor14"), "49ffcd"),                        # R13 iteration countdown
+    (sym("UiTextureMapAnchorsAnchor15"), "44894d8c"),                      # requested base mip
 )
 
 

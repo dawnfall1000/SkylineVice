@@ -7,7 +7,8 @@ use std::{
 use sv_quality::{live::Request, overlay::Overlay};
 
 const APP_HOLDER: usize = 0x0e77_f510;
-const APP_VTABLE: usize = 0x0a3e_8378;
+static APP_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("QualityLiveVtable"));
 const ENGINE_TICK: usize = 0x0176_19b0;
 const COPY_SETTINGS: usize = 0x03f8_3070;
 const TRINITY: usize = 0x0e0f_7650;
@@ -126,7 +127,7 @@ unsafe fn owner_matches(image: *const u8, app: *const u8) -> bool {
     if holder.is_null() || unsafe { holder.add(8).cast::<*const u8>().read_unaligned() } != app {
         return false;
     }
-    let vtable = image.wrapping_add(APP_VTABLE);
+    let vtable = image.wrapping_add((*APP_VTABLE));
     unsafe {
         app.cast::<*const u8>().read_unaligned() == vtable
             && vtable.add(0x20).cast::<*const u8>().read_unaligned() == image.add(ENGINE_TICK)

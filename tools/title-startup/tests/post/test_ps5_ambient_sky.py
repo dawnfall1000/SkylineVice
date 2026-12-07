@@ -5,7 +5,7 @@ Usage: py -3.12 tools/title-startup/tests/post/test_ps5_ambient_sky.py --scratch
 There is no installer for this module: the lowering is called by `record_arm`, so nothing in the
 retail image is patched. The preflight only proves that the stock scheduler-arm facts the lowering
 replaces (`02D75D6F..02D75E1F`) are intact in the ELF and both staged PEs. The Rust tests read the
-local dump (G:/GTAVIPS5/shaders.rpf, or SKYLINEVICE_SHADERS_RPF); no title bytes are stored.
+local dump ($SKYLINEVICE_DUMP/shaders.rpf, or SKYLINEVICE_SHADERS_RPF); no title bytes are stored.
 """
 
 from pathlib import Path as _SV_Path

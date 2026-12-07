@@ -32,7 +32,8 @@ use anyhow::{Result, ensure};
 use crate::startup_scene_registry::REGULAR_TARGETS;
 
 /// `0A0E9C80`: vtable of the 0x28-byte owner shell (written at `05307BA1`).
-const OWNER_VTABLE: usize = 0x0A0E_9C80;
+static OWNER_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RegularOwnerRetireOwnerVtable"));
 /// The stock release stamp written immediately before `039CED00`.
 const RELEASE_STAMP: u32 = 0x8000_0000;
 const PE: usize = 0x1_0000;
@@ -54,7 +55,7 @@ const REFUSE: u32 = 2;
 unsafe fn retire_regular_owner(image: *const u8, owner: usize) -> Result<bool> {
     ensure!(!image.is_null() && owner != 0, "missing title image or regular owner");
     let word = |offset: usize| unsafe { (owner as *const u8).add(offset).cast::<usize>().read_unaligned() };
-    if word(0) != image.addr() + PE + OWNER_VTABLE {
+    if word(0) != image.addr() + PE + (*OWNER_VTABLE) {
         return Ok(false);
     }
     let stamp = unsafe { (owner as *const u8).add(0x20).cast::<u32>().read_unaligned() };

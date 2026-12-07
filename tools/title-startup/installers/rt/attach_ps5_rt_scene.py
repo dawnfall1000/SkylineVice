@@ -3,20 +3,21 @@
 A matching instruction window proves the build, not the recovered guest ABI.
 Do not replace either console vtable call: it already consumes prepared state.
 """
+from installers.symbols import sym
 
 VA_TO_RVA = 0x10000
 # ELF VAs. The scratch owner already owns the last three windows in the staged PE.
 STOCK = {
-    0x03235DA5: "e8d6e61b034883c410",
-    0x0323677C: "e8ffdc1b034883c410",
-    0x063F4480: "554889e54157415641554154534883e4e0",
-    0x064060F0: "554889e54157415641554154534883e4e0",
-    0x01366FC0: "554889e54157415641554154534881ec98000000",
-    0x063F02D2: "48833d06a79d0500",
-    0x063F5859: "4c8b0d80519d05",
-    0x063F589E: "4c8b0d3b519d05",
+    sym("RtSceneHooksEntriesSite42"): "e8d6e61b034883c410",
+    sym("RtSceneHooksEntriesSite43"): "e8ffdc1b034883c410",
+    sym("RtSceneHooksEntriesSite3"): "554889e54157415641554154534883e4e0",
+    sym("BvhStreamStockSite1"): "554889e54157415641554154534883e4e0",
+    sym("BvhStreamStockSite2"): "554889e54157415641554154534881ec98000000",
+    sym("Row180GpuScratchProducer"): "48833d06a79d0500",
+    sym("Row180GpuScratchWindowsAnchor11"): "4c8b0d80519d05",
+    sym("Row180GpuScratchWindowsAnchor12"): "4c8b0d3b519d05",
 }
-SCRATCH_OWNER = frozenset((0x063F02D2, 0x063F5859, 0x063F589E))
+SCRATCH_OWNER = frozenset((sym("Row180GpuScratchProducer"), sym("Row180GpuScratchWindowsAnchor11"), sym("Row180GpuScratchWindowsAnchor12")))
 
 
 def preflight(read, *, staged=False):

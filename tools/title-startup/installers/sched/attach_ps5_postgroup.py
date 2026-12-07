@@ -18,27 +18,28 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORT = b"skylinevice_postgroup_video_pair"
 BUFFER = b"skylinevice_postgroup_video_buffer"
 RESET = b"skylinevice_postgroup_video_reset"
 EXPORTS = (EXPORT, BUFFER, RESET)
-ALLOC_SITE, ALLOC_WINDOW = 0x08D54818, "488b0fff11"  # mov rcx,[rdi]; call [rcx]
-FREE_SITE, FREE_WINDOW = 0x08D54840, "4885f6740d"  # test rsi,rsi; je 08D54852
-RESET_SITE, RESET_WINDOW = 0x08D55136, "488d3d5363a605"  # lea rdi,[retail lock]
+ALLOC_SITE, ALLOC_WINDOW = sym("PostgroupAnchor3"), "488b0fff11"  # mov rcx,[rdi]; call [rcx]
+FREE_SITE, FREE_WINDOW = sym("PostgroupAnchor4"), "4885f6740d"  # test rsi,rsi; je 08D54852
+RESET_SITE, RESET_WINDOW = sym("PostgroupAnchor5"), "488d3d5363a605"  # lea rdi,[retail lock]
 CUTS = ((ALLOC_SITE, ALLOC_WINDOW), (FREE_SITE, FREE_WINDOW), (RESET_SITE, RESET_WINDOW))
-SITE = 0x08D5694E
+SITE = sym("PostgroupSite")
 WINDOW = "8b35c84ba605"  # mov esi,[rip+...] (0E7BB51C)
-RESUME = 0x08D5658C  # timestamp publication, AvPlayer state, canary and epilogue
+RESUME = sym("PostgroupResume")  # timestamp publication, AvPlayer state, canary and epilogue
 ANCHORS = (
-    (0x08D5658C, "488b8560ffff"),
-    (0x08D56A84, "e84752e7f8"),
-    (0x08D56AEC, "e8df51e7f8"),
+    (sym("PostgroupResume"), "488b8560ffff"),
+    (sym("PostgroupAnchorsAnchor7"), "e84752e7f8"),
+    (sym("PostgroupAnchorsAnchor8"), "e8df51e7f8"),
 )
 
 
-def build_thunk(base, iat, *, site=_pe(SITE), resume=_pe(RESUME), parity=_pe(0x0E7BB590)):
+def build_thunk(base, iat, *, site=_pe(SITE), resume=_pe(RESUME), parity=_pe(sym("PostgroupBuildThunkGlobal9"))):
     t = _Thunk(base, site, WINDOW, {"pair": iat})
     # RDI=image, RSI=the live unmodified pixel pointer in RAX.
     t.emit("4889c6")

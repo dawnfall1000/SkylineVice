@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -38,7 +39,7 @@ _MASK_RANGE_SYMBOLS = {
     "mask_range": b"skylinevice_tiled_mask_range",
 }
 MASK_RANGE_EXPORTS = tuple(_MASK_RANGE_SYMBOLS.values())
-MASK_FENCE_SITE = 0x062F8972
+MASK_FENCE_SITE = sym("PrepareRetailDeferredTiledRuntimeAliases")
 
 # Check the complete publication before the bounds installer replaces
 # 062F89AD..89B7. In particular RAX is still AB00 at 062F89D4.
@@ -52,29 +53,29 @@ _MASK_PUBLICATION = (
 # and checked stock window (including fallback branches and scalar reloads).
 # 0x85 / mode 1: prefix and post-portal; 0x83 / mode 0: post-proxies.
 _MASK_RANGES = (
-    (0x062F89D4, 7, "r13", 0x062F8A15,
+    (sym("DeferredTiledCpuMaskRangesSite11"), 7, "r13", sym("DeferredTiledCpuMaskRangesSite12"),
      "488b50084885d274380fb74a12ffc9663b0d66324c0873290fb748168b70124c89ef"
      "41b88500000041c685242101000148c1e1204809f1be01000000e87b6ef4f9"),
-    (0x062F8A15, 8, "r13", 0x062F8A5E,
+    (sym("DeferredTiledCpuMaskRangesSite12"), 8, "r13", sym("DeferredTiledBoundsFirstRange"),
      "488b4320488b50084885d2743c0fb74212ffc8663b0521324c08732d488b4b204c89ef"
      "be0100000041b8850000008b41120fb7491641c685242101000148c1e1204809c1e8326ef4f9"),
-    (0x062F8AA6, 7, "r13", 0x062F8AEE,
+    (sym("DeferredTiledBoundsFirstRangeRejoin"), 7, "r13", sym("DeferredTiledCpuMaskRangesSite16"),
      "488b8300010000488b50084885d274380fb74a12ffc9663b0d8d314c0873290fb748168b7012"
      "4c89ef41b88500000041c685242101000148c1e1204809f1be01000000e8a26df4f9"),
-    (0x062F94C6, 7, "r15", 0x062F950A,
+    (sym("DeferredTiledCpuLaserRangesSite35"), 7, "r15", sym("DeferredTiledCpuMaskRangesSite18"),
      "488b8310010000488b50084885d2743e0fb74212ffc8663b056d274c08732f48b9ffffffffffff0000"
      "4c89ffbe0100000041b88500000041c6872421010001e88663f4f9488b0b488dbb40320000"),
-    (0x062F9514, 8, "r15", 0x062F9555,
+    (sym("DeferredTiledCpuMaskRangesSite19"), 8, "r15", sym("DeferredTiledCpuMaskRangesSite20"),
      "488b4320488b50084885d2743e0fb74212ffc8663b0522274c08732f48b9ffffffffffff0000"
      "4c89ffbe0100000041b88500000041c6872421010001e83b63f4f9488b0b488dbb40320000"),
-    (0x062F955F, 7, "r15", 0x062F95A3,
+    (sym("DeferredTiledCpuMaskRangesSite21"), 7, "r15", sym("DeferredTiledCpuMaskRangesSite22"),
      "488b8300010000488b50084885d2743e0fb74212ffc8663b05d4264c08732f48b9ffffffffffff0000"
      "4c89ffbe0100000041b88500000041c6872421010001e8ed62f4f9488b0b488dbb40320000"),
-    (0x062FA435, 7, "r13", 0x062FA4AE,
+    (sym("DeferredTiledCpuMaskRangesSite23"), 7, "r13", sym("DeferredTiledCpuMaskRangesSite24"),
      "488b8b100100000fb7050d184c08488b51080fb77a100fb7721281e7801f0000ffce6681ff8009"
      "751f49befff00200700000006639c673488b41120fb7491648c1e1204809c1eb1949befff0020070000000"
      "6639c6732948b9ffffffffffff00004c89ef41b88300000031f641c6852421010001e8e253f4f90fb7059b174c08"),
-    (0x062FA4B5, 7, "r13", 0x062FA513,
+    (sym("DeferredTiledCpuMaskRangesSite25"), 7, "r13", sym("DeferredTiledCpuMaskRangesSite26"),
      "488b8b00010000488b51080fb77a100fb7721281e7801f0000ffce6681ff800975156639c6733e"
      "8b41120fb7491648c1e1204809c1eb0f6639c6732948b9ffffffffffff00004c89ef41b88300000031f6"
      "41c6852421010001e87d53f4f90fb70536174c08"),
@@ -117,7 +118,7 @@ def install_tiled_mask_ranges(scene_code, scene_code_rva, export_iat_rva,
         thunk.rel("0f87", "reject")
         thunk.rel("0f82", "stock")
         thunk.restore()
-        if site == 0x062FA435:
+        if site == sym("DeferredTiledCpuMaskRangesSite23"):
             # Both stock type arms seed R14, live in the cluster pass.
             thunk.emit("49befff0020070000000")
         # Post-portal/late paths execute the original post-call scalar reloads.
@@ -138,31 +139,31 @@ _LASER_SYMBOLS = {
     "laser_range": b"skylinevice_tiled_laser_alias_range",
 }
 LASER_EXPORTS = tuple(_LASER_SYMBOLS.values())
-LASER_FALLBACK_SITE = 0x062FB8A3
+LASER_FALLBACK_SITE = sym("SelectRetailDeferredTiledLaserFallback")
 # Site, stock instruction, native rejoin (after the shared suffix's dispatch
 # and budget flush; the fallback tails zero R15 so sub_11F3D80 is skipped).
-_LASER = (0x062FB8A3, "488b05de410f05", 0x062F8E37)
+_LASER = (sym("SelectRetailDeferredTiledLaserFallback"), "488b05de410f05", sym("DeferredTiledCpuLaserAnchorsAnchor31"))
 _LASER_ANCHORS = (
     # Both fallback tails: R13=[job+8], R12=[job+10], R15D=0.
-    (0x062FB9F4, "4c8b6b084c8b63104531ff49894d10e929d3ffff"),
-    (0x062FBA08, "4c8b6b084c8b63104531ffe922d3ffff"),
-    (0x062F8DCA, "41c6852421010001"),  # ctx+12124 work mark
-    (0x062F8DE5, "e8967d62fa"),  # RecordScheduledItemComputeDispatch
-    (0x062F8E37, "49befff00200700000004584ff740f"),  # rejoin, R15B gate
+    (sym("DeferredTiledCpuLaserAnchorsAnchor27"), "4c8b6b084c8b63104531ff49894d10e929d3ffff"),
+    (sym("DeferredTiledCpuLaserAnchorsAnchor28"), "4c8b6b084c8b63104531ffe922d3ffff"),
+    (sym("DeferredTiledCpuLaserAnchorsAnchor29"), "41c6852421010001"),  # ctx+12124 work mark
+    (sym("DeferredTiledCpuLaserAnchorsAnchor30"), "e8967d62fa"),  # RecordScheduledItemComputeDispatch
+    (sym("DeferredTiledCpuLaserAnchorsAnchor31"), "49befff00200700000004584ff740f"),  # rejoin, R15B gate
 )
 # Site, patch width, ctx register, native rejoin, checked stock window.
 _LASER_RANGES = (
-    (0x062F8B36, 5, "r13", 0x062F8B7C,
+    (sym("DeferredTiledCpuLaserRangesSite32"), 5, "r13", sym("DeferredTiledCpuLaserRangesSite33"),
      "498b5424084885d2743c0fb74212ffc8663b0503314c08732d410fb74c2416418b442412"
      "4c89efbe0100000041b88500000041c685242101000148c1e1204809c1e8146df4f9"),
-    (0x062F944C, 5, "r15", 0x062F94C6,
+    (sym("DeferredTiledCpuLaserRangesSite34"), 5, "r15", sym("DeferredTiledCpuLaserRangesSite35"),
      "498b5424084c633594db3b080fb70df1274c080fb772100fb7421281e6801f0000ffc8"
      "6681fe8009751c6639c8488b0b7348410fb74c2416418b44241248c1e1204809c1eb12"
      "6639c8488b0b732c48b9ffffffffffff00004c89ff41b88300000031f641c6872421010001"
      "e8d463f4f9488b0b488dbb40320000"),
 )
 # 062F9451: movsxd r14, dword [0E6B6FEC], live after 062F94C6 (062F96B8).
-_PORTAL_INDEX = 0x0E6B6FEC
+_PORTAL_INDEX = sym("DeferredTiledCpuPortalIndex")
 
 
 def install_tiled_laser_fallback(scene_code, scene_code_rva, export_iat_rva,
@@ -213,7 +214,7 @@ def install_tiled_laser_fallback(scene_code, scene_code_rva, export_iat_rva,
         thunk.rel("0f87", "reject")
         thunk.rel("0f82", "stock")
         thunk.restore()
-        if elf == 0x062F944C:
+        if elf == sym("DeferredTiledCpuLaserRangesSite34"):
             # Both stock arms reach 062F94C6 with RCX=[job] and R14 loaded.
             thunk.emit("488b0b")
             thunk.rel("4c6335", _pe(_PORTAL_INDEX))
@@ -229,52 +230,52 @@ def install_tiled_laser_fallback(scene_code, scene_code_rva, export_iat_rva,
 
 
 _FIXED_CALLS = (
-    (0x0394C25B, "e810825eff"),
-    (0x0394C2A1, "e8ba945eff"),
-    (0x0394C2D1, "e88a945eff"),
-    (0x0394C326, "e845815eff"),
-    (0x0394C366, "e8f5935eff"),
-    (0x0394C3A9, "e80211a1fd"),
+    (sym("DeferredTiledCpuFixedCallsAnchor36"), "e810825eff"),
+    (sym("DeferredTiledCpuFixedCallsAnchor37"), "e8ba945eff"),
+    (sym("DeferredTiledCpuFixedCallsAnchor38"), "e88a945eff"),
+    (sym("DeferredTiledCpuFixedCallsAnchor39"), "e845815eff"),
+    (sym("DeferredTiledCpuFixedCallsAnchor40"), "e8f5935eff"),
+    (sym("DeferredTiledCpuFixedCallsAnchor41"), "e80211a1fd"),
 )
 
 # Direct shader table selections and PSO binds in the admitted render paths.
 # 062FA06D only borrows the address of the original CPU field.
 _BINDINGS = (
-    (0x02E3A7B5, "4c8b0dcc525b08"),
-    (0x0315E59A, "488b1de7142908"),
-    (0x0315F0B7, "488b1dca092908"),
-    (0x0315F0DF, "488b1da2092908"),
-    (0x0315FC28, "488b0559fe2808"),
-    (0x0315FEFD, "488b0584fb2808"),
-    (0x036A1745, "488b053ce3d407"),
-    (0x062F8BD6, "488b05ab6e0f05"),
-    (0x062F9B83, "488b05fe5e0f05"),
-    (0x062FA67D, "488b0504540f05"),
-    (0x062FA9A4, "488b05dd500f05"),
-    (0x062FB8A3, "488b05de410f05"),
-    (0x062FCF77, "488d0de22c0f05"),
-    (0x063355AA, "4c8b15d7a40b05"),
+    (sym("DeferredTiledCpuBindingsAnchor42"), "4c8b0dcc525b08"),
+    (sym("DeferredTiledCpuBindingsAnchor43"), "488b1de7142908"),
+    (sym("DeferredTiledCpuBindingsAnchor44"), "488b1dca092908"),
+    (sym("DeferredTiledCpuBindingsAnchor45"), "488b1da2092908"),
+    (sym("DeferredTiledCpuBindingsAnchor46"), "488b0559fe2808"),
+    (sym("DeferredTiledCpuBindingsAnchor47"), "488b0584fb2808"),
+    (sym("DeferredTiledCpuBindingsAnchor48"), "488b053ce3d407"),
+    (sym("SelectRetailDeferredTiledLaserRayPass"), "488b05ab6e0f05"),
+    (sym("SelectRetailTiledResetShadowMaskScreenBounds"), "488b05fe5e0f05"),
+    (sym("SelectRetailTiledDerivedLightClusters"), "488b0504540f05"),
+    (sym("SelectRetailTiledShadowMaskVTableOffsets"), "488b05dd500f05"),
+    (sym("SelectRetailDeferredTiledLaserFallback"), "488b05de410f05"),
+    (sym("DeferredTiledCpuBindingsAnchor54"), "488d0de22c0f05"),
+    (sym("DeferredTiledCpuBindingsAnchor55"), "4c8b15d7a40b05"),
 )
 
 # CS 5-277 tile mask reset: native owner, rejoin after the legacy dispatch
 # and its budget flush (062F9083 call, 062F90A9/90CF flush branches).
-_MASKS = (0x062F8E55, "488b052c6c0f05", 0x062F90D5)
+_MASKS = (sym("SelectRetailTiledResetTilesMask"), "488b052c6c0f05", sym("DeferredTiledCpuAnchorsAnchor57"))
 # Portal PSO select (062F91B4..91DD) before the engine's draw decision.
-_PORTAL = (0x062F91B4, "488b35a56a0f05", 0x062F91E2)
+_PORTAL = (sym("SelectRetailDeferredTiledPortalPso"), "488b35a56a0f05", sym("DeferredTiledCpuAnchorsAnchor60"))
 # Selected portal draw block: sole entry 062FAD51 (from 062F9324 only). The
 # PE converter already routes that fs:[0] load through a TLS stub that
 # jumps back to 062FAD5A, so cut at that instruction.
-_PORTAL_DRAW = (0x062FAD5A, "c46279181dbd109803")
+_PORTAL_DRAW = (sym("DeferredTiledCpuPortalDrawAnchor10"), "c46279181dbd109803")
 _ANCHORS = (
-    (0x062F9083, "e8f87a62fa"),  # tile mask dispatch
-    (0x062F90D5, "48833de30b0f0400"),  # rejoin: reloads R13/R12/R14/R15
-    (0x062F91C2, "e81958effa"),  # 011EE9E0 portal PSO bind
-    (0x062F91DD, "e8ae4eeefa"),  # 011DE090 technique variation 8
-    (0x062F91E2, "488b05672dc105"),  # rejoin: vertex declaration state
-    (0x062F92EC, "486305f9dc3b08488d0df9c3bd05803c080074"),  # portal flag
-    (0x062F9300, "833b00"),  # light count
-    (0x062F9324, "0f84271a0000"),  # -> 062FAD51 portal draw
-    (0x062FB543, "e9e2ddffff"),  # portal block -> 062F932A
+    (sym("DeferredTiledCpuAnchorsAnchor56"), "e8f87a62fa"),  # tile mask dispatch
+    (sym("DeferredTiledCpuAnchorsAnchor57"), "48833de30b0f0400"),  # rejoin: reloads R13/R12/R14/R15
+    (sym("DeferredTiledCpuAnchorsAnchor58"), "e81958effa"),  # 011EE9E0 portal PSO bind
+    (sym("DeferredTiledCpuAnchorsAnchor59"), "e8ae4eeefa"),  # 011DE090 technique variation 8
+    (sym("DeferredTiledCpuAnchorsAnchor60"), "488b05672dc105"),  # rejoin: vertex declaration state
+    (sym("DeferredTiledCpuAnchorsAnchor61"), "486305f9dc3b08488d0df9c3bd05803c080074"),  # portal flag
+    (sym("DeferredTiledCpuAnchorsAnchor62"), "833b00"),  # light count
+    (sym("DeferredTiledCpuAnchorsAnchor63"), "0f84271a0000"),  # -> 062FAD51 portal draw
+    (sym("DeferredTiledCpuAnchorsAnchor64"), "e9e2ddffff"),  # portal block -> 062F932A
 
 )
 
@@ -316,11 +317,11 @@ def install_deferred_tiled_cpu(scene_code, scene_code_rva, export_iat_rva, app_r
 
     # Capture the stock results, then replay JBE with its original flags.
     # The array and graph reserve calls remain separate and unmodified.
-    install(0x0394C482, "0f86ca010000", "publish", replay=(2, 6))
+    install(sym("DeferredTiledCpuDeferredTiledCpuAnchor65"), "0f86ca010000", "publish", replay=(2, 6))
 
     # Native mounted effect never publishes a fake stock pass table.
     # Keep the 0252A780 prologue, stack canary and teardown.
-    install(0x0252A7AC, "488b15d552ec08", "recipes", rejoin=0x0252A9FB)
+    install(sym("DeferredTiledCpuDeferredTiledCpuAnchor66"), "488b15d552ec08", "recipes", rejoin=sym("DeferredTiledCpuDeferredTiledCpuSite70"))
 
     for site, stock in _BINDINGS:
         if site in exclude:
@@ -339,4 +340,4 @@ def install_deferred_tiled_cpu(scene_code, scene_code_rva, export_iat_rva, app_r
 
     # The original renderer shutdown precedes release of the older deferred
     # recipe owner and its resource tables.
-    install(0x064DCEE0, "488b3df1bf1005", "retire")
+    install(sym("DeferredTiledCpuDeferredTiledCpuAnchor67"), "488b3df1bf1005", "retire")

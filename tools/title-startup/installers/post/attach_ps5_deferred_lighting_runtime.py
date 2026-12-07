@@ -18,6 +18,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _move
@@ -30,10 +31,10 @@ EXPORTS = (_STATUS, _MIPGEN)
 # child; the native child leaves the field null, so a null rdi is "owned by the host child"
 # (stock would fault at [rdi+8] in 01987B4A / 08540930). Status 0 replays the stock call,
 # 1 skips it (chain recorded natively), else a focused UD2.
-GENERATE_MIPS = 0x01987B40
+GENERATE_MIPS = sym("GenerateTextureMips_ImCompute")
 _MIP_CALLS = (
-    (0x01985A41, 0x7FE8),  # format 0x1c RGBA8 512^2, 6 mips
-    (0x01986435, 0x8028),  # format 0x31 R8G8 1024^2, 6 mips
+    (sym("DeferredLightingRuntimeMipCallsSite2"), 0x7FE8),  # format 0x1c RGBA8 512^2, 6 mips
+    (sym("DeferredLightingRuntimeMipCallsSite3"), 0x8028),  # format 0x31 R8G8 1024^2, 6 mips
 )
 
 # ELF VA, original complete instruction, verified child register before it.
@@ -41,12 +42,12 @@ _MIP_CALLS = (
 # 019850C7. The three other paths load [global D7000F0's value+0x90]
 # into rdx (0093FBD1), rcx (0633BB87), and rax (06F6855A).
 _GUARDS = (
-    (0x01985672, "498b87e87f0000", "r15"),  # +7FE8, conditional first pass
-    (0x01985AA3, "498b8728800000", "r15"),  # +8028, including 01985A4C bypass
-    (0x01986165, "498b9f30800000", "r15"),  # +8030, conditional third pass
-    (0x0093FBD8, "488b82e87f0000", "rdx"),  # first of three sampled loads
-    (0x0633BB8E, "488b91e87f0000", "rcx"),  # first of two sampled loads
-    (0x06F68569, "488b80e87f0000", "rax"),  # before [rax+8], flags live
+    (sym("DeferredLightingRuntimeGuardsAnchor4"), "498b87e87f0000", "r15"),  # +7FE8, conditional first pass
+    (sym("DeferredLightingRuntimeGuardsAnchor5"), "498b8728800000", "r15"),  # +8028, including 01985A4C bypass
+    (sym("DeferredLightingRuntimeGuardsAnchor6"), "498b9f30800000", "r15"),  # +8030, conditional third pass
+    (sym("DeferredLightingRuntimeGuardsAnchor7"), "488b82e87f0000", "rdx"),  # first of three sampled loads
+    (sym("DeferredLightingRuntimeGuardsAnchor8"), "488b91e87f0000", "rcx"),  # first of two sampled loads
+    (sym("DeferredLightingRuntimeGuardsAnchor9"), "488b80e87f0000", "rax"),  # before [rax+8], flags live
 )
 
 # Other recovered consumers stay unpatched. Each guard above tests ownership

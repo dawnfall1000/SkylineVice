@@ -35,6 +35,7 @@ Three cuts in ``02846300`` (the water readback owner; ring = ``[owner+220740h]``
    always answers 1, so non-native rings keep the stock behaviour.
 """
 
+from installers.symbols import sym
 from installers.prim.attach_ps5_prim_keyedtarget import entry_thunk
 from installers.prim.attach_ps5_txd_views import _SAVE
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -45,57 +46,57 @@ PRODUCER_EXPORTS = (
     b"skylinevice_water_readback_bind",
 )
 EXPORTS = RECEIPT_EXPORTS + PRODUCER_EXPORTS
-SITE = 0x028465B4
+SITE = sym("WaterReadbackSite")
 ORIGINAL = "e89764affe84c07443"
-SELECT = 0x0133CA50
-COPY = 0x028465BD
-NOT_READY = 0x02846600
+SELECT = sym("LockRetailDynamicRingSlotForCpu")
+COPY = sym("WaterReadbackCopy")
+NOT_READY = sym("WaterReadbackNotReady")
 CHECKS = (
-    (0x028465AA, "4d8bae400722004c89ef"),  # r13 = [r14+220740h] (ring) ; rdi = r13
-    (0x028465BD, "498b4500498dbe40032200ba00040000"),  # mov rax,[r13] ; lea rdi,[r14+220340h] ; mov edx,400h
-    (0x028465E7, "488bb5d0feffffe84d127206"),  # rsi = [rbp-130h] (out+0) ; call 08F67840 (memcpy)
-    (0x02846600, "488b9dc0feffff"),  # not-ready join
-    (0x0133CC7B, "895f4c"),  # 0133CA50 stores the chosen cursor [ring+4Ch]
+    (sym("WaterReadbackChecksAnchor6"), "4d8bae400722004c89ef"),  # r13 = [r14+220740h] (ring) ; rdi = r13
+    (sym("WaterReadbackCopy"), "498b4500498dbe40032200ba00040000"),  # mov rax,[r13] ; lea rdi,[r14+220340h] ; mov edx,400h
+    (sym("WaterReadbackChecksAnchor8"), "488bb5d0feffffe84d127206"),  # rsi = [rbp-130h] (out+0) ; call 08F67840 (memcpy)
+    (sym("WaterReadbackNotReady"), "488b9dc0feffff"),  # not-ready join
+    (sym("WaterReadbackChecksAnchor10"), "895f4c"),  # 0133CA50 stores the chosen cursor [ring+4Ch]
     # 0133CD12..18 (rax = [ring+8*slot] ; rdi = out) is the G2 inline cut (attach_ps5_row180_ph_g2,
     # installed earlier; it replays those bytes for shells it does not own), so only the
     # unpatched store after it is checked here.
-    (0x0133CD19, "48894630"),  # [out+30h] = rax (selected record)
-    (0x0133CD36, "e9f5040000"),  # success tail: jmp 0133D230
-    (0x0133D252, "4c8b6f30410fb7450c"),  # 0133D230: r13 = [out+30h] (root) ; movzx eax,[r13+0Ch]
-    (0x0133D28C, "498b4518"),  # plain tag path: rax = [root+18h] -> [out]
+    (sym("WaterReadbackChecksAnchor11"), "48894630"),  # [out+30h] = rax (selected record)
+    (sym("Row181GridReadbackChecksAnchor6"), "e9f5040000"),  # success tail: jmp 0133D230
+    (sym("Row181GridReadbackChecksAnchor7"), "4c8b6f30410fb7450c"),  # 0133D230: r13 = [out+30h] (root) ; movzx eax,[r13+0Ch]
+    (sym("WaterReadbackChecksAnchor14"), "498b4518"),  # plain tag path: rax = [root+18h] -> [out]
 )
 
-PRODUCER = 0x02846300
+PRODUCER = sym("CopyRetailWaterReadbackTripleToOwner")
 PROLOGUE = "554889e541574156"  # push rbp; mov rbp,rsp; push r15; push r14 (position independent)
 # (call site, original call, preceding semantic-word load ELF, its bytes)
 BIND_SITES = (
-    (0x02846510, "ff90b8000000", 0x02846470, "0fb73595119308"),
-    (0x02846573, "ff90b8000000", 0x02846523, "0fb735e4109308"),
-    (0x028466A5, "ff9048010000", 0x02846690, "0fb7359f0f9308"),
-    (0x028466BC, "ff9040010000", 0x028466AB, "0fb735a60f9308"),
-    (0x028466D3, "ff9040010000", 0x028466C2, "0fb735910f9308"),
-    (0x0284671D, "ff9098000000", 0x028466E0, "0fb735890f9308"),
-    (0x02846811, "ff9018010000", 0x028467F1, "0fb7355e0e9308"),
-    (0x02846832, "ff90b8000000", 0x0284681E, "0fb735ed0d9308"),
+    (sym("WaterReadbackBindSitesAnchor15"), "ff90b8000000", sym("WaterReadbackBindSitesSite16"), "0fb73595119308"),
+    (sym("WaterReadbackBindSitesAnchor17"), "ff90b8000000", sym("WaterReadbackBindSitesSite18"), "0fb735e4109308"),
+    (sym("WaterReadbackBindSitesAnchor19"), "ff9048010000", sym("WaterReadbackBindSitesSite20"), "0fb7359f0f9308"),
+    (sym("WaterReadbackBindSitesAnchor21"), "ff9040010000", sym("WaterReadbackBindSitesSite22"), "0fb735a60f9308"),
+    (sym("WaterReadbackBindSitesAnchor23"), "ff9040010000", sym("WaterReadbackBindSitesSite24"), "0fb735910f9308"),
+    (sym("WaterReadbackBindSitesAnchor25"), "ff9098000000", sym("WaterReadbackBindSitesSite26"), "0fb735890f9308"),
+    (sym("WaterReadbackBindSitesAnchor27"), "ff9018010000", sym("WaterReadbackBindSitesSite28"), "0fb7355e0e9308"),
+    (sym("WaterReadbackBindSitesAnchor29"), "ff90b8000000", sym("WaterReadbackBindSitesSite30"), "0fb735ed0d9308"),
 )
 # Producer facts the Rust owner reads (check-only).
 PRODUCER_CHECKS = (
-    (0x0284638B, "4c8d2dfe8fb80b"),  # r13 = &0E3CF390 (wrapper table)
-    (0x02846392, "4c8bb0d8ffffff"),  # r14 = [fs:0 - 28h] (thread ctx)
-    (0x02846399, "418b9e10210100"),  # ebx = [ctx+12110h]
-    (0x02846672, "4c8badc0feffff"),  # r13 = wrapper ([rbp-140h])
-    (0x02846679, "488b74d658"),  # rsi = [ring+58h+8*slot] (write view, +1B0)
-    (0x0284670E, "488b54d758"),  # rdx = [ring+58h+8*slot] (write view, +98)
-    (0x0284682D, "891a"),  # [count block] = ebx (rows)
-    (0x02846838, "488b05b90d9308"),  # rax = [0B1775F8] (effect)
-    (0x0284683F, "0fb60df0520b08"),  # ecx = byte [0A8FBB36] (selector)
-    (0x0284684B, "488bb0680c0000488b90600c0000488b80700c0000c4e240f70c8e"),  # tables ; bextr 0x90F
-    (0x0284686D, "0fb684c855010000488b34c2"),  # pass byte +155h ; stage = [stages+8*idx]
-    (0x0284687C, "ff5068"),  # +68 (ctx interface, SELECT_RETURN 0284687F)
-    (0x02846894, "ff9068010000"),  # +168 (ctx interface, RETURN 0284689A)
-    (0x025D351B, "48894358"),  # 025D3360: [ring+58h] = raw view of [ring+0]
-    (0x025D3541, "48894360"),  # [ring+60h] = raw view of [ring+8]
-    (0x025D3567, "48894368"),  # [ring+68h] = raw view of [ring+10h]
+    (sym("WaterReadbackProducerChecksAnchor31"), "4c8d2dfe8fb80b"),  # r13 = &0E3CF390 (wrapper table)
+    (sym("WaterReadbackProducerChecksAnchor32"), "4c8bb0d8ffffff"),  # r14 = [fs:0 - 28h] (thread ctx)
+    (sym("WaterReadbackProducerChecksAnchor33"), "418b9e10210100"),  # ebx = [ctx+12110h]
+    (sym("WaterReadbackProducerChecksAnchor34"), "4c8badc0feffff"),  # r13 = wrapper ([rbp-140h])
+    (sym("WaterReadbackProducerChecksAnchor35"), "488b74d658"),  # rsi = [ring+58h+8*slot] (write view, +1B0)
+    (sym("WaterReadbackProducerChecksAnchor36"), "488b54d758"),  # rdx = [ring+58h+8*slot] (write view, +98)
+    (sym("WaterReadbackProducerChecksAnchor37"), "891a"),  # [count block] = ebx (rows)
+    (sym("WaterReadbackProducerChecksAnchor38"), "488b05b90d9308"),  # rax = [0B1775F8] (effect)
+    (sym("WaterReadbackProducerChecksAnchor39"), "0fb60df0520b08"),  # ecx = byte [0A8FBB36] (selector)
+    (sym("WaterReadbackProducerChecksAnchor40"), "488bb0680c0000488b90600c0000488b80700c0000c4e240f70c8e"),  # tables ; bextr 0x90F
+    (sym("SelectResolveHeightLookUpsComputeStage"), "0fb684c855010000488b34c2"),  # pass byte +155h ; stage = [stages+8*idx]
+    (sym("WaterReadbackProducerChecksAnchor42"), "ff5068"),  # +68 (ctx interface, SELECT_RETURN 0284687F)
+    (sym("DispatchWaterHeightLookupResolve"), "ff9068010000"),  # +168 (ctx interface, RETURN 0284689A)
+    (sym("WaterReadbackProducerChecksAnchor44"), "48894358"),  # 025D3360: [ring+58h] = raw view of [ring+0]
+    (sym("WaterReadbackProducerChecksAnchor45"), "48894360"),  # [ring+60h] = raw view of [ring+8]
+    (sym("WaterReadbackProducerChecksAnchor46"), "48894368"),  # [ring+68h] = raw view of [ring+10h]
 )
 
 

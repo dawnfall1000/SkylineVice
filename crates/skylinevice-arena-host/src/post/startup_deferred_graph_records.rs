@@ -4,7 +4,8 @@ use std::mem::MaybeUninit;
 use std::ptr;
 
 const PE_SHIFT: usize = 0x10000;
-const GRAPH_RETURN: usize = 0x0394_9A5B;
+static GRAPH_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("DeferredGraphRecordsGraphReturn"));
 const LANES: [(usize, usize); 2] = [(0x0394_C679, 0x0B3E_FB60), (0x0394_C6A5, 0x0B3E_FB70)];
 const FREE: usize = 0x003A_4CA0;
 const GRAPH_CAPACITY: u32 = 0x1f40;
@@ -43,7 +44,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_deferred_graph_record_growth(
         return false;
     };
     let parent = unsafe { frame.read() } as *const usize;
-    if unsafe { parent.add(1).read() } != image + PE_SHIFT + GRAPH_RETURN {
+    if unsafe { parent.add(1).read() } != image + PE_SHIFT + (*GRAPH_RETURN) {
         return false;
     }
 

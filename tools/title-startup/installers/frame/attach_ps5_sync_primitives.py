@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 """Native synchronisation owner call sites (round 21 p9, handoff-r21-p9.md).
 
@@ -42,34 +43,34 @@ K_ACB_EVENT, K_ACB_ACQUIRE, K_ACB_WAIT_REG_MEM = 10, 11, 12
 
 # (ELF VA, stock bytes, kind, ELF VA of the import stub it calls)
 SITES = (
-    (0x00023127, "e8445ff408", K_ACQUIRE, 0x08F69070),
-    (0x0002358A, "e8e15af408", K_ACQUIRE, 0x08F69070),
-    (0x00031959, "e81277f308", K_ACQUIRE, 0x08F69070),
-    (0x019893AD, "e8befc5d07", K_ACQUIRE, 0x08F69070),
-    (0x01A1B2B7, "e8b4dd5407", K_ACQUIRE, 0x08F69070),
-    (0x00022F50, "e81b62f408", K_EVENT, 0x08F69170),
-    (0x00022F93, "e8d861f408", K_EVENT, 0x08F69170),
-    (0x00022FD5, "e8665ff408", K_RELEASE, 0x08F68F40),
-    (0x0002331B, "e8205cf408", K_RELEASE, 0x08F68F40),
-    (0x00254F79, "e8c23fd108", K_RELEASE, 0x08F68F40),
-    (0x019892A0, "e89bfc5d07", K_RELEASE, 0x08F68F40),
-    (0x08521D23, "e81872a400", K_RELEASE, 0x08F68F40),
-    (0x08521DD3, "e86871a400", K_RELEASE, 0x08F68F40),
-    (0x00022FFD, "e8de61f408", K_WAIT_REG_MEM, 0x08F691E0),
-    (0x00023343, "e8985ef408", K_WAIT_REG_MEM, 0x08F691E0),
-    (0x00022F2F, "e8cc62f408", K_WAIT_SAFE, 0x08F69200),
-    (0x00023FDF, "e8ec51f408", K_STALL, 0x08F691D0),
-    (0x00023739, "e84257f408", K_SET_ENGINE, 0x08F68E80),
-    (0x000B4759, "e80247eb08", K_EOP_ADDRESS, 0x08F68E60),
-    (0x000B4764, "e80747eb08", K_EOP_DATA, 0x08F68E70),
+    (sym("ReaderDeferredAnchorsAnchor26"), "e8445ff408", K_ACQUIRE, sym("SyncPrimitivesSitesSite10")),
+    (sym("SyncPrimitivesSitesAnchor3"), "e8e15af408", K_ACQUIRE, sym("SyncPrimitivesSitesSite10")),
+    (sym("SyncPrimitivesSitesAnchor5"), "e81277f308", K_ACQUIRE, sym("SyncPrimitivesSitesSite10")),
+    (sym("call_sceAgcDcbAcquireMem_19893ad"), "e8befc5d07", K_ACQUIRE, sym("SyncPrimitivesSitesSite10")),
+    (sym("SyncPrimitivesSitesAnchor9"), "e8b4dd5407", K_ACQUIRE, sym("SyncPrimitivesSitesSite10")),
+    (sym("call_sceAgcDcbEventWrite_22f50"), "e81b62f408", K_EVENT, sym("SyncPrimitivesSitesSite12")),
+    (sym("SyncPrimitivesSitesAnchor13"), "e8d861f408", K_EVENT, sym("SyncPrimitivesSitesSite12")),
+    (sym("call_sceAgcCbReleaseMem_22fd5"), "e8665ff408", K_RELEASE, sym("SyncPrimitivesSitesSite16")),
+    (sym("SyncPrimitivesSitesAnchor17"), "e8205cf408", K_RELEASE, sym("SyncPrimitivesSitesSite16")),
+    (sym("SyncPrimitivesSitesAnchor19"), "e8c23fd108", K_RELEASE, sym("SyncPrimitivesSitesSite16")),
+    (sym("call_sceAgcCbReleaseMem_19892a0"), "e89bfc5d07", K_RELEASE, sym("SyncPrimitivesSitesSite16")),
+    (sym("SyncPrimitivesSitesAnchor23"), "e81872a400", K_RELEASE, sym("SyncPrimitivesSitesSite16")),
+    (sym("SyncPrimitivesSitesAnchor25"), "e86871a400", K_RELEASE, sym("SyncPrimitivesSitesSite16")),
+    (sym("call_sceAgcDcbWaitRegMem_22ffd"), "e8de61f408", K_WAIT_REG_MEM, sym("SyncPrimitivesSitesSite28")),
+    (sym("SyncPrimitivesSitesAnchor29"), "e8985ef408", K_WAIT_REG_MEM, sym("SyncPrimitivesSitesSite28")),
+    (sym("call_sceAgcDcbWaitUntilSafeForRendering_22f2f"), "e8cc62f408", K_WAIT_SAFE, sym("SyncPrimitivesSitesSite32")),
+    (sym("SyncPrimitivesSitesAnchor33"), "e8ec51f408", K_STALL, sym("SyncPrimitivesSitesSite34")),
+    (sym("SyncPrimitivesSitesAnchor35"), "e84257f408", K_SET_ENGINE, sym("SyncPrimitivesSitesSite36")),
+    (sym("SyncPrimitivesSitesAnchor37"), "e80247eb08", K_EOP_ADDRESS, sym("SyncPrimitivesSitesSite38")),
+    (sym("SyncPrimitivesSitesAnchor39"), "e80747eb08", K_EOP_DATA, sym("SyncPrimitivesSitesSite40")),
     # r22-p4: ACB sync inside 00253390 (scheduled-compute flush, called from 00B76890).
-    (0x00253BA5, "e82654d108", K_ACB_EVENT, 0x08F68FD0),
-    (0x00253BC0, "e8db53d108", K_ACB_ACQUIRE, 0x08F68FA0),
+    (sym("call_sceAgcAcbEventWrite_253ba5"), "e82654d108", K_ACB_EVENT, sym("AcbSitesAcbImportsSite2")),
+    (sym("call_sceAgcAcbAcquireMem_253bc0"), "e8db53d108", K_ACB_ACQUIRE, sym("AcbSitesAcbImportsSite3")),
     # r22-p4: ACB waits on the CPU/async-compute job labels (ref 0x1160/0x1161 in the x1 stall).
-    (0x00265D2C, "e8cf32d008", K_ACB_WAIT_REG_MEM, 0x08F69000),
-    (0x024A01BA, "e8418eac06", K_ACB_WAIT_REG_MEM, 0x08F69000),
-    (0x0315F053, "e8a89fe005", K_ACB_WAIT_REG_MEM, 0x08F69000),
-    (0x032366E1, "e81a29d305", K_ACB_WAIT_REG_MEM, 0x08F69000),
+    (sym("call_sceAgcAcbWaitRegMem_265d2c"), "e8cf32d008", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
+    (sym("call_sceAgcAcbWaitRegMem_24a01ba"), "e8418eac06", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
+    (sym("call_sceAgcAcbWaitRegMem_315f053"), "e8a89fe005", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
+    (sym("call_sceAgcAcbWaitRegMem_32366e1"), "e81a29d305", K_ACB_WAIT_REG_MEM, sym("AcbSitesAcbImportsSite4")),
 )
 
 

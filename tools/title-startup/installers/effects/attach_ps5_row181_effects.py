@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import pe_sym, sym
 import struct
 
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
@@ -35,34 +36,34 @@ EXPORTS = (
 
 # Addresses below are PE RVAs (retail ELF virtual address + 0x10000).
 _LOOKUPS = (
-    (0x069ACB9E, "e81dc4fafc", _SILHOUETTE, 0x069ACC57),
-    (0x05BA8FA0, "e81b00dbfd", _SKINNING, 0x05BA90D1),
-    (0x029A2411, "e8aa6bfb00", _PROCESSING, 0x029A2514),
+    (pe_sym("LookupRow181SilhouetteLayerEffect"), "e81dc4fafc", _SILHOUETTE, sym("Row181EffectsLookupsSite4")),
+    (pe_sym("LookupPedSkinningComputeEffect"), "e81b00dbfd", _SKINNING, sym("Row181EffectsLookupsSite6")),
+    (pe_sym("Row181EffectsLookupsAnchor7"), "e8aa6bfb00", _PROCESSING, sym("Row181EffectsLookupsSite8")),
 )
-_WARMUP = (0x069ACF0A, "0fb705dfc4dc07")
-_SILHOUETTE_READ = (0x064B9227, "488b1db223cc05")
+_WARMUP = (pe_sym("PrepareSilhouetteAlternateConfigurations"), "0fb705dfc4dc07")
+_SILHOUETTE_READ = (pe_sym("Row181EffectsSilhouetteReadAnchor2"), "488b1db223cc05")
 _SKINNING_READS = (
-    (0x0006027A, "4c8b0d8fc80b0b"),
-    (0x000658EC, "488b0d1d720b0b"),
-    (0x02E4590E, "4c8b3523722d08"),
-    (0x02E459B0, "4c8b3589712d08"),
-    (0x001363E6, "4c8b355b67fe0a"),
-    (0x00136561, "4c8b35e865fe0a"),
-    (0x00136497, "4c8b35ba66fe0a"),
-    (0x00136637, "488b3d1265fe0a"),
-    (0x00136669, "488b3de864fe0a"),
-    (0x00136683, "488b3dbe64fe0a"),
-    (0x0135F721, "488b3d28d4db09"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor9"), "4c8b0d8fc80b0b"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor10"), "488b0d1d720b0b"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor11"), "4c8b3523722d08"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor12"), "4c8b3589712d08"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor13"), "4c8b355b67fe0a"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor14"), "4c8b35e865fe0a"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor15"), "4c8b35ba66fe0a"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor16"), "488b3d1265fe0a"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor17"), "488b3de864fe0a"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor18"), "488b3dbe64fe0a"),
+    (pe_sym("Row181EffectsSkinningReadsAnchor19"), "488b3d28d4db09"),
 )
 _PROCESSING_READS = (
-    (0x03194E40, "488b05b15c1f09"),
-    (0x03194EFE, "488b05f35b1f09"),
+    (pe_sym("Row181EffectsProcessingReadsAnchor20"), "488b05b15c1f09"),
+    (pe_sym("Row181EffectsProcessingReadsAnchor21"), "488b05f35b1f09"),
 )
 _RETIREMENTS = (
     # Silhouette is retired only by the quiescent globals reset.
-    (0x06499B1C, "488905bd1ace05", _SILHOUETTE_RETIRE, 0, "0f87"),
+    (pe_sym("Row181EffectsRetirementsAnchor22"), "488905bd1ace05", _SILHOUETTE_RETIRE, 0, "0f87"),
     # Skinning retires after stock child cleanup at the last descriptor clear.
-    (0x05BAC184, "48c705c909570500000000", _SKINNING_RETIRE, 4, "0f85"),
+    (pe_sym("Row181EffectsRetirementsAnchor23"), "48c705c909570500000000", _SKINNING_RETIRE, 4, "0f85"),
 )
 
 
@@ -106,12 +107,12 @@ def install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
         *((site, expected) for site, expected, _, _ in _LOOKUPS),
         _WARMUP, _SILHOUETTE_READ, *_SKINNING_READS, *_PROCESSING_READS,
         *((site, expected) for site, expected, _, _, _ in _RETIREMENTS),
-        (0x069ACC57, "488d1dc25d9f07"),  # selector DL is live here
-        (0x069AD06C, "e83f0a00fc"),  # suffix with the original canary address in RBX
-        (0x064B921F, "48833d990af40300"),  # live flags at the silhouette read
-        (0x05BA8F92, "e8d969e0fc"),  # stock CPU helper before the lookup
-        (0x05BA90D1, "48b80300000034000000"),  # first independent buffer inputs
-        (0x029A2514, "bf5cec20bc668905f0859e09"),  # key, then final semantic AX store
+        (pe_sym("Row181EffectsRow181EffectsAnchor25"), "488d1dc25d9f07"),  # selector DL is live here
+        (pe_sym("Row181EffectsRow181EffectsAnchor26"), "e83f0a00fc"),  # suffix with the original canary address in RBX
+        (pe_sym("Row181EffectsRow181EffectsAnchor27"), "48833d990af40300"),  # live flags at the silhouette read
+        (pe_sym("Row181EffectsRow181EffectsAnchor28"), "e8d969e0fc"),  # stock CPU helper before the lookup
+        (pe_sym("Row181EffectsRow181EffectsAnchor29"), "48b80300000034000000"),  # first independent buffer inputs
+        (pe_sym("ped_skin_processing_lookup_resume_stores_ax"), "bf5cec20bc668905f0859e09"),  # key, then final semantic AX store
     ):
         expected = bytes.fromhex(original)
         if read_bytes(rva, len(expected)) != expected:
@@ -159,13 +160,13 @@ def install_row181_effects(scene_code, scene_code_rva, export_iat_rva, app_retar
         live_out = None
         if export == _SILHOUETTE:
             # The original instruction at 0699CC77 publishes selector DL.
-            live_out = ("8a15", 0x0C17B5EB)
+            live_out = ("8a15", sym("Row181EffectsLiveOutGlobal32"))
         elif export == _PROCESSING:
             # 02992519 still stores AX, the result of the skipped final
             # class-1 semantic lookup. Reload it from the owner's PE cell.
-            live_out = ("668b05", 0x0C38AB10)
+            live_out = ("668b05", sym("Row181EffectsLiveOutGlobal33"))
         conditional_call(site, original, export, rejoin, live_out)
-    conditional_call(*_WARMUP, _SILHOUETTE_WARMUP, 0x069AD06C, ("488b1d", 0x0A3F9FA8))
+    conditional_call(*_WARMUP, _SILHOUETTE_WARMUP, sym("Row181EffectsRow181EffectsSite24"), ("488b1d", sym("Row179SweepCanary")))
     conditional_call(*_SILHOUETTE_READ, _SILHOUETTE_NATIVE)
 
     for sites, flag in ((_SKINNING_READS, _SKINNING_NATIVE),

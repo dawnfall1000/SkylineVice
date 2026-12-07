@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -39,14 +40,14 @@ def install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, ap
 
     def reflection(thunk, before):
         thunk.code.extend(_SAVE)
-        thunk.rel("488d05", 0x025CFF66 + _PE)
+        thunk.rel("488d05", sym("Row179DepthOfFieldReflectionSite18") + _PE)
         thunk.raw("48394508")  # caller of 025CFFB0
         stock = [thunk.branch("0f85")]
         thunk.raw("4c8b5500")  # caller's frame pointer
-        thunk.rel("488d05", 0x040253BB + _PE)
+        thunk.rel("488d05", sym("Row179DepthOfFieldReflectionSite19") + _PE)
         thunk.raw("49394208")  # caller of 025CFF10
         stock.append(thunk.branch("0f85"))
-        thunk.rel("e8", 0x08547E90 + _PE)  # actual final/final_aco policy
+        thunk.rel("e8", sym("Row179DepthOfFieldReflectionSite20") + _PE)  # actual final/final_aco policy
         thunk.raw("0fb6d04889de")  # EDX=policy, RSI=RBX subobject
         thunk.rel("488d3d", 0)
         thunk.rel("ff15", iat[_PREPARE])
@@ -62,20 +63,20 @@ def install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, ap
         thunk.bind([true])
         thunk.code.extend(_RESTORE)
         thunk.raw("41bc01000000b801000000")
-        thunk.rel("e9", 0x025CFFFF + _PE)
+        thunk.rel("e9", sym("Row179DepthOfFieldReflectionSite21") + _PE)
         thunk.bind([false])
         thunk.code.extend(_RESTORE)
         thunk.raw("41bc0100000031c0")
-        thunk.rel("e9", 0x025CFFFF + _PE)
+        thunk.rel("e9", sym("Row179DepthOfFieldReflectionSite21") + _PE)
         thunk.bind([missing])
         thunk.code.extend(_RESTORE)
         thunk.raw("4531e431c0")
-        thunk.rel("e9", 0x025CFFFF + _PE)
+        thunk.rel("e9", sym("Row179DepthOfFieldReflectionSite21") + _PE)
         thunk.bind(stock)
         thunk.code.extend(_RESTORE)
-        thunk.stock_call(0x025CFFE8, before)
+        thunk.stock_call(sym("Row179DepthOfFieldRow179DepthOfFieldAnchor1"), before)
 
-    install(0x025CFFE8, "e8f3000000", reflection)
+    install(sym("Row179DepthOfFieldRow179DepthOfFieldAnchor1"), "e8f3000000", reflection)
 
     def resource(site, opcode, symbol, arguments, site_opcode):
         def emit(thunk, before):
@@ -91,7 +92,7 @@ def install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, ap
             true = thunk.branch("0f84")
             thunk.raw("83f803")
             false = thunk.branch("0f84")
-            if site == 0x025D0022:
+            if site == sym("CreateRetailDepthOfFieldWritableViews"):
                 thunk.raw("83f8057502cd41")
             thunk.raw("0f0b")
             for label, eax in ((true, "b801000000"), (false, "31c0")):
@@ -106,12 +107,12 @@ def install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, ap
         install(site, opcode, emit)
 
     # Move width/height to ECX/R8D before replacing RDI/RSI.
-    resource(0x025D000B, "e8a0010000", _ALLOCATE, "89f94189f04889d6", "ba")
-    resource(0x025D0016, "e8a5530000", _ALLOCATE, "4889fe31c94531c0", "ba")
-    resource(0x025D0022, "e8c96b5fff", _ALLOCATE, "4889fe31c94531c0", "ba")
+    resource(sym("CreateRetailDepthOfFieldImageRoots"), "e8a0010000", _ALLOCATE, "89f94189f04889d6", "ba")
+    resource(sym("CreateRetailDepthOfFieldIndirectAndTileBuffers"), "e8a5530000", _ALLOCATE, "4889fe31c94531c0", "ba")
+    resource(sym("CreateRetailDepthOfFieldWritableViews"), "e8c96b5fff", _ALLOCATE, "4889fe31c94531c0", "ba")
     # RDX=original shell, RCX=original source descriptor, RSI=quad.
-    resource(0x02C20D55, "e816e6ffff", _QUAD, "4889fa4c89c14889de", "41b8")
-    resource(0x02C20DE6, "e885e5ffff", _QUAD, "4889fa4c89c14889de", "41b8")
+    resource(sym("UploadRetailDepthOfFieldQuadVertexSpan"), "e816e6ffff", _QUAD, "4889fa4c89c14889de", "41b8")
+    resource(sym("UploadRetailDepthOfFieldQuadIndexSpan"), "e885e5ffff", _QUAD, "4889fa4c89c14889de", "41b8")
 
     def retire(thunk, before):
         thunk.code.extend(_SAVE)
@@ -119,11 +120,11 @@ def install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, ap
         thunk.rel("ff15", iat[_RETIRE])
         thunk.raw("85c074020f0b")
         thunk.code.extend(_RESTORE)
-        site_end = 0x064B1E47 + _PE
+        site_end = sym("Row179DepthOfFieldSiteEndSite10") + _PE
         thunk.rel("488b1d", site_end + struct.unpack("<i", before[3:])[0])
         thunk.rel("e9", site_end)
 
-    install(0x064B1E40, "488b1db1c0ab05", retire)
+    install(sym("Row179DepthOfFieldRow179DepthOfFieldAnchor7"), "488b1db1c0ab05", retire)
 
     def callback_guard(thunk, before):
         thunk.raw("488d6424809c50")
@@ -131,21 +132,21 @@ def install_row179_depth_of_field(scene_code, scene_code_rva, export_iat_rva, ap
         thunk.raw("80380074020f0b")
         thunk.raw("589d488da42480000000")
         thunk.code.extend(before)
-        thunk.rel("e9", 0x062A3EE6 + _PE)
+        thunk.rel("e9", sym("Row179DepthOfFieldCallbackGuardSite25") + _PE)
 
     # 040253C6 publishes this descriptor-binding callback at receiver+0x170.
-    install(0x062A3EE0, "554889e54157", callback_guard)
+    install(sym("Row179DepthOfFieldRow179DepthOfFieldAnchor8"), "554889e54157", callback_guard)
 
     # The title's resize and draw predicates precede all these callsites.
     # Consumers must acquire the native owner and retain it through the fence.
     for site, opcode in (
-        (0x064B0CE0, "e80b2bdfff"),
-        (0x03839B74, "e8c7cda602"),
-        (0x0383BC5E, "e8ddaca602"),
-        (0x0383BD05, "e836aca602"),
-        (0x0383BD10, "e89bafa602"),
-        (0x0383BD7F, "e87cb0a602"),
-        (0x03841072, "e8b92fa602"),
+        (sym("Row179DepthOfFieldRow179DepthOfFieldAnchor11"), "e80b2bdfff"),
+        (sym("Row179DepthOfFieldRow179DepthOfFieldAnchor12"), "e8c7cda602"),
+        (sym("Row179DepthOfFieldRow179DepthOfFieldAnchor13"), "e8ddaca602"),
+        (sym("Row179DepthOfFieldRow179DepthOfFieldAnchor14"), "e836aca602"),
+        (sym("Row179DepthOfFieldRow179DepthOfFieldAnchor15"), "e89bafa602"),
+        (sym("Row179DepthOfFieldRow179DepthOfFieldAnchor16"), "e87cb0a602"),
+        (sym("Row179DepthOfFieldRow179DepthOfFieldAnchor17"), "e8b92fa602"),
     ):
         def guard(thunk, before):
             thunk.raw("488d6424809c50")

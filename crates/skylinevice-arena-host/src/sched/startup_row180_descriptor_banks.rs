@@ -13,7 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 const ELF_TO_PE: usize = 0x10000;
-const DYNAMIC_COUNT_ELF: usize = 0x0B9A49E4;
+static DYNAMIC_COUNT_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180DescriptorBanksDynamicCountElf"));
 const BUFFERS_PER_BANK: usize = 2;
 
 const STOCK: u32 = 0;
@@ -224,7 +225,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_descriptor_bank(
             }
             let count = match kind {
                 BankKind::Dynamic => {
-                    let address = global_address(image, DYNAMIC_COUNT_ELF)?;
+                    let address = global_address(image, (*DYNAMIC_COUNT_ELF))?;
                     // SAFETY: the hook guarantees the initialized guest u32.
                     unsafe { (address as *const u32).read_unaligned() }
                 }

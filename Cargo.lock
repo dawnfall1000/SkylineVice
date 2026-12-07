@@ -942,6 +942,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ash",
+ "sv-core",
  "sv-effects",
  "sv-shader",
  "sv-vkcore",

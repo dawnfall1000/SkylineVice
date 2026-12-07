@@ -11,8 +11,10 @@ use std::cell::RefCell;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-const BASE_FORMATS_RVA: usize = 0x09e9_df00;
-const AUX_VTABLE_RVA: usize = 0x0a3a_8de0;
+static BASE_FORMATS_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RenderConfigurationFormatMap") + 0x10000);
+static AUX_VTABLE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTextureSampledAuxiliaryVtable") + 0x10000);
 const STOCK_VIEW: usize = usize::MAX;
 
 struct DictionaryScope {
@@ -179,7 +181,7 @@ fn recipe(scope: &DictionaryScope, image: *const u8, texture: &[u8; 0x60]) -> Re
     // The sampled mapper has already bounded the engine format.
     let base_format = unsafe {
         image
-            .add(BASE_FORMATS_RVA + 8 * usize::from(engine_format - 2))
+            .add((*BASE_FORMATS_RVA) + 8 * usize::from(engine_format - 2))
             .cast::<u32>()
             .read_unaligned()
     };
@@ -292,7 +294,7 @@ unsafe fn create(
     let auxiliary = NonZeroUsize::new(word(&fields, 0x28)).context("missing TXD auxiliary")?;
     let aux = scope.cpu_record::<0x20>(auxiliary.get())?;
     ensure!(
-        word(&aux, 0) == scope.image + AUX_VTABLE_RVA
+        word(&aux, 0) == scope.image + (*AUX_VTABLE_RVA)
             && word(&aux, 8) == texture.addr()
             && word(&aux, 0x18) == 0,
         "TXD auxiliary is not the stock uncommitted sampled view"

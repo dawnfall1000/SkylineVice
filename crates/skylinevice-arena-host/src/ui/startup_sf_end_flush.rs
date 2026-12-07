@@ -166,7 +166,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_end_draw(
             "foreign flush caller");
         let parent: usize = unsafe { read(end) };
         ensure!(parent != 0 && unsafe { read::<usize>(end + 8) } == image + END_RETURN
-            && unsafe { read::<usize>(parent + 8) } == image + PARENT_RETURN_RVA,
+            && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
             "foreign end or ordered parent");
         let target = ordered_ui_target(image, parent)?;
         let flags = unsafe { check_hal(image, hal)? };

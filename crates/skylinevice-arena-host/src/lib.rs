@@ -607,6 +607,10 @@ pub unsafe extern "sysv64-unwind" fn skylinevice_read_app_parameter(
     index: u32,
     output: *mut i32,
 ) -> i32 {
+    if let Err(message) = sv_core::startup_symbols::verify_runtime() {
+        eprintln!("SkylineVice startup symbols: {message}");
+        std::process::abort();
+    }
     const CONTENT_NOT_FOUND: i32 = 0x80D90005_u32 as i32;
     const CONTENT_UNAVAILABLE: i32 = 0x80D90001_u32 as i32;
     const FILE_NOT_FOUND: i32 = 0x80020002_u32 as i32;

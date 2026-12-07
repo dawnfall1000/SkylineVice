@@ -17,6 +17,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
@@ -26,11 +27,11 @@ EXPORTS = (b"skylinevice_ambient_reader_guard",)
 # D0B5520 is already accessed before the Classify arm even in mode 1.
 # The two +98 calls select D0B5520 only on opposite D0B5604 predicates.
 WINDOWS = (
-    (0x02D75AA4, "ff9088010000"),
-    (0x062F417A, "ff9088010000"),
-    (0x02D75B0E, "ff90b8020000"),
-    (0x02D76098, "ff9098000000"),
-    (0x02D76156, "ff9098000000"),
+    (sym("AmbientReadersWindowsAnchor1"), "ff9088010000"),
+    (sym("AmbientReadersWindowsAnchor2"), "ff9088010000"),
+    (sym("AmbientReadersWindowsAnchor3"), "ff90b8020000"),
+    (sym("AmbientReadersWindowsAnchor4"), "ff9098000000"),
+    (sym("AmbientReadersWindowsAnchor5"), "ff9098000000"),
 )
 
 

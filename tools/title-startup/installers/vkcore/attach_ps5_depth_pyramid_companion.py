@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -45,16 +46,16 @@ def install_depth_pyramid_companion(scene_code, scene_code_rva, export_iat_rva, 
         thunk.rel("0f87", "failed")
         thunk.restore()
         thunk.emit("4883c410")
-        thunk.resume(0x01BC7BE3)
+        thunk.resume(sym("DepthPyramidCompanionPrepareSite6"))
         thunk.at("failed")
         thunk.restore()
         thunk.emit("cd410f0b")
         thunk.at("stock")
         thunk.restore()
         thunk.emit("50")
-        thunk.rel("488d05", _pe(0x01BC7B38))
+        thunk.rel("488d05", _pe(sym("DepthPyramidCompanionPrepareSite18")))
         thunk.emit("48870424")
-        thunk.rel("e9", _pe(0x01BC6540))
+        thunk.rel("e9", _pe(sym("CreateRetailColorTargetBacking")))
 
     def retire(thunk):
         thunk.image()
@@ -72,7 +73,7 @@ def install_depth_pyramid_companion(scene_code, scene_code_rva, export_iat_rva, 
 
     def selected_whole_view(thunk):
         # RCX can still point to the other resource selected at 0131AAA5.
-        thunk.rel("488d05", _pe(0x0B3EFCA0))
+        thunk.rel("488d05", _pe(sym("DepthPyramidCompanionSelectedWholeViewGlobal20")))
         thunk.emit("4839c1")
         thunk.rel("0f85", "stock")
         thunk.test_mask("native", 1)
@@ -86,7 +87,7 @@ def install_depth_pyramid_companion(scene_code, scene_code_rva, export_iat_rva, 
         thunk.rel("0f85", "reject")
         thunk.restore()
         thunk.emit("488b08")
-        thunk.rel("488b05", _pe(0x0C14EF98))
+        thunk.rel("488b05", _pe(sym("DepthPyramidCompanionFastViewGlobal21")))
         thunk.resume()
 
     def secondary_view(thunk):
@@ -97,23 +98,23 @@ def install_depth_pyramid_companion(scene_code, scene_code_rva, export_iat_rva, 
 
     # Startup 029979DA and the matched settings callback 062FE5AC enter
     # the same producer. Both retain their original target extent getters.
-    install(0x01BC7B33, "e808eaffff", prepare)
-    install(0x064DE2A3, "488b3dee19f104", retire)
-    install(0x0131AAB7, "488b094189c7", selected_whole_view)
-    install(0x062D9A20, "488b08488b056e55e705", fast_view)
-    install(0x062D9C12, "488b134981c5a8000000", secondary_view)
+    install(sym("DepthPyramidCompanionDepthPyramidCompanionAnchor1"), "e808eaffff", prepare)
+    install(sym("DepthPyramidCompanionDepthPyramidCompanionAnchor2"), "488b3dee19f104", retire)
+    install(sym("DepthPyramidCompanionDepthPyramidCompanionAnchor3"), "488b094189c7", selected_whole_view)
+    install(sym("DepthPyramidCompanionDepthPyramidCompanionAnchor4"), "488b08488b056e55e705", fast_view)
+    install(sym("DepthPyramidCompanionDepthPyramidCompanionAnchor5"), "488b134981c5a8000000", secondary_view)
 
     for site, original in (
-        (0x0021C5CA, "488b05cf361d0b"),
-        (0x0021CC0A, "488b058f301d0b"),
-        (0x01352691, "488b0500d6090a"),
-        (0x01352F40, "488d0d69cd090a"),
-        (0x013531E1, "488b05b8ca090a"),
-        (0x0208158A, "488b0d0fe73609"),
-        (0x024A0BA0, "488d05f9f0f408"),
-        (0x024A30DD, "488d05bccbf408"),
-        (0x02E35BDA, "488b05bfa05b08"),
-        (0x036BB1D3, "488b05c64ad307"),
-        (0x06448A2B, "488b0d6e72fa04"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor7"), "488b05cf361d0b"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor8"), "488b058f301d0b"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor9"), "488b0500d6090a"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor10"), "488d0d69cd090a"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor11"), "488b05b8ca090a"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor12"), "488b0d0fe73609"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor13"), "488d05f9f0f408"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor14"), "488d05bccbf408"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor15"), "488b05bfa05b08"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor16"), "488b05c64ad307"),
+        (sym("DepthPyramidCompanionDepthPyramidCompanionAnchor17"), "488b0d6e72fa04"),
     ):
         install(site, original, guard)

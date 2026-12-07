@@ -66,7 +66,8 @@ const ENTRIES_END: usize = 0x8918;
 const HAL_EFFECTS: usize = 0x1230;
 const HAL_EFFECT_COUNT: usize = 0x1238;
 /// `09EBBF90`: key - 0x64 -> HAL effect-cache row (`01A2399B..B7`).
-const ROW_TABLE: usize = 0x09eb_bf90;
+static ROW_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SfChildMaterialRowTable"));
 const ROW_KEY_BASE: u32 = 0x64;
 const ROW_KEY_SPAN: u32 = 0x349;
 const EFFECT_TECHNIQUES: usize = 0xc68;
@@ -167,7 +168,7 @@ pub(super) unsafe fn fill_parent(image: usize, fill: usize) -> Result<usize> {
     );
     let parent: usize = unsafe { read(child) };
     ensure!(
-        parent != 0 && unsafe { read::<usize>(parent + 8) } == image + PARENT_RETURN_RVA,
+        parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
         "surface fill child is outside the ordered parent"
     );
     Ok(parent)
@@ -199,7 +200,7 @@ unsafe fn draw_chain(image: usize, draw: usize) -> Result<usize> {
     );
     let parent: usize = unsafe { read(ring) };
     ensure!(
-        parent != 0 && unsafe { read::<usize>(parent + 8) } == image + PARENT_RETURN_RVA,
+        parent != 0 && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
         "ordered ring is outside the ordered parent"
     );
     Ok(parent)
@@ -244,7 +245,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_material(
         // Recompute the CPU selection and require the live registers to agree.
         let entry: usize = unsafe { read(interface + INTERFACE_ENTRY) };
         let key = entry_key(interface, entry)?;
-        let row = effect_row(key, |i| unsafe { read(image + PE + ROW_TABLE + 4 * i) });
+        let row = effect_row(key, |i| unsafe { read(image + PE + (*ROW_TABLE) + 4 * i) });
         let count: usize = unsafe { read(hal + HAL_EFFECT_COUNT) };
         ensure!((row as usize) < count, "material row {row} outside the HAL effect cache ({count})");
         let effects: usize = unsafe { read(hal + HAL_EFFECTS) };

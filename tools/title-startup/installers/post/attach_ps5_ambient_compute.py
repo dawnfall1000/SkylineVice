@@ -33,6 +33,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (
@@ -41,18 +42,18 @@ EXPORTS = (
     b"skylinevice_ambient_live_upload",
     b"skylinevice_ambient_list_root_access",
 )
-ARM = 0x02D75B5E
-JOIN = 0x02D75ECB
-RBX_AT_JOIN = 0x0E3CF390
+ARM = sym("AmbientGridArm")
+JOIN = sym("AmbientComputeJoin")
+RBX_AT_JOIN = sym("AmbientComputeRbxAtJoin")
 WINDOW = (ARM, "0fb73571fa330a")  # movzx esi, word [D0B55D6]
-ARGS_ACCESS = (0x02D759CC, "488b056dfb330a488b5008")  # load D0B5540 and deref view+8
-ARGS_ACCESS_JOIN = 0x02D75A15
-LIST_ACCESS = (0x02D75983, "488b05aefb330a488b5008")
-LIVE_WINDOW = (0x03184B3A, "0fb7057909f309")  # movzx eax, word [D0B54BA]
-LIVE_JOIN = 0x03184C03  # cmp byte [C38C658], 1 after the stock upload call
+ARGS_ACCESS = (sym("AmbientComputeArgsAccessAnchor7"), "488b056dfb330a488b5008")  # load D0B5540 and deref view+8
+ARGS_ACCESS_JOIN = sym("AmbientComputeArgsAccessJoin")
+LIST_ACCESS = (sym("AmbientComputeListAccessAnchor8"), "488b05aefb330a488b5008")
+LIVE_WINDOW = (sym("AmbientComputeLiveWindowAnchor9"), "0fb7057909f309")  # movzx eax, word [D0B54BA]
+LIVE_JOIN = sym("AmbientComputeLiveJoin")  # cmp byte [C38C658], 1 after the stock upload call
 # The staged PE rewrote every guest `mov rax, fs:0` into a jmp to a TLS shim; the
 # guest FS base is the Windows TLS block of the title's TLS index plus 0x1340.
-TLS_INDEX = 0x0F621028  # PE RVA of the translated title TLS index cell
+TLS_INDEX = ANYPS5_TLS_INDEX_RVA  # PE RVA of the translated title TLS index cell
 
 
 def _guest_tls(t):

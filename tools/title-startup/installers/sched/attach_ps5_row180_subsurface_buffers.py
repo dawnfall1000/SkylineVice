@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -28,59 +29,59 @@ EXPORTS = tuple(_SYMBOLS.values())
 # ELF sites in startup_row180_subsurface_buffers.rs. The stock continuation
 # owns stack cleanup and guest-slot publication for both kinds of producer.
 _PRODUCERS = (
-    (0x029976C6, "e8c522b3fe", False),  # Uninitialized 128 x 48 table.
-    (0x02997757, "e874e1c3ff", False),  # First seeded 8 x 4 buffer.
-    (0x02997787, "e8b4639cfe", True),   # First whole-buffer byte view.
-    (0x029977BC, "e80fe1c3ff", False),  # Independent second seeded buffer.
-    (0x029977DF, "e85c639cfe", True),   # Second whole-buffer byte view.
+    (sym("Row180SubsurfaceBuffersProducersAnchor1"), "e8c522b3fe", False),  # Uninitialized 128 x 48 table.
+    (sym("Row180SubsurfaceBuffersProducersAnchor2"), "e874e1c3ff", False),  # First seeded 8 x 4 buffer.
+    (sym("Row180SubsurfaceBuffersProducersAnchor3"), "e8b4639cfe", True),   # First whole-buffer byte view.
+    (sym("Row180SubsurfaceBuffersProducersAnchor4"), "e80fe1c3ff", False),  # Independent second seeded buffer.
+    (sym("Row180SubsurfaceBuffersProducersAnchor5"), "e85c639cfe", True),   # Second whole-buffer byte view.
 )
 
 # Fence the loads, not the later declaration guards: several stock branches
 # null-test the shell and would otherwise silently skip native work.
 _GUARDS = (
-    (0x00932742, "488b0d57d75e0b"),  # Table inline read view.
-    (0x0406A3F5, "488b15a45aeb07"),  # Table bookkeeping before the upload.
-    (0x0406A46A, "488b052f5aeb07"),  # Full table DMA destination.
-    (0x0406A4BC, "488b15dd59eb07"),  # Table bookkeeping after the upload.
-    (0x064AC0AA, "488b05bf3da705"),  # First writable view, then reload.
-    (0x064AC0F1, "488b05783da705"),
-    (0x064AC955, "488b150c35a705"),  # First root, then indirect dispatch.
-    (0x064ACAEC, "488b357533a705"),
-    (0x064ACD42, "488b053f31a705"),  # Second writable view, then reload.
-    (0x064ACD8A, "488b05f730a705"),
-    (0x064AD1BA, "488b15bf2ca705"),  # Second root, then indirect dispatch.
-    (0x064AD354, "488b35252ba705"),
+    (sym("Row180SubsurfaceBuffersGuardsAnchor6"), "488b0d57d75e0b"),  # Table inline read view.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor7"), "488b15a45aeb07"),  # Table bookkeeping before the upload.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor8"), "488b052f5aeb07"),  # Full table DMA destination.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor9"), "488b15dd59eb07"),  # Table bookkeeping after the upload.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor10"), "488b05bf3da705"),  # First writable view, then reload.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor11"), "488b05783da705"),
+    (sym("Row180SubsurfaceBuffersGuardsAnchor12"), "488b150c35a705"),  # First root, then indirect dispatch.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor13"), "488b357533a705"),
+    (sym("Row180SubsurfaceBuffersGuardsAnchor14"), "488b053f31a705"),  # Second writable view, then reload.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor15"), "488b05f730a705"),
+    (sym("Row180SubsurfaceBuffersGuardsAnchor16"), "488b15bf2ca705"),  # Second root, then indirect dispatch.
+    (sym("Row180SubsurfaceBuffersGuardsAnchor17"), "488b35252ba705"),
 )
 
 # Stock cleanup visits each explicit view before its root. The hooks detach
 # only the matching native owner; replay leaves stock null handling intact.
 _RETIRE = (
-    (0x064DDA26, "488b3d7324a405", "c705e96f4c05000000004885ff7410"),
-    (0x064DDA58, "4c8b351124a405", "4d85f67452"),
-    (0x064DDAB6, "488b3dab23a405", "4885ff7410"),
-    (0x064DDAD2, "4c8b35af23a405", "4d85f67452"),
-    (0x064DDB30, "488b3d4923a405", "4885ff7410"),
+    (sym("Row180SubsurfaceBuffersRetireAnchor18"), "488b3d7324a405", "c705e96f4c05000000004885ff7410"),
+    (sym("Row180SubsurfaceBuffersRetireAnchor19"), "4c8b351124a405", "4d85f67452"),
+    (sym("Row180SubsurfaceBuffersRetireAnchor20"), "488b3dab23a405", "4885ff7410"),
+    (sym("Row180SubsurfaceBuffersRetireAnchor21"), "4c8b35af23a405", "4d85f67452"),
+    (sym("Row180SubsurfaceBuffersRetireAnchor22"), "488b3d4923a405", "4885ff7410"),
 )
 
 # Pin the frame/argument setup and guest publication without checking through
 # sibling detours. The CPU/file call at 02997419 stays stock; the reflection
 # lookup calls at 029976DD/029976F0/029977F5 stay owned by the SSS effect hook.
 _ANCHORS = (
-    (0x014CA5DB, "cd41"),  # Stock table capacity assertion, not a detour.
-    (0x0135E038, "cd41"),  # Stock explicit-view failure if its root is null.
-    (0x02997419, "e8f20e8101"),
-    (0x029976A2, "4883ec08bf80000000be30000000ba0100000031c941b808010000"
+    (sym("AssertRetailSlotChildDescriptorPoolCapacity"), "cd41"),  # Stock table capacity assertion, not a detour.
+    (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41"),  # Stock explicit-view failure if its root is null.
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor25"), "e8f20e8101"),
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor26"), "4883ec08bf80000000be30000000ba0100000031c941b808010000"
                  "4531c9415441546a2d"),
-    (0x029976CB, "4883c420bfe4cd94ce31f6488905c3875809"),
-    (0x029976F5, "c5fc1005a3da2e07668905a6875809488d45b0488d5d8848890348c7430820000000"
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor27"), "4883c420bfe4cd94ce31f6488905c3875809"),
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor28"), "c5fc1005a3da2e07668905a6875809488d45b0488d5d8848890348c7430820000000"
                  "c5fc1100c5f857c0c5f81143104c89631d4883ec08bf0800000041bd27000000"
                  "be04000000ba010000004889d941b8900000004531c9ff351587580941544155"),
-    (0x0299775C, "4883c4204c8db57cffffff49bf00000000ffffffff4889c7488905ed865809"
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor29"), "4883c4204c8db57cffffff49bf00000000ffffffff4889c7488905ed865809"
                  "31d24c89f64d893e45896608"),
-    (0x0299778C, "488905dd8658094883ec08bf08000000be04000000ba010000004889d9"
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor30"), "488905dd8658094883ec08bf08000000be04000000ba010000004889d9"
                  "41b8900000004531c9ff35c886580941544155"),
-    (0x029977C1, "4883c420488db57cffffff4889c74d893e31d2488905a586580945896608"),
-    (0x029977E4, "bf5d356c3cbe0300000048890593865809"),
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor31"), "4883c420488db57cffffff4889c74d893e31d2488905a586580945896608"),
+    (sym("Row180SubsurfaceBuffersAnchorsAnchor32"), "bf5d356c3cbe0300000048890593865809"),
 )
 
 

@@ -10,9 +10,12 @@ const ROW_COUNT: u32 = 600;
 const ROW_BYTES: u32 = 0x200;
 const BUFFER_BYTES: u32 = ROW_COUNT * ROW_BYTES;
 const BACKING_COUNT: usize = 3;
-const COUNT_RVA: usize = 0x0B11_CAC8;
-const SOURCE_RVA: usize = 0x0B11_CAD0;
-const LEGACY_ROOT_RVA: usize = 0x0B11_CAD8;
+static COUNT_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailStartupSlotTableCount") + 0x10000);
+static SOURCE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailStartupSlotTableCanonicalCpuSource") + 0x10000);
+static LEGACY_ROOT_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailStartupSlotTableLegacyRotatingShell") + 0x10000);
 
 static SLOT_BUFFER: Mutex<Option<SlotBuffer>> = Mutex::new(None);
 
@@ -83,9 +86,9 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_slot_buffer(
                 && matches(0x05C6_B5DE, &[0x48, 0x8d, 0x3d, 0x0b, 0x15, 0x4b, 0x05]),
             "unexpected slot buffer producer bytes"
         );
-        let count = unsafe { image.add(COUNT_RVA).cast::<u32>().read_unaligned() };
-        let original_source = unsafe { image.add(SOURCE_RVA).cast::<*const u8>().read_unaligned() };
-        let legacy_root = unsafe { image.add(LEGACY_ROOT_RVA).cast::<usize>().read_unaligned() };
+        let count = unsafe { image.add((*COUNT_RVA)).cast::<u32>().read_unaligned() };
+        let original_source = unsafe { image.add((*SOURCE_RVA)).cast::<*const u8>().read_unaligned() };
+        let legacy_root = unsafe { image.add((*LEGACY_ROOT_RVA)).cast::<usize>().read_unaligned() };
         ensure!(
             legacy_root == 0,
             "title slot buffer already has a legacy root"

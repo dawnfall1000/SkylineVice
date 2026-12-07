@@ -65,7 +65,8 @@ use std::sync::{Mutex, MutexGuard};
 
 pub const PE_SHIFT: usize = 0x10000;
 /// ELF VA of `RetailTextureSampledAuxiliaryVtable` (the vtable stock stores into the aux record).
-pub const AUX_VTABLE: usize = 0x0A39_8DE0;
+pub static AUX_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTextureSampledAuxiliaryVtable"));
 const CONVERSION_TABLE: usize = 0x09EC_51A0;
 const ALIAS_TABLE: usize = 0x09EC_5760;
 const BITS_TABLE: usize = 0x09E8_DC40;
@@ -151,7 +152,7 @@ unsafe fn read_object(
             return Ok(None); // cold slot only: a published slot belongs to someone else
         }
         if contract == Contract::Placed {
-            let vtable = image.add(AUX_VTABLE + PE_SHIFT).addr();
+            let vtable = image.add((*AUX_VTABLE) + PE_SHIFT).addr();
             if aux.cast::<usize>().read() != vtable
                 || aux.add(8).cast::<usize>().read() != obj.addr()
                 || aux.add(0x10).read() != 0x14

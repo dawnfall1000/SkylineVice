@@ -535,7 +535,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_scene_transient_half_pair(
         }
         let fields = unsafe { description.read_unaligned() };
         let extent = sv_frame::startup_scene_registry::scene_extent(&fields);
-        let [width, height] = unsafe { image.add(0x0d70_abb0).cast::<[i32; 2]>().read_unaligned() };
+        let [width, height] = unsafe { image.add((sv_core::sym!("TransientTransitionSkylinevicePublishSceneTransientHalfPairImageOperand1") + 0x10000)).cast::<[i32; 2]>().read_unaligned() };
         ensure!(
             width > 1
                 && height > 1

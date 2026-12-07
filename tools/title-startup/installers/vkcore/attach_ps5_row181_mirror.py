@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
@@ -38,73 +39,73 @@ EXPORTS = (_IM, _EFFECT, _RECIPES, _ACTIVE, _ATTACHMENT, _VIEW,
            _NESTED_ACTIVE, _NESTED_GEOMETRY)
 
 # Factory admission precedes the effect publication. Match the return chain.
-_ROW = (0x0699C0E3,)
-_NESTED = (0x064AEA58, *_ROW)
-_TAIL = (0x040B98D9, 0x064AEBA5, *_ROW)
+_ROW = (sym("Row181MirrorRowSite2"),)
+_NESTED = (sym("Row181MirrorNestedSite3"), *_ROW)
+_TAIL = (sym("Row181MirrorTailSite4"), sym("Row181MirrorTailSite5"), *_ROW)
 
 _ATTACHMENTS = (
-    (0x064AE181, "e80ac53bfd"), (0x064AE1C1, "e8cac43bfd"),
-    (0x064AE201, "e88ac43bfd"), (0x064AE272, "e819c43bfd"),
-    (0x064AE2E3, "e8a8c33bfd"), (0x064AE374, "e817c33bfd"),
-    (0x064AE41D, "e86ec23bfd"), (0x064AE4C6, "e8c5c13bfd"),
-    (0x064AE56F, "e81cc13bfd"), (0x064AE644, "e847c03bfd"),
-    (0x064AE6F4, "e897bf3bfd"), (0x064AE7A1, "e8eabe3bfd"),
-    (0x064AE86D, "e81ebe3bfd"), (0x064AE921, "e81a7c71fb"),
-    (0x064AEABA, "e8d1bb3bfd"), (0x040B9C91, "e8fa097bff"),
+    (sym("CreateRetailDeferredMirrorPrimaryColorAttachment"), "e80ac53bfd"), (sym("Row181MirrorAttachmentsAnchor7"), "e8cac43bfd"),
+    (sym("Row181MirrorAttachmentsAnchor8"), "e88ac43bfd"), (sym("Row181MirrorAttachmentsAnchor9"), "e819c43bfd"),
+    (sym("Row181MirrorAttachmentsAnchor10"), "e8a8c33bfd"), (sym("Row181MirrorAttachmentsAnchor11"), "e817c33bfd"),
+    (sym("Row181MirrorAttachmentsAnchor12"), "e86ec23bfd"), (sym("Row181MirrorAttachmentsAnchor13"), "e8c5c13bfd"),
+    (sym("Row181MirrorAttachmentsAnchor14"), "e81cc13bfd"), (sym("Row181MirrorAttachmentsAnchor15"), "e847c03bfd"),
+    (sym("Row181MirrorAttachmentsAnchor16"), "e897bf3bfd"), (sym("Row181MirrorAttachmentsAnchor17"), "e8eabe3bfd"),
+    (sym("Row181MirrorAttachmentsAnchor18"), "e81ebe3bfd"), (sym("Row181MirrorAttachmentsAnchor19"), "e81a7c71fb"),
+    (sym("Row181MirrorAttachmentsAnchor20"), "e8d1bb3bfd"), (sym("Row181MirrorAttachmentsAnchor21"), "e8fa097bff"),
 )
 
 # Only overwrite a whole-instruction prefix; the stock format-test detours
 # can still jump back into their original body when this is not the row call.
 _VIEWS = (
-    (0x064AE326, "488b7808488d75b0", 0x064AE32E, "4889c6"),
-    (0x064AE3A8, "410fb64713", 0x064AE3D8, "4c89fe"),
-    (0x064AE451, "410fb64713", 0x064AE481, "4c89fe"),
-    (0x064AE4FA, "410fb64713", 0x064AE52A, "4c89fe"),
-    (0x064AE5A3, "410fb64713", 0x064AE5D3, "4c89fe"),
-    (0x064AE687, "488b7808488d75b0", 0x064AE68F, "4889c6"),
-    (0x064AE728, "410fb64713", 0x064AE758, "4c89fe"),
-    (0x064AE7D5, "410fb64713", 0x064AE805, "4c89fe"),
-    (0x064AE8AF, "488b7808488d7590", 0x064AE8B7, "4889c6"),
-    (0x064AE955, "410fb64513", 0x064AE985, "4c89ee"),
-    (0x064AEAF0, "488b7808e857b771fb", 0x064AEAF4, "4889c6"),
-    (0x064AEB36, "488b78084c89fe", 0x064AEB3D, "4889c6"),
-    (0x064AEB83, "488b7808488d75b0", 0x064AEB8B, "4889c6"),
+    (sym("Row181MirrorViewsAnchor22"), "488b7808488d75b0", sym("Row181MirrorViewsSite23"), "4889c6"),
+    (sym("Row181MirrorViewsAnchor24"), "410fb64713", sym("Row181MirrorViewsSite25"), "4c89fe"),
+    (sym("Row181MirrorViewsAnchor26"), "410fb64713", sym("Row181MirrorViewsSite27"), "4c89fe"),
+    (sym("Row181MirrorViewsAnchor28"), "410fb64713", sym("Row181MirrorViewsSite29"), "4c89fe"),
+    (sym("Row181MirrorViewsAnchor30"), "410fb64713", sym("Row181MirrorViewsSite31"), "4c89fe"),
+    (sym("Row181MirrorViewsAnchor32"), "488b7808488d75b0", sym("Row181MirrorViewsSite33"), "4889c6"),
+    (sym("Row181MirrorViewsAnchor34"), "410fb64713", sym("Row181MirrorViewsSite35"), "4c89fe"),
+    (sym("Row181MirrorViewsAnchor36"), "410fb64713", sym("Row181MirrorViewsSite37"), "4c89fe"),
+    (sym("Row181MirrorViewsAnchor38"), "488b7808488d7590", sym("Row181MirrorViewsSite39"), "4889c6"),
+    (sym("Row181MirrorViewsAnchor40"), "410fb64513", sym("Row181MirrorViewsSite41"), "4c89ee"),
+    (sym("Row181MirrorViewsAnchor42"), "488b7808e857b771fb", sym("Row181MirrorViewsSite43"), "4889c6"),
+    (sym("Row181MirrorViewsAnchor44"), "488b78084c89fe", sym("Row181MirrorViewsSite45"), "4889c6"),
+    (sym("Row181MirrorViewsAnchor46"), "488b7808488d75b0", sym("Row181MirrorViewsSite47"), "4889c6"),
 )
 
 _BUFFERS = (
-    (0x0386EA31, "e89a6ed6fe"), (0x0386EA95, "e8366ed6fe"),
-    (0x0386EAE3, "e8e86dd6fe"), (0x0386EB37, "e8946dd6fe"),
-    (0x0386EB9B, "e870d0ffff"), (0x0386EC02, "e809d0ffff"),
-    (0x0386EC6B, "e8a0cfffff"), (0x0386ECDA, "e831cfffff"),
+    (sym("Row181MirrorBuffersAnchor48"), "e89a6ed6fe"), (sym("Row181MirrorBuffersAnchor49"), "e8366ed6fe"),
+    (sym("Row181MirrorBuffersAnchor50"), "e8e86dd6fe"), (sym("Row181MirrorBuffersAnchor51"), "e8946dd6fe"),
+    (sym("Row181MirrorBuffersAnchor52"), "e870d0ffff"), (sym("Row181MirrorBuffersAnchor53"), "e809d0ffff"),
+    (sym("Row181MirrorBuffersAnchor54"), "e8a0cfffff"), (sym("Row181MirrorBuffersAnchor55"), "e831cfffff"),
 )
 _BUFFER_VIEWS = (
-    (0x0386EA5D, "e8def0aefd"), (0x0386EAB3, "e888f0aefd"),
-    (0x0386EB01, "e83af0aefd"), (0x0386EB59, "e8e2efaefd"),
-    (0x0386EBC6, "e875efaefd"), (0x0386EC2D, "e80eefaefd"),
-    (0x0386EC99, "e8a2eeaefd"), (0x0386ED08, "e833eeaefd"),
+    (sym("Row181MirrorBufferViewsAnchor56"), "e8def0aefd"), (sym("Row181MirrorBufferViewsAnchor57"), "e888f0aefd"),
+    (sym("Row181MirrorBufferViewsAnchor58"), "e83af0aefd"), (sym("Row181MirrorBufferViewsAnchor59"), "e8e2efaefd"),
+    (sym("Row181MirrorBufferViewsAnchor60"), "e875efaefd"), (sym("Row181MirrorBufferViewsAnchor61"), "e80eefaefd"),
+    (sym("Row181MirrorBufferViewsAnchor62"), "e8a2eeaefd"), (sym("Row181MirrorBufferViewsAnchor63"), "e833eeaefd"),
 )
 
 _EFFECT_READS = (
-    (0x036B9C2E, "488b0d5b2a8508"), (0x036B9C6A, "488b0d1f2a8508"),
-    (0x036A3B4A, "488b0d478b8608"), (0x036BC61B, "488b0d8e008508"),
-    (0x036BC657, "488b0d52008508"), (0x036BC9FE, "488b0db3fc8408"),
-    (0x036BCA34, "488b0d7dfc8408"), (0x064ABBA1, "488d0d1822ac05"),
-    (0x036BD893, "488b0d26068b08"), (0x036BD8CF, "488b0dea058b08"),
+    (sym("Row181MirrorEffectReadsAnchor64"), "488b0d5b2a8508"), (sym("Row181MirrorEffectReadsAnchor65"), "488b0d1f2a8508"),
+    (sym("Row181MirrorEffectReadsAnchor66"), "488b0d478b8608"), (sym("Row181MirrorEffectReadsAnchor67"), "488b0d8e008508"),
+    (sym("Row181MirrorEffectReadsAnchor68"), "488b0d52008508"), (sym("Row181MirrorEffectReadsAnchor69"), "488b0db3fc8408"),
+    (sym("Row181MirrorEffectReadsAnchor70"), "488b0d7dfc8408"), (sym("Row181MirrorEffectReadsAnchor71"), "488d0d1822ac05"),
+    (sym("Row181MirrorEffectReadsAnchor72"), "488b0d26068b08"), (sym("Row181MirrorEffectReadsAnchor73"), "488b0dea058b08"),
 )
 _RESOURCE_READS = (
-    (0x036B0BD1, "4c8b3598b68508"), (0x036A12B6, "4c8b3debca8c08"),
-    (0x036B9A67, "4c8b353a438b08"), (0x036B9F1B, "488b1d9e238508"),
-    (0x036B9FC1, "4c8b2dd83d8b08"),
+    (sym("Row181MirrorResourceReadsAnchor74"), "4c8b3598b68508"), (sym("Row181MirrorResourceReadsAnchor75"), "4c8b3debca8c08"),
+    (sym("Row181MirrorResourceReadsAnchor76"), "4c8b353a438b08"), (sym("Row181MirrorResourceReadsAnchor77"), "488b1d9e238508"),
+    (sym("Row181MirrorResourceReadsAnchor78"), "4c8b2dd83d8b08"),
 )
 
 
 # 064AE99A loads this cell; 064AEA2D stores the (possibly reused) 0xA0 owner
 # into it and 064AEA53 passes that same RDI to 0386E900, which keeps it in RBX.
-_MIRROR_OWNER_CELL = 0x0BF6DD98
+_MIRROR_OWNER_CELL = sym("Row181MirrorMirrorOwnerCell")
 MIRROR_NESTED_ANCHORS = (
-    (0x064AE99A, "488b3df7f3ab05"),
-    (0x064AEA2D, "48893d64f3ab05"),
-    (0x064AEA53, "e8a8fe3bfd"),
+    (sym("Row181MirrorMirrorNestedAnchorsAnchor79"), "488b3df7f3ab05"),
+    (sym("Row181MirrorMirrorNestedAnchorsAnchor80"), "48893d64f3ab05"),
+    (sym("Row181MirrorMirrorNestedAnchorsAnchor81"), "e8a8fe3bfd"),
 )
 
 # Every direct RIP load of the mirror owner outside its producer and the
@@ -113,9 +114,9 @@ MIRROR_NESTED_ANCHORS = (
 # 036BA729.., 036BBB50 -> 064ABF40, 036BBB61 -> 064ACBD0 and
 # 036BBB94 -> 064AD440. Computed or aliased readers are not excluded.
 _OWNER_READS = (
-    (0x036A126E, "488b3d23cb8c08"), (0x036BA715, "488b3d7c368b08"),
-    (0x036BA729, "488b3d68368b08"), (0x036BBB49, "488b3d48228b08"),
-    (0x036BBB5A, "488b3d37228b08"), (0x036BBB72, "488b351f228b08"),
+    (sym("Row181MirrorOwnerReadsAnchor82"), "488b3d23cb8c08"), (sym("Row181MirrorOwnerReadsAnchor83"), "488b3d7c368b08"),
+    (sym("Row181MirrorOwnerReadsAnchor84"), "488b3d68368b08"), (sym("Row181MirrorOwnerReadsAnchor85"), "488b3d48228b08"),
+    (sym("Row181MirrorOwnerReadsAnchor86"), "488b3d37228b08"), (sym("Row181MirrorOwnerReadsAnchor87"), "488b351f228b08"),
 )
 
 
@@ -192,7 +193,7 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
     def stock(t, elf, original, *, rip=False):
         if original[0] == 0xE8:
             t.stock_call(elf, original)
-        elif elf == 0x064AEAF0:
+        elif elf == sym("Row181MirrorViewsAnchor42"):
             t.code.extend(original[:4])
             t.stock_call(elf + 4, original[4:])
         elif original[0] == 0xE9:
@@ -256,7 +257,7 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
             if name in (_EFFECT, _RECIPES):
                 # The row's factories already published D16. Failed native
                 # effect admission must stop before stock recipes touch it.
-                t.rel("48833d", 0x0BF6DDA8 + _BASE - 1)
+                t.rel("48833d", sym("Row181MirrorBuildGlobal106") + _BASE - 1)
                 t.raw("0074020f0b")
             t.code.extend(_RESTORE)
             stock(t, elf, before, rip=rip)
@@ -267,27 +268,27 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
 
         install(elf, original, build)
 
-    prepare(0x0699BF08, "e8b3d0fafc", _IM, 0x0699BF19,
+    prepare(sym("Row181MirrorRow181MirrorAnchor88"), "e8b3d0fafc", _IM, sym("Row181MirrorRow181MirrorSite89"),
             lambda t: t.raw("bf02000000"))
-    prepare(0x0699C0EC, "e8cfcefafc", _EFFECT, 0x0699C3AE,
+    prepare(sym("Row181MirrorRow181MirrorAnchor90"), "e8cfcefafc", _EFFECT, sym("Row181MirrorRow181MirrorSite91"),
             lambda t: t.raw("49bc00000000ffffffff"))
 
     def recipes_live_out(t):
         t.raw("49bf00000000ffffffff")
-        t.rel("440fb725", 0x0E3A2A4E)
+        t.rel("440fb725", sym("Row181MirrorRecipesLiveOutGlobal97"))
 
-    prepare(0x0699C43F, "488b0562195d05", _RECIPES, 0x0699C9FC,
+    prepare(sym("Row181MirrorRow181MirrorAnchor92"), "488b0562195d05", _RECIPES, sym("Row181MirrorRow181MirrorSite93"),
             recipes_live_out, rip=True)
 
     # Saved-title RSP is r11+0xd0 after the non-destructive save sequence.
     for elf, original in _ATTACHMENTS:
-        if elf == 0x064AE921:
+        if elf == sym("Row181MirrorAttachmentsAnchor19"):
             # previous=RDX, clear=R8, descriptor=RCX.
             args = "4889ce4c89c14989d0418b93d0000000"
         else:
             # previous=RSI, descriptor=RDX, clear=RCX.
             args = "4989f04889d6418b93d0000000"
-        chain = _TAIL if elf == 0x040B9C91 else _ROW
+        chain = _TAIL if elf == sym("Row181MirrorAttachmentsAnchor21") else _ROW
         factory(elf, original, chain, _ATTACHMENT, args, elf + 5, site_arg=elf)
 
     for elf, original, site, source in _VIEWS:
@@ -297,9 +298,9 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
     # Keep the original assertion instruction and its fault address. Guard
     # its resume jump so a native mandatory-null failure cannot enter a view.
     for elf, original in (
-        (0x064AEC4F, "e9d2f6ffff"), (0x064AEC56, "e92cfaffff"),
-        (0x064AEC5D, "e94dfcffff"), (0x064AEC64, "e9cdfeffff"),
-        (0x064AEC6B, "e913ffffff"),
+        (sym("Row181MirrorRow181MirrorAnchor99"), "e9d2f6ffff"), (sym("Row181MirrorRow181MirrorAnchor100"), "e92cfaffff"),
+        (sym("Row181MirrorRow181MirrorAnchor101"), "e94dfcffff"), (sym("Row181MirrorRow181MirrorAnchor102"), "e9cdfeffff"),
+        (sym("Row181MirrorRow181MirrorAnchor103"), "e913ffffff"),
     ):
         guard(elf, original, chain=_ROW)
 
@@ -310,11 +311,11 @@ def install_row181_mirror(scene_code, scene_code_rva, export_iat_rva, app_retarg
     # The first global mirror retirement precedes the raw and D16 pairs.
     # Until real GPU last-use is tracked, never clear their cells or call the
     # stock destructors for a native owner, including at reload.
-    guard(0x0699DCB1, "488b1d68e55605", rip=True)
+    guard(sym("Row181MirrorRow181MirrorAnchor94"), "488b1d68e55605", rip=True)
     # The same destructor/reload also walks the nested owner's children,
     # including the three cold +0x98 slots, so either native owner fences it.
-    guard(0x0699E602, "e8a906b1ff", flags=(_ACTIVE, _NESTED_ACTIVE))
-    guard(0x064AF26E, "e8ddecffff", flags=(_ACTIVE, _NESTED_ACTIVE))
+    guard(sym("Row181MirrorRow181MirrorAnchor95"), "e8a906b1ff", flags=(_ACTIVE, _NESTED_ACTIVE))
+    guard(sym("Row181MirrorRow181MirrorAnchor96"), "e8ddecffff", flags=(_ACTIVE, _NESTED_ACTIVE))
 
     # Owner-qualified read/write fence: no legacy consumer may load the
     # mirror owner while its children are opaque native tokens.

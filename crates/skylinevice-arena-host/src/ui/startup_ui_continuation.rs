@@ -80,7 +80,7 @@ mod tests {
             model(&[(header, 0x0400_ff00)])?,
             UiCommandContinuation::CpuCacheTail
         );
-        let limit = image + 0x0abb_4028;
+        let limit = image + (sv_core::sym!("UiContinuationUiContinuationPreservesHeaderShortCircuitAndRereadsImageOperand1") + 0x10000);
         assert_eq!(
             model(&[
                 (header, 0),

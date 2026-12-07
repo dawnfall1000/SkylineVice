@@ -225,10 +225,10 @@ mod tests {
         let mut storage = vec![0_u64; 0x0e7b_0000 / 8];
         let image = storage.as_mut_ptr().cast::<u8>();
         unsafe {
-            image.add(0x0e67_6594).cast::<u32>().write(99);
-            image.add(0x0e67_d848).write(77);
+            image.add((sv_core::sym!("Row180SmhBridgeImageGlobalsUsePeRvasWithoutTouchingElfOffsetDecoysImageOperand1") + 0x10000)).cast::<u32>().write(99);
+            image.add((sv_core::sym!("Row180SmhBridgeImageGlobalsUsePeRvasWithoutTouchingElfOffsetDecoysImageOperand2") + 0x10000)).write(77);
             assert_eq!(guest_empty(image)?, 0);
-            image.add(0x0e68_6594).cast::<u32>().write(3);
+            image.add((sv_core::sym!("Row180SmhBridgeImageGlobalsUsePeRvasWithoutTouchingElfOffsetDecoysImageOperand3") + 0x10000)).cast::<u32>().write(3);
             assert_eq!(guest_empty(image)?, 3);
 
             publish_init_scalars(image, 7, true);

@@ -145,7 +145,7 @@ pub unsafe fn append_startup_header_read<S>(
                 let length = unsafe { file.add(0x10).cast::<u64>().read_unaligned() };
                 if file_id != u32::MAX && offset.checked_add(bytes).is_some_and(|end| end <= length)
                 {
-                    let entry = unsafe { image.add(0x084096F0) };
+                    let entry = unsafe { image.add((sv_core::sym!("ReadLegacyAppAprRangeFallback") + 0x10000)) };
                     let read = unsafe { std::mem::transmute::<*const u8, ReadHeader>(entry) };
                     scope.reads.push(HeaderRead {
                         read,

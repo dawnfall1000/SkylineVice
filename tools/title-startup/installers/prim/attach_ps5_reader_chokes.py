@@ -30,32 +30,33 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-SELECT = 0x01989580
+SELECT = sym("PrepareSelectedRenderTargets")
 SELECT_PROLOGUE = "554889e541574156"
-RT_COLOR, RT_COLOR_RESUME = 0x0012A4D5, 0x0012A4EA
+RT_COLOR, RT_COLOR_RESUME = sym("ReaderChokesSite4"), sym("ReaderChokesSite5")
 RT_COLOR_BYTES = "488bbdc0feffff4b8d343eba10000000e8f6ebe308"
-RT_DEPTH, RT_DEPTH_RESUME = 0x0012A541, 0x0012A556
+RT_DEPTH, RT_DEPTH_RESUME = sym("ReaderChokesSite6"), sym("ReaderChokesSite7")
 RT_DEPTH_BYTES = "488bbdc0feffff488d7320ba11000000e88aebe308"
-SET_CX_INDIRECT = 0x08F690E0
-MATERIALIZE_FN = 0x001945B0
+SET_CX_INDIRECT = sym("ReaderChokesSetCxIndirect")
+MATERIALIZE_FN = sym("MaterializeColorTargetClear")
 CLEAR_CALLS = (
-    (0x01989C88, "e823a980fe"),  # PrepareSelectedRenderTargets
-    (0x0002DDBC, "e8ef671600"),  # ProcessDeferredRendererOperations clear op
+    (sym("prepare_call_materialize_color_target"), "e823a980fe"),  # PrepareSelectedRenderTargets
+    (sym("deferred_call_materialize_color_target"), "e8ef671600"),  # ProcessDeferredRendererOperations clear op
 )
 # (ELF VA, original 8 bytes, view register spill offset: 0x40 RAX, 0x30 RDX)
 READS = (
-    (0x0006EDC7, "488b4018c5fa6f00", 0x40),
-    (0x0006F320, "488b5218c5fe6f02", 0x30),
-    (0x0006F370, "488b5218c5fa6f02", 0x30),
-    (0x0006F3C0, "488b5218c5fe6f02", 0x30),
-    (0x0008E4B7, "488b4018c5fa6f00", 0x40),
-    (0x0008EA20, "488b5218c5fe6f02", 0x30),
-    (0x0008EA70, "488b5218c5fa6f02", 0x30),
-    (0x0008EAC0, "488b5218c5fe6f02", 0x30),
-    (0x0026B877, "488b4018c5fc1000", 0x40),
-    (0x0026BA64, "488b4018c5fc1000", 0x40),
+    (sym("ReaderChokesReadsAnchor10"), "488b4018c5fa6f00", 0x40),
+    (sym("ReaderChokesReadsAnchor11"), "488b5218c5fe6f02", 0x30),
+    (sym("ReaderChokesReadsAnchor12"), "488b5218c5fa6f02", 0x30),
+    (sym("ReaderChokesReadsAnchor13"), "488b5218c5fe6f02", 0x30),
+    (sym("ReaderChokesReadsAnchor14"), "488b4018c5fa6f00", 0x40),
+    (sym("ReaderChokesReadsAnchor15"), "488b5218c5fe6f02", 0x30),
+    (sym("ReaderChokesReadsAnchor16"), "488b5218c5fa6f02", 0x30),
+    (sym("ReaderChokesReadsAnchor17"), "488b5218c5fe6f02", 0x30),
+    (sym("ReaderChokesReadsAnchor18"), "488b4018c5fc1000", 0x40),
+    (sym("ReaderChokesReadsAnchor19"), "488b4018c5fc1000", 0x40),
 )
 # r41-h1 READ-SLOT: the slot-table descriptor copies of the remaining stock draw/dispatch
 # emitters (ELF VA, original 8 bytes, view register spill offset 0x40 RAX / 0x30 RDX / 0x18 R8,
@@ -65,115 +66,115 @@ READS = (
 # The thunk tests [view+0x18] inline (flags preserved, red zone skipped) and calls
 # skylinevice_reader_choke_read_slot only for a null slot, which stock would dereference.
 SLOT_READS = (
-    (0x00011AB8, "488b4018c5fa6f00", 0x40, 0x000115B0),
-    (0x00012000, "488b5218c5fe6f02", 0x30, 0x000115B0),
-    (0x00012050, "488b5218c5fa6f02", 0x30, 0x000115B0),
-    (0x000120A0, "488b5218c5fe6f02", 0x30, 0x000115B0),
-    (0x00014B17, "488b4018c5fa6f00", 0x40, 0x00014620),
-    (0x00015060, "488b5218c5fe6f02", 0x30, 0x00014620),
-    (0x000150B0, "488b5218c5fa6f02", 0x30, 0x00014620),
-    (0x00015100, "488b5218c5fe6f02", 0x30, 0x00014620),
-    (0x0001F797, "488b4018c5fa6f00", 0x40, 0x0001F280),
-    (0x00020000, "488b5218c5fe6f02", 0x30, 0x0001F280),
-    (0x00020050, "488b5218c5fa6f02", 0x30, 0x0001F280),
-    (0x000200A0, "488b5218c5fe6f02", 0x30, 0x0001F280),
-    (0x000526D7, "488b4018c5fa6f00", 0x40, 0x000500F0),
-    (0x00052C40, "488b5218c5fe6f02", 0x30, 0x000500F0),
-    (0x00052C90, "488b5218c5fa6f02", 0x30, 0x000500F0),
-    (0x00052CE0, "488b5218c5fe6f02", 0x30, 0x000500F0),
-    (0x0006BD08, "488b4018c5fa6f00", 0x40, 0x0006B7D0),
-    (0x0006C250, "488b5218c5fe6f02", 0x30, 0x0006B7D0),
-    (0x0006C2A0, "488b5218c5fa6f02", 0x30, 0x0006B7D0),
-    (0x0006C2F0, "488b5218c5fe6f02", 0x30, 0x0006B7D0),
-    (0x00071EB7, "488b4018c5fa6f00", 0x40, 0x00071980),
-    (0x00072400, "488b5218c5fe6f02", 0x30, 0x00071980),
-    (0x00072450, "488b5218c5fa6f02", 0x30, 0x00071980),
-    (0x000724A0, "488b5218c5fe6f02", 0x30, 0x00071980),
-    (0x00074FF7, "488b4018c5fa6f00", 0x40, 0x00074A50),
-    (0x00075560, "488b5218c5fe6f02", 0x30, 0x00074A50),
-    (0x000755B0, "488b5218c5fa6f02", 0x30, 0x00074A50),
-    (0x00075600, "488b5218c5fe6f02", 0x30, 0x00074A50),
-    (0x0009DAA7, "488b4018c5fa6f00", 0x40, 0x0009B250),
-    (0x0009E062, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x0009E0B1, "488b5218c5fa6f02", 0x30, 0x0009B250),
-    (0x0009E105, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x000A07E7, "488b4018c5fa6f00", 0x40, 0x0009B250),
-    (0x000A0D90, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x000A0DE0, "488b5218c5fa6f02", 0x30, 0x0009B250),
-    (0x000A0E30, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x000A2907, "488b4018c5fa6f00", 0x40, 0x0009B250),
-    (0x000A2EC3, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x000A2F12, "488b5218c5fa6f02", 0x30, 0x0009B250),
-    (0x000A2F66, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x000A3CE4, "488b4018c5fa6f00", 0x40, 0x0009B250),
-    (0x000A4429, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x000A4475, "488b5218c5fa6f02", 0x30, 0x0009B250),
-    (0x000A44C1, "488b5218c5fe6f02", 0x30, 0x0009B250),
-    (0x000B02E7, "488b4018c5fa6f00", 0x40, 0x000AF2A0),
-    (0x000B0870, "488b5218c5fe6f02", 0x30, 0x000AF2A0),
-    (0x000B08C0, "488b5218c5fa6f02", 0x30, 0x000AF2A0),
-    (0x000B0910, "488b5218c5fe6f02", 0x30, 0x000AF2A0),
-    (0x000B6247, "488b4018c5fa6f00", 0x40, 0x000B55E0),
-    (0x000B67C0, "488b5218c5fe6f02", 0x30, 0x000B55E0),
-    (0x000B6810, "488b5218c5fa6f02", 0x30, 0x000B55E0),
-    (0x000B6860, "488b5218c5fe6f02", 0x30, 0x000B55E0),
-    (0x000F49A7, "488b4018c5fa6f00", 0x40, 0x000F22A0),
-    (0x000F4F20, "488b5218c5fe6f02", 0x30, 0x000F22A0),
-    (0x000F4F70, "488b5218c5fa6f02", 0x30, 0x000F22A0),
-    (0x000F4FC0, "488b5218c5fe6f02", 0x30, 0x000F22A0),
-    (0x000F94D7, "488b4018c5fa6f00", 0x40, 0x000F22A0),
-    (0x000F9D50, "488b5218c5fe6f02", 0x30, 0x000F22A0),
-    (0x000F9DA0, "488b5218c5fa6f02", 0x30, 0x000F22A0),
-    (0x000F9DF0, "488b5218c5fe6f02", 0x30, 0x000F22A0),
-    (0x001240F7, "488b4018c5fa6f00", 0x40, 0x001236D0),
-    (0x00124990, "488b5218c5fe6f02", 0x30, 0x001236D0),
-    (0x001249E0, "488b5218c5fa6f02", 0x30, 0x001236D0),
-    (0x00124A30, "488b5218c5fe6f02", 0x30, 0x001236D0),
-    (0x00127EC7, "488b4018c5fa6f00", 0x40, 0x001279C0),
-    (0x00128400, "488b5218c5fe6f02", 0x30, 0x001279C0),
-    (0x00128450, "488b5218c5fa6f02", 0x30, 0x001279C0),
-    (0x001284A0, "488b5218c5fe6f02", 0x30, 0x001279C0),
-    (0x00134847, "488b4018c5fa6f00", 0x40, 0x0012B530),
-    (0x00134DA0, "488b5218c5fe6f02", 0x30, 0x0012B530),
-    (0x00134DF0, "488b5218c5fa6f02", 0x30, 0x0012B530),
-    (0x00134E40, "488b5218c5fe6f02", 0x30, 0x0012B530),
-    (0x00151147, "488b4018c5fa6f00", 0x40, 0x0014D220),
-    (0x001516D0, "488b5218c5fe6f02", 0x30, 0x0014D220),
-    (0x00151720, "488b5218c5fa6f02", 0x30, 0x0014D220),
-    (0x00151770, "488b5218c5fe6f02", 0x30, 0x0014D220),
-    (0x002E6927, "488b4018c5fa6f00", 0x40, 0x002E2040),
-    (0x002E6EB0, "488b5218c5fe6f02", 0x30, 0x002E2040),
-    (0x002E6F00, "488b5218c5fa6f02", 0x30, 0x002E2040),
-    (0x002E6F50, "488b5218c5fe6f02", 0x30, 0x002E2040),
-    (0x00303C47, "488b4018c5fa6f00", 0x40, 0x00301320),
-    (0x003041B0, "488b5218c5fe6f02", 0x30, 0x00301320),
-    (0x00304200, "488b5218c5fa6f02", 0x30, 0x00301320),
-    (0x00304250, "488b5218c5fe6f02", 0x30, 0x00301320),
-    (0x00B77083, "488b4018c5fa6f00", 0x40, 0x00B76890),
-    (0x00B7742D, "488b5218c5fe6f02", 0x30, 0x00B76890),
-    (0x00B77473, "488b5218c5fa6f02", 0x30, 0x00B76890),
-    (0x00B774B9, "488b5218c5fe6f02", 0x30, 0x00B76890),
-    (0x02E3454C, "488b4018c5fa6f00", 0x40, 0x02E33470),
-    (0x02E347EE, "488b5218c5fe6f02", 0x30, 0x02E33470),
-    (0x02E34838, "488b5218c5fa6f02", 0x30, 0x02E33470),
-    (0x02E34882, "488b5218c5fe6f02", 0x30, 0x02E33470),
-    (0x08526913, "488b4018c5f81000", 0x40, 0x085267F0),
-    (0x08526969, "498b7818c5fc100f", 0x18, 0x085267F0),
-    (0x085269BA, "498b7818c5f8100f", 0x18, 0x085267F0),
-    (0x08526A0B, "498b7818c5fc100f", 0x18, 0x085267F0),
+    (sym("DrawDirectIndexedReader"), "488b4018c5fa6f00", 0x40, sym("EmitRetailDrawIndirectStateFlush_115B0")),
+    (sym("DrawIndirectReader0"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_115B0")),
+    (sym("DrawIndirectReader1"), "488b5218c5fa6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_115B0")),
+    (sym("DrawIndirectReader2"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_115B0")),
+    (sym("DrawInstancedIndexedReader"), "488b4018c5fa6f00", 0x40, sym("EmitRetailDrawIndirectStateFlush_14620")),
+    (sym("DrawIndirectInstanceReader0"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_14620")),
+    (sym("DrawIndirectInstanceReader1"), "488b5218c5fa6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_14620")),
+    (sym("DrawIndirectInstanceReader2"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_14620")),
+    (sym("ReaderChokesSlotReadsAnchor20"), "488b4018c5fa6f00", 0x40, sym("DrawRetailDirectIndexAuto")),
+    (sym("DrawDirectIndexReader"), "488b5218c5fe6f02", 0x30, sym("DrawRetailDirectIndexAuto")),
+    (sym("ReaderChokesSlotReadsAnchor23"), "488b5218c5fa6f02", 0x30, sym("DrawRetailDirectIndexAuto")),
+    (sym("ReaderChokesSlotReadsAnchor25"), "488b5218c5fe6f02", 0x30, sym("DrawRetailDirectIndexAuto")),
+    (sym("ReaderChokesSlotReadsAnchor27"), "488b4018c5fa6f00", 0x40, sym("EmitRetailComputeDispatchStateFlush_500F0")),
+    (sym("ReaderChokesSlotReadsAnchor29"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_500F0")),
+    (sym("ReaderChokesSlotReadsAnchor31"), "488b5218c5fa6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_500F0")),
+    (sym("ReaderChokesSlotReadsAnchor33"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_500F0")),
+    (sym("ReaderChokesSlotReadsAnchor35"), "488b4018c5fa6f00", 0x40, sym("EmitRetailDrawIndirectStateFlush_6B7D0")),
+    (sym("ReaderChokesSlotReadsAnchor37"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_6B7D0")),
+    (sym("ReaderChokesSlotReadsAnchor39"), "488b5218c5fa6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_6B7D0")),
+    (sym("ReaderChokesSlotReadsAnchor41"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndirectStateFlush_6B7D0")),
+    (sym("ReaderChokesSlotReadsAnchor43"), "488b4018c5fa6f00", 0x40, sym("EmitRetailDrawIndexIndirectStateFlush_71980")),
+    (sym("ReaderChokesSlotReadsAnchor45"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndexIndirectStateFlush_71980")),
+    (sym("ReaderChokesSlotReadsAnchor47"), "488b5218c5fa6f02", 0x30, sym("EmitRetailDrawIndexIndirectStateFlush_71980")),
+    (sym("ReaderChokesSlotReadsAnchor49"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndexIndirectStateFlush_71980")),
+    (sym("ReaderChokesSlotReadsAnchor51"), "488b4018c5fa6f00", 0x40, sym("ApplyRetailRectanglePassAndDrawState")),
+    (sym("ReaderChokesSlotReadsAnchor53"), "488b5218c5fe6f02", 0x30, sym("ApplyRetailRectanglePassAndDrawState")),
+    (sym("ReaderChokesSlotReadsAnchor55"), "488b5218c5fa6f02", 0x30, sym("ApplyRetailRectanglePassAndDrawState")),
+    (sym("ReaderChokesSlotReadsAnchor57"), "488b5218c5fe6f02", 0x30, sym("ApplyRetailRectanglePassAndDrawState")),
+    (sym("ReaderChokesSlotReadsAnchor59"), "488b4018c5fa6f00", 0x40, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor61"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor63"), "488b5218c5fa6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor65"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor67"), "488b4018c5fa6f00", 0x40, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor69"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor71"), "488b5218c5fa6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor73"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor75"), "488b4018c5fa6f00", 0x40, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor77"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor79"), "488b5218c5fa6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor81"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor83"), "488b4018c5fa6f00", 0x40, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor85"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor87"), "488b5218c5fa6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor89"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_9B250")),
+    (sym("ReaderChokesSlotReadsAnchor91"), "488b4018c5fa6f00", 0x40, sym("EmitRetailComputeDispatchStateFlush_AF2A0")),
+    (sym("ReaderChokesSlotReadsAnchor93"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_AF2A0")),
+    (sym("ReaderChokesSlotReadsAnchor95"), "488b5218c5fa6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_AF2A0")),
+    (sym("ReaderChokesSlotReadsAnchor97"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_AF2A0")),
+    (sym("ReaderChokesSlotReadsAnchor99"), "488b4018c5fa6f00", 0x40, sym("RunRetailRegularPostAdmissionOwner")),
+    (sym("ReaderChokesSlotReadsAnchor101"), "488b5218c5fe6f02", 0x30, sym("RunRetailRegularPostAdmissionOwner")),
+    (sym("ReaderChokesSlotReadsAnchor103"), "488b5218c5fa6f02", 0x30, sym("RunRetailRegularPostAdmissionOwner")),
+    (sym("ReaderChokesSlotReadsAnchor105"), "488b5218c5fe6f02", 0x30, sym("RunRetailRegularPostAdmissionOwner")),
+    (sym("ReaderChokesSlotReadsAnchor107"), "488b4018c5fa6f00", 0x40, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor109"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor111"), "488b5218c5fa6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor113"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor115"), "488b4018c5fa6f00", 0x40, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor117"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor119"), "488b5218c5fa6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor121"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_F22A0")),
+    (sym("ReaderChokesSlotReadsAnchor123"), "488b4018c5fa6f00", 0x40, sym("EmitRetailComputeDispatchStateFlush_1236D0")),
+    (sym("ReaderChokesSlotReadsAnchor125"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_1236D0")),
+    (sym("ReaderChokesSlotReadsAnchor127"), "488b5218c5fa6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_1236D0")),
+    (sym("ReaderChokesSlotReadsAnchor129"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_1236D0")),
+    (sym("ReaderChokesSlotReadsAnchor131"), "488b4018c5fa6f00", 0x40, sym("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+    (sym("ReaderChokesSlotReadsAnchor133"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+    (sym("ReaderChokesSlotReadsAnchor135"), "488b5218c5fa6f02", 0x30, sym("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+    (sym("ReaderChokesSlotReadsAnchor137"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndexIndirectStateFlush_1279C0")),
+    (sym("ReaderChokesSlotReadsAnchor139"), "488b4018c5fa6f00", 0x40, sym("EmitRetailDrawIndexedWithCameraStateFlush")),
+    (sym("ReaderChokesSlotReadsAnchor141"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndexedWithCameraStateFlush")),
+    (sym("ReaderChokesSlotReadsAnchor143"), "488b5218c5fa6f02", 0x30, sym("EmitRetailDrawIndexedWithCameraStateFlush")),
+    (sym("ReaderChokesSlotReadsAnchor145"), "488b5218c5fe6f02", 0x30, sym("EmitRetailDrawIndexedWithCameraStateFlush")),
+    (sym("ReaderChokesSlotReadsAnchor147"), "488b4018c5fa6f00", 0x40, sym("EmitRetailComputeDispatchStateFlush_14D220")),
+    (sym("ReaderChokesSlotReadsAnchor149"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_14D220")),
+    (sym("ReaderChokesSlotReadsAnchor151"), "488b5218c5fa6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_14D220")),
+    (sym("ReaderChokesSlotReadsAnchor153"), "488b5218c5fe6f02", 0x30, sym("EmitRetailComputeDispatchStateFlush_14D220")),
+    (sym("ReaderChokesSlotReadsAnchor155"), "488b4018c5fa6f00", 0x40, sym("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+    (sym("ReaderChokesSlotReadsAnchor157"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+    (sym("ReaderChokesSlotReadsAnchor159"), "488b5218c5fa6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+    (sym("ReaderChokesSlotReadsAnchor161"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_2E2040")),
+    (sym("ReaderChokesSlotReadsAnchor163"), "488b4018c5fa6f00", 0x40, sym("RunRetailPassDrawIndirectAndDispatch_301320")),
+    (sym("ReaderChokesSlotReadsAnchor165"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_301320")),
+    (sym("ReaderChokesSlotReadsAnchor167"), "488b5218c5fa6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_301320")),
+    (sym("ReaderChokesSlotReadsAnchor169"), "488b5218c5fe6f02", 0x30, sym("RunRetailPassDrawIndirectAndDispatch_301320")),
+    (sym("ReaderChokesSlotReadsAnchor171"), "488b4018c5fa6f00", 0x40, sym("RetailAcbCondExecHelper_B76890")),
+    (sym("ReaderChokesSlotReadsAnchor173"), "488b5218c5fe6f02", 0x30, sym("RetailAcbCondExecHelper_B76890")),
+    (sym("ReaderChokesSlotReadsAnchor175"), "488b5218c5fa6f02", 0x30, sym("RetailAcbCondExecHelper_B76890")),
+    (sym("ReaderChokesSlotReadsAnchor177"), "488b5218c5fe6f02", 0x30, sym("RetailAcbCondExecHelper_B76890")),
+    (sym("ReaderChokesSlotReadsAnchor179"), "488b4018c5fa6f00", 0x40, sym("ReaderChokesSlotReadsSite180")),
+    (sym("ReaderChokesSlotReadsAnchor181"), "488b5218c5fe6f02", 0x30, sym("ReaderChokesSlotReadsSite180")),
+    (sym("ReaderChokesSlotReadsAnchor183"), "488b5218c5fa6f02", 0x30, sym("ReaderChokesSlotReadsSite180")),
+    (sym("ReaderChokesSlotReadsAnchor185"), "488b5218c5fe6f02", 0x30, sym("ReaderChokesSlotReadsSite180")),
+    (sym("ReaderChokesSlotReadsAnchor187"), "488b4018c5f81000", 0x40, sym("ResolveResourcePointersWithNullFallback")),
+    (sym("ReaderChokesSlotReadsAnchor189"), "498b7818c5fc100f", 0x18, sym("ResolveResourcePointersWithNullFallback")),
+    (sym("ReaderChokesSlotReadsAnchor191"), "498b7818c5f8100f", 0x18, sym("ResolveResourcePointersWithNullFallback")),
+    (sym("ReaderChokesSlotReadsAnchor193"), "498b7818c5fc100f", 0x18, sym("ResolveResourcePointersWithNullFallback")),
 )
 _SLOT_CMP = {0x40: "4883781800", 0x30: "48837a1800", 0x18: "4983781800"}  # cmp qword [reg+18h], 0
 # Check-only anchors: the stock edges the contracts rely on.
 ANCHORS = (
-    (0x0012A4C8, "4d8bb4d9d0240100"),        # r14 = ctx+124D0[rbx]
-    (0x0012A535, "498b9910250100"),          # rbx = ctx+12510 depth
-    (0x01989C00, "4c8bb4d8d0240100"),        # materialize view = ctx+124D0[rbx]
-    (0x01989C58, "4983c620"),                # rsi = view + 0x20
-    (0x01989C0C, "817a5c00040000"),          # backing +5C metadata gate
-    (0x019895DA, "8b871c250100"),            # colour count ctx+1251C
-    (0x0002DDB0, "488db3600c0000"),          # deferred clear record rbx+C60
-    (0x0026B85C, "488b4628"),                # COPY: view = backing+28
-    (0x0026BA57, "498b4628"),                # COPY: view = backing+28
+    (sym("ReaderChokesAnchorsAnchor195"), "4d8bb4d9d0240100"),        # r14 = ctx+124D0[rbx]
+    (sym("ReaderChokesAnchorsAnchor196"), "498b9910250100"),          # rbx = ctx+12510 depth
+    (sym("ReaderChokesAnchorsAnchor197"), "4c8bb4d8d0240100"),        # materialize view = ctx+124D0[rbx]
+    (sym("ReaderChokesAnchorsAnchor198"), "4983c620"),                # rsi = view + 0x20
+    (sym("ReaderChokesAnchorsAnchor199"), "817a5c00040000"),          # backing +5C metadata gate
+    (sym("ReaderChokesAnchorsAnchor200"), "8b871c250100"),            # colour count ctx+1251C
+    (sym("ReaderChokesAnchorsAnchor201"), "488db3600c0000"),          # deferred clear record rbx+C60
+    (sym("ReaderChokesAnchorsAnchor202"), "488b4628"),                # COPY: view = backing+28
+    (sym("ReaderChokesAnchorsAnchor203"), "498b4628"),                # COPY: view = backing+28
 )
 WINDOWS = ((SELECT, SELECT_PROLOGUE), (RT_COLOR, RT_COLOR_BYTES), (RT_DEPTH, RT_DEPTH_BYTES)) \
     + CLEAR_CALLS + tuple((va, raw) for va, raw, _ in READS) \

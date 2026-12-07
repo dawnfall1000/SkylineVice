@@ -94,7 +94,8 @@ pub(crate) const SELECTOR_CELL: usize = 0x0C36_C298;
 /// `RetailImRectangleVertexRecipeOwner`, stored at `ctx+121D0` before the reservation.
 pub(crate) const IM_RECTANGLE_RECIPE: usize = 0x0E7B_B878;
 /// Constant at `009C7AF7C`: the tile step `s` of step 4 (`dword_9C7AF7C`).
-pub(crate) const TILE_STEP_CELL: usize = 0x09C7_AF7C;
+pub(crate) static TILE_STEP_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TerrainRasterTileStepCell"));
 
 pub(crate) const CTX_RECIPE: usize = 0x121D0;
 pub(crate) const CTX_PRIMITIVE: usize = 0x1222D;

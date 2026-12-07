@@ -7,7 +7,7 @@ and classifies the origin. This answers, from the local FXDB, the questions the 
 where does the SRT pointer live, are descriptors direct in user registers or loaded from the SRT, at which SRT byte
 offsets, are samplers static constants, how deep are pointer chains.
 
-    py -3.12 -B tools/census/r31_x3_origin.py G:/GTAVIPS5/shaders.rpf D:/SkylineVice/target/census/r31-x3-origins.tsv
+    py -3.12 -B tools/census/r31_x3_origin.py $SKYLINEVICE_DUMP/shaders.rpf D:/SkylineVice/target/census/r31-x3-origins.tsv
 
 Emits no shader bytes and no raw descriptor words.
 """

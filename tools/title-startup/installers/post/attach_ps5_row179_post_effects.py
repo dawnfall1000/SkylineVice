@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -97,7 +98,7 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
 
     def pop_effect_scope(thunk):
         # Called at the same stack depth as the original lookup and TLS pop.
-        thunk.rel("e8", 0x01C9CC60 + _PE_OFFSET)
+        thunk.rel("e8", sym("ArenaAttachSite1238") + _PE_OFFSET)
         thunk.raw("ff88000c0000")  # dec dword [rax+0xc00]
 
     def replay(elf, thunk, before, *, rip_offset=None):
@@ -216,28 +217,28 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
 
         install(elf, stock, build)
 
-    status_cut(0x02522CEA, "e8d1624201", _FREEZE, 0x02522CF6,
+    status_cut(sym("RequireRetailFreezeFrameEffect"), "e8d1624201", _FREEZE, sym("Row179PostEffectsRow179PostEffectsSite2"),
                arguments="4889de")
-    status_cut(0x02522D01, "488b8b18010000", _FREEZE_DECLARATIONS, 0x02522D91,
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor3"), "488b8b18010000", _FREEZE_DECLARATIONS, sym("Row179PostEffectsRow179PostEffectsSite4"),
                arguments="4889de", live_out=lambda thunk: thunk.raw("4531e4"))
-    attachment_cut(0x02522DA4, "e827010000", _FREEZE_ATTACHMENT, 0x02522DA9,
+    attachment_cut(sym("Row179PostEffectsRow179PostEffectsAnchor5"), "e827010000", _FREEZE_ATTACHMENT, sym("WarmRetailFreezeFrameCaptureOverlayRecipes"),
                    "89d189f24889de", "48898328010000")
-    status_cut(0x02522DA9, "440fb73d0f8a290c", _FREEZE_RECIPES, 0x02522EA1,
+    status_cut(sym("WarmRetailFreezeFrameCaptureOverlayRecipes"), "440fb73d0f8a290c", _FREEZE_RECIPES, sym("Row179PostEffectsRow179PostEffectsSite8"),
                arguments="4889de", rip_offset=0,
-               live_out=lambda thunk: thunk.rel("488b0d", 0x0A3E9FA8 + _PE_OFFSET))
+               live_out=lambda thunk: thunk.rel("488b0d", sym("PrimTextureviewGuardSlot") + _PE_OFFSET))
     for site, stock, receiver in (
-        (0x064B0CF8, "e853e051fd", "4c89fe"),
-        (0x064B315C, "e8efbb51fd", "4889de"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor75"), "e853e051fd", "4c89fe"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor76"), "e8efbb51fd", "4889de"),
     ):
         status_cut(site, stock, _FREEZE_RELEASE, site + 5,
                    arguments="4889fa" + receiver)
-    attachment_cut(0x064B0D84, "e807993bfd", _FREEZE_ATTACHMENT, 0x064B0D89,
+    attachment_cut(sym("Row179PostEffectsRow179PostEffectsAnchor9"), "e807993bfd", _FREEZE_ATTACHMENT, sym("Row179PostEffectsRow179PostEffectsSite10"),
                    "0fb74a020fb7124c89fe", "")
-    checked_replay(0x064B317F, "be40010000", _FREEZE_RETIRE, "83f80176020f0b",
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor11"), "be40010000", _FREEZE_RETIRE, "83f80176020f0b",
                    arguments="4889de")
-    guard(0x0384A8B9, "488b8328010000", _FREEZE_ACTIVE)
-    guard(0x0384BF4F, "e82cddc502", _FREEZE_ACTIVE)
-    guard(0x062A856F, "4883bf1801000000", _FREEZE_ACTIVE)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor12"), "488b8328010000", _FREEZE_ACTIVE)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor13"), "e82cddc502", _FREEZE_ACTIVE)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor14"), "4883bf1801000000", _FREEZE_ACTIVE)
 
     def freeze_overlay(thunk):
         thunk.raw("4885f6")  # The stock inactive return still applies.
@@ -249,30 +250,30 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
         thunk.raw("0f0b")
         thunk.bind(inactive)
         thunk.raw("589d488da42480000000")
-        thunk.rel("e9", 0x062A8FF2 + _PE_OFFSET)
+        thunk.rel("e9", sym("Row179PostEffectsFreezeOverlaySite105") + _PE_OFFSET)
 
-    guard(0x062A8B7F, "4883bf1801000000", _FREEZE_ACTIVE, native=freeze_overlay)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor15"), "4883bf1801000000", _FREEZE_ACTIVE, native=freeze_overlay)
 
-    status_cut(0x02527821, "e89a174201", _TELESCOPIC, 0x02527B1D, scoped=True)
-    status_cut(0x02527BC4, "e807050000", _TELESCOPIC_RECIPES, 0x02527C85,
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor16"), "e89a174201", _TELESCOPIC, sym("Row179PostEffectsRow179PostEffectsSite17"), scoped=True)
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor18"), "e807050000", _TELESCOPIC_RECIPES, sym("Row179PostEffectsRow179PostEffectsSite19"),
                arguments="4889fe")
-    checked_replay(0x064B31D2, "0fb73d475f2907", _TELESCOPIC_RETIRE,
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor20"), "0fb73d475f2907", _TELESCOPIC_RETIRE,
                    "83f80174020f0b", rip_offset=0)
     for site, stock in (
-        (0x038504ED, "488b1d148cef09"), (0x03850ECD, "488b1d3482ef09"),
-        (0x038516D2, "488b1d2f7aef09"), (0x0385219B, "488b1d666fef09"),
-        (0x062B5CAE, "488b1d53344907"), (0x062B6614, "488b1ded2a4907"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor77"), "488b1d148cef09"), (sym("Row179PostEffectsRow179PostEffectsAnchor78"), "488b1d3482ef09"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor79"), "488b1d2f7aef09"), (sym("Row179PostEffectsRow179PostEffectsAnchor80"), "488b1d666fef09"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor81"), "488b1d53344907"), (sym("Row179PostEffectsRow179PostEffectsAnchor82"), "488b1ded2a4907"),
     ):
         guard(site, stock, _TELESCOPIC_ACTIVE, rip_offset=0)
-    guard(0x0385272A, "e8d1eba402", _TELESCOPIC_RECIPES_ACTIVE)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor21"), "e8d1eba402", _TELESCOPIC_RECIPES_ACTIVE)
 
-    status_cut(0x032F5A58, "e863356500", _SPLINES, 0x032F5A64,
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor22"), "e863356500", _SPLINES, sym("Row179PostEffectsRow179PostEffectsSite23"),
                arguments="4889de")
-    status_cut(0x03F70956, "e865000000", _SPLINE_LUT, 0x03F7095B,
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor24"), "e865000000", _SPLINE_LUT, sym("Row179PostEffectsRow179PostEffectsSite25"),
                arguments="4889fa4c89f64c89c14d89c8",
-               callers=(0x032F5D3C, 0x062B436B))
-    checked_replay(0x062B3D52, "e8c9b790fc", _SPLINE_RETIRE, "84c075020f0b",
-                   prepare=lambda thunk: thunk.rel("488b35", 0x0BF7DEF0))
+               callers=(sym("Row179PostEffectsRow179PostEffectsSite106"), sym("Row179PostEffectsRow179PostEffectsSite107")))
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor26"), "e8c9b790fc", _SPLINE_RETIRE, "84c075020f0b",
+                   prepare=lambda thunk: thunk.rel("488b35", sym("Row179PostEffectsRow179PostEffectsGlobal111")))
 
     def spline_bake(thunk, before):
         thunk.code.extend(_SAVE)
@@ -282,58 +283,58 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
         thunk.raw("85c074020f0b")
         thunk.code.extend(_RESTORE)
         thunk.code.extend(before[:-2])
-        thunk.rel("0f84", 0x028711AC + _PE_OFFSET)
-        thunk.rel("e9", 0x02871195 + _PE_OFFSET)
+        thunk.rel("0f84", sym("Row179PostEffectsSplineBakeSite108") + _PE_OFFSET)
+        thunk.rel("e9", sym("Row179PostEffectsSplineBakeSite109") + _PE_OFFSET)
 
-    install(0x0287118D, "49837c2408007417", spline_bake)
+    install(sym("Row179PostEffectsRow179PostEffectsAnchor27"), "49837c2408007417", spline_bake)
 
-    status_cut(0x029A31F5, "e8c65dfa00", _BLOOM, 0x029A32D8, scoped=True)
+    status_cut(sym("RequireRetailBloomEffect"), "e8c65dfa00", _BLOOM, sym("Row179PostEffectsRow179PostEffectsSite29"), scoped=True)
     for site, stock in (
-        (0x0629F8C7, "488b1dc2e9c605"), (0x0629FF77, "488b1d12e3c605"),
-        (0x062A05C1, "488b1dc8dcc605"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor83"), "488b1dc2e9c605"), (sym("Row179PostEffectsRow179PostEffectsAnchor84"), "488b1d12e3c605"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor85"), "488b1dc8dcc605"),
     ):
         guard(site, stock, _BLOOM_ACTIVE, rip_offset=0)
 
-    status_cut(0x04025313, "e868e55afe", _AUTOFOCUS, 0x04025318,
+    status_cut(sym("InitializeRetailRow179Autofocus"), "e868e55afe", _AUTOFOCUS, sym("Row179PostEffectsRow179PostEffectsSite31"),
                arguments="4889f24889fe", autofocus=True,
                live_out=lambda thunk: thunk.raw("b001"))
     # Keep 040253B6 stock. The separate DepthOfField installer replaces the
     # resource-producing edges under that call.
-    guard(0x038398D6, "488b0d1b467308", _AUTOFOCUS_ACTIVE, rip_offset=0)
-    checked_replay(0x064B1E35, "41c786b801000000000000", _AUTOFOCUS_RETIRE,
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor32"), "488b0d1b467308", _AUTOFOCUS_ACTIVE, rip_offset=0)
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor33"), "41c786b801000000000000", _AUTOFOCUS_RETIRE,
                    "85c074020f0b", arguments="4c89f6")
 
-    status_cut(0x02995A2F, "e88c35fb00", _POSTFX, 0x02995D0B,
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor34"), "e88c35fb00", _POSTFX, sym("Row179PostEffectsRow179PostEffectsSite35"),
                arguments="4889fe")
-    checked_replay(0x064B3592, "48891d6fb1a505", _POSTFX_RETIRE,
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor36"), "48891d6fb1a505", _POSTFX_RETIRE,
                    "85c074020f0b", rip_offset=0)
     for site, stock in (
-        (0x012DE942, "488b15bffdc20a"), (0x02525005, "488b35fc969e09"),
-        (0x02528CDF, "4c8b1d225a9e09"), (0x02528EAA, "488b3557589e09"),
-        (0x0384B37C, "488b1d85336c08"), (0x03856706, "488b15fb7f6b08"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor86"), "488b15bffdc20a"), (sym("Row179PostEffectsRow179PostEffectsAnchor87"), "488b35fc969e09"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor88"), "4c8b1d225a9e09"), (sym("Row179PostEffectsRow179PostEffectsAnchor89"), "488b3557589e09"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor90"), "488b1d85336c08"), (sym("Row179PostEffectsRow179PostEffectsAnchor91"), "488b15fb7f6b08"),
     ):
         guard(site, stock, _POSTFX_ACTIVE, rip_offset=0)
 
-    status_cut(0x0299360F, "e8ac59fb00", _MOSAIC, 0x0299368D, scoped=True)
-    status_cut(0x062B0E43, "488b070fb65708", _MOSAIC_RECIPES, 0x062B0F94,
+    status_cut(sym("RequireRetailMosaicEffect"), "e8ac59fb00", _MOSAIC, sym("Row179PostEffectsRow179PostEffectsSite38"), scoped=True)
+    status_cut(sym("PrepareRetailMosaicConfigurations"), "488b070fb65708", _MOSAIC_RECIPES, sym("Row179PostEffectsRow179PostEffectsSite40"),
                arguments="4889fe")
-    guard(0x062B0FD0, "554889e54157", _MOSAIC_ACTIVE)
-    checked_replay(0x064B31E9, "8905fbbda505", _MOSAIC_RETIRE, "83f80176020f0b",
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor41"), "554889e54157", _MOSAIC_ACTIVE)
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor42"), "8905fbbda505", _MOSAIC_RETIRE, "83f80176020f0b",
                    rip_offset=0)
 
-    status_cut(0x0299322F, "e88c5dfb00", _SCREEN_TRAIL, 0x029932C0, scoped=True)
-    status_cut(0x062B5185, "488b0f0fb65708", _SCREEN_TRAIL_RECIPES, 0x062B51C6,
+    status_cut(sym("RequireRetailScreenTrailEffect"), "e88c5dfb00", _SCREEN_TRAIL, sym("Row179PostEffectsRow179PostEffectsSite44"), scoped=True)
+    status_cut(sym("PrepareRetailScreenTrailConfigurations"), "488b0f0fb65708", _SCREEN_TRAIL_RECIPES, sym("Row179PostEffectsRow179PostEffectsSite46"),
                arguments="4889fe")
-    checked_replay(0x064B31EF, "880d73bea505", _SCREEN_TRAIL_RETIRE,
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor47"), "880d73bea505", _SCREEN_TRAIL_RETIRE,
                    "83f80176020f0b", rip_offset=0)
-    checked_replay(0x0629628B, "48891dce8dc705", _SCREEN_TRAIL_RETIRE,
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor48"), "48891dce8dc705", _SCREEN_TRAIL_RETIRE,
                    "83f80176020f0b", rip_offset=0)
-    guard(0x038411AB, "488d9424900d0000", _SCREEN_TRAIL_ACTIVE)
-    guard(0x038413BA, "488b059fdc6c08", _SCREEN_TRAIL_ACTIVE, rip_offset=0)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor49"), "488d9424900d0000", _SCREEN_TRAIL_ACTIVE)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor50"), "488b059fdc6c08", _SCREEN_TRAIL_ACTIVE, rip_offset=0)
 
-    status_cut(0x064B17A8, "e813f2abfd", _ACES, 0x064B17AD,
+    status_cut(sym("PrepareRetailRow179AcesVolume"), "e813f2abfd", _ACES, sym("Row179PostEffectsRow179PostEffectsSite52"),
                arguments="4889fe4c89c24c89c9", required=True)
-    checked_replay(0x064B3AFB, "e9c059dfff", _ACES_RETIRE, "84c075020f0b",
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor53"), "e9c059dfff", _ACES_RETIRE, "84c075020f0b",
                    arguments="4889fe")
 
     def aces_writable(thunk, before):
@@ -342,18 +343,18 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
         thunk.raw("f70002000000")  # test dword [rax], 2
         stock = [thunk.branch("0f84")]
         # A stock declaration must still satisfy both real compute gates.
-        thunk.rel("48833d", 0x0B3CFAD0 + _PE_OFFSET - 1)
+        thunk.rel("48833d", sym("Row179PostEffectsAcesWritableGlobal112") + _PE_OFFSET - 1)
         thunk.raw("00")
         stock.append(thunk.branch("0f84"))
-        thunk.rel("833d", 0x0B3CFB40 + _PE_OFFSET - 1)
+        thunk.rel("833d", sym("Row179PostEffectsAcesWritableGlobal113") + _PE_OFFSET - 1)
         thunk.raw("02")
         stock.append(thunk.branch("0f85"))
         thunk.raw("0f0b")
         thunk.bind(stock)
         thunk.raw("589d488da42480000000")
-        replay(0x03838101, thunk, before, rip_offset=0)
+        replay(sym("Row179PostEffectsRow179PostEffectsAnchor54"), thunk, before, rip_offset=0)
 
-    install(0x03838101, "488b1d28656d08", aces_writable)
+    install(sym("Row179PostEffectsRow179PostEffectsAnchor54"), "488b1d28656d08", aces_writable)
 
     def aces_extent(elf, stock, rejoin):
         def build(thunk, before):
@@ -371,25 +372,25 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
 
         install(elf, stock, build)
 
-    aces_extent(0x029903F8, "488b0529e25709", 0x02990422)
-    aces_extent(0x036A6127, "488b05fa848608", 0x036A6151)
-    aces_extent(0x012DE2DA, "488b054703c30a", 0x012DE304)
+    aces_extent(sym("Row179PostEffectsRow179PostEffectsAnchor55"), "488b0529e25709", sym("Row179PostEffectsRow179PostEffectsSite56"))
+    aces_extent(sym("Row179PostEffectsRow179PostEffectsAnchor57"), "488b05fa848608", sym("Row179PostEffectsRow179PostEffectsSite58"))
+    aces_extent(sym("Row179PostEffectsRow179PostEffectsAnchor59"), "488b054703c30a", sym("Row179PostEffectsRow179PostEffectsSite60"))
 
-    status_cut(0x02F33634, "e897f5a5ff", _TRAIL, 0x02F33639)
-    status_cut(0x02F33639, "e822000000", _TRAIL_STATES, 0x02F3363E)
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor61"), "e897f5a5ff", _TRAIL, sym("PrepareRetailTrailIntersectVertexRasterDepthStates"))
+    status_cut(sym("PrepareRetailTrailIntersectVertexRasterDepthStates"), "e822000000", _TRAIL_STATES, sym("CreateRetailTrailIntersectGeometry"))
     for site, stock in (
-        (0x0383D199, "488b1da00b6d08"), (0x0383D646, "488b1df3066d08"),
-        (0x0383DB2F, "488b1d0a026d08"), (0x0383E1B8, "488b1d81fb6c08"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor93"), "488b1da00b6d08"), (sym("Row179PostEffectsRow179PostEffectsAnchor94"), "488b1df3066d08"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor95"), "488b1d0a026d08"), (sym("Row179PostEffectsRow179PostEffectsAnchor96"), "488b1d81fb6c08"),
     ):
         guard(site, stock, _TRAIL_ACTIVE, rip_offset=0)
 
-    status_cut(0x0394ABA7, "e814e4ffff", _MASK, 0x0394AD1A, scoped=True)
-    guard(0x03841D29, "488b1d98d0b807", _MASK_ACTIVE, rip_offset=0)
-    status_cut(0x062A82C0, "554889e50fb73ddbb36504", _MASK_RETIRE, None,
+    status_cut(sym("RequireRetailEntityMaskApplyFogEffect"), "e814e4ffff", _MASK, sym("Row179PostEffectsRow179PostEffectsSite66"), scoped=True)
+    guard(sym("Row179PostEffectsRow179PostEffectsAnchor67"), "488b1d98d0b807", _MASK_ACTIVE, rip_offset=0)
+    status_cut(sym("Row179PostEffectsRow179PostEffectsAnchor68"), "554889e50fb73ddbb36504", _MASK_RETIRE, None,
                rip_offset=4)
 
     def motion_blur_lookup(thunk, before):
-        stock_return = 0x0299D14E + _PE_OFFSET
+        stock_return = sym("Row179PostEffectsStockReturnSite97") + _PE_OFFSET
         callee = stock_return + struct.unpack("<i", before[1:])[0]
         # 025D00E0 is a leaf cache query. It preserves EDI, so the bridge gets
         # the original key along with the actual RAX result on both arms.
@@ -405,21 +406,21 @@ def install_row179_post_effects(scene_code, scene_code_rva, export_iat_rva, app_
         thunk.rel("e9", stock_return)
         thunk.bind([native])
         thunk.code.extend(_RESTORE)
-        thunk.rel("e9", 0x0299D27B + _PE_OFFSET)
+        thunk.rel("e9", sym("Row179PostEffectsMotionBlurLookupSite110") + _PE_OFFSET)
 
-    install(0x0299D149, "e8922fc3ff", motion_blur_lookup)
-    status_cut(0x062B1580, "554889e541574156", _MOTION_BLUR_RECIPES, None,
+    install(sym("FindRetailRegisteredMotionBlurEffect"), "e8922fc3ff", motion_blur_lookup)
+    status_cut(sym("WarmRetailRow179MotionBlurConfigurations"), "554889e541574156", _MOTION_BLUR_RECIPES, None,
                arguments="4889fe")
     for site, stock in (
-        (0x062B180F, "488b059aa93706"), (0x062B1B13, "488b0596a63706"),
-        (0x03846DB3, "4c8b0d8656de08"), (0x03847162, "4c8b0ddf52de08"),
-        (0x038474E1, "4c8b0d704fde08"), (0x038476D1, "4c8b0d884dde08"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor98"), "488b059aa93706"), (sym("Row179PostEffectsRow179PostEffectsAnchor99"), "488b0596a63706"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor100"), "4c8b0d8656de08"), (sym("Row179PostEffectsRow179PostEffectsAnchor101"), "4c8b0ddf52de08"),
+        (sym("Row179PostEffectsRow179PostEffectsAnchor102"), "4c8b0d704fde08"), (sym("Row179PostEffectsRow179PostEffectsAnchor103"), "4c8b0d884dde08"),
     ):
         guard(site, stock, _MOTION_BLUR_ACTIVE, rip_offset=0)
-    checked_replay(0x064B36D7, "488b1d228b1706", _MOTION_BLUR_RETIRE,
+    checked_replay(sym("Row179PostEffectsRow179PostEffectsAnchor71"), "488b1d228b1706", _MOTION_BLUR_RETIRE,
                    "84c075020f0b", rip_offset=0)
 
-    status_cut(0x064B150C, "e87fa007fc", _VERTEX, 0x064B1518,
+    status_cut(sym("PrepareRetailRow179CommonRg32fLayout"), "e87fa007fc", _VERTEX, sym("Row179PostEffectsRow179PostEffectsSite73"),
                arguments="4989c84889d14889f24889fe")
-    checked_replay(0x064B33C4, "48391d8da9a505", _RECIPES_RETIRE, "84c075020f0b",
+    checked_replay(sym("RetireRetailRow179RecipeStates"), "48391d8da9a505", _RECIPES_RETIRE, "84c075020f0b",
                    rip_offset=0)

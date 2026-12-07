@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -41,16 +42,16 @@ def install_trail_intersect_geometry(scene_code, scene_code_rva, export_iat_rva,
         patches.append((_pe(elf), original, target, b"\xe9"))
         return _Thunk(target, _pe(elf), original, iats)
 
-    verify(0x02F3363E, "e81de9ceff")
-    verify(0x02C1F6BA, "0f8471010000")
-    verify(0x02C1F831, "cd410f0b")
+    verify(sym("CreateRetailTrailIntersectGeometry"), "e81de9ceff")
+    verify(sym("PrimMiscAnchorsAnchor24"), "0f8471010000")
+    verify(sym("AssertRetailTrailIntersectBufferCreationFailed"), "cd410f0b")
     for elf, original, indexed in (
-        (0x02C22327, "e874050000", False),
-        (0x02C2235B, "e8b0dbffff", True),
-        (0x02C224B0, "e8eb030000", False),
-        (0x02C224E2, "e829daffff", True),
-        (0x02C22834, "e867000000", False),
-        (0x02C22864, "e8a7d6ffff", True),
+        (sym("CreateRetailFirstTrailIntersectVertexBuffer"), "e874050000", False),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor6"), "e8b0dbffff", True),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor7"), "e8eb030000", False),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor8"), "e829daffff", True),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor9"), "e867000000", False),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor10"), "e8a7d6ffff", True),
     ):
         t = begin(elf, original)
         # R8 is the source descriptor, ECX stride, EDX count, ESI ELF cut.
@@ -76,12 +77,12 @@ def install_trail_intersect_geometry(scene_code, scene_code_rva, export_iat_rva,
 
     # These are the first stock vertex descriptor loads of both draw arms.
     for elf, original in (
-        (0x0383D6BA, "488b05af066d08"),
-        (0x0383D7F1, "488b0580056d08"),
-        (0x0383D934, "488b0545046d08"),
-        (0x0383DB9F, "488b05ca016d08"),
-        (0x0383DCD7, "488b059a006d08"),
-        (0x0383DE0F, "488b056aff6c08"),
+        (sym("GuardRetailTrailIntersectFirstDrawDescriptor"), "488b05af066d08"),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor12"), "488b0580056d08"),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor13"), "488b0545046d08"),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor14"), "488b05ca016d08"),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor15"), "488b059a006d08"),
+        (sym("TrailGeometryTrailIntersectGeometryAnchor16"), "488b056aff6c08"),
     ):
         t = begin(elf, original)
         t.test_mask("native", 1)
@@ -91,7 +92,7 @@ def install_trail_intersect_geometry(scene_code, scene_code_rva, export_iat_rva,
         fragment.extend(t.finish())
 
     # The preceding 064B3352 load remains available to the heat retire hook.
-    t = begin(0x064B3359, "e812247efa")
+    t = begin(sym("TrailGeometryTAnchor4"), "e812247efa")
     t.image()
     t.call("retire")
     t.emit("85c0")

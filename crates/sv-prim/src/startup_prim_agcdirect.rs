@@ -4,8 +4,10 @@
 // Scheduler cleanup roots read by the retail wrapper at ELF 01A1E57A/01A1E586
 // (PE RVA = ELF VA + 0x10000). Both are CPU engine scheduler objects; the
 // stock cleanup `01A1E5E0` dereferences `[root + 0x5C]` before any null test.
-const CLEANUP_CELL_FIRST: usize = 0x0af9_d9f0; // ELF AF8D9F0
-const CLEANUP_CELL_SECOND: usize = 0x0af9_d9f8; // ELF AF8D9F8 (RetailFrameSchedulerCleanupRoot)
+static CLEANUP_CELL_FIRST: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_RetailFrameSchedulerCleanupRoot_First")); // ELF AF8D9F0
+static CLEANUP_CELL_SECOND: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimAgcdirectCleanupCellSecond")); // ELF AF8D9F8 (RetailFrameSchedulerCleanupRoot)
 /// Vtables of the two statically proven classes (ELF A3E60E0 / A3E64A0).
 /// A3E60E0 slots +0x118/+0xD0 are `lea rax,[rdi+9E88h]`/`[rdi+9DD0h]` leaves.
 /// A3E64A0 +0x118 returns the static null-object `E7C1AA0` and +0xD0 returns 0.
@@ -54,7 +56,7 @@ pub extern "sysv64" fn skylinevice_guard_agcdirect_cleanup(image: *const u8, whi
         return false;
     }
     let cell = |rva: usize| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
-    let root = cell(if which == 0 { CLEANUP_CELL_FIRST } else { CLEANUP_CELL_SECOND });
+    let root = cell(if which == 0 { (*CLEANUP_CELL_FIRST) } else { (*CLEANUP_CELL_SECOND) });
     let base = image as usize;
     let class = classify_cleanup_root(root, base, |p| unsafe { (p as *const usize).read() });
     match class {
@@ -108,12 +110,12 @@ mod tests {
         let obj = guest.as_mut_ptr() as usize + 0x1000; // 8-aligned inside buffer
         unsafe {
             (obj as *mut usize).write(base + 0x0a3f_64a0);
-            image.add(CLEANUP_CELL_SECOND).cast::<usize>().write_unaligned(obj);
+            image.add((*CLEANUP_CELL_SECOND)).cast::<usize>().write_unaligned(obj);
         }
         // F0 null while F8 live: stock would fault, so trap.
         assert!(!skylinevice_guard_agcdirect_cleanup(image, 0));
         assert!(skylinevice_guard_agcdirect_cleanup(image, 1));
-        unsafe { image.add(CLEANUP_CELL_FIRST).cast::<usize>().write_unaligned(obj) };
+        unsafe { image.add((*CLEANUP_CELL_FIRST)).cast::<usize>().write_unaligned(obj) };
         assert!(skylinevice_guard_agcdirect_cleanup(image, 0));
         assert!(!skylinevice_guard_agcdirect_cleanup(image, 2));
     }
@@ -128,7 +130,7 @@ mod tests {
         unsafe {
             put(0x0e3c_e220, 33_333);
             put(0x0e3c_f2d4, 17);
-            image.add(0x0e7c_bb08).write(0xff);
+            image.add((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand30") + 0x10000)).write(0xff);
             assert_eq!(RegularPacing::read(image).unwrap(), RegularPacing::ARM_30HZ);
             assert!(
                 RegularPacing::ARM_30HZ
@@ -156,7 +158,7 @@ mod tests {
                 .after_present(image, |_, _, _| panic!("steady reset"))
                 .unwrap();
             // Mode 2 is the stock interval-count arm (0x085222CF), not a refusal.
-            image.add(0x0e3c_e228).write(2);
+            image.add((sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000)).write(2);
             put(0x0e3c_f2d8, 0);
             assert!(matches!(
                 RegularPacing::read(image).unwrap(),

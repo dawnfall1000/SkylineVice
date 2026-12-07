@@ -684,7 +684,7 @@ pub unsafe extern "sysv64" fn skylinevice_reader_deferred_ranges(
         let ctx = dcb - 0x12610;
         ensure!(image != 0, "missing deferred image");
         #[cfg(not(reader_deferred_fixture))]
-        if unsafe { ((image + 0x0e3c_f118) as *const u64).read_unaligned() } != 0 {
+        if unsafe { ((image + (sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000)) as *const u64).read_unaligned() } != 0 {
             // Same positive legacy device discriminator as cmd_recorder_guard.
             // Once the native device registered its recorder, a populated
             // legacy label base is conflicting ownership, not stock fallback.

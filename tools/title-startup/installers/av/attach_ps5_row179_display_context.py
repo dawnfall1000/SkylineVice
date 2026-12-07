@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -44,29 +45,29 @@ def install_row179_display_context(scene_code, scene_code_rva, export_iat_rva, a
 
     # The unchanged call at 03FD0D08 has returned. R13D held ESI (height)
     # at that call and the original width was loaded from [RBP-98h].
-    install(0x03FD0D0D, "488d45a066b90100", "publish", "8bb568ffffff4489ea")
+    install(sym("PublishRetailC62DisplayContextBank"), "488d45a066b90100", "publish", "8bb568ffffff4489ea")
 
     for site, stock, slot in (
-        (0x03846DA5, "488b152454de08", 0x0C62C1D0),
-        (0x03846AD4, "4c8b35fd56de08", 0x0C62C1D8),
-        (0x038467B3, "488b1d265ade08", 0x0C62C1E0),
-        (0x038476C3, "488b151e4bde08", 0x0C62C1E8),
-        (0x03846855, "488b1d9459de08", 0x0C62C1F0),
-        (0x03847662, "488b058f4bde08", 0x0C62C1F8),
-        (0x03846B79, "488b1d8056de08", 0x0C62C200),
-        (0x03846BF6, "488b1d0b56de08", 0x0C62C208),
-        (0x03840E63, "488b1da6b3de08", 0x0C62C210),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor2"), "488b152454de08", sym("RetailRow179C62DisplayRootBank")),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor4"), "4c8b35fd56de08", sym("Row179DisplayContextRow179DisplayContextGlobal5")),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor6"), "488b1d265ade08", sym("Row179DisplayContextRow179DisplayContextGlobal7")),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor8"), "488b151e4bde08", sym("Row179DisplayContextRow179DisplayContextGlobal9")),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor10"), "488b1d9459de08", sym("Row179DisplayContextRow179DisplayContextGlobal11")),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor12"), "488b058f4bde08", sym("Row179DisplayContextRow179DisplayContextGlobal13")),
+        (sym("ReadRetailC62DisplayFirstSampledAlias"), "488b1d8056de08", sym("Row179DisplayContextRow179DisplayContextGlobal15")),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor16"), "488b1d0b56de08", sym("Row179DisplayContextRow179DisplayContextGlobal17")),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor18"), "488b1da6b3de08", sym("Row179DisplayContextRow179DisplayContextGlobal19")),
     ):
         install(site, stock, "guard", b"\xbe" + struct.pack("<I", slot), (3, 7))
 
     # Original alias release at 064B36D7..37E6 precedes root release.
     for index, (site, stock) in enumerate((
-        (0x064B37F1, "488b1dd8891706"),
-        (0x064B3889, "488b1d48891706"),
-        (0x064B38FA, "488b1ddf881706"),
-        (0x064B396B, "488b1d76881706"),
-        (0x064B39DC, "488b1d0d881706"),
-        (0x064B3A4D, "488b1da4871706"),
+        (sym("RetireRetailC62FirstDisplayRoot"), "488b1dd8891706"),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor22"), "488b1d48891706"),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor23"), "488b1ddf881706"),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor24"), "488b1d76881706"),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor25"), "488b1d0d881706"),
+        (sym("Row179DisplayContextRow179DisplayContextAnchor26"), "488b1da4871706"),
     )):
-        slot = 0x0C62C1D0 + index * 8
+        slot = sym("RetailRow179C62DisplayRootBank") + index * 8
         install(site, stock, "retire", b"\xbe" + struct.pack("<I", slot), (3, 7))

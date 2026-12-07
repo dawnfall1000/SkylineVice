@@ -49,7 +49,8 @@ pub(crate) mod provider;
 /// The 0006B7D0 entry (8-byte prologue `55 48 89 E5 41 57 41 56`).
 pub(crate) const OP_DRAW_INDIRECT: u32 = 0x0006_B7D0;
 /// C09 args object cell (`mov rsi,[rip+..]` at `0633D9DE`).
-pub(crate) const C09_ARGS_CELL: usize = 0x0B3F_53B8;
+pub(crate) static C09_ARGS_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_weatheringIndirectArgsObject"));
 const COMMAND_BYTES: u32 = 16;
 const BANK_SLOTS: usize = 128;
 
@@ -95,11 +96,11 @@ pub(crate) fn bin_for(slot: u8, byte_offset: u32) -> Result<u32> {
 pub(crate) unsafe fn entry(image: usize, ctx: usize, args_object: usize, byte_offset: u32) -> Result<u32> {
     ensure!(ctx != 0, "null renderer context");
     // Only the C09 object. Every other caller keeps the stock body.
-    let cell = unsafe { rd::<usize>(image + PE_SHIFT + C09_ARGS_CELL) };
+    let cell = unsafe { rd::<usize>(image + PE_SHIFT + (*C09_ARGS_CELL)) };
     if args_object != cell {
         return Ok(STOCK);
     }
-    if crate::startup_row180_ph_g3::acquire(image, C09_ARGS_CELL)?.is_none() {
+    if crate::startup_row180_ph_g3::acquire(image, (*C09_ARGS_CELL))?.is_none() {
         return Ok(STOCK);
     }
     let pass = unsafe { rd::<usize>(ctx + CTX_PASS) };

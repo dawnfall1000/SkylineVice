@@ -32,9 +32,11 @@ use anyhow::{Result, ensure};
 
 const SHIFT: usize = 0x10000;
 /// Closure thunk calling `025D58D0` (flags bit 7 set).
-pub(crate) const GRID_THUNK_ELF: usize = 0x0532_60E0;
+pub(crate) static GRID_THUNK_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("BankRingLaneClosure_CreateGridRoot"));
 /// Closure thunk calling `014C9990` (flags bit 7 clear).
-pub(crate) const CHILD_THUNK_ELF: usize = 0x0532_6140;
+pub(crate) static CHILD_THUNK_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("AdaptRetailRootChildCountAndStride"));
 
 /// Which stock lane constructor the closure selects.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -128,9 +130,9 @@ pub(crate) unsafe fn decode(
         "bank ring closure fields do not point at the 02F3FB60 spill slots"
     );
     let flags = unsafe { word::<u32>(frame + 0x10) };
-    let constructor = if thunk == image + SHIFT + GRID_THUNK_ELF {
+    let constructor = if thunk == image + SHIFT + (*GRID_THUNK_ELF) {
         LaneConstructor::Grid
-    } else if thunk == image + SHIFT + CHILD_THUNK_ELF {
+    } else if thunk == image + SHIFT + (*CHILD_THUNK_ELF) {
         LaneConstructor::Child
     } else {
         anyhow::bail!("bank ring closure thunk {thunk:#x} is neither 053260E0 nor 05326140");
@@ -182,15 +184,15 @@ mod tests {
             for (index, value) in slots.iter().enumerate() {
                 ((closure + index * 8) as *mut usize).write_unaligned(*value);
             }
-            let request = decode(image, frame, 0x1234, 2, closure, image + SHIFT + CHILD_THUNK_ELF).unwrap();
+            let request = decode(image, frame, 0x1234, 2, closure, image + SHIFT + (*CHILD_THUNK_ELF)).unwrap();
             assert_eq!((request.count, request.stride, request.flags), (0x200, 0x58c, 8));
             assert!(request.is_wrapper_shape());
             assert_eq!(request.lanes(), 3);
             assert_eq!(request.constructor, LaneConstructor::Child);
             // The grid thunk with bit 7 clear is a contract violation.
-            assert!(decode(image, frame, 0x1234, 2, closure, image + SHIFT + GRID_THUNK_ELF).is_err());
+            assert!(decode(image, frame, 0x1234, 2, closure, image + SHIFT + (*GRID_THUNK_ELF)).is_err());
             // A record not at [rbp-90] is refused.
-            assert!(decode(image, frame, 0x1234, 2, closure + 8, image + SHIFT + CHILD_THUNK_ELF).is_err());
+            assert!(decode(image, frame, 0x1234, 2, closure + 8, image + SHIFT + (*CHILD_THUNK_ELF)).is_err());
         }
         drop(stack);
     }

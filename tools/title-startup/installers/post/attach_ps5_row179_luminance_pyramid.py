@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -53,10 +54,10 @@ def install_row179_luminance_pyramid(scene_code, scene_code_rva, export_iat_rva,
 
     # RSI=bank, RDX=exact root slot, RCX/R8=authored descriptor/clear,
     # R9=stock return into the owning sequencer.
-    status(0x01BC5E6A, "e8d1060000", "level", "488bb550ffffff4b8d14ec4c8b4d08",
-           0x01BC5EEC, cleanup=True)
+    status(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor1"), "e8d1060000", "level", "488bb550ffffff4b8d14ec4c8b4d08",
+           sym("Row179LuminancePyramidRow179LuminancePyramidSite2"), cleanup=True)
     # Reached only if the two original sequencer control bytes are both zero.
-    status(0x03868CC6, "e825feffff", "aliases", "4889d14889f24889fe", 0x03868CCB)
+    status(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor3"), "e825feffff", "aliases", "4889d14889f24889fe", sym("Row179LuminancePyramidRow179LuminancePyramidSite4"))
 
     def retire(thunk):
         thunk.image()
@@ -67,13 +68,13 @@ def install_row179_luminance_pyramid(scene_code, scene_code_rva, export_iat_rva,
         thunk.replay()
 
     # Resize at 03864DF3 and global shutdown tail at 064B0932 share this entry.
-    install(0x03865290, "554889e55350", retire)
+    install(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor5"), "554889e55350", retire)
 
     def guard(elf, before, *, call=False, mask=1, rip=True):
         def emit(thunk):
             if call:
                 thunk.emit("488b4508")
-                thunk.rel("488d0d", _pe(0x03868CAD))
+                thunk.rel("488d0d", _pe(sym("Row179LuminancePyramidEmitSite13")))
                 thunk.emit("4839c8")
                 thunk.rel("0f85", "stock")
             thunk.test_mask("native", mask)
@@ -88,11 +89,11 @@ def install_row179_luminance_pyramid(scene_code, scene_code_rva, export_iat_rva,
 
     # Keep the original quality-five predicate. Stop at its additional stock
     # allocator if the first bank is native.
-    guard(0x01BC600E, "e82d050000", call=True)
-    guard(0x000F2BF7, "488b05fa0be10b")
-    guard(0x000F857F, "488b3572b2e00b")
-    guard(0x000F3AEA, "4a8b9cfec8000000", rip=False)
-    guard(0x000F8ABE, "4a8b9cfec8000000", rip=False)
+    guard(sym("CreateRetailQualityFiveLuminanceSecondaryLevel"), "e82d050000", call=True)
+    guard(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor7"), "488b05fa0be10b")
+    guard(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor8"), "488b3572b2e00b")
+    guard(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor9"), "4a8b9cfec8000000", rip=False)
+    guard(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor10"), "4a8b9cfec8000000", rip=False)
     # Exact first pair selections into the source/companion render path.
-    guard(0x0383C781, "4a8d9c38c8000000", mask=2, rip=False)
-    guard(0x0384D1D8, "4e8db420c8000000", mask=2, rip=False)
+    guard(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor11"), "4a8d9c38c8000000", mask=2, rip=False)
+    guard(sym("Row179LuminancePyramidRow179LuminancePyramidAnchor12"), "4e8db420c8000000", mask=2, rip=False)

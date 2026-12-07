@@ -47,23 +47,32 @@ use ash::vk;
 use std::{collections::BTreeMap, sync::Mutex};
 
 /// Tile-flag texture root (`mov rcx,[0B3F53A0]; rcx=[rcx+8]; rcx=[rcx+0x28]` at `0633C82A`).
-pub(crate) const FLAGS_ROOT_CELL: usize = 0x0B3F_53A0;
+pub(crate) static FLAGS_ROOT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringDriverFlagsRootCell"));
 /// C09 args root `0B3F53B8` and its UAV alias (generator slot value, `0633C880`).
-pub(crate) const ARGS_ALIAS_CELL: usize = 0x0B3F_53C0;
+pub(crate) static ARGS_ALIAS_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringDriverArgsAliasCell"));
 /// Tile list root `0B3F53D0` and its UAV alias (`0633C8BA`).
-pub(crate) const LIST_ALIAS_CELL: usize = 0x0B3F_53D8;
+pub(crate) static LIST_ALIAS_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringDriverListAliasCell"));
 /// Tile counts (`0633CA42/0633CA48`: groups are `(count + 7) >> 3`).
-pub(crate) const TILES_X_CELL: usize = 0x0B3F_53E4;
-pub(crate) const TILES_Y_CELL: usize = 0x0B3F_53E8;
+pub(crate) static TILES_X_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringDriverTilesXCell"));
+pub(crate) static TILES_Y_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringDriverTilesYCell"));
 /// The cut site: the effect-cell reader `mov rax,[0B3F4EB8]` that opens the generator block.
-pub(crate) const GENERATOR_SITE: usize = 0x0633_C8E8;
+pub(crate) static GENERATOR_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2AnchorsAnchor7"));
 /// Tile-resource factory window (`lea eax,[r12+0x1F]`).
-pub(crate) const EXTENT_SITE: usize = 0x041E_AFBB;
+pub(crate) static EXTENT_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering3ExtentAnchor9"));
 const CTX_WORK: usize = 0x12124;
 /// Reset cut site (`mov rax,[0B3F4EB8]` that opens the reset block) and its join.
-pub(crate) const RESET_SITE: usize = 0x0315_DCFC;
+pub(crate) static RESET_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2AnchorsAnchor3"));
 /// Tile-flags UAV view record cell (`0315DC1C..0315DCC0` stores it into slot word `0B3F53B0`).
-pub(crate) const FLAGS_UAV_CELL: usize = 0x0B3F_53A8;
+pub(crate) static FLAGS_UAV_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringDriverFlagsUavCell"));
 /// Widest/tallest frame the generator's two 16-bit pixel coordinates represent.
 const MAX_WIDTH: u32 = 65528;
 const MAX_HEIGHT: u32 = 65535;
@@ -144,13 +153,13 @@ impl TileContract {
 
     pub(crate) fn read(image: usize) -> Result<(Self, indirect_args::TileArgsGrid)> {
         let cell = |at: usize| -> Result<u32> { Ok(u32::from_le_bytes(read::<4>(image + SHIFT + at)?)) };
-        Self::derive([cell(TILES_X_CELL)?, cell(TILES_Y_CELL)?], extent(image)?)
+        Self::derive([cell((*TILES_X_CELL))?, cell((*TILES_Y_CELL))?], extent(image)?)
     }
 }
 
 /// Sampled tile-flag view: the slot value of `0633C82A` is `[[[0B3F53A0]+8]+0x28]`.
 fn flags_srv_record(image: usize) -> Result<usize> {
-    let root = guest_u64(image + SHIFT + FLAGS_ROOT_CELL)?;
+    let root = guest_u64(image + SHIFT + (*FLAGS_ROOT_CELL))?;
     ensure!(root != 0, "tile flags root {FLAGS_ROOT_CELL:#010x} is null");
     let backing = guest_u64(root + 8)?;
     ensure!(backing != 0, "tile flags root {root:#x} has no backing at +8");
@@ -222,8 +231,8 @@ pub(crate) unsafe fn generator_cut(image: usize, ctx: usize) -> Result<u32> {
     ensure!(image != 0 && ctx != 0, "missing generator image or context");
     let (contract, grid) = TileContract::read(image)?;
     let flags = flags_srv(image, contract.tiles)?;
-    let args = alias(image, ARGS_ALIAS_CELL, "C09 args alias")?;
-    let list = alias(image, LIST_ALIAS_CELL, "tile list alias")?;
+    let args = alias(image, (*ARGS_ALIAS_CELL), "C09 args alias")?;
+    let list = alias(image, (*LIST_ALIAS_CELL), "tile list alias")?;
     chokes::with_recording(image, &mut |rec| {
         let recorded = unsafe { weathering_pass::record_generator_dispatch(rec, image, &grid, &flags, &args, &list)? };
         indirect_args::publish_generator(recorded)
@@ -243,12 +252,12 @@ pub(crate) unsafe fn generator_cut(image: usize, ctx: usize) -> Result<u32> {
 pub(crate) unsafe fn reset_cut(image: usize, ctx: usize) -> Result<u32> {
     ensure!(image != 0 && ctx != 0, "missing reset image or context");
     let (contract, grid) = TileContract::read(image)?;
-    let record = guest_u64(image + SHIFT + FLAGS_UAV_CELL)?;
+    let record = guest_u64(image + SHIFT + (*FLAGS_UAV_CELL))?;
     ensure!(record != 0, "tile flags UAV view cell {FLAGS_UAV_CELL:#010x} is null");
     let flags = chokes::resolve_binding(image, record)?
         .with_context(|| format!("tile flags UAV view record {record:#x} has no native owner"))?;
-    let args = alias(image, ARGS_ALIAS_CELL, "C09 args alias")?;
-    let list = alias(image, LIST_ALIAS_CELL, "tile list alias")?;
+    let args = alias(image, (*ARGS_ALIAS_CELL), "C09 args alias")?;
+    let list = alias(image, (*LIST_ALIAS_CELL), "tile list alias")?;
     let prepared = crate::startup_output::startup_full_effect_mount::startup_weathering_pipeline::reset_args(image)?;
     let groups = [grid.groups[0], grid.groups[1], indirect_args::BINS];
     chokes::with_recording(image, &mut |rec| {
@@ -285,7 +294,7 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_reset(image: usize, site: u
     }
     bridge("reset dispatch", || {
         ensure!(
-            site.wrapping_sub(image + SHIFT) == RESET_SITE,
+            site.wrapping_sub(image + SHIFT) == (*RESET_SITE),
             "reset cut at {:#x} is not ELF {RESET_SITE:#x}",
             site.wrapping_sub(image + SHIFT)
         );
@@ -309,7 +318,7 @@ pub unsafe extern "sysv64" fn skylinevice_weathering_generator(image: usize, sit
     }
     bridge("generator dispatch", || {
         ensure!(
-            site.wrapping_sub(image + SHIFT) == GENERATOR_SITE,
+            site.wrapping_sub(image + SHIFT) == (*GENERATOR_SITE),
             "generator cut at {:#x} is not ELF {GENERATOR_SITE:#x}",
             site.wrapping_sub(image + SHIFT)
         );

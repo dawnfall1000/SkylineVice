@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
@@ -24,37 +25,37 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-_ROOT = (0x0386E8AE, "e8ddbdffff")
-_ALIAS = (0x0386E8C9, "e832ae35fe")
-_ROOT_SLOT = 0x0BF1FE50
-_RETIRE = (0x064DDB4C, "4c8b35fd22a405")
+_ROOT = (sym("Row180SubsurfaceHalfTargetRootAnchor2"), "e8ddbdffff")
+_ALIAS = (sym("Row180SubsurfaceHalfTargetAliasAnchor3"), "e832ae35fe")
+_ROOT_SLOT = sym("Row180SubsurfaceHalfTargetRootSlot")
+_RETIRE = (sym("Row180SubsurfaceHalfTargetRetireAnchor4"), "4c8b35fd22a405")
 
 # All direct RIP-relative consumer reads of the two publications, including
 # alternate and reload paths. None is redirected to a fake guest descriptor.
 _READS = (
-    (0x0369FAA9, "4c8b35a0038808"),
-    (0x0369FAD1, "4c8b3578038808"),
-    (0x064AD549, "488b050029a705"),
-    (0x064AD58C, "488b05bd28a705"),
-    (0x036A1E33, "488b051ee08708"),
-    (0x036A1E77, "488b05dadf8708"),
+    (sym("Row180SubsurfaceHalfTargetReadsAnchor5"), "4c8b35a0038808"),
+    (sym("Row180SubsurfaceHalfTargetReadsAnchor6"), "4c8b3578038808"),
+    (sym("Row180SubsurfaceHalfTargetReadsAnchor7"), "488b050029a705"),
+    (sym("Row180SubsurfaceHalfTargetReadsAnchor8"), "488b05bd28a705"),
+    (sym("Row180SubsurfaceHalfTargetReadsAnchor9"), "488b051ee08708"),
+    (sym("Row180SubsurfaceHalfTargetReadsAnchor10"), "488b05dadf8708"),
 )
 
 _ANCHORS = (
     # Stop before the nested bank call; a sibling owns that bank.
-    (0x0386E7F0, "837f74020f9c05e6166b08e8f0e9ffff4889df4189c6e835e9ffff"
+    (sym("Row180SubsurfaceHalfTargetAnchorsAnchor11"), "837f74020f9c05e6166b08e8f0e9ffff4889df4189c6e835e9ffff"
      "4489f34189c4448b05a0f76f08448b0d9df76f08488d3d8a156b08be51005500"
      "d1fb41d1fc803daa166b0800440f45f3410f45c44183f8014183d0004183f9014489f289c14183d100"),
-    (0x0386E859, "488b35f0156b08488d55b2488d4dc0c5f857c066891a6644896202"
+    (sym("Row180SubsurfaceHalfTargetAnchorsAnchor12"), "488b35f0156b08488d55b2488d4dc0c5f857c066891a6644896202"
      "66c742040100c6420a01c74206013eff0066c7420b0000c6420d00c5f81101"
      "4883ec08bf4600550041b8010000004531c96a006a0068a8000000"),
-    (0x0386E8B3, "4883c4204889c34885c07416488b3592156b084889df"),
-    (0x0386E8CE, "48890583156b0848891d74156b08498b07483b45d8750d4883c4305b415c415e415f5dc3"),
+    (sym("Row180SubsurfaceHalfTargetAnchorsAnchor13"), "4883c4204889c34885c07416488b3592156b084889df"),
+    (sym("Row180SubsurfaceHalfTargetAnchorsAnchor14"), "48890583156b0848891d74156b08498b07483b45d8750d4883c4305b415c415e415f5dc3"),
     # Full-range storage alias recipe for format 0x3e, with prior view in RDX.
-    (0x01BC9722, "c5f81145d0c745e0ff0f000048c745e4000000000fb647134883f8377710"
+    (sym("Row180SubsurfaceHalfTargetAnchorsAnchor15"), "c5f81145d0c745e0ff0f000048c745e4000000000fb647134883f8377710"
      "48b90000100000018000480fa3c1722983f8767424488b7f08488d75d0e81e000000"),
-    (0x09AB0C60, "02000000000000000f00000000000000"),
-    (0x064DDB53, "4c8b3dfe22a4054d85ff7447498b47084885c07429f64010047523488b4030"
+    (sym("PrimaryCompanionViewRequestSeed"), "02000000000000000f00000000000000"),
+    (sym("Row180SubsurfaceHalfTargetAnchorsAnchor17"), "4c8b3dfe22a4054d85ff7447498b47084885c07429f64010047523488b4030"
      "4885c0741a488b0889ca83e20783fa020f847c8a00004883e1f84889c875e64c89ff"
      "e817df6efbbe200000004c89ffe8fa70ecf94d85f674084c89f7e89d114ffd"
      "488b3df620f10431c04889059522a4054889058622a405"),

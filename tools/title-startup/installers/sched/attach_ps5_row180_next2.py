@@ -35,20 +35,21 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _pe
 
 EXPORTS = (b"skylinevice_row180_next2_semantic",)
 
-ENTRY = (0x0299ADE0, "53c1e60485ff")  # push rbx; shl esi,4; test edi,edi
-RESUME = 0x0299ADE6                   # je 0299AEA5 follows the replayed TEST
+ENTRY = (sym("LookupClassedFxdbSemanticId"), "53c1e60485ff")  # push rbx; shl esi,4; test edi,edi
+RESUME = sym("Row180Next2Resume")                   # je 0299AEA5 follows the replayed TEST
 
 # Byte-checked context (whole instructions; position independent in ELF and PE).
 ANCHORS = (
-    (0x0299ADE6, "0f84b9000000" "488d0505bda00b" "8b0c06" "85c9" "0f84a7000000"),
-    (0x0299AEA0, "4585c975d531c085ff74f3"),   # cold tails: miss -> xor eax,eax
-    (0x0299AF50, "0f8543ffffff31c0e941ffffff"),
+    (sym("Row180Next2Resume"), "0f84b9000000" "488d0505bda00b" "8b0c06" "85c9" "0f84a7000000"),
+    (sym("Row180Next2AnchorsAnchor4"), "4585c975d531c085ff74f3"),   # cold tails: miss -> xor eax,eax
+    (sym("Row180Next2AnchorsAnchor5"), "0f8543ffffff31c0e941ffffff"),
 )
 
 

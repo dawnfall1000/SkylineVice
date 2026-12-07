@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk
@@ -26,13 +27,13 @@ EXPORTS = (_OPERAND,)
 # Exact retail bytes. Only the two bounds instructions use a live operand in
 # RCX. Other sites either substitute a base or replay the original publication.
 _SITES = (
-    (0x064D33A1, "488b1db8731608", "rbx"),
-    (0x064D33F7, "488b0592b9ee07", "rax"),
-    (0x064D3487, "4c8b35da721608", "r14"),
-    (0x064D350E, "483b355b721608", "first"),
-    (0x064D3519, "483b0d58721608", "second"),
-    (0x064D3B9D, "bf38bd097b31f6", "commit"),
-    (0x064E4FEB, "c5fe7f050d4d1508", "retire"),
+    (sym("ReadRetailModeTwoGeometryFirstBankBase"), "488b1db8731608", "rbx"),
+    (sym("ReadRetailModeTwoGeometrySharedOrigin"), "488b0592b9ee07", "rax"),
+    (sym("legacy_consumer_read_second_post_device_range_base"), "4c8b35da721608", "r14"),
+    (sym("CheckRetailModeTwoGeometryFirstBankCapacity"), "483b355b721608", "first"),
+    (sym("CheckRetailModeTwoGeometrySecondBankCapacity"), "483b0d58721608", "second"),
+    (sym("ResumeRetailAfterModeTwoGeometryArenaPublication"), "bf38bd097b31f6", "commit"),
+    (sym("ClearRetailModeTwoGeometrySlotsAfterStockTeardown"), "c5fe7f050d4d1508", "retire"),
 )
 
 

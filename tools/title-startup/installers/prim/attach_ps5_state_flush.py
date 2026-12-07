@@ -28,19 +28,20 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-SITE_FLUSH = 0x00129BB0
-SITE_SH_BIND = 0x002EC680
+SITE_FLUSH = sym("StateFlushSiteFlush")
+SITE_SH_BIND = sym("StateFlushSiteShBind")
 PROLOGUE = "554889e541574156"
 # (ELF VA, original bytes): the two entry windows.
 WINDOWS = ((SITE_FLUSH, PROLOGUE), (SITE_SH_BIND, PROLOGUE))
 # Check-only anchors: the stock edges the contract relies on.
 ANCHORS = (
-    (0x00129D74, "458ba190e60100"),              # r12d = ctx+1E690 deferred operation count
-    (0x00129D7B, "498d8110260100"),              # rax = ctx+12610 console DCB writer
-    (0x0012B07D, "e9fe151c00"),                  # flush tail-jumps into 002EC680
-    (0x002EC68E, "4c8ba7d8210100"),              # r12 = [ctx+121D8]
+    (sym("StateFlushAnchorsAnchor3"), "458ba190e60100"),              # r12d = ctx+1E690 deferred operation count
+    (sym("StateFlushAnchorsAnchor4"), "498d8110260100"),              # rax = ctx+12610 console DCB writer
+    (sym("StateFlushAnchorsAnchor5"), "e9fe151c00"),                  # flush tail-jumps into 002EC680
+    (sym("StateFlushAnchorsAnchor6"), "4c8ba7d8210100"),              # r12 = [ctx+121D8]
 )
 SYMBOLS = {"choke": b"skylinevice_state_flush_choke"}
 EXPORTS = tuple(SYMBOLS.values())

@@ -48,9 +48,12 @@ pub(crate) use restore::{RestoreProvider, RestoreState, register_restore_provide
 pub(crate) use restore::{LegacyCtxBlockA, restore_engine_pass_state};
 // === end package 12c ===
 
-const PARENT_RETURN_RVA: usize = 0x018f_4b82;
-const RING_BYPASS_METHOD_RVA: usize = 0x0a2e_cc90;
-const RING_ORDINARY_METHOD_RVA: usize = 0x0002_1550;
+static PARENT_RETURN_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResumeRetailTypeOneUiAfterViewportContent") + 0x10000);
+static RING_BYPASS_METHOD_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextRingBypassMethodRva") + 0x10000);
+static RING_ORDINARY_METHOD_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReturnRetailOrderedUiRingSentinelMethod") + 0x10000);
 
 // Status 3 enters the stock CPU ring driver. The installer must also pin
 // the shared cache publisher and guard unserved draw/alternative dispatches.
@@ -60,8 +63,8 @@ fn ordered_ring_status(image: usize, flags: u32, method: usize, has_payload: boo
     }
     ensure!(
         !has_payload
-            && (image.checked_add(RING_ORDINARY_METHOD_RVA) == Some(method)
-                || image.checked_add(RING_BYPASS_METHOD_RVA) == Some(method)),
+            && (image.checked_add((*RING_ORDINARY_METHOD_RVA)) == Some(method)
+                || image.checked_add((*RING_BYPASS_METHOD_RVA)) == Some(method)),
         "unrecognized active ordered ring pair"
     );
     Ok(3)
@@ -74,7 +77,7 @@ fn ring_proven_empty(image: usize, flags: u32, method: usize, has_payload: bool)
         && !has_payload
         && method != 0
         && image
-            .checked_add(RING_BYPASS_METHOD_RVA)
+            .checked_add((*RING_BYPASS_METHOD_RVA))
             .is_some_and(|bypass| method != bypass)
 }
 
@@ -164,7 +167,7 @@ pub unsafe extern "sysv64" fn skylinevice_begin_ordered_ui_context(
         );
         let saved_return = unsafe { child_rbp.add(8).cast::<usize>().read_unaligned() };
         ensure!(
-            image.addr().checked_add(PARENT_RETURN_RVA) == Some(saved_return),
+            image.addr().checked_add((*PARENT_RETURN_RVA)) == Some(saved_return),
             "ordered UI parent changed"
         );
         crate::startup_witness_trace::ordered_viewport(
@@ -1026,7 +1029,7 @@ mod tests {
     #[test]
     fn flag_clear_does_not_admit_method_that_bypasses_stock_ring_test() {
         let image = 0x400000;
-        let bypass = image + RING_BYPASS_METHOD_RVA;
+        let bypass = image + (*RING_BYPASS_METHOD_RVA);
         let other = image + 0x21550;
         assert!(ring_proven_empty(image, 0x400, other, false));
         assert!(!ring_proven_empty(image, 0, bypass, false));
@@ -1037,8 +1040,8 @@ mod tests {
     #[test]
     fn live_ring_admission_is_not_an_empty_receipt() -> Result<()> {
         let image = 0x10000;
-        let ordinary = image + RING_ORDINARY_METHOD_RVA;
-        let bypass = image + RING_BYPASS_METHOD_RVA;
+        let ordinary = image + (*RING_ORDINARY_METHOD_RVA);
+        let bypass = image + (*RING_BYPASS_METHOD_RVA);
         assert_eq!(ordered_ring_status(image, 0, ordinary, false)?, 1);
         assert_eq!(ordered_ring_status(image, 8, ordinary, false)?, 3);
         assert_eq!(ordered_ring_status(image, 0, bypass, false)?, 3);

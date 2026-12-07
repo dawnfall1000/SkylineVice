@@ -20,6 +20,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOLS = {
@@ -29,20 +30,20 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-ENTRY = (0x0852FE10, "554889e54157")                # push rbp; mov rbp,rsp; push r15
-FINISH = (0x08530BEA, "c6056735e50501")             # ready = 1 (all paths)
-RESET = (0x0852FABE, "48833d6224ea0500")            # cmp qword [slot_count], 0
-STOCK_FAILURE = 0x08530C13                          # stock fatal rebuild INT 41; UD2
+ENTRY = (sym("PrimViewlistsEntryAnchor2"), "554889e54157")                # push rbp; mov rbp,rsp; push r15
+FINISH = (sym("PublishTransientRendererReady"), "c6056735e50501")             # ready = 1 (all paths)
+RESET = (sym("PrimViewlistsResetAnchor4"), "48833d6224ea0500")            # cmp qword [slot_count], 0
+STOCK_FAILURE = sym("PrimViewlistsStockFailure")                          # stock fatal rebuild INT 41; UD2
 CUTS = (ENTRY, FINISH, RESET)
 ANCHORS = (
-    (0x0472CCF1, "e81a31e003"),                    # scheduler path
-    (0x0852FDC2, "e849000000"),                    # reset redrain
-    (0x0852FE83, "0f844c0d0000"),                  # physical empty branch
-    (0x0852FF57, "0fb77612488b74f2f8"),            # one-based backing ID into table
-    (0x08530137, "4c8b35ca1dea05"),                 # sampled
-    (0x08530747, "4c8b35c217ea05"),                 # storage
-    (0x08530B3C, "4c8b3dd513ea05"),                 # final
-    (0x08530BE3, "488b05be93eb01"),                # stock canary pointer
+    (sym("CallRetailTransientSlotDrain"), "e81a31e003"),                    # scheduler path
+    (sym("PrimViewlistsAnchorsAnchor6"), "e849000000"),                    # reset redrain
+    (sym("SkipEmptyStockPhysicalSlot"), "0f844c0d0000"),                  # physical empty branch
+    (sym("PrimViewlistsAnchorsAnchor8"), "0fb77612488b74f2f8"),            # one-based backing ID into table
+    (sym("PrimViewlistsAnchorsAnchor9"), "4c8b35ca1dea05"),                 # sampled
+    (sym("PrimTextureviewAnchorsAnchor16"), "4c8b35c217ea05"),                 # storage
+    (sym("PrimViewlistsAnchorsAnchor11"), "4c8b3dd513ea05"),                 # final
+    (sym("PrimViewlistsAnchorsAnchor12"), "488b05be93eb01"),                # stock canary pointer
     (STOCK_FAILURE, "cd410f0b"),
 )
 

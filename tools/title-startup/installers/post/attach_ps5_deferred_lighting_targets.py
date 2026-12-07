@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as StockCall
 
@@ -50,7 +51,7 @@ def install_deferred_lighting_targets(scene_code, scene_code_rva, export_iat_rva
         app_retarget(_pe(elf), original, base, b"\xe9")
         scene_code.extend(code)
 
-    install(0x03868434, "e8b7000000", "create", "4889de", 0x03868439,
+    install(sym("DeferredLightingTargetsDeferredLightingTargetsAnchor1"), "e8b7000000", "create", "4889de", sym("DeferredLightingTargetsDeferredLightingTargetsSite2"),
             lambda t: t.restore(), call=True)
 
     def unpack_formats(t):
@@ -60,7 +61,7 @@ def install_deferred_lighting_targets(scene_code, scene_code_rva, export_iat_rva
         t.restore()
         t.emit("4c89ff")  # Replay mov rdi,r15 from the original window.
 
-    install(0x02529A9A, "488b87e87f0000488b8f28800000448a6013488b8730800000448a69134c89ff8a4013",
-            "formats", "4889fe", 0x02529ABD, unpack_formats)
-    install(0x064DD277, "4d8ba7e87f0000", "retire", "4c89fe", 0x064DD328,
+    install(sym("DeferredLightingTargetsDeferredLightingTargetsAnchor3"), "488b87e87f0000488b8f28800000448a6013488b8730800000448a69134c89ff8a4013",
+            "formats", "4889fe", sym("DeferredLightingTargetsDeferredLightingTargetsSite4"), unpack_formats)
+    install(sym("DeferredLightingTargetsDeferredLightingTargetsAnchor5"), "4d8ba7e87f0000", "retire", "4c89fe", sym("DeferredLightingTargetsDeferredLightingTargetsSite6"),
             lambda t: t.restore())

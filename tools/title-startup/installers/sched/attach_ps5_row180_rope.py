@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -48,5 +49,5 @@ def install_row180_rope(scene_code, scene_code_rva, export_iat_rva, app_retarget
 
     # Rejoin at the stock free of R12. The replaced recipe array never
     # exists on the native arm. All earlier allocation failures stay live.
-    install(0x0642EA26, "e895a551fd", 0x0642EAD1, rope=True)
-    install(0x0642ED03, "e8b8a251fd", 0x0642EDAB, rope=False)
+    install(sym("Row180RopeRow180RopeAnchor1"), "e895a551fd", sym("Row180RopeRow180RopeSite2"), rope=True)
+    install(sym("Row180RopeRow180RopeAnchor3"), "e8b8a251fd", sym("Row180RopeRow180RopeSite4"), rope=False)

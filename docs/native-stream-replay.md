@@ -25,7 +25,7 @@ The known raw FXDB startup span can serve as a one-range control. Use the local 
 
 ```powershell
 $replayManifest = Join-Path $env:TEMP 'skylinevice-startup-fxdb-replay.tsv'
-"G:/GTAVIPS5/shaders.rpf`t0x0E980000`t0x1A433C" | Set-Content -Encoding ascii $replayManifest
+"$env:SKYLINEVICE_DUMP/shaders.rpf`t0x0E980000`t0x1A433C" | Set-Content -Encoding ascii $replayManifest
 cargo run --release --manifest-path crates/skylinevice-native-streaming/Cargo.toml --bin stream_replay -- $replayManifest startup-fxdb-raw 8
 ```
 

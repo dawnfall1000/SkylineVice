@@ -12,6 +12,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 P = b"skylinevice_row180_passtables_"
@@ -31,25 +32,25 @@ def passtables_recipe_iat(export_iat_rva):
 
 
 COLOR_ADMIT = b'skylinevice_color_picker_admit'
-INTERN = (0x025263C0, 0x0252DC90)
-BIND = 0x0197A7F0
-APPEND = 0x08541150
-COLOR = 0x02F31FDF
-SR_BIND_INPUT = 0x06334519
-SR_EFFECT_CELL = 0x0B3F4650
+INTERN = (sym("InternRenderConfiguration"), sym("InternRenderConfigurationAlternateEntry"))
+BIND = sym("BindRenderConfigurationToContext")
+APPEND = sym("AppendRetailGraphicsRecipeStageRows")
+COLOR = sym("Row180PasstablesColor")
+SR_BIND_INPUT = sym("Row180PasstablesSrBindInput")
+SR_EFFECT_CELL = sym("Row180PasstablesSrEffectCell")
 # Exact data xrefs outside the startup function. Save the original load result
 # into the guest register once (not classify one pointer and replay with another).
 SR_EFFECT_READS = {
-    0x00921A79: ('488b05d02bad0a', '40'),
-    0x00922659: ('488b05f01fad0a', '40'),
-    0x009229CE: ('488b157b1cad0a', '30'),
-    0x00923261: ('488b05e813ad0a', '40'),
-    0x0092355F: ('488b05ea10ad0a', '40'),
-    0x06333CF4: ('488b0555090c05', '40'),
-    0x063342F5: ('488b0d54030c05', '38'),
-    0x063344F9: ('488b0550010c05', '40'),
-    0x06334A73: ('488b05d6fb0b05', '40'),
-    0x06334CB8: ('488b0591f90b05', '40'),
+    sym("Row180PasstablesSrEffectReadsSite8"): ('488b05d02bad0a', '40'),
+    sym("Row180PasstablesSrEffectReadsSite9"): ('488b05f01fad0a', '40'),
+    sym("Row180PasstablesSrEffectReadsSite10"): ('488b157b1cad0a', '30'),
+    sym("Row180PasstablesSrEffectReadsSite11"): ('488b05e813ad0a', '40'),
+    sym("Row180PasstablesSrEffectReadsSite12"): ('488b05ea10ad0a', '40'),
+    sym("Row180PasstablesSrEffectReadsSite13"): ('488b0555090c05', '40'),
+    sym("Row180PasstablesSrEffectReadsSite14"): ('488b0d54030c05', '38'),
+    sym("Row180PasstablesSrEffectReadsSite15"): ('488b0550010c05', '40'),
+    sym("Row180PasstablesSrEffectReadsSite16"): ('488b05d6fb0b05', '40'),
+    sym("Row180PasstablesSrEffectReadsSite17"): ('488b0591f90b05', '40'),
 }
 WINDOWS = {
     **{site: bytes.fromhex('554889e54157') for site in INTERN},
@@ -60,10 +61,10 @@ WINDOWS = {
     **{site: bytes.fromhex(raw) for site, (raw, _) in SR_EFFECT_READS.items()},
 }
 ANCHORS = {
-    0x0252DCBD: bytes.fromhex('e85e0e0000'),  # shared hash of [RDI]
-    0x0252EB4F: bytes.fromhex('498b5168'),    # never read native pass as that pair
-    0x0197A83B: bytes.fromhex('488b4108'),    # stock config -> stock pair
-    0x08541184: bytes.fromhex('488bbe980c0000'),
+    sym("Row180PasstablesAnchorsSite18"): bytes.fromhex('e85e0e0000'),  # shared hash of [RDI]
+    sym("Row180InternAltAnchorsSite4"): bytes.fromhex('498b5168'),    # never read native pass as that pair
+    sym("Row180PasstablesAnchorsSite20"): bytes.fromhex('488b4108'),    # stock config -> stock pair
+    sym("ReadRetailGraphicsRecipeEffectPassTable"): bytes.fromhex('488bbe980c0000'),
 }
 
 

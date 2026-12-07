@@ -5,7 +5,7 @@ stage (SMEM, MUBUF, MTBUF, MIMG, DS, FLAT/GLOBAL/SCRATCH) with an independent Py
 field layout of `crates/sv-shader/src/mem/model.rs`, and writes counts/forms. Emits no shader bytes and no raw
 descriptor words (static sampler constants are reported as decoded fields only).
 
-    py -3.12 -B tools/census/r31_x3_mem.py G:/GTAVIPS5/shaders.rpf D:/SkylineVice/target/census/r31-x3-mem.tsv \
+    py -3.12 -B tools/census/r31_x3_mem.py $SKYLINEVICE_DUMP/shaders.rpf D:/SkylineVice/target/census/r31-x3-mem.tsv \
         D:/SkylineVice/target/census/r31-x3-mem-forms.tsv
 
 The linear sweep stops at `s_code_end` (padding after the program) or at the first word that is not an instruction;

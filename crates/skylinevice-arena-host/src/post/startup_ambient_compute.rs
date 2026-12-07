@@ -2648,10 +2648,8 @@ mod tests {
     use crate::startup_prim_typedgrid::{Bank, Geometry, Recipe, ViewKind};
     use std::io::{Read, Seek, SeekFrom};
 
-    const DUMP: &str = "G:/GTAVIPS5/shaders.rpf";
-
     fn mounted() -> Option<Arc<EffectReadiness>> {
-        let path = std::env::var("SKYLINEVICE_SHADERS_RPF").unwrap_or(DUMP.into());
+        let path = sv_core::dump::shaders_rpf_for_test()?;
         let mut file = std::fs::File::open(path).ok()?;
         file.seek(SeekFrom::Start(0x40000)).ok()?;
         let mut bytes = vec![0; 0x0E90_0DBF];
@@ -2702,6 +2700,9 @@ mod tests {
 
     #[test]
     fn classify_decodes_both_programs() -> Result<()> {
+        if sv_core::dump::shaders_rpf_for_test().is_none() {
+            return Ok(());
+        }
         let readiness = mounted().context("local shaders.rpf required")?;
         let programs = resolve(&readiness)?;
         for (index, pass) in [(1, 7), (2, 8)] {
@@ -3655,6 +3656,9 @@ mod tests {
     #[test]
     #[ignore = "requires RTX 5080 and the local dump"]
     fn rtx5080_whole_ambient_arm_matches_cpu_references() -> Result<()> {
+        if sv_core::dump::shaders_rpf_for_test().is_none() {
+            return Ok(());
+        }
         let readiness = mounted().context("local shaders.rpf required")?;
         let programs = resolve(&readiness)?;
         let sky_programs = sky::resolve_sky(&readiness)?;
@@ -3716,6 +3720,9 @@ mod tests {
     #[test]
     #[ignore = "requires RTX 5080 and the local dump"]
     fn rtx5080_ambient_arm_dispatch_readback_and_completion() -> Result<()> {
+        if sv_core::dump::shaders_rpf_for_test().is_none() {
+            return Ok(());
+        }
         let readiness = mounted().context("local shaders.rpf required")?;
         let programs = resolve(&readiness)?;
         unsafe {

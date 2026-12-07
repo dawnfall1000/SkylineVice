@@ -29,27 +29,28 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 _SYMBOL = b"skylinevice_engine_heap_slab"
 EXPORTS = (_SYMBOL,)
 
-BUMP_CELL = 0x0AAF1C00
+BUMP_CELL = sym("EngineHeapSlabBumpCell")
 SLAB_TRIPLE = (
-    0x0847EC62,
+    sym("EngineHeapSlabReserveAllocateMapWindow"),
     "488b05972f6702488907e86f7dae0085c0757fe8867dae004c8d4dd0b900000100"
     "4889c64889da41b80b00000031ffe85a7dae0085c0756141c1e6044c8b45d0488d"
     "7dd841b9000001004889deb9100040004183e6204181f6f30000004489f2e8497dae0085c07534",
 )
-SUCCESS = 0x0847ECCB   # mov rax,[rbp-28]; add rbx,rax; mov [0AAF1C00],rbx
-FAILURE = 0x0847ECD9   # stock epilogue after INT 41 / xor eax,eax
+SUCCESS = sym("HeapSlabSuccess")   # mov rax,[rbp-28]; add rbx,rax; mov [0AAF1C00],rbx
+FAILURE = sym("HeapSlabFailure")   # stock epilogue after INT 41 / xor eax,eax
 
 ANCHORS = (
-    (0x0847EC30, "554889e54157415653"),                  # prologue
-    (0x0847EC44, "4889fb4189f6488d7dd8"),                # RBX=bytes R14D=kind RDI=&[rbp-28]
+    (sym("EngineHeapSlabMapReserveAllocateMap"), "554889e54157415653"),                  # prologue
+    (sym("HeapSlabAnchorsAnchor6"), "4889fb4189f6488d7dd8"),                # RBX=bytes R14D=kind RDI=&[rbp-28]
     (SUCCESS, "488b45d84801c348891d272f6702"),           # reads mapped base, bumps cell
     (FAILURE, "498b0f483b4de0750b"),                     # stack guard check
-    (0x0847ECFF, "cd4131c0ebd4"),                        # stock failure edge
+    (sym("HeapSlabAnchorsAnchor7"), "cd4131c0ebd4"),                        # stock failure edge
 )
 
 

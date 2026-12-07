@@ -22,30 +22,31 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _pe
 
 EXPORTS = ()
-ENTRY = 0x01BC6540
+ENTRY = sym("CreateRetailColorTargetBacking")
 ENTRY_STOCK = bytes.fromhex("554889e54157")
 # (ELF VA of the call, family)
 CALLS = (
-    (0x041EA7E7, "C09"), (0x041EA8A8, "C09"), (0x041EABA5, "C09"), (0x041EAC45, "C09"),
-    (0x041EACE5, "C09"), (0x041EB0BD, "C09"), (0x0424912C, "C06"), (0x042492A0, "C06"),
-    (0x042493EF, "C06"), (0x04249554, "C06"), (0x042496BE, "C06"), (0x04249A93, "C06"),
-    (0x04249B91, "C06"), (0x04249ECC, "C06"), (0x04249FC8, "C06"), (0x0424A239, "C06"),
-    (0x0424A337, "C06"), (0x0424A827, "C06"), (0x0424A92B, "C06"), (0x0424AB2D, "C06"),
-    (0x062FF198, "C07"), (0x062FF299, "C07"), (0x062FF367, "C07"), (0x062FF92B, "C07"),
-    (0x062FFA38, "C07"), (0x062FFCD5, "C07"), (0x062FFFA7, "C07"), (0x063001F0, "C07"),
-    (0x06300328, "C07"), (0x06300460, "C07"), (0x0630055D, "C07"), (0x0630064D, "C07"),
-    (0x06300961, "C07"), (0x06300AD1, "C07"), (0x06300C4F, "C07"), (0x06300D28, "C07"),
-    (0x06300DFD, "C07"), (0x06300F9C, "C07"), (0x063012A6, "C07"), (0x063018A8, "C07"),
-    (0x063019B8, "C07"), (0x06301A81, "C07"), (0x06301B4A, "C07"), (0x06327028, "C08"),
-    (0x06327145, "C08"), (0x0632724D, "C08"), (0x0632749A, "C08"), (0x0632761E, "C08"),
-    (0x06327FEC, "C08"), (0x063280C1, "C08"), (0x0632820B, "C08"), (0x0632851E, "C08"),
-    (0x0632882A, "C08"), (0x0632894D, "C08"), (0x06328ECA, "C08"), (0x06329016, "C08"),
-    (0x063290F4, "C08"), (0x063291C8, "C08"),
+    (sym("Row180C06c09CallsSite2"), "C09"), (sym("Row180C06c09CallsSite3"), "C09"), (sym("Row180C06c09CallsSite4"), "C09"), (sym("Row180C06c09CallsSite5"), "C09"),
+    (sym("Row180C06c09CallsSite6"), "C09"), (sym("Row180C06c09CallsSite7"), "C09"), (sym("Row180C06c09CallsSite8"), "C06"), (sym("Row180C06c09CallsSite9"), "C06"),
+    (sym("Row180C06c09CallsSite10"), "C06"), (sym("Row180C06c09CallsSite11"), "C06"), (sym("Row180C06c09CallsSite12"), "C06"), (sym("Row180C06c09CallsSite13"), "C06"),
+    (sym("Row180C06c09CallsSite14"), "C06"), (sym("Row180C06c09CallsSite15"), "C06"), (sym("Row180C06c09CallsSite16"), "C06"), (sym("Row180C06c09CallsSite17"), "C06"),
+    (sym("Row180C06c09CallsSite18"), "C06"), (sym("Row180C06c09CallsSite19"), "C06"), (sym("Row180C06c09CallsSite20"), "C06"), (sym("Row180C06c09CallsSite21"), "C06"),
+    (sym("Row180C06c09CallsSite22"), "C07"), (sym("Row180C06c09CallsSite23"), "C07"), (sym("Row180C06c09CallsSite24"), "C07"), (sym("Row180C06c09CallsSite25"), "C07"),
+    (sym("Row180C06c09CallsSite26"), "C07"), (sym("Row180C06c09CallsSite27"), "C07"), (sym("Row180C06c09CallsSite28"), "C07"), (sym("Row180C06c09CallsSite29"), "C07"),
+    (sym("Row180C06c09CallsSite30"), "C07"), (sym("Row180C06c09CallsSite31"), "C07"), (sym("Row180C06c09CallsSite32"), "C07"), (sym("Row180C06c09CallsSite33"), "C07"),
+    (sym("Row180C06c09CallsSite34"), "C07"), (sym("Row180C06c09CallsSite35"), "C07"), (sym("Row180C06c09CallsSite36"), "C07"), (sym("Row180C06c09CallsSite37"), "C07"),
+    (sym("Row180C06c09CallsSite38"), "C07"), (sym("Row180C06c09CallsSite39"), "C07"), (sym("Row180C06c09CallsSite40"), "C07"), (sym("Row180C06c09CallsSite41"), "C07"),
+    (sym("Row180C06c09CallsSite42"), "C07"), (sym("Row180C06c09CallsSite43"), "C07"), (sym("Row180C06c09CallsSite44"), "C07"), (sym("Row180C06c09CallsSite45"), "C08"),
+    (sym("Row180C06c09CallsSite46"), "C08"), (sym("Row180C06c09CallsSite47"), "C08"), (sym("Row180C06c09CallsSite48"), "C08"), (sym("Row180C06c09CallsSite49"), "C08"),
+    (sym("Row180C06c09CallsSite50"), "C08"), (sym("Row180C06c09CallsSite51"), "C08"), (sym("Row180C06c09CallsSite52"), "C08"), (sym("Row180C06c09CallsSite53"), "C08"),
+    (sym("Row180C06c09CallsSite54"), "C08"), (sym("Row180C08LanesAnchorsAnchor10"), "C08"), (sym("Row180C06c09CallsSite56"), "C08"), (sym("Row180C06c09CallsSite57"), "C08"),
+    (sym("Row180C06c09CallsSite58"), "C08"), (sym("Row180C06c09CallsSite59"), "C08"),
 )
 
 

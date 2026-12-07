@@ -16,7 +16,8 @@ use std::sync::{LazyLock, Mutex};
 use std::task::Poll;
 
 const BANK_RVA: usize = 0x0e56_5d58;
-const SCRATCH_VTABLE_RVA: usize = 0x0a3e_a828;
+static SCRATCH_VTABLE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StreamScratchScratchVtableRva") + 0x10000);
 const PRIMARY_POOL: usize = 0x18;
 const SCRATCH_ALLOCATOR: usize = 0xbbe8;
 const SLOT_BYTES: usize = 0xa8;
@@ -561,7 +562,7 @@ unsafe fn primary_scratch_allocator(image: *const u8, nodes: &[*const u8]) -> Op
         && stride == SLOT_BYTES
         && capacity <= SLOT_LIMIT
         && unsafe { allocator.cast::<usize>().read_unaligned() }
-            == image.addr() + SCRATCH_VTABLE_RVA
+            == image.addr() + (*SCRATCH_VTABLE_RVA)
         && nodes.iter().all(|node| {
             node.addr()
                 .checked_sub(base)
@@ -717,7 +718,7 @@ pub unsafe fn begin_startup_stream_scratch<S>(
         return -1;
     }
     let allocator = unsafe { bank.add(SCRATCH_ALLOCATOR) };
-    if unsafe { allocator.cast::<usize>().read_unaligned() } != image.addr() + SCRATCH_VTABLE_RVA {
+    if unsafe { allocator.cast::<usize>().read_unaligned() } != image.addr() + (*SCRATCH_VTABLE_RVA) {
         return -1;
     }
 

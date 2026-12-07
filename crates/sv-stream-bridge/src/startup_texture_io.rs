@@ -22,7 +22,8 @@ const STREAM_MOUNT_TOKENS: usize = 0x0e7d_3600;
 const STREAM_STORE_RANGES: usize = 0x0e7d_4268;
 const STREAM_STORE_COUNT: usize = 0x0e7d_4270;
 const MOUNT_MANAGER: usize = 0x0e76_8088;
-const TXD_STORE_VTABLE: usize = 0x0a2c_9a08;
+static TXD_STORE_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TextureIoTxdStoreVtable"));
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -374,7 +375,7 @@ pub unsafe fn read_startup_texture_scatter<S>(
         let tables = TxdTitleTables {
             ranges: unsafe { title_field(image, STREAM_STORE_RANGES) },
             count: unsafe { title_field(image, STREAM_STORE_COUNT) },
-            txd_vtable: image.wrapping_add(TXD_STORE_VTABLE),
+            txd_vtable: image.wrapping_add((*TXD_STORE_VTABLE)),
             tokens: unsafe { title_field(image, STREAM_MOUNT_TOKENS) },
             mounts: unsafe { title_field(image, MOUNT_MANAGER) },
         };

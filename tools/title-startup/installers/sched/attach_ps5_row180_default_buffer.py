@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -44,12 +45,12 @@ def install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
         patches.append((_pe(site), original, addr, b"\xe9"))
         return _Thunk(addr, _pe(site), original, iats)
 
-    check(0x03DF11FB, "ffd04c8d156ce41908")
-    check(0x064D2E4A, "e871e291fd")
-    check(0x038D7890, "4883c420c5f8100574b01e064889056d777508")
-    check(0x05B9BF3D, "e89e4c75fa48c705c330490600000000")
+    check(sym("InvokeRetailWeatheringSelectedStartupCallback"), "ffd04c8d156ce41908")
+    check(sym("IterateRetailWeatheringModeTwoCallbacks"), "e871e291fd")
+    check(sym("ResumeRetailAfterRow180StructuredDefaultBuffer"), "4883c420c5f8100574b01e064889056d777508")
+    check(sym("Row180DefaultBufferRow180DefaultBufferAnchor4"), "e89e4c75fa48c705c330490600000000")
 
-    thunk = begin(0x038D788B, "e80021bffd")
+    thunk = begin(sym("CreateRetailRow180StructuredDefaultBuffer"), "e80021bffd")
     thunk.emit("488bb424000200004889ea")  # RSI = saved args, RDX = original RBP.
     thunk.image()
     thunk.call("prepare")
@@ -72,11 +73,11 @@ def install_row180_default_buffer(scene_code, scene_code_rva, export_iat_rva,
     # Retire before the original null test. The binder and reset cuts replay
     # the original instruction whenever that slot has no native owner.
     for site, original, symbol in (
-        (0x05B9BF26, "488b3de3304906", "retire"),
-        (0x00147BBF, "488b154a74ee0b", "check"),
-        (0x0092F1A2, "488b1567fe6f0b", "check"),
-        (0x0653C6AA, "488b155f29af05", "check"),
-        (0x0652B81A, "4c8935ef37b005", "check"),
+        (sym("RetireRetailRow180StructuredDefaultBuffer"), "488b3de3304906", "retire"),
+        (sym("ReadRetailRow180StructuredDefaultBufferForLaterConsumer"), "488b154a74ee0b", "check"),
+        (sym("Row180DefaultBufferCheck2"), "488b1567fe6f0b", "check"),
+        (sym("Row180DefaultBufferCheck4"), "488b155f29af05", "check"),
+        (sym("Row180DefaultBufferCheck3"), "4c8935ef37b005", "check"),
     ):
         thunk = begin(site, original)
         if symbol == "check":

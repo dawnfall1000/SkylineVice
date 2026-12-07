@@ -44,38 +44,39 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk
 from installers.ui.attach_ps5_ui_context import BEGIN, emit_begin
 
-SITE = 0x00522C2A
+SITE = sym("PrimMenugapsSite")
 ORIGINAL = "c5f81181c0010000c6818002000001"
 EXPORT = b"skylinevice_publish_ordered_ui_viewport"
 EXPORTS = ()  # the Rust export already exists in startup_ordered_ui_viewport.rs
 
 _PE = 0x10000
 # ELF return VAs; the thunk compares PE RVAs.
-RET_00512B40 = 0x018E4B82
-RET_018E4A50 = (0x018E4960, 0x018E4993)
-SLIDESHOW_RANGE_RETURNS = (0x031B6C44, 0x031B6D0E, 0x031B6D88)
-ORDERED_RECORD_RETURNS = (0x018E469B, 0x018E473A)
-WRAPPER_RETURN = 0x051E2401
-RECORD_WALKER_RETURN = 0x031B6DBB
-ROOT_RETURN = 0x0113D11D
+RET_00512B40 = sym("ResumeRetailTypeOneUiAfterViewportContent")
+RET_018E4A50 = (sym("PrimMenugapsCallEvidenceAnchor14"), sym("PrimMenugapsCallEvidenceAnchor16"))
+SLIDESHOW_RANGE_RETURNS = (sym("PrimMenugapsCallEvidenceAnchor22"), sym("ResumeRetailSecondOrderedUiRange"), sym("ResumeRetailThirdOrderedUiRange"))
+ORDERED_RECORD_RETURNS = (sym("MenuWitnessOrderedRecordPreReturn"), sym("MenuWitnessOrderedRecordPostReturn"))
+WRAPPER_RETURN = sym("PrimMenugapsWrapperReturn")
+RECORD_WALKER_RETURN = sym("PrimMenugapsRecordWalkerReturn")
+ROOT_RETURN = sym("ReturnFromRetailRegularUiTraversal")
 
 # Every admitted return word must follow a call in the original ELF/PE.
 # (return ELF VA, call opcode bytes ending at the return, callee ELF VA or None for an indirect call)
 CALL_EVIDENCE = (
-    (RET_00512B40, "e8bedfc2fe", 0x00512B40),
-    (0x018E4960, "e8f0000000", 0x018E4A50),
-    (0x018E4993, "e8bd000000", 0x018E4A50),
-    (0x018E469B, "ff5130", None),
-    (0x018E473A, "ff5130", None),
-    (WRAPPER_RETURN, "e8bf2470fc", 0x018E48C0),
-    (RECORD_WALKER_RETURN, "e845d872fe", 0x018E4600),
-    (0x031B6C44, "ff5130", None),
-    (0x031B6D0E, "ff5130", None),
-    (0x031B6D88, "ff5130", None),
-    (ROOT_RETURN, "e8839a0702", 0x031B6BA0),
+    (RET_00512B40, "e8bedfc2fe", sym("RenderRetailTypeOneUiViewportContent")),
+    (sym("PrimMenugapsCallEvidenceAnchor14"), "e8f0000000", sym("SubmitRetailUiMovieCaptureToRenderer")),
+    (sym("PrimMenugapsCallEvidenceAnchor16"), "e8bd000000", sym("SubmitRetailUiMovieCaptureToRenderer")),
+    (sym("MenuWitnessOrderedRecordPreReturn"), "ff5130", None),
+    (sym("MenuWitnessOrderedRecordPostReturn"), "ff5130", None),
+    (WRAPPER_RETURN, "e8bf2470fc", sym("PrimMenugapsCallEvidenceSite20")),
+    (RECORD_WALKER_RETURN, "e845d872fe", sym("MenuWitnessOrderedWalkerEntry")),
+    (sym("PrimMenugapsCallEvidenceAnchor22"), "ff5130", None),
+    (sym("ResumeRetailSecondOrderedUiRange"), "ff5130", None),
+    (sym("ResumeRetailThirdOrderedUiRange"), "ff5130", None),
+    (ROOT_RETURN, "e8839a0702", sym("RenderRetailOrderedUiOrMovie")),
 )
 
 

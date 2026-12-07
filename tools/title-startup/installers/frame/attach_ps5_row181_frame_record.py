@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import pe_sym, sym
 import struct
 
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
@@ -25,10 +26,10 @@ _RETIRE = b"skylinevice_retire_startup_frame_records"
 EXPORTS = (_PREPARE, _IS_NATIVE, _WRITE, _RETIRE)
 
 # All anchors are PE RVAs (retail ELF address + 0x10000).
-_SHELL = 0x0B546598
-_PREPARE_SITE = 0x02F45438
-_WRITE_SITE = 0x0134C53F
-_RETIRE_SITE = 0x069B04CC
+_SHELL = sym("Row181FrameRecordShell")
+_PREPARE_SITE = sym("Row181FrameRecordPrepareSite")
+_WRITE_SITE = sym("Row181FrameRecordWriteSite")
+_RETIRE_SITE = sym("Row181FrameRecordRetireSite")
 _PREPARE_CALL = "e853aba100"
 _WRITE_LOAD = "488b3d52a01f0a"
 _RETIRE_LOAD = "488b3b4885ff"
@@ -40,15 +41,15 @@ def install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app
         (_PREPARE_SITE, _PREPARE_CALL),
         (_PREPARE_SITE - 6, "4531c04531c9"),  # no source and no wrapper flags
         (_PREPARE_SITE + 5, "e86e150000"),
-        (0x0395FFB1, "4883c42084c0752a"),  # cleanup and false branch of the wrapper
-        (0x0395FFDB, "4883f8ff7402cd415dc3"),  # original error convention and epilogue
+        (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor5"), "4883c42084c0752a"),  # cleanup and false branch of the wrapper
+        (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor6"), "4883f8ff7402cd415dc3"),  # original error convention and epilogue
         (_WRITE_SITE, _WRITE_LOAD),
         (_WRITE_SITE + 7, "488db550c8ffffc5f857c0"),
-        (0x0134C568, "e89320000084c07418488bbd50c8ffff488db590c8ffffba40370000e8b7b2c207"),
-        (0x0134C589, "488b0518da0a09"),
-        (0x0022EC00, "554889e5415653"),  # retail slot selection
+        (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor7"), "e89320000084c07418488bbd50c8ffff488db590c8ffffba40370000e8b7b2c207"),
+        (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor8"), "488b0518da0a09"),
+        (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor9"), "554889e5415653"),  # retail slot selection
         (_RETIRE_SITE, _RETIRE_LOAD + "740c"),
-        (0x069B050C, "4889dfe8ac18ba01be400000004889dfe87f47a0f9"),
+        (pe_sym("Row181FrameRecordRow181FrameRecordsAnchor10"), "4889dfe8ac18ba01be400000004889dfe87f47a0f9"),
     ):
         expected = bytes.fromhex(original)
         if read_bytes(rva, len(expected)) != expected:
@@ -105,7 +106,7 @@ def install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app
         # The stock wrapper has removed its outgoing arguments at this cut.
         # Enter the original error/TLS arm with the same RBP frame and stack.
         emit("554889e531c0")
-        relative("e9", 0x0395FFB9)
+        relative("e9", sym("Row181FrameRecordPrepareSite11"))
 
     def write(code, emit, relative, label):
         relative("488b3d", _SHELL)
@@ -116,7 +117,7 @@ def install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app
         emit("83f801")
         relative("0f85", "invalid")
         emit("488bbc2410020000")
-        relative("e8", 0x0022EC00)
+        relative("e8", sym("Row181FrameRecordWriteSite12"))
         # (image, shell, selected slot, original tight source, size)
         emit("89c2488bb42410020000488d8d90c8ffff41b840370000")
         relative("488d3d", 0)
@@ -124,7 +125,7 @@ def install_row181_frame_records(scene_code, scene_code_rva, export_iat_rva, app
         emit("83f801")
         relative("0f87", "invalid")
         code.extend(_RESTORE)
-        relative("e9", 0x0134C589)  # both stock map outcomes join here
+        relative("e9", sym("Row181FrameRecordWriteSite13"))  # both stock map outcomes join here
 
         label("stock_map")
         code.extend(_RESTORE)

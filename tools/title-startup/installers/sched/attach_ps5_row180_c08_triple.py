@@ -33,6 +33,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -41,21 +42,21 @@ _PUBLISH = b"skylinevice_row180_c08_triple_publish"
 EXPORTS = (_PUBLISH,)
 
 # (ELF VA, stock bytes)
-PUBLISH_SITE = (0x0632950E, "0f8711cfffff")  # ja 06326425 (flags of the preceding cmp are preserved)
-LOCK_SITE = (0x0325DF12, "e839eb0dfe")
-LOCK_TARGET = 0x0133CA50
-SHELL_CELL = 0x0B3F4630
+PUBLISH_SITE = (sym("Row180C08TriplePublishSiteAnchor3"), "0f8711cfffff")  # ja 06326425 (flags of the preceding cmp are preserved)
+LOCK_SITE = (sym("Row180C08TripleLockSiteAnchor4"), "e839eb0dfe")
+LOCK_TARGET = sym("LockRetailDynamicRingSlotForCpu")
+SHELL_CELL = sym("Row180C08TripleShellCell")
 CHECKS = (
-    (0x063294CA, "4889055fb10c05"),  # mov [0B3F4630],rax: the shell global is stored before the call
-    (0x063294F8, "e8639e2afc4883c4204d89e6813d2ab10c"),  # call 025D3360 ; add rsp,20h ; mov r14,r12 ; cmp [0B3F4638],... (row180_tail anchor, stays stock)
-    (0x06329504, "813d2ab10c05ff1f0000"),  # cmp dword [0B3F4638],1FFFh (flags for the replayed ja)
-    (0x0325DF17, "84c00f843a100000"),  # test al,al ; je 0325EF59 (lock failure path, unchanged)
-    (0x0325DF1F, None),  # owned by attach_ps5_row180_c08_readers (guard JMP or stock bytes)
+    (sym("Row180C08TripleChecksAnchor8"), "4889055fb10c05"),  # mov [0B3F4630],rax: the shell global is stored before the call
+    (sym("Row180C08ReadersTripleCallAnchor22"), "e8639e2afc4883c4204d89e6813d2ab10c"),  # call 025D3360 ; add rsp,20h ; mov r14,r12 ; cmp [0B3F4638],... (row180_tail anchor, stays stock)
+    (sym("Row180C08TripleChecksAnchor10"), "813d2ab10c05ff1f0000"),  # cmp dword [0B3F4638],1FFFh (flags for the replayed ja)
+    (sym("Row180C08TripleChecksAnchor11"), "84c00f843a100000"),  # test al,al ; je 0325EF59 (lock failure path, unchanged)
+    (sym("Row180C08ReadersGuardsAnchor26"), None),  # owned by attach_ps5_row180_c08_readers (guard JMP or stock bytes)
 )
 TRIPLE_CUTS = {
-    0x025D3426: "e8a5240000",
-    0x025D3458: "e873240000",
-    0x025D3483: "e848240000",
+    sym("Row189ResourcesRoot"): "e8a5240000",
+    sym("Row189ResourcesRoot2"): "e873240000",
+    sym("Row189ResourcesRoot3"): "e848240000",
 }
 
 
@@ -102,7 +103,7 @@ def install_row180_c08_triple(scene_code, scene_code_rva, export_iat_rva, app_re
         # stock call, or the 5-byte JMP that G5 / row 189 replaced it with
         if got != bytes.fromhex(raw) and got[:1] != b"\xe9":
             raise ValueError(f"Unexpected C08 triple cut bytes at ELF {elf:#010x}")
-    guard = read_instructions(_pe(0x0325DF1F), 7)
+    guard = read_instructions(_pe(sym("Row180C08ReadersGuardsAnchor26")), 7)
     if guard != bytes.fromhex("498b060fb7480c") and guard[:1] != b"\xe9":
         raise ValueError("Unexpected C08 triple read window at ELF 0x0325DF1F")
     iat = export_iat_rva(_PUBLISH)

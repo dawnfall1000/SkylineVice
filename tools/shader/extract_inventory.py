@@ -5,7 +5,7 @@ WaterSimMgr passes, and a manifest recording the actual paired VS for each PS's
 representative pass. Keep outputs under ignored target/:
 original shader bytes and generated variants must never be committed.
 
-  py -3.12 -B tools/shader/extract_inventory.py G:/GTAVIPS5/shaders.rpf [--inventory TSV] [--out DIR]
+  py -3.12 -B tools/shader/extract_inventory.py $SKYLINEVICE_DUMP/shaders.rpf [--inventory TSV] [--out DIR]
 """
 
 import argparse

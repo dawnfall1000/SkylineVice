@@ -610,8 +610,7 @@ mod tests {
 
     #[test]
     fn intern_alt_mounted_startup_graphics_and_compute_split() -> Result<()> {
-        let file = std::env::var("SKYLINEVICE_SHADERS_RPF")
-            .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+        let Some(file) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
         let mut f = std::fs::File::open(file)?;
         let mut bytes = vec![0; 0x0e900dbf];
         f.seek(SeekFrom::Start(0x40000))?;

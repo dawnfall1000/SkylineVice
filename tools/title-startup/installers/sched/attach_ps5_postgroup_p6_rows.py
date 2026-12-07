@@ -29,6 +29,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -36,19 +37,19 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 EXPORT = b"skylinevice_postgroup_p6_row_retire"
 EXPORTS = (EXPORT,)
 
-SITE = 0x08ABF0A2
+SITE = sym("PostgroupP6RowsSite")
 WINDOW = "f0ff8bb0000000"  # lock dec dword [rbx+0B0h]; no RIP-relative operand
 
 CUTS = ((SITE, WINDOW),)
 # (ELF VA, stock bytes): the worker around the cut.
 ANCHORS = (
-    (0x08ABEE10, "554889e54157415641"),            # RunRetailStartupSchedulerRowWorker entry
-    (0x08ABEFB6, "4c89ee4883e7f041ff5550"),        # mov rsi,r13; and rdi,-16; call [r13+50h]
-    (0x08ABF07C, "e8"),                            # call RetireRetailStartupSchedulerRow
-    (0x08ABF098, "4180bde0000000037409"),          # cmp byte [r13+0E0h],3; jz 08ABF0AB
-    (0x08ABF0A9, "7455"),                          # jz 08ABF100 (last counted row)
-    (0x08ABF100, "488b03488d0d"),                  # mov rax,[rbx]; lea rcx,nullsub_1
-    (0x08ABF149, "e8"),                            # call sceKernelSetEventFlag
+    (sym("PostgroupP6RowsAnchorsAnchor2"), "554889e54157415641"),            # RunRetailStartupSchedulerRowWorker entry
+    (sym("PostgroupP6RowsAnchorsAnchor3"), "4c89ee4883e7f041ff5550"),        # mov rsi,r13; and rdi,-16; call [r13+50h]
+    (sym("PostgroupP6RowsAnchorsSite4"), "e8"),                            # call RetireRetailStartupSchedulerRow
+    (sym("MenuWitnessStartupRowRetire"), "4180bde0000000037409"),          # cmp byte [r13+0E0h],3; jz 08ABF0AB
+    (sym("PostgroupP6RowsAnchorsAnchor6"), "7455"),                          # jz 08ABF100 (last counted row)
+    (sym("MenuWitnessStartupGroupPendingZero"), "488b03488d0d"),                  # mov rax,[rbx]; lea rcx,nullsub_1
+    (sym("PostgroupP6RowsAnchorsSite8"), "e8"),                            # call sceKernelSetEventFlag
 )
 
 

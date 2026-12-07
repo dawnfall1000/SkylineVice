@@ -30,6 +30,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -41,33 +42,33 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-DECLARE = (0x03508417, "e8a40b4400")
-PARAMS = (0x03508477, "e8a40e4400")
-SECOND = (0x035099F6, "488b15ab74a108")
+DECLARE = (sym("Row180TailBDeclareAnchor6"), "e8a40b4400")
+PARAMS = (sym("Row180TailBParamsAnchor7"), "e8a40e4400")
+SECOND = (sym("Row180TailBSecondAnchor8"), "488b15ab74a108")
 WINDOWS = (DECLARE, PARAMS, SECOND)
 
-_REJOIN_FIRST = 0x035088DE
-_REJOIN_SECOND = 0x03509A30
-_SELECTOR_ED1 = 0x0BF20ED1
-_SELECTOR_AF48 = 0x0BF2AF48
-_WORD_AF34 = 0x0BF2AF34
+_REJOIN_FIRST = sym("Row180TailBRejoinFirst")
+_REJOIN_SECOND = sym("Row180TailBRejoinSecond")
+_SELECTOR_ED1 = sym("Row180TailBSelectorEd1")
+_SELECTOR_AF48 = sym("Row180TailBSelectorAf48")
+_WORD_AF34 = sym("Row180TailBWordAf34")
 
 # Byte-checked context. The scan block and its tail are hashed by length+sha256
 # in the test; here only short exact anchors are kept in the installer.
 ANCHORS = (
-    (0x0350840E, "488d3d2edc750631f6"),                  # lea rdi,name ; xor esi,esi
-    (0x0350841C, "488905858aa108"),                      # mov [0BF20EA8], rax
-    (0x03508464, "488b353d8aa108"),                      # mov rsi,[0BF20EA8]
-    (0x03508470, "48891d398aa108"),                      # mov [0BF20EB0], rbx
-    (0x0350847C, "488b0d258aa108"),                      # mov rcx,[0BF20EA8]
-    (0x03508483, "0fb781f80c0000"),                      # movzx eax,[rcx+0CF8]
-    (0x035088DE, "bfaaa2d2ee"),                          # mov edi, semantic hash
-    (0x035088F2, "8815d985a108"),                        # mov [0BF20ED1], dl
-    (0x035099FD, "6689053415a208"),                      # mov [0BF2AF34], ax
-    (0x03509A04, "b0ff"),                                # mov al,FF
-    (0x03509A06, "0fb78af80c0000"),                      # movzx ecx,[rdx+0CF8]
-    (0x03509A30, "8b1d4e15a208"),                        # mov ebx,[..]
-    (0x03509A36, "88050c15a208"),                        # mov [0BF2AF48], al
+    (sym("Row180TailBAnchorsAnchor9"), "488d3d2edc750631f6"),                  # lea rdi,name ; xor esi,esi
+    (sym("Row180TailBAnchorsAnchor10"), "488905858aa108"),                      # mov [0BF20EA8], rax
+    (sym("Row180TailBAnchorsAnchor11"), "488b353d8aa108"),                      # mov rsi,[0BF20EA8]
+    (sym("Row180TailBAnchorsAnchor12"), "48891d398aa108"),                      # mov [0BF20EB0], rbx
+    (sym("Row180TailBAnchorsAnchor13"), "488b0d258aa108"),                      # mov rcx,[0BF20EA8]
+    (sym("Row180TailBAnchorsAnchor14"), "0fb781f80c0000"),                      # movzx eax,[rcx+0CF8]
+    (sym("Row180TailBRejoinFirst"), "bfaaa2d2ee"),                          # mov edi, semantic hash
+    (sym("Row180TailBAnchorsAnchor16"), "8815d985a108"),                        # mov [0BF20ED1], dl
+    (sym("Row180TailBAnchorsAnchor17"), "6689053415a208"),                      # mov [0BF2AF34], ax
+    (sym("Row180TailBAnchorsAnchor18"), "b0ff"),                                # mov al,FF
+    (sym("Row180TailBAnchorsAnchor19"), "0fb78af80c0000"),                      # movzx ecx,[rdx+0CF8]
+    (sym("Row180TailBRejoinSecond"), "8b1d4e15a208"),                        # mov ebx,[..]
+    (sym("Row180TailBAnchorsAnchor21"), "88050c15a208"),                        # mov [0BF2AF48], al
 )
 
 

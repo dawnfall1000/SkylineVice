@@ -41,13 +41,16 @@ use std::{collections::BTreeMap, sync::Arc};
 use sv_shader::{BindingDetail, Comp, DescKind, ImageDim};
 
 /// Accumulate cut site (`mov rax,[0B3F4EB8]`) and join.
-pub(crate) const ACCUMULATE_SITE: usize = 0x0633_AF55;
+pub(crate) static ACCUMULATE_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2AnchorsAnchor4"));
 pub(crate) const ACCUMULATE_JOIN: usize = 0x0633_B0F8;
 /// Classifier cut site and join.
-pub(crate) const CLASSIFIER_SITE: usize = 0x0633_BFE2;
+pub(crate) static CLASSIFIER_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180Weathering2AnchorsAnchor5"));
 pub(crate) const CLASSIFIER_JOIN: usize = 0x0633_C15F;
 /// `mov rax,[0B3F4ED0]` at `0633B0AE`: the accumulate source object.
-const ACCUMULATE_OBJECT_CELL: usize = 0x0B3F_4ED0;
+static ACCUMULATE_OBJECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WeatheringComputeAccumulateObjectCell"));
 /// Engine ctx slot tables (`startup_reader_draws`: A/B at `+0x40`, C/D at `+0x39C0`, F at `+0x5540`).
 const CTX_SLOTS_AB: usize = 0x40;
 const CTX_SLOTS_CD: usize = 0x39C0;
@@ -72,8 +75,8 @@ impl ComputeStage {
 
     pub(crate) fn site(self) -> usize {
         match self {
-            Self::Accumulate => ACCUMULATE_SITE,
-            Self::Classify => CLASSIFIER_SITE,
+            Self::Accumulate => (*ACCUMULATE_SITE),
+            Self::Classify => (*CLASSIFIER_SITE),
         }
     }
 
@@ -293,7 +296,7 @@ fn slot_binding(image: usize, ctx: usize, stage: ComputeStage, key: SlotKey, bin
         }
         (ComputeStage::Classify, 11) => {
             require_slot_semantic(image, 0x0B3F_53B0, key)?;
-            let flags = guest_u64(image + SHIFT + driver::FLAGS_UAV_CELL)?;
+            let flags = guest_u64(image + SHIFT + (*driver::FLAGS_UAV_CELL))?;
             ensure!((key.stage, key.table, key.dword) == (1, Table::D, 10) && record == flags,
                 "{key:?}: classifier atomic slot is not the published C09 flags UAV");
         }
@@ -529,7 +532,7 @@ fn groups_for(image: usize, ctx: usize, stage: ComputeStage) -> Result<[u32; 3]>
             Ok(classifier_groups(contract.tiles))
         }
         ComputeStage::Accumulate => {
-            let object = guest_u64(image + SHIFT + ACCUMULATE_OBJECT_CELL)?;
+            let object = guest_u64(image + SHIFT + (*ACCUMULATE_OBJECT_CELL))?;
             ensure!(object != 0, "accumulate source object {ACCUMULATE_OBJECT_CELL:#010x} is null");
             let texture = guest_u64(object + 8)?;
             ensure!(texture != 0, "accumulate source object {object:#x} has no texture at +8");
@@ -614,8 +617,8 @@ mod tests {
 
     #[test]
     fn cut_windows_and_joins_are_distinct() {
-        assert!(ACCUMULATE_JOIN > ACCUMULATE_SITE && CLASSIFIER_JOIN > CLASSIFIER_SITE);
-        assert_eq!(ComputeStage::Accumulate.site(), ACCUMULATE_SITE);
+        assert!(ACCUMULATE_JOIN > (*ACCUMULATE_SITE) && CLASSIFIER_JOIN > (*CLASSIFIER_SITE));
+        assert_eq!(ComputeStage::Accumulate.site(), (*ACCUMULATE_SITE));
         assert_eq!(ComputeStage::Classify.recipe(), Recipe::Classify);
     }
 }

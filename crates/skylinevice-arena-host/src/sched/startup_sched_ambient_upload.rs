@@ -15,7 +15,8 @@ use ash::{Device, vk};
 use std::sync::Arc;
 
 #[cfg(not(test))]
-const AMBIENT_CELL: usize = 0x0d0b_54a8;
+static AMBIENT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row189RestGlobal2"));
 
 /// Detour at ELF `03184B3A`. 0 = stock (arm off or A8 is stock), 1 = payload
 /// captured, access bookkeeping and the upload call skipped (resume at
@@ -31,7 +32,7 @@ pub unsafe extern "sysv64" fn skylinevice_ambient_live_upload(
     tls: usize,
 ) -> u32 {
     #[cfg(not(test))]
-    let has_owner = |image| acquire(image, AMBIENT_CELL).is_some();
+    let has_owner = |image| acquire(image, (*AMBIENT_CELL)).is_some();
     #[cfg(test)]
     let has_owner = |_| true;
     unsafe { capture_ambient_upload(image, frame, tls, has_owner) }
@@ -56,7 +57,7 @@ pub(crate) unsafe fn classify_pipe_from_row189(
     camera: ClassifyCameraOrigin,
     table: ClassifyTableWords,
 ) -> Result<Arc<ComputePipe>> {
-    let ambient = acquire(image, AMBIENT_CELL).context("no ambient uniform D0B54A8 owner")?;
+    let ambient = acquire(image, (*AMBIENT_CELL)).context("no ambient uniform D0B54A8 owner")?;
     ensure!(
         ambient.generation == upload_generation && ambient.binding().range == 0x120,
         "Classify ambient uniform is not the expected upload generation"

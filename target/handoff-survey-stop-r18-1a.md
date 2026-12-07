@@ -39,4 +39,4 @@ Only a test was added to `startup_row180_passtables`. The test uses `Tables::new
 - Stop A and stop B are independent; fixing only B still dies at 2F318E5 and vice versa.
 - After A, seq 137 reproduces unless B lands; there may be more owned-effect guards beyond (only 137 was observed).
 - Record layout claims for the packed view (`+0x13`, `+8`, `+0x28`) are static inference.
-- Fixture needs `G:/GTAVIPS5/shaders.rpf` (or `SKYLINEVICE_SHADERS_RPF`); it proves shape, not that the engine consumers may take native stage values.
+- Fixture needs `$SKYLINEVICE_DUMP/shaders.rpf` (or `SKYLINEVICE_SHADERS_RPF`); it proves shape, not that the engine consumers may take native stage values.

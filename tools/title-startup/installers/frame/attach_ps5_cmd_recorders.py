@@ -17,17 +17,18 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_cmd_recorder_guard", b"skylinevice_command_span")
 SPAN_ENTRIES = (
-    (0x011F7180, "554889e54157"),
-    (0x000B44E0, "554889e54157"),
+    (sym("RolloverRendererCommandContext"), "554889e54157"),
+    (sym("SubmitRendererCommandSpan"), "554889e54157"),
 )
 # Unchanged ACB ring entries: RSI = kind, RDX = edx.
 WINDOWS = (
-    (0x0158DA20, "554889e54157", 1, "89d2"),
-    (0x012DADD0, "554889e54157", 2, "0fb6d2"),
+    (sym("CmdRecordersWindowsAnchor3"), "554889e54157", 1, "89d2"),
+    (sym("CmdRecordersWindowsAnchor4"), "554889e54157", 2, "0fb6d2"),
 )
 
 

@@ -35,13 +35,14 @@ if _SV_START is None:  # standalone scratch copy with PYTHONPATH
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.abi import attach_ps5_heap_slab as _slab
 
 _ARENA_SYMBOL = b"skylinevice_startup_arena_backing"  # already in the arena export list
 
 ARENA_WINDOW = (
-    0x0655B019,
+    sym("call_sceKernelReserveVirtualRange_655b019"),
     "e8c2b9a002" "85c07402cd41"                        # Reserve + test + INT 41
     "e8d7b9a002"                                       # GetDirectMemorySize
     "4c8d4dd8ba00004001b9000001004889c641b80b00000031ff"   # Allocate args
@@ -49,12 +50,12 @@ ARENA_WINDOW = (
     "4c8b45d8488d7de0be0000400141b900000100ba02000000b910004000"  # Map args
     "e8a1b9a00285c07402cd41",                          # Map + test + INT 41
 )
-ARENA_REJOIN = 0x0655B075
+ARENA_REJOIN = sym("startup_arena_continue_with_host_backing")
 ARENA_ANCHORS = (
-    (0x0655AFE0, "554889e54156534883ec20"),             # prologue
-    (0x0655B00C, "48b80000000" "0fa000000488907"),      # [rdi] = 0xFA00000000
+    (sym("InitializeStartupDirectMemoryArena"), "554889e54156534883ec20"),             # prologue
+    (sym("StartupArenaArenaAnchorsAnchor4"), "48b80000000" "0fa000000488907"),      # [rdi] = 0xFA00000000
     (ARENA_REJOIN, "488b7de048893d6811b005"),           # reads [rbp-20], publishes it
-    (0x0655B09B, "498b06483b45e875"),                   # stack guard check
+    (sym("startup_arena_after_publication"), "498b06483b45e875"),                   # stack guard check
 )
 
 

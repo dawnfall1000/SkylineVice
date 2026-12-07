@@ -39,6 +39,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -49,29 +50,29 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-PLANNER = (0x0852FEF2, "e8290d0000")
-RESET = (0x0852FAC6, "c6058b46e50500")
-REJOIN = 0x08530BC3
+PLANNER = (sym("renderer_call_plan_transient_resources"), "e8290d0000")
+RESET = (sym("Row252PlacementResetAnchor3"), "c6058b46e50500")
+REJOIN = sym("Row252PlacementRejoin")
 CUTS = (PLANNER, RESET)
 
 # ABI and continuation anchors. Never part of a patch window.
 ANCHORS = (
-    (0x0852FEE8, "4c89e64c89fa488b7b18"),          # RSI=scratch RDX=count RDI=[rbx+18] slot
-    (0x0852FEF7, "4885c07502cd41"),                # stock NULL assertion
-    (0x0852FEFE, "4c8b3dfb1fea05"),                # reacquire physical pool 0E3D1F00
-    (0x0852FF57, "0fb77612488b74f2f8"),            # legacy descriptor ID/table 0E7BBC58
-    (0x08530137, "4c8b35ca1dea05"),                # deferred views 0E3D1F08
-    (0x08530747, "4c8b35c217ea05"),                # deferred views 0E3D1F10
-    (0x08530B3C, "4c8b3dd513ea05"),                # final views 0E3D1F18
-    (0x08530BBB, "4c89f7e83d04adf7"),              # final-view unlock
+    (sym("MenuWitnessR63WindPlannerIngress"), "4c89e64c89fa488b7b18"),          # RSI=scratch RDX=count RDI=[rbx+18] slot
+    (sym("Row252PlacementAnchorsAnchor5"), "4885c07502cd41"),                # stock NULL assertion
+    (sym("Row252PlacementAnchorsAnchor6"), "4c8b3dfb1fea05"),                # reacquire physical pool 0E3D1F00
+    (sym("PrimViewlistsAnchorsAnchor8"), "0fb77612488b74f2f8"),            # legacy descriptor ID/table 0E7BBC58
+    (sym("PrimViewlistsAnchorsAnchor9"), "4c8b35ca1dea05"),                # deferred views 0E3D1F08
+    (sym("PrimTextureviewAnchorsAnchor16"), "4c8b35c217ea05"),                # deferred views 0E3D1F10
+    (sym("PrimViewlistsAnchorsAnchor11"), "4c8b3dd513ea05"),                # final views 0E3D1F18
+    (sym("Row252PlacementAnchorsAnchor11"), "4c89f7e83d04adf7"),              # final-view unlock
     (REJOIN, "4c8b353613ea05488b055713ea05488b5318ffc2"),
-    (0x0852FABE, "48833d6224ea0500"),              # CMP [0E3D1F28], 0 (flags for JE)
-    (0x0852FACD, "0f849d020000"),
-    (0x0852FD3D, "488b05f421ea05"),                # unmap reads [0E3D1F38] (native leaves 0)
+    (sym("PrimViewlistsResetAnchor4"), "48833d6224ea0500"),              # CMP [0E3D1F28], 0 (flags for JE)
+    (sym("Row252PlacementAnchorsAnchor13"), "0f849d020000"),
+    (sym("Row252PlacementAnchorsAnchor14"), "488b05f421ea05"),                # unmap reads [0E3D1F38] (native leaves 0)
     # w2-18: the placement success jump bypasses these directory/alias loads too.
-    (0x0852FF48, "488b1509bd2806"),                # renderer resource registry
-    (0x0853036C, "4c8b250de9e805"),                # aggregate table, first F08 branch
-    (0x0853043D, "4c8b253ce8e805"),                # aggregate table, second F08 branch
+    (sym("Row252PlacementAnchorsAnchor15"), "488b1509bd2806"),                # renderer resource registry
+    (sym("Row252PlacementAnchorsAnchor16"), "4c8b250de9e805"),                # aggregate table, first F08 branch
+    (sym("Row252PlacementAnchorsAnchor17"), "4c8b253ce8e805"),                # aggregate table, second F08 branch
 )
 
 
@@ -104,7 +105,7 @@ def install_row252_placement(scene_code, scene_code_rva, export_iat_rva,
     # into the native arm: a skipped trap there restored the frame twice.
     t.restore()
     t.emit("31c0")  # xor eax,eax
-    t.resume(0x0852FEF7)
+    t.resume(sym("Row252PlacementAnchorsAnchor5"))
     t.at("native")
     t.restore()
     t.resume(REJOIN)

@@ -18,24 +18,25 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _pe
 
 EXPORTS = ()
 WINDOWS = {
     # 0092E0D0 prologue + `mov rax,[rdi+rsi*8+0E780h]; mov rbx,rdx; test rax,rax; jz; sub rax,[heap base]`
-    0x0092E0D0: bytes.fromhex("554889e541574156415541545350488b84f780e700004889d34885c07429482b05"),
+    sym("Row180C06c09ReadersWindowsSite1"): bytes.fromhex("554889e541574156415541545350488b84f780e700004889d34885c07429482b05"),
     # 0092E111: `dec dword [rcx+rax+20h]` block refcount release
-    0x0092E111: bytes.fromhex("ff4c0120"),
+    sym("Row180C06c09ReadersWindowsSite2"): bytes.fromhex("ff4c0120"),
     # 02557EBA load of cell 0B3F0508; 02557FDB..02557FF3: null guard, inline view, descriptor
     # word, heap-index arithmetic (`sub r14,[E7911F8]; shr r14,5`)
-    0x02557EBA: bytes.fromhex("488b054786e908"),
-    0x02557FDB: bytes.fromhex("4885c00f849e0c0000488b40284c8b70184c2b3505"),
-    0x02557FF3: bytes.fromhex("49c1ee05"),
+    sym("Row180C06c09ReadersWindowsSite3"): bytes.fromhex("488b054786e908"),
+    sym("Row180C06c09ReadersWindowsSite4"): bytes.fromhex("4885c00f849e0c0000488b40284c8b70184c2b3505"),
+    sym("Row180C06c09ReadersWindowsSite5"): bytes.fromhex("49c1ee05"),
     # the single dword store of the packed index (`mov [rax+rcx+7ECh], r14d`)
-    0x02558601: bytes.fromhex("4489b408ec070000"),
+    sym("Row180C06c09ReadersWindowsSite6"): bytes.fromhex("4489b408ec070000"),
     # 062FED21 / 062FED3A: the two stores of cell 0B3F0508 (`mov [rip+d], rax`)
-    0x062FED21: bytes.fromhex("488905e0170f05"),
-    0x062FED3A: bytes.fromhex("488905c7170f05"),
+    sym("Row180C06c09ReadersWindowsSite7"): bytes.fromhex("488905e0170f05"),
+    sym("Row180C06c09ReadersWindowsSite8"): bytes.fromhex("488905c7170f05"),
 }
 
 

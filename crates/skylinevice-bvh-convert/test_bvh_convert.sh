@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test for bvh-convert. Local only: needs the dump (G:/GTAVIPS5) for the concat scan; never copies packs.
+# Test for bvh-convert. Local only: needs the dump (SKYLINEVICE_DUMP) for the concat scan; never copies packs.
 # usage: crates/skylinevice-bvh-convert/test_bvh_convert.sh [concat.rpf]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -7,7 +7,14 @@ T=target/wk-bvh/target
 cargo build --offline --release --manifest-path crates/skylinevice-bvh-convert/Cargo.toml --target-dir "$T" >/dev/null
 B="$T/release/bvh-convert.exe"
 [ "$("$B" selftest)" = "sha256(abc)=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ] && echo "sha256 ok"
-PACK="${1:-G:/GTAVIPS5/pack/shared_minigame000_bvh4/shared_minigame000_bvh4_concat.rpf}"
+if [[ -n ${1:-} ]]; then
+  PACK=$1
+elif [[ -n ${SKYLINEVICE_DUMP:-} ]]; then
+  PACK="$SKYLINEVICE_DUMP/pack/shared_minigame000_bvh4/shared_minigame000_bvh4_concat.rpf"
+else
+  echo "skipped BVH archive fixture: set SKYLINEVICE_DUMP or pass concat.rpf" >&2
+  exit 0
+fi
 OUT=target/wk-bvh/samples/test; rm -rf "$OUT"; mkdir -p "$OUT"
 "$B" scan-concat "$PACK" 12 "$OUT" | tee "$OUT/scan.log"
 grep -q "members: 12" "$OUT/scan.log"; ! grep -q FAIL "$OUT/scan.log"

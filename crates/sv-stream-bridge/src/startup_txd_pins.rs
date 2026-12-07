@@ -7,8 +7,10 @@ use anyhow::{Context, Result, ensure};
 use std::num::NonZeroUsize;
 use std::ptr::NonNull;
 
-const STORE_RVA: usize = 0x0e7a_23b0;
-const STORE_VTABLE_RVA: usize = 0x0a2c_9a08;
+static STORE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTxdStore") + 0x10000);
+static STORE_VTABLE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTxdStoreVtable") + 0x10000);
 
 pub struct PinnedDictionary {
     pub object: NonZeroUsize,
@@ -86,8 +88,8 @@ pub unsafe fn pin_dictionary(
         return Ok(None);
     }
     ensure!(
-        store.addr() == image.addr() + STORE_RVA
-            && unsafe { store.cast::<usize>().read_unaligned() } == image.addr() + STORE_VTABLE_RVA,
+        store.addr() == image.addr() + (*STORE_RVA)
+            && unsafe { store.cast::<usize>().read_unaligned() } == image.addr() + (*STORE_VTABLE_RVA),
         "untranslated class-6 store"
     );
     ensure!(

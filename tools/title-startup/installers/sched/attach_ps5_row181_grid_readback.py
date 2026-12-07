@@ -34,6 +34,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _SAVE
 
@@ -41,14 +42,14 @@ _PRE = b"skylinevice_row181_grid_readback"
 _POST = b"skylinevice_row181_grid_readback_locked"
 EXPORTS = (_PRE, _POST)
 
-LOCK_SITE = (0x0354B085, "e8c619dffd")  # call 0133CA50 (rdi = r14 = grid shell, rsi = rbp-760h)
-LOCK_TARGET = 0x0133CA50
+LOCK_SITE = (sym("TerrainGridReadbackLockCall"), "e8c619dffd")  # call 0133CA50 (rdi = r14 = grid shell, rsi = rbp-760h)
+LOCK_TARGET = sym("LockRetailDynamicRingSlotForCpu")
 CHECKS = (
-    (0x0354B07B, "488db5a0f8ffff4c89f7"),  # lea rsi,[rbp-760h] ; mov rdi,r14
-    (0x0354B08A, "84c07444498b06488d3dd009e208ba00080000"),  # test al,al ; je B0D2 ; mov rax,[r14] ; lea rdi,[0C36BA68] ; mov edx,800h
-    (0x0354B0B7, "488bb5a0f8ffffe87dc7a105"),  # mov rsi,[rbp-760h] ; call 08F67840 (memcpy)
-    (0x0133CD36, "e9f5040000"),  # 0133CA50 success tail: jmp 0133D230
-    (0x0133D252, "4c8b6f30410fb7450c"),  # 0133D230: r13 = [out+30h] (root) ; movzx eax,[r13+0Ch]
+    (sym("Row181GridReadbackChecksAnchor3"), "488db5a0f8ffff4c89f7"),  # lea rsi,[rbp-760h] ; mov rdi,r14
+    (sym("Row181GridReadbackChecksAnchor4"), "84c07444498b06488d3dd009e208ba00080000"),  # test al,al ; je B0D2 ; mov rax,[r14] ; lea rdi,[0C36BA68] ; mov edx,800h
+    (sym("Row181GridReadbackChecksAnchor5"), "488bb5a0f8ffffe87dc7a105"),  # mov rsi,[rbp-760h] ; call 08F67840 (memcpy)
+    (sym("Row181GridReadbackChecksAnchor6"), "e9f5040000"),  # 0133CA50 success tail: jmp 0133D230
+    (sym("Row181GridReadbackChecksAnchor7"), "4c8b6f30410fb7450c"),  # 0133D230: r13 = [out+30h] (root) ; movzx eax,[r13+0Ch]
 )
 
 

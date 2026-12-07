@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -23,56 +24,56 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-_PRODUCER = (0x0386D4B3, "e8d8d1ffff")
-_FACTORY = 0x0386A690
-_RELEASE = (0x081D87B0, "e89b657ffb")
-_RELEASE_TARGET = 0x039CED50
+_PRODUCER = (sym("Row189VisibilityAttachmentProducerAnchor5"), "e8d8d1ffff")
+_FACTORY = sym("PrimKeyedtargetTexture")
+_RELEASE = (sym("Row189VisibilityAttachmentReleaseAnchor6"), "e89b657ffb")
+_RELEASE_TARGET = sym("Row189VisibilityAttachmentReleaseTarget")
 _READERS = (
-    (0x011D8BE6, "488d051310e90b"),  # capture of the slot's address
-    (0x011DC21F, "488b35dad9e80b"),
-    (0x011DC7E3, "488b3516d4e80b"),
-    (0x011EC4B9, "4c8b2d40d7e70b"),
-    (0x02523727, "488b35d264b40a"),  # first metadata read before recipe allocation
-    (0x025310F1, "488b35088bb30a"),
-    (0x02F921E7, "4c8b3d127a0d0a"),
-    (0x02F92362, "4c8b3d97780d0a"),
+    (sym("Row189VisibilityAttachmentReadersAnchor7"), "488d051310e90b"),  # capture of the slot's address
+    (sym("Row189VisibilityAttachmentReadersAnchor8"), "488b35dad9e80b"),
+    (sym("Row189VisibilityAttachmentReadersAnchor9"), "488b3516d4e80b"),
+    (sym("Row189VisibilityAttachmentReadersAnchor10"), "4c8b2d40d7e70b"),
+    (sym("Row189VisibilityAttachmentReadersAnchor11"), "488b35d264b40a"),  # first metadata read before recipe allocation
+    (sym("VisibilityCellReaderSkipsPassRegistration"), "488b35088bb30a"),
+    (sym("Row189VisibilityAttachmentReadersAnchor13"), "4c8b3d127a0d0a"),
+    (sym("Row189VisibilityAttachmentReadersAnchor14"), "4c8b3d97780d0a"),
 )
 _REGISTRATIONS = (
-    (0x02523735, "e8a6fdffff", 0x025234E0),
-    (0x025237A5, "e8f6000000", 0x025238A0),
-    (0x025237EE, "e8ad000000", 0x025238A0),
-    (0x0252387C, "e81f000000", 0x025238A0),  # optional registration branch
-    (0x02531119, "e8c223ffff", 0x025234E0),  # later recipe copy
+    (sym("Row189VisibilityAttachmentRegistrationsAnchor15"), "e8a6fdffff", sym("Row189VisibilityAttachmentRegistrationsSite16")),
+    (sym("Row189VisibilityAttachmentRegistrationsAnchor17"), "e8f6000000", sym("Row189RestVehicleChecksAnchor59")),
+    (sym("Row189VisibilityAttachmentRegistrationsAnchor19"), "e8ad000000", sym("Row189RestVehicleChecksAnchor59")),
+    (sym("Row189VisibilityAttachmentRegistrationsAnchor21"), "e81f000000", sym("Row189RestVehicleChecksAnchor59")),  # optional registration branch
+    (sym("VisibilityRecipeCopyCall_025234E0"), "e8c223ffff", sym("Row189VisibilityAttachmentRegistrationsSite16")),  # later recipe copy
 )
-_RECIPE_READER = 0x025310F1  # reader whose null result skips the pass registrations
-_RECIPE_COPY = 0x02531119    # later recipe copy through 025234E0
+_RECIPE_READER = sym("VisibilityCellReaderSkipsPassRegistration")  # reader whose null result skips the pass registrations
+_RECIPE_COPY = sym("VisibilityRecipeCopyCall_025234E0")    # later recipe copy through 025234E0
 _CHECKS = (
     # Do not check the preceding CALL retargeted by the VFX buffer installer.
-    (0x025235E8, "4881c710040000e83c9e3401"),
-    (0x0386D430, "554889e541574156534883ec28"),
-    (0x0386D444, "4889fb498b07488945e0e89dfdffff4889df4189c6e8e2fcffff"),
-    (0x0386D45E, "488b359bc77f09488d55c2488d4dd0c5f857c0664489326689420266c742040100"
+    (sym("Row189VisibilityAttachmentChecksAnchor25"), "4881c710040000e83c9e3401"),
+    (sym("Row189VisibilityAttachmentChecksAnchor26"), "554889e541574156534883ec28"),
+    (sym("Row189VisibilityAttachmentChecksAnchor27"), "4889fb498b07488945e0e89dfdffff4889df4189c6e8e2fcffff"),
+    (sym("Row189VisibilityAttachmentChecksAnchor28"), "488b359bc77f09488d55c2488d4dd0c5f857c0664489326689420266c742040100"
                  "c6420a01c742060103ff0066c7420b0000c6420d13c5f811014883ec08bf2e002e00"
                  "41b8010000004531c96a006a0068a8000000"),
-    (0x0386D4B8, "4883c4204889053dc77f09"),
-    (0x0386A6DC, "66833a000f84d002000066837a02000f84c5020000"),
-    (0x0386A8FE, "e87d988600"),
-    (0x0386A922, "c6460c00e8b5c6ca04"),  # full-range view recipe's metadata byte is zero
-    (0x085170EC, "8a430c41884713"),  # recipe +C to guest alias +13
-    (0x040D4884, "cd41"),
-    (0x0252351D, "418a4f1341880e"),
-    (0x02523518, "4d85ff7407"),  # null first view preserves zero in the pack
-    (0x025239CB, "e8a06b0000488b43604885c074054c89ffffd0"),
-    (0x025239F9, "e8a2d50106"),  # preserve stock variant-cache warmup
-    (0x0252A608, "ff5350"),       # callback may populate the live record
-    (0x000012D0, "c3"),           # initializer, not an assertion about writeback
-    (0x040D4467, "4c8b3d92da2f0a"),  # row-252 physical slot zero
-    (0x081D87A9, "488b3d5014e904"),  # original VFX retire rejoin (not its hook)
-    (0x081D87B5, "48891d4414e904"),
-    (0x039CED5A, "66f00fc15f10"),
-    (0x09E8DF08, "4b000000ac0f0000"),  # engine format 03, identity RGBA
-    (0x09EC53F8, "0e00000004000000"),  # AGC format 4B, layout 14 / UINT
-    (0x09EC57EC, "04010101040420202020"),  # layout 14, four 32-bit components
+    (sym("Row189VisibilityAttachmentChecksAnchor29"), "4883c4204889053dc77f09"),
+    (sym("Row189VisibilityAttachmentChecksAnchor30"), "66833a000f84d002000066837a02000f84c5020000"),
+    (sym("Row189VisibilityAttachmentChecksAnchor31"), "e87d988600"),
+    (sym("Row189VisibilityAttachmentChecksAnchor32"), "c6460c00e8b5c6ca04"),  # full-range view recipe's metadata byte is zero
+    (sym("Row189VisibilityAttachmentChecksAnchor33"), "8a430c41884713"),  # recipe +C to guest alias +13
+    (sym("Row189VisibilityAttachmentChecksAnchor34"), "cd41"),
+    (sym("Row189VisibilityAttachmentChecksAnchor35"), "418a4f1341880e"),
+    (sym("Row189VisibilityAttachmentChecksAnchor36"), "4d85ff7407"),  # null first view preserves zero in the pack
+    (sym("Row189VisibilityAttachmentChecksAnchor37"), "e8a06b0000488b43604885c074054c89ffffd0"),
+    (sym("Row189VisibilityAttachmentChecksAnchor38"), "e8a2d50106"),  # preserve stock variant-cache warmup
+    (sym("Row189VisibilityAttachmentChecksAnchor39"), "ff5350"),       # callback may populate the live record
+    (sym("NullVirtual_ret"), "c3"),           # initializer, not an assertion about writeback
+    (sym("Row189VisibilityAttachmentChecksAnchor40"), "4c8b3d92da2f0a"),  # row-252 physical slot zero
+    (sym("Row189VfxVbufferRetireResume"), "488b3d5014e904"),  # original VFX retire rejoin (not its hook)
+    (sym("Row189VisibilityAttachmentChecksAnchor42"), "48891d4414e904"),
+    (sym("RegularOwnerRetireAnchorsAnchor9"), "66f00fc15f10"),
+    (sym("Row189VisibilityAttachmentChecksAnchor44"), "4b000000ac0f0000"),  # engine format 03, identity RGBA
+    (sym("Row189VisibilityAttachmentChecksAnchor45"), "0e00000004000000"),  # AGC format 4B, layout 14 / UINT
+    (sym("Row189VisibilityAttachmentChecksAnchor46"), "04010101040420202020"),  # layout 14, four 32-bit components
     _PRODUCER, _RELEASE, *_READERS,
     *((site, stock) for site, stock, _ in _REGISTRATIONS),
 )

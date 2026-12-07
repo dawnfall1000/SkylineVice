@@ -22,6 +22,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.vkcore.attach_ps5_row181_mirror import _Thunk as _StockCall
@@ -30,31 +31,31 @@ from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 _SYMBOLS = {op: f"skylinevice_row180_c26_{op}".encode() for op in ("plan", "slice", "retire", "guard", "lower", "scalar", "binding")}
 EXPORTS = tuple(_SYMBOLS.values())
 
-PLAN = (0x03864662, "e899010000")
-CONSTRUCT_VIEW = 0x01BC9780
-SLICE = (0x03864750, "488b35e9746908488b14c14885f60f848f000000488b7e08488d75b4e80f5036fe")
-SLICE_ROOT_CELL = 0x0BEFBC40
-SLICE_FAIL = 0x038647F3
-RETIRE = ((0x06471FDD, "488b3d149ca805"), (0x06472258, "488b3d9999a805"))
+PLAN = (sym("Row180C26PlanAnchor4"), "e899010000")
+CONSTRUCT_VIEW = sym("ConstructTextureViewOfExistingBacking")
+SLICE = (sym("Row180C26SliceAnchor5"), "488b35e9746908488b14c14885f60f848f000000488b7e08488d75b4e80f5036fe")
+SLICE_ROOT_CELL = sym("Row180C26SliceRootCell")
+SLICE_FAIL = sym("Row180C26SliceFail")
+RETIRE = ((sym("Row180C26RetireAnchor11"), "488b3d149ca805"), (sym("Row180C26RetireAnchor12"), "488b3d9999a805"))
 
 # Check-only: the title's own failure/assert path, the 03868823 scene-flag read, the planner
 # and its owner prologues, the callers whose return words the native owner admits.
 ANCHORS = (
-    (0x03868800, "4589c14989c84889d1"),
-    (0x03864800, "554889e54157415641554154534883ec78"),
-    (0x038645A0, "554889e54157415641554154534883ec"),
+    (sym("CreateKeyedColorTargetWithMipUsage"), "4589c14989c84889d1"),
+    (sym("C26_BuildReflectionProbeDisplayBank"), "554889e54157415641554154534883ec78"),
+    (sym("Row180C26AnchorsAnchor15"), "554889e54157415641554154534883ec"),
     (SLICE_FAIL, "cd41e96aff"),
-    (0x03864771, "488b0dd0746908488b55a8"),
-    (0x03864662 - 2, "89df"),
-    (0x03863E9D, "e8fe060000"),
-    (0x064D898D, "bf02000000"),
-    (0x06472622, "488b1d0fb7af05"),
-    (0x03864D31, "e81a590000"),  # 0386A650 keyed depth: reached only by stock replay now
+    (sym("Row180C26AnchorsAnchor16"), "488b0dd0746908488b55a8"),
+    (sym("Row180C26PlanAnchor4") - 2, "89df"),
+    (sym("Row180C26AnchorsAnchor17"), "e8fe060000"),
+    (sym("Row180C26AnchorsAnchor18"), "bf02000000"),
+    (sym("Row180C26AnchorsAnchor19"), "488b1d0fb7af05"),
+    (sym("Row180C26AnchorsAnchor20"), "e81a590000"),  # 0386A650 keyed depth: reached only by stock replay now
     # RBP frame of 038645A0 read by the slice window (see FRAME): the prologue that fixes the
     # frame, the stores that fill the view request and index, and the loop tail that reloads them.
-    (0x038645A0, "554889e54157415641554154534883ec48"),
-    (0x03864704, "488b0d3d7569084489f8c745b000000000488955a08b75b048bf0000000000060000c745b40200000089c04889559848897dc8488945a88975c0448975b8c745bc01000000c745c406000000"),
-    (0x03864778, "488b55a88345b00648ff4da0488904d18d4201488b55987588e9e3fe"),
+    (sym("Row180C26AnchorsAnchor15"), "554889e54157415641554154534883ec48"),
+    (sym("Row180C26AnchorsAnchor22"), "488b0d3d7569084489f8c745b000000000488955a08b75b048bf0000000000060000c745b40200000089c04889559848897dc8488945a88975c0448975b8c745bc01000000c745c406000000"),
+    (sym("Row180C26AnchorsAnchor23"), "488b55a88345b00648ff4da0488904d18d4201488b55987588e9e3fe"),
 )
 
 # RBP-relative layout at the slice window (validated from the ELF bytes at 03864704..03864750 by
@@ -68,49 +69,49 @@ FRAME = {"index": 0x58, "base": 0x50, "selector": 0x4C, "level": 0x48, "mips": 0
 # disp offset). Teardown (06471FD0/06472240) is null-tested stock code behind the retire
 # cuts; 063E3860 only zeroes the CPU table.
 GUARDS = (
-    (0x00930A36, "4c8b251bb25c0b", 3),
-    (0x0120CCA5, "488b35acefce0a", 3),
-    (0x0164F7FB, "488b05f6fb0a0c", 3),
-    (0x016534E6, "488b050bbf0a0c", 3),
-    (0x01979187, "488b056a62d80b", 3),
-    (0x02D7419D, "488b0554b2980a", 3),
-    (0x02D74551, "488b15a0ae980a", 3),
-    (0x02D745DB, "488b3d16ae980a", 3),
-    (0x02D745F7, "488b05faad980a", 3),
-    (0x03C574C2, "4c8b152f7faa09", 3),
-    (0x062FE0A7, "488b154a134007", 3),
-    (0x06427617, "488b05da7d2d07", 3),
-    (0x06472E5D, "488b059c8da805", 3),
-    (0x06472E64, "488b0dad8da805", 3),
-    (0x06472E82, "488b057f8da805", 3),
-    (0x06472E9C, "488b056d8da805", 3),
-    (0x06472F77, "488b05f28ca805", 3),
-    (0x06472F86, "488b1d238da805", 3),
-    (0x06473E02, "488b0defb52807", 3),
-    (0x06475E4B, "488b05c65da805", 3),
-    (0x06476516, "488b052b57a805", 3),
-    (0x06476589, "4c8b35e856a805", 3),
-    (0x06476683, "488b3de655a805", 3),
-    (0x064768B1, "488b058853a805", 3),
-    (0x064768ED, "488b157c53a805", 3),
-    (0x06476977, "488b05ca52a805", 3),
-    (0x064769D5, "488b056c52a805", 3),
-    (0x06476A41, "488b052852a805", 3),
-    (0x06476B40, "488b150151a805", 3),
-    (0x06476DC1, "488b05804ea805", 3),
-    (0x06476E3F, "488b05024ea805", 3),
-    (0x064778F8, "488b3d7143a805", 3),
-    (0x064779A5, "488b055442a805", 3),
-    (0x064779AC, "488b155542a805", 3),
-    (0x064779B3, "488b355642a805", 3),
-    (0x064779BA, "488b3d5742a805", 3),
-    (0x06477C0E, "488d056b40a805", 3),
-    (0x06477C15, "488b0d5440a805", 3),
-    (0x06477CBB, "488b05563fa805", 3),
-    (0x06477CDD, "488b0d14772807", 3),
-    (0x06477D8D, "488b05dc3ea805", 3),
-    (0x06477E0F, "488b05e2752807", 3),
-    (0x06491FAC, "488b0545d42607", 3),
+    (sym("Row180C26GuardsAnchor24"), "4c8b251bb25c0b", 3),
+    (sym("Row180C26GuardsAnchor25"), "488b35acefce0a", 3),
+    (sym("Row180C26GuardsAnchor26"), "488b05f6fb0a0c", 3),
+    (sym("Row180C26GuardsAnchor27"), "488b050bbf0a0c", 3),
+    (sym("Row180C26GuardsAnchor28"), "488b056a62d80b", 3),
+    (sym("Row180C26GuardsAnchor29"), "488b0554b2980a", 3),
+    (sym("Row180C26GuardsAnchor30"), "488b15a0ae980a", 3),
+    (sym("Row180C26GuardsAnchor31"), "488b3d16ae980a", 3),
+    (sym("Row180C26GuardsAnchor32"), "488b05faad980a", 3),
+    (sym("Row180C26GuardsAnchor33"), "4c8b152f7faa09", 3),
+    (sym("Row180C26GuardsAnchor34"), "488b154a134007", 3),
+    (sym("Row180C26GuardsAnchor35"), "488b05da7d2d07", 3),
+    (sym("Row180C26GuardsAnchor36"), "488b059c8da805", 3),
+    (sym("Row180C26GuardsAnchor37"), "488b0dad8da805", 3),
+    (sym("Row180C26GuardsAnchor38"), "488b057f8da805", 3),
+    (sym("Row180C26GuardsAnchor39"), "488b056d8da805", 3),
+    (sym("Row180C26GuardsAnchor40"), "488b05f28ca805", 3),
+    (sym("Row180C26GuardsAnchor41"), "488b1d238da805", 3),
+    (sym("Row180C26GuardsAnchor42"), "488b0defb52807", 3),
+    (sym("Row180C26GuardsAnchor43"), "488b05c65da805", 3),
+    (sym("Row180C26GuardsAnchor44"), "488b052b57a805", 3),
+    (sym("Row180C26GuardsAnchor45"), "4c8b35e856a805", 3),
+    (sym("Row180C26GuardsAnchor46"), "488b3de655a805", 3),
+    (sym("Row180C26GuardsAnchor47"), "488b058853a805", 3),
+    (sym("Row180C26GuardsAnchor48"), "488b157c53a805", 3),
+    (sym("Row180C26GuardsAnchor49"), "488b05ca52a805", 3),
+    (sym("Row180C26GuardsAnchor50"), "488b056c52a805", 3),
+    (sym("Row180C26GuardsAnchor51"), "488b052852a805", 3),
+    (sym("Row180C26GuardsAnchor52"), "488b150151a805", 3),
+    (sym("Row180C26GuardsAnchor53"), "488b05804ea805", 3),
+    (sym("Row180C26GuardsAnchor54"), "488b05024ea805", 3),
+    (sym("Row180C26GuardsAnchor55"), "488b3d7143a805", 3),
+    (sym("Row180C26GuardsAnchor56"), "488b055442a805", 3),
+    (sym("Row180C26GuardsAnchor57"), "488b155542a805", 3),
+    (sym("Row180C26GuardsAnchor58"), "488b355642a805", 3),
+    (sym("Row180C26GuardsAnchor59"), "488b3d5742a805", 3),
+    (sym("Row180C26GuardsAnchor60"), "488d056b40a805", 3),
+    (sym("Row180C26GuardsAnchor61"), "488b0d5440a805", 3),
+    (sym("Row180C26GuardsAnchor62"), "488b05563fa805", 3),
+    (sym("Row180C26GuardsAnchor63"), "488b0d14772807", 3),
+    (sym("Row180C26GuardsAnchor64"), "488b05dc3ea805", 3),
+    (sym("Row180C26GuardsAnchor65"), "488b05e2752807", 3),
+    (sym("Row180C26Readers3Bind"), "488b0545d42607", 3),
 )
 
 # Lowered readers (native-owned cell: take the stock "untracked resource" arm instead of the console
@@ -120,39 +121,39 @@ GUARDS = (
 # native-owned images (no console object, tracked by the Vulkan owner) rejoin there. Window bytes, the
 # checked tail and the SKIP rejoin (site, window, tail, skip, cell).
 SKIP_READERS = (
-    (0x02D744E9, "488b0508af980a", "488b50084885d27440", 0x02D74539, 0x0D6FF3F8),
-    (0x02D770F2, "488b05474b1809", "488b50084885d27434", 0x02D77136, 0x0BEFBC40),
-    (0x06475CD6, "488b05235fa805", "488b50084885d27440", 0x06475D26, 0x0BEFBC00),
-    (0x06475D35, "488b05cc5ea805", "488b50084885d27440", 0x06475D85, 0x0BEFBC08),
-    (0x06475D94, "488b05755ea805", "488b50084885d27440", 0x06475DE4, 0x0BEFBC10),
-    (0x06475DF3, "488b051e5ea805", "488b50084885d27440", 0x06475E43, 0x0BEFBC18),
-    (0x06477BB4, "488b055d40a805", "488b50084885d2743d", 0x06477C01, 0x0BEFBC18),
+    (sym("Row180C26SkipReadersAnchor67"), "488b0508af980a", "488b50084885d27440", sym("Row180C26SkipReadersSite68"), sym("Row180C26PlannerLut")),
+    (sym("Row180C26SkipReadersAnchor70"), "488b05474b1809", "488b50084885d27434", sym("Row180C26SkipReadersSite71"), sym("Row180C26SliceRootCell")),
+    (sym("Row180C26SkipReadersAnchor73"), "488b05235fa805", "488b50084885d27440", sym("Row180C26SkipReadersSite74"), sym("Row180C26SkipReadersGlobal75")),
+    (sym("Row180C26SkipReadersAnchor76"), "488b05cc5ea805", "488b50084885d27440", sym("Row180C26SkipReadersSite77"), sym("Row180C26SkipReadersGlobal78")),
+    (sym("Row180C26SkipReadersAnchor79"), "488b05755ea805", "488b50084885d27440", sym("Row180C26SkipReadersSite80"), sym("Row180C26SkipReadersGlobal81")),
+    (sym("Row180C26SkipReadersAnchor82"), "488b051e5ea805", "488b50084885d27440", sym("Row180C26SkipReadersSite83"), sym("Row180C26PresenceGlobal10")),
+    (sym("Row180C26SkipReadersAnchor85"), "488b055d40a805", "488b50084885d2743d", sym("Row180C26SkipReadersSite86"), sym("Row180C26PresenceGlobal10")),
 )
 # 064763D9: `mov rcx,[LUT]` + `mov r14,[rax-28h]` (rax = TLS base, the renderer context), then the same
 # `mov rdx,[rcx+8]; test rdx,rdx; jz SKIP` shape. Native replays the r14 load and rejoins at SKIP.
-LUT_CONTEXT = (0x064763D9, "488b0d189028074c8bb0d8ffffff", "488b51084885d27431", 0x06476421, 0x0D6FF3F8)
+LUT_CONTEXT = (sym("Row180C26LutContextAnchor6"), "488b0d189028074c8bb0d8ffffff", "488b51084885d27431", sym("Row180C26LutContextSite7"), sym("Row180C26PlannerLut"))
 # Presence test of the face depth array (06475CB9): `cmp qword [BEFBC18],0 ; jz 06475E43`.
 # Native bank owns BEFBC18 -> ZF clear (it is present); no native owner -> stock compare.
-PRESENCE = (0x06475CB9, "48833d575fa80500", 0x0BEFBC18)
+PRESENCE = (sym("Row180C26PresenceAnchor9"), "48833d575fa80500", sym("Row180C26PresenceGlobal10"))
 
 
 # (logical reader VA, actual cut, full stock window, native rejoin). The format
 # and dimension windows cut at the first dereference, after unrelated setup.
 SCALARS = (
-    (0x01979187, 0x01979196, "488b40084885c00f84f60900000fb74038", 0x019791A7),
-    (0x03C574C2, 0x03C57501, "4d8b4208c4c37920403f03", 0x03C5750C),
-    (0x064768B1, 0x064768C1, "488b700866b801008a563e80fa0374040fb7463c488b99d8ffffff31c980fa020f94c131d28d4c890166f7f1", 0x064768ED),
-    (0x06476A41, 0x06476A56, "488b4008c5f96e4038", 0x06476A5F),
+    (sym("Row180C26GuardsAnchor28"), sym("Row180C26ScalarsSite89"), "488b40084885c00f84f60900000fb74038", sym("Row180C26ScalarsSite90")),
+    (sym("Row180C26GuardsAnchor33"), sym("Row180C26ScalarsSite92"), "4d8b4208c4c37920403f03", sym("Row180C26ScalarsSite93")),
+    (sym("Row180C26GuardsAnchor47"), sym("Row180C26ScalarsSite95"), "488b700866b801008a563e80fa0374040fb7463c488b99d8ffffff31c980fa020f94c131d28d4c890166f7f1", sym("Row180C26GuardsAnchor48")),
+    (sym("Row180C26GuardsAnchor51"), sym("Row180C26ScalarsSite98"), "488b4008c5f96e4038", sym("Row180C26ScalarsSite99")),
 )
 
 # Verified CPU cache paths. Native results are opaque identities, never a fake
 # console record. The shared probe must resolve these before touching +0x18.
 BINDS = (
-    (0x00930A36, 0x00930A4D, "4c89e0"),
-    (0x0120CCA5, 0x0120CCBC, "4889f0"),
-    (0x062FE0A7, 0x062FE0C4, "4889c8"),
-    (0x06476AAA, 0x06476AAE + 3, ""),  # descriptor lives past the packed dimensions read
-    (0x06476B40, 0x06476B4E, "4889c8"),
+    (sym("Row180C26GuardsAnchor24"), sym("Row180C26BindsSite101"), "4c89e0"),
+    (sym("Row180C26GuardsAnchor25"), sym("Row180C26BindsSite103"), "4889f0"),
+    (sym("Row180C26GuardsAnchor34"), sym("Row180C26BindsSite105"), "4889c8"),
+    (sym("Row180C26BindsSite106"), sym("Row180C26BindsSite126") + 3, ""),  # descriptor lives past the packed dimensions read
+    (sym("Row180C26GuardsAnchor52"), sym("Row180C26BindsSite108"), "4889c8"),
 )
 
 
@@ -160,17 +161,17 @@ BINDS = (
 # when the preceding cells are copied, not dereferenced. Preserve all stash
 # stores and the original return word on stock dispatch.
 PREPARE_CALLS = (
-    (0x02D745DB, "488b3d16ae980a4c897c241848c780e0ffffff00000000", 0x02D745F2, "e84935c1fe", 0x0D6FF3F8),
-    (0x06476683, "488b3de655a805", 0x0647668A, "e8b11451fb", 0x0BEFBC70),
-    (0x064778F8, "488b3d7143a805", 0x064778FF, "e83c0251fb", 0x0BEFBC70),
+    (sym("Row180C26GuardsAnchor31"), "488b3d16ae980a4c897c241848c780e0ffffff00000000", sym("C26_LUT_GenerateMips_Call"), "e84935c1fe", sym("Row180C26PlannerLut")),
+    (sym("Row180C26GuardsAnchor46"), "488b3de655a805", sym("C26_Cube_GenerateMips_Call_A"), "e8b11451fb", sym("Row180C26PrepareCallsGlobal114")),
+    (sym("Row180C26GuardsAnchor55"), "488b3d7143a805", sym("C26_Cube_GenerateMips_Call_B"), "e83c0251fb", sym("Row180C26PrepareCallsGlobal114")),
 )
 # Inputs consumed by the first target/bind builder in each straight-line
 # block. A bank allocates each group atomically; the first check dominates the
 # other loads. Verify every excluded byte window rather than layering hooks.
 COALESCED_GUARDS = frozenset((
-    0x06472E64, 0x06472E82, 0x06472E9C,  # face MRT/depth setup past the branch at 06472E57
-    0x06472F86,                          # cube/depth alternative
-    0x064779AC, 0x064779B3, 0x064779BA,  # face binding, alternate arm jumps past this block
+    sym("Row180C26GuardsAnchor37"), sym("Row180C26GuardsAnchor38"), sym("Row180C26GuardsAnchor39"),  # face MRT/depth setup past the branch at 06472E57
+    sym("Row180C26GuardsAnchor41"),                          # cube/depth alternative
+    sym("Row180C26GuardsAnchor57"), sym("Row180C26GuardsAnchor58"), sym("Row180C26GuardsAnchor59"),  # face binding, alternate arm jumps past this block
 ))
 
 
@@ -198,7 +199,7 @@ def _build(scene_rva, export_iat_rva, read_bytes):
         check(site, original)
     # 03868823: the scene-flag read is either stock or the late-effects reader guard (an E9
     # window of the same 8 bytes). Either way it is not ours and stays in place.
-    head = read_bytes(_pe(0x03868823), 8)
+    head = read_bytes(_pe(sym("Row180LateEffectsRow180LateEffectsAnchor63")), 8)
     if head != bytes.fromhex("48833d7d1d6b0800") and head[0] != 0xE9:
         raise ValueError("Unexpected row 180 C26 bytes at ELF 03868823")
 
@@ -327,22 +328,22 @@ def _build(scene_rva, export_iat_rva, read_bytes):
         t = begin(site, original)
         value_call(t, logical, "scalar")
         # Save native output in a stock-dead register, or the stock result register.
-        save_result(t, 0x40 if logical != 0x03C574C2 else 0x18)
+        save_result(t, 0x40 if logical != sym("Row180C26GuardsAnchor33") else 0x18)
         t.restore()
-        if logical == 0x01979187:
+        if logical == sym("Row180C26GuardsAnchor28"):
             t.emit("89c0")  # EAX=width, kz branch was false
-        elif logical == 0x03C574C2:
+        elif logical == sym("Row180C26GuardsAnchor33"):
             t.emit("c4c37920c003")  # vpinsrb xmm0,xmm0,r8d,3
-        elif logical == 0x064768B1:
+        elif logical == sym("Row180C26GuardsAnchor47"):
             t.emit("89c0488b99d8ffffffb90600000031d2")
-        elif logical == 0x06476A41:
+        elif logical == sym("Row180C26GuardsAnchor51"):
             t.emit("c5f96ec0")
         t.resume(rejoin)
         t.at("stock")
         t.restore()
-        if logical == 0x01979187:
+        if logical == sym("Row180C26GuardsAnchor28"):
             t.emit("488b40084885c0")
-            t.rel("0f84", _pe(0x01979B99))
+            t.rel("0f84", _pe(sym("Row180C26BuildSite140")))
             t.emit("0fb74038")
         else:
             t.emit(original)
@@ -350,7 +351,7 @@ def _build(scene_rva, export_iat_rva, read_bytes):
         code.extend(t.finish())
 
     for site, rejoin, _ in BINDS:
-        if site == 0x06476AAA:
+        if site == sym("Row180C26BindsSite106"):
             t = begin(site, "488b40284189cc")
             t.emit("31d2")
             value_call(t, site, "binding")
@@ -364,36 +365,36 @@ def _build(scene_rva, export_iat_rva, read_bytes):
             code.extend(t.finish())
             continue
         original = guards[site]
-        if site == 0x00930A36:
+        if site == sym("Row180C26GuardsAnchor24"):
             tail = "4d85e4750b488b053f12aa0d4c8b6028"
-        elif site == 0x0120CCA5:
+        elif site == sym("Row180C26GuardsAnchor25"):
             tail = "4885f6750b488b0dd04f1c0d488b7128"
-        elif site == 0x062FE0A7:
+        elif site == sym("Row180C26GuardsAnchor34"):
             tail = "4189c541c1ed024c8ba1d8ffffff488b4a08488b4928"
         else:
             tail = "4401f1488b0cca"
         assert rejoin == site + len(bytes.fromhex(original + tail))
         t = begin(site, original + tail)
-        t.emit("428d1431" if site == 0x06476B40 else "31d2")  # EDX = ECX + R14D for slice
+        t.emit("428d1431" if site == sym("Row180C26GuardsAnchor52") else "31d2")  # EDX = ECX + R14D for slice
         value_call(t, site, "binding")
-        if site == 0x00930A36:
+        if site == sym("Row180C26GuardsAnchor24"):
             t.emit("4989c4")
         else:
-            save_result(t, {0x0120CCA5: 0x28, 0x062FE0A7: 0x30, 0x06476B40: 0x38}[site])
+            save_result(t, {sym("Row180C26GuardsAnchor25"): 0x28, sym("Row180C26GuardsAnchor34"): 0x30, sym("Row180C26GuardsAnchor52"): 0x38}[site])
         t.restore()
-        if site == 0x062FE0A7:
+        if site == sym("Row180C26GuardsAnchor34"):
             t.emit("4189c541c1ed024c8ba1d8ffffff4889d1")
         t.resume()
         t.at("stock")
         t.restore()
         raw = bytes.fromhex(original)
         t.rel(raw[:3], _pe(cell_of(site, original, 3)))
-        if site == 0x00930A36:
+        if site == sym("Row180C26GuardsAnchor24"):
             t.emit("4d85e4")
             t.rel("0f85", _pe(rejoin))
             t.rel("488b05", _pe(cell_of(site + 12, "488b053f12aa0d", 3)))
             t.emit("4c8b6028")
-        elif site == 0x0120CCA5:
+        elif site == sym("Row180C26GuardsAnchor25"):
             t.emit("4885f6")
             t.rel("0f85", _pe(rejoin))
             t.rel("488b0d", _pe(cell_of(site + 12, "488b0dd04f1c0d", 3)))

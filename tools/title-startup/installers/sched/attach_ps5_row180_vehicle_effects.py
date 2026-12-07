@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -56,7 +57,7 @@ def install_row180_vehicle_effects(scene_code, scene_code_rva, export_iat_rva,
             thunk.emit("50")
             thunk.rel("488d05", _pe(site + 5))
             thunk.emit("48870424")
-            thunk.rel("e9", _pe(0x03948FC0))
+            thunk.rel("e9", _pe(sym("RequireRetailRegisteredShaderEffect")))
 
         install(site, stock, emit)
 
@@ -77,13 +78,13 @@ def install_row180_vehicle_effects(scene_code, scene_code_rva, export_iat_rva,
         thunk.restore()
         thunk.replay(3, 7)
 
-    declare(0x064D8004, "e8b70f47fd", 0, 0x064D80A0)
-    declare(0x064D82A7, "e8140d47fd", 1, 0x064D844D)
+    declare(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor1"), "e8b70f47fd", 0, sym("Row180VehicleEffectsRow180VehicleEffectsSite2"))
+    declare(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor3"), "e8140d47fd", 1, sym("Row180VehicleEffectsRow180VehicleEffectsSite4"))
     # Original selected count branches precede all three guards.
-    guard(0x06F6F84A, "48833d6ea4470300", 1)
-    guard(0x06F6FDE5, "48833dd39e470300", 1)
-    guard(0x000B563F, "48833d7946330a00", 2)
-    install(0x0648A61E, "488905c3571106", reset)
+    guard(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor5"), "48833d6ea4470300", 1)
+    guard(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor6"), "48833dd39e470300", 1)
+    guard(sym("EnterRetailRegularWorkWithActiveRowFlag"), "48833d7946330a00", 2)
+    install(sym("Row180VehicleEffectsRow180VehicleEffectsAnchor8"), "488905c3571106", reset)
 
     for patch in patches:
         app_retarget(*patch)

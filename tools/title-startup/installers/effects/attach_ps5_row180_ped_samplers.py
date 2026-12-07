@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _move
 
@@ -29,7 +30,7 @@ def install_row180_ped_samplers(
 ):
     iats = {key: export_iat_rva(name) for key, name in _SYMBOLS.items()}
     # All four original key mutations, lock sites and slot stores.
-    start = _pe(0x0418A726)
+    start = _pe(sym("Row180PedSamplersStartSite1"))
     window = (
         "48b8000000000000404149c7060001010141c7460801010000c5f9efc0c4c17a7f460c"
         "4989461c4c8d35cc82200a4c89f7e8f468e7fb4c8d7d804c89ffe878287cff4c89f7"
@@ -58,11 +59,11 @@ def install_row180_ped_samplers(
         thunk.rel("e9", _pe(target))
 
     def prepare(thunk):
-        thunk.rel("488d05", _pe(0x04189F66))
+        thunk.rel("488d05", _pe(sym("ReturnToRetailPedStartupParentAfterSamplerInitializer")))
         thunk.emit("48394508")
         thunk.rel("0f85", "stock")
         thunk.emit("488b4d00")
-        thunk.rel("488d05", _pe(0x064D3CB5))
+        thunk.rel("488d05", _pe(sym("Row180GeometryRow180GeometryAnchor2")))
         thunk.emit("48394108")
         thunk.rel("0f85", "stock")
         thunk.emit(_move("rsi", "r13"))
@@ -73,9 +74,9 @@ def install_row180_ped_samplers(
         thunk.rel("0f82", "stock")
         thunk.rel("0f85", "reject")
         thunk.restore()
-        thunk.resume(0x0418A7EC)
+        thunk.resume(sym("Row180PedSamplersPrepareSite5"))
         thunk.at("stock")
-        replay_call(thunk, 0x0418A757, 0x00001050)
+        replay_call(thunk, sym("Row180PedSamplersRow180PedSamplersAnchor2"), sym("PedSamplerStockReplayCall"))
 
     def retire(thunk, site, target):
         thunk.emit(_move("rsi", "rbx"))  # Live 0x48-byte CPU owner.
@@ -85,6 +86,6 @@ def install_row180_ped_samplers(
         thunk.rel("0f83", "reject")
         replay_call(thunk, site, target)
 
-    install(0x0418A757, "e8f468e7fb", prepare)
-    install(0x04189FA2, "e849162502", lambda thunk: retire(thunk, 0x04189FA2, 0x063DB5F0))
-    install(0x05B9D460, "e82bac8300", lambda thunk: retire(thunk, 0x05B9D460, 0x063D8090))
+    install(sym("Row180PedSamplersRow180PedSamplersAnchor2"), "e8f468e7fb", prepare)
+    install(sym("Row180PedSamplersRow180PedSamplersAnchor3"), "e849162502", lambda thunk: retire(thunk, sym("Row180PedSamplersRow180PedSamplersAnchor3"), sym("Row180PedSamplersRow180PedSamplersSite10")))
+    install(sym("Row180PedSamplersRow180PedSamplersAnchor4"), "e82bac8300", lambda thunk: retire(thunk, sym("Row180PedSamplersRow180PedSamplersAnchor4"), sym("Row180PedSamplersRow180PedSamplersSite12")))

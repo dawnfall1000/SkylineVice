@@ -31,32 +31,33 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.prim.attach_ps5_txd_views import _RESTORE, _SAVE
 
-RAW = 0x0135DB40
-DESTROY = 0x08521AA0
+RAW = sym("PrimRawviewRaw")
+DESTROY = sym("PrimRawviewDestroy")
 PROLOGUE = "554889e541574156"  # push rbp; mov rbp,rsp; push r15; push r14
-RELEASE = 0x01BCBAB0
-IMMEDIATE = 0x0135DC79
-DESCRIPTOR = 0x0135E150
+RELEASE = sym("PrimRawviewRelease")
+IMMEDIATE = sym("PrimRawviewImmediate")
+DESCRIPTOR = sym("PrimRawviewDescriptor")
 IMMEDIATE_CALL = "e8d2040000"
 # w2-01: the same descriptor primitive when tag-2 entry +0x10 == 1.
-MATERIALIZED = (0x0135E0BD, "e88e000000")
+MATERIALIZED = (sym("PrimRawviewMaterializedAnchor6"), "e88e000000")
 WINDOWS = ((RAW, PROLOGUE), (DESTROY, PROLOGUE), (RELEASE, PROLOGUE), (IMMEDIATE, IMMEDIATE_CALL), MATERIALIZED)
 # Check-only anchors: stock record/queue/drain edges this contract relies on.
 ANCHORS = (
-    (0x0135DB69, "4885ff0f84c6040000"),          # null root -> 0135E038
-    (0x0135DB72, "41f64710040f842c010000"),      # immediate flag test
-    (0x0135DCE8, "807811ff0f848bfeffff"),        # tag-2 slot 0xFF -> immediate
-    (0x0135DE0A, "807910010f84a0020000"),        # materialized -> 0135E150
-    (0x0135DE21, "488b0de840070d"),              # 0E3D1F10 deferred queue
-    (0x0135E038, "cd41e933fbffff"),              # null-root assertion
-    (0x0135E49C, "cd414531e4e949fdffff"),        # raw pool assertion
-    (0x0853093B, "e810d8e2f8"),                  # drain -> 0135E150
+    (sym("PrimRawviewAnchorsAnchor7"), "4885ff0f84c6040000"),          # null root -> 0135E038
+    (sym("PrimRawviewAnchorsAnchor8"), "41f64710040f842c010000"),      # immediate flag test
+    (sym("PrimRawviewAnchorsAnchor9"), "807811ff0f848bfeffff"),        # tag-2 slot 0xFF -> immediate
+    (sym("PrimRawviewAnchorsAnchor10"), "807910010f84a0020000"),        # materialized -> 0135E150
+    (sym("PrimRawviewAnchorsAnchor11"), "488b0de840070d"),              # 0E3D1F10 deferred queue
+    (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41e933fbffff"),              # null-root assertion
+    (sym("AssertRetailDisplayGridViewDescriptorFailure"), "cd414531e4e949fdffff"),        # raw pool assertion
+    (sym("PrimRawviewAnchorsAnchor14"), "e810d8e2f8"),                  # drain -> 0135E150
     # w2-01: materialized live-ins and original success/free continuations.
-    (0x0135E0B4, "4c89e74c89fe4889da"),
-    (0x0135E0C2, "488b4db884c00f8546fdffffbe200000004c89e7e8c56b04ff"),
+    (sym("PrimRawviewAnchorsAnchor15"), "4c89e74c89fe4889da"),
+    (sym("PrimRawviewAnchorsAnchor16"), "488b4db884c00f8546fdffffbe200000004c89e7e8c56b04ff"),
 )
 SYMBOLS = {
     "grid": b"skylinevice_prim_typedgrid_entry",

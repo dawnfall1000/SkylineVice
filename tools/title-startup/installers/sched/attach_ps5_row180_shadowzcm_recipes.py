@@ -23,29 +23,30 @@ if _SV_START is None:  # standalone scratch copy with PYTHONPATH
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_row180_shadowzcm_prepare",)
-OWNER_RETURN = 0x064D89AB
+OWNER_RETURN = sym("Row180P5ShadowzcmOwnerReturn")
 # site -> (original bytes, post-loop rejoin)
 WINDOWS = {
-    0x0642E80F: ("0fb6c0b9b0000b00", 0x0642E867),  # movzx eax,al ; mov ecx,0B00B0h
-    0x0642E8CB: ("0fb6c0b9b0000b00", 0x0642E923),
+    sym("Row180ShadowzcmRecipesWindowsSite2"): ("0fb6c0b9b0000b00", sym("Row180ShadowzcmRecipesAnchorsSite8")),  # movzx eax,al ; mov ecx,0B00B0h
+    sym("Row180ShadowzcmRecipesWindowsSite3"): ("0fb6c0b9b0000b00", sym("Row180ShadowzcmRecipesAnchorsSite12")),
 }
 ANCHORS = {
-    0x064D89A6: "e8455df5ff",                      # call 0642E6F0 (row 180)
-    0x0642E7FB: "c4c17811",                        # vmovups [r15],xmm0: zero rows (block 1)
-    0x0642E80A: "e821b6eff9",                      # call 00329E30 (F3136C1C)
-    0x0642E85B: "e8f0281102",                      # call 08541150
-    0x0642E867: "4c8b75b8488bbd78ffffff8b75b4",    # r14=[rbp-48h] rows, rdi, esi=[rbp-4Ch]
-    0x0642E898: "e803271102",                      # call 08540FA0
-    0x0642E8BE: "c4c17811074c8b30e865b5eff9",      # zero rows (block 2), load, call 00329E30
-    0x0642E917: "e834281102",                      # call 08541150
-    0x0642E923: "4c8b75b88b75b4",                  # r14=[rbp-48h], esi=[rbp-4Ch]
-    0x0642E951: "e84a261102",                      # call 08540FA0
-    0x08540FC7: "85f60f845a010000",                # test esi,esi ; je epilogue
+    sym("Row180P5ShadowzcmAnchorsSite5"): "e8455df5ff",                      # call 0642E6F0 (row 180)
+    sym("Row180ShadowzcmRecipesAnchorsSite5"): "c4c17811",                        # vmovups [r15],xmm0: zero rows (block 1)
+    sym("Row180ShadowzcmRecipesAnchorsSite6"): "e821b6eff9",                      # call 00329E30 (F3136C1C)
+    sym("Row180ShadowzcmRecipesAnchorsSite7"): "e8f0281102",                      # call 08541150
+    sym("Row180ShadowzcmRecipesAnchorsSite8"): "4c8b75b8488bbd78ffffff8b75b4",    # r14=[rbp-48h] rows, rdi, esi=[rbp-4Ch]
+    sym("Row180ShadowzcmRecipesAnchorsSite9"): "e803271102",                      # call 08540FA0
+    sym("Row180ShadowzcmRecipesAnchorsSite10"): "c4c17811074c8b30e865b5eff9",      # zero rows (block 2), load, call 00329E30
+    sym("Row180ShadowzcmRecipesAnchorsSite11"): "e834281102",                      # call 08541150
+    sym("Row180ShadowzcmRecipesAnchorsSite12"): "4c8b75b88b75b4",                  # r14=[rbp-48h], esi=[rbp-4Ch]
+    sym("Row180ShadowzcmRecipesAnchorsSite13"): "e84a261102",                      # call 08540FA0
+    sym("Row180ShadowzcmRecipesAnchorsSite14"): "85f60f845a010000",                # test esi,esi ; je epilogue
 }
 
 

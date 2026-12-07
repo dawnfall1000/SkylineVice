@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import ANYPS5_TLS_INDEX_RVA, sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk
@@ -37,35 +38,35 @@ BASE_EXPORTS = (BEGIN, GATE, END) + RESTORE_EXPORTS + COMPOSITE_EXPORTS
 EXPORTS = BASE_EXPORTS + (CHILD_VIEWPORT,)
 # === end package 12b ===
 
-CALLER_RETURN = 0x018E4B82
+CALLER_RETURN = sym("ResumeRetailTypeOneUiAfterViewportContent")
 RING = 0
 TARGET = 1
 RESTORE = 2
 # The target's qualified full-color no-list arm rejoins at the stock mask
 # sentinel store (005135B7), beyond legacy +9BA0 loads. Surface restore is
 # distinct: its +258/+2A0 input and surface draw are still guarded.
-TARGET_REJOIN = 0x005135B7
+TARGET_REJOIN = sym("UiContextTargetRejoin")
 RING_PROLOGUE = "554889e541574156"
 CALLS = (
-    (0x00512F1B, "e8300e0000", 0x00513D50, 0x258, RING),
-    (0x00513576, "e825e9ffff", 0x00511EA0, 0x9BA0, TARGET),
-    (0x0051373D, "e8bed5ffff", 0x00510D00, 0x258, RESTORE),
+    (sym("UiContextCallsAnchor19"), "e8300e0000", sym("ProcessRetailUiOrderedPrimitiveRing"), 0x258, RING),
+    (sym("UiContextCallsAnchor21"), "e825e9ffff", sym("UiContextCallsSite22"), 0x9BA0, TARGET),
+    (sym("UiContextCallsAnchor23"), "e8bed5ffff", sym("UiContextCallsSite24"), 0x258, RESTORE),
 )
-RETURN = (0x00513683, "488d65d85b")  # normal post-cookie epilogue, before RBP is popped
-SURFACE_DRAW = (0x005137F7, "41ff9130020000")
-SURFACE_DRAW_RESUME = 0x005137FE
+RETURN = (sym("UiContextReturnAnchor8"), "488d65d85b")  # normal post-cookie epilogue, before RBP is popped
+SURFACE_DRAW = (sym("UiContextSurfaceDrawAnchor9"), "41ff9130020000")
+SURFACE_DRAW_RESUME = sym("UiContextSurfaceDrawResume")
 # Retail temporary-target producer and setup (static; see startup_ui_restore.rs).
 # 00514E2F: the stock 02F66F80 call (returns the retained surface holder in RAX).
-TEMP_ACQUIRE = (0x00514E2F, "e84c21a502", 0x02F66F80)
+TEMP_ACQUIRE = (sym("UiContextTempAcquireAnchor10"), "e84c21a502", sym("UiContextTempAcquireSite11"))
 # 0050CB8E: ctx reset 034668A0 of the flag-8 arm of 0050C0F0, null renderer+0x258.
-TEMP_BEGIN_SITE = (0x0050CB8E, "488bbb58020000e8069df502")
-TEMP_BEGIN_RETURN = 0x00514E8F      # the only caller admitted: 00514E8A -> 0050C0F0
-TEMP_BEGIN_REJOIN = 0x0050CAAB      # after the CPU-only store 0050CC26
+TEMP_BEGIN_SITE = (sym("UiContextTempBeginSiteAnchor12"), "488bbb58020000e8069df502")
+TEMP_BEGIN_RETURN = sym("UiContextTempBeginReturn")      # the only caller admitted: 00514E8A -> 0050C0F0
+TEMP_BEGIN_REJOIN = sym("UiContextTempBeginRejoin")      # after the CPU-only store 0050CC26
 # 00510DE9: ctx restore block of 00510D00, rejoining at the CPU part (0051122D).
-RESTORE_POP_SITE = (0x00510DE9, "4c8bbb58020000")
-RESTORE_POP_REJOIN = 0x0051122D
+RESTORE_POP_SITE = (sym("UiContextRestorePopSiteAnchor13"), "4c8bbb58020000")
+RESTORE_POP_REJOIN = sym("UiContextRestorePopRejoin")
 # 00513778: the legacy ctx +0x2A0 block read of the restore (rdx = stack copy).
-RESTORE_POSITION_SITE = (0x00513778, "c5fc1081a0020000")
+RESTORE_POSITION_SITE = (sym("UiContextRestorePositionSiteAnchor14"), "c5fc1081a0020000")
 
 
 def build_surface_frontier(base, draw_iat=None):
@@ -289,80 +290,80 @@ def build_end(base, end_iat):
 # ordinary room/target contract. Keep their stock predicates in front of
 # these focused stops. The tail bind sites check the actual RDI context.
 LEGACY_FRONTIERS = (
-    (0x018E5027, "e8f40091ff", "rdi", 0x011F5120),  # active inter-range B8
-    (0x018E47B4, "80bf2c22010001", "rdi", None),    # 018E4600(0) pre-range
-    (0x018E4816, "80b82c22010001", "rax", None),    # 018E4600(0) restore
-    (0x018E484E, "e86da86701", "tls", 0x02F5F0C0),
-    (0x05251F93, "80b82c22010001", "rax", None),    # fallback weak branch
-    (0x052520A1, "8a832c220100", "rbx", None),      # fallback direct branch
-    (0x05252171, "e8ca9bf9fb", "rdi", 0x011EBD40),
-    (0x0525227D, "e8be9af9fb", "rdi", 0x011EBD40),
+    (sym("UiContextLegacyFrontiersAnchor25"), "e8f40091ff", "rdi", sym("SwitchRetailLegacyCommandRange")),  # active inter-range B8
+    (sym("UiContextLegacyFrontiersAnchor27"), "80bf2c22010001", "rdi", None),    # 018E4600(0) pre-range
+    (sym("UiContextLegacyFrontiersAnchor28"), "80b82c22010001", "rax", None),    # 018E4600(0) restore
+    (sym("UiContextLegacyFrontiersAnchor29"), "e86da86701", "tls", sym("CompositeRetailSelectedColorIntoOutput")),
+    (sym("UiContextLegacyFrontiersAnchor31"), "80b82c22010001", "rax", None),    # fallback weak branch
+    (sym("UiContextLegacyFrontiersAnchor32"), "8a832c220100", "rbx", None),      # fallback direct branch
+    (sym("UiContextLegacyFrontiersAnchor33"), "e8ca9bf9fb", "rdi", sym("UiCompositeSitesSite41")),
+    (sym("UiContextLegacyFrontiersAnchor35"), "e8be9af9fb", "rdi", sym("UiCompositeSitesSite41")),
 )
 
 # Keep the ordinary CPU queue and preparation; stop at the first unserved
 # draw or alternative dispatch. For short indirect calls check/replay the preceding
 # setup bytes, preserving the exact original *call* and its return address.
 RING_FRONTIERS = (
-    (0x00513E97, "498b3f488b55d0", None, None),  # retry prepare vcall
-    (0x00513FC3, "e8d8bf5001", 0x01A1FFA0, None),  # nonempty draw, not safe to enter material publication
-    (0x00513F5E, "e8cd040000", 0x00514430, None),  # 64-byte state stack, NOT temporary-target creation
-    (0x00514010, "e8db010000", 0x005141F0, None),  # transform record
-    (0x00514075, "488b55d04889f7", None, None),  # arbitrary draw vcall
-    (0x0051409E, "e8ed3a9c08", 0x08ED7B90, None),  # full/grow drains
-    (0x005140D0, "488b55d083e101", None, None),  # arbitrary prepare vcall
-    (0x00514121, "488bbbd80f0000", None, 0xFD8),  # nonnull auxiliary callback
-    (0x00514141, "488bbbe00f0000", None, 0xFE0),
-    (0x0051415C, "498b4c240889c0", None, None),  # follow-up draw vcall
+    (sym("UiContextRingFrontiersAnchor37"), "498b3f488b55d0", None, None),  # retry prepare vcall
+    (sym("DispatchRetailUiPreparedPrimitiveDraw"), "e8d8bf5001", sym("DrawRetailUiPreparedPrimitiveBatches"), None),  # nonempty draw, not safe to enter material publication
+    (sym("UiContextRingFrontiersAnchor40"), "e8cd040000", sym("UiContextRingFrontiersSite41"), None),  # 64-byte state stack, NOT temporary-target creation
+    (sym("UiContextRingFrontiersAnchor42"), "e8db010000", sym("UiContextRingFrontiersSite43"), None),  # transform record
+    (sym("UiContextRingFrontiersAnchor44"), "488b55d04889f7", None, None),  # arbitrary draw vcall
+    (sym("UiContextRingFrontiersAnchor45"), "e8ed3a9c08", sym("UiContextRingFrontiersSite46"), None),  # full/grow drains
+    (sym("UiContextRingFrontiersAnchor47"), "488b55d083e101", None, None),  # arbitrary prepare vcall
+    (sym("UiContextRingFrontiersAnchor48"), "488bbbd80f0000", None, 0xFD8),  # nonnull auxiliary callback
+    (sym("UiContextRingFrontiersAnchor49"), "488bbbe00f0000", None, 0xFE0),
+    (sym("UiContextRingFrontiersAnchor50"), "498b4c240889c0", None, None),  # follow-up draw vcall
 )
 
 
 # This incoming edge also reaches the stock no-work epilogue. Verify the
 # identity/flags/count tests before admitting only that route without +258.
-ORDERED_DRAW = 0x00513FC3
-VIEWPORT_DRAW = (0x005128DD, "e8bed65001", 0x01A1FFA0, None)
+ORDERED_DRAW = sym("DispatchRetailUiPreparedPrimitiveDraw")
+VIEWPORT_DRAW = (sym("DrawPreparedViewportRingBatchCall"), "e8bed65001", sym("DrawRetailUiPreparedPrimitiveBatches"), None)
 ORDERED_DRAW_EMPTY_ANCHORS = (
-    (0x00513FA8, "488bbbd00f0000"),                  # RDI=[ring+FD0] (HAL)
-    (0x00513FBF, "4883c6f0"),                        # adjusted draw packet
-    (0x01A1FFC8, "488d0d11e7ffff"),                  # HAL slot +118 identity
-    (0x01A1FFDD, "488b07488b80180100004839c80f85f8220000"),
-    (0x01A1FFF0, "418b44245ca8080f8483140000"),      # bit 3 clear -> 01A21480
-    (0x01A1FFFD, "837e40000f8479140000"),            # zero draw count -> 01A21480
-    (0x01A20007, "4885db0f84e9220000483b9dc0feffff0f842d140000"),
-    (0x01A2007E, "488b4b204885c90f8409130000"),      # absent cache -> 01A21394
-    (0x01A21394, "488b5b08483b9dc0feffff0f85d9ecffffe9a0000000"),
-    (0x01A2144A, "498b0424488d1d9bd2ffff488b80d00000004839d80f859d0e0000"),
-    (0x01A21465, "4981c4d09d000041837c2478017f0c49837c2460000f8597010000"),
-    (0x01A21480, "488b05218b9c08488b00483b45d00f85b1090000"),  # only cookie + return
-    (0x005126D0, "554889e541574156"),
-    (0x005128C2, "488bbbd00f0000"),
-    (0x005128D9, "4883c6f0"),
-    (0x00513490, "e83bf2ffff"),
-    (0x0051382D, "e89eeeffff"),
-    (0x018E4B7D, "e8bedfc2fe"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor51"), "488bbbd00f0000"),                  # RDI=[ring+FD0] (HAL)
+    (sym("MenuWitnessOrderedRingContextPrecut"), "4883c6f0"),                        # adjusted draw packet
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor53"), "488d0d11e7ffff"),                  # HAL slot +118 identity
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor54"), "488b07488b80180100004839c80f85f8220000"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor55"), "418b44245ca8080f8483140000"),      # bit 3 clear -> 01A21480
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor56"), "837e40000f8479140000"),            # zero draw count -> 01A21480
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor57"), "4885db0f84e9220000483b9dc0feffff0f842d140000"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor58"), "488b4b204885c90f8409130000"),      # absent cache -> 01A21394
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor59"), "488b5b08483b9dc0feffff0f85d9ecffffe9a0000000"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor60"), "498b0424488d1d9bd2ffff488b80d00000004839d80f859d0e0000"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor61"), "4981c4d09d000041837c2478017f0c49837c2460000f8597010000"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor62"), "488b05218b9c08488b00483b45d00f85b1090000"),  # only cookie + return
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor63"), "554889e541574156"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor64"), "488bbbd00f0000"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor65"), "4883c6f0"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor66"), "e83bf2ffff"),
+    (sym("UiContextOrderedDrawEmptyAnchorsAnchor67"), "e89eeeffff"),
+    (sym("CallRetailTypeOneUiViewportRenderer"), "e8bedfc2fe"),
 )
 
 # 00512E63 is the actual child viewport producer call, not the root-bounds
 # store or the 005128DD draw dispatch. Keep the 00514755 begin-failure gate.
 CHILD_VIEWPORT_SITES = (
-    (0x00514850, "488bb358020000488b06", 0x00514A74),
-    (0x00514B52, "e8b9030000", 0x00514B57),
+    (sym("UiContextChildViewportSitesAnchor69"), "488bb358020000488b06", sym("UiContextChildViewportAnchorsAnchor76")),
+    (sym("UiContextChildViewportSitesAnchor71"), "e8b9030000", sym("UiContextChildViewportAnchorsAnchor78")),
 )
 CHILD_VIEWPORT_ANCHORS = (
-    (0x00512E63, "e808180000"),
-    (0x00514716, "4c8b7590"),                 # R14 = selected input, saved in the callee
-    (0x00514755, "84c00f8413050000"),        # refusal bypasses both new sites
-    (0x00514A74, "c5f81045a8c5fc104dac"),    # original integer record reload
-    (0x00514B32, "c5fa119b90110000"),        # CPU rectangle commit precedes op 1
-    (0x00514B57, "41807e4001"),              # optional temp branch remains stock
-    (0x00514C80, "83635cf7"),                # original begin-failure flag clear
-    (0x00515217, "488b87a09b0000"),          # first command viewport load
+    (sym("UiContextChildViewportAnchorsAnchor73"), "e808180000"),
+    (sym("UiContextChildViewportAnchorsAnchor74"), "4c8b7590"),                 # R14 = selected input, saved in the callee
+    (sym("UiContextChildViewportAnchorsAnchor75"), "84c00f8413050000"),        # refusal bypasses both new sites
+    (sym("UiContextChildViewportAnchorsAnchor76"), "c5f81045a8c5fc104dac"),    # original integer record reload
+    (sym("UiContextChildViewportAnchorsAnchor77"), "c5fa119b90110000"),        # CPU rectangle commit precedes op 1
+    (sym("UiContextChildViewportAnchorsAnchor78"), "41807e4001"),              # optional temp branch remains stock
+    (sym("UiContextChildViewportAnchorsAnchor79"), "83635cf7"),                # original begin-failure flag clear
+    (sym("UiContextChildViewportAnchorsAnchor80"), "488b87a09b0000"),          # first command viewport load
 )
 
 
 def build_child_viewport(base, op, iat):
     va, original, rejoin = CHILD_VIEWPORT_SITES[op]
     t = _Thunk(base, va + SHIFT, original, {"viewport": iat})
-    t.rel("488d05", 0x00512E68 + SHIFT)
+    t.rel("488d05", sym("UiContextBuildChildViewportSite122") + SHIFT)
     t.emit("48394508")                     # [RBP+8] is producer caller
     t.rel("0f85", "stock")
     t.emit("4883bb5802000000")              # HAL+258 is not the command context
@@ -383,7 +384,7 @@ def build_child_viewport(base, op, iat):
     if op == 0:
         t.replay()
     else:
-        _exact_call(t, 0x00514F10)
+        _exact_call(t, sym("UiContextBuildChildViewportSite123"))
     return t
 
 
@@ -399,50 +400,50 @@ END_DRAW = b"skylinevice_ordered_sf_end_draw"
 EXPORTS = EXPORTS + (CHILD_BEGIN, END_DRAW)
 CHILD_BEGIN_SITES = (
     # (ELF VA, original, rejoin, required [RBP+8] return)
-    (0x0050E138, "488b83a09b0000", 0x0050E1F0, 0x0050E4A3),
-    (0x0050E4AB, "488b8ba09b0000", 0x0050E4FC, 0x00514755),
+    (sym("UiContextChildBeginSitesAnchor81"), "488b83a09b0000", sym("UiContextChildBeginAnchorsAnchor92"), sym("UiContextChildBeginSitesSite83")),
+    (sym("UiContextChildBeginSitesAnchor84"), "488b8ba09b0000", sym("UiContextChildBeginAnchorsAnchor95"), sym("UiContextChildViewportAnchorsAnchor75")),
 )
 CHILD_BEGIN_ANCHORS = (
-    (0x00514750, "e82b9cffff84c00f8413050000"),  # sole direct begin call + success test
-    (0x0050E49E, "e80dfbffff84c0"),               # sole 0050DFB0 call + result test
-    (0x0050E064, "4883bbb001000000"),             # empty surface stack: stock false
-    (0x0050E12B, "483981c8020000"),               # vslot +2C8 == 08CF7C50 guards op 0
-    (0x0050E13F, "0fb793569f0000"),               # depth/stencil id at HAL+9F56
-    (0x0050E1F0, "834b5c04b001"),                 # flag 4, AL=1, epilogue
-    (0x0050E4B2, "4883b9c824010000"),             # ctx index object (+124C8)
-    (0x0050E4C8, "88936b9f0000"),                 # saved primitive store (+9F6B)
-    (0x0050E4FC, "498b0f483b4dd8"),               # cookie epilogue, EAX preserved
-    (0x005135B7, "c6836b9f0000ff"),               # end restores the 0xFF sentinel
+    (sym("UiContextChildBeginAnchorsAnchor87"), "e82b9cffff84c00f8413050000"),  # sole direct begin call + success test
+    (sym("UiContextChildBeginAnchorsAnchor88"), "e80dfbffff84c0"),               # sole 0050DFB0 call + result test
+    (sym("UiContextChildBeginAnchorsAnchor89"), "4883bbb001000000"),             # empty surface stack: stock false
+    (sym("UiContextChildBeginAnchorsAnchor90"), "483981c8020000"),               # vslot +2C8 == 08CF7C50 guards op 0
+    (sym("UiContextChildBeginAnchorsAnchor91"), "0fb793569f0000"),               # depth/stencil id at HAL+9F56
+    (sym("UiContextChildBeginAnchorsAnchor92"), "834b5c04b001"),                 # flag 4, AL=1, epilogue
+    (sym("UiContextChildBeginAnchorsAnchor93"), "4883b9c824010000"),             # ctx index object (+124C8)
+    (sym("UiContextChildBeginAnchorsAnchor94"), "88936b9f0000"),                 # saved primitive store (+9F6B)
+    (sym("UiContextChildBeginAnchorsAnchor95"), "498b0f483b4dd8"),               # cookie epilogue, EAX preserved
+    (sym("UiContextTargetRejoin"), "c6836b9f0000ff"),               # end restores the 0xFF sentinel
 )
 # Matching end: gate kind 1 status 4 runs stock 00511EA0 (flags & 6 == 6), then
 # 0051357B, the inlined 08CF7AB0 restore of ctx+1222D from +9F6B, joins
 # 005135B7 natively (op 2). The flush leaf 00511EE3 -> 005126D0 may take
 # the guarded stock CPU iterator; no legacy material or draw may run there.
-END_JOIN = (0x0051357B, "488b83a09b0000", 0x005135B7)
+END_JOIN = (sym("UiContextEndJoinAnchor17"), "488b83a09b0000", sym("UiContextTargetRejoin"))
 END_ANCHORS = (
-    (0x00513559, "488b03488d0d4d457e084889df488b80880000004839c8"),  # vslot +88 == 08CF7AB0
-    (0x00513582, "8a936b9f0000"),                 # saved primitive read (+9F6B)
-    (0x00511EB1, "8b475c83e0068945bc83f8060f854d"),  # flags & 6 selects the flush
-    (0x00511EE3, "e8e8070000"),                   # flush leaf 005126D0, return 00511EE8
-    (0x00511EF9, "4c39f00f8571050000"),           # vslot +D0 == 01A1E6F0 (inlined tail)
-    (0x00511F09, "41837e78027f0b49837e6000"),     # cache-tail no-op predicate
-    (0x0051208D, "83635cfb"),                     # flag 4 cleared after the stack release
-    (0x00512110, "837dbc060f94c0"),               # returns flags&6 == 6
-    (0x005126DE, "83bff80f000000"),               # +FF8 / +FE8 callback arm
-    (0x0051270E, "8b8310100000413b442410"),       # prepare cursor == ring+10
-    (0x0051271F, "488b8b08100000488d3523eeafff"), # prepare storage +1008, skip method
-    (0x0051279F, "e8fc2b00004c89e64d89f085c074a0"), # result zero skips retry/drain
-    (0x00512813, "418b4424143b8310100000"),       # draw cursor == +1010
-    (0x00512827, "498b4c240889c048c1e004488b34014c8d3c01"),  # [ring+8][index], R15=slot
-    (0x0051287F, "83bb0010000000755a"),          # ordinary draw suppression
-    (0x00512888, "4c3bbbd81000000f849b020000"),   # same-slot +10E0 reuse
-    (0x005128A7, "4c3bbb181000000f8507010000"),   # scoped limit vs intrusive list
-    (0x005128B4, "488b8b7010000048898be0100000"), # scoped RCX published to +10E0
-    (0x005128C9, "8b4630448b46404139c00f8243010000"),  # alternate watermark walk
-    (0x005128E2, "49833f00418b442414"),           # exact stock slot retirement/rejoin
-    (0x005129BB, "488b4610488b4808"),             # non-scoped sentinel load into RCX
-    (0x005153B8, "4531ed498b06488945d0837a2c000f853d030000"), # early prepare refusal
-    (0x00515712, "4489e8"),                       # return cleared result on refusal
+    (sym("UiContextEndAnchorsAnchor97"), "488b03488d0d4d457e084889df488b80880000004839c8"),  # vslot +88 == 08CF7AB0
+    (sym("UiContextEndAnchorsAnchor98"), "8a936b9f0000"),                 # saved primitive read (+9F6B)
+    (sym("UiContextEndAnchorsAnchor99"), "8b475c83e0068945bc83f8060f854d"),  # flags & 6 selects the flush
+    (sym("UiContextEndAnchorsAnchor100"), "e8e8070000"),                   # flush leaf 005126D0, return 00511EE8
+    (sym("UiContextEndAnchorsAnchor101"), "4c39f00f8571050000"),           # vslot +D0 == 01A1E6F0 (inlined tail)
+    (sym("UiContextEndAnchorsAnchor102"), "41837e78027f0b49837e6000"),     # cache-tail no-op predicate
+    (sym("UiContextEndAnchorsAnchor103"), "83635cfb"),                     # flag 4 cleared after the stack release
+    (sym("UiContextEndAnchorsAnchor104"), "837dbc060f94c0"),               # returns flags&6 == 6
+    (sym("UiContextEndAnchorsAnchor105"), "83bff80f000000"),               # +FF8 / +FE8 callback arm
+    (sym("UiContextEndAnchorsAnchor106"), "8b8310100000413b442410"),       # prepare cursor == ring+10
+    (sym("UiContextEndAnchorsAnchor107"), "488b8b08100000488d3523eeafff"), # prepare storage +1008, skip method
+    (sym("UiContextEndAnchorsAnchor108"), "e8fc2b00004c89e64d89f085c074a0"), # result zero skips retry/drain
+    (sym("UiContextEndAnchorsAnchor109"), "418b4424143b8310100000"),       # draw cursor == +1010
+    (sym("UiContextEndAnchorsAnchor110"), "498b4c240889c048c1e004488b34014c8d3c01"),  # [ring+8][index], R15=slot
+    (sym("UiContextEndAnchorsAnchor111"), "83bb0010000000755a"),          # ordinary draw suppression
+    (sym("UiContextEndAnchorsAnchor112"), "4c3bbbd81000000f849b020000"),   # same-slot +10E0 reuse
+    (sym("UiContextEndAnchorsAnchor113"), "4c3bbb181000000f8507010000"),   # scoped limit vs intrusive list
+    (sym("UiContextEndAnchorsAnchor114"), "488b8b7010000048898be0100000"), # scoped RCX published to +10E0
+    (sym("UiContextEndAnchorsAnchor115"), "8b4630448b46404139c00f8243010000"),  # alternate watermark walk
+    (sym("UiContextEndAnchorsAnchor116"), "49833f00418b442414"),           # exact stock slot retirement/rejoin
+    (sym("UiContextEndAnchorsAnchor117"), "488b4610488b4808"),             # non-scoped sentinel load into RCX
+    (sym("UiContextEndAnchorsAnchor118"), "4531ed498b06488945d0837a2c000f853d030000"), # early prepare refusal
+    (sym("UiContextEndAnchorsAnchor119"), "4489e8"),                       # return cleared result on refusal
 )
 
 
@@ -500,7 +501,7 @@ def _admit_no_work_draw(t):
     t.rel("0f85", "reject")
     t.emit("4c8b1f4d85db")                     # load HAL vptr without changing args
     t.rel("0f84", "reject")
-    t.rel("488d05", 0x01A1E6E0 + SHIFT)
+    t.rel("488d05", sym("UiContextAdmitNoWorkDrawSite124") + SHIFT)
     t.emit("49398318010000")                  # vslot +118 is the stock CPU test
     t.rel("0f85", "reject")
     t.emit("f6475c08")                         # draw-disabled or empty primitive
@@ -518,7 +519,7 @@ def _admit_no_work_draw(t):
     t.emit("48837a2000")                      # +20 cache == null
     t.rel("0f85", "reject")
     t.at("cpu_tail")
-    t.rel("488d05", 0x01A1E6F0 + SHIFT)
+    t.rel("488d05", sym("UiContextAdmitNoWorkDrawSite125") + SHIFT)
     t.emit("493983d0000000")                  # exact CPU cache-tail helper
     t.rel("0f85", "reject")
     t.emit("83bf489e000001")                  # [HAL+9DD0+78] > 1 (signed)
@@ -532,12 +533,12 @@ def build_viewport_draw_frontier(base, end_draw_iat=None):
     va, original, callee, _ = VIEWPORT_DRAW
     t = _Thunk(base, va + SHIFT, original, {} if end_draw_iat is None else {"end_draw": end_draw_iat})
     if end_draw_iat is not None:
-        t.rel("488d05", 0x00511EE8 + SHIFT)
+        t.rel("488d05", sym("UiContextBuildViewportDrawFrontierSite126") + SHIFT)
         t.emit("48394508")                     # flush caller -> 00511EA0
         t.rel("0f84", "end_flush")
     # The same leaf is reached from other 005126D0 callers; retain them, and
     # the original non-null-context path including projective matrices.
-    for pc in (0x00513495, 0x00513832):
+    for pc in (sym("UiContextBuildViewportDrawFrontierSite120"), sym("UiContextBuildViewportDrawFrontierSite121")):
         t.rel("488d05", pc + SHIFT)
         t.emit("48394508")
         t.rel("0f84", "parent")
@@ -556,7 +557,7 @@ def build_viewport_draw_frontier(base, end_draw_iat=None):
         t.at("end_flush")
         t.emit("4c8b5d004d85db")               # end RBP
         t.rel("0f84", "stock")
-        t.rel("488d05", 0x0051357B + SHIFT)
+        t.rel("488d05", sym("UiContextEndJoinAnchor17") + SHIFT)
         t.emit("49394308")                     # end caller -> 00512B40
         t.rel("0f85", "stock")
         t.emit("4d8b1b4d85db")                 # ordered parent RBP
@@ -586,7 +587,7 @@ def build_frontier(base, row, *, ring=False):
     t = _Thunk(base, va + SHIFT, original, {})
     if ring:
         callee, optional_slot = a, b
-        t.rel("488d05", 0x00512F20 + SHIFT)
+        t.rel("488d05", sym("UiContextBuildFrontierSite128") + SHIFT)
         t.emit("48394508")
         t.rel("0f85", "stock")
         t.emit("4883bb5802000000")
@@ -602,7 +603,7 @@ def build_frontier(base, row, *, ring=False):
         if reg == "tls":
             # Same translated title TLS as the D213 compositor bridge.
             t.emit("65488b042558000000")
-            t.rel("8b0d", 0x0F621028)
+            t.rel("8b0d", ANYPS5_TLS_INDEX_RVA)
             t.emit("488b04c84883b81813000000")  # TLS + 0x1340 - 0x28
         else:
             t.emit({"rdi": "4885ff", "rbx": "4885db", "rax": "4885c0"}[reg])
@@ -620,11 +621,11 @@ def install_ui_context(scene_code, scene_code_rva, export_iat_rva, app_retarget,
                        live_ring=False, read_bytes=None):
     """Install context and checked edges, with optional guarded CPU ring traversal."""
     if live_ring:
-        anchors = ((0x00513D58, "415541545350"),  # first intact instructions after public entry cut
-                   (0x00512F0F, "48c78424c800000000000000"),  # caller zeros pair payload
-                   (0x00513D6E, "483948200f8590030000"),
-                   (0x00514108, "488d0d818bdc094839c8"),
-                   (0x00513E8B, "e810150000"))
+        anchors = ((sym("UiContextAnchorsAnchor130"), "415541545350"),  # first intact instructions after public entry cut
+                   (sym("ClearOrderedRingPairPayload"), "48c78424c800000000000000"),  # caller zeros pair payload
+                   (sym("UiContextAnchorsAnchor132"), "483948200f8590030000"),
+                   (sym("UiContextAnchorsAnchor133"), "488d0d818bdc094839c8"),
+                   (sym("UiBatchesCallsAnchor30"), "e810150000"))
         if read_bytes is None:
             raise ValueError("live ordered ring requires original byte checks")
         for va, hex_bytes in anchors + ORDERED_DRAW_EMPTY_ANCHORS + tuple((va, sig) for va, sig, _, _ in (*RING_FRONTIERS, VIEWPORT_DRAW)):

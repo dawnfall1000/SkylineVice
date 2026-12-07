@@ -13,41 +13,42 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-SITE = 0x0643DDB1  # after the 0643DD8F call, stack cleanup, and shell+59 publication
+SITE = sym("Row181TerrainConsumersSite")  # after the 0643DD8F call, stack cleanup, and shell+59 publication
 ORIGINAL = '488b0d38c13208'  # mov rcx,[DEFAULT_A]
-DEFAULT_A = 0x0E769EF0
-PRESET = 0x0BE8472C
-DEFAULT_RESUME = 0x0643E041
-FIVE_WAY = 0x0643E2E2
+DEFAULT_A = sym("RetailDefaultBlackOpaque2dSlot")
+PRESET = sym("Row181TerrainConsumersPreset")
+DEFAULT_RESUME = sym("Row181TerrainConsumersDefaultResume")
+FIVE_WAY = sym("Row181TerrainConsumersFiveWay")
 FIVE_WAY_ORIGINAL = '488b051fd7f205'  # mov rax,[BA08]
-FIVE_WAY_RESUME = 0x0643E383  # stock CPU bookkeeping, not a bypass of it
-RESTORE_DEFAULT = 0x0643EE70
+FIVE_WAY_RESUME = sym("Row181TerrainConsumersFiveWayResume")  # stock CPU bookkeeping, not a bypass of it
+RESTORE_DEFAULT = sym("Row181TerrainConsumersRestoreDefault")
 RESTORE_DEFAULT_ORIGINAL = '488b0579b03208'
-RESTORE_DEFAULT_RESUME = 0x0643EED7
+RESTORE_DEFAULT_RESUME = sym("Row181TerrainConsumersRestoreDefaultResume")
 WINDOWS = ((SITE, ORIGINAL), (FIVE_WAY, FIVE_WAY_ORIGINAL),
            (RESTORE_DEFAULT, RESTORE_DEFAULT_ORIGINAL))
 ANCHORS = (
-    (0x0643DCE9, '48890530ddf205'),  # shell publication
-    (0x0643DD02, '488b352fddf205488b0d18ddf205'),  # atlas vector and backing
-    (0x0643DD56, '4889c7be2805000041b9010000004531c0'),
-    (0x0643DD88, 'c7042401000000e89c0b91024883c440'),  # external mode and call
-    (0x0643DDAD, '44886859'),
-    (0x08D4EA09, '498946184d896e2049897e2849894e30'),  # owned/borrowed fields
-    (0x08D4EB49, '49c704c400000000'),  # external-mode empty vector entry
-    (0x0643DE29, '488b15b0231008'),  # second default root
-    (0x0643DEBE, '488b3d33f33308'),  # third default root
+    (sym("Row181TerrainConsumersAnchorsAnchor9"), '48890530ddf205'),  # shell publication
+    (sym("Row181TerrainConsumersAnchorsAnchor10"), '488b352fddf205488b0d18ddf205'),  # atlas vector and backing
+    (sym("Row181TerrainConsumersAnchorsAnchor11"), '4889c7be2805000041b9010000004531c0'),
+    (sym("Row181TerrainConsumersAnchorsAnchor12"), 'c7042401000000e89c0b91024883c440'),  # external mode and call
+    (sym("Row181TerrainConsumersAnchorsAnchor13"), '44886859'),
+    (sym("Row181TerrainConsumersAnchorsAnchor14"), '498946184d896e2049897e2849894e30'),  # owned/borrowed fields
+    (sym("Row181TerrainConsumersAnchorsAnchor15"), '49c704c400000000'),  # external-mode empty vector entry
+    (sym("Row181TerrainConsumersAnchorsAnchor16"), '488b15b0231008'),  # second default root
+    (sym("Row181TerrainConsumersAnchorsAnchor17"), '488b3d33f33308'),  # third default root
     (DEFAULT_RESUME, 'b9020000000f42ca'),
-    (0x0643E027, '8b15ff66a405'),
-    (0x0643E375, 'c605fc11f30501c6057d4df30500'),
+    (sym("Row181TerrainConsumersAnchorsAnchor18"), '8b15ff66a405'),
+    (sym("Row181RestTerrainBankAnchorsAnchor27"), 'c605fc11f30501c6057d4df30500'),
     (FIVE_WAY_RESUME, 'e878d49afd'),
     (RESTORE_DEFAULT_RESUME, 'c705238af20500000000'),
-    (0x0023F8B5, '4c8b1d9cc3570e0fb74212'),  # access bookkeeping registry and backing ID
-    (0x0354A54D, '488b0d0c15e20889c2c1ea02'),  # BA60 semantic slot
-    (0x0374568B, '0fb64858488b44c818'),  # shell mode -> source backing
-    (0x03745721, 'e8da51b2fc'),  # actual copy (not 0023F890)
-    (0x09AB28F0, '00000000000000000000000042000000'),  # first four source box coordinates
+    (sym("Row181TerrainConsumersAnchorsAnchor20"), '4c8b1d9cc3570e0fb74212'),  # access bookkeeping registry and backing ID
+    (sym("Row181TerrainConsumersAnchorsAnchor21"), '488b0d0c15e20889c2c1ea02'),  # BA60 semantic slot
+    (sym("Row181TerrainConsumersAnchorsAnchor22"), '0fb64858488b44c818'),  # shell mode -> source backing
+    (sym("Row181TerrainConsumersAnchorsAnchor23"), 'e8da51b2fc'),  # actual copy (not 0023F890)
+    (sym("Row181TerrainConsumersAnchorsAnchor24"), '00000000000000000000000042000000'),  # first four source box coordinates
 )
 EXPORTS = (b'skylinevice_row181_terrain_shell', b'skylinevice_row181_terrain_index_mode')
 

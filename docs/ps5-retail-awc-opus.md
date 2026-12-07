@@ -74,9 +74,9 @@ The TOC is encrypted, so the identity of `menu_music_om7_rev2.awc` (TOC hash `0x
 ```text
 set CARGO_TARGET_DIR=D:/SkylineVice/target/wk-r52-u11
 cargo build --release --offline --manifest-path crates/sv-awc/Cargo.toml
-sv-awc-probe scan  G:/GTAVIPS5/audio_concat.rpf --min-channels 8
-sv-awc-probe decode G:/GTAVIPS5/audio_concat.rpf a904d80 [--wav-dir <private dir>]
-py -3.12 -I tools/census/r52_u11_awc_ffmpeg_crosscheck.py --archive G:/GTAVIPS5/audio_concat.rpf --offset 0xa904d80 --scratch <private dir>
+sv-awc-probe scan  $SKYLINEVICE_DUMP/audio_concat.rpf --min-channels 8
+sv-awc-probe decode $SKYLINEVICE_DUMP/audio_concat.rpf a904d80 [--wav-dir <private dir>]
+py -3.12 -I tools/census/r52_u11_awc_ffmpeg_crosscheck.py --archive $SKYLINEVICE_DUMP/audio_concat.rpf --offset 0xa904d80 --scratch <private dir>
 ```
 
 WAV and Ogg output is title-derived audio and stays local.

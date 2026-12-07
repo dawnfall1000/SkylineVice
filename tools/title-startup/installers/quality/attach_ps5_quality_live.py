@@ -4,24 +4,25 @@ ELF 017519DE prepares a staged edit before the stock pending check; the
 original CALL at 01751A26 and its original return PC drive application.
 No alternate updater or renderer feature switches.
 """
+from installers.symbols import sym
 import struct
 
 EXPORT = b"skylinevice_retail_quality_tick"
-UPDATE_RETURN = 0x01761A2B
-GATE = 0x017619DE
-APPLY_CALL = 0x01761A26
-CLEAR = 0x01761A00
-HOLDER = 0x0E77F510
-VTABLE = 0x0A3E8378
+UPDATE_RETURN = sym("QualityLiveUpdateReturn")
+GATE = sym("QualityLiveGate")
+APPLY_CALL = sym("QualityLiveApplyCall")
+CLEAR = sym("QualityLiveClear")
+HOLDER = sym("QualityLiveHolder")
+VTABLE = sym("QualityLiveVtable")
 CMP_PENDING = bytes.fromhex("80bbf022000001")
 ANCHORS = {
     GATE: CMP_PENDING.hex(),
     APPLY_CALL: "e8351b8202",
     UPDATE_RETURN: "ebd3cccccc",
     CLEAR: "c683f022000000",
-    0x01761A1A: "488db3a80e00004889df31d2",
-    0x017619B0: "554889e55350",
-    0x03F83070: "554889e5",
+    sym("QualityLiveAnchorsSite7"): "488db3a80e00004889df31d2",
+    sym("QualityLiveAnchorsSite8"): "554889e55350",
+    sym("QualityLiveAnchorsSite9"): "554889e5",
 }
 
 

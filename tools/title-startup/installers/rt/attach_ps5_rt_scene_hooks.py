@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk
@@ -25,31 +26,31 @@ _BUILD = "554889e54157415641554154534881ec98000000"
 _ALIGN = "554889e54157415641554154534883e4e0"
 # Entry -> (whole overwritten instructions, allowed direct CALL sites).
 ENTRIES = {
-    0x01366FC0: (_BUILD, (0x063FB111, 0x063FB362, 0x064019E5, 0x064021D0,
-                          0x064028B2, 0x064039BB, 0x0640521E, 0x0640814A,
-                          0x0640A6B5, 0x0640D68D, 0x0640FF8F, 0x06411816,
-                          0x0641349A)),
-    0x064060F0: (_ALIGN, (0x032335F2, 0x063F83D3, 0x063F8F89, 0x063F9AE8,
-                          0x063FA573, 0x06411C33, 0x06412987)),
-    0x063F4480: (_ALIGN, (0x03235DA5, 0x0323677C)),
+    sym("BvhStreamStockSite2"): (_BUILD, (sym("RtSceneHooksEntriesSite22"), sym("RtSceneHooksEntriesSite23"), sym("BuildBillboard32RaySceneGeometry"), sym("RtSceneHooksEntriesSite25"),
+                          sym("RtSceneHooksEntriesSite26"), sym("RtSceneHooksEntriesSite27"), sym("RtSceneHooksEntriesSite28"), sym("RtSceneHooksEntriesSite29"),
+                          sym("RtSceneHooksEntriesSite30"), sym("RtSceneHooksEntriesSite31"), sym("RtSceneHooksEntriesSite32"), sym("RtSceneHooksEntriesSite33"),
+                          sym("RtSceneHooksEntriesSite34"))),
+    sym("BvhStreamStockSite1"): (_ALIGN, (sym("RtSceneHooksEntriesSite35"), sym("RtSceneHooksEntriesSite36"), sym("RtSceneHooksEntriesSite37"), sym("RtSceneHooksEntriesSite38"),
+                          sym("RtSceneHooksEntriesSite39"), sym("RtSceneHooksEntriesSite40"), sym("RtSceneHooksEntriesSite41"))),
+    sym("RtSceneHooksEntriesSite3"): (_ALIGN, (sym("RtSceneHooksEntriesSite42"), sym("RtSceneHooksEntriesSite43"))),
 }
-PSR_CALLS = {0x063F55BD: 0x2F0, 0x063F5873: 0x2E8,
-             0x063F5894: 0x2F8, 0x063F58CC: 0x2E8}
+PSR_CALLS = {sym("RtSceneHooksPsrCallsSite4"): 0x2F0, sym("RtBuildSeamCallersSite3"): 0x2E8,
+             sym("RtSceneHooksPsrCallsSite6"): 0x2F8, sym("RtBuildSeamCallersSite4"): 0x2E8}
 PSR_VTABLES = {
-    0x0A3DC2C8: (0x0286E8C0, 0x024635B0, 0x02B90360),
-    0x0A3DC5E8: (0x08553540, 0x085535E0, 0x08553600),
+    sym("RetailGfxContextWrapperVtable"): (sym("RtSceneHooksPsrVtablesTable16"), sym("RtSceneHooksPsrVtablesTable17"), sym("RtSceneHooksPsrVtablesTable18")),
+    sym("RtSceneHooksPsrVtablesTable9"): (sym("RtSceneHooksPsrVtablesTable19"), sym("RtSceneHooksPsrVtablesTable20"), sym("RtSceneHooksPsrVtablesTable21")),
 }
 # Byte-check, never detour: header-ready/fallback, allocator failure, packed
 # source transfer, and both gated pre-build deformation dispatches.
 ANCHORS = {
-    0x01367509: "48b85053525f4256484c49394500750b41f64518400f8569020000"
+    sym("BvhStreamStockSite9"): "48b85053525f4256484c49394500750b41f64518400f8569020000"
                 "410fb7463e48c1e03049894638",
-    0x01367924: "ff10498946184885c00f8438050000",
-    0x01367E73: "498b7e18498b7620488b5580e8bcf9bf0749c7462000000000"
+    sym("RtSceneHooksAnchorsSite11"): "ff10498946184885c00f8438050000",
+    sym("RtSceneHooksAnchorsSite12"): "498b7e18498b7620488b5580e8bcf9bf0749c7462000000000"
                 "418b0683e0cf83c820418906",
-    0x063F5228: "833dc1289c0500",
-    0x063F52D8: "ff9068010000",
-    0x063F537D: "ff9068010000",
+    sym("RtSceneHooksAnchorsSite13"): "833dc1289c0500",
+    sym("RtSceneHooksAnchorsSite14"): "ff9068010000",
+    sym("RtSceneHooksAnchorsSite15"): "ff9068010000",
 }
 
 

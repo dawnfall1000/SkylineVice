@@ -13,15 +13,16 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_guard_agcdirect_wrapper", b"skylinevice_guard_agcdirect_cleanup")
-WEAK = (0x01A1E52E, "48833d8ab79c08000f858d000000")
-CLEANUP = (0x01A1E57A, "488b3d6ff45609")
+WEAK = (sym("PrimAgcdirectWeakAnchor1"), "48833d8ab79c08000f858d000000")
+CLEANUP = (sym("PrimAgcdirectCleanupAnchor2"), "488b3d6ff45609")
 # Sibling load for the second call (01A1E58D). It sits at the 01A1E581 call's return PC.
-CLEANUP2 = (0x01A1E586, "488b3d6bf45609")
+CLEANUP2 = (sym("PrimAgcdirectCleanup2Anchor3"), "488b3d6bf45609")
 CLEANUP_WINDOWS = (CLEANUP, CLEANUP2)
 WINDOWS = (WEAK, CLEANUP, CLEANUP2)
 # Installed set. The frame-completion package retired the unconditional
@@ -40,9 +41,9 @@ def emit_guard(base, window, iat):
         # Evaluate stock CMP exactly once; save its result on the taken arm.
         save = bytes(t.code)
         t.code.clear()
-        t.rel("48833d", _pe(0x0A3E9CC0) - 1)
+        t.rel("48833d", _pe(sym("ThirdFinishWeakCell")) - 1)
         t.emit("00")
-        t.rel("0f84", _pe(0x01A1E53C))
+        t.rel("0f84", _pe(sym("PrimAgcdirectEmitGuardSite5")))
         t.emit(save)
     t.image()
     if window in CLEANUP_WINDOWS:
@@ -53,7 +54,7 @@ def emit_guard(base, window, iat):
     t.rel("0f84", "reject")
     t.restore()
     if window == WEAK:
-        t.resume(0x01A1E5C9)
+        t.resume(sym("PrimAgcdirectEmitGuardSite4"))
     else:
         # Bit test and scheduler-enable store already ran. Replay the first
         # load only; leave both original CALLs and their original return PCs.

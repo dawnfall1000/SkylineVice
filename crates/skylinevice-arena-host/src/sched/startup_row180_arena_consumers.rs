@@ -12,7 +12,8 @@ const ARCHIVE_CAPACITY: usize = 0x0E63_9E98;
 const FREELIST_BASE: usize = 0x0E63_9EB0;
 const FINAL_BASE: usize = 0x0E63_9E18;
 const FINAL_CAPACITY: usize = 0x0E63_9E20;
-const FREELIST_RETURN: usize = 0x064D_3CB0;
+static FREELIST_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180ArenaConsumersFreelistReturn"));
 const PARENT_AUX_BYTES: usize = 0x1528;
 const RECORD_BYTES: usize = 48;
 
@@ -35,7 +36,7 @@ fn aligned_from(origin: usize, address: usize, stride: usize) -> bool {
 }
 
 unsafe fn on_freelist_route(image: usize, frame: usize) -> bool {
-    unsafe { read::<usize>(frame, 8) == image + PE_SHIFT + FREELIST_RETURN }
+    unsafe { read::<usize>(frame, 8) == image + PE_SHIFT + (*FREELIST_RETURN) }
 }
 
 #[unsafe(no_mangle)]

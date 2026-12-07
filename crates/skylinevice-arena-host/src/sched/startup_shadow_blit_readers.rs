@@ -43,7 +43,8 @@ const SHIFT: usize = 0x10000;
 const STOCK: u32 = 0;
 const STOP: u32 = 2;
 /// The configuration-key reader: CPU key + shared native interner (see module docs).
-const KEY_SITE: usize = 0x0642_EE76;
+static KEY_SITE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("BuildShadowSmartBlitConfigurationKey"));
 const BLIT_SITE: usize = 0x02AD_F9FA;
 const EFFECT_NAME: &str = "shadowSmartBlit";
 
@@ -99,7 +100,7 @@ pub extern "sysv64" fn skylinevice_shadow_blit_reader(image: usize, effect: usiz
     if owned_effect_name(image, effect) != Some(EFFECT_NAME) {
         return STOCK;
     }
-    if site == KEY_SITE {
+    if site == (*KEY_SITE) {
         if let Ok(mut seen) = REPORTED.lock()
             && seen.insert(site)
         {

@@ -35,8 +35,11 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-PE_BIAS = 0x10000           # PE RVA = ELF VA + PE_BIAS
-TLS_INDEX_RVA = 0x0F621028  # relinker .gtls _tls_index (attach_ps5_third_finish.TLS_INDEX_RVA)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "title-startup"))
+from installers import symbols
+
+PE_BIAS = symbols.PE_BIAS
+TLS_INDEX_RVA = symbols.ANYPS5_TLS_INDEX_RVA
 TLS_BLOCK = 0x1340          # PT_TLS memsz aligned to p_align (Kyty tls.image_size; AnyPS5 TCB bias); checked vs the ELF
 ARENA_DLL = "skylinevice_arena.dll"
 MAGIC = b"SVKP"
@@ -469,16 +472,32 @@ def main():
     parser.add_argument("elf", type=Path, help="stock retail ELF (unwrapped eboot)")
     parser.add_argument("stock_pe", type=Path, help="stock AnyPS5 conversion the attachment started from")
     parser.add_argument("attached_pe", type=Path, help="attach_ps5_arena.py output")
-    parser.add_argument("output", type=Path, help="plan file (.svkp); a .json summary is written beside it")
+    parser.add_argument("output", nargs="?", type=Path, help="plan file (.svkp); defaults to <out-dir>/<eboot SHA-256>.svkp")
+    parser.add_argument("--out-dir", type=Path, default=symbols.DEFAULT_PLAN_DIR, help="directory for SHA-256-keyed plan and companions")
+    parser.add_argument("--symbols", type=Path, help="resolved ELF symbols used to attach the PE")
+    parser.add_argument("--symbols-dir", type=Path, default=symbols.DEFAULT_RESOLVED_DIR, help="directory of SHA-256-keyed resolved tables")
     parser.add_argument("--accept-unmapped", action="append", default=[], metavar="SVTEXT_RVA",
                         help="keep a known .svtext reference to an unmapped RVA (an installer defect that "
                              "faults identically under AnyPS5); repeatable, hex")
     args = parser.parse_args()
+    elf = args.elf.read_bytes()
+    elf_sha256 = hashlib.sha256(elf).hexdigest()
+    table_path = symbols.for_elf(elf_sha256, args.symbols, args.symbols_dir)
+    resolved = symbols.load(table_path)
+    attach_sidecar = args.attached_pe.with_name(symbols.SIDECAR)
+    text = symbols.runtime_text(resolved)
+    if not attach_sidecar.is_file() or attach_sidecar.read_text(encoding="ascii") != text:
+        fail(f"{attach_sidecar} does not match {table_path}; reattach with that symbol table")
     accept = {int(v, 16) for v in args.accept_unmapped}
-    plan, summary = build_plan(args.elf.read_bytes(), args.stock_pe.read_bytes(), args.attached_pe.read_bytes(),
+    plan, summary = build_plan(elf, args.stock_pe.read_bytes(), args.attached_pe.read_bytes(),
                                accept_unmapped=accept)
-    args.output.write_bytes(plan)
-    args.output.with_suffix(".json").write_text(json.dumps(summary, indent=1))
+    output = args.output or args.out_dir / f"{elf_sha256}.svkp"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    symbols.write_runtime(output.with_suffix(".svsym"), resolved)
+    summary["elf_sha256"] = elf_sha256
+    summary["symbols_sha256"] = hashlib.sha256(text.encode("ascii")).hexdigest()
+    output.write_bytes(plan)
+    output.with_suffix(".json").write_text(json.dumps(summary, indent=1))
     print(json.dumps({k: v for k, v in summary.items() if k != "tls_sites"}, indent=1))
 
 

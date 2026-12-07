@@ -1,26 +1,27 @@
 """Engine-side rectangle and direct-compute entry cuts (ELF VAs)."""
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
-RECTANGLE = 0x00074A50
-DISPATCH = 0x00920B80
-DIRECT_AUTO = 0x0001F280
-INSTANCED_INDEX = 0x00300190
+RECTANGLE = sym("ApplyRetailRectanglePassAndDrawState")
+DISPATCH = sym("RecordScheduledItemComputeDispatch")
+DIRECT_AUTO = sym("DrawRetailDirectIndexAuto")
+INSTANCED_INDEX = sym("EmitRetailInstancedIndexedDraw")
 ENTRIES = (RECTANGLE, DISPATCH, DIRECT_AUTO, INSTANCED_INDEX)
 PROLOGUE = "554889e541574156"
 WINDOWS = tuple((va, PROLOGUE) for va in ENTRIES)
 ANCHORS = (
-    (0x00074BB5, "e80646ef08"),           # instance count
-    (0x00074BEE, "f7c1000000e0740f"),   # draw-enable gate
-    (0x00074C00, "e82b45ef08"),           # non-indexed
-    (0x00074DAB, "e85043ef08"),           # unresolved user-config write
-    (0x00074DDB, "e86043ef08"),           # quad index path
-    (0x00920C57, "458b8424a0e6010041f6c001750f"),  # compute-enable gate
-    (0x00920C94, "e997826408"),           # stock dispatch tail jump
-    (0x0001F394, "e817a81000"),           # direct auto state flush
-    (0x0001F3E7, "e8449df408"),           # direct auto packet
-    (0x0030027E, "e82d99e2ff"),           # indexed state flush
-    (0x00300305, "e9368ec608"),           # indexed tail jump
+    (sym("MenuEmittersAnchorsAnchor5"), "e80646ef08"),           # instance count
+    (sym("GateImmediateGraphicsDraw"), "f7c1000000e0740f"),   # draw-enable gate
+    (sym("call_sceAgcDcbDrawIndexAuto_74c00"), "e82b45ef08"),           # non-indexed
+    (sym("MenuEmittersAnchorsAnchor8"), "e85043ef08"),           # unresolved user-config write
+    (sym("MenuEmittersAnchorsAnchor9"), "e86043ef08"),           # quad index path
+    (sym("MenuEmittersAnchorsAnchor10"), "458b8424a0e6010041f6c001750f"),  # compute-enable gate
+    (sym("MenuEmittersAnchorsAnchor11"), "e997826408"),           # stock dispatch tail jump
+    (sym("MenuEmittersAnchorsAnchor12"), "e817a81000"),           # direct auto state flush
+    (sym("MenuEmittersAnchorsAnchor13"), "e8449df408"),           # direct auto packet
+    (sym("MenuEmittersAnchorsAnchor14"), "e82d99e2ff"),           # indexed state flush
+    (sym("MenuEmittersAnchorsAnchor15"), "e9368ec608"),           # indexed tail jump
 )
 EXPORTS = (b"skylinevice_menu_emit",)
 

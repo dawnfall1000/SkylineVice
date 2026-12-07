@@ -83,7 +83,8 @@ pub(crate) const PASS_VALUE_COUNT: usize = 0x57;
 /// `pass[+0x58]` / `pass[+0x5A]`: (first dword, qword count) of the two inline pointer ranges (0008F4F8, 0008F63D).
 pub(crate) const PASS_INLINE_RANGES: [usize; 2] = [0x58, 0x5A];
 /// Cell whose value the stock stores at `pass[+0x54]` (0008E140).
-pub(crate) const GLOBAL_BANK_CELL: usize = 0x0E3B_F130;
+pub(crate) static GLOBAL_BANK_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SvBinderGlobalBankCell"));
 /// Size of one pass-table field in the block (0008E4AA `lea rcx, [r8+rcx*8]`).
 pub(crate) const FIELD_BYTES: u32 = 8;
 /// User-data mirror ctx+1E6A8 holds 8 qwords (0008E14A indexes `byte >> 1` next to ctx+1E6E8).

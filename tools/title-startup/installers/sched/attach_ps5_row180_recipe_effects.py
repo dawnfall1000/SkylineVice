@@ -18,6 +18,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -27,12 +28,12 @@ EXPORTS = (
     b"skylinevice_row180_recipe_effect_load",
     b"skylinevice_row180_recipe_effect_guard",
 )
-ENTRY, INTERN, CELL = 0x03948FC0, 0x0252DC90, 0x0B3F4650
-DECLARE = 0x06325562
-LOADS = (0x06325A47, 0x06325AF8, 0x06325B67, 0x06325BA0, 0x06325BD9,
-         0x06325C12, 0x06325C4B, 0x06325C84, 0x06325CBD)
-RECIPES = (0x06325B62, 0x06325B9B, 0x06325BD4, 0x06325C0D,
-           0x06325C46, 0x06325C7F, 0x06325CB8, 0x06325CF1)
+ENTRY, INTERN, CELL = sym("RequireRetailRegisteredShaderEffect"), sym("InternRenderConfigurationAlternateEntry"), sym("Row180PasstablesSrEffectCell")
+DECLARE = sym("Row180RecipeEffectsDeclare")
+LOADS = (sym("Row180RecipeEffectsLoadsSite5"), sym("Row180RecipeEffectsLoadsSite6"), sym("Row180RecipeEffectsLoadsSite7"), sym("Row180RecipeEffectsLoadsSite8"), sym("Row180RecipeEffectsLoadsSite9"),
+         sym("Row180RecipeEffectsLoadsSite10"), sym("Row180RecipeEffectsLoadsSite11"), sym("Row180RecipeEffectsLoadsSite12"), sym("Row180RecipeEffectsLoadsSite13"))
+RECIPES = (sym("Row180RecipeEffectsRecipesSite14"), sym("Row180RecipeEffectsRecipesSite15"), sym("Row180RecipeEffectsRecipesSite16"), sym("Row180RecipeEffectsRecipesSite17"),
+           sym("Row180RecipeEffectsRecipesSite18"), sym("Row180RecipeEffectsRecipesSite19"), sym("Row180RecipeEffectsRecipesSite20"), sym("Row180RecipeEffectsRecipesSite21"))
 
 
 def _rel32(op, at, target):
@@ -46,16 +47,16 @@ WINDOWS = {
     **{site: _rel32(b'\xe8', site, INTERN) for site in RECIPES},
 }
 ANCHORS = {
-    0x06325552: bytes.fromhex('488d3d3d30930331f6488905e6f00c05'),
-    0x09C58596: b'sr_denoising\0',
-    0x0632556E: bytes.fromhex('488905dbf00c05'),
-    0x06325A57: bytes.fromhex('0fb78af80c0000'),
-    0x06325A6C: bytes.fromhex('813c9651fe49c8'),
-    0x06325AED: bytes.fromhex('803d845b680500'),
-    0x06325AFF: bytes.fromhex('41bf0f090000'),
-    0x0252DCBD: bytes.fromhex('e85e0e0000'),
-    0x0252EB2A: bytes.fromhex('4c8b0f488b7708'),
-    0x0252EB4F: bytes.fromhex('498b5168'),
+    sym("Row180RecipeEffectsAnchorsSite22"): bytes.fromhex('488d3d3d30930331f6488905e6f00c05'),
+    sym("Row180RecipeEffectsAnchorsTable23"): b'sr_denoising\0',
+    sym("Row180RecipeEffectsAnchorsSite24"): bytes.fromhex('488905dbf00c05'),
+    sym("Row180RecipeEffectsAnchorsSite25"): bytes.fromhex('0fb78af80c0000'),
+    sym("Row180RecipeEffectsAnchorsSite26"): bytes.fromhex('813c9651fe49c8'),
+    sym("Row180RecipeEffectsAnchorsSite27"): bytes.fromhex('803d845b680500'),
+    sym("Row180RecipeEffectsAnchorsSite28"): bytes.fromhex('41bf0f090000'),
+    sym("Row180PasstablesAnchorsSite18"): bytes.fromhex('e85e0e0000'),
+    sym("Row180RecipeEffectsAnchorsSite30"): bytes.fromhex('4c8b0f488b7708'),
+    sym("Row180InternAltAnchorsSite4"): bytes.fromhex('498b5168'),
 }
 for index, call in enumerate(RECIPES):
     # Full pass-table dereference immediately preceding the call: variation

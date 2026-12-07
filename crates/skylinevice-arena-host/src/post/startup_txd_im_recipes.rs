@@ -11,7 +11,8 @@ use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId}
 use anyhow::{Context, ensure};
 use std::{ops::Range, sync::Arc};
 
-const LEGACY_IM_RVA: usize = 0x0bf2_b100;
+static LEGACY_IM_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailLateImRecipeEffect") + 0x10000);
 const VERTEX_DESTINATION: u32 = 0x0e7b_b878;
 const VERTEX_WORDS: &[u32] = &[0x0000_0300, 0x6001_8e06, 0x7002_0807];
 const ATTACHMENTS: [u8; 9] = [0x1c, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -54,7 +55,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_txd_im_recipe(
 ) -> u32 {
     effect_bridge_result("startup TXD im recipe", || {
         ensure!(!image.is_null(), "missing guarded retail image");
-        if unsafe { image.add(LEGACY_IM_RVA).cast::<usize>().read_unaligned() } != 0 {
+        if unsafe { image.add((*LEGACY_IM_RVA)).cast::<usize>().read_unaligned() } != 0 {
             return Ok(0);
         }
 

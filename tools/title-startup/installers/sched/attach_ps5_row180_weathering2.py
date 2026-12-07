@@ -18,6 +18,7 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 import hashlib
 
 from installers.sched.attach_ps5_row180_weathering import (
@@ -28,11 +29,11 @@ from installers.sched.attach_ps5_row180_weathering import (
 BRIDGES = (b'skylinevice_row180_weathering2_seed', b'skylinevice_row180_weathering2_recipes')
 EXPORTS = PRIOR_EXPORTS + BRIDGES
 ANCHORS = (
-    (0x0134F1F6, '488b1dbb5c0a0a'), (0x0134F3F4, '488b1dbd5a0a0a'),
-    (0x0315DCFC, '488b05b5712908'), (0x0633AF55, '488b055c9f0b05'),
-    (0x0633BFE2, '488b05cf8e0b05'), (0x0633C3E5, '488b3dcc8a0b05'),
-    (0x0633C8E8, '488b05c9850b05'), (0x0633D99A, '488b0517750b05'),
-    (0x0633D9AE, '488d0deb750b05'), (0x0633A1FE, 'e88d23fdfc'),
+    (sym("Row180Weathering2AnchorsAnchor1"), '488b1dbb5c0a0a'), (sym("Row180Weathering2AnchorsAnchor2"), '488b1dbd5a0a0a'),
+    (sym("Row180Weathering2AnchorsAnchor3"), '488b05b5712908'), (sym("Row180Weathering2AnchorsAnchor4"), '488b055c9f0b05'),
+    (sym("Row180Weathering2AnchorsAnchor5"), '488b05cf8e0b05'), (sym("Row180Weathering2AnchorsAnchor6"), '488b3dcc8a0b05'),
+    (sym("Row180Weathering2AnchorsAnchor7"), '488b05c9850b05'), (sym("Row180Weathering2AnchorsAnchor8"), '488b0517750b05'),
+    (sym("Row180Weathering2AnchorsAnchor9"), '488d0deb750b05'), (sym("Row180Weathering2AnchorsAnchor10"), 'e88d23fdfc'),
 )
 
 
@@ -81,7 +82,7 @@ def preview_thunk(spec, base, iat):
     t.restore()
     if spec == RECIPE:
         t.emit('41bf00000000')  # R15D=0 for stock tail scalar writes
-        t.resume(0x0252FAC6)
+        t.resume(sym("Row180Weathering2PreviewThunkSite11"))
     else:
         t.resume()
     t.at('stock')

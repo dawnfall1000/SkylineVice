@@ -10,10 +10,11 @@ base release ``0330C590`` through the seeded-uniform op 1 for a native root
 passed as ``prior`` into a stock constructor.
 """
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_grid_root_retire",)
-DESTROY = 0x002F0BE0
+DESTROY = sym("DestroyRetailTypedGridRootDefault")
 PROLOGUE = "554889e541574156"  # push rbp; mov rbp,rsp; push r15; push r14
 
 

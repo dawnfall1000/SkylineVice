@@ -6,8 +6,7 @@ use sv_effects::startup_effect_readiness::{EffectReadiness, PassStages, StageId}
 #[test]
 #[ignore = "requires the local retail shaders.rpf dump"]
 fn color_picker_mounted_compute_contract() -> anyhow::Result<()> {
-    let path = std::env::var("SKYLINEVICE_SHADERS_RPF")
-        .unwrap_or_else(|_| "G:/GTAVIPS5/shaders.rpf".into());
+    let Some(path) = sv_core::dump::shaders_rpf_for_test() else { return Ok(()) };
     let mut file = std::fs::File::open(path)?;
     file.seek(SeekFrom::Start(0x40000))?;
     let mut bytes = vec![0; 0x0e90_0dbf];

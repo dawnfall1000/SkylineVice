@@ -14,6 +14,7 @@ if str(_SV_START) not in _SV_sys.path:
 
 from hashlib import sha256
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.sched.attach_ps5_row180_unlit_warmup import (
     ANCHORS as UNLIT_ANCHORS,
@@ -29,9 +30,9 @@ from installers.sched.attach_ps5_row180_unlit_warmup import (
 
 EXPORTS = (UNLIT_EXPORTS[0], b'skylinevice_row180_tail_warm', UNLIT_EXPORTS[2])
 ANCHORS = UNLIT_ANCHORS | {
-    0x063294F8: 'e8639e2afc4883c4204d89e6813d2ab10c',
-    0x063295D6: 'cd41',
-    0x064E8D2D: '4889dfe81b83b1f9ff0d3550ed074889dfe8bd82b1f9b0014883c4085b5dc3',
+    sym("Row180C08ReadersTripleCallAnchor22"): 'e8639e2afc4883c4204d89e6813d2ab10c',
+    sym("Row180TailAnchorsSite2"): 'cd41',
+    sym("Row180PhG1AncestrySite93"): '4889dfe81b83b1f9ff0d3550ed074889dfe8bd82b1f9b0014883c4085b5dc3',
 }
 
 
@@ -76,15 +77,15 @@ def install_row180_tail(scene_code, scene_code_rva, export_iat_rva,
             t.rel('0f85', 'reject')
             t.restore()
             t.emit('41bf00000000')                # no stock temporary row vector
-            t.resume(0x064D8A8A)                  # preserve the two original CPU list frees
-            stock = 0x08541150
+            t.resume(sym("Row180TailRow180TailSite5"))                  # preserve the two original CPU list frees
+            stock = sym("AppendRetailGraphicsRecipeStageRows")
         elif elf == FRAME_BIND:
             t.emit('4889fe')                      # classify exact bound effect
             t.image()
             t.call('frame')
             t.emit('85c0')
             t.rel('0f85', 'reject')               # only owned, nonempty unported bind
-            stock = 0x011DE090
+            stock = sym("ResolveRetailTechniquePassAndRecipe")
         else:
             raise AssertionError(f'Unexpected row-180 tail cut {elf:#x}')
         t.at('stock')

@@ -12,28 +12,29 @@ _SV_ROOT = _SV_START.parents[1]
 if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 from installers.sched.attach_ps5_row180_hair_recipes import _original_call
 
 EXPORTS = (b"skylinevice_row180_next4_create", b"skylinevice_row180_next4_access")
-CREATE = 0x0394FFAC
-OWNER_RETURN = 0x0394FDF3
-RETIRE = 0x064E15D3
+CREATE = sym("DispatchRetailRootFactoryWithOptionAndSelector")
+OWNER_RETURN = sym("Row180Next4OwnerReturn")
+RETIRE = sym("Row180Next4Retire")
 WINDOWS = {
     CREATE: "e8affb5eff",
-    0x00932D4E: "4c8b35438dcf0b",  # nonzero semantic gate reached, binder
-    0x03185252: "488b3d3f684a09",  # refresh mapper, both instrumentation paths
-    0x06F6F773: "488b1d1ec36b05",  # command access record
-    0x06F7048F: "488b1d02b66b05",  # alternate incoming edge of same record
+    sym("Row180Next4WindowsSite4"): "4c8b35438dcf0b",  # nonzero semantic gate reached, binder
+    sym("Row180Next4WindowsSite5"): "488b3d3f684a09",  # refresh mapper, both instrumentation paths
+    sym("Row180Next4WindowsSite6"): "488b1d1ec36b05",  # command access record
+    sym("Row180Next4WindowsSite7"): "488b1d02b66b05",  # alternate incoming edge of same record
     RETIRE: "488b1dbea41406",       # before stock CPU destructor/free
 }
 ANCHORS = {
-    0x064D8979: "e8a27347fd",
-    0x0394FDEE: "e89d010000",
-    0x0394FFB1: "4883c42084c0752a",
-    0x0394FFE1: "cd41",
-    0x05326189: "e802381afc",
-    0x064E5D51: "48c7053c5d140600000000",
+    sym("Row180Next4AnchorsSite8"): "e8a27347fd",
+    sym("Row180Next4AnchorsSite9"): "e89d010000",
+    sym("Row181FrameRecordRow181FrameRecordsAnchor5"): "4883c42084c0752a",
+    sym("Row180Next4AnchorsSite11"): "cd41",
+    sym("Row180Next4AnchorsSite12"): "e802381afc",
+    sym("Row180Next4AnchorsSite13"): "48c7053c5d140600000000",
 }
 
 
@@ -81,7 +82,7 @@ def install_row180_next4(scene_code, scene_code_rva, export_iat_rva,
             t.resume()                             # stack cleanup/test in stock wrapper
             t.at("stock")
             t.restore()
-            _original_call(t, 0x02F3FB60)
+            _original_call(t, sym("CreateRetailRotatingSlotTableChildren"))
         else:
             t.emit("be01000000" if site == RETIRE else "31f6")
             t.image()

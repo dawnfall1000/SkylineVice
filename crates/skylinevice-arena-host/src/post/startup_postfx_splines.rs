@@ -33,8 +33,10 @@ const RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     layer_count: 1,
 };
 const OWNER_RVA: usize = 0x0bf7_def0;
-const GUEST_EFFECT_RVA: usize = 0x0b3e_1388;
-const GUEST_PHASE_RVA: usize = 0x0b3e_13f8;
+static GUEST_EFFECT_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxSplinesGuestEffectRva") + 0x10000);
+static GUEST_PHASE_RVA: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PostfxSplinesGuestPhaseRva") + 0x10000);
 
 struct Declaration {
     _readiness: Arc<EffectReadiness>,
@@ -274,8 +276,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_postfx_splines(
         unsafe {
             ensure!(
                 image.add(OWNER_RVA).cast::<usize>().read_unaligned() == root
-                    && image.add(GUEST_EFFECT_RVA).cast::<usize>().read_unaligned() == 0
-                    && image.add(GUEST_PHASE_RVA).cast::<u32>().read_unaligned() == 0,
+                    && image.add((*GUEST_EFFECT_RVA)).cast::<usize>().read_unaligned() == 0
+                    && image.add((*GUEST_PHASE_RVA)).cast::<u32>().read_unaligned() == 0,
                 "spline declaration requires a native-only registration"
             );
         }

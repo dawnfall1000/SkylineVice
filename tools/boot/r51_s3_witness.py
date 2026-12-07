@@ -18,6 +18,10 @@ import argparse
 import sys
 from pathlib import Path
 
+import sys as _symbols_sys
+_symbols_sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "title-startup"))
+from installers.symbols import sym as _symbol
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from r25_witness_gen import Emitter, Elf, G, PE_DELTA, Pe, W, d, decode, q  # noqa: E402
 
@@ -53,37 +57,37 @@ def witnesses(elf: Elf):
         ring += [q(f"ring{i}_key", f"poi({base})"), q(f"ring{i}_shell", f"poi({base}+8)")]
     return [
         # u4 reach: the job callback has no direct caller.
-        p(0x0134EF90, "u4_frame_job_entry", "push rbp", ret, q("shell", "@rdi"),
+        p(_symbol("WitnessR51S3WitnessU4FrameJobEntry1"), "u4_frame_job_entry", "push rbp", ret, q("shell", "@rdi"),
           d("flags5e00", "dwo(@rdi+0x5e00)")),
-        p(0x0134F0AB, "u4_weathering_gates", "cmp byte ptr", d("gate_a", f"by({G(w_a)})"),
+        p(_symbol("WitnessR51S3WitnessU4WeatheringGates2"), "u4_weathering_gates", "cmp byte ptr", d("gate_a", f"by({G(w_a)})"),
           d("gate_b", f"by({G(w_b)})"), q("gate_c", f"poi({G(w_c)})")),
-        p(0x0134F7EE, "u4_billboard_root_gate", "cmp qword ptr", q("root", f"poi({G(BB_ROOT)})"),
+        p(_symbol("FrameJobBillboardRootGate"), "u4_billboard_root_gate", "cmp qword ptr", q("root", f"poi({G(BB_ROOT)})"),
           d("count", f"dwo({G(BB_COUNT)})"), d("selector", f"by({G(BB_SEL)})")),
-        p(0x0134FBBE, "u4_billboard_dispatch", "call 0x920b80", q("ctx", "@rdi"),
+        p(_symbol("WitnessR51S3WitnessU4BillboardDispatch4"), "u4_billboard_dispatch", "call 0x920b80", q("ctx", "@rdi"),
           d("groups_x", "@esi"), d("groups_y", "@edx"), d("groups_z", "@ecx"), ret),
         # ring loop head (count and entries before any per-entry gate).
-        p(0x0134FC0E, "u4_ring_loop_head", "mov r12, qword ptr", d("ring_count", f"dwo({G(RING_COUNT)})"), *ring),
-        p(0x0134FC24, "u4_ring_entry_key", "test rcx, rcx", d("index", "@ebx"), q("key", "@rcx"), budget=3),
-        p(0x0134FC95, "u4_ring_select", "mov r13, qword ptr", d("index", "@ebx"), q("shell", "@rsi"),
+        p(_symbol("WitnessR51S3WitnessU4RingLoopHead5"), "u4_ring_loop_head", "mov r12, qword ptr", d("ring_count", f"dwo({G(RING_COUNT)})"), *ring),
+        p(_symbol("WitnessR51S3WitnessU4RingEntryKey6"), "u4_ring_entry_key", "test rcx, rcx", d("index", "@ebx"), q("key", "@rcx"), budget=3),
+        p(_symbol("WitnessR51S3WitnessU4RingSelect7"), "u4_ring_select", "mov r13, qword ptr", d("index", "@ebx"), q("shell", "@rsi"),
           q("slot_root", "poi(@rsi+@rdx*8+0x58)"), q("instance", "@r14"), q("holder", "@r15"), budget=3),
-        p(0x0134FDAC, "u4_aux1_binder", "call 0x92e0d0", q("ctx", "@rdi"), d("lane", "@esi"), d("edx", "@edx")),
-        p(0x0134FE34, "u4_aux2_bookkeeping", "call 0x23f890", q("ctx", "@rdi"), q("root", "@rdx"),
+        p(_symbol("WitnessR51S3WitnessU4Aux1Binder8"), "u4_aux1_binder", "call 0x92e0d0", q("ctx", "@rdi"), d("lane", "@esi"), d("edx", "@edx")),
+        p(_symbol("WitnessR51S3WitnessU4Aux2Bookkeeping9"), "u4_aux2_bookkeeping", "call 0x23f890", q("ctx", "@rdi"), q("root", "@rdx"),
           q("range", "@rcx"), d("access", "@r8d"), d("semantic", f"dwo({G(SEM_AUX2)})"),
           q("legacy_root", sem_root)),
-        p(0x0134FE76, "u4_aux2_binder", "call 0x92e0d0", q("ctx", "@rdi"), d("lane", "@esi")),
-        p(0x0134FE97, "u4_select_pass", "mov rdi, qword ptr", q("instance", "@r14"),
+        p(_symbol("WitnessR51S3WitnessU4Aux2Binder10"), "u4_aux2_binder", "call 0x92e0d0", q("ctx", "@rdi"), d("lane", "@esi")),
+        p(_symbol("WitnessR51S3WitnessU4SelectPass11"), "u4_select_pass", "mov rdi, qword ptr", q("instance", "@r14"),
           d("selector2c8", "dwo(@r14+0x2c8)"), d("flagsc0", "dwo(@r14+0xc0)"),
           q("effect_cell", "poi(@r14+0xc68)")),
-        p(0x0135003C, "u4_material_program", "call 0x1351ec0", q("holder", "@rdi"), q("ctx", "@rsi"),
+        p(_symbol("WitnessR51S3WitnessU4MaterialProgram12"), "u4_material_program", "call 0x1351ec0", q("holder", "@rdi"), q("ctx", "@rsi"),
           q("program", "@rdx")),
-        p(0x0135009F, "u4_ring_dispatch", "call 0x920b80", q("ctx", "@rdi"), d("groups_x", "@esi"),
+        p(_symbol("WitnessR51S3WitnessU4RingDispatch13"), "u4_ring_dispatch", "call 0x920b80", q("ctx", "@rdi"), d("groups_x", "@esi"),
           d("groups_y", "@edx"), d("groups_z", "@ecx"), d("count228", "dwo(@r14+0x228)")),
-        p(0x013505F5, "u4_completion_a", "call 0x8534ea0", q("ctx", "@rdi"), q("arg", "@rsi"),
+        p(_symbol("WitnessR51S3WitnessU4CompletionA14"), "u4_completion_a", "call 0x8534ea0", q("ctx", "@rdi"), q("arg", "@rsi"),
           d("ctx_word", "dwo(@rbx+0xc)")),
-        p(0x0135064B, "u4_completion_b", "call 0x8534ea0", q("ctx", "@rdi"), d("ctx_word", "dwo(@rbx+0xc)")),
-        p(0x01351193, "u4_cleanup_callback", "call rcx", q("target", "@rcx"), ret),
+        p(_symbol("WitnessR51S3WitnessU4CompletionB15"), "u4_completion_b", "call 0x8534ea0", q("ctx", "@rdi"), d("ctx_word", "dwo(@rbx+0xc)")),
+        p(_symbol("WitnessR51S3WitnessU4CleanupCallback16"), "u4_cleanup_callback", "call rcx", q("target", "@rcx"), ret),
         # Not needed when 024A045D never passes (empty culling path); kept for the nonempty case.
-        p(0x024A045D, "s10_culling_nonempty", "cmp qword ptr", q("owner", "@rdi"),
+        p(_symbol("scheduledCullingNonemptyFrontier"), "s10_culling_nonempty", "cmp qword ptr", q("owner", "@rdi"),
           d("count196", "dwo(@rdi+0x196)")),
     ]
 

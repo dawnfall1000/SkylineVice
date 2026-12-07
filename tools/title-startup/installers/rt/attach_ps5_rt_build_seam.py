@@ -13,20 +13,21 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk
 
 VA_TO_RVA = 0x10000
 EXPORTS = (b"skylinevice_observe_rt_build_batch",)
-ENTRIES = (0x0286E940, 0x08536DA0)
-CALLERS = (0x063F5873, 0x063F58CC)
+ENTRIES = (sym("RtBuildSeamEntriesSite1"), sym("RtBuildSeamEntriesSite2"))
+CALLERS = (sym("RtBuildSeamCallersSite3"), sym("RtBuildSeamCallersSite4"))
 _PROLOGUE = "554889e54157415641554154534883e4e0"
 STOCK = {
     ENTRIES[0]: _PROLOGUE + "4881ec80c20100",
     ENTRIES[1]: _PROLOGUE + "4881ec60c20100",
-    0x0286E8CD: "4881c7b0210100e967000000",
-    0x085535BB: "4881c3102601004889df4883c4185b415c415d415e415f5de9c837feff",
+    sym("RtBuildSeamStockSite5"): "4881c7b0210100e967000000",
+    sym("RtBuildSeamStockSite6"): "4881c3102601004889df4883c4185b415c415d415e415f5de9c837feff",
     **dict.fromkeys(CALLERS, "ff90e8020000"),
 }
 

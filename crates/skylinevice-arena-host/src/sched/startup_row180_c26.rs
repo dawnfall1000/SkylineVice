@@ -102,9 +102,12 @@ const SEED_FACE: [usize; 6] = [
     0x09AA_A7E0,
     0x09AA_C220,
 ];
-const RETURN_PLANNER: usize = 0x0386_3EA2; // CALL 03863E9D (03863E50 -> 038645A0) returns here
-const RETURN_ROW_CALL: usize = 0x064D_898D; // 064D8988 -> 03863E50 (row 180 C26)
-const RETURN_RESIZE: usize = 0x0647_2622; // 06472240 -> 038645A0
+static RETURN_PLANNER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C26ReturnPlanner")); // CALL 03863E9D (03863E50 -> 038645A0) returns here
+static RETURN_ROW_CALL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C26AnchorsAnchor18")); // 064D8988 -> 03863E50 (row 180 C26)
+static RETURN_RESIZE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180C26AnchorsAnchor19")); // 06472240 -> 038645A0
 
 // ---------------------------------------------------------------------------
 // Pure planner
@@ -913,12 +916,12 @@ fn ancestry(rbp: usize) -> Result<Option<usize>> {
         let b = ret.wrapping_sub(ELF_TO_PE + elf);
         (b != 0 && b & 0xFFFF == 0).then_some(b)
     };
-    if let Some(image) = base(ret, RETURN_PLANNER) {
+    if let Some(image) = base(ret, (*RETURN_PLANNER)) {
         let outer = usize::from_le_bytes(raw::<8>(rbp)?);
         let outer_ret = usize::from_le_bytes(raw::<8>(outer.checked_add(8).context("outer rbp")?)?);
-        return Ok((outer_ret == image + ELF_TO_PE + RETURN_ROW_CALL).then_some(image));
+        return Ok((outer_ret == image + ELF_TO_PE + (*RETURN_ROW_CALL)).then_some(image));
     }
-    Ok(base(ret, RETURN_RESIZE))
+    Ok(base(ret, (*RETURN_RESIZE)))
 }
 
 fn build_bank(

@@ -11,17 +11,21 @@ import struct
 import sys
 from pathlib import Path
 
+import sys as _symbols_sys
+_symbols_sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "title-startup"))
+from installers.symbols import sym as _symbol
+
 # Also work with `py -I` like the broad witness generator.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from r25_witness_gen import Emitter, Elf, G, PE_DELTA, Pe, W, d, decode, dump, q
 
-MODE = f"by({G(0x0E384158)})"
-REGULAR_VARIANT = f"by({G(0x0BF1A5B8)})"
+MODE = f"by({G(_symbol("RetailTransientRendererMode"))})"
+REGULAR_VARIANT = f"by({G(_symbol("ArenaAttachGlobal1232"))})"
 MODE1 = f"({MODE} = 1)"
 TLS = "poi(poi(@$teb+0x58)+8*dwo(retail+0xf621028))"
 CTX = f"poi({TLS}+0x1318)"
-POOL = f"poi({G(0x0BDAF7F8)})"
-UNLIT_COUNT = f"dwo({G(0x0BDAF814)})"
+POOL = f"poi({G(_symbol("WitnessR36C2WitnessG4"))})"
+UNLIT_COUNT = f"dwo({G(_symbol("WitnessR36C2WitnessG5"))})"
 PLACEMENT = 0x0852FEF2
 REJOIN = 0x08530BC3
 
@@ -37,89 +41,89 @@ def witnesses():
     ctx = q("ctx", CTX)
     bind_before = (q("ctx", "@rdi"), d("bound_count", "dwo(@rdi+0x1251c)"),
                    q("bound_slot0", "poi(@rdi+0x124d0)"))
-    alias = G(0x0E3D1E60)
-    selector = d("selector", f"by({G(0x0E3D1D48)})")
+    alias = G(_symbol("WitnessR36C2WitnessG1"))
+    selector = d("selector", f"by({G(_symbol("WitnessR36C2WitnessG54"))})")
     return [
-        p(0x0113D4B7, "regular_colorless_cut", "mov ecx, 1", mode, variant,
+        p(_symbol("RegularMode1CutsAnchor3"), "regular_colorless_cut", "mov ecx, 1", mode, variant,
           q("color", "@r13"), q("depth", "@r14"), q("ctx", "@r15"), cond=MODE1),
-        p(0x0113D118, "regular_ordered_walk", "call 0x31b6ba0", mode, variant, q("selected", "@rbx"), ctx, cond=MODE1),
-        p(0x018E5080, "ordered_sdr_primary_loaded", "imul rcx, rbx", mode,
-          q("primary", "@r13"), q("bank", f"poi({G(0x0E7BBB58)})"), cond=MODE1),
-        p(0x01A1FFA0, "ordered_draw_entry", "push rbp", mode, variant, ret, ctx, cond=MODE1),
-        p(0x01A1FFA1, "ordered_draw_bound", "mov rbp, rsp", ctx,
+        p(_symbol("RenderRetailRegularUiPass"), "regular_ordered_walk", "call 0x31b6ba0", mode, variant, q("selected", "@rbx"), ctx, cond=MODE1),
+        p(_symbol("WitnessR36C2WitnessOrderedSdrPrimaryLoaded8"), "ordered_sdr_primary_loaded", "imul rcx, rbx", mode,
+          q("primary", "@r13"), q("bank", f"poi({G(_symbol("WitnessR36C2WitnessG55"))})"), cond=MODE1),
+        p(_symbol("DrawRetailUiPreparedPrimitiveBatches"), "ordered_draw_entry", "push rbp", mode, variant, ret, ctx, cond=MODE1),
+        p(_symbol("WitnessR36C2WitnessOrderedDrawBound10"), "ordered_draw_bound", "mov rbp, rsp", ctx,
           d("bound_count", f"dwo({CTX}+0x1251c)"), q("bound_slot0", f"poi({CTX}+0x124d0)"), cond=MODE1),
         # The arena can claim the ordinary submission before the stock entry.
-        p(0x00513FC3, "ordered_draw_producer", "call 0x1a1ffa0", mode, ctx,
+        p(_symbol("DispatchRetailUiPreparedPrimitiveDraw"), "ordered_draw_producer", "call 0x1a1ffa0", mode, ctx,
           q("renderer", "@rdi"), q("record", "@rdx"), cond=MODE1),
         # Ordinary walker alternate-output and tail-fade producer cuts still
         # expose their requested bind even when the native owner skips 11EBD40.
-        p(0x018E45CC, "ordered_alt_bind_request", "call 0x53084e0", mode,
+        p(_symbol("UiCompositeSitesSite12"), "ordered_alt_bind_request", "call 0x53084e0", mode,
           q("ctx", "@rdi"), d("requested_count", "@esi"), q("requested_slot0", "poi(@rdx)"), cond=MODE1),
-        p(0x05252171, "ordered_fade_bind_a", "call 0x11ebd40", mode,
+        p(_symbol("UiContextLegacyFrontiersAnchor33"), "ordered_fade_bind_a", "call 0x11ebd40", mode,
           q("ctx", "@rdi"), d("requested_count", "@esi"), q("requested_slots", "@rdx"), cond=MODE1),
-        p(0x0525227D, "ordered_fade_bind_b", "call 0x11ebd40", mode,
+        p(_symbol("UiContextLegacyFrontiersAnchor35"), "ordered_fade_bind_b", "call 0x11ebd40", mode,
           q("ctx", "@rdi"), d("requested_count", "@esi"), q("requested_slots", "@rdx"), cond=MODE1),
         # Return RVA attributes the first *actual* color binder; never infer
         # there was a binder on the ordered path from a hit elsewhere.
-        p(0x011EBD40, "legacy_color_bind_entry", "push rbp", ret, mode, *bind_before,
+        p(_symbol("UiCompositeSitesSite41"), "legacy_color_bind_entry", "push rbp", ret, mode, *bind_before,
           d("requested_count", "@esi"), q("requested_slots", "@rdx"), cond=MODE1, budget=3),
-        p(0x064B0F40, "display_other_callback_mode1", "push rbp", mode, ret, d("event", "@edi"), cond=MODE1),
-        p(0x040A7890, "b2_b5_other_callback_mode1", "push rbp", mode, ret, q("owner", "@rdi"), cond=MODE1),
-        p(0x040C3AA0, "a9_aa_other_callback_mode1", "push rbp", mode, ret, q("owner", "@rdi"),
+        p(_symbol("WitnessR36C2WitnessDisplayOtherCallbackMode116"), "display_other_callback_mode1", "push rbp", mode, ret, d("event", "@edi"), cond=MODE1),
+        p(_symbol("WitnessR36C2WitnessB2B5OtherCallbackMode117"), "b2_b5_other_callback_mode1", "push rbp", mode, ret, q("owner", "@rdi"), cond=MODE1),
+        p(_symbol("WitnessR36C2WitnessA9AaOtherCallbackMode118"), "a9_aa_other_callback_mode1", "push rbp", mode, ret, q("owner", "@rdi"),
           d("width", "@esi"), d("height", "@edx"), cond=MODE1),
-        p(0x0449D8C0, "row252_enqueue_gate", "cmp byte ptr", mode, ret),
-        p(0x0472CCC0, "row252_job_mode_gate", "cmp byte ptr", mode, ret),
-        p(0x0852FE10, "row252_job_begin", "push rbp", mode, ret, q("slots", f"poi({G(0x0E3D1F28)})")),
+        p(_symbol("WitnessR36C2WitnessRow252EnqueueGate19"), "row252_enqueue_gate", "cmp byte ptr", mode, ret),
+        p(_symbol("MenuWitnessRow252JobModeGate"), "row252_job_mode_gate", "cmp byte ptr", mode, ret),
+        p(_symbol("PrimViewlistsEntryAnchor2"), "row252_job_begin", "push rbp", mode, ret, q("slots", f"poi({G(_symbol("RetailTransientRendererSlotCount"))})")),
         p(PLACEMENT, "row252_first_nonempty_input", "call 0x8530c20", mode, q("frame", "@rbp"),
           q("slot", "@rdi"), q("rows", "@rsi"), q("count", "@rdx")),
         p(REJOIN, "row252_slot_continue", "mov r14, qword ptr", mode, q("frame", "@rbp"), q("slot", "poi(@rbx+0x18)")),
-        p(0x08530BF1, "row252_ready_poststore", "mov rax, qword ptr [rax]", mode, q("frame", "@rbp")),
-        p(0x01982240, "unlit_producer_entry", "push rbp", ret, q("view", "@rdi")),
-        p(0x036B7B6C, "unlit_first_count", "cmp dword ptr", mode, count, q("pool", POOL)),
-        p(0x036B7B73, "unlit_first_pool_live", "je 0x36b9071", mode, count,
+        p(_symbol("TransientRendererReadyStoreContinuation"), "row252_ready_poststore", "mov rax, qword ptr [rax]", mode, q("frame", "@rbp")),
+        p(_symbol("WitnessR36C2WitnessUnlitProducerEntry23"), "unlit_producer_entry", "push rbp", ret, q("view", "@rdi")),
+        p(_symbol("WitnessR36C2WitnessUnlitFirstCount24"), "unlit_first_count", "cmp dword ptr", mode, count, q("pool", POOL)),
+        p(_symbol("WitnessR36C2WitnessUnlitFirstPoolLive25"), "unlit_first_pool_live", "je 0x36b9071", mode, count,
           d("pool_live", f"dwo({POOL}+0x10)")),
-        p(0x036B7D2E, "unlit_nonempty_consumer", "mov eax, dword ptr", mode, count, cond=f"({UNLIT_COUNT} != 0)"),
-        p(0x028C6E80, "billboard_material_item", "push rbp", ret, q("owner", "@rdi"),
+        p(_symbol("WitnessR36C2WitnessUnlitNonemptyConsumer26"), "unlit_nonempty_consumer", "mov eax, dword ptr", mode, count, cond=f"({UNLIT_COUNT} != 0)"),
+        p(_symbol("WitnessR36C2WitnessBillboardMaterialItem27"), "billboard_material_item", "push rbp", ret, q("owner", "@rdi"),
           q("item_bank", "@rsi"), q("batch", "@rdx"), d("flags", "@ecx"), q("arg4", "@r8"), q("arg5", "@r9")),
-        p(0x028C7274, "billboard_indexed_publish", "mov qword ptr [r10 + 0x58]", q("item", "@r10"), q("slice", "@rcx")),
-        p(0x028C72F4, "billboard_shared_reserve", "mov dword ptr [r10 + 0x74]", q("item", "@r10"),
+        p(_symbol("WitnessR36C2WitnessBillboardIndexedPublish28"), "billboard_indexed_publish", "mov qword ptr [r10 + 0x58]", q("item", "@r10"), q("slice", "@rcx")),
+        p(_symbol("WitnessR36C2WitnessBillboardSharedReserve29"), "billboard_shared_reserve", "mov dword ptr [r10 + 0x74]", q("item", "@r10"),
           d("ordinal", "@edx"), q("shared", "poi(@rax+0x38)")),
-        p(0x028C7B62, "billboard_item_publish", "mov qword ptr [rdi +", q("item", "@r10"),
+        p(_symbol("WitnessR36C2WitnessBillboardItemPublish30"), "billboard_item_publish", "mov qword ptr [rdi +", q("item", "@r10"),
           q("owner", "@rdi"), d("index", "@eax")),
-        p(0x06349DF5, "billboard_material_technique", "mov rax, qword ptr", d("technique", "by(@rbp-0xc0)")),
-        p(0x0650A58A, "billboard_draw_mode", "cmp eax, 1", d("mode", "@eax"), q("item", "@r15"),
+        p(_symbol("Row180BillboardReadersDrawAnchor4"), "billboard_material_technique", "mov rax, qword ptr", d("technique", "by(@rbp-0xc0)")),
+        p(_symbol("WitnessR36C2WitnessBillboardDrawMode32"), "billboard_draw_mode", "cmp eax, 1", d("mode", "@eax"), q("item", "@r15"),
           d("pass", "@r13d"), d("variation", "@r12d")),
-        p(0x0650A662, "billboard_nonindexed_args", "call 0x14620", q("item", "@r15"),
+        p(_symbol("WitnessR36C2WitnessBillboardNonindexedArgs33"), "billboard_nonindexed_args", "call 0x14620", q("item", "@r15"),
           q("ctx", "@rdi"), q("arg", "@rsi"), *dump("arg", "@rsi", 2)),
-        p(0x0650A7CC, "billboard_indexed_args", "call 0x71980", q("item", "@r15"),
+        p(_symbol("WitnessR36C2WitnessBillboardIndexedArgs34"), "billboard_indexed_args", "call 0x71980", q("item", "@r15"),
           q("ctx", "@rdi"), q("arg", "@rsi"), *dump("arg", "@rsi", 3)),
-        p(0x0411C226, "visibility_selector_exit", "mov", selector),
-        p(0x002FF7BC, "visibility_producer_scalars", "call 0x1537b0", q("mesh", "@r12"), q("ctx", "@rdi"),
+        p(_symbol("WitnessR36C2WitnessVisibilitySelectorExit35"), "visibility_selector_exit", "mov", selector),
+        p(_symbol("WitnessR36C2WitnessVisibilityProducerScalars36"), "visibility_producer_scalars", "call 0x1537b0", q("mesh", "@r12"), q("ctx", "@rdi"),
           d("ordinal", "dwo(@rsi)"), d("lane", "dwo(@rsi+4)"), d("item_count", "dwo(@rsi+8)"),
           q("write_alias", f"poi({alias}+8*dwo(@rsi+4))"), selector),
-        p(0x002FF7E6, "visibility_producer_dispatch", "call 0x920b80", q("mesh", "@r12"), q("ctx", "@rdi"),
+        p(_symbol("WitnessR36C2WitnessVisibilityProducerDispatch37"), "visibility_producer_dispatch", "call 0x920b80", q("mesh", "@r12"), q("ctx", "@rdi"),
           d("groups_x", "@esi"), q("stage", "poi(@rdi+0x12118)")),
-        p(0x002FF330, "visibility_consumer_lane", "mov r14, qword ptr", q("mesh", "@r12"),
+        p(_symbol("WitnessR36C2WitnessVisibilityConsumerLane38"), "visibility_consumer_lane", "mov r14, qword ptr", q("mesh", "@r12"),
           d("lane", "@eax"), q("root", "poi(@rcx+8*@rax)"), d("ordinal", "dwo(@rsp+8)")),
-        p(0x002FF392, "visibility_mesh_callback", "call r8", q("target", "@r8"), q("arg", "@rdi")),
-        p(0x002FF437, "visibility_consumer_indirect", "call 0x8f69150", q("root", "@r14"),
+        p(_symbol("WitnessR36C2WitnessVisibilityMeshCallback39"), "visibility_mesh_callback", "call r8", q("target", "@r8"), q("arg", "@rdi")),
+        p(_symbol("WitnessR36C2WitnessVisibilityConsumerIndirect40"), "visibility_consumer_indirect", "call 0x8f69150", q("root", "@r14"),
           d("offset", "@esi"), q("ctx", "@r15"), q("stage", "poi(@r15+0x12118)")),
-        p(0x06401496, "billboard_bb32_geometry", "mov rcx, qword ptr", q("pair", "@rdx"),
+        p(_symbol("ReadBillboard32BlasGeometryChildren"), "billboard_bb32_geometry", "mov rcx, qword ptr", q("pair", "@rdx"),
           q("geometry0", "poi(@rdx+8)"), q("geometry1", "poi(@rdx+0x10)"),
-          d("quota", f"dwo({G(0x0BDB7AEC)})"), d("selector", f"dwo({G(0x0BDCA9C0)})")),
-        p(0x064019E5, "billboard_bb32_build", "call 0x1366fc0", q("geometry", "@rsi"), q("material", "poi(@rsp+0x50)")),
-        p(0x064021D0, "billboard_bb32_update", "call 0x1366fc0", q("geometry", "@rsi"), q("material", "poi(@rsp+0x50)")),
-        p(0x0837CF38, "audio_awc_lookup", "mov rax, qword ptr", q("stream", "@rbx"), q("source", "poi(@rbx+8)")),
-        p(0x0837CF49, "audio_awc_header", "mov eax, dword ptr", q("stream", "@rbx"), q("header", "@rax"),
+          d("quota", f"dwo({G(_symbol("WitnessR36C2WitnessG57"))})"), d("selector", f"dwo({G(_symbol("WitnessR36C2WitnessG58"))})")),
+        p(_symbol("BuildBillboard32RaySceneGeometry"), "billboard_bb32_build", "call 0x1366fc0", q("geometry", "@rsi"), q("material", "poi(@rsp+0x50)")),
+        p(_symbol("RtSceneHooksEntriesSite25"), "billboard_bb32_update", "call 0x1366fc0", q("geometry", "@rsi"), q("material", "poi(@rsp+0x50)")),
+        p(_symbol("WitnessR36C2WitnessAudioAwcLookup44"), "audio_awc_lookup", "mov rax, qword ptr", q("stream", "@rbx"), q("source", "poi(@rbx+8)")),
+        p(_symbol("WitnessR25WitnessGenAudioAwcHeader131"), "audio_awc_header", "mov eax, dword ptr", q("stream", "@rbx"), q("header", "@rax"),
           d("magic", "dwo(@rax)"), d("count_flags", "dwo(@rax+8)"), budget=4),
-        p(0x00B099D0, "audio_voice_factory", "push rbp", ret, d("format", "@edi"), d("channels", "@esi"), d("arg2", "@edx")),
-        p(0x00B09BFE, "audio_opus_create_result", "test eax, eax", d("rc", "@eax"), q("voice", "@rbx")),
-        p(0x00B09DFB, "audio_mp3_create_result", "test eax, eax", d("rc", "@eax"), q("voice", "@rbx")),
-        p(0x08380210, "audio_ajm_codec_dispatch", "xor eax, eax", ret, q("decoder", "@rdi"), d("selector", "@esi")),
-        p(0x0078ACBE, "audio_ajm_enqueue_result", "test eax, eax", d("rc", "@eax")),
-        p(0x00ADA59A, "audio_ajm_batch_start", "xor ecx, ecx", d("rc", "@eax")),
-        p(0x00ADAE65, "audio_ajm_batch_wait", "test eax, eax", d("rc", "@eax")),
-        p(0x0078AB28, "audio_ajm_pcm_publish", "add dword ptr", q("voice", "@rdi"), q("ring", "@rcx"),
+        p(_symbol("WitnessR36C2WitnessAudioVoiceFactory46"), "audio_voice_factory", "push rbp", ret, d("format", "@edi"), d("channels", "@esi"), d("arg2", "@edx")),
+        p(_symbol("WitnessR36C2WitnessAudioOpusCreateResult47"), "audio_opus_create_result", "test eax, eax", d("rc", "@eax"), q("voice", "@rbx")),
+        p(_symbol("WitnessR36C2WitnessAudioMp3CreateResult48"), "audio_mp3_create_result", "test eax, eax", d("rc", "@eax"), q("voice", "@rbx")),
+        p(_symbol("WitnessR25WitnessGenAudioAjmCodecDispatch134"), "audio_ajm_codec_dispatch", "xor eax, eax", ret, q("decoder", "@rdi"), d("selector", "@esi")),
+        p(_symbol("MenuWitnessAwcVoiceDecodeRefused"), "audio_ajm_enqueue_result", "test eax, eax", d("rc", "@eax")),
+        p(_symbol("WitnessR36C2WitnessAudioAjmBatchStart51"), "audio_ajm_batch_start", "xor ecx, ecx", d("rc", "@eax")),
+        p(_symbol("WitnessR36C2WitnessAudioAjmBatchWait52"), "audio_ajm_batch_wait", "test eax, eax", d("rc", "@eax")),
+        p(_symbol("WitnessR25WitnessGenAudioAjmVoicePcmPublish132"), "audio_ajm_pcm_publish", "add dword ptr", q("voice", "@rdi"), q("ring", "@rcx"),
           d("produced", "@r13d"), d("ring_fill_before", "dwo(@rcx+8)")),
     ]
 

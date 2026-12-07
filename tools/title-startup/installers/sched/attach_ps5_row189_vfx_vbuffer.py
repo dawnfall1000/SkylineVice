@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -24,45 +25,45 @@ _SYMBOLS = {
 }
 EXPORTS = tuple(_SYMBOLS.values())
 
-_CHILD_CALL = 0x025235BE
-_CHILD = 0x02523670
+_CHILD_CALL = sym("Row189VfxVbufferChildCall")
+_CHILD = sym("Row189VfxVbufferChild")
 _CHILD_CALL_STOCK = "e8ad000000"
-_RETIRE = 0x081D8739
+_RETIRE = sym("Row189VfxVbufferRetire")
 _RETIRE_STOCK = "4c8b3dc814e904"
-_RETIRE_RESUME = 0x081D87A9
-_WORD_CELL = 0x0D0B51B0
+_RETIRE_RESUME = sym("Row189VfxVbufferRetireResume")
+_WORD_CELL = sym("Row189VfxVbufferWordCell")
 
 # Exact RIP-relative view-cell readers from startup_row189_vfx_vbuffer.rs.
 _READS = (
     # CAPACITY_READERS
-    (0x002F0F98, "488b05698cd70c"),
-    (0x002F1472, "488b058f87d70c"),
-    (0x0092161E, "488b05e385740c"),
+    (sym("Row189VfxVbufferReadsAnchor6"), "488b05698cd70c"),
+    (sym("Row189VfxVbufferReadsAnchor7"), "488b058f87d70c"),
+    (sym("Row189VfxVbufferReadsAnchor8"), "488b05e385740c"),
     # BINDERS
-    (0x020784B0, "488b155117ff0a"),
-    (0x02078521, "488b15e016ff0a"),
-    (0x020814FD, "488b150487fe0a"),
-    (0x023FDEFE, "488b1503bdc60a"),
-    (0x064904D1, "488b153097bd06"),
+    (sym("Row189VfxVbufferReadsAnchor9"), "488b155117ff0a"),
+    (sym("Row189VfxVbufferReadsAnchor10"), "488b15e016ff0a"),
+    (sym("Row189VfxVbufferReadsAnchor11"), "488b150487fe0a"),
+    (sym("Row189VfxVbufferReadsAnchor12"), "488b1503bdc60a"),
+    (sym("Row189VfxVbufferReadsAnchor13"), "488b153097bd06"),
     # TRACKERS
-    (0x02F9266D, "488b0594750d0a"),
-    (0x02F93028, "488b05d96b0d0a"),
-    (0x031D8AD6, "488b052b11e909"),
-    (0x031D98FA, "488b050703e909"),
-    (0x06F6DAF2, "488b050fc10f06"),
+    (sym("Row189VfxVbufferReadsAnchor14"), "488b0594750d0a"),
+    (sym("Row189VfxVbufferReadsAnchor15"), "488b05d96b0d0a"),
+    (sym("Row189VfxVbufferReadsAnchor16"), "488b052b11e909"),
+    (sym("Row189VfxVbufferReadsAnchor17"), "488b050703e909"),
+    (sym("Row189VfxVbufferReadsAnchor18"), "488b050fc10f06"),
 )
 
 # From the stock ELF: verify the caller continuation, constructor inputs,
 # explicit view and publication, null-root diagnostic, and skipped teardown.
 _CHECKS = (
-    (0x025235B0, "554889e5c7059e66b40a00000000" + _CHILD_CALL_STOCK
+    (sym("Row189VfxVbufferChecksSite19"), "554889e5c7059e66b40a00000000" + _CHILD_CALL_STOCK
                  + "488b0546bf240c"),
     (_CHILD, "554889e54156534883ec20488b1d2669ec07488b03488945e84883ec08"
              "4531f6bf00100000be0c000000ba0100000031c941b8880000004531c9"
              "6a0041566a2de81b220b004883c420488b154865b40a48b900000000ffffffff"
              "488d75dc4889c748890e44897608e863a4e3fe4889052465b40a"
              "488b03483b45e875094883c4205b415e5dc3e80553a4060f0b"),
-    (0x0135E038, "cd41e933fbffff"),
+    (sym("NestedDisplayBuffersNestedDisplayBuffersAnchor12"), "cd41e933fbffff"),
     (_RETIRE, _RETIRE_STOCK + "66c70567caed0400004d8b77084d85f6742a41f64610047523"
               "498b46304885c0741a488b0889ca83e20783fa020f84ef9100004883e1f8"
               "4889c875e64c89ffe82c339ff9be200000004c89ffe80fc51cf84c89f731db"

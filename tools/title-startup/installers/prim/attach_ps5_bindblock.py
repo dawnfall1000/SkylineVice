@@ -14,17 +14,18 @@ if str(_SV_START) not in _SV_sys.path:
 
 
 import installers.prim.attach_ps5_reader_deferred as prior
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_bindblock_deferred",)
 WINDOWS = prior.WINDOWS
 ANCHORS = prior.ANCHORS + (
-    (0x00022EE5, '41f6c201'),
-    (0x000230E7, '4489f841d1efc1e01a4183e720'),
-    (0x00023133, 'b89fffff1f'),
-    (0x000235BC, '41f7c600000020'),
-    (0x000236A0, '4180fe060f87e9feffff'),
-    (0x000236AE, '488d0dc3bad209486304814801c8ffe0'),
+    (sym("DeferredRecordFlagBits5And6Count"), '41f6c201'),
+    (sym("BindblockAnchorsAnchor2"), '4489f841d1efc1e01a4183e720'),
+    (sym("BindblockAnchorsAnchor3"), 'b89fffff1f'),
+    (sym("BindblockAnchorsAnchor4"), '41f7c600000020'),
+    (sym("SkipOutOfRangeDeferredTypedOpcode"), '4180fe060f87e9feffff'),
+    (sym("BindblockAnchorsAnchor6"), '488d0dc3bad209486304814801c8ffe0'),
 )
 
 

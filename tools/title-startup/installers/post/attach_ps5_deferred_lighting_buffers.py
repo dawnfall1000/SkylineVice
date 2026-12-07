@@ -13,6 +13,7 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
@@ -27,31 +28,31 @@ EXPORTS = tuple(_SYMBOLS.values())
 # Root and alias consumers reached by the original render/resource selection.
 # Mask 0 supplies the dynamic two-entry bank selector from EAX.
 _USES = (
-    (0x0021F937, "488b3592953c0b", 1),
-    (0x0021FE20, "488b35b1903c0b", 2),
-    (0x00228A9F, "488b1532043c0b", 2),
-    (0x009293F0, "488d0dd9facb0a", 0),
-    (0x011FA071, "488b1558ee3e0a", 1),
-    (0x01201FF9, "488b15d06e3e0a", 1),
-    (0x036A080D, "488b05c486f407", 2),
-    (0x036A2313, "488b15be6bf407", 2),
-    (0x036ACDCE, "488b1503c1f307", 2),
-    (0x036AE496, "488b153baaf307", 2),
-    (0x036B0377, "488b05528bf307", 1),
-    (0x036B03DB, "488b05f68af307", 2),
-    (0x036B04FE, "488b15d389f307", 2),
-    (0x036BB7E2, "488b15efd6f207", 2),
-    (0x036BBF0C, "488b15c5cff207", 2),
-    (0x062CA593, "488b3536e93105", 1),
-    (0x062F6DDF, "488b0dea202f05", 1),
-    (0x062F838F, "488b053a0b2f05", 1),
-    (0x06318A30, "488b15a1042d05", 2),
-    (0x0631F8FD, "488b15d4952c05", 2),
-    (0x06336343, "488b158e2b2b05", 2),
-    (0x063C491E, "488b05bb452205", 1),
-    (0x063C4999, "488b0548452205", 2),
-    (0x063D2CEE, "488b15e3612105", 2),
-    (0x06477592, "488b153f191705", 2),
+    (sym("DeferredLightingBuffersUsesAnchor1"), "488b3592953c0b", 1),
+    (sym("DeferredLightingBuffersUsesAnchor2"), "488b35b1903c0b", 2),
+    (sym("DeferredLightingBuffersUsesAnchor3"), "488b1532043c0b", 2),
+    (sym("DeferredLightingBuffersUsesAnchor4"), "488d0dd9facb0a", 0),
+    (sym("DeferredLightingBuffersUsesAnchor5"), "488b1558ee3e0a", 1),
+    (sym("DeferredLightingBuffersUsesAnchor6"), "488b15d06e3e0a", 1),
+    (sym("DeferredLightingBuffersUsesAnchor7"), "488b05c486f407", 2),
+    (sym("DeferredLightingBuffersUsesAnchor8"), "488b15be6bf407", 2),
+    (sym("DeferredLightingBuffersUsesAnchor9"), "488b1503c1f307", 2),
+    (sym("DeferredLightingBuffersUsesAnchor10"), "488b153baaf307", 2),
+    (sym("DeferredLightingBuffersUsesAnchor11"), "488b05528bf307", 1),
+    (sym("DeferredLightingBuffersUsesAnchor12"), "488b05f68af307", 2),
+    (sym("DeferredLightingBuffersUsesAnchor13"), "488b15d389f307", 2),
+    (sym("DeferredLightingBuffersUsesAnchor14"), "488b15efd6f207", 2),
+    (sym("DeferredLightingBuffersUsesAnchor15"), "488b15c5cff207", 2),
+    (sym("DeferredLightingBuffersUsesAnchor16"), "488b3536e93105", 1),
+    (sym("ReadDeferredLightingFrameRangeRoot0"), "488b0dea202f05", 1),
+    (sym("DeferredLightingBuffersUsesAnchor18"), "488b053a0b2f05", 1),
+    (sym("DeferredLightingBuffersUsesAnchor19"), "488b15a1042d05", 2),
+    (sym("DeferredLightingBuffersUsesAnchor20"), "488b15d4952c05", 2),
+    (sym("DeferredLightingBuffersUsesAnchor21"), "488b158e2b2b05", 2),
+    (sym("DeferredLightingBuffersUsesAnchor22"), "488b05bb452205", 1),
+    (sym("DeferredLightingBuffersUsesAnchor23"), "488b0548452205", 2),
+    (sym("DeferredLightingBuffersUsesAnchor24"), "488b15e3612105", 2),
+    (sym("DeferredLightingBuffersUsesAnchor25"), "488b153f191705", 2),
 )
 
 
@@ -80,8 +81,8 @@ def install_deferred_lighting_buffers(scene_code, scene_code_rva, export_iat_rva
 
     # Preserve the title declaration publication at 02522972, then replace
     # only the two backing and view pairs. The original source is null.
-    install(0x02522979, "4883ec0831c9", "prepare", "488b7508",
-            replay=(), rejoin=0x02522A47)
+    install(sym("DeferredLightingBuffersDeferredLightingBuffersAnchor26"), "4883ec0831c9", "prepare", "488b7508",
+            replay=(), rejoin=sym("DeferredLightingBuffersDeferredLightingBuffersSite28"))
 
     for site, stock, mask in _USES:
         args = b"\xbe" + struct.pack("<I", site) + b"\xba" + struct.pack("<I", mask)
@@ -91,4 +92,4 @@ def install_deferred_lighting_buffers(scene_code, scene_code_rva, export_iat_rva
 
     # Shared shutdown begins with the explicit view at B5E8EE0. Keep the
     # stock releases and clears for any original owner.
-    install(0x064DCE14, "4c8b35c5c01005", "retire")
+    install(sym("DeferredLightingBuffersDeferredLightingBuffersAnchor27"), "4c8b35c5c01005", "retire")

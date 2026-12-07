@@ -1,7 +1,7 @@
 """r39-f1: write an extract_inventory.py inventory for every deferred_tiled pass of the local FXDB.
 
-  py -3.12 -I tools/census/r39_f1_deferred_tiled_inventory.py G:/GTAVIPS5/shaders.rpf <out.tsv>
-  py -3.12 -I -B tools/shader/extract_inventory.py G:/GTAVIPS5/shaders.rpf --inventory <out.tsv> --out <dir>/in
+  py -3.12 -I tools/census/r39_f1_deferred_tiled_inventory.py $SKYLINEVICE_DUMP/shaders.rpf <out.tsv>
+  py -3.12 -I -B tools/shader/extract_inventory.py $SKYLINEVICE_DUMP/shaders.rpf --inventory <out.tsv> --out <dir>/in
   lower_all --manifest <dir>/in/manifest.tsv --out <dir> --report <dir>/lower-report.tsv   (sv-shader, --features fxdb)
 Emits names and fingerprints only, no shader bytes.
 """

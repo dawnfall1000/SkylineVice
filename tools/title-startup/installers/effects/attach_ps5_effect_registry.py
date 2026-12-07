@@ -35,18 +35,19 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_effect_registry_lookup",)
 
-SITE = (0x039491DA, "4989fe" "488d8dd0feffff")  # mov r14,rdi ; lea rcx,[rbp-130h]
-UNWIND = 0x03949243  # stock epilogue after the load-on-miss store (RAX = effect)
+SITE = (sym("EffectRegistrySiteAnchor2"), "4989fe" "488d8dd0feffff")  # mov r14,rdi ; lea rcx,[rbp-130h]
+UNWIND = sym("EffectRegistryUnwind")  # stock epilogue after the load-on-miss store (RAX = effect)
 
 # Whole-instruction context proving the branch this site belongs to.
 ANCHORS = (
-    (0x039491D1, "803d588eaa0a01" "752c"),  # cmp [RetailFxdbCompletionReady],1 ; jnz 03949206
-    (0x039491E4, "488d05ac133106"),         # lea rax,[aYouMustRegiste]
-    (0x03948FC0, None),                      # entry may already be a JMP (row180_next); not checked
+    (sym("EffectRegistryAnchorsAnchor3"), "803d588eaa0a01" "752c"),  # cmp [RetailFxdbCompletionReady],1 ; jnz 03949206
+    (sym("EffectRegistryAnchorsAnchor4"), "488d05ac133106"),         # lea rax,[aYouMustRegiste]
+    (sym("RequireRetailRegisteredShaderEffect"), None),                      # entry may already be a JMP (row180_next); not checked
 )
 CHECKED = tuple(a for a in ANCHORS if a[1] is not None)
 

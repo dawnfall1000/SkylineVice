@@ -200,7 +200,7 @@ pub(crate) unsafe fn complete_regular_transient_handoff(image: *const u8) -> any
             .first_frame
             .as_mut()
             .context("missing regular frame owner")?;
-        let timing = unsafe { image.add(0x0e6c_70a8).cast::<usize>().read_unaligned() };
+        let timing = unsafe { image.add((sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000)).cast::<usize>().read_unaligned() };
         ensure!(
             timing == frame.timing_owner.get(),
             "transient handoff timing owner changed"

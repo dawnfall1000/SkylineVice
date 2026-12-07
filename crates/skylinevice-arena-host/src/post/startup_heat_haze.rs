@@ -203,7 +203,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_startup_heat_haze(
         let read = |rva| unsafe { image.add(rva).cast::<u16>().read_unaligned() };
         let color = read(0x0e77_93f0);
         let depth = read(0x0a92_ccd8);
-        let raster = unsafe { image.add(0x0a92_ccd4).read() };
+        let raster = unsafe { image.add((sv_core::sym!("HeatHazeSkylinevicePublishStartupHeatHazeImageOperand1") + 0x10000)).read() };
         let read_format = |offset| -> Result<u8> {
             let slot = PMT_RECEIVER + offset;
             let header = unsafe { image.add(slot).cast::<*const u8>().read_unaligned() };

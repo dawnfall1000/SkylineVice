@@ -87,10 +87,12 @@ pub const RASTER: Interner = Interner {
 };
 
 /// `SamplerDescriptorCpuTable`: pointer to the 0x800-byte console S# table.
-pub const SAMPLER_TABLE_CELL: usize = 0x0E3B_ECD0;
+pub static SAMPLER_TABLE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("SamplerDescriptorCpuTable"));
 /// AGC global resource table, allocated only by `InitializeAgcDeviceState`
 /// (`0851A1C5`) alongside [`SAMPLER_TABLE_CELL`].
-pub const AGC_GLOBAL_TABLE_CELL: usize = 0x0E3B_F128;
+pub static AGC_GLOBAL_TABLE_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Row180GpuScratchGlobalTableCell"));
 
 /// Unqueued diagnostic sink for lines emitted right before a likely fault.
 /// The process stderr relay registers its direct writer here; without it
@@ -106,7 +108,8 @@ fn direct_log(line: &str) {
 /// 16-byte descriptors in the stock table (0x800 bytes).
 pub const SAMPLER_SLOTS: u32 = 0x80;
 /// Title constant pool read by the packer at `0394D453` (`flags >> 7` index).
-pub const REDUCTION_TABLE: usize = 0x09AB_D970;
+pub static REDUCTION_TABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("StateRegistryTablesAnchor20"));
 
 const KIND_COLOR: u32 = 0;
 const KIND_DEPTH: u32 = 1;
@@ -868,7 +871,7 @@ unsafe fn read_guest<const N: usize>(image: usize, va: usize) -> [u8; N] {
 /// # Safety
 /// As [`read_guest`]; `image` must be the title image.
 unsafe fn guest_reduction(image: usize) -> impl Fn(usize) -> u32 {
-    move |idx| u32::from_le_bytes(unsafe { read_guest::<4>(image, REDUCTION_TABLE + 4 * idx) })
+    move |idx| u32::from_le_bytes(unsafe { read_guest::<4>(image, (*REDUCTION_TABLE) + 4 * idx) })
 }
 
 /// The published record pointer of a live ID; free IDs have zero references.
@@ -1204,7 +1207,7 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
         }
         let key = unsafe { key.cast::<SamplerKey>().read_unaligned() };
         let table =
-            u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), SAMPLER_TABLE_CELL) });
+            u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), (*SAMPLER_TABLE_CELL)) });
         let spec = SamplerSpec::from_key(&key, &unsafe { guest_reduction(image.addr()) })
             .map_err(|e| format!("{e:#}"));
         // Both the S# table and the AGC global resource table (`0E3BF128`) are
@@ -1214,7 +1217,7 @@ pub unsafe extern "sysv64" fn skylinevice_state_registry_pack_sampler(
         // readers are inside `0851A1C5` (`0851A4DC`) or the phase-6 teardown
         // (`0853217A`/`085321C4`), and slot consumers use `sampler_is_native`.
         let global =
-            u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), AGC_GLOBAL_TABLE_CELL) });
+            u64::from_le_bytes(unsafe { read_guest::<8>(image.addr(), (*AGC_GLOBAL_TABLE_CELL)) });
         let decision = with_registry(image.addr(), |r| {
             if !r.sampler_owner && table == 0 && global == 0 {
                 r.sampler_owner = true;

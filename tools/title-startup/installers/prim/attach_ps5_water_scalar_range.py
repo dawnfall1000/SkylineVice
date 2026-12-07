@@ -1,12 +1,13 @@
 """Scalar user-data producer cuts for the two verified ShallowWaterSim callers."""
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_water_scalar_range",)
-WRITER = 0x00920E20
+WRITER = sym("WaterScalarRangeWriter")
 CALLS = {
-    0x06157821: "e8fa957cfa",  # v27, rsi = rbp-0x3c, 1 dword at offset 0
-    0x02498FF1: "e82a7e48fe",  # v39, rsi = rbp-0x2110, 2 dwords at offset 0
+    sym("WaterScalarRangeCallsSite2"): "e8fa957cfa",  # v27, rsi = rbp-0x3c, 1 dword at offset 0
+    sym("WaterScalarRangeCallsSite3"): "e82a7e48fe",  # v39, rsi = rbp-0x2110, 2 dwords at offset 0
 }
 
 

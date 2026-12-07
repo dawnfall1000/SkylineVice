@@ -17,69 +17,70 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 import struct
 
 from installers.sched.attach_ps5_row188_189 import _Thunk
 
 _BASE = 0x10000
-_OWNER = 0x0E63EFC8
-_MAPPED = 0x0E63EFD0
-_LANE_BYTES = 0x280000
-_FACTORY = (0x025CEE5D, "e8fe0c9700")
-_RETIRE = (0x064DE81D, "498b3e4885ff")
+_OWNER = sym("Row180PostDepthMode7Owner")
+_MAPPED = sym("Row180PostDepthMode7Mapped")
+_LANE_BYTES = sym("Row180PostDepthMode7LaneBytes")
+_FACTORY = (sym("Row180PostDepthMode7FactoryAnchor4"), "e8fe0c9700")
+_RETIRE = (sym("Row180PostDepthMode7RetireAnchor5"), "498b3e4885ff")
 _MAPS = (
-    (0x06221529, "e8d2d011fb", 0x0622154F),
-    (0x06AAD1B8, "e8431489fa", 0x06AAD1DE),
+    (sym("Row180PostDepthMode7MapsAnchor7"), "e8d2d011fb", sym("Row180PostDepthMode7MapsSite8")),
+    (sym("Row180PostDepthMode7MapsAnchor9"), "e8431489fa", sym("Row180PostDepthMode7MapsSite10")),
 )
 _CLOSES = (
-    (0x06221415, "e8e6eb5102"),
-    (0x08B7F936, "e8c506bcff"),
+    (sym("Row180PostDepthMode7ClosesAnchor11"), "e8e6eb5102"),
+    (sym("Row180PostDepthMode7ClosesAnchor12"), "e8c506bcff"),
 )
-_RANGE = (0x08B48B25, "488b15a464af05478b44810c")
+_RANGE = (sym("Row180PostDepthMode7RangeAnchor6"), "488b15a464af05478b44810c")
 # Guard at owner ingress where it flows to unresolved guest bind/record work.
 # Pure CPU selector paths 01353AEE and 08B48C25 remain untouched.
 _INGRESS = (
-    (0x013532AA, "4c8b3517bd2e0d"),
-    (0x0135370A, "4c8b35b7b82e0d"),
-    (0x01353E5B, "4c8b3566b12e0d"),
-    (0x063F457B, "4c8b3546aa2408"),
-    (0x06405BE6, "4c8b35db932308"),
+    (sym("Row180PostDepthMode7IngressAnchor13"), "4c8b3517bd2e0d"),
+    (sym("Row180PostDepthMode7IngressAnchor14"), "4c8b35b7b82e0d"),
+    (sym("Row180PostDepthMode7IngressAnchor15"), "4c8b3566b12e0d"),
+    (sym("Row180PostDepthMode7IngressAnchor16"), "4c8b3546aa2408"),
+    (sym("Row180PostDepthMode7IngressAnchor17"), "4c8b35db932308"),
 )
 # Cut before loading the indexed child, after the stock CPU selector. Modes
 # 0/1 reach the same loads via different selector arms. The first two windows
 # include a second owner load, which is expressly relocated on stock replay.
 _CHILDREN = (
-    (0x00050F73, "498b04d64c8b2d4ae05e0e", "4c89f6", 7),  # r14
-    (0x000523FF, "498b44c5004c8b6828", "4c89ee", None),    # r13, previous
-    (0x0032FA5D, "488b04d04c8b7028", "4889c6", None),      # rax
-    (0x003E8D87, "498b44d5004c8b153562250e", "4c89ee", 8),  # r13
-    (0x003E8EF6, "498b04c24c8b7028", "4c89d6", None),      # r10, previous
-    (0x02604691, "498b04d74c8b6828", "4c89fe", None),      # r15
-    (0x0628A9B2, "488b04d3488b4028", "4889de", None),      # rbx
+    (sym("Row180PostDepthMode7ChildrenAnchor18"), "498b04d64c8b2d4ae05e0e", "4c89f6", 7),  # r14
+    (sym("Row180PostDepthMode7ChildrenAnchor19"), "498b44c5004c8b6828", "4c89ee", None),    # r13, previous
+    (sym("Row180PostDepthMode7ChildrenAnchor20"), "488b04d04c8b7028", "4889c6", None),      # rax
+    (sym("Row180PostDepthMode7ChildrenAnchor21"), "498b44d5004c8b153562250e", "4c89ee", 8),  # r13
+    (sym("Row180PostDepthMode7ChildrenAnchor22"), "498b04c24c8b7028", "4c89d6", None),      # r10, previous
+    (sym("Row180PostDepthMode7ChildrenAnchor23"), "498b04d74c8b6828", "4c89fe", None),      # r15
+    (sym("Row180PostDepthMode7ChildrenAnchor24"), "488b04d3488b4028", "4889de", None),      # rbx
 )
 _CACHE = (
-    (0x00939D46, "488b0d83955c0b"),
-    (0x029C3DD0, "488b05f9f45309"),
-    (0x06453E05, "488b05c4f4aa05"),
+    (sym("Row180PostDepthMode7CacheAnchor25"), "488b0d83955c0b"),
+    (sym("Row180PostDepthMode7CacheAnchor26"), "488b05f9f45309"),
+    (sym("Row180PostDepthMode7CacheAnchor27"), "488b05c4f4aa05"),
 )
 _ANCHORS = (
-    (0x025CED87, "554889e5"),
-    (0x025CF020, "554889e5"),
-    (0x025CF03A, "e811fdffff488d3d5aff060c"),
-    (0x064D3D98, "e883b20ffce85e074cfc"),
-    (0x025CEE62, "4883c42084c0752a"),
-    (0x025CEE94, "48891d2d01070cc6056a01070c02"),
-    (0x0622152E, "84c0746a488b030fb7480c81e1ff0f00000faf4808890d93da4108890d89da4108eb4b"),
-    (0x0622159C, "800d9d4a450801"),
-    (0x06AAD1BD, "84c0741d488b030fb7480c81e1ff0f00000faf4808890d041eb907890dfa1db90780255b8ebc07fe"),
-    (0x0622140A, "48c705bbdb410800000000"),
-    (0x08B7F92B, "48c7059af6ab0500000000"),
-    (0x08B48B22, "4489d6"),
-    (0x08B48B31, "c1e6044801d64885d2480f44f24529d0"),
-    (0x08B48B70, "e88b69e5ff"),
-    (0x064DE806, "4c8b35bb071608"),
-    (0x064DE85D, "4c89f7e85b350602be400000004c89f7e82e64ecf9"),
-    (0x064DE882, "48c7053b07160800000000"),
+    (sym("Row180PostDepthMode7AnchorsAnchor28"), "554889e5"),
+    (sym("Row180PostDepthMode7AnchorsAnchor29"), "554889e5"),
+    (sym("Row180PostDepthMode7AnchorsAnchor30"), "e811fdffff488d3d5aff060c"),
+    (sym("Row180PostDepthMode7AnchorsAnchor31"), "e883b20ffce85e074cfc"),
+    (sym("Row180PostDepthMode7AnchorsAnchor32"), "4883c42084c0752a"),
+    (sym("Row180PostDepthMode7AnchorsAnchor33"), "48891d2d01070cc6056a01070c02"),
+    (sym("Row180PostDepthMode7AnchorsAnchor34"), "84c0746a488b030fb7480c81e1ff0f00000faf4808890d93da4108890d89da4108eb4b"),
+    (sym("Row180PostDepthMode7AnchorsAnchor35"), "800d9d4a450801"),
+    (sym("Row180PostDepthMode7AnchorsAnchor36"), "84c0741d488b030fb7480c81e1ff0f00000faf4808890d041eb907890dfa1db90780255b8ebc07fe"),
+    (sym("Row180PostDepthMode7AnchorsAnchor37"), "48c705bbdb410800000000"),
+    (sym("Row180PostDepthMode7AnchorsAnchor38"), "48c7059af6ab0500000000"),
+    (sym("Row180PostDepthMode7AnchorsAnchor39"), "4489d6"),
+    (sym("Row180PostDepthMode7AnchorsAnchor40"), "c1e6044801d64885d2480f44f24529d0"),
+    (sym("Row180PostDepthMode7AnchorsAnchor41"), "e88b69e5ff"),
+    (sym("Row180PostDepthMode7AnchorsAnchor42"), "4c8b35bb071608"),
+    (sym("Row180PostDepthMode7AnchorsAnchor43"), "4c89f7e85b350602be400000004c89f7e82e64ecf9"),
+    (sym("Row180PostDepthMode7AnchorsAnchor44"), "48c7053b07160800000000"),
 )
 # SysV, status codes 0 stock / 1 admitted / 2 guard. Prepare and map also
 # return 3 for native false; owner returns 3 for the null-allocation shell.
@@ -127,7 +128,7 @@ def _frame(t):
     # PE32+ directory, TLS vector from TEB+0x58, guest FS base = block+0x1340.
     # Only the confirmed zero callback mode is supported. Never skip a nonzero
     # original 0133EC84 callback and then claim a successful mapping.
-    t.rel("48833d", 0x0A3E9C98 + _BASE - 1)
+    t.rel("48833d", sym("ArenaAttachGlobal934") + _BASE - 1)
     t.emit("00")
     t.rel("0f85", "reject")
     t.image()
@@ -139,12 +140,12 @@ def _frame(t):
     t.rel("0f84", "reject")
     t.emit("f6805012000006")             # native block + 0x1340 - 0xf0
     t.rel("0f84", "main_frame")
-    t.rel("488b05", 0x0E7C53C8 + _BASE)
+    t.rel("488b05", sym("g_retailApplicationRootSerialPointer") + _BASE)
     t.emit("4885c0")
     t.rel("0f84", "reject")
     t.rel("e9", "read_frame")
     t.at("main_frame")
-    t.rel("488d05", 0x0E7C53BC + _BASE)
+    t.rel("488d05", sym("Row180PostDepthMode7FrameGlobal46") + _BASE)
     t.at("read_frame")
     t.emit("448b00")                     # r8d = exact TLS-selected frame
 
@@ -172,7 +173,7 @@ def install_row180_post_depth_mode7(scene_code, scene_code_rva, export_iat_rva,
 
     def prepare(t):
         t.emit("488b4d08")                # actual [rbp+8], not a baked return word
-        t.rel("488d05", 0x025CF03F + _BASE)
+        t.rel("488d05", sym("Row180PostDepthMode7PrepareSite48") + _BASE)
         t.emit("4839c1")
         t.rel("0f85", "stock")
         t.emit("488b45004c8b5008")         # saved parent rbp -> original row return

@@ -42,7 +42,8 @@ pub(crate) const INTERN_ENTRY: u32 = 0x0851_4dc0;
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
 const STOP: u32 = 2;
-const COMBO_VTABLE_ELF: usize = 0x0a29_5f20;
+static COMBO_VTABLE_ELF: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("PrimKeyedextraComboVtableElf"));
 
 /// Return words of the admitted `03868860` calls (sorted): `02750F2B/FFC` (trail-map group,
 /// r25 c4) and the `0649AA30` calls. Of the c26 bank (`03868845` tail jump) only the LUT
@@ -121,7 +122,7 @@ unsafe fn read_combination(image: usize, record: usize, caller: u32) -> Option<S
     unsafe {
         // 08515646 increments dword +0x70. The high dword at +0x74
         // is the stage mask (see 08515220), not part of the refcount.
-        if get::<usize>(record, 0) != image + PE + COMBO_VTABLE_ELF || get::<u32>(record, 112) == 0 {
+        if get::<usize>(record, 0) != image + PE + (*COMBO_VTABLE_ELF) || get::<u32>(record, 112) == 0 {
             return None;
         }
         let mut stages = [0usize; 5];
@@ -335,7 +336,7 @@ mod tests {
 
     fn record(image: usize, mem: &mut [u64; 0x40], hash: u64) -> usize {
         mem.fill(0);
-        mem[0] = (image + PE + COMBO_VTABLE_ELF) as u64;
+        mem[0] = (image + PE + (*COMBO_VTABLE_ELF)) as u64;
         mem[1] = 0x1111;
         mem[5] = 0x5555;
         mem[12] = 0x6666; // +96 state

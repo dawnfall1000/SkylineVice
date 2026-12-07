@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 const TAA2_NAME: usize = 0x09c7_440c;
 const TAA2U_NAME: usize = 0x09c7_3652;
-const TAA2_VTABLE: usize = 0x0a35_c4e0;
+static TAA2_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("Taa2Taa2Vtable"));
 const STOCK_EFFECT: usize = 0x1d8;
 const SELECTOR: usize = 0x1e0;
 const TECHNIQUE: u32 = 0x6881_11f6;
@@ -194,7 +195,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa2(
         ensure!(
             name == image.addr() + variant.name_rva()
                 && unsafe { receiver.cast::<usize>().read_unaligned() }
-                    == image.addr() + TAA2_VTABLE,
+                    == image.addr() + (*TAA2_VTABLE),
             "unexpected TAA2 receiver or stock effect selection"
         );
         let mode = u32::from(word(0x9c) == 2);

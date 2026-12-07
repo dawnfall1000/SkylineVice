@@ -449,8 +449,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_distant_horizon_recipes(image:
         // These are scalar engine selector/semantic values. Legacy raster and
         // graphics handles stay cold until those draw paths are lowered.
         unsafe {
-            image.add(0x0a92_23b7).write(draw);
-            image.add(0x0a92_23b8).write(cull);
+            image.add((sv_core::sym!("LodLightsConfigsSkylinevicePrepareDistantHorizonRecipesImageOperand1") + 0x10000)).write(draw);
+            image.add((sv_core::sym!("LodLightsConfigsSkylinevicePrepareDistantHorizonRecipesImageOperand2") + 0x10000)).write(cull);
             for (index, id) in semantics.into_iter().enumerate() {
                 image
                     .add(0x0b43_34e0 + index * 2)

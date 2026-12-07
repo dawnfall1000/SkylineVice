@@ -8,7 +8,9 @@ OWNERS = {'a1', 'a3', 'a4', 'a8', 'a10', 'n5'}
 TOKEN = re.compile(r'[A-Za-z][A-Za-z0-9_]*\Z')
 EXPR = re.compile(r'[A-Za-z0-9@+*/%<>=!&| (),-]+\Z')
 # Only the six startup-group callback/DEC receipts need the full counted budget.
-A3_COUNTED = {'000E81AC', '000E9507', '000E8AA3', '000E94D8', '000EAA41', '000EB399'}
+A3_COUNTED_TAGS = {'sched_inline_callback_ret', 'sched_counted_inline_primary',
+                   'sched_counted_inline_local', 'sched_counted_inline_credit',
+                   'sched_counted_inline_queued', 'sched_counted_inline_secondary'}
 
 
 def require(ok, message):
@@ -16,16 +18,19 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def expression(value):
+def expression(value, resolve):
     # Owner-reviewed MASM expressions, with no command separators, control
     # commands, strings, or pseudo-register state (the emitter owns counters).
-    require(isinstance(value, str) and EXPR.fullmatch(value), f'invalid MASM expression: {value!r}')
+    require(isinstance(value, str), f'invalid MASM expression: {value!r}')
+    value = re.sub(r'@svsym\(([A-Za-z_][A-Za-z_0-9.:+@$?<>-]*)\)',
+                   lambda m: f'{resolve(m[1]) + 0x10000:#x}', value)
+    require(EXPR.fullmatch(value) and '@svsym' not in value, f'invalid MASM expression: {value!r}')
     return value
 
 
-def read_fragments(paths, base):
+def read_fragments(paths, base, resolve):
     """Return extra W records and a provenance ledger; refuse unknown collisions."""
-    known = {(w.pkg, f'{w.site:08X}', w.tag): w for w in base}
+    known = {(w.pkg, w.site, w.tag): w for w in base}
     owners, additions, ledger = set(), [], []
     for path in paths:
         try:
@@ -43,31 +48,31 @@ def read_fragments(paths, base):
                 why = row['note']
                 require(isinstance(why, str) and why.strip(), 'read requires a note')
                 if mode == 'reuse':
-                    key = (row['pkg'], row['site'], row['tag'])
+                    key = (row['pkg'], resolve(row['site']), row['tag'])
                     require(set(row) == {'mode', 'pkg', 'site', 'tag', 'fields', 'note'}, 'unexpected reuse fields')
                     require(key in known, f'unknown baseline read {key}')
                     fields = row['fields']
                     require(isinstance(fields, list) and fields and
                             set(fields) <= {n for n, _, _ in known[key].fields}, f'missing reuse fields at {key}')
-                    label = '/'.join(key)
+                    label = f'{key[0]}/{key[1]:08X}/{key[2]}'
                 elif mode == 'probe':
                     require(set(row) <= {'mode', 'site', 'tag', 'expect', 'fields', 'budget', 'condition', 'note'},
                             'unexpected probe fields')
-                    site, tag = row['site'], row['tag']
-                    require(re.fullmatch(r'[0-9A-F]{8}', site) and TOKEN.fullmatch(tag), 'invalid ELF VA or tag')
+                    site, tag = resolve(row['site']), row['tag']
+                    require(TOKEN.fullmatch(tag), 'invalid tag')
                     require(isinstance(row['expect'], str) and row['expect'].strip(), 'missing stock instruction')
                     budget = row.get('budget', 1)
-                    ceiling = 255 if owner == 'a3' and site in A3_COUNTED and row.get('condition') else 32
+                    ceiling = 255 if owner == 'a3' and tag in A3_COUNTED_TAGS and row.get('condition') else 32
                     require(type(budget) is int and 1 <= budget <= ceiling, f'budget must be 1..{ceiling}')
                     fields = []
                     for field in row['fields']:
                         name, expr, fmt = field
                         require(TOKEN.fullmatch(name) and fmt in ('p', 'x'), f'invalid field {field!r}')
-                        fields.append((name, expression(expr), fmt))
+                        fields.append((name, expression(expr, resolve), fmt))
                     require(len({f[0] for f in fields}) == len(fields), 'duplicate output field')
-                    label = f'{owner}/{site}/{tag}'
-                    condition = expression(row['condition']) if 'condition' in row else None
-                    additions.append(W(owner, int(site, 16), tag, fields=fields, budget=budget, cond=condition,
+                    label = f'{owner}/{site:08X}/{tag}'
+                    condition = expression(row['condition'], resolve) if 'condition' in row else None
+                    additions.append(W(owner, site, tag, fields=fields, budget=budget, cond=condition,
                                        expect=row['expect'], note=why))
                 elif mode in ('native', 'no-extra'):
                     require(set(row) == {'mode', 'receipt', 'note'}, 'unexpected disposition fields')

@@ -13,10 +13,11 @@ if str(_SV_START) not in _SV_sys.path:
     _SV_sys.path.insert(0, str(_SV_START))
 
 
+from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORTS = (b"skylinevice_lane_ticket_enter",)
-WINDOW = (0x0158DA20, "554889e54157")
+WINDOW = (sym("CmdRecordersWindowsAnchor3"), "554889e54157")
 
 
 def emit_entry(base, iat):
