@@ -50,6 +50,37 @@ pub fn physical_staging(address: usize, bytes: usize) -> Option<PhysicalStaging>
         })
 }
 
+impl PhysicalStaging {
+    /// Copy from the exact published allocation generation. The codec's
+    /// completion callback must have joined every writer before entering, and
+    /// must keep the ring slot from reuse until this callback returns.
+    ///
+    /// # Safety
+    /// The caller proves the registered decoder has finished writing this
+    /// entire span and cannot start writing it again during `read`.
+    pub unsafe fn with_completed_bytes<T>(self, read: impl FnOnce(&[u8]) -> T) -> Result<T> {
+        let pin = {
+            let mut leases = LEASES.lock().map_err(|_| anyhow::anyhow!("scratch lease registry poisoned"))?;
+            let lease = leases.live.get_mut(&self.address).context("decoded plane reservation retired")?;
+            ensure!(lease.region == RESOURCE_CLASS && !lease.exchanging && !lease.read_pinned
+                && lease.segment.address == self.address && lease.segment.stream_id == self.stream_id
+                && lease.logical_bytes == self.bytes as u64 && lease.reservation == self.reservation
+                && lease.reservation.access == Access::Cpu, "decoded plane scratch generation changed");
+            let mut memory = STREAMING_MEMORY.lock().map_err(|_| anyhow::anyhow!("scratch memory poisoned"))?;
+            let backing = memory.owner_mut().context("missing scratch memory owner")?
+                .cpu_bytes(self.reservation.id).map_err(|e| anyhow::anyhow!("decoded plane CPU mapping: {e:?}"))?;
+            ensure!(backing.as_ptr().addr() == self.address && backing.len() >= self.bytes,
+                "decoded plane CPU mapping changed");
+            let destination = NonNull::new(backing.as_ptr().cast_mut()).context("null decoded plane mapping")?;
+            lease.read_pinned = true;
+            ScratchReadLease { base: self.address, reservation: self.reservation, destination, bytes: self.bytes }
+        };
+        let result = read(unsafe { std::slice::from_raw_parts(pin.destination.as_ptr(), pin.bytes) });
+        drop(pin);
+        Ok(result)
+    }
+}
+
 const NODE_MAP: usize = 8;
 const MAP_BYTES: usize = 0x10 + 0x18;
 

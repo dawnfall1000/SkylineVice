@@ -39,6 +39,10 @@ pub(crate) struct RegularUiState {
 }
 
 impl RegularUiState {
+    pub(crate) fn accepts_movie_draw(&self, key: FrameGeneration) -> bool {
+        self.frame == key && !self.restored && self.output.is_some()
+    }
+
     pub(super) fn take_primary_write(&mut self) -> Option<RegularPrimaryWrite> {
         self.primary_write.take()
     }

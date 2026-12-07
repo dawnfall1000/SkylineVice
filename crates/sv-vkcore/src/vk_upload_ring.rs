@@ -172,6 +172,27 @@ impl Drop for Slice {
 pub struct WriteLease(Slice);
 pub struct FilledLease(Slice);
 
+impl FilledLease {
+    /// Expose a filled slice to a same-device graphics recording. The caller
+    /// owns image transitions and must retain this lease until submission
+    /// completes (the upload queue's own timeline does not cover this use).
+    pub fn flush_for_recording(&self, device: &Device) -> Result<(vk::Buffer, u64)> {
+        let slice = &self.0;
+        let map = &slice.map;
+        if device.handle() != map.device.handle() {
+            return Err(UploadError::Invalid("foreign upload slice device"));
+        }
+        if !map.coherent {
+            // Every lease occupies disjoint whole noncoherent atoms.
+            unsafe {
+                device.flush_mapped_memory_ranges(&[vk::MappedMemoryRange::default()
+                    .memory(map.memory).offset(slice.start).size(slice.length)])?;
+            }
+        }
+        Ok((map.buffer, slice.start))
+    }
+}
+
 impl fmt::Debug for WriteLease {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.debug_struct("WriteLease")
