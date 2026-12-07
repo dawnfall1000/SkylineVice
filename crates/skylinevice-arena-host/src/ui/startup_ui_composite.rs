@@ -51,18 +51,40 @@ use crate::startup_ui_draw::ui_rectangles;
 
 const SHIFT: usize = 0x1_0000;
 // Guest globals, ELF VA (PE RVA = VA + SHIFT).
-const FADE_VALUE: usize = 0x0AF0_AD7C; // f32, fade alpha in [0,1]
-const FADE_RGB: usize = 0x0AF0_AD78; // u32, low 24 bits R | G << 8 | B << 16
-const FADE_STATE: usize = 0x0AF0_AD80; // high word = blend id (byte 1 is the caller's gate)
+fn fade_value() -> usize {
+    sv_core::sym!("UiCompositeFadeValue")
+} // f32, fade alpha in [0,1]
+fn fade_rgb() -> usize {
+    sv_core::sym!("UiCompositeFadeRgb")
+} // u32, low 24 bits R | G << 8 | B << 16
+fn fade_state() -> usize {
+    sv_core::sym!("UiCompositeFadeState")
+} // high word = blend id (byte 1 is the caller's gate)
 const FADE_INIT_BLEND_ID: u16 = 0x01FF; // initializer 035990CB, not a registered id
-const HDR_OUTPUT: usize = 0x0E7B_BBB4;
-const SECONDARY_OUTPUT: usize = 0x0E7B_BAAC;
-const SELECTED_OUTPUT_INDEX: usize = 0x0E7B_B968;
-const ALTERNATE_OUTPUT_ARRAY: usize = 0x0E7B_BB68;
-const SCENE_COLOR_VALID: usize = 0x0BF1_A5B8; // byte
-const SCENE_COLOR: usize = 0x0BF1_A5C0; // qword, engine target object
-const TRANSIENT_FLAG: usize = 0x0E7B_BBB3;
-const TRANSIENT_MODE: usize = 0x0E38_4158;
+fn hdr_output() -> usize {
+    sv_core::sym!("UiCompositeHdrOutput")
+}
+fn secondary_output() -> usize {
+    sv_core::sym!("RendererConfiguredSecondaryOutputEnable")
+}
+fn selected_output_index() -> usize {
+    sv_core::sym!("OutputAdvancePresentedFrameImageOperand6")
+}
+fn alternate_output_array() -> usize {
+    sv_core::sym!("RendererAlternateOutputTargetArray")
+}
+fn scene_color_valid() -> usize {
+    sv_core::sym!("ArenaAttachGlobal1232")
+} // byte
+fn scene_color() -> usize {
+    sv_core::sym!("OutputMode1SceneColorTargetImageOperand24")
+} // qword, engine target object
+fn transient_flag() -> usize {
+    sv_core::sym!("UiCompositeTransientFlag")
+}
+fn transient_mode() -> usize {
+    sv_core::sym!("RetailTransientRendererMode")
+}
 
 /// Operations of the single export. The thunk supplies the exact stock site;
 /// `p0..p3` are documented per operation.
@@ -296,12 +318,20 @@ unsafe fn dispatch(image: *const u8, operation: u32, p: [usize; 4]) -> Result<u3
 // Verified absent-context frontiers of the ordered post pass.
 // ---------------------------------------------------------------------------
 
-const QR_RECORDS: usize = 0x0BF0_1080; // two records of 1966 u16 words, selected by QR_SELECTOR
+fn qr_records() -> usize {
+    sv_core::sym!("QrResourcesRequestsRva")
+} // two records of 1966 u16 words, selected by QR_SELECTOR
 const QR_RECORD_BYTES: usize = 1966 * 2;
-const QR_SELECTOR: usize = 0x0BF0_2F8C; // u32, 0/1; 0647F440 reads record 1 - selector
-const POST_BANK: usize = 0x0CD4_E270;
+fn qr_selector() -> usize {
+    sv_core::sym!("QrResourcesRequestSelectorRva")
+} // u32, 0/1; 0647F440 reads record 1 - selector
+fn post_bank() -> usize {
+    sv_core::sym!("UiCompositePostBank")
+}
 const POST_BANK_STRIDE: usize = 73296;
-const POST_BANK_INDEX: usize = 0x0E6B_6FEC; // i32, high half of qword E6B6FE8
+fn post_bank_index() -> usize {
+    sv_core::sym!("DeferredTiledCpuPortalIndex")
+} // i32, high half of qword E6B6FE8
 
 /// Gate bits of the ordered-UI post flag byte (`018E4CB0`), named by the stock
 /// bank offsets that set them. Bit 2's own derivation (`018E4F50..4F75`) is
@@ -325,27 +355,27 @@ pub(crate) fn post_flag_names(flags: u8) -> Vec<&'static str> {
 /// without a null test on all paths to them (r66 w2a2).
 pub(crate) fn absent_frontier(gate: usize) -> Option<(&'static str, &'static str)> {
     Some(match gate {
-        0x064956CB => (
+        candidate if candidate == sv_core::sym!("UiCompositeSitesSite21") => (
             "footage rectangle 06495670 (binds color/depth via 011EBD40/011EB9D0, writes +123B2/+1222C/+12124)",
             "06495776 access 83 of the footage source, 06495879 three stride-24 vertices via 000FC310",
         ),
-        0x062BA52F => (
+        candidate if candidate == sv_core::sym!("UiCompositeSitesSite22") => (
             "TurbulentDisplace pass 062BA480 (reads +12228/+12210/+12218 of the context)",
             "062BA667 access 83, 062BA944 DrawAuto(3), 062BAB9B rollover",
         ),
-        0x062BAC94 => (
+        candidate if candidate == sv_core::sym!("UiCompositeSitesSite23") => (
             "TurbulentDisplace constants 062BABE0",
             "062BAD58 PublishTransientShaderConstantRecord of 0x50 bytes (reads ctx+12620)",
         ),
-        0x062A8C03 => (
+        candidate if candidate == sv_core::sym!("UiCompositeSitesSite24") => (
             "fullscreen postfx with constants 062A8B60 (reads +12210/+12218)",
             "062A8D21 PublishTransientShaderConstantRecord of 32 bytes",
         ),
-        0x064941CA => (
+        candidate if candidate == sv_core::sym!("UiCompositeSitesSite25") => (
             "RecordPostFxComposite 06493D50 input reference",
             "064941E3 access 83 of the footage input",
         ),
-        0x06494B6E => (
+        candidate if candidate == sv_core::sym!("UiCompositeSitesSite26") => (
             "RecordPostFxComposite 06493D50 constants",
             "06494B78 PublishTransientShaderConstantRecord of 0x1C0 bytes",
         ),
@@ -357,20 +387,20 @@ unsafe fn refuse_ordered_post(image: *const u8, flags: *const u8) -> Result<u32>
     ensure!(!flags.is_null(), "missing ordered post flag byte");
     let flags = unsafe { flags.read() };
     let named = post_flag_names(flags);
-    let index = unsafe { image.add(POST_BANK_INDEX + SHIFT).cast::<i32>().read_unaligned() };
+    let index = unsafe { image.add(post_bank_index() + SHIFT).cast::<i32>().read_unaligned() };
     bail!(
         "ordered UI post composite at 018E4F80 is active (flags {flags:#04x}: {}; post bank {index}, \
          {:#x}) with no legacy context. Stock faults at 018E52A6. Every pass below it (RecordPostFxComposite \
          06493D50, footage 06495670, TurbulentDisplace 062BA480/062BABE0, fullscreen constants 062A8B60, \
          alternate composites 018E5AE3/5E24/5EE6) needs a native ordered post pass and is not lowered",
         if named.is_empty() { "none decoded".to_owned() } else { named.join("; ") },
-        POST_BANK + POST_BANK_STRIDE * index.max(0) as usize
+        post_bank() + POST_BANK_STRIDE * index.max(0) as usize
     )
 }
 
 unsafe fn refuse_qr_draw(image: *const u8) -> Result<u32> {
-    let selector = unsafe { image.add(QR_SELECTOR + SHIFT).cast::<u32>().read_unaligned() } & 1;
-    let record = QR_RECORDS + QR_RECORD_BYTES * (1 - selector as usize);
+    let selector = unsafe { image.add(qr_selector() + SHIFT).cast::<u32>().read_unaligned() } & 1;
+    let record = qr_records() + QR_RECORD_BYTES * (1 - selector as usize);
     let (enabled, published) = unsafe {
         (image.add(record + SHIFT).read(), image.add(record + SHIFT + 1).read())
     };
@@ -454,7 +484,7 @@ unsafe fn refuse_alternate_composite(
     // Native admission is deliberately narrower than the stock call site:
     // only the primary-route HDR case with no secondary output is diagnosed here.
     ensure!(
-        byte(HDR_OUTPUT) & 1 == 1 && byte(SECONDARY_OUTPUT) & 1 == 0,
+        byte(hdr_output()) & 1 == 1 && byte(secondary_output()) & 1 == 0,
         "018E484E reached without the HDR output flag"
     );
     ensure!(
@@ -463,11 +493,11 @@ unsafe fn refuse_alternate_composite(
     );
     let source = alternate_source(
         false,
-        byte(SCENE_COLOR_VALID) == 1,
-        byte(TRANSIENT_FLAG),
-        byte(TRANSIENT_MODE),
-        qword(SCENE_COLOR),
-        word(SELECTED_OUTPUT_INDEX),
+        byte(scene_color_valid()) == 1,
+        byte(transient_flag()),
+        byte(transient_mode()),
+        qword(scene_color()),
+        word(selected_output_index()),
     );
     ensure!(
         source == AlternateSource::SceneColor(stock_source),
@@ -476,12 +506,12 @@ unsafe fn refuse_alternate_composite(
     // Destination selection at 02F5F23C..02F5F264: HDR flag and transient mode
     // choose the scene-mode color when TLS-0x418 is set, else the primary table.
     let scene_mode_slot = unsafe { tls.sub(0x418).cast::<usize>().read_unaligned() };
-    let destination = if byte(TRANSIENT_MODE) == 1 && scene_mode_slot != 0 {
+    let destination = if byte(transient_mode()) == 1 && scene_mode_slot != 0 {
         "scene-mode selected color"
     } else {
         "primary lease by title slot"
     };
-    let _ = ALTERNATE_OUTPUT_ARRAY;
+    let _ = alternate_output_array();
     bail!(
         "HDR composite at 018E484E is not lowered: source {stock_source:#x} -> {destination}; \
          late-im selector 5 is CS_BLIT_UI_SDR_TO_BACKBUFFER (technique 28, pass 28, VS 0:4, \
@@ -501,7 +531,7 @@ unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Result<u32> {
     })?;
     if target != 0 {
         ensure!(unsafe { regular_frame_admitted(image) }, "wrapped movie outside the regular frame");
-        let clear = flags & 1 != 0 && [0x0E79_9700, 0x0E75_86B2, 0x0E79_9701]
+        let clear = flags & 1 != 0 && [sv_core::sym!("UiCompositeWrappedMovieClearGate0E799700"), sv_core::sym!("UiCompositeWrappedMovieClearGate0E7586B2"), sv_core::sym!("UiCompositeWrappedMovieClearGate0E799701")]
             .into_iter().all(|va| unsafe { image.add(va + SHIFT).read() == 0 });
         with_startup_device(|_, _, device| {
             WORKER_CONTEXT.with_borrow_mut(|context| {
@@ -731,7 +761,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
     let qword = |va: usize| unsafe { image.add(va + SHIFT).cast::<u32>().read_unaligned() };
     ensure!(!tls.is_null(), "missing title TLS for fade");
     let ctx = unsafe { tls.sub(0x28).cast::<usize>().read_unaligned() };
-    let scene = unsafe { image.add(SCENE_COLOR + SHIFT).cast::<usize>().read_unaligned() };
+    let scene = unsafe { image.add(scene_color() + SHIFT).cast::<usize>().read_unaligned() };
     let bound = if ctx != 0 {
         // A live title context can target the same engine view recorded natively.
         // Replay foreign frames and targets; do not infer native admission from TLS alone.
@@ -755,11 +785,11 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
         ensure!(unsafe { regular_frame_admitted(image) }, "fade outside an admitted regular frame");
         STATE.with_borrow(|state| state.bound)
     };
-    let fade = f32::from_bits(qword(FADE_VALUE));
+    let fade = f32::from_bits(qword(fade_value()));
     let Some(alpha) = fade_alpha(fade) else {
         return Ok(0); // stock: jbe 08C10CC4, nothing drawn or touched
     };
-    let state = qword(FADE_STATE);
+    let state = qword(fade_state());
     let blend_id = (state >> 16) as u16;
     ensure!(
         blend_id != FADE_INIT_BLEND_ID,
@@ -770,7 +800,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
         "fade target {:#x} is not the engine's selected scene color {scene:#x}",
         bound.color
     );
-    let rgb = qword(FADE_RGB);
+    let rgb = qword(fade_rgb());
 
     let memory = with_startup_device(|instance, physical, _| {
         Ok(unsafe { instance.get_physical_device_memory_properties(physical) })
@@ -899,10 +929,10 @@ mod tests {
 
     #[test]
     fn absent_frontier_gates_are_complete() {
-        for gate in [0x064956CB, 0x062BA52F, 0x062BAC94, 0x062A8C03, 0x064941CA, 0x06494B6E] {
+        for gate in [sv_core::sym!("UiCompositeSitesSite21"), sv_core::sym!("UiCompositeSitesSite22"), sv_core::sym!("UiCompositeSitesSite23"), sv_core::sym!("UiCompositeSitesSite24"), sv_core::sym!("UiCompositeSitesSite25"), sv_core::sym!("UiCompositeSitesSite26")] {
             assert!(absent_frontier(gate).is_some(), "{gate:#x}");
         }
-        assert!(absent_frontier(0x018E52A6).is_none());
+        assert!(absent_frontier(sv_core::sym!("UiCompositeSitesSite19")).is_none());
     }
 
     #[test]

@@ -27,7 +27,16 @@ const SEMANTICS: [(u8, u32); 7] = [
     (3, 0xed10_3734),
 ];
 
-pub(crate) const VERTEX_RECIPE_DESTINATION: u32 = 0x0e7b_b878;
+/// Runtime-resolved destination used to match the published vertex recipe.
+pub(crate) struct VertexRecipeDestination;
+
+pub(crate) const VERTEX_RECIPE_DESTINATION: VertexRecipeDestination = VertexRecipeDestination;
+
+impl PartialEq<VertexRecipeDestination> for u32 {
+    fn eq(&self, _: &VertexRecipeDestination) -> bool {
+        *self == sv_core::sym!("RetailImRectangleVertexRecipeOwner") as u32
+    }
+}
 pub(crate) const VERTEX_RECIPE_WORDS: &[u32] = &[0x0000_0300, 0x6001_8e06, 0x7002_0807];
 
 #[derive(Debug, Eq, PartialEq)]

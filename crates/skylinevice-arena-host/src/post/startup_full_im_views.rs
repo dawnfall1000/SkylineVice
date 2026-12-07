@@ -52,7 +52,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_full_im_views(image: *const u8
             "unexpected full FXDB immediate view owner"
         );
         ensure!(
-            [0x0e39_3ca8, 0x0e39_3cb0, 0x0e39_3cb8, 0x0e39_3cc0]
+            [sv_core::sym!("ArenaAttachGlobal1032") + 0x10000, sv_core::sym!("FullImViewsCell0E383CB0") + 0x10000, sv_core::sym!("FullImViewsCell0E383CB8") + 0x10000, sv_core::sym!("FullImViewsCell0E383CC0") + 0x10000]
                 .into_iter()
                 .all(|rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() == 0 }),
             "full FXDB immediate views already have a legacy owner"

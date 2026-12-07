@@ -27,6 +27,7 @@
 //! the TLS -1 skip remain stock; they are CPU invalidation, not a generation
 //! or completion epoch of these buffers.
 
+use std::sync::LazyLock;
 use crate::sched::renderer_banks::with_startup_row180_hair_global_buffers;
 use crate::vk_buffers::OwnedBuffer;
 use anyhow::{Context, Result, bail, ensure};
@@ -72,10 +73,10 @@ impl Kind {
     }
 
     /// ELF cells, root then alias.
-    const fn cells(self) -> [usize; 2] {
+    fn cells(self) -> [usize; 2] {
         match self {
-            Self::Wide => [0x0E67_6640, 0x0E67_6648],
-            Self::Records => [0x0E67_6630, 0x0E67_6638],
+            Self::Wide => [sv_core::sym!("Row180HairGlobalBuffersCell0E676640"), sv_core::sym!("Row180HairGlobalBuffersPairsGlobal21")],
+            Self::Records => [sv_core::sym!("Row180HairGlobalBuffersCell0E676630"), sv_core::sym!("Row180HairGlobalBuffersPairsGlobal24")],
         }
     }
 
@@ -299,19 +300,19 @@ pub(crate) struct StateRequest {
 /// (reader ELF address, buffer index, mode, flag, has callback descriptor).
 /// Ranges are always the stock full range 0xFFFFFFFFFFFF; at 06405A0D it is the
 /// inline view's `{0, UINT_MAX, 0}` recipe over the whole root.
-const STATE_SITES: [(u32, u32, u8, u8, bool); 6] = [
-    (0x0645_3D32, 0, 1, 0, true),
-    (0x0645_3D76, 1, 1, 0, true),
-    (0x029C_3CFD, 0, 5, 0, true),
-    (0x029C_3D41, 1, 5, 0, true),
-    (0x0640_5A0D, 0, 1, 1, true),
-    (0x02AB_54A3, 0, 1, 0, false),
-];
+static STATE_SITES: LazyLock<[(u32, u32, u8, u8, bool); 6]> = LazyLock::new(|| [
+    (sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, 0, 1, 0, true),
+    (sv_core::sym!("Row180HairGlobalBuffersReadsAnchor64") as u32, 1, 1, 0, true),
+    (sv_core::sym!("Row180HairGlobalBuffersReadsAnchor35") as u32, 0, 5, 0, true),
+    (sv_core::sym!("Row180HairGlobalBuffersReadsAnchor36") as u32, 1, 5, 0, true),
+    (sv_core::sym!("Row180HairGlobalBuffersReadsAnchor61") as u32, 0, 1, 1, true),
+    (sv_core::sym!("Row180HairGlobalBuffersReadsAnchor37") as u32, 0, 1, 0, false),
+]);
 /// Callbacks at `[descriptor+8]` that are state recorders with the
 /// `(context, root, range, mode, flag)` shape and no other effect on the
 /// root: 00123540 (0x81/0x85 bookkeeping), 00220730, 00208620, 00220E40.
 /// 00836050 is the descriptor's copy helper (`[+0x10]`), not a callback.
-const STATE_CALLBACKS: [u32; 4] = [0x0012_3540, 0x0022_0730, 0x0020_8620, 0x0022_0E40];
+static STATE_CALLBACKS: LazyLock<[u32; 4]> = LazyLock::new(|| [sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00220730") as u32, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00208620") as u32, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00220E40") as u32]);
 const MAX_REQUESTS: usize = 256;
 
 /// Tombstones keep unlowered readers and repeated destructors on the native
@@ -913,10 +914,10 @@ mod tests {
             log_state(log, 3, key, live, false, site, context, callback)
         };
         // Stock pair: nothing recorded.
-        assert_eq!(step(&mut log, wide, None, 0x0645_3D32, 1, 0x123540).unwrap(), STOCK);
+        assert_eq!(step(&mut log, wide, None, sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, 1, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32).unwrap(), STOCK);
         assert!(log.is_empty());
         // Every callback site records its mode and the stock callback.
-        for &(site, index, mode, flag, has_callback) in &STATE_SITES {
+        for &(site, index, mode, flag, has_callback) in STATE_SITES.iter() {
             let key = (image, Kind::parse(index).unwrap());
             let callback = if has_callback { STATE_CALLBACKS[site as usize % 4] } else { 0 };
             assert_eq!(step(&mut log, key, Some(true), site, 0x77, callback).unwrap(), NATIVE);
@@ -929,21 +930,21 @@ mod tests {
         }
         // Unknown callback, missing context, wrong buffer, unknown site and a
         // retired root are refused rather than skipped.
-        assert!(step(&mut log, wide, Some(true), 0x0645_3D32, 1, 0x836050).is_err());
-        assert!(step(&mut log, wide, Some(true), 0x0645_3D32, 0, 0x123540).is_err());
-        assert!(step(&mut log, records, Some(true), 0x0645_3D32, 1, 0x123540).is_err());
-        assert!(step(&mut log, wide, Some(true), 0x0645_3D33, 1, 0x123540).is_err());
-        assert!(step(&mut log, wide, Some(false), 0x0645_3D32, 1, 0x123540).is_err());
-        assert!(log_state(&mut log, 3, wide, Some(true), true, 0x0645_3D32, 1, 0x123540).is_err());
+        assert!(step(&mut log, wide, Some(true), sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, 1, sv_core::sym!("Row180HairGlobalBuffersSite00836050") as u32).is_err());
+        assert!(step(&mut log, wide, Some(true), sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, 0, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32).is_err());
+        assert!(step(&mut log, records, Some(true), sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, 1, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32).is_err());
+        assert!(step(&mut log, wide, Some(true), 0x0645_3D33, 1, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32).is_err());
+        assert!(step(&mut log, wide, Some(false), sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, 1, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32).is_err());
+        assert!(log_state(&mut log, 3, wide, Some(true), true, sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, 1, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32).is_err());
         // The log is bounded, oldest first.
         for n in 0..(MAX_REQUESTS as u64 + 10) {
-            step(&mut log, wide, Some(true), 0x0645_3D32, n + 1, 0x123540).unwrap();
+            step(&mut log, wide, Some(true), sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32, n + 1, sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00123540") as u32).unwrap();
         }
         assert_eq!(log[&wide].len(), MAX_REQUESTS);
         assert_eq!(log[&wide].last().unwrap().context, MAX_REQUESTS as u64 + 10);
         // Sites partition the readers: indices and the five-callback shape.
         assert_eq!(STATE_SITES.iter().filter(|s| s.4).count(), 5);
-        assert!(STATE_CALLBACKS.iter().all(|&cb| cb != 0x836050));
+        assert!(STATE_CALLBACKS.iter().all(|&cb| cb != sv_core::sym!("Row180HairGlobalBuffersSite00836050") as u32));
     }
 
     #[test]
@@ -1139,9 +1140,9 @@ mod tests {
                     (image, Kind::Wide),
                     Some(buffers.pairs[&(image, Kind::Wide)].root.is_some()),
                     false,
-                    0x0645_3D32,
+                    sv_core::sym!("Row180HairGlobalBuffersReadsAnchor63") as u32,
                     0x55,
-                    0x0020_8620,
+                    sv_core::sym!("Row180HairGlobalBuffersStateCallbacks00208620") as u32,
                 )
                 .unwrap(),
                 NATIVE

@@ -4,14 +4,16 @@ use crate::startup_lod_resources::LodMarkerRecipe;
 use crate::startup_guard_log::effect_bridge_result;
 use anyhow::{Context, ensure};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{LazyLock, Arc, Mutex};
 
 const PE: usize = 0x10000;
-const LEGACY_POOL: usize = 0x0e3b_ef00;
-const SLOTS: [(usize, u32, u32, u32); 2] = [
-    (0x0b3e_fad8, 0xd203_93f2, 1, 2),
-    (0x0b3e_fae0, 0x252f_a538, 2, 1),
-];
+fn legacy_pool() -> usize {
+    sv_core::sym!("RetailNamedRegistryRecordBacking")
+}
+static SLOTS: LazyLock<[(usize, u32, u32, u32); 2]> = LazyLock::new(|| [
+    (sv_core::sym!("Row180CompletionRetirementsGlobal6"), 0xd203_93f2, 1, 2),
+    (sv_core::sym!("Row180CompletionRetirementsGlobal4"), 0x252f_a538, 2, 1),
+]);
 
 struct Registration {
     image: usize,
@@ -49,7 +51,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_row180_completion(
 
         let mut labels = LABELS.lock().ok().context("deferred completion lock poisoned")?;
         ensure!(labels[index].is_none(), "deferred completion registration is still live");
-        let legacy_pool = unsafe { image.add(LEGACY_POOL + PE).cast::<usize>().read_unaligned() };
+        let legacy_pool = unsafe { image.add(legacy_pool() + PE).cast::<usize>().read_unaligned() };
         if legacy_pool != 0 {
             return Ok(0);
         }

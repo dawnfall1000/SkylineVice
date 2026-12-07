@@ -47,14 +47,18 @@ use crate::startup_row180_mode2_buffers::{Row180Mode2Buffer, acquire};
 use crate::vk_device::lock_renderer_pool;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
-use std::sync::{Arc, Mutex};
+use std::sync::{LazyLock, Arc, Mutex};
 use sv_shader::{BindingDetail, DescKind, ResourcePath};
 
 const PE_SHIFT: usize = 0x10000;
-const DIRTY_MASK: usize = 0x09AB_6820 + PE_SHIFT;
+fn dirty_mask() -> usize {
+    sv_core::sym!("DeferredTiledLaserFallbackDirtyMask") + PE_SHIFT
+}
 const CTX_WORK: usize = 0x12124;
 /// 062F898E publishes this cell into R12 and 062F8B7F into job+10.
-const ALIAS_CELL: usize = 0x0B9A_AB88;
+fn alias_cell() -> usize {
+    sv_core::sym!("DeferredTiledLaserFallbackAliasCell")
+}
 const JOB_ALIAS: usize = 0x10;
 /// Reflected USER[2]+0x20: side record 13 field C4 (hash 8A3DFEE3).
 const SOURCE: (u16, u32) = (2, 0x20);
@@ -62,7 +66,7 @@ const WORKGROUP: u32 = 32;
 /// The structured stride the stock V# carries and the program indexes by.
 const STRIDE: u32 = 8;
 /// Whole-range access cuts of the AB88 alias in 062F6D30.
-const RANGE_SITES: [u32; 2] = [0x062F_8B36, 0x062F_944C];
+static RANGE_SITES: LazyLock<[u32; 2]> = LazyLock::new(|| [sv_core::sym!("DeferredTiledCpuLaserRangesSite32") as u32, sv_core::sym!("DeferredTiledCpuLaserRangesSite34") as u32]);
 
 type Prepared = (usize, std::result::Result<Arc<TiledPipeline>, String>);
 static PIPELINE: Mutex<Option<Prepared>> = Mutex::new(None);
@@ -171,7 +175,7 @@ fn native_alias(image: usize, alias: usize) -> Result<Option<Arc<Row180Mode2Buff
     if alias != 0 {
         return Ok(None);
     }
-    let owner = acquire(image, ALIAS_CELL)?
+    let owner = acquire(image, alias_cell())?
         .context("null laser transfer alias without a native owner for 0B9AAB88")?;
     Ok(Some(owner))
 }
@@ -285,7 +289,7 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_laser_fallback(
     effect_bridge_result("deferred_tiled CS_LaserLightShadowRaytracingFallback", || {
         if deferred_tiled(image)?.is_none() {
             // Stock effect: its own pass table, binds and guest alias.
-            if acquire(image, ALIAS_CELL)?.is_some() {
+            if acquire(image, alias_cell())?.is_some() {
                 ensure!(
                     job != 0 && unsafe { read::<usize>(job, JOB_ALIAS) } != 0,
                     "stock tiled effect with native laser transfer alias"
@@ -309,7 +313,7 @@ pub unsafe extern "sysv64" fn skylinevice_dispatch_tiled_laser_fallback(
         // Same admission as the native screen bounds and tile mask dispatches.
         let incoming = unsafe { read::<u64>(ctx, 0x20) };
         let prior = unsafe { read::<u64>(ctx, 0x123B8) };
-        let mask = unsafe { read::<u64>(image, DIRTY_MASK + 8) };
+        let mask = unsafe { read::<u64>(image, dirty_mask() + 8) };
         ensure!(
             (incoming & mask | prior) & 0x300_0000_0000 == 0
                 || unsafe { read::<usize>(ctx, 0x121A0) } == 0,
@@ -382,7 +386,7 @@ mod tests {
             unsafe { skylinevice_dispatch_tiled_laser_fallback(0, 0, 0) },
             0
         );
-        for site in RANGE_SITES {
+        for site in *RANGE_SITES {
             // A guest alias replays the stock access without reading the job.
             assert_eq!(
                 unsafe { skylinevice_tiled_laser_alias_range(0, 0, 0, site, 0x1000) },
@@ -398,7 +402,7 @@ mod tests {
         }
         // Only the two AB88 whole-range cuts share this export.
         assert_eq!(
-            unsafe { skylinevice_tiled_laser_alias_range(0, 0, 0, 0x062F_8E55, 0x1000) },
+            unsafe { skylinevice_tiled_laser_alias_range(0, 0, 0, sv_core::sym!("SelectRetailTiledResetTilesMask") as u32, 0x1000) },
             2
         );
     }

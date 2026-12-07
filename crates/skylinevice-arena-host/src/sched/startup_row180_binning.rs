@@ -7,7 +7,7 @@ use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::SemanticId;
 use anyhow::{Context, ensure};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{LazyLock, Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
 const NO_TECHNIQUE: u8 = 0xff;
@@ -20,16 +20,17 @@ struct Declaration {
 }
 
 // Each pair gives the class and hash for the consecutive u16 fields at root + 0xa.
-const DECLARATIONS: [Declaration; 2] = [
+const DECLARATIONS_COUNT: usize = 2;
+static DECLARATIONS: LazyLock<[Declaration; DECLARATIONS_COUNT]> = LazyLock::new(|| [
     Declaration {
         name: "instance_rotation_fixup",
-        root: 0x0bdb_7cc8,
+        root: sv_core::sym!("Row180BinningCell0BDB7CC8"),
         technique: 0xf918_6480,
         bindings: &[(1, 0x23f9_4291), (0, 0x86af_ee40), (0, 0x5db5_df2d)],
     },
     Declaration {
         name: "shader_binning_utils",
-        root: 0x0bdb_7cd8,
+        root: sv_core::sym!("Row180BinningCell0BDB7CD8"),
         technique: 0x9ada_5704,
         bindings: &[
             (1, 0x044b_1e76),
@@ -58,7 +59,7 @@ const DECLARATIONS: [Declaration; 2] = [
             (3, 0x3806_a41f),
         ],
     },
-];
+]);
 
 struct Prepared {
     image: usize,
@@ -70,7 +71,7 @@ struct Prepared {
 /// The legacy slots borrow the registered FXDB for the image lifetime.
 /// The full catalog likewise owns the native declarations and their selectors.
 #[derive(Default)]
-pub(super) struct Declarations(Mutex<[Option<Prepared>; DECLARATIONS.len()]>);
+pub(super) struct Declarations(Mutex<[Option<Prepared>; DECLARATIONS_COUNT]>);
 
 impl Drop for Declarations {
     fn drop(&mut self) {
@@ -105,8 +106,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_binning(
 ) -> u32 {
     effect_bridge_result("row 180 rotation and binning declaration", || {
         let index = match site {
-            0x064d_3f43 => 0,
-            0x064d_3fc6 => 1,
+            candidate if candidate == sv_core::sym!("RequireRetailRow180BinningSupportEffect") as u32 => 0,
+            candidate if candidate == sv_core::sym!("RequireRetailRow180GeometryBinningEffect") as u32 => 1,
             _ => anyhow::bail!("unknown row 180 declaration site {site:#x}"),
         };
         let declaration = &DECLARATIONS[index];

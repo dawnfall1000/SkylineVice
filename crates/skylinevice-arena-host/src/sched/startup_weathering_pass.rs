@@ -14,8 +14,12 @@ use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 use std::{ops::Range, sync::Arc};
 
-const LIST_ROOT: usize = 0x0B3F_53D0;
-const LIST_UAV: usize = 0x0B3F_53D8;
+fn list_root_cell() -> usize {
+    sv_core::sym!("Row180C07c08C09BindGlobal22")
+}
+fn list_uav() -> usize {
+    sv_core::sym!("WeatheringDriverListAliasCell")
+}
 
 struct ResetCoverage {
     tiles: [u32; 2],
@@ -77,8 +81,8 @@ impl ResetCoverage {
 }
 
 fn list_root(image: usize, written: &G3View, bytes: u64) -> Result<G3View> {
-    let root = view(image, LIST_ROOT)?.context("Weathering tile list root absent")?;
-    let alias = view(image, LIST_UAV)?.context("Weathering tile list UAV absent")?;
+    let root = view(image, list_root_cell())?.context("Weathering tile list root absent")?;
+    let alias = view(image, list_uav())?.context("Weathering tile list UAV absent")?;
     ensure!(
         !root.alias
             && root.offset == 0

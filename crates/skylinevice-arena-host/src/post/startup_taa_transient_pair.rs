@@ -20,7 +20,9 @@ use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::sync::{Arc, Mutex};
 
-const CALLER_RVA: usize = 0x062f_8074;
+fn caller_rva() -> usize {
+    sv_core::sym!("TaaTransientPairCallerRva") + 0x10000
+}
 const FIRST_PASS: u16 = 0x91;
 const LAST_PASS: u16 = 0xa4;
 const SLOTS: [(usize, usize); 2] = [(0x58, 0x60), (0x70, 0x78)];
@@ -91,7 +93,7 @@ pub unsafe extern "sysv64" fn skylinevice_publish_taa_transient_pair(
     description: *const [u8; 14],
 ) -> u32 {
     effect_bridge_result("publish TAA2 transient base targets", || {
-        if image.is_null() || caller.checked_sub(image.addr()) != Some(CALLER_RVA)
+        if image.is_null() || caller.checked_sub(image.addr()) != Some(caller_rva())
             || registration == usize::MAX
         {
             return Ok(0);
@@ -252,10 +254,10 @@ pub unsafe extern "sysv64" fn skylinevice_guard_taa_transient_use(
     {
         let slot_valid = SLOTS.iter().any(|&(root, sampled)| root == slot || sampled == slot);
         let wrapper = if receiver != 0 && slot_valid { unsafe { read::<usize>(receiver, slot) } } else { 0 };
-        let other_root = if receiver != 0 && site == 0x062E_CB84 { unsafe { read::<usize>(receiver, 0x70) } } else { 0 };
+        let other_root = if receiver != 0 && site == sv_core::sym!("ReadRetailTaa2TransientBaseBeforeEscapedCopy") as u32 { unsafe { read::<usize>(receiver, 0x70) } } else { 0 };
         crate::startup_witness_trace::emit("g8", site, "taa2_transient_consumer", format_args!(
             "slot={slot:#x} receiver={receiver:#x} wrapper={wrapper:#x} other_root={other_root:#x} mode={} status={result}",
-            if image.is_null() { 0xff } else { unsafe { read::<u8>(image.addr(), 0x0e39_4158) } }));
+            if image.is_null() { 0xff } else { unsafe { read::<u8>(image.addr(), sv_core::sym!("RetailTransientRendererMode") + 0x10000) } }));
     }
     result
 }

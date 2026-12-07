@@ -12,8 +12,8 @@ use std::{
 
 const PE: usize = 0x10000;
 const PASS: u16 = 0x32;
-const READS: [u32; 4] = [0x0650872B, 0x06508732, 0x06508739, 0x06508740];
-const RETIRES: [u32; 4] = [0x064E0495, 0x064E0506, 0x064E057D, 0x064E05F4];
+static READS: LazyLock<[u32; 4]> = LazyLock::new(|| [sv_core::sym!("LoadFirstC11AliasForTrackedAccess") as u32, sv_core::sym!("Row180PostWeatherReadsSite6") as u32, sv_core::sym!("Row180PostWeatherReadsSite7") as u32, sv_core::sym!("Row180PostWeatherReadsSite8") as u32]);
+static RETIRES: LazyLock<[u32; 4]> = LazyLock::new(|| [sv_core::sym!("Row180PostWeatherRetiresSite9") as u32, sv_core::sym!("Row180PostWeatherRetiresSite10") as u32, sv_core::sym!("Row180PostWeatherRetiresSite11") as u32, sv_core::sym!("Row180PostWeatherRetiresSite12") as u32]);
 const STOCK: u32 = 0;
 const DONE: u32 = 1;
 const REJECT: u32 = 2;
@@ -25,32 +25,33 @@ struct Route {
     alias: usize,
     root_format: u8,
 }
-const ROUTES: [Route; 4] = [
+const ROUTES_COUNT: usize = 4;
+static ROUTES: LazyLock<[Route; ROUTES_COUNT]> = LazyLock::new(|| [
     Route {
-        site: 0x038695D3,
-        root: 0x0BF1FAC0,
-        alias: 0x0BF1FB00,
+        site: sv_core::sym!("Row180PostWeatherCutsSite1") as u32,
+        root: sv_core::sym!("Row180PostWeatherCell0BF1FAC0"),
+        alias: sv_core::sym!("Row180PostWeatherCell0BF1FB00"),
         root_format: 0x1D,
     },
     Route {
-        site: 0x03869635,
-        root: 0x0BF1FAC8,
-        alias: 0x0BF1FB08,
+        site: sv_core::sym!("Row180PostWeatherCutsSite2") as u32,
+        root: sv_core::sym!("Row180PostWeatherCell0BF1FAC8"),
+        alias: sv_core::sym!("Row180PostWeatherCell0BF1FB08"),
         root_format: 0x1C,
     },
     Route {
-        site: 0x03869695,
-        root: 0x0BF1FAD0,
-        alias: 0x0BF1FB10,
+        site: sv_core::sym!("Row180PostWeatherCutsSite3") as u32,
+        root: sv_core::sym!("Row180PostWeatherCell0BF1FAD0"),
+        alias: sv_core::sym!("Row180PostWeatherCell0BF1FB10"),
         root_format: 0x1C,
     },
     Route {
-        site: 0x038696F5,
-        root: 0x0BF1FAD8,
-        alias: 0x0BF1FB18,
+        site: sv_core::sym!("Row180PostWeatherCutsSite4") as u32,
+        root: sv_core::sym!("Row180PostWeatherCell0BF1FAD8"),
+        alias: sv_core::sym!("Row180PostWeatherCell0BF1FB18"),
         root_format: 0x1C,
     },
-];
+]);
 
 #[derive(Clone)]
 pub(crate) struct Alias {
@@ -275,9 +276,9 @@ pub(crate) unsafe fn acquire_weathering_accesses(
     image: usize,
     commands: &mut crate::startup_frame_commands::FrameCommands,
     frame: crate::startup_frame_commands::FrameGeneration,
-) -> Result<[Option<Alias>; ROUTES.len()]> {
+) -> Result<[Option<Alias>; ROUTES_COUNT]> {
     let mut aliases = std::array::from_fn(|_| None);
-    for (slot, route) in aliases.iter_mut().zip(ROUTES) {
+    for (slot, route) in aliases.iter_mut().zip(*ROUTES) {
         *slot = unsafe { live_alias(image, route, None) }?;
     }
     for alias in aliases.iter().flatten() {
@@ -400,8 +401,10 @@ mod tests {
             )?
         };
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-        const MODE: usize = 0x0E384158;
-        let mut guest = vec![0u8; MODE + PE + 1];
+        fn mode() -> usize {
+            sv_core::sym!("RetailTransientRendererMode")
+        }
+        let mut guest = vec![0u8; mode() + PE + 1];
         let image = guest.as_mut_ptr().addr();
         let mut request = [0; 28];
         for (i, n) in [2u32, 0, 15, 0, 0xfff, 0].into_iter().enumerate() {
@@ -413,7 +416,7 @@ mod tests {
             unsafe { skylinevice_row180_post_weather_c11_alias(image, ROUTES[0].site, 0, 0, 0) },
             STOCK
         );
-        for (i, route) in ROUTES.into_iter().enumerate() {
+        for (i, route) in (*ROUTES).into_iter().enumerate() {
             let mut backing = [0u8; 0x48];
             let mut wrapper = [0u8; 0x20];
             let address = backing.as_mut_ptr().addr();

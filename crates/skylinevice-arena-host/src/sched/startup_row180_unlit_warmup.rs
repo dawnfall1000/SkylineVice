@@ -10,12 +10,24 @@ use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const SHIFT: usize = 0x10000;
-const PUBLISH_RETURN: usize = SHIFT + 0x06f6_53b8;
-const WORKER_RETURN: usize = SHIFT + 0x064e_8d2d;
-const CELL: usize = SHIFT + 0x0bda_f828;
-const SELECTOR: usize = SHIFT + 0x0bda_f830;
-const LAYOUT: usize = SHIFT + 0x0e3d_1ed0;
-const LAYOUT_VTABLE: usize = SHIFT + 0x0a29_5d80;
+fn publish_return() -> usize {
+    SHIFT + sv_core::sym!("Row180UnlitWarmupPublishReturn")
+}
+fn worker_return() -> usize {
+    SHIFT + sv_core::sym!("Row180PhG1AncestrySite93")
+}
+fn cell() -> usize {
+    SHIFT + sv_core::sym!("WitnessR51S11ProbesG97")
+}
+fn selector_rva() -> usize {
+    SHIFT + sv_core::sym!("WitnessR51S11ProbesG98")
+}
+fn layout_rva() -> usize {
+    SHIFT + sv_core::sym!("Row180UnlitWarmupLayout")
+}
+fn layout_vtable() -> usize {
+    SHIFT + sv_core::sym!("MenuVertexDeclDeclarationVtable")
+}
 const TECHNIQUE: u32 = 0x8e1e_ca88;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -123,11 +135,11 @@ pub(crate) struct PendingUnlit {
 /// Only the inline replacement at ELF 02F36BFC passes the title mapping and return.
 pub(crate) unsafe fn prepare_unlit(image: usize, ret: usize) -> Result<PendingUnlit> {
     ensure!(
-        exact_return(image, ret, PUBLISH_RETURN),
+        exact_return(image, ret, publish_return()),
         "foreign unlit writer"
     );
     let owner = OWNER.lock().ok().context("unlit owner lock poisoned")?;
-    let cell = (image + CELL) as *mut usize;
+    let cell = (image + cell()) as *mut usize;
     ensure!(
         owner.is_none() && unsafe { cell.read() } == 0,
         "unlit effect already published"
@@ -165,7 +177,7 @@ impl PendingUnlit {
         // Publish the exact selector and mounted table object, never guest state IDs.
         // The native warm reader takes OWNER after the stock scheduler initializes the writer.
         unsafe {
-            ((image + SELECTOR) as *mut u8).write(selector);
+            ((image + selector_rva()) as *mut u8).write(selector);
             cell.write(effect);
         }
         eprintln!(
@@ -177,7 +189,9 @@ impl PendingUnlit {
 /// Words the guarded static initializer at 02C1EBB5 stores at 0E3D1ED8 before
 /// 02C1EBFD interns them: stream-0 position (format 6) and one stream-0 attribute.
 const AUTHORED_WORDS: [u32; 2] = [0x0000_0300, 0x1001_8301];
-const AUTHORED_WORDS_CELL: usize = SHIFT + 0x0e3d_1ed8;
+fn authored_words_cell() -> usize {
+    SHIFT + sv_core::sym!("Row180UnlitWarmupAuthoredWordsCell")
+}
 /// 0252B590 stores the word-array pointer at +118, aimed at its own +20F0 tail.
 const WORD_COPY: usize = 0x20f0;
 const RECORD_HEAD: usize = 0x120;
@@ -205,7 +219,7 @@ fn layout_identity(
     copy: impl FnOnce(usize) -> [u32; 2],
 ) -> Result<u64> {
     ensure!(
-        usize::from_le_bytes(record[..8].try_into()?) == image + LAYOUT_VTABLE,
+        usize::from_le_bytes(record[..8].try_into()?) == image + layout_vtable(),
         "unlit layout has a foreign vtable"
     );
     ensure!(
@@ -277,18 +291,18 @@ pub unsafe extern "sysv64" fn skylinevice_row180_unlit_warm(
             effect == active.effect
                 && selector == u32::from(active.selector)
                 && topology == 4
-                && exact_return(image, ret, WORKER_RETURN),
+                && exact_return(image, ret, worker_return()),
             "unlit warmup owner/input mismatch"
         );
         ensure!(
-            layout == unsafe { ((image + LAYOUT) as *const usize).read() },
+            layout == unsafe { ((image + layout_rva()) as *const usize).read() },
             "unlit layout changed"
         );
         let layout = if layout == 0 {
             None
         } else {
             ensure!(layout.is_multiple_of(16), "unaligned unlit layout");
-            let authored = unsafe { ((image + AUTHORED_WORDS_CELL) as *const [u32; 2]).read() };
+            let authored = unsafe { ((image + authored_words_cell()) as *const [u32; 2]).read() };
             Some(layout_identity(
                 image,
                 layout,
@@ -373,13 +387,13 @@ mod tests {
     fn layout_and_caller_reject_foreign_inputs() -> Result<()> {
         let image = 0x1000usize;
         let layout = 0x7000usize;
-        assert!(exact_return(image, image + PUBLISH_RETURN, PUBLISH_RETURN));
-        assert!(!exact_return(image, image + WORKER_RETURN, PUBLISH_RETURN));
+        assert!(exact_return(image, image + publish_return(), publish_return()));
+        assert!(!exact_return(image, image + worker_return(), publish_return()));
         // 0252B590 for {300, 10018301}, ECX=0: count 2, both stream 0 -> +55 = 1, mask 1.
         assert_eq!(interned_header(&AUTHORED_WORDS, false), Some((2, 1, 1)));
         assert_eq!(interned_header(&[0x300, 0x0020_0000], true), Some((2, 0x83, 5)));
         let mut record = [0; RECORD_HEAD];
-        record[..8].copy_from_slice(&(image + LAYOUT_VTABLE).to_le_bytes());
+        record[..8].copy_from_slice(&(image + layout_vtable()).to_le_bytes());
         record[0x54..0x56].copy_from_slice(&[2, 1]);
         record[0x58..0x5c].copy_from_slice(&1u32.to_le_bytes());
         record[0x60..0x68].copy_from_slice(&0x1234u64.to_le_bytes());

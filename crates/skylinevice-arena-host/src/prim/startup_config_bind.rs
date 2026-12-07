@@ -47,7 +47,6 @@ pub(crate) const STOCK: u32 = 0;
 pub(crate) const NATIVE: u32 = 1;
 pub(crate) const STOP: u32 = 2;
 
-pub(crate) const SITE: u32 = 0x0197_A7F0;
 
 const CTX_PASS: usize = 0x121D8;
 const CTX_RECORD: usize = 0x121E0;

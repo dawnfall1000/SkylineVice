@@ -26,21 +26,29 @@ use std::sync::Mutex;
 
 const PE_SHIFT: usize = 0x10000;
 /// `00329E30` group registry: u32 count, 0x50-byte rows of 20 slot hashes.
-const GROUP_COUNT: usize = 0x0e3f_2080;
-const GROUP_ROWS: usize = 0x0e3f_2090;
+fn group_count() -> usize {
+    sv_core::sym!("g_RetailTechniqueGroupCount")
+}
+fn group_rows() -> usize {
+    sv_core::sym!("g_RetailTechniqueGroupRows")
+}
 const GROUP_STRIDE: usize = 0x50;
 const MAX_GROUPS: u32 = 155;
 const SLOTS: usize = 20;
 /// `0642E812`/`0642E8CE`: slots with these bits pass class 0x20, others 4.
 const EXTENDED_SLOTS: u32 = 0x000b_00b0;
 /// Cut sites (first instruction after each `00329E30` return).
-pub(crate) const SITE_FIRST: u32 = 0x0642_e80f;
-pub(crate) const SITE_SECOND: u32 = 0x0642_e8cb;
+pub(crate) fn site_first() -> u32 {
+    sv_core::sym!("Row180ShadowzcmRecipesWindowsSite2") as u32
+}
+pub(crate) fn site_second() -> u32 {
+    sv_core::sym!("Row180ShadowzcmRecipesWindowsSite3") as u32
+}
 
 fn site_lookup(site: u32) -> Option<(usize, u32)> {
     match site {
-        SITE_FIRST => Some((0, 0xf313_6c1c)),
-        SITE_SECOND => Some((1, 0x0903_17e9)),
+        candidate if candidate == site_first() => Some((0, 0xf313_6c1c)),
+        candidate if candidate == site_second() => Some((1, 0x0903_17e9)),
         _ => None,
     }
 }
@@ -221,7 +229,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_shadowzcm_prepare(
         );
         let count = unsafe {
             image
-                .add(PE_SHIFT + GROUP_COUNT)
+                .add(PE_SHIFT + group_count())
                 .cast::<u32>()
                 .read_unaligned()
         };
@@ -229,7 +237,7 @@ pub unsafe extern "sysv64" fn skylinevice_row180_shadowzcm_prepare(
             count <= MAX_GROUPS && group < count,
             "shadowZCM group {group} outside registry ({count})"
         );
-        let row = unsafe { image.add(PE_SHIFT + GROUP_ROWS + group as usize * GROUP_STRIDE) };
+        let row = unsafe { image.add(PE_SHIFT + group_rows() + group as usize * GROUP_STRIDE) };
         let keys: [u32; SLOTS] =
             std::array::from_fn(|i| unsafe { row.add(i * 4).cast::<u32>().read_unaligned() });
         ensure!(
@@ -320,9 +328,9 @@ mod tests {
     fn shadowzcm_group_keys_match_the_stock_lookup_mix() {
         // 090317E9 (0642E8B9) is the unmixed hash of ld_draw, the rope/cable group.
         assert_eq!(group_key(0x0903_17e9), name_hash(b"ld_draw"));
-        assert_eq!(site_lookup(SITE_FIRST), Some((0, 0xf313_6c1c)));
-        assert_eq!(site_lookup(SITE_SECOND), Some((1, 0x0903_17e9)));
-        assert_eq!(site_lookup(0x0642_e80a), None);
+        assert_eq!(site_lookup(site_first()), Some((0, 0xf313_6c1c)));
+        assert_eq!(site_lookup(site_second()), Some((1, 0x0903_17e9)));
+        assert_eq!(site_lookup(sv_core::sym!("Row180ShadowzcmRecipesAnchorsSite6") as u32), None);
         let classes: Vec<u8> = (0..SLOTS).map(slot_class).collect();
         assert_eq!(classes.iter().filter(|&&c| c == 0x20).count(), 6);
         for slot in [4, 5, 7, 16, 17, 19] {
@@ -338,7 +346,7 @@ mod tests {
         let status = unsafe {
             skylinevice_row180_shadowzcm_prepare(
                 image.as_mut_ptr(),
-                SITE_FIRST,
+                site_first(),
                 0x1234_5678,
                 0,
                 rows.as_ptr(),
@@ -347,7 +355,7 @@ mod tests {
         };
         assert_eq!(status, 0);
         let status = unsafe {
-            skylinevice_row180_shadowzcm_prepare(image.as_mut_ptr(), 0x0642_e80a, 1, 0, rows.as_ptr(), rows.as_ptr())
+            skylinevice_row180_shadowzcm_prepare(image.as_mut_ptr(), sv_core::sym!("Row180ShadowzcmRecipesAnchorsSite6") as u32, 1, 0, rows.as_ptr(), rows.as_ptr())
         };
         assert_eq!(status, 2);
     }
