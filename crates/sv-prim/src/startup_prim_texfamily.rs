@@ -438,6 +438,10 @@ pub struct NativeImage {
     /// Title lane route of the engine format as a component mapping (identity for most codes).
     /// Applied to sampled views only.
     pub swizzle: vk::ComponentMapping,
+    /// How a colour-attachment view of this image receives the engine's colour output. Only
+    /// identity routes can be bound by a native colour consumer as-is (attachment views always
+    /// carry the identity swizzle: VUID-VkRenderingInfo-colorAttachmentCount-09479).
+    pub attachment_route: AttachmentRoute,
     views: Mutex<Vec<vk::ImageView>>,
     // Created before replacing the old generation. `views` owns the handle.
     standalone_color_view: Option<vk::ImageView>,
@@ -460,6 +464,16 @@ impl Drop for NativeImage {
             }
         }
     }
+}
+
+/// Engine colour-output routing of a native colour attachment (r78 Scaleform targets).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttachmentRoute {
+    /// The fragment output's components land in the image's components as-is.
+    Identity,
+    /// Engine format 0x41 (A8): the engine colour buffer stores the *alpha* output in the single
+    /// channel; the native image is R8_UNORM, so a consumer must route alpha to R before binding.
+    AlphaToRed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1072,14 +1086,16 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
         return Ok(None);
     }
     let depth = is_depth_class(d);
-    let (format, swizzle) = if depth {
+    let (format, swizzle, route) = if depth {
         match depth_vk(d.fmt) {
-            Some(f) => (f, vk::ComponentMapping::default()),
+            Some(f) => (f, vk::ComponentMapping::default(), AttachmentRoute::Identity),
             None => return Ok(None),
         }
+    } else if let Some((f, route)) = scaleform_target_format(d.fmt) {
+        (f.format, f.swizzle, route)
     } else {
         match engine_format_to_vk_mapped(d.fmt, 0) {
-            Some(f) => (f.format, f.swizzle),
+            Some(f) => (f.format, f.swizzle, AttachmentRoute::Identity),
             None => return Ok(None),
         }
     };
@@ -1198,6 +1214,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
             depth,
             usage,
             swizzle,
+            attachment_route: route,
             views: Mutex::new(Vec::new()),
             standalone_color_view: None,
             placement: None,
@@ -1227,7 +1244,7 @@ fn make_view(img: &NativeImage, r: ViewRange, role: Role, fmt_override: Option<v
     }
     // A non-identity lane route exists only as a sampled-view component mapping; attachment
     // views cannot carry one, so those keep the stock path.
-    if !is_identity(img.swizzle) && role != Role::Sampled {
+    if !is_identity(img.swizzle) && role != Role::Sampled && img.attachment_route != AttachmentRoute::AlphaToRed {
         return Ok(None);
     }
     let sampled_depth = img.depth && role == Role::Sampled;
@@ -1622,6 +1639,7 @@ pub unsafe fn register_borrowed_inline_backing(
             depth: false,
             usage: b.usage,
             swizzle: vk::ComponentMapping::default(),
+            attachment_route: AttachmentRoute::Identity,
             views: Mutex::new(Vec::new()),
             standalone_color_view: None,
             placement: None,
@@ -3203,7 +3221,9 @@ fn refuse(which: u32, ret_elf: usize, check: &str, detail: std::fmt::Arguments<'
         .get_or_insert_with(Default::default)
         .insert((which, ret_elf, check.to_owned()));
     if first {
-        eprintln!("SkylineVice texfamily refusal: which={which} caller ELF {ret_elf:08X}: {check} ({detail})");
+        // Synchronous: the refusal is usually the last line before the thunk's UD2 (r79a).
+        sv_core::startup_guard_log::log_now(&format!(
+            "SkylineVice texfamily refusal: which={which} caller ELF {ret_elf:08X}: {check} ({detail})"));
     }
     REJECT
 }
@@ -3249,7 +3269,7 @@ unsafe fn backing_decline_reason(image: usize, a: &BackingArgs) -> &'static str 
         if d.samples != 0 || d.kind > 3 || d.mips == 0 {
             return "image-shape-not-lowered";
         }
-        if !is_depth_class(&d) && engine_format_to_vk_mapped(d.fmt, 0).is_none() {
+        if !is_depth_class(&d) && engine_format_to_vk_mapped(d.fmt, 0).is_none() && scaleform_target_format(d.fmt).is_none() {
             return "engine-format-not-in-vk-table";
         }
         if is_depth_class(&d) && depth_vk(d.fmt).is_none() {
@@ -3258,6 +3278,60 @@ unsafe fn backing_decline_reason(image: usize, a: &BackingArgs) -> &'static str 
         "vk-format-features-or-allocation-or-inline-view"
     }
 }
+
+
+// ---------------------------------------------------------------- r78 Scaleform texture targets
+//
+// `MaterializeRetailScaleformTextureBacking` (01A1AFD0) builds every Scaleform texture plane. With
+// no thread render context it takes its own texture arm `01A1B2F9 call 01BCBCD0` (return
+// `01A1B2FE`) for render targets too (stock with a context uses `01A1B271` CreateColorTargetBacking).
+// Probed stock creations through this site (InitHAL step 7, 01A18C20 via 02F37B85): engine format
+// 0x41 (A8) at the output extent and two 0x57 (BGRA8 lane route) 2048x2048, all flags 0x128
+// (inline sampled view + clear colour) with a colour alias at 01A1B334 (01BC71C0). The glyph cache
+// (038B4D7B) and wrapped textures (005103A9) reach the same site later. Engine meaning of the two
+// lane-routed codes, as the shared table (`sv_vkcore::vk_formats`) defines them:
+// * 0x57: logical RGBA over native BGRA order. Its attachment route `engine_bgra_attachment_to_vk`
+//   (B8G8R8A8_UNORM, identity) holds the same bytes as the sampled-only R8G8B8A8+BGRA mapping, so
+//   sampled reads, CPU plane uploads and colour writes agree on one image.
+// * 0x41: one 8-bit alpha channel; sampled as (0,0,0,R). The native image is R8_UNORM. A colour
+//   attachment view is identity (spec requires it); the record carries `AlphaToRed`, and the reader
+//   choke refuses to bind it as a colour target until a consumer routes alpha to R.
+thread_local! {
+    static SCALEFORM_TARGET_LANE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct ScaleformLane;
+impl ScaleformLane {
+    fn enter() -> Self {
+        SCALEFORM_TARGET_LANE.with(|c| c.set(true));
+        ScaleformLane
+    }
+}
+impl Drop for ScaleformLane {
+    fn drop(&mut self) {
+        SCALEFORM_TARGET_LANE.with(|c| c.set(false));
+    }
+}
+
+/// Native format of a lane-routed engine code, only inside the Scaleform materialize arm.
+fn scaleform_target_format(code: u8) -> Option<(sv_vkcore::vk_formats::EngineVkFormat, AttachmentRoute)> {
+    if !SCALEFORM_TARGET_LANE.with(|c| c.get()) {
+        return None;
+    }
+    scaleform_lane_format(code)
+}
+
+/// Pure mapping (tested): 0x57 -> B8G8R8A8 identity; 0x41 -> R8 + (0,0,0,R), alpha route.
+pub fn scaleform_lane_format(code: u8) -> Option<(sv_vkcore::vk_formats::EngineVkFormat, AttachmentRoute)> {
+    match code {
+        0x57 => sv_vkcore::vk_formats::engine_bgra_attachment_to_vk(0x57).map(|f| (f, AttachmentRoute::Identity)),
+        0x41 => sv_vkcore::vk_formats::engine_format_to_vk(0x41, 0).map(|f| (f, AttachmentRoute::AlphaToRed)),
+        _ => None,
+    }
+}
+
+static SCALEFORM_MATERIALIZE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ScaleformMaterializeTextureBackingReturn"));
 
 fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
     unsafe {
@@ -3454,6 +3528,8 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                         "curve-table-rows-or-span-mismatch"
                     }));
                 }
+                // r78: Scaleform planes may use the lane-routed 0x41/0x57 targets (see above).
+                let _lane = (ret == (*SCALEFORM_MATERIALIZE_RETURN)).then(ScaleformLane::enter);
                 // Shared primitive: an empty image or one CPU-seeded subresource (`cpu_seed`).
                 let pixels = match cpu_seed(image, &a, ret) {
                     Seed::Empty => None,
@@ -4638,3 +4714,7 @@ mod w2_13_served {
     }
 }
 // ---- end w2-13 ----
+
+#[cfg(all(test, feature = "fixture-support"))]
+#[path = "startup_prim_texfamily_sf_tests.rs"]
+mod r78_scaleform_targets;
