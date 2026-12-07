@@ -11104,3 +11104,5 @@ RtTraceSrtGlobal0B3F4702	global	0x0b3f4702	0		crates/sv-rt/src/startup_rt_trace_
 RtTraceSrtGlobal0B3F4070	global	0x0b3f4070	0		crates/sv-rt/src/startup_rt_trace_srt.rs:432 (r74 rust-11 literal)
 RtTraceSrtGlobal0B3F4706	global	0x0b3f4706	0		crates/sv-rt/src/startup_rt_trace_srt.rs:433 (r74 rust-11 literal)
 RtTraceSrtGlobal0B3F3F60	global	0x0b3f3f60	0		crates/sv-rt/src/startup_rt_trace_srt.rs:433 (r74 rust-11 literal)
+RetailTransientDrainF08ViewReturn	site	0x08530294	16	49894424184885c00f8474010000e9a0	0853028F call 01BCADB0 in the 0852FE10 deferred-view drain (list 0E3D1F08, edx=0); null result -> INT41 08530416 (r77-texframe, static)
+RetailTransientDrainF10ViewReturn	site	0x0853089d	16	49894424184885c00f8499000000e996	08530898 call 01BCADB0 in the 0852FE10 deferred-view drain (list 0E3D1F10, edx=1); null result -> INT41 08530944 (r77-texframe, static)

@@ -2893,6 +2893,134 @@ static BUFFER_POOL_END: sv_core::startup_symbols::Address =
 static NORMALIZED_INLINE_RETURN: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("PublishNormalizedInlineTextureView"));
 
+/// Return words of the two `call 01BCADB0` sites in the stock deferred-view drain of `0852FE10`
+/// (`0853028F` list `0E3D1F08` edx=0, `08530898` list `0E3D1F10` edx=1). Row 252 replaces that
+/// whole slot body (`0852FEF2` .. `08530BC3`) when its native placement is published, so these
+/// callers run only when the placement hook returned status 3 (the stock planner-NULL class
+/// `0852FEFC`) and a discovery boot continued past it: no native image exists for the queued
+/// backings and none may be fabricated here.
+static TRANSIENT_SLOT_COUNT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererSlotCount"));
+static DRAIN_F08_VIEW_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientDrainF08ViewReturn"));
+static DRAIN_F10_VIEW_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientDrainF10ViewReturn"));
+
+/// `(list ELF VA symbol)` of a drain caller: the deferred list whose node the call realizes.
+fn drain_view_list(ret_elf: usize) -> Option<usize> {
+    if ret_elf == (*DRAIN_F08_VIEW_RETURN) {
+        Some(sv_core::sym!("MenuWitnessR56MenuN5Operand0E3D1F08"))
+    } else if ret_elf == (*DRAIN_F10_VIEW_RETURN) {
+        Some(sv_core::sym!("MenuWitnessR56MenuN5Operand0E3D1F10"))
+    } else {
+        None
+    }
+}
+
+/// Read-only: the queued deferred-view node of `backing` in list `list_elf` as `(slot, node,
+/// record)`. Slot headers are 0x50 bytes (`0852FE73`), the node list sentinel sits at `+0x28`,
+/// nodes hold `next` at `+8` and the view record at `+0x10`, whose `+8` is its backing.
+unsafe fn queued_view_node(image: usize, list_elf: usize, backing: usize) -> Option<(usize, usize, usize)> {
+    unsafe {
+        let base: usize = rd(g(image, list_elf));
+        let slots: u64 = rd(g(image, (*TRANSIENT_SLOT_COUNT)));
+        walk_queue(base, slots, backing)
+    }
+}
+
+/// Pure walk of [`queued_view_node`] over the slot array at `base`.
+unsafe fn walk_queue(base: usize, slots: u64, backing: usize) -> Option<(usize, usize, usize)> {
+    unsafe {
+        if base == 0 || base & 7 != 0 || slots == 0 || slots > 64 {
+            return None;
+        }
+        for slot in 0..slots as usize {
+            let sentinel = base + 0x50 * slot + 0x28;
+            let mut node: usize = rd(sentinel + 8);
+            let mut guard = 0;
+            while node != 0 && node != sentinel && node & 7 == 0 && guard < 0x10000 {
+                let record: usize = rd(node + 0x10);
+                if record != 0 && record & 7 == 0 && rd::<usize>(record + 8) == backing {
+                    return Some((slot, node, record));
+                }
+                node = rd(node + 8);
+                guard += 1;
+            }
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod r77_drain_view_tests {
+    use super::*;
+
+    #[test]
+    fn drain_callers_are_admitted_distinct_and_map_to_their_lists() {
+        assert_eq!((*DRAIN_F08_VIEW_RETURN), 0x0853_0294);
+        assert_eq!((*DRAIN_F10_VIEW_RETURN), 0x0853_089D);
+        let image = 0x400000;
+        for ret in [(*DRAIN_F08_VIEW_RETURN), (*DRAIN_F10_VIEW_RETURN)] {
+            assert!(return_admitted(image, image + PE + ret), "{ret:08X}");
+            assert_ne!(ret, (*NORMALIZED_INLINE_RETURN));
+        }
+        assert_eq!(drain_view_list((*DRAIN_F08_VIEW_RETURN)), Some(sv_core::sym!("MenuWitnessR56MenuN5Operand0E3D1F08")));
+        assert_eq!(drain_view_list((*DRAIN_F10_VIEW_RETURN)), Some(sv_core::sym!("MenuWitnessR56MenuN5Operand0E3D1F10")));
+        assert_eq!(drain_view_list((*NORMALIZED_INLINE_RETURN)), None);
+    }
+
+    #[test]
+    fn queue_walk_finds_the_record_by_backing_across_slots() {
+        // Two 0x50-byte slot headers; slot 1 holds two nodes, the second one is the target.
+        let mut slots = vec![0u64; 2 * 10 + 8];
+        let base = slots.as_mut_ptr() as usize;
+        let mut nodes = vec![[0u64; 8]; 2];
+        let mut records = vec![[0u64; 4]; 2];
+        let (n0, n1) = (nodes[0].as_mut_ptr() as usize, nodes[1].as_mut_ptr() as usize);
+        let (r0, r1) = (records[0].as_mut_ptr() as usize, records[1].as_mut_ptr() as usize);
+        let sentinel0 = base + 0x28;
+        let sentinel1 = base + 0x50 + 0x28;
+        unsafe {
+            wr::<usize>(sentinel0 + 8, sentinel0); // slot 0 empty
+            wr::<usize>(sentinel1 + 8, n0);
+            wr::<usize>(n0 + 8, n1);
+            wr::<usize>(n0 + 0x10, r0);
+            wr::<usize>(r0 + 8, 0x1000);
+            wr::<usize>(n1 + 8, sentinel1);
+            wr::<usize>(n1 + 0x10, r1);
+            wr::<usize>(r1 + 8, 0x2000);
+            assert_eq!(walk_queue(base, 2, 0x2000), Some((1, n1, r1)));
+            assert_eq!(walk_queue(base, 2, 0x1000), Some((1, n0, r0)));
+            assert_eq!(walk_queue(base, 2, 0x3000), None);
+            assert_eq!(walk_queue(0, 2, 0x2000), None);
+            assert_eq!(walk_queue(base, 65, 0x2000), None);
+        }
+    }
+}
+
+/// Stock-drain caller of `01BCADB0` with no native placement (see [`DRAIN_F08_VIEW_RETURN`]).
+/// The stock body would pop the empty `0E3BEC30` pool (INT 41 at `01BCB387`); the original
+/// failure is kept, but as the NULL result the drain itself asserts on (`08530416` /
+/// `08530944`) instead of a focused UD2. A UD2 skipped by a survey boot falls through into the
+/// adjacent `08517340` thunk with this call's frame (r76e: the 08517xxx / 0256xxxx AV cascade).
+unsafe fn drain_view_without_placement(image: usize, frame: *mut u64, ret_elf: usize, list_elf: usize) -> u32 {
+    unsafe {
+        let backing = arg(frame, F_RDI) as usize;
+        let request = arg(frame, F_RSI) as usize;
+        let queued = queued_view_node(image, list_elf, backing);
+        let (kind, stride, count): (u16, u16, u32) = (rd(backing + 16), rd::<u16>(backing + 12) & 0xFFF, rd(backing + 8));
+        let detail = format!(
+            "row-252 drain view with no native placement (placement hook status 3 then discovery skip of INT41 0852FEFC): \
+             backing={backing:#x} kind={kind:#06x} stride={stride} count={count} deferred={} tag2={} native={} \
+             queued(slot,node,record)={queued:x?} mode={} req_ty={} req_b24={}",
+            is_deferred(backing), tag2_entry(backing).is_some(), resolve_backing(image, backing).is_some(),
+            arg(frame, F_RDX) as u32, rd::<u8>(request + 0x19), rd::<u8>(request + 0x18));
+        refuse(WHICH_NORMALIZED_VIEW, ret_elf, "row252-drain-view-without-native-placement", format_args!("{detail}"));
+        *frame.add(F_RAX) = 0;
+        DONE
+    }
+}
+
 /// Typed refusal of an admitted caller: the stock body would reach a console sink (legacy
 /// descriptor pool pop at `01BCADB0`, or console storage from the `0E7911A8` allocators in
 /// `01BCC4E0`). Printed once per (which, caller, check); the thunk then takes its focused UD2.
@@ -3220,6 +3348,11 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                     let req = arg(frame, F_RSI) as usize;
                     if req == 0 {
                         return Ok(STOCK); // stock dereferences the request; keep its failure
+                    }
+                    if let Some(list_elf) = drain_view_list(ret_elf) {
+                        if rd::<u8>(req + 0x19) != 1 {
+                            return Ok(drain_view_without_placement(image, frame, ret_elf, list_elf));
+                        }
                     }
                     let buffer = rd::<u8>(req + 0x19) == 1;
                     let (pool, free, end) = if buffer {
