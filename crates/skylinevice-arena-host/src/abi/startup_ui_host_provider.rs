@@ -64,7 +64,7 @@ fn with_context(work: &mut dyn FnMut(&UiContext<'_>)) {
         let first_frame = context.first_frame.as_ref().map(|frame| UiFrame {
             owner: frame.owner,
             mode: frame.mode,
-            next_frame: frame.next_frame,
+            next_frame: frame.next_frame_cursor(),
             output_slot: frame.output_slot,
             pending_scissor: frame.pending_scissor,
             regular_snapshot: frame.regular_snapshot,
@@ -92,7 +92,7 @@ fn with_context_mut(work: &mut dyn FnMut(&mut UiContextMut<'_>)) {
         let first_frame = context.first_frame.as_mut().map(|frame| UiFrameMut {
             owner: frame.owner,
             mode: frame.mode,
-            next_frame: frame.next_frame,
+            next_frame: frame.next_frame_cursor(),
             output_slot: frame.output_slot,
             pending_scissor: frame.pending_scissor,
             regular_snapshot: frame.regular_snapshot,

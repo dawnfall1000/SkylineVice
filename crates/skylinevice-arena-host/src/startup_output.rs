@@ -20,6 +20,7 @@ use crate::startup_effect_db::{MountedMember, decode_mode_zero, name_hash};
 use crate::startup_effect_readiness::{EffectReadiness, PassStages};
 use crate::startup_effect_semantics::{CLASS_LIMITS, SemanticId, prepare_effect_semantics};
 use crate::startup_frame_commands::{FrameCommands, FrameGeneration, RecordingFrame};
+use sv_frame::worker_recording::NextFrame;
 use crate::startup_frame_end_timing::{NoPairTimerState, TickScale, calculate_worker_interval};
 use crate::startup_frame_output::PresentResult;
 use crate::startup_im_resources::{
@@ -2218,7 +2219,7 @@ impl StartupFirstFrame {
 
     /// Returns the exact predecessor that is still in flight, if any.
     fn poll_regular_predecessor(
-        &mut self, output: &SharedOutput, epoch: u32,
+        &mut self, output: &SharedOutput, cursor: (u32, u32),
     ) -> Result<Option<FrameGeneration>> {
         let (submitted_output, receipt) = self.submission.as_ref()
             .context("regular frame has no preceding submit/present receipt")?;
@@ -2226,16 +2227,17 @@ impl StartupFirstFrame {
         ensure!(matches!(receipt.present(), Ok(PresentResult::Presented)),
             "preceding primary output requires recovery: {:?}", receipt.present());
         let submitted = receipt.submitted();
-        let key = submitted.key();
-        ensure!(key.epoch().wrapping_add(1) == epoch,
-            "regular frame epoch {epoch} does not follow receipt {key:?}");
-        // Unlike the stock two-entry stamp ring, these native producers reuse
-        // backing across adjacent recordings. Poll the exact prior queue
-        // submission, without holding title admission in a blocking wait.
-        // Presentation resources are independently retired by the WSI owner.
-        let complete = self.commands.is_complete(submitted)?;
-        crate::startup_witness_trace::regular_predecessor_poll(epoch, key, complete);
-        Ok((!complete).then_some(key))
+        let next = self.next_frame.with_context(|| format!(
+            "regular begin for {cursor:?} has no successor publication from frame end (abandoned or not advanced); last receipt {:?}", submitted.key()
+        ))?;
+        // Backing is shared across recordings even if the title advanced its
+        // cursor without GPU work. Poll the same native receipt, not the
+        // stock two-entry stamp ring. The WSI owner retires present resources.
+        next.poll_predecessor(submitted, cursor, |predecessor| {
+            let complete = self.commands.is_complete(predecessor)?;
+            crate::startup_witness_trace::regular_predecessor_poll(cursor.0, predecessor.key(), complete);
+            Ok(complete)
+        })
     }
 
     fn reset_frame_state(&mut self, output_slot: u32, scissor: vk::Rect2D, timing_indices: [i32; 3]) {
@@ -2312,7 +2314,7 @@ impl StartupFirstFrame {
                 image.add((sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000)).cast::<u32>().write_unaligned(next_epoch);
                 image.add((sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000)).cast::<u32>().write_unaligned(next_slot);
             }
-            self.next_frame = Some((next_epoch, next_slot));
+            self.next_frame = Some(NextFrame::after_present(submitted, next_slot));
         }
         unsafe { unlock(ring_lock) };
         ensure!(frame_matches, "title epoch or output slot changed before frame advance");
@@ -5219,16 +5221,8 @@ unsafe fn begin_owned_frame(
                 "regular frame/callback renderer ownership changed");
             ensure!(frame.primary.is_none() && frame.commands.active().is_none(),
                 "regular begin for {epoch}/{output_slot} still has an active recording or primary lease");
-            let expected = frame.next_frame.with_context(|| {
-                let last = frame.submission.as_ref().map(|(_, receipt)|
-                    (receipt.submitted().key(), receipt.present()));
-                format!("regular begin for {epoch}/{output_slot} has no successor publication from frame end (abandoned or not advanced); last receipt {last:?}")
-            })?;
-            ensure!(expected == (epoch, output_slot),
-                "regular begin requested title epoch/slot {epoch}/{output_slot}, expected {}/{}",
-                expected.0, expected.1);
             let primary = context.primary_output.as_ref().context("missing prior output owner")?;
-            if let Some(predecessor) = frame.poll_regular_predecessor(primary, epoch)? {
+            if let Some(predecessor) = frame.poll_regular_predecessor(primary, (epoch, output_slot))? {
                 log_begin_decline(epoch, Some(predecessor), "previous frame fence unsignalled");
                 return Ok(false);
             }
@@ -5620,7 +5614,7 @@ pub unsafe extern "sysv64" fn skylinevice_set_regular_frame_mode(
             let frame = context.first_frame.as_mut().context("missing regular frame")?;
             let recording = frame.commands.active().context("missing regular recording")?;
             ensure!(frame.owner == owner
-                && frame.next_frame == Some((recording.key().epoch(), frame.output_slot))
+                && frame.next_frame_cursor() == Some((recording.key().epoch(), frame.output_slot))
                 && frame.mode.is_none() && frame.primary.is_none() && frame.roots.is_some()
                 && frame.constants.is_some()
                 && frame.decoration_mode.is_none_or(|mode| mode.completed(recording.key())),
@@ -5705,7 +5699,7 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
             let frame = context.first_frame.as_mut().context("missing regular recording")?;
             let recording = frame.commands.active().context("regular recording is inactive")?;
             ensure!(frame.owner == owner
-                && frame.next_frame == Some((recording.key().epoch(), frame.output_slot))
+                && frame.next_frame_cursor() == Some((recording.key().epoch(), frame.output_slot))
                 && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == recording.key().epoch()
                 && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == frame.output_slot
                 && frame.mode == Some(0xbb) && frame.primary.is_none() && frame.regular_pass.is_none(),
@@ -5857,7 +5851,7 @@ unsafe fn record_primary_regular_attachments(image: *const u8, color: usize, dep
         let frame = context.first_frame.as_mut().context("missing regular recording")?;
         let recording = frame.commands.active().context("regular recording is inactive")?;
         ensure!(frame.owner == owner
-            && frame.next_frame == Some((recording.key().epoch(), frame.output_slot))
+            && frame.next_frame_cursor() == Some((recording.key().epoch(), frame.output_slot))
             && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == recording.key().epoch()
             && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == frame.output_slot
             && frame.mode == Some(0xbb) && frame.primary.is_none() && frame.regular_pass.is_none(),
@@ -6435,7 +6429,7 @@ pub unsafe extern "sysv64" fn skylinevice_abort_regular_frame(
             let recording = frame.commands.active().context("missing regular recording")?.key();
             ensure!(frame.owner == owner && frame.timing_owner.get() == timing_owner
                     && title_owner == timing_owner
-                    && frame.next_frame == Some((recording.epoch(), frame.output_slot))
+                    && frame.next_frame_cursor() == Some((recording.epoch(), frame.output_slot))
                     && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) == recording.epoch() && word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) == frame.output_slot,
                 "regular rollback owner or epoch changed");
             let timer = context.timer.as_mut().context("missing regular frame timer")?;

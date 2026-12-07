@@ -212,13 +212,19 @@ impl FrameCommands {
         Ok(Some(frame.epoch))
     }
 
-    /// Begins epoch % 3. Returns None if that slot's real submission is pending.
-    /// A busy slot leaves the active recording empty and consumes no generation.
-    pub fn begin(&mut self, epoch: u32) -> Result<Option<RecordingFrame>> {
+    /// No recording or unfinished prefix may be bypassed by a title-only drain.
+    pub fn require_idle_recording(&self) -> Result<()> {
         ensure!(!self.poisoned, "frame command owner has failed");
         ensure!(self.active.is_none(), "a frame is already recording");
         ensure!(self.slots.iter().all(|slot| !slot.segment_pending),
             "an accepted frame prefix is still pending");
+        Ok(())
+    }
+
+    /// Begins epoch % 3. Returns None if that slot's real submission is pending.
+    /// A busy slot leaves the active recording empty and consumes no generation.
+    pub fn begin(&mut self, epoch: u32) -> Result<Option<RecordingFrame>> {
+        self.require_idle_recording()?;
         let index = (epoch % SLOT_COUNT as u32) as usize;
         if self.slots[index].pending.is_some() && !self.retire(index, None)? {
             return Ok(None);
@@ -548,6 +554,53 @@ impl Drop for FrameCommands {
 mod tests {
     use super::*;
     use ash::Entry;
+    use crate::worker_recording::{NextFrame, NextFrameRefusal};
+    use std::num::NonZeroU32;
+
+    #[test]
+    fn regular_sequence_waits_for_exact_receipt_across_empty_transient_drain() -> Result<()> {
+        let last = SubmittedFrame(FrameGeneration { owner: 1, epoch: 387, slot: 0, generation: 130 });
+        let next = NextFrame::after_present(last, 0);
+        assert_eq!(next.cursor(), (388, 0));
+        let error = next.poll_predecessor(last, (390, 0), |_| panic!("unproven cursor must not poll"))
+            .unwrap_err();
+        assert!(matches!(error.downcast_ref::<NextFrameRefusal>(), Some(NextFrameRefusal::Cursor { .. })));
+        let next = next.after_empty_drain(last, (390, 0), NonZeroU32::new(2).unwrap(), true)?;
+        let poll = |receipt: SubmittedFrame| { assert_eq!(receipt.key(), last.key()); Ok(false) };
+        assert_eq!(next.poll_predecessor(last, (390, 0), poll)?, Some(last.key()));
+        let poll = |receipt: SubmittedFrame| { assert_eq!(receipt.key(), last.key()); Ok(true) };
+        assert_eq!(next.poll_predecessor(last, (390, 0), poll)?, None);
+
+        let presented = SubmittedFrame(FrameGeneration { epoch: 390, generation: 131, ..last.key() });
+        let next = NextFrame::after_present(presented, 1);
+        assert_eq!(next.cursor(), (391, 1));
+        assert_eq!(next.poll_predecessor(presented, (391, 1), |r| {
+            assert_eq!(r.key(), presented.key());
+            Ok(false)
+        })?, Some(presented.key()));
+        Ok(())
+    }
+
+    #[test]
+    fn regular_sequence_refuses_nonempty_wrong_and_repeated_drains() -> Result<()> {
+        let last = SubmittedFrame(FrameGeneration { owner: 1, epoch: u32::MAX - 1, slot: 2, generation: 3 });
+        let next = NextFrame::after_present(last, 1);
+        let count = NonZeroU32::new(2).unwrap();
+        assert_eq!(next.after_empty_drain(last, (1, 1), count, false), Err(NextFrameRefusal::StockWork));
+        for cursor in [(0, 1), (2, 1), (1, 0)] {
+            assert_eq!(next.after_empty_drain(last, cursor, count, true), Err(NextFrameRefusal::Cursor {
+                expected: (1, 1), observed: cursor,
+            }));
+        }
+        let next = next.after_empty_drain(last, (1, 1), count, true)?;
+        assert_eq!(next.after_empty_drain(last, (3, 1), count, true), Err(NextFrameRefusal::RepeatedDrain));
+        for key in [FrameGeneration { owner: 2, ..last.key() }, FrameGeneration { generation: 4, ..last.key() }] {
+            let error = next.poll_predecessor(SubmittedFrame(key), (1, 1), |_| panic!("foreign receipt must not poll"))
+                .unwrap_err();
+            assert!(matches!(error.downcast_ref::<NextFrameRefusal>(), Some(NextFrameRefusal::Receipt { .. })));
+        }
+        Ok(())
+    }
 
     struct TestDevice {
         _entry: Entry,
@@ -719,8 +772,14 @@ mod tests {
                     .push_next(&mut timeline),
             )?;
             // Release the queue gate before propagating test failures or dropping the owner.
-            let blocked = (|| -> Result<[SubmittedFrame; 2]> {
+            let blocked = (|| -> Result<_> {
+                let drained = NextFrame::after_present(first_done, 1).after_empty_drain(
+                    first_done, (3, 1), NonZeroU32::new(2).unwrap(), true,
+                )?;
+                ensure!(drained.poll_predecessor(first_done, (3, 1), |r| frames.is_complete(r))?
+                    == Some(first.key()));
                 let two = frames.begin(1)?.context("cold slot 1")?;
+                ensure!(frames.require_idle_recording().is_err());
                 let two_key = two.key();
                 ensure!(two_key.slot() == 1 && two_key.epoch() == 1 && two_key.generation() == 1);
                 ensure!(frames.active().map(RecordingFrame::key) == Some(two_key));
@@ -733,15 +792,16 @@ mod tests {
                 ensure!(!frames.is_complete(first_done)? && !frames.wait_complete(first_done, 0)?);
                 ensure!(frames.completed_recording_epoch(first.key())?.is_none());
                 ensure!(frames.begin(3)?.is_none() && frames.active().is_none());
-                Ok([two_done, three_done])
+                Ok((drained, [two_done, three_done]))
             })();
             device.signal_semaphore(
                 &vk::SemaphoreSignalInfo::default()
                     .semaphore(gpu.timeline)
                     .value(1),
             )?;
-            let [two_done, three_done] = blocked?;
+            let (drained, [two_done, three_done]) = blocked?;
             ensure!(frames.wait_complete(first_done, 5_000_000_000)?);
+            ensure!(drained.poll_predecessor(first_done, (3, 1), |r| frames.is_complete(r))?.is_none());
             ensure!(device.get_semaphore_counter_value(gpu.timeline)? == 2);
             ensure!(frames.completed_recording_epoch(first.key())? == Some(0));
 

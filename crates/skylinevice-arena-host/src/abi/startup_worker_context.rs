@@ -21,8 +21,9 @@ use crate::startup_regular_pass::RecordedRegularPass;
 use crate::vk_buffers::OwnedBuffer;
 use ash::vk::{self};
 use std::cell::RefCell;
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::Arc;
+use sv_frame::worker_recording::{NextFrame, NextFrameRefusal};
 
 #[derive(Debug)]
 pub(crate) struct PostDefaultContext {
@@ -89,7 +90,7 @@ pub(crate) struct StartupFirstFrame {
     pub(crate) decoration_mode: Option<startup_regular_decoration_mode::DecorationMode>,
     // Keep the output and per-frame backing alive through queue completion.
     pub(crate) submission: Option<(SharedOutput, PrimarySubmission)>,
-    pub(crate) next_frame: Option<(u32, u32)>,
+    pub(crate) next_frame: Option<NextFrame>,
     pub(crate) sample_zero_pixels: u8,
 }
 
@@ -174,11 +175,15 @@ thread_local! {
 }
 
 impl StartupFirstFrame {
+    pub(crate) fn next_frame_cursor(&self) -> Option<(u32, u32)> {
+        self.next_frame.map(NextFrame::cursor)
+    }
+
     pub(crate) fn recording_snapshot(&self, bound_owner: WorkerContextKey,
         key: sv_frame::FrameGeneration) -> sv_frame::worker_recording::WorkerRecording {
         sv_frame::worker_recording::WorkerRecording {
             bound_owner, frame_owner: self.owner, key, output_slot: self.output_slot,
-            next_frame: self.next_frame, mode: self.mode,
+            next_frame: self.next_frame_cursor(), mode: self.mode,
             has_constants: self.constants.is_some(), has_roots: self.roots.is_some(),
             has_primary: self.primary.is_some(), has_regular_pass: self.regular_pass.is_some(),
         }
@@ -209,19 +214,29 @@ pub(crate) unsafe fn complete_regular_transient_handoff(image: *const u8) -> any
         let count = word(sv_core::sym!("OutputInitializeFramePublicationImageOperand17") + 0x10000);
         let stock_epoch = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000);
         let stock_slot = word(sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000);
-        let (next_epoch, next_slot) = frame.next_frame.context("missing next regular frame")?;
-        // The stock handoff retires one empty receipt per output slot
-        // at ELF 0x0113D5B5. Each advances the logical title cursor.
-        ensure!(
-            count != 0
-                && count == frame.output_count
-                && stock_slot < count
-                && stock_slot == next_slot
-                && stock_epoch == next_epoch.wrapping_add(count),
-            "transient handoff did not complete the stock output ring traversal"
-        );
+        ensure!(count == frame.output_count && stock_slot < count,
+            "transient handoff output ring changed: count {count}, slot {stock_slot}");
+        let count = NonZeroU32::new(count).context("empty title output ring")?;
+        let next = frame.next_frame.context("missing next regular frame")?;
+        let (output, receipt) = frame.submission.as_ref().context("missing transient predecessor receipt")?;
+        ensure!(context.primary_output.as_ref().is_some_and(|known| Arc::ptr_eq(known, output)),
+            "transient handoff output owner changed");
+        ensure!(matches!(receipt.present(), Ok(crate::startup_frame_output::PresentResult::Presented)),
+            "transient handoff predecessor present requires recovery: {:?}", receipt.present());
+        let submitted = receipt.submitted();
+        if frame.primary.is_some() {
+            return Err(NextFrameRefusal::NativeWork.into());
+        }
+        frame.commands.require_idle_recording().context(NextFrameRefusal::NativeWork)?;
+        // 0113D5B5 retires a -1 sentinel per output slot, without recording
+        // or flipping. The stock ring is not a native completion receipt.
+        let empty_stock_ring = unsafe {
+            crate::startup_output::startup_regular_finish::frame_end_deferred::stamp_ring_is_native(image)
+        };
+        let drained = next.after_empty_drain(submitted, (stock_epoch, stock_slot), count, empty_stock_ring)?;
         frame.flush_scheduler_handoff(owner)?;
-        frame.next_frame = Some((stock_epoch, stock_slot));
+        frame.next_frame = Some(drained);
+        eprintln!("SkylineVice regular transient handoff adopted epoch {stock_epoch}/{stock_slot} after {} empty drain entries; native predecessor {:?} completed", count, submitted.key());
         Ok(())
     })
 }
