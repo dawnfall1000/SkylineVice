@@ -23,9 +23,12 @@ static TAA_CALLER: sv_core::startup_symbols::Address =
 const SHARED_CALLER: usize = 0x062e_93a4;
 static UTILITIES_CALLER: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("ResumeRetailRow179AfterTaaUtilities"));
-const HISTORY: usize = 0x062e_92de;
-const HISTORY_UNIFORM: usize = 0x062e_93f7;
-const UTILITIES_UNIFORM: usize = 0x029a_22f8;
+static HISTORY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailTaa2HistoryTargets"));
+static HISTORY_UNIFORM: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("AllocateRetailTaa2ReceiverUniform"));
+static UTILITIES_UNIFORM: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailTaaUtilitiesUniform"));
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Family {
@@ -67,9 +70,9 @@ const fn pair(
     }
 }
 
-const PAIRS: [Pair; 11] = [
+static PAIRS: std::sync::LazyLock<[Pair; 11]> = std::sync::LazyLock::new(|| [
     pair(
-        0x029a_0526,
+        (sv_core::sym!("CreateRetailFirstNestedTaa2Target") as _),
         Family::Shared,
         0x0b3d_3160,
         0x0b3d_3168,
@@ -79,7 +82,7 @@ const PAIRS: [Pair; 11] = [
         0,
     ),
     pair(
-        0x029a_0587,
+        (sv_core::sym!("CreateRetailSecondNestedTaa2Target") as _),
         Family::Shared,
         0x0b3d_3170,
         0x0b3d_3178,
@@ -89,7 +92,7 @@ const PAIRS: [Pair; 11] = [
         0,
     ),
     pair(
-        0x029a_0674,
+        (sv_core::sym!("CreateRetailFirstOptionalNestedTaa2TargetPair") as _),
         Family::Shared,
         0x0b3d_3180,
         0x0b3d_3188,
@@ -99,7 +102,7 @@ const PAIRS: [Pair; 11] = [
         0x920091,
     ),
     pair(
-        0x029a_06cd,
+        (sv_core::sym!("CreateRetailSecondOptionalNestedTaa2TargetPair") as _),
         Family::Shared,
         0x0b3d_3190,
         0x0b3d_3198,
@@ -109,7 +112,7 @@ const PAIRS: [Pair; 11] = [
         0x920091,
     ),
     pair(
-        0x029a_2374,
+        (sv_core::sym!("Row179TaaRow179TaaAnchor34") as _),
         Family::Utilities,
         0x0b3d_1848,
         0x0b3d_1850,
@@ -119,7 +122,7 @@ const PAIRS: [Pair; 11] = [
         0x920089,
     ),
     pair(
-        0x029a_23fb,
+        (sv_core::sym!("Row179TaaRow179TaaAnchor35") as _),
         Family::Utilities,
         0x0b3d_1858,
         0x0b3d_1860,
@@ -129,7 +132,7 @@ const PAIRS: [Pair; 11] = [
         0x920089,
     ),
     pair(
-        0x029a_24b8,
+        (sv_core::sym!("Row179TaaRow179TaaAnchor36") as _),
         Family::Utilities,
         0x0b3d_1868,
         0x0b3d_1870,
@@ -139,7 +142,7 @@ const PAIRS: [Pair; 11] = [
         0x920089,
     ),
     pair(
-        0x029a_250f,
+        (sv_core::sym!("Row179TaaRow179TaaAnchor37") as _),
         Family::Utilities,
         0x0b3d_1878,
         0x0b3d_1880,
@@ -149,7 +152,7 @@ const PAIRS: [Pair; 11] = [
         0x920089,
     ),
     pair(
-        0x029a_256a,
+        (sv_core::sym!("Row179TaaRow179TaaAnchor38") as _),
         Family::Utilities,
         0x0b3d_1888,
         0x0b3d_1890,
@@ -159,7 +162,7 @@ const PAIRS: [Pair; 11] = [
         0x920089,
     ),
     pair(
-        0x029a_25ee,
+        (sv_core::sym!("Row179TaaRow179TaaAnchor39") as _),
         Family::Utilities,
         0x0b3d_18a0,
         0x0b3d_18b0,
@@ -169,7 +172,7 @@ const PAIRS: [Pair; 11] = [
         0,
     ),
     pair(
-        0x029a_2642,
+        (sv_core::sym!("Row179TaaRow179TaaAnchor40") as _),
         Family::Utilities,
         0x0b3d_18a8,
         0x0b3d_18b8,
@@ -178,7 +181,7 @@ const PAIRS: [Pair; 11] = [
         0,
         0,
     ),
-];
+]);
 
 pub(crate) struct TaaTarget {
     sampled: Option<OwnedImageView>,
@@ -558,10 +561,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa_resource(
 ) -> u32 {
     effect_bridge_result("startup TAA resource", || {
         let pair = PAIRS.iter().find(|pair| pair.site == site);
-        let family = match site {
-            HISTORY | HISTORY_UNIFORM => Family::History,
-            UTILITIES_UNIFORM => Family::Utilities,
-            _ => pair.context("unknown TAA resource site")?.family,
+        let family = if site == *HISTORY || site == *HISTORY_UNIFORM {
+            Family::History
+        } else if site == *UTILITIES_UNIFORM {
+            Family::Utilities
+        } else {
+            pair.context("unknown TAA resource site")?.family
         };
         let expected = match family {
             Family::History => (*TAA_CALLER),
@@ -584,18 +589,14 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_taa_resource(
         });
         ensure!(owner.image == image.addr(), "startup TAA image changed");
         let spill = Spill(spill);
-        let result = match site {
-            HISTORY => {
-                unsafe { history(image, &spill, owner) }?;
-                1
-            }
-            HISTORY_UNIFORM | UTILITIES_UNIFORM => {
-                unsafe { uniform(image, &spill, family, owner) }?
-            }
-            _ => {
-                unsafe { image_pair(image, &spill, pair.unwrap(), owner) }?;
-                1
-            }
+        let result = if site == *HISTORY {
+            unsafe { history(image, &spill, owner) }?;
+            1
+        } else if site == *HISTORY_UNIFORM || site == *UTILITIES_UNIFORM {
+            unsafe { uniform(image, &spill, family, owner) }?
+        } else {
+            unsafe { image_pair(image, &spill, pair.unwrap(), owner) }?;
+            1
         };
         skylinevice_startup_taa_resources_native.fetch_or(family as u8, Ordering::Release);
         Ok(result)
@@ -674,11 +675,14 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_taa_resources(
     receiver: usize,
 ) -> u32 {
     effect_bridge_result("retire startup TAA resources", || {
-        let family = match site {
-            0x062e_9f2a => Family::History,
-            0x062c_5d56 => Family::Shared,
-            0x062b_51f7 => Family::Utilities,
-            _ => anyhow::bail!("unknown TAA cleanup site"),
+        let family = if site == sv_core::sym!("RetireRetailTaa2ReceiverResources") {
+            Family::History
+        } else if site == sv_core::sym!("Row179TaaRow179TaaAnchor21") {
+            Family::Shared
+        } else if site == sv_core::sym!("Row179TaaRow179TaaAnchor22") {
+            Family::Utilities
+        } else {
+            anyhow::bail!("unknown TAA cleanup site")
         };
         let mut state = RESOURCES
             .lock()
