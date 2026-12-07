@@ -11106,3 +11106,5 @@ RtTraceSrtGlobal0B3F4706	global	0x0b3f4706	0		crates/sv-rt/src/startup_rt_trace_
 RtTraceSrtGlobal0B3F3F60	global	0x0b3f3f60	0		crates/sv-rt/src/startup_rt_trace_srt.rs:433 (r74 rust-11 literal)
 RetailTransientDrainF08ViewReturn	site	0x08530294	16	49894424184885c00f8474010000e9a0	0853028F call 01BCADB0 in the 0852FE10 deferred-view drain (list 0E3D1F08, edx=0); null result -> INT41 08530416 (r77-texframe, static)
 RetailTransientDrainF10ViewReturn	site	0x0853089d	16	49894424184885c00f8499000000e996	08530898 call 01BCADB0 in the 0852FE10 deferred-view drain (list 0E3D1F10, edx=1); null result -> INT41 08530944 (r77-texframe, static)
+RetailDwdStore	global	0x0e7924d0	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DWD_STORE_RVA); ConstructRetailAssetStoresStaticInit 08BCF151/08BCF1C8/08BCF245; IDA-Names-PS5-Retail.md
+RetailDwdStoreVtable	global	0x0a2b8c78	0		crates/sv-stream-bridge/src/startup_txd_pins.rs (DWD_STORE_VTABLE_RVA); slot4 0A2B8C98 -> PlaceDwdStoreResource 08BDD970 (ELF RELA)

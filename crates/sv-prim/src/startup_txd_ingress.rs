@@ -1,6 +1,27 @@
-//! Title boundary for the TxdStore relocation callback and its eager sampled views.
+//! Title boundary for the class-6 store relocation callbacks (TxdStore and
+//! DwdStore, worker call at ELF 08AE5506) and their eager sampled views.
+//!
+//! TXD (08BFA4F0): every member texture reaches the eager view cut; the
+//! scope requires created == member count.
+//!
+//! DWD (08BDD970 -> functor 00AA6E40 -> 00AA6790 per drawable -> 00AA7C90):
+//! CPU objects stay stock. The GPU halves the placement creates are:
+//! * textures of each drawable's embedded TXD (shader group +0x08, 00AC3720
+//!   -> 00AC3900) and of the shader group's resource-texture list (+0x30,
+//!   00AC3900 directly): the same eager cuts at 00AC41E4 / 00AC428B as the
+//!   TXD store, owned here per texture record;
+//! * vertex/index/raw buffers of every geometry (01356D80 inline pool cut
+//!   0135712D, 01357CF0 cut 01357E72, 084E59A0 -> 01375960): owned by
+//!   `startup_rawview_pool`, which reports each class-6 backed root to this
+//!   scope through [`scoped_class6_buffer`]; a class-6 root that would take
+//!   the stock console encoding stops instead.
+//! The DWD scope statically maps the textures reachable from the serialized
+//! dictionary before stock relocation runs (the floor) and refuses to finish
+//! unless each of them was created natively and nothing in the scope failed.
 
-use sv_stream_bridge::startup_stream_scratch::startup_txd_pins::{PinnedDictionary, pin_dictionary};
+use sv_stream_bridge::startup_stream_scratch::startup_txd_pins::{
+    PinnedDictionary, StoreKind, pin_dictionary,
+};
 use sv_stream_bridge::startup_txd_layout::{TxdLayout, TxdSourceDesc, plan_txd_layout};
 use crate::startup_txd_view::{TxdSampledView, resolve_txd_sampled_view};
 use crate::startup_txd_views::{TxdDictionaryIdentity, TxdViewIdentity, create_startup_txd_view};
@@ -8,6 +29,7 @@ use sv_stream_bridge::stream_upload::{EagerTextureDesc, EagerTextureKind, EagerT
 use anyhow::{Context, Result, ensure};
 use ash::vk;
 use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -24,6 +46,14 @@ struct DictionaryScope {
     expected: usize,
     created: usize,
     failed: bool,
+    /// DWD: textures statically reachable from the serialized dictionary,
+    /// mapped to whether this scope created their native view.
+    floor: BTreeMap<usize, bool>,
+    /// DWD: every texture record admitted natively in this scope.
+    textures: BTreeSet<usize>,
+    /// Class-6 backed buffer roots owned natively by `startup_rawview_pool`.
+    buffers: usize,
+    buffer_bytes: u64,
 }
 
 thread_local! {
@@ -43,6 +73,18 @@ impl DictionaryScope {
     }
 
     fn texture(&self, address: usize) -> Result<[u8; 0x60]> {
+        if self.pins.kind == StoreKind::Dwd {
+            // 00AA7C90 relocates the entry (00AC3720) or list slot before the
+            // leaf constructor 00AC3900. Nested drawables (00AA7200 ->
+            // 00AA7C90) add records beyond the static floor; each must still
+            // be a CPU record of this generation with class-6 source bytes.
+            ensure!(
+                !self.textures.contains(&address),
+                "texture {address:#x} is placed twice in DWD {:#x}",
+                self.identity.stream_id
+            );
+            return self.cpu_record(address);
+        }
         let root = self.cpu_record::<0x3a>(self.identity.object.get())?;
         let members = word(&root, 0x30);
         ensure!(
@@ -72,6 +114,106 @@ fn word(bytes: &[u8], offset: usize) -> usize {
     usize::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap())
 }
 
+/// Serialized-generation reads for the static DWD walk.
+pub(crate) trait SerializedImage {
+    fn word(&self, address: usize) -> Result<u64>;
+    fn half(&self, address: usize) -> Result<u16>;
+    fn relocate(&self, serialized: u64) -> Option<usize>;
+}
+
+struct PinReader<'a>(&'a PinnedDictionary);
+
+impl SerializedImage for PinReader<'_> {
+    fn word(&self, address: usize) -> Result<u64> {
+        let at = self.0.span(address, 8, true)?;
+        Ok(unsafe { at.cast::<u64>().read_unaligned() })
+    }
+
+    fn half(&self, address: usize) -> Result<u16> {
+        let at = self.0.span(address, 2, true)?;
+        Ok(unsafe { at.cast::<u16>().read_unaligned() })
+    }
+
+    fn relocate(&self, serialized: u64) -> Option<usize> {
+        self.0.relocate(serialized)
+    }
+}
+
+/// pgDictionary<T> (DwdStore root vtable 0A1DF960, TXD 0A2BB9C0): +0x30 entries, +0x38 u16 count.
+const DICTIONARY_ENTRIES: usize = 0x30;
+const DICTIONARY_COUNT: usize = 0x38;
+/// rmcDrawable shader group pointer, relocated at 00AA7C90 (`a1 + 16`).
+const DRAWABLE_SHADER_GROUP: usize = 0x10;
+/// Shader group embedded TXD (`v13 + 8`, members placed via 00AC3720).
+const GROUP_TXD: usize = 0x08;
+/// Shader group null-terminated resource-texture list (`v13 + 48`, 00AC3900).
+const GROUP_RESOURCE_TEXTURES: usize = 0x30;
+/// Bound on the stock zero-terminated list walk; the title has no count.
+const RESOURCE_LIST_LIMIT: usize = 0x1000;
+
+/// Read and rebase one serialized pointer field exactly as the stock
+/// fix-up does: zero stays null, an unmatched value is the stock INT 41.
+fn follow(image: &impl SerializedImage, field: usize, what: &str) -> Result<Option<usize>> {
+    let serialized = image.word(field)?;
+    if serialized == 0 {
+        return Ok(None);
+    }
+    image
+        .relocate(serialized)
+        .map(Some)
+        .with_context(|| format!("DWD {what} {serialized:#x} at {field:#x} is outside its relocation rows"))
+}
+
+/// Textures the stock DWD placement reaches through each drawable's shader
+/// group, computed from the still-serialized generation before 00AA6E40
+/// runs. Nested drawables of the GPU extension (00AA7200 -> 00AA7C90) are
+/// not part of the floor; the scope admits them dynamically.
+pub(crate) fn dwd_texture_floor(image: &impl SerializedImage, root: usize) -> Result<BTreeSet<usize>> {
+    let mut floor = BTreeSet::new();
+    let insert = |texture: usize, floor: &mut BTreeSet<usize>| {
+        ensure!(floor.insert(texture), "DWD texture {texture:#x} is reachable twice");
+        Ok::<_, anyhow::Error>(())
+    };
+    let count = usize::from(image.half(root + DICTIONARY_COUNT)?);
+    if count == 0 {
+        return Ok(floor);
+    }
+    let entries = follow(image, root + DICTIONARY_ENTRIES, "drawable array")?
+        .context("DWD drawable array is null with a nonzero count")?;
+    for index in 0..count {
+        let Some(drawable) = follow(image, entries + 8 * index, "drawable")? else {
+            continue;
+        };
+        let Some(group) = follow(image, drawable + DRAWABLE_SHADER_GROUP, "shader group")? else {
+            continue;
+        };
+        if let Some(txd) = follow(image, group + GROUP_TXD, "embedded TXD")? {
+            let members = usize::from(image.half(txd + DICTIONARY_COUNT)?);
+            if members != 0 {
+                let array = follow(image, txd + DICTIONARY_ENTRIES, "embedded TXD members")?
+                    .context("DWD embedded TXD member array is null with a nonzero count")?;
+                for member in 0..members {
+                    if let Some(texture) = follow(image, array + 8 * member, "embedded texture")? {
+                        insert(texture, &mut floor)?;
+                    }
+                }
+            }
+        }
+        if let Some(list) = follow(image, group + GROUP_RESOURCE_TEXTURES, "resource texture list")? {
+            let mut terminated = false;
+            for slot in 0..RESOURCE_LIST_LIMIT {
+                let Some(texture) = follow(image, list + 8 * slot, "resource texture")? else {
+                    terminated = true;
+                    break;
+                };
+                insert(texture, &mut floor)?;
+            }
+            ensure!(terminated, "DWD resource texture list at {list:#x} is not terminated");
+        }
+    }
+    Ok(floor)
+}
+
 unsafe fn open_dictionary(
     image: *const u8,
     store: *const u8,
@@ -86,19 +228,90 @@ unsafe fn open_dictionary(
         stream_id: pins.stream_id,
         order: pins.order,
     };
+    let floor = match pins.kind {
+        StoreKind::Txd => BTreeMap::new(),
+        StoreKind::Dwd => dwd_texture_floor(&PinReader(&pins), pins.object.get())
+            .with_context(|| {
+                format!("DWD stream ID {:#x} order {} root {:#x}", pins.stream_id, pins.order, pins.object)
+            })?
+            .into_iter()
+            .map(|texture| (texture, false))
+            .collect(),
+    };
     Ok(Some(DictionaryScope {
         image: image.addr(),
         identity,
-        expected: pins.expected,
+        expected: match pins.kind {
+            StoreKind::Txd => pins.expected,
+            StoreKind::Dwd => floor.len(),
+        },
         pins,
         created: 0,
         failed: false,
+        floor,
+        textures: BTreeSet::new(),
+        buffers: 0,
+        buffer_bytes: 0,
     }))
 }
 
+/// Outcome of a buffer root placed while a class-6 relocation scope is open.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScopedBuffer {
+    /// No scope, or the root's bytes are not class-6 staging of the scope.
+    Unscoped,
+    /// A native owner took the class-6 root; counted against the scope.
+    Admitted,
+    /// A class-6 root would leave the native owner: the scope fails.
+    Refused,
+}
+
+/// `touches`: any byte in a class-6 span of the scope; `contained`: the
+/// whole root lies in one class-6 span; `native`: a native alias exists.
+fn scoped_buffer_decision(touches: bool, contained: bool, native: bool) -> ScopedBuffer {
+    match (touches, contained && native) {
+        (false, _) => ScopedBuffer::Unscoped,
+        (true, true) => ScopedBuffer::Admitted,
+        (true, false) => ScopedBuffer::Refused,
+    }
+}
+
+fn classify_scoped_buffer(scope: &mut DictionaryScope, obj: usize, backing: usize, bytes: u64, native: bool) -> ScopedBuffer {
+    let len = usize::try_from(bytes).unwrap_or(usize::MAX);
+    let touches = backing != 0 && len != 0 && scope.pins.touches_class6(backing, len);
+    let contained = touches && scope.pins.span(backing, len, false).is_ok();
+    let decision = scoped_buffer_decision(touches, contained, native);
+    if decision == ScopedBuffer::Admitted {
+        scope.buffers += 1;
+        scope.buffer_bytes += bytes;
+    }
+    if decision != ScopedBuffer::Refused {
+        return decision;
+    }
+    scope.failed = true;
+    sv_core::startup_guard_log::log_now(&format!(
+        "SkylineVice {:?} {:#x} generation {}: class-6 buffer root {obj:#x} bytes {backing:#x}+{bytes:#x} {}",
+        scope.pins.kind,
+        scope.identity.stream_id,
+        scope.identity.order,
+        if contained { "would take the stock console view" } else { "straddles its class-6 spans" }
+    ));
+    ScopedBuffer::Refused
+}
+
+/// Called by the buffer-root owner (`startup_rawview_pool`) after deciding a
+/// cut. `native` = the root now has a native alias over `backing`.
+pub fn scoped_class6_buffer(obj: usize, backing: usize, bytes: u64, native: bool) -> ScopedBuffer {
+    DICTIONARY.with_borrow_mut(|current| match current.as_mut() {
+        Some(scope) => classify_scoped_buffer(scope, obj, backing, bytes, native),
+        None => ScopedBuffer::Unscoped,
+    })
+}
+
 /// Enter only around the completed worker relocation call at ELF 08AE5506.
-/// 1 admits a native TXD scope, 0 leaves CPU-only descriptors stock, and
-/// -1 stops unsupported, unfinished or mismatched class-6 descriptors.
+/// 1 admits a native TXD or DWD scope, 0 leaves CPU-only descriptors stock,
+/// and -1 stops unsupported, unfinished or mismatched class-6 descriptors
+/// (any other store keeps the "untranslated class-6 store" refusal).
 ///
 /// # Safety
 /// The byte-checked bridge passes the live image, RDI, R15 and RDX. Stock
@@ -134,12 +347,43 @@ pub extern "sysv64" fn skylinevice_finish_startup_txd_views() -> i32 {
     let Some(scope) = DICTIONARY.with_borrow_mut(Option::take) else {
         return 0;
     };
-    if scope.failed || scope.created != scope.expected {
-        eprintln!(
-            "SkylineVice TXD {:#x} generation {} created {} of {} views",
-            scope.identity.stream_id, scope.identity.order, scope.created, scope.expected
-        );
-        return -1;
+    finish_scope(&scope)
+}
+
+/// DWD textures the static map expects that never reached a native view.
+fn missing_floor(floor: &BTreeMap<usize, bool>) -> Vec<usize> {
+    floor.iter().filter(|(_, created)| !**created).map(|(texture, _)| *texture).collect()
+}
+
+fn finish_scope(scope: &DictionaryScope) -> i32 {
+    match scope.pins.kind {
+        StoreKind::Txd => {
+            if scope.failed || scope.created != scope.expected {
+                eprintln!(
+                    "SkylineVice TXD {:#x} generation {} created {} of {} views",
+                    scope.identity.stream_id, scope.identity.order, scope.created, scope.expected
+                );
+                return -1;
+            }
+        }
+        StoreKind::Dwd => {
+            let missing = missing_floor(&scope.floor);
+            if scope.failed || !missing.is_empty() {
+                sv_core::startup_guard_log::log_now(&format!(
+                    "SkylineVice DWD {:#x} generation {} root {:#x}: failed {}, created {} views (floor {}, missing {:x?}), class-6 buffers {} ({:#x} bytes)",
+                    scope.identity.stream_id,
+                    scope.identity.order,
+                    scope.identity.object,
+                    scope.failed,
+                    scope.created,
+                    scope.expected,
+                    &missing[..missing.len().min(8)],
+                    scope.buffers,
+                    scope.buffer_bytes
+                ));
+                return -1;
+            }
+        }
     }
     1
 }
@@ -263,7 +507,7 @@ unsafe fn create(
     request: *const u8,
 ) -> Result<usize> {
     ensure!(
-        !scope.failed && scope.created < scope.expected,
+        !scope.failed && (scope.pins.kind == StoreKind::Dwd || scope.created < scope.expected),
         "TXD generation is closed"
     );
     let fields = scope.texture(texture.addr())?;
@@ -391,6 +635,12 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_txd_view(
             let token = unsafe { create(scope, image, texture, request) };
             if token.is_ok() {
                 scope.created += 1;
+                if scope.pins.kind == StoreKind::Dwd {
+                    scope.textures.insert(texture.addr());
+                    if let Some(created) = scope.floor.get_mut(&texture.addr()) {
+                        *created = true;
+                    }
+                }
             } else {
                 scope.failed = true;
             }
@@ -404,5 +654,140 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_txd_view(
             0
         }
         Err(_) => 0,
+    }
+}
+
+#[cfg(test)]
+mod dwd_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    /// Serialized generation: CPU region 0x5000_0000 maps to `CPU`, class 6
+    /// 0x6000_0000 to `GPU`, as rows (region, base, bytes) at node+0x18.
+    const CPU: usize = 0x1_0000_0000;
+    const GPU: usize = 0x2_0000_0000;
+
+    #[derive(Default)]
+    struct Fake(HashMap<usize, u64>);
+
+    impl Fake {
+        fn ptr(&mut self, at: usize, serialized: u64) {
+            self.0.insert(at, serialized);
+        }
+        fn count(&mut self, at: usize, value: u16) {
+            self.0.insert(at, u64::from(value));
+        }
+    }
+
+    impl SerializedImage for Fake {
+        fn word(&self, address: usize) -> Result<u64> {
+            ensure!((CPU..CPU + 0x1000).contains(&address), "outside CPU spans {address:#x}");
+            Ok(self.0.get(&address).copied().unwrap_or(0))
+        }
+        fn half(&self, address: usize) -> Result<u16> {
+            Ok(self.word(address)? as u16)
+        }
+        fn relocate(&self, serialized: u64) -> Option<usize> {
+            sv_stream_bridge::startup_stream_scratch::startup_txd_pins::relocate_serialized(
+                &[
+                    sv_stream_bridge::startup_stream_scratch::startup_txd_pins::RelocationRow {
+                        region: 0x5000_0000,
+                        base: CPU,
+                        bytes: 0x1000,
+                    },
+                    sv_stream_bridge::startup_stream_scratch::startup_txd_pins::RelocationRow {
+                        region: 0x6000_0000,
+                        base: GPU,
+                        bytes: 0x2_0000,
+                    },
+                ],
+                serialized,
+            )
+        }
+    }
+
+    /// Two drawables: the first has an embedded TXD with two members (one
+    /// null slot in between) and a one-entry resource list; the second has
+    /// no shader group. A null dictionary slot is skipped like 00AA6E40.
+    fn dictionary() -> (Fake, usize) {
+        let mut m = Fake::default();
+        let root = CPU + 0x10;
+        m.count(root + 0x38, 3);
+        m.ptr(root + 0x30, 0x5000_0100);
+        m.ptr(CPU + 0x100, 0x5000_0200); // drawable 0
+        m.ptr(CPU + 0x108, 0); // null slot
+        m.ptr(CPU + 0x110, 0x5000_0300); // drawable 1, no group
+        m.ptr(CPU + 0x200 + 0x10, 0x5000_0400); // group
+        m.ptr(CPU + 0x400 + 0x08, 0x5000_0500); // embedded TXD
+        m.count(CPU + 0x500 + 0x38, 3);
+        m.ptr(CPU + 0x500 + 0x30, 0x5000_0600);
+        m.ptr(CPU + 0x600, 0x5000_0700);
+        m.ptr(CPU + 0x610, 0x5000_0760);
+        m.ptr(CPU + 0x400 + 0x30, 0x5000_0800); // resource list
+        m.ptr(CPU + 0x800, 0x5000_0900);
+        (m, root)
+    }
+
+    #[test]
+    fn floor_follows_the_stock_embedded_txd_and_resource_list() {
+        let (m, root) = dictionary();
+        let floor = dwd_texture_floor(&m, root).unwrap();
+        assert_eq!(
+            floor.into_iter().collect::<Vec<_>>(),
+            vec![CPU + 0x700, CPU + 0x760, CPU + 0x900]
+        );
+    }
+
+    #[test]
+    fn floor_refuses_the_stock_int41_duplicates_and_unterminated_lists() {
+        let (mut m, root) = dictionary();
+        m.ptr(CPU + 0x610, 0x7000_0000); // matches no relocation row: stock INT 41
+        let error = dwd_texture_floor(&m, root).unwrap_err().to_string();
+        assert!(error.contains("embedded texture 0x70000000"), "{error}");
+
+        let (mut m, root) = dictionary();
+        m.ptr(CPU + 0x800, 0x5000_0700); // list repeats a TXD member
+        assert!(dwd_texture_floor(&m, root).unwrap_err().to_string().contains("reachable twice"));
+
+        let (mut m, root) = dictionary();
+        m.ptr(CPU + 0x400 + 0x30, 0x5000_0f00); // list runs off the CPU span
+        for slot in 0..0x20 {
+            m.ptr(CPU + 0xf00 + 8 * slot, 0x5000_0a00 + 0x10 * slot as u64);
+        }
+        assert!(dwd_texture_floor(&m, root).is_err());
+
+        let (mut m, root) = dictionary();
+        m.ptr(root + 0x30, 0);
+        assert!(dwd_texture_floor(&m, root).unwrap_err().to_string().contains("drawable array is null"));
+    }
+
+    #[test]
+    fn empty_dictionary_has_no_floor() {
+        let mut m = Fake::default();
+        m.count(CPU + 0x38, 0);
+        assert!(dwd_texture_floor(&m, CPU).unwrap().is_empty());
+    }
+
+    #[test]
+    fn class6_buffers_must_end_native() {
+        use ScopedBuffer::*;
+        assert_eq!(scoped_buffer_decision(false, false, false), Unscoped);
+        assert_eq!(scoped_buffer_decision(false, false, true), Unscoped);
+        assert_eq!(scoped_buffer_decision(true, true, true), Admitted);
+        // stock replay over class-6 staging, or a root straddling the spans
+        assert_eq!(scoped_buffer_decision(true, true, false), Refused);
+        assert_eq!(scoped_buffer_decision(true, false, true), Refused);
+        // outside any scope the owner's status is untouched
+        assert_eq!(scoped_class6_buffer(0x1000, GPU, 0x40, false), Unscoped);
+    }
+
+    #[test]
+    fn finish_requires_every_floor_texture() {
+        let mut floor: BTreeMap<_, _> = [(1usize, true), (2, false), (3, true)].into();
+        assert_eq!(missing_floor(&floor), vec![2]);
+        *floor.get_mut(&2).unwrap() = true;
+        assert!(missing_floor(&floor).is_empty());
+        // no scope open: the bridge's stock comparison (0 == 0) holds
+        assert_eq!(skylinevice_finish_startup_txd_views(), 0);
     }
 }

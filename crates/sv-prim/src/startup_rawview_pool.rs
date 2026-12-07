@@ -368,6 +368,46 @@ fn publish(
     })
 }
 
+/// A class-6 relocation scope (`startup_txd_ingress`, DwdStore geometry)
+/// owns every root whose CPU data is class-6 staging of its generation:
+/// such a root must end native. A stock replay would encode a console V#
+/// over the staging lease, so it becomes the focused stop; the stock
+/// validation failure keeps its original INT 41.
+///
+/// # Safety
+/// `obj` is the live root the cut just handled (or null).
+unsafe fn scoped(obj: *const u8, status: u32) -> u32 {
+    if obj.is_null() || obj.addr() & 7 != 0 {
+        return status;
+    }
+    // SAFETY: every cut read these fields of the same root before deciding.
+    let (count, stride, backing) = unsafe {
+        (
+            obj.add(8).cast::<u32>().read(),
+            u32::from(obj.add(0xC).cast::<u16>().read() & 0xFFF),
+            obj.add(0x18).cast::<usize>().read(),
+        )
+    };
+    scoped_status(
+        crate::startup_txd_ingress::scoped_class6_buffer(
+            obj.addr(),
+            backing,
+            u64::from(count) * u64::from(stride),
+            status == NATIVE,
+        ),
+        status,
+    )
+}
+
+fn scoped_status(outcome: crate::startup_txd_ingress::ScopedBuffer, status: u32) -> u32 {
+    use crate::startup_txd_ingress::ScopedBuffer;
+    match outcome {
+        ScopedBuffer::Unscoped | ScopedBuffer::Admitted => status,
+        ScopedBuffer::Refused if status == FAILURE => FAILURE,
+        ScopedBuffer::Refused => STOP,
+    }
+}
+
 fn bridge(operation: &str, run: impl FnOnce() -> Result<u32>) -> u32 {
     match run() {
         Ok(status) => status,
@@ -418,7 +458,7 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_place(
     image: *const u8,
     obj: *const u8,
 ) -> u32 {
-    bridge("place", || {
+    let status = bridge("place", || {
         ensure!(!image.is_null() && !obj.is_null(), "missing image or root");
         // SAFETY: stock loaded [obj+0x28] and tested it non-null before the cut.
         let aux = unsafe { obj.add(0x28).cast::<*const u8>().read() };
@@ -433,7 +473,8 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_place(
             Some(None) => Ok(FAILURE),
             Some(Some(plan)) => publish(image, aux, obj, object, plan),
         }
-    })
+    });
+    unsafe { scoped(obj, status) }
 }
 
 /// Cut inside `01356D80` at ELF `0135712D` (R13 = root). 0 replays the stock
@@ -451,7 +492,7 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_array(
     image: *const u8,
     obj: *const u8,
 ) -> u32 {
-    bridge("array", || {
+    let status = bridge("array", || {
         ensure!(!image.is_null() && !obj.is_null(), "missing image or root");
         // SAFETY: stock loaded [obj+0x28] and tested it non-null before the cut.
         let aux = unsafe { obj.add(0x28).cast::<*const u8>().read() };
@@ -465,7 +506,8 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_array(
             None => retire_if_mine(image, aux),
             Some(plan) => publish(image, aux, obj, object, plan),
         }
-    })
+    });
+    unsafe { scoped(obj, status) }
 }
 
 /// Entry cut of `01375960(RDI = aux, RSI = root, RDX = &{first, count})`. 0
@@ -479,7 +521,7 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_index(
     obj: *const u8,
     range: *const u32,
 ) -> u32 {
-    bridge("index", || {
+    let status = bridge("index", || {
         ensure!(
             !image.is_null() && !range.is_null() && range.addr() & 3 == 0,
             "bad index view arguments"
@@ -496,7 +538,8 @@ pub unsafe extern "sysv64" fn skylinevice_rawview_pool_index(
             None => Ok(STOCK),
             Some(plan) => publish(image, aux, obj, object, plan),
         }
-    })
+    });
+    unsafe { scoped(obj, status) }
 }
 
 fn retire_if_mine(image: *const u8, aux: *const u8) -> Result<u32> {
@@ -721,6 +764,19 @@ pub fn reader_resolver(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn class6_scope_turns_a_stock_replay_into_the_focused_stop() {
+        use crate::startup_txd_ingress::ScopedBuffer::*;
+        assert_eq!(scoped_status(Unscoped, STOCK), STOCK);
+        assert_eq!(scoped_status(Admitted, NATIVE), NATIVE);
+        assert_eq!(scoped_status(Refused, STOCK), STOP);
+        assert_eq!(scoped_status(Refused, STOP), STOP);
+        // the stock validator's INT 41 stays the original failure path
+        assert_eq!(scoped_status(Refused, FAILURE), FAILURE);
+        // no scope: a null root is never classified
+        assert_eq!(unsafe { scoped(std::ptr::null(), STOCK) }, STOCK);
+    }
 
     #[test]
     fn storage_range_aligns_down_and_biases_the_shader() {
