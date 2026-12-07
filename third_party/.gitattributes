@@ -1,0 +1,2 @@
+# Keep the vendored KytyPS5 byte-identical to upstream (CRLF sources); patches apply to exact bytes.
+KytyPS5/** -text

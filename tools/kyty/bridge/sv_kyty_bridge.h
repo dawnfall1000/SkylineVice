@@ -1,0 +1,60 @@
+// SkylineVice bridge compiled into the vendored KytyPS5 (third_party/KytyPS5).
+//
+// KytyPS5 maps the retail ELF at Program::base_vaddr. The SkylineVice attach
+// plan (tools/kyty/export_kyty_plan.py, ".svkp") is expressed in the converted
+// PE's RVA space, PE RVA = ELF VA + pe_bias (0x10000). Placing the plan's
+// .svboot/.svtext at base_vaddr - pe_bias + rva keeps every RIP-relative edge
+// between the title, .svboot, .svtext and skylinevice_arena.dll identical to
+// the PE the attachment produced and verified.
+//
+// Every hook is inert unless SKYLINEVICE_KYTY_PLAN names a plan; Kyty then
+// behaves exactly like upstream. Environment (see tools/kyty/README.md):
+//   SKYLINEVICE_KYTY_PLAN       plan file; enables the bridge
+//   SKYLINEVICE_KYTY_ARENA      skylinevice_arena.dll path (default: the plan's DLL name)
+//   SKYLINEVICE_KYTY_DRY_RUN=1  map, apply and verify the plan, then exit before any title code
+//   SKYLINEVICE_KYTY_DUMP       dry-run: write the attached image regions here (verify_kyty_plan.py)
+//   SKYLINEVICE_KYTY_PRESENTER  "kyty" keeps Kyty's window/VideoOut/GPU (diagnostic only);
+//                               default: the arena owns window, swapchain and pad input
+#ifndef SKYLINEVICE_KYTY_BRIDGE_H_
+#define SKYLINEVICE_KYTY_BRIDGE_H_
+
+#include <cstdint>
+
+namespace Loader {
+struct Program;
+class RuntimeLinker;
+} // namespace Loader
+
+namespace SkylineVice::Kyty {
+
+// SKYLINEVICE_KYTY_PLAN is set (the plan is parsed and validated on first use).
+bool Active();
+
+// Active() and the arena owns presentation: Kyty must not create its window,
+// Vulkan device, VideoOut driver or SDL gamepad/keyboard input.
+bool ExternalPresenter();
+
+// LoadProgramToMemory, main (non-shared) program, before AllocateProgramMemory.
+// `reserved_end` is what Kyty needs past base_vaddr (image plus instruction
+// trampolines). Returns 0 when inactive, otherwise the mapping size that also
+// covers the plan's sections. Exits on an unreadable plan or an overlap.
+uint64_t MainProgramMapSize(uint64_t reserved_end);
+
+// RuntimeLinker::Execute after RelocateAll and before game patches, TLS, libc
+// init and the entry point. Verifies the image identity and every expected
+// byte, loads skylinevice_arena.dll, binds the plan's import table, lowers the
+// TLS fixups to Kyty's TCB slot and applies the text writes. Returns false
+// (after logging why) on any mismatch; the caller must not run the title then.
+// In dry-run mode it re-verifies the attached image and exits the process.
+bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint32_t tcb_gs_offset);
+
+// Host main thread when ExternalPresenter(): Kyty has no window loop to run.
+[[noreturn]] void ParkHostMainThread();
+
+// Focused trap for a Kyty presentation/GPU entry point reached while the
+// arena owns presentation. Names the operation and exits.
+[[noreturn]] void ExternalPresenterTrap(const char* what);
+
+} // namespace SkylineVice::Kyty
+
+#endif // SKYLINEVICE_KYTY_BRIDGE_H_

@@ -1,0 +1,16 @@
+# Submodules of the vendored KytyPS5 (fetched by tools/kyty/build-kyty.ps1 at the commits in KytyPS5/PINNED).
+/KytyPS5/3rdparty/LibAtrac9/
+/KytyPS5/3rdparty/SDL3/
+/KytyPS5/3rdparty/SPIRV-Headers/
+/KytyPS5/3rdparty/SPIRV-Tools/
+/KytyPS5/3rdparty/Vulkan-Headers/
+/KytyPS5/3rdparty/VulkanMemoryAllocator/
+/KytyPS5/3rdparty/ffmpeg-core/
+/KytyPS5/3rdparty/fmt/
+/KytyPS5/3rdparty/imgui/
+/KytyPS5/3rdparty/magic_enum/
+/KytyPS5/3rdparty/nlohmann_json/
+/KytyPS5/3rdparty/openal-soft/
+/KytyPS5/3rdparty/spdlog/
+/KytyPS5/3rdparty/tracy/
+/KytyPS5/3rdparty/xxHash/

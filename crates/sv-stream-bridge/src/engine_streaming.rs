@@ -37,19 +37,14 @@ pub struct MountedArchive {
 /// The returned file is freshly opened with FILE_FLAG_OVERLAPPED.
 pub fn open_registered_apr_file(file_id: u32, bytes: u64) -> io::Result<std::fs::File> {
     type OpenRegistered = unsafe extern "system" fn(u32, u64) -> *mut std::ffi::c_void;
-    let provider = unsafe { kernel32::GetModuleHandleA(c"libkernel.prx".as_ptr()) };
-    if provider.is_null() {
-        return Err(io::Error::other("missing APR provider"));
-    }
-    let symbol = unsafe {
-        kernel32::GetProcAddress(
-            provider,
-            c"skylinevice_open_registered_apr_backing_nid_no_patch".as_ptr(),
-        )
-    };
+    // AnyPS5 libkernel.prx export, or the KytyPS5 bridge over Kyty's APR registry.
+    let symbol = kernel32::provider_export(
+        c"libkernel.prx",
+        c"skylinevice_open_registered_apr_backing_nid_no_patch",
+    );
     if symbol.is_null() {
         return Err(io::Error::other(
-            "APR provider lacks physical backing bridge",
+            "missing APR provider or its physical backing bridge",
         ));
     }
     let open: OpenRegistered = unsafe { std::mem::transmute(symbol) };

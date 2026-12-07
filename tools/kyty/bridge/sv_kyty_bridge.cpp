@@ -1,0 +1,828 @@
+// SkylineVice bridge for KytyPS5. See sv_kyty_bridge.h and tools/kyty/README.md.
+//
+// Plan format (little endian, tools/kyty/export_kyty_plan.py, version 2):
+//   "SVKP" u32 version u64 elf_identity_fnv1a64 u64 pe_bias u32 tls_block
+//   u32 nsections { u32 rva u32 vsize u32 prot u32 nbytes bytes[nbytes] }
+//   u16 n dll[n] u32 nimports { u32 iat_rva u16 n name[n] }
+//   u32 ntls { u32 rva }                       // u32 at rva <- TcbGsOffset()
+//   u32 nwrites { u64 elf_va u32 n expected[n] mask[n] new[n] }
+//   u64 fnv1a64(all preceding bytes)
+//
+// Dry-run dump (SKYLINEVICE_KYTY_DUMP, read by tools/kyty/verify_kyty_plan.py):
+//   "SVKD" u32 version=1 u64 kyty_base u64 pe_base u32 tcb_gs_offset u32 nregions
+//   { u32 pe_rva u32 kind u64 size bytes[size] }   kind: 0 ELF PT_LOAD, 1 plan section
+//   u32 nimports { u32 iat_rva u64 bound u64 dll_base u64 dll_end }
+#include "sv_kyty_bridge.h"
+
+#include "common/logging/log.h"
+#include "common/virtualMemory.h"
+#include "kernel/fileSystem.h"
+#include "kernel/memory.h"
+#include "loader/elf.h"
+#include "loader/runtimeLinker.h"
+#include "loader/symbolDatabase.h"
+
+#include <fmt/format.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+namespace Libs::AprShared {
+// third_party/KytyPS5/src/libs/libAmpr.cpp (SkylineVice accessor).
+bool SkylineViceAprHostFile(uint32_t file_id, std::filesystem::path* path, uint64_t* size);
+} // namespace Libs::AprShared
+
+namespace SkylineVice::Kyty {
+namespace {
+
+constexpr uint32_t kVersion    = 2;
+constexpr uint8_t  kGsOffset   = 1; // mask kind: runtime gs offset byte (Kyty PatchGuestCode)
+constexpr uint64_t kPageAlign  = 0x4000;
+constexpr uint32_t kHostAbi    = 1; // sv_core::startup_core_win32::KYTY_HOST_ABI
+constexpr uint32_t kDumpMagicV = 1;
+
+struct Section {
+	uint32_t             rva   = 0;
+	uint32_t             vsize = 0;
+	uint32_t             prot  = 0;
+	std::vector<uint8_t> bytes;
+};
+
+struct Import {
+	uint32_t    iat_rva = 0;
+	std::string name;
+};
+
+struct Write {
+	uint64_t             elf_va = 0;
+	std::vector<uint8_t> expected;
+	std::vector<uint8_t> mask;
+	std::vector<uint8_t> replacement;
+};
+
+struct Plan {
+	std::string           path;
+	uint64_t              identity  = 0;
+	uint64_t              pe_bias   = 0;
+	uint32_t              tls_block = 0;
+	std::vector<Section>  sections;
+	std::string           dll;
+	std::vector<Import>   imports;
+	std::vector<uint32_t> tls_fixups;
+	std::vector<Write>    writes;
+	uint64_t              first_rva = UINT64_MAX;
+	uint64_t              end_rva   = 0;
+};
+
+std::atomic<uint64_t>  g_pe_base {0};
+std::atomic<uint64_t>  g_image_end {0};
+std::atomic<uint32_t>  g_tcb_gs_offset {0};
+Loader::RuntimeLinker* g_rt = nullptr;
+
+uint64_t Fnv1a64(const uint8_t* data, size_t size, uint64_t h = 0xCBF29CE484222325ull) {
+	for (size_t i = 0; i < size; i++) {
+		h = (h ^ data[i]) * 0x100000001B3ull;
+	}
+	return h;
+}
+
+void Report(const std::string& text) {
+	Log::WriteToConsoleAndLog("SkylineVice: " + text + "\n");
+}
+
+const char* Env(const char* name) {
+	const char* value = std::getenv(name);
+	return value != nullptr && *value != '\0' ? value : nullptr;
+}
+
+bool EnvFlag(const char* name) {
+	const char* value = Env(name);
+	return value != nullptr && std::string_view(value) == "1";
+}
+
+class Reader {
+public:
+	explicit Reader(const std::vector<uint8_t>& data): m_data(data) {}
+	template <typename T>
+	bool Get(T* out) {
+		if (m_at + sizeof(T) > m_data.size()) {
+			return false;
+		}
+		std::memcpy(out, m_data.data() + m_at, sizeof(T));
+		m_at += sizeof(T);
+		return true;
+	}
+	bool Bytes(size_t n, std::vector<uint8_t>* out) {
+		if (n > m_data.size() || m_at + n > m_data.size()) {
+			return false;
+		}
+		out->assign(m_data.begin() + static_cast<ptrdiff_t>(m_at),
+		            m_data.begin() + static_cast<ptrdiff_t>(m_at + n));
+		m_at += n;
+		return true;
+	}
+	bool String(size_t n, std::string* out) {
+		std::vector<uint8_t> bytes;
+		if (!Bytes(n, &bytes)) {
+			return false;
+		}
+		out->assign(bytes.begin(), bytes.end());
+		return true;
+	}
+	[[nodiscard]] size_t Offset() const { return m_at; }
+
+private:
+	const std::vector<uint8_t>& m_data;
+	size_t                      m_at = 0;
+};
+
+std::optional<Plan> ParsePlan(const std::vector<uint8_t>& data, std::string* error) {
+	if (data.size() < 40 || std::memcmp(data.data(), "SVKP", 4) != 0) {
+		*error = "not an SVKP plan";
+		return std::nullopt;
+	}
+	uint64_t stored = 0;
+	std::memcpy(&stored, data.data() + data.size() - 8, 8);
+	if (Fnv1a64(data.data(), data.size() - 8) != stored) {
+		*error = "plan checksum mismatch";
+		return std::nullopt;
+	}
+	Reader   r(data);
+	uint32_t magic = 0, version = 0, count = 0;
+	Plan     plan;
+	if (!r.Get(&magic) || !r.Get(&version) || version != kVersion || !r.Get(&plan.identity) ||
+	    !r.Get(&plan.pe_bias) || !r.Get(&plan.tls_block) || !r.Get(&count)) {
+		*error = fmt::format("unsupported plan header (bridge reads version {})", kVersion);
+		return std::nullopt;
+	}
+	for (uint32_t i = 0; i < count; i++) {
+		Section  s;
+		uint32_t n = 0;
+		if (!r.Get(&s.rva) || !r.Get(&s.vsize) || !r.Get(&s.prot) || !r.Get(&n) || n > s.vsize ||
+		    !r.Bytes(n, &s.bytes)) {
+			*error = "truncated section";
+			return std::nullopt;
+		}
+		plan.first_rva = std::min<uint64_t>(plan.first_rva, s.rva);
+		plan.end_rva   = std::max<uint64_t>(plan.end_rva, uint64_t {s.rva} + s.vsize);
+		plan.sections.push_back(std::move(s));
+	}
+	uint16_t dll_len = 0;
+	if (!r.Get(&dll_len) || !r.String(dll_len, &plan.dll) || !r.Get(&count)) {
+		*error = "truncated import header";
+		return std::nullopt;
+	}
+	for (uint32_t i = 0; i < count; i++) {
+		Import   imp;
+		uint16_t n = 0;
+		if (!r.Get(&imp.iat_rva) || !r.Get(&n) || !r.String(n, &imp.name)) {
+			*error = "truncated import";
+			return std::nullopt;
+		}
+		plan.imports.push_back(std::move(imp));
+	}
+	if (!r.Get(&count)) {
+		*error = "truncated TLS fixups";
+		return std::nullopt;
+	}
+	plan.tls_fixups.resize(count);
+	for (auto& rva: plan.tls_fixups) {
+		if (!r.Get(&rva)) {
+			*error = "truncated TLS fixups";
+			return std::nullopt;
+		}
+	}
+	if (!r.Get(&count)) {
+		*error = "truncated writes";
+		return std::nullopt;
+	}
+	for (uint32_t i = 0; i < count; i++) {
+		Write    w;
+		uint32_t n = 0;
+		if (!r.Get(&w.elf_va) || !r.Get(&n) || !r.Bytes(n, &w.expected) || !r.Bytes(n, &w.mask) ||
+		    !r.Bytes(n, &w.replacement)) {
+			*error = "truncated write";
+			return std::nullopt;
+		}
+		plan.writes.push_back(std::move(w));
+	}
+	if (r.Offset() + 8 != data.size()) {
+		*error = "trailing plan bytes";
+		return std::nullopt;
+	}
+	if (plan.sections.empty() || plan.imports.empty()) {
+		*error = "plan has no sections or no arena imports";
+		return std::nullopt;
+	}
+	return plan;
+}
+
+const Plan* LoadedPlan() {
+	static const std::optional<Plan> plan = []() -> std::optional<Plan> {
+		const char* path = Env("SKYLINEVICE_KYTY_PLAN");
+		if (path == nullptr) {
+			return std::nullopt;
+		}
+		std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
+		if (!file) {
+			Report(std::string("cannot read plan ") + path);
+			std::_Exit(3);
+		}
+		std::vector<uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		std::string          error;
+		auto                 parsed = ParsePlan(data, &error);
+		if (!parsed) {
+			Report(std::string("invalid plan ") + path + ": " + error);
+			std::_Exit(3);
+		}
+		parsed->path = path;
+		Report(fmt::format("plan {} sections={} imports={} tls={} writes={}", path, parsed->sections.size(),
+		                   parsed->imports.size(), parsed->tls_fixups.size(), parsed->writes.size()));
+		return parsed;
+	}();
+	return plan ? &*plan : nullptr;
+}
+
+uint64_t AlignUp(uint64_t v, uint64_t a) {
+	return (v + a - 1) & ~(a - 1);
+}
+
+#if defined(_WIN32)
+struct ModuleSpan {
+	uint64_t base = 0;
+	uint64_t end  = 0;
+};
+
+ModuleSpan SpanOf(HMODULE module) {
+	const auto  base = reinterpret_cast<uint64_t>(module);
+	const auto* dos  = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
+	const auto* nt   = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+	return {base, base + nt->OptionalHeader.SizeOfImage};
+}
+#endif
+
+// Re-read the attached image and check it against the plan. Dry-run only.
+size_t VerifyAttached(const Plan& plan, const Loader::Program& program, uint64_t pe_base, uint32_t tcb_gs_offset,
+                      const std::vector<uint64_t>& bound, uint64_t dll_base, uint64_t dll_end) {
+	size_t     bad  = 0;
+	const auto base = program.base_vaddr;
+	for (const auto& w: plan.writes) {
+		if (std::memcmp(reinterpret_cast<const void*>(base + w.elf_va), w.replacement.data(), w.replacement.size()) !=
+		    0) {
+			if (bad++ < 16) {
+				Report(fmt::format("dry-run: write at ELF {:#x} did not stick", w.elf_va));
+			}
+		}
+	}
+	// Section bytes, except the IAT slots and TLS operands that were bound at runtime.
+	std::vector<std::pair<uint32_t, uint32_t>> runtime;
+	for (const auto& imp: plan.imports) {
+		runtime.emplace_back(imp.iat_rva, 8);
+	}
+	for (const auto rva: plan.tls_fixups) {
+		runtime.emplace_back(rva, 4);
+	}
+	for (const auto& s: plan.sections) {
+		const auto* live = reinterpret_cast<const uint8_t*>(pe_base + s.rva);
+		for (uint32_t i = 0; i < s.vsize; i++) {
+			const uint32_t rva      = s.rva + i;
+			bool           is_bound = false;
+			for (const auto& [lo, n]: runtime) {
+				if (rva >= lo && rva < lo + n) {
+					is_bound = true;
+					break;
+				}
+			}
+			const uint8_t want = i < s.bytes.size() ? s.bytes[i] : 0;
+			if (!is_bound && live[i] != want && bad++ < 16) {
+				Report(fmt::format("dry-run: section byte at RVA {:#x} is {:02x}, plan {:02x}", rva, live[i], want));
+			}
+		}
+	}
+	for (size_t i = 0; i < plan.imports.size(); i++) {
+		uint64_t slot = 0;
+		std::memcpy(&slot, reinterpret_cast<const void*>(pe_base + plan.imports[i].iat_rva), 8);
+		if (slot != bound[i] || slot < dll_base || slot >= dll_end) {
+			if (bad++ < 16) {
+				Report(fmt::format("dry-run: IAT {:#x} ({}) holds {:#x}", plan.imports[i].iat_rva,
+				                   plan.imports[i].name, slot));
+			}
+		}
+	}
+	for (const auto rva: plan.tls_fixups) {
+		const auto* at   = reinterpret_cast<const uint8_t*>(pe_base + rva);
+		uint32_t    slot = 0;
+		std::memcpy(&slot, at, 4);
+		// mov r64, gs:[disp32] = 65 REX.W 8B modrm(00 reg 100) 25 disp32
+		const bool shape = at[-5] == 0x65 && (at[-4] & 0xFB) == 0x48 && at[-3] == 0x8B && (at[-2] & 0xC7) == 0x04 &&
+		                   at[-1] == 0x25;
+		if (!shape || slot != tcb_gs_offset) {
+			if (bad++ < 16) {
+				Report(fmt::format("dry-run: TLS fixup at RVA {:#x} is not mov r64,gs:[{:#x}]", rva, tcb_gs_offset));
+			}
+		}
+	}
+	return bad;
+}
+
+bool WriteDump(const char* path, const Plan& plan, const Loader::Program& program, uint64_t pe_base,
+               uint32_t tcb_gs_offset, const std::vector<uint64_t>& bound, uint64_t dll_base, uint64_t dll_end) {
+	std::ofstream out(std::filesystem::u8path(path), std::ios::binary);
+	if (!out) {
+		return false;
+	}
+	auto put = [&](const auto& v) { out.write(reinterpret_cast<const char*>(&v), sizeof(v)); };
+	struct Region {
+		uint32_t rva;
+		uint32_t kind;
+		uint64_t addr;
+		uint64_t size;
+	};
+	std::vector<Region> regions;
+	const auto*         ehdr = program.elf->GetEhdr();
+	const auto*         phdr = program.elf->GetPhdr();
+	for (int i = 0; i < ehdr->e_phnum; i++) {
+		if (phdr[i].p_type == 1 /* PT_LOAD */ && phdr[i].p_filesz != 0 && phdr[i].p_flags != 0) {
+			regions.push_back({static_cast<uint32_t>(phdr[i].p_vaddr + plan.pe_bias), 0,
+			                   program.base_vaddr + phdr[i].p_vaddr, phdr[i].p_filesz});
+		}
+	}
+	for (const auto& s: plan.sections) {
+		regions.push_back({s.rva, 1, pe_base + s.rva, s.vsize});
+	}
+	out.write("SVKD", 4);
+	put(kDumpMagicV);
+	put(program.base_vaddr);
+	put(pe_base);
+	put(tcb_gs_offset);
+	put(static_cast<uint32_t>(regions.size()));
+	for (const auto& r: regions) {
+		put(r.rva);
+		put(r.kind);
+		put(r.size);
+		out.write(reinterpret_cast<const char*>(r.addr), static_cast<std::streamsize>(r.size));
+	}
+	put(static_cast<uint32_t>(plan.imports.size()));
+	for (size_t i = 0; i < plan.imports.size(); i++) {
+		put(plan.imports[i].iat_rva);
+		put(bound[i]);
+		put(dll_base);
+		put(dll_end);
+	}
+	return static_cast<bool>(out);
+}
+
+// ---- KytyPS5 counterparts of the AnyPS5 provider bridges the arena DLL uses ----
+
+// libc.prx skylinevice_fixed_host_arena_nid_no_patch (tools/title-startup/fixed-host-arena-anyps5.cpp):
+// claim or release an exact, 64 KiB aligned range through Kyty's guest memory owner.
+extern "C" uint32_t SvFixedHostArena(void* base, size_t bytes, bool release) noexcept {
+	constexpr uint64_t granule = 0x10000;
+	const auto         addr    = reinterpret_cast<uint64_t>(base);
+	if (addr == 0 || bytes == 0 || (addr & (granule - 1)) != 0 || (bytes & (granule - 1)) != 0) {
+		return 1; // invalid_range
+	}
+	if (release) {
+		return Libs::LibKernel::Memory::FreeGuestMemory(addr, bytes) ? 0 : 4; // reset_failed
+	}
+	const auto got = Libs::LibKernel::Memory::AllocateRuntimeMemory(
+	    addr, bytes, Common::VirtualMemory::Mode::ReadWrite, "SkylineVice fixed host arena", true);
+	if (got != addr) {
+		Report(fmt::format("fixed host arena claim {:#x}+{:#x} refused by Kyty's memory owner", addr, bytes));
+		return 2; // claim_failed
+	}
+	return 0;
+}
+
+#if defined(_WIN32)
+// libkernel.prx skylinevice_open_registered_apr_backing_nid_no_patch
+// (tools/title-startup/apr-physical-backing-anyps5.patch): a fresh overlapped
+// handle on the loose host file behind a registered APR id, length-checked.
+extern "C" HANDLE SvOpenRegisteredAprBacking(uint32_t id, uint64_t expected_size) noexcept {
+	std::filesystem::path path;
+	uint64_t              size = 0;
+	if (!Libs::AprShared::SkylineViceAprHostFile(id, &path, &size) || size != expected_size) {
+		return nullptr;
+	}
+	HANDLE handle = CreateFileW(path.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+	                            FILE_FLAG_OVERLAPPED, nullptr);
+	if (handle == INVALID_HANDLE_VALUE) {
+		return nullptr;
+	}
+	LARGE_INTEGER actual {};
+	if (GetFileType(handle) == FILE_TYPE_DISK && GetFileSizeEx(handle, &actual) && actual.QuadPart >= 0 &&
+	    static_cast<uint64_t>(actual.QuadPart) == expected_size) {
+		return handle;
+	}
+	CloseHandle(handle);
+	return nullptr;
+}
+#endif
+
+struct ProviderEntry {
+	const char* module;
+	const char* name;
+	const void* (*resolve)(const char* name);
+};
+
+const void* ResolveHleNid(const char* nid) {
+	auto* rt = g_rt;
+	if (rt == nullptr) {
+		return nullptr;
+	}
+	for (auto type: {Loader::SymbolType::Func, Loader::SymbolType::Object, Loader::SymbolType::NoType}) {
+		if (const auto* record = rt->Symbols()->FindByNid(nid, type); record != nullptr) {
+			return reinterpret_cast<const void*>(record->vaddr);
+		}
+	}
+	return nullptr;
+}
+
+// Every AnyPS5 provider lookup the arena DLL makes (rg provider_export crates/).
+// Title-facing NIDs resolve to Kyty HLE (sysv64, same contract as the AnyPS5
+// export); SkylineVice host bridges map to the functions above; desktop
+// keyboard/mouse/IME publishers have no Kyty counterpart and stay null, which
+// the arena treats as "provider absent".
+constexpr ProviderEntry kProviders[] = {
+    {"libSceAppContent.prx", "99b82IKXpH4", ResolveHleNid}, // sceAppContentAppParamGetInt
+    {"libkernel.prx", "uWyW3v98sU4", ResolveHleNid},        // sceKernelCheckReachability
+    {"libc.prx", "skylinevice_fixed_host_arena_nid_no_patch",
+     [](const char*) { return reinterpret_cast<const void*>(&SvFixedHostArena); }},
+#if defined(_WIN32)
+    {"libkernel.prx", "skylinevice_open_registered_apr_backing_nid_no_patch",
+     [](const char*) { return reinterpret_cast<const void*>(&SvOpenRegisteredAprBacking); }},
+#endif
+};
+
+void PublishLayout(const Plan& plan, const Loader::Program& program, uint64_t pe_base, uint64_t map_end);
+
+#if defined(_WIN32)
+// Dry-run census of the main ELF's PLT bindings after RelocateAll: Kyty HLE (inside the emulator
+// image), LLE (a loaded guest module such as libc.prx), or Kyty's unresolved-import thunk.
+// Writes `<dump>.imports.tsv` (status, nid#lib#module) when a dump path is given.
+void ImportCensus(Loader::RuntimeLinker* rt, const Loader::Program& program, const char* dump) {
+	const auto* info = program.dynamic_info.get();
+	if (info == nullptr || info->jmprela_table == nullptr || info->symbol_table == nullptr) {
+		Report("dry-run: no PLT relocations to census");
+		return;
+	}
+	const auto host = SpanOf(GetModuleHandleW(nullptr));
+	size_t     hle = 0, lle = 0, unresolved = 0;
+	std::string tsv = "status\tslot_elf\tsymbol\n";
+	std::vector<std::string> missing;
+	const size_t count = info->jmprela_table_size / sizeof(Loader::Elf64_Rela);
+	for (size_t i = 0; i < count; i++) {
+		const auto& rela   = info->jmprela_table[i];
+		const auto* sym    = &info->symbol_table[rela.GetSymbol()];
+		const char* name   = info->str_table != nullptr ? info->str_table + sym->st_name : "?";
+		uint64_t    target = 0;
+		std::memcpy(&target, reinterpret_cast<const void*>(program.base_vaddr + rela.r_offset), 8);
+		const char* status = "unresolved";
+		if (target >= host.base && target < host.end) {
+			status = "hle";
+			hle++;
+		} else if (rt->FindProgramByAddr(target) != nullptr) {
+			status = "lle";
+			lle++;
+		} else {
+			unresolved++;
+			if (missing.size() < 12) {
+				missing.emplace_back(name);
+			}
+		}
+		tsv += fmt::format("{}\t{:#x}\t{}\n", status, rela.r_offset, name);
+	}
+	std::string first;
+	for (const auto& m: missing) {
+		first += (first.empty() ? "" : ", ") + m;
+	}
+	Report(fmt::format("dry-run: main ELF PLT slots {}: {} Kyty HLE, {} LLE (title PRXs), {} unresolved thunk{}{}",
+	                   count, hle, lle, unresolved, unresolved != 0 ? ": " : "", first));
+	if (dump != nullptr) {
+		std::ofstream out(std::filesystem::u8path(std::string(dump) + ".imports.tsv"), std::ios::binary);
+		out << tsv;
+	}
+}
+#endif
+
+} // namespace
+
+bool Active() {
+	return LoadedPlan() != nullptr;
+}
+
+bool ExternalPresenter() {
+	static const bool external = [] {
+		if (!Active()) {
+			return false;
+		}
+		const char* presenter = Env("SKYLINEVICE_KYTY_PRESENTER");
+		const bool  kyty      = presenter != nullptr && std::string_view(presenter) == "kyty";
+		Report(kyty ? "Kyty presenter kept (SKYLINEVICE_KYTY_PRESENTER=kyty; diagnostic only)"
+		            : "external presenter: skylinevice_arena.dll owns window, swapchain and pad input; "
+		              "Kyty window/VideoOut/GPU/SDL input are disabled");
+		return !kyty;
+	}();
+	return external;
+}
+
+void ParkHostMainThread() {
+	Report("host main thread parked (the title's main thread pumps the arena's SDL window)");
+	for (;;) {
+		std::this_thread::sleep_for(std::chrono::hours(24));
+	}
+}
+
+void ExternalPresenterTrap(const char* what) {
+	Report(fmt::format("trap: Kyty {} reached while the arena owns presentation. Its engine producer needs a "
+	                   "native owner (or run with SKYLINEVICE_KYTY_PRESENTER=kyty to diagnose).",
+	                   what));
+	std::fflush(nullptr);
+	std::_Exit(86);
+}
+
+uint64_t MainProgramMapSize(uint64_t reserved_end) {
+	const auto* plan = LoadedPlan();
+	if (plan == nullptr) {
+		return 0;
+	}
+	if (plan->first_rva < plan->pe_bias || plan->first_rva - plan->pe_bias < reserved_end) {
+		Report(fmt::format("plan sections start at base+{:#x}, inside Kyty's image/trampolines (end {:#x})",
+		                   plan->first_rva - plan->pe_bias, reserved_end));
+		std::_Exit(3);
+	}
+	return AlignUp(plan->end_rva - plan->pe_bias, kPageAlign);
+}
+
+bool AttachMainProgram(Loader::RuntimeLinker* rt, Loader::Program* program, uint32_t tcb_gs_offset) {
+	const auto* plan = LoadedPlan();
+	if (plan == nullptr) {
+		return true; // inactive: stock Kyty
+	}
+#if !defined(_WIN32)
+	Report("the arena DLL attachment is Windows-only");
+	return false;
+#else
+	const bool dry_run = EnvFlag("SKYLINEVICE_KYTY_DRY_RUN");
+	if (program == nullptr || program->elf == nullptr || program->elf->IsShared()) {
+		Report("no main program to attach");
+		return false;
+	}
+	const auto* ehdr     = program->elf->GetEhdr();
+	const auto* phdr     = program->elf->GetPhdr();
+	uint64_t    identity = Fnv1a64(reinterpret_cast<const uint8_t*>(ehdr), sizeof(*ehdr));
+	identity = Fnv1a64(reinterpret_cast<const uint8_t*>(phdr), sizeof(*phdr) * ehdr->e_phnum, identity);
+	if (identity != plan->identity) {
+		Report(fmt::format("ELF identity {:016x} != plan {:016x}; load the retail ELF the plan was exported from",
+		                   identity, plan->identity));
+		return false;
+	}
+	if (program->instruction_trampoline_size != 0) {
+		Report("Kyty guest instruction patches are enabled (--redzone/--amd-cpu/--guest-tsc); they rewrite the "
+		       "text the plan verifies. Run without them.");
+		return false;
+	}
+	if (program->tls.image_size != plan->tls_block) {
+		Report(fmt::format("Kyty static TLS block {:#x} != plan {:#x}; the .svtext TLS lowering would be wrong",
+		                   program->tls.image_size, plan->tls_block));
+		return false;
+	}
+
+	const uint64_t base    = program->base_vaddr;
+	const uint64_t pe_base = base - plan->pe_bias;
+	const uint64_t map_end = base + program->mapped_size;
+	auto           in_map  = [&](uint64_t rva, uint64_t size) {
+        const uint64_t at = pe_base + rva;
+        return at >= base && at + size <= map_end;
+	};
+
+	// 1. Verify every checked write against the Kyty-mapped bytes before touching anything.
+	size_t mismatches = 0;
+	for (const auto& w: plan->writes) {
+		if (w.elf_va + w.replacement.size() > program->base_size) {
+			Report(fmt::format("write at ELF {:#x} is outside the image", w.elf_va));
+			return false;
+		}
+		const auto* live = reinterpret_cast<const uint8_t*>(base + w.elf_va);
+		for (size_t i = 0; i < w.expected.size(); i++) {
+			if (w.mask[i] == kGsOffset) {
+				// The four masked bytes hold TcbGsOffset() after Kyty's fs:[0] rewrite.
+				if (i + 4 <= w.expected.size() && (i == 0 || w.mask[i - 1] != kGsOffset)) {
+					uint32_t slot = 0;
+					std::memcpy(&slot, live + i, 4);
+					if (slot != tcb_gs_offset && mismatches++ < 16) {
+						Report(fmt::format("ELF {:#x}+{:#x}: gs operand {:#x}, expected TcbGsOffset {:#x}", w.elf_va,
+						                   i, slot, tcb_gs_offset));
+					}
+				}
+				continue;
+			}
+			if (live[i] != w.expected[i] && mismatches++ < 16) {
+				Report(fmt::format("ELF {:#x}+{:#x}: live {:02x} expected {:02x}", w.elf_va, i, live[i],
+				                   w.expected[i]));
+			}
+		}
+	}
+	if (mismatches != 0) {
+		Report(fmt::format("{} byte(s) differ from the plan; refusing to attach", mismatches));
+		return false;
+	}
+
+	// 2. Load the arena DLL before any write so a missing export leaves the image stock.
+	const char*  dll_env = Env("SKYLINEVICE_KYTY_ARENA");
+	std::wstring dll =
+	    dll_env != nullptr ? std::filesystem::u8path(dll_env).wstring() : std::filesystem::u8path(plan->dll).wstring();
+	g_pe_base.store(pe_base);
+	g_image_end.store(map_end);
+	g_tcb_gs_offset.store(tcb_gs_offset);
+	g_rt = rt;
+	HMODULE arena =
+	    LoadLibraryExW(dll.c_str(), nullptr, std::filesystem::path(dll).is_absolute() ? LOAD_WITH_ALTERED_SEARCH_PATH : 0);
+	if (arena == nullptr) {
+		Report(fmt::format("LoadLibrary({}) failed: {}", std::filesystem::path(dll).string(), GetLastError()));
+		return false;
+	}
+	const auto            span = SpanOf(arena);
+	std::vector<uint64_t> bound(plan->imports.size());
+	size_t                missing = 0;
+	for (size_t i = 0; i < plan->imports.size(); i++) {
+		const auto& imp = plan->imports[i];
+		auto*       fn  = GetProcAddress(arena, imp.name.c_str());
+		if (fn == nullptr || !in_map(imp.iat_rva, 8)) {
+			if (missing++ < 16) {
+				Report(fmt::format("arena export {} missing or IAT slot {:#x} unmapped", imp.name, imp.iat_rva));
+			}
+			continue;
+		}
+		bound[i] = reinterpret_cast<uint64_t>(fn);
+	}
+	if (missing != 0) {
+		Report(fmt::format("{} arena import(s) unresolved; refusing to attach", missing));
+		return false;
+	}
+	for (const auto& s: plan->sections) {
+		if (!in_map(s.rva, s.vsize)) {
+			Report(fmt::format("section {:#x}+{:#x} outside the program mapping", s.rva, s.vsize));
+			return false;
+		}
+	}
+	for (const auto rva: plan->tls_fixups) {
+		if (!in_map(rva - 5, 9)) {
+			Report(fmt::format("TLS fixup {:#x} outside the program mapping", rva));
+			return false;
+		}
+	}
+
+	// 3. Copy .svboot/.svtext to pe_base + rva, then bind the IAT and lower TLS reads.
+	for (const auto& s: plan->sections) {
+		auto* dst = reinterpret_cast<uint8_t*>(pe_base + s.rva);
+		std::memcpy(dst, s.bytes.data(), s.bytes.size());
+		std::memset(dst + s.bytes.size(), 0, s.vsize - s.bytes.size());
+	}
+	for (size_t i = 0; i < plan->imports.size(); i++) {
+		std::memcpy(reinterpret_cast<void*>(pe_base + plan->imports[i].iat_rva), &bound[i], 8);
+	}
+	for (const auto rva: plan->tls_fixups) {
+		std::memcpy(reinterpret_cast<void*>(pe_base + rva), &tcb_gs_offset, 4);
+	}
+	for (const auto& s: plan->sections) {
+		Common::VirtualMemory::FlushInstructionCache(pe_base + s.rva, s.vsize);
+	}
+
+	// 4. Apply the text writes (Kyty keeps executable program pages host-writable).
+	uint64_t bytes = 0;
+	for (const auto& w: plan->writes) {
+		std::memcpy(reinterpret_cast<void*>(base + w.elf_va), w.replacement.data(), w.replacement.size());
+		Common::VirtualMemory::FlushInstructionCache(base + w.elf_va, w.replacement.size());
+		bytes += w.replacement.size();
+	}
+	PublishLayout(*plan, *program, pe_base, map_end);
+	Report(fmt::format("attached {} at base {:#x} (pe base {:#x}, map end {:#x}, tcb gs {:#x}): {} imports, {} TLS "
+	                   "fixups, {} writes / {} bytes",
+	                   std::filesystem::path(dll).filename().string(), base, pe_base, map_end, tcb_gs_offset,
+	                   plan->imports.size(), plan->tls_fixups.size(), plan->writes.size(), bytes));
+
+	if (dry_run) {
+		size_t bad = VerifyAttached(*plan, *program, pe_base, tcb_gs_offset, bound, span.base, span.end);
+		// The title's own PRXs replace 185 libc/NpCppWebApi imports Kyty has no HLE for; libc.prx is
+		// loaded by Execute before this hook, NpCppWebApi on sceSysmoduleLoadModule(0x0115).
+		for (const char* prx: {"/app0/sce_module/libc.prx", "/app0/sce_module/libSceNpCppWebApi.prx"}) {
+			const auto host = Libs::LibKernel::FileSystem::GetRealFilename(prx);
+			const auto* lle = rt->FindProgramByFileName(host);
+			const bool  present = std::filesystem::is_regular_file(host);
+			Report(fmt::format("dry-run: {} {}", prx,
+			                   lle != nullptr ? fmt::format("LLE-loaded at {:#x}", lle->base_vaddr)
+			                   : present      ? std::string("present (loaded on demand)")
+			                                  : std::string("MISSING")));
+			if (!present || (lle == nullptr && std::string_view(prx).ends_with("libc.prx"))) {
+				bad++;
+			}
+		}
+		ImportCensus(rt, *program, Env("SKYLINEVICE_KYTY_DUMP"));
+		if (const char* dump = Env("SKYLINEVICE_KYTY_DUMP"); dump != nullptr) {
+			const bool ok = WriteDump(dump, *plan, *program, pe_base, tcb_gs_offset, bound, span.base, span.end);
+			Report(fmt::format("dry-run: dump {} {}", dump, ok ? "written" : "FAILED"));
+		}
+		Report(fmt::format("dry-run {}: {} writes, {} sections, {} imports bound into {:#x}..{:#x}, {} TLS fixups; "
+		                   "{} verification failure(s). No title code ran.",
+		                   bad == 0 ? "PASS" : "FAIL", plan->writes.size(), plan->sections.size(),
+		                   plan->imports.size(), span.base, span.end, plan->tls_fixups.size(), bad));
+		std::fflush(nullptr);
+		std::_Exit(bad == 0 ? 0 : 1);
+	}
+	return true;
+#endif
+}
+
+} // namespace SkylineVice::Kyty
+
+// Host exports for skylinevice_arena.dll (sv_core::startup_core_win32). They
+// replace the AnyPS5 process-image and provider-DLL lookups.
+#if defined(_WIN32)
+#define SV_KYTY_EXPORT extern "C" __declspec(dllexport)
+#else
+#define SV_KYTY_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+// Title layout for debuggers (tools/title-startup/ps5-survey.js kytyImage()): magic "SVKT",
+// pe_base, image_end, ELF text [begin, end), .svtext [begin, end). Zero until attached.
+SV_KYTY_EXPORT volatile uint64_t skylinevice_kyty_title_layout[7] = {};
+
+SV_KYTY_EXPORT uint32_t skylinevice_kyty_host_abi() {
+	return SkylineVice::Kyty::kHostAbi;
+}
+
+SV_KYTY_EXPORT uint64_t skylinevice_kyty_pe_base() {
+	return SkylineVice::Kyty::g_pe_base.load();
+}
+
+SV_KYTY_EXPORT uint64_t skylinevice_kyty_image_end() {
+	return SkylineVice::Kyty::g_image_end.load();
+}
+
+SV_KYTY_EXPORT uint32_t skylinevice_kyty_tcb_gs_offset() {
+	return SkylineVice::Kyty::g_tcb_gs_offset.load();
+}
+
+SV_KYTY_EXPORT const void* skylinevice_kyty_provider_export(const char* module, const char* name) {
+	using namespace SkylineVice::Kyty;
+	if (module == nullptr || name == nullptr) {
+		return nullptr;
+	}
+	for (const auto& entry: kProviders) {
+		if (_stricmp(entry.module, module) == 0 && std::strcmp(entry.name, name) == 0) {
+			return entry.resolve(name);
+		}
+	}
+	static std::mutex       mutex;
+	static std::vector<std::string> reported;
+	std::lock_guard         lock(mutex);
+	std::string             key = std::string(module) + "!" + name;
+	if (std::find(reported.begin(), reported.end(), key) == reported.end()) {
+		reported.push_back(key);
+		Report("provider " + key + " has no Kyty counterpart (arena sees it as absent)");
+	}
+	return nullptr;
+}
+
+namespace SkylineVice::Kyty {
+namespace {
+void PublishLayout(const Plan& plan, const Loader::Program& program, uint64_t pe_base, uint64_t map_end) {
+	uint64_t    text_begin = 0, text_end = 0, sv_begin = 0, sv_end = 0;
+	const auto* ehdr       = program.elf->GetEhdr();
+	const auto* phdr       = program.elf->GetPhdr();
+	for (int i = 0; i < ehdr->e_phnum; i++) {
+		if (phdr[i].p_type == 1 /* PT_LOAD */ && (phdr[i].p_flags & 1u) != 0) {
+			text_begin = program.base_vaddr + phdr[i].p_vaddr;
+			text_end   = text_begin + phdr[i].p_filesz;
+		}
+	}
+	for (const auto& s: plan.sections) {
+		if (s.prot == 5) {
+			sv_begin = pe_base + s.rva;
+			sv_end   = sv_begin + s.vsize;
+		}
+	}
+	const uint64_t values[] = {pe_base, map_end, text_begin, text_end, sv_begin, sv_end};
+	for (size_t i = 0; i < std::size(values); i++) {
+		skylinevice_kyty_title_layout[i + 1] = values[i];
+	}
+	skylinevice_kyty_title_layout[0] = 0x544b5653; // "SVKT", written last
+}
+} // namespace
+} // namespace SkylineVice::Kyty

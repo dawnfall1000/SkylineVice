@@ -1,0 +1,951 @@
+diff --git a/src/libs/acm.cpp b/src/libs/acm.cpp
+index 8afc671..895d51f 100644
+--- a/src/libs/acm.cpp
++++ b/src/libs/acm.cpp
+@@ -7,6 +7,8 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <cstring>
++#include <mutex>
++#include <set>
+ 
+ namespace Libs::Audio {
+ 
+@@ -27,6 +29,13 @@ struct AcmBatchError {
+ static std::atomic_uint32_t g_acm_next_context {1};
+ static std::atomic_uint32_t g_acm_next_batch {1};
+ 
++// SCE_ACM_ERROR_BAD_CONTEXT (0x81940002) / BAD_POINTER (0x81940006), as in the AnyPS5 libSceAcm provider.
++constexpr int ACM_ERROR_BAD_CONTEXT = static_cast<int>(0x81940002u);
++constexpr int ACM_ERROR_BAD_POINTER = static_cast<int>(0x81940006u);
++
++static std::mutex          g_acm_mutex;
++static std::set<uint32_t>  g_acm_contexts;
++
+ static void acm_advance_batch(AcmBatchInfo* info, size_t bytes) {
+ 	if (info == nullptr || info->buffer == nullptr || info->buffer_size == 0) {
+ 		return;
+@@ -38,9 +47,19 @@ static void acm_advance_batch(AcmBatchInfo* info, size_t bytes) {
+ int KYTY_SYSV_ABI AcmContextCreate(AcmContextId* context) {
+ 	PRINT_NAME();
+ 
+-	EXIT_NOT_IMPLEMENTED(context == nullptr);
++	if (context == nullptr) {
++		return ACM_ERROR_BAD_POINTER;
++	}
+ 
+-	*context = g_acm_next_context.fetch_add(1, std::memory_order_relaxed);
++	uint32_t id = g_acm_next_context.fetch_add(1, std::memory_order_relaxed);
++	while (id == 0) {
++		id = g_acm_next_context.fetch_add(1, std::memory_order_relaxed);
++	}
++	{
++		std::scoped_lock lock(g_acm_mutex);
++		g_acm_contexts.insert(id);
++	}
++	*context = id;
+ 
+ 	LOGF("\t context = %" PRIu32 "\n", *context);
+ 
+@@ -50,7 +69,12 @@ int KYTY_SYSV_ABI AcmContextCreate(AcmContextId* context) {
+ int KYTY_SYSV_ABI AcmContextDestroy(AcmContextId context) {
+ 	PRINT_NAME();
+ 	LOGF("\t context = %" PRIu32 "\n", context);
+-	return OK;
++
++	if (context == 0) {
++		return ACM_ERROR_BAD_CONTEXT;
++	}
++	std::scoped_lock lock(g_acm_mutex);
++	return g_acm_contexts.erase(context) != 0 ? OK : ACM_ERROR_BAD_CONTEXT;
+ }
+ 
+ int KYTY_SYSV_ABI AcmBatchStartBuffer(AcmContextId context, const void* batch_commands,
+@@ -86,8 +110,17 @@ int KYTY_SYSV_ABI AcmBatchStartBuffers(AcmContextId context, uint32_t batch_info
+ 	return OK;
+ }
+ 
++// Batches complete synchronously at start, so waiting only validates the context.
+ int KYTY_SYSV_ABI AcmBatchWait(AcmContextId context, AcmBatchId batch, uint32_t timeout) {
+-	return OK;
++	PRINT_NAME();
++	(void)batch;
++	(void)timeout;
++
++	if (context == 0) {
++		return ACM_ERROR_BAD_CONTEXT;
++	}
++	std::scoped_lock lock(g_acm_mutex);
++	return g_acm_contexts.count(context) != 0 ? OK : ACM_ERROR_BAD_CONTEXT;
+ }
+ 
+ int KYTY_SYSV_ABI AcmBatchJobNotification(AcmBatchInfo* batch_info) {
+diff --git a/src/libs/libJson2.cpp b/src/libs/libJson2.cpp
+index 1940a46..7e235ab 100644
+--- a/src/libs/libJson2.cpp
++++ b/src/libs/libJson2.cpp
+@@ -7,6 +7,7 @@
+ #include <cstddef>
+ #include <cstring>
+ #include <map>
++#include <mutex>
+ #include <nlohmann/json.hpp>
+ #include <string>
+ #include <vector>
+@@ -473,12 +474,47 @@ static void KYTY_SYSV_ABI JsonInitParameter2SetSpecialFloatFormatType(JsonInitPa
+ 	}
+ }
+ 
++// sce::Json::Initializer is a 1-byte object: byte 0 is "this instance initialized". The library keeps
++// one process-wide initialized state (contract taken from the AnyPS5 libSceJson2 provider).
++// MemAllocator (and InitParameter) are guest-owned; the allocator vtable is title-provided, slot 2 = alloc(self, size, user).
++constexpr int JSON_ERROR_OUT_OF_MEMORY       = static_cast<int>(0x80848102u);
++constexpr int JSON_ERROR_NOT_INITIALIZED     = static_cast<int>(0x80848110u);
++constexpr int JSON_ERROR_ALREADY_INITIALIZED = static_cast<int>(0x80848111u);
++
++static std::mutex g_json_init_mutex;
++static bool       g_json_initialized = false;
++
+ static void* KYTY_SYSV_ABI JsonInitializerCtor(void* self) {
+ 	PRINT_NAME();
+ 
++	if (self != nullptr) {
++		*static_cast<uint8_t*>(self) = 0;
++	}
++
+ 	return self;
+ }
+ 
++static int JsonInitializerInitializeCommon(void* self, const void* init_param) {
++	std::scoped_lock lock(g_json_init_mutex);
++
++	if (self == nullptr) {
++		return JSON_ERROR_INVALID_ARGUMENT;
++	}
++	if (g_json_initialized || *static_cast<const uint8_t*>(self) != 0) {
++		return JSON_ERROR_ALREADY_INITIALIZED;
++	}
++	if (init_param == nullptr) {
++		return JSON_ERROR_INVALID_ARGUMENT;
++	}
++	// first field of InitParameter / InitParameter2 is the MemAllocator*
++	if (*static_cast<void* const*>(init_param) == nullptr) {
++		return JSON_ERROR_OUT_OF_MEMORY;
++	}
++	g_json_initialized                = true;
++	*static_cast<uint8_t*>(self)      = 1;
++	return 0;
++}
++
+ static int KYTY_SYSV_ABI JsonInitializerInitialize(void*                     self,
+                                                    const JsonInitParameter2* init_param) {
+ 	PRINT_NAME();
+@@ -487,7 +523,7 @@ static int KYTY_SYSV_ABI JsonInitializerInitialize(void*                     sel
+ 	     "\t init_param = 0x%016" PRIx64 "\n",
+ 	     reinterpret_cast<uint64_t>(self), reinterpret_cast<uint64_t>(init_param));
+ 
+-	return 0;
++	return JsonInitializerInitializeCommon(self, init_param);
+ }
+ 
+ static int KYTY_SYSV_ABI JsonInitializerInitializeV1(void* self, const void* init_param) {
+@@ -497,21 +533,40 @@ static int KYTY_SYSV_ABI JsonInitializerInitializeV1(void* self, const void* ini
+ 	     "\t init_param = 0x%016" PRIx64 "\n",
+ 	     reinterpret_cast<uint64_t>(self), reinterpret_cast<uint64_t>(init_param));
+ 
++	return JsonInitializerInitializeCommon(self, init_param);
++}
++
++static int JsonInitializerTerminateCommon(void* self) {
++	std::scoped_lock lock(g_json_init_mutex);
++
++	if (self == nullptr || !g_json_initialized || *static_cast<const uint8_t*>(self) == 0) {
++		return JSON_ERROR_NOT_INITIALIZED;
++	}
++	g_json_initialized           = false;
++	*static_cast<uint8_t*>(self) = 0;
+ 	return 0;
+ }
+ 
+-static void KYTY_SYSV_ABI JsonInitializerTerminate(void* self) {
++static int KYTY_SYSV_ABI JsonInitializerTerminate(void* self) {
+ 	PRINT_NAME();
+ 
+ 	LOGF("\t self = 0x%016" PRIx64 "\n", reinterpret_cast<uint64_t>(self));
++
++	return JsonInitializerTerminateCommon(self);
+ }
+ 
++// ~Initializer terminates if still initialized; its result is not returned to the caller.
+ static void KYTY_SYSV_ABI JsonInitializerDtor(void* self) {
+ 	PRINT_NAME();
+ 
+ 	LOGF("\t self = 0x%016" PRIx64 "\n", reinterpret_cast<uint64_t>(self));
++
++	if (self != nullptr && *static_cast<const uint8_t*>(self) != 0) {
++		JsonInitializerTerminateCommon(self);
++	}
+ }
+ 
++// ~MemAllocator: nothing owned (guest subclass releases its own state).
+ static void KYTY_SYSV_ABI JsonMemAllocatorDtor(void* self) {
+ 	PRINT_NAME();
+ 
+diff --git a/src/libs/libNet.cpp b/src/libs/libNet.cpp
+index 8b8e8e9..5018e60 100644
+--- a/src/libs/libNet.cpp
++++ b/src/libs/libNet.cpp
+@@ -353,7 +353,8 @@ LIB_DEFINE(InitNet_1_NpManager) {
+ 	LIB_FUNC("A2CQ3kgSopQ", NpManager::NpSetContentRestriction);
+ 	LIB_FUNC("VfRSmPmj8Q8", NpManager::NpRegisterStateCallback);
+ 	LIB_FUNC("qQJfO8HAiaY", NpManager::NpRegisterStateCallbackA);
+-	LIB_FUNC("M3wFXbYQtAA", NpManager::NpUnregisterStateCallback);
++	LIB_FUNC("M3wFXbYQtAA", NpManager::NpUnregisterStateCallbackA);
++	LIB_FUNC("-Rjp3-YViXc", NpManager::NpUnregisterPremiumEventCallback);
+ 	LIB_FUNC("uFJpaKNBAj4", NpManager::NpRegisterGamePresenceCallback);
+ 	LIB_FUNC("GImICnh+boA", NpManager::NpRegisterPlusEventCallback);
+ 	LIB_FUNC("+yqjab2fUJA", NpManager::NpRegisterPremiumEventCallback);
+@@ -479,6 +480,8 @@ namespace LibShare {
+ 
+ LIB_NAME("Share", "Share");
+ 
++static bool g_share_initialized = false;
++
+ static int KYTY_SYSV_ABI ShareInitialize(size_t heap_size, int thread_priority,
+                                          uint64_t affinity_mask) {
+ 	PRINT_NAME();
+@@ -488,6 +491,8 @@ static int KYTY_SYSV_ABI ShareInitialize(size_t heap_size, int thread_priority,
+ 	     "\t affinity_mask   = 0x%016" PRIx64 "\n",
+ 	     heap_size, thread_priority, affinity_mask);
+ 
++	// The AnyPS5 provider accepts every parameter set and always succeeds; so does the offline console.
++	g_share_initialized = true;
+ 	return 0;
+ }
+ 
+@@ -502,6 +507,7 @@ static int KYTY_SYSV_ABI ShareFeaturePermit(uint32_t feature_flags) {
+ static int KYTY_SYSV_ABI ShareTerminate() {
+ 	PRINT_NAME();
+ 
++	g_share_initialized = false;
+ 	return 0;
+ }
+ 
+@@ -589,28 +595,7 @@ LIB_DEFINE(InitPlatform_1_Remoteplay) {
+ 
+ } // namespace LibRemoteplay
+ 
+-namespace LibWebBrowserDialog {
+-
+-LIB_NAME("WebBrowserDialog", "WebBrowserDialog");
+-
+-static int KYTY_SYSV_ABI WebBrowserDialogInitialize() {
+-	PRINT_NAME();
+-
+-	return 0;
+-}
+-
+-static int KYTY_SYSV_ABI WebBrowserDialogTerminate() {
+-	PRINT_NAME();
+-
+-	return 0;
+-}
+-
+-LIB_DEFINE(InitPlatform_1_WebBrowserDialog) {
+-	LIB_FUNC("jqb7HntFQFc", LibWebBrowserDialog::WebBrowserDialogInitialize);
+-	LIB_FUNC("ocHtyBwHfys", LibWebBrowserDialog::WebBrowserDialogTerminate);
+-}
+-
+-} // namespace LibWebBrowserDialog
++// WebBrowserDialog moved to libWebBrowserDialog.cpp (InitWebBrowserDialog_1)
+ 
+ namespace LibGameLiveStreaming {
+ 
+@@ -631,17 +616,34 @@ static_assert(sizeof(GameLiveStreamingStatus2) == 72);
+ static_assert(offsetof(GameLiveStreamingStatus2, is_on_air) == 4);
+ static_assert(offsetof(GameLiveStreamingStatus2, spectator_count) == 8);
+ 
++constexpr int GAME_LIVE_STREAMING_ERROR_ALREADY_INITIALIZED = -2136997885; /* 0x80A00003 */
++constexpr int GAME_LIVE_STREAMING_ERROR_NOT_INITIALIZED     = -2136997884; /* 0x80A00004 */
++constexpr size_t GAME_LIVE_STREAMING_HEAP_SIZE              = 0x4000;
++
++static bool g_game_live_streaming_initialized = false;
++
+ static int KYTY_SYSV_ABI GameLiveStreamingInitialize(size_t heap_size) {
+ 	PRINT_NAME();
+ 
+ 	LOGF("\t heap_size = %" PRIu64 "\n", static_cast<uint64_t>(heap_size));
+ 
++	if (heap_size != GAME_LIVE_STREAMING_HEAP_SIZE) {
++		return GAME_LIVE_STREAMING_ERROR_INVALID_PARAM;
++	}
++	if (g_game_live_streaming_initialized) {
++		return GAME_LIVE_STREAMING_ERROR_ALREADY_INITIALIZED;
++	}
++	g_game_live_streaming_initialized = true;
+ 	return 0;
+ }
+ 
+ static int KYTY_SYSV_ABI GameLiveStreamingTerminate() {
+ 	PRINT_NAME();
+ 
++	if (!g_game_live_streaming_initialized) {
++		return GAME_LIVE_STREAMING_ERROR_NOT_INITIALIZED;
++	}
++	g_game_live_streaming_initialized = false;
+ 	return 0;
+ }
+ 
+@@ -680,7 +682,6 @@ LIB_DEFINE(InitPlatform_1_GameLiveStreaming) {
+ LIB_DEFINE(InitPlatform_1) {
+ 	LibRandom::InitPlatform_1_Random(s);
+ 	LibRemoteplay::InitPlatform_1_Remoteplay(s);
+-	LibWebBrowserDialog::InitPlatform_1_WebBrowserDialog(s);
+ 	LibGameLiveStreaming::InitPlatform_1_GameLiveStreaming(s);
+ 	LibSharePlay::InitPlatform_1_SharePlay(s);
+ }
+diff --git a/src/libs/libNpCommerce.cpp b/src/libs/libNpCommerce.cpp
+index ca39541..d0146b0 100644
+--- a/src/libs/libNpCommerce.cpp
++++ b/src/libs/libNpCommerce.cpp
+@@ -113,7 +113,25 @@ static int KYTY_SYSV_ABI NpCommerceDialogUpdateStatus() {
+ 	return g_commerce_status;
+ }
+ 
++// PS Store icon overlay: nothing to draw when offline; track only the visibility flag.
++static bool g_commerce_icon_visible = false;
++
++static int KYTY_SYSV_ABI NpCommerceShowPsStoreIcon(int pos) {
++	PRINT_NAME();
++	(void)pos;
++	g_commerce_icon_visible = true;
++	return OK;
++}
++
++static int KYTY_SYSV_ABI NpCommerceHidePsStoreIcon() {
++	PRINT_NAME();
++	g_commerce_icon_visible = false;
++	return OK;
++}
++
+ LIB_DEFINE(InitNet_1_NpCommerce) {
++	LIB_FUNC("DHmwsa6S8Tc", NpCommerceShowPsStoreIcon);
++	LIB_FUNC("dsqCVsNM0Zg", NpCommerceHidePsStoreIcon);
+ 	LIB_FUNC("0aR2aWmQal4", NpCommerceDialogInitialize);
+ 	LIB_FUNC("m-I92Ab50W8", NpCommerceDialogTerminate);
+ 	LIB_FUNC("DfSCDRA3EjY", NpCommerceDialogOpen);
+diff --git a/src/libs/libNpGameIntent.cpp b/src/libs/libNpGameIntent.cpp
+index aa6edfe..05c4984 100644
+--- a/src/libs/libNpGameIntent.cpp
++++ b/src/libs/libNpGameIntent.cpp
+@@ -45,11 +45,15 @@ static_assert(sizeof(NpGameIntentInfo) == 16704);
+ 
+ static std::atomic_int g_launch_intent = 0; // 1: event queued, 2: intent received
+ 
++static std::atomic_bool g_game_intent_initialized = false;
++
+ static int KYTY_SYSV_ABI NpGameIntentInitialize(const void* init_param) {
+ 	PRINT_NAME();
+ 
+ 	LOGF("\t init_param = 0x%016" PRIx64 "\n", reinterpret_cast<uint64_t>(init_param));
+ 
++	g_game_intent_initialized = true;
++
+ 	int idle = 0;
+ 	if (!Config::GetLaunchActivity().empty() && g_launch_intent.compare_exchange_strong(idle, 1)) {
+ 		SystemService::NotifyEvent(SystemService::SYSTEM_SERVICE_EVENT_GAME_INTENT);
+@@ -60,6 +64,8 @@ static int KYTY_SYSV_ABI NpGameIntentInitialize(const void* init_param) {
+ static int KYTY_SYSV_ABI NpGameIntentTerminate() {
+ 	PRINT_NAME();
+ 
++	// Matches the AnyPS5 provider: clears the initialized flag and always succeeds.
++	g_game_intent_initialized = false;
+ 	return 0;
+ }
+ 
+diff --git a/src/libs/libNpWebApi2.cpp b/src/libs/libNpWebApi2.cpp
+index 7bf6053..2b04d85 100644
+--- a/src/libs/libNpWebApi2.cpp
++++ b/src/libs/libNpWebApi2.cpp
+@@ -10,6 +10,7 @@
+ #include <limits>
+ #include <map>
+ #include <mutex>
++#include <set>
+ #include <string>
+ 
+ namespace Libs {
+@@ -99,6 +100,8 @@ static int KYTY_SYSV_ABI NpWebApi2PushEventCreateHandle(int lib_ctx_id) {
+ 	return ++handle;
+ }
+ 
++static std::set<int> g_np_webapi2_user_contexts;
++
+ static int KYTY_SYSV_ABI NpWebApi2CreateUserContext(int lib_ctx_id, int user_id) {
+ 	PRINT_NAME();
+ 
+@@ -108,15 +111,24 @@ static int KYTY_SYSV_ABI NpWebApi2CreateUserContext(int lib_ctx_id, int user_id)
+ 
+ 	static int user_context = 1000;
+ 
+-	return ++user_context;
++	std::lock_guard lock(g_np_webapi2_context_mutex);
++	const int       id = ++user_context;
++	g_np_webapi2_user_contexts.insert(id);
++	return id;
+ }
+ 
++// AnyPS5 contract: unknown user context -> USER_CONTEXT_NOT_FOUND (0x80553405).
++constexpr int NP_WEBAPI2_ERROR_USER_CONTEXT_NOT_FOUND = -2141899771; /* 0x80553405 */
++
+ static int KYTY_SYSV_ABI NpWebApi2DeleteUserContext(int user_context_id) {
+ 	PRINT_NAME();
+ 
+ 	LOGF("\t user_context_id = %d\n", user_context_id);
+ 
+-	return 0;
++	std::lock_guard lock(g_np_webapi2_context_mutex);
++	return g_np_webapi2_user_contexts.erase(user_context_id) != 0
++	           ? OK
++	           : NP_WEBAPI2_ERROR_USER_CONTEXT_NOT_FOUND;
+ }
+ 
+ static int KYTY_SYSV_ABI NpWebApi2CreateRequest(int user_context_id, const char* api_group,
+@@ -379,7 +391,41 @@ static int KYTY_SYSV_ABI NpWebApi2Terminate(int lib_ctx_id) {
+ 	return g_np_webapi2_contexts.erase(lib_ctx_id) != 0 ? OK : NP_WEBAPI2_ERROR_LIB_CONTEXT_NOT_FOUND;
+ }
+ 
++// Push events never arrive offline / signed out. The AnyPS5 provider reports UNAVAILABLE (0x80553406)
++// for CreatePushContext. NOTE: Kyty names the same value REQUEST_NOT_FOUND above (see handoff).
++constexpr int NP_WEBAPI2_ERROR_UNAVAILABLE = -2141899770; /* 0x80553406 */
++
++// NpWebApi2PushContextId is a 37-byte guest struct (UUID string, AnyPS5 static_assert); left unwritten on failure.
++static int KYTY_SYSV_ABI NpWebApi2PushEventCreatePushContext(int user_context_id, void* push_context_id) {
++	PRINT_NAME();
++
++	LOGF("\t user_context_id = %d\n"
++	     "\t push_context_id = 0x%016" PRIx64 "\n",
++	     user_context_id, reinterpret_cast<uint64_t>(push_context_id));
++
++	if (push_context_id == nullptr) {
++		return NP_WEBAPI2_ERROR_INVALID_ARGUMENT;
++	}
++	return NP_WEBAPI2_ERROR_UNAVAILABLE;
++}
++
++static int KYTY_SYSV_ABI NpWebApi2PushEventStartPushContextCallback(int user_context_id,
++                                                                    const void* push_context_id) {
++	PRINT_NAME();
++
++	LOGF("\t user_context_id = %d\n"
++	     "\t push_context_id = 0x%016" PRIx64 "\n",
++	     user_context_id, reinterpret_cast<uint64_t>(push_context_id));
++
++	if (push_context_id == nullptr) {
++		return NP_WEBAPI2_ERROR_INVALID_ARGUMENT;
++	}
++	return OK;
++}
++
+ LIB_DEFINE(InitNet_1_NpWebApi2) {
++	LIB_FUNC("NNVf18SlbT8", LibNpWebApi2::NpWebApi2PushEventCreatePushContext);
++	LIB_FUNC("AAj9X+4aGYA", LibNpWebApi2::NpWebApi2PushEventStartPushContextCallback);
+ 	LIB_FUNC("+o9816YQhqQ", LibNpWebApi2::NpWebApi2Initialize);
+ 	LIB_FUNC("Xweb+naPZ8Y", LibNpWebApi2::NpWebApi2GetMemoryPoolStats);
+ 	LIB_FUNC("WV1GwM32NgY", LibNpWebApi2::NpWebApi2PushEventCreateHandle);
+diff --git a/src/libs/libShare.cpp b/src/libs/libShare.cpp
+index ab059cd..7677864 100644
+--- a/src/libs/libShare.cpp
++++ b/src/libs/libShare.cpp
+@@ -92,11 +92,23 @@ static KYTY_SYSV_ABI int ShareCaptureVideoClipExtended(const void* extended_para
+ 	return SHARE_ERROR_NOT_SUPPORTED;
+ }
+ 
++// Content events (screenshot / clip finished) never fire offline: the callback is recorded only.
++struct ShareContentEventCallback {
++	void* callback  = nullptr;
++	void* user_data = nullptr;
++};
++
++static ShareContentEventCallback g_share_content_event_callback;
++
+ static KYTY_SYSV_ABI int ShareUnregisterContentEventCallback(void* callback) {
+ 	PRINT_NAME();
+ 
+ 	LOGF("\t callback = 0x%016" PRIx64 "\n", reinterpret_cast<uint64_t>(callback));
+ 
++	// AnyPS5 provider returns OK unconditionally (also for an unknown callback).
++	if (g_share_content_event_callback.callback == callback) {
++		g_share_content_event_callback = {};
++	}
+ 	return OK;
+ }
+ 
+@@ -167,6 +179,7 @@ static KYTY_SYSV_ABI int ShareRegisterContentEventCallback(void* callback, void*
+ 	     "\t user_data = 0x%016" PRIx64 "\n",
+ 	     reinterpret_cast<uint64_t>(callback), reinterpret_cast<uint64_t>(user_data));
+ 
++	g_share_content_event_callback = {callback, user_data};
+ 	return OK;
+ }
+ 
+diff --git a/src/libs/libTextToSpeech2.cpp b/src/libs/libTextToSpeech2.cpp
+index aa8214d..f4e67e3 100644
+--- a/src/libs/libTextToSpeech2.cpp
++++ b/src/libs/libTextToSpeech2.cpp
+@@ -9,35 +9,60 @@ LIB_NAME("TextToSpeech2", "TextToSpeech2");
+ 
+ namespace TextToSpeech2 {
+ 
+-static int KYTY_SYSV_ABI TextToSpeech2Initialize() {
++// SCE_KERNEL_ERROR_EOPNOTSUPP: no TTS engine on this host. This is the contract of the
++// AnyPS5 libSceTextToSpeech2 provider; titles treat it as "TTS unavailable" and continue.
++constexpr int TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED = static_cast<int>(0x8002002Du);
++
++static int KYTY_SYSV_ABI TextToSpeech2Initialize(const void* /*param*/) {
++	PRINT_NAME();
++
++	return TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED;
++}
++
++static int KYTY_SYSV_ABI TextToSpeech2Terminate() {
++	PRINT_NAME();
++
++	return TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED;
++}
++
++static int KYTY_SYSV_ABI TextToSpeech2Open(const void* /*param*/) {
++	PRINT_NAME();
++
++	return TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED;
++}
++
++static int KYTY_SYSV_ABI TextToSpeech2Close() {
+ 	PRINT_NAME();
+ 
+-	return OK;
++	return TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED;
+ }
+ 
+-static int KYTY_SYSV_ABI TextToSpeech2Open() {
++static int KYTY_SYSV_ABI TextToSpeech2Speak(const void* /*param*/) {
+ 	PRINT_NAME();
+ 
+-	return OK;
++	return TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED;
+ }
+ 
+-static int KYTY_SYSV_ABI TextToSpeech2GetSpeechStatus() {
++static int KYTY_SYSV_ABI TextToSpeech2GetSpeechStatus(int32_t* /*status*/) {
+ 	PRINT_NAME();
+ 
+-	return OK;
++	return TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED;
+ }
+ 
+ static int KYTY_SYSV_ABI TextToSpeech2Cancel() {
+ 	PRINT_NAME();
+ 
+-	return OK;
++	return TEXT_TO_SPEECH2_ERROR_NOT_SUPPORTED;
+ }
+ 
+ } // namespace TextToSpeech2
+ 
+ LIB_DEFINE(InitTextToSpeech2_1) {
+ 	LIB_FUNC("UOjiprYwVNw", TextToSpeech2::TextToSpeech2Initialize);
++	LIB_FUNC("SoWHuVW0gpU", TextToSpeech2::TextToSpeech2Terminate);
+ 	LIB_FUNC("X0HZNbSiqyg", TextToSpeech2::TextToSpeech2Open);
++	LIB_FUNC("t4e879M-cSw", TextToSpeech2::TextToSpeech2Close);
++	LIB_FUNC("8ntsRd07EQA", TextToSpeech2::TextToSpeech2Speak);
+ 	LIB_FUNC("08JSg9p6bgQ", TextToSpeech2::TextToSpeech2GetSpeechStatus);
+ 	LIB_FUNC("2jiIxUmcsGo", TextToSpeech2::TextToSpeech2Cancel);
+ }
+diff --git a/src/libs/libTrophy.cpp b/src/libs/libTrophy.cpp
+index ea9bec5..4678132 100644
+--- a/src/libs/libTrophy.cpp
++++ b/src/libs/libTrophy.cpp
+@@ -14,6 +14,7 @@
+ #include <map>
+ #include <mutex>
+ #include <optional>
++#include <set>
+ #include <string>
+ #include <utility>
+ #include <variant>
+@@ -305,12 +306,19 @@ static void RecordTrophyUnlock(TrophyState& state, int trophy_id, bool from_prog
+ 	}
+ }
+ 
++// Live handle ids. Handles are opaque cancellation tokens; the other Trophy2 calls do not look them up.
++static std::set<int> g_trophy2_handles;
++static int           g_trophy2_next_handle = 1;
++
+ static int KYTY_SYSV_ABI NpTrophy2CreateHandle(int* handle) {
+ 	PRINT_NAME();
+ 	if (handle == nullptr) {
+ 		return NP_TROPHY2_ERROR_INVALID_ARGUMENT;
+ 	}
+-	*handle = 1;
++	std::scoped_lock lock(g_trophy_mutex);
++	const int        id = g_trophy2_next_handle++;
++	g_trophy2_handles.insert(id);
++	*handle = id;
+ 	return 0;
+ }
+ 
+@@ -527,12 +535,14 @@ static int KYTY_SYSV_ABI NpTrophy2RegisterUnlockCallback(void* callback, void* u
+ 	return 0;
+ }
+ 
++// No Trophy2 request is ever in flight (all calls complete synchronously), so aborting a live handle is a no-op.
+ static int KYTY_SYSV_ABI NpTrophy2AbortHandle(int handle) {
+ 	PRINT_NAME();
+ 
+ 	LOGF("\t handle = %d\n", handle);
+ 
+-	return 0;
++	std::scoped_lock lock(g_trophy_mutex);
++	return g_trophy2_handles.count(handle) != 0 ? 0 : NP_TROPHY2_ERROR_INVALID_ARGUMENT;
+ }
+ 
+ static int KYTY_SYSV_ABI NpTrophy2DestroyHandle(int handle) {
+@@ -540,7 +550,8 @@ static int KYTY_SYSV_ABI NpTrophy2DestroyHandle(int handle) {
+ 
+ 	LOGF("\t handle = %d\n", handle);
+ 
+-	return 0;
++	std::scoped_lock lock(g_trophy_mutex);
++	return g_trophy2_handles.erase(handle) != 0 ? 0 : NP_TROPHY2_ERROR_INVALID_ARGUMENT;
+ }
+ 
+ static int KYTY_SYSV_ABI NpTrophy2DestroyContext(int context) {
+@@ -661,6 +672,10 @@ static int KYTY_SYSV_ABI NpUniversalDataSystemCreateContext(int* context, int us
+ 	return 0;
+ }
+ 
++// Live handle ids; handles are opaque request tokens and events post synchronously.
++static std::set<int> g_uds_handles;
++static int           g_uds_next_handle = 1;
++
+ static int KYTY_SYSV_ABI NpUniversalDataSystemCreateHandle(int* handle) {
+ 	PRINT_NAME();
+ 
+@@ -668,9 +683,10 @@ static int KYTY_SYSV_ABI NpUniversalDataSystemCreateHandle(int* handle) {
+ 		return NP_UNIVERSAL_DATA_SYSTEM_ERROR_INVALID_ARGUMENT;
+ 	}
+ 
+-	if (handle != nullptr) {
+-		*handle = 1;
+-	}
++	std::scoped_lock lock(LibNpTrophy2::g_trophy_mutex);
++	const int        id = g_uds_next_handle++;
++	g_uds_handles.insert(id);
++	*handle = id;
+ 
+ 	return 0;
+ }
+@@ -680,7 +696,8 @@ static int KYTY_SYSV_ABI NpUniversalDataSystemDestroyHandle(int handle) {
+ 
+ 	LOGF("\t handle = %d\n", handle);
+ 
+-	return 0;
++	std::scoped_lock lock(LibNpTrophy2::g_trophy_mutex);
++	return g_uds_handles.erase(handle) != 0 ? 0 : NP_UNIVERSAL_DATA_SYSTEM_ERROR_INVALID_ARGUMENT;
+ }
+ 
+ static int KYTY_SYSV_ABI NpUniversalDataSystemAbortHandle(int handle) {
+@@ -688,7 +705,8 @@ static int KYTY_SYSV_ABI NpUniversalDataSystemAbortHandle(int handle) {
+ 
+ 	LOGF("\t handle = %d\n", handle);
+ 
+-	return 0;
++	std::scoped_lock lock(LibNpTrophy2::g_trophy_mutex);
++	return g_uds_handles.count(handle) != 0 ? 0 : NP_UNIVERSAL_DATA_SYSTEM_ERROR_INVALID_ARGUMENT;
+ }
+ 
+ static int KYTY_SYSV_ABI NpUniversalDataSystemCreateEvent(
+@@ -1296,6 +1314,9 @@ NpUniversalDataSystemGetStorageStat(int context, NpUniversalDataSystemStorageSta
+ static int KYTY_SYSV_ABI NpUniversalDataSystemTerminate() {
+ 	PRINT_NAME();
+ 
++	// Library shutdown releases every outstanding request handle.
++	std::scoped_lock lock(LibNpTrophy2::g_trophy_mutex);
++	g_uds_handles.clear();
+ 	return 0;
+ }
+ 
+diff --git a/src/libs/libWebBrowserDialog.cpp b/src/libs/libWebBrowserDialog.cpp
+index 1ee3e8c..06c94bf 100644
+--- a/src/libs/libWebBrowserDialog.cpp
++++ b/src/libs/libWebBrowserDialog.cpp
+@@ -1,26 +1,132 @@
+ #include "common/abi.h"
++#include "common/logging/log.h"
+ #include "libs/libs.h"
+ #include "loader/symbolDatabase.h"
+ 
++#include <cinttypes>
++#include <atomic>
++#include <cstdint>
++#include <mutex>
++
+ namespace Libs {
+ 
+ LIB_NAME("WebBrowserDialog", "WebBrowserDialog");
+ 
+ namespace WebBrowserDialog {
+ 
+-constexpr int WEB_BROWSER_DIALOG_STATUS_NONE = 0;
++// CommonDialog status / result / error values (same numbering as ImeDialog, NpCommerceDialog etc.).
++constexpr int WEB_BROWSER_DIALOG_STATUS_NONE        = 0;
++constexpr int WEB_BROWSER_DIALOG_STATUS_INITIALIZED = 1;
++constexpr int WEB_BROWSER_DIALOG_STATUS_RUNNING     = 2;
++constexpr int WEB_BROWSER_DIALOG_STATUS_FINISHED    = 3;
++
++constexpr int32_t WEB_BROWSER_DIALOG_RESULT_USER_CANCELED = 1;
++
++constexpr int WEB_BROWSER_DIALOG_ERROR_NOT_INITIALIZED     = static_cast<int>(0x80B80003u);
++constexpr int WEB_BROWSER_DIALOG_ERROR_ALREADY_INITIALIZED = static_cast<int>(0x80B80004u);
++constexpr int WEB_BROWSER_DIALOG_ERROR_NOT_FINISHED        = static_cast<int>(0x80B80005u);
++constexpr int WEB_BROWSER_DIALOG_ERROR_INVALID_STATE       = static_cast<int>(0x80B80006u);
++constexpr int WEB_BROWSER_DIALOG_ERROR_RESULT_NONE         = static_cast<int>(0x80B80007u);
++constexpr int WEB_BROWSER_DIALOG_ERROR_NOT_RUNNING         = static_cast<int>(0x80B8000Bu);
++constexpr int WEB_BROWSER_DIALOG_ERROR_ARG_NULL            = static_cast<int>(0x80B8000Du);
++
++// Offline / no browser: the dialog finishes immediately as "cancelled by user".
++static std::mutex g_mutex;
++static int        g_status = WEB_BROWSER_DIALOG_STATUS_NONE;
++
++static int KYTY_SYSV_ABI WebBrowserDialogInitialize() {
++	PRINT_NAME();
++
++	std::scoped_lock lock(g_mutex);
++	if (g_status != WEB_BROWSER_DIALOG_STATUS_NONE) {
++		return WEB_BROWSER_DIALOG_ERROR_ALREADY_INITIALIZED;
++	}
++	g_status = WEB_BROWSER_DIALOG_STATUS_INITIALIZED;
++	return 0;
++}
++
++static int KYTY_SYSV_ABI WebBrowserDialogTerminate() {
++	PRINT_NAME();
++
++	std::scoped_lock lock(g_mutex);
++	if (g_status == WEB_BROWSER_DIALOG_STATUS_NONE) {
++		return WEB_BROWSER_DIALOG_ERROR_NOT_INITIALIZED;
++	}
++	if (g_status == WEB_BROWSER_DIALOG_STATUS_RUNNING) {
++		return WEB_BROWSER_DIALOG_ERROR_RESULT_NONE;
++	}
++	g_status = WEB_BROWSER_DIALOG_STATUS_NONE;
++	return 0;
++}
++
++static int KYTY_SYSV_ABI WebBrowserDialogOpen(const void* param) {
++	PRINT_NAME();
++
++	LOGF("\t param = 0x%016" PRIx64 "\n", reinterpret_cast<uint64_t>(param));
++
++	std::scoped_lock lock(g_mutex);
++	if (g_status == WEB_BROWSER_DIALOG_STATUS_NONE) {
++		return WEB_BROWSER_DIALOG_ERROR_NOT_INITIALIZED;
++	}
++	if (g_status == WEB_BROWSER_DIALOG_STATUS_RUNNING) {
++		return WEB_BROWSER_DIALOG_ERROR_INVALID_STATE;
++	}
++	if (param == nullptr) {
++		return WEB_BROWSER_DIALOG_ERROR_ARG_NULL;
++	}
++	g_status = WEB_BROWSER_DIALOG_STATUS_FINISHED;
++	return 0;
++}
++
++static int KYTY_SYSV_ABI WebBrowserDialogClose() {
++	PRINT_NAME();
++
++	std::scoped_lock lock(g_mutex);
++	if (g_status == WEB_BROWSER_DIALOG_STATUS_NONE) {
++		return WEB_BROWSER_DIALOG_ERROR_NOT_INITIALIZED;
++	}
++	if (g_status != WEB_BROWSER_DIALOG_STATUS_RUNNING) {
++		return WEB_BROWSER_DIALOG_ERROR_NOT_RUNNING;
++	}
++	g_status = WEB_BROWSER_DIALOG_STATUS_FINISHED;
++	return 0;
++}
++
++// Result struct begins with the int32 dialog result (checked against the AnyPS5 provider).
++static int KYTY_SYSV_ABI WebBrowserDialogGetResult(int32_t* result) {
++	PRINT_NAME();
++
++	if (result == nullptr) {
++		return WEB_BROWSER_DIALOG_ERROR_ARG_NULL;
++	}
++	std::scoped_lock lock(g_mutex);
++	if (g_status == WEB_BROWSER_DIALOG_STATUS_NONE) {
++		return WEB_BROWSER_DIALOG_ERROR_NOT_INITIALIZED;
++	}
++	if (g_status != WEB_BROWSER_DIALOG_STATUS_FINISHED) {
++		return WEB_BROWSER_DIALOG_ERROR_NOT_FINISHED;
++	}
++	*result = WEB_BROWSER_DIALOG_RESULT_USER_CANCELED;
++	return 0;
++}
+ 
+ static int KYTY_SYSV_ABI WebBrowserDialogGetStatus() {
+ 	PRINT_NAME();
+ 
+-	return WEB_BROWSER_DIALOG_STATUS_NONE;
++	std::scoped_lock lock(g_mutex);
++	return g_status;
+ }
+ 
+ } // namespace WebBrowserDialog
+ 
+ LIB_DEFINE(InitWebBrowserDialog_1) {
++	LIB_FUNC("jqb7HntFQFc", WebBrowserDialog::WebBrowserDialogInitialize);
++	LIB_FUNC("ocHtyBwHfys", WebBrowserDialog::WebBrowserDialogTerminate);
++	LIB_FUNC("FraP7debcdg", WebBrowserDialog::WebBrowserDialogOpen);
++	LIB_FUNC("PSK+Eik919Q", WebBrowserDialog::WebBrowserDialogClose);
++	LIB_FUNC("vCaW0fgVQmc", WebBrowserDialog::WebBrowserDialogGetResult);
+ 	LIB_FUNC("CFTG6a8TjOU", WebBrowserDialog::WebBrowserDialogGetStatus);
+-	LIB_FUNC("h1dR-t5ISgg", WebBrowserDialog::WebBrowserDialogGetStatus);
++	LIB_FUNC("h1dR-t5ISgg", WebBrowserDialog::WebBrowserDialogGetStatus); // UpdateStatus
+ }
+ 
+ } // namespace Libs
+diff --git a/src/libs/network.cpp b/src/libs/network.cpp
+index 5dc353b..5b5551e 100644
+--- a/src/libs/network.cpp
++++ b/src/libs/network.cpp
+@@ -4113,6 +4113,8 @@ constexpr int      np_error_user_not_found              = -2141913081; /* 0x8055
+ constexpr int      np_error_callback_already_registered = -2141913080; /* 0x80550008 */
+ constexpr int      np_error_invalid_size                = -2141913071; /* 0x80550011 */
+ constexpr int      np_error_aborted                     = -2141913070; /* 0x80550012 */
++constexpr int      np_error_callback_not_registered     = -2141913079; /* 0x80550009 */
++constexpr int      np_error_callback_max                = -2141913059; /* 0x8055001D */
+ constexpr int      np_error_request_max                 = -2141913069; /* 0x80550013 */
+ constexpr int      np_error_request_not_found           = -2141913068; /* 0x80550014 */
+ constexpr int      np_error_invalid_id                  = -2141913067; /* 0x80550015 */
+@@ -4143,6 +4145,19 @@ struct NpStateCallback {
+ 
+ static std::vector<NpStateCallback> g_np_state_callbacks;
+ 
++constexpr int np_state_callback_max = 8;
++
++using NpReachabilityStateCallback = KYTY_SYSV_ABI void (*)(int user_id, uint32_t state, void* userdata);
++
++struct NpReachabilityRegistration {
++	NpReachabilityStateCallback callback = nullptr;
++	void*                       userdata = nullptr;
++	bool                        pending  = false;
++};
++
++static NpReachabilityRegistration g_np_reachability_callback;
++static bool                       g_np_premium_callback_registered = false;
++
+ enum class NpRequestState {
+ 	Free,
+ 	Ready,
+@@ -4225,6 +4240,15 @@ int KYTY_SYSV_ABI NpCheckCallback() {
+ 		               entry.userdata);
+ 	}
+ 
++	if (g_np_reachability_callback.callback != nullptr && g_np_reachability_callback.pending) {
++		auto reachability                  = g_np_reachability_callback;
++		g_np_reachability_callback.pending = false;
++		// 2 = REACHABLE, 0 = UNAVAILABLE (offline / signed-out)
++		reachability.callback(Config::GetUserId(),
++		                      np_reachability_result(Config::GetUserId()) == OK ? 2 : 0,
++		                      reachability.userdata);
++	}
++
+ 	return OK;
+ }
+ 
+@@ -4284,10 +4308,34 @@ int KYTY_SYSV_ABI NpRegisterStateCallbackA(NpStateCallbackA callback, void* user
+ 			return np_error_callback_already_registered;
+ 		}
+ 	}
++	for (size_t i = 0; i < g_np_state_callbacks.size(); i++) {
++		if (g_np_state_callbacks[i].callback == nullptr) {
++			g_np_state_callbacks[i] = {callback, userdata, true};
++			return static_cast<int>(i + 1);
++		}
++	}
++	if (g_np_state_callbacks.size() >= static_cast<size_t>(np_state_callback_max)) {
++		return np_error_callback_max;
++	}
+ 	g_np_state_callbacks.push_back({callback, userdata, true});
+ 	return static_cast<int>(g_np_state_callbacks.size());
+ }
+ 
++// sceNpUnregisterStateCallbackA: callback id is the 1-based slot returned by the register call.
++int KYTY_SYSV_ABI NpUnregisterStateCallbackA(int callback_id) {
++	PRINT_NAME();
++
++	if (callback_id < 1 || callback_id > np_state_callback_max) {
++		return np_error_invalid_id;
++	}
++	if (static_cast<size_t>(callback_id) > g_np_state_callbacks.size() ||
++	    g_np_state_callbacks[callback_id - 1].callback == nullptr) {
++		return np_error_callback_not_registered;
++	}
++	g_np_state_callbacks[callback_id - 1] = {};
++	return OK;
++}
++
+ void KYTY_SYSV_ABI NpRegisterGamePresenceCallback(void* /*callback*/, void* /*userdata*/) {
+ 	PRINT_NAME();
+ }
+@@ -4298,15 +4346,34 @@ int KYTY_SYSV_ABI NpRegisterPlusEventCallback(void* /*callback*/, void* /*userda
+ 	return OK;
+ }
+ 
+-int KYTY_SYSV_ABI NpRegisterPremiumEventCallback(void* /*callback*/, void* /*userdata*/) {
++int KYTY_SYSV_ABI NpRegisterPremiumEventCallback(void* callback, void* /*userdata*/) {
+ 	PRINT_NAME();
+ 
++	if (callback == nullptr) {
++		return np_error_invalid_argument;
++	}
++	// Offline / signed out: no premium event ever fires.
++	g_np_premium_callback_registered = true;
+ 	return OK;
+ }
+ 
+-int KYTY_SYSV_ABI NpRegisterNpReachabilityStateCallback(void* /*callback*/, void* /*userdata*/) {
++int KYTY_SYSV_ABI NpUnregisterPremiumEventCallback() {
+ 	PRINT_NAME();
+ 
++	g_np_premium_callback_registered = false;
++	return OK;
++}
++
++int KYTY_SYSV_ABI NpRegisterNpReachabilityStateCallback(void* callback, void* userdata) {
++	PRINT_NAME();
++
++	if (callback == nullptr) {
++		return np_error_invalid_argument;
++	}
++	if (g_np_reachability_callback.callback != nullptr) {
++		return np_error_callback_already_registered;
++	}
++	g_np_reachability_callback = {reinterpret_cast<NpReachabilityStateCallback>(callback), userdata, true};
+ 	return OK;
+ }
+ 
+diff --git a/src/libs/network.h b/src/libs/network.h
+index cf64022..b06b27e 100644
+--- a/src/libs/network.h
++++ b/src/libs/network.h
+@@ -221,6 +221,8 @@ int KYTY_SYSV_ABI  NpSetContentRestriction(const NpContentRestriction* restricti
+ int KYTY_SYSV_ABI  NpRegisterStateCallback(void* callback, void* userdata);
+ int KYTY_SYSV_ABI  NpUnregisterStateCallback();
+ int KYTY_SYSV_ABI  NpRegisterStateCallbackA(NpStateCallbackA callback, void* userdata);
++int KYTY_SYSV_ABI  NpUnregisterStateCallbackA(int callback_id);
++int KYTY_SYSV_ABI  NpUnregisterPremiumEventCallback();
+ void KYTY_SYSV_ABI NpRegisterGamePresenceCallback(void* callback, void* userdata);
+ int KYTY_SYSV_ABI  NpRegisterPlusEventCallback(void* callback, void* userdata);
+ int KYTY_SYSV_ABI  NpRegisterPremiumEventCallback(void* callback, void* userdata);

@@ -1,0 +1,403 @@
+diff --git a/src/kernel/fileSystem.cpp b/src/kernel/fileSystem.cpp
+index abe9476..be4a247 100644
+--- a/src/kernel/fileSystem.cpp
++++ b/src/kernel/fileSystem.cpp
+@@ -36,6 +36,7 @@
+ #undef CreateDirectory
+ #undef DeleteFile
+ #else
++#include <sys/stat.h>
+ #include <sys/time.h>
+ #endif
+ 
+@@ -1255,6 +1256,63 @@ int KYTY_SYSV_ABI KernelUtimes(const char* path, const KernelTimeval* times) {
+ #endif
+ }
+ 
++// chmod(2) on the host file behind a guest path. Only the owner write bit has a
++// Windows counterpart (FILE_ATTRIBUTE_READONLY); POSIX hosts apply the mode.
++int KYTY_SYSV_ABI KernelChmod(const char* path, uint32_t mode) {
++	PRINT_NAME();
++	if (path == nullptr) {
++		return KERNEL_ERROR_EFAULT;
++	}
++	if ((mode & ~07777u) != 0) {
++		return KERNEL_ERROR_EINVAL;
++	}
++	if (std::string_view(path).size() >= 1024) {
++		return KERNEL_ERROR_ENAMETOOLONG;
++	}
++	bool       read_only = false;
++	const auto native    = g_mount_points->ResolvePath(path, &read_only);
++	if (native.empty()) {
++		return KERNEL_ERROR_ENOENT;
++	}
++	if (read_only) {
++		return Common::File::GetInfo(native) ? KERNEL_ERROR_EROFS : KERNEL_ERROR_ENOENT;
++	}
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++	const DWORD attributes = GetFileAttributesW(native.c_str());
++	if (attributes == INVALID_FILE_ATTRIBUTES) {
++		switch (GetLastError()) {
++			case ERROR_FILE_NOT_FOUND:
++			case ERROR_PATH_NOT_FOUND: return KERNEL_ERROR_ENOENT;
++			case ERROR_FILENAME_EXCED_RANGE: return KERNEL_ERROR_ENAMETOOLONG;
++			default: return KERNEL_ERROR_EACCES;
++		}
++	}
++	const DWORD updated = (mode & 0200u) != 0 ? (attributes & ~static_cast<DWORD>(FILE_ATTRIBUTE_READONLY))
++	                                          : (attributes | FILE_ATTRIBUTE_READONLY);
++	if (updated == attributes || SetFileAttributesW(native.c_str(), updated) != 0) {
++		return OK;
++	}
++	switch (GetLastError()) {
++		case ERROR_WRITE_PROTECT: return KERNEL_ERROR_EROFS;
++		case ERROR_SHARING_VIOLATION: return KERNEL_ERROR_EBUSY;
++		default: return KERNEL_ERROR_EACCES;
++	}
++#else
++	if (::chmod(native.c_str(), static_cast<mode_t>(mode)) == 0) {
++		return OK;
++	}
++	switch (errno) {
++		case ENOENT: return KERNEL_ERROR_ENOENT;
++		case ENOTDIR: return KERNEL_ERROR_ENOTDIR;
++		case ENAMETOOLONG: return KERNEL_ERROR_ENAMETOOLONG;
++		case EROFS: return KERNEL_ERROR_EROFS;
++		case EPERM: return KERNEL_ERROR_EPERM;
++		case ELOOP: return KERNEL_ERROR_ELOOP;
++		default: return KERNEL_ERROR_EACCES;
++	}
++#endif
++}
++
+ int KYTY_SYSV_ABI KernelStat(const char* path, FileStat* sb) {
+ 	PRINT_NAME();
+ 
+diff --git a/src/kernel/fileSystem.h b/src/kernel/fileSystem.h
+index 2eb2a40..1372d42 100644
+--- a/src/kernel/fileSystem.h
++++ b/src/kernel/fileSystem.h
+@@ -74,6 +74,7 @@ int64_t KYTY_SYSV_ABI KernelPwritev(int d, const KernelIovec* iov, int iovcnt, i
+ int64_t KYTY_SYSV_ABI KernelLseek(int d, int64_t offset, int whence);
+ int KYTY_SYSV_ABI     KernelStat(const char* path, FileStat* sb);
+ int KYTY_SYSV_ABI     KernelUtimes(const char* path, const KernelTimeval* times);
++int KYTY_SYSV_ABI     KernelChmod(const char* path, uint32_t mode);
+ int KYTY_SYSV_ABI     KernelFstat(int d, FileStat* sb);
+ int KYTY_SYSV_ABI     KernelTruncate(const char* path, int64_t length);
+ int KYTY_SYSV_ABI     KernelFtruncate(int d, int64_t length);
+diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
+index 0158aa1..e4638d1 100644
+--- a/src/kernel/memory.cpp
++++ b/src/kernel/memory.cpp
+@@ -2499,6 +2499,47 @@ int KYTY_SYSV_ABI KernelQueryMemoryProtection(void* addr, void** start, void** e
+ 	return OK;
+ }
+ 
++// libc.prx (module init, 0xA8B6/0xAD01) asks for the kernel's internal-memory module segment as
++// {address, size} and takes its "segment absent" path when the address is null. Retail titles get
++// no such segment (it backs the development-only internal allocator), and neither does Kyty.
++int KYTY_SYSV_ABI KernelInternalMemoryGetModuleSegmentInfo(KernelModuleSegmentInfo* info) {
++	PRINT_NAME();
++
++	if (info == nullptr) {
++		return KERNEL_ERROR_EFAULT;
++	}
++	info->address = nullptr;
++	info->size    = 0;
++	return OK;
++}
++
++// Guest memory is never paged out (the console has no swap and Kyty commits guest ranges up
++// front), so locking reduces to the kernel's checks: every page of the span must be mapped.
++int KYTY_SYSV_ABI KernelMlock(const void* addr, size_t len) {
++	PRINT_NAME();
++
++	const auto start = reinterpret_cast<uint64_t>(addr);
++	if (len == 0) {
++		return OK;
++	}
++	if (start > UINT64_MAX - len) {
++		return KERNEL_ERROR_EINVAL;
++	}
++	constexpr uint64_t GuestPageSize = 0x4000;
++	const uint64_t     end           = start + len;
++	uint64_t           at            = start & ~(GuestPageSize - 1u);
++
++	std::shared_lock state(g_memory_state_mutex);
++	while (at < end) {
++		VirtualRanges::Range range {};
++		if (!g_virtual_ranges->Query(at, 0, &range) || range.size == 0) {
++			return KERNEL_ERROR_ENOMEM;
++		}
++		at = range.start + range.size;
++	}
++	return OK;
++}
++
+ // Validation precedes the first unmap; failing after it is an emulator fault.
+ static int ReplaceFixedRangeWithReserved(uint64_t start, uint64_t size, VirtualRangeType type) {
+ 	std::vector<VirtualRanges::Range> ranges;
+diff --git a/src/kernel/memory.h b/src/kernel/memory.h
+index 7c848cd..7138e79 100644
+--- a/src/kernel/memory.h
++++ b/src/kernel/memory.h
+@@ -180,6 +180,14 @@ int KYTY_SYSV_ABI KernelSetPrtAperture(int index, void* addr, size_t len);
+ int KYTY_SYSV_ABI KernelGetPrtAperture(int index, void** addr, size_t* len);
+ int KYTY_SYSV_ABI KernelIsAddressSanitizerEnabled();
+ int KYTY_SYSV_ABI KernelQueryMemoryProtection(void* addr, void** start, void** end, int* prot);
++// sceKernelInternalMemoryGetModuleSegmentInfo output as libc.prx reads it.
++struct KernelModuleSegmentInfo {
++	void*    address;
++	uint64_t size;
++};
++static_assert(sizeof(KernelModuleSegmentInfo) == 16, "KernelModuleSegmentInfo struct size is incorrect");
++int KYTY_SYSV_ABI KernelInternalMemoryGetModuleSegmentInfo(KernelModuleSegmentInfo* info);
++int KYTY_SYSV_ABI KernelMlock(const void* addr, size_t len);
+ int KYTY_SYSV_ABI KernelDirectMemoryQuery(int64_t offset, int flags, void* info, size_t info_size);
+ int KYTY_SYSV_ABI KernelVirtualQuery(const void* addr, int flags, VirtualQueryInfo* info,
+                                      uint64_t info_size);
+diff --git a/src/libs/libC.cpp b/src/libs/libC.cpp
+index 2094a48..7f50292 100644
+--- a/src/libs/libC.cpp
++++ b/src/libs/libC.cpp
+@@ -585,8 +585,55 @@ void RunThreadAtexitDestructors() {
+ 	}
+ }
+ 
++// sceLibcInternalBacktraceForGame: libc.prx's heap diagnostics print a message naming the
++// failing heap and then call this with the same label (0x6801, 0x7F46, 0xE75E, ...); the
++// result is unused. Print the calling guest thread's frame-pointer chain, bounded to its guest
++// stack, with module-relative return addresses.
++void KYTY_SYSV_ABI LibcInternalBacktraceForGame(const char* label) {
++	PRINT_NAME();
++
++	auto* rt     = Common::Singleton<Loader::RuntimeLinker>::Instance();
++	auto  format = [rt](uint64_t address) {
++        if (auto* program = rt->FindProgramByAddr(address); program != nullptr) {
++            return fmt::format("{:#018x} {}+{:#x}", address,
++                               Common::PathToString(program->file_name.filename()),
++                               address - program->base_vaddr);
++        }
++        return fmt::format("{:#018x}", address);
++	};
++	std::string text = fmt::format("libc backtrace for game: {}\n", label != nullptr ? label : "(null)");
++	text += fmt::format("  #0 {}\n", format(reinterpret_cast<uint64_t>(__builtin_return_address(0))));
++
++	uint64_t stack_addr = 0;
++	uint64_t stack_size = 0;
++	auto*    self       = LibKernel::PthreadSelfOrNull();
++	if (self != nullptr && LibKernel::PthreadGetGuestStack(self, &stack_addr, &stack_size)) {
++		const uint64_t stack_end = stack_addr + stack_size;
++		// This function keeps a frame pointer; its saved rbp is the guest caller's rbp.
++		auto frame = *reinterpret_cast<const uint64_t*>(__builtin_frame_address(0));
++		for (int depth = 1; depth < 64; depth++) {
++			if (frame < stack_addr || frame + 16 > stack_end || (frame & 7u) != 0) {
++				break;
++			}
++			const auto* slots  = reinterpret_cast<const uint64_t*>(frame);
++			const auto  next   = slots[0];
++			const auto  ret    = slots[1];
++			if (ret == 0) {
++				break;
++			}
++			text += fmt::format("  #{} {}\n", depth, format(ret));
++			if (next <= frame) {
++				break;
++			}
++			frame = next;
++		}
++	}
++	Log::WriteToConsoleAndLog(text);
++}
++
+ LIB_DEFINE(InitLibcInternalExt_1) {
+ 	LIB_FUNC("NWtTN10cJzE", LibcInternalExt::LibcHeapGetTraceInfo);
++	LIB_FUNC("EHsF2i9FXPM", LibcInternalExt::LibcInternalBacktraceForGame);
+ 	LIB_FUNC("qBS714-Jr3g", LibcInternalExt::LibcInternalExtCxaThreadAtexit);
+ }
+ 
+diff --git a/src/libs/libKernel.cpp b/src/libs/libKernel.cpp
+index 1e16769..27ac2a8 100644
+--- a/src/libs/libKernel.cpp
++++ b/src/libs/libKernel.cpp
+@@ -43,13 +43,17 @@
+ 
+ #if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
+ #include <windows.h>
++// windows.h first
++#include <psapi.h>
+ #elif defined(__APPLE__)
+ #include <csignal>
+ #include <pthread.h>
++#include <sys/resource.h>
+ #include <sys/ucontext.h>
+ #else
+ #include <csignal>
+ #include <pthread.h>
++#include <sys/resource.h>
+ #include <ucontext.h>
+ #endif
+ 
+@@ -1059,6 +1063,135 @@ static int KYTY_SYSV_ABI KernelRemoveExceptionHandler(int signum) {
+ 	return OK;
+ }
+ 
++// signal(3): libc.prx installs its handlers through this. Guest signals are delivered by Kyty's
++// dispatch (HostSignalDispatchHandler / SignalApcHandler) from g_exception_handlers, which calls
++// handler(signum, ucontext); a SysV void(int) handler ignores the second argument. A handler set
++// here is installed into that table unless sceKernelInstallExceptionHandler owns the slot, and
++// SIG_DFL/SIG_IGN remove only a handler this function installed. Returns the previous
++// signal() disposition, or SIG_ERR with errno EINVAL.
++static constexpr int POSIX_SIGKILL = 9;
++static constexpr int POSIX_SIGSTOP = 17;
++static void*         g_signal_dispositions[std::size(g_exception_handlers)] = {};
++static std::mutex    g_signal_mutex;
++
++static void* KYTY_SYSV_ABI PosixSignal(int signum, void* handler) {
++	PRINT_NAME();
++
++	LOGF("\t signum  = %d\n"
++	     "\t handler = 0x%016" PRIx64 "\n",
++	     signum, reinterpret_cast<uint64_t>(handler));
++
++	const auto sig_err = reinterpret_cast<void*>(static_cast<intptr_t>(-1));
++	if (signum <= 0 || signum >= static_cast<int>(std::size(g_exception_handlers)) ||
++	    signum == POSIX_SIGKILL || signum == POSIX_SIGSTOP || handler == sig_err) {
++		*Posix::GetErrorAddr() = Posix::POSIX_EINVAL;
++		return sig_err;
++	}
++	const bool is_function = reinterpret_cast<uintptr_t>(handler) > 1; // not SIG_DFL (0) / SIG_IGN (1)
++
++	std::lock_guard lock(g_signal_mutex);
++	void*           previous  = g_signal_dispositions[signum];
++	const bool      installed = reinterpret_cast<uintptr_t>(previous) > 1 && g_exception_handlers[signum] == previous;
++	if (is_function) {
++		if (g_exception_handlers[signum] == nullptr || installed) {
++			g_exception_handlers[signum] = handler;
++		} else {
++			LOGF("\t signal(%d): kept the sceKernelInstallExceptionHandler handler for dispatch\n", signum);
++		}
++	} else if (installed) {
++		g_exception_handlers[signum] = nullptr;
++	}
++	g_signal_dispositions[signum] = handler;
++	return previous;
++}
++
++// getrusage(2), FreeBSD amd64 layout.
++struct PosixRusage {
++	KernelTimeval ru_utime;
++	KernelTimeval ru_stime;
++	int64_t       ru_maxrss; // KiB
++	int64_t       ru_ixrss;
++	int64_t       ru_idrss;
++	int64_t       ru_isrss;
++	int64_t       ru_minflt;
++	int64_t       ru_majflt;
++	int64_t       ru_nswap;
++	int64_t       ru_inblock;
++	int64_t       ru_oublock;
++	int64_t       ru_msgsnd;
++	int64_t       ru_msgrcv;
++	int64_t       ru_nsignals;
++	int64_t       ru_nvcsw;
++	int64_t       ru_nivcsw;
++};
++static_assert(sizeof(PosixRusage) == 144, "PosixRusage struct size is incorrect");
++
++static int KYTY_SYSV_ABI PosixGetrusage(int who, PosixRusage* usage) {
++	PRINT_NAME();
++
++	constexpr int RUSAGE_SELF_     = 0;
++	constexpr int RUSAGE_CHILDREN_ = -1;
++	constexpr int RUSAGE_THREAD_   = 1;
++	if (who != RUSAGE_SELF_ && who != RUSAGE_CHILDREN_ && who != RUSAGE_THREAD_) {
++		*Posix::GetErrorAddr() = Posix::POSIX_EINVAL;
++		return -1;
++	}
++	if (usage == nullptr) {
++		*Posix::GetErrorAddr() = Posix::POSIX_EFAULT;
++		return -1;
++	}
++	*usage = {};
++	if (who == RUSAGE_CHILDREN_) {
++		return 0; // the title process has no child processes
++	}
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++	auto to_timeval = [](const FILETIME& t) {
++		const uint64_t ticks = (static_cast<uint64_t>(t.dwHighDateTime) << 32u) | t.dwLowDateTime; // 100 ns
++		KernelTimeval  tv {};
++		tv.tv_sec  = static_cast<decltype(tv.tv_sec)>(ticks / 10000000u);
++		tv.tv_usec = static_cast<decltype(tv.tv_usec)>((ticks % 10000000u) / 10u);
++		return tv;
++	};
++	FILETIME created {}, exited {}, kernel {}, user {};
++	const BOOL ok = who == RUSAGE_SELF_ ? GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)
++	                                    : GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
++	if (ok == 0) {
++		*Posix::GetErrorAddr() = Posix::POSIX_EINVAL;
++		return -1;
++	}
++	usage->ru_utime = to_timeval(user);
++	usage->ru_stime = to_timeval(kernel);
++	PROCESS_MEMORY_COUNTERS counters {};
++	counters.cb = sizeof(counters);
++	if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)) != 0) {
++		usage->ru_maxrss = static_cast<int64_t>(counters.PeakWorkingSetSize / 1024u);
++		usage->ru_minflt = static_cast<int64_t>(counters.PageFaultCount);
++	}
++#else
++#if defined(RUSAGE_THREAD)
++	const int host_who = who == RUSAGE_SELF_ ? RUSAGE_SELF : RUSAGE_THREAD;
++#else
++	const int host_who = RUSAGE_SELF;
++#endif
++	struct rusage host {};
++	if (::getrusage(host_who, &host) != 0) {
++		*Posix::GetErrorAddr() = Posix::POSIX_EINVAL;
++		return -1;
++	}
++	usage->ru_utime    = {host.ru_utime.tv_sec, host.ru_utime.tv_usec};
++	usage->ru_stime    = {host.ru_stime.tv_sec, host.ru_stime.tv_usec};
++	usage->ru_maxrss   = host.ru_maxrss;
++	usage->ru_minflt   = host.ru_minflt;
++	usage->ru_majflt   = host.ru_majflt;
++	usage->ru_inblock  = host.ru_inblock;
++	usage->ru_oublock  = host.ru_oublock;
++	usage->ru_nsignals = host.ru_nsignals;
++	usage->ru_nvcsw    = host.ru_nvcsw;
++	usage->ru_nivcsw   = host.ru_nivcsw;
++#endif
++	return 0;
++}
++
+ static int KYTY_SYSV_ABI KernelRaiseException(Pthread thread, int signum) {
+ 	constexpr int POSIX_SIGUSR1 = 30;
+ 
+@@ -3226,6 +3359,7 @@ LIB_DEFINE(InitLibKernel_1_FS) {
+ 	LIB_FUNC("mBd4AfLP+u8", FileSystem::KernelPwritev);
+ 	LIB_FUNC("eV9wAD2riIA", FileSystem::KernelStat);
+ 	LIB_FUNC("0Cq8ipKr9n0", FileSystem::KernelUtimes);
++	LIB_FUNC("fgIsQ10xYVA", FileSystem::KernelChmod);
+ 	LIB_FUNC("kBwCPsYX-m4", FileSystem::KernelFstat);
+ 	LIB_FUNC("VW3TVZiM4-E", FileSystem::KernelFtruncate);
+ 	LIB_FUNC("WlyEA-sLDf0", FileSystem::KernelTruncate);
+@@ -3264,6 +3398,8 @@ LIB_DEFINE(InitLibKernel_1_Mem) {
+ 	LIB_FUNC("MBuItvba6z8", Memory::KernelReleaseDirectMemory);
+ 	LIB_FUNC("jh+8XiK4LeE", Memory::KernelIsAddressSanitizerEnabled);
+ 	LIB_FUNC("WFcfL2lzido", Memory::KernelQueryMemoryProtection);
++	LIB_FUNC("-YTW+qXc3CQ", Memory::KernelInternalMemoryGetModuleSegmentInfo);
++	LIB_FUNC("3k6kx-zOOSQ", Memory::KernelMlock);
+ 	LIB_FUNC("BHouLQzh0X0", Memory::KernelDirectMemoryQuery);
+ 	LIB_FUNC("aNz11fnnzi4", Memory::KernelAvailableFlexibleMemorySize);
+ 	LIB_FUNC("n1-v6FgU7MQ", Memory::KernelConfiguredFlexibleMemorySize);
+@@ -3486,6 +3622,8 @@ LIB_DEFINE(InitLibKernel_1) {
+ 	LIB_FUNC("-ZR+hG7aDHw", LibKernel::KernelSleep);
+ 	LIB_FUNC("6c3rCVE-fTU", LibKernel::open);
+ 	LIB_FUNC("6xVpy0Fdq+I", LibKernel::sigprocmask);
++	LIB_FUNC("VADc3MNQ3cM", LibKernel::PosixSignal);    // signal
++	LIB_FUNC("hHlZQUnlxSM", LibKernel::PosixGetrusage); // getrusage
+ 	LIB_FUNC("6Z83sYWFlA8", LibKernel::exit);
+ 	LIB_FUNC("8OnWXlgQlvo", LibKernel::KernelRtldThreadAtexitDecrement);
+ 	LIB_FUNC("959qrazPIrg", LibKernel::KernelGetProcParam);

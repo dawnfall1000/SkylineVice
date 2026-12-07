@@ -42,8 +42,32 @@ function ptr(addr) {
     return result;
 }
 let executable;
+// KytyPS5 host (tools/kyty/bridge): the title is Kyty's ELF mapping, not a PE module. The bridge
+// publishes {magic "SVKT" (u64 0x544b5653), pe_base, image_end, text_begin, text_end, svtext_begin, svtext_end}
+// once the plan is attached; addresses keep the PE convention (ELF VA = ip - base - 0x10000).
+function kytyImage() {
+    let line;
+    try {
+        line = command('.printf "KYTY %p\\n", kyty_emulator!skylinevice_kyty_title_layout')
+            .find(text => text.startsWith("KYTY "));
+    } catch (_) { return null; }
+    if (!line) return null;
+    const at = number(line.trim().split(/\s+/)[1]);
+    if (!at) return null;
+    try {
+        if (ptr(at) !== 0x544b5653) return null; // "SVKT" little endian
+    } catch (_) { return null; }
+    const [base, end, textBegin, textEnd, svBegin, svEnd] = [1, 2, 3, 4, 5, 6].map(i => ptr(at + 8 * i));
+    if (!base || end <= base) return null;
+    return {base, end, sections: [{start: textBegin, end: textEnd, code: true}, {start: svBegin, end: svEnd, code: true}]};
+}
 function image() {
     if (executable) return executable;
+    const kyty = kytyImage();
+    if (kyty) {
+        executable = kyty;
+        return executable;
+    }
     // Match the loader's executable entry, not its debugger image-name alias.
     const line = command('.printf "ENTRY %p\\n", @$exentry').find(text => text.startsWith("ENTRY "));
     if (!line) throw new Error("missing executable entry");
