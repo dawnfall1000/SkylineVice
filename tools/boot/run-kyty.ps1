@@ -36,7 +36,7 @@ param(
     [switch]$DryRun,
     # Dry-run image dump for tools/kyty/verify_kyty_plan.py dump.
     [string]$DumpImage = '',
-    # Attach the survey debugger (tools/title-startup/ps5-survey.cdb/js) under cdb.
+    # Attach the survey debugger (tools/boot/ps5-survey.cdb/js) under cdb.
     [switch]$Survey,
     [string]$Cdb = '',
     # Discovery mode: SKYLINEVICE_NULL_SINK=1 (survey stub-and-continue + DLL null sink).
@@ -129,7 +129,7 @@ if ($Survey) {
         }
         if (-not $Cdb) { throw 'cdb.exe not found (pass -Cdb)' }
     }
-    $titleStartup = Join-Path $repo 'tools/title-startup'
+    $titleStartup = Join-Path $repo 'tools/boot'  # survey profile, script and runner live in tools/boot
     Copy-Item (Join-Path $titleStartup 'ps5-survey.cdb'), (Join-Path $titleStartup 'ps5-survey.js') -Destination $RunDir -Force
     Set-Content -LiteralPath (Join-Path $RunDir 'ps5-kyty-root.cdb') -Value @('$$><ps5-survey.cdb', 'g') -Encoding ascii
     Push-Location $RunDir
