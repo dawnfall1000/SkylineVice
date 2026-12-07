@@ -48,6 +48,9 @@ param(
     # Attach the survey debugger (tools/boot/ps5-survey.cdb/js) under cdb.
     [switch]$Survey,
     [string]$Cdb = '',
+    # Run under cdb and execute this cdb script when the arena DLL loads (the ELF is mapped and
+    # relocated then, so absolute title breakpoints can be set). The script must end with g.
+    [string]$CdbScript = '',
     # Discovery mode: SKYLINEVICE_NULL_SINK=1 (survey stub-and-continue + DLL null sink).
     [switch]$Discovery,
     # SKYLINEVICE_AGC_SINK passthrough (agc-cells.tsv).
@@ -148,9 +151,7 @@ $log = Join-Path $repo "target/ps5-kyty-$Prefix.log"
 Write-Host "KytyPS5: $Kyty $($arguments -join ' ')"
 Write-Host "plan $Plan; arena $Arena; logs $log(.err)$(if ($DryRun) { '; DRY RUN' })"
 
-if ($Survey) {
-    # 3a. Survey debugger: stage the profile and script beside a root profile, run through the
-    #     standard survey runner (it parses the log and writes the summary).
+if ($Survey -or $CdbScript) {
     if (-not $Cdb) {
         $Cdb = @("${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe", "$env:ProgramFiles\Windows Kits\10\Debuggers\x64\cdb.exe") |
             Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -165,6 +166,30 @@ if ($Survey) {
         }
         if (-not $Cdb) { throw 'cdb.exe not found (pass -Cdb)' }
     }
+}
+
+if ($CdbScript) {
+    # 3c. Trace launch: plain cdb, caller's script armed at arena load. Output (cdb, title stdout
+    #     and arena stderr) goes to the one log.
+    $script = (Resolve-Path -LiteralPath (Repo $CdbScript)).Path.Replace('\', '/')
+    $root = Join-Path $RunDir 'ps5-kyty-trace-root.cdb'
+    $module = [IO.Path]::GetFileNameWithoutExtension($Arena)
+    Set-Content -LiteralPath $root -Encoding ascii -Value @("sxe -c `"`$`$><$script`" ld:$module", 'g')
+    $cdbArgs = @('-G', '-cf', "`"$root`"", "`"$Kyty`"") + $arguments
+    $process = Start-Process -FilePath $Cdb -ArgumentList $cdbArgs -WorkingDirectory $RunDir -PassThru -NoNewWindow `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $exited = if ($TimeoutSeconds -gt 0) { $process.WaitForExit($TimeoutSeconds * 1000) } else { $process.WaitForExit(); $true }
+    if (-not $exited) {
+        Write-Host "timeout after $TimeoutSeconds s; stopping cdb and Kyty"
+        Stop-Process -Id $process.Id -Force
+        Get-Process kyty_emulator -ErrorAction SilentlyContinue | Stop-Process -Force
+    }
+    return
+}
+
+if ($Survey) {
+    # 3a. Survey debugger: stage the profile and script beside a root profile, run through the
+    #     standard survey runner (it parses the log and writes the summary).
     $titleStartup = Join-Path $repo 'tools/boot'  # survey profile, script and runner live in tools/boot
     Copy-Item (Join-Path $titleStartup 'ps5-survey.cdb'), (Join-Path $titleStartup 'ps5-survey.js') -Destination $RunDir -Force
     Set-Content -LiteralPath (Join-Path $RunDir 'ps5-kyty-root.cdb') -Value @('$$><ps5-survey.cdb', 'g') -Encoding ascii

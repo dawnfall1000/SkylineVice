@@ -29,7 +29,6 @@ const SLOT_BYTES: usize = 0xa8;
 const SLOT_LIMIT: usize = 0x800;
 const SMALL_LIMIT: u64 = 0x800;
 const MAX_SEGMENT_BYTES: u64 = 0x6000_0000;
-const RESOURCE_TAIL_GRANULARITY: u64 = 0x1000;
 const CPU_CLASS: u64 = 0x5000_0000;
 const RESOURCE_CLASS: u64 = 0x6000_0000;
 const RESOURCE_CLASS_END: u64 = 0x7000_0000;
@@ -59,10 +58,18 @@ impl ScratchClass {
     }
 
     fn valid_size(self, bytes: u64) -> bool {
-        bytes != 0
-            && bytes <= MAX_SEGMENT_BYTES
-            && (self == Self::Cpu || bytes % RESOURCE_TAIL_GRANULARITY == 0)
+        // Stock 02C21620 gives a class-6 tail 16-byte granularity
+        // (WORD2(descriptor) & 0xFFF0), and a dummy-module row the pool
+        // entry's exact byte size. The reservation rounds the span to pages.
+        bytes != 0 && bytes <= MAX_SEGMENT_BYTES
     }
+}
+
+/// A recycled slot keeps its prior first-row address at +0x10/+0x20 until the
+/// allocation loop overwrites it (08AE1B4D). The first row is class 5 for
+/// file-backed nodes and class 6 for a physical dummy-module node.
+fn stale_first_row(index: usize, slot_address: usize, row_address: usize) -> bool {
+    index == 0 && slot_address == row_address
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -692,8 +699,12 @@ fn trace_admission(
     operation: &str,
     detail: impl FnOnce() -> String,
 ) -> i32 {
-    static PRINTED: AtomicBool = AtomicBool::new(false);
-    if scratch_trace_enabled() && !PRINTED.swap(true, Ordering::Relaxed) {
+    // A refused scope leaves the worker's whole allocate list pending, so the
+    // first refusals are always reported (boot r77: a silent refusal stalled
+    // every later request, including the menu video planes).
+    static PRINTED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let limit = if scratch_trace_enabled() { 64 } else { 4 };
+    if PRINTED.fetch_add(1, Ordering::Relaxed) < limit {
         let _ = writeln!(
             std::io::stderr().lock(),
             "SkylineVice scratch admission reason={reason} result={result} op={operation} credits={credits}{}",
@@ -900,10 +911,11 @@ pub unsafe fn begin_startup_stream_scratch<S>(
                 // overwrites the first address before 08AE1B4D copies it into
                 // +10. Both stage 5 and stage 6 take that same path.
                 let previous = if !release && address != 0 {
-                    if first_class != 1
-                        || index != 0
-                        || unsafe { node.add(0x10).cast::<usize>().read_unaligned() } != address
-                    {
+                    if !stale_first_row(
+                        index,
+                        unsafe { node.add(0x10).cast::<usize>().read_unaligned() },
+                        address,
+                    ) {
                         row_refusal!("reuse-shape", -1);
                     }
                     let Some(previous) = leases.prior_slot_use(allocator.addr(), segment, address)
@@ -1192,38 +1204,57 @@ fn release_scratch(
 /// The bridge supplies the current worker-owned node from the relocation call
 /// at 08AE5506, before its descriptor set can move to another owner.
 pub unsafe extern "sysv64" fn startup_resource_staging(node: *const u8) -> i32 {
+    // A negative result ends in the caller's UD2 (08AE5503 thunk): name the
+    // failing row synchronously, the relay queue does not survive the stop.
+    fn refused(reason: std::fmt::Arguments<'_>) -> i32 {
+        sv_core::startup_guard_log::log_now(&format!(
+            "SkylineVice resource staging refused: {reason}"
+        ));
+        -1
+    }
     if node.is_null() {
-        return -1;
+        return refused(format_args!("null node"));
     }
     let first = usize::from(unsafe { node.add(8).read() });
     let second = usize::from(unsafe { node.add(9).read() });
     if second == 0 {
         return 0;
     }
-    if first + second > 4 || unsafe { node.add(0xa).cast::<u16>().read_unaligned() } != 0 {
-        return -1;
-    }
-    let Ok(leases) = LEASES.lock() else {
-        return -1;
-    };
     let stream_id = unsafe { node.cast::<u32>().read_unaligned() };
     let order = unsafe { node.add(0x98).cast::<u64>().read_unaligned() };
+    let explicit = unsafe { node.add(0xa).cast::<u16>().read_unaligned() };
+    if first + second > 4 || explicit != 0 {
+        return refused(format_args!(
+            "ID {stream_id:#x} order {order}: shape class5={first} class6={second} explicit={explicit:#x}"
+        ));
+    }
+    let Ok(leases) = LEASES.lock() else {
+        return refused(format_args!("lease registry poisoned"));
+    };
     for index in first..first + second {
         let row = unsafe { node.add(0x18 + index * 0x18) };
         let region = unsafe { row.cast::<u64>().read_unaligned() };
         let address = unsafe { row.add(8).cast::<usize>().read_unaligned() };
         let bytes = unsafe { row.add(16).cast::<u64>().read_unaligned() };
-        if !leases.live.get(&address).is_some_and(|lease| {
-            ScratchClass::ResourceStaging.regions().contains(&region)
-                && !lease.read_pinned
-                && !lease.exchanging
-                && lease.region == region
-                && lease.segment.node == node.addr()
-                && lease.segment.stream_id == stream_id
-                && lease.segment.order <= order
-                && lease.segment.bytes == bytes
-        }) {
-            return -1;
+        let Some(lease) = leases.live.get(&address) else {
+            return refused(format_args!(
+                "ID {stream_id:#x} order {order} node {node:p} row {index}: no live lease at {address:#x} (region {region:#x}, bytes {bytes:#x})"
+            ));
+        };
+        if !(ScratchClass::ResourceStaging.regions().contains(&region)
+            && !lease.read_pinned
+            && !lease.exchanging
+            && lease.region == region
+            && lease.segment.node == node.addr()
+            && lease.segment.stream_id == stream_id
+            && lease.segment.order <= order
+            && lease.segment.bytes == bytes)
+        {
+            return refused(format_args!(
+                "ID {stream_id:#x} order {order} node {node:p} row {index}: region {region:#x} address {address:#x} bytes {bytes:#x}; lease region {:#x} node {:#x} id {:#x} order {} bytes {:#x} logical {:#x} pinned {} exchanging {}",
+                lease.region, lease.segment.node, lease.segment.stream_id, lease.segment.order,
+                lease.segment.bytes, lease.logical_bytes, lease.read_pinned, lease.exchanging
+            ));
         }
     }
     1
@@ -1595,7 +1626,24 @@ mod tests {
         );
         assert!(class.valid_size(0x530000));
         assert!(class.valid_size(0x7000));
-        assert!(!class.valid_size(0x7010));
+        // Boot r77q, ID 0x36e7: class-6 rows (0x60000000, 0x20000) and
+        // (0x60020000, 0xaf00). Stock 02C21620 masks the tail with 0xFFF0.
+        assert!(class.valid_size(0xaf00));
+        assert!(class.valid_size(0x7010));
+        // Dummy-module physical rows carry the pool entry's byte size
+        // (02C21620 via 02C214C0), e.g. the 4K Bink luma plane.
+        assert!(class.valid_size(0x7e9000));
+        assert!(!class.valid_size(0));
+        assert!(!class.valid_size(MAX_SEGMENT_BYTES + 1));
+    }
+
+    #[test]
+    fn a_reused_slot_keeps_its_stale_first_address_for_either_class() {
+        // Class-6-only dummy nodes (first_class 0) reuse slots too: r77q
+        // slot 464, ID 0x2ee9, row (0x60000000, stale, 0x7e9000), +0x10 equal.
+        assert!(stale_first_row(0, 0x1003_1ed0_000, 0x1003_1ed0_000));
+        assert!(!stale_first_row(1, 0x1003_1ed0_000, 0x1003_1ed0_000));
+        assert!(!stale_first_row(0, 0x1003_1ed0_000, 0x1003_1ee0_000));
     }
 
     #[test]

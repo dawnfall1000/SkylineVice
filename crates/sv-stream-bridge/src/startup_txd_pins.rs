@@ -87,10 +87,20 @@ pub unsafe fn pin_dictionary(
     if gpu_count == 0 {
         return Ok(None);
     }
+    let store_vtable = if store.is_null() {
+        0
+    } else {
+        unsafe { store.cast::<usize>().read_unaligned() }
+    };
     ensure!(
         store.addr() == image.addr() + (*STORE_RVA)
-            && unsafe { store.cast::<usize>().read_unaligned() } == image.addr() + (*STORE_VTABLE_RVA),
-        "untranslated class-6 store"
+            && store_vtable == image.addr() + (*STORE_VTABLE_RVA),
+        "untranslated class-6 store: store ELF {:#x} vtable ELF {:#x}, stream ID {:#x}, order {}, class5 rows {cpu_count}, class6 rows {gpu_count} (first class-6 bytes {:#x})",
+        store.addr().wrapping_sub(image.addr()).wrapping_sub(0x10000),
+        store_vtable.wrapping_sub(image.addr()).wrapping_sub(0x10000),
+        dword(&data, 0),
+        word(&data, 0x98),
+        word(&data, 0x18 + cpu_count.min(3) * 0x18 + 16)
     );
     ensure!(
         cpu_count != 0 && cpu_count + gpu_count <= 4 && half(&data, 0xa) == 0,
