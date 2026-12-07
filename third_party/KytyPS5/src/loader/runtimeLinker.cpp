@@ -27,6 +27,7 @@
 #if defined(SKYLINEVICE_KYTY_BRIDGE)
 #include "sv_kyty_bridge.h"
 #endif
+#include "trace/svtrace.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1307,6 +1308,18 @@ void RuntimeLinker::Execute(const std::filesystem::path& game_patch) {
 		}
 	}
 #endif
+
+	// SkylineVice tracer: module table for guest address normalization (after the attach, so
+	// bridge-mode plan writes are in place before any probe is installed).
+	if (SvTrace::Enabled()) {
+		for (auto* p: m_programs) {
+			if (p != nullptr && p->elf != nullptr) {
+				SvTrace::RegisterModule(p->file_name.filename().string(), p->base_vaddr,
+				                        p->base_size_aligned, !p->elf->IsShared());
+			}
+		}
+		SvTrace::OnGuestImageMapped();
+	}
 
 	if (!game_patch.empty()) {
 		if (!GamePatch::Apply(game_patch, m_programs.empty() ? nullptr : m_programs.front(),
