@@ -54,6 +54,7 @@ from installers.sched.attach_ps5_row180_ph_g2 import EXPORTS as ROW180_PH_G2, in
 from installers.effects.attach_ps5_effect_registry import EXPORTS as EFFECT_REGISTRY, install_effect_registry
 from installers.effects.attach_ps5_effect_params import EXPORTS as EFFECT_PARAMS, install_effect_params
 from installers.effects.attach_ps5_effect_probe import EXPORTS as EFFECT_PROBE, install_effect_probe
+from installers.effects.attach_ps5_shader_instance import EXPORTS as SHADER_INSTANCE, install_shader_instance
 from installers.effects.attach_ps5_shadow_blit_readers import (
     BLIT_EXPORT as SHADOW_BLIT_DRAW, EXPORTS as SHADOW_BLIT_READERS,
     install_shadow_blit_draw, install_shadow_blit_readers,
@@ -711,6 +712,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + (b"skylinevice_upload_startup_qr_data",)
         + (SF_SURFACE_FILL,)  # r66 solid surface fill 08D05150; append only
         + SAMPLER_OWNER_EXPORTS  # r77 claiming 0394D3F0 owner; append only
+        + SHADER_INSTANCE  # r77 drawable shader-instance effect + view guard; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -2792,15 +2794,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     scene_code.extend(code)
     app_retarget(site, "bfcbae00fe", thunk, b"\xe9")
 
-    site = pe_sym("ArenaSite116")
-    thunk = scene_code_rva + len(scene_code)
-    code = bytearray.fromhex("9c4153")
-    emit_rip(thunk, b"\x4c\x8b\x1d", va + iat + 8 * names.index(b"skylinevice_full_fxdb_standard_rdp_native"))
-    code.extend(bytes.fromhex("41803b0074020f0b415b9d"))
-    emit_rip(thunk, b"\x48\x8b\x0d", pe_sym("ArenaAttachGlobal406"))
-    jump(thunk, site + 7)
-    scene_code.extend(code)
-    app_retarget(site, "488b0d27acea05", thunk, b"\xe9")
+    # 0854A69A (default-effect fallback of the drawable shader-instance placement) is owned by
+    # installers/effects/attach_ps5_shader_instance.py (r77-shaderinst), installed with the
+    # effect probe below.
 
     site = pe_sym("PublishRetailPostRdpContextConstantSemantics")
     thunk = scene_code_rva + len(scene_code)
@@ -5179,6 +5175,9 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
     install_sampler_owner(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # Direct effect-set probe 025D00E0: one miss-tail owner for the enrolled unguarded callers.
     install_effect_probe(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
+    # Drawable shader-instance placement 0854A590: native effect at the 0854A69A default-effect
+    # fallback and the 01404490 reinterpreted-view guard (replaces the ArenaSite116 trap).
+    install_shader_instance(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     # shadowSmartBlit draw-time readers (0BE49930): gate on the owned effect, stock otherwise.
     install_shadow_blit_readers(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
     install_shadow_blit_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions)
