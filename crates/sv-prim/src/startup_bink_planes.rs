@@ -6,6 +6,7 @@
 //! uninitialized memory here.
 
 use super::{BackingArgs, DONE, Desc, NativeBacking, STOCK, build_fresh_backing, rd, with_bank};
+use anyhow::Context;
 use ash::vk;
 use std::sync::Arc;
 use sv_stream_bridge::startup_stream_scratch::startup_allocation_store::{
@@ -102,6 +103,78 @@ pub fn resolve_bink_plane(
         .then_some((native, staging))
 }
 
+// Output cells written by 0133D230 before the engine copies +0 and +8
+// into the stock decoder layout. +0x18 is stock's texel count * element
+// size (tight bytes), not the mapped padded span.
+#[derive(Debug, Eq, PartialEq)]
+struct DecoderMap {
+    pitch: u32,
+    slice: u32,
+    logical_bytes: u32,
+}
+
+fn map_fields(desc: Desc, bytes: usize, promised_pitch: usize) -> Option<DecoderMap> {
+    let pitch = row_pitch(desc, bytes)?;
+    if pitch != promised_pitch {
+        return None;
+    }
+    let height = u32::from(desc.h);
+    let pitch = u32::try_from(pitch).ok()?;
+    Some(DecoderMap {
+        pitch,
+        slice: pitch.checked_mul(height)?,
+        logical_bytes: u32::from(desc.w).checked_mul(height)?,
+    })
+}
+
+/// The five original mapper calls in 004F6CE0 share the same 0x40-byte
+/// map record. For native Bink planes, publish the *real* CPU reservation;
+/// the console-image address in the texture shell remains null. The title
+/// publishes the resulting row descriptors and registers them with Bink.
+/// Neither a successful map nor that registration denotes a decoded frame.
+///
+/// # Safety
+/// Live original callsite inputs, with the `texfamily` thunk's spill frame.
+pub unsafe fn map_decoder_plane(image: usize, frame: *mut u64, movie: usize, set: usize, plane: usize) -> u32 {
+    use super::{F_RAX, F_RDI, REJECT, resolve_backing, wr};
+    let mapped = unsafe { *frame.add(F_RDI) as usize };
+    let backing = unsafe { rd::<usize>(mapped + 0x30) };
+    if resolve_backing(image, backing).is_none() {
+        return STOCK;
+    }
+    let result = (|| unsafe {
+        let count = rd::<u32>(movie + 0x58) as usize;
+        anyhow::ensure!((1..=3).contains(&count) && set < count && plane < 5 &&
+            rd::<u8>(movie + 0x198) == 0 && rd::<u32>(mapped + 0x38) == 0 &&
+            rd::<u8>(mapped + 0x3c) == 2, "unexpected stock row selector");
+        let roots = rd::<usize>(movie + 0x160);
+        let addresses = rd::<usize>(movie + 0x170);
+        let slot = 5 * set + plane;
+        anyhow::ensure!(roots != 0 && addresses != 0 &&
+            slot < rd::<u16>(movie + 0x168) as usize && slot < rd::<u16>(movie + 0x178) as usize &&
+            rd::<usize>(roots + 8 * slot) == backing && rd::<u32>(movie + 0x78 + 80 * set + 16 * plane) != 0,
+            "missing or mismatched decoder plane row");
+        let (native, staging) = resolve_bink_plane(image, backing).context("no live native Bink plane")?;
+        anyhow::ensure!(rd::<usize>(addresses + 8 * slot) == staging.source.address,
+            "engine CPU address does not match the retained streaming reservation");
+        let fields = map_fields(native.desc, staging.source.bytes, staging.row_pitch).context("unexpected decoder plane pitch")?;
+        wr::<u32>(mapped + 8, fields.pitch);
+        wr::<u32>(mapped + 12, fields.slice);
+        wr::<u32>(mapped + 0x18, fields.logical_bytes);
+        wr::<usize>(mapped, staging.source.address);
+        *frame.add(F_RAX) = 1;
+        Ok::<(), anyhow::Error>(())
+    })();
+    match result {
+        Ok(()) => DONE,
+        Err(err) => {
+            sv_core::startup_guard_log::log_now(&format!(
+                "SkylineVice Bink decoder plane map refused: movie={movie:#x} set={set} plane={plane} backing={backing:#x}: {err:#}"));
+            REJECT
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +204,18 @@ mod tests {
         assert_eq!(row_pitch(CHROMA, 1920 * 1080), None);
         assert_eq!(row_pitch(Desc { fmt: 0x2f, ..LUMA }, 0x7e9000), None);
         assert_eq!(row_pitch(Desc { mips: 2, ..LUMA }, 0x7e9000), None);
+    }
+
+    #[test]
+    fn stock_decoder_gets_the_padded_row_pitch_not_the_visible_width() {
+        assert_eq!(map_fields(LUMA, 0x7e9000, 3840), Some(DecoderMap {
+            pitch: 3840, slice: 0x7e9000, logical_bytes: 3840 * 2160,
+        }));
+        assert_eq!(map_fields(CHROMA, 0x21c000, 2048), Some(DecoderMap {
+            pitch: 2048, slice: 0x21c000, logical_bytes: 1920 * 1080,
+        }));
+        assert_eq!(map_fields(CHROMA, 0x21c000, 1920), None);
+        assert_eq!(map_fields(CHROMA, 0x21bfff, 2048), None);
     }
 
     #[test]

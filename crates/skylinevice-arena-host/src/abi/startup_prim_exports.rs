@@ -104,8 +104,14 @@ pub unsafe extern "sysv64" fn skylinevice_prim_texfamily(
     image: usize,
     frame: *mut u64,
     which: u32,
+    movie: usize,
+    set: usize,
 ) -> u32 {
-    unsafe { sv_prim::startup_prim_texfamily::skylinevice_prim_texfamily(image, frame, which) }
+    use sv_prim::startup_prim_texfamily as tex;
+    if let Some(plane) = which.checked_sub(9).filter(|&p| p < 5) {
+        return unsafe { tex::map_decoder_plane(image, frame, movie, set, plane as usize) };
+    }
+    unsafe { tex::skylinevice_prim_texfamily(image, frame, which) }
 }
 
 #[unsafe(no_mangle)]

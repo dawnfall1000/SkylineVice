@@ -44,7 +44,7 @@ EXTRA = {"r12": b"\x49\xbc", "r13": b"\x49\xbd", "r14": b"\x49\xbe", "r15": b"\x
 
 def preflight(elf_path, images):
     elf = Path(elf_path).read_bytes()
-    spans = sorted([(e, e + len(w) // 2) for e, _, w, _, _ in edge.ENTRIES] + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.RETIRES])
+    spans = sorted([(e, e + len(w) // 2) for e, _, w, _, _ in edge.ENTRIES] + [(e, e + len(w) // 2) for e, _, w, _, _, _ in edge.RETIRES] + [(e, e + len(w) // 2) for e, w in edge.BINK_PLANE_MAPS])
     assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "overlapping windows"
     for image_path in images:
         read_elf, read_pe = readers(elf, Path(image_path).read_bytes())
@@ -52,7 +52,7 @@ def preflight(elf_path, images):
             n = len(w) // 2
             assert read_elf(pe(e), n) == bytes.fromhex(w), hex(e)
             assert read_pe(pe(e), n) == bytes.fromhex(w), (hex(e), image_path)
-        for e, w in edge.NORMALIZED_ANCHORS + edge.INITIAL_DATA_ANCHORS + edge.BORROWED_CFG_ANCHORS:
+        for e, w in edge.BINK_PLANE_MAPS + edge.NORMALIZED_ANCHORS + edge.INITIAL_DATA_ANCHORS + edge.BORROWED_CFG_ANCHORS:
             expected = bytes.fromhex(w)
             assert read_elf(pe(e), len(expected)) == expected, hex(e)
             assert read_pe(pe(e), len(expected)) == expected, (hex(e), image_path)
@@ -60,15 +60,17 @@ def preflight(elf_path, images):
         assert read_pe(pe(0x01BCBCD0), 8) == bytes.fromhex("554889e541574156")
     scene, iats, patches = bytearray(), {}, {}
 
+    bink_sites = {pe(e) for e, _ in edge.BINK_PLANE_MAPS}
+
     def patch(site, stock, entry, opcode):
-        assert site not in patches and opcode == b"\xe9"
+        assert site not in patches and opcode == (b"\xe8" if site in bink_sites else b"\xe9")
         patches[site] = entry
 
     reader = readers(elf, Path(images[0]).read_bytes())[1]
     edge.install_prim_texfamily(scene, SCENE, lambda n: iats.setdefault(n, IAT + 8 * len(iats)), patch, reader)
-    assert len(patches) == 22 + len(edge.STATE_PROMOTIONS) and len(iats) == 2
-    assert any(p[0] == edge._pe(edge.STATE_PROMOTION_ENTRY[0]) for p in patches)
-    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
+    assert len(patches) == 22 + len(edge.STATE_PROMOTIONS) + len(edge.BINK_PLANE_MAPS) and len(iats) == 2
+    assert edge._pe(edge.STATE_PROMOTION_ENTRY[0]) in patches
+    print(f"{len(patches)} windows (9 entry + 12 retire + w2-10 promotion + 5 Bink maps) match ELF and {len(images)} PE(s); no mutual overlap; {len(scene)} thunk bytes", flush=True)
     return scene, iats, patches
 
 
@@ -399,6 +401,41 @@ def execute(scene, iats, patches, dll_path, *, init_vulkan=True):
             codepos[0] = (a + len(code) + 0x20) & ~0xF
         return C.CFUNCTYPE(C.c_uint64)(base + a)()
     return dll, k, base, G, put, q, u8, u16, u32, u64, call, traps, STOCK_MARK, heap
+
+
+def run_bink_mapper_machine_code(env, iats, patches):
+    _, _, base, _, put, q, _, _, _, _, call, traps, _, _ = env
+    # The export observer executes in the actual thunk's SysV ABI. Distinct
+    # RCX/RDX/R8/R14/RSP values expose swapped register/spill marshalling.
+    data = WORK + 0x1700
+    saved = C.c_uint64.from_address(base + iats[edge.EXPORT]).value
+    observer = WORK + 0x1800
+    # Store args image/frame/which/movie/set, copy saved RDI, supply result RAX
+    # via the same spill slot as the Rust owner. Status load is fixture-selected.
+    put(observer, bytes.fromhex(
+        '48b8') + struct.pack('<Q', base + data) + bytes.fromhex(
+        '4889384889700848895010488948184c894020488b4e2048894828'
+        '48c74640785634128b4030c3'))
+    stock = pe(edge.sym('UiTextureMapTarget'))
+    # Return the original call's return word as the stock marker.
+    put(stock, bytes.fromhex('488b0424c3'))
+    q(iats[edge.EXPORT], base + observer)
+    try:
+        for plane, (elf, _) in enumerate(edge.BINK_PLANE_MAPS):
+            site = pe(elf)
+            # Call an equivalent isolated wrapper: CALL thunk, RET.
+            put(site, b'\xe8' + struct.pack('<i', patches[site] - site - 5) + b'\xc3')
+            regs = dict(rdi=0x7890, rcx=0x67, rdx=0x34, r8=0x98, rbx=0x112233, r14=0x778899)
+            for status, value in [(0, base + site + 5), (1, 0x12345678)]:
+                put(data + 0x30, struct.pack('<I', status))
+                assert call(elf, regs) == value
+                values = (C.c_uint64 * 6).from_address(base + data)
+                assert values[0] == base and values[1] != 0
+                assert tuple(values[2:]) == (9 + plane, 0x112233, 0x778899, 0x7890)
+        assert not traps
+    finally:
+        q(iats[edge.EXPORT], saved)
+    print('Bink mapper: all five emitted thunks marshal movie/set/map and preserve stock return', flush=True)
 
 
 def run_cases(env):
@@ -858,12 +895,18 @@ def run_borrowed_cfg(env):
 def main():
     args = sys.argv[1:]
     cpu_only = "--cpu-only" in args
+    bink_only = "--bink-mapper-only" in args
     if cpu_only:
         args.remove("--cpu-only")
+    if bink_only:
+        args.remove("--bink-mapper-only")
     elf, baseline, *staged = args
     scene, iats, patches = preflight(elf, [baseline, *staged])
     dll = compile_fixture()
-    env = execute(scene, iats, patches, dll, init_vulkan=not cpu_only)
+    env = execute(scene, iats, patches, dll, init_vulkan=not (cpu_only or bink_only))
+    run_bink_mapper_machine_code(env, iats, patches)
+    if bink_only:
+        return
     run_borrowed_cfg(env)
     if cpu_only:
         run_normalized_cpu(env, iats)

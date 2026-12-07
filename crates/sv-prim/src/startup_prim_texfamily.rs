@@ -130,7 +130,7 @@ use formats::{engine_format_to_vk_mapped, is_identity, same_swizzle};
 
 #[path = "startup_bink_planes.rs"]
 mod startup_bink_planes;
-pub use startup_bink_planes::{BinkPlaneStaging, resolve_bink_plane};
+pub use startup_bink_planes::{BinkPlaneStaging, map_decoder_plane, resolve_bink_plane};
 
 // ---------------------------------------------------------------- pure engine math
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

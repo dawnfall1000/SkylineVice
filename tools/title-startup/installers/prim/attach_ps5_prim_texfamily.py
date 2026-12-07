@@ -165,8 +165,20 @@ STATE_PROMOTION_ANCHORS = (
 )
 
 
+# All five pixel planes go through the same Bink-specific CPU mapping contract.
+BINK_PLANE_MAPS = (
+    (sym("RetailBinkMapLumaPlane"), "e8c364e400"),
+    (sym("RetailBinkMapChroma0Plane"), "e86c64e400"),
+    (sym("RetailBinkMapChroma1Plane"), "e80f64e400"),
+    (sym("RetailBinkMapAlphaPlane"), "e8b263e400"),
+    (sym("RetailBinkMapHdrPlane"), "e85563e400"),
+)
+
 def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retarget, read_instructions):
     """Append thunks after verifying each entry window against the stock bytes."""
+    for elf, window in BINK_PLANE_MAPS:
+        if read_instructions(_pe(elf), 5) != bytes.fromhex(window):
+            raise ValueError(f"Unexpected Bink plane CPU mapper call at ELF {elf:#010x}")
     for elf, window in NORMALIZED_ANCHORS + INITIAL_DATA_ANCHORS + WIND_VOLUME_ANCHORS + BORROWED_CFG_ANCHORS + STANDALONE_ANCHORS + _DRAIN_B_RELEASE_ANCHORS:
         expected = bytes.fromhex(window)
         if read_instructions(_pe(elf), len(expected)) != expected:
@@ -205,6 +217,28 @@ def install_prim_texfamily(scene_code, scene_code_rva, export_iat_rva, app_retar
         thunk.restore()
         thunk.replay()                       # original six bytes, resume at entry+6
         fragment.extend(thunk.finish())
+    for plane, (elf, window) in enumerate(BINK_PLANE_MAPS):
+        site, entry = _pe(elf), base + len(fragment)
+        t = _Thunk(entry, site, window, iats)
+        patches.append((site, window, entry, b"\xe8"))
+        # At the five CALLs: RDI=map, RBX=movie, R14=ring set. Use the existing
+        # SysV export; its fourth and fifth arguments are RCX and R8.
+        t.emit("4889d94d89f0")
+        t.image()
+        t.emit("488bb42400020000")
+        t.emit(b"\xba" + (9 + plane).to_bytes(4, "little"))
+        t.call("native")
+        t.emit("85c0")
+        t.rel("0f84", "stock")
+        t.emit("83f801")
+        t.rel("0f85", "reject")
+        t.restore()  # native AL from the saved frame
+        t.emit("c3")
+        t.at("stock")
+        t.restore()
+        # Tail-call stock with the original CALL's return word still on the stack.
+        t.rel("e9", _pe(sym("UiTextureMapTarget")))
+        fragment.extend(t.finish())
     for elf, which, window, ptr_move, _, done in RETIRES:
         site, entry = _pe(elf), base + len(fragment)
         thunk = _Thunk(entry, site, window, iats)
