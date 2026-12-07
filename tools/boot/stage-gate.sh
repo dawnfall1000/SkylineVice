@@ -5,7 +5,8 @@
 # Shared CARGO_TARGET_DIR: path crates hash identically across worktrees, so arena sources are touched
 # before the build to keep another worktree's stale rlib from being reused.
 set -u
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Windows form (D:/...): stage paths are handed to native py/cargo, which do not understand /d/...
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && { pwd -W 2>/dev/null || pwd; })"
 stage=target/stage; label=
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -16,7 +17,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$label" ] || { echo "usage: $0 [--stage <dir>] --label <name>" >&2; exit 2; }
 cd "$ROOT" || exit 1
-case "$stage" in /*|?:*) ;; *) stage="$ROOT/$stage";; esac
+case "$stage" in ?:*) ;; /*) stage="$(cygpath -m "$stage" 2>/dev/null || echo "$stage")";; *) stage="$ROOT/$stage";; esac
 W="$stage"; S="$W/cycles/$label"
 mkdir -p "$S"
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$S/cycle.txt"; }
