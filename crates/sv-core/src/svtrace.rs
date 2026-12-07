@@ -36,8 +36,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-/// Channel bit the arena asks the host about (Kyty: Agc=1 .. Image=32).
-pub const CHANNEL_NATIVE: u32 = 64;
+/// Channel mask the arena asks the host about. The core's C ABI treats 0 as
+/// "any capture active"; native events follow every capture window.
+pub const CHANNEL_NATIVE: u32 = 0;
+/// Host ABI version this backend speaks (`sv_trace_abi_version`).
+pub const HOST_ABI: u32 = 1;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static FLIPS: AtomicU64 = AtomicU64::new(0);
@@ -318,9 +321,10 @@ unsafe extern "system" {
     fn GetCurrentThreadId() -> u32;
 }
 
-type EnabledFn = unsafe extern "C" fn() -> bool;
-type ActiveFn = unsafe extern "C" fn(u32) -> bool;
-type EmitFn = unsafe extern "C" fn(*const c_char, *const c_char, usize) -> u64;
+type VersionFn = unsafe extern "C" fn() -> u32;
+type EnabledFn = unsafe extern "C" fn() -> i32;
+type ActiveFn = unsafe extern "C" fn(u32) -> i32;
+type EmitFn = unsafe extern "C" fn(*const c_char, *const c_char) -> u64;
 type DirFn = unsafe extern "C" fn(*mut c_char, usize) -> usize;
 type FlipFn = unsafe extern "C" fn(i32);
 
@@ -346,6 +350,11 @@ impl HostBackend {
                 crate::startup_core_win32::GetProcAddress(host, name.as_ptr())
             }
         };
+        let version = get(c"sv_trace_abi_version");
+        // SAFETY: documented host signature.
+        if !version.is_null() && unsafe { std::mem::transmute::<*const c_void, VersionFn>(version)() } != HOST_ABI {
+            return None;
+        }
         let (enabled, active, emit) = (
             get(c"sv_trace_enabled"),
             get(c"sv_trace_capture_active"),
@@ -369,22 +378,26 @@ impl HostBackend {
 
     fn enabled(&self) -> bool {
         // SAFETY: documented host signature.
-        unsafe { (self.enabled)() }
+        unsafe { (self.enabled)() != 0 }
     }
 }
 
 impl Backend for HostBackend {
     fn capture_active(&self) -> bool {
         // SAFETY: documented host signature.
-        unsafe { (self.active)(CHANNEL_NATIVE) }
+        unsafe { (self.active)(CHANNEL_NATIVE) != 0 }
     }
 
     fn emit(&self, kind: &str, fields: &str) -> u64 {
         let mut name = [0u8; 64];
         let n = kind.len().min(name.len() - 1);
         name[..n].copy_from_slice(&kind.as_bytes()[..n]);
-        // SAFETY: NUL-terminated kind; fields passed with explicit length.
-        unsafe { (self.emit)(name.as_ptr().cast(), fields.as_ptr().cast(), fields.len()) }
+        // The builder escapes control characters, so `fields` holds no NUL.
+        let mut members = Vec::with_capacity(fields.len() + 1);
+        members.extend_from_slice(fields.as_bytes());
+        members.push(0);
+        // SAFETY: both strings are NUL-terminated and outlive the call.
+        unsafe { (self.emit)(name.as_ptr().cast(), members.as_ptr().cast()) }
     }
 
     fn on_flip(&self, flip: u64) {
@@ -397,7 +410,7 @@ impl Backend for HostBackend {
     fn capture_dir(&self) -> Option<PathBuf> {
         let f = self.dir?;
         let mut buf = vec![0u8; 1024];
-        // SAFETY: the host writes at most `len` bytes and returns the required length.
+        // SAFETY: the host writes at most `size` bytes (NUL included) and returns the length.
         let n = unsafe { f(buf.as_mut_ptr().cast(), buf.len()) };
         (n != 0 && n < buf.len()).then(|| PathBuf::from(String::from_utf8_lossy(&buf[..n]).into_owned()))
     }
@@ -494,7 +507,7 @@ impl FileBackend {
         let _ = fs::write(
             dir.join("meta.json"),
             format!(
-                "{{\"flip\":{flip},\"frames\":{frames},\"channels\":{CHANNEL_NATIVE},\"mode\":\"arena\",\"writer\":\"sv-core svtrace\",\"modules\":[]}}\n"
+                "{{\"flip\":{flip},\"frames\":{frames},\"channels\":[\"native\"],\"mode\":\"arena\",\"writer\":\"sv-core svtrace\",\"modules\":[]}}\n"
             ),
         );
         s.writer = Some(BufWriter::with_capacity(1 << 20, file));
