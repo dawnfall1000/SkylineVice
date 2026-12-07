@@ -14,17 +14,26 @@ use std::sync::{
     atomic::{AtomicU8, Ordering},
 };
 
-const ROOTS: [usize; 6] = [
-    0x0bf1dd70, 0x0bf1dd88, 0x0bf1dd78, 0x0bf1dd90, 0x0bf1dd80, 0x0bf1dd98,
-];
-const INPUTS: [(u32, u32, u32); 6] = [
-    (0x02c22327, 65, 12),
-    (0x02c2235b, 336, 2),
-    (0x02c224b0, 32, 12),
-    (0x02c224e2, 96, 2),
-    (0x02c22834, 65, 12),
-    (0x02c22864, 336, 2),
-];
+static ROOTS: std::sync::LazyLock<[usize; 6]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("TrailGeometryLegacyCell0BF1DD70"),
+        sv_core::sym!("TrailGeometryLegacyCell0BF1DD88"),
+        sv_core::sym!("TrailGeometryLegacyCell0BF1DD78"),
+        sv_core::sym!("TrailGeometryLegacyCell0BF1DD90"),
+        sv_core::sym!("TrailGeometryLegacyCell0BF1DD80"),
+        sv_core::sym!("TrailGeometryLegacyCell0BF1DD98"),
+    ]
+});
+static INPUTS: std::sync::LazyLock<[(u32, u32, u32); 6]> = std::sync::LazyLock::new(|| {
+    [
+        (sv_core::sym!("CreateRetailFirstTrailIntersectVertexBuffer") as u32, 65, 12),
+        (sv_core::sym!("TrailGeometryTrailIntersectGeometryAnchor6") as u32, 336, 2),
+        (sv_core::sym!("TrailGeometryTrailIntersectGeometryAnchor7") as u32, 32, 12),
+        (sv_core::sym!("TrailGeometryTrailIntersectGeometryAnchor8") as u32, 96, 2),
+        (sv_core::sym!("TrailGeometryTrailIntersectGeometryAnchor9") as u32, 65, 12),
+        (sv_core::sym!("TrailGeometryTrailIntersectGeometryAnchor10") as u32, 336, 2),
+    ]
+});
 
 #[unsafe(no_mangle)]
 pub static skylinevice_startup_trail_geometry_native: AtomicU8 = AtomicU8::new(0);
@@ -93,7 +102,7 @@ pub(crate) fn trail_geometry(image: usize, mesh: usize) -> Result<TrailGeometry>
 }
 
 unsafe fn legacy_cells_empty(image: *const u8) -> bool {
-    ROOTS
+    (*ROOTS)
         .into_iter()
         .all(|slot| unsafe { image.add(slot).cast::<usize>().read_unaligned() } == 0)
 }

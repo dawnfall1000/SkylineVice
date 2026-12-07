@@ -147,7 +147,7 @@ pub unsafe extern "sysv64" fn skylinevice_accel_pointer_slot(
         };
         crate::startup_witness_trace::emit(
             "p11",
-            0x0148_C511,
+            sv_core::sym!("PublishRetailAccelerationPointerAuxSlot") as u32,
             "accel_pointer_slot",
             format_args!("aux={aux:#x} backing={backing:#x} cell={:#x} leased={}", cell as usize, leased()),
         );

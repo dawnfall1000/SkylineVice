@@ -58,10 +58,14 @@ const SHIFT: usize = 0x10000;
 const EFFECT_NAME: &str = "shadowSmartBlit";
 const TECHNIQUE: &str = "computeDepthCopy";
 /// `g_shadowSmartBlitEffect` and its effect-variable cells (written by `029A0DF0`).
-const EFFECT_CELL: usize = 0x0BE4_9930;
-const SOURCE_SEMANTIC: usize = 0x0BE4_9938;
-const DEST_SEMANTIC: usize = 0x0BE4_993C;
-const COMPUTE_SELECTOR: usize = 0x0A91_8C28;
+static EFFECT_CELL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_shadowSmartBlitEffect"));
+static SOURCE_SEMANTIC: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_shadowSmartBlitSourceVar"));
+static DEST_SEMANTIC: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_shadowSmartBlitDestVar"));
+static COMPUTE_SELECTOR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_shadowSmartBlitComputeTechniqueSelector"));
 /// Renderer context tables (`startup_reader_draws`: A/B at +0x40, C/D at +0x39C0).
 const CTX_SAMPLED: usize = 0x40;
 const CTX_STORAGE: usize = 0x39C0;
@@ -153,8 +157,8 @@ pub(crate) unsafe fn inline_request(image: usize, ctx: usize, rbp: usize, r13: u
 unsafe fn bound_views(image: usize, ctx: usize) -> Result<(usize, usize)> {
     let (src_sem, dst_sem) = unsafe {
         (
-            usize::from(rd::<u16>(image + SHIFT + SOURCE_SEMANTIC)),
-            usize::from(rd::<u16>(image + SHIFT + DEST_SEMANTIC)),
+            usize::from(rd::<u16>(image + SHIFT + *SOURCE_SEMANTIC)),
+            usize::from(rd::<u16>(image + SHIFT + *DEST_SEMANTIC)),
         )
     };
     // 02ADF03E/02ADF07E: a zero semantic skips the bind; nothing the shader reads is bound.
@@ -713,7 +717,7 @@ fn witness_copy(
     static JOB_RECORDED: AtomicU32 = AtomicU32::new(0);
     static INLINE_DISABLED: AtomicU32 = AtomicU32::new(0);
     static JOB_DISABLED: AtomicU32 = AtomicU32::new(0);
-    let (counter, budget) = match (site == 0x02AD_F11B, recorded.is_some()) {
+    let (counter, budget) = match (site == sv_core::sym!("BindShadowSmartBlitComputeStage") as u32, recorded.is_some()) {
         (true, true) => (&INLINE_RECORDED, 4),
         (false, true) => (&JOB_RECORDED, 4),
         (true, false) => (&INLINE_DISABLED, 2),
@@ -744,7 +748,7 @@ unsafe fn copy(site: u32, image: usize, ctx: usize, effect: usize, request: Copy
     if name != EFFECT_NAME {
         return Ok(STOCK);
     }
-    let selector = usize::from(unsafe { rd::<u8>(image + SHIFT + COMPUTE_SELECTOR) });
+    let selector = usize::from(unsafe { rd::<u8>(image + SHIFT + *COMPUTE_SELECTOR) });
     let stage = verified_stage(&ready, selector, request.variation)?;
     ensure!(request.groups.iter().all(|&g| g > 0), "empty depth-copy grid {:?}", request.groups);
     let src = resolve(image, request.source_view, "source")?;
@@ -759,7 +763,7 @@ unsafe fn copy(site: u32, image: usize, ctx: usize, effect: usize, request: Copy
     if unsafe { rd::<u32>(ctx + CTX_COMPUTE_ENABLE) } & 1 == 0 {
         // 00920C63: stock emits no dispatch packet, but the inline path
         // published its CPU work byte at 02ADF294 before entering 00920B80.
-        if site == 0x02AD_F11B {
+        if site == sv_core::sym!("BindShadowSmartBlitComputeStage") as u32 {
             unsafe { (ctx as *mut u8).add(CTX_WORK).write(1) };
         }
         witness_copy(site, ctx, selector, stage, &request, "disabled", None);
@@ -807,7 +811,7 @@ pub unsafe extern "sysv64" fn skylinevice_shadow_depth_copy_job(image: usize, jo
     if image == 0 || ctx == 0 {
         return STOCK;
     }
-    let effect = unsafe { rd::<usize>(image + SHIFT + EFFECT_CELL) };
+    let effect = unsafe { rd::<usize>(image + SHIFT + *EFFECT_CELL) };
     if effect == 0 {
         return STOCK;
     }
@@ -816,9 +820,9 @@ pub unsafe extern "sysv64" fn skylinevice_shadow_depth_copy_job(image: usize, jo
             return Ok(STOCK);
         }
         let request = unsafe { job_request(job)? };
-        unsafe { copy(0x0643_888C, image, ctx, effect, request) }
+        unsafe { copy(sv_core::sym!("ReadShadowDepthCopyVariationByte") as u32, image, ctx, effect, request) }
     });
-    report(0x0643_888C, std::panic::catch_unwind(run).unwrap_or_else(|_| Err(anyhow::anyhow!("panicked"))))
+    report(sv_core::sym!("ReadShadowDepthCopyVariationByte") as u32, std::panic::catch_unwind(run).unwrap_or_else(|_| Err(anyhow::anyhow!("panicked"))))
 }
 
 /// Inline cut at `02ADF11B` (`rcx` effect already loaded by the thunk).
@@ -834,7 +838,7 @@ pub unsafe extern "sysv64" fn skylinevice_shadow_depth_copy_inline(
     if image == 0 || ctx == 0 {
         return STOCK;
     }
-    let effect = unsafe { rd::<usize>(image + SHIFT + EFFECT_CELL) };
+    let effect = unsafe { rd::<usize>(image + SHIFT + *EFFECT_CELL) };
     if effect == 0 {
         return STOCK;
     }
@@ -843,9 +847,9 @@ pub unsafe extern "sysv64" fn skylinevice_shadow_depth_copy_inline(
             return Ok(STOCK);
         }
         let request = unsafe { inline_request(image, ctx, rbp, r13 as u32, r15 as u32, rbx as u8)? };
-        unsafe { copy(0x02AD_F11B, image, ctx, effect, request) }
+        unsafe { copy(sv_core::sym!("BindShadowSmartBlitComputeStage") as u32, image, ctx, effect, request) }
     });
-    report(0x02AD_F11B, std::panic::catch_unwind(run).unwrap_or_else(|_| Err(anyhow::anyhow!("panicked"))))
+    report(sv_core::sym!("BindShadowSmartBlitComputeStage") as u32, std::panic::catch_unwind(run).unwrap_or_else(|_| Err(anyhow::anyhow!("panicked"))))
 }
 
 #[cfg(test)]

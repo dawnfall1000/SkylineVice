@@ -100,7 +100,7 @@ mod tests {
             for lane in lanes {
                 let cell = lane_cell(s.cell, s.scale, lane).unwrap();
                 if s.scale == 1 {
-                    assert!((0x0B3F_4038..0x0B3F_4460).contains(&cell), "{:#x}", cell);
+                    assert!((sv_core::sym!("Row180C07c08ReadersGlobal34")..sv_core::sym!("Row180C07c08ReadersBankEnd")).contains(&cell), "{:#x}", cell);
                     let root =
                         lane_cell(if s.alias { s.root } else { s.cell }, s.scale, lane).unwrap();
                     assert_ne!(cell == root, s.alias, "alias must not share its root cell");

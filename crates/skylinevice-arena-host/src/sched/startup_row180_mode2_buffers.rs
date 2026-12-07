@@ -10,27 +10,30 @@ use std::sync::{Arc, Mutex};
 
 const PE_SHIFT: usize = 0x10000;
 const PARENT: usize = 0x064D_3CC9 + PE_SHIFT;
-const CELLS: [usize; 19] = [
-    0x0D6F_F308,
-    0x0B9A_AB88,
-    0x0D6F_F2E8,
-    0x0B9A_AB20,
-    0x0B9A_AB28,
-    0x0D6F_F310,
-    0x0B9A_AEB8,
-    0x0B9A_AEC0,
-    0x0B9A_AEC8,
-    0x0BF6_DFB0,
-    0x0B9A_ABC8,
-    0x0B9A_AD60,
-    0x0B9A_AD68,
-    0x0B9A_AD70,
-    0x0B9A_AD78,
-    0x0B9A_AD40,
-    0x0B9A_AD50,
-    0x0B9A_AD20,
-    0x0B9A_AD30,
-];
+const CELL_COUNT: usize = 19;
+static CELLS: std::sync::LazyLock<[usize; CELL_COUNT]> = std::sync::LazyLock::new(|| {
+    [
+        sv_core::sym!("Row180Mode2BuffersCell0D6FF308"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAB88"),
+        sv_core::sym!("Row180Mode2BuffersCell0D6FF2E8"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAB20"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAB28"),
+        sv_core::sym!("Row180Mode2BuffersCell0D6FF310"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAEB8"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAEC0"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAEC8"),
+        sv_core::sym!("Row180Mode2BuffersCell0BF6DFB0"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AABC8"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAD60"),
+        sv_core::sym!("Row180Mode2BuffersRow180Mode2BuffersGlobal150"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAD70"),
+        sv_core::sym!("Row180Mode2BuffersRow180Mode2BuffersGlobal151"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAD40"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAD50"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAD20"),
+        sv_core::sym!("Row180Mode2BuffersCell0B9AAD30"),
+    ]
+});
 
 // Explicit view index, owning root index, and original stack recipe offset.
 const VIEWS: [(usize, usize, usize); 7] = [
@@ -46,10 +49,12 @@ const INITIALIZED_ROOT: usize = 11;
 const INITIALIZED_BYTES: usize = 0x34;
 
 // CPU-only indexed recreation, distinct from the initial row 180 factory calls.
-const RECREATION: [(usize, u32, u32); 2] = [
-    (15, 0x041F_F328, 0x041F_F34F),
-    (17, 0x041F_F771, 0x041F_F798),
-];
+static RECREATION: std::sync::LazyLock<[(usize, u32, u32); 2]> = std::sync::LazyLock::new(|| {
+    [
+        (15, sv_core::sym!("Row180Mode2BuffersRecreationAnchor133") as u32, sv_core::sym!("Row180Mode2BuffersRecreationAnchor134") as u32),
+        (17, sv_core::sym!("Row180Mode2BuffersRecreationAnchor135") as u32, sv_core::sym!("Row180Mode2BuffersRecreationAnchor136") as u32),
+    ]
+});
 
 #[derive(Clone, Copy)]
 struct Recipe {
@@ -86,7 +91,7 @@ const fn typed(
     }
 }
 
-const RECIPES: [Option<Recipe>; CELLS.len()] = [
+const RECIPES: [Option<Recipe>; CELL_COUNT] = [
     Some(structured(0x180, 8, 0x88)),
     None, // An explicit full-range structured view over member 0.
     Some(typed(0x401, 4, 0x108, 0x24, vk::Format::R16G16_UINT)),
@@ -172,7 +177,7 @@ struct Slot {
     recreation_pending: bool,
 }
 
-static SLOTS: Mutex<[Option<Slot>; CELLS.len()]> = Mutex::new([const { None }; CELLS.len()]);
+static SLOTS: Mutex<[Option<Slot>; CELL_COUNT]> = Mutex::new([const { None }; CELL_COUNT]);
 
 pub(crate) fn acquire(image: usize, slot_elf: usize) -> Result<Option<Arc<Row180Mode2Buffer>>> {
     let index = CELLS
@@ -294,7 +299,7 @@ fn recreation_call(index: usize, site: u32) -> Result<(usize, bool)> {
 }
 
 unsafe fn recreate(
-    slots: &mut [Option<Slot>; CELLS.len()],
+    slots: &mut [Option<Slot>; CELL_COUNT],
     image: usize,
     index: usize,
     site: u32,
@@ -403,7 +408,7 @@ fn root_factory_args_match(recipe: Recipe, source: usize, arg: impl Fn(usize) ->
 
 unsafe fn prepare(image: usize, index: usize, saved: usize, frame: usize) -> Result<u32> {
     ensure!(
-        image != 0 && index < CELLS.len(),
+        image != 0 && index < CELL_COUNT,
         "invalid row 180 mode-two buffer cut"
     );
     let mut slots = SLOTS
@@ -508,7 +513,7 @@ unsafe fn prepare(image: usize, index: usize, saved: usize, frame: usize) -> Res
         resource,
         recreation_pending: false,
     });
-    if index == CELLS.len() - 1 {
+    if index == CELL_COUNT - 1 {
         let count = slots
             .iter()
             .enumerate()
@@ -625,8 +630,8 @@ mod tests {
 
     #[test]
     fn recreation_distinguishes_stock_hard_failure_and_null_root() -> Result<()> {
-        for (root, root_site, alias_site) in RECREATION {
-            let mut slots = [const { None }; CELLS.len()];
+        for (root, root_site, alias_site) in *RECREATION {
+            let mut slots = [const { None }; CELL_COUNT];
             let guest = [0usize; 3];
             let image = guest.as_ptr() as usize - (PE_SHIFT + CELLS[root]);
             let mut args = [0usize; 0xe8 / 8];

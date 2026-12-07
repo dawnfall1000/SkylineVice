@@ -165,9 +165,9 @@ unsafe fn prepare(
         .context("missing DepthOfField effect")?;
     let input = unsafe {
         Inputs {
-            blend: load(image, PE_SHIFT + 0x0e76_93f0),
-            depth: load(image, PE_SHIFT + 0x0e7b_b7c0),
-            raster: load(image, PE_SHIFT + 0x0e76_91c6),
+            blend: load(image, PE_SHIFT + sv_core::sym!("StartupColorMaskAllStateId")),
+            depth: load(image, PE_SHIFT + sv_core::sym!("WitnessR25WitnessGenG174")),
+            raster: load(image, PE_SHIFT + sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1")),
         }
     };
     let mut recipes = [None; 22];

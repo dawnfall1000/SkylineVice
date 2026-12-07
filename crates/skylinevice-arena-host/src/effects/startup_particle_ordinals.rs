@@ -17,9 +17,12 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 const ELF_TO_PE: usize = 0x1_0000;
-const TITLE_ROOT: usize = 0x0e77_44e0;
-const REFLECTED_COUNT: usize = 0x0e77_44d0;
-const SHELL_VTABLE: usize = 0x0a3d_b3b0;
+static TITLE_ROOT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ParticleOrdinalsTitleRoot"));
+static REFLECTED_COUNT: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("ParticleOrdinalsReflectedCount"));
+static SHELL_VTABLE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CameraConstantResourceRecordVtable"));
 const RECORDS: u32 = 8;
 const STRIDE: u32 = 16;
 const ORDINALS: u16 = 29;
@@ -130,13 +133,13 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_particle_ordinals(
         }
         let title_root = unsafe {
             image
-                .add(TITLE_ROOT + ELF_TO_PE)
+                .add(*TITLE_ROOT + ELF_TO_PE)
                 .cast::<*mut u8>()
                 .read_unaligned()
         };
         let reflected_count = unsafe {
             image
-                .add(REFLECTED_COUNT + ELF_TO_PE)
+                .add(*REFLECTED_COUNT + ELF_TO_PE)
                 .cast::<u16>()
                 .read_unaligned()
         };
@@ -146,7 +149,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_particle_ordinals(
         let vtable = unsafe { shell.cast::<*mut u8>().read_unaligned() };
         let old_count = unsafe { shell.add(8).cast::<u32>().read_unaligned() };
         let old_backing = unsafe { shell.add(0x18).cast::<usize>().read_unaligned() };
-        if vtable != unsafe { image.add(SHELL_VTABLE + ELF_TO_PE) }
+        if vtable != unsafe { image.add(*SHELL_VTABLE + ELF_TO_PE) }
             || old_count != 0
             || old_backing != 0
         {
@@ -195,7 +198,7 @@ pub unsafe extern "sysv64" fn skylinevice_retire_startup_particle_ordinals(image
             );
             let shell = unsafe {
                 image
-                    .add(TITLE_ROOT + ELF_TO_PE)
+                    .add(*TITLE_ROOT + ELF_TO_PE)
                     .cast::<usize>()
                     .read_unaligned()
             };

@@ -35,15 +35,19 @@ use crate::vk_formats::engine_format_to_vk;
 pub(crate) const PE_SHIFT: usize = 0x10000;
 
 // ---------------------------------------------------------------- guest cells
-const SCHEDULER: usize = 0x0DCD_BCA0; // g_retailStartupScheduler
+/// g_retailStartupScheduler
+static SCHEDULER: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("MenuWitnessR56MenuA3Operand0DCDBCA0"));
 const SCHEDULER_EVENT_WORD: usize = 0x48;
 const SCHEDULER_PENDING: usize = 0xB0;
 const GAME_STATE: usize = 0x0DCE_C710;
 const MODE_BYTE: usize = 0x0DCE_C758;
 const MODE_SELECTOR: usize = 0x0C05_D4B8;
-const OWNER_PTR: usize = 0x0DCE_CDE8;
+static OWNER_PTR: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR25WitnessGenG191"));
 const OWNER_FLAG: usize = 0x1B3;
-const HANDSHAKE: usize = 0x0AFA_D5F4;
+static HANDSHAKE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("WitnessR56MenuProbesG21"));
 const STAGE3_ENTER_DONE: usize = 0x0AFA_9508;
 // 08D57E20 / 08D57C70
 const AV_PAIR: usize = 0x0E7B_B5E8; // {root, alias}
@@ -112,11 +116,11 @@ pub(crate) enum Phase {
     Stage3Entered = 3,
 }
 
-const NOTE_SITES: [(u32, &str, Phase); 3] = [
-    (0x0449_C70B, "outer-return", Phase::OuterReturn),
-    (0x041E_4C7F, "stage3-publish", Phase::Stage3Published),
-    (0x0449_8849, "stage3-enter", Phase::Stage3Entered),
-];
+static NOTE_SITES: std::sync::LazyLock<[(u32, &str, Phase); 3]> = std::sync::LazyLock::new(|| [
+    (sv_core::sym!("MenuWitnessStartupGroupMainReturn") as u32, "outer-return", Phase::OuterReturn),
+    (sv_core::sym!("PublishRetailInstallLifecycleStageThree") as u32, "stage3-publish", Phase::Stage3Published),
+    (sv_core::sym!("PostgroupMapNotesAnchor4") as u32, "stage3-enter", Phase::Stage3Entered),
+]);
 
 static PHASE: AtomicU8 = AtomicU8::new(Phase::Group as u8);
 static HITS: [AtomicU32; 3] = [AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)];
@@ -146,9 +150,9 @@ pub(crate) struct Receipt {
 }
 
 pub(crate) fn receipt(g: &dyn Guest, image: usize, stage_object: Option<usize>) -> Receipt {
-    let scheduler = g.u64(va(image, SCHEDULER)).unwrap_or(0);
+    let scheduler = g.u64(va(image, *SCHEDULER)).unwrap_or(0);
     let sched = scheduler as usize;
-    let owner = g.u64(va(image, OWNER_PTR)).unwrap_or(0) as usize;
+    let owner = g.u64(va(image, *OWNER_PTR)).unwrap_or(0) as usize;
     Receipt {
         scheduler,
         pending: (sched != 0)
@@ -161,7 +165,7 @@ pub(crate) fn receipt(g: &dyn Guest, image: usize, stage_object: Option<usize>) 
         mode_byte: g.u8(va(image, MODE_BYTE)),
         mode_selector: g.u32(va(image, MODE_SELECTOR)),
         owner_flag: (owner != 0).then(|| g.u8(owner + OWNER_FLAG)).flatten(),
-        handshake: g.u8(va(image, HANDSHAKE)),
+        handshake: g.u8(va(image, *HANDSHAKE)),
         enter_done: g.u8(va(image, STAGE3_ENTER_DONE)),
         stage_words: stage_object
             .and_then(|s| Some([g.u16(s + 0x10)?, g.u16(s + 0x12)?, g.u16(s + 0x14)?])),
@@ -199,7 +203,7 @@ fn note(g: &dyn Guest, image: usize, site: u32, rax: Option<usize>) -> Option<Re
     if !first {
         return None;
     }
-    let r = receipt(g, image, (site == 0x041E_4C7F).then_some(rax).flatten());
+    let r = receipt(g, image, (site == sv_core::sym!("PublishRetailInstallLifecycleStageThree") as u32).then_some(rax).flatten());
     eprintln!("SkylineVice postgroup lifecycle {name}: {}", r.describe());
     Some(r)
 }
@@ -836,15 +840,15 @@ mod tests {
     fn lifecycle_notes_are_one_shot_and_monotonic() {
         let mut g = Fake::default();
         let sched = 0x3_0000_0000usize;
-        g.put64(va(IMAGE, SCHEDULER), sched as u64);
+        g.put64(va(IMAGE, *SCHEDULER), sched as u64);
         g.put32(sched + SCHEDULER_PENDING, 0);
         g.put32(sched + SCHEDULER_EVENT_WORD, 1);
         g.put32(va(IMAGE, GAME_STATE), 0);
         g.put(va(IMAGE, MODE_BYTE), &[0]);
         g.put32(va(IMAGE, MODE_SELECTOR), 0);
-        g.put(va(IMAGE, HANDSHAKE), &[1]);
+        g.put(va(IMAGE, *HANDSHAKE), &[1]);
         g.put(va(IMAGE, STAGE3_ENTER_DONE), &[0]);
-        g.put64(va(IMAGE, OWNER_PTR), (sched + 0x1000 - 0x1B3) as u64);
+        g.put64(va(IMAGE, *OWNER_PTR), (sched + 0x1000 - 0x1B3) as u64);
         g.put(sched + 0x1000, &[1]);
         let stage = 0x4_0000_0000usize;
         g.put(stage + 0x10, &2u16.to_le_bytes());
@@ -852,22 +856,22 @@ mod tests {
         g.put(stage + 0x14, &0xFFFFu16.to_le_bytes());
         assert_eq!(phase(), Phase::Group);
         assert!(note(&g, IMAGE, 0x0449_9999, None).is_none(), "unknown site");
-        let r = note(&g, IMAGE, 0x0449_C70B, None).expect("first outer return");
+        let r = note(&g, IMAGE, sv_core::sym!("MenuWitnessStartupGroupMainReturn") as u32, None).expect("first outer return");
         assert_eq!(
             (r.pending, r.event_word, r.owner_flag),
             (Some(0), Some(1), Some(1))
         );
-        assert!(note(&g, IMAGE, 0x0449_C70B, None).is_none());
+        assert!(note(&g, IMAGE, sv_core::sym!("MenuWitnessStartupGroupMainReturn") as u32, None).is_none());
         assert_eq!(phase(), Phase::OuterReturn);
-        let r = note(&g, IMAGE, 0x041E_4C7F, Some(stage)).expect("publish");
+        let r = note(&g, IMAGE, sv_core::sym!("PublishRetailInstallLifecycleStageThree") as u32, Some(stage)).expect("publish");
         assert_eq!(r.stage_words, Some([2, 2, 0xFFFF]));
-        let _ = note(&g, IMAGE, 0x0449_8849, None);
+        let _ = note(&g, IMAGE, sv_core::sym!("PostgroupMapNotesAnchor4") as u32, None);
         assert_eq!(phase(), Phase::Stage3Entered);
         // A late repeat of an earlier site cannot move the phase backwards.
-        let _ = note(&g, IMAGE, 0x0449_C70B, None);
+        let _ = note(&g, IMAGE, sv_core::sym!("MenuWitnessStartupGroupMainReturn") as u32, None);
         assert_eq!(phase(), Phase::Stage3Entered);
         assert_eq!(
-            unsafe { skylinevice_postgroup_map_note(0, 0x0449_C70B, 0) },
+            unsafe { skylinevice_postgroup_map_note(0, sv_core::sym!("MenuWitnessStartupGroupMainReturn") as u32, 0) },
             0
         );
     }

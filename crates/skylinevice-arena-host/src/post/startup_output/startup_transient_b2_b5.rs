@@ -14,14 +14,21 @@ use std::sync::Arc;
 
 const DYNAMIC_KEY: u32 = 0x0d90_a8d1;
 const FIXED_KEY: u32 = 0x625d_e99a;
-const SCENE_TAIL_PRIMARY: usize = 0x0cd5_e250; // PE RVA.
+static SCENE_TAIL_PRIMARY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("g_retailSceneTailPrimaryColorTarget") + 0x10000);
 const SCENE_TAIL_OWNER: usize = 17;
-const MODE: usize = 0x0e39_4158;
-const COLOR_FACTORY: u32 = 0x0532_d7f5;
-const COMPANION_FACTORY: u32 = 0x0532_d82a;
-const OPTIONAL_FACTORY: u32 = 0x0532_d873;
-const DEPTH_FACTORY: u32 = 0x0532_d8e0;
-const SECOND_ATTACHMENT_FACTORY: u32 = 0x0532_d96c;
+static MODE: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("RetailTransientRendererMode") + 0x10000);
+static COLOR_FACTORY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("CreateRetailB2B5FirstColorResource"));
+static COMPANION_FACTORY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientB2B5TransientB2B5Anchor10"));
+static OPTIONAL_FACTORY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientB2B5TransientB2B5Anchor11"));
+static DEPTH_FACTORY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientB2B5TransientB2B5Anchor12"));
+static SECOND_ATTACHMENT_FACTORY: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("TransientB2B5TransientB2B5Anchor13"));
 
 struct NativeAttachment {
     // Drop the sampled alias before the root. Both share the planner lease.
@@ -40,7 +47,7 @@ pub unsafe extern "sysv64" fn skylinevice_check_b2_b5_transient_create(
     effect_bridge("B2–B5 transient create", || {
         if matches!(hash, FIXED_KEY | DYNAMIC_KEY) {
             ensure!(
-                !image.is_null() && unsafe { image.add(MODE).read() } == 0,
+                !image.is_null() && unsafe { image.add(*MODE).read() } == 0,
                 "B2–B5 mode-one rebuild requires a contents-preservation contract"
             );
             ensure!(
@@ -79,16 +86,21 @@ pub unsafe extern "sysv64" fn skylinevice_publish_b2_b5_transient_attachment(
             return Ok(()); // Original sampled factory null.
         }
         let factory = if depth {
-            DEPTH_FACTORY
+            *DEPTH_FACTORY as u32
         } else {
             u32::try_from(view_or_factory)?
         };
-        let expected = match factory {
-            COLOR_FACTORY | SECOND_ATTACHMENT_FACTORY => [1, 0, 1, 0x57, 0xff, 0, 1, 0, 0, 3],
-            COMPANION_FACTORY => [1, 0, 1, 0x57, 0xff, 0, 1, 1, 0, 0],
-            OPTIONAL_FACTORY => [1, 0, 1, 0x57, 0xff, 0, 1, 0, 0, 0],
-            DEPTH_FACTORY => [1, 0, 1, 0x14, 0xff, 0, 1, 1, 0, 2],
-            _ => anyhow::bail!("unexpected B2–B5 factory witness"),
+        let f = factory as usize;
+        let expected = if f == *COLOR_FACTORY || f == *SECOND_ATTACHMENT_FACTORY {
+            [1, 0, 1, 0x57, 0xff, 0, 1, 0, 0, 3]
+        } else if f == *COMPANION_FACTORY {
+            [1, 0, 1, 0x57, 0xff, 0, 1, 1, 0, 0]
+        } else if f == *OPTIONAL_FACTORY {
+            [1, 0, 1, 0x57, 0xff, 0, 1, 0, 0, 0]
+        } else if f == *DEPTH_FACTORY {
+            [1, 0, 1, 0x14, 0xff, 0, 1, 1, 0, 2]
+        } else {
+            anyhow::bail!("unexpected B2–B5 factory witness")
         };
         ensure!(fields[4..] == expected, "B2–B5 factory recipe changed");
         let zero = if depth {
@@ -121,10 +133,8 @@ pub unsafe extern "sysv64" fn skylinevice_publish_b2_b5_transient_attachment(
             }?;
             // The final particle bind reads the stock backing's default
             // sampled view for both independent color targets.
-            let sampled = matches!(
-                factory,
-                DEPTH_FACTORY | COMPANION_FACTORY | SECOND_ATTACHMENT_FACTORY
-            )
+            let sampled = [*DEPTH_FACTORY, *COMPANION_FACTORY, *SECOND_ATTACHMENT_FACTORY]
+                .contains(&(factory as usize))
             .then(|| unsafe { primary.create_transient_sampled_view() })
             .transpose()?;
             Ok(Arc::new(NativeAttachment { primary, sampled }))
@@ -200,7 +210,7 @@ pub(crate) unsafe fn scene_tail_override(
     );
     let title_token = unsafe {
         image
-            .add(SCENE_TAIL_PRIMARY)
+            .add(*SCENE_TAIL_PRIMARY)
             .cast::<usize>()
             .read_unaligned()
     };
@@ -243,7 +253,7 @@ pub(crate) struct RecordRecipe {
     pub option_byte: u8,
 }
 
-const fn recipe(
+fn recipe(
     ordinal: u8,
     fixed: bool,
     factory_elf: u32,
@@ -264,17 +274,26 @@ const fn recipe(
     }
 }
 
-const RECORDS: [RecordRecipe; 9] = [
-    recipe(1, true, 0x0532_d7f5, 0x18, [0xb2, 0xb3], [0x57, 0xa8, 3]),
-    recipe(2, true, 0x0532_d82a, 0x40, [0xb3, 0xb3], [0x57, 0x28, 0]),
-    recipe(3, true, 0x0532_d8e0, 0x30, [0xb2, 0xb3], [0x14, 0x48, 2]),
-    recipe(4, true, 0x0532_d96c, 0x48, [0xb3, 0xb3], [0x57, 0x28, 3]),
-    recipe(5, false, 0x0532_d7f5, 0x18, [0xb4, 0xb5], [0x57, 0xa8, 3]),
-    recipe(6, false, 0x0532_d82a, 0x40, [0xb5, 0xb5], [0x57, 0x28, 0]),
-    recipe(7, false, 0x0532_d873, 0x20, [0xb4, 0xb5], [0x57, 0x28, 0]),
-    recipe(8, false, 0x0532_d8e0, 0x30, [0xb4, 0xb5], [0x14, 0x48, 2]),
-    recipe(9, false, 0x0532_d96c, 0x48, [0xb5, 0xb5], [0x57, 0x28, 3]),
-];
+static RECORDS: std::sync::LazyLock<[RecordRecipe; 9]> = std::sync::LazyLock::new(|| {
+    let (color, companion, optional, depth, second) = (
+        *COLOR_FACTORY as u32,
+        *COMPANION_FACTORY as u32,
+        *OPTIONAL_FACTORY as u32,
+        *DEPTH_FACTORY as u32,
+        *SECOND_ATTACHMENT_FACTORY as u32,
+    );
+    [
+        recipe(1, true, color, 0x18, [0xb2, 0xb3], [0x57, 0xa8, 3]),
+        recipe(2, true, companion, 0x40, [0xb3, 0xb3], [0x57, 0x28, 0]),
+        recipe(3, true, depth, 0x30, [0xb2, 0xb3], [0x14, 0x48, 2]),
+        recipe(4, true, second, 0x48, [0xb3, 0xb3], [0x57, 0x28, 3]),
+        recipe(5, false, color, 0x18, [0xb4, 0xb5], [0x57, 0xa8, 3]),
+        recipe(6, false, companion, 0x40, [0xb5, 0xb5], [0x57, 0x28, 0]),
+        recipe(7, false, optional, 0x20, [0xb4, 0xb5], [0x57, 0x28, 0]),
+        recipe(8, false, depth, 0x30, [0xb4, 0xb5], [0x14, 0x48, 2]),
+        recipe(9, false, second, 0x48, [0xb5, 0xb5], [0x57, 0x28, 3]),
+    ]
+});
 
 /// Resolve a record by the title's hash key and factory ELF address.
 pub(crate) fn recipe_for(key: u32, factory_elf: u32) -> Option<&'static RecordRecipe> {
@@ -424,11 +443,11 @@ mod refusal_tests {
         entry[0] = FIXED_KEY as usize;
         entry[6] = wrapper.addr(); // entry+0x30: companion; entry+0x38 is distinct.
         let (_, id, recipe) = unsafe {
-            check_publication(entry.as_ptr().cast(), wrapper, COMPANION_FACTORY)
+            check_publication(entry.as_ptr().cast(), wrapper, *COMPANION_FACTORY as u32)
         }
         .unwrap();
         assert_eq!(id, 4);
-        assert_eq!(recipe.factory_elf, COMPANION_FACTORY);
+        assert_eq!(recipe.factory_elf, *COMPANION_FACTORY as u32);
         assert_eq!((recipe.first_pass, recipe.last_pass), (0xb3, 0xb3));
     }
 
@@ -442,7 +461,7 @@ mod refusal_tests {
                 std::ptr::null(),
                 std::ptr::from_ref(&key).cast(),
                 std::ptr::null(),
-                OPTIONAL_FACTORY as usize,
+                *OPTIONAL_FACTORY,
                 std::ptr::null(),
                 std::ptr::null(),
             )
@@ -458,13 +477,13 @@ mod survey_stop_r3_1_tests {
     #[test]
     fn recipes_resolve_by_key_and_factory_with_unique_ordinals() {
         let mut seen = [false; 10];
-        for recipe in &RECORDS {
+        for recipe in RECORDS.iter() {
             let found = recipe_for(recipe.key, recipe.factory_elf).unwrap();
             assert_eq!(found.ordinal, recipe.ordinal);
             assert!(!std::mem::replace(&mut seen[usize::from(recipe.ordinal)], true));
         }
-        assert!(recipe_for(FIXED_KEY, OPTIONAL_FACTORY).is_none());
-        assert!(recipe_for(0, COLOR_FACTORY).is_none());
+        assert!(recipe_for(FIXED_KEY, *OPTIONAL_FACTORY as u32).is_none());
+        assert!(recipe_for(0, *COLOR_FACTORY as u32).is_none());
     }
 
     #[test]
@@ -481,15 +500,15 @@ mod survey_stop_r3_1_tests {
             // R15 - 8 is the entry; the companion slot is R15 + 0x28.
             entry[0x30..0x38].copy_from_slice(&(wrapper.as_ptr() as usize).to_le_bytes());
             let (b, id, recipe) = unsafe {
-                check_publication(entry.as_ptr(), wrapper.as_ptr(), COMPANION_FACTORY)
+                check_publication(entry.as_ptr(), wrapper.as_ptr(), *COMPANION_FACTORY as u32)
             }
             .unwrap();
             assert_eq!((b, id, recipe.ordinal), (backing.as_ptr(), stock_id, 2));
             // Wrong factory, wrong slot or zero ID still fail.
-            assert!(unsafe { check_publication(entry.as_ptr(), wrapper.as_ptr(), DEPTH_FACTORY) }.is_err());
+            assert!(unsafe { check_publication(entry.as_ptr(), wrapper.as_ptr(), *DEPTH_FACTORY as u32) }.is_err());
             backing[0x12..0x14].fill(0);
             assert!(unsafe {
-                check_publication(entry.as_ptr(), wrapper.as_ptr(), COMPANION_FACTORY)
+                check_publication(entry.as_ptr(), wrapper.as_ptr(), *COMPANION_FACTORY as u32)
             }
             .is_err());
         }

@@ -44,27 +44,34 @@ mod end_flush;
 use end_flush::EndFlush;
 
 const PE: usize = 0x10000;
-const CHILD_RETURN: usize = 0x0051_2e68 + PE; // 00512E63 -> 00514670
-const BEGIN_RETURN: usize = 0x0051_4755 + PE; // 00514750 -> 0050E380
-const SURFACE_RETURN: usize = 0x0050_e4a3 + PE; // 0050E49E -> 0050DFB0
+static CHILD_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextBuildChildViewportSite122") + PE); // 00512E63 -> 00514670
+static BEGIN_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextChildViewportAnchorsAnchor75") + PE); // 00514750 -> 0050E380
+static SURFACE_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextChildBeginSitesSite83") + PE); // 0050E49E -> 0050DFB0
 /// HAL vslots whose stock identities make `0050E380`/`0050DFB0` take the
 /// inlined, null-checked arms (`0050E3AA`, `0050DFF*`, `0050E07C`, `0050E0EE`,
 /// `08EE8243`, `0050E12B`, `00514747`).
-const HAL_SLOTS: [(usize, usize); 6] = [
-    (0x80, 0x0050_e380),
-    (0x118, 0x01a1_e6e0),
-    (0x288, 0x08cf_7900),
-    (0x2a8, 0x08ee_8230),
-    (0x2b0, 0x0050_e320),
-    (0x2c8, 0x08cf_7c50),
-];
+static HAL_SLOTS: std::sync::LazyLock<[(usize, usize); 6]> = std::sync::LazyLock::new(|| {
+    [
+        (0x80, sv_core::sym!("UiContextChildBeginHalMethod0050E380")),
+        (0x118, sv_core::sym!("UiContextAdmitNoWorkDrawSite124")),
+        (0x288, sv_core::sym!("UiContextChildBeginHalMethod08CF7900")),
+        (0x2a8, sv_core::sym!("UiContextChildBeginHalMethod08EE8230")),
+        (0x2b0, sv_core::sym!("UiContextChildBeginHalMethod0050E320")),
+        (0x2c8, sv_core::sym!("UiContextChildBeginHalMethod08CF7C50")),
+    ]
+});
 /// `0050E4D3`: the begin's temporary primitive code.
 pub(crate) const BEGIN_PRIMITIVE: u8 = 4;
 const NO_SAVED_PRIMITIVE: u8 = 0xff;
 /// `00513566`: HAL vslot `+88` (end) inlined as `00511EA0` + primitive restore.
-const END_METHOD: usize = 0x08cf_7ab0;
+static END_METHOD: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextChildBeginHalEnd"));
 /// `00511EF2`: HAL vslot `+D0`, the inlined CPU cache tail.
-const CACHE_TAIL: usize = 0x01a1_e6f0;
+static CACHE_TAIL: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("UiContextAdmitNoWorkDrawSite125"));
 
 /// Fixed-function ids the stock begin publishes into the legacy context.
 /// Ids index the interned tables used by `engine_state` (colour `0E389002`,
@@ -170,12 +177,12 @@ unsafe fn chain(image: usize, begin_rbp: usize) -> Result<(usize, usize, usize)>
     ensure!(begin_rbp != 0, "missing ordered child begin frame");
     let producer: usize = unsafe { read(begin_rbp) };
     ensure!(
-        unsafe { read::<usize>(begin_rbp + 8) } == image + BEGIN_RETURN && producer != 0,
+        unsafe { read::<usize>(begin_rbp + 8) } == image + *BEGIN_RETURN && producer != 0,
         "child begin has another caller"
     );
     let parent: usize = unsafe { read(producer) };
     ensure!(
-        unsafe { read::<usize>(producer + 8) } == image + CHILD_RETURN
+        unsafe { read::<usize>(producer + 8) } == image + *CHILD_RETURN
             && parent != 0
             && unsafe { read::<usize>(parent + 8) } == image + (*PARENT_RETURN_RVA),
         "child begin is outside the ordered child producer"
@@ -193,7 +200,7 @@ unsafe fn check_hal(image: usize, hal: usize) -> Result<u32> {
     );
     let vt: usize = unsafe { read(hal) };
     ensure!(vt != 0, "missing child begin HAL vtable");
-    for (slot, elf) in HAL_SLOTS {
+    for (slot, elf) in *HAL_SLOTS {
         ensure!(
             unsafe { read::<usize>(vt + slot) } == image + PE + elf,
             "unrecognized child begin HAL method +{slot:#x}"
@@ -289,8 +296,8 @@ pub(super) fn arm_end(image: usize, hal: usize, parent: usize) -> Result<u32> {
     ensure!(flags & 6 == 6, "end without an active begin");
     let vt: usize = unsafe { read(hal) };
     ensure!(
-        unsafe { read::<usize>(vt + 0x88) } == image + PE + END_METHOD
-            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + CACHE_TAIL,
+        unsafe { read::<usize>(vt + 0x88) } == image + PE + *END_METHOD
+            && unsafe { read::<usize>(vt + 0xd0) } == image + PE + *CACHE_TAIL,
         "unrecognized end HAL methods +88/+D0"
     );
     let flush = unsafe { EndFlush::inspect(image, hal)? };
@@ -363,7 +370,7 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_sf_child_begin(
         match op {
             0 => {
                 ensure!(
-                    unsafe { read::<usize>(rbp + 8) } == image + SURFACE_RETURN,
+                    unsafe { read::<usize>(rbp + 8) } == image + *SURFACE_RETURN,
                     "surface begin has another caller"
                 );
                 let begin_rbp: usize = unsafe { read(rbp) };
