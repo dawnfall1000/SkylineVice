@@ -203,7 +203,8 @@ class MenuFixtureTest(unittest.TestCase):
     def test_diff_against_skylinevice(self):
         sv_events = [{"k": "frame", "flip": 10, "phase": "begin"}]
         tgt = {"id": "1", "w": 3840, "h": 2160, "fmt": 37, "engine_fmt": 10}
-        sv_events.append({"k": "native.clear", "site": g(0x22EE37D), "owner": "toolkit.default_clear",
+        sv_events.append({"k": "native.clear", "site": g(0x22EDE80), "replaces": g(0x22EE37D),
+                          "owner": "toolkit.default_clear",
                           "target": tgt, "count": 3, "gen": 1})
         for _ in range(13):
             sv_events.append({"k": "native.draw", "site": g(0x1A21276), "owner": "ui.indexed",
@@ -228,6 +229,7 @@ class MenuFixtureTest(unittest.TestCase):
             self.assertEqual(status["01FEDB32"]["status"], "no-native")
             self.assertEqual(status["01A1E59E"]["status"], "ok")
             self.assertEqual([e["site"] for e in d["extra"]], ["004F6D68"])
+            self.assertEqual(status["022EE382"]["native_sites"], ["022EDE80"])  # matched via replaces
             self.assertEqual(d["differences"], 4)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):

@@ -36,6 +36,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
     tick: SampleTitleTick,
 ) -> bool {
     let mut presented_tail = None;
+    let mut presented_generation = 0u64;
     match finish_regular_frame(|progress| {
             ensure!(
                 unsafe { regular_frame_admitted(image) },
@@ -132,6 +133,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                 }
                 Ok((key, second, write))
             })?;
+            presented_generation = u64::from(key.epoch());
             let timing = unsafe { finish_no_pair_timing(image, key, second, tick)? };
             let (receipt, releases, tail) = unsafe { finish_written_primary(image, timing, write)? };
             receipt.trace();
@@ -141,6 +143,15 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
         FinishDisposition::Presented => {
             // Accepted queue work and the title successor cannot be rolled back.
             let (tail, releases) = presented_tail.expect("committed regular present tail");
+            // Stock flip: FinishRetailRegularFrameOnPublishedTimingOwner (01A1E599)
+            // reaches sceAgcDcbSetFlip at 0852213B. One svtrace flip per title flip.
+            sv_core::svtrace::emit("native.present", |e| {
+                e.site(sv_core::sym!("FinishRetailRegularFrameOnPublishedTimingOwner") as u64)
+                    .owner("regular.finish_and_present")
+                    .generation(presented_generation)
+                    .u("flip", sv_core::svtrace::flips() + 1);
+            });
+            sv_core::svtrace::on_flip();
             crate::startup_guard_log::effect_bridge("regular post-present CPU tail", || unsafe {
                 tail.complete(image, releases)
             })

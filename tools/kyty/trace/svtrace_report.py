@@ -171,6 +171,7 @@ def build_items(cap: Capture, sym: Symbolizer | None) -> list[dict]:
                     "ret": None,
                     "chain": chain,
                     "site": site.va if site else None,
+                    "replaces": guest(e.get("replaces")).va if guest(e.get("replaces")) else None,
                     "gen": e.get("gen"),
                 }
             if item is None:
@@ -286,7 +287,7 @@ def _jsonable_item(it: dict, sym: Symbolizer | None) -> dict:
     d["chain"] = [f"{va:08X}" for va in it["chain"]]
     d["chain_sym"] = [describe(sym, va, "native" if (it["source"] == "native" and i == 0) else "gpu")
                       for i, va in enumerate(it["chain"])]
-    for key in ("producer", "ret", "site"):
+    for key in ("producer", "ret", "site", "replaces"):
         if d.get(key) is not None:
             d[key] = f"{d[key]:08X}"
     d["producer_text"] = describe(sym, it["producer"], it["source"])

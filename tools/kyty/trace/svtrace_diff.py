@@ -6,6 +6,9 @@ Stock work items (``gpu.draw|dispatch|flip``, or ``agc.call`` work when the
 capture has no GPU layer) are grouped by producer site (first frame above the
 AGC import wrapper). SkylineVice items are matched to a stock group when:
 
+  * a ``native.*`` event's ``replaces`` (ELF VA of the stock call the owner
+    supersedes, for hooks placed elsewhere, e.g. at a function entry) is the
+    producer's call instruction;
   * a ``native.*`` event's ``site`` (ELF VA of the hooked instruction) is the
     producer's call instruction (``ret - 7 <= site <= ret``) or any frame of
     the stock chain above the wrapper (the arena may hook a caller); exact
@@ -109,7 +112,9 @@ def diff(stock_cap, sv_cap, sym: Symbolizer | None) -> dict:
     for it in sv_items:
         if it["source"] == "native":
             site = it.get("site")
-            g = find_group(site) if site is not None else None
+            g = find_group(it["replaces"], exact_only=True) if it.get("replaces") is not None else None
+            if g is None and site is not None:
+                g = find_group(site)
             if g is None:
                 extras.setdefault(site, []).append(it)
             else:
@@ -120,7 +125,10 @@ def diff(stock_cap, sv_cap, sym: Symbolizer | None) -> dict:
                 g["base"].append(it)
     for e in sv_cap.of("native.skip"):
         site = guest(e.get("site"))
-        g = find_group(site.va) if site else None
+        replaces = guest(e.get("replaces"))
+        g = find_group(replaces.va, exact_only=True) if replaces else None
+        if g is None and site:
+            g = find_group(site.va)
         if g is not None:
             g["skips"].append({"seq": e.seq, "site": site.va, "reason": e.get("reason")})
 
