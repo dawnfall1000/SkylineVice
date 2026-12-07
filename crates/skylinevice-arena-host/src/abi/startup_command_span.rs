@@ -12,8 +12,10 @@ const STOCK: u64 = u64::MAX;
 const STOP: u64 = u64::MAX - 1;
 static LABEL_BASE: sv_core::startup_symbols::Address =
     sv_core::startup_symbols::Address::new(|| sv_core::sym!("ReaderDeferredSkylineviceReaderDeferredRangesImageOperand1") + 0x10000); // PE RVA
-const ROLLOVER: u32 = 0x011f7180;
-const SUBMIT: u32 = 0x000b44e0;
+static ROLLOVER: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("RolloverRendererCommandContext") as _));
+static SUBMIT: std::sync::LazyLock<u32> =
+    std::sync::LazyLock::new(|| (sv_core::sym!("SubmitRendererCommandSpan") as _));
 
 // SAFETY: ctx is the positively matched, live and exclusively owned title
 // context. These are CPU cache/statistic publications, not console addresses.
@@ -193,12 +195,14 @@ pub unsafe extern "sysv64" fn skylinevice_command_span(
         if labels != 0 {
             return Ok(STOCK);
         }
-        match site {
-            ROLLOVER => unsafe { rollover(image, receiver, child_flag) },
-            SUBMIT => bail!(
+        if site == *ROLLOVER {
+            unsafe { rollover(image, receiver, child_flag) }
+        } else if site == *SUBMIT {
+            bail!(
                 "closed span {receiver:#x} has no published native span owner; retained backing actions must be lowered at their producer"
-            ),
-            _ => bail!("unknown command-span entry"),
+            )
+        } else {
+            bail!("unknown command-span entry")
         }
     }));
     match result {
@@ -227,7 +231,7 @@ mod w2_15_census {
 
     #[test]
     fn w2_15_rollover_calls_use_the_shared_entry() {
-        assert_eq!(super::ROLLOVER, (sv_core::sym!("RolloverRendererCommandContext") as u32));
+        assert_eq!(*super::ROLLOVER, (sv_core::sym!("RolloverRendererCommandContext") as u32));
         for &(site, ret) in ROWS {
             assert_eq!(ret, site + 5);
         }

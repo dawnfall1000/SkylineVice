@@ -108,7 +108,8 @@ pub(crate) const ROOT: u32 = 3;
 /// viewed through `0135DB40` afterwards (p1 handoff r21; static walk in
 /// `target/handoff-r22-p2.md`). Siblings extend this list only after the same
 /// proof for their callers.
-pub(crate) const ADMITTED_CALLS: &[u32] = &[
+pub(crate) static ADMITTED_CALLS: std::sync::LazyLock<Vec<u32>> =
+    std::sync::LazyLock::new(|| vec![
     // 02993F90 (six typed/raw roots, views 029941E3..0299441E)
     0x0299_41C3,
     0x0299_4295,
@@ -122,7 +123,7 @@ pub(crate) const ADMITTED_CALLS: &[u32] = &[
     0x025D_B717,
     // 029A17C0 (029A1F6B) and 03113D70 (031140A6): 16-byte seeded bank
     0x029A_1F70,
-    0x0311_40AB,
+    (sv_core::sym!("PostgroupSitesWindowsAnchor100") as _),
     // r43-j3: `0532612E`, the `call 025D58D0` inside the closure thunk `053260E0` that
     // `02F3FB60` (initialized structured/typed bank ring) hands to `08541E80` once per lane
     // (`02F3FC6D lea rcx,[053260E0]`; the thunk has no other xref). Its arguments are the
@@ -156,7 +157,7 @@ pub(crate) const ADMITTED_CALLS: &[u32] = &[
     0x0615_5048,
     0x062C_8410,
     0x062C_84A3,
-];
+]);
 
 struct RootBuffer {
     buffer: OwnedBuffer,

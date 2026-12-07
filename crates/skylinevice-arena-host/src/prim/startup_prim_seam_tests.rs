@@ -44,34 +44,35 @@ mod w2_19_served {
     use Owner::*;
 
     /// (call site, return word, sink, owner). Sorted by site.
-    const SERVED: &[(u32, u32, u32, Owner)] = &[
-        (0x01A1_F407, 0x01A1_F40C, 0x0006_E830, DrawAutoEntry),
-        (0x01A1_F47A, 0x01A1_F47F, 0x011F_7180, RolloverEntry),
-        (0x0363_D85B, 0x0363_D860, 0x0851_4DC0, InternRegistry),
-        (0x0363_D9A4, 0x0363_D9A9, 0x0851_4DC0, InternRegistry),
-        (0x0386_A5A8, 0x0386_A5AD, 0x01BC_A490, G2DepthSampledQueue),
-        (0x0386_ABE5, 0x0386_ABEA, 0x0386_A650, G5C20Wrapper),
-        (0x0386_B0A6, 0x0386_B0AB, 0x01BC_9780, DeferredFrameQueue),
-        (0x0395_0ACB, 0x0395_0AD0, 0x014C_9990, StructuredFactoryCut),
-        (0x041E_A77D, 0x041E_A782, 0x01BC_9780, TextureViewNative),
-        (0x041E_A84B, 0x041E_A850, 0x01BC_9780, TextureViewNative),
-        (0x041E_A90C, 0x041E_A911, 0x01BC_9780, TextureViewNative),
-        (0x041E_AA1A, 0x041E_AA1F, 0x01BC_9780, TextureViewNative),
-        (0x041E_AB38, 0x041E_AB3D, 0x01BC_9780, TextureViewNative),
-        (0x041E_AC09, 0x041E_AC0E, 0x01BC_9780, TextureViewQueue),
-        (0x041E_ACA9, 0x041E_ACAE, 0x01BC_9780, TextureViewQueue),
-        (0x041E_AD49, 0x041E_AD4E, 0x01BC_9780, TextureViewQueue),
-        (0x041E_B121, 0x041E_B126, 0x01BC_9780, TextureViewNative),
+    static SERVED: std::sync::LazyLock<Vec<(u32, u32, u32, Owner)>> =
+    std::sync::LazyLock::new(|| vec![
+        (0x01A1_F407, 0x01A1_F40C, (sv_core::sym!("RendererDrawAuto") as _), DrawAutoEntry),
+        (0x01A1_F47A, 0x01A1_F47F, (sv_core::sym!("RolloverRendererCommandContext") as _), RolloverEntry),
+        ((sv_core::sym!("reintern_ordinary_clear_stage_pair") as _), 0x0363_D860, (sv_core::sym!("InternShaderStageCombination") as _), InternRegistry),
+        ((sv_core::sym!("reintern_multi4_clear_stage_pair") as _), 0x0363_D9A9, (sv_core::sym!("InternShaderStageCombination") as _), InternRegistry),
+        (0x0386_A5A8, 0x0386_A5AD, (sv_core::sym!("PrimTexfamilyEntriesSite3") as _), G2DepthSampledQueue),
+        ((sv_core::sym!("Row180PhG5AnchorsAnchor347") as _), 0x0386_ABEA, (sv_core::sym!("Row180PhG5AnchorsAnchor330") as _), G5C20Wrapper),
+        ((sv_core::sym!("construct_motion_field_companion_view") as _), 0x0386_B0AB, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), DeferredFrameQueue),
+        ((sv_core::sym!("PostgroupSitesSitesBySinkSite42") as _), 0x0395_0AD0, (sv_core::sym!("CreateRetailStructuredBufferWithEmbeddedView") as _), StructuredFactoryCut),
+        (0x041E_A77D, 0x041E_A782, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewNative),
+        (0x041E_A84B, 0x041E_A850, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewNative),
+        (0x041E_A90C, 0x041E_A911, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewNative),
+        (0x041E_AA1A, 0x041E_AA1F, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewNative),
+        (0x041E_AB38, 0x041E_AB3D, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewNative),
+        (0x041E_AC09, 0x041E_AC0E, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewQueue),
+        (0x041E_ACA9, 0x041E_ACAE, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewQueue),
+        (0x041E_AD49, 0x041E_AD4E, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewQueue),
+        (0x041E_B121, 0x041E_B126, (sv_core::sym!("ConstructTextureViewOfExistingBacking") as _), TextureViewNative),
         // 062B0FD0 (Mosaic draw): primitive owners are caller-agnostic, but the enclosing entry
         // is the row-179 Mosaic guard; with the native Mosaic owner active it traps first.
-        (0x062B_126E, 0x062B_1273, 0x0006_E830, DrawAutoEntry),
-        (0x062B_1532, 0x062B_1537, 0x011F_7180, RolloverEntry),
-        (0x084E_3297, 0x084E_329C, 0x0135_7CF0, RawviewPlaceCut),
-        (0x084E_515B, 0x084E_5160, 0x002F_2630, BackingRetireEntry),
-        (0x084E_51CC, 0x084E_51D1, 0x002F_2630, BackingRetireEntry),
-        (0x084E_5492, 0x084E_5497, 0x002F_2630, BackingRetireEntry),
-        (0x08C1_0D8A, 0x08C1_0D8F, 0x011F_7180, RolloverEntry),
-    ];
+        (0x062B_126E, 0x062B_1273, (sv_core::sym!("RendererDrawAuto") as _), DrawAutoEntry),
+        (0x062B_1532, 0x062B_1537, (sv_core::sym!("RolloverRendererCommandContext") as _), RolloverEntry),
+        ((sv_core::sym!("RawviewPoolAnchorsAnchor69") as _), 0x084E_329C, (sv_core::sym!("RawviewPoolBodiesSite80") as _), RawviewPlaceCut),
+        (0x084E_515B, 0x084E_5160, (sv_core::sym!("PrimTexfamilyRetiresSite41") as _), BackingRetireEntry),
+        (0x084E_51CC, 0x084E_51D1, (sv_core::sym!("PrimTexfamilyRetiresSite41") as _), BackingRetireEntry),
+        (0x084E_5492, 0x084E_5497, (sv_core::sym!("PrimTexfamilyRetiresSite41") as _), BackingRetireEntry),
+        (0x08C1_0D8A, 0x08C1_0D8F, (sv_core::sym!("RolloverRendererCommandContext") as _), RolloverEntry),
+    ]);
 
     const IMAGE: usize = 0x1_0000_0000;
     const PE: usize = 0x10000;
@@ -80,7 +81,7 @@ mod w2_19_served {
     fn w2_19_rows_are_unique_direct_calls() {
         assert_eq!(SERVED.len(), 24, "w2-19: 24 served of 32 package rows");
         assert!(SERVED.windows(2).all(|w| w[0].0 < w[1].0), "sorted and unique by site");
-        for &(site, ret, sink, _) in SERVED {
+        for &(site, ret, sink, _) in SERVED.iter() {
             assert_eq!(ret, site + 5, "{site:08X}: direct E8 call");
             assert_ne!(sink, 0);
         }
@@ -90,7 +91,7 @@ mod w2_19_served {
     fn w2_19_texfamily_rows_are_not_denied() {
         // 01BCA490 / 01BC9780-over-native rows reach the texfamily primitive only if their
         // return word is outside EXISTING_ARM_RETURNS (the per-callsite arm deny list).
-        for &(site, ret, _, owner) in SERVED {
+        for &(site, ret, _, owner) in SERVED.iter() {
             if matches!(owner, G2DepthSampledQueue | TextureViewNative) {
                 assert!(
                     crate::startup_prim_texfamily::return_admitted(IMAGE, IMAGE + PE + ret as usize),
