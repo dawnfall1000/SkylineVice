@@ -856,7 +856,10 @@ void WriteBacking(uint64_t vaddr, const void* data, uint64_t size) noexcept {
 }
 
 void InvalidateMemory(uint64_t vaddr, uint64_t size) {
-	if (size == 0) {
+	// No Kyty renderer installed (SkylineVice owns rendering): there are no Kyty GPU caches
+	// to invalidate, same as MapGpuRange/UnmapGpuRange. File reads into guest memory
+	// (fileSystem.cpp) call this unconditionally.
+	if (size == 0 || g_gpu_resources == nullptr) {
 		return;
 	}
 	(void)GetGpuResources().InvalidateMemory(vaddr, size);

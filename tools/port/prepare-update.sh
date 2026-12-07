@@ -28,7 +28,15 @@ mkdir -p "$OUT" "$STAGE/sce_module" "$PEDIR"
 case "$magic" in
   4f153d1d) py -3.12 -I "$UNWRAP" "$EBOOT" "$OUT/eboot.elf" || die "unwrap_self eboot";;
   7f454c46) cp "$EBOOT" "$OUT/eboot.elf";;
-  *) die "eboot magic $magic is neither a decrypted SELF (4f153d1d) nor ELF (encrypted dump?)";;
+  5414f5ee)
+    # SELF as stored in a FIH game package (read out by sv-pkgfs): same plaintext layout
+    # as the dump's 4f153d1d SELF, only the magic differs. Normalize the magic, unwrap, and
+    # refuse the result unless it is an ELF (an encrypted body would not unwrap to one).
+    py -3.12 -I -c 'import sys; d=bytearray(open(sys.argv[1],"rb").read()); d[:4]=bytes.fromhex("4f153d1d"); open(sys.argv[2],"wb").write(d)' "$EBOOT" "$OUT/eboot.self" || die "normalize pkg SELF magic"
+    py -3.12 -I "$UNWRAP" "$OUT/eboot.self" "$OUT/eboot.elf" || die "unwrap_self eboot (pkg SELF)"
+    rm -f "$OUT/eboot.self"
+    [ "$(od -An -tx1 -N4 "$OUT/eboot.elf" | tr -d ' ')" = 7f454c46 ] || die "pkg SELF did not unwrap to an ELF (encrypted body?)";;
+  *) die "eboot magic $magic is neither a decrypted SELF (4f153d1d), a package SELF (5414f5ee) nor ELF (encrypted dump?)";;
 esac
 sha256sum "$EBOOT" "$OUT/eboot.elf" | tee "$OUT/SHA256SUMS"
 NEW_SHA="$(sha256sum "$OUT/eboot.elf" | cut -d' ' -f1)"

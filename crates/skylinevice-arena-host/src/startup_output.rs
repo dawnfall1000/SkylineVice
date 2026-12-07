@@ -6180,14 +6180,22 @@ pub unsafe extern "sysv64" fn skylinevice_activate_post_primary_camera(
                 };
                 let expected_old = prior_index.and_then(|i| cameras.prepared[i]);
                 let title_old = NonZeroUsize::new(unsafe { tls.sub(0x20).cast::<usize>().read_unaligned() });
+                let slot = qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8);
+                let checks = [
+                    frame.owner == owner,
+                    frame.camera.as_ref().map(|camera| camera.step) == prior_step,
+                    regular || frame.worker_defaults.is_some() == prior_step.is_some(),
+                    title_old == expected_old,
+                    cameras.active == expected_old,
+                    cameras.prepared[index] == Some(camera),
+                    slot == camera.get(),
+                ];
                 ensure!(
-                    frame.owner == owner
-                        && frame.camera.as_ref().map(|camera| camera.step) == prior_step
-                        && (regular || frame.worker_defaults.is_some() == prior_step.is_some())
-                        && title_old == expected_old && cameras.active == expected_old
-                        && cameras.prepared[index] == Some(camera)
-                        && qword(sv_core::sym!("RendererStartupContextArray") + 0x10000 + index * 8) == camera.get(),
-                    "camera activation disagrees with title slot or frame sequence"
+                    checks.iter().all(|&ok| ok),
+                    "camera activation disagrees with title slot or frame sequence: \
+                     checks [owner, step, defaults, title_old, active, prepared, slot] = {checks:?}; \
+                     index {index}, regular {regular}, camera {camera:#x}, title_old {title_old:?}, \
+                     expected_old {expected_old:?}, slot {slot:#x}"
                 );
                 let default = cameras.constants.as_ref().context("missing native camera range")?;
                 let word = |offset| unsafe { original_camera.add(offset).cast::<u32>().read_unaligned() };
