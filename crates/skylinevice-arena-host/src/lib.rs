@@ -539,7 +539,7 @@ pub(crate) use sv_core::startup_core_backing;
 pub(crate) use sv_core::startup_core_win32;
 pub(crate) use sv_core::startup_guard_log;
 pub(crate) use sv_core::startup_title_memory;
-pub(crate) use sv_core::startup_core_win32::{GetModuleHandleA, GetProcAddress};
+pub(crate) use sv_core::startup_core_win32::provider_export;
 
 /// Export facade: a cdylib only exports `no_mangle` symbols defined in this crate.
 #[unsafe(no_mangle)]
@@ -614,18 +614,14 @@ pub unsafe extern "sysv64-unwind" fn skylinevice_read_app_parameter(
     type GetParameter = unsafe extern "sysv64-unwind" fn(u32, *mut i32) -> i32;
 
     unsafe {
-        let content = GetModuleHandleA(c"libSceAppContent.prx".as_ptr());
-        if content.is_null() {
-            return CONTENT_UNAVAILABLE;
-        }
-        let parameter = GetProcAddress(content, c"99b82IKXpH4".as_ptr());
+        // AnyPS5 provider DLLs or KytyPS5 HLE (sv_core::startup_core_win32::provider_export).
+        let parameter = provider_export(c"libSceAppContent.prx", c"99b82IKXpH4");
         if parameter.is_null() {
             return CONTENT_UNAVAILABLE;
         }
         let parameter = std::mem::transmute::<*const c_void, GetParameter>(parameter);
-        let kernel = GetModuleHandleA(c"libkernel.prx".as_ptr());
-        if !kernel.is_null() && (1..=4).contains(&index) && !output.is_null() {
-            let check = GetProcAddress(kernel, c"uWyW3v98sU4".as_ptr());
+        if (1..=4).contains(&index) && !output.is_null() {
+            let check = provider_export(c"libkernel.prx", c"uWyW3v98sU4");
             if !check.is_null() {
                 let check = std::mem::transmute::<*const c_void, Reachability>(check);
                 if check(c"/app0/sce_sys/param.json".as_ptr()) == FILE_NOT_FOUND

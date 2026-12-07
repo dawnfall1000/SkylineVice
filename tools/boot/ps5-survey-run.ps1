@@ -6,6 +6,8 @@ param(
     [Parameter(Mandatory)][string]$LogPath,
     [Parameter(Mandatory)][string]$SummaryPath,
     [string]$Exe = '.\retail.exe',
+    # Arguments for the debuggee after the image (KytyPS5: --game <app0> ...; tools/boot/run-kyty.ps1).
+    [string]$ExeArgs = '',
     [ValidateSet('cap', 'stall', 'highav', 'mixed', 'limit', 'xav', 'tls', 'break')][string]$FixtureMode,
     [ValidateRange(1,120)][int]$StallSeconds = 120,
     [ValidateRange(1,300)][int]$SnapshotSeconds = 90,
@@ -84,6 +86,7 @@ try {
     throw
 }
 $argLine = '-c "' + $launchCommand + '" "' + $image + '"'
+if ($ExeArgs) { $argLine += ' ' + $ExeArgs }
 if ($FixtureMode) { $argLine += ' ' + $FixtureMode }
 $cdbProcess = Start-Process -FilePath $Cdb -ArgumentList $argLine -WorkingDirectory $cwd -PassThru `
     -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"

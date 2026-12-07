@@ -185,11 +185,13 @@ def build(base, row, iat):
         t.restore()
         t.emit("c3")  # stock fade returns to the 5251F00 arm or its tail-jump caller
     elif kind in ("movie_begin", "movie_end"):
+        if kind == "movie_begin":
+            t.emit(_move("r10", "rcx"))  # _tls_context loads _tls_index into ECX
         _tls_context(t)
         if kind == "movie_begin":
-            # p0 = target; p1 = RG bits from RCX; p2 = BA bits from XMM0;
-            # p3 = clear flag from DL. The wrapper's ESI=1 is stock metadata.
-            t.emit(_move("r9", "rdx") + _move("rdx", "rdi") + bytes.fromhex("66490f7ec0"))
+            # p0 = target; p1 = RG bits from the entry RCX (kept in R10); p2 = BA bits
+            # from XMM0; p3 = clear flag from DL. The wrapper's ESI=1 is stock metadata.
+            t.emit(_move("r9", "rdx") + _move("rdx", "rdi") + bytes.fromhex("66490f7ec0") + _move("rcx", "r10"))
             op = OP_MOVIE_BEGIN
         else:
             t.emit(_move("rdx", "rdi") + _move("rcx", "rsi"))

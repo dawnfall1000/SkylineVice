@@ -1,0 +1,2 @@
+# Kyty-root-relative patches against CRLF sources: never convert line endings.
+*.patch -text

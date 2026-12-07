@@ -1,0 +1,256 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 88e3d8b..c0507c6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -461,6 +461,17 @@ endfunction()
+ add_library(kyty_emulator_core OBJECT ${kyty_emulator_src})
+ target_link_libraries(kyty_emulator_core PUBLIC ${kyty_emulator_link_libraries})
+ target_include_directories(kyty_emulator_core PUBLIC ${inc_headers})
++# SkylineVice: attach bridge from the SkylineVice repo (tools/kyty/bridge); inert without a plan.
++set(SKYLINEVICE_KYTY_BRIDGE_DIR "" CACHE PATH "SkylineVice tools/kyty/bridge directory")
++if(SKYLINEVICE_KYTY_BRIDGE_DIR)
++	set(skylinevice_kyty_bridge_src "${SKYLINEVICE_KYTY_BRIDGE_DIR}/sv_kyty_bridge.cpp")
++	set_source_files_properties("${skylinevice_kyty_bridge_src}" PROPERTIES COMPILE_FLAGS
++		"-Wno-pragma-pack -Wno-deprecated-declarations -D_TIMESPEC_DEFINED")
++	target_sources(kyty_emulator_core PRIVATE "${skylinevice_kyty_bridge_src}")
++	target_include_directories(kyty_emulator_core PUBLIC "${SKYLINEVICE_KYTY_BRIDGE_DIR}")
++	target_compile_definitions(kyty_emulator_core PUBLIC SKYLINEVICE_KYTY_BRIDGE=1)
++	message(STATUS "SkylineVice Kyty bridge: ${skylinevice_kyty_bridge_src}")
++endif()
+ configure_macos_guest_address_space(kyty_emulator_core)
+ 
+ add_kyty_full_emulator_test(shader_cfg_tests "${KYTY_TESTS_DIR}/shaderCfgTests.cpp")
+diff --git a/src/emulator.cpp b/src/emulator.cpp
+index 96082ef..7053e28 100644
+--- a/src/emulator.cpp
++++ b/src/emulator.cpp
+@@ -25,6 +25,9 @@
+ #include "loader/additionalContent.h"
+ #include "loader/runtimeLinker.h"
+ #include "loader/systemContent.h"
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++#include "sv_kyty_bridge.h"
++#endif
+ 
+ #include <cstdlib>
+ #include <filesystem>
+@@ -135,6 +138,12 @@ static void Execute(const std::filesystem::path& game_patch) {
+ 	std::thread([game_patch] {
+ 		Common::Singleton<Loader::RuntimeLinker>::Instance()->Execute(game_patch);
+ 	}).detach();
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	// SkylineVice: the arena DLL owns the window; Kyty created none to run.
++	if (SkylineVice::Kyty::ExternalPresenter()) {
++		SkylineVice::Kyty::ParkHostMainThread();
++	}
++#endif
+ 	Libs::Graphics::WindowRun();
+ 	std::quick_exit(0);
+ }
+diff --git a/src/graphics/presentation/videoOut.cpp b/src/graphics/presentation/videoOut.cpp
+index d53df51..3a2aade 100644
+--- a/src/graphics/presentation/videoOut.cpp
++++ b/src/graphics/presentation/videoOut.cpp
+@@ -32,6 +32,9 @@
+ #include <list>
+ #include <thread>
+ #include <vector>
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++#include "sv_kyty_bridge.h"
++#endif
+ 
+ namespace Libs::Graphics {
+ struct GraphicContext;
+@@ -300,6 +303,11 @@ private:
+ static std::unique_ptr<VideoOutDriver> g_video_out_driver;
+ 
+ static VideoOutDriver::Impl& DriverState() {
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	if (g_video_out_driver == nullptr && SkylineVice::Kyty::ExternalPresenter()) {
++		SkylineVice::Kyty::ExternalPresenterTrap("VideoOut");
++	}
++#endif
+ 	EXIT_IF(g_video_out_driver == nullptr);
+ 	return g_video_out_driver->State();
+ }
+diff --git a/src/libs/agc.cpp b/src/libs/agc.cpp
+index 1041b28..fb2c5f9 100644
+--- a/src/libs/agc.cpp
++++ b/src/libs/agc.cpp
+@@ -24,6 +24,9 @@
+ #include "libs/errno.h"
+ #include "libs/libs.h"
+ #include "loader/systemContent.h"
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++#include "sv_kyty_bridge.h"
++#endif
+ 
+ #include <algorithm>
+ #include <array>
+@@ -38,6 +41,18 @@ namespace Libs::Graphics {
+ 
+ static RenderContext* g_renderer = nullptr;
+ 
++// The renderer for a GPU-backed AGC operation. SkylineVice's external
++// presenter leaves Kyty without one; name the operation that reached it.
++static RenderContext& Renderer([[maybe_unused]] const char* what) {
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	if (g_renderer == nullptr) {
++		SkylineVice::Kyty::ExternalPresenterTrap(what);
++	}
++#endif
++	EXIT_IF(g_renderer == nullptr);
++	return *g_renderer;
++}
++
+ namespace AgcDriver {
+ 
+ static constexpr uint64_t DriverDmemBase = 0x0fe0000000ull;
+@@ -70,6 +85,15 @@ void Initialize() {
+ 		RenderDocInit();
+ 	}
+ 
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	// SkylineVice: skylinevice_arena.dll owns window, swapchain and Vulkan device.
++	// Keep only the CPU-side AGC driver state; GPU entry points trap via Renderer().
++	if (SkylineVice::Kyty::ExternalPresenter()) {
++		EXIT_IF(AgcDriver::Initialize() != OK);
++		ShaderInit();
++		return;
++	}
++#endif
+ 	auto width  = Config::GetScreenWidth();
+ 	auto height = Config::GetScreenHeight();
+ 
+@@ -83,6 +107,12 @@ void Initialize() {
+ }
+ 
+ void Shutdown() {
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	if (g_renderer == nullptr && SkylineVice::Kyty::ExternalPresenter()) {
++		AgcDriver::ReleaseDmem();
++		return;
++	}
++#endif
+ 	EXIT_IF(g_renderer == nullptr);
+ 	g_renderer->ShutdownGpu();
+ 	AgcDriver::ReleaseDmem();
+@@ -100,7 +130,7 @@ void GraphicsDbgDumpDcb(const char* type, uint32_t num_dw, const uint32_t* cmd_b
+ 		Common::File f;
+ 		auto         file_name = Config::GetCommandBufferDumpFolder() /
+ 		                         fmt::format("{:04d}_{:04d}_buffer_{}.log",
+-		                                     g_renderer->GetGpu().GetFrameNum(), id++, type);
++		                                     Renderer("command buffer dump").GetGpu().GetFrameNum(), id++, type);
+ 		Common::File::CreateDirectories(file_name.parent_path());
+ 		f.Create(file_name);
+ 		if (f.IsInvalid()) {
+@@ -1513,7 +1543,7 @@ int KYTY_SYSV_ABI AgcJumpPatchSetTarget(uint32_t* cmd, const volatile uint32_t*
+ int KYTY_SYSV_ABI AgcSuspendPoint() {
+ 	PRINT_NAME();
+ 
+-	g_renderer->GetGpu().SuspendPoint();
++	Renderer("sceAgcSuspendPoint").GetGpu().SuspendPoint();
+ 
+ 	return OK;
+ }
+@@ -4351,7 +4381,7 @@ static TessellationDriverState g_tessellation_driver_state {};
+ 
+ static void submit_dcb(uint32_t* dcb, uint32_t size_in_dwords) {
+ 	GraphicsDbgDumpDcb("d", size_in_dwords, dcb);
+-	g_renderer->GetGpu().Submit(std::span {dcb, size_in_dwords});
++	Renderer("AGC DCB submit").GetGpu().Submit(std::span {dcb, size_in_dwords});
+ }
+ 
+ int KYTY_SYSV_ABI AgcDriverSubmitDcb(const Packet* packet) {
+@@ -4411,7 +4441,7 @@ static void submit_acb(uint32_t queue, uint32_t* acb, uint32_t size_in_dwords) {
+ 	}
+ 
+ 	GraphicsDbgDumpDcb("a", size_in_dwords, acb);
+-	g_renderer->GetGpu().SubmitCompute(queue, std::span {acb, size_in_dwords});
++	Renderer("AGC ACB submit").GetGpu().SubmitCompute(queue, std::span {acb, size_in_dwords});
+ }
+ 
+ static uint32_t get_driver_queue(const void* queue_context) {
+@@ -4526,7 +4556,7 @@ int KYTY_SYSV_ABI AgcDriverAddEqEvent(LibKernel::EventQueue::KernelEqueue eq, in
+ 		return LibKernel::KERNEL_ERROR_EBADF;
+ 	}
+ 
+-	return Sync::AddEqEvent(*g_renderer, eq, id, udata);
++	return Sync::AddEqEvent(Renderer("AGC equeue event add"), eq, id, udata);
+ }
+ 
+ int KYTY_SYSV_ABI AgcDriverDeleteEqEvent(LibKernel::EventQueue::KernelEqueue eq, int id) {
+@@ -4536,7 +4566,7 @@ int KYTY_SYSV_ABI AgcDriverDeleteEqEvent(LibKernel::EventQueue::KernelEqueue eq,
+ 		return LibKernel::KERNEL_ERROR_EBADF;
+ 	}
+ 
+-	return Sync::DeleteEqEvent(*g_renderer, eq, id);
++	return Sync::DeleteEqEvent(Renderer("AGC equeue event delete"), eq, id);
+ }
+ 
+ int KYTY_SYSV_ABI AgcDriverGetEqEventType(const LibKernel::EventQueue::KernelEvent* ev) {
+diff --git a/src/libs/libAmpr.cpp b/src/libs/libAmpr.cpp
+index 38b209d..66b0af1 100644
+--- a/src/libs/libAmpr.cpp
++++ b/src/libs/libAmpr.cpp
+@@ -330,6 +330,12 @@ static int WriteResult(void* result, int32_t execution_result = 0, uint32_t erro
+ 	return OK;
+ }
+ 
++// SkylineVice bridge (tools/kyty/bridge): host file and size behind a registered APR id.
++bool SkylineViceAprHostFile(uint32_t file_id, std::filesystem::path* path, uint64_t* size) {
++	return path != nullptr && size != nullptr && TryGetHostPath(file_id, path) &&
++	       TryGetHostFileSize(file_id, size);
++}
++
+ } // namespace AprShared
+ 
+ namespace LibAmpr::Ampr {
+diff --git a/src/loader/runtimeLinker.cpp b/src/loader/runtimeLinker.cpp
+index 4682b79..9f65840 100644
+--- a/src/loader/runtimeLinker.cpp
++++ b/src/loader/runtimeLinker.cpp
+@@ -24,6 +24,9 @@
+ #include "loader/guestInstructionPatcher.h"
+ #include "loader/symbolDatabase.h"
+ #include "loader/x64InstructionEmulator.h"
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++#include "sv_kyty_bridge.h"
++#endif
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -1293,6 +1296,18 @@ void RuntimeLinker::Execute(const std::filesystem::path& game_patch) {
+ 	auto* libc = Common::File::IsFileExisting(libc_path) ? LoadProgram(libc_path) : nullptr;
+ 	RelocateAll();
+ 
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	// SkylineVice: attach the native engine replacements before any guest code runs.
++	for (auto* p: m_programs) {
++		if (p->elf != nullptr && !p->elf->IsShared()) {
++			if (!SkylineVice::Kyty::AttachMainProgram(this, p, TcbGsOffset())) {
++				EXIT("SkylineVice attach failed\n");
++			}
++			break;
++		}
++	}
++#endif
++
+ 	if (!game_patch.empty()) {
+ 		if (!GamePatch::Apply(game_patch, m_programs.empty() ? nullptr : m_programs.front(),
+ 		                      m_programs)) {
+@@ -1626,6 +1641,14 @@ void RuntimeLinker::LoadProgramToMemory(Program* program) {
+ 		program->mapped_size += INSTRUCTION_TRAMPOLINE_SIZE;
+ 	}
+ 
++#if defined(SKYLINEVICE_KYTY_BRIDGE)
++	// SkylineVice: reserve the attach plan's .svboot/.svtext at their PE RVAs past the image.
++	if (!is_shared) {
++		if (const auto sv_size = SkylineVice::Kyty::MainProgramMapSize(program->mapped_size); sv_size != 0) {
++			program->mapped_size = sv_size;
++		}
++	}
++#endif
+ 	program->base_vaddr = Libs::LibKernel::Memory::AllocateProgramMemory(
+ 	    g_desired_base_addr, program->mapped_size, Common::VirtualMemory::Mode::ExecuteReadWrite,
+ 	    Common::PathToString(program->file_name.filename()).c_str());

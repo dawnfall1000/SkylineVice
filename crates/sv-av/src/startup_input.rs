@@ -7,7 +7,7 @@ use sdl3::keyboard::{Mod, Scancode};
 use sdl3::mouse::{MouseButton, MouseWheelDirection};
 use sdl3::video::Window;
 
-use sv_core::startup_core_win32::{GetModuleHandleA, GetProcAddress};
+use sv_core::startup_core_win32::provider_export;
 
 #[repr(C)]
 #[derive(Default)]
@@ -48,15 +48,10 @@ type PublishMouse = unsafe extern "C" fn(&MouseSample);
 type Query = unsafe extern "C" fn() -> bool;
 
 fn export(module: &CStr, name: &CStr) -> Option<*const c_void> {
-    // The pinned relinker keeps host providers loaded for the title lifetime.
-    unsafe {
-        let module = GetModuleHandleA(module.as_ptr());
-        if module.is_null() {
-            return None;
-        }
-        let address = GetProcAddress(module, name.as_ptr());
-        (!address.is_null()).then_some(address)
-    }
+    // The pinned relinker keeps host providers loaded for the title lifetime;
+    // under KytyPS5 the bridge answers (null when Kyty has no counterpart).
+    let address = provider_export(module, name);
+    (!address.is_null()).then_some(address)
 }
 
 macro_rules! bind {

@@ -1,0 +1,1250 @@
+diff --git a/src/graphics/presentation/videoOut.cpp b/src/graphics/presentation/videoOut.cpp
+index 3e098bc..4971325 100644
+--- a/src/graphics/presentation/videoOut.cpp
++++ b/src/graphics/presentation/videoOut.cpp
+@@ -270,6 +270,8 @@ public:
+ 	VideoOutConfig* Get(int handle);
+ 	VideoOutConfig* GetByLabel(const uint64_t* label);
+ 	int             SetFlipMaster(int slave_handle, int master_handle);
++	int             ClearFlipMaster(int slave_handle);
++	int             SetGlobalBlendSpace(int handle, uint32_t space, uint32_t option);
+ 
+ 	FlipQueue&               GetFlipQueue() { return m_flip_queue; }
+ 	Graphics::RenderContext& Renderer() const noexcept { return m_renderer; }
+@@ -671,6 +673,37 @@ int VideoOutDriver::Impl::Open(int bus_type, int index) {
+ 	return handle;
+ }
+ 
++int VideoOutDriver::Impl::ClearFlipMaster(int slave_handle) {
++	Common::LockGuard lock(m_mutex);
++	if (!IsOpenedLocked(slave_handle)) {
++		return VIDEO_OUT_ERROR_INVALID_HANDLE;
++	}
++	auto& slave = m_video_out_ctx[slave_handle];
++	auto* master = slave.master;
++	if (master == nullptr) {
++		return VIDEO_OUT_ERROR_UNSUPPORTED_OPERATION;
++	}
++	const auto master_handle = master - m_video_out_ctx;
++	Common::LockGuard first_lock((slave_handle < master_handle ? slave : *master).mutex);
++	Common::LockGuard second_lock((slave_handle < master_handle ? *master : slave).mutex);
++	if (slave.flip_status.flipPendingNum != 0 || master->flip_status.flipPendingNum != 0) {
++		return VIDEO_OUT_ERROR_RESOURCE_BUSY;
++	}
++	slave.master = nullptr;
++	--master->slave_count;
++	return OK;
++}
++
++int VideoOutDriver::Impl::SetGlobalBlendSpace(int handle, uint32_t space, uint32_t option) {
++	Common::LockGuard lock(m_mutex);
++	if (!IsOpenedLocked(handle)) {
++		return VIDEO_OUT_ERROR_INVALID_HANDLE;
++	}
++	// Retail only sends (0, 0), the compositing path's default. Do not silently
++	// claim that this path converts color for other blend spaces or options.
++	return space == 0 && option == 0 ? OK : VIDEO_OUT_ERROR_UNSUPPORTED_OPERATION;
++}
++
+ bool VideoOutDriver::Impl::Close(int handle) {
+ 	Common::LockGuard lock(m_mutex);
+ 
+@@ -1192,6 +1225,16 @@ bool FlipQueue::Flip() {
+ 	return due;
+ }
+ 
++KYTY_SYSV_ABI int VideoOutClearFlipMaster(int slave_handle) {
++	return g_video_out_driver ? DriverState().ClearFlipMaster(slave_handle)
++	                          : VIDEO_OUT_ERROR_INVALID_HANDLE;
++}
++
++KYTY_SYSV_ABI int VideoOutSetGlobalBlendSpace(int handle, uint32_t space, uint32_t option) {
++	return g_video_out_driver ? DriverState().SetGlobalBlendSpace(handle, space, option)
++	                          : VIDEO_OUT_ERROR_INVALID_HANDLE;
++}
++
+ KYTY_SYSV_ABI int VideoOutSetFlipMaster(int slave_handle, int master_handle) {
+ 	PRINT_NAME();
+ 	return DriverState().SetFlipMaster(slave_handle, master_handle);
+diff --git a/src/graphics/presentation/videoOut.h b/src/graphics/presentation/videoOut.h
+index a085348..a9c9a95 100644
+--- a/src/graphics/presentation/videoOut.h
++++ b/src/graphics/presentation/videoOut.h
+@@ -55,6 +55,8 @@ uint64_t* VideoOutGetBufferLabels(int handle, int* bus);
+ KYTY_SYSV_ABI int  VideoOutOpen(int user_id, int bus_type, int index, const void* param);
+ KYTY_SYSV_ABI int  VideoOutClose(int handle);
+ KYTY_SYSV_ABI int  VideoOutSetFlipMaster(int slave_handle, int master_handle);
++KYTY_SYSV_ABI int  VideoOutClearFlipMaster(int slave_handle);
++KYTY_SYSV_ABI int  VideoOutSetGlobalBlendSpace(int handle, uint32_t space, uint32_t option);
+ KYTY_SYSV_ABI void VideoOutAddBufferAttributeOption(VideoOutBufferAttribute2* attribute,
+                                                    uint64_t option);
+ KYTY_SYSV_ABI void VideoOutSetBufferAttribute2(VideoOutBufferAttribute2* attribute,
+diff --git a/src/kernel/fileSystem.cpp b/src/kernel/fileSystem.cpp
+index c5b7675..8e8249c 100644
+--- a/src/kernel/fileSystem.cpp
++++ b/src/kernel/fileSystem.cpp
+@@ -18,6 +18,7 @@
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
++#include <cerrno>
+ #include <climits>
+ #include <cstdio>
+ #include <cstring>
+@@ -29,6 +30,15 @@
+ #include <system_error>
+ #include <vector>
+ 
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++#include <windows.h>
++// Win32 generic-name macros collide with Common::File members below.
++#undef CreateDirectory
++#undef DeleteFile
++#else
++#include <sys/time.h>
++#endif
++
+ namespace Libs::LibKernel::FileSystem {
+ 
+ LIB_NAME("libkernel", "libkernel");
+@@ -1156,6 +1166,95 @@ int64_t KYTY_SYSV_ABI KernelLseek(int d, int64_t offset, int whence) {
+ 	return static_cast<int64_t>(position);
+ }
+ 
++int KYTY_SYSV_ABI KernelUtimes(const char* path, const KernelTimeval* times) {
++	PRINT_NAME();
++	if (path == nullptr) {
++		return KERNEL_ERROR_EFAULT;
++	}
++	if (times != nullptr && (times[0].tv_usec < 0 || times[0].tv_usec >= 1000000 ||
++	                         times[1].tv_usec < 0 || times[1].tv_usec >= 1000000)) {
++		return KERNEL_ERROR_EINVAL;
++	}
++	if (std::string_view(path).size() >= 1024) {
++		return KERNEL_ERROR_ENAMETOOLONG;
++	}
++	bool read_only = false;
++	const auto native = g_mount_points->ResolvePath(path, &read_only);
++	if (native.empty()) {
++		return KERNEL_ERROR_ENOENT;
++	}
++	if (read_only) {
++		return Common::File::GetInfo(native) ? KERNEL_ERROR_EROFS : KERNEL_ERROR_ENOENT;
++	}
++
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++	FILETIME stamps[2];
++	if (times == nullptr) {
++		GetSystemTimeAsFileTime(&stamps[0]);
++		stamps[1] = stamps[0];
++	} else {
++		constexpr int64_t epoch_seconds = 11644473600;
++		constexpr uint64_t ticks_per_second = 10000000;
++		// Use the signed FILETIME range supported by Windows file systems.
++		for (size_t i = 0; i != 2; ++i) {
++			const auto sec = times[i].tv_sec;
++			const auto fraction = static_cast<uint64_t>(times[i].tv_usec) * 10u;
++			const auto max_seconds = static_cast<int64_t>((INT64_MAX - fraction) / ticks_per_second);
++			if (sec < -epoch_seconds || sec > max_seconds - epoch_seconds) {
++				return KERNEL_ERROR_EINVAL;
++			}
++			const auto ticks = static_cast<uint64_t>(sec + epoch_seconds) * ticks_per_second + fraction;
++			// Zero is the SetFileTime sentinel for preserving an existing timestamp.
++			if (ticks == 0) {
++				return KERNEL_ERROR_EINVAL;
++			}
++			stamps[i] = {static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
++		}
++	}
++	const HANDLE file = CreateFileW(native.c_str(), FILE_WRITE_ATTRIBUTES,
++	                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++	                                nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++	if (file != INVALID_HANDLE_VALUE) {
++		const bool updated = SetFileTime(file, nullptr, &stamps[0], &stamps[1]) != 0;
++		const DWORD error = updated ? ERROR_SUCCESS : GetLastError();
++		CloseHandle(file);
++		if (updated) {
++			return OK;
++		}
++		return error == ERROR_INVALID_PARAMETER ? KERNEL_ERROR_EINVAL : KERNEL_ERROR_EACCES;
++	}
++	switch (GetLastError()) {
++		case ERROR_FILE_NOT_FOUND:
++		case ERROR_PATH_NOT_FOUND: return KERNEL_ERROR_ENOENT;
++		case ERROR_FILENAME_EXCED_RANGE: return KERNEL_ERROR_ENAMETOOLONG;
++		case ERROR_WRITE_PROTECT: return KERNEL_ERROR_EROFS;
++		case ERROR_SHARING_VIOLATION: return KERNEL_ERROR_EBUSY;
++		default: return KERNEL_ERROR_EACCES;
++	}
++#else
++	timeval stamps[2] {};
++	if (times != nullptr) {
++		for (size_t i = 0; i != 2; ++i) {
++			stamps[i].tv_sec = static_cast<decltype(timeval::tv_sec)>(times[i].tv_sec);
++			stamps[i].tv_usec = static_cast<decltype(timeval::tv_usec)>(times[i].tv_usec);
++		}
++	}
++	if (utimes(native.c_str(), times != nullptr ? stamps : nullptr) == 0) {
++		return OK;
++	}
++	switch (errno) {
++		case ENOENT: return KERNEL_ERROR_ENOENT;
++		case ENOTDIR: return KERNEL_ERROR_ENOTDIR;
++		case ENAMETOOLONG: return KERNEL_ERROR_ENAMETOOLONG;
++		case EINVAL: return KERNEL_ERROR_EINVAL;
++		case EROFS: return KERNEL_ERROR_EROFS;
++		case EPERM: return KERNEL_ERROR_EPERM;
++		case ELOOP: return KERNEL_ERROR_ELOOP;
++		default: return KERNEL_ERROR_EACCES;
++	}
++#endif
++}
++
+ int KYTY_SYSV_ABI KernelStat(const char* path, FileStat* sb) {
+ 	PRINT_NAME();
+ 
+diff --git a/src/kernel/fileSystem.h b/src/kernel/fileSystem.h
+index d1afdf0..5951765 100644
+--- a/src/kernel/fileSystem.h
++++ b/src/kernel/fileSystem.h
+@@ -73,6 +73,7 @@ int64_t KYTY_SYSV_ABI KernelPwrite(int d, const void* buf, size_t nbytes, int64_
+ int64_t KYTY_SYSV_ABI KernelPwritev(int d, const KernelIovec* iov, int iovcnt, int64_t offset);
+ int64_t KYTY_SYSV_ABI KernelLseek(int d, int64_t offset, int whence);
+ int KYTY_SYSV_ABI     KernelStat(const char* path, FileStat* sb);
++int KYTY_SYSV_ABI     KernelUtimes(const char* path, const KernelTimeval* times);
+ int KYTY_SYSV_ABI     KernelFstat(int d, FileStat* sb);
+ int KYTY_SYSV_ABI     KernelTruncate(const char* path, int64_t length);
+ int KYTY_SYSV_ABI     KernelFtruncate(int d, int64_t length);
+diff --git a/src/libs/ajm.cpp b/src/libs/ajm.cpp
+index 07eeca5..e74838c 100644
+--- a/src/libs/ajm.cpp
++++ b/src/libs/ajm.cpp
+@@ -22,6 +22,7 @@
+ #include <mutex>
+ #include <string>
+ #include <unordered_map>
++#include <unordered_set>
+ #include <vector>
+ 
+ namespace Libs::Audio::Ajm {
+@@ -198,6 +199,8 @@ struct AjmInstanceState {
+ };
+ 
+ static std::mutex                                     g_ajm_instances_mutex;
++static uint32_t g_ajm_next_context = 1;
++static std::unordered_map<uint32_t, std::unordered_set<uint32_t>> g_ajm_contexts;
+ static std::unordered_map<uint32_t, AjmInstanceState> g_ajm_instances;
+ 
+ static bool AjmCodecIsSupported(uint32_t codec) {
+@@ -636,14 +639,25 @@ int KYTY_SYSV_ABI AjmInitialize(int64_t reserved, uint32_t* context) {
+ 		LOGF("\t ignoring reserved = 0x%016" PRIx64 "\n", static_cast<uint64_t>(reserved));
+ 	}
+ 
+-	*context = 1;
++	std::scoped_lock lock(g_ajm_instances_mutex);
++	while (g_ajm_next_context == 0 || g_ajm_contexts.contains(g_ajm_next_context)) {
++		++g_ajm_next_context;
++	}
++	*context = g_ajm_next_context++;
++	g_ajm_contexts.try_emplace(*context);
+ 
+ 	return OK;
+ }
+ 
+ int KYTY_SYSV_ABI AjmFinalize(uint32_t context) {
+ 	PRINT_NAME();
+-	LOGF("\t context = %" PRIu32 "\n", context);
++	std::scoped_lock lock(g_ajm_instances_mutex);
++	if (g_ajm_contexts.erase(context) == 0) {
++		return AJM_ERROR_INVALID_CONTEXT;
++	}
++	std::erase_if(g_ajm_instances, [context](const auto& entry) {
++		return entry.second.context == context;
++	});
+ 	return OK;
+ }
+ 
+@@ -660,12 +674,16 @@ int KYTY_SYSV_ABI AjmModuleRegister(uint32_t context, uint32_t codec, int64_t re
+ 	const auto valid     = AjmCodecIsValid(codec);
+ 	const auto supported = valid && AjmLogCodecSupport(codec);
+ 	int        result    = OK;
+-	if (context != 1) {
++	std::scoped_lock lock(g_ajm_instances_mutex);
++	const auto ctx = g_ajm_contexts.find(context);
++	if (ctx == g_ajm_contexts.end()) {
+ 		result = AJM_ERROR_INVALID_CONTEXT;
+ 	} else if (!valid) {
+ 		result = AJM_ERROR_INVALID_PARAMETER;
+ 	} else if (!supported) {
+ 		result = AJM_ERROR_CODEC_NOT_SUPPORTED;
++	} else {
++		ctx->second.insert(codec);
+ 	}
+ 
+ 	if (!supported) {
+@@ -677,7 +695,16 @@ int KYTY_SYSV_ABI AjmModuleRegister(uint32_t context, uint32_t codec, int64_t re
+ 
+ int KYTY_SYSV_ABI AjmModuleUnregister(uint32_t context, uint32_t codec) {
+ 	PRINT_NAME();
+-	LOGF("\t context = %" PRIu32 ", codec = %" PRIu32 "\n", context, codec);
++	std::scoped_lock lock(g_ajm_instances_mutex);
++	const auto ctx = g_ajm_contexts.find(context);
++	if (ctx == g_ajm_contexts.end()) {
++		return AJM_ERROR_INVALID_CONTEXT;
++	}
++	if (!AjmCodecIsValid(codec)) {
++		return AJM_ERROR_INVALID_PARAMETER;
++	}
++	// Instances already created with this codec survive until destroyed or finalized.
++	ctx->second.erase(codec);
+ 	return OK;
+ }
+ 
+@@ -689,7 +716,7 @@ int KYTY_SYSV_ABI AjmInstanceCreate(uint32_t context, uint32_t codec, uint64_t f
+ 	const auto supported = AjmLogCodecSupport(codec);
+ 
+ 	const auto slot = (g_ajm_next_instance.fetch_add(1, std::memory_order_relaxed) & 0x3fffu);
+-	*instance       = (codec << 14u) | slot;
++	const auto instance_id = (codec << 14u) | slot;
+ 
+ 	auto state    = AjmInstanceState {};
+ 	state.context = context;
+@@ -699,7 +726,11 @@ int KYTY_SYSV_ABI AjmInstanceCreate(uint32_t context, uint32_t codec, uint64_t f
+ 
+ 	{
+ 		std::scoped_lock lock(g_ajm_instances_mutex);
+-		g_ajm_instances[*instance] = std::move(state);
++		if (!g_ajm_contexts.contains(context)) {
++			return AJM_ERROR_INVALID_CONTEXT;
++		}
++		g_ajm_instances[instance_id] = std::move(state);
++		*instance = instance_id;
+ 	}
+ 
+ 	LOGF("\t context  = %" PRIu32 "\n"
+@@ -716,11 +747,14 @@ int KYTY_SYSV_ABI AjmInstanceCreate(uint32_t context, uint32_t codec, uint64_t f
+ 
+ int KYTY_SYSV_ABI AjmInstanceDestroy(uint32_t context, uint32_t instance) {
+ 	PRINT_NAME();
+-	LOGF("\t context = %" PRIu32 ", instance = 0x%08" PRIx32 "\n", context, instance);
+-
+ 	std::scoped_lock lock(g_ajm_instances_mutex);
+-	g_ajm_instances.erase(instance);
+-
++	if (!g_ajm_contexts.contains(context)) {
++		return AJM_ERROR_INVALID_CONTEXT;
++	}
++	const auto entry = g_ajm_instances.find(instance);
++	if (entry != g_ajm_instances.end() && entry->second.context == context) {
++		g_ajm_instances.erase(entry);
++	}
+ 	return OK;
+ }
+ 
+diff --git a/src/libs/audio.cpp b/src/libs/audio.cpp
+index 812e45f..e71b54c 100644
+--- a/src/libs/audio.cpp
++++ b/src/libs/audio.cpp
+@@ -16,6 +16,7 @@
+ #include <SDL3/SDL.h>
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <cstring>
+ #include <magic_enum.hpp>
+ #include <vector>
+@@ -26,6 +27,10 @@ namespace {
+ 
+ constexpr uint32_t AUDIO_OUT_PARAM_FORMAT_MASK     = 0x000000ffu;
+ constexpr uint32_t AUDIO_OUT_PARAM_ATTR_MIX_TO_MAIN = 0x00020000u;
++constexpr uint32_t AUDIO_OUT_UNITY_GAIN = 32768;
++constexpr uint32_t AUDIO_OUT_PAD_SPEAKER_DEFAULT_GAIN = 11626;
++static std::atomic_bool g_legacy_audio_out_initialized {false};
++
+ constexpr uint64_t AUDIO_OUT_TARGET_LATENCY_US      = 40000;
+ 
+ constexpr int      AUDIO_IN_SILENT_STATE_DEVICE_NONE = 0x1;
+@@ -98,6 +103,7 @@ public:
+ 	bool     AudioOutValid(Id handle);
+ 	bool     AudioOutHasDevice(Id handle);
+ 	bool     AudioOutSetVolume(Id handle, uint32_t bitflag, const int* volume);
++	int      AudioOutSetMixLevelPadSpk(Id handle, uint32_t mix_level);
+ 	uint32_t AudioOutOutputs(OutputParam* params, uint32_t num, bool blocking = true);
+ 	bool     AudioOutGetStatus(Id handle, int* type, int* channels_num);
+ 
+@@ -120,6 +126,7 @@ private:
+ 		bool        queue_primed = false;
+ 		int         channels_num = 0;
+ 		int         volume[12]   = {};
++		uint32_t    mix_level = AUDIO_OUT_UNITY_GAIN;
+ 
+ 		SDL_AudioStream*                      stream  = nullptr;
+ 		Controller::DualSenseHaptics::Stream* haptics = nullptr;
+@@ -439,6 +446,8 @@ Audio::Id Audio::AudioOutOpen(int type, uint32_t samples_num, uint32_t freq, For
+ 			port.samples_num = samples_num;
+ 			port.freq        = freq;
+ 			port.format      = format;
++			port.mix_level = type == AUDIO_OUT_PORT_TYPE_PADSPK
++			                     ? AUDIO_OUT_PAD_SPEAKER_DEFAULT_GAIN : AUDIO_OUT_UNITY_GAIN;
+ 
+ 			switch (format) {
+ 				case Format::Signed16bitMono:
+@@ -540,6 +549,22 @@ bool Audio::AudioOutSetVolume(Id handle, uint32_t bitflag, const int* volume) {
+ 	return false;
+ }
+ 
++int Audio::AudioOutSetMixLevelPadSpk(Id handle, uint32_t mix_level) {
++	Common::LockGuard lock(m_mutex);
++	if (!AudioOutValid(handle)) {
++		return AUDIO_OUT_ERROR_INVALID_PORT;
++	}
++	if (mix_level > AUDIO_OUT_UNITY_GAIN) {
++		return AUDIO_OUT_ERROR_INVALID_MIXLEVEL;
++	}
++	auto& port = m_out_ports[handle.GetId()];
++	if (port.type != AUDIO_OUT_PORT_TYPE_PADSPK) {
++		return AUDIO_OUT_ERROR_INVALID_PORT_TYPE;
++	}
++	port.mix_level = mix_level;
++	return OK;
++}
++
+ uint32_t Audio::AudioOutOutputs(OutputParam* params, uint32_t num, bool blocking) {
+ 	EXIT_NOT_IMPLEMENTED(num == 0 || num > OUT_PORTS_MAX);
+ 	EXIT_NOT_IMPLEMENTED(!AudioOutValid(params[0].handle));
+@@ -551,7 +576,7 @@ uint32_t Audio::AudioOutOutputs(OutputParam* params, uint32_t num, bool blocking
+ 
+ 	for (uint32_t i = 0; i < num; i++) {
+ 		auto& port = m_out_ports[params[i].handle.GetId()];
+-		const float gain =
++		float gain =
+ 		    port.type == AUDIO_OUT_PORT_TYPE_PADSPK
+ 		        ? Controller::GetSettingScale(Controller::Setting::SpeakerVolume)
+ 		    : port.type == AUDIO_OUT_PORT_TYPE_VIBRATION
+@@ -560,6 +585,10 @@ uint32_t Audio::AudioOutOutputs(OutputParam* params, uint32_t num, bool blocking
+ 
+ 		uint64_t controller_queued_us = 0;
+ 		bool controller_uses_bluetooth = false;
++		{
++			Common::LockGuard lock(m_mutex);
++			gain *= static_cast<float>(port.mix_level) / AUDIO_OUT_UNITY_GAIN;
++		}
+ 		if (port.haptics != nullptr) {
+ 			// Keep the stream alive against close and volume changes.
+ 			Common::LockGuard lock(m_mutex);
+@@ -845,10 +874,20 @@ struct AudioOutSystemState {
+ 
+ int KYTY_SYSV_ABI AudioOutInit() {
+ 	PRINT_NAME();
+-
++	if (g_legacy_audio_out_initialized.exchange(true)) {
++		return AUDIO_OUT_ERROR_ALREADY_INIT;
++	}
++	AudioInternal::audio_out2_initialized.store(true);
+ 	return OK;
+ }
+ 
++int KYTY_SYSV_ABI AudioOutSetMixLevelPadSpk(int handle, uint32_t mix_level) {
++	if (g_audio == nullptr || handle <= 0) {
++		return AUDIO_OUT_ERROR_INVALID_PORT;
++	}
++	return g_audio->AudioOutSetMixLevelPadSpk(Audio::Id(handle), mix_level);
++}
++
+ int KYTY_SYSV_ABI AudioOutOpen(int user_id, int type, int index, uint32_t len, uint32_t freq,
+                                uint32_t param) {
+ 	PRINT_NAME();
+diff --git a/src/libs/audio.h b/src/libs/audio.h
+index e454dcc..4d995da 100644
+--- a/src/libs/audio.h
++++ b/src/libs/audio.h
+@@ -21,6 +21,7 @@ struct AudioOutPortState;
+ struct AudioOutSystemState;
+ 
+ int KYTY_SYSV_ABI AudioOutInit();
++int KYTY_SYSV_ABI AudioOutSetMixLevelPadSpk(int handle, uint32_t mix_level);
+ int KYTY_SYSV_ABI AudioOutOpen(int user_id, int type, int index, uint32_t len, uint32_t freq,
+                                uint32_t param);
+ int KYTY_SYSV_ABI AudioOutSetVolume(int handle, uint32_t flag, int* vol);
+diff --git a/src/libs/audio_internal.h b/src/libs/audio_internal.h
+index 4a18559..197e394 100644
+--- a/src/libs/audio_internal.h
++++ b/src/libs/audio_internal.h
+@@ -4,6 +4,8 @@
+ #include "common/common.h"
+ #include "common/emulatorConfig.h"
+ 
++#include <atomic>
++
+ namespace Libs::Audio {
+ 
+ constexpr int AUDIO_OUT_PORT_TYPE_MAIN      = 0;
+@@ -22,6 +24,9 @@ constexpr float AUDIO_OUT_STATE_LOUDNESS_MIN = -70.0f;
+ 
+ namespace Libs::Audio::AudioInternal {
+ 
++// Legacy initialization also marks AudioOut2 initialized; the reverse is not true.
++inline std::atomic_bool audio_out2_initialized {false};
++
+ enum class Format {
+ 	Unknown,
+ 	Signed16bitMono,
+diff --git a/src/libs/dialog.cpp b/src/libs/dialog.cpp
+index 9173ebf..ef563cc 100644
+--- a/src/libs/dialog.cpp
++++ b/src/libs/dialog.cpp
+@@ -93,10 +93,11 @@ namespace CommonDialog {
+ 
+ LIB_NAME("CommonDialog", "CommonDialog");
+ 
++static std::atomic_bool g_common_dialog_initialized {false};
++
+ int KYTY_SYSV_ABI CommonDialogInitialize() {
+ 	PRINT_NAME();
+-
+-	return OK;
++	return g_common_dialog_initialized.exchange(true) ? static_cast<int>(0x80B80002u) : OK;
+ }
+ 
+ bool KYTY_SYSV_ABI CommonDialogIsUsed() {
+diff --git a/src/libs/libAppContent.cpp b/src/libs/libAppContent.cpp
+index 12ce6b6..0edfbef 100644
+--- a/src/libs/libAppContent.cpp
++++ b/src/libs/libAppContent.cpp
+@@ -13,6 +13,7 @@
+ #include "loader/systemContent.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstring>
+ #include <filesystem>
+ #include <mutex>
+@@ -47,6 +48,7 @@ static std::mutex                g_addcont_mutex;
+ static std::vector<AddcontMount> g_addcont_mounts;
+ 
+ static std::string g_title_id;
++static std::atomic_bool g_app_content_initialized {false};
+ 
+ struct AppContentInitParam {
+ 	char reserved[32];
+@@ -118,10 +120,44 @@ int KYTY_SYSV_ABI AppContentInitialize(const AppContentInitParam* init_param,
+ 		LOGF("\t TITLE_ID missing\n");
+ 	}
+ 
++	g_app_content_initialized.store(true);
+ 	SystemService::NotifyEvent(SystemService::SYSTEM_SERVICE_EVENT_ENTITLEMENT_UPDATE);
+ 	return OK;
+ }
+ 
++static int CheckDownloadLabel(const NpUnifiedEntitlementLabel* label, uint32_t padding_sdk,
++                              bool output_valid = true) {
++	if (!g_app_content_initialized.load()) {
++		return static_cast<int>(0x80D90001u);
++	}
++	if (label == nullptr || !output_valid) {
++		return APP_CONTENT_ERROR_PARAMETER;
++	}
++	uint32_t sdk = 0;
++	LibKernel::KernelGetProsperoCompiledSdkVersion(&sdk);
++	if (sdk >= padding_sdk &&
++	    std::any_of(std::begin(label->padding), std::end(label->padding),
++	                [](char value) { return value != 0; })) {
++		return APP_CONTENT_ERROR_PARAMETER;
++	}
++	// Host-installed add-ons are not managed downloads; never remove a mounted host path.
++	return APP_CONTENT_ERROR_NOT_FOUND;
++}
++
++static int KYTY_SYSV_ABI AppContentGetAddcontDownloadProgress(
++    uint32_t, const NpUnifiedEntitlementLabel* label, void* progress) {
++	return CheckDownloadLabel(label, 0x03500000u, progress != nullptr);
++}
++
++static int KYTY_SYSV_ABI AppContentAddcontEnqueueDownload(
++    uint32_t, const NpUnifiedEntitlementLabel* label) {
++	return CheckDownloadLabel(label, 0x01500000u);
++}
++
++static int KYTY_SYSV_ABI AppContentAddcontDelete(uint32_t, const NpUnifiedEntitlementLabel* label) {
++	return CheckDownloadLabel(label, 0x03500000u);
++}
++
+ int KYTY_SYSV_ABI AppContentAppParamGetInt(uint32_t param_id, int32_t* value) {
+ 	PRINT_NAME();
+ 
+@@ -338,6 +374,9 @@ LIB_DEFINE(InitAppContent_1_Temporary) {
+ } // namespace LibAppContentTemporary
+ 
+ LIB_DEFINE(InitAppContent_1) {
++	LIB_FUNC("5bvvbUSiFs4", AppContent::AppContentGetAddcontDownloadProgress);
++	LIB_FUNC("7gxh+5QubhY", AppContent::AppContentAddcontEnqueueDownload);
++	LIB_FUNC("ZiATpP9gEkA", AppContent::AppContentAddcontDelete);
+ 	LIB_FUNC("R9lA82OraNs", AppContent::AppContentInitialize);
+ 	LIB_FUNC("99b82IKXpH4", AppContent::AppContentAppParamGetInt);
+ 	LIB_FUNC("VANhIWcqYak", AppContent::AppContentAddcontMount);
+diff --git a/src/libs/libAudio.cpp b/src/libs/libAudio.cpp
+index 9986ead..1d71f53 100644
+--- a/src/libs/libAudio.cpp
++++ b/src/libs/libAudio.cpp
+@@ -186,6 +186,7 @@ LIB_DEFINE(InitAudio_1_AudioOut) {
+ 	LIB_FUNC("JfEPXVxhFqA", AudioOut::AudioOutInit);
+ 	LIB_FUNC("ekNvsT22rsY", AudioOut::AudioOutOpen);
+ 	LIB_FUNC("b+uAV89IlxE", AudioOut::AudioOutSetVolume);
++	LIB_FUNC("wVwPU50pS1c", AudioOut::AudioOutSetMixLevelPadSpk);
+ 	LIB_FUNC("w3PdaSTSwGE", AudioOut::AudioOutOutputs);
+ 	LIB_FUNC("QOQtbeDqsT4", AudioOut::AudioOutOutput);
+ 	LIB_FUNC("s1--uE9mBFw", AudioOut::AudioOutClose);
+diff --git a/src/libs/libAudio2.cpp b/src/libs/libAudio2.cpp
+index 070c89d..291db13 100644
+--- a/src/libs/libAudio2.cpp
++++ b/src/libs/libAudio2.cpp
+@@ -435,8 +435,7 @@ static void audioout2_close_audio_handle(int audio_handle) {
+ 
+ int KYTY_SYSV_ABI AudioOut2Initialize() {
+ 	PRINT_NAME();
+-
+-	return OK;
++	return AudioInternal::audio_out2_initialized.exchange(true) ? static_cast<int>(0x80268004u) : OK;
+ }
+ 
+ int KYTY_SYSV_ABI AudioOut2ContextResetParam(AudioOut2ContextParam* params) {
+@@ -557,8 +556,15 @@ int KYTY_SYSV_ABI AudioOut2ContextSetAttributes(AudioOut2ContextHandle    ctx,
+                                                 const AudioOut2Attribute* attributes,
+                                                 uint32_t                  num) {
+ 	PRINT_NAME();
++	Common::LockGuard lock(g_audioout2_state_mutex);
++	if (audioout2_find_context_locked(ctx) == nullptr) {
++		return static_cast<int>(0x80260503u);
++	}
++	if (attributes == nullptr) {
++		return static_cast<int>(0x80268001u);
++	}
++	// The reference provider treats these attributes as advisory; do not retain guest pointers.
+ 	LOGF("\t ctx = 0x%016" PRIx64 ", num = %" PRIu32 "\n", ctx, num);
+-	EXIT_NOT_IMPLEMENTED(num != 0 && attributes == nullptr);
+ 	return OK;
+ }
+ 
+diff --git a/src/libs/libKernel.cpp b/src/libs/libKernel.cpp
+index 0c5f8f9..f50ee30 100644
+--- a/src/libs/libKernel.cpp
++++ b/src/libs/libKernel.cpp
+@@ -33,7 +33,9 @@
+ #include <cstddef>
+ #include <cstdio>
+ #include <cstdlib>
++#include <climits>
+ #include <cstring>
++#include <mutex>
+ #include <random>
+ #include <string>
+ #include <thread>
+@@ -2298,13 +2300,27 @@ namespace Coredump {
+ 
+ LIB_NAME("Coredump", "libkernel");
+ 
++constexpr int COREDUMP_INVALID_ARGUMENT = static_cast<int>(0x81180000u);
++constexpr int COREDUMP_ALREADY_REGISTERED = static_cast<int>(0x81180002u);
++constexpr int COREDUMP_NOT_IN_HANDLER = static_cast<int>(0x81180003u);
++
++static std::mutex g_coredump_mutex;
+ static uint64_t g_coredump_handler         = 0;
+ static uint64_t g_coredump_handler_context = 0;
++static size_t g_coredump_handler_stack_size = 0;
+ 
+ int KYTY_SYSV_ABI sceCoredumpRegisterCoredumpHandler(uint64_t handler, size_t stack_size,
+                                                      uint64_t context) {
+ 	PRINT_NAME();
+ 
++	std::scoped_lock lock(g_coredump_mutex);
++	if (g_coredump_handler != 0) {
++		return COREDUMP_ALREADY_REGISTERED;
++	}
++	if (handler == 0 || stack_size < 0x4000 || stack_size >= 0x20000000) {
++		return COREDUMP_INVALID_ARGUMENT;
++	}
++	g_coredump_handler_stack_size = stack_size;
+ 	g_coredump_handler         = handler;
+ 	g_coredump_handler_context = context;
+ 
+@@ -2319,12 +2335,46 @@ int KYTY_SYSV_ABI sceCoredumpRegisterCoredumpHandler(uint64_t handler, size_t st
+ int KYTY_SYSV_ABI sceCoredumpUnregisterCoredumpHandler() {
+ 	PRINT_NAME();
+ 
++	std::scoped_lock lock(g_coredump_mutex);
++	g_coredump_handler_stack_size = 0;
+ 	g_coredump_handler         = 0;
+ 	g_coredump_handler_context = 0;
+ 
+ 	return OK;
+ }
+ 
++// Kyty's host exception handler does not deliver a guest dump context. Preserve
++// the reference provider's outside-handler results instead of claiming writes.
++static int64_t KYTY_SYSV_ABI CoredumpWriteUserData(const void* data, size_t size) {
++	return data == nullptr || size > INT32_MAX ? COREDUMP_INVALID_ARGUMENT : COREDUMP_NOT_IN_HANDLER;
++}
++
++static int KYTY_SYSV_ABI CoredumpAttachUserMemoryFile(uint32_t, const void*, int32_t size) {
++	return size < 0 ? OK : COREDUMP_NOT_IN_HANDLER;
++}
++
++static int KYTY_SYSV_ABI CoredumpSetUserDataType(int32_t) {
++	// Advisory in the reference provider; no dump stream exists outside a handler.
++	return OK;
++}
++
++static void KYTY_SYSV_ABI CoredumpDebugTextOut(const char* text, int length) {
++	if (text == nullptr || length <= 0) {
++		return;
++	}
++	const int shown = text[length - 1] == '\n' ? length - 1 : length;
++	std::fprintf(stderr, "[coredump] %.*s\n", shown, text);
++}
++
++static int KYTY_SYSV_ABI CoredumpWriteUserString(uint32_t slot, const char* text, int length) {
++	if (slot > 15 || text == nullptr || length < 0 || length > 256) {
++		return COREDUMP_INVALID_ARGUMENT;
++	}
++	// Publish the diagnostics to the host log rather than dropping the annotation.
++	std::fprintf(stderr, "[coredump] user[%u]: %.*s\n", slot, length, text);
++	return OK;
++}
++
+ } // namespace Coredump
+ 
+ namespace Fiber {
+@@ -3155,6 +3205,11 @@ namespace Coredump {
+ LIB_DEFINE(InitCoredump_1) {
+ 	LIB_FUNC("8zLSfEfW5AU", Coredump::sceCoredumpRegisterCoredumpHandler);
+ 	LIB_FUNC("fFkhOgztiCA", Coredump::sceCoredumpUnregisterCoredumpHandler);
++	LIB_FUNC("32KQRUK13kI", Coredump::CoredumpWriteUserString);
++	LIB_FUNC("Dbbkj6YHWdo", Coredump::CoredumpWriteUserData);
++	LIB_FUNC("DoKHmUw1yiQ", Coredump::CoredumpAttachUserMemoryFile);
++	LIB_FUNC("Uxqkdta7wEg", Coredump::CoredumpSetUserDataType);
++	LIB_FUNC("dei8oUx6DbU", Coredump::CoredumpDebugTextOut);
+ }
+ 
+ } // namespace Coredump
+@@ -3170,6 +3225,7 @@ LIB_DEFINE(InitLibKernel_1_FS) {
+ 	LIB_FUNC("nKWi-N2HBV4", FileSystem::KernelPwrite);
+ 	LIB_FUNC("mBd4AfLP+u8", FileSystem::KernelPwritev);
+ 	LIB_FUNC("eV9wAD2riIA", FileSystem::KernelStat);
++	LIB_FUNC("0Cq8ipKr9n0", FileSystem::KernelUtimes);
+ 	LIB_FUNC("kBwCPsYX-m4", FileSystem::KernelFstat);
+ 	LIB_FUNC("VW3TVZiM4-E", FileSystem::KernelFtruncate);
+ 	LIB_FUNC("WlyEA-sLDf0", FileSystem::KernelTruncate);
+diff --git a/src/libs/libPlayGo.cpp b/src/libs/libPlayGo.cpp
+index 9bc416b..d56a520 100644
+--- a/src/libs/libPlayGo.cpp
++++ b/src/libs/libPlayGo.cpp
+@@ -10,6 +10,7 @@
+ #include "loader/systemContent.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ 
+ namespace Libs {
+ 
+@@ -28,7 +29,7 @@ static constexpr uint32_t PLAYGO_DEFAULT_CHUNKS_NUM     = 1000;
+ static constexpr uint64_t PLAYGO_LANGUAGE_MASK_ALL      = 0xffffffffffffffffull;
+ static constexpr uint64_t PLAYGO_SCENARIO_MASK_ALL      = 0x1full;
+ 
+-static uint32_t g_chunks_num = 0;
++static std::atomic_uint32_t g_chunks_num {0};
+ 
+ struct PlayGoInitParams {
+ 	const void* buf_addr;
+@@ -63,7 +64,7 @@ static bool is_valid_locus(int8_t locus) {
+ }
+ 
+ static int validate_handle(int handle) {
+-	return (handle == PLAYGO_HANDLE ? OK : PLAYGO_ERROR_BAD_HANDLE);
++	return (handle == PLAYGO_HANDLE && g_chunks_num.load() != 0 ? OK : PLAYGO_ERROR_BAD_HANDLE);
+ }
+ 
+ static int validate_optional_type(int32_t type) {
+@@ -94,16 +95,18 @@ int KYTY_SYSV_ABI PlayGoInitialize(const PlayGoInitParams* init) {
+ 	     "\t reserved = %" PRId32 "\n",
+ 	     reinterpret_cast<uint64_t>(init->buf_addr), init->buf_size, init->reserved);
+ 
+-	if (!Loader::SystemContentGetChunksNum(&g_chunks_num)) {
+-		g_chunks_num = Config::PlayGoHackEnabled() ? PLAYGO_DEFAULT_CHUNKS_NUM : 0;
++	uint32_t chunks_num = 0;
++	if (!Loader::SystemContentGetChunksNum(&chunks_num)) {
++		chunks_num = Config::PlayGoHackEnabled() ? PLAYGO_DEFAULT_CHUNKS_NUM : 0;
+ 	}
++	g_chunks_num.store(chunks_num);
+ 
+ 	return OK;
+ }
+ 
+ int KYTY_SYSV_ABI PlayGoTerminate() {
+ 	PRINT_NAME();
+-
++	g_chunks_num.store(0);
+ 	return OK;
+ }
+ 
+@@ -226,7 +229,7 @@ int KYTY_SYSV_ABI PlayGoGetChunkId(int handle, uint16_t* out_chunk_id_list,
+ 		return OK;
+ 	}
+ 
+-	const uint32_t entries = std::min(number_of_entries, g_chunks_num);
++	const uint32_t entries = std::min(number_of_entries, g_chunks_num.load());
+ 	for (uint32_t i = 0; i < entries; i++) {
+ 		out_chunk_id_list[i] = static_cast<uint16_t>(i);
+ 	}
+diff --git a/src/libs/libSaveData.cpp b/src/libs/libSaveData.cpp
+index 0d653fc..dac877c 100644
+--- a/src/libs/libSaveData.cpp
++++ b/src/libs/libSaveData.cpp
+@@ -18,6 +18,7 @@
+ #include <ctime>
+ #include <deque>
+ #include <map>
++#include <set>
+ #include <vector>
+ 
+ namespace Libs {
+@@ -279,7 +280,10 @@ struct SaveDataMemory {
+ };
+ 
+ static std::map<std::filesystem::path, SaveDataMemory> g_save_data_memory;
+-static int32_t                   g_next_transaction_resource = 1;
++static uint32_t g_next_transaction_resource = 1;
++static uint64_t g_save_data_initializations = 0;
++static std::set<int32_t> g_transaction_resources;
++static float g_convert_progress = 0.0f;
+ static std::deque<SaveDataEvent> g_save_data_events;
+ static SaveDataMountSlots        g_mount_slots;
+ static Common::Mutex             g_mount_mutex;
+@@ -543,9 +547,8 @@ static int mount_save_data(int slot, const std::filesystem::path& directory,
+ 
+ int KYTY_SYSV_ABI SaveDataInitialize3(const void* /*init*/) {
+ 	PRINT_NAME();
+-
+-	// EXIT_NOT_IMPLEMENTED(init != nullptr);
+-
++	Common::LockGuard lock(g_mount_mutex);
++	++g_save_data_initializations;
+ 	return OK;
+ }
+ 
+@@ -556,8 +559,16 @@ int KYTY_SYSV_ABI SaveDataTerminate() {
+ 	if (!g_mount_slots.Empty()) {
+ 		return SAVE_DATA_ERROR_BUSY;
+ 	}
++	if (g_save_data_initializations == 0) {
++		return SAVE_DATA_ERROR_NOT_INITIALIZED;
++	}
++	if (--g_save_data_initializations != 0) {
++		return OK;
++	}
+ 	g_save_data_events.clear();
+ 	g_save_data_memory.clear();
++	g_transaction_resources.clear();
++	g_convert_progress = 0.0f;
+ 
+ 	return OK;
+ }
+@@ -567,14 +578,38 @@ int KYTY_SYSV_ABI SaveDataCreateTransactionResource(uint32_t size) {
+ 
+ 	LOGF("\t size = %" PRIu32 "\n", size);
+ 
+-	return g_next_transaction_resource++;
++	Common::LockGuard lock(g_mount_mutex);
++	if (g_save_data_initializations == 0) {
++		return SAVE_DATA_ERROR_NOT_INITIALIZED;
++	}
++	if (g_next_transaction_resource > INT32_MAX) {
++		return SAVE_DATA_ERROR_INTERNAL;
++	}
++	const auto id = static_cast<int32_t>(g_next_transaction_resource++);
++	g_transaction_resources.insert(id);
++	return id;
+ }
+ 
+ int KYTY_SYSV_ABI SaveDataDeleteTransactionResource(int32_t resource) {
+ 	PRINT_NAME();
++	Common::LockGuard lock(g_mount_mutex);
++	if (g_save_data_initializations == 0) {
++		return SAVE_DATA_ERROR_NOT_INITIALIZED;
++	}
++	// The native provider accepts a repeated delete while initialized.
++	g_transaction_resources.erase(resource);
++	return OK;
++}
+ 
+-	LOGF("\t resource = %" PRId32 "\n", resource);
+-
++static int KYTY_SYSV_ABI SaveDataGetConvertProgress(float* progress) {
++	if (progress == nullptr) {
++		return SAVE_DATA_ERROR_PARAMETER;
++	}
++	Common::LockGuard lock(g_mount_mutex);
++	if (g_save_data_initializations == 0) {
++		return SAVE_DATA_ERROR_NOT_INITIALIZED;
++	}
++	*progress = g_convert_progress;
+ 	return OK;
+ }
+ 
+@@ -1272,6 +1307,7 @@ int KYTY_SYSV_ABI SaveDataConvert(const SaveDataConvert* convert) {
+ 	}
+ 	SceSaveDataTitleId title {};
+ 	std::snprintf(title.data, sizeof(title.data), "%s", get_title_id().c_str());
++	g_convert_progress = status == OK ? 1.0f : 0.0f;
+ 	queue_save_data_event(SAVE_DATA_EVENT_TYPE_CONVERT_END, convert->user_id, &title, dir_name,
+ 	                      status);
+ 	return OK;
+@@ -1398,6 +1434,7 @@ LIB_NAME("SaveData_native", "SaveData_native");
+ 
+ LIB_DEFINE(InitSaveDataNative_1) {
+ 	LIB_FUNC("TywrFKCoLGY", ::Libs::SaveData::SaveDataInitialize3);
++	LIB_FUNC("8EA5OMIL1lQ", ::Libs::SaveData::SaveDataGetConvertProgress);
+ 	LIB_FUNC("dyIhnXq-0SM", ::Libs::SaveData::SaveDataDirNameSearch);
+ 	LIB_FUNC("PHnuI4LhuRk", ::Libs::SaveData::SaveDataDirNameSearch);
+ 	LIB_FUNC("ZP4e7rlzOUk", ::Libs::SaveData::SaveDataMount3);
+diff --git a/src/libs/libSystemService.cpp b/src/libs/libSystemService.cpp
+index b7cdd00..554266e 100644
+--- a/src/libs/libSystemService.cpp
++++ b/src/libs/libSystemService.cpp
+@@ -13,10 +13,15 @@
+ #include "libs/systemService.h"
+ #include "loader/symbolDatabase.h"
+ 
++#include <atomic>
+ #include <cstring>
+ #include <deque>
+ #include <mutex>
+ 
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++#include <windows.h>
++#endif
++
+ namespace Libs {
+ 
+ LIB_NAME("SystemService", "SystemService");
+@@ -228,6 +233,8 @@ SystemServiceGetHdrToneMapLuminance(SystemServiceHdrToneMapLuminance* luminance)
+ 	return OK;
+ }
+ 
++static std::atomic_bool g_notice_screen_skipped {false};
++
+ static int KYTY_SYSV_ABI SystemServiceGetNoticeScreenSkipFlag(bool* value) {
+ 	PRINT_NAME();
+ 
+@@ -235,26 +242,30 @@ static int KYTY_SYSV_ABI SystemServiceGetNoticeScreenSkipFlag(bool* value) {
+ 		return SYSTEM_SERVICE_ERROR_PARAMETER;
+ 	}
+ 
+-	*value = Config::SkipNoticeScreen();
++	*value = Config::SkipNoticeScreen() || g_notice_screen_skipped.load();
+ 
+ 	return OK;
+ }
+ 
+ static int KYTY_SYSV_ABI SystemServiceDisableNoticeScreenSkipFlagAutoSet() {
+ 	PRINT_NAME();
+-
++	// There is no shell-owned automatic setter in this host. The config override
++	// and the explicit SetNoticeScreenSkipFlag call are independent of this policy.
+ 	return OK;
+ }
+ 
+ static int KYTY_SYSV_ABI SystemServiceSetNoticeScreenSkipFlag() {
+ 	PRINT_NAME();
+-
++	g_notice_screen_skipped.store(true);
+ 	return OK;
+ }
+ 
+ static int KYTY_SYSV_ABI SystemServicePowerTick() {
+ 	PRINT_NAME();
+-
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++	// A tick resets the idle timer; do not request an indefinite sleep inhibit.
++	(void)SetThreadExecutionState(ES_SYSTEM_REQUIRED);
++#endif
+ 	return OK;
+ }
+ 
+diff --git a/src/libs/libUserService.cpp b/src/libs/libUserService.cpp
+index 6962e6a..cb636d5 100644
+--- a/src/libs/libUserService.cpp
++++ b/src/libs/libUserService.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include <algorithm>
+ #include <cstring>
++#include <mutex>
+ #include <span>
+ #include <string>
+ 
+@@ -66,21 +67,41 @@ static void ListLoggedInUsers(std::span<int> user_ids) {
+ 	std::ranges::fill(user_ids.subspan(count), -1);
+ }
+ 
+-static KYTY_SYSV_ABI int UserServiceInitialize(const void* /*params*/) {
+-	PRINT_NAME();
++static std::mutex g_user_service_mutex;
++static bool g_user_service_initialized = false;
++static bool g_logged_in[Config::MAX_PLAYERS] {};
+ 
++static int StartUserService(int32_t priority) {
++	if (priority < 0x100 || priority > 0x2ff) {
++		return USER_SERVICE_ERROR_INVALID_ARGUMENT;
++	}
++	std::scoped_lock lock(g_user_service_mutex);
++	if (g_user_service_initialized) {
++		return USER_SERVICE_ERROR_ALREADY_INITIALIZED;
++	}
++	g_user_service_initialized = true;
++	std::ranges::fill(g_logged_in, false);
+ 	return OK;
+ }
+ 
+-static KYTY_SYSV_ABI int UserServiceInitialize2() {
++static KYTY_SYSV_ABI int UserServiceInitialize(const int32_t* priority) {
+ 	PRINT_NAME();
++	return StartUserService(priority != nullptr ? *priority : 0x200);
++}
+ 
+-	return OK;
++static KYTY_SYSV_ABI int UserServiceInitialize2(int32_t priority, uint64_t /*affinity_mask*/) {
++	PRINT_NAME();
++	return StartUserService(priority);
+ }
+ 
+ static KYTY_SYSV_ABI int UserServiceTerminate() {
+ 	PRINT_NAME();
+-
++	std::scoped_lock lock(g_user_service_mutex);
++	if (!g_user_service_initialized) {
++		return USER_SERVICE_ERROR_NOT_INITIALIZED;
++	}
++	g_user_service_initialized = false;
++	std::ranges::fill(g_logged_in, false);
+ 	return OK;
+ }
+ 
+@@ -111,12 +132,15 @@ static KYTY_SYSV_ABI int UserServiceGetEvent(SceUserServiceEvent* event) {
+ 
+ 	EXIT_NOT_IMPLEMENTED(event == nullptr);
+ 
+-	static bool logged_in[Config::MAX_PLAYERS] = {};
++	std::scoped_lock lock(g_user_service_mutex);
++	if (!g_user_service_initialized) {
++		return USER_SERVICE_ERROR_NOT_INITIALIZED;
++	}
+ 
+ 	for (int player = 0; player < Config::MAX_PLAYERS; player++) {
+ 		const bool connected = IsPlayerLoggedIn(player);
+-		if (connected != logged_in[player]) {
+-			logged_in[player] = connected;
++		if (connected != g_logged_in[player]) {
++			g_logged_in[player] = connected;
+ 			event->event_type = connected ? UserServiceEventTypeLogin : UserServiceEventTypeLogout;
+ 			event->user_id    = Config::GetPlayerUserId(player);
+ 			return OK;
+diff --git a/src/libs/libVideoOut.cpp b/src/libs/libVideoOut.cpp
+index b6c12f6..6f64428 100644
+--- a/src/libs/libVideoOut.cpp
++++ b/src/libs/libVideoOut.cpp
+@@ -16,6 +16,8 @@ LIB_DEFINE(InitVideoOut_1) {
+ 	LIB_FUNC("Up36PTk687E", VideoOut::VideoOutOpen);
+ 	LIB_FUNC("uquVH4-Du78", VideoOut::VideoOutClose);
+ 	LIB_FUNC("WkYtyOg30do", VideoOut::VideoOutSetFlipMaster);
++	LIB_FUNC("T0ynQY3mH-0", VideoOut::VideoOutClearFlipMaster);
++	LIB_FUNC("pA8xxaySl7A", VideoOut::VideoOutSetGlobalBlendSpace);
+ 	LIB_FUNC("MBlv8YWoyOk", VideoOut::VideoOutAddBufferAttributeOption);
+ 	LIB_FUNC("PjS5uASwcV8", VideoOut::VideoOutSetBufferAttribute2);
+ 	LIB_FUNC("rKBUtgRrtbk", VideoOut::VideoOutRegisterBuffers2);
+diff --git a/src/libs/libs.cpp b/src/libs/libs.cpp
+index deb115a..773cec6 100644
+--- a/src/libs/libs.cpp
++++ b/src/libs/libs.cpp
+@@ -4,6 +4,8 @@
+ #include "libs/errno.h"
+ #include "loader/symbolDatabase.h"
+ 
++#include <atomic>
++
+ namespace Libs {
+ 
+ namespace LibContentDelete {
+@@ -186,7 +188,7 @@ struct ContentExportInitParam2 {
+ 	int64_t reserved1;
+ };
+ 
+-static bool g_initialized = false;
++static std::atomic_bool g_initialized {false};
+ 
+ static int KYTY_SYSV_ABI ContentExportInit2(const ContentExportInitParam2* init_param) {
+ 	PRINT_NAME();
+@@ -206,15 +208,21 @@ static int KYTY_SYSV_ABI ContentExportInit2(const ContentExportInitParam2* init_
+ 	     reinterpret_cast<uint64_t>(init_param->user_data),
+ 	     static_cast<uint64_t>(init_param->buffer_size));
+ 
+-	g_initialized = true;
++	g_initialized.store(true);
+ 
+ 	return OK;
+ }
+ 
++static int KYTY_SYSV_ABI ContentExportTerm() {
++	PRINT_NAME();
++	return g_initialized.exchange(false) ? OK : static_cast<int>(0x809D3004u);
++}
++
+ } // namespace ContentExport
+ 
+ LIB_DEFINE(InitContentExport_1) {
+ 	LIB_FUNC("0GnN4QCgIfs", ContentExport::ContentExportInit2);
++	LIB_FUNC("+KDWny9Y-6k", ContentExport::ContentExportTerm);
+ }
+ 
+ } // namespace LibContentExport
+@@ -231,7 +239,7 @@ struct ContentSearchInitParam {
+ 	size_t memory_size;
+ };
+ 
+-static bool g_initialized = false;
++static std::atomic_bool g_initialized {false};
+ 
+ static int KYTY_SYSV_ABI ContentSearchInit(const ContentSearchInitParam* init_param) {
+ 	PRINT_NAME();
+@@ -244,15 +252,21 @@ static int KYTY_SYSV_ABI ContentSearchInit(const ContentSearchInitParam* init_pa
+ 
+ 	LOGF("\t memory_size = %" PRIu64 "\n", static_cast<uint64_t>(init_param->memory_size));
+ 
+-	g_initialized = true;
++	g_initialized.store(true);
+ 
+ 	return OK;
+ }
+ 
++static int KYTY_SYSV_ABI ContentSearchTerm() {
++	PRINT_NAME();
++	return g_initialized.exchange(false) ? OK : static_cast<int>(0x809D1001u);
++}
++
+ } // namespace ContentSearch
+ 
+ LIB_DEFINE(InitContentSearch_1) {
+ 	LIB_FUNC("dPj4ZtRcIWk", ContentSearch::ContentSearchInit);
++	LIB_FUNC("1xSZodB2geA", ContentSearch::ContentSearchTerm);
+ }
+ 
+ } // namespace LibContentSearch
+@@ -271,7 +285,7 @@ struct ContentDeleteInitParam {
+ 	char   reserved2[32];
+ };
+ 
+-static bool g_initialized = false;
++static std::atomic_bool g_initialized {false};
+ 
+ static int KYTY_SYSV_ABI ContentDeleteInitialize(const ContentDeleteInitParam* init_param) {
+ 	PRINT_NAME();
+@@ -284,15 +298,21 @@ static int KYTY_SYSV_ABI ContentDeleteInitialize(const ContentDeleteInitParam* i
+ 
+ 	LOGF("\t heap_size  = %" PRIu64 "\n", static_cast<uint64_t>(init_param->heap_size));
+ 
+-	g_initialized = true;
++	g_initialized.store(true);
+ 
+ 	return OK;
+ }
+ 
++static int KYTY_SYSV_ABI ContentDeleteTerminate() {
++	PRINT_NAME();
++	return g_initialized.exchange(false) ? OK : static_cast<int>(0x809D5002u);
++}
++
+ } // namespace ContentDelete
+ 
+ LIB_DEFINE(InitContentDelete_1) {
+ 	LIB_FUNC("zoxb0wEChEM", ContentDelete::ContentDeleteInitialize);
++	LIB_FUNC("5XLSih32qHA", ContentDelete::ContentDeleteTerminate);
+ }
+ 
+ } // namespace LibContentDelete
+diff --git a/tests/AudioOut2PortTests.cpp b/tests/AudioOut2PortTests.cpp
+index fc19211..090f214 100644
+--- a/tests/AudioOut2PortTests.cpp
++++ b/tests/AudioOut2PortTests.cpp
+@@ -1354,6 +1354,21 @@ int main() {
+ 	Config::Initialize();
+ 	// The other cases read 8-channel port states, which a 7.1 receiver reports unclamped.
+ 	SetAudioOutput(Config::AudioOutput::AVReceiver);
++	Check(AudioOut2::AudioOut2Initialize() == OK, "first AudioOut2 initialize");
++	Check(AudioOut2::AudioOut2Initialize() == static_cast<int>(0x80268004u),
++	      "repeat AudioOut2 initialize");
++	{
++		const auto context = CreateContext();
++		const uint8_t enabled = 1;
++		const Attribute attr {2, 0, &enabled, sizeof(enabled)};
++		Check(AudioOut2::AudioOut2ContextSetAttributes(context, AsAttribute(&attr), 1) == OK,
++		      "advisory context attribute");
++		Check(AudioOut2::AudioOut2ContextSetAttributes(context, nullptr, 0) ==
++		          static_cast<int>(0x80268001u), "null context attribute list");
++		Check(AudioOut2::AudioOut2ContextDestroy(context) == OK, "context destroy failed");
++		Check(AudioOut2::AudioOut2ContextSetAttributes(context, AsAttribute(&attr), 1) ==
++		          static_cast<int>(0x80260503u), "stale context attribute handle");
++	}
+ 	Check(AudioOut2::AudioOut2UserCreate(1000, &g_user_handle) == OK, "test user create failed");
+ 	TestUserSupportedAttributes();
+ 	TestSlotReuse();
+diff --git a/tests/PlayGoTests.cpp b/tests/PlayGoTests.cpp
+index 661725f..8ab69be 100644
+--- a/tests/PlayGoTests.cpp
++++ b/tests/PlayGoTests.cpp
+@@ -3,6 +3,7 @@
+ #include "common/logging/log.h"
+ #include "common/subsystems.h"
+ #include "common/threads.h"
++#include "libs/errno.h"
+ #include "loader/symbolDatabase.h"
+ #include "loader/systemContent.h"
+ 
+@@ -105,6 +106,24 @@ TEST_F(PlayGo, PlayGoHackReportsDefaultChunksWithoutMetadata) {
+ 	EXPECT_EQ(chunks, 1000u);
+ }
+ 
++TEST_F(PlayGo, TerminateRetiresChunksAndCanReinitialize) {
++	int handle = -1;
++	ASSERT_EQ(Open(true, &handle), 0);
++	const auto terminate = Find<int(KYTY_SYSV_ABI*)()>("MPe0EeBGM-E");
++	const auto open = Find<int(KYTY_SYSV_ABI*)(int*, const void*)>("M1Gma1ocrGE");
++	const auto get_locus =
++	    Find<int(KYTY_SYSV_ABI*)(int, const uint16_t*, uint32_t, int8_t*)>("uWIYLFkkwqk");
++	ASSERT_EQ(terminate(), 0);
++	const uint16_t chunk = 0;
++	int8_t locus = -1;
++	EXPECT_EQ(get_locus(handle, &chunk, 1, &locus), Libs::PlayGo::PLAYGO_ERROR_BAD_HANDLE);
++	EXPECT_EQ(locus, -1);
++	EXPECT_EQ(open(&handle, nullptr), Libs::PlayGo::PLAYGO_ERROR_NOT_STARTED);
++	EXPECT_EQ(terminate(), 0);
++	EXPECT_EQ(Open(true, &handle), 0);
++	EXPECT_EQ(terminate(), 0);
++}
++
+ } // namespace
+ 
+ int main(int argc, char** argv) {
+diff --git a/tests/SaveDataDialogTests.cpp b/tests/SaveDataDialogTests.cpp
+index 77c8f55..e3c8e72 100644
+--- a/tests/SaveDataDialogTests.cpp
++++ b/tests/SaveDataDialogTests.cpp
+@@ -150,7 +150,9 @@ int main(int argc, char** argv) {
+ 	    Save::SaveDataDialogInitialize() != 0) {
+ 		return 2;
+ 	}
+-	bool passed = CheckLatestStatus("initialized");
++	bool passed = CheckStatus(Libs::Dialog::CommonDialog::CommonDialogInitialize(),
++	                          static_cast<int>(0x80B80002u), "repeat common dialog init");
++	passed = CheckLatestStatus("initialized") && passed;
+ 	if (Save::SaveDataDialogOpen(&param) != 0) {
+ 		return 2;
+ 	}

@@ -1,7 +1,7 @@
 //! CPU backing for the fixed resource arena initialized at retail ELF 08AAF360.
 
 use crate::PAGE_BYTES;
-use crate::startup_core_win32::{GetModuleHandleA, GetProcAddress};
+use crate::startup_core_win32::provider_export;
 use std::ffi::c_void;
 use std::sync::Mutex;
 
@@ -30,12 +30,8 @@ fn layout_valid(bytes: usize, excluded_bytes: usize) -> bool {
 }
 
 pub(crate) fn host_backend() -> Option<FixedHostArena> {
-    let libc = unsafe { GetModuleHandleA(c"libc.prx".as_ptr()) };
-    if libc.is_null() {
-        return None;
-    }
-    let entry =
-        unsafe { GetProcAddress(libc, c"skylinevice_fixed_host_arena_nid_no_patch".as_ptr()) };
+    // AnyPS5 libc.prx export, or the KytyPS5 bridge's guest-memory claim.
+    let entry = provider_export(c"libc.prx", c"skylinevice_fixed_host_arena_nid_no_patch");
     if entry.is_null() {
         return None;
     }

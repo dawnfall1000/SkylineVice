@@ -105,6 +105,7 @@ static RANGE_LEN: [AtomicUsize; MAX_RANGES] = [const { AtomicUsize::new(0) }; MA
 static RANGE_SITE: [AtomicUsize; MAX_RANGES] = [const { AtomicUsize::new(0) }; MAX_RANGES];
 static RANGE_KIND: [AtomicU64; MAX_RANGES] = [const { AtomicU64::new(0) }; MAX_RANGES];
 static IMAGE: AtomicUsize = AtomicUsize::new(0);
+static IMAGE_LEN: AtomicUsize = AtomicUsize::new(0);
 
 // Fixed-size touch log written from the handler (no allocation, no locks).
 static TOUCH_NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -201,9 +202,13 @@ extern "C" fn install() {
     if !general && tsv.is_none() {
         return;
     }
-    // SAFETY: GetModuleHandleW(null) is the title executable.
-    let image = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
+    // The title image: the converted PE under AnyPS5, Kyty's mapping under KytyPS5.
+    let Some((image, image_end)) = sv_core::startup_core_win32::title_image() else {
+        eprintln!("SkylineVice null sink: title image unavailable; not armed");
+        return;
+    };
     IMAGE.store(image, Ordering::Relaxed);
+    IMAGE_LEN.store(image_end - image, Ordering::Relaxed);
     let mut armed = Vec::new();
     if let Some(path) = tsv {
         match std::fs::read_to_string(&path) {
@@ -232,8 +237,7 @@ extern "C" fn install() {
 const ALLOC_GRANULARITY: usize = 0x10000;
 
 fn seed(image: usize, rows: &[SeedRow]) -> Vec<String> {
-    // SAFETY: `image` is the mapped title PE.
-    let image_len = unsafe { size_of_image(image) };
+    let image_len = IMAGE_LEN.load(Ordering::Relaxed);
     let mut armed = Vec::new();
     for &SeedRow { cell, size, align } in rows {
         if align > ALLOC_GRANULARITY {
@@ -424,15 +428,6 @@ fn report() {
     }
 }
 
-/// `SizeOfImage` from the PE optional header.
-unsafe fn size_of_image(image: usize) -> usize {
-    // SAFETY: `image` is a mapped PE module.
-    unsafe {
-        let nt = image + (((image + 0x3c) as *const u32).read_unaligned() as usize);
-        ((nt + 0x50) as *const u32).read_unaligned() as usize
-    }
-}
-
 #[repr(C)]
 struct ExceptionRecord {
     code: u32,
@@ -456,7 +451,6 @@ const PAGE_GUARD: u32 = 0x100;
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn GetModuleHandleW(name: *const u16) -> *mut core::ffi::c_void;
     fn VirtualAlloc(address: *mut core::ffi::c_void, size: usize, kind: u32, protect: u32) -> *mut core::ffi::c_void;
     fn VirtualProtect(address: *mut core::ffi::c_void, size: usize, protect: u32, old: *mut u32) -> i32;
     fn AddVectoredExceptionHandler(first: u32, handler: unsafe extern "system" fn(*mut ExceptionPointers) -> i32) -> *mut core::ffi::c_void;
