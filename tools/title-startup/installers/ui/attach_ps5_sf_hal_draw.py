@@ -33,6 +33,15 @@ owner retains, mesh-cache LRU move) runs stock.
         first index). Resumes the CPU continuation 01A21290.
   op 6  01A22245  batch type 2 (SubmitRetailScaleformInstancedIndexedBatch):
         not served, the focused stop after the bridge log.
+
+BeginDisplay default render target (export skylinevice_sf_default_target,
+ui/startup_sf_default_target.rs):
+  0050E3BE..0050E3CE  `mov rax,[HAL+9BA0]; test rax,rax; jz 0050E49B`. A live
+        context reloads RAX and resumes 0050E3CE (stock). With a null context the
+        native owner supplies the selected regular pass's colour / depth engine
+        view records (the records stock reads from [ctx+124D0] / [ctx+12510]) in
+        RSI / RDX and resumes 0050E3EA (stock 0050E700 builds the RenderTarget,
+        0050C0F0 pushes it); status 0 takes the stock skip 0050E49B; 2 traps.
 """
 
 from pathlib import Path as _SV_Path
@@ -50,7 +59,8 @@ from installers.symbols import sym
 from installers.sched.attach_ps5_row188_189 import _Thunk, _pe
 
 EXPORT = b"skylinevice_sf_hal_draw"
-EXPORTS = (EXPORT,)
+DEFAULT_TARGET_EXPORT = b"skylinevice_sf_default_target"
+EXPORTS = (EXPORT, DEFAULT_TARGET_EXPORT)
 OP_CONST, OP_DECL, OP_TEX, OP_COLOUR, OP_STREAMS, OP_SUBMIT, OP_INSTANCED = range(7)
 
 # (ELF VA, original bytes, native resume ELF VA)
@@ -63,6 +73,7 @@ COLOUR_SITE = (sym("SfHalDrawColourStore"), "66398828220100", sym("SfHalDrawColo
 STREAM_SITE = (sym("SfHalDrawStreamBind"), "498b8c24a09b0000", sym("SfHalDrawStreamResume"))
 SUBMIT_SITE = (sym("SfHalDrawSubmitContextLoad"), "4d8bb424a09b0000", sym("ScaleformPostDrawCpuContinuation"))
 INSTANCED_SITE = (sym("SfHalDrawInstancedSubmit"), "8b4b484c89e74989d0", None)
+DEFAULT_TARGET_SITE = (sym("SfHalDefaultTargetContextLoad"), "488b83a09b00004885c00f84cd000000", sym("SfHalDefaultTargetBuild"))
 
 # Original bytes the cuts depend on (ELF VA, bytes).
 ANCHORS = (
@@ -77,6 +88,9 @@ ANCHORS = (
     (sym("SfHalDrawSubmitContextLoad") + 8, "31c94c89f7"),                # xor ecx; mov rdi,r14 (then PUBLISH_TAPS[0])
     (sym("ScaleformPostDrawCpuContinuation"), "498b0424"),                # 01A21290: CPU continuation
     (sym("SfHalDrawInstancedSubmit") + 9, "4531c9e82a5f2d07"),            # xor r9d; call 08CF8180
+    (sym("SfHalDefaultTargetStackCheck"), "4883bbb0010000000f85bf000000488bb0d0240100488b9010250100"),
+    (sym("SfHalDefaultTargetBuild"), "4889dfe80e030000"),                  # 0050E3EA: mov rdi,rbx; call 0050E700
+    (sym("SfHalDefaultTargetSkip"), "4889dfe80dfbffff"),                   # 0050E49B: mov rdi,rbx; call 0050DFB0
 )
 
 _SPILL = "4c8b9c2400020000"   # mov r11,[rsp+0x200]: the GPR spill (r11,r10,r9,r8,rdi,rsi,rdx,rcx,rax)
@@ -178,7 +192,35 @@ def build_instanced(base, iat):
     return t
 
 
-SITES = (CONST_SITE, DECL_SITE, TEX_SITE, BLEND_LOAD, COLOUR_SITE, STREAM_SITE, SUBMIT_SITE, INSTANCED_SITE)
+def build_default_target(base, iat):
+    va, original, resume = DEFAULT_TARGET_SITE
+    t = _Thunk(base, _pe(va), original, {"target": iat})
+    t.emit("4883bba09b000000")                          # cmp qword [rbx+9BA0],0
+    t.rel("0f85", "stock")
+    t.emit(_SPILL)
+    t.emit("498d4b28")                                  # lea rcx,[r11+28]: out -> saved rsi, rdx
+    t.emit("4889ea")                                    # mov rdx,rbp
+    t.emit("4889de")                                    # mov rsi,rbx
+    t.image()
+    t.call("target")
+    t.emit("83f801")
+    t.rel("0f84", "records")
+    t.emit("85c0")
+    t.rel("0f85", "reject")
+    t.restore()
+    t.rel("e9", _pe(sym("SfHalDefaultTargetSkip")))     # stock skip 0050E49B
+    t.at("records")
+    t.restore()                                         # RSI / RDX = colour / depth records
+    t.resume(resume)                                    # 0050E3EA -> stock 0050E700
+    t.at("stock")
+    t.restore()
+    t.emit(original[:14])                               # mov rax,[rbx+9BA0] (non-null)
+    t.rel("e9", _pe(sym("SfHalDefaultTargetStackCheck")))
+    return t
+
+
+SITES = (CONST_SITE, DECL_SITE, TEX_SITE, BLEND_LOAD, COLOUR_SITE, STREAM_SITE, SUBMIT_SITE, INSTANCED_SITE,
+         DEFAULT_TARGET_SITE)
 
 # The indexed submit has one owner (this installer). With a live console
 # context the stock route continues from 01A21271 into these two typed taps of
@@ -228,11 +270,12 @@ def install_sf_hal_draw(scene_code, scene_code_rva, export_iat_rva, app_retarget
         (build_const, CONST_SITE), (build_decl, DECL_SITE), (build_tex, TEX_SITE),
         (build_blend_load, BLEND_LOAD), (build_colour, COLOUR_SITE),
         (build_streams, STREAM_SITE), (build_submit, SUBMIT_SITE),
-        (build_instanced, INSTANCED_SITE),
+        (build_instanced, INSTANCED_SITE), (build_default_target, DEFAULT_TARGET_SITE),
     )
     patches = []
     for build, (va, raw, _) in builds:
-        t = build(scene_code_rva + len(scene_code), iat)
+        t = build(scene_code_rva + len(scene_code),
+                  export_iat_rva(DEFAULT_TARGET_EXPORT) if build is build_default_target else iat)
         scene_code.extend(t.finish())
         patches.append((t.site, raw, t.base, b"\xe9"))
     for patch in patches:

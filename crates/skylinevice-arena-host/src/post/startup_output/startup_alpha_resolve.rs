@@ -184,7 +184,7 @@ unsafe fn scene_depth_format(image: *const u8, slot: usize, root: usize) -> Resu
     let publication = unsafe { read::<usize>(image, root) };
     let attachments = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
     if let Some(owner) = &attachments[slot] {
-        let expected = std::ptr::from_ref(owner.target.binding().view).addr();
+        let expected = owner.target.binding().title;
         ensure!(publication == expected, "scene attachment {root:#x} publication changed");
         return Ok(Some(owner.fields[7]));
     }

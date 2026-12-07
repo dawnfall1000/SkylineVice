@@ -42,6 +42,19 @@ struct RegularTargetBacking {
 enum RegularBacking {
     Owned(OwnedAttachment),
     Scene(Arc<SceneAttachment>),
+    /// r78: the stock regular-callback factory `0386A690` (05307B86 / 05307ECE)
+    /// ran and the title holds its engine view record. The image and view are
+    /// the texfamily owner's (01BC7E10 + 01BC71C0 / 01BCA250); `keep` holds
+    /// that native image alive while recordings lease this target.
+    Record(RecordAttachment),
+}
+
+struct RecordAttachment {
+    record: usize,
+    image: vk::Image,
+    view: vk::ImageView,
+    spec: AttachmentSpec,
+    _keep: Arc<dyn Send + Sync>,
 }
 
 impl RegularTarget {
@@ -54,10 +67,38 @@ impl RegularTarget {
         }))
     }
 
+    /// Adopt the engine view record the stock factory produced. `spec` is the
+    /// native image's attachment contract (checked by the caller against the
+    /// stock description); `keep` owns the native image.
+    pub fn from_engine_record(
+        record: usize,
+        image: vk::Image,
+        view: vk::ImageView,
+        spec: AttachmentSpec,
+        keep: Arc<dyn Send + Sync>,
+    ) -> Self {
+        Self(Arc::new(RegularTargetBacking {
+            attachment: RegularBacking::Record(RecordAttachment { record, image, view, spec, _keep: keep }),
+            submitted: Mutex::new(None),
+        }))
+    }
+
+    /// True when the title's identity is a stock engine view record (adopted from
+    /// `0386A690`), whose retain count and destruction stay with the stock owners.
+    pub fn is_engine_record(&self) -> bool {
+        matches!(self.0.attachment, RegularBacking::Record(_))
+    }
+
+    /// Identity the title holds for this target (engine record or native token).
+    pub fn title_identity(&self) -> usize {
+        self.binding().title
+    }
+
     pub fn binding(&self) -> AttachmentBinding<'_> {
         match &self.0.attachment {
             RegularBacking::Owned(attachment) => attachment.spec.binding(&attachment.image, &attachment.view),
             RegularBacking::Scene(scene) => scene.binding(),
+            RegularBacking::Record(r) => r.spec.binding_titled(&r.image, &r.view, r.record),
         }
     }
 
@@ -72,6 +113,7 @@ impl RegularTarget {
             // (producer 04238DFD, format 0x1C usage 0x28 = COLOR_ATTACHMENT | SAMPLED) and the
             // composition 02F5F0C0 samples it exactly like the handoff color.
             RegularBacking::Scene(scene) => (scene.image_usage(), scene.binding().range.aspect_mask),
+            RegularBacking::Record(r) => (r.spec.usage, r.spec.range.aspect_mask),
         };
         ensure!(
             usage.contains(vk::ImageUsageFlags::SAMPLED) && aspect == vk::ImageAspectFlags::COLOR,
@@ -110,34 +152,19 @@ impl RegularTarget {
     }
 }
 
-/// Prepare the image at one selected factory cut. Supply the live guard bytes
-/// and logical description for that cut. The intervening keyed branch may run
-/// between color and depth calls, so read the depth guard at its own site.
-///
-/// The caller performs the original CPU allocation and exchange for a selected
-/// path, including a null target if allocation failed and a null publication if
-/// the owner allocation failed. A descriptor mismatch is an adapter error.
-/// The adapter must translate title consumers of the native target identity.
-/// The stock owner destructor at 0x039CED00 forwards owner+8 to a retain-count
-/// operation at 0x039CED50, which expects the original title view layout.
-///
-/// # Safety
-/// The Vulkan 1.1+ device must belong to this instance and physical device and
-/// outlive all returned leases. The caller synchronizes host access and retains
-/// the last lease until every recording and GPU use of the image has retired.
-pub unsafe fn prepare_regular_target(
-    instance: &Instance,
-    physical: vk::PhysicalDevice,
-    device: &Device,
+/// The attachment contract of a regular-callback factory site, from the stock
+/// 14-byte description and usage the title passes to `0386A690`. `None` when
+/// the caller's branch guard skips the factory.
+pub fn regular_target_spec(
     site: RegularTargetSite,
-    secondary_enable: u8,   // ELF 0x0E7BBAAC, read for color
-    alternate_renderer: u8, // ELF 0x0E384158
+    secondary_enable: u8,
+    alternate_renderer: u8,
     desc: TitleAttachmentDesc,
-) -> Result<RegularTargetPreparation> {
+) -> Result<Option<AttachmentSpec>> {
     if alternate_renderer != 0
         || (matches!(site, RegularTargetSite::Color) && secondary_enable != 0)
     {
-        return Ok(RegularTargetPreparation::Skipped);
+        return Ok(None);
     }
 
     let (title_format, title_usage, options, format, usage, aspect, clear) = match site {
@@ -191,6 +218,71 @@ pub unsafe fn prepare_regular_target(
             .layer_count(1),
         clear: desc.clear,
     };
+    Ok(Some(spec))
+}
+
+/// r78: adopt the engine view record the stock factory `0386A690` returned at
+/// 05307B86 / 05307ECE. The texfamily owners (01BC7E10 backing, 01BC71C0 colour /
+/// 01BCA250 depth view) created the native image; this checks that image against
+/// the site's contract and keys the regular target by the record. `keep` must own
+/// the image and `view` for at least the target's lifetime.
+#[allow(clippy::too_many_arguments)]
+pub fn adopt_regular_target_record(
+    site: RegularTargetSite,
+    secondary_enable: u8,
+    alternate_renderer: u8,
+    desc: TitleAttachmentDesc,
+    record: usize,
+    image: vk::Image,
+    view: vk::ImageView,
+    native: (vk::Format, vk::Extent3D, u32, u32, vk::ImageUsageFlags),
+    keep: Arc<dyn Send + Sync>,
+) -> Result<RegularTargetPreparation> {
+    let Some(spec) = regular_target_spec(site, secondary_enable, alternate_renderer, desc)? else {
+        return Ok(RegularTargetPreparation::Skipped);
+    };
+    ensure!(record != 0 && image != vk::Image::null() && view != vk::ImageView::null(), "regular {site:?} record {record:#x} has no native image");
+    let (format, extent, mips, layers, usage) = native;
+    ensure!(
+        format == spec.format
+            && extent.width == spec.extent.width
+            && extent.height == spec.extent.height
+            && extent.depth == 1
+            && mips == 1
+            && layers == 1
+            && usage.contains(spec.usage),
+        "regular {site:?} record {record:#x}: native image {format:?} {extent:?} mips {mips} layers {layers} usage {usage:?} does not serve {:?} {:?} usage {:?}", spec.format, spec.extent, spec.usage
+    );
+    Ok(RegularTargetPreparation::Prepared(RegularTarget::from_engine_record(record, image, view, spec, keep)))
+}
+
+/// Prepare the image at one selected factory cut. Supply the live guard bytes
+/// and logical description for that cut. The intervening keyed branch may run
+/// between color and depth calls, so read the depth guard at its own site.
+///
+/// The caller performs the original CPU allocation and exchange for a selected
+/// path, including a null target if allocation failed and a null publication if
+/// the owner allocation failed. A descriptor mismatch is an adapter error.
+/// The adapter must translate title consumers of the native target identity.
+/// The stock owner destructor at 0x039CED00 forwards owner+8 to a retain-count
+/// operation at 0x039CED50, which expects the original title view layout.
+///
+/// # Safety
+/// The Vulkan 1.1+ device must belong to this instance and physical device and
+/// outlive all returned leases. The caller synchronizes host access and retains
+/// the last lease until every recording and GPU use of the image has retired.
+pub unsafe fn prepare_regular_target(
+    instance: &Instance,
+    physical: vk::PhysicalDevice,
+    device: &Device,
+    site: RegularTargetSite,
+    secondary_enable: u8,   // ELF 0x0E7BBAAC, read for color
+    alternate_renderer: u8, // ELF 0x0E384158
+    desc: TitleAttachmentDesc,
+) -> Result<RegularTargetPreparation> {
+    let Some(spec) = regular_target_spec(site, secondary_enable, alternate_renderer, desc)? else {
+        return Ok(RegularTargetPreparation::Skipped);
+    };
     Ok(
         match unsafe { OwnedAttachment::create(instance, physical, device, spec) } {
             Ok(attachment) => {
@@ -202,4 +294,79 @@ pub unsafe fn prepare_regular_target(
             Err(error) => RegularTargetPreparation::AllocationFailed(error),
         },
     )
+}
+
+
+#[cfg(test)]
+mod r78_record_tests {
+    use super::*;
+    use ash::vk::Handle;
+
+    fn desc(site: RegularTargetSite) -> TitleAttachmentDesc {
+        let color = matches!(site, RegularTargetSite::Color);
+        TitleAttachmentDesc {
+            extent: vk::Extent2D { width: 1920, height: 1080 },
+            layers: 1,
+            kind: 1,
+            format: if color { 0x1c } else { 0x14 },
+            layout_request: 0xff,
+            sample_mode: 0,
+            mip_levels: 1,
+            options: if color { 0 } else { 1 },
+            option_byte: 0,
+            usage_flags: if color { 0x28 } else { 0x48 },
+            clear: if color { StartupClear::Color([0.0; 4]) } else { StartupClear::Depth(0.0) },
+        }
+    }
+
+    fn native(format: vk::Format, usage: vk::ImageUsageFlags) -> (vk::Format, vk::Extent3D, u32, u32, vk::ImageUsageFlags) {
+        (format, vk::Extent3D { width: 1920, height: 1080, depth: 1 }, 1, 1, usage)
+    }
+
+    fn adopt(site: RegularTargetSite, record: usize, shape: (vk::Format, vk::Extent3D, u32, u32, vk::ImageUsageFlags)) -> Result<RegularTargetPreparation> {
+        adopt_regular_target_record(site, 0, 0, desc(site), record, vk::Image::from_raw(0x11), vk::ImageView::from_raw(0x22), shape, Arc::new(()))
+    }
+
+    // texfamily images carry SAMPLED | TRANSFER_* | STORAGE | attachment usage.
+    const COLOR_USAGE: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(0x1f);
+    const DEPTH_USAGE: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(0x27);
+
+    #[test]
+    fn engine_record_is_the_title_identity() {
+        let RegularTargetPreparation::Prepared(target) =
+            adopt(RegularTargetSite::Color, 0x10_0000_1000, native(vk::Format::R8G8B8A8_UNORM, COLOR_USAGE)).unwrap()
+        else {
+            panic!("colour record not adopted")
+        };
+        let binding = target.binding();
+        assert!(target.is_engine_record());
+        assert_eq!((binding.title, target.title_identity()), (0x10_0000_1000, 0x10_0000_1000));
+        assert_eq!((binding.image.as_raw(), binding.view.as_raw()), (0x11, 0x22));
+        assert_eq!((binding.format, binding.samples), (vk::Format::R8G8B8A8_UNORM, vk::SampleCountFlags::TYPE_1));
+        assert_eq!(binding.range.aspect_mask, vk::ImageAspectFlags::COLOR);
+        assert!(matches!(
+            adopt(RegularTargetSite::Depth, 0x10_0000_2000, native(vk::Format::D32_SFLOAT, DEPTH_USAGE)).unwrap(),
+            RegularTargetPreparation::Prepared(t) if t.binding().title == 0x10_0000_2000
+                && t.binding().range.aspect_mask == vk::ImageAspectFlags::DEPTH
+        ));
+    }
+
+    #[test]
+    fn record_over_a_foreign_image_is_refused() {
+        let color = RegularTargetSite::Color;
+        assert!(adopt(color, 0, native(vk::Format::R8G8B8A8_UNORM, COLOR_USAGE)).is_err());
+        assert!(adopt(color, 0x1000, native(vk::Format::B8G8R8A8_UNORM, COLOR_USAGE)).is_err());
+        assert!(adopt(color, 0x1000, native(vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::COLOR_ATTACHMENT)).is_err());
+        let mut wrong = native(vk::Format::R8G8B8A8_UNORM, COLOR_USAGE);
+        wrong.1.width = 3840;
+        assert!(adopt(color, 0x1000, wrong).is_err());
+        assert!(adopt(RegularTargetSite::Depth, 0x1000, native(vk::Format::R8G8B8A8_UNORM, COLOR_USAGE)).is_err());
+    }
+
+    #[test]
+    fn branch_guard_still_skips() {
+        let r = adopt_regular_target_record(RegularTargetSite::Color, 1, 0, desc(RegularTargetSite::Color), 0x1000,
+            vk::Image::from_raw(1), vk::ImageView::from_raw(1), native(vk::Format::R8G8B8A8_UNORM, COLOR_USAGE), Arc::new(()));
+        assert!(matches!(r.unwrap(), RegularTargetPreparation::Skipped));
+    }
 }

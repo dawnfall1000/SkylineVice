@@ -39,6 +39,11 @@ pub struct AttachmentSpec {
 pub struct AttachmentBinding<'a> {
     pub image: &'a vk::Image,
     pub view: &'a vk::ImageView,
+    /// r78: the identity the title holds for this attachment. For natively
+    /// published views it is the address of `view` (the token handed to the
+    /// title); for attachments over a stock engine view record (the regular
+    /// callback targets, `0386A690` with texfamily backings) it is that record.
+    pub title: usize,
     pub extent: vk::Extent2D,
     pub format: vk::Format,
     pub samples: vk::SampleCountFlags,
@@ -239,6 +244,16 @@ impl AttachmentSpec {
 }
 
 impl AttachmentSpec {
+    /// A binding whose title identity is an engine view record (not the view address).
+    pub fn binding_titled<'a>(
+        self,
+        image: &'a vk::Image,
+        view: &'a vk::ImageView,
+        title: usize,
+    ) -> AttachmentBinding<'a> {
+        AttachmentBinding { title, ..self.binding(image, view) }
+    }
+
     pub fn binding<'a>(
         self,
         image: &'a vk::Image,
@@ -247,6 +262,7 @@ impl AttachmentSpec {
         AttachmentBinding {
             image,
             view,
+            title: std::ptr::from_ref(view).addr(),
             extent: self.extent,
             format: self.format,
             samples: self.samples,

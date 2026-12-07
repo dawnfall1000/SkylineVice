@@ -551,7 +551,7 @@ pub(super) unsafe fn begin_wrapped_movie(image: *const u8, p: [usize; 4]) -> Res
                 pass.validate_rebind(&frame.commands, target, 0)?;
                 let (lease, access) = pass.color.as_mut().context("missing movie color lease")?;
                 let color = lease.binding();
-                ensure!(std::ptr::from_ref(color.view).addr() == target
+                ensure!(color.title == target
                     && access.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
                     "wrapped movie target is not the selected native UI attachment");
                 if clear {
@@ -843,7 +843,7 @@ unsafe fn record_fade(image: *const u8, tls: *const u8) -> Result<u32> {
             let (target, access) = pass.color.as_mut().context("missing fade color")?;
             let binding = target.binding();
             ensure!(
-                std::ptr::from_ref(binding.view).addr() == bound.color
+                binding.title == bound.color
                     && binding.format == vk::Format::R8G8B8A8_UNORM
                     && binding.samples == vk::SampleCountFlags::TYPE_1,
                 "fade bound color is not the selected RGBA8 target"

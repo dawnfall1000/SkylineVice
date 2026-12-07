@@ -61,6 +61,9 @@ mod surface_fill;
 // r78: console half of 01A1FFA0 with a null context (attach_ps5_sf_hal_draw.py).
 #[path = "startup_sf_hal_draw.rs"]
 mod sf_hal_draw;
+// r78: BeginDisplay default render target from the regular selection's engine records.
+#[path = "startup_sf_default_target.rs"]
+pub(crate) mod sf_default_target;
 #[allow(unused_imports, reason = "the nonempty ordered draw owner reads the material identity")]
 pub(crate) use child_material::{SfChildMaterial, ordered_draw_material};
 // Registration entry points for the owner of the menu providers
@@ -456,9 +459,9 @@ pub(crate) fn ordered_ui_target(image: usize, child_rbp: usize) -> Result<Ordere
             "ordered UI color is no longer an attachment"
         );
         let color = color.binding();
-        let title_color = NonZeroUsize::new(std::ptr::from_ref(color.view).addr()).unwrap();
+        let title_color = NonZeroUsize::new(color.title).unwrap();
         let title_depth = pass.depth.as_ref().map(|(target, _)| {
-            NonZeroUsize::new(std::ptr::from_ref(target.binding().view).addr()).unwrap()
+            NonZeroUsize::new(target.binding().title).unwrap()
         });
         pass.validate_rebind(
             &frame.commands,

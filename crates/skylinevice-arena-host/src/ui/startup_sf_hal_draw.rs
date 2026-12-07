@@ -44,6 +44,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use std::num::NonZeroUsize;
 use anyhow::{Context, Result, bail, ensure};
 use ash::vk;
 
@@ -312,6 +313,15 @@ unsafe fn op_submit(image: usize, hal: usize, regs: *const usize, rbp: usize, rb
         let slots = draws::pass_slots(material.pass)?;
         let target = ordered_ui_target(image, parent)?;
         ensure!(target.renderer().get() == hal, "Scaleform draw on a foreign ordered renderer");
+        // r78: the HAL draws into the top of its surface stack; only the BeginDisplay
+        // default target over the selected records is served by the ordered UI pass.
+        unsafe {
+            super::sf_default_target::require_default_target_top(
+                hal,
+                target.title_color().get(),
+                target.title_depth().map(NonZeroUsize::get),
+            )
+        }?;
 
         // Native state outside the guest scope: targets and the recording.
         let (color_format, extent, context_mask, scissor) = WORKER_CONTEXT.with_borrow(|context| -> Result<_> {

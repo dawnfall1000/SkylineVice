@@ -304,7 +304,7 @@ unsafe fn depth_format(image: *const u8) -> Result<u8> {
     // Same scene reconstruction-depth publication consumed by alphaResolve.
     if let Some(owner) = &owners[5] {
         ensure!(
-            publication.addr() == std::ptr::from_ref(owner.target.binding().view).addr(),
+            publication.addr() == owner.target.binding().title,
             "G-buffer fill depth publication changed"
         );
         return Ok(owner.fields[7]);

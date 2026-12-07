@@ -111,7 +111,7 @@ impl FinishTarget<'_> {
                         && sample.image == *binding.image
                         && sample.view == *binding.view
                         && sample.extent == binding.extent
-                        && sample.title_view == std::ptr::from_ref(binding.view).addr()
+                        && sample.title_view == binding.title
                         && sample.access.layout == state.layout
                         && sample.access.stage == state.stage
                         && sample.access.access == state.access

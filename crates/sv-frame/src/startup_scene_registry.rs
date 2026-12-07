@@ -402,8 +402,8 @@ pub struct SceneColorPublication {
 impl PublishedSceneColor {
     pub fn publication(&self) -> SceneColorPublication {
         SceneColorPublication {
-            attachment: std::ptr::from_ref(self.targets.color().view).addr(),
-            companion: std::ptr::from_ref(self.targets.companion().view).addr(),
+            attachment: self.targets.color().title,
+            companion: self.targets.companion().title,
         }
     }
 }

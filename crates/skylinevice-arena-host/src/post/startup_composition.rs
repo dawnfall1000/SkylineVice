@@ -650,7 +650,7 @@ impl CompositionPipeline {
         let binding = source.sampled_color_binding()?;
         ensure!(
             sample.frame() == frame.key()
-                && sample.title_view == std::ptr::from_ref(binding.view).addr()
+                && sample.title_view == binding.title
                 && sample.image == *binding.image
                 && sample.view == *binding.view
                 && sample.image != primary.image

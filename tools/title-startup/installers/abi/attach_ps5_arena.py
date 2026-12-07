@@ -721,6 +721,7 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         + bink_frames.EXPORTS  # r77 stock codec completion and native movie passes; append only
         + (SF_HAL_INIT_EXPORT,)  # r78 Scaleform HAL init + ring frontier log; append only
         + SF_HAL_DRAW_EXPORTS  # r78 Scaleform prepared-batch draw (null console context); append only
+        + (b"skylinevice_adopt_regular_target",)  # r78 stock 0386A690 records adopted as regular targets; append only
     )
     if observe_map_stream:
         names = tuple(name for name in names if name != b"skylinevice_prepare_startup_map_warmup")
@@ -2304,13 +2305,20 @@ def attach(data, *, observe_txd_descriptors=False, observe_map_stream=False,
         replace_instructions(start, end, digest, b"\x0f\x0b")
 
     # Keep both original conditional arms and CPU owner allocation/exchange.
+    # r78 (Option 1): the stock zero-key factory 0386A690 runs with the title's own
+    # arguments (texfamily owns its backing and view), then the native regular
+    # target adopts the engine record it returned. RBX is zero at both sites
+    # (05307B71 / 05307EB9 `xor ebx, ebx`) and carries the description pointer
+    # across the factory (callee-saved) before being restored to zero.
     for site, original in ((pe_sym("CreateRetailRegularCallbackColorTarget"), "e8052b56fe"), (pe_sym("CreateRetailRegularCallbackDepthTarget"), "e8bd2756fe")):
         thunk = scene_code_rva + len(scene_code)
-        code = bytearray(b"\xbf" + struct.pack("<I", site))
-        code.extend(bytes.fromhex("4889d68b1424"))
-        emit_rip(thunk, b"\x4c\x8d\x05", 0)
-        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_prepare_regular_target"))
-        code.extend(bytes.fromhex("4883f8ff75020f0b"))
+        code = bytearray(bytes.fromhex("4889d3"))  # mov rbx, rdx (description)
+        emit_rip(thunk, b"\xe8", pe_sym("PrimKeyedtargetTexture"))  # stock 0386A690
+        code.extend(b"\xbf" + struct.pack("<I", site))  # mov edi, site
+        code.extend(bytes.fromhex("4889c64889da"))  # mov rsi, rax; mov rdx, rbx
+        emit_rip(thunk, b"\x48\x8d\x0d", 0)  # lea rcx, [image]
+        emit_rip(thunk, b"\xff\x15", va + iat + 8 * names.index(b"skylinevice_adopt_regular_target"))
+        code.extend(bytes.fromhex("4883f8ff75020f0b31db"))  # trap on refusal; xor ebx, ebx
         jump(thunk, site + 5)
         scene_code.extend(code)
         app_retarget(site, original, thunk, b"\xe9")

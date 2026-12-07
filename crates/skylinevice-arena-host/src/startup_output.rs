@@ -32,7 +32,7 @@ use crate::startup_post_default_roots::{PostDefaultRoot, PostDefaultRoots};
 use crate::startup_regular_pass::{RegularColorClear, RegularPassSelection, SelectedRegularTarget};
 use crate::startup_scene_mips::{SceneMipChain, SceneMipShape};
 use crate::startup_targets::startup_regular_targets::{
-    RegularTargetPreparation, RegularTargetSite, prepare_regular_target,
+    RegularTargetPreparation, RegularTargetSite, adopt_regular_target_record, prepare_regular_target,
 };
 use crate::startup_targets::{
     AuxiliaryTargets, PackedSceneTarget, PrimaryOutputTarget, SceneAttachment, SceneColorTarget,
@@ -2775,9 +2775,9 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_target(
             "unexpected scene companion count at {site:#x}"
         );
         let publication = [
-            std::ptr::from_ref(primary.view).addr(),
-            std::ptr::from_ref(companion.view).addr(),
-            sampled.as_ref().map_or(0, |view| std::ptr::from_ref(view.view).addr()),
+            primary.title,
+            companion.title,
+            sampled.as_ref().map_or(0, |view| view.title),
         ];
         eprintln!(
             "SkylineVice scene target {site:#x} {}x{} format {:#x} usage {usage_flags:#x}, image {:?}, primary {:?}, companion {:?}, sampled {:?}",
@@ -3353,7 +3353,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
         let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
         let owner = &mut owners[index];
         if let Some(owner) = owner.as_ref() {
-            let publication = std::ptr::from_ref(owner.target.binding().view).addr();
+            let publication = owner.target.binding().title;
             ensure!(previous == publication && generation == owner.generation && fields == owner.fields,
                 "scene attachment at {site:#x} needs retirement before replacement");
             return Ok(publication);
@@ -3377,7 +3377,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_attachment(
         let binding = target.binding();
         eprintln!("SkylineVice scene attachment {site:#x} {}x{} format {format:#x} usage {usage:#x}, image {:?}, view {:?}",
             extent.width, extent.height, binding.image, binding.view);
-        Ok(std::ptr::from_ref(binding.view).addr())
+        Ok(binding.title)
     })
     .unwrap_or(usize::MAX)
 }
@@ -3395,7 +3395,7 @@ pub unsafe extern "sysv64" fn skylinevice_create_startup_scene_depth_aliases(
         let generation = initial_scene_output_generation()?;
         let mut owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
         let owner = owners[5].as_mut().context("missing reconstruction depth backing")?;
-        ensure!(generation == owner.generation && backing == std::ptr::from_ref(owner.target.binding().view).addr(),
+        ensure!(generation == owner.generation && backing == owner.target.binding().title,
             "scene depth alias backing changed");
         let mut publication = SCENE_DEPTH_ALIASES.lock().ok().context("scene depth alias lock poisoned")?;
         // r33-z1: the published image is shared (Arc) with regular selections; only the
@@ -3572,7 +3572,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_target(
                 let binding = target.binding();
                 eprintln!("SkylineVice regular target {kind:?} {}x{} image {:?}, view {:?}",
                     desc.extent.width, desc.extent.height, binding.image, binding.view);
-                Ok(std::ptr::from_ref(binding.view).addr())
+                Ok(binding.title)
             }
             RegularTargetPreparation::AllocationFailed(error) => {
                 eprintln!("SkylineVice regular target {kind:?} allocation failed: {error:#}");
@@ -3582,6 +3582,86 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_regular_target(
         }
     })
     .unwrap_or(usize::MAX)
+}
+
+/// r78 (Option 1): the regular callback's zero-key factories run stock.
+///
+/// The thunk at 05307B86 / 05307ECE calls the stock `CreateKeyedRenderTargetAndView`
+/// 0386A690 with the title's own arguments. The texfamily owners create the native
+/// backing (01BC7E10) and view (01BC71C0 colour / 01BCA250 depth), so the record is a
+/// real engine view record over a native image (stock-r7: colour class 0A398CF8,
+/// depth 0A398D78, backing 0A398C50). This adopts that record: it checks the native
+/// image against the site's contract and keys `REGULAR_TARGETS` by the record, which
+/// is what the title publishes, selects and releases. The title keeps the record
+/// (RAX is returned unchanged). A null record is the stock failure (0386A9DC); the
+/// title's own null handling follows. A non-native record cannot serve the native
+/// regular pass and traps after this log.
+///
+/// # Safety
+/// Called from the byte-checked factory thunks with the stock description pointer
+/// (the caller's `[rbp-0x70]`) and the title's mapped image base.
+#[unsafe(no_mangle)]
+pub unsafe extern "sysv64" fn skylinevice_adopt_regular_target(
+    site: usize,
+    record: usize,
+    description: *const [u8; 14],
+    image: *const u8,
+) -> usize {
+    let result = (|| -> Result<usize> {
+        let (index, kind, usage) = match site {
+            rva if rva == sv_core::sym!("CreateRetailRegularCallbackColorTarget") + 0x10000 => {
+                (0, RegularTargetSite::Color, 0x28u32)
+            }
+            rva if rva == sv_core::sym!("CreateRetailRegularCallbackDepthTarget") + 0x10000 => {
+                (1, RegularTargetSite::Depth, 0x48u32)
+            }
+            _ => bail!("unrecognized regular renderer attachment site {site:#x}"),
+        };
+        if record == 0 {
+            eprintln!("SkylineVice regular target {kind:?}: stock factory 0386A690 returned null (original failure path)");
+            return Ok(0);
+        }
+        let fields = unsafe { description.read_unaligned() };
+        let desc = TitleAttachmentDesc {
+            extent: scene_extent(&fields),
+            layers: u16::from_le_bytes([fields[4], fields[5]]),
+            kind: fields[6],
+            format: fields[7],
+            layout_request: fields[8],
+            sample_mode: fields[9],
+            mip_levels: fields[10],
+            options: u16::from_le_bytes([fields[11], fields[12]]),
+            option_byte: fields[13],
+            usage_flags: usage,
+            clear: if index == 0 { StartupClear::Color([0.0; 4]) } else { StartupClear::Depth(0.0) },
+        };
+        let secondary = unsafe { image.add(sv_core::sym!("RendererConfiguredSecondaryOutputEnable") + 0x10000).read() };
+        let alternate = unsafe { image.add(sv_core::sym!("RetailTransientRendererMode") + 0x10000).read() };
+        let base = image.addr();
+        let (role, view, native, _range) = crate::startup_prim_texfamily::resolve_view(base, record)
+            .with_context(|| format!("regular {kind:?} record {record:#x} from 0386A690 has no native texfamily view"))?;
+        let want = if index == 0 { crate::startup_prim_texfamily::Role::ColorAttachment } else { crate::startup_prim_texfamily::Role::DepthAttachment };
+        ensure!(role == want, "regular {kind:?} record {record:#x} has native role {role:?}, expected {want:?}");
+        let shape = (native.format, native.extent, native.mips, native.layers, native.usage);
+        let handle = native.image;
+        let keep: Arc<dyn Send + Sync> = native;
+        let mut owners = REGULAR_TARGETS.lock().ok().context("regular attachment lock poisoned")?;
+        ensure!(owners[index].is_none(), "regular target needs retirement before replacement");
+        match adopt_regular_target_record(kind, secondary, alternate, desc, record, handle, view, shape, keep)? {
+            RegularTargetPreparation::Prepared(target) => {
+                owners[index] = Some(target);
+                eprintln!("SkylineVice regular target {kind:?} {}x{} engine record {record:#x}, image {handle:?}, view {view:?}",
+                    desc.extent.width, desc.extent.height);
+                Ok(record)
+            }
+            RegularTargetPreparation::AllocationFailed(error) => Err(error),
+            RegularTargetPreparation::Skipped => bail!("regular target branch guard changed before allocation"),
+        }
+    })();
+    result.unwrap_or_else(|error| {
+        sv_core::startup_guard_log::log_now(&format!("SkylineVice regular target adoption refused: {error:#}"));
+        usize::MAX
+    })
 }
 
 struct StartupOutput {
@@ -5732,8 +5812,8 @@ pub unsafe extern "sysv64" fn skylinevice_record_regular_attachments(
                  targets[1].as_ref().context("missing regular depth")?.clone())
             }
         };
-        ensure!(std::ptr::from_ref(color_target.binding().view).addr() == color
-            && std::ptr::from_ref(depth_target.binding().view).addr() == depth,
+        ensure!(color_target.binding().title == color
+            && depth_target.binding().title == depth,
             "stock regular target choice changed");
         let clear = unsafe { image.add((sv_core::sym!("OutputSkylineviceRecordRegularAttachmentsImageOperand23") + 0x10000)).cast::<[f32; 4]>().read_unaligned() };
         ensure!(clear.map(f32::to_bits) == [0, 0, 0, 1.0_f32.to_bits()],
@@ -5835,7 +5915,7 @@ fn mode1_scene_color_target(image: *const u8, color: usize) -> Result<crate::sta
         "mode-1 regular tail color {color:#x} is not the published scene color BF1A5C0 ({published:#x})");
     let owners = SCENE_ATTACHMENTS.lock().ok().context("scene attachment lock poisoned")?;
     let owner = owners[7].as_ref()
-        .filter(|owner| std::ptr::from_ref(owner.target.binding().view).addr() == color)
+        .filter(|owner| owner.target.binding().title == color)
         .with_context(|| format!("mode-1 scene color {color:#x} has no native owner (producer 04238DFD, scene attachment 7)"))?;
     ensure!(owner.target.image_usage().contains(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::COLOR_ATTACHMENT),
         "mode-1 scene color is not a sampled color attachment");
@@ -5850,7 +5930,7 @@ fn regular_tail_depth_owner(depth: usize) -> Result<Option<crate::startup_regula
     {
         let targets = REGULAR_TARGETS.lock().ok().context("regular attachment lock poisoned")?;
         if let Some(target) = targets[1].as_ref()
-            .filter(|target| std::ptr::from_ref(target.binding().view).addr() == depth)
+            .filter(|target| target.binding().title == depth)
         {
             return Ok(Some(target.clone()));
         }
@@ -5859,7 +5939,7 @@ fn regular_tail_depth_owner(depth: usize) -> Result<Option<crate::startup_regula
     // Index 3 = producer 042384A0 (`[0BF1A5C8]`), 5 = 042385FF (`[0BF1A428]`).
     for index in [3, 5] {
         if let Some(owner) = owners[index].as_ref()
-            .filter(|owner| std::ptr::from_ref(owner.target.binding().view).addr() == depth)
+            .filter(|owner| owner.target.binding().title == depth)
         {
             return Ok(Some(owner.regular_target()));
         }

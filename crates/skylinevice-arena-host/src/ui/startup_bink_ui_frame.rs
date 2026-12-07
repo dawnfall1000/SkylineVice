@@ -695,7 +695,7 @@ unsafe fn draw_quad(image: *const u8, tls: *const u8, gprs: *const u64, vectors:
                 "UI video quad is outside the ordinary pre-restore colour-only UI pass");
             let (output, access) = pass.color.as_mut().context("missing UI colour")?;
             let binding = output.binding();
-            let output_view = std::ptr::from_ref(binding.view).addr();
+            let output_view = binding.title;
             ensure!(target == (output_view, 0), "bound native target {:#x}/{:#x} is not the UI colour {output_view:#x}", target.0, target.1);
             let recipe_format = crate::vk_formats::engine_format_to_vk(recipe_key.title_format, 0)
                 .context("recipe colour format")?.format;

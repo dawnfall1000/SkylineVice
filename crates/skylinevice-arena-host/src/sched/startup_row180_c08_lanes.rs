@@ -45,7 +45,7 @@ pub(crate) fn depth_extent(publication: usize) -> Result<u64> {
         return Ok(0);
     };
     let binding = owner.target.binding();
-    if publication != std::ptr::from_ref(binding.view).addr() || owner.fields[7] != DEPTH_FORMAT {
+    if publication != binding.title || owner.fields[7] != DEPTH_FORMAT {
         return Ok(0);
     }
     // The published view is mip 0 of a single-mip image (`mip_levels == 1`), so the view header's mip is 0.
@@ -145,7 +145,7 @@ mod tests {
         let publication = {
             let mut owners = SCENE_ATTACHMENTS.lock().unwrap();
             let owner = owners[SCENE_DEPTH_INDEX].insert(PublishedSceneAttachment::new(1, fields, target));
-            std::ptr::from_ref(owner.target.binding().view).addr()
+            owner.target.binding().title
         };
 
         let native = unsafe { skylinevice_row180_c08_depth_extent(publication) } as u64;

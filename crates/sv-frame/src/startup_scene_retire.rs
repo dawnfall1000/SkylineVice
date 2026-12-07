@@ -170,7 +170,7 @@ fn retire(cells: Cells, site: u32) -> Result<bool> {
                     cells.read(*DEPTH_ROOT),
                     owner
                         .as_ref()
-                        .map(|o| [std::ptr::from_ref(o.target.binding().view).addr()]),
+                        .map(|o| [o.target.binding().title]),
                 )? {
                     return Ok(false);
                 }
@@ -327,11 +327,11 @@ mod tests {
             });
             let target = &batch.targets()[0];
             let tokens = [
-                ptr::from_ref(target.primary().view).addr(),
-                ptr::from_ref(target.companion().view).addr(),
+                target.primary().title,
+                target.companion().title,
                 target
                     .sampled_companion()
-                    .map_or(0, |v| ptr::from_ref(v.view).addr()),
+                    .map_or(0, |v| v.title),
             ];
             let weak = Arc::downgrade(&batch);
             let lease = Arc::clone(&batch);
@@ -429,7 +429,7 @@ mod tests {
             ));
             publish(
                 &*DEPTH_ROOT,
-                &[ptr::from_ref(owner.target.binding().view).addr()],
+                &[owner.target.binding().title],
             );
             let tokens = owner.target_mut()?.depth_aliases([0; 4])?;
             *SCENE_DEPTH_ALIASES.lock().unwrap() = tokens;

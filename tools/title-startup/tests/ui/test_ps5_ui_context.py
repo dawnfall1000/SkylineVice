@@ -476,6 +476,25 @@ def thunk_fixture():
         assert invoke(1) == (0, 0, base + link)
         word(receiver + 0x258, 0)
 
+        # r78 child begin (0050E138 op 0 / 0050E4AB op 1) on an initialised HAL: a
+        # non-zero +0x258 is its CPU MatrixState and must not refuse; only +9BA0
+        # (the console context) selects the stock replay.
+        for op, (va, original, rejoin, caller) in enumerate(ui.CHILD_BEGIN_SITES):
+            put(code, ui.build_child_begin(code, op, iat).finish())
+            for at in (va + ui.SHIFT + len(bytes.fromhex(original)), rejoin + ui.SHIFT):
+                put(at, rip(at, "e9", exit_))
+            for matrix in (0, 1):
+                word(receiver + 0x258, matrix)
+                assert invoke(1, parent=caller) == (0, 1, 0), (op, matrix)
+                assert [field(f"a{i}") for i in range(4)] == [base, base + receiver, base + rbp, op]
+                assert invoke(2, parent=caller) == (1, 1, 0)
+                assert invoke(1, parent=0) == (1, 0, 0)   # foreign frame: focused trap
+                word(receiver + 0x9BA0, 1)
+                assert invoke(1, parent=caller) == (0, 0, 0)   # live console context: stock replay
+                word(receiver + 0x9BA0, 0)
+            word(receiver + 0x258, 0)
+        print("child begin: +0x258 MatrixState admitted at both sites, +9BA0 replays stock")
+
         for cell in (rcxcell, rdxcell, r13cell):  # the pre-12c sites ran with these registers clear
             word(cell, 0)
         put(code, ui.build_end(code, iat).finish())

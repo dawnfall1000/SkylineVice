@@ -72,21 +72,26 @@ unsafe fn retire_regular_owner(image: *const u8, owner: usize) -> Result<bool> {
         .map_err(|_| anyhow::anyhow!("regular attachment lock poisoned"))?;
     let hit = targets.iter().position(|slot| {
         slot.as_ref()
-            .is_some_and(|target| std::ptr::from_ref(target.binding().view).addr() == token)
+            .is_some_and(|target| target.binding().title == token)
     });
     let Some(index) = hit else {
         return Ok(false);
     };
     let released = targets[index].take();
     drop(targets);
+    let record = released.as_ref().is_some_and(|target| target.is_engine_record());
     // Dropping the registry reference only: recordings and submitted frames that
     // still use the image hold their own clones.
     drop(released);
     eprintln!(
-        "SkylineVice released regular {} target {token:#x} at the transient handoff drain",
-        if index == 0 { "color" } else { "depth" }
+        "SkylineVice released regular {} target {token:#x} at the transient handoff drain{}",
+        if index == 0 { "color" } else { "depth" },
+        if record { " (engine record: stock 039CED00 releases it)" } else { "" }
     );
-    Ok(true)
+    // r78: an engine view record (stock 0386A690 over texfamily backings) keeps its
+    // stock retain count; the stock destructor runs and the texfamily owners serve
+    // its release. Only a native token skips the destructor.
+    Ok(!record)
 }
 
 /// # Safety

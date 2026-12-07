@@ -954,7 +954,7 @@ unsafe fn record_draw(p: Prepared) -> Result<()> {
                 let (color, access) = pass.color.as_mut().context("missing direct Bink color")?;
                 let binding = color.binding();
                 ensure!(
-                    bound == (std::ptr::from_ref(binding.view).addr(), 0)
+                    bound == (binding.title, 0)
                         && binding.samples == vk::SampleCountFlags::TYPE_1
                         && access.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
                     "direct Bink output is not the bound native UI color"

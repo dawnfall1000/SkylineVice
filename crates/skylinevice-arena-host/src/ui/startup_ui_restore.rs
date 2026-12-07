@@ -2137,9 +2137,9 @@ pub unsafe extern "sysv64" fn skylinevice_ordered_ui_restore_draw(
                             pass.color.as_ref().context("missing selected UI colour")?;
                         let color = color.binding();
                         let token =
-                            NonZeroUsize::new(std::ptr::from_ref(color.view).addr()).unwrap();
+                            NonZeroUsize::new(color.title).unwrap();
                         let depth = pass.depth.as_ref().map(|(t, _)| {
-                            NonZeroUsize::new(std::ptr::from_ref(t.binding().view).addr()).unwrap()
+                            NonZeroUsize::new(t.binding().title).unwrap()
                         });
                         let area = vk::Rect2D {
                             offset: vk::Offset2D::default(),

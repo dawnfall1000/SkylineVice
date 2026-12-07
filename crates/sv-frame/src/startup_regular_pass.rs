@@ -215,7 +215,7 @@ impl RegularTargetView<'_> {
         let (target, previous) = pass.color.as_mut().context("missing regular color lease")?;
         let binding = target.sampled_color_binding()?;
         ensure!(
-            std::ptr::from_ref(binding.view).addr() == title_view
+            binding.title == title_view
                 && previous.layout == vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL
                 && previous.stage == COLOR
                 && previous.access.contains(COLOR_WRITE),
@@ -491,7 +491,7 @@ fn resolve_regular(
     ensure!(
         selected.title_view != 0
             && expected == selected.title_view
-            && std::ptr::from_ref(binding.view).addr() == selected.title_view,
+            && binding.title == selected.title_view,
         "selected title view does not identify this regular backing"
     );
     let color = aspect == vk::ImageAspectFlags::COLOR;

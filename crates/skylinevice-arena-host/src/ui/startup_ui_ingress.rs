@@ -528,7 +528,7 @@ pub(crate) fn ordinary_targets(
     );
     let native_color = color_owner.binding();
     ensure!(
-        std::ptr::from_ref(native_color.view).addr() == color.get(),
+        native_color.title == color.get(),
         "UI color backing identity changed"
     );
     let depth_owner = pass.depth.as_ref().map(|(target, _)| target);
@@ -546,7 +546,7 @@ pub(crate) fn ordinary_targets(
                 && binding.extent == native_color.extent
                 && binding.samples == native_color.samples
                 && depth
-                    .is_some_and(|token| std::ptr::from_ref(binding.view).addr() == token.get()),
+                    .is_some_and(|token| binding.title == token.get()),
             "UI depth backing identity or layout changed"
         );
     }

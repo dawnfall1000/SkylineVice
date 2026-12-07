@@ -43,3 +43,16 @@ Project observations (not spec text). Spec pages consulted are listed at the end
 - drawing.md: vkCmdBindIndexBuffer / vkCmdDrawIndexed (for the next draw owner).
 - renderpass.md, fragops.md, framebuffer.md: dynamic rendering load/store, scissor,
   stencil and blend state (for the next draw owner; no code in r78 uses them yet).
+
+## r82b: regular callback targets are texfamily images (engine records)
+
+- The regular colour (R8G8B8A8_UNORM) and depth (D32_SFLOAT) targets are now created by the
+  texfamily backing owner when the stock factory 0386A690 runs; the regular pass binds the
+  texfamily record views. Adoption checks the image usage contains the attachment usage the
+  pass needs: VUID-VkRenderingInfo-colorAttachmentCount-06087 (colour view created with
+  COLOR_ATTACHMENT) and VUID-VkRenderingInfo-pDepthAttachment-06088 (depth view created with
+  DEPTH_STENCIL_ATTACHMENT); views inherit image usage (no VkImageViewUsageCreateInfo).
+- Images are OPTIMAL, single-sample, initialLayout UNDEFINED; first use by the regular pass
+  transitions from UNDEFINED exactly as for the old OwnedAttachment (no barrier code changed).
+- Usage is a superset (SAMPLED | TRANSFER_SRC/DST | STORAGE when the format supports it);
+  STORAGE on R8G8B8A8_UNORM costs nothing for correctness; no compression assumptions are made.

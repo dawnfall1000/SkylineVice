@@ -1085,7 +1085,7 @@ fn make_image_on_device(inst: &Instance, phys: vk::PhysicalDevice, dev: &Device,
     if d.samples != 0 || d.kind > 3 || d.mips == 0 {
         return Ok(None);
     }
-    let depth = is_depth_class(d);
+    let depth = is_depth_class(d) || regular_depth_lane(d);
     let (format, swizzle, route) = if depth {
         match depth_vk(d.fmt) {
             Some(f) => (f, vk::ComponentMapping::default(), AttachmentRoute::Identity),
@@ -3280,6 +3280,71 @@ unsafe fn backing_decline_reason(image: usize, a: &BackingArgs) -> &'static str 
 }
 
 
+// ---------------------------------------------------------------- r78 regular callback targets
+//
+// The regular callback's zero-key factories (05307B86 colour, 05307ECE depth) call
+// `CreateKeyedRenderTargetAndView` 0386A690. Its colour arm (flags | 0x28) calls
+// 01BC7E10 (return 0386A788) + 01BC71C0 (0386A7B9); its depth arm (flags 0x48,
+// `a7 & 0x40`) calls 01BC7E10 (return 0386A863) + BuildDepthTargetView 01BCA250
+// (0386A89A). The depth description is engine format 0x14 with option word 1 and
+// no render-target gate bit (+0x0D = 0), so the desc alone does not classify it as
+// a depth plane; the depth arm's 0x40 usage does (stock probe stock-r7: the view
+// record is the depth class 0A398D78 over backing 0A398C50, 3840x2160). The lane
+// applies that classification to exactly this call (both return words checked).
+thread_local! {
+    static REGULAR_DEPTH_LANE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct RegularDepthLane;
+impl RegularDepthLane {
+    fn enter() -> Self {
+        REGULAR_DEPTH_LANE.with(|c| c.set(true));
+        RegularDepthLane
+    }
+}
+impl Drop for RegularDepthLane {
+    fn drop(&mut self) {
+        REGULAR_DEPTH_LANE.with(|c| c.set(false));
+    }
+}
+
+fn regular_depth_lane(d: &Desc) -> bool {
+    REGULAR_DEPTH_LANE.with(|c| c.get()) && depth_vk(d.fmt).is_some()
+}
+
+static REGULAR_DEPTH_BACKING_RETURN: sv_core::startup_symbols::Address =
+    sv_core::startup_symbols::Address::new(|| sv_core::sym!("KeyedTargetDepthArmBackingReturn"));
+
+/// The depth arm of 0386A690 (taken on `flags & 0x40`, 0386A740), backing call
+/// 0386A85E -> return 0386A863, followed by BuildDepthTargetView at 0386A895.
+/// That arm passes the caller's flags unchanged in R9 (the colour arm ORs 0x28).
+unsafe fn regular_depth_call(image: usize, frame: *mut u64) -> bool {
+    unsafe {
+        arg(frame, F_STACK - 1) as usize == g(image, (*REGULAR_DEPTH_BACKING_RETURN))
+            && arg(frame, F_R9) as u32 & 0x40 != 0
+    }
+}
+
+#[cfg(test)]
+mod r78_regular_depth_lane {
+    use super::*;
+
+    #[test]
+    fn depth_arm_classifies_only_depth_formats_inside_the_lane() {
+        // 05307E9E: w,h, cnt 1, kind 1, fmt 0x14, tile 0xFF, samples 0, mips 1, +0B = 1, +0D = 0.
+        let depth = Desc { w: 1920, h: 1080, cnt: 1, kind: 1, fmt: 0x14, tile: 0xff, samples: 0, mips: 1, f11: 1, f13: 0 };
+        let color = Desc { fmt: 0x1c, f11: 0, ..depth };
+        assert!(!is_depth_class(&depth), "the regular depth desc has no render-target gate bit");
+        assert!(!regular_depth_lane(&depth));
+        {
+            let _lane = RegularDepthLane::enter();
+            assert!(regular_depth_lane(&depth));
+            assert!(!regular_depth_lane(&color));
+        }
+        assert!(!regular_depth_lane(&depth), "lane ends with the backing call");
+    }
+}
+
 // ---------------------------------------------------------------- r78 Scaleform texture targets
 //
 // `MaterializeRetailScaleformTextureBacking` (01A1AFD0) builds every Scaleform texture plane. With
@@ -3389,6 +3454,7 @@ fn run(image: usize, frame: *mut u64, which: u32) -> Result<u32> {
                 if arg(frame, F_STACK - 1) as usize == g(image, (*PLACED_TARGET_RETURN)) {
                     a.storage_borrowed = borrowed_storage_cfg(&a);
                 }
+                let _depth_lane = regular_depth_call(image, frame).then(RegularDepthLane::enter);
                 let (st, p) = create_backing(image, &a)?;
                 if st == DONE {
                     rax(p);
