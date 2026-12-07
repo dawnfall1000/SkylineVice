@@ -67,7 +67,7 @@ const ROW_ACTIVE: u32 = 0x84;
 /// at `000B81C4/CC`); the live index has only been seen through these reads.
 const MAX_ROWS: i32 = 4;
 static UPLOAD_PENDING: std::sync::LazyLock<u32> =
-    std::sync::LazyLock::new(|| (sv_core::sym!("g_RetailC25ConstantUploadPending")) as u32);
+    std::sync::LazyLock::new(|| (sv_core::sym!("WitnessR25WitnessGenG183")) as u32);
 static UPLOAD_ARMED: std::sync::LazyLock<u32> =
     std::sync::LazyLock::new(|| (sv_core::sym!("WitnessR25WitnessGenG184")) as u32);
 static CONSTANTS_CPU: std::sync::LazyLock<u32> =
@@ -123,7 +123,7 @@ fn run<G: Guest, N: Native>(guest: &mut G, native: &mut N) -> Result<Done> {
         let class = if active != 0 { 2 } else { u32::from(pending == 1 && armed == 1) };
         let bit = 1u64 << (bank as u32 * 3 + class);
         if WITNESS_CLASSES.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
-            crate::startup_witness_trace::emit("g3", (sv_core::sym!("CheckC25ActiveEmitterCount") as _), "c25_post_admission",
+            crate::startup_witness_trace::emit("g3", (sv_core::sym!("WitnessR25WitnessGenC25PostAdmission38") as _), "c25_post_admission",
                 format_args!("bank={bank:x} row={row:x} active={active:x} pending={pending:x} armed={armed:x}"));
         }
     }

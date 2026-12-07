@@ -44,7 +44,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
             let word = |rva| unsafe { image.add(rva).cast::<u32>().read_unaligned() };
             let qword = |rva| unsafe { image.add(rva).cast::<usize>().read_unaligned() };
             ensure!(
-                timing_owner != 0 && qword(((sv_core::sym!("RendererStartupOwner") + 0x10000) as _)) == timing_owner,
+                timing_owner != 0 && qword(((sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) as _)) == timing_owner,
                 "regular finish timing owner changed"
             );
             ensure!(
@@ -84,7 +84,7 @@ pub unsafe extern "sysv64" fn skylinevice_finish_and_present_regular_frame(
                     .key();
                 progress.admit_recording(frame.recording_snapshot(owner, key),
                     frame.timing_owner.get(), timing_owner,
-                    (word(((sv_core::sym!("RendererFrameEpoch") + 0x10000) as _)), word(((sv_core::sym!("RendererSelectedOutputIndex") + 0x10000) as _))))?;
+                    (word(((sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) as _)), word(((sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) as _))))?;
                 let ui = frame
                     .regular_ui
                     .as_mut()
@@ -186,7 +186,7 @@ unsafe fn finish_no_pair_timing(
             .context("missing regular frame")?;
         ensure!(
             frame.owner == owner
-                && qword(((sv_core::sym!("RendererStartupOwner") + 0x10000) as _)) == frame.timing_owner.get() as u64
+                && qword(((sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) as _)) == frame.timing_owner.get() as u64
                 && frame
                     .commands
                     .active()
@@ -271,7 +271,7 @@ unsafe fn finish_written_primary(
     let pacing = unsafe { RegularPacing::read(image)? };
     let pacing_witness = (matches!(pacing, RegularPacing::Arm(_))
         && crate::startup_witness_trace::enabled()).then(|| {
-        (byte(((sv_core::sym!("RetailAppSettingsControlByte") + 0x10000) as _)), word(((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000) as _)), word(((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000) as _)), byte(((sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000) as _)))
+        (byte(((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand30") + 0x10000) as _)), word(((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand34") + 0x10000) as _)), word(((sv_core::sym!("OutputSkylineviceFinishAndPresentFirstFrameImageOperand31") + 0x10000) as _)), byte(((sv_core::sym!("PrimAgcdirectArmStockOrderAndSteadyNoopImageOperand2") + 0x10000) as _)))
     });
     WORKER_CONTEXT.with_borrow_mut(|context| {
         let (owner, _) = context.binding.context("missing regular renderer owner")?;
@@ -298,8 +298,8 @@ unsafe fn finish_written_primary(
             primary, pass,
             is_bound_output: context.primary_output.as_ref().is_some_and(|known| Arc::ptr_eq(known, output)),
             has_output_backing: frame.regular_output_backing.is_some(),
-        }.validate(write, qword(((sv_core::sym!("RendererStartupOwner") + 0x10000) as _)), (word(((sv_core::sym!("RendererFrameEpoch") + 0x10000) as _)), word(((sv_core::sym!("RendererSelectedOutputIndex") + 0x10000) as _))),
-            [word(((sv_core::sym!("RendererOutputTargetCount") + 0x10000) as _)), word(((sv_core::sym!("RendererConfiguredTargetCount") + 0x10000) as _))])?;
+        }.validate(write, qword(((sv_core::sym!("WorkerContextCompleteRegularTransientHandoffImageOperand1") + 0x10000) as _)), (word(((sv_core::sym!("OutputAdvancePresentedFrameImageOperand5") + 0x10000) as _)), word(((sv_core::sym!("OutputAdvancePresentedFrameImageOperand6") + 0x10000) as _))),
+            [word(((sv_core::sym!("OutputInitializeFramePublicationImageOperand17") + 0x10000) as _)), word(((sv_core::sym!("RendererConfiguredTargetCount") + 0x10000) as _))])?;
         frame.regular_output_backing = backing;
         let capture = frame.frame_capture.take();
         let output_generation = frame.submit_selected_primary(image, true);

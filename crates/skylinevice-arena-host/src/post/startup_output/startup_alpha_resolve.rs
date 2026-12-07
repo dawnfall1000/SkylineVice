@@ -225,8 +225,8 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_startup_alpha_resolve_recipes(
         let blend = unsafe { read::<u16>(image, (sv_core::sym!("StartupBlendPreset2StateId") as _)) };
         let mask_all = unsafe { read::<u16>(image, (sv_core::sym!("StartupColorMaskAllStateId") as _)) };
         let stencil = unsafe { read::<u16>(image, (sv_core::sym!("ClearDepthTestStateId") as _)) };
-        let disabled = unsafe { read::<u16>(image, (sv_core::sym!("ClearDisabledDepthStencilStateId") as _)) };
-        let raster = unsafe { read::<u8>(image, (sv_core::sym!("StartupRasterPreset2StateId") as _)) };
+        let disabled = unsafe { read::<u16>(image, (sv_core::sym!("WitnessR25WitnessGenG174") as _)) };
+        let raster = unsafe { read::<u8>(image, (sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") as _)) };
         let effect = owner.readiness.effect(EFFECT).context("missing alphaResolve recipe declaration")?;
         let make = |index: usize, color_state, depth_state, color_format, depth_format| -> Result<_> {
             let selector = owner.selectors[index];

@@ -388,7 +388,7 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_studio_recipes(image: *
         let post = byte((sv_core::sym!("Row180LateEffectsRow180LateEffectsGlobal93") as _));
         let color = word((sv_core::sym!("StartupColorMaskAllStateId") as _));
         let depth = word((sv_core::sym!("ClearDepthTestStateId") as _));
-        let raster = byte((sv_core::sym!("StartupRasterPreset1StateId") as _));
+        let raster = byte((sv_core::sym!("MotionBlurSkylinevicePrepareStartupMotionBlurRecipesImageOperand1") as _));
         let key = |depth_stencil, rasterizer, first, second, depth_format| PipelineState {
             layout: 0,
             blend: color,
@@ -411,12 +411,12 @@ pub unsafe extern "sysv64" fn skylinevice_prepare_row180_studio_recipes(image: *
             0x0bf1_fc18,
             pre,
             1,
-            key(word((sv_core::sym!("ClearDisabledDepthStencilStateId") as _)), raster, color_a, 0, 0),
+            key(word((sv_core::sym!("WitnessR25WitnessGenG174") as _)), raster, color_a, 0, 0),
             true,
         )?;
         let lit = key(
             word(0x0bf6_df94),
-            byte((sv_core::sym!("StartupRasterPreset2StateId") as _)),
+            byte((sv_core::sym!("AvgLuminanceSkylinevicePublishStartupAvgLuminanceImageOperand1") as _)),
             color_a,
             color_b,
             depth_format,
