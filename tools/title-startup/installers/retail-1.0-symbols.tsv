@@ -11200,3 +11200,4 @@ SfHalMeshCacheParamsRebuild	site	0x08cf8e16	16	4d8db7c0000000897c241c48894c2428	
 SfHalMeshCacheParamsStoreOnly	site	0x08cf8e7e	16	c4e37d39c801c4e1f97ec0e911020000	tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: 08CF8DA0 store-only branch
 RetailScaleformHalMeshCacheVtable	table	0x0a3e5500	0		tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: mesh cache vptr (03F79228 ConstructRetailScaleformHalMeshCache)
 RetailFrameCleanupVtableA	table	0x0a3e60e0	0		tools/title-startup/installers/ui/attach_ps5_sf_hal_init.py: r78 sf-hal: PS5 Scaleform HAL vptr (03F78E0E ConstructRetailScaleformHal)
+ScaleformMaterializeTextureBackingReturn	site	0x01a1b2fe	16	4b8904264885c0746e4c8b6d8041f645	crates/sv-prim/src/startup_prim_texfamily.rs: r78 sf-tex: return of 01A1B2F9 call 01BCBCD0 in MaterializeRetailScaleformTextureBacking 01A1AFD0 (stock probes: 0x41 output-extent + 2x 0x57 2048^2, flags 0x128)

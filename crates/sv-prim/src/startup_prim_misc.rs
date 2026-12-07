@@ -731,88 +731,11 @@ const S686_SHIFT: usize = 0x10000;
 #[cfg(all(test, feature = "fixture-support"))]
 mod r78_generated_quad_vulkan {
     use super::*;
-    use ash::{Entry, vk};
-    use std::ffi::c_void;
-    use std::sync::OnceLock;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use ash::vk;
+    use crate::test_device::Dev;
+    use std::sync::atomic::Ordering;
 
-    static MESSAGES: AtomicU32 = AtomicU32::new(0);
-
-    unsafe extern "system" fn messenger(
-        severity: vk::DebugUtilsMessageSeverityFlagsEXT,
-        _kind: vk::DebugUtilsMessageTypeFlagsEXT,
-        data: *const vk::DebugUtilsMessengerCallbackDataEXT<'_>,
-        _user: *mut c_void,
-    ) -> vk::Bool32 {
-        if severity.intersects(vk::DebugUtilsMessageSeverityFlagsEXT::WARNING | vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
-            MESSAGES.fetch_add(1, Ordering::SeqCst);
-            let text = unsafe { (*data).message_as_c_str() }.map(|m| m.to_string_lossy().into_owned()).unwrap_or_default();
-            eprintln!("validation: {text}");
-        }
-        vk::FALSE
-    }
-
-    struct Dev {
-        _entry: Entry,
-        instance: ash::Instance,
-        physical: vk::PhysicalDevice,
-        device: ash::Device,
-        validation: bool,
-        _messenger: Option<vk::DebugUtilsMessengerEXT>,
-    }
-    // SAFETY: the handles are internally synchronized for this single-threaded test.
-    unsafe impl Sync for Dev {}
-    unsafe impl Send for Dev {}
-    static DEV: OnceLock<Dev> = OnceLock::new();
-
-    fn dev() -> &'static Dev {
-        DEV.get_or_init(|| unsafe {
-            let entry = Entry::load().expect("vulkan loader");
-            let layer = c"VK_LAYER_KHRONOS_validation";
-            let validation = entry
-                .enumerate_instance_layer_properties()
-                .unwrap_or_default()
-                .iter()
-                .any(|l| l.layer_name_as_c_str().is_ok_and(|n| n == layer));
-            let layers = if validation { vec![layer.as_ptr()] } else { vec![] };
-            let extensions = if validation { vec![ash::ext::debug_utils::NAME.as_ptr()] } else { vec![] };
-            let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
-            let mut debug = vk::DebugUtilsMessengerCreateInfoEXT::default()
-                .message_severity(vk::DebugUtilsMessageSeverityFlagsEXT::WARNING | vk::DebugUtilsMessageSeverityFlagsEXT::ERROR)
-                .message_type(vk::DebugUtilsMessageTypeFlagsEXT::VALIDATION | vk::DebugUtilsMessageTypeFlagsEXT::GENERAL)
-                .pfn_user_callback(Some(messenger));
-            let mut info = vk::InstanceCreateInfo::default()
-                .application_info(&app)
-                .enabled_layer_names(&layers)
-                .enabled_extension_names(&extensions);
-            if validation {
-                info = info.push_next(&mut debug);
-            }
-            let instance = entry.create_instance(&info, None).expect("instance");
-            // The pNext messenger only covers instance creation; keep a real one for the device calls.
-            let messenger = validation.then(|| {
-                ash::ext::debug_utils::Instance::new(&entry, &instance)
-                    .create_debug_utils_messenger(&debug, None)
-                    .expect("debug messenger")
-            });
-            let physical = instance
-                .enumerate_physical_devices()
-                .expect("devices")
-                .into_iter()
-                .find(|&d| instance.get_physical_device_properties(d).device_type == vk::PhysicalDeviceType::DISCRETE_GPU)
-                .expect("a discrete GPU");
-            let device = instance
-                .create_device(
-                    physical,
-                    &vk::DeviceCreateInfo::default().queue_create_infos(&[
-                        vk::DeviceQueueCreateInfo::default().queue_family_index(0).queue_priorities(&[1.0]),
-                    ]),
-                    None,
-                )
-                .expect("device");
-            Dev { _entry: entry, instance, physical, device, validation, _messenger: messenger }
-        })
-    }
+    use crate::test_device::{MESSAGES, dev};
 
     /// The exact 1728-byte stack span of 02C16C50: 24 records of six 12-byte vertices
     /// {f32 x, f32 y, u8x4 instance} = quad (0,1),(0,0),(1,0),(0,1),(1,0),(1,1).
@@ -887,10 +810,8 @@ mod r78_generated_quad_vulkan {
 
     #[test]
     fn generated_quad_stream_is_a_native_vertex_buffer() {
-        crate::register_fixture_device(|| {
-            let d = dev();
-            (&d.instance, d.physical, &d.device)
-        });
+        let _queue = crate::test_device::serial();
+        crate::test_device::register();
         let d = dev();
         // Synthetic guest frames: the image is only an address base for the return words.
         let image = 0x7000_0000_0000usize;

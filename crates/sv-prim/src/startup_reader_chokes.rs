@@ -365,6 +365,13 @@ mod owners {
             let clear = texfamily::resolve_backing(image, backing).and_then(|b| {
                 (unsafe { rd::<u16>(backing + BACKING_FLAGS) } & 0x60 != 0).then_some(b.clear)
             });
+            // r78: an engine A8 (0x41) target stores the colour *alpha* in its single channel; the
+            // native R8 identity view would receive R. No native consumer routes alpha to R yet.
+            ensure!(
+                !(matches!(role, texfamily::Role::ColorAttachment)
+                    && img.attachment_route == texfamily::AttachmentRoute::AlphaToRed),
+                "A8 (engine 0x41) colour target {record:#x} needs an alpha-to-red output route; no native consumer provides it"
+            );
             let role = match role {
                 texfamily::Role::Sampled => ImageRole::Sampled,
                 texfamily::Role::ColorAttachment => ImageRole::Color,

@@ -2,6 +2,8 @@
 #![cfg(all(windows, target_arch = "x86_64"))]
 
 mod device_service;
+#[cfg(all(test, feature = "fixture-support"))]
+mod test_device;
 pub mod host_services;
 #[cfg(feature = "fixture-support")]
 pub use device_service::register_fixture_device;
